@@ -9,6 +9,7 @@
 // no cut-off text from a missing, malformed, unknown or contradictory attribute, none for a past
 // moment whose reason was not recorded, none while control does not control ("would hold").
 import { afterEach, describe, expect, it } from "vitest";
+import en from "../../custom_components/vtherm_smart_boiler/translations/en.json";
 import { boilerNow, heatStateOf } from "./boiler-now";
 import { liveView, type LiveInputs } from "./live";
 import { localize } from "./localize";
@@ -428,5 +429,111 @@ describe("the drawing's Boiler words", () => {
     for (const value of [null, "abc", Number.NaN, [], {}, 500]) {
       expect(() => boiler(withAttributes({ outdoor_cutoff_threshold: value, curve_outdoor_now: value }))).not.toThrow();
     }
+  });
+});
+
+// W45 (docs/en/development/plans/plan-w45-boiler-now-no-call.md, row 13 of "The states" and W1): with the
+// cut-off holding, the cut-off's own words come first — in the drawing and in the status line —;
+// the pump's words ("idle · the pump runs"), the "no room calls" words and the reason a boiler
+// stands are not said over them. The reason is said "as for the outdoor cut-off": only where it
+// does not hold.
+describe("W45: the cut-off's words come first", () => {
+  const HELPER = "input_boolean.vt_helper";
+  const WITH_HELPER: Installation = { ...INSTALLATION, heat_demand: HELPER };
+  const SENTENCE = "VT calls · held off, warm outdoors";
+  const IDLE_PUMP = "idle · the pump runs";
+  const reasonOf = (code: string): string => {
+    const text = (en as unknown as { entity: { binary_sensor: { boiler_called: { state_attributes: { call_reason: { state: Record<string, string> } } } } } })
+      .entity.binary_sensor.boiler_called.state_attributes.call_reason.state[code];
+    return text ?? "";
+  };
+
+  /** The world's states with Calling for heat (`count`, no list unless given) and VT's helper. */
+  function statesWith(world: World, count: string | null, helper: string | null, lists = true): HassEntity[] {
+    const states = statesOf(world);
+    if (count != null) {
+      states.push(entity(ENTITIES.demand_count, count, lists ? { calling_zones: count === "0" ? [] : ["climate.a"], calling_circuits: count === "0" ? [] : ["A"] } : {}));
+    }
+    if (helper != null) states.push(entity(HELPER, helper));
+    return states;
+  }
+  function drawn(world: World, count: string | null, helper: string | null, language = "en", past = false) {
+    const states = statesWith(world, count, helper);
+    const inputs: LiveInputs = {
+      installation: WITH_HELPER, language,
+      states: Object.fromEntries(states.map((s) => [s.entity_id, s])),
+      t: (key, values) => localize(language, key, values),
+      stateText: (e) => e.state,
+      callReasonText: reasonOf,
+      ...(past ? { past: true } : {}),
+    };
+    const view = schematicView(inputs);
+    return { words: view.labels.find((l) => l.wrap)?.text, status: liveView(inputs).status, now: boilerNow(inputs, !past) };
+  }
+
+  it("says the cut-off's sentence, not that the pump runs, with the burner out and the pump on", () => {
+    for (const count of ["0", "2"]) {
+      const { words } = drawn(HELD, count, "on");
+      expect(words, count).toBe(SENTENCE);
+      expect(words, count).not.toBe(IDLE_PUMP);
+    }
+    expect(drawn(HELD, "2", "on", "pl").words).not.toBe("stoi · pompa pracuje");
+    expect(drawn(HELD, "2", "on", "pl").words).not.toMatch(/schematic\./);
+  });
+
+  it("does not say the reason a boiler stands over the cut-off: held in the status line, no stands, no repeated sentence", () => {
+    const { status, now } = drawn(HELD, "2", "on");
+    expect(status.held).toMatch(HELD_OFF);
+    expect(status.stands).toBeUndefined();
+    expect(now.cutoff).not.toBeNull();
+    expect(now.stands).toBeNull();
+    for (const reason of ["below_threshold", "activation_delay", "boiler_fault"]) {
+      expect(`${status.title} ${status.detail}`).not.toContain(reasonOf(reason));
+    }
+  });
+
+  it("does not say there are no room calls while the cut-off holds: VT's helper is on", () => {
+    const { now } = drawn(HELD, "0", "on");
+    expect(now.noRoomCalls).toBe(false);
+  });
+
+  it("keeps the circuits' water as the rooms say with the cut-off holding (rows 10 to 12 apply)", () => {
+    const control = { ...HELD, attributes: { ...HOLDING, unknown_zones: [] } };
+    const none = drawn(control, "0", "on").now;
+    expect(none.circuits.every((c) => c.knownClosed)).toBe(true);
+    expect(none.heatingMoving).toBe(false);
+    expect(none.pumpAtWork).toBe(true);
+    const calling = drawn(control, "2", "on").now;
+    expect(calling.heatingMoving).toBe(true);
+    expect(calling.heatingHeated).toBe(false);
+  });
+
+  it("says the pump's words where the cut-off does not hold and the burner is out with the pump on", () => {
+    for (const over of [
+      { call_reason: "no_demand", outdoor_cutoff: "off" },
+      { call_reason: "no_demand", outdoor_cutoff: "below" },
+      { call_reason: "below_threshold", outdoor_cutoff: "off" },
+    ]) {
+      const { words, status } = drawn(withAttributes(over), "2", "off");
+      expect(words, JSON.stringify(over)).toBe(IDLE_PUMP);
+      expect(status.held, JSON.stringify(over)).toBeUndefined();
+    }
+  });
+
+  it("says the reason, not the cut-off, where the Heat call's reason is not the cut-off's", () => {
+    const { status } = drawn(withAttributes({ call_reason: "below_threshold" }), "2", "off");
+    expect(status.stands).toBe(reasonOf("below_threshold"));
+    expect(status.held).toBeUndefined();
+  });
+
+  it("keeps a lit flame's words as they are with the cut-off's attributes in Control state", () => {
+    expect(drawn({ ...HELD, flame: "on", ch: "on" }, "2", "on").words).toBe("burning · heating");
+  });
+
+  it("says nothing of the cut-off or of the pump in a past moment's recorded states that do not say it", () => {
+    const { words, now } = drawn({ ...HELD, attributes: {}, callAttributes: {} }, "0", "on", "en", true);
+    expect(words).not.toBe(SENTENCE);
+    expect(now.noRoomCalls).toBe(false);
+    expect(now.stands).toBeNull();
   });
 });

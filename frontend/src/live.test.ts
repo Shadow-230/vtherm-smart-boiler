@@ -1,10 +1,13 @@
 import { describe, expect, it } from "vitest";
+import en from "../../custom_components/vtherm_smart_boiler/translations/en.json";
+import pl from "../../custom_components/vtherm_smart_boiler/translations/pl.json";
 import { localize } from "./localize";
 import {
   CONDENSING_BELOW,
   VT_PATH,
   condensingReturn,
   controlStateText,
+  heatWords,
   liveView,
   type LiveInputs,
 } from "./live";
@@ -514,5 +517,296 @@ describe("Control state in the user's words (D1.1 a)", () => {
     );
     const unavailable = HEATING.map((e) => (e.entity_id === "sensor.control_state" ? entity(e.entity_id, "unavailable") : e));
     expect(liveView(inputs(unavailable)).status.code).toBe("monitoring");
+  });
+});
+
+// ---------------------------------------------------------------------------------- W45
+
+// W45 (docs/en/development/plans/plan-w45-boiler-now-no-call.md, W1): while rooms call and the boiler
+// stands, the status line says why — VT's central boiler does not call, it waits its activation
+// delay, or the boiler reports a fault —, in the plugin's own texts the page is handed
+// (`callReasonText`). Only while the burner is not lit or not seen, only from the Heat call's reason
+// (Control state's where the call is read from it), only while Calling for heat is above 0; the cut-off's
+// sentence first. On the Overview it opens the detail, and the matching reason of Control state is
+// not told twice.
+describe("W45: the reason the boiler stands, in the status line", () => {
+  const TEXTS = { en: en as unknown, pl: pl as unknown };
+  const readerOf = (language: "en" | "pl") => (code: string): string => {
+    let node: unknown = TEXTS[language];
+    for (const part of ["entity", "binary_sensor", "boiler_called", "state_attributes", "call_reason", "state", code]) {
+      if (typeof node !== "object" || node === null) return "";
+      node = (node as Record<string, unknown>)[part];
+    }
+    return typeof node === "string" ? node : "";
+  };
+  const SENTENCES = {
+    below_threshold: "Rooms call, VT's central boiler does not",
+    activation_delay: "VT's central boiler waits its activation delay",
+    boiler_fault: "The boiler reports a fault",
+  } as const;
+  const NOT_HEATING = "The boiler is not heating";
+  /** A reader that gives back what it is asked: the page must not show a code it does not know. */
+  const echo = (code: string) => `«${code}»`;
+  const NEVER = /NaN|undefined|null|\[object|Infinity|\b(status|schematic)\.[a-z_]+|below_threshold|activation_delay|boiler_fault/;
+
+  interface Case {
+    flame?: string | null;
+    dhw?: string;
+    call?: string | null;
+    reason?: unknown;
+    /** Control state's own `call_reason`, `reasons` and state. */
+    control?: string | null;
+    controlReason?: unknown;
+    reasons?: string[];
+    count?: string | null;
+    lists?: boolean;
+  }
+
+  function states(c: Case): HassEntity[] {
+    const out: HassEntity[] = [];
+    if (c.flame !== null) out.push(entity("binary_sensor.flame", c.flame ?? "off"));
+    out.push(entity("binary_sensor.dhw", c.dhw ?? "off"));
+    if (c.call !== null) {
+      out.push(entity("binary_sensor.called", c.call ?? "off", c.reason === undefined ? {} : { call_reason: c.reason }));
+    }
+    if (c.control !== null) {
+      out.push(
+        entity("sensor.control_state", c.control ?? "idle", {
+          ...(c.controlReason === undefined ? {} : { call_reason: c.controlReason }),
+          ...(c.reasons ? { reasons: c.reasons } : {}),
+        }),
+      );
+    }
+    if (c.count !== null) {
+      out.push(
+        entity("sensor.calling", c.count ?? "2", c.lists === false ? {} : { calling_zones: ["climate.a"], calling_circuits: ["c1"] }),
+      );
+    }
+    return out;
+  }
+
+  const view = (
+    c: Case,
+    reader: ((code: string) => string) | null = readerOf("en"),
+    language = "en",
+    installation: Installation = INSTALLATION,
+  ) => liveView({ ...inputs(states(c), installation, language), ...(reader ? { callReasonText: reader } : {}) });
+  const words = (c: Case, reader: ((code: string) => string) | null = readerOf("en"), language = "en") => {
+    const { status } = view(c, reader, language);
+    return heatWords(status, (key) => localize(language, key));
+  };
+
+  describe("said", () => {
+    it.each(Object.entries(SENTENCES))("says %s where the burner is not lit and rooms call", (reason, sentence) => {
+      const { status } = view({ reason });
+      expect(status.stands).toBe(sentence);
+      expect(heatWords(status, (key) => localize("en", key))).toBe(sentence);
+      expect(status.heat).toBe("off");
+      expect(status.held).toBeUndefined();
+    });
+
+    it("says it in Polish, from the plugin's Polish texts, not the English or a key", () => {
+      for (const reason of Object.keys(SENTENCES)) {
+        const { status } = view({ reason }, readerOf("pl"), "pl");
+        expect(status.stands, reason).toBeTruthy();
+        expect(status.stands, reason).not.toBe(SENTENCES[reason as keyof typeof SENTENCES]);
+        expect(status.stands, reason).toBe(readerOf("pl")(reason));
+        expect(status.stands, reason).not.toMatch(NEVER);
+      }
+    });
+
+    it("says it where the burner is not seen: the flame unavailable, unknown or not picked", () => {
+      for (const flame of ["unavailable", "unknown"]) {
+        expect(view({ reason: "below_threshold", flame }).status.stands, flame).toBe(SENTENCES.below_threshold);
+      }
+      const noFlame: Installation = { ...INSTALLATION, signals: { dhw_active: "binary_sensor.dhw" } };
+      const { status } = view({ reason: "boiler_fault", flame: null }, null, "en", noFlame);
+      expect(status.heat).toBe("unknown");
+      expect(view({ reason: "boiler_fault", flame: null }, readerOf("en"), "en", noFlame).status.stands).toBe(SENTENCES.boiler_fault);
+    });
+
+    it("says it with hot water on and the burner not lit (row 14)", () => {
+      expect(view({ reason: "below_threshold", dhw: "on" }).status.stands).toBe(SENTENCES.below_threshold);
+    });
+
+    it("says it with Control state in the place of a Heat call that is not picked, or not usable", () => {
+      const noCall: Installation = { ...INSTALLATION, entities: { ...INSTALLATION.entities } };
+      delete (noCall.entities as Record<string, string>).boiler_called;
+      const fromControl = view({ call: null, control: "idle", controlReason: "activation_delay" }, readerOf("en"), "en", noCall);
+      expect(fromControl.status.stands).toBe(SENTENCES.activation_delay);
+      for (const call of ["unavailable", "unknown"]) {
+        const unusable = view({ call, reason: "boiler_fault", controlReason: "below_threshold" });
+        expect(unusable.status.stands, call).toBe(SENTENCES.below_threshold);
+      }
+    });
+
+    it("takes the Heat call's reason where Control state says another", () => {
+      expect(view({ reason: "below_threshold", controlReason: "boiler_fault" }).status.stands).toBe(SENTENCES.below_threshold);
+      expect(view({ reason: "no_demand", controlReason: "below_threshold" }).status.stands).toBeUndefined();
+    });
+
+    it("leaves the state, the title and the flame as they were", () => {
+      const plain = view({ reason: "no_demand" }).status;
+      const said = view({ reason: "below_threshold" }).status;
+      expect({ ...said, stands: undefined }).toEqual({ ...plain, stands: undefined });
+      expect(said.title).toBe("«idle»");
+      expect(said.code).toBe("idle");
+    });
+  });
+
+  describe("not said", () => {
+    it("while the burner is lit, for heating or hot water", () => {
+      for (const world of [{ flame: "on", dhw: "off" }, { flame: "on", dhw: "on" }]) {
+        const c = { reason: "below_threshold", ...world };
+        expect(view(c).status.stands, JSON.stringify(world)).toBeUndefined();
+        expect(words(c), JSON.stringify(world)).toBe("The burner is lit");
+      }
+    });
+
+    it("while the boiler is called: the Heat call on", () => {
+      const c = { reason: "below_threshold", call: "on" };
+      expect(view(c).status.stands).toBeUndefined();
+      expect(words(c)).toBe(localize("en", "status.heat_called"));
+    });
+
+    it("where the plugin's texts are not loaded, or lack the reason", () => {
+      for (const reader of [null, () => "", (code: string) => (code === "below_threshold" ? "" : "x")]) {
+        const { status } = view({ reason: "below_threshold" }, reader);
+        expect(status.stands).toBeUndefined();
+        expect(heatWords(status, (key) => localize("en", key))).toBe(NOT_HEATING);
+      }
+      expect(words({ reason: "below_threshold", flame: "unavailable" }, null)).toBe(localize("en", "status.heat_unknown"));
+    });
+
+    it("where nothing calls: Calling for heat is 0, missing, no number, negative or not known", () => {
+      for (const count of ["0", "0.0", null, "unknown", "unavailable", "abc", "", "NaN", "-1", "Infinity"]) {
+        for (const reason of Object.keys(SENTENCES)) {
+          const c = { reason, count };
+          expect(view(c, echo).status.stands, `${count} ${reason}`).toBeUndefined();
+          expect(words(c, echo), `${count} ${reason}`).toBe(NOT_HEATING);
+        }
+      }
+    });
+
+    it("where the reason is not one of the three: absent, null, a number, a list, an object or another word", () => {
+      for (const reason of [
+        undefined, null, 7, 0, true, ["below_threshold"], { r: "below_threshold" }, "", "gremlins", "Below_Threshold",
+        "no_demand", "not_controlling", "waiting_data", "constructor", "__proto__", "toString",
+      ]) {
+        const c = { reason };
+        expect(view(c, echo).status.stands, JSON.stringify(reason)).toBeUndefined();
+        const said = words(c, echo);
+        expect(said, JSON.stringify(reason)).toBe(NOT_HEATING);
+        expect(said, JSON.stringify(reason)).not.toMatch(/«/);
+      }
+    });
+
+    it("tells no raw code, number or key, whatever the reader gives for a word it does not know", () => {
+      for (const reason of ["gremlins", 7, null, ["x"]]) {
+        const said = words({ reason }, (code) => String(code));
+        expect(said).not.toMatch(NEVER);
+      }
+    });
+
+    it("where Control state's own reason differs from a Heat call that says nothing known", () => {
+      expect(view({ reason: "gremlins", controlReason: "below_threshold" }, echo).status.stands).toBeUndefined();
+    });
+
+    it("where the plugin does not control: the reason is not_controlling, with Control state off", () => {
+      for (const control of ["disabled", "handed_back", "not_allowed"]) {
+        const c = { control, reason: "not_controlling" };
+        expect(view(c, echo).status.stands, control).toBeUndefined();
+      }
+    });
+
+    it("without failing on a Heat call or Control state whose attributes are not there", () => {
+      const broken = [
+        entity("binary_sensor.flame", "off"),
+        { ...entity("binary_sensor.called", "off"), attributes: null as never },
+        entity("sensor.control_state", "idle"),
+        entity("sensor.calling", "2", { calling_zones: "climate.a", calling_circuits: 7 }),
+      ];
+      const view2 = liveView({ ...inputs(broken), callReasonText: echo });
+      expect(view2.status.stands).toBeUndefined();
+      expect(heatWords(view2.status, (key) => localize("en", key))).toBe(NOT_HEATING);
+    });
+
+  });
+
+  describe("with the outdoor cut-off", () => {
+    const HOLDING = {
+      outdoor_cutoff: "holding", outdoor_cutoff_since: "2026-12-18T08:00:00+00:00", outdoor_cutoff_threshold: 20,
+      outdoor_cutoff_band: 1, curve_outdoor_now: 25.3, outdoor_source: "sensor",
+    };
+
+    it("tells the cut-off's sentence first, no stands: the reason outdoor_cutoff is the cut-off's own", () => {
+      const all = states({ reason: "outdoor_cutoff", controlReason: "outdoor_cutoff" }).map((e) =>
+        e.entity_id === "sensor.control_state" ? entity(e.entity_id, "idle", { ...e.attributes, ...HOLDING }) : e,
+      );
+      const { status } = liveView({ ...inputs(all), callReasonText: readerOf("en") });
+      expect(status.held).toMatch(/held off above/i);
+      expect(status.stands).toBeUndefined();
+      expect(heatWords(status, (key) => localize("en", key))).toBe(status.held);
+    });
+
+    it("says the reason where the Heat call's reason is not the cut-off's, whatever Control state says of the cut-off", () => {
+      const all = states({ reason: "below_threshold" }).map((e) =>
+        e.entity_id === "sensor.control_state" ? entity(e.entity_id, "idle", { ...e.attributes, ...HOLDING }) : e,
+      );
+      const { status } = liveView({ ...inputs(all), callReasonText: readerOf("en") });
+      // The Heat call's reason is not the cut-off's: the cut-off is not held, the reason is said.
+      expect(status.held).toBeUndefined();
+      expect(status.stands).toBe(SENTENCES.below_threshold);
+    });
+  });
+
+  describe("the Overview's detail", () => {
+    const reasonText = (code: string) => `«${code}»`;
+    const detail = (c: Case) => liveView({ ...inputs(states(c)), reasonText, callReasonText: readerOf("en") }).status.detail;
+    const count = (text: string, part: string) => text.split(part).length - 1;
+
+    it("opens with the sentence and tells Control state's other reasons, the matching one not twice", () => {
+      const below = detail({ reason: "below_threshold", reasons: ["no_demand", "curve"] });
+      expect(below.startsWith(SENTENCES.below_threshold)).toBe(true);
+      expect(count(below, SENTENCES.below_threshold)).toBe(1);
+      expect(below).toContain("«curve»");
+      expect(below).not.toContain("«no_demand»");
+
+      const delay = detail({ reason: "activation_delay", reasons: ["activation_delay", "demand"] });
+      expect(delay.startsWith(SENTENCES.activation_delay)).toBe(true);
+      expect(delay).toContain("«demand»");
+      expect(delay).not.toContain("«activation_delay»");
+
+      const fault = detail({ reason: "boiler_fault", reasons: ["boiler_fault", "demand"] });
+      expect(fault.startsWith(SENTENCES.boiler_fault)).toBe(true);
+      expect(fault).toContain("«demand»");
+      expect(fault).not.toContain("«boiler_fault»");
+    });
+
+    it("is the sentence alone where it was Control state's only reason", () => {
+      expect(detail({ reason: "activation_delay", reasons: ["activation_delay"] })).toBe(SENTENCES.activation_delay);
+    });
+
+    it("keeps a reason that only looks alike: another code than the Heat call's", () => {
+      const text = detail({ reason: "below_threshold", reasons: ["activation_delay", "boiler_fault", "no_demand"] });
+      expect(text).toContain("«activation_delay»");
+      expect(text).toContain("«boiler_fault»");
+      expect(text).not.toContain("«no_demand»");
+    });
+
+    it("tells every reason as before where the sentence is not said", () => {
+      expect(detail({ reason: "below_threshold", flame: "on", reasons: ["no_demand", "curve"] })).toBe("«no_demand», «curve»");
+      expect(detail({ reason: "no_demand", reasons: ["no_demand", "curve"] })).toBe("«no_demand», «curve»");
+      expect(detail({ reason: "below_threshold", count: "0", reasons: ["no_demand", "curve"] })).toBe("«no_demand», «curve»");
+    });
+
+    it("tells what blocks control, not the sentence, while control may not run", () => {
+      const all = states({ reason: "not_controlling", control: "not_allowed" }).map((e) =>
+        e.entity_id === "sensor.control_state" ? entity(e.entity_id, "not_allowed", { blockers: ["no_flame"] }) : e,
+      );
+      const { status } = liveView({ ...inputs(all), blockerText: (code) => `«${code}»`, callReasonText: readerOf("en") });
+      expect(status.detail).toBe("«no_flame»");
+      expect(status.stands).toBeUndefined();
+    });
   });
 });

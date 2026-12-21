@@ -1108,7 +1108,9 @@ describe("R4: each circuit's state", () => {
       expect(a).toMatchObject({ state: "flows", heated: false, moving: true, open: "open" });
     });
 
-    it.each([["waiting", waiting], ["idle", idle]])("row 3, %s, pump on, none open: bypass, the headers move", (_, world) => {
+    // W45: the headers move here only while no circuit is known closed — Control state's
+    // `unknown_zones` is not in these states, so it cannot be read; with it, see the W45 tests below.
+    it.each([["waiting", waiting], ["idle", idle]])("row 3, %s, pump on, none open, nothing known closed (W45): bypass, the headers move", (_, world) => {
       const reading = aOpen(world, BASE, true);
       expect(circuitOf(reading, "B")).toMatchObject({ state: "bypass", heated: false, moving: false });
       expect(reading.heatingMoving).toBe(true);
@@ -1157,7 +1159,7 @@ describe("R4: each circuit's state", () => {
       expect(a).toMatchObject({ state: "heat", heated: true, moving: false });
     });
 
-    it("row 7: pump on, none open: bypass — the circuit still, the headers move", () => {
+    it("row 7: pump on, none open, nothing known closed (W45): bypass — the circuit still, the headers move", () => {
       const reading = aOpen({ ...HEATING });
       expect(circuitOf(reading, "B")).toMatchObject({ state: "bypass", heated: false, moving: false });
       expect(reading.heatingMoving).toBe(true);
@@ -1408,7 +1410,9 @@ describe("W35: no pump signal picked — the water is drawn moving while the bur
       expect(heatStateOf(reading)).toBe("burning");
     });
 
-    it("moves both circuits where both have a room device open, and neither where none has", () => {
+    // W45: "the boiler's own pipes move even where no room device is open" holds only where
+    // nothing is known closed: Control state's `unknown_zones` is not in these states.
+    it("moves both circuits where both have a room device open, and neither where none has (W45: nothing known closed)", () => {
       expect(moving(noPump({ ...HEATING, calling: rooms(["A", "B"], ["climate.a", "climate.c"]) }))).toEqual(["A", "B"]);
       const none = noPump({ ...HEATING, calling: rooms([]) });
       expect(moving(none)).toEqual([]);
@@ -1753,6 +1757,9 @@ describe("W35: no pump signal picked — the water is drawn moving while the bur
           const strip = (r: BoilerNow) => ({
             ...r,
             pump: null,
+            // W45 (plan-w45-boiler-now-no-call.md, M3): the pump's mark follows the burner where
+            // no signal is picked, so it differs from a signal not known, like the water.
+            pumpAtWork: null,
             heatingMoving: null,
             tankMoving: null,
             circuits: r.circuits.map((c) => ({ ...c, moving: null })),
@@ -1787,6 +1794,541 @@ describe("W35: no pump signal picked — the water is drawn moving while the bur
           }
         }
       }
+    });
+  });
+});
+
+// ------------------------------------------------------------------------------------- W45
+
+// W45 (docs/en/development/plans/plan-w45-boiler-now-no-call.md): once the rooms stop calling.
+// Written from the plan's rules K, M1–M3, B1 and W1 and "The states", not from the code: a circuit
+// known closed, the headers moving only where one is not known closed, the pump's mark, the words'
+// conditions (`noRoomCalls`) and the reason a boiler stands (`stands`). The old rule — "the headers
+// move even where no room device is open" — holds only where nothing is known closed: where
+// Control state's `unknown_zones` cannot be read now, and the rooms or the circuits not known.
+describe("W45: a circuit known closed, the headers, the pump, the words' conditions", () => {
+  const HELPER = "input_boolean.vt_helper";
+  const VT: Installation = { ...BASE, heat_demand: HELPER };
+
+  interface W45World extends World {
+    helper?: Value;
+  }
+
+  function w45(world: W45World, installation: Installation = VT, live = true): BoilerNow {
+    const states = statesOf(world);
+    if (typeof world.helper === "string") states.push(entity(HELPER, world.helper));
+    return boilerNow(inputsOf(installation, states), live);
+  }
+
+  /** The burner heating, the pump on, no room calls, every room known, VT's helper off. */
+  const NONE: W45World = {
+    ...HEATING, pump: "on", call: "off", control: "idle", controlAttributes: { unknown_zones: [] },
+    calling: rooms([], []), helper: "off",
+  };
+  const withControl = (unknownZones: unknown, extra: W45World = {}): W45World => ({
+    ...NONE, ...extra, controlAttributes: { unknown_zones: unknownZones, ...(extra.controlAttributes ?? {}) },
+  });
+  const closed = (reading: BoilerNow) => reading.circuits.map((c) => c.knownClosed);
+
+  describe("K: known closed", () => {
+    it("is every circuit the rooms do not name, rooms known and none of them in unknown_zones", () => {
+      const reading = w45(NONE);
+      expect(reading.roomsKnown).toBe(true);
+      expect(closed(reading)).toEqual([true, true]);
+      expect(reading.circuits.map((c) => c.id)).toEqual(["A", "B"]);
+    });
+
+    it("is not a circuit the rooms name, and is one they do not", () => {
+      const reading = w45({ ...NONE, calling: rooms(["A"], ["climate.a"]) });
+      expect(circuitOf(reading, "A")).toMatchObject({ open: "open", knownClosed: false });
+      expect(circuitOf(reading, "B")).toMatchObject({ open: "closed", knownClosed: true });
+    });
+
+    it("is not a circuit holding a room that is in unknown_zones; the other circuit stays closed", () => {
+      const reading = w45(withControl(["climate.b"]));
+      expect(circuitOf(reading, "A")).toMatchObject({ open: "closed", knownClosed: false });
+      expect(circuitOf(reading, "B")).toMatchObject({ open: "closed", knownClosed: true });
+      // A room that is on no circuit of the installation changes no circuit.
+      expect(closed(w45(withControl(["climate.nowhere"])))).toEqual([true, true]);
+    });
+
+    it("is not a circuit named only by its split room, which calls alone, both left not known", () => {
+      const reading = w45({ ...NONE, calling: rooms(["A", "B"], ["climate.r"]) }, { ...VT, circuits: SPLIT.circuits });
+      expect(closed(reading)).toEqual([false, false, true]);
+      expect(reading.circuits.map((c) => c.open)).toEqual(["unknown", "unknown", "closed"]);
+    });
+
+    it.each([
+      ["absent", undefined],
+      ["null", null],
+      ["a string", "climate.a"],
+      ["an object", { a: 1 }],
+      ["a number", 0],
+      ["true", true],
+    ])("knows no circuit closed where unknown_zones is %s: a list that cannot be read", (_, value) => {
+      const attributes = value === undefined ? {} : { unknown_zones: value };
+      const reading = w45({ ...NONE, controlAttributes: attributes });
+      expect(closed(reading)).toEqual([false, false]);
+      expect(reading.heatingMoving).toBe(true);
+      expect(reading.noRoomCalls).toBe(false);
+    });
+
+    it("knows no circuit closed where Control state is missing or unavailable, even with a list in it", () => {
+      for (const control of [null, "unavailable"] as const) {
+        const reading = w45({ ...NONE, control });
+        expect(closed(reading), String(control)).toEqual([false, false]);
+        expect(reading.heatingMoving, String(control)).toBe(true);
+        expect(reading.noRoomCalls, String(control)).toBe(false);
+      }
+      // Control state not picked at all.
+      const installation = { ...VT, entities: { demand_count: ENTITIES.demand_count } } as Installation;
+      const reading = w45(NONE, installation);
+      expect(closed(reading)).toEqual([false, false]);
+      expect(reading.heatingMoving).toBe(true);
+    });
+
+    it("knows no circuit closed where the circuits are not named by a list: calling_circuits missing or not a list", () => {
+      for (const circuits of [undefined, "A", null, { A: true }, 3]) {
+        const calling = { state: "0", ...(circuits === undefined ? {} : { circuits }), zones: [] } as Rooms;
+        const reading = w45({ ...NONE, calling });
+        expect(closed(reading), JSON.stringify(circuits)).toEqual([false, false]);
+        expect(reading.heatingMoving, JSON.stringify(circuits)).toBe(true);
+        expect(reading.noRoomCalls, JSON.stringify(circuits)).toBe(false);
+      }
+    });
+
+    it("knows no circuit closed where no room is known: Calling for heat absent, unknown, unavailable or no number", () => {
+      for (const calling of [null, { state: "unknown" }, { state: "unavailable", circuits: [] }, { state: "abc", circuits: [] }, { state: "", circuits: [] }]) {
+        const reading = w45({ ...NONE, calling });
+        expect(reading.roomsKnown, JSON.stringify(calling)).toBe(false);
+        expect(closed(reading), JSON.stringify(calling)).toEqual([false, false]);
+        expect(reading.heatingMoving, JSON.stringify(calling)).toBe(true);
+      }
+      // "Monitoring only": no Calling for heat, no Control state — the rooms are never known.
+      const monitoring = { ...VT, entities: { boiler_called: ENTITIES.boiler_called } } as Installation;
+      const reading = w45({ ...HEATING, pump: "on", call: "off", helper: "off" }, monitoring);
+      expect(closed(reading)).toEqual([false, false]);
+      expect(reading.heatingMoving).toBe(true);
+      expect(reading.noRoomCalls).toBe(false);
+    });
+
+    describe("a mixing valve the plugin closed for safety", () => {
+      const M1 = { ...circuit("M1", "mixing_valve", [["climate.m1", "underfloor"]]), mixing_drive: "position" as const };
+      const M2 = { ...circuit("M2", "mixing_valve", [["climate.m2", "underfloor"]]), mixing_drive: "position" as const };
+      const MIXERS: Installation = { ...VT, circuits: [M1, M2] };
+      const safety = (id: string, extra: Record<string, unknown> = {}) => ({
+        circuit: id, drive: "position", target: 32, mixed_water: 48, command: 0, read_back: 0,
+        state: "safety", safety: "too_hot", valve_not_closing: false, drive_failed: false, ...extra,
+      });
+      const both = (extra: Record<string, unknown> = {}) => ({
+        controlAttributes: { unknown_zones: [], mixing_circuits: [safety("M1", extra), safety("M2", extra)] },
+      });
+      const calling = rooms(["M1", "M2"], ["climate.m1", "climate.m2"]);
+
+      it("is closed though its room calls: every circuit closed for safety, nothing moves", () => {
+        const reading = w45({ ...NONE, calling, ...both() }, MIXERS);
+        expect(reading.circuits.map((c) => [c.open, c.safetyClosed, c.knownClosed])).toEqual([
+          ["closed", true, true], ["closed", true, true],
+        ]);
+        expect(reading.heatingMoving).toBe(false);
+        expect(reading.pumpAtWork).toBe(true);
+        expect(reading.heatingHeated).toBe(true);
+        // A room calls behind the closed valve: the words do not say that no room calls (row 3).
+        expect(reading.noRoomCalls).toBe(false);
+      });
+
+      it("is closed with the rooms not known too, and with unknown_zones unreadable", () => {
+        for (const extra of [
+          { calling: null }, { calling: { state: "unavailable", circuits: ["M1", "M2"] } },
+          { controlAttributes: { mixing_circuits: [safety("M1"), safety("M2")] } },
+        ] as W45World[]) {
+          const reading = w45({ ...NONE, calling, ...both(), ...extra }, MIXERS);
+          expect(closed(reading), JSON.stringify(extra)).toEqual([true, true]);
+          expect(reading.heatingMoving, JSON.stringify(extra)).toBe(false);
+        }
+      });
+
+      it("is closed in a past moment, the rooms calling", () => {
+        const reading = w45({ ...NONE, calling, ...both(), control: "idle" }, MIXERS, false);
+        expect(closed(reading)).toEqual([true, true]);
+        expect(reading.heatingMoving).toBe(false);
+      });
+
+      it("is not closed where the valve does not close: it takes the water as its rooms say", () => {
+        const reading = w45({ ...NONE, calling, ...both({ valve_not_closing: true }) }, MIXERS);
+        expect(reading.circuits.map((c) => [c.open, c.knownClosed])).toEqual([["open", false], ["open", false]]);
+        expect(reading.heatingMoving).toBe(true);
+      });
+
+      it("keeps the other circuit's water moving where only one valve is closed", () => {
+        const reading = w45(
+          { ...NONE, calling, controlAttributes: { unknown_zones: [], mixing_circuits: [safety("M1")] } },
+          MIXERS,
+        );
+        expect(circuitOf(reading, "M1")).toMatchObject({ knownClosed: true, moving: false });
+        expect(circuitOf(reading, "M2")).toMatchObject({ knownClosed: false, moving: true });
+        expect(reading.heatingMoving).toBe(true);
+      });
+
+      it("takes wrong drive data as no safety close: nothing is known closed by it", () => {
+        for (const mixing of ["safety", 7, [null, 3], [{ circuit: 3, state: "safety", safety: "too_hot" }]]) {
+          const reading = w45(
+            { ...NONE, calling, controlAttributes: { unknown_zones: [], mixing_circuits: mixing } },
+            MIXERS,
+          );
+          expect(closed(reading), JSON.stringify(mixing)).toEqual([false, false]);
+          expect(reading.heatingMoving, JSON.stringify(mixing)).toBe(true);
+        }
+      });
+    });
+
+    describe("a past moment, which holds no unknown_zones", () => {
+      const past = (world: W45World, installation: Installation = VT) =>
+        w45({ ...world, control: null, controlAttributes: undefined }, installation, false);
+
+      it("lets the recorded circuits decide: those not named are known closed", () => {
+        const reading = past({ ...NONE, calling: rooms(["A"]) });
+        expect(closed(reading)).toEqual([false, true]);
+        const none = past({ ...NONE, calling: rooms([]) });
+        expect(closed(none)).toEqual([true, true]);
+        expect(none.heatingMoving).toBe(false);
+        expect(none.pumpAtWork).toBe(true);
+      });
+
+      it("keeps a circuit named only for its split room not known", () => {
+        const reading = past({ ...NONE, calling: rooms(["A", "B"]) }, { ...VT, circuits: SPLIT.circuits });
+        expect(closed(reading)).toEqual([false, false, true]);
+        expect(reading.heatingMoving).toBe(true);
+      });
+
+      it("knows none closed where the record names no list, or no room is known", () => {
+        for (const calling of [{ state: "0", circuits: "A" }, { state: "0" }, { state: "unknown" }, null] as (Rooms | null)[]) {
+          const reading = past({ ...NONE, calling });
+          expect(closed(reading), JSON.stringify(calling)).toEqual([false, false]);
+          expect(reading.heatingMoving, JSON.stringify(calling)).toBe(true);
+        }
+      });
+    });
+  });
+
+  describe("M1, M2: the headers move where one circuit is open, or one is not known closed", () => {
+    it("moves nothing on the heating side where every circuit is known closed, the pump on", () => {
+      const reading = w45(NONE);
+      expect(reading).toMatchObject({
+        burner: "heating", valve: "heating", pump: "on", heatingHeated: true, heatingMoving: false, tankMoving: false,
+      });
+      expect(reading.circuits.some((c) => c.moving)).toBe(false);
+      // The colours and the circuits' words stay (M4).
+      expect(reading.circuits.map((c) => c.state)).toEqual(["bypass", "bypass"]);
+      expect(reading.circuits.some((c) => c.heated)).toBe(false);
+    });
+
+    it("moves nothing too with the burner waiting or idle, the pump on, every circuit known closed (rows 9, 11)", () => {
+      for (const world of [{ flame: "off", dhw: "off", call: "on" }, { flame: "off", dhw: "off", call: "off" }] as World[]) {
+        const reading = w45({ ...NONE, ...world });
+        expect(reading.heatingMoving, JSON.stringify(world)).toBe(false);
+        expect(reading.pumpAtWork, JSON.stringify(world)).toBe(true);
+        expect(reading.circuits.map((c) => c.state)).toEqual(["bypass", "bypass"]);
+      }
+    });
+
+    it("moves the headers where a circuit is open, as before, and each open circuit moves", () => {
+      const reading = w45({ ...NONE, calling: rooms(["A", "B"], ["climate.a", "climate.c"]) });
+      expect(reading.heatingMoving).toBe(true);
+      expect(reading.circuits.map((c) => c.moving)).toEqual([true, true]);
+      const one = w45({ ...NONE, calling: rooms(["B"], ["climate.c"]) });
+      expect(one.heatingMoving).toBe(true);
+      expect(one.circuits.map((c) => c.moving)).toEqual([false, true]);
+    });
+
+    it("moves the headers where none is open and one is not known: a split room calls alone (W45-D1 b)", () => {
+      const reading = w45({ ...NONE, calling: rooms(["A", "B"], ["climate.r"]) }, { ...VT, circuits: SPLIT.circuits });
+      expect(reading.circuits.some((c) => c.open === "open")).toBe(false);
+      expect(reading.heatingMoving).toBe(true);
+      expect(reading.circuits.some((c) => c.moving)).toBe(false);
+    });
+
+    it("moves the headers where a room is not known (in unknown_zones), none open", () => {
+      const reading = w45(withControl(["climate.c"]));
+      expect(reading.heatingMoving).toBe(true);
+      expect(reading.circuits.some((c) => c.moving)).toBe(false);
+    });
+
+    it("moves the headers where the rooms are not known, as in W35, and does not move a circuit", () => {
+      const reading = w45({ ...NONE, calling: null });
+      expect(reading.heatingMoving).toBe(true);
+      expect(reading.circuits.some((c) => c.moving)).toBe(false);
+    });
+
+    it("moves nothing where the pump signal is off or not known, the circuits known closed or not", () => {
+      for (const pump of ["off", "unavailable", "unknown", "", "ON", null]) {
+        for (const world of [NONE, { ...NONE, calling: rooms(["A"], ["climate.a"]) }, { ...NONE, calling: null }]) {
+          const reading = w45({ ...world, pump });
+          expect(reading.heatingMoving, `${pump}`).toBe(false);
+          expect(reading.pumpAtWork, `${pump}`).toBe(false);
+          expect(reading.circuits.some((c) => c.moving), `${pump}`).toBe(false);
+        }
+      }
+    });
+
+    it("moves nothing with the valve's side not known (no hot-water signal), every circuit known closed or not", () => {
+      const noDhw = { ...VT, signals: { flame: SIGNALS.flame, ch_active: SIGNALS.ch_active, pump_running: SIGNALS.pump_running } } as Installation;
+      for (const world of [NONE, { ...NONE, calling: null }]) {
+        const reading = w45({ ...world, flame: "off", call: "on" }, noDhw);
+        expect(reading.valve).toBe("unknown");
+        expect(reading.heatingMoving).toBe(false);
+        expect(reading.pumpAtWork).toBe(true);
+      }
+    });
+
+    it("keeps the tank's loop as it was with every room state; the heating side is not what moves with hot water", () => {
+      const hot = (world: W45World) => w45({ ...world, flame: "on", dhw: "on", ch: "off" });
+      const states: W45World[] = [
+        NONE,
+        { ...NONE, calling: rooms(["A"], ["climate.a"]) },
+        { ...NONE, calling: null },
+        withControl(["climate.a"]),
+        { ...NONE, helper: "on" },
+        { ...NONE, controlAttributes: {} },
+      ];
+      for (const world of states) {
+        const reading = hot(world);
+        expect(reading, JSON.stringify(world)).toMatchObject({
+          burner: "hot_water", tankHeated: true, tankMoving: true, heatingMoving: false, pumpAtWork: true,
+        });
+        expect(reading.circuits.map((c) => c.state), JSON.stringify(world)).toEqual(["none", "none"]);
+      }
+      const unlit = w45({ ...NONE, flame: "off", dhw: "on", call: "off" });
+      expect(unlit).toMatchObject({ tankMoving: true, tankHeated: false, heatingMoving: false });
+    });
+
+    it("reads a combi, a boiler without hot water and one with a tank by the same rule", () => {
+      for (const boiler of [
+        { type: "combi", dhw: "combi", condensing: true },
+        { type: "single", dhw: "none", condensing: true },
+        { type: "single_tank", dhw: "storage", condensing: true },
+      ]) {
+        const installation = { ...VT, boiler } as Installation;
+        expect(w45(NONE, installation).heatingMoving, boiler.type).toBe(false);
+        expect(w45({ ...NONE, calling: rooms(["A"], ["climate.a"]) }, installation).heatingMoving, boiler.type).toBe(true);
+      }
+    });
+
+    it("reads an installation without circuits without failing", () => {
+      const empty = { ...VT, circuits: [] } as Installation;
+      for (const world of [NONE, { ...NONE, calling: null }, { ...NONE, pump: "none" }]) {
+        const reading = w45(world, empty);
+        expect(reading.circuits).toEqual([]);
+        expect(typeof reading.heatingMoving).toBe("boolean");
+        expect(typeof reading.noRoomCalls).toBe("boolean");
+      }
+      const garbage = { ...VT, circuits: undefined } as unknown as Installation;
+      expect(() => w45(NONE, garbage)).not.toThrow();
+    });
+
+    it("names a circuit that does not exist, twice, or out of order: only the real circuits count", () => {
+      const ghost = w45({ ...NONE, calling: rooms(["ghost", "ghost"], []) });
+      expect(ghost.circuits.map((c) => c.id)).toEqual(["A", "B"]);
+      expect(closed(ghost)).toEqual([true, true]);
+      expect(ghost.noRoomCalls).toBe(false); // the count says 2
+      const twice = w45({ ...NONE, calling: rooms(["B", "A", "B"], ["climate.a", "climate.c"]) });
+      expect(twice.circuits.map((c) => [c.id, c.knownClosed])).toEqual([["A", false], ["B", false]]);
+      const double = { ...VT, circuits: [BASE.circuits[0], BASE.circuits[0], BASE.circuits[1]] } as Installation;
+      expect(w45(NONE, double).circuits.map((c) => c.id)).toEqual(["A", "B"]);
+    });
+  });
+
+  describe("M3: the pump's mark", () => {
+    it("is at work with the signal on, whatever the burner and the circuits do", () => {
+      for (const world of [NONE, { ...NONE, flame: "off" }, { ...NONE, flame: "on", dhw: "on" }, { ...NONE, calling: null }, { ...NONE, flame: "unavailable" }, {}]) {
+        expect(w45({ ...world, pump: "on" }).pumpAtWork, JSON.stringify(world)).toBe(true);
+      }
+    });
+
+    it("is not at work with the signal off, not known, stale or shared; no burn makes it so", () => {
+      for (const pump of ["off", "unavailable", "unknown", "", "ON", null]) {
+        for (const flame of ["on", "off"]) expect(w45({ ...NONE, flame, pump }).pumpAtWork, `${pump} ${flame}`).toBe(false);
+      }
+      const stale = w45({ ...NONE, problems: { signals: { pump_running: "stale" } } });
+      expect(stale.pump).toBe("unknown");
+      expect(stale.pumpAtWork).toBe(false);
+      const shared = { ...VT, signals: { ...SIGNALS, ch_active: SIGNALS.pump_running } } as Installation;
+      expect(w45(NONE, shared).pumpAtWork).toBe(false);
+    });
+
+    it("follows the burner where no signal is picked: at work while it burns for heating or hot water, every circuit closed", () => {
+      const noPump = { ...VT, signals: { flame: SIGNALS.flame, dhw_active: SIGNALS.dhw_active, ch_active: SIGNALS.ch_active } } as Installation;
+      const at = (world: W45World) => w45({ ...world, pump: "off" }, noPump);
+      expect(at(NONE)).toMatchObject({ pump: "none", burner: "heating", pumpAtWork: true, heatingMoving: false });
+      expect(at({ ...NONE, dhw: "on" })).toMatchObject({ burner: "hot_water", pumpAtWork: true, tankMoving: true });
+      for (const world of [
+        { ...NONE, flame: "off", call: "on" }, { ...NONE, flame: "off", call: "off" }, { ...NONE, flame: "off", dhw: "on" },
+        { ...NONE, flame: "on", dhw: "off", ch: "off" }, { ...NONE, flame: "unavailable" },
+      ] as W45World[]) {
+        expect(at(world).pumpAtWork, JSON.stringify(world)).toBe(false);
+      }
+      // A signal left in the states for a pump not picked is not read.
+      expect(at({ ...NONE, flame: "off" }).pump).toBe("none");
+    });
+  });
+
+  describe("B1: noRoomCalls", () => {
+    it("is true: now, Calling for heat 0 with both lists empty, unknown_zones empty, VT's helper off", () => {
+      expect(w45(NONE).noRoomCalls).toBe(true);
+    });
+
+    it("does not depend on the burner or the pump (they are the words' own conditions)", () => {
+      for (const world of [{ flame: "off", call: "off" }, { flame: "off", call: "on" }, { flame: "on", dhw: "on" }, { flame: "unavailable" }, { pump: "off" }, { pump: null }] as W45World[]) {
+        expect(w45({ ...NONE, ...world }).noRoomCalls, JSON.stringify(world)).toBe(true);
+      }
+    });
+
+    it.each([
+      ["on", "on"], ["unavailable", "unavailable"], ["unknown", "unknown"], ["a word", "maybe"], ["upper case", "OFF"],
+      ["empty", ""], ["a number", "0"], ["the entity missing", null],
+    ])("is not true where VT's helper is %s", (_, helper) => {
+      expect(w45({ ...NONE, helper }).noRoomCalls).toBe(false);
+    });
+
+    it("is not true where no helper is picked: a room the plugin does not see might call", () => {
+      for (const picked of [undefined, null, ""] as const) {
+        const installation = { ...BASE, ...(picked === undefined ? {} : { heat_demand: picked }) } as Installation;
+        // The helper's entity may even be in the states.
+        expect(w45(NONE, installation).noRoomCalls, String(picked)).toBe(false);
+      }
+      // A helper named that is no id.
+      for (const picked of [7, true, ["x"], {}]) {
+        expect(w45(NONE, { ...BASE, heat_demand: picked } as unknown as Installation).noRoomCalls, JSON.stringify(picked)).toBe(false);
+      }
+    });
+
+    it.each([
+      ["above 0", "2"], ["1", "1"], ["negative", "-1"], ["NaN", "NaN"], ["a word", "none"], ["unknown", "unknown"],
+      ["unavailable", "unavailable"], ["empty", ""], ["infinite", "Infinity"],
+    ])("is not true where Calling for heat is %s", (_, state) => {
+      expect(w45({ ...NONE, calling: { state, circuits: [], zones: [] } }).noRoomCalls).toBe(false);
+    });
+
+    it("is not true where Calling for heat is missing", () => {
+      expect(w45({ ...NONE, calling: null }).noRoomCalls).toBe(false);
+    });
+
+    it("is not true where the count is 0 but a list holds a name, is missing or is not a list", () => {
+      const lists = (circuits: unknown, zones: unknown): Rooms => ({
+        state: "0", ...(circuits === undefined ? {} : { circuits }), ...(zones === undefined ? {} : { zones }),
+      });
+      for (const calling of [
+        lists(["A"], []), lists([], ["climate.a"]), lists(["ghost"], []), lists([], ["climate.nowhere"]),
+        lists(undefined, []), lists([], undefined), lists("", []), lists([], ""), lists(null, []), lists([], null),
+        lists({}, []), lists([], {}), lists(0, []), lists([], 0),
+      ]) {
+        expect(w45({ ...NONE, calling }).noRoomCalls, JSON.stringify(calling)).toBe(false);
+      }
+    });
+
+    it("is not true where unknown_zones holds a room, is missing, null, a string, an object or a number", () => {
+      for (const value of [["climate.a"], [""], ["climate.nowhere"], undefined, null, "", "climate.a", {}, { a: 1 }, 0, 1, true]) {
+        const attributes = value === undefined ? {} : { unknown_zones: value };
+        expect(w45({ ...NONE, controlAttributes: attributes }).noRoomCalls, JSON.stringify(value)).toBe(false);
+      }
+    });
+
+    it("is not true where Control state is missing, unavailable or not picked", () => {
+      expect(w45({ ...NONE, control: null }).noRoomCalls).toBe(false);
+      expect(w45({ ...NONE, control: "unavailable" }).noRoomCalls).toBe(false);
+      const installation = { ...VT, entities: { demand_count: ENTITIES.demand_count, boiler_called: ENTITIES.boiler_called } } as Installation;
+      expect(w45(NONE, installation).noRoomCalls).toBe(false);
+    });
+
+    it("is never true for a past moment, with the recorded states or with today's attributes in them", () => {
+      expect(w45(NONE, VT, false).noRoomCalls).toBe(false);
+      expect(w45({ ...NONE, control: null, controlAttributes: undefined }, VT, false).noRoomCalls).toBe(false);
+      expect(w45({ ...NONE, calling: rooms([]) }, VT, false).noRoomCalls).toBe(false);
+    });
+
+    it("is not true where a room calls: Calling for heat 1", () => {
+      const reading = w45({ ...NONE, calling: rooms(["A"], ["climate.a"]) });
+      expect(reading.noRoomCalls).toBe(false);
+      expect(reading.heatingMoving).toBe(true);
+    });
+  });
+
+  describe("W1: stands, the reason a boiler stands while rooms call", () => {
+    const calls = rooms(["A"], ["climate.a"]);
+    const standing = (extra: W45World = {}): W45World => ({
+      flame: "off", dhw: "off", pump: "on", call: "off", control: "idle", helper: "off", calling: calls,
+      controlAttributes: { unknown_zones: [] }, ...extra,
+    });
+
+    /** The world with the Heat call given by `callState` (`null`: not in the states) and its attributes. */
+    function read(
+      world: W45World,
+      callAttributes: Record<string, unknown> | null,
+      callState: string | null = "off",
+      installation: Installation = VT,
+    ): BoilerNow {
+      const states = statesOf({ ...world, call: null });
+      if (callState != null) states.push(entity(ENTITIES.boiler_called, callState, callAttributes ?? {}));
+      if (typeof world.helper === "string") states.push(entity(HELPER, world.helper));
+      return boilerNow(inputsOf(installation, states), true);
+    }
+
+    it.each(["below_threshold", "activation_delay", "boiler_fault"])("is %s while the Heat call is off with it and a room calls", (reason) => {
+      expect(read(standing(), { call_reason: reason }).stands).toBe(reason);
+    });
+
+    it("is null where no room calls: the count is 0, missing or no number, for each of the three", () => {
+      for (const reason of ["below_threshold", "activation_delay", "boiler_fault"]) {
+        for (const calling of [
+          { state: "0", circuits: [], zones: [] }, null, { state: "unknown" }, { state: "unavailable" }, { state: "abc" },
+          { state: "" }, { state: "NaN" }, { state: "-1", circuits: ["A"] },
+        ] as (Rooms | null)[]) {
+          const reading = read(standing({ calling }), { call_reason: reason });
+          expect(reading.stands, `${reason} ${JSON.stringify(calling)}`).toBeNull();
+        }
+      }
+    });
+
+    it("is null where the reason is absent, null, a number, a list, an object, an unknown or another word", () => {
+      for (const reason of [
+        undefined, null, 7, 0, true, ["below_threshold"], { r: "below_threshold" }, "", "gremlins", "BELOW_THRESHOLD",
+        " below_threshold", "below_threshold ", "no_demand", "not_controlling", "waiting_data",
+      ]) {
+        const attributes = reason === undefined ? {} : { call_reason: reason };
+        expect(read(standing(), attributes).stands, JSON.stringify(reason)).toBeNull();
+      }
+    });
+
+    it("leaves the cut-off's reason to the cut-off, not to the stands", () => {
+      expect(read(standing(), { call_reason: "outdoor_cutoff" }).stands).toBeNull();
+    });
+
+    it("is null where the call is on", () => {
+      expect(read(standing(), { call_reason: "below_threshold" }, "on").stands).toBeNull();
+    });
+
+    it("reads the reason from the entity the call was read from: Control state where there is no usable Heat call", () => {
+      const installation = { ...VT, entities: { demand_count: ENTITIES.demand_count, control_state: ENTITIES.control_state } } as Installation;
+      const world = standing({ controlAttributes: { unknown_zones: [], call_reason: "below_threshold" } });
+      expect(read(world, null, null, installation).stands).toBe("below_threshold");
+      expect(read({ ...world, control: "heating" }, null, null, installation).stands).toBeNull(); // the call is on
+      // The Heat call unavailable or unknown: its reason is not the call's, Control state's is.
+      for (const state of ["unavailable", "unknown"]) {
+        expect(read(world, { call_reason: "boiler_fault" }, state).stands, state).toBe("below_threshold");
+      }
+    });
+
+    it("takes the Heat call's reason where Control state says another (the Heat call's holds)", () => {
+      const world = standing({ controlAttributes: { unknown_zones: [], call_reason: "boiler_fault" } });
+      expect(read(world, { call_reason: "below_threshold" }).stands).toBe("below_threshold");
+      expect(read(world, { call_reason: "no_demand" }).stands).toBeNull();
+      const other = standing({ controlAttributes: { unknown_zones: [], call_reason: "no_demand" } });
+      expect(read(other, { call_reason: "activation_delay" }).stands).toBe("activation_delay");
+    });
+
+    it("does not depend on the burner's condition: the sentence's own rule is the status line's", () => {
+      expect(read(standing({ flame: "on", ch: "on" }), { call_reason: "below_threshold" }).stands).toBe("below_threshold");
+      expect(read(standing({ flame: "unavailable" }), { call_reason: "boiler_fault" }).stands).toBe("boiler_fault");
     });
   });
 });
