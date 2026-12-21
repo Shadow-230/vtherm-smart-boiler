@@ -54,6 +54,7 @@ from tests.test_deploy import (
     action_text,
     no_run_reached_a_real_address,  # noqa: F401  (the module's autouse fixture, by name)
     release_json,
+    with_modes,
 )
 
 MODES = ["dry", "deploy"]
@@ -188,8 +189,7 @@ FORMS = {
 }
 
 
-@pytest.mark.parametrize("mode", MODES)
-@pytest.mark.parametrize("form", list(FORMS))
+@pytest.mark.parametrize(("form", "mode"), with_modes(FORMS))
 def test_a_light_or_annotated_tag_with_or_without_a_v_is_the_pins_own(
     tmp_path: Path, form: str, mode: str
 ) -> None:
@@ -226,9 +226,13 @@ def test_the_two_components_may_use_different_forms_of_tag(tmp_path: Path, mode:
 def test_each_answer_is_read_once_per_component_and_vts_comes_first(
     tmp_path: Path, mode: str
 ) -> None:
-    """P6: two ``curl`` calls (VT's address first), one tag's commit asked of each upstream."""
+    """P6: two ``curl`` calls (VT's address first), one tag's commit asked of each upstream, one
+    clone; and even a dry run asks GitHub (the stand-ins) while it connects to no host."""
     d = _deploy_root(tmp_path)
     assert _run(d, mode).returncode == 0
+    assert [call.subcommand for call in d.git_calls()].count("clone") == 1
+    if mode == "dry":
+        assert d.ssh_calls() == []
     assert [call.last for call in d.curl_calls()] == [
         _api(VT, d.pins[VT].owner),
         _api(SMARTPI, d.pins[SMARTPI].owner),
@@ -243,8 +247,7 @@ def test_each_answer_is_read_once_per_component_and_vts_comes_first(
         assert call.args[2 * len(call.settings)].startswith("--git-dir=")
 
 
-@pytest.mark.parametrize("mode", MODES)
-@pytest.mark.parametrize("which", [VT, SMARTPI])
+@pytest.mark.parametrize(("which", "mode"), with_modes([VT, SMARTPI]))
 def test_a_ref_elsewhere_that_ends_in_the_tags_ref_is_not_the_tag(
     tmp_path: Path, which: str, mode: str
 ) -> None:
@@ -286,8 +289,9 @@ def test_lines_of_ls_remote_that_do_not_count_are_ignored(tmp_path: Path, mode: 
     _assert_goes_on(d, result, mode, vt_newest=tag, smartpi_newest=d.pins[SMARTPI].tag)
 
 
-@pytest.mark.parametrize("mode", MODES)
-@pytest.mark.parametrize("order", ["peeled_first", "peeled_last", "peeled_only", "twice"])
+@pytest.mark.parametrize(
+    ("order", "mode"), with_modes(["peeled_first", "peeled_last", "peeled_only", "twice"])
+)
 def test_the_peeled_commit_counts_whatever_the_order_of_the_lines(
     tmp_path: Path, order: str, mode: str
 ) -> None:
@@ -307,25 +311,35 @@ def test_the_peeled_commit_counts_whatever_the_order_of_the_lines(
     _assert_goes_on(d, result, mode, vt_newest=pin.tag, smartpi_newest=d.pins[SMARTPI].tag)
 
 
-@pytest.mark.parametrize("mode", MODES)
-def test_own_vt_compares_nothing_and_reads_nothing(tmp_path: Path, mode: str) -> None:
-    """P6: with ``--own-vt``: ``curl`` never called, no tag asked, the four fields ``own``, the one
-    line. Neither the answers nor the pins nor the links are looked at."""
+def test_own_vt_compares_nothing_and_reads_nothing(tmp_path: Path) -> None:
+    """P6: with ``--own-vt``, in the dry run and the deploy: ``curl`` never called, no tag asked
+    (the clone is), the four fields ``own``, the one line, the same record in both and in
+    ``deployed.txt``. Neither the answers nor the pins nor the links are looked at."""
     d = _own_vt_world(tmp_path, action=action_text(None, None))  # not even a pin in the commit
     for name in COMPONENT_NAMES:
         d.forget_answer(name)  # a call to curl would leave the mark
-    result = (_dry if mode == "dry" else _go)(d, "--own-vt")
-    assert result.returncode == 0, (result.stdout, result.stderr)
+    dry = _dry(d, "--own-vt")
+    real = _go(d, "--own-vt")
+    for result in (dry, real):
+        assert result.returncode == 0, (result.stdout, result.stderr)
+        assert "VT and SmartPI: the instance's own (--own-vt)." in result.stdout.splitlines()
+        assert f"{VT}:" not in result.stdout
+        assert f"{SMARTPI}:" not in result.stdout
     assert d.curl_calls() == []
     assert _ls_remote_calls(d) == []
-    record = _record(result.stdout)
-    assert [record[k] for k in ("VT", "SMARTPI", "VT_NEWEST", "SMARTPI_NEWEST")] == ["own"] * 4
-    assert "VT and SmartPI: the instance's own (--own-vt)." in result.stdout.splitlines()
-    assert f"{VT}:" not in result.stdout
-    assert f"{SMARTPI}:" not in result.stdout
-    if mode == "deploy":
-        kept = _kept(d.instance)
-        assert [kept[k] for k in ("VT", "SMARTPI", "VT_NEWEST", "SMARTPI_NEWEST")] == ["own"] * 4
+    assert any(call.subcommand == "clone" for call in d.git_calls())
+    expected = {
+        "SOURCE": "github",
+        "COMMIT": d.project.head(),
+        "TREE": d.project.tree(),
+        "VT": "own",
+        "SMARTPI": "own",
+        "VT_NEWEST": "own",
+        "SMARTPI_NEWEST": "own",
+    }
+    assert _record(dry.stdout) == _record(real.stdout) == expected
+    kept = _kept(d.instance)
+    assert {key: kept[key] for key in expected} == expected
 
 
 @pytest.mark.parametrize("mode", MODES)
@@ -350,8 +364,7 @@ NEWER_TAGS = {
 }
 
 
-@pytest.mark.parametrize("mode", MODES)
-@pytest.mark.parametrize("form", list(NEWER_TAGS))
+@pytest.mark.parametrize(("form", "mode"), with_modes(NEWER_TAGS))
 @pytest.mark.parametrize("which", [VT, SMARTPI, "both"])
 def test_a_newer_release_the_owner_names_goes_on_and_the_record_says_what_was_sent(
     tmp_path: Path, which: str, form: str, mode: str
@@ -744,8 +757,7 @@ def _other(d: Deploy, name: str) -> Pin:
     return d.pins[SMARTPI if name == VT else VT]
 
 
-@pytest.mark.parametrize("mode", MODES)
-@pytest.mark.parametrize("case", list(PIN_CASES))
+@pytest.mark.parametrize(("case", "mode"), with_modes(PIN_CASES))
 @pytest.mark.parametrize("name", COMPONENT_NAMES)
 def test_a_pin_that_is_missing_doubled_or_malformed_is_refused(
     tmp_path: Path, name: str, case: str, mode: str
@@ -796,8 +808,7 @@ def _spoil_link(d: Deploy, name: str, case: str) -> None:
     _set_link(d, name, LINK_TARGETS[case](d, pin))
 
 
-@pytest.mark.parametrize("mode", MODES)
-@pytest.mark.parametrize("case", [*LINK_TARGETS, "a_real_folder_not_a_link"])
+@pytest.mark.parametrize(("case", "mode"), with_modes([*LINK_TARGETS, "a_real_folder_not_a_link"]))
 @pytest.mark.parametrize("name", COMPONENT_NAMES)
 def test_a_link_that_is_not_the_pins_folder_as_ci_makes_it_is_refused(
     tmp_path: Path, name: str, case: str, mode: str
@@ -908,8 +919,7 @@ def test_a_wrong_smartpi_pin_or_link_stops_before_any_read_though_vts_newest_wou
 # --- N10: the newest differs from the pin without the owner's word -------------------------------
 
 
-@pytest.mark.parametrize("mode", MODES)
-@pytest.mark.parametrize("form", list(NEWER_TAGS))
+@pytest.mark.parametrize(("form", "mode"), with_modes(NEWER_TAGS))
 @pytest.mark.parametrize("which", [VT, SMARTPI])
 def test_a_newer_release_without_the_owners_word_stops_the_deploy(
     tmp_path: Path, which: str, form: str, mode: str
@@ -937,8 +947,9 @@ def test_a_newer_release_without_the_owners_word_stops_the_deploy(
     assert _other(d, which).name not in result.stderr
 
 
-@pytest.mark.parametrize("mode", MODES)
-@pytest.mark.parametrize("tag", ["v12.10.0", "12.10.0", "v13", "v12.1.2", "v100.0.0"])
+@pytest.mark.parametrize(
+    ("tag", "mode"), with_modes(["v12.10.0", "12.10.0", "v13", "v12.1.2", "v100.0.0"])
+)
 def test_versions_are_compared_as_versions_not_as_text(tmp_path: Path, tag: str, mode: str) -> None:
     """12.10.0 is newer than 12.1.1 though it sorts before it as text."""
     d = _deploy_root(tmp_path)
@@ -946,8 +957,7 @@ def test_versions_are_compared_as_versions_not_as_text(tmp_path: Path, tag: str,
     _refused(d, mode=mode, contains=(VT, "a newer release", tag))
 
 
-@pytest.mark.parametrize("mode", MODES)
-@pytest.mark.parametrize("tag", ["v12.1.1", "12.1.1"])
+@pytest.mark.parametrize(("tag", "mode"), with_modes(["v12.1.1", "12.1.1"]))
 def test_the_same_version_at_another_commit_is_a_newer_release(
     tmp_path: Path, tag: str, mode: str
 ) -> None:
@@ -978,14 +988,15 @@ OLDER_TAGS = {  # older than the pins (VT 12.1.1, SmartPI 1.1.3), as versions
 }
 
 
-@pytest.mark.parametrize("mode", MODES)
 @pytest.mark.parametrize(
-    ("which", "version_tag"), [(name, tag) for name, tags in OLDER_TAGS.items() for tag in tags]
+    ("pair", "mode"),
+    with_modes([f"{name}={tag}" for name, tags in OLDER_TAGS.items() for tag in tags]),
 )
 def test_a_pin_ahead_of_the_newest_release_stops_the_deploy(
-    tmp_path: Path, which: str, version_tag: str, mode: str
+    tmp_path: Path, pair: str, mode: str
 ) -> None:
     """N10: older — stops, saying the pin is ahead of the newest release (a release withdrawn?)."""
+    which, _, version_tag = pair.partition("=")
     d = _deploy_root(tmp_path)
     pin = d.pins[which]
     older = d.upstream.commit(which, "an older state")
@@ -1087,8 +1098,7 @@ BAD_ANSWERS: dict[str, str] = {
 }
 
 
-@pytest.mark.parametrize("mode", MODES)
-@pytest.mark.parametrize("case", list(BAD_ANSWERS))
+@pytest.mark.parametrize(("case", "mode"), with_modes(BAD_ANSWERS))
 @pytest.mark.parametrize("name", COMPONENT_NAMES)
 def test_an_answer_that_will_not_do_is_refused(
     tmp_path: Path, name: str, case: str, mode: str
@@ -1132,8 +1142,7 @@ OTHER_STATUSES = [
 ]  # fmt: skip
 
 
-@pytest.mark.parametrize("mode", MODES)
-@pytest.mark.parametrize("status", OTHER_STATUSES)
+@pytest.mark.parametrize(("status", "mode"), with_modes(OTHER_STATUSES))
 @pytest.mark.parametrize("name", COMPONENT_NAMES)
 def test_a_status_other_than_200_is_refused_naming_the_status(
     tmp_path: Path, name: str, status: str, mode: str
@@ -1154,13 +1163,17 @@ def test_a_redirect_with_its_body_is_not_followed_or_read(
     body = json.dumps({"message": "Moved Permanently", "url": "https://api.github.com/x"})
     d.answer(name, body=body, status="301")
     _refused(d, mode=mode, contains=(name, "could not be read", "HTTP 301"))
-    assert len(d.curl_calls()) == (1 if name == VT else 2)  # no second call to the new address
+    # A redirect is neither followed nor asked again: no call with an option that follows it, and
+    # no address read twice.
+    addresses = [call.last for call in d.curl_calls()]
+    assert len(addresses) == len(set(addresses))
+    for call in d.curl_calls():
+        assert not {"-L", "--location", "--max-redirs"} & set(call.args)
 
 
-@pytest.mark.parametrize("mode", MODES)
+@pytest.mark.parametrize(("body", "mode"), with_modes(["limit", "empty", "good"]))
 @pytest.mark.parametrize("status", ["403", "429"])
 @pytest.mark.parametrize("name", COMPONENT_NAMES)
-@pytest.mark.parametrize("body", ["limit", "empty", "good"])
 def test_the_hourly_limit_is_named_for_403_and_429(
     tmp_path: Path, name: str, status: str, body: str, mode: str
 ) -> None:
@@ -1174,8 +1187,7 @@ def test_the_hourly_limit_is_named_for_403_and_429(
     _refused(d, mode=mode, contains=(name, "could not be read", f"HTTP {status}", HOURLY))
 
 
-@pytest.mark.parametrize("mode", MODES)
-@pytest.mark.parametrize("status", ["", "abc", "20", "2000", "200 OK", "2oo"])
+@pytest.mark.parametrize(("status", "mode"), with_modes(["", "abc", "20", "2000", "200 OK", "2oo"]))
 def test_a_status_that_is_no_three_digit_code_is_refused(
     tmp_path: Path, status: str, mode: str
 ) -> None:
@@ -1188,8 +1200,7 @@ def test_a_status_that_is_no_three_digit_code_is_refused(
 CURL_EXITS = [6, 7, 28, 35, 52, 56, 60]
 
 
-@pytest.mark.parametrize("mode", MODES)
-@pytest.mark.parametrize("code", CURL_EXITS)
+@pytest.mark.parametrize(("code", "mode"), with_modes(CURL_EXITS))
 @pytest.mark.parametrize("name", COMPONENT_NAMES)
 def test_a_curl_that_fails_is_refused_with_its_exit_code(
     tmp_path: Path, name: str, code: int, mode: str
@@ -1228,12 +1239,9 @@ def test_a_failed_smartpi_read_is_refused_after_vts_went_through(tmp_path: Path,
     assert len(d.curl_calls()) == 2
 
 
-@pytest.mark.parametrize("mode", MODES)
-def test_an_answer_for_another_repository_is_not_the_one_asked_for(
-    tmp_path: Path, mode: str
-) -> None:
+def test_an_answer_for_another_repository_is_not_the_one_asked_for(tmp_path: Path) -> None:
     """The stand-in answers per address: nothing is given for VT's own address, so a read of it
-    would leave the mark; the run must not be able to take SmartPI's answer for VT's."""
+    leaves the mark and fails (a dry run is enough: the read is the same in the deploy)."""
     d = _deploy_root(tmp_path)
     d.forget_answer(VT)
     d.answer(VT, tag=d.pins[VT].tag, owner="another-owner", repo="another-repo")
@@ -1241,7 +1249,6 @@ def test_an_answer_for_another_repository_is_not_the_one_asked_for(
     assert result.returncode == 6, (result.stdout, result.stderr)
     assert VT in result.stderr
     assert "could not be read" in result.stderr
-    assert mode in MODES
 
 
 # Tag and commit trouble: the tag the answer names has no single commit upstream.
@@ -1308,8 +1315,7 @@ NO_SINGLE_COMMIT: dict[str, Callable[[Deploy, str, str], None]] = {
 }
 
 
-@pytest.mark.parametrize("mode", MODES)
-@pytest.mark.parametrize("case", list(NO_SINGLE_COMMIT))
+@pytest.mark.parametrize(("case", "mode"), with_modes(NO_SINGLE_COMMIT))
 @pytest.mark.parametrize("name", COMPONENT_NAMES)
 def test_a_tag_without_a_single_commit_upstream_is_refused(
     tmp_path: Path, name: str, case: str, mode: str
@@ -1339,7 +1345,19 @@ def test_a_tag_without_a_single_commit_is_no_matter_for_an_owner_word(
 def test_an_ls_remote_that_fails_is_refused(tmp_path: Path, code: int, mode: str) -> None:
     d = _deploy_root(tmp_path)
     d.ls_remote(VT, "", code)
-    _refused(d, mode=mode, contains=(VT,))
+    _refused(d, mode=mode, contains=(VT, d.pins[VT].tag, "no single commit"))
+
+
+@pytest.mark.parametrize("mode", MODES)
+@pytest.mark.parametrize("name", COMPONENT_NAMES)
+def test_an_ls_remote_that_prints_a_good_line_and_still_fails_is_not_used(
+    tmp_path: Path, name: str, mode: str
+) -> None:
+    """The one valid line is the pin's own commit, so the run would go on if it were used."""
+    d = _deploy_root(tmp_path)
+    pin = d.pins[name]
+    d.ls_remote(name, f"{pin.commit}\trefs/tags/{pin.tag}\n", 128)
+    _refused(d, mode=mode, contains=(name, pin.tag, "no single commit"))
 
 
 # --- N12: --owner-declined used wrongly ----------------------------------------------------------
@@ -1401,8 +1419,7 @@ BAD_FORMS = {
 }
 
 
-@pytest.mark.parametrize("mode", MODES)
-@pytest.mark.parametrize("case", list(BAD_FORMS))
+@pytest.mark.parametrize(("case", "mode"), with_modes(BAD_FORMS))
 def test_an_owner_word_of_a_wrong_form_is_a_usage_error_before_any_network(
     tmp_path: Path, case: str, mode: str
 ) -> None:
@@ -1538,15 +1555,15 @@ def test_a_word_for_another_tag_where_nothing_newer_is_out_is_refused(
     tmp_path: Path, name: str, mode: str
 ) -> None:
     """Both causes of the interface's table hold here (another tag than the newest, and the newest
-    is the pin's): either wording will do, the newest release's tag is named."""
+    is the pin's): the script says "nothing to decline" and names the newest release's tag."""
     d = _deploy_root(tmp_path)
     result = _refused(
         d,
         *_declined(name, "v99.0.0"),
         mode=mode,
-        contains=("--owner-declined", name, d.pins[name].tag),
+        contains=("--owner-declined", name, "nothing to decline", d.pins[name].tag),
     )
-    assert "is not the newest release" in result.stderr or "nothing to decline" in result.stderr
+    assert "is not the newest release" not in result.stderr
 
 
 @pytest.mark.parametrize("mode", MODES)

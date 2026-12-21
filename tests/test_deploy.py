@@ -379,6 +379,22 @@ if [ "$sub" = clone ] && [ -f "$BEHAVE/clone" ]; then
             exec sleep "${value:-30}"
             ;;
         delay) sleep "$value" ;;
+        children)
+            mkdir -p "$last"
+            : > "$BEHAVE/clone.started"
+            (
+                trap '' TERM INT HUP
+                i=0
+                while [ "$i" -lt "${value:-40}" ]; do
+                    echo late > "$last/late.$i" 2> /dev/null
+                    i=$((i + 1))
+                    sleep 0.1
+                done
+                : > "$BEHAVE/clone.child-done"
+            ) > /dev/null 2>&1 &
+            wait
+            exit 0
+            ;;
         say)
             if [ -f "$BEHAVE/clone-stdout" ]; then cat "$BEHAVE/clone-stdout"; fi
             if [ -f "$BEHAVE/clone-stderr" ]; then cat "$BEHAVE/clone-stderr" >&2; fi
@@ -960,6 +976,16 @@ def _run_env(d: Deploy, env: dict[str, str] | None, path: str | None) -> dict[st
     return run_env
 
 
+def _skip_unless_the_instance_path_is_plain(d: Deploy) -> None:
+    """Skip a test that deploys to the stand-in instance where the instance's path (under the
+    checkout's ``.tmp/pytest``) is not one the script accepts for ``TEST_HA_DIR``."""
+    if re.fullmatch(r"[A-Za-z0-9._/-]+", str(d.instance)):
+        return
+    local_env = (d.root / "devenv/local.env").read_text(encoding="utf-8")
+    if str(d.instance) in local_env:
+        pytest.skip(f"the stand-in instance's path is not a plain one: {d.instance}")
+
+
 def _go(
     d: Deploy,
     *arguments: str,
@@ -972,7 +998,12 @@ def _go(
 ) -> subprocess.CompletedProcess[str]:
     """Run the copy of the script with the stand-ins first in PATH, no git variable of the calling
     environment, and ``env`` added. The mark is checked after: none may be left (or, with
-    ``expect_mark``, one must be, and it is taken away)."""
+    ``expect_mark``, one must be, and it is taken away). A real deploy to the stand-in instance
+    is skipped where the instance's path is not a plain one (the script's own check of
+    ``TEST_HA_DIR``: letters, digits, ``.``, ``_``, ``/``, ``-``), as in a checkout whose folder
+    holds a space."""
+    if "--dry-run" not in arguments:
+        _skip_unless_the_instance_path_is_plain(d)
     result = subprocess.run(
         ["bash", str(script or d.script), *arguments],
         capture_output=True,
@@ -1052,6 +1083,18 @@ def _refused(
     if tmp:
         assert _tmp_entries(d) == tmp_before
     return result
+
+
+def with_modes(cases: Iterable[object]) -> list[object]:
+    """Parameters ``(case, mode)`` for ``@pytest.mark.parametrize(("case", "mode"), ...)``: the path
+    from the start to a refusal is the same in the dry run and in the deploy, so the first case of
+    a family runs in both and every other in the deploy only (where "the host was not contacted"
+    says most). No input is dropped, only the doubled mode."""
+    found: list[object] = []
+    for index, case in enumerate(cases):
+        for mode in ("dry", "deploy") if index == 0 else ("deploy",):
+            found.append(pytest.param(case, mode, id=f"{case}-{mode}"))
+    return found
 
 
 # --- What a run prints and keeps -----------------------------------------------------------------
@@ -1163,13 +1206,62 @@ OLD_RECORD = (
 # --- No run may reach a real address (N8) -------------------------------------------------------
 
 
+# The test process's own PATH begins with a folder whose ``git``, ``curl`` and ``ssh`` refuse a real
+# address (a second guard, for a run that has no stand-ins first on its PATH: the stand-ins are
+# put before it, so a run with them never meets it) and otherwise hand over to the real tool,
+# found before the folder was put in front.
+_GUARD: dict[str, Path] = {}
+
+_GUARD_ADDRESS = """#!/bin/sh
+for arg in "$@"; do
+    case "$arg" in
+        file://*) ;;
+        *://* | *github.com*)
+            printf '%s %s\\n' '@TOOL@' "$arg" >> '@MARK@'
+            echo "test guard: a real address was given to @TOOL@: $arg (tests use file:// only)" >&2
+            exit 97
+            ;;
+    esac
+done
+exec '@REAL@' "$@"
+"""
+
+_GUARD_NEVER = """#!/bin/sh
+printf '%s %s\\n' '@TOOL@' "$*" >> '@MARK@'
+echo "test guard: @TOOL@ was called ($*): a test never connects to a host" >&2
+exit 97
+"""
+
+
+def _guard_tool_text(tool: str, mark: Path) -> str:
+    if tool == "ssh":
+        return _fill(_GUARD_NEVER, tool=tool, mark=mark)
+    real = shutil.which(tool) or "/nonexistent/" + tool
+    return _fill(_GUARD_ADDRESS, tool=tool, mark=mark, real=real)
+
+
 @pytest.fixture(scope="module", autouse=True)
 def no_run_reached_a_real_address() -> Iterator[None]:
-    """At the end of the module: no stand-in of any test left the mark. (Part B's module imports
-    this fixture by name.)"""
-    yield
-    left = [base for base in _BASES if (base / "standin/mark").exists()]
-    assert not left, "a run reached a real address: " + ", ".join(str(b) for b in left)
+    """For the module: the guard folder first on the process's PATH; at its end, no stand-in of
+    any test and not the guard left the mark. (Part B's module imports this fixture by name.)"""
+    folder = Path(tempfile.mkdtemp(prefix="deploy-guard-"))
+    mark = folder / "mark"
+    mark_dir = folder / "tools"
+    mark_dir.mkdir()
+    for tool in ("git", "curl", "ssh"):
+        _executable(mark_dir / tool, _guard_tool_text(tool, mark))
+    _GUARD.update(folder=mark_dir, mark=mark)
+    patch = pytest.MonkeyPatch()
+    patch.setenv("PATH", f"{mark_dir}{os.pathsep}{os.environ['PATH']}")
+    try:
+        yield
+        left = [base for base in _BASES if (base / "standin/mark").exists()]
+        assert not left, "a run reached a real address: " + ", ".join(str(b) for b in left)
+        assert not mark.exists(), "the guard stopped a call: " + mark.read_text(encoding="utf-8")
+    finally:
+        patch.undo()
+        _GUARD.clear()
+        shutil.rmtree(folder, ignore_errors=True)
 
 
 # --- The stand-ins themselves ---------------------------------------------------------------------
@@ -1683,12 +1775,24 @@ def test_the_host_must_show_the_test_marker_before_anything_changes() -> None:
     """PB-87: on the host, the marker the user creates at J2 is checked before anything is
     unpacked, replaced or restarted, and a missing directory is not created."""
     script = SCRIPT.read_text(encoding="utf-8")
-    remote = script[script.index('pack | "${SSH[@]}"') :]
+    remote = script[script.index('"${SSH[@]}" "set -eu') :]
     marker = remote.index("if [ ! -f '$MARKER' ]")
     assert "MARKER=.vtherm-smart-boiler-test-ha" in script
     for change in ("rm -rf", "tar -x", "mv ", "> .env", "docker compose"):
         assert remote.index(change) > marker, change
     assert "mkdir -p '$TEST_HA_DIR'" not in script
+
+
+def test_the_stream_is_packed_into_a_file_before_the_host_is_asked() -> None:
+    """No pipe leads from ``pack`` into ``ssh``: the stream is made first (a file tar cannot read
+    stops the run before anything is sent), and the host's command reads the packed file."""
+    script = SCRIPT.read_text(encoding="utf-8")
+    code = "\n".join(line for line in script.splitlines() if not line.lstrip().startswith("#"))
+    assert not re.search(r"\bpack\b[^\n]*\|[^\n]*SSH", code)
+    assert not re.search(r"\bpack\s*\|", code)
+    assert re.search(r"\bpack\s*>\s*\"\$STREAM\"", code)
+    assert re.search(r"<\s*\"\$STREAM\"\s*$", code, flags=re.MULTILINE)
+    assert code.index("pack >") < code.index('"${SSH[@]}" "set -eu')
 
 
 @pytest.mark.parametrize(
@@ -2160,7 +2264,7 @@ def test_a_root_reached_through_a_link_is_recorded(tmp_path: Path) -> None:
     d = _deploy_root(tmp_path)
     link = tmp_path / "link"
     link.symlink_to(d.root, target_is_directory=True)
-    result = _dry(d, script=link / SCRIPT_PATH)
+    result = _dry(d, script=link / d.script.relative_to(d.root))  # the copy, through the link
     assert result.returncode == 0, result.stderr
     assert _record(result.stdout)["COMMIT"] == d.project.head()
     assert _tmp_entries(d) == []  # the folder was made in the root itself, and is gone
@@ -2180,35 +2284,6 @@ def test_the_record_does_not_depend_on_the_working_directory(tmp_path: Path) -> 
     assert _record(result.stdout)["COMMIT"] == d.project.head()
     assert not (other / ".tmp").exists()  # the run's folder is the root's, not the caller's
     assert sorted(p.name for p in other.iterdir()) == [".git", "file.txt"]
-
-
-def test_own_vt_records_the_same_way_with_own_four_times(tmp_path: Path) -> None:
-    """P5 and P6's last sentence: ``--own-vt`` is the same deploy but for VT and SmartPI: the
-    record's four fields say ``own``, and no read of a newest release is made (``curl`` is never
-    called)."""
-    d = _deploy_root(tmp_path, vendor=False)
-    (d.instance / "compose.yaml").write_text(OLD_COMPOSE, encoding="utf-8")
-    for name in COMPONENT_NAMES:
-        own = d.instance / "config/custom_components" / name
-        own.mkdir(parents=True)
-        (own / "manifest.json").write_text('{"version": "own"}', encoding="utf-8")
-    dry = _dry(d, "--own-vt")
-    assert dry.returncode == 0, dry.stderr
-    result = _go(d, "--own-vt")
-    assert result.returncode == 0, result.stderr
-    own_fields = {"VT": "own", "SMARTPI": "own", "VT_NEWEST": "own", "SMARTPI_NEWEST": "own"}
-    expected = {
-        "SOURCE": "github",
-        "COMMIT": d.project.head(),
-        "TREE": d.project.tree(),
-        **own_fields,
-    }
-    assert _record(dry.stdout) == _record(result.stdout) == expected
-    kept = _kept(d.instance)
-    assert {key: kept[key] for key in RECORD_KEYS} == expected
-    assert d.curl_calls() == []
-    assert any(call.subcommand == "clone" for call in d.git_calls())
-    assert not [call for call in d.git_calls() if call.subcommand == "ls-remote"]
 
 
 # --- Each deploy's record, and the stops ---------------------------------------------------------
@@ -2717,10 +2792,41 @@ def test_the_script_names_its_addresses_in_five_settings() -> None:
         assert lines.count(setting) == 1, setting
         assert lines.index(setting) > start, setting
     # ... and no other code line names an address: they come only through these settings.
-    code = _code(SCRIPT.read_text(encoding="utf-8"))
-    addressed = [line for line in code.splitlines() if "://" in line or "github.com" in line]
+    # The text is read with its quoted strings (an address is almost always quoted): comment
+    # lines and the five setting lines are the only ones left out.
+    addressed = _addressed_lines(SCRIPT.read_text(encoding="utf-8"))
     assert addressed == [], addressed
     assert 'GIT_ALLOW_PROTOCOL="$GIT_PROTOCOLS"' in SCRIPT.read_text(encoding="utf-8")
+
+
+def _addressed_lines(text: str) -> list[str]:
+    """The lines that hold an address, in the text without comment lines and without the five
+    setting lines — quoted strings included (``python3 -c 'urlopen("https://…")'``, ``wget``)."""
+    lines = [
+        line
+        for line in text.splitlines()
+        if not line.lstrip().startswith("#") and line not in SETTINGS
+    ]
+    return [line for line in lines if "://" in line or "github.com" in line]
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        "python3 -c 'import urllib.request as u; u.urlopen(\"https://example.invalid/x\")'",
+        'wget "https://example.invalid/x"',
+        "curl 'http://example.invalid/x'",
+        'echo "see github.com"',
+        "  REPOSITORY2='https://github.com/x/y'",
+    ],
+)
+def test_the_address_check_sees_a_quoted_address(line: str) -> None:
+    assert _addressed_lines("set -e\n" + line + "\n") == [line]
+
+
+def test_the_address_check_leaves_comments_and_the_five_settings_alone() -> None:
+    text = "# see https://github.com/x\n" + "\n".join(SETTINGS) + "\n   # github.com\nexit 0\n"
+    assert _addressed_lines(text) == []
 
 
 def test_the_script_clones_one_branch_one_commit_deep_with_no_tags() -> None:
@@ -2771,18 +2877,6 @@ def test_git_and_curl_are_called_by_name_and_only_in_their_arrays() -> None:
     assert re.search(r"(?<![\w./$-])python3 -I", text)  # by name too, in isolated mode
     for local in ("git_here", "rev-parse --show-toplevel", "status --porcelain", "git -C"):
         assert local not in text, local  # no question to the checkout's own git
-
-
-def test_the_dry_run_needs_the_network_and_says_so_by_using_it(tmp_path: Path) -> None:
-    """P3/P4 by behaviour: even a dry run asks GitHub (the stand-ins): it clones and reads both
-    newest releases — and still connects to no host."""
-    d = _deploy_root(tmp_path)
-    result = _dry(d)
-    assert result.returncode == 0, result.stderr
-    subcommands = [call.subcommand for call in d.git_calls()]
-    assert subcommands.count("clone") == 1
-    assert len(d.curl_calls()) == 2
-    assert d.ssh_calls() == []
 
 
 def test_every_call_of_git_and_curl_has_the_interfaces_form(tmp_path: Path) -> None:
@@ -2872,8 +2966,7 @@ CLONE_TROUBLES = {
 }
 
 
-@pytest.mark.parametrize("mode", ["dry", "deploy"])
-@pytest.mark.parametrize("trouble", list(CLONE_TROUBLES))
+@pytest.mark.parametrize(("trouble", "mode"), with_modes(CLONE_TROUBLES))
 def test_a_clone_that_goes_wrong_is_refused(tmp_path: Path, trouble: str, mode: str) -> None:
     """N1: the stand-in ``git`` failing the clone, exiting 0 with half a folder or none, or
     printing a login prompt: refused. Where git failed, the one line holds ``could not be
@@ -2919,8 +3012,7 @@ CLONE_WORDS = {
 }
 
 
-@pytest.mark.parametrize("mode", ["dry", "deploy"])
-@pytest.mark.parametrize("case", list(CLONE_WORDS))
+@pytest.mark.parametrize(("case", "mode"), with_modes(CLONE_WORDS))
 def test_a_refused_clone_quotes_gits_first_fatal_line_or_its_last(
     tmp_path: Path, case: str, mode: str
 ) -> None:
@@ -2952,8 +3044,7 @@ def test_what_git_prints_on_standard_output_stays_off_standard_output(tmp_path: 
     assert "fatal" not in result.stdout
 
 
-@pytest.mark.parametrize("mode", ["dry", "deploy"])
-@pytest.mark.parametrize("length", [10, 150, 199, 200, 201, 500, 5000])
+@pytest.mark.parametrize(("length", "mode"), with_modes([10, 150, 199, 200, 201, 500, 5000]))
 def test_a_long_line_of_git_is_cut_at_200_characters(
     tmp_path: Path, length: int, mode: str
 ) -> None:
@@ -2980,8 +3071,7 @@ CONTROL_WORDS = {
 }
 
 
-@pytest.mark.parametrize("mode", ["dry", "deploy"])
-@pytest.mark.parametrize("case", list(CONTROL_WORDS))
+@pytest.mark.parametrize(("case", "mode"), with_modes(CONTROL_WORDS))
 def test_control_characters_in_gits_words_are_made_plain(
     tmp_path: Path, case: str, mode: str
 ) -> None:
@@ -3033,8 +3123,7 @@ BAD_HASHES = {
 }
 
 
-@pytest.mark.parametrize("mode", ["dry", "deploy"])
-@pytest.mark.parametrize("answer", list(BAD_HASHES))
+@pytest.mark.parametrize(("answer", "mode"), with_modes(BAD_HASHES))
 @pytest.mark.parametrize("question", ["commit", "tree"])
 def test_a_head_or_tree_that_is_not_a_hash_is_refused(
     tmp_path: Path, question: str, answer: str, mode: str
@@ -3052,8 +3141,7 @@ def test_a_head_or_tree_that_is_not_a_hash_is_refused(
 # --- N3: the commit lacks a deployed path, or holds what is not a plain file ---------------------
 
 
-@pytest.mark.parametrize("mode", ["dry", "deploy"])
-@pytest.mark.parametrize("path", deployed_paths())
+@pytest.mark.parametrize(("path", "mode"), with_modes(deployed_paths()))
 def test_a_deployed_path_that_is_not_in_the_commit_is_refused(
     tmp_path: Path, path: str, mode: str
 ) -> None:
@@ -3093,8 +3181,7 @@ NOT_PLAIN = {
 }
 
 
-@pytest.mark.parametrize("mode", ["dry", "deploy"])
-@pytest.mark.parametrize("case", list(NOT_PLAIN))
+@pytest.mark.parametrize(("case", "mode"), with_modes(NOT_PLAIN))
 def test_a_link_or_a_non_plain_file_under_the_deployed_paths_is_refused(
     tmp_path: Path, case: str, mode: str
 ) -> None:
@@ -3103,6 +3190,57 @@ def test_a_link_or_a_non_plain_file_under_the_deployed_paths_is_refused(
     changes, path = NOT_PLAIN[case]
     d.project.commit(**changes)
     _refused(d, mode=mode, contains=("not a plain file", path))
+
+
+WRONG_KIND = {
+    "the_plugin_folder_as_a_link": (
+        {"remove": [PLUGIN], "links": {PLUGIN: "/etc"}},
+        PLUGIN,
+        "is not a folder",
+    ),
+    "the_plugin_folder_as_a_file": (
+        {"remove": [PLUGIN], "files": {PLUGIN: "not a folder\n"}},
+        PLUGIN,
+        "is not a folder",
+    ),
+    "a_simulator_folder_as_a_link": (
+        {"remove": [f"{SIM}/boiler_sim"], "links": {f"{SIM}/boiler_sim": "../../.."}},
+        f"{SIM}/boiler_sim",
+        "is not a folder",
+    ),
+    "a_simulator_folder_as_a_submodule": (
+        {"remove": [f"{SIM}/j4_faults"], "gitlinks": {f"{SIM}/j4_faults": FIXED_HASH}},
+        f"{SIM}/j4_faults",
+        "is not in",  # a submodule's commit is not in the clone: the path is as good as missing
+    ),
+    "compose_as_a_folder_with_a_file": (
+        {"remove": ["devenv/compose.yaml"], "files": {"devenv/compose.yaml/inner.txt": "x\n"}},
+        "devenv/compose.yaml",
+        "is not a plain file",
+    ),
+    "the_configuration_as_a_folder": (
+        {
+            "remove": ["devenv/config/configuration.yaml"],
+            "files": {"devenv/config/configuration.yaml/inner.txt": "x\n"},
+        },
+        "devenv/config/configuration.yaml",
+        "is not a plain file",
+    ),
+}
+
+
+@pytest.mark.parametrize(("case", "mode"), with_modes(WRONG_KIND))
+def test_a_path_of_the_wrong_kind_is_refused_with_its_own_message(
+    tmp_path: Path, case: str, mode: str
+) -> None:
+    """N3: a folder committed as a link (or a file), a file committed as a folder: the two checks
+    of the path's kind (file or folder) each stop the run, naming the path and what it should be."""
+    d = _deploy_root(tmp_path)
+    changes, path, words = WRONG_KIND[case]
+    d.project.commit(**changes)
+    result = _refused(d, mode=mode, contains=(path, words))
+    for other in ("is not a folder", "is not a plain file", "is not in"):
+        assert (other in result.stderr) == (other == words), (other, result.stderr)
 
 
 def test_an_executable_file_is_a_plain_file(tmp_path: Path) -> None:
@@ -3142,8 +3280,7 @@ DIFFERENT_SCRIPTS = {
 }
 
 
-@pytest.mark.parametrize("mode", ["dry", "deploy"])
-@pytest.mark.parametrize("change", list(DIFFERENT_SCRIPTS))
+@pytest.mark.parametrize(("change", "mode"), with_modes(DIFFERENT_SCRIPTS))
 def test_a_script_that_differs_from_the_commits_by_a_byte_is_refused(
     tmp_path: Path, change: str, mode: str
 ) -> None:
@@ -3273,16 +3410,32 @@ def test_every_hostile_case_is_tried(tmp_path: Path) -> None:
 # --- N6: the run's folder in .tmp/ ---------------------------------------------------------------
 
 
-@pytest.mark.parametrize("mode", ["dry", "deploy"])
-@pytest.mark.parametrize("case", ["a_file", "a_link", "a_dangling_link", "not_writable"])
+@pytest.mark.parametrize(
+    ("case", "mode"),
+    with_modes(
+        ["a_file", "a_link", "a_dangling_link", "not_writable", "the_root_takes_no_new_folder"]
+    ),
+)
 def test_a_tmp_that_cannot_hold_the_folder_is_refused_before_github(
     tmp_path: Path, case: str, mode: str
 ) -> None:
-    """N6: ``.tmp`` a file, a link (even to a folder that exists) or not writable: refused
-    before any git or curl call, naming ``.tmp``; what is there is left as it was."""
+    """N6: ``.tmp`` a file, a link (even to a folder that exists), not writable, or not there and
+    not to be made (the root takes no new folder): refused before any git or curl call, naming
+    ``.tmp``; what is there is left as it was."""
     d = _deploy_root(tmp_path)
     elsewhere = tmp_path / "elsewhere"
     locked = False
+    if case == "the_root_takes_no_new_folder":
+        _needs_permissions()
+        assert not d.tmp.exists()
+        d.root.chmod(0o555)
+        try:
+            _refused(d, mode=mode, contains=(".tmp",), tmp=False)
+        finally:
+            d.root.chmod(0o755)
+        assert d.network_calls() == 0
+        assert not d.tmp.exists()
+        return
     if case == "a_file":
         d.tmp.write_text("a file, not a folder\n", encoding="utf-8")
     elif case == "a_link":
@@ -3333,6 +3486,8 @@ def test_a_signal_during_the_clone_stops_it_and_removes_the_folder(
     leaves half a folder): the script kills it, removes its folder and exits 143, 130 or 129; the
     host is not contacted and the instance is as it was."""
     d = _deploy_root(tmp_path)
+    if mode == "deploy":
+        _skip_unless_the_instance_path_is_plain(d)
     d.behave("clone", "sleep 60")
     before = _snapshot(d.instance)
     arguments = ["--dry-run"] if mode == "dry" else ["--ha", HA_VERSION]
@@ -3358,6 +3513,57 @@ def test_a_signal_during_the_clone_stops_it_and_removes_the_folder(
     d.check_mark()
     assert process.returncode == code, (process.returncode, stdout, stderr)
     assert _tmp_entries(d) == []
+    assert d.ssh_calls() == []
+    assert not d.log.exists()
+    assert _snapshot(d.instance) == before
+    assert "Record:" not in stdout
+    assert d.curl_calls() == []
+
+
+@pytest.mark.parametrize(
+    ("sent", "code", "mode"),
+    [
+        (signal.SIGTERM, 143, "dry"),
+        (signal.SIGTERM, 143, "deploy"),
+        (signal.SIGINT, 130, "deploy"),
+        (signal.SIGHUP, 129, "dry"),
+    ],
+    ids=["TERM-dry", "TERM-deploy", "INT-deploy", "HUP-dry"],
+)
+def test_a_signal_while_a_child_of_the_clone_keeps_writing_still_removes_the_folder(
+    tmp_path: Path, sent: signal.Signals, code: int, mode: str
+) -> None:
+    """N6: git's own helpers can outlive the clone for a moment (here a child that ignores the
+    signal and goes on writing into the folder for four seconds): the folder is gone all the same
+    — also once the child is done — and the exit code is the signal's."""
+    d = _deploy_root(tmp_path)
+    if mode == "deploy":
+        _skip_unless_the_instance_path_is_plain(d)
+    d.behave("clone", "children 40")
+    before = _snapshot(d.instance)
+    arguments = ["--dry-run"] if mode == "dry" else ["--ha", HA_VERSION]
+    process = subprocess.Popen(
+        ["bash", str(d.script), *arguments],
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+        env=_run_env(d, None, None),
+        start_new_session=True,
+    )
+    try:
+        _wait_for(d.standin / "behave/clone.started")
+        assert [p.name for p in d.tmp.glob("deploy.*")]
+        process.send_signal(sent)
+        stdout, stderr = process.communicate(timeout=30)
+        assert process.returncode == code, (process.returncode, stdout, stderr)
+        assert _tmp_entries(d) == []  # at once
+        _wait_for(d.standin / "behave/clone.child-done")
+        assert _tmp_entries(d) == []  # and when the child has stopped writing
+    finally:
+        if process.poll() is None:
+            os.killpg(process.pid, signal.SIGKILL)
+            process.communicate()
+    d.check_mark()
     assert d.ssh_calls() == []
     assert not d.log.exists()
     assert _snapshot(d.instance) == before
@@ -3391,6 +3597,7 @@ def test_two_deploys_at_once_to_two_instances_keep_their_own_folder_and_record(
     """N6: two runs from one root at once, to two stand-in instances: each has a folder of its
     own while both are cloning, each instance gets its own record, and nothing is left."""
     d = _deploy_root(tmp_path)
+    _skip_unless_the_instance_path_is_plain(d)
     second = d.add_instance(2)
     d.behave("clone", "delay 3")
     runs = [
@@ -3435,9 +3642,10 @@ def test_two_deploys_at_once_to_two_instances_keep_their_own_folder_and_record(
 # --- N7: a vendor/ link that is missing, before git runs -----------------------------------------
 
 
-@pytest.mark.parametrize("mode", ["dry", "deploy"])
+@pytest.mark.parametrize(
+    ("case", "mode"), with_modes(["link_missing", "link_dangling", "link_to_a_file"])
+)
 @pytest.mark.parametrize("name", COMPONENT_NAMES)
-@pytest.mark.parametrize("case", ["link_missing", "link_dangling", "link_to_a_file"])
 def test_a_vendor_link_that_leads_nowhere_stops_the_run_before_git(
     tmp_path: Path, case: str, name: str, mode: str
 ) -> None:
@@ -3478,6 +3686,113 @@ def test_own_vt_needs_no_vendor_links_at_all(tmp_path: Path, mode: str) -> None:
     assert result.returncode == 0, result.stderr
 
 
+# --- python3 is needed to read GitHub's answers (not with --own-vt) ------------------------------
+
+
+def _path_without_python(d: Deploy) -> str:
+    """The stand-ins, then a folder of links to every other program on the process's PATH: all but
+    those called ``python*``."""
+    folder = d.base / "no-python"
+    folder.mkdir()
+    for directory in os.environ["PATH"].split(os.pathsep):
+        if not os.path.isdir(directory):
+            continue
+        for entry in os.scandir(directory):
+            if entry.name.startswith("python") or (folder / entry.name).exists():
+                continue
+            (folder / entry.name).symlink_to(entry.path)
+    return f"{d.base / 'bin'}{os.pathsep}{folder}"
+
+
+@pytest.mark.parametrize("mode", ["dry", "deploy"])
+def test_a_missing_python3_stops_the_run_before_any_call_naming_it(
+    tmp_path: Path, mode: str
+) -> None:
+    """Without ``python3`` on the PATH the answers of GitHub cannot be read: a local precondition,
+    exit 1, the line names ``python3``, before any ``git``, ``curl`` or ``ssh`` call."""
+    d = _deploy_root(tmp_path)
+    path = _path_without_python(d)
+    assert shutil.which("python3", path=path) is None
+    before = _snapshot(d.instance)
+    result = (_dry if mode == "dry" else _deploy)(d, path=path)
+    assert result.returncode == 1, (result.stdout, result.stderr)
+    assert "python3" in result.stderr
+    assert result.stderr.count("\n") == 1
+    assert d.network_calls() == 0
+    assert d.ssh_calls() == []
+    assert not d.log.exists()
+    assert _snapshot(d.instance) == before
+    assert _tmp_entries(d) == []
+    assert "Record:" not in result.stdout
+
+
+def test_python3_is_not_needed_with_own_vt(tmp_path: Path) -> None:
+    """With ``--own-vt`` no answer of GitHub's is read: the run goes on without ``python3``."""
+    d = _deploy_root(tmp_path, vendor=False)
+    for name in COMPONENT_NAMES:
+        own = d.instance / "config/custom_components" / name
+        own.mkdir(parents=True)
+        (own / "manifest.json").write_text("{}", encoding="utf-8")
+    (d.instance / "compose.yaml").write_text(OLD_COMPOSE, encoding="utf-8")
+    path = _path_without_python(d)
+    result = _dry(d, "--own-vt", path=path)
+    assert result.returncode == 0, (result.stdout, result.stderr)
+    assert d.curl_calls() == []
+
+
+# --- A file tar cannot read stops the run before the host is asked --------------------------------
+
+PACK_TROUBLES = [
+    ("dangling_link", VT, "dry"),
+    ("dangling_link", VT, "deploy"),
+    ("dangling_link", SMARTPI, "deploy"),
+    ("unreadable_file", VT, "deploy"),
+    ("unreadable_file", SMARTPI, "dry"),
+]
+
+
+@pytest.mark.parametrize(("case", "name", "mode"), PACK_TROUBLES)
+def test_a_file_tar_cannot_read_stops_the_run_before_anything_is_printed_or_sent(
+    tmp_path: Path, case: str, name: str, mode: str
+) -> None:
+    """Inside the ``vendor/`` release folder: a link that leads nowhere, or a file that cannot be
+    read. The stream is packed first: one refusal line (``could not be packed``, tar's first line
+    quoted and made plain), exit 6, nothing printed on standard output, the host never asked
+    (before, the host unpacked a stream that lacked the file and wrote its record)."""
+    if case == "unreadable_file" and os.geteuid() == 0:
+        pytest.skip("root can read any file")
+    d = _deploy_root(tmp_path)
+    folder = d.root / "vendor" / d.pins[name].folder / "custom_components" / name
+    if case == "dangling_link":
+        (folder / "leads_nowhere.py").symlink_to("../../nowhere/at/all.py")
+    else:
+        locked = folder / "locked.py"
+        locked.write_text("x = 1\n", encoding="utf-8")
+        locked.chmod(0o000)
+    (d.instance / "deployed.txt").write_text("the earlier record\n", encoding="utf-8")
+    try:
+        result = _refused(d, mode=mode, contains=("could not be packed", '("tar: '))
+    finally:
+        if case == "unreadable_file":
+            locked.chmod(0o644)
+    assert result.stdout == ""
+    quoted = result.stderr.split('("tar: ', 1)[1]
+    assert all(char.isprintable() for char in quoted.rstrip("\n"))
+    assert (d.instance / "deployed.txt").read_text(encoding="utf-8") == "the earlier record\n"
+
+
+def test_a_file_that_tar_can_read_goes_through_with_the_stream_of_the_head(tmp_path: Path) -> None:
+    """The other side: a readable file and a link that leads somewhere: the instance holds exactly
+    the head's files and the (followed) ``vendor/`` files."""
+    d = _deploy_root(tmp_path)
+    folder = d.root / "vendor" / d.pins[VT].folder / "custom_components" / VT
+    (folder / "real.py").write_text("x = 1\n", encoding="utf-8")
+    (folder / "alias.py").symlink_to("real.py")
+    result = _deploy(d)
+    _assert_the_stream(d, result, "deploy")
+    assert (d.instance / "custom_components" / VT / "alias.py").read_text() == "x = 1\n"
+
+
 # --- N8: no test reaches a real address ----------------------------------------------------------
 
 _RUNNERS = {
@@ -3494,19 +3809,41 @@ def runs_of_the_real_script(source: str) -> list[int]:
 
     found: list[int] = []
     tree = ast.parse(source)
-    # ``SCRIPT`` is this script where a file does not say otherwise (another file's ``SCRIPT``
-    # may name another script): where it assigns the name, the value must hold the file's name.
-    assigned = [
-        node
+
+    def holds_the_name(value: ast.AST) -> bool:
+        return any(
+            isinstance(part, ast.Constant) and "deploy_test.sh" in str(part.value)
+            for part in ast.walk(value)
+        )
+
+    # The names that stand for the script: ``SCRIPT`` where the file does not assign it (another
+    # file's ``SCRIPT`` may name another script), and every module-level name bound to text that
+    # holds the file's name, then every module-level name derived from one of those
+    # (``SCRIPT_PATH``, ``ROOT / SCRIPT_PATH`` ...), to a fixed point.
+    assignments = [
+        (target.id, node.value)
+        for node in tree.body
+        if isinstance(node, ast.Assign)
+        for target in node.targets
+        if isinstance(target, ast.Name)
+    ]
+    assigned_anywhere = {
+        target.id
         for node in ast.walk(tree)
         if isinstance(node, ast.Assign)
-        and any(isinstance(target, ast.Name) and target.id == "SCRIPT" for target in node.targets)
-    ]
-    script_is_ours = not assigned or any(
-        isinstance(part, ast.Constant) and "deploy_test.sh" in str(part.value)
-        for node in assigned
-        for part in ast.walk(node.value)
-    )
+        for target in node.targets
+        if isinstance(target, ast.Name)
+    }
+    script_names = {"SCRIPT"} - assigned_anywhere
+    script_names |= {name for name, value in assignments if holds_the_name(value)}
+    changed = True
+    while changed:
+        changed = False
+        for name, value in assignments:
+            names_in = {part.id for part in ast.walk(value) if isinstance(part, ast.Name)}
+            if name not in script_names and names_in & script_names:
+                script_names.add(name)
+                changed = True
     for node in ast.walk(tree):
         if not isinstance(node, ast.Call):
             continue
@@ -3515,9 +3852,8 @@ def runs_of_the_real_script(source: str) -> list[int]:
         if name not in _RUNNERS:
             continue
         for part in ast.walk(node):
-            named = script_is_ours and isinstance(part, ast.Name) and part.id == "SCRIPT"
-            written = isinstance(part, ast.Constant) and "deploy_test.sh" in str(part.value)
-            if named or written:
+            named = isinstance(part, ast.Name) and part.id in script_names
+            if named or holds_the_name(part):
                 found.append(node.lineno)
                 break
     return found
@@ -3552,6 +3888,38 @@ def test_the_scan_finds_a_run_of_the_real_script(source: str) -> None:
 @pytest.mark.parametrize(
     "source",
     [
+        'SCRIPT_PATH = "scripts/deploy_test.sh"\n'
+        'subprocess.run(["bash", str(ROOT / SCRIPT_PATH), "--dry-run"])',
+        'SCRIPT_PATH = "scripts/deploy_test.sh"\nREAL = ROOT / SCRIPT_PATH\n_go(d, script=REAL)',
+        'FIRST = "scripts/deploy_test.sh"\nSECOND = FIRST\nTHIRD = [SECOND]\n'
+        'subprocess.run(["bash", *THIRD])',
+        'NAME = "deploy_test.sh"\nsubprocess.Popen(["bash", f"scripts/{NAME}"])',
+        'SCRIPT = ROOT / "scripts/deploy_test.sh"\nCOPY = SCRIPT\nsubprocess.run([str(COPY)])',
+    ],
+)
+def test_the_scan_follows_names_bound_to_the_scripts_name(source: str) -> None:
+    """A name bound (at module level) to text that holds ``deploy_test.sh``, and every name
+    derived from one, stands for the script: a run that holds it is a run of the real script."""
+    assert runs_of_the_real_script(source) == [source.count("\n") + 1]
+
+
+@pytest.mark.parametrize(
+    "source",
+    [
+        'SCRIPT_PATH = "scripts/deploy_test.sh"\nproject.commit(files={SCRIPT_PATH: text})',
+        'SCRIPT_PATH = "scripts/deploy_test.sh"\ndata = d.project.read(SCRIPT_PATH)',
+        'SCRIPT_PATH = "scripts/deploy_test.sh"\nsubprocess.run(["bash", str(d.script)])',
+        'OTHER = "scripts/other.sh"\nsubprocess.run(["bash", OTHER])',
+        'SCRIPT = ROOT / "scripts/ci_select.py"\nsubprocess.run(["python", str(SCRIPT)])',
+    ],
+)
+def test_the_scan_leaves_other_uses_of_those_names_alone(source: str) -> None:
+    assert runs_of_the_real_script(source) == []
+
+
+@pytest.mark.parametrize(
+    "source",
+    [
         'text = SCRIPT.read_text(encoding="utf-8")',
         'subprocess.run(["bash", str(d.script), "--dry-run"])',
         '_write(root, "scripts/deploy_test.sh", text)',
@@ -3560,6 +3928,81 @@ def test_the_scan_finds_a_run_of_the_real_script(source: str) -> None:
 )
 def test_the_scan_leaves_a_copy_and_a_read_alone(source: str) -> None:
     assert runs_of_the_real_script(source) == []
+
+
+def _take_the_guards_mark() -> str:
+    """What the guard wrote (and the mark taken away, so that the module's end finds none)."""
+    mark = _GUARD["mark"]
+    assert mark.exists(), "the guard did not leave its mark"
+    text = mark.read_text(encoding="utf-8")
+    mark.unlink()
+    return text
+
+
+def _on_the_process_path(*command: str) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(
+        command, capture_output=True, text=True, env=dict(os.environ), timeout=60, check=False
+    )
+
+
+def test_the_process_path_begins_with_the_guard() -> None:
+    assert os.environ["PATH"].split(os.pathsep)[0] == str(_GUARD["folder"])
+    for tool in ("git", "curl", "ssh"):
+        assert shutil.which(tool) == str(_GUARD["folder"] / tool)
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        ("git", "ls-remote", "https://github.com/some-owner/some-repo", "HEAD"),
+        ("git", "clone", "git@github.com:some-owner/some-repo.git"),
+        ("git", "ls-remote", "ssh://host.example/some-repo"),
+        ("curl", "-q", "https://api.github.com/repos/some-owner/some-repo/releases/latest"),
+        ("curl", "https://elsewhere.example/anything"),
+        ("ssh", "-i", "key", "someone@host.example", "true"),
+        ("ssh", "-V"),
+    ],
+)
+def test_the_guard_refuses_a_real_address_and_any_ssh_call(command: tuple[str, ...]) -> None:
+    done = _on_the_process_path(*command)
+    assert done.returncode == 97
+    assert "test guard" in done.stderr
+    assert command[0] in _take_the_guards_mark()
+
+
+def test_the_guard_hands_over_to_the_real_tools_for_local_addresses(tmp_path: Path) -> None:
+    """The helpers that build ``file://`` repositories keep working with the guard in front."""
+    bare = tmp_path / "bare.git"
+    _init_bare(bare, BRANCH)
+    _commit_on(bare, BRANCH, files=[("100644", "a.txt", b"a\n")])
+    done = _on_the_process_path("git", "ls-remote", f"file://{bare}")
+    assert done.returncode == 0, done.stderr
+    assert f"refs/heads/{BRANCH}" in done.stdout
+    assert _git("--version").startswith("git version")
+    if shutil.which("curl", path=os.environ["PATH"].split(os.pathsep, 1)[1]):
+        (tmp_path / "page.txt").write_text("hello\n", encoding="utf-8")
+        got = _on_the_process_path("curl", "--silent", f"file://{tmp_path / 'page.txt'}")
+        assert (got.returncode, got.stdout) == (0, "hello\n")
+    assert not _GUARD["mark"].exists()
+
+
+def test_a_run_of_the_script_without_stand_ins_is_stopped_by_the_guard(tmp_path: Path) -> None:
+    """A copy of the script whose address is a harmless fake one on a real-looking host, run with
+    the process's own PATH (no stand-ins in front of it): the guard stops the clone, the run
+    ends in a refusal, and nothing reached any host. (The real script is never run.)"""
+    d = _deploy_root(tmp_path)
+    fake = "https://github.com/example-owner/example-repository"
+    copy = _script_copy(d.script_text, fake, "https://github.com")
+    assert fake in copy
+    d.script.write_text(copy, encoding="utf-8")
+    result = _dry(d, path=os.environ["PATH"])
+    assert result.returncode == 6, (result.stdout, result.stderr)
+    assert "could not be copied" in result.stderr
+    assert "test guard" in result.stderr  # git's words, quoted: the guard's message
+    assert "git" in _take_the_guards_mark()
+    assert d.network_calls() == 0  # the stand-ins were never in the way
+    assert d.ssh_calls() == []
+    d.check_mark()
 
 
 def test_no_run_so_far_left_the_mark() -> None:
