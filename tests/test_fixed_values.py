@@ -281,8 +281,8 @@ ROWS: list[tuple[str, Any, Any]] = [
     ("old heat now: 3 tries in all", old_heat_now.RETURN_TRIES, 3),
     ("old heat now: its issue after 5 min away", old_heat_now.ISSUE_AFTER_S, 300.0),
     # DR-D10 (a): constants of scope §7's rows that no row here pinned yet. Row "Recognition
-    # period at most 10 min; grace 10 min": every zone unknown after the grace, the repair issue
-    # (the row does not name the issue's 10 min apart from the grace).
+    # period at most 10 min; grace 10 min": every zone unknown after the grace, the repair issue.
+    # The row gives the grace only; the issue's own 10 min stand in §11, decision 3.
     ("every zone unknown 10 min: the repair issue", zone_watch.NO_ZONE_ISSUE_S, 600.0),
     # Row "Lost link: 5 min stale within 10 min; back after 60 s fresh, after 10 min following a
     # second loss within an hour (I13.2)".
@@ -293,7 +293,8 @@ ROWS: list[tuple[str, Any, Any]] = [
         600.0,
     ),
     # Row "The hold's length from the installation's data (I26.2)": the off-hold's own constants
-    # (``core.off_hold``; not ``curve.DEFAULT_HOLD_S``, the outdoor hold).
+    # (``core.off_hold``; not ``curve.DEFAULT_HOLD_S``, the outdoor hold). ``RETURN_WITHIN_S`` is
+    # ``MAX_HOLD_S`` in the code: both are pinned on purpose, so neither moves alone unseen.
     ("off-hold: 120 s by default", off_hold.DEFAULT_HOLD_S, 120.0),
     ("off-hold: at the least 30 s", off_hold.MIN_HOLD_S, 30.0),
     ("off-hold: none where returns are rare and VT has a delay", off_hold.NO_HOLD_S, 0.0),
