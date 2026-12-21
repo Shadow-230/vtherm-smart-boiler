@@ -1491,7 +1491,10 @@ describe("W35: no pump signal picked — the water is drawn moving while the bur
       expect(past.live).toBe(false);
       expect(past.heatingMoving).toBe(true);
       expect(moving(past)).toEqual(["A"]);
-      expect(past.circuits).toEqual(live.circuits);
+      // W45: for a past moment the recorded circuits alone tell a circuit closed; now, a room not
+      // known would need Control state's list, which this world does not give.
+      const apart = (now: BoilerNow) => now.circuits.map((c) => ({ ...c, knownClosed: null }));
+      expect(apart(past)).toEqual(apart(live));
       // A recorded stale pump verdict is nothing to a pump not picked; today's stale flame is not
       // believed for a past moment, as before.
       const stale = noPump({ ...world, problems: { signals: { flame: "stale", pump_running: "stale" } } }, NO_PUMP, false);

@@ -1232,7 +1232,7 @@ describe("W45: the Boiler now widget once the rooms stop calling", () => {
     it("says nothing where no room calls, or the count is missing or no number", async () => {
       for (const count of [["0", { calling_zones: [], calling_circuits: [] }], ["unknown"], ["unavailable"], ["abc"], ["-1", { calling_circuits: ["1"] }]] as [string, Record<string, unknown>?][]) {
         for (const reason of Object.keys(REASONS)) {
-          const shown = await boilerNow(standing(reason, { [DEMAND]: count }), { texts: PLUGIN_TEXTS.en });
+          const shown = await boilerNow(standing(reason, { [DEMAND]: count as [string, Record<string, unknown>] }), { texts: PLUGIN_TEXTS.en });
           expect(shown.strong, `${count[0]} ${reason}`).toBe(NOT_HEATING);
         }
       }

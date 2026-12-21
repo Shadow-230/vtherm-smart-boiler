@@ -648,7 +648,8 @@ describe("W45: the reason the boiler stands, in the status line", () => {
     it("leaves the state, the title and the flame as they were", () => {
       const plain = view({ reason: "no_demand" }).status;
       const said = view({ reason: "below_threshold" }).status;
-      expect({ ...said, stands: undefined }).toEqual({ ...plain, stands: undefined });
+      const apart = { stands: undefined, detail: undefined }; // the reason leads the detail
+      expect({ ...said, ...apart }).toEqual({ ...plain, ...apart });
       expect(said.title).toBe("«idle»");
       expect(said.code).toBe("idle");
     });
