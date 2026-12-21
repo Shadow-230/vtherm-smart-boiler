@@ -12,6 +12,13 @@ Each test copies a small git repository (a commit holding a copy of the real run
 subprocess with a clean environment. A stand-in ``ssh`` first on ``PATH`` is the only "host": it
 answers the record the test gives it, logs every call, and can fail, print nothing or sleep. The
 subprocess also cannot open a socket. Nothing here reaches a network or a real instance.
+
+The refusals are judged in this order, and each test names the cause it expects in the cause's own
+words: ``PYTHONPATH`` or ``NODE_OPTIONS`` set; ``lib.py`` itself a link; ``TEST_HA_DIR`` empty;
+``TEST_HA_SSH_USER`` missing or no user's name; the one ``ssh`` read (called with exactly the
+arguments ``ssh_options`` and ``assert_read_call`` spell out), the record's form, the commit, the
+files. ``lib.runner_changed()`` is asked again later in a process that stays (``Live``): it judges
+the files of that moment with no second read of the host.
 """
 
 from __future__ import annotations
@@ -42,6 +49,14 @@ DIR_ONE = "/srv/bench/one"
 DIR_TWO = "/srv/bench/two"
 # A commit hash no repository here holds.
 ABSENT = "1234567890abcdef1234567890abcdef12345678"
+
+# The words of each refusal's own cause, as ``lib.py`` says them (one cause, one wording).
+MSG_NO_USER = "TEST_HA_SSH_USER is missing in devenv/local.env, or is not a user's name"
+MSG_LINKED_LIB = "devenv/j4/lib.py is a link here"
+MSG_NO_SOURCE = "does not say SOURCE=github, once"
+MSG_NO_COMMIT = "names no single COMMIT of 40 hex digits"
+MSG_NOT_TEXT = "is not plain text"
+MSG_NO_COMMIT_HELD = "which this checkout does not hold as a commit"
 
 BROWSER_FILES = (
     "frontend/e2e/browser.mjs",
@@ -84,6 +99,22 @@ out["commit"] = lib.DEPLOYED_COMMIT
 out["browser"] = list(lib.BROWSER_FILES)
 print(json.dumps(out))
 """
+
+# The same import with the same blocked sockets, then a loop: each line read on standard input
+# is one ask of ``runner_changed()``, answered as one JSON line.
+HARNESS_LIVE = (
+    HARNESS.split("out = {}")[0]
+    + """
+import lib
+print(json.dumps({"commit": lib.DEPLOYED_COMMIT, "first": lib.runner_changed()}), flush=True)
+for _line in sys.stdin:
+    try:
+        answer = {"reason": lib.runner_changed()}
+    except BaseException as error:
+        answer = {"raised": type(error).__name__}
+    print(json.dumps(answer), flush=True)
+"""
+)
 
 STAND_IN_SSH = """#!/bin/sh
 here="${0%/*}"
@@ -220,6 +251,7 @@ class Outcome:
     proc: subprocess.CompletedProcess[str]
     calls: list[list[str]]
     seconds: float
+    root: Path  # the checkout, as lib.py resolves it
 
     @property
     def message(self) -> str:
@@ -297,15 +329,14 @@ class Bench:
         return self.git("rev-parse", "HEAD")
 
     # --- running ------------------------------------------------------------------------------
-    def run(
+    def environ(
         self,
-        what: str = "lib",
-        *,
         env: Mapping[str, str | None] | None = None,
         instance: str = "1",
         path: str | None = None,
-        timeout: int = 90,
-    ) -> Outcome:
+    ) -> dict[str, str]:
+        """A clean environment: the stand-in ``ssh`` first on ``PATH``, nothing else of the
+        caller's."""
         environ: dict[str, str] = {
             "PATH": path if path is not None else f"{self.bin}:{os.environ['PATH']}",
             "HOME": str(self.base / "home"),
@@ -318,6 +349,18 @@ class Bench:
                 environ.pop(key, None)
             else:
                 environ[key] = value
+        return environ
+
+    def run(
+        self,
+        what: str = "lib",
+        *,
+        env: Mapping[str, str | None] | None = None,
+        instance: str = "1",
+        path: str | None = None,
+        timeout: int = 90,
+    ) -> Outcome:
+        environ = self.environ(env, instance, path)
         start = time.monotonic()
         proc = subprocess.run(
             [sys.executable, "-c", HARNESS, str(self.root / "devenv" / "j4"), what],
@@ -328,7 +371,33 @@ class Bench:
             stdin=subprocess.DEVNULL,
             timeout=timeout,
         )
-        return Outcome(proc, self.calls(), time.monotonic() - start)
+        return Outcome(proc, self.calls(), time.monotonic() - start, self.root.resolve())
+
+    def run_script(
+        self,
+        script: str,
+        *args: str,
+        env: Mapping[str, str | None] | None = None,
+        timeout: int = 90,
+    ) -> Outcome:
+        """A runner script as the program itself, as J4 is started: ``python
+        devenv/j4/<script> <args>`` with the checkout as the working directory."""
+        start = time.monotonic()
+        proc = subprocess.run(
+            [sys.executable, f"devenv/j4/{script}", *args],
+            capture_output=True,
+            text=True,
+            env=self.environ(env),
+            cwd=self.root,
+            stdin=subprocess.DEVNULL,
+            timeout=timeout,
+        )
+        return Outcome(proc, self.calls(), time.monotonic() - start, self.root.resolve())
+
+    def live(self, *, env: Mapping[str, str | None] | None = None) -> Live:
+        """``lib`` imported in a process that stays: it answers ``runner_changed()`` each time it
+        is asked, so a test can change files between the asks."""
+        return Live(self, self.environ(env))
 
     def calls(self) -> list[list[str]]:
         log = self.bin / "log"
@@ -343,6 +412,76 @@ class Bench:
         return calls
 
 
+class Live:
+    """A subprocess that imported ``lib`` in a checkout and then answers, line by line, what
+    ``lib.runner_changed()`` says now. A ``SystemExit`` or any other exception it raises is
+    reported as ``raised``, not hidden."""
+
+    def __init__(self, bench: Bench, environ: dict[str, str]) -> None:
+        self.bench = bench
+        self.environ = environ
+        self.proc: subprocess.Popen[str] | None = None
+        self.first: dict[str, Any] = {}
+
+    def __enter__(self) -> Live:
+        self.proc = subprocess.Popen(
+            [sys.executable, "-c", HARNESS_LIVE, str(self.bench.root / "devenv" / "j4")],
+            stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+            env=self.environ,
+            cwd=self.bench.base,
+        )
+        self.first = self._answer()
+        return self
+
+    def __exit__(self, *exc: object) -> None:
+        proc = self.proc
+        assert proc is not None
+        if proc.poll() is None:
+            if proc.stdin is not None:
+                proc.stdin.close()
+            try:
+                proc.wait(timeout=20)
+            except subprocess.TimeoutExpired:
+                proc.kill()
+                proc.wait()
+        for stream in (proc.stdin, proc.stdout, proc.stderr):
+            if stream is not None:
+                stream.close()
+
+    def _answer(self) -> dict[str, Any]:
+        proc = self.proc
+        assert proc is not None
+        assert proc.stdout is not None
+        line = proc.stdout.readline()
+        if not line:
+            proc.wait(timeout=20)
+            assert proc.stderr is not None
+            raise AssertionError(f"no answer (exit {proc.returncode}): {proc.stderr.read()}")
+        answer: dict[str, Any] = json.loads(line)
+        return answer
+
+    def ask(self) -> dict[str, Any]:
+        """``{"reason": ...}`` where ``runner_changed()`` returned, ``{"raised": ...}`` where it
+        raised."""
+        proc = self.proc
+        assert proc is not None
+        assert proc.stdin is not None
+        proc.stdin.write("ask\n")
+        proc.stdin.flush()
+        return self._answer()
+
+    def reason(self) -> str | None:
+        """What ``runner_changed()`` returned: a text or ``None``; it raised nothing."""
+        answer = self.ask()
+        assert list(answer) == ["reason"], answer
+        reason = answer["reason"]
+        assert reason is None or isinstance(reason, str), answer
+        return reason
+
+
 @pytest.fixture
 def bench(tmp_path: Path, template: tuple[Path, Facts]) -> Bench:
     source, facts = template
@@ -354,27 +493,56 @@ def bench(tmp_path: Path, template: tuple[Path, Facts]) -> Bench:
 # --- what a test asserts -----------------------------------------------------------------------
 
 
-def assert_one_read(out: Outcome, bench: Bench, directory: str = DIR_ONE) -> None:
-    """One ssh call, to the stand-in's host, with lib.ssh()'s options, naming the directory."""
-    assert len(out.calls) == 1, out.calls
-    args = out.calls[0]
-    assert args[-2] == f"{USER}@{HOST}"
-    assert args[0:2] == ["-F", "/dev/null"]
-    options = {args[i + 1] for i, a in enumerate(args) if a == "-o"}
-    root = bench.root.resolve()
-    assert {
+def ssh_options(root: Path, user: str = USER) -> list[str]:
+    """Every argument of the read but the remote command: no configuration file, the bench's
+    own key and known-hosts file, no other identity, no prompt, no shared connection, the host
+    key checked, then the user and the host from ``local.env``."""
+    return [
+        "-F",
+        "/dev/null",
+        "-i",
+        f"{root}/devenv/ssh/id_ed25519",
+        "-o",
         "IdentitiesOnly=yes",
+        "-o",
         "BatchMode=yes",
+        "-o",
         "ControlMaster=no",
+        "-o",
         "ControlPath=none",
-        "StrictHostKeyChecking=yes",
-        "GlobalKnownHostsFile=/dev/null",
+        "-o",
         f"UserKnownHostsFile={root}/devenv/ssh/known_hosts",
-    } <= options
-    assert args[args.index("-i") + 1] == f"{root}/devenv/ssh/id_ed25519"
-    tokens = shlex.split(args[-1])
-    assert "deployed.txt" in args[-1]
-    assert directory in tokens or f"{directory}/deployed.txt" in tokens, args[-1]
+        "-o",
+        "GlobalKnownHostsFile=/dev/null",
+        "-o",
+        "StrictHostKeyChecking=yes",
+        f"{user}@{HOST}",
+    ]
+
+
+def assert_read_call(
+    call: list[str], root: Path, directory: str = DIR_ONE, user: str = USER
+) -> None:
+    """One ssh call, exactly: the options above, then one last argument — ``cat -- `` and the
+    directory's ``deployed.txt``, quoted for the remote shell — and nothing more, nothing else."""
+    assert call[:-1] == ssh_options(root, user), call
+    remote = call[-1]
+    path = f"{directory}/deployed.txt"
+    # The quoting may be of the whole path or of the directory alone; either is one word.
+    assert remote in (
+        f"cat -- {shlex.quote(path)}",
+        f"cat -- {shlex.quote(directory)}/deployed.txt",
+    ), remote
+    assert shlex.split(remote) == ["cat", "--", path], remote
+    if re.fullmatch(r"[A-Za-z0-9_./-]+", directory):
+        assert remote == f"cat -- {path}", remote
+
+
+def assert_one_read(out: Outcome, bench: Bench, directory: str = DIR_ONE, user: str = USER) -> None:
+    """Exactly one ssh call, and it is the read of the record."""
+    assert len(out.calls) == 1, out.calls
+    assert_read_call(out.calls[0], out.root, directory, user)
+    assert out.root == bench.root.resolve()
 
 
 def assert_loaded(
@@ -384,6 +552,7 @@ def assert_loaded(
     what: str = "lib",
     commit: str | None = None,
     directory: str = DIR_ONE,
+    user: str = USER,
 ) -> None:
     commit = commit or bench.commit
     assert out.proc.returncode == 0, out.proc.stderr
@@ -394,7 +563,7 @@ def assert_loaded(
     if what == "run":
         assert data["code"] == commit[:8]
     assert tuple(data["browser"]) == tuple(read_browser_files())
-    assert_one_read(out, bench, directory)
+    assert_one_read(out, bench, directory, user)
 
 
 def assert_refused(
@@ -404,9 +573,12 @@ def assert_refused(
     all_of: tuple[str, ...] = (),
     any_of: tuple[str, ...] = (),
     none_of: tuple[str, ...] = (),
+    directory: str = DIR_ONE,
+    user: str = USER,
 ) -> None:
     """The process ended with status 1 and one line, printed nothing, and asked ssh only what
-    the order of the checks allows."""
+    the order of the checks allows: ``calls`` times, each the exact read of the record.
+    ``any_of`` only where two causes are both right (a comment says why at the call)."""
     assert out.proc.returncode == 1, (out.proc.returncode, out.proc.stdout, out.proc.stderr)
     assert out.proc.stdout == "", out.proc.stdout
     lines = [line for line in out.proc.stderr.splitlines() if line.strip()]
@@ -420,7 +592,8 @@ def assert_refused(
     for needle in none_of:
         assert needle not in message, message
     assert len(out.calls) == calls, out.calls
-    assert all(call[-2] == f"{USER}@{HOST}" for call in out.calls)
+    for call in out.calls:
+        assert_read_call(call, out.root, directory, user)
 
 
 def assert_differs(
@@ -586,19 +759,22 @@ def test_a_variable_that_adds_code_is_refused_before_ssh(
 ) -> None:
     """Set, even to nothing: PYTHONPATH and NODE_OPTIONS put code before the files checked."""
     out = bench.run(what, env={variable: value})
-    assert_refused(out, calls=0, all_of=(variable,))
+    assert_refused(out, calls=0, all_of=(f"{variable} is set",))
 
 
-def test_both_variables_name_the_first_checked_and_leave_ssh_alone(bench: Bench) -> None:
+def test_both_variables_name_one_and_leave_ssh_alone(bench: Bench) -> None:
     bench.write_env(TEST_HA_DIR=None)
     out = bench.run(env={"PYTHONPATH": "x", "NODE_OPTIONS": "--no-warnings"})
-    assert_refused(out, calls=0, any_of=("PYTHONPATH", "NODE_OPTIONS"))
+    # Either refusal is right where both are set: which comes first is not the point, that the
+    # line names one of them and nothing else is asked is.
+    assert_refused(out, calls=0, any_of=("PYTHONPATH is set", "NODE_OPTIONS is set"))
+    assert ("PYTHONPATH" in out.message) != ("NODE_OPTIONS" in out.message), out.message
 
 
 def test_the_variables_come_before_the_directory(bench: Bench) -> None:
     bench.write_env(TEST_HA_DIR="")
     out = bench.run(env={"PYTHONPATH": "x"})
-    assert_refused(out, calls=0, all_of=("PYTHONPATH",), none_of=("TEST_HA_DIR",))
+    assert_refused(out, calls=0, all_of=("PYTHONPATH is set",), none_of=("TEST_HA_DIR",))
 
 
 @pytest.mark.parametrize("value", ["", None], ids=["empty", "absent"])
@@ -607,20 +783,216 @@ def test_an_instance_without_a_directory_is_refused_before_ssh(
 ) -> None:
     bench.write_env(TEST_HA_DIR=value)
     out = bench.run()
-    assert_refused(out, calls=0, all_of=("TEST_HA_DIR",))
+    assert_refused(out, calls=0, all_of=("TEST_HA_DIR is empty in devenv/local.env",))
 
 
 def test_the_first_instances_directory_does_not_stand_in_for_the_seconds(bench: Bench) -> None:
     bench.write_env(TEST_HA_DIR_2=None)
     out = bench.run(instance="2")
-    assert_refused(out, calls=0, all_of=("TEST_HA_DIR",))
+    assert_refused(out, calls=0, all_of=("TEST_HA_DIR_2 is empty in devenv/local.env",))
 
 
 def test_the_directory_comes_before_the_record(bench: Bench) -> None:
     bench.write_env(TEST_HA_DIR="")
     bench.serve("garbage\n")
     out = bench.run()
-    assert_refused(out, calls=0, all_of=("TEST_HA_DIR",))
+    assert_refused(out, calls=0, all_of=("TEST_HA_DIR is empty in devenv/local.env",))
+
+
+# --- before ssh: the link, the host's user, and the order they are judged in --------------------
+
+
+def second_copy(bench: Bench) -> Bench:
+    """A second, complete checkout beside the bench's, with a stand-in ssh of its own: one that
+    passes by itself."""
+    base = bench.base / "second-bench"
+    base.mkdir()
+    shutil.copytree(bench.root, base / "checkout", symlinks=True)
+    other = Bench(base, base / "checkout", bench.facts)
+    assert_loaded(other.run(), other)  # the other copy would pass its own import
+    (other.bin / "log").unlink()
+    return other
+
+
+def link_lib_to(bench: Bench, target: Path) -> None:
+    lib_py = bench.path("devenv/j4/lib.py")
+    lib_py.unlink()
+    lib_py.symlink_to(target)
+    assert lib_py.is_symlink()
+
+
+@pytest.mark.parametrize("what", ["lib", "run"])
+def test_a_linked_lib_is_refused_though_the_other_copy_it_points_to_would_pass(
+    bench: Bench, what: str
+) -> None:
+    """``lib.py`` finds its checkout through its own path, which a link leads elsewhere: the
+    files compared would be the other copy's, not the scripts that run beside the link."""
+    other = second_copy(bench)
+    link_lib_to(bench, other.path("devenv/j4/lib.py"))
+    out = bench.run(what)
+    assert_refused(out, calls=0, all_of=(MSG_LINKED_LIB,))
+    assert other.calls() == []  # and nothing asked the other copy's host either
+
+
+def test_a_linked_lib_whose_target_lies_in_no_checkout_asks_the_host_nothing(
+    bench: Bench, tmp_path: Path
+) -> None:
+    """The link leads to a folder that holds no ``devenv/local.env``: ``lib.py`` reads that file
+    for its configuration before it judges anything, so the import ends there. Whatever the
+    ending, the process fails and nothing is asked of the host."""
+    target = tmp_path / "lib-copy.py"
+    shutil.copyfile(bench.path("devenv/j4/lib.py"), target)
+    link_lib_to(bench, target)
+    out = bench.run()
+    assert out.proc.returncode != 0
+    assert out.proc.stdout == ""
+    assert out.calls == []
+
+
+@pytest.mark.xfail(
+    strict=True,
+    reason="lib.py reads devenv/local.env at ROOT, which a link leads elsewhere, before it"
+    " judges the link: the import ends in a FileNotFoundError traceback, not the one line",
+)
+def test_a_linked_lib_whose_target_lies_in_no_checkout_is_refused_with_the_one_line(
+    bench: Bench, tmp_path: Path
+) -> None:
+    target = tmp_path / "lib-copy.py"
+    shutil.copyfile(bench.path("devenv/j4/lib.py"), target)
+    link_lib_to(bench, target)
+    out = bench.run()
+    assert_refused(out, calls=0, all_of=(MSG_LINKED_LIB,))
+
+
+def test_a_link_to_a_file_beside_it_is_refused_too(bench: Bench) -> None:
+    shutil.copyfile(bench.path("devenv/j4/lib.py"), bench.path("devenv/j4/lib_real.py"))
+    link_lib_to(bench, Path("lib_real.py"))
+    out = bench.run()
+    assert_refused(out, calls=0, all_of=(MSG_LINKED_LIB,))
+
+
+BAD_USERS = [
+    pytest.param(None, id="missing"),
+    pytest.param("", id="empty"),
+    pytest.param(" ", id="a-space"),
+    pytest.param("-oProxyCommand=x", id="an-option"),
+    pytest.param("a b", id="a-space-inside"),
+    pytest.param("a@b", id="an-at-sign"),
+    pytest.param("a/b", id="a-slash"),
+]
+
+
+@pytest.mark.parametrize("user", BAD_USERS)
+@pytest.mark.parametrize("what", ["lib", "run"])
+def test_a_user_that_is_no_user_name_is_refused_before_ssh(
+    bench: Bench, user: str | None, what: str
+) -> None:
+    bench.write_env(TEST_HA_SSH_USER=user)
+    out = bench.run(what)
+    assert_refused(out, calls=0, all_of=(MSG_NO_USER,))
+    assert "KeyError" not in out.proc.stderr
+    if user is not None and user.strip():
+        assert user not in out.message  # a value that could be an option is not echoed
+
+
+@pytest.mark.parametrize("user", ["deploy.user_2-x9", "_a", "9lives", "a", "A-b.c"])
+def test_a_plain_user_name_with_dots_underscores_dashes_and_digits_passes(
+    bench: Bench, user: str
+) -> None:
+    bench.write_env(TEST_HA_SSH_USER=user)
+    out = bench.run()
+    assert_loaded(out, bench, user=user)
+
+
+def test_the_instances_user_is_the_one_in_the_file_for_every_instance(bench: Bench) -> None:
+    """One key for the host's user: instance 2 reads it as instance 1 does."""
+    bench.write_env(TEST_HA_SSH_USER="second.user")
+    out = bench.run(instance="2")
+    assert_loaded(out, bench, directory=DIR_TWO, user="second.user")
+
+
+def test_the_variables_come_before_a_bad_user(bench: Bench) -> None:
+    bench.write_env(TEST_HA_SSH_USER="-oProxyCommand=x")
+    out = bench.run(env={"PYTHONPATH": "x"})
+    assert_refused(out, calls=0, all_of=("PYTHONPATH is set",), none_of=("TEST_HA_SSH_USER",))
+    out = bench.run(env={"NODE_OPTIONS": ""})
+    assert_refused(out, calls=0, all_of=("NODE_OPTIONS is set",), none_of=("TEST_HA_SSH_USER",))
+
+
+def test_an_empty_directory_comes_before_a_bad_user(bench: Bench) -> None:
+    bench.write_env(TEST_HA_DIR="", TEST_HA_SSH_USER="a b")
+    out = bench.run()
+    assert_refused(
+        out,
+        calls=0,
+        all_of=("TEST_HA_DIR is empty in devenv/local.env",),
+        none_of=("TEST_HA_SSH_USER",),
+    )
+
+
+def test_a_link_comes_before_an_empty_directory_and_a_bad_user(bench: Bench) -> None:
+    other = second_copy(bench)
+    link_lib_to(bench, other.path("devenv/j4/lib.py"))
+    bench.write_env(TEST_HA_DIR="", TEST_HA_SSH_USER="a b")
+    out = bench.run()
+    assert_refused(out, calls=0, all_of=(MSG_LINKED_LIB,), none_of=("TEST_HA_DIR", "USER"))
+
+
+def test_the_variables_come_before_a_link(bench: Bench) -> None:
+    other = second_copy(bench)
+    link_lib_to(bench, other.path("devenv/j4/lib.py"))
+    out = bench.run(env={"PYTHONPATH": "x"})
+    assert_refused(out, calls=0, all_of=("PYTHONPATH is set",), none_of=("link",))
+
+
+def test_a_bad_user_comes_before_the_read_of_the_record(bench: Bench) -> None:
+    """Nothing is asked of the host where the user is wrong, whatever the record would say."""
+    bench.write_env(TEST_HA_SSH_USER="a@b")
+    bench.serve("garbage\n")
+    out = bench.run()
+    assert_refused(out, calls=0, all_of=(MSG_NO_USER,), none_of=(MSG_NO_SOURCE,))
+
+
+# --- a checkout that is no git repository, and a script started as the program ------------------
+
+
+def test_a_copy_that_is_no_git_repository_is_refused_with_one_line(bench: Bench) -> None:
+    """The record is read (one call); then the commit is looked for in a folder with no objects
+    of its own — a folder above it may hold some, which never hold this commit."""
+    shutil.rmtree(bench.path(".git"))
+    out = bench.run("run")
+    assert_refused(out, calls=1, all_of=(bench.commit[:8], MSG_NO_COMMIT_HELD))
+    assert "devenv/j4" not in out.message  # the files were never compared
+
+
+@pytest.mark.parametrize("script", ["vt_cycle.py", "run.py"])
+def test_a_runner_script_started_as_the_program_ends_with_one_line_where_the_record_is_wrong(
+    bench: Bench, script: str
+) -> None:
+    """As J4 is started (``python devenv/j4/<script>`` in the checkout): the refusal comes before
+    anything of the script runs — one ssh read, no git, no other program, no output but the
+    line."""
+    real_git = shutil.which("git")
+    assert real_git is not None
+    stand_in_git = bench.bin / "git"
+    stand_in_git.write_text(
+        f'#!/bin/sh\necho "$@" >> "{bench.bin}/git-log"\nexec {real_git} "$@"\n'
+    )
+    stand_in_git.chmod(0o755)
+    bench.serve_record("SOURCE=local\nCOMMIT={A}\n")
+    out = bench.run_script(script, "5")
+    assert_refused(out, calls=1, all_of=(MSG_NO_SOURCE, "deployed.txt of test instance 1"))
+    assert not (bench.bin / "git-log").exists()  # git was never started
+
+
+@pytest.mark.parametrize("script", ["vt_cycle.py", "run.py"])
+def test_a_runner_script_started_as_the_program_is_refused_where_a_file_differs(
+    bench: Bench, script: str
+) -> None:
+    """A file the script has not loaded yet (``walk.py``) is judged before it can be."""
+    edit_by_one_byte(bench.path("devenv/j4/walk.py"))
+    out = bench.run_script(script, "5")
+    assert_differs(out, bench, "devenv/j4/walk.py")
 
 
 # --- the read of the record ---------------------------------------------------------------------
@@ -630,6 +1002,74 @@ def test_the_record_is_one_ssh_call_that_reads_the_directorys_file(bench: Bench)
     out = bench.run()
     assert_one_read(out, bench)
     assert "deployed.txt" in out.calls[0][-1]
+
+
+def test_the_one_call_is_exactly_these_arguments(bench: Bench) -> None:
+    """The whole list, written out: nothing before the options, nothing between, nothing after
+    the remote command; the user and the host from ``local.env``."""
+    out = bench.run()
+    root = str(bench.root.resolve())
+    assert out.calls == [
+        [
+            "-F",
+            "/dev/null",
+            "-i",
+            f"{root}/devenv/ssh/id_ed25519",
+            "-o",
+            "IdentitiesOnly=yes",
+            "-o",
+            "BatchMode=yes",
+            "-o",
+            "ControlMaster=no",
+            "-o",
+            "ControlPath=none",
+            "-o",
+            f"UserKnownHostsFile={root}/devenv/ssh/known_hosts",
+            "-o",
+            "GlobalKnownHostsFile=/dev/null",
+            "-o",
+            "StrictHostKeyChecking=yes",
+            f"{USER}@{HOST}",
+            f"cat -- {DIR_ONE}/deployed.txt",
+        ]
+    ]
+
+
+def test_the_second_instances_call_differs_only_in_its_directory(bench: Bench) -> None:
+    one = bench.run()
+    (bench.bin / "log").unlink()
+    two = bench.run(instance="2")
+    assert one.calls[0][:-1] == two.calls[0][:-1]
+    assert two.calls[0][-1] == f"cat -- {DIR_TWO}/deployed.txt"
+
+
+@pytest.mark.parametrize(
+    "directory",
+    [
+        "/srv/dir with space",
+        "/srv/it's here",
+        '/srv/double"quote',
+        "/srv/semi;colon",
+        "/srv/dollar$(touch PWNED)",
+        "/srv/back`touch PWNED`tick",
+        "/srv/amp&and|pipe",
+        "/srv/-dash-first",
+    ],
+)
+def test_the_directory_stays_one_word_of_one_command_whatever_it_holds(
+    bench: Bench, directory: str
+) -> None:
+    """Without a shell here: the last argument, as the remote shell will split it, is ``cat``,
+    ``--`` and one path — never a second command."""
+    bench.write_env(TEST_HA_DIR=directory)
+    out = bench.run()
+    assert_loaded(out, bench, directory=directory)
+    remote = out.calls[0][-1]
+    assert shlex.split(remote) == ["cat", "--", f"{directory}/deployed.txt"]
+    assert remote.startswith("cat -- ")
+    lexer = shlex.shlex(remote, posix=True, punctuation_chars=True)
+    lexer.whitespace_split = True
+    assert list(lexer) == ["cat", "--", f"{directory}/deployed.txt"]  # no operator left bare
 
 
 @pytest.mark.parametrize(
@@ -654,17 +1094,31 @@ def test_the_directory_is_quoted_for_the_shell(bench: Bench, name: str) -> None:
     assert not any(bench.base.rglob("PWNED"))
 
 
+READ_FAILED = (
+    "deployed.txt of test instance 1 could not be read (ssh exit {code}): no record of a deploy"
+)
+
+
 def test_a_directory_without_the_file_is_refused(bench: Bench) -> None:
-    bench.serve_from_a_directory(bench.base / "remote-dirs" / "empty", None)
+    """``cat`` of a missing file exits 1: the remote shell's answer, passed on."""
+    folder = bench.base / "remote-dirs" / "empty"
+    bench.serve_from_a_directory(folder, None)
     out = bench.run()
-    assert_refused(out, calls=1, any_of=("deployed.txt", "deploy_test.sh"))
+    assert_refused(
+        out,
+        calls=1,
+        all_of=(READ_FAILED.format(code=1), "scripts/deploy_test.sh"),
+        directory=str(folder),
+    )
 
 
 def test_a_directory_that_does_not_exist_is_refused(bench: Bench) -> None:
+    """The stand-in cannot enter it: its shell exits 1 before ``cat``."""
     bench.serve(mode="shell")
-    bench.write_env(TEST_HA_DIR=str(bench.base / "no-such-directory"))
+    folder = bench.base / "no-such-directory"
+    bench.write_env(TEST_HA_DIR=str(folder))
     out = bench.run()
-    assert_refused(out, calls=1, any_of=("deployed.txt", "deploy_test.sh"))
+    assert_refused(out, calls=1, all_of=(READ_FAILED.format(code=1),), directory=str(folder))
 
 
 def test_a_file_that_is_a_directory_is_refused(bench: Bench) -> None:
@@ -673,32 +1127,38 @@ def test_a_file_that_is_a_directory_is_refused(bench: Bench) -> None:
     bench.serve(mode="shell")
     bench.write_env(TEST_HA_DIR=str(folder))
     out = bench.run()
-    assert_refused(out, calls=1, any_of=("deployed.txt", "deploy_test.sh"))
+    assert_refused(out, calls=1, all_of=(READ_FAILED.format(code=1),), directory=str(folder))
 
 
 def test_ssh_that_fails_is_refused_with_one_call(bench: Bench) -> None:
     bench.serve(mode="fail")
     out = bench.run()
-    assert_refused(out, calls=1, any_of=("deployed.txt", "ssh"))
+    assert_refused(out, calls=1, all_of=(READ_FAILED.format(code=255),))
 
 
 def test_ssh_that_fails_after_printing_a_good_record_is_refused(bench: Bench) -> None:
     """A non-zero exit is no read, whatever came out before it."""
     bench.serve(mode="partial")
     out = bench.run()
-    assert_refused(out, calls=1, any_of=("deployed.txt", "ssh"))
+    assert_refused(out, calls=1, all_of=(READ_FAILED.format(code=255),))
+    assert MSG_NO_SOURCE not in out.message  # the record's text was never judged
 
 
 def test_ssh_that_prints_nothing_is_refused(bench: Bench) -> None:
+    """Exit 0 and no bytes: a read, of nothing — the record's form is what refuses it."""
     bench.serve(mode="silent")
     out = bench.run()
-    assert_refused(out, calls=1, any_of=("deployed.txt", "deploy_test.sh"))
+    assert_refused(out, calls=1, all_of=(MSG_NO_SOURCE, "deployed.txt of test instance 1"))
 
 
 def test_an_ssh_that_takes_too_long_is_refused_at_the_limit(bench: Bench) -> None:
     bench.serve(mode="sleep", sleep=25)
     out = bench.run(env={"J4_RECORD_TIMEOUT_S": "1"})
-    assert_refused(out, calls=1, any_of=("time", "deployed.txt"))
+    assert_refused(
+        out,
+        calls=1,
+        all_of=("deployed.txt of test instance 1 was not read in time (1 s)",),
+    )
     assert out.seconds < 20, out.seconds
 
 
@@ -707,120 +1167,118 @@ def test_a_missing_ssh_is_refused(bench: Bench, tmp_path: Path) -> None:
     only_git.mkdir()
     (only_git / "git").symlink_to(shutil.which("git") or "git")
     out = bench.run(path=str(only_git))
-    assert_refused(out, calls=0, any_of=("ssh", "deployed.txt"))
+    assert_refused(
+        out,
+        calls=0,
+        all_of=("deployed.txt of test instance 1 could not be read: ssh did not start",),
+    )
 
 
 def test_a_missing_git_is_refused_after_the_one_read(bench: Bench) -> None:
     out = bench.run(path=str(bench.bin))
-    assert_refused(out, calls=1, any_of=("git", bench.commit[:8]))
+    assert_refused(out, calls=1, all_of=("git gave no answer in this checkout",))
 
 
 # --- the record's form ---------------------------------------------------------------------------
 
-# (id, record, words one of which the message holds). A record that is not a GitHub one says to
-# deploy again with scripts/deploy_test.sh.
-NOT_GITHUB = ("deploy_test.sh",)
+# (id, record, the cause the message names). The source is judged first: a record that does not
+# say SOURCE=github exactly once is refused for that, whatever its commit line holds; one that
+# does, for its COMMIT line unless that is exactly one commit of 40 lowercase hex digits.
+SRC = MSG_NO_SOURCE
+COM = MSG_NO_COMMIT
 BAD_RECORDS = [
-    pytest.param("", (*NOT_GITHUB, "deployed.txt"), id="empty"),
-    pytest.param("\n\n   \n", (*NOT_GITHUB, "deployed.txt"), id="blank"),
-    pytest.param("not a record at all\n", (*NOT_GITHUB, "deployed.txt"), id="garbage"),
-    pytest.param('{{"SOURCE": "github", "COMMIT": "{A}"}}\n', NOT_GITHUB, id="json"),
+    pytest.param("", SRC, id="empty"),
+    pytest.param("\n\n   \n", SRC, id="blank"),
+    pytest.param("not a record at all\n", SRC, id="garbage"),
+    pytest.param('{{"SOURCE": "github", "COMMIT": "{A}"}}\n', SRC, id="json"),
     pytest.param(
         "DEPLOYED_AT=2026-12-20T10:00:00Z\nCOMMIT={A}\nTREE={tree}\nCHANGES=0\n",
-        NOT_GITHUB,
+        SRC,
         id="earlier-shape-without-source",
     ),
-    pytest.param("SOURCE=github\nTREE={tree}\n", ("COMMIT",), id="no-commit"),
-    pytest.param("COMMIT={A}\n", NOT_GITHUB, id="no-source"),
-    pytest.param("SOURCE=local\nCOMMIT={A}\n", NOT_GITHUB, id="source-local"),
-    pytest.param("SOURCE=own\nCOMMIT={A}\n", NOT_GITHUB, id="source-own"),
-    pytest.param("SOURCE=GitHub\nCOMMIT={A}\n", NOT_GITHUB, id="source-capitalised"),
-    pytest.param("SOURCE=GITHUB\nCOMMIT={A}\n", NOT_GITHUB, id="source-upper"),
-    pytest.param("SOURCE=\nCOMMIT={A}\n", NOT_GITHUB, id="source-empty"),
-    pytest.param("SOURCE=github.com\nCOMMIT={A}\n", NOT_GITHUB, id="source-a-host"),
-    pytest.param("SOURCE=githubx\nCOMMIT={A}\n", NOT_GITHUB, id="source-longer"),
-    pytest.param("SOURCE=github \nCOMMIT={A}\n", (*NOT_GITHUB, "SOURCE"), id="source-trailing"),
-    pytest.param(" SOURCE=github\nCOMMIT={A}\n", (*NOT_GITHUB, "SOURCE"), id="source-leading"),
-    pytest.param("source=github\nCOMMIT={A}\n", NOT_GITHUB, id="source-key-lower"),
-    pytest.param("SOURCE = github\nCOMMIT={A}\n", NOT_GITHUB, id="source-spaced"),
-    pytest.param("SOURCE:github\nCOMMIT={A}\n", NOT_GITHUB, id="source-colon"),
-    pytest.param(
-        "SOURCE=github\nSOURCE=github\nCOMMIT={A}\n", (*NOT_GITHUB, "SOURCE"), id="source-twice"
-    ),
-    pytest.param(
-        "SOURCE=github\nSOURCE=local\nCOMMIT={A}\n",
-        (*NOT_GITHUB, "SOURCE"),
-        id="source-two-values",
-    ),
-    pytest.param(
-        "SOURCE=local\nSOURCE=github\nCOMMIT={A}\n",
-        (*NOT_GITHUB, "SOURCE"),
-        id="source-two-reversed",
-    ),
-    pytest.param("SOURCE=github\nCOMMIT=unknown\n", ("COMMIT",), id="github-and-unknown"),
-    pytest.param("SOURCE=github\nCOMMIT=\n", ("COMMIT",), id="commit-empty"),
-    pytest.param("SOURCE={A}\nCOMMIT=github\n", ("COMMIT", "SOURCE", *NOT_GITHUB), id="swapped"),
-    pytest.param("SOURCE=github\nCOMMIT={A7}\n", ("COMMIT",), id="commit-7-digits"),
-    pytest.param("SOURCE=github\nCOMMIT={A39}\n", ("COMMIT",), id="commit-39-digits"),
-    pytest.param("SOURCE=github\nCOMMIT={A41}\n", ("COMMIT",), id="commit-41-digits"),
-    pytest.param("SOURCE=github\nCOMMIT={A64}\n", ("COMMIT",), id="commit-64-digits"),
+    pytest.param("SOURCE=github\nTREE={tree}\n", COM, id="no-commit"),
+    pytest.param("COMMIT={A}\n", SRC, id="no-source"),
+    pytest.param("SOURCE=local\nCOMMIT={A}\n", SRC, id="source-local"),
+    pytest.param("SOURCE=own\nCOMMIT={A}\n", SRC, id="source-own"),
+    pytest.param("SOURCE=GitHub\nCOMMIT={A}\n", SRC, id="source-capitalised"),
+    pytest.param("SOURCE=GITHUB\nCOMMIT={A}\n", SRC, id="source-upper"),
+    pytest.param("SOURCE=\nCOMMIT={A}\n", SRC, id="source-empty"),
+    pytest.param("SOURCE=github.com\nCOMMIT={A}\n", SRC, id="source-a-host"),
+    pytest.param("SOURCE=githubx\nCOMMIT={A}\n", SRC, id="source-longer"),
+    pytest.param("SOURCE=github \nCOMMIT={A}\n", SRC, id="source-trailing"),
+    pytest.param(" SOURCE=github\nCOMMIT={A}\n", SRC, id="source-leading"),
+    pytest.param("source=github\nCOMMIT={A}\n", SRC, id="source-key-lower"),
+    pytest.param("SOURCE = github\nCOMMIT={A}\n", SRC, id="source-spaced"),
+    pytest.param("SOURCE:github\nCOMMIT={A}\n", SRC, id="source-colon"),
+    pytest.param("SOURCE=github\nSOURCE=github\nCOMMIT={A}\n", SRC, id="source-twice"),
+    pytest.param("SOURCE=github\nSOURCE=local\nCOMMIT={A}\n", SRC, id="source-two-values"),
+    pytest.param("SOURCE=local\nSOURCE=github\nCOMMIT={A}\n", SRC, id="source-two-reversed"),
+    pytest.param("SOURCE=github\nCOMMIT=unknown\n", COM, id="github-and-unknown"),
+    pytest.param("SOURCE=github\nCOMMIT=\n", COM, id="commit-empty"),
+    pytest.param("SOURCE={A}\nCOMMIT=github\n", SRC, id="swapped"),
+    pytest.param("SOURCE=github\nCOMMIT={A7}\n", COM, id="commit-7-digits"),
+    pytest.param("SOURCE=github\nCOMMIT={A39}\n", COM, id="commit-39-digits"),
+    pytest.param("SOURCE=github\nCOMMIT={A41}\n", COM, id="commit-41-digits"),
+    pytest.param("SOURCE=github\nCOMMIT={A64}\n", COM, id="commit-64-digits"),
     pytest.param(
         "SOURCE=github\nCOMMIT=ABCDEF0123456789ABCDEF0123456789ABCDEF01\n",
-        ("COMMIT",),
+        COM,
         id="commit-capitals",
     ),
-    pytest.param("SOURCE=github\nCOMMIT=" + "g" * 40 + "\n", ("COMMIT",), id="commit-not-hex"),
-    pytest.param("SOURCE=github\nCOMMIT=0x{A39}\n", ("COMMIT",), id="commit-0x-prefix"),
-    pytest.param("SOURCE=github\nCOMMIT={A} \n", ("COMMIT",), id="commit-trailing-space"),
-    pytest.param("SOURCE=github\n COMMIT={A}\n", ("COMMIT",), id="commit-leading-space"),
-    pytest.param("SOURCE=github\nCOMMIT= {A}\n", ("COMMIT",), id="commit-space-after-equals"),
-    pytest.param("SOURCE=github\nCOMMIT = {A}\n", ("COMMIT",), id="commit-spaced"),
-    pytest.param("SOURCE=github\ncommit={A}\n", ("COMMIT",), id="commit-key-lower"),
-    pytest.param("SOURCE=github\nCOMMIT:{A}\n", ("COMMIT",), id="commit-colon"),
-    pytest.param("SOURCE=github\nCOMMIT={A} # note\n", ("COMMIT",), id="commit-with-comment"),
-    pytest.param("SOURCE=github\nCOMMIT={A}^\n", ("COMMIT",), id="commit-caret"),
-    pytest.param("SOURCE=github\nCOMMIT=main\n", ("COMMIT",), id="commit-branch-name"),
-    pytest.param("SOURCE=github\nCOMMIT=qas\n", ("COMMIT",), id="commit-another-branch-name"),
-    pytest.param("SOURCE=github\nCOMMIT=HEAD\n", ("COMMIT",), id="commit-head"),
-    pytest.param("SOURCE=github\nCOMMIT=refs/heads/main\n", ("COMMIT",), id="commit-ref"),
-    pytest.param("SOURCE=github\nCOMMIT=bench-tag\n", ("COMMIT",), id="commit-tag-name"),
-    pytest.param("SOURCE=github\nCOMMIT={A}\nCOMMIT={A}\n", ("COMMIT",), id="commit-twice"),
-    pytest.param("SOURCE=github\nCOMMIT={A}\nCOMMIT={X}\n", ("COMMIT",), id="commit-two-values"),
-    pytest.param("SOURCE=github\nCOMMIT={X}\nCOMMIT={A}\n", ("COMMIT",), id="commit-two-reversed"),
-    pytest.param(
-        "SOURCE=github\nCOMMIT={A}\nCOMMIT=unknown\n", ("COMMIT",), id="commit-and-unknown"
-    ),
+    pytest.param("SOURCE=github\nCOMMIT=" + "g" * 40 + "\n", COM, id="commit-not-hex"),
+    pytest.param("SOURCE=github\nCOMMIT=0x{A39}\n", COM, id="commit-0x-prefix"),
+    pytest.param("SOURCE=github\nCOMMIT={A} \n", COM, id="commit-trailing-space"),
+    pytest.param("SOURCE=github\n COMMIT={A}\n", COM, id="commit-leading-space"),
+    pytest.param("SOURCE=github\nCOMMIT= {A}\n", COM, id="commit-space-after-equals"),
+    pytest.param("SOURCE=github\nCOMMIT = {A}\n", COM, id="commit-spaced"),
+    pytest.param("SOURCE=github\ncommit={A}\n", COM, id="commit-key-lower"),
+    pytest.param("SOURCE=github\nCOMMIT:{A}\n", COM, id="commit-colon"),
+    pytest.param("SOURCE=github\nCOMMIT={A} # note\n", COM, id="commit-with-comment"),
+    pytest.param("SOURCE=github\nCOMMIT={A}^\n", COM, id="commit-caret"),
+    pytest.param("SOURCE=github\nCOMMIT=main\n", COM, id="commit-branch-name"),
+    pytest.param("SOURCE=github\nCOMMIT=qas\n", COM, id="commit-another-branch-name"),
+    pytest.param("SOURCE=github\nCOMMIT=HEAD\n", COM, id="commit-head"),
+    pytest.param("SOURCE=github\nCOMMIT=refs/heads/main\n", COM, id="commit-ref"),
+    pytest.param("SOURCE=github\nCOMMIT=bench-tag\n", COM, id="commit-tag-name"),
+    pytest.param("SOURCE=github\nCOMMIT={A}\nCOMMIT={A}\n", COM, id="commit-twice"),
+    pytest.param("SOURCE=github\nCOMMIT={A}\nCOMMIT={X}\n", COM, id="commit-two-values"),
+    pytest.param("SOURCE=github\nCOMMIT={X}\nCOMMIT={A}\n", COM, id="commit-two-reversed"),
+    pytest.param("SOURCE=github\nCOMMIT={A}\nCOMMIT=unknown\n", COM, id="commit-and-unknown"),
 ]
 
 
-@pytest.mark.parametrize(("record", "words"), BAD_RECORDS)
+@pytest.mark.parametrize(("record", "cause"), BAD_RECORDS)
 def test_a_record_that_will_not_do_is_refused_after_one_read(
-    bench: Bench, record: str, words: tuple[str, ...]
+    bench: Bench, record: str, cause: str
 ) -> None:
     bench.serve_record(record)
     out = bench.run()
-    assert_refused(out, calls=1, any_of=words)
+    assert_refused(out, calls=1, all_of=(cause, "deployed.txt of test instance 1"))
+    # one cause is named, not both
+    other = MSG_NO_COMMIT if cause == MSG_NO_SOURCE else MSG_NO_SOURCE
+    assert other not in out.message
 
 
 @pytest.mark.parametrize("what", ["lib", "run"])
 def test_a_record_with_windows_line_ends_is_refused(bench: Bench, what: str) -> None:
     """Not exactly 40 lowercase digits, nor exactly the word: the record is the script's own, a
-    Linux file."""
+    Linux file. The source line is judged first: ``SOURCE=github`` with a carriage return is not
+    the word."""
     bench.serve_record(GOOD.replace("\n", "\r\n"))
     out = bench.run(what)
-    assert_refused(out, calls=1, any_of=("COMMIT", "SOURCE", "deploy_test.sh"))
+    assert_refused(out, calls=1, all_of=(MSG_NO_SOURCE,))
 
 
 def test_a_record_that_is_not_text_is_refused_not_a_crash(bench: Bench) -> None:
     bench.serve(bytes(range(128, 256)) * 3)
     out = bench.run()
-    assert_refused(out, calls=1, any_of=("deployed.txt", "deploy_test.sh", "COMMIT"))
+    assert_refused(out, calls=1, all_of=(f"deployed.txt of test instance 1 {MSG_NOT_TEXT}",))
 
 
 def test_a_record_with_a_nul_byte_in_its_commit_is_refused(bench: Bench) -> None:
     bench.serve(f"SOURCE=github\nCOMMIT={bench.commit}\x00\n".encode())
     out = bench.run()
-    assert_refused(out, calls=1, any_of=("COMMIT",))
+    assert_refused(out, calls=1, all_of=(MSG_NO_COMMIT,))
 
 
 def test_the_record_is_judged_before_git_and_the_files(bench: Bench) -> None:
@@ -1116,6 +1574,165 @@ def test_nothing_connects_after_a_refusal(bench: Bench) -> None:
     assert_refused(out, calls=1)
     assert "made-up-token" not in out.proc.stderr + out.proc.stdout
     assert HOST not in out.proc.stdout
+
+
+# --- runner_changed(): the files are judged again where a program reads them later ---------------
+
+CHANGEABLE = [
+    "frontend/e2e/browser.mjs",
+    "frontend/e2e/checks.mjs",
+    "frontend/e2e/server.mjs",
+    "devenv/j4/vt_dashboard.mjs",
+    "devenv/j4/vt_cycle.py",
+    "devenv/j4/lib.py",
+]
+
+
+def assert_a_reason(bench: Bench, reason: str | None, rel: str) -> None:
+    """A text of one line that names the file and is no import refusal; the host was asked once,
+    at the import, and never again."""
+    assert isinstance(reason, str), reason
+    assert rel in reason, reason
+    assert "\n" not in reason.strip(), reason
+    assert not reason.startswith("J4 refused"), reason
+    assert reason.strip() != ""
+    assert len(bench.calls()) == 1, bench.calls()
+
+
+def test_runner_changed_is_none_straight_after_a_passing_import(bench: Bench) -> None:
+    with bench.live() as live:
+        assert live.first["commit"] == bench.commit
+        assert live.first["first"] is None
+        assert live.reason() is None
+        assert live.reason() is None
+    assert len(bench.calls()) == 1
+
+
+@pytest.mark.parametrize("rel", CHANGEABLE)
+def test_runner_changed_names_a_file_changed_by_one_byte_and_is_none_again_once_it_is_back(
+    bench: Bench, rel: str
+) -> None:
+    path = bench.path(rel)
+    original = path.read_bytes()
+    with bench.live() as live:
+        assert live.reason() is None
+        path.write_bytes(original + b"\n")
+        reason = live.reason()
+        assert_a_reason(bench, reason, rel)
+        assert live.reason() == reason  # asking again changes nothing
+        path.write_bytes(original)
+        assert live.reason() is None
+    assert len(bench.calls()) == 1
+
+
+@pytest.mark.parametrize("rel", CHANGEABLE)
+def test_runner_changed_names_a_byte_changed_in_place_not_only_one_added(
+    bench: Bench, rel: str
+) -> None:
+    path = bench.path(rel)
+    original = path.read_bytes()
+    data = bytearray(original)
+    data[len(data) // 2] ^= 0x01
+    with bench.live() as live:
+        path.write_bytes(bytes(data))
+        assert_a_reason(bench, live.reason(), rel)
+        path.write_bytes(original)
+        assert live.reason() is None
+
+
+@pytest.mark.parametrize("rel", CHANGEABLE)
+def test_runner_changed_names_a_file_removed_and_is_none_again_once_it_is_put_back(
+    bench: Bench, rel: str
+) -> None:
+    path = bench.path(rel)
+    original = path.read_bytes()
+    with bench.live() as live:
+        path.unlink()
+        assert_a_reason(bench, live.reason(), rel)
+        path.write_bytes(original)
+        assert live.reason() is None
+
+
+@pytest.mark.parametrize(
+    "rel", ["devenv/j4/added.py", "devenv/j4/sub/inner.mjs", "devenv/j4/.hidden"]
+)
+def test_runner_changed_names_a_file_added_under_the_runner_folder(bench: Bench, rel: str) -> None:
+    path = bench.path(rel)
+    with bench.live() as live:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text("print('added')\n")
+        assert_a_reason(bench, live.reason(), rel)
+        path.unlink()
+        assert live.reason() is None
+
+
+@pytest.mark.parametrize("rel", CHANGEABLE)
+def test_runner_changed_names_a_file_replaced_by_a_link_to_the_same_bytes(
+    bench: Bench, rel: str, tmp_path: Path
+) -> None:
+    path = bench.path(rel)
+    original = path.read_bytes()
+    target = tmp_path / "same-bytes"
+    target.write_bytes(original)
+    with bench.live() as live:
+        path.unlink()
+        path.symlink_to(target)
+        assert path.read_bytes() == original
+        assert_a_reason(bench, live.reason(), rel)
+        path.unlink()
+        path.write_bytes(original)
+        assert live.reason() is None
+
+
+def test_a_pycache_folder_added_later_does_not_count(bench: Bench) -> None:
+    with bench.live() as live:
+        cache = bench.path("devenv/j4/__pycache__")
+        cache.mkdir(exist_ok=True)
+        (cache / "lib.cpython-314.pyc").write_bytes(b"\x00\x01")
+        (cache / "stray.py").write_text("print('in a cache folder')\n")
+        assert live.reason() is None
+    assert len(bench.calls()) == 1
+
+
+def test_files_outside_the_runner_may_change_after_the_import(bench: Bench) -> None:
+    with bench.live() as live:
+        bench.path("notes.txt").write_text("changed later\n")
+        (bench.root / "stray.txt").write_text("untracked\n")
+        (bench.root / "frontend" / "e2e" / "chart.mjs").write_text("// not the dashboard's\n")
+        assert live.reason() is None
+
+
+def test_runner_changed_says_so_where_the_commit_is_gone_and_does_not_raise(bench: Bench) -> None:
+    with bench.live() as live:
+        shutil.rmtree(bench.path(".git"))
+        reason = live.reason()
+        assert isinstance(reason, str)
+        assert bench.commit[:8] in reason
+        assert MSG_NO_COMMIT_HELD in reason
+        assert not reason.startswith("J4 refused")
+        assert "\n" not in reason.strip()
+    assert len(bench.calls()) == 1
+
+
+def test_runner_changed_gives_the_reason_the_refusal_at_import_would(bench: Bench) -> None:
+    """The same words: a file that differs is worded alike at the import and later."""
+    rel = "frontend/e2e/checks.mjs"
+    with bench.live() as live:
+        edit_by_one_byte(bench.path(rel))
+        later = live.reason()
+    assert later is not None
+    imported = bench.run()  # the same change, seen by the import
+    assert imported.proc.stderr.strip() == f"J4 refused: {later}"
+
+
+def test_runner_changed_never_asks_the_host_even_where_the_host_would_now_refuse(
+    bench: Bench,
+) -> None:
+    with bench.live() as live:
+        bench.serve(mode="fail")
+        bench.serve_record("SOURCE=local\nCOMMIT={A}\n")
+        assert live.reason() is None  # the host is not asked: the import read it once
+        assert len(bench.calls()) == 1
 
 
 # --- R5: lib's list of the dashboard's files is the imports' -------------------------------------
