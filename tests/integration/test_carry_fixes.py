@@ -1,5 +1,5 @@
-"""I23.5 corrections (``docs/en/development/plans/plan-i23-5-settings-save.md``, R1.3, R2.4, R3.1 and R4):
-two things about the carry's time, on the simulator's three lapsing routes.
+"""I23.5 corrections (``docs/en/development/plans/plan-i23-5-settings-save.md``, R1.3, R2.4, R3.1
+and R4): two things about the carry's time, on the simulator's three lapsing routes.
 
 **The carry is dated on the monotonic clock.** The age of the last setpoint write is the loop's
 age, not the wall clock's: a wall clock stepped back between the last write and the save (a time

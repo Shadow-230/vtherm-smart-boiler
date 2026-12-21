@@ -1,6 +1,6 @@
-"""I26.3: the J4 runner's part of I26 (``docs/en/development/plans/plan-i26-off-hold.md``) — the hold
-of VT's "off" in force read from Control state, the scenarios that wait on or judge it, and V7, VT's
-call that ends before the burner lights.
+"""I26.3: the J4 runner's part of I26 (``docs/en/development/plans/plan-i26-off-hold.md``) — the
+hold of VT's "off" in force read from Control state, the scenarios that wait on or judge it, and V7,
+VT's call that ends before the burner lights.
 
 The scenarios run here against ``Bench``, a gateway instance in miniature on its own clock, moved
 only by the runner's waits — nothing connects anywhere. Its plugin follows I26.1 — VT's "off" held,

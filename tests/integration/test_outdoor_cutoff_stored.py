@@ -1,5 +1,5 @@
-"""W33 (``docs/en/development/plans/plan-w33-outdoor-cutoff.md``, R1, W33-D2, W33-D13): the outdoor cut-off's
-stored value and the upgrade, in Home Assistant.
+"""W33 (``docs/en/development/plans/plan-w33-outdoor-cutoff.md``, R1, W33-D2, W33-D13): the outdoor
+cut-off's stored value and the upgrade, in Home Assistant.
 
 A stored value is read at each setup: a key missing or none is its default; the switch off keeps
 the hidden threshold and band unchecked; a value that cannot be used — wrong type, NaN, out of

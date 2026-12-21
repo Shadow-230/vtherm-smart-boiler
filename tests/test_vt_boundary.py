@@ -98,8 +98,8 @@ READS: dict[tuple[str, str], str] = {
     ("vtherm_link.py", "VThermLink.start"): "VT's safety and window events (decision 8)",
     ("vtherm_link.py", "_threshold"): (
         "VT's two central-boiler thresholds, the number entities the user picks (I14.12): the "
-        "owner's exception of 2026-12-01 (plan-i16-long-burn.md decision 6), for the analyses and the "
-        "advice only, never for control"
+        "owner's exception of 2026-12-01 (plan-i16-long-burn.md decision 6), for the analyses "
+        "and the advice only, never for control"
     ),
     # feature_manager.py: finding VT's API without creating a bare one.
     ("feature_manager.py", "_stored_api"): "VT's API instance where VT keeps it: the API itself",

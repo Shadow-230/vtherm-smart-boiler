@@ -1,7 +1,7 @@
 """J4's D4, C6 and D5 (``devenv/j4/run.py``) in sequence, as instance 1 ran them in the full J4 on
-``qas`` 9924a54 (O2, ``plan-i17-after-j4.md`` I17.4): each between the runner's own resets, as written,
-on the runner's ``HA`` in-process (``j4_inprocess.py``) with the simulator's gateway — nothing
-connects anywhere.
+``qas`` 9924a54 (O2, ``plan-i17-after-j4.md`` I17.4): each between the runner's own resets, as
+written, on the runner's ``HA`` in-process (``j4_inprocess.py``) with the simulator's gateway —
+nothing connects anywhere.
 
 D4's other controller spends the day's one rewrite, which the plugin keeps across sessions and
 restarts for its day (decision 6; ``core/guards.py``, ``for_new_session``). D5 drops the override

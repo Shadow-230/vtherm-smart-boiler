@@ -1,7 +1,7 @@
-"""What the tests of a settings save that carries control (I23.5, ``plan-i23-5-settings-save.md``) share:
-the three routes of the simulator that lapse by itself — a gateway beside an OpenTherm thermostat,
-a stand-alone gateway, EMS-ESP's options —, a control section changed by a save or left as it
-was, a setup held back at a chosen place, and what the boiler's device was sent.
+"""What the tests of a settings save that carries control (I23.5, ``plan-i23-5-settings-save.md``)
+share: the three routes of the simulator that lapse by itself — a gateway beside an OpenTherm
+thermostat, a stand-alone gateway, EMS-ESP's options —, a control section changed by a save or left
+as it was, a setup held back at a chosen place, and what the boiler's device was sent.
 
 Written from the plan: what a test reads is the simulator's command log, its override and its
 demand, the repair issues and the journal; never the control unit's private fields.
