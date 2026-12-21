@@ -729,8 +729,33 @@ async def unload_cleanly(
     assert hass_storage[old_key(entry)]["data"]["pending"] == pending
 
 
-UNKNOWN_STEPS = ["other", "", None, 7, True, Other.WRITE_LATER, "WRITE", " write"]
-UNKNOWN_IDS = ["text", "empty", "none", "number", "bool", "other_enum", "upper_case", "padded"]
+# "write", "wait" and "name" equal a ``Step`` member but are not that member: held all the same.
+UNKNOWN_STEPS = [
+    "other",
+    "",
+    None,
+    7,
+    True,
+    Other.WRITE_LATER,
+    "WRITE",
+    " write",
+    "write",
+    "wait",
+    "name",
+]
+UNKNOWN_IDS = [
+    "text",
+    "empty",
+    "none",
+    "number",
+    "bool",
+    "other_enum",
+    "upper_case",
+    "padded",
+    "plain_write",
+    "plain_wait",
+    "plain_name",
+]
 
 
 @pytest.mark.parametrize("answer", UNKNOWN_STEPS, ids=UNKNOWN_IDS)
@@ -771,8 +796,8 @@ async def test_a_write_step_with_the_entity_away_writes_nothing_and_does_not_cra
     away: str,
 ) -> None:
     """The rules never give a write for an entity that is away; if they did, nothing is written
-    (no crash in the look), a warning names the entity, no repair is raised later by a timer —
-    and once the entity is back, the real rules put the value back once."""
+    (no crash in the look), a warning names the entity, no repair is raised in the next 5
+    minutes — and once the entity is back, the real rules put the value back once."""
     entry = tank_entry(tank)
     seed(hass_storage, entry, {"pending": RAISED})
     if away == "unavailable":
@@ -839,6 +864,54 @@ async def test_a_step_not_known_does_not_spend_the_one_write(
     tank.set_control(55.2)
     await settle(hass)
     assert tank.written == [55.0]
+
+
+async def test_a_wait_then_a_step_not_known_holds_the_write_but_not_the_repair(
+    hass: HomeAssistant,
+    freezer: Any,
+    tank: Tank,
+    hass_storage: dict[str, Any],
+    caplog: Any,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Mixed up: the entity is away (the real rules wait, the repair's 5 minutes start), then it
+    is back and raised, but the rules answer a step not known. Nothing is written, the record
+    stays; the timer the wait set is not cancelled by the hold — when it comes due the repair
+    naming the value is raised, still with nothing written. Then, with the real rules back and a
+    change, the one write goes out once and the usual end follows."""
+    entry = tank_entry(tank)
+    seed(hass_storage, entry, {"pending": RAISED})
+    tank.set_control("unavailable")
+    tank.set(CONFIRMED, 61.0)
+    await set_up(hass, entry)  # the real rules: wait
+    assert issue_of(hass, ISSUE, entry.entry_id) is None
+    calls: list[tuple[Any, ...]] = []
+    with monkeypatch.context() as patched:
+        patched.setattr(return_module.law, "step", answering("other", calls))
+        tank.set_control(61.0)  # back, still raised
+        await settle(hass)
+        assert len(calls) == 1
+        assert_held(hass, tank, entry, hass_storage, caplog, RAISED)
+        warned = warnings_of_return(caplog)
+        assert len(warned) == 1
+        assert CONTROL in warned[0]
+        await advance(hass, freezer, ISSUE_AFTER_S + 30, step=30)
+        found = issue_of(hass, ISSUE, entry.entry_id)
+        assert found is not None
+        assert found.translation_placeholders is not None
+        assert found.translation_placeholders["value"] == "55 °C"
+        assert tank.written == []
+        assert tank.foreign == []
+        assert stored_pending(hass_storage, entry) == RAISED
+        owed = entry.runtime_data.heat_now_return.owed
+        assert owed is not None
+        assert owed.written is False
+    tank.set_control(61.2)  # the real rules again, a change: the one write
+    await settle(hass)
+    assert tank.written == [55.0]
+    assert issue_of(hass, ISSUE, entry.entry_id) is None
+    assert old_key(entry) not in hass_storage
+    assert entry.runtime_data.heat_now_return.owed is None
 
 
 @pytest.mark.parametrize(
