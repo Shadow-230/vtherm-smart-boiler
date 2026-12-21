@@ -643,7 +643,7 @@ async def test_a_zone_reporting_late_does_not_keep_an_entity_from_being_created(
     What only the running zones tell never keeps an entity from being created — nor removes it
     from the registry: the low-flow alarm is there, unavailable, and available once the valve
     reports. Inactive so, it is no alarm that "cannot be judged now" on the dashboard's Overview
-    (F37: the owner's boiler, 2026-12-11, whose rooms report no valve): its feature is off."""
+    (F37, seen on 2026-12-11: an installation whose rooms report no valve): its feature is off."""
     MockConfigEntry(domain="opentherm_gw", data={"id": "gw"}).add_to_hass(hass)
     zone = zones.add("living", hvac_action="heating", on_percent=0.6)  # no valve opening yet
     set_signals(hass)

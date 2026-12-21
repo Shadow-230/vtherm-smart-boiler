@@ -1556,7 +1556,7 @@ async def test_a_restart_while_heating_is_held_through_vts_own_delay(
     assert ("ch", False) not in rig.gateway.calls
 
 
-# --- I26: the hold of VT's "off" never lights the burner; its length from the data -------------
+# --- I26: where the flame is known, the hold of VT's "off" never lights the burner; its length ---
 
 
 @pytest.mark.parametrize("flame", [True, False], ids=["burning", "out"])

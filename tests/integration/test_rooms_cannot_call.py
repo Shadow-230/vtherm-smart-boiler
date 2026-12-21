@@ -52,7 +52,7 @@ PICKED_NAMES: dict[str, str | None] = {"devices": "number.vt_devices", "power": 
 
 
 def floor_loop(rig: Rig, *, handed_over: bool = True) -> None:
-    """The owner's case, in general terms: a 300 W floor loop of one pump at full demand beside a
+    """A small room: a 300 W floor loop of one pump at full demand beside a
     1500 W room at 60 %; VT's thresholds 2 devices and 800 W; VT's helper off."""
     zones = rig.zones
     zones.configure(

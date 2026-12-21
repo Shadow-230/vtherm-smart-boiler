@@ -1433,7 +1433,8 @@ STANDALONE = frozenset({"S1", "S2", "S3", "S4", "Z1", "Z2", "Z3", "Z4", "Z5", "Z
 # gateway or a starts instance, and the other way round (the test session's review of
 # 2026-11-22: the base and topology alone let a starts instance pass after base.py gateway).
 # A scenario whose module adds it here runs on an instance of any role: what it checks is the same
-# on every configuration (DB1, the plugin in the VTherm Dashboard the bench deploys on all eight).
+# on every configuration (DB1, the plugin in the VTherm Dashboard installed on the instance; the
+# deploy sends no dashboard).
 ANY_ROLE: set[str] = set()
 # A scenario whose module adds it here only looks: it runs on the instance as it is — no clean
 # state before it, no reset after, control never switched (DB1: on 2026-12-10 its switch-off cost
@@ -2062,9 +2063,9 @@ async def K5(r: Run):
     )
 
 
-# I26.1 (the owner's decision of 2026-12-09): the hold of VT's "off" never lights the burner — it
-# only lets a burn that is running go on. The simulator's flame and hot water, as the plugin reads
-# them on every role (setup_instance.py SIGNALS).
+# I26.1 (the owner's decision of 2026-12-09): where the flame is known, the hold of VT's "off"
+# never lights the burner — it only lets a burn that is running go on. The simulator's flame and
+# hot water, as the plugin reads them on every role (setup_instance.py SIGNALS).
 FLAME = "binary_sensor.boiler_sim_flame"
 DHW_ACTIVE = "binary_sensor.boiler_sim_dhw_active"
 

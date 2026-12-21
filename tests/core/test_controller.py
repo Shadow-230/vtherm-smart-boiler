@@ -4146,11 +4146,11 @@ def test_the_relay_path_holds_through_vts_delay_too() -> None:
     assert _R.ACTIVATION_DELAY_HELD not in decisions[-1].reasons
 
 
-# --- I26.1: the holds never light the burner (the owner's decision of 2026-12-09) ---------------
+# --- I26.1: where the flame is known, the holds never light the burner (2026-12-09) ------------
 
 
 def test_a_call_that_ends_before_the_burner_lights_starts_nothing() -> None:
-    """I26.1, the owner's case of 2026-12-09: VT calls for 15 s and turns off before the burner
+    """I26.1, seen on 2026-12-09: VT calls for 15 s and turns off before the burner
     lit — three times in 16 h on 0.2.3-beta.6 the hold kept heating on and the burner lit during
     it. Now heating goes off at VT's "off": the hold only lets a burn that runs go on."""
     times = [0.0, 5.0, 15.0, 25.0, 60.0, 130.0]
