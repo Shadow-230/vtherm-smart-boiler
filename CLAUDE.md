@@ -161,8 +161,12 @@ Each topic lives only in its file; do not copy it here.
   at a time: the next is opened only once the one before is
   merged — `qas` must be current to merge, so one opened beside another runs its checks again
   after that one's merge (the user's rule, 2026-11-22); meanwhile the next change waits on its
-  branch, locally. Small fixes that belong together — the same file, or the same fault in
-  several places — go into one pull request, not one each: every pull request into `qas` costs
+  branch, locally. A change is tested and sent when it is potentially finished, never piece by
+  piece (the owner, 2026-12-21): its pieces are gathered on the working branch and committed
+  with no test run; once everything asked for in the change is done, the small tests run once
+  — the local set below — and only when they pass is the pull request into `qas` opened, where
+  the rest of the tests run. Small fixes that belong together — the same file, or the same fault
+  in several places — go into one pull request, not one each: every pull request into `qas` costs
   a full run (the owner, 2026-12-21). So before asking the owner about one, Claude looks for the
   fault's other places and asks once. What belongs to another work item, or waits for a
   separate decision of the owner, stays apart. The full run itself is not cut to save time: it
@@ -316,8 +320,11 @@ Each topic lives only in its file; do not copy it here.
   small one to the same). One exception (the owner, 2026-12-21): a small fix of tests alone — an
   existing test or its helper put right, while the code it tests does not change — the main
   session writes itself, with no subagent; tests for new or changed code stay the test
-  writer's, from the plan. The main session checks every finding before it reaches the owner,
-  merges the branches, runs the checks the change can reach (below) and opens one pull request.
+  writer's, from the plan. A writer runs only what it is writing — the test writer its own test
+  file — and no set of checks: the small tests run once, when the change is potentially
+  finished (the owner, 2026-12-21). The main session checks every finding before it reaches the
+  owner, merges the branches, then runs the checks the change can reach (below) once and opens
+  one pull request.
   Up to five subagents run at once, at most two of them on heavy work (the full test suite, the
   page's build, the tests in a browser).
 - Parallel agents (the owner, 2026-12-07): where the owner asks for agents, independent work runs
@@ -379,9 +386,11 @@ Each topic lives only in its file; do not copy it here.
   drawing ran the whole Python suite; and 2026-12-20, W37.9: "only the touched modules", so that
   the same thing is not tested twice). The whole Python suite is never run locally: the pull
   request into `qas` runs every test once, on both Home Assistant versions, on the tree to be
-  merged, so nothing is skipped. Before a commit, run through `scripts/env.sh` what the changed
-  files can reach (`git diff --name-only origin/qas...HEAD`, and what is not committed yet) —
-  each of these that applies:
+  merged, so nothing is skipped. The local set runs once, when the change is potentially
+  finished and before its pull request — not after each piece, not before each commit (the
+  owner, 2026-12-21): run through `scripts/env.sh` what the changed files can reach
+  (`git diff --name-only origin/qas...HEAD`, and what is not committed yet) — each of these
+  that applies:
   - Python — `ruff check .`, `ruff format --check .` and `mypy`; the core tests without Home
     Assistant (`python -m pytest -q -n auto -p no:homeassistant --disable-socket
     --allow-unix-socket --cov --cov-report= --cov-fail-under=0 tests/core`); then the test files
