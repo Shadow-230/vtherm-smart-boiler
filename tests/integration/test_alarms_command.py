@@ -1,5 +1,5 @@
 """The alarms and warnings for the VTherm Dashboard's Overview
-(``docs/en/development/plans/plan-vtherm-dashboard.md``, VD3): ``vtherm_smart_boiler/alarms``
+(``docs/en/development/plans/plan-vd-vtherm-dashboard.md``, VD3): ``vtherm_smart_boiler/alarms``
 answers the alarms active now — alarms above warnings, each with its reason — the ones that
 cannot be judged, and the check points (the boiler link, the signals, the boiler's fault, the
 pressure, control's state, the verdict), all from what the plugin already knows: no alarm logic

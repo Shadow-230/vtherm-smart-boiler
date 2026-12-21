@@ -6,7 +6,7 @@ added. Where it stands: [the board](../plan.md). The current documents:
 
 **Release (the owner, 2026-12-06).** 0.2.3-beta.5 is `qas` 69ece67: the device templates T3–T11, I18's time ranges, the sidebar setting and the page's fixes, with J4 on that very code (in progress at the release, no plugin finding). I19, on `dev` after it, is not in it.
 
-This plan replaces [`plan-device-templates.md`](plan-device-templates.md) of 2026-11-22, which stays
+This plan replaces [`plan-t-device-templates.md`](plan-t-device-templates.md) of 2026-11-22, which stays
 as history. It brings that plan up to the code on `dev` at `dab848d`. Its draft, with every line
 reference, is `research/2026-11-30-device-templates-plan-draft.md` (git-ignored).
 

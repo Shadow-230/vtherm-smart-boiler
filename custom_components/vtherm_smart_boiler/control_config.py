@@ -211,11 +211,11 @@ CURVE_BOUNDS: Mapping[str, tuple[float, float]] = MappingProxyType(
 # W33 (the owner's decisions of 2026-12-18, R1): the outdoor cut-off — central heating held off
 # above an outdoor temperature — in the control section: its switch, its threshold (°C) and its
 # band (K). On by default at 20 °C with 1 K, for new entries and, at the upgrade, existing ones:
-# a named exception to the opt-in of principle 11 (``plan-0.2.6-w33.md``, "What this reverses").
-# The default lives here only: in ``core`` the cut-off is off unless given. Not an advanced key
-# ("restore defaults" never resets it), and not an answer a hand-back is judged by. A stored
-# value that cannot be used never leaves control out (W33-D13): the cut-off is off, control runs,
-# and a repair issue names it (``parse_outdoor_cutoff``).
+# a named exception to the opt-in of principle 11 (``plan-w33-outdoor-cutoff.md``, "What this
+# reverses"). The default lives here only: in ``core`` the cut-off is off unless given. Not an
+# advanced key ("restore defaults" never resets it), and not an answer a hand-back is judged by.
+# A stored value that cannot be used never leaves control out (W33-D13): the cut-off is off,
+# control runs, and a repair issue names it (``parse_outdoor_cutoff``).
 OUTDOOR_CUTOFF = "outdoor_cutoff"
 OUTDOOR_CUTOFF_TEMPERATURE = "outdoor_cutoff_temperature"
 OUTDOOR_CUTOFF_BAND = "outdoor_cutoff_band"
@@ -358,7 +358,7 @@ class Topology(StrEnum):
 MONITOR_MODE_FROM_BEFORE = "monitor_mode"
 
 
-# T4 of the device templates (``docs/en/development/plans/plan-device-templates-2.md``): what a
+# T4 of the device templates (``docs/en/development/plans/plan-t-device-templates-2.md``): what a
 # connection can do — its control modes, its boiler class, its topologies and its write path —
 # comes from its device file, checked when the run reads the files (``device_template_loader``).
 # The class word ``by_mode``: the boiler's own module monitors by default and counts as able to

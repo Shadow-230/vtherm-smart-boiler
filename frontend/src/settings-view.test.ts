@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 // The plugin's settings as the dashboard shows them (docs/en/development/plans/
-// plan-vtherm-dashboard.md, VD6): the five groups and their states, the search, the advanced
+// plan-vd-vtherm-dashboard.md, VD6): the five groups and their states, the search, the advanced
 // settings behind a switch, one Save through the options flow, its errors where they belong, and
 // a confirmation that only the user gives. Home Assistant's fields are the SDK's stand-ins.
 import { createFakeHost, defineHaControlMocks, resetHaControls, type MockHaElement } from "@vtherm/dashboard-sdk/testing";

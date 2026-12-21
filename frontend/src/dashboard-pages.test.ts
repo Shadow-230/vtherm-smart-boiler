@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 // The Boiler tab's pages in the SDK's fake dashboard (docs/en/development/plans/
-// plan-vtherm-dashboard.md, VD4): each the very view the plugin's own page shows under that tab,
+// plan-vd-vtherm-dashboard.md, VD4): each the very view the plugin's own page shows under that tab,
 // drawn with only what the dashboard gives — `hass` and `narrow` —, without the page's header or
 // tabs, and never touching the address, which the dashboard owns.
 import { createFakeHost } from "@vtherm/dashboard-sdk/testing";

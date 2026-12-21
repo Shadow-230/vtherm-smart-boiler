@@ -1,9 +1,9 @@
-// The hydraulic schematic (docs/en/development/plans/plan-0.2-i10.md, I10.3b), drawn from the
+// The hydraulic schematic (docs/en/development/plans/plan-i10-boiler-page.md, I10.3b), drawn from the
 // entry's settings — the boiler's hot water, the circuits and their emitters — so it fits any
-// installation, and coloured by what the boiler does now (`boiler-now.ts`, plan-0.2.5-w31.md): the
+// installation, and coloured by what the boiler does now (`boiler-now.ts`, plan-w31-boiler-now.md): the
 // water is heated only while the burner burns for heating, moves while the burner burns on that
 // side (or, where the user picked a pump signal, as it says: `movesOn`), and goes into a circuit
-// only while a room device in it is open as the plugin counts them; nothing of VT (plan-0.2-i12.md, decision 6). Pure: the card draws the paths
+// only while a room device in it is open as the plugin counts them; nothing of VT (plan-i12-vtherm-api.md, decision 6). Pure: the card draws the paths
 // and labels this returns. Coordinates are in a box 500 high (y 70–570) and
 // as wide as what it holds (`viewBoxOf`): the boiler, the tank where there is one, then the
 // circuits — 1000 wide (x 0–1000) with a tank and four or five circuits, narrower with fewer, so

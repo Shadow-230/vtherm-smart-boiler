@@ -1,7 +1,7 @@
 """I23.5.6 (a): the pure rules of a settings save that carries control — ``core/reload_carry.py``.
 
-Written from ``docs/en/development/plans/plan-0.2.5-i23-5.md`` (R1, R3, decisions D2-D4), aligned
-afterwards with the code's interface: ``CarryFacts`` holds the plain facts ``carry_refusal``
+Written from ``docs/en/development/plans/plan-i23-5-settings-save.md`` (R1, R3, decisions D2-D4),
+aligned afterwards with the code's interface: ``CarryFacts`` holds the plain facts ``carry_refusal``
 judges, one field per condition of R1 (the read-back as values: what it reported, what the last
 write gave, the tolerance), and ``carry_refusal`` returns a ``Refusal`` (a ``StrEnum``) in the
 documented order of its members, or ``None``.

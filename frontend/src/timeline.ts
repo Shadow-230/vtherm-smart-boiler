@@ -1,8 +1,8 @@
-// The last 24 h (docs/en/development/plans/plan-0.2-i10.md, I10.3d): Home Assistant's recorded
+// The last 24 h (docs/en/development/plans/plan-i10-boiler-page.md, I10.3d): Home Assistant's recorded
 // history of the entities the overview reads, turned into the states of any moment — so the whole
 // overview can show that moment — and into the chart's series. Pure. Nothing of VT: the rooms
 // calling at a moment are the plugin's own count and circuits, the call its "Heat call"
-// (plan-0.2-i12.md, decision 6).
+// (plan-i12-vtherm-api.md, decision 6).
 import { numberOf } from "./format";
 import { MIXING_STATES, colourOf, isMixing, ownWater, type MixingState } from "./mixing";
 import { dayOfMonth, nextMidnight, uses12Hours, wallClock } from "./time";

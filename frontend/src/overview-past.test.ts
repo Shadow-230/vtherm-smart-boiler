@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-// W31.3/W31.4 (docs/en/development/plans/plan-0.2.5-w31.md): the Overview's status and drawing now
+// W31.3/W31.4 (docs/en/development/plans/plan-w31-boiler-now.md): the Overview's status and drawing now
 // and at a picked moment of the last 24 h. A past moment reads the states as the recorder kept
 // them; Signal problems is not among the recorded entities, so it is today's and must not apply
 // (R1); the card is told it shows a past moment (`past`). Written from the plan.

@@ -1,4 +1,4 @@
-// The why of an event (docs/en/development/plans/plan-0.2-i16.md, I16.2): the evidence the plugin
+// The why of an event (docs/en/development/plans/plan-i16-long-burn.md, I16.2): the evidence the plugin
 // kept with a journal entry when the event came on — its facts, a row per room and, for frequent
 // starts (I16.4), a row per start — worded for the Journal tab: temperatures and differences in
 // Home Assistant's unit, durations in hours and minutes, moments with their date by the profile's

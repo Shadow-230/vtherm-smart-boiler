@@ -1200,7 +1200,7 @@ module or other entity, and a relay, while the cut-off holds with VT calling:
   change or switch it off; a lost outdoor sensor holds heating off for at most an hour, a source
   that stops reporting for at most 6 hours; mount the sensor out of the sun.
 - **`docs/<language>/development/plan.md`**: W33's row, with a link to this plan.
-- History stays as it is: `plan-0.2-i8.md`, `plan-0.2.1.md`, the review of 2026-10-04.
+- History stays as it is: `plan-i8-boiler-forms.md`, `plan-0.2.1.md`, the review of 2026-10-04.
   `CLAUDE.md`'s "Where to continue" is the main session's.
 
 ## Out of scope

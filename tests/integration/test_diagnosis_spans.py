@@ -1,6 +1,6 @@
 """I22.10, I22.12, I22.14: the boiler diagnosis's sensor says which method its starts were judged
 by, why it is provisional, the days each figure covers and the days read back from the recorder
-before monitoring began (``docs/en/development/plans/plan-0.2-i22.md``, part 2)."""
+before monitoring began (``docs/en/development/plans/plan-i22-heat-now.md``, part 2)."""
 
 # The control tests' ``rig`` fixture is imported by name: each test's parameter of that name is
 # the fixture pytest injects, not a redefinition.

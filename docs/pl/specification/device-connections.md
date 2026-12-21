@@ -14,7 +14,7 @@ treść poleceń bramki oraz to, jak często każda wartość jest wysyłana pon
 plikami: tematy, których wtyczka słucha, by wiedzieć, kiedy urządzenie ostatnio raportowało; to, jak
 rozpoznać encje samej bramki; ich 0 jako „jeszcze nieznane”; ich flagi usterek czekające na wskaźnik
 usterki; i ostrzeżenie o czujnikach, które nigdy nie powtarzają wartości. Ten dokument pokazuje
-pliki urządzenie po urządzeniu ([plan](../../en/development/plans/plan-device-templates-2.md)).
+pliki urządzenie po urządzeniu ([plan](../../en/development/plans/plan-t-device-templates-2.md)).
 Nazwy i wartości są po angielsku w każdym języku.
 
 ## 1. Trzy warstwy

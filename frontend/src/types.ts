@@ -49,7 +49,7 @@ export interface ZoneInfo {
 export interface CircuitInfo {
   id: string;
   name: string;
-  /** I28: `mixing_valve`, a mixing valve the plugin runs (plan-0.2-i28.md). */
+  /** I28: `mixing_valve`, a mixing valve the plugin runs (plan-i28-mixing-control.md). */
   control: "unmixed_shared" | "through_boiler" | "separate" | "passive_fixed" | "mixing_valve";
   fixed_temperature: number | null;
   max_flow: number | null;
@@ -121,7 +121,7 @@ export interface Installation {
   page_version?: string | null;
   /** `dhw_priority`: hot water takes the rooms' heat while it runs (I14.20; missing from an
    * older plugin). `condensing_return`: the return below which the heat source condenses, °C,
-   * by its fuel (plan-0.2-i22.md, I22.9; missing from an older plugin, `null` where not known). */
+   * by its fuel (plan-i22-heat-now.md, I22.9; missing from an older plugin, `null` where not known). */
   boiler: {
     type: string | null;
     dhw: string;
@@ -222,7 +222,7 @@ export interface HotWaterCharges {
   min_charges: number;
 }
 
-/** How the last hot-water request ended (plan-0.2-i22.md, I22.1): the boiler started charging,
+/** How the last hot-water request ended (plan-i22-heat-now.md, I22.1): the boiler started charging,
  * no charge within the limit, not known (no hot-water signal), or cut short by a stop of Home
  * Assistant or the plugin. */
 export type RequestOutcome = "charge_started" | "no_charge" | "unknown" | "cut_by_stop";

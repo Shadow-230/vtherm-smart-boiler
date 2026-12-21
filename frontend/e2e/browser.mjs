@@ -1,4 +1,4 @@
-// What both browser tests share (docs/en/development/plans/plan-dashboard-ui.md, T2 and T3): the
+// What both browser tests share (docs/en/development/plans/plan-u-dashboard-ui.md, T2 and T3): the
 // headless Chromium scripts/bootstrap_browser.sh puts into .tools/, a view opened at a width with
 // its errors collected, the page grown to its whole content, the layout checks, a screenshot.
 import { existsSync, mkdirSync } from "node:fs";

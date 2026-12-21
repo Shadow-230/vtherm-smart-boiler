@@ -1,4 +1,4 @@
-"""T3 of the device templates (``docs/en/development/plans/plan-device-templates-2.md``): the
+"""T3 of the device templates (``docs/en/development/plans/plan-t-device-templates-2.md``): the
 shipped files in ``device_templates/`` load and pass their check, and each says what the code's
 own tables and constants say today — the ones the later steps replace —, so the two cannot drift
 apart. A file the check refuses, or cannot read, is left out and told. The cards in

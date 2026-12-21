@@ -1,13 +1,13 @@
 """Decide what the test workflow runs, and whether a later run may confirm an earlier one.
 
 GitHub's test workflow asks this script which tests a run needs before code reaches a house's
-heating (``docs/en/development/plans/plan-ci-stages.md``, W37): whether a change adds or changes
-pictures alone (the one thing no test reads; a deleted file is never that), whether a pull request
-into ``main`` comes from this repository's ``qas``, whether a marker of an earlier run vouches for
-this exact tree, whether each job installed the same packages as that run, whether the required
-check passes, whether a new marker may be written, and which early warnings run. Wherever it is
-unsure, the tests run: a missing, unreadable, malformed or contradictory input never ends as a
-confirmation.
+heating (``docs/en/development/plans/plan-w37-ci-stages.md``, W37): whether a change adds or
+changes pictures alone (the one thing no test reads; a deleted file is never that), whether a pull
+request into ``main`` comes from this repository's ``qas``, whether a marker of an earlier run
+vouches for this exact tree, whether each job installed the same packages as that run, whether the
+required check passes, whether a new marker may be written, and which early warnings run. Wherever
+it is unsure, the tests run: a missing, unreadable, malformed or contradictory input never ends as
+a confirmation.
 
 The script only decides. The workflow's own steps fetch from GitHub (``gh api``,
 ``actions/download-artifact``) into files; the script opens no connection, reads no token and

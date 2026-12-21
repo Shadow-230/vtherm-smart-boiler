@@ -1,4 +1,4 @@
-// VT's central boiler's two thresholds on the Boiler page (docs/en/development/plans/plan-0.2-i14.md,
+// VT's central boiler's two thresholds on the Boiler page (docs/en/development/plans/plan-i14-first-configuration.md,
 // I14.12; the owner's note 30): VT starts the boiler when its count of heating devices that are on,
 // or their total power, reaches one of them. Both are VT's own `number` entities, picked in the
 // plugin's settings; the page shows them and an administrator changes them through Home

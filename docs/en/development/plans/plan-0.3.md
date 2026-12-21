@@ -23,7 +23,7 @@ For a session that picks 0.3 up:
 2. Read "Releases after 0.2.5" first: it says which item goes where. Then this plan whole, then
    scope §3 (principles 11–14) in `docs/en/specification/scope.md`: anti-cycling that acts (W2,
    W5, W8) goes against principle 12, "heating follows VT at once", or reverses I12's "VT decides
-   whether to heat" (`plan-0.2-i12.md`). The owner decides that later, ideally after VTherm
+   whether to heat" (`plan-i12-vtherm-api.md`). The owner decides that later, ideally after VTherm
    Fine-Grained Demand's release (2026-12-15); 0.3 and 0.4 only read and count. The heat call (W1,
    W3) left for that separate plugin, which decides through VT ("The owner's decisions of
    2026-12-14/15").
@@ -113,7 +113,7 @@ the water temperature after them).
   ideally after that plugin), on 0.4's counts and the simulator; W21's second part, with VT's
   author.
 - **Without a number:** other switches (a valve entity as the heating's switch, relay commands
-  beyond a switch), if a user asks; the control bench, [`plan-bench.md`](plan-bench.md), a
+  beyond a switch), if a user asks; the control bench, [`plan-b0-bench.md`](plan-b0-bench.md), a
   repository of its own, holding nothing up.
 - **Parked:** hot-water charging and control (the owner, 2026-12-15: nothing gained for the boiler
   over the user's automation; back if testers ask; the example automations are in 0.2.5); MCP's M4
@@ -129,11 +129,11 @@ the water temperature after them).
   thermostat-like mode", aim "fewer starts, same comfort") and its section "Before 0.3".
 - **The owner's decisions of 2026-12-06 to 2026-12-09**, after control's first run on a real boiler
   (from 2026-12-08): the minimum burn, "Gives no heat" held, the heat call, the valves through the
-  pump's overrun, the flow diagnostics, the hold's cost (`plan-0.2-i25.md`, `plan-0.2-i26.md`).
+  pump's overrun, the flow diagnostics, the hold's cost (`plan-i25-hot-water-setpoint.md`, `plan-i26-off-hold.md`).
 - **The owner's decisions of 2026-12-14/15** (above).
 - **Older decisions** that named 0.3: decision 13 (duty cycling, the user, 2026-09-27;
-  `plan-0.2.2.md`), the thermostat-like mode (`plan-0.2-i8.md` G, 2026-10-10), the wall thermostat
-  as a fallback (`plan-0.2-i8.md` I1), the "apply" mode of the lowest water temperature
+  `plan-0.2.2.md`), the thermostat-like mode (`plan-i8-boiler-forms.md` G, 2026-10-10), the wall thermostat
+  as a fallback (`plan-i8-boiler-forms.md` I1), the "apply" mode of the lowest water temperature
   (`plan-0.2.2.md` decision 2), circuits behind a mixing valve (S-42), K4's proposals of
   2026-11-17 (`docs/en/development/plan.md`, "Before the first release").
 
@@ -208,7 +208,7 @@ Fine-Grained Demand on 2026-12-14 and are kept here as the record.
   "heating unavailable" ends, and no longer pauses its learning on that entity — it counts zero
   power.
 - **W7 The hold's cost in the burner statistics:** the burner minutes spent in holds and the starts
-  they saved (`plan-0.2-i26.md`, "For 0.3").
+  they saved (`plan-i26-off-hold.md`, "For 0.3").
 - **W8 The zones' pulses known ahead** (an idea of 2026-11-22): VT tells a feature manager when
   each zone's cycle starts and how long it heats (`async_on_underlying_power`), so a short gap
   between two zones could be told from a real end of demand. Its gain is measured in the simulator
@@ -250,7 +250,7 @@ Fine-Grained Demand on 2026-12-14 and are kept here as the record.
   learns within the band, each step checked to cut short burns, a step back where it did not —
   once the simulator shows it helps.
 - **W14 Radiators and underfloor behind a mixing valve:** moved into 0.2.3 as I28
-  (`plan-0.2-i28.md`, the owner, 2026-12-09); what I28 leaves out — the three-point actuator on
+  (`plan-i28-mixing-control.md`, the owner, 2026-12-09); what I28 leaves out — the three-point actuator on
   two switches, the circuit's pump — stays here.
 - **W32 The water follows the emitters that call** (the owner, 2026-12-16): in any layout where
   high- and low-temperature emitters share the boiler's water — radiators and underfloor heating,
@@ -270,7 +270,7 @@ Fine-Grained Demand on 2026-12-14 and are kept here as the record.
 
 ### D. The thermostat-like mode
 
-- **W15 ✅ Dropped (the owner, 2026-12-15). IDs 24 and 16** (`plan-0.2-i8.md` G): the boiler gets the room temperature and setpoint, or
+- **W15 ✅ Dropped (the owner, 2026-12-15). IDs 24 and 16** (`plan-i8-boiler-forms.md` G): the boiler gets the room temperature and setpoint, or
   their difference, of the zone asking for heat that lacks most, and sets its own water — through
   the OTGW's `RT`/`BS` (with `AA` where there is no thermostat) or entities the user picks. Off by
   default, only for a boiler shown to react to IDs 16/24; hidden in the options until it works
@@ -284,7 +284,7 @@ Fine-Grained Demand on 2026-12-14 and are kept here as the record.
   within the entity's limits and step; sent on a change only and not too often; what the hand-back
   puts back (first idea: the setpoint from before control); how the user sees whether the boiler
   acts on it.
-- **W17 The wall thermostat as a fallback for Home Assistant failing** (`plan-0.2-i8.md` I1; "0.3
+- **W17 The wall thermostat as a fallback for Home Assistant failing** (`plan-i8-boiler-forms.md` I1; "0.3
   at the earliest"): one way, VT to the thermostat, off by default; rounded to its step; never
   stored in its permanent memory; nothing sent in the recognition period.
 
@@ -378,7 +378,7 @@ Fine-Grained Demand on 2026-12-14 and are kept here as the record.
     the last-24-h widget does, mounting the page's overview with its modulation part only (as
     `DashboardDay` mounts the timeline).
   - It shows only while the plugin runs, as the other three (decision 8 of
-    `plan-vtherm-dashboard.md`).
+    `plan-vd-vtherm-dashboard.md`).
   - Its texts are the card's own (EN, PL). The user guide's VTherm Dashboard part (EN, PL) and the
     changelog name it.
   - 🔒 **Without a modulation signal** (a relay, or a boiler read through nothing that gives it),
@@ -428,13 +428,13 @@ OpenTherm Gateway installation exposes in Home Assistant (2026-12-15).
 - **The decision gate:** after 2–4 weeks of heating data from 0.2 — full scope, a slimmer one, or
   stop after 0.2 (`docs/en/development/plan.md`, "Before 0.3"). Whether Smart Boiler may hold the
   burner against VT's call waits until after VTherm Fine-Grained Demand (the owner, 2026-12-15).
-- **Device templates** (`plan-device-templates-2.md`): T1, the testers' survey, waits until there
+- **Device templates** (`plan-t-device-templates-2.md`): T1, the testers' survey, waits until there
   are testers; T12, the whole J4, is open.
-- **MCP's M4** (`plan-mcp.md`): deferred entirely (the owner, 2026-12-15).
+- **MCP's M4** (`plan-m-mcp.md`): deferred entirely (the owner, 2026-12-15).
 - **The VTherm Dashboard's move into VT** (its author, 2026-12-07): when it moves, check which
   versions plugins are checked against and widen `DASHBOARD_VERSIONS`.
 - **Later, not 0.3:** "Releases after 0.2.5"; the power-limit issue's "Ignore" across burns
-  (`plan-0.2-i24.md`), proposed with 0.4; room relations as a separate plugin (`plan-0.2-i16.md`).
+  (`plan-i24-repair-issues.md`), proposed with 0.4; room relations as a separate plugin (`plan-i16-long-burn.md`).
 
 ## Open decisions for the owner
 

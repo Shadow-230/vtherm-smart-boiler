@@ -1,5 +1,5 @@
 """The plugin's settings in the VTherm Dashboard (``docs/en/development/plans/
-plan-vtherm-dashboard.md``, VD6): the options flow's own forms, read and driven by two commands
+plan-vd-vtherm-dashboard.md``, VD6): the options flow's own forms, read and driven by two commands
 for an administrator. The options flow stays the only source of truth: the forms are those its
 menu offers, at the level it shows; a save goes through its steps, its checks and its own save;
 a confirmation it asks is asked of the user, never given for them; nothing changes on a refused

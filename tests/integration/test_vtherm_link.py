@@ -1099,7 +1099,7 @@ async def test_a_zone_outside_the_boiler_on_purpose_is_not_listed_as_uncounted(
 async def test_every_thermostat_vt_holds_is_listed_with_the_rooms(
     hass: HomeAssistant, zones: FakeZones
 ) -> None:
-    """``plan-mcp.md``, M2: the AI assistants' rooms tool lists each of VT's thermostats as the
+    """``plan-m-mcp.md``, M2: the AI assistants' rooms tool lists each of VT's thermostats as the
     boiler sees it — the rooms (one the link knew while VT reloads it too), a parent over other
     thermostats and one VT's central boiler does not count —, each once, sorted."""
     living = zones.add("living")

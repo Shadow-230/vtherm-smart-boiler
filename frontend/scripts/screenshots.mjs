@@ -618,7 +618,7 @@ for (const view of VIEWS.filter((v) => !only.length || only.some((name) => v.nam
     console.log(`${view.name}: in the card picker`, JSON.stringify(listed));
   }
   if (view.week) {
-    // The shared picker (plan-dashboard-ui.md, U3): 0 the last 24 h … 3 the 7 days, 4 the 14 days.
+    // The shared picker (plan-u-dashboard-ui.md, U3): 0 the last 24 h … 3 the 7 days, 4 the 14 days.
     await page.locator("vtherm-smart-boiler-journal vtherm-smart-boiler-range button.preset").nth(3).click();
     await page.waitForTimeout(200);
     await page.screenshot({ path: join(out, `${view.name}.png`), fullPage: true });

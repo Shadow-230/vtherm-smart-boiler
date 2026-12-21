@@ -26,10 +26,10 @@ entities at all (the first installation's reload repair, ``vt_climates_registere
 entity's area (a circuit's area shortcut, ``rooms_in_area``) and the entities of VT's central
 boiler's two thresholds, suggested in the settings for the Boiler page (I14.12,
 ``vt_threshold_entities``), and the climate entity of one of VT's config entries, by which the
-VTherm Dashboard names a thermostat (``plan-vtherm-dashboard.md`` VD5, ``thermostat_of_entry``).
+VTherm Dashboard names a thermostat (``plan-vd-vtherm-dashboard.md`` VD5, ``thermostat_of_entry``).
 The thresholds' states are read — the one exception to "VT's data only through
-``vtherm_api``" (the owner's, 2026-12-01, ``plan-0.2-i16.md`` decision 6: ``vtherm_api`` 0.13.1
-has neither) — for the analyses and the advice only, never for control: the zones that cannot
+``vtherm_api``" (the owner's, 2026-12-01, ``plan-i16-long-burn.md`` decision 6: ``vtherm_api``
+0.13.1 has neither) — for the analyses and the advice only, never for control: the zones that cannot
 call the boiler by themselves (I16.3, ``read_vt_thresholds``, ``VThermLink.zone_loads``).
 
 VT's central boiler decides whether the boiler heats (I12): its settings reach the plugin in each
@@ -368,7 +368,7 @@ def rooms_in_area(hass: HomeAssistant, area_id: str) -> list[str]:
 
 
 class ThermostatRole(StrEnum):
-    """What one of VT's thermostats is to the plugin now (``plan-vtherm-dashboard.md``, VD5)."""
+    """What one of VT's thermostats is to the plugin now (``plan-vd-vtherm-dashboard.md``, VD5)."""
 
     ROOM = "room"  # VT's central boiler counts it: one of the plugin's rooms (I12.11)
     OUTSIDE = "outside"  # VT holds it, and its central boiler does not count it
@@ -1004,7 +1004,7 @@ class VThermLink:
         return sorted(self._known)
 
     def thermostats(self) -> list[str]:
-        """``plan-mcp.md``, M2: each of VT's thermostats the plugin knows now — the rooms
+        """``plan-m-mcp.md``, M2: each of VT's thermostats the plugin knows now — the rooms
         (``rooms``) and every other VT holds: a parent over other thermostats, one its central
         boiler does not count —, by entity, each once, sorted."""
         return sorted(set(self.rooms()) | set(_marked(self._hass)))

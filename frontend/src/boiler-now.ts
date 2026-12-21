@@ -1,4 +1,4 @@
-// What the boiler does now, read once (docs/en/development/plans/plan-0.2.5-w31.md, W31.1): the
+// What the boiler does now, read once (docs/en/development/plans/plan-w31-boiler-now.md, W31.1): the
 // burner (hot water, heating, lit for what the boiler does not say, waiting, idle, or not seen),
 // where the three-way valve sends the water, whether a pump moves it, and each circuit's state —
 // from the boiler's signals the user picked, the plugin's own "Heat call", "Calling for heat" and

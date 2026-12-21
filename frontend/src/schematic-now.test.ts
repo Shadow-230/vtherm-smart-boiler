@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-// W31.3 (docs/en/development/plans/plan-0.2.5-w31.md): the drawing as the boiler really is — the
+// W31.3 (docs/en/development/plans/plan-w31-boiler-now.md): the drawing as the boiler really is — the
 // heated paths only while the burner burns, the water moving where a pump signal the user mapped
 // says a pump runs — or, with none mapped, while the burner burns (W35, docs/en/development/
 // plans/plan-0.2.6.md) —, the boiler's words, each circuit's words, the legend and the text

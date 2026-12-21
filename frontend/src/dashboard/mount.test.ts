@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-// T1 (docs/en/development/plans/plan-dashboard-ui.md): every contribution's element mounted as
+// T1 (docs/en/development/plans/plan-u-dashboard-ui.md): every contribution's element mounted as
 // the VTherm Dashboard 0.3.1 mounts it — `Object.assign(element, props)` with the whole props of
 // its hook —, connected, then set again on a change. F33: two widgets defined a read-only
 // `language`, the dashboard's props carry `language`, so the assignment threw and the dashboard
@@ -13,7 +13,7 @@ import "../dashboard-widgets";
 import type { Installation } from "../types";
 import { definition } from "./definition";
 
-/** What the dashboard 0.3.1 hands every element beside the SDK's props (plan-dashboard-ui.md):
+/** What the dashboard 0.3.1 hands every element beside the SDK's props (plan-u-dashboard-ui.md):
  * the user's language and the part of the address below the element's page. */
 interface HostExtras {
   language: string;

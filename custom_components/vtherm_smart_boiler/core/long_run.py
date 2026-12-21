@@ -77,7 +77,7 @@ entry; never at any other look. I20.4: a room the class names whose humidity ros
 ``HUMIDITY_RISE_PCT`` within ``HUMIDITY_RISE_S`` is named in the why, as a hint only — cooking, a
 bath, drying or airing may be at play; nothing of the judgement reads it. Every value provisional
 (K4); G11's in
-``docs/en/development/plans/plan-0.2-g11.md`` E, I16.1's beside them here.
+``docs/en/development/plans/plan-g11-comfort.md`` E, I16.1's beside them here.
 """
 
 from __future__ import annotations

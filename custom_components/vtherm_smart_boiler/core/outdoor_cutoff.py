@@ -5,7 +5,7 @@ whatever VT calls, on the outdoor value the heating curve uses (``core.curve.Out
 effective value, the lower of the current reading and its mean, and its source). Hot water is not
 touched; control applies it (``core.controller``). This module only works out the cut-off's state,
 at every control step, control on or off (``follow_cutoff``; the owner's decisions of 2026-12-16
-and 2026-12-18, ``docs/en/development/plans/plan-0.2.6-w33.md`` R2):
+and 2026-12-18, ``docs/en/development/plans/plan-w33-outdoor-cutoff.md`` R2):
 
 1. The option off (``CutoffConfig.on`` false, or none given) never holds (``off``); one that
    cannot be used (``cutoff_problem``) never holds either (``invalid``).

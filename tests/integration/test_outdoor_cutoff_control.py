@@ -1,5 +1,5 @@
-"""W33 (``docs/en/development/plans/plan-0.2.6-w33.md``, R2, R3, W33-D3, W33-D15 to W33-D17): the
-outdoor input of the cut-off, at control's level, in Home Assistant.
+"""W33 (``docs/en/development/plans/plan-w33-outdoor-cutoff.md``, R2, R3, W33-D3, W33-D15 to
+W33-D17): the outdoor input of the cut-off, at control's level, in Home Assistant.
 
 With the cut-off at its defaults (on, 20 °C, 1 K), VT's helper on and a room calling, a warm
 outdoor reading holds central heating off: the command written is VT's "off" and nothing lights

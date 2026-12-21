@@ -39,7 +39,7 @@ changes.
    accept the read-only tools of VT's plugins by a general rule, and that `get_plugins` read a
    diagnosis a plugin publishes through `vtherm_api` — so this plugin, and every other, appears
    there without a change on our side. With the entry in VT's add-on catalog
-   (`plan-vtherm-dashboard.md`, decision 7). Each published only with the owner's consent.
+   (`plan-vd-vtherm-dashboard.md`, decision 7). Each published only with the owner's consent.
 
 ## The tools
 

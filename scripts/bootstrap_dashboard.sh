@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Put the VTherm Dashboard's released frontend into .tools/vtherm_dashboard/<version>/, to render
-# the plugin in the real dashboard locally (docs/en/development/plans/plan-dashboard-ui.md, U6; the
+# the plugin in the real dashboard locally (docs/en/development/plans/plan-u-dashboard-ui.md, U6; the
 # owner's consent of 2026-12-07, decision 4): its release asset `vtherm_dashboard.zip` (Apache-2.0)
 # from GitHub, checked against the SHA-256 written here — the one published with the release — so a
 # changed download is refused, then unpacked into an empty folder. Only the browser tests run its

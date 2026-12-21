@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 // The settings where Home Assistant's form fields are missing (docs/en/development/plans/
-// plan-vtherm-dashboard.md, VD6): a plain message and the values as text, nothing to edit — the
+// plan-vd-vtherm-dashboard.md, VD6): a plain message and the values as text, nothing to edit — the
 // fields are never drawn by a stand-in of the plugin's own.
 import { createFakeHost, resetHaControls } from "@vtherm/dashboard-sdk/testing";
 import { describe, expect, it } from "vitest";

@@ -1,7 +1,7 @@
-"""I11.1 (``docs/en/development/plans/plan-0.2-i11.md``): control switched in the plugin's
-settings — the tick "Control on" in "Control mode", applied at "Save and finish" as the switch
-applied it: off at once with the safe hand-back, on refused while a blocker that needs the user
-remains, on saved with other changes taken by the reload's run."""
+"""I11.1 (``docs/en/development/plans/plan-i11-control-switch.md``): control switched in the
+plugin's settings — the tick "Control on" in "Control mode", applied at "Save and finish" as the
+switch applied it: off at once with the safe hand-back, on refused while a blocker that needs the
+user remains, on saved with other changes taken by the reload's run."""
 
 # The control tests' ``rig`` fixture is imported by name: each test's parameter of that name is
 # the fixture pytest injects, not a redefinition.

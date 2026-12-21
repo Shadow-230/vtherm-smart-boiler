@@ -1,4 +1,4 @@
-// A circuit behind a mixing valve the plugin runs (docs/en/development/plans/plan-0.2-i28.md,
+// A circuit behind a mixing valve the plugin runs (docs/en/development/plans/plan-i28-mixing-control.md,
 // I28.5), as the page shows it: what its settings say — its water fixed or on a curve of its own,
 // its maximum, how the valve is driven — from the installation, and what its drive does now from
 // Control state's `mixing_circuits`. The plugin decides everything; this reads and checks what

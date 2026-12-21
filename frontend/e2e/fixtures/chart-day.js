@@ -1,4 +1,4 @@
-// A dense day for the Overview's chart (docs/en/development/plans/plan-0.2-i27.md, I27.8): the
+// A dense day for the Overview's chart (docs/en/development/plans/plan-i27-overview-chart.md, I27.8): the
 // recorder's history of the boiler's water, its hot water and its work, as Home Assistant's
 // `history/history_during_period` answers it — for any window, so it follows the page's clock
 // (E2E_CLOCK) and its time ranges. Invented and deterministic: no real installation's data.

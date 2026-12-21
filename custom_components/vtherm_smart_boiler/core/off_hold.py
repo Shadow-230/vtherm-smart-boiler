@@ -1,5 +1,5 @@
 """I26: the hold of VT's "off" — how long it lasts, from the installation's own data (the owner's
-decisions of 2026-12-09, ``docs/en/development/plans/plan-0.2-i26.md``).
+decisions of 2026-12-09, ``docs/en/development/plans/plan-i26-off-hold.md``).
 
 VT's central boiler drops at a TPI cycle's boundary, as one room's valve closes just before
 another's opens; control holds its "off" a while (I12.23, I17.1) — only while heat flows, so the

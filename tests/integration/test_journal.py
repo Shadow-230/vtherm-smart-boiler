@@ -1,4 +1,4 @@
-"""The plugin's journal (``docs/en/development/plans/plan-0.2-i10.md``, I10.6), in Home
+"""The plugin's journal (``docs/en/development/plans/plan-i10-boiler-page.md``, I10.6), in Home
 Assistant: control taken and handed back, the heat call and the water, an alarm, the settings
 saved from the page and from the settings, the plugin's starts and stops — kept in its own store
 across a reload and removed with the entry, read by the page through

@@ -1,4 +1,4 @@
-"""J4's scenarios for a room's own devices (I12.26, docs/en/development/plans/plan-0.2-i12.md), on
+"""J4's scenarios for a room's own devices (I12.26, docs/en/development/plans/plan-i12-vtherm-api.md), on
 the gateway instance: a room's thermometer failing and a room's window opening, through the
 simulator's ``fail_room_sensor`` and ``set_window``.
 

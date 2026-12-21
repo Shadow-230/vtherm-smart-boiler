@@ -259,9 +259,9 @@ step, as earlier plans did ("(0.2.1: …)"), in the I8 step that changes it.
 | `docs/en/development/plan.md` | the 0.2 row's content (no reference room, windows, foreign heat or per-zone values; one value for VT; circuits run by other automation; single-form options); the 0.3 row (FC1 struck; room values become the thermostat-like mode, G; the wall thermostat as a fallback, I1; the zones-not-fed warning struck); the 0.4 row (learning per circuit, I2); "Later" (the proposal to the authors struck; gas from power, I3) | I8.0 |
 | `docs/en/specification/scope.md` | plans: §5's control modes and the topology table's room-values column, the safety lines on room values (§3, §7 control safety), "Reference room", the forecast roadmap (FC1), §7's stages, §9 (struck items, the relay wiring field struck, the wall thermostat reworded, gas from power), §11's open decisions on room values; behaviour: each section as its step changes it, and the fixed-values table (the reference room's switch margin, "near room temperature", the weather ceiling's 10 K, the foreign-heat hold, the window guard's values leave it, and so leave K4's review) | I8.0 (plans), each step (behaviour) |
 | `docs/en/development/plans/plan-0.2.md` | the status line and step I8; "Moved to 0.3" rewritten as decision G; K1's README list without recommendation sections (the relay setup recommendations, "VT settings with the plugin" become descriptions of what the plugin does); notes on H4 (one value, I8.2), H5 (no foreign-heat pause, I8.1), G11 (F withdrawn, I8.1), I2 and I6 (no write path field or "monitor mode" topology; "room temperature only" hidden, I8.4), I7 (the menu's items, I8.4, I8.7, I8.9) | I8.0, I8.1, I8.2, I8.4, I8.7, I8.9 |
-| `docs/en/development/plans/plan-0.2-g11.md` | F withdrawn; E's exclusions of windows and foreign heat removed; B's freeze for foreign heat removed | I8.1 |
-| `docs/en/development/plans/plan-0.2-i6.md` | decision 6 (room values hidden until 0.3), decision 9 (the MQTT topics, one copy), decision 2 (no write path field) — notes | I8.4 |
-| `docs/en/development/plans/plan-0.2-i7.md` | notes: the reference room's filter gone; control's items shown by the mode (and for an entry from before the mode, or one still holding a control section); circuits and the control chain as items | I8.4, I8.7, I8.9 |
+| `docs/en/development/plans/plan-g11-comfort.md` | F withdrawn; E's exclusions of windows and foreign heat removed; B's freeze for foreign heat removed | I8.1 |
+| `docs/en/development/plans/plan-i6-connection-setup.md` | decision 6 (room values hidden until 0.3), decision 9 (the MQTT topics, one copy), decision 2 (no write path field) — notes | I8.4 |
+| `docs/en/development/plans/plan-i7-settings-menu.md` | notes: the reference room's filter gone; control's items shown by the mode (and for an entry from before the mode, or one still holding a control section); circuits and the control chain as items | I8.4, I8.7, I8.9 |
 | `docs/en/development/plans/plan-0.2.3.md` | "Open after 0.2.3" item 52 (the circuit "controlled separately") built as F3 — a note | I8.8 |
 | `docs/en/development/plans/plan-0.2.2.md` | decision 13: its summer/winter part withdrawn (FC1 struck), anti-cycling stays; "Open after 0.2.2" item 11 (a wiring field for the relay: alone, parallel, series) struck — the plugin describes no wiring (C4) | I8.0 |
 | `docs/en/development/plans/plan-0.1.md`, `docs/en/development/plans/plan-0.2.1.md`, `docs/en/development/plans/plan-0.2.2-details.md`, the reviews | history; not changed. What I8 removes of 0.1's monitor (the reference room, foreign heat, the coarse building estimate's inputs, the emitter factor) is listed in B | — |
@@ -295,17 +295,17 @@ impact below.
 - I8.1a ✅ the reference room (minor version 9 drops its settings; its three sensors leave the
   registry as entities the options no longer create; the setup's and the options' "Reference
   room" items, the problem codes `reference_zone_unknown` and `invalid_reference`, the level's
-  "restore defaults" text; `docs/en/specification/scope.md` §5 and §7, both user guides, `docs/en/development/plans/plan-0.2-i7.md`). Done
+  "restore defaults" text; `docs/en/specification/scope.md` §5 and §7, both user guides, `docs/en/development/plans/plan-i7-settings-menu.md`). Done
   on 2026-10-10.
 - I8.1b ✅ windows (the window guard and its binary sensor, VT's window state no longer read, the
   comfort correction's and the long-run rule's window exclusions, the feature and its texts; no
-  stored option, no migration; `docs/en/specification/scope.md` §7, both user guides' 4.9, `docs/en/development/plans/plan-0.2-g11.md` E and
+  stored option, no migration; `docs/en/specification/scope.md` §7, both user guides' 4.9, `docs/en/development/plans/plan-g11-comfort.md` E and
   F, `docs/en/development/plans/plan-0.2.md` G11). Done on 2026-10-10.
 - I8.1c ✅ foreign heat (`core/foreign_heat.py`, the zones' sources and thresholds, the monitor's
   hold time, the source reader, the per-zone binary sensor, the SmartPI pause cause — a stored
   "foreign_heat" cause reads as unknown, so as hot water, the cautious rule —, the comfort
   correction's freeze, the long-run exclusion; minor version 10 drops the stored sources and hold
-  time; `docs/en/specification/scope.md` §3 and §7, `docs/en/development/plans/plan-0.2.md` H5, `docs/en/development/plans/plan-0.2-g11.md` B and E; the
+  time; `docs/en/specification/scope.md` §3 and §7, `docs/en/development/plans/plan-0.2.md` H5, `docs/en/development/plans/plan-g11-comfort.md` B and E; the
   learning-pause and comfort-correction texts). Done on 2026-10-10.
 - I8.1d ✅ the per-zone entities and fields (the "heat reaches the zone" binary sensor and the
   emitter power factor sensor, both one per zone; the zones' emitter output and exponent; the
@@ -326,7 +326,7 @@ impact below.
 - The level step's "restore defaults" text no longer names the reference room.
 - Migration: the removed keys go.
 - Documents: `docs/en/specification/scope.md` §5 (reference room, zone algorithms), §6, §7 (the monitor row: windows,
-  reference room, foreign heat), §10–§11 where they name them; `docs/en/development/plans/plan-0.2-g11.md` (F marked
+  reference room, foreign heat), §10–§11 where they name them; `docs/en/development/plans/plan-g11-comfort.md` (F marked
   withdrawn by I8, with the date); the user guides EN and PL (4.9 "Open windows", every mention
   of the reference room, foreign heat, windows, the zone sensors; the entity tables); the
   technical documents EN and PL (components, the control step); `README.md`, `README.pl.md`;
@@ -366,7 +366,7 @@ point.
   the correction off, so control runs as it did; a session taken with a range compares as
   migrated after the update (`section_as_migrated`); `docs/en/specification/scope.md` (§3, §5, §7 and the defaults
   table), the user guides' limits, the READMEs, notes on `docs/en/development/plans/plan-0.2.md` G2 and
-  `docs/en/development/plans/plan-0.2-g11.md` B.
+  `docs/en/development/plans/plan-g11-comfort.md` B.
 - I8.3b ✅ the building and the curve point (2026-10-11): floor area, insulation, thermal mass
   and the entered loss coefficient go — with them the rules of thumb (`core/building.py`) and
   the thermal time constant no function read; the parser takes the heat loss from the design
@@ -407,7 +407,7 @@ write path and the "monitor mode" topology.
   panel, the blockers and the texts; minor version 14 reads it as monitoring only. Texts naming
   "Boiler, connection and control mode" name the item that applies. `docs/en/specification/scope.md` (the
   thermostat-like mode), the user guides (the setup and the options), notes on
-  `docs/en/development/plans/plan-0.2.md` I6 and `docs/en/development/plans/plan-0.2-i6.md` decision 6; the technical documents describe
+  `docs/en/development/plans/plan-0.2.md` I6 and `docs/en/development/plans/plan-i6-connection-setup.md` decision 6; the technical documents describe
   no menu, so they stay.
 - I8.4b ✅ (2026-10-11): the "Boiler interface" item, in the setup and the options, where it
   has something to ask (A3): the MQTT topics of the OTGW firmware or EMS-ESP always — the

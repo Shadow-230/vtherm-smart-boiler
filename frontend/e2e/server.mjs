@@ -1,4 +1,4 @@
-// The browser tests' server (docs/en/development/plans/plan-dashboard-ui.md, U6): a small static
+// The browser tests' server (docs/en/development/plans/plan-u-dashboard-ui.md, U6): a small static
 // server on 127.0.0.1, on a free port, started and stopped by the tests (run.mjs). It serves what
 // Home Assistant would, at Home Assistant's addresses:
 //

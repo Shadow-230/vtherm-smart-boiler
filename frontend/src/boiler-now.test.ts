@@ -1,4 +1,4 @@
-// W31.1 (docs/en/development/plans/plan-0.2.5-w31.md): the one pure reading of what the boiler
+// W31.1 (docs/en/development/plans/plan-w31-boiler-now.md): the one pure reading of what the boiler
 // does now — the burner, where the three-way valve sends the water, which circuits have a room
 // device open, and each circuit's state — from the states alone. Written from the plan's rules
 // R1–R5, not from the code; generic circuits "A", "B" only.

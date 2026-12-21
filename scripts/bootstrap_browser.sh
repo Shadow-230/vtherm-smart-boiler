@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Put a headless Chromium into .tools/ for the Boiler page's screenshots
-# (docs/en/development/plans/plan-0.2-i10.md; the user's consent of 2026-11-18): Playwright's own
+# (docs/en/development/plans/plan-i10-boiler-page.md; the user's consent of 2026-11-18): Playwright's own
 # Chromium build into .tools/ms-playwright, and the system libraries it needs that a host without a
 # desktop lacks — Debian packages fetched with `apt-get download` (no root; apt checks them against
 # Debian's signed lists) and unpacked into .tools/chromium-libs, used only by the screenshot tool.

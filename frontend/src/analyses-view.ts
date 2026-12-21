@@ -1,4 +1,4 @@
-// The Analyses tab (docs/en/development/plans/plan-0.2-i10.md, I10.7): the energy signature —
+// The Analyses tab (docs/en/development/plans/plan-i10-boiler-page.md, I10.7): the energy signature —
 // each day's heating gas against its mean outdoor temperature, the days the plugin only watched
 // and the days under control apart, each with the line the plugin fitted — and the burner's
 // heating starts by clock hour over the last four weeks. Both from vtherm_smart_boiler/days.
@@ -201,7 +201,7 @@ export class SmartBoilerAnalyses extends LitElement {
   }
 
   /** A part with nothing to show yet: a short line under its title, not a card the whole width
-   * holding one line (plan-dashboard-ui.md, U2). */
+   * holding one line (plan-u-dashboard-ui.md, U2). */
   private empty(title: string, text: string): TemplateResult {
     return html`<p class="empty"><b>${title}</b> <span class="muted">${text}</span></p>`;
   }
@@ -259,7 +259,7 @@ export class SmartBoilerAnalyses extends LitElement {
     const home = homeZone(this.hass);
     const rows = hourRows(answer.days, ROWS, home);
     const means = hourMeans(rows);
-    // The starts need no gas: a day shows here once its summary is kept (plan-dashboard-ui.md, U2).
+    // The starts need no gas: a day shows here once its summary is kept (plan-u-dashboard-ui.md, U2).
     if (rows.length === 0) return this.empty(this.t("analyses.starts"), this.t("analyses.no_starts"));
     const most = Math.max(1, ...rows.flatMap((r) => r.hours.map((h) => h ?? 0)));
     const lang = this.language;

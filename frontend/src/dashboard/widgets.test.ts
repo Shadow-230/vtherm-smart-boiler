@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 // The Overview's widgets in the SDK's fake dashboard, placed with the dashboard's own code
-// (docs/en/development/plans/plan-vtherm-dashboard.md, VD3): the alarms first and the whole
+// (docs/en/development/plans/plan-vd-vtherm-dashboard.md, VD3): the alarms first and the whole
 // width, then Boiler now after VT's central-boiler power, the installation and the last 24 h
 // after it — each shown only while the plugin runs.
 import { createFakeHost } from "@vtherm/dashboard-sdk/testing";

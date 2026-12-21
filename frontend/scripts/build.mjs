@@ -1,5 +1,5 @@
 // `npm run build`: the two modules the plugin serves, one after the other (vite.config.ts) — the
-// Boiler page's, then the VTherm Dashboard's (docs/en/development/plans/plan-vtherm-dashboard.md,
+// Boiler page's, then the VTherm Dashboard's (docs/en/development/plans/plan-vd-vtherm-dashboard.md,
 // VD2) —, then THIRD_PARTY_LICENSES.txt beside them: each npm package bundled into either, with
 // its license and, where it has one, its NOTICE (Apache-2.0, 4(d)).
 import { existsSync, readFileSync, writeFileSync } from "node:fs";

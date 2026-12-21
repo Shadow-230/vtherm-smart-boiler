@@ -1,5 +1,5 @@
 // The widget on each VT thermostat's overview, "This room and the boiler" (docs/en/development/
-// plans/plan-vtherm-dashboard.md, VD5). The page's module defines its element (`dashboard-room.ts`)
+// plans/plan-vd-vtherm-dashboard.md, VD5). The page's module defines its element (`dashboard-room.ts`)
 // and keeps what the plugin last answered for each thermostat; the widget is hidden — never an
 // empty card — while that answer is that the plugin cannot match the thermostat or is not
 // running. The dashboard asks the visibility condition at each change, and it must not change

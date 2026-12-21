@@ -1,5 +1,5 @@
 // The Analyses and Use tabs with nothing to show yet (docs/en/development/plans/
-// plan-dashboard-ui.md, U2): each part says so in a short line under its title — not a card the
+// plan-u-dashboard-ui.md, U2): each part says so in a short line under its title — not a card the
 // whole width holding one line —, and the burner starts by hour say why in their own words: the
 // starts need no gas. Without a browser: Lit's server build stands in for the DOM; what a view
 // would draw is read from its templates.

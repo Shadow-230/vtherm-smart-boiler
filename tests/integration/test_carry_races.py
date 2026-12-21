@@ -2,7 +2,7 @@
 plugin: Home Assistant's stop, a disable, a removal, a manual reload and a setup retry take the
 same ``setup_lock`` and the same unit. Wherever one of them gets there first, or is already
 there, the boiler is handed back whole and no carry is left behind. Written from
-``plan-0.2.5-i23-5.md`` ("Facts" 2–4, rule R1.8, "Negative: races"), not from the code.
+``plan-i23-5-settings-save.md`` ("Facts" 2–4, rule R1.8, "Negative: races"), not from the code.
 """
 
 # The control tests' fixtures are imported by name.

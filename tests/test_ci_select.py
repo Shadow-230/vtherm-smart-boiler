@@ -1,10 +1,11 @@
 """W37.3: the script that decides which tests GitHub runs (``scripts/ci_select.py``).
 
 Written from the plan's "The script's interface (W37.3)" and "The tests"
-(``docs/en/development/plans/plan-ci-stages.md``), not from the script. The outcome every negative
-test asserts is CI's equivalent of control's: doubt never makes less run — the full set (``run``
-with ``marker_ok`` false, ``same`` false, not documents only), a warning that runs, a refusal or a
-failed gathering, never a confirmation. All names, ids, versions and digests below are invented.
+(``docs/en/development/plans/plan-w37-ci-stages.md``), not from the script. The outcome every
+negative test asserts is CI's equivalent of control's: doubt never makes less run — the full set
+(``run`` with ``marker_ok`` false, ``same`` false, not documents only), a warning that runs, a
+refusal or a failed gathering, never a confirmation. All names, ids, versions and digests below are
+invented.
 
 The script is loaded by path, as ``tests/test_release.py`` loads ``release.py``, inside the ``ci``
 fixture: a missing script fails these tests, never the collection of the others.
@@ -89,8 +90,8 @@ DOCS = ["docs/images/boiler/screen.png", "docs/images/a.png"]
 # Every Markdown file is read by `tests/test_docs.py`, so each changes the tests' run.
 FORMER_MEMBERS = [
     "docs/en/development/plan.md",
-    "docs/en/development/plans/plan-ci-stages.md",
-    "docs/pl/development/plans/plan-docs-corrections.md",
+    "docs/en/development/plans/plan-w37-ci-stages.md",
+    "docs/pl/development/plans/plan-dc-docs-corrections.md",
     "docs/en/testing/reports/unreleased.md",
     "docs/pl/testing/reports/0.2.7.md",
     "docs/en/technical/technical.md",

@@ -1,6 +1,6 @@
-"""T9 (``docs/en/development/plans/plan-device-templates-2.md``): the simulator's writable setpoint
-takes its device's behaviour from one of the plugin's device files — the file the plugin ships,
-checked by the plugin's own rules. EMS-ESP's file: a setpoint that lapses at the file's time
+"""T9 (``docs/en/development/plans/plan-t-device-templates-2.md``): the simulator's writable
+setpoint takes its device's behaviour from one of the plugin's device files — the file the plugin
+ships, checked by the plugin's own rules. EMS-ESP's file: a setpoint that lapses at the file's time
 unless repeated, and "off" as its setpoint 0, which stops heating while repeated and lapses as
 any setpoint. ESPHome's file: a setpoint held through time, lost at the device's restart, then
 back at its initial value. Without a file, the simulator is as before.

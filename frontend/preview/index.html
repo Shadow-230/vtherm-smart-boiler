@@ -34,7 +34,7 @@
   ?cutoff=holding (W33: 22.5 °C outdoors, the outdoor cut-off at 20 °C holding central heating off
   while VT calls — control idle, the heat call off for that reason, the burner unlit).
   The journal holds a long burn and "rooms keep calling" with their evidence (I16.2).
-  ?dashboard=1 (plan-dashboard-ui.md, U6): the same sample handed to the VTherm Dashboard's own
+  ?dashboard=1 (plan-u-dashboard-ui.md, U6): the same sample handed to the VTherm Dashboard's own
   frontend instead of the page — only where the browser tests' server serves it (frontend/e2e/).
 -->
 <html lang="en">
@@ -84,7 +84,7 @@
   const entity = (id, state, attributes = {}) =>
     [id, { entity_id: id, state, attributes, last_changed: "", last_updated: "" }];
   // The rooms VT hands over, as the plugin's installation names them; the page reads none of
-  // VT's states (plan-0.2-i12.md, decision 6), so the sample holds none.
+  // VT's states (plan-i12-vtherm-api.md, decision 6), so the sample holds none.
   const zones = ["climate.living_room", "climate.bedroom", "climate.kids_room", "climate.kitchen", "climate.bathroom"];
   const circuitOf = { [zones[0]]: "floor", [zones[3]]: "floor" };
   const circuitsOf = (calls) => ["radiators", "floor"].filter((c) => calls.some((z) => (circuitOf[z] ?? "radiators") === c));

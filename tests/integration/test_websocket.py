@@ -1,4 +1,4 @@
-"""What the Boiler page reads (``docs/en/development/plans/plan-0.2-i10.md``, I10.2): the
+"""What the Boiler page reads (``docs/en/development/plans/plan-i10-boiler-page.md``, I10.2): the
 installation, the curve's points with the settings' checks — for the settings in use or for draft
 values, nothing saved — and the daily summaries; each from the running entry only."""
 

@@ -1,4 +1,4 @@
-// The Use tab's arithmetic (docs/en/development/plans/plan-0.2-i10.md, I10.5): the weeks come
+// The Use tab's arithmetic (docs/en/development/plans/plan-i10-boiler-page.md, I10.5): the weeks come
 // reckoned by the plugin (vtherm_smart_boiler/days → weeks); the change against yesterday is the
 // monitor's own report (its sensor's attributes). This only lays them out. Pure.
 import { formatNumber, numberOf } from "./format";

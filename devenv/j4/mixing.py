@@ -1,5 +1,5 @@
 """J4's scenarios for a circuit behind a mixing valve the plugin runs (I28.6,
-docs/en/development/plans/plan-0.2-i28.md), on the two instances whose simulator heats the living
+docs/en/development/plans/plan-i28-mixing-control.md), on the two instances whose simulator heats the living
 room's floor behind a mixing valve (``zones: shared_loop``, ``mixing:``) and whose plugin entry runs
 it as a second circuit, "Floor" (``setup_instance.MIXING_ROLES``): the stand-alone gateway's, where
 the valve's own controller takes a target (drive A, ``number.boiler_sim_mixing_target``), and the

@@ -1,4 +1,4 @@
-// The dashboard's catalogs (docs/en/development/plans/plan-vtherm-dashboard.md, VD2): the
+// The dashboard's catalogs (docs/en/development/plans/plan-vd-vtherm-dashboard.md, VD2): the
 // `dashboard` section of the page's own translations, English the source, each language kept
 // complete (`translations.test.ts`). The dashboard takes flat keys ("tab.title"); the files nest
 // them, as the rest of the page's texts. Only that section is imported, so the dashboard's module

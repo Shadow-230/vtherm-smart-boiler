@@ -1,5 +1,5 @@
 // The Boiler tab's pages in the SDK's fake dashboard (docs/en/development/plans/
-// plan-vtherm-dashboard.md, VD4): the views of the plugin's own page, in its order and under its
+// plan-vd-vtherm-dashboard.md, VD4): the views of the plugin's own page, in its order and under its
 // names, placed with the dashboard's own code.
 import type { TabPageContribution } from "@vtherm/dashboard-sdk";
 import { createFakeHass, createFakeHost } from "@vtherm/dashboard-sdk/testing";

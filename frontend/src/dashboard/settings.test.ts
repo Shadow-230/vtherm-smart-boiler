@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-// The settings' two places in the dashboard (docs/en/development/plans/plan-vtherm-dashboard.md,
+// The settings' two places in the dashboard (docs/en/development/plans/plan-vd-vtherm-dashboard.md,
 // VD6): one entry of the Configuration menu, and the last page of the plugin's own tab — the same
 // element in both, placed by the SDK's fake dashboard with the dashboard's own code.
 import { CORE_TOP_TABS } from "@vtherm/dashboard-sdk";

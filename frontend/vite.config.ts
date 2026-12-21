@@ -1,6 +1,6 @@
 // The builds of the two modules the plugin serves, written beside its code: the Boiler page's
-// (docs/en/development/plans/plan-0.2-i10.md), and, in the mode "dashboard", the VTherm
-// Dashboard's (plan-vtherm-dashboard.md, VD2), which imports the page's at run time and bundles
+// (docs/en/development/plans/plan-i10-boiler-page.md), and, in the mode "dashboard", the VTherm
+// Dashboard's (plan-vd-vtherm-dashboard.md, VD2), which imports the page's at run time and bundles
 // none of it. `npm run build` builds both and writes the licenses of the packages bundled into
 // either (scripts/build.mjs).
 import { dirname, resolve } from "node:path";

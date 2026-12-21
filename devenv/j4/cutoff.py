@@ -1,4 +1,4 @@
-"""J4's scenarios for the outdoor cut-off (W33, docs/en/development/plans/plan-0.2.6-w33.md,
+"""J4's scenarios for the outdoor cut-off (W33, docs/en/development/plans/plan-w33-outdoor-cutoff.md,
 "J4"), on the gateway instance: above the threshold — 20 °C with a band of 1 K by default —
 control holds central heating off whatever VT calls.
 
