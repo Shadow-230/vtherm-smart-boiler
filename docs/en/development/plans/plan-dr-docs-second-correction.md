@@ -19,6 +19,8 @@ step quotes the words to change, so a writer finds the place again after other e
 
 ## Start here
 
+0. **Where it stands:** parts A to E are written (DR.1 to DR.15 and DR.28 ✅). Part F is next:
+   DR.17 first; DR.16 at the end of F1.
 1. Every decision is made (the owner, 2026-12-21): DR-D1 to DR-D5 (a); DR-D6 (a); DR-D7 (b);
    DR-D8 (a); DR-D9 (b), (i) and (α); DR-D10 (a); DR-D11 (a) — W-1 starts at once as its own work
    item, with its own plan for the owner to approve.
@@ -201,6 +203,36 @@ guide's measure (the main session's `.tmp/plain_measure.py`, read, not run, by t
   DR-D8 (b) names a new history file; DR-D10's list of pins was checked name by name; the ceiling
   test and a mechanical before-and-after check are defined; the board's row comes with the plan's
   own pull request.
+- **After the documents' critique** (2026-12-21; `sb-docs-critic` on each part, `sb-code-critic`
+  on part E; each finding checked by the main session in the code). What was written differs
+  from the steps below in these points:
+  - *P-3 (DR.1)*: the seventh exception holds with VT's decision unknown only where no working
+    thermostat is there — with one, the boiler is handed to it first
+    (`core/controller.py:973-975`).
+  - *M-2 (DR.3)*: "Gives no heat" is off only while the plugin knows that no room calls, and
+    keeps its last value while control waits for data (`core/boiler_call.py:149-165`).
+  - *V-4, W-4 (DR.4, DR.5)*: the same faults stood in more places — the ramp's table row, and
+    three more places of the hand-back's "2 retries"; the bullet's heading "The holds never light
+    the burner" went with its text.
+  - *W-1's clause (DR.4, DR.28)*: the weather entity counts as giving no reading when it is
+    unavailable, or silent past its age limit (3 to 12 h, once the plugin has learned its
+    rhythm), not "after an hour"; the 1-h hold follows. And the fault has a second path, found by
+    W-1's own plan: the check tells a stuck sensor only against the weather entity's recorded
+    values, so the verdict is gone after hours without them, or after a restart, and the sensor
+    is used again (`core/signal_check.py:493-494`, `:509-540`, `:552-561`). Both clauses say so.
+  - *The scope's row on the long burn (DR.6's row)* carried a value of the author's own house;
+    it went, as the rules forbid it.
+  - *J-5 (DR.11)*: the runner uses SSH in more places than the step names — the base check
+    before every scenario, a failed scenario's diagnosis, B1, B5, S4, and Z4, which kills the
+    container. *J-6*: only what the files show is written; how the dashboard reaches an
+    instance is not in the repository.
+  - *L-6 (DR.12)*: this plan was wrong — the plugin's 55 / 51 / 47 °C are not rounded from
+    Arena's figures; they rest on Bosch's whitepaper and BEIS 2022, and Arena's agree within 1 K
+    (`core/metrics.py:38-49`). *L-3*: from SmartPI 1.1 the signal no longer holds SmartPI's
+    learning; SmartPI counts no heat delivered for that time. *L-5*: EN 15502-1's 80/60 °C stand
+    only in a form's text; the plugin calculates nothing from them. *L-7*: the 1.27 stands only
+    in a comment of the test file now.
+  - *Two more places of P-2 in the guide* (`user-guide.md:452`, `:891`) joined DR.28.
 
 ## The owner's decisions 🔒
 
@@ -454,7 +486,7 @@ where the check saw it read warmer (DR.28).
 Each step: English and Polish alike; the Polish line where known. Check for each: the docs critic
 reads every changed sentence against the code named, and the twin against the English.
 
-**DR.1 — Principles and user levels (P-1, P-2, P-3).** At once (DR-D1 to D3 decided).
+**DR.1 ✅ — Principles and user levels (P-1, P-2, P-3).** At once (DR-D1 to D3 decided).
 
 - P-1: principle 13 (`:154-171`, "every value the plugin adapts or learns by itself … follows
   fixed rules") gains the hold of VT's "off" as a learned value with its own, narrower rules, as
@@ -474,7 +506,7 @@ reads every changed sentence against the code named, and the twin against the En
   the outdoor cut-off (`core/controller.py:1340-1357`). Exception 3 points to it; exception 6's
   "a circuit run by other automation are not touched" stays.
 
-**DR.2 — §5, the relay and the hand-back (R-1 to R-5).** At once.
+**DR.2 ✅ — §5, the relay and the hand-back (R-1 to R-5).** At once.
 
 - R-1: "a relay found in another state after a power or link loss, or back in its declared
   power-cut state, is sent the command again (a restart); 3 such restarts within 24 h raise an
@@ -494,7 +526,7 @@ reads every changed sentence against the code named, and the twin against the En
   nieosiągalny" at once and the repair after 5 min; both come after 5 min (`core/relay.py:117`,
   `:378`). The English (`:373-374`) is made as clear: "after 5 min, the alarm … and a repair issue".
 
-**DR.3 — §5, circuits and "Gives no heat" (M-1, M-2, S5-1).** At once.
+**DR.3 ✅ — §5, circuits and "Gives no heat" (M-1, M-2, S5-1).** At once.
 
 - M-1: ""Stopped", the boiler's own fault, control switched off and a hand-back clear the claims"
   (`:494-495`; Polish 521-522): the outdoor cut-off holding too (fact 7).
@@ -506,7 +538,7 @@ reads every changed sentence against the code named, and the twin against the En
   activation delay as no such time — off during it (`core/boiler_call.py:134-160`). The user
   guide's wording (`user-guide.md:1324-1327`) is the model.
 
-**DR.4 — §7, the first part (S7-1, V-1 to V-6).** At once.
+**DR.4 ✅ — §7, the first part (S7-1, V-1 to V-6).** At once.
 
 - S7-1: the stage table's Monitor row, "the flame on for 3 h with the rooms not rising" (`:768`):
   "(6 h for an underfloor room)", as the row at `:1645` says.
@@ -533,7 +565,7 @@ reads every changed sentence against the code named, and the twin against the En
   the rejected sensor's among them, so the curve may follow its value. W-1's pull request takes
   the clause out.
 
-**DR.5 — §7, the middle (S7-2, W-2 to W-4).** At once.
+**DR.5 ✅ — §7, the middle (S7-2, W-2 to W-4).** At once.
 
 - S7-2: "It resumes once the link has been fresh for 60 s without a break (provisional)"
   (`:1219-1220`; Polish 1283), and the resume table's "on its own, once the data has been fresh
@@ -547,7 +579,7 @@ reads every changed sentence against the code named, and the twin against the En
   15).
 - W-4: row `:1419` "its value held for 2 retries": 3 where hot water is not known (fact 15).
 
-**DR.6 — §7's tables (S7-3, S7-4, S7-5, and Kull).** At once.
+**DR.6 ✅ — §7's tables (S7-3, S7-4, S7-5, and Kull).** At once.
 
 - S7-3: row `:1634`, its "why" cell, "20 samples, 7 days, 180 s, 10 %, 30 s, …": the 10 % goes;
   1 in 3 is the owner's decision of 2026-12-09, not the plugin's choice (fact 1).
@@ -556,11 +588,11 @@ reads every changed sentence against the code named, and the twin against the En
 - L-4's place in the scope: row `:1645` (Polish 1740), "I13.8's sources: 20–70 h, Kull et al.
   2017": Kull et al. 2017 gives 1.9 to 94 h (`literature.md:41-46`).
 
-**DR.7 — §11 (S11-1, S11-2, and the list).** Waits for DR-D8. Decision 2 (`:2025`, "default 20
+**DR.7 ✅ — §11 (S11-1, S11-2, and the list).** Waits for DR-D8. Decision 2 (`:2025`, "default 20
 °C"; Polish 2130) and decision 9 (`:2037`, "holds 3 h"; Polish 2142), with fact 17; then every
 item of the list, as DR-D8 says, each change against the plan or the code that changed it.
 
-**DR.8 — The technical document (S5-1's, P-2's and S7-3's other places).** At once.
+**DR.8 ✅ — The technical document (S5-1's, P-2's and S7-3's other places).** At once.
 `docs/en/technical/technical.md` and its Polish twin:
 
 - `:97-100`, "with its reason — VT's central boiler not calling, hot water, a boiler fault, or the
@@ -571,7 +603,7 @@ item of the list, as DR-D8 says, each change against the plan or the code that c
 - `:418`, "within 30–180 s": also 0 s where VT has an activation delay and 30 s where it has none,
   when the rooms seldom call again within it (`core/off_hold.py:196-202`).
 
-**DR.28 — The user guide: P-2's places and the outdoor sensor (DR-D2, DR-D11).** At once; the
+**DR.28 ✅ — The user guide: P-2's places and the outdoor sensor (DR-D2, DR-D11).** At once; the
 number is the last, so the others keep theirs. `docs/en/user-guide/user-guide.md` and its Polish
 twin, wording only, no other change:
 
@@ -588,7 +620,7 @@ twin, wording only, no other change:
 The document describes J4 and must match `devenv/j4/` and `scripts/deploy_test.sh` as they are.
 Check: the docs critic reads each changed statement against the file named.
 
-**DR.9 — Sections 1 and 3 (T-1, T-10, T-11).** At once.
+**DR.9 ✅ — Sections 1 and 3 (T-1, T-10, T-11).** At once.
 
 - T-1: "Home Assistant installs the newest `vtherm_api` at its first start, not the 0.5.0 the tests
   pin" (`:109`): not necessarily the one the tests pin (`pyproject.toml`); no version number, so
@@ -598,7 +630,7 @@ Check: the docs critic reads each changed statement against the file named.
   configuration named by `--config`, and the test-only `j4_faults` (fact 18).
 - T-11: "and last the record in one line" (`:188`): a dry run prints the files after it.
 
-**DR.10 — Section 4, "The test installation", rewritten from the script (T-2 to T-9).** At once.
+**DR.10 ✅ — Section 4, "The test installation", rewritten from the script (T-2 to T-9).** At once.
 The section is rewritten from `devenv/j4/setup_instance.py` and `devenv/j4/options.py` (fact 18),
 its heading and its subsections' order kept:
 
@@ -622,7 +654,7 @@ its heading and its subsections' order kept:
   `standalone` or `starts`. The deploy sends only `qas`'s files, so a local edit reaches no
   instance: a change goes through a pull request into `qas` (section 3).
 
-**DR.11 — Section 5, "What runs at J4" (J-1 to J-6).** At once, but J-6 as said.
+**DR.11 ✅ — Section 5, "What runs at J4" (J-1 to J-6).** At once, but J-6 as said.
 
 - J-1: "I1 ticks "Control on" together with another change in "Control mode"" (`:559-560`): with
   the hot-water priority, an item of "Hot water" (fact 19).
@@ -641,7 +673,7 @@ its heading and its subsections' order kept:
 
 ## Part C — The literature (`docs/en/specification/literature.md`, Polish twin)
 
-**DR.12 — L-1, L-2, L-3, L-5, L-6, L-7.** At once.
+**DR.12 ✅ — L-1, L-2, L-3, L-5, L-6, L-7.** At once.
 
 - L-1: "so no single default fits all; the plugin shows what the monitor measured and never sets
   the threshold itself" (`:638-639`): true of the building's own heating limit, which is shown and
@@ -666,7 +698,7 @@ its heading and its subsections' order kept:
 
 ## Part D — The changelog (`CHANGELOG.md`)
 
-**DR.13 — C-1 and C-2.** Waits for DR-D6 and DR-D7. Under DR-D7 (b), recommended, nothing; under
+**DR.13 ✅ — C-1 and C-2.** Waits for DR-D6 and DR-D7. Under DR-D7 (b), recommended, nothing; under
 (a), the item under `[Unreleased]`, **Fixed**, as (a) gives it, checked against the three
 commits. C-1 as DR-D6 says (under (a), recommended, nothing). Also the `[Unreleased]`
 **Documentation** item gains DR.28's corrections of the guide (below, "Changelog"). Check:
@@ -674,9 +706,9 @@ commits. C-1 as DR-D6 says (under (a), recommended, nothing). Also the `[Unrelea
 
 ## Part E — Guards (as DR-D10 decides)
 
-- **DR.14** (`sb-test-writer`): under (a), the rows added to `tests/test_fixed_values.py`, each
+- **DR.14 ✅** (`sb-test-writer`): under (a), the rows added to `tests/test_fixed_values.py`, each
   naming its scope row; a value changed in the code fails.
-- **DR.15** (the main session: a small fix of tests alone): the docstrings of
+- **DR.15 ✅** (the main session: a small fix of tests alone): the docstrings of
   `tests/test_defaults.py:7-8` and `tests/test_fixed_values.py:4-5` say what the tests catch — a
   value changed in the code — and drop "the user reviews the provisional ones at K4".
 
@@ -769,8 +801,9 @@ pull request.
 Each is its own work item for the owner to start, with its own plan, on the control path
 (Opus for the coder), with negative tests at its input boundaries. No fix is designed here.
 
-- **W-1 — A rejected outdoor sensor comes back through the 24-hour mean (serious; to start now,
-  DR-D11).** Read by the planner, the same as the note: `curve_sensor` drops a sensor found
+- **W-1 — A rejected outdoor sensor comes back through the 24-hour mean (serious; started on
+  2026-12-21 as work item W40, with its own plan, `plan-w40-outdoor-day-mean.md`).**
+  Read by the planner, the same as the note: `curve_sensor` drops a sensor found
   stuck, or deviating warm (`core/signal_check.py:543-561`), so the weather entity carries the curve
   (`control.py:4231-4233`); where the weather entity then has no fresh reading either,
   `_outdoor_day_mean` (`control.py:4297-4313`) is asked once the 1-h hold is over; it takes
@@ -805,8 +838,11 @@ Each is its own work item for the owner to start, with its own plan, on the cont
 - **The code's stale comments.** `core/curve.py:221` and `core/long_run.py:97` ("20–70 h, Kull et
   al. 2017"; the source gives 1.9 to 94 h, and the outdoor mean rests on Kull et al. 2020 since
   I28); `core/relay.py:97-99` ("to confirm at K4": K4 closed); `devenv/j4/vt_dashboard.py:4` and
-  `:12-13` ("the bench deploys" the dashboard, as J-6); and, under DR-D10, the citations L-5
-  leaves without an entry. Comments only: no behaviour changes; a coder's small item.
+  `:12-13` ("the bench deploys" the dashboard, as J-6), and `devenv/j4/run.py:1436` the same;
+  `core/controller.py:92` and the section comment at `tests/core/test_controller.py:4149` ("the
+  holds never light the burner", without the unknown-flame case); `core/long_run.py:97`, which
+  carries a value of the author's own floor — against the rule on installation data. Comments
+  only: no behaviour changes; a coder's small item (the test's comment the main session's).
 
 DR-D1 to DR-D5 were answered with (a): no code item comes from them. W-1 is the one to start
 first, under DR-D11 (a) at once, beside this plan.
