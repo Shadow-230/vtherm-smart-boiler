@@ -1293,11 +1293,6 @@ def test_a_time_later_than_now_counts_from_now() -> None:
         # time without its value is no evidence of anything.
         {"stuck_since": 1.0},
         {"stuck_since": 1.0, "warm_since": 2.0},
-        {"warm_since": "now"},
-        {"warm_since": True},
-        {"warm_since": float("nan")},
-        {"warm_since": float("inf")},
-        {"warm_since": [1.0]},
         {"kind": "stuck"},  # an unknown key alone
         {"warm": True},
     ],
@@ -1326,6 +1321,17 @@ def test_a_stuck_value_whose_time_cannot_be_read_is_kept_from_now(time: object) 
     assert read.stuck
     both = rejection_from_stored({**raw, "warm_since": 600.0}, 1000.0)
     assert both == OutdoorRejection(stuck_value=25.0, stuck_since=1000.0, warm_since=600.0)
+
+
+@pytest.mark.parametrize("time", ["now", True, None, float("nan"), float("inf"), [1.0]], ids=str)
+def test_a_warm_time_that_cannot_be_read_keeps_the_warm_kind_from_now(time: object) -> None:
+    """W40, after the code's critique: the warm kind is stored only while it is kept, so a
+    ``warm_since`` that is there but cannot be read keeps it, counted from now — the next check
+    with the weather ends it where the sensor is good."""
+    read = rejection_from_stored({"warm_since": time}, 1000.0)
+    assert read == OutdoorRejection(warm_since=1000.0)
+    assert read.warm
+    assert not read.stuck
 
 
 @pytest.mark.parametrize("value", ["25", None, float("nan"), float("inf"), float("-inf"), [25.0]])
