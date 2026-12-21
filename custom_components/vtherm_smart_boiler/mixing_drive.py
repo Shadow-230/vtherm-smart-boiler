@@ -171,6 +171,54 @@ def valve_read(hass: HomeAssistant, entity_id: str) -> float | None:
     return parse_number(raw)
 
 
+@dataclass(frozen=True, slots=True)
+class LeftValve:
+    """W42: a mixing valve the plugin still held as its last run ended, and that the settings no
+    longer name: nobody hands it back, so the user is told. ``drive``: ``None`` where the record
+    names none this version knows; ``found``: A, the target before control, °C, where known."""
+
+    entity: str
+    drive: MixingDrive | None
+    found: float | None
+
+
+def split_stored(
+    raw: object, options: tuple[MixingOptions, ...]
+) -> tuple[dict[str, Any], tuple[LeftValve, ...]]:
+    """W42: the holds the last run stored (``MixingDrives.stored``), read against the circuits
+    control will drive (``options``): the records of a complete circuit with the same ID, entity
+    and drive, as stored — that circuit's drive takes them back —, then every other one, to be
+    told. A record that names no entity cannot be told: logged and dropped."""
+    if not isinstance(raw, Mapping):
+        if raw is not None:
+            _LOGGER.warning("Ignoring stored mixing valves that are not a mapping")
+        return {}, ()
+    drives = {m.circuit_id: m for m in options if m.complete}
+    kept: dict[str, Any] = {}
+    left: list[LeftValve] = []
+    for key, record in raw.items():
+        entity = record.get("entity") if isinstance(record, Mapping) else None
+        if not isinstance(record, Mapping) or not isinstance(entity, str) or not entity:
+            _LOGGER.warning("Ignoring a stored mixing valve that names no entity: %s", key)
+            continue
+        circuit_id = str(key)
+        drive = _drive_of(record.get("drive"))
+        mixing = drives.get(circuit_id)
+        same = mixing is not None and mixing.entity == entity and mixing.drive is drive
+        if same and drive is not None:
+            kept[circuit_id] = dict(record)
+        else:
+            left.append(LeftValve(entity, drive, parse_number(record.get("found"))))
+    return kept, tuple(left)
+
+
+def _drive_of(raw: object) -> MixingDrive | None:
+    try:
+        return MixingDrive(raw) if isinstance(raw, str) else None
+    except ValueError:
+        return None
+
+
 @dataclass
 class _Circuit:
     """One circuit's drive at run time."""
@@ -511,23 +559,35 @@ class MixingDrives:
 
     # --- the store -----------------------------------------------------------------------
 
+    def rename_entity(self, old: str, new: str) -> bool:
+        """W42: Home Assistant renamed an entity: a drive of it goes on through the new name, its
+        hold stored under it. Whether one did."""
+        changed = False
+        for c in self._circuits.values():
+            if c.options.entity == old:
+                c.options = replace(c.options, entity=new)
+                changed = True
+        return changed
+
     def stored(self) -> dict[str, Any]:
-        """What a restart must know: each drive that holds its entity, with A's target found."""
+        """What a restart must know: each drive that holds its entity, with A's target found —
+        never above the circuit's maximum, as it is put back and as the user may be told it."""
         found: dict[str, Any] = {}
         for cid, c in self._circuits.items():
             if c.holding:
+                before = c.target.found
                 found[cid] = {
                     "entity": c.options.entity,
                     "drive": c.circuit.drive.value,
-                    "found": c.target.found,
+                    "found": None if before is None else min(before, c.circuit.maximum),
                     "written": c.command,
                 }
         return found
 
     def restore(self, raw: object) -> None:
         """What the last run stored: a drive held through the same entity and drive is held again
-        — handed back at the first step control does not hold the boiler; another's is left (its
-        options changed: the user's own)."""
+        — handed back at the first step control does not hold the boiler; another's is left, as
+        the setup has told the user of it (``split_stored``)."""
         if not isinstance(raw, Mapping):
             return
         for cid, kept in raw.items():

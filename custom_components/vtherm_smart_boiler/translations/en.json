@@ -3915,6 +3915,39 @@
     "mixing_controller_range": {
       "title": "The mixing valve's controller cannot go low enough",
       "description": "The lowest temperature {entity} takes is {lowest}, above the circuit {circuit}'s highest, {maximum}. So the plugin sets no temperature there, and cannot close the valve through it. If the mixed water gets too hot, or its sensor is lost, the boiler's water is held at {maximum} instead: the floor is protected, but the radiators on the same boiler get cooler water too.\n\nPut the controller's range right so that it takes temperatures below {maximum}, and check the temperature it is set to now. This notice then goes by itself."
+    },
+    "mixing_left_target": {
+      "title": "Set the mixing valve's controller back by hand",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Set the mixing valve's controller back by hand",
+            "description": "The plugin could not hand {entity} back, and its settings no longer name it: the controller stays at the last temperature the plugin gave it, and the plugin does not write there again.\n\nSet {entity} to {temperature}, the temperature it had before control, or to another one that suits its circuit. Then submit to dismiss this notice."
+          }
+        }
+      }
+    },
+    "mixing_left_target_unknown": {
+      "title": "Set the mixing valve's controller back by hand",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Set the mixing valve's controller back by hand",
+            "description": "The plugin could not hand {entity} back, and its settings no longer name it: it stays as the plugin last set it, and the plugin does not write there again. What it was set to before control is not known.\n\nSet {entity} to a temperature that suits its circuit, never above the highest one the floor or the radiators there may get. Then submit to dismiss this notice."
+          }
+        }
+      }
+    },
+    "mixing_left_valve": {
+      "title": "Close the mixing valve by hand",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Close the mixing valve by hand",
+            "description": "The plugin could not close {entity}, and its settings no longer name it: the valve may stay part open with nothing regulating it, and the plugin does not write there again. The circuit behind it, a floor for example, may get water that is too hot; only its own safety limiter protects it.\n\nClose {entity} by hand, or give it to a controller of its own. Then submit to dismiss this notice."
+          }
+        }
+      }
     }
   },
   "services": {

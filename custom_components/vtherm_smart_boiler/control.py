@@ -1457,11 +1457,13 @@ class ControlUnit:
     def rename_entity(self, old: str, new: str) -> bool:
         """P-19: Home Assistant renamed an entity: what this unit keeps for it follows — the
         options the boiler was taken with (stored with the control state) and a target another
-        controller holds. Whether anything changed; the options themselves are saved by the
+        controller holds, and a mixing valve's drive, so that the save's own hand-back goes to
+        the new name (W42). Whether anything changed; the options themselves are saved by the
         caller, which reloads."""
         raw = rename_in_control(self._raw, old, new)
         taken = {new if target == old else target for target in self._taken_targets}
         changed = raw != self._raw or taken != self._taken_targets
+        changed = self._mixing.rename_entity(old, new) or changed
         self._raw = raw
         self._taken_targets = taken
         if isinstance(self._taken_with, Mapping):
