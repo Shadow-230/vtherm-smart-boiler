@@ -11,15 +11,109 @@ import { ROOT } from "./server.mjs";
 /** The cases: the preview's switches, the words present and the words absent (translation keys of
  * the page). The sample's two circuits both have a room calling. `water` (W35, optional) says what
  * the drawing shows of the water: `flow` the white dashes, `valve` a green port on a valve,
- * `pump` a green pump — `true` where drawn, `false` where not; a key left out is not checked. */
+ * `pump` a green pump — `true` where drawn, `false` where not; a key left out is not checked.
+ * W45 adds to `water`: `boilerPump` (the boiler's own pump's mark green), `threeWay` (a port of the
+ * three-way valve green) and `reach`, where the headers' dashes end: `"none"` (no dashes on the
+ * heating side), `"first"` (at the first circuit, the only one the water moves into, short of the
+ * installation's last), `"all"` (at the installation's last circuit). And to the case itself:
+ * `reasons` (W45, codes of the Heat call's `call_reason` whose texts, from the plugin's own
+ * translations, must be said) and `reasonsAbsent` (the ones that must not). */
 export const NOW_CASES = [
   {
     // Called and burning for heating, the pump on: the preview's default.
     name: "now-burning",
     query: "",
     words: ["schematic.burning_heating", "schematic.takes_heat", "schematic.legend_idle", "schematic.legend_moving", "status.heat_burning"],
-    absent: ["schematic.no_heat", "schematic.circulates_not_heated"],
-    water: { flow: true, valve: true, pump: true },
+    absent: ["schematic.no_heat", "schematic.circulates_not_heated", "schematic.burning_no_call", "schematic.idle_pump"],
+    water: { flow: true, valve: true, pump: true, boilerPump: true, threeWay: true, reach: "all" },
+  },
+  {
+    // W45, row 2 (plan-w45-boiler-now-no-call.md): the rooms have stopped calling and the flame is
+    // still lit — `calling=none`: Calling for heat 0, both lists empty, VT's helper off. Every
+    // circuit is known closed: no dashes from the boiler on, no port of the three-way valve green,
+    // the pump's mark green, and the boiler says "burning · no room calls".
+    name: "now-no-call",
+    query: "&calling=none",
+    words: ["schematic.burning_no_call", "status.heat_burning"],
+    absent: ["schematic.burning_heating", "schematic.idle_pump", "schematic.takes_heat", "schematic.called"],
+    water: { flow: false, valve: false, boilerPump: true, threeWay: false, reach: "none" },
+  },
+  {
+    // Row 3: the same water with VT's helper on — a room the plugin does not see might call — and
+    // the plain words.
+    name: "now-no-call-vt-on",
+    query: "&calling=none&vt=on",
+    words: ["schematic.burning_heating", "status.heat_burning"],
+    absent: ["schematic.burning_no_call", "schematic.idle_pump"],
+    water: { flow: false, valve: false, boilerPump: true, threeWay: false, reach: "none" },
+  },
+  {
+    // Row 4: one room, on the radiators, is not known (`unknown=1`): no circuit is known closed, so
+    // the headers move to the installation's last circuit, as before; the plain words.
+    name: "now-no-call-room-unknown",
+    query: "&calling=none&unknown=1",
+    words: ["schematic.burning_heating", "status.heat_burning"],
+    absent: ["schematic.burning_no_call", "schematic.idle_pump"],
+    water: { flow: true, valve: true, boilerPump: true, threeWay: true, reach: "all" },
+  },
+  {
+    // Row 1: only the bedroom calls (`calling=first`): the water moves into the first circuit, the
+    // radiators, and the headers' dashes stop there; the second circuit stays still.
+    name: "now-first-circuit",
+    query: "&calling=first",
+    words: ["schematic.burning_heating", "schematic.takes_heat", "schematic.circulates_no_room", "status.heat_burning"],
+    absent: ["schematic.burning_no_call", "schematic.idle_pump"],
+    water: { flow: true, valve: true, boilerPump: true, threeWay: true, reach: "first" },
+  },
+  {
+    // Row 11: the flame is out, the boiler not called, the pump runs, no room calls: nothing
+    // moves, the pump's mark is green, "idle · the pump runs", the status line as before.
+    name: "now-idle-pump",
+    query: "&flame=0&calling=none&reason=no_demand",
+    words: ["schematic.idle_pump", "status.heat_off"],
+    absent: ["schematic.idle", "schematic.called", "schematic.burning_no_call", "schematic.burning_heating", "status.heat_burning"],
+    water: { flow: false, valve: false, boilerPump: true, threeWay: false, reach: "none" },
+    reasonsAbsent: ["below_threshold", "activation_delay", "boiler_fault"],
+  },
+  {
+    // Row 10, three times: the flame is out, the boiler not called, rooms call (the sample's two
+    // circuits both), the pump runs — "idle · the pump runs" and the water into both circuits; the
+    // status line says why the boiler stands, in the plugin's own text (the Heat call's
+    // `call_reason`), in place of "The boiler is not heating", and not the other two.
+    name: "now-stands-threshold",
+    query: "&flame=0&reason=below_threshold",
+    words: ["schematic.idle_pump"],
+    absent: ["schematic.idle", "schematic.burning_no_call", "status.heat_off"],
+    water: { flow: true, valve: true, boilerPump: true, threeWay: true, reach: "all" },
+    reasons: ["below_threshold"],
+    reasonsAbsent: ["activation_delay", "boiler_fault"],
+  },
+  {
+    name: "now-stands-delay",
+    query: "&flame=0&reason=activation_delay",
+    words: ["schematic.idle_pump"],
+    absent: ["schematic.idle", "schematic.burning_no_call", "status.heat_off"],
+    water: { flow: true, valve: true, boilerPump: true, threeWay: true, reach: "all" },
+    reasons: ["activation_delay"],
+    reasonsAbsent: ["below_threshold", "boiler_fault"],
+  },
+  {
+    name: "now-stands-fault",
+    query: "&flame=0&reason=boiler_fault",
+    words: ["schematic.idle_pump"],
+    absent: ["schematic.idle", "schematic.burning_no_call", "status.heat_off"],
+    water: { flow: true, valve: true, boilerPump: true, threeWay: true, reach: "all" },
+    reasons: ["boiler_fault"],
+    reasonsAbsent: ["below_threshold", "activation_delay"],
+  },
+  {
+    // W45 (rule M3): no pump signal picked, the burner burning, every circuit closed: no dashes, no
+    // port green, the pump's mark green by the burner.
+    name: "now-no-call-pump-not-picked",
+    query: "&pump=none&calling=none",
+    words: ["schematic.burning_no_call", "schematic.legend_no_pump"],
+    absent: ["schematic.burning_heating", "schematic.legend_pump_unknown"],
+    water: { flow: false, valve: false, boilerPump: true, threeWay: false, reach: "none" },
   },
   {
     // Called, the burner not lit, the pump on (R4 row 2): the water circulates unheated. A pump
@@ -46,7 +140,7 @@ export const NOW_CASES = [
     query: "&pump=none",
     words: ["schematic.burning_heating", "schematic.takes_heat", "schematic.legend_moving", "schematic.legend_no_pump"],
     absent: ["schematic.legend_pump_unknown"],
-    water: { flow: true, valve: true, pump: true },
+    water: { flow: true, valve: true, pump: true, reach: "all" },
   },
   {
     // No pump signal picked, the burner burning for hot water: the tank's loop moves, the circuits
@@ -117,10 +211,13 @@ export const NOW_CASES = [
   },
   {
     // Rooms not known (no Calling for heat, R3): every circuit's rooms not seen (R4 row 12).
+    // W45 (rows 4 and 5): no circuit is known closed, so the water moves — the headers to the
+    // installation's last circuit, as before — and into no circuit.
     name: "now-rooms-unknown",
     query: "&rooms=0",
     words: ["schematic.burning_heating", "schematic.rooms_unknown"],
-    absent: ["schematic.takes_heat", "schematic.no_heat"],
+    absent: ["schematic.takes_heat", "schematic.no_heat", "schematic.burning_no_call"],
+    water: { flow: true, valve: true, pump: true, boilerPump: true, threeWay: true, reach: "all" },
   },
 ];
 
@@ -185,8 +282,9 @@ export function drawnWater(selector) {
   const root = document.querySelector(selector) ?? findDeep(document, selector);
   if (!root) return null;
   const DRAWING = "vtherm-smart-boiler-schematic";
-  const found = { flow: [], valve: [], pump: [] };
-  const wanted = { flow: "path.flow", valve: "path.valve.on", pump: "path.pump-mark.on" };
+  // `pipes` (W45): every pipe, heated or still — the whole headers, to compare the dashes with.
+  const found = { flow: [], valve: [], pump: [], pipes: [] };
+  const wanted = { flow: "path.flow", valve: "path.valve.on", pump: "path.pump-mark.on", pipes: "path.pipe" };
   let drawings = 0;
   // Inside a drawing's own shadow root: its paths.
   const read = (node) => {
@@ -212,7 +310,12 @@ export function drawnWater(selector) {
   };
   find(root);
   if (!drawings) return null;
-  return { flow: found.flow.join(""), valve: found.valve.join(""), pump: found.pump.join("") };
+  return {
+    flow: found.flow.join(""),
+    valve: found.valve.join(""),
+    pump: found.pump.join(""),
+    pipes: found.pipes.join(""),
+  };
 
   function findDeep(scope, wanted) {
     for (const el of scope.querySelectorAll("*")) {
@@ -224,18 +327,141 @@ export function drawnWater(selector) {
   }
 }
 
+/** The boiler's own pump's mark, as the drawing makes it (schematic.ts, BOILER_PUMP_X 245, y 150). */
+const BOILER_PUMP_MARK = "M239 143L253 150L239 157Z";
+/** A port of the three-way valve at (300, 150): every one of its three ports passes through it. */
+const THREE_WAY_PORT = "L300 150L";
+
+const numbersOf = (source, pattern) => [...source.matchAll(pattern)].map((m) => Number(m[1]));
+
+/** W45: where the heating side's dashes run, against where its headers run (the pipes, heated or
+ * still): the supply header's end and the return header's start, each of the dashes and of the
+ * whole header, and the circuits' supplies the dashes drop into. Strings of the drawing (schematic.ts,
+ * the supply header at y 150, the return header at y 470). */
+export function headerReach(water) {
+  return {
+    supplyEnd: numbersOf(water.flow, /M300 150H([\d.]+)/g)[0] ?? null,
+    returnStart: numbersOf(water.flow, /M([\d.]+) 470H300/g)[0] ?? null,
+    supplies: numbersOf(water.flow, /M([\d.]+) 150V/g),
+    fullSupply: numbersOf(water.pipes, /M300 150H([\d.]+)/g)[0] ?? null,
+    fullReturn: numbersOf(water.pipes, /M([\d.]+) 470H300/g)[0] ?? null,
+  };
+}
+
 /** What is wrong with the water the drawing shows (`drawnWater`'s) against a case's `water`. */
 export function waterProblems(nowCase, water) {
   if (!nowCase.water) return [];
   if (water == null) return ["the drawing is not on the page, its water cannot be read"];
   const names = { flow: "the white dashes", valve: "a green port on a valve", pump: "a green pump" };
   const problems = [];
-  for (const [key, expected] of Object.entries(nowCase.water)) {
+  const { reach, boilerPump, threeWay, ...simple } = nowCase.water;
+  for (const [key, expected] of Object.entries(simple)) {
     const drawn = water[key] !== "";
     if (drawn && !expected) problems.push(`draws ${names[key]} where this case draws no water moving`);
     if (!drawn && expected) problems.push(`does not draw ${names[key]} where this case draws the water moving`);
   }
+  // W45: the boiler's own pump's mark, and the three-way valve's ports.
+  if (boilerPump !== undefined && water.pump.includes(BOILER_PUMP_MARK) !== boilerPump) {
+    problems.push(`${boilerPump ? "does not draw" : "draws"} the boiler's own pump green`);
+  }
+  if (threeWay !== undefined && water.valve.includes(THREE_WAY_PORT) !== threeWay) {
+    problems.push(`${threeWay ? "does not draw" : "draws"} a port of the three-way valve green`);
+  }
+  // W45: where the headers' dashes end.
+  if (reach !== undefined) {
+    const r = headerReach(water);
+    const near = (a, b) => a != null && b != null && Math.abs(a - b) < 0.01;
+    if (r.fullSupply == null || r.fullReturn == null) {
+      problems.push("the drawing's headers are not found, so where the dashes end cannot be read");
+    } else if (reach === "none") {
+      if (r.supplyEnd != null || r.returnStart != null || water.flow.includes("M210 150H300")) {
+        problems.push("draws dashes on the heating side where no circuit takes water");
+      }
+    } else if (reach === "all") {
+      if (!near(r.supplyEnd, r.fullSupply) || !near(r.returnStart, r.fullReturn)) {
+        problems.push(`the headers' dashes stop at ${r.supplyEnd}/${r.returnStart}, not at the installation's last circuit (${r.fullSupply}/${r.fullReturn})`);
+      }
+    } else if (reach === "first") {
+      const ends = r.supplies.length === 1 && near(r.supplyEnd, r.supplies[0]);
+      if (!ends) problems.push(`the headers' dashes do not end at the one circuit the water moves into (end ${r.supplyEnd}, circuits ${r.supplies})`);
+      if (r.supplyEnd != null && r.supplyEnd >= r.fullSupply) problems.push("the supply header's dashes run to the installation's last circuit");
+      if (r.returnStart != null && r.returnStart >= r.fullReturn) problems.push("the return header's dashes run from the installation's last circuit");
+    }
+  }
   return problems;
+}
+
+/** W45, in the page: the boiler's body and the words inside it (the drawing's `.inside.wrap`),
+ * through shadow roots: whether the words are cut or run out of the body — the layout checks skip
+ * a drawing's own text. Returns what is wrong, as text; `null` where there is no such drawing. It
+ * runs in the page: it holds its own helpers. */
+export function boilerBodyProblems(selector) {
+  const root = document.querySelector(selector) ?? findDeep(document, selector);
+  if (!root) return null;
+  const drawings = [];
+  const find = (node) => {
+    if (node.nodeType === Node.ELEMENT_NODE) {
+      if (node.matches("vtherm-smart-boiler-schematic")) {
+        drawings.push(node);
+        return;
+      }
+      if (node.shadowRoot) find(node.shadowRoot);
+    }
+    for (const child of node.childNodes) find(child);
+  };
+  find(root);
+  if (!drawings.length) return null;
+  const problems = [];
+  for (const drawing of drawings) {
+    const scope = drawing.shadowRoot;
+    const svg = scope?.querySelector("svg:not(.flame)");
+    const words = scope?.querySelector(".inside.wrap");
+    const box = svg?.viewBox?.baseVal;
+    if (!svg || !box || !box.width || !words) {
+      problems.push("the boiler's body or the words inside it are not in the drawing");
+      continue;
+    }
+    const s = svg.getBoundingClientRect();
+    const scale = s.width / box.width;
+    // The boiler's body in the drawing's units: x 60 to 210, y 110 to 360 (schematic.ts).
+    const b = {
+      left: s.left + (60 - box.x) * scale,
+      right: s.left + (210 - box.x) * scale,
+      top: s.top + (110 - box.y) * scale,
+      bottom: s.top + (360 - box.y) * scale,
+    };
+    const w = words.getBoundingClientRect();
+    const text = words.textContent.trim();
+    if (!text) problems.push("the boiler says nothing in its body");
+    if (w.left < b.left - 1 || w.right > b.right + 1) problems.push(`the boiler's words “${text}” run out of its body sideways`);
+    if (w.top < b.top - 1 || w.bottom > b.bottom + 1) problems.push(`the boiler's words “${text}” run out of its body at the top or bottom`);
+    if (words.scrollWidth > words.clientWidth + 1) problems.push(`the boiler's words “${text}” are cut on the right (${words.scrollWidth - words.clientWidth} px)`);
+    if (words.scrollHeight > words.clientHeight + 1) problems.push(`the boiler's words “${text}” are cut at the bottom`);
+  }
+  return problems;
+
+  function findDeep(scope, wanted) {
+    for (const el of scope.querySelectorAll("*")) {
+      if (el.matches(wanted)) return el;
+      const inner = el.shadowRoot ? findDeep(el.shadowRoot, wanted) : null;
+      if (inner) return inner;
+    }
+    return null;
+  }
+}
+
+const pluginTexts = {};
+
+/** W45: the plugin's own text (not the page's) for a Heat call's `call_reason` — `pageText` does
+ * not read these: the plugin's translations (`translations/<lang>.json`), under the Heat call's
+ * `call_reason` states, which Home Assistant hands the page as its `loadBackendTranslation`. */
+export function pluginText(lang, code) {
+  pluginTexts[lang] ??= JSON.parse(
+    readFileSync(join(ROOT, "custom_components/vtherm_smart_boiler/translations", `${lang}.json`), "utf8"),
+  );
+  const text = pluginTexts[lang]?.entity?.binary_sensor?.boiler_called?.state_attributes?.call_reason?.state?.[code];
+  if (typeof text !== "string" || text === "") throw new Error(`no plugin text for the reason ${code} in ${lang}.json`);
+  return text;
 }
 
 const fold = (words) => words.replace(/\s+/g, " ").trim();
@@ -290,6 +516,15 @@ export function wordProblems(nowCase, text, lang) {
       .filter((key) => seen(key))
       .map((key) => `says what this case rules out: “${pageText(lang, key)}” (${key})`),
   ];
+  // W45: the reason the boiler stands, in the plugin's own words, said once the texts are loaded.
+  for (const code of nowCase.reasons ?? []) {
+    const words = fold(pluginText(lang, code));
+    if (!joined.includes(words)) problems.push(`missing: “${words}” (the plugin's text of the reason ${code})`);
+  }
+  for (const code of nowCase.reasonsAbsent ?? []) {
+    const words = fold(pluginText(lang, code));
+    if (joined.includes(words)) problems.push(`says what this case rules out: “${words}” (the reason ${code})`);
+  }
   // A circuit says only the words a case gives: any other of the circuits' words, as an item of its
   // own, is a circuit that regressed, whatever the case's list of absent words holds.
   const given = nowCase.words.filter((key) => CIRCUIT_WORDS.includes(key));

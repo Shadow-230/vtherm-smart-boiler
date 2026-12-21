@@ -470,7 +470,9 @@ describe("W35: no pump signal picked — the water drawn moving while the burner
     expect(v.paths.valveOn).toContain(bValve(v));
   });
 
-  it("moves the boiler's own pipes, no circuit, where no room device is open", () => {
+  // W45: the boiler's own pipes move with no room device open only while no circuit is known
+  // closed — here Control state's `unknown_zones` cannot be read; with it, the W45 tests below.
+  it("moves the boiler's own pipes, no circuit, where no room device is open and nothing is known closed (W45)", () => {
     const v = noPump({ ...HEATING, calling: rooms([]) });
     expect(v.paths.flow).toMatch(HEADERS_MOVE);
     expect(v.paths.flow).toMatch(RETURN_MOVES);
@@ -1123,5 +1125,695 @@ describe("the drawing function takes the reading, not a mode", () => {
     const reading = boilerNow(inputsOf({ ...HEATING, pump: "on", calling: rooms(["A", "M"], ["climate.a", "climate.m"]) }, installation), true);
     const drawn = drawSchematic(installation, reading, new Set(["M"]));
     expect(drawn.paths.valveWarn).toBeTruthy();
+  });
+});
+
+// ------------------------------------------------------------------------------ W45
+
+// W45 (docs/en/development/plans/plan-w45-boiler-now-no-call.md): once the rooms stop calling. The
+// headers' dashes end at the last circuit the water moves into; where every circuit is known
+// closed, nothing moves on the heating side and only the pump's green mark says it runs; the boiler
+// says "burning · no room calls" or "idle · the pump runs". Written from the plan's rules M1–M4, B1,
+// B2 and the table "The states" (rows 1 to 15), not from the code.
+describe("W45: the drawing once the rooms stop calling", () => {
+  const HELPER = "input_boolean.vt_helper";
+  interface W45 extends World {
+    control?: Value;
+    controlAttributes?: Record<string, unknown>;
+    helper?: Value;
+  }
+  const withHelper = (installation: Installation): Installation => ({ ...installation, heat_demand: HELPER });
+  const VT_TANK = withHelper(TANK);
+
+  function statesW45(world: W45): HassEntity[] {
+    const states = statesOf(world);
+    if (typeof world.control === "string") states.push(entity(ENTITIES.control_state, world.control, world.controlAttributes ?? {}));
+    if (typeof world.helper === "string") states.push(entity(HELPER, world.helper));
+    return states;
+  }
+  function inputsW45(world: W45, installation: Installation, language: string, past: boolean): LiveInputs {
+    return {
+      installation, language,
+      states: Object.fromEntries(statesW45(world).map((s) => [s.entity_id, s])),
+      t: (key, values) => localize(language, key, values),
+      stateText: (e) => e.state,
+      ...(past ? { past: true } : {}),
+    };
+  }
+  const drawn = (world: W45, installation: Installation = VT_TANK, language = "en", past = false): Schematic =>
+    schematicView(inputsW45(world, installation, language, past));
+
+  /** The burner heating, the pump on, no room calls, every room known, VT's helper off. */
+  const NONE: W45 = {
+    ...HEATING, pump: "on", call: "off", control: "idle", controlAttributes: { unknown_zones: [] },
+    helper: "off", calling: rooms([], []),
+  };
+  /** Only A's room calls. */
+  const A_CALLS: W45 = { ...NONE, call: "on", control: "heating", helper: "on", calling: rooms(["A"], ["climate.a"]) };
+  const OUT: Partial<W45> = { flame: "off", dhw: "off", ch: "off", call: "off" };
+
+  const NO_PORT = { left: false, right: false, bottom: false };
+  const ports = (v: Schematic) => ({
+    left: v.paths.valveOn.includes(THREE_WAY.left),
+    right: v.paths.valveOn.includes(THREE_WAY.right),
+    bottom: v.paths.valveOn.includes(THREE_WAY.bottom),
+  });
+  const pumpGreen = (v: Schematic) => v.paths.pumpOn.includes(BOILER_PUMP);
+  const NEVER = /NaN|undefined|null|\[object|Infinity|\b(status|schematic)\.[a-z_]+/;
+  const allText = (v: Schematic) => v.labels.map((l) => l.text).join(" | ");
+
+  const BURNING_NO_CALL = "burning · no room calls";
+  const IDLE_PUMP = "idle · the pump runs";
+
+  const numbers = (source: string, pattern: RegExp) => [...source.matchAll(pattern)].map((m) => Number(m[1]));
+  /** Where the dashes of the heating side run, and where the whole headers run: the supply header's
+   * end, the return header's start, the circuits' supplies and returns with dashes. */
+  function reach(v: Schematic) {
+    const flow = v.paths.flow;
+    return {
+      supplyEnd: numbers(flow, /M300 150H([\d.]+)/g)[0] ?? null,
+      returnStart: numbers(flow, /M([\d.]+) 470H300/g)[0] ?? null,
+      supplies: numbers(flow, /M([\d.]+) 150V/g),
+      returns: numbers(flow, /M([\d.]+) \d+V470/g),
+      fullSupply: numbers(v.paths.gray + v.paths.red, /M300 150H([\d.]+)/g)[0],
+      fullReturn: numbers(v.paths.gray + v.paths.blue, /M([\d.]+) 470H300/g)[0],
+    };
+  }
+  const supplyOf = (v: Schematic, id: string) => circuitOf(v, id).cx - 25;
+
+  describe("the states (rows 1 to 15), as drawn and said", () => {
+    it("row 1: a circuit open: heated, the water moves to the last open circuit, the boiler says heating", () => {
+      const v = drawn(A_CALLS);
+      expect(boilerWords(v)).toBe("burning · heating");
+      expect(v.paths.red).not.toBe("");
+      expect(v.paths.flow).toMatch(HEADERS_MOVE);
+      expect(reach(v).supplyEnd).toBeCloseTo(supplyOf(v, "A"));
+      expect(ports(v)).toMatchObject({ left: true, right: true, bottom: false });
+      expect(pumpGreen(v)).toBe(true);
+      expect(circuitOf(v, "A")).toMatchObject({ active: true, state: "heat" });
+    });
+
+    it("row 2: every circuit closed, none calls, VT's helper off: headers heated, nothing moves, pump green, no room calls", () => {
+      const v = drawn(NONE);
+      expect(boilerWords(v)).toBe(BURNING_NO_CALL);
+      expect(v.paths.red).not.toBe(""); // the headers stay heated (M4)
+      expect(v.paths.blue).not.toBe("");
+      expect(v.paths.flow).toBe("");
+      expect(ports(v)).toEqual(NO_PORT);
+      expect(pumpGreen(v)).toBe(true);
+      expect(v.paths.pumpOff).not.toContain(BOILER_PUMP);
+      // The circuits' words stay (M4): the water circulates through no room.
+      expect(v.circuits.map((c) => c.state)).toEqual(["bypass", "bypass"]);
+    });
+
+    it("row 2, in Polish", () => {
+      expect(boilerWords(drawn(NONE, VT_TANK, "pl"))).toBe("pali · żaden pokój nie woła");
+    });
+
+    it("row 3: VT's helper not off, or a room calling behind a valve closed for safety: the same, the words 'heating'", () => {
+      for (const helper of ["on", "unavailable", "unknown"]) {
+        const v = drawn({ ...NONE, helper });
+        expect(boilerWords(v), helper).toBe("burning · heating");
+        expect(v.paths.flow, helper).toBe("");
+        expect(ports(v), helper).toEqual(NO_PORT);
+        expect(pumpGreen(v), helper).toBe(true);
+        expect(v.paths.red, helper).not.toBe("");
+      }
+      const M1 = { ...circuit("M1", "mixing_valve", [["climate.m1", "underfloor"]]), mixing_drive: "position" as const };
+      const M2 = { ...circuit("M2", "mixing_valve", [["climate.m2", "underfloor"]]), mixing_drive: "position" as const };
+      const safety = (id: string) => ({
+        circuit: id, drive: "position", target: 32, mixed_water: 48, command: 0, read_back: 0,
+        state: "safety", safety: "too_hot", valve_not_closing: false, drive_failed: false,
+      });
+      const mixers: Installation = { ...VT_TANK, circuits: [M1, M2] };
+      const world: W45 = {
+        ...NONE, calling: rooms(["M1", "M2"], ["climate.m1", "climate.m2"]),
+        controlAttributes: { unknown_zones: [], mixing_circuits: [safety("M1"), safety("M2")] },
+      };
+      const v = drawn(world, mixers);
+      expect(boilerWords(v)).toBe("burning · heating");
+      expect(v.paths.flow).toBe("");
+      expect(ports(v)).toEqual(NO_PORT);
+      expect(pumpGreen(v)).toBe(true);
+      // Also with the rooms not known: the closed valves still let no water in.
+      expect(drawn({ ...world, calling: null }, mixers).paths.flow).toBe("");
+    });
+
+    it("row 4: none open, one not known — a split room calls alone, or a room is not known: the headers move to the last circuit", () => {
+      const split: Installation = withHelper({
+        ...TANK,
+        circuits: [
+          circuit("main", "unmixed_shared", [["climate.f", "underfloor"], ["climate.x", "radiator"]]),
+          circuit("other", "unmixed_shared", [["climate.x", "radiator"]]),
+        ],
+      });
+      const splitting = drawn({ ...NONE, calling: rooms(["main", "other"], ["climate.x"]) }, split);
+      const unknown = drawn({ ...NONE, controlAttributes: { unknown_zones: ["climate.c"] } });
+      for (const [name, v, last] of [["split", splitting, "other"], ["unknown room", unknown, "B"]] as const) {
+        const r = reach(v);
+        expect(r.supplyEnd, name).toBeCloseTo(supplyOf(v, last));
+        expect(r.supplyEnd, name).toBeCloseTo(r.fullSupply);
+        expect(r.returnStart, name).toBeCloseTo(r.fullReturn);
+        expect(r.supplies, name).toEqual([]);
+        expect(boilerWords(v), name).toBe("burning · heating");
+        expect(ports(v).right, name).toBe(true);
+        expect(pumpGreen(v), name).toBe(true);
+        expect(v.paths.red, name).not.toBe("");
+      }
+    });
+
+    it("row 5: no room known, or Monitoring only: as row 4", () => {
+      const monitoring = withHelper({ ...TANK, entities: { boiler_called: ENTITIES.boiler_called, signal_problems: ENTITIES.signal_problems } });
+      for (const [name, v] of [
+        ["Calling for heat missing", drawn({ ...NONE, calling: null })],
+        ["Calling for heat unavailable", drawn({ ...NONE, calling: { state: "unavailable" } })],
+        ["monitoring only", drawn({ ...HEATING, pump: "on", call: "off", helper: "off" }, monitoring)],
+      ] as const) {
+        const r = reach(v);
+        expect(r.supplyEnd, name).toBeCloseTo(r.fullSupply);
+        expect(boilerWords(v), name).toBe("burning · heating");
+        expect(ports(v).right, name).toBe(true);
+        expect(pumpGreen(v), name).toBe(true);
+      }
+    });
+
+    it("row 6: the pump stands, or its signal is not known: heated, nothing moves, grey; the words by the rooms", () => {
+      const cases: [string, W45, string][] = [
+        ["no room calls", NONE, BURNING_NO_CALL],
+        ["a room calls", A_CALLS, "burning · heating"],
+        ["rooms not known", { ...NONE, calling: null }, "burning · heating"],
+        ["helper on", { ...NONE, helper: "on" }, "burning · heating"],
+      ];
+      for (const pump of ["off", "unavailable", "unknown", "", "ON", null]) {
+        for (const [name, world, words] of cases) {
+          const v = drawn({ ...world, pump });
+          const where = `${name}, pump ${String(pump)}`;
+          expect(boilerWords(v), where).toBe(words);
+          expect(v.paths.flow, where).toBe("");
+          expect(ports(v), where).toEqual(NO_PORT);
+          expect(v.paths.pumpOn, where).not.toContain(BOILER_PUMP);
+          expect(v.paths.pumpOff, where).toContain(BOILER_PUMP);
+          expect(v.paths.red, where).not.toBe("");
+        }
+      }
+    });
+
+    it("row 7: hot water: the heating side still and grey, the tank's loop as before, with every room state", () => {
+      for (const world of [NONE, A_CALLS, { ...NONE, calling: null }, { ...NONE, helper: "on" }, { ...NONE, controlAttributes: { unknown_zones: ["climate.a"] } }]) {
+        const v = drawn({ ...world, flame: "on", dhw: "on", ch: "off" });
+        const where = JSON.stringify(world.calling);
+        expect(boilerWords(v), where).toBe("burning · hot water");
+        expect(v.paths.coilOn, where).not.toBe("");
+        expect(v.paths.flow, where).toContain(v.paths.coilOn);
+        expect(v.paths.flow, where).not.toMatch(HEADERS_MOVE);
+        expect(v.paths.flow, where).not.toMatch(RETURN_MOVES);
+        expect(ports(v), where).toEqual({ left: true, right: false, bottom: true });
+        expect(pumpGreen(v), where).toBe(true);
+        expect(v.paths.red.includes("M300 150H"), where).toBe(false);
+        expect(v.circuits.every((c) => c.state === "none"), where).toBe(true);
+      }
+    });
+
+    it("row 8: lit for what is not reported, the pump on, the valve known to stand to heating: unheated, moves as 1, 2 or 4", () => {
+      const lit = { flame: "on", dhw: "off", ch: "off" };
+      const closed = drawn({ ...NONE, ...lit });
+      expect(boilerWords(closed)).toBe("burning · heating or hot water not reported");
+      expect(closed.paths.flow).toBe("");
+      expect(pumpGreen(closed)).toBe(true);
+      expect(closed.paths.red).toBe(""); // unheated
+      const open = drawn({ ...A_CALLS, ...lit });
+      expect(reach(open).supplyEnd).toBeCloseTo(supplyOf(open, "A"));
+      expect(open.paths.red).toBe("");
+      const unknown = drawn({ ...NONE, ...lit, calling: null });
+      expect(reach(unknown).supplyEnd).toBeCloseTo(reach(unknown).fullSupply);
+    });
+
+    it("row 9: called, the burner not lit, the pump on: unheated, moves as 1, 2 or 4", () => {
+      const waiting = { flame: "off", dhw: "off", ch: "off", call: "on" };
+      const closed = drawn({ ...NONE, ...waiting });
+      expect(boilerWords(closed)).toBe("called · the burner is not lit");
+      expect(closed.paths.flow).toBe("");
+      expect(pumpGreen(closed)).toBe(true);
+      expect(heatedPaths(closed)).toBe("");
+      const open = drawn({ ...A_CALLS, ...waiting });
+      expect(boilerWords(open)).toBe("called · the burner is not lit");
+      expect(reach(open).supplyEnd).toBeCloseTo(supplyOf(open, "A"));
+      expect(heatedPaths(open)).toBe("");
+      const unknown = drawn({ ...NONE, ...waiting, calling: null });
+      expect(reach(unknown).supplyEnd).toBeCloseTo(reach(unknown).fullSupply);
+    });
+
+    it("row 10: not called, the pump on, some room calls: 'idle · the pump runs', the water moves into the open circuit", () => {
+      const v = drawn({ ...A_CALLS, ...OUT });
+      expect(boilerWords(v)).toBe(IDLE_PUMP);
+      expect(heatedPaths(v)).toBe("");
+      expect(reach(v).supplyEnd).toBeCloseTo(supplyOf(v, "A"));
+      expect(pumpGreen(v)).toBe(true);
+      expect(ports(v).right).toBe(true);
+      const split = drawn({ ...NONE, ...OUT, calling: rooms(["A", "B"], ["climate.a", "climate.c"]) });
+      expect(boilerWords(split)).toBe(IDLE_PUMP);
+      expect(reach(split).supplyEnd).toBeCloseTo(reach(split).fullSupply);
+    });
+
+    it("row 11: not called, the pump on, none calls: the same words, nothing moves, the pump green; rooms not known: as 4", () => {
+      const v = drawn({ ...NONE, ...OUT });
+      expect(boilerWords(v)).toBe(IDLE_PUMP);
+      expect(v.paths.flow).toBe("");
+      expect(ports(v)).toEqual(NO_PORT);
+      expect(pumpGreen(v)).toBe(true);
+      expect(heatedPaths(v)).toBe("");
+      const unknown = drawn({ ...NONE, ...OUT, calling: null });
+      expect(boilerWords(unknown)).toBe(IDLE_PUMP);
+      expect(reach(unknown).supplyEnd).toBeCloseTo(reach(unknown).fullSupply);
+      expect(heatedPaths(unknown)).toBe("");
+    });
+
+    it("row 11, in Polish", () => {
+      expect(boilerWords(drawn({ ...NONE, ...OUT }, VT_TANK, "pl"))).toBe("stoi · pompa pracuje");
+    });
+
+    it("row 12: not called, the pump stands, is not known, or no signal is picked: 'idle', nothing moves, the pump grey", () => {
+      const { pump_running: _pump, ...withoutPump } = SIGNALS;
+      const noSignal = withHelper({ ...TANK, signals: withoutPump });
+      for (const world of [NONE, A_CALLS, { ...NONE, calling: null }]) {
+        for (const pump of ["off", "unavailable", "unknown", "", null]) {
+          const v = drawn({ ...world, ...OUT, pump });
+          expect(boilerWords(v), String(pump)).toBe("idle");
+          expect(v.paths.flow, String(pump)).toBe("");
+          expect(v.paths.pumpOn, String(pump)).not.toContain(BOILER_PUMP);
+        }
+        const v = drawn({ ...world, ...OUT, pump: "on" }, noSignal);
+        expect(boilerWords(v)).toBe("idle");
+        expect(v.paths.flow).toBe("");
+        expect(v.paths.pumpOn).not.toContain(BOILER_PUMP);
+        expect(v.paths.pumpOff).toContain(BOILER_PUMP);
+      }
+    });
+
+    it("row 14: hot water on, the burner out: the words as before, the heating side still, the tank's loop as before", () => {
+      for (const world of [NONE, A_CALLS]) {
+        const v = drawn({ ...world, flame: "off", dhw: "on", ch: "off", call: "off" });
+        expect(boilerWords(v)).toBe("hot water · the burner is not lit");
+        expect(v.paths.flow).toContain(v.paths.coilOff);
+        expect(v.paths.flow).not.toMatch(HEADERS_MOVE);
+        expect(ports(v).right).toBe(false);
+        expect(v.paths.coilOn).toBe("");
+      }
+    });
+
+    it("row 15: the burner not seen, the pump on, the valve known to stand to heating: the words as today, moves as 1, 2 or 4", () => {
+      const noFlame = withHelper({ ...TANK, signals: { dhw_active: SIGNALS.dhw_active, ch_active: SIGNALS.ch_active, pump_running: SIGNALS.pump_running } });
+      for (const [name, world, installation] of [
+        ["flame unavailable", { ...NONE, flame: "unavailable", call: "off" }, VT_TANK],
+        ["flame unknown, called", { ...NONE, flame: "unknown", call: "on" }, VT_TANK],
+        ["no flame signal", { ...NONE, flame: undefined, call: "off" }, noFlame],
+      ] as [string, W45, Installation][]) {
+        const closed = drawn(world, installation);
+        const words = boilerWords(closed);
+        expect(words, name).not.toBe(BURNING_NO_CALL);
+        expect(words, name).not.toBe(IDLE_PUMP);
+        expect(words, name).toBe(world.call === "on" ? "called · the plugin does not see the burner" : "the plugin does not see the burner");
+        expect(closed.paths.flow, name).toBe("");
+        expect(pumpGreen(closed), name).toBe(true);
+        const open = drawn({ ...world, calling: rooms(["A"], ["climate.a"]) }, installation);
+        expect(reach(open).supplyEnd, name).toBeCloseTo(supplyOf(open, "A"));
+        expect(boilerWords(open), name).toBe(words);
+        const unknown = drawn({ ...world, calling: null }, installation);
+        expect(reach(unknown).supplyEnd, name).toBeCloseTo(reach(unknown).fullSupply);
+      }
+    });
+  });
+
+  describe("M1: where the dashes end", () => {
+    const THREE: Installation = withHelper({
+      ...TANK,
+      circuits: [
+        circuit("A", "unmixed_shared", [["climate.a", "radiator"]]),
+        circuit("B", "unmixed_shared", [["climate.b", "radiator"]]),
+        circuit("C", "unmixed_shared", [["climate.c", "radiator"]]),
+      ],
+    });
+    const open = (...ids: string[]): W45 => ({
+      ...NONE,
+      calling: rooms(ids, ids.map((id) => `climate.${id.toLowerCase()}`)),
+    });
+    const sx = (v: Schematic, id: string) => supplyOf(v, id);
+
+    it("ends at the first circuit where only it is open: the others still", () => {
+      const v = drawn(open("A"), THREE);
+      const r = reach(v);
+      expect(r.supplyEnd).toBeCloseTo(sx(v, "A"));
+      expect(r.fullSupply).toBeCloseTo(sx(v, "C"));
+      expect(r.supplyEnd).toBeLessThan(r.fullSupply);
+      expect(r.supplies).toEqual([r.supplyEnd]);
+      expect(r.returns).toHaveLength(1);
+      expect(r.returnStart).toBeCloseTo(r.returns[0]);
+      expect(r.returnStart).toBeLessThan(r.fullReturn);
+    });
+
+    it("ends at the middle one where only it is open: the headers pass the first, which stays still", () => {
+      const v = drawn(open("B"), THREE);
+      const r = reach(v);
+      expect(r.supplyEnd).toBeCloseTo(sx(v, "B"));
+      expect(r.supplyEnd).toBeGreaterThan(sx(v, "A"));
+      expect(r.supplyEnd).toBeLessThan(r.fullSupply);
+      expect(r.supplies).toEqual([r.supplyEnd]);
+      expect(r.returnStart).toBeLessThan(r.fullReturn);
+    });
+
+    it("runs to the last one where only it is open, passing the closed ones, which stay still", () => {
+      const v = drawn(open("C"), THREE);
+      const r = reach(v);
+      expect(r.supplyEnd).toBeCloseTo(sx(v, "C"));
+      expect(r.supplyEnd).toBeCloseTo(r.fullSupply);
+      expect(r.returnStart).toBeCloseTo(r.fullReturn);
+      expect(r.supplies).toEqual([sx(v, "C")]);
+      expect(r.returns).toHaveLength(1);
+    });
+
+    it("runs to the last where the first and the last are open, the middle one still", () => {
+      const v = drawn(open("A", "C"), THREE);
+      const r = reach(v);
+      expect(r.supplyEnd).toBeCloseTo(sx(v, "C"));
+      expect(r.supplies).toHaveLength(2);
+      expect(r.supplies[0]).toBeCloseTo(sx(v, "A"));
+      expect(r.supplies[1]).toBeCloseTo(sx(v, "C"));
+      expect(r.returns).toHaveLength(2);
+    });
+
+    it("runs to the last where all are open, and ends at the middle where the first two are", () => {
+      const all = reach(drawn(open("A", "B", "C"), THREE));
+      expect(all.supplies).toHaveLength(3);
+      expect(all.supplyEnd).toBeCloseTo(all.fullSupply);
+      const v = drawn(open("A", "B"), THREE);
+      expect(reach(v).supplyEnd).toBeCloseTo(sx(v, "B"));
+    });
+
+    it("draws no dashes where none is open and all are known closed; to the last where one is not known", () => {
+      expect(drawn(open(), THREE).paths.flow).toBe("");
+      const v = drawn({ ...NONE, controlAttributes: { unknown_zones: ["climate.a"] } }, THREE);
+      const r = reach(v);
+      expect(r.supplyEnd).toBeCloseTo(sx(v, "C"));
+      expect(r.supplies).toEqual([]);
+      expect(r.returns).toEqual([]);
+    });
+
+    it("is the same on the unheated water: waiting or idle with the pump on", () => {
+      for (const out of [{ flame: "off", ch: "off", call: "on" }, OUT] as Partial<W45>[]) {
+        const v = drawn({ ...open("B"), ...out }, THREE);
+        expect(reach(v).supplyEnd, JSON.stringify(out)).toBeCloseTo(sx(v, "B"));
+        expect(heatedPaths(v), JSON.stringify(out)).toBe("");
+      }
+    });
+
+    it("ends at the circuit behind a mixer or a thermostatic valve (its own pump) as at a direct one", () => {
+      // TANK: A is straight from the boiler, B an underfloor loop behind a thermostatic valve.
+      const onlyA = drawn(open("A"), VT_TANK);
+      expect(reach(onlyA).supplyEnd).toBeCloseTo(supplyOf(onlyA, "A"));
+      expect(reach(onlyA).supplyEnd).toBeLessThan(reach(onlyA).fullSupply);
+      const onlyB = drawn({ ...NONE, calling: rooms(["B"], ["climate.c"]) }, VT_TANK);
+      expect(reach(onlyB).supplyEnd).toBeCloseTo(supplyOf(onlyB, "B"));
+      expect(reach(onlyB).supplyEnd).toBeCloseTo(reach(onlyB).fullSupply);
+      expect(reach(onlyB).supplies).toEqual([supplyOf(onlyB, "B")]);
+    });
+
+    it("ends at a circuit that feeds both kinds as at the others", () => {
+      const BOTH: Installation = withHelper({
+        ...TANK,
+        circuits: [
+          circuit("A", "unmixed_shared", [["climate.a", "radiator"]]),
+          circuit("main", "unmixed_shared", [["climate.f", "underfloor"], ["climate.d", "radiator"]]),
+        ],
+      });
+      const first = drawn({ ...NONE, calling: rooms(["A"], ["climate.a"]) }, BOTH);
+      expect(reach(first).supplyEnd).toBeCloseTo(supplyOf(first, "A"));
+      expect(reach(first).supplyEnd).toBeLessThan(reach(first).fullSupply);
+      const last = drawn({ ...NONE, calling: rooms(["main"], ["climate.f", "climate.d"]) }, BOTH);
+      expect(reach(last).supplyEnd).toBeCloseTo(supplyOf(last, "main"));
+      expect(reach(last).supplyEnd).toBeCloseTo(reach(last).fullSupply);
+      expect(reach(last).supplies).toEqual([supplyOf(last, "main")]);
+      expect(reach(last).returns).toHaveLength(1);
+      // Both closed: nothing at all.
+      expect(drawn(NONE, BOTH).paths.flow).toBe("");
+    });
+
+    it("draws one circuit's headers to it where it is open, and nothing where it is closed", () => {
+      const ONE: Installation = withHelper({ ...TANK, circuits: [circuit("A", "unmixed_shared", [["climate.a", "radiator"]])] });
+      const open1 = drawn({ ...NONE, calling: rooms(["A"], ["climate.a"]) }, ONE);
+      expect(reach(open1).supplyEnd).toBeCloseTo(supplyOf(open1, "A"));
+      expect(reach(open1).supplyEnd).toBeCloseTo(reach(open1).fullSupply);
+      expect(drawn(NONE, ONE).paths.flow).toBe("");
+    });
+
+    it("ends alike with a combi and with a boiler without hot water", () => {
+      for (const boiler of [
+        { type: "combi", dhw: "combi", condensing: true },
+        { type: "single", dhw: "none", condensing: true },
+      ]) {
+        const installation = { ...THREE, boiler } as Installation;
+        const v = drawn(open("A"), installation);
+        expect(reach(v).supplyEnd, boiler.type).toBeCloseTo(sx(v, "A"));
+        expect(reach(v).supplyEnd, boiler.type).toBeLessThan(reach(v).fullSupply);
+        expect(drawn(open(), installation).paths.flow, boiler.type).toBe("");
+        expect(pumpGreen(drawn(open(), installation)), boiler.type).toBe(true);
+      }
+    });
+
+    it("draws a circuit named that does not exist, named twice, or out of order, as the circuits that do", () => {
+      const ghost = drawn({ ...NONE, calling: rooms(["ghost", "ghost"], []) }, THREE);
+      expect(ghost.paths.flow).toBe("");
+      const reordered = drawn({ ...NONE, calling: rooms(["C", "A", "A"], ["climate.a", "climate.c"]) }, THREE);
+      expect(reach(reordered).supplies).toHaveLength(2);
+      expect(reach(reordered).supplyEnd).toBeCloseTo(supplyOf(reordered, "C"));
+    });
+
+    it("draws an installation without circuits without failing", () => {
+      const none = withHelper({ ...TANK, circuits: [] });
+      for (const world of [NONE, { ...NONE, calling: null }, A_CALLS]) {
+        expect(() => drawn(world, none)).not.toThrow();
+        const v = drawn(world, none);
+        expect(allText(v)).not.toMatch(NEVER);
+      }
+    });
+  });
+
+  describe("M2, M3: ports and the pump's mark", () => {
+    it("draws no port of the three-way valve green where every circuit is known closed, also with a bypass or low-loss header ticked", () => {
+      // The page does not read these settings (the plugin keeps `bypass` in its boiler settings,
+      // and the page's installation need not carry it): they must change nothing here.
+      for (const extra of [{}, { bypass: true }, { low_loss_header: true }, { hydraulic_separator: true }] as Record<string, unknown>[]) {
+        const v = drawn(NONE, { ...VT_TANK, boiler: { ...VT_TANK.boiler, ...extra } } as Installation);
+        expect(ports(v), JSON.stringify(extra)).toEqual(NO_PORT);
+        expect(v.paths.flow, JSON.stringify(extra)).toBe("");
+        expect(pumpGreen(v), JSON.stringify(extra)).toBe(true);
+      }
+    });
+
+    it("keeps the boiler's pump green with a signal on, whatever else", () => {
+      for (const world of [NONE, A_CALLS, { ...NONE, ...OUT }, { ...NONE, calling: null }, { ...NONE, flame: "unavailable" }]) {
+        expect(pumpGreen(drawn({ ...world, pump: "on" })), JSON.stringify(world)).toBe(true);
+      }
+    });
+
+    it("no pump signal picked, burning, every circuit closed: no dashes, no port green, the pump still green", () => {
+      const { pump_running: _pump, ...withoutPump } = SIGNALS;
+      const noPump = withHelper({ ...TANK, signals: withoutPump });
+      const v = drawn(NONE, noPump);
+      expect(v.paths.flow).toBe("");
+      expect(ports(v)).toEqual(NO_PORT);
+      expect(pumpGreen(v)).toBe(true);
+      expect(boilerWords(v)).toBe(BURNING_NO_CALL);
+      // With a room open it moves as in W35, to that circuit.
+      const open = drawn({ ...NONE, calling: rooms(["A"], ["climate.a"]) }, noPump);
+      expect(reach(open).supplyEnd).toBeCloseTo(supplyOf(open, "A"));
+      expect(ports(open).right).toBe(true);
+      expect(pumpGreen(open)).toBe(true);
+      // Burning for hot water: the pump's mark is green, the loop moves.
+      const hot = drawn({ ...NONE, dhw: "on" }, noPump);
+      expect(pumpGreen(hot)).toBe(true);
+      expect(hot.paths.flow).toContain(hot.paths.coilOn);
+      // The burner out: grey, and the words "idle", never the pump's.
+      const out = drawn({ ...NONE, ...OUT }, noPump);
+      expect(pumpGreen(out)).toBe(false);
+      expect(boilerWords(out)).toBe("idle");
+    });
+
+    it("keeps a combi's tap and the tank's loop as before with every room state", () => {
+      const COMBI_VT = withHelper(COMBI);
+      for (const world of [NONE, A_CALLS, { ...NONE, calling: null }]) {
+        const hot = drawn({ ...world, flame: "on", dhw: "on", ch: "off" }, COMBI_VT);
+        expect(hot.paths.flow).toContain("M60 300H30");
+        expect(hot.paths.flow).not.toMatch(HEADERS_MOVE);
+        expect(pumpGreen(hot)).toBe(true);
+        expect(boilerWords(hot)).toBe("burning · hot water");
+      }
+    });
+  });
+
+  describe("a past moment", () => {
+    it("never says no room calls, nor the pump's words from today's states; the recorded circuits decide the dashes", () => {
+      // As the recorder keeps them: no unknown_zones, no VT helper's state.
+      const recorded: W45 = { ...HEATING, pump: "on", call: "off", calling: rooms([]) };
+      const v = drawn(recorded, VT_TANK, "en", true);
+      expect(boilerWords(v)).toBe("burning · heating");
+      expect(v.paths.flow).toBe("");
+      expect(pumpGreen(v)).toBe(true);
+      // Today's attributes in the entity of a past moment: the words are still not said.
+      const today = drawn({ ...NONE }, VT_TANK, "en", true);
+      expect(boilerWords(today)).toBe("burning · heating");
+      expect(today.paths.flow).toBe("");
+      const open = drawn({ ...recorded, calling: rooms(["A"]) }, VT_TANK, "en", true);
+      expect(reach(open).supplyEnd).toBeCloseTo(supplyOf(open, "A"));
+    });
+  });
+
+  describe("negative: the words 'no room calls' and 'the pump runs' are never said on wrong or missing input", () => {
+    const burningNoCall = (v: Schematic) => allText(v).includes(BURNING_NO_CALL);
+    const idlePump = (v: Schematic) => allText(v).includes(IDLE_PUMP);
+
+    it("never says 'no room calls' where VT's helper is on, unavailable, unknown, any other word, missing or not picked", () => {
+      for (const helper of ["on", "unavailable", "unknown", "maybe", "OFF", "", "0", null]) {
+        const v = drawn({ ...NONE, helper });
+        expect(burningNoCall(v), String(helper)).toBe(false);
+        expect(allText(v), String(helper)).not.toMatch(NEVER);
+      }
+      for (const picked of [undefined, null, "", 3]) {
+        const installation = { ...TANK, ...(picked === undefined ? {} : { heat_demand: picked }) } as unknown as Installation;
+        expect(burningNoCall(drawn(NONE, installation)), String(picked)).toBe(false);
+      }
+    });
+
+    it("never says it where Calling for heat is missing, no number, negative or above 0, or the lists are not empty lists", () => {
+      const lists = (circuits: unknown, zones: unknown) => ({ state: "0", circuits, zones });
+      for (const calling of [
+        null, { state: "unknown" }, { state: "unavailable" }, { state: "" }, { state: "NaN" }, { state: "abc" },
+        { state: "-1", circuits: [], zones: [] }, { state: "1", circuits: [], zones: [] }, { state: "2", circuits: ["A"], zones: ["climate.a"] },
+        lists(["A"], []), lists([], ["climate.a"]), lists(undefined, []), lists([], undefined), lists("A", []), lists([], "x"),
+        lists(null, []), lists({}, []), lists([], {}), lists(0, 0),
+      ] as unknown[]) {
+        const v = drawn({ ...NONE, calling: calling as never });
+        expect(burningNoCall(v), JSON.stringify(calling)).toBe(false);
+        expect(allText(v), JSON.stringify(calling)).not.toMatch(NEVER);
+      }
+    });
+
+    it("never says it where unknown_zones holds a room, is missing, null, a string or an object, or Control state is missing or unavailable", () => {
+      for (const value of [["climate.a"], undefined, null, "climate.a", { a: 1 }, 0, true]) {
+        const attributes = value === undefined ? {} : { unknown_zones: value };
+        expect(burningNoCall(drawn({ ...NONE, controlAttributes: attributes })), JSON.stringify(value)).toBe(false);
+      }
+      expect(burningNoCall(drawn({ ...NONE, control: null }))).toBe(false);
+      expect(burningNoCall(drawn({ ...NONE, control: "unavailable" }))).toBe(false);
+    });
+
+    it("keeps the dashes where a list K needs is missing or no list: no circuit is known closed", () => {
+      for (const circuits of [undefined, "A", null, { A: true }, 7]) {
+        const calling = { state: "0", zones: [], ...(circuits === undefined ? {} : { circuits }) };
+        const v = drawn({ ...NONE, calling });
+        expect(reach(v).supplyEnd, JSON.stringify(circuits)).toBeCloseTo(reach(v).fullSupply);
+      }
+      for (const value of [undefined, null, "climate.a", { a: 1 }, 0]) {
+        const attributes = value === undefined ? {} : { unknown_zones: value };
+        const v = drawn({ ...NONE, controlAttributes: attributes });
+        expect(reach(v).supplyEnd, JSON.stringify(value)).toBeCloseTo(reach(v).fullSupply);
+      }
+      expect(reach(drawn({ ...NONE, control: null })).supplyEnd).toBeCloseTo(reach(drawn({ ...NONE, control: null })).fullSupply);
+    });
+
+    it("never says 'the pump runs' where the pump signal is off, not picked, unavailable, unknown, stale or shared", () => {
+      const { pump_running: _pump, ...withoutPump } = SIGNALS;
+      for (const pump of ["off", "unavailable", "unknown", "", "ON", null]) {
+        for (const world of [NONE, A_CALLS]) expect(idlePump(drawn({ ...world, ...OUT, pump })), String(pump)).toBe(false);
+      }
+      expect(idlePump(drawn({ ...NONE, ...OUT }, withHelper({ ...TANK, signals: withoutPump })))).toBe(false);
+      expect(idlePump(drawn({ ...NONE, ...OUT, problems: { pump_running: "stale" } }))).toBe(false);
+      const shared = withHelper({ ...TANK, signals: { ...SIGNALS, ch_active: SIGNALS.pump_running } });
+      expect(idlePump(drawn({ ...NONE, ...OUT }, shared))).toBe(false);
+    });
+
+    it("never says 'the pump runs' while the burner burns, is called, heats hot water or is not seen", () => {
+      for (const world of [
+        NONE, { ...NONE, flame: "off", call: "on" }, { ...NONE, flame: "on", dhw: "on" }, { ...NONE, flame: "off", dhw: "on" },
+        { ...NONE, flame: "unavailable" }, { ...NONE, flame: "on", dhw: "off", ch: "off" },
+      ] as W45[]) {
+        expect(idlePump(drawn(world)), JSON.stringify(world)).toBe(false);
+      }
+    });
+
+    it("draws and says everything without a raw key, NaN or undefined, in both languages, with junk in every new input", () => {
+      const junk: W45[] = [
+        { ...NONE, helper: "garbage", controlAttributes: { unknown_zones: { x: NaN } } },
+        { ...NONE, calling: { state: "0", circuits: [null, 3, {}], zones: [undefined] } as never },
+        { ...NONE, controlAttributes: { unknown_zones: [null, 7, {}] } },
+        { ...NONE, controlAttributes: { unknown_zones: [], mixing_circuits: "x" } },
+        { ...NONE, ...OUT, pump: "on", calling: { state: "NaN" } },
+      ];
+      for (const language of ["en", "pl"]) {
+        for (const world of junk) {
+          const v = drawn(world, VT_TANK, language);
+          expect(allText(v), JSON.stringify(world)).not.toMatch(NEVER);
+        }
+      }
+    });
+  });
+
+  describe("the card sends nothing", () => {
+    it("calls no service and asks for nothing in the new states", async () => {
+      for (const world of [NONE, { ...NONE, ...OUT }, A_CALLS, { ...NONE, calling: null }]) {
+        const callService = vi.fn(() => {
+          throw new Error("the page must send nothing");
+        });
+        const callWS = vi.fn(() => {
+          throw new Error("the page must ask for nothing here");
+        });
+        const hass = {
+          language: "en",
+          locale: { language: "en" },
+          states: Object.fromEntries(statesW45(world).map((s) => [s.entity_id, s])),
+          callService,
+          callWS,
+        } as unknown as HomeAssistant;
+        const element = new SmartBoilerSchematic() as SmartBoilerSchematic & { updateComplete: Promise<boolean> };
+        element.hass = hass;
+        element.installation = VT_TANK;
+        document.body.append(element);
+        await element.updateComplete;
+        expect(callService).not.toHaveBeenCalled();
+        expect(callWS).not.toHaveBeenCalled();
+        const aria = element.shadowRoot?.querySelector(".drawing")?.getAttribute("aria-label") ?? "";
+        expect(aria).not.toMatch(NEVER);
+      }
+    });
+  });
+
+  describe("the legend's no-pump text (The texts)", () => {
+    it("says the water is drawn into the circuits where a room is open, or for hot water, in both languages", () => {
+      const en = text("schematic.legend_no_pump");
+      const relay = text("schematic.legend_no_pump_relay");
+      for (const own of [en, relay]) {
+        expect(own).toContain(
+          "No pump signal: while the burner burns, water is drawn into the circuits where a room is open, or for hot water, if the page knows what it heats",
+        );
+        expect(own).not.toContain("water is drawn moving while the burner burns");
+      }
+      expect(en).toContain("; with a pump signal, after a burn too.");
+      expect(en).toContain("Pick one in Settings → Heating and circuits → Pump running (Advanced settings).");
+      expect(relay).toContain("For a relay, Advanced settings offer Pump running once you read the boiler through another integration.");
+      const pl = text("schematic.legend_no_pump", "pl");
+      const plRelay = text("schematic.legend_no_pump_relay", "pl");
+      for (const own of [pl, plRelay]) {
+        expect(own).toContain("Brak sygnału pompy: gdy palnik pali, woda płynie na rysunku do obiegów, w których pokój jest otwarty, albo na ciepłą wodę, jeśli strona wie, co grzeje");
+        expect(own).not.toContain("woda płynie na rysunku, gdy palnik pali");
+      }
+      expect(pl).toContain("; z sygnałem pompy także po paleniu.");
+      expect(pl).toContain("Wybierz go w Ustawieniach → Ogrzewanie i obiegi → Pompa pracuje (Ustawienia zaawansowane).");
+    });
+
+    it("has the two new boiler texts in both languages, plain and not the key", () => {
+      expect(text("schematic.burning_no_call")).toBe(BURNING_NO_CALL);
+      expect(text("schematic.idle_pump")).toBe(IDLE_PUMP);
+      expect(text("schematic.burning_no_call", "pl")).toBe("pali · żaden pokój nie woła");
+      expect(text("schematic.idle_pump", "pl")).toBe("stoi · pompa pracuje");
+    });
   });
 });
