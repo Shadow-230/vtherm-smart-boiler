@@ -336,7 +336,7 @@ export function boilerNow(inputs: LiveInputs, live: boolean): BoilerNow {
   const split = (room: Room) => (listed.get(room.id) ?? 0) > 1;
 
   // I28.5: a mixing valve the plugin closed for safety lets no water into its circuit — unless it
-  // does not close.
+  // does not close, or its controller takes no value low enough to close it (`no_value`, W41).
   const drives = mixingNow(inputs.states[idOf(entities, "control_state") ?? ""]);
 
   function roomsOf(info: CircuitInfo): Rooms {
@@ -358,7 +358,7 @@ export function boilerNow(inputs: LiveInputs, live: boolean): BoilerNow {
     if (isMixing(info)) {
       const now = mixingFor(drives, info.id);
       const closed = now != null && (now.state === "safety" || now.safety != null);
-      safetyClosed = closed && !now.notClosing;
+      safetyClosed = closed && !now.notClosing && now.state !== "no_value";
     }
     // Rooms not known: every circuit not known, whatever the safety close says.
     if (!roomsKnown) return result("unknown", null, safetyClosed);
