@@ -12,6 +12,7 @@ Status: current.
 | Code | What | State | Waits for | Plan |
 |---|---|---|---|---|
 | DC | The documentation brought in line with the code and with itself; this board | DC0 to DC4 built; left: the plans' rename (DC3.7) and the documents' test (DC5) | — (W37, which DC3.7 and DC5 waited for, is done since 2026-12-20) | [`plan-docs-corrections.md`](plans/plan-docs-corrections.md) |
+| W39 | The test Home Assistant deployed, and J4 run, from the code on GitHub, never from a local copy | Built: the deploy takes `qas` from GitHub and checks VT and SmartPI first; J4's runner checks the deployed commit | The owner's word to deploy each test instance again (🔒 W39.9); until then J4 does not run there | [`plan-deploy-from-github.md`](plans/plan-deploy-from-github.md) |
 
 ## To do
 
@@ -186,13 +187,15 @@ until 2026-12-15). CI fetches VT and SmartPI on
 GitHub's servers by the commits of their releases, so the real-VT tests run on every change
 (`docs/en/development/plans/plan-0.2.2.md`, decision 14). The early warnings run the newest
 releases out: when one fails on a new release, the pins move to it, with the tests that the new
-release changes. The same versions go to the test HA.
+release changes. The same versions go to the test HA: the deploy checks that VT and SmartPI are the
+tests' pins and stops where a newer release is out, for the owner to decide
+(`docs/en/testing/test-environment.md`, §3).
 
 The tests run in stages. On a working branch no test starts before its pull request is opened;
 until then the tests are run by hand, where the change can reach them. The pull request into
 `qas` runs the full set once, on the tree to be merged. The pull request from `qas` into `main`
 confirms that code instead of testing it again, where the code and its packages are the same.
-The test HA takes `qas`, on the owner's word.
+The test HA takes the newest `qas` from GitHub, never a local copy, on the owner's word.
 
 Every place data enters the plugin has negative tests (the owner, 2026-12-05/06;
 `docs/en/development/plans/plan-0.2-i19.md`). The places are the device files, the forms, the
@@ -206,9 +209,9 @@ The Smart Boiler page and the plugin's parts in the VTherm Dashboard have tests 
 `frontend/` (`docs/en/development/plans/plan-dashboard-ui.md`, "The automated tests"):
 
 - unit tests (`npm test`, vitest), among them each part the dashboard shows, mounted the way the
-  dashboard 0.3.1 mounts it, with all it passes (T1);
+  dashboard 0.4.0 mounts it, with all it passes (T1);
 - browser tests (`npm run e2e`, Playwright, headless Chromium): the Smart Boiler page's views (T3)
-  and the plugin in the real VTherm Dashboard 0.3.1 — its released frontend, fetched by
+  and the plugin in the real VTherm Dashboard 0.4.0 — its released frontend, fetched by
   `scripts/bootstrap_dashboard.sh` and checked against its SHA-256 — with a stand-in Home
   Assistant whose data come from the plugin's own commands (T2). Each view at 1280 and 390 px:
   nothing the dashboard cannot show, no error, layout checks (cards of a row as tall as each other,

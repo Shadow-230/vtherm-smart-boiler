@@ -122,7 +122,7 @@ tools/                                    recorder history importer for offline 
 devenv/                                   the test HA (Docker compose) for acceptance scenarios
 scripts/                                  helper scripts
 ├── env.sh                                runs a command with its tools and caches inside the project
-├── deploy_test.sh                        deploys the plugin, VT, SmartPI and the simulator to the test HA
+├── deploy_test.sh                        deploys the newest `qas` from GitHub, with the vendored VT and SmartPI, to the test HA
 ├── bootstrap_node.sh                     puts Node.js into .tools/ to build the page
 ├── bootstrap_browser.sh                  puts a headless Chromium into .tools/ for the page's screenshots
 ├── bootstrap_dashboard.sh                puts the VTherm Dashboard's released frontend into .tools/
@@ -1252,10 +1252,10 @@ The browser tests, in `frontend/` after the build, check the layout in that Chro
 two lines, cards side by side are equally tall, the schematic stays within its height. They check
 the checks first, on a page of defects made on purpose. `../scripts/env.sh npm run e2e:page` (T3)
 runs them on the Smart Boiler page's views, on the same sample data. `../scripts/env.sh npm run
-e2e:dashboard` (T2) runs them in the real VTherm Dashboard: its released frontend (0.3.1) on the
+e2e:dashboard` (T2) runs them in the real VTherm Dashboard: its released frontend (0.4.0) on the
 same sample, with a stand-in for Home Assistant (`frontend/e2e/harness/`); it also fails on a part
 the dashboard could not show and on any error in the page. `scripts/env.sh
-scripts/bootstrap_dashboard.sh` puts that release into `.tools/vtherm_dashboard/0.3.1/`, checked
+scripts/bootstrap_dashboard.sh` puts that release into `.tools/vtherm_dashboard/0.4.0/`, checked
 against its published SHA-256. `npm run e2e` runs both. Screenshots go to `.tmp/screenshots/page/`
 and `.tmp/screenshots/dashboard/`. Without Chromium or the dashboard a test says so and is skipped;
 with `E2E_REQUIRED=1`, as in CI, it fails instead. The stand-in cannot draw Home Assistant's own

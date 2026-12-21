@@ -12,6 +12,7 @@ Status: aktualny.
 | Kod | Co | Stan | Czeka na | Plan |
 |---|---|---|---|---|
 | DC | Dokumentacja zgodna z kodem i sama ze sobą; ta tablica | DC0 do DC4 zbudowane; zostały: zmiana nazw planów (DC3.7) i test dokumentów (DC5) | — (W37, na które czekały DC3.7 i DC5, jest zrobione od 2026-12-20) | [`plan-docs-corrections.md`](../../en/development/plans/plan-docs-corrections.md) |
+| W39 | Testowy Home Assistant wdrażany, a J4 uruchamiane, z kodu na GitHubie, nigdy z kopii lokalnej | Zbudowane: wdrożenie bierze `qas` z GitHuba i najpierw sprawdza VT i SmartPI; program J4 sprawdza wdrożony commit | Słowo właściciela, by wdrożyć jeszcze raz każdą instancję testową (🔒 W39.9); do tego czasu J4 tam nie działa | [`plan-deploy-from-github.md`](../../en/development/plans/plan-deploy-from-github.md) |
 
 ## Do zrobienia
 
@@ -189,13 +190,15 @@ Testy działają na najnowszych wydanych wersjach VT, SmartPI i `vtherm_api` (re
 serwerach GitHub po commitach ich wydań, więc testy z prawdziwym VT działają przy każdej zmianie
 (`docs/en/development/plans/plan-0.2.2.md`, decyzja 14). Wczesne ostrzeżenia sprawdzają najnowsze
 wydania: gdy któreś nie przejdzie na nowym wydaniu, wersje przechodzą na nie razem z testami, które
-nowe wydanie zmienia. Te same wersje trafiają na testowy HA.
+nowe wydanie zmienia. Te same wersje trafiają na testowy HA: wdrożenie sprawdza, że VT i SmartPI to
+przypięcia z testów, i zatrzymuje się, gdy wyszło nowsze wydanie, by zdecydował właściciel
+(`docs/pl/testing/test-environment.md`, §3).
 
 Testy idą etapami. Na gałęzi roboczej żaden test nie rusza, zanim otworzy się jej pull request;
 do tego czasu testy uruchamia się ręcznie, tam gdzie sięga zmiana. Pull request do `qas`
 uruchamia pełny zestaw raz, na drzewie, które ma być scalone. Pull request z `qas` do `main`
 potwierdza ten kod zamiast testować go jeszcze raz, gdy kod i jego pakiety są te same. Testowy
-HA bierze `qas`, na słowo właściciela.
+HA bierze najnowszy `qas` z GitHuba, nigdy lokalną kopię, na słowo właściciela.
 
 Każde miejsce, którym dane wchodzą do wtyczki, ma testy negatywne (właściciel, 2026-12-05/06;
 `docs/en/development/plans/plan-0.2-i19.md`). Te miejsca to pliki urządzeń, formularze, zapisane
@@ -209,9 +212,9 @@ Strona Smart Boiler i części wtyczki w VTherm Dashboard mają własne testy, w
 (`docs/en/development/plans/plan-dashboard-ui.md`, „The automated tests”):
 
 - testy jednostkowe (`npm test`, vitest), wśród nich każda część, którą pokazuje panel, osadzona
-  tak, jak osadza ją panel 0.3.1, ze wszystkim, co przekazuje (T1);
+  tak, jak osadza ją panel 0.4.0, ze wszystkim, co przekazuje (T1);
 - testy w przeglądarce (`npm run e2e`, Playwright, Chromium bez okna): widoki strony Smart Boiler
-  (T3) i wtyczka w prawdziwym VTherm Dashboard 0.3.1 — jego wydanym frontendzie, pobranym przez
+  (T3) i wtyczka w prawdziwym VTherm Dashboard 0.4.0 — jego wydanym frontendzie, pobranym przez
   `scripts/bootstrap_dashboard.sh` i sprawdzonym jego SHA-256 — z zastępczym Home Assistantem,
   którego dane pochodzą z własnych poleceń wtyczki (T2). Każdy widok przy 1280 i 390 px: nic, czego
   panel nie umie pokazać, żadnego błędu, sprawdzenie układu (karty w wierszu równej wysokości, nic

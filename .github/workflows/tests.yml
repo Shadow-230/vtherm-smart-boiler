@@ -38,8 +38,9 @@
 # The Boiler page (docs/en/development/plans/plan-0.2-i10.md) has its own job — its tests, its
 # types, and the built files beside the plugin exactly as its source builds them — which the
 # required job waits for; and so has the page in a browser (plan-dashboard-ui.md, U7): the Boiler
-# page's views (T3) and the plugin in the real VTherm Dashboard 0.3.1 (T2), fetched on GitHub's
-# servers by its SHA-256, in headless Chromium, the screenshots kept with the run.
+# page's views (T3) and the plugin in the real VTherm Dashboard (T2) — the release
+# scripts/bootstrap_dashboard.sh names, fetched on GitHub's servers by its SHA-256 —, in headless
+# Chromium, the screenshots kept with the run.
 name: Tests
 
 on:

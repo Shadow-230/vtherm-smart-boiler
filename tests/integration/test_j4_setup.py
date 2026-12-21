@@ -20,6 +20,7 @@ import yaml
 from homeassistant.core import HomeAssistant
 from homeassistant.setup import async_setup_component
 
+from .j4_inprocess import forget_runner_modules
 from .test_j4_page import OverWebSocket
 from .test_websocket import connect
 
@@ -37,12 +38,12 @@ CONFIG = {
 
 @pytest.fixture
 def setup_script(monkeypatch: pytest.MonkeyPatch) -> Iterator[Any]:
-    """The script, loaded from ``devenv/j4`` with its pure siblings; sys.modules as it was after."""
+    """The script, loaded from ``devenv/j4`` with its pure siblings; the runner's modules gone
+    from sys.modules after, the plugin's kept (``forget_runner_modules``)."""
     monkeypatch.syspath_prepend(str(DEVENV / "j4"))
     before = set(sys.modules)
     yield importlib.import_module("setup_instance")
-    for name in set(sys.modules) - before:
-        del sys.modules[name]
+    forget_runner_modules(before)
 
 
 async def _rest(hass: HomeAssistant, hass_client: Any) -> Any:

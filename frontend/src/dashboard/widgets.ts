@@ -4,9 +4,11 @@
 // the last 24 h after it (plan-dashboard-boiler-now.md: one card for the boiler now and the
 // installation, the owner, 2026-12-07). Each takes the whole width and is as tall as what it holds (plan-dashboard-ui.md,
 // U5): no half-empty row beside VT's two-column power widget, no blank space at a widget's
-// bottom. Each shows only while the plugin runs (decision 8: no setting hides them). The host
-// draws the card around each, and each keeps its own inner spacing inside it, as the dashboard's
-// own tiles do; the elements are the page's module's (`dashboard-widgets.ts`).
+// bottom. From the dashboard 0.4.0 a widget is at least one row of its grid high, 120 px: only a
+// card that holds less than that gets the rest as blank space. Each shows only while the plugin
+// runs (decision 8: no setting hides them). The host draws the card around each, and each keeps
+// its own inner spacing inside it, as the dashboard's own tiles do; the elements are the page's
+// module's (`dashboard-widgets.ts`).
 import type { Contributions, GlobalWidgetProps } from "@vtherm/dashboard-sdk";
 import { ALARMS_WIDGET_TAG, BOILER_NOW_WIDGET_TAG, DAY_WIDGET_TAG, PLUGIN_ID } from "./tags";
 
