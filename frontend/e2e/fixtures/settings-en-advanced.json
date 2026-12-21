@@ -504,7 +504,7 @@
                 "required": false,
                 "optional": true,
                 "label": "Pump running",
-                "helper": "On while the heating pump runs, where the boiler reports it (many do not). Turns on the low-flow warning. Without it, while the burner burns, water is drawn into the circuits where a room is open, or for hot water, if the page knows what it heats; with it, also after a burn, none while off."
+                "helper": "On while the heating pump runs, where the boiler reports it (many do not). Turns on the low-flow warning. Without it, water is drawn only while the burner burns, to circuits with a room open or to hot water; with it, after a burn too."
               },
               {
                 "selector": {

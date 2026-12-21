@@ -105,6 +105,9 @@ The reasons the Heat call may give (`core/boiler_call.py:25-35`, their order `:6
   where the rooms are known, it is not open, `calling_circuits` is a list that does not name it, and
   no room on it is in `unknown_zones`. Where `unknown_zones` cannot be read now, only a safety close
   is known. For a past moment, which does not hold that list, the recorded circuits decide.
+  Where a room named as calling, or now as not known, is on no circuit of the page, only a safety
+  close is known: that room may send water where the page cannot tell (added after the code's
+  critique: a room added while the page stays open, or one assigned to no circuit).
 - **M1.** The water moves on the heating side where `movesOn` says so. It is drawn moving into each
   open circuit as today. The headers' dashes run from the boiler to the supply of the last circuit
   drawn moving, and back from that circuit's return.
@@ -172,6 +175,13 @@ New and changed in the page's `frontend/translations/en.json` and `pl.json` of t
 paleniu.”), and both keep where to pick the signal. The **Pump running** field's description
 (`translations/en.json:91, 648`, the same lines of `pl.json`) says the same in place of "water is
 drawn moving while the burner burns".
+
+*As built, both shorter.* The two legend lines above made the widget's drawing wider than the 540 px
+it may take, and the field's description ran past the 240 characters a description may have. They now
+begin "No pump signal: water moves only while the burner burns, to circuits with an open room or to
+hot water, if the page knows which." („Brak sygnału pompy: woda płynie tylko, gdy palnik pali: do
+obiegów z otwartym pokojem lub na c.w.u., jeśli wiadomo, dokąd.”); the field says the same in one
+sentence.
 
 **The three reasons get no new key.** The plugin has their texts, under `call_reason` of the Heat
 call (`translations/en.json:1893-1903`): "Rooms call, VT's central boiler does not", "VT's central
