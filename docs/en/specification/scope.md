@@ -924,8 +924,8 @@ How control decides (principle 12):
 - **The holds light no burner where the flame is known** (I26.1, the owner's decision of
   2026-12-09): VT's "off" is held, and VT's activation delay held through, only while heat
   flows — the flame burning without hot water (S-24). The flame off, or hot water on, at VT's
-  "off" or at the step VT's wait is seen: nothing is held, VT's decision applies at once. The flame going out, or hot water
-  starting, during a hold ends it at that step. The flame not known (no signal picked,
+  "off" or at the step VT's wait is seen: nothing is held, VT's decision applies at once. The
+  flame going out, or hot water starting, during a hold ends it at that step. The flame not known (no signal picked,
   unavailable, stale past its age limit): both holds work by time — VT's "off" for the hold in
   force (120 s by default), the hold through VT's delay for VT's delay and 30 s, at most 630 s —,
   and only the relay path goes on then, so on a relay a hold may light the burner again

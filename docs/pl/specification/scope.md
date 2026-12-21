@@ -345,10 +345,10 @@ To, co wtyczka może zrobić, zależy od tego, co integracja potrafi zapisać:
     minuty), a zwolnienie nie jest potwierdzone, kocioł zostaje na najniższej temperaturze wody:
     alarm włącza się od razu, a zwolnienie jest ponawiane co minutę, aż zostanie potwierdzone.
   - Cel, który po oddaniu sterowania przejmuje inny sterownik, liczy się jako oddany, bez
-    ponawiania: nastawa — gdy stała, obca wartość utrzymuje się przez 2 ponowienia (3, gdy nie wiadomo, czy
-    pracuje c.w.u.; nic nie jest oceniane w czasie poboru c.w.u. ani przez 2 min po nim),
-    liczone dopiero wtedy, gdy zapis oddania sterowania wykonany przez wtyczkę do tego celu dotarł w tej
-    zaległości, i nie wtedy, gdy ślad awarii jego urządzenia albo restartu, widziany od tego zapisu,
+    ponawiania: nastawa — gdy stała, obca wartość utrzymuje się przez 2 ponowienia (3, gdy nie
+    wiadomo, czy pracuje c.w.u.; nic nie jest oceniane w czasie poboru c.w.u. ani przez 2 min po
+    nim), liczone dopiero wtedy, gdy zapis oddania sterowania wykonany przez wtyczkę do tego celu
+    dotarł w tej zaległości, i nie wtedy, gdy ślad awarii jego urządzenia albo restartu, widziany od tego zapisu,
     mówi, że urządzenie ją straciło (trzymany master, który restartuje się podczas oddania
     sterowania, wraca ze swoją własną wartością startową: F7 z J4); cel dwuwartościowy (włącznik
     grzania, przełącznik sterowania zewnętrznego, przekaźnik po oddaniu innym niż ustąpienie,
@@ -420,8 +420,8 @@ To, co wtyczka może zrobić, zależy od tego, co integracja potrafi zapisać:
     ponownie tylko przy niezgodności; przekaźnik, który nie raportuje stanu, dostaje ślepe
     powtórzenia — swoje polecenie, włączenie albo wyłączenie, co odstęp powtarzania — i jest
     pokazany jako „sterowany bez potwierdzenia”; ten, który raportuje stan i może mieć czasomierz
-    wyłączenia, ma „włączony” odnawiane, a „wyłączony” nigdy nie powtarzane. Przy zadeklarowanej długości czasomierza „włączony”
-    jest odnawiany co min(czasomierz ÷ 2, odstęp powtarzania), a wyłączenie w ciągu 60 s od
+    wyłączenia, ma „włączony” odnawiane, a „wyłączony” nigdy nie powtarzane. Przy
+    zadeklarowanej długości czasomierza „włączony” jest odnawiany co min(czasomierz ÷ 2, odstęp powtarzania), a wyłączenie w ciągu 60 s od
     całkowitej wielokrotności czasomierza, najwyżej 3×, liczone od „włączony”, które rozpoczęło
     okres włączenia, albo od ostatniego odnowienia, jest upływem czasomierza: odpowiada się na nie
     „włączony” i nie liczy się go; każde inne wyłączenie to zmiana widziana na przekaźniku, według
@@ -548,8 +548,8 @@ To, co wtyczka może zrobić, zależy od tego, co integracja potrafi zapisać:
     kierunkach z rampą. Zawór obiegu i tak idzie za własną wodą obiegu. Roszczenie krzywej
     zgłaszają pokoje spoza obiegów mieszanych; taki pokój nieznany liczy się jako wzywający
     (strona cieplejsza). Gdy roszczą tylko obiegi mieszane, woda to ich najwyższa woda plus zapas
-    (powód `mixing_only`), bez korekty. „Zatrzymane”, własna usterka kotła, trzymające odcięcie zewnętrzne,
-    wyłączone sterowanie i oddanie kasują roszczenia.
+    (powód `mixing_only`), bez korekty. „Zatrzymane”, własna usterka kotła, trzymające odcięcie
+    zewnętrzne, wyłączone sterowanie i oddanie kasują roszczenia.
   - **Zapas na mieszanie:** 5 K, stały, ponad wodę obiegu mieszanego (odpowiedź właściciela 3;
     najczęstsza wartość fabryczna producentów). Gdy granica wody kotła — maksimum kotła albo
     obiegu prosto z kotła — jest niższa niż najwyższa woda obiegu mieszanego plus zapas,
@@ -961,8 +961,8 @@ Jak sterowanie podejmuje decyzje (zasada 12):
   przytrzymania (I12.23, I17.1, I26.2; niżej). Odstęp decyzji (opcja, domyślnie 5 min) dotyczy
   tylko temperatury wody.
 - **Przytrzymania nie zapalają palnika, gdy płomień jest znany** (I26.1, decyzja właściciela z
-  2026-12-09): „wyłącz” VT jest przytrzymywane, a opóźnienie włączenia VT podtrzymywane, tylko gdy płynie
-  ciepło — płomień pali się bez ciepłej wody (S-24). Płomień zgaszony albo ciepła woda włączona
+  2026-12-09): „wyłącz” VT jest przytrzymywane, a opóźnienie włączenia VT podtrzymywane, tylko
+  gdy płynie ciepło — płomień pali się bez ciepłej wody (S-24). Płomień zgaszony albo ciepła woda włączona
   przy „wyłącz” VT albo w kroku, w którym widać odliczanie VT: nic nie jest przytrzymywane,
   decyzja VT działa od razu. Zgaśnięcie płomienia albo start ciepłej wody w czasie przytrzymania
   kończy je w tym kroku. Płomień nieznany (nie wybrano sygnału, niedostępny, nieświeży ponad swój
@@ -1402,8 +1402,8 @@ c.o., wartości trybu działającego jak termostat (później) i przekaźnik:
   każdą pętlę sterowania poza własnym ponawianiem oddania sterowania i wykonuje bezpieczne oddanie
   sterowania (§5), kasując każde nadpisanie. Jedno wyjście nie oddaje nic: zapis ustawień, gdy
   sterowanie grzeje przez nastawę, która sama wygasa w ciągu minuty (bramka OpenTherm, której
-  nastawa jest zapisywana jako wygasająca, a zwolnieniem jest oddanie sterowania — samodzielna, z niczym na zaciskach termostatu, albo z
-  termostatem OpenTherm; albo wybrana encja, także EMS-ESP, z wygasającą nastawą, limitem czasu
+  nastawa jest zapisywana jako wygasająca, a zwolnieniem jest oddanie sterowania —
+  samodzielna, z niczym na zaciskach termostatu, albo z termostatem OpenTherm; albo wybrana encja, także EMS-ESP, z wygasającą nastawą, limitem czasu
   jako oddaniem sterowania, bez przełącznika grzania albo z wygasającym, i z limitem czasu jednej
   minuty), a zapisane ustawienia zostawiają
   sterowanie włączone, ścieżka zapisu i połączenie są te same i nie ma zaległego oddania. Stare
@@ -2086,8 +2086,8 @@ było ogrzewanie.
   temperatury pokojowej (później); wskazówka, że kocioł często zgłaszający jednocześnie grzanie i
   c.w.u. może nie mieć priorytetu c.w.u.
 - Pierwsza opublikowana wersja i zawartość repozytorium (decyzja 16): wersja po niezależnym
-  sprawdzeniu 0.2.2 i przy K4 — tymczasowo wersja wstępna 0.2.2b1, potem 0.2.2; zawartość przy K5 (zmienione 2026-11-29: pierwsze wydanie to beta
-  0.2.3-beta.1, przedpremierowe wydanie na GitHubie,
+  sprawdzeniu 0.2.2 i przy K4 — tymczasowo wersja wstępna 0.2.2b1, potem 0.2.2; zawartość przy K5 (zmienione 2026-11-29:
+  pierwsze wydanie to beta 0.2.3-beta.1, przedpremierowe wydanie na GitHubie,
   `docs/en/development/history-to-0.2.7.md`).
 - Przerwa przed ponownym startem (I13.6, 2026-11-26): sprawdzona w symulatorze i niezbudowana, więc
   zasada 12 nie ma takiego wyjątku. Przerwa 3 minut po zatrzymaniu grzania nie zmniejszyła liczby
