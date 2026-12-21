@@ -33,6 +33,35 @@ from urllib.parse import urlsplit
 
 import aiohttp
 
+_REFUSED = "J4 refused: "
+_RUNNER_FOLDER = "devenv/j4"
+
+
+def _refuse(why: str) -> NoReturn:
+    """End the process with one line; nothing has connected to Home Assistant yet."""
+    line = "".join(c if c.isprintable() else "?" for c in why)
+    raise SystemExit(f"{_REFUSED}{line}")
+
+
+def _own_files_only() -> None:
+    """Refuse what would put other code before the runner's files, or other files in their
+    place. It comes before anything is read, devenv/local.env included: ROOT follows a link."""
+    for name in ("PYTHONPATH", "NODE_OPTIONS"):
+        if name in os.environ:
+            _refuse(
+                f"{name} is set: it puts other code before the runner's files, which must be"
+                " the deployed commit's. Unset it"
+            )
+    if pathlib.Path(__file__).is_symlink():
+        # The files compared would be another checkout's, not the scripts' that run beside the
+        # link.
+        _refuse(
+            f"{_RUNNER_FOLDER}/lib.py is a link here: the runner's files must lie in the"
+            " checkout they are compared in. Stand on the deployed commit in a plain checkout"
+        )
+
+
+_own_files_only()
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 ENV = ROOT / "devenv/local.env"
 CFG = dict(
@@ -59,10 +88,8 @@ BROWSER_FILES = (
     "frontend/e2e/checks.mjs",
     "frontend/e2e/server.mjs",
 )
-_RUNNER_FOLDER = "devenv/j4"
 _RECORD_TIMEOUT_S = 30
 _PLAIN_MODES = ("100644", "100755")
-_REFUSED = "J4 refused: "
 _USER_NAME = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_.-]*")
 
 
@@ -92,12 +119,6 @@ def _ssh_args(command: str) -> list[str]:
         f"{CFG['TEST_HA_SSH_USER']}@{CFG['TEST_HA_HOST']}",
         command,
     ]
-
-
-def _refuse(why: str) -> NoReturn:
-    """End the process with one line; nothing has connected to Home Assistant yet."""
-    line = "".join(c if c.isprintable() else "?" for c in why)
-    raise SystemExit(f"{_REFUSED}{line}")
 
 
 def _record_timeout() -> int:
@@ -198,22 +219,8 @@ def _runner_files_here() -> list[str]:
 def _deployed_commit() -> str:
     """The commit the instance was deployed from, once this checkout's runner is that commit's.
 
-    Order: what would put other code before the runner's files, or other files in their place;
-    the instance's directory and the host's user; one read of the record; the record's form; the
-    commit in this checkout; the files."""
-    for name in ("PYTHONPATH", "NODE_OPTIONS"):
-        if name in os.environ:
-            _refuse(
-                f"{name} is set: it puts other code before the runner's files, which must be"
-                " the deployed commit's. Unset it"
-            )
-    if pathlib.Path(__file__).is_symlink():
-        # ROOT follows the link: the files compared would be another checkout's, not the
-        # scripts' that run beside the link.
-        _refuse(
-            f"{_RUNNER_FOLDER}/lib.py is a link here: the runner's files must lie in the"
-            " checkout they are compared in. Stand on the deployed commit in a plain checkout"
-        )
+    Order, after _own_files_only() at this module's top: the instance's directory and the host's
+    user; one read of the record; the record's form; the commit in this checkout; the files."""
     if not DIR.strip():
         _refuse(
             f"TEST_HA_DIR{SFX} is empty in devenv/local.env: the directory of test instance"
