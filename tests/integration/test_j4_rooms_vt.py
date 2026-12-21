@@ -28,7 +28,7 @@ from homeassistant.setup import async_setup_component
 from homeassistant.util import dt as dt_util
 from pytest_homeassistant.common import async_fire_time_changed
 
-from .j4_inprocess import stand_in_lib
+from .j4_inprocess import forget_runner_modules, stand_in_lib
 from .test_j4_setup import _rest
 
 pytestmark = pytest.mark.usefixtures("enable_custom_integrations")
@@ -40,15 +40,15 @@ DOMAIN = "vtherm_smart_boiler"
 @pytest.fixture
 def j4(monkeypatch: pytest.MonkeyPatch) -> Iterator[tuple[Any, Any, Any]]:
     """The runner's ``setup_instance``, ``rooms`` and ``walk``, loaded from ``devenv/j4`` with the
-    stand-in ``lib``; sys.modules as it was after."""
+    stand-in ``lib``; the runner's modules gone from sys.modules after, the plugin's kept
+    (``forget_runner_modules``)."""
     monkeypatch.syspath_prepend(str(DEVENV / "j4"))
     before = set(sys.modules)
     monkeypatch.setitem(sys.modules, "lib", stand_in_lib())
     setup = importlib.import_module("setup_instance")
     rooms = importlib.import_module("rooms")
     yield setup, rooms, importlib.import_module("walk")
-    for name in set(sys.modules) - before:
-        del sys.modules[name]
+    forget_runner_modules(before)
 
 
 async def _installation(hass: HomeAssistant, hass_client: Any, setup: Any) -> tuple[Any, Any]:

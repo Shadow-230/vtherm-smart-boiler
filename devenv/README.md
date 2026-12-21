@@ -25,7 +25,9 @@ missing.
 
 What the test session does, once, on the entity instance (N is its number):
 
-1. Deploy it with this commit: `scripts/deploy_test.sh --instance N --config entity`.
+1. Deploy it: `scripts/deploy_test.sh --instance N --config entity`. The deploy sends the newest
+   `qas` as GitHub holds it, never this checkout's files; the session then stands on that commit
+   (`git fetch origin qas`), or the runner refuses to start.
 2. On the test LXC, in that instance's directory (`TEST_HA_DIR_N`), start the broker:
    `docker compose --profile mqtt up -d mqtt`. The first time it pulls the image. Check
    `docker logs <container>-mqtt` (the container is the instance's name with `-mqtt`, for example

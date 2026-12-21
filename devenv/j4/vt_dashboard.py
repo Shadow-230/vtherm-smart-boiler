@@ -499,6 +499,11 @@ async def browse(plan: Mapping[str, Any]) -> dict[str, Any]:
             "browser": False,
             "why": "no Playwright in frontend/node_modules: npm ci in frontend/",
         }
+    # Node reads the browser script and its modules only now: they must still be the deployed
+    # commit's, as they were when this run began (lib's check at import).
+    changed = await asyncio.to_thread(lib.runner_changed)
+    if changed is not None:
+        raise RuntimeError(f"the runner's files changed since this run began: {changed}")
     env = {
         **os.environ,
         "J4_HA_URL": str(getattr(lib, "URL", "")),

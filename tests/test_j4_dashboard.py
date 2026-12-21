@@ -5,16 +5,21 @@ frontend declares; and each of its checks finding what it is there to find. The 
 runs in-process in ``tests/integration/test_j4_dashboard.py``.
 
 The runner's ``lib.py`` reads the test instances' access data when imported, so a stand-in takes
-its place here, as in ``tests/test_j4_scenarios.py``: nothing connects anywhere."""
+its place here, as in ``tests/test_j4_scenarios.py``: nothing connects anywhere. It answers
+``runner_changed()``, which ``browse`` asks just before it starts Node.js, with ``None``; the
+tests of ``browse`` give it a reason, and stand in for Node.js, Playwright and the start of a
+program, so that no start can go unnoticed."""
 
 from __future__ import annotations
 
+import asyncio
 import copy
 import importlib
 import re
 import shutil
 import subprocess
 import sys
+import time
 import types
 from collections.abc import Iterator
 from pathlib import Path
@@ -33,10 +38,12 @@ def j4(monkeypatch: pytest.MonkeyPatch) -> Iterator[tuple[Any, Any]]:
     lib = types.ModuleType("lib")
     lib.__dict__.update(
         CONTAINER="ha-test",
+        DEPLOYED_COMMIT="0123456789abcdef0123456789abcdef01234567",
         HA=object,
         ROLE_ENTITY="input_text.j4_role",
         ROOT=ROOT,
         SIGNALS=(),
+        runner_changed=lambda: None,  # the runner's files are still the deployed commit's
         ssh=None,
     )
     monkeypatch.syspath_prepend(str(J4))
@@ -150,6 +157,220 @@ async def test_db1_reads_not_run_in_the_results(
     assert touched == []
     assert "DB1" in run.LOOKS_ONLY
     assert run.LOOKS_ONLY <= run.ANY_ROLE
+
+
+# --- the browser script starts only on the runner's own files -------------------------------
+
+
+class _Process:
+    """What ``asyncio.create_subprocess_exec`` gives back for the browser script: it answers
+    one JSON line."""
+
+    returncode = 0
+
+    def __init__(self, sent: list[bytes]) -> None:
+        self._sent = sent
+
+    async def communicate(self, data: bytes) -> tuple[bytes, bytes]:
+        self._sent.append(data)
+        return b'{"browser": true, "views": []}\n', b""
+
+    def kill(self) -> None:
+        raise AssertionError("the stand-in browser was killed")
+
+    async def wait(self) -> int:
+        return 0
+
+
+class BrowseRig:
+    """Stand-ins for what ``browse`` reaches: Node.js and Playwright where it looks, the check of
+    the runner's files, and the start of a program — every start is noted, none happens."""
+
+    def __init__(self, module: Any, monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+        self.module = module
+        self.events: list[str] = []
+        self.started: list[tuple[tuple[Any, ...], dict[str, Any]]] = []
+        self.sent: list[bytes] = []
+        self.changed: str | None = None
+        self.delay = 0.0  # seconds the check takes, in the thread it runs in
+        self.stamps: dict[str, float] = {}
+        self.node: str | None = "/stand-in/bin/node"
+        self.playwright = tmp_path / "playwright"
+        self.playwright.mkdir()
+        monkeypatch.setattr(module, "PLAYWRIGHT", self.playwright)
+        monkeypatch.setattr(module.shutil, "which", lambda _name: self.node)
+        monkeypatch.setattr(module.lib, "runner_changed", self._runner_changed)
+        monkeypatch.setattr(module.asyncio, "create_subprocess_exec", self._start)
+
+    def _runner_changed(self) -> str | None:
+        self.events.append("runner_changed")
+        time.sleep(self.delay)
+        self.stamps["checked"] = time.monotonic()
+        return self.changed
+
+    async def _start(self, *args: Any, **kwargs: Any) -> _Process:
+        self.events.append("start")
+        self.stamps["started"] = time.monotonic()
+        self.started.append((args, kwargs))
+        return _Process(self.sent)
+
+
+@pytest.fixture
+def rig(
+    j4: tuple[Any, Any], monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> tuple[Any, BrowseRig]:
+    return j4[1], BrowseRig(j4[1], monkeypatch, tmp_path)
+
+
+async def test_browse_starts_the_browser_script_where_the_runner_is_unchanged(
+    rig: tuple[Any, BrowseRig],
+) -> None:
+    module, stand_in = rig
+    answer = await module.browse({"probe": True})
+    assert answer == {"browser": True, "views": []}
+    assert stand_in.events == ["runner_changed", "start"]  # asked just before Node starts
+    ((args, kwargs),) = stand_in.started
+    assert args == ("/stand-in/bin/node", str(module.SCRIPT))
+    assert kwargs["env"]["J4_HA_URL"] == ""  # the stand-in lib names no instance
+    assert kwargs["env"]["J4_HA_TOKEN"] == ""
+    assert stand_in.sent == [b'{"probe": true}']
+
+
+@pytest.mark.parametrize(
+    "reason",
+    [
+        "frontend/e2e/browser.mjs here is not the file of the deployed commit 0123abcd",
+        "devenv/j4/added.py is not a file of the deployed commit 0123abcd: remove it",
+        "test instance 1 runs commit 0123abcd, which this checkout does not hold as a commit",
+    ],
+)
+async def test_browse_raises_and_starts_nothing_where_the_runner_changed(
+    rig: tuple[Any, BrowseRig], reason: str
+) -> None:
+    module, stand_in = rig
+    stand_in.changed = reason
+    with pytest.raises(RuntimeError) as raised:
+        await module.browse({"probe": True})
+    assert str(raised.value) == f"the runner's files changed since this run began: {reason}"
+    assert stand_in.events == ["runner_changed"]
+    assert stand_in.started == []
+    assert stand_in.sent == []
+
+
+async def test_browse_asks_again_at_every_start_not_once_for_the_run(
+    rig: tuple[Any, BrowseRig],
+) -> None:
+    """DB1 starts Node several times (the probe, the views, the views after the reload): a file
+    changed between two starts stops the second."""
+    module, stand_in = rig
+    assert await module.browse({"probe": True}) == {"browser": True, "views": []}
+    stand_in.changed = "devenv/j4/vt_dashboard.mjs here is not the file of the deployed commit"
+    with pytest.raises(RuntimeError, match="the runner's files changed since this run began"):
+        await module.browse({"views": []})
+    assert len(stand_in.started) == 1
+    assert stand_in.events == ["runner_changed", "start", "runner_changed"]
+
+
+async def _ticks_while(task: Any) -> int:
+    """How often another task on the loop ran while ``task`` was awaited."""
+    ticks = 0
+
+    async def ticker() -> None:
+        nonlocal ticks
+        while True:
+            await asyncio.sleep(0.01)
+            ticks += 1
+
+    side = asyncio.create_task(ticker())
+    try:
+        await task
+    except RuntimeError:
+        pass
+    finally:
+        side.cancel()
+    return ticks
+
+
+async def test_browse_does_not_hold_the_loop_while_the_files_are_compared(
+    rig: tuple[Any, BrowseRig],
+) -> None:
+    """The comparison asks git and may take a moment: the loop goes on meanwhile — and Node
+    starts only once the answer is in."""
+    module, stand_in = rig
+    stand_in.delay = 0.4
+    ticks = await _ticks_while(asyncio.create_task(module.browse({"probe": True})))
+    assert ticks >= 10, ticks  # about 40 in 0.4 s; a held loop gives none
+    assert stand_in.started != []
+    assert stand_in.stamps["started"] >= stand_in.stamps["checked"]
+    assert stand_in.events == ["runner_changed", "start"]
+
+
+async def test_browse_that_is_told_of_a_change_after_a_slow_comparison_starts_nothing(
+    rig: tuple[Any, BrowseRig],
+) -> None:
+    module, stand_in = rig
+    stand_in.delay = 0.3
+    stand_in.changed = "devenv/j4/vt_dashboard.mjs here is not the file of the deployed commit"
+    ticks = await _ticks_while(asyncio.create_task(module.browse({"probe": True})))
+    assert ticks >= 10, ticks
+    assert stand_in.started == []
+    assert "start" not in stand_in.events
+    assert stand_in.sent == []
+
+
+async def test_db1_fails_where_the_runner_changed_it_is_not_a_not_run_and_asks_nothing(
+    j4: tuple[Any, Any], rig: tuple[Any, BrowseRig]
+) -> None:
+    """The probe is the first start of Node: a changed runner is an error to report, never a
+    quiet "no browser here", and the instance is not reached."""
+    run, _module = j4
+    module, stand_in = rig
+    stand_in.changed = "frontend/e2e/server.mjs is missing here"
+    with pytest.raises(RuntimeError, match="runner's files changed since this run began") as raised:
+        await module.DB1(run.Run(Untouched(), {}))
+    assert not isinstance(raised.value, run.NotRun)
+    assert "frontend/e2e/server.mjs is missing here" in str(raised.value)
+    assert stand_in.started == []
+
+
+async def test_browse_without_node_answers_that_and_does_not_ask_about_the_files(
+    rig: tuple[Any, BrowseRig],
+) -> None:
+    module, stand_in = rig
+    stand_in.node = None
+    stand_in.changed = "devenv/j4/run.py here is not the file of the deployed commit"
+    answer = await module.browse({"probe": True})
+    assert answer["browser"] is False
+    assert answer["why"].startswith("no Node.js here")
+    assert set(answer) == {"browser", "why"}
+    assert stand_in.events == []  # runner_changed is not what decides
+    assert stand_in.started == []
+
+
+async def test_browse_without_playwright_answers_that_and_does_not_ask_about_the_files(
+    rig: tuple[Any, BrowseRig], monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    module, stand_in = rig
+    monkeypatch.setattr(module, "PLAYWRIGHT", tmp_path / "no-such-folder")
+    stand_in.changed = "devenv/j4/run.py here is not the file of the deployed commit"
+    answer = await module.browse({"probe": True})
+    assert answer["browser"] is False
+    assert answer["why"].startswith("no Playwright in frontend/node_modules")
+    assert set(answer) == {"browser", "why"}
+    assert stand_in.events == []
+    assert stand_in.started == []
+
+
+async def test_a_playwright_that_is_a_file_is_no_playwright(
+    rig: tuple[Any, BrowseRig], monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    module, stand_in = rig
+    not_a_folder = tmp_path / "a-file"
+    not_a_folder.write_text("x")
+    monkeypatch.setattr(module, "PLAYWRIGHT", not_a_folder)
+    answer = await module.browse({"probe": True})
+    assert answer["browser"] is False
+    assert stand_in.events == []
 
 
 # --- what DB1 knows of the plugin's frontend ------------------------------------------------

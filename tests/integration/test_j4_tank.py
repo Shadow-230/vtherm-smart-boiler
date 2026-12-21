@@ -45,6 +45,7 @@ from pytest_homeassistant.common import async_fire_time_changed
 
 from custom_components.vtherm_smart_boiler.const import DOMAIN
 
+from .j4_inprocess import forget_runner_modules
 from .test_j4_setup import _rest
 
 pytestmark = pytest.mark.usefixtures("enable_custom_integrations")
@@ -58,10 +59,12 @@ AUTOMATIONS = ("_raise", "_put_back", "_ended")
 @pytest.fixture
 def j4(monkeypatch: pytest.MonkeyPatch) -> Iterator[tuple[Any, Any, Any]]:
     """The runner's ``run``, ``tank`` and ``setup_instance`` modules, loaded with a stand-in
-    ``lib``; sys.path and sys.modules as they were afterwards."""
+    ``lib``; sys.path as it was afterwards and the runner's modules gone from sys.modules, the
+    plugin's kept (``forget_runner_modules``)."""
     lib = types.ModuleType("lib")
     lib.__dict__.update(
         CONTAINER="ha-test",
+        DEPLOYED_COMMIT="0123456789abcdef0123456789abcdef01234567",
         DIR="/opt/ha-test",
         HA=object,
         ROLE_ENTITY="input_text.j4_role",
@@ -75,8 +78,7 @@ def j4(monkeypatch: pytest.MonkeyPatch) -> Iterator[tuple[Any, Any, Any]]:
     tank = importlib.import_module("tank")
     setup = importlib.import_module("setup_instance")
     yield sys.modules["run"], tank, setup
-    for name in set(sys.modules) - before:
-        del sys.modules[name]
+    forget_runner_modules(before)
 
 
 def _plain(value: Any) -> Any:
@@ -996,3 +998,57 @@ def test_the_preconditions_count_rises_as_the_plugin(
     if states:
         series = Series([(float(at), known(state)) for at, state in states])
         assert _rises(series, 0.0, 10.0) == found
+
+
+# --- the fixtures leave the plugin's modules one set (Z6 after any other test, 2026-12-21) -------
+
+
+def test_the_fixtures_forget_the_runners_modules_and_keep_the_plugins(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Of the modules imported since the fixture began, those from ``devenv/j4`` go and the rest
+    stay — the plugin's too: taken out, a package keeps its first copy of a submodule as an
+    attribute while ``import`` makes a second, so the plugin's code mixes two copies of one
+    enum and its ``is Step.NAME`` is false for the same value (Z6's second write)."""
+    before = set(sys.modules)
+    made = {
+        "j4_test_runner_module": DEVENV / "j4" / "run.py",
+        "custom_components.vtherm_smart_boiler.j4_test_module": DEVENV.parent
+        / "custom_components"
+        / "vtherm_smart_boiler"
+        / "heat_now_return.py",
+        "j4_test_elsewhere": Path("/elsewhere/module.py"),
+    }
+    for name, path in made.items():
+        module = types.ModuleType(name)
+        module.__file__ = str(path)
+        monkeypatch.setitem(sys.modules, name, module)
+    monkeypatch.setitem(sys.modules, "j4_test_no_file", types.ModuleType("j4_test_no_file"))
+    forget_runner_modules(before)
+    assert "j4_test_runner_module" not in sys.modules
+    for name in (
+        "custom_components.vtherm_smart_boiler.j4_test_module",
+        "j4_test_elsewhere",
+        "j4_test_no_file",
+    ):
+        assert name in sys.modules, name
+
+
+def test_the_plugins_modules_are_the_ones_their_packages_hold() -> None:
+    """After the tests before it in this process: each of the plugin's loaded modules is the very
+    one its package holds as the attribute, so ``from .core import heat_now_return`` and ``from
+    .core.heat_now_return import Step`` read one module. Run after a fixture that dropped the
+    plugin's modules, it fails (Z6's second write, 2026-12-21)."""
+    prefix = "custom_components.vtherm_smart_boiler"
+    for name, module in list(sys.modules.items()):
+        if not name.startswith(f"{prefix}.") or module is None:
+            continue
+        parent, _, child = name.rpartition(".")
+        package = sys.modules.get(parent)
+        if package is not None and hasattr(package, child):
+            assert getattr(package, child) is module, name
+        # And the other way: a submodule a package still names is the one loaded under its name,
+        # not one taken out of sys.modules and left behind.
+        for held in list(vars(module).values()):
+            if isinstance(held, types.ModuleType) and held.__name__.startswith(f"{prefix}."):
+                assert sys.modules.get(held.__name__) is held, (name, held.__name__)

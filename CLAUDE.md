@@ -89,7 +89,11 @@ Each topic lives only in its file; do not copy it here.
   Apache-2.0) from its GitHub release into `.tools/vtherm_dashboard/<version>/`, checked against its
   published SHA-256 (`scripts/bootstrap_dashboard.sh`), to render the plugin in it locally and in
   CI; its newest regular release likewise, into a folder of its own, since the owner's word of
-  2026-12-20 ("we test the newest": 0.4.0 then, below). Consented 2026-11-26: useful literature
+  2026-12-20 ("we test the newest": 0.4.0 then, below). Consented 2026-12-20 for the test
+  bench's deploy (`plan-deploy-from-github.md`, W39-Q1, the owner's "(a)"): a fresh copy of
+  `qas`'s newest state from GitHub into `.tmp/` at each deploy and dry run of
+  `scripts/deploy_test.sh`, removed when it ends; nothing of an earlier deploy is used.
+  Consented 2026-11-26: useful literature
   is kept only in the git-ignored `research/literature/`, each file listed with its source and
   licence in its `INDEX.md` — never in the repository, whatever its licence; the repository holds only the
   references, in `docs/en/specification/literature.md` (the user, 2026-11-26); the SmartPI
@@ -119,8 +123,10 @@ Each topic lives only in its file; do not copy it here.
   file, the version and the published SHA-256 in `scripts/bootstrap_dashboard.sh`, the version in
   `frontend/e2e/server.mjs`, the page built again and the browser tests run on it; what the
   plugin must change for it is reported first. `vendor/` is
-  shared with the main checkout, from which the test bench is deployed: its links move to a new
-  release only on the owner's word, as they change what the next deploy installs.
+  shared with the main checkout, and every deploy of the test bench takes VT and SmartPI from
+  it: its links move to a new release only on the owner's word, as they change what the next
+  deploy installs. The deploy refuses links that are not the releases the tests pin (the rule
+  on the test Home Assistant's code, below).
 - Nothing is created without the user's consent: no files or directories (temporary ones
   included), repositories, installs, environments, issues or pull requests.
   Exceptions: files and directories in the agreed layout (the "Layout" sections of
@@ -219,10 +225,11 @@ Each topic lives only in its file; do not copy it here.
   2. **`qas`** holds the next version in the making: every change came in by its own pull
      request, which ran the full set once (the Git rule above); nothing is promoted into `qas`
      any more. A test on the test Home Assistant starts on the owner's word, from a `qas` commit
-     the test report names, as the deploy's record has it: `scripts/deploy_test.sh` prints the
-     commit, its tree and the number of files in the deployed paths that differ from it, and
-     keeps them beside the instance as `deployed.txt` (W37.7). A record with such files, or one
-     that says `unknown`, is not a committed state, and the report says so.
+     the test report names, as the deploy's record has it: `scripts/deploy_test.sh` sends the
+     newest `qas` as GitHub holds it and prints its commit and tree with the VT and SmartPI
+     releases sent and the newest ones seen, and keeps them beside the instance as
+     `deployed.txt` (W37.7, W39). A record without `SOURCE=github` is an earlier script's: J4
+     does not run there until the instance is deployed again.
   3. **`qas` → `main`**, opened on the owner's word, after nothing else is merged into `qas`
      until it is merged; the owner approves and merges it. Its description lists the pull
      requests since the last one into `main`, the checks and the J4 impact; it names the `qas`
@@ -330,6 +337,24 @@ Each topic lives only in its file; do not copy it here.
   a step of a plan. Asked what to check, Claude lists the checks and why — from the pull
   requests' "J4 impact" sections, checked against the runner's code (`devenv/j4/*.py`) — and
   does not connect. The automated tests on GitHub are Claude's to start without asking.
+- **The test Home Assistant gets its code from GitHub, never from a local copy** (the owner,
+  2026-12-20: "tests should always go from the current code on GitHub, never from a local copy";
+  `plan-deploy-from-github.md`, W39). `scripts/deploy_test.sh` sends only the files of the
+  newest `qas` as GitHub holds it — a fresh copy at each deploy, and the script itself must be
+  `qas`'s —, so nothing that is not merged can reach an instance; it writes `SOURCE=github`
+  and that commit into the instance's `deployed.txt`. J4's runner reads that record as it
+  starts and refuses to run unless the instance was deployed so and the runner's own files
+  (`devenv/j4/`, and the three `frontend/e2e/` modules DB1 loads) are that commit's, byte for
+  byte: the session stands on the deployed commit (`git fetch origin qas` first) and stays on
+  it, its runner files untouched, while a run goes on — what the runner reads later is compared
+  as it is read, and a changed file fails the scenario. VT and
+  SmartPI still come from `vendor/` (W39-Q4), on the owner's condition: before each deploy the
+  script checks that the `vendor/` links are the releases the tests pin, and reads the newest
+  release of each from GitHub. Where a newer one is out it stops, and the owner decides: the
+  pins are updated first ("Always the newest", above), or that deploy goes on with
+  `--owner-declined <name>=<tag>` — the owner's word for that one release, never Claude's own
+  choice. A refusal of the deploy or of the runner is never worked round: not by a changed
+  script or runner, another branch, or a record written by hand.
 - Use the Explore subagent for repository searches.
 - Read large files in parts (offset and limit, `sed -n`): the harness saves oversized tool
   output outside the project.
@@ -369,7 +394,9 @@ Each topic lives only in its file; do not copy it here.
     `tests/integration/test_e2e_fixtures.py` (the browser tests' settings answers;
     `UPDATE_E2E_FIXTURES=1` writes them anew).
   - A workflow, a ruleset or `scripts/ci_select.py` — `tests/test_release.py` and
-    `tests/test_ci_select.py`; the deploy script — `tests/test_deploy.py`.
+    `tests/test_ci_select.py`; the deploy script — `tests/test_deploy.py` and
+    `tests/test_deploy_releases.py`; the J4 runner's `lib.py` or `run.py` —
+    `tests/test_j4_source.py`.
   - A test, a script, the simulator, the J4 runner or the page's sources made to read a file of
     the repository it did not read before — the drift guard too
     (`python -m pytest -q tests/test_ci_select.py -k drift_guard`): it refuses one that reads a

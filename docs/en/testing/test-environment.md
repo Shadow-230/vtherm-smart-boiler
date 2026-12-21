@@ -129,45 +129,121 @@ Proxmox host, so the firewall there is out of its reach.
 
 ## 3. Deploy
 
-- `scripts/deploy_test.sh --dry-run` lists what would be copied; it needs no key and connects
-  nowhere.
-- Every deploy leaves a record of what it put on the instance: the commit the checkout stands
-  on (`COMMIT`), that commit's tree (`TREE`), and how many files in the deployed paths differ
-  from that commit (`CHANGES`). The deployed paths are the two compose files, the chosen
-  `devenv/config/<NAME>.yaml`, the plugin and the simulator's three integrations; VT and
-  SmartPI under `vendor/` are not in the repository, so the record does not cover them. A
-  file counts if it is changed, staged, deleted or untracked, git-ignored ones too. A renamed or
-  moved file counts as two: the one that is gone and the new one, each under its own name.
-  `__pycache__` folders and `*.pyc` files are never sent and never counted. Files are
-  packed from the working tree, so an uncommitted change goes to the instance — the record is
-  what shows it.
-  - `--dry-run` prints it as one line before the list of files, and lists the differing files on
-    standard error: `Record: commit <commit>, tree <tree>, uncommitted changes in the deployed
-    paths: <none | a number | unknown>.` It keeps nothing.
-  - A real deploy prints the same line after "Deployed to …", lists the differing files on
-    standard error as the dry run does, and keeps the record in `deployed.txt` in the
-    instance's directory on the test machine (`TEST_HA_DIR`, or `TEST_HA_DIR_N`): four lines,
-    `DEPLOYED_AT=` (UTC time), `COMMIT=`, `TREE=`, `CHANGES=`. Every instance has its own.
-    The earlier record is removed as the first file is replaced, and the new one is written
-    once all files are in place. A deploy that stops before anything changes leaves the
-    earlier record as it was; one that breaks off in between leaves no record, never one that
-    names files no longer there.
-  - `unknown` means git gave no answer. If git gives no commit (not a git checkout of its own,
-    git missing, or no full hash), `COMMIT`, `TREE` and `CHANGES` are all `unknown`. If only the
-    count cannot be read, `CHANGES` alone is `unknown`. `DEPLOYED_AT` is `unknown` where the
-    machine's clock gave no answer. The deploy goes on in each case.
-  - A test ran a committed state only if there are no changes: `none` in the printed line,
-    `CHANGES=0` in the file. A number above 0, or `unknown`, means it did not. Then commit the
-    changes (or deploy from a clean checkout) and deploy again, or let the test report say
-    what the record said.
-  - A report and the pull request from `qas` into `main` name the tested commit from this
-    record, and say whether its tree is the tree going to `main`. So deploy from a checkout of
-    the `qas` commit the report is to name; the record names the commit the checkout stands
-    on, whatever branch that is.
-- `scripts/deploy_test.sh` copies the plugin, the vendored VT and SmartPI, the simulator (which
-  carries its physics) and `configuration.yaml` as files — links into `vendor/` followed — in one
-  tar stream over SSH, so only `tar` and `ssh` are needed on either side; each integration
-  replaces its old copy whole. Then it starts or restarts the container.
+- The test Home Assistant gets its code from GitHub, never from a local copy (the owner,
+  2026-12-20). Each deploy takes a fresh copy of the newest `qas` from GitHub into `.tmp/`
+  (a folder `deploy.XXXXXX`), sends that commit's files and removes the copy when the script ends
+  by itself, after a refusal, and on `INT`, `TERM` or `HUP`. Where the process is killed outright
+  (`kill -9`), the copy stays: it is the `deploy.*` folder the next deploy names and leaves
+  alone. No file of the checkout's plugin, simulator or `devenv/` is sent: a change not
+  merged into `qas` cannot reach a test instance, and an uncommitted change in the checkout is
+  neither sent nor counted. `--config NAME` takes `qas`'s `devenv/config/NAME.yaml`; a file that
+  exists only locally is refused. The script itself must be `qas`'s, byte for byte: a checkout
+  whose script differs from `qas`'s in any byte (ahead, behind or edited) is refused. Bring the
+  script up to `qas` first.
+- VT and SmartPI are the one exception: they are not this project's code and still come from
+  `vendor/`. Before each deploy two checks are made (the owner's condition, 2026-12-20):
+  1. Each link in `vendor/custom_components/` must point to the folder the tests' pin names (the
+     `fetch` lines of `.github/actions/test-env/action.yml`, as `qas` has them) — the folder, not
+     each file in it.
+  2. The newest regular release of each is read from GitHub (no login; two reads per deploy or
+     dry run, and GitHub allows 60 an hour without a login). If it is the tests' pin, the deploy
+     goes on. If a newer release is out, the deploy stops and names both. The owner then
+     decides: the pins are updated first (a pull request), or that one deploy goes on with
+     `--owner-declined NAME=TAG` (`NAME` is `versatile_thermostat` or `vtherm_smartpi`; `TAG` is
+     that newest release). The word holds for that release only: a later one stops the deploy
+     again. A pin that is ahead of the newest release (a release withdrawn) stops the deploy the
+     same way. So does a newest release that has the pin's version but stands on another commit
+     (a tag moved): the owner decides, as for a newer release.
+
+  A `vendor/` link that is not the tests' pin stops the deploy: `vendor/` moves only on the
+  owner's word, so ask the owner and do not relink `vendor/` yourself.
+
+  `--own-vt` makes neither check and sends neither VT nor SmartPI (see below); the record then
+  says `own`.
+- `--owner-declined` is itself refused in these cases. Given with `--own-vt`, given twice for one
+  component, for an unknown component or not as `NAME=TAG`, it is a wrong argument: exit code 2,
+  before anything else happens. Naming a tag that is not the newest release is refused, and the
+  line names the newest. Given where the newest release is the tests' pin, it is refused
+  ("nothing to decline").
+- `scripts/deploy_test.sh --dry-run` does all of this, so it needs the network for GitHub. It
+  still reads no key and no `devenv/local.env`, and connects to no host but GitHub. It prints
+  the record and lists what would be sent, and keeps nothing.
+- A stop in this part is one line on standard error that begins `Refused:` and ends `Nothing was
+  sent to the test host.`, with exit code 6. The test host is not contacted and nothing there
+  is replaced. A wrong argument ends with 2, something missing here (before any network) with
+  1, and the host's own refusals with 3 to 5. Missing here means: a `vendor/` link, `python3`
+  (unless `--own-vt` is given) and, for a real deploy, `devenv/local.env` or the key. A folder
+  `deploy.*` that another deploy, or a killed one, left in `.tmp/` is left alone and named in one
+  line (`Left alone: …`). The files are packed into the temporary folder before the host is
+  contacted. A file `tar` cannot read (a link inside `vendor/` that leads nowhere, an unreadable
+  file) is a `Refused:` line with "the files could not be packed" and tar's own words, exit code
+  6, and the host is not contacted.
+- What the deploy prints (standard output), in this order: a dry run first prints `Would deploy
+  to …`; then `Source: qas on GitHub (<address>), commit
+  <commit>.`; one line for each of VT and SmartPI, saying it is the tests' pin and the newest
+  release, or that a newer release is out and left out on the owner's word
+  (`--owner-declined`); with `--own-vt` the one line `VT and SmartPI: the instance's own
+  (--own-vt).`; the Home Assistant line; for a real deploy, after the host's steps, `Deployed to
+  <host> (container …, port …); Home Assistant is restarting.`; and last the record in one line:
+  `Record: SOURCE=github COMMIT=<commit> TREE=<tree> VT=<version> SMARTPI=<version>
+  VT_NEWEST=<tag> SMARTPI_NEWEST=<tag>`.
+- A real deploy keeps the record in `deployed.txt` in the instance's directory on the test
+  machine (`TEST_HA_DIR`, or `TEST_HA_DIR_N`), eight lines: `DEPLOYED_AT=` (UTC time, or
+  `unknown` where the machine's clock gave no answer), `SOURCE=github`, `COMMIT=`, `TREE=`,
+  `VT=`, `SMARTPI=`, `VT_NEWEST=`, `SMARTPI_NEWEST=` (the last four are `own` with `--own-vt`).
+  Every instance has its own. There is no `CHANGES` line and no `unknown` commit: where the
+  commit cannot be read, the deploy is refused. The earlier record is removed as the first file
+  is replaced, and the new one is written once all files are in place. A deploy that stops
+  before anything changes leaves the earlier record as it was; one that breaks off in between
+  leaves no record, never one that names files no longer there.
+- A report and the pull request from `qas` into `main` name the tested commit from this record,
+  and say whether its tree is the tree going to `main`.
+- J4 checks the record when it starts. A test session deploys (the newest `qas`), stands on the
+  commit the deploy printed (fetch `qas` from `origin`, then check out that commit) and runs the
+  scenarios. Before anything connects to Home Assistant the runner makes these checks, in this
+  order. At the first one that fails it ends with one line, `J4 refused: …`, and exit code 1.
+  1. None of `PYTHONPATH`, `NODE_OPTIONS` and `PYTHONPYCACHEPREFIX` is set (an empty value counts
+     as set): they would put other code, or cached code from another folder, in place of the
+     runner's files.
+  2. `devenv/j4/lib.py` is not a link (the runner's files must lie in the checkout they are
+     compared in). These first two checks come before `devenv/local.env` is read.
+  3. The instance's directory is set in `devenv/local.env`.
+  4. `TEST_HA_SSH_USER` is there and is a plain user name. The runner reads `devenv/local.env`
+     as plain `KEY=value` lines: no quotes, no `export`, no comment after a value. The deploy
+     script reads it as a shell file, so a quoted value works for the deploy and is refused by
+     the runner.
+  5. The instance's `deployed.txt`, read over SSH once, says `SOURCE=github` once and names one
+     `COMMIT` of 40 hex digits (a record of an earlier script has no `SOURCE`: the instance is
+     deployed again first).
+  6. The session's checkout holds that commit.
+  7. Every runner file — all of `devenv/j4/` and `frontend/e2e/browser.mjs`, `checks.mjs` and
+     `server.mjs` — is that commit's file, byte for byte, with no other file in `devenv/j4/`
+     (`__pycache__/` folders aside). A message about a differing file names the commit and the
+     file, and says to deploy again or stand on that commit. A checkout with `core.autocrlf`
+     changes every file and is a possible cause.
+
+  The read waits 30 s at most; `J4_RECORD_TIMEOUT_S` (a whole number from 1 to 9999; anything
+  else is ignored and 30 s is used) changes that. Each result names the deployed commit (its
+  first 8 digits) as the code tested.
+- That check sees the runner's files of that moment, and some are read later. Python imports
+  some runner modules later in a run: each is compared as it is loaded, and is taken from its
+  file only where the bytes are still the deployed commit's, never from a cached `.pyc`. If a
+  file changed, the scenario fails with "the runner's files changed since this run began: …" (an
+  `ImportError`). The dashboard scenario (DB1) also starts Node later, which reads the browser
+  script and its three modules only then. So the runner's files are compared again just before
+  Node starts, with no read of the host; if one changed, DB1 fails with the same words. The
+  rule: do not move the session's checkout to another commit, and do not edit runner files,
+  while a run goes on. If it happened, stand on the deployed commit again (or deploy again) and
+  repeat the scenario.
+- After the script changed, every instance is deployed again before J4 runs there: an instance
+  with a record of an earlier script is refused.
+- `scripts/deploy_test.sh` sends the plugin, the simulator (which carries its physics),
+  `configuration.yaml` and, unless `--own-vt` is given, the vendored VT and SmartPI as files —
+  links into `vendor/` followed — in one tar stream over SSH. The machine that runs the script
+  needs `git`, `curl`, `tar` and `ssh`, and `python3` unless `--own-vt` is given (it reads
+  GitHub's answer; where `python3` is missing, the deploy ends with 1 before any network). On
+  the test host the stream itself needs only `tar`. Each integration replaces its old copy
+  whole. Then the script starts or restarts the container.
 - Versions change only on the user's word. `--ha VERSION` sets the Home Assistant image's tag;
   without it the instance keeps the one it runs (its `.env`, else the image its `compose.yaml`
   named; with neither the deploy stops). `--own-vt` sends neither VT nor SmartPI and leaves
@@ -765,7 +841,8 @@ over a day's run: eight fit in 8 GB, 4 cores and some 24 GB of disk.
    /opt/ha-test-2/.vtherm-smart-boiler-test-ha && chown -R deploy:deploy /opt/ha-test-2`
    (`-3` to `-8` alike).
 3. In `devenv/local.env`: `TEST_HA_DIR_N` and `TEST_HA_URL_N` with its port.
-4. `scripts/deploy_test.sh --instance N` (first a dry run with `--dry-run --instance N`).
+4. `scripts/deploy_test.sh --instance N` (first a dry run with `--dry-run --instance N`). After
+   the script has changed, every instance is deployed again before J4 runs there (section 3).
    Then either open the URL, create the owner account and put a long-lived access token in
    `TEST_HA_TOKEN_N`; or — simpler, and what the test LXC does — give it the first instance's
    login: stop it (`docker compose stop homeassistant` in its directory), copy the four files
