@@ -106,9 +106,9 @@ user, Claude — can change it (the user's decision, 2026-10-08).
   SSH only after you have said to start J4, then also as `docker exec ha-test python3 -c "…"` in
   the running Home Assistant.
 - Internet access for pulling the image and VT's Python requirements (`vtherm_api` from PyPI).
-  Home Assistant installs the newest `vtherm_api` at its first start, not the 0.5.0 the tests
-  pin; J4's report records the version installed (CI's job with the latest `vtherm_api` runs the
-  same combination).
+  Home Assistant installs `vtherm_api` at its first start, and that is not necessarily the
+  version the tests pin (`pyproject.toml`); J4's report records the version installed (CI's job
+  with the latest `vtherm_api` runs the same combination).
 
 ## 2. Access for Claude (you — J2)
 
@@ -184,9 +184,10 @@ Proxmox host, so the firewall there is out of its reach.
   release, or that a newer release is out and left out on the owner's word
   (`--owner-declined`); with `--own-vt` the one line `VT and SmartPI: the instance's own
   (--own-vt).`; the Home Assistant line; for a real deploy, after the host's steps, `Deployed to
-  <host> (container …, port …); Home Assistant is restarting.`; and last the record in one line:
+  <host> (container …, port …); Home Assistant is restarting.`; and then the record in one line:
   `Record: SOURCE=github COMMIT=<commit> TREE=<tree> VT=<version> SMARTPI=<version>
-  VT_NEWEST=<tag> SMARTPI_NEWEST=<tag>`.
+  VT_NEWEST=<tag> SMARTPI_NEWEST=<tag>`. A dry run prints the record after the Home Assistant
+  line, and the list of the files it would send after the record.
 - A real deploy keeps the record in `deployed.txt` in the instance's directory on the test
   machine (`TEST_HA_DIR`, or `TEST_HA_DIR_N`), eight lines: `DEPLOYED_AT=` (UTC time, or
   `unknown` where the machine's clock gave no answer), `SOURCE=github`, `COMMIT=`, `TREE=`,
@@ -237,12 +238,15 @@ Proxmox host, so the firewall there is out of its reach.
   repeat the scenario.
 - After the script changed, every instance is deployed again before J4 runs there: an instance
   with a record of an earlier script is refused.
-- `scripts/deploy_test.sh` sends the plugin, the simulator (which carries its physics),
-  `configuration.yaml` and, unless `--own-vt` is given, the vendored VT and SmartPI as files —
-  links into `vendor/` followed — in one tar stream over SSH. The machine that runs the script
-  needs `git`, `curl`, `tar` and `ssh`, and `python3` unless `--own-vt` is given (it reads
-  GitHub's answer; where `python3` is missing, the deploy ends with 1 before any network). On
-  the test host the stream itself needs only `tar`. Each integration replaces its old copy
+- `scripts/deploy_test.sh` sends the plugin, the simulator (which carries its physics) with its
+  test-only stub gateway and fault injector `j4_faults`, `compose.yaml`, `compose.vendored.yaml`,
+  the configuration `--config NAME` names (`devenv/config/NAME.yaml`; by default
+  `devenv/config/configuration.yaml`) and, unless `--own-vt` is given, the vendored VT and
+  SmartPI as files — links into `vendor/` followed — in one tar stream over SSH. It sends only
+  `qas`'s files as GitHub holds them, so a local edit reaches no instance. The machine that runs
+  the script needs `git`, `curl`, `tar` and `ssh`, and `python3` unless `--own-vt` is given (it
+  reads GitHub's answer; where `python3` is missing, the deploy ends with 1 before any network).
+  On the test host the stream itself needs only `tar`. Each integration replaces its old copy
   whole. Then the script starts or restarts the container.
 - Versions change only on the user's word. `--ha VERSION` sets the Home Assistant image's tag;
   without it the instance keeps the one it runs (its `.env`, else the image its `compose.yaml`
@@ -252,22 +256,26 @@ Proxmox host, so the firewall there is out of its reach.
   changes. Without `--own-vt`, the vendored ones are mounted read-only over them, as before.
 - First start: open the URL, create the owner account, set the location and metric units.
 
-`configuration.yaml` has no `default_config`, so nothing scans the local network. Only
-`configuration.yaml` is copied into `config/`; the instance's own files there are left alone.
+The configurations have no `default_config`, so nothing scans the local network. Only the chosen
+configuration is copied into `config/`, as `configuration.yaml`; the instance's own files there
+are left alone.
 
 ## 4. The test installation
 
 Set up in the user interface — or through the API by the J4 session you start (tests on the test
 instances are started by you), with `HA_INSTANCE=N scripts/env.sh python devenv/j4/setup_instance.py
-ROLE` (gateway, starts, relay, entity or standalone): it makes what is missing of items 1 to 5,
-restarts the instance once, and sets VT's device threshold at 1. On the stand-alone and entity
-roles it also gives the plugin a second circuit behind a mixing valve (see "The mixing circuit"
-below):
+ROLE` (gateway, starts, relay, entity or standalone): it makes what is missing of items 1 to 5
+(the relay role gets no simulated gateway, item 4), restarts the instance once, and sets VT's
+device threshold at 1. Once Home Assistant is back, it saves the base's curve as the Boiler page
+does (item 5). On the stand-alone and entity roles it also gives the plugin a second circuit
+behind a mixing valve (see "The mixing circuit" below). With the argument `mqtt` in place of a
+role it only adds Home Assistant's MQTT entry on the bench's broker (the `mqtt` service of
+`compose.yaml`; on the entity instance, where N11 runs), and no restart follows:
 
 1. **VT central configuration**: with the central mode select, and VT's central boiler on, its
    threshold of devices at 1 (VT's thresholds are 0 by default, and 0 turns a threshold off, so VT
-   would never switch the helper), the power threshold and the activation delay at 0, and its two
-   commands on the helper
+   would never switch the helper), the power threshold and the activation delay at 0, its safety
+   delay at 1440 min, which the zones follow (item 2), and its two commands on the helper
    `input_boolean.j4_vt_central_boiler`, which every configuration in `devenv/config/` holds:
    `input_boolean.j4_vt_central_boiler/input_boolean.turn_on` and `…/input_boolean.turn_off`.
    VT decides whether the boiler heats; the plugin follows the helper (I12.8). Never point these
@@ -275,35 +283,50 @@ below):
 2. **One VT thermostat per simulated zone** (`zone_living`, `zone_bedroom`, `zone_bath`):
    type "over switch"; underlying switch `switch.boiler_sim_<zone>_valve`; room temperature
    `sensor.boiler_sim_<zone>_temperature`; outdoor temperature `sensor.boiler_sim_outdoor`. Use
-   SmartPI in the bedroom, a zone algorithm that learns. In each zone's advanced settings, its own
-   safety delay of 1440 min: VT takes a sensor whose state has not been written for its delay
-   (60 min by default) for dead and switches the zone to its safety mode, and the simulator's
-   steady rooms, or a steady outdoor temperature, keep one value longer than that. In the bath,
+   SmartPI in the bedroom on the gateway role only (a zone algorithm that learns; its entry is made
+   first); on every other role, TPI in every zone. Each zone is counted by VT's central boiler.
+   The safety delay is the central configuration's (item 1), 1440 min: VT takes a sensor whose
+   state has not been written for its delay (60 min by default) for dead and switches the zone to
+   its safety mode, and the simulator's steady rooms, or a steady outdoor temperature, keep one
+   value longer than that. In the bath,
    window detection by a sensor, `binary_sensor.boiler_sim_zone_bath_window`, with its own window
    settings at VT's defaults (30 s, 30 s, the zone turned off) — the central configuration has none,
    and with them VT counts the window as not set up: W2 opens that window (`devenv/j4/rooms.py`), and
    is not run without it.
 3. **Smart Boiler for Versatile Thermostat**:
-   - Signals: `binary_sensor.boiler_sim_flame`, `sensor.boiler_sim_flow`,
-     `sensor.boiler_sim_return`, `sensor.boiler_sim_modulation`,
+   - Signals, answered at the advanced level: `binary_sensor.boiler_sim_flame`,
+     `sensor.boiler_sim_flow`, `sensor.boiler_sim_return`, `sensor.boiler_sim_modulation`,
      `binary_sensor.boiler_sim_dhw_active`, `sensor.boiler_sim_pressure` and
-     `sensor.boiler_sim_outdoor`. At the advanced level, also the control setpoint
-     `sensor.boiler_sim_ch_setpoint`, `binary_sensor.boiler_sim_ch_active` and
-     `binary_sensor.boiler_sim_pump_running`.
+     `sensor.boiler_sim_outdoor`, with `binary_sensor.boiler_sim_ch_active` and
+     `binary_sensor.boiler_sim_pump_running`, and the three fault signals
+     `binary_sensor.boiler_sim_low_pressure_fault`, `binary_sensor.boiler_sim_boiler_lockout`
+     and `binary_sensor.boiler_sim_fault_indication`. The relay role reads only the flame, the
+     flow, the return, the outdoor temperature and the weather, and takes no boiler state from the
+     relay. The gateway roles (gateway, starts, stand-alone) add the gateway's read-backs (item
+     5); the entity role adds the control setpoint `sensor.boiler_sim_ch_setpoint`.
    - Weather: `weather.boiler_sim_weather`.
-   - Boiler: class "Flow setpoint", DHW "combi"; one unmixed circuit, which takes every room:
-     the three VT zones, each with "Used by central boiler" ticked in VT (I12.11).
-4. **The simulated gateway**: Settings → Devices & services → Add integration → "OpenTherm Gateway
+   - Hot water: the hot-water priority ticked, on every role.
+   - Boiler: the form asks the connection (by role: the OpenTherm gateway, a relay, or another
+     entity), the heat source ("gas"), the boiler's type ("combi"; on the stand-alone role a
+     single-function boiler with a tank) and its technology ("condensing"). The control mode is
+     full control, on the relay role on/off. One unmixed circuit, which takes every room: the
+     three VT zones, each with "Used by central boiler" ticked in VT (I12.11).
+4. **The simulated gateway** (every role but the relay's): Settings → Devices & services → Add
+   integration → "OpenTherm Gateway
    (simulator stub, test only)" → Submit. Its entry has the gateway ID `sim`. It is a test-only
    stand-in on the simulator for Home Assistant's own OpenTherm Gateway integration, which it
    overrides in this instance only (`scripts/deploy_test.sh` deploys it nowhere else).
-5. **Control** (the options' menu, I8): **Boiler interface** — gateway connection "Gateway with a
-   thermostat", thermostat terminals "OpenTherm thermostat" (the gateway ID `sim` is asked only
-   where there are several gateways); **Heating** — the read-backs
+5. **Control** (the options' menu, I8) on the gateway roles. The gateway and starts roles have a
+   gateway with a thermostat; the stand-alone role has a gateway alone, with no terminals asked.
+   The entity and relay roles are described after this item. **Boiler interface** — gateway
+   connection "Gateway with a thermostat", thermostat terminals "OpenTherm thermostat" (the
+   gateway ID `sim` is asked only where there are several gateways); **Heating** — the read-backs
    `sensor.otgw_sim_boiler_control_setpoint` (heating setpoint the boiler received) and
    `binary_sensor.otgw_sim_boiler_master_ch_enabled` (heating on/off); **Control device** — the
    write path "OpenTherm Gateway", only for an entry made before the connection question;
-   **Heating curve** — design flow 55 °C; **Link with Versatile Thermostat** — the helper
+   **Heating curve** — slope 0.97, shift 1.3 and lowest water 20 °C (the form asks the lowest
+   water; slope and shift are saved on the Boiler page once Home Assistant is back, and the
+   starts role's own curve is walked in by `base.py`); **Link with Versatile Thermostat** — the helper
    `input_boolean.j4_vt_central_boiler`. The runner puts this base back after each scenario
    that changes it (`devenv/j4/options.py`, saved item by item through the menu by
    `devenv/j4/walk.py`; `tests/integration/test_j4_walk.py` walks the same base through the
@@ -327,22 +350,34 @@ below):
    (L12); while the correction is not offered (I22), they read NOT RUN, as Q5 and Q6 do.
    - At the advanced level, the signal "Wired thermostat setpoint"
      `sensor.otgw_sim_thermostat_room_setpoint` (the wall thermostat's own setting, 21 °C 06:00–22:00
-     and 17 °C otherwise, UTC).
+     and 17 °C otherwise, UTC), where the simulator shows it: the gateway configuration has a
+     wall thermostat, the others have none.
+   - The entity role has no gateway. Its control device is `number.boiler_sim_flow_setpoint` and
+     `switch.boiler_sim_ch_enable`, both written as held, handed back with the value 0 (the
+     boiler's own control); it asks no read-backs, takes the control setpoint from
+     `sensor.boiler_sim_ch_setpoint`, and its heating curve is as above. The relay role has the
+     relay path: `switch.boiler_sim_relay` as a separate relay contact that reports its state,
+     off at power-on and at rest, with no off timer and no room controller of its own, and no
+     heating curve.
 
 No monitoring period holds control back (the user's decision, 2026-10-08): control may be switched
 on as soon as the installation is set up; the boiler diagnosis comes after 7 days of data.
 
-Other write paths: set `write_type: held` (or `persistent`) and `ch_write_type` in
-`configuration.yaml` and use the entity path with `number.boiler_sim_flow_setpoint` and
-`switch.boiler_sim_ch_enable`; the switch hand-back uses `switch.boiler_sim_external_control`.
-`device` in the same block makes that device follow one of the plugin's own device files instead
-(T9): `ems_esp` lapses at the file's time and takes its 0 as heating off; `esphome_opentherm` holds
-what it was given until it restarts, then starts from `initial_setpoint` (unknown without it). The
-relay (an on/off boiler): uncomment the relay block in `configuration.yaml` (and drop
-`wall_thermostat`), redeploy, set the boiler class to "On/off" and use the relay path with
-`switch.boiler_sim_relay`, declaring its settings as the block gives them and ticking "this is a
-separate relay contact". The firmware MQTT path needs a broker in the LXC and `mqtt_topic` in
-`configuration.yaml` — only if the stub route fails.
+Other write paths: each role has its own configuration in `devenv/config/`. The gateway role uses
+`configuration.yaml`, the deploy's default (there is no `gateway.yaml`); the others are sent with
+`--config relay`, `--config entity`, `--config standalone` or `--config starts`. The entity path
+has `write_type: held` and `ch_write_type: held` in the `boiler_sim:` block of `entity.yaml`, with
+`number.boiler_sim_flow_setpoint` and `switch.boiler_sim_ch_enable`; the switch hand-back uses
+`switch.boiler_sim_external_control`. `device` in the same block makes that device follow one of
+the plugin's own device files instead (T9): `ems_esp` lapses at the file's time and takes its 0 as
+heating off; `esphome_opentherm` holds what it was given until it restarts, then starts from
+`initial_setpoint` (unknown without it). The relay (an on/off boiler) is `relay.yaml`: it has the
+relay block and no wall thermostat; the boiler class is "On/off" and the relay path uses
+`switch.boiler_sim_relay`, declared as the block gives it, with "this is a separate relay
+contact" ticked. The firmware MQTT path needs a broker in the LXC and `mqtt_topic` in the
+configuration — only if the stub route fails. The deploy sends only `qas`'s files as GitHub holds
+them, so a local edit of a configuration reaches no instance: a change goes through a pull request
+into `qas` (section 3), and is deployed from there.
 
 The hot-water tank: the stand-alone configuration (`standalone.yaml`) also has one, for the
 plugin's hot-water request. The boiler heats it by its own setpoint, 50 °C, and its own switch-on
@@ -438,7 +473,7 @@ is, commands still arriving) and `ignore_mixing_target` (the controller keeps it
 configuration `ignition_faults` (failed starts and flame losses raise the counts) and
 `reset_ignition_counters` (both counts back to 0, as a service technician resets them) — the
 stub's own `opentherm_gw.reset_gateway`, the options (control switched through them: "Control mode", "Control on", I11), and
-the test-only fault injector `j4_faults` (on instance 1, by `configuration.yaml`): `monitor` (the
+the test-only fault injector `j4_faults` (declared in every configuration but `starts.yaml`): `monitor` (the
 plugin's own monitor fails, or works again), `restart_with_stores` (the entry stopped, its stores
 replaced or removed as a crash, a lost file or another version leaves them, and started again;
 with `options`, `minor_version` and `leftovers`, the entry as an earlier version stored it and
@@ -541,7 +576,8 @@ the reload (L33); E6's short-cycling boiler has a 2-K band each side, so it star
 times in E6's hour in the simulator's model, where 6 are asked (L36,
 `tests/sim/test_control_loop.py`); T1 first, right after the switch to US customary units and before any save reloads the entry, reads the plugin's entity registry and checks each of its own temperature sensors in the unit Home Assistant shows it in (the user's own unit, else the pinned one, else °F) against its °C reading, noting which sensors are pinned, which kept their unit and which were judged by their unit only; where any sensor shows the same unit before and after the switch, nothing shows it was written again, so T1 waits out the plugin's whole write interval from the switch (about 5.5 minutes) before judging, and otherwise judges each as soon as it shows its new unit (once the entry has reloaded after a switch, Home Assistant keeps the sensors' old unit through every later switch until one with `update_units`); it checks "Control mode"'s cut-off texts in °F, and saves the cut-off threshold at 70 °F, checking that the journal keeps it as 21.11 °C with the band shown unchanged kept, then 68 °F back to 20 °C; T1 tolerates no alarm and, back in °C, starts the entry
 again with its history's copy removed — the full read an options save makes — and watches
-10 minutes with control on for any outdoor suspicion, the curve using the sensor (F29). Q6 (`devenv/j4/corrections.py`) sets up its own house for the comfort
+10 minutes with control on for any outdoor suspicion, the curve using the sensor (F29). Q6 (`devenv/j4/corrections.py`) is not run while the comfort correction is not offered
+(I22), as E4, Q1 and Q5; otherwise it sets up its own house for the comfort
 correction's trim below the curve: the curve at 46.2 °C at +3 °C (slope 1.3) with the correction
 on, every room put at 17.6 °C — about where VT's TPI holds it under its setpoint, so its valve
 opens long enough from the first cycle —, then each room's setpoint set to 18 °C a third of VT's
@@ -557,7 +593,7 @@ circuit run by other automation asks for heat; E7 adds that circuit through "Add
 removes it at its end. Its `input_boolean.j4_set_control` drives the automation "J4 set
 control", which calls `vtherm_smart_boiler.set_control`: I2 switches control through it, and
 checks the same action called with the runner's token — a person's — is refused; I1 ticks
-"Control on" together with another change in "Control mode" (I11). Its
+"Control on" together with another change, the hot-water priority in "Hot water" (I11). Its
 `input_boolean.j4_living_heater` is a second device in the living room: T4 makes a VT thermostat
 for it and a VT parent over it and the room's valve thermostat through VT's own flow, and removes
 both at its end; T5 leaves the bath outside the boiler through the plugin's repair, and undoes it
@@ -580,8 +616,10 @@ or at most 6 starts an hour with a median burn of at least 10 min (decided at K4
 In-process the test carrying the swing stays a strict xfail with VT's default 5-min TPI cycle and
 passes with a 15-min one, the cycle the plugin advises. Z3
 measured the criterion holding only with the comfort correction off
-(`research/2026-10-02-z3-starts-ratio.md`). The only addresses contacted are the instances'
-`TEST_HA_URL` and `TEST_HA_URL_N`.
+(`research/2026-10-02-z3-starts-ratio.md`). The addresses contacted are the instances'
+`TEST_HA_URL` and `TEST_HA_URL_N`, and the test machine over SSH: the runner reads the deploy's
+record there as it starts, B3 and B6 read the instance's log (B6 also kills its container), and
+X1 changes a file in the instance's directory.
 
 X1 (I19.12, `devenv/j4/device_files.py`) runs on instance 1: a negative scenario for the device
 files. While control holds the boiler, it puts a broken copy of the gateway's device file in
@@ -606,8 +644,9 @@ first; a deploy removes it with the plugin's folder. Its tests
 its commands in a local shell, on a copy of the files: X1 passes on the plugin, and fails where
 the check lets the broken file through.
 
-DB1 (`devenv/j4/vt_dashboard.py`) checks the plugin in the real VTherm Dashboard. The bench
-deploys the dashboard with its entry on every instance, so DB1 runs on an instance of any role.
+DB1 (`devenv/j4/vt_dashboard.py`) checks the plugin in the real VTherm Dashboard. The deploy sends
+no dashboard: DB1 needs the VTherm Dashboard with its entry on the instance, and reads NOT RUN
+without it. With it, DB1 runs on an instance of any role.
 CI's browser tests mount the plugin with a fake Home Assistant. DB1 opens the dashboard the
 instance serves, in a headless Chromium signed in with the runner's token, so the dashboard mounts
 each part of the plugin as it does for a user: with all its props, `language` included (F33).
@@ -710,10 +749,10 @@ The hold of VT's "off" (I26; `devenv/j4/options.py`, `run.py`, `vt_boiler.py`). 
 VT's "off" only while the flame burns without hot water. It works the hold's length out from the
 installation's own data. Control state shows the hold in force (`vt_off_hold_s`) and where it
 comes from (`vt_off_hold_source`: `default`, `learned`, `minimum` or `none`). The runner reads it
-before each wait that follows VT's "off": R1, R13, N9, N10, E7, V3, L1, E5, V6, R19, V7 and V10. Where
-Control state shows no hold, or no number of 0 or more, the runner takes the default, 120 s. A
-hold of 0 s is valid: VT's "off" then applies at once. A fresh instance shows 120 s until the
-plugin has enough samples.
+before each wait that follows VT's "off": R1, R13, R18, N9, N10, E5, E7, L1, V3, V6, R19, V7, V8, V9
+and V10. Where Control state shows no hold, or no number of 0 or more, the runner takes the
+default, 120 s. A hold of 0 s is valid: VT's "off" then applies at once. A fresh instance shows
+120 s until the plugin has enough samples.
 
 - E5, V6 and R19 wait for the burner to burn before VT's "off" or "Stopped": a hold only lets a
   burn that is running go on.
