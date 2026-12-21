@@ -960,8 +960,9 @@ hot water:
 - **Hot water enabled** — on while the thermostat or the gateway lets the boiler heat hot water
   (the master's bit; `dhw_enable` on the OTGW firmware).
 - At the advanced level: **your hot-water on/off** (a switch, a select or an input boolean) and
-  **the boiler's hot-water switch-on difference**. This is a boiler setting OpenTherm does not
-  carry (on EMS-ESP "hysteresis on temperature"). The tile shows the boiler's band with it.
+  **the boiler's hot-water switch-on difference**. The switch-on difference is a boiler setting
+  OpenTherm does not carry (on EMS-ESP "hysteresis on temperature"). The tile shows the boiler's
+  band with it.
 
 None of your own hot-water entities can be one that control writes or reads — its setpoint
 entity, heating switch, external-control switch, read-backs or the wall thermostat's setpoint.
@@ -988,9 +989,8 @@ under 2 hours is not touched.
 With Home Assistant's OpenTherm Gateway the temperature, the setpoint and "enabled" are suggested
 for a new mapping. Over the OTGW firmware's MQTT they are suggested likewise, with a writable
 entity of yours that reads `TdhwSet` as the setpoint's entity, else the firmware's own "DHW
-Control" climate. The
-gateway's integration has no entity that changes the setpoint: there the tile shows it and says
-it is changed at the boiler or in its own integration.
+Control" climate. The gateway's integration has no entity that changes the setpoint: there the
+tile shows it and says it is changed at the boiler or in its own integration.
 
 The **Hot water** tile on the Smart Boiler page
 ([4.12](#412-the-smart-boiler-page-and-cards)) shows:
@@ -1002,11 +1002,11 @@ The **Hot water** tile on the Smart Boiler page
 - the last charge: when, how long, the tank at its start and end;
 - today's charges.
 
-For a tank with priority their time is the time the rooms got no
-heat. Without the switch-on difference, a tank's tile shows the difference the last charges show:
-how far below the setpoint the tank was when each began — their median, from 3 charges on, about,
-as a reading can be a minute old. When hot water is switched off at the boiler or the gateway, the
-tile says so plainly; there is no repair issue, as people switch it off on purpose.
+For a tank with priority, the charges' time is the time the rooms got no heat. Without the
+switch-on difference, a tank's tile shows the difference the last charges show: how far below the
+setpoint the tank was when each began — their median, from 3 charges on, about, as a reading can
+be a minute old. When hot water is switched off at the boiler or the gateway, the tile says so
+plainly; there is no repair issue, as people switch it off on purpose.
 
 An administrator can use your own entities from the tile, through Home Assistant's own actions,
 as a dashboard card would: set the setpoint within the entity's own minimum and maximum, and switch
@@ -1017,10 +1017,9 @@ After a change of the setpoint the tile says "waiting for the boiler" until the 
 matches, and "not confirmed by the boiler" if it does not within 2 minutes. Where your on/off and
 the boiler's "enabled" disagree for over a minute, it says the command was not taken.
 
-Too high a setpoint
-scalds at the tap; the boiler may keep the value in memory that wears with many writes, and hot
-water left off means none until someone notices. The tile's **Heat hot water now** makes a
-request ([below](#heat-now)).
+Too high a setpoint scalds at the tap; the boiler may keep the value in memory that wears with many
+writes, and hot water left off means none until someone notices. The tile's **Heat hot water now**
+makes a request ([below](#heat-now)).
 
 #### Heat now
 
@@ -1066,8 +1065,8 @@ The 5 minutes run on Home Assistant's own clock, so a clock set back neither sho
 stretches them. The sensor's attributes say when the request was asked and when it ends at the
 latest, and how the last one ended: when it was asked, when it ended and when the heating
 started. The tile shows the same — "asked at 14:35", "heating hot water since 14:36", "did not
-start heating hot water within 5 minutes" — or why a press was refused. Its button is greyed
-out while a request is on. The journal notes each request and how it ended.
+start heating hot water within 5 minutes" — or why a press was refused. The tile's button is
+greyed out while a request is on. The journal notes each request and how it ended.
 
 Without **Hot water (DHW) active** the plugin cannot see the boiler heat hot water: a request
 then always runs its 5 minutes and ends "not known". Pick that signal for the request to end when
