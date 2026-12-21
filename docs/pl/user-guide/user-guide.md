@@ -846,6 +846,10 @@ Wielu producentów kotłów przyjmuje zamiast tego 0 °C na zewnątrz; w dzień 
 pokoje w okolicy 10 °C, więc wtyczka wybiera stronę zimniejszą, a zawory pokojowe nie dopuszczają
 do przegrzania. Woda zawsze zostaje w granicach najniższej i najwyższej temperatury wody.
 
+Czujnik pominięty jako pokazujący zbyt ciepło liczy się nadal, gdy encja pogody nic nie daje, ale
+tylko dopóki pokazuje zimniej niż trzymana wartość albo ta średnia: krzywa bierze niższą z nich.
+Zawieszony czujnik nie jest używany nigdy.
+
 Gdy obu brakuje od 15 minut (w ramach 5 do 60 minut wyżej), zgłoszenie naprawy mówi, za czym
 idzie woda. Podaje ostatni odczyt i do kiedy, średnią albo wartość na mroźny dzień. Gdy czujnik
 zewnętrzny jest pominięty, mówi o tym i podaje powód: jego odczyt stał w miejscu, choć pogoda się
@@ -3059,7 +3063,7 @@ Gdy „Sygnały” są wyłączone, ich atrybuty wskazują sygnał, z którym je
 | Sterowanie: utracono dane kotła | płomień albo zasilanie nieświeże przez 5 minut w ciągu 10; kocioł oddany |
 | Sterowanie: przekaźnik poza zasięgiem | przekaźnik niedostępny przez 5 minut; bez oddania sterowania |
 | Problem z czujnikiem zewnętrznym | czujnik zewnętrzny utknął, mocno odbiega od encji pogody albo pokazuje wartość samej encji pogody |
-| Sterowanie: czujnik zewnętrzny pominięty | włączony, gdy wtyczka trzyma czujnik zewnętrzny pominięty jako zawieszony albo pokazujący zbyt ciepło; sterowanie używa zamiast niego encji pogody albo wartości awaryjnej. Atrybut mówi, o który powód chodzi. Nie włącza się dla czujnika pokazującego zimniej niż encja pogody: ten jest używany |
+| Sterowanie: czujnik zewnętrzny pominięty | włączony, gdy wtyczka trzyma czujnik zewnętrzny pominięty jako zawieszony albo pokazujący zbyt ciepło; sterowanie używa zamiast niego encji pogody albo wartości awaryjnej. Atrybuty `reason` (zawieszony albo zbyt ciepło) i `since` mówią, dlaczego i od kiedy. Nie włącza się dla czujnika pokazującego zimniej niż encja pogody: ten jest używany |
 
 | Zgłoszenie | Znaczenie i co zrobić |
 |---|---|
@@ -3406,10 +3410,14 @@ bramki nic nie ma, a moc elektryczna kotła tylko przy przekaźniku.
   wtedy, gdy pokazuje cieplej niż encja pogody; pokazujący zimniej jest używany. Wtyczka przywraca
   pominięty czujnik dopiero na dowód, że jest dobry:
   - Zawieszony czujnik zostaje pominięty, dopóki jego odczyt nie oddali się o 0,1 °C lub więcej od
-    wartości, przy której stanął, bez względu na encję pogody.
+    wartości, przy której stanął, bez względu na encję pogody. Na bramce OpenTherm odczyt równy
+    dokładnie 0 nie liczy się jako taki ruch, bo bramka pokazuje 0 po resecie; liczy się dopiero
+    następna inna wartość.
   - Czujnik, który pokazywał dużo cieplej, zostaje pominięty, gdy encja pogody nie daje odczytu,
     dopóki sprawdzenie zrobione przy świeżym odczycie pogody nie uzna go za dobry albo
-    zimniejszy. Gdy encja pogody czyta, używana jest niższa z dwóch wartości, jak dawniej.
+    zimniejszy. Gdy encja pogody czyta, używana jest niższa z dwóch wartości, jak dawniej. Gdy
+    nie daje odczytu, czujnik nadal się liczy, dopóki pokazuje zimniej niż zastępnik (trzymana
+    wartość albo średnia z ostatniej doby); gdy pokaże cieplej, znów używany jest zastępnik.
   - Brak albo nieudane sprawdzenie nie przywraca żadnego z nich. Restart zachowuje oba. Wybranie
     innego czujnika albo usunięcie encji pogody je kasuje. Wybranie innej encji pogody kasuje tylko
     ten o zbyt ciepłym odczycie.
@@ -3418,9 +3426,9 @@ bramki nic nie ma, a moc elektryczna kotła tylko przy przekaźniku.
   się aktualizuje — gdy nie aktualizowała się dłużej niż jej limit wieku (od 3 do 12 godzin).
   Wtyczka trzyma wtedy przez 1 godzinę ostatnią wartość zewnętrzną, a potem wraca do średniej
   encji pogody z ostatniej doby albo — gdy zapisano mniej niż 6 godzin — do wartości na mroźny
-  dzień. Odczyty pominiętego czujnika nigdy nie wchodzą do tej średniej. Napraw lub wymień czujnik,
-  który wtyczka zgłasza jako zawieszony albo pokazujący zbyt ciepło, i wybierz encję pogody, która
-  pozostaje dostępna.
+  dzień. Odczyty pominiętego czujnika nigdy nie wchodzą do tej średniej. Zawieszony czujnik nie jest
+  używany nigdy. Napraw lub wymień czujnik, który wtyczka zgłasza jako zawieszony albo
+  pokazujący zbyt ciepło, i wybierz encję pogody, która pozostaje dostępna.
 - **Maksymalna nastawa c.o.** — zasilanie powyżej niej wskazuje ciepłą wodę.
 - Temperatury są czytane w jednostce każdej encji. Encja bez jednostki liczy się jako °C; gdy
   Home Assistant działa w °F, jest odrzucana — jej wartość może być w °C urządzenia albo w °F — więc

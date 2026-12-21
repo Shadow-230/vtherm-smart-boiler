@@ -1188,10 +1188,15 @@ Jak sterowanie podejmuje decyzje (zasada 12):
   widziała, że czujnik pokazuje cieplej (decyzja 12). Czujnika nie przywraca sam późniejszy
   werdykt: sterowanie trzyma go pominiętego, dopóki nie ma dowodu, że jest dobry. Zawieszony
   zostaje pominięty, dopóki jego odczyt nie oddali się o 0,1 K lub więcej od wartości, przy której
-  stanął (pasmo, które historia zapisuje jako zmianę), bez względu na encję pogody. Pokazujący
+  stanął (pasmo, które historia zapisuje jako zmianę), bez względu na encję pogody; na bramce
+  OpenTherm odczyt równy dokładnie 0 nie jest takim dowodem (bramka pokazuje 0 po resecie), dowodem
+  jest dopiero następna inna wartość. Pokazujący
   cieplej zostaje pominięty, gdy encja pogody nie daje odczytu, dopóki sprawdzenie zrobione przy
   świeżym odczycie pogody nie uzna go za dobry albo zimniejszy; przy odczycie pogody używana jest
-  niższa z dwóch wartości, jak wyżej. Brak, nieznany lub nieudany wynik sprawdzenia nie kończy
+  niższa z dwóch wartości, jak wyżej. Bez odczytu pogody nadal się liczy, dopóki pokazuje zimniej
+  niż zastępnik (trzymana wartość albo średnia), który jest trzymany osobno: gdy czujnik pokaże
+  cieplej, wraca zastępnik, a źródłem pozostaje źródło zastępnika. Zawieszony nie jest używany
+  nigdy. Brak, nieznany lub nieudany wynik sprawdzenia nie kończy
   żadnego z nich. Restart i przeładowanie zachowują ustalenie; inna encja czujnika zewnętrznego
   je kasuje, tak samo usunięcie encji pogody; zmieniona encja pogody kasuje tylko ten „cieplejszy”,
   bo oceniono go względem starej encji. Gdy nie ma żadnego z nich, ostatnia
@@ -1210,7 +1215,8 @@ Jak sterowanie podejmuje decyzje (zasada 12):
   wartością na mroźny dzień — z tekstem zmieniającym się ze źródłem, a gdy czujnik jest pominięty,
   mówi o tym i podaje powód; znika, gdy odczyt wróci albo czujnikowi znów można ufać. Alarm
   „Sterowanie: czujnik zewnętrzny pominięty” jest włączony, gdy sterowanie trzyma czujnik
-  pominięty jako zawieszony albo pokazujący za ciepło (atrybut `reason` mówi który), a nie dla
+  pominięty jako zawieszony albo pokazujący za ciepło (atrybuty `reason` i `since` mówią który i
+  od kiedy), a nie dla
   czujnika pokazującego zimniej niż encja pogody, który jest używany; ten przypadek nadal pokazuje
   ukryty „Problem z czujnikiem zewnętrznym”. Atrybut `outdoor_source` stanu sterowania podaje
   źródło — `sensor`, `weather`, `held`, `average_24h` albo `cold_day`.

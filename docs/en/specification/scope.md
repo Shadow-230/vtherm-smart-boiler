@@ -1134,9 +1134,13 @@ How control decides (principle 12):
   check saw it read warmer (decision 12). A sensor is not taken back on a later verdict alone:
   control keeps it left out until there is evidence it is good. One found stuck stays out until
   its reading is 0.1 K or more from the value it was stuck at (the band the history keeps as a
-  change), whatever the weather entity does. One found reading warmer stays out, where the
-  weather entity gives no reading, until a check taken with a fresh weather reading finds it
-  good or colder; with a weather reading the colder of the two is used, as above. A missing,
+  change), whatever the weather entity does; on an OpenTherm Gateway a reading of exactly 0 is no
+  such evidence (the gateway shows 0 after a reset), the next other value is. One found reading
+  warmer stays out, where the weather entity gives no reading, until a check taken with a fresh
+  weather reading finds it good or colder; with a weather reading the colder of the two is used,
+  as above. With none it still counts while it reads colder than the stand-in (the held value, or
+  the mean), which is kept apart: once the sensor reads warmer, the stand-in is back, and the
+  source stays the stand-in's. A stuck one is never used. A missing,
   unknown or failed check ends neither. A restart or a reload keeps the finding; another outdoor
   sensor entity drops it, and so does removing the weather entity; a changed weather entity drops
   only the warm one, which was judged against the old entity. Without either, the last effective
@@ -1153,7 +1157,8 @@ How control decides (principle 12):
   follows — the last reading and until when, the mean, or the cold-day value — its text following
   the source, and, where the sensor is left out, saying so and why; it goes once a reading returns
   or the sensor is trusted again. The alarm "Control: outdoor sensor left out" is on while control
-  keeps the sensor out as stuck or reading too warm (its attribute `reason` says which), not for a
+  keeps the sensor out as stuck or reading too warm (its attributes `reason` and `since` say
+  which and from when), not for a
   sensor reading colder than the weather entity, which is used; the hidden "Outdoor sensor problem"
   still shows that case; the control state's `outdoor_source` names the source — `sensor`,
   `weather`, `held`, `average_24h` or `cold_day`.

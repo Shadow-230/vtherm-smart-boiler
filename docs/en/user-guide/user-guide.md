@@ -805,6 +805,10 @@ instead; on a −15 °C day that leaves rooms near 10 °C, so the plugin takes t
 room valves stop any overheating. The water always stays within the lowest and highest water
 temperatures.
 
+A sensor left out as reading too warm still counts while the weather entity gives nothing, but
+only while it reads colder than the held value or that average: the curve takes the colder one.
+A stuck sensor is never used.
+
 Once both have been missing for 15 minutes (inside the 5 to 60 minutes above), a repair issue
 says what the water follows. It names the last reading and until when, the average, or the
 cold-day value. Where the outdoor sensor is left out, it says so and why: its reading stood
@@ -2950,7 +2954,7 @@ When "Signals" is off, its attributes name the signal with the problem.
 | Control: boiler link lost | flame or flow not fresh for 5 minutes within 10; handed back |
 | Control: relay out of reach | the relay unavailable for 5 minutes; no hand-back |
 | Outdoor sensor problem | the outdoor sensor is stuck, far from the weather entity, or shows the weather entity's own value |
-| Control: outdoor sensor left out | on while the plugin keeps the outdoor sensor out as stuck or reading too warm; control uses the weather entity or a fallback instead. Its attribute says which. Not on for a sensor that reads colder than the weather entity: that one is used |
+| Control: outdoor sensor left out | on while the plugin keeps the outdoor sensor out as stuck or reading too warm; control uses the weather entity or a fallback instead. Its attributes `reason` (stuck, or reading too warm) and `since` say why and from when. Not on for a sensor that reads colder than the weather entity: that one is used |
 
 | Repair issue | Meaning and what to do |
 |---|---|
@@ -3291,10 +3295,13 @@ terminals hold nothing, the boiler's electric power only for a relay.
   far-off one is left out only while it reads warmer than the weather entity; one that reads
   colder is used. The plugin takes a left-out sensor back only on evidence that it is good:
   - A stuck sensor stays out until its reading is 0.1 °C or more away from the value it was
-    stuck at, whatever the weather entity does.
+    stuck at, whatever the weather entity does. On an OpenTherm Gateway a reading of exactly 0
+    does not count as that move, as the gateway shows 0 after a reset; the next other value does.
   - A sensor that read much warmer stays out while the weather entity gives no reading, until a
     check made with a fresh weather reading finds it good, or colder. Where the weather entity
-    reads, the colder of the two values is used, as before.
+    reads, the colder of the two values is used, as before. Where it gives no reading, the sensor
+    still counts while it reads colder than the stand-in (the held value or the last day's
+    average); once it reads warmer, the stand-in is used again.
   - A missing or failed check takes neither back. A restart keeps both. Picking another sensor,
     or removing the weather entity, clears them. Picking another weather entity clears only the
     one for reading too warm.
@@ -3303,8 +3310,9 @@ terminals hold nothing, the boiler's electric power only for a relay.
   often it updates, when it has not updated for longer than its age limit (3 to 12 hours). The
   plugin then keeps the last outdoor value for 1 hour and falls back to the weather entity's
   average of the last day, or, with under 6 hours recorded, to the cold-day value. A left-out
-  sensor's readings are never part of that average. Repair or replace a sensor the plugin reports
-  as stuck or reading too warm, and pick a weather entity that stays available.
+  sensor's readings are never part of that average. A stuck sensor is never used. Repair or
+  replace a sensor the plugin reports as stuck or reading too warm, and pick a weather entity
+  that stays available.
 - **Maximum heating setpoint** — flow above it points to hot water.
 - Temperatures are read in each entity's own unit. An entity that states no unit counts as °C;
   with Home Assistant set to °F it is refused — its value could be the device's own °C or °F —
