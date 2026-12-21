@@ -115,13 +115,15 @@ użytkownik ustawi w Home Assistancie, może czytać dane wtyczki przez jej narz
     I26.2) — a gdy wtyczka grzeje, kiedy VT zaczyna odliczać opóźnienie włączenia, dopiero po tym
     odliczaniu (I23: opóźnienie pozwala wolnym zaworom otworzyć się przed startem kotła; gdy kocioł
     grzeje, czekanie nic nie daje); oba przytrzymania, gdy płomień jest znany, tylko wtedy, gdy
-    palnik się pali (I26.1); gdy płomień nie jest znany — nie wskazano sygnału płomienia, sygnał
+    palnik się pali (I26.1), a pracująca ciepła woda kończy je lub im zapobiega, płomień znany
+    czy nie; gdy płomień nie jest znany — nie wskazano sygnału płomienia, sygnał
     jest niedostępny albo nieświeży ponad swój limit wieku — oba działają według czasu:
     przytrzymanie „wyłącz” VT przez obowiązujący czas przytrzymania (domyślnie 120 s),
     a przytrzymanie przez opóźnienie włączenia VT przez opóźnienie VT + 30 s, najwyżej 630 s
     (formularz VT przyjmuje 0–600 s). Tylko ścieżka przekaźnika idzie wtedy dalej, gdy płomień nie
     jest znany (na ścieżce wody żaden zapis nie następuje), więc kocioł, który stanął na własnym
-    termostacie, może się tam zapalić ponownie w trakcie przytrzymania; wtyczka decyduje tylko o tym, jak ciepła
+    termostacie, może się tam zapalić ponownie w trakcie przytrzymania; wtyczka decyduje tylko o
+    tym, jak ciepła
     jest woda — krzywa, limity i rampa. Poza tymi przytrzymaniami nic, co wtyczka liczy lub odmierza,
     nie wstrzymuje ani nie utrzymuje grzania wbrew VT: stary kocioł z wysoką minimalną mocą sam często się włącza i wyłącza,
     a jego blokowanie zostawiłoby dom zimny. Częste starty to informacja — alarm z progiem i diagnoza.
@@ -153,9 +155,10 @@ użytkownik ustawi w Home Assistancie, może czytać dane wtyczki przez jej narz
        domu w chłodzie. Zapisana wartość, której nie da się użyć, wyłącza odcięcie, ze
        zgłoszeniem naprawy.
     7. Obieg prowadzony przez inną automatykę, który prosi o ciepło: grzeje, cokolwiek decyduje
-       VT, także gdy decyzja VT jest nieznana (I8, decyzja F3). Powód: może zasilać zasobnik.
-       Własna usterka kotła ma pierwszeństwo — taki obieg nigdy nie grzeje wbrew niej — a obieg
-       grzeje mimo odcięcia zewnętrznego (wyjątek 6).
+       VT, także gdy decyzja VT jest nieznana, o ile nie ma działającego termostatu (przy nim
+       kocioł jest oddany termostatowi, wyjątek 3; I8, decyzja F3). Powód: może zasilać
+       zasobnik. Nigdy wbrew własnej usterce kotła, nigdy w miejsce okresu rozpoznania (wyjątek
+       1: żadnej nowej decyzji) i mimo odcięcia zewnętrznego (wyjątek 6).
 
     Ochrona przed mrozem i opóźnienie włączenia też były wyjątkami do I12; teraz oba należą do VT:
     preset ochrony przed mrozem albo tryb centralny VT sprawia, że zimny pokój woła, a kocioł
@@ -342,8 +345,9 @@ To, co wtyczka może zrobić, zależy od tego, co integracja potrafi zapisać:
     minuty), a zwolnienie nie jest potwierdzone, kocioł zostaje na najniższej temperaturze wody:
     alarm włącza się od razu, a zwolnienie jest ponawiane co minutę, aż zostanie potwierdzone.
   - Cel, który po oddaniu sterowania przejmuje inny sterownik, liczy się jako oddany, bez
-    ponawiania: nastawa — gdy stała, obca wartość utrzymuje się przez 2 ponowienia, liczone dopiero
-    wtedy, gdy zapis oddania sterowania wykonany przez wtyczkę do tego celu dotarł w tej
+    ponawiania: nastawa — gdy stała, obca wartość utrzymuje się przez 2 ponowienia (3, gdy nie wiadomo, czy
+    pracuje c.w.u.; nic nie jest oceniane w czasie poboru c.w.u. ani przez 2 min po nim),
+    liczone dopiero wtedy, gdy zapis oddania sterowania wykonany przez wtyczkę do tego celu dotarł w tej
     zaległości, i nie wtedy, gdy ślad awarii jego urządzenia albo restartu, widziany od tego zapisu,
     mówi, że urządzenie ją straciło (trzymany master, który restartuje się podczas oddania
     sterowania, wraca ze swoją własną wartością startową: F7 z J4); cel dwuwartościowy (włącznik
@@ -357,7 +361,8 @@ To, co wtyczka może zrobić, zależy od tego, co integracja potrafi zapisać:
     2026-11-30): zwolnienie widać jak przy celu wygasającym — wartość oddania sterowania albo
     wartość odległa o ponad 0,5 K zarówno od ostatniej wartości wtyczki, jak i od właśnie
     zapisanej najniższej temperatury wody, zgłoszona po poleceniu — albo po takiej wartości
-    utrzymanej bez zmian przez 2 ponowienia. Jedno i drugie liczy się dopiero wtedy, gdy zapis
+    utrzymanej bez zmian przez 2 ponowienia (3, gdy nie wiadomo, czy pracuje c.w.u.; ta sama
+    przerwa na c.w.u.). Jedno i drugie liczy się dopiero wtedy, gdy zapis
     oddania sterowania dotarł w tej zaległości i od tej pory nie było śladu awarii ani restartu
     (F7). Dla takiego celu nie powstaje `hand_back_taken_by_other`; urządzenie, które wciąż ma
     najniższą temperaturę wody albo wartość wtyczki, jest ponawiane jak wyżej.
@@ -382,7 +387,7 @@ To, co wtyczka może zrobić, zależy od tego, co integracja potrafi zapisać:
     razu dla jednostki bez encji sterowania albo gdy nie dało się odczytać opcji, które przejęły
     kocioł; w pozostałych przypadkach dopiero po nieudanym oddaniu, a na stałe, gdy wpis jest
     wyładowywany z zaległością (w ciągu minuty od startu zgłoszenie pozostawione przez ostatnie
-    zatrzymanie zostaje bez zmian); użytkownik potwierdza, że kocioł znów działa na własnym
+    zatrzymanie zostaje bez zmian). Użytkownik potwierdza, że kocioł znów działa na własnym
     sterowaniu; wtyczka zapomina wtedy zaległość i przestaje ponawiać (S-45).
   - Usunięcie wpisu: Home Assistant nie daje prawa weta. Wtyczka robi ostatnią próbę, a jeśli się
     nie uda, wystawia trwałe zgłoszenie naprawy (S-54).
@@ -415,8 +420,8 @@ To, co wtyczka może zrobić, zależy od tego, co integracja potrafi zapisać:
     ponownie tylko przy niezgodności; przekaźnik, który nie raportuje stanu, dostaje ślepe
     powtórzenia — swoje polecenie, włączenie albo wyłączenie, co odstęp powtarzania — i jest
     pokazany jako „sterowany bez potwierdzenia”; ten, który raportuje stan i może mieć czasomierz
-    wyłączenia, ma „włączony” odnawiane, a „wyłączony” nigdy nie powtarzane. Przy zadeklarowanej długości czasomierza „włączony” jest
-    odnawiany co min(czasomierz ÷ 2, odstęp powtarzania), a wyłączenie w ciągu 60 s od
+    wyłączenia, ma „włączony” odnawiane, a „wyłączony” nigdy nie powtarzane. Przy zadeklarowanej długości czasomierza „włączony”
+    jest odnawiany co min(czasomierz ÷ 2, odstęp powtarzania), a wyłączenie w ciągu 60 s od
     całkowitej wielokrotności czasomierza, najwyżej 3×, liczone od „włączony”, które rozpoczęło
     okres włączenia, albo od ostatniego odnowienia, jest upływem czasomierza: odpowiada się na nie
     „włączony” i nie liczy się go; każde inne wyłączenie to zmiana widziana na przekaźniku, według
@@ -702,9 +707,11 @@ oraz przyjmuje typy odbiorników ciepła swoich stref (S-33); palnik jest wspól
   pokój woła, a kocioł nie daje mu ciepła — kocioł centralny VT nie wzywa ciepła, ciepła woda
   z priorytetem, usterka kotła, trzymające odcięcie zewnętrzne, gdy VT woła, albo wtyczka nie
   może ręczyć za ciepło (oddała kocioł, sterowanie zablokowane, inny sterownik, decyzja VT
-  nieznana) — z powodem; jest wyłączony, gdy żaden pokój nie woła, cokolwiek robi kocioł,
-  a niedostępny, gdy sterowanie jest wyłączone.
-  Opóźnienie włączenia VT nie jest takim czasem — czujnik jest wtedy wyłączony: jest częścią każdego startu, a SmartPI 1.0 nie
+  nieznana) — z powodem; jest wyłączony tylko wtedy, gdy wtyczka wie, że żaden pokój nie woła,
+  cokolwiek robi kocioł, a niedostępny, gdy sterowanie jest wyłączone; gdy sterowanie czeka na
+  dane albo przy samych blokadach startu, zachowuje ostatnią wartość.
+  Opóźnienie włączenia VT nie jest takim czasem — czujnik jest wtedy wyłączony: jest częścią
+  każdego startu, a SmartPI 1.0 nie
   startuje impulsu kalibracji o godzinach, w których dwa poprzednie dni miały przerwę (I21.3,
   decyzja właściciela z 2026-12-08). Użytkownik wybiera go w wejściu „heating unavailable” SmartPI
   1.0 albo używa w automatyzacji (instrukcja podaje ją dla SmartPI 0.6.x, do usunięcia na 1.0, oraz
@@ -953,8 +960,8 @@ Jak sterowanie podejmuje decyzje (zasada 12):
   gdy pomocnik się zmieni: włącza od razu, wyłącza, gdy „wyłącz” VT trwa przez czas
   przytrzymania (I12.23, I17.1, I26.2; niżej). Odstęp decyzji (opcja, domyślnie 5 min) dotyczy
   tylko temperatury wody.
-- **Przytrzymania nigdy nie zapalają palnika** (I26.1, decyzja właściciela z 2026-12-09):
-  „wyłącz” VT jest przytrzymywane, a opóźnienie włączenia VT podtrzymywane, tylko gdy płynie
+- **Przytrzymania nie zapalają palnika, gdy płomień jest znany** (I26.1, decyzja właściciela z
+  2026-12-09): „wyłącz” VT jest przytrzymywane, a opóźnienie włączenia VT podtrzymywane, tylko gdy płynie
   ciepło — płomień pali się bez ciepłej wody (S-24). Płomień zgaszony albo ciepła woda włączona
   przy „wyłącz” VT albo w kroku, w którym widać odliczanie VT: nic nie jest przytrzymywane,
   decyzja VT działa od razu. Zgaśnięcie płomienia albo start ciepłej wody w czasie przytrzymania
@@ -1050,8 +1057,8 @@ Jak sterowanie podejmuje decyzje (zasada 12):
   stanem spoczynku „off”, nie wartość oddania sterowania określona jako „wznawia się własne
   sterowanie urządzenia” bez zaznaczenia. Zaznaczenie nie jest oferowane przy bramce (odpowiedzi F,
   M). Bez działającego termostatu wtyczka nie grzeje — jej zwykłe „wyłączone”, dla przekaźnika
-  przekaźnik wyłączony, nigdy jego stan spoczynku — bez oddania sterowania; obieg obsługiwany
-  przez inną automatyzację, który prosi o ciepło, nadal grzeje (siódmy wyjątek od zasady 12).
+  przekaźnik wyłączony, nigdy jego stan spoczynku — bez oddania sterowania; obieg prowadzony
+  przez inną automatykę, który prosi o ciepło, nadal grzeje (siódmy wyjątek od zasady 12).
   Tak czy inaczej
   pojawia się alarm — „żadna strefa nie jest znana” albo „decyzja VT nieznana” — i zgłoszenie
   naprawy, także przy samym monitorze — błąd tam, gdzie grzanie się zatrzymuje, ostrzeżenie po
@@ -1107,10 +1114,10 @@ Jak sterowanie podejmuje decyzje (zasada 12):
   opóźnienia. Opóźnienie, które wtyczka przenosiła z VT (decyzja 5), zniknęło w I12.8.
 - Temperatura wody idzie za krzywą według efektywnej temperatury zewnętrznej, w granicach limitów,
   i zmienia się w tempie rampy, w K na minutę, przy każdym kroku. Rampa jest pomijana dla
-  limitów instalacji — najwyższej temperatury wody, obiegu, kotła —, dla pierwszej nastawy sesji
-  i gdy rampy nie ustawiono, nie dla opadającej krzywej
-  (S-23; utrzymane decyzją właściciela z 2026-11-30, wybór wtyczki z jej symulacji,
-  [literatura](literature.md)).
+  limitów instalacji — najwyższej temperatury wody, obiegu, kotła —, gdy ostatnia nastawa jest
+  powyżej limitu (nastawa idzie wtedy od razu do limitu), dla pierwszej nastawy sesji i gdy
+  rampy nie ustawiono, nie dla opadającej krzywej (S-23; utrzymane decyzją właściciela z
+  2026-11-30, wybór wtyczki z jej symulacji, [literatura](literature.md)).
 - **Efektywna temperatura zewnętrzna** to niższa z bieżącej i jej średniej ruchomej, więc za
   nagłym mrozem idzie od razu, a za ociepleniem tylko powoli. To **jedna wartość dla całego
   domu**, którą czyta każda krzywa — krzywa główna i krzywa każdego obiegu mieszanego (I28.2,
@@ -1176,10 +1183,7 @@ Jak sterowanie podejmuje decyzje (zasada 12):
   czujnik, który utknął, jest zastępowany w ten sam sposób, z alarmem, a czujnik odbiegający od
   encji pogody ustępuje jej tylko wtedy, gdy encja pogody pokazuje zimniej — zimniejsza wartość
   prosi o więcej ciepła, które zawory ograniczają — oraz, bez odczytu pogody, tam, gdzie kontrola
-  widziała, że czujnik pokazuje cieplej (decyzja 12). Gdy encja pogody też nie ma świeżego
-  odczytu po przytrzymaniu 1 h, średnia doby, która ją zastępuje, jest liczona z zapisanych
-  odczytów, także z odczytów odrzuconego czujnika, więc krzywa może wtedy iść za jego wartością:
-  znana usterka, do poprawienia. Gdy nie ma żadnego z nich, ostatnia
+  widziała, że czujnik pokazuje cieplej (decyzja 12). Gdy nie ma żadnego z nich, ostatnia
   efektywna temperatura zewnętrzna obowiązuje przez 1 h (decyzja właściciela z 2026-11-30, z
   instrukcji producentów: uszkodzenie czujnika przewodowego przełącza od razu, wartość z magistrali
   jest uznawana za utraconą po 5–60 min); potem (jak w EAC 5 firmy Stiebel Eltron; odpowiedź
@@ -1188,7 +1192,13 @@ Jak sterowanie podejmuje decyzje (zasada 12):
   dopóki odczytów nie ma; gdy te odczyty pokrywają mniej niż 6 h doby — woda z krzywej przy
   −15 °C, z przesunięciem (bez pola) — punkt projektowy, tak jak przyjmują go Buderus i Remeha;
   większość producentów przyjmuje 0 °C, co w dzień z −15 °C zostawia nieznany dom w okolicy 10 °C.
-  Zawsze w granicach limitów, w tym maksimum obiegu. Gdy obu brakuje od 15 min (w ramach 5–60 min
+  Zawsze w granicach limitów, w tym maksimum obiegu. Dwie znane usterki, do poprawienia: ta
+  średnia jest liczona z zapisanych odczytów, także z odczytów odrzuconego czujnika, więc gdy
+  encja pogody też nie ma świeżego odczytu po przytrzymaniu 1 h, krzywa może iść za wartością
+  czujnika uznanego za zawieszony albo odbiegającego; a kontrola rozpoznaje zawieszony czujnik
+  tylko względem zapisanych wartości encji pogody, więc po godzinach bez nich (najdalej po
+  około dobie) albo po restarcie, do pierwszej analizy, werdykt znika i czujnik jest znów używany
+  — przez krzywą i przez odcięcie zewnętrzne. Gdy obu brakuje od 15 min (w ramach 5–60 min
   urządzeń na magistrali), a sterowanie działa, zgłoszenie naprawy (ostrzeżenie) mówi, za czym
   idzie woda — za ostatnim odczytem i do kiedy, za średnią albo za wartością na mroźny dzień —
   z tekstem zmieniającym się ze źródłem, i znika, gdy odczyt wróci; atrybut `outdoor_source`
@@ -1391,8 +1401,8 @@ c.o., wartości trybu działającego jak termostat (później) i przekaźnik:
   sterowania, awaria własnego monitora wtyczki trwająca 5 min (odpowiedź I), ustąpienie — zatrzymuje
   każdą pętlę sterowania poza własnym ponawianiem oddania sterowania i wykonuje bezpieczne oddanie
   sterowania (§5), kasując każde nadpisanie. Jedno wyjście nie oddaje nic: zapis ustawień, gdy
-  sterowanie grzeje przez nastawę, która sama wygasa w ciągu minuty (bramka OpenTherm, której nastawa jest zapisywana jako wygasająca,
-  a zwolnieniem jest oddanie sterowania — samodzielna, z niczym na zaciskach termostatu, albo z
+  sterowanie grzeje przez nastawę, która sama wygasa w ciągu minuty (bramka OpenTherm, której
+  nastawa jest zapisywana jako wygasająca, a zwolnieniem jest oddanie sterowania — samodzielna, z niczym na zaciskach termostatu, albo z
   termostatem OpenTherm; albo wybrana encja, także EMS-ESP, z wygasającą nastawą, limitem czasu
   jako oddaniem sterowania, bez przełącznika grzania albo z wygasającym, i z limitem czasu jednej
   minuty), a zapisane ustawienia zostawiają
@@ -1545,7 +1555,7 @@ zostanie wyłączone, i nigdy same nie sprawiają, że wtyczka ustępuje (Z4-01,
 | Obca wartość, także gdy wartość wtyczki ciągle się zmienia albo po nieznanym odczycie zwrotnym w chwili wysłania | inna stała wartość przez 2 kroki | inny sterownik | jeden ponowny zapis; druga zmiana w ciągu 24 h → ustąpienie |
 | Różnica tylko w jednym kroku | — | — | nie jest oceniana, dopóki nie utrzyma się przez 2 kroki; ale powrót do wartości sprzed wtyczki jest oceniany w pierwszym kroku, według wierszy wyżej |
 | Odczyt zwrotny nieznany lub niedostępny w czasie zapisu | nieznane | — | nic nie jest oceniane; „brak potwierdzenia” po 5 min; nigdy samo oddanie sterowania |
-| Oddanie sterowania wbrew innemu sterownikowi | jego wartość trzymana przez 2 ponowienia (3, gdy nie wiadomo, czy pracuje c.w.u.) albo cel dwuwartościowy zmieniony po odczytaniu zwrotnym stanu oddania | — | liczy się jako oddane; bez ponawiania |
+| Oddanie sterowania wbrew innemu sterownikowi | jego wartość trzymana przez 2 ponowienia (3, gdy nie wiadomo, czy pracuje c.w.u.; nic nie jest oceniane w czasie poboru c.w.u. ani przez 2 min po nim) albo cel dwuwartościowy zmieniony po odczytaniu zwrotnym stanu oddania | — | liczy się jako oddane; bez ponawiania |
 | Niepotwierdzone zwolnienie trzymanej wartości | najniższa temperatura wody | — | alarm od razu; zwolnienie ponawiane co minutę |
 | Przełącznik sterowania zewnętrznego wyłączony, gdy był dostępny | wyłączone, bez śladu | inny sterownik | ustąpienie od razu, bez ponownego zapisu |
 | Przełącznik sterowania zewnętrznego wyłączony po restarcie urządzenia | wyłączone, po niedostępnym lub nieznanym | utracone polecenie | włączony ponownie |
@@ -1775,7 +1785,7 @@ roszczenie przez 30 minut, granice kroków zaworu, 2 K przez 60 s.
 | Długość przytrzymania z danych instalacji (I26.2): domyślnie 120 s, przy mniej niż 20 próbkach albo nieznanym opóźnieniu włączenia VT; próbki — każde „wyłącz” VT z ostatnich 7 dni, przy którym płynęło ciepło, jego powrót to następne „włącz” pomocnika minus opóźnienie VT, liczony w ciągu 180 s; powroty w co najmniej 1 na 3 próbki: ich 80. percentyl, zaokrąglony w górę do 10 s, w granicach 30–180 s; rzadziej: 0 s, gdy VT ma opóźnienie włączenia, 30 s, gdy go nie ma; wyliczane przy starcie i raz na dobę, zmienia się najwyżej o 30 s na dobę | `core/off_hold.py`, `control.py` | decyzja właściciela z 2026-12-09: przytrzymanie opłaca się tylko tam, gdzie pokoje znów wołają w jego czasie, a gdy opóźnienie włączenia VT jest tak długie jak przytrzymanie, nie mogą, więc jedna długość nie pasuje do każdej instalacji. 120 s — dotychczasowe przytrzymanie (I17.1); 1 z 3 próbek: decyzja właściciela z 2026-12-09; 20 próbek, 7 dni, 180 s, 30 s, 80. percentyl, 10 s i 30 s na dobę — wybór wtyczki, tymczasowo |
 | Grzanie, które wtyczka dała, trwa, gdy VT odlicza opóźnienie włączenia, a przytrzymanie „wyłącz” VT kończy się tylko przejściem w to podtrzymanie: do „włącz” VT, najwyżej tyle, co opóźnienie VT z jego ustawień — nie więcej niż 600 s — i 30 s od ogłoszenia odliczania przez VT; przy opóźnieniu 0 albo nieznanym nic nie jest podtrzymywane (I23), ani gdy nie płynie ciepło (I26.1) | `core/controller.py` | samo podtrzymanie — decyzja właściciela z 2026-12-08, po tym, jak ponowne uruchomienie Home Assistant w czasie grzania dało jeden dodatkowy start palnika: VT odlicza opóźnienie przy każdym włączeniu, więc przerwa między dwoma wezwaniami nigdy nie jest krótsza od opóźnienia, a 2-minutowe przytrzymanie prawie nigdy jej nie obejmowało; opóźnienie pozwala wolnym zaworom otworzyć się przed startem kotła, a gdy kocioł grzeje, czekanie nic nie daje. 30 s — wybór wtyczki, tymczasowo: pętla zdarzeń Home Assistant, w której działa licznik VT i jego polecenie, opóźnia się pod obciążeniem, najbardziej przy starcie, a wtyczka widzi „włącz” VT w swoim następnym kroku; to ćwierć zwykłego 120-sekundowego opóźnienia i najwięcej grzania, jakie podtrzymanie dodaje, gdy VT na końcu opóźnienia nie grzeje — do VT 12.0.0 VT postanawia tak na jego końcu; 12.1.0 kasuje opóźnienie, gdy pokoje przestają wołać, bez słowa do wtyczki, i zaczyna nowe, ogłoszone od nowa, gdy znów wołają. 600 s — zakres opóźnienia w samym VT (VT 12.0.0 i 12.1.1 `config_schema.py`) |
 | Utrzymanie temperatury zewnętrznej 1 h; potem średnia z ostatnich 24 h zapisu, od 6 h zapisu; stała czasowa temperatury zewnętrznej 3 h, 12 h, gdy którykolwiek pokój domu ma ogrzewanie podłogowe — jedna wartość dla domu, którą czyta każda krzywa (I13.8, I28.2) | `core/curve.py`, `control_config.py` (`house_emitters`) | utrzymanie: decyzja właściciela z 2026-11-30 — żaden producent nie trzyma odczytu przez godziny (Viessmann, Danfoss ECL, tekmar, Siemens RVL470 przełączają od razu; Theben EU 1 KNX uznaje wartość z magistrali za utraconą po 5–60 min); średnia: odpowiedź właściciela z I14.11, jak w EAC 5 firmy Stiebel Eltron, który zapisuje wartość dobową; jedna wartość dla domu: producenci tłumią raz, dla budynku, nigdy według odbiornika ciepła (Siemens RVS46 linia 6110 i LMS14, Viessmann Vitotronic 200-H kodowanie 90, Buderus RC310 „Dämpfung”; I28.2, 2026-12-09); stałe czasowe: tymczasowe (3 h: domyślne ustawienie Buderus RC310 działa „w ciągu trzech godzin”, jedyne odniesienie producenta, Open after 0.2.2, #27; 12 h: betonowe podłogi czynią budynek powolnym, Kull i in. 2020, a stałe czasowe budynku u producentów to 10–20 h dla większości budynków, Siemens RVS46 i LMS14, domyślnie 15–21 h — 12 h w dolnej części, bo dłuższa średnia dłużej trzyma wodę wyżej podczas ocieplenia) |
-| Rampa działa w obie strony: spadek wody w jej tempie, tak jak wzrost; pomijana tylko dla limitów instalacji (S-23) | `core/controller.py` | wybór wtyczki (decyzja właściciela z 2026-11-30): producenci ograniczają tylko wzrost — Siemens RVL482 przeciw trzaskom, Danfoss ECL przeciw szczytom obciążenia, Weil-McLain NURO przeciw nadmiernej reakcji mocy palnika — i żaden nie podaje powodu, by spadek był natychmiastowy; symulator zmierzył 1,27 razy więcej startów niż własna regulacja kotła z rampą w obie strony wobec 1,46 razy tylko przy wzroście (korekta komfortu włączona, dobowe wahanie przy −5 °C; przy 30-sekundowym przytrzymaniu „wyłącz” VT sprzed I17.1) |
+| Rampa działa w obie strony: spadek wody w jej tempie, tak jak wzrost; pomijana dla limitów instalacji — do limitu tylko tam, gdzie ostatnia nastawa jest powyżej niego —, dla pierwszej nastawy sesji i gdy rampy nie ustawiono (S-23) | `core/controller.py` | wybór wtyczki (decyzja właściciela z 2026-11-30): producenci ograniczają tylko wzrost — Siemens RVL482 przeciw trzaskom, Danfoss ECL przeciw szczytom obciążenia, Weil-McLain NURO przeciw nadmiernej reakcji mocy palnika — i żaden nie podaje powodu, by spadek był natychmiastowy; symulator zmierzył 1,27 razy więcej startów niż własna regulacja kotła z rampą w obie strony wobec 1,46 razy tylko przy wzroście (korekta komfortu włączona, dobowe wahanie przy −5 °C; przy 30-sekundowym przytrzymaniu „wyłącz” VT sprzed I17.1) |
 | Zawieszony czujnik: jedna wartość trzymana 12 h, gdy pogoda zmienia się o 3 K lub więcej — wartość pogody trzymana krócej niż 1 min od zmiany czujnika jest pomijana (F32, decyzja właściciela z 2026-12-07: zmiana obu w tej samej chwili to nie ruch pogody); odchylenie 6 K na przestrzeni co najmniej 2 h nakładających się danych | `core/signal_check.py` | tymczasowe (powód do potwierdzenia) |
 | Zamienione zasilanie i powrót, ostrzeżenie (I19.11): powrót o ponad 5 K wyższy od zasilania przez ponad 1 h paleń grzewczych ostatniej doby, bez zasilania o ponad 5 K wyższego w tym czasie; pierwsze 10 min palenia, ciepła woda i 2 min po niej nie są oceniane | `core/plausibility.py` | 5 K: więcej niż dwa czujniki kotła po ±2 °C (Bennett, Elwell, Oreszczyn 2019; Buderus: ±3 % przy 25 °C); 2 min: czas ciszy wtyczki po poborze; 10 min: jej 3 min do ustalonego palenia grzewczego, poszerzone dla kotła z dużą ilością wody; 1 h: sześć razy tyle. Własny wybór wtyczki, po ostrożnej stronie |
 | Czujnik wewnętrzny wybrany jako zewnętrzny, ostrzeżenie (I19.11): przez dobę znaną w 90 % czujnik zewnętrzny w granicach 3 K od średniej pokoi i nie niżej niż 15,5 °C przez 95 % czasu, gdy dom prosił o ciepło 6 h — albo, przy encji pogody znanej równie długo, jej średnia o ponad 6 K inna | `core/plausibility.py` | 3 K: temperatury projektowe ogrzewanych pokoi po 2 K w obie strony od środka ich zakresu (IES VE, tabela 12) plus termometry; 15,5 °C: podstawa brytyjskich stopniodni, powyżej której ogrzewanie nie jest potrzebne (Carbon Trust CTG004); 95 %: wietrzenie 5–10 min dwa lub trzy razy dziennie (Umweltbundesamt); 90 %: udział wtyczki dla użytecznego okresu; 6 K: jej odchylenie od pogody (wyżej); 6 h: ćwierć doby, wybór wtyczki |
@@ -1783,7 +1793,7 @@ roszczenie przez 30 minut, granice kroków zaworu, 2 K przez 60 s.
 | Długie palenie bez nagrzewania: przebieg 3 h, przerwy płomienia do 30 min zachowane; pokój, który rośnie o mniej niż 0.2 K, się nie nagrzewa; woda doszła do nastawy, gdy zasilanie choć raz w ostatnich 30 min jest najwyżej 1 K poniżej niej albo powyżej, czy palnik gaśnie, czy nie (F15 z J4: kocioł na minimum ponad zbyt niską nastawą; uwaga użytkownika z 2026-11-22: własna histereza i opóźnienia kotła); 90 % to wysoka modulacja, przy granicy mocy z płomieniem przez cały czas; każdy pokój o 0.3 K ponad nastawą przez 1 h to woda za ciepła; średnie z 30 min | `core/long_run.py` | przerwy postanowione w K4 (użytkownik, 2026-11-17, F10 z J4: kocioł taktujący na minimum przy niedogrzanych pokojach to ten sam przypadek); reszta tymczasowa (G11 E) |
 | Odczyty spełniają próg z dokładnością 0.005 K: przyrost 0.2 K od 19.0 do 19.2 to 0.2, niedobór 0.3 K, jak odczytany, to 0.3 | `core/readings.py` | I16.1: odczyty idą co 0.1 K, czego binarna liczba zmiennoprzecinkowa nie utrzyma (19.2 − 19.0 to 0.19999…); połowa z 0.01 K jest daleko ponad zaokrągleniem i pod każdym prawdziwym krokiem. Własny wybór wtyczki. Pokój dokładnie 0.3 K pod nastawą jest więc nadal niedogrzany, nie „z powrotem” |
 | Długie palenie bez nagrzewania, poprawione (I16.1): przebieg kończy zgaszenie płomienia, gdy nic nie prosi o ciepło (centralny kocioł VT nie wzywa albo nastawa CO nie jest cieplejsza niż najcieplejsza nastawa pokoju), bez względu na długość; przebiegi liczy się raz; próbki z czasu ładowania zasobnika albo gdy nastawa nie prosi o ciepło są pomijane; pokój z podniesioną nastawą jest pomijany, aż ją osiągnie albo minie jego okno | `core/long_run.py` | decyzje właściciela z 2026-12-01 (`docs/en/development/plans/plan-i16-long-burn.md`, 1), z analizy trzech przebiegów jego instalacji, które były zaokrągleniem, oknem sąsiada i powolną podłogą. Własny wybór wtyczki |
-| Długie palenie: pokój z ogrzewaniem podłogowym ocenia się w oknie 6 h, pokój z grzejnikiem w 3 h | `core/long_run.py` | własny wybór wtyczki, tymczasowy: podłoga odpowiada wolno (podłoga właściciela wracała 5–13 h po długim wietrzeniu; źródła I13.8: 1,9 do 94 h, Kull i in. 2017). Dłuższe okno, nie tempo: odczyty idą co 0.1 K, zbyt zgrubnie, by czytać tempo z kilku godzin |
+| Długie palenie: pokój z ogrzewaniem podłogowym ocenia się w oknie 6 h, pokój z grzejnikiem w 3 h | `core/long_run.py` | własny wybór wtyczki, tymczasowy: podłoga odpowiada wolno (źródła I13.8: 1,9 do 94 h, Kull i in. 2017). Dłuższe okno, nie tempo: odczyty idą co 0.1 K, zbyt zgrubnie, by czytać tempo z kilku godzin |
 | „Woda za chłodna” wymaga więcej niż jednego pokoju niedogrzanego i nienagrzewającego się albo ponad połowy ocenianych pokoi; jeden pokój sam to „jeden pokój się nie nagrzewa” (powód `room_not_warming`): sprawdź jego grzejnik, zawór albo okno | `core/long_run.py` | decyzja 3 właściciela z 2026-12-01. „Ponad połowa”: udział, który trzyma `core.controller._most_short`; własny wybór wtyczki |
 | Okno otwarte dłużej niż 10 min w którymkolwiek ocenianym pokoju wstrzymuje „wodę za chłodną”; krótkie wietrzenie nie | `core/long_run.py` | porada Umweltbundesamt o wietrzeniu: około 5 min przy zimnej pogodzie, 5–10 min w sypialni, kuchni i łazience ([literatura](literature.md), „Wietrzenie i okna”). Odczytanie jej przez wtyczkę: ponad najdłuższe to już nie zwykłe wietrzenie |
 | Po zamknięciu okna pokój jest pomijany, a pauza trwa, aż wróci blisko dawnej temperatury — najwyżej 1 h dla pokoju z grzejnikiem, 6 h dla pokoju z ogrzewaniem podłogowym | `core/long_run.py` | własny wybór wtyczki z danych właściciela (5–13 h dla podłogi po długim wietrzeniu), nie z publikacji. „Z powrotem” to mniej niż 0.3 K pod nią |
@@ -1814,7 +1824,7 @@ roszczenie przez 30 minut, granice kroków zaworu, 2 K przez 60 s.
 | Obcięte: jedna niższa wartość w granicach 0.5 K przy co najmniej 2 wysłanych wartościach oddalonych od siebie o co najmniej 1 K | strażnik zapisu | tymczasowe |
 | „Brak potwierdzenia” po 5 min | strażnik zapisu | tymczasowe |
 | Echo stanu kotła nieoceniane w ciągu 2 min od poboru | strażnik zapisu | tymczasowe |
-| Oddanie sterowania przejęte przez inny sterownik po 2 ponowieniach | oddanie sterowania | tymczasowe |
+| Oddanie sterowania przejęte przez inny sterownik po 2 ponowieniach (3, gdy nie wiadomo, czy pracuje c.w.u.) | oddanie sterowania | tymczasowe |
 | Poziom alarmu liczy się po utrzymaniu 5 min; powiadomienie zamyka się po 60 min w zakresie; nieznane wejście trzymane 60 min, potem nieznane | alarmy | tymczasowe |
 | Usterka kotła zatrzymuje grzanie po 5 min trwania | sterowanie | tymczasowe |
 | Ostrzeżenie o termostacie ściennym poniżej 18 °C | monitor | najniższa temperatura w domu w sezonie grzewczym według WHO (WHO Housing and health guidelines 2018, rozdz. 4); decyzja właściciela z 2026-11-30 |
@@ -2076,8 +2086,9 @@ było ogrzewanie.
   temperatury pokojowej (później); wskazówka, że kocioł często zgłaszający jednocześnie grzanie i
   c.w.u. może nie mieć priorytetu c.w.u.
 - Pierwsza opublikowana wersja i zawartość repozytorium (decyzja 16): wersja po niezależnym
-  sprawdzeniu 0.2.2 i przy K4 — tymczasowo wersja wstępna 0.2.2b1, potem 0.2.2; zawartość przy K5 (zmienione 2026-11-29: pierwsze wydanie to beta 0.2.3-beta.1,
-  przedpremierowe wydanie na GitHubie, `docs/en/development/history-to-0.2.7.md`).
+  sprawdzeniu 0.2.2 i przy K4 — tymczasowo wersja wstępna 0.2.2b1, potem 0.2.2; zawartość przy K5 (zmienione 2026-11-29: pierwsze wydanie to beta
+  0.2.3-beta.1, przedpremierowe wydanie na GitHubie,
+  `docs/en/development/history-to-0.2.7.md`).
 - Przerwa przed ponownym startem (I13.6, 2026-11-26): sprawdzona w symulatorze i niezbudowana, więc
   zasada 12 nie ma takiego wyjątku. Przerwa 3 minut po zatrzymaniu grzania nie zmniejszyła liczby
   startów w żadnym przypadku: cykle VT 5, 10 i 15 minut, −5 °C i +8 °C z dobowym wahaniem, cykle
@@ -2177,7 +2188,10 @@ było ogrzewanie.
      (zmienione 2026-11-30: domyślna wartość zależy od technologii kotła — kondensacyjny 20 °C,
      niskotemperaturowy 40 °C, standardowy brak, pyta się o wartość z instrukcji, §7).
   3. Okres rozpoznania i karencja 10 min; gdy wszystkie strefy są nieznane, oddanie sterowania
-     działającemu termostatowi, w przeciwnym razie brak grzania, z alarmem.
+     działającemu termostatowi, w przeciwnym razie brak grzania, z alarmem (zmienione w I12,
+     2026-11-25: także gdy decyzja VT jest nieznana, a jego pomocnik ani włączony, ani
+     wyłączony; w I8.8, 2026-10-12, decyzja F3: obieg prowadzony przez inną automatykę, który
+     prosi o ciepło, nadal grzeje tam, gdzie nie ma działającego termostatu, §7).
   4. Ochrona przed mrozem grzeje tylko strefy, które mogą przyjąć ciepło; zgłoszenie naprawy dla
      zamkniętej (usunięte w I12.10: ochrona przed mrozem należy do VT).
   5. Opóźnienie włączenia VT przejęte, 0–600 s, domyślnie 0 (usunięte w I12.8: opóźnienie
@@ -2218,7 +2232,8 @@ było ogrzewanie.
   sterowania; I — awaria własnego monitora wtyczki trwająca 5 min oddaje sterowanie i sterowanie
   wznawia się samo; J — przycisk „Zresetuj korektę komfortu”; K — utracony magazyn danych oznacza
   „sterował”, sterowanie wraca tak, jak zostawił je użytkownik, werdykt liczył tylko to, co zmienia
-  0.2.2 (zniknął w I15.3), zdjęcie blokad czeka do K4 (rozstrzygnięte 2026-12-08: K4 zachował blokady, §7), wpis bramki bez odpowiedzi o zaciskach zostaje zatrzymany; L —
+  0.2.2 (zniknął w I15.3), zdjęcie blokad czeka do K4 (rozstrzygnięte 2026-12-08: K4 zachował
+  blokady, §7), wpis bramki bez odpowiedzi o zaciskach zostaje zatrzymany; L —
   przekaźnik raz ustawiony w stan spoczynku przy wycofaniu się; M — pole „własny regulator
   pokojowy” liczy się na ścieżce przekaźnika tylko ze stanem spoczynku „włączony” i nie jest
   oferowane na bramce; N — czwarty restart przekaźnika w ciągu 24 h to inny sterownik; O —
