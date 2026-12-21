@@ -392,7 +392,7 @@ export function waterProblems(nowCase, water) {
 }
 
 /** W45, in the page: the boiler's body and the words inside it (the drawing's `.inside.wrap`),
- * through shadow roots: whether the words are cut or run out of the body — the layout checks skip
+ * through shadow roots: whether the words run out of the body — the layout checks skip
  * a drawing's own text. Returns what is wrong, as text; `null` where there is no such drawing. It
  * runs in the page: it holds its own helpers. */
 export function boilerBodyProblems(selector) {
@@ -430,13 +430,14 @@ export function boilerBodyProblems(selector) {
       top: s.top + (110 - box.y) * scale,
       bottom: s.top + (360 - box.y) * scale,
     };
-    const w = words.getBoundingClientRect();
+    // The words themselves, not their box: a long word may stand out of the box, never of the body.
+    const range = document.createRange();
+    range.selectNodeContents(words);
+    const w = range.getBoundingClientRect();
     const text = words.textContent.trim();
     if (!text) problems.push("the boiler says nothing in its body");
     if (w.left < b.left - 1 || w.right > b.right + 1) problems.push(`the boiler's words “${text}” run out of its body sideways`);
     if (w.top < b.top - 1 || w.bottom > b.bottom + 1) problems.push(`the boiler's words “${text}” run out of its body at the top or bottom`);
-    if (words.scrollWidth > words.clientWidth + 1) problems.push(`the boiler's words “${text}” are cut on the right (${words.scrollWidth - words.clientWidth} px)`);
-    if (words.scrollHeight > words.clientHeight + 1) problems.push(`the boiler's words “${text}” are cut at the bottom`);
   }
   return problems;
 

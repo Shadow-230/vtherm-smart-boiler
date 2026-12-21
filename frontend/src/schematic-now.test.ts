@@ -1791,21 +1791,17 @@ describe("W45: the drawing once the rooms stop calling", () => {
       const en = text("schematic.legend_no_pump");
       const relay = text("schematic.legend_no_pump_relay");
       for (const own of [en, relay]) {
-        expect(own).toContain(
-          "No pump signal: while the burner burns, water is drawn into the circuits where a room is open, or for hot water, if the page knows what it heats",
-        );
+        expect(own).toContain("No pump signal: water moves only while the burner burns, to circuits with an open room or to hot water, if the page knows which.");
         expect(own).not.toContain("water is drawn moving while the burner burns");
       }
-      expect(en).toContain("; with a pump signal, after a burn too.");
       expect(en).toContain("Pick one in Settings → Heating and circuits → Pump running (Advanced settings).");
       expect(relay).toContain("For a relay, Advanced settings offer Pump running once you read the boiler through another integration.");
       const pl = text("schematic.legend_no_pump", "pl");
       const plRelay = text("schematic.legend_no_pump_relay", "pl");
       for (const own of [pl, plRelay]) {
-        expect(own).toContain("Brak sygnału pompy: gdy palnik pali, woda płynie na rysunku do obiegów, w których pokój jest otwarty, albo na ciepłą wodę, jeśli strona wie, co grzeje");
+        expect(own).toContain("Brak sygnału pompy: woda płynie tylko, gdy palnik pali: do obiegów z otwartym pokojem lub na c.w.u., jeśli wiadomo, dokąd.");
         expect(own).not.toContain("woda płynie na rysunku, gdy palnik pali");
       }
-      expect(pl).toContain("; z sygnałem pompy także po paleniu.");
       expect(pl).toContain("Wybierz go w Ustawieniach → Ogrzewanie i obiegi → Pompa pracuje (Ustawienia zaawansowane).");
     });
 
