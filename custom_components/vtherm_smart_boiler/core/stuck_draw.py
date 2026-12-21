@@ -16,8 +16,8 @@ the boiler's "heating active" is off. Either can read as an endless draw:
 
 **A real draw is shorter than** ``STUCK_DRAW_S``: a full charge of a 200 l tank from 10 to 55 °C
 is 200 * 45 * 1.163 Wh, about 10.5 kWh — about 30 min at 20 kW; 2 h is four times that (the
-owner's confirmed threshold, ``plan-i19-wrong-input.md``). The same holds for a burn read as hot water
-from the flame. A run read on without a break for longer is no draw for control until it ends:
+owner's confirmed threshold, ``plan-i19-wrong-input.md``). The same holds for a burn read as hot
+water from the flame. A run read on without a break for longer is no draw for control until it ends:
 the hot-water signal is then unknown — the flame and "heating active" tell, as when it is not
 mapped —, and such a burn is unknown. A real draw or charge under 2 h is untouched.
 

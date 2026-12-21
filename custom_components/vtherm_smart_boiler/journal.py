@@ -1,5 +1,6 @@
-"""The plugin's journal kept for the Boiler page (``docs/en/development/plans/plan-i10-boiler-page.md``,
-I10.6): each change of control's state or of the monitor's alarms is looked at and journaled by
+"""The plugin's journal kept for the Boiler page
+(``docs/en/development/plans/plan-i10-boiler-page.md``, I10.6):
+each change of control's state or of the monitor's alarms is looked at and journaled by
 ``core.journal``, with the plugin's starts and stops and each settings save — from the page or
 the settings. Kept in a store of its own beside the entry's, written a minute after a change and
 at once when the entry unloads; Home Assistant writes what is pending when it stops. The journal

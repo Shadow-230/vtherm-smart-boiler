@@ -1,6 +1,6 @@
 """The energy signature, for the Boiler page's Analyses tab
-(``docs/en/development/plans/plan-i10-boiler-page.md``, I10.7): each day's heating gas against its mean
-outdoor temperature, the days the plugin only watched and the days under control apart.
+(``docs/en/development/plans/plan-i10-boiler-page.md``, I10.7): each day's heating gas against
+its mean outdoor temperature, the days the plugin only watched and the days under control apart.
 
 A day is shown where its gas and its outdoor mean are known and most of it was seen (the
 building fit's coverage), its gas per 24 hours so a day of 23 or 25 hours compares. Each group
