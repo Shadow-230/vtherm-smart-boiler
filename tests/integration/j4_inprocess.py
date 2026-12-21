@@ -57,19 +57,30 @@ def stand_in_lib() -> types.ModuleType:
     return lib
 
 
+def forget_runner_modules(before: set[str]) -> None:
+    """The runner's modules (those loaded from ``devenv/j4``) imported since ``before`` gone from
+    sys.modules. The plugin's modules imported on the way stay: taken out, a later test would
+    patch a copy Home Assistant no longer runs (P3's negative test after its positive one,
+    2026-12-05) — and worse, a package keeps the attribute of the submodule it first imported,
+    so ``from .core import heat_now_return`` would give the old copy beside ``from
+    .core.heat_now_return import Step`` giving the new one: ``is Step.NAME`` false for the very
+    same value, and the old heat-now return wrote twice (Z6 after any other test of
+    ``test_j4_tank.py``, 2026-12-21)."""
+    for name in set(sys.modules) - before:
+        if Path(getattr(sys.modules[name], "__file__", None) or "/").is_relative_to(J4):
+            del sys.modules[name]
+
+
 @pytest.fixture
 def runner(monkeypatch: pytest.MonkeyPatch) -> Iterator[Any]:
     """A loader of the runner's modules from ``devenv/j4``, with the stand-in ``lib``; sys.path
-    as it was afterwards, and the runner's modules gone from sys.modules. The plugin's modules
-    imported on the way stay: taken out, a later test would patch a copy Home Assistant no
-    longer runs (P3's negative test after its positive one, 2026-12-05)."""
+    as it was afterwards, and the runner's modules gone from sys.modules (``forget_runner_modules``,
+    which says why the plugin's stay)."""
     monkeypatch.syspath_prepend(str(J4))
     before = set(sys.modules)
     monkeypatch.setitem(sys.modules, "lib", stand_in_lib())
     yield importlib.import_module
-    for name in set(sys.modules) - before:
-        if Path(getattr(sys.modules[name], "__file__", None) or "/").is_relative_to(J4):
-            del sys.modules[name]
+    forget_runner_modules(before)
 
 
 class Panels:
