@@ -229,7 +229,7 @@ One pull request into `qas`; until its merge the old deploy stays. The coder's g
   the main session. No blocker in either round; what was taken is in "The design" and in W39.2
   above, what was left open in "Risks". ✅ **W39.6** Docs writer: the
   documents below; main session: `CLAUDE.md`, `devenv/README.md`. ✅ **W39.7** Docs critic.
-  **W39.8** The pull request, merged once its full run has passed.
+  ✅ **W39.8** The pull request, merged once its full run has passed.
 - 🔒 **W39.9** After the merge, on the owner's word, in a session the owner starts: each instance
   deployed again — until then every J4 run is refused, as no record says `SOURCE=github`.
 
