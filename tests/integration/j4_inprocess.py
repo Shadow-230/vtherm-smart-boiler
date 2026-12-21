@@ -46,6 +46,7 @@ def stand_in_lib() -> types.ModuleType:
     lib = types.ModuleType("lib")
     lib.__dict__.update(
         CONTAINER="ha-test",
+        DEPLOYED_COMMIT="0123456789abcdef0123456789abcdef01234567",
         DIR="",
         HA=object,
         ROLE_ENTITY="input_text.j4_role",
