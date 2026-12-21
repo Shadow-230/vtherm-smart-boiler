@@ -1,4 +1,4 @@
-# Plan DC2 — The documentation's second correction: the scope, the test environment, the literature, the changelog, and the user guide in plainer words
+# Plan DR — The documentation's second correction: the scope, the test environment, the literature, the changelog, and the user guide in plainer words
 
 Status: where this item stands is on [the board](../plan.md).
 
@@ -6,11 +6,9 @@ Planned 2026-12-21 at the owner's word on DC6 of
 [`plan-dc-docs-corrections.md`](plan-dc-docs-corrections.md) ("all three: yes"). The owner
 approves this plan (🔒) before anything is built.
 
-**The code.** `DC2` is the main session's proposal; the owner may give another. It meets the
-first plan's part DC2 ("History out of the current documents", steps DC2.1 to DC2.4), so a code
-such as `DC2.1` would mean two things. `DR` is used nowhere in the repository (searched
-2026-12-21) and would avoid it. This plan writes `DC2` until the owner decides; the board row and
-`docs/en/specification/references.md` take the code the owner gives.
+**The code.** `DR` is the main session's choice after the plan's critique (`DC0` to `DC6` are the
+first plan's, `references.md:120`); the owner may change it. The owner's word of 2026-12-21 on
+"DC2-D1 to DC2-D5", given while this plan carried the code DC2, is on DR-D1 to DR-D5 here.
 
 Documents only, in English and Polish alike, and a few lines of tests (part E, and part F's
 measure if the owner wants it). No code of the plugin changes: nothing in control, nothing written
@@ -20,13 +18,14 @@ step quotes the words to change, so a writer finds the place again after other e
 
 ## Start here
 
-1. DC2-D1 to DC2-D5 are decided (the owner, 2026-12-21). The owner confirms DC2-D6 and DC2-D7
-   (the changelog) at approval, answers DC2-D8 to DC2-D10, and approves the plan.
+1. DR-D1 to DR-D5 are decided (the owner, 2026-12-21). The owner confirms DR-D6 and DR-D7
+   (the changelog) at approval, answers DR-D8 to DR-D11, and approves the plan. Under DR-D11 (a)
+   W-1 starts at once as its own work item.
 2. The steps that wait for no decision may be written at once (each step says what it waits for);
    nothing is tested or sent piece by piece.
 3. Parts A to E are one change: one pull request into `qas`, opened when every step of A to E is
    done and the local checks pass once (`CLAUDE.md`, "Local tests": documents only).
-4. Part F, as DC2-D9 decides, follows in its own pull requests.
+4. Part F, as DR-D9 decides, follows in its own pull requests.
 5. The code's matters (below) wait for the owner to start each as its own work item.
 
 ## Where this comes from
@@ -83,7 +82,8 @@ Verified on `qas` f4e5e100 by the planner, file:line, unless marked.
    burning, so both holds run by time; this was planned so (I26.1: "the flame not known — no
    signal picked, unavailable, stale past its age limit: the holds work by time, as before",
    `plan-i26-off-hold.md`). On the relay path flame and flow never gate the link
-   (`control.py:4188-4201`), and `follow_vt` serves both paths (`core/controller.py:834`).
+   (`control.py:4188-4201`), and `follow_vt` serves both paths (`core/controller.py:834`). The
+   same "never lights the burner" stands in `technical.md:413-415` and `user-guide.md:462`, `:872`.
 3. **A circuit run by other automation** (`core/controller.py:1323-1357`, `_want_heat`): it heats
    whatever VT says, VT's decision unknown and the cut-off included (`Reason.CIRCUIT_ASKS`; I8,
    decision F3: "it may feed a tank").
@@ -167,8 +167,9 @@ Verified on `qas` f4e5e100 by the planner, file:line, unless marked.
 21. **The heat-now return** (`heat_now_return.py`, `core/heat_now_return.py`): three commits of
     2026-12-21 (b8ab9126, a49a6f48, a5677d09) — the one write back only at the named write step
     with the entity there; "done" and "left" known only as the steps themselves; at a removal, a
-    step not known raises the issue that names the value. The built-in "heat now" was removed in
-    0.2.3-beta.7 (`CHANGELOG.md:773`).
+    step not known raises the issue that names the value. `step()` (`core/heat_now_return.py:128-140`)
+    returns only its own members, and WAIT while the entity is away, so the rules never reach
+    those paths. The built-in "heat now" was removed in 0.2.3-beta.7 (`CHANGELOG.md:773`).
 
 **Assumed (not verified):** the full reference of Manfren et al. 2026 (not in the repository;
 assumed in I13.4's notes in the main checkout's `research/`, not read here); the title of EN
@@ -191,17 +192,25 @@ guide's measure (the main session's `.tmp/plain_measure.py`, read, not run, by t
 - **The two values' tests overclaim**: `tests/test_defaults.py:7-8` and
   `tests/test_fixed_values.py:4-5` say a value changed "in the table without the code fails
   here", but neither reads the scope (each pins the code against its own expected values). That
-  is why S7-3 went unnoticed. DC2.15 puts the words right.
+  is why S7-3 went unnoticed. DR.15 puts the words right.
+- **After the plan's critique** (2026-12-21, each point checked by the main session): the code
+  became `DR`; W-1 was rated higher, with DR-D11 and the two places that call the behaviour safe
+  (`scope.md:1089-1092`, `user-guide.md:2971-2972`); C-2 is recommended without an item; P-2's
+  other places (`technical.md:413-415`, `user-guide.md:462`, `:872`) and `technical.md:418` joined
+  DR.8 and DR.28; DR-D2 and DR-D3 name every case and condition; T-3 names the configurations;
+  DR-D8 (b) names a new history file; DR-D10's list of pins was checked name by name; the ceiling
+  test and a mechanical before-and-after check are defined; the board's row comes with the plan's
+  own pull request.
 
 ## The owner's decisions 🔒
 
-DC2-D1 to DC2-D5 asked which side moves where the scope and the code differ: (a) the document says
+DR-D1 to DR-D5 asked which side moves where the scope and the code differ: (a) the document says
 what the code does; (b) the code is brought to the document, as a work item of its own. The owner
 decided all five on 2026-12-21, relayed by the main session: "we update the descriptions to the
 state of the code". So their steps are documents only, and no code work item comes from them. The
-options stay below, short, for the record. DC2-D6 to DC2-D10 wait for the owner.
+options stay below, short, for the record. DR-D6 to DR-D11 wait for the owner.
 
-**DC2-D1 ✅ — The learned hold of VT's "off" against principle 13 (P-1).** Principle 13
+**DR-D1 ✅ — The learned hold of VT's "off" against principle 13 (P-1).** Principle 13
 (`scope.md:154-171`) says every value the plugin learns follows rules (1) to (7), and "the only
 options are whether a learning feature runs (off / suggest / apply)"; the user levels' table says
 "Learning | none under control in this version" (`scope.md:204`). The hold (fact 1) keeps (1) and
@@ -218,7 +227,7 @@ and no one can reset it.
 - (a) The scope says what is built.
 - (b) The code is brought under the principle (a reset, perhaps a switch and a freeze).
 
-**DC2-D2 ✅ — "The holds never light the burner" on a relay without a flame signal (P-2).**
+**DR-D2 ✅ — "The holds never light the burner" on a relay without a flame signal (P-2).**
 Principle 12 (`scope.md:116`: "both holds only while the burner burns, so they never light it")
 and §7 (`scope.md:897`: "A hold only lets a running burn go on"). With the flame not known the
 holds run by time (fact 2) — I26.1 planned it so. On the water path an unknown flame stops every
@@ -227,28 +236,36 @@ write, so nothing follows; on the relay path the relay stays on for the hold aft
 30 s.
 
 **Decided: (a)** (the owner, 2026-12-21). The principle says: where the flame is known, the holds
-run only while the burner burns; where it is not known — a relay boiler without a flame signal —
-they run by time, so a boiler that had stopped on its own thermostat may light again within the
-hold. Line 897 says the same. *In a house:* a relay boiler without a flame signal keeps the relay
-on up to 2 min after VT's "off": fewer starts at VT's cycle boundaries, a little more gas.
+run only while the burner burns; where it is not known — no flame signal picked, the signal
+unavailable, or stale past its age limit (`core/controller.py:1290-1295`; `scope.md:891-897`) —
+both run by time: the hold of VT's "off" for the hold in force (120 s by default), and the hold
+through VT's activation delay for VT's delay + 30 s, at most 630 s (VT's form takes 0–600 s).
+Only on the relay path does control go on with the flame not known; on the water path a flame
+not known stops every write, so no hold follows. So on a relay a boiler that had stopped on its
+own thermostat may light again within a hold. Line 897 and the other places (part A, DR.8 and
+DR.28) say the same. *In a house:* a relay boiler without a flame signal keeps the relay on up to
+2 min after VT's "off", and up to VT's delay + 30 s while VT waits: fewer starts at VT's cycle
+boundaries, a little more gas.
 
 - (a) The principle names the case.
 - (b) No hold on the relay path while the flame is not known.
 
-**DC2-D3 ✅ — A circuit run by other automation heats whatever VT decides (P-3, V-2).** Principle
+**DR-D3 ✅ — A circuit run by other automation heats whatever VT decides (P-3, V-2).** Principle
 12 (`scope.md:110-111`: "heating goes on and off as VT decides"; exception 3, l.126-127: "No
 heating when every zone is unknown, or VT's decision is unknown") and §7 (`scope.md:968-977`:
 "Without a working thermostat the plugin does not heat"). Fact 3.
 
 **Decided: (a)** (the owner, 2026-12-21). I8's decision F3 stands: principle 12 lists such a
 circuit as a stated exception, with its reason (it may feed a tank), and §7's paragraph says it
-still heats while it asks. *In a house:* as today: a tank or another circuit that asks gets heat,
-also when every room is unknown.
+still heats while it asks. The wording keeps the code's conditions (`core/controller.py:1340-1357`):
+the boiler's own fault comes first — such a circuit never heats against it —, and it heats
+through the outdoor cut-off, as exception 6 already says. *In a house:* as today: a tank or
+another circuit that asks gets heat, also when every room is unknown.
 
 - (a) Principle 12 and §7 name the exception.
 - (b) F3 reconsidered.
 
-**DC2-D4 ✅ — Relay restarts after an outage never lead to stepping aside (R-1).** §5
+**DR-D4 ✅ — Relay restarts after an outage never lead to stepping aside (R-1).** §5
 (`scope.md:406-409`): a relay found in another state after a power or link loss "is sent the
 command again (a restart); 3 such restarts within 24 h raise an information warning, and a fourth
 within 24 h counts as another controller." §7's rows R2 and R2a (`scope.md:1430-1431`) and the
@@ -271,7 +288,7 @@ with a warning; heat goes on.
 - (a) §5 follows R2 and the code.
 - (b) The code counts restarts with a trace too.
 
-**DC2-D5 ✅ — The circuit-maximum alarm's wait after hot water (V-5).** `scope.md:1086-1088`: the
+**DR-D5 ✅ — The circuit-maximum alarm's wait after hot water (V-5).** `scope.md:1086-1088`: the
 alarm "does not count the time hot water with priority runs" (the user's decision, 2026-10-12).
 The code starts the wait again from zero after it (fact 5): nine minutes too hot, two of hot
 water, too hot again — the scope reads as one more minute, the code waits ten. The alarm is
@@ -284,10 +301,10 @@ late, or not at all; the setpoint stays capped at the circuit's maximum.
 - (a) The scope says what the code does.
 - (b) The wait pauses during hot water (a code item).
 
-DC2-D6 and DC2-D7, the changelog, the owner confirms at approval; the main session recommends as
+DR-D6 and DR-D7, the changelog, the owner confirms at approval; the main session recommends as
 below.
 
-**DC2-D6 — 0.2.7's missing Diagnostics section (C-1).** `[0.2.7]` (`CHANGELOG.md:23-51`) has no
+**DR-D6 — 0.2.7's missing Diagnostics section (C-1).** `[0.2.7]` (`CHANGELOG.md:23-51`) has no
 **Diagnostics**, though the outdoor cut-off brought the attribute `outdoor_cutoff` of Control state
 (with `outdoor_cutoff_since`, `outdoor_cutoff_threshold`, `outdoor_cutoff_band`), the binary sensor
 **Outdoor cut-off**, the journal's entries and the reason `outdoor_cutoff`; the guide has them all.
@@ -298,21 +315,25 @@ Also small: its item says "acknowledge the notice in Repairs" without "where con
 - (b) The section is added to the file, and the owner edits the release's notes on GitHub himself
   (`gh release edit v0.2.7 … --notes-file …`), so the two stay the same.
 
-**DC2-D7 — The heat-now return's three fixes since 0.2.7 (C-2).** Fact 21: defensive paths that
+**DR-D7 — The heat-now return's three fixes since 0.2.7 (C-2).** Fact 21: defensive paths that
 only a store left by a beta with the built-in "heat now" can reach. `[Unreleased]` has no item.
 
-- (a) *Recommended.* One item under **Fixed**, in the owner's format, written in part D:
+The three commits harden paths the rules never reach: `step()` (`core/heat_now_return.py:128-140`)
+returns only its own members, and WAIT while the entity is away; the commits' own messages speak
+of "a step the code does not know" and "a look-alike". That a damaged store could drop what was
+owed, or a removal leave the setpoint raised without a word, is not shown to happen.
+
+- (a) One item under **Fixed**, a hardening that changes nothing a user meets:
 
   > - **A hot-water setpoint left raised by the old "heat now"**: where a store from a beta with
   >   the built-in "heat now" still owes a raised hot-water setpoint, the plugin writes it back
   >   only when that store says so and your hot-water entity is there. In any other case it
   >   writes nothing, and at the entry's removal a repair issue names the value to set back by
-  >   hand. Before, a damaged store could drop what was owed, or a removal could leave the
-  >   setpoint raised without a word. Only installations that ran such a beta can meet it.
+  >   hand. Only installations that ran such a beta can meet it.
 
-- (b) No item: nothing a user of a released version meets.
+- (b) *Recommended.* No item: nothing a user of a released version meets.
 
-**DC2-D8 — The scope's section 11, "Open decisions" (S11-1, S11-2).** Its list (`scope.md:1915`
+**DR-D8 — The scope's section 11, "Open decisions" (S11-1, S11-2).** Its list (`scope.md:1915`
 on) holds decisions, some later changed with a note ("removed at I12.10"), some with none:
 decision 9's "holds 3 h" (now 1 h, fact 17), decision 2's "default 20 °C" (now by technology).
 Candidates the writer checks too, not confirmed: decision 7 (decision 4 of 0.2.3 added "heating
@@ -322,11 +343,12 @@ on" ignored), decision 11 and answer K ("at K4": K4 kept the blocks), decision 1
 - (a) *Recommended.* Each superseded decision keeps its words and gains a note "(changed on
   `<date>`: `<what holds now>`, §`<n>`)", as items 4 and 5 already have; the whole list checked
   item by item. The decisions' history stays where the rules are. *In a house:* nothing.
-- (b) The list is cut to what is still open; the decided items move, unchanged, to
-  `development/history-to-0.2.7.md`. The scope is shorter, but the "why" of many rules leaves the
-  reference document.
+- (b) The list is cut to what is still open; the decided items move, unchanged, to a new history
+  file, `docs/en/specification/decisions-history.md` (English only, in the map), as
+  `development/history-to-0.2.7.md` is "kept as it was written" (its lines 3-4). The scope is
+  shorter, but the "why" of many rules leaves the reference document.
 
-**DC2-D9 — The plain-language pass over the user guide (the first plan's DC-D9).** The measure
+**DR-D9 — The plain-language pass over the user guide (the first plan's DC-D9).** The measure
 (main session, `.tmp/plain_measure.py`: blocks are paragraphs, list items and table cells; code
 left out): English 43,943 words, 2,419 sentences (median 15 words), 355 over 30 words, 149 over
 40, 30 over 60; 39 blocks over 150 words, 4 over 300. Section 4, "How it works", is half the
@@ -345,11 +367,13 @@ and 4). Polish: 38,422 words, 234 sentences over 30, 24 blocks over 150.
 
 *The measure and its guard:*
 
-- (i) *Recommended.* In the sections passed: no sentence over 40 words, no block over 150 words,
-  the median sentence no longer than before. `tests/test_docs.py` gains a ceiling per guide (English
-  and Polish): the counts of sentences over 40 words and of blocks over 150 words, by the rules
-  above, may not rise; each pass's pull request lowers them to what it reached. Built by
-  `sb-test-writer` from this plan (DC2.16), with negative tests.
+- (i) *Recommended.* A test in `tests/test_docs.py` (DR.16, built by `sb-test-writer` from the
+  definition in part F), for the English and the Polish guide: in each section a pass has finished
+  — named by its anchor in a list the test holds — no sentence over 40 words and no block over 150
+  words; over the rest of the guide, the count of sentences over 40 words and the count of blocks
+  over 150 words may not rise above a ceiling the test holds, which each pass's pull request
+  lowers to what it reached. A failure lists every offender with its file and line. The ratchet
+  also stops a long sentence in any later edit of the guide, by anyone: that is meant.
 - (ii) The measure without a test: the docs critic measures each step.
 
 *The Polish text:*
@@ -363,17 +387,27 @@ anchor; the headings' words (the README pair links thirteen sections, the forms 
 `tests/test_settings_texts.py:85-93`); the names as the guide marks them (bold, or a table's first
 cell: `tests/test_docs.py`, the guide names check); code blocks and YAML examples byte for byte
 (`tests/integration/test_guide_hot_water.py` runs the hot-water example). A long sentence becomes
-two or three, a long paragraph a short list. The docs critic compares before and after statement
-by statement and lists every statement lost, added or changed.
+two or three, a long paragraph a short list. A long table cell cannot become a list inside the
+cell, and the names check reads a table's first cell: a long cell moves to text under the table,
+its row keeping the first cell and a short remainder. Two checks, side by side: a small script of
+the main session's (`.tmp/`) compares each section before and after — the same multiset of
+numbers with their units, of backticked tokens, of bold names, of link targets and of anchors —
+and gives its result to the docs critic; the critic still reads before and after for meaning,
+statement by statement, and lists every statement lost, added or changed.
 
-**DC2-D10 — Guards for what the checks found unguarded.**
+**DR-D10 — Guards for what the checks found unguarded.**
 
 - (a) *Recommended* (cheap). `tests/test_fixed_values.py` pins the constants behind the rows this
-  plan touches that no test pins yet: `RETURNS_SHARE` 1/3, `GRACE_S` and `NO_ZONE_ISSUE_S` 600 s,
-  `OUTAGE_REPEAT_S` 3,600 s and `OUTAGE_BACK_REPEAT_S` 600 s, `RELAY_UNREACHABLE_S` 300 s,
-  `FOREIGN_CHECKS` 2 and `FOREIGN_CHECKS_DHW_UNKNOWN` 3, `UNKNOWN_HOLD_S` 3,600 s, `RESTARTS_ANSWERED` 3
-  (those already pinned are left; the test writer checks). A line each. It catches a change in the
-  code, not in the text; the two tests' docstrings then say so (DC2.15).
+  plan touches that it does not pin yet (each name searched in the file, 2026-12-21):
+  `core/zone_watch.py` `NO_ZONE_ISSUE_S` 600 s; `core/controller.py` `OUTAGE_REPEAT_S` 3,600 s and
+  `OUTAGE_BACK_REPEAT_S` 600 s; and the off-hold's row, `core/off_hold.py`: `DEFAULT_HOLD_S`
+  120 s, `MIN_HOLD_S` 30 s, `NO_HOLD_S` 0 s, `MAX_HOLD_S` 180 s, `RETURN_WITHIN_S` 180 s,
+  `MIN_SAMPLES` 20, `RETURNS_SHARE` 1/3, `PERCENTILE` 0.8, `ROUND_S` 10 s, `DAY_STEP_S` 30 s,
+  `WINDOW_S` 7 days and `VT_DELAY_MAX_S` 600 s (the file pins `curve.DEFAULT_HOLD_S` and
+  `controller.VT_DELAY_MAX_S`, not these). Already pinned there, and left: `GRACE_S`,
+  `RELAY_UNREACHABLE_S`, `RESTARTS_ANSWERED`, `FOREIGN_CHECKS`, `FOREIGN_CHECKS_DHW_UNKNOWN`,
+  `UNKNOWN_HOLD_S`, `OUTAGE_BACK_S`. A line each. It catches a change in the code, not in the
+  text; the two tests' docstrings then say so (DR.15).
 - (b) As (a), and a test that reads §7's tables and finds each pinned value in its row's text:
   catches a change in the text too, but needs a hand-made link from about 150 rows to their
   words, and breaks on every rewording. Not now.
@@ -381,34 +415,58 @@ by statement and lists every statement lost, added or changed.
   codes stand in prose among other codes (T-n, I13.2), so it would need its own marking. Not now.
 - (d) No new guard.
 
+**DR-D11 — W-1: a rejected outdoor sensor comes back through the day's mean, while two current
+documents call it left out.** The fault in the code is under "The code's matters" (W-1). It needs
+one standing fault — a sensor stuck, or reading warm in the sun, which the guide itself warns of —
+and one common outage: the weather entity without a fresh reading for over an hour, as any loss
+of the house's internet brings. Its direction is a cold house, unattended. Two places say the
+rejected sensor stays out: `scope.md:1089-1092` ("a sensor found stuck is replaced in the same
+way … gives way to it") and `user-guide.md:2971-2972` ("a stuck or far-off one is left out of the
+curve"). The guide's sentence is inexact by itself too: a far-off sensor that reads colder than
+the weather entity is used (`core/signal_check.py:556-560`).
+
+- (a) *Recommended.* W-1 starts now, as its own work item on the control path, beside this plan.
+  Where its fix is not merged when parts A to E are ready, both places, with their Polish twins,
+  get one honest clause on what happens until then (DR.4, DR.28); W-1's own pull request takes it
+  out. *In a house:* the cold-house case is closed soon, and nobody reads the documents as safe
+  meanwhile.
+- (b) The clause only; W-1 later. *In a house:* the case stays open, but it is written down.
+
+Either way the guide's "a stuck or far-off one is left out of the curve" is put right: a far-off
+one is left out only while it reads warmer than the weather entity, or, without a weather reading,
+where the check saw it read warmer (DR.28).
+
 ## Part A — The scope (`docs/en/specification/scope.md`, `docs/pl/specification/scope.md`)
 
 Each step: English and Polish alike; the Polish line where known. Check for each: the docs critic
 reads every changed sentence against the code named, and the twin against the English.
 
-**DC2.1 — Principles and user levels (P-1, P-2, P-3).** At once (DC2-D1 to D3 decided).
+**DR.1 — Principles and user levels (P-1, P-2, P-3).** At once (DR-D1 to D3 decided).
 
 - P-1: principle 13 (`:154-171`, "every value the plugin adapts or learns by itself … follows
   fixed rules") gains the hold of VT's "off" as a learned value with its own, narrower rules, as
-  DC2-D1 says (fact 1): 0–180 s from the default 120 s, at most 30 s a day, worked out anew each
+  DR-D1 says (fact 1): 0–180 s from the default 120 s, at most 30 s a day, worked out anew each
   day from the last 7 days, shown with its source in Control state (`vt_off_hold_s`,
   `vt_off_hold_source`), no reset, no switch. The table row "Learning | none under control in
   this version" (`:204`) says control uses this one learned value.
 - P-2: principle 12, "both holds only while the burner burns, so they never light it (I26.1)"
-  (`:116`): where the flame is known, only while the burner burns; where it is not known (a relay
-  boiler without a flame signal), by time (fact 2). §7's "A hold only lets a running burn go on"
+  (`:116`), as DR-D2's decided text says (fact 2): where the flame is known, only while the burner
+  burns; where it is not known — no signal picked, unavailable, or stale past its age limit — both
+  holds by time (VT's "off" for the hold in force, 120 s by default; VT's delay + 30 s, at most
+  630 s); only the relay path goes on then. §7's "A hold only lets a running burn go on"
   (`:897`) the same.
 - P-3: principle 12's exceptions (`:121-142`) gain a seventh: a circuit run by other automation
   that asks heats whatever VT decides, VT's decision unknown included, as it may feed a tank (I8,
-  decision F3; fact 3). Exception 3 points to it; exception 6's "a circuit run by other automation
-  are not touched" stays.
+  decision F3; fact 3) — but never against the boiler's own fault, which comes first, and through
+  the outdoor cut-off (`core/controller.py:1340-1357`). Exception 3 points to it; exception 6's
+  "a circuit run by other automation are not touched" stays.
 
-**DC2.2 — §5, the relay and the hand-back (R-1 to R-5).** At once.
+**DR.2 — §5, the relay and the hand-back (R-1 to R-5).** At once.
 
 - R-1: "a relay found in another state after a power or link loss, or back in its declared
   power-cut state, is sent the command again (a restart); 3 such restarts within 24 h raise an
   information warning, and a fourth within 24 h counts as another controller" (`:406-409`; Polish
-  426-429): as row R2 and the code (DC2-D4, fact 4) — after a loss with a trace, the command again
+  426-429): as row R2 and the code (DR-D4, fact 4) — after a loss with a trace, the command again
   and "commands lost" at 3 within 24 h, never a step aside; a relay back in its declared power-cut
   state without a trace (R2a) is the restart that counts, the fourth within 24 h another
   controller.
@@ -423,7 +481,7 @@ reads every changed sentence against the code named, and the twin against the En
   nieosiągalny" at once and the repair after 5 min; both come after 5 min (`core/relay.py:117`,
   `:378`). The English (`:373-374`) is made as clear: "after 5 min, the alarm … and a repair issue".
 
-**DC2.3 — §5, circuits and "Gives no heat" (M-1, M-2, S5-1).** At once.
+**DR.3 — §5, circuits and "Gives no heat" (M-1, M-2, S5-1).** At once.
 
 - M-1: ""Stopped", the boiler's own fault, control switched off and a hand-back clear the claims"
   (`:494-495`; Polish 521-522): the outdoor cut-off holding too (fact 7).
@@ -431,9 +489,11 @@ reads every changed sentence against the code named, and the twin against the En
   VT's central boiler not calling, hot water with priority, a boiler fault, or the plugin unable
   to vouch for heat …" (`:644-648`; Polish 676): on while a room calls and the boiler gives none;
   off while no room calls, whatever the boiler does; the fifth reason, the outdoor cut-off holding
-  while VT calls (fact 6). The user guide's wording (`user-guide.md:1324-1327`) is the model.
+  while VT calls (fact 6). The sentence keeps "unavailable while control is off" and VT's
+  activation delay as no such time — off during it (`core/boiler_call.py:134-160`). The user
+  guide's wording (`user-guide.md:1324-1327`) is the model.
 
-**DC2.4 — §7, the first part (S7-1, V-1 to V-6).** At once.
+**DR.4 — §7, the first part (S7-1, V-1 to V-6).** At once.
 
 - S7-1: the stage table's Monitor row, "the flame on for 3 h with the rooms not rising" (`:768`):
   "(6 h for an underfloor room)", as the row at `:1645` says.
@@ -442,18 +502,25 @@ reads every changed sentence against the code named, and the twin against the En
   30 s at most, reason `activation_delay_held` (`core/controller.py:1283`, `:1308-1315`), as
   `:912-927` already say; the sentence points there.
 - V-2: "Without a working thermostat the plugin does not heat" (`:976`): but a circuit run by
-  other automation that asks still heats, as principle 12's seventh exception says (DC2-D3).
+  other automation that asks still heats, as principle 12's seventh exception says (DR-D3).
 - V-3: "on a relay the limits judge the monitor only" (`:746`): control on a relay also reads the
   flame for the holds and the outdoor temperature for the cut-off by their age limits
   (`control.py:4223`, `:4265`).
 - V-4: "The ramp is skipped only for installation limits" (`:1028-1029`): also for the first
   setpoint of a session and where no ramp is set (fact 12).
 - V-5: "it does not count the time hot water with priority runs" (`:1086-1087`): the alarm is not
-  judged while hot water with priority runs, and its wait starts anew after it (DC2-D5, fact 5).
+  judged while hot water with priority runs, and its wait starts anew after it (DR-D5, fact 5).
 - V-6: "A room in "auto" or heat_cool calls only while its action says so" (`:945-946`): with its
   action not known, by its valve or duty (fact 13).
+- W-1's clause (DR-D11): "a sensor found stuck is replaced in the same way, … and one found
+  deviating from the weather entity gives way to it only while the weather entity reads colder"
+  (`:1089-1093`; Polish the same paragraph). Only where W-1's fix is not merged when parts A to E
+  are ready: one clause on what happens until then — with the weather entity also without a fresh
+  reading past the 1-h hold, the day's mean that stands in is taken from the recorded readings,
+  the rejected sensor's among them, so the curve may follow its value. W-1's pull request takes
+  the clause out.
 
-**DC2.5 — §7, the middle (S7-2, W-2 to W-4).** At once.
+**DR.5 — §7, the middle (S7-2, W-2 to W-4).** At once.
 
 - S7-2: "It resumes once the link has been fresh for 60 s without a break (provisional)"
   (`:1219-1220`; Polish 1283), and the resume table's "on its own, once the data has been fresh
@@ -467,7 +534,7 @@ reads every changed sentence against the code named, and the twin against the En
   15).
 - W-4: row `:1419` "its value held for 2 retries": 3 where hot water is not known (fact 15).
 
-**DC2.6 — §7's tables (S7-3, S7-4, S7-5, and Kull).** At once.
+**DR.6 — §7's tables (S7-3, S7-4, S7-5, and Kull).** At once.
 
 - S7-3: row `:1634`, its "why" cell, "20 samples, 7 days, 180 s, 10 %, 30 s, …": the 10 % goes;
   1 in 3 is the owner's decision of 2026-12-09, not the plugin's choice (fact 1).
@@ -476,21 +543,39 @@ reads every changed sentence against the code named, and the twin against the En
 - L-4's place in the scope: row `:1645` (Polish 1740), "I13.8's sources: 20–70 h, Kull et al.
   2017": Kull et al. 2017 gives 1.9 to 94 h (`literature.md:41-46`).
 
-**DC2.7 — §11 (S11-1, S11-2, and the list).** Waits for DC2-D8. Decision 2 (`:2025`, "default 20
+**DR.7 — §11 (S11-1, S11-2, and the list).** Waits for DR-D8. Decision 2 (`:2025`, "default 20
 °C"; Polish 2130) and decision 9 (`:2037`, "holds 3 h"; Polish 2142), with fact 17; then every
-item of the list, as DC2-D8 says, each change against the plan or the code that changed it.
+item of the list, as DR-D8 says, each change against the plan or the code that changed it.
 
-**DC2.8 — The technical document's "Gives no heat" (S5-1's other place).** At once.
-`docs/en/technical/technical.md:97-100`, "with its reason — VT's central boiler not calling, hot
-water, a boiler fault, or the plugin unable to vouch for heat", and its Polish twin: the fifth
-reason, `outdoor_cutoff` (fact 6).
+**DR.8 — The technical document (S5-1's, P-2's and S7-3's other places).** At once.
+`docs/en/technical/technical.md` and its Polish twin:
+
+- `:97-100`, "with its reason — VT's central boiler not calling, hot water, a boiler fault, or the
+  plugin unable to vouch for heat": the fifth reason, `outdoor_cutoff` (fact 6).
+- `:413-415`, "by time while the flame is not known, so a hold never lights the burner": as
+  DR-D2's decided text — by time while the flame is not known, so on a relay a hold may light the
+  burner again.
+- `:418`, "within 30–180 s": also 0 s where VT has an activation delay and 30 s where it has none,
+  when the rooms seldom call again within it (`core/off_hold.py:196-202`).
+
+**DR.28 — The user guide: P-2's places and the outdoor sensor (DR-D2, DR-D11).** At once; the
+number is the last, so the others keep theirs. `docs/en/user-guide/user-guide.md` and its Polish
+twin, wording only, no other change:
+
+- `:462`, "The hold never lights the burner", and `:872`, "It never lights the burner": with the
+  flame known; where it is not known (no signal picked, unavailable or stale), the holds run by
+  time, and on a relay a hold may light the burner again.
+- `:2971-2972`, "and a stuck or far-off one is left out of the curve": a stuck one is left out; a
+  far-off one only while it reads warmer than the weather entity, or, without a weather reading,
+  where the check saw it read warmer (`core/signal_check.py:543-561`). And, under DR-D11, the
+  same clause as in the scope while W-1's fix is not merged.
 
 ## Part B — The test environment (`docs/en/testing/test-environment.md`, Polish twin)
 
 The document describes J4 and must match `devenv/j4/` and `scripts/deploy_test.sh` as they are.
 Check: the docs critic reads each changed statement against the file named.
 
-**DC2.9 — Sections 1 and 3 (T-1, T-10, T-11).** At once.
+**DR.9 — Sections 1 and 3 (T-1, T-10, T-11).** At once.
 
 - T-1: "Home Assistant installs the newest `vtherm_api` at its first start, not the 0.5.0 the tests
   pin" (`:109`): not necessarily the one the tests pin (`pyproject.toml`); no version number, so
@@ -500,7 +585,7 @@ Check: the docs critic reads each changed statement against the file named.
   configuration named by `--config`, and the test-only `j4_faults` (fact 18).
 - T-11: "and last the record in one line" (`:188`): a dry run prints the files after it.
 
-**DC2.10 — Section 4, "The test installation", rewritten from the script (T-2 to T-9).** At once.
+**DR.10 — Section 4, "The test installation", rewritten from the script (T-2 to T-9).** At once.
 The section is rewritten from `devenv/j4/setup_instance.py` and `devenv/j4/options.py` (fact 18),
 its heading and its subsections' order kept:
 
@@ -518,11 +603,13 @@ its heading and its subsections' order kept:
 - T-2: "**Heating curve** — design flow 55 °C" (`:306`): slope 0.97, shift 1.3, lowest water 20
   °C, saved on the Boiler page.
 - T-3: "Other write paths: set `write_type: held` … in `configuration.yaml`" and "uncomment the
-  relay block in `configuration.yaml` …, redeploy" (`:335-345`): each role has its configuration
-  file in `devenv/config/`, sent with `--config NAME`; the deploy sends only `qas`'s files, so a
-  local edit reaches no instance — a change goes through a pull request into `qas` (section 3).
+  relay block in `configuration.yaml` …, redeploy" (`:335-345`): the gateway role uses
+  `devenv/config/configuration.yaml`, the deploy's default (there is no `gateway.yaml`,
+  `scripts/deploy_test.sh:37-38`, `:91`); the others are sent with `--config relay`, `entity`,
+  `standalone` or `starts`. The deploy sends only `qas`'s files, so a local edit reaches no
+  instance: a change goes through a pull request into `qas` (section 3).
 
-**DC2.11 — Section 5, "What runs at J4" (J-1 to J-6).** At once, but J-6 as said.
+**DR.11 — Section 5, "What runs at J4" (J-1 to J-6).** At once, but J-6 as said.
 
 - J-1: "I1 ticks "Control on" together with another change in "Control mode"" (`:559-560`): with
   the hot-water priority, an item of "Hot water" (fact 19).
@@ -541,7 +628,7 @@ its heading and its subsections' order kept:
 
 ## Part C — The literature (`docs/en/specification/literature.md`, Polish twin)
 
-**DC2.12 — L-1, L-2, L-3, L-5, L-6, L-7.** At once.
+**DR.12 — L-1, L-2, L-3, L-5, L-6, L-7.** At once.
 
 - L-1: "so no single default fits all; the plugin shows what the monitor measured and never sets
   the threshold itself" (`:638-639`): true of the building's own heating limit, which is shown and
@@ -566,46 +653,69 @@ its heading and its subsections' order kept:
 
 ## Part D — The changelog (`CHANGELOG.md`)
 
-**DC2.13 — C-1 and C-2.** Waits for DC2-D6 and DC2-D7. C-2's item under `[Unreleased]`,
-**Fixed**, as DC2-D7 (a) gives it, checked against the three commits. C-1 as DC2-D6 says. Check:
+**DR.13 — C-1 and C-2.** Waits for DR-D6 and DR-D7. Under DR-D7 (b), recommended, nothing; under
+(a), the item under `[Unreleased]`, **Fixed**, as (a) gives it, checked against the three
+commits. C-1 as DR-D6 says (under (a), recommended, nothing). Also the `[Unreleased]`
+**Documentation** item gains DR.28's corrections of the guide (below, "Changelog"). Check:
 `tests/test_release.py` and `tests/test_docs.py`.
 
-## Part E — Guards (as DC2-D10 decides)
+## Part E — Guards (as DR-D10 decides)
 
-- **DC2.14** (`sb-test-writer`): under (a), the rows added to `tests/test_fixed_values.py`, each
+- **DR.14** (`sb-test-writer`): under (a), the rows added to `tests/test_fixed_values.py`, each
   naming its scope row; a value changed in the code fails.
-- **DC2.15** (the main session: a small fix of tests alone): the docstrings of
+- **DR.15** (the main session: a small fix of tests alone): the docstrings of
   `tests/test_defaults.py:7-8` and `tests/test_fixed_values.py:4-5` say what the tests catch — a
   value changed in the code — and drop "the user reviews the provisional ones at K4".
 
-## Part F — The user guide in plainer words (as DC2-D9 decides)
+## Part F — The user guide in plainer words (as DR-D9 decides)
 
 Under (b), one step per group, English and Polish (`docs/<language>/user-guide/user-guide.md`);
-the English words in brackets. The docs critic compares before and after, statement by statement,
-and measures each group.
+the English words in brackets. For each group the main session's script compares numbers with
+units, backticked tokens, bold names, link targets and anchors before and after, and the docs
+critic reads for meaning, statement by statement (DR-D9); then measures the group.
 
 | Step | Sections | Pull request |
 |---|---|---|
-| DC2.17 | 4.1 Monitoring and the boiler diagnosis (2,658) | F1 |
-| DC2.18 | 4.2 Control is opt-in, 4.3 When heating goes on and off (about 2,600) | F1 |
-| DC2.19 | 4.4 The water temperature (2,299) | F1 |
-| DC2.20 | 4.5 Frost protection, 4.6 VT's activation delay, 4.7 After a restart (about 2,000) | F1 |
-| DC2.21 | 4.8 Hot water, 4.9 Open windows (about 1,800) | F1 |
-| DC2.22 | 4.10 Circuits and zones (2,446) | F1 |
-| DC2.23 | 4.11 Beside VT's zone algorithms (1,564), 4.13 to 4.15 (about 1,300) | F1 |
-| DC2.24 | 4.12 The Smart Boiler page and cards, its first half (about 3,000) | F1 |
-| DC2.25 | 4.12, its second half (about 2,900) | F1 |
-| DC2.26 | 7.1 Boiler and water, 7.2 Control (about 3,400) | F2 |
-| DC2.27 | 7.3 to 7.5 (about 3,300) | F2 |
+| DR.17 | 4.1 Monitoring and the boiler diagnosis (2,658) | F1 |
+| DR.18 | 4.2 Control is opt-in, 4.3 When heating goes on and off (about 2,600) | F1 |
+| DR.19 | 4.4 The water temperature (2,299) | F1 |
+| DR.20 | 4.5 Frost protection, 4.6 VT's activation delay, 4.7 After a restart (about 2,000) | F1 |
+| DR.21 | 4.8 Hot water, 4.9 Open windows (about 1,800) | F1 |
+| DR.22 | 4.10 Circuits and zones (2,446) | F1 |
+| DR.23 | 4.11 Beside VT's zone algorithms (1,564), 4.13 to 4.15 (about 1,300) | F1 |
+| DR.24 | 4.12 The Smart Boiler page and cards, its first half (about 3,000) | F1 |
+| DR.25 | 4.12, its second half (about 2,900) | F1 |
+| DR.26 | 7.1 Boiler and water, 7.2 Control (about 3,400) | F2 |
+| DR.27 | 7.3 to 7.5 (about 3,300) | F2 |
 
-- **DC2.16** (`sb-test-writer`, at the end of F1, under DC2-D9 (i)): in `tests/test_docs.py`,
-  the ceiling per guide, English and Polish, by the measure's rules (blocks: paragraphs, list
-  items, table cells; fenced code left out; inline code one word; a link's address not counted;
-  sentences split at ".", "!" or "?" before a capital, a quote or a bracket, the common
-  abbreviations kept whole). The ceilings are the counts F1 reaches; F2 lowers them. Negative
-  tests: a made-up guide with one sentence of 41 words more, and one block of 151 words more, each
-  fails with its file and line; one of exactly 40 and 150 passes; code blocks and tables'
-  separator lines are not counted.
+- **DR.16** (`sb-test-writer`, at the end of F1, under DR-D9 (i)): in `tests/test_docs.py`, for
+  `docs/en/user-guide/user-guide.md` and `docs/pl/user-guide/user-guide.md`:
+  - **Passed sections**: a list in the test of the anchors of the sections a pass has finished
+    (F1 adds section 4's, F2 section 7's); a section runs from its heading to the next heading of
+    the same or a higher level. Inside them: no sentence over 40 words, no block over 150 words.
+  - **The rest of the guide**: the count of sentences over 40 words and the count of blocks over
+    150 words, each at most a ceiling the test holds per language; F1 sets the ceilings to what it
+    reached, each later pass lowers them. A count below its ceiling passes.
+  - **A failure** lists every offender, with its file, its line and its count of words.
+  - **A block** is a paragraph (lines that follow one another, joined), a list item (its marker
+    `-`, `*` or `1.` and its continuation lines; a nested item is a block of its own) or a table
+    cell (a table's separator line skipped). Left out: fenced code (from a line starting with
+    three backticks to the next), headings, blank lines, lines starting with `<a ` or `![`.
+  - **Words**: inline code (between backticks) counts as one word, and a link's address
+    (`](…)`) as none; a word is a run of letters, joined by a hyphen or an apostrophe, or a
+    number (digits, with one `.` or `,` inside).
+  - **Sentences**: a block is split after `.`, `!` or `?` followed by white space and then a
+    capital letter (Polish ones included: Ł, Ś, Ż, Ź, Ć, Ó), an opening quote (`"`, `„`), `*`, a
+    backtick, `[` or `(`. Not split after an abbreviation — English: "e.g.", "i.e.", "approx.",
+    "vs.", "min.", "max."; Polish: "np.", "m.in.", "tzw.", "itd.", "itp.", "ok.", "godz.", "tj.",
+    "tzn.", "maks.", "min." (the main session's `.tmp/plain_measure.py`, with the Polish list
+    completed).
+  - **Negative tests**: a made-up guide whose passed section holds a sentence of 41 words, and
+    one of a block of 151 words, each fails naming its file and line; 40 and 150 pass; a sentence
+    over 40 words added outside the passed sections fails on the ceiling; code fences, table
+    separator lines and abbreviations do not count or split; an anchor in the list that the guide
+    does not have fails.
+  - It also stops a long sentence in any later edit of the guide, by anyone: that is meant.
 
 Under (a) the other sections follow in F3 and F4; under (c) the outliers are three steps in one
 pull request.
@@ -616,7 +726,9 @@ pull request.
   the maps, the board's rows, the names in the guide) and the tests that read the documents:
   `tests/test_defaults.py` and `tests/test_fixed_values.py` (they name the scope),
   `tests/test_j4_config.py` (it names the test environment), `tests/test_release.py` (the
-  changelog). Run once, when A to E are done.
+  changelog), and for DR.28's guide `tests/test_settings_texts.py`,
+  `tests/integration/test_guide_hot_water.py`, `tests/integration/test_guide_hot_water_routes.py`
+  and `tests/integration/test_config_flow.py`. Run once, when A to E are done.
 - **Part E**: the two test files, and the coverage they reach.
 - **Part F**: `tests/test_docs.py`, `tests/test_settings_texts.py`,
   `tests/integration/test_guide_hot_water.py` and `tests/integration/test_guide_hot_water_routes.py`
@@ -631,11 +743,11 @@ pull request.
 
 - Parts A to D and F: `sb-docs-writer` writes English and Polish; `sb-docs-critic` challenges
   them against the code and each other; the main session checks every finding.
-- Part E and DC2.16: `sb-test-writer`, then `sb-code-critic`; DC2.15 the main session.
+- Part E and DR.16: `sb-test-writer`, then `sb-code-critic`; DR.15 the main session.
 - `CLAUDE.md` changes in nothing. The board's row and `references.md`'s row for the code are the
-  main session's (the board) and the docs writer's (`references.md`, with DC2.1).
+  main session's, in this plan's own pull request ("The board", below).
 - **Pull requests:** A to E as one, opened once every step of them is done and the local checks
-  pass; F1 and F2 one each (under DC2-D9 (b)). The steps that wait for no decision are written
+  pass; F1 and F2 one each (under DR-D9 (b)). The steps that wait for no decision are written
   first; the pull request waits for the rest. Before any part, `sb-plan-critic` challenges this
   plan.
 
@@ -644,9 +756,9 @@ pull request.
 Each is its own work item for the owner to start, with its own plan, on the control path
 (Opus for the coder), with negative tests at its input boundaries. No fix is designed here.
 
-- **W-1 — A rejected outdoor sensor comes back through the 24-hour mean (serious).** Read by the
-  planner, the same as the note: `curve_sensor` drops a sensor found stuck, or deviating warm
-  (`core/signal_check.py:543-561`), so the weather entity carries the curve
+- **W-1 — A rejected outdoor sensor comes back through the 24-hour mean (serious; to start now,
+  DR-D11).** Read by the planner, the same as the note: `curve_sensor` drops a sensor found
+  stuck, or deviating warm (`core/signal_check.py:543-561`), so the weather entity carries the curve
   (`control.py:4231-4233`); where the weather entity then has no fresh reading either,
   `_outdoor_day_mean` (`control.py:4297-4313`) is asked once the 1-h hold is over; it takes
   `history.outdoor()` (`core/history.py:135-148`), which gives the sensor's recorded value wherever
@@ -655,9 +767,15 @@ Each is its own work item for the owner to start, with its own plan, on the cont
   the last day is the rejected sensor's own. The case: a sensor stuck at +10 °C for most of a day,
   rejected; the weather integration then lost for over an hour; the curve follows about +10 °C on
   a day that may be far colder, for as long as the weather stays lost. The same for a sensor
-  rejected for reading warm in the sun. A double fault, rare, and its direction is a cold house.
-  The outdoor cut-off does not use this mean (`core/outdoor_cutoff.py` has no `day_mean`). Not
-  reproduced by a test.
+  rejected for reading warm in the sun. It is not a rare double fault: one standing fault (a
+  sensor stuck, or in the sun, which the guide itself warns of) and one common outage (the weather
+  entity without a fresh reading for over an hour: any loss of the house's internet). Its
+  direction is a cold house, unattended, and two current documents call the behaviour safe
+  (DR-D11). The outdoor cut-off does not use this mean (`core/outdoor_cutoff.py` has no
+  `day_mean`). Not reproduced by a test. Its own plan must also trace whether the "stuck" verdict
+  lapses after a day without weather history — the check's day being empty — so that
+  `curve_sensor` (`core/signal_check.py:552-555`) would hand the stuck value back directly, with
+  no mean in between.
 - **M-3 — A mixing controller whose lowest value is above the circuit's maximum.** Too-hot mixed
   water closes drive A to the entity's lowest; where that lowest is above the circuit's maximum,
   `target_wanted(closed=True)` gives nothing to write (`core/mixing.py:257-266`). The form refuses
@@ -674,29 +792,37 @@ Each is its own work item for the owner to start, with its own plan, on the cont
 - **The code's stale comments.** `core/curve.py:221` and `core/long_run.py:97` ("20–70 h, Kull et
   al. 2017"; the source gives 1.9 to 94 h, and the outdoor mean rests on Kull et al. 2020 since
   I28); `core/relay.py:97-99` ("to confirm at K4": K4 closed); `devenv/j4/vt_dashboard.py:4` and
-  `:12-13` ("the bench deploys" the dashboard, as J-6); and, under DC2-D10, the citations L-5
+  `:12-13` ("the bench deploys" the dashboard, as J-6); and, under DR-D10, the citations L-5
   leaves without an entry. Comments only: no behaviour changes; a coder's small item.
 
-DC2-D1 to DC2-D5 were answered with (a): no code item comes from them. W-1 is the one to start
-first: the main session recommends the owner starts it soon.
+DR-D1 to DR-D5 were answered with (a): no code item comes from them. W-1 is the one to start
+first, under DR-D11 (a) at once, beside this plan.
 
 ## Changelog
 
-- Parts A to C and E: no item. The scope, the test environment and the literature are documents
-  for developers; the first plan's rule — the user-facing documentation yes, the internal
-  documents no.
-- Part D: C-2's item, as DC2-D7 decides.
+- Parts A to C and E: no item for the scope, the test environment, the literature and the
+  technical document, documents for developers (the first plan's rule — the user-facing
+  documentation yes, the internal documents no). DR.28 corrects the user guide: one sentence in
+  `[Unreleased]`'s **Documentation** item — the guide now says when the holds may light the burner
+  and which outdoor sensor is left out of the curve.
+- Part D: C-2's item only under DR-D7 (a).
 - Part F: the guide is user-facing. One sentence in `[Unreleased]`'s **Documentation** item — the
   user guide's "How it works" and "Alarms and repair issues" in shorter sentences, saying the same
   — or, where a release has taken that item by then, an item of its own under **Changed**.
 
 ## The board
 
-Written by the main session, in English and in Polish, when the owner approves the plan
-("In work"), the row as it stands in `docs/en/development/plan.md`'s table "In work":
+The row comes with this plan's own pull request, not at approval: `tests/test_docs.py` fails for
+a plan file with no row, and the first plan's DC-D13 says the pull request that opens an item
+changes its row. The main session writes it, in English and in Polish, in the table "In work"
+of `docs/en/development/plan.md` and its twin:
 
 ```markdown
-| DC2 | The documentation's second correction: the scope, the test environment, the literature and the changelog brought in line with the code; the user guide in plainer words | Planned 2026-12-21; DC2-D1 to DC2-D5 decided | The owner's decisions DC2-D6 to DC2-D10 and approval (🔒) | [`plan-dc2-docs-second-correction.md`](plans/plan-dc2-docs-second-correction.md) |
+| DR | The documentation's second correction: the scope, the test environment, the literature and the changelog brought in line with the code; the user guide in plainer words | Planned 2026-12-21; DR-D1 to DR-D5 decided | The owner's decisions DR-D6 to DR-D11 and approval (🔒) | [`plan-dr-docs-second-correction.md`](plans/plan-dr-docs-second-correction.md) |
 ```
 
-The code's matters get rows under "To do" only when the owner starts them.
+In the same pull request the main session adds the code to `docs/en/specification/references.md`
+and its twin, beside `DC0` to `DC6` (line 120): `DR.1` to `DR.28`, the steps of this plan, and
+`DR-D1` to `DR-D11`, its decisions. Its state changes on the board as each pull request of it is
+merged. The code's matters get rows under "To do" only when the owner starts them (W-1 at once
+under DR-D11 (a)).
