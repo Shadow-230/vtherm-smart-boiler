@@ -130,7 +130,11 @@ every runner file — `devenv/j4/*` and `frontend/e2e/browser.mjs`, `checks.mjs`
 no other file in `devenv/j4/` but `__pycache__/` (git as in step 3, on the local repository). It
 refuses where `PYTHONPATH` or `NODE_OPTIONS` is set (either adds code before the files checked);
 where bytes differ, the message names `core.autocrlf` as one cause and says "deploy again, or stand
-on that commit". `run.py`'s `CODE` becomes that commit.
+on that commit". `run.py`'s `CODE` becomes that commit. As built (W39.5's findings): it also
+refuses where `lib.py` itself is a link (its checkout would then not be the scripts' beside it) and
+where `TEST_HA_SSH_USER` is missing or no user's name; and `lib.runner_changed()` compares the
+files again, with no read of the host, just before DB1 starts Node — the one program that reads
+runner files after the start. A file changed by then fails DB1 with the reason.
 
 ## Decided without a question, and why
 
@@ -335,6 +339,13 @@ step 2's record sentence; the `vendor/` sentence ("…the test bench is deployed
   contributor's bench** takes the project's `qas`; they change the address in their fork. **A
   deliberate edit of the check** in `lib.py` is not caught by itself; the rule forbids it. **A
   runner older than W39** has no check: only the rule, and its result naming another commit.
+- **`--owner-declined` names a tag, not its commit**: a declined tag moved upstream to another
+  commit passes under the same word. The bench runs the tests' pin either way, whose commit step 6
+  and step 7 do check; the word is only "this release is known and left out".
+- **`--own-vt` is guarded by the rule alone**: the instance then runs whatever VT and SmartPI it
+  holds, and the record says `own`.
+- **Between `runner_changed()` and Node's own read** of the browser script a file can still change:
+  an instant, not closed.
 - **`vendor/`'s files are not compared** with the release's: step 6 proves the folder, not its
   content. Comparing the files with the release commit's list on GitHub would need a read at each
   deploy and its own consent: out of scope.

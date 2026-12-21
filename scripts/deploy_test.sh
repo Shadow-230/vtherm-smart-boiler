@@ -65,6 +65,11 @@ UPSTREAM_GIT='https://github.com'
 UPSTREAM_API='https://api.github.com'
 readonly REPOSITORY BRANCH GIT_PROTOCOLS UPSTREAM_GIT UPSTREAM_API
 
+# Two variables of the caller would change what is packed or where this script looks: tar puts
+# TAR_OPTIONS before its own options (a list of further files, a renaming), and cd follows
+# CDPATH.
+unset TAR_OPTIONS CDPATH
+
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 SELF="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/$(basename "${BASH_SOURCE[0]}")"
 readonly ROOT SELF
@@ -315,7 +320,11 @@ if [ -L "$TMP" ] || { [ -e "$TMP" ] && [ ! -d "$TMP" ]; }; then
     refuse ".tmp in this checkout is a link or a file, not a folder: the copy of $BRANCH has" \
         "no place."
 fi
-if [ ! -e "$TMP" ] && ! mkdir "$TMP" 2> /dev/null; then
+if [ ! -e "$TMP" ]; then
+    # Another deploy started at the same moment may make it first: only the outcome counts.
+    mkdir "$TMP" 2> /dev/null || true
+fi
+if [ -L "$TMP" ] || [ ! -d "$TMP" ]; then
     refuse ".tmp cannot be made in this checkout: the copy of $BRANCH has no place."
 fi
 if [ ! -w "$TMP" ] || [ ! -x "$TMP" ]; then
@@ -530,9 +539,10 @@ read_newest() {
             "the newest release cannot be compared with the tests' pin."
     fi
 }
-# One component, both checks; its lines for the report go into RELEASES.
-check_release() {
-    local name="$1" declined="$2" target wanted older=false first is
+# One component's first check: its pin, and the vendor/ link against it. Nothing is asked of
+# GitHub before both components have passed it.
+check_pin() {
+    local name="$1" target wanted is
     read_pin "$name"
     wanted="../$name-$PIN_VERSION/custom_components/$name"
     target="$(readlink "$ROOT/vendor/custom_components/$name" 2> /dev/null)" || target=
@@ -544,6 +554,14 @@ check_release() {
         refuse "vendor/custom_components/$name is not the tests' release: it is $is, and the" \
             "tests use $name $PIN_VERSION ($wanted). vendor/ moves only on the owner's word."
     fi
+}
+# One component's second check: the newest release against its pin, and the owner's word where
+# they differ. Its line for the report goes into RELEASES.
+check_newest() {
+    local name="$1" declined="$5" older=false first
+    PIN_OWNER="$2"
+    PIN_COMMIT="$3"
+    PIN_VERSION="$4"
     read_newest "$name" "$PIN_OWNER"
     if [ "$NEWEST_COMMIT" = "$PIN_COMMIT" ]; then
         if [ -n "$declined" ]; then
@@ -600,18 +618,27 @@ if [ "$OWN_VT" = false ]; then
         fi
         joined=
     done < "$WORK/action.yml"
-    check_release versatile_thermostat "$DECLINED_VT"
+    check_pin versatile_thermostat
+    VT_OWNER="$PIN_OWNER"
+    VT_PIN="$PIN_COMMIT"
     RECORD_VT="$PIN_VERSION"
-    RECORD_VT_NEWEST="$NEWEST_TAG"
-    check_release vtherm_smartpi "$DECLINED_SMARTPI"
+    check_pin vtherm_smartpi
+    SMARTPI_OWNER="$PIN_OWNER"
+    SMARTPI_PIN="$PIN_COMMIT"
     RECORD_SMARTPI="$PIN_VERSION"
+    check_newest versatile_thermostat "$VT_OWNER" "$VT_PIN" "$RECORD_VT" "$DECLINED_VT"
+    RECORD_VT_NEWEST="$NEWEST_TAG"
+    check_newest vtherm_smartpi "$SMARTPI_OWNER" "$SMARTPI_PIN" "$RECORD_SMARTPI" \
+        "$DECLINED_SMARTPI"
     RECORD_SMARTPI_NEWEST="$NEWEST_TAG"
 fi
 
 # The commit's files, unpacked beside the copy: the stream is packed from there, never from
 # this checkout. With --own-vt, VT and SmartPI are neither sent nor mounted: the instance's
 # own run.
-mkdir "$SOURCE"
+if ! mkdir "$SOURCE" 2> /dev/null; then
+    refuse "the files of $BRANCH's commit $COMMIT have no place in .tmp to be unpacked."
+fi
 if ! git_gh --git-dir="$CLONE" archive --format=tar "$COMMIT" -- "${DEPLOYED_PATHS[@]}" \
     2> /dev/null | tar -x -f - -C "$SOURCE" 2> /dev/null; then
     refuse "the files of $BRANCH's commit $COMMIT could not be unpacked."
@@ -668,7 +695,9 @@ if [ "$DRY_RUN" = true ]; then
     fi
     say_source
     say_record
-    pack | tar -t -v -f -
+    if ! pack | tar -t -v -f -; then
+        refuse "the stream could not be packed or listed (tar says why, above)."
+    fi
     exit 0
 fi
 say_source

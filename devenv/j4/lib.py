@@ -12,7 +12,9 @@ and before anything connects to Home Assistant, reads the record the deploy left
 instance (deployed.txt) and ends the process with one line unless the record names a commit
 deployed from GitHub, this checkout holds that commit, and every file of the runner — all of
 devenv/j4/ and the three frontend/e2e/ modules the dashboard scenario loads — is that commit's
-file, byte for byte. DEPLOYED_COMMIT is that commit; each result names it.
+file, byte for byte. DEPLOYED_COMMIT is that commit; each result names it. That check sees the
+files of that moment: code that hands a runner file to another program later (the dashboard
+scenario's browser script) asks runner_changed() just before.
 """
 
 from __future__ import annotations
@@ -60,6 +62,8 @@ BROWSER_FILES = (
 _RUNNER_FOLDER = "devenv/j4"
 _RECORD_TIMEOUT_S = 30
 _PLAIN_MODES = ("100644", "100755")
+_REFUSED = "J4 refused: "
+_USER_NAME = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_.-]*")
 
 
 def _ssh_args(command: str) -> list[str]:
@@ -93,7 +97,7 @@ def _ssh_args(command: str) -> list[str]:
 def _refuse(why: str) -> NoReturn:
     """End the process with one line; nothing has connected to Home Assistant yet."""
     line = "".join(c if c.isprintable() else "?" for c in why)
-    raise SystemExit(f"J4 refused: {line}")
+    raise SystemExit(f"{_REFUSED}{line}")
 
 
 def _record_timeout() -> int:
@@ -194,20 +198,40 @@ def _runner_files_here() -> list[str]:
 def _deployed_commit() -> str:
     """The commit the instance was deployed from, once this checkout's runner is that commit's.
 
-    Order: what would put other code before the runner's files; the instance's directory; one
-    read of the record; the record's form; the commit in this checkout; the files."""
+    Order: what would put other code before the runner's files, or other files in their place;
+    the instance's directory and the host's user; one read of the record; the record's form; the
+    commit in this checkout; the files."""
     for name in ("PYTHONPATH", "NODE_OPTIONS"):
         if name in os.environ:
             _refuse(
                 f"{name} is set: it puts other code before the runner's files, which must be"
                 " the deployed commit's. Unset it"
             )
+    if pathlib.Path(__file__).is_symlink():
+        # ROOT follows the link: the files compared would be another checkout's, not the
+        # scripts' that run beside the link.
+        _refuse(
+            f"{_RUNNER_FOLDER}/lib.py is a link here: the runner's files must lie in the"
+            " checkout they are compared in. Stand on the deployed commit in a plain checkout"
+        )
     if not DIR.strip():
         _refuse(
             f"TEST_HA_DIR{SFX} is empty in devenv/local.env: the directory of test instance"
             f" {N}, where its deploy record lies, is not known"
         )
+    if _USER_NAME.fullmatch(CFG.get("TEST_HA_SSH_USER", "")) is None:
+        _refuse(
+            "TEST_HA_SSH_USER is missing in devenv/local.env, or is not a user's name: the"
+            f" deploy record of test instance {N} cannot be read from the test host"
+        )
     commit = _recorded_commit(_read_record())
+    _compare_runner(commit)
+    return commit
+
+
+def _compare_runner(commit: str) -> None:
+    """Refuse unless this checkout holds ``commit`` and every file of the runner here is that
+    commit's file, byte for byte, with nothing added and nothing missing."""
     short = commit[:8]
     kind = _git("cat-file", "-t", commit)
     if kind.returncode != 0 or kind.stdout.strip() != b"commit":
@@ -265,10 +289,24 @@ def _deployed_commit() -> str:
                 " (a checkout with core.autocrlf changes every file): deploy again, or stand on"
                 " that commit"
             )
-    return commit
 
 
 DEPLOYED_COMMIT = _deployed_commit()
+
+
+def runner_changed() -> str | None:
+    """Why the runner's files here are no longer the deployed commit's; None while they are.
+
+    The check at import saw the files of that moment. Python's modules were loaded then; a file
+    another program reads later (DB1's browser script and the modules it loads) is compared
+    again just before that program starts. Nothing is read from the test host for it."""
+    try:
+        _compare_runner(DEPLOYED_COMMIT)
+    except SystemExit as refused:
+        return str(refused.code).removeprefix(_REFUSED)
+    return None
+
+
 # The configuration's role (devenv/config/*.yaml): gateway, relay, entity, standalone, starts.
 ROLE_ENTITY = "input_text.j4_role"
 SIGNALS = (
