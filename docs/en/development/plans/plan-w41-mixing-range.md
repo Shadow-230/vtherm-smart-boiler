@@ -103,6 +103,13 @@ as the sensor stays lost, for nothing.
 - **(b) As today:** held 3 minutes later, never with the sensor lost. *In a house:* minutes of
   too-hot water in the floor, or longer; only its safety limiter protects it.
 
+**Added after the code's critique (2026-12-21).** A hold that began with too hot water goes on when
+the sensor is then lost, whatever target the controller shows: it ran too hot with that target, so it
+was not regulating, and the last known water was above the maximum. "With the sensor lost, it ends when
+the controller shows such a target" holds only for a hold that a lost sensor began. It ends once a
+reading returns and the two conditions above are met. The journal's entry says that a safety close was
+asked for, not that the valve closed.
+
 ### W41-D2 A position valve that does not get the close, with the sensor lost
 
 - **(a) Recommended. Held after 3 minutes.** When a safety close has not gone out to a position

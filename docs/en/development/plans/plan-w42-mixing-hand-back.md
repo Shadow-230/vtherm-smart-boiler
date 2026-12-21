@@ -107,6 +107,16 @@ as today.
 - **When it goes:** on the user's confirmation, or when its hold is taken back (above); never by
   itself. A second start finds no record and raises nothing; the issue still up stays, as Home
   Assistant keeps it. A state that could not be saved tells again, as the same issue.
+- **The integration disabled, or its setup failed with the settings read** (added after the code's
+  critique, 2026-12-21): a hold still in the state then is told too, and the record stays. The next
+  setup takes it back and the issue goes. The boiler's own "hand-back owed" is told in these cases
+  already.
+- **The entity is driven by another circuit now** (added likewise): no issue, and one that is up
+  goes, since the plugin writes there again. The record leaves the state; the log keeps the old
+  temperature. The new circuit's hand-back puts back what it found itself.
+- **The entity a circuit no longer uses** (added likewise): of a circuit's two drive fields only the
+  one its drive uses counts as named. The other, hidden in the form, is not followed in a rename,
+  raises no "entity gone" notice and bars no other field from that entity.
 - One issue per entity, persistent, a warning. The old temperature is stored already capped at the
   circuit's maximum, and shown in Home Assistant's unit; without one, the text says it is not known.
 
