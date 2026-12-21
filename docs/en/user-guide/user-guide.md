@@ -2757,7 +2757,7 @@ Alarms from the monitor. They inform; the plugin keeps heating.
 | Flue gas too hot | above the limits you set — by default a warning above 90 °C, which a healthy condensing boiler stays below at full power, and an alarm above 100 °C, below plastic flues' 120 °C rating. For the warning, the flue-gas temperature in the boiler's technical data at full power with 80/60 °C water, plus 5 °C, fits it best | book a boiler service |
 | Flue gas rising above return | flue gas hotter above the return than before: the last day against days 4 to 8 before, at like power — within one band of 10 modulation points, a rise of more than 5 °C. With no modulation signal, more than 10 °C, as power alone moves the difference by 10–23 °C | book a service |
 | Frequent starts | the alarm: more starts in the last hour than the limit — 12, or 60 ÷ (your boiler's anti-cycling time + 2 min) where you give that time, never above 12; a warning: more than 6 an hour over the last 3 hours. It names the trigger of the starts and the likely cause ([4.3](#43-when-heating-goes-on-and-off)) | check VT's cycle (10–15 min for gas, at least 20 for oil), VT's thresholds and activation delay, the curve and the limits — as its cause says |
-| Unstable ignition | 3 or more heating burns lost within a minute of ignition in one call for heat (within 15 minutes where the call is not known), hot-water draws not counted. The evidence for this rule is weak. Where you map the boiler's own counts of failed starts or of a flame signal too low (advanced, Boiler signals), the rule is instead: an alarm at a rise of 3 or more on either in a day — or your boiler's ignition tries, where you give them. The rule also warns for a rise on 2 or more of the last 7 days | have it checked |
+| Unstable ignition | 3 or more heating burns lost within a minute of ignition in one call for heat (within 15 minutes where the call is not known), hot-water draws not counted. The evidence for this rule is weak. Where you map the boiler's own counts of failed starts or of a flame signal too low (advanced, Boiler signals), the rule uses those counts instead. It then gives an alarm at a rise of 3 or more on either in a day — or of your boiler's ignition tries, where you give them. With those counts it also warns for a rise on 2 or more of the last 7 days | have it checked |
 | Heating hysteresis drifting | the boiler's on/off band drifts over time: by more than 3 °C from the last day to days 4–8 before (a fault). Or it drifts over weeks — the last week's daily medians against those of the 3 weeks ending 3 weeks before, by more than 3 °C or twice the usual day-to-day scatter. That is a slow drift: about 1 °C a week shows. Its attribute says which. It is measured on the burner's own pauses while heat is asked for; where the burns end with VT's call — as under the plugin's control — such pauses hardly ever come, and it shows "does not apply" instead of staying unknown. While it cannot be judged, it says how many pauses it has and needs | have it checked |
 | Low flow: valves closed, pump running | all valves closed while the pump runs for 15 minutes: no path for the water | check valves or bypass |
 | Circuit water too hot | flow above the circuit's alarm temperature for its time (a circuit fed straight from the boiler: not while hot water is heated) | check its maximum |
@@ -2794,9 +2794,9 @@ Alarms from the monitor. They inform; the plugin keeps heating.
   ([4.4](#44-the-water-temperature)), with how long ago VT measured it.
 - Where VT reads a room's humidity from a sensor picked in its thermostat's settings, a room the
   alarm names whose humidity rose by more than 6 points within an hour is noted in the why.
-  Cooking, a bath, drying or airing may be at play. The 6 points are twice the accuracy makers
-  give for common room sensors (±3 %), as two readings may each be off that much. The note
-  changes nothing in the judgement.
+  Such a rise may come from cooking, a bath, drying or airing. The 6 points are twice the
+  accuracy makers give for common room sensors (±3 %), as two readings may each be off that much.
+  The note changes nothing in the judgement.
 
 Repair issues:
 
@@ -2869,9 +2869,9 @@ Repair issues about control:
   in the issue. The plugin stops retrying, forgets what it owed, and the settings accept another
   device.
 - Where the connection or its devices changed in the settings since the plugin took the boiler,
-  the hand-back still goes to the device that took it. Then control takes the boiler through the
-  new settings only once the hand-back is done or confirmed (**Control state**: **The boiler is
-  first handed back through the connection it was taken with**).
+  the hand-back still goes to the device that took it. In that case, control takes the boiler
+  through the new settings only once the hand-back is done or confirmed (**Control state**: **The
+  boiler is first handed back through the connection it was taken with**).
 - Right after a restart or a reload the issue can show for about a minute, where the boiler's
   device did not confirm the hand-back before the stop ended. It goes by itself once the
   hand-back is confirmed or control takes the boiler again, and the journal shows **Hand-back
@@ -2889,8 +2889,8 @@ It also names:
   helper or thresholds, another entity of control's ([12.4](#124-heating)): control stays off
   until you pick a separate entity for each
 
-For a circuit behind a mixing valve the plugin runs
-([4.10](#a-circuit-behind-a-mixing-valve)), control names:
+For a circuit behind a mixing valve the plugin runs ([4.10](#a-circuit-behind-a-mixing-valve)),
+control names:
 
 - a setting missing — the highest water temperature, its water, the mixed water's sensor or the
   valve's entity (`mixing_incomplete`)

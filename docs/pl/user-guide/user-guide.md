@@ -2863,7 +2863,7 @@ Alarmy monitora. Informują; wtyczka dalej grzeje.
 | Za gorące spaliny | powyżej ustawionych limitów — domyślnie ostrzeżenie powyżej 90 °C, poniżej czego sprawny kocioł kondensacyjny zostaje przy pełnej mocy, i alarm powyżej 100 °C, poniżej 120 °C, na które są plastikowe przewody spalinowe. Dla ostrzeżenia najlepiej pasuje temperatura spalin z danych technicznych kotła przy pełnej mocy i wodzie 80/60 °C, plus 5 °C | umów serwis kotła |
 | Spaliny coraz cieplejsze od powrotu | spaliny cieplejsze od powrotu bardziej niż wcześniej: ostatnia doba wobec dni 4–8 wcześniej, przy podobnej mocy — w jednym paśmie 10 punktów modulacji wzrost o ponad 5 °C. Bez sygnału modulacji ponad 10 °C, bo sama moc zmienia tę różnicę o 10–23 °C | umów serwis |
 | Częste starty | alarm: więcej startów w ostatniej godzinie niż limit — 12 albo 60 ÷ (czas blokady taktowania kotła + 2 min), gdy podasz ten czas, nigdy powyżej 12; ostrzeżenie: ponad 6 na godzinę przez ostatnie 3 godziny. Nazywa wyzwalacz startów i prawdopodobną przyczynę ([4.3](#43-kiedy-grzanie-się-włącza-i-wyłącza)) | sprawdź cykl w VT (10–15 min dla gazu, co najmniej 20 dla oleju), progi i opóźnienie aktywacji VT, krzywą i limity — zgodnie z przyczyną |
-| Niestabilny zapłon | 3 lub więcej paleń na ogrzewanie gaśnie w ciągu minuty od zapłonu w jednym wezwaniu do grzania (w ciągu 15 minut, gdy wezwanie nie jest znane), bez poborów ciepłej wody. Dowody dla tej reguły są słabe. Gdy wskazano liczniki kotła nieudanych startów albo za słabego sygnału płomienia (zaawansowane, Sygnały kotła), zamiast tego: alarm przy wzroście o 3 lub więcej na którymkolwiek w ciągu doby — albo o liczbę prób zapłonu kotła, gdy ją podasz. Reguła ostrzega też przy wzroście w 2 lub więcej z ostatnich 7 dni | zleć sprawdzenie |
+| Niestabilny zapłon | 3 lub więcej paleń na ogrzewanie gaśnie w ciągu minuty od zapłonu w jednym wezwaniu do grzania (w ciągu 15 minut, gdy wezwanie nie jest znane), bez poborów ciepłej wody. Dowody dla tej reguły są słabe. Gdy wskazano liczniki kotła nieudanych startów albo za słabego sygnału płomienia (zaawansowane, Sygnały kotła), reguła zamiast tego używa tych liczników. Daje wtedy alarm przy wzroście o 3 lub więcej na którymkolwiek w ciągu doby — albo o liczbę prób zapłonu kotła, gdy ją podasz. Przy tych licznikach ostrzega też przy wzroście w 2 lub więcej z ostatnich 7 dni | zleć sprawdzenie |
 | Dryf histerezy c.o. | pasmo wł./wył. kotła z czasem się przesuwa: o więcej niż 3 °C od ostatniego dnia do dni 4–8 wcześniej (usterka). Albo przesuwa się w ciągu tygodni — mediany dzienne z ostatniego tygodnia wobec tych z 3 tygodni kończących się 3 tygodnie wcześniej, o więcej niż 3 °C albo dwa razy zwykły rozrzut z dnia na dzień. To powolny dryf: widać już około 1 °C na tydzień. Jego atrybut mówi, które. Mierzy się go na przerwach, które palnik robi sam w trakcie wezwania ciepła; gdy palenia kończą się z wezwaniem VT — jak przy sterowaniu wtyczki — takich przerw prawie nie ma i pokazuje „nie dotyczy”, zamiast zostać nieznanym. Dopóki nie da się go ocenić, mówi, ile przerw ma, a ile potrzeba | zleć sprawdzenie |
 | Brak przepływu: zawory zamknięte, pompa pracuje | wszystkie zawory zamknięte przy pracującej pompie przez 15 minut: woda nie ma którędy płynąć | sprawdź zawory albo obejście (bypass) |
 | Za gorąca woda w obiegu | zasilanie powyżej temperatury alarmowej obiegu przez jego czas (obieg prosto z kotła: nie podczas grzania ciepłej wody) | sprawdź jego maksimum |
@@ -2897,13 +2897,13 @@ Alarmy monitora. Informują; wtyczka dalej grzeje.
   alarmom).
 - Gdy reguła nic nie znajduje, alarm kończy się od razu: żadne źródło nie podaje zwłoki przed
   końcem alarmu.
-- **Dlaczego** tego alarmu wskazuje pokój, którego termometr zamilkł
-  ([4.4](#44-temperatura-wody)), z tym, jak dawno VT go zmierzyło.
+- W **Dlaczego** alarm wskazuje pokój, którego termometr zamilkł ([4.4](#44-temperatura-wody)), z
+  tym, jak dawno VT go zmierzyło.
 - Gdy VT czyta wilgotność pokoju z czujnika wybranego w ustawieniach jego termostatu, pokój
   wskazany w alarmie, w którym wilgotność wzrosła o więcej niż 6 punktów w ciągu godziny, jest
-  odnotowany w uzasadnieniu. Może to gotowanie, kąpiel, suszenie lub wietrzenie. Te 6 punktów to
-  dwa razy dokładność, jaką producenci podają dla zwykłych czujników pokojowych (±3 %), bo dwa
-  odczyty mogą się mylić o tyle każdy. Notatka nie zmienia oceny.
+  odnotowany w uzasadnieniu. Taki wzrost może dać gotowanie, kąpiel, suszenie lub wietrzenie. Te 6
+  punktów to dwa razy dokładność, jaką producenci podają dla zwykłych czujników pokojowych
+  (±3 %), bo dwa odczyty mogą się mylić o tyle każdy. Notatka nie zmienia oceny.
 
 Zgłoszenia w Naprawach:
 
@@ -2977,8 +2977,8 @@ Zgłoszenia w Naprawach dotyczące sterowania:
   potwierdź w zgłoszeniu. Wtyczka przestanie ponawiać, zapomni, co była winna, a ustawienia
   przyjmą inne urządzenie.
 - Jeśli od przejęcia kotła zmieniłeś w ustawieniach połączenie albo jego urządzenia, oddanie i
-  tak idzie do urządzenia, przez które kocioł przejęto. Wtedy sterowanie przejmie kocioł przez
-  nowe ustawienia dopiero, gdy oddanie się uda albo je potwierdzisz (**Stan sterowania**:
+  tak idzie do urządzenia, przez które kocioł przejęto. W takim razie sterowanie przejmie kocioł
+  przez nowe ustawienia dopiero, gdy oddanie się uda albo je potwierdzisz (**Stan sterowania**:
   **Najpierw oddanie kotła przez połączenie użyte przy przejęciu**).
 - Tuż po restarcie albo przeładowaniu zgłoszenie może się pokazać na około minutę, gdy
   urządzenie kotła nie potwierdziło oddania przed końcem zatrzymania. Znika samo, gdy oddanie
@@ -2998,8 +2998,8 @@ niepotwierdzony bezpieczny start. Podaje też:
   progi VT, inną encję sterowania ([12.4](#124-ogrzewanie)): sterowanie zostaje wyłączone,
   dopóki nie wybierzesz osobnej encji dla każdej roli
 
-Dla obiegu za zaworem mieszającym prowadzonym przez wtyczkę
-([4.10](#obieg-za-zaworem-mieszającym)) sterowanie podaje:
+Dla obiegu za zaworem mieszającym prowadzonym przez wtyczkę ([4.10](#obieg-za-zaworem-mieszającym))
+sterowanie podaje:
 
 - brak ustawienia — najwyższej temperatury wody, wody obiegu, czujnika wody zmieszanej albo
   encji zaworu (`mixing_incomplete`)
