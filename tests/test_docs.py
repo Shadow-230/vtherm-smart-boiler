@@ -17,7 +17,11 @@ The checks:
    marks names (in bold, or as a table's first cell), and the number a "(N variants)" note gives
    equals the number of repair issues with that base;
 5. no current document says "before the first release" or "not released", nor the Polish for
-   each.
+   each;
+6. the user guide, English and Polish, in plain words (DR.16,
+   ``docs/en/development/plans/plan-dr-docs-second-correction.md``): no sentence over 40 words
+   and no block over 150 words in a section a pass has finished, and in the rest of the guide
+   no more of them than the ceilings the last pass reached.
 """
 
 from __future__ import annotations
@@ -26,7 +30,8 @@ import json
 import posixpath
 import re
 import subprocess
-from collections.abc import Callable, Mapping
+import textwrap
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from difflib import SequenceMatcher
 from pathlib import Path
@@ -863,15 +868,18 @@ _BOLD = re.compile(r"\*\*(.+?)\*\*", re.DOTALL)
 GUIDE_SECTION_IDS = ("alarms-and-repair-issues", "entities")
 
 
-def _section_ranges(text: str) -> tuple[list[tuple[int, int]], list[str]]:
-    """The line ranges of the sections that start at the ids of ``GUIDE_SECTION_IDS``: from the
-    id's line to the line before the next level-2 heading after the section's own. The second
-    list holds the ids with no ``<a id="…"></a>`` line, or with no level-2 heading after it."""
+def _section_ranges(
+    text: str, ids: Sequence[str] = GUIDE_SECTION_IDS
+) -> tuple[list[tuple[int, int]], list[str]]:
+    """The line ranges of the sections that start at the ids (``GUIDE_SECTION_IDS`` unless others
+    are given, as DR.16's passed sections are): from the id's line to the line before the next
+    level-2 heading after the section's own. The second list holds the ids with no
+    ``<a id="…"></a>`` line, or with no level-2 heading after it."""
     masked = mask_fences(text)
     level_two = [h.line for h in headings(text) if h.level == 2]
     ranges: list[tuple[int, int]] = []
     missing: list[str] = []
-    for anchor_id in GUIDE_SECTION_IDS:
+    for anchor_id in ids:
         found = re.search(
             rf"""^[ \t]*<a\s+id\s*=\s*["']{re.escape(anchor_id)}["']\s*>\s*</a>[ \t]*$""",
             masked,
@@ -1159,6 +1167,200 @@ def check_forbidden_phrases(root: Path) -> list[Finding]:
 
 
 # ---------------------------------------------------------------------------------------------
+# DR.16: the user guide in plain words (plan-dr-docs-second-correction.md, Part F, DR-D9 (i))
+# ---------------------------------------------------------------------------------------------
+
+PLAIN_SENTENCE_WORDS = 40
+PLAIN_BLOCK_WORDS = 150
+
+# The sections a pass has put into plain language, by the ids both guides carry on a line of
+# their own right before the level-2 heading: no sentence over 40 words, no block over 150 words
+# may come back into them, in English or in Polish. A later pass adds its section's id
+# ("alarms-and-repair-issues").
+PLAIN_SECTION_IDS = ("how-it-works",)
+
+# The rest of the guide, per language: (sentences over 40 words, blocks over 150 words) at most,
+# as the last pass reached them. The counts may not rise. Each later pass lowers these ceilings;
+# a count below its ceiling passes, so lower the ceiling then, or the room it leaves is spent by
+# the next long sentence.
+PLAIN_CEILINGS: Mapping[str, tuple[int, int]] = {"en": (57, 7), "pl": (38, 5)}
+
+# What does not end a sentence, per language (compared without case; the full stop is the one
+# after the abbreviation).
+_PLAIN_ABBREVIATIONS: Mapping[str, tuple[str, ...]] = {
+    "en": ("e.g", "i.e", "approx", "vs", "min", "max"),
+    "pl": ("np", "m.in", "tzw", "itd", "itp", "ok", "godz", "tj", "tzn", "maks", "min"),
+}
+_PLAIN_ABBREVIATION: Mapping[str, re.Pattern[str]] = {
+    lang: re.compile(r"\b(" + "|".join(re.escape(a) for a in words) + r")\.", re.IGNORECASE)
+    for lang, words in _PLAIN_ABBREVIATIONS.items()
+}
+# A sentence ends after . ! or ? and white space, before a capital (the Polish ones too), an
+# opening quote, *, a backtick, [ or (. Not before a dash or a colon, nor a lower-case letter.
+_PLAIN_SENTENCE_END = re.compile(r"(?<=[.!?])\s+(?=[A-ZŁŚŻŹĆÓ„\"*`\[(])")
+_PLAIN_LIST_ITEM = re.compile(r"[ \t]*(?:[-*]|\d+\.)[ \t]+")
+_PLAIN_LINK_ADDRESS = re.compile(r"\]\([^)]*\)")
+_PLAIN_WORD = re.compile(
+    r"[^\W\d_]+(?:[-'\N{RIGHT SINGLE QUOTATION MARK}][^\W\d_]+)*|\d+(?:[.,]\d+)?"
+)
+
+
+@dataclass(frozen=True)
+class PlainBlock:
+    """A paragraph, a list item or a table cell: the line it starts at, and its text."""
+
+    line: int
+    text: str
+
+
+def plain_blocks(text: str) -> list[PlainBlock]:
+    """The blocks of a Markdown text. A paragraph is the lines that follow one another, joined; a
+    list item (its marker ``-``, ``*`` or ``1.``) is its line and its continuation lines, a nested
+    item a block of its own; a table cell is one block, the separator line skipped. Left out:
+    fenced code, headings, blank lines, and lines that start with ``<a `` or ``![``."""
+    blocks: list[PlainBlock] = []
+    pending: tuple[int, list[str]] | None = None
+
+    def flush() -> None:
+        nonlocal pending
+        if pending is not None:
+            blocks.append(PlainBlock(pending[0], " ".join(pending[1])))
+        pending = None
+
+    for number, raw in enumerate(mask_fences(text).split("\n"), start=1):
+        line = raw.strip()
+        if not line or _ATX.match(raw) or line.startswith(("<a ", "![")):
+            flush()
+        elif line.startswith("|"):
+            flush()
+            if not _SEPARATOR_ROW.match(line):
+                blocks.extend(PlainBlock(number, c) for c in split_cells(line) if c)
+        elif item := _PLAIN_LIST_ITEM.match(raw):
+            flush()
+            pending = (number, [raw[item.end() :].strip()])
+        elif pending is None:
+            pending = (number, [line])
+        else:
+            pending[1].append(line)
+    flush()
+    return blocks
+
+
+def _plain_clean(text: str) -> str:
+    """Inline code is one word (``code``), and a link's address (``](…)``) none."""
+    return _PLAIN_LINK_ADDRESS.sub("]", _INLINE_CODE.sub("`code`", text))
+
+
+def plain_words(text: str) -> int:
+    """The words of a text: a run of letters, joined by a hyphen or an apostrophe, or a number
+    (digits with one ``.`` or ``,`` inside)."""
+    return len(_PLAIN_WORD.findall(_plain_clean(text)))
+
+
+def plain_sentences(text: str, lang: str = "en") -> list[str]:
+    """The sentences of a block, with inline code and links as ``plain_words`` reads them."""
+    cleaned = _PLAIN_ABBREVIATION[lang].sub(r"\1", _plain_clean(text))
+    return [s for s in _PLAIN_SENTENCE_END.split(cleaned) if s.strip()]
+
+
+def _first_words(text: str) -> str:
+    return " ".join(text.split()[:8]) + " …"
+
+
+def check_guide_plain(
+    root: Path,
+    passed: Sequence[str] = PLAIN_SECTION_IDS,
+    ceilings: Mapping[str, tuple[int, int]] = PLAIN_CEILINGS,
+) -> list[Finding]:
+    """The guides' sentences and blocks, per language. In a passed section (``passed``: the ids
+    of its ``<a id="…"></a>`` line, from there to the line before the next level-2 heading after
+    its own) every sentence over 40 words and every block over 150 words is a finding at the
+    line its block starts at. In the rest of the guide the counts of both may not pass the
+    language's ceilings; a count over its ceiling is one finding that lists every offender of
+    the rest."""
+    tree = Tree(root)
+    findings: list[Finding] = []
+    for lang in LANGUAGES:
+        guide = f"docs/{lang}/user-guide/user-guide.md"
+        if guide not in tree.file_set:
+            findings.append(Finding(guide, 1, "the guide is missing"))
+            continue
+        text = tree.text(guide)
+        absent = False
+        sections: list[tuple[str, int, int]] = []
+        for anchor_id in passed:
+            ranges, missing = _section_ranges(text, (anchor_id,))
+            if missing:
+                findings.append(
+                    Finding(
+                        guide,
+                        1,
+                        f'no <a id="{anchor_id}"></a> line before a "## " heading: the section '
+                        "a pass has finished cannot be found",
+                    )
+                )
+                absent = True
+            else:
+                sections.append((anchor_id, *ranges[0]))
+        if absent:
+            continue
+        rest_sentences: list[str] = []
+        rest_blocks: list[str] = []
+        for block in plain_blocks(text):
+            home = next((s for s, first, last in sections if first <= block.line <= last), None)
+            count = plain_words(block.text)
+            sentences = [
+                (plain_words(s), s)
+                for s in plain_sentences(block.text, lang)
+                if plain_words(s) > PLAIN_SENTENCE_WORDS
+            ]
+            if home is not None:
+                findings.extend(
+                    Finding(
+                        guide,
+                        block.line,
+                        f"sentence of {n} words, over the {PLAIN_SENTENCE_WORDS} a section a "
+                        f'pass has finished allows ({home}): "{_first_words(s)}"',
+                    )
+                    for n, s in sentences
+                )
+                if count > PLAIN_BLOCK_WORDS:
+                    findings.append(
+                        Finding(
+                            guide,
+                            block.line,
+                            f"block of {count} words, over the {PLAIN_BLOCK_WORDS} a section a "
+                            f'pass has finished allows ({home}): "{_first_words(block.text)}"',
+                        )
+                    )
+                continue
+            rest_sentences.extend(
+                f'line {block.line}: sentence of {n} words: "{_first_words(s)}"'
+                for n, s in sentences
+            )
+            if count > PLAIN_BLOCK_WORDS:
+                rest_blocks.append(
+                    f'line {block.line}: block of {count} words: "{_first_words(block.text)}"'
+                )
+        max_sentences, max_blocks = ceilings[lang]
+        for kind, limit, ceiling, found in (
+            ("sentences over", PLAIN_SENTENCE_WORDS, max_sentences, rest_sentences),
+            ("blocks over", PLAIN_BLOCK_WORDS, max_blocks, rest_blocks),
+        ):
+            if len(found) > ceiling:
+                findings.append(
+                    Finding(
+                        guide,
+                        1,
+                        f"the rest of the guide holds {len(found)} {kind} {limit} words, the "
+                        f"ceiling is {ceiling}; the counts may not rise. All of them:\n  "
+                        + "\n  ".join(found),
+                    )
+                )
+    return findings
+
+
+# ---------------------------------------------------------------------------------------------
 # DC5.1: the checks on the real repository
 # ---------------------------------------------------------------------------------------------
 
@@ -1299,6 +1501,12 @@ _FILES: dict[str, str] = {
 
 See [the alarms](#7-alarms) and [the plan](../development/plan.md).
 
+<a id="how-it-works"></a>
+
+## 4. How it works
+
+Each room asks for heat. The boiler answers.
+
 <a id="alarms-and-repair-issues"></a>
 
 ## 7. Alarms
@@ -1324,6 +1532,12 @@ See [the alarms](#7-alarms) and [the plan](../development/plan.md).
 ## 1. Start
 
 Zobacz [alarmy](#7-alarmy) i [plan](../development/plan.md).
+
+<a id="how-it-works"></a>
+
+## 4. Jak to działa
+
+Każdy pokój prosi o ciepło. Kocioł odpowiada.
 
 <a id="alarms-and-repair-issues"></a>
 
@@ -1405,6 +1619,7 @@ _ALL_CHECKS = [
     check_guide_names,
     check_guide_variants,
     check_forbidden_phrases,
+    check_guide_plain,
 ]
 
 
@@ -2904,3 +3119,439 @@ def test_the_maps_are_current_documents_and_are_searched(tmp_path: Path) -> None
 
 def test_a_finding_prints_its_file_and_line() -> None:
     assert str(Finding("a/b.md", 12, "something")) == "a/b.md:12: something"
+
+
+# --- check 6: the guides in plain words (DR.16) ------------------------------------------------
+
+
+def test_the_real_guides_keep_to_the_plain_limits_and_ceilings() -> None:
+    _assert_none(check_guide_plain(REPO))
+
+
+def test_the_plain_check_reads_the_real_guides_and_does_not_pass_for_want_of_input() -> None:
+    tree = Tree(REPO)
+    for lang in LANGUAGES:
+        text = tree.text(f"docs/{lang}/user-guide/user-guide.md")
+        blocks = plain_blocks(text)
+        assert len(blocks) > 500
+        ranges, missing = _section_ranges(text, PLAIN_SECTION_IDS)
+        assert not missing
+        assert len(ranges) == len(PLAIN_SECTION_IDS)
+        for first, last in ranges:
+            assert len([b for b in blocks if first <= b.line <= last]) > 10
+        assert sum(plain_words(b.text) for b in blocks) > 20000
+
+
+_PLAIN_WORDS = {"en": ("Word", "word"), "pl": ("Zażółć", "gęślą")}
+_GUIDES = {"en": GUIDE_EN, "pl": GUIDE_PL}
+_NO_ROOM = {"en": (0, 0), "pl": (0, 0)}
+
+
+def _sentence(words: int, lang: str = "en") -> str:
+    first, rest = _PLAIN_WORDS[lang]
+    return " ".join([first] + [rest] * (words - 1)) + "."
+
+
+def _paragraph(words: int, lang: str = "en") -> str:
+    """``words`` words in sentences of at most 30, none over the limit."""
+    parts: list[str] = []
+    while words:
+        parts.append(_sentence(min(30, words), lang))
+        words -= min(30, words)
+    return " ".join(parts)
+
+
+def _plain_guide(section: str, rest: str = "Short text.") -> str:
+    return (
+        "# Guide\n\n## 1. Start\n\nShort text.\n\n"
+        '<a id="how-it-works"></a>\n\n## 4. How it works\n\n'
+        f"{section}\n\n## 5. Next\n\n{rest}\n"
+    )
+
+
+def _plain_root(
+    root: Path, lang: str = "en", section: str = "Short text.", rest: str = "Short text."
+) -> Path:
+    """Both guides made up; the section and the rest go into the guide of ``lang``."""
+    for other, guide in _GUIDES.items():
+        put(root, guide, _plain_guide(section, rest) if other == lang else _plain_guide("Short."))
+    return root
+
+
+def _first_word(lang: str) -> str:
+    return _PLAIN_WORDS[lang][0]
+
+
+# The same words as a paragraph, a list item (with its continuation lines) or a table cell.
+def _as_form(form: str, text: str) -> str:
+    wrapped = textwrap.wrap(text, 50)
+    if form == "paragraph":
+        return "\n".join(wrapped)
+    if form in ("bullet", "star", "numbered"):
+        marker = {"bullet": "- ", "star": "* ", "numbered": "1. "}[form]
+        return marker + "\n   ".join(wrapped)
+    if form == "nested":
+        return "- Short parent.\n  - " + "\n    ".join(wrapped)
+    return f"| Name | Meaning |\n|---|---|\n| item | {text} |"
+
+
+_FORMS = ["paragraph", "bullet", "star", "numbered", "nested", "cell"]
+
+
+@pytest.mark.parametrize("form", _FORMS)
+@pytest.mark.parametrize("lang", LANGUAGES)
+def test_a_sentence_of_40_words_in_a_passed_section_passes_and_41_fails(
+    tmp_path: Path, lang: str, form: str
+) -> None:
+    good = _plain_root(tmp_path / "good", lang, _as_form(form, _sentence(40, lang)))
+    assert check_guide_plain(good) == []
+    bad = _plain_root(tmp_path / "bad", lang, _as_form(form, _sentence(41, lang)))
+    finding = _only(check_guide_plain(bad))
+    where = line_of(bad, _GUIDES[lang], _first_word(lang))
+    assert (finding.file, finding.line) == (_GUIDES[lang], where)
+    assert "41 words" in finding.message
+    assert _first_word(lang) in finding.message
+
+
+@pytest.mark.parametrize("form", _FORMS)
+@pytest.mark.parametrize("lang", LANGUAGES)
+def test_a_block_of_150_words_in_a_passed_section_passes_and_151_fails(
+    tmp_path: Path, lang: str, form: str
+) -> None:
+    good = _plain_root(tmp_path / "good", lang, _as_form(form, _paragraph(150, lang)))
+    assert check_guide_plain(good) == []
+    bad = _plain_root(tmp_path / "bad", lang, _as_form(form, _paragraph(151, lang)))
+    finding = _only(check_guide_plain(bad))
+    assert (finding.file, finding.line) == (
+        _GUIDES[lang],
+        line_of(bad, _GUIDES[lang], _first_word(lang)),
+    )
+    assert "block of 151 words" in finding.message
+
+
+def test_a_nested_item_is_a_block_of_its_own_not_part_of_its_parent(tmp_path: Path) -> None:
+    both = f"- {_paragraph(100)}\n  - {_paragraph(100)}\n- {_paragraph(100)}"
+    assert check_guide_plain(_plain_root(tmp_path / "a", section=both)) == []
+    # the parent's own words and its continuation lines are counted, the child's are not
+    parent = f"- {_paragraph(151)}\n  - Short child."
+    finding = _only(check_guide_plain(_plain_root(tmp_path / "b", section=parent)))
+    assert "block of 151 words" in finding.message
+    # a table's cells are blocks of their own, not one block of the row
+    row = f"| a | {_paragraph(100)} | {_paragraph(100)} |"
+    table = f"| H | I | J |\n|---|---|---|\n{row}"
+    assert check_guide_plain(_plain_root(tmp_path / "c", section=table)) == []
+
+
+@pytest.mark.parametrize(
+    ("between", "joined"),
+    [
+        ("", True),
+        ("\n", False),
+        ("### 4.1 A heading of a subsection\n", False),
+        ('<a id="somewhere"></a>\n', False),
+        ("![a picture](picture.png)\n", False),
+    ],
+    ids=["follow-one-another", "blank-line", "heading", "anchor-line", "picture-line"],
+)
+def test_lines_that_follow_one_another_are_one_paragraph_and_the_left_out_lines_end_it(
+    tmp_path: Path, between: str, joined: bool
+) -> None:
+    section = f"{_paragraph(100)}\n{between}{_paragraph(100)}"
+    findings = check_guide_plain(_plain_root(tmp_path, section=section))
+    if joined:
+        assert "block of 200 words" in _only(findings).message
+    else:
+        assert findings == []
+
+
+def test_what_is_left_out_of_a_block_is_not_counted(tmp_path: Path) -> None:
+    long_text = _paragraph(200)
+    section = "\n".join(
+        [
+            f"### {long_text}",
+            "",
+            "```text",
+            long_text,
+            "",
+            f"- {long_text}",
+            "```",
+            f'<a id="x" title="{long_text}"></a>',
+            f"![{long_text}](picture.png)",
+            "| A | B |",
+            "|:---|---:|",
+        ]
+    )
+    assert check_guide_plain(_plain_root(tmp_path / "a", section=section)) == []
+    # the same text outside the fence and the heading is counted
+    assert (
+        "block of 200 words"
+        in _only(check_guide_plain(_plain_root(tmp_path / "b", section=long_text))).message
+    )
+
+
+def test_the_blocks_of_a_text_are_the_paragraphs_items_and_cells_with_their_first_lines() -> None:
+    text = "\n".join(
+        [
+            "# Title",
+            "",
+            "First line of a paragraph",
+            "and its second line.",
+            "",
+            "```text",
+            "code in a fence",
+            "- not an item",
+            "```",
+            "- first item",
+            "  continued here",
+            "  - nested item",
+            "* star item",
+            "1. numbered item",
+            '<a id="x"></a>',
+            "![alt text](x.png)",
+            "| A | B |",
+            "|---|:---:|",
+            "| one | two `a|b` |",
+            "Last words.",
+        ]
+    )
+    assert plain_blocks(text) == [
+        PlainBlock(3, "First line of a paragraph and its second line."),
+        PlainBlock(10, "first item continued here"),
+        PlainBlock(12, "nested item"),
+        PlainBlock(13, "star item"),
+        PlainBlock(14, "numbered item"),
+        PlainBlock(17, "A"),
+        PlainBlock(17, "B"),
+        PlainBlock(19, "one"),
+        PlainBlock(19, "two `a|b`"),
+        PlainBlock(20, "Last words."),
+    ]
+
+
+@pytest.mark.parametrize(
+    ("text", "words"),
+    [
+        ("one two three", 3),
+        ("a well-known don't room's", 4),
+        ("it is 3.5 or 1,5 or 10", 7),
+        ("the room\N{RIGHT SINGLE QUOTATION MARK}s heat", 3),
+        ("zażółć gęślą jaźń", 3),
+        ("a `many words in code. Even a stop.` b", 3),
+        ("see [the guide](docs/en/user-guide/user-guide.md#how-it-works) now", 4),
+        ("an ![alt text](pictures/some-long-name.png) here", 4),
+        ("", 0),
+        ("... --- !!!", 0),
+    ],
+)
+def test_words_are_runs_of_letters_and_numbers_with_code_as_one_and_addresses_as_none(
+    text: str, words: int
+) -> None:
+    assert plain_words(text) == words
+
+
+def test_inline_code_is_one_word_and_a_links_address_is_none_in_a_sentence(
+    tmp_path: Path,
+) -> None:
+    code = "`" + " ".join(["inside"] * 50) + "`"
+    link = "[some link text](https://example.org/a/long/address/with/many-words.html)"
+    for name, fill in (("code", code), ("link", link)):
+        counted = 1 if name == "code" else 3
+        good = _plain_root(
+            tmp_path / f"{name}-good", section=f"{_sentence(40 - counted)[:-1]} {fill}."
+        )
+        assert check_guide_plain(good) == []
+        bad = _plain_root(
+            tmp_path / f"{name}-bad", section=f"{_sentence(41 - counted)[:-1]} {fill}."
+        )
+        assert "41 words" in _only(check_guide_plain(bad)).message
+
+
+_SPLITS = [
+    "Łódź is far.",
+    "Ślub is soon.",
+    "Żaba sits.",
+    "Źle done.",
+    "Ćma flies.",
+    "Ósmy room.",
+    '"Quoted" words.',
+    "„Cytat” here.",
+    "*Bold* words.",
+    "`code` words.",
+    "[Link](x.md) words.",
+    "(Aside) words.",
+    "Next words.",
+]
+
+
+@pytest.mark.parametrize("terminator", [".", "!", "?"])
+@pytest.mark.parametrize("second", _SPLITS)
+def test_a_sentence_ends_before_a_capital_a_quote_or_an_opening_mark(
+    terminator: str, second: str
+) -> None:
+    sentences = plain_sentences(f"It is cold{terminator} {second}")
+    assert len(sentences) == 2, sentences
+    assert sentences[0] == f"It is cold{terminator}"
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "It is cold. next words.",
+        "It is cold. 5 more words.",
+        "It is cold - Next words.",
+        "It is cold: Next words.",
+        "It is cold; Next words.",
+        "It is cold – Next words.",
+        "It is cold.Next words.",
+        "Version 3.5 Next words.",
+        "It is `cold. Next` words.",
+        "It is cold, Next words.",
+    ],
+)
+def test_a_sentence_does_not_end_at_a_dash_a_colon_a_lower_case_word_or_code(text: str) -> None:
+    assert len(plain_sentences(text)) == 1
+
+
+@pytest.mark.parametrize("lang", LANGUAGES)
+@pytest.mark.parametrize(
+    "abbr", sorted(set(_PLAIN_ABBREVIATIONS["en"] + _PLAIN_ABBREVIATIONS["pl"]))
+)
+def test_an_abbreviation_of_the_language_does_not_end_a_sentence(lang: str, abbr: str) -> None:
+    text = f"It is cold, {abbr}. Next words."
+    known = abbr in _PLAIN_ABBREVIATIONS[lang]
+    assert len(plain_sentences(text, lang)) == (1 if known else 2)
+
+
+@pytest.mark.parametrize("lang", LANGUAGES)
+def test_the_abbreviations_hold_in_a_passed_section_where_a_stop_would_make_two_sentences(
+    tmp_path: Path, lang: str
+) -> None:
+    for abbr in _PLAIN_ABBREVIATIONS[lang]:
+        one = f"{_sentence(25, lang)[:-1]} {abbr}. Next {' '.join(['word'] * 24)}."
+        root = _plain_root(tmp_path / abbr.replace(".", "-") / "one", lang, one)
+        finding = _only(check_guide_plain(root))
+        assert f"sentence of {plain_words(one)} words" in finding.message
+        two = f"{_sentence(25, lang)} Next {' '.join(['word'] * 24)}."
+        stop = _plain_root(tmp_path / abbr.replace(".", "-") / "two", lang, two)
+        assert check_guide_plain(stop) == []
+
+
+def test_a_word_that_only_ends_like_an_abbreviation_ends_a_sentence() -> None:
+    assert len(plain_sentences("It is the admin. Next words.")) == 2
+    assert len(plain_sentences("It is the unitp. Next words.", "pl")) == 2
+
+
+@pytest.mark.parametrize("lang", LANGUAGES)
+def test_a_sentence_ends_before_a_polish_capital_in_a_polish_section(
+    tmp_path: Path, lang: str
+) -> None:
+    section = f"{_sentence(30, lang)} Łódź {' '.join(['gęślą'] * 29)}."
+    assert check_guide_plain(_plain_root(tmp_path, lang, section)) == []
+
+
+def test_a_long_sentence_of_the_rest_passes_up_to_the_ceiling_and_fails_above_it(
+    tmp_path: Path,
+) -> None:
+    rest = f"{_sentence(41)}\n\nShort text.\n\n- {_sentence(60)}"
+    root = _plain_root(tmp_path, rest=rest)
+    at = check_guide_plain(root, ceilings={"en": (2, 0), "pl": (0, 0)})
+    assert at == []
+    over = check_guide_plain(root, ceilings={"en": (1, 0), "pl": (0, 0)})
+    finding = _only(over)
+    assert (finding.file, finding.line) == (GUIDE_EN, 1)
+    assert "2 sentences over 40 words" in finding.message
+    assert "ceiling is 1" in finding.message
+    # every offender of the rest, with its line and its words
+    assert f"line {line_of(root, GUIDE_EN, 'Word word')}: sentence of 41 words" in finding.message
+    assert f"line {line_of(root, GUIDE_EN, '- Word')}: sentence of 60 words" in finding.message
+    # a count below its ceiling passes
+    assert check_guide_plain(root, ceilings={"en": (9, 9), "pl": (0, 0)}) == []
+
+
+def test_a_long_block_of_the_rest_passes_up_to_the_ceiling_and_fails_above_it(
+    tmp_path: Path,
+) -> None:
+    root = _plain_root(tmp_path, rest=_paragraph(151))
+    assert check_guide_plain(root, ceilings={"en": (0, 1), "pl": (0, 0)}) == []
+    finding = _only(check_guide_plain(root, ceilings=_NO_ROOM))
+    assert "1 blocks over 150 words" in finding.message
+    assert "ceiling is 0" in finding.message
+    assert "block of 151 words" in finding.message
+
+
+@pytest.mark.parametrize("lang", LANGUAGES)
+def test_each_language_is_held_to_its_own_ceiling(tmp_path: Path, lang: str) -> None:
+    root = _plain_root(tmp_path, lang, rest=_sentence(41, lang))
+    other = "pl" if lang == "en" else "en"
+    ceilings = {lang: (0, 0), other: (5, 5)}
+    assert _where(check_guide_plain(root, ceilings=ceilings)) == [(_GUIDES[lang], 1)]
+    assert check_guide_plain(root, ceilings={lang: (1, 0), other: (0, 0)}) == []
+
+
+def test_the_rest_of_the_guide_is_before_the_passed_section_and_after_it(tmp_path: Path) -> None:
+    root = _plain_root(tmp_path, rest=_sentence(41))
+    edit(root, GUIDE_EN, "## 1. Start\n\nShort text.", f"## 1. Start\n\n{_sentence(42)}")
+    finding = _only(check_guide_plain(root, ceilings={"en": (1, 0), "pl": (0, 0)}))
+    assert "2 sentences over 40 words" in finding.message
+    assert "sentence of 42 words" in finding.message
+    assert "sentence of 41 words" in finding.message
+
+
+def test_the_offenders_of_a_passed_section_are_not_counted_against_the_ceiling(
+    tmp_path: Path,
+) -> None:
+    root = _plain_root(tmp_path, section=_sentence(41))
+    finding = _only(check_guide_plain(root, ceilings=_NO_ROOM))
+    assert "sentence of 41 words" in finding.message
+    assert "ceiling" not in finding.message
+
+
+def test_a_passed_section_ends_at_the_next_level_two_heading_and_holds_its_subsections(
+    tmp_path: Path,
+) -> None:
+    root = _plain_root(tmp_path, section=f"### 4.1 Part\n\n{_sentence(41)}", rest=_sentence(41))
+    room = {"en": (1, 0), "pl": (1, 0)}
+    finding = _only(check_guide_plain(root, ceilings=room))
+    assert finding.line == line_of(root, GUIDE_EN, "### 4.1 Part") + 2
+    # the same sentence under "## 5. Next" is the rest's, and passes below the ceiling
+    alone = _plain_root(tmp_path / "b", rest=_sentence(41))
+    assert check_guide_plain(alone, ceilings=room) == []
+
+
+@pytest.mark.parametrize("lang", LANGUAGES)
+def test_a_passed_id_the_guide_lacks_fails_at_the_guide(tmp_path: Path, lang: str) -> None:
+    root = _plain_root(tmp_path)
+    edit(root, _GUIDES[lang], '<a id="how-it-works"></a>\n\n', "")
+    finding = _only(check_guide_plain(root))
+    assert (finding.file, finding.line) == (_GUIDES[lang], 1)
+    assert "how-it-works" in finding.message
+
+
+def test_an_id_in_the_list_that_neither_guide_has_fails_in_both(tmp_path: Path) -> None:
+    root = _plain_root(tmp_path)
+    findings = check_guide_plain(root, passed=("how-it-works", "no-such-section"))
+    assert _where(findings) == [(GUIDE_EN, 1), (GUIDE_PL, 1)]
+    assert all("no-such-section" in f.message for f in findings)
+
+
+def test_an_id_in_a_code_fence_or_with_no_heading_after_it_is_not_a_passed_section(
+    tmp_path: Path,
+) -> None:
+    root = _plain_root(tmp_path, section=_sentence(41))
+    edit(root, GUIDE_EN, '<a id="how-it-works"></a>\n', '```\n<a id="how-it-works"></a>\n```')
+    assert "how-it-works" in _only(check_guide_plain(root)).message
+    root2 = _plain_root(tmp_path / "second")
+    edit(root2, GUIDE_PL, "## 4. How it works", "### 4. How it works")
+    edit(root2, GUIDE_PL, "## 5. Next", "### 5. Next")
+    finding = _only(check_guide_plain(root2))
+    assert (finding.file, finding.line) == (GUIDE_PL, 1)
+    assert "how-it-works" in finding.message
+
+
+def test_a_missing_guide_fails_and_the_other_language_is_still_read(tmp_path: Path) -> None:
+    root = _plain_root(tmp_path, section=_sentence(41))
+    (root / GUIDE_PL).unlink()
+    findings = check_guide_plain(root)
+    assert _where(findings) == [(GUIDE_EN, line_of(root, GUIDE_EN, "Word word")), (GUIDE_PL, 1)]
+    (root / GUIDE_EN).unlink()
+    assert _where(check_guide_plain(root)) == [(GUIDE_EN, 1), (GUIDE_PL, 1)]

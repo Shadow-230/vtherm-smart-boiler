@@ -19,7 +19,8 @@ are GitHub pre-releases.
   of the betas and of releases long past: what still holds is told where the guide describes
   the behaviour. Its longest paragraphs are lists now, with the page's pictures beside them. The
   guide says when the holds may light the burner again and which outdoor sensor is left out of
-  the curve.
+  the curve. The guide's part "How it works" is in shorter sentences and paragraphs now, and says
+  the same as before.
   Before, those places were wrong or silent. What the plugin does is unchanged.
 
 ## [0.2.7] — 2026-12-19
