@@ -70,7 +70,7 @@ same results file.
 - `restart.py` — B3, a clean Home Assistant restart, and B6, a killed container.
 - `corrections.py` — the scenarios of the corrections of 2026-10-10 (G11): the comfort
   correction's limit and warning, the long-burn rule.
-- `cutoff.py` — OC1 to OC5, the outdoor cut-off.
+- `cutoff.py` — OC1 to OC6, the outdoor cut-off, and an outdoor sensor left out across a restart.
 - `rooms.py` — a room's own devices: a thermometer that fails, a window that opens.
 - `vt_boiler.py` — VT's central boiler deciding whether the boiler heats.
 - `mixing.py` — MV1 to MV8, a circuit behind a mixing valve.

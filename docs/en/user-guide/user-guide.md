@@ -788,23 +788,32 @@ catching up with the time it missed, rather than starting again at the current t
 where it came from and the hours the mean covers; the control state shows it too
 (`curve_outdoor`).
 
-If the outdoor sensor is lost, the plugin uses the weather entity. If both are lost, the curve
+If the outdoor sensor is lost, the plugin uses the weather entity. A sensor the plugin finds
+stuck, or reading too warm, is left out in the same way, and it stays out until there is
+evidence it is good again (see the field "Outdoor temperature sensor"). If both are lost, the curve
 keeps the last outdoor temperature for 1 hour. Boiler controllers do not hold a reading for
 longer: a broken wired sensor is replaced at once, and a device that gets the value over a bus
 counts it as lost after 5 to 60 minutes (Theben's KNX controller).
 
 After that hour, the curve uses the **average outdoor temperature of the last 24 hours** the
 plugin recorded, up to the last good reading, and keeps it until a reading returns; Stiebel
-Eltron's EAC 5 does the same. If less than 6 hours of that day were recorded (a fresh install, or
+Eltron's EAC 5 does the same. While the sensor is left out, the average uses the weather
+entity's readings alone. If less than 6 hours of that day were recorded (a fresh install, or
 the history lost), it uses the curve's water at −15 °C outside (the shift included), as Buderus
 and Remeha controllers take their coldest design point. Many boiler makers assume 0 °C outside
 instead; on a −15 °C day that leaves rooms near 10 °C, so the plugin takes the cold side, and the
 room valves stop any overheating. The water always stays within the lowest and highest water
 temperatures.
 
+A sensor left out as reading too warm still counts while the weather entity gives nothing, but
+only while it reads colder than the held value or that average: the curve takes the colder one.
+A stuck sensor is never used.
+
 Once both have been missing for 15 minutes (inside the 5 to 60 minutes above), a repair issue
 says what the water follows. It names the last reading and until when, the average, or the
-cold-day value. It goes once an outdoor temperature comes back. The control state's
+cold-day value. Where the outdoor sensor is left out, it says so and why: its reading stood
+still while the weather changed, or it read much warmer than the weather entity. It goes once an
+outdoor temperature comes back or the sensor can be trusted again. The control state's
 `outdoor_source` shows where the outdoor temperature comes from: `sensor`, `weather`, `held`,
 `average_24h` or `cold_day`. A failed outdoor sensor never means zero heat.
 
@@ -878,9 +887,10 @@ calls does so only for a moment.
   a room is unlikely to freeze. Still, keep the threshold at or above the rooms' temperature if
   you rely on VT's frost protection.
 - **A lost sensor.** For one hour the last value counts. Then the cut-off lets go, and heating
-  follows VT. Where you picked a weather entity, it decides after the hour. If the plugin's own
-  check finds the sensor stuck or reading too warm, the weather entity decides at once. Without
-  any outdoor value the cut-off never holds: a failed sensor never means a cold house.
+  follows VT. Where you picked a weather entity, it decides after the hour. If the plugin leaves
+  the sensor out as stuck or reading too warm, the weather entity decides at once, also after a
+  restart. Without any outdoor value the cut-off never holds: a failed sensor never means a cold
+  house.
 - **A source that stops reporting but keeps its value.** After 6 hours without a report, the
   cut-off lets go and heating follows VT. A sensor that sends only when its value changes may
   be let go after 6 quiet hours, though it is fine. It comes back at its next report.
@@ -2867,6 +2877,7 @@ Control alarms are named "Control: …".
 | Control: the boiler's confirmation is missing | a setpoint not shown back for 5 minutes |
 | Control: commands often lost | 3 lost commands within 24 hours (information) |
 | No outdoor temperature (3 variants: the water follows the last reading until a given time, the last day's average, or the cold-day value; a repair issue) | neither the outdoor sensor nor the weather entity has given a temperature for 15 minutes while control runs; check both — it goes once a reading returns |
+| No outdoor temperature to trust (the same 3 variants; a repair issue) | the same, but the plugin leaves the outdoor sensor out as stuck or reading too warm, and says which; the average then rests on the weather entity alone. Check both — it goes once the weather entity reads again or the sensor can be trusted again |
 | Control: no sign the boiler heats | heating on for 30 minutes with no flame or rise |
 | Control: the monitor keeps failing | the plugin's monitor failed for 5 minutes; handed back |
 | Control: mixed water too hot | a circuit behind a mixing valve the plugin runs: its mixed water above the circuit's highest water temperature by 2 °C for a minute. Control closes the valve, as far as it can, until the water is back at or below it ([4.10](#a-circuit-behind-a-mixing-valve)) |
@@ -2978,7 +2989,7 @@ When "Signals" is off, its attributes name the signal with the problem.
 | Control: boiler link lost | flame or flow not fresh for 5 minutes within 10; handed back |
 | Control: relay out of reach | the relay unavailable for 5 minutes; no hand-back |
 | Outdoor sensor problem | the outdoor sensor is stuck, far from the weather entity, or shows the weather entity's own value |
-| Control: outdoor sensor left out | control uses the weather entity or a fallback instead |
+| Control: outdoor sensor left out | on while the plugin keeps the outdoor sensor out as stuck or reading too warm; control uses the weather entity or a fallback instead. Its attributes `reason` (stuck, or reading too warm) and `since` say why and from when. Not on for a sensor that reads colder than the weather entity: that one is used |
 
 | Repair issue | Meaning and what to do |
 |---|---|
@@ -3315,21 +3326,28 @@ terminals hold nothing, the boiler's electric power only for a relay.
 - **Outdoor temperature sensor** — a template that falls back to a forecast hides the sensor's
   failure, and the check then compares forecast with forecast. The forecast goes in the weather
   entity. The sensor is checked against the weather entity: one stuck, far off or showing the
-  forecast itself is named. A stuck one is left out of the curve. A far-off one is left out only
-  while it reads warmer than the weather entity; one that reads colder is used. Known fault: the
-  weather entity gives no reading when it is unavailable or, once the plugin has learned how often
-  it updates, when it has not updated for longer than its age limit (3 to 12 hours). Two things
-  follow, and either may let the curve follow that sensor's value, which leaves the house too cold
-  if the value is too warm:
-  - The plugin keeps the last outdoor value for 1 hour and then falls back to the last day's mean
-    of the recorded outdoor readings, or, with under 6 hours recorded, to the cold-day value. The
-    left-out sensor's readings are among those recorded.
-  - The plugin tells a stuck sensor by comparing it with the weather entity's recorded values, and
-    needs about 2 hours of both. After hours without the weather entity (a day at the latest), or
-    right after a restart, it can no longer tell, and uses the stuck sensor again.
+  forecast itself is named. A stuck one is left out of the curve and of the outdoor cut-off. A
+  far-off one is left out only while it reads warmer than the weather entity; one that reads
+  colder is used. The plugin takes a left-out sensor back only on evidence that it is good:
+  - A stuck sensor stays out until its reading is 0.1 °C or more away from the value it was
+    stuck at, whatever the weather entity does. On an OpenTherm Gateway a reading of exactly 0
+    does not count as that move, as the gateway shows 0 after a reset; the next other value does.
+  - A sensor that read much warmer stays out while the weather entity gives no reading, until a
+    check made with a fresh weather reading finds it good, or colder. Where the weather entity
+    reads, the colder of the two values is used, as before. Where it gives no reading, the sensor
+    still counts while it reads colder than the stand-in (the held value or the last day's
+    average); once it reads warmer, the stand-in is used again.
+  - A missing or failed check takes neither back. A restart keeps both. Picking another sensor,
+    or removing the weather entity, clears them. Picking another weather entity clears only the
+    one for reading too warm.
 
-  A coming version puts this right. Until then, repair or replace a sensor the plugin reports as
-  stuck or reading too warm, and pick a weather entity that stays available.
+  The weather entity gives no reading when it is unavailable or, once the plugin has learned how
+  often it updates, when it has not updated for longer than its age limit (3 to 12 hours). The
+  plugin then keeps the last outdoor value for 1 hour and falls back to the weather entity's
+  average of the last day, or, with under 6 hours recorded, to the cold-day value. A left-out
+  sensor's readings are never part of that average. A stuck sensor is never used. Repair or
+  replace a sensor the plugin reports as stuck or reading too warm, and pick a weather entity
+  that stays available.
 - **Maximum heating setpoint** — flow above it points to hot water.
 - Temperatures are read in each entity's own unit. An entity that states no unit counts as °C;
   with Home Assistant set to °F it is refused — its value could be the device's own °C or °F —

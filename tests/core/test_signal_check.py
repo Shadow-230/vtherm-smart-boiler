@@ -13,12 +13,15 @@ from custom_components.vtherm_smart_boiler.core.signal_check import (
     CONTROL,
     ENTITY_FOR_TWO_SIGNALS,
     FUEL_BURNER,
+    NOT_REJECTED,
     PRESSURE_HIGH_THRESHOLD,
+    STUCK_CLEARS_K,
     ControlKind,
     Feature,
     FeatureState,
     FeatureStatus,
     OutdoorCheck,
+    OutdoorRejection,
     OutdoorStatus,
     SignalHealth,
     SignalStatus,
@@ -26,8 +29,11 @@ from custom_components.vtherm_smart_boiler.core.signal_check import (
     check_signals,
     curve_sensor,
     features,
+    follow_rejection,
     link_connected,
     link_problems,
+    rejection_from_stored,
+    rejection_to_stored,
 )
 from custom_components.vtherm_smart_boiler.core.signals import Signal
 
@@ -600,7 +606,7 @@ def test_an_outdoor_sensor_showing_the_weathers_own_value_is_named() -> None:
     weather = hourly([float(v) for v in range(8)])
     follows = check_outdoor(weather, weather, 0, 8 * HOUR)
     assert follows.status is OutdoorStatus.FOLLOWS_WEATHER
-    assert curve_sensor(follows, 4.0, 4.0) == 4.0
+    assert curve_sensor(follows, NOT_REJECTED, 4.0, 4.0) == 4.0  # W40: the kept state is given
     assert check_outdoor(weather, weather, 0, 5 * HOUR).status is OutdoorStatus.OK  # too short
     flat = hourly([5.0] * 8)
     assert check_outdoor(flat, flat, 0, 8 * HOUR).status is not OutdoorStatus.FOLLOWS_WEATHER
@@ -724,9 +730,15 @@ def test_what_the_curve_takes_from_the_outdoor_sensor(
     weather: float | None,
     used: float | None,
 ) -> None:
-    """A3: a deviating sensor is used only while it reads colder than the weather entity."""
-    check = None if status is None else OutdoorCheck(status, difference, 86400.0)
-    assert curve_sensor(check, sensor, weather) == used
+    """A3: a deviating sensor is used only while it reads colder than the weather entity. W40:
+    the kept state is given beside the check — here the one the check itself sets, as control
+    follows it (a stuck check carrying the sensor's own value, as the analysis gives it)."""
+    check = None
+    if status is not None:
+        stuck = {"stuck_value": sensor, "stuck_since": 0.0} if status is OutdoorStatus.STUCK else {}
+        check = OutdoorCheck(status, difference, 86400.0, **stuck)
+    kept = follow_rejection(NOT_REJECTED, check, sensor, weather_fresh=weather is not None, now=NOW)
+    assert curve_sensor(check, kept, sensor, weather) == used
 
 
 # --- Mutation testing (2026-10-12): the long-run feature, shared signals, outdoor check limits ---
@@ -843,21 +855,21 @@ OUTDOOR_LIMITS = [
         Series([(0, 3.0)]),
         hourly([float(v) for v in range(13)]),
         13,
-        OutdoorCheck(OutdoorStatus.STUCK, -3.0, 13 * HOUR),
+        OutdoorCheck(OutdoorStatus.STUCK, -3.0, 13 * HOUR, stuck_value=3.0, stuck_since=0.0),
     ),
     (
         "stuck after exactly twelve hours",
         Series([(0, 2.0)]),
         hourly([0.0] * 6 + [4.0] * 6),
         12,
-        OutdoorCheck(OutdoorStatus.STUCK, 0.0, 12 * HOUR),
+        OutdoorCheck(OutdoorStatus.STUCK, 0.0, 12 * HOUR, stuck_value=2.0, stuck_since=0.0),
     ),
     (
         "stuck while the weather moved exactly 3 K",
         Series([(0, 1.5)]),
         hourly([0.0] * 8 + [3.0] * 8),
         16,
-        OutdoorCheck(OutdoorStatus.STUCK, 0.0, 16 * HOUR),
+        OutdoorCheck(OutdoorStatus.STUCK, 0.0, 16 * HOUR, stuck_value=1.5, stuck_since=0.0),
     ),
 ]
 
@@ -880,4 +892,564 @@ def test_a_deviating_sensor_reading_the_same_as_the_weather_is_used() -> None:
     """A3: a deviating sensor gives way only where it reads warmer than the weather entity; the
     same reading is not the warmer one."""
     check = OutdoorCheck(OutdoorStatus.DEVIATES, 7.0, 86400.0)
-    assert curve_sensor(check, -2.0, -2.0) == -2.0
+    kept = follow_rejection(NOT_REJECTED, check, -2.0, weather_fresh=True, now=NOW)  # W40
+    assert curve_sensor(check, kept, -2.0, -2.0) == -2.0
+
+
+# --- W40: the tail's value and start, the kept rejection -----------------------------------------
+# (``docs/en/development/plans/plan-w40-outdoor-day-mean.md``, W40-D2 (a), with (a1)): a sensor the
+# plugin has found stuck or reading too warm stays out until there is evidence it is good.
+
+DAY = 24 * HOUR
+
+
+def stuck_check(value: float, since: float = 0.0) -> OutdoorCheck:
+    return OutdoorCheck(OutdoorStatus.STUCK, 1.0, DAY, stuck_value=value, stuck_since=since)
+
+
+def verdict(status: OutdoorStatus, difference: float | None = 0.0) -> OutdoorCheck:
+    return OutdoorCheck(status, difference, DAY)
+
+
+def follow(
+    rejection: OutdoorRejection,
+    check: OutdoorCheck | None,
+    sensor: float | None,
+    *,
+    fresh: bool = True,
+    now: float = NOW,
+) -> OutdoorRejection:
+    return follow_rejection(rejection, check, sensor, weather_fresh=fresh, now=now)
+
+
+def test_a_stuck_check_gives_the_tails_value_and_start() -> None:
+    """W40.2: the tail's value, and the time its tail began — the sensor's last change; the
+    start of an unknown stretch inside the tail is not the tail's start."""
+    sensor = Series([(0, 5.0), (8 * HOUR, 3.0)])  # changes until 8 h, then holds
+    weather = Series([(i * HOUR, 5.0 - max(0, i - 8) * 0.25) for i in range(25)])
+    result = check_outdoor(sensor, weather, 0, 24 * HOUR)
+    assert result.status is OutdoorStatus.STUCK
+    assert result.stuck_value == 3.0
+    assert result.stuck_since == 8 * HOUR
+    gap = Series([(0, 3.0), (6 * HOUR, None), (8 * HOUR, 3.0)])
+    held = check_outdoor(gap, weather, 0, 24 * HOUR)
+    assert (held.status, held.stuck_value, held.stuck_since) == (OutdoorStatus.STUCK, 3.0, 0.0)
+
+
+def test_a_tail_cut_by_the_windows_start_begins_at_the_windows_start() -> None:
+    """The sensor held its value before the window opened: the tail is known from the window's
+    start only."""
+    sensor = Series([(0, 3.0)])
+    weather = hourly([float(v) for v in range(20)])
+    result = check_outdoor(sensor, weather, 2 * HOUR, 16 * HOUR)
+    assert result.status is OutdoorStatus.STUCK
+    assert (result.stuck_value, result.stuck_since) == (3.0, 2 * HOUR)
+
+
+@pytest.mark.parametrize(
+    ("sensor", "weather", "hours"),
+    [
+        (hourly([5.0, 6.0, 7.0, 6.5, 6.0]), hourly([4.0, 5.5, 6.0, 6.0, 5.0]), 5),  # ok
+        (hourly([15.0, 16.0, 17.0]), hourly([5.0, 6.0, 7.0]), 3),  # deviates
+        (hourly([5.0]), hourly([4.0]), 1),  # unknown: too little overlap
+        (hourly([float(v) for v in range(8)]), hourly([float(v) for v in range(8)]), 8),  # follows
+    ],
+    ids=["ok", "deviates", "unknown", "follows_weather"],
+)
+def test_only_a_stuck_check_carries_a_tail(sensor: Series, weather: Series, hours: int) -> None:
+    result = check_outdoor(sensor, weather, 0, hours * HOUR)
+    assert result.status is not OutdoorStatus.STUCK
+    assert result.stuck_value is None
+    assert result.stuck_since is None
+
+
+def test_the_stuck_band_is_the_histories_one_constant() -> None:
+    """The rejection ends where the history keeps a change: 0.1 K, the temperature band — read
+    from it, not copied."""
+    from custom_components.vtherm_smart_boiler.core.signals import (
+        HISTORY_BAND,
+        SIGNAL_SPECS,
+        history_band,
+    )
+
+    assert STUCK_CLEARS_K == HISTORY_BAND[SIGNAL_SPECS[Signal.OUTDOOR].kind] == 0.1
+    assert history_band(Signal.OUTDOOR) == STUCK_CLEARS_K
+
+
+def test_a_new_rejection_is_not_kept_and_the_two_kinds_read_apart() -> None:
+    assert not NOT_REJECTED.kept
+    assert not NOT_REJECTED.stuck
+    assert not NOT_REJECTED.warm
+    stuck = OutdoorRejection(stuck_value=3.0, stuck_since=1.0)
+    warm = OutdoorRejection(warm_since=2.0)
+    both = OutdoorRejection(stuck_value=3.0, stuck_since=1.0, warm_since=2.0)
+    assert (stuck.stuck, stuck.warm, stuck.kept) == (True, False, True)
+    assert (warm.stuck, warm.warm, warm.kept) == (False, True, True)
+    assert (both.stuck, both.warm, both.kept) == (True, True, True)
+
+
+# The stuck kind -------------------------------------------------------------------------------
+
+
+def test_a_stuck_verdict_sets_the_stuck_kind_with_its_value_and_start() -> None:
+    kept = follow(NOT_REJECTED, stuck_check(25.0, since=10.0), 25.0, now=NOW)
+    assert kept.stuck
+    assert not kept.warm
+    assert (kept.stuck_value, kept.stuck_since) == (25.0, 10.0)
+    assert kept.warm_since is None
+    for fresh in (True, False):  # whether the weather reads or not
+        again = follow(NOT_REJECTED, stuck_check(25.0, since=10.0), 25.0, fresh=fresh)
+        assert again.stuck
+
+
+def test_a_stuck_sensor_without_a_reading_of_its_own_is_kept_out() -> None:
+    """Fact 3: the finding is made while the sensor has no reading — nothing contradicts it."""
+    kept = follow(NOT_REJECTED, stuck_check(25.0), None)
+    assert kept.stuck
+    assert (kept.stuck_value, kept.stuck_since) == (25.0, 0.0)
+
+
+@pytest.mark.parametrize(
+    "later",
+    [
+        None,  # no analysis (a restart, a failing one)
+        verdict(OutdoorStatus.UNKNOWN, None),  # the weather lost: under 2 h of overlap
+        verdict(OutdoorStatus.OK, 0.3),  # the weather frozen or steady: no 3 K move left
+        verdict(OutdoorStatus.FOLLOWS_WEATHER),
+        verdict(OutdoorStatus.DEVIATES, -7.0),
+        stuck_check(25.0),
+    ],
+    ids=["no_check", "unknown", "ok", "follows_weather", "deviates_cold", "stuck_again"],
+)
+@pytest.mark.parametrize("fresh", [True, False], ids=["weather_fresh", "weather_lost"])
+def test_the_stuck_kind_survives_every_later_verdict_while_the_value_holds(
+    later: OutdoorCheck | None, fresh: bool
+) -> None:
+    """The lapse (fact 10): whatever the check says later, the sensor reading its stuck value is
+    still the stuck sensor — also at a reading 0.09 K from it."""
+    kept = follow(NOT_REJECTED, stuck_check(25.0, since=7.0), 25.0)
+    for reading in (25.0, 25.09, 24.91, None, 25.0):
+        kept = follow(kept, later, reading, fresh=fresh)
+        assert kept.stuck, (later, reading)
+        assert (kept.stuck_value, kept.stuck_since) == (25.0, 7.0)
+
+
+@pytest.mark.parametrize(("reading", "ends"), [(25.09, False), (25.1, True), (24.9, True)])
+def test_the_stuck_kind_ends_at_a_reading_a_tenth_of_a_kelvin_away(
+    reading: float, ends: bool
+) -> None:
+    """0.09 K from the stuck value keeps it; 0.1 K, either way, ends it at that very step —
+    exactly what the history keeps as a change, so the check and the rejection agree."""
+    kept = follow(NOT_REJECTED, stuck_check(25.0), 25.0)
+    after = follow(kept, verdict(OutdoorStatus.OK), reading)
+    assert after.stuck is not ends
+    assert after.kept is not ends
+
+
+def test_the_stuck_kind_ends_at_a_real_change_even_without_any_new_check() -> None:
+    kept = follow(NOT_REJECTED, stuck_check(25.0), 25.0)
+    assert not follow(kept, None, 3.0).kept
+    assert not follow(kept, verdict(OutdoorStatus.UNKNOWN, None), 3.0, fresh=False).kept
+
+
+def test_a_wobble_under_the_band_never_ends_the_stuck_kind() -> None:
+    """A sensor reporting 25.0, 25.05, 24.96 … for hours, the check finding it stuck at each run
+    or lapsing into unknown or ok in between: kept throughout, its value and start unchanged."""
+    kept = follow(NOT_REJECTED, stuck_check(25.0, since=3.0), 25.0)
+    readings = [25.0, 25.05, 24.96, 25.04, 24.95, 25.0, 25.05, 24.951]
+    verdicts = [
+        stuck_check(25.0, since=3.0),
+        None,
+        verdict(OutdoorStatus.OK),
+        verdict(OutdoorStatus.UNKNOWN, None),
+    ]
+    for step in range(400):
+        kept = follow(
+            kept, verdicts[step % 4], readings[step % len(readings)], fresh=bool(step % 3)
+        )
+        assert kept.stuck, step
+        assert (kept.stuck_value, kept.stuck_since) == (25.0, 3.0)
+
+
+def test_a_stuck_verdict_older_than_the_sensors_move_does_not_set_it() -> None:
+    """The analysis saw the sensor stuck at 25.0, but it has moved since: a reading 0.1 K or more
+    from the tail's value is not that tail. 0.09 K away still is."""
+    assert not follow(NOT_REJECTED, stuck_check(25.0), 25.2).kept
+    assert not follow(NOT_REJECTED, stuck_check(25.0), 24.9).kept
+    assert not follow(NOT_REJECTED, stuck_check(25.0), 3.0).kept
+    assert follow(NOT_REJECTED, stuck_check(25.0), 25.09).stuck
+
+
+def test_the_stuck_value_again_after_a_gap_without_a_reading_is_kept() -> None:
+    kept = follow(NOT_REJECTED, stuck_check(25.0), 25.0)
+    for _ in range(50):  # the sensor unavailable for a long time
+        kept = follow(kept, None, None, fresh=False)
+        assert kept.stuck
+    assert follow(kept, verdict(OutdoorStatus.OK), 25.0).stuck
+
+
+# The warm kind --------------------------------------------------------------------------------
+
+
+def test_a_warm_deviation_sets_the_warm_kind_a_cold_one_does_not() -> None:
+    warm = follow(NOT_REJECTED, verdict(OutdoorStatus.DEVIATES, 7.0), 12.0, now=NOW)
+    assert warm.warm
+    assert not warm.stuck
+    assert warm.warm_since == NOW
+    assert (warm.stuck_value, warm.stuck_since) == (None, None)
+    assert not follow(NOT_REJECTED, verdict(OutdoorStatus.DEVIATES, -7.0), -9.0).kept
+    assert not follow(NOT_REJECTED, verdict(OutdoorStatus.DEVIATES, -7.0), -9.0, fresh=False).kept
+    # Also with the weather fresh: it is set, and decides later, where the weather is lost.
+    assert follow(NOT_REJECTED, verdict(OutdoorStatus.DEVIATES, 7.0), 12.0, fresh=True).warm
+
+
+def test_six_kelvin_exactly_is_not_deviating_so_it_sets_nothing() -> None:
+    """P-26's limit, strictly above: 6.0 K off is OK, 6.1 K off sets the warm kind."""
+    weather = hourly([5.0, 5.0, 5.0])
+    for sensor_value, warm in ((11.0, False), (11.1, True)):
+        check = check_outdoor(hourly([sensor_value] * 3), weather, 0, 3 * HOUR)
+        assert follow(NOT_REJECTED, check, sensor_value).warm is warm, sensor_value
+
+
+@pytest.mark.parametrize(
+    "later",
+    [
+        None,
+        verdict(OutdoorStatus.UNKNOWN, None),
+        verdict(OutdoorStatus.OK, 0.0),
+        verdict(OutdoorStatus.FOLLOWS_WEATHER),
+        verdict(OutdoorStatus.DEVIATES, -7.0),
+    ],
+    ids=["no_check", "unknown", "ok", "follows_weather", "deviates_cold"],
+)
+def test_the_warm_kind_is_kept_where_the_weather_is_not_fresh(later: OutdoorCheck | None) -> None:
+    """The lapse: the check turns OK or unknown with the weather lost or frozen past its limit —
+    nothing has shown the sensor good."""
+    kept = follow(NOT_REJECTED, verdict(OutdoorStatus.DEVIATES, 7.0), 12.0, now=100.0)
+    for step in range(30):
+        kept = follow(kept, later, 12.0, fresh=False, now=100.0 + step)
+        assert kept.warm
+        assert kept.warm_since == 100.0
+
+
+@pytest.mark.parametrize(
+    "later",
+    [
+        verdict(OutdoorStatus.OK, 0.0),
+        verdict(OutdoorStatus.FOLLOWS_WEATHER),
+        verdict(OutdoorStatus.DEVIATES, -7.0),
+    ],
+    ids=["ok", "follows_weather", "deviates_cold"],
+)
+def test_the_warm_kind_ends_on_a_check_judged_with_the_weather_fresh(
+    later: OutdoorCheck,
+) -> None:
+    kept = follow(NOT_REJECTED, verdict(OutdoorStatus.DEVIATES, 7.0), 12.0)
+    assert follow(kept, later, 12.0, fresh=True).kept is False
+
+
+@pytest.mark.parametrize("later", [None, verdict(OutdoorStatus.UNKNOWN, None)], ids=["none", "unk"])
+def test_no_verdict_and_unknown_never_end_the_warm_kind_even_with_the_weather_fresh(
+    later: OutdoorCheck | None,
+) -> None:
+    kept = follow(NOT_REJECTED, verdict(OutdoorStatus.DEVIATES, 7.0), 12.0)
+    assert follow(kept, later, 12.0, fresh=True).warm
+
+
+def test_a_deviating_warm_verdict_keeps_the_warm_kind_with_the_weather_fresh() -> None:
+    kept = follow(NOT_REJECTED, verdict(OutdoorStatus.DEVIATES, 7.0), 12.0, now=5.0)
+    again = follow(kept, verdict(OutdoorStatus.DEVIATES, 8.0), 12.0, fresh=True, now=9.0)
+    assert again.warm
+    assert again.warm_since == 5.0  # since the first finding
+
+
+def test_the_two_kinds_are_independent() -> None:
+    """Both may be kept; the sensor's move ends the stuck kind and leaves the warm one."""
+    both = follow(NOT_REJECTED, stuck_check(25.0), 25.0, now=1.0)
+    both = follow(both, verdict(OutdoorStatus.DEVIATES, 7.0), 25.0, now=2.0)
+    assert both.stuck
+    assert both.warm
+    moved = follow(both, verdict(OutdoorStatus.UNKNOWN, None), 24.0, fresh=False, now=3.0)
+    assert not moved.stuck
+    assert moved.warm
+    assert (moved.stuck_value, moved.stuck_since) == (None, None)
+    cleared = follow(both, verdict(OutdoorStatus.OK, 0.0), 25.0, fresh=True, now=3.0)
+    assert cleared.stuck
+    assert not cleared.warm
+
+
+def test_no_check_and_no_state_is_not_kept_as_today() -> None:
+    assert follow(NOT_REJECTED, None, 12.0) == NOT_REJECTED
+    assert follow(NOT_REJECTED, None, None, fresh=False) == NOT_REJECTED
+    assert follow(NOT_REJECTED, verdict(OutdoorStatus.UNKNOWN, None), 12.0) == NOT_REJECTED
+    assert follow(NOT_REJECTED, verdict(OutdoorStatus.OK), 12.0) == NOT_REJECTED
+    assert follow(NOT_REJECTED, verdict(OutdoorStatus.FOLLOWS_WEATHER), 12.0) == NOT_REJECTED
+
+
+# What the curve takes -------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("weather", [None, -5.0, 30.0])
+@pytest.mark.parametrize("sensor", [25.0, 10.0, -20.0, None])
+@pytest.mark.parametrize(
+    "check",
+    [None, verdict(OutdoorStatus.OK), verdict(OutdoorStatus.UNKNOWN, None), stuck_check(25.0)],
+    ids=["no_check", "ok", "unknown", "stuck"],
+)
+def test_a_kept_stuck_sensor_is_never_the_curves(
+    check: OutdoorCheck | None, sensor: float | None, weather: float | None
+) -> None:
+    """Whatever the check says now and whether the weather reads, with the stuck kind kept the
+    sensor goes nowhere near the curve."""
+    stuck = OutdoorRejection(stuck_value=25.0, stuck_since=0.0)
+    assert curve_sensor(check, stuck, sensor, weather) is None
+    both = OutdoorRejection(stuck_value=25.0, stuck_since=0.0, warm_since=1.0)
+    assert curve_sensor(check, both, sensor, weather) is None
+
+
+@pytest.mark.parametrize(
+    ("sensor", "weather", "used"),
+    [
+        (-9.0, -2.0, -9.0),  # colder than the weather now: used, as today (decision 12)
+        (-2.0, -2.0, -2.0),  # the same: not the warmer one
+        (4.0, -2.0, None),  # warmer now: the weather
+        # No weather reading: the pure function still never gives the warm kind the curve. W40's
+        # critique puts the colder-of-the-stand-in-and-the-sensor rule beside it, in control,
+        # where the stand-in is (tests/integration/test_outdoor_rejection_rules.py).
+        (-9.0, None, None),
+        (None, -2.0, None),
+    ],
+)
+@pytest.mark.parametrize("check", [None, verdict(OutdoorStatus.OK)], ids=["no_check", "ok"])
+def test_the_warm_kind_kept_uses_the_sensor_only_where_it_is_not_above_the_weather(
+    check: OutdoorCheck | None, sensor: float | None, weather: float | None, used: float | None
+) -> None:
+    warm = OutdoorRejection(warm_since=0.0)
+    assert curve_sensor(check, warm, sensor, weather) == used
+
+
+def test_with_nothing_kept_and_no_deviation_the_sensor_is_the_curves() -> None:
+    for check in (None, verdict(OutdoorStatus.OK), verdict(OutdoorStatus.UNKNOWN, None)):
+        assert curve_sensor(check, NOT_REJECTED, 7.0, -3.0) == 7.0
+        assert curve_sensor(check, NOT_REJECTED, 7.0, None) == 7.0
+        assert curve_sensor(check, NOT_REJECTED, None, -3.0) is None
+
+
+# Stored ----------------------------------------------------------------------------------------
+
+STORED_CASES = [
+    NOT_REJECTED,
+    OutdoorRejection(stuck_value=25.0, stuck_since=500.0),
+    OutdoorRejection(warm_since=600.0),
+    OutdoorRejection(stuck_value=-3.5, stuck_since=500.0, warm_since=600.0),
+]
+
+
+@pytest.mark.parametrize("rejection", STORED_CASES, ids=["none", "stuck", "warm", "both"])
+def test_a_rejection_survives_its_stored_form(rejection: OutdoorRejection) -> None:
+    stored = rejection_to_stored(rejection)
+    assert rejection_from_stored(stored, 1000.0) == rejection
+
+
+def test_only_what_is_set_is_stored() -> None:
+    assert rejection_to_stored(NOT_REJECTED) == {}
+    assert rejection_to_stored(OutdoorRejection(stuck_value=25.0, stuck_since=5.0)) == {
+        "stuck_value": 25.0,
+        "stuck_since": 5.0,
+    }
+    assert rejection_to_stored(OutdoorRejection(warm_since=6.0)) == {"warm_since": 6.0}
+    assert set(rejection_to_stored(STORED_CASES[3])) == {"stuck_value", "stuck_since", "warm_since"}
+
+
+def test_a_time_later_than_now_counts_from_now() -> None:
+    """PB-28, the wall clock set back: both times clamp to now, the kinds are kept."""
+    later = OutdoorRejection(stuck_value=25.0, stuck_since=5000.0, warm_since=7000.0)
+    read = rejection_from_stored(rejection_to_stored(later), 1000.0)
+    assert read == OutdoorRejection(stuck_value=25.0, stuck_since=1000.0, warm_since=1000.0)
+    assert read.stuck
+    assert read.warm
+    just = rejection_from_stored({"stuck_value": 25.0, "stuck_since": 1000.0}, 1000.0)
+    assert just.stuck_since == 1000.0
+
+
+@pytest.mark.parametrize(
+    "raw",
+    [
+        None,
+        "stuck",
+        "",
+        5,
+        True,
+        [1.0, 2.0],
+        [("stuck_value", 25.0), ("stuck_since", 1.0)],  # pairs, not a mapping
+        {"stuck_value": "25", "stuck_since": 1.0},
+        {"stuck_value": True, "stuck_since": 1.0},  # a truth value is no number
+        {"stuck_value": [25.0], "stuck_since": 1.0},
+        {"stuck_value": None, "stuck_since": 1.0},
+        {"stuck_value": float("nan"), "stuck_since": 1.0},
+        {"stuck_value": float("inf"), "stuck_since": 1.0},
+        {"stuck_value": float("-inf"), "stuck_since": 1.0},
+        # W40, the critique: a value without its time is kept, counted from now (below); the
+        # time without its value is no evidence of anything.
+        {"stuck_since": 1.0},
+        {"stuck_since": 1.0, "warm_since": 2.0},
+        {"kind": "stuck"},  # an unknown key alone
+        {"warm": True},
+    ],
+    ids=str,
+)
+def test_an_unreadable_stored_rejection_raises(raw: object) -> None:
+    """The caller logs and goes on with ``NOT_REJECTED``: the first analysis judges again."""
+    with pytest.raises(ValueError, match=r"."):
+        rejection_from_stored(raw, 1000.0)
+
+
+@pytest.mark.parametrize(
+    "time",
+    ["missing", "yesterday", "", float("nan"), float("inf"), float("-inf"), None, [1.0]],
+    ids=str,
+)
+def test_a_stuck_value_whose_time_cannot_be_read_is_kept_from_now(time: object) -> None:
+    """W40, the third rule added after the code's critique: a broken time is no evidence that the
+    sensor is good — the stuck value is kept, counted from now, never dropped. The warm kind's
+    own time is read as it was."""
+    raw: dict[str, object] = {"stuck_value": 25.0}
+    if time != "missing":
+        raw["stuck_since"] = time
+    read = rejection_from_stored(raw, 1000.0)
+    assert read == OutdoorRejection(stuck_value=25.0, stuck_since=1000.0)
+    assert read.stuck
+    both = rejection_from_stored({**raw, "warm_since": 600.0}, 1000.0)
+    assert both == OutdoorRejection(stuck_value=25.0, stuck_since=1000.0, warm_since=600.0)
+
+
+@pytest.mark.parametrize("time", ["now", True, None, float("nan"), float("inf"), [1.0]], ids=str)
+def test_a_warm_time_that_cannot_be_read_keeps_the_warm_kind_from_now(time: object) -> None:
+    """W40, after the code's critique: the warm kind is stored only while it is kept, so a
+    ``warm_since`` that is there but cannot be read keeps it, counted from now — the next check
+    with the weather ends it where the sensor is good."""
+    read = rejection_from_stored({"warm_since": time}, 1000.0)
+    assert read == OutdoorRejection(warm_since=1000.0)
+    assert read.warm
+    assert not read.stuck
+
+
+@pytest.mark.parametrize("value", ["25", None, float("nan"), float("inf"), float("-inf"), [25.0]])
+@pytest.mark.parametrize("time", [1.0, "missing", float("nan")], ids=str)
+def test_a_stuck_value_that_cannot_be_read_is_dropped_whatever_its_time(
+    value: object, time: object
+) -> None:
+    """The stuck value itself is the evidence: where it is a string, NaN, infinite or none, the
+    caller drops the record and the first analysis judges again — also where its time is bad."""
+    raw: dict[str, object] = {"stuck_value": value}
+    if time != "missing":
+        raw["stuck_since"] = time
+    with pytest.raises(ValueError, match=r"."):
+        rejection_from_stored(raw, 1000.0)
+
+
+def test_the_stored_form_of_a_kept_rejection_is_plain_numbers() -> None:
+    for value in rejection_to_stored(STORED_CASES[3]).values():
+        assert isinstance(value, float)
+        assert not isinstance(value, bool)
+
+
+# The property ----------------------------------------------------------------------------------
+
+
+def _old_colder_wins(
+    check: OutdoorCheck | None, sensor: float | None, weather: float | None
+) -> float | None:
+    """The curve's rule before W40 for a check that is not stuck: ok and the rest use the sensor;
+    a deviating one only where it is not above the weather entity."""
+    if sensor is None or check is None:
+        return sensor
+    if check.status is OutdoorStatus.DEVIATES:
+        if weather is not None:
+            return sensor if sensor <= weather else None
+        colder = check.mean_difference is not None and check.mean_difference < 0.0
+        return sensor if colder else None
+    return sensor
+
+
+def _random_check(rng: Any, stuck_at: float) -> OutdoorCheck | None:
+    pick = rng.choice(
+        ["none", "unknown", "ok", "follows", "warm", "cold", "stuck", "stuck_old", "stuck_other"]
+    )
+    if pick == "none":
+        return None
+    if pick == "unknown":
+        return verdict(OutdoorStatus.UNKNOWN, None)
+    if pick == "ok":
+        return verdict(OutdoorStatus.OK, rng.uniform(-5, 5))
+    if pick == "follows":
+        return verdict(OutdoorStatus.FOLLOWS_WEATHER)
+    if pick == "warm":
+        return verdict(OutdoorStatus.DEVIATES, rng.uniform(6.1, 15))
+    if pick == "cold":
+        return verdict(OutdoorStatus.DEVIATES, -rng.uniform(6.1, 15))
+    value = stuck_at if pick == "stuck" else stuck_at + rng.choice([-3.0, -0.1, 0.1, 3.0])
+    return stuck_check(value, since=rng.uniform(0, 1000))
+
+
+def test_property_a_kept_sensor_never_reaches_the_curve_and_the_old_rule_is_kept() -> None:
+    """The item's aim, over generated sequences (fixed seeds): while the stuck kind is kept the
+    curve never takes the sensor, whatever the weather and the check do; with the weather fresh
+    and no stuck kind the sensor is taken by today's colder-wins rule — or, where the warm kind
+    is kept, only while it is not above the weather. A sensor that is not kept and not
+    deviating is taken as it is."""
+    import random
+
+    for seed in range(40):
+        rng = random.Random(seed)
+        stuck_at = rng.uniform(-10, 30)
+        kept = NOT_REJECTED
+        moved = False  # the sensor has left its stuck value for good
+        for step in range(300):
+            check = _random_check(rng, stuck_at)
+            if not moved and rng.random() < 0.01:
+                moved = True
+            if moved:
+                sensor: float | None = stuck_at + rng.choice([-4.0, 4.0, 0.2, -0.3])
+            else:
+                sensor = rng.choice([stuck_at, stuck_at, stuck_at + 0.04, stuck_at - 0.05, None])
+            fresh = rng.random() < 0.5
+            weather = rng.uniform(-15, 25) if fresh else None  # control reads it only while fresh
+            kept = follow(kept, check, sensor, fresh=fresh, now=1000.0 + step)
+            used = curve_sensor(check, kept, sensor, weather)
+            tag = (seed, step, check, sensor, weather, kept)
+            if kept.stuck:
+                assert used is None, tag
+                continue
+            if used is not None:
+                assert used == sensor, tag
+            if kept.warm and weather is None:
+                assert used is None, tag  # the warm kind decides where the weather is lost
+            if weather is not None and sensor is not None:
+                warm_check = check is not None and check.status is OutdoorStatus.DEVIATES
+                if kept.warm or warm_check:
+                    assert used == (sensor if sensor <= weather else None), tag
+                else:
+                    assert used == _old_colder_wins(check, sensor, weather), tag
+            if not kept.kept and (check is None or check.status is not OutdoorStatus.DEVIATES):
+                assert used == sensor, tag
+
+
+def test_property_the_stuck_value_never_comes_back_while_the_sensor_holds_it() -> None:
+    """Over a day of five-minute steps with the weather lost for most of it and the analysis
+    unknown, ok, or gone in turn: the stuck sensor is never the curve's."""
+    import random
+
+    for seed in range(20):
+        rng = random.Random(1000 + seed)
+        kept = follow(NOT_REJECTED, stuck_check(25.0), 25.0)
+        for step in range(288):
+            check = rng.choice(
+                [None, verdict(OutdoorStatus.UNKNOWN, None), verdict(OutdoorStatus.OK, 0.0)]
+            )
+            reading = rng.choice([25.0, 25.05, 24.96, None])
+            fresh = rng.random() < 0.2
+            weather = -2.0 if fresh else None
+            kept = follow(kept, check, reading, fresh=fresh, now=2000.0 + step * 300)
+            assert kept.stuck, (seed, step)
+            assert curve_sensor(check, kept, reading, weather) is None

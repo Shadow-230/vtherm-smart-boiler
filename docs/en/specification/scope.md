@@ -1067,17 +1067,18 @@ How control decides (principle 12):
   water is not touched, and a circuit run by other automation still heats. Holding starts above
   the threshold and ends at or below the threshold less the band; in between the state stays.
   Missing data: a lost sensor keeps the last value for the curve's hour, then the cut-off lets
-  go, or the weather entity decides where one is picked (at once where the monitor's check found
-  the sensor stuck or reading too warm); a source that is available but reports nothing for 6
-  hours is let go; no live reading at all means no hold, never the day's mean. A stored value
-  that cannot be used turns the cut-off off, control runs, and a repair issue names it. Nothing is
-  stored: after a restart it holds again once the recognition period ends. It shows as the status
-  `outdoor_cutoff` (`off`, `holding`, `below`, `no_live_reading`, `invalid`) with its time,
-  threshold and band, as a binary sensor "Outdoor cut-off", in the journal (start and end) and on
-  the page. The monitor's analyses of stops, starts and breaks leave out its spans, and the
-  building's heat-loss fit leaves out whole days it held while VT called. VT's Auto-TPI learns
-  nothing while VT's central boiler gives no heat, but under the cut-off that boiler is on, so it
-  may learn from cycles with no heat; the user guide says so.
+  go, or the weather entity decides where one is picked (at once while control keeps the sensor
+  left out as stuck or reading too warm, also after a restart); a source that is available but
+  reports nothing for 6 hours is let go; no live reading at all means no hold, never the day's
+  mean. A stored value that cannot be used turns the cut-off off, control runs, and a repair issue
+  names it. The cut-off stores nothing of its own: after a restart it holds again once the
+  recognition period ends. The finding that a sensor is left out is control's, stored with its
+  state. It shows as the status `outdoor_cutoff` (`off`, `holding`, `below`, `no_live_reading`,
+  `invalid`) with its time, threshold and band, as a binary sensor "Outdoor cut-off", in the journal
+  (start and end) and on the page. The monitor's analyses of stops, starts and breaks leave out its
+  spans, and the building's heat-loss fit leaves out whole days it held while VT called. VT's
+  Auto-TPI learns nothing while VT's central boiler gives no heat, but under the cut-off that boiler
+  is on, so it may learn from cycles with no heat; the user guide says so.
 - **Frost protection is VT's** (I12, decision 4): VT's frost preset on a thermostat, or VT's
   central mode "Frost protection", makes a cold room call; VT's central boiler turns the helper
   on, and the plugin heats as for any call. The plugin's own frost protection (decision 4 of
@@ -1159,25 +1160,37 @@ How control decides (principle 12):
   found stuck is replaced in the same way, with an alarm, and one found deviating from the
   weather entity gives way to it only while the weather entity reads colder — the colder value
   asks for more heat, which the valves throttle — and, without a weather reading, where the
-  check saw it read warmer (decision 12). Without either, the last effective outdoor temperature
-  holds for 1 h (the owner's decision of 2026-11-30, from the makers' manuals: a wired sensor's
-  fault switches at once, a bus value is declared lost after 5–60 min); then (the owner's answer
-  of I14.11, as Stiebel Eltron's EAC 5 does) the time-weighted mean of the plugin's recorded
-  outdoor readings over the 24 h that end at the last good one stands in, held while the readings
-  stay lost; where those readings cover less than 6 h of the day, the curve's water at −15 °C,
-  the shift in it (no field) — the design point, as Buderus and Remeha take it; most makers
-  assume 0 °C, which on a −15 °C day leaves an unknown house near 10 °C. Always within the
-  limits, the circuit's maximum among them. Two known faults, to be put right: that mean is taken
-  from the recorded readings, the rejected sensor's among them, so where the weather entity too
-  has no fresh reading past the 1-h hold the curve may follow the value of a sensor found stuck
-  or far off; and the check tells a stuck sensor only against the weather entity's recorded
-  values, so after hours without them (about a day at the latest), or after a restart until the
-  first analysis, the verdict is gone and the sensor is used again, by the curve and by the
-  outdoor cut-off. Once both are missing for 15 min (inside the bus devices' 5–60 min) while
-  control runs, a repair issue (warning) says what the water follows — the last reading and
-  until when, the mean, or the cold-day value — its text following the source, and goes once a
-  reading returns; the control state's `outdoor_source` names the source — `sensor`, `weather`,
-  `held`, `average_24h` or `cold_day`.
+  check saw it read warmer (decision 12). A sensor is not taken back on a later verdict alone:
+  control keeps it left out until there is evidence it is good. One found stuck stays out until
+  its reading is 0.1 K or more from the value it was stuck at (the band the history keeps as a
+  change), whatever the weather entity does; on an OpenTherm Gateway a reading of exactly 0 is no
+  such evidence (the gateway shows 0 after a reset), the next other value is. One found reading
+  warmer stays out, where the weather entity gives no reading, until a check taken with a fresh
+  weather reading finds it good or colder; with a weather reading the colder of the two is used,
+  as above. With none it still counts while it reads colder than the stand-in (the held value, or
+  the mean), which is kept apart: once the sensor reads warmer, the stand-in is back, and the
+  source stays the stand-in's. A stuck one is never used. A missing,
+  unknown or failed check ends neither. A restart or a reload keeps the finding; another outdoor
+  sensor entity drops it, and so does removing the weather entity; a changed weather entity drops
+  only the warm one, which was judged against the old entity. Without either, the last effective
+  outdoor temperature holds for 1 h (the owner's decision of 2026-11-30, from the makers' manuals: a
+  wired sensor's fault switches at once, a bus value is declared lost after 5–60 min); then (the
+  owner's answer of I14.11, as Stiebel Eltron's EAC 5 does) the time-weighted mean of the plugin's
+  recorded outdoor readings over the 24 h that end at the last good one stands in, held while the
+  readings stay lost; where those readings cover less than 6 h of the day, the curve's water at −15
+  °C, the shift in it (no field) — the design point, as Buderus and Remeha take it; most makers
+  assume 0 °C, which on a −15 °C day leaves an unknown house near 10 °C. Always within the limits,
+  the circuit's maximum among them. While the sensor is left out, that mean rests on the weather
+  entity's recorded readings alone, not on the sensor's. Once both are missing for 15 min (inside
+  the bus devices' 5–60 min) while control runs, a repair issue (warning) says what the water
+  follows — the last reading and until when, the mean, or the cold-day value — its text following
+  the source, and, where the sensor is left out, saying so and why; it goes once a reading returns
+  or the sensor is trusted again. The alarm "Control: outdoor sensor left out" is on while control
+  keeps the sensor out as stuck or reading too warm (its attributes `reason` and `since` say
+  which and from when), not for a
+  sensor reading colder than the weather entity, which is used; the hidden "Outdoor sensor problem"
+  still shows that case; the control state's `outdoor_source` names the source — `sensor`,
+  `weather`, `held`, `average_24h` or `cold_day`.
 - **The comfort correction is not offered** (the owner's decision of 2026-12-08): principle 13's
   bounded learning above the curve, with its trim below it. Its code is inert behind
   `COMFORT_CORRECTION_OFFERED` in `control_config.py`. It does not meet its aims and may be
@@ -1631,7 +1644,7 @@ Defaults of the safety options and why (each is checked again on real boilers' d
 | "Off" setpoint | 10 °C — used only without a heating switch, which decision 11 blocks; with one, "off" is the switch off and the setpoint stays at the curve's value (OTGW: `CH=0`, `CS` the curve's, never below 8 °C) (Z4-07) | far below any heating value; a low setpoint alone is not "off" (decision 11) |
 | Hand-back value (entity) | none — entered with its effect | 0 may mean "no heat" on one device and "own control" on another |
 | A timeout hand-back's device timeout | 1 min (1–60), the device's own entered by the user | the release is judged only once it has run, and "hand-back failed" 3 min after it; a longer real timeout gives a false alarm that clears once the release shows (decision 5 of `docs/en/development/plans/plan-0.2.3.md`; provisional) |
-| Fallback setpoint | without any reading the last effective outdoor temperature for 1 h, then the last day's mean of the recorded ones, held; under 6 h of it recorded, the curve's water at −15 °C (the owner's decision of 2026-11-30, I14.11; no field) | never zero heat; the valves keep rooms from overheating. The hour: no maker holds a reading for hours — a wired fault switches at once (Viessmann, Danfoss ECL, tekmar, Siemens RVL470), a bus value is lost after 5–60 min (Theben EU 1 KNX); the day's mean: Stiebel Eltron EAC 5; −15 °C: the design point, as Buderus Logamatic 4321 and Remeha Tzerra take it, where most makers assume 0 °C ([literature](literature.md)) |
+| Fallback setpoint | without any reading the last effective outdoor temperature for 1 h, then the last day's mean of the recorded ones (the weather entity's alone while the sensor is left out), held; under 6 h of it recorded, the curve's water at −15 °C (the owner's decision of 2026-11-30, I14.11; no field) | never zero heat; the valves keep rooms from overheating. The hour: no maker holds a reading for hours — a wired fault switches at once (Viessmann, Danfoss ECL, tekmar, Siemens RVL470), a bus value is lost after 5–60 min (Theben EU 1 KNX); the day's mean: Stiebel Eltron EAC 5; −15 °C: the design point, as Buderus Logamatic 4321 and Remeha Tzerra take it, where most makers assume 0 °C ([literature](literature.md)) |
 | VT's helper | none — the user picks the helper VT's central boiler switches; control waits for it | the plugin follows VT's decision and never guesses one (I12.8) |
 | Comfort correction — not offered (inert) | off whatever is stored, no field; its limit's default 3 K (0.5–10 K), kept as stored | not offered (the owner's decision of 2026-12-08, §7) |
 | Alarm reaction | information; the hand-backs of decision 7 always | another controller is writing — never fight; the plugin stops heating only where the boiler itself stops |
