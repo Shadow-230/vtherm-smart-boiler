@@ -716,7 +716,31 @@ function mainCurveWords(inputs: LiveInputs): string | null {
  * option 1); on a phone the groups go under the drawing. The overview's own status and tiles
  * (`live.ts`), so the widget and the page say the same. */
 export class DashboardBoilerNow extends WidgetView {
+  static properties = { ...WidgetView.properties, texts: { state: true } };
+
+  /** The plugin's own texts — its entities' states — in the user's language: the Heat call's reasons
+   * for the line that says why the boiler stands (W45). `null` until they are loaded, or where
+   * Home Assistant gives none: the line then stays as without a reason. */
+  declare texts: Localize | null;
+  private textsFor = "";
   private readonly feed = new AlarmsFeed(this);
+
+  constructor() {
+    super();
+    this.texts = null;
+  }
+
+  protected willUpdate(): void {
+    super.willUpdate();
+    const hass = this.hass;
+    if (hass?.loadBackendTranslation && this.textsFor !== hass.language) {
+      this.textsFor = hass.language;
+      hass.loadBackendTranslation("entity", DOMAIN).then(
+        (texts) => (this.texts = texts),
+        () => (this.texts = null),
+      );
+    }
+  }
 
   protected waitingHeading(): string {
     return this.t("dashboard.widget.boiler_now.title");
@@ -878,6 +902,9 @@ export class DashboardBoilerNow extends WidgetView {
       language: this.userLanguage,
       t: (key, values) => this.t(key, values),
       stateText: (entity) => hass.formatEntityState?.(entity) ?? entity.state,
+      // W45: the line that says why the boiler stands, in the plugin's words for the Heat call.
+      callReasonText: (code) =>
+        entityText(this.texts, "binary_sensor", "boiler_called", `state_attributes.call_reason.state.${code}`, ""),
     };
     const { status, tiles } = liveView(inputs);
     const values = this.values(installation, tiles);

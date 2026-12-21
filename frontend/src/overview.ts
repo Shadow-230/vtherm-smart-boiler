@@ -248,6 +248,9 @@ export class SmartBoilerOverview extends LitElement {
         entityText(this.texts, "sensor", "control_state", `state_attributes.reasons.state.${code}`, ""),
       blockerText: (code) =>
         entityText(this.texts, "sensor", "control_state", `state_attributes.blockers.state.${code}`, ""),
+      // W45: why the boiler stands while rooms call, in the plugin's words for the Heat call.
+      callReasonText: (code) =>
+        entityText(this.texts, "binary_sensor", "boiler_called", `state_attributes.call_reason.state.${code}`, ""),
     });
   }
 
