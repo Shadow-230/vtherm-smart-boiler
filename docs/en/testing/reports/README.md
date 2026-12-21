@@ -39,11 +39,11 @@ report holds, and those of 0.2.4 to 0.2.7 keep the Polish text they had; no more
 
 The test Home Assistant is the dedicated test LXC (`docs/en/testing/test-environment.md`). Its instances are
 deployed with `scripts/deploy_test.sh --instance N [--config NAME]` and set up as section 4 of
-`docs/en/testing/test-environment.md` says. The commit tested and the VT and SmartPI versions
-come from the deploy's record (`COMMIT`, `VT`, `SMARTPI`, and the newest releases seen,
-`VT_NEWEST` and `SMARTPI_NEWEST`); the runner refuses to run where the record does not name a
-commit from GitHub. With `--own-vt` the record says `own` for VT and SmartPI, and the report
-says where it read the instance's versions. The scenarios run with the runner in `devenv/j4/`.
+`docs/en/testing/test-environment.md` says. The report names the commit tested and the VT and
+SmartPI versions from the deploy's record (`COMMIT`, `VT`, `SMARTPI`, and the newest releases
+seen, `VT_NEWEST` and `SMARTPI_NEWEST`). The runner only checks the commit: it refuses to run
+where the record does not name a commit from GitHub. With `--own-vt` the record says `own` for
+VT and SmartPI, and the report says where it read the instance's versions. The scenarios run with the runner in `devenv/j4/`.
 A run is started as `HA_INSTANCE=N scripts/env.sh python devenv/j4/<script>.py ID...`, with the
 scenario identifiers after the script's name (`run.py B1 C2`); `HA_INSTANCE` picks the instance
 (1 if it is not set). A long run (`run.py L1`, hours set by `J4_HOURS`) outlasts a background

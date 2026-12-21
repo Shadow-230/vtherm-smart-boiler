@@ -131,12 +131,14 @@ hosta Proxmox, więc zapora na nim jest poza jego zasięgiem.
 
 - Testowy Home Assistant dostaje kod z GitHuba, nigdy z lokalnej kopii (właściciel, 2026-12-20).
   Każde wdrożenie pobiera świeżą kopię najnowszego `qas` z GitHuba do `.tmp/` (folder
-  `deploy.XXXXXX`), wysyła pliki tego commita i usuwa kopię na końcu, jakkolwiek się skończy.
-  Żaden plik wtyczki, symulatora ani `devenv/` z bieżącego repozytorium nie jest wysyłany: zmiana
+  `deploy.XXXXXX`), wysyła pliki tego commita i usuwa kopię, gdy skrypt kończy się sam, po
+  odmowie oraz po `INT`, `TERM` lub `HUP`. Gdy proces zostanie zabity wprost (`kill -9`), kopia
+  zostaje: to folder `deploy.*`, który następne wdrożenie wymienia i zostawia w spokoju. Żaden plik wtyczki, symulatora ani `devenv/` z bieżącego repozytorium nie jest wysyłany: zmiana
   niescalona do `qas` nie trafi na instancję testową, a niezatwierdzona zmiana w kopii nie jest
   ani wysyłana, ani liczona. `--config NAME` bierze `devenv/config/NAME.yaml` z `qas`; plik, który
   istnieje tylko lokalnie, jest odrzucany. Sam skrypt musi być skryptem z `qas`, bajt w bajt:
-  kopia ze starszym skryptem jest odrzucana i najpierw podciąga skrypt do `qas`.
+  kopia, w której skrypt różni się od skryptu z `qas` choćby jednym bajtem (nowszy, starszy albo
+  edytowany), jest odrzucana. Najpierw trzeba podciągnąć skrypt do `qas`.
 - VT i SmartPI są jedynym wyjątkiem: to nie jest kod tego projektu i nadal pochodzą z `vendor/`.
   Przed każdym wdrożeniem robione są dwa sprawdzenia (warunek właściciela, 2026-12-20):
   1. Każde dowiązanie w `vendor/custom_components/` musi wskazywać folder, który podaje przypięcie
@@ -149,25 +151,41 @@ hosta Proxmox, więc zapora na nim jest poza jego zasięgiem.
      (pull request) albo to jedno wdrożenie idzie dalej z `--owner-declined NAME=TAG` (`NAME` to
      `versatile_thermostat` albo `vtherm_smartpi`, `TAG` to to najnowsze wydanie). Słowo
      właściciela dotyczy tylko tego wydania: następne znów zatrzyma wdrożenie. Tak samo zatrzymuje
-     je przypięcie wyprzedzające najnowsze wydanie (wydanie wycofane).
+     je przypięcie wyprzedzające najnowsze wydanie (wydanie wycofane). Tak samo zatrzymuje je
+     najnowsze wydanie, które ma wersję przypięcia, ale stoi na innym commicie (przesunięty tag):
+     decyduje właściciel, jak przy nowszym wydaniu.
+
+  Dowiązanie w `vendor/`, które nie jest przypięciem z testów, zatrzymuje wdrożenie: `vendor/`
+  zmienia się tylko na słowo właściciela, więc zapytaj właściciela i sam nie przestawiaj
+  `vendor/`.
 
   `--own-vt` nie robi żadnego z tych sprawdzeń i nie wysyła ani VT, ani SmartPI (zob. niżej);
   zapis ma wtedy `own`.
+- Samo `--owner-declined` bywa odrzucone. Podane z `--own-vt`, dwa razy dla jednego składnika,
+  dla nieznanego składnika albo nie jako `NAME=TAG` jest złym argumentem: kod wyjścia 2, zanim
+  cokolwiek się stanie. Podanie tagu, który nie jest najnowszym wydaniem, jest odrzucane, a linia
+  podaje najnowsze. Podane tam, gdzie najnowsze wydanie jest przypięciem z testów, jest odrzucane
+  („nothing to decline”).
 - `scripts/deploy_test.sh --dry-run` robi to wszystko, więc potrzebuje sieci do GitHuba. Nadal nie
   czyta klucza ani `devenv/local.env` i łączy się tylko z GitHubem. Wypisuje zapis, pokazuje, co
   zostałoby wysłane, i niczego nie zapisuje.
 - Zatrzymanie w tej części to jedna linia na standardowym wyjściu błędów, która zaczyna się od
   `Refused:` i kończy `Nothing was sent to the test host.`, z kodem wyjścia 6. Z hostem testowym
   nie ma połączenia i nic tam nie jest zastępowane. Zły argument kończy się kodem 2, brak czegoś
-  tutaj (przed jakąkolwiek siecią) kodem 1, a odmowy samego hosta kodami 3 do 5. Folder `deploy.*`
+  tutaj (przed jakąkolwiek siecią) kodem 1, a odmowy samego hosta kodami 3 do 5. Brak czegoś
+  tutaj to: dowiązanie w `vendor/`, `python3` (chyba że podano `--own-vt`) i, przy prawdziwym
+  wdrożeniu, `devenv/local.env` albo klucz. Folder `deploy.*`
   zostawiony w `.tmp/` przez inne wdrożenie albo przerwane jest pomijany i wymieniany w jednej
   linii (`Left alone: …`).
-- Co wypisuje wdrożenie (standardowe wyjście): `Source: qas on GitHub (<adres>), commit
+- Co wypisuje wdrożenie (standardowe wyjście), w tej kolejności: próbny przebieg najpierw
+  wypisuje `Would deploy to …`; potem `Source: qas on GitHub (<adres>), commit
   <commit>.`; po jednej linii dla VT i SmartPI — że to przypięcie z testów i najnowsze wydanie,
   albo że wyszło nowsze, pominięte na słowo właściciela (`--owner-declined`); z `--own-vt` jedna
-  linia `VT and SmartPI: the instance's own (--own-vt).`; linię o Home Assistancie; i zapis w
-  jednej linii: `Record: SOURCE=github COMMIT=<commit> TREE=<tree> VT=<wersja> SMARTPI=<wersja>
-  VT_NEWEST=<tag> SMARTPI_NEWEST=<tag>`.
+  linia `VT and SmartPI: the instance's own (--own-vt).`; linię o Home Assistancie; przy
+  prawdziwym wdrożeniu, po krokach na hoście, `Deployed to <host> (container …, port …); Home
+  Assistant is restarting.`; i na końcu zapis w jednej linii: `Record: SOURCE=github
+  COMMIT=<commit> TREE=<tree> VT=<wersja> SMARTPI=<wersja> VT_NEWEST=<tag>
+  SMARTPI_NEWEST=<tag>`.
 - Prawdziwe wdrożenie trzyma zapis w pliku `deployed.txt` w katalogu instancji na maszynie
   testowej (`TEST_HA_DIR` albo `TEST_HA_DIR_N`), osiem linii: `DEPLOYED_AT=` (czas UTC albo
   `unknown`, gdy zegar maszyny nie dał odpowiedzi), `SOURCE=github`, `COMMIT=`, `TREE=`, `VT=`,
@@ -181,9 +199,12 @@ hosta Proxmox, więc zapora na nim jest poza jego zasięgiem.
   jego drzewo jest drzewem idącym do `main`.
 - J4 sprawdza zapis na starcie. Sesja testowa wdraża (najnowszy `qas`), staje na commicie, który
   wypisało wdrożenie (pobiera `qas` z `origin`, potem przechodzi na ten commit) i uruchamia
-  scenariusze. Zanim cokolwiek połączy się z Home Assistantem, program czyta `deployed.txt`
-  instancji przez SSH (jeden odczyt) i kończy jedną linią, `J4 refused: …` z kodem wyjścia 1,
-  chyba że:
+  scenariusze. Zanim cokolwiek połączy się z Home Assistantem, program kończy jedną linią,
+  `J4 refused: …` z kodem wyjścia 1, w tej kolejności, chyba że: `PYTHONPATH` i `NODE_OPTIONS`
+  nie są ustawione (nawet puste); `devenv/j4/lib.py` nie jest dowiązaniem (pliki programu muszą
+  leżeć w kopii, w której są porównywane); katalog instancji jest ustawiony w
+  `devenv/local.env`; a `TEST_HA_SSH_USER` jest tam i jest zwykłą nazwą użytkownika. Potem czyta
+  `deployed.txt` instancji przez SSH (jeden odczyt), a potem:
   - zapis ma `SOURCE=github` raz i podaje jeden `COMMIT` z 40 cyfr szesnastkowych (zapis starszego
     skryptu nie ma `SOURCE`: instancję trzeba najpierw wdrożyć jeszcze raz);
   - kopia repozytorium sesji ma ten commit;
@@ -193,17 +214,24 @@ hosta Proxmox, więc zapora na nim jest poza jego zasięgiem.
     plik oraz mówi, by wdrożyć jeszcze raz albo stanąć na tym commicie. Możliwą przyczyną jest
     kopia z `core.autocrlf`, która zmienia każdy plik.
 
-  Odmawia też, gdy ustawione jest `PYTHONPATH` lub `NODE_OPTIONS` (nawet puste) oraz gdy katalog
-  instancji jest w `devenv/local.env` pusty. Odczyt czeka najwyżej 30 s; zmienia to
-  `J4_RECORD_TIMEOUT_S` (liczba całkowita większa od 0). Każdy wynik podaje wdrożony commit
+  Odczyt czeka najwyżej 30 s; zmienia to `J4_RECORD_TIMEOUT_S` (liczba całkowita od 1 do 9999;
+  każda inna wartość jest pomijana i obowiązuje 30 s). Każdy wynik podaje wdrożony commit
   (pierwsze 8 cyfr) jako przetestowany kod.
+- To sprawdzenie widzi pliki programu z danej chwili. Scenariusz z dashboardem (DB1) uruchamia
+  Node później, a ten czyta skrypt przeglądarki i jego trzy moduły dopiero wtedy. Dlatego pliki
+  programu są porównywane jeszcze raz tuż przed startem Node, bez odczytu z hosta. Jeśli któryś
+  się zmienił, DB1 kończy się błędem „the runner's files changed since this run began: …”. Stań
+  jeszcze raz na wdrożonym commicie (albo wdróż jeszcze raz) i powtórz scenariusz.
 - Po zmianie skryptu każdą instancję wdraża się jeszcze raz, zanim J4 na niej ruszy: instancja z
   zapisem starszego skryptu jest odrzucana.
 - `scripts/deploy_test.sh` wysyła wtyczkę, symulator (który niesie ze sobą swoją fizykę),
   `configuration.yaml` oraz — chyba że podano `--own-vt` — dołączone VT i SmartPI jako pliki —
-  dowiązania do `vendor/` są zamieniane na pliki — jednym strumieniem tar przez SSH, więc po obu
-  stronach potrzeba tylko `tar` i `ssh`; każda integracja zastępuje swoją starą kopię w całości.
-  Potem uruchamia lub restartuje kontener.
+  dowiązania do `vendor/` są zamieniane na pliki — jednym strumieniem tar przez SSH. Maszyna,
+  która uruchamia skrypt, potrzebuje `git`, `curl` i `tar`, a także `python3`, chyba że podano
+  `--own-vt` (czyta odpowiedź GitHuba; gdy brakuje `python3`, wdrożenie kończy się kodem 1 przed
+  jakąkolwiek siecią). Host testowy potrzebuje tylko `tar`, a `ssh` do niego sięga. Każda
+  integracja zastępuje swoją starą kopię w całości. Potem skrypt uruchamia lub restartuje
+  kontener.
 - Wersje zmieniają się tylko na polecenie użytkownika. `--ha WERSJA` ustawia tag obrazu Home
   Assistanta; bez niego instancja zostaje przy tym, który ma (z jej `.env`, a bez niego z obrazu
   wskazanego w jej `compose.yaml`; bez obu wdrożenie się zatrzymuje). `--own-vt` nie wysyła ani VT,
