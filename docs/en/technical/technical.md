@@ -475,7 +475,8 @@ mixing margin (`boiler_need`: the target + `MIXING_MARGIN_K`, 5 K); the safety
 both end at or below the maximum); the hold of the boiler's water where the valve cannot be closed
 (`WaterHold`; `follow_target_hold` for A, `follow_valve_hold` for B: A where `cannot_close` — the
 entity's lowest known and above the maximum — held at once on too hot water, or on a lost sensor
-while the target shown is above the maximum or never shown; B where a safety close has not gone
+while the target shown is above the maximum or never shown, and on through a lost sensor after
+too hot water — a hold a lost sensor began ends at a target at or below the maximum; B where a safety close has not gone
 out for `STUCK_S` with the sensor lost); drive A (`target_wanted`, `drive_target`,
 `hand_back_target` — the value within the circuit's maximum and the entity's limits and step, a
 change of `TARGET_STEP_K` at most every `TARGET_INTERVAL_S`, the held value again every
@@ -1036,12 +1037,16 @@ store, which holds the monitor's small data and day summaries.
   maximum. At the next start a drive held through the same circuit, entity and drive is held
   again — driven on, or handed back at the first step control does not hold the boiler. Any
   other record (`split_stored`) is told, once: the circuit, the entity or the drive changed in
-  the settings, control or the circuit gone, a relay chosen. A repair issue `mixing_left_<entity>`
+  the settings, control or the circuit gone, a relay chosen — except an entity another circuit
+  drives now with control on, which is only logged, its notice going. Of a circuit's two drive
+  fields only the one its drive uses names an entity (`_mixing_drive` in `config.py`). A repair issue `mixing_left_<entity>`
   (a warning, fixable, persistent; the texts `mixing_left_target` with the temperature found,
   `mixing_left_target_unknown`, `mixing_left_valve` for a position valve) says what to set by
   hand, and the record leaves the store. The same where the settings cannot be read: the record
   stays, so the valve is told again at each start until they can be read. The same when the
-  entry is removed while a valve is held (the issue outlives the entry). A renamed entity is
+  entry is removed, or disabled, or its setup fails for good (not one Home Assistant retries by
+  itself) while a valve is held (`_tell_held_valves`; the issue outlives the entry, the record
+  stays, and a later setup takes it back and the issue goes). A renamed entity is
   followed (`MixingDrives.rename_entity`), so its hand-back goes to the new name; the circuit's
   controller or valve entity is followed in the settings too, as every other entity they name
   (`_circuit_entities` in `config.py`). The issue names an entity removed from Home Assistant as
@@ -1067,7 +1072,7 @@ control taking the boiler and handing it back (or, at a settings save, keeping i
 circuit's need holding the water, the hold of VT's "off" when its length changes (`vt_off_hold`, I26.2), a
 circuit behind a mixing valve the plugin runs (I28.5: `mixing_target`, its target while control
 drives it — the circuit as `subject`, `value` and `previous` in °C — from its first value, then
-each change of at least 1 K, `MIXING_STEP_K`; `mixing_closed`, its valve closed for safety, the
+each change of at least 1 K, `MIXING_STEP_K`; `mixing_closed`, a safety close of its valve asked for, the
 `cause` `too_hot` or `sensor_lost`), an
 alarm raised (or its level raised) and cleared, each settings save, from the page or from the
 settings, with each field it changed (I22.19: `changes`, each `field` as `<section>.<key>`, `before`, `after`, `unit` and `redacted` — the

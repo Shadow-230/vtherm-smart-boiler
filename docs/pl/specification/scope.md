@@ -101,7 +101,7 @@ użytkownik ustawi w Home Assistancie, może czytać dane wtyczki przez jej narz
     (jeden wyjątek: zapis ustawień, gdy sterowanie grzeje przez nastawę, która sama wygasa, §7),
     ze zdjętymi wszystkimi nadpisaniami, nigdy niewstrzymywane przez strażnika i ponawiane do potwierdzenia —
     z wyjątkiem celu, który inny sterownik przejmuje po oddaniu: ten liczy się jako oddany, oraz
-    oddania zaworu mieszającego, które się nie udało, gdy ustawienia już tego zaworu nie wskazują: o
+    oddania zaworu mieszającego, które się nie udało, gdy wtyczka już tym zaworem nie steruje: o
     nim mówi się raz i nie ponawia się go (§7); sterowanie tylko ze znanym oddaniem i, przy
     sterowaniu nastawą, ze źródłem potwierdzonej nastawy; przy awarii czujnika zewnętrznego
     bezpieczna nastawa awaryjna, nigdy brak ciepła, albo w trybie podobnym do termostatu
@@ -578,7 +578,8 @@ To, co wtyczka może zrobić, zależy od tego, co integracja potrafi zapisać:
     zapisywana, gdy pokazuje wyższy cel, nigdy gdy pokazuje niższy: zamknięcie nigdy nie
     otwiera zaworu. Zgłoszenie naprawy wskazuje sterownik, gdy zakres jest błędny od minuty, a
     sterowanie jest włączone. Po za gorącej wodzie trzymanie kończy się, gdy woda jest na
-    maksimum lub niżej, a sterownik pokazuje cel na maksimum lub niżej. Po utraconym czujniku
+    maksimum lub niżej, a sterownik pokazuje cel na maksimum lub niżej; utracony czujnik go nie
+    kończy, cokolwiek pokazuje sterownik (woda była za gorąca przy tym celu). Po utraconym czujniku
     kończy się, gdy sterownik pokaże taki cel albo gdy czujnik wróci, a woda jest na maksimum
     lub niżej. B: zamknięcie, które nie poszło przez 180 s
     przy utraconym czujniku, trzyma wodę tak samo, aż zostanie wysłane albo czujnik wróci.
@@ -608,13 +609,16 @@ To, co wtyczka może zrobić, zależy od tego, co integracja potrafi zapisać:
     stanem sterowania, więc po restarcie oddawane jest to, co wziął poprzedni przebieg;
     zastany cel jest zapisywany z limitem do maksimum obiegu. Encja sterownika albo zaworu o
     zmienionej nazwie jest śledzona, także w ustawieniach.
-    Nieudane oddanie jest ponawiane, jak w kotle. Jedyny wyjątek: ustawienia już nie wskazują
-    zaworu — odeszły z nich jego obieg, jego encja albo sterowanie, wtyczkę usunięto albo
-    ustawień nie da się odczytać —, a ostatni przebieg wciąż go trzymał. Nie jest wtedy ponawiane:
+    Nieudane oddanie jest ponawiane, jak w kotle. Jedyny wyjątek: wtyczka już nie steruje
+    zaworem — odeszły z ustawień jego obieg, jego encja albo sterowanie, wtyczkę usunięto lub
+    wyłączono, jej uruchomienie nie udało się na stałe albo ustawień nie da się odczytać —, a
+    ostatni przebieg wciąż go trzymał. Bez zgłoszenia, gdy tę encję steruje teraz inny obieg przy
+    włączonym sterowaniu. Z dwóch pól napędu obiegu liczy się tylko to, którego używa jego napęd.
+    Nie jest wtedy ponawiane:
     zgłoszenie naprawy dla encji, trwałe i z możliwością potwierdzenia, mówi, co ustawić ręcznie —
     temperaturę sterownika sprzed sterowania, gdy jest znana, albo „zamknij zawór” —, a wtyczka
     nic już tam nie zapisuje. Znika po potwierdzeniu przez użytkownika albo gdy obieg przejmie
-    zawór z powrotem. Nie wstrzymuje oddania kotła.
+    zawór z powrotem, także przy późniejszym uruchomieniu. Nie wstrzymuje oddania kotła.
   - Co widzi użytkownik (I28.5): atrybut `mixing_circuits` Stanu sterowania (woda każdego obiegu,
     woda zmieszana, co napęd ostatnio zapisał i co pokazuje encja, stan napędu i przyczyna
     zamknięcia dla bezpieczeństwa), trzy alarmy, wpisy dziennika o zapisanej wodzie (zmiany o 1 K
@@ -1449,8 +1453,8 @@ c.o., wartości trybu działającego jak termostat (później) i przekaźnik:
 - Zapis oddający sterowanie nie jest decyzją sterowania: nie wstrzymuje go żaden strażnik — ani
   świeżość, ani strażnik częstości zapisu — a jego wartość (np. `CS=0`) nie podlega twardym limitom
   poza tymi z §5. Oczekujące oddanie sterowania jest zapamiętane, pokazywane i ponawiane co minutę,
-  aż zostanie potwierdzone (§5 dla celu, który przejmuje inny sterownik; zawór mieszający, którego
-  ustawienia już nie wskazują, jest zgłaszany raz, ze zgłoszeniem naprawy, i nie jest ponawiany), i
+  aż zostanie potwierdzone (§5 dla celu, który przejmuje inny sterownik; zawór mieszający, którym
+  wtyczka już nie steruje, jest zgłaszany raz, ze zgłoszeniem naprawy, i nie jest ponawiany), i
   przetrwa restarty oraz zmiany opcji: zmiana, która by je usunęła, jest odrzucana albo jednostka,
   która tylko oddaje sterowanie, ponawia je dalej, ze zgłoszeniem naprawy. Nieudana konfiguracja
   najpierw wysyła zaległe oddanie sterowania, a jeśli jest ono jeszcze zaległe, gdy konfiguracja się
