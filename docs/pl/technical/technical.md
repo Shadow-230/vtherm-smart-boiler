@@ -495,38 +495,39 @@ czujniku); napęd A (`target_wanted`, `drive_target`,
 `TARGET_STEP_K` najwyżej co `TARGET_INTERVAL_S`, utrzymywana wartość ponownie co
 `TARGET_REFRESH_S`, zapis pilny od razu, zastana temperatura zadana przywracana z ograniczeniem do
 maksimum i przesunięta do zakresu encji; przy `cannot_close` najniższa wartość tylko dopóki
-pokazywany cel jest powyżej niej, więc zamknięcie nigdy nie otwiera zaworu); napęd B (`drive_valve`, `hand_back_valve` — przyrostowy PI co `VALVE_INTERVAL_S`, ruchy
-ograniczone przez `VALVE_OPEN_STEP_PCT` i `VALVE_CLOSE_STEP_PCT`, położenie w 0–100 %, ruch poniżej
+pokazywany cel jest powyżej niej, więc zamknięcie nigdy nie otwiera zaworu); napęd B (`drive_valve`,
+`hand_back_valve` — przyrostowy PI co `VALVE_INTERVAL_S`, ruchy ograniczone przez
+`VALVE_OPEN_STEP_PCT` i `VALVE_CLOSE_STEP_PCT`, położenie w 0–100 %, ruch poniżej
 `VALVE_MIN_CHANGE_PCT` zachowany; zamknięty od razu przy bezpieczeństwie albo po wygaśnięciu
 roszczenia, zatrzymany, gdy kocioł ma polecenie nie grzać, zostawiony zamknięty przy oddaniu).
 `MixingDrives` z `mixing_drive.py` to ich strona Home Assistanta, jedna na jednostkę sterowania:
 czyta wodę zmieszaną każdego obiegu jak każdy czujnik wody (`read_temperature`, oceniana według
-limitu wieku zasilania kotła), granice, krok i jednostkę jego encji (`target_limits`; dla
-`climate` w jednostce samego Home Assistanta) i zapisuje przez `number.set_value` /
-`input_number.set_value` (`value`) albo `climate.set_temperature` (`temperature`) dla A,
-`valve.set_valve_position` (`position`, liczba całkowita) albo `number.set_value` (%) dla B —
-usługi, na które jednostka sterowania pozwala z samych opcji (`drive_services`). Zapis ma limit
-czasu zapisu; nieudany jest raz logowany, pokazywany (`drive_failed`) i ponawiany w następnym
-kroku i nigdy nie zatrzymuje sterowania kotłem. Jej stan (`MixingDrives.status`) daje atrybut
-`mixing_circuits` Stanu sterowania (niezapisywany w historii; nieobecny bez takiego obiegu:
-`circuit`, `drive`, `target`, `mixed_water`, `command`, `read_back`, `state`, `safety`,
-`valve_not_closing`, `drive_failed`), a od I29.1 zapisywany w historii czujnik
-`mixing_setpoint_<obieg>` dla każdego takiego obiegu (`MixingSetpointSensor`: zadana w °C,
-nieznana, gdy jej nie ma; `drive_state` i `safety` jako atrybuty), którego historię, razem z
-historią czujnika wody zmieszanej, rysuje strona — instalacja, którą czyta strona, podaje oba dla
-każdego obiegu (`mixing_sensor`, `mixing_setpoint`, I29.2); jej bezpieczeństwo — alarmy `mixed_water_too_hot`,
-`mixed_sensor_lost` i `mixing_valve_not_closing`, które istnieją tylko wtedy, gdy opcje mają taki
-obieg (`control_alarms_for`), i włączają się tylko wtedy, gdy sterowanie trzyma kocioł; jej
-obiegi zamknięte i ograniczone idą do sterownika (`ControlInputs.mixing_closed`,
-`mixing_capped`; ograniczone idą za `Safety.stuck` albo trzymaniem). `MixingDrives.cannot_close`
-daje obiegi, których regulator nie może zamknąć, z jego najniższą wartością, dla zgłoszenia
-`mixing_controller_range_<wpis>_<obieg>` (ostrzeżenie, bez naprawy, pojawia się, gdy zakres jest
-błędny od `MIXING_RANGE_S`, 60 s, przy włączonym sterowaniu; znika razem z błędem albo przy
-wyłączeniu sterowania). `core/supply.py` czyta wodę obiegu mieszanego tylko z jego własnego czujnika:
-zasilanie kotła nic o niej nie mówi. Diagnostyka trzyma w `control` `mixing` — każdy taki obieg
-tak, jak czyta go sterowanie: `circuit`, `drive`, `sensor`, `entity`, `complete`,
-`limiter_missing`, `maximum`, `target_mode`, `fixed`, `slope`, `shift`, `margin_k` —, `mixing`
-stanu tak, jak pokazuje go Stan sterowania, i `mixing` magazynu ([Stan trwały](#6-stan-trwały)).
+limitu wieku zasilania kotła), granice, krok i jednostkę jego encji (`target_limits`; dla `climate`
+w jednostce samego Home Assistanta) i zapisuje przez `number.set_value` / `input_number.set_value`
+(`value`) albo `climate.set_temperature` (`temperature`) dla A, `valve.set_valve_position`
+(`position`, liczba całkowita) albo `number.set_value` (%) dla B — usługi, na które jednostka
+sterowania pozwala z samych opcji (`drive_services`). Zapis ma limit czasu zapisu; nieudany jest raz
+logowany, pokazywany (`drive_failed`) i ponawiany w następnym kroku i nigdy nie zatrzymuje
+sterowania kotłem. Jej stan (`MixingDrives.status`) daje atrybut `mixing_circuits` Stanu sterowania
+(niezapisywany w historii; nieobecny bez takiego obiegu: `circuit`, `drive`, `target`,
+`mixed_water`, `command`, `read_back`, `state`, `safety`, `valve_not_closing`, `drive_failed`), a od
+I29.1 zapisywany w historii czujnik `mixing_setpoint_<obieg>` dla każdego takiego obiegu
+(`MixingSetpointSensor`: zadana w °C, nieznana, gdy jej nie ma; `drive_state` i `safety` jako
+atrybuty), którego historię, razem z historią czujnika wody zmieszanej, rysuje strona — instalacja,
+którą czyta strona, podaje oba dla każdego obiegu (`mixing_sensor`, `mixing_setpoint`, I29.2); jej
+bezpieczeństwo — alarmy `mixed_water_too_hot`, `mixed_sensor_lost` i `mixing_valve_not_closing`,
+które istnieją tylko wtedy, gdy opcje mają taki obieg (`control_alarms_for`), i włączają się tylko
+wtedy, gdy sterowanie trzyma kocioł; jej obiegi zamknięte i ograniczone idą do sterownika
+(`ControlInputs.mixing_closed`, `mixing_capped`; ograniczone idą za `Safety.stuck` albo trzymaniem).
+`MixingDrives.cannot_close` daje obiegi, których regulator nie może zamknąć, z jego najniższą
+wartością, dla zgłoszenia `mixing_controller_range_<wpis>_<obieg>` (ostrzeżenie, bez naprawy,
+pojawia się, gdy zakres jest błędny od `MIXING_RANGE_S`, 60 s, przy włączonym sterowaniu; znika
+razem z błędem albo przy wyłączeniu sterowania). `core/supply.py` czyta wodę obiegu mieszanego tylko
+z jego własnego czujnika: zasilanie kotła nic o niej nie mówi. Diagnostyka trzyma w `control`
+`mixing` — każdy taki obieg tak, jak czyta go sterowanie: `circuit`, `drive`, `sensor`, `entity`,
+`complete`, `limiter_missing`, `maximum`, `target_mode`, `fixed`, `slope`, `shift`, `margin_k` —,
+`mixing` stanu tak, jak pokazuje go Stan sterowania, i `mixing` magazynu ([Stan
+trwały](#6-stan-trwały)).
 
 **Odcięcie zewnętrzne (`core/outdoor_cutoff.py`, `follow_cutoff`).** Centralne ogrzewanie
 wstrzymane powyżej pewnej temperatury na zewnątrz. Czysta funkcja, wykonywana w każdym kroku

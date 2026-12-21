@@ -1321,11 +1321,11 @@ The form asks, besides the rooms and which of them have underfloor heating:
 a controller gets back the target it had before control took it. It is never above the
 circuit's highest water temperature, and always inside the controller's range. A controller
 whose lowest temperature is above that highest value gets its lowest value where it shows a
-higher target, else nothing. A valve driven by position is left closed — the floor without heat rather than too
-hot. Turn the floor's heating back on yourself, or switch control on again. After a restart the
-plugin knows what it took, and hands it back; a renamed entity is followed. In the first minutes
-after a start (the recognition period) nothing new is written. A write that fails is tried again
-at the next step and shown in **Control state** (`drive_failed`); it never stops the boiler's
+higher target, else nothing. A valve driven by position is left closed — the floor without heat
+rather than too hot. Turn the floor's heating back on yourself, or switch control on again. After a
+restart the plugin knows what it took, and hands it back; a renamed entity is followed. In the first
+minutes after a start (the recognition period) nothing new is written. A write that fails is tried
+again at the next step and shown in **Control state** (`drive_failed`); it never stops the boiler's
 control.
 
 One case is not tried again: a valve the settings no longer name — its circuit, its entity or

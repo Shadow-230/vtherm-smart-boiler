@@ -100,16 +100,16 @@ użytkownik ustawi w Home Assistancie, może czytać dane wtyczki przez jej narz
     bezpiecznym oddaniem sterowania — nigdy walka (§7); oddanie sterowania przy każdym wyjściu w bezpiecznej kolejności
     (jeden wyjątek: zapis ustawień, gdy sterowanie grzeje przez nastawę, która sama wygasa, §7),
     ze zdjętymi wszystkimi nadpisaniami, nigdy niewstrzymywane przez strażnika i ponawiane do potwierdzenia —
-    z wyjątkiem celu, który inny sterownik przejmuje po oddaniu: ten liczy się jako oddany, oraz oddania zaworu
-    mieszającego, które się nie udało, gdy ustawienia już tego zaworu nie wskazują: o nim mówi się raz i nie ponawia
-    się go (§7); sterowanie tylko ze znanym
-    oddaniem i, przy sterowaniu nastawą, ze źródłem potwierdzonej nastawy; przy awarii czujnika zewnętrznego
-    bezpieczna nastawa awaryjna, nigdy brak ciepła, albo w trybie podobnym do termostatu wyczyszczone jego wartości,
-    żeby własne sterowanie kotła działało dalej; bit włączenia c.w.u. zostawiony taki, jaki był. Wartości limitów
-    są opcjami; same zabezpieczenia nie są i żadne z nich nie decyduje, czy grzać (zasada 12). Przekaźnik,
-    który nie zgłasza własnego stanu, jest sterowany ślepymi powtórzeniami i pokazany jako
-    „sterowany bez potwierdzenia”; świeżość dotyczy wtedy wejść decyzji — stref i temperatury
-    zewnętrznej.
+    z wyjątkiem celu, który inny sterownik przejmuje po oddaniu: ten liczy się jako oddany, oraz
+    oddania zaworu mieszającego, które się nie udało, gdy ustawienia już tego zaworu nie wskazują: o
+    nim mówi się raz i nie ponawia się go (§7); sterowanie tylko ze znanym oddaniem i, przy
+    sterowaniu nastawą, ze źródłem potwierdzonej nastawy; przy awarii czujnika zewnętrznego
+    bezpieczna nastawa awaryjna, nigdy brak ciepła, albo w trybie podobnym do termostatu
+    wyczyszczone jego wartości, żeby własne sterowanie kotła działało dalej; bit włączenia c.w.u.
+    zostawiony taki, jaki był. Wartości limitów są opcjami; same zabezpieczenia nie są i żadne z
+    nich nie decyduje, czy grzać (zasada 12). Przekaźnik, który nie zgłasza własnego stanu, jest
+    sterowany ślepymi powtórzeniami i pokazany jako „sterowany bez potwierdzenia”; świeżość dotyczy
+    wtedy wejść decyzji — stref i temperatury zewnętrznej.
 12. **VT decyduje, czy grzać** — centralny kocioł VT, z własnymi progami i opóźnieniem włączenia,
     przełącza pomocnika, za którym idzie wtyczka (I12): grzanie włącza się i wyłącza tak, jak
     decyduje VT — włącza od razu, wyłącza, gdy „wyłącz” VT trwa przez czas przytrzymania, bo VT
@@ -1449,14 +1449,14 @@ c.o., wartości trybu działającego jak termostat (później) i przekaźnik:
   świeżość, ani strażnik częstości zapisu — a jego wartość (np. `CS=0`) nie podlega twardym limitom
   poza tymi z §5. Oczekujące oddanie sterowania jest zapamiętane, pokazywane i ponawiane co minutę,
   aż zostanie potwierdzone (§5 dla celu, który przejmuje inny sterownik; zawór mieszający, którego
-  ustawienia już nie wskazują, jest zgłaszany raz, ze zgłoszeniem naprawy, i nie jest ponawiany), i przetrwa restarty oraz
-  zmiany opcji: zmiana, która by je usunęła, jest odrzucana albo jednostka, która tylko oddaje
-  sterowanie, ponawia je dalej, ze zgłoszeniem naprawy. Nieudana konfiguracja najpierw wysyła
-  zaległe oddanie sterowania, a jeśli jest ono jeszcze zaległe, gdy konfiguracja się poddaje,
-  zgłasza to trwałym zgłoszeniem. Tam, gdzie oddanie sterowania zatrzymuje grzanie — według opcji,
-  które da się odczytać, lub tych, z którymi sterowanie zostało przejęte — a zapamiętane życzenie to
-  „sterowanie włączone”, nieudana konfiguracja od razu podnosi też trwałe zgłoszenie naprawy na
-  poziomie błędu: wtyczka nie wystartowała, a dom nie jest ogrzewany (decyzja 12 z
+  ustawienia już nie wskazują, jest zgłaszany raz, ze zgłoszeniem naprawy, i nie jest ponawiany), i
+  przetrwa restarty oraz zmiany opcji: zmiana, która by je usunęła, jest odrzucana albo jednostka,
+  która tylko oddaje sterowanie, ponawia je dalej, ze zgłoszeniem naprawy. Nieudana konfiguracja
+  najpierw wysyła zaległe oddanie sterowania, a jeśli jest ono jeszcze zaległe, gdy konfiguracja się
+  poddaje, zgłasza to trwałym zgłoszeniem. Tam, gdzie oddanie sterowania zatrzymuje grzanie — według
+  opcji, które da się odczytać, lub tych, z którymi sterowanie zostało przejęte — a zapamiętane
+  życzenie to „sterowanie włączone”, nieudana konfiguracja od razu podnosi też trwałe zgłoszenie
+  naprawy na poziomie błędu: wtyczka nie wystartowała, a dom nie jest ogrzewany (decyzja 12 z
   `docs/en/development/plans/plan-0.2.3.md`).
 - **Stan sterowania** — znacznik „steruje”, zaległe oddanie sterowania i opcje, z którymi sterowanie
   zostało przejęte, zatrzaski, życzenie użytkownika (włączone lub wyłączone), ostatnie polecenie dane
