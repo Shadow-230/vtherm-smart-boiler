@@ -1065,13 +1065,75 @@ def test_a_manifest_in_the_working_folder_does_not_stand_for_the_trees(tmp_path:
         release.prepare("v0.2.7", _published(*_REGULAR), repo)
 
 
+def _git_finds_a_repository(folder: Path) -> bool:
+    """Whether plain git, started in ``folder`` with this process's environment, finds one."""
+    done = subprocess.run(
+        ["git", "rev-parse", "--git-dir"],
+        cwd=folder,
+        capture_output=True,
+        text=True,
+        timeout=60,
+        check=False,
+    )
+    return done.returncode == 0
+
+
+def _close_the_way_up(monkeypatch: pytest.MonkeyPatch, ceiling: Path) -> None:
+    """Keep git, started below ``ceiling``, from climbing into it or above it. pytest's temporary
+    folder lies inside the project's checkout, so without this a folder meant to be no repository
+    is read as the project's own. The path is resolved: git compares it with the real path of the
+    folder it walks through, which a link in it would make differ. The variables that point git
+    at a repository directly are cleared too (a git hook sets them)."""
+    for name in (
+        "GIT_DIR",
+        "GIT_WORK_TREE",
+        "GIT_COMMON_DIR",
+        "GIT_INDEX_FILE",
+        "GIT_OBJECT_DIRECTORY",
+    ):
+        monkeypatch.delenv(name, raising=False)
+    monkeypatch.setenv("GIT_CEILING_DIRECTORIES", str(ceiling.resolve()))
+
+
 @needs_git
-def test_git_that_cannot_read_a_folder_is_an_error_not_silence(tmp_path: Path) -> None:
-    """Negative: no repository here — the run refuses; it never carries on with nothing read."""
+def test_git_that_cannot_read_a_folder_is_an_error_not_silence(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Negative: no repository here — the run refuses; it never carries on with nothing read.
+    The folder lies under pytest's temporary folder, inside the project's checkout: git is kept
+    from climbing out of it, and the test proves that git finds no repository there."""
     release = _release_script()
-    (tmp_path / "plain").mkdir()
+    plain = tmp_path / "plain"
+    plain.mkdir()
+    _close_the_way_up(monkeypatch, tmp_path)
+    assert not _git_finds_a_repository(plain), "git found a repository above the test's folder"
     with pytest.raises(release.ReleaseError, match="git cannot read it here"):
-        release.prepare("v0.2.7", _published(*_REGULAR), tmp_path / "plain")
+        release.prepare("v0.2.7", _published(*_REGULAR), plain)
+    with pytest.raises(release.ReleaseError, match="git cannot read it here"):
+        release.package(plain, "v0.2.7", tmp_path / "x.zip", "0.2.7")
+    assert not (tmp_path / "x.zip").exists()
+
+
+@needs_git
+def test_a_plain_folder_in_a_repository_with_the_tag_is_no_repository_once_git_may_not_climb(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Mixed up: the surrounding repository does hold the tag and a plain folder lies in it. With
+    git free to climb, the folder reads the tag from the repository above (the trap); with the way
+    up closed at the repository's folder, the refusal is the one of no repository at all, whatever
+    tags the checkout around the tests holds."""
+    release = _release_script()
+    repo = _make_repo(tmp_path)
+    plain = repo / "plain"
+    plain.mkdir()
+    assert _git_finds_a_repository(plain)
+    trapped = release.prepare("v0.2.7", _published(*_REGULAR), plain)
+    assert _INSTALLATION_FLAT in trapped.notes
+    _close_the_way_up(monkeypatch, repo)
+    assert _git_finds_a_repository(repo)
+    assert not _git_finds_a_repository(plain), "git found a repository above the test's folder"
+    with pytest.raises(release.ReleaseError, match="git cannot read it here"):
+        release.prepare("v0.2.7", _published(*_REGULAR), plain)
 
 
 @needs_git
