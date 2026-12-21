@@ -9,8 +9,20 @@ mark** means a real ``git`` or ``curl`` would have been handed a real address (`
 leaves it on any such address and the stand-in ``curl`` where it is called with no answer given.
 No test may leave it (N8); every run helper checks.
 
-The helpers below (``_deploy_root``, ``Deploy``, ``Project``, ``Upstream``, ``_go``,
-``_refused`` ...) are imported by ``tests/test_deploy_releases.py``.
+The helpers below are imported by ``tests/test_deploy_releases.py``:
+
+- ``_deploy_root(tmp_path, ...)`` -> ``Deploy``: the root with the copy of the script, ``vendor/``
+  links of CI's form, ``local.env``, a key, the stand-in host, the stand-in project (``d.project``,
+  ``Project``: ``commit(files=, remove=, links=, gitlinks=)``, ``head()``, ``tree()``, ``read()``,
+  ``files()``) and upstreams (``d.upstream``, ``Upstream``: ``tag()``, ``delete_tag()``,
+  ``commit()``, ``tag_commit()``), and the stand-in ``git`` and ``curl`` (``d.git_calls()``,
+  ``d.curl_calls()``, ``d.ssh_calls()``, ``d.answer()``, ``d.behave()``, ``d.set_action()``).
+- ``action_text(vt, smartpi, extra=...)`` and ``Pin`` (``d.pins``) write a ``action.yml``.
+- ``_go``, ``_dry``, ``_deploy`` run the copy (the mark is checked after each);
+  ``_refused(d, ..., mode="dry"|"deploy", contains=(...))`` asserts a refusal's outcome.
+- ``_record``, ``_kept``, ``_listing``, ``_expected_stream``, ``_assert_the_stream``,
+  ``_tmp_entries``, ``_snapshot``; the autouse fixture ``no_run_reached_a_real_address`` (import
+  it by name into the module).
 """
 
 from __future__ import annotations
@@ -349,6 +361,7 @@ if [ "$sub" = clone ] && [ -f "$BEHAVE/clone" ]; then
             echo "fatal: unable to access the repository" >&2
             exit "${value:-128}"
             ;;
+        none) exit 0 ;;
         half)
             mkdir -p "$last"
             echo 'ref: refs/heads/qas' > "$last/HEAD"
@@ -735,7 +748,9 @@ class Deploy:
 
     def behave(self, kind: str, text: str) -> None:
         """Make the stand-in ``git`` misbehave for one kind of call: ``clone`` (text:
-        ``fail 128``, ``half``, ``prompt 128``, ``sleep 30``, ``delay 2``), ``answer-commit`` or
+        ``fail 128``, ``half`` (exit 0, a folder with only ``HEAD``), ``none`` (exit 0, nothing
+        made), ``prompt 128``, ``sleep 30`` (half a folder, then asleep), ``delay 2`` (then a
+        real clone)), ``answer-commit`` or
         ``answer-tree`` (text: the exit code, a line break, then what ``rev-parse`` prints) or
         ``after-clone-replace`` (any text: the cloned head is replaced by another commit)."""
         (self.standin / "behave" / kind).write_text(text, encoding="utf-8")
@@ -2075,7 +2090,7 @@ def test_a_root_reached_through_a_link_is_recorded(tmp_path: Path) -> None:
     d = _deploy_root(tmp_path)
     link = tmp_path / "link"
     link.symlink_to(d.root, target_is_directory=True)
-    result = _dry(d, script=link / "scripts/deploy_test.sh")
+    result = _dry(d, script=link / SCRIPT_PATH)
     assert result.returncode == 0, result.stderr
     assert _record(result.stdout)["COMMIT"] == d.project.head()
     assert _tmp_entries(d) == []  # the folder was made in the root itself, and is gone
@@ -2094,7 +2109,7 @@ def test_the_record_does_not_depend_on_the_working_directory(tmp_path: Path) -> 
     assert result.returncode == 0, result.stderr
     assert _record(result.stdout)["COMMIT"] == d.project.head()
     assert not (other / ".tmp").exists()  # the run's folder is the root's, not the caller's
-    assert [p.name for p in other.iterdir()] == [".git", "file.txt"]
+    assert sorted(p.name for p in other.iterdir()) == [".git", "file.txt"]
 
 
 def test_own_vt_records_the_same_way_with_own_four_times(tmp_path: Path) -> None:
@@ -2414,14 +2429,17 @@ def test_a_failed_start_of_the_containers_keeps_the_new_record(
 # --- A failed unpacking stops the deploy ---
 
 
+STALE_TEXT = "STALE-INCOMING-FILE\n"  # a word no plugin file holds
+
+
 def _stale_incoming(instance: Path) -> None:
     """What an earlier deploy left in .incoming: a whole tree that would be put in place if the
     host's command went on."""
     stale = instance / ".incoming"
     for relative in ("compose.yaml", "compose.vendored.yaml", "config/configuration.yaml"):
-        _write(stale, relative, "STALE\n")
+        _write(stale, relative, STALE_TEXT)
     for name in ALL_COMPONENTS:
-        _write(stale, f"custom_components/{name}/manifest.json", "STALE\n")
+        _write(stale, f"custom_components/{name}/manifest.json", STALE_TEXT)
 
 
 def _without_incoming(instance: Path) -> dict[str, object]:
@@ -2487,7 +2505,9 @@ def test_each_step_of_the_unpacking_stops_the_deploy_when_it_fails(
             "tar",
             only='*" -x"*',
             fail_on="-x",
-            before_failing="cat > /dev/null; printf 'PARTIAL\\n' > .incoming/compose.yaml",
+            before_failing=(
+                "cat > /dev/null; printf 'PARTIAL-INCOMING-FILE\\n' > .incoming/compose.yaml"
+            ),
             in_dir=instance,
         )
     if earlier:
@@ -2497,8 +2517,8 @@ def test_each_step_of_the_unpacking_stops_the_deploy_when_it_fails(
     _assert_nothing_replaced(result, d, before)
     for path in instance.rglob("*"):
         if ".incoming" not in path.parts and path.is_file():
-            assert b"STALE" not in path.read_bytes()
-            assert b"PARTIAL" not in path.read_bytes()
+            assert b"STALE-INCOMING-FILE" not in path.read_bytes()
+            assert b"PARTIAL-INCOMING-FILE" not in path.read_bytes()
     assert _tmp_entries(d) == []
 
 
@@ -2506,14 +2526,14 @@ def test_an_old_incoming_folder_that_can_be_removed_is_no_problem(tmp_path: Path
     """Left by a deploy that broke off: removed, its files never put in place."""
     d = _deploy_root(tmp_path)
     _stale_incoming(d.instance)
-    _write(d.instance / ".incoming", "extra/other.txt", "STALE\n")
+    _write(d.instance / ".incoming", "extra/other.txt", STALE_TEXT)
     (d.instance / "deployed.txt").write_bytes(OLD_RECORD)
     result = _deploy(d)
     assert result.returncode == 0, result.stderr
     assert not (d.instance / ".incoming").exists()
     for path in d.instance.rglob("*"):
         if path.is_file():
-            assert b"STALE" not in path.read_bytes(), path
+            assert b"STALE-INCOMING-FILE" not in path.read_bytes(), path
     assert not (d.instance / "extra").exists()
     kept = _kept(d.instance)
     assert (kept["COMMIT"], kept["TREE"]) == (d.project.head(), d.project.tree())
@@ -2584,4 +2604,788 @@ def test_a_time_in_the_form_is_kept_as_the_machine_gives_it(tmp_path: Path) -> N
     )
 
 
-# --- STAGE 5 ---
+# --- P4: the real script, read as text -----------------------------------------------------------
+
+GIT_GH_WORDS = (
+    'GIT_GH=(env -i PATH="$PATH" HOME=/nonexistent LC_ALL=C GIT_CONFIG_GLOBAL=/dev/null '
+    "GIT_CONFIG_NOSYSTEM=1 GIT_TERMINAL_PROMPT=0"
+    ' GIT_ALLOW_PROTOCOL="$GIT_PROTOCOLS" GIT_NO_REPLACE_OBJECTS=1 '
+    "git -c credential.helper= -c core.askPass= -c http.followRedirects=false)"
+)
+READ_LATEST_WORDS = (
+    'READ_LATEST=(env -i PATH="$PATH" HOME=/nonexistent LC_ALL=C '
+    "curl -q --silent --proto =https --max-time 60 -w '%{http_code}')"
+)
+SETTINGS = [
+    "REPOSITORY='https://github.com/Shadow-230/vtherm-smart-boiler'",
+    "BRANCH='qas'",
+    "GIT_PROTOCOLS='https'",
+    "UPSTREAM_GIT='https://github.com'",
+    "UPSTREAM_API='https://api.github.com'",
+]
+
+
+def _words(text: str) -> str:
+    """The text with every run of blanks and line breaks one space (a backslash-newline gone)."""
+    return " ".join(text.replace("\\\n", " ").split())
+
+
+def _code(text: str) -> str:
+    """The script without its comment lines and its quoted strings."""
+    lines = [line for line in text.splitlines() if not line.lstrip().startswith("#")]
+    code = "\n".join(lines)
+    code = re.sub(r'"(?:[^"\\]|\\.)*"', '""', code, flags=re.DOTALL)
+    return re.sub(r"'[^']*'", "''", code)
+
+
+def test_the_script_names_its_addresses_in_five_settings() -> None:
+    """P4: fact 6's address, ``https`` only, branch ``qas``; the API's address; each setting on a
+    line of its own, once, after ``set -euo pipefail`` — the lines a test's copy replaces."""
+    lines = SCRIPT.read_text(encoding="utf-8").splitlines()
+    start = lines.index("set -euo pipefail")
+    for setting in SETTINGS:
+        assert lines.count(setting) == 1, setting
+        assert lines.index(setting) > start, setting
+    # ... and no other code line names an address: they come only through these settings.
+    code = _code(SCRIPT.read_text(encoding="utf-8"))
+    addressed = [line for line in code.splitlines() if "://" in line or "github.com" in line]
+    assert addressed == [], addressed
+    assert 'GIT_ALLOW_PROTOCOL="$GIT_PROTOCOLS"' in SCRIPT.read_text(encoding="utf-8")
+
+
+def test_the_script_clones_one_branch_one_commit_deep_with_no_tags() -> None:
+    words = _words(SCRIPT.read_text(encoding="utf-8"))
+    assert (
+        'clone --bare --depth 1 --single-branch --branch "$BRANCH" --no-tags "$REPOSITORY"' in words
+    )
+    assert words.count('"$REPOSITORY"') == 1  # the one call that names the address
+    assert "$UPSTREAM_GIT/" in words
+    assert "$UPSTREAM_API/repos/" in words
+    assert "/releases/latest" in words
+
+
+def test_git_runs_with_only_the_listed_variables_and_the_three_settings() -> None:
+    """The ``env -i`` list: only PATH, HOME=/nonexistent, LC_ALL=C and git's listed variables; the
+    three ``-c`` settings (no credential helper, no askpass, no redirects followed)."""
+    words = _words(SCRIPT.read_text(encoding="utf-8"))
+    assert GIT_GH_WORDS in words
+    assert words.count("GIT_GH=(") == 1
+
+
+def test_curl_reads_the_release_with_the_listed_options_only() -> None:
+    """``curl -q`` first, ``https`` only, 60 s, the status apart from the body (``-w``, the body
+    in a file); no ``--fail``, ``-L``, ``-n``, header, user or config file."""
+    text = SCRIPT.read_text(encoding="utf-8")
+    words = _words(text)
+    assert READ_LATEST_WORDS in words
+    assert words.count("READ_LATEST=(") == 1
+    call = words[words.index("READ_LATEST=(") :].split(")")[0].split()
+    for refused in (
+        "--fail", "-f", "-L", "--location", "-n", "--netrc", "-H", "--header", "-u", "--user",
+        "-K", "--config", "--insecure", "-k", "-x", "--proxy",
+    ):  # fmt: skip
+        assert refused not in call, refused
+    assert call[call.index("curl") + 1] == "-q"
+    assert re.search(r'"\$\{READ_LATEST\[@\]\}"\s+-o\s', text), "the body goes to a file"
+
+
+def test_git_and_curl_are_called_by_name_and_only_in_their_arrays() -> None:
+    """The stand-ins catch every call only if ``git`` and ``curl`` are found on PATH: never a
+    path, and the command word stands in the one array each."""
+    text = SCRIPT.read_text(encoding="utf-8")
+    code = _code(text)
+    assert not re.search(r"/(?:usr/)?(?:local/)?s?bin/(?:git|curl)\b", text)
+    assert not re.search(r"\$\(command -v (?:git|curl)\)|\$\(which (?:git|curl)\)", text)
+    assert len(re.findall(r"(?<![\w./$-])git(?![\w./-])", code)) == 1
+    assert len(re.findall(r"(?<![\w./$-])curl(?![\w./-])", code)) == 1
+    assert re.search(r"(?<![\w./$-])python3 -I", text)  # by name too, in isolated mode
+    for local in ("git_here", "rev-parse --show-toplevel", "status --porcelain", "git -C"):
+        assert local not in text, local  # no question to the checkout's own git
+
+
+def test_the_dry_run_needs_the_network_and_says_so_by_using_it(tmp_path: Path) -> None:
+    """P3/P4 by behaviour: even a dry run asks GitHub (the stand-ins): it clones and reads both
+    newest releases — and still connects to no host."""
+    d = _deploy_root(tmp_path)
+    result = _dry(d)
+    assert result.returncode == 0, result.stderr
+    subcommands = [call.subcommand for call in d.git_calls()]
+    assert subcommands.count("clone") == 1
+    assert len(d.curl_calls()) == 2
+    assert d.ssh_calls() == []
+
+
+def test_every_call_of_git_and_curl_has_the_interfaces_form(tmp_path: Path) -> None:
+    """P4 by behaviour: every ``git`` call sees only the eight variables and begins with the three
+    settings; the one clone names the stand-in address and the options; every ``curl`` call sees
+    only PATH, HOME and LC_ALL and is ``-q`` first, the address last, no refused option."""
+    d = _deploy_root(tmp_path)
+    for mode in ("dry", "deploy"):
+        assert (_dry if mode == "dry" else _deploy)(d).returncode == 0
+    _assert_calls_are_as_listed(d)
+    clones = [call for call in d.git_calls() if call.subcommand == "clone"]
+    assert len(clones) == 2  # one per run
+    for clone in clones:
+        words = clone.args[2 * len(clone.settings) :]
+        assert words[:8] == [
+            "clone", "--bare", "--depth", "1", "--single-branch", "--branch", BRANCH, "--no-tags",
+        ]  # fmt: skip
+        assert words[8] == d.repository
+        assert re.fullmatch(r".*/\.tmp/deploy\.[A-Za-z0-9]+(/.*)?", words[9])
+    assert [call.last for call in d.curl_calls()[:2]] == [
+        _api(VT, d.pins[VT].owner),
+        _api(SMARTPI, d.pins[SMARTPI].owner),
+    ]  # VT's first
+    for call in d.git_calls():
+        if call.subcommand != "clone":
+            assert call.args[2 * len(call.settings)].startswith("--git-dir="), call.args
+
+
+GIT_VARIABLES = {
+    "PATH",
+    "HOME",
+    "LC_ALL",
+    "GIT_CONFIG_GLOBAL",
+    "GIT_CONFIG_NOSYSTEM",
+    "GIT_TERMINAL_PROMPT",
+    "GIT_ALLOW_PROTOCOL",
+    "GIT_NO_REPLACE_OBJECTS",
+}
+CURL_REFUSED = {
+    "--fail", "-f", "-L", "--location", "-n", "--netrc", "-H", "--header", "-u", "--user", "-K",
+    "--config", "-k", "--insecure", "-x", "--proxy", "-A", "-e", "-b", "--cookie",
+}  # fmt: skip
+
+
+def _assert_calls_are_as_listed(d: Deploy, *, path: str | None = None) -> None:
+    run_path = path or f"{d.base / 'bin'}{os.pathsep}{os.environ['PATH']}"
+    assert d.git_calls(), "no git call was made"
+    for call in d.git_calls():
+        assert call.clean_env == {
+            "PATH": run_path,
+            "HOME": "/nonexistent",
+            "LC_ALL": "C",
+            "GIT_CONFIG_GLOBAL": "/dev/null",
+            "GIT_CONFIG_NOSYSTEM": "1",
+            "GIT_TERMINAL_PROMPT": "0",
+            "GIT_ALLOW_PROTOCOL": "file",
+            "GIT_NO_REPLACE_OBJECTS": "1",
+        }, call.args
+        assert call.settings == [
+            "credential.helper=",
+            "core.askPass=",
+            "http.followRedirects=false",
+        ], call.args
+    for call in d.curl_calls():
+        assert call.clean_env == {"PATH": run_path, "HOME": "/nonexistent", "LC_ALL": "C"}
+        assert call.args[0] == "-q"
+        assert {"--proto", "=https", "--max-time", "60", "-w", "%{http_code}", "-o"} <= set(
+            call.args
+        )
+        assert call.args[call.args.index("--proto") + 1] == "=https"
+        assert call.args[call.args.index("--max-time") + 1] == "60"
+        assert call.args[call.args.index("-w") + 1] == "%{http_code}"
+        assert not CURL_REFUSED & set(call.args), call.args
+        assert call.last.startswith("https://api.github.com/repos/")
+        assert call.args[call.args.index("-o") + 1] != call.last
+
+
+# --- N1: GitHub does not answer ------------------------------------------------------------------
+
+CLONE_TROUBLES = {
+    "fails_128": ("clone", "fail 128", ("could not be copied",)),
+    "fails_1": ("clone", "fail 1", ("could not be copied",)),
+    "login_prompt": ("clone", "prompt 128", ("could not be copied",)),
+    "half_a_folder": ("clone", "half", ("commit", "not a full hash")),
+    "no_folder": ("clone", "none", ("commit", "not a full hash")),
+}
+
+
+@pytest.mark.parametrize("mode", ["dry", "deploy"])
+@pytest.mark.parametrize("trouble", list(CLONE_TROUBLES))
+def test_a_clone_that_goes_wrong_is_refused(tmp_path: Path, trouble: str, mode: str) -> None:
+    """N1: the stand-in ``git`` failing the clone, exiting 0 with half a folder or none, or
+    printing a login prompt: refused, nothing of git's own words on either stream."""
+    d = _deploy_root(tmp_path)
+    kind, text, contains = CLONE_TROUBLES[trouble]
+    d.behave(kind, text)
+    result = _refused(d, mode=mode, contains=contains)
+    assert "Username" not in result.stdout + result.stderr
+    assert "fatal" not in result.stdout + result.stderr
+    assert d.curl_calls() == []  # no later step was reached
+
+
+@pytest.mark.parametrize("mode", ["dry", "deploy"])
+@pytest.mark.parametrize("trouble", ["no_repository", "no_branch"])
+def test_a_repository_or_branch_that_is_not_there_is_refused(
+    tmp_path: Path, trouble: str, mode: str
+) -> None:
+    """N1: no repository at the address (the real git fails to clone), or none holding ``qas``."""
+    d = _deploy_root(tmp_path)
+    if trouble == "no_repository":
+        shutil.rmtree(d.project.git_dir)
+    else:
+        _git(f"--git-dir={d.project.git_dir}", "update-ref", "-d", f"refs/heads/{BRANCH}")
+    _refused(d, mode=mode, contains=("could not be copied",))
+    assert d.curl_calls() == []
+
+
+# --- N2: a head or a tree that is not a hash -----------------------------------------------------
+
+BAD_HASHES = {
+    "short": (f"{FIXED_HASH[:7]}\n", 0),
+    "sixty_four_digits": (f"{FIXED_HASH}{FIXED_HASH[:24]}\n", 0),
+    "forty_one_digits": (f"{FIXED_HASH}0\n", 0),
+    "capitals": (f"{FIXED_HASH.upper()}\n", 0),
+    "a_word": ("not an object\n", 0),
+    "empty": ("", 0),
+    "fails": ("", 1),
+    "two_lines": (f"{FIXED_HASH}\n{FIXED_HASH}\n", 0),
+    "hash_and_text": (f"{FIXED_HASH} extra\n", 0),
+    "quote": ("abc'; touch {inj}; echo '\n", 0),
+    "command_substitution": ("$(touch {inj})\n", 0),
+    "hash_then_command": (f"{FIXED_HASH}\ntouch {{inj}}\n", 0),
+}
+
+
+@pytest.mark.parametrize("mode", ["dry", "deploy"])
+@pytest.mark.parametrize("answer", list(BAD_HASHES))
+@pytest.mark.parametrize("question", ["commit", "tree"])
+def test_a_head_or_tree_that_is_not_a_hash_is_refused(
+    tmp_path: Path, question: str, answer: str, mode: str
+) -> None:
+    """N2: the stand-in ``git`` answers one ``rev-parse`` question (the head's commit, or its
+    tree) with text that is no full hash; the other is answered truly. Refused naming which, and
+    nothing in the answer is ever run."""
+    d = _deploy_root(tmp_path)
+    text, code = BAD_HASHES[answer]
+    d.commit_answer(question, text.replace("{inj}", str(tmp_path / "INJECTED")), code)
+    _refused(d, mode=mode, contains=(question, "not a full hash"))
+    assert not list(tmp_path.rglob("INJECTED"))
+
+
+# --- N3: the commit lacks a deployed path, or holds what is not a plain file ---------------------
+
+
+@pytest.mark.parametrize("mode", ["dry", "deploy"])
+@pytest.mark.parametrize("path", deployed_paths())
+def test_a_deployed_path_that_is_not_in_the_commit_is_refused(
+    tmp_path: Path, path: str, mode: str
+) -> None:
+    d = _deploy_root(tmp_path)
+    d.project.commit(remove=[path])
+    _refused(d, mode=mode, contains=("is not in", path))
+
+
+NOT_PLAIN = {
+    "link_inside_the_plugin": (
+        {"links": {f"{PLUGIN}/link.py": "/etc/passwd"}},
+        f"{PLUGIN}/link.py",
+    ),
+    "link_deep_in_the_simulator": (
+        {"links": {f"{SIM}/boiler_sim/translations/link.json": "../../../../../etc/hostname"}},
+        f"{SIM}/boiler_sim/translations/link.json",
+    ),
+    "link_for_a_whole_file": (
+        {"remove": ["devenv/compose.yaml"], "links": {"devenv/compose.yaml": "/etc/hostname"}},
+        "devenv/compose.yaml",
+    ),
+    "link_for_the_configuration": (
+        {
+            "remove": ["devenv/config/configuration.yaml"],
+            "links": {"devenv/config/configuration.yaml": "../../../secret"},
+        },
+        "devenv/config/configuration.yaml",
+    ),
+    "link_beside_the_plugin_files": (
+        {"links": {f"{SIM}/opentherm_gw/other": "manifest.json"}},
+        f"{SIM}/opentherm_gw/other",
+    ),
+    "a_submodule": (
+        {"gitlinks": {f"{SIM}/j4_faults/sub": FIXED_HASH}},
+        f"{SIM}/j4_faults/sub",
+    ),
+}
+
+
+@pytest.mark.parametrize("mode", ["dry", "deploy"])
+@pytest.mark.parametrize("case", list(NOT_PLAIN))
+def test_a_link_or_a_non_plain_file_under_the_deployed_paths_is_refused(
+    tmp_path: Path, case: str, mode: str
+) -> None:
+    """N3: a link would let ``tar --dereference`` send a local file; refused naming the path."""
+    d = _deploy_root(tmp_path)
+    changes, path = NOT_PLAIN[case]
+    d.project.commit(**changes)
+    _refused(d, mode=mode, contains=("not a plain file", path))
+
+
+def test_an_executable_file_is_a_plain_file(tmp_path: Path) -> None:
+    """The other side of the boundary: mode 100755 passes, and goes."""
+    d = _deploy_root(tmp_path)
+    d.project.commit(files={f"{PLUGIN}/run.sh": "#!/bin/sh\n"}, executable=[f"{PLUGIN}/run.sh"])
+    result = _deploy(d)
+    assert result.returncode == 0, result.stderr
+    assert (d.instance / PLUGIN / "run.sh").read_text() == "#!/bin/sh\n"
+
+
+@pytest.mark.parametrize("mode", ["dry", "deploy"])
+def test_a_link_outside_the_deployed_paths_is_no_matter(tmp_path: Path, mode: str) -> None:
+    """Only the deployed paths are looked at: a link in a document's folder changes nothing."""
+    d = _deploy_root(tmp_path)
+    d.project.commit(links={"docs/link": "/etc/hostname", "tests/link": "x"})
+    result = (_dry if mode == "dry" else _deploy)(d)
+    _assert_the_stream(d, result, mode)
+
+
+@pytest.mark.parametrize("mode", ["dry", "deploy"])
+def test_a_commit_without_the_pins_file_is_refused(tmp_path: Path, mode: str) -> None:
+    d = _deploy_root(tmp_path)
+    d.project.commit(remove=[ACTION_PATH])
+    _refused(d, mode=mode, contains=(ACTION_PATH, "is not in"))
+
+
+# --- N4: the running script is not the commit's --------------------------------------------------
+
+DIFFERENT_SCRIPTS = {
+    "one_byte_more": lambda text: text + "#",
+    "one_line_more": lambda text: text + "# one more line\n",
+    "last_newline_gone": lambda text: text.rstrip("\n"),
+    "line_ends_changed": lambda text: text.replace("\n", "\r\n"),
+    "one_byte_changed": lambda text: text.replace("set -euo pipefail", "set -euo pipefaiL", 1),
+    "a_space_added": lambda text: text.replace("set -euo pipefail", "set -euo  pipefail", 1),
+}
+
+
+@pytest.mark.parametrize("mode", ["dry", "deploy"])
+@pytest.mark.parametrize("change", list(DIFFERENT_SCRIPTS))
+def test_a_script_that_differs_from_the_commits_by_a_byte_is_refused(
+    tmp_path: Path, change: str, mode: str
+) -> None:
+    """N4: a checkout behind on that file updates first: the commit's copy of the script is
+    one byte off the running one; refused before the stream is made."""
+    d = _deploy_root(tmp_path)
+    different = DIFFERENT_SCRIPTS[change](d.script_text)
+    assert different != d.script_text
+    d.project.commit(files={SCRIPT_PATH: different})
+    _refused(d, mode=mode, contains=(SCRIPT_PATH, "differs"))
+    assert d.script.read_text() == d.script_text
+    assert d.curl_calls() == []  # no later step was reached
+
+
+@pytest.mark.parametrize("mode", ["dry", "deploy"])
+def test_a_commit_without_the_script_is_refused(tmp_path: Path, mode: str) -> None:
+    d = _deploy_root(tmp_path)
+    d.project.commit(remove=[SCRIPT_PATH])
+    _refused(d, mode=mode, contains=(SCRIPT_PATH,))
+
+
+# --- N5: the caller's environment ----------------------------------------------------------------
+
+
+def _other_repository(tmp_path: Path) -> Path:
+    other = tmp_path / "other"
+    other.mkdir()
+    _write(other, "file.txt", "other\n")
+    _git("-C", str(other), "init", "-q")
+    _git("-C", str(other), "add", "file.txt")
+    _git("-C", str(other), "-c", "commit.gpgsign=false", "commit", "-q", "-m", "other")
+    return other
+
+
+def _hostile(tmp_path: Path) -> dict[str, dict[str, str]]:
+    other = _other_repository(tmp_path)
+    home = tmp_path / "home"
+    home.mkdir()
+    (home / ".gitconfig").write_text(
+        '[url "file:///nonexistent-rewrite/"]\n\tinsteadOf = file://\n'
+        "[credential]\n\thelper = !echo password=SECRET-GITCONFIG\n"
+        "[core]\n\taskPass = /nonexistent/askpass\n",
+        encoding="utf-8",
+    )
+    (home / ".curlrc").write_text('header = "Authorization: Bearer SECRET-CURLRC"\n', "utf-8")
+    proxy = "http://proxy.invalid:3128"
+    return {
+        "git_dir_other": {"GIT_DIR": f"{other}/.git"},
+        "git_dir_missing": {"GIT_DIR": f"{other}/missing"},
+        "work_tree_and_index": {"GIT_WORK_TREE": str(other), "GIT_INDEX_FILE": f"{other}/.git/x"},
+        "alternates": {"GIT_ALTERNATE_OBJECT_DIRECTORIES": f"{other}/.git/objects:/nonexistent"},
+        "object_directory": {"GIT_OBJECT_DIRECTORY": f"{other}/missing"},
+        "askpass": {"GIT_ASKPASS": "/nonexistent/askpass", "SSH_ASKPASS": "/nonexistent/ssh-ask"},
+        "exec_path": {"GIT_EXEC_PATH": "/nonexistent/exec-path"},
+        "ssl": {"GIT_SSL_NO_VERIFY": "true", "GIT_SSL_CAINFO": "/nonexistent/ca.pem"},
+        "trace": {"GIT_TRACE_CURL": "1", "GIT_TRACE": "1", "GIT_CURL_VERBOSE": "1"},
+        "template_dir": {"GIT_TEMPLATE_DIR": "/nonexistent/templates"},
+        "config_parameters": {
+            "GIT_CONFIG_PARAMETERS": "'url.file:///nonexistent-rewrite/.insteadof'='file://'"
+        },
+        "config_count": {
+            "GIT_CONFIG_COUNT": "1",
+            "GIT_CONFIG_KEY_0": "url.file:///nonexistent-rewrite/.insteadOf",
+            "GIT_CONFIG_VALUE_0": "file://",
+        },
+        "config_global": {"GIT_CONFIG_GLOBAL": f"{home}/.gitconfig", "GIT_CONFIG_NOSYSTEM": "0"},
+        "namespace_and_replace": {"GIT_NAMESPACE": "other", "GIT_REPLACE_REF_BASE": "refs/x/"},
+        "tokens": {"GH_TOKEN": "SECRET-GH-TOKEN", "GITHUB_TOKEN": "SECRET-GITHUB-TOKEN"},
+        "curl_home": {"CURL_HOME": str(home)},
+        "proxy": {
+            "HTTPS_PROXY": proxy, "https_proxy": proxy, "HTTP_PROXY": proxy, "ALL_PROXY": proxy,
+            "http_proxy": proxy, "all_proxy": proxy, "NO_PROXY": "",
+        },
+        "home_with_configs": {"HOME": str(home), "XDG_CONFIG_HOME": str(home)},
+    }  # fmt: skip
+
+
+HOSTILE_CASES = [
+    "git_dir_other", "git_dir_missing", "work_tree_and_index", "alternates", "object_directory",
+    "askpass", "exec_path", "ssl", "trace", "template_dir", "config_parameters", "config_count",
+    "config_global", "namespace_and_replace", "tokens", "curl_home", "proxy", "home_with_configs",
+]  # fmt: skip
+
+
+@pytest.mark.parametrize("mode", ["dry", "deploy"])
+@pytest.mark.parametrize("case", HOSTILE_CASES)
+def test_the_calling_environment_reaches_neither_git_nor_curl(
+    tmp_path: Path, case: str, mode: str
+) -> None:
+    """N5: the caller's git variables, tokens, a proxy, a ``HOME`` with a ``.gitconfig``
+    (``insteadOf``, a credential helper) and a ``.curlrc`` (a header): ``git`` and ``curl`` see
+    only their lists and settings — no token or header goes out — and the run is as without."""
+    d = _deploy_root(tmp_path)
+    env = _hostile(tmp_path)[case]
+    result = (_dry if mode == "dry" else _deploy)(d, env=env)
+    _assert_the_stream(d, result, mode)
+    record = _record(result.stdout)
+    assert (record["COMMIT"], record["TREE"]) == (d.project.head(), d.project.tree())
+    run_path = f"{d.base / 'bin'}{os.pathsep}{os.environ['PATH']}"
+    _assert_calls_are_as_listed(d, path=run_path)
+    seen = json.dumps([call._asdict() for call in d.git_calls() + d.curl_calls()])
+    seen += result.stdout + result.stderr
+    if mode == "deploy":
+        seen += (d.instance / "deployed.txt").read_text()
+    for secret in ("SECRET", "proxy.invalid", "nonexistent-rewrite", "nonexistent/askpass"):
+        assert secret not in seen, secret
+
+
+def test_every_hostile_case_is_tried(tmp_path: Path) -> None:
+    assert sorted(_hostile(tmp_path)) == sorted(HOSTILE_CASES)
+
+
+# --- N6: the run's folder in .tmp/ ---------------------------------------------------------------
+
+
+@pytest.mark.parametrize("mode", ["dry", "deploy"])
+@pytest.mark.parametrize("case", ["a_file", "a_link", "a_dangling_link", "not_writable"])
+def test_a_tmp_that_cannot_hold_the_folder_is_refused_before_github(
+    tmp_path: Path, case: str, mode: str
+) -> None:
+    """N6: ``.tmp`` a file, a link (even to a folder that exists) or not writable: refused
+    before any git or curl call, naming ``.tmp``; what is there is left as it was."""
+    d = _deploy_root(tmp_path)
+    elsewhere = tmp_path / "elsewhere"
+    locked = False
+    if case == "a_file":
+        d.tmp.write_text("a file, not a folder\n", encoding="utf-8")
+    elif case == "a_link":
+        elsewhere.mkdir()
+        d.tmp.symlink_to(elsewhere, target_is_directory=True)
+    elif case == "a_dangling_link":
+        d.tmp.symlink_to(elsewhere, target_is_directory=True)
+    else:
+        _needs_permissions()
+        d.tmp.mkdir()
+        d.tmp.chmod(0o555)
+        locked = True
+    try:
+        _refused(d, mode=mode, contains=(".tmp",), tmp=False)
+    finally:
+        if locked:
+            d.tmp.chmod(0o755)
+    assert d.network_calls() == 0
+    if case == "a_file":
+        assert d.tmp.read_text(encoding="utf-8") == "a file, not a folder\n"
+    elif case == "a_link":
+        assert os.readlink(d.tmp) == str(elsewhere)
+        assert list(elsewhere.iterdir()) == []
+    elif case == "a_dangling_link":
+        assert os.readlink(d.tmp) == str(elsewhere)
+        assert not elsewhere.exists()
+    else:
+        assert list(d.tmp.iterdir()) == []
+
+
+def _wait_for(path: Path, seconds: float = 30) -> None:
+    deadline = time.monotonic() + seconds
+    while not path.exists() and time.monotonic() < deadline:
+        time.sleep(0.05)
+    assert path.exists(), f"{path} did not come"
+
+
+@pytest.mark.parametrize("mode", ["dry", "deploy"])
+@pytest.mark.parametrize(
+    ("sent", "code"),
+    [(signal.SIGTERM, 143), (signal.SIGINT, 130), (signal.SIGHUP, 129)],
+    ids=["TERM", "INT", "HUP"],
+)
+def test_a_signal_during_the_clone_stops_it_and_removes_the_folder(
+    tmp_path: Path, sent: signal.Signals, code: int, mode: str
+) -> None:
+    """N6: ``TERM``, ``INT`` or ``HUP`` while the clone runs (the stand-in ``git`` sleeps and
+    leaves half a folder): the script kills it, removes its folder and exits 143, 130 or 129; the
+    host is not contacted and the instance is as it was."""
+    d = _deploy_root(tmp_path)
+    d.behave("clone", "sleep 60")
+    before = _snapshot(d.instance)
+    arguments = ["--dry-run"] if mode == "dry" else ["--ha", HA_VERSION]
+    process = subprocess.Popen(
+        ["bash", str(d.script), *arguments],
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+        env=_run_env(d, None, None),
+        start_new_session=True,
+    )
+    try:
+        _wait_for(d.standin / "behave/clone.started")
+        assert [p.name for p in d.tmp.glob("deploy.*")], (
+            "the run's folder is there during the clone"
+        )
+        process.send_signal(sent)
+        stdout, stderr = process.communicate(timeout=30)
+    finally:
+        if process.poll() is None:
+            os.killpg(process.pid, signal.SIGKILL)
+            process.communicate()
+    d.check_mark()
+    assert process.returncode == code, (process.returncode, stdout, stderr)
+    assert _tmp_entries(d) == []
+    assert d.ssh_calls() == []
+    assert not d.log.exists()
+    assert _snapshot(d.instance) == before
+    assert "Record:" not in stdout
+    assert d.curl_calls() == []
+
+
+@pytest.mark.parametrize("mode", ["dry", "deploy"])
+def test_a_folder_left_by_another_run_is_left_alone_and_named(tmp_path: Path, mode: str) -> None:
+    """N6: a ``deploy.*`` folder already in ``.tmp`` (another deploy, or one killed) is not
+    touched, and one line on standard error that begins ``Left alone:`` names it; the deploy goes
+    on."""
+    d = _deploy_root(tmp_path)
+    for name in ("deploy.OLD111", "deploy.OLD222"):
+        _write(d.tmp / name, "file.txt", f"an earlier run {name}\n")
+    result = (_dry if mode == "dry" else _deploy)(d)
+    _assert_the_stream(d, result, mode)
+    lines = result.stderr.splitlines()
+    assert len(lines) == 1, result.stderr
+    assert lines[0].startswith("Left alone:")
+    assert "deploy.OLD111" in lines[0]
+    assert "deploy.OLD222" in lines[0]
+    assert _tmp_entries(d) == ["deploy.OLD111", "deploy.OLD222"]
+    for name in ("deploy.OLD111", "deploy.OLD222"):
+        assert (d.tmp / name / "file.txt").read_text() == f"an earlier run {name}\n"
+
+
+def test_two_deploys_at_once_to_two_instances_keep_their_own_folder_and_record(
+    tmp_path: Path,
+) -> None:
+    """N6: two runs from one root at once, to two stand-in instances: each has a folder of its
+    own while both are cloning, each instance gets its own record, and nothing is left."""
+    d = _deploy_root(tmp_path)
+    second = d.add_instance(2)
+    d.behave("clone", "delay 3")
+    runs = [
+        subprocess.Popen(
+            ["bash", str(d.script), "--ha", HA_VERSION, *extra],
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+            env=_run_env(d, None, None),
+            start_new_session=True,
+        )
+        for extra in ([], ["--instance", "2"])
+    ]
+    seen_together = False
+    try:
+        deadline = time.monotonic() + 30
+        while time.monotonic() < deadline and all(run.poll() is None for run in runs):
+            if len(list(d.tmp.glob("deploy.*"))) == 2:
+                seen_together = True
+                break
+            time.sleep(0.05)
+        outputs = [run.communicate(timeout=60) for run in runs]
+    finally:
+        for run in runs:
+            if run.poll() is None:
+                os.killpg(run.pid, signal.SIGKILL)
+                run.communicate()
+    d.check_mark()
+    assert seen_together, "the two runs never held a folder each at the same time"
+    for run, (stdout, stderr) in zip(runs, outputs, strict=True):
+        assert run.returncode == 0, stderr
+        assert stdout.count("Record:") == 1
+    first_kept, second_kept = _kept(d.instance), _kept(second)
+    assert first_kept["COMMIT"] == second_kept["COMMIT"] == d.project.head()
+    assert _env(d.instance)["HA_CONTAINER"] == "ha-test"
+    assert _env(second)["HA_CONTAINER"] == "ha-test-2"
+    assert _instance_files(d.instance) == _expected_stream(d)
+    assert _instance_files(second) == _expected_stream(d)
+    assert _tmp_entries(d) == []
+
+
+# --- N7: a vendor/ link that is missing, before git runs -----------------------------------------
+
+
+@pytest.mark.parametrize("mode", ["dry", "deploy"])
+@pytest.mark.parametrize("name", COMPONENT_NAMES)
+@pytest.mark.parametrize("case", ["link_missing", "link_dangling", "link_to_a_file"])
+def test_a_vendor_link_that_leads_nowhere_stops_the_run_before_git(
+    tmp_path: Path, case: str, name: str, mode: str
+) -> None:
+    """N7: without ``--own-vt``, ``vendor/custom_components/<name>`` must be a folder: a link
+    missing, left dangling or pointing at a file is a local stop (1) before any git or curl
+    call; nothing is sent."""
+    d = _deploy_root(tmp_path)
+    link = d.root / "vendor/custom_components" / name
+    target = (link.parent / os.readlink(link)).resolve()
+    if case == "link_missing":
+        link.unlink()
+    elif case == "link_dangling":
+        shutil.rmtree(target)
+    else:
+        shutil.rmtree(target)
+        target.write_text("not a folder\n", encoding="utf-8")
+    before = _snapshot(d.instance)
+    result = (_dry if mode == "dry" else _deploy)(d)
+    assert result.returncode == 1, (result.stdout, result.stderr)
+    assert "vendor" in result.stderr
+    assert d.network_calls() == 0
+    assert d.ssh_calls() == []
+    assert _snapshot(d.instance) == before
+    assert _tmp_entries(d) == []
+    assert not d.log.exists()
+
+
+@pytest.mark.parametrize("mode", ["dry", "deploy"])
+def test_own_vt_needs_no_vendor_links_at_all(tmp_path: Path, mode: str) -> None:
+    """The other side of N7: with ``--own-vt`` nothing of ``vendor/`` is looked at."""
+    d = _deploy_root(tmp_path, vendor=False)
+    for name in COMPONENT_NAMES:
+        own = d.instance / "config/custom_components" / name
+        own.mkdir(parents=True)
+        (own / "manifest.json").write_text("{}", encoding="utf-8")
+    (d.instance / "compose.yaml").write_text(OLD_COMPOSE, encoding="utf-8")
+    result = (_dry if mode == "dry" else _go)(d, "--own-vt")
+    assert result.returncode == 0, result.stderr
+
+
+# --- N8: no test reaches a real address ----------------------------------------------------------
+
+_RUNNERS = {
+    "run", "Popen", "check_call", "check_output", "call", "getoutput", "getstatusoutput", "system",
+    "execv", "execve", "execvp", "spawnv", "_go", "_dry", "_deploy", "_run",
+}  # fmt: skip
+
+
+def runs_of_the_real_script(source: str) -> list[int]:
+    """The line numbers where a test runs the real ``scripts/deploy_test.sh`` itself: a call that
+    starts a process (``subprocess.run`` ..., or this module's run helpers) with the module's
+    ``SCRIPT`` or the file's own name among its arguments. Reading it as text is not a run."""
+    import ast
+
+    found: list[int] = []
+    tree = ast.parse(source)
+    # ``SCRIPT`` is this script where a file does not say otherwise (another file's ``SCRIPT``
+    # may name another script): where it assigns the name, the value must hold the file's name.
+    assigned = [
+        node
+        for node in ast.walk(tree)
+        if isinstance(node, ast.Assign)
+        and any(isinstance(target, ast.Name) and target.id == "SCRIPT" for target in node.targets)
+    ]
+    script_is_ours = not assigned or any(
+        isinstance(part, ast.Constant) and "deploy_test.sh" in str(part.value)
+        for node in assigned
+        for part in ast.walk(node.value)
+    )
+    for node in ast.walk(tree):
+        if not isinstance(node, ast.Call):
+            continue
+        func = node.func
+        name = func.attr if isinstance(func, ast.Attribute) else getattr(func, "id", "")
+        if name not in _RUNNERS:
+            continue
+        for part in ast.walk(node):
+            named = script_is_ours and isinstance(part, ast.Name) and part.id == "SCRIPT"
+            written = isinstance(part, ast.Constant) and "deploy_test.sh" in str(part.value)
+            if named or written:
+                found.append(node.lineno)
+                break
+    return found
+
+
+def test_no_test_runs_the_real_script_itself() -> None:
+    """N8: a scan of ``tests/`` for a run (``bash``, ``subprocess``, a run helper) of
+    ``scripts/deploy_test.sh`` itself: only copies with the stand-ins' addresses are run."""
+    found = {}
+    for path in sorted((ROOT / "tests").rglob("*.py")):
+        lines = runs_of_the_real_script(path.read_text(encoding="utf-8"))
+        if lines:
+            found[str(path.relative_to(ROOT))] = lines
+    assert found == {}
+
+
+@pytest.mark.parametrize(
+    "source",
+    [
+        'subprocess.run(["bash", str(SCRIPT), "--dry-run"])',
+        'subprocess.run(["bash", str(ROOT / "scripts/deploy_test.sh")])',
+        "subprocess.Popen([str(SCRIPT)])",
+        'result = _go(d, "--dry-run", script=SCRIPT)',
+        'subprocess.check_output(f"bash {SCRIPT} --dry-run", shell=True)',
+        'os.system("scripts/deploy_test.sh --dry-run")',
+    ],
+)
+def test_the_scan_finds_a_run_of_the_real_script(source: str) -> None:
+    assert runs_of_the_real_script(source) == [1]
+
+
+@pytest.mark.parametrize(
+    "source",
+    [
+        'text = SCRIPT.read_text(encoding="utf-8")',
+        'subprocess.run(["bash", str(d.script), "--dry-run"])',
+        '_write(root, "scripts/deploy_test.sh", text)',
+        "words = _words(SCRIPT.read_text())",
+    ],
+)
+def test_the_scan_leaves_a_copy_and_a_read_alone(source: str) -> None:
+    assert runs_of_the_real_script(source) == []
+
+
+def test_no_run_so_far_left_the_mark() -> None:
+    """N8: every stand-in of every run made in this process so far is without the mark (the
+    module's fixture checks the same once more at the end)."""
+    for base in _BASES:
+        assert not (base / "standin/mark").exists(), base
+
+
+# --- A replaced commit is not followed -----------------------------------------------------------
+
+
+@pytest.mark.parametrize("mode", ["dry", "deploy"])
+def test_a_replaced_head_commit_in_the_clone_is_not_followed(tmp_path: Path, mode: str) -> None:
+    """After the clone, a replacement for the head commit points at a commit with an empty
+    tree (the stand-in ``git`` makes it): the record names the head's real commit and that
+    commit's real tree, and the stream is the real files — never the other one's."""
+    d = _deploy_root(tmp_path)
+    d.behave("after-clone-replace", "yes\n")
+    empty_tree = "4b825dc642cb6eb9a060e54bf8d69288fbee4904"
+    assert d.project.tree() != empty_tree
+    result = (_dry if mode == "dry" else _deploy)(d)
+    _assert_the_stream(d, result, mode)
+    record = _record(result.stdout)
+    assert (record["COMMIT"], record["TREE"]) == (d.project.head(), d.project.tree())
+    if mode == "deploy":
+        assert empty_tree not in (d.instance / "deployed.txt").read_text(encoding="utf-8")
+    assert _tmp_entries(d) == []
