@@ -1282,6 +1282,30 @@ describe("W45: the drawing once the rooms stop calling", () => {
       }
     });
 
+    it("row 4: a room in its grace period (Calling for heat 1, both lists empty, the room in unknown_zones): the headers move, 'burning · heating'", () => {
+      const grace: W45 = {
+        ...NONE,
+        calling: { state: "1", circuits: [], zones: [] },
+        controlAttributes: { unknown_zones: ["climate.a"] },
+      };
+      for (const language of ["en", "pl"]) {
+        const v = drawn(grace, VT_TANK, language);
+        const r = reach(v);
+        // The dashes run to the installation's last circuit, as before W45.
+        expect(r.supplyEnd, language).toBeCloseTo(supplyOf(v, "B"));
+        expect(r.supplyEnd, language).toBeCloseTo(r.fullSupply);
+        expect(r.returnStart, language).toBeCloseTo(r.fullReturn);
+        expect(r.supplies, language).toEqual([]);
+        expect(ports(v).right, language).toBe(true);
+        expect(pumpGreen(v), language).toBe(true);
+        expect(v.paths.red, language).not.toBe("");
+        expect(allText(v), language).not.toMatch(NEVER);
+      }
+      expect(boilerWords(drawn(grace))).toBe("burning · heating");
+      expect(boilerWords(drawn(grace, VT_TANK, "pl"))).toBe(localize("pl", "schematic.burning_heating"));
+      expect(boilerWords(drawn(grace))).not.toBe(BURNING_NO_CALL);
+    });
+
     it("row 5: no room known, or Monitoring only: as row 4", () => {
       const monitoring = withHelper({ ...TANK, entities: { boiler_called: ENTITIES.boiler_called, signal_problems: ENTITIES.signal_problems } });
       for (const [name, v] of [
