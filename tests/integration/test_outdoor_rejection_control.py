@@ -670,8 +670,9 @@ async def test_a_control_store_from_before_this_change_starts_as_today(
         {"sensor": "x", "weather": "y", "stuck_value": True, "stuck_since": 1.0},
         {"sensor": "x", "weather": "y", "stuck_value": math.nan, "stuck_since": 1.0},
         {"sensor": "x", "weather": "y", "stuck_value": math.inf, "stuck_since": 1.0},
-        {"sensor": "x", "weather": "y", "stuck_value": 10.0, "stuck_since": math.nan},
-        {"sensor": "x", "weather": "y", "stuck_value": 10.0},  # a value without its time
+        # W40, the code's critique: a stuck value whose time is missing, text, NaN or infinite is
+        # kept, counted from now (test_a_stuck_value_whose_time_cannot_be_read_is_kept_from_now)
+        {"sensor": "x", "weather": "y", "stuck_value": None, "stuck_since": 1.0},
         {"sensor": "x", "weather": "y", "stuck_since": 1.0},  # a time without its value
         {"sensor": "x", "weather": "y", "warm_since": "yesterday"},
         {"sensor": "x", "weather": "y", "warm_since": math.inf},
@@ -883,13 +884,26 @@ async def test_the_same_temperature_in_another_unit_is_no_change(
         (True, 10.0, "0.0", False),
         # The same 0.0 on another path is a real reading, 10 K from the stuck value: it ends.
         (False, 10.0, "0.0", True),
-        # Right after a reading within 2 K of 0 a gateway's 0.0 is a real reading too
-        # (``GatewayOutdoor``): 0.3 K from a stuck 0.3 °C, it ends the finding.
-        (True, 0.3, "0.0", True),
+        # W40, the code's critique ("a gateway's 0 is no evidence"): near 0 °C the gateway's zero
+        # rule takes an exact 0.0 for a real reading (``GatewayOutdoor``), but a reading of
+        # exactly 0.0 on a gateway path neither ends the stuck kind nor counts as a move away
+        # from the stuck value: stuck at 0.3 °C and at 1.5 °C, the finding is kept.
+        (True, 0.3, "0.0", False),
+        (True, 1.5, "0.0", False),
+        # The same 0.0 on another path is a real reading, 0.3 and 1.5 K from the stuck value.
         (False, 0.3, "0.0", True),
+        (False, 1.5, "0.0", True),
         (False, 0.3, "0.25", False),  # 0.05 K from the stuck value, under the band: kept
     ],
-    ids=["gateway_reset", "other_path", "gateway_near_zero", "other_near_zero", "inside_band"],
+    ids=[
+        "gateway_reset",
+        "other_path",
+        "gateway_near_zero",
+        "gateway_1_5_near_zero",
+        "other_near_zero",
+        "other_1_5_zero",
+        "inside_band",
+    ],
 )
 async def test_the_gateways_zero_is_no_reading_where_it_is_a_reset(
     rig: Rig,

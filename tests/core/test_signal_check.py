@@ -1213,7 +1213,10 @@ def test_a_kept_stuck_sensor_is_never_the_curves(
         (-9.0, -2.0, -9.0),  # colder than the weather now: used, as today (decision 12)
         (-2.0, -2.0, -2.0),  # the same: not the warmer one
         (4.0, -2.0, None),  # warmer now: the weather
-        (-9.0, None, None),  # no weather reading: the warm kind never carries the curve
+        # No weather reading: the pure function still never gives the warm kind the curve. W40's
+        # critique puts the colder-of-the-stand-in-and-the-sensor rule beside it, in control,
+        # where the stand-in is (tests/integration/test_outdoor_rejection_rules.py).
+        (-9.0, None, None),
         (None, -2.0, None),
     ],
 )
@@ -1281,15 +1284,15 @@ def test_a_time_later_than_now_counts_from_now() -> None:
         [("stuck_value", 25.0), ("stuck_since", 1.0)],  # pairs, not a mapping
         {"stuck_value": "25", "stuck_since": 1.0},
         {"stuck_value": True, "stuck_since": 1.0},  # a truth value is no number
-        {"stuck_value": 25.0, "stuck_since": True},
         {"stuck_value": [25.0], "stuck_since": 1.0},
+        {"stuck_value": None, "stuck_since": 1.0},
         {"stuck_value": float("nan"), "stuck_since": 1.0},
         {"stuck_value": float("inf"), "stuck_since": 1.0},
         {"stuck_value": float("-inf"), "stuck_since": 1.0},
-        {"stuck_value": 25.0, "stuck_since": float("nan")},
-        {"stuck_value": 25.0, "stuck_since": float("inf")},
-        {"stuck_value": 25.0},  # a value without its time
-        {"stuck_since": 1.0},  # a time without its value
+        # W40, the critique: a value without its time is kept, counted from now (below); the
+        # time without its value is no evidence of anything.
+        {"stuck_since": 1.0},
+        {"stuck_since": 1.0, "warm_since": 2.0},
         {"warm_since": "now"},
         {"warm_since": True},
         {"warm_since": float("nan")},
@@ -1302,6 +1305,39 @@ def test_a_time_later_than_now_counts_from_now() -> None:
 )
 def test_an_unreadable_stored_rejection_raises(raw: object) -> None:
     """The caller logs and goes on with ``NOT_REJECTED``: the first analysis judges again."""
+    with pytest.raises(ValueError, match=r"."):
+        rejection_from_stored(raw, 1000.0)
+
+
+@pytest.mark.parametrize(
+    "time",
+    ["missing", "yesterday", "", float("nan"), float("inf"), float("-inf"), None, [1.0]],
+    ids=str,
+)
+def test_a_stuck_value_whose_time_cannot_be_read_is_kept_from_now(time: object) -> None:
+    """W40, the third rule added after the code's critique: a broken time is no evidence that the
+    sensor is good — the stuck value is kept, counted from now, never dropped. The warm kind's
+    own time is read as it was."""
+    raw: dict[str, object] = {"stuck_value": 25.0}
+    if time != "missing":
+        raw["stuck_since"] = time
+    read = rejection_from_stored(raw, 1000.0)
+    assert read == OutdoorRejection(stuck_value=25.0, stuck_since=1000.0)
+    assert read.stuck
+    both = rejection_from_stored({**raw, "warm_since": 600.0}, 1000.0)
+    assert both == OutdoorRejection(stuck_value=25.0, stuck_since=1000.0, warm_since=600.0)
+
+
+@pytest.mark.parametrize("value", ["25", None, float("nan"), float("inf"), float("-inf"), [25.0]])
+@pytest.mark.parametrize("time", [1.0, "missing", float("nan")], ids=str)
+def test_a_stuck_value_that_cannot_be_read_is_dropped_whatever_its_time(
+    value: object, time: object
+) -> None:
+    """The stuck value itself is the evidence: where it is a string, NaN, infinite or none, the
+    caller drops the record and the first analysis judges again — also where its time is bad."""
+    raw: dict[str, object] = {"stuck_value": value}
+    if time != "missing":
+        raw["stuck_since"] = time
     with pytest.raises(ValueError, match=r"."):
         rejection_from_stored(raw, 1000.0)
 
