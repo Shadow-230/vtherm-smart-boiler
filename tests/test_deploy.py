@@ -1472,4 +1472,1116 @@ def test_a_deploy_root_is_what_the_interface_says_it_needs_locally(tmp_path: Pat
     assert not (own.root / "vendor").exists()
 
 
-# --- STAGE 2 ---
+# --- The dry run, the arguments and the local checks (P3; adapted from before W39) --------------
+
+
+def _local_root(tmp_path: Path, test_ha_dir: str, extra: str = "") -> Deploy:
+    """A deploy root with a ``local.env`` naming an unreachable host and the given directory
+    (``extra``: more lines of it), and no key — so a run that got past the directory check
+    would still stop at the missing key before any connection."""
+    return _deploy_root(tmp_path, test_ha_dir=test_ha_dir, extra_env=extra, key=False)
+
+
+def test_the_dry_run_lists_files_and_connects_nowhere(tmp_path: Path) -> None:
+    """P3: the dry run's list of what would go, from the commit and the local ``vendor/``
+    links; the stand-in host is never called and nothing of the run is left."""
+    d = _deploy_root(tmp_path)
+    result = _dry(d)
+    assert result.returncode == 0, result.stderr
+    assert d.ssh_calls() == []
+    assert result.stderr == ""
+    assert result.stdout.splitlines()[0] == "Would deploy to the test HA named in devenv/local.env:"
+    entries = _listing(result.stdout)
+    for expected in (
+        "compose.yaml",
+        "compose.vendored.yaml",
+        "config/configuration.yaml",
+        "custom_components/vtherm_smart_boiler/manifest.json",
+        "custom_components/versatile_thermostat/manifest.json",
+        "custom_components/vtherm_smartpi/manifest.json",
+        "custom_components/boiler_sim/manifest.json",
+        "custom_components/boiler_sim/plant.py",
+        "custom_components/opentherm_gw/manifest.json",
+        "custom_components/opentherm_gw/translations/en.json",
+        "custom_components/j4_faults/manifest.json",
+    ):
+        assert expected in entries, expected
+    assert "l" not in {kind for kind, _size in entries.values()}, "links in the archive"
+    assert not [name for name in entries if "__pycache__" in name or name.endswith(".pyc")]
+    assert not [name for name in entries if name.startswith(("sim/", "vendor/", "plugin/"))]
+    assert _tmp_entries(d) == []
+
+
+def test_the_dry_run_reads_no_private_file(tmp_path: Path) -> None:
+    """P-107, P3: the dry run lists what would go, and reads nothing private — a
+    ``devenv/local.env`` that fails when sourced does not stop it, and no host from it is
+    printed; there is no key either."""
+    d = _deploy_root(
+        tmp_path,
+        key=False,
+        local_env="TEST_HA_HOST=leaked.example\necho POISONED >&2\nexit 42\n",
+    )
+    result = _dry(d)
+    assert result.returncode == 0, result.stderr
+    assert "POISONED" not in result.stderr
+    assert "leaked.example" not in result.stdout + result.stderr
+    assert result.stdout.splitlines()[0] == "Would deploy to the test HA named in devenv/local.env:"
+    assert d.ssh_calls() == []
+
+
+def test_an_unknown_argument_is_refused(tmp_path: Path) -> None:
+    """PB-90: a run from a root with no ``devenv/local.env`` content and no key, with stand-in
+    ssh, scp, rsync and sftp that leave a mark — so a regression in the argument check could
+    never reach the test HA from a plain test run — and no ``git`` or ``curl`` call either."""
+    d = _local_root(tmp_path, "/srv/test-ha")
+    result = _go(d, "--now")
+    assert result.returncode == 2
+    assert "usage" in result.stderr
+    assert d.ssh_calls() == []
+    assert d.network_calls() == 0
+
+
+def test_ssh_reads_no_configuration_but_its_own() -> None:
+    """T7: ~/.ssh/config or /etc/ssh/ssh_config could send the deploy elsewhere (a Host alias, a
+    ProxyJump) or reuse a connection; only devenv/local.env says where it goes."""
+    script = SCRIPT.read_text(encoding="utf-8")
+    for option in (
+        "-F /dev/null",
+        "IdentitiesOnly=yes",
+        "BatchMode=yes",
+        "ControlMaster=no",
+        "ControlPath=none",
+        "GlobalKnownHostsFile=/dev/null",
+    ):
+        assert option in script, option
+    assert "unset TEST_HA_HOST" in script  # nothing from the calling environment
+
+
+def test_the_stub_goes_only_where_compose_mounts_it() -> None:
+    """P-37: the test-only gateway stub is packed and mounted for the test Home Assistant, as
+    every other integration under test, and the script names it among those it replaces."""
+    compose = (ROOT / "devenv/compose.yaml").read_text(encoding="utf-8")
+    assert "./custom_components/opentherm_gw:/config/custom_components/opentherm_gw:ro" in compose
+    script = SCRIPT.read_text(encoding="utf-8")
+    assert "boiler_sim opentherm_gw j4_faults)" in script
+    assert "sim/custom_components/opentherm_gw" in script
+    assert "./custom_components/j4_faults:/config/custom_components/j4_faults:ro" in compose
+
+
+@pytest.mark.parametrize(
+    "test_ha_dir",
+    ["/opt/", "/opt/..", "/opt/./", "//etc", "/opt/./ha", "/srv/ha/", "/opt/../etc", "/opt/h a"],
+)
+def test_a_directory_that_only_looks_deeper_is_refused(tmp_path: Path, test_ha_dir: str) -> None:
+    """PB-87: "/opt/.." is "/", "//etc" is "/etc"; such a TEST_HA_DIR, a trailing slash and an
+    unusual character are refused before anything else happens — before any git or curl call."""
+    d = _local_root(tmp_path, test_ha_dir)
+    result = _go(d)
+    assert result.returncode == 1
+    assert "TEST_HA_DIR must be" in result.stderr
+    assert d.network_calls() == 0
+    assert d.ssh_calls() == []
+
+
+def test_a_plain_directory_passes_the_check(tmp_path: Path) -> None:
+    """The check refuses only what it should: a plain path goes on, and stops at the missing
+    key (the root has none), so nothing connects."""
+    d = _local_root(tmp_path, "/srv/test-ha")
+    result = _go(d)
+    assert result.returncode == 1
+    assert "id_ed25519 is missing" in result.stderr
+    assert d.network_calls() == 0
+    assert d.ssh_calls() == []
+
+
+def test_the_host_must_show_the_test_marker_before_anything_changes() -> None:
+    """PB-87: on the host, the marker the user creates at J2 is checked before anything is
+    unpacked, replaced or restarted, and a missing directory is not created."""
+    script = SCRIPT.read_text(encoding="utf-8")
+    remote = script[script.index('pack | "${SSH[@]}"') :]
+    marker = remote.index("if [ ! -f '$MARKER' ]")
+    assert "MARKER=.vtherm-smart-boiler-test-ha" in script
+    for change in ("rm -rf", "tar -x", "mv ", "> .env", "docker compose"):
+        assert remote.index(change) > marker, change
+    assert "mkdir -p '$TEST_HA_DIR'" not in script
+
+
+@pytest.mark.parametrize(
+    "arguments",
+    [["--instance", "9"], ["--instance", "0"], ["--instance"], ["--instance", "2x"]],
+)
+def test_an_unknown_instance_is_refused(tmp_path: Path, arguments: list[str]) -> None:
+    """Test instances 1 to 8 exist: anything else is refused before anything is read."""
+    d = _local_root(tmp_path, "/srv/test-ha")
+    result = _go(d, *arguments)
+    assert result.returncode == 2
+    assert "usage" in result.stderr
+    assert d.network_calls() == 0
+
+
+@pytest.mark.parametrize(
+    ("instance", "extra", "message"),
+    [
+        ("2", "", "TEST_HA_DIR_2 is empty"),
+        ("4", "TEST_HA_DIR_2=/srv/test-ha-2\n", "TEST_HA_DIR_4 is empty"),
+        ("2", "TEST_HA_DIR_2=/srv/test-ha\n", "TEST_HA_DIR_2 must not be TEST_HA_DIR"),
+        ("2", "TEST_HA_DIR_2=/srv/test-ha/\n", "TEST_HA_DIR_2 must not be TEST_HA_DIR"),
+        (
+            "3",
+            "TEST_HA_DIR_2=/srv/test-ha-2\nTEST_HA_DIR_3=/srv/test-ha-2\n",
+            "TEST_HA_DIR_3 must not be TEST_HA_DIR_2",
+        ),
+        ("1", "TEST_HA_DIR_4=/srv/test-ha\n", "TEST_HA_DIR must not be TEST_HA_DIR_4"),
+        ("5", "TEST_HA_DIR_5=/srv/test-ha/\n", "TEST_HA_DIR_5 must not be TEST_HA_DIR"),
+        (
+            "8",
+            "TEST_HA_DIR_8=/srv/test-ha-8\nTEST_HA_DIR_6=/srv/test-ha-8\n",
+            "TEST_HA_DIR_8 must not be TEST_HA_DIR_6",
+        ),
+        ("2", "TEST_HA_DIR_2=/srv/..\n", "TEST_HA_DIR must be"),
+        ("3", "TEST_HA_DIR_3=/srv/test-ha-3\n", "id_ed25519 is missing"),
+    ],
+    ids=[
+        "missing",
+        "missing_4",
+        "same_as_first",
+        "same_with_slash",
+        "same_as_second",
+        "first_same_as_fourth",
+        "fifth_same_as_first",
+        "eighth_same_as_sixth",
+        "looks_deeper",
+        "plain",
+    ],
+)
+def test_each_instance_has_a_directory_of_its_own(
+    tmp_path: Path, instance: str, extra: str, message: str
+) -> None:
+    """No instance deploys into another one's directory, and each directory passes the same
+    check; a plain one goes on and stops at the missing key, so nothing connects."""
+    d = _local_root(tmp_path, "/srv/test-ha", extra)
+    result = _go(d, "--instance", instance)
+    assert result.returncode == 1
+    assert message in result.stderr
+    assert d.network_calls() == 0
+
+
+def test_each_instance_gets_its_own_container_and_port() -> None:
+    """The first instance stays ha-test on 8123; instance N = 2-8 is ha-test-N on 8122 + N. The
+    script writes them into the .env beside compose.yaml, which compose reads for the name and
+    the published port."""
+    compose = (ROOT / "devenv/compose.yaml").read_text(encoding="utf-8")
+    assert "container_name: ${HA_CONTAINER:-ha-test}" in compose
+    assert '"${HA_PORT:-8123}:8123"' in compose
+    script = SCRIPT.read_text(encoding="utf-8")
+    assert "    CONTAINER=ha-test\n    DIR_VAR=TEST_HA_DIR\n" in script
+    assert '    CONTAINER="ha-test-$INSTANCE"\n    DIR_VAR="TEST_HA_DIR_$INSTANCE"\n' in script
+    assert "PORT=$((8122 + INSTANCE))" in script
+    assert "HA_CONTAINER=%s" in script
+    assert "HA_PORT=%s" in script
+
+
+def test_a_chosen_configuration_goes_as_configuration_yaml(tmp_path: Path) -> None:
+    """P2: ``--config starts`` sends the commit's devenv/config/starts.yaml as the instance's
+    configuration.yaml — the size listed is that file's — and nothing else under config/; the dry
+    run connects nowhere."""
+    d = _deploy_root(tmp_path)
+    result = _dry(d, "--instance", "2", "--config", "starts")
+    assert result.returncode == 0, result.stderr
+    assert d.ssh_calls() == []
+    configs = {name: size for name, (_kind, size) in _listing(result.stdout).items()
+               if name.startswith("config/") and name != "config/"}  # fmt: skip
+    assert list(configs) == ["config/configuration.yaml"]
+    assert configs["config/configuration.yaml"] == len(d.project.read("devenv/config/starts.yaml"))
+    assert configs["config/configuration.yaml"] != len(
+        d.project.read("devenv/config/configuration.yaml")
+    )
+
+
+def test_a_configuration_only_the_commit_has_goes_too(tmp_path: Path) -> None:
+    """P2: a configuration that exists in the commit and nowhere in the root — the root holds
+    no ``devenv/config/`` at all — is sent as ``config/configuration.yaml``, in the dry run's
+    list and in a real deploy."""
+    d = _deploy_root(tmp_path)
+    d.project.commit(files={"devenv/config/onlyhere.yaml": "only: here\n"})
+    assert not (d.root / "devenv/config").exists()
+    listed = _listing(_dry(d, "--config", "onlyhere").stdout)
+    assert listed["config/configuration.yaml"][1] == len("only: here\n")
+    result = _deploy(d, "--config", "onlyhere")
+    assert result.returncode == 0, result.stderr
+    assert (d.instance / "config/configuration.yaml").read_text() == "only: here\n"
+    assert sorted(p.name for p in (d.instance / "config").iterdir()) == ["configuration.yaml"]
+
+
+@pytest.mark.parametrize("name", ["../configuration", "Starts", "", "a b", "x.yaml"])
+def test_a_configuration_name_of_a_wrong_form_is_a_usage_error(tmp_path: Path, name: str) -> None:
+    """Only a plain name is taken (lower case, digits, ``_``, ``-``): anything else is a usage
+    error before anything is read or called."""
+    d = _local_root(tmp_path, "/srv/test-ha")
+    result = _dry(d, "--config", name)
+    assert result.returncode == 2
+    assert "usage" in result.stderr
+    assert d.network_calls() == 0
+
+
+@pytest.mark.parametrize("mode", ["dry", "deploy"])
+@pytest.mark.parametrize("where", ["nowhere", "only_in_the_root"])
+def test_a_configuration_the_commit_does_not_have_is_refused(
+    tmp_path: Path, mode: str, where: str
+) -> None:
+    """N3: whether ``--config NAME`` exists is the commit's to say: a name in the right form that
+    is not in it is refused (6) — also where the root has such a file — naming the file."""
+    d = _deploy_root(tmp_path)
+    if where == "only_in_the_root":
+        _write(d.root, "devenv/config/localonly.yaml", "local: only\n")
+    name = "missing" if where == "nowhere" else "localonly"
+    _refused(d, "--config", name, mode=mode, contains=(f"devenv/config/{name}.yaml", "is not in"))
+
+
+def test_the_starts_configuration_is_the_in_process_comparisons_house() -> None:
+    """J4's starts criterion in the test HA runs the house of tests/sim/test_control_loop.py's
+    comparison: the large condensing boiler on its own regulation without a wall thermostat,
+    three radiator zones on switch valves, and a ±3 K daily swing around a mean set per run."""
+    text = (ROOT / "devenv/config/starts.yaml").read_text(encoding="utf-8")
+    for expected in (
+        "boiler: condensing_large",
+        "zones: radiators",
+        "valves: switch",
+        "topology: with_thermostat",
+        "action: boiler_sim.set_outdoor",
+        "input_number.j4_outdoor_mean",
+        "+ 3 * cos(2 * pi * (hour - 15) / 24)",
+    ):
+        assert expected in text, expected
+    assert "wall_thermostat" not in text.split("boiler_sim:")[1].split("input_number:")[0]
+
+
+def test_the_fault_injector_is_never_part_of_the_release() -> None:
+    """J4's fault injector reaches into the plugin: it lives with the simulator, outside the
+    plugin's folder — the only one a release ships — and the test configuration names it."""
+    assert (ROOT / "sim/custom_components/j4_faults/manifest.json").is_file()
+    assert not (ROOT / "custom_components/j4_faults").exists()
+    plugin = (ROOT / "custom_components/vtherm_smart_boiler").rglob("*.py")
+    assert not [p for p in plugin if "j4_faults" in p.read_text(encoding="utf-8")]
+    assert "\nj4_faults:\n" in (ROOT / "devenv/config/configuration.yaml").read_text(
+        encoding="utf-8"
+    )
+    assert "j4_faults" not in (ROOT / "devenv/config/starts.yaml").read_text(encoding="utf-8")
+    for name in ("relay", "entity", "standalone"):
+        text = (ROOT / f"devenv/config/{name}.yaml").read_text(encoding="utf-8")
+        assert "\nj4_faults:\n" in text, name
+
+
+# --- Versions only on the user's word (2026-11-17): --own-vt and --ha, the remote part run here --
+
+
+def test_a_deploy_keeps_the_home_assistant_version_the_instance_runs(tmp_path: Path) -> None:
+    """Versions change only on the user's word: without --ha, an instance deployed before keeps
+    the image its compose.yaml named, then the one its .env keeps; VT and SmartPI as vendored,
+    their compose file in COMPOSE_FILE."""
+    d = _deploy_root(tmp_path)
+    (d.instance / "compose.yaml").write_text(OLD_COMPOSE, encoding="utf-8")
+    result = _go(d)
+    assert result.returncode == 0, result.stderr
+    env = _env(d.instance)
+    assert env["HA_VERSION"] == "2026.9.3"
+    assert env["COMPOSE_FILE"] == "compose.yaml:compose.vendored.yaml"
+    assert (d.instance / "custom_components/versatile_thermostat/manifest.json").is_file()
+    assert "${HA_VERSION:?" in (d.instance / "compose.yaml").read_text(encoding="utf-8")
+    assert d.log.read_text(encoding="utf-8").splitlines() == [
+        "compose up -d",
+        "compose restart homeassistant",
+    ]
+    again = _go(d)
+    assert again.returncode == 0, again.stderr
+    assert _env(d.instance)["HA_VERSION"] == "2026.9.3"  # from its .env now
+
+
+def test_ha_sets_the_version_on_the_users_word(tmp_path: Path) -> None:
+    d = _deploy_root(tmp_path)
+    (d.instance / "compose.yaml").write_text(OLD_COMPOSE, encoding="utf-8")
+    result = _go(d, "--ha", "2026.11.1")
+    assert result.returncode == 0, result.stderr
+    assert _env(d.instance)["HA_VERSION"] == "2026.11.1"
+    kept = _go(d)
+    assert kept.returncode == 0, kept.stderr
+    assert _env(d.instance)["HA_VERSION"] == "2026.11.1"
+
+
+def test_an_unknown_version_stops_the_deploy_before_anything_changes(tmp_path: Path) -> None:
+    """A new instance without --ha: neither a .env nor a compose.yaml to keep a version from —
+    the deploy stops, nothing unpacked, written or started, and nothing of the run is left."""
+    d = _deploy_root(tmp_path)
+    result = _go(d)
+    assert result.returncode == 4
+    assert "--ha VERSION" in result.stderr
+    assert sorted(path.name for path in d.instance.iterdir()) == [".vtherm-smart-boiler-test-ha"]
+    assert not d.log.exists()
+    assert _tmp_entries(d) == []
+
+
+def test_own_vt_sends_neither_vt_nor_smartpi_and_mounts_the_instances_own(
+    tmp_path: Path,
+) -> None:
+    """--own-vt (the user, 2026-11-17): VT and SmartPI are neither sent nor mounted — vendor/
+    is not even needed — and COMPOSE_FILE leaves compose.vendored.yaml out, so the instance runs
+    those installed in its own config/custom_components; the plugin and the simulator go as
+    always."""
+    d = _deploy_root(tmp_path, vendor=False)
+    (d.instance / "compose.yaml").write_text(OLD_COMPOSE, encoding="utf-8")
+    for name in COMPONENT_NAMES:
+        own = d.instance / "config/custom_components" / name
+        own.mkdir(parents=True)
+        (own / "manifest.json").write_text('{"version": "own"}', encoding="utf-8")
+    dry = _dry(d, "--own-vt")
+    assert dry.returncode == 0, dry.stderr
+    assert "versatile_thermostat" not in dry.stdout
+    assert "vtherm_smartpi" not in dry.stdout
+    assert "VT and SmartPI: the instance's own (--own-vt)." in dry.stdout.splitlines()
+    result = _go(d, "--own-vt")
+    assert result.returncode == 0, result.stderr
+    assert _env(d.instance)["COMPOSE_FILE"] == "compose.yaml"
+    assert not (d.instance / "custom_components/versatile_thermostat").exists()
+    assert (d.instance / "custom_components/vtherm_smart_boiler/manifest.json").is_file()
+    for name in COMPONENT_NAMES:
+        manifest = d.instance / "config/custom_components" / name / "manifest.json"
+        assert manifest.read_text(encoding="utf-8") == '{"version": "own"}'
+    assert "compose up -d" in d.log.read_text(encoding="utf-8")
+
+
+def test_own_vt_without_vt_in_the_instance_stops_before_anything_changes(tmp_path: Path) -> None:
+    d = _deploy_root(tmp_path, vendor=False)
+    (d.instance / "compose.yaml").write_text(OLD_COMPOSE, encoding="utf-8")
+    result = _go(d, "--own-vt")
+    assert result.returncode == 5
+    assert "versatile_thermostat of its own" in result.stderr
+    assert (d.instance / "compose.yaml").read_text(encoding="utf-8") == OLD_COMPOSE
+    assert not (d.instance / ".env").exists()
+    assert not (d.instance / ".incoming").exists()
+    assert not d.log.exists()
+    assert _tmp_entries(d) == []
+
+
+@pytest.mark.parametrize(
+    "arguments", [["--ha"], ["--ha", "--own-vt"], ["--ha", "2026.11;rm"], ["--ha", "a b"]]
+)
+def test_a_bad_home_assistant_version_is_refused(tmp_path: Path, arguments: list[str]) -> None:
+    d = _deploy_root(tmp_path)
+    result = _go(d, *arguments)
+    assert result.returncode == 2
+    assert "usage" in result.stderr
+    assert not d.log.exists()
+    assert d.network_calls() == 0
+
+
+# --- The stream is the stand-in head's files (P1), and the record (P1, P5) -----------------------
+
+CHECKOUT_FILES = [
+    "devenv/compose.yaml",
+    "devenv/compose.vendored.yaml",
+    "devenv/config/configuration.yaml",
+    f"{PLUGIN}/manifest.json",
+    f"{SIM}/boiler_sim/manifest.json",
+    f"{SIM}/opentherm_gw/manifest.json",
+    f"{SIM}/j4_faults/manifest.json",
+]
+
+
+def _checkout(d: Deploy) -> str:
+    """Make the root a checkout "on an older commit plus one local commit": local files in the
+    deployed paths unlike the stand-in head's, a local commit, then a changed, a staged, an
+    untracked and an ignored file — and a second repository's worth of state besides. Returns the
+    checkout's own HEAD."""
+    root = d.root
+    for path in CHECKOUT_FILES:
+        _write(root, path, f"LOCAL older {path}\n")
+    _write(root, ".gitignore", "*.ignored\n.tmp/\nvendor/\ndevenv/local.env\ndevenv/ssh/\n")
+    _git("-C", str(root), "init", "-q", "-b", "main")
+    add = [".gitignore", "scripts", "devenv/compose.yaml", "devenv/compose.vendored.yaml"]
+    add += ["devenv/config", "custom_components", "sim"]
+    commit = ["-c", "commit.gpgsign=false", "commit", "-q", "-m"]
+    _git("-C", str(root), "add", *add)
+    _git("-C", str(root), *commit, "older")
+    _write(root, "devenv/compose.yaml", "LOCAL local commit\n")
+    _git("-C", str(root), "add", "devenv/compose.yaml")
+    _git("-C", str(root), *commit, "a local commit")
+    with (root / "devenv/compose.vendored.yaml").open("a", encoding="utf-8") as handle:
+        handle.write("LOCAL changed\n")
+    _write(root, f"{PLUGIN}/manifest.json", "LOCAL staged\n")
+    _git("-C", str(root), "add", f"{PLUGIN}/manifest.json")
+    _write(root, f"{PLUGIN}/untracked.py", "LOCAL untracked\n")
+    _write(root, f"{SIM}/boiler_sim/untracked.py", "LOCAL untracked\n")
+    _write(root, f"{PLUGIN}/cache.ignored", "LOCAL ignored\n")
+    return _git("-C", str(root), "rev-parse", "HEAD")
+
+
+def _assert_the_stream(
+    d: Deploy,
+    result: subprocess.CompletedProcess[str],
+    mode: str,
+    *,
+    config: str = "configuration",
+) -> None:
+    """The dry run's list, or what a real deploy put in the instance, is exactly the stand-in
+    head's files of the deployed paths (and the local ``vendor/`` files), none of the checkout's."""
+    assert result.returncode == 0, result.stderr
+    expected = _expected_stream(d, config=config)
+    assert expected["compose.yaml"]
+    if mode == "dry":
+        listed = _listing(result.stdout)
+        assert {kind for kind, _size in listed.values()} <= {"-", "d"}
+        files = {name: size for name, (kind, size) in listed.items() if kind == "-"}
+        assert files == {path: len(data) for path, data in expected.items()}
+    else:
+        assert _instance_files(d.instance) == expected
+
+
+@pytest.mark.parametrize("mode", ["dry", "deploy"])
+def test_the_stream_is_the_stand_in_heads_files_and_nothing_of_the_checkout(
+    tmp_path: Path, mode: str
+) -> None:
+    """P1: the checkout on an older commit plus one local commit, with a changed, staged,
+    untracked and ignored file in the deployed paths: the stream is exactly the stand-in head's
+    files there; the record is ``SOURCE=github`` with the stand-in head's ``COMMIT`` and
+    ``TREE`` — never the checkout's; the checkout's own repository is left as it was."""
+    d = _deploy_root(tmp_path)
+    local_head = _checkout(d)
+    assert local_head != d.project.head()
+    git_folder = _snapshot(d.root / ".git")
+    result = (_dry if mode == "dry" else _deploy)(d)
+    _assert_the_stream(d, result, mode)
+    record = _record(result.stdout)
+    assert (record["COMMIT"], record["TREE"]) == (d.project.head(), d.project.tree())
+    assert local_head not in result.stdout + result.stderr
+    assert result.stderr == ""
+    if mode == "deploy":
+        kept = _kept(d.instance)
+        assert (kept["COMMIT"], kept["TREE"]) == (d.project.head(), d.project.tree())
+        everything = b"".join(_instance_files(d.instance).values())
+        assert b"LOCAL" not in everything
+        assert not (d.instance / f"{PLUGIN}/untracked.py").exists()
+        assert not (d.instance / f"{PLUGIN}/cache.ignored").exists()
+    assert _snapshot(d.root / ".git") == git_folder  # no question to the checkout's own git
+    assert _tmp_entries(d) == []
+
+
+def test_the_dry_run_names_the_stand_in_heads_commit_and_tree(tmp_path: Path) -> None:
+    d = _deploy_root(tmp_path)
+    result = _dry(d)
+    assert result.returncode == 0, result.stderr
+    lines = result.stdout.splitlines()
+    assert lines[0] == "Would deploy to the test HA named in devenv/local.env:"
+    head, tree = d.project.head(), d.project.tree()
+    assert len(head) == 40
+    assert f"Source: qas on GitHub ({d.repository}), commit {head}." in lines
+    assert "Home Assistant: the version the instance runs." in lines
+    assert "VT and SmartPI: as vendored." not in lines  # gone with W39
+    record = _record(result.stdout)
+    assert (record["COMMIT"], record["TREE"]) == (head, tree)
+    assert {"compose.yaml", f"{PLUGIN}/manifest.json"} <= set(_listing(result.stdout))
+    assert "deployed.txt" not in _listing(result.stdout)
+    assert result.stderr == ""
+    assert "DEPLOYED_AT" not in result.stdout  # the time is in the kept file only
+
+
+def test_the_dry_run_shows_the_new_head_after_a_commit_there(tmp_path: Path) -> None:
+    d = _deploy_root(tmp_path)
+    first = _record(_dry(d).stdout)
+    new_commit = d.project.commit(files={f"{PLUGIN}/added.py": "x = 1\n"})
+    result = _dry(d)
+    assert result.returncode == 0, result.stderr
+    record = _record(result.stdout)
+    assert record["COMMIT"] == new_commit != first["COMMIT"]
+    assert record["TREE"] == d.project.tree(new_commit) != first["TREE"]
+    assert f"{PLUGIN}/added.py" in _listing(result.stdout)
+    _assert_the_stream(d, result, "dry")
+
+
+def test_a_deploy_keeps_the_record_beside_the_instance(tmp_path: Path) -> None:
+    d = _deploy_root(tmp_path)
+    result = _deploy(d)
+    assert result.returncode == 0, result.stderr
+    kept = _kept(d.instance)
+    assert (kept["COMMIT"], kept["TREE"]) == (d.project.head(), d.project.tree())
+    assert (kept["VT"], kept["SMARTPI"]) == (d.pins[VT].version, d.pins[SMARTPI].version)
+    assert kept["VT_NEWEST"].removeprefix("v") == d.pins[VT].version
+    assert kept["SMARTPI_NEWEST"].removeprefix("v") == d.pins[SMARTPI].version
+    lines = result.stdout.splitlines()
+    deployed = next(i for i, line in enumerate(lines) if line.startswith("Deployed to "))
+    printed = next(i for i, line in enumerate(lines) if line.startswith("Record:"))
+    assert printed > deployed
+    assert lines[deployed] == (
+        "Deployed to host.invalid (container ha-test, port 8123); Home Assistant is restarting."
+    )
+    assert _record(result.stdout) == {key: kept[key] for key in RECORD_KEYS}
+    assert "DEPLOYED_AT" not in result.stdout
+    assert "CHANGES" not in result.stdout + (d.instance / "deployed.txt").read_text()
+    assert "Uncommitted" not in result.stdout + result.stderr
+    # The record is its own file: the instance's .env keeps its five settings, nothing more.
+    assert set(_env(d.instance)) == {
+        "HA_CONTAINER",
+        "HA_PORT",
+        "TZ",
+        "HA_VERSION",
+        "COMPOSE_FILE",
+    }
+    assert (d.instance / PLUGIN / "manifest.json").is_file()
+    assert _tmp_entries(d) == []
+
+
+def test_the_dry_run_and_the_deploy_record_the_same_state(tmp_path: Path) -> None:
+    d = _deploy_root(tmp_path)
+    _checkout(d)  # whatever the checkout holds changes nothing
+    dry = _dry(d)
+    real = _deploy(d)
+    assert dry.returncode == 0, dry.stderr
+    assert real.returncode == 0, real.stderr
+    assert _record(dry.stdout) == _record(real.stdout)
+    record_lines = [
+        line for line in dry.stdout.splitlines() + real.stdout.splitlines() if "Record:" in line
+    ]
+    assert len(record_lines) == 2
+    assert record_lines[0] == record_lines[1]  # the one line, word for word, in both
+    kept = _kept(d.instance)
+    assert {key: kept[key] for key in RECORD_KEYS} == _record(dry.stdout)
+
+
+def test_the_deploy_time_is_utc_whatever_the_machines_zone(tmp_path: Path) -> None:
+    """DEPLOYED_AT is the deploying machine's UTC time: a zone far from UTC, set in the
+    environment and in the local file, does not move it."""
+    d = _deploy_root(tmp_path)
+    local = d.root / "devenv/local.env"
+    local.write_text(local.read_text(encoding="utf-8") + "export TZ=UTC-14\n", encoding="utf-8")
+    result = _deploy(d, env={"TZ": "UTC-14"})
+    assert result.returncode == 0, result.stderr
+    assert _kept(d.instance)["DEPLOYED_AT"].endswith("Z")  # _kept checks it is near UTC now
+
+
+@pytest.mark.parametrize("name", ["a b", "it's"])
+def test_a_root_whose_path_has_a_space_or_a_quote_is_recorded(tmp_path: Path, name: str) -> None:
+    parent = tmp_path / name
+    parent.mkdir()
+    d = _deploy_root(tmp_path, root_parent=parent)
+    result = _dry(d)
+    assert result.returncode == 0, result.stderr
+    assert _record(result.stdout)["COMMIT"] == d.project.head()
+    real = _deploy(d)
+    assert real.returncode == 0, real.stderr
+    assert _kept(d.instance)["COMMIT"] == d.project.head()
+    assert _tmp_entries(d) == []
+
+
+def test_a_root_reached_through_a_link_is_recorded(tmp_path: Path) -> None:
+    d = _deploy_root(tmp_path)
+    link = tmp_path / "link"
+    link.symlink_to(d.root, target_is_directory=True)
+    result = _dry(d, script=link / "scripts/deploy_test.sh")
+    assert result.returncode == 0, result.stderr
+    assert _record(result.stdout)["COMMIT"] == d.project.head()
+    assert _tmp_entries(d) == []  # the folder was made in the root itself, and is gone
+
+
+def test_the_record_does_not_depend_on_the_working_directory(tmp_path: Path) -> None:
+    """The script is run from another repository: the record is still the stand-in head's."""
+    d = _deploy_root(tmp_path)
+    other = tmp_path / "elsewhere"
+    other.mkdir()
+    _write(other, "file.txt", "other\n")
+    _git("-C", str(other), "init", "-q")
+    _git("-C", str(other), "add", "file.txt")
+    _git("-C", str(other), "-c", "commit.gpgsign=false", "commit", "-q", "-m", "other")
+    result = _dry(d, cwd=other)
+    assert result.returncode == 0, result.stderr
+    assert _record(result.stdout)["COMMIT"] == d.project.head()
+    assert not (other / ".tmp").exists()  # the run's folder is the root's, not the caller's
+    assert [p.name for p in other.iterdir()] == [".git", "file.txt"]
+
+
+def test_own_vt_records_the_same_way_with_own_four_times(tmp_path: Path) -> None:
+    """P5 and P6's last sentence: ``--own-vt`` is the same deploy but for VT and SmartPI: the
+    record's four fields say ``own``, and no read of a newest release is made (``curl`` is never
+    called)."""
+    d = _deploy_root(tmp_path, vendor=False)
+    (d.instance / "compose.yaml").write_text(OLD_COMPOSE, encoding="utf-8")
+    for name in COMPONENT_NAMES:
+        own = d.instance / "config/custom_components" / name
+        own.mkdir(parents=True)
+        (own / "manifest.json").write_text('{"version": "own"}', encoding="utf-8")
+    dry = _dry(d, "--own-vt")
+    assert dry.returncode == 0, dry.stderr
+    result = _go(d, "--own-vt")
+    assert result.returncode == 0, result.stderr
+    own_fields = {"VT": "own", "SMARTPI": "own", "VT_NEWEST": "own", "SMARTPI_NEWEST": "own"}
+    expected = {
+        "SOURCE": "github",
+        "COMMIT": d.project.head(),
+        "TREE": d.project.tree(),
+        **own_fields,
+    }
+    assert _record(dry.stdout) == _record(result.stdout) == expected
+    kept = _kept(d.instance)
+    assert {key: kept[key] for key in RECORD_KEYS} == expected
+    assert d.curl_calls() == []
+    assert any(call.subcommand == "clone" for call in d.git_calls())
+    assert not [call for call in d.git_calls() if call.subcommand == "ls-remote"]
+
+
+# --- Each deploy's record, and the stops ---------------------------------------------------------
+
+
+def test_each_deploy_replaces_the_record(tmp_path: Path) -> None:
+    d = _deploy_root(tmp_path)
+    first = _deploy(d)
+    assert first.returncode == 0, first.stderr
+    one = _kept(d.instance)
+    assert (one["COMMIT"], one["TREE"]) == (d.project.head(), d.project.tree())
+    new_commit = d.project.commit(files={f"{PLUGIN}/added.py": "x = 1\n"})
+    second = _deploy(d)
+    assert second.returncode == 0, second.stderr
+    two = _kept(d.instance)  # still eight lines: replaced, not appended to
+    assert (two["COMMIT"], two["TREE"]) == (new_commit, d.project.tree(new_commit))
+    assert new_commit != one["COMMIT"]
+    assert two["TREE"] != one["TREE"]
+    assert (d.instance / PLUGIN / "added.py").is_file()
+
+
+def test_each_instance_keeps_its_own_record(tmp_path: Path) -> None:
+    d = _deploy_root(tmp_path)
+    second = d.add_instance(2)
+    first_commit = d.project.head()
+    assert _deploy(d).returncode == 0
+    new_commit = d.project.commit(files={f"{PLUGIN}/added.py": "x = 1\n"})
+    result = _deploy(d, "--instance", "2")
+    assert result.returncode == 0, result.stderr
+    assert _record(result.stdout)["COMMIT"] == new_commit
+    assert _kept(d.instance)["COMMIT"] == first_commit
+    assert _kept(second)["COMMIT"] == new_commit
+    assert (d.instance / ".env").read_text() != (second / ".env").read_text()
+    assert not (d.instance / PLUGIN / "added.py").exists()
+    assert (second / PLUGIN / "added.py").is_file()
+
+
+@pytest.mark.parametrize("earlier", [True, False], ids=["earlier_record", "no_earlier_record"])
+@pytest.mark.parametrize("case", ["no_marker", "unknown_version", "own_vt_without_vt"])
+def test_a_deploy_that_stops_before_anything_changes_leaves_the_record_as_it_was(
+    tmp_path: Path, case: str, earlier: bool
+) -> None:
+    d = _deploy_root(tmp_path, vendor=case != "own_vt_without_vt")
+    arguments: tuple[str, ...] = ()
+    if case == "no_marker":
+        (d.instance / ".vtherm-smart-boiler-test-ha").unlink()
+        arguments, code = ("--ha", HA_VERSION), 3
+    elif case == "unknown_version":
+        code = 4
+    else:
+        (d.instance / "compose.yaml").write_text(OLD_COMPOSE, encoding="utf-8")
+        arguments, code = ("--own-vt",), 5
+    if earlier:
+        (d.instance / "deployed.txt").write_bytes(OLD_RECORD)
+    result = _go(d, *arguments)
+    assert result.returncode == code, result.stderr
+    assert "Deployed to" not in result.stdout
+    assert "Record:" not in result.stdout
+    if earlier:
+        assert (d.instance / "deployed.txt").read_bytes() == OLD_RECORD
+    else:
+        assert not (d.instance / "deployed.txt").exists()
+    assert _tmp_entries(d) == []
+
+
+# --- The dry run changes nothing -----------------------------------------------------------------
+
+
+def test_the_dry_run_writes_nothing_not_even_into_the_checkout(tmp_path: Path) -> None:
+    """The dry run leaves every byte and time under the root, the checkout's own repository
+    included, as it was (``.tmp/`` may be made; what the run put in it is gone), and writes no
+    deployed.txt anywhere."""
+    d = _deploy_root(tmp_path)
+    _checkout(d)
+    tracked = d.root / "devenv/compose.yaml"
+    later = tracked.stat().st_mtime + 10
+    os.utime(tracked, (later, later))  # same content, another time
+
+    def outside_tmp() -> dict[str, object]:
+        return {k: v for k, v in _snapshot(d.root).items() if k != ".tmp"}
+
+    before = outside_tmp()
+    instance_before = _snapshot(d.instance)
+    result = _dry(d)
+    assert result.returncode == 0, result.stderr
+    assert outside_tmp() == before
+    assert _snapshot(d.instance) == instance_before
+    assert _tmp_entries(d) == []
+    assert not list(tmp_path.rglob("deployed.txt"))
+
+
+# --- The record's life on the host (unchanged by W39 but for the record's fields) ----------------
+
+
+def _standin(
+    base: Path,
+    name: str,
+    *,
+    in_dir: Path,
+    fail_on: str | None = None,
+    log: Path | None = None,
+    only: str | None = None,
+    before_failing: str = "",
+) -> None:
+    """A stand-in for a tool the host's command uses, first in PATH. It hands every call on to
+    the real tool, except: calls not made in ``in_dir`` (the instance's folder: the host's
+    command runs there) or not matching ``only`` are never touched; with ``log`` each call is
+    written down with whether deployed.txt is there at that moment; a call whose arguments
+    contain ``fail_on`` runs ``before_failing`` and exits 1."""
+    real = shutil.which(name)
+    assert real, name
+    lines = ["#!/bin/sh", f'[ "$PWD" = "{in_dir}" ] || exec "{real}" "$@"']
+    if only:
+        lines.append(f'case " $*" in {only}) ;; *) exec "{real}" "$@" ;; esac')
+    if log:
+        lines.append(
+            "if [ -e deployed.txt ] || [ -L deployed.txt ]; then state=present; "
+            "else state=absent; fi"
+        )
+        lines.append(f'echo "{name} $state $*" >> "{log}"')
+    if fail_on:
+        before = f"{before_failing}; " if before_failing else ""
+        lines.append(f'case "$*" in *"{fail_on}"*) {before}exit 1 ;; esac')
+    lines.append(f'exec "{real}" "$@"')
+    _executable(base / "bin" / name, "\n".join(lines) + "\n")
+
+
+def _docker_standin(base: Path, log: Path, *, fail_on: str | None = None) -> None:
+    """Writes each call with whether deployed.txt is there; fails where the arguments hold
+    ``fail_on``."""
+    lines = [
+        "#!/bin/sh",
+        "if [ -f deployed.txt ]; then r=present; else r=absent; fi",
+        f'echo "$* record=$r" >> "{log}"',
+    ]
+    if fail_on:
+        lines.append(f'case "$*" in *"{fail_on}"*) exit 1 ;; esac')
+    _executable(base / "bin" / "docker", "\n".join(lines) + "\n")
+
+
+def _unlock(folder: Path) -> None:
+    if folder.exists():
+        for path in [folder, *folder.rglob("*")]:
+            if path.is_dir() and not path.is_symlink():
+                path.chmod(0o755)
+
+
+def _needs_permissions() -> None:
+    if os.geteuid() == 0:
+        pytest.skip("root ignores directory permissions: this case cannot be brought about")
+
+
+def _assert_stopped(result: subprocess.CompletedProcess[str]) -> None:
+    assert result.returncode != 0
+    assert "Deployed to" not in result.stdout
+    assert "Record:" not in result.stdout
+
+
+def _no_record(instance: Path) -> bool:
+    path = instance / "deployed.txt"
+    return not path.exists() and not path.is_symlink()
+
+
+@pytest.mark.parametrize("earlier", [True, False], ids=["earlier_record", "no_earlier_record"])
+def test_the_earlier_record_goes_after_the_unpacking_and_before_the_first_replacement(
+    tmp_path: Path, earlier: bool
+) -> None:
+    d = _deploy_root(tmp_path)
+    steps = tmp_path / "steps.log"
+    docker_log = tmp_path / "docker-state.log"
+    _standin(tmp_path, "tar", log=steps, only='*" -x"*', in_dir=d.instance)
+    _standin(tmp_path, "mv", log=steps, in_dir=d.instance)
+    _docker_standin(tmp_path, docker_log)
+    if earlier:
+        (d.instance / "deployed.txt").write_bytes(OLD_RECORD)
+    result = _deploy(d)
+    assert result.returncode == 0, result.stderr
+    entries = steps.read_text(encoding="utf-8").splitlines()
+    assert entries[0].startswith("tar present " if earlier else "tar absent "), entries
+    moves = [line for line in entries if line.startswith("mv ")]
+    assert moves
+    assert all(line.startswith("mv absent ") for line in moves), entries
+    started = docker_log.read_text(encoding="utf-8").splitlines()
+    assert len(started) == 2
+    assert all(line.endswith("record=present") for line in started), started
+    kept = _kept(d.instance)
+    assert (kept["COMMIT"], kept["TREE"]) == (d.project.head(), d.project.tree())
+
+
+def test_an_earlier_record_with_other_content_is_replaced_whole(tmp_path: Path) -> None:
+    d = _deploy_root(tmp_path)
+    (d.instance / "deployed.txt").write_bytes(OLD_RECORD * 20 + b"no end of line")
+    result = _deploy(d)
+    assert result.returncode == 0, result.stderr
+    kept = _kept(d.instance)  # exactly eight lines
+    assert kept["COMMIT"] == d.project.head()
+    assert b"old" not in (d.instance / "deployed.txt").read_bytes()
+
+
+def test_a_read_only_earlier_record_is_replaced(tmp_path: Path) -> None:
+    d = _deploy_root(tmp_path)
+    (d.instance / "deployed.txt").write_bytes(OLD_RECORD)
+    (d.instance / "deployed.txt").chmod(0o444)
+    result = _deploy(d)
+    assert result.returncode == 0, result.stderr
+    assert _kept(d.instance)["COMMIT"] == d.project.head()
+
+
+def test_an_earlier_record_that_is_a_link_is_replaced_not_followed(tmp_path: Path) -> None:
+    d = _deploy_root(tmp_path)
+    elsewhere = tmp_path / "elsewhere.txt"
+    elsewhere.write_text("keep\n", encoding="utf-8")
+    (d.instance / "deployed.txt").symlink_to(elsewhere)
+    result = _deploy(d)
+    assert result.returncode == 0, result.stderr
+    assert not (d.instance / "deployed.txt").is_symlink()
+    assert elsewhere.read_text(encoding="utf-8") == "keep\n"
+    assert _kept(d.instance)["COMMIT"] == d.project.head()
+
+
+BREAKAGES = {
+    "read_only_config_folder": None,
+    "read_only_components_folder": None,
+    "mv_fails_on_the_configuration": "config/configuration.yaml",
+    "mv_fails_on_the_first_component": "custom_components/vtherm_smart_boiler",
+    "mv_fails_on_the_last_component": "custom_components/j4_faults",
+}
+
+
+@pytest.mark.parametrize("earlier", [True, False], ids=["earlier_record", "no_earlier_record"])
+@pytest.mark.parametrize("breakage", list(BREAKAGES))
+def test_a_deploy_that_breaks_off_half_way_leaves_no_record_at_all(
+    tmp_path: Path, breakage: str, earlier: bool
+) -> None:
+    """Some files are replaced, not all: the host holds a mix, so neither the earlier record
+    (it names the earlier files) nor a new one (the new files are not all there) may stand."""
+    d = _deploy_root(tmp_path)
+    instance = d.instance
+    locked: Path | None = None
+    if breakage.startswith("read_only"):
+        _needs_permissions()
+        locked = instance / ("config" if "config" in breakage else "custom_components")
+        locked.mkdir()
+        locked.chmod(0o555)
+    else:
+        _standin(tmp_path, "mv", fail_on=BREAKAGES[breakage] or "", in_dir=instance)
+    if earlier:
+        (instance / "deployed.txt").write_bytes(OLD_RECORD)
+    try:
+        result = _deploy(d)
+    finally:
+        if locked:
+            locked.chmod(0o755)
+    assert (instance / "compose.yaml").is_file()  # the break came after the first replacement
+    _assert_stopped(result)
+    assert _no_record(instance)
+    assert not (instance / ".env").exists()
+    assert not d.log.exists()  # no container was started
+    assert _tmp_entries(d) == []
+
+
+@pytest.mark.parametrize("earlier", [True, False], ids=["earlier_record", "no_earlier_record"])
+@pytest.mark.parametrize("failing", ["up", "restart"])
+def test_a_failed_start_of_the_containers_keeps_the_new_record(
+    tmp_path: Path, failing: str, earlier: bool
+) -> None:
+    d = _deploy_root(tmp_path)
+    docker_log = tmp_path / "docker-state.log"
+    _docker_standin(tmp_path, docker_log, fail_on=f"compose {failing}")
+    if earlier:
+        (d.instance / "deployed.txt").write_bytes(OLD_RECORD)
+    result = _deploy(d)
+    assert result.returncode != 0
+    assert "Deployed to" not in result.stdout
+    kept = _kept(d.instance)
+    assert (kept["COMMIT"], kept["TREE"]) == (d.project.head(), d.project.tree())
+    for name in ALL_COMPONENTS:  # the files the record names are all in place
+        assert (d.instance / "custom_components" / name / "manifest.json").is_file(), name
+    assert (d.instance / "compose.yaml").is_file()
+    assert (d.instance / "config/configuration.yaml").is_file()
+    started = docker_log.read_text(encoding="utf-8").splitlines()
+    assert started[0].startswith("compose up")
+    assert started[0].endswith("record=present")
+    assert any(line.startswith(f"compose {failing}") for line in started)
+    assert _tmp_entries(d) == []
+
+
+# --- A failed unpacking stops the deploy ---
+
+
+def _stale_incoming(instance: Path) -> None:
+    """What an earlier deploy left in .incoming: a whole tree that would be put in place if the
+    host's command went on."""
+    stale = instance / ".incoming"
+    for relative in ("compose.yaml", "compose.vendored.yaml", "config/configuration.yaml"):
+        _write(stale, relative, "STALE\n")
+    for name in ALL_COMPONENTS:
+        _write(stale, f"custom_components/{name}/manifest.json", "STALE\n")
+
+
+def _without_incoming(instance: Path) -> dict[str, object]:
+    return {k: v for k, v in _snapshot(instance).items() if not k.startswith(".incoming")}
+
+
+def _assert_nothing_replaced(
+    result: subprocess.CompletedProcess[str], d: Deploy, before: dict[str, object]
+) -> None:
+    _assert_stopped(result)
+    assert _without_incoming(d.instance) == before  # files, .env and deployed.txt as they were
+    assert not d.log.exists()  # no container was started
+
+
+@pytest.mark.parametrize("earlier", [True, False], ids=["earlier_record", "no_earlier_record"])
+@pytest.mark.parametrize("locked", ["whole_folder", "folder_inside"])
+def test_an_old_incoming_folder_that_cannot_be_removed_stops_the_deploy(
+    tmp_path: Path, locked: str, earlier: bool
+) -> None:
+    _needs_permissions()
+    d = _deploy_root(tmp_path)
+    instance = d.instance
+    _stale_incoming(instance)
+    (instance / "compose.yaml").write_text(OLD_COMPOSE, encoding="utf-8")
+    if earlier:
+        (instance / "deployed.txt").write_bytes(OLD_RECORD)
+    before = _without_incoming(instance)
+    target = instance / ".incoming" / ("custom_components" if locked == "folder_inside" else "")
+    target.chmod(0o555)
+    try:
+        result = _deploy(d)
+    finally:
+        _unlock(instance / ".incoming")
+    _assert_nothing_replaced(result, d, before)
+    assert (instance / "compose.yaml").read_text(encoding="utf-8") == OLD_COMPOSE
+
+
+@pytest.mark.parametrize("earlier", [True, False], ids=["earlier_record", "no_earlier_record"])
+@pytest.mark.parametrize("step", ["removing", "making", "extracting", "extracting_half"])
+def test_each_step_of_the_unpacking_stops_the_deploy_when_it_fails(
+    tmp_path: Path, step: str, earlier: bool
+) -> None:
+    d = _deploy_root(tmp_path)
+    instance = d.instance
+    (instance / "compose.yaml").write_text(OLD_COMPOSE, encoding="utf-8")
+    if step == "removing":
+        _stale_incoming(instance)  # writable: only the stand-in refuses to remove it
+        _standin(tmp_path, "rm", fail_on=".incoming", in_dir=instance)
+    elif step == "making":
+        _standin(tmp_path, "mkdir", fail_on=".incoming", in_dir=instance)
+    elif step == "extracting":
+        _standin(
+            tmp_path,
+            "tar",
+            only='*" -x"*',
+            fail_on="-x",
+            before_failing="cat > /dev/null",
+            in_dir=instance,
+        )
+    else:
+        _standin(
+            tmp_path,
+            "tar",
+            only='*" -x"*',
+            fail_on="-x",
+            before_failing="cat > /dev/null; printf 'PARTIAL\\n' > .incoming/compose.yaml",
+            in_dir=instance,
+        )
+    if earlier:
+        (instance / "deployed.txt").write_bytes(OLD_RECORD)
+    before = _without_incoming(instance)
+    result = _deploy(d)
+    _assert_nothing_replaced(result, d, before)
+    for path in instance.rglob("*"):
+        if ".incoming" not in path.parts and path.is_file():
+            assert b"STALE" not in path.read_bytes()
+            assert b"PARTIAL" not in path.read_bytes()
+    assert _tmp_entries(d) == []
+
+
+def test_an_old_incoming_folder_that_can_be_removed_is_no_problem(tmp_path: Path) -> None:
+    """Left by a deploy that broke off: removed, its files never put in place."""
+    d = _deploy_root(tmp_path)
+    _stale_incoming(d.instance)
+    _write(d.instance / ".incoming", "extra/other.txt", "STALE\n")
+    (d.instance / "deployed.txt").write_bytes(OLD_RECORD)
+    result = _deploy(d)
+    assert result.returncode == 0, result.stderr
+    assert not (d.instance / ".incoming").exists()
+    for path in d.instance.rglob("*"):
+        if path.is_file():
+            assert b"STALE" not in path.read_bytes(), path
+    assert not (d.instance / "extra").exists()
+    kept = _kept(d.instance)
+    assert (kept["COMMIT"], kept["TREE"]) == (d.project.head(), d.project.tree())
+
+
+# --- The time of the record ---
+
+GOOD_TIME = "2026-12-20T19:50:26Z"
+DATE_ANSWERS = {
+    "fails": ("", 1),
+    "fails_after_a_valid_time": (f"{GOOD_TIME}\n", 1),
+    "prints_nothing": ("", 0),
+    "other_form_text": ("Sun Dec 20 19:50:26 UTC 2026\n", 0),
+    "other_form_space": ("2026-12-20 19:50:26\n", 0),
+    "other_form_offset": ("2026-12-20T19:50:26+00:00\n", 0),
+    "no_zone_mark": ("2026-12-20T19:50:26\n", 0),
+    "lower_case_z": ("2026-12-20T19:50:26z\n", 0),
+    "quote": ("'; touch {inj}; '\n", 0),
+    "command_substitution": ("$(touch {inj})\n", 0),
+    "backticks": ("`touch {inj}`\n", 0),
+    "two_lines": (f"{GOOD_TIME}\n2026-12-20T19:50:27Z\n", 0),
+    "valid_then_command": (f"{GOOD_TIME}\ntouch {{inj}}\n", 0),
+    "valid_then_semicolon": (f"{GOOD_TIME}; touch {{inj}}\n", 0),
+}
+
+
+def _date_standin(base: Path, text: str, code: int) -> None:
+    (base / "bin/date-answer.txt").write_text(text, encoding="utf-8")
+    _executable(base / "bin/date", f'#!/bin/sh\ncat "{base}/bin/date-answer.txt"\nexit {code}\n')
+
+
+@pytest.mark.parametrize("answer", list(DATE_ANSWERS))
+def test_a_time_that_is_not_in_the_form_says_unknown_and_the_deploy_goes_on(
+    tmp_path: Path, answer: str
+) -> None:
+    d = _deploy_root(tmp_path)
+    text, code = DATE_ANSWERS[answer]
+    _date_standin(tmp_path, text.replace("{inj}", str(tmp_path / "INJECTED")), code)
+    dry = _dry(d)
+    assert dry.returncode == 0, dry.stderr
+    assert not list(tmp_path.rglob("deployed.txt"))
+    real = _deploy(d)
+    assert real.returncode == 0, real.stderr
+    assert "Deployed to host.invalid" in real.stdout
+    assert _record(real.stdout) == _record(dry.stdout)
+    kept = _kept(d.instance, unknown_time=True)
+    assert (kept["COMMIT"], kept["TREE"]) == (d.project.head(), d.project.tree())
+    assert not list(tmp_path.rglob("INJECTED"))
+    assert sorted(path.name for path in d.instance.iterdir()) == [
+        ".env",
+        ".vtherm-smart-boiler-test-ha",
+        "compose.vendored.yaml",
+        "compose.yaml",
+        "config",
+        "custom_components",
+        "deployed.txt",
+    ]
+
+
+def test_a_time_in_the_form_is_kept_as_the_machine_gives_it(tmp_path: Path) -> None:
+    """The other side of the boundary: a stand-in that answers in the form is taken whole."""
+    d = _deploy_root(tmp_path)
+    _date_standin(tmp_path, f"{GOOD_TIME}\n", 0)
+    result = _deploy(d)
+    assert result.returncode == 0, result.stderr
+    assert (d.instance / "deployed.txt").read_text(encoding="utf-8").splitlines()[0] == (
+        f"DEPLOYED_AT={GOOD_TIME}"
+    )
+
+
+# --- STAGE 5 ---
