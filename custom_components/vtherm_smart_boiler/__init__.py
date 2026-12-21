@@ -1844,21 +1844,22 @@ def _hand_back_unit(
 
 def _tell_left_valves(coordinator: SmartBoilerCoordinator, config: EntryConfig) -> bool:
     """W42, at each setup: the mixing valves the last run still held, against the circuits control
-    drives now — none where control is not in the options, is a relay's, or cannot be used. The
-    notice of an entity a circuit drives goes, whichever start raised it. A hold with its circuit
-    stays in the control state for the unit, which hands it back or goes on with it; every other
-    one leaves the state: only logged where another circuit, or another kind of drive, has its
-    entity now, else told — one that could not be told is logged and stays in it, told at the next
-    start. Whether the state changed, for the caller to save. Never raises."""
+    drives now — none where control is not in the options, is a relay's, or cannot be used. A hold
+    with its circuit stays in the control state for the unit, which hands it back or goes on with
+    it, and its notice goes; every other one is told and leaves the state — one that could not be
+    told is logged and stays in it, told at the next start. An entity control will write to now
+    (its stored wish on; one that cannot be read is off) has its notice cleared and is only
+    logged. Whether the state changed, for the caller to save. Never raises."""
     from .mixing_drive import split_stored
 
     hass, control = coordinator.hass, config.control
+    stored = coordinator.stored_control
     running = {m.circuit_id for m in control.loop.control.mixing} if control.configured else set()
     options = tuple(m for m in control.mixing if m.complete and m.circuit_id in running)
-    driven = {m.entity for m in options if m.entity}
+    on = stored.get("enabled") is True
+    driven = {m.entity for m in options if m.entity} if on else set()
     for entity in sorted(driven):
         _each_valve(_forget_left_valve, hass, entity)
-    stored = coordinator.stored_control
     if "mixing" not in stored:
         return False
     try:
@@ -1866,6 +1867,8 @@ def _tell_left_valves(coordinator: SmartBoilerCoordinator, config: EntryConfig) 
     except Exception:  # the setup and the boiler's own hand-back go on
         logging.getLogger(__name__).exception("Could not read the mixing valves the last run held")
         return False
+    for record in kept.values():  # its circuit's drive hands it back, or goes on with it
+        _each_valve(_forget_left_valve, hass, record["entity"])
     for valve in left:
         if valve.entity in driven:
             _each_valve(_log_taken_valve, hass, valve)
