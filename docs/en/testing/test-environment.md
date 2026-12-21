@@ -197,20 +197,22 @@ Proxmox host, so the firewall there is out of its reach.
   and say whether its tree is the tree going to `main`.
 - J4 checks the record when it starts. A test session deploys (the newest `qas`), stands on the
   commit the deploy printed (fetch `qas` from `origin`, then check out that commit) and runs the
-  scenarios. Before anything connects to Home Assistant, the runner ends with one line,
-  `J4 refused: …` and exit code 1, in this order, unless: `PYTHONPATH` and `NODE_OPTIONS` are not
-  set (even empty); `devenv/j4/lib.py` is not a link (the runner's files must lie in the checkout
-  they are compared in); the instance's directory is set in `devenv/local.env`; and
-  `TEST_HA_SSH_USER` is there and is a plain user name. Then it reads the instance's
-  `deployed.txt` over SSH (one read), and then:
-  - the record says `SOURCE=github` once and names one `COMMIT` of 40 hex digits (a record of
-    an earlier script has no `SOURCE`: the instance is deployed again first);
-  - the session's checkout holds that commit;
-  - every runner file — all of `devenv/j4/` and `frontend/e2e/browser.mjs`, `checks.mjs` and
-    `server.mjs` — is that commit's file, byte for byte, with no other file in `devenv/j4/`
-    (`__pycache__/` folders aside). A message about a differing file names the commit and the
-    file, and says to deploy again or stand on that commit. A checkout with `core.autocrlf`
-    changes every file and is a possible cause.
+  scenarios. Before anything connects to Home Assistant the runner makes these checks, in this
+  order. At the first one that fails it ends with one line, `J4 refused: …`, and exit code 1.
+  1. Neither `PYTHONPATH` nor `NODE_OPTIONS` is set (an empty value counts as set).
+  2. `devenv/j4/lib.py` is not a link (the runner's files must lie in the checkout they are
+     compared in).
+  3. The instance's directory is set in `devenv/local.env`.
+  4. `TEST_HA_SSH_USER` is there and is a plain user name.
+  5. The instance's `deployed.txt`, read over SSH once, says `SOURCE=github` once and names one
+     `COMMIT` of 40 hex digits (a record of an earlier script has no `SOURCE`: the instance is
+     deployed again first).
+  6. The session's checkout holds that commit.
+  7. Every runner file — all of `devenv/j4/` and `frontend/e2e/browser.mjs`, `checks.mjs` and
+     `server.mjs` — is that commit's file, byte for byte, with no other file in `devenv/j4/`
+     (`__pycache__/` folders aside). A message about a differing file names the commit and the
+     file, and says to deploy again or stand on that commit. A checkout with `core.autocrlf`
+     changes every file and is a possible cause.
 
   The read waits 30 s at most; `J4_RECORD_TIMEOUT_S` (a whole number from 1 to 9999; anything
   else is ignored and 30 s is used) changes that. Each result names the deployed commit (its
@@ -225,10 +227,10 @@ Proxmox host, so the firewall there is out of its reach.
 - `scripts/deploy_test.sh` sends the plugin, the simulator (which carries its physics),
   `configuration.yaml` and, unless `--own-vt` is given, the vendored VT and SmartPI as files —
   links into `vendor/` followed — in one tar stream over SSH. The machine that runs the script
-  needs `git`, `curl` and `tar`, and `python3` unless `--own-vt` is given (it reads GitHub's
-  answer; where `python3` is missing, the deploy ends with 1 before any network). The test host
-  needs only `tar`, and `ssh` reaches it. Each integration replaces its old copy whole. Then the
-  script starts or restarts the container.
+  needs `git`, `curl`, `tar` and `ssh`, and `python3` unless `--own-vt` is given (it reads
+  GitHub's answer; where `python3` is missing, the deploy ends with 1 before any network). On
+  the test host the stream itself needs only `tar`. Each integration replaces its old copy
+  whole. Then the script starts or restarts the container.
 - Versions change only on the user's word. `--ha VERSION` sets the Home Assistant image's tag;
   without it the instance keeps the one it runs (its `.env`, else the image its `compose.yaml`
   named; with neither the deploy stops). `--own-vt` sends neither VT nor SmartPI and leaves

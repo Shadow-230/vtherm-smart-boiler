@@ -199,20 +199,24 @@ hosta Proxmox, więc zapora na nim jest poza jego zasięgiem.
   jego drzewo jest drzewem idącym do `main`.
 - J4 sprawdza zapis na starcie. Sesja testowa wdraża (najnowszy `qas`), staje na commicie, który
   wypisało wdrożenie (pobiera `qas` z `origin`, potem przechodzi na ten commit) i uruchamia
-  scenariusze. Zanim cokolwiek połączy się z Home Assistantem, program kończy jedną linią,
-  `J4 refused: …` z kodem wyjścia 1, w tej kolejności, chyba że: `PYTHONPATH` i `NODE_OPTIONS`
-  nie są ustawione (nawet puste); `devenv/j4/lib.py` nie jest dowiązaniem (pliki programu muszą
-  leżeć w kopii, w której są porównywane); katalog instancji jest ustawiony w
-  `devenv/local.env`; a `TEST_HA_SSH_USER` jest tam i jest zwykłą nazwą użytkownika. Potem czyta
-  `deployed.txt` instancji przez SSH (jeden odczyt), a potem:
-  - zapis ma `SOURCE=github` raz i podaje jeden `COMMIT` z 40 cyfr szesnastkowych (zapis starszego
-    skryptu nie ma `SOURCE`: instancję trzeba najpierw wdrożyć jeszcze raz);
-  - kopia repozytorium sesji ma ten commit;
-  - każdy plik programu — całe `devenv/j4/` oraz `frontend/e2e/browser.mjs`, `checks.mjs` i
-    `server.mjs` — jest plikiem z tego commita, bajt w bajt, i w `devenv/j4/` nie ma żadnego
-    innego pliku (poza folderami `__pycache__/`). Komunikat o różniącym się pliku podaje commit i
-    plik oraz mówi, by wdrożyć jeszcze raz albo stanąć na tym commicie. Możliwą przyczyną jest
-    kopia z `core.autocrlf`, która zmienia każdy plik.
+  scenariusze. Zanim cokolwiek połączy się z Home Assistantem, program robi te sprawdzenia, w tej
+  kolejności. Przy pierwszym, które nie przejdzie, kończy jedną linią, `J4 refused: …`, i kodem
+  wyjścia 1.
+  1. Nie jest ustawione ani `PYTHONPATH`, ani `NODE_OPTIONS` (pusta wartość też się liczy jako
+     ustawiona).
+  2. `devenv/j4/lib.py` nie jest dowiązaniem (pliki programu muszą leżeć w kopii, w której są
+     porównywane).
+  3. Katalog instancji jest ustawiony w `devenv/local.env`.
+  4. `TEST_HA_SSH_USER` jest tam i jest zwykłą nazwą użytkownika.
+  5. `deployed.txt` instancji, odczytany raz przez SSH, ma `SOURCE=github` raz i podaje jeden
+     `COMMIT` z 40 cyfr szesnastkowych (zapis starszego skryptu nie ma `SOURCE`: instancję trzeba
+     najpierw wdrożyć jeszcze raz).
+  6. Kopia repozytorium sesji ma ten commit.
+  7. Każdy plik programu — całe `devenv/j4/` oraz `frontend/e2e/browser.mjs`, `checks.mjs` i
+     `server.mjs` — jest plikiem z tego commita, bajt w bajt, i w `devenv/j4/` nie ma żadnego
+     innego pliku (poza folderami `__pycache__/`). Komunikat o różniącym się pliku podaje commit i
+     plik oraz mówi, by wdrożyć jeszcze raz albo stanąć na tym commicie. Możliwą przyczyną jest
+     kopia z `core.autocrlf`, która zmienia każdy plik.
 
   Odczyt czeka najwyżej 30 s; zmienia to `J4_RECORD_TIMEOUT_S` (liczba całkowita od 1 do 9999;
   każda inna wartość jest pomijana i obowiązuje 30 s). Każdy wynik podaje wdrożony commit
@@ -227,9 +231,10 @@ hosta Proxmox, więc zapora na nim jest poza jego zasięgiem.
 - `scripts/deploy_test.sh` wysyła wtyczkę, symulator (który niesie ze sobą swoją fizykę),
   `configuration.yaml` oraz — chyba że podano `--own-vt` — dołączone VT i SmartPI jako pliki —
   dowiązania do `vendor/` są zamieniane na pliki — jednym strumieniem tar przez SSH. Maszyna,
-  która uruchamia skrypt, potrzebuje `git`, `curl` i `tar`, a także `python3`, chyba że podano
+  która uruchamia skrypt, potrzebuje `git`, `curl`, `tar` i `ssh`, a także `python3`, chyba że
+  podano
   `--own-vt` (czyta odpowiedź GitHuba; gdy brakuje `python3`, wdrożenie kończy się kodem 1 przed
-  jakąkolwiek siecią). Host testowy potrzebuje tylko `tar`, a `ssh` do niego sięga. Każda
+  jakąkolwiek siecią). Na hoście testowym sam strumień potrzebuje tylko `tar`. Każda
   integracja zastępuje swoją starą kopię w całości. Potem skrypt uruchamia lub restartuje
   kontener.
 - Wersje zmieniają się tylko na polecenie użytkownika. `--ha WERSJA` ustawia tag obrazu Home
