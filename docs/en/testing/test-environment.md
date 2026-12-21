@@ -267,10 +267,11 @@ instances are started by you), with `HA_INSTANCE=N scripts/env.sh python devenv/
 ROLE` (gateway, starts, relay, entity or standalone): it makes what is missing of items 1 to 5
 (the relay role gets no simulated gateway, item 4), restarts the instance once, and sets VT's
 device threshold at 1. Once Home Assistant is back, it saves the base's curve as the Boiler page
-does (item 5). On the stand-alone and entity roles it also gives the plugin a second circuit
-behind a mixing valve (see "The mixing circuit" below). With the argument `mqtt` in place of a
-role it only adds Home Assistant's MQTT entry on the bench's broker (the `mqtt` service of
-`compose.yaml`; on the entity instance, where N11 runs), and no restart follows:
+does (item 5), on every role but the relay's. On the stand-alone and entity roles it also gives
+the plugin a second circuit behind a mixing valve (see "The mixing circuit" below). With the
+argument `mqtt` in place of a role it only adds Home Assistant's MQTT entry on the bench's broker
+(the `mqtt` service of `compose.yaml`, started only with its profile; on the entity instance,
+where N11 runs), and no restart follows:
 
 1. **VT central configuration**: with the central mode select, and VT's central boiler on, its
    threshold of devices at 1 (VT's thresholds are 0 by default, and 0 turns a threshold off, so VT
@@ -283,8 +284,9 @@ role it only adds Home Assistant's MQTT entry on the bench's broker (the `mqtt` 
 2. **One VT thermostat per simulated zone** (`zone_living`, `zone_bedroom`, `zone_bath`):
    type "over switch"; underlying switch `switch.boiler_sim_<zone>_valve`; room temperature
    `sensor.boiler_sim_<zone>_temperature`; outdoor temperature `sensor.boiler_sim_outdoor`. Use
-   SmartPI in the bedroom on the gateway role only (a zone algorithm that learns; its entry is made
-   first); on every other role, TPI in every zone. Each zone is counted by VT's central boiler.
+   SmartPI in the bedroom on the gateway role only (a zone algorithm that learns; SmartPI's own
+   entry is made before the zones); on every other role, TPI in every zone. Each zone is counted
+   by VT's central boiler.
    The safety delay is the central configuration's (item 1), 1440 min: VT takes a sensor whose
    state has not been written for its delay (60 min by default) for dead and switches the zone to
    its safety mode, and the simulator's steady rooms, or a steady outdoor temperature, keep one
@@ -325,8 +327,10 @@ role it only adds Home Assistant's MQTT entry on the bench's broker (the `mqtt` 
    `binary_sensor.otgw_sim_boiler_master_ch_enabled` (heating on/off); **Control device** — the
    write path "OpenTherm Gateway", only for an entry made before the connection question;
    **Heating curve** — slope 0.97, shift 1.3 and lowest water 20 °C (the form asks the lowest
-   water; slope and shift are saved on the Boiler page once Home Assistant is back, and the
-   starts role's own curve is walked in by `base.py`); **Link with Versatile Thermostat** — the helper
+   water; slope and shift are saved on the Boiler page once Home Assistant is back, the same on
+   the starts role; the starts role's own curve — slope 1.07, shift 1.7, lowest water 25 °C — comes
+   only when `base.py starts` is run afterwards, see "The starts criterion on four instances" in
+   section 5); **Link with Versatile Thermostat** — the helper
    `input_boolean.j4_vt_central_boiler`. The runner puts this base back after each scenario
    that changes it (`devenv/j4/options.py`, saved item by item through the menu by
    `devenv/j4/walk.py`; `tests/integration/test_j4_walk.py` walks the same base through the
@@ -372,12 +376,13 @@ has `write_type: held` and `ch_write_type: held` in the `boiler_sim:` block of `
 the plugin's own device files instead (T9): `ems_esp` lapses at the file's time and takes its 0 as
 heating off; `esphome_opentherm` holds what it was given until it restarts, then starts from
 `initial_setpoint` (unknown without it). The relay (an on/off boiler) is `relay.yaml`: it has the
-relay block and no wall thermostat; the boiler class is "On/off" and the relay path uses
-`switch.boiler_sim_relay`, declared as the block gives it, with "this is a separate relay
-contact" ticked. The firmware MQTT path needs a broker in the LXC and `mqtt_topic` in the
-configuration — only if the stub route fails. The deploy sends only `qas`'s files as GitHub holds
-them, so a local edit of a configuration reaches no instance: a change goes through a pull request
-into `qas` (section 3), and is deployed from there.
+relay block and no wall thermostat; the control mode is "On/off (relay)" and the relay path uses
+`switch.boiler_sim_relay`, declared as the block gives it, with "This relay or thermostat entity
+is not a setting stored in the boiler's memory" ticked. The firmware MQTT path needs a broker (the
+bench has one: the `mqtt` service of `devenv/compose.yaml`, started only with its profile) and
+`mqtt_topic` in the configuration — only if the stub route fails. The deploy sends only `qas`'s
+files as GitHub holds them, so a local edit of a configuration reaches no instance: a change goes
+through a pull request into `qas` (section 3), and is deployed from there.
 
 The hot-water tank: the stand-alone configuration (`standalone.yaml`) also has one, for the
 plugin's hot-water request. The boiler heats it by its own setpoint, 50 °C, and its own switch-on
@@ -617,9 +622,11 @@ In-process the test carrying the swing stays a strict xfail with VT's default 5-
 passes with a 15-min one, the cycle the plugin advises. Z3
 measured the criterion holding only with the comfort correction off
 (`research/2026-10-02-z3-starts-ratio.md`). The addresses contacted are the instances'
-`TEST_HA_URL` and `TEST_HA_URL_N`, and the test machine over SSH: the runner reads the deploy's
-record there as it starts, B3 and B6 read the instance's log (B6 also kills its container), and
-X1 changes a file in the instance's directory.
+`TEST_HA_URL` and `TEST_HA_URL_N`, and the test machine over SSH. What is read: the deploy's
+record, as the runner starts; the instance's stored entries, in the base check before every
+scenario; the instance's log, for the diagnosis of every failed scenario, for the plugin's start
+lines (B1, B5) and for why a save handed back (S4). What is killed: the instance's container (B6
+and Z4). What is changed: a file in the instance's directory (X1). B3 also reads the log.
 
 X1 (I19.12, `devenv/j4/device_files.py`) runs on instance 1: a negative scenario for the device
 files. While control holds the boiler, it puts a broken copy of the gateway's device file in
