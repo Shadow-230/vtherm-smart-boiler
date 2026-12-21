@@ -895,16 +895,15 @@ the boiler back first.
 **VT's delay at a restart.** VT, as it starts, may keep its helper off and wait its activation
 delay before it turns the helper on. If the plugin's last command was "heat", it keeps heating
 through the recognition period and then, while the burner burns — or the plugin cannot tell —,
-through the rest of VT's delay. So VT's delay adds no extra burner start after a restart.
-
-If VT has not turned the helper on within its delay and 30 seconds, heating stops
+through the rest of VT's delay. So VT's delay adds no extra burner start after a restart. If VT
+has not turned the helper on within its delay and 30 seconds, heating stops
 ([VT's activation delay](#46-vts-activation-delay)).
 
-If VT has not announced its wait yet when the recognition period ends, its "off" is held from
-then, as at the end of VT's cycles ([4.3](#43-when-heating-goes-on-and-off)). If VT announces
-its wait within the hold, heating goes on through it, with no break. If it does not, heating
-stops once the hold is over. With the flame off, or hot water running, nothing is held here
-either.
+In the same case, if VT has not announced its wait yet when the recognition period ends, its
+"off" is held from then, as at the end of VT's cycles
+([4.3](#43-when-heating-goes-on-and-off)). If VT announces its wait within the hold, heating
+goes on through it, with no break. If it does not, heating stops once the hold is over. With the
+flame off, or hot water running, nothing is held here either.
 
 **The history after a start.** Once Home Assistant has started, the plugin reads its own copy
 of the last 8 days and then only the time since the copy was written (see

@@ -947,13 +947,12 @@ się zmieniło, najpierw oddaje kocioł.
 odliczać opóźnienie włączenia, zanim go włączy. Jeśli ostatnie polecenie wtyczki brzmiało
 „grzej”, grzeje ona dalej przez okres rozpoznania, a potem, gdy palnik się pali — albo wtyczka
 nie umie tego ocenić —, przez resztę opóźnienia VT. Opóźnienie VT nie dodaje więc po ponownym
-uruchomieniu dodatkowego startu palnika.
-
-Jeśli VT nie włączy pomocnika w ciągu swojego opóźnienia i 30 sekund, grzanie się kończy
+uruchomieniu dodatkowego startu palnika. Jeśli VT nie włączy pomocnika w ciągu swojego opóźnienia
+i 30 sekund, grzanie się kończy
 ([Opóźnienie włączenia z VT](#46-opóźnienie-włączenia-z-vt)).
 
-Jeśli VT nie ogłosił jeszcze odliczania, gdy okres rozpoznania się kończy, jego „wyłącz” jest
-przytrzymywane od tej chwili, tak jak na końcu cykli VT
+W tym samym przypadku, jeśli VT nie ogłosił jeszcze odliczania, gdy okres rozpoznania się
+kończy, jego „wyłącz” jest przytrzymywane od tej chwili, tak jak na końcu cykli VT
 ([4.3](#43-kiedy-grzanie-się-włącza-i-wyłącza)). Jeśli VT ogłosi odliczanie w czasie
 przytrzymania, grzanie trwa przez nie, bez przerwy. Jeśli nie, grzanie kończy się wraz z końcem
 przytrzymania. Gdy płomień się nie pali albo kocioł grzeje ciepłą wodę, tu też nic nie jest
