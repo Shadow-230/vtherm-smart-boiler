@@ -4643,7 +4643,11 @@ async def test_a_stuck_outdoor_sensor_leaves_the_curve(
 ) -> None:
     """The monitor found the sensor stuck (or far from the weather): the curve holds its last
     value, then the fallback, and the user is told. The check needs a weather entity (Y4: its
-    alarm exists only with one); it is unavailable now, so the weather cannot stand in."""
+    alarm exists only with one); it is unavailable now, so the weather cannot stand in.
+
+    W40 (``plan-w40-outdoor-day-mean.md``, W40-D2 a, W40-D3 a): the finding is kept — the check
+    lapsing to "unknown" or "ok" with the sensor still reading its stuck value neither takes it
+    back nor turns the alarm off; its first real change (0.1 K) does."""
     from custom_components.vtherm_smart_boiler.core.signal_check import (
         OutdoorCheck,
         OutdoorStatus,
@@ -4668,7 +4672,14 @@ async def test_a_stuck_outdoor_sensor_leaves_the_curve(
         return None  # the monitor's own analysis would replace the finding meanwhile
 
     monkeypatch.setattr(coordinator, "async_run_analysis", no_analysis)
-    coordinator.analysis = replaced(real, outdoor=OutdoorCheck(OutdoorStatus.STUCK, 0.0, 0.0))
+    stuck = OutdoorCheck(
+        OutdoorStatus.STUCK,
+        0.0,
+        0.0,
+        stuck_value=OUTDOOR,  # the sensor reads it now
+        stuck_since=START.timestamp() - 13 * 3600.0,
+    )
+    coordinator.analysis = replaced(real, outdoor=stuck)
     await rig.advance(300)  # the next water decision
     state = rig.state("sensor", "control_state")
     assert "outdoor_sensor" not in state.attributes["reasons"]
@@ -4676,18 +4687,32 @@ async def test_a_stuck_outdoor_sensor_leaves_the_curve(
     assert rig.state("binary_sensor", "alarm_outdoor_sensor_suspect").state == "on"
     coordinator.analysis = real
     await rig.advance(10)
+    # W40: the analysis no longer says stuck (the weather is lost: unknown, or ok), the sensor
+    # still reads the stuck value — still left out, the alarm still on.
+    state = rig.state("sensor", "control_state")
+    assert "outdoor_sensor" not in state.attributes["reasons"]
+    assert rig.state("binary_sensor", "alarm_outdoor_sensor_suspect").state == "on"
+    coordinator.analysis = replaced(real, outdoor=OutdoorCheck(OutdoorStatus.OK, 0.0, 86400.0))
+    await rig.advance(310)
+    assert "outdoor_sensor" not in rig.state("sensor", "control_state").attributes["reasons"]
+    assert rig.state("binary_sensor", "alarm_outdoor_sensor_suspect").state == "on"
+    rig.outdoor = OUTDOOR + 0.2  # the sensor moves: the evidence it is alive
+    await rig.advance(30)
+    assert "outdoor_sensor" in rig.state("sensor", "control_state").attributes["reasons"]
     assert rig.state("binary_sensor", "alarm_outdoor_sensor_suspect").state == "off"
 
 
 @pytest.mark.parametrize(
-    ("weather", "difference", "used"),
+    ("weather", "difference", "used", "alarm"),
     [
-        (12.0, -7.0, "outdoor_sensor"),
-        (-2.0, 7.0, "outdoor_weather"),
+        # W40-D3 (a): the alarm "outdoor sensor left out" is on only where the sensor is left out
+        # (stuck, or reading warm); a sensor reading colder than the weather is used, so no alarm.
+        (12.0, -7.0, "outdoor_sensor", "off"),
+        (-2.0, 7.0, "outdoor_weather", "on"),
         # R6, A3: the weather entity is unavailable — the sensor that has been the colder one
         # carries on, the warmer one gives way to the value held from before.
-        (None, -7.0, "outdoor_sensor"),
-        (None, 7.0, "outdoor_held"),
+        (None, -7.0, "outdoor_sensor", "off"),
+        (None, 7.0, "outdoor_held", "on"),
     ],
 )
 async def test_a_deviating_outdoor_sensor_gives_way_only_to_colder_weather(
@@ -4696,10 +4721,12 @@ async def test_a_deviating_outdoor_sensor_gives_way_only_to_colder_weather(
     weather: float | None,
     difference: float,
     used: str,
+    alarm: str,
 ) -> None:
     """A3: the monitor found the sensor (5 °C) far from the weather entity. The curve takes
     the colder of the two: the sensor against a weather at 12 °C, the weather at -2 °C; without
-    a weather reading, the sensor only where the check saw it read colder."""
+    a weather reading, the sensor only where the check saw it read colder. W40: the alarm
+    follows what is left out — on for the warm one, off for the colder one the curve uses."""
     from dataclasses import replace as replaced
 
     from custom_components.vtherm_smart_boiler.core.signal_check import (
@@ -4735,7 +4762,7 @@ async def test_a_deviating_outdoor_sensor_gives_way_only_to_colder_weather(
         )
     await rig.advance(300)  # the next water decision
     assert used in rig.state("sensor", "control_state").attributes["reasons"]
-    assert rig.state("binary_sensor", "alarm_outdoor_sensor_suspect").state == "on"
+    assert rig.state("binary_sensor", "alarm_outdoor_sensor_suspect").state == alarm
 
 
 def left_out(rig: Rig) -> list[str]:

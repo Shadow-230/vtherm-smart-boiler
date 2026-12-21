@@ -426,20 +426,25 @@ async def analysed(
     coordinator.analysis = replace(real, outdoor=check)
 
 
-@pytest.mark.parametrize(
-    "check",
-    [
-        OutdoorCheck(OutdoorStatus.STUCK, 13.0, 86400.0),
-        OutdoorCheck(OutdoorStatus.DEVIATES, 13.0, 86400.0),
-    ],
-    ids=["stuck", "deviating_warm"],
-)
+@pytest.mark.parametrize("kind", ["stuck", "deviating_warm"])
 async def test_a_sensor_the_check_rejects_gives_way_to_the_weather_at_once(
-    rig: Rig, monkeypatch: pytest.MonkeyPatch, check: OutdoorCheck
+    rig: Rig, monkeypatch: pytest.MonkeyPatch, kind: str
 ) -> None:
     """A sensor stuck at 25 °C, or reading far warmer than the weather entity (12 °C): the curve
     takes the weather entity, and the cut-off compares it at once — no hour of waiting: heats at
-    that step."""
+    that step. W40: a stuck finding carries the tail's value — the sensor's own, 25 °C — and
+    start."""
+    check = (
+        OutdoorCheck(
+            OutdoorStatus.STUCK,
+            13.0,
+            86400.0,
+            stuck_value=25.0,
+            stuck_since=START.timestamp() - 13 * HOUR_S,
+        )
+        if kind == "stuck"
+        else OutdoorCheck(OutdoorStatus.DEVIATES, 13.0, 86400.0)
+    )
     entry = await two_sources(rig, 12.0)
     assert status(rig) == "holding"  # the sensor is live and not doubted yet
     sent = len(rig.gateway.calls)
@@ -458,13 +463,204 @@ async def test_a_sensor_the_check_rejects_without_a_weather_reading_holds_the_ho
     entry = await two_sources(rig, 12.0)
     set_weather(rig, None)
     sent = len(rig.gateway.calls)
-    await analysed(rig, entry, monkeypatch, OutdoorCheck(OutdoorStatus.STUCK, 13.0, 86400.0))
+    stuck = OutdoorCheck(
+        OutdoorStatus.STUCK,
+        13.0,
+        86400.0,
+        stuck_value=25.0,  # W40: the tail's value and start, as the analysis gives them
+        stuck_since=START.timestamp() - 13 * HOUR_S,
+    )
+    await analysed(rig, entry, monkeypatch, stuck)
     await rig.advance(30 * 60, step=60)
     await assert_holds(rig, sent)
     assert control_state(rig).attributes["outdoor_source"] == "held"
     await rig.advance(40 * 60, step=60)
     assert control_state(rig).state == "fallback"  # the cold-day value, too little recorded
     assert status(rig) == "no_live_reading"
+
+
+# --- a sensor kept out (W40) ---------------------------------------------------------------
+# (``docs/en/development/plans/plan-w40-outdoor-day-mean.md``, W40-D2 (a)): the finding that the
+# sensor is stuck is kept by control, so the cut-off never compares a stuck 25 °C again — not when
+# the check lapses, not with no reading, not across a restart.
+
+
+def stuck_at_25() -> OutdoorCheck:
+    return OutdoorCheck(
+        OutdoorStatus.STUCK,
+        22.0,
+        86400.0,
+        stuck_value=25.0,
+        stuck_since=START.timestamp() - 13 * HOUR_S,
+    )
+
+
+async def test_a_check_that_lapses_never_hands_a_stuck_hot_sensor_back_to_the_cutoff(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Holding on the sensor stuck at 25 °C, the weather entity at 3 °C. The check says stuck:
+    the weather decides, heating goes on. Then the check lapses — unknown, ok, nothing — also
+    with the weather lost for the hour and after it: the sensor is never compared again, heating
+    is never switched off by the cut-off, and the hold the sensor started is not restarted."""
+    entry = await two_sources(rig, 3.0)
+    assert status(rig) == "holding"  # the sensor is live and not doubted yet
+    await analysed(rig, entry, monkeypatch, stuck_at_25())
+    await rig.advance(30)
+    assert control_state(rig).state == "heating"
+    assert status(rig) == "below"
+    assert control_state(rig).attributes["outdoor_source"] == "weather"
+    sent = len(rig.gateway.calls)
+    coordinator = entry.runtime_data
+    unknown = OutdoorCheck(OutdoorStatus.UNKNOWN)
+    for later in (unknown, OutdoorCheck(OutdoorStatus.OK, 0.0, 86400.0), None):
+        assert coordinator.analysis is not None
+        coordinator.analysis = replace(coordinator.analysis, outdoor=later)
+        await rig.advance(310)
+        assert status(rig) == "below"
+        assert control_state(rig).state == "heating"
+    set_weather(rig, None)
+    for later in (unknown, OutdoorCheck(OutdoorStatus.OK, 0.0, 86400.0), None):
+        coordinator.analysis = replace(coordinator.analysis, outdoor=later)
+        await rig.advance(25 * 60, step=60)
+        assert not any(call == ("ch", False) for call in rig.gateway.calls[sent:])
+    assert control_state(rig).attributes["outdoor_source"] == "cold_day"  # too little recorded
+    assert status(rig) == "no_live_reading"
+    assert control_state(rig).state == "fallback"
+    assert not lit_off(rig, sent)
+    assert rig.state("binary_sensor", BINARY_SENSOR).state == "off"
+    assert REASON not in control_state(rig).attributes["reasons"]
+
+
+def lit_off(rig: Rig, sent: int) -> bool:
+    """Whether heating was switched off (CH=0) by the path since ``sent`` calls."""
+    return any(call == ("ch", False) for call in rig.gateway.calls[sent:])
+
+
+async def test_a_wobbling_stuck_sensor_changes_neither_the_cutoff_nor_the_setpoint(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Stuck at 25 °C and reporting 25.0, 25.05, 24.96 … for three hours while the analysis says
+    stuck, unknown and ok in turn: no wobble under 0.1 K ends the finding — the cut-off's state
+    does not change, the source stays the weather's, and the setpoint does not move with it."""
+    entry = await two_sources(rig, 3.0)
+    await analysed(rig, entry, monkeypatch, stuck_at_25())
+    await rig.advance(60)
+    assert status(rig) == "below"
+    sent = len(rig.gateway.calls)
+    first = rig.gateway.setpoints()[-1]
+    coordinator = entry.runtime_data
+    readings = [25.0, 25.05, 24.96, 25.04, 24.95]
+    checks = [stuck_at_25(), OutdoorCheck(OutdoorStatus.UNKNOWN), OutdoorCheck(OutdoorStatus.OK)]
+    for i in range(36):
+        assert coordinator.analysis is not None
+        coordinator.analysis = replace(coordinator.analysis, outdoor=checks[i % 3])
+        rig.outdoor = readings[i % 5]
+        await rig.advance(300, step=60)
+        assert status(rig) == "below", i
+        assert control_state(rig).attributes["outdoor_source"] == "weather", i
+    assert not lit_off(rig, sent)
+    written = [value for kind, value in rig.gateway.calls[sent:] if kind == "setpoint"]
+    assert written
+    assert all(value == pytest.approx(first, abs=0.05) for value in written)
+
+
+async def test_a_stuck_sensor_without_a_reading_still_gives_way_to_the_weather_at_once(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Holding on the sensor at 25 °C; the check says stuck while the sensor reports nothing at
+    all: the sensor is left out without a reading of its own, and the cut-off compares the weather
+    entity (12 °C) at once — heats at that step — instead of holding the last 25 °C for the hour."""
+    entry = await two_sources(rig, 12.0)
+    assert status(rig) == "holding"
+    sent = len(rig.gateway.calls)
+    await analysed(rig, entry, monkeypatch, stuck_at_25())
+    rig.outdoor = None  # type: ignore[assignment]
+    await rig.advance(30)
+    assert lit(rig.gateway.calls[sent:])
+    assert control_state(rig).state == "heating"
+    assert control_state(rig).attributes["outdoor_source"] == "weather"
+    assert status(rig) == "below"
+
+
+async def test_with_control_off_the_cutoff_never_compares_a_stuck_sensor_and_on_it_heats(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Control off (the cut-off runs all the same): the sensor stuck at 25 °C is found stuck, the
+    weather entity lost, the check lapses. Switched on, heating is not held off by the sensor —
+    no "off" is written, the water is the fallback's — and the reason is not the cut-off's."""
+    warm(rig)
+    set_weather(rig, 3.0)
+    entry_options = with_cutoff(options(rig.zones) | {"weather": WEATHER_ENTITY})
+    entry = add_current_entry(rig, entry_options)
+    await set_up(rig, entry)
+    await analysed(rig, entry, monkeypatch, stuck_at_25())
+    await rig.advance(130)
+    set_weather(rig, None)
+    coordinator = entry.runtime_data
+    assert coordinator.analysis is not None
+    coordinator.analysis = replace(
+        coordinator.analysis, outdoor=OutdoorCheck(OutdoorStatus.UNKNOWN)
+    )
+    await rig.advance(2 * HOUR_S, step=60)
+    assert rig.gateway.calls == []  # control is off
+    await rig.switch(True)
+    sent = len(rig.gateway.calls)
+    await rig.advance(130)
+    assert lit(rig.gateway.calls[sent:])
+    assert not lit_off(rig, sent)
+    assert REASON not in control_state(rig).attributes["reasons"]
+    assert status(rig) == "no_live_reading"
+    assert control_state(rig).attributes["outdoor_source"] == "cold_day"
+
+
+@pytest.mark.parametrize("weather", [3.0, None], ids=["weather_carries", "weather_lost"])
+async def test_a_restart_with_a_kept_stuck_sensor_never_holds_on_it(
+    rig: Rig,
+    hass_storage: dict[str, Any],
+    monkeypatch: pytest.MonkeyPatch,
+    weather: float | None,
+) -> None:
+    """The control store holds a stuck finding at 25 °C; the cut-off is nothing of its own to
+    keep (it starts "not holding"). Before the first analysis and after it (which says unknown),
+    the 25 °C is never compared: with the weather entity at 3 °C it heats; with it lost, the
+    cut-off has no live reading to hold on — heating follows VT, never off by the cut-off."""
+    from custom_components.vtherm_smart_boiler.coordinator import SmartBoilerCoordinator
+
+    from .test_control import seed_control
+
+    original = SmartBoilerCoordinator.async_run_analysis
+
+    async def no_analysis(*_args: Any) -> None:
+        return None
+
+    monkeypatch.setattr(SmartBoilerCoordinator, "async_run_analysis", no_analysis)
+    warm(rig)
+    set_weather(rig, weather)
+    entry_options = with_cutoff(options(rig.zones) | {"weather": WEATHER_ENTITY})
+    entry = add_current_entry(rig, entry_options)
+    stored = {
+        "sensor": entry_options["signals"]["outdoor"],
+        "weather": WEATHER_ENTITY,
+        "stuck_value": 25.0,
+        "stuck_since": START.timestamp() - 13 * HOUR_S,
+    }
+    seed_control(hass_storage, entry, {"outdoor_rejection": stored})
+    await set_up(rig, entry)
+    await rig.switch(True)
+    await rig.advance(130)
+    assert entry.runtime_data.analysis is None
+    assert control_state(rig).state in ("heating", "fallback")
+    assert status(rig) != "holding"
+    assert lit(rig.gateway.calls)
+    assert not lit_off(rig, 0)
+    monkeypatch.setattr(SmartBoilerCoordinator, "async_run_analysis", original)
+    await analyse_now(entry.runtime_data)
+    await rig.advance(310)
+    assert control_state(rig).state in ("heating", "fallback")
+    assert status(rig) != "holding"
+    assert not lit_off(rig, 0)
+    assert REASON not in control_state(rig).attributes["reasons"]
+    assert control_state(rig).attributes["outdoor_source"] != "sensor"
 
 
 # --- a frozen reading (W33-D17) ------------------------------------------------------------
