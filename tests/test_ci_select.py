@@ -302,6 +302,9 @@ def test_constants(ci: Any) -> None:
 PICTURE_SUFFIXES = (".png", ".svg", ".jpg", ".jpeg", ".gif", ".webp")
 # Names the list must never take as a picture: whatever the pattern's text, each runs the tests.
 NOT_PICTURES = [
+    # A name that is only the suffix names no picture: doubt, so the tests run.
+    "docs/images/.png",
+    "docs/images/sub/.svg",
     "docs/images/README.md",
     "docs/images/sub/x.md",
     "docs/images/no-extension",
@@ -386,10 +389,6 @@ def test_groups_are_the_dependency_groups_of_pyproject(ci: Any) -> None:
         "docs/images/a b.png",
         "docs/images/a.png.png",
         "docs/images/a.md.png",
-        # A name that ends in the suffix is a picture, whatever stands before it, even nothing:
-        # no test reads it (the documents' test reads Markdown files only).
-        "docs/images/.png",
-        "docs/images/sub/.svg",
     ],
 )
 def test_documents_no_test_reads_are_documents_only(ci: Any, path: str) -> None:
@@ -4775,6 +4774,9 @@ GUARDED_FOLDERS = ["tests", "frontend/src", "frontend/e2e", "scripts", "sim", "d
 SELF = "tests/test_ci_select.py"
 SELECTOR = "scripts/ci_select.py"  # holds the "no test reads" list itself, as data
 ROOTISH = ("ROOT", "REPO_ROOT", "PROJECT", "__file__")
+# A folder is covered where the list covers a file in it. The list may name files by their type,
+# so a folder is probed with a plain name and with the usual endings of documents and pictures.
+FOLDER_PROBES = ("", ".md", ".png", ".svg", ".jpg", ".jpeg", ".gif", ".webp")
 
 
 def _fold(node: ast.AST) -> str | None:
@@ -4885,7 +4887,10 @@ def drift_findings(
                 for pattern in patterns:
                     if "/" not in text and not anchored:
                         continue
-                    if pattern.fullmatch(text) or pattern.fullmatch(text.rstrip("/") + "/x"):
+                    if pattern.fullmatch(text) or any(
+                        pattern.fullmatch(text.rstrip("/") + "/x" + ending)
+                        for ending in FOLDER_PROBES
+                    ):
                         findings.append(f"{relative}: {text}")
                         break
     return findings
