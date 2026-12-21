@@ -719,8 +719,9 @@ export function schematicView(inputs: LiveInputs): Schematic {
   const { installation, states, language, t } = inputs;
   const boiler = boilerNow(inputs, inputs.past !== true);
   // I28.5: each mixing valve the plugin runs, with what its drive does as Control state says it.
-  // A valve closed for safety lets no water into its circuit — unless it does not close; either
-  // is drawn in the warning's colour.
+  // A valve closed for safety lets no water into its circuit — unless it does not close, or its
+  // controller takes no value low enough (`boilerNow` says which); each is drawn in the warning's
+  // colour.
   const drives = mixingNow(states[installation.entities.control_state ?? ""]);
   const mixing = new Map<string, MixingView>();
   const warn = new Set<string>();
@@ -729,8 +730,8 @@ export function schematicView(inputs: LiveInputs): Schematic {
     const now = mixingFor(drives, circuit.id);
     const detail = mixingDetail(mixingSettings(circuit), now, language, t);
     mixing.set(circuit.id, { ...detail, mixed: now?.mixed ?? null, live: now != null });
-    const closed = now != null && (now.state === "safety" || now.safety != null);
-    if (closed || now?.notClosing) warn.add(circuit.id);
+    const safety = now != null && (now.state === "safety" || now.safety != null);
+    if (safety || now?.notClosing) warn.add(circuit.id);
   }
   const drawn = drawSchematic(installation, boiler, warn);
   const { paths, hotWater } = drawn;

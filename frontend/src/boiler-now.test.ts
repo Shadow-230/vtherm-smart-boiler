@@ -853,6 +853,34 @@ describe("R3: a mixing valve the plugin closed for safety", () => {
     expect(now({ ...heating, controlAttributes: { mixing_circuits: [entry, { ...entry }] } }, installation).circuits).toHaveLength(2);
   });
 
+  it.each(["too_hot", "sensor_lost"])(
+    "does not read a controller that takes no low enough value (%s) as closed: the plugin closes nothing through it",
+    (safety) => {
+      // W41: the safety asks, but the controller cannot go low enough: the circuit is as its rooms say.
+      const m = circuitOf(now({ ...heating, ...drive({ drive: "target", state: "no_value", safety }) }, installation), "M");
+      expect(m).toMatchObject({ open: "open", safetyClosed: false, state: "heat", heated: true, moving: true });
+    },
+  );
+
+  it("still reads a valve of a real safety close as closed beside one that takes no value", () => {
+    const two = {
+      controlAttributes: {
+        mixing_circuits: [
+          { circuit: "M", drive: "position", state: "safety", safety: "too_hot", valve_not_closing: false, drive_failed: false },
+          { circuit: "N", drive: "target", state: "no_value", safety: "too_hot", valve_not_closing: false, drive_failed: false },
+        ],
+      },
+    };
+    const other = { ...circuit("N", "mixing_valve", [["climate.n", "underfloor"]]), mixing_drive: "target" as const };
+    const both: Installation = { ...BASE, circuits: [BASE.circuits[0], MIXER, other] };
+    const reading = now(
+      { ...heating, calling: rooms(["A", "M", "N"], ["climate.a", "climate.m", "climate.n"]), ...two },
+      both,
+    );
+    expect(circuitOf(reading, "M")).toMatchObject({ open: "closed", safetyClosed: true });
+    expect(circuitOf(reading, "N")).toMatchObject({ open: "open", safetyClosed: false });
+  });
+
   it("reads a valve that does not close as its rooms say: open, taking the water", () => {
     const m = circuitOf(now({ ...heating, ...drive({ valve_not_closing: true }) }, installation), "M");
     expect(m).toMatchObject({ open: "open", safetyClosed: false, state: "heat", heated: true, moving: true });

@@ -99,7 +99,9 @@ stages"), and sends what it reads to the AI provider the user chose.
     safe hand-back — never a fight (§7); hand-back on every exit in a safe order (one exception: a
     settings save while control heats through a setpoint that lapses by itself, §7), with every
     override cleared, never held back by a guard, and retried until it is confirmed — except a
-    target another controller takes after the hand-back, which counts as handed back; control
+    target another controller takes after the hand-back, which counts as handed back, and a
+    mixing valve's hand-back that failed while the plugin no longer drives the valve, which is
+    told once and not retried (§7); control
     only with a known hand-back and, for setpoint control, a source for the confirmed setpoint;
     on a failed outdoor sensor a safe fallback setpoint, never zero heat, or in the thermostat-like
     mode its values cleared so the boiler's own control carries on; the DHW-enable bit kept as it
@@ -540,6 +542,20 @@ What the plugin can do depends on what the integration can write:
     closes the valve at once, with the alarm "mixed water's sensor lost". A circuit closed for
     safety claims nothing. The alarms inform and rise only while control holds the boiler; the
     boiler's control goes on.
+    A drive that cannot close the valve holds the boiler's water at the circuit's maximum the same
+    way, without the 180 s wait. A: the controller's lowest temperature is above the circuit's
+    maximum, so no temperature at or below the maximum can be set there. The water is held at
+    once when the mixed water is too hot, or when its sensor is lost while the controller shows a
+    target above the maximum or has never shown one. The controller's lowest is still written
+    where it shows a higher target, never where it shows a lower one: a close never opens the
+    valve. A repair issue names the controller once the range has been wrong for a minute while
+    control is on. After too hot water, the hold ends when the water is at or below the maximum
+    and the controller shows a target at or below it; a lost sensor does not end it, whatever the
+    controller shows (the water ran too hot with that target). After a lost sensor, it ends once the
+    controller shows such a target, or once the sensor is back and the water is at or below the
+    maximum. B: a close that has not gone out for 180 s
+    while the sensor is lost holds the water the same way, until the close goes out or the sensor
+    is back.
   - **The floor's own safety limiter is required:** EN 1264-4 asks every water-heated floor for a
     safety device independent of the control, working without power too, that cuts the floor's
     heat; the makers make it a condition. A circuit with an underfloor room is not controlled
@@ -558,9 +574,22 @@ What the plugin can do depends on what the integration can write:
     the valve. A failed write is tried again at the next step and shown (`drive_failed`); it never
     stops the boiler's control.
   - **The hand-back**, on every exit, and at Home Assistant's stop before the boiler's own: A puts
-    back the target found before control, never above the circuit's maximum; B leaves the valve
-    closed — the floor without heat rather than too hot. A drive that holds its entity is stored
-    with the control state, so a restart hands back what the last run took.
+    back the target found before control, never above the circuit's maximum and inside the
+    controller's range (a controller whose lowest is above the maximum gets its lowest where it
+    shows a higher target, else nothing); B leaves the valve closed — the floor without heat
+    rather than too hot. A drive that holds its entity is stored with the control state, so a
+    restart hands back what the last run took; the target found is stored capped at the circuit's
+    maximum. A renamed controller or valve entity is followed, in the settings too.
+    A hand-back that failed is tried again, as for the boiler. The one exception: the plugin no
+    longer drives the valve — its circuit, its entity or control left the settings, the plugin was
+    removed or disabled, its setup failed for good, or the settings cannot be read — and the last
+    run still held it. Not told: an entity another circuit drives now with control on. Of a
+    circuit's two drive fields only the one its drive uses counts. It is not tried again: a
+    repair issue for the entity, lasting and fixable, says what to set by hand — the controller's
+    temperature before control where it is known, or "close the valve" — and the plugin writes
+    there no more. It goes on the user's confirmation, or when a circuit takes the valve back,
+    also in a later setup. It
+    does not hold up the boiler's own hand-back.
   - What the user sees (I28.5): Control state's attribute `mixing_circuits` (each circuit's
     target, mixed water, what its drive last wrote and what the entity shows, the drive's state
     and a safety close's cause), the three alarms, the journal's entries for the target written
@@ -1038,17 +1067,18 @@ How control decides (principle 12):
   water is not touched, and a circuit run by other automation still heats. Holding starts above
   the threshold and ends at or below the threshold less the band; in between the state stays.
   Missing data: a lost sensor keeps the last value for the curve's hour, then the cut-off lets
-  go, or the weather entity decides where one is picked (at once where the monitor's check found
-  the sensor stuck or reading too warm); a source that is available but reports nothing for 6
-  hours is let go; no live reading at all means no hold, never the day's mean. A stored value
-  that cannot be used turns the cut-off off, control runs, and a repair issue names it. Nothing is
-  stored: after a restart it holds again once the recognition period ends. It shows as the status
-  `outdoor_cutoff` (`off`, `holding`, `below`, `no_live_reading`, `invalid`) with its time,
-  threshold and band, as a binary sensor "Outdoor cut-off", in the journal (start and end) and on
-  the page. The monitor's analyses of stops, starts and breaks leave out its spans, and the
-  building's heat-loss fit leaves out whole days it held while VT called. VT's Auto-TPI learns
-  nothing while VT's central boiler gives no heat, but under the cut-off that boiler is on, so it
-  may learn from cycles with no heat; the user guide says so.
+  go, or the weather entity decides where one is picked (at once while control keeps the sensor
+  left out as stuck or reading too warm, also after a restart); a source that is available but
+  reports nothing for 6 hours is let go; no live reading at all means no hold, never the day's
+  mean. A stored value that cannot be used turns the cut-off off, control runs, and a repair issue
+  names it. The cut-off stores nothing of its own: after a restart it holds again once the
+  recognition period ends. The finding that a sensor is left out is control's, stored with its
+  state. It shows as the status `outdoor_cutoff` (`off`, `holding`, `below`, `no_live_reading`,
+  `invalid`) with its time, threshold and band, as a binary sensor "Outdoor cut-off", in the journal
+  (start and end) and on the page. The monitor's analyses of stops, starts and breaks leave out its
+  spans, and the building's heat-loss fit leaves out whole days it held while VT called. VT's
+  Auto-TPI learns nothing while VT's central boiler gives no heat, but under the cut-off that boiler
+  is on, so it may learn from cycles with no heat; the user guide says so.
 - **Frost protection is VT's** (I12, decision 4): VT's frost preset on a thermostat, or VT's
   central mode "Frost protection", makes a cold room call; VT's central boiler turns the helper
   on, and the plugin heats as for any call. The plugin's own frost protection (decision 4 of
@@ -1130,25 +1160,37 @@ How control decides (principle 12):
   found stuck is replaced in the same way, with an alarm, and one found deviating from the
   weather entity gives way to it only while the weather entity reads colder — the colder value
   asks for more heat, which the valves throttle — and, without a weather reading, where the
-  check saw it read warmer (decision 12). Without either, the last effective outdoor temperature
-  holds for 1 h (the owner's decision of 2026-11-30, from the makers' manuals: a wired sensor's
-  fault switches at once, a bus value is declared lost after 5–60 min); then (the owner's answer
-  of I14.11, as Stiebel Eltron's EAC 5 does) the time-weighted mean of the plugin's recorded
-  outdoor readings over the 24 h that end at the last good one stands in, held while the readings
-  stay lost; where those readings cover less than 6 h of the day, the curve's water at −15 °C,
-  the shift in it (no field) — the design point, as Buderus and Remeha take it; most makers
-  assume 0 °C, which on a −15 °C day leaves an unknown house near 10 °C. Always within the
-  limits, the circuit's maximum among them. Two known faults, to be put right: that mean is taken
-  from the recorded readings, the rejected sensor's among them, so where the weather entity too
-  has no fresh reading past the 1-h hold the curve may follow the value of a sensor found stuck
-  or far off; and the check tells a stuck sensor only against the weather entity's recorded
-  values, so after hours without them (about a day at the latest), or after a restart until the
-  first analysis, the verdict is gone and the sensor is used again, by the curve and by the
-  outdoor cut-off. Once both are missing for 15 min (inside the bus devices' 5–60 min) while
-  control runs, a repair issue (warning) says what the water follows — the last reading and
-  until when, the mean, or the cold-day value — its text following the source, and goes once a
-  reading returns; the control state's `outdoor_source` names the source — `sensor`, `weather`,
-  `held`, `average_24h` or `cold_day`.
+  check saw it read warmer (decision 12). A sensor is not taken back on a later verdict alone:
+  control keeps it left out until there is evidence it is good. One found stuck stays out until
+  its reading is 0.1 K or more from the value it was stuck at (the band the history keeps as a
+  change), whatever the weather entity does; on an OpenTherm Gateway a reading of exactly 0 is no
+  such evidence (the gateway shows 0 after a reset), the next other value is. One found reading
+  warmer stays out, where the weather entity gives no reading, until a check taken with a fresh
+  weather reading finds it good or colder; with a weather reading the colder of the two is used,
+  as above. With none it still counts while it reads colder than the stand-in (the held value, or
+  the mean), which is kept apart: once the sensor reads warmer, the stand-in is back, and the
+  source stays the stand-in's. A stuck one is never used. A missing,
+  unknown or failed check ends neither. A restart or a reload keeps the finding; another outdoor
+  sensor entity drops it, and so does removing the weather entity; a changed weather entity drops
+  only the warm one, which was judged against the old entity. Without either, the last effective
+  outdoor temperature holds for 1 h (the owner's decision of 2026-11-30, from the makers' manuals: a
+  wired sensor's fault switches at once, a bus value is declared lost after 5–60 min); then (the
+  owner's answer of I14.11, as Stiebel Eltron's EAC 5 does) the time-weighted mean of the plugin's
+  recorded outdoor readings over the 24 h that end at the last good one stands in, held while the
+  readings stay lost; where those readings cover less than 6 h of the day, the curve's water at −15
+  °C, the shift in it (no field) — the design point, as Buderus and Remeha take it; most makers
+  assume 0 °C, which on a −15 °C day leaves an unknown house near 10 °C. Always within the limits,
+  the circuit's maximum among them. While the sensor is left out, that mean rests on the weather
+  entity's recorded readings alone, not on the sensor's. Once both are missing for 15 min (inside
+  the bus devices' 5–60 min) while control runs, a repair issue (warning) says what the water
+  follows — the last reading and until when, the mean, or the cold-day value — its text following
+  the source, and, where the sensor is left out, saying so and why; it goes once a reading returns
+  or the sensor is trusted again. The alarm "Control: outdoor sensor left out" is on while control
+  keeps the sensor out as stuck or reading too warm (its attributes `reason` and `since` say
+  which and from when), not for a
+  sensor reading colder than the weather entity, which is used; the hidden "Outdoor sensor problem"
+  still shows that case; the control state's `outdoor_source` names the source — `sensor`,
+  `weather`, `held`, `average_24h` or `cold_day`.
 - **The comfort correction is not offered** (the owner's decision of 2026-12-08): principle 13's
   bounded learning above the curve, with its trim below it. Its code is inert behind
   `COMFORT_CORRECTION_OFFERED` in `control_config.py`. It does not meet its aims and may be
@@ -1350,7 +1392,8 @@ the thermostat-like mode's values (later) and a relay:
 - A hand-back write is not a control decision: no guard holds it back — not freshness or the
   write-rate guard — and its value (e.g. `CS=0`) is not bound by the hard limits beyond §5's. A
   pending hand-back is stored, shown and retried every minute until it is confirmed (§5 for a
-  target another controller takes), and it outlives restarts and option changes: a change that
+  target another controller takes; a mixing valve the plugin no longer drives is told once, with
+  a repair issue, and not retried), and it outlives restarts and option changes: a change that
   would drop it is refused, or a unit that only hands back keeps retrying, with a repair issue. A
   setup that fails sends an owed hand-back first, and reports it by a persistent issue if it is
   still owed when setup gives up. Where a hand-back stops heating — by the options that can be
@@ -1601,7 +1644,7 @@ Defaults of the safety options and why (each is checked again on real boilers' d
 | "Off" setpoint | 10 °C — used only without a heating switch, which decision 11 blocks; with one, "off" is the switch off and the setpoint stays at the curve's value (OTGW: `CH=0`, `CS` the curve's, never below 8 °C) (Z4-07) | far below any heating value; a low setpoint alone is not "off" (decision 11) |
 | Hand-back value (entity) | none — entered with its effect | 0 may mean "no heat" on one device and "own control" on another |
 | A timeout hand-back's device timeout | 1 min (1–60), the device's own entered by the user | the release is judged only once it has run, and "hand-back failed" 3 min after it; a longer real timeout gives a false alarm that clears once the release shows (decision 5 of `docs/en/development/plans/plan-0.2.3.md`; provisional) |
-| Fallback setpoint | without any reading the last effective outdoor temperature for 1 h, then the last day's mean of the recorded ones, held; under 6 h of it recorded, the curve's water at −15 °C (the owner's decision of 2026-11-30, I14.11; no field) | never zero heat; the valves keep rooms from overheating. The hour: no maker holds a reading for hours — a wired fault switches at once (Viessmann, Danfoss ECL, tekmar, Siemens RVL470), a bus value is lost after 5–60 min (Theben EU 1 KNX); the day's mean: Stiebel Eltron EAC 5; −15 °C: the design point, as Buderus Logamatic 4321 and Remeha Tzerra take it, where most makers assume 0 °C ([literature](literature.md)) |
+| Fallback setpoint | without any reading the last effective outdoor temperature for 1 h, then the last day's mean of the recorded ones (the weather entity's alone while the sensor is left out), held; under 6 h of it recorded, the curve's water at −15 °C (the owner's decision of 2026-11-30, I14.11; no field) | never zero heat; the valves keep rooms from overheating. The hour: no maker holds a reading for hours — a wired fault switches at once (Viessmann, Danfoss ECL, tekmar, Siemens RVL470), a bus value is lost after 5–60 min (Theben EU 1 KNX); the day's mean: Stiebel Eltron EAC 5; −15 °C: the design point, as Buderus Logamatic 4321 and Remeha Tzerra take it, where most makers assume 0 °C ([literature](literature.md)) |
 | VT's helper | none — the user picks the helper VT's central boiler switches; control waits for it | the plugin follows VT's decision and never guesses one (I12.8) |
 | Comfort correction — not offered (inert) | off whatever is stored, no field; its limit's default 3 K (0.5–10 K), kept as stored | not offered (the owner's decision of 2026-12-08, §7) |
 | Alarm reaction | information; the hand-backs of decision 7 always | another controller is writing — never fight; the plugin stops heating only where the boiler itself stops |
@@ -1762,7 +1805,7 @@ own, not found in any publication: the 30-minute claim, the valve's step bounds,
 | The mixing margin checked: a warning where the cap of the boiler's water is under a mixed circuit's highest water + 5 K | `control_config.py` (`mixing_margin_short`) | Wolf MM p. 29: the boiler's maximum at least the mixed circuit's maximum, its margin and the burner's switching difference (HG08 ≥ MI02 + MI03 + HG01) |
 | The mixed water too hot: above the circuit's maximum by 2 K for 60 s closes the valve, until the water is back at or below the maximum | `core/mixing.py` (`OVERHEAT_K`, `OVERHEAT_S`) | the plan's, kept after the literature (provisional): between ESBE's cut at the maximum itself (90C) and Danfoss's alarm after 10 min (ECL, A230); a class B sensor reads within about ±0.5 K at 40 °C (IEC 60751), so 2 K is no sensor error; opening again at the maximum, as ESBE |
 | The valve does not close: still above the maximum + 2 K 180 s after the close — a valve run time of 120 s and the 60 s — caps the boiler's water at that circuit's maximum | `core/mixing.py` (`VALVE_RUN_S`, `STUCK_S`) | Wolf MM: the boiler locked out when the floor's limiter opens, as a mixer that no longer closes is the failure a limiter is for; 120 s the makers' default run time (Siemens RVS46 line 834, Buderus RC310, ESBE 90C); provisional |
-| The mixed water's sensor lost — unknown, unavailable, not a number, outside −20 to 110 °C, or past the boiler's flow's age limit — closes the valve at once | `core/mixing.py`, `mixing_drive.py` | Danfoss ECL (A230) pp. 25, 28, Viessmann codes 40, 44, 48, 4C ("Mischer wird zugefahren"), tekmar 354 close the valve; Buderus MM100 sets a fixed position, relying on its required limiter — the plugin cannot rely on one being there, so it closes |
+| The mixed water's sensor lost — unknown, unavailable, not a number, outside −20 to 110 °C, or past the boiler's flow's age limit — closes the valve at once; a drive that cannot close holds the boiler's water at the maximum | `core/mixing.py`, `mixing_drive.py` | Danfoss ECL (A230) pp. 25, 28, Viessmann codes 40, 44, 48, 4C ("Mischer wird zugefahren"), tekmar 354 close the valve; Buderus MM100 sets a fixed position, relying on its required limiter — the plugin cannot rely on one being there, so it closes |
 | A, the target while closed: the entity's own lowest, 10 °C where it tells none | `core/mixing.py` (`CLOSED_TARGET_C`) | a water temperature no floor or radiator heats with; provisional |
 | A, writes: a change of at least 0.5 K, or the entity's step where larger; at most once a minute; a held target sent again every 5 min; a safety write at once | `core/mixing.py` (`TARGET_STEP_K`, `TARGET_INTERVAL_S`, `TARGET_REFRESH_S`) | controllers do not act on less (Danfoss ECL's neutral zone 3 K, Wolf MM's 1 K); ESPHome writes its flash at most once a minute; the plugin's held writes every 5 min (`core/guards.py`); provisional |
 | B, the loop: every 30 s; 2.5 % per K; an integral time of 240 s; a neutral zone of ±0.5 K | `core/mixing.py` (`VALVE_INTERVAL_S`, `VALVE_KP`, `VALVE_TI_S`, `VALVE_DEADBAND_K`) | Siemens RVL470 Xp 32 K (about 3 % per K) and Tn 120 s, Danfoss ECL Tn 50 s, a rough SIMC estimate of 2.5–5 % per K (Skogestad 2003); 240 s, twice Siemens's, the cautious side — a mixing loop is quick (the pipe and the actuator), the floor's slowness belongs to its curve; Wolf MM acts on nothing under 1 K; provisional |

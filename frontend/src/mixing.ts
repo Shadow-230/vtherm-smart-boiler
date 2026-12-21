@@ -154,9 +154,11 @@ export function colourOf(index: number): number {
 type Words = (key: string, values?: Record<string, string>) => string;
 
 /** A mixing circuit's drive in words: its state; a safety close and its cause, plainly; a valve
- * that does not close. `null` where nothing is known. */
+ * that does not close. A controller that takes no value low enough closes nothing, whatever the
+ * safety asks: that is said, never "closed". `null` where nothing is known. */
 export function stateWords(now: MixingNow, t: Words): string | null {
   if (now.notClosing) return t("mixing.not_closing");
+  if (now.state === "no_value") return t("mixing.state_no_value");
   if (now.state === "safety" || now.safety) {
     return now.safety ? t(`mixing.safety_${now.safety}`) : t("mixing.state_safety");
   }

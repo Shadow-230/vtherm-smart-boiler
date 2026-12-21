@@ -287,6 +287,7 @@ async def test_units_switched_and_back_make_no_outdoor_sensor_suspect(
     saw it live: the half hour comes back as 3 °C, the check finds the sensor right, and the
     curve takes it."""
     from custom_components.vtherm_smart_boiler.core.signal_check import (
+        NOT_REJECTED,
         OutdoorStatus,
         curve_sensor,
     )
@@ -309,7 +310,8 @@ async def test_units_switched_and_back_make_no_outdoor_sensor_suspect(
     check = coordinator.outdoor_check(dt_util.utcnow().timestamp())
     assert check is not None
     assert check.status is OutdoorStatus.OK
-    assert curve_sensor(check, 3.0, 3.5) == 3.0  # the sensor still used
+    # W40: the kept state is given beside the check; a sensor found right is not kept.
+    assert curve_sensor(check, NOT_REJECTED, 3.0, 3.5) == 3.0  # the sensor still used
 
 
 async def test_units_changed_while_the_plugin_did_not_run_are_not_guessed(

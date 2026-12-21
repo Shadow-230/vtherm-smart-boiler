@@ -485,38 +485,50 @@ bez temperatury zewnętrznej — swoją krzywą w punkcie obliczeniowym. Czyste 
 `core/mixing.py`: zapas na mieszanie (`boiler_need`: woda + `MIXING_MARGIN_K`, 5 K);
 bezpieczeństwo (`follow_safety`, `Safety`: za gorąco, gdy powyżej maksimum + `OVERHEAT_K` przez
 `OVERHEAT_S`, `stuck`, gdy wciąż tak gorąco `STUCK_S` po zamknięciu, `lost` od razu bez użytecznego
-odczytu; oba kończą się przy maksimum lub niżej); napęd A (`target_wanted`, `drive_target`,
+odczytu; oba kończą się przy maksimum lub niżej); trzymanie wody kotła, gdy zaworu nie da się
+zamknąć (`WaterHold`; `follow_target_hold` dla A, `follow_valve_hold` dla B: A, gdy
+`cannot_close` — najniższa wartość encji znana i powyżej maksimum — trzymane od razu przy za
+gorącej wodzie albo przy utraconym czujniku, gdy pokazywany cel jest powyżej maksimum albo nigdy
+go nie pokazano, oraz dalej przy utraconym czujniku po za gorącej wodzie — trzymanie, które zaczął
+utracony czujnik, kończy się przy celu na maksimum lub niżej; B, gdy zamknięcie dla bezpieczeństwa nie poszło przez `STUCK_S` przy utraconym
+czujniku); napęd A (`target_wanted`, `drive_target`,
 `hand_back_target` — wartość w granicach maksimum obiegu oraz granic i kroku encji, zmiana o
 `TARGET_STEP_K` najwyżej co `TARGET_INTERVAL_S`, utrzymywana wartość ponownie co
 `TARGET_REFRESH_S`, zapis pilny od razu, zastana temperatura zadana przywracana z ograniczeniem do
-maksimum); napęd B (`drive_valve`, `hand_back_valve` — przyrostowy PI co `VALVE_INTERVAL_S`, ruchy
-ograniczone przez `VALVE_OPEN_STEP_PCT` i `VALVE_CLOSE_STEP_PCT`, położenie w 0–100 %, ruch poniżej
+maksimum i przesunięta do zakresu encji; przy `cannot_close` najniższa wartość tylko dopóki
+pokazywany cel jest powyżej niej, więc zamknięcie nigdy nie otwiera zaworu); napęd B (`drive_valve`,
+`hand_back_valve` — przyrostowy PI co `VALVE_INTERVAL_S`, ruchy ograniczone przez
+`VALVE_OPEN_STEP_PCT` i `VALVE_CLOSE_STEP_PCT`, położenie w 0–100 %, ruch poniżej
 `VALVE_MIN_CHANGE_PCT` zachowany; zamknięty od razu przy bezpieczeństwie albo po wygaśnięciu
 roszczenia, zatrzymany, gdy kocioł ma polecenie nie grzać, zostawiony zamknięty przy oddaniu).
 `MixingDrives` z `mixing_drive.py` to ich strona Home Assistanta, jedna na jednostkę sterowania:
 czyta wodę zmieszaną każdego obiegu jak każdy czujnik wody (`read_temperature`, oceniana według
-limitu wieku zasilania kotła), granice, krok i jednostkę jego encji (`target_limits`; dla
-`climate` w jednostce samego Home Assistanta) i zapisuje przez `number.set_value` /
-`input_number.set_value` (`value`) albo `climate.set_temperature` (`temperature`) dla A,
-`valve.set_valve_position` (`position`, liczba całkowita) albo `number.set_value` (%) dla B —
-usługi, na które jednostka sterowania pozwala z samych opcji (`drive_services`). Zapis ma limit
-czasu zapisu; nieudany jest raz logowany, pokazywany (`drive_failed`) i ponawiany w następnym
-kroku i nigdy nie zatrzymuje sterowania kotłem. Jej stan (`MixingDrives.status`) daje atrybut
-`mixing_circuits` Stanu sterowania (niezapisywany w historii; nieobecny bez takiego obiegu:
-`circuit`, `drive`, `target`, `mixed_water`, `command`, `read_back`, `state`, `safety`,
-`valve_not_closing`, `drive_failed`), a od I29.1 zapisywany w historii czujnik
-`mixing_setpoint_<obieg>` dla każdego takiego obiegu (`MixingSetpointSensor`: zadana w °C,
-nieznana, gdy jej nie ma; `drive_state` i `safety` jako atrybuty), którego historię, razem z
-historią czujnika wody zmieszanej, rysuje strona — instalacja, którą czyta strona, podaje oba dla
-każdego obiegu (`mixing_sensor`, `mixing_setpoint`, I29.2); jej bezpieczeństwo — alarmy `mixed_water_too_hot`,
-`mixed_sensor_lost` i `mixing_valve_not_closing`, które istnieją tylko wtedy, gdy opcje mają taki
-obieg (`control_alarms_for`), i włączają się tylko wtedy, gdy sterowanie trzyma kocioł; jej
-obiegi zamknięte i ograniczone idą do sterownika (`ControlInputs.mixing_closed`,
-`mixing_capped`). `core/supply.py` czyta wodę obiegu mieszanego tylko z jego własnego czujnika:
-zasilanie kotła nic o niej nie mówi. Diagnostyka trzyma w `control` `mixing` — każdy taki obieg
-tak, jak czyta go sterowanie: `circuit`, `drive`, `sensor`, `entity`, `complete`,
-`limiter_missing`, `maximum`, `target_mode`, `fixed`, `slope`, `shift`, `margin_k` —, `mixing`
-stanu tak, jak pokazuje go Stan sterowania, i `mixing` magazynu ([Stan trwały](#6-stan-trwały)).
+limitu wieku zasilania kotła), granice, krok i jednostkę jego encji (`target_limits`; dla `climate`
+w jednostce samego Home Assistanta) i zapisuje przez `number.set_value` / `input_number.set_value`
+(`value`) albo `climate.set_temperature` (`temperature`) dla A, `valve.set_valve_position`
+(`position`, liczba całkowita) albo `number.set_value` (%) dla B — usługi, na które jednostka
+sterowania pozwala z samych opcji (`drive_services`). Zapis ma limit czasu zapisu; nieudany jest raz
+logowany, pokazywany (`drive_failed`) i ponawiany w następnym kroku i nigdy nie zatrzymuje
+sterowania kotłem. Jej stan (`MixingDrives.status`) daje atrybut `mixing_circuits` Stanu sterowania
+(niezapisywany w historii; nieobecny bez takiego obiegu: `circuit`, `drive`, `target`,
+`mixed_water`, `command`, `read_back`, `state`, `safety`, `valve_not_closing`, `drive_failed`), a od
+I29.1 zapisywany w historii czujnik `mixing_setpoint_<obieg>` dla każdego takiego obiegu
+(`MixingSetpointSensor`: zadana w °C, nieznana, gdy jej nie ma; `drive_state` i `safety` jako
+atrybuty), którego historię, razem z historią czujnika wody zmieszanej, rysuje strona — instalacja,
+którą czyta strona, podaje oba dla każdego obiegu (`mixing_sensor`, `mixing_setpoint`, I29.2); jej
+bezpieczeństwo — alarmy `mixed_water_too_hot`, `mixed_sensor_lost` i `mixing_valve_not_closing`,
+które istnieją tylko wtedy, gdy opcje mają taki obieg (`control_alarms_for`), i włączają się tylko
+wtedy, gdy sterowanie trzyma kocioł; jej obiegi zamknięte i ograniczone idą do sterownika
+(`ControlInputs.mixing_closed`, `mixing_capped`; ograniczone idą za `Safety.stuck` albo trzymaniem).
+`MixingDrives.cannot_close` daje obiegi, których sterownik nie może zamknąć, z jego najniższą
+wartością, dla zgłoszenia `mixing_controller_range_<wpis>_<obieg>` (ostrzeżenie, bez naprawy,
+pojawia się, gdy zakres jest błędny od `MIXING_RANGE_S`, 60 s, przy włączonym sterowaniu; znika
+razem z błędem albo przy wyłączeniu sterowania). `core/supply.py` czyta wodę obiegu mieszanego tylko
+z jego własnego czujnika: zasilanie kotła nic o niej nie mówi. Diagnostyka trzyma w `control`
+`mixing` — każdy taki obieg tak, jak czyta go sterowanie: `circuit`, `drive`, `sensor`, `entity`,
+`complete`, `limiter_missing`, `maximum`, `target_mode`, `fixed`, `slope`, `shift`, `margin_k` —,
+`mixing` stanu tak, jak pokazuje go Stan sterowania, i `mixing` magazynu ([Stan
+trwały](#6-stan-trwały)).
 
 **Odcięcie zewnętrzne (`core/outdoor_cutoff.py`, `follow_cutoff`).** Centralne ogrzewanie
 wstrzymane powyżej pewnej temperatury na zewnątrz. Czysta funkcja, wykonywana w każdym kroku
@@ -1059,10 +1071,26 @@ wpisu, który trzyma drobne dane monitora i podsumowania dni.
   zatrzaski i ich przyczyny, zaległe oddanie kotła i dowody zwolnienia, wartości bazowe, z którymi porównują zabezpieczenia, obserwacje przekaźnika i aktywne alarmy
   sterowania. Od I28.4 także `mixing`, tylko dopóki napęd zaworu mieszającego trzyma swoją encję:
   dla każdego obiegu `entity` i `drive`, które trzyma, zastana przez A temperatura zadana
-  (`found`) sprzed przejęcia i to, co ostatnio zapisał (`written`: °C dla A, % dla B). Przy
-  następnym starcie napęd trzymany przez tę samą encję i ten sam napęd jest trzymany znowu —
-  prowadzony dalej albo oddawany w pierwszym kroku, w którym sterowanie nie trzyma kotła —; ten,
-  którego encja albo napęd zmieniły się w ustawieniach, zostaje użytkownikowi.
+  (`found`) sprzed przejęcia i to, co ostatnio zapisał (`written`: °C dla A, % dla B); `found`
+  jest zapisywane z ograniczeniem do maksimum obiegu. Przy następnym starcie napęd trzymany przez
+  ten sam obieg, tę samą encję i ten sam napęd jest trzymany znowu — prowadzony dalej albo
+  oddawany w pierwszym kroku, w którym sterowanie nie trzyma kotła. Każdy inny zapis
+  (`split_stored`) jest zgłaszany raz: obieg, encja albo napęd zmieniły się w ustawieniach,
+  sterowania albo obiegu nie ma, wybrano przekaźnik — poza encją, którą teraz steruje inny obieg
+  przy włączonym sterowaniu: ta jest tylko wpisana do dziennika, a jej zgłoszenie znika. Z dwóch
+  pól napędu obiegu encję wskazuje tylko to, którego używa jego napęd (`_mixing_drive` w
+  `config.py`). Zgłoszenie `mixing_left_<encja>`
+  (ostrzeżenie, z naprawą, trwałe; teksty `mixing_left_target` z zastaną temperaturą,
+  `mixing_left_target_unknown` i `mixing_left_valve` dla zaworu położeniowego) mówi, co ustawić
+  ręcznie, a zapis opuszcza magazyn. Tak samo, gdy ustawień nie da się odczytać: zapis zostaje,
+  więc zawór jest zgłaszany znowu przy każdym starcie, aż ustawienia da się odczytać. Tak samo
+  przy usunięciu albo wyłączeniu wpisu, albo gdy jego uruchomienie nie udaje się na stałe (nie takie,
+  które Home Assistant ponawia sam), gdy zawór jest trzymany (`_tell_held_valves`; zgłoszenie
+  przeżywa wpis, zapis zostaje, a późniejsze uruchomienie go przejmuje i zgłoszenie znika). Encja o zmienionej
+  nazwie jest śledzona (`MixingDrives.rename_entity`), więc jej oddanie idzie pod nową nazwę;
+  encja sterownika albo zaworu obiegu jest śledzona także w ustawieniach, jak każda inna, którą
+  one wskazują (`_circuit_entities` w `config.py`). Zgłoszenie wskazuje encję usuniętą z Home
+  Assistanta tak samo jak pozostałe. Zapis bez nazwy encji jest porzucany z wpisem w dzienniku.
 - **Zapisywane od razu:** każda zmiana, której awaria nie może zgubić — znacznik sterowania,
   zatrzask, zaległe oddanie kotła — jest zapisywana natychmiast i atomowo. Wynik każdego zapisu
   jest odnotowywany; nieudany zapis tworzy zgłoszenie w Naprawach (pełny dysk albo pamięć tylko
@@ -1087,7 +1115,7 @@ ostatnio zapisanej w dzienniku — potrzebę obiegu, która trzyma wodę, przytr
 gdy zmienia się jego długość (`vt_off_hold`, I26.2), obieg za zaworem mieszającym prowadzonym
 przez wtyczkę (I28.5: `mixing_target`, jego woda, dopóki prowadzi go sterowanie — obieg jako
 `subject`, `value` i `previous` w °C — od pierwszej wartości, potem przy każdej zmianie o co
-najmniej 1 K, `MIXING_STEP_K`; `mixing_closed`, jego zawór zamknięty dla bezpieczeństwa,
+najmniej 1 K, `MIXING_STEP_K`; `mixing_closed`, zażądano zamknięcia jego zaworu dla bezpieczeństwa,
 `cause` `too_hot` albo `sensor_lost`), alarm podniesiony (albo z
 podniesionym poziomem) i ustąpiony, każdy zapis ustawień, ze strony albo z ustawień, z każdym
 polem, które zmienił (I22.19: `changes`, każde z `field` jako `<sekcja>.<klucz>`, `before`,

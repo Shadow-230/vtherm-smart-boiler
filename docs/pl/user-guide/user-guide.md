@@ -829,25 +829,34 @@ czas, który minął, zamiast zaczynać od bieżącej temperatury. **Temperatura
 krzywej** pokazuje wartość, której używa krzywa, ze średnią, ostatnim odczytem, jego źródłem i
 liczbą godzin średniej; pokazuje ją też stan sterowania (`curve_outdoor`).
 
-Gdy brakuje czujnika zewnętrznego, wtyczka używa encji pogody. Gdy brakuje obu, krzywa przez
-1 godzinę trzyma ostatnią temperaturę zewnętrzną. Regulatory kotłów nie trzymają odczytu dłużej:
-uszkodzony czujnik przewodowy zastępują od razu, a urządzenie, które dostaje wartość po magistrali,
-uznaje ją za utraconą po 5 do 60 minutach (regulator KNX firmy Theben).
+Gdy brakuje czujnika zewnętrznego, wtyczka używa encji pogody. Czujnik, który wtyczka uzna za
+zawieszony albo pokazujący zbyt ciepło, jest pomijany tak samo i zostaje pominięty, dopóki nie
+ma dowodu, że znów jest dobry (zob. pole „Czujnik temperatury zewnętrznej”). Gdy brakuje obu, krzywa
+przez 1 godzinę trzyma ostatnią temperaturę zewnętrzną. Regulatory kotłów nie trzymają odczytu
+dłużej: uszkodzony czujnik przewodowy zastępują od razu, a urządzenie, które dostaje wartość po
+magistrali, uznaje ją za utraconą po 5 do 60 minutach (regulator KNX firmy Theben).
 
 Po tej godzinie krzywa używa **średniej temperatury zewnętrznej z ostatnich 24 godzin**
 zapisanych przez wtyczkę, aż do ostatniego dobrego odczytu, i trzyma ją, dopóki odczyt nie wróci;
-tak samo robi EAC 5 firmy Stiebel Eltron. Jeśli z tej doby zapisano mniej niż 6 godzin (świeża
+tak samo robi EAC 5 firmy Stiebel Eltron. Gdy czujnik jest pominięty, średnia używa tylko
+odczytów encji pogody. Jeśli z tej doby zapisano mniej niż 6 godzin (świeża
 instalacja albo utracona historia), używa wody z krzywej przy −15 °C na zewnątrz (z
 przesunięciem), tak jak regulatory Buderusa i Remehy biorą swój najzimniejszy punkt projektowy.
 Wielu producentów kotłów przyjmuje zamiast tego 0 °C na zewnątrz; w dzień z −15 °C zostawia to
 pokoje w okolicy 10 °C, więc wtyczka wybiera stronę zimniejszą, a zawory pokojowe nie dopuszczają
 do przegrzania. Woda zawsze zostaje w granicach najniższej i najwyższej temperatury wody.
 
+Czujnik pominięty jako pokazujący zbyt ciepło liczy się nadal, gdy encja pogody nic nie daje, ale
+tylko dopóki pokazuje zimniej niż trzymana wartość albo ta średnia: krzywa bierze niższą z nich.
+Zawieszony czujnik nie jest używany nigdy.
+
 Gdy obu brakuje od 15 minut (w ramach 5 do 60 minut wyżej), zgłoszenie naprawy mówi, za czym
-idzie woda. Podaje ostatni odczyt i do kiedy, średnią albo wartość na mroźny dzień. Znika, gdy
-temperatura zewnętrzna wróci. Atrybut `outdoor_source` stanu sterowania pokazuje, skąd jest
-temperatura zewnętrzna: `sensor`, `weather`, `held`, `average_24h` albo `cold_day`. Awaria
-czujnika zewnętrznego nigdy nie oznacza zerowego grzania.
+idzie woda. Podaje ostatni odczyt i do kiedy, średnią albo wartość na mroźny dzień. Gdy czujnik
+zewnętrzny jest pominięty, mówi o tym i podaje powód: jego odczyt stał w miejscu, choć pogoda się
+zmieniała, albo pokazywał dużo wyższą temperaturę niż encja pogody. Znika, gdy temperatura
+zewnętrzna wróci albo czujnikowi znów można ufać. Atrybut `outdoor_source` stanu sterowania
+pokazuje, skąd jest temperatura zewnętrzna: `sensor`, `weather`, `held`, `average_24h` albo
+`cold_day`. Awaria czujnika zewnętrznego nigdy nie oznacza zerowego grzania.
 
 **Które pokoje oceniają krzywą.** Temperatura pokoju liczy się dla „za chłodnej wody” przy
 długim spalaniu i strefy krytycznej tylko wtedy, gdy wtyczka może jej ufać. Jest pomijana, gdy VT prowadzi ten termostat w trybie
@@ -923,10 +932,10 @@ dni, gdy pokój woła tylko na chwilę.
   pokój raczej nie zamarznie. Mimo to trzymaj próg na poziomie temperatury pokoi albo wyżej, jeśli
   polegasz na ochronie przeciwmrozowej VT.
 - **Utracony czujnik.** Przez godzinę liczy się ostatnia wartość. Potem odcięcie puszcza, a
-  grzanie idzie za VT. Gdy wybrano encję pogody, ona decyduje po tej godzinie. Jeśli własne
-  sprawdzenie wtyczki uzna czujnik za zablokowany albo zbyt ciepły, encja pogody decyduje od
-  razu. Bez żadnej wartości zewnętrznej odcięcie nigdy nie wstrzymuje: zepsuty czujnik nigdy nie
-  znaczy zimnego domu.
+  grzanie idzie za VT. Gdy wybrano encję pogody, ona decyduje po tej godzinie. Jeśli
+  wtyczka pomija czujnik jako zawieszony albo zbyt ciepły, encja pogody decyduje od razu, także
+  po restarcie. Bez żadnej wartości zewnętrznej odcięcie nigdy nie wstrzymuje: zepsuty czujnik nigdy
+  nie znaczy zimnego domu.
 - **Źródło, które przestało raportować, ale trzyma wartość.** Po 6 godzinach bez raportu
   odcięcie puszcza, a grzanie idzie za VT. Czujnik, który wysyła tylko przy zmianie wartości,
   może zostać puszczony po 6 cichych godzinach, choć jest sprawny. Wraca przy następnym raporcie.
@@ -1325,11 +1334,11 @@ Formularz pyta, oprócz pokoi i tego, które z nich mają podłogówkę:
 - **Czujnik powrotu obiegu** — nieobowiązkowy: powrót podłogi, pokazywany obok wody zmieszanej
   (niżej); sterowanie go nie używa.
 - **Jak sterowany jest zawór** — jeden z dwóch sposobów:
-  - **Regulator, który przyjmuje temperaturę zadaną** (domyślnie): moduł albo regulator
+  - **Sterownik, który przyjmuje temperaturę zadaną** (domyślnie): moduł albo sterownik
     mieszacza z własną pętlą, widoczny w Home Assistancie jako encja `number`, `input_number` albo
     `climate`. Wybierz go w **Temperatura zadana regulatora**. Wtyczka zapisuje tam wodę obiegu, w
     jednostce encji, w jej granicach i z jej krokiem. Zapisuje zmianę o 0,5 °C lub więcej,
-    najwyżej raz na minutę, a tę samą wartość ponownie co 5 minut. Zaworem kieruje regulator i
+    najwyżej raz na minutę, a tę samą wartość ponownie co 5 minut. Zaworem kieruje sterownik i
     pilnuje własnego bezpieczeństwa. Encja musi przyjmować wartości do najwyższej temperatury wody
     obiegu.
   - **Zawór, który przyjmuje położenie** (0–100 %): encja `valve` z położeniem albo `number` w %.
@@ -1351,33 +1360,66 @@ Formularz pyta, oprócz pokoi i tego, które z nich mają podłogówkę:
 **Bezpieczeństwo zaworu.** Dla obu rodzajów napędu:
 
 - Woda zmieszana o 2 °C powyżej najwyższej temperatury wody obiegu przez minutę: wtyczka zamyka
-  zawór — położenie 0 % albo najniższa temperatura zadana regulatora (10 °C, gdy encja jej nie
-  podaje) — i włącza się alarm **Sterowanie: woda zmieszana za gorąca, zawór zamknięty**. Zawór
-  otwiera się znowu, gdy woda wróci do najwyższej temperatury wody lub niżej.
+  zawór — położenie 0 % albo najniższa temperatura zadana sterownika (10 °C, gdy encja jej nie
+  podaje) — i włącza się alarm **Sterowanie: woda zmieszana za gorąca**. Zawór otwiera się
+  znowu, gdy woda wróci do najwyższej temperatury wody lub niżej.
 - Wciąż tak gorąca 3 minuty po zamknięciu: zawór się nie zamyka. Wtyczka ogranicza wodę kotła
   do najwyższej temperatury wody obiegu, więc grzejniki mogą dostać mniej, i włącza się alarm
   **Sterowanie: zawór mieszający się nie zamyka, woda kotła ograniczona**. Sprawdź zawór i jego
   siłownik.
 - Utracony czujnik wody zmieszanej — niedostępny, nieznany, nie liczba, poza zakresem albo zbyt
   długo bez odczytu (limit wieku zasilania kotła): wtyczka od razu zamyka zawór i włącza się
-  alarm **Sterowanie: utracony czujnik wody zmieszanej, zawór zamknięty**.
+  alarm **Sterowanie: utracony czujnik wody zmieszanej**.
 - Obieg zamknięty dla bezpieczeństwa o nic kotła nie prosi. Sterowanie kotłem dla innych obiegów
   trwa dalej.
+- Sterownik, którego **najniższa temperatura jest powyżej najwyższej temperatury wody obiegu**,
+  nie może dostać polecenia zamknięcia: nie przyjmuje wartości równej tej najwyższej ani niższej.
+  Wtyczka trzyma wtedy wodę kotła na tej najwyższej wartości od razu, bez czekania 3 minut. Robi
+  to, gdy woda zmieszana jest za gorąca. Robi to też, gdy zniknie czujnik wody zmieszanej, a
+  sterownik pokazuje cel powyżej tej wartości albo nigdy żadnego nie pokazał. Włącza się alarm
+  **Sterowanie: zawór mieszający się nie zamyka, woda kotła ograniczona**.
+  - Po za gorącej wodzie trzymanie kończy się, gdy woda jest na tej najwyższej wartości lub
+    niżej, a sterownik pokazuje cel na niej lub niżej. Utracony czujnik go nie kończy, cokolwiek
+    pokazuje sterownik.
+  - Po utraconym czujniku kończy się, gdy sterownik pokaże cel na tej wartości lub niżej albo gdy
+    czujnik wróci, a woda jest na niej lub niżej.
+  - Wtyczka nadal zapisuje najniższą wartość sterownika, gdy ten pokazuje wyższy cel, nigdy gdy
+    pokazuje niższy. Zamknięcie nigdy więc nie otwiera zaworu.
+  - Po minucie błędnego zakresu, przy włączonym sterowaniu, zgłoszenie w Naprawach wskazuje
+    sterownik. Popraw jego zakres, by przyjmował wartości poniżej najwyższej temperatury wody.
+- Zawór prowadzony położeniem, którego zamknięcie nie wychodzi przez 3 minuty przy utraconym
+  czujniku wody zmieszanej: woda kotła jest trzymana tak samo, aż zamknięcie zostanie wysłane albo
+  czujnik wróci.
 
 **Gdy sterowanie oddaje** — wyłączone, oddanie z dowolnego powodu albo zatrzymanie Home
-Assistanta: regulator dostaje z powrotem temperaturę zadaną, którą miał, zanim przejęło go
-sterowanie, ale nigdy powyżej najwyższej temperatury wody obiegu. Zawór prowadzony położeniem
-zostaje zamknięty — podłoga bez ciepła zamiast za gorącej. Włącz wtedy grzanie podłogi sam albo
-włącz sterowanie z powrotem. Po restarcie wtyczka wie, co wzięła, i to oddaje. W pierwszych
-minutach po starcie (okres rozpoznania) nic nowego nie jest zapisywane. Nieudany zapis jest
-ponawiany w następnym kroku i pokazywany w **Stanie sterowania** (`drive_failed`); nigdy nie
-zatrzymuje sterowania kotłem.
+Assistanta: sterownik dostaje z powrotem temperaturę zadaną, którą miał, zanim przejęło go
+sterowanie, ale nigdy powyżej najwyższej temperatury wody obiegu i w zakresie sterownika.
+Sterownik, którego najniższa temperatura jest powyżej tej najwyższej wartości, dostaje swoją
+najniższą, gdy pokazuje wyższy cel, a inaczej nic. Zawór prowadzony położeniem zostaje
+zamknięty — podłoga bez ciepła zamiast za gorącej. Włącz wtedy grzanie podłogi sam albo włącz
+sterowanie z powrotem. Po restarcie wtyczka wie, co wzięła, i to oddaje. W pierwszych minutach
+po starcie (okres rozpoznania) nic nowego nie jest zapisywane. Nieudany zapis jest ponawiany w
+następnym kroku i pokazywany w **Stanie sterowania** (`drive_failed`); nigdy nie zatrzymuje
+sterowania kotłem.
+
+Encja sterownika albo zaworu, której nazwę zmieniono w Home Assistancie, jest śledzona także w
+ustawieniach, jak każda inna encja, którą wskazują ustawienia.
+
+Jeden przypadek nie jest ponawiany: zawór, którym wtyczka już nie steruje, a jego oddanie się
+nie udało albo nie zostało zrobione. Odeszły z ustawień jego obieg, jego encja albo
+sterowanie, albo wtyczkę usunięto, wyłączono lub nie udało się jej uruchomić na stałe. Wtyczka
+nie ma już do niego dostępu, więc mówi o tym raz, zgłoszeniem w Naprawach dla tej encji (niżej), i nic tam już nie zapisuje. Sterownik zostaje wtedy na
+ostatniej temperaturze, jaką mu dała wtyczka, a zawór prowadzony położeniem może zostać
+częściowo otwarty, bez niczego, co go reguluje. Ustaw go ręcznie, jak mówi zgłoszenie.
+Zgłoszenie znika, gdy późniejsze uruchomienie przejmie zawór z powrotem. Nie ma go, gdy tę encję
+steruje teraz inny obieg przy włączonym sterowaniu. Z dwóch encji napędu obiegu liczy się tylko ta,
+której używa jego napęd.
 
 **Co widzisz.** **Stan sterowania** wymienia każdy taki obieg w atrybucie `mixing_circuits`:
 
 - jego wodę teraz;
 - wodę zmieszaną;
-- co wtyczka ostatnio zapisała (°C dla regulatora, % dla zaworu);
+- co wtyczka ostatnio zapisała (°C dla sterownika, % dla zaworu);
 - co pokazuje encja;
 - stan napędu (`regulating`, `idle`, `held`, `full_open`, `safety`, `recognition`, `no_value`
   albo `off`);
@@ -1385,8 +1427,8 @@ zatrzymuje sterowania kotłem.
 
 Wodę teraz każdego obiegu pokazuje też osobny czujnik, **Zadana wody zmieszanej, obieg N**,
 zapisywany w historii Home Assistanta razem ze stanem napędu i przyczyną zamknięcia dla
-bezpieczeństwa. Dziennik zapisuje zadaną obiegu (zmiany o 1 °C lub więcej) i każde zamknięcie dla
-bezpieczeństwa ([4.12](#412-strona-smart-boiler-i-karty)).
+bezpieczeństwa. Dziennik zapisuje zadaną obiegu (zmiany o 1 °C lub więcej) i każde zażądane
+zamknięcie dla bezpieczeństwa ([4.12](#412-strona-smart-boiler-i-karty)).
 
 Na stronie Smart Boiler i w VTherm Dashboard każdy taki obieg ma:
 
@@ -1696,7 +1738,7 @@ Dziennik pokazuje:
 - zapisaną nastawę wody (zmiany o 1 °C i więcej);
 - potrzebę obiegu;
 - wodę obiegu za zaworem mieszającym, dopóki prowadzi go sterowanie (pierwszą wartość, potem
-  zmiany o 1 °C i więcej), i każde zamknięcie jego zaworu dla bezpieczeństwa, z przyczyną;
+  zmiany o 1 °C i więcej), i każde zażądane zamknięcie jego zaworu dla bezpieczeństwa, z przyczyną;
 - przytrzymanie „wyłącz” z VT, gdy zmienia się jego długość;
 - alarmy;
 - każdą prośbę **Grzej wodę teraz** i to, jak się skończyła;
@@ -2631,10 +2673,12 @@ niezależnie od pozostałych:
 Przekaźnik zamiast tego przechodzi w swój stan „Przekaźnik po oddaniu sterowania”.
 
 Obieg za zaworem mieszającym prowadzonym przez wtyczkę też jest oddawany, przy zatrzymaniu Home
-Assistanta jako pierwszy: regulator dostaje z powrotem temperaturę zadaną, którą miał, zanim
+Assistanta jako pierwszy: sterownik dostaje z powrotem temperaturę zadaną, którą miał, zanim
 przejęło go sterowanie, nigdy powyżej najwyższej temperatury wody obiegu; zawór prowadzony
 położeniem zostaje zamknięty — podłoga bez ciepła zamiast za gorącej
-([4.10](#obieg-za-zaworem-mieszającym)). Nieudany zapis jest tam ponawiany w następnym kroku.
+([4.10](#obieg-za-zaworem-mieszającym)). Nieudany zapis jest tam ponawiany w następnym kroku —
+poza zaworem, którym wtyczka już nie steruje: o nim mówi się raz, zgłoszeniem w Naprawach,
+i nie jest ponawiany.
 
 Oddanie sterowania jest **ponawiane co minutę, aż zostanie potwierdzone**, a wtyczka pamięta o
 nim po ponownym uruchomieniu. Dopóki jest zaległe, mówi o tym zgłoszenie w Naprawach. Jeśli
@@ -2962,11 +3006,12 @@ Alarmy sterowania mają nazwy „Sterowanie: …”.
 | Sterowanie: brak potwierdzenia z kotła | nastawa nie jest pokazywana z powrotem przez 5 minut |
 | Sterowanie: polecenia często giną | 3 utracone polecenia w ciągu 24 godzin (informacja) |
 | Brak temperatury zewnętrznej (3 warianty: woda idzie za ostatnim odczytem do podanej godziny, za średnią z ostatniej doby albo za wartością na mroźny dzień; zgłoszenie naprawy) | ani czujnik zewnętrzny, ani encja pogody nie podają temperatury od 15 minut, gdy sterowanie działa; sprawdź oba — zgłoszenie znika, gdy odczyt wróci |
+| Brak pewnej temperatury zewnętrznej (te same 3 warianty; zgłoszenie naprawy) | to samo, ale wtyczka pomija czujnik zewnętrzny jako zawieszony albo pokazujący zbyt ciepło i mówi, który to powód; średnia opiera się wtedy tylko na encji pogody. Sprawdź oba — zgłoszenie znika, gdy encja pogody znów czyta albo czujnikowi znów można ufać |
 | Sterowanie: brak oznak grzania kotła | grzanie włączone przez 30 minut bez płomienia i bez wzrostu temperatury |
 | Sterowanie: monitor stale zawodzi | monitor wtyczki zawodził przez 5 minut; kocioł oddany |
-| Sterowanie: woda zmieszana za gorąca, zawór zamknięty | obieg za zaworem mieszającym prowadzonym przez wtyczkę: jego woda zmieszana przez minutę o 2 °C powyżej najwyższej temperatury wody obiegu. Zawór jest zamknięty, aż woda wróci do niej lub niżej ([4.10](#obieg-za-zaworem-mieszającym)) |
-| Sterowanie: utracony czujnik wody zmieszanej, zawór zamknięty | wody zmieszanej tego obiegu nie da się odczytać: niedostępna, nieznana albo zbyt długo bez odczytu. Zawór jest zamknięty, aż odczyt wróci; sprawdź czujnik |
-| Sterowanie: zawór mieszający się nie zamyka, woda kotła ograniczona | woda zmieszana wciąż za gorąca 3 minuty po zamknięciu. Woda kotła jest ograniczona do najwyższej temperatury wody tego obiegu, aż woda zmieszana wróci do niej lub niżej; sprawdź zawór i jego siłownik oraz to, czy działa ogranicznik bezpieczeństwa podłogi |
+| Sterowanie: woda zmieszana za gorąca | obieg za zaworem mieszającym prowadzonym przez wtyczkę: jego woda zmieszana przez minutę o 2 °C powyżej najwyższej temperatury wody obiegu. Sterowanie zamyka zawór, na ile może, aż woda wróci do niej lub niżej ([4.10](#obieg-za-zaworem-mieszającym)) |
+| Sterowanie: utracony czujnik wody zmieszanej | wody zmieszanej tego obiegu nie da się odczytać: niedostępna, nieznana albo zbyt długo bez odczytu. Sterowanie zamyka zawór, na ile może, aż odczyt wróci; sprawdź czujnik |
+| Sterowanie: zawór mieszający się nie zamyka, woda kotła ograniczona | woda zmieszana wciąż za gorąca 3 minuty po zamknięciu albo zawór nie może dostać polecenia zamknięcia (sterownik, którego najniższa temperatura jest powyżej najwyższej obiegu, albo zamknięcie, które nie poszło przez 3 minuty przy utraconym czujniku). Woda kotła jest ograniczona do najwyższej temperatury wody tego obiegu, aż to minie; sprawdź zawór i jego siłownik, zakres sterownika oraz to, czy działa ogranicznik bezpieczeństwa podłogi |
 
 Zgłoszenia w Naprawach dotyczące sterowania:
 
@@ -2990,6 +3035,9 @@ Zgłoszenia w Naprawach dotyczące sterowania:
 | Sterowanie czeka: czy kocioł jest niskotemperaturowy, czy standardowy? | ustawienia mówią, że kocioł nie kondensuje, ale nie, jakiego jest rodzaju. Odpowiedz w formularzu zgłoszenia, z najniższą temperaturą wody z instrukcji kotła ([4.4](#44-temperatura-wody)); wcześniej zapisana wartość działa dopiero po jej potwierdzeniu. Monitorowanie trwa dalej |
 | Część reakcji na alarmy nie jest już dostępna | te alarmy teraz tylko informują; wtyczka wyłącza grzanie tylko wtedy, gdy sam kocioł zgłasza usterkę, która go zatrzymuje |
 | Woda kotła za niska dla zaworu mieszającego | ostrzeżenie, osobne dla każdego obiegu za zaworem mieszającym prowadzonym przez wtyczkę: jego najwyższa temperatura wody plus 5 °C, których potrzebuje zawór, jest wyższa niż najwyższa temperatura wody kotła albo obiegu prosto z kotła. W najzimniejsze dni temu obiegowi może zabraknąć. Podnieś to maksimum, jeśli instalacja na to pozwala, albo obniż maksimum obiegu mieszanego. Jest sprawdzane przy każdym starcie wtyczki, także po zapisie ustawień, i znika przy jej zatrzymaniu |
+| Sterownik zaworu mieszającego nie zejdzie dość nisko | ostrzeżenie, osobne dla każdego obiegu za zaworem mieszającym prowadzonym przez wtyczkę, którego sterownik ma najniższą temperaturę powyżej najwyższej temperatury wody obiegu. Pojawia się po minucie przy włączonym sterowaniu. Wtyczka nie może więc ustawić tam temperatury obiegu ani zamknąć przez niego zaworu; najwyżej prosi o najniższą wartość sterownika. Gdy woda zmieszana zrobi się za gorąca albo zniknie jej czujnik, a sterownik chce więcej niż ta najwyższa wartość, woda kotła jest zamiast tego trzymana na tej najwyższej wartości, więc grzejniki na tym samym kotle też dostają chłodniejszą wodę. Popraw zakres sterownika, by przyjmował wartości poniżej najwyższej temperatury wody, i sprawdź, na jaką temperaturę jest ustawiony. Znika samo |
+| Ustaw sterownik zaworu mieszającego ręcznie | sterownik zaworu mieszającego, który wtyczka trzymała, a jego oddanie się nie udało albo nie zostało zrobione, i wtyczka już nim nie steruje. Wtyczka nic tam teraz nie zapisuje. Ustaw sterownik na temperaturę z zgłoszenia (tę sprzed sterowania) albo na inną, odpowiednią dla jego obiegu; gdy nie jest znana — na temperaturę odpowiednią dla obiegu, nigdy wyższą niż najwyższa, jaką mogą dostać podłoga albo grzejniki. Potwierdź w zgłoszeniu, żeby je zamknąć. Znika też samo, gdy obieg przejmie zawór z powrotem |
+| Zamknij zawór mieszający ręcznie | to samo dla zaworu prowadzonego położeniem: może zostać częściowo otwarty, bez niczego, co go reguluje, a obieg za nim, na przykład podłoga, może dostać za gorącą wodę; chroni go tylko jego własny ogranicznik temperatury. Zamknij go ręcznie albo oddaj pod własny sterownik, potem potwierdź w zgłoszeniu |
 
 **Nie udało się jeszcze oddać kotła**, w całości:
 
@@ -3072,7 +3120,7 @@ Gdy „Sygnały” są wyłączone, ich atrybuty wskazują sygnał, z którym je
 | Sterowanie: utracono dane kotła | płomień albo zasilanie nieświeże przez 5 minut w ciągu 10; kocioł oddany |
 | Sterowanie: przekaźnik poza zasięgiem | przekaźnik niedostępny przez 5 minut; bez oddania sterowania |
 | Problem z czujnikiem zewnętrznym | czujnik zewnętrzny utknął, mocno odbiega od encji pogody albo pokazuje wartość samej encji pogody |
-| Sterowanie: czujnik zewnętrzny pominięty | sterowanie używa zamiast niego encji pogody albo wartości awaryjnej |
+| Sterowanie: czujnik zewnętrzny pominięty | włączony, gdy wtyczka trzyma czujnik zewnętrzny pominięty jako zawieszony albo pokazujący zbyt ciepło; sterowanie używa zamiast niego encji pogody albo wartości awaryjnej. Atrybuty `reason` (zawieszony albo zbyt ciepło) i `since` mówią, dlaczego i od kiedy. Nie włącza się dla czujnika pokazującego zimniej niż encja pogody: ten jest używany |
 
 | Zgłoszenie | Znaczenie i co zrobić |
 |---|---|
@@ -3416,21 +3464,29 @@ bramki nic nie ma, a moc elektryczna kotła tylko przy przekaźniku.
 - **Czujnik temperatury zewnętrznej** — szablon przechodzący na prognozę ukrywa awarię czujnika,
   a sprawdzenie porównuje wtedy prognozę z prognozą. Prognozę wskaż w encji pogody. Czujnik jest
   sprawdzany z encją pogody: zawieszony, odbiegający albo pokazujący samą prognozę jest wskazywany.
-  Zawieszony jest pomijany w krzywej. Odbiegający jest pomijany tylko wtedy, gdy pokazuje cieplej
-  niż encja pogody; pokazujący zimniej jest używany. Znana usterka: encja pogody nie daje odczytu,
-  gdy jest niedostępna albo — gdy wtyczka już poznała, jak często się aktualizuje — gdy nie
-  aktualizowała się dłużej niż jej limit wieku (od 3 do 12 godzin). Wynikają z tego dwie rzeczy i
-  każda może sprawić, że krzywa pójdzie za wartością tego czujnika, co zostawia dom zbyt zimny, gdy
-  ta wartość jest zbyt ciepła:
-  - Wtyczka przez 1 godzinę trzyma ostatnią wartość zewnętrzną, a potem wraca do średniej z
-    ostatniej doby zapisanych odczytów zewnętrznych, albo — gdy zapisano mniej niż 6 godzin — do
-    wartości na mroźny dzień. Wśród zapisanych są odczyty pominiętego czujnika.
-  - Wtyczka poznaje zawieszony czujnik, porównując go z zapisanymi wartościami encji pogody, i
-    potrzebuje około 2 godzin obu. Po godzinach bez encji pogody (najdalej po dobie) albo zaraz po
-    ponownym uruchomieniu nie potrafi już tego ocenić i znów używa zawieszonego czujnika.
+  Zawieszony jest pomijany w krzywej i w odcięciu zewnętrznym. Odbiegający jest pomijany tylko
+  wtedy, gdy pokazuje cieplej niż encja pogody; pokazujący zimniej jest używany. Wtyczka przywraca
+  pominięty czujnik dopiero na dowód, że jest dobry:
+  - Zawieszony czujnik zostaje pominięty, dopóki jego odczyt nie oddali się o 0,1 °C lub więcej od
+    wartości, przy której stanął, bez względu na encję pogody. Na bramce OpenTherm odczyt równy
+    dokładnie 0 nie liczy się jako taki ruch, bo bramka pokazuje 0 po resecie; liczy się dopiero
+    następna inna wartość.
+  - Czujnik, który pokazywał dużo cieplej, zostaje pominięty, gdy encja pogody nie daje odczytu,
+    dopóki sprawdzenie zrobione przy świeżym odczycie pogody nie uzna go za dobry albo
+    zimniejszy. Gdy encja pogody czyta, używana jest niższa z dwóch wartości, jak dawniej. Gdy
+    nie daje odczytu, czujnik nadal się liczy, dopóki pokazuje zimniej niż zastępnik (trzymana
+    wartość albo średnia z ostatniej doby); gdy pokaże cieplej, znów używany jest zastępnik.
+  - Brak albo nieudane sprawdzenie nie przywraca żadnego z nich. Restart zachowuje oba. Wybranie
+    innego czujnika albo usunięcie encji pogody je kasuje. Wybranie innej encji pogody kasuje tylko
+    ten o zbyt ciepłym odczycie.
 
-  Przyszła wersja to naprawi. Do tego czasu napraw lub wymień czujnik, który wtyczka zgłasza jako
-  zawieszony albo pokazujący zbyt ciepło, i wybierz encję pogody, która pozostaje dostępna.
+  Encja pogody nie daje odczytu, gdy jest niedostępna albo — gdy wtyczka już poznała, jak często
+  się aktualizuje — gdy nie aktualizowała się dłużej niż jej limit wieku (od 3 do 12 godzin).
+  Wtyczka trzyma wtedy przez 1 godzinę ostatnią wartość zewnętrzną, a potem wraca do średniej
+  encji pogody z ostatniej doby albo — gdy zapisano mniej niż 6 godzin — do wartości na mroźny
+  dzień. Odczyty pominiętego czujnika nigdy nie wchodzą do tej średniej. Zawieszony czujnik nie jest
+  używany nigdy. Napraw lub wymień czujnik, który wtyczka zgłasza jako zawieszony albo
+  pokazujący zbyt ciepło, i wybierz encję pogody, która pozostaje dostępna.
 - **Maksymalna nastawa c.o.** — zasilanie powyżej niej wskazuje ciepłą wodę.
 - Temperatury są czytane w jednostce każdej encji. Encja bez jednostki liczy się jako °C; gdy
   Home Assistant działa w °F, jest odrzucana — jej wartość może być w °C urządzenia albo w °F — więc

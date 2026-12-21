@@ -1201,6 +1201,12 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
         provider = self._control_provider
         return provider() if provider is not None else self.stored_control
 
+    @property
+    def control_state(self) -> dict[str, Any]:
+        """The control state as it is now, as the next save stores it: the unit's own while one
+        runs and after it has stopped, else what the last run left."""
+        return self._stored_control()
+
     async def async_save_control_now(self) -> bool:
         """Write the control state at once: for what a crash must not lose (the controlling
         marker, a latch). The entry store's copy is written at once too when the boiler's hold

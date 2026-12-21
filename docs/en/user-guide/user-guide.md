@@ -788,23 +788,32 @@ catching up with the time it missed, rather than starting again at the current t
 where it came from and the hours the mean covers; the control state shows it too
 (`curve_outdoor`).
 
-If the outdoor sensor is lost, the plugin uses the weather entity. If both are lost, the curve
+If the outdoor sensor is lost, the plugin uses the weather entity. A sensor the plugin finds
+stuck, or reading too warm, is left out in the same way, and it stays out until there is
+evidence it is good again (see the field "Outdoor temperature sensor"). If both are lost, the curve
 keeps the last outdoor temperature for 1 hour. Boiler controllers do not hold a reading for
 longer: a broken wired sensor is replaced at once, and a device that gets the value over a bus
 counts it as lost after 5 to 60 minutes (Theben's KNX controller).
 
 After that hour, the curve uses the **average outdoor temperature of the last 24 hours** the
 plugin recorded, up to the last good reading, and keeps it until a reading returns; Stiebel
-Eltron's EAC 5 does the same. If less than 6 hours of that day were recorded (a fresh install, or
+Eltron's EAC 5 does the same. While the sensor is left out, the average uses the weather
+entity's readings alone. If less than 6 hours of that day were recorded (a fresh install, or
 the history lost), it uses the curve's water at −15 °C outside (the shift included), as Buderus
 and Remeha controllers take their coldest design point. Many boiler makers assume 0 °C outside
 instead; on a −15 °C day that leaves rooms near 10 °C, so the plugin takes the cold side, and the
 room valves stop any overheating. The water always stays within the lowest and highest water
 temperatures.
 
+A sensor left out as reading too warm still counts while the weather entity gives nothing, but
+only while it reads colder than the held value or that average: the curve takes the colder one.
+A stuck sensor is never used.
+
 Once both have been missing for 15 minutes (inside the 5 to 60 minutes above), a repair issue
 says what the water follows. It names the last reading and until when, the average, or the
-cold-day value. It goes once an outdoor temperature comes back. The control state's
+cold-day value. Where the outdoor sensor is left out, it says so and why: its reading stood
+still while the weather changed, or it read much warmer than the weather entity. It goes once an
+outdoor temperature comes back or the sensor can be trusted again. The control state's
 `outdoor_source` shows where the outdoor temperature comes from: `sensor`, `weather`, `held`,
 `average_24h` or `cold_day`. A failed outdoor sensor never means zero heat.
 
@@ -878,9 +887,10 @@ calls does so only for a moment.
   a room is unlikely to freeze. Still, keep the threshold at or above the rooms' temperature if
   you rely on VT's frost protection.
 - **A lost sensor.** For one hour the last value counts. Then the cut-off lets go, and heating
-  follows VT. Where you picked a weather entity, it decides after the hour. If the plugin's own
-  check finds the sensor stuck or reading too warm, the weather entity decides at once. Without
-  any outdoor value the cut-off never holds: a failed sensor never means a cold house.
+  follows VT. Where you picked a weather entity, it decides after the hour. If the plugin leaves
+  the sensor out as stuck or reading too warm, the weather entity decides at once, also after a
+  restart. Without any outdoor value the cut-off never holds: a failed sensor never means a cold
+  house.
 - **A source that stops reporting but keeps its value.** After 6 hours without a report, the
   cut-off lets go and heating follows VT. A sensor that sends only when its value changes may
   be let go after 6 quiet hours, though it is fine. It comes back at its next report.
@@ -1292,25 +1302,56 @@ The form asks, besides the rooms and which of them have underfloor heating:
 
 - The mixed water above the circuit's highest water temperature by 2 °C for a minute: the plugin
   closes the valve — a position of 0 %, or the controller's lowest target (10 °C where the
-  entity tells none). The alarm **Control: mixed water too hot, valve closed** comes on. The
-  valve opens again once the water is back at or below the highest water temperature.
+  entity tells none). The alarm **Control: mixed water too hot** comes on. The valve opens again
+  once the water is back at or below the highest water temperature.
 - Still that hot 3 minutes after the close: the valve does not close. The plugin caps the
   boiler's water at the circuit's highest water temperature, so the radiators may get less, and
   the alarm **Control: mixing valve does not close, boiler water capped** comes on. Check the
   valve and its actuator.
 - The mixed water's sensor lost — unavailable, unknown, not a number, out of range or not
   reported for too long (the boiler flow's age limit): the plugin closes the valve at once. The
-  alarm **Control: mixed water's sensor lost, valve closed** comes on.
+  alarm **Control: mixed water's sensor lost** comes on.
 - A circuit closed for safety asks nothing of the boiler. The boiler's control goes on for the
   other circuits.
+- A controller whose **lowest temperature is above the circuit's highest water temperature**
+  cannot be told to close: it takes no value at or below the highest. The plugin then holds the
+  boiler's water at that highest value at once, without the 3 minutes' wait. It does so when the
+  mixed water is too hot, and when the sensor is lost while the controller shows a target above
+  the highest value, or has never shown one. The alarm **Control: mixing valve does not close,
+  boiler water capped** comes on.
+  - After too hot water, the hold ends when the water is at or below the highest value and the
+    controller shows a target at or below it. A lost sensor does not end it, whatever the
+    controller shows.
+  - After a lost sensor, it ends once the controller shows a target at or below the highest
+    value, or once the sensor is back and the water is at or below it.
+  - The plugin still writes the controller's lowest value where the controller shows a higher
+    target, never where it shows a lower one. So a close never opens the valve.
+  - After a minute with the range wrong, while control is on, a repair issue names the
+    controller. Fix its range, so that it takes values below the highest water temperature.
+- A position valve whose close does not go out for 3 minutes while the mixed water's sensor is
+  lost: the boiler's water is held the same way, until the close goes out or the sensor is back.
 
 **When control lets go** — switched off, a hand-back for any reason, or Home Assistant stopping:
-a controller gets back the target it had before control took it, but never above the circuit's
-highest water temperature. A valve driven by position is left closed — the floor without heat
-rather than too hot. Turn the floor's heating back on yourself, or switch control on again. After
-a restart the plugin knows what it took, and hands it back. In the first minutes after a start
-(the recognition period) nothing new is written. A write that fails is tried again at the next
-step and shown in **Control state** (`drive_failed`); it never stops the boiler's control.
+a controller gets back the target it had before control took it. It is never above the
+circuit's highest water temperature, and inside the controller's range. A controller
+whose lowest temperature is above that highest value gets its lowest value where it shows a
+higher target, else nothing. A valve driven by position is left closed — the floor without heat
+rather than too hot. Turn the floor's heating back on yourself, or switch control on again.
+After a restart the plugin knows what it took, and hands it back. In the first minutes after a
+start (the recognition period) nothing new is written. A write that fails is tried again at the
+next step and shown in **Control state** (`drive_failed`); it never stops the boiler's control.
+
+A controller or valve entity renamed in Home Assistant is followed, in the settings too, as
+every other entity the settings name.
+
+One case is not tried again: a valve the plugin no longer drives, whose hand-back failed, or
+was never made. Its circuit, its entity or control left the settings, or the plugin was
+removed, disabled or failed to set up for good. The plugin cannot reach it any more, so it
+tells you once with a repair issue for that entity (see the repair issues below), and writes
+there no more. The controller then stays at the last temperature the plugin gave it, and a position valve
+may stay part open with nothing regulating it. Set it by hand as the issue says. The issue goes
+when a later setup takes the valve back. There is none where another circuit drives that entity
+now with control on. Of a circuit's two drive entities, only the one its drive uses counts.
 
 **What you see.** **Control state** lists each such circuit in its attribute `mixing_circuits`:
 
@@ -1324,7 +1365,7 @@ step and shown in **Control state** (`drive_failed`); it never stops the boiler'
 
 A circuit's water now is also a sensor of its own, **Mixed water setpoint, circuit N**, kept in
 Home Assistant's history with the drive's state and a safety close's cause. The journal notes the
-circuit's setpoint written (changes of 1 °C or more) and each safety close
+circuit's setpoint written (changes of 1 °C or more) and each safety close asked for
 ([4.12](#412-the-smart-boiler-page-and-cards)).
 
 On the Smart Boiler page and in the VTherm Dashboard, each such circuit has:
@@ -1631,7 +1672,7 @@ The Journal shows:
 - the water setpoint written (changes of 1 °C or more);
 - a circuit's need;
 - the water of a circuit behind a mixing valve while control drives it (its first value, then
-  changes of 1 °C or more), and each time its valve is closed for safety, with the cause;
+  changes of 1 °C or more), and each time a safety close of its valve is asked for, with the cause;
 - the hold of VT's "off" when its length changes;
 - the alarms;
 - each **Heat hot water now** request and how it ended;
@@ -2547,7 +2588,8 @@ A circuit behind a mixing valve the plugin runs is handed back too, first at Hom
 stop: a controller gets back the target it had before control took it, never above the circuit's
 highest water temperature; a valve driven by position is left closed — the floor without heat
 rather than too hot ([4.10](#a-circuit-behind-a-mixing-valve)). A write that fails there is
-tried again at the next step.
+tried again at the next step — except for a valve the plugin no longer drives, which is told
+once with a repair issue and not tried again.
 
 A hand-back is **retried every minute until it is confirmed**, and the plugin remembers it
 through restarts. While it is owed, a repair issue says so. If you return the boiler to its own
@@ -2856,11 +2898,12 @@ Control alarms are named "Control: …".
 | Control: the boiler's confirmation is missing | a setpoint not shown back for 5 minutes |
 | Control: commands often lost | 3 lost commands within 24 hours (information) |
 | No outdoor temperature (3 variants: the water follows the last reading until a given time, the last day's average, or the cold-day value; a repair issue) | neither the outdoor sensor nor the weather entity has given a temperature for 15 minutes while control runs; check both — it goes once a reading returns |
+| No outdoor temperature to trust (the same 3 variants; a repair issue) | the same, but the plugin leaves the outdoor sensor out as stuck or reading too warm, and says which; the average then rests on the weather entity alone. Check both — it goes once the weather entity reads again or the sensor can be trusted again |
 | Control: no sign the boiler heats | heating on for 30 minutes with no flame or rise |
 | Control: the monitor keeps failing | the plugin's monitor failed for 5 minutes; handed back |
-| Control: mixed water too hot, valve closed | a circuit behind a mixing valve the plugin runs: its mixed water above the circuit's highest water temperature by 2 °C for a minute. The valve is closed until the water is back at or below it ([4.10](#a-circuit-behind-a-mixing-valve)) |
-| Control: mixed water's sensor lost, valve closed | that circuit's mixed water cannot be read: unavailable, unknown or not reported for too long. The valve is closed until a reading returns; check the sensor |
-| Control: mixing valve does not close, boiler water capped | the mixed water still too hot 3 minutes after the close. The boiler's water is capped at that circuit's highest water temperature until the mixed water is back at or below it; check the valve and its actuator, and that the floor's safety limiter works |
+| Control: mixed water too hot | a circuit behind a mixing valve the plugin runs: its mixed water above the circuit's highest water temperature by 2 °C for a minute. Control closes the valve, as far as it can, until the water is back at or below it ([4.10](#a-circuit-behind-a-mixing-valve)) |
+| Control: mixed water's sensor lost | that circuit's mixed water cannot be read: unavailable, unknown or not reported for too long. Control closes the valve, as far as it can, until a reading returns; check the sensor |
+| Control: mixing valve does not close, boiler water capped | the mixed water still too hot 3 minutes after the close, or the valve cannot be told to close. That is a controller whose lowest temperature is above the circuit's highest, or a close that has not gone out for 3 minutes with the sensor lost. The boiler's water is capped at that circuit's highest water temperature until it is over; check the valve and its actuator, the controller's range, and that the floor's safety limiter works |
 
 Repair issues about control:
 
@@ -2884,6 +2927,9 @@ Repair issues about control:
 | Control waits: is the boiler low-temperature or standard? | the settings say the boiler does not condense, but not which kind. Answer in its form, with the lowest water from the boiler's manual ([4.4](#44-the-water-temperature)); a value stored before is used only once you confirm it. Monitoring goes on |
 | Some alarm reactions are no longer offered | those alarms now only inform; the plugin stops heating only while the boiler itself reports a fault that stops it |
 | Boiler water too low for a mixing valve | a warning, one for each circuit behind a mixing valve the plugin runs: its highest water temperature plus the 5 °C its valve needs is above the boiler's highest water temperature, or the straight circuit's. On the coldest days that circuit may stay short. Raise that maximum if the installation allows it, or lower the mixed circuit's. It is checked at each start of the plugin, after a settings save too, and goes at its stop |
+| The mixing valve's controller cannot go low enough | a warning, one for each circuit behind a mixing valve the plugin runs whose controller's lowest temperature is above the circuit's highest water temperature. It comes after a minute with control on. The plugin can neither set the circuit's temperature there nor close the valve through it; at most it asks for the controller's lowest. The mixed water may get too hot. Its sensor may be lost while the controller asks for more than the highest value. Then the boiler's water is held at the highest value instead, so the radiators on the same boiler get cooler water too. Put the controller's range right, so that it takes values below the highest water temperature, and check the temperature it is set to. It goes by itself |
+| Set the mixing valve's controller back by hand | a mixing valve's controller the plugin held, whose hand-back failed or was never made, and the plugin no longer drives it. The plugin does not write there now. Set the controller to the temperature the issue names (the one it had before control), or to another that suits its circuit. Where that is not known, pick a temperature that suits the circuit, never above the highest the floor or the radiators may get. Confirm in the issue to dismiss it. It also goes by itself where a circuit takes the valve back |
+| Close the mixing valve by hand | the same for a valve driven by position: it may stay part open with nothing regulating it, and the circuit behind it, a floor for example, may get water that is too hot; only its own safety limiter protects it. Close it by hand, or give it to a controller of its own, then confirm in the issue |
 
 **The boiler could not be handed back yet**, in full:
 
@@ -2964,7 +3010,7 @@ When "Signals" is off, its attributes name the signal with the problem.
 | Control: boiler link lost | flame or flow not fresh for 5 minutes within 10; handed back |
 | Control: relay out of reach | the relay unavailable for 5 minutes; no hand-back |
 | Outdoor sensor problem | the outdoor sensor is stuck, far from the weather entity, or shows the weather entity's own value |
-| Control: outdoor sensor left out | control uses the weather entity or a fallback instead |
+| Control: outdoor sensor left out | on while the plugin keeps the outdoor sensor out as stuck or reading too warm; control uses the weather entity or a fallback instead. Its attributes `reason` (stuck, or reading too warm) and `since` say why and from when. Not on for a sensor that reads colder than the weather entity: that one is used |
 
 | Repair issue | Meaning and what to do |
 |---|---|
@@ -3302,21 +3348,28 @@ terminals hold nothing, the boiler's electric power only for a relay.
 - **Outdoor temperature sensor** — a template that falls back to a forecast hides the sensor's
   failure, and the check then compares forecast with forecast. The forecast goes in the weather
   entity. The sensor is checked against the weather entity: one stuck, far off or showing the
-  forecast itself is named. A stuck one is left out of the curve. A far-off one is left out only
-  while it reads warmer than the weather entity; one that reads colder is used. Known fault: the
-  weather entity gives no reading when it is unavailable or, once the plugin has learned how often
-  it updates, when it has not updated for longer than its age limit (3 to 12 hours). Two things
-  follow, and either may let the curve follow that sensor's value, which leaves the house too cold
-  if the value is too warm:
-  - The plugin keeps the last outdoor value for 1 hour and then falls back to the last day's mean
-    of the recorded outdoor readings, or, with under 6 hours recorded, to the cold-day value. The
-    left-out sensor's readings are among those recorded.
-  - The plugin tells a stuck sensor by comparing it with the weather entity's recorded values, and
-    needs about 2 hours of both. After hours without the weather entity (a day at the latest), or
-    right after a restart, it can no longer tell, and uses the stuck sensor again.
+  forecast itself is named. A stuck one is left out of the curve and of the outdoor cut-off. A
+  far-off one is left out only while it reads warmer than the weather entity; one that reads
+  colder is used. The plugin takes a left-out sensor back only on evidence that it is good:
+  - A stuck sensor stays out until its reading is 0.1 °C or more away from the value it was
+    stuck at, whatever the weather entity does. On an OpenTherm Gateway a reading of exactly 0
+    does not count as that move, as the gateway shows 0 after a reset; the next other value does.
+  - A sensor that read much warmer stays out while the weather entity gives no reading, until a
+    check made with a fresh weather reading finds it good, or colder. Where the weather entity
+    reads, the colder of the two values is used, as before. Where it gives no reading, the sensor
+    still counts while it reads colder than the stand-in (the held value or the last day's
+    average); once it reads warmer, the stand-in is used again.
+  - A missing or failed check takes neither back. A restart keeps both. Picking another sensor,
+    or removing the weather entity, clears them. Picking another weather entity clears only the
+    one for reading too warm.
 
-  A coming version puts this right. Until then, repair or replace a sensor the plugin reports as
-  stuck or reading too warm, and pick a weather entity that stays available.
+  The weather entity gives no reading when it is unavailable or, once the plugin has learned how
+  often it updates, when it has not updated for longer than its age limit (3 to 12 hours). The
+  plugin then keeps the last outdoor value for 1 hour and falls back to the weather entity's
+  average of the last day, or, with under 6 hours recorded, to the cold-day value. A left-out
+  sensor's readings are never part of that average. A stuck sensor is never used. Repair or
+  replace a sensor the plugin reports as stuck or reading too warm, and pick a weather entity
+  that stays available.
 - **Maximum heating setpoint** — flow above it points to hot water.
 - Temperatures are read in each entity's own unit. An entity that states no unit counts as °C;
   with Home Assistant set to °F it is refused — its value could be the device's own °C or °F —
