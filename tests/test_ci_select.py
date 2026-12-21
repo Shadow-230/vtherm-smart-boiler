@@ -84,7 +84,25 @@ LISTS = {
     "ha-minimum": ["alpha==0.9", "beta==2.0.1", "epsilon==5"],
 }
 CODE = ["custom_components/vtherm_smart_boiler/climate.py"]
-DOCS = ["docs/en/development/plan.md", "README.md"]
+# Documents no test reads: since DC5 only the pictures (the list's one pattern).
+DOCS = ["docs/images/boiler/screen.png", "docs/images/a.png"]
+# Every Markdown file is read by `tests/test_docs.py`, so each changes the tests' run.
+FORMER_MEMBERS = [
+    "docs/en/development/plan.md",
+    "docs/en/development/plans/plan-ci-stages.md",
+    "docs/pl/development/plans/plan-docs-corrections.md",
+    "docs/en/testing/reports/unreleased.md",
+    "docs/pl/testing/reports/0.2.7.md",
+    "docs/en/technical/technical.md",
+    "docs/pl/technical/technical.md",
+    "docs/en/README.md",
+    "docs/pl/README.md",
+    "README.md",
+    "README.pl.md",
+    "CLAUDE.md",
+    "CONTRIBUTING.md",
+    "devenv/README.md",
+]
 
 
 def ts(moment: dt.datetime) -> str:
@@ -281,19 +299,68 @@ def test_constants(ci: Any) -> None:
     assert ci.MAX_AGE == dt.timedelta(days=7)
 
 
+PICTURE_SUFFIXES = (".png", ".svg", ".jpg", ".jpeg", ".gif", ".webp")
+# Names the list must never take as a picture: whatever the pattern's text, each runs the tests.
+NOT_PICTURES = [
+    # A name that is only the suffix names no picture: doubt, so the tests run.
+    "docs/images/.png",
+    "docs/images/sub/.svg",
+    "docs/images/README.md",
+    "docs/images/sub/x.md",
+    "docs/images/no-extension",
+    "docs/images/a b",
+    "docs/images/.hidden",
+    "docs/images/sub/.hidden",
+    "docs/images/a.PNG",
+    "docs/images/a.Png",
+    "docs/images/a.JPG",
+    "docs/images/a.JPEG",
+    "docs/images/a.png.md",
+    "docs/images/a.svg.md",
+    "docs/images/a.png~",
+    "docs/images/a.png.bak",
+    "docs/images/a.pngx",
+    "docs/images/a.svgz",
+    "docs/images/a.jpegx",
+    "docs/images/a.webp2",
+    "docs/images/a.png.",
+    "docs/images/apng",
+    "docs/images/png",
+    "docs/images/a.bmp",
+    "docs/images/a.tiff",
+    "docs/images/a.ico",
+    "docs/images/a.pdf",
+    "docs/images/a.py",
+    "docs/images/a.json",
+    "docs/images/sub/a.txt",
+]
+
+
+def _no_test_reads_patterns(ci: Any) -> list[str]:
+    return [getattr(p, "pattern", p) for p in ci.NO_TEST_READS]
+
+
 def test_no_test_reads_list(ci: Any) -> None:
-    """The list of documents no test reads is exactly the plan's eight full-match patterns."""
-    patterns = {getattr(p, "pattern", p) for p in ci.NO_TEST_READS}
-    assert patterns == {
-        r"docs/[^/]+/(development|testing|technical)/.+",
-        r"docs/images/.+",
-        r"docs/[^/]+/README\.md",
-        r"README\.md",
-        r"README\.pl\.md",
-        r"CLAUDE\.md",
-        r"CONTRIBUTING\.md",
-        r"devenv/README\.md",
-    }
+    """The list of documents no test reads is exactly one full-match pattern, and it names the
+    pictures by file type: the six suffixes under `docs/images/`, at any depth, and nothing else.
+    Every Markdown document is read by the documents' test (DC5, DC-D10 (a)). Asserted on
+    behaviour, not on the pattern's text."""
+    patterns = _no_test_reads_patterns(ci)
+    assert len(patterns) == 1
+    pattern = patterns[0]
+    for suffix in PICTURE_SUFFIXES:
+        for path in (
+            f"docs/images/a{suffix}",
+            f"docs/images/boiler/screen{suffix}",
+            f"docs/images/deep/er/still{suffix}",
+            f"docs/images/a b{suffix}",
+            f"docs/images/.hidden{suffix}",
+        ):
+            assert re.fullmatch(pattern, path), path
+    for path in NOT_PICTURES:
+        assert not re.fullmatch(pattern, path), path
+    for path in ("docs/images", "docs/images/", "docs/en/a.png", "a.png", "images/a.png", ""):
+        assert not re.fullmatch(pattern, path), path
 
 
 def test_groups_are_the_dependency_groups_of_pyproject(ci: Any) -> None:
@@ -310,29 +377,128 @@ def test_groups_are_the_dependency_groups_of_pyproject(ci: Any) -> None:
 @pytest.mark.parametrize(
     "path",
     [
-        "docs/en/development/plan.md",
-        "docs/en/development/plans/plan-ci-stages.md",
-        "docs/pl/testing/reports/unreleased.md",
-        "docs/en/technical/x.md",
+        "docs/images/a.png",
         "docs/images/boiler/screen.png",
-        "docs/en/README.md",
-        "docs/pl/README.md",
-        "README.md",
-        "README.pl.md",
-        "CLAUDE.md",
-        "CONTRIBUTING.md",
-        "devenv/README.md",
+        "docs/images/deep/er/still.jpg",
+        "docs/images/a.svg",
+        "docs/images/a.jpg",
+        "docs/images/a.jpeg",
+        "docs/images/a.gif",
+        "docs/images/sub/a.webp",
+        "docs/images/.hidden.png",
+        "docs/images/a b.png",
+        "docs/images/a.png.png",
+        "docs/images/a.md.png",
     ],
 )
 def test_documents_no_test_reads_are_documents_only(ci: Any, path: str) -> None:
-    """Positive: a change to a document no test reads alone runs no test."""
+    """Positive: a change to a picture alone — a name under `docs/images/` that ends in one of the
+    six picture suffixes, the one thing no test reads — runs no test."""
     assert ci.documents_only([path]) is True
 
 
 def test_many_documents_no_test_reads_together(ci: Any) -> None:
-    """Positive: several such documents together are documents only."""
-    files = ["README.md", "CLAUDE.md", "docs/en/testing/reports/unreleased.md", "docs/images/a.png"]
-    assert ci.documents_only(files) is True
+    """Positive: several pictures together are documents only."""
+    assert ci.documents_only(["docs/images/a.png", "docs/images/sub/b.svg"]) is True
+    every = [f"docs/images/p{n}{s}" for n, s in enumerate(PICTURE_SUFFIXES)]
+    assert ci.documents_only(every) is True
+    for event in ("pull_request", "push"):
+        sel = ci.select(make_event(ci, event, "qas", "claude/t", REPO_ID), every, False, None)
+        assert sel.documents_only is True
+        assert sel.run is False
+
+
+@pytest.mark.parametrize("path", NOT_PICTURES)
+def test_a_file_in_the_pictures_folder_that_is_no_picture_runs_the_tests(
+    ci: Any, path: str
+) -> None:
+    """Negative: the pictures are named by file type, not by folder. A Markdown file under
+    `docs/images/` (the documents' test reads it), a file with no extension, a hidden file without a
+    picture ending, an upper-case ending, a picture's name with something after the suffix
+    (`a.png.md`, `a.png~`, `a.pngx`) or a type not in the list runs the tests — alone, beside a real
+    picture, in either order, and at the selection on both paths that decide it."""
+    assert ci.documents_only([path]) is False
+    assert ci.documents_only(["docs/images/a.png", path]) is False
+    assert ci.documents_only([path, "docs/images/a.png"]) is False
+    assert ci.documents_only([path, path]) is False
+    for event in ("pull_request", "push"):
+        for files in ([path], ["docs/images/a.png", path], [path, "docs/images/a.png"]):
+            sel = ci.select(make_event(ci, event, "qas", "claude/t", REPO_ID), files, False, None)
+            assert sel.run is True, (event, files)
+            assert sel.documents_only is False, (event, files)
+            assert sel.refused is False, (event, files)
+
+
+@pytest.mark.parametrize("path", FORMER_MEMBERS)
+def test_a_former_member_of_the_list_alone_now_runs_the_tests(ci: Any, path: str) -> None:
+    """Negative: each document the old list covered — a plan, a report, the technical document in
+    each language, a map, the READMEs, `CLAUDE.md`, `CONTRIBUTING.md`, the devenv README — is read
+    by the documents' test now, so alone it is not documents only."""
+    assert ci.documents_only([path]) is False
+
+
+@pytest.mark.parametrize("path", FORMER_MEMBERS)
+@pytest.mark.parametrize("event", ["pull_request", "push"])
+def test_a_former_member_alone_runs_the_tests_at_the_selection(
+    ci: Any, path: str, event: str
+) -> None:
+    """Negative, at the selection's level: a pull request into qas or a push to qas that changes
+    only such a document runs the tests (run, not documents only, not refused)."""
+    sel = ci.select(make_event(ci, event, "qas", "claude/t", REPO_ID), [path], False, None)
+    assert sel.run is True
+    assert sel.documents_only is False
+    assert sel.refused is False
+
+
+@pytest.mark.parametrize("path", FORMER_MEMBERS)
+def test_a_picture_with_a_markdown_file_runs_the_tests(ci: Any, path: str) -> None:
+    """Negative: a picture beside any Markdown file (either order) is not documents only."""
+    assert ci.documents_only(["docs/images/a.png", path]) is False
+    assert ci.documents_only([path, "docs/images/a.png"]) is False
+    sel = ci.select(
+        make_event(ci, "pull_request", "qas", "claude/t", REPO_ID),
+        ["docs/images/a.png", path],
+        False,
+        None,
+    )
+    assert sel.run is True
+    assert sel.documents_only is False
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        "docs/images",
+        "docs/images/",
+        "xdocs/images/a.png",
+        "docs/imagesx/a.png",
+        "docs/image/a.png",
+        "docs/Images/a.png",
+        "docs/en/images/a.png",
+        "/docs/images/a.png",
+        "./docs/images/a.png",
+        "docs/images/../x.md",
+        "docs/images/../README.md",
+        "docs/images/./a.png",
+        "docs/images//a.png",
+        "docs//images/a.png",
+        "docs/images/a.png/",
+        " docs/images/a.png",
+        "docs/images/a.png ",
+        "docs/images/a.png\n",
+        "docs\\images\\a.png",
+        "",
+    ],
+)
+def test_a_path_that_only_looks_like_a_picture_runs_the_tests(ci: Any, path: str) -> None:
+    """Negative: the list's one pattern is matched in full and the path must be clean — a bare
+    folder, a prefixed or misspelt one, a `..` that leaves it, an empty segment or name is not a
+    picture, so it is not documents only (alone, beside a picture, and at the selection)."""
+    assert ci.documents_only([path]) is False
+    assert ci.documents_only(["docs/images/a.png", path]) is False
+    sel = ci.select(make_event(ci, "pull_request", "qas", "claude/t", REPO_ID), [path], False, None)
+    assert sel.documents_only is False
+    assert sel.run is True
 
 
 @pytest.mark.parametrize(
@@ -391,11 +557,13 @@ def test_other_paths_are_not_documents_only(ci: Any, path: str) -> None:
         [b"README.md"],
         [["README.md"]],
         ["README.md", None],
-        ["README.md", "CHANGELOG.md"],
-        ["README.md", ".github/workflows/tests.yml"],
-        ["docs/en/development/x.md", "docs/en/user-guide/hot-water.md"],
-        ["docs/en/development/x.md", "custom_components/vtherm_smart_boiler/climate.py"],
-        ["custom_components/vtherm_smart_boiler/climate.py", "docs/en/development/x.md"],
+        ["docs/images/a.png", "CHANGELOG.md"],
+        ["docs/images/a.png", ".github/workflows/tests.yml"],
+        ["docs/images/a.png", "docs/en/user-guide/hot-water.md"],
+        ["docs/images/a.png", "custom_components/vtherm_smart_boiler/climate.py"],
+        ["custom_components/vtherm_smart_boiler/climate.py", "docs/images/a.png"],
+        ["docs/images/a.png", "README.md"],
+        ["docs/en/development/x.md", "docs/images/a.png"],
     ],
     ids=lambda f: repr(f)[:60],
 )
@@ -422,8 +590,8 @@ def test_switch_is_on_for_anything_else(ci: Any, raw: str) -> None:
 
 # --- select --------------------------------------------------------------------------------
 
-GUIDE = ["docs/en/development/x.md", "docs/en/user-guide/hot-water.md"]
-REN = ["docs/en/development/moved.md", "custom_components/vtherm_smart_boiler/old.py"]
+GUIDE = ["docs/images/a.png", "docs/en/user-guide/hot-water.md"]
+REN = ["docs/images/moved.png", "custom_components/vtherm_smart_boiler/old.py"]
 EV = "pull_request"
 
 # (id, event name, base, head branch, head repository id, files, marker_ok, switch, kind)
@@ -3016,6 +3184,8 @@ def repo_factory(tmp_path: Path) -> Callable[..., tuple[Path, str, str]]:
             "docs/en/development/plan.md": "plan\n" * 20,
             "README.md": "readme\n",
             "docs/en/user-guide/guide.md": "guide\n",
+            "docs/images/a.png": "picture a\n",
+            "docs/images/b.png": "picture b\n",
         }
         for path, text in base.items():
             (repo / path).parent.mkdir(parents=True, exist_ok=True)
@@ -3027,19 +3197,76 @@ def repo_factory(tmp_path: Path) -> Callable[..., tuple[Path, str, str]]:
         if change == "code":
             (repo / "custom_components/x.py").write_text("print(2)\n", encoding="utf-8")
         elif change == "docs":
+            (repo / "docs/images/a.png").write_text("new picture a\n", encoding="utf-8")
+            (repo / "docs/images/b.png").write_text("new picture b\n", encoding="utf-8")
+        elif change == "plan":
             (repo / "docs/en/development/plan.md").write_text("new plan\n", encoding="utf-8")
+        elif change == "readme":
+            (repo / "README.md").write_text("new readme\n", encoding="utf-8")
+        elif change == "picture-and-readme":
+            (repo / "docs/images/a.png").write_text("new picture a\n", encoding="utf-8")
             (repo / "README.md").write_text("new readme\n", encoding="utf-8")
         elif change == "guide":
             (repo / "docs/en/user-guide/guide.md").write_text("new guide\n", encoding="utf-8")
         elif change == "changelog":
             (repo / "CHANGELOG.md").write_text("changes\n", encoding="utf-8")
         elif change == "code-to-docs":
-            run_git(repo, "mv", "custom_components/x.py", "docs/en/development/moved.py")
+            run_git(repo, "mv", "custom_components/x.py", "docs/images/moved.png")
         elif change == "delete-code":
             run_git(repo, "rm", "-q", "custom_components/x.py")
         elif change == "docs-and-code":
-            (repo / "README.md").write_text("new readme\n", encoding="utf-8")
+            # A file no test reads (a picture) beside code: the code alone runs the tests.
+            (repo / "docs/images/a.png").write_text("new picture a\n", encoding="utf-8")
             (repo / "custom_components/x.py").write_text("print(3)\n", encoding="utf-8")
+        elif change == "add-picture-and-code":
+            (repo / "docs/images/new.png").write_text("new picture\n", encoding="utf-8")
+            (repo / "custom_components/x.py").write_text("print(3)\n", encoding="utf-8")
+        elif change == "add-picture":
+            (repo / "docs/images/new.png").write_text("new picture\n", encoding="utf-8")
+        elif change == "add-nested-picture":
+            (repo / "docs/images/boiler").mkdir()
+            (repo / "docs/images/boiler/new.webp").write_text("new picture\n", encoding="utf-8")
+        elif change == "delete-picture":
+            run_git(repo, "rm", "-q", "docs/images/a.png")
+        elif change == "delete-all-pictures":
+            run_git(repo, "rm", "-q", "docs/images/a.png", "docs/images/b.png")
+        elif change == "rename-picture":
+            run_git(repo, "mv", "docs/images/a.png", "docs/images/renamed.png")
+        elif change == "rename-picture-to-code":
+            run_git(repo, "mv", "docs/images/a.png", "custom_components/y.py")
+        elif change == "rename-plan-to-picture":
+            run_git(repo, "mv", "docs/en/development/plan.md", "docs/images/plan.png")
+        elif change == "delete-and-add-picture":
+            run_git(repo, "rm", "-q", "docs/images/a.png")
+            (repo / "docs/images/new.png").write_text("new picture\n", encoding="utf-8")
+        elif change == "delete-and-modify-picture":
+            run_git(repo, "rm", "-q", "docs/images/a.png")
+            (repo / "docs/images/b.png").write_text("new picture b\n", encoding="utf-8")
+        elif change in ("picture-to-symlink", "picture-to-symlink-and-add-picture"):
+            # A type change (git's status T): the tracked picture becomes a link to no file.
+            (repo / "docs/images/a.png").unlink()
+            try:
+                (repo / "docs/images/a.png").symlink_to("missing-target.png")
+            except OSError:
+                pytest.skip("the filesystem keeps no symbolic links")
+            if change.endswith("add-picture"):
+                (repo / "docs/images/new.png").write_text("new picture\n", encoding="utf-8")
+        elif change == "picture-to-folder":
+            # The old name is gone; a folder of that name holds a picture of another name.
+            (repo / "docs/images/a.png").unlink()
+            (repo / "docs/images/a.png").mkdir()
+            (repo / "docs/images/a.png/inner.png").write_text("inner\n", encoding="utf-8")
+        elif change == "picture-mode-change":
+            (repo / "docs/images/a.png").chmod(0o755)
+            if not run_git(repo, "status", "--porcelain").strip():
+                pytest.skip("the filesystem keeps no execute bit")
+        elif change == "add-markdown-in-pictures-folder":
+            (repo / "docs/images/README.md").write_text("about the pictures\n", encoding="utf-8")
+        elif change == "add-picture-without-suffix":
+            (repo / "docs/images/new").write_text("new picture\n", encoding="utf-8")
+        elif change == "add-picture-and-markdown-in-pictures-folder":
+            (repo / "docs/images/new.png").write_text("new picture\n", encoding="utf-8")
+            (repo / "docs/images/README.md").write_text("about the pictures\n", encoding="utf-8")
         else:
             raise AssertionError(change)
         run_git(repo, "add", "-A")
@@ -3147,11 +3374,37 @@ def test_cli_select_a_marker_is_accepted_and_its_data_handed_on(
 CHANGE_KINDS = [
     ("code", "run"),
     ("docs", "docs"),
+    ("plan", "run"),
+    ("readme", "run"),
+    ("picture-and-readme", "run"),
     ("guide", "run"),
     ("changelog", "run"),
     ("code-to-docs", "run"),
     ("delete-code", "run"),
     ("docs-and-code", "run"),
+    ("add-picture-and-code", "run"),
+    # An added or a modified picture alone is documents only; a deleted or a renamed one is
+    # doubt (the old name is a deletion), so the tests run (DC5.4, DC-D10 (a)).
+    ("add-picture", "docs"),
+    ("add-nested-picture", "docs"),
+    ("delete-picture", "run"),
+    ("delete-all-pictures", "run"),
+    ("rename-picture", "run"),
+    ("rename-picture-to-code", "run"),
+    ("rename-plan-to-picture", "run"),
+    ("delete-and-add-picture", "run"),
+    ("delete-and-modify-picture", "run"),
+    # Only a file ADDED or MODIFIED can be documents only: a type change (a picture replaced by a
+    # link to no file, which the documents' test then finds broken) or a picture replaced by a
+    # folder (its old name is gone) is doubt; a mode change alone is a modification.
+    ("picture-to-symlink", "run"),
+    ("picture-to-symlink-and-add-picture", "run"),
+    ("picture-to-folder", "run"),
+    ("picture-mode-change", "docs"),
+    # By file type: a Markdown file or a file with no picture suffix in the pictures' folder.
+    ("add-markdown-in-pictures-folder", "run"),
+    ("add-picture-without-suffix", "run"),
+    ("add-picture-and-markdown-in-pictures-folder", "run"),
 ]
 
 
@@ -3167,8 +3420,10 @@ def test_cli_select_pull_request_files_from_git(
     kind: str,
 ) -> None:
     """The files of a pull request come from git between its base and HEAD: documents no test
-    reads → documents only; code, the changelog, the user guide, a rename from code to a document
-    (both names count) or a deleted code file → run."""
+    reads (pictures, added or modified) → documents only; code, the changelog, the user guide, a
+    plan or a README (the documents' test reads them), a picture with a README, a rename from code
+    to a picture (both names count), a deleted code file, a deleted or renamed picture (a deletion
+    is doubt), a Markdown file or a suffix-less file in the pictures' folder → run."""
     repo, base_sha, tree = repo_factory(change)
     env.chdir(repo)
     res = cli(ci, capsys, select_argv(None, tree=tree, base_sha=base_sha, tmp_path=tmp_path))
@@ -3177,7 +3432,32 @@ def test_cli_select_pull_request_files_from_git(
 
 @needs_git
 @pytest.mark.parametrize(
-    ("change", "kind"), [("code", "run"), ("docs", "docs"), ("code-to-docs", "run")]
+    ("change", "kind"),
+    [
+        ("code", "run"),
+        ("docs", "docs"),
+        ("plan", "run"),
+        ("readme", "run"),
+        ("picture-and-readme", "run"),
+        ("code-to-docs", "run"),
+        ("docs-and-code", "run"),
+        ("add-picture", "docs"),
+        ("add-nested-picture", "docs"),
+        ("delete-picture", "run"),
+        ("delete-all-pictures", "run"),
+        ("rename-picture", "run"),
+        ("rename-picture-to-code", "run"),
+        ("rename-plan-to-picture", "run"),
+        ("delete-and-add-picture", "run"),
+        ("delete-and-modify-picture", "run"),
+        ("picture-to-symlink", "run"),
+        ("picture-to-symlink-and-add-picture", "run"),
+        ("picture-to-folder", "run"),
+        ("picture-mode-change", "docs"),
+        ("add-markdown-in-pictures-folder", "run"),
+        ("add-picture-without-suffix", "run"),
+        ("add-picture-and-markdown-in-pictures-folder", "run"),
+    ],
 )
 def test_cli_select_push_to_qas_files_since_before(
     ci: Any,
@@ -3188,8 +3468,8 @@ def test_cli_select_push_to_qas_files_since_before(
     change: str,
     kind: str,
 ) -> None:
-    """A push to qas without a marker: documents no test reads since `before` → documents only,
-    else run."""
+    """A push to qas without a marker: only pictures added or modified since `before` →
+    documents only, else run (a deletion, a rename, a Markdown file, code)."""
     repo, base_sha, tree = repo_factory(change)
     env.chdir(repo)
     argv = select_argv(
@@ -3203,6 +3483,94 @@ def test_cli_select_push_to_qas_files_since_before(
         tmp_path=tmp_path,
     )
     check_select_output(cli(ci, capsys, argv), kind)
+
+
+def stub_git(monkeypatch: pytest.MonkeyPatch, answers: list[Any]) -> list[list[str]]:
+    """Stands in for `subprocess.run`: each call, in order, gets the next answer — bytes (its
+    standard output) or an exception to raise. Returns the list of command lines it saw."""
+    seen: list[list[str]] = []
+    queue = list(answers)
+
+    def fake(command: list[str], **kwargs: Any) -> subprocess.CompletedProcess[bytes]:
+        seen.append(list(command))
+        answer = queue.pop(0) if queue else b""
+        if isinstance(answer, BaseException):
+            raise answer
+        return subprocess.CompletedProcess(command, 0, stdout=answer, stderr=b"")
+
+    monkeypatch.setattr(subprocess, "run", fake)
+    return seen
+
+
+GIT_CALL_NAMES = ["the commit check", "the changed names", "the other-status names"]
+BASE_40 = "1" * 40
+
+
+def test_changed_files_with_git_working_gives_the_names(
+    ci: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Positive: the commit check, the changed names and an empty list of paths with another status
+    than added or modified → the names."""
+    stub_git(monkeypatch, [b"", b"docs/images/a.png\0docs/images/b.svg\0", b""])
+    got = ci._changed_files(make_event(ci, "pull_request"), BASE_40, None)
+    assert got is not None
+    assert sorted(got) == ["docs/images/a.png", "docs/images/b.svg"]
+
+
+@pytest.mark.parametrize("deleted", [b"docs/images/a.png\0", b"custom_components/x.py\0"])
+@pytest.mark.parametrize("event", ["pull_request", "push"])
+def test_changed_files_a_path_not_added_or_modified_is_doubt(
+    ci: Any, monkeypatch: pytest.MonkeyPatch, deleted: bytes, event: str
+) -> None:
+    """Negative: the third answer lists the paths whose status is not added or modified (deleted,
+    type-changed, unmerged, unknown). Any non-empty list, a picture in it or not → None, so the
+    tests run."""
+    stub_git(monkeypatch, [b"", b"docs/images/b.png\0", deleted])
+    base, before = (BASE_40, None) if event == "pull_request" else (None, BASE_40)
+    assert ci._changed_files(make_event(ci, event), base, before) is None
+
+
+@pytest.mark.parametrize("call", [0, 1, 2], ids=GIT_CALL_NAMES)
+@pytest.mark.parametrize(
+    "failure",
+    [
+        subprocess.CalledProcessError(1, ["git"]),
+        subprocess.TimeoutExpired(["git"], 60),
+        OSError("git is gone"),
+        b"\xff\xfe\0",
+    ],
+    ids=["error", "timeout", "oserror", "undecodable"],
+)
+def test_changed_files_a_failure_of_any_git_call_is_doubt(
+    ci: Any, monkeypatch: pytest.MonkeyPatch, call: int, failure: Any
+) -> None:
+    """Negative: a git error, a timeout, a missing git or an undecodable answer on any one of the
+    three calls — the third (the other-status paths) too — ends as None, the tests run, no crash.
+    (An undecodable answer is only meaningful where the answer is a list of names: the last two.)"""
+    if call == 0 and isinstance(failure, bytes):
+        pytest.skip("the commit check's output is not read")
+    answers: list[Any] = [b"", b"docs/images/a.png\0", b""]
+    answers[call] = failure
+    stub_git(monkeypatch, answers)
+    assert ci._changed_files(make_event(ci, "pull_request"), BASE_40, None) is None
+
+
+@pytest.mark.parametrize("failure", ["error", "timeout"])
+def test_a_git_failure_on_the_third_call_alone_runs_the_tests_at_the_selection(
+    ci: Any, monkeypatch: pytest.MonkeyPatch, failure: str
+) -> None:
+    """Negative, through to the selection: pictures changed, and the third call failing →
+    `select` gets no files, so it runs the tests, not documents only."""
+    error: BaseException = (
+        subprocess.CalledProcessError(1, ["git"])
+        if failure == "error"
+        else subprocess.TimeoutExpired(["git"], 60)
+    )
+    stub_git(monkeypatch, [b"", b"docs/images/a.png\0", error])
+    files = ci._changed_files(make_event(ci, "pull_request"), BASE_40, None)
+    sel = ci.select(make_event(ci, "pull_request", "qas", "claude/t", REPO_ID), files, False, None)
+    assert sel.run is True
+    assert sel.documents_only is False
 
 
 @needs_git
@@ -4132,6 +4500,9 @@ def test_build_marker_an_installed_file_naming_another_group_or_part_writes_none
 
 
 PATH_SEGMENTS = [
+    # The first group (under `docs/en/`) is refused by the list itself since DC5, whatever the
+    # segment check does: list-level negatives, kept as extra cover. The `docs/images/` samples
+    # below them are the ones that reach the segment check.
     "docs/en/development/../../custom_components/x.py",
     "docs/en/development/../../../custom_components/x.py",
     "docs/en//development/x.md",
@@ -4143,6 +4514,10 @@ PATH_SEGMENTS = [
     "docs/en/development//x.md",
     "docs/images/../../custom_components/x.py",
     "docs/images/./a.png",
+    "docs/images/../x.md",
+    "docs/images/../README.md",
+    "docs/images//a.png",
+    "docs/images/sub/../a.png",
     "docs/en/../README.md",
     "docs/en/technical/.",
 ]
@@ -4153,8 +4528,8 @@ def test_documents_only_a_path_with_odd_segments_is_not_documents_only(ci: Any, 
     """Negative: `..`, `.` or an empty segment can lead out of the folder a pattern names, so a
     path that has one is not documents only — alone or beside a good document."""
     assert ci.documents_only([path]) is False
-    assert ci.documents_only(["README.md", path]) is False
-    assert ci.documents_only([path, "docs/en/development/plan.md"]) is False
+    assert ci.documents_only(["docs/images/a.png", path]) is False
+    assert ci.documents_only([path, "docs/images/b.png"]) is False
 
 
 @pytest.mark.parametrize("group", ["ha", "ha-minimum"])
@@ -4431,6 +4806,15 @@ GUARDED_FOLDERS = ["tests", "frontend/src", "frontend/e2e", "scripts", "sim", "d
 SELF = "tests/test_ci_select.py"
 SELECTOR = "scripts/ci_select.py"  # holds the "no test reads" list itself, as data
 ROOTISH = ("ROOT", "REPO_ROOT", "PROJECT", "__file__")
+# A folder is covered where the list covers a file in it. The list may name files by their type,
+# so a folder is probed with a plain name and with the usual endings of documents and pictures.
+FOLDER_PROBES = ("", ".md", ".png", ".svg", ".jpg", ".jpeg", ".gif", ".webp")
+
+
+def _may_be_a_folder(text: str) -> bool:
+    """Only a text whose last path segment has no suffix (no dot after its first character) can
+    name a folder; a text with a suffix names a file and is matched whole only."""
+    return "." not in text.rstrip("/").rsplit("/", 1)[-1][1:]
 
 
 def _fold(node: ast.AST) -> str | None:
@@ -4541,7 +4925,11 @@ def drift_findings(
                 for pattern in patterns:
                     if "/" not in text and not anchored:
                         continue
-                    if pattern.fullmatch(text) or pattern.fullmatch(text.rstrip("/") + "/x"):
+                    if pattern.fullmatch(text) or any(
+                        pattern.fullmatch(text.rstrip("/") + "/x" + ending)
+                        for ending in FOLDER_PROBES
+                        if _may_be_a_folder(text)
+                    ):
                         findings.append(f"{relative}: {text}")
                         break
     return findings
@@ -4568,20 +4956,45 @@ def tree_with(tmp_path: Path, files: Mapping[str, str]) -> Path:
 
 
 READS = {
-    "a-whole-path": 'text = Path("docs/en/development/x.md").read_text()\n',
+    "a-whole-path": 'data = Path("docs/images/a.png").read_bytes()\n',
     "a-path-in-parts": (
         "ROOT = Path(__file__).parent\n"
-        'text = (ROOT / "docs" / "en" / "development" / "x.md").read_text()\n'
+        'data = (ROOT / "docs" / "images" / "boiler" / "a.png").read_bytes()\n'
     ),
-    "a-path-in-halves": 'text = open("docs/" + "en/" + "testing/r.md").read()\n',
-    "os-path-join": 'text = open(os.path.join("docs", "pl", "technical", "t.md")).read()\n',
-    "joinpath": 'text = ROOT.joinpath("docs", "images", "a.png").read_bytes()\n',
-    "an-iterated-folder": 'files = list((ROOT / "docs" / "en" / "development").glob("*.md"))\n',
-    "a-root-document": 'text = (ROOT / "CLAUDE.md").read_text()\n',
-    "a-readme": 'text = (ROOT / "README.pl.md").read_text()\n',
-    "the-devenv-readme": 'text = open("devenv/README.md").read()\n',
-    "a-language-readme": 'text = (ROOT / "docs" / "en" / "README.md").read_text()\n',
+    "a-path-in-halves": 'data = open("docs/" + "images/" + "boiler/a.png", "rb").read()\n',
+    "os-path-join": 'data = open(os.path.join("docs", "images", "boiler", "a.png"), "rb").read()\n',
+    "joinpath": 'data = ROOT.joinpath("docs", "images", "a.png").read_bytes()\n',
+    "an-iterated-folder": 'files = list((ROOT / "docs" / "images").glob("*.png"))\n',
+    "a-folder-with-a-slash": 'names = os.listdir("docs/images/")\n',
+    "a-bare-folder": 'names = os.listdir("docs/images")\n',
+    "a-nested-folder": 'names = os.listdir("docs/images/boiler")\n',
+    "a-nested-folder-with-a-slash": 'names = os.listdir("docs/images/boiler/")\n',
 }
+
+# Reads of a file the tests DO read, or the tests' own folders: not findings, though they sit in or
+# beside the pictures' folder. A text with a suffix names a file and is matched whole only.
+READS_OF_DOCUMENTS_THE_TESTS_READ = {
+    "markdown-in-the-pictures-folder": 'text = Path("docs/images/README.md").read_text()\n',
+    "nested-markdown": 'text = Path("docs/images/sub/x.md").read_text()\n',
+    "markdown-joined": 'text = ROOT.joinpath("docs", "images", "README.md").read_text()\n',
+    # Not here, on purpose: a path built in parts (`ROOT / "docs" / "images" / "notes.md"`) is still
+    # flagged, because its inner part (`ROOT / "docs" / "images"`) looks like a folder read; the
+    # guard errs to the cautious side there, so that a folder walked with a variable name is found.
+    "a-plain-document": 'text = Path("docs/en/development/plan.md").read_text()\n',
+    "a-suffixed-unlisted-type": 'data = Path("docs/images/a.bmp").read_bytes()\n',
+    "an-upper-case-ending": 'data = Path("docs/images/a.PNG").read_bytes()\n',
+}
+
+
+@pytest.mark.parametrize("name", sorted(READS_OF_DOCUMENTS_THE_TESTS_READ))
+def test_drift_guard_does_not_flag_a_read_of_a_document_the_tests_read(
+    ci: Any, tmp_path: Path, name: str
+) -> None:
+    """Negative: a file name with a suffix is matched whole, never probed as a folder, so a read of
+    a Markdown file inside the pictures' folder (which the documents' test reads, and the list
+    does not cover) is no finding."""
+    base = tree_with(tmp_path, {"tests/test_made_up.py": READS_OF_DOCUMENTS_THE_TESTS_READ[name]})
+    assert drift_findings(base, patterns_of(ci)) == [], name
 
 
 @pytest.mark.parametrize("name", sorted(READS))
@@ -4589,17 +5002,16 @@ READS = {
 def test_drift_guard_finds_a_python_read_of_a_document_no_test_reads(
     ci: Any, tmp_path: Path, name: str, folder: str
 ) -> None:
-    """Negative: a Python file reading such a path — whole, in parts or in halves — is found."""
+    """Negative: a Python file reading a picture — whole, in parts or in halves — is found."""
     base = tree_with(tmp_path, {f"{folder}/test_made_up.py": READS[name]})
     assert drift_findings(base, patterns_of(ci)), name
 
 
 TS_READS = {
-    "a-whole-path": 'const text = readFileSync("docs/en/development/x.md", "utf8");\n',
-    "single-quotes": "const t = fs.readFileSync('docs/pl/testing/y.md');\n",
-    "built-from-parts": 'const p = path.join("docs", "en", "development", "x.md");\n',
-    "in-halves": 'const p = "docs/" + "en/development/" + "x.md";\n',
-    "a-root-document": 'const t = readFileSync(path.resolve(root, "CONTRIBUTING.md"));\n',
+    "a-whole-path": 'const data = readFileSync("docs/images/a.png");\n',
+    "single-quotes": "const t = fs.readFileSync('docs/images/boiler/b.png');\n",
+    "built-from-parts": 'const p = path.join("docs", "images", "boiler", "a.png");\n',
+    "in-halves": 'const p = "docs/" + "images/" + "a.png";\n',
 }
 
 
@@ -4608,9 +5020,71 @@ TS_READS = {
 def test_drift_guard_finds_a_page_test_read_of_such_a_document(
     ci: Any, tmp_path: Path, name: str, folder: str
 ) -> None:
-    """Negative: a page test or e2e file reading such a path is found."""
+    """Negative: a page test or e2e file reading a picture is found."""
     base = tree_with(tmp_path, {f"{folder}/made-up.test.ts": TS_READS[name]})
     assert drift_findings(base, patterns_of(ci)), name
+
+
+# What the old list covered and the documents' test now reads on purpose: the guard follows the
+# list, so these are no findings any more (a guard with a list of its own would still flag them).
+DOCUMENT_READS = {
+    "a-plan": 'text = Path("docs/en/development/plans/plan-x.md").read_text()\n',
+    "a-folder-in-parts": 'files = list((ROOT / "docs" / "en" / "development").glob("*.md"))\n',
+    "a-report-in-halves": 'text = open("docs/" + "en/" + "testing/r.md").read()\n',
+    "the-technical-document": (
+        'text = open(os.path.join("docs", "pl", "technical", "t.md")).read()\n'
+    ),
+    "a-root-document": 'text = (ROOT / "CLAUDE.md").read_text()\n',
+    "a-readme": 'text = (ROOT / "README.pl.md").read_text()\n',
+    "the-devenv-readme": 'text = open("devenv/README.md").read()\n',
+    "a-language-readme": 'text = (ROOT / "docs" / "en" / "README.md").read_text()\n',
+}
+
+
+@pytest.mark.parametrize("name", sorted(DOCUMENT_READS))
+def test_drift_guard_leaves_a_read_of_a_markdown_document_alone(
+    ci: Any, tmp_path: Path, name: str
+) -> None:
+    """A read of a Markdown document is no finding with the one-pattern list: the documents' test
+    reads them all, and a change to any of them runs the tests."""
+    base = tree_with(tmp_path, {"tests/test_made_up.py": DOCUMENT_READS[name]})
+    assert drift_findings(base, patterns_of(ci)) == []
+    page = tree_with(
+        tmp_path / "page",
+        {"frontend/src/made-up.test.ts": 'const t = readFileSync("docs/en/development/x.md");\n'},
+    )
+    assert drift_findings(page, patterns_of(ci)) == []
+
+
+# A documents' test that only checks a linked picture EXISTS builds its paths from the links it
+# finds at run time: no string constant names `docs/images`, so there is nothing for the guard to
+# match, and it is not weakened for it.
+LINK_CHECK = (
+    "def check(root, source, link):\n"
+    "    target = (source.parent / link).resolve()\n"
+    '    assert target.is_file(), f"{source}: {link}"\n'
+    "\n"
+    "\n"
+    'for document in ROOT.rglob("*.md"):\n'
+    "    text = document.read_text(encoding='utf-8')\n"
+    '    for match in re.finditer(r"!\\[[^]]*\\]\\(([^)]+)\\)", text):\n'
+    "        check(ROOT, document, match.group(1))\n"
+)
+
+
+def test_drift_guard_leaves_a_picture_existence_check_built_from_links_alone(
+    ci: Any, tmp_path: Path
+) -> None:
+    """The documents' test checks that a linked picture exists with a path built from the link,
+    not a constant: no finding. A constant that names the pictures' folder, even only to test
+    existence, still is one (the guard cannot tell a read from an `exists`)."""
+    base = tree_with(tmp_path, {"tests/test_docs_made_up.py": LINK_CHECK})
+    assert drift_findings(base, patterns_of(ci)) == []
+    named = tree_with(
+        tmp_path / "named",
+        {"tests/test_docs_made_up.py": LINK_CHECK + 'PICTURES = "docs/images"\n'},
+    )
+    assert drift_findings(named, patterns_of(ci))
 
 
 CLEAN = {

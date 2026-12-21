@@ -570,6 +570,36 @@ Needs DC-D1, DC-D2, DC-D3.
   full. Links from outside the repository to an old name — older pull requests, issues, anything
   posted elsewhere — stop working: GitHub keeps no trace of a file's old name.
 
+  The names, listed for the owner and approved on 2026-12-20 ("zgoda na plany"): the nine
+  release plans keep theirs; the 34 step plans lose the release and gain their subject; the nine
+  topic plans get their code in front, and so does W39's plan, written since
+  (`plan-deploy-from-github.md` → `plan-w39-deploy-from-github.md`).
+  `plan-0.2-g11.md` → `plan-g11-comfort.md`; `plan-0.2-i6.md` → `plan-i6-connection-setup.md`;
+  `plan-0.2-i7.md` → `plan-i7-settings-menu.md`; `plan-0.2-i8.md` → `plan-i8-boiler-forms.md`;
+  `plan-0.2-i9.md` → `plan-i9-water-data.md`; `plan-0.2-i10.md` → `plan-i10-boiler-page.md`;
+  `plan-0.2-i11.md` → `plan-i11-control-switch.md`; `plan-0.2-i12.md` → `plan-i12-vtherm-api.md`;
+  `plan-0.2-i13.md` → `plan-i13-literature.md`; `plan-0.2-i14.md` →
+  `plan-i14-first-configuration.md`; `plan-0.2-i15.md` → `plan-i15-settings-and-page.md`;
+  `plan-0.2-i16.md` → `plan-i16-long-burn.md`; `plan-0.2-i17.md` → `plan-i17-after-j4.md`;
+  `plan-0.2-i18.md` → `plan-i18-time-ranges.md`; `plan-0.2-i19.md` → `plan-i19-wrong-input.md`;
+  `plan-0.2-i20.md` → `plan-i20-monitor.md`; `plan-0.2-i21.md` → `plan-i21-smartpi-inputs.md`;
+  `plan-0.2-i22.md` → `plan-i22-heat-now.md`; `plan-0.2-i23.md` → `plan-i23-activation-delay.md`;
+  `plan-0.2-i24.md` → `plan-i24-repair-issues.md`; `plan-0.2-i25.md` →
+  `plan-i25-hot-water-setpoint.md`; `plan-0.2-i26.md` → `plan-i26-off-hold.md`; `plan-0.2-i27.md`
+  → `plan-i27-overview-chart.md`; `plan-0.2-i28.md` → `plan-i28-mixing-control.md`;
+  `plan-0.2-i29.md` → `plan-i29-mixing-views.md`; `plan-0.2-i30.md` → `plan-i30-supply-return.md`;
+  `plan-0.2-i31.md` → `plan-i31-before-rc.md`; `plan-0.2.5-experimental.md` →
+  `plan-x-experimental.md`; `plan-0.2.5-i23-5.md` → `plan-i23-5-settings-save.md`;
+  `plan-0.2.5-w18.md` → `plan-w18-modulation-cap.md`; `plan-0.2.5-w30.md` →
+  `plan-w30-curve-axes.md`; `plan-0.2.5-w31.md` → `plan-w31-boiler-now.md`; `plan-0.2.6-w33.md` →
+  `plan-w33-outdoor-cutoff.md`; `plan-0.2.6-w36.md` → `plan-w36-release-from-main.md`;
+  `plan-ci-stages.md` → `plan-w37-ci-stages.md`; `plan-docs-corrections.md` →
+  `plan-dc-docs-corrections.md`; `plan-vtherm-dashboard.md` → `plan-vd-vtherm-dashboard.md`;
+  `plan-dashboard-ui.md` → `plan-u-dashboard-ui.md`; `plan-dashboard-boiler-now.md` →
+  `plan-b-dashboard-boiler-now.md`; `plan-bench.md` → `plan-b0-bench.md`; `plan-mcp.md` →
+  `plan-m-mcp.md`; `plan-device-templates.md` → `plan-t-device-templates.md`;
+  `plan-device-templates-2.md` → `plan-t-device-templates-2.md`.
+
 **Checks for DC3.** After DC3.7: no old name is left in any tracked file (a search for each), every
 link resolves, the tests and the linters pass as before. Every plan and review file has exactly one
 row in its index; every document under `docs/` is in the map; every code family found in the code's
@@ -605,7 +635,7 @@ nothing new. Links and twins as before.
 Needs DC-D10. Tests only (`tests/`), written by the test writer from this plan; no code of the
 plugin.
 
-- **DC5.1** `tests/test_docs.py`, without Home Assistant:
+- ✅ **DC5.1** `tests/test_docs.py`, without Home Assistant:
   - every internal link and anchor of every tracked Markdown file resolves, anchors with Polish
     letters among them. A broken link in a frozen plan or report is put right there: a link is
     not the plan's content, and the history rule says so from DC3.2 on;
@@ -623,16 +653,18 @@ plugin.
   - no current document says "before the first release" or "not released", nor the Polish for
     each; `CLAUDE.md`, the changelog and history are not searched.
   The device cards are not checked here: `tests/test_device_templates.py` does it already.
-- **DC5.2** Negative tests, as the rule asks: each check is run on a made-up document with the
+- ✅ **DC5.2** Negative tests, as the rule asks: each check is run on a made-up document with the
   fault it looks for — a link to no file, an anchor to no heading, a current document with no
   twin, a twin with a heading missing, a plan not in the index, an entity named only inside
   another name, a repair title with a placeholder, a forbidden sentence in each language — and
   must fail there with a message that names the file and the line.
-- **DC5.3** `CLAUDE.md`, "Tests sized to the change": documents only — this one file. Written
+- ✅ **DC5.3** `CLAUDE.md`, "Tests sized to the change": documents only — this one file. Written
   into the rule as W37.9 leaves it, by the main session.
-- **DC5.4** As DC-D10 is answered: under (a), W37's list `NO_TEST_READS` cut down
+- ✅ **DC5.4** As DC-D10 is answered: under (a), W37's list `NO_TEST_READS` cut down
   (`scripts/ci_select.py`, the coder's; its tests the test writer's); under (b), the small job,
   with its own step plan and the owner's scope for the workflow's push.
+  Built under (a): the list is the pictures alone (`docs/images/.+`) — of a picture the test
+  checks only that a link to it finds the file —, so every Markdown document runs the tests.
 
 **Checks for DC5.** The file passes on `qas` after DC1 to DC4; each negative case fails as it
 should; `ruff` and `mypy` clean.
