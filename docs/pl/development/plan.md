@@ -11,7 +11,7 @@ Status: aktualny.
 
 | Kod | Co | Stan | Czeka na | Plan |
 |---|---|---|---|---|
-| DC | Dokumentacja zgodna z kodem i sama ze sobą; ta tablica | DC0 do DC4 zbudowane; zostały: zmiana nazw planów (DC3.7) i test dokumentów (DC5) | — (W37, na które czekały DC3.7 i DC5, jest zrobione od 2026-12-20) | [`plan-docs-corrections.md`](../../en/development/plans/plan-docs-corrections.md) |
+| DC | Dokumentacja zgodna z kodem i sama ze sobą; ta tablica | DC0 do DC5 zbudowane; została zmiana nazw planów (DC3.7) | uprawnienie `workflow` od właściciela na wysłanie zmiany nazw | [`plan-docs-corrections.md`](../../en/development/plans/plan-docs-corrections.md) |
 | W39 | Testowy Home Assistant wdrażany, a J4 uruchamiane, z kodu na GitHubie, nigdy z kopii lokalnej | Zbudowane: wdrożenie bierze `qas` z GitHuba i najpierw sprawdza VT i SmartPI; program J4 sprawdza wdrożony commit | Słowo właściciela, by wdrożyć jeszcze raz każdą instancję testową (🔒 W39.9); do tego czasu J4 tam nie działa | [`plan-deploy-from-github.md`](../../en/development/plans/plan-deploy-from-github.md) |
 
 ## Do zrobienia
@@ -255,8 +255,8 @@ zanim trafi do prawdziwego kotła.
 Żadne wydanie nie trafia do prawdziwego kotła, zanim przejdzie w środowisku testowym. Testy
 automatyczne działają w jednym procesie; Claude łączy się tylko z testowym HA.
 
-Zamknięta historia tego planu — długa tabela wydań, otwarte punkty przeglądu przed pierwszym
-wydaniem (K4), droga do 0.2.3 — jest w
+Zamknięta historia tego planu — długa tabela wydań, otwarte punkty przeglądu K4,
+droga do 0.2.3 — jest w
 [`history-to-0.2.7.md`](../../en/development/history-to-0.2.7.md), tylko po angielsku. Przeglądy
 kodu są wymienione w [`reviews/README.md`](../../en/development/reviews/README.md), też po
 angielsku.

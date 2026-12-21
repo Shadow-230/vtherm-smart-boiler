@@ -64,6 +64,10 @@ TOP_LEVEL_CURRENT = ("README.md", "README.pl.md", "CONTRIBUTING.md")
 GUIDE_LEFT_OUT: Mapping[str, str] = {
     "entity.binary_sensor.alarm_correction_at_limit": "the comfort correction is not offered",
     "entity.button.reset_comfort_correction": "the comfort correction is not offered",
+    # Both come up only with the comfort correction at its limit for three hours (control.py,
+    # _follow_curve_too_low); they get their rows when the correction is offered again.
+    "issues.curve_too_low": "the comfort correction is not offered",
+    "issues.room_short_at_limit": "the comfort correction is not offered",
 }
 
 _STATUSES = {
@@ -839,35 +843,7 @@ def check_forbidden_phrases(root: Path) -> list[Finding]:
 # A real finding the documents still hold is listed here with what is wrong, not hidden, and the
 # check does not weaken: it still fails on every other finding, and it fails on a gap listed here
 # that is gone (so the entry goes the day the document is put right). Key: (file, finding's key).
-KNOWN_GAPS: Mapping[tuple[str, str], str] = {
-    **{
-        (f"{TRANSLATIONS}/{lang}.json", key): reason
-        for lang in LANGUAGES
-        for key, reason in {
-            "issues.control_latched_relay_heating_off_ignored": (
-                'the guide names the "off" and the "on" titles in one row'
-            ),
-            "issues.control_latched_relay_heating_on_ignored": (
-                'the guide names the "off" and the "on" titles in one row'
-            ),
-            "issues.curve_too_low": "the guide does not name this repair issue",
-            "issues.room_short_at_limit": "the guide does not name this repair issue",
-            "issues.outdoor_lost_average_24h": (
-                "the guide names the three outdoor-temperature titles in one row"
-            ),
-            "issues.outdoor_lost_cold_day": (
-                "the guide names the three outdoor-temperature titles in one row"
-            ),
-        }.items()
-    },
-    ("docs/en/development/plan.md", "before the first release"): (
-        "the closing note names the history's old section 'before the first release'"
-    ),
-    ("docs/pl/development/plan.md", "przed pierwszym wydaniem"): "the same note, in Polish",
-    ("docs/pl/specification/scope.md", "nie wydany"): (
-        "'I14.18, nigdy nie wydany' (never released), a history reference in a current document"
-    ),
-}
+KNOWN_GAPS: Mapping[tuple[str, str], str] = {}
 
 
 def _assert_none(findings: list[Finding]) -> None:

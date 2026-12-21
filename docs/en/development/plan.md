@@ -11,7 +11,7 @@ Status: current.
 
 | Code | What | State | Waits for | Plan |
 |---|---|---|---|---|
-| DC | The documentation brought in line with the code and with itself; this board | DC0 to DC4 built; left: the plans' rename (DC3.7) and the documents' test (DC5) | — (W37, which DC3.7 and DC5 waited for, is done since 2026-12-20) | [`plan-docs-corrections.md`](plans/plan-docs-corrections.md) |
+| DC | The documentation brought in line with the code and with itself; this board | DC0 to DC5 built; left: the plans' rename (DC3.7) | the owner's `workflow` scope for the rename's push | [`plan-docs-corrections.md`](plans/plan-docs-corrections.md) |
 | W39 | The test Home Assistant deployed, and J4 run, from the code on GitHub, never from a local copy | Built: the deploy takes `qas` from GitHub and checks VT and SmartPI first; J4's runner checks the deployed commit | The owner's word to deploy each test instance again (🔒 W39.9); until then J4 does not run there | [`plan-deploy-from-github.md`](plans/plan-deploy-from-github.md) |
 
 ## To do
@@ -252,8 +252,8 @@ reaches a real boiler.
 No release reaches a real boiler before it passes in the test environment. Automated tests run
 in-process; Claude connects only to the test HA.
 
-The closed history of this plan — the long Releases table, the open points of the review before
-the first release (K4), the way to 0.2.3 — is in [`history-to-0.2.7.md`](history-to-0.2.7.md),
+The closed history of this plan — the long Releases table, the open points of the review K4,
+the way to 0.2.3 — is in [`history-to-0.2.7.md`](history-to-0.2.7.md),
 in English only. The code reviews are listed in [`reviews/README.md`](reviews/README.md).
 
 ## Before 0.3

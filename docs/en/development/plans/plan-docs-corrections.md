@@ -634,7 +634,7 @@ nothing new. Links and twins as before.
 Needs DC-D10. Tests only (`tests/`), written by the test writer from this plan; no code of the
 plugin.
 
-- **DC5.1** `tests/test_docs.py`, without Home Assistant:
+- ✅ **DC5.1** `tests/test_docs.py`, without Home Assistant:
   - every internal link and anchor of every tracked Markdown file resolves, anchors with Polish
     letters among them. A broken link in a frozen plan or report is put right there: a link is
     not the plan's content, and the history rule says so from DC3.2 on;
@@ -652,16 +652,18 @@ plugin.
   - no current document says "before the first release" or "not released", nor the Polish for
     each; `CLAUDE.md`, the changelog and history are not searched.
   The device cards are not checked here: `tests/test_device_templates.py` does it already.
-- **DC5.2** Negative tests, as the rule asks: each check is run on a made-up document with the
+- ✅ **DC5.2** Negative tests, as the rule asks: each check is run on a made-up document with the
   fault it looks for — a link to no file, an anchor to no heading, a current document with no
   twin, a twin with a heading missing, a plan not in the index, an entity named only inside
   another name, a repair title with a placeholder, a forbidden sentence in each language — and
   must fail there with a message that names the file and the line.
-- **DC5.3** `CLAUDE.md`, "Tests sized to the change": documents only — this one file. Written
+- ✅ **DC5.3** `CLAUDE.md`, "Tests sized to the change": documents only — this one file. Written
   into the rule as W37.9 leaves it, by the main session.
-- **DC5.4** As DC-D10 is answered: under (a), W37's list `NO_TEST_READS` cut down
+- ✅ **DC5.4** As DC-D10 is answered: under (a), W37's list `NO_TEST_READS` cut down
   (`scripts/ci_select.py`, the coder's; its tests the test writer's); under (b), the small job,
   with its own step plan and the owner's scope for the workflow's push.
+  Built under (a): the list is the pictures alone (`docs/images/.+`) — of a picture the test
+  checks only that a link to it finds the file —, so every Markdown document runs the tests.
 
 **Checks for DC5.** The file passes on `qas` after DC1 to DC4; each negative case fails as it
 should; `ruff` and `mypy` clean.
