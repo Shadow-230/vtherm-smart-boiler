@@ -3242,6 +3242,24 @@ def repo_factory(tmp_path: Path) -> Callable[..., tuple[Path, str, str]]:
         elif change == "delete-and-modify-picture":
             run_git(repo, "rm", "-q", "docs/images/a.png")
             (repo / "docs/images/b.png").write_text("new picture b\n", encoding="utf-8")
+        elif change in ("picture-to-symlink", "picture-to-symlink-and-add-picture"):
+            # A type change (git's status T): the tracked picture becomes a link to no file.
+            (repo / "docs/images/a.png").unlink()
+            try:
+                (repo / "docs/images/a.png").symlink_to("missing-target.png")
+            except OSError:
+                pytest.skip("the filesystem keeps no symbolic links")
+            if change.endswith("add-picture"):
+                (repo / "docs/images/new.png").write_text("new picture\n", encoding="utf-8")
+        elif change == "picture-to-folder":
+            # The old name is gone; a folder of that name holds a picture of another name.
+            (repo / "docs/images/a.png").unlink()
+            (repo / "docs/images/a.png").mkdir()
+            (repo / "docs/images/a.png/inner.png").write_text("inner\n", encoding="utf-8")
+        elif change == "picture-mode-change":
+            (repo / "docs/images/a.png").chmod(0o755)
+            if not run_git(repo, "status", "--porcelain").strip():
+                pytest.skip("the filesystem keeps no execute bit")
         elif change == "add-markdown-in-pictures-folder":
             (repo / "docs/images/README.md").write_text("about the pictures\n", encoding="utf-8")
         elif change == "add-picture-without-suffix":
@@ -3376,6 +3394,13 @@ CHANGE_KINDS = [
     ("rename-plan-to-picture", "run"),
     ("delete-and-add-picture", "run"),
     ("delete-and-modify-picture", "run"),
+    # Only a file ADDED or MODIFIED can be documents only: a type change (a picture replaced by a
+    # link to no file, which the documents' test then finds broken) or a picture replaced by a
+    # folder (its old name is gone) is doubt; a mode change alone is a modification.
+    ("picture-to-symlink", "run"),
+    ("picture-to-symlink-and-add-picture", "run"),
+    ("picture-to-folder", "run"),
+    ("picture-mode-change", "docs"),
     # By file type: a Markdown file or a file with no picture suffix in the pictures' folder.
     ("add-markdown-in-pictures-folder", "run"),
     ("add-picture-without-suffix", "run"),
@@ -3425,6 +3450,10 @@ def test_cli_select_pull_request_files_from_git(
         ("rename-plan-to-picture", "run"),
         ("delete-and-add-picture", "run"),
         ("delete-and-modify-picture", "run"),
+        ("picture-to-symlink", "run"),
+        ("picture-to-symlink-and-add-picture", "run"),
+        ("picture-to-folder", "run"),
+        ("picture-mode-change", "docs"),
         ("add-markdown-in-pictures-folder", "run"),
         ("add-picture-without-suffix", "run"),
         ("add-picture-and-markdown-in-pictures-folder", "run"),
@@ -3473,14 +3502,15 @@ def stub_git(monkeypatch: pytest.MonkeyPatch, answers: list[Any]) -> list[list[s
     return seen
 
 
-GIT_CALL_NAMES = ["the commit check", "the changed names", "the deleted names"]
+GIT_CALL_NAMES = ["the commit check", "the changed names", "the other-status names"]
 BASE_40 = "1" * 40
 
 
 def test_changed_files_with_git_working_gives_the_names(
     ci: Any, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """Positive: the commit check, the changed names and an empty list of deletions → the names."""
+    """Positive: the commit check, the changed names and an empty list of paths with another status
+    than added or modified → the names."""
     stub_git(monkeypatch, [b"", b"docs/images/a.png\0docs/images/b.svg\0", b""])
     got = ci._changed_files(make_event(ci, "pull_request"), BASE_40, None)
     assert got is not None
@@ -3489,10 +3519,12 @@ def test_changed_files_with_git_working_gives_the_names(
 
 @pytest.mark.parametrize("deleted", [b"docs/images/a.png\0", b"custom_components/x.py\0"])
 @pytest.mark.parametrize("event", ["pull_request", "push"])
-def test_changed_files_a_deletion_is_doubt(
+def test_changed_files_a_path_not_added_or_modified_is_doubt(
     ci: Any, monkeypatch: pytest.MonkeyPatch, deleted: bytes, event: str
 ) -> None:
-    """Negative: any deleted path (a picture too) → None, so the tests run."""
+    """Negative: the third answer lists the paths whose status is not added or modified (deleted,
+    type-changed, unmerged, unknown). Any non-empty list, a picture in it or not → None, so the
+    tests run."""
     stub_git(monkeypatch, [b"", b"docs/images/b.png\0", deleted])
     base, before = (BASE_40, None) if event == "pull_request" else (None, BASE_40)
     assert ci._changed_files(make_event(ci, event), base, before) is None
@@ -3513,8 +3545,8 @@ def test_changed_files_a_failure_of_any_git_call_is_doubt(
     ci: Any, monkeypatch: pytest.MonkeyPatch, call: int, failure: Any
 ) -> None:
     """Negative: a git error, a timeout, a missing git or an undecodable answer on any one of the
-    three calls — the third (the deletions) too — ends as None, the tests run, no crash. (An
-    undecodable answer is only meaningful where the answer is a list of names: the last two.)"""
+    three calls — the third (the other-status paths) too — ends as None, the tests run, no crash.
+    (An undecodable answer is only meaningful where the answer is a list of names: the last two.)"""
     if call == 0 and isinstance(failure, bytes):
         pytest.skip("the commit check's output is not read")
     answers: list[Any] = [b"", b"docs/images/a.png\0", b""]
@@ -3524,10 +3556,10 @@ def test_changed_files_a_failure_of_any_git_call_is_doubt(
 
 
 @pytest.mark.parametrize("failure", ["error", "timeout"])
-def test_a_git_failure_on_the_deletions_alone_runs_the_tests_at_the_selection(
+def test_a_git_failure_on_the_third_call_alone_runs_the_tests_at_the_selection(
     ci: Any, monkeypatch: pytest.MonkeyPatch, failure: str
 ) -> None:
-    """Negative, through to the selection: pictures changed, and the deleted names unreadable →
+    """Negative, through to the selection: pictures changed, and the third call failing →
     `select` gets no files, so it runs the tests, not documents only."""
     error: BaseException = (
         subprocess.CalledProcessError(1, ["git"])
@@ -4779,6 +4811,12 @@ ROOTISH = ("ROOT", "REPO_ROOT", "PROJECT", "__file__")
 FOLDER_PROBES = ("", ".md", ".png", ".svg", ".jpg", ".jpeg", ".gif", ".webp")
 
 
+def _may_be_a_folder(text: str) -> bool:
+    """Only a text whose last path segment has no suffix (no dot after its first character) can
+    name a folder; a text with a suffix names a file and is matched whole only."""
+    return "." not in text.rstrip("/").rsplit("/", 1)[-1][1:]
+
+
 def _fold(node: ast.AST) -> str | None:
     if isinstance(node, ast.Constant) and isinstance(node.value, str):
         return node.value
@@ -4890,6 +4928,7 @@ def drift_findings(
                     if pattern.fullmatch(text) or any(
                         pattern.fullmatch(text.rstrip("/") + "/x" + ending)
                         for ending in FOLDER_PROBES
+                        if _may_be_a_folder(text)
                     ):
                         findings.append(f"{relative}: {text}")
                         break
@@ -4928,7 +4967,34 @@ READS = {
     "an-iterated-folder": 'files = list((ROOT / "docs" / "images").glob("*.png"))\n',
     "a-folder-with-a-slash": 'names = os.listdir("docs/images/")\n',
     "a-bare-folder": 'names = os.listdir("docs/images")\n',
+    "a-nested-folder": 'names = os.listdir("docs/images/boiler")\n',
+    "a-nested-folder-with-a-slash": 'names = os.listdir("docs/images/boiler/")\n',
 }
+
+# Reads of a file the tests DO read, or the tests' own folders: not findings, though they sit in or
+# beside the pictures' folder. A text with a suffix names a file and is matched whole only.
+READS_OF_DOCUMENTS_THE_TESTS_READ = {
+    "markdown-in-the-pictures-folder": 'text = Path("docs/images/README.md").read_text()\n',
+    "nested-markdown": 'text = Path("docs/images/sub/x.md").read_text()\n',
+    "markdown-joined": 'text = ROOT.joinpath("docs", "images", "README.md").read_text()\n',
+    # Not here, on purpose: a path built in parts (`ROOT / "docs" / "images" / "notes.md"`) is still
+    # flagged, because its inner part (`ROOT / "docs" / "images"`) looks like a folder read; the
+    # guard errs to the cautious side there, so that a folder walked with a variable name is found.
+    "a-plain-document": 'text = Path("docs/en/development/plan.md").read_text()\n',
+    "a-suffixed-unlisted-type": 'data = Path("docs/images/a.bmp").read_bytes()\n',
+    "an-upper-case-ending": 'data = Path("docs/images/a.PNG").read_bytes()\n',
+}
+
+
+@pytest.mark.parametrize("name", sorted(READS_OF_DOCUMENTS_THE_TESTS_READ))
+def test_drift_guard_does_not_flag_a_read_of_a_document_the_tests_read(
+    ci: Any, tmp_path: Path, name: str
+) -> None:
+    """Negative: a file name with a suffix is matched whole, never probed as a folder, so a read of
+    a Markdown file inside the pictures' folder (which the documents' test reads, and the list
+    does not cover) is no finding."""
+    base = tree_with(tmp_path, {"tests/test_made_up.py": READS_OF_DOCUMENTS_THE_TESTS_READ[name]})
+    assert drift_findings(base, patterns_of(ci)) == [], name
 
 
 @pytest.mark.parametrize("name", sorted(READS))
