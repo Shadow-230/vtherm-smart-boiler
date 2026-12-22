@@ -101,7 +101,8 @@ step at once. VT's activation delay, which that event announces, shows as the re
 ``activation_delay`` and when heating will start, until the helper turns on, the event says the
 boiler's state, or the delay has passed. I23: where the plugin heated when VT began to wait, the
 core holds heating on through it (``activation_delay_held``), given when VT announced it and VT's
-delay as its settings give it now (``vtherm_link.vt_activation_delay``). Control is blocked
+delay as its settings give it now (``vtherm_link.vt_activation_delay``); likewise through the hold
+of VT's "off" (I12.23), with the reason ``vt_off_held`` (W46). Control is blocked
 without the helper, while VT's central boiler is not set, and while its commands switch anything
 but the helper (two controllers) — a repair issue then names the entity they switch.
 

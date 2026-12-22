@@ -30,10 +30,11 @@ Order of precedence, checked on every tick:
    ``ControlInputs.vt_heat``); VT's "off" is followed once it has held the hold in force
    (``ControlInputs.vt_off_hold_s``, ``VT_OFF_HOLD_S`` by default; I12.23: VT drops for a moment
    at its cycles' boundaries; I26.2: its length from the installation's data,
-   ``core.off_hold``), or, where VT waits its activation delay meanwhile, once that wait is over
-   (I23, below) — only while heat flows (I26.1, below); at once where VT holds every room off by
-   its central mode, "Stopped" (``stopped_by_central_mode``) —, and nothing else counted or timed
-   here holds heating against it; and
+   ``core.off_hold``; heating goes on meanwhile with the reason ``vt_off_held``, W46), or, where
+   VT waits its activation delay meanwhile, once that wait is over (I23, below) — only while heat
+   flows (I26.1, below); at once where VT holds every room off by its central mode, "Stopped"
+   (``stopped_by_central_mode``) —, and nothing else counted or timed here holds heating against
+   it; and
    the water temperature, decided every decision interval (and at once after any of the above
    ends): the curve on the effective outdoor temperature, limits and ramp. Without an outdoor
    temperature the last one holds an hour (``core.curve.DEFAULT_HOLD_S``); then the last day's
@@ -82,12 +83,12 @@ starts; while the boiler already heats, waiting gains nothing. Nothing is held a
 the boiler's own fault, control switched off, a hand-back, VT's decision unknown, or VT's delay
 while the plugin was not heating (the valves open first, as before); VT's delay unknown, 0 or no
 finite number holds nothing either. Once the wait's hold is over, VT's "off" applies with its usual
-hold, counted from when the "off" began. At the end of the recognition period after a start, the
-"heat" it kept counts as VT's "on" applied (the owner's decision of 2026-12-08): VT's "off" then is
-held the hold in force from the period's end, and ends into the hold through VT's delay if VT
-announces its wait meanwhile — so VT's own start adds no burner start, whenever it waits. Not at
-the end of a period VT's reload began (``ZoneWatch.at_start``), nor where nothing, "off" or "off"
-for the boiler's fault was kept.
+hold, counted from when the "off" began, with the reason ``vt_off_held`` (W46). At the end of the
+recognition period after a start, the "heat" it kept counts as VT's "on" applied (the owner's
+decision of 2026-12-08): VT's "off" then is held the hold in force from the period's end, and ends
+into the hold through VT's delay if VT announces its wait meanwhile — so VT's own start adds no
+burner start, whenever it waits. Not at the end of a period VT's reload began
+(``ZoneWatch.at_start``), nor where nothing, "off" or "off" for the boiler's fault was kept.
 
 I26.1 (the owner's decision of 2026-12-09): where the flame is known, the holds never light the
 burner — they only let a burn that is running go on. Both, VT's "off" and VT's delay held
@@ -332,6 +333,8 @@ class Reason(StrEnum):
     ACTIVATION_DELAY = "activation_delay"  # VT's central boiler waits its activation delay
     # I23: heating held on through VT's activation delay — the plugin heated when VT began to wait.
     ACTIVATION_DELAY_HELD = "activation_delay_held"
+    # I12.23, I26, W46: heating held on through VT's "off" — the hold in force, while heat flows.
+    VT_OFF_HELD = "vt_off_held"
     BOILER_FAULT = "boiler_fault"  # the boiler reports its own fault that stops it (Y1)
     # I8 (decision F3): a circuit run by other automation asks for heat; one cannot say
     # (its entity unreadable: it does not ask, the user's answer of 2026-10-12); its need
@@ -568,6 +571,9 @@ class ControlState:
     # step's "on" is the hold through it.
     vt_wait_since: float | None = None
     vt_delay_held: bool = False
+    # W46: whether this step's "on" is the hold of VT's "off" (I12.23) — for its reason; never
+    # stored: after a restart no hold runs.
+    vt_off_held: bool = False
     # I28.3: when the curve's rooms and each mixed circuit last called — the claims on the
     # boiler's water (``CLAIM_HOLD_S``); and which claims the last water decision followed: the
     # curve's, and the mixed circuits', a change of which is decided at once.
@@ -598,13 +604,15 @@ class MixingNeed:
 @dataclass(frozen=True, slots=True)
 class VtFollowed:
     """VT's decision as a step applies it (``follow_vt``): ``heat``, since when its "off" is held
-    (``off_since``, I12.23), since when VT's wait running now began (``wait_since``, I23) and
-    whether ``heat`` is the hold through that wait (``through_delay``)."""
+    (``off_since``, I12.23), since when VT's wait running now began (``wait_since``, I23),
+    whether ``heat`` is the hold through that wait (``through_delay``) and whether it is the hold
+    of VT's "off" (``off_held``, W46). The two never stand together."""
 
     heat: bool | None
     off_since: float | None = None
     wait_since: float | None = None
     through_delay: bool = False
+    off_held: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -843,6 +851,7 @@ def decide(
         vt_off_since=vt.off_since,
         vt_wait_since=vt.wait_since,
         vt_delay_held=vt.through_delay,
+        vt_off_held=vt.off_held,
     )
     demand = boiler_demand(inputs.zones, now, config.zone_max_age_s, vt.heat, memory=graced(watch))
     # PB-03, I12: the zones known, and VT's decision unknown — decision 3's end state too, and
@@ -1067,7 +1076,7 @@ def _heating_decision(
     counted_s = min(MAX_STEP_S, step_s)
     asks = _circuits(inputs, config)
     want_heat, heat_reason = _want_heat(
-        demand, fault, bool(asks.asking), state.vt_delay_held, cutoff=cutoff
+        demand, fault, bool(asks.asking), state.vt_delay_held, state.vt_off_held, cutoff=cutoff
     )
     waiting = _vt_waits(inputs, want_heat)
     # Decision 3's "off": every zone unknown, or VT's decision unknown, and no working thermostat
@@ -1211,7 +1220,7 @@ def _on_off_decision(
         state = replace(state, curve_called_at=None, mixing_called_at={})
     asks = _circuits(inputs, config)
     want_heat, heat_reason = _want_heat(
-        demand, fault, bool(asks.asking), state.vt_delay_held, cutoff=cutoff
+        demand, fault, bool(asks.asking), state.vt_delay_held, state.vt_off_held, cutoff=cutoff
     )
     waiting = _vt_waits(inputs, want_heat)
     reasons: tuple[Reason, ...] = (
@@ -1271,7 +1280,7 @@ def follow_vt(state: ControlState, inputs: ControlInputs, stopped: bool = False)
     - **VT's "off"** (I12.23): an "off" while the last step applied "on" and heated stands as
       "on" until it has held the hold in force (``ControlInputs.vt_off_hold_s``, I26.2) from its
       start — kept through the wait's hold, so once that is over the "off" applies with its usual
-      hold.
+      hold. Its "on" says so (``off_held``): the reason ``vt_off_held`` (W46).
     - **Only while heat flows** (I26.1): both holds need the flame burning without hot water at
       this step (``_flows``); the flame off or hot water on ends them here, and the last step no
       longer heated, so none starts again. The flame not known leaves them to time.
@@ -1288,7 +1297,7 @@ def follow_vt(state: ControlState, inputs: ControlInputs, stopped: bool = False)
     if wait_since is not None and bound is not None and now - wait_since < bound:
         return VtFollowed(True, off_since, wait_since, through_delay=True)
     if state.vt_heat_applied is True and now - off_since < hold_in_force(inputs.vt_off_hold_s):
-        return VtFollowed(True, off_since, wait_since)
+        return VtFollowed(True, off_since, wait_since, off_held=True)
     return VtFollowed(False, wait_since=wait_since)
 
 
@@ -1338,6 +1347,7 @@ def _want_heat(
     fault: bool = False,
     asking: bool = False,
     held: bool = False,
+    off_held: bool = False,
     *,
     cutoff: bool = False,
 ) -> tuple[bool, Reason]:
@@ -1346,10 +1356,12 @@ def _want_heat(
     included — is held off, with the reason ``outdoor_cutoff`` only where VT calls (its helper
     on); with VT's helper off or unknown, the reasons are as without it. Then VT's decision (I12)
     — VT's central mode and its frost protection act on the zones themselves; ``held``: VT's "on"
-    is the hold through its activation delay (I23), which says so — else a circuit run by other
-    automation asking (``asking``, I8, decision F3: by itself, on top of VT's decision and of the
-    cut-off — it may feed a tank). VT's decision unknown and nothing asking asks for nothing
-    (decision 3): heating off, or the working thermostat's, before this."""
+    is the hold through its activation delay (I23), which says so; ``off_held``: it is the hold of
+    VT's "off" (I12.23), which says so too (W46: ``vt_off_held``, never beside
+    ``activation_delay_held``) — else a circuit run by other automation asking (``asking``, I8,
+    decision F3: by itself, on top of VT's decision and of the cut-off — it may feed a tank). VT's
+    decision unknown and nothing asking asks for nothing (decision 3): heating off, or the working
+    thermostat's, before this."""
     if fault:
         return False, Reason.BOILER_FAULT
     if cutoff and demand.wanted:
@@ -1357,7 +1369,9 @@ def _want_heat(
             return True, Reason.CIRCUIT_ASKS
         return False, Reason.OUTDOOR_CUTOFF
     if demand.wanted:
-        return True, Reason.ACTIVATION_DELAY_HELD if held else Reason.DEMAND
+        if held:
+            return True, Reason.ACTIVATION_DELAY_HELD
+        return True, Reason.VT_OFF_HELD if off_held else Reason.DEMAND
     if asking:
         return True, Reason.CIRCUIT_ASKS
     if demand.wanted is None:

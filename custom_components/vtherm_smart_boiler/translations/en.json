@@ -1724,6 +1724,7 @@
               "comfort_correction": "Comfort correction applied",
               "activation_delay": "VT's central boiler waits its activation delay",
               "activation_delay_held": "Heating stays on through VT's activation delay: the boiler was already heating",
+              "vt_off_held": "VT's central boiler stopped asking for heat: heating goes on for the hold of its \"off\"",
               "boiler_fault": "The boiler reports its own fault: heating off",
               "circuit_asks": "A circuit run by other automation asks for heat",
               "circuit_request_unknown": "A circuit's request cannot be read: it does not ask",
