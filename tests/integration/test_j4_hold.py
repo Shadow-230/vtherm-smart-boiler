@@ -38,6 +38,9 @@ DHW = "binary_sensor.boiler_sim_dhw_active"
 FLOW = "sensor.boiler_sim_flow"
 SETPOINT = "sensor.boiler_sim_ch_setpoint"
 ROOMS = 3  # the three rooms calling: VT's device count
+# The runner's three rooms (``run.ZONES``): each one's setpoint; its room is 3 K below it.
+ROOM_SETPOINTS = {"zone_living": 20.5, "zone_bedroom": 19.5, "zone_bath": 22.0}
+ROOM_ENTITIES = [f"climate.{zone}" for zone in ROOM_SETPOINTS]
 WATER = 40.0  # the setpoint the boiler works to
 SIM_WATER = 50.0  # the simulator's setpoint under control: its water (35 °C) far enough below
 MISSING: Any = object()
@@ -62,7 +65,16 @@ class Bench:
     - The burner: lit while heating is enabled and its restart lockout (``lockout_s``, from its
       last stop) is over, unless ``ignores_lockout``; out with heating off; out by itself, too
       hot, ``flame_out_after`` s after VT's first "off" (or "Stopped"), then not lit again; off
-      through a hot-water run, which counts as a stop. ``flame_shown`` False: no flame entity."""
+      through a hot-water run, which counts as a stop. ``flame_shown`` False: no flame entity.
+    - W46: the rooms call while a room's setpoint is 1 K or more above its temperature (the
+      runner's ``rooms``: its setpoint to 15 °C, or its temperature 3 K below it); VT's helper
+      counts them. During the hold of VT's "off" Control state's reasons say ``hold_reason``:
+      ``vt_off_held``, as the plugin does since W46, or ``demand`` — the plugin before it.
+      **Calling for heat** (``demand_count``) counts the rooms calling and lists them, and the
+      circuit; ``count_stuck``: it stays at the three rooms (a plugin that does not see them stop);
+      ``demand_shown`` False: it is not there. ``idle_extra``: reasons left in Control state once
+      the hold is over (a plugin that does not drop the hold's reason). Control state also shows
+      ``unknown_zones`` (none) and the Heat call's reason as ``call_reason``."""
 
     def __init__(
         self,
@@ -81,8 +93,18 @@ class Bench:
         stopped_held: bool = False,
         vt_cancels_delay: bool = True,
         heats_on_wait: bool = False,
+        hold_reason: str = "vt_off_held",
+        count_stuck: bool = False,
+        demand_shown: bool = True,
+        idle_extra: tuple[str, ...] = (),
     ) -> None:
         self.now = START
+        self.hold_reason = hold_reason
+        self.count_stuck = count_stuck
+        self.demand_shown = demand_shown
+        self.idle_extra = idle_extra
+        self.setpoints = dict(ROOM_SETPOINTS)
+        self.temps = {zone: setpoint - 3.0 for zone, setpoint in ROOM_SETPOINTS.items()}
         self.hold = hold
         self.shown = hold if shown is None else shown
         self.needs_flame = needs_flame
@@ -122,9 +144,19 @@ class Bench:
     def _dhw(self) -> bool:
         return self.dhw_until is not None and self.now < self.dhw_until
 
+    def calling_zones(self) -> list[str]:
+        """The rooms calling now: their setpoint 1 K or more above their temperature."""
+        return [
+            f"climate.{zone}"
+            for zone, setpoint in self.setpoints.items()
+            if setpoint - self.temps[zone] >= 1.0
+        ]
+
     def _vt(self) -> bool:
         before = self.helper
-        wants = not self.stopped and (ROOMS >= self.threshold or not self.vt_follows_threshold)
+        wants = not self.stopped and (
+            len(self.calling_zones()) >= self.threshold or not self.vt_follows_threshold
+        )
         if not wants:
             runs_on = not self.vt_cancels_delay and self.wait_until is not None
             if not runs_on or self.now >= self.wait_until:  # up to 12.0.0: no call at its end
@@ -144,7 +176,7 @@ class Bench:
 
     def _plugin(self) -> None:
         flows = self.flame and not self._dhw()
-        heat, reasons = False, ["no_demand"]
+        heat, reasons = False, ["no_demand", *self.idle_extra]
         if not self.control:
             heat, reasons = False, []
         elif self.helper == "on" or (self.heats_on_wait and self.wait_since is not None):
@@ -157,7 +189,7 @@ class Bench:
                 if not any(kind == "delay_hold" for _t, kind in self.kinds):
                     self.kinds.append((self.now, "delay_hold"))
             elif may and self.off_since is not None and self.now - self.off_since < self.hold:
-                heat, reasons = True, ["demand"]
+                heat, reasons = True, [self.hold_reason]  # W46: ``demand`` before it
         if self.control and not heat and self.wait_since is not None:
             reasons = [*reasons, "activation_delay"]
         if heat != self.heating:
@@ -219,18 +251,21 @@ class Bench:
 
     async def state(self, entity_id: str) -> dict[str, Any] | None:
         on = {True: "on", False: "off"}
-        attributes: dict[str, Any] = {"reasons": list(self.reasons)}
+        attributes: dict[str, Any] = {"reasons": list(self.reasons), "unknown_zones": []}
         if self.shown is not MISSING:
             attributes |= {"vt_off_hold_s": self.shown, "vt_off_hold_source": "learned"}
+        calling = self.calling_zones()
+        count = len(calling) if not self.count_stuck else ROOMS
+        called = {"call_reason": self.reasons[0] if self.heating and self.reasons else "no_demand"}
         states: dict[str, Any] = {
             "control_state": ("heating" if self.heating else "idle", attributes),
             "control": (on[self.control], {}),
-            "boiler_called": (on[self.heating], {}),
+            "boiler_called": (on[self.heating], called),
             HELPER: (self.helper, {}),
             THRESHOLD: (str(self.threshold), {}),
             "no_heat": (
                 ("on", {"reason": "vt_not_calling"})
-                if self.control and self.helper == "off" and ROOMS < self.threshold
+                if self.control and self.helper == "off" and len(calling) < self.threshold
                 else ("off", {})
             ),
             CH: (on[self.heating], {}),
@@ -238,6 +273,12 @@ class Bench:
             FLOW: (str(WATER + (5.5 if self.flame_out_after is not None else -3.0)), {}),
             SETPOINT: (str(WATER), {}),
         }
+        if self.demand_shown:  # "Calling for heat": the rooms calling and the circuits asking
+            shown_zones = calling if not self.count_stuck else list(ROOM_ENTITIES)
+            states["demand_count"] = (
+                str(count),
+                {"calling_zones": shown_zones, "calling_circuits": ["circuit"] if count else []},
+            )
         if self.flame_shown:
             states[FLAME] = (on[self.flame], {})
         if entity_id not in states:
@@ -252,6 +293,14 @@ class Bench:
         elif (domain, data.get("option")) == ("select", "Stopped"):
             self.stopped = True
             self.first_off = self.now if self.first_off is None else self.first_off
+        elif (domain, service) == ("climate", "set_temperature"):  # a room's setpoint
+            self.setpoints[str(data["entity_id"]).removeprefix("climate.")] = float(
+                data["temperature"]
+            )
+        elif (domain, service) == ("boiler_sim", "set_room_temperature"):  # the simulator's room
+            self.temps[str(data["zone"])] = float(data["temperature"])
+        elif (domain, service) == ("climate", "set_hvac_mode"):
+            pass  # the rooms' mode: no change in what they ask for
         elif (domain, service) == ("boiler_sim", "set_lockout"):
             self.lockout_s = float(data["seconds"])
         elif (domain, service) == ("boiler_sim", "start_dhw"):
@@ -691,6 +740,233 @@ async def test_v9_is_not_run_where_the_hold_is_too_short_to_tell(j4: Any, hold: 
 def test_v9_is_registered_for_the_gateway(j4: Any) -> None:
     assert j4.run.SCENARIOS["V9"] is j4.vt.V9
     assert j4.run.scenario_roles("V9") == {"gateway"}
+
+
+# --- V8 and V9: the reason of the hold of VT's "off" (W46.5) -----------------------------------
+
+
+@pytest.mark.parametrize("scenario", ["V8", "V9"])
+async def test_v8_and_v9_check_that_the_hold_says_vt_off_held_and_not_demand(
+    j4: Any, scenario: str
+) -> None:
+    """At their look ``held`` the reasons hold ``vt_off_held`` and not ``demand``: the bench of
+    the plugin since W46 passes — the whole run, as before."""
+    bench = Bench()
+    r = runner_on(j4, bench)
+    await getattr(j4.vt, scenario)(r)
+    assert r.ok, r.notes
+
+
+@pytest.mark.parametrize("scenario", ["V8", "V9"])
+async def test_v8_and_v9_fail_where_the_hold_still_says_demand(j4: Any, scenario: str) -> None:
+    """The plugin before W46 (the fault J4 saw): the hold's reason is ``demand`` — one failed
+    check, naming the reason; the rest of the run is as before and puts everything back."""
+    bench = Bench(hold_reason="demand")
+    r = runner_on(j4, bench)
+    await getattr(j4.vt, scenario)(r)
+    fails = failed(r)
+    assert len(fails) == 1, r.notes
+    assert "vt_off_held" in fails[0] or "demand" in fails[0], fails
+    assert not bench.control
+    assert bench.threshold == 1.0
+
+
+@pytest.mark.parametrize("scenario", ["V8", "V9"])
+async def test_v8_and_v9_keep_their_own_first_failure_before_the_reason(
+    j4: Any, scenario: str
+) -> None:
+    """A hold that is not held at all (0 s of it, 120 s shown) stays the first failure; the reason
+    check does not take its place."""
+    bench = Bench(hold=0.0, shown=120.0, hold_reason="demand")
+    r = runner_on(j4, bench)
+    await getattr(j4.vt, scenario)(r)
+    assert failed(r)[0].startswith("FAIL VT's 'off' held while the burner burns"), r.notes
+
+
+# --- V11: Boiler now's three states (I26, W45, W46) --------------------------------------------
+
+
+async def _v11(j4: Any, bench: Bench) -> Any:
+    r = runner_on(j4, bench)
+    await j4.vt.V11(r)
+    return r
+
+
+async def _outcome(j4: Any, bench: Bench) -> str:
+    """``pass``, ``fail`` (a failed check) or ``notrun`` (a result of its own: never a pass)."""
+    r = runner_on(j4, bench)
+    try:
+        await j4.vt.V11(r)
+    except j4.run.NotRun:
+        return "notrun"
+    return "pass" if r.ok else "fail"
+
+
+def _put_back_v11(bench: Bench) -> None:
+    """V11's end: control off, the rooms as before (their setpoints back), VT's threshold."""
+    assert not bench.control
+    assert bench.setpoints == ROOM_SETPOINTS
+    assert bench.threshold == 1.0
+
+
+async def test_v11_passes_on_the_bench_of_the_plugin_since_w46(j4: Any) -> None:
+    bench = Bench()
+    r = await _v11(j4, bench)
+    assert r.ok, r.notes
+    assert not failed(r)
+    _put_back_v11(bench)
+    # the rooms really stopped calling and VT's helper really went off during the run
+    assert any(kind == "ch" and value is False for _t, kind, value in bench.gw)
+    assert bench.first_off is not None
+
+
+async def test_v11_passes_with_a_learned_30_s_hold(j4: Any) -> None:
+    """The shortest learned hold still tells the hold's reason from the others."""
+    bench = Bench(hold=30.0)
+    assert await _outcome(j4, bench) == "pass"
+    _put_back_v11(bench)
+
+
+async def test_v11_passes_where_the_flame_is_not_shown(j4: Any) -> None:
+    bench = Bench(flame_shown=False)
+    assert await _outcome(j4, bench) == "pass"
+    _put_back_v11(bench)
+
+
+async def test_v11_fails_on_the_bench_of_the_plugin_before_w46(j4: Any) -> None:
+    """The hold says ``demand``: the three states' words would say VT calls while it does not."""
+    bench = Bench(hold_reason="demand")
+    r = await _v11(j4, bench)
+    assert failed(r), r.notes
+    assert any("demand" in f or "vt_off_held" in f for f in failed(r)), r.notes
+    _put_back_v11(bench)
+
+
+async def test_v11_fails_where_calling_for_heat_stays_above_zero(j4: Any) -> None:
+    """A count that does not see the rooms stop: in the hold it shows what is not true."""
+    bench = Bench(count_stuck=True)
+    r = await _v11(j4, bench)
+    assert failed(r), r.notes
+    _put_back_v11(bench)
+
+
+async def test_v11_fails_where_calling_for_heat_is_not_there(j4: Any) -> None:
+    bench = Bench(demand_shown=False)
+    r = await _v11(j4, bench)
+    assert failed(r), r.notes
+    _put_back_v11(bench)
+
+
+async def test_v11_fails_where_the_hold_s_reason_stays_once_it_is_over(j4: Any) -> None:
+    """The last look is idle: the hold's reason left in the reasons is wrong there."""
+    bench = Bench(idle_extra=("vt_off_held",))
+    r = await _v11(j4, bench)
+    assert failed(r), r.notes
+    assert any("vt_off_held" in f for f in failed(r)), r.notes
+    _put_back_v11(bench)
+
+
+async def test_v11_fails_where_demand_stays_once_the_hold_is_over(j4: Any) -> None:
+    bench = Bench(idle_extra=("demand",))
+    r = await _v11(j4, bench)
+    assert failed(r), r.notes
+    _put_back_v11(bench)
+
+
+@pytest.mark.parametrize("hold", [0.0, 19.0])
+async def test_v11_is_not_run_where_the_hold_in_force_is_under_20_s(j4: Any, hold: float) -> None:
+    """A hold the looks cannot see is no result: ``NotRun``, said why — and the rooms put back
+    while control stays as the runner left it (off)."""
+    bench = Bench(hold=hold)
+    r = runner_on(j4, bench)
+    with pytest.raises(j4.run.NotRun):
+        await j4.vt.V11(r)
+    assert bench.setpoints == ROOM_SETPOINTS
+    assert not bench.control
+
+
+async def test_v11_is_never_a_pass_where_the_burner_never_burns(j4: Any) -> None:
+    """No burn on VT's call, no hold to look at: a failed check or a ``NotRun``, never a pass."""
+    bench = Bench(lockout_s=3600.0)
+    bench.last_stop = START
+    assert await _outcome(j4, bench) != "pass"
+    _put_back_v11(bench)
+
+
+async def test_v11_is_never_a_pass_where_vt_s_helper_never_goes_off(j4: Any) -> None:
+    """VT keeps calling whatever the rooms do: no hold ever happens — no pass."""
+    bench = Bench(vt_follows_threshold=False)
+    assert await _outcome(j4, bench) != "pass"
+    assert not bench.control
+    assert bench.setpoints == ROOM_SETPOINTS
+
+
+async def test_v11_is_never_a_pass_where_the_flame_goes_out_at_once(j4: Any) -> None:
+    """Heat stops flowing before any look of the hold: the hold ends (I26.1) — nothing judged."""
+    bench = Bench(flame_out_after=1.0, tick_s=10)
+    assert await _outcome(j4, bench) != "pass"
+    assert not bench.control
+    assert bench.setpoints == ROOM_SETPOINTS
+
+
+async def test_now_shown_reads_the_calling_state_from_the_bench(j4: Any, runner: Any) -> None:
+    """The readings the three states are judged by, as the runner reads them — the calling state
+    right: nothing wrong by ``now_problems``'s ``calls``."""
+    problems = runner("page_checks").now_problems
+    bench = Bench()
+    r = runner_on(j4, bench)
+    await r.switch(True)
+    await bench.wait(60)
+    shown = await j4.vt.now_shown(r)
+    assert problems("calls", shown) == [], shown
+    assert problems("held", shown) != []
+    assert problems("none", shown) != []
+
+
+async def test_now_shown_finds_calling_for_heat_missing(j4: Any, runner: Any) -> None:
+    problems = runner("page_checks").now_problems
+    bench = Bench(demand_shown=False)
+    r = runner_on(j4, bench)
+    await r.switch(True)
+    await bench.wait(60)
+    shown = await j4.vt.now_shown(r)
+    assert problems("calls", shown) != [], shown
+
+
+async def test_now_shown_follows_the_hold_and_its_end(j4: Any, runner: Any) -> None:
+    """The rooms satisfied: the hold's reading right for ``held``, then ``none`` once it is over."""
+    problems = runner("page_checks").now_problems
+    bench = Bench()
+    r = runner_on(j4, bench)
+    await r.switch(True)
+    await bench.wait(60)  # heating, the burner lit
+    await j4.vt.rooms(r, calling=False)
+    await bench.wait(40)
+    held = await j4.vt.now_shown(r)
+    assert problems("held", held) == [], held
+    await bench.wait(200)
+    none = await j4.vt.now_shown(r)
+    assert problems("none", none) == [], none
+
+
+def test_v11_is_registered_for_the_gateway(j4: Any) -> None:
+    assert j4.run.SCENARIOS["V11"] is j4.vt.V11
+    assert j4.run.scenario_roles("V11") == {"gateway"}
+
+
+# --- the bench keeps what V6, R19 and V7 need (W46) --------------------------------------------
+
+
+async def test_v6_still_passes_with_the_reason_vt_off_held_in_the_hold(j4: Any) -> None:
+    bench = Bench()
+    r = await _v6(j4, bench)
+    assert r.ok, r.notes
+
+
+async def test_v7_still_passes_with_the_reason_vt_off_held_in_the_hold(j4: Any) -> None:
+    bench = Bench()
+    r = await _v7(j4, bench)
+    assert r.ok, r.notes
 
 
 # --- V10: VT's activation delay cancelled and begun anew (VT 12.1.0; the owner, 2026-12-15) ----

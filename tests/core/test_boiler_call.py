@@ -391,3 +391,77 @@ def test_the_cutoff_reason_never_hides_a_fault_a_hand_back_or_control_off(
 def test_waiting_for_data_keeps_the_last_value_under_the_cutoff_too() -> None:
     last = on(NoHeatReason.OUTDOOR_CUTOFF)
     assert no_heat(ControlMode.WAITING_DATA, (Reason.ZONES_RECOGNITION,), last) == last
+
+
+# --- W46: heating held for the hold of VT's "off" says ``vt_off_held`` -------------------------
+# The new reason is read inside each test, so that a missing name fails these tests only.
+
+
+def _held() -> Reason:
+    return Reason("vt_off_held")
+
+
+@pytest.mark.parametrize("calling", [0, 1, 3], ids=["no_room", "one_room", "rooms"])
+@pytest.mark.parametrize(
+    ("mode", "others"),
+    [
+        (ControlMode.HEATING, (Reason.OUTDOOR_SENSOR,)),
+        (ControlMode.FALLBACK, (Reason.OUTDOOR_UNKNOWN,)),
+    ],
+    ids=["heating", "fallback"],
+)
+def test_heating_held_for_vts_off_is_called_whatever_the_rooms_say(
+    mode: ControlMode, others: tuple[Reason, ...], calling: int
+) -> None:
+    """W46: the Heat call follows the mode, never the reason: called, no call reason."""
+    assert boiler_call(mode, (*others, _held()), calling) == CALLED
+
+
+@pytest.mark.parametrize("mode", [ControlMode.HEATING, ControlMode.FALLBACK])
+def test_the_hold_of_off_is_called_as_demand_is(mode: ControlMode) -> None:
+    held = boiler_call(mode, (Reason.OUTDOOR_SENSOR, _held()), 0)
+    demand = boiler_call(mode, (Reason.OUTDOOR_SENSOR, Reason.DEMAND), 0)
+    assert held == demand == CALLED
+
+
+@pytest.mark.parametrize(
+    ("hot_water", "expected"),
+    [(False, GIVEN), (None, GIVEN), (True, on(NoHeatReason.HOT_WATER))],
+    ids=["no_hot_water", "hot_water_unknown", "hot_water"],
+)
+@pytest.mark.parametrize("mode", [ControlMode.HEATING, ControlMode.FALLBACK])
+def test_no_heat_with_the_hold_of_off_is_as_with_demand(
+    mode: ControlMode, hot_water: bool | None, expected: NoHeat
+) -> None:
+    """Heat is given while heating is held for VT's "off"; hot water takes it, as with demand."""
+    held = no_heat(mode, (Reason.OUTDOOR_SENSOR, _held()), NO_HEAT_UNKNOWN, hot_water=hot_water)
+    demand = no_heat(
+        mode, (Reason.OUTDOOR_SENSOR, Reason.DEMAND), NO_HEAT_UNKNOWN, hot_water=hot_water
+    )
+    assert held == demand == expected
+
+
+def test_no_room_calling_gives_no_missing_heat_with_the_hold_of_off() -> None:
+    """The hold runs with no room calling: no room is withheld any heat — off, as I13.1 has it,
+    hot water included."""
+    for hot_water in (False, True, None):
+        result = no_heat(
+            ControlMode.HEATING, (_held(),), ON_BEFORE, hot_water=hot_water, rooms_calling=False
+        )
+        assert result == GIVEN, hot_water
+
+
+@pytest.mark.parametrize(
+    "mode",
+    [
+        ControlMode.IDLE,
+        ControlMode.BOILER_FAULT,
+        ControlMode.DISABLED,
+        ControlMode.HANDED_BACK,
+        ControlMode.WAITING_DATA,
+    ],
+)
+def test_the_hold_reason_in_another_mode_never_makes_a_call(mode: ControlMode) -> None:
+    """Mixed-up input: ``vt_off_held`` beside a mode that does not heat — the mode decides; the
+    reason alone calls nothing."""
+    assert boiler_call(mode, (_held(),), 0).called is not True

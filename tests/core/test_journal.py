@@ -172,6 +172,44 @@ def test_heating_held_through_vts_delay() -> None:
     assert entry_from_stored(stored) == entries[2]
 
 
+def test_heating_held_for_vts_off_starts_no_entry_of_its_own() -> None:
+    """W46: VT's "off" held says ``vt_off_held`` where it said ``demand``; the journal gets no new
+    kind and no entry for the hold — VT's helper goes off up to some 96 times a day (the plan's
+    "Out of scope") — and the heat call stays on across it, so no call-off or call-on entry
+    either. Only ``activation_delay_held`` starts a ``delay_hold`` entry."""
+    held = replace(HEATING, reasons=("outdoor_sensor", "vt_off_held"))
+    entries = run(HEATING, held, held, held, HEATING)
+    assert entries == []
+    assert "vt_off_held" not in {kind.value for kind in Kind}
+    delay = replace(HEATING, reasons=("outdoor_sensor", "activation_delay_held"))
+    entries = run(HEATING, held, delay, held, HEATING)
+    assert [e.kind for e in entries] == [Kind.DELAY_HOLD]  # the wait's hold, as ever
+
+
+def test_a_water_entry_made_during_the_hold_of_vts_off_carries_its_reason() -> None:
+    """W46: the water setpoint moving by 1 K or more while VT's "off" is held — an entry of the
+    water kind with control's reasons then, ``vt_off_held`` among them; the call-off at the hold's
+    end says ``no_demand`` as ever."""
+    held = replace(HEATING, water=47.0, reasons=("outdoor_sensor", "vt_off_held"))
+    ended = replace(IDLE, reasons=("outdoor_sensor", "no_demand"))
+    entries = run(HEATING, held, ended)
+    water = [e for e in entries if e.kind is Kind.WATER]
+    assert [(e.value, e.previous, e.reasons) for e in water] == [
+        (47.0, 45.0, ("outdoor_sensor", "vt_off_held"))
+    ]
+    assert [(e.kind, e.reasons) for e in entries if e.kind is Kind.CALL_OFF] == [
+        (Kind.CALL_OFF, ("no_demand",))
+    ]
+
+
+def test_a_start_under_a_hold_of_vts_off_journals_no_delay_hold() -> None:
+    """A first look in the hold of VT's "off" (a reload while it runs): the takeover, the call and
+    the water as for any heating — no ``delay_hold``, which is the wait's."""
+    held = replace(HEATING, reasons=("outdoor_sensor", "vt_off_held"))
+    _state, entries = follow(JournalState(), held, 0.0)
+    assert [e.kind for e in entries] == [Kind.TOOK_OVER, Kind.CALL_ON, Kind.WATER]
+
+
 def test_control_handed_back_and_taken_again() -> None:
     back = replace(OFF, reasons=("alarm_hand_back",))
     entries = run(HEATING, back, IDLE)
