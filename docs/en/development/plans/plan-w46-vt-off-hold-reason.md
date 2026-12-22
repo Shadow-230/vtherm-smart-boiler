@@ -12,7 +12,7 @@ one line of the board right.
 
 ## Start here
 
-W46.0 to W46.8 are built; work goes on at W46.9, the small local tests and the pull request.
+Every step is done: built, challenged, its small local tests passed, its pull request opened.
 The plan was written and challenged first; the owner's go-ahead of 2026-12-22
 ("Tak" to writing the plan and making the fix with J4's check as one pull request into `qas`) is
 its approval (🔒). W46-D1 to W46-D4 are settled below, from published sources or the house rules;
@@ -362,7 +362,7 @@ beside them from this plan.
 - ✅ **W46.6 — J4's tests** (test writer), below.
 - ✅ **W46.7 — the critique** (code critic), its fixes.
 - ✅ **W46.8 — the documents** (docs writer, docs critic), below.
-- **W46.9 — the small local tests once, then one pull request into `qas`** (main session):
+- ✅ **W46.9 — the small local tests once, then one pull request into `qas`** (main session):
   `ruff check .`, `ruff format --check .`, `mypy`; `tests/core`; the touched tests and those that
   import `core.controller`, `core.journal`, `core.boiler_call`; `tests/test_translations.py`,
   `tests/test_settings_texts.py`, `tests/integration/test_e2e_fixtures.py`;
