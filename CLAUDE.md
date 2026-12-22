@@ -75,7 +75,8 @@ Each topic lives only in its file; do not copy it here.
   user; VT 10.6.5 fetched by Claude, the user's consent of 2026-11-25, `plan-i12-vtherm-api.md` I12.6;
   VT 12.0.0 and SmartPI 1.0.2 fetched by Claude by their release commits, the owner's consent of
   2026-12-07 with the rule "always the newest", below; VT 12.1.1 and SmartPI 1.1.3 likewise, the
-  owner's word of 2026-12-15; VT 13.0.0 likewise, the owner's word of 2026-12-22).
+  owner's word of 2026-12-15; VT 13.0.0 and SmartPI 1.2.0 likewise, the owner's word of
+  2026-12-22).
   Consented 2026-11-18 for the Boiler page (`plan-i10-boiler-page.md`): Node.js (LTS) from
   nodejs.org into `.tools/node/`, checked against its published SHA-256, and the npm packages
   `lit`, `typescript`, `vite`, `vitest` with what they depend on into `frontend/node_modules/`;
@@ -104,8 +105,8 @@ Each topic lives only in its file; do not copy it here.
   for interface facts only (the user's decision, 2026-09-24). The official license text only
   with the user's consent at that step (`docs/en/development/plans/plan-0.2.md` K1). CI on GitHub's servers fetches VT
   13.0.0 (12.1.1 until 2026-12-22, 12.0.0 until 2026-12-15, 10.6.5 until 2026-12-07, 10.5.1 until 2026-11-25, 10.4.0 until
-  2026-10-13) for the real-VT tests and SmartPI 1.1.3 (1.0.2 until 2026-12-15, 0.4.0 until
-  2026-12-07) only for the test bench's deploy, both by their release commits (`docs/en/development/plans/plan-0.2.2.md`, decision 14; `plan-i12-vtherm-api.md`
+  2026-10-13) for the real-VT tests and SmartPI 1.2.0 (1.1.3 until 2026-12-22, 1.0.2 until
+  2026-12-15, 0.4.0 until 2026-12-07) only for the test bench's deploy, both by their release commits (`docs/en/development/plans/plan-0.2.2.md`, decision 14; `plan-i12-vtherm-api.md`
   I12.6, I12.9).
 - **Always the newest** (the owner's rule, 2026-12-07): the tests, CI and the test Home Assistant
   run the newest released VT, SmartPI and `vtherm_api`. A new release of VT or SmartPI — and of
@@ -584,7 +585,14 @@ Each topic lives only in its file; do not copy it here.
   integral is held while it is on and for the effective dead time after. The disturbance entity
   still holds every learning; `set_smartpi_learning` is deprecated (it still works). 1.1.1 starts
   an automatic calibration on a quiet night while a mode's response is not confirmed; 1.1.3's
-  screens in the VTherm Dashboard need its 0.4 (its release notes). The plugin no longer pauses
+  screens in the VTherm Dashboard need its 0.4 (its release notes). SmartPI 1.2 (1.2.0 released
+  2026-12-22, the same `vtherm_api` 0.14.1 and Home Assistant 2026.11.0): a calibration pulse
+  waits for an expected cut only where heat was unavailable in the same hours of one of the two
+  days before for more than 30 minutes in a row or more than a quarter of the time, so brief
+  recurring cuts no longer hold it back; its documentation asks the entity to be on only while no
+  heat at all reaches the emitter (a burner lockout with the pump still running is not
+  unavailable); a new option, fine valve modulation, is off by default
+  (`research/2026-12-22-smartpi-1.2.0-impact.md`). The plugin no longer pauses
   SmartPI nor reads it (I12); the user guide recommends hot-water heating with the circuit's flow
   (I21).
 - **HA forecasts**: only through `weather.get_forecasts`, not in entity state — the recorder

@@ -2270,8 +2270,8 @@ było ogrzewanie.
       encji pogody.
   13. Klasa 3 wchodzi do 0.2.2 bez minimalnych czasów i bez limitu przełączeń; przeciwdziałanie
       cyklowaniu, później, do rozstrzygnięcia wobec zasady 12.
-  14. CI pobiera najnowsze VT i SmartPI, 13.0.0 i 1.1.3 (reguła właściciela z 2026-12-07: zawsze
-      najnowsze; VT 12.1.1 do 2026-12-22, VT 12.0.0 i SmartPI 1.0.2 do 2026-12-15, VT 10.6.5 do 2026-12-07, 10.5.1 do
+  14. CI pobiera najnowsze VT i SmartPI, 13.0.0 i 1.2.0 (reguła właściciela z 2026-12-07: zawsze
+      najnowsze; VT 12.1.1 i SmartPI 1.1.3 do 2026-12-22, VT 12.0.0 i SmartPI 1.0.2 do 2026-12-15, VT 10.6.5 do 2026-12-07, 10.5.1 do
       2026-11-25, 10.4.0 do 2026-10-13; SmartPI 0.4.0 do 2026-12-07), po commitach ich wydań na
       serwerach GitHuba.
   15. J4 wywołuje nagły restart i utratę łączności tylko w kontenerze testowym.

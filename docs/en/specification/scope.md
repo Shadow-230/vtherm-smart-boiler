@@ -2152,8 +2152,8 @@ Starts per hour count the hours with heating.
   12. A deviating outdoor sensor: the colder of the sensor and the weather entity.
   13. Class 3 comes into 0.2.2 without minimum times or a switching cap; anti-cycling, later, is to
       be decided against principle 12.
-  14. CI fetches the newest VT and SmartPI, 13.0.0 and 1.1.3 (the owner's rule of 2026-12-07:
-      always the newest; VT 12.1.1 until 2026-12-22, VT 12.0.0 and SmartPI 1.0.2 until 2026-12-15, VT 10.6.5 until 2026-12-07,
+  14. CI fetches the newest VT and SmartPI, 13.0.0 and 1.2.0 (the owner's rule of 2026-12-07:
+      always the newest; VT 12.1.1 and SmartPI 1.1.3 until 2026-12-22, VT 12.0.0 and SmartPI 1.0.2 until 2026-12-15, VT 10.6.5 until 2026-12-07,
       10.5.1 until 2026-11-25, 10.4.0 until 2026-10-13; SmartPI 0.4.0 until 2026-12-07), by their
       release commits on GitHub's servers.
   15. J4 provokes an unclean restart and a lost link in the test container only.

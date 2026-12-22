@@ -31,15 +31,15 @@ are GitHub pre-releases.
   named only once the water has reached its setpoint; before, the guide tied that to the first
   reason only.
   Before, those places were wrong or silent. What the plugin does is unchanged.
-- **Tested versions**: the plugin is now tested on Versatile Thermostat 13.0.0, with SmartPI 1.1.3
-  and `vtherm_api` 0.14.1 as before, and its page is built with the VTherm Dashboard's SDK 0.5.2
-  and tested in the dashboard 0.5.2. Before, the tests ran on VT 12.1.1 and the dashboard 0.4.0.
-  The plugin needed no change for VT 13, and Home Assistant 2026.11.0 is still the oldest it
-  needs. The plugin uses none of what VT 13 took out of its core (auto-start and stop, heating
-  failure detection, auto-fan). The dashboard 0.5 is for VT 13: with VT 12 or older it shows VT's
-  settings read-only, so keep the dashboard 0.4 there. The plugin's own page and settings do not
-  depend on it. The repair issue "Versatile Thermostat is too old for the plugin" now names VT 13.0.0
-  as the tested version.
+- **Tested versions**: the plugin is now tested on Versatile Thermostat 13.0.0 and SmartPI 1.2.0,
+  with `vtherm_api` 0.14.1 as before, and its page is built with the VTherm Dashboard's SDK 0.5.2
+  and tested in the dashboard 0.5.2. Before, the tests ran on VT 12.1.1, SmartPI 1.1.3 and the
+  dashboard 0.4.0. The plugin needed no change, and Home Assistant 2026.11.0 is still the oldest it
+  needs. It uses none of what VT 13 took out of its core (auto-start and stop, heating failure
+  detection, auto-fan). The dashboard 0.5 is for VT 13: with VT 12 or older it shows VT's settings
+  read-only, so keep the dashboard 0.4 there; the plugin's own page and settings do not depend on
+  it. The repair issue "Versatile Thermostat is too old for the plugin" now names VT 13.0.0. With
+  SmartPI 1.2, short gaps of heat, such as heating hot water, no longer hold a calibration back.
 
 ### Fixed
 
