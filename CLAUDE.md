@@ -152,6 +152,10 @@ Each topic lives only in its file; do not copy it here.
   full set once, on the tree to be merged. It merges only once the whole run has finished: its
   last job, `Full set passed`, leaves the marker by which the next stage confirms this very code
   instead of testing it again (W37.4); a merge before it costs a second full run, nothing else.
+  A pull request into `qas` that changes documents alone runs the documents' tests only —
+  about two minutes, by estimate —, and so does the push after its merge (W49, the owner,
+  2026-12-22; "Local tests", below): it merges once `Tests – full set` is green, and leaves no
+  marker.
   `qas` is the next version in the making and the source of the test Home Assistant; the owner
   defines what goes into it, with no hard block. Claude merges a finished change into `qas` when
   it belongs to what the owner has said goes into the next version — by default the work the
@@ -209,9 +213,10 @@ Each topic lives only in its file; do not copy it here.
   `-f early_warnings=always` every one runs, whatever upstream holds) at a session's start when
   the last such run on `qas` is over 7 days old; their result goes into the report (the user's
   decision, 2026-10-13). None is started by hand before a pull request into `main`, which
-  compares for itself (the user, 2026-11-30); where `qas`'s code has no marker then — pictures
-  alone were merged into it last, or its full run is over 7 days old — that pull request runs the
-  full set itself. An early warning that failed is tried again with a new run by hand, never with
+  compares for itself (the user, 2026-11-30); where `qas`'s code has no marker then —
+  documents or pictures alone were merged into it last, or its full run is over 7 days old —
+  that pull request runs the full set itself (W49-Q4: no full run is started by hand on `qas`
+  for it). An early warning that failed is tried again with a new run by hand, never with
   "Re-run failed jobs": a new attempt of a run makes the marker it wrote void, and the next stage
   would test everything again.
 - **How a release is made** (from W36, the owner's decisions of 2026-12-17,
@@ -234,8 +239,9 @@ Each topic lives only in its file; do not copy it here.
      them that says it is a pre-release: `[Unreleased]` grows through them, and the regular
      release takes it whole.
   2. **`qas`** holds the next version in the making: every change came in by its own pull
-     request, which ran the full set once (the Git rule above); nothing is promoted into `qas`
-     any more. A test on the test Home Assistant starts on the owner's word, from a `qas` commit
+     request, which ran the full set once (the Git rule above; for documents alone, the
+     documents' tests). Nothing is promoted into `qas` any more.
+     A test on the test Home Assistant starts on the owner's word, from a `qas` commit
      the test report names, as the deploy's record has it: `scripts/deploy_test.sh` sends the
      newest `qas` as GitHub holds it and prints its commit and tree with the VT and SmartPI
      releases sent and the newest ones seen, and keeps them beside the instance as
@@ -252,7 +258,13 @@ Each topic lives only in its file; do not copy it here.
      again, in about two minutes (its summary names the run that tested); where there is no such
      run, or a job installs other packages, the tests run. It runs the early warnings whose
      upstream differs from the pins. The owner merges once the checks are green; a pull request
-     into `main` from anything but `qas` is refused. The runs left after a merge are cancelled
+     into `main` from anything but `qas` is refused. That refusal and the run belong to the base
+     a pull request was opened against: GitHub starts no run when only the base is changed, and
+     `main`'s check is not strict, so a pull request re-pointed at `main` would show the checks
+     of its old base — for documents alone, the documents' tests only. A pull request is never
+     re-pointed at `main`: the one into `main` is always opened as a new one, from `qas` (a
+     known hole, W49's critic, 2026-12-22; that the old check still counts is assumed, not
+     seen). The runs left after a merge are cancelled
      only on the owner's word.
   4. **Before the tag**, Claude shows the owner the notes the workflow will draft from `main`'s
      commit, with no pull request: the published releases read as the workflow reads them
@@ -405,7 +417,7 @@ Each topic lives only in its file; do not copy it here.
     seconds: `python -m pytest -q -n auto tests/test_vt_boundary.py tests/test_vtherm_names.py
     tests/test_translations.py tests/test_settings_texts.py tests/test_docs.py
     tests/test_journal_units.py
-    "tests/test_ci_select.py::test_drift_guard_finds_nothing_in_the_real_repository"
+    "tests/test_ci_select.py::test_lane_guard_finds_nothing_in_the_real_repository"
     "tests/test_release.py::test_imported_integrations_are_declared"
     "tests/test_deploy.py::test_the_fault_injector_is_never_part_of_the_release"
     "tests/test_deploy.py::test_no_test_runs_the_real_script_itself"`; where Python changed, they
@@ -437,19 +449,31 @@ Each topic lives only in its file; do not copy it here.
     `tests/test_ci_select.py`; the deploy script — `tests/test_deploy.py` and
     `tests/test_deploy_releases.py`; the J4 runner's `lib.py` or `run.py` —
     `tests/test_j4_source.py`.
-  - A test, a script, the simulator, the J4 runner or the page's sources made to read a file of
-    the repository it did not read before — the drift guard's test on the real repository is
-    among the guards above, so it runs in any case: it refuses one that reads a file the
-    selection says no test reads — the pictures under `docs/images/`, nothing else since DC5
-    (W37.8's pull request failed its first full run on this). The guard's other tests run with
-    `tests/test_ci_select.py`, where the guard itself changes
-    (`python -m pytest -q tests/test_ci_select.py -k drift_guard`).
-  - Documents only — `tests/test_docs.py` (every link and anchor, the maps, the board's rows, the
-    twins' headings, the names the guide must hold; a few seconds), and any other test that reads
-    the document (`grep -rl "<its name>" tests/`). On GitHub a change to documents alone runs the
-    full set, as a test reads every document (the owner, 2026-12-20, DC-D10); pictures alone,
-    added or changed, run none — a deleted or renamed one runs the tests, as a document may still
-    link it.
+  - A test, a script, the simulator, the J4 runner or the page's sources made to name a
+    document or a picture of the repository it did not name before — the lane guard's test
+    on the real repository is among the guards above, so it runs in any case (W49; before it
+    the drift guard, on which W37.8's pull request failed its first full run). It refuses code
+    that names a document unless its test file is among the documents' tests (`DOCUMENT_TESTS`
+    in `scripts/ci_select.py`) or the guard's own list excuses it, with its reason; and any
+    code but the link check that reads a picture under `docs/images/`. A test that reads a
+    document and is left out of that list would not run for a change to documents alone. The
+    guard's other tests run with `tests/test_ci_select.py`, where the guard itself changes
+    (`python -m pytest -q tests/test_ci_select.py -k lane_guard`).
+  - Documents only — the documents' tests, the very list GitHub runs for such a change: the
+    lines `python scripts/ci_select.py document-tests` prints, given to `python -m pytest -q -n
+    auto` (`tests/test_docs.py` — every link and anchor, the maps, the board's rows, the twins'
+    headings, the names the guide must hold —, the tests of the settings' texts, the device
+    templates and the guide's hot-water examples, and the changelog's one test), and any other
+    test that names the document (`grep -rl "<its name>" tests/`). On GitHub a pull request
+    into `qas` that changes documents alone — Markdown under `docs/<language>/`, the READMEs,
+    `CONTRIBUTING.md`, `CLAUDE.md`, `devenv/README.md`, `CHANGELOG.md`, added or changed —
+    runs those tests only, in the job "Documents' tests – not the full set", on the supported
+    Home Assistant version, and leaves no marker (W49, the owner, 2026-12-22, who reversed
+    DC-D10 (a) of 2026-12-20 and, for the changelog, W37-Q4 (a)). With anything else in it — a
+    test file too, a translation, the device template under `docs/` —, into any other branch,
+    or with a document deleted, renamed or turned into a symbolic link, it runs the full set.
+    Pictures alone into `qas`, added or changed, run none — a deleted or renamed one runs the
+    full set, as a document may still link it.
 
   On a working branch GitHub starts no test by itself — the full set runs there only by hand
   (`gh workflow run tests.yml --ref <branch>`), where it is wanted before the pull request.
