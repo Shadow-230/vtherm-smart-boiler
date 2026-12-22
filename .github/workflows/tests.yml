@@ -282,8 +282,8 @@ jobs:
           path: |
             .tmp/coverage.*
             .tmp/installed.*.txt
-            .tmp/record.*
             .tmp/confirmed.*
+            .tmp/record.*
           include-hidden-files: true
           if-no-files-found: error
           overwrite: true
