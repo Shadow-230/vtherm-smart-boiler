@@ -18,12 +18,11 @@ since: 10 to 11 minutes measured, not 7, and about every fourth pull request.
 
 ## Start here
 
-The owner answered W49-Q1 to W49-Q4 on 2026-12-22 (✅, below): (a), (a), (b), (a). It is the last
-of the four items built (the order the owner agreed to: W48, W52, W51, W49; W50 is closed
-unbuilt), so its pull request opens once W51's is merged. W49.1 to W49.6 in order, as one
-pull request: W49.1 to W49.3 side by side (coder and test writer), W49.4 by the main session with
-the owner's `workflow` scope for that one push, W49.5 the documents, W49.6 the checks and the
-first measure.
+The owner answered W49-Q1 to W49-Q4 on 2026-12-22 (✅, below): (a), (a), (b), (a). It is built
+third: the owner agreed to the order W48, W52, W51, W49 (W50 is closed unbuilt) and then held
+W51 until W52 is measured, so W49's pull request opens once W52's is merged. W49.1 to W49.5
+are built (✅). Next: W49.6 — the checks, the pull request, and the measure of the first lane
+run, which is the next pull request that changes documents alone.
 
 ## Why
 
@@ -307,7 +306,7 @@ Each answer holds nothing else up: under (d) of W49-Q1 the other four plans stan
 All in one pull request into `qas`, sent when all of it is done (the owner, 2026-12-21). It
 changes `scripts/ci_select.py`, so its own run is the whole set (fact 4).
 
-- **W49.1** `scripts/ci_select.py` — the coder.
+- **W49.1** ✅ `scripts/ci_select.py` — the coder.
   - `select()`: "documents only" and the lane only for a pull request whose base is `qas`, and a
     push to `qas` with no marker; any other base runs the whole set.
   - `NO_TEST_READS` stays (pictures alone: nothing). A new `DOCUMENTS`: full-match patterns for the
@@ -332,11 +331,11 @@ changes `scripts/ci_select.py`, so its own run is the whole set (fact 4).
     `documents_only` passes as today. With `run`, the documents' result is not read. `select()`'s
     and `gate`'s messages say "the documents' tests, not the full set".
   - The module's docstring and comments.
-- **W49.2** `tests/test_ci_select.py` — the test writer, from this plan (list under "The tests");
-  the drift guard replaced by the lane's guard.
-- **W49.3** `tests/test_release.py`, the wiring of `tests.yml` — the test writer.
-- **W49.4** `.github/workflows/tests.yml` — the main session; one push with the owner's `workflow`
-  scope, granted for it and taken back at once.
+- **W49.2** ✅ `tests/test_ci_select.py` — the test writer, from this plan (list under "The
+  tests"); the drift guard replaced by the lane's guard.
+- **W49.3** ✅ `tests/test_release.py`, the wiring of `tests.yml` — the test writer.
+- **W49.4** ✅ `.github/workflows/tests.yml` — the main session; one push with the owner's
+  `workflow` scope, granted for it and taken back at once.
   - `select`'s outputs gain `documents`.
   - A job `documents`, named "Documents' tests – not the full set": `needs: select`,
     `if: needs.select.outputs.documents == 'true'`, `timeout-minutes: 10`; checkout;
@@ -347,7 +346,7 @@ changes `scripts/ci_select.py`, so its own run is the whole set (fact 4).
   - The per-version jobs and `full-set` pass `documents` to `gate` and `verdict`; `full-set`'s
     `needs` gains `documents`, and `verdict` gets `--documents-result`.
   - The header's "What a run does" paragraph.
-- **W49.5** The documents (below) — the docs writer; `CLAUDE.md` by the main session.
+- **W49.5** ✅ The documents (below) — the docs writer; `CLAUDE.md` by the main session.
 - **W49.6** The main session: the local checks once — `tests/test_ci_select.py`,
   `tests/test_release.py`, `tests/test_docs.py` (W49.5 changes documents it reads), Ruff,
   `mypy --python-version 3.12 scripts/ci_select.py`, and the lane's own list timed here; the pull
