@@ -1421,9 +1421,10 @@ powrotem. Nie ma go, gdy tę encję
 steruje teraz inny obieg przy włączonym sterowaniu. Z dwóch encji napędu obiegu liczy się tylko ta,
 której używa jego napęd.
 
-Potwierdź zgłoszenie, gdy już ustawisz zawór. Do tego czasu wtyczka pamięta temperaturę, jaką
-sterownik miał przed sterowaniem. Jeśli obieg później przejmie ten zawór, tę temperaturę
-odda, gdy sterowanie się skończy, nigdy wyższą niż najwyższa temperatura wody obiegu.
+Potwierdź zgłoszenie, gdy już ustawisz zawór. Przy zaworze z własnym sterownikiem do tego czasu
+wtyczka pamięta temperaturę, jaką sterownik miał przed sterowaniem. Jeśli obieg później
+przejmie ten zawór, tę temperaturę odda, gdy sterowanie się skończy, nigdy wyższą niż
+najwyższa temperatura wody obiegu. Zawór prowadzony położeniem nie ma takiej temperatury.
 
 **Co widzisz.** **Stan sterowania** wymienia każdy taki obieg w atrybucie `mixing_circuits`:
 

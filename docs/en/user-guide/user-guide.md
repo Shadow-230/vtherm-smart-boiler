@@ -1357,10 +1357,10 @@ when you confirm it, or when a later setup takes the valve back. There is none w
 circuit drives that entity now with control on. Of a circuit's two drive entities, only the
 one its drive uses counts.
 
-Confirm the issue once you have set the valve. Until then the plugin keeps the temperature the
-controller had before control. If a circuit takes that valve back later, this is the
-temperature it gives back when control ends, never above the circuit's highest water
-temperature.
+Confirm the issue once you have set the valve. For a valve with its own controller, until then
+the plugin keeps the temperature the controller had before control. If a circuit takes that
+valve back later, this is the temperature it gives back when control ends, never above the
+circuit's highest water temperature. A position valve has no such temperature.
 
 **What you see.** **Control state** lists each such circuit in its attribute `mixing_circuits`:
 

@@ -1052,8 +1052,10 @@ store, which holds the monitor's small data and day summaries.
   takes it back stays in the state for the unit, and its notice is cleared
   (`_forget_left_valve`). A hold whose entity control now drives otherwise (another circuit or
   another drive kind) leaves the state, is only logged (`_log_taken_valve`), and has its notice
-  cleared. Both are saved at once (`_async_save_told_valves`). The listener is registered after
-  that, so it acts only on the user's confirmation. A running unit's own copy is changed through
+  cleared. So is a hold whose entity a record kept by its own circuit also names (a damaged
+  store with two records of one valve): only logged, never told. All are saved at once
+  (`_async_save_told_valves`). The listener is registered after that, so it acts only on the user's
+  confirmation. A running unit's own copy is changed through
   `ControlUnit.forget_left_valve` → `MixingDrives.forget_left`; a hold a drive holds now keeps
   its record. The same where the settings cannot be read: the record
   stays, so the valve is told again at each start until they can be read. The same when the
