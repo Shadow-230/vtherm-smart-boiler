@@ -24,6 +24,11 @@ length is the one Control state shows (``Run.vt_off_hold``). ``delay_hold`` wait
 burning before VT's "off" and judges a hold the flame ended by that end; V7 brings about VT's call
 that ends before the burner lights, and checks that no ignition follows.
 
+W46: the hold of VT's "off" has a reason of its own, ``vt_off_held``: V8 and V9 check it at their
+look of the hold; V11 brings about "Boiler now"'s three states — VT calling, the hold with no room
+calling, nothing calling — and checks what the drawing and the Overview's status read in each
+(``page_checks.now_problems``).
+
 VT 12.1.0 cancels its activation delay where its central boiler no longer calls, and begins a
 fresh one, announced anew, once it calls again (its pull request #2332): V10 brings both about by
 VT's threshold, the plugin not heating, and wants nothing heated on the wait VT gave up.
@@ -38,12 +43,13 @@ import contextlib
 import math
 import sys
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Mapping, Sequence
 from itertools import groupby
-from typing import NamedTuple
+from typing import Any, NamedTuple
 
 sys.path.insert(0, __file__.rsplit("/", 1)[0])
 from options import VT_HELPER
+from page_checks import now_problems
 from run import (
     DHW_ACTIVE,
     E5_CH_READ_BACK,
@@ -71,6 +77,8 @@ DELAY_S = 120
 # 2026-12-09) holds nothing to meet: heating goes off at VT's "off", and VT's wait then finds the
 # plugin not heating, which holds nothing through it either (``judge_unheld``).
 HELD = "activation_delay_held"
+# W46: heating held on for the hold of VT's "off" — Control state's reason while it runs.
+OFF_HELD = "vt_off_held"
 # R18 (L58): the path's "on" to the boiler awaited this long once heating is shown — the
 # call's event reaches the runner apart from the state it set.
 ON_SEEN_S = 30
@@ -860,6 +868,11 @@ async def V8(r: Run):
             f"{held.state}, heat flowing {held.flows}, 'off' sent {sent_off(off_at)}",
         ):
             return
+        # W46: the hold of VT's "off" has a reason of its own, not VT's call.
+        r.check(
+            OFF_HELD in held.reasons and "demand" not in held.reasons,
+            f"the reason {OFF_HELD} at that look, not demand: {held.reasons}",
+        )
         started = time.time()
         await r.sim("start_dhw", minutes=DHW_HOLD_RUN_MIN)
         ran = await r.ha.until(lambda: dhw_is(r, "on"), 30, 1)
@@ -948,6 +961,11 @@ async def V9(r: Run):
             f"{held.state}, heat flowing {held.flows}, 'off' sent {sent_off(off_at)}",
         ):
             return
+        # W46: the hold of VT's "off" has a reason of its own, not VT's call.
+        r.check(
+            OFF_HELD in held.reasons and "demand" not in held.reasons,
+            f"the reason {OFF_HELD} at that look, not demand: {held.reasons}",
+        )
         clipped_at = time.time()
         await r.sim("clip_setpoint", at="boiler", value=CLIP_C)
         out = await r.ha.until(lambda: flame_is(r, "off"), FLAME_OUT_S, 1)
@@ -1088,7 +1106,199 @@ async def V10(r: Run):
         await r.zones()
 
 
-SCENARIOS.update({f.__name__: f for f in (V2, V3, V4, V5, V6, V7, V8, V9, V10)})
+# W46 (J4's notes on qas 4d5c1657): "Boiler now"'s three states — VT calling, the hold of its
+# "off" with no room calling, nothing calling — and the Overview's status beside them, by the
+# readings both read (``page_checks.now_problems``). A look within SETTLE_S of VT's helper's
+# change, as the looks saw it, is not judged: the control step that follows the change comes at
+# once and every 10 s, and its reasons may not be written yet. Measured by the runner's own looks,
+# not Home Assistant's ``last_changed``: the runner's clock and Home Assistant's may differ. A hold
+# in force under NOW_HOLD_LEAST_S leaves no look of it to judge; NOW_AFTER_S is VT's cycle ending
+# its pulses once every room is satisfied (V2).
+SETTLE_S = 15.0
+NOW_HOLD_LEAST_S = 20.0
+NOW_AFTER_S = 420.0
+
+
+class NowLook(NamedTuple):
+    """One look of V11: the runner's clock, ``now_problems``' readings (``now_shown``; besides
+    them the boiler's ``flow`` and working ``setpoint``, for the words), heat flowing."""
+
+    at: float
+    shown: Mapping[str, Any]
+    flows: bool | None
+
+
+async def now_shown(r: Run) -> dict[str, Any]:
+    """The readings ``now_problems`` judges — Control state, the Heat call, Calling for heat and
+    VT's helper —, and the boiler's flow and working setpoint."""
+    control = await r.st("control_state")
+    attributes = control.get("attributes") or {}
+    calling = await r.st("demand_count")
+    lists = calling.get("attributes") or {}
+    return {
+        "helper": (await r.ha.state(VT_HELPER) or {}).get("state"),
+        "state": control.get("state"),
+        "reasons": attributes.get("reasons"),
+        "unknown_zones": attributes.get("unknown_zones"),
+        "call_reason": attributes.get("call_reason"),
+        "called": await r.s("boiler_called"),
+        "count": calling.get("state"),
+        "calling_zones": lists.get("calling_zones"),
+        "calling_circuits": lists.get("calling_circuits"),
+        "flow": _number(await r.s(FLOW)),
+        "setpoint": _number(await r.s(WORKING_SETPOINT)),
+    }
+
+
+async def now_look(r: Run) -> NowLook:
+    return NowLook(time.time(), await now_shown(r), await heat_flows(r))
+
+
+def _codes(seen: NowLook) -> list[str]:
+    reasons = seen.shown.get("reasons")
+    return [str(code) for code in reasons] if isinstance(reasons, list) else []
+
+
+def _settled(looks: Sequence[NowLook]) -> list[bool]:
+    """Whether each look is judged: not within SETTLE_S of VT's helper's change as the looks saw
+    it, counted from the first look of the present run of looks showing its state; the first run,
+    from the first look, counts as settled."""
+    settled: list[bool] = []
+    changed: float | None = None
+    for i, seen in enumerate(looks):
+        if i and seen.shown.get("helper") != looks[i - 1].shown.get("helper"):
+            changed = seen.at
+        settled.append(changed is None or seen.at - changed >= SETTLE_S)
+    return settled
+
+
+def _of_hold(seen: NowLook) -> bool:
+    """A look of the hold of VT's "off": VT's helper not on, heating, not through VT's delay."""
+    return (
+        seen.shown.get("helper") != "on"
+        and seen.shown.get("state") == "heating"
+        and HELD not in _codes(seen)
+    )
+
+
+def now_verdict(looks: Sequence[NowLook]) -> list[str]:
+    """V11's verdict on its looks — the first while VT calls, the others once every room is
+    satisfied: what is wrong, in words. Each judged look (``_settled``) by what it shows — VT's
+    helper on: no ``vt_off_held``; the hold of VT's "off" (``_of_hold``): ``vt_off_held`` and no
+    ``demand``; idle: neither —; the first look VT calling in full (``now_problems``); at least
+    one look of the hold with heat flowing in full, the last one's words where none is; the last
+    look, judged, nothing calling in full. ``NotRun`` where no look of the hold with heat flowing
+    was judged and nothing else is wrong: VT's helper never off, or heat stopped flowing first
+    (I26.1 ends the hold)."""
+    if not looks:
+        raise NotRun("no look taken")
+    start = looks[0].at
+    settled = _settled(looks)
+    problems: list[str] = []
+
+    def at(seen: NowLook) -> str:
+        return f"at {seen.at - start:.0f} s"
+
+    held: list[NowLook] = []
+    for seen, judged in zip(looks, settled, strict=True):
+        if not judged:
+            continue
+        codes = _codes(seen)
+        if seen.shown.get("helper") == "on" and OFF_HELD in codes:
+            problems.append(f"{at(seen)}: VT's helper on, the reasons {codes} with {OFF_HELD}")
+        if _of_hold(seen):
+            if OFF_HELD not in codes or "demand" in codes:
+                problems.append(
+                    f"{at(seen)}: VT's 'off' held, the reasons {codes} — {OFF_HELD} wanted, "
+                    "demand not"
+                )
+            if seen.flows is not False:
+                held.append(seen)
+        if seen.shown.get("state") == "idle" and (OFF_HELD in codes or "demand" in codes):
+            problems.append(f"{at(seen)}: idle, the reasons {codes}")
+    first = looks[0]
+    problems += [f"{at(first)}, VT calling: {p}" for p in now_problems("calls", first.shown)]
+    if not held:
+        if problems:
+            return problems
+        last = looks[-1]
+        if all(seen.shown.get("helper") == "on" for seen in looks):
+            raise NotRun(f"VT's helper never off in {last.at - start:.0f} s of looks")
+        raise NotRun(
+            "heat stopped flowing before a look could judge the hold of VT's 'off' (I26.1): "
+            f"the last look's flow {last.shown.get('flow')}, setpoint {last.shown.get('setpoint')}"
+        )
+    if all(now_problems("held", seen.shown) for seen in held):
+        last_held = held[-1]
+        problems += [
+            f"{at(last_held)}, VT's 'off' held: {p}" for p in now_problems("held", last_held.shown)
+        ]
+    last = looks[-1]
+    if not settled[-1]:
+        problems.append(f"{at(last)}: the last look within {SETTLE_S:g} s of VT's helper's change")
+    else:
+        problems += [f"{at(last)}, nothing calling: {p}" for p in now_problems("none", last.shown)]
+    return problems
+
+
+async def V11(r: Run):
+    """W46 (J4's notes on qas 4d5c1657): "Boiler now"'s three states and the Overview's status
+    beside them — the rooms calling, the plugin heating on VT's call with the burner burning: VT
+    calling, the reason ``demand``; then every room satisfied: VT's "off" held with no room
+    calling, the reason ``vt_off_held`` (the drawing's "burning · no room calls"); then idle for
+    ``no_demand``, the Heat call off — a look every LOOK_S until idle for SETTLE_S, or the hold in
+    force, NOW_AFTER_S and SETTLE_S passed (``now_verdict``). Not run where the hold in force is
+    under NOW_HOLD_LEAST_S (a learned minimum the looks cannot see, or 0 s), or where heat stops
+    flowing before a look of the hold (I26.1). Put back: control off, the rooms as before"""
+    try:
+        await rooms(r, calling=True)
+        await r.switch(True)
+        heats = await r.ha.until(lambda: heats_on_vts_call(r), 600, 10)
+        if not r.check(heats is not None, f"heating on VT's call: {await r.s('control_state')}"):
+            return
+        burns = await r.ha.until(lambda: heats_and_burns(r), BURN_S, LOOK_S)
+        if not r.check(
+            burns is not None,
+            f"the burner burning on VT's call, no hot water (I26.1): flame {await r.s(FLAME)}, "
+            f"hot water {await r.s(DHW_ACTIVE)}, {await r.s('control_state')}",
+        ):
+            return
+        hold = await r.vt_off_hold()
+        if hold < NOW_HOLD_LEAST_S:
+            raise NotRun(
+                f"the hold in force is {hold:g} s: no look of it to judge (at least "
+                f"{NOW_HOLD_LEAST_S:g} s)"
+            )
+        looks = [await now_look(r)]
+        await rooms(r, calling=False)
+        deadline = time.time() + hold + NOW_AFTER_S + SETTLE_S
+        idle_since: float | None = None
+        while time.time() < deadline:
+            await r.ha.wait(LOOK_S)
+            seen = await now_look(r)
+            looks.append(seen)
+            if seen.shown.get("state") != "idle":
+                idle_since = None
+            elif idle_since is None:
+                idle_since = seen.at
+            elif seen.at - idle_since >= SETTLE_S:
+                break
+        problems = now_verdict(looks)
+        for problem in problems:
+            r.check(False, problem)
+        if not problems:
+            judged = sum(
+                judged and _of_hold(seen)
+                for seen, judged in zip(looks, _settled(looks), strict=True)
+            )
+            r.check(True, f"Boiler now's three states as shown: {judged} looks of the hold judged")
+    finally:
+        with contextlib.suppress(Exception):
+            await r.switch(False)
+        await r.zones()
+
+
+SCENARIOS.update({f.__name__: f for f in (V2, V3, V4, V5, V6, V7, V8, V9, V10, V11)})
 
 
 if __name__ == "__main__":
