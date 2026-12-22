@@ -30,7 +30,6 @@ changes what is written to a boiler.
 | 0.3 | W29 | The gateway's health: versions, uptime, restarts | in `plan-0.3.md` |
 | 0.3 | W21 | Two ideas from `vtherm_api`: a warning before VT's safety mode (proposed for 0.3); one "this zone gets heat now" signal for every zone algorithm (later, talked over with VT's and SmartPI's authors first) | in `plan-0.3.md` |
 | 0.3 | W23 | The demand now against VT's thresholds, on the Overview; proposed, its open decision first | in `plan-0.3.md` |
-| 0.3 | W38 | The burner's modulation chart in the VTherm Dashboard; proposed, one open decision (🔒) | in `plan-0.3.md` |
 | 0.3 | — | On an OpenTherm gateway, the plugin asking itself for the failed-ignition and flame-loss counts (IDs 113, 114), last | in `plan-0.3.md` |
 | 0.4 | W10 | The flow diagnostics: the pump's overrun and its running on in frost | in `plan-0.3.md` |
 | 0.4 | W7 | The hold's cost in the burner statistics | in `plan-0.3.md` |
@@ -73,6 +72,7 @@ items went out again in each release after it.
 | Release | Code | What | Plan |
 |---|---|---|---|
 | Next release | — | Tested on VT 13.0.0 and SmartPI 1.1.3, the page built with the VTherm Dashboard's SDK 0.5.2 and tested in the dashboard 0.5.2; Home Assistant 2026.11.0 or later; VT's power threshold read in the advice and the analyses as the running VT reads it (a decimal kW value keeps its fraction from VT 13); the dashboard 0.5 is for VT 13 | no plan of its own |
+| Next release | W38 | The burner's modulation chart at the bottom of the VTherm Dashboard's "The last 24 h", where a modulation signal is picked; it follows the moment picked or played; the page only | [`plan-w38-dashboard-modulation.md`](plans/plan-w38-dashboard-modulation.md) |
 | Next release | W46 | While VT's "off" is held, Control state gives the hold a reason of its own, `vt_off_held`, in place of "VT's central boiler asks for heat"; what is written to the boiler does not change. A new J4 scenario, V11, checks the reason and the readings the drawing uses in three states | [`plan-w46-vt-off-hold-reason.md`](plans/plan-w46-vt-off-hold-reason.md) |
 | Next release | W43 | The code's stale comments put right, and the author's own house out of the code and the scope; comments only. The longest wait after a window closes in an underfloor room stays 6 h, now with a public reason | in `plan-0.3.md` |
 | Next release | W44 | The Polish label of the page's day-to-day comparison: "Zużycie wobec wczoraj", as the plugin's sensor says, and the Polish guide's two places that follow it | in `plan-0.3.md` |
