@@ -10,6 +10,12 @@ are GitHub pre-releases.
 
 ### Changed
 
+- **VTherm Dashboard, the last 24 h**: where a modulation signal is picked in the plugin's
+  settings, the widget on the dashboard's Overview now shows the burner's modulation chart at its
+  bottom, under the day's charts: the value now or **Burner off**, the highest and the mean while
+  burning, the day on a 0–100 % scale. It follows the moment picked or played above it. Before,
+  the chart was only on the Smart Boiler page, its dashboard tab and the card **Boiler: burner
+  modulation**; **Boiler now** gave the value alone.
 - **Documentation**: the user guide, the README and the technical document now say what the plugin
   does in the places where they differed: the diagnosis needs about a week of data and 20 complete
   heating burns; the outdoor cut-off is described wherever the page, the dashboard and the AI

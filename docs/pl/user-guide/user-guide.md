@@ -2177,7 +2177,11 @@ nie zależą.
   Na telefonie grupy są pod rysunkiem.
 
   ![VTherm Dashboard: kocioł teraz, z rysunkiem i każdym obiegiem](../../images/dashboard-boiler-now-pl.png)
-- **Ostatnie 24 h**, na całą szerokość: te same wykresy co na stronie Smart Boiler.
+- **Ostatnie 24 h**, na całą szerokość: te same wykresy co na Przeglądzie strony Smart Boiler,
+  z jej suwakiem i odtwarzaniem. Na dole, pod wykresami doby, jest karta **Modulacja palnika**.
+  Podąża za chwilą, którą wybierzesz lub odtworzysz na wykresach, jak na stronie. Jest tylko tam,
+  gdzie w ustawieniach wtyczki wybrano sygnał modulacji (**Ogrzewanie**, **Modulacja**). Bez tego
+  sygnału widżet pokazuje same wykresy.
 
 **Zakładka Smart Boiler** na górnym pasku panelu ma jako swoje strony karty strony Smart Boiler:
 **Przegląd** z zakresem czasu, **Palnik**, **Zużycie**, **Analizy**, **Dziennik**, **Stan i alarmy**

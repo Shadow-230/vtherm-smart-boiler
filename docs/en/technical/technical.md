@@ -179,7 +179,8 @@ docs/                                     the documentation, one folder per lang
   imports the page's module by the address the cards load, so each element is defined once, then
   calls the SDK's `registerUiPlugin`. Its contributions: three widgets on the dashboard's Overview
   (`global_widget`: alarms and warnings, Boiler now with the installation's drawing, the last
-  24 h, each shown while one of the plugin's entities has a state other than `unavailable`), the
+  24 h with the burner's modulation at its bottom where a modulation signal is picked, each shown
+  while one of the plugin's entities has a state other than `unavailable`), the
   tab "Smart Boiler" (`top_tab`) with the page's six views and the settings as its pages (`tab_page`), a
   widget on each VT thermostat (`thermostat_widget`) and the settings as one entry of the dashboard's
   Configuration (`general_config`). Each element is the page's own (`dashboard-views.ts`,

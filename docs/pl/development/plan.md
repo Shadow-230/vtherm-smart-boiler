@@ -30,7 +30,6 @@ liczą; nic w nich nie zmienia tego, co trafia do kotła.
 | 0.3 | W29 | Stan bramki: wersje, czas pracy, restarty | w `plan-0.3.md` |
 | 0.3 | W21 | Dwa pomysły z `vtherm_api`: ostrzeżenie przed trybem bezpiecznym VT (propozycja na 0.3); jeden sygnał „ta strefa dostaje teraz ciepło” dla każdego algorytmu strefy (później, najpierw omówiony z autorami VT i SmartPI) | w `plan-0.3.md` |
 | 0.3 | W23 | Bieżące zapotrzebowanie wobec progów VT, na Przeglądzie; propozycja, najpierw otwarta decyzja | w `plan-0.3.md` |
-| 0.3 | W38 | Wykres modulacji palnika w VTherm Dashboard; propozycja, jedna otwarta decyzja (🔒) | w `plan-0.3.md` |
 | 0.3 | — | Przy bramce OpenTherm wtyczka sama pyta o liczniki nieudanych zapłonów i zaników płomienia (ID 113, 114), na końcu | w `plan-0.3.md` |
 | 0.4 | W10 | Diagnostyka przepływu: wybieg pompy i jej praca przy mrozie | w `plan-0.3.md` |
 | 0.4 | W7 | Koszt przytrzymań w statystykach palnika | w `plan-0.3.md` |
@@ -73,6 +72,7 @@ w wydanie wstępne, weszło też w każde wydanie po nim.
 | Wydanie | Kod | Co | Plan |
 |---|---|---|---|
 | Następne wydanie | — | Testy na VT 13.0.0 i SmartPI 1.1.3, strona zbudowana z SDK VTherm Dashboard 0.5.2 i testowana w panelu 0.5.2; Home Assistant 2026.11.0 lub nowszy; próg mocy VT czytany w poradach i analizach tak, jak czyta go działający VT (wartość dziesiętna w kW zachowuje ułamek od VT 13); panel 0.5 jest dla VT 13 | brak planu |
+| Następne wydanie | W38 | Wykres modulacji palnika na dole „Ostatnich 24 h” w VTherm Dashboard, gdy wybrano sygnał modulacji; podąża za wybraną lub odtwarzaną chwilą; tylko strona | [`plan-w38-dashboard-modulation.md`](../../en/development/plans/plan-w38-dashboard-modulation.md) |
 | Następne wydanie | W46 | Gdy „wyłącz” z VT jest przytrzymane, Stan sterowania podaje dla przytrzymania własny powód, `vt_off_held`, zamiast „kocioł centralny VT prosi o ciepło”; to, co trafia do kotła, się nie zmienia. Nowy scenariusz J4, V11, sprawdza powód i odczyty, z których korzysta rysunek, w trzech stanach | [`plan-w46-vt-off-hold-reason.md`](../../en/development/plans/plan-w46-vt-off-hold-reason.md) |
 | Następne wydanie | W43 | Przestarzałe komentarze w kodzie poprawione, a dane z domu autora usunięte z kodu i z zakresu; tylko komentarze. Najdłuższe czekanie po zamknięciu okna w pokoju z ogrzewaniem podłogowym zostaje 6 h, teraz z publicznym uzasadnieniem | w `plan-0.3.md` |
 | Następne wydanie | W44 | Polska etykieta porównania dzień do dnia na stronie: „Zużycie wobec wczoraj”, jak mówi czujnik wtyczki, oraz dwa miejsca w polskim przewodniku, które za nią idą | w `plan-0.3.md` |
