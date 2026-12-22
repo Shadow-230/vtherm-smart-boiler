@@ -19,7 +19,7 @@
     "e2e:hours": "node e2e/hours.mjs"
   },
   "dependencies": {
-    "@vtherm/dashboard-sdk": "0.4.0",
+    "@vtherm/dashboard-sdk": "0.5.2",
     "lit": "3.3.3"
   },
   "devDependencies": {

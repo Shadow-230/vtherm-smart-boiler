@@ -10,8 +10,8 @@
 # Usage: scripts/env.sh scripts/bootstrap_dashboard.sh
 set -euo pipefail
 
-VERSION="0.4.0"
-SHA256="b975a3c4c8357f89525c899d9adc25ef1cbde4c6a863ad9816ae0f9abd57307a"
+VERSION="0.5.2"
+SHA256="6c9de9504a8988089bd1d9622895b59cd3f8c97b58bf48b42913622151f5f7ea"
 URL="https://github.com/bontiv/vtherm_dashboard/releases/download/v$VERSION/vtherm_dashboard.zip"
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
