@@ -15,10 +15,11 @@ scenario, V12, brings the rooms' call to an end during VT's delay and checks the
 
 ## Start here
 
-The plan is written; it waits for its critique and then the owner's approval (🔒, the house flow).
-W47-D1 to W47-D5 are settled below from published sources or the house rules; the owner may
-overrule each. W47-D1 rests on a fact the analysis did not name (fact 14, VT's power criterion):
-the main session puts it to the owner with the plan.
+The plan is written and challenged; the critique's points, checked in the code by the main
+session, are in it. It waits for the owner's approval (🔒, the house flow) and for one decision:
+**W47-D1 is open (🔒)** — what "no room calls" means, given VT's power criterion and VT 12.1's
+cancel (facts 12, 14). Nothing is built before it. W47-D2 to W47-D6 are settled below from
+published sources or the house rules; the owner may overrule each.
 
 ## Where this comes from
 
@@ -106,15 +107,25 @@ Plugin files are under `custom_components/vtherm_smart_boiler/`, VT's under
 10. **Known** (`core/readings.py:170-178`): mode known, data fresh, VT has started it; a started
     zone in "off" is known without demand (S-34). A zone in its grace keeps its last answer and
     counts as known (`boiler_demand`, `:68-82`; `core/zone_watch.py`, grace 600 s). With no zone
-    known, `wanted` is `None` (decision 3).
+    known, `wanted` is `None` (decision 3). Control state's `unknown_zones`, though, lists every
+    zone that is not `is_known` now, a zone in its grace included (`control.py:3746-3751`), while
+    **Calling for heat** (`demand_count`) is `demand.zones_wanting`, graced zones counted by their
+    memory (`control.py:5885`). Only with no zone in its grace do the two agree with
+    `boiler_demand`.
 11. **The rooms are VT's counted thermostats** (`vtherm_link.py:1-19`, I12.11): the thermostats VT
     hands over whose settings say VT's central boiler counts them; a thermostat VT has not handed
     over yet is no room.
 12. **VT's count criterion** counts devices active (VT's `sensor.py:867-920`,
     `base_thermostat.py:1206-1220`): for a switch, its observed state (`underlyings.py:491-496`),
     so a TPI room counts only during the on part of its cycle. Every zone known with none calling
-    means VT's count is 0: VT 12.1 has cancelled its delay, and VT up to 12.0.0 will not switch on
-    at its end unless a room calls by then.
+    means VT's count is 0 — VT 12.1 has cancelled its delay, and VT up to 12.0.0 will not switch on
+    at its end unless a room calls by then — **except** for a thermostat VT counts but has not
+    handed over: before VT 12.0.0, one VT started before the plugin registered is no room until
+    VT's reload (`vtherm_link.py:1-19`; `CLAUDE.md`, `vtherm_api` facts). The plugin may then see
+    "quiet" while VT's count is 1 or more: the same mixed-up direction as fact 14.
+    Under VT 12.1's cancel, VT alone switches on only for a call that lasts its whole delay: with
+    TPI rooms, a pulse longer than the delay, or pulses of several rooms that run on without a
+    gap.
 13. **The recognition period** ends once every zone has reported, or after 600 s
     (`core/zone_watch.py:120-142`); nothing new is decided during it (decision 3).
 14. **VT's power criterion is not the same signal.** VT's total power is the sum of each
@@ -198,23 +209,31 @@ Plugin files are under `custom_components/vtherm_smart_boiler/`, VT's under
 - That VT runs a thermostat's control at once on a mode change, so its devices go off within
   seconds (fact 21 shows the turn-off inside the control; its call on a mode change was not
   traced).
+- The comfort effect of W47-D1 (a) under VT's count criterion (VT 12.1 and later): where a chain
+  of short pulses is no longer bridged, the rooms get less heat and are assumed to settle lower,
+  until TPI's on-time grows past VT's delay (or the rooms' pulses run on without a gap) and VT
+  switches on by itself. Not traced in a simulation or a real house.
 
 ## The rule
 
 - **R1. The call's end.** At a step outside the recognition period, the rooms are **quiet** where
-  at least one zone is known, none is unknown, and no known zone calls (`zone_wants_heat`; a zone
-  in its grace by its last answer) — the same zones and the same test as **Calling for heat** 0
-  with `unknown_zones` empty.
+  at least one zone is known, none is unknown, **none is in its grace** (`graced(watch)` empty:
+  its live state is not known — the cautious side, and the owner's "zones not all known: as
+  today"), and no zone calls (`zone_wants_heat`; the meaning of "calls" is W47-D1's, 🔒). So
+  quiet is exactly what Control state shows as **Calling for heat** 0 with `unknown_zones` empty
+  (fact 10).
 - **R2. Since when.** `quiet_since` is the first step of the present run of quiet steps while VT
   waits (`vt_delay`, VT's helper off). It is kept while both hold, whether the plugin heats or
-  not, and cleared at the first step a room calls, a zone is not known, VT's helper is on or not
-  known, VT no longer waits, or the recognition period runs. A start later than the step (the
+  not, and cleared at the first step a room calls, a zone is not known or in its grace, VT's
+  helper is on or not known, VT no longer waits, or the recognition period runs. A start later than the step (the
   clock set back) counts from that step (`clock_start`).
 - **R3. The hold through VT's delay, with the rooms quiet.** Where the hold through VT's delay
   would apply (fact 1), and the rooms are quiet, it does not: heating goes on as the hold of VT's
   "off" — the reason `vt_off_held` — while `now - quiet_since` is under the hold in force, and
-  stops at the first step it is not. It never runs past the delay's own bound (I23): after the
-  bound the rules of today apply, unchanged (W47-D2).
+  stops at the first step it is not. The hold from `quiet_since` never runs past the delay's own
+  bound (I23): after the bound the rules of today apply, unchanged — the hold of VT's "off" from
+  `off_since` included, where it still runs (W47-D2). A hold in force of 0 s ends the hold at the
+  first quiet step (W47-D6).
 - **R4. A call back.** A room calling again while VT still waits brings back the hold through the
   delay, as today, where the last step heated: counted from VT's fresh announcement (VT 12.1 and
   later) or from the old one (up to 12.0.0), within its bound. Where heating has stopped, nothing
@@ -238,7 +257,7 @@ What a step shows, the water path (the relay the same without the water's reason
 | the same, past the hold in force | off | yes | quiet | **off** | `no_demand`, `activation_delay` |
 | a room calls again within it (fresh or old announcement) | off | yes | calling | on | `activation_delay_held` |
 | a room calls again after heating stopped | off | yes | calling | off | `no_demand`, `activation_delay` |
-| a zone not known, the others quiet | off | yes | not all known | on | `activation_delay_held` (as today) |
+| a zone not known, or one in its grace, the others quiet | off | yes | not all known | on | `activation_delay_held` (as today) |
 | the hold in force 0 s, the rooms quiet | off | yes | quiet | off at once | `no_demand`, `activation_delay` |
 | the delay's bound passed | off | yes | any | as today | as today |
 | VT's "on" | on | — | any | on | `demand` |
@@ -248,41 +267,87 @@ What a step shows, the water path (the relay the same without the water's reason
 
 ## Decisions
 
-### W47-D1 What "no room calls" means, given VT's power criterion
+### W47-D1 What "no room calls" means 🔒
 
-**Settled: (a)**, the owner's wording, on 2026-12-22 from published sources; the owner may
-overrule it. GASTEC (2009) p. 79 (fact 24): the boiler is to be switched off once the rooms are
-satisfied, and heat asked with the valves closed brings rapid cycling on the boiler's own
-thermostat. The owner's rule for the hold of VT's "off" (fact 5) already weighs a start against a
-burn with no call, and its length is learned from how soon the rooms call again — the same
-quantity here.
+**Open, for the owner.** The owner's "zgoda" of 2026-12-22 named the plugin's own "a zone wants
+heat"; the critique showed consequences the analysis did not weigh (facts 12, 14). The sources
+do not settle it: they say a start costs (fact 25) and that the boiler should be off once the
+rooms are satisfied (fact 24), but not which signal tells "satisfied" where VT's own signal is
+not seen.
 
-- **(a) A zone's own call, as the plugin counts it** (`zone_wants_heat`). Under VT's count
-  criterion it is VT's own signal (fact 12). Under VT's power criterion (fact 14), a TPI room in
-  the off part of its cycle counts as quiet while VT still waits; the plugin then stops after the
-  hold in force, and VT switches the boiler on again at its delay's end: one start more than today
-  where the rest of VT's delay is longer than the hold in force. The user guide says so.
+**What today does under VT 12.1's cancel** (fact 1; `tests/core/test_controller.py:4047-4053`):
+the hold's bound counts from VT's announcement, which comes as a call begins. Once the burner
+burns, today's chain goes on wherever each new call begins within VT's delay and 30 s of the last
+one's start; the burner burns through the gaps between.
+
+**A worked example**: VT's count criterion, threshold 1, VT 12.1, its delay 180 s (bound 210 s),
+TPI rooms on a 300-s cycle; a room's pulse is its duty × 300 s.
+
+- **One room.** VT alone switches on only for a pulse over 180 s: a duty above 60 %. Today the
+  next pulse comes 300 s after the last one's start, past the 210-s bound, so the hold ends at
+  210 s and the boiler then stays off: today too, below 60 % the room gets only the first pulse.
+  (a) ends it sooner (the pulse and the hold in force). The difference is gas, not comfort. (The
+  critique's reading — "a duty of about 30 to 60 % heated today and not under (a)" — takes the
+  bound from the call's end; the code counts it from the announcement, so for one room it does
+  not hold. The main session checks this.)
+- **Three rooms**, their cycles 100 s apart. With a duty of 33 % or more the pulses join into one
+  call: VT switches on by itself, and nothing differs. Below 33 % there are gaps of
+  100 s − the pulse between calls, and no call lasts 180 s: VT alone never switches on. Today,
+  once the burner burns, every call begins 100 s after the last (within 210 s): the chain holds
+  for good and the rooms get their pulses. Under (a) it holds only while each gap is under the
+  hold in force: with 120 s, at any duty; 60 s, above about 13 %; 30 s, above about 23 %; 0 s,
+  never — heating stops at the first gap, and the rooms get no heat until their duty passes 33 %.
+
+The options:
+
+- **(a) A zone's own call** (`zone_wants_heat`, VT's `is_device_active`), the owner's wording.
+  - Under VT's **count** criterion (VT 12.1 and later) it is VT's own signal: VT cancels at each
+    pulse's end. The chain the plugin holds today breaks wherever a quiet gap outlasts the hold in
+    force, which can be 0 s (W47-D6). The rooms then get heat only from what VT alone switches on
+    — a call that lasts VT's whole delay —, as VT alone does since 12.1. Assumed, not traced: the
+    rooms settle lower, until TPI's on-time grows past VT's delay.
+  - Under VT's **power** criterion (fact 14), and for a thermostat VT counts but has not handed
+    over (fact 12): the plugin stops in a TPI room's off part while VT still waits. VT switches on
+    at its delay's end, possibly still in the off part, and then burns through the off parts as
+    its power criterion decides. That is one stop and one start more per VT activation, where the
+    rest of VT's delay is longer than the hold in force.
 - **(b) Also no duty above 0**: quiet only where no zone shows a device active, a valve open or a
-  duty above 0 this cycle. It never ends a hold while VT's power criterion may still call; but a
-  TPI room keeps its duty for the whole cycle, so in the case this item is for — a pulse that ends
-  during the delay, in mild weather — it holds as today, to the bound. The change would then act
-  only where every room is satisfied for the cycle or switched off.
+  duty above 0 this cycle. No effect on comfort or starts in either criterion: a TPI room keeps its
+  duty for its whole cycle, so the chains of today stay. But the J4 case of efc68e8c and the short
+  pulses are held as today, to the bound: W47 then acts only where every room is satisfied for the
+  cycle or switched off.
+
+**Recommendation: (a).** The holds only bridge VT's own moments: VT decides whether to heat
+(`scope.md` §3, principle 12). Under (a) the plugin follows VT's count signal, as VT alone would,
+and GASTEC (2009) p. 79 applies: the boiler goes off once the rooms are satisfied. **(b) is the
+choice that changes nothing in comfort.** Under (a) the user guide (4.6) advises VT's activation
+delay about as long as the valves take to open and shorter than the rooms' shortest on-time, and
+names the power criterion's extra start.
 
 ### W47-D2 The hold from the call's end, against the delay's bound
 
-**Settled**: it never runs past the bound I23 set (VT's delay and 30 s from the announcement).
-Where the call ends less than the hold in force before the bound, heating stops at the bound, as
-today. Source: the owner's bound of 2026-12-08 (I23) and GASTEC (2009) p. 79; the house rule
-"when in doubt, the more cautious option" — W47 only shortens a burn with no room calling (R7).
+**Settled**: the hold counted from the call's end never runs past the bound I23 set (VT's delay
+and 30 s from the announcement). After the bound, today's rules apply unchanged — the hold of
+VT's "off" from `off_since` included, where it still runs then (as in
+`tests/core/test_controller_vt_off_held.py:329-353`). So where the call ends less than the hold in
+force before the bound, heating goes on exactly as today after the bound. Source: the owner's
+bound of 2026-12-08 (I23) and GASTEC (2009) p. 79; the house rule "when in doubt, the more
+cautious option" — W47 only shortens a burn with no room calling (R7).
 
 ### W47-D3 The journal
 
-**Settled**: its rule stays. A `delay_hold` entry is written each time the hold through VT's delay
-begins (I10.6, I23.2), so a chain broken by a quiet moment and a call back writes one per link,
-where before W47 one VT 12.1 chain wrote one. The hold of VT's "off" gets no entry of its own, as
-W46 decided (it would crowd the journal); the step where heating stops writes `call_off` with its
-reason, as today. Bounded: each new entry needs a quiet moment and a call back within the hold in
-force, at most 180 s.
+**Settled: one `delay_hold` entry per held run.** The rate first: with the rule as it is, a chain
+broken by quiet moments writes a `delay_hold` at each call back — up to one per room's TPI cycle:
+about 12 an hour per room at VT's 5-minute cycle (4 at 15 minutes), some 288 a day for one room on
+a mild day of chains. `JOURNAL_MAX` is 2000 over `JOURNAL_DAYS` 14 (`core/journal.py:67-68`),
+about 143 a day: such a day would push out more than a day of other entries. W46 refused an entry
+for the hold of VT's "off" at 96 a day for that reason (the house's own rule), so this rate is not
+acceptable. The rule: a `delay_hold` entry where `activation_delay_held` appears and none was
+written since the last look that showed neither hold reason (`activation_delay_held`,
+`vt_off_held`). Today's cases keep their entries — a gap at a cycle's boundary, after VT's "on"
+(`demand`), writes its own —; only the links of one chain are folded into its first entry. The
+hold of VT's "off" still gets no entry of its own; the step where heating stops writes `call_off`
+with its reason, as today.
 
 ### W47-D4 The changelog's section
 
@@ -302,10 +367,21 @@ because the burner stopped by itself at once with every valve closed, V12 cannot
 not built — V6 and R19 still judge the rule where they meet it, and the pull request's "J4
 impact" says so.
 
+### W47-D6 No floor under the hold in force
+
+**Settled: no floor**, by the owner's rule for the hold of VT's "off" (I26, 2026-12-09,
+`core/off_hold.py:62-65`); the owner may overrule it. With a hold in force of 0 s, a single quiet
+step (10 s, fact 8) ends the hold through VT's delay. The critique offered a floor of `MIN_HOLD_S`
+(30 s) inside VT's wait. But the hold in force is learned from how soon the rooms call again, and
+it is none where VT has an activation delay and returns are rare — "a short hold only burns gas".
+A floor would override that learning for this one case.
+
 ## Steps
 
-The coder works on the control path: Opus, not Sonnet. W47.1, W47.2 and W47.3 go side by side
-from this plan; W47.4 and W47.5 likewise.
+The coder works on the control path: Opus, not Sonnet. Nothing is built before W47-D1 is decided
+(🔒); the steps below are written for (a), and under (b) W47.1's `rooms_quiet` also wants no duty
+and no valve open above 0. W47.1, W47.2 and W47.3 go side by side from this plan; W47.4a and
+W47.5a likewise, then W47.4b and W47.5b.
 
 - **W47.0 — the board row with the plan** (main session or docs writer): W47's row in "In work",
   English and Polish (`docs/en/development/plan.md`, `docs/pl/development/plan.md`), and in
@@ -321,10 +397,15 @@ from this plan; W47.4 and W47.5 likewise.
     the branch of the hold through VT's delay, R3 — the hold of "off" from `quiet_since`
     (`off_held=True`) while under `hold_in_force(inputs.vt_off_hold_s)`, else "off"; nothing else
     in `follow_vt` changes (R4, R5, R7).
-  - `decide`: the zones' quiet worked out before `follow_vt` from the same zones, age limit and
-    grace memory as `boiler_demand` (`:856`), and `False` during the recognition period; passed as
-    `quiet`; `vt_quiet_since=vt.quiet_since` kept in the state with the other VT fields
-    (`:848-855`). `demand` as today.
+  - `decide`: the zones' quiet worked out before `follow_vt` from the same zones and age limit as
+    `boiler_demand` (`:856`) — `False` during the recognition period and wherever a zone is in its
+    grace (`graced(watch)` not empty, R1); passed as `quiet`; `vt_quiet_since=vt.quiet_since` kept
+    in the state with the other VT fields (`:848-855`). `demand` as today.
+  - `core/journal.py` (W47-D3): `JournalState` keeps whether a `delay_hold` entry was written
+    since the last look that showed neither `activation_delay_held` nor `vt_off_held`; while it
+    was, `activation_delay_held` appearing again writes none. A stored state without the field
+    reads as "not written" (nothing migrated); `_start` writes as today. The module docstring
+    says so.
   - Docstrings: the module's I23 paragraph (`:71-90`), `follow_vt`'s, and the comment of
     `VT_DELAY_MARGIN_S` (`:265-274`) name W47's end of the hold.
 - **W47.2 — the Home Assistant layer** (coder): no code. `control.py`'s docstring that names the
@@ -332,14 +413,20 @@ from this plan; W47.4 and W47.5 likewise.
   a quiet moment in VT's wait ends that hold (W47). No translation, sensor, page or diagnostics
   change (facts 15-17).
 - **W47.3 — the tests** (test writer), below: core, Home Assistant layer, real VT.
-- **W47.4 — J4's runner** (main session: `devenv/j4/` is no writing role's):
+- **W47.4a — J4's runner: `delay_hold` and `judge_held`** (main session: `devenv/j4/` is no
+  writing role's):
   - `devenv/j4/vt_boiler.py`: `Look` gains, with defaults, `count` (Control state's
-    `demand_count`), `unknown` (its `unknown_zones`) and `activation_at` (its `activation_at`); a
-    new `delay_look(r)` fills them, from the same read of Control state. `look()` stays as it is,
-    so V8 and V9 do not change (fact 20).
+    `demand_count`), `unknown` (its `unknown_zones`) and `activation_at` (its `activation_at`, a
+    moment on the runner's clock); a new `delay_look(r)` fills them, from the same read of Control
+    state. `look()` stays as it is, so V8 and V9 do not change (fact 20).
+  - `activation_at` reaches the runner as an ISO string (`entity.py:216-228`, `_moment`):
+    `delay_look` parses it to a timestamp; a string that cannot be parsed, one without a time zone,
+    `None` or anything not a string is no moment — the wait then runs as today.
   - A pure `quiet(seen: Look) -> bool`: VT's helper `off`, `count` a finite number equal to 0 (a
-    string as Home Assistant gives it; not a truth value), `unknown` an empty list. Anything else —
-    missing, `unavailable`, `None`, not a list — is not quiet: the look is judged as today.
+    string as Home Assistant gives it; not a truth value), `unknown` an empty list (which, under R1,
+    agrees with the core: a zone in its grace is listed there, fact 10). Anything else — missing,
+    `unknown`, `unavailable`, `None`, not a number, not a list — is not quiet: the look is judged
+    as today.
   - `delay_hold` uses `delay_look`, and waits for VT's "on" through fresh delays: the wait ends at
     the later of `DELAY_S + 120` s after VT's threshold is put back and the newest `activation_at`
     seen plus 120 s, at most `ON_WAIT_MAX_S` (5 × (`DELAY_S` + 120) s); where VT's "on" does not
@@ -358,8 +445,14 @@ from this plan; W47.4 and W47.5 likewise.
       that want heating at every look and no `call_off` apply only up to that run.
     - A run that ends between the two: not judged; a note says why.
     - No quiet run: today's checks, unchanged.
+    `SETTLE_S` is V11's 15 s (`vt_boiler.py:1117`), reused; `QUIET_LAG_S` and `ON_WAIT_MAX_S` are
+    new.
+  - `paths.py`: R19's docstring says it awaits fresh delays and judges quiet runs.
+- **W47.4b — J4's runner: V12** (main session), only once V11's result on efc68e8c meets
+  W47-D5's condition:
   - **V12** (new, gateway): "the rooms' call ends during VT's delay" (I23, W47).
-    1. VT's delay set to 600 s (VT's longest, `DELAY_LONG_S`), as `delay_hold` sets it; rooms
+    1. VT's delay set to 600 s (VT's longest: a new constant, `DELAY_LONG_S`), as `delay_hold`
+       sets it; rooms
        calling; control on; heating on VT's call (up to 600 + 600 s) with the burner burning
        (`heats_and_burns`, `BURN_S`). The hold in force read (`Run.vt_off_hold`): under 30 s —
        `NotRun`, said why (with no hold, VT's "off" stops heating before the wait).
@@ -367,7 +460,7 @@ from this plan; W47.4 and W47.5 likewise.
        waits its fresh 600-s delay; looks every `LOOK_S` until `activation_delay_held` and
        `activation_at` are shown (60 s at most, else a failure).
     3. Every room off (`r.zones("off")`); looks every `LOOK_S` until Control state has been `idle`
-       for `SETTLE_S`, or `hold + 120` s pass.
+       for `SETTLE_S` (V11's, reused), or `hold + 120` s pass.
     4. Its verdict, a pure `call_end_verdict(looks, hold) -> list[str]`, raising `NotRun` where it
        cannot judge: no quiet look before `bound - hold - HOLD_END_S - LOOK_S` (the bound would
        end the hold first: no difference from today); heat stopped flowing before `E` (I26.1 ended
@@ -376,8 +469,8 @@ from this plan; W47.4 and W47.5 likewise.
        cancelled; up to 12.0.0 VT would not switch on at the end either).
     5. Put back: every room `heat` at its setpoint (`r.zones()`), VT's threshold as it was, its
        delay 0, control off. Registered with the others (`:1302`).
-  - `paths.py`: R19's docstring says it awaits fresh delays and judges quiet runs.
-- **W47.5 — J4's tests** (test writer), below.
+- **W47.5a — J4's tests of W47.4a** (test writer), below.
+- **W47.5b — J4's tests of V12** (test writer), below, once W47.4b is built.
 - **W47.6 — the critique** (code critic), its fixes.
 - **W47.7 — the documents** (docs writer, docs critic), below.
 - **W47.8 — the small local tests once, then one pull request into `qas`** (main session):
@@ -420,19 +513,25 @@ same steps give without W47.
 - A circuit run by other automation asking during the quiet hold: `vt_off_held`, heating on; past
   the hold, `circuit_asks`, heating still on, and no `vt_off_held` coming back at the next steps
   (`quiet_since` kept, R2).
-- `rooms_quiet`: every zone known and none calling; a zone in "off" (known, S-34); a zone in its
-  grace whose last answer did not call — quiet.
+- `rooms_quiet`: every zone known and none calling; a zone in "off" (known, S-34) — quiet.
+- **Short TPI pulses under VT 12.1's cancel** (W47-D1): three rooms on a 300-s cycle, 100 s
+  apart, each with a pulse of 40 s; VT's count of 1, its delay 180 s, VT's helper off all along
+  (no call lasts 180 s), a fresh announcement at each pulse's start; the burner burning. Under
+  (a), with the hold in force 30 s: heating ends 30 s into the first gap (60 s long) and is not
+  held again; with 120 s: heating on all along, the reasons `activation_delay_held` in the pulses
+  and `vt_off_held` in the gaps. Under (b): heating on all along, as today. The test is written for
+  the option the owner picks.
 
 **Negative, at every input of the rule:**
 
 - **The zones** — not quiet, the hold through the delay as today: one zone unknown (stale, not
-  started, away past its grace); a zone in its grace whose last answer called; one of two zones
-  calling; no zone configured (decision 3's "off", as today); the recognition period running with
-  every zone quiet.
+  started, away past its grace); a zone in its grace, whatever its last answer (R1); one of two
+  zones calling; no zone configured (decision 3's "off", as today); the recognition period running
+  with every zone quiet.
 - **A zone's call**, each read by `zone_wants_heat` as today: `device_active` `False` with a valve
-  at 0.6 — quiet (W47-D1 (a), the power-criterion case, written down); `device_active` `None` with
-  a duty of 0.01 — calling; a mode that may not heat with `device_active` `True` — quiet; "auto"
-  with its action `None` and its valve 0 — quiet.
+  at 0.6 — quiet under (a), the power-criterion case written down (not quiet under (b));
+  `device_active` `None` with a duty of 0.01 — calling; a mode that may not heat with
+  `device_active` `True` — quiet; "auto" with its action `None` and its valve 0 — quiet.
 - **VT's wait**: not announced (`vt_delay` false) with the rooms quiet — the hold of "off" from
   `off_since`, as today; VT's delay `None`, 0, negative, NaN, infinite, a truth value — nothing
   held through it, W47 does not apply; the plugin's wait lapsing (`vt_delay` false) during the
@@ -441,8 +540,10 @@ same steps give without W47.
 - **The hold in force**: 0 — off at the quiet step; exactly its end (`now - quiet_since ==
   hold`) — off; 180 — held to 179 s; above 180 — 180 s; NaN, infinity, a truth value, a string —
   120 s; negative — 0.
-- **The bound** (W47-D2): the rooms quiet 10 s before the bound with a hold of 120 s — off at the
-  bound, not later; quiet exactly at the bound — as today.
+- **The bound** (W47-D2): the rooms quiet 10 s before the bound with a hold of 120 s, and
+  `off_since` set so that the hold of "off" from it is over by then — off at the bound; the same
+  with `off_since` set so that the hold of "off" from it still runs past the bound — held to its
+  end, exactly as without W47; quiet exactly at the bound — as today.
 - **The clock set back** during a quiet run: counted from that step; never longer than the hold
   in force after it.
 - **What ends a hold**, each during a quiet hold with no `vt_off_held` and no heating "on"
@@ -450,17 +551,23 @@ same steps give without W47.
   boiler's fault; control off; a stale link; the flame going out; hot water starting. VT's "on" —
   `demand` at once. The flame not known — held by time.
 - **Never longer than today** (R7), a seeded sweep as W46's (`test_controller_vt_off_held.py:
-  715-790`) with quiet zones added: VT's helper on, off, unknown; its wait announced, moved,
-  lapsing; the rooms calling, quiet, unknown, in their grace; the flame, hot water, any hold in
-  force; control off, a fault, "Stopped". At each step: heating on with VT's helper off and the
-  rooms quiet during a wait only while `now - quiet_since` is under the hold in force and the
-  bound; `activation_delay_held` never with the rooms quiet; `vt_off_held` never in `IDLE`; and,
-  running the same steps with every zone calling, a step that heats with quiet zones heats with
-  calling zones too.
+  715-790`), at two levels:
+  - `follow_vt`, from the same state and inputs: VT's helper on, off, unknown; its wait
+    announced, moved, lapsing; any `vt_quiet_since`, `vt_off_since`, `vt_wait_since`; the flame,
+    hot water, any hold in force; `stopped`. With `quiet=True`, `heat` is `True` only where it is
+    with `quiet=False`; `through_delay` is never `True` with `quiet=True`. ("Every zone calling"
+    is no baseline at `decide`'s level: calling zones change the count, the I28 claims and the
+    curve.)
+  - `decide`, with quiet, calling, unknown and graced zones mixed in: heating on with VT's helper
+    off and the rooms quiet during a wait only while `now - quiet_since` is under the hold in
+    force and the bound, or where the hold of "off" from `off_since` still runs after the bound;
+    `activation_delay_held` never with the rooms quiet; `vt_off_held` never in `IDLE`.
 - **A restart during a quiet hold**: a new `ControlState` — no hold, as today.
-- `tests/core/test_journal.py`: a chain `activation_delay_held` → `vt_off_held` →
-  `activation_delay_held` gives two `delay_hold` entries; a quiet hold that ends gives one
-  `call_off` with `no_demand`; no entry of a new kind.
+- `tests/core/test_journal.py` (W47-D3): a chain `activation_delay_held` → `vt_off_held` →
+  `activation_delay_held` gives one `delay_hold` entry; `activation_delay_held` after a look with
+  `demand` gives a new one (today's gap at a cycle's boundary); after a look with neither reason
+  (heating off) a new one; a stored journal state without the new field reads as "not written";
+  a quiet hold that ends gives one `call_off` with `no_demand`; no entry of a new kind.
 - Existing tests: none changes its outcome (fact 18); one that does changes, naming W47.
 
 ### The Home Assistant layer (`tests/integration/test_control.py`, beside `:1437-1477`)
@@ -472,9 +579,10 @@ Water and relay, the stand-in VT's delay 120 s, the burner burning:
   force, "off" written once (the gateway's CH, the relay), Control state `idle` with `no_demand`
   and `activation_delay`, the Heat call off with `call_reason` `activation_delay`, **Gives no
   heat** off; the journal one `delay_hold`, one `call_off`.
-- The room calling again within the hold, with VT's fresh event: no "off" written, the journal two
-  `delay_hold`.
-- Negative: the room `unavailable` during the wait — held as today; the room's state switching
+- The room calling again within the hold, with VT's fresh event: no "off" written, the journal one
+  `delay_hold` (W47-D3).
+- Negative: the room `unavailable` during the wait, and within its grace after — held as today
+  (R1); the room's state switching
   between calling and quiet at every step (mixed-up) — never an "off" written before a quiet run
   has lasted the hold in force; VT's helper becoming `unavailable` during the quiet hold — off at
   once with `vt_decision_unknown`.
@@ -491,10 +599,14 @@ Water and relay, the stand-in VT's delay 120 s, the burner burning:
 
 ### J4's runner
 
+W47.5a (`delay_hold`, `judge_held`, the wait) and W47.5b (V12) are split as W47.4a and W47.4b.
+
 - `tests/test_j4_scenarios.py` (pure functions and fakes):
   - `quiet`: count `0`, `"0"`, `0.0` with an empty `unknown` and VT's helper off — quiet; count
-    `1`, `"unavailable"`, `None`, `True`, NaN; `unknown` `None`, a string, a list with a room; VT's
-    helper `on` or `unavailable` — not quiet.
+    `1`, `"unknown"`, `"unavailable"`, `"x"`, `None`, `True`, NaN; `unknown` `None`, a string, a
+    list with a room; VT's helper `on` or `unavailable` — not quiet.
+  - `delay_look`'s `activation_at`: an ISO string with its time zone — that moment; one without a
+    time zone, one that cannot be parsed, `None`, a number — none, and the wait runs as today.
   - `judge_held` with quiet runs, rule by rule: a short run held with `vt_off_held` passes; a short
     run with `activation_delay_held` after `SETTLE_S` fails; a long run ended in time passes; a
     long run held to the bound fails ("heating off after the rooms' call ended"); an "off" sent
@@ -505,11 +617,12 @@ Water and relay, the stand-in VT's delay 120 s, the burner burning:
   - `delay_hold`'s wait: a fresh `activation_at` 20 s past `DELAY_S + 120` — awaited, a pass (the
     J4 failure of efc68e8c); fresh delays past `ON_WAIT_MAX_S` — fails, naming them; `activation_at`
     not shown (an older plugin, the fakes as today) — the wait as today.
-  - `call_end_verdict`: each `NotRun` (no quiet look in time; heat stopped first; the hold under
-    30 s) and each failure; an empty list of looks is `NotRun`.
+  - `call_end_verdict` (W47.5b): each `NotRun` (no quiet look in time; heat stopped first; the
+    hold under 30 s) and each failure; an empty list of looks is `NotRun`.
   - `DelayHA` shows `demand_count`, `unknown_zones` and `activation_at`; the existing V6 and R19
     tests pass with and without them.
-  - `tests/test_j4_config.py`: `run.SCENARIOS["V12"] is vt_boiler.V12`, its role the gateway.
+  - `tests/test_j4_config.py` (W47.5b): `run.SCENARIOS["V12"] is vt_boiler.V12`, its role the
+    gateway.
 - `tests/integration/test_j4_hold.py` (the bench):
   - The bench's plugin learns W47 (`ends_on_quiet`, on by default; off: the plugin before W47),
     a room's mode `off` stops its call, and Control state shows `demand_count`, `unknown_zones`
@@ -519,9 +632,9 @@ Water and relay, the stand-in VT's delay 120 s, the burner burning:
     running on (up to 12.0.0); with a quiet run past the hold — heating ends in time. They fail on
     the plugin before W47 where a quiet run outlasts the hold, and on a plugin that stops at the
     quiet moment itself.
-  - V12 passes on the bench since W47; fails on the plugin before W47 (held to the bound) and on
-    one that ignores the hold; `NotRun` with a hold under 30 s, where the flame goes out at once,
-    and where the rooms never go quiet; never a pass where the burner never burns; VT's delay,
+  - V12 (W47.5b) passes on the bench since W47; fails on the plugin before W47 (held to the
+    bound) and on one that ignores the hold; `NotRun` with a hold under 30 s, where the flame goes
+    out at once, and where the rooms never go quiet; never a pass where the burner never burns; VT's delay,
     threshold and rooms put back after a failure.
   - V7, V8, V9, V11 still pass (their code does not change).
 
@@ -545,15 +658,31 @@ Water and relay, the stand-in VT's delay 120 s, the burner burning:
 
 ## The documents (English and Polish alike)
 
+Written for W47-D1 (a); under (b) the power-criterion and advice points fall away and "no room
+calls" means no duty either.
+
 - **User guide**, 4.6 "VT's activation delay" (`user-guide.md:931-960`), under **If the burner is
-  already burning**: once every room stops calling during VT's wait, the hold through the delay
-  ends; heating goes on only for the hold of VT's "off" (4.3), shown as `vt_off_held`, and stops
-  if no room calls again. If a room calls again within it, VT starts a fresh delay (VT 12.1 and
-  later) and the hold through it goes on. With VT's power threshold set, a TPI room counts as not
-  calling in the off part of its cycle: the plugin may then stop the burner while VT still waits,
-  and VT starts it again at its delay's end. 4.3 **The hold** (`:467-486`): the sentence on the
-  rooms calling again within the hold links 4.6's new point. 4.7 **VT's delay at a restart**
-  (`:971-976`): the same end applies once the recognition period is over.
+  already burning**:
+  - once every room stops calling during VT's wait (and every room is known), the hold through the
+    delay ends; heating goes on only for the hold of VT's "off" (4.3), shown as `vt_off_held`, and
+    stops if no room calls again. If a room calls again within it, VT starts a fresh delay (VT 12.1
+    and later) and the hold through it goes on.
+  - **Advice**: keep VT's activation delay about as long as the valves take to open, and shorter
+    than the rooms' shortest on-time. Since VT 12.1, VT cancels its delay as each short call ends,
+    so a call shorter than the delay never starts the boiler; once the plugin no longer holds
+    through the gaps, those rooms get no heat from such calls.
+  - With VT's **power** threshold set, a TPI room counts as not calling in the off part of its
+    cycle: the plugin may stop the burner while VT still waits, and VT starts it again at its
+    delay's end — one stop and one start more. Then, too, the reason `vt_off_held`, "VT's central
+    boiler stopped asking for heat" (`translations/en.json:1727`), is not literally true: VT still
+    waits. The guide says so where it explains the reason (4.3 **The hold**, `:478-483`).
+  - 4.3 **The hold** (`:467-486`): the sentence on the rooms calling again within the hold links
+    4.6's new point. 4.7 **VT's delay at a restart** (`:971-976`): the same end applies once the
+    recognition period is over.
+- **Scope** §3, principle 12 (`scope.md:112-125`, and its Polish twin, `docs/pl/specification/
+  scope.md:114`): "where the plugin heats as VT starts to wait its activation delay, once that wait
+  is over" gains "or once every room has stopped calling meanwhile, after the hold of VT's 'off'
+  (W47)".
 - **Scope** §7 (`scope.md:986-1000`): the I23 paragraph gains W47's end of the hold, with the
   owner's decision of 2026-12-22.
 - **Technical description**, the controller (`technical.md:407-425`): the quiet moment ends the
@@ -563,6 +692,7 @@ Water and relay, the stand-in VT's delay 120 s, the burner burning:
   scenarios that read the hold in force (`:759-760`).
 - **`literature.md`**: GASTEC (2009) p. 79's row (under "Stops, breaks and the journal") adds the
   sentence of fact 24 for W47-D1 and W47-D2; Vocke (2018)'s row (`:422`) adds W47-D5.
+- The scope's and the guide's Polish twins (`docs/pl/…`) change with them, same headings.
 - **Diagnostics**: no document changes (fact 17).
 - **The board** and **`plan-0.3.md`**: W47.0; on to "Done — Next release" once built.
 - **The changelog**, `[Unreleased]`, **Fixed** (W47-D4):
@@ -590,6 +720,8 @@ Water and relay, the stand-in VT's delay 120 s, the burner burning:
   residual case).
 - The hold of VT's "off" outside VT's wait, its length and its learning (I26.2): unchanged. Its
   samples are VT's helper going off; a quiet moment during a wait is none.
-- A journal entry of its own for the quiet moment (W47-D3), a new reason, a new attribute.
+- A journal entry of its own for the quiet moment (W47-D3), a new reason (R6: also under VT's
+  power criterion, where `vt_off_held`'s text is not literally true — the guide says so), a new
+  attribute.
 - The burner statistics' cost of the holds (W7, 0.4).
 - Old journal entries and history.
