@@ -256,7 +256,7 @@ describe("a lane's bar with no least width in px (the Journal's spans)", () => {
   it("is the style it was: left and width, or right and width, in %", () => {
     const [from, to] = DAY;
     expect(barStyle(43200, 43201, from, to)).toBe("left: 50.000%; width: 0.250%");
-    expect(barStyle(0, 60, from, to)).toBe("left: 0.000%; width: 0.069%");
+    expect(barStyle(0, 60, from, to)).toBe("left: 0.000%; width: 0.250%");
     expect(barStyle(43200, 64800, from, to)).toBe("left: 50.000%; width: 25.000%");
     expect(barStyle(86399, 86400, from, to)).toBe("right: 0%; width: 0.250%");
     expect(barStyle(-100, 90000, from, to)).toBe("right: 0%; width: 100.000%");
