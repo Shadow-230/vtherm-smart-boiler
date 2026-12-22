@@ -16,8 +16,8 @@ The owner answered W51-Q1 to W51-Q5 on 2026-12-22 ("Decisions for the owner", âœ
 is closed unbuilt), once W52 is merged, and on W52's run-time record, so that the two halves are
 checked in every run and not by a test of the workflow's shape alone. Before W51.1 this plan
 gets a short addition that says what that changes in the steps, written by the planner and
-challenged by the plan critic once W52's code exists. Then the steps in order, from W51.1. The pull request into `qas` opens in W51.5 and is merged
-only after W51.6.
+challenged by the plan critic once W52's code exists. Then the steps in order, from W51.1. The
+pull request into `qas` opens in W51.5 and is merged only after W51.6.
 
 ## Where this comes from
 
