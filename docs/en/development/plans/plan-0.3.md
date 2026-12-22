@@ -103,8 +103,8 @@ the water temperature after them).
 - **0.3 — the boiler's own data** (reads and shows only; aim: every signal the boiler gives shown
   and judged, the plugin's start count agreeing with the boiler's own): W24, W26, W25, W27, W28,
   W29 (group F); proposed: W21's first part (the warning before VT's safety mode), W23 (the demand
-  now against VT's thresholds, after its open decision); the OTGW asking itself for IDs 113 and 114 last, once the gateway's
-  priority-message command is checked in its documentation.
+  now against VT's thresholds, after its open decision); the OTGW asking itself for IDs 113 and
+  114 last, once the gateway's priority-message command is checked in its documentation.
 - **0.4 — where the starts come from** (observes only; aim: every start and burner minute of a day
   with its cause, and what anti-cycling would have saved counted): W10, W7, and the "would have"
   counts of W2, W5 and W8 — W5's from the starts where the burner lit again while VT kept calling
