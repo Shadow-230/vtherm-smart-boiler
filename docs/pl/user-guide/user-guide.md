@@ -1408,14 +1408,22 @@ ustawieniach, jak każda inna encja, którą wskazują ustawienia.
 Jeden przypadek nie jest ponawiany: zawór, którym wtyczka już nie steruje, a jego oddanie się
 nie udało albo nie zostało zrobione. Odeszły z ustawień jego obieg, jego encja albo
 sterowanie, albo wtyczkę usunięto, wyłączono lub nie udało się jej uruchomić na stałe. Wtyczka
-nie ma już do niego dostępu, więc mówi o tym jednym zgłoszeniem w Naprawach dla tej encji (niżej), i nic tam już nie zapisuje. Zgłoszenie zostaje, aż je potwierdzisz. Po restarcie wtyczka zgłasza je ponownie tylko tam, gdzie je utracono, na przykład przez zanik prądu, zanim Home Assistant je zapisał.
+nie ma już do niego dostępu, więc mówi o tym jednym zgłoszeniem w Naprawach dla tej encji
+(niżej), i nic tam już nie zapisuje. Zgłoszenie zostaje, aż je potwierdzisz. Po restarcie
+wtyczka zgłasza je ponownie tylko tam, gdzie je utracono, na przykład przez zanik prądu, zanim
+Home Assistant je zapisał.
 
 Sterownik zostaje wtedy na
 ostatniej temperaturze, jaką mu dała wtyczka, a zawór prowadzony położeniem może zostać
 częściowo otwarty, bez niczego, co go reguluje. Ustaw go ręcznie, jak mówi zgłoszenie.
-Zgłoszenie znika, gdy je potwierdzisz albo gdy późniejsze uruchomienie przejmie zawór z powrotem. Nie ma go, gdy tę encję
+Zgłoszenie znika, gdy je potwierdzisz albo gdy późniejsze uruchomienie przejmie zawór z
+powrotem. Nie ma go, gdy tę encję
 steruje teraz inny obieg przy włączonym sterowaniu. Z dwóch encji napędu obiegu liczy się tylko ta,
 której używa jego napęd.
+
+Potwierdź zgłoszenie, gdy już ustawisz zawór. Do tego czasu wtyczka pamięta temperaturę, jaką
+sterownik miał przed sterowaniem. Jeśli obieg później przejmie ten zawór, tę temperaturę
+odda, gdy sterowanie się skończy, nigdy wyższą niż najwyższa temperatura wody obiegu.
 
 **Co widzisz.** **Stan sterowania** wymienia każdy taki obieg w atrybucie `mixing_circuits`:
 
@@ -3039,7 +3047,7 @@ Zgłoszenia w Naprawach dotyczące sterowania:
 | Woda kotła za niska dla zaworu mieszającego | ostrzeżenie, osobne dla każdego obiegu za zaworem mieszającym prowadzonym przez wtyczkę: jego najwyższa temperatura wody plus 5 °C, których potrzebuje zawór, jest wyższa niż najwyższa temperatura wody kotła albo obiegu prosto z kotła. W najzimniejsze dni temu obiegowi może zabraknąć. Podnieś to maksimum, jeśli instalacja na to pozwala, albo obniż maksimum obiegu mieszanego. Jest sprawdzane przy każdym starcie wtyczki, także po zapisie ustawień, i znika przy jej zatrzymaniu |
 | Sterownik zaworu mieszającego nie zejdzie dość nisko | ostrzeżenie, osobne dla każdego obiegu za zaworem mieszającym prowadzonym przez wtyczkę, którego sterownik ma najniższą temperaturę powyżej najwyższej temperatury wody obiegu. Pojawia się po minucie przy włączonym sterowaniu. Wtyczka nie może więc ustawić tam temperatury obiegu ani zamknąć przez niego zaworu; najwyżej prosi o najniższą wartość sterownika. Gdy woda zmieszana zrobi się za gorąca albo zniknie jej czujnik, a sterownik chce więcej niż ta najwyższa wartość, woda kotła jest zamiast tego trzymana na tej najwyższej wartości, więc grzejniki na tym samym kotle też dostają chłodniejszą wodę. Popraw zakres sterownika, by przyjmował wartości poniżej najwyższej temperatury wody, i sprawdź, na jaką temperaturę jest ustawiony. Znika samo |
 | Ustaw sterownik zaworu mieszającego ręcznie | sterownik zaworu mieszającego, który wtyczka trzymała, a jego oddanie się nie udało albo nie zostało zrobione, i wtyczka już nim nie steruje. Wtyczka nic tam teraz nie zapisuje. Ustaw sterownik na temperaturę ze zgłoszenia albo na inną, odpowiednią dla jego obiegu. Podana temperatura to ta sprzed sterowania, nigdy wyższa niż najwyższa temperatura wody obiegu. Gdy nie jest znana, na przykład dla zaworu trzymanego przez wcześniejszą wersję, zgłoszenie prosi o temperaturę odpowiednią dla obiegu, nigdy wyższą niż najwyższa, jaką mogą dostać podłoga albo grzejniki. Jest jedno zgłoszenie na zawór i zostaje, aż je potwierdzisz. Po restarcie wraca tylko wtedy, gdy je utracono, na przykład przez zanik prądu, zanim Home Assistant je zapisał. Znika też samo, gdy obieg przejmie zawór z powrotem |
-| Zamknij zawór mieszający ręcznie | to samo dla zaworu prowadzonego położeniem: może zostać częściowo otwarty, bez niczego, co go reguluje, a obieg za nim, na przykład podłoga, może dostać za gorącą wodę; chroni go tylko jego własny ogranicznik temperatury. Zamknij go ręcznie albo oddaj pod własny sterownik, potem potwierdź w zgłoszeniu |
+| Zamknij zawór mieszający ręcznie | to samo dla zaworu prowadzonego położeniem: może zostać częściowo otwarty, bez niczego, co go reguluje, a obieg za nim, na przykład podłoga, może dostać za gorącą wodę; chroni go tylko jego własny ogranicznik temperatury. Zamknij go ręcznie albo oddaj pod własny sterownik, potem potwierdź w zgłoszeniu. Jest jedno zgłoszenie na zawór i zostaje, aż je potwierdzisz. Po restarcie wraca tylko wtedy, gdy je utracono, na przykład przez zanik prądu, zanim Home Assistant je zapisał |
 
 **Nie udało się jeszcze oddać kotła**, w całości:
 

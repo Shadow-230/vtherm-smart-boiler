@@ -1046,9 +1046,16 @@ store, which holds the monitor's small data and day summaries.
   temperature told is `found` capped at it (`core.mixing.told_temperature`, both finite and the
   maximum within 20 to 90 °C), else not known. The record stays in both stores until its notice
   goes: a listener on `repairs_issue_registry_updated` (action `remove`, the plugin's domain,
-  `mixing_left_<entity>`) drops every record of the confirmed entity and saves both stores; the
-  plugin's own clearing of the notice does the same. Each setup tells the left records again, so
-  a notice lost before Home Assistant's delayed save returns, an ignored one stays ignored. The same where the settings cannot be read: the record
+  `mixing_left_<entity>`) drops every record of the confirmed entity and saves both stores.
+  Each setup tells the left records again (`_tell_left_valves`), so a notice lost before Home
+  Assistant's delayed save returns, an ignored one stays ignored. There a hold whose circuit
+  takes it back stays in the state for the unit, and its notice is cleared
+  (`_forget_left_valve`). A hold whose entity control now drives otherwise (another circuit or
+  another drive kind) leaves the state, is only logged (`_log_taken_valve`), and has its notice
+  cleared. Both are saved at once (`_async_save_told_valves`). The listener is registered after
+  that, so it acts only on the user's confirmation. A running unit's own copy is changed through
+  `ControlUnit.forget_left_valve` → `MixingDrives.forget_left`; a hold a drive holds now keeps
+  its record. The same where the settings cannot be read: the record
   stays, so the valve is told again at each start until they can be read. The same when the
   entry is removed, or disabled, or its setup fails for good (not one Home Assistant retries by
   itself) while a valve is held (`_tell_held_valves`; the issue outlives the entry, the record

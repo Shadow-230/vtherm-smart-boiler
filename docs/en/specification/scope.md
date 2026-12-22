@@ -1397,7 +1397,8 @@ the thermostat-like mode's values (later) and a relay:
   write-rate guard — and its value (e.g. `CS=0`) is not bound by the hard limits beyond §5's. A
   pending hand-back is stored, shown and retried every minute until it is confirmed (§5 for a
   target another controller takes; a mixing valve the plugin no longer drives is told with
-  one repair issue, kept until confirmed, and not retried), and it outlives restarts and option changes: a change that
+  one repair issue, kept until confirmed, and not retried), and it outlives restarts and
+  option changes: a change that
   would drop it is refused, or a unit that only hands back keeps retrying, with a repair issue. A
   setup that fails sends an owed hand-back first, and reports it by a persistent issue if it is
   still owed when setup gives up. Where a hand-back stops heating — by the options that can be
