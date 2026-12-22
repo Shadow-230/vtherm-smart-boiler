@@ -401,11 +401,11 @@ jobs:
   # rulesets require "Tests – full set", below, which needs both). Each fails first unless the
   # selection ran through and, with run, the parts, the page and the browser all succeeded: the
   # parts' files alone never pass it, as a file can outlive a failed attempt. Then, by the files
-  # of its version's parts: all tested, their records adding up to every test once — every module
-  # at least 95 % with branches over them all, the config and options flows 100 % (P-35); all
-  # confirmed — passed, where each names the
-  # accepted marker's run and this version's packages, the floors having been checked by that
-  # run; some of each — failed: packages changed during the run, re-run all jobs.
+  # of its version's parts: all tested, their records adding up to every test once — every
+  # module at least 95 % with branches over them all, the config and options flows 100 % (P-35);
+  # all confirmed — passed, where each names the accepted marker's run and this version's
+  # packages, the floors having been checked by that run; some of each — failed: packages
+  # changed during the run, re-run all jobs.
   tests:
     name: ${{ matrix.label }}
     needs: [select, parts, page, browser]
@@ -537,10 +537,11 @@ jobs:
 
   # The marker a later run on this exact tree confirms by: written only where every Python
   # job tested and passed in this run — none confirmed —, each version's parts installed the
-  # same packages and their records add up, and every job above succeeded. It carries each version's packages and
-  # the evidence date: this run's where the page's jobs tested too, the accepted marker's where
-  # they confirmed on it, so 7 days never begin anew for what was only confirmed. No marker is
-  # a cost, never a failure: the summary says why. Nothing here waits for the early warnings.
+  # same packages and their records add up, and every job above succeeded. It carries each
+  # version's packages and the evidence date: this run's where the page's jobs tested too, the
+  # accepted marker's where they confirmed on it, so 7 days never begin anew for what was only
+  # confirmed. No marker is a cost, never a failure: the summary says why. Nothing here waits
+  # for the early warnings.
   marker:
     name: Full set passed
     needs: [select, parts, page, browser, tests, full-set]
