@@ -9,7 +9,8 @@ VT's rule, as VT 10.6.5 judges it (verified in its source, ``vendor/``):
 - A threshold of 0 is off: it never lets anything call (514, 523).
 - Both thresholds are VT's own ``number`` entities; VT reads each with ``int()`` (491, 508), so a
   power threshold in kW loses its decimals; it is turned into watts by its unit — only kW is
-  converted (``const.py`` 678-687).
+  converted (``const.py`` 678-687). VT 13 keeps the power threshold's fraction (``float()``, VT
+  13.0.0 ``feature_central_boiler_manager.py`` 531-534); the device threshold is still ``int()``.
 - The count is each counted thermostat's devices that are active now (``sensor.py`` 921-934,
   ``base_thermostat.py`` 1213-1219): a switch while on, a valve open beyond its minimum, a
   climate while it heats. VT spreads a switch zone's devices over its cycle, each starting a

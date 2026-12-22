@@ -80,7 +80,9 @@ the water temperature after them).
   the rooms stop calling, a fault the owner saw on the page on 2026-12-21. The owner asked for W45
   and named no release: it stands with the next release until the owner says otherwise. W46
   (group I, 2026-12-22) stands with it the same way: the reason Control state gives while VT's
-  "off" is held, found by J4. The owner
+  "off" is held, found by J4. So does the move of the tests to VT 13.0.0 and the VTherm
+  Dashboard 0.5.2, with the power threshold read as the running VT reads it (the owner's "tak" of
+  2026-12-22; no plan of its own, its row on the board). The owner
   gave this release no number. The rule of 0.3 and 0.4, "read and count only, nothing changes what
   is written to a boiler", holds for their own items: these fixes are the next release's, whatever
   its number. The plans are ready (the owner asked for them on 2026-12-21). Their open decisions

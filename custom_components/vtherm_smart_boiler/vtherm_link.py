@@ -121,9 +121,13 @@ HELPER_OFF = frozenset({("input_boolean", "turn_off"), ("homeassistant", "turn_o
 VT_OLDEST = "10.6.4"
 VT_OLDEST_SHOWN = "10.6.5"
 # The VT version the plugin is tested with: the newest release (the owner's rule of 2026-12-07;
-# 12.0.0 until 2026-12-15, 10.6.5 until 2026-12-07, 10.5.1 until 2026-11-25). The oldest supported
-# stays 10.6.5 (the owner, 2026-12-07).
-VT_TESTED = "12.1.1"
+# 12.1.1 until 2026-12-22, 12.0.0 until 2026-12-15, 10.6.5 until 2026-12-07, 10.5.1 until
+# 2026-11-25). The oldest supported stays 10.6.5 (the owner, 2026-12-07).
+VT_TESTED = "13.0.0"
+# From this major version VT keeps the fractional part of its power threshold (VT 13.0.0
+# ``feature_central_boiler_manager.py`` 531–534: ``float(...)``); older VT truncates it with
+# ``int()`` (12.1.1).
+VT_POWER_DECIMALS_FROM = 13
 HVAC_OFF_REASON = "hvac_off_reason"  # a member ``vtherm_api`` declares (0.9.0 ``interfaces.py``)
 WINDOW_DETECTION = "hvac_off_window_detection"  # VT holds the zone off for a window (``const.py``)
 # VT holds the zone off by its central mode — "Stopped", or one it cannot follow — and clears the
@@ -441,10 +445,24 @@ def power_in_watts(value: object, unit: object) -> float | None:
     return number * 1000.0 if unit in _KILOWATT else number
 
 
-def _threshold(hass: HomeAssistant, entity_id: str | None) -> tuple[int, object] | None:
-    """A threshold entity's value as VT reads it — ``int()`` of it (VT 10.6.5
-    ``feature_central_boiler_manager.py`` 491, 508) — with its unit; ``None`` where none is
-    picked, or its state is no number (unavailable, unknown, gone)."""
+def _vt_keeps_power_decimals(version: str | None) -> bool:
+    """Whether VT of this version keeps the fractional part of its power threshold: from its
+    major version 13 (VT 13.0.0 ``feature_central_boiler_manager.py`` 531–534). A version not
+    known, or not readable as one, is read as the tested VT reads it: kept. A pre-release of
+    major 13 counts as 13."""
+    if not version:
+        return True
+    try:
+        major = AwesomeVersion(version).major
+        return True if major is None else int(major) >= VT_POWER_DECIMALS_FROM
+    except Exception:  # a version of another form: not known
+        return True
+
+
+def _threshold(hass: HomeAssistant, entity_id: str | None) -> tuple[float, object] | None:
+    """A threshold entity's value as the number entity holds it — finite and not below 0 — with
+    its unit; ``None`` where none is picked, or its state is no number (unavailable, unknown,
+    gone). ``read_vt_thresholds`` turns it into what the running VT reads."""
     if not entity_id:
         return None
     state = hass.states.get(entity_id)
@@ -456,7 +474,7 @@ def _threshold(hass: HomeAssistant, entity_id: str | None) -> tuple[int, object]
         return None
     if not math.isfinite(value) or value < 0:
         return None
-    return int(value), state.attributes.get("unit_of_measurement")
+    return value, state.attributes.get("unit_of_measurement")
 
 
 def read_vt_thresholds(
@@ -464,13 +482,19 @@ def read_vt_thresholds(
 ) -> VtThresholds:
     """I16.3: VT's two thresholds from the number entities the user picked (I14.12) — the
     owner's exception of 2026-12-01, for the analyses and the advice only, never for control.
-    Each as VT judges it: the device count; the power in watts, from VT's ``int()`` of the
-    value in its unit. ``None`` where not picked or not readable now."""
+    Each as the running VT judges it: the device count, from VT's ``int()`` of the value
+    (VT 13.0.0 ``feature_central_boiler_manager.py`` 509–516, the same in 10.6.5); the
+    power in watts, from the value in its unit — with its fractional part from VT 13 (or where
+    VT's version is not known), VT's ``int()`` of it before. ``None`` where not picked or not
+    readable now."""
     devices = _threshold(hass, devices_entity)
     power = _threshold(hass, power_entity)
+    keep = _vt_keeps_power_decimals(vt_version(hass))
     return VtThresholds(
-        devices=None if devices is None else devices[0],
-        power_w=None if power is None else power_in_watts(*power),
+        devices=None if devices is None else int(devices[0]),
+        power_w=None
+        if power is None
+        else power_in_watts(power[0] if keep else int(power[0]), power[1]),
     )
 
 

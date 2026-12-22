@@ -45,7 +45,7 @@ integracji. Budowę wtyczki opisuje [dokumentacja techniczna](../technical/techn
 
 ## 1. Wymagania
 
-- **Home Assistant 2026.11.0 lub nowszy** — wymaga go najnowszy Versatile Thermostat (12.1.1), a
+- **Home Assistant 2026.11.0 lub nowszy** — wymaga go najnowszy Versatile Thermostat (13.0.0), a
   wtyczka jest na nim testowana.
 - **Versatile Thermostat 10.6.5 lub nowszy**, z termostatami (wtyczka nazywa je strefami albo
   pokojami) ustawionymi dla pomieszczeń ogrzewanych przez ten kocioł i z zaznaczonym w każdym
@@ -478,6 +478,10 @@ przy własnym sterowaniu albo przy swoim termostacie.
 - Strona Smart Boiler pokazuje te progi wtedy na kafelku **Progi VT**, gdzie administrator może je
   zmienić.
 - Wtyczka nigdy nie czyta tych progów do swoich decyzji: czyta je tylko do porad i analiz (niżej).
+- Próg mocy czyta tak, jak czyta go VT, którego używasz. Z VT 13 lub nowszym wartość dziesiętna w
+  kW zachowuje ułamek: 1,5 kW to 1500 W, a 0,8 kW to 800 W. Z VT 12 lub starszym VT odcina ułamek:
+  1,5 kW to 1 kW, a 0,8 kW to 0, co wyłącza kryterium mocy w VT.
+  Gdy wtyczka nie potrafi poznać wersji VT, czyta próg tak, jak VT 13, z zachowaniem ułamka.
 
 **Jak wtyczka idzie za pomocnikiem.**
 
@@ -2125,7 +2129,10 @@ VT się konfiguruje i obserwuje, razem z wtyczkami. Tam, gdzie jest zainstalowan
 pokazuje się też w nim. Niczego nie ustawiasz: wtyczka sama znajduje panel. Jeśli zainstalujesz
 panel później, wtyczka dołącza do niego, gdy tylko panel się uruchomi, bez przeładowania wtyczki;
 jeśli panel był otwarty w przeglądarce, odśwież tę stronę przeglądarki. Bez panelu nic się nie
-zmienia. Wtyczka jest zrobiona dla wersji panelu od 0.3.0 do 1.0 (bez 1.0).
+zmienia. Wtyczka jest zrobiona dla wersji panelu od 0.3.0 do 1.0 (bez 1.0). Panel 0.5 jest dla
+VT 13. Z VT 12 lub starszym zostań przy panelu 0.4:
+0.5 pokazuje tam ustawienia VT tylko do odczytu. Własna strona wtyczki i jej ustawienia od tego
+nie zależą.
 
 **Na Overview panelu**, w tej kolejności:
 

@@ -79,8 +79,12 @@ where the setpoint lapses by itself and control stays on.
   thresholds (devices, power) are read from the `number` entities the user picks in **Link with
   Versatile Thermostat** (I14.12), because `vtherm_api` 0.13.1 carries neither them nor a window
   state. They feed the analyses and the advice only (`core/zone_call.py`, `core/starts.py`),
-  never control. A request to VT's author for both in the API was drafted and never sent; if VT's
-  API ever carries them, the exception goes.
+  never control. `read_vt_thresholds` reads each as the running VT judges it: the device count
+  as VT's `int()` of the value; the power threshold in watts from the value in its unit, with its
+  fractional part from VT 13 (and where VT's version is not known), and as VT's `int()` of it
+  before — so 1.5 kW is 1500 W on VT 13 and 1000 W on VT 12, and 0.8 kW is 800 W and 0 (off).
+  A request to VT's author for both in the API was drafted and never sent; if VT's API ever
+  carries them, the exception goes.
 - **A feature manager registered with VT** (`feature_manager.py`, through `vtherm_api`'s
   `register_feature_manager`) is the channel VT hands each thermostat through. It keeps what VT
   tells it — its `refresh_state` and its power hook `async_on_underlying_power` — and publishes
@@ -1250,7 +1254,7 @@ Three layers ([`docs/en/development/plan.md`, "Test environment"](../development
    oldest version supported, `pytest-homeassistant` 2026.11.0 (Home Assistant 2026.11.0; up to
    2026-12-15 its predecessor `pytest-homeassistant-custom-component` 0.13.375, Home Assistant
    2026.10.4). HA runs inside the test process; no instance, no network. Continuous integration
-   (CI) also fetches the newest VT, 12.1.1, by its release commit, so the tests with a real VT run
+   (CI) also fetches the newest VT, 13.0.0, by its release commit, so the tests with a real VT run
    on every change. It fetches the newest SmartPI, 1.1.3, too, only for the test HA's deploy: the
    plugin reads nothing of SmartPI.
 3. **Test HA** — a dedicated container (`devenv/`) running the plugin, VT, SmartPI and the
@@ -1299,10 +1303,10 @@ The browser tests, in `frontend/` after the build, check the layout in that Chro
 two lines, cards side by side are equally tall, the schematic stays within its height. They check
 the checks first, on a page of defects made on purpose. `../scripts/env.sh npm run e2e:page` (T3)
 runs them on the Smart Boiler page's views, on the same sample data. `../scripts/env.sh npm run
-e2e:dashboard` (T2) runs them in the real VTherm Dashboard: its released frontend (0.4.0) on the
+e2e:dashboard` (T2) runs them in the real VTherm Dashboard: its released frontend (0.5.2) on the
 same sample, with a stand-in for Home Assistant (`frontend/e2e/harness/`); it also fails on a part
 the dashboard could not show and on any error in the page. `scripts/env.sh
-scripts/bootstrap_dashboard.sh` puts that release into `.tools/vtherm_dashboard/0.4.0/`, checked
+scripts/bootstrap_dashboard.sh` puts that release into `.tools/vtherm_dashboard/0.5.2/`, checked
 against its published SHA-256. `npm run e2e` runs both. Screenshots go to `.tmp/screenshots/page/`
 and `.tmp/screenshots/dashboard/`. Without Chromium or the dashboard a test says so and is skipped;
 with `E2E_REQUIRED=1`, as in CI, it fails instead. The stand-in cannot draw Home Assistant's own

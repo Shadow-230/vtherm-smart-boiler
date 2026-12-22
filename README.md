@@ -1,6 +1,5 @@
 [Polska wersja](README.pl.md)
 
-[![Status][status-shield]](#status)
 [![Release][release-shield]][releases]
 [![Commit activity on qas][commits-shield]][commits]
 [![License][license-shield]][license]
@@ -50,11 +49,11 @@ signal says so.
 
 | Requirement | Version |
 |---|---|
-| Home Assistant | 2026.11.0 or later — the newest VT (12.1.1) needs it |
-| Versatile Thermostat | 10.6.5 or later (it shows itself as 10.6.4 in Home Assistant); with an older VT the plugin does not control the boiler. The plugin is tested on the newest VT, now 12.1.1, which needs Home Assistant 2026.11.0 and `vtherm_api` 0.14.1 |
+| Home Assistant | 2026.11.0 or later — the newest VT (13.0.0) needs it |
+| Versatile Thermostat | 10.6.5 or later (it shows itself as 10.6.4 in Home Assistant); with an older VT the plugin does not control the boiler. The plugin is tested on the newest VT, now 13.0.0, which needs Home Assistant 2026.11.0 and `vtherm_api` 0.14.1 |
 | `vtherm_api` | 0.9.0 or later, installed with VT and the plugin |
 | SmartPI, Auto-TPI | optional; any VT zone algorithm works; the tests run on SmartPI 1.1.3 |
-| VTherm Dashboard | optional; 0.3.0 or later, before 1.0 (the automated tests run the plugin in 0.4.0) |
+| VTherm Dashboard | optional; 0.3.0 or later, before 1.0 (the automated tests run the plugin in 0.5.2); the dashboard 0.5 is for VT 13, so keep the dashboard 0.4 with VT 12 or older |
 
 Any boiler whose signals Home Assistant shows as entities can be monitored. To control it, the
 plugin writes through the OpenTherm Gateway (Home Assistant's `opentherm_gw` or its firmware over
@@ -281,7 +280,6 @@ including 0.2.3 were released under the Apache License 2.0, and stay under it.
 [guide-removal]: https://github.com/Shadow-230/vtherm-smart-boiler/blob/main/docs/en/user-guide/user-guide.md#removal
 [guide-pl]: https://github.com/Shadow-230/vtherm-smart-boiler/blob/main/docs/pl/user-guide/user-guide.md
 [docs-map]: https://github.com/Shadow-230/vtherm-smart-boiler/blob/main/docs/en/README.md
-[status-shield]: https://img.shields.io/badge/status-first%20release-green.svg?style=for-the-badge
 [release-shield]: https://img.shields.io/github/v/release/Shadow-230/vtherm-smart-boiler?style=for-the-badge
 [commits-shield]: https://img.shields.io/github/commit-activity/m/Shadow-230/vtherm-smart-boiler/qas.svg?style=for-the-badge
 [license-shield]: https://img.shields.io/badge/license-AGPL--3.0-blue.svg?style=for-the-badge
