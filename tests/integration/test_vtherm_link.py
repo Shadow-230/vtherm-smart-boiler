@@ -1295,6 +1295,45 @@ async def test_vt_up_to_12_truncates_the_power_threshold(
     )
 
 
+@pytest.mark.parametrize(
+    ("version", "keeps"),
+    [
+        ("v13.0.0", True),
+        (" 13.0.0", True),
+        ("13", True),
+        ("13.0.0b1", True),
+        ("13.0.0-alpha1", True),
+        ("130.0", True),
+        ("12.99", False),
+        ("v12.1.1", False),
+        ("12.1.1", False),
+        ("10.6.5", False),
+        (None, True),
+        ("", True),
+        ("not a version", True),
+    ],
+)
+def test_the_forms_of_vts_version_and_the_decimals_of_its_power_threshold(
+    version: str | None, keeps: bool
+) -> None:
+    """From VT's major version 13 the power threshold keeps its fraction; a version that is not
+    known, or not readable as one, is read as the tested VT reads it."""
+    assert vtherm_link._vt_keeps_power_decimals(version) is keeps
+
+
+async def test_vt_not_loaded_reads_the_power_threshold_with_its_fraction(
+    hass: HomeAssistant,
+) -> None:
+    """No patch: the real path. With VT not loaded its version is not known, and a decimal kW
+    threshold keeps its fraction (as the tested VT); the device count is still truncated."""
+    assert vtherm_link.vt_version(hass) is None
+    hass.states.async_set("number.vt_devices", "2.9")
+    hass.states.async_set("number.vt_power", "1.5", KW)
+    assert read_vt_thresholds(hass, "number.vt_devices", "number.vt_power") == VtThresholds(
+        2, 1500.0
+    )
+
+
 @pytest.mark.parametrize("version", [None, "", "not a version", "x.y", "latest"])
 async def test_a_vt_version_not_known_is_read_as_vt_13(
     hass: HomeAssistant, monkeypatch: pytest.MonkeyPatch, version: str | None
