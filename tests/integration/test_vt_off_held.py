@@ -70,8 +70,8 @@ async def into_the_hold(rig: Rig, seconds: float = 40) -> None:
 async def test_the_hold_of_vts_off_says_vt_off_held_in_the_users_language(
     rig: Rig, language: str
 ) -> None:
-    """Control state: ``heating``, the reasons with ``vt_off_held`` and not ``demand``, their text in
-    Home Assistant's language; the Heat call on, "Gives no heat" off, no room calling."""
+    """Control state: ``heating``, the reasons with ``vt_off_held`` and not ``demand``, their text
+    in Home Assistant's language; the Heat call on, "Gives no heat" off, no room calling."""
     rig.hass.config.language = language
     await start(rig)
     await into_the_hold(rig)

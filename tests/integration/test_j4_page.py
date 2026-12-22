@@ -576,7 +576,7 @@ def _now_shown(rig: Rig) -> dict[str, Any]:
         "state": control.state,
         "reasons": control.attributes.get("reasons"),
         "unknown_zones": control.attributes.get("unknown_zones"),
-        "call_reason": called.attributes.get("call_reason"),
+        "call_reason": control.attributes.get("call_reason"),  # Control state's
         "called": called.state,
         "count": count.state,
         "calling_zones": count.attributes.get("calling_zones"),
@@ -609,7 +609,8 @@ async def test_now_problems_finds_nothing_wrong_in_the_plugins_three_states(rig:
     assert checks.now_problems("calls", calls) == [], calls
     assert checks.now_problems("held", held) == [], held
     assert checks.now_problems("none", none) == [], none
-    assert held["reasons"] and "vt_off_held" in held["reasons"]
+    assert held["reasons"]
+    assert "vt_off_held" in held["reasons"]
     assert checks.now_problems("held", calls)
     assert checks.now_problems("none", held)
     assert checks.now_problems("calls", none)

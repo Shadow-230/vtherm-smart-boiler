@@ -5,6 +5,9 @@ switches control."""
 
 from __future__ import annotations
 
+# The fixture ``j4`` is imported by name: the test's parameter of that name is the fixture pytest
+# injects, not a redefinition.
+# ruff: noqa: F811
 import importlib.util
 from pathlib import Path
 
