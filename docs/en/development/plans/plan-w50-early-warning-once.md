@@ -353,7 +353,7 @@ and Claude tells the owner once, at the first one (`CLAUDE.md` l.111-117).
   Anything else: it runs.
 - **What the run shows.** The summary of "Newer releases upstream?" says, for each early warning:
   the pinned and newest values (as today); then either "runs", with why where a pass was found but
-  not used, or "passed with these releases in run [N](link), a push to `qas` at `<commit>`, started
+  not used, or "passed with these releases in run N (linked), a push to `qas` at `<commit>`, started
   `<time>` UTC: not run again here until `<time + 24 h>`". On a run by hand, the schedule and a
   pull request into `main`, a pass found is named and "not used here: this run tests in full".
 
