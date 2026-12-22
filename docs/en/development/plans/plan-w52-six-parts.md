@@ -234,6 +234,21 @@ the run failing (fact 6). So:
   after the tests (`check-record`): a wrong K or N, or no test kept, fails that job. They have no
   gathering job, so the sum is not checked there; they gate nothing.
 
+**The forms, pinned for the two writers** (the main session, 2026-12-22; the coder and the test
+writer work side by side and must meet here):
+
+- `python scripts/ci_select.py split --part=K` prints `K/N` and a line end on standard output and
+  exits 0, N being the number of parts in `PARTS` beside `core`. For `core`, an empty value or a
+  part `PARTS` does not hold it prints nothing on standard output and exits with another code.
+- The record is one JSON object in UTF-8, `{"part": "K/N", "collected": <int>, "kept": <int>}`:
+  `collected` the tests the run collected before they were dealt, `kept` those this part runs.
+  pytest writes it to the path given as `--part-record=<file>`, whole or not at all (written
+  beside and moved into place). The tests step names that path `.tmp/record.<group>-<part>.json`,
+  and `gather` and `build_marker` read it under that name in their folder.
+- `python scripts/ci_select.py check-record --part=K --record=<file>` exits 0 where the record is
+  good for part K of `PARTS` and keeps at least one test; else it says why on standard error and
+  exits 1.
+
 ### Jobs side by side
 
 With six parts: a pull request starts 16 test jobs at once and Validate 2: 18, under even the Free
