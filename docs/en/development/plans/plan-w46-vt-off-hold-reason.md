@@ -248,7 +248,7 @@ does now and why — VT no longer asks, the plugin holds — and the length stay
 
 | Key (`entity.sensor.control_state.state_attributes.reasons.state.`) | English | Polish |
 |---|---|---|
-| `vt_off_held` (new) | VT's central boiler stopped asking for heat: heating goes on for the hold of its "off" | Kocioł centralny VT przestał prosić o ciepło: grzanie trwa przez przytrzymanie jego „wyłącz” |
+| `vt_off_held` (new) | VT's central boiler stopped asking for heat: heating goes on for the hold of its "off" | Kocioł centralny VT przestał prosić o ciepło: grzanie trwa jeszcze przez czas przytrzymania jego „wyłącz” |
 
 The code follows `activation_delay_held`; the English begins as `demand` and `no_demand` do, so
 the three read alike. The Polish uses the guide's and the sensor's word for the hold,
