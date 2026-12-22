@@ -356,6 +356,46 @@ changes `scripts/ci_select.py`, so its own run is the whole set (fact 4).
   check goes red: it costs a run and lets nothing through. That first lane run is measured
   (below).
 
+**The forms, pinned for the writers** (the main session, 2026-12-22; the coder, the two test
+writers and the workflow's author work side by side and must meet here):
+
+- `Selection` gains the field `documents` (the lane), read by its name: exactly one of
+  `documents_only` (pictures alone: nothing runs), `documents`, `refused` and `run` is true.
+  `select(event, files, marker_ok, switch)` keeps its arguments. The lane's reason holds the
+  words "the documents' tests, not the full set"; pictures alone keep the reason "documents only".
+- `DOCUMENTS` and `DOCUMENT_TESTS` are tuples of text beside `NO_TEST_READS`;
+  `lane_only(files)` answers true or false as `documents_only(files)` does.
+- `document_tests(root, entries=DOCUMENT_TESTS)` gives the checked list, or `None` where it is
+  bad; `root` is the checkout's folder. The command `python scripts/ci_select.py document-tests`
+  takes no option, reads the current folder as the checkout and the module's `DOCUMENT_TESTS` as
+  it is when called, prints one entry per line and exits 0; on a bad list it prints nothing on
+  standard output, says why on standard error and exits 1.
+- The command `select` prints a line `documents=true` or `documents=false` beside the other three.
+- `gate(selection_result, outputs)` answers `documents_only`, `documents`, `refused`, `run` or
+  `broken`; `outputs` holds the four names `documents_only`, `documents`, `refused`, `run`, and a
+  missing one is `broken`. The command `gate` takes `--documents=` beside `--documents-only=`,
+  `--refused=` and `--run=`, prints `outcome=<answer>` and exits 0 for `documents_only`,
+  `documents` and `run`, 1 for `refused` and `broken`.
+- `verdict(selection_result, outputs, results)` reads the job's result as `results["documents"]`;
+  the command `verdict` takes it as `--documents-result=` and the fourth output as `--documents=`.
+  Where the lane passed its message is "documents only: the documents' tests passed — the full set
+  did not run"; where it did not, the message names "the documents' tests".
+- In `tests.yml`: `select`'s outputs gain `documents: ${{ steps.select.outputs.documents }}`. The
+  job's id is `documents`, its name `Documents' tests – not the full set`, with `needs: select`,
+  `if: needs.select.outputs.documents == 'true'` and `timeout-minutes: 10`. Its steps: the
+  checkout; `uses: ./.github/actions/test-env` with `group: ha`; one step that runs
+  `python scripts/ci_select.py document-tests > .tmp/document-tests.txt`, writes that list into
+  the step's summary, reads it with `mapfile -t tests < .tmp/document-tests.txt` and runs
+  `python -m pytest -q -n auto "${tests[@]}"`. The step named "What the run was to do" (both
+  versions) and the step "The full set's verdict" pass `--documents="$DOCUMENTS"`, with
+  `DOCUMENTS: ${{ needs.select.outputs.documents }}` in their `env`; the verdict's step also
+  passes `--documents-result="$DOCUMENTS_RESULT"`, with
+  `DOCUMENTS_RESULT: ${{ needs.documents.result }}`, and `full-set`'s `needs` holds `documents`.
+- The lane's guard lives in `tests/test_ci_select.py`, as the drift guard does. Every one of its
+  tests has `lane_guard` in its name, and the one on the real repository is
+  `test_lane_guard_finds_nothing_in_the_real_repository`: the local guard list of `CLAUDE.md`
+  and `CONTRIBUTING.md` (W48) names it in place of the drift guard's test (W49.5).
+
 ## The tests
 
 Each asserts the outcome at the selection's level: which jobs run, and whether the required check
