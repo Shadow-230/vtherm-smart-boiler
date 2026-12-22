@@ -1,4 +1,4 @@
-// The plugin's definition for the dashboard (docs/en/development/plans/plan-vtherm-dashboard.md,
+// The plugin's definition for the dashboard (docs/en/development/plans/plan-vd-vtherm-dashboard.md,
 // VD2): its identifier, its catalogs and the contributions of each part, merged by hook in the
 // order listed. A later step writes its contributions in a file of its own in this folder and
 // lists it in `PARTS`.

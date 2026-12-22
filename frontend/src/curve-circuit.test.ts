@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-// I28.9 (docs/en/development/plans/plan-0.2-i28.md; the owner's decision of 2026-12-10): a mixing
+// I28.9 (docs/en/development/plans/plan-i28-mixing-control.md; the owner's decision of 2026-12-10): a mixing
 // circuit's own curve is set on the page, as the main curve's (I14.12) — a choice of the curve
 // above the sliders, the circuit's draft asked of the plugin and drawn solid in its colour over
 // its saved dashed line, its checks holding the save back, and the save sending it by circuit in

@@ -1,5 +1,5 @@
 """The Boiler page in Home Assistant's sidebar, and its parts as cards
-(``docs/en/development/plans/plan-0.2-i10.md``).
+(``docs/en/development/plans/plan-i10-boiler-page.md``).
 
 The plugin serves its built page from ``frontend/`` and puts it in the sidebar for every user;
 the setting "Boiler page in the sidebar", in the options' "General", takes it away and puts it
@@ -38,7 +38,7 @@ _LOGGER = logging.getLogger(__name__)
 FRONTEND_DIR = Path(__file__).parent / "frontend"
 TRANSLATIONS_DIR = FRONTEND_DIR / "translations"
 PANEL_MODULE = "vtherm-smart-boiler-panel.js"
-# The VTherm Dashboard's module (plan-vtherm-dashboard.md, VD2): served beside the page's, it
+# The VTherm Dashboard's module (plan-vd-vtherm-dashboard.md, VD2): served beside the page's, it
 # imports the page's module and declares the plugin's contributions to the dashboard.
 DASHBOARD_MODULE = "vtherm-smart-boiler-dashboard.js"
 PANEL_ELEMENT = "vtherm-smart-boiler-panel"  # the custom element the module defines
@@ -58,7 +58,7 @@ def page_texts(language: str) -> dict[str, str]:
     """The page's texts in ``language`` ("pt-BR" falls back to "pt") by dotted key
     ("panel.title"), as the page looks them up; English where the language has no text, or only
     a blank one, or no file that can be read. The sidebar's title, and the AI assistants' tools
-    (``plan-mcp.md``), say the plugin's codes in them. Reads files: run it in the executor."""
+    (``plan-m-mcp.md``), say the plugin's codes in them. Reads files: run it in the executor."""
     found: dict[str, str] = {}
     for code in reversed(dict.fromkeys((language, language.split("-")[0], "en"))):
         try:

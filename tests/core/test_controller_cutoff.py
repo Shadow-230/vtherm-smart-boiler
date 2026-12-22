@@ -1,5 +1,5 @@
 """W33: what control does while the outdoor cut-off holds heating off (the owner's decisions of
-2026-12-18, ``docs/en/development/plans/plan-0.2.6-w33.md``, R3, R4, W33-D1 … D17).
+2026-12-18, ``docs/en/development/plans/plan-w33-outdoor-cutoff.md``, R3, R4, W33-D1 … D17).
 
 Written from the plan, not from the code. Every test asserts at control's level: what is written
 to the boiler (the path's "on" or "off"), the mode and the reasons, the status. "Heats" is the
@@ -628,6 +628,104 @@ def test_a_rejected_sensor_with_no_weather_reading_is_the_hour_then_the_release(
     _state, decisions = run(steps)
     assert off(decisions[1])
     assert heats(decisions[2])
+
+
+def test_a_sensor_left_out_without_a_reading_of_its_own_is_still_rejected_for_the_cutoff() -> None:
+    """W40 (fact 3): the stuck sensor has no reading right now, and control still says it is left
+    out — the flag, not the missing reading, makes the weather entity decide at once: 18 °C
+    heats at that step, where a sensor merely lost (no flag) stays held for the hour."""
+    flag = {"outdoor_sensor": None, "outdoor_weather": 18.0}
+    _state, decisions = run([inputs(0.0), inputs(10.0, outdoor_sensor_rejected=True, **flag)])
+    assert heats(decisions[1])
+    assert decisions[1].mode is ControlMode.HEATING
+    _state, decisions = run([inputs(0.0), inputs(10.0, **flag)])
+    assert off(decisions[1])
+
+
+def test_the_weathers_mean_is_never_compared_while_the_sensor_is_left_out() -> None:
+    """W40: the sensor stuck at 25 °C and left out, the weather lost: the hour's hold on the
+    last value, then the weather's day mean — 3 °C here, whatever it is, never compared: the
+    status ``no_live_reading``, heating follows VT, never the stuck 25 °C."""
+    left = {"outdoor_sensor": None, "outdoor_sensor_rejected": True}
+    steps = [
+        inputs(0.0, outdoor_weather=3.0, **left),
+        inputs(30 * MIN, outdoor_day_mean=3.0, **left),
+        inputs(62 * MIN, outdoor_day_mean=3.0, **left),
+        inputs(3 * 24 * HOUR, outdoor_day_mean=3.0, **left),
+    ]
+    state, decisions = run(steps)
+    assert all(heats(d) for d in decisions)
+    assert not holds(state)
+    assert state.cutoff.status == "no_live_reading"
+    assert state.outdoor.source is OutdoorSource.AVERAGE
+    assert state.outdoor.effective == 3.0
+
+
+def test_property_a_sensor_stuck_above_the_threshold_never_holds_heating_off() -> None:
+    """W40, the item's aim at control's level: over generated days (fixed seeds) the sensor sits
+    stuck at 25 °C — above the cut-off's 20 °C — while the weather entity reads 3 °C or is lost
+    for long stretches and the analysis says stuck, unknown, ok or nothing in turn. The kept
+    rejection leaves it out at every step: the cut-off never holds, heating is never off by it,
+    and every setpoint written is the curve at 3 °C, never the curve at 25 °C."""
+    import random
+
+    from custom_components.vtherm_smart_boiler.core.curve import day_mean, day_mean_readings
+    from custom_components.vtherm_smart_boiler.core.history import History
+    from custom_components.vtherm_smart_boiler.core.series import Series
+    from custom_components.vtherm_smart_boiler.core.signal_check import (
+        NOT_REJECTED,
+        OutdoorCheck,
+        OutdoorStatus,
+        curve_sensor,
+        follow_rejection,
+    )
+    from custom_components.vtherm_smart_boiler.core.signals import Signal
+
+    config = replace(CUT_CONFIG, decision_interval_s=60.0)
+    history = History(
+        signals={Signal.OUTDOOR: Series([(-100 * HOUR, 25.0)])},
+        weather=Series([(-100 * HOUR, 3.0)]),
+    )
+    stuck = OutdoorCheck(
+        OutdoorStatus.STUCK, 22.0, 86400.0, stuck_value=25.0, stuck_since=-50 * HOUR
+    )
+    checks = [
+        stuck,
+        None,
+        OutdoorCheck(OutdoorStatus.UNKNOWN),
+        OutdoorCheck(OutdoorStatus.OK, 0.0, 86400.0),
+    ]
+    for seed in range(12):
+        rng = random.Random(seed)
+        rejection = NOT_REJECTED
+        state = ControlState()
+        for step in range(150):
+            t = step * 10 * MIN
+            fresh = step < 3 or rng.random() < 0.15
+            check = stuck if step == 0 else rng.choice(checks)
+            reading = rng.choice([25.0, 25.04, 24.96, None])
+            rejection = follow_rejection(rejection, check, reading, weather_fresh=fresh, now=t)
+            weather = 3.0 if fresh else None
+            assert curve_sensor(check, rejection, reading, weather) is None, (seed, step)
+            day = None if fresh else day_mean(day_mean_readings(history, left_out=True), t)
+            step_inputs = inputs(
+                t,
+                outdoor_sensor=None,
+                outdoor_weather=weather,
+                outdoor_day_mean=day,
+                outdoor_sensor_rejected=True,
+            )
+            state, decision = decide(state, step_inputs, config)
+            tag = (seed, step)
+            assert not holds(state), tag
+            assert Reason.OUTDOOR_CUTOFF not in decision.reasons, tag
+            assert state.outdoor.effective in (None, 3.0), tag
+            assert state.outdoor.source is not OutdoorSource.SENSOR, tag
+            command = decision.command
+            if command is not None and command.setpoint is not None:
+                assert command.setpoint == pytest.approx(CURVE.flow(3.0)) or (
+                    decision.mode is ControlMode.FALLBACK
+                ), tag
 
 
 # --- a frozen reading (W33-D17) ----------------------------------------------------------------

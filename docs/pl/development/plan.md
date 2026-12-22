@@ -11,7 +11,7 @@ Status: aktualny.
 
 | Kod | Co | Stan | Czeka na | Plan |
 |---|---|---|---|---|
-| DC | Dokumentacja zgodna z kodem i sama ze sobą; ta tablica | DC0 do DC4 zbudowane; zostały: zmiana nazw planów (DC3.7) i test dokumentów (DC5) | — (W37, na które czekały DC3.7 i DC5, jest zrobione od 2026-12-20) | [`plan-docs-corrections.md`](../../en/development/plans/plan-docs-corrections.md) |
+| W51 | Testy, które nie używają ani Home Assistanta, ani wtyczki, idą w pełnym zestawie raz, a nie raz na każdej wersji Home Assistanta | Zaplanowane i zatwierdzone, potem wstrzymane (właściciel, 2026-12-22): po W52 zysk to około pół minuty do minuty, więc decyzja zapadnie ponownie na zmierzonych przebiegach W52 | Pomiar W52 po dziesięciu zielonych przebiegach, potem słowo właściciela | [`plan-w51-tests-without-home-assistant.md`](../../en/development/plans/plan-w51-tests-without-home-assistant.md) |
 
 ## Do zrobienia
 
@@ -29,7 +29,6 @@ liczą; nic w nich nie zmienia tego, co trafia do kotła.
 | 0.3 | W29 | Stan bramki: wersje, czas pracy, restarty | w `plan-0.3.md` |
 | 0.3 | W21 | Dwa pomysły z `vtherm_api`: ostrzeżenie przed trybem bezpiecznym VT (propozycja na 0.3); jeden sygnał „ta strefa dostaje teraz ciepło” dla każdego algorytmu strefy (później, najpierw omówiony z autorami VT i SmartPI) | w `plan-0.3.md` |
 | 0.3 | W23 | Bieżące zapotrzebowanie wobec progów VT, na Przeglądzie; propozycja, najpierw otwarta decyzja | w `plan-0.3.md` |
-| 0.3 | W38 | Wykres modulacji palnika w VTherm Dashboard; propozycja, jedna otwarta decyzja (🔒) | w `plan-0.3.md` |
 | 0.3 | — | Przy bramce OpenTherm wtyczka sama pyta o liczniki nieudanych zapłonów i zaników płomienia (ID 113, 114), na końcu | w `plan-0.3.md` |
 | 0.4 | W10 | Diagnostyka przepływu: wybieg pompy i jej praca przy mrozie | w `plan-0.3.md` |
 | 0.4 | W7 | Koszt przytrzymań w statystykach palnika | w `plan-0.3.md` |
@@ -37,7 +36,7 @@ liczą; nic w nich nie zmienia tego, co trafia do kotła.
 | 0.4 | W5 | Praca w cyklach i limit startów: liczone w 0.4, działanie dopiero później, jak W2 | w `plan-0.3.md` |
 | 0.4 | W8 | Impulsy stref znane z wyprzedzeniem: liczone w 0.4, działanie dopiero później, jak W2 | w `plan-0.3.md` |
 | 0.4 | — | Przed 0.4, obok 0.3: symulator uczy się kryterium mocy VT, bypassu i podłogówki na długim cyklu | w `plan-0.3.md` |
-| 0.4 | — | „Ignoruj” w zgłoszeniu o limicie mocy trzymane przez kolejne palenia, nie tylko w jednym (z `plan-0.2-i24.md`); propozycja | w `plan-0.3.md` |
+| 0.4 | — | „Ignoruj” w zgłoszeniu o limicie mocy trzymane przez kolejne palenia, nie tylko w jednym (z `plan-i24-repair-issues.md`); propozycja | w `plan-0.3.md` |
 | Później | CH2 | Drugi obieg przez kocioł: OpenTherm CH2, EMS-ESP HC2–HC4, dwa obiegi zasilane prosto z kotła | w `plan-0.3.md` |
 | Później | W32 | Woda dopasowana do odbiorników, które wołają, w każdym układzie | w `plan-0.3.md` |
 | Później | W14 | Reszta obiegu za zaworem mieszającym: siłownik trójpunktowy na dwóch przełącznikach, pompa obiegu (główna część weszła jako I28) | w `plan-0.3.md` |
@@ -54,11 +53,11 @@ liczą; nic w nich nie zmienia tego, co trafia do kotła.
 | Później | — | Bez trybu monitorowania dla całej wtyczki: wyłączenie albo same podpowiedzi osobno dla każdej funkcji automatycznej | w `plan-0.3.md` |
 | Później | W34 | Kasowanie zmierzonej wartości budynku: cofnięcie, potwierdzenie mówiące, ile to kosztuje, wpis w dzienniku; bez przypisanego wydania; dwie otwarte decyzje (🔒) | w `plan-0.3.md` |
 | Później | — | Po wydaniu VTherm Fine-Grained Demand: Smart Boiler dostosowany do niej (bez ostrzeżenia, że pokoje nie mogą wezwać kotła, teksty o progach VT) | w `plan-0.3.md` |
-| Później | B0 | Stanowisko porównujące wersje sterowania na symulatorze, pewnie we własnym repozytorium; nic nie zbudowano; czeka na decyzje właściciela (B0); niczego nie wstrzymuje | [`plan-bench.md`](../../en/development/plans/plan-bench.md) |
+| Później | B0 | Stanowisko porównujące wersje sterowania na symulatorze, pewnie we własnym repozytorium; nic nie zbudowano; czeka na decyzje właściciela (B0); niczego nie wstrzymuje | [`plan-b0-bench.md`](../../en/development/plans/plan-b0-bench.md) |
 | Później | — | Inne przełączniki (encja zaworu jako włącznik grzania, polecenia przekaźnika poza włącznikiem), jeśli ktoś poprosi | w `plan-0.3.md` |
-| Później | — | Relacje między pokojami jako osobna wtyczka, mniejsza niż Smart Boiler (z `plan-0.2-i16.md`) | w `plan-0.3.md` |
-| Później, odłożone | T1, T12 | Szablony urządzeń: ankieta testerów (T1) czeka, aż będą testerzy; pełny J4 (T12) czeka, aż uruchomi go właściciel | w `plan-device-templates-2.md` |
-| Później, odłożone | M4 | Ostatni krok narzędzi dla asystentów AI; odłożony w całości | w `plan-mcp.md` |
+| Później | — | Relacje między pokojami jako osobna wtyczka, mniejsza niż Smart Boiler (z `plan-i16-long-burn.md`) | w `plan-0.3.md` |
+| Później, odłożone | T1, T12 | Szablony urządzeń: ankieta testerów (T1) czeka, aż będą testerzy; pełny J4 (T12) czeka, aż uruchomi go właściciel | w `plan-t-device-templates-2.md` |
+| Później, odłożone | M4 | Ostatni krok narzędzi dla asystentów AI; odłożony w całości | w `plan-m-mcp.md` |
 | Później, odłożone | — | Ładowanie i sterowanie c.w.u.; wraca, jeśli poproszą testerzy | w `plan-0.3.md` |
 | Później, odłożone | — | Zgłoszenia do autora SmartPI (°F) i do autora VT (stan bezpieczny) | w `plan-0.3.md` |
 | Później, odłożone | — | Wbudowana obsługa kolejnych urządzeń | w `plan-0.3.md` |
@@ -66,73 +65,91 @@ liczą; nic w nich nie zmienia tego, co trafia do kotła.
 
 ## Zrobione
 
-Od najnowszego wydania. To, co weszło w wydanie wstępne, weszło też w każde wydanie po nim.
+Od najnowszego wydania; to, co ma „Następne wydanie”, jest zbudowane i wejdzie w nie. To, co weszło
+w wydanie wstępne, weszło też w każde wydanie po nim.
 
 | Wydanie | Kod | Co | Plan |
 |---|---|---|---|
-| — | W37 | Testy na GitHubie idą raz na zmianę: osobna gałąź robocza dla każdej zmiany, jej pull request do `qas` uruchamia cały zestaw raz, a ten sam kod jest potwierdzany, nie testowany ponownie, w drodze do `main` i do wydania; gałęzi `dev` nie ma; wdrożenie na testowy Home Assistant zapisuje, co tam wgrało; lokalnie uruchamia się tylko to, czego dotyka zmiana. W użyciu od 2026-12-20; użytkownik nic z tego nie instaluje. Pomiar odłożony na tydzień po przełączeniu odczytano tego samego dnia: pełny przebieg to około 7 do 8 minut czekania, potwierdzenie poniżej 2 minut | [`plan-ci-stages.md`](../../en/development/plans/plan-ci-stages.md) |
-| 0.2.7 | W33 | C.o. wyłączone powyżej temperatury zewnętrznej; domyślnie włączone przy 20 °C, z pasmem 1 K | [`plan-0.2.6-w33.md`](../../en/development/plans/plan-0.2.6-w33.md) |
-| 0.2.7 | W36 | Wydanie z `main` bez zmiany plików: workflow wpisuje wersję z tagu do zipa; pierwszy raz w 0.2.7-rc.1 | [`plan-0.2.6-w36.md`](../../en/development/plans/plan-0.2.6-w36.md) |
+| Następne wydanie | — | Testy na VT 13.0.0 i SmartPI 1.2.0, strona zbudowana z SDK VTherm Dashboard 0.5.2 i testowana w panelu 0.5.2; Home Assistant 2026.11.0 lub nowszy; próg mocy VT czytany w poradach i analizach tak, jak czyta go działający VT (wartość dziesiętna w kW zachowuje ułamek od VT 13); panel 0.5 jest dla VT 13 | brak planu |
+| Następne wydanie | W38 | Wykres modulacji palnika na dole „Ostatnich 24 h” w VTherm Dashboard, gdy wybrano sygnał modulacji; podąża za wybraną lub odtwarzaną chwilą; tylko strona | [`plan-w38-dashboard-modulation.md`](../../en/development/plans/plan-w38-dashboard-modulation.md) |
+| Następne wydanie | W46 | Gdy „wyłącz” z VT jest przytrzymane, Stan sterowania podaje dla przytrzymania własny powód, `vt_off_held`, zamiast „kocioł centralny VT prosi o ciepło”; to, co trafia do kotła, się nie zmienia. Nowy scenariusz J4, V11, sprawdza powód i odczyty, z których korzysta rysunek, w trzech stanach | [`plan-w46-vt-off-hold-reason.md`](../../en/development/plans/plan-w46-vt-off-hold-reason.md) |
+| Następne wydanie | W43 | Przestarzałe komentarze w kodzie poprawione, a dane z domu autora usunięte z kodu i z zakresu; tylko komentarze. Najdłuższe czekanie po zamknięciu okna w pokoju z ogrzewaniem podłogowym zostaje 6 h, teraz z publicznym uzasadnieniem | w `plan-0.3.md` |
+| Następne wydanie | W44 | Polska etykieta porównania dzień do dnia na stronie: „Zużycie wobec wczoraj”, jak mówi czujnik wtyczki, oraz dwa miejsca w polskim przewodniku, które za nią idą | w `plan-0.3.md` |
+| Następne wydanie | W45 | „Kocioł teraz”, gdy pokoje przestają wołać: płynąca woda jest rysowana tylko do ostatniego obiegu, do którego wpływa, kocioł mówi **pali · żaden pokój nie woła** albo **stoi · pompa pracuje**, a jego wiersz stanu mówi, dlaczego stoi, choć pokoje wołają; tylko strona. Usterka, którą właściciel zobaczył na stronie; stoi przy następnym wydaniu, dopóki właściciel nie wskaże jej wydania | [`plan-w45-boiler-now-no-call.md`](../../en/development/plans/plan-w45-boiler-now-no-call.md) |
+| Następne wydanie | W41 | Sterownik zaworu mieszającego, którego najniższa wartość leży powyżej maksimum obiegu: woda z kotła jest od razu trzymana na maksimum obiegu, gdy woda zmieszana jest za gorąca albo gdy jej czujnik zniknął, a sterownik chce więcej; zgłoszenie naprawy wskazuje sterownik | [`plan-w41-mixing-range.md`](../../en/development/plans/plan-w41-mixing-range.md) |
+| Następne wydanie | W42 | Zawór mieszający, którego wtyczka już nie prowadzi, gdy nie udało się go oddać: zgłoszenie naprawy wskazuje encję i to, co ustawić ręcznie, trwa, dopóki użytkownik go nie potwierdzi, i wraca po restarcie tylko tam, gdzie zginęło; zmiana nazwy encji jest śledzona w ustawieniach | [`plan-w42-mixing-hand-back.md`](../../en/development/plans/plan-w42-mixing-hand-back.md) |
+| Następne wydanie | W40 | Czujnik zewnętrzny uznany za zacięty albo za ciepły nie wraca do krzywej grzewczej, dopóki coś nie pokaże, że znów jest dobry, także po utracie encji pogody i po restarcie; średnia z ostatniej doby, która go zastępuje, pochodzi wtedy tylko z encji pogody | [`plan-w40-outdoor-day-mean.md`](../../en/development/plans/plan-w40-outdoor-day-mean.md) |
+| — | W47 | Scenariusze J4 V6 i R19 czekają na nowe opóźnienia włączenia z VT (L69), do 12 minut; przewodnik użytkownika mówi, jak liczy się podtrzymanie przez opóźnienie VT. Wtyczka się nie zmienia. Oba scenariusze przeszły na testowym Home Assistancie z VT 13.0.0 2026-12-22 | [`plan-w47-delay-hold-call-end.md`](../../en/development/plans/plan-w47-delay-hold-call-end.md) |
+| — | W39 | Testowy Home Assistant jest wdrażany, a J4 uruchamiane, z kodu na GitHubie, nigdy z kopii lokalnej: wdrożenie bierze `qas` z GitHuba i najpierw sprawdza VT i SmartPI, a program J4 sprawdza wdrożony commit. Wszystkie osiem instancji testowych wdrożono tak 2026-12-22. Nic, co użytkownik instaluje, się nie zmienia | [`plan-w39-deploy-from-github.md`](../../en/development/plans/plan-w39-deploy-from-github.md) |
+| — | W49 | Pull request do `qas`, który zmienia same dokumenty (Markdown w `docs/<język>/`, pliki README, `CONTRIBUTING.md`, `CLAUDE.md`, `devenv/README.md` i `CHANGELOG.md`), uruchamia tylko testy dokumentów, w około dwie minuty, zamiast pełnego zestawu, i tak samo push po jego scaleniu; nie zostawia znacznika, więc pull request z `qas` do `main` zaraz po takim scaleniu uruchamia pełny zestaw sam. Każdy inny plik w zmianie, inna gałąź docelowa albo usunięty lub przemianowany dokument uruchamia pełny zestaw. Nic, co użytkownik instaluje, się nie zmienia | [`plan-w49-documents-lane.md`](../../en/development/plans/plan-w49-documents-lane.md) |
+| — | W52 | Testy pełnego zestawu są rozdane na sześć równych części zamiast czterech, co daje około ośmiu minut czekania zamiast dziesięciu; każda część zapisuje, ile testów zebrała i ile zachowała, a przebieg przechodzi tylko wtedy, gdy zapisy dają razem każdy test, raz; wczesne ostrzeżenia idą na tych samych częściach; przy rozliczeniu każdego zwykłego wydania liczba części jest oglądana na nowo. Nic, co użytkownik instaluje, się nie zmienia | [`plan-w52-six-parts.md`](../../en/development/plans/plan-w52-six-parts.md) |
+| — | W48 | Testy, które pilnują całego repozytorium (każdego modułu, każdego dokumentu, tłumaczeń), idą w każdym zestawie lokalnym przed pull requestem, więc to, co wyłapują, widać przed pełnym przebiegiem na GitHubie, a nie w nim; lista jest wymieniona w `CLAUDE.md` i `CONTRIBUTING.md`. Nic na GitHubie i nic, co użytkownik instaluje, się nie zmienia | [`plan-w48-local-guards.md`](../../en/development/plans/plan-w48-local-guards.md) |
+| — | DR | Druga korekta dokumentacji: zakres, dokument techniczny, środowisko testowe i literatura zgodne z kodem; części przewodnika użytkownika „Jak to działa” i „Alarmy i zgłoszenia w Naprawach” krótszymi zdaniami i akapitami, z testem, który to pilnuje; użytkownik niczego z tego nie instaluje | [`plan-dr-docs-second-correction.md`](../../en/development/plans/plan-dr-docs-second-correction.md) |
+| — | DC | Dokumentacja zgodna z kodem i sama ze sobą: przewodnik, pliki README, dokument techniczny, zakres i kody odwołań poprawione; ta tablica i historia do 0.2.7; plany pod nowymi nazwami; testy, które pilnują dokumentów (odnośniki, bliźniacze nagłówki, mapy, wiersze tablicy, nazwy w przewodniku). Nic z tego użytkownik nie instaluje | [`plan-dc-docs-corrections.md`](../../en/development/plans/plan-dc-docs-corrections.md) |
+| — | W37 | Testy na GitHubie idą raz na zmianę: osobna gałąź robocza dla każdej zmiany, jej pull request do `qas` uruchamia cały zestaw raz, a ten sam kod jest potwierdzany, nie testowany ponownie, w drodze do `main` i do wydania; gałęzi `dev` nie ma; wdrożenie na testowy Home Assistant zapisuje, co tam wgrało; lokalnie uruchamia się tylko to, czego dotyka zmiana. W użyciu od 2026-12-20; użytkownik nic z tego nie instaluje. Pomiar odłożony na tydzień po przełączeniu odczytano tego samego dnia: pełny przebieg to około 7 do 8 minut czekania, potwierdzenie poniżej 2 minut | [`plan-w37-ci-stages.md`](../../en/development/plans/plan-w37-ci-stages.md) |
+| 0.2.7 | W33 | C.o. wyłączone powyżej temperatury zewnętrznej; domyślnie włączone przy 20 °C, z pasmem 1 K | [`plan-w33-outdoor-cutoff.md`](../../en/development/plans/plan-w33-outdoor-cutoff.md) |
+| 0.2.7 | W36 | Wydanie z `main` bez zmiany plików: workflow wpisuje wersję z tagu do zipa; pierwszy raz w 0.2.7-rc.1 | [`plan-w36-release-from-main.md`](../../en/development/plans/plan-w36-release-from-main.md) |
 | 0.2.7 | — | Dwa czujniki temperatury (próg grzania budynku, najniższa temperatura wody przy łagodnej pogodzie) podają °F tam, gdzie Home Assistant używa °F | bez własnego planu |
 | 0.2.7 | — | Zmiany ustawień w dzienniku pokazane w jednostce Home Assistanta | bez własnego planu |
 | 0.2.7 | — | Uwagi do rysunku kotła tam, gdzie nie wybrano sygnału pompy, i uwaga o **Pompa pracuje** dla kotła na przekaźniku | bez własnego planu |
 | 0.2.6 | 0.2.6 | Plan 0.2.6 i 0.2.7: W35, W36 i W33 | [`plan-0.2.6.md`](../../en/development/plans/plan-0.2.6.md) |
 | 0.2.6 | W35 | „Kocioł teraz”: płynąca woda rysowana, gdy pali się palnik, tam gdzie nie wybrano sygnału pompy | w `plan-0.2.6.md` |
 | 0.2.5 | 0.2.5 | Poprawki przed 0.3: plan jego dziesięciu punktów | [`plan-0.2.5.md`](../../en/development/plans/plan-0.2.5.md) |
-| 0.2.5 | W31 | „Kocioł teraz” pokazuje kocioł zgodnie z prawdą | [`plan-0.2.5-w31.md`](../../en/development/plans/plan-0.2.5-w31.md) |
-| 0.2.5 | W30 | Krzywa grzania ze zwykłymi osiami | [`plan-0.2.5-w30.md`](../../en/development/plans/plan-0.2.5-w30.md) |
-| 0.2.5 | X | Słowo „eksperymentalne” usunięte z tekstów i dokumentów | [`plan-0.2.5-experimental.md`](../../en/development/plans/plan-0.2.5-experimental.md) |
-| 0.2.5 | I23.5 | Zapis ustawień bez oddawania kotła tam, gdzie polecenie samo wygasa | [`plan-0.2.5-i23-5.md`](../../en/development/plans/plan-0.2.5-i23-5.md) |
-| 0.2.5 | W18 | Usunięty stary kod zwalniania limitu modulacji | [`plan-0.2.5-w18.md`](../../en/development/plans/plan-0.2.5-w18.md) |
+| 0.2.5 | W31 | „Kocioł teraz” pokazuje kocioł zgodnie z prawdą | [`plan-w31-boiler-now.md`](../../en/development/plans/plan-w31-boiler-now.md) |
+| 0.2.5 | W30 | Krzywa grzania ze zwykłymi osiami | [`plan-w30-curve-axes.md`](../../en/development/plans/plan-w30-curve-axes.md) |
+| 0.2.5 | X | Słowo „eksperymentalne” usunięte z tekstów i dokumentów | [`plan-x-experimental.md`](../../en/development/plans/plan-x-experimental.md) |
+| 0.2.5 | I23.5 | Zapis ustawień bez oddawania kotła tam, gdzie polecenie samo wygasa | [`plan-i23-5-settings-save.md`](../../en/development/plans/plan-i23-5-settings-save.md) |
+| 0.2.5 | W18 | Usunięty stary kod zwalniania limitu modulacji | [`plan-w18-modulation-cap.md`](../../en/development/plans/plan-w18-modulation-cap.md) |
 | 0.2.5 | W19 | Dokumenty zgodne ze stanem | w `plan-0.2.5.md` |
 | 0.2.5 | W22 | Każde wydanie z tytułem „Smart Boiler v<wersja>” | w `plan-0.3.md` |
 | 0.2.5 | — | Przykładowe automatyzacje „Podgrzej ciepłą wodę teraz” w przewodniku użytkownika, dla OpenTherm Gateway, EMS-ESP i ESPHome OpenTherm | w `plan-0.2.5.md` |
 | 0.2.5 | — | Testy na VT 12.1.1 i SmartPI 1.1.3; Home Assistant 2026.11.0 lub nowszy; przewodnik użytkownika o SmartPI 1.1 | w `plan-0.2.5.md` |
 | 0.2.4 | — | Kod 0.2.3 na licencji AGPL-3.0, darmowy tylko dla projektów open source | brak planu |
 | 0.2.3 | K7 | Pierwsze zwykłe wydanie; jego notatki opisują całą wtyczkę | w `plan-0.2.md` |
-| 0.2.3-rc.1 | I31 | Przed kandydatem do wydania: poprawki zakładki Palnik, podsumowanie alarmów, I22.16 na słowo właściciela, F37, F38 | [`plan-0.2-i31.md`](../../en/development/plans/plan-0.2-i31.md) |
-| 0.2.3-beta.8 | I26 | Przytrzymanie „wyłącz” z VT: nigdy start, jego długość z danych instalacji | [`plan-0.2-i26.md`](../../en/development/plans/plan-0.2-i26.md) |
-| 0.2.3-beta.8 | I27 | Wykres na Przeglądzie czytelny na telefonie | [`plan-0.2-i27.md`](../../en/development/plans/plan-0.2-i27.md) |
-| 0.2.3-beta.8 | I28 | Obieg za zaworem mieszającym, sterowany przez wtyczkę | [`plan-0.2-i28.md`](../../en/development/plans/plan-0.2-i28.md) |
-| 0.2.3-beta.8 | I29 | Obieg mieszany pokazany w każdym widoku | [`plan-0.2-i29.md`](../../en/development/plans/plan-0.2-i29.md) |
-| 0.2.3-beta.8 | I30 | Zasilanie i powrót każdego obiegu, pokazane | [`plan-0.2-i30.md`](../../en/development/plans/plan-0.2-i30.md) |
-| 0.2.3-beta.7 | I22 | „Podgrzej ciepłą wodę teraz” jako prośba oraz poprawki strony po sprawdzeniu na produkcji (I22.16 weszło w 0.2.3-rc.1) | [`plan-0.2-i22.md`](../../en/development/plans/plan-0.2-i22.md) |
-| 0.2.3-beta.7 | I23 | Grzanie podtrzymane w czasie opóźnienia włączenia VT (I23.5 weszło w 0.2.5; I23.6 jest w W20) | [`plan-0.2-i23.md`](../../en/development/plans/plan-0.2-i23.md) |
-| 0.2.3-beta.7 | I24 | Trwałe zgłoszenia naprawy i „Ignoruj”, które działa | [`plan-0.2-i24.md`](../../en/development/plans/plan-0.2-i24.md) |
-| 0.2.3-beta.7 | I25 | Nastawa ciepłej wody przywracana tak, że nie może się przesuwać | [`plan-0.2-i25.md`](../../en/development/plans/plan-0.2-i25.md) |
-| 0.2.3-beta.6 | I19 | Błędne, brakujące i pomieszane dane, wszędzie | [`plan-0.2-i19.md`](../../en/development/plans/plan-0.2-i19.md) |
-| 0.2.3-beta.6 | I20 | Co mówi monitor, po prawdziwych danych właściciela | [`plan-0.2-i20.md`](../../en/development/plans/plan-0.2-i20.md) |
-| 0.2.3-beta.6 | I21 | Nowe wejścia SmartPI 1.0 a wtyczka | [`plan-0.2-i21.md`](../../en/development/plans/plan-0.2-i21.md) |
-| 0.2.3-beta.6 | VD1–VD8 | Wtyczka w VTherm Dashboard | [`plan-vtherm-dashboard.md`](../../en/development/plans/plan-vtherm-dashboard.md) |
-| 0.2.3-beta.6 | U1–U8 | Wygląd wtyczki w VTherm Dashboard i na stronie, z testami automatycznymi | [`plan-dashboard-ui.md`](../../en/development/plans/plan-dashboard-ui.md) |
-| 0.2.3-beta.6 | B1–B4 | „Kocioł teraz” z rysunkiem instalacji, w VTherm Dashboard | [`plan-dashboard-boiler-now.md`](../../en/development/plans/plan-dashboard-boiler-now.md) |
-| 0.2.3-beta.6 | M1–M3 | Dane kotła dla asystentów AI, tylko do odczytu (M4 odłożony) | [`plan-mcp.md`](../../en/development/plans/plan-mcp.md) |
-| 0.2.3-beta.5 | I18 | Zakresy czasu na zakładce Palnik i na Przeglądzie | [`plan-0.2-i18.md`](../../en/development/plans/plan-0.2-i18.md) |
-| 0.2.3-beta.5 | T2–T11 | Szablony urządzeń: jeden plik na urządzenie (T2 weszło w 0.2.3-beta.4; T1 i T12 odłożone) | [`plan-device-templates-2.md`](../../en/development/plans/plan-device-templates-2.md) |
-| 0.2.3-beta.4 | I15 | Ustawienia i strona po tym, jak właściciel obejrzał betę | [`plan-0.2-i15.md`](../../en/development/plans/plan-0.2-i15.md) |
-| 0.2.3-beta.4 | I16 | Dlaczego kocioł to zrobił: poprawione długie palenie, jego dowody, starty, strefy, które nie mogą wezwać kotła | [`plan-0.2-i16.md`](../../en/development/plans/plan-0.2-i16.md) |
-| 0.2.3-beta.4 | I17 | Poprawki po pełnym J4 na `qas` 9924a54 | [`plan-0.2-i17.md`](../../en/development/plans/plan-0.2-i17.md) |
-| 0.2.3-beta.3 | I14 | Poprawki po pierwszej konfiguracji przez właściciela (pierwsza część weszła w 0.2.3-beta.2) | [`plan-0.2-i14.md`](../../en/development/plans/plan-0.2-i14.md) |
-| 0.2.3-beta.1 | I13 | Poprawki z literatury | [`plan-0.2-i13.md`](../../en/development/plans/plan-0.2-i13.md) |
-| 0.2.3-beta.1 | I12 | Dane przez `vtherm_api`; o grzaniu decyduje kocioł centralny VT | [`plan-0.2-i12.md`](../../en/development/plans/plan-0.2-i12.md) |
-| 0.2.3-beta.1 | I11 | Sterowanie włączane i wyłączane tylko w ustawieniach wtyczki | [`plan-0.2-i11.md`](../../en/development/plans/plan-0.2-i11.md) |
-| 0.2.3-beta.1 | I10 | Strona Smart Boiler w menu bocznym i jej karty | [`plan-0.2-i10.md`](../../en/development/plans/plan-0.2-i10.md) |
-| 0.2.3-beta.1 | I9 | Dane o wodzie dla algorytmów stref; usunięte z powrotem przez I12 | [`plan-0.2-i9.md`](../../en/development/plans/plan-0.2-i9.md) |
-| 0.2.3-beta.1 | I8 | Wtyczka kotła, jeden formularz na pozycję menu | [`plan-0.2-i8.md`](../../en/development/plans/plan-0.2-i8.md) |
-| 0.2.3-beta.1 | I7 | Menu sekcji, zapisywane raz | [`plan-0.2-i7.md`](../../en/development/plans/plan-0.2-i7.md) |
-| 0.2.3-beta.1 | G11 | Komfort, pokój krzywej, długie palenia i otwarte okna | [`plan-0.2-g11.md`](../../en/development/plans/plan-0.2-g11.md) |
-| 0.2.3-beta.1 | I6 | Konfiguracja zaczyna się od tego, jak podłączony jest kocioł | [`plan-0.2-i6.md`](../../en/development/plans/plan-0.2-i6.md) |
+| 0.2.3-rc.1 | I31 | Przed kandydatem do wydania: poprawki zakładki Palnik, podsumowanie alarmów, I22.16 na słowo właściciela, F37, F38 | [`plan-i31-before-rc.md`](../../en/development/plans/plan-i31-before-rc.md) |
+| 0.2.3-beta.8 | I26 | Przytrzymanie „wyłącz” z VT: nigdy start, jego długość z danych instalacji | [`plan-i26-off-hold.md`](../../en/development/plans/plan-i26-off-hold.md) |
+| 0.2.3-beta.8 | I27 | Wykres na Przeglądzie czytelny na telefonie | [`plan-i27-overview-chart.md`](../../en/development/plans/plan-i27-overview-chart.md) |
+| 0.2.3-beta.8 | I28 | Obieg za zaworem mieszającym, sterowany przez wtyczkę | [`plan-i28-mixing-control.md`](../../en/development/plans/plan-i28-mixing-control.md) |
+| 0.2.3-beta.8 | I29 | Obieg mieszany pokazany w każdym widoku | [`plan-i29-mixing-views.md`](../../en/development/plans/plan-i29-mixing-views.md) |
+| 0.2.3-beta.8 | I30 | Zasilanie i powrót każdego obiegu, pokazane | [`plan-i30-supply-return.md`](../../en/development/plans/plan-i30-supply-return.md) |
+| 0.2.3-beta.7 | I22 | „Podgrzej ciepłą wodę teraz” jako prośba oraz poprawki strony po sprawdzeniu na produkcji (I22.16 weszło w 0.2.3-rc.1) | [`plan-i22-heat-now.md`](../../en/development/plans/plan-i22-heat-now.md) |
+| 0.2.3-beta.7 | I23 | Grzanie podtrzymane w czasie opóźnienia włączenia VT (I23.5 weszło w 0.2.5; I23.6 jest w W20) | [`plan-i23-activation-delay.md`](../../en/development/plans/plan-i23-activation-delay.md) |
+| 0.2.3-beta.7 | I24 | Trwałe zgłoszenia naprawy i „Ignoruj”, które działa | [`plan-i24-repair-issues.md`](../../en/development/plans/plan-i24-repair-issues.md) |
+| 0.2.3-beta.7 | I25 | Nastawa ciepłej wody przywracana tak, że nie może się przesuwać | [`plan-i25-hot-water-setpoint.md`](../../en/development/plans/plan-i25-hot-water-setpoint.md) |
+| 0.2.3-beta.6 | I19 | Błędne, brakujące i pomieszane dane, wszędzie | [`plan-i19-wrong-input.md`](../../en/development/plans/plan-i19-wrong-input.md) |
+| 0.2.3-beta.6 | I20 | Co mówi monitor, po prawdziwych danych właściciela | [`plan-i20-monitor.md`](../../en/development/plans/plan-i20-monitor.md) |
+| 0.2.3-beta.6 | I21 | Nowe wejścia SmartPI 1.0 a wtyczka | [`plan-i21-smartpi-inputs.md`](../../en/development/plans/plan-i21-smartpi-inputs.md) |
+| 0.2.3-beta.6 | VD1–VD8 | Wtyczka w VTherm Dashboard | [`plan-vd-vtherm-dashboard.md`](../../en/development/plans/plan-vd-vtherm-dashboard.md) |
+| 0.2.3-beta.6 | U1–U8 | Wygląd wtyczki w VTherm Dashboard i na stronie, z testami automatycznymi | [`plan-u-dashboard-ui.md`](../../en/development/plans/plan-u-dashboard-ui.md) |
+| 0.2.3-beta.6 | B1–B4 | „Kocioł teraz” z rysunkiem instalacji, w VTherm Dashboard | [`plan-b-dashboard-boiler-now.md`](../../en/development/plans/plan-b-dashboard-boiler-now.md) |
+| 0.2.3-beta.6 | M1–M3 | Dane kotła dla asystentów AI, tylko do odczytu (M4 odłożony) | [`plan-m-mcp.md`](../../en/development/plans/plan-m-mcp.md) |
+| 0.2.3-beta.5 | I18 | Zakresy czasu na zakładce Palnik i na Przeglądzie | [`plan-i18-time-ranges.md`](../../en/development/plans/plan-i18-time-ranges.md) |
+| 0.2.3-beta.5 | T2–T11 | Szablony urządzeń: jeden plik na urządzenie (T2 weszło w 0.2.3-beta.4; T1 i T12 odłożone) | [`plan-t-device-templates-2.md`](../../en/development/plans/plan-t-device-templates-2.md) |
+| 0.2.3-beta.4 | I15 | Ustawienia i strona po tym, jak właściciel obejrzał betę | [`plan-i15-settings-and-page.md`](../../en/development/plans/plan-i15-settings-and-page.md) |
+| 0.2.3-beta.4 | I16 | Dlaczego kocioł to zrobił: poprawione długie palenie, jego dowody, starty, strefy, które nie mogą wezwać kotła | [`plan-i16-long-burn.md`](../../en/development/plans/plan-i16-long-burn.md) |
+| 0.2.3-beta.4 | I17 | Poprawki po pełnym J4 na `qas` 9924a54 | [`plan-i17-after-j4.md`](../../en/development/plans/plan-i17-after-j4.md) |
+| 0.2.3-beta.3 | I14 | Poprawki po pierwszej konfiguracji przez właściciela (pierwsza część weszła w 0.2.3-beta.2) | [`plan-i14-first-configuration.md`](../../en/development/plans/plan-i14-first-configuration.md) |
+| 0.2.3-beta.1 | I13 | Poprawki z literatury | [`plan-i13-literature.md`](../../en/development/plans/plan-i13-literature.md) |
+| 0.2.3-beta.1 | I12 | Dane przez `vtherm_api`; o grzaniu decyduje kocioł centralny VT | [`plan-i12-vtherm-api.md`](../../en/development/plans/plan-i12-vtherm-api.md) |
+| 0.2.3-beta.1 | I11 | Sterowanie włączane i wyłączane tylko w ustawieniach wtyczki | [`plan-i11-control-switch.md`](../../en/development/plans/plan-i11-control-switch.md) |
+| 0.2.3-beta.1 | I10 | Strona Smart Boiler w menu bocznym i jej karty | [`plan-i10-boiler-page.md`](../../en/development/plans/plan-i10-boiler-page.md) |
+| 0.2.3-beta.1 | I9 | Dane o wodzie dla algorytmów stref; usunięte z powrotem przez I12 | [`plan-i9-water-data.md`](../../en/development/plans/plan-i9-water-data.md) |
+| 0.2.3-beta.1 | I8 | Wtyczka kotła, jeden formularz na pozycję menu | [`plan-i8-boiler-forms.md`](../../en/development/plans/plan-i8-boiler-forms.md) |
+| 0.2.3-beta.1 | I7 | Menu sekcji, zapisywane raz | [`plan-i7-settings-menu.md`](../../en/development/plans/plan-i7-settings-menu.md) |
+| 0.2.3-beta.1 | G11 | Komfort, pokój krzywej, długie palenia i otwarte okna | [`plan-g11-comfort.md`](../../en/development/plans/plan-g11-comfort.md) |
+| 0.2.3-beta.1 | I6 | Konfiguracja zaczyna się od tego, jak podłączony jest kocioł | [`plan-i6-connection-setup.md`](../../en/development/plans/plan-i6-connection-setup.md) |
 | 0.2.3-beta.1 | 0.2.3 | Poprawki po przeglądzie z 2026-10-04 (nazwa planu, nie wydanie 0.2.3) | [`plan-0.2.3.md`](../../en/development/plans/plan-0.2.3.md) |
 | 0.2.3-beta.1 | 0.2.2 | Szczegóły kroków planu 0.2.2 | [`plan-0.2.2-details.md`](../../en/development/plans/plan-0.2.2-details.md) |
 | 0.2.3-beta.1 | 0.2.2 | Poprawki po przeglądzie z 2026-09-26 | [`plan-0.2.2.md`](../../en/development/plans/plan-0.2.2.md) |
 | 0.2.3-beta.1 | 0.2.1 | Poprawki po przeglądzie z 2026-09-24 i model sterowania użytkownika | [`plan-0.2.1.md`](../../en/development/plans/plan-0.2.1.md) |
 | 0.2.3-beta.1 | 0.2 | Podstawa sterowania i pierwsze wydanie; jego kroki wydania K5 do K7 nie mają ✅ w planie, a 0.2.3, pierwsze wydanie, dla którego były, już wyszło | [`plan-0.2.md`](../../en/development/plans/plan-0.2.md) |
 | 0.2.3-beta.1 | 0.1 | Monitor, tylko odczyt; zbudowany 2026-09-24, opublikowany z 0.2 | [`plan-0.1.md`](../../en/development/plans/plan-0.1.md) |
-| Niewydane | T | Szablony urządzeń, pierwszy plan; zastąpiony planem T2–T11 | [`plan-device-templates.md`](../../en/development/plans/plan-device-templates.md) |
+| Niewydane | T | Szablony urządzeń, pierwszy plan; zastąpiony planem T2–T11 | [`plan-t-device-templates.md`](../../en/development/plans/plan-t-device-templates.md) |
 | Niewydane | W1, W3 | Wezwanie ciepła i jego histereza; przeniesione do osobnej wtyczki, VTherm Fine-Grained Demand | w `plan-0.3.md` |
 | Niewydane | W4 | Przerwa przed ponownym startem po zatrzymaniu grzania; sprawdzona na symulatorze, nie zmniejszyła liczby startów; porzucona | w `plan-0.3.md` |
 | Niewydane | W6 | „Nie daje ciepła” trzymane kilka minut po przyjściu ciepła; SmartPI 1.1 robi to sam; porzucone | w `plan-0.3.md` |
 | Niewydane | W15 | Temperatura pokoju i nastawa wysyłane do kotła (ID 24 i 16); porzucone, potrzebę pokrywa W16 | w `plan-0.3.md` |
+| Niewydane | W50 | Wczesne ostrzeżenie, które przeszło, nieuruchamiane od nowa przy każdym scaleniu, dopóki wydania są te same; przeanalizowane i niezbudowane (właściciel, 2026-12-22): oszczędzałoby tylko czas maszyn GitHuba, na który nikt nie czeka; wraca, jeśli zadanie pull requesta poczeka na maszynę ponad 60 s | [`plan-w50-early-warning-once.md`](../../en/development/plans/plan-w50-early-warning-once.md) |
 
 Zakres: `docs/pl/specification/scope.md`. Własna ocena autora dotycząca jego instalacji:
 `home-assessment.md` (prywatna) — nigdy źródło wartości dla kodu, ustawień domyślnych, testów ani
@@ -184,34 +201,39 @@ Sterowanie jest testowane tylko na symulatorze: scenariusze akceptacyjne działa
 procesie, potem w testowym HA. Szczegóły: `docs/en/development/plans/plan-0.2.md`, faza J.
 
 Testy działają na najnowszych wydanych wersjach VT, SmartPI i `vtherm_api` (reguła właściciela,
-2026-12-07): dziś VT 12.1.1, SmartPI 1.1.3 i `vtherm_api` 0.14.1 (VT 12.0.0 i SmartPI 1.0.2 do
-2026-12-15). CI pobiera VT i SmartPI na
+2026-12-07): dziś VT 13.0.0, SmartPI 1.2.0 i `vtherm_api` 0.14.1 (VT 12.1.1 i SmartPI 1.1.3 do 2026-12-22,
+VT 12.0.0 i SmartPI 1.0.2 do 2026-12-15). CI pobiera VT i SmartPI na
 serwerach GitHub po commitach ich wydań, więc testy z prawdziwym VT działają przy każdej zmianie
 (`docs/en/development/plans/plan-0.2.2.md`, decyzja 14). Wczesne ostrzeżenia sprawdzają najnowsze
 wydania: gdy któreś nie przejdzie na nowym wydaniu, wersje przechodzą na nie razem z testami, które
-nowe wydanie zmienia. Te same wersje trafiają na testowy HA.
+nowe wydanie zmienia. Te same wersje trafiają na testowy HA: wdrożenie sprawdza, że VT i SmartPI to
+przypięcia z testów, i zatrzymuje się, gdy wyszło nowsze wydanie, by zdecydował właściciel
+(`docs/pl/testing/test-environment.md`, §3).
 
 Testy idą etapami. Na gałęzi roboczej żaden test nie rusza, zanim otworzy się jej pull request;
 do tego czasu testy uruchamia się ręcznie, tam gdzie sięga zmiana. Pull request do `qas`
 uruchamia pełny zestaw raz, na drzewie, które ma być scalone. Pull request z `qas` do `main`
-potwierdza ten kod zamiast testować go jeszcze raz, gdy kod i jego pakiety są te same. Testowy
-HA bierze `qas`, na słowo właściciela.
+potwierdza ten kod zamiast testować go jeszcze raz, gdy kod i jego pakiety są te same. Pull
+request do `qas`, który zmienia same dokumenty, uruchamia tylko testy dokumentów, w około dwie
+minuty, i nie zostawia znacznika, więc pull request do `main` zaraz po nim uruchamia pełny zestaw
+sam (`CONTRIBUTING.md`, „Checks”). Testowy
+HA bierze najnowszy `qas` z GitHuba, nigdy lokalną kopię, na słowo właściciela.
 
 Każde miejsce, którym dane wchodzą do wtyczki, ma testy negatywne (właściciel, 2026-12-05/06;
-`docs/en/development/plans/plan-0.2-i19.md`). Te miejsca to pliki urządzeń, formularze, zapisane
-ustawienia i magazyny danych, odczyty encji i wiadomości MQTT, dane VT, usługi oraz strona i jej
-polecenia. Każde ma testy dla danych błędnych (typ, zakres, jednostka, NaN), brakujących
-(nieobecne, niedostępne, puste, nieaktualne) i pomieszanych (zamienione, zdublowane, sprzeczne).
-Gdy w grę wchodzi sterowanie, test sprawdza wynik przy kotle: nic złego nie jest zapisane,
-przychodzi blokada albo oddanie kotła, gdy trzeba, komunikat jest jasny, nic się nie wysypuje.
+`docs/en/development/plans/plan-i19-wrong-input.md`). Te miejsca to pliki urządzeń, formularze,
+zapisane ustawienia i magazyny danych, odczyty encji i wiadomości MQTT, dane VT, usługi oraz strona
+i jej polecenia. Każde ma testy dla danych błędnych (typ, zakres, jednostka, NaN), brakujących
+(nieobecne, niedostępne, puste, nieaktualne) i pomieszanych (zamienione, zdublowane, sprzeczne). Gdy
+w grę wchodzi sterowanie, test sprawdza wynik przy kotle: nic złego nie jest zapisane, przychodzi
+blokada albo oddanie kotła, gdy trzeba, komunikat jest jasny, nic się nie wysypuje.
 
 Strona Smart Boiler i części wtyczki w VTherm Dashboard mają własne testy, w `frontend/`
-(`docs/en/development/plans/plan-dashboard-ui.md`, „The automated tests”):
+(`docs/en/development/plans/plan-u-dashboard-ui.md`, „The automated tests”):
 
 - testy jednostkowe (`npm test`, vitest), wśród nich każda część, którą pokazuje panel, osadzona
-  tak, jak osadza ją panel 0.3.1, ze wszystkim, co przekazuje (T1);
+  tak, jak osadza ją panel 0.5.2, ze wszystkim, co przekazuje (T1);
 - testy w przeglądarce (`npm run e2e`, Playwright, Chromium bez okna): widoki strony Smart Boiler
-  (T3) i wtyczka w prawdziwym VTherm Dashboard 0.3.1 — jego wydanym frontendzie, pobranym przez
+  (T3) i wtyczka w prawdziwym VTherm Dashboard 0.5.2 — jego wydanym frontendzie, pobranym przez
   `scripts/bootstrap_dashboard.sh` i sprawdzonym jego SHA-256 — z zastępczym Home Assistantem,
   którego dane pochodzą z własnych poleceń wtyczki (T2). Każdy widok przy 1280 i 390 px: nic, czego
   panel nie umie pokazać, żadnego błędu, sprawdzenie układu (karty w wierszu równej wysokości, nic
@@ -252,8 +274,8 @@ zanim trafi do prawdziwego kotła.
 Żadne wydanie nie trafia do prawdziwego kotła, zanim przejdzie w środowisku testowym. Testy
 automatyczne działają w jednym procesie; Claude łączy się tylko z testowym HA.
 
-Zamknięta historia tego planu — długa tabela wydań, otwarte punkty przeglądu przed pierwszym
-wydaniem (K4), droga do 0.2.3 — jest w
+Zamknięta historia tego planu — długa tabela wydań, otwarte punkty przeglądu K4,
+droga do 0.2.3 — jest w
 [`history-to-0.2.7.md`](../../en/development/history-to-0.2.7.md), tylko po angielsku. Przeglądy
 kodu są wymienione w [`reviews/README.md`](../../en/development/reviews/README.md), też po
 angielsku.

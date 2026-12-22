@@ -1,15 +1,17 @@
-// T3 — the plugin's own Boiler page (docs/en/development/plans/plan-dashboard-ui.md, "The
+// T3 — the plugin's own Boiler page (docs/en/development/plans/plan-u-dashboard-ui.md, "The
 // automated tests"): the page on its sample (frontend/preview/index.html, the one `npm run
 // screenshots` draws), each of its views at 1280 and 390 px, with the layout checks T2 runs
 // (checks.mjs) and no error in the page; the overview with the sample's two circuits, one, and
 // four, each schematic within its bound. A screenshot of each into .tmp/screenshots/page/. Then
 // the Overview's chart on a dense day (chart.mjs, I27): on the page with and without the tank's
 // entities, and on the card of a dashboard of one's own. Then the Overview in each case of W31
-// (now.mjs): the drawing's and the status's words.
+// (now.mjs): the drawing's and the status's words. W38: the Overview keeps its order — the range
+// picker, the modulation, the timeline — whatever the dashboard's widget does with its own.
 import { checkLayout, fit, localeQuery, open, report, screenshot, WIDTHS } from "./browser.mjs";
 import { chartView } from "./chart.mjs";
 import { SCHEMATIC_DRAWING_MAX_PX, SCHEMATIC_MAX_HEIGHT_PX } from "./checks.mjs";
-import { deepText, drawnWater, NOW_CASES, waterProblems, wordProblems } from "./now.mjs";
+import { overviewOrderProblems } from "./dashboard.mjs";
+import { boilerBodyProblems, deepText, drawnWater, NOW_CASES, statusReasonProblems, waterProblems, wordProblems } from "./now.mjs";
 
 /** The page's views (src/panel.ts, `TABS`), each with what shows it has drawn its data, as
  * scripts/screenshots.mjs waits for them. */
@@ -57,6 +59,8 @@ export async function runPage(browser, origin) {
         const schematicMax = overview ? SCHEMATIC_MAX_HEIGHT_PX[view.circuits] : 0;
         const drawingMax = overview ? SCHEMATIC_DRAWING_MAX_PX : 0;
         problems.push(...(await checkLayout(page, width, { circuits: view.circuits, schematicMax, drawingMax })));
+        // W38: the Overview keeps its order: the range picker, the modulation, the timeline.
+        if (overview) problems.push(...(await page.evaluate(overviewOrderProblems)));
         const shot = await screenshot(page, "page", `${view.name}-${width}${tag.replaceAll(" ", "-")}`);
         problems.push(...errors);
         report(label, problems, shot);
@@ -81,8 +85,13 @@ export async function runPage(browser, origin) {
         problems.push(
           ...(await checkLayout(page, width, { circuits: 2, schematicMax: SCHEMATIC_MAX_HEIGHT_PX[2], drawingMax: SCHEMATIC_DRAWING_MAX_PX })),
         );
-        problems.push(...wordProblems(nowCase, await page.evaluate(deepText, "vtherm-smart-boiler-overview"), lang));
+        const overviewText = await page.evaluate(deepText, "vtherm-smart-boiler-overview");
+        problems.push(...wordProblems(nowCase, overviewText, lang));
+        // W46: the status's reasons, in the plugin's own words: the hold says `vt_off_held`, not `demand`.
+        problems.push(...statusReasonProblems(nowCase, overviewText, lang));
         problems.push(...waterProblems(nowCase, await page.evaluate(drawnWater, "vtherm-smart-boiler-overview")));
+        // W45: the boiler's words stay inside its body, not cut.
+        problems.push(...((await page.evaluate(boilerBodyProblems, "vtherm-smart-boiler-overview")) ?? []));
         const shot = await screenshot(page, "page", `${nowCase.name}-${width}${tag.replaceAll(" ", "-")}`);
         problems.push(...errors);
         report(label, problems, shot);

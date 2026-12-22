@@ -1,6 +1,6 @@
-// The installation (docs/en/development/plans/plan-0.2-i10.md, I10.3b): the schematic from
+// The installation (docs/en/development/plans/plan-i10-boiler-page.md, I10.3b): the schematic from
 // schematic.ts, with the circuits taking water now. No rooms list: the rooms are VT's, on its own
-// page (plan-0.2-i12.md, decision 6). It shows; it changes nothing. The drawing is sized to what
+// page (plan-i12-vtherm-api.md, decision 6). It shows; it changes nothing. The drawing is sized to what
 // it holds (U4, the owner, 2026-12-07: about 1000 px high in a 2000-px window for one boiler and
 // one radiator): its box grows with the circuits (`viewBoxOf`), drawn at most SCALE px a unit —
 // WIDGET_SCALE in the dashboard's Boiler now (`scale`) — and centred; narrower where the card is.

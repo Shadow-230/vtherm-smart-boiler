@@ -1,9 +1,9 @@
-// The last 24 h card (docs/en/development/plans/plan-0.2-i10.md, I10.3d), drawn as three charts
-// on one time axis since I27 (plan-0.2-i27.md, the owner's approved mock-up of 2026-12-09): the
+// The last 24 h card (docs/en/development/plans/plan-i10-boiler-page.md, I10.3d), drawn as three charts
+// on one time axis since I27 (plan-i27-overview-chart.md, the owner's approved mock-up of 2026-12-09): the
 // boiler's water — flow as a band from its lowest to its highest with its mean, return as its
 // mean, the setpoint (the water the plugin asks) dashed, hot water's charges shaded —, hot water —
 // the tank and its setpoint —, and the boiler's work, one lane each: VT's call, the flame, heating,
-// hot water (plan-0.2-i14.md, I14.16, I14.20). One moment for all three: a vertical line, its time
+// hot water (plan-i14-first-configuration.md, I14.16, I14.20). One moment for all three: a vertical line, its time
 // above the first chart, each legend's values at it; a scrubber with play picks it for the whole
 // overview, told with an `at-change` event: a time, or `null` for now. I18.3: it draws the window
 // of the page's time range — the last 24 h on a card —, its title the range's; a window in the
@@ -15,6 +15,7 @@ import { circuitName } from "./circuit-name";
 import { localize } from "./localize";
 import { hourOf, profileZone, userLocale, uses12Hours } from "./time";
 import {
+  BAR_MIN_PX,
   HOUR_MS,
   barStyle,
   circuitDays,
@@ -597,10 +598,10 @@ export class SmartBoilerTimeline extends LitElement {
               </div>
               <div class="strip" role="img" aria-label=${`${name}: ${state}`}>
                 ${lane.stretches.map(
-                  ([a, b]) => html`<span class="burn" style=${barStyle(a, b, from, to)}></span>`,
+                  ([a, b]) => html`<span class="burn" style=${barStyle(a, b, from, to, BAR_MIN_PX)}></span>`,
                 )}
                 ${(own?.safety ?? []).map(
-                  ([a, b]) => html`<span class="burn safety" style=${barStyle(a, b, from, to)}></span>`,
+                  ([a, b]) => html`<span class="burn safety" style=${barStyle(a, b, from, to, BAR_MIN_PX)}></span>`,
                 )}
               </div>
             </div>`;
@@ -1007,7 +1008,7 @@ export class SmartBoilerTimeline extends LitElement {
       top: 2px;
       bottom: 2px;
       border-radius: 2px;
-      min-width: 2px;
+      min-width: ${BAR_MIN_PX}px;
       background: var(--sb-lane);
     }
     .cursor {

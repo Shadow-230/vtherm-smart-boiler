@@ -1,17 +1,17 @@
 """J4's scenario DB1: the plugin in the real VTherm Dashboard of a test Home Assistant (the
 owner's decision of 2026-12-09: the dashboard's tests belong on the test instances, in the J4 pack).
-CI's browser tests (``docs/en/development/plans/plan-dashboard-ui.md``, T1 to T3) mount the plugin
-with a fake Home Assistant; DB1 has the dashboard 0.3.x the bench deploys mount it, on the real
-instance, in a real browser — F33's case: the host assigns its whole props, ``language`` included,
-and a read-only property of the plugin's element throws.
+CI's browser tests (``docs/en/development/plans/plan-u-dashboard-ui.md``, T1 to T3) mount the plugin
+with a fake Home Assistant; DB1 has the VTherm Dashboard installed on the instance — the deploy
+sends none — mount it, on the real instance, in a real browser — F33's case: the host assigns its
+whole props, ``language`` included, and a read-only property of the plugin's element throws.
 
 Step by step:
 
 1. The browser: Chromium must start on the machine that runs J4 (``vt_dashboard.mjs``, with the
    page's browser tests' ``launch``); else DB1 is not run, and says why.
-2. Registration: the dashboard's entry is loaded (none at all: DB1 is not run — the bench deploys
-   the dashboard with its entry); ``vtherm_dashboard/get_ui_plugins`` lists the plugin once,
-   installed and ready, its ``js_url`` the plugin's dashboard module with its version.
+2. Registration: the dashboard's entry is loaded (none at all: DB1 is not run — the deploy sends no
+   dashboard, it is installed on the instance apart); ``vtherm_dashboard/get_ui_plugins`` lists the
+   plugin once, installed and ready, its ``js_url`` the plugin's dashboard module with its version.
 3. The commands the dashboard's widgets and pages send, each answer in the shape the plugin's
    frontend reads (``frontend/src/alarms.ts``, ``dashboard-room.ts``, ``settings.ts``): ``alarms``;
    ``zone`` for each of VT's thermostats as the dashboard lists them (by ``vt_entry_id``), every
@@ -499,6 +499,11 @@ async def browse(plan: Mapping[str, Any]) -> dict[str, Any]:
             "browser": False,
             "why": "no Playwright in frontend/node_modules: npm ci in frontend/",
         }
+    # Node reads the browser script and its modules only now: they must still be the deployed
+    # commit's, as they were when this run began (lib's check at import).
+    changed = await asyncio.to_thread(lib.runner_changed)
+    if changed is not None:
+        raise RuntimeError(f"the runner's files changed since this run began: {changed}")
     env = {
         **os.environ,
         "J4_HA_URL": str(getattr(lib, "URL", "")),

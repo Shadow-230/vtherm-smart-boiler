@@ -21,7 +21,7 @@ import subprocess
 import sys
 import zipfile
 from collections.abc import Iterator, Mapping, Sequence
-from itertools import pairwise
+from itertools import combinations, pairwise
 from pathlib import Path
 from typing import Any
 
@@ -34,9 +34,9 @@ from homeassistant.helpers import config_validation as cv
 ROOT = Path(__file__).resolve().parents[1]
 COMPONENT = ROOT / "custom_components/vtherm_smart_boiler"
 TRANSLATIONS = sorted((COMPONENT / "translations").glob("*.json"))
-# The newest VT (12.1.1) needs Home Assistant 2026.11.0 (its hacs.json): the plugin's minimum
-# follows it (the user, 2026-11-17; the owner, 2026-12-15 — 2026.10.4 before, as VT 12.0.0 and
-# 10.6.5 needed; 2026.9.0 from 2026-09-25).
+# The newest VT (13.0.0, as 12.1.1 before it) needs Home Assistant 2026.11.0 (its hacs.json): the
+# plugin's minimum follows it (the user, 2026-11-17; the owner, 2026-12-15 — 2026.10.4 before, as VT
+# 12.0.0 and 10.6.5 needed; 2026.9.0 from 2026-09-25).
 MIN_HOME_ASSISTANT = "2026.11.0"
 
 
@@ -156,7 +156,7 @@ def test_integrations_it_uses_are_set_up_before_it() -> None:
 
 
 def test_the_vtherm_dashboard_is_never_required() -> None:
-    """plan-vtherm-dashboard.md, Rules: set up first where it is installed, never needed; a
+    """plan-vd-vtherm-dashboard.md, Rules: set up first where it is installed, never needed; a
     missing after-dependency of a custom integration stops nothing (Home Assistant's
     ``requirements.py`` passes over its ``IntegrationNotFound``)."""
     from custom_components.vtherm_smart_boiler.dashboard import DASHBOARD_DOMAIN
@@ -195,7 +195,7 @@ def _imported_modules(tree: ast.AST) -> Iterator[str]:
 def test_imported_integrations_are_declared() -> None:
     """hassfest: code from another integration needs it among the (after) dependencies;
     entity platforms excepted, Home Assistant's core integrations, and an integration the plugin
-    has a platform for — its ``llm.py`` for ``llm`` (``plan-mcp.md``), which Home Assistant
+    has a platform for — its ``llm.py`` for ``llm`` (``plan-m-mcp.md``), which Home Assistant
     gathers lazily, set-up order apart (hassfest's ``dependencies.py``, 2026.10.4 and
     2026.11.3: ``CORE_INTEGRATIONS``, "These have a platform specified in this integration")."""
     allowed = (
@@ -297,18 +297,260 @@ def test_hacs_installs_the_releases_zip() -> None:
     assert "hide_default_branch" not in hacs
 
 
+def _ci_select_script() -> Any:
+    """``scripts/ci_select.py`` loaded by path, as ``_release_script`` loads ``release.py``: the
+    number of parts is read from its ``PARTS``, never written here (W52)."""
+    import importlib.util
+    import sys
+
+    name = "vtherm_smart_boiler_ci_select_for_the_release_tests"
+    if name in sys.modules:
+        return sys.modules[name]
+    spec = importlib.util.spec_from_file_location(name, ROOT / "scripts/ci_select.py")
+    assert spec is not None
+    assert spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[name] = module  # its dataclasses look their module up there
+    try:
+        spec.loader.exec_module(module)
+    except BaseException:
+        sys.modules.pop(name, None)
+        raise
+    return module
+
+
+# W52 (``plan-w52-six-parts.md``, "The number checked at run time"): each tests step asks the
+# script for its part's K/N, passes it to pytest and has pytest write the part's record.
+SPLIT_CALL = 'part="$(python scripts/ci_select.py split --part="$PART")"'
+FULL_SET_RECORD = '--part-record=".tmp/record.$GROUP-$PART.json"'
+EARLY_RECORD = "--part-record=.tmp/record.json"
+CHECK_RECORD = 'python scripts/ci_select.py check-record --part="$PART" --record=.tmp/record.json'
+# Every `--part` in a step: pytest's takes the split's output, the script's the matrix's part.
+_PART_OPTION = re.compile(r"--part(?![\w-])(=|\s+)(\S*)")
+
+
+def _case_branch(run: str, name: str) -> str:
+    """One branch of the tests step's ``case "$PART"``, its continued lines joined and its runs
+    of blanks made one."""
+    begin = run.index(f"{name})")
+    joined = re.sub(r"\s*\\\n\s*", " ", run[begin : run.index(";;", begin)])
+    return re.sub(r"[ \t]+", " ", joined)
+
+
+def _tests_step(job: Mapping[str, Any]) -> dict[str, Any]:
+    found = [step for step in job["steps"] if "pytest" in step.get("run", "")]
+    assert len(found) == 1, f"{len(found)} steps run pytest"
+    step: dict[str, Any] = found[0]
+    return step
+
+
+def _check_parts_shape(workflow: Mapping[str, Any], parts: Sequence[str]) -> None:
+    """The parts' matrix, names and commands against ``PARTS``: the three matrices (the parts,
+    and the two early warnings that run every test, W52-Q2 (a)) equal ``PARTS`` — the core and
+    ``"1"`` to ``"N"``; the names say ``of N``; each tests step takes K/N from ``split`` and
+    passes ``--part-record``; no command writes a number after ``$PART/``; the parts upload
+    their records; each early warning checks its own record right after its tests."""
+    parts = list(parts)
+    count = len(parts) - 1
+    assert count >= 1, parts
+    assert parts == ["core", *(str(k) for k in range(1, count + 1))], parts
+    jobs = workflow["jobs"]
+    label = f"format('part {{0}} of {count}', matrix.part)"
+    full_set = jobs["parts"]
+    early = [jobs["latest-vtherm-api"], jobs["latest-vt-smartpi"]]
+    for job in (full_set, *early):
+        assert job["strategy"]["matrix"]["part"] == parts, job.get("name")
+        assert label in job["name"], job["name"]
+        tests = _tests_step(job)
+        assert label in tests["name"], tests["name"]
+        assert str(tests["env"]["PART"]).strip() == "${{ matrix.part }}"
+        run = tests["run"]
+        assert "set -euo pipefail" in run
+        core = _case_branch(run, "core")
+        assert "--part" not in core, core
+        assert "ci_select.py" not in core, core
+        others = _case_branch(run, "*")
+        assert SPLIT_CALL in others, others
+        assert others.index(SPLIT_CALL) < others.index("python -m pytest"), others
+        assert '--ignore=tests/core --part "$part"' in others, others
+        record = FULL_SET_RECORD if job is full_set else EARLY_RECORD
+        assert others.rstrip().endswith(record), others
+    assert str(_tests_step(full_set)["env"]["GROUP"]).strip() == "${{ matrix.group }}"
+    (upload,) = [s for s in full_set["steps"] if "upload-artifact" in s.get("uses", "")]
+    assert ".tmp/record.*" in [line.strip() for line in upload["with"]["path"].splitlines()]
+    for job in early:
+        steps = job["steps"]
+        tests = _tests_step(job)
+        checks = [s for s in steps if CHECK_RECORD in s.get("run", "")]
+        assert len(checks) == 1, job["name"]
+        (check,) = checks
+        assert steps.index(check) == steps.index(tests) + 1, job["name"]
+        assert str(check.get("if", "")).strip() == "matrix.part != 'core'", check.get("if")
+        assert str(check["env"]["PART"]).strip() == "${{ matrix.part }}"
+    for job_id, job in jobs.items():
+        for step in job.get("steps", []):
+            run = step.get("run", "")
+            assert not re.search(r"\$\{?PART\}?\"?\s*/", run), (job_id, step.get("name"))
+            for line in re.sub(r"\\\n\s*", " ", run).splitlines():
+                for sign, value in _PART_OPTION.findall(line):
+                    if "ci_select.py" in line and sign == "=":
+                        assert value.startswith('"$PART"'), (job_id, line)
+                    else:
+                        assert value == '"$part"', (job_id, line)
+
+
+def test_the_parts_of_the_workflow_are_the_parts_of_the_script() -> None:
+    """W52: the three matrices are ``PARTS`` (read from the script), the core and ``"1"`` to
+    ``"6"`` (W52-Q1 (a)); the names count from it; no command writes the number; the record of
+    each part is written, uploaded and, in the early warnings, checked."""
+    script_parts = tuple(_ci_select_script().PARTS)
+    assert script_parts == CI_PARTS
+    _check_parts_shape(_tests_yml(), script_parts)
+
+
+def _replace_in(workflow: dict[str, Any], job: str, old: str, new: str) -> None:
+    """``old`` replaced in the job's tests step; it must be there, or the change tests nothing."""
+    step = _tests_step(workflow["jobs"][job])
+    assert old in step["run"], (job, old)
+    step["run"] = step["run"].replace(old, new)
+
+
+def _drop_check_record(workflow: dict[str, Any], job: str) -> None:
+    steps = workflow["jobs"][job]["steps"]
+    found = [s for s in steps if CHECK_RECORD in s.get("run", "")]
+    assert found, job
+    steps.remove(found[0])
+
+
+def _edit_check_record(workflow: dict[str, Any], job: str, **over: Any) -> None:
+    step = next(s for s in workflow["jobs"][job]["steps"] if CHECK_RECORD in s.get("run", ""))
+    for key, value in over.items():
+        if value is None:
+            step.pop(key, None)
+        else:
+            step[key] = value
+
+
+def _move_check_record_last(workflow: dict[str, Any], job: str) -> None:
+    steps = workflow["jobs"][job]["steps"]
+    step = next(s for s in steps if CHECK_RECORD in s.get("run", ""))
+    steps.remove(step)
+    steps.insert(0, step)
+
+
+def _upload_without_records(workflow: dict[str, Any]) -> None:
+    (upload,) = [
+        s for s in workflow["jobs"]["parts"]["steps"] if "upload-artifact" in s.get("uses", "")
+    ]
+    lines = upload["with"]["path"].splitlines()
+    assert any(".tmp/record.*" in line for line in lines)
+    upload["with"]["path"] = "\n".join(line for line in lines if ".tmp/record.*" not in line)
+
+
+def _matrix(workflow: dict[str, Any], job: str, parts: list[str]) -> None:
+    workflow["jobs"][job]["strategy"]["matrix"]["part"] = parts
+
+
+def _rename(workflow: dict[str, Any], job: str, old: str, new: str) -> None:
+    target = workflow["jobs"][job]
+    assert old in target["name"], target["name"]
+    target["name"] = target["name"].replace(old, new)
+
+
+SIX = ["core", "1", "2", "3", "4", "5", "6"]
+WRONG_SHAPES: dict[str, Any] = {
+    "the parts' matrix one part short": lambda w: _matrix(w, "parts", SIX[:-1]),
+    "the parts' matrix one part more": lambda w: _matrix(w, "parts", [*SIX, "7"]),
+    "the parts' matrix with a part twice": lambda w: _matrix(w, "parts", [*SIX[:-1], "5"]),
+    "the parts' matrix without the core": lambda w: _matrix(w, "parts", SIX[1:]),
+    "the parts' matrix out of order": lambda w: _matrix(w, "parts", ["core", "2", "1", *SIX[3:]]),
+    "an early warning at four parts": lambda w: _matrix(w, "latest-vtherm-api", SIX[:5]),
+    "the other early warning at eight": lambda w: _matrix(w, "latest-vt-smartpi", [*SIX, "7", "8"]),
+    "a written number in the full set's command": lambda w: _replace_in(
+        w, "parts", '--part "$part"', '--part "$PART/6"'
+    ),
+    "the old command at four": lambda w: _replace_in(
+        w, "parts", '--part "$part"', '--part "$PART/4"'
+    ),
+    "a number without the variable": lambda w: _replace_in(
+        w, "parts", '--part "$part"', '--part "3/6"'
+    ),
+    "a written number in an early warning": lambda w: _replace_in(
+        w, "latest-vt-smartpi", '--part "$part"', '--part "$PART/6"'
+    ),
+    "the split not asked": lambda w: _replace_in(w, "parts", SPLIT_CALL, 'part="$PART/6"'),
+    "the split asked for another part": lambda w: _replace_in(
+        w, "latest-vtherm-api", SPLIT_CALL, SPLIT_CALL.replace('"$PART"', '"1"')
+    ),
+    "no record in the full set": lambda w: _replace_in(w, "parts", FULL_SET_RECORD, ""),
+    "the record under one name for every part": lambda w: _replace_in(
+        w, "parts", FULL_SET_RECORD, "--part-record=.tmp/record.json"
+    ),
+    "no record in an early warning": lambda w: _replace_in(
+        w, "latest-vtherm-api", EARLY_RECORD, ""
+    ),
+    "the records not uploaded": _upload_without_records,
+    "no check of the record": lambda w: _drop_check_record(w, "latest-vt-smartpi"),
+    "the check also in the core part": lambda w: _edit_check_record(
+        w, "latest-vtherm-api", **{"if": None}
+    ),
+    "the check only in the core part": lambda w: _edit_check_record(
+        w, "latest-vtherm-api", **{"if": "matrix.part == 'core'"}
+    ),
+    "the check before the tests": lambda w: _move_check_record_last(w, "latest-vt-smartpi"),
+    "the job's name at four": lambda w: _rename(w, "parts", "of 6'", "of 4'"),
+    "an early warning's name at four": lambda w: _rename(w, "latest-vtherm-api", "of 6'", "of 4'"),
+}
+
+
+@pytest.mark.parametrize("case", sorted(WRONG_SHAPES))
+def test_a_workflow_whose_parts_differ_from_the_scripts_fails_the_tie(case: str) -> None:
+    """Negative: a matrix that differs from ``PARTS``, a number written into a command, a
+    record not written, not uploaded or not checked, or a name that counts other parts → the
+    check above fails."""
+    import copy
+
+    workflow = copy.deepcopy(_tests_yml())
+    _check_parts_shape(workflow, CI_PARTS)  # the real workflow passes it, so the change counts
+    WRONG_SHAPES[case](workflow)
+    with pytest.raises(AssertionError):
+        _check_parts_shape(workflow, CI_PARTS)
+
+
+@pytest.mark.parametrize(
+    "parts",
+    [
+        ("core", "1", "2", "3", "4"),
+        ("core", "1", "2", "3", "4", "5", "6", "7", "8"),
+        ("core",),
+        ("1", "2", "3", "4", "5", "6"),
+        ("core", "1", "2", "3", "4", "5", "5"),
+    ],
+    ids=repr,
+)
+def test_a_script_whose_parts_differ_from_the_workflows_fails_the_tie(
+    parts: tuple[str, ...],
+) -> None:
+    """Negative: ``PARTS`` at four, at eight, empty beside the core, without the core, or with a
+    part twice, against the workflow at six → the check fails."""
+    _check_parts_shape(_tests_yml(), CI_PARTS)  # the real pair passes, so the change counts
+    with pytest.raises(AssertionError):
+        _check_parts_shape(_tests_yml(), parts)
+
+
 def test_ci_runs_the_core_tests_on_their_own_then_the_rest_in_parts() -> None:
     """P-120: CI runs the core tests without Home Assistant's pytest plugin — layer 1, "no Home
     Assistant", sockets closed — and every other test with it. Since 2026-11-18 side by side in
-    parts, for each Home Assistant version; since 2026-12-07 the core tests and four equal parts
-    of the others, each every fourth test (``--part K/4``, ``tests/parts.py``), which leave out
-    only the core tests — every test once; coverage with branches in each part, no floor there,
-    and the floor judged once, in the job the rulesets require, over the parts combined, which it
-    checks all passed. Each part lists its slowest tests."""
+    parts, for each Home Assistant version; since 2026-12-07 the core tests and equal parts of
+    the others, each every N-th test (``--part K/N``, ``tests/parts.py``), K/N from the script's
+    ``PARTS`` since W52, which leave out only the core tests — every test once, as each part's
+    record shows; coverage with branches in each part, no floor there, and the floor judged once,
+    in the job the rulesets require, over the parts combined, which it checks all passed. Each
+    part lists its slowest tests."""
     workflow = _workflow("tests.yml")
     parts = workflow["jobs"]["parts"]
     assert parts["strategy"]["matrix"]["group"] == ["ha", "ha-minimum"]
-    assert parts["strategy"]["matrix"]["part"] == ["core", "1", "2", "3", "4"]
+    assert parts["strategy"]["matrix"]["part"] == list(CI_PARTS)
     run = next(step["run"] for step in parts["steps"] if "pytest" in step.get("run", ""))
     assert "coverage=(--cov --cov-branch --cov-report= --cov-fail-under=0)" in run
     assert "slowest=(--durations=20)" in run
@@ -324,17 +566,19 @@ def test_ci_runs_the_core_tests_on_their_own_then_the_rest_in_parts() -> None:
     others = part("*")
     assert "--ignore=tests/core" in others
     assert "--ignore=" not in others.replace("--ignore=tests/core", "")
-    # As many parts as the matrix has beside the core tests.
+    # As many parts as the matrix has beside the core tests, K/N from the script.
     count = len(parts["strategy"]["matrix"]["part"]) - 1
-    assert others.rstrip().endswith(f'--part "$PART/{count}"')
+    assert _case_branch(run, "*").rstrip().endswith(FULL_SET_RECORD)
+    assert '--part "$part"' in others
     assert f"part {{0}} of {count}" in parts["name"]
+    assert 'mv .tmp/coverage ".tmp/coverage.$GROUP-$PART"' in run
     for name in ("core", "*"):
         assert '"${coverage[@]}"' in part(name), name
         assert '"${slowest[@]}"' in part(name), name
         assert "-p no:homeassistant" not in part(name) or name == "core"
     ids = _ids()
     required = workflow["jobs"][ids["versions"]]
-    # The Boiler page's job too (I10.1), and its browser tests (plan-dashboard-ui.md, U7); since
+    # The Boiler page's job too (I10.1), and its browser tests (plan-u-dashboard-ui.md, U7); since
     # W37 the parts' own result and the selection's outputs as well.
     assert set(_needs(required)) == {ids[r] for r in ("select", "parts", "page", "browser")}
     labels = [entry["label"] for entry in required["strategy"]["matrix"]["include"]]
@@ -355,7 +599,7 @@ def test_ci_runs_the_core_tests_on_their_own_then_the_rest_in_parts() -> None:
 
 
 def test_ci_runs_the_browser_tests_in_the_real_dashboard() -> None:
-    """U7 (``plan-dashboard-ui.md``): T2 and T3 in CI — the page's packages from the lock file,
+    """U7 (``plan-u-dashboard-ui.md``): T2 and T3 in CI — the page's packages from the lock file,
     then the browser of the Playwright it pins, the VTherm Dashboard's release through the script
     that checks its SHA-256, the page built, and the browser tests with every suite required, so
     a missing dashboard or browser fails the job instead of skipping; the screenshots are kept
@@ -409,7 +653,8 @@ def test_ci_canaries_run_weekly_on_demand_and_check_types() -> None:
         assert "mypy" in [run.strip() for run in runs]
         assert any("pytest" in run for run in runs)
         # Since 2026-12-07 in the tests' parts, side by side: types and the core tests in the
-        # core part, every other test in four equal parts — every test once.
+        # core part, every other test in the full set's equal parts (W52-Q2 (a)) — every test
+        # once, K/N from the script, and the part's record checked after its tests.
         assert (
             jobs[job]["strategy"]["matrix"]["part"] == jobs["parts"]["strategy"]["matrix"]["part"]
         )
@@ -420,8 +665,11 @@ def test_ci_canaries_run_weekly_on_demand_and_check_types() -> None:
         core = tests[tests.index("core)") : tests.index(";;")]
         assert "-p no:homeassistant" in core
         assert core.rstrip().endswith("tests/core")
-        others = tests[tests.index("*)") :]
-        assert '--ignore=tests/core --part "$PART/4"' in others
+        others = _case_branch(tests, "*")
+        assert '--ignore=tests/core --part "$part"' in others
+        assert SPLIT_CALL in others
+        assert others.rstrip().endswith(EARLY_RECORD)
+        assert any(CHECK_RECORD in run for run in runs)
     newest = "\n".join(step.get("run", "") for step in jobs["latest-vt-smartpi"]["steps"])
     assert "releases/latest" in newest
     assert "vtherm-api" in newest
@@ -442,8 +690,8 @@ def test_ci_cancels_only_an_outdated_pull_request_run() -> None:
 
 
 def test_ci_canary_runs_the_page_with_the_newest_dashboard_sdk() -> None:
-    """VD7 (``plan-vtherm-dashboard.md``): the newest VTherm Dashboard SDK, beside the pinned one,
-    on the same triggers as the other canaries — a failure is a finding: the dashboard's plugin
+    """VD7 (``plan-vd-vtherm-dashboard.md``): the newest VTherm Dashboard SDK, beside the pinned
+    one, on the same triggers as the other canaries — a failure is a finding: the dashboard's plugin
     API changed under the plugin. The page's packages come from the lock file first, then only
     the SDK is raised; its tests and its build run; the build is not compared with the
     committed bundle, which the pinned SDK makes."""
@@ -1065,13 +1313,75 @@ def test_a_manifest_in_the_working_folder_does_not_stand_for_the_trees(tmp_path:
         release.prepare("v0.2.7", _published(*_REGULAR), repo)
 
 
+def _git_finds_a_repository(folder: Path) -> bool:
+    """Whether plain git, started in ``folder`` with this process's environment, finds one."""
+    done = subprocess.run(
+        ["git", "rev-parse", "--git-dir"],
+        cwd=folder,
+        capture_output=True,
+        text=True,
+        timeout=60,
+        check=False,
+    )
+    return done.returncode == 0
+
+
+def _close_the_way_up(monkeypatch: pytest.MonkeyPatch, ceiling: Path) -> None:
+    """Keep git, started below ``ceiling``, from climbing into it or above it. pytest's temporary
+    folder lies inside the project's checkout, so without this a folder meant to be no repository
+    is read as the project's own. The path is resolved: git compares it with the real path of the
+    folder it walks through, which a link in it would make differ. The variables that point git
+    at a repository directly are cleared too (a git hook sets them)."""
+    for name in (
+        "GIT_DIR",
+        "GIT_WORK_TREE",
+        "GIT_COMMON_DIR",
+        "GIT_INDEX_FILE",
+        "GIT_OBJECT_DIRECTORY",
+    ):
+        monkeypatch.delenv(name, raising=False)
+    monkeypatch.setenv("GIT_CEILING_DIRECTORIES", str(ceiling.resolve()))
+
+
 @needs_git
-def test_git_that_cannot_read_a_folder_is_an_error_not_silence(tmp_path: Path) -> None:
-    """Negative: no repository here — the run refuses; it never carries on with nothing read."""
+def test_git_that_cannot_read_a_folder_is_an_error_not_silence(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Negative: no repository here — the run refuses; it never carries on with nothing read.
+    The folder lies under pytest's temporary folder, inside the project's checkout: git is kept
+    from climbing out of it, and the test proves that git finds no repository there."""
     release = _release_script()
-    (tmp_path / "plain").mkdir()
+    plain = tmp_path / "plain"
+    plain.mkdir()
+    _close_the_way_up(monkeypatch, tmp_path)
+    assert not _git_finds_a_repository(plain), "git found a repository above the test's folder"
     with pytest.raises(release.ReleaseError, match="git cannot read it here"):
-        release.prepare("v0.2.7", _published(*_REGULAR), tmp_path / "plain")
+        release.prepare("v0.2.7", _published(*_REGULAR), plain)
+    with pytest.raises(release.ReleaseError, match="git cannot read it here"):
+        release.package(plain, "v0.2.7", tmp_path / "x.zip", "0.2.7")
+    assert not (tmp_path / "x.zip").exists()
+
+
+@needs_git
+def test_a_plain_folder_in_a_repository_with_the_tag_is_no_repository_once_git_may_not_climb(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Mixed up: the surrounding repository does hold the tag and a plain folder lies in it. With
+    git free to climb, the folder reads the tag from the repository above (the trap); with the way
+    up closed at the repository's folder, the refusal is the one of no repository at all, whatever
+    tags the checkout around the tests holds."""
+    release = _release_script()
+    repo = _make_repo(tmp_path)
+    plain = repo / "plain"
+    plain.mkdir()
+    assert _git_finds_a_repository(plain)
+    trapped = release.prepare("v0.2.7", _published(*_REGULAR), plain)
+    assert _INSTALLATION_FLAT in trapped.notes
+    _close_the_way_up(monkeypatch, repo)
+    assert _git_finds_a_repository(repo)
+    assert not _git_finds_a_repository(plain), "git found a repository above the test's folder"
+    with pytest.raises(release.ReleaseError, match="git cannot read it here"):
+        release.prepare("v0.2.7", _published(*_REGULAR), plain)
 
 
 @needs_git
@@ -2394,11 +2704,11 @@ def test_icons_follow_hassfest_rules() -> None:
 
 
 def test_ci_builds_the_boiler_page_as_committed() -> None:
-    """I10.1 (``docs/en/development/plans/plan-0.2-i10.md``): CI installs the page's packages
-    from the lock file, runs its tests, builds it — its types checked first — and fails where
-    the files committed beside the plugin differ from what the source builds; with the Node.js
+    """I10.1 (``docs/en/development/plans/plan-i10-boiler-page.md``): CI installs the page's
+    packages from the lock file, runs its tests, builds it — its types checked first — and fails
+    where the files committed beside the plugin differ from what the source builds; with the Node.js
     version ``scripts/bootstrap_node.sh`` puts on the developer's machine. The build makes both
-    modules — the page's and the VTherm Dashboard's (plan-vtherm-dashboard.md, VD2) — and the
+    modules — the page's and the VTherm Dashboard's (plan-vd-vtherm-dashboard.md, VD2) — and the
     licenses of what either bundles (``frontend/scripts/build.mjs``)."""
     import re
 
@@ -2425,7 +2735,7 @@ def test_ci_builds_the_boiler_page_as_committed() -> None:
     assert package["scripts"]["build"] == "tsc --noEmit && node scripts/build.mjs"
 
 
-# --- the wiring of tests.yml (W37.4, plan-ci-stages.md) ---------------------------------------
+# --- the wiring of tests.yml (W37.4, plan-w37-ci-stages.md) ---------------------------------------
 #
 # Written from the plan's "The tests", "What each event runs", "The required check", "How a later
 # run knows this exact code passed" and "The script's interface", not from the workflow: the jobs
@@ -2451,7 +2761,11 @@ OLD_VERSION_LABELS = (
 )
 GITHUB_ACTIONS_APP = 15368
 CI_GROUPS = ("ha", "ha-minimum")
-CI_PARTS = ("core", "1", "2", "3", "4")
+# W52-Q1 (a): the core tests and six parts of the others; tied to the script's PARTS above.
+CI_PARTS = ("core", "1", "2", "3", "4", "5", "6")
+CI_DEALT = CI_PARTS[1:]
+CI_BEYOND = str(len(CI_DEALT) + 1)
+CI_COLLECTED = 61  # the tests every part collected before they were dealt (invented)
 STARTED = "2026-12-20T12:00:00Z"
 CI_TREE = "0123456789abcdef0123456789abcdef01234567"
 CI_COMMIT = "89abcdef0123456789abcdef0123456789abcdef"
@@ -2660,6 +2974,7 @@ def _ctx(
     context: dict[str, str | None] = {"matrix.group": group, "matrix.part": part}
     outputs: dict[str, str | None] = {
         "documents_only": "false",
+        "documents": "false",  # W49: the lane
         "refused": "false",
         "run": "true",
         "marker_ok": "false",
@@ -2677,9 +2992,11 @@ def _ctx(
     states: dict[str, str | None] = dict.fromkeys(
         ("select", "parts", "page", "browser", "versions", "full_set"), "success"
     )
+    states["documents"] = "skipped"  # W49: the lane's job, skipped unless the selection says so
     states.update(results or {})
     for role, value in states.items():
-        context[f"needs.{ids[role]}.result"] = value
+        # The lane's job is found by its id, which the plan fixes: ``documents``.
+        context[f"needs.{ids.get(role, role)}.result"] = value
     context["github.token"] = "invented-token"
     context.update(extra)
     return context
@@ -2792,11 +3109,32 @@ def _confirmed_text(group: str, part: str, run: Any = MARKER_RUN, digest: str | 
     )
 
 
+def _kept_of(index: int, count: int, collected: int = CI_COLLECTED) -> int:
+    """Part ``index`` of ``count``'s share: every count-th test from the index-th."""
+    return len(range(index - 1, collected, count))
+
+
+def _part_record_text(part: str, spec: str | None = None, **over: Any) -> str:
+    """A part's record as pytest leaves it (``--part-record``): its K/N and the two counts."""
+    count = len(CI_DEALT)
+    body: dict[str, Any] = {
+        "part": spec or f"{part}/{count}",
+        "collected": CI_COLLECTED,
+        "kept": _kept_of(int(part), count),
+    }
+    body.update(over)
+    return json.dumps(body)
+
+
 def _tested_files(group: str, parts: Sequence[str] = CI_PARTS) -> dict[str, str]:
+    """What the parts that tested hand on: coverage, the list installed and, beside the core,
+    the part's record."""
     files: dict[str, str] = {}
     for part in parts:
         files[f"coverage.{group}-{part}"] = "coverage data"
         files[f"installed.{group}-{part}.txt"] = _installed_text(group, part, CI_LISTS[group])
+        if part != "core":
+            files[f"record.{group}-{part}.json"] = _part_record_text(part)
     return files
 
 
@@ -2916,7 +3254,7 @@ def test_a_job_that_tests_has_a_job_level_condition_on_run_alone(role: str) -> N
     assert _wants(condition, {key: "true"})
     others = {
         f"needs.{_ids()['select']}.outputs.{name}": "true"
-        for name in ("documents_only", "refused", "marker_ok")
+        for name in ("documents_only", "documents", "refused", "marker_ok")
     }
     assert _wants(condition, {key: "true", **others})
     for value in ("false", "", "maybe", "0", None):
@@ -3092,13 +3430,17 @@ EXPECTED_OPTIONS: dict[str, set[str]] = {
     },
     "pick": {"artifacts", "runs", "repository-id", "tree"},
     "compare": {"group", "part", "freeze", "out-dir"},
-    "gate": {"selection-result", "documents-only", "refused", "run"},
+    "split": {"part"},
+    "check-record": {"part", "record"},
+    "gate": {"selection-result", "documents-only", "documents", "refused", "run"},
     "gather": {"group", "dir", "parts-result", "page-result", "browser-result"},
     "verdict": {
         "selection-result",
         "documents-only",
+        "documents",
         "refused",
         "run",
+        "documents-result",
         "parts-result",
         "page-result",
         "browser-result",
@@ -3136,12 +3478,27 @@ EXPECTED_OPTIONS: dict[str, set[str]] = {
 }
 COMMAND_OF_ROLE = {
     "select": {"select", "pick"},
-    "parts": {"compare"},
+    "parts": {"compare", "split"},
     "versions": {"gate", "gather"},
     "full_set": {"verdict"},
     "marker": {"write-marker"},
     "upstream": {"compare-upstream"},
 }
+# W52: the two early warnings that run every test ask for their K/N and check their record.
+COMMAND_OF_EARLY_WARNING = {
+    "vtherm_api": {"split", "check-record"},
+    "vt_smartpi": {"split", "check-record"},
+}
+
+
+def _script_jobs() -> list[tuple[str, dict[str, Any], set[str]]]:
+    """Every job that calls the script, with the sub-commands it must call."""
+    jobs: list[tuple[str, dict[str, Any], set[str]]] = [
+        (role, _job(role), commands) for role, commands in COMMAND_OF_ROLE.items()
+    ]
+    for name, commands in COMMAND_OF_EARLY_WARNING.items():
+        jobs.append((name, _tests_yml()["jobs"][_early_ids()[name]], commands))
+    return jobs
 
 
 def _invocations(run: str) -> list[tuple[str, list[str]]]:
@@ -3168,8 +3525,7 @@ def test_every_value_reaches_the_script_as_name_equals_value() -> None:
     of each sub-command are exactly the interface's — ``select`` takes no upstream input (W37-Q9
     (a)) — and every ``$NAME`` an argument reads is declared by the step's ``env``."""
     seen: dict[str, set[str]] = {}
-    for role, commands in COMMAND_OF_ROLE.items():
-        job = _job(role)
+    for role, job, commands in _script_jobs():
         used: set[str] = set()
         for step in job["steps"]:
             for command, arguments in _invocations(step.get("run", "")):
@@ -3195,14 +3551,15 @@ def test_every_value_reaches_the_script_as_name_equals_value() -> None:
 def test_the_steps_that_run_the_script_hold_no_expression_in_their_text() -> None:
     """The marker's digests and lists, like every other value, come through ``env:``: an
     expression written into a script's text is code a crafted value could run."""
-    for role in COMMAND_OF_ROLE:
-        for step in _job(role)["steps"]:
+    for role, job, _ in _script_jobs():
+        for step in job["steps"]:
+            if role in COMMAND_OF_EARLY_WARNING and "ci_select.py" not in step.get("run", ""):
+                continue  # an early warning's other steps are not the script's
             assert "${{" not in step.get("run", ""), (role, step.get("name"))
 
 
 def test_the_script_runs_from_the_checkout_in_every_job_that_calls_it() -> None:
-    for role in COMMAND_OF_ROLE:
-        job = _job(role)
+    for _, job, _ in _script_jobs():
         steps = job["steps"]
         first_call = next(i for i, s in enumerate(steps) if "ci_select.py" in s.get("run", ""))
         assert any(s.get("uses", "").startswith("actions/checkout@") for s in steps[:first_call])
@@ -3212,6 +3569,7 @@ def test_the_script_runs_from_the_checkout_in_every_job_that_calls_it() -> None:
 
 SELECT_OUTPUTS = (
     "documents_only",
+    "documents",
     "refused",
     "run",
     "marker_ok",
@@ -3408,7 +3766,7 @@ def test_the_picking_gets_the_repository_and_the_tree(tmp_path: Path) -> None:
     assert ran.outputs == {"marker_run": MARKER_RUN}
 
 
-# --- the ten Python jobs --------------------------------------------------------------------
+# --- the Python jobs (every part of both versions) --------------------------------------------
 
 MARKER_ENV = {
     "MARKER_OK": "marker_ok",
@@ -3507,6 +3865,63 @@ def test_the_lint_the_types_and_the_tests_are_among_the_steps_that_skip() -> Non
     assert _wants(tests.get("if"), {**_ctx(part="3"), key: "false"})
 
 
+_PYTHONS = {"python", "python3"}
+
+
+def _options_that_deselect(script: str) -> list[str]:
+    """The tokens of a shell script that narrow a pytest run after the collection hook of
+    ``tests/conftest.py`` has counted it: ``-k``, ``-m`` (not ``python -m``), ``--deselect``,
+    ``--lf`` and ``--last-failed``, alone or joined to their value (``-k"x"``, ``--deselect=x``,
+    ``-qk``). A line continuation is read as the one line it is, comments are dropped."""
+    lexer = shlex.shlex(script.replace("\\\n", " "), posix=True)
+    lexer.whitespace_split = True
+    tokens = list(lexer)
+    found: list[str] = []
+    for before, token in zip(["", *tokens], tokens, strict=False):
+        if token.startswith("--"):
+            if token.startswith(("--deselect", "--lf", "--last-failed")):
+                found.append(token)
+        elif re.match(r"-[A-Za-z]*[km]", token) and not (token == "-m" and before in _PYTHONS):
+            found.append(token)
+    return found
+
+
+def test_no_part_run_of_the_workflow_narrows_its_tests_beside_part() -> None:
+    """The record's ``kept`` is counted in the collection hook, before pytest's own ``-k``, ``-m``
+    and ``--deselect`` (and ``--lf``) act: a command that passed one beside ``--part`` would
+    write a record claiming its whole share while running fewer tests. No ``run`` script that
+    passes ``--part`` to pytest — the job ``parts`` and the two early warnings — passes any of
+    them, on a continuation line too."""
+    scripts = {
+        (name, step.get("name", "")): step["run"]
+        for name, job in _tests_yml()["jobs"].items()
+        for step in job.get("steps", [])
+        if "pytest" in step.get("run", "") and "--part" in step["run"]
+    }
+    assert {name for name, _ in scripts} == {"parts", "latest-vtherm-api", "latest-vt-smartpi"}
+    for (name, step), script in scripts.items():
+        assert _options_that_deselect(script) == [], (name, step)
+
+    # The check itself sees what it must: the options on a line of their own, after a
+    # continuation, joined to their value, and not `python -m`.
+    (script,) = {s for (name, _), s in scripts.items() if name == "parts"}
+    pytest_line = '--part "$part"'
+    assert pytest_line in script
+    for extra in (
+        "-k slow",
+        '-k"not slow"',
+        "-m slow",
+        "-qk slow",
+        "--deselect=tests/a.py::t",
+        "--deselect tests/a.py::t",
+        "--lf",
+        "--last-failed",
+    ):
+        for wrapped in (f"{extra} {pytest_line}", f"\\\n    {extra} \\\n    {pytest_line}"):
+            assert _options_that_deselect(script.replace(pytest_line, wrapped)), wrapped
+    assert "-m" in script  # `python -m pytest` is there, and is not an option of pytest
+
+
 def test_the_parts_upload_their_files_and_the_check_of_hacs_json_runs_either_way() -> None:
     job = _job("parts")
     (upload,) = _steps_using(job, "actions/upload-artifact")
@@ -3516,7 +3931,10 @@ def test_the_parts_upload_their_files_and_the_check_of_hacs_json_runs_either_way
         ".tmp/coverage.*",
         ".tmp/installed.*.txt",
         ".tmp/confirmed.*",
+        ".tmp/record.*",
     ]
+    # The record is never taken for a part's coverage by the floors' combine.
+    assert not fnmatch.fnmatch("record.ha-6.json", "coverage.*")
     assert given["if-no-files-found"] == "error"
     assert given["include-hidden-files"] is True
     hacs = next(s for s in job["steps"] if "hacs.json" in s.get("run", ""))
@@ -3714,40 +4132,218 @@ def test_a_missing_script_runs_the_tests(tmp_path: Path) -> None:
     assert ran.output_text.splitlines() == ["same=false"]
 
 
+# The tests step, run as GitHub runs it. ``python`` is a stand-in: a call of the script goes to the
+# real one (its ``split`` answers K/N), and a call of pytest is recorded and, given ``--part`` and
+# ``--part-record``, leaves the record where pytest would — whole (``good``), not at all
+# (``missing``), or naming the part ``RECORD_PART`` says (a command at the wrong N).
+_STAND_IN = f"""#!{sys.executable}
+import json, os, sys
+args = sys.argv[1:]
+if args[:1] == ["scripts/ci_select.py"]:
+    os.execv({sys.executable!r}, [{sys.executable!r}, *args])
+with open(os.environ["RECORDED"], "a", encoding="utf-8") as f:
+    f.write(json.dumps(args) + "\\n")
+spec = args[args.index("--part") + 1] if "--part" in args else None
+record = next((a.split("=", 1)[1] for a in args if a.startswith("--part-record=")), None)
+mode = os.environ.get("RECORD_MODE", "good")
+if spec is not None and record is not None and mode != "missing":
+    index, count = (int(x) for x in spec.split("/"))
+    collected = int(os.environ.get("COLLECTED", "{CI_COLLECTED}"))
+    named = spec if mode == "good" else os.environ["RECORD_PART"]
+    kept = len(range(index - 1, collected, count))
+    with open(record, "w", encoding="utf-8") as f:
+        json.dump({{"part": named, "collected": collected, "kept": kept}}, f)
+if os.environ["RECORDED_EXIT"] == "0":
+    open(".tmp/coverage", "w").close()
+sys.exit(int(os.environ["RECORDED_EXIT"]))
+"""
+
+
+def _tests_box(root: Path) -> Path:
+    box = _box(root)
+    (box / ".tmp").mkdir()
+    _tool(box, "python", _STAND_IN)
+    return box
+
+
+def _run_tests_step(
+    root: Path,
+    step: Mapping[str, Any],
+    group: str,
+    part: str,
+    *,
+    code: int = 0,
+    mode: str = "good",
+    named: str = "",
+) -> tuple[_Ran, Path, list[list[str]]]:
+    """The tests step in a box of its own; returns the run, the box and pytest's calls."""
+    box = _tests_box(root)
+    extra = {
+        "RECORDED": str(box / "args"),
+        "RECORDED_EXIT": str(code),
+        "RECORD_MODE": mode,
+        "RECORD_PART": named,
+    }
+    ran = _run(box, step, _ctx(group=group, part=part), extra=extra)
+    calls_file = box / "args"
+    calls = (
+        [json.loads(line) for line in calls_file.read_text("utf-8").splitlines()]
+        if calls_file.exists()
+        else []
+    )
+    return ran, box, calls
+
+
 @pytest.mark.parametrize("group", CI_GROUPS)
-@pytest.mark.parametrize("part", ["core", "2"])
+@pytest.mark.parametrize("part", ["core", "2", CI_PARTS[-1]])
 def test_a_failing_test_run_fails_its_step_and_leaves_no_coverage_for_the_gathering(
     group: str, part: str, tmp_path: Path
 ) -> None:
-    box = _box(tmp_path)
-    (box / ".tmp").mkdir()
-    tests = next(s for s in _job("parts")["steps"] if "pytest" in s.get("run", ""))
-    body = (
-        f"#!{sys.executable}\n"
-        "import os, sys\n"
-        "with open(os.environ['RECORDED'], 'a') as f:\n"
-        "    f.write(' '.join(sys.argv[1:]) + '\\n')\n"
-        "if os.environ['RECORDED_EXIT'] == '0':\n"
-        "    open('.tmp/coverage', 'w').close()\n"
-        "sys.exit(int(os.environ['RECORDED_EXIT']))\n"
-    )
-    _tool(box, "python", body)
-    context = _ctx(group=group, part=part)
-    ok = _run(box, tests, context, extra={"RECORDED": str(box / "args"), "RECORDED_EXIT": "0"})
+    """The tests step: the core runs ``tests/core`` with no ``--part``; any other part takes its
+    K/N from the script — ``6/6`` for the last — and leaves its record beside its coverage; a
+    test run that fails fails the step and leaves no coverage for the gathering."""
+    tests = _tests_step(_job("parts"))
+    ok, box, calls = _run_tests_step(tmp_path / "ok", tests, group, part)
     assert ok.code == 0, ok.text
-    assert [p.name for p in (box / ".tmp").iterdir()] == [f"coverage.{group}-{part}"]
-    call = (box / "args").read_text("utf-8")
-    assert ("tests/core" in call.replace("--ignore=tests/core", "")) == (part == "core")
-    assert (f"--part {part}/4" in call) == (part != "core")
-    other = tmp_path / "failing"
-    other_box = _box(other)
-    (other_box / ".tmp").mkdir()
-    _tool(other_box, "python", body)
-    bad = _run(
-        other_box, tests, context, extra={"RECORDED": str(other_box / "args"), "RECORDED_EXIT": "1"}
-    )
+    (call,) = calls
+    written = sorted(p.name for p in (box / ".tmp").iterdir())
+    if part == "core":
+        assert written == [f"coverage.{group}-{part}"]
+        assert "tests/core" in call
+        assert "--part" not in call
+        assert not any(a.startswith("--part-record") for a in call)
+    else:
+        assert written == [f"coverage.{group}-{part}", f"record.{group}-{part}.json"]
+        assert "tests/core" not in call
+        assert "--ignore=tests/core" in call
+        assert call[call.index("--part") + 1] == f"{part}/{len(CI_DEALT)}"
+        assert call.count("--part") == 1
+        assert f"--part-record=.tmp/record.{group}-{part}.json" in call
+        record = json.loads((box / ".tmp" / f"record.{group}-{part}.json").read_text("utf-8"))
+        assert record["part"] == f"{part}/{len(CI_DEALT)}"
+    bad, other_box, _ = _run_tests_step(tmp_path / "failing", tests, group, part, code=1)
     assert bad.code != 0
-    assert list((other_box / ".tmp").iterdir()) == []
+    assert not [p for p in (other_box / ".tmp").iterdir() if p.name.startswith("coverage.")]
+    upload = _steps_using(_job("parts"), "actions/upload-artifact")[0]
+    assert not _wants(upload.get("if"), {}, failed=True)
+
+
+@pytest.mark.parametrize("part", [CI_BEYOND, "0", "", "1/6", "core2"])
+def test_a_part_the_script_does_not_hold_stops_the_tests_step_before_pytest(
+    part: str, tmp_path: Path
+) -> None:
+    """Negative: a matrix entry ``PARTS`` does not hold (one part too many, an empty one) → the
+    split refuses, ``set -e`` stops the step, pytest never runs and nothing is left to upload."""
+    jobs = (_job("parts"), _tests_yml()["jobs"]["latest-vtherm-api"])
+    for index, job in enumerate(jobs):
+        ran, box, calls = _run_tests_step(tmp_path / f"job{index}", _tests_step(job), "ha", part)
+        assert ran.code != 0, ran.text
+        assert calls == []
+        assert list((box / ".tmp").iterdir()) == []
+
+
+def _gathered_from_the_tests_steps(
+    root: Path, group: str, edits: Mapping[str, Mapping[str, str]] | None = None
+) -> dict[str, str]:
+    """Every part's tests step run in its own box; what each leaves — coverage and record — with
+    the list its comparison step leaves, as the per-version job downloads them."""
+    tests = _tests_step(_job("parts"))
+    files: dict[str, str] = {}
+    for part in CI_PARTS:
+        edit = (edits or {}).get(part, {})
+        ran, box, _ = _run_tests_step(
+            root / part,
+            tests,
+            group,
+            part,
+            mode=edit.get("mode", "good"),
+            named=edit.get("named", ""),
+        )
+        assert ran.code == 0, ran.text
+        for path in (box / ".tmp").iterdir():
+            files[path.name] = path.read_text("utf-8")
+        files[f"installed.{group}-{part}.txt"] = _installed_text(group, part, CI_LISTS[group])
+    return files
+
+
+@pytest.mark.parametrize("group", CI_GROUPS)
+def test_the_records_the_tests_steps_leave_pass_the_gathering(group: str, tmp_path: Path) -> None:
+    """Positive: every part's tests step at K/N from the script, its record whole → the version
+    tested (the floors follow)."""
+    files = _gathered_from_the_tests_steps(tmp_path / "parts", group)
+    assert sum(name.startswith("record.") for name in files) == len(CI_DEALT)
+    failed, outputs, text = _version_job(tmp_path / "job", group, files)
+    assert not failed, text
+    assert outputs == {"case": "tested"}
+
+
+@pytest.mark.parametrize(
+    "edit",
+    [
+        pytest.param({"mode": "missing"}, id="the-last-record-missing"),
+        pytest.param({"mode": "named", "named": f"{CI_PARTS[-1]}/4"}, id="the-last-record-6-of-4"),
+        pytest.param({"mode": "named", "named": f"{CI_PARTS[-1]}/8"}, id="the-last-record-6-of-8"),
+    ],
+)
+def test_a_record_missing_or_at_another_n_fails_the_gathering(
+    edit: dict[str, str], tmp_path: Path
+) -> None:
+    """Negative: the last part's tests step leaves no record, or one naming ``6/4`` (a command
+    at four) or ``6/8`` → the version fails: never ``tested``, so no floor and no marker."""
+    files = _gathered_from_the_tests_steps(tmp_path / "parts", "ha", {CI_PARTS[-1]: edit})
+    failed, outputs, text = _version_job(tmp_path / "job", "ha", files)
+    assert failed, text
+    assert outputs.get("case") not in ("tested", "confirmed")
+    assert "Traceback" not in text
+
+
+def _early_check(root: Path, job_id: str, part: str, **edit: str) -> tuple[_Ran, _Ran | None]:
+    """An early warning's tests step, then its record's check where its ``if`` lets it run."""
+    job = _tests_yml()["jobs"][job_id]
+    tests = _tests_step(job)
+    ran, box, _ = _run_tests_step(
+        root, tests, "ha", part, mode=edit.get("mode", "good"), named=edit.get("named", "")
+    )
+    check = next(s for s in job["steps"] if CHECK_RECORD in s.get("run", ""))
+    if ran.code != 0 or not _wants(check.get("if"), _ctx(part=part)):
+        return ran, None
+    return ran, _run(box, check, _ctx(part=part), tag="check")
+
+
+@pytest.mark.parametrize("job_id", ["latest-vtherm-api", "latest-vt-smartpi"])
+@pytest.mark.parametrize("part", ["1", CI_PARTS[-1]])
+def test_an_early_warning_checks_its_own_record(job_id: str, part: str, tmp_path: Path) -> None:
+    """Positive: the part's record is good → the tests step and the check pass."""
+    ran, check = _early_check(tmp_path, job_id, part)
+    assert ran.code == 0, ran.text
+    assert check is not None
+    assert check.code == 0, check.text
+
+
+@pytest.mark.parametrize("job_id", ["latest-vtherm-api", "latest-vt-smartpi"])
+def test_an_early_warning_runs_no_check_in_its_core_part(job_id: str, tmp_path: Path) -> None:
+    ran, check = _early_check(tmp_path, job_id, "core")
+    assert ran.code == 0, ran.text
+    assert check is None
+
+
+@pytest.mark.parametrize("job_id", ["latest-vtherm-api", "latest-vt-smartpi"])
+@pytest.mark.parametrize(
+    "edit",
+    [
+        pytest.param({"mode": "missing"}, id="record-missing"),
+        pytest.param({"mode": "named", "named": f"{CI_PARTS[-1]}/4"}, id="record-6-of-4"),
+        pytest.param({"mode": "named", "named": "5/6"}, id="record-of-another-part"),
+    ],
+)
+def test_an_early_warning_whose_record_does_not_hold_fails(
+    job_id: str, edit: dict[str, str], tmp_path: Path
+) -> None:
+    """Negative: the record missing, naming ``6/4`` or another part → the check fails the job."""
+    ran, check = _early_check(tmp_path, job_id, CI_PARTS[-1], **edit)
+    assert ran.code == 0, ran.text
+    assert check is not None
+    assert check.code != 0, check.text
 
 
 # --- the page's two jobs ---------------------------------------------------------------------
@@ -3834,7 +4430,7 @@ def test_the_per_version_job_reads_the_selection_before_anything_else() -> None:
                 f"steps.{_step_running(job, 'ci_select.py gather')['id']}.outputs.case": "tested",
             },
         )
-        for outcome in ("documents_only", "refused", "broken", "", None, "RUN2"):
+        for outcome in ("documents_only", "documents", "refused", "broken", "", None, "RUN2"):
             assert not _wants(step.get("if"), {key: outcome}), (step.get("name"), outcome)
 
 
@@ -3892,16 +4488,14 @@ def test_the_floors_of_each_version_are_checked_only_where_its_parts_all_tested(
 
 
 @pytest.mark.parametrize("group", CI_GROUPS)
-def test_a_version_whose_five_parts_tested_goes_on_to_the_floors(
-    group: str, tmp_path: Path
-) -> None:
+def test_a_version_whose_parts_all_tested_goes_on_to_the_floors(group: str, tmp_path: Path) -> None:
     failed, outputs, text = _version_job(tmp_path, group, _tested_files(group))
     assert not failed, text
     assert outputs == {"case": "tested"}
 
 
 @pytest.mark.parametrize("group", CI_GROUPS)
-def test_a_version_whose_five_parts_tested_passes_though_a_marker_was_accepted(
+def test_a_version_whose_parts_all_tested_passes_though_a_marker_was_accepted(
     group: str, tmp_path: Path
 ) -> None:
     failed, outputs, text = _version_job(
@@ -3912,7 +4506,7 @@ def test_a_version_whose_five_parts_tested_passes_though_a_marker_was_accepted(
 
 
 @pytest.mark.parametrize("group", CI_GROUPS)
-def test_a_version_whose_five_parts_confirmed_passes_naming_the_run(
+def test_a_version_whose_parts_all_confirmed_passes_naming_the_run(
     group: str, tmp_path: Path
 ) -> None:
     failed, outputs, text = _version_job(
@@ -3942,7 +4536,7 @@ BAD_RESULTS = ("failure", "cancelled", "skipped", "")
 @pytest.mark.parametrize("which", ["parts", "page", "browser"])
 @pytest.mark.parametrize("result", BAD_RESULTS)
 @pytest.mark.parametrize("kind", ["tested", "confirmed"])
-def test_a_job_that_did_not_pass_fails_the_version_though_all_five_files_are_there(
+def test_a_job_that_did_not_pass_fails_the_version_though_every_parts_files_are_there(
     kind: str, result: str, which: str, tmp_path: Path
 ) -> None:
     """Artifacts stay with a run across its attempts: after a re-run a part that failed before
@@ -3963,7 +4557,7 @@ def test_a_job_that_did_not_pass_fails_the_version_in_the_mixed_case_too(
 ) -> None:
     files = {
         **_tested_files("ha", ("core", "1", "2")),
-        **_confirmed_files("ha", ("3", "4")),
+        **_confirmed_files("ha", CI_PARTS[3:]),
     }
     failed, _, text = _version_job(
         tmp_path, "ha", files, results={which: "failure"}, select=_marker_select()
@@ -3979,7 +4573,7 @@ def test_parts_that_tested_and_parts_that_confirmed_fail_asking_for_a_rerun(
     jobs alone would find the same mix, so the message says to re-run all jobs."""
     files = {
         **_tested_files(group, ("core", "1", "2")),
-        **_confirmed_files(group, ("3", "4")),
+        **_confirmed_files(group, CI_PARTS[3:]),
     }
     failed, outputs, text = _version_job(tmp_path, group, files, select=_marker_select())
     assert failed
@@ -3991,35 +4585,97 @@ def _without(files: dict[str, str], name: str) -> dict[str, str]:
     return {k: v for k, v in files.items() if k != name}
 
 
+_LAST = CI_PARTS[-1]
+
+
+def _records_at(group: str, count: int) -> dict[str, str]:
+    """Every part's record as a command at ``/count`` would leave it, its shares adding up."""
+    return {
+        f"record.{group}-{part}.json": _part_record_text(
+            part, spec=f"{part}/{count}", kept=_kept_of(int(part), count)
+        )
+        for part in CI_DEALT
+    }
+
+
+def _four_part_run(group: str) -> dict[str, str]:
+    """The files of a run at four parts only — core and 1–4 tested, their records at ``K/4`` —
+    under six-part PARTS: parts 5 and 6 never ran."""
+    files = _tested_files(group, CI_PARTS[:5])
+    files.update({k: v for k, v in _records_at(group, 4).items() if k in files})
+    return files
+
+
 WRONG_FILES: dict[str, Any] = {
-    "four parts tested, one missing": lambda g: _tested_files(g, CI_PARTS[:4]),
-    "four parts confirmed, one missing": lambda g: _confirmed_files(g, CI_PARTS[:4]),
+    "one part fewer tested, the last missing": lambda g: _tested_files(g, CI_PARTS[:-1]),
+    "one part fewer confirmed, the last missing": lambda g: _confirmed_files(g, CI_PARTS[:-1]),
+    "a four-part run's files only, tested": _four_part_run,
+    "a four-part run's files only, confirmed": lambda g: _confirmed_files(g, CI_PARTS[:5]),
+    "every record at four": lambda g: {**_tested_files(g), **_records_at(g, 4)},
+    "every record at eight": lambda g: {**_tested_files(g), **_records_at(g, 8)},
+    "the last record missing": lambda g: _without(_tested_files(g), f"record.{g}-{_LAST}.json"),
+    "no record at all": lambda g: {
+        k: v for k, v in _tested_files(g).items() if not k.startswith("record.")
+    },
+    "the last record at four": lambda g: {
+        **_tested_files(g),
+        f"record.{g}-{_LAST}.json": _part_record_text(_LAST, spec=f"{_LAST}/4"),
+    },
+    "a record of another part": lambda g: {
+        **_tested_files(g),
+        f"record.{g}-2.json": _part_record_text("3"),
+    },
+    "a record that is no JSON": lambda g: {**_tested_files(g), f"record.{g}-2.json": "not json"},
+    "a record whose kept do not add up": lambda g: {
+        **_tested_files(g),
+        f"record.{g}-2.json": _part_record_text("2", kept=0),
+    },
+    "a record whose collected differs": lambda g: {
+        **_tested_files(g),
+        f"record.{g}-2.json": _part_record_text("2", collected=CI_COLLECTED + 1),
+    },
+    "a record beside a confirmed part": lambda g: {
+        **_confirmed_files(g),
+        f"record.{g}-2.json": _part_record_text("2"),
+    },
+    "a record for the core": lambda g: {
+        **_tested_files(g),
+        f"record.{g}-core.json": _part_record_text("1"),
+    },
+    "a record beyond the count": lambda g: {
+        **_tested_files(g),
+        f"record.{g}-{CI_BEYOND}.json": _part_record_text("1"),
+    },
+    "a record of the other version": lambda g: {
+        **_tested_files(g),
+        f"record.{'ha-minimum' if g == 'ha' else 'ha'}-1.json": _part_record_text("1"),
+    },
     "no file at all": lambda g: {},
     "a part both tested and confirmed": lambda g: {
         **_tested_files(g),
         f"confirmed.{g}-1": _confirmed_text(g, "1"),
     },
     "a confirmed file naming another run": lambda g: {
-        **_confirmed_files(g, CI_PARTS[:4]),
-        f"confirmed.{g}-4": _confirmed_text(g, "4", run="778"),
+        **_confirmed_files(g, CI_PARTS[:-1]),
+        f"confirmed.{g}-{_LAST}": _confirmed_text(g, _LAST, run="778"),
     },
     "a confirmed file naming the other version's digest": lambda g: {
-        **_confirmed_files(g, CI_PARTS[:4]),
-        f"confirmed.{g}-4": _confirmed_text(
-            g, "4", digest=CI_DIGESTS["ha-minimum" if g == "ha" else "ha"]
+        **_confirmed_files(g, CI_PARTS[:-1]),
+        f"confirmed.{g}-{_LAST}": _confirmed_text(
+            g, _LAST, digest=CI_DIGESTS["ha-minimum" if g == "ha" else "ha"]
         ),
     },
     "a confirmed file that is empty": lambda g: {
-        **_confirmed_files(g, CI_PARTS[:4]),
-        f"confirmed.{g}-4": "",
+        **_confirmed_files(g, CI_PARTS[:-1]),
+        f"confirmed.{g}-{_LAST}": "",
     },
     "a confirmed file that is no JSON": lambda g: {
-        **_confirmed_files(g, CI_PARTS[:4]),
-        f"confirmed.{g}-4": "not json",
+        **_confirmed_files(g, CI_PARTS[:-1]),
+        f"confirmed.{g}-{_LAST}": "not json",
     },
     "a confirmed file of another version": lambda g: {
-        **_confirmed_files(g, CI_PARTS[:4]),
-        f"confirmed.{g}-4": _confirmed_text("ha-minimum" if g == "ha" else "ha", "4"),
+        **_confirmed_files(g, CI_PARTS[:-1]),
+        f"confirmed.{g}-{_LAST}": _confirmed_text("ha-minimum" if g == "ha" else "ha", _LAST),
     },
     "a coverage file of the other version": lambda g: {
         **_tested_files(g),
@@ -4031,16 +4687,19 @@ WRONG_FILES: dict[str, Any] = {
             "ha-minimum" if g == "ha" else "ha", "2", CI_LISTS["ha"]
         ),
     },
-    "a confirmed file of the other version, five parts": lambda g: {
+    "a confirmed file of the other version, every part tested": lambda g: {
         **_tested_files(g),
         f"confirmed.{'ha-minimum' if g == 'ha' else 'ha'}-3": _confirmed_text(
             "ha-minimum" if g == "ha" else "ha", "3"
         ),
     },
-    "a coverage file of another part": lambda g: {**_tested_files(g), f"coverage.{g}-5": "data"},
+    "a coverage file of another part": lambda g: {
+        **_tested_files(g),
+        f"coverage.{g}-{CI_BEYOND}": "data",
+    },
     "a list of another part": lambda g: {
         **_tested_files(g),
-        f"installed.{g}-5.txt": _installed_text(g, "5", CI_LISTS[g]),
+        f"installed.{g}-{CI_BEYOND}.txt": _installed_text(g, CI_BEYOND, CI_LISTS[g]),
     },
     "a confirmed file of another part": lambda g: {
         **_confirmed_files(g),
@@ -4079,7 +4738,7 @@ def test_files_that_are_missing_wrong_or_not_this_versions_fail_the_version(
     ],
     ids=lambda s: ",".join(f"{k}={v!r}" for k, v in s.items()),
 )
-def test_five_confirmed_files_pass_only_with_the_accepted_marker_they_name(
+def test_every_parts_confirmed_file_passes_only_with_the_accepted_marker_it_names(
     group: str, select: dict[str, str | None], tmp_path: Path
 ) -> None:
     failed, outputs, text = _version_job(
@@ -4112,7 +4771,21 @@ SELECTION_FAILS: dict[str, Any] = {
     "run empty": ({}, {"run": ""}),
     "run missing": ({}, {"run": None}),
     "run odd": ({}, {"run": "yes"}),
-    "everything empty": ({}, dict.fromkeys(("documents_only", "refused", "run"), "")),
+    "everything empty": (
+        {},
+        dict.fromkeys(("documents_only", "documents", "refused", "run"), ""),
+    ),
+    # W49: the lane is the fourth output; exactly one of the four is true.
+    "the lane and run": ({}, {"documents": "true"}),
+    "the lane and documents only": (
+        {},
+        {"documents": "true", "documents_only": "true", "run": "false"},
+    ),
+    "the lane and refused": ({}, {"documents": "true", "refused": "true", "run": "false"}),
+    "all four": ({}, {"documents": "true", "documents_only": "true", "refused": "true"}),
+    "the lane empty": ({}, {"documents": "", "run": "false"}),
+    "the lane missing": ({}, {"documents": None, "run": "false"}),
+    "the lane odd": ({}, {"documents": "yes", "run": "false"}),
 }
 
 
@@ -4122,7 +4795,8 @@ def test_a_selection_that_failed_or_is_not_one_true_fails_the_version(
     group: str, case: str, tmp_path: Path
 ) -> None:
     """The job still runs (``if: always()``) and fails: the selection's outputs are exactly one
-    ``true`` of ``documents_only``, ``refused``, ``run`` — and ``refused`` is a failure."""
+    ``true`` of ``documents_only``, ``documents``, ``refused``, ``run`` — and ``refused`` is a
+    failure."""
     results, select = SELECTION_FAILS[case]
     failed, outputs, text = _version_job(
         tmp_path, group, _tested_files(group), results=results, select=select
@@ -4154,8 +4828,9 @@ def test_the_full_set_reads_each_jobs_own_result_and_lists_the_matrix_job() -> N
     values = {str(v).strip() for v in step["env"].values()}
     for role in ("select", "parts", "page", "browser", "versions"):
         assert f"${{{{ needs.{ids[role]}.result }}}}" in values, role
-    for output in ("documents_only", "refused", "run"):
+    for output in ("documents_only", "documents", "refused", "run"):
         assert f"${{{{ needs.{ids['select']}.outputs.{output} }}}}" in values
+    assert "${{ needs.documents.result }}" in values  # W49: the lane's job, by its id
     assert ids["versions"] in _needs(job)
     assert job["steps"][0]["uses"].startswith("actions/checkout@")
 
@@ -4217,6 +4892,478 @@ def test_the_full_set_fails_for_documents_only_where_the_selection_failed(tmp_pa
         select={"documents_only": "true", "run": "false"},
     )
     assert ran.code != 0, ran.text
+
+
+# --- the lane for documents alone (W49.3, plan-w49-documents-lane.md) ---------------------------
+#
+# Written from the plan's "The forms, pinned for the writers" and "The wiring", not from the
+# workflow: the job's id, name, ``needs``, ``if``, time limit, steps, the ``env`` names and the
+# options of ``gate`` and ``verdict`` are the ones that paragraph fixes. What the lane's run must
+# not do is asserted as plainly as what it does: it starts no part, no page, no browser, no marker
+# and no early warning, writes and uploads nothing, and the required check passes only where the
+# job ``documents`` did.
+
+DOCUMENTS_JOB = "documents"
+LANE_NAME = "Documents' tests – not the full set"
+LANE_SELECT = {"documents": "true", "run": "false"}  # a lane run's selection
+LANE_RESULTS = {"parts": "skipped", "page": "skipped", "browser": "skipped", "documents": "success"}
+FOUR_OUTPUTS = ("documents_only", "documents", "refused", "run")
+# Every way the four outputs are not exactly one true: two or more true, and none.
+NOT_ONE_TRUE: list[tuple[str, ...]] = [
+    *(c for size in (2, 3, 4) for c in combinations(FOUR_OUTPUTS, size)),
+    (),
+]
+
+
+def _lane() -> dict[str, Any]:
+    jobs = _tests_yml()["jobs"]
+    assert DOCUMENTS_JOB in jobs, "tests.yml has no job `documents` (W49.4)"
+    job: dict[str, Any] = jobs[DOCUMENTS_JOB]
+    return job
+
+
+def _lane_tests_step() -> dict[str, Any]:
+    return _step_running(_lane(), "ci_select.py document-tests")
+
+
+def _only_true(*names: str) -> dict[str, str | None]:
+    return {name: "true" if name in names else "false" for name in FOUR_OUTPUTS}
+
+
+def test_the_lane_job_has_the_name_needs_condition_and_time_limit_the_plan_fixes() -> None:
+    job = _lane()
+    assert job["name"] == LANE_NAME
+    assert job["name"].encode() == b"Documents' tests \xe2\x80\x93 not the full set"  # U+2013
+    names = [name for other in _tests_yml()["jobs"].values() for name in _job_names(other)]
+    assert names.count(LANE_NAME) == 1
+    assert LANE_NAME.replace(DASH, "-") not in names  # a hyphen in the en dash's place
+    assert _needs(job) == ["select"]
+    assert str(job["if"]).strip() == "needs.select.outputs.documents == 'true'"
+    assert job["timeout-minutes"] == 10
+    assert job["runs-on"] == _job("parts")["runs-on"]
+    assert job.get("permissions", {"contents": "read"}) == {"contents": "read"}
+    for key in ("strategy", "outputs", "env", "continue-on-error", "container", "services"):
+        assert key not in job, key
+
+
+def test_the_lane_job_runs_on_the_selections_documents_output_alone() -> None:
+    """Exactly ``true`` of the one output, and no status function: where the selection failed or
+    was cancelled the job is skipped (and the required check, which always runs, fails)."""
+    condition = str(_lane()["if"])
+    key = "needs.select.outputs.documents"
+    assert set(re.findall(r"needs\.[\w-]+\.[\w.]+", condition)) == {key}
+    assert not _STATUS.search(condition)
+    assert _wants(condition, {key: "true"})
+    for value in ("false", "", "maybe", "1", "yes", "truthy", None):
+        assert not _wants(condition, {key: value}), value
+    assert not _wants(condition, {key: "true"}, failed=True)  # the selection failed
+    assert not _wants(condition, {key: "true"}, cancelled=True)
+    others = {
+        f"needs.select.outputs.{name}": "true"
+        for name in ("documents_only", "refused", "run", "marker_ok")
+    }
+    assert not _wants(condition, {key: "false", **others})
+
+
+@pytest.mark.parametrize(
+    "select",
+    [{}, {"documents_only": "true", "run": "false"}, {"refused": "true", "run": "false"}],
+    ids=["run", "pictures only", "refused"],
+)
+def test_the_lane_job_does_not_run_where_the_selection_chose_anything_else(
+    select: dict[str, str],
+) -> None:
+    assert not _wants(_lane()["if"], _ctx(select=select))
+    assert _wants(_lane()["if"], _ctx(select=LANE_SELECT))
+
+
+def test_the_lane_job_checks_out_sets_up_the_environment_and_runs_one_step_of_tests() -> None:
+    steps = _lane()["steps"]
+    assert len(steps) == 3
+    assert steps[0]["uses"].startswith("actions/checkout@")
+    assert steps[1]["uses"] == "./.github/actions/test-env"
+    assert steps[1]["with"] == {"group": "ha"}  # the supported version; the pinned VT and SmartPI
+    assert steps[2] == _lane_tests_step()
+    for step in steps:
+        assert "if" not in step, step
+        assert not step.get("continue-on-error"), step
+        assert "shell" not in step, step  # GitHub's default shell: ``bash -e``
+
+
+def test_the_lane_step_writes_the_list_into_its_file_summarises_it_and_runs_pytest_on_it() -> None:
+    run = _lane_tests_step()["run"]
+    assert "${{" not in run
+    assert _invocations(run) == [("document-tests", [])]  # the command takes no option
+    lines = [line.rstrip() for line in run.splitlines()]
+    write = "python scripts/ci_select.py document-tests > .tmp/document-tests.txt"
+    read = "mapfile -t tests < .tmp/document-tests.txt"
+    pytest_line = 'python -m pytest -q -n auto "${tests[@]}"'
+    for line in (write, read, pytest_line):
+        assert lines.count(line) == 1, line
+    summary = [i for i, line in enumerate(lines) if "GITHUB_STEP_SUMMARY" in line]
+    assert summary, "the list is not written into the step's summary"
+    assert lines.index(write) < min(summary)
+    assert lines.index(write) < lines.index(read) < lines.index(pytest_line)
+    assert max(summary) < lines.index(pytest_line)
+
+
+def test_a_failing_document_tests_command_fails_the_step_and_is_not_hidden() -> None:
+    """The command's failure must end the step: no pipe after it (a pipe hides the first
+    command's exit code without ``pipefail``), no ``||``, no ``;`` joining it to another command,
+    no ``set +e``, nothing wrapped round it."""
+    run = _lane_tests_step()["run"]
+    rows = [r for r in run.splitlines() if r.startswith("python") and "document-tests" in r]
+    assert rows == ["python scripts/ci_select.py document-tests > .tmp/document-tests.txt"]
+    for row in run.splitlines():
+        assert "||" not in row, row
+        assert not re.search(r"\|\s*(?:true|tee|cat|head|sed|:)\b", row), row
+    assert not re.search(r"set\s+\+e|\|\|\s*(?:true|:)|\btrap\b", run)
+
+
+def _lane_run(
+    tmp_path: Path, listing: str, *, list_exit: int = 0, pytest_exit: int = 0
+) -> tuple[_Ran, list[list[str]], Path]:
+    """The lane's tests step run as GitHub runs it (``bash -e``), ``python`` a stand-in that
+    writes its arguments down, prints ``listing`` for ``document-tests`` and exits as told."""
+    box = _box(tmp_path)
+    (box / ".tmp").mkdir()  # the test environment's action makes it
+    body = (
+        f"#!{sys.executable}\n"
+        "import json, os, sys\n"
+        "args = sys.argv[1:]\n"
+        "with open(os.environ['RECORDED'], 'a', encoding='utf-8') as f:\n"
+        "    f.write(json.dumps(args) + '\\n')\n"
+        "if args[:2] == ['scripts/ci_select.py', 'document-tests']:\n"
+        "    sys.stdout.write(os.environ['LISTING'])\n"
+        "    sys.exit(int(os.environ['LIST_EXIT']))\n"
+        "sys.exit(int(os.environ['PYTEST_EXIT']))\n"
+    )
+    for name in ("python", "python3"):
+        _tool(box, name, body)
+    extra = {
+        "RECORDED": str(box / "recorded.jsonl"),
+        "LISTING": listing,
+        "LIST_EXIT": str(list_exit),
+        "PYTEST_EXIT": str(pytest_exit),
+    }
+    ran = _run(box, _lane_tests_step(), _ctx(), extra=extra)
+    return ran, _recorded(box), box
+
+
+LANE_LIST = (
+    "tests/test_docs.py\n"
+    "tests/integration/test_guide_hot_water.py\n"
+    "tests/test_release.py::test_the_changelog_is_ready_for_the_next_release\n"
+)
+
+
+def test_the_lane_step_runs_pytest_on_exactly_the_list_the_command_printed(tmp_path: Path) -> None:
+    ran, calls, box = _lane_run(tmp_path, LANE_LIST)
+    assert ran.code == 0, ran.text
+    entries = LANE_LIST.split()
+    assert calls == [
+        ["scripts/ci_select.py", "document-tests"],
+        ["-m", "pytest", "-q", "-n", "auto", *entries],
+    ]
+    assert (box / ".tmp/document-tests.txt").read_text("utf-8") == LANE_LIST
+    for entry in entries:
+        assert entry in ran.summary, entry
+
+
+@pytest.mark.parametrize("printed", ["", "tests/test_docs.py\n"], ids=["nothing", "partial"])
+def test_a_failed_document_tests_command_runs_no_pytest_and_fails_the_step(
+    printed: str, tmp_path: Path
+) -> None:
+    """The command exits 1 on a bad list (an empty one included): the step fails there, and no
+    test is started on what it may have printed."""
+    ran, calls, _ = _lane_run(tmp_path, printed, list_exit=1)
+    assert ran.code != 0, ran.text
+    assert calls == [["scripts/ci_select.py", "document-tests"]]
+
+
+@pytest.mark.parametrize("code", [1, 2, 5])
+def test_a_failing_pytest_fails_the_lane_step(code: int, tmp_path: Path) -> None:
+    """A failed test, an interrupted run, no test collected: each ends the step red."""
+    ran, calls, _ = _lane_run(tmp_path, LANE_LIST, pytest_exit=code)
+    assert ran.code != 0, ran.text
+    assert len(calls) == 2
+
+
+def test_the_lane_job_uploads_nothing_writes_no_marker_measures_nothing_and_has_no_matrix() -> None:
+    job = _lane()
+    dump = json.dumps(job)
+    used = {step["uses"].partition("@")[0] for step in job["steps"] if "uses" in step}
+    assert used == {"actions/checkout", "./.github/actions/test-env"}  # no upload, no download
+    for word in ("upload-artifact", "download-artifact", "retention-days", "full-set-"):
+        assert word not in dump, word
+    assert not re.search(r"marker", dump, re.I)  # writes none, reads none
+    assert "write-marker" not in dump
+    assert not re.search(r"--cov|coverage|--durations|--part\b", dump, re.I)  # no measure, no split
+    assert "strategy" not in job
+    assert "matrix" not in dump
+    assert "no:homeassistant" not in dump  # the shared conftest needs Home Assistant (fact 11)
+    assert not re.search(r"github\.token|secrets\.|GH_TOKEN|GITHUB_TOKEN|github-token", dump)
+    assert not re.search(r"\bgh\s+api\b|\bcurl\b", dump)  # no network read of its own
+
+
+def test_no_job_but_the_lane_runs_the_documents_list() -> None:
+    for job_id, job in _tests_yml()["jobs"].items():
+        if job_id != DOCUMENTS_JOB:
+            assert "document-tests" not in _all_runs(job), job_id
+
+
+def test_the_selection_hands_the_lane_on_as_an_output() -> None:
+    job = _job("select")
+    step = _step_running(job, "ci_select.py select")
+    assert str(job["outputs"]["documents"]).strip() == (
+        f"${{{{ steps.{step['id']}.outputs.documents }}}}"
+    )
+
+
+def test_the_full_set_waits_for_the_lane_and_stays_the_required_check() -> None:
+    """``full-set`` lists ``documents`` among its needs beside every job it listed, still runs
+    always (a skipped lane job is its normal state), and keeps the name the rulesets require."""
+    job = _job("full_set")
+    ids = _ids()
+    assert set(_needs(job)) >= {
+        ids[role] for role in ("select", "parts", "page", "browser", "versions")
+    } | {DOCUMENTS_JOB}
+    assert job["name"] == "Tests – full set"
+    assert job["name"].encode() == b"Tests \xe2\x80\x93 full set"
+    assert str(job["if"]).strip() == "always()"
+    for failed in (False, True):
+        assert _wants(job["if"], {}, failed=failed)
+    assert "always()" not in str(_lane()["if"])  # the lane's job is skipped unless chosen
+    for path in sorted((ROOT / ".github/rulesets").glob("*.json")):
+        text = path.read_text("utf-8")
+        assert "Documents'" not in text, path.name  # the lane is no required check
+
+
+def test_the_per_version_gate_and_the_verdict_are_given_the_lane() -> None:
+    """``--documents="$DOCUMENTS"`` with ``DOCUMENTS`` from the selection's output, in the gate
+    (one step for both versions) and in the verdict; ``--documents-result="$DOCUMENTS_RESULT"``
+    from the lane job's result in the verdict alone."""
+    output = "${{ needs.select.outputs.documents }}"
+    gate = _step_running(_job("versions"), "ci_select.py gate")
+    verdict = _step_running(_job("full_set"), "ci_select.py verdict")
+    for command, step in (("gate", gate), ("verdict", verdict)):
+        ((_, arguments),) = [c for c in _invocations(step["run"]) if c[0] == command]
+        assert "--documents=$DOCUMENTS" in arguments, command
+        assert _same_expression(step["env"]["DOCUMENTS"]) == output, command
+        assert "--documents-only=$DOCUMENTS_ONLY" in arguments, command  # pictures alone, as before
+    ((_, arguments),) = [c for c in _invocations(verdict["run"]) if c[0] == "verdict"]
+    assert "--documents-result=$DOCUMENTS_RESULT" in arguments
+    assert _same_expression(verdict["env"]["DOCUMENTS_RESULT"]) == "${{ needs.documents.result }}"
+    ((_, gate_arguments),) = [c for c in _invocations(gate["run"]) if c[0] == "gate"]
+    assert not [a for a in gate_arguments if a.startswith("--documents-result")]
+    assert "DOCUMENTS_RESULT" not in gate["env"]  # the gate reads the selection, not the lane
+
+
+@pytest.mark.parametrize("role", ["parts", "page", "browser"])
+def test_the_jobs_that_test_keep_their_condition_on_run_so_a_lane_run_starts_none(
+    role: str,
+) -> None:
+    job = _job(role)
+    assert str(job["if"]).strip() == "needs.select.outputs.run == 'true'"
+    assert _needs(job) == ["select"]
+    assert not _wants(job["if"], _ctx(select=LANE_SELECT))
+    assert not _wants(job["if"], _ctx(select={**LANE_SELECT, "marker_ok": "true"}))
+    assert _wants(job["if"], _ctx())  # the whole set still starts it
+
+
+def test_the_marker_keeps_its_condition_on_run_so_a_lane_run_writes_none() -> None:
+    job = _job("marker")
+    condition = " ".join(str(job["if"]).split())
+    assert "needs.select.outputs.run == 'true'" in condition
+    assert _wants(job["if"], _ctx())
+    # Whatever the other jobs report, a run of the lane writes no marker.
+    for results in (
+        {},
+        {"parts": "skipped", "page": "skipped", "browser": "skipped", "documents": "success"},
+        {"parts": "success", "full_set": "success", "documents": "success"},
+    ):
+        assert not _wants(job["if"], _ctx(select=LANE_SELECT, results=results)), results
+
+
+@pytest.mark.parametrize("marker_ok", ["false", "true", ""])
+@pytest.mark.parametrize(
+    ("event", "base"), [("pull_request", "qas"), ("push", "qas"), ("push", "")]
+)
+def test_the_comparison_job_does_not_run_in_a_lane_run(
+    event: str, base: str, marker_ok: str
+) -> None:
+    """The early warnings start only where ``run`` is true and a marker was accepted (or into
+    ``main``, by hand, on the schedule): a lane run is none of these, so its comparison job — and
+    the three early warnings that wait for it — are skipped."""
+    job = _job("upstream")
+    assert "needs.select.outputs.run == 'true'" in " ".join(str(job["if"]).split())
+    context = _ctx(
+        select={**LANE_SELECT, "marker_ok": marker_ok},
+        **{"github.event_name": event, "github.base_ref": base},
+    )
+    assert not _wants(job["if"], context)
+
+
+@pytest.mark.parametrize("name", ["vtherm_api", "vt_smartpi", "dashboard_sdk"])
+def test_no_early_warning_needs_reads_or_waits_for_the_lane(name: str) -> None:
+    job = _tests_yml()["jobs"][_early_ids()[name]]
+    upstream = _ids()["upstream"]
+    assert _needs(job) == [upstream]
+    assert DOCUMENTS_JOB not in _needs(job)
+    assert not re.search(r"needs\.documents|outputs\.documents\b|document-tests", json.dumps(job))
+    # With the comparison job skipped (what a lane run gives) the warning is skipped too.
+    key = f"needs.{upstream}.outputs.{name}"
+    assert not _wants(job["if"], {key: None, f"needs.{upstream}.result": "skipped"})
+
+
+@pytest.mark.parametrize("role", ["select", "parts", "page", "browser", "upstream"])
+def test_no_job_that_decides_what_runs_waits_for_the_lane(role: str) -> None:
+    assert DOCUMENTS_JOB not in _needs(_job(role))
+
+
+def test_only_the_lanes_own_condition_reads_the_documents_output() -> None:
+    readers = [
+        job_id
+        for job_id, job in _tests_yml()["jobs"].items()
+        if re.search(r"outputs\.documents\b", str(job.get("if", "")))
+    ]
+    assert readers == [DOCUMENTS_JOB]
+
+
+@pytest.mark.parametrize(("event", "base"), [("pull_request", "qas"), ("push", "qas")])
+def test_a_lane_run_starts_exactly_the_selection_the_lane_and_the_two_required_jobs(
+    event: str, base: str
+) -> None:
+    """Every job's own condition, read as GitHub reads it, for the selection of a lane run: the
+    four that start are the selection, the lane's job, the per-version jobs (which pass at once)
+    and the required check. The parts, the page, the browser, the marker, the comparison and the
+    early warnings do not."""
+    ids = _ids()
+    context = _ctx(
+        select=LANE_SELECT,
+        results=LANE_RESULTS,
+        **{"github.event_name": event, "github.base_ref": base, "needs.upstream.result": "skipped"},
+    )
+    started = {
+        job_id for job_id, job in _tests_yml()["jobs"].items() if _wants(job.get("if"), context)
+    }
+    assert started == {ids["select"], DOCUMENTS_JOB, ids["versions"], ids["full_set"]}
+
+
+# The selection's outputs as a lane run, a run of pictures alone and the whole set differ in
+# exactly one of the four: the verdict passes the lane only where its job passed.
+
+
+def test_the_full_set_passes_for_the_lane_where_its_job_passed(tmp_path: Path) -> None:
+    ran = _full_set(tmp_path, select=LANE_SELECT, results=LANE_RESULTS)
+    assert ran.code == 0, ran.text
+    assert "the documents' tests passed" in ran.text
+    assert "the full set did not run" in ran.text
+
+
+@pytest.mark.parametrize(
+    "result", ["failure", "cancelled", "skipped", "", None, "Success"], ids=repr
+)
+def test_the_full_set_fails_for_the_lane_unless_its_job_reports_success(
+    result: str | None, tmp_path: Path
+) -> None:
+    """Only ``success``, as GitHub spells it, passes: a lane job that failed, was cancelled,
+    was skipped (the selection said lane and the job did not run) or has no result is a failure
+    that names the documents' tests."""
+    ran = _full_set(tmp_path, select=LANE_SELECT, results={**LANE_RESULTS, "documents": result})
+    assert ran.code != 0, ran.text
+    assert "documents' tests" in ran.text
+    assert "Traceback" not in ran.text
+
+
+def test_the_full_set_fails_for_the_lane_where_the_selection_failed(tmp_path: Path) -> None:
+    ran = _full_set(tmp_path, select=LANE_SELECT, results={**LANE_RESULTS, "select": "failure"})
+    assert ran.code != 0, ran.text
+
+
+@pytest.mark.parametrize("true", NOT_ONE_TRUE, ids=lambda t: "+".join(t) or "none")
+def test_the_full_set_fails_where_the_four_outputs_are_not_exactly_one_true(
+    true: tuple[str, ...], tmp_path: Path
+) -> None:
+    """Each pair of the four (and every larger set, and none) fails — the lane's job having
+    passed does not make it pass."""
+    ran = _full_set(tmp_path, select=_only_true(*true), results=LANE_RESULTS)
+    assert ran.code != 0, (true, ran.text)
+    assert "Traceback" not in ran.text
+
+
+def test_the_full_set_fails_for_a_refusal_whatever_the_lane_says(tmp_path: Path) -> None:
+    ran = _full_set(tmp_path, select={"refused": "true", "run": "false"}, results=LANE_RESULTS)
+    assert ran.code != 0, ran.text
+
+
+@pytest.mark.parametrize("which", ["parts", "page", "browser", "versions"])
+@pytest.mark.parametrize("result", BAD_RESULTS)
+def test_a_whole_run_with_one_job_not_success_fails_though_the_lane_job_says_success(
+    which: str, result: str, tmp_path: Path
+) -> None:
+    ran = _full_set(tmp_path, results={which: result, "documents": "success"})
+    assert ran.code != 0, ran.text
+
+
+@pytest.mark.parametrize("lane", ["skipped", "success", "failure", "cancelled", ""])
+def test_a_whole_run_does_not_read_the_lane_jobs_result(lane: str, tmp_path: Path) -> None:
+    """With ``run`` every job but the lane's decides; the lane's job is skipped there (and its
+    result, whatever it says, is not read)."""
+    ran = _full_set(tmp_path, results={"documents": lane})
+    assert ran.code == 0, ran.text
+
+
+def test_pictures_alone_still_pass_with_the_lane_job_skipped(tmp_path: Path) -> None:
+    ran = _full_set(
+        tmp_path,
+        select={"documents_only": "true", "run": "false"},
+        results={"parts": "skipped", "page": "skipped", "browser": "skipped"},
+    )
+    assert ran.code == 0, ran.text
+    assert "documents' tests passed" not in ran.text  # pictures alone ran no test
+
+
+def _gate(tmp_path: Path, select: Mapping[str, str | None]) -> _Ran:
+    box = _box(tmp_path)
+    return _run(box, _step_running(_job("versions"), "ci_select.py gate"), _ctx(select=select))
+
+
+def test_the_gate_names_the_lane_and_passes_it(tmp_path: Path) -> None:
+    ran = _gate(tmp_path, LANE_SELECT)
+    assert ran.code == 0, ran.text
+    assert ran.outputs == {"outcome": "documents"}
+
+
+@pytest.mark.parametrize("true", NOT_ONE_TRUE, ids=lambda t: "+".join(t) or "none")
+def test_the_gate_fails_where_the_four_outputs_are_not_exactly_one_true(
+    true: tuple[str, ...], tmp_path: Path
+) -> None:
+    ran = _gate(tmp_path, _only_true(*true))
+    assert ran.code != 0, (true, ran.text)
+    assert ran.outputs.get("outcome") not in ("run", "documents", "documents_only")
+
+
+@pytest.mark.parametrize("group", CI_GROUPS)
+def test_a_lane_run_passes_each_version_with_nothing_downloaded(group: str, tmp_path: Path) -> None:
+    failed, outputs, text = _version_job(
+        tmp_path, group, None, results=LANE_RESULTS, select=LANE_SELECT
+    )
+    assert not failed, text
+    assert outputs == {}  # no gathering, no floors, no coverage
+
+
+@pytest.mark.parametrize("group", CI_GROUPS)
+def test_a_lane_run_with_files_left_by_an_earlier_attempt_still_gathers_nothing(
+    group: str, tmp_path: Path
+) -> None:
+    """Artifacts stay with a run across its attempts: even where earlier parts' files are in the
+    folder the lane's gate hands on nothing and the floors are not read."""
+    failed, outputs, text = _version_job(
+        tmp_path, group, _tested_files(group), results=LANE_RESULTS, select=LANE_SELECT
+    )
+    assert not failed, text
+    assert outputs == {}
 
 
 # --- Full set passed ------------------------------------------------------------------------
@@ -4312,7 +5459,7 @@ def test_the_marker_is_uploaded_under_the_trees_name_for_seven_days() -> None:
         assert not _wants(upload["if"], {key: value}), value
 
 
-def test_the_marker_is_written_where_all_ten_jobs_tested_and_passed(tmp_path: Path) -> None:
+def test_the_marker_is_written_where_every_python_job_tested_and_passed(tmp_path: Path) -> None:
     ran, box = _write_marker(tmp_path, _both_tested())
     assert ran.code == 0, ran.text
     assert ran.outputs == {"written": "true"}
@@ -4364,7 +5511,11 @@ def test_the_evidence_date_of_a_marker_made_on_an_accepted_one_is_the_accepted_o
 
 NO_MARKER = {
     "a part confirmed": lambda: {
-        **_without(_without(_both_tested(), "coverage.ha-2"), "installed.ha-2.txt"),
+        **{
+            k: v
+            for k, v in _both_tested().items()
+            if k not in ("coverage.ha-2", "installed.ha-2.txt", "record.ha-2.json")
+        },
         **_confirmed_files("ha", ("2",)),
     },
     "a confirmed file beside a part that tested": lambda: {
@@ -4376,8 +5527,22 @@ NO_MARKER = {
     "a list missing": lambda: _without(_both_tested(), "installed.ha-3.txt"),
     "a part missing": lambda: {
         **_tested_files("ha"),
-        **_tested_files("ha-minimum", CI_PARTS[:4]),
+        **_tested_files("ha-minimum", CI_PARTS[:-1]),
     },
+    "the last part's record missing": lambda: _without(
+        _both_tested(), f"record.ha-minimum-{CI_PARTS[-1]}.json"
+    ),
+    "a four-part run's files in one version": lambda: {
+        **_tested_files("ha"),
+        **_four_part_run("ha-minimum"),
+    },
+    "every record at four": lambda: {**_both_tested(), **_records_at("ha", 4)},
+    "every record at eight": lambda: {**_both_tested(), **_records_at("ha-minimum", 8)},
+    "the kept not adding up": lambda: {
+        **_both_tested(),
+        "record.ha-3.json": _part_record_text("3", kept=_kept_of(3, 6) + 1),
+    },
+    "a record that is cut": lambda: {**_both_tested(), "record.ha-1.json": "{"},
     "no file at all": lambda: {},
     "a list that is empty": lambda: {**_both_tested(), "installed.ha-1.txt": ""},
     "a list whose digest is not its own": lambda: {
@@ -4543,13 +5708,23 @@ def test_each_early_warning_waits_for_its_own_output_and_a_failed_comparison(out
     assert "permissions" not in job or job["permissions"] == {"contents": "read"}
 
 
-def test_the_early_warnings_run_the_same_five_parts_and_check_types_as_before() -> None:
+def test_the_early_warnings_run_the_same_parts_and_check_types_as_before() -> None:
+    """W52-Q2 (a): the two early warnings that run every test run the full set's parts, which
+    are the script's ``PARTS``; each checks its own record after its tests (no gathering job
+    sums them, and they gate nothing)."""
     jobs = _tests_yml()["jobs"]
     parts = _job("parts")["strategy"]["matrix"]["part"]
+    assert parts == list(_ci_select_script().PARTS)
     for name in ("vtherm_api", "vt_smartpi"):
         job = jobs[_early_ids()[name]]
         assert job["strategy"]["matrix"]["part"] == parts
         assert any(s.get("run", "").strip() == "mypy" for s in job["steps"])
+        (check,) = [s for s in job["steps"] if "ci_select.py check-record" in s.get("run", "")]
+        assert not _wants(check.get("if"), {"matrix.part": "core"})
+        for part in parts[1:]:
+            assert _wants(check.get("if"), {"matrix.part": part}), part
+        assert not _wants(check.get("if"), {"matrix.part": parts[-1]}, failed=True)
+        assert not check.get("continue-on-error")
     sdk = jobs[_early_ids()["dashboard_sdk"]]
     assert any("npm test" in s.get("run", "") for s in sdk["steps"])
     assert any("npm run build" in s.get("run", "") for s in sdk["steps"])
@@ -4902,7 +6077,7 @@ def test_the_gathering_runs_exactly_where_the_gate_said_run() -> None:
     assert set(re.findall(r"[A-Za-z_][\w-]*(?:\.[\w-]+)+", condition)) == {key}
     others = {
         f"needs.{_ids()['select']}.outputs.{name}": value
-        for name in ("marker_ok", "marker_run", "documents_only", "refused", "run")
+        for name in ("marker_ok", "marker_run", "documents_only", "documents", "refused", "run")
         for value in ("true", "false", "")
     }
     for marker_ok in ("true", "false", "", None):
@@ -4913,7 +6088,7 @@ def test_the_gathering_runs_exactly_where_the_gate_said_run() -> None:
                 f"needs.{_ids()['select']}.outputs.refused": refused,
             }
             assert _wants(condition, {**context, key: "run"})
-    for outcome in ("documents_only", "refused", "broken", "", None, "ru", "runs"):
+    for outcome in ("documents_only", "documents", "refused", "broken", "", None, "ru", "runs"):
         assert not _wants(condition, {key: outcome}), outcome
         assert not _wants(condition, {**others, key: outcome}), outcome
 
@@ -4930,7 +6105,7 @@ def _tables() -> dict[str, tuple[str, dict[str, str]]]:
         return f"${{{{ needs.{select}.outputs.{name} }}}}"
 
     def result(role: str) -> str:
-        return f"${{{{ needs.{ids[role]}.result }}}}"
+        return f"${{{{ needs.{ids.get(role, role)}.result }}}}"  # the lane's job: its id
 
     def tree(role: str) -> str:
         return f"${{{{ steps.{_tree_id(_job(role))}.outputs.tree }}}}"
@@ -4941,6 +6116,7 @@ def _tables() -> dict[str, tuple[str, dict[str, str]]]:
     selection = {
         "selection-result": result("select"),
         "documents-only": out("documents_only"),
+        "documents": out("documents"),
         "refused": out("refused"),
         "run": out("run"),
     }
@@ -4985,6 +6161,12 @@ def _tables() -> dict[str, tuple[str, dict[str, str]]]:
                 "out-dir": ".tmp",
             },
         ),
+        # W52: the parts' tests step and the early warnings' — each from the matrix's part.
+        "split": ("parts", {"part": "${{ matrix.part }}"}),
+        "check-record": (
+            "vtherm_api",
+            {"part": "${{ matrix.part }}", "record": ".tmp/record.json"},
+        ),
         "gate": ("versions", dict(selection)),
         "gather": (
             "versions",
@@ -4994,6 +6176,7 @@ def _tables() -> dict[str, tuple[str, dict[str, str]]]:
             "full_set",
             {
                 **selection,
+                "documents-result": result("documents"),
                 **results,
                 "ha-result": result("versions"),
                 "ha-minimum-result": result("versions"),
@@ -5046,24 +6229,27 @@ def test_every_argument_is_the_runs_own_value_or_a_fixed_path(command: str) -> N
     ``--ha-minimum-result=success``)."""
     role, table = _tables()[command]
     assert set(table) == EXPECTED_OPTIONS[command]
-    job = _job(role)
-    step = _step_running(job, f"ci_select.py {command} ")
-    ((_, arguments),) = [c for c in _invocations(step["run"]) if c[0] == command]
-    given = dict(a[2:].split("=", 1) for a in arguments)
-    assert set(given) == set(table)
-    env = step.get("env", {})
-    for option, expected in table.items():
-        value = given[option]
-        if expected.startswith("${{"):
-            assert re.fullmatch(r"\$[A-Za-z_][A-Za-z_0-9]*", value), (command, option, value)
-            name = value[1:]
-            assert name in env, (command, option, name)
-            assert _same_expression(env[name]) == expected, (command, option, name)
-        elif expected.startswith("$"):
-            assert value == expected, (command, option)
-            assert re.search(rf"^\s*{expected[1:]}=", step["run"], re.M), (command, option)
-        else:
-            assert value == expected, (command, option)
+    jobs = [job for _, job, commands in _script_jobs() if command in commands]
+    assert jobs, command
+    assert role in COMMAND_OF_EARLY_WARNING or _job(role) in jobs, (command, role)
+    for job in jobs:
+        step = _step_running(job, f"ci_select.py {command} ")
+        ((_, arguments),) = [c for c in _invocations(step["run"]) if c[0] == command]
+        given = dict(a[2:].split("=", 1) for a in arguments)
+        assert set(given) == set(table)
+        env = step.get("env", {})
+        for option, expected in table.items():
+            value = given[option]
+            if expected.startswith("${{"):
+                assert re.fullmatch(r"\$[A-Za-z_][A-Za-z_0-9]*", value), (command, option, value)
+                name = value[1:]
+                assert name in env, (command, option, name)
+                assert _same_expression(env[name]) == expected, (command, option, name)
+            elif expected.startswith("$"):
+                assert value == expected, (command, option)
+                assert re.search(rf"^\s*{expected[1:]}=", step["run"], re.M), (command, option)
+            else:
+                assert value == expected, (command, option)
 
 
 def test_the_selections_switch_starts_as_the_owners_repository_variable() -> None:

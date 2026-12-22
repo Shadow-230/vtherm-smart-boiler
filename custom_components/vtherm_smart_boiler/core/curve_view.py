@@ -1,4 +1,5 @@
-"""The curve as the Boiler page draws it (``docs/en/development/plans/plan-0.2-i10.md``, I10.2).
+"""The curve as the Boiler page draws it
+(``docs/en/development/plans/plan-i10-boiler-page.md``, I10.2).
 
 Each point is the water control asks for at that outdoor temperature: the curve at the room
 temperature in use, then the limits — the lowest water, the highest, a circuit's and the boiler's

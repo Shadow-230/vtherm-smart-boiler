@@ -1,5 +1,5 @@
 """The writable setpoint's device as one of the plugin's device files describes it (T9 of
-``docs/en/development/plans/plan-device-templates-2.md``).
+``docs/en/development/plans/plan-t-device-templates-2.md``).
 
 The simulator reads the file the plugin ships — never a copy of its values — and the plugin's own
 check comes first, its schema and its rules (``device_template_loader.check_template``): a file

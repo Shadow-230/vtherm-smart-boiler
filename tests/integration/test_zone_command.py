@@ -1,4 +1,4 @@
-"""The thermostat widget's command (``docs/en/development/plans/plan-vtherm-dashboard.md``, VD5):
+"""The thermostat widget's command (``docs/en/development/plans/plan-vd-vtherm-dashboard.md``, VD5):
 one of VT's thermostats by its config entry — the ``thermostatId`` the VTherm Dashboard gives —,
 answered from what the plugin already knows: whether it is one of the plugin's rooms, whether it
 calls for heat, its circuit, whether it lacks most there, its shortfall and its window."""

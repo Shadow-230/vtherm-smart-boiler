@@ -481,7 +481,8 @@ class ControlAlarmSensor(ControlEntity, BinarySensorEntity):
     the boiler's confirmation is missing, another controller changed a value, a hand-back failed,
     the boiler link was lost, control stopped on an internal error, a room is near freezing
     while a hand-back that stops heating holds, no zone answers, or VT's decision is unknown.
-    "Write ignored" and "confirmation missing" name their targets."""
+    "Write ignored" and "confirmation missing" name their targets; "outdoor sensor left out" says
+    why and since when (W40), both empty while it is off."""
 
     _attr_device_class = BinarySensorDeviceClass.PROBLEM
 
@@ -503,6 +504,12 @@ class ControlAlarmSensor(ControlEntity, BinarySensorEntity):
             return {"targets": list(status.ignored_targets)}
         if self.kind is ControlAlarm.CONFIRMATION_MISSING:
             return {"targets": list(status.unconfirmed_targets)}
+        if self.kind is ControlAlarm.OUTDOOR_SENSOR_SUSPECT:
+            on = self.kind in status.alarms
+            return {
+                "reason": status.outdoor_left_out if on else None,
+                "since": _moment(status.outdoor_left_out_since) if on else None,
+            }
         return None
 
 

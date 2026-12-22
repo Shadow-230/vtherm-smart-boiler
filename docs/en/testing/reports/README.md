@@ -10,9 +10,11 @@ the report being written is `unreleased.md`. It is renamed to the version after 
 bookkeeping in `qas` (documents only), not before it. A beta or a release candidate (`-beta.N`,
 `-rc.N`) keeps `unreleased.md`; only the regular release is filed so.
 
-Each test run also gets a plain-language report beside it, `<date>-test-report.md`: what was
-tested, the results by area, the problems found and the decisions they need, in simple words for
-a reader who does not know the code (the user's request, 2026-10-11).
+Each version also gets one plain-language report beside it, `<date>-test-report.md`, named after
+its first test run: what was tested, the results by area, the problems found and the decisions
+they need, in simple words for a reader who does not know the code (the user's request,
+2026-10-11). Every later run of the same version is added to that report, not written as a new one
+(the owner, 2026-12-22; before, each run had its own).
 
 Every test report is in English only, the one in work too (the owner, 2026-12-20): it is
 [`unreleased.md`](unreleased.md). A report of a released version is history: it is kept as it was
@@ -37,9 +39,14 @@ report holds, and those of 0.2.4 to 0.2.7 keep the Polish text they had; no more
 
 ## How the J4 part is made
 
-The test Home Assistant is the dedicated test LXC (`docs/en/testing/test-environment.md`). Its instances are
-deployed with `scripts/deploy_test.sh --instance N [--config NAME]` and set up as section 4 of
-`docs/en/testing/test-environment.md` says. The scenarios run with the runner in `devenv/j4/`.
+The test Home Assistant is the dedicated test LXC (`docs/en/testing/test-environment.md`). Its
+instances are deployed with `scripts/deploy_test.sh --instance N [--config NAME]` and set up as
+section 4 of `docs/en/testing/test-environment.md` says. The report names the commit tested and
+the VT and SmartPI versions from the deploy's record (`COMMIT`, `VT`, `SMARTPI`, and the newest
+releases seen, `VT_NEWEST` and `SMARTPI_NEWEST`). The runner only checks the commit: it refuses
+to run where the record does not name a commit from GitHub. With `--own-vt` the record says `own`
+for VT and SmartPI, and the report says where it read the instance's versions. The scenarios run
+with the runner in `devenv/j4/`.
 A run is started as `HA_INSTANCE=N scripts/env.sh python devenv/j4/<script>.py ID...`, with the
 scenario identifiers after the script's name (`run.py B1 C2`); `HA_INSTANCE` picks the instance
 (1 if it is not set). A long run (`run.py L1`, hours set by `J4_HOURS`) outlasts a background
@@ -65,7 +72,7 @@ same results file.
 - `restart.py` — B3, a clean Home Assistant restart, and B6, a killed container.
 - `corrections.py` — the scenarios of the corrections of 2026-10-10 (G11): the comfort
   correction's limit and warning, the long-burn rule.
-- `cutoff.py` — OC1 to OC5, the outdoor cut-off.
+- `cutoff.py` — OC1 to OC6, the outdoor cut-off, and an outdoor sensor left out across a restart.
 - `rooms.py` — a room's own devices: a thermometer that fails, a window that opens.
 - `vt_boiler.py` — VT's central boiler deciding whether the boiler heats.
 - `mixing.py` — MV1 to MV8, a circuit behind a mixing valve.

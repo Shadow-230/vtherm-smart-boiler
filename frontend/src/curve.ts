@@ -1,4 +1,4 @@
-// The curve card's arithmetic (docs/en/development/plans/plan-0.2-i10.md, I10.3c): where things
+// The curve card's arithmetic (docs/en/development/plans/plan-i10-boiler-page.md, I10.3c): where things
 // fall on the chart, "where we are" from the control state, and the last days' decisions from the
 // recorder — with control off (I15.2), where the curve stands now beside the boiler's own water, and
 // the boiler's own setpoints of the last days. The curve's points themselves come from the plugin

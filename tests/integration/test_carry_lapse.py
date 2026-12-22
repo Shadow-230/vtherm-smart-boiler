@@ -1,4 +1,4 @@
-"""I23.5.6 (c), "Negative: the lapse" (``docs/en/development/plans/plan-0.2.5-i23-5.md``): a
+"""I23.5.6 (c), "Negative: the lapse" (``docs/en/development/plans/plan-i23-5-settings-save.md``): a
 settings save carries control through the reload, and the reload is slower than the route's
 window. The boiler's device lets go of the plugin's setpoint by itself, so the carry must not be
 taken on trust: the new run follows today's rules after a restart.

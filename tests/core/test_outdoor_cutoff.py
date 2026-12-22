@@ -1,5 +1,5 @@
 """W33: the central heating held off above an outdoor temperature (the owner's decisions of
-2026-12-18, ``docs/en/development/plans/plan-0.2.6-w33.md``, R2 and W33-D1 … D17).
+2026-12-18, ``docs/en/development/plans/plan-w33-outdoor-cutoff.md``, R2 and W33-D1 … D17).
 
 The cut-off's own state, pure: ``follow_cutoff`` works out, at every control step, whether heating
 is held off, from the previous state, the option, the outdoor state the curve uses (its effective

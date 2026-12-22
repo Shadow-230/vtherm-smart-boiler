@@ -1,5 +1,5 @@
 """The plugin's journal, for the Boiler page's Journal tab
-(``docs/en/development/plans/plan-0.2-i10.md``, I10.6): what the plugin decided and why.
+(``docs/en/development/plans/plan-i10-boiler-page.md``, I10.6): what the plugin decided and why.
 
 Each look at control and the alarms is compared with the one before: the heat call on and off,
 the water setpoint from its first value while control holds the boiler and then each change of at

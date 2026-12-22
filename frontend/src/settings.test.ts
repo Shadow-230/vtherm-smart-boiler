@@ -1,5 +1,5 @@
 // The settings' groups, search, draft and save (docs/en/development/plans/
-// plan-vtherm-dashboard.md, VD6): pure, nothing checked here — the options flow checks.
+// plan-vd-vtherm-dashboard.md, VD6): pure, nothing checked here — the options flow checks.
 import { describe, expect, it } from "vitest";
 import {
   answersOf,

@@ -23,7 +23,7 @@ For a session that picks 0.3 up:
 2. Read "Releases after 0.2.5" first: it says which item goes where. Then this plan whole, then
    scope §3 (principles 11–14) in `docs/en/specification/scope.md`: anti-cycling that acts (W2,
    W5, W8) goes against principle 12, "heating follows VT at once", or reverses I12's "VT decides
-   whether to heat" (`plan-0.2-i12.md`). The owner decides that later, ideally after VTherm
+   whether to heat" (`plan-i12-vtherm-api.md`). The owner decides that later, ideally after VTherm
    Fine-Grained Demand's release (2026-12-15); 0.3 and 0.4 only read and count. The heat call (W1,
    W3) left for that separate plugin, which decides through VT ("The owner's decisions of
    2026-12-14/15").
@@ -75,12 +75,36 @@ the water temperature after them).
   [`plan-0.2.6.md`](plan-0.2.6.md) (W33; the owner's decision of 2026-12-16: Smart Boiler gets
   the function, only central heating, hot water as before, a release of its own). It reverses principle 12's "nothing holds heating against VT" for this one switch, and
   the strike of 2026-10-10 on summer/winter switching; its step plan comes first.
+- **The next release — the faults the documents' check found (the owner, 2026-12-21):** W40, W41,
+  W42, W43 and W44 (group G), and beside them W45 (group H): what "Boiler now" draws and says once
+  the rooms stop calling, a fault the owner saw on the page on 2026-12-21. The owner asked for W45
+  and named no release: it stands with the next release until the owner says otherwise. W46
+  (group I, 2026-12-22) stands with it the same way: the reason Control state gives while VT's
+  "off" is held, found by J4. So does the move of the tests to VT 13.0.0 and the VTherm
+  Dashboard 0.5.2, with the power threshold read as the running VT reads it (the owner's "tak" of
+  2026-12-22; no plan of its own, its row on the board). The owner
+  gave this release no number. The rule of 0.3 and 0.4, "read and count only, nothing changes what
+  is written to a boiler", holds for their own items: these fixes are the next release's, whatever
+  its number. The plans are ready (the owner asked for them on 2026-12-21). Their open decisions
+  were settled from published sources on the same day, by the owner's rule: the literature first, the
+  owner where it is silent. The one left to the owner, W42-D1, was decided on
+  2026-12-21: (a), the notice. The owner gave the word to build the whole plan on the same day, with
+  several agents side by side. The order of work, one pull request open at a time:
+
+  | Pull request | Items | Plan | Decisions |
+  |---|---|---|---|
+  | 1 | W40, a rejected outdoor sensor coming back into the heating curve | [`plan-w40-outdoor-day-mean.md`](plan-w40-outdoor-day-mean.md) | W40-D1 to W40-D4, settled |
+  | 2 | W41, a mixing valve that cannot be told to close, and W42, one left as the plugin set it: the same files, W41 first | [`plan-w41-mixing-range.md`](plan-w41-mixing-range.md), [`plan-w42-mixing-hand-back.md`](plan-w42-mixing-hand-back.md) | W41-D1, W41-D2, W42-D1, settled |
+  | 3 | W45, "Boiler now" once the rooms stop calling: the page only, so it may be built beside the first two | [`plan-w45-boiler-now-no-call.md`](plan-w45-boiler-now-no-call.md) | W45-D1, settled |
+  | 4 | W43, the code's stale comments, and W44, the Polish label of the page's day-to-day comparison: last, as W43's comments stand in files the others change | group G below | W43-D1, settled |
+  | 5 | W46, the reason shown while VT's "off" is held, with J4's check of it | [`plan-w46-vt-off-hold-reason.md`](plan-w46-vt-off-hold-reason.md) | W46-D1 to W46-D4, settled |
+  | 6 | W47, J4's V6 and R19 through VT's fresh activation delay, and the guide on how the hold through VT's delay counts: nothing a user installs changes, so it goes into `qas` once finished | [`plan-w47-delay-hold-call-end.md`](plan-w47-delay-hold-call-end.md) | W47-D1 (the owner, 2026-12-22: nothing in the plugin), W47-D2, W47-D3, settled |
+  | 7 | W38, the burner's modulation at the bottom of the dashboard's last 24 h (the owner, 2026-12-22: now, not in 0.3) | [`plan-w38-dashboard-modulation.md`](plan-w38-dashboard-modulation.md) | W38-D1 to W38-D6, settled; the plan approved by the owner on 2026-12-22 |
 - **0.3 — the boiler's own data** (reads and shows only; aim: every signal the boiler gives shown
   and judged, the plugin's start count agreeing with the boiler's own): W24, W26, W25, W27, W28,
   W29 (group F); proposed: W21's first part (the warning before VT's safety mode), W23 (the demand
-  now against VT's thresholds, after its open decision) and W38 (the burner's modulation in the
-  VTherm Dashboard); the OTGW asking itself for IDs 113 and 114 last, once the gateway's
-  priority-message command is checked in its documentation.
+  now against VT's thresholds, after its open decision); the OTGW asking itself for IDs 113 and
+  114 last, once the gateway's priority-message command is checked in its documentation.
 - **0.4 — where the starts come from** (observes only; aim: every start and burner minute of a day
   with its cause, and what anti-cycling would have saved counted): W10, W7, and the "would have"
   counts of W2, W5 and W8 — W5's from the starts where the burner lit again while VT kept calling
@@ -113,7 +137,7 @@ the water temperature after them).
   ideally after that plugin), on 0.4's counts and the simulator; W21's second part, with VT's
   author.
 - **Without a number:** other switches (a valve entity as the heating's switch, relay commands
-  beyond a switch), if a user asks; the control bench, [`plan-bench.md`](plan-bench.md), a
+  beyond a switch), if a user asks; the control bench, [`plan-b0-bench.md`](plan-b0-bench.md), a
   repository of its own, holding nothing up.
 - **Parked:** hot-water charging and control (the owner, 2026-12-15: nothing gained for the boiler
   over the user's automation; back if testers ask; the example automations are in 0.2.5); MCP's M4
@@ -129,11 +153,11 @@ the water temperature after them).
   thermostat-like mode", aim "fewer starts, same comfort") and its section "Before 0.3".
 - **The owner's decisions of 2026-12-06 to 2026-12-09**, after control's first run on a real boiler
   (from 2026-12-08): the minimum burn, "Gives no heat" held, the heat call, the valves through the
-  pump's overrun, the flow diagnostics, the hold's cost (`plan-0.2-i25.md`, `plan-0.2-i26.md`).
+  pump's overrun, the flow diagnostics, the hold's cost (`plan-i25-hot-water-setpoint.md`, `plan-i26-off-hold.md`).
 - **The owner's decisions of 2026-12-14/15** (above).
 - **Older decisions** that named 0.3: decision 13 (duty cycling, the user, 2026-09-27;
-  `plan-0.2.2.md`), the thermostat-like mode (`plan-0.2-i8.md` G, 2026-10-10), the wall thermostat
-  as a fallback (`plan-0.2-i8.md` I1), the "apply" mode of the lowest water temperature
+  `plan-0.2.2.md`), the thermostat-like mode (`plan-i8-boiler-forms.md` G, 2026-10-10), the wall thermostat
+  as a fallback (`plan-i8-boiler-forms.md` I1), the "apply" mode of the lowest water temperature
   (`plan-0.2.2.md` decision 2), circuits behind a mixing valve (S-42), K4's proposals of
   2026-11-17 (`docs/en/development/plan.md`, "Before the first release").
 
@@ -208,7 +232,7 @@ Fine-Grained Demand on 2026-12-14 and are kept here as the record.
   "heating unavailable" ends, and no longer pauses its learning on that entity — it counts zero
   power.
 - **W7 The hold's cost in the burner statistics:** the burner minutes spent in holds and the starts
-  they saved (`plan-0.2-i26.md`, "For 0.3").
+  they saved (`plan-i26-off-hold.md`, "For 0.3").
 - **W8 The zones' pulses known ahead** (an idea of 2026-11-22): VT tells a feature manager when
   each zone's cycle starts and how long it heats (`async_on_underlying_power`), so a short gap
   between two zones could be told from a real end of demand. Its gain is measured in the simulator
@@ -250,7 +274,7 @@ Fine-Grained Demand on 2026-12-14 and are kept here as the record.
   learns within the band, each step checked to cut short burns, a step back where it did not —
   once the simulator shows it helps.
 - **W14 Radiators and underfloor behind a mixing valve:** moved into 0.2.3 as I28
-  (`plan-0.2-i28.md`, the owner, 2026-12-09); what I28 leaves out — the three-point actuator on
+  (`plan-i28-mixing-control.md`, the owner, 2026-12-09); what I28 leaves out — the three-point actuator on
   two switches, the circuit's pump — stays here.
 - **W32 The water follows the emitters that call** (the owner, 2026-12-16): in any layout where
   high- and low-temperature emitters share the boiler's water — radiators and underfloor heating,
@@ -270,7 +294,7 @@ Fine-Grained Demand on 2026-12-14 and are kept here as the record.
 
 ### D. The thermostat-like mode
 
-- **W15 ✅ Dropped (the owner, 2026-12-15). IDs 24 and 16** (`plan-0.2-i8.md` G): the boiler gets the room temperature and setpoint, or
+- **W15 ✅ Dropped (the owner, 2026-12-15). IDs 24 and 16** (`plan-i8-boiler-forms.md` G): the boiler gets the room temperature and setpoint, or
   their difference, of the zone asking for heat that lacks most, and sets its own water — through
   the OTGW's `RT`/`BS` (with `AA` where there is no thermostat) or entities the user picks. Off by
   default, only for a boiler shown to react to IDs 16/24; hidden in the options until it works
@@ -284,7 +308,7 @@ Fine-Grained Demand on 2026-12-14 and are kept here as the record.
   within the entity's limits and step; sent on a change only and not too often; what the hand-back
   puts back (first idea: the setpoint from before control); how the user sees whether the boiler
   acts on it.
-- **W17 The wall thermostat as a fallback for Home Assistant failing** (`plan-0.2-i8.md` I1; "0.3
+- **W17 The wall thermostat as a fallback for Home Assistant failing** (`plan-i8-boiler-forms.md` I1; "0.3
   at the earliest"): one way, VT to the thermostat, off by default; rounded to its step; never
   stored in its permanent memory; nothing sent in the recognition period.
 
@@ -378,7 +402,7 @@ Fine-Grained Demand on 2026-12-14 and are kept here as the record.
     the last-24-h widget does, mounting the page's overview with its modulation part only (as
     `DashboardDay` mounts the timeline).
   - It shows only while the plugin runs, as the other three (decision 8 of
-    `plan-vtherm-dashboard.md`).
+    `plan-vd-vtherm-dashboard.md`).
   - Its texts are the card's own (EN, PL). The user guide's VTherm Dashboard part (EN, PL) and the
     changelog name it.
   - 🔒 **Without a modulation signal** (a relay, or a boiler read through nothing that gives it),
@@ -395,6 +419,14 @@ Fine-Grained Demand on 2026-12-14 and are kept here as the record.
   the browser tests' dashboard view. J4: DB1 (`devenv/j4/vt_dashboard.py`) mounts the plugin in the
   real dashboard; its list of contributions gains the widget. Proposed for 0.3, whose aim is the
   boiler's data shown; its step plan first.
+
+  **The owner's decisions of 2026-12-22:** built now, for the next release, not in 0.3. Not a
+  fourth widget: the modulation card goes at the bottom of the last-24-h widget, in the same box,
+  under the day's charts and their scrubber, so it comes before the outdoor tile, follows the
+  moment picked or played, and the recorder is still read once. Where no modulation signal is
+  picked the widget stays as it is, so the 🔒 above and the question of linking two widgets fall
+  away. Its step plan: [`plan-w38-dashboard-modulation.md`](plan-w38-dashboard-modulation.md),
+  approved by the owner on 2026-12-22.
 
 ### F. More of the boiler's data — optional signals (the owner, 2026-12-15)
 
@@ -423,18 +455,178 @@ OpenTherm Gateway installation exposes in Home Assistant (2026-12-15).
 - **W29 The gateway's health** (OTGW: firmware and PIC versions, uptime, restarts, dropped
   publications), for the interface-restart detection and the OTGW device template.
 
+### G. Faults found by the documents' check (the owner, 2026-12-21)
+
+These come from the documents' second correction, whose last section lists the code's matters it
+found and did not build:
+[`plan-dr-docs-second-correction.md`](plan-dr-docs-second-correction.md), "What this plan does not
+build: the code's matters". There the file and line references are. The owner's word of
+2026-12-21: they go into the plan for the next release; the session that corrected the documents
+builds none of them. Each one on the control path (W40, W41, W42) gets a step plan first, with the
+owner's decisions, Opus for the coder and negative tests at its input boundaries. Order of work:
+"The next release" above.
+
+- **W40 A rejected outdoor sensor comes back into the heating curve (serious).** The plugin leaves
+  an outdoor sensor out of the curve when it finds it stuck, or reading too warm. Where the
+  weather entity then has no fresh reading either, for over an hour, the curve follows the last
+  day's mean, and that mean is made of the same rejected sensor's readings. The check's verdict
+  can also lapse after hours without the weather, or after a restart, and hand the sensor back.
+  In a house: the curve follows a warm value on a colder day, for as long as the weather is lost —
+  a cold house, unattended; a sensor stuck warm could also hold heating off through the outdoor
+  cut-off. Known from reading the code; not reproduced by a test. Plan:
+  [`plan-w40-outdoor-day-mean.md`](plan-w40-outdoor-day-mean.md), its decisions W40-D1 to W40-D4
+  settled. Until its fix is merged, the scope and the user guide carry an
+  interim "known fault" clause; the plan's last step takes it out.
+- **W41 A mixing controller whose lowest value is above the circuit's maximum.** When the mixed
+  water is too hot, the valve must close, and the drive goes to the controller's lowest value. If
+  that value is above the circuit's maximum, there is nothing to write. The form refuses such an
+  entity; nothing catches one whose range changes later. Then only the boiler's cap protects, 3
+  minutes later. In a house: an underfloor loop may get too-hot water for three minutes more. To
+  trace first: what the drive does when there is nothing to write, and where the entity's range is
+  read again while running. Traced since; plan: [`plan-w41-mixing-range.md`](plan-w41-mixing-range.md), its
+  decisions W41-D1 and W41-D2 settled.
+- **W42 A held mixing drive of a unit that only hands back.** Such a unit is built with no mixing
+  drives, so a drive stored as held and left out of the options at the next start may be neither
+  restored nor handed back. Whether "a restart hands back what the last run took" covers it is not
+  settled. To trace in the code first: the control store's record of a drive's hold, the start of
+  a unit that only hands back with such a record, and the removal of a circuit while its valve is
+  held. A fix only if the fault is confirmed. Traced on 2026-12-21, confirmed in part: the
+  ordinary ends of control are sound; the valve is left where a hand-back fails while the settings
+  stop naming it, and where its entity is renamed. Plan: [`plan-w42-mixing-hand-back.md`](plan-w42-mixing-hand-back.md),
+  its decision W42-D1 made: (a), the notice.
+- **W43 The code's stale comments.** Comments that say what is no longer so, and comments that
+  carry the author's own house, against the rule on installation data. No value and no behaviour
+  changes. Checked on `qas` 6d564213; plan DR's list had the first places, the rest were found on
+  2026-12-21. Steps:
+  - ✅ **W43.1 The source's hours.** "20–70 h, Kull et al. 2017" becomes "1.9 to 94 h", as the scope
+    and the literature say, and the underfloor circuit's slower outdoor mean rests on Kull et al.
+    2020 and Siemens: `core/curve.py:221`, `core/long_run.py:97`; in the tests
+    `tests/core/test_curve.py:399`, `tests/sim/test_control_loop.py:694`.
+  - ✅ **W43.2 K4 is closed** (2026-12-08; its values and blocks stay). Said to wait for it still:
+    `core/relay.py:99`, `core/lowest_water.py:38`, `control_config.py:10`, `:20`, `:1397`, `:3252`,
+    `config_flow.py:3743`. The short mark "(provisional, K4)" beside a value stays everywhere: it
+    names the plugin's own choices, as the scope explains.
+  - ✅ **W43.3 The holds and the burner.** "The holds never light the burner" gets its condition,
+    "where the flame is known": `core/controller.py:92`, `core/off_hold.py:7`,
+    `devenv/j4/run.py:2065`; the section titles at `tests/core/test_controller.py:4149` and
+    `tests/integration/test_control.py:1559`.
+  - ✅ **W43.4 The bench sends no dashboard** (J-6): `devenv/j4/vt_dashboard.py:4` and `:12-13`,
+    `devenv/j4/run.py:1436`. The runner's files change by their comments only.
+  - ✅ **W43.5 The author's house out of the code and the scope.** The numbers go, the reasons stay;
+    in the tests only the words go ("the owner's case"), the figures stay as test data:
+    `core/long_run.py:12`, `:97`, `:117`; `core/off_hold.py:62`; `core/controller.py:259`; the
+    scope's row on the room left out after a window closes, in English and Polish; in the tests
+    `tests/core/test_long_run.py:84` and `:620`, `tests/core/test_zone_call.py:43` and `:150`,
+    `tests/core/test_rooms_cannot_call.py:59`, `tests/integration/test_rooms_cannot_call.py:55`,
+    `tests/integration/test_features.py:646`, `tests/core/test_controller.py:4153`.
+  - **W43-D1** The longest wait after a window closes in an underfloor room is 6 h
+    (`UNDERFLOOR_WINDOW_HOLD_S`), and its only stated basis is the author's floor. It serves the
+    long-burn diagnosis, not control. **Settled on 2026-12-21 from published sources: the value
+    stays, with a public reason.** Klemke, Saeb Gilani, Kriegel (2016), CLIMA 2016, vol. 9, paper
+    228, Fig. 4: a cooled room over a conventional screed floor is back at 22 °C after about 4.6 h
+    with water of 35 °C, about 2 h with 55 °C. Ning, Schiavon, Bauman (2017), *Energy and
+    Buildings*: floors with embedded pipes reach 95 % of their response in 1 to 9 h (an extract, the
+    paper not read). 6 h covers the slowest case measured, with a margin; the plugin's own choice
+    within that range. Both go into `literature.md` with this step, in English and Polish.
+  - Who: the coder for the plugin, the main session for the tests' and the runner's comments, the
+    docs writer for the scope's row. Checks: `ruff`, `mypy`, the core tests, the test files
+    touched, `tests/test_docs.py`. J4 impact: none by behaviour; the runner's files change, so the
+    test instance is deployed again before J4 runs there. No changelog item.
+- **W44 The Polish label of the page's day-to-day comparison.** It says "Wczoraj wobec
+  przedwczoraj" (yesterday against the day before), while the code compares the last 24 hours with
+  the 24 hours before (`core/analysis.py`, `_report`). The English, "Use against yesterday", and
+  the Polish name of the plugin's own sensor for the same figure, "Zużycie wobec wczoraj", are
+  right. Steps:
+  - ✅ **W44.1** `custom_components/vtherm_smart_boiler/frontend/translations/pl.json`, key `change`:
+    "Zużycie wobec wczoraj", as the sensor says; the page built again (only its panel module holds
+    the label).
+  - ✅ **W44.2** The Polish guide's two places (`docs/pl/user-guide/user-guide.md:1656`, `:1668`):
+    "zmiana wobec wczoraj według przyczyn". The English guide is right as it is.
+  - Checks: `tests/test_translations.py`, `tests/test_frontend.py`, `npm test`,
+    `tests/test_docs.py`. No picture in the docs shows the label. J4 impact: none. Changelog, under
+    **Fixed**: "**Page's use comparison in Polish**: the label says "Zużycie wobec wczoraj", as the
+    sensor does. Before, it said yesterday against the day before; the figures were right."
+
+### H. "Boiler now" once the rooms stop calling (the owner, 2026-12-21)
+
+- **W45 The drawing and the boiler's words once the rooms stop calling.** The owner watched
+  "Boiler now" on a real installation while every room stopped calling, and then one called again.
+  Control did what it should; the page showed it badly at three moments:
+  1. **The rooms have stopped calling and the flame is still lit** — for the hold of VT's "off"
+     (`plan-i26-off-hold.md`), or while the boiler itself goes out. The boiler's words are
+     "burning · heating", the supply and return are drawn heated and moving, and every circuit is
+     still: the moving water ends above the circuits and starts again from nowhere. Nothing says
+     that no room calls.
+  2. **The flame is out and the pump still runs.** The same dead end, in the still colour, and the
+     boiler's words are only "idle".
+  3. **A room calls again while the boiler stands** — VT's central boiler below its threshold, or
+     waiting its activation delay. The drawing is right: water moves into the open branch, not
+     heated. But "Boiler now" does not say why the boiler stands. The reason is only in the Heat
+     call's `call_reason` and in the journal; the page shows it only for the outdoor cut-off (W33).
+
+  What is built — the simplest version, the owner's choice: nothing remembered from the last call,
+  no time limit, nothing new from the plugin:
+  - **No moving water into a dead end.** On the heating side the dashes run only as far as the
+    last circuit the water moves into. Where it moves into none, no dashes are drawn there, and
+    the pump's green mark alone says that it runs. The circuit's own words stay ("circulates, no
+    room the plugin sees takes heat"). The tank's loop is drawn as it is now. This changes the
+    rows of `plan-w31-boiler-now.md`, R4, that say "the headers move" with every circuit still,
+    and how W35-D1's rule is drawn.
+  - **The boiler's words.** The flame lit for heating while the rooms are known and none calls:
+    "burning · no room calls". The burner idle while the pump runs: "idle · the pump runs". The
+    owner's own wording for the second was "pump overrun"; the step plan settles it, since a pump
+    may run for another reason and the page says only what it sees.
+  - **Why the boiler stands while rooms call.** "Boiler now" says the Heat call's reason, as it
+    does for the outdoor cut-off: the rooms call and VT's central boiler does not, VT waits its
+    activation delay, the boiler reports a fault.
+
+  The known cost, accepted by the owner: for the minutes a room's valve takes to close after its
+  call ends, the drawing does not show the water that still moves through that room.
+
+  The page only: nothing changes in control or in what is written to a boiler. The same drawing is
+  shown in the VTherm Dashboard, so it changes there too. With it go the texts in English and
+  Polish, the page's tests and its browser tests, and the guide's section on "Boiler now" with its
+  pictures. Its short step plan:
+  [`plan-w45-boiler-now-no-call.md`](plan-w45-boiler-now-no-call.md), its decision
+  W45-D1 settled.
+
+### I. J4's notes on `qas` 4d5c1657 (the owner, 2026-12-22)
+
+- **W46 The reason shown while VT's "off" is held.** After VT's central boiler stops asking for
+  heat, the plugin keeps heating for a short hold on purpose (30 to 180 s, I12.23, I26). During
+  that hold Control state's reason said "VT's central boiler asks for heat", beside the drawing's
+  **burning · no room calls**. The hold gets a reason of its own, `vt_off_held`, in English and
+  Polish, as the hold through VT's activation delay has `activation_delay_held`. Nothing changes
+  in what is written to a boiler. A new J4 scenario, V11, checks the reason and the readings the
+  drawing uses in three states: VT calls, the plugin holds after VT's "off", nothing calls; V8 and
+  V9 also check the reason. The board's W42 line is put right in the same pull request. Its step
+  plan: [`plan-w46-vt-off-hold-reason.md`](plan-w46-vt-off-hold-reason.md), its decisions W46-D1
+  to W46-D4 settled.
+
+### J. J4's notes on `qas` efc68e8c (the owner, 2026-12-22)
+
+- **W47 VT's fresh activation delay in J4, and the hold through it as it is.** V6 failed once: a
+  valve closing inside VT's delay ended VT's call, VT cancelled its delay without a word and
+  waited a fresh one once a valve opened again, past the runner's wait. The plugin heated
+  throughout, as I23 has it. The owner decided that the plugin does not change: the hold is
+  bounded, the gain of ending it sooner small and rare, and the exact fix needs a signal of VT's
+  own (VTherm Fine-Grained Demand's, or an event at VT's cancel), which comes later. J4's V6 and
+  R19 await VT's fresh delays, and the user guide says how the hold counts and how long to set
+  VT's delay. Its step plan: [`plan-w47-delay-hold-call-end.md`](plan-w47-delay-hold-call-end.md),
+  approved by the owner on 2026-12-22.
+
 ## Before 0.3, and beside it
 
 - **The decision gate:** after 2–4 weeks of heating data from 0.2 — full scope, a slimmer one, or
   stop after 0.2 (`docs/en/development/plan.md`, "Before 0.3"). Whether Smart Boiler may hold the
   burner against VT's call waits until after VTherm Fine-Grained Demand (the owner, 2026-12-15).
-- **Device templates** (`plan-device-templates-2.md`): T1, the testers' survey, waits until there
+- **Device templates** (`plan-t-device-templates-2.md`): T1, the testers' survey, waits until there
   are testers; T12, the whole J4, is open.
-- **MCP's M4** (`plan-mcp.md`): deferred entirely (the owner, 2026-12-15).
+- **MCP's M4** (`plan-m-mcp.md`): deferred entirely (the owner, 2026-12-15).
 - **The VTherm Dashboard's move into VT** (its author, 2026-12-07): when it moves, check which
   versions plugins are checked against and widen `DASHBOARD_VERSIONS`.
 - **Later, not 0.3:** "Releases after 0.2.5"; the power-limit issue's "Ignore" across burns
-  (`plan-0.2-i24.md`), proposed with 0.4; room relations as a separate plugin (`plan-0.2-i16.md`).
+  (`plan-i24-repair-issues.md`), proposed with 0.4; room relations as a separate plugin (`plan-i16-long-burn.md`).
 
 ## Open decisions for the owner
 
@@ -452,7 +644,8 @@ OpenTherm Gateway installation exposes in Home Assistant (2026-12-15).
    first: when they are planned.
 8. **Group F** — answered (2026-12-15): all in 0.3; W27 without a new cap.
 9. **0.3's proposals:** W21's first part and W23 in 0.3; W23's way of reading VT's figures.
-10. **W38** (2026-12-19): in 0.3 or sooner; what the widget does without a modulation signal.
+10. **W38** — answered (2026-12-22): the next release; the card at the bottom of the last 24 h,
+    left out without a modulation signal.
 
 ## Proposed order
 

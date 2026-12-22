@@ -88,7 +88,7 @@
           "ch_setpoint": "The setpoint the boiler received, e.g. the gateway's “Control setpoint 1” on its boiler device. Water-temperature control checks each write against it; the entity control writes to proves nothing.",
           "ch_enabled": "Whether the boiler received heating on, e.g. the gateway's “Central heating 1” (On/Off, not Running). Pick one that reports a change within about a minute: one slower than 5 min can make the plugin wrongly step aside.",
           "ch_active": "On while the boiler heats the rooms. It helps tell hot water from heating where there is no hot-water signal.",
-          "pump_running": "On while the heating pump runs, where the boiler reports it (many do not). Turns on the low-flow warning. Without it, water is drawn moving while the burner burns, if the page knows what it heats; with it, also after a burn, none while off.",
+          "pump_running": "On while the heating pump runs, where the boiler reports it (many do not). Turns on the low-flow warning. Without it, water is drawn only while the burner burns, to circuits with a room open or to hot water; with it, after a burn too.",
           "outdoor": "A real outdoor sensor, raw — not a template that falls back to a forecast, which hides a failed sensor. For the curve and degree-days; a stuck or far-off reading is left out.",
           "weather": "Its temperature stands in for a missing or suspect outdoor sensor; its forecasts are recorded for later. No data leaves Home Assistant.",
           "max_ch_setpoint": "The highest water temperature in heating; control never writes above it. Too low: heating counts as hot water, and rooms stay cold in hard frost.",
@@ -645,7 +645,7 @@
           "ch_setpoint": "The setpoint the boiler received, e.g. the gateway's “Control setpoint 1” on its boiler device. Water-temperature control checks each write against it; the entity control writes to proves nothing.",
           "ch_enabled": "Whether the boiler received heating on, e.g. the gateway's “Central heating 1” (On/Off, not Running). Pick one that reports a change within about a minute: one slower than 5 min can make the plugin wrongly step aside.",
           "ch_active": "On while the boiler heats the rooms. It helps tell hot water from heating where there is no hot-water signal.",
-          "pump_running": "On while the heating pump runs, where the boiler reports it (many do not). Turns on the low-flow warning. Without it, water is drawn moving while the burner burns, if the page knows what it heats; with it, also after a burn, none while off.",
+          "pump_running": "On while the heating pump runs, where the boiler reports it (many do not). Turns on the low-flow warning. Without it, water is drawn only while the burner burns, to circuits with a room open or to hot water; with it, after a burn too.",
           "outdoor": "A real outdoor sensor, raw — not a template that falls back to a forecast, which hides a failed sensor. For the curve and degree-days; a stuck or far-off reading is left out.",
           "weather": "Its temperature stands in for a missing or suspect outdoor sensor; its forecasts are recorded for later. No data leaves Home Assistant.",
           "max_ch_setpoint": "The highest water temperature in heating; control never writes above it. Too low: heating counts as hot water, and rooms stay cold in hard frost.",
@@ -1724,6 +1724,7 @@
               "comfort_correction": "Comfort correction applied",
               "activation_delay": "VT's central boiler waits its activation delay",
               "activation_delay_held": "Heating stays on through VT's activation delay: the boiler was already heating",
+              "vt_off_held": "VT's central boiler stopped asking for heat: heating goes on for the hold of its \"off\"",
               "boiler_fault": "The boiler reports its own fault: heating off",
               "circuit_asks": "A circuit run by other automation asks for heat",
               "circuit_request_unknown": "A circuit's request cannot be read: it does not ask",
@@ -3059,7 +3060,19 @@
         "name": "Control: comfort correction at its limit"
       },
       "alarm_outdoor_sensor_suspect": {
-        "name": "Control: outdoor sensor left out"
+        "name": "Control: outdoor sensor left out",
+        "state_attributes": {
+          "reason": {
+            "name": "Why it is left out",
+            "state": {
+              "stuck": "its reading stood still while the weather changed",
+              "warm": "it read much warmer than the weather entity; it counts only where it reads colder"
+            }
+          },
+          "since": {
+            "name": "Since"
+          }
+        }
       },
       "alarm_monitor_failed": {
         "name": "Control: the monitor keeps failing"
@@ -3169,10 +3182,10 @@
         }
       },
       "alarm_mixed_water_too_hot": {
-        "name": "Control: mixed water too hot, valve closed"
+        "name": "Control: mixed water too hot"
       },
       "alarm_mixed_sensor_lost": {
-        "name": "Control: mixed water's sensor lost, valve closed"
+        "name": "Control: mixed water's sensor lost"
       },
       "alarm_mixing_valve_not_closing": {
         "name": "Control: mixing valve does not close, boiler water capped"
@@ -3499,7 +3512,7 @@
     },
     "vt_feature_manager_unsupported": {
       "title": "Versatile Thermostat is too old for the plugin",
-      "description": "The plugin cannot get the rooms from it, so control stays off. Update Versatile Thermostat to {version} or newer (the plugin is tested with VT 12.1.1)."
+      "description": "The plugin cannot get the rooms from it, so control stays off. Update Versatile Thermostat to {version} or newer (the plugin is tested with VT 13.0.0)."
     },
     "vt_reload_once": {
       "title": "Reload Versatile Thermostat once",
@@ -3892,6 +3905,18 @@
       "title": "No outdoor temperature: the water follows the cold-day value",
       "description": "Neither the outdoor sensor nor the weather entity gives a temperature, and too little is recorded for an average, so the water follows the curve at {cold_day_outdoor} outdoors; the room valves keep rooms from overheating. Check both; this notice goes once a reading returns."
     },
+    "outdoor_lost_held_left_out": {
+      "title": "No outdoor temperature to trust: the water follows the last value until {until}",
+      "description": "The outdoor sensor is left out: {reason}. The weather entity has given no temperature for 15 minutes, so the heating curve keeps the last value until {until}, then the weather entity's average of the last day. Check both; this notice goes once the weather entity reads again or the sensor can be trusted again."
+    },
+    "outdoor_lost_average_24h_left_out": {
+      "title": "No outdoor temperature to trust: the water follows the weather's last-day average",
+      "description": "The outdoor sensor is left out: {reason}. The weather entity gives no temperature, so the heating curve uses the weather entity's average of the last 24 hours, without the sensor's readings. Check both; this notice goes once the weather entity reads again or the sensor can be trusted again."
+    },
+    "outdoor_lost_cold_day_left_out": {
+      "title": "No outdoor temperature to trust: the water follows the cold-day value",
+      "description": "The outdoor sensor is left out: {reason}. The weather entity gives no temperature, and too little of it is recorded for an average, so the water follows the curve at {cold_day_outdoor} outdoors; the room valves keep rooms from overheating. Check both; this notice goes once the weather entity reads again or the sensor can be trusted again."
+    },
     "heat_now_return_owed": {
       "title": "The hot-water setpoint has not been put back yet",
       "description": "The plugin's former built-in “heat now” raised the hot-water setpoint through {entity}, and it could not be put back to {value}, so the tank may stay hotter than you set. Set {entity} back to {value} yourself, or set it at the boiler; this notice goes once the value is back."
@@ -3911,6 +3936,43 @@
     "mixing_margin_short": {
       "title": "Boiler water too low for a mixing valve",
       "description": "The circuit {circuit} may ask for water up to {maximum} behind its mixing valve, and the valve needs the boiler's water some degrees above it — {needed}. The boiler's highest water temperature, or the straight circuit's, holds it at {highest}: on the coldest days that circuit may stay short. Raise that maximum if the installation allows it, or lower the mixing circuit's."
+    },
+    "mixing_controller_range": {
+      "title": "The mixing valve's controller cannot go low enough",
+      "description": "The lowest temperature {entity} takes is {lowest}, above the circuit {circuit}'s highest, {maximum}. So the plugin can neither set the circuit's temperature there nor close the valve through it; at most it asks for {lowest}. If the mixed water gets too hot, or its sensor is lost while the controller asks for more than {maximum}, the boiler's water is held at {maximum} instead: the floor is protected, but the radiators on the same boiler get cooler water too.\n\nPut the controller's range right so that it takes temperatures below {maximum}, and check the temperature it is set to now. This notice then goes by itself."
+    },
+    "mixing_left_target": {
+      "title": "Set the mixing valve's controller back by hand",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Set the mixing valve's controller back by hand",
+            "description": "The plugin could not hand {entity} back and no longer drives it: the controller stays at the last temperature the plugin gave it, and the plugin does not write there now.\n\nSet {entity} to {temperature}, the temperature it had before control, or to another one that suits its circuit. Then submit to dismiss this notice."
+          }
+        }
+      }
+    },
+    "mixing_left_target_unknown": {
+      "title": "Set the mixing valve's controller back by hand",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Set the mixing valve's controller back by hand",
+            "description": "The plugin could not hand {entity} back and no longer drives it: it stays as the plugin last set it, and the plugin does not write there now. What it was set to before control is not known.\n\nSet {entity} to a temperature that suits its circuit, never above the highest one the floor or the radiators there may get. Then submit to dismiss this notice."
+          }
+        }
+      }
+    },
+    "mixing_left_valve": {
+      "title": "Close the mixing valve by hand",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Close the mixing valve by hand",
+            "description": "The plugin could not close {entity} and no longer drives it: the valve may stay part open with nothing regulating it, and the plugin does not write there now. The circuit behind it, a floor for example, may get water that is too hot; only its own safety limiter protects it.\n\nClose {entity} by hand, or give it to a controller of its own. Then submit to dismiss this notice."
+          }
+        }
+      }
     }
   },
   "services": {

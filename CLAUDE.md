@@ -11,7 +11,7 @@ do; each row links its plan, and "Done" says which release each built item went 
 plan, work goes on at its "Start here" where it has one, else at its first step without ✅ (optional
 ones aside); a plan's ✅ marks are the fine print of its row. The pull request that finishes or
 opens an item changes its row, in English and in Polish (the owner's decisions of 2026-12-20,
-`plan-docs-corrections.md`, DC-D13).
+`plan-dc-docs-corrections.md`, DC-D13).
 
 - A 🔒 step whose plan says it holds nothing up is noted in the report and passed; work goes on
   with the next step.
@@ -72,25 +72,31 @@ Each topic lives only in its file; do not copy it here.
   consented 2026-09-24: `uv` from PyPI into `.tools/bootstrap/` (`docs/en/development/plans/plan-0.1.md` A1); Python
   3.14 through `uv` into `.tools/python/` (A2); packages from PyPI into `.venv/` (A3); VT 10.4.0
   and SmartPI 0.4.0 sources in `vendor/` (A5; VT 10.5.1 there since 2026-10-13, put in by the
-  user; VT 10.6.5 fetched by Claude, the user's consent of 2026-11-25, `plan-0.2-i12.md` I12.6;
+  user; VT 10.6.5 fetched by Claude, the user's consent of 2026-11-25, `plan-i12-vtherm-api.md` I12.6;
   VT 12.0.0 and SmartPI 1.0.2 fetched by Claude by their release commits, the owner's consent of
   2026-12-07 with the rule "always the newest", below; VT 12.1.1 and SmartPI 1.1.3 likewise, the
-  owner's word of 2026-12-15).
-  Consented 2026-11-18 for the Boiler page (`plan-0.2-i10.md`): Node.js (LTS) from
+  owner's word of 2026-12-15; VT 13.0.0 and SmartPI 1.2.0 likewise, the owner's word of
+  2026-12-22).
+  Consented 2026-11-18 for the Boiler page (`plan-i10-boiler-page.md`): Node.js (LTS) from
   nodejs.org into `.tools/node/`, checked against its published SHA-256, and the npm packages
   `lit`, `typescript`, `vite`, `vitest` with what they depend on into `frontend/node_modules/`;
   for the page's screenshots, `playwright` likewise, its Chromium into `.tools/ms-playwright/`,
   and the system libraries Chromium needs as Debian packages fetched with `apt-get download`
   (no root) and unpacked into `.tools/chromium-libs/` (`scripts/bootstrap_browser.sh`); any
   other package needs the user's consent first. Consented 2026-12-06 for the VTherm Dashboard
-  (`plan-vtherm-dashboard.md`, decision 5): the npm packages `@vtherm/dashboard-sdk` and
+  (`plan-vd-vtherm-dashboard.md`, decision 5): the npm packages `@vtherm/dashboard-sdk` and
   `happy-dom` with what they depend on into `frontend/node_modules/`. Consented 2026-12-07 for the
-  dashboard's look (`plan-dashboard-ui.md`, decision 4): the VTherm Dashboard's release zip (0.3.1,
+  dashboard's look (`plan-u-dashboard-ui.md`, decision 4): the VTherm Dashboard's release zip (0.3.1,
   Apache-2.0) from its GitHub release into `.tools/vtherm_dashboard/<version>/`, checked against its
   published SHA-256 (`scripts/bootstrap_dashboard.sh`), to render the plugin in it locally and in
-  CI. Consented 2026-11-26: useful literature is kept
-  only in the git-ignored `research/literature/`, each file listed with its source and licence in
-  its `INDEX.md` — never in the repository, whatever its licence; the repository holds only the
+  CI; its newest regular release likewise, into a folder of its own, since the owner's word of
+  2026-12-20 ("we test the newest": 0.4.0 then, 0.5.2 since 2026-12-22, below). Consented 2026-12-20 for the test
+  bench's deploy (`plan-w39-deploy-from-github.md`, W39-Q1, the owner's "(a)"): a fresh copy of
+  `qas`'s newest state from GitHub into `.tmp/` at each deploy and dry run of
+  `scripts/deploy_test.sh`, removed when it ends; nothing of an earlier deploy is used.
+  Consented 2026-11-26: useful literature
+  is kept only in the git-ignored `research/literature/`, each file listed with its source and
+  licence in its `INDEX.md` — never in the repository, whatever its licence; the repository holds only the
   references, in `docs/en/specification/literature.md` (the user, 2026-11-26); the SmartPI
   project's documents at `/home/ai/projects/vtherm_smartpi/` may be read. Sources and documents of typical DIY boiler
   interfaces (OTGW, ESPHome, EMS-ESP, DIYLess and the like) are downloaded on purpose into the
@@ -98,18 +104,30 @@ Each topic lives only in its file; do not copy it here.
   and license in `research/diy/INDEX.md` — rather than left by a tool outside the project; read
   for interface facts only (the user's decision, 2026-09-24). The official license text only
   with the user's consent at that step (`docs/en/development/plans/plan-0.2.md` K1). CI on GitHub's servers fetches VT
-  12.1.1 (12.0.0 until 2026-12-15, 10.6.5 until 2026-12-07, 10.5.1 until 2026-11-25, 10.4.0 until
-  2026-10-13) for the real-VT tests and SmartPI 1.1.3 (1.0.2 until 2026-12-15, 0.4.0 until
-  2026-12-07) only for the test bench's deploy, both by their release commits (`docs/en/development/plans/plan-0.2.2.md`, decision 14; `plan-0.2-i12.md`
+  13.0.0 (12.1.1 until 2026-12-22, 12.0.0 until 2026-12-15, 10.6.5 until 2026-12-07, 10.5.1 until 2026-11-25, 10.4.0 until
+  2026-10-13) for the real-VT tests and SmartPI 1.2.0 (1.1.3 until 2026-12-22, 1.0.2 until
+  2026-12-15, 0.4.0 until 2026-12-07) only for the test bench's deploy, both by their release commits (`docs/en/development/plans/plan-0.2.2.md`, decision 14; `plan-i12-vtherm-api.md`
   I12.6, I12.9).
 - **Always the newest** (the owner's rule, 2026-12-07): the tests, CI and the test Home Assistant
-  run the newest released VT, SmartPI and `vtherm_api`. When an early warning fails on a new
-  release, a pull request moves the pins to it — CI's by the release commit, `vendor/` fetched by
-  that commit into a folder of its own, `vtherm_api` from PyPI into `.venv/` — with the tests the
-  new release changes and the facts below brought up to date; what the plugin must change for it
-  is reported first. `vendor/` is shared with the main checkout, from which the test bench is
-  deployed: its links move to a new release only on the owner's word, as they change what the next
-  deploy installs.
+  run the newest released VT, SmartPI and `vtherm_api`. A new release of VT or SmartPI — and of
+  `vtherm_api`, which goes with VT — is never taken on Claude's own (the owner, 2026-12-20: "a
+  check, and a question to me whether we change; never on your own"): where one is out, or an
+  early warning fails on it, Claude checks what it changes for the plugin, reports it and asks.
+  Only on the owner's yes a pull request moves the pins to it — CI's by the release commit,
+  `vendor/` fetched by that commit into a folder of its own, `vtherm_api` from PyPI into
+  `.venv/` — with the tests the new release changes and the facts below brought up to date. The
+  VTherm Dashboard and its SDK follow their newest regular release without that question (the
+  owner, 2026-12-20: "we test the newest"): the page is built with the newest regular release of
+  `@vtherm/dashboard-sdk` and the browser tests run the plugin in the newest regular release of
+  the dashboard — never a pre-release —, and a pull request moves their pins as soon as a newer
+  one is out, also where the early warning passes on it: `frontend/package.json` with its lock
+  file, the version and the published SHA-256 in `scripts/bootstrap_dashboard.sh`, the version in
+  `frontend/e2e/server.mjs`, the page built again and the browser tests run on it; what the
+  plugin must change for it is reported first. `vendor/` is
+  shared with the main checkout, and every deploy of the test bench takes VT and SmartPI from
+  it: its links move to a new release only on the owner's word, as they change what the next
+  deploy installs. The deploy refuses links that are not the releases the tests pin (the rule
+  on the test Home Assistant's code, below).
 - Nothing is created without the user's consent: no files or directories (temporary ones
   included), repositories, installs, environments, issues or pull requests.
   Exceptions: files and directories in the agreed layout (the "Layout" sections of
@@ -126,7 +144,7 @@ Each topic lives only in its file; do not copy it here.
 - Git: commit after every completed step with a descriptive message. The repository is public on
   GitHub, `Shadow-230/vtherm-smart-boiler` (since 2026-10-07); Claude works there as the
   collaborator account `Shadow-230-bot`. Flow: a working branch → `qas` → `main` (release); the
-  branch `dev` is gone (W37.6, the owner's decisions of 2026-12-20, `plan-ci-stages.md`).
+  branch `dev` is gone (W37.6, the owner's decisions of 2026-12-20, `plan-w37-ci-stages.md`).
   Claude pushes only to its own working branches (`claude/<topic>`, from `qas`), opens a pull
   request from it to `qas` and merges it itself once the checks pass, deleting the working branch
   on GitHub and locally as it merges (`gh pr merge --delete-branch`; the user's rule,
@@ -134,6 +152,10 @@ Each topic lives only in its file; do not copy it here.
   full set once, on the tree to be merged. It merges only once the whole run has finished: its
   last job, `Full set passed`, leaves the marker by which the next stage confirms this very code
   instead of testing it again (W37.4); a merge before it costs a second full run, nothing else.
+  A pull request into `qas` that changes documents alone runs the documents' tests only —
+  about two minutes, by estimate —, and so does the push after its merge (W49, the owner,
+  2026-12-22; "Local tests", below): it merges once `Tests – full set` is green, and leaves no
+  marker.
   `qas` is the next version in the making and the source of the test Home Assistant; the owner
   defines what goes into it, with no hard block. Claude merges a finished change into `qas` when
   it belongs to what the owner has said goes into the next version — by default the work the
@@ -144,7 +166,17 @@ Each topic lives only in its file; do not copy it here.
   at a time: the next is opened only once the one before is
   merged — `qas` must be current to merge, so one opened beside another runs its checks again
   after that one's merge (the user's rule, 2026-11-22); meanwhile the next change waits on its
-  branch, locally. Auto-merge is off in the repository: Claude merges by hand once the checks
+  branch, locally. A change is tested and sent when it is potentially finished, never piece by
+  piece (the owner, 2026-12-21): its pieces are gathered on the working branch and committed
+  with no test run; once everything asked for in the change is done, the small tests run once
+  — the local set below — and only when they pass is the pull request into `qas` opened, where
+  the rest of the tests run. Small fixes that belong together — the same file, or the same fault
+  in several places — go into one pull request, not one each: every pull request into `qas` costs
+  a full run (the owner, 2026-12-21). So before asking the owner about one, Claude looks for the
+  fault's other places and asks once. What belongs to another work item, or waits for a
+  separate decision of the owner, stays apart. The full run itself is not cut to save time: it
+  is what keeps a broken change out of `qas` (the owner, 2026-12-21). Auto-merge is off in the
+  repository: Claude merges by hand once the checks
   pass. It never pushes to
   `qas` or `main` directly (the one exception: their first creation on 2026-10-07, before the
   rulesets), never force-pushes or deletes them, never makes a tag or a GitHub release (the
@@ -175,19 +207,20 @@ Each topic lives only in its file; do not copy it here.
   run every week by their schedule, every one of them, on `main` — GitHub runs a schedule only
   from the default branch —, so on the code ready for a release, not on the newest. Everywhere
   else a small job compares the newest releases with the pins, and an early warning runs only
-  where its own differs (W37.4, `plan-ci-stages.md`): on a pull request into `main`, on a run
+  where its own differs (W37.4, `plan-w37-ci-stages.md`): on a pull request into `main`, on a run
   that accepted a marker for its code, and by hand.
   Claude starts them by hand on `qas` (`gh workflow run tests.yml --ref qas`; with
   `-f early_warnings=always` every one runs, whatever upstream holds) at a session's start when
   the last such run on `qas` is over 7 days old; their result goes into the report (the user's
   decision, 2026-10-13). None is started by hand before a pull request into `main`, which
-  compares for itself (the user, 2026-11-30); where `qas`'s code has no marker then — documents
-  were merged into it last, or its full run is over 7 days old — that pull request runs the full
-  set itself. An early warning that failed is tried again with a new run by hand, never with
+  compares for itself (the user, 2026-11-30); where `qas`'s code has no marker then —
+  documents or pictures alone were merged into it last, or its full run is over 7 days old —
+  that pull request runs the full set itself (W49-Q4: no full run is started by hand on `qas`
+  for it). An early warning that failed is tried again with a new run by hand, never with
   "Re-run failed jobs": a new attempt of a run makes the marker it wrote void, and the next stage
   would test everything again.
 - **How a release is made** (from W36, the owner's decisions of 2026-12-17,
-  `plan-0.2.6-w36.md`, as SmartPI does it; before W36 a preparation pull request wrote the version
+  `plan-w36-release-from-main.md`, as SmartPI does it; before W36 a preparation pull request wrote the version
   into 18 files). No file changes for a release: the repository's `manifest.json` says `0.0.0`,
   the workflow writes the tag's version into the zip's, and HACS and the Marketplace install the
   zip (`hacs.json`: `zip_release`, `filename`). The owner works from a computer without the
@@ -206,24 +239,32 @@ Each topic lives only in its file; do not copy it here.
      them that says it is a pre-release: `[Unreleased]` grows through them, and the regular
      release takes it whole.
   2. **`qas`** holds the next version in the making: every change came in by its own pull
-     request, which ran the full set once (the Git rule above); nothing is promoted into `qas`
-     any more. A test on the test Home Assistant starts on the owner's word, from a `qas` commit
-     the test report names, as the deploy's record has it: `scripts/deploy_test.sh` prints the
-     commit, its tree and the number of files in the deployed paths that differ from it, and
-     keeps them beside the instance as `deployed.txt` (W37.7). A record with such files, or one
-     that says `unknown`, is not a committed state, and the report says so.
+     request, which ran the full set once (the Git rule above; for documents alone, the
+     documents' tests). Nothing is promoted into `qas` any more.
+     A test on the test Home Assistant starts on the owner's word, from a `qas` commit
+     the test report names, as the deploy's record has it: `scripts/deploy_test.sh` sends the
+     newest `qas` as GitHub holds it and prints its commit and tree with the VT and SmartPI
+     releases sent and the newest ones seen, and keeps them beside the instance as
+     `deployed.txt` (W37.7, W39). A record without `SOURCE=github` is an earlier script's: J4
+     does not run there until the instance is deployed again.
   3. **`qas` → `main`**, opened on the owner's word, after nothing else is merged into `qas`
      until it is merged; the owner approves and merges it. Its description lists the pull
      requests since the last one into `main`, the checks and the J4 impact; it names the `qas`
      commit the test Home Assistant ran and says whether that commit's tree is the tree going to
      `main` — or lists what was merged after it and what that needs repeated there (W37-Q5,
      W37-Q6). For the automatic tests no tree is compared by hand: the workflow itself checks that
-     the tree to merge is the very tree a full run passed on (the marker, `plan-ci-stages.md`)
+     the tree to merge is the very tree a full run passed on (the marker, `plan-w37-ci-stages.md`)
      and that each job installs the very same packages, and then confirms instead of testing
      again, in about two minutes (its summary names the run that tested); where there is no such
      run, or a job installs other packages, the tests run. It runs the early warnings whose
      upstream differs from the pins. The owner merges once the checks are green; a pull request
-     into `main` from anything but `qas` is refused. The runs left after a merge are cancelled
+     into `main` from anything but `qas` is refused. That refusal and the run belong to the base
+     a pull request was opened against: GitHub starts no run when only the base is changed, and
+     `main`'s check is not strict, so a pull request re-pointed at `main` would show the checks
+     of its old base — for documents alone, the documents' tests only. A pull request is never
+     re-pointed at `main`: the one into `main` is always opened as a new one, from `qas` (a
+     known hole, W49's critic, 2026-12-22; that the old check still counts is assumed, not
+     seen). The runs left after a merge are cancelled
      only on the owner's word.
   4. **Before the tag**, Claude shows the owner the notes the workflow will draft from `main`'s
      commit, with no pull request: the published releases read as the workflow reads them
@@ -258,6 +299,13 @@ Each topic lives only in its file; do not copy it here.
      owner, 2026-12-20); the board's rows (`docs/en/development/plan.md`, with its Polish twin),
      the docs maps' rows, the README roadmap's
      "(released)" and the plans' notes. The next tag is refused until it is done.
+     With it Claude looks at how long the full set makes a pull request wait (W52, the owner,
+     2026-12-22): over the last ten green full runs on pull requests into `qas`, where the median
+     wait is over 9 minutes and a part of the tests is the slowest job in most of them, it
+     proposes one part more to the owner; where the median slowest part is under 4 minutes, one
+     fewer. The number of parts changes only by a short addition to `plan-w52-six-parts.md`, its
+     critic and the owner's approval, with the account's limit of jobs at once checked for the
+     new number.
   8. **A mistake after publication** is the owner's to fix, never Claude's: the releases are
      mutable (the owner's setting; checked 2026-12-17). The notes: `gh release edit vX.Y.Z -R
      Shadow-230/vtherm-smart-boiler --notes-file <file>`; a missing or wrong zip: `gh release
@@ -289,8 +337,14 @@ Each topic lives only in its file; do not copy it here.
   in line (English and Polish); `sb-docs-critic` challenges them. A critic gets the work, the
   rules and the sources, never its author's reasoning; the test writer works from the plan, not
   from the new code. A finding's fix goes to a new subagent of the role that owns the files (a
-  small one to the same). The main session checks every finding before it reaches the owner,
-  merges the branches, runs the checks the change can reach (below) and opens one pull request.
+  small one to the same). One exception (the owner, 2026-12-21): a small fix of tests alone — an
+  existing test or its helper put right, while the code it tests does not change — the main
+  session writes itself, with no subagent; tests for new or changed code stay the test
+  writer's, from the plan. A writer runs only what it is writing — the test writer its own test
+  file — and no set of checks: the small tests run once, when the change is potentially
+  finished (the owner, 2026-12-21). The main session checks every finding before it reaches the
+  owner, merges the branches, then runs the checks the change can reach (below) once and opens
+  one pull request.
   Up to five subagents run at once, at most two of them on heavy work (the full test suite, the
   page's build, the tests in a browser).
 - Parallel agents (the owner, 2026-12-07): where the owner asks for agents, independent work runs
@@ -319,10 +373,28 @@ Each topic lives only in its file; do not copy it here.
   a step of a plan. Asked what to check, Claude lists the checks and why — from the pull
   requests' "J4 impact" sections, checked against the runner's code (`devenv/j4/*.py`) — and
   does not connect. The automated tests on GitHub are Claude's to start without asking.
+- **The test Home Assistant gets its code from GitHub, never from a local copy** (the owner,
+  2026-12-20: "tests should always go from the current code on GitHub, never from a local copy";
+  `plan-w39-deploy-from-github.md`, W39). `scripts/deploy_test.sh` sends only the files of the
+  newest `qas` as GitHub holds it — a fresh copy at each deploy, and the script itself must be
+  `qas`'s —, so nothing that is not merged can reach an instance; it writes `SOURCE=github`
+  and that commit into the instance's `deployed.txt`. J4's runner reads that record as it
+  starts and refuses to run unless the instance was deployed so and the runner's own files
+  (`devenv/j4/`, and the three `frontend/e2e/` modules DB1 loads) are that commit's, byte for
+  byte: the session stands on the deployed commit (`git fetch origin qas` first) and stays on
+  it, its runner files untouched, while a run goes on — what the runner reads later is compared
+  as it is read, and a changed file fails the scenario. VT and
+  SmartPI still come from `vendor/` (W39-Q4), on the owner's condition: before each deploy the
+  script checks that the `vendor/` links are the releases the tests pin, and reads the newest
+  release of each from GitHub. Where a newer one is out it stops, and the owner decides: the
+  pins are updated first ("Always the newest", above), or that deploy goes on with
+  `--owner-declined <name>=<tag>` — the owner's word for that one release, never Claude's own
+  choice. A refusal of the deploy or of the runner is never worked round: not by a changed
+  script or runner, another branch, or a record written by hand.
 - Use the Explore subagent for repository searches.
 - Read large files in parts (offset and limit, `sed -n`): the harness saves oversized tool
   output outside the project.
-- **Negative tests at every input boundary** (the owner, 2026-12-05/06, `plan-0.2-i19.md`): every
+- **Negative tests at every input boundary** (the owner, 2026-12-05/06, `plan-i19-wrong-input.md`): every
   place data enters the plugin — device files, the forms, stored options and stores, entity
   readings and MQTT payloads, VT's data, the services, the page's commands and the page — has tests
   for wrong (type, range, unit, NaN), missing (absent, unavailable, empty, stale) and mixed-up
@@ -334,13 +406,29 @@ Each topic lives only in its file; do not copy it here.
   drawing ran the whole Python suite; and 2026-12-20, W37.9: "only the touched modules", so that
   the same thing is not tested twice). The whole Python suite is never run locally: the pull
   request into `qas` runs every test once, on both Home Assistant versions, on the tree to be
-  merged, so nothing is skipped. Before a commit, run through `scripts/env.sh` what the changed
-  files can reach (`git diff --name-only origin/qas...HEAD`, and what is not committed yet) —
-  each of these that applies:
+  merged, so nothing is skipped. The local set runs once, when the change is potentially
+  finished and before its pull request — not after each piece, not before each commit (the
+  owner, 2026-12-21): run through `scripts/env.sh` what the changed files can reach
+  (`git diff --name-only origin/qas...HEAD`, and what is not committed yet) — each of these
+  that applies:
+  - Always, whatever changed, documents alone too — the repository's guards (W48, the owner,
+    2026-12-22, who widened "only the touched modules" for this one list): tests that read the
+    whole tree, so a change in a file they neither import nor name can fail them. About 12
+    seconds: `python -m pytest -q -n auto tests/test_vt_boundary.py tests/test_vtherm_names.py
+    tests/test_translations.py tests/test_settings_texts.py tests/test_docs.py
+    tests/test_journal_units.py
+    "tests/test_ci_select.py::test_lane_guard_finds_nothing_in_the_real_repository"
+    "tests/test_release.py::test_imported_integrations_are_declared"
+    "tests/test_deploy.py::test_the_fault_injector_is_never_part_of_the_release"
+    "tests/test_deploy.py::test_no_test_runs_the_real_script_itself"`; where Python changed, they
+    go into the line that runs the touched files, under the same coverage measure. Nothing
+    checks this list: a new test that reads the whole tree is added here by hand. The list
+    stays under 30 seconds on this machine: a pull request that changes it gives its time in
+    its description, and above 30 seconds the three single tests leave it first.
   - Python — `ruff check .`, `ruff format --check .` and `mypy`; the core tests without Home
     Assistant (`python -m pytest -q -n auto -p no:homeassistant --disable-socket
     --allow-unix-socket --cov --cov-report= --cov-fail-under=0 tests/core`); then the test files
-    the change touches and those that import a changed module (`grep -rl "<module>" tests/`),
+    the change touches and those that name a changed module (`grep -rl "<module>" tests/`),
     added to the same measure (`python -m pytest -q -n auto --cov --cov-append --cov-report=
     --cov-fail-under=0 <those files>`); then each changed module of the plugin against its floor
     (`python -m coverage report --include="*/vtherm_smart_boiler/<path>.py"`): 95 % with
@@ -358,14 +446,34 @@ Each topic lives only in its file; do not copy it here.
     `tests/integration/test_e2e_fixtures.py` (the browser tests' settings answers;
     `UPDATE_E2E_FIXTURES=1` writes them anew).
   - A workflow, a ruleset or `scripts/ci_select.py` — `tests/test_release.py` and
-    `tests/test_ci_select.py`; the deploy script — `tests/test_deploy.py`.
-  - A test, a script, the simulator, the J4 runner or the page's sources made to read a file of
-    the repository it did not read before — the drift guard too
-    (`python -m pytest -q tests/test_ci_select.py -k drift_guard`): it refuses one that reads a
-    document the selection says no test reads (W37.8's pull request failed its first full run on
-    this).
-  - Documents only — no suite, but for a document a test reads (`grep -rl "<its name>" tests/`):
-    then the tests that read it.
+    `tests/test_ci_select.py`; the deploy script — `tests/test_deploy.py` and
+    `tests/test_deploy_releases.py`; the J4 runner's `lib.py` or `run.py` —
+    `tests/test_j4_source.py`.
+  - A test, a script, the simulator, the J4 runner or the page's sources made to name a
+    document or a picture of the repository it did not name before — the lane guard's test
+    on the real repository is among the guards above, so it runs in any case (W49; before it
+    the drift guard, on which W37.8's pull request failed its first full run). It refuses code
+    that names a document unless its test file is among the documents' tests (`DOCUMENT_TESTS`
+    in `scripts/ci_select.py`) or the guard's own list excuses it, with its reason; and any
+    code but the link check that reads a picture under `docs/images/`. A test that reads a
+    document and is left out of that list would not run for a change to documents alone. The
+    guard's other tests run with `tests/test_ci_select.py`, where the guard itself changes
+    (`python -m pytest -q tests/test_ci_select.py -k lane_guard`).
+  - Documents only — the documents' tests, the very list GitHub runs for such a change: the
+    lines `python scripts/ci_select.py document-tests` prints, given to `python -m pytest -q -n
+    auto` (`tests/test_docs.py` — every link and anchor, the maps, the board's rows, the twins'
+    headings, the names the guide must hold —, the tests of the settings' texts, the device
+    templates and the guide's hot-water examples, and the changelog's one test), and any other
+    test that names the document (`grep -rl "<its name>" tests/`). On GitHub a pull request
+    into `qas` that changes documents alone — Markdown under `docs/<language>/`, the READMEs,
+    `CONTRIBUTING.md`, `CLAUDE.md`, `devenv/README.md`, `CHANGELOG.md`, added or changed —
+    runs those tests only, in the job "Documents' tests – not the full set", on the supported
+    Home Assistant version, and leaves no marker (W49, the owner, 2026-12-22, who reversed
+    DC-D10 (a) of 2026-12-20 and, for the changelog, W37-Q4 (a)). With anything else in it — a
+    test file too, a translation, the device template under `docs/` —, into any other branch,
+    or with a document deleted, renamed or turned into a symbolic link, it runs the full set.
+    Pictures alone into `qas`, added or changed, run none — a deleted or renamed one runs the
+    full set, as a document may still link it.
 
   On a working branch GitHub starts no test by itself — the full set runs there only by hand
   (`gh workflow run tests.yml --ref <branch>`), where it is wanted before the pull request.
@@ -391,8 +499,8 @@ Each topic lives only in its file; do not copy it here.
   thermometer, the window sensor), the helper VT's central boiler commands, and Home Assistant's
   registries (an entity's area, a relay's platform); and VT's two central-boiler thresholds from
   the number entities the user picks (I14.12), for the analyses and the advice only, never for
-  control (the owner's exception of 2026-12-01, `plan-0.2-i16.md`). What the API lacks is asked of VT's author,
-  not worked round (`docs/en/development/plans/plan-0.2-i12.md`, second part). Nothing is kept
+  control (the owner's exception of 2026-12-01, `plan-i16-long-burn.md`). What the API lacks is asked of VT's author,
+  not worked round (`docs/en/development/plans/plan-i12-vtherm-api.md`, second part). Nothing is kept
   that nothing uses.
 - Detect capabilities (`hasattr`, import in `try`); VT, `vtherm_api` and SmartPI change fast and
   older versions must work.
@@ -416,7 +524,7 @@ Each topic lives only in its file; do not copy it here.
   write, and the power hook at each cycle; VT 10.6.5 keeps its API while a plugin is registered;
   its `on_percent` getter calls the algorithm's `update_realized_power` when safety or the duty
   cap clamps it; built-in managers are named after the thermostat, so
-  `get_feature_manager("safety")` finds nothing (`docs/en/development/plans/plan-0.2-i12.md`,
+  `get_feature_manager("safety")` finds nothing (`docs/en/development/plans/plan-i12-vtherm-api.md`,
   second part, Facts).
   A feature manager can add attributes to the VT climate (`add_custom_attributes`); its
   `refresh_state()` runs after the algorithm (one-cycle lag). The thermostat method
@@ -460,12 +568,20 @@ Each topic lives only in its file; do not copy it here.
   properties while keeping `current_temperature` and `target_temperature` for plugins; 12.1.0's
   device-model lookup failed on a foreign climate in VT's start-up, central-mode and
   power-shedding loops, fixed in 12.1.1 (`research/2026-12-15-vt-12.1.1-impact.md`).
+  VT 13.0.0 (released 2026-12-21) needs the same `vtherm_api` 0.14.1 and Home Assistant
+  2026.11.0; its feature managers' hand-over (`external_manager.py`, `vtherm_central_api.py`,
+  `thermostat_prop.py`) is 12.1.1's byte for byte, and its central boiler's delay — the silent
+  cancel, the fresh delay announced anew — is 12.1.1's; it reads the central boiler's power
+  threshold with its fraction (`float()`, where 12.1.1 took `int()`), the device threshold still
+  `int()`, and the plugin reads them so by VT's version; it removes auto-start/stop, heating
+  failure detection and auto-fan from its core and moves its entries to configuration 2.6
+  (`research/2026-12-22-vt-13-impact.md`).
   VT 12.0.0 needs `vtherm_api` 0.14.1 (released 2026-12-02) and Home Assistant 2026.10.4, removed
   the over_climate's "Follow underlying temp change" from its core (a plugin now), and announces
   that the core features already moved to plugins leave the core in early 2027 (auto-start/stop,
   heating failure detection, following the underlyings; not the central boiler). VT 10.4.0's central boiler (`vendor/`,
   `config_schema.py`, `const.py`, `feature_central_boiler_manager.py`): activation delay 0–600 s
-  in steps of 10, default 0 (the same in 12.1.1) — up to 12.0.0 a drop during the wait does not
+  in steps of 10, default 0 (the same in 12.1.1 and 13.0.0) — up to 12.0.0 a drop during the wait does not
   cancel it, and demand is checked again at its end (12.1.0 cancels it, above); repeat interval
   `keep_alive_boiler_delay_sec` 0–3600 s, default 0; its
   commands are free-form actions; its power criterion uses each zone's `mean_cycle_power`
@@ -475,7 +591,7 @@ Each topic lives only in its file; do not copy it here.
   or automatic by the temperature's slope (the author's office values 3 °C/h to detect, 0 °C/h to
   end); its action turns the zone off, fan only, frost or eco; the climate shows `window_manager`
   (`window_state`, `window_auto_state`: "on" or "off") and, when turned off, `hvac_off_reason`
-  `hvac_off_window_detection` (`feature_window_manager.py`; `docs/en/development/plans/plan-0.2-g11.md`, Facts).
+  `hvac_off_window_detection` (`feature_window_manager.py`; `docs/en/development/plans/plan-g11-comfort.md`, Facts).
 - **VT** uses current outdoor temperature only; forecast is on its "future improvements" list.
   Auto-TPI learns in sessions (≥ 50 cycles). `set_auto_tpi_mode` is not a pure pause: the
   `reinitialise` default is true (wipes the learning), the allow-flags are overwritten on every
@@ -496,8 +612,8 @@ Each topic lives only in its file; do not copy it here.
   the model. SmartPI 0.4.0's learning phase ("Hysteresis") runs on/off: off at setpoint + 0.5 °C,
   on at setpoint − 0.3 °C (`smartpi/const.py` `HYST_UPPER_C`, `HYST_LOWER_C`); its diagnostic
   sensor's state is "bootstrap_hysteresis" then, and the VT climate names that sensor in
-  `specific_states.regulation_diagnostics` (`docs/en/development/plans/plan-0.2-g11.md`, Facts).
-  SmartPI 1.0 (1.0.0 released 2026-12-03; checked in 1.0.2, `plan-0.2-i21.md`, Facts) takes per
+  `specific_states.regulation_diagnostics` (`docs/en/development/plans/plan-g11-comfort.md`, Facts).
+  SmartPI 1.0 (1.0.0 released 2026-12-03; checked in 1.0.2, `plan-i21-smartpi-inputs.md`, Facts) takes per
   thermostat a "heating unavailable" and a "disturbance" entity (`binary_sensor` or
   `input_boolean`, only `on` counts, read at each calculation): each holds every learning;
   "heating unavailable" also holds the integral, then for the effective dead time, puts a
@@ -516,7 +632,14 @@ Each topic lives only in its file; do not copy it here.
   integral is held while it is on and for the effective dead time after. The disturbance entity
   still holds every learning; `set_smartpi_learning` is deprecated (it still works). 1.1.1 starts
   an automatic calibration on a quiet night while a mode's response is not confirmed; 1.1.3's
-  screens in the VTherm Dashboard need its 0.4 (its release notes). The plugin no longer pauses
+  screens in the VTherm Dashboard need its 0.4 (its release notes). SmartPI 1.2 (1.2.0 released
+  2026-12-22, the same `vtherm_api` 0.14.1 and Home Assistant 2026.11.0): a calibration pulse
+  waits for an expected cut only where heat was unavailable in the same hours of one of the two
+  days before for more than 30 minutes in a row or more than a quarter of the time, so brief
+  recurring cuts no longer hold it back; its documentation asks the entity to be on only while no
+  heat at all reaches the emitter (a burner lockout with the pump still running is not
+  unavailable); a new option, fine valve modulation, is off by default
+  (`research/2026-12-22-smartpi-1.2.0-impact.md`). The plugin no longer pauses
   SmartPI nor reads it (I12); the user guide recommends hot-water heating with the circuit's flow
   (I21).
 - **HA forecasts**: only through `weather.get_forecasts`, not in entity state — the recorder
@@ -534,6 +657,21 @@ Each topic lives only in its file; do not copy it here.
   with a 60 s heartbeat its discovery does not force; EMS-ESP publishes its boiler data every
   10 s by default (0: on change), under the base topic `ems-esp` by default
   (`research/2026-10-08-i6-reporting-behaviour.md`, `research/2026-10-09-i6-7-ems-esp-facts.md`).
+- **VTherm Dashboard** (`bontiv/vtherm_dashboard`, Apache-2.0; its SDK is `@vtherm/dashboard-sdk`
+  on npm). 0.4.0 (released 2026-12-10) leaves the SDK's interface as in 0.3.1 — only comments
+  differ, and the page's two modules come out of the build byte for byte the same — and gives a
+  widget's `size.rows` a new meaning: rows of the dashboard's grid, 120 px each, where 0.3.1 had
+  a least height in units of 140 px (`rows: 2` is 256 px, was at least 296 px); a widget without
+  rows takes one row, at least 120 px; a card still grows with what it holds, and small cards
+  stack beside a taller one. Its notes say no plugin needs to change. It asks for `vtherm_api`
+  0.13.1 or later and edits the settings of VT 10.6.6 to before 13.0. 0.5.2 (released
+  2026-12-22) works only with VT 13 or later: it edits the settings of VT 13 (`>=13.0,<14.0`,
+  configuration 2.6) and shows those of VT 10 to 12 read-only, its notes telling their users to
+  keep 0.4; it drops the dashboard's own plugins `core_auto_start_stop` and `core_heating_failure`,
+  on neither of which this plugin anchors; its SDK only adds (`PlacementEngine.widgetLineage`),
+  the page's two modules come out of the build the same, and it still asks for `vtherm_api` 0.13.1
+  or later (`research/2026-12-20-dashboard-0.4.0-impact.md`,
+  `research/2026-12-22-dashboard-0.5.2-impact.md`).
 - **Related plugins (no overlap)**: `vtherm_heating_failure_detection` (rooms),
   `vtherm_heating_optimizer` (chooses pellet/AC/electric source), `vtherm_adaptive_tpi`.
   `vtherm_pellet_stove` (MIT) drives a central heat source — a reference. No license, ideas

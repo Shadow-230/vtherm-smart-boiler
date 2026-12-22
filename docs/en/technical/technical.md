@@ -79,8 +79,12 @@ where the setpoint lapses by itself and control stays on.
   thresholds (devices, power) are read from the `number` entities the user picks in **Link with
   Versatile Thermostat** (I14.12), because `vtherm_api` 0.13.1 carries neither them nor a window
   state. They feed the analyses and the advice only (`core/zone_call.py`, `core/starts.py`),
-  never control. A request to VT's author for both in the API was drafted and never sent; if VT's
-  API ever carries them, the exception goes.
+  never control. `read_vt_thresholds` reads each as the running VT judges it: the device count
+  as VT's `int()` of the value; the power threshold in watts from the value in its unit, with its
+  fractional part from VT 13 (and where VT's version is not known), and as VT's `int()` of it
+  before — so 1.5 kW is 1500 W on VT 13 and 1000 W on VT 12, and 0.8 kW is 800 W and 0 (off).
+  A request to VT's author for both in the API was drafted and never sent; if VT's API ever
+  carries them, the exception goes.
 - **A feature manager registered with VT** (`feature_manager.py`, through `vtherm_api`'s
   `register_feature_manager`) is the channel VT hands each thermostat through. It keeps what VT
   tells it — its `refresh_state` and its power hook `async_on_underlying_power` — and publishes
@@ -96,13 +100,12 @@ where the setpoint lapses by itself and control stays on.
   setup's last step says the same where it applies.
 - **"Gives no heat"** (`binary_sensor`, key `no_heat`; `core/boiler_call.py`): one house-wide
   signal, on while a room VT counts calls for heat and the boiler gives none (off while no room
-  calls, I13.1), with its reason — VT's central boiler
-  not calling, hot water, a boiler fault, or the plugin unable to vouch for heat; off during VT's
-  activation delay (I21.3). Mapped from control's decision at each step; unavailable while control
-  is off; its last value kept while a start's blockers alone stand, whatever control decides, but
-  for a hand-back or the boiler's fault (I12.16, F30). The user
-  picks it in SmartPI 1.0's "heating unavailable" setting, or uses it in an automation: the
-  plugin pauses no zone's learning itself (I12.9).
+  calls, I13.1), with its reason — VT's central boiler not calling, hot water, a boiler fault, the
+  outdoor cut-off, or the plugin unable to vouch for heat; off during VT's activation delay
+  (I21.3). Mapped from control's decision at each step; unavailable while control is off; its last
+  value kept while a start's blockers alone stand, whatever control decides, but for a hand-back
+  or the boiler's fault (I12.16, F30). The user picks it in SmartPI 1.0's "heating unavailable"
+  setting, or uses it in an automation: the plugin pauses no zone's learning itself (I12.9).
 
 Details: [`docs/en/specification/scope.md`, §2](../specification/scope.md#2-why-a-plugin) and
 [§5](../specification/scope.md#5-hardware-circuits-and-zone-algorithms).
@@ -122,7 +125,7 @@ tools/                                    recorder history importer for offline 
 devenv/                                   the test HA (Docker compose) for acceptance scenarios
 scripts/                                  helper scripts
 ├── env.sh                                runs a command with its tools and caches inside the project
-├── deploy_test.sh                        deploys the plugin, VT, SmartPI and the simulator to the test HA
+├── deploy_test.sh                        deploys the newest `qas` from GitHub, with the vendored VT and SmartPI, to the test HA
 ├── bootstrap_node.sh                     puts Node.js into .tools/ to build the page
 ├── bootstrap_browser.sh                  puts a headless Chromium into .tools/ for the page's screenshots
 ├── bootstrap_dashboard.sh                puts the VTherm Dashboard's released frontend into .tools/
@@ -157,7 +160,7 @@ docs/                                     the documentation, one folder per lang
   registration](#the-page-files-and-registration), [drawing rules](#the-page-drawing-rules) and
   [WebSocket commands](#the-page-websocket-commands).
 - **The VTherm Dashboard**
-  ([`plan-vtherm-dashboard.md`](../development/plans/plan-vtherm-dashboard.md)): VT's own
+  ([`plan-vd-vtherm-dashboard.md`](../development/plans/plan-vd-vtherm-dashboard.md)): VT's own
   dashboard, where VT is set up since VT 11.0.0, takes other integrations' widgets, pages and
   settings. `dashboard.py` declares the plugin at the end of the entry's setup through
   `vtherm_api`'s `register_ui_plugin` (0.11.0 on): under its domain, with the dashboard module's
@@ -176,7 +179,8 @@ docs/                                     the documentation, one folder per lang
   imports the page's module by the address the cards load, so each element is defined once, then
   calls the SDK's `registerUiPlugin`. Its contributions: three widgets on the dashboard's Overview
   (`global_widget`: alarms and warnings, Boiler now with the installation's drawing, the last
-  24 h, each shown while one of the plugin's entities has a state other than `unavailable`), the
+  24 h with the burner's modulation at its bottom where a modulation signal is picked, each shown
+  while one of the plugin's entities has a state other than `unavailable`), the
   tab "Smart Boiler" (`top_tab`) with the page's six views and the settings as its pages (`tab_page`), a
   widget on each VT thermostat (`thermostat_widget`) and the settings as one entry of the dashboard's
   Configuration (`general_config`). Each element is the page's own (`dashboard-views.ts`,
@@ -196,7 +200,7 @@ docs/                                     the documentation, one folder per lang
   warning, answered only as the user answered that very form (its token), never for them; a save
   that meets settings changed meanwhile aborts as any options window does (I19.7). Without the
   plugin's entry both answer `not_configured`.
-- **AI assistants (MCP)** ([`plan-mcp.md`](../development/plans/plan-mcp.md)): `llm.py` is Home
+- **AI assistants (MCP)** ([`plan-m-mcp.md`](../development/plans/plan-m-mcp.md)): `llm.py` is Home
   Assistant's LLM tools platform. Home Assistant's `llm` integration gathers
   `async_get_tools(hass, llm_context, api_id)` from every loaded integration, lazily, each time it
   puts a set of AI tools together — for its MCP server (`mcp_server`) and for a conversation agent
@@ -408,16 +412,23 @@ step of its own (`core/relay.py`).
 **Controller (`core/controller.py`, `decide`).** A state machine that turns what the plugin
 knows into a boiler command, in a fixed order of precedence: control switched off; a latch or
 an alarm set to hand back; a missing precondition (a blocker); the boiler link lost or stale; the
-boiler's own fault; the outdoor cut-off (below); otherwise heating on or off from VT's decision (the helper), and the water
-temperature from the curve (`core/curve.py`), limits and ramp. VT's "off" is followed once it has
-lasted the hold, and heating goes on through VT's activation delay (I23); both holds only while
-heat flows — the flame burning without hot water —, by time while the flame is not known, so a
-hold never lights the burner (I26.1). The hold's length comes from the installation's data
-(I26.2): a pure function over the history the monitor keeps of VT's helper, the flame and hot
-water — 120 s by default, else from how soon the rooms called again after VT's "off" over the
-last 7 days, within 30–180 s —, worked out at the start and once a day, moving at most 30 s a
+boiler's own fault; the outdoor cut-off (below); otherwise heating on or off from VT's decision
+(the helper), and the water temperature from the curve (`core/curve.py`), limits and ramp. VT's
+"off" is followed once it has lasted the hold, and heating goes on through VT's activation delay
+(I23); both holds only while heat flows — the flame burning without hot water —, by time while the
+flame is not known, so on a relay a hold may light the burner again (I26.1). The hold's length
+comes from the installation's data (I26.2): a pure function over the history the monitor keeps of
+VT's helper, the flame and hot water — 120 s by default (VT's delay not known, or under 20
+samples), else from how soon the rooms called again after VT's "off" over the last 7 days, 30–180 s;
+or, where the rooms seldom call again within it, no hold at all where VT has an activation
+delay and 30 s where it has none —, worked out at the start and once a day, moving at most 30 s a
 day; the control unit hands the length in force to the controller. Control state shows it
 (`vt_off_hold_s`, `vt_off_hold_source`), the diagnostics its samples, returns and their share.
+Each hold gives the heating its own reason (`_want_heat`): `activation_delay_held` through VT's
+activation delay, `vt_off_held` while VT's "off" is held; `demand` is VT's plain call — VT's
+helper on, with no reason before it in the order (the boiler's fault, the outdoor cut-off and
+others come first). The two holds never stand together. The reason names the hold; it does not decide the command
+(heating on or off, the setpoint), which is the same whichever reason stands.
 With circuits behind a mixing valve the plugin runs (I28.3, `ControlConfig.mixing`), the water
 is the highest claim. Each step first follows the claims (`_follow_claims`): when the curve's
 rooms — those on no mixed circuit (`_mixing_only`), a room not known counting as calling — and
@@ -471,10 +482,17 @@ outdoor temperature, its curve at the design point. The pure laws are in `core/m
 mixing margin (`boiler_need`: the target + `MIXING_MARGIN_K`, 5 K); the safety
 (`follow_safety`, a `Safety`: too hot once above the maximum + `OVERHEAT_K` for `OVERHEAT_S`,
 `stuck` once still that hot `STUCK_S` after the close, `lost` at once without a usable reading;
-both end at or below the maximum); drive A (`target_wanted`, `drive_target`, `hand_back_target`
-— the value within the circuit's maximum and the entity's limits and step, a change of
-`TARGET_STEP_K` at most every `TARGET_INTERVAL_S`, the held value again every
-`TARGET_REFRESH_S`, an urgent write at once, the target found put back capped at the maximum);
+both end at or below the maximum); the hold of the boiler's water where the valve cannot be closed
+(`WaterHold`; `follow_target_hold` for A, `follow_valve_hold` for B: A where `cannot_close` — the
+entity's lowest known and above the maximum — held at once on too hot water, or on a lost sensor
+while the target shown is above the maximum or never shown, and on through a lost sensor after
+too hot water — a hold a lost sensor began ends at a target at or below the maximum; B where a safety close has not gone
+out for `STUCK_S` with the sensor lost); drive A (`target_wanted`, `drive_target`,
+`hand_back_target` — the value within the circuit's maximum and the entity's limits and step, a
+change of `TARGET_STEP_K` at most every `TARGET_INTERVAL_S`, the held value again every
+`TARGET_REFRESH_S`, an urgent write at once, the target found put back capped at the maximum and
+moved into the entity's range; where `cannot_close`, the lowest only while the target shown is
+above it, so a close never opens the valve);
 drive B (`drive_valve`, `hand_back_valve` — an incremental PI every `VALVE_INTERVAL_S`, its moves
 bounded by `VALVE_OPEN_STEP_PCT` and `VALVE_CLOSE_STEP_PCT`, the position within 0–100 %, a move
 under `VALVE_MIN_CHANGE_PCT` kept; closed at once on safety or once the claim has expired, held
@@ -497,7 +515,11 @@ the page draws — the installation the page reads names both per circuit (`mixi
 `mixed_water_too_hot`, `mixed_sensor_lost` and `mixing_valve_not_closing`, which exist only
 where the options have such a circuit (`control_alarms_for`) and are raised only while control
 holds the boiler; its closed and capped circuits go to the controller
-(`ControlInputs.mixing_closed`, `mixing_capped`). `core/supply.py` reads a mixed circuit's water
+(`ControlInputs.mixing_closed`, `mixing_capped`; the capped ones follow `Safety.stuck` or the
+hold). `MixingDrives.cannot_close` gives the circuits whose controller cannot close, with its
+lowest, for the repair issue `mixing_controller_range_<entry>_<circuit>` (a warning, not
+fixable, raised once the range has been wrong for `MIXING_RANGE_S`, 60 s, while control is on;
+gone with it or at control off). `core/supply.py` reads a mixed circuit's water
 from its own sensor only: the boiler's flow says nothing of it. The diagnostics hold, under
 `control`, `mixing` — each such circuit as control reads it: `circuit`, `drive`, `sensor`,
 `entity`, `complete`, `limiter_missing`, `maximum`, `target_mode`, `fixed`, `slope`, `shift`,
@@ -639,8 +661,8 @@ may be removed or replaced; a separate analysis decides.
 
 ### The page: files and registration
 
-The Smart Boiler page ([`plan-0.2-i10.md`](../development/plans/plan-0.2-i10.md)): `frontend/` is
-its source; `npm run build` there writes the module the plugin serves into
+The Smart Boiler page ([`plan-i10-boiler-page.md`](../development/plans/plan-i10-boiler-page.md)):
+`frontend/` is its source; `npm run build` there writes the module the plugin serves into
 `custom_components/vtherm_smart_boiler/frontend/` — and, beside it, the VTherm Dashboard's module
 (section 2) —, with the licenses of the packages bundled into either. Those files are committed, so
 HACS installs them; CI builds them again and fails where they differ. The page's texts live there
@@ -671,10 +693,10 @@ Home Assistant's frontend running nothing is registered.
 ### The page: drawing rules
 
 The page reads nothing of VT and shows no rooms
-([`plan-0.2-i12.md`](../development/plans/plan-0.2-i12.md), decision 6): the tile of the rooms shows
-the plugin's own count, **Calling for heat** (`demand_count`), with a link to VT's page in the
-settings for an administrator; the schematic, the status with its flame and the circuits' words all
-take one pure function, `boiler-now.ts`, which reads the states once.
+([`plan-i12-vtherm-api.md`](../development/plans/plan-i12-vtherm-api.md), decision 6): the tile of
+the rooms shows the plugin's own count, **Calling for heat** (`demand_count`), with a link to VT's
+page in the settings for an administrator; the schematic, the status with its flame and the
+circuits' words all take one pure function, `boiler-now.ts`, which reads the states once.
 
 It reads each signal the user picked (flame, hot water, central heating, pump) as on, off, not known
 or not picked; a signal that is missing, in no state of on or off, shared by two signals, or — now
@@ -1021,9 +1043,39 @@ store, which holds the monitor's small data and day summaries.
   baselines the guards compare against, the relay's observations, and the active
   control alarms. Since I28.4 also `mixing`, only while a mixing valve's drive holds its entity:
   per circuit, the `entity` and the `drive` it holds, A's target `found` before control took it,
-  and what it last `written` (°C for A, % for B). At the next start a drive held through the same
-  entity and drive is held again — driven on, or handed back at the first step control does not
-  hold the boiler —; one whose entity or drive changed in the settings is left as the user's.
+  and what it last `written` (°C for A, % for B); `found` is stored capped at the circuit's
+  maximum. At the next start a drive held through the same circuit, entity and drive is held
+  again — driven on, or handed back at the first step control does not hold the boiler. Any
+  other record (`split_stored`) is told, once: the circuit, the entity or the drive changed in
+  the settings, control or the circuit gone, a relay chosen — except an entity another circuit
+  drives now with control on, which is only logged, its notice going. Of a circuit's two drive
+  fields only the one its drive uses names an entity (`_mixing_drive` in `config.py`). A repair issue `mixing_left_<entity>`
+  (a warning, fixable, persistent; the texts `mixing_left_target` with the temperature found,
+  `mixing_left_target_unknown`, `mixing_left_valve` for a position valve) says what to set by
+  hand. The record carries `maximum`, the circuit's maximum that `found` was capped at; the
+  temperature told is `found` capped at it (`core.mixing.told_temperature`, both finite and the
+  maximum within 20 to 90 °C), else not known. The record stays in both stores until its notice
+  goes: a listener on `repairs_issue_registry_updated` (action `remove`, the plugin's domain,
+  `mixing_left_<entity>`) drops every record of the confirmed entity and saves both stores.
+  Each setup tells the left records again (`_tell_left_valves`), so a notice lost before Home
+  Assistant's delayed save returns, an ignored one stays ignored. There a hold whose circuit
+  takes it back stays in the state for the unit, and its notice is cleared
+  (`_forget_left_valve`). A hold whose entity control now drives otherwise (another circuit or
+  another drive kind) leaves the state, is only logged (`_log_taken_valve`), and has its notice
+  cleared. So is a hold whose entity a record kept by its own circuit also names (a damaged
+  store with two records of one valve): only logged, never told. All are saved at once
+  (`_async_save_told_valves`). The listener is registered after that, so it acts only on the user's
+  confirmation. A running unit's own copy is changed through
+  `ControlUnit.forget_left_valve` → `MixingDrives.forget_left`; a hold a drive holds now keeps
+  its record. The same where the settings cannot be read: the record
+  stays, so the valve is told again at each start until they can be read. The same when the
+  entry is removed, or disabled, or its setup fails for good (not one Home Assistant retries by
+  itself) while a valve is held (`_tell_held_valves`; the issue outlives the entry, the record
+  stays, and a later setup takes it back and the issue goes). A renamed entity is
+  followed (`MixingDrives.rename_entity`), so its hand-back goes to the new name; the circuit's
+  controller or valve entity is followed in the settings too, as every other entity they name
+  (`_circuit_entities` in `config.py`). The issue names an entity removed from Home Assistant as
+  it names the others. A record without an entity's name is dropped with a log line.
 - **Written at once:** every change that a crash must not lose — the controlling marker, a
   latch, an owed hand-back — is saved immediately and atomically. The outcome of each write is
   noted; a write that failed raises a repair issue (full disk or read-only storage).
@@ -1045,7 +1097,7 @@ control taking the boiler and handing it back (or, at a settings save, keeping i
 circuit's need holding the water, the hold of VT's "off" when its length changes (`vt_off_hold`, I26.2), a
 circuit behind a mixing valve the plugin runs (I28.5: `mixing_target`, its target while control
 drives it — the circuit as `subject`, `value` and `previous` in °C — from its first value, then
-each change of at least 1 K, `MIXING_STEP_K`; `mixing_closed`, its valve closed for safety, the
+each change of at least 1 K, `MIXING_STEP_K`; `mixing_closed`, a safety close of its valve asked for, the
 `cause` `too_hot` or `sensor_lost`), an
 alarm raised (or its level raised) and cleared, each settings save, from the page or from the
 settings, with each field it changed (I22.19: `changes`, each `field` as `<section>.<key>`, `before`, `after`, `unit` and `redacted` — the
@@ -1203,8 +1255,8 @@ Three layers ([`docs/en/development/plan.md`, "Test environment"](../development
    oldest version supported, `pytest-homeassistant` 2026.11.0 (Home Assistant 2026.11.0; up to
    2026-12-15 its predecessor `pytest-homeassistant-custom-component` 0.13.375, Home Assistant
    2026.10.4). HA runs inside the test process; no instance, no network. Continuous integration
-   (CI) also fetches the newest VT, 12.1.1, by its release commit, so the tests with a real VT run
-   on every change. It fetches the newest SmartPI, 1.1.3, too, only for the test HA's deploy: the
+   (CI) also fetches the newest VT, 13.0.0, by its release commit, so the tests with a real VT run
+   on every change. It fetches the newest SmartPI, 1.2.0, too, only for the test HA's deploy: the
    plugin reads nothing of SmartPI.
 3. **Test HA** — a dedicated container (`devenv/`) running the plugin, VT, SmartPI and the
    simulator, where the acceptance scenarios run before anything reaches a real boiler.
@@ -1232,13 +1284,26 @@ pick and how to check a module's coverage floor, and what to run for the page, a
 a workflow.
 
 In CI (`.github/workflows/tests.yml`) the tests run split into parts: for each Home Assistant
-version, the lint, types and core tests, and every other test dealt into four equal parts side by
-side (`--part K/4`, `tests/parts.py`). Coverage counts branches, and every module keeps its own
+version, the lint, types and core tests, and every other test dealt into equal parts side by
+side (each part takes every N-th test, `--part K/N`, `tests/parts.py`; six today). Each part
+records what it collected and kept, and the run passes only where the records add up to every
+test, once. Coverage counts branches, and every module keeps its own
 floor: 95 %, and 100 % for `config_flow.py` (`pyproject.toml` sets 95 % for the whole). The early
 warnings run the tests against the newest `vtherm_api`, the newest Versatile Thermostat and SmartPI,
 and the newest VTherm Dashboard SDK. Each runs where its release differs from the pin: on a pull
 request into `main`, on a run that found a marker (`scripts/ci_select.py`), by hand, and every week
-on a schedule GitHub runs from `main`.
+on a schedule GitHub runs from `main`. The two that run every test do so in the same parts. No job
+gathers their parts, so each part checks its own record right after its tests
+(`scripts/ci_select.py check-record`): that it is a part of the split and kept at least one test.
+
+A pull request into `qas` that changes documents alone (Markdown under `docs/<language>/`, the
+READMEs, `CONTRIBUTING.md`, `CLAUDE.md`, `devenv/README.md`, `CHANGELOG.md`) does not run the full
+set. The job "Documents' tests – not the full set" runs only the tests that read documents
+(`DOCUMENT_TESTS` in `scripts/ci_select.py`; the list `python scripts/ci_select.py document-tests`
+prints), on one Home Assistant version, in about two minutes. The push after its merge does the
+same. The run leaves no marker and starts no early warning, so a pull request from `qas` into
+`main` right after such a merge runs the full set itself. Any other file in the change, another
+base branch, or a document deleted, renamed or made a link runs the full set.
 
 The Smart Boiler page, in `frontend/`: `../scripts/env.sh npm test` and `../scripts/env.sh npm run build`
 (types checked first); commit the built files. `../scripts/env.sh npm run screenshots` draws the
@@ -1252,10 +1317,10 @@ The browser tests, in `frontend/` after the build, check the layout in that Chro
 two lines, cards side by side are equally tall, the schematic stays within its height. They check
 the checks first, on a page of defects made on purpose. `../scripts/env.sh npm run e2e:page` (T3)
 runs them on the Smart Boiler page's views, on the same sample data. `../scripts/env.sh npm run
-e2e:dashboard` (T2) runs them in the real VTherm Dashboard: its released frontend (0.3.1) on the
+e2e:dashboard` (T2) runs them in the real VTherm Dashboard: its released frontend (0.5.2) on the
 same sample, with a stand-in for Home Assistant (`frontend/e2e/harness/`); it also fails on a part
 the dashboard could not show and on any error in the page. `scripts/env.sh
-scripts/bootstrap_dashboard.sh` puts that release into `.tools/vtherm_dashboard/0.3.1/`, checked
+scripts/bootstrap_dashboard.sh` puts that release into `.tools/vtherm_dashboard/0.5.2/`, checked
 against its published SHA-256. `npm run e2e` runs both. Screenshots go to `.tmp/screenshots/page/`
 and `.tmp/screenshots/dashboard/`. Without Chromium or the dashboard a test says so and is skipped;
 with `E2E_REQUIRED=1`, as in CI, it fails instead. The stand-in cannot draw Home Assistant's own

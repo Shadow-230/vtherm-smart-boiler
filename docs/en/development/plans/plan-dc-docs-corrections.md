@@ -1,16 +1,16 @@
 # Plan — The documentation brought in line with the code and with itself
 
-Status: planned 2026-12-20 at the owner's request, after the analysis of the documentation of the
-same day; revised the same day after the plan's critique (fifteen findings, each checked in the
-files and taken in); every decision answered by the owner the same day (DC-D1 to DC-D13 and the
-points asked back); approved by the owner on 2026-12-20 ("execute the plan"; many agents allowed).
-Where it stands: [the board](../plan.md). Being built through the flow of `CLAUDE.md`, "Building a
-step with subagents", part by part. Its pull requests go into `qas`: W37 made its switch on
-2026-12-20 and `dev` is gone (`plan-ci-stages.md`, W37.6). DC0 to DC4 were gathered on the work
-branch, one part's commits after another's (the owner, 2026-12-20: "work on your branch for now,
-do not use `dev`"), and go into `qas` as one pull request. Two steps wait for W37, which has
-W37.7 to W37.9 left: DC5 (after W37.9) and the rename, DC3.7 (no other branch in work, the
-owner's `workflow` scope).
+Status: history — kept as it was written, in English only; only the ✅ of a finished step is still
+added. Where it stands: [the board](../plan.md). The current documents:
+[the documentation map](../../README.md).
+
+Planned 2026-12-20 at the owner's request, after the analysis of the documentation of the same
+day; revised the same day after the plan's critique (fifteen findings, each checked in the files
+and taken in); every decision answered by the owner the same day (DC-D1 to DC-D13 and the points
+asked back); approved by the owner on 2026-12-20 ("execute the plan"; many agents allowed). Built
+through the flow of `CLAUDE.md`, "Building a step with subagents", in three pull requests into
+`qas`: DC0 to DC4 as one, gathered on the work branch at the owner's word; DC5 after W37 was
+finished; the rename, DC3.7, alone and last.
 
 Documents only, in English and Polish alike, plus one part of tests (DC5). No code of the plugin
 changes: nothing in control, nothing written to a boiler. The line numbers below are those of
@@ -44,7 +44,7 @@ at `main` 2d51c2ba, the tree of `v0.2.7`.
   changelog (DC6).
 
 **Beside W37.** While this plan was written, `dev` moved on (to 94453fa0) with W37, the tests on
-GitHub in stages (`plan-ci-stages.md`), built by another session. Two things meet:
+GitHub in stages (`plan-w37-ci-stages.md`), built by another session. Two things meet:
 
 - W37 retired `dev` on 2026-12-20; this plan's pull requests go into `qas`.
 - W37's script lists the "documents no test reads" (`scripts/ci_select.py`, `NO_TEST_READS`:
@@ -73,13 +73,13 @@ Each is the owner's to make. All were answered on 2026-12-20; each answer is wri
 decision, in the owner's words where they add to the option.
 
 **DC-D1 ✅ — A built plan's status line.** Ten plans say something untrue of themselves, though they
-are built and released: "nothing built yet" (`plan-0.2-i13.md:3`, `plan-0.2-i14.md:3`), "Nothing
+are built and released: "nothing built yet" (`plan-i13-literature.md:3`, `plan-i14-first-configuration.md:3`), "Nothing
 here is started" (`plan-0.2.5.md:4`), "not started" (its five step plans: `-experimental`,
-`-i23-5`, `-w18`, `-w30`, `-w31`), a pull request "not merged yet" (`plan-dashboard-ui.md:5`), a
-step "next" (`plan-device-templates-2.md:5`). Two name a step as still waiting that DC3 checks
-(`plan-0.2-i23.md:4`, "I23.5 and I23.6 are for consideration" — I23.5 has its own plan;
-`plan-mcp.md:3`, "M4 waits for the first stable release"). Four more say only "planned `<date>`"
-(`plan-0.2-i15.md` to `-i18.md`). The rule "history: only the ✅ of a finished step is added" keeps
+`-i23-5`, `-w18`, `-w30`, `-w31`), a pull request "not merged yet" (`plan-u-dashboard-ui.md:5`), a
+step "next" (`plan-t-device-templates-2.md:5`). Two name a step as still waiting that DC3 checks
+(`plan-i23-activation-delay.md:4`, "I23.5 and I23.6 are for consideration" — I23.5 has its own plan;
+`plan-m-mcp.md:3`, "M4 waits for the first stable release"). Four more say only "planned `<date>`"
+(`plan-i15-settings-and-page.md` to `-i18.md`). The rule "history: only the ✅ of a finished step is added" keeps
 them so.
 
 **Decided: (a), as an exception** (the owner, 2026-12-20: "we are cleaning up, so it is an
@@ -527,7 +527,7 @@ Needs DC-D1, DC-D2, DC-D3.
   sentence that points to the board; the plans still open get the new form too. The rule goes into
   `CLAUDE.md` (the main session) and into the map's note on history: a plan's status line holds no
   state; a frozen plan is changed only in its ✅ marks, and in a link when a file is renamed.
-  Left as it was: `plan-ci-stages.md`'s line, in work in another session; that session gives it
+  Left as it was: `plan-w37-ci-stages.md`'s line, in work in another session; that session gives it
   the new form.
 - ✅ **DC3.3** The reports (DC-D3 (b) and its point): every test report is English only. A released
   report's status line and the map say "history", the map's rows in the releases' order; the Polish
@@ -556,7 +556,7 @@ Needs DC-D1, DC-D2, DC-D3.
   On this machine only, with the owner's word at that step: `CLAUDE.local.md`'s old path
   `docs/test-reports/unreleased.md` (not done: it waits for that word).
 
-- **DC3.7** The plans renamed (DC-D2 (b), by DC-D12's scheme). A pull request of its own, opened
+- ✅ **DC3.7** The plans renamed (DC-D2 (b), by DC-D12's scheme). A pull request of its own, opened
   when no other branch is in work: every later change would meet it. What it touches (counted
   2026-12-20 on `dev` 94453fa0): 1,488 mentions of a plan's file name in 255 files — 771 in the
   plans and reviews themselves, 90 in `CLAUDE.md`, the current documents in both languages, and 300
@@ -569,6 +569,44 @@ Needs DC-D1, DC-D2, DC-D3.
   checked against its sources and built anew only if they differ; the pull request's tests run in
   full. Links from outside the repository to an old name — older pull requests, issues, anything
   posted elsewhere — stop working: GitHub keeps no trace of a file's old name.
+
+  Built 2026-12-21 on `qas` d1597e0e with DC5: 44 files renamed (W39's plan with them), their
+  883 mentions replaced in 228 files by one script; in the code only comments and docstrings
+  changed, the built page not at all. This plan keeps the old names where it records the
+  decisions on them (DC-D2, DC-D12) and in the list below. `.github/workflows/tests.yml` was left
+  as it was, at the owner's word of 2026-12-21: no `workflow` scope is given for comments alone.
+  Its comments still name six plans by their old file names; they follow with the next change to
+  the workflow.
+
+  The names, listed for the owner and approved on 2026-12-20 ("zgoda na plany"): the nine
+  release plans keep theirs; the 34 step plans lose the release and gain their subject; the nine
+  topic plans get their code in front, and so does W39's plan, written since
+  (`plan-deploy-from-github.md` → `plan-w39-deploy-from-github.md`).
+  `plan-0.2-g11.md` → `plan-g11-comfort.md`; `plan-0.2-i6.md` → `plan-i6-connection-setup.md`;
+  `plan-0.2-i7.md` → `plan-i7-settings-menu.md`; `plan-0.2-i8.md` → `plan-i8-boiler-forms.md`;
+  `plan-0.2-i9.md` → `plan-i9-water-data.md`; `plan-0.2-i10.md` → `plan-i10-boiler-page.md`;
+  `plan-0.2-i11.md` → `plan-i11-control-switch.md`; `plan-0.2-i12.md` → `plan-i12-vtherm-api.md`;
+  `plan-0.2-i13.md` → `plan-i13-literature.md`; `plan-0.2-i14.md` →
+  `plan-i14-first-configuration.md`; `plan-0.2-i15.md` → `plan-i15-settings-and-page.md`;
+  `plan-0.2-i16.md` → `plan-i16-long-burn.md`; `plan-0.2-i17.md` → `plan-i17-after-j4.md`;
+  `plan-0.2-i18.md` → `plan-i18-time-ranges.md`; `plan-0.2-i19.md` → `plan-i19-wrong-input.md`;
+  `plan-0.2-i20.md` → `plan-i20-monitor.md`; `plan-0.2-i21.md` → `plan-i21-smartpi-inputs.md`;
+  `plan-0.2-i22.md` → `plan-i22-heat-now.md`; `plan-0.2-i23.md` → `plan-i23-activation-delay.md`;
+  `plan-0.2-i24.md` → `plan-i24-repair-issues.md`; `plan-0.2-i25.md` →
+  `plan-i25-hot-water-setpoint.md`; `plan-0.2-i26.md` → `plan-i26-off-hold.md`; `plan-0.2-i27.md`
+  → `plan-i27-overview-chart.md`; `plan-0.2-i28.md` → `plan-i28-mixing-control.md`;
+  `plan-0.2-i29.md` → `plan-i29-mixing-views.md`; `plan-0.2-i30.md` → `plan-i30-supply-return.md`;
+  `plan-0.2-i31.md` → `plan-i31-before-rc.md`; `plan-0.2.5-experimental.md` →
+  `plan-x-experimental.md`; `plan-0.2.5-i23-5.md` → `plan-i23-5-settings-save.md`;
+  `plan-0.2.5-w18.md` → `plan-w18-modulation-cap.md`; `plan-0.2.5-w30.md` →
+  `plan-w30-curve-axes.md`; `plan-0.2.5-w31.md` → `plan-w31-boiler-now.md`; `plan-0.2.6-w33.md` →
+  `plan-w33-outdoor-cutoff.md`; `plan-0.2.6-w36.md` → `plan-w36-release-from-main.md`;
+  `plan-ci-stages.md` → `plan-w37-ci-stages.md`; `plan-docs-corrections.md` →
+  `plan-dc-docs-corrections.md`; `plan-vtherm-dashboard.md` → `plan-vd-vtherm-dashboard.md`;
+  `plan-dashboard-ui.md` → `plan-u-dashboard-ui.md`; `plan-dashboard-boiler-now.md` →
+  `plan-b-dashboard-boiler-now.md`; `plan-bench.md` → `plan-b0-bench.md`; `plan-mcp.md` →
+  `plan-m-mcp.md`; `plan-device-templates.md` → `plan-t-device-templates.md`;
+  `plan-device-templates-2.md` → `plan-t-device-templates-2.md`.
 
 **Checks for DC3.** After DC3.7: no old name is left in any tracked file (a search for each), every
 link resolves, the tests and the linters pass as before. Every plan and review file has exactly one
@@ -605,7 +643,7 @@ nothing new. Links and twins as before.
 Needs DC-D10. Tests only (`tests/`), written by the test writer from this plan; no code of the
 plugin.
 
-- **DC5.1** `tests/test_docs.py`, without Home Assistant:
+- ✅ **DC5.1** `tests/test_docs.py`, without Home Assistant:
   - every internal link and anchor of every tracked Markdown file resolves, anchors with Polish
     letters among them. A broken link in a frozen plan or report is put right there: a link is
     not the plan's content, and the history rule says so from DC3.2 on;
@@ -623,16 +661,18 @@ plugin.
   - no current document says "before the first release" or "not released", nor the Polish for
     each; `CLAUDE.md`, the changelog and history are not searched.
   The device cards are not checked here: `tests/test_device_templates.py` does it already.
-- **DC5.2** Negative tests, as the rule asks: each check is run on a made-up document with the
+- ✅ **DC5.2** Negative tests, as the rule asks: each check is run on a made-up document with the
   fault it looks for — a link to no file, an anchor to no heading, a current document with no
   twin, a twin with a heading missing, a plan not in the index, an entity named only inside
   another name, a repair title with a placeholder, a forbidden sentence in each language — and
   must fail there with a message that names the file and the line.
-- **DC5.3** `CLAUDE.md`, "Tests sized to the change": documents only — this one file. Written
+- ✅ **DC5.3** `CLAUDE.md`, "Tests sized to the change": documents only — this one file. Written
   into the rule as W37.9 leaves it, by the main session.
-- **DC5.4** As DC-D10 is answered: under (a), W37's list `NO_TEST_READS` cut down
+- ✅ **DC5.4** As DC-D10 is answered: under (a), W37's list `NO_TEST_READS` cut down
   (`scripts/ci_select.py`, the coder's; its tests the test writer's); under (b), the small job,
   with its own step plan and the owner's scope for the workflow's push.
+  Built under (a): the list is the pictures alone (`docs/images/.+`) — of a picture the test
+  checks only that a link to it finds the file —, so every Markdown document runs the tests.
 
 **Checks for DC5.** The file passes on `qas` after DC1 to DC4; each negative case fails as it
 should; `ruff` and `mypy` clean.

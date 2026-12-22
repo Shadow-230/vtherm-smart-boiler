@@ -1,8 +1,8 @@
 """I23.5.6 (a): the route rules of a settings save that carries control — ``control_config``'s
 ``route_lapse_s``, ``lapses_by_itself`` and ``carry_route``.
 
-Written from ``docs/en/development/plans/plan-0.2.5-i23-5.md`` (R1.6, R1.7, "The rule built"), not
-from the code. They run without Home Assistant, as ``tests/core`` does, but sit beside
+Written from ``docs/en/development/plans/plan-i23-5-settings-save.md`` (R1.6, R1.7, "The rule
+built"), not from the code. They run without Home Assistant, as ``tests/core`` does, but sit beside
 ``test_control_config.py`` because they need the shipped device files (the autouse fixture of
 ``tests/conftest.py`` reads them; ``tests/core`` does not), and every case is built from a stored
 control section through ``parse_control``, as a run reads its options.

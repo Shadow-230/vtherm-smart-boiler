@@ -1,4 +1,4 @@
-"""W31.2 (``plan-0.2.5-w31.md``, D2 b): the kinds of device that call, per circuit.
+"""W31.2 (``plan-w31-boiler-now.md``, D2 b): the kinds of device that call, per circuit.
 
 ``ControlStatus.calling_emitters`` — pairs of a circuit and its sorted kinds, in the order of
 ``calling_circuits`` — and the recorded attribute ``calling_emitters`` of **Calling for heat**,

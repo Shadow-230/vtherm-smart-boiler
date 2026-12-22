@@ -1,5 +1,5 @@
 // The settings' state in the dashboard's Configuration menu (docs/en/development/plans/
-// plan-vtherm-dashboard.md, VD6). The menu asks a section's `status` at each drawing, and it must
+// plan-vd-vtherm-dashboard.md, VD6). The menu asks a section's `status` at each drawing, and it must
 // answer at once without changing anything: it answers what the settings element last read
 // (`settings-view.ts`), nothing before. The element lives in the page's module and the `status`
 // in the dashboard's, bundled apart: they meet on one global key, a value only.

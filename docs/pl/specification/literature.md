@@ -1,10 +1,13 @@
 # Literatura
 
 Źródła, na których opierają się reguły Smart Boilera i poprawki kroku I13
-([plan](../../en/development/plans/plan-0.2-i13.md), tylko po angielsku), wyłącznie jako odnośniki:
-pliki nie są trzymane w repozytorium. Przy każdej pozycji: co wtyczka z niej bierze.
+([plan](../../en/development/plans/plan-i13-literature.md), tylko po angielsku), wyłącznie jako
+odnośniki: pliki nie są trzymane w repozytorium. Przy każdej pozycji: co wtyczka z niej bierze.
 
 ## Temperatura wody
+
+Korekta komfortu nie jest oferowana w tej wersji (powód podaje zakres); pozycje niżej, które ją
+nazywają, zostają jako źródła jej projektu.
 
 - Åström, K. J., Hägglund, T. (1995). *PID Controllers: Theory, Design, and Tuning*, wyd. 2. ISA.
   Selektory i podział jednego wyjścia między dwie pętle: wodę ustawia najbardziej wymagający obieg.
@@ -58,7 +61,9 @@ pliki nie są trzymane w repozytorium. Przy każdej pozycji: co wtyczka z niej b
   nie podają powodu, by spadek był natychmiastowy: wtyczka spowalnia też spadek, to jej własny
   wybór z symulacji (1,27 razy więcej startów niż własna regulacja kotła z rampą w obie strony
   wobec 1,46 razy tylko przy wzroście, korekta komfortu włączona, dobowe wahanie przy −5 °C;
-  `tests/sim/test_control_loop.py`).
+  zmierzone 30.11.2026 przy 30-sekundowym wstrzymaniu na „off” VT, przed I17.1; 1,27 stoi teraz
+  tylko w komentarzu w `tests/sim/test_control_loop.py`, 1,46 nie ma już w tym pliku; od
+  2-minutowego wstrzymania z I17.1 ten sam przypadek daje 0 do 0,05, granice testu).
 - ASHRAE Guideline 36, Addendum y (2021), §5.21.4.1: przestawianie temperatury zasilania co
   5 minut, najwyżej +7 °F (3,9 K) na krok w górę — rampa 1 K na minutę jest blisko tego;
   najniższe zasilanie 90 °F (32 °C) dla instalacji kondensacyjnych i 155 °F (68 °C) dla
@@ -139,6 +144,11 @@ pliki nie są trzymane w repozytorium. Przy każdej pozycji: co wtyczka z niej b
   measurements*. Najwyżej około ±15 % dla zmierzonych strat ciepła: dolna granica zakresu.
 - Meng, Q., Mourshed, M., Wei, S. (2018). Regresja z punktem zmiany dla temperatury bazowej
   ogrzewania budynku (temat, nie tytuł). *IEEE Access*. Próg grzania wyznaczany z dni.
+- Manfren, Liao, Nastasi (2026). *Applied Energy* 404 (tytułu nie zapisano). Analityczna regresja
+  z punktem zmiany dla zużycia energii przez budynek: modele trójparametrowe dla ogrzewania i dla
+  chłodzenia oraz pięcioparametrowy. Razem z Meng i in. (2018): próg grzania wyznaczany jako punkt
+  zmiany dziennej energii względem temperatury zewnętrznej (`core/building.py`). *Czytane dla
+  I13.4 online (tylko streszczenie, z podsumowania wyszukiwarki); pełnego tekstu nie czytano.*
 - Gondian, Thiery (2026). Niepewność dziennych sygnatur energetycznych przy błędach powiązanych
   w czasie (temat, nie tytuł). arXiv:2607.25382, preprint. Zakresy porównania.
 - Lomas, K. J. i inni (2018). *Renewable and Sustainable Energy Reviews*. Niezależne dowody
@@ -304,7 +314,14 @@ i rokiem.
   ponad 96 % po optymalizacji, zysk około 3 %: kotłowi, który kondensuje, zostaje niewiele.
 - Arena, L. (2013). *Measure guideline: condensing boilers — control strategies …*. NREL, US DOE
   Building America. Punkty rosy według paliwa, 130 / 125 / 115 °F (54,4 / 51,7 / 46,1 °C): progi
-  kondensacji gazu ziemnego, LPG i oleju.
+  kondensacji gazu ziemnego, LPG i oleju. Progi wtyczki, 55 / 51 / 47 °C, opierają się
+  na białej księdze Boscha (55,6 / 51,4 °C i olej) oraz, dla gazu, na BEIS (2022), niżej; progi
+  Areny zgadzają się z nimi w granicach 1 K.
+- EN 15502-1, europejska norma dla gazowych kotłów grzewczych (część 1: wymagania ogólne i
+  badania). Wtyczka nic z niej nie oblicza: tekst formularza o ostrzeżeniu spalin każe porównać je
+  z wartością z karty katalogowej przy pełnej mocy dla wody 80/60 °C (`config.py`). Wodę badawczą
+  80/60 °C wzięto z kart katalogowych kotłów i z komentarza w kodzie, nie z tekstu samej normy,
+  którego nie czytano (płatna).
 - Butcher, T. A. (2004). *Hydronic baseboard thermal distribution system with outdoor reset
   control to enable the use of a condensing boiler*. Brookhaven National Laboratory. Z
   kompensacją pogodową kondensowało 96 / 90 / 80 % sezonowego obciążenia na gazie / propanie /
@@ -366,6 +383,16 @@ i rokiem.
 - Stiebel Eltron (2020). *EAC 5 charge controller, operation and installation*, s. 10, 60: po utracie
   czujnika i prognozy efektywna temperatura zewnętrzna zapisywana co 24 godziny. Średnia z
   ostatniej doby po utrzymaniu.
+- U.S. Integrated Ocean Observing System (2020). *Manual for Real-Time Quality Control of In-situ
+  Temperature and Salinity Data*, v2.1, test 8 „Flat Line Test”, s. 19: każdy nowy odczyt jest
+  oznaczany, dopóki powtarza poprzednie w granicach tolerancji, więc ustalenie trwa tak długo jak
+  wartość, a kończy je pierwszy odczyt poza tolerancją, bez pytania drugiego źródła. Norma dla
+  wody morskiej, użyta przez analogię; pasmo 0,1 K jest własne wtyczki. Czujnik uznany za
+  zawieszony zostaje pominięty, dopóki jego odczyt się nie ruszy.
+- U.S. Integrated Ocean Observing System (2020). *Manual for the Use of Real-Time Oceanographic
+  Data Quality Control Flags*, v1.2: „nie oceniono, niedostępne lub nieznane” to osobna flaga,
+  różna od „pass”. Brak werdyktu to nie jest zgoda: brak albo nieudane sprawdzenie nie przywraca
+  czujnika.
 - Carbon Trust (2010). *Degree days for energy management*, CTG004. Brytyjskie stopniodni liczy
   się od podstawy 15,5 °C dla większości budynków: powyżej niej ogrzewanie nie jest potrzebne.
   Odczyt zewnętrzny na tym poziomie lub wyżej przez całą dobę, gdy dom prosi o ciepło, nie
@@ -389,13 +416,31 @@ i rokiem.
 - Hägglund, T., Åström, K. J. (2000). Supervision of adaptive control algorithms. *Automatica*
   36(8), 1171–1180.
   [doi:10.1016/S0005-1098(00)00026-1](https://doi.org/10.1016/S0005-1098(00)00026-1). Nauka
-  wstrzymana tylko wtedy, gdy regulator prosi o wejście, którego nie dostaje: „Nie daje ciepła”.
+  wstrzymana tylko wtedy, gdy regulator prosi o wejście, którego nie dostaje: wtyczka publikuje
+  sygnał „Nie daje ciepła”; użytkownik wybiera go w SmartPI jako „heating
+  unavailable”. Co SmartPI z nim robi, to sprawa SmartPI: wersja 1.0 wstrzymywała naukę; od 1.1
+  liczy, że przez ten czas nie dostarczono ciepła.
 - Veronesi, M., Visioli, A. (2008). A technique for abrupt load disturbance detection in process
   control systems. 17th IFAC World Congress.
 - Ramadane, M., Bohnet, M. (2026). Preventing parasitic learning in online identification of
   building RC thermal models. *Energy and Buildings* 369, 117997.
   [doi:10.1016/j.enbuild.2026.117997](https://doi.org/10.1016/j.enbuild.2026.117997).
   Niezmierzone zyski ciepła wchłaniane przez model pokoju.
+- U.S. Nuclear Regulatory Commission (2020). *Human-System Interface Design Review Guidelines*,
+  NUREG-0700, Rev. 3, 1.1-15, 5.2-3, 5.2-4, 9.1-2 i 9.1-5: wyświetlacz pokazuje rzeczywisty stan
+  urządzeń, osobno od tego, co jest żądane; nie daje fałszywego obrazu stanu instalacji; informacja
+  niepotwierdzona jest pokazana jako taka; interfejs pokazuje stosowany proces i jego uzasadnienie,
+  z ogólnym stanem na pierwszym miejscu i szczegółami piętro niżej. Wytyczne dla nastawni, użyte
+  przez analogię do rysunku kotła: woda w ruchu nie jest rysowana, gdy każdy obieg jest znany jako
+  zamknięty, a gdy obieg nie jest znany, jest rysowana jak dotąd. Użyte też dla powodu
+  przytrzymania po „wyłącz” z VT: mówi, co wtyczka robi i dlaczego, a nie że VT prosi o ciepło, a
+  długość przytrzymania zostaje w atrybucie obok.
+- Vocke, H. (2018). *The Practical Test Pyramid*, martinfowler.com: testy przesuwa się w dół
+  piramidy tak daleko, jak się da; testy od początku do końca są wolne, wymagają dużo utrzymania i
+  bywają kapryśne; test wyższego poziomu obejmuje tylko to, czego niższe nie mogą. Użyte dla
+  miejsca, w którym sprawdza się rysowane teksty: własne testy strony i testy w przeglądarce w CI
+  sprawdzają, co strona rysuje z podanych stanów, a J4 na prawdziwej instancji sprawdza tylko, że
+  prawdziwa wtyczka, VT i symulator te stany wytwarzają.
 
 ## Wietrzenie i okna
 
@@ -409,11 +454,24 @@ i rokiem.
 - Umweltbundesamt. Właściwe wietrzenie w szkołach: zimą 3–5 minut co 20 minut.
   [umweltbundesamt.de/richtig-lueften-in-schulen](https://www.umweltbundesamt.de/richtig-lueften-in-schulen).
   Nie służy do żadnej wartości; pokazuje ten sam rząd wielkości.
+- Klemke, M., Saeb Gilani, B., Kriegel, M. (2016). Dynamic Simulation and Experimental Validation
+  of Unsteady State Operation of Floor Heating Systems. W: *CLIMA 2016 – proceedings of the 12th
+  REHVA World Congress*, tom 9, artykuł 228, rys. 4. Wychłodzony pokój nad tradycyjną wylewką
+  osiąga 22 °C temperatury operatywnej po około 4,6 h przy wodzie 35 °C, po około 2,7 h przy 45 °C
+  i po około 2 h przy 55 °C. Przyjęte: rząd wielkości odpowiedzi podłogi; najdłuższe 6 h czekania
+  po zamknięciu okna w pokoju z ogrzewaniem podłogowym obejmuje najwolniejszy z tych przypadków,
+  z zapasem.
+  [vbn.aau.dk, artykuł 228](https://vbn.aau.dk/ws/portalfiles/portal/233778820/paper_228.pdf).
+- Ning, B., Schiavon, S., Bauman, F. S. (2017). A novel classification scheme for design and
+  control of radiant system based on thermal response time. *Energy and Buildings* 137.
+  Systemy promieniujące z wbudowanymi rurami osiągają 95 % odpowiedzi powierzchni w 1–9 h.
+  Przyjęte: ten sam zakres, jako sprawdzian 6 h. Czytane tylko we fragmencie, nie w całości.
+  [escholarship.org/uc/item/2j75g92w](https://escholarship.org/uc/item/2j75g92w).
 
 ## Postoje, przerwy i dziennik
 
-Czytane dla kroku I20 ([plan](../../en/development/plans/plan-0.2-i20.md)), według zasady właściciela
-z 2026-12-06: tak, jak mówią publikacje.
+Czytane dla kroku I20 ([plan](../../en/development/plans/plan-i20-monitor.md)), według zasady
+właściciela z 2026-12-06: tak, jak mówią publikacje.
 
 - Department for Energy Security and Net Zero (2023), *Lab testing – boiler cycling*, wyżej, s. 4:
   kocioł zaczyna taktować, gdy zapotrzebowanie spada poniżej jego mocy minimalnej. Zgaśnięcie
@@ -453,7 +511,7 @@ z 2026-12-06: tak, jak mówią publikacje.
 
 ## Obieg za zaworem mieszającym
 
-Czytane dla kroku I28 ([plan](../../en/development/plans/plan-0.2-i28.md)), według zasady
+Czytane dla kroku I28 ([plan](../../en/development/plans/plan-i28-mixing-control.md)), według zasady
 właściciela z 2026-12-09: o wartościach decyduje literatura. Numery stron to numery drukowane.
 Pozycja oznaczona *wyciąg* opiera się tylko na wyciągu z wyszukiwania albo ze strony, nie na
 tekście samego źródła.
@@ -663,5 +721,5 @@ temperatury na zewnątrz; przy każdej pozycji: co wtyczka z niej bierze.
   Wohnen und Umwelt, Darmstadt, tab. 1 (s. 7), oraz SwissEnergy / Swiss Federal Office of Energy
   (SFOE) (2022). *Operational optimisation – heating: Set the heating curve*, s. 3: granica
   ogrzewania budynku, zależnie od jego standardu. Różni się między domami, więc jedna wartość
-  domyślna nie pasuje do wszystkich; wtyczka pokazuje to, co zmierzył monitor, i sama nigdy nie
-  ustawia progu.
+  domyślna nie pasuje do wszystkich; wtyczka pokazuje to, co zmierzył monitor, i nigdy nie stosuje
+  własnej granicy ogrzewania budynku jako progu. Samo odcięcie jest domyślnie włączone przy 20 °C.

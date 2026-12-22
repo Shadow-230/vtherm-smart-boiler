@@ -14,6 +14,7 @@ from homeassistant.helpers import entity_registry as er
 from homeassistant.util import dt as dt_util
 from homeassistant.util.unit_system import US_CUSTOMARY_SYSTEM
 
+from custom_components.vtherm_smart_boiler import vtherm_link
 from custom_components.vtherm_smart_boiler.core.readings import ZoneState
 from custom_components.vtherm_smart_boiler.core.zone_call import VtThresholds, ZoneLoad
 from custom_components.vtherm_smart_boiler.vtherm_link import (
@@ -1099,7 +1100,7 @@ async def test_a_zone_outside_the_boiler_on_purpose_is_not_listed_as_uncounted(
 async def test_every_thermostat_vt_holds_is_listed_with_the_rooms(
     hass: HomeAssistant, zones: FakeZones
 ) -> None:
-    """``plan-mcp.md``, M2: the AI assistants' rooms tool lists each of VT's thermostats as the
+    """``plan-m-mcp.md``, M2: the AI assistants' rooms tool lists each of VT's thermostats as the
     boiler sees it — the rooms (one the link knew while VT reloads it too), a parent over other
     thermostats and one VT's central boiler does not count —, each once, sorted."""
     living = zones.add("living")
@@ -1197,13 +1198,22 @@ async def test_what_vts_central_boiler_counts_of_each_zone(
     assert link.zone_load(floor) == ZoneLoad(floor)
 
 
+def _vt_is(monkeypatch: pytest.MonkeyPatch, version: str | None) -> None:
+    """VT's version as the link finds it, for the thresholds' version rule."""
+    monkeypatch.setattr(vtherm_link, "vt_version", lambda hass: version)
+
+
+KW = {"unit_of_measurement": "kW"}
+WATT = {"unit_of_measurement": "W"}
+
+
 @pytest.mark.parametrize(
     ("devices", "power", "expected"),
     [
-        (("2", {}), ("800", {"unit_of_measurement": "W"}), VtThresholds(2, 800.0)),
-        (("2.0", {}), ("1.5", {"unit_of_measurement": "kW"}), VtThresholds(2, 1000.0)),
-        # VT's int(): 0.8 kW is 0 — off.
-        (("0", {}), ("0.8", {"unit_of_measurement": "kW"}), VtThresholds(0, 0.0)),
+        (("2", {}), ("800", WATT), VtThresholds(2, 800.0)),
+        (("2.0", {}), ("1.5", KW), VtThresholds(2, 1000.0)),
+        # VT 12's int(): 0.8 kW is 0 — off.
+        (("0", {}), ("0.8", KW), VtThresholds(0, 0.0)),
         (("unavailable", {}), ("unknown", {}), VtThresholds()),
         (("-1", {}), ("nan", {}), VtThresholds()),
         (None, ("800", {}), VtThresholds(None, 800.0)),  # gone, and a unit not said: watts
@@ -1211,17 +1221,212 @@ async def test_what_vts_central_boiler_counts_of_each_zone(
 )
 async def test_vts_thresholds_are_read_as_vt_reads_them(
     hass: HomeAssistant,
+    monkeypatch: pytest.MonkeyPatch,
     devices: tuple[str, dict[str, Any]] | None,
     power: tuple[str, dict[str, Any]],
     expected: VtThresholds,
 ) -> None:
     """I16.3 (the owner's exception of 2026-12-01): VT's two thresholds from the number entities
-    the user picked, each as VT judges it — ``int()`` of the value, the power in watts by its
-    unit; unknown where the state is no number or the entity is gone."""
+    the user picked, each as the running VT judges it — with VT 12 the ``int()`` of the value,
+    the power in watts by its unit; unknown where the state is no number or the entity is gone."""
+    _vt_is(monkeypatch, "12.1.1")
     if devices is not None:
         hass.states.async_set("number.vt_devices", *devices)
     hass.states.async_set("number.vt_power", *power)
     assert read_vt_thresholds(hass, "number.vt_devices", "number.vt_power") == expected
+
+
+@pytest.mark.parametrize("version", ["13.0.0", "13.2.1", "13.0.0-beta1"])
+@pytest.mark.parametrize(
+    ("power", "attributes", "watts"),
+    [
+        ("1.5", KW, 1500.0),
+        ("0.8", KW, 800.0),
+        ("2", KW, 2000.0),
+        ("2.0", KW, 2000.0),
+        ("1500.7", WATT, 1500.7),
+        ("1500.7", {}, 1500.7),  # a unit not said: watts
+        ("0", KW, 0.0),  # zero stays "VT's power criterion off"
+    ],
+)
+async def test_vt_13_keeps_the_fraction_of_the_power_threshold(
+    hass: HomeAssistant,
+    monkeypatch: pytest.MonkeyPatch,
+    version: str,
+    power: str,
+    attributes: dict[str, Any],
+    watts: float,
+) -> None:
+    """VT 13 reads the power threshold as a float (its #2376): the fraction of a kW stays; the
+    device threshold is still its ``int()``."""
+    _vt_is(monkeypatch, version)
+    hass.states.async_set("number.vt_devices", "2.9")
+    hass.states.async_set("number.vt_power", power, attributes)
+    found = read_vt_thresholds(hass, "number.vt_devices", "number.vt_power")
+    assert found.devices == 2
+    assert found.power_w == pytest.approx(watts)
+
+
+@pytest.mark.parametrize("version", ["12.1.1", "12.0.0", "10.6.5", "10.6.4", "11.0.0"])
+@pytest.mark.parametrize(
+    ("power", "attributes", "watts"),
+    [
+        ("1.5", KW, 1000.0),
+        ("0.8", KW, 0.0),  # VT's int(): the criterion is off
+        ("2", KW, 2000.0),
+        ("1500.7", WATT, 1500.0),
+        ("1500.7", {}, 1500.0),
+    ],
+)
+async def test_vt_up_to_12_truncates_the_power_threshold(
+    hass: HomeAssistant,
+    monkeypatch: pytest.MonkeyPatch,
+    version: str,
+    power: str,
+    attributes: dict[str, Any],
+    watts: float,
+) -> None:
+    """Up to VT 12.1.1 the power threshold is truncated before its unit: 1.5 kW is 1 kW."""
+    _vt_is(monkeypatch, version)
+    hass.states.async_set("number.vt_devices", "2.9")
+    hass.states.async_set("number.vt_power", power, attributes)
+    assert read_vt_thresholds(hass, "number.vt_devices", "number.vt_power") == VtThresholds(
+        2, watts
+    )
+
+
+@pytest.mark.parametrize(
+    ("version", "keeps"),
+    [
+        ("v13.0.0", True),
+        (" 13.0.0", True),
+        ("13", True),
+        ("13.0.0b1", True),
+        ("13.0.0-alpha1", True),
+        ("130.0", True),
+        ("12.99", False),
+        ("v12.1.1", False),
+        ("12.1.1", False),
+        ("10.6.5", False),
+        (None, True),
+        ("", True),
+        ("not a version", True),
+    ],
+)
+def test_the_forms_of_vts_version_and_the_decimals_of_its_power_threshold(
+    version: str | None, keeps: bool
+) -> None:
+    """From VT's major version 13 the power threshold keeps its fraction; a version that is not
+    known, or not readable as one, is read as the tested VT reads it."""
+    assert vtherm_link._vt_keeps_power_decimals(version) is keeps
+
+
+async def test_vt_not_loaded_reads_the_power_threshold_with_its_fraction(
+    hass: HomeAssistant,
+) -> None:
+    """No patch: the real path. With VT not loaded its version is not known, and a decimal kW
+    threshold keeps its fraction (as the tested VT); the device count is still truncated."""
+    assert vtherm_link.vt_version(hass) is None
+    hass.states.async_set("number.vt_devices", "2.9")
+    hass.states.async_set("number.vt_power", "1.5", KW)
+    assert read_vt_thresholds(hass, "number.vt_devices", "number.vt_power") == VtThresholds(
+        2, 1500.0
+    )
+
+
+@pytest.mark.parametrize("version", [None, "", "not a version", "x.y", "latest"])
+async def test_a_vt_version_not_known_is_read_as_vt_13(
+    hass: HomeAssistant, monkeypatch: pytest.MonkeyPatch, version: str | None
+) -> None:
+    """VT's version unknown (not loaded, a loader problem, a string no version): as the tested
+    VT, 13.0.0 — the fraction stays. No crash."""
+    _vt_is(monkeypatch, version)
+    hass.states.async_set("number.vt_devices", "2.9")
+    hass.states.async_set("number.vt_power", "1.5", KW)
+    assert read_vt_thresholds(hass, "number.vt_devices", "number.vt_power") == VtThresholds(
+        2, 1500.0
+    )
+
+
+async def test_the_link_finds_vts_version_itself(
+    hass: HomeAssistant, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The callers pass no version: the function asks the link at each reading, so a VT updated
+    while Home Assistant runs is read by its new rule."""
+    hass.states.async_set("number.vt_power", "1.5", KW)
+    _vt_is(monkeypatch, "12.1.1")
+    assert read_vt_thresholds(hass, None, "number.vt_power").power_w == 1000.0
+    _vt_is(monkeypatch, "13.0.0")
+    assert read_vt_thresholds(hass, None, "number.vt_power").power_w == 1500.0
+
+
+@pytest.mark.parametrize("version", [None, "not a version", "13.0.0", "12.1.1", "10.6.5"])
+@pytest.mark.parametrize(
+    "wrong",
+    [
+        "unavailable",
+        "unknown",
+        "abc",
+        "",
+        "nan",
+        "NaN",
+        "inf",
+        "-inf",
+        "-1",
+        "-0.5",
+        "1e999",
+        "1,5",
+    ],
+)
+async def test_a_threshold_that_is_no_number_is_not_known_with_every_version(
+    hass: HomeAssistant, monkeypatch: pytest.MonkeyPatch, version: str | None, wrong: str
+) -> None:
+    """Wrong input, as VT's number entity can hold it: that threshold is ``None``; the other one,
+    readable, is read as it is — one wrong value never costs the other."""
+    _vt_is(monkeypatch, version)
+    hass.states.async_set("number.vt_devices", wrong, KW)
+    hass.states.async_set("number.vt_power", wrong, KW)
+    assert read_vt_thresholds(hass, "number.vt_devices", "number.vt_power") == VtThresholds()
+    # Only the devices wrong: the power is still read.
+    hass.states.async_set("number.vt_power", "2", KW)
+    assert read_vt_thresholds(hass, "number.vt_devices", "number.vt_power") == VtThresholds(
+        None, 2000.0
+    )
+    # Only the power wrong: the devices are still read.
+    hass.states.async_set("number.vt_devices", "3")
+    hass.states.async_set("number.vt_power", wrong, KW)
+    assert read_vt_thresholds(hass, "number.vt_devices", "number.vt_power") == VtThresholds(3, None)
+
+
+@pytest.mark.parametrize("version", [None, "13.0.0", "12.1.1"])
+async def test_a_threshold_not_picked_or_gone_is_not_known_with_every_version(
+    hass: HomeAssistant, monkeypatch: pytest.MonkeyPatch, version: str | None
+) -> None:
+    """An entity not picked (``None``, empty), or one that is not in Home Assistant (gone), is
+    unknown; the other one is read."""
+    _vt_is(monkeypatch, version)
+    hass.states.async_set("number.vt_power", "2", KW)
+    assert read_vt_thresholds(hass, "number.gone", "number.vt_power") == VtThresholds(None, 2000.0)
+    assert read_vt_thresholds(hass, None, "number.vt_power") == VtThresholds(None, 2000.0)
+    assert read_vt_thresholds(hass, "", "number.vt_power") == VtThresholds(None, 2000.0)
+    hass.states.async_set("number.vt_devices", "2")
+    assert read_vt_thresholds(hass, "number.vt_devices", "number.gone") == VtThresholds(2, None)
+    assert read_vt_thresholds(hass, "number.vt_devices", None) == VtThresholds(2, None)
+    assert read_vt_thresholds(hass, "number.vt_devices", "") == VtThresholds(2, None)
+    assert read_vt_thresholds(hass, "number.gone", "number.gone_too") == VtThresholds()
+
+
+@pytest.mark.parametrize("version", ["13.0.0", "12.1.1"])
+async def test_the_same_entity_picked_for_both_is_read_for_each(
+    hass: HomeAssistant, monkeypatch: pytest.MonkeyPatch, version: str
+) -> None:
+    """Mixed-up input: one number entity picked for both thresholds. The device count stays the
+    ``int()``; the power takes the version's rule. Nothing crashes."""
+    _vt_is(monkeypatch, version)
+    hass.states.async_set("number.vt_same", "1.5", KW)
+    found = read_vt_thresholds(hass, "number.vt_same", "number.vt_same")
+    assert found.devices == 1
+    assert found.power_w == (1500.0 if version == "13.0.0" else 1000.0)
 
 
 async def test_no_threshold_is_read_where_none_is_picked(hass: HomeAssistant) -> None:

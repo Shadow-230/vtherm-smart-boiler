@@ -1,26 +1,30 @@
 """Decide what the test workflow runs, and whether a later run may confirm an earlier one.
 
 GitHub's test workflow asks this script which tests a run needs before code reaches a house's
-heating (``docs/en/development/plans/plan-ci-stages.md``, W37): whether a change holds only
-documents no test reads, whether a pull request into ``main`` comes from this repository's
-``qas``, whether a marker of an earlier run vouches for this exact tree, whether each job installed
-the same packages as that run, whether the required check passes, whether a new marker may be
-written, and which early warnings run. Wherever it is unsure, the tests run: a missing, unreadable,
-malformed or contradictory input never ends as a confirmation.
+heating (``docs/en/development/plans/plan-w37-ci-stages.md``, W37): whether a change adds or
+changes pictures alone (the one thing no test reads; a deleted file is never that) or documents
+(the lane: only the tests that read documents run, ``plan-w49-documents-lane.md``, W49; both only
+for a change into ``qas``), whether a pull request into ``main`` comes from this repository's
+``qas``, whether a marker of an earlier run vouches for this exact tree, whether each job
+installed the same packages as that run, which share of the tests a part runs and whether the
+parts' records show every test run once, whether the required check passes, whether a new marker
+may be written, which early warnings run, and which tests the lane runs. Wherever it is unsure,
+the tests run: a missing, unreadable, malformed or contradictory input never ends as a
+confirmation.
 
 The script only decides. The workflow's own steps fetch from GitHub (``gh api``,
 ``actions/download-artifact``) into files; the script opens no connection, reads no token and
 calls ``git`` only to list a change's files. It runs on the runner's own Python (3.12) and on the
-jobs' (3.14), so it keeps to the standard library and to what 3.12 reads. CI does not call it
-until the plan's step W37.4.
+jobs' (3.14), so it keeps to the standard library and to what 3.12 reads.
 
-    ci_select.py select | pick | compare | gate | gather | verdict | write-marker
-                 | compare-upstream  [arguments]
+    ci_select.py select | pick | compare | split | check-record | gate | gather | verdict
+                 | write-marker | compare-upstream | document-tests  [arguments]
 """
 
 from __future__ import annotations
 
 import argparse
+import ast
 import datetime
 import hashlib
 import json
@@ -35,20 +39,52 @@ from dataclasses import dataclass
 from pathlib import Path
 
 GROUPS = ("ha", "ha-minimum")
-PARTS = ("core", "1", "2", "3", "4")
+# The parts of each version's tests: ``core`` (``tests/core``) and the parts the other tests are
+# dealt into, each taking every N-th test (``tests/parts.py``). The one place the count is written
+# beside the workflow's matrices: the tests step asks ``split`` for its part's ``K/N``, and each
+# part's record is checked against this tuple (``plan-w52-six-parts.md``, W52.1).
+PARTS = ("core", "1", "2", "3", "4", "5", "6")
+DEALT = tuple(part for part in PARTS if part != "core")
 WORKFLOW_PATH = ".github/workflows/tests.yml"
 MAX_AGE = datetime.timedelta(days=7)
-# Documents no test reads (W37-Q4), each a full-match regular expression. Anything else runs tests.
-NO_TEST_READS = (
-    r"docs/[^/]+/(development|testing|technical)/.+",
-    r"docs/images/.+",
-    r"docs/[^/]+/README\.md",
-    r"README\.md",
-    r"README\.pl\.md",
-    r"CLAUDE\.md",
-    r"CONTRIBUTING\.md",
+# What no test reads (W37-Q4), each a full-match regular expression. The documents' test reads every
+# Markdown document, also one under the pictures' folder; of a picture it checks only that a link to
+# it finds the file, never what it shows. So the list names pictures by their file type, in lower
+# case only, under ``docs/images/``; any other name there runs the tests, and so does a name that is
+# only the suffix, as the file's own name needs a character before it. A change that adds or
+# changes pictures alone is "documents only"; one that deletes or retypes any path runs the tests
+# (``_changed_files``), as does anything else.
+NO_TEST_READS = (r"docs/images/(?:[^/]+/)*[^/]+\.(?:png|svg|jpg|jpeg|gif|webp)",)
+# What only the tests that read documents can break (W49), each a full-match regular expression:
+# Markdown under ``docs/<two lower-case letters>/``, the top-level documents, the changelog and the
+# devenv readme. Nothing else is here: not a translation, a YAML file under ``docs/``, ``LICENSE``,
+# any test (not ``tests/test_docs.py`` either: other tests read the tests' own sources) and not a
+# Markdown file in a code folder. A change whose every path is in ``NO_TEST_READS`` or here, and
+# at least one here, is the lane: it runs ``DOCUMENT_TESTS`` and not the full set (``lane_only``).
+DOCUMENTS = (
+    r"docs/[a-z]{2}/(?:[^/]+/)*[^/]+\.md",
+    r"(?:README|README\.pl|CONTRIBUTING|CLAUDE|CHANGELOG)\.md",
     r"devenv/README\.md",
 )
+# The tests the lane runs: each a path relative to the repository, run whole, or a node id
+# ``path::test_name`` for one test of a file. Every test that reads a document is here, or the
+# lane's guard (``tests/test_ci_select.py``) fails; ``document_tests`` checks the list against the
+# checkout before the workflow runs it.
+DOCUMENT_TESTS = (
+    "tests/test_docs.py",
+    "tests/test_settings_texts.py",
+    "tests/test_device_templates.py",
+    "tests/integration/test_guide_hot_water.py",
+    "tests/integration/test_guide_hot_water_routes.py",
+    "tests/test_release.py::test_the_changelog_is_ready_for_the_next_release",
+)
+# The new file modes of a link (120000) and of a gitlink (160000): never a document.
+_LINK_MODES = ("120000", "160000")
+# What ``ast.parse`` raises on a source it cannot read. A tuple held in a name, not written after
+# ``except``: the formatter (target 3.14) strips the parentheses of ``except (A, B):``, a form
+# the runner's Python 3.12 cannot parse.
+_PARSE_ERRORS = (SyntaxError, ValueError, RecursionError, MemoryError)
+DOCUMENTS_REASON = "documents changed alone: the documents' tests, not the full set"
 UPSTREAM = ("vtherm-api", "versatile_thermostat", "vtherm_smartpi", "dashboard-sdk", "dashboard")
 GIT_TIMEOUT = 60
 # The selection's marker per group, as the workflow hands it to a job's environment: each name in
@@ -75,7 +111,9 @@ _PIN = re.compile(r"vtherm[-_.]api[ \t]*==[ \t]*([A-Za-z0-9][A-Za-z0-9.+!_-]*)",
 _NAMES_PIN = re.compile(r"vtherm[-_.]api", re.IGNORECASE)
 _RUN_FILE = re.compile(rf"run-({_DIGITS})\.json")
 _MIXED = "packages changed during the run: re-run all jobs"
-_KINDS = ("coverage.", "installed.", "confirmed.")
+_KINDS = ("coverage.", "installed.", "confirmed.", "record.")
+_RECORD_KEYS = frozenset(("part", "collected", "kept"))
+_RECORD_PART = re.compile(rf"({_DIGITS})/({_DIGITS})")
 
 
 @dataclass(frozen=True)
@@ -91,9 +129,11 @@ class Event:
 
 @dataclass(frozen=True)
 class Selection:
-    """The selection's outputs: exactly one of the first three is true."""
+    """The selection's outputs: exactly one of the first four is true (``documents_only``: pictures
+    alone, nothing runs; ``documents``: the lane; ``refused``; ``run``)."""
 
     documents_only: bool
+    documents: bool
     refused: bool
     run: bool
     marker_ok: bool
@@ -191,19 +231,52 @@ def _base_name(name: str) -> str:
 # The selection.
 
 
-def documents_only(files: Sequence[str] | None) -> bool:
-    """True only where every changed path is a document no test reads; doubt (no list, an empty
-    one, a path not exactly as listed) runs the tests."""
-    if files is None or isinstance(files, str) or not isinstance(files, Sequence) or not files:
-        return False
+def _plain_paths(files: object) -> list[str] | None:
+    """The changed paths where the list is a non-empty sequence of paths in plain form: text with
+    no space around it, no backslash, no character that does not print (a line break, a control
+    character) and no empty, ``.`` or ``..`` segment (so no leading or trailing ``/``); else None,
+    so doubt runs the tests."""
+    if files is None or isinstance(files, str | bytes | bytearray):
+        return None
+    if not isinstance(files, Sequence) or not files:
+        return None
+    plain: list[str] = []
     for path in files:
-        if _text(path) is None or not isinstance(path, str):
-            return False
+        if not isinstance(path, str) or _text(path) is None:
+            return None
+        if "\\" in path or any(not character.isprintable() for character in path):
+            return None
         if any(part in ("", ".", "..") for part in path.split("/")):
-            return False
-        if not any(re.fullmatch(pattern, path) for pattern in NO_TEST_READS):
-            return False
-    return True
+            return None
+        plain.append(path)
+    return plain
+
+
+def _matches(path: str, patterns: Sequence[str]) -> bool:
+    """True where ``path`` matches one of the full-match patterns."""
+    return any(re.fullmatch(pattern, path) for pattern in patterns)
+
+
+def documents_only(files: Sequence[str] | None) -> bool:
+    """True only where every changed path is an added or changed picture under ``docs/images/``
+    (by its file type, see ``NO_TEST_READS``), the one kind no test reads; doubt (no list, an empty
+    one, a path not exactly as listed, a Markdown file or any other name) runs the tests."""
+    paths = _plain_paths(files)
+    if paths is None:
+        return False
+    return all(_matches(path, NO_TEST_READS) for path in paths)
+
+
+def lane_only(files: Sequence[str] | None) -> bool:
+    """True only where every changed path is in ``NO_TEST_READS`` or ``DOCUMENTS`` and at least
+    one is in ``DOCUMENTS``: the lane, which runs the documents' tests and not the full set. The
+    refusals are ``documents_only``'s (no list, an empty one, a path not exactly as listed)."""
+    paths = _plain_paths(files)
+    if paths is None:
+        return False
+    if not all(_matches(path, NO_TEST_READS + DOCUMENTS) for path in paths):
+        return False
+    return any(_matches(path, DOCUMENTS) for path in paths)
 
 
 def switch_on(raw: str | None) -> bool:
@@ -218,14 +291,26 @@ def switch_on(raw: str | None) -> bool:
 
 
 def _run(marker_ok: bool, reason: str) -> Selection:
-    return Selection(False, False, True, marker_ok, reason)
+    return Selection(False, False, False, True, marker_ok, reason)
+
+
+def _into_qas(files: Sequence[str] | None) -> Selection | None:
+    """For a change into ``qas`` with no marker to confirm it: documents only (pictures alone,
+    nothing runs) or the lane (documents, the documents' tests run); None where the tests run."""
+    if documents_only(files):
+        return Selection(True, False, False, False, False, "documents only")
+    if lane_only(files):
+        return Selection(False, True, False, False, False, DOCUMENTS_REASON)
+    return None
 
 
 def select(
     event: Event, files: Sequence[str] | None, marker_ok: bool, switch: str | None
 ) -> Selection:
-    """What the run does: documents only, refused, or run (with ``marker_ok`` passed on only for
-    a pull request or a push). Anything not recognised runs the tests with no marker."""
+    """What the run does: documents only, the lane, refused, or run (with ``marker_ok`` passed on
+    only for a pull request or a push). Documents only and the lane hold for a pull request into
+    ``qas`` and a push to ``qas`` with no marker alone; any other base, and anything not
+    recognised, runs the tests (with no marker where it is not recognised)."""
     if switch_on(switch):
         return _run(False, "CI_FULL_SET_EVERYWHERE is on: the full set, no marker")
     given: object = event
@@ -244,9 +329,13 @@ def select(
                 and _int(event.head_repository_id) == repository
             ):
                 return _run(ok, "a pull request from qas into main")
-            return Selection(False, True, False, False, "main takes pull requests from qas only")
-        if documents_only(files):
-            return Selection(True, False, False, False, "documents only")
+            return Selection(
+                False, False, True, False, False, "main takes pull requests from qas only"
+            )
+        if base == "qas":
+            documents = _into_qas(files)
+            if documents is not None:
+                return documents
         return _run(ok, f"a pull request into {base}")
     if name == "push":
         if base is None:
@@ -254,8 +343,9 @@ def select(
         if base == "qas":
             if ok:
                 return _run(True, "a push to qas with a marker for its tree")
-            if documents_only(files):
-                return Selection(True, False, False, False, "documents only")
+            documents = _into_qas(files)
+            if documents is not None:
+                return documents
             return _run(False, "a push to qas")
         return _run(ok, f"a push to {base}")
     return _run(False, f"{name or 'an unknown event'}: the full set, no marker")
@@ -490,8 +580,8 @@ def confirmed_ok(
     marker_digest: str | None,
     files: Mapping[str, str | None],
 ) -> bool:
-    """True only where a marker was accepted and the five confirmed files of this group, and no
-    other, each name its run and this group's digest."""
+    """True only where a marker was accepted and the confirmed files of this group, one for each
+    part of ``PARTS`` and no other, each name its run and this group's digest."""
     run, digest = _int(marker_run), _digest(marker_digest)
     given: object = files
     if marker_ok is not True or group not in GROUPS or run is None or digest is None:
@@ -506,10 +596,129 @@ def confirmed_ok(
     )
 
 
+def split(part: object) -> str | None:
+    """A dealt part's ``K/N`` for pytest's ``--part``, N the number of parts in ``PARTS`` beside
+    ``core``; None for ``core``, an empty value or a part ``PARTS`` does not hold."""
+    if not isinstance(part, str) or part not in DEALT:
+        return None
+    return f"{part}/{len(DEALT)}"
+
+
+class _RepeatedKey(ValueError):
+    """A JSON object that names one key twice: it contradicts itself, so it is refused."""
+
+
+def _unique_object(pairs: list[tuple[str, object]]) -> dict[str, object]:
+    """A JSON object's pairs as a dict; a key given twice raises ``_RepeatedKey``."""
+    found: dict[str, object] = {}
+    for key, value in pairs:
+        if key in found:
+            raise _RepeatedKey(key)
+        found[key] = value
+    return found
+
+
+def _record_json(content: object) -> tuple[object, bool]:
+    """A record's JSON as data, and whether an object in it names a key twice; None where it is
+    not text, not JSON or has a repeated key. ``json.loads`` alone keeps a repeat's last value."""
+    if not isinstance(content, str):
+        return None, False
+    try:
+        data: object = json.loads(content, object_pairs_hook=_unique_object)
+    except _RepeatedKey:
+        return None, True
+    except ValueError:
+        return None, False
+    except RecursionError:  # nested too deep to be anything pytest's hook wrote
+        return None, False
+    return data, False
+
+
+def read_record(content: object, part: str) -> tuple[tuple[int, int] | None, str]:
+    """A dealt part's record as its ``collected`` and ``kept`` counts, with no reason, where it is
+    one JSON object holding exactly ``part`` (this part's ``K/N`` of ``PARTS``), ``collected`` (a
+    whole number, at least 1) and ``kept`` (exactly the part's share of ``collected`` as
+    ``tests/parts.py`` deals it); else None and why. A bool is never a number here."""
+    if split(part) is None:
+        return None, f"part {part!r} is not a dealt part of PARTS and keeps no record"
+    data, repeated = _record_json(content)
+    if repeated:
+        return None, "the record names a key twice and contradicts itself"
+    if not isinstance(data, dict):
+        return None, "the record is missing, unreadable or not one JSON object"
+    if set(data) != _RECORD_KEYS:
+        return None, "the record does not hold exactly part, collected and kept"
+    named = data["part"]
+    match = _RECORD_PART.fullmatch(named) if isinstance(named, str) else None
+    if match is None:
+        return None, f"the record's part {named!r} is not K/N"
+    if match[1] != part:
+        return None, f"the record names part {match[1]}, not part {part}"
+    if match[2] != str(len(DEALT)):
+        return None, f"the record's N is {match[2]}, not the count of PARTS, {len(DEALT)}"
+    collected = _int(data["collected"], 1)
+    if collected is None:
+        return None, f"the record's collected count {data['collected']!r} is not a number from 1"
+    kept = _int(data["kept"], 0)
+    if kept is None or kept > collected:
+        return None, f"the record's kept count {data['kept']!r} is not a number from 0 to collected"
+    # The dealing is fixed (tests/parts.py): part K of N keeps the tests at positions K-1, K-1+N,
+    # K-1+2N, … of the collection, so its share of ``collected`` is never free.
+    share = len(range(int(part) - 1, collected, len(DEALT)))
+    if kept != share:
+        return None, f"part {part} kept {kept} tests, where its share of {collected} is {share}"
+    return (collected, kept), ""
+
+
+def _record_name(group: str, part: str) -> str:
+    return f"record.{group}-{part}.json"
+
+
+def _records_problem(
+    group: str, files: Mapping[str, str | None], parts: Sequence[str], whole: bool
+) -> str | None:
+    """Why the records of these dealt parts fail, or None. Each part needs its own good record;
+    where ``whole`` (every dealt part tested), all name the same ``collected`` count and their
+    ``kept`` counts add up to it: every test ran once, none left out."""
+    counts: list[tuple[int, int]] = []
+    for part in parts:
+        name = _record_name(group, part)
+        if name not in files:
+            return f"part {part}: tested with no record of its share of the tests"
+        found, why = read_record(files[name], part)
+        if found is None:
+            return f"{name}: {why}"
+        counts.append(found)
+    if not whole:
+        return None
+    collected = {item[0] for item in counts}
+    if len(collected) != 1:
+        return "the parts' records name different collected counts"
+    total, kept = collected.pop(), sum(item[1] for item in counts)
+    if kept != total:
+        return f"the parts kept {kept} tests of the {total} collected, not each test once"
+    return None
+
+
+def check_record(part: object, content: object) -> tuple[bool, str]:
+    """An early warning's own record: good where it is a good record of this dealt part of
+    ``PARTS`` and keeps at least one test; else False and why."""
+    if not isinstance(part, str) or split(part) is None:
+        return False, f"part {part!r} is not a dealt part of PARTS and keeps no record"
+    found, why = read_record(content, part)
+    if found is None:
+        return False, why
+    collected, kept = found
+    if kept < 1:
+        return False, f"part {part} kept no test of the {collected} collected"
+    return True, f"part {part} kept {kept} tests of the {collected} collected"
+
+
 def gate(selection_result: str, outputs: Mapping[str, str]) -> str:
-    """The selection as the later jobs read it: ``documents_only``, ``refused`` or ``run``;
-    ``broken`` where the selection failed or its outputs are not exactly one ``true``."""
-    names = ("documents_only", "refused", "run")
+    """The selection as the later jobs read it: ``documents_only``, ``documents`` (the lane),
+    ``refused`` or ``run``; ``broken`` where the selection failed, an output is missing or its
+    outputs are not exactly one ``true`` of the four."""
+    names = ("documents_only", "documents", "refused", "run")
     if selection_result != "success" or not isinstance(outputs, Mapping):
         return "broken"
     values = [outputs.get(name) for name in names]
@@ -536,6 +745,7 @@ def gather(
         return "failed", "the parts' files could not be read"
     expected = {f"{kind}{group}-{part}" for kind in ("coverage.", "confirmed.") for part in PARTS}
     expected |= {f"installed.{group}-{part}.txt" for part in PARTS}
+    expected |= {_record_name(group, part) for part in DEALT}
     for name in files:
         if _base_name(name).startswith(_KINDS) and name not in expected:
             return "failed", f"{name}: not from this version's parts"
@@ -543,14 +753,21 @@ def gather(
     for part in PARTS:
         coverage = f"coverage.{group}-{part}" in files
         confirmed = f"confirmed.{group}-{part}" in files
+        if confirmed and _record_name(group, part) in files:
+            return "failed", f"{_record_name(group, part)}: a record beside a confirmed file"
         if coverage and not confirmed:
             cases.append("tested")
         elif confirmed and not coverage and f"installed.{group}-{part}.txt" not in files:
             cases.append("confirmed")
         else:
             return "failed", f"part {part}: neither tested nor confirmed, or both"
-    if all(case == "tested" for case in cases):
-        return "tested", "all five parts tested"
+    tested = [part for part, case in zip(PARTS, cases, strict=True) if case == "tested"]
+    whole = len(tested) == len(PARTS)
+    problem = _records_problem(group, files, [part for part in tested if part in DEALT], whole)
+    if problem is not None:
+        return "failed", problem
+    if whole:
+        return "tested", "all parts tested, each test once"
     if all(case == "confirmed" for case in cases):
         confirmed_files = {
             name: files[name] for name in files if _base_name(name).startswith("confirmed.")
@@ -564,11 +781,17 @@ def gather(
 def verdict(
     selection_result: str, outputs: Mapping[str, str], results: Mapping[str, str]
 ) -> tuple[bool, str]:
-    """``Tests – full set``: pass for documents only, or for a run where every job succeeded;
-    fail for a refusal, a broken selection, or any job not ``success``."""
+    """``Tests – full set``: pass for documents only (pictures alone), for the lane where the job
+    ``documents`` succeeded, or for a run where every job succeeded; fail for a refusal, a broken
+    selection, a lane whose job did not succeed (``results["documents"]``, read only for the
+    lane), or any job of a run not ``success``."""
     outcome = gate(selection_result, outputs)
     if outcome == "documents_only":
         return True, "documents only"
+    if outcome == "documents":
+        if _success(results, "documents"):
+            return True, "documents only: the documents' tests passed — the full set did not run"
+        return False, "the documents' tests did not succeed"
     if outcome == "refused":
         return False, "main takes pull requests from qas only"
     if outcome != "run":
@@ -617,8 +840,9 @@ def build_marker(
     results: Mapping[str, str],
     files: Mapping[str, str | None],
 ) -> tuple[dict[str, object] | None, str]:
-    """The marker's content where all ten Python jobs tested and passed and each version's five
-    digests agree; else None and why (no marker is a cost, never less tested)."""
+    """The marker's content where every Python job (each part of ``PARTS``, in both versions)
+    tested and passed, each version's digests agree and its parts' records show every test run
+    once; else None and why (no marker is a cost, never less tested)."""
     page_confirmed = marker_ok is not False
     if page_confirmed and _aware(accepted_evidence) is None:
         return None, "the page's jobs confirmed with no accepted marker"
@@ -641,6 +865,7 @@ def build_marker(
         for part in PARTS
         for kind, suffix in (("coverage.", ""), ("installed.", ".txt"))
     }
+    expected |= {_record_name(group, part) for group in GROUPS for part in DEALT}
     for name in files:
         if _base_name(name).startswith("confirmed."):
             return None, f"{name}: a job confirmed rather than tested"
@@ -656,7 +881,10 @@ def build_marker(
         digests = {item[0] for item in found if item is not None}
         first = found[0]
         if len(digests) != 1 or first is None:
-            return None, f"{group}: the five parts installed different packages"
+            return None, f"{group}: the parts installed different packages"
+        problem = _records_problem(group, files, DEALT, whole=True)
+        if problem is not None:
+            return None, f"{group}: {problem}"
         groups[group] = {
             "digest": first[0],
             "packages": [f"{name}=={version}" for name, version in sorted(first[1].items())],
@@ -811,6 +1039,72 @@ def early_warnings(
     return dict.fromkeys(compared, False)
 
 
+# The lane's tests.
+
+
+def _defines_test(source: str, name: str) -> bool:
+    """True where the module's source defines ``def <name>`` (or ``async def``) at its top level,
+    read with ``ast``, never imported; False too where the source does not parse."""
+    try:
+        tree = ast.parse(source)
+    except _PARSE_ERRORS:
+        return False
+    return any(
+        isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef) and node.name == name
+        for node in tree.body
+    )
+
+
+def _check_document_test(root: Path, entry: object) -> str | None:
+    """Why one entry of the lane's list is bad, or None where it is good."""
+    if not isinstance(entry, str) or _text(entry) is None:
+        return f"{entry!r}: not a path in plain form"
+    if "\\" in entry or any(not character.isprintable() for character in entry):
+        return f"{entry!r}: a backslash or a character that does not print"
+    path, separator, name = entry.partition("::")
+    if any(part in ("", ".", "..") for part in path.split("/")):
+        return f"{entry!r}: an empty, '.' or '..' segment in the path"
+    if separator and (not name.startswith("test_") or not name.isidentifier()):
+        return f"{entry!r}: after '::' the name of a test function is needed"
+    file = root / path
+    if file.is_symlink() or not file.is_file():
+        return f"{entry!r}: {path} is not a file of the checkout"
+    if separator:
+        try:
+            source = file.read_bytes().decode("utf-8")
+        except (OSError, UnicodeDecodeError) as error:
+            return f"{entry!r}: {path} could not be read ({error})"
+        if not _defines_test(source, name):
+            return f"{entry!r}: {path} defines no top-level test {name}"
+    return None
+
+
+def check_document_tests(
+    root: str | Path, entries: object = DOCUMENT_TESTS
+) -> tuple[list[str] | None, str]:
+    """The lane's list checked against the checkout at ``root``, and the first thing wrong with it.
+    The list is good where it is a non-empty sequence of entries with no duplicate, each a path
+    in plain form (no empty, ``.`` or ``..`` segment) of a file the checkout holds, or such a path
+    and ``::test_name``, a test the file defines at its top level."""
+    if isinstance(entries, str | bytes | bytearray) or not isinstance(entries, Sequence):
+        return None, "the lane's list is not a list"
+    if not entries:
+        return None, "the lane's list is empty"
+    if len(set(map(repr, entries))) != len(entries):
+        return None, "the lane's list holds an entry twice"
+    for entry in entries:
+        problem = _check_document_test(Path(root), entry)
+        if problem is not None:
+            return None, problem
+    return [str(entry) for entry in entries], "the lane's list is good"
+
+
+def document_tests(root: str | Path, entries: object = DOCUMENT_TESTS) -> list[str] | None:
+    """The lane's tests, each a path or a node id, where the list is good; None where it is bad
+    (see ``check_document_tests``): then the lane must fail, never run fewer tests."""
+    return check_document_tests(root, entries)[0]
+
+
 # The command line: it reads files and the environment variables named, prints ``name=value``
 # lines for $GITHUB_OUTPUT and its messages to standard error and the step's summary.
 
@@ -868,8 +1162,8 @@ def _read_runs(directory: str | None) -> dict[int, object]:
 
 
 def _read_folder(directory: str | None) -> dict[str, str | None]:
-    """The files under a downloaded folder by their path in it; the contents of the confirmed and
-    installed files (None where unreadable), the others' left as None, unread."""
+    """The files under a downloaded folder by their path in it; the contents of the confirmed,
+    installed and record files (None where unreadable), the others' left as None, unread."""
     files: dict[str, str | None] = {}
     if not directory or not Path(directory).is_dir():
         return files
@@ -877,7 +1171,7 @@ def _read_folder(directory: str | None) -> dict[str, str | None]:
     for path in sorted(root.rglob("*")):
         if path.is_file():
             name = path.relative_to(root).as_posix()
-            wanted = _base_name(name).startswith(("confirmed.", "installed."))
+            wanted = _base_name(name).startswith(("confirmed.", "installed.", "record."))
             files[name] = _read(str(path)) if wanted else None
     return files
 
@@ -896,7 +1190,11 @@ def _now() -> datetime.datetime:
 
 def _changed_files(event: Event, base_sha: str | None, before: str | None) -> list[str] | None:
     """The files a pull request or a push changed, a rename's both names; None on any doubt (no
-    base, an all-zero or unknown ``before``, a git error)."""
+    base, an all-zero or unknown ``before``, a git error) and where any path is neither added nor
+    modified (deleted, a rename's old name, type-changed, unmerged) or has become a symbolic link
+    (mode 120000) or a gitlink (160000), read from ``git diff --raw``: only files added or
+    changed, and regular, can be "documents only"; a file that is gone or has become something
+    else may be one a document still links, and a link is not a document."""
     since = base_sha if event.name == "pull_request" else before
     if event.name not in ("pull_request", "push") or _object_id(since) is None or since is None:
         return None
@@ -916,10 +1214,47 @@ def _changed_files(event: Event, base_sha: str | None, before: str | None) -> li
             check=True,
         )
         names = done.stdout.decode("utf-8")
+        other = subprocess.run(
+            ["git", "diff", "--name-only", "--no-renames", "--diff-filter=am", "-z", since, "HEAD"],
+            capture_output=True,
+            timeout=GIT_TIMEOUT,
+            check=True,
+        )
+        not_added_or_modified = other.stdout.decode("utf-8")
+        raw = subprocess.run(
+            ["git", "diff", "--raw", "--no-renames", "-z", since, "HEAD"],
+            capture_output=True,
+            timeout=GIT_TIMEOUT,
+            check=True,
+        )
+        modes = raw.stdout.decode("utf-8")
     except (OSError, subprocess.SubprocessError, UnicodeDecodeError) as error:
         _say(f"the changed files could not be read: {error}")
         return None
+    if any(not_added_or_modified.split("\0")):
+        return None
+    if _has_link(modes):
+        _say("a changed path is a link or a gitlink, or the change's modes could not be read.")
+        return None
     return [name for name in names.split("\0") if name]
+
+
+def _has_link(raw: str) -> bool:
+    """True where ``git diff --raw -z`` output (``:<old mode> <new mode> <old id> <new id>
+    <status>``, a NUL, the path, a NUL, per path) shows a new mode of a symbolic link or a
+    gitlink, or is not in that form: doubt counts as a link."""
+    tokens = raw.split("\0")
+    if tokens and tokens[-1] == "":
+        tokens.pop()
+    index = 0
+    while index < len(tokens):
+        fields = tokens[index].split(" ")
+        if not tokens[index].startswith(":") or len(fields) != 5 or index + 1 >= len(tokens):
+            return True
+        if fields[1] in _LINK_MODES:
+            return True
+        index += 2
+    return False
 
 
 def _command_select(args: argparse.Namespace) -> int:
@@ -942,6 +1277,7 @@ def _command_select(args: argparse.Namespace) -> int:
     _say(f"What to run: {selection.reason}.")
     marker = accepted if selection.marker_ok else None
     _out("documents_only", selection.documents_only)
+    _out("documents", selection.documents)
     _out("refused", selection.refused)
     _out("run", selection.run)
     _out("marker_ok", marker is not None)
@@ -1028,8 +1364,28 @@ def _report_changes(group: str, installed: dict[str, str] | None) -> None:
         _say(f"- {name}: marker {before or 'none'}, installed {now or 'none'}")
 
 
+def _command_split(args: argparse.Namespace) -> int:
+    # Its one output is the value pytest's --part takes, alone on its line, not a name=value line
+    # for $GITHUB_OUTPUT: the tests step reads it as "$(… split --part="$PART")".
+    dealt = split(args.part)
+    if dealt is None:
+        _say(f"part {args.part!r} is not a dealt part of PARTS: no K/N for it.")
+        return 1
+    print(dealt)
+    return 0
+
+
+def _command_check_record(args: argparse.Namespace) -> int:
+    good, message = check_record(args.part, _read(args.record))
+    if good:
+        _say(f"The part's record: {message}.")
+        return 0
+    _say(f"The part's record fails: {message}.")
+    return 1
+
+
 def _outputs(args: argparse.Namespace) -> dict[str, str]:
-    names = ("documents_only", "refused", "run")
+    names = ("documents_only", "documents", "refused", "run")
     return {name: getattr(args, name) for name in names if getattr(args, name) is not None}
 
 
@@ -1041,8 +1397,23 @@ def _command_gate(args: argparse.Namespace) -> int:
         _say("The selection failed or its outputs are not exactly one true.")
     elif outcome == "documents_only":
         _say("Documents only: tests skipped.")
+    elif outcome == "documents":
+        _say("Documents only: the documents' tests, not the full set.")
     _out("outcome", outcome)
-    return 0 if outcome in ("documents_only", "run") else 1
+    return 0 if outcome in ("documents_only", "documents", "run") else 1
+
+
+def _command_document_tests(args: argparse.Namespace) -> int:
+    # The checkout is the current folder; the list is the module's own as it stands now (read
+    # here, not bound when the function was defined). Nothing goes to standard output where the
+    # list is bad: the workflow redirects it into a file the lane then runs.
+    listed, message = check_document_tests(Path.cwd(), DOCUMENT_TESTS)
+    if listed is None:
+        _say(f"The documents' tests could not be listed: {message}.")
+        return 1
+    for entry in listed:
+        print(entry)
+    return 0
 
 
 def _command_gather(args: argparse.Namespace) -> int:
@@ -1063,6 +1434,7 @@ def _command_verdict(args: argparse.Namespace) -> int:
         "browser": args.browser_result,
         "ha": args.ha_result,
         "ha-minimum": args.ha_minimum_result,
+        "documents": args.documents_result,
     }
     passed, message = verdict(args.selection_result or "", _outputs(args), results)
     _say(f"Tests – full set: {message}.")
@@ -1164,7 +1536,7 @@ def _parser() -> argparse.ArgumentParser:
         return command
 
     results = ("--parts-result", "--page-result", "--browser-result")
-    outputs = ("--documents-only", "--refused", "--run")
+    outputs = ("--documents-only", "--documents", "--refused", "--run")
     add(
         "select",
         "--event",
@@ -1185,10 +1557,20 @@ def _parser() -> argparse.ArgumentParser:
     compare.add_argument("--out-dir", required=True)
     compare.add_argument("--group", required=True, choices=GROUPS)
     compare.add_argument("--part", required=True, choices=PARTS)
+    add("split", "--part")
+    add("check-record", "--part", "--record")
     add("gate", "--selection-result", *outputs)
     gather_command = add("gather", "--dir", *results)
     gather_command.add_argument("--group", required=True, choices=GROUPS)
-    add("verdict", "--selection-result", *outputs, *results, "--ha-result", "--ha-minimum-result")
+    add(
+        "verdict",
+        "--selection-result",
+        *outputs,
+        *results,
+        "--ha-result",
+        "--ha-minimum-result",
+        "--documents-result",
+    )
     write = add(
         "write-marker",
         "--dir",
@@ -1217,6 +1599,7 @@ def _parser() -> argparse.ArgumentParser:
         "--marker-ok",
         "--mode",
     )
+    add("document-tests")
     return parser
 
 
@@ -1224,11 +1607,14 @@ _COMMANDS = {
     "select": _command_select,
     "pick": _command_pick,
     "compare": _command_compare,
+    "split": _command_split,
+    "check-record": _command_check_record,
     "gate": _command_gate,
     "gather": _command_gather,
     "verdict": _command_verdict,
     "write-marker": _command_write_marker,
     "compare-upstream": _command_compare_upstream,
+    "document-tests": _command_document_tests,
 }
 
 

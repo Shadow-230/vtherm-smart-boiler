@@ -9,12 +9,14 @@ from __future__ import annotations
 
 import importlib
 import math
+import re
 import shutil
 import subprocess
 import sys
 import time
 import types
 from collections.abc import Iterator
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -33,6 +35,7 @@ def j4(monkeypatch: pytest.MonkeyPatch) -> Iterator[tuple[Any, Any]]:
     lib = types.ModuleType("lib")
     lib.__dict__.update(
         CONTAINER="ha-test",
+        DEPLOYED_COMMIT="0123456789abcdef0123456789abcdef01234567",
         HA=object,
         ROLE_ENTITY="input_text.j4_role",
         ROOT=J4.parents[1],
@@ -755,20 +758,73 @@ class DelayHA:
     turns VT's helper off at once; put back, VT waits its delay of 120 s, then turns it on.
     ``holds``: the plugin holds heating through VT's wait (I23); else, as before I23, it follows
     VT's "off" once it has lasted 2 minutes, and sends its "off" then — the gateway's CH
-    (``since``) and the relay (``calls``)."""
+    (``since``) and the relay (``calls``).
 
-    def __init__(self, holds: bool) -> None:
+    W47, VT 12.1 and later: ``fresh`` — VT cancels its wait and announces a fresh one at each of
+    these seconds after its first announcement (each lasts 120 s; VT's helper goes on at the end
+    of the last). Control state shows ``activation_at``, the plugin's announced end (the newest
+    announcement's, ISO with its time zone) while the plugin counts the wait as running — until
+    VT's helper is on, or 60 s after that end — else ``None``. ``shown`` says how: ``iso``, or
+    what an older or a wrong plugin shows: ``missing`` (no attribute), ``x`` and ``empty`` (text
+    that is no moment), ``naive`` (ISO without a time zone), ``number`` (a bare timestamp).
+    ``hidden_until``: a fresh announcement is shown only that many seconds after the first.
+    ``off_lag``: VT's helper goes off that many seconds after the threshold is raised (60 or
+    more: not at once). ``start``: the clock's start, a fixed one where a test needs exact
+    moments."""
+
+    def __init__(
+        self,
+        holds: bool,
+        *,
+        fresh: tuple[float, ...] = (),
+        shown: str = "iso",
+        hidden_until: float | None = None,
+        off_lag: float = 0.0,
+        start: float | None = None,
+    ) -> None:
         self.holds = holds
-        self.start = time.time()
+        self.fresh = fresh
+        self.shown = shown
+        self.hidden_until = hidden_until
+        self.off_lag = off_lag
+        self.start = time.time() if start is None else start
         self.elapsed = 0.0
         self.off_at: float | None = None
         self.wait_at: float | None = None
         self.asked: list[tuple[str, str, dict[str, Any]]] = []
 
     def _helper_on(self) -> bool:
-        if self.off_at is None:
+        if self.off_at is None or self.elapsed < self.off_at + self.off_lag:
             return True
-        return self.wait_at is not None and self.elapsed >= self.wait_at + 120.0
+        last = max((0.0, *self.fresh))  # VT's wait ends 120 s after its newest announcement
+        return self.wait_at is not None and self.elapsed >= self.wait_at + last + 120.0
+
+    def _announced_end(self) -> float | None:
+        """The end (seconds on the clock) of the wait the plugin counts as running: VT's newest
+        announcement shown, 120 s on; none once VT's helper is on or 60 s past that end."""
+        if self.wait_at is None or self._helper_on():
+            return None
+        since = self.elapsed - self.wait_at
+        shown = [
+            a
+            for a in (0.0, *self.fresh)
+            if a <= since and (a == 0.0 or self.hidden_until is None or since >= self.hidden_until)
+        ]
+        end = max(shown) + 120.0
+        return self.wait_at + end if since < end + 60.0 else None
+
+    def _activation_at(self) -> Any:
+        end = self._announced_end()
+        if end is None:
+            return None
+        moment = datetime.fromtimestamp(self.start + end, tz=UTC)
+        return {
+            "iso": moment.isoformat(),
+            "x": "x",
+            "empty": "",
+            "naive": moment.replace(tzinfo=None).isoformat(),
+            "number": self.start + end,
+        }[self.shown]
 
     def _went_off(self) -> float | None:
         """When the plugin sent "off" (seconds on the clock): never while it holds, nor where
@@ -789,7 +845,8 @@ class DelayHA:
         if not self._heating():
             return ["outdoor_sensor", "no_demand", "activation_delay"]
         held = self.holds and self.wait_at is not None
-        return ["outdoor_sensor", "activation_delay_held" if held else "demand"]
+        # W46: VT's "off" held says ``vt_off_held`` (``demand`` before it), VT's wait the other
+        return ["outdoor_sensor", "activation_delay_held" if held else "vt_off_held"]
 
     async def ws_cmd(self, payload: dict[str, Any]) -> Any:
         if payload["type"] == "config/entity_registry/list":
@@ -825,7 +882,10 @@ class DelayHA:
             return {"state": "1.0", "attributes": {}}
         if entity_id == "control_state":
             shown = "heating" if self._heating() else "idle"
-            return {"state": shown, "attributes": {"reasons": self._reasons()}}
+            attributes: dict[str, Any] = {"reasons": self._reasons()}
+            if self.shown != "missing":
+                attributes["activation_at"] = self._activation_at()
+            return {"state": shown, "attributes": attributes}
         if entity_id == "boiler_called":
             return {"state": on[self._heating()], "attributes": {}}
         return None
@@ -943,6 +1003,465 @@ async def test_the_delay_hold_is_not_run_without_vts_entries(j4, sid: str) -> No
     with pytest.raises(run.NotRun, match="central configuration"):
         await run.SCENARIOS[sid](run.Run(ha, {}))
     assert ha.calls == []
+
+
+# --- W47: VT's fresh activation delay in V6 and R19 (J4's note L69; plan-w47) ---------------------
+
+BACK = 1_768_200_000.0  # a put-back of VT's threshold, on the runner's clock
+DELAY = 120.0  # VT's activation delay in V6 and R19 (``DELAY_S``)
+CAP = 720.0  # ``ON_WAIT_MAX_S``: 3 x (DELAY_S + 120)
+NOON = datetime(2026, 12, 22, 10, 0, 0, tzinfo=UTC).timestamp()
+
+
+def test_the_wait_for_vts_on_has_its_numbers(j4) -> None:
+    """W47-D2: the cap is three of today's windows, and the two clocks may differ by a minute."""
+    _run, vt_boiler = j4
+    assert vt_boiler.DELAY_S == DELAY
+    assert vt_boiler.ON_WAIT_MAX_S == CAP == 3 * (vt_boiler.DELAY_S + 120)
+    assert vt_boiler.SKEW_S == 60
+
+
+@pytest.mark.parametrize(
+    ("value", "expected"),
+    [
+        ("2026-12-22T10:00:00+00:00", NOON),
+        ("2026-12-22T10:00:00.250000+00:00", NOON + 0.25),
+        ("2026-12-22T10:00:00Z", NOON),
+        ("2026-12-22T11:00:00+01:00", NOON),  # another time zone: the same instant
+        ("2026-12-22T05:00:00-05:00", NOON),
+    ],
+)
+def test_moment_reads_an_iso_string_with_its_time_zone(j4, value: str, expected: float) -> None:
+    _run, vt_boiler = j4
+    assert vt_boiler.moment(value) == pytest.approx(expected)
+
+
+@pytest.mark.parametrize(
+    "value",
+    [
+        "2026-12-22T10:00:00",  # no time zone
+        "2026-12-22",
+        "2026-12-22T10:00:00+25:00",  # an offset no zone has
+        "x",
+        "",
+        " ",
+        None,
+        0,
+        1766397600.0,  # a bare timestamp is no ISO string
+        float("nan"),
+        True,
+        False,
+        [],
+        ["2026-12-22T10:00:00+00:00"],
+        {},
+        b"2026-12-22T10:00:00+00:00",
+    ],
+    ids=lambda v: repr(v)[:30],
+)
+def test_moment_is_none_for_what_is_no_moment(j4, value: object) -> None:
+    """Negative: a wrong type, no time zone, an unreadable string, a missing value: no moment —
+    never a crash, never a guess."""
+    _run, vt_boiler = j4
+    assert vt_boiler.moment(value) is None
+
+
+def test_moment_reads_the_year_9999_as_a_far_moment_for_the_window_to_refuse(j4) -> None:
+    _run, vt_boiler = j4
+    far = vt_boiler.moment("9999-12-31T23:59:59+00:00")
+    assert isinstance(far, float)
+    assert far > BACK + 10**9
+
+
+def _end_looks(vt_boiler: Any, *ends: object) -> list[Any]:
+    """Looks one second apart showing these ``activation_at`` moments, the first at BACK."""
+    return [
+        vt_boiler.Look(BACK + i, "off", "heating", [], "on", True, activation_at=end)
+        for i, end in enumerate(ends)
+    ]
+
+
+def test_fresh_ends_of_no_looks_or_no_moment_is_empty(j4) -> None:
+    _run, vt_boiler = j4
+    assert vt_boiler.fresh_ends([], BACK) == []
+    assert vt_boiler.fresh_ends(_end_looks(vt_boiler, None, None, None), BACK) == []
+    assert vt_boiler.fresh_ends(_end_looks(vt_boiler, None), BACK) == []
+
+
+@pytest.mark.parametrize("bad", [float("nan"), float("inf"), float("-inf")])
+def test_fresh_ends_drops_a_moment_that_is_no_finite_number(j4, bad: float) -> None:
+    _run, vt_boiler = j4
+    ends = vt_boiler.fresh_ends(_end_looks(vt_boiler, bad, BACK + 120, bad), BACK)
+    assert ends == [BACK + 120]
+
+
+def test_fresh_ends_of_one_end_is_that_end(j4) -> None:
+    _run, vt_boiler = j4
+    assert vt_boiler.fresh_ends(_end_looks(vt_boiler, BACK + 120), BACK) == [BACK + 120]
+
+
+def test_fresh_ends_keeps_the_same_end_once_and_rounds_under_a_second_away(j4) -> None:
+    """The same end shown at every look, and one 0.5 s later (rounding): one wait, one end."""
+    _run, vt_boiler = j4
+    shown = _end_looks(vt_boiler, BACK + 120, BACK + 120, BACK + 120.5, BACK + 120)
+    assert vt_boiler.fresh_ends(shown, BACK) == [BACK + 120]
+
+
+def test_fresh_ends_takes_a_later_end_for_a_fresh_announcement(j4) -> None:
+    _run, vt_boiler = j4
+    shown = _end_looks(vt_boiler, BACK + 120, BACK + 120, BACK + 235, BACK + 235)
+    assert vt_boiler.fresh_ends(shown, BACK) == [BACK + 120, BACK + 235]
+    shown = _end_looks(vt_boiler, BACK + 120, BACK + 122)  # 2 s: a fresh one, not rounding
+    assert vt_boiler.fresh_ends(shown, BACK) == [BACK + 120, BACK + 122]
+
+
+def test_fresh_ends_goes_on_through_a_look_that_shows_no_end(j4) -> None:
+    """The plugin clears its end 60 s after it: the end going ``None`` between two is no end."""
+    _run, vt_boiler = j4
+    shown = _end_looks(vt_boiler, BACK + 120, None, None, BACK + 400, None)
+    assert vt_boiler.fresh_ends(shown, BACK) == [BACK + 120, BACK + 400]
+
+
+def test_fresh_ends_drops_an_end_earlier_than_the_one_kept(j4) -> None:
+    """Home Assistant's clock set back, or a wrong value: an earlier end is no fresh delay, and the
+    next later one is compared with the one kept."""
+    _run, vt_boiler = j4
+    shown = _end_looks(vt_boiler, BACK + 120, BACK + 235, BACK + 150, BACK + 235, BACK + 300)
+    assert vt_boiler.fresh_ends(shown, BACK) == [BACK + 120, BACK + 235, BACK + 300]
+
+
+@pytest.mark.parametrize(
+    "outside",
+    [
+        datetime(2000, 1, 1, tzinfo=UTC).timestamp(),  # far in the past
+        datetime(9999, 12, 31, 23, 59, 59, tzinfo=UTC).timestamp(),  # year 9999
+        BACK - 120 - 60 - 1,  # 1 s before the window: back_at - DELAY_S - SKEW_S
+        BACK + 720 + 120 + 1,  # 1 s after it: back_at + ON_WAIT_MAX_S + DELAY_S
+    ],
+    ids=["year-2000", "year-9999", "before-the-window", "after-the-window"],
+)
+def test_fresh_ends_drops_an_end_outside_the_window_and_it_stretches_nothing(
+    j4, outside: float
+) -> None:
+    _run, vt_boiler = j4
+    alone = vt_boiler.fresh_ends(_end_looks(vt_boiler, outside), BACK)
+    assert alone == []
+    # nor does it hide the plausible ends around it
+    shown = _end_looks(vt_boiler, BACK + 120, outside, BACK + 235)
+    assert vt_boiler.fresh_ends(shown, BACK) == [BACK + 120, BACK + 235]
+    assert vt_boiler.on_deadline(BACK, alone) == BACK + 240
+
+
+@pytest.mark.parametrize(
+    "inside", [BACK - 10, BACK - 179, BACK + 839], ids=["10-before", "-179", "839"]
+)
+def test_fresh_ends_keeps_an_end_inside_the_window(j4, inside: float) -> None:
+    """10 s before the put-back is inside (the clocks' skew); so are the window's inner edges."""
+    _run, vt_boiler = j4
+    assert vt_boiler.fresh_ends(_end_looks(vt_boiler, inside), BACK) == [inside]
+
+
+@pytest.mark.parametrize(
+    ("ends", "deadline"),
+    [
+        ([], BACK + 240),  # no moment seen: today's window
+        ([BACK - 300], BACK + 240),  # an end before the put-back never shortens it
+        ([BACK - 10], BACK + 240),
+        ([BACK + 100], BACK + 240),  # within today's window
+        ([BACK + 120], BACK + 240),  # the first wait's end: today's own
+        ([BACK + 140], BACK + 260),  # 20 s past today's: that end and 120 s
+        ([BACK + 120, BACK + 260], BACK + 380),  # the J4 failure of efc68e8c, now awaited
+        ([BACK + 120, BACK + 235, BACK + 349], BACK + 469),  # the last end counts
+        ([BACK + 700], BACK + 720),  # past the cap
+        ([BACK + 120, BACK + 9_999], BACK + 720),
+        ([BACK + 600], BACK + 720),  # exactly at the cap: its end and 120 s
+        ([BACK + 599], BACK + 719),
+    ],
+)
+def test_on_deadline_is_todays_window_or_the_newest_end_and_120_s_under_the_cap(
+    j4, ends: list[float], deadline: float
+) -> None:
+    _run, vt_boiler = j4
+    assert vt_boiler.on_deadline(BACK, ends) == pytest.approx(deadline)
+
+
+@pytest.mark.parametrize(
+    ("ahead", "late"),
+    [
+        (28, False),  # the hold goes on for certain
+        (29, True),
+        (30, True),
+        (31, True),
+        (120, True),
+        (0, False),
+        (-5, False),  # a fresh end announced before the earlier one's end
+    ],
+)
+def test_late_fresh_is_a_fresh_announcement_29_s_or_more_after_the_earlier_end(
+    j4, ahead: float, late: bool
+) -> None:
+    """W47-D3: with ``e`` the earlier end, an announcement at ``e + 29`` (the end less VT's 120 s)
+    or later may have found the plugin's hold over by its own rule."""
+    _run, vt_boiler = j4
+    e = BACK + 120
+    f = e + ahead + DELAY
+    assert vt_boiler.late_fresh([e, f]) == ((e, f) if late else None)
+
+
+def test_late_fresh_finds_nothing_where_no_fresh_end_came(j4) -> None:
+    _run, vt_boiler = j4
+    assert vt_boiler.late_fresh([]) is None
+    assert vt_boiler.late_fresh([BACK + 120]) is None
+    assert vt_boiler.late_fresh([BACK + 120, BACK + 120]) is None
+    assert vt_boiler.late_fresh([BACK + 235, BACK + 120]) is None  # one before: not a fresh delay
+
+
+def test_late_fresh_names_the_first_pair_that_is_late(j4) -> None:
+    _run, vt_boiler = j4
+    a, b, c, d = BACK + 120, BACK + 250, BACK + 400, BACK + 700
+    assert vt_boiler.late_fresh([a, b, c]) == (b, c)  # only the second pair is late
+    assert vt_boiler.late_fresh([a, b, c, d]) == (b, c)  # two are: the first
+    assert vt_boiler.late_fresh([a, c]) == (a, c)
+
+
+# --- V6 and R19 on VT's fresh delays (the fake's ``fresh``) -------------------------------------
+
+
+def _timed(j4, monkeypatch: pytest.MonkeyPatch, **options: Any) -> tuple[Any, Any]:
+    """The fake on a fixed start whose clock is the runner's too, as ``delay_hold`` reads it."""
+    run, vt_boiler = j4
+    importlib.import_module("paths")
+    ha = DelayHA(True, start=BACK, **options)
+    monkeypatch.setattr(
+        vt_boiler, "time", types.SimpleNamespace(time=lambda: ha.start + ha.elapsed)
+    )
+    return ha, _hold_run(run, ha)
+
+
+def _put_back(ha: DelayHA, vt_fields: list[dict[str, Any]]) -> None:
+    """VT's delay set to 120 s and put back to 0, its threshold raised and put back as it was."""
+    assert [f["central_boiler_activation_delay_sec"] for f in vt_fields] == [120, 0]
+    thresholds = [data["value"] for _d, service, data in ha.asked if service == "set_value"]
+    assert thresholds[:2] == [9, 1.0]
+    assert thresholds[-1] == 1.0
+
+
+def _on_after(r: Any, ha: DelayHA) -> None:
+    """The check that VT's "on" came passed."""
+    assert ha.wait_at is not None
+    assert any(n.startswith("ok   ") and "VT's 'on'" in n for n in r.notes), r.notes
+
+
+@pytest.mark.parametrize("sid", ["V6", "R19"])
+@pytest.mark.parametrize(
+    "fresh",
+    [(140.0,), (100.0, 200.0), (100.0, 200.0, 300.0, 400.0, 480.0), (148.0,)],
+    ids=["efc68e8c-20-s-past", "two-fresh", "up-to-the-cap", "announced-28-s-after-the-end"],
+)
+async def test_the_delay_hold_waits_through_vts_fresh_delays_and_judges_as_today(
+    j4, vt_fields: list[dict[str, Any]], monkeypatch: pytest.MonkeyPatch, sid: str, fresh: tuple
+) -> None:
+    """W47, J4's note L69: VT cancels its wait and announces a fresh one (VT 12.1 and later), so
+    its "on" comes past the old window of 240 s — awaited, and the hold judged as before: heating at
+    every look, the reason ``activation_delay_held``, "Heat call" on, no "off" to the boiler."""
+    run, _vt_boiler = j4
+    ha, r = _timed(j4, monkeypatch, fresh=fresh)
+    await run.SCENARIOS[sid](r)
+    assert r.ok, r.notes
+    assert not _fails(r)
+    _on_after(r, ha)
+    assert ha.elapsed - ha.wait_at >= max(fresh) + 120  # waited to VT's last end
+    assert any(n.startswith("ok   heating at every look") for n in r.notes), r.notes
+    assert any(n.startswith("ok   the reason activation_delay_held") for n in r.notes), r.notes
+    assert any(n.startswith("ok   Heat call on at every look") for n in r.notes), r.notes
+    _put_back(ha, vt_fields)
+
+
+@pytest.mark.parametrize("sid", ["V6", "R19"])
+async def test_the_delay_hold_runs_as_today_where_no_fresh_delay_comes(
+    j4, vt_fields: list[dict[str, Any]], monkeypatch: pytest.MonkeyPatch, sid: str
+) -> None:
+    run, _vt_boiler = j4
+    ha, r = _timed(j4, monkeypatch)
+    await run.SCENARIOS[sid](r)
+    assert r.ok, r.notes
+    _on_after(r, ha)
+    assert ha.elapsed - ha.wait_at < 240 + 60 + 10  # VT's "on" at 120 s: no wait beyond the window
+    _put_back(ha, vt_fields)
+
+
+@pytest.mark.parametrize("sid", ["V6", "R19"])
+async def test_the_delay_hold_fails_where_vts_on_comes_past_the_cap(
+    j4, vt_fields: list[dict[str, Any]], monkeypatch: pytest.MonkeyPatch, sid: str
+) -> None:
+    """W47-D2: a fresh delay every 100 s, the last ending at 820 s: VT's "on" not seen within the
+    cap of 720 s — the failure names the cap and the ends seen, and is not waited out."""
+    run, _vt_boiler = j4
+    fresh = (100.0, 200.0, 300.0, 400.0, 500.0, 600.0, 700.0)
+    ha, r = _timed(j4, monkeypatch, fresh=fresh)
+    await run.SCENARIOS[sid](r)
+    fails = _fails(r)
+    assert len(fails) == 1, r.notes
+    assert fails[0].startswith("FAIL VT's 'on' not seen within"), fails
+    seen = re.search(r"not seen within (\d+(?:\.\d+)?) s", fails[0])
+    assert seen is not None, fails
+    assert CAP <= float(seen.group(1)) <= CAP + 10, fails
+    assert re.search(r"cap 720(?:\.0)? s", fails[0]), fails
+    tail = fails[0].split("announced to end at", 1)[1]
+    for end in ("+120 s", "+220 s", "+820 s"):  # as the message gives them: from the put-back
+        assert end in tail, fails
+    assert not r.ok
+    assert ha.elapsed - ha.wait_at < 820  # not waited out to VT's late "on"
+    assert not ha._helper_on()
+    _put_back(ha, vt_fields)
+
+
+@pytest.mark.parametrize("sid", ["V6", "R19"])
+@pytest.mark.parametrize(
+    ("ahead", "number"), [(149.0, 29), (150.0, 30), (200.0, 80)], ids=["e+29", "e+30", "e+80"]
+)
+async def test_the_delay_hold_is_not_run_where_a_fresh_delay_comes_past_the_plugins_bound(
+    j4,
+    vt_fields: list[dict[str, Any]],
+    monkeypatch: pytest.MonkeyPatch,
+    sid: str,
+    ahead: float,
+    number: int,
+) -> None:
+    """W47-D3: a fresh delay announced 29 s or more after the end of the one before: the plugin's
+    hold (its end and 30 s) may have ended by its rule, so the run is not judged — NOT RUN, saying
+    why, the number of seconds positive; VT's threshold and delay put back."""
+    run, _vt_boiler = j4
+    ha, r = _timed(j4, monkeypatch, fresh=(ahead,))
+    with pytest.raises(run.NotRun, match="not judged") as stopped:
+        await run.SCENARIOS[sid](r)
+    said = re.search(r"announced (\d+) s after the end of the one before", str(stopped.value))
+    assert said, str(stopped.value)
+    assert int(said.group(1)) == number >= 29
+    assert "30 s" in str(stopped.value)  # the bound: the end and 30 s
+    assert not _fails(r), r.notes
+    _put_back(ha, vt_fields)
+
+
+@pytest.mark.parametrize("sid", ["V6", "R19"])
+async def test_a_fresh_delay_28_s_after_the_end_is_judged_not_skipped(
+    j4, vt_fields: list[dict[str, Any]], monkeypatch: pytest.MonkeyPatch, sid: str
+) -> None:
+    """The edge under the bound: at 28 s the hold goes on for certain; a plugin that then stops
+    heating fails (here the fake is the old rule, which holds nothing through VT's wait)."""
+    run, vt_boiler = j4
+    ha = DelayHA(False, start=BACK, fresh=(148.0,))
+    importlib.import_module("paths")
+    monkeypatch.setattr(
+        vt_boiler, "time", types.SimpleNamespace(time=lambda: ha.start + ha.elapsed)
+    )
+    r = _hold_run(run, ha)
+    await run.SCENARIOS[sid](r)  # no NotRun: judged
+    assert any(n.startswith("FAIL heating at every look") for n in _fails(r)), r.notes
+    _put_back(ha, vt_fields)
+
+
+@pytest.mark.parametrize("sid", ["V6", "R19"])
+async def test_a_late_fresh_delay_is_a_note_where_a_check_failed_before(
+    j4, vt_fields: list[dict[str, Any]], monkeypatch: pytest.MonkeyPatch, sid: str
+) -> None:
+    """W47-D3: "VT's helper off at once" failed (VT's helper goes off 70 s late): NOT RUN would hide
+    that failure, so the late fresh delay is a note and the verdict is FAIL."""
+    run, _vt_boiler = j4
+    ha, r = _timed(j4, monkeypatch, fresh=(200.0,), off_lag=70.0)
+    await run.SCENARIOS[sid](r)  # no NotRun raised
+    assert not r.ok
+    fails = _fails(r)
+    assert fails, r.notes
+    assert fails[0].startswith("FAIL VT's helper off at once"), r.notes
+    notes = [n for n in r.notes if "fresh delay was announced" in n]
+    assert len(notes) == 1, r.notes
+    assert not notes[0].startswith("FAIL")
+    assert "not judged" in notes[0]
+    _put_back(ha, vt_fields)
+
+
+@pytest.mark.parametrize("sid", ["V6", "R19"])
+async def test_a_late_fresh_delay_and_vts_on_missed_together_fail_and_the_late_one_is_a_note(
+    j4, vt_fields: list[dict[str, Any]], monkeypatch: pytest.MonkeyPatch, sid: str
+) -> None:
+    """W47-D3: the wait's check fails first (VT's "on" at 820 s, past the cap), so the run is
+    not "ok" and the late fresh delay (the second announced 29 s after the first's end) is a
+    note."""
+    run, _vt_boiler = j4
+    fresh = (149.0, 260.0, 370.0, 480.0, 590.0, 700.0)
+    ha, r = _timed(j4, monkeypatch, fresh=fresh)
+    await run.SCENARIOS[sid](r)  # no NotRun raised
+    assert not r.ok
+    assert any(n.startswith("FAIL VT's 'on' not seen within") for n in r.notes), r.notes
+    notes = [n for n in r.notes if "fresh delay was announced" in n]
+    assert len(notes) == 1, r.notes
+    assert not notes[0].startswith("FAIL")
+    assert "29 s after the end" in notes[0]
+    _put_back(ha, vt_fields)
+
+
+@pytest.mark.parametrize("sid", ["V6", "R19"])
+@pytest.mark.parametrize("shown", ["missing", "x", "empty", "naive", "number"])
+async def test_without_a_readable_moment_the_delay_hold_passes_as_today(
+    j4, vt_fields: list[dict[str, Any]], monkeypatch: pytest.MonkeyPatch, sid: str, shown: str
+) -> None:
+    """Negative: ``activation_at`` missing (an older plugin), text that is no moment, an ISO
+    string with no time zone, a bare number: VT's "on" inside today's window — a pass, as today."""
+    run, _vt_boiler = j4
+    ha, r = _timed(j4, monkeypatch, shown=shown)
+    await run.SCENARIOS[sid](r)
+    assert r.ok, r.notes
+    _on_after(r, ha)
+    _put_back(ha, vt_fields)
+
+
+@pytest.mark.parametrize("sid", ["V6", "R19"])
+@pytest.mark.parametrize("shown", ["missing", "x", "empty", "naive", "number"])
+async def test_without_a_readable_moment_a_later_on_fails_as_today(
+    j4, vt_fields: list[dict[str, Any]], monkeypatch: pytest.MonkeyPatch, sid: str, shown: str
+) -> None:
+    """Negative: no moment, no longer wait — VT's "on" at 260 s fails the window of 240 s."""
+    run, _vt_boiler = j4
+    ha, r = _timed(j4, monkeypatch, shown=shown, fresh=(140.0,))
+    await run.SCENARIOS[sid](r)  # no NotRun: no moment, no late fresh delay
+    fails = _fails(r)
+    assert len(fails) == 1, r.notes
+    assert fails[0].startswith("FAIL VT's 'on' not seen within"), fails
+    seen = re.search(r"not seen within (\d+(?:\.\d+)?) s", fails[0])
+    assert seen is not None, fails
+    assert 240 <= float(seen.group(1)) <= 250, fails
+    _put_back(ha, vt_fields)
+
+
+@pytest.mark.parametrize("sid", ["V6", "R19"])
+async def test_a_fresh_end_first_seen_at_the_look_that_crosses_todays_window_extends_the_wait(
+    j4, vt_fields: list[dict[str, Any]], monkeypatch: pytest.MonkeyPatch, sid: str
+) -> None:
+    """The fresh delay (announced 20 s after the first's end, ending at 260 s) is shown only from
+    240 s — the look that crosses today's window sees it first, and the wait goes on to its end and
+    120 s, where it would have ended at 240 s."""
+    run, _vt_boiler = j4
+    ha, r = _timed(j4, monkeypatch, fresh=(140.0,), hidden_until=240.0)
+    await run.SCENARIOS[sid](r)
+    assert r.ok, r.notes
+    _on_after(r, ha)
+    assert ha.elapsed - ha.wait_at >= 260
+    _put_back(ha, vt_fields)
+
+
+@pytest.mark.parametrize("sid", ["V6", "R19"])
+async def test_vts_on_at_the_look_that_crosses_todays_window_ends_the_wait_there(
+    j4, vt_fields: list[dict[str, Any]], monkeypatch: pytest.MonkeyPatch, sid: str
+) -> None:
+    """VT's "on" at 240 s, at the look that crosses today's window (its fresh end, announced at
+    120 s, is shown from 240 s): the wait ends there with VT's "on" seen — a pass, not a failure
+    of the wait."""
+    run, _vt_boiler = j4
+    ha, r = _timed(j4, monkeypatch, fresh=(120.0,), hidden_until=240.0)
+    await run.SCENARIOS[sid](r)
+    assert r.ok, r.notes
+    _on_after(r, ha)
+    _put_back(ha, vt_fields)
 
 
 # --- L40: L1's long-burn cause against the rooms it names ---------------------------------------
@@ -1946,3 +2465,589 @@ async def test_the_journal_read_returns_a_list_whatever_the_answer_holds(j4) -> 
     result = await _journal(run, JournalHA({"entries": entries}))
     assert isinstance(result, list)
     assert result == list(entries)
+
+
+# --- W46: Boiler now's three states — what the page's words and the Overview read ---------------
+#
+# ``now_problems`` (``page_checks.py``) judges one look at the plugin's entities by its phase:
+# ``calls`` (VT calls, rooms call), ``held`` (VT's "off", held by the plugin) and ``none`` (nothing
+# calls). ``now_verdict`` (``vt_boiler.py``) judges V11's looks over time. Both are pure.
+
+THREE_ROOMS = ["climate.zone_a", "climate.zone_b", "climate.zone_c"]
+
+
+def _page_checks(j4) -> Any:
+    """``page_checks``, loaded while the fixture has the runner's folder on the path."""
+    return importlib.import_module("page_checks")
+
+
+def _reading(phase: str, **changes: Any) -> dict[str, Any]:
+    """What the plugin shows in ``phase`` when all is well, with ``changes`` over it."""
+    shown: dict[str, Any] = {
+        "calls": {
+            "helper": "on",
+            "state": "heating",
+            "reasons": ["outdoor_sensor", "demand"],
+            "unknown_zones": [],
+            "call_reason": None,  # while the boiler is called: ``BoilerCall(True, None)``
+            "called": "on",
+            "count": "3",
+            "calling_zones": list(THREE_ROOMS),
+            "calling_circuits": ["circuit_a"],
+        },
+        "held": {
+            "helper": "off",
+            "state": "heating",
+            "reasons": ["outdoor_sensor", "vt_off_held"],
+            "unknown_zones": [],
+            "call_reason": None,
+            "called": "on",
+            "count": "0",
+            "calling_zones": [],
+            "calling_circuits": [],
+        },
+        "none": {
+            "helper": "off",
+            "state": "idle",
+            "reasons": ["outdoor_sensor", "no_demand"],
+            "unknown_zones": [],
+            "call_reason": "no_demand",
+            "called": "off",
+            "count": "0",
+            "calling_zones": [],
+            "calling_circuits": [],
+        },
+    }[phase]
+    return {**shown, **changes}
+
+
+@pytest.mark.parametrize("phase", ["calls", "held", "none"])
+def test_now_problems_passes_the_right_readings(j4, phase: str) -> None:
+    assert _page_checks(j4).now_problems(phase, _reading(phase)) == []
+
+
+@pytest.mark.parametrize(
+    ("phase", "changes"),
+    [
+        ("calls", {"count": 3}),
+        ("calls", {"count": 3.0}),
+        ("calls", {"count": "1"}),
+        ("calls", {"reasons": ["demand"]}),
+        ("held", {"count": 0}),
+        ("held", {"count": 0.0}),
+        ("held", {"reasons": ["vt_off_held"]}),
+        ("none", {"count": 0}),
+        ("none", {"reasons": ["no_demand"]}),
+    ],
+)
+def test_now_problems_takes_a_number_as_the_plugin_or_home_assistant_gives_it(
+    j4, phase: str, changes: dict[str, Any]
+) -> None:
+    """A number's state may be a string; a whole number may come as an int or a float."""
+    assert _page_checks(j4).now_problems(phase, _reading(phase, **changes)) == []
+
+
+@pytest.mark.parametrize("phase", ["calls", "held", "none"])
+def test_now_problems_ignores_readings_it_does_not_judge(j4, phase: str) -> None:
+    shown = _reading(phase, something_else="x", flame="on")
+    assert _page_checks(j4).now_problems(phase, shown) == []
+
+
+@pytest.mark.parametrize("phase", ["calls", "held", "none"])
+def test_now_problems_does_not_change_what_it_is_given(j4, phase: str) -> None:
+    shown = _reading(phase)
+    kept = {k: list(v) if isinstance(v, list) else v for k, v in shown.items()}
+    _page_checks(j4).now_problems(phase, shown)
+    assert shown == kept
+
+
+@pytest.mark.parametrize(
+    ("phase", "changes", "word"),
+    [
+        # VT's helper
+        ("calls", {"helper": "off"}, None),
+        ("calls", {"helper": "unavailable"}, None),
+        ("calls", {"helper": "unknown"}, None),
+        ("calls", {"helper": None}, None),
+        ("held", {"helper": "on"}, None),
+        ("held", {"helper": "unavailable"}, None),
+        ("held", {"helper": "unknown"}, None),
+        ("held", {"helper": None}, None),
+        ("none", {"helper": "on"}, None),
+        ("none", {"helper": "unavailable"}, None),
+        ("none", {"helper": None}, None),
+        # Control state
+        ("calls", {"state": "idle"}, None),
+        ("calls", {"state": "unavailable"}, None),
+        ("calls", {"state": None}, None),
+        ("held", {"state": "idle"}, None),
+        ("held", {"state": "unknown"}, None),
+        ("none", {"state": "heating"}, None),
+        ("none", {"state": "unavailable"}, None),
+        # the reasons: the fault J4 saw, and each reason in the wrong phase
+        ("held", {"reasons": ["outdoor_sensor", "demand"]}, "demand"),
+        ("held", {"reasons": ["outdoor_sensor", "vt_off_held", "demand"]}, "demand"),
+        ("held", {"reasons": ["outdoor_sensor"]}, "vt_off_held"),
+        ("held", {"reasons": []}, "vt_off_held"),
+        ("held", {"reasons": ["vt_off_held", "activation_delay_held"]}, "activation_delay_held"),
+        ("calls", {"reasons": ["outdoor_sensor", "demand", "vt_off_held"]}, "vt_off_held"),
+        ("calls", {"reasons": ["outdoor_sensor"]}, "demand"),
+        ("calls", {"reasons": []}, "demand"),
+        ("none", {"reasons": ["outdoor_sensor", "no_demand", "vt_off_held"]}, "vt_off_held"),
+        ("none", {"reasons": ["outdoor_sensor", "no_demand", "demand"]}, "demand"),
+        ("none", {"reasons": ["outdoor_sensor"]}, "no_demand"),
+        ("none", {"reasons": []}, "no_demand"),
+        # the reasons not a list (a string holding the word is not a list holding it)
+        ("held", {"reasons": "vt_off_held"}, None),
+        ("held", {"reasons": None}, None),
+        ("held", {"reasons": 1}, None),
+        ("held", {"reasons": {"vt_off_held": True}}, None),
+        ("calls", {"reasons": "demand"}, None),
+        ("calls", {"reasons": None}, None),
+        ("none", {"reasons": "no_demand"}, None),
+        ("none", {"reasons": None}, None),
+        # the Heat call
+        ("calls", {"called": "off"}, None),
+        ("calls", {"called": "unavailable"}, None),
+        ("calls", {"called": None}, None),
+        ("held", {"called": "off"}, None),
+        ("held", {"called": "unavailable"}, None),
+        ("held", {"called": "unknown"}, None),
+        ("held", {"called": None}, None),
+        ("none", {"called": "on"}, None),
+        ("none", {"called": "unavailable"}, None),
+        ("none", {"called": None}, None),
+        ("none", {"call_reason": "demand"}, None),
+        ("none", {"call_reason": "vt_off_held"}, None),
+        ("none", {"call_reason": None}, None),
+        ("none", {"call_reason": "unavailable"}, None),
+        # Calling for heat: its number
+        ("calls", {"count": "0"}, None),
+        ("calls", {"count": 0}, None),
+        ("calls", {"count": "-1"}, None),
+        ("calls", {"count": "unavailable"}, None),
+        ("calls", {"count": "unknown"}, None),
+        ("calls", {"count": None}, None),
+        ("calls", {"count": "three"}, None),
+        ("calls", {"count": ""}, None),
+        ("calls", {"count": True}, None),
+        ("calls", {"count": float("nan")}, None),
+        ("calls", {"count": float("inf")}, None),
+        ("calls", {"count": "nan"}, None),
+        ("calls", {"count": "inf"}, None),
+        ("calls", {"count": [3]}, None),
+        ("held", {"count": "1"}, None),
+        ("held", {"count": 3}, None),
+        ("held", {"count": "unavailable"}, None),
+        ("held", {"count": "unknown"}, None),
+        ("held", {"count": None}, None),
+        ("held", {"count": "none"}, None),
+        ("held", {"count": False}, None),
+        ("held", {"count": True}, None),
+        ("held", {"count": float("nan")}, None),
+        ("held", {"count": "nan"}, None),
+        ("held", {"count": -0.5}, None),
+        ("held", {"count": [0]}, None),
+        ("none", {"count": "2"}, None),
+        ("none", {"count": "unavailable"}, None),
+        ("none", {"count": "unknown"}, None),
+        ("none", {"count": None}, None),
+        ("none", {"count": "x"}, None),
+        ("none", {"count": False}, None),
+        ("none", {"count": float("nan")}, None),
+        # the lists of Calling for heat: rooms calling, circuits asking, rooms unknown
+        ("held", {"calling_zones": ["climate.zone_a"]}, None),
+        ("held", {"calling_zones": None}, None),
+        ("held", {"calling_zones": "none"}, None),
+        ("held", {"calling_zones": 0}, None),
+        ("held", {"calling_circuits": ["circuit_a"]}, None),
+        ("held", {"calling_circuits": None}, None),
+        ("held", {"calling_circuits": {}}, None),
+        ("held", {"unknown_zones": ["climate.zone_a"]}, None),
+        ("held", {"unknown_zones": None}, None),
+        ("held", {"unknown_zones": "climate.zone_a"}, None),
+        ("none", {"calling_zones": ["climate.zone_a"]}, None),
+        ("none", {"calling_zones": None}, None),
+        ("none", {"calling_zones": ""}, None),
+        ("none", {"calling_circuits": ["circuit_a"]}, None),
+        ("none", {"calling_circuits": None}, None),
+        ("none", {"unknown_zones": ["climate.zone_a"]}, None),
+        ("none", {"unknown_zones": None}, None),
+        ("none", {"unknown_zones": 0}, None),
+    ],
+)
+def test_now_problems_names_each_wrong_reading(
+    j4, phase: str, changes: dict[str, Any], word: str | None
+) -> None:
+    problems = _page_checks(j4).now_problems(phase, _reading(phase, **changes))
+    assert problems, (phase, changes)
+    assert all(isinstance(p, str) and p for p in problems), problems
+    if word is not None:
+        assert any(word in p for p in problems), (word, problems)
+
+
+@pytest.mark.parametrize(
+    ("phase", "key"),
+    [
+        *[("calls", k) for k in ("helper", "state", "reasons", "called", "count")],
+        *[
+            ("held", k)
+            for k in (
+                "helper",
+                "state",
+                "reasons",
+                "called",
+                "count",
+                "calling_zones",
+                "calling_circuits",
+                "unknown_zones",
+            )
+        ],
+        *[
+            ("none", k)
+            for k in (
+                "helper",
+                "state",
+                "reasons",
+                "call_reason",
+                "called",
+                "count",
+                "calling_zones",
+                "calling_circuits",
+                "unknown_zones",
+            )
+        ],
+    ],
+)
+def test_now_problems_names_a_reading_that_is_missing(j4, phase: str, key: str) -> None:
+    shown = _reading(phase)
+    del shown[key]
+    assert _page_checks(j4).now_problems(phase, shown), key
+
+
+@pytest.mark.parametrize("phase", ["calls", "held", "none"])
+def test_now_problems_of_nothing_read_names_problems_and_does_not_crash(j4, phase: str) -> None:
+    assert _page_checks(j4).now_problems(phase, {})
+
+
+@pytest.mark.parametrize("phase", ["calls", "held", "none"])
+def test_now_problems_of_every_reading_unavailable_names_problems(j4, phase: str) -> None:
+    shown = dict.fromkeys(_reading(phase), "unavailable")
+    assert _page_checks(j4).now_problems(phase, shown)
+
+
+@pytest.mark.parametrize("phase", ["held", "none"])
+def test_now_problems_does_not_take_the_other_phases_reading(j4, phase: str) -> None:
+    """Contradictory: the calling reading is wrong in the other two phases, and each of those
+    wrong in the calling one."""
+    checks = _page_checks(j4)
+    assert checks.now_problems(phase, _reading("calls"))
+    assert checks.now_problems("calls", _reading(phase))
+    other = "none" if phase == "held" else "held"
+    assert checks.now_problems(other, _reading(phase))
+
+
+@pytest.mark.parametrize("phase", ["", "call", "CALLS", "hold", "idle", "later", None, 1])
+def test_now_problems_refuses_a_phase_it_does_not_know(j4, phase: Any) -> None:
+    with pytest.raises(ValueError, match="no such phase"):
+        _page_checks(j4).now_problems(phase, _reading("calls"))
+
+
+# --- ``now_verdict``: V11's looks over time ----------------------------------------------------
+
+
+def _now_verdict(j4) -> Any:
+    _run, vt_boiler = j4
+    return vt_boiler.now_verdict
+
+
+def _look(j4, at: float, shown: dict[str, Any], flows: bool | None = True) -> Any:
+    _run, vt_boiler = j4
+    return vt_boiler.NowLook(at=at, shown=shown, flows=flows)
+
+
+def _timeline(
+    j4,
+    hold_flows: bool | None = True,
+    flows_at: dict[int, bool | None] | None = None,
+    **per_look: Any,
+) -> list[Any]:
+    """The good run: VT calls (0 s and 5 s), VT's helper off from 10 s with the hold from then on
+    (the first looks of it as the step before may have run), the hold to 120 s, idle from 125 s.
+    ``per_look``: ``at_<seconds>=<changes to the reading at that look>``; ``flows_at``: whether
+    heat flows at a look of the hold, by its second, over ``hold_flows``."""
+
+    def reading(at: int, phase: str) -> dict[str, Any]:
+        return _reading(phase, **per_look.get(f"at_{at}", {}))
+
+    looks = [
+        _look(j4, 0.0, reading(0, "calls")),
+        _look(j4, 5.0, reading(5, "calls")),
+    ]
+    for at in range(10, 125, 5):
+        flows = (flows_at or {}).get(at, hold_flows)
+        looks.append(_look(j4, float(at), reading(at, "held"), flows))
+    looks.append(_look(j4, 125.0, reading(125, "none"), False))
+    looks.append(_look(j4, 130.0, reading(130, "none"), False))
+    return looks
+
+
+def _with(looks: list[Any], *more: Any) -> list[Any]:
+    """The looks with ``more`` among them, in the order of the runner's clock."""
+    return sorted([*looks, *more], key=lambda look: look.at)
+
+
+def test_now_verdict_passes_the_good_run(j4) -> None:
+    assert _now_verdict(j4)(_timeline(j4)) == []
+
+
+def test_now_verdict_of_no_looks_is_not_run(j4) -> None:
+    run, _vt_boiler = j4
+    with pytest.raises(run.NotRun):
+        _now_verdict(j4)([])
+
+
+def test_now_verdict_names_a_look_of_the_hold_that_says_demand(j4) -> None:
+    looks = _timeline(j4, at_60={"reasons": ["outdoor_sensor", "demand"]})
+    problems = _now_verdict(j4)(looks)
+    assert problems
+    assert any("demand" in p for p in problems), problems
+
+
+def test_now_verdict_names_a_look_of_the_hold_without_vt_off_held(j4) -> None:
+    looks = _timeline(j4, at_60={"reasons": ["outdoor_sensor"]})
+    problems = _now_verdict(j4)(looks)
+    assert problems
+    assert any("vt_off_held" in p for p in problems), problems
+
+
+def test_now_verdict_names_vt_off_held_while_vt_s_helper_is_on(j4) -> None:
+    """The hold's reason with VT calling: two readings contradict each other."""
+    wrong = _look(j4, 7.0, _reading("calls", reasons=["outdoor_sensor", "demand", "vt_off_held"]))
+    problems = _now_verdict(j4)(_with(_timeline(j4), wrong))
+    assert any("vt_off_held" in p for p in problems), problems
+
+
+def test_now_verdict_judges_the_first_run_of_looks_at_once(j4) -> None:
+    """A look of the helper's first state is judged however soon it comes after the first."""
+    wrong = _look(j4, 1.0, _reading("calls", reasons=["outdoor_sensor", "demand", "vt_off_held"]))
+    assert _now_verdict(j4)(_with(_timeline(j4), wrong))
+
+
+def _after_a_blip(j4, *on_at: float) -> list[Any]:
+    """The hold to 45 s, then VT's helper back on at each time of ``on_at`` with the hold's reason
+    still shown (the step after the change not yet run), then the helper off and idle at 70, 75 and
+    85 s (85 s: 15 s after its change)."""
+    hold = [look for look in _timeline(j4) if look.at < 45.0]
+    wrong = [
+        _look(j4, at, _reading("calls", reasons=["outdoor_sensor", "vt_off_held"])) for at in on_at
+    ]
+    idle = [_look(j4, at, _reading("none"), False) for at in (70.0, 75.0, 85.0)]
+    return [*hold, *wrong, *idle]
+
+
+def test_now_verdict_does_not_judge_a_return_to_the_first_state_within_the_settle_time(j4) -> None:
+    """Every change of VT's helper the looks saw starts a fresh ``SETTLE_S`` — a return to the
+    first look's state included: the helper back on with ``vt_off_held`` still shown, within 15 s
+    of the return, is not judged."""
+    assert _now_verdict(j4)(_after_a_blip(j4, 47.0, 52.0, 57.0)) == []
+
+
+def test_now_verdict_judges_a_return_to_the_first_state_at_the_settle_time(j4) -> None:
+    """At 15 s after the return (47 s) the helper on with ``vt_off_held`` is judged: wrong."""
+    problems = _now_verdict(j4)(_after_a_blip(j4, 47.0, 52.0, 57.0, 62.0))
+    assert any("vt_off_held" in p and "helper" in p for p in problems), problems
+    just_before = _now_verdict(j4)(_after_a_blip(j4, 47.0, 52.0, 61.9))
+    assert just_before == []
+
+
+def test_now_verdict_judges_a_return_to_the_first_state_that_shows_the_calling_reading(j4) -> None:
+    """The helper back on, the step after the change run: the calling reading is right."""
+    hold = [look for look in _timeline(j4) if look.at < 45.0]
+    back = [_look(j4, at, _reading("calls")) for at in (47.0, 52.0, 62.0)]
+    idle = [_look(j4, at, _reading("none"), False) for at in (70.0, 75.0, 85.0)]
+    assert _now_verdict(j4)([*hold, *back, *idle]) == []
+
+
+@pytest.mark.parametrize("at", [60, 130])
+@pytest.mark.parametrize(
+    ("reasons", "word"),
+    [
+        (["outdoor_sensor", "no_demand", "vt_off_held"], "vt_off_held"),
+        (["outdoor_sensor", "no_demand", "demand"], "demand"),
+        (["outdoor_sensor", "vt_off_held"], "vt_off_held"),
+        (["outdoor_sensor", "demand"], "demand"),
+    ],
+)
+def test_now_verdict_names_an_idle_look_that_holds_the_reason(
+    j4, at: int, reasons: list[str], word: str
+) -> None:
+    """An idle look with ``vt_off_held`` or ``demand``: wrong — the hold is over there."""
+    looks = _timeline(j4, **{f"at_{at}": {"reasons": reasons, "state": "idle", "called": "off"}})
+    problems = _now_verdict(j4)(looks)
+    assert any(word in p for p in problems), problems
+
+
+def test_now_verdict_does_not_judge_a_look_before_the_step_after_the_change_ran(j4) -> None:
+    """Within 15 s of VT's helper changing, as the looks saw it: ``demand`` there still passes."""
+    stale = {"reasons": ["outdoor_sensor", "demand"], "call_reason": "demand"}
+    looks = _timeline(j4, at_10=stale, at_15=stale, at_20=stale)
+    assert _now_verdict(j4)(looks) == []
+
+
+def test_now_verdict_judges_a_look_at_exactly_the_settle_time(j4) -> None:
+    """The look 15 s after the first look of the run (10 s) is judged: ``demand`` there fails; a
+    look just before it (the same look at 24.9 s) is not."""
+    _run, vt_boiler = j4
+    assert vt_boiler.SETTLE_S == 15.0
+    stale = {"reasons": ["outdoor_sensor", "demand"], "call_reason": "demand"}
+    assert _now_verdict(j4)(_timeline(j4, at_20=stale)) == []
+    assert _now_verdict(j4)(_timeline(j4, at_25=stale))
+    just_before = _look(j4, 24.9, _reading("held", reasons=["outdoor_sensor", "demand"]))
+    assert _now_verdict(j4)(_with(_timeline(j4), just_before)) == []
+    at_it = _look(j4, 25.0, _reading("held", reasons=["outdoor_sensor", "demand"]))
+    assert _now_verdict(j4)(_with(_timeline(j4), at_it))
+
+
+def test_now_verdict_counts_the_run_from_the_first_look_with_that_state(j4) -> None:
+    """The settle time runs from the first look of the helper's present state, not from the look
+    before it: looks every 5 s do not keep moving it."""
+    stale = {"reasons": ["outdoor_sensor", "demand"]}
+    assert _now_verdict(j4)(_timeline(j4, at_30=stale))
+
+
+def test_now_verdict_is_not_run_where_no_look_of_the_hold_had_heat_flowing(j4) -> None:
+    """VT's helper went off but heat never flowed in a hold look: nothing to judge — a result of
+    its own, not a pass."""
+    run, _vt_boiler = j4
+    with pytest.raises(run.NotRun):
+        _now_verdict(j4)(_timeline(j4, hold_flows=False))
+
+
+def test_now_verdict_is_not_run_where_only_an_unsettled_look_had_heat_flowing(j4) -> None:
+    """Heat flowed only in the first 15 s of the hold, which are not judged: nothing to judge."""
+    run, _vt_boiler = j4
+    looks = _timeline(j4, hold_flows=False, flows_at={10: True, 15: True, 20: True})
+    with pytest.raises(run.NotRun):
+        _now_verdict(j4)(looks)
+
+
+def test_now_verdict_is_not_run_where_heat_flowed_only_in_a_look_that_was_judged(j4) -> None:
+    """The look at 60 s alone had heat flowing, and passes: no NotRun, nothing wrong."""
+    looks = _timeline(j4, hold_flows=False, flows_at={60: True})
+    assert _now_verdict(j4)(looks) == []
+
+
+def test_now_verdict_gives_the_problems_before_not_run_where_something_is_wrong(j4) -> None:
+    """No hold look with heat flowing, one hold look says ``demand``: the problem, not NotRun."""
+    looks = _timeline(j4, hold_flows=False, at_60={"reasons": ["outdoor_sensor", "demand"]})
+    problems = _now_verdict(j4)(looks)
+    assert any("demand" in p for p in problems), problems
+
+
+def test_now_verdict_counts_unknown_flow_as_flowing(j4) -> None:
+    """The flame not shown: ``None`` is not ``False``."""
+    assert _now_verdict(j4)(_timeline(j4, hold_flows=None)) == []
+
+
+def test_now_verdict_needs_one_hold_look_that_passes_in_full(j4) -> None:
+    """Calling for heat above 0 in every hold look but one: one passing look is enough."""
+    wrong = {"count": "1", "calling_zones": ["climate.zone_a"], "calling_circuits": ["c"]}
+    changes = {f"at_{at}": wrong for at in range(10, 125, 5) if at != 60}
+    assert _now_verdict(j4)(_timeline(j4, **changes)) == []
+
+
+def test_now_verdict_names_the_last_look_where_no_hold_look_passes_in_full(j4) -> None:
+    checks = _page_checks(j4)
+    changes = {}
+    for at in range(10, 125, 5):
+        changes[f"at_{at}"] = {"count": str(at), "calling_zones": [f"climate.at_{at}"]}
+    looks = _timeline(j4, **changes)
+    problems = _now_verdict(j4)(looks)
+    assert problems
+    last = looks[-3]  # the last look of the hold, 120 s
+    earlier = looks[5]  # a judged look of the hold, 25 s, with other values
+    assert (last.at, earlier.at) == (120.0, 25.0)
+    wanted = checks.now_problems("held", last.shown)
+    assert wanted
+    assert all(any(w in p for p in problems) for w in wanted), (wanted, problems)
+    only_the_earlier = [
+        p for p in checks.now_problems("held", earlier.shown) if p not in set(wanted)
+    ]
+    assert not any(e in p for e in only_the_earlier for p in problems), problems
+
+
+def test_now_verdict_does_not_count_a_look_with_no_heat_flowing_for_the_hold_check(j4) -> None:
+    """The hold's passing look is one with heat flowing; a good-looking one without it does not
+    stand for it."""
+    wrong = {"count": "1", "calling_zones": ["climate.zone_a"], "calling_circuits": ["c"]}
+    changes = {f"at_{at}": wrong for at in range(10, 125, 5) if at != 60}
+    assert _now_verdict(j4)(_timeline(j4, flows_at={60: False}, **changes))
+
+
+def test_now_verdict_names_a_last_look_that_is_not_idle(j4) -> None:
+    looks = _timeline(j4, at_130={"state": "heating", "called": "on"})
+    assert _now_verdict(j4)(looks)
+
+
+def test_now_verdict_names_a_last_look_that_does_not_pass_none(j4) -> None:
+    for changes in (
+        {"called": "on"},
+        {"count": "2"},
+        {"call_reason": "demand"},
+        {"calling_zones": ["climate.zone_a"]},
+        {"unknown_zones": ["climate.zone_a"]},
+        {"helper": "on"},
+    ):
+        looks = _timeline(j4, at_130=changes)
+        assert _now_verdict(j4)(looks), changes
+
+
+def test_now_verdict_names_a_last_look_that_was_not_settled(j4) -> None:
+    """The last look within 15 s of VT's helper changing: not judged, which is a fault of its own
+    — the run ended too soon after the hold to show it over."""
+    hold = [look for look in _timeline(j4) if look.at < 115.0]
+    blip = _look(j4, 115.0, _reading("calls"))  # VT calls again for a look: the first state
+    over = [_look(j4, at, _reading("none"), False) for at in (120.0, 125.0)]
+    assert _now_verdict(j4)(
+        [*hold, blip, *over]
+    )  # idle and right, but 5 s after the helper's change
+    later = _look(j4, 135.0, _reading("none"), False)
+    assert _now_verdict(j4)([*hold, blip, *over, later]) == []
+
+
+def test_now_verdict_names_a_first_look_that_does_not_pass_calls(j4) -> None:
+    for changes in (
+        {"count": "0"},
+        {"state": "idle"},
+        {"called": "off"},
+        {"reasons": ["outdoor_sensor", "vt_off_held"]},
+        {"helper": "off"},
+    ):
+        looks = _timeline(j4, at_0=changes)
+        assert _now_verdict(j4)(looks), changes
+
+
+def test_now_verdict_leaves_a_look_through_vt_s_delay_to_the_hold_of_its_own(j4) -> None:
+    """A look through VT's wait (``activation_delay_held``, no ``vt_off_held``) is not a look of
+    the hold, so it is not faulted for lacking ``vt_off_held``."""
+    through = {"reasons": ["outdoor_sensor", "activation_delay_held"]}
+    assert _now_verdict(j4)(_timeline(j4, at_60=through)) == []
+
+
+def test_now_verdict_does_not_change_the_looks_it_is_given(j4) -> None:
+    looks = _timeline(j4)
+    before = [(look.at, dict(look.shown), look.flows) for look in looks]
+    _now_verdict(j4)(looks)
+    assert [(look.at, dict(look.shown), look.flows) for look in looks] == before
+
+
+def test_now_verdict_of_one_look_names_it_and_does_not_crash(j4) -> None:
+    """A run of one look cannot have shown the hold: never a pass."""
+    run, _vt_boiler = j4
+    looks = [_look(j4, 0.0, _reading("calls"))]
+    try:
+        problems = _now_verdict(j4)(looks)
+    except run.NotRun:
+        return
+    assert problems

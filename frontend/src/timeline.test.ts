@@ -60,6 +60,99 @@ describe("the entities followed", () => {
   });
 });
 
+// W38-D2 (Home Assistant refuses the whole read for one wrong id, `invalid_entity_ids`): every id
+// the overview asks the recorder for is a string with content other than blanks.
+describe("the entities followed, with an id that is not picked (W38-D2)", () => {
+  const NOT_PICKED: [string, unknown][] = [
+    ["an empty string", ""],
+    ["blanks", "   "],
+    ["a tab", "\t"],
+    ["null", null],
+    ["undefined", undefined],
+    ["a number", 5],
+    ["zero", 0],
+    ["true", true],
+    ["an object", {}],
+    ["a list", []],
+  ];
+  const GOOD = {
+    ...INSTALLATION,
+    signals: { flame: "binary_sensor.flame", flow: "sensor.flow", modulation: "sensor.modulation" },
+    entities: {
+      control_state: "sensor.state", control_setpoint: "sensor.setpoint", demand_count: "sensor.demand",
+      boiler_called: "binary_sensor.called", control: "switch.control",
+    },
+    weather: "weather.home",
+    heat_demand: "input_boolean.vt_boiler",
+    hot_water_controls: { dhw_setpoint_control: "number.dhw", dhw_enable_control: "switch.dhw" },
+  } as unknown as Installation;
+  const GOOD_IDS = watchedEntities(GOOD);
+
+  /** `GOOD` with `id` put at one place, as a broken or older answer of the plugin might. */
+  const WHERE: [string, (id: unknown) => Installation][] = [
+    ["a signal", (id) => ({ ...GOOD, signals: { ...GOOD.signals, flow: id } }) as unknown as Installation],
+    ["the modulation signal", (id) => ({ ...GOOD, signals: { ...GOOD.signals, modulation: id } }) as unknown as Installation],
+    ["a plugin's own entity", (id) => ({ ...GOOD, entities: { ...GOOD.entities, control_state: id } }) as unknown as Installation],
+    ["the weather", (id) => ({ ...GOOD, weather: id }) as unknown as Installation],
+    ["the heat demand", (id) => ({ ...GOOD, heat_demand: id }) as unknown as Installation],
+    ["a hot-water setpoint control", (id) => ({ ...GOOD, hot_water_controls: { ...GOOD.hot_water_controls, dhw_setpoint_control: id } }) as unknown as Installation],
+    ["a hot-water on/off control", (id) => ({ ...GOOD, hot_water_controls: { ...GOOD.hot_water_controls, dhw_enable_control: id } }) as unknown as Installation],
+  ];
+
+  it("hold every good id once, as before", () => {
+    expect(GOOD_IDS).toEqual(expect.arrayContaining([
+      "binary_sensor.flame", "sensor.flow", "sensor.modulation", "sensor.state", "sensor.setpoint", "sensor.demand",
+      "binary_sensor.called", "switch.control", "weather.home", "input_boolean.vt_boiler", "number.dhw", "switch.dhw",
+    ]));
+    expect(new Set(GOOD_IDS).size).toBe(GOOD_IDS.length);
+  });
+
+  for (const [place, put] of WHERE) {
+    it(`leave out ${place} that is blank or no text, and keep the good ids beside it`, () => {
+      for (const [name, bad] of NOT_PICKED) {
+        const watched = watchedEntities(put(bad));
+        expect(watched.every((id) => typeof id === "string" && id.trim().length > 0), `${place}: ${name}`).toBe(true);
+        // Only what was put there goes: every other id of the good installation stays, each once.
+        const expected = watchedEntities(put(null));
+        expect(watched, `${place}: ${name}`).toEqual(expected);
+        expect(new Set(watched).size).toBe(watched.length);
+        expect(watched.length, `${place}: ${name}`).toBe(GOOD_IDS.length - 1);
+        for (const id of watched) expect(GOOD_IDS).toContain(id);
+      }
+    });
+  }
+
+  it("leave out every kind at once and keep what is picked, each once", () => {
+    const broken = {
+      ...GOOD,
+      signals: { flame: "binary_sensor.flame", flow: "   ", return: 5, pressure: {}, modulation: null },
+      entities: { control_state: "", control_setpoint: "\t", control: "switch.control", boiler_called: [] },
+      weather: "   ",
+      heat_demand: 0,
+      hot_water_controls: { dhw_setpoint_control: "", dhw_enable_control: {} },
+    } as unknown as Installation;
+    expect(watchedEntities(broken)).toEqual(["binary_sensor.flame", "switch.control"]);
+  });
+
+  it("leave out a mixing circuit's id that is blank, whitespace or no text, and keep the good one", () => {
+    const circuit = (id: unknown) => ({
+      id: "m", name: "m", control: "mixing_valve", fixed_temperature: null, max_flow: null, needed: null, own_water: true,
+      mixing_sensor: id, mixing_setpoint: "sensor.mix_setpoint", supply_sensor: id, return_sensor: "sensor.mix_return",
+      zones: [{ entity_id: "climate.a", emitter: "underfloor" }],
+    });
+    for (const [name, bad] of NOT_PICKED) {
+      const watched = watchedEntities({ ...GOOD, circuits: [circuit(bad)] } as unknown as Installation);
+      expect(watched, name).toEqual(expect.arrayContaining(["sensor.mix_setpoint", "sensor.mix_return"]));
+      expect(watched.every((id) => typeof id === "string" && id.trim().length > 0), name).toBe(true);
+    }
+  });
+
+  it("hold no id for a hot-water control that an older answer leaves out, and none for signals that are an empty mapping", () => {
+    expect(watchedEntities({ ...GOOD, hot_water_controls: undefined } as unknown as Installation)).not.toContain("number.dhw");
+    expect(watchedEntities({ ...GOOD, signals: {} })).not.toContain("sensor.flow");
+  });
+});
+
 describe("the hot water over the day (I14.20)", () => {
   const history = {
     "sensor.tank": [{ t: 0, state: "50.5", attributes: {} }],

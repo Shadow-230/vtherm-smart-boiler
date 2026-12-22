@@ -1,4 +1,4 @@
-"""The boiler's data for AI assistants (``docs/en/development/plans/plan-mcp.md``, M1, M2).
+"""The boiler's data for AI assistants (``docs/en/development/plans/plan-m-mcp.md``, M1, M2).
 
 The plugin adds seven read-only tools to Home Assistant's "Assist" set of AI tools through an
 ``llm.py`` platform — the set Home Assistant's MCP server and a voice assistant with a language
@@ -876,7 +876,7 @@ async def test_without_a_journal_or_a_hot_water_request_yet(rig: Rig) -> None:
 
 
 class FakeRequest:
-    """The request's runner as agent A builds it (``plan-0.2-i22.md``, "Shared shapes"): only
+    """The request's runner as agent A builds it (``plan-i22-heat-now.md``, "Shared shapes"): only
     its view is read here."""
 
     def __init__(self, view: Any, real: Any = None) -> None:

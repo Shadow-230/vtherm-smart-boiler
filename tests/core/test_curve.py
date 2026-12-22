@@ -27,6 +27,7 @@ from custom_components.vtherm_smart_boiler.core.curve import (
     OutdoorState,
     curve_of,
     day_mean,
+    day_mean_readings,
     default_slope,
     fit_error,
     fit_slope_shift,
@@ -35,8 +36,10 @@ from custom_components.vtherm_smart_boiler.core.curve import (
     slope_of,
     update_outdoor,
 )
+from custom_components.vtherm_smart_boiler.core.history import History
 from custom_components.vtherm_smart_boiler.core.installation import EmitterType
 from custom_components.vtherm_smart_boiler.core.series import Series
+from custom_components.vtherm_smart_boiler.core.signals import Signal
 
 
 def test_curve_passes_through_room_and_design_point() -> None:
@@ -396,9 +399,9 @@ R, C, U = EmitterType.RADIATOR, EmitterType.CONVECTOR, EmitterType.UNDERFLOOR
 def test_an_underfloor_circuit_takes_the_slower_outdoor_mean(
     emitters: set[EmitterType], expected: float
 ) -> None:
-    """I13.8: a floor answers over tens of hours (Kull et al. 2017: 20–70 h), so the curve's
-    circuit with an underfloor room follows a 12-hour outdoor mean; radiators and convectors keep
-    3 hours (provisional, K4)."""
+    """I13.8: a house with a screed floor answers slowly (Kull et al. 2020: about 12 h for
+    setbacks), so the curve's circuit with an underfloor room follows a 12-hour outdoor mean;
+    radiators and convectors keep 3 hours (provisional, K4)."""
     assert UNDERFLOOR_TIME_CONSTANT_S == 12 * HOUR
     assert DEFAULT_TIME_CONSTANT_S == 3 * HOUR
     assert outdoor_time_constant(frozenset(emitters)) == expected
@@ -488,3 +491,98 @@ def test_the_default_slope_follows_the_curves_rooms(
     assert SLOPE_BOUNDS[0] <= default_slope(frozenset(emitters)) <= SLOPE_BOUNDS[1]
     # At −15 °C outdoors: 62 °C at 1.2, 37.5 °C at 0.5 (the maxima cap the water as always).
     assert curve_of(DEFAULT_SLOPE_UNDERFLOOR, 0.0).flow(-15.0) == pytest.approx(37.5)
+
+
+# --- W40: what the day's mean rests on while the sensor is left out -------------------------------
+# (``docs/en/development/plans/plan-w40-outdoor-day-mean.md``, W40-D1 (a)): the weather entity's
+# recorded readings alone, the same 24 hours and the same 6-hour minimum.
+
+
+def _history(sensor: Series[float] | None, weather: Series[float]) -> History:
+    signals = {} if sensor is None else {Signal.OUTDOOR: sensor}
+    return History(signals=signals, weather=weather)
+
+
+def test_a_sensor_left_out_gives_the_weathers_readings_alone() -> None:
+    """The sensor stuck at 25 °C, the weather at −5 °C for the day: left out, the mean is the
+    weather's; not left out, the merge as today (the sensor wins where it is known)."""
+    end = 30 * HOUR
+    history = _history(Series([(0.0, 25.0)]), Series([(0.0, -5.0)]))
+    assert day_mean(day_mean_readings(history, left_out=True), end) == pytest.approx(-5.0)
+    assert day_mean(day_mean_readings(history, left_out=False), end) == pytest.approx(25.0)
+
+
+def test_not_left_out_is_the_merge_as_it_is_today() -> None:
+    """The sensor's value where it is known, the weather's where it is not (P46) — the same
+    series ``History.outdoor()`` gives, which this change leaves as it is."""
+    end = 30 * HOUR
+    sensor = Series([(6 * HOUR, 10.0), (18 * HOUR, None)])  # known for 12 h of the day
+    history = _history(sensor, Series([(0.0, 0.0)]))
+    merged = day_mean(day_mean_readings(history, left_out=False), end)
+    assert merged == pytest.approx(day_mean(history.outdoor(), end))
+    assert merged == pytest.approx((12.0 * 10.0) / 24.0)
+    assert day_mean(day_mean_readings(history, left_out=True), end) == pytest.approx(0.0)
+    # The merge itself is not changed by the new function (the analyses read it).
+    assert history.outdoor().value_at(10 * HOUR) == 10.0
+    assert history.outdoor().value_at(20 * HOUR) == 0.0
+
+
+def test_left_out_without_a_sensor_series_is_the_weather_too() -> None:
+    weather = Series([(0.0, 3.0)])
+    for history in (_history(None, weather), _history(Series(), weather)):
+        assert day_mean(day_mean_readings(history, left_out=True), 24 * HOUR) == 3.0
+        assert day_mean(day_mean_readings(history, left_out=False), 24 * HOUR) == 3.0
+
+
+def test_left_out_needs_the_weather_to_cover_six_hours_exactly() -> None:
+    """The same minimum as before: 6 h of known weather is a mean, 5 h 59 min is not — and the
+    sensor's recorded day, however long, makes up for none of it (the cold-day value then)."""
+    end = 24 * HOUR
+    sensor = Series([(0.0, 25.0)])  # the whole day, left out
+    enough = _history(sensor, Series([(end - 6 * HOUR, -4.0)]))
+    assert day_mean(day_mean_readings(enough, left_out=True), end) == pytest.approx(-4.0)
+    short = _history(sensor, Series([(end - 6 * HOUR + 60.0, -4.0)]))
+    assert day_mean(day_mean_readings(short, left_out=True), end) is None
+    # Not left out, the sensor's day counts as it always did.
+    assert day_mean(day_mean_readings(short, left_out=False), end) == pytest.approx(25.0)
+
+
+def test_left_out_with_an_empty_or_unknown_weather_is_no_mean() -> None:
+    end = 24 * HOUR
+    sensor = Series([(0.0, 25.0)])
+    assert day_mean(day_mean_readings(_history(sensor, Series()), left_out=True), end) is None
+    unknown = Series([(0.0, None)])
+    assert day_mean(day_mean_readings(_history(sensor, unknown), left_out=True), end) is None
+    gaps = Series([(0.0, -2.0), (3 * HOUR, None), (12 * HOUR, -2.0)])  # 3 h + 12 h known
+    assert day_mean(day_mean_readings(_history(sensor, gaps), left_out=True), end) == (
+        pytest.approx(-2.0)
+    )
+    thin = Series([(0.0, -2.0), (3 * HOUR, None), (8 * HOUR, -2.0), (10 * HOUR, None)])  # 5 h known
+    assert day_mean(day_mean_readings(_history(sensor, thin), left_out=True), end) is None
+
+
+@pytest.mark.parametrize("bad", [math.nan, math.inf, -math.inf], ids=str)
+def test_a_value_that_is_no_number_is_never_averaged(bad: float) -> None:
+    """NaN and infinity in a series (a broken source) are not readings: the mean is that of the
+    finite ones, and a mean never turns NaN or infinite."""
+    end = 24 * HOUR
+    weather = Series([(0.0, -4.0), (10 * HOUR, bad), (14 * HOUR, -4.0)])  # 20 h of finite ones
+    result = day_mean(
+        day_mean_readings(_history(Series([(0.0, 25.0)]), weather), left_out=True), end
+    )
+    assert result is not None
+    assert math.isfinite(result)
+    assert result == pytest.approx(-4.0)
+
+
+def test_the_weather_mean_carries_the_curve_after_the_hour_while_the_sensor_is_left_out() -> None:
+    """The mean the curve then follows is the weather's, not the stuck sensor's: with the weather
+    lost, the hour held, then the weather's day (W-1's error was the sensor's own readings)."""
+    history = _history(Series([(0.0, 25.0)]), Series([(0.0, -6.0), (20 * HOUR, 0.0)]))
+    state = update_outdoor(OutdoorState(), None, -6.0, 0.0)
+    held = update_outdoor(state, None, None, HOUR)
+    assert held.source is OutdoorSource.HELD
+    mean = day_mean(day_mean_readings(history, left_out=True), 24 * HOUR)
+    assert mean == pytest.approx(-5.0)  # 20 h at −6 °C, 4 h at 0 °C
+    lost = update_outdoor(held, None, None, HOUR + 1.0, day_mean=mean)
+    assert (lost.source, lost.effective) == (OutdoorSource.AVERAGE, pytest.approx(-5.0))

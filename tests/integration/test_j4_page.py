@@ -26,7 +26,8 @@ from homeassistant.helpers.json import JSONEncoder
 from custom_components.vtherm_smart_boiler.const import DOMAIN
 from tests.test_j4_q5 import j4  # noqa: F401
 
-from .test_control import Rig, rig, start  # noqa: F401
+from .harness import VT_HELPER
+from .test_control import Rig, calling, rig, start  # noqa: F401
 from .test_websocket import Client, connect
 
 pytestmark = pytest.mark.usefixtures("enable_custom_integrations")
@@ -558,3 +559,105 @@ def test_the_refusal_check_finds(refused: str | None, found: str) -> None:
     assert checks.refusal_problems(error, "window_reversed") == []
     problems = checks.refusal_problems(refused, "window_reversed")
     assert any(found in problem for problem in problems), problems
+
+
+# --- W46: Boiler now's three states, as V11 reads them (``now_problems``) -----------------------
+
+
+def _now_shown(rig: Rig) -> dict[str, Any]:
+    """What V11 reads of the plugin and VT's helper, from the entities as Home Assistant holds them
+    — a state a string, a list an attribute — keyed as ``now_problems`` takes them."""
+    control = rig.state("sensor", "control_state")
+    called = rig.state("binary_sensor", "boiler_called")
+    count = rig.state("sensor", "demand_count")
+    helper = rig.hass.states.get(VT_HELPER)
+    return {
+        "helper": None if helper is None else helper.state,
+        "state": control.state,
+        "reasons": control.attributes.get("reasons"),
+        "unknown_zones": control.attributes.get("unknown_zones"),
+        "call_reason": control.attributes.get("call_reason"),  # Control state's
+        "called": called.state,
+        "count": count.state,
+        "calling_zones": count.attributes.get("calling_zones"),
+        "calling_circuits": count.attributes.get("calling_circuits"),
+    }
+
+
+async def _to_the_hold(rig: Rig) -> dict[str, Any]:
+    """The rooms calling on VT's call with the burner burning (the first reading, returned); then
+    every room satisfied and VT's helper off, 40 s into the hold of its "off"."""
+    rig.flame = True
+    rig.zones.set_helper("on")
+    await rig.switch(True)
+    await rig.advance(30)
+    calls = _now_shown(rig)
+    calling(rig, False)
+    rig.zones.set_helper("off")
+    await rig.advance(40)
+    return calls
+
+
+async def test_now_problems_finds_nothing_wrong_in_the_plugins_three_states(rig: Rig) -> None:
+    """VT calls, VT's "off" held, then nothing calls — each state as the plugin really shows it
+    in Home Assistant passes its phase of ``now_problems``, and not the other two."""
+    await start(rig)
+    calls = await _to_the_hold(rig)
+    held = _now_shown(rig)
+    await rig.advance(100)  # past the hold of 120 s
+    none = _now_shown(rig)
+    assert checks.now_problems("calls", calls) == [], calls
+    assert checks.now_problems("held", held) == [], held
+    assert checks.now_problems("none", none) == [], none
+    assert held["reasons"]
+    assert "vt_off_held" in held["reasons"]
+    assert checks.now_problems("held", calls)
+    assert checks.now_problems("none", held)
+    assert checks.now_problems("calls", none)
+
+
+async def test_now_problems_finds_demand_where_the_hold_s_reason_is_forced_back_to_it(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The plugin before W46 said ``demand`` in the hold: the same hold, its reason mapped back,
+    is found by the ``held`` phase — and the calling phase, which says ``demand``, still passes."""
+    from custom_components.vtherm_smart_boiler.core import controller
+    from custom_components.vtherm_smart_boiler.core.controller import Reason
+
+    original = controller._want_heat
+
+    def before_w46(*args: Any, **kwargs: Any) -> Any:
+        heat, reason = original(*args, **kwargs)
+        return heat, (Reason.DEMAND if reason == "vt_off_held" else reason)
+
+    monkeypatch.setattr(controller, "_want_heat", before_w46)
+    await start(rig)
+    calls = await _to_the_hold(rig)
+    held = _now_shown(rig)
+    assert held["state"] == "heating"  # the hold itself is as before; only its reason differs
+    assert checks.now_problems("calls", calls) == [], calls
+    problems = checks.now_problems("held", held)
+    assert problems, held
+    assert any("demand" in problem for problem in problems), problems
+
+
+async def test_now_problems_finds_a_room_unknown_to_the_plugin(rig: Rig) -> None:
+    """A room whose state is unavailable shows in ``unknown_zones``: the hold's reading with it
+    is not a clean one."""
+    await start(rig)
+    await _to_the_hold(rig)
+    held = _now_shown(rig)
+    assert checks.now_problems("held", held) == []
+    held["unknown_zones"] = ["climate.living"]
+    assert checks.now_problems("held", held)
+
+
+async def test_now_problems_finds_vt_s_helper_gone_from_home_assistant(rig: Rig) -> None:
+    """The helper removed: its reading is none, never a state — wrong in every phase."""
+    await start(rig)
+    await _to_the_hold(rig)
+    rig.zones.set_helper(None)
+    shown = _now_shown(rig)
+    assert shown["helper"] is None
+    for phase in ("calls", "held", "none"):
+        assert checks.now_problems(phase, shown), phase

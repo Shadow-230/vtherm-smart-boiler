@@ -1,4 +1,4 @@
-"""J4's scenarios for the outdoor cut-off (W33, docs/en/development/plans/plan-0.2.6-w33.md,
+"""J4's scenarios for the outdoor cut-off (W33, docs/en/development/plans/plan-w33-outdoor-cutoff.md,
 "J4"), on the gateway instance: above the threshold — 20 °C with a band of 1 K by default —
 control holds central heating off whatever VT calls.
 
@@ -29,13 +29,16 @@ off.
 - OC5, step 8: the weather entity standing in for the lost sensor (W33-D16): holding at 25 °C,
   the sensor lost and the weather entity at 17.5 °C: still no heat within the hour, the source
   ``weather`` and its value shown; the sensor back at 17 °C: heat at that step.
+- OC6 (W40, docs/en/development/plans/plan-w40-outdoor-day-mean.md, W40-D4): a sensor the plugin
+  had found stuck stays out of the curve and the cut-off across a restart without the weather
+  entity, until its reading moves.
 
 Not here, covered by the tests (the plan): the weather entity deciding once the hour has run —
 the cut-off's memory of the sensor is not stored, so a restart cannot stand in for the hour —
 and a frozen reading (6 h, and no simulator service keeps a value available while it stops
 reporting).
 
-Usage: HA_INSTANCE=1 scripts/env.sh python devenv/j4/cutoff.py OC1 OC2 OC3 OC4 OC5
+Usage: HA_INSTANCE=1 scripts/env.sh python devenv/j4/cutoff.py OC1 OC2 OC3 OC4 OC5 OC6
 """
 
 from __future__ import annotations
@@ -69,6 +72,11 @@ CENTRAL_MODE = "select.central_configuration_central_mode"
 AUTO = "Auto"
 FROST = "Frost protection"
 OUTDOOR_SIGNALS = ("outdoor", "weather")
+# The two entities the instance's plugin reads them from (setup_instance.py SIGNALS).
+OUTDOOR_SENSOR = "sensor.boiler_sim_outdoor"
+WEATHER_ENTITY = "weather.boiler_sim_weather"
+
+LEFT_OUT_ALARM = "alarm_outdoor_sensor_suspect"  # "outdoor sensor left out" (W40)
 
 # The option in "Control mode" (the plugin's ``control_config``) and its defaults.
 SWITCH = "outdoor_cutoff"  # also the binary sensor's key
@@ -591,8 +599,94 @@ async def OC5(r: Run):
         await back_to_base(r)
 
 
+async def OC6(r: Run):
+    """a sensor found stuck, across a restart without the weather entity (W40): the plugin started
+    on a control store that keeps the outdoor sensor as stuck at the 25 °C it still reads, the
+    weather entity lost and the last reading two hours old: the curve never on the sensor — the
+    day's mean or the cold-day value —, the cut-off on no_live_reading and heat where VT calls, the
+    alarm "outdoor sensor left out" on; the weather entity back: the curve on it, the sensor still
+    out; the outdoor temperature 3 °C, so the sensor's reading moves: the curve on the sensor, the
+    alarm off"""
+    try:
+        await r.sim("set_outdoor", temperature=WARM)
+        if not await room_calls(r):
+            return
+        if await r.s("control") == "on":
+            await r.switch(False)
+            await r.ha.wait(10)
+        stuck_at = float(await r.s(OUTDOOR_SENSOR))  # the value it still reads
+        await r.sim("fail_signal", signal="weather")
+        # The control store as a run left it that had found the sensor stuck and lost the weather
+        # entity two hours ago (the plugin's ``control``, "outdoor_rejection" and "outdoor").
+        # Its outdoor value is what the weather entity read then and reads again once back: the
+        # curve takes the lower of the reading and the running average.
+        last = time.time() - HOURS_BACK_S
+        weather = WARM + WEATHER_BIAS
+        control = {
+            "outdoor": {
+                "average": weather,
+                "effective": weather,
+                "source": "weather",
+                "updated_at": last,
+            },
+            "outdoor_rejection": {
+                "sensor": OUTDOOR_SENSOR,
+                "weather": WEATHER_ENTITY,
+                "stuck_value": stuck_at,
+                "stuck_since": last - HOURS_BACK_S,
+            },
+        }
+        answer = await r.ha.call(FAULTS, "restart_with_stores", control=control)
+        if isinstance(answer, dict) and answer.get("error"):
+            raise NotRun(f"j4_faults could not restart the plugin: {answer['error']}")
+        await r.ha.wait(RELOAD_S)
+        r.ent.update(await r.ha.entities())
+        await r.switch(True)
+        sources: set[object] = set()
+
+        async def heating() -> bool:
+            sources.add((await shown(r))["source"])
+            return bool(await _demand(r))
+
+        took = await r.ha.until(heating, STARTED_S, 5)
+        for _ in range(round(WATCH_S / POLL_S)):  # past the first analysis too
+            await r.ha.wait(POLL_S)
+            sources.add((await shown(r))["source"])
+        s = await shown(r)
+        r.check(
+            took is not None and s["status"] == "no_live_reading" and s["sensor"] == "off",
+            f"the sensor still at {stuck_at:g} °C, left out: heat where VT calls once the "
+            f"recognition period has ended ({took and round(took)} s), the cut-off {s['status']}, "
+            f"its binary sensor {s['sensor']}; {s['reasons']}",
+        )
+        r.check(
+            "sensor" not in sources and s["source"] in ("average_24h", "cold_day"),
+            f"the curve never on the sensor: {sorted(str(found) for found in sources)}",
+        )
+        alarm = await r.s(LEFT_OUT_ALARM)
+        r.check(alarm == "on", f'the alarm "outdoor sensor left out": {alarm}')
+        await r.sim("fail_signal", signal="weather", failed=False)
+        read = await r.ha.until(lambda: reads(r, weather, "weather"), STEP_S, 2)
+        r.check(
+            read is not None,
+            f"the weather entity back at {weather:g} °C: the curve on it, the sensor still left "
+            f"out: {await shown(r)}",
+        )
+        await r.sim("set_outdoor", temperature=BASE_OUTDOOR)
+        read = await r.ha.until(lambda: reads(r, BASE_OUTDOOR, "sensor"), STEP_S, 2)
+        r.check(
+            read is not None,
+            f"the sensor's reading moved to {BASE_OUTDOOR:g} °C: the curve on it again: "
+            f"{await shown(r)}",
+        )
+        alarm = await r.s(LEFT_OUT_ALARM)
+        r.check(alarm == "off", f'the alarm "outdoor sensor left out": {alarm}')
+    finally:
+        await back_to_base(r)
+
+
 def _register() -> None:
-    new = {f.__name__: f for f in (OC1, OC2, OC3, OC4, OC5)}
+    new = {f.__name__: f for f in (OC1, OC2, OC3, OC4, OC5, OC6)}
     taken = sorted(set(new) & set(SCENARIOS))
     if taken:  # another module's scenario of the same name would be replaced without a word
         raise RuntimeError(f"scenario names taken twice: {taken}")

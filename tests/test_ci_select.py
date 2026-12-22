@@ -1,10 +1,18 @@
 """W37.3: the script that decides which tests GitHub runs (``scripts/ci_select.py``).
 
 Written from the plan's "The script's interface (W37.3)" and "The tests"
-(``docs/en/development/plans/plan-ci-stages.md``), not from the script. The outcome every negative
-test asserts is CI's equivalent of control's: doubt never makes less run — the full set (``run``
-with ``marker_ok`` false, ``same`` false, not documents only), a warning that runs, a refusal or a
-failed gathering, never a confirmation. All names, ids, versions and digests below are invented.
+(``docs/en/development/plans/plan-w37-ci-stages.md``), not from the script. The outcome every
+negative test asserts is CI's equivalent of control's: doubt never makes less run — the full set
+(``run`` with ``marker_ok`` false, ``same`` false, not documents only), a warning that runs, a
+refusal or a failed gathering, never a confirmation. All names, ids, versions and digests below are
+invented.
+
+W49 (``docs/en/development/plans/plan-w49-documents-lane.md``, W49.2) adds the lane: a change to
+documents alone, into qas, runs the documents' tests and not the full set. The selection has four
+outputs, exactly one true — ``documents_only`` (pictures alone: nothing runs), ``documents`` (the
+lane), ``refused``, ``run`` —, and the tests below assert which is true and whether the required
+check passes, for every input that could let code reach qas with only the documents' tests run.
+Written from the plan's "The forms, pinned for the writers", not from the script.
 
 The script is loaded by path, as ``tests/test_release.py`` loads ``release.py``, inside the ``ci``
 fixture: a missing script fails these tests, never the collection of the others.
@@ -78,13 +86,87 @@ OTHER_TREE = "fedcba9876543210fedcba9876543210fedcba98"
 COMMIT = "89abcdef0123456789abcdef0123456789abcdef"
 WORKFLOW = ".github/workflows/tests.yml"
 GROUP_NAMES = ("ha", "ha-minimum")
-PART_NAMES = ("core", "1", "2", "3", "4")
+# W52-Q1 (a): the core tests and six parts of the others (plan-w52-six-parts.md).
+PART_NAMES = ("core", "1", "2", "3", "4", "5", "6")
+DEALT = PART_NAMES[1:]  # the parts dealt by `--part K/N`, each with its record
+LAST = PART_NAMES[-1]
+BEYOND = str(len(DEALT) + 1)  # a part the count does not hold
+COLLECTED = 61  # the tests every part collected before they were dealt (invented)
 LISTS = {
     "ha": ["alpha==1.0", "beta==2.0.1", "gamma-delta==3.1+cpu"],
     "ha-minimum": ["alpha==0.9", "beta==2.0.1", "epsilon==5"],
 }
 CODE = ["custom_components/vtherm_smart_boiler/climate.py"]
-DOCS = ["docs/en/development/plan.md", "README.md"]
+# Documents no test reads: since DC5 only the pictures (the list's one pattern).
+DOCS = ["docs/images/boiler/screen.png", "docs/images/a.png"]
+# Every Markdown file is read by `tests/test_docs.py`, so each changes the tests' run.
+FORMER_MEMBERS = [
+    "docs/en/development/plan.md",
+    "docs/en/development/plans/plan-w37-ci-stages.md",
+    "docs/pl/development/plans/plan-dc-docs-corrections.md",
+    "docs/en/testing/reports/unreleased.md",
+    "docs/pl/testing/reports/0.2.7.md",
+    "docs/en/technical/technical.md",
+    "docs/pl/technical/technical.md",
+    "docs/en/README.md",
+    "docs/pl/README.md",
+    "README.md",
+    "README.pl.md",
+    "CLAUDE.md",
+    "CONTRIBUTING.md",
+    "devenv/README.md",
+]
+# The lane (W49): every row of the plan's table, beside the changelog (W49-Q2 (a)); each a
+# document only the documents' tests read.
+LANE_PATHS = [
+    *FORMER_MEMBERS,
+    "CHANGELOG.md",
+    "docs/en/specification/device-connections.md",
+    "docs/pl/user-guide/user-guide.md",
+    "docs/en/user-guide/hot-water.md",
+    "docs/en/development/plans/plan-w49-documents-lane.md",
+    "docs/xx/a/b/c/d/deep.md",
+    "docs/en/a.md",
+    "docs/en/sub/README.md",
+    "docs/pl/a-b.md",
+]
+LANE_PICTURES = ["docs/images/a.png", "docs/images/boiler/screen.png", "docs/images/deep/x.svg"]
+# The lane's runs (event, base, head branch, head repository, push or pull request): into qas only.
+LANE_EVENTS = [
+    ("pull_request", "qas", "claude/t", REPO_ID),
+    ("push", "qas", None, None),
+]
+# Paths that are no document of the lane: the whole set runs (the plan's "not a document").
+NOT_LANE = [
+    "docs/en/specification/device-template.yaml",
+    "docs/pl/specification/device-template.yaml",
+    "LICENSE",
+    "translations/en.json",
+    "translations/pl.json",
+    "frontend/translations/en.json",
+    "frontend/translations/pl.json",
+    "hacs.json",
+    "custom_components/vtherm_smart_boiler/manifest.json",
+    "custom_components/vtherm_smart_boiler/device_files/some_device.yaml",
+    "pyproject.toml",
+    ".github/workflows/tests.yml",
+    "scripts/ci_select.py",
+    "custom_components/vtherm_smart_boiler/climate.py",
+    "custom_components/vtherm_smart_boiler/NOTES.md",
+    "frontend/README.md",
+    "frontend/src/NOTES.md",
+    "tests/README.md",
+    "tests/notes.md",
+    "sim/README.md",
+    ".github/README.md",
+    ".github/pull_request_template.md",
+    "devenv/j4/README.md",
+    "devenv/j4/notes.md",
+    "tests/test_docs.py",
+    "tests/test_docs_more.py",
+    "tests/core/test_docs.py",
+    "tests/integration/test_guide_hot_water.py",
+]
 
 
 def ts(moment: dt.datetime) -> str:
@@ -250,11 +332,46 @@ def confirmed_files(group: str, **kw: Any) -> dict[str, str | None]:
     return {f"confirmed.{group}-{part}": confirmed_text(group, part, **kw) for part in PART_NAMES}
 
 
+def kept_of(index: int, count: int, collected: int = COLLECTED) -> int:
+    """How many of `collected` tests part `index` of `count` keeps: every count-th from the
+    index-th (written here from the plan, not from `tests/parts.py`)."""
+    return len(range(index - 1, collected, count))
+
+
+def record_text(
+    part: str,
+    *,
+    spec: Any = None,
+    collected: Any = COLLECTED,
+    kept: Any = MISSING,
+    **over: Any,
+) -> str:
+    """A part's record as the tests step leaves it: `{"part": "K/N", "collected", "kept"}`, N the
+    number of parts beside the core, kept that part's share of the collected tests."""
+    count = len(DEALT)
+    body: dict[str, Any] = {
+        "part": f"{part}/{count}" if spec is None else spec,
+        "collected": collected,
+        "kept": kept_of(int(part), count) if kept is MISSING else kept,
+    }
+    body.update(over)
+    return json.dumps(body)
+
+
+def record_name(group: str, part: str) -> str:
+    return f"record.{group}-{part}.json"
+
+
+def record_files(group: str, parts: Iterable[str] = DEALT) -> dict[str, str | None]:
+    return {record_name(group, part): record_text(part) for part in parts}
+
+
 def coverage_files(group: str) -> dict[str, str | None]:
     files: dict[str, str | None] = {}
     for part in PART_NAMES:
         files[f"coverage.{group}-{part}"] = "binary coverage data"
         files[f"installed.{group}-{part}.txt"] = installed_text(group, part, LISTS[group])
+    files.update(record_files(group))
     return files
 
 
@@ -266,34 +383,88 @@ GOOD_RESULTS = {"parts": "success", "page": "success", "browser": "success"}
 ALL_RESULTS = {**GOOD_RESULTS, "ha": "success", "ha-minimum": "success", "verdict": "success"}
 
 
+OUTPUT_NAMES = ("documents_only", "documents", "refused", "run")  # exactly one is true
+
+
 def one_true(which: str) -> dict[str, str]:
-    return {k: ("true" if k == which else "false") for k in ("documents_only", "refused", "run")}
+    return {k: ("true" if k == which else "false") for k in OUTPUT_NAMES}
 
 
 # --- the constants -------------------------------------------------------------------------
 
 
 def test_constants(ci: Any) -> None:
-    """The contract's constants: the groups, the parts, the workflow's path, the 7 days."""
+    """The contract's constants: the groups, the parts (W52-Q1: the core and six), the
+    workflow's path, the 7 days."""
     assert tuple(ci.GROUPS) == GROUP_NAMES
     assert tuple(ci.PARTS) == PART_NAMES
+    assert PART_NAMES == ("core", *(str(k) for k in range(1, 7)))
     assert ci.WORKFLOW_PATH == WORKFLOW
     assert ci.MAX_AGE == dt.timedelta(days=7)
 
 
+PICTURE_SUFFIXES = (".png", ".svg", ".jpg", ".jpeg", ".gif", ".webp")
+# Names the list must never take as a picture: whatever the pattern's text, each runs the tests.
+NOT_PICTURES = [
+    # A name that is only the suffix names no picture: doubt, so the tests run.
+    "docs/images/.png",
+    "docs/images/sub/.svg",
+    "docs/images/README.md",
+    "docs/images/sub/x.md",
+    "docs/images/no-extension",
+    "docs/images/a b",
+    "docs/images/.hidden",
+    "docs/images/sub/.hidden",
+    "docs/images/a.PNG",
+    "docs/images/a.Png",
+    "docs/images/a.JPG",
+    "docs/images/a.JPEG",
+    "docs/images/a.png.md",
+    "docs/images/a.svg.md",
+    "docs/images/a.png~",
+    "docs/images/a.png.bak",
+    "docs/images/a.pngx",
+    "docs/images/a.svgz",
+    "docs/images/a.jpegx",
+    "docs/images/a.webp2",
+    "docs/images/a.png.",
+    "docs/images/apng",
+    "docs/images/png",
+    "docs/images/a.bmp",
+    "docs/images/a.tiff",
+    "docs/images/a.ico",
+    "docs/images/a.pdf",
+    "docs/images/a.py",
+    "docs/images/a.json",
+    "docs/images/sub/a.txt",
+]
+
+
+def _no_test_reads_patterns(ci: Any) -> list[str]:
+    return [getattr(p, "pattern", p) for p in ci.NO_TEST_READS]
+
+
 def test_no_test_reads_list(ci: Any) -> None:
-    """The list of documents no test reads is exactly the plan's eight full-match patterns."""
-    patterns = {getattr(p, "pattern", p) for p in ci.NO_TEST_READS}
-    assert patterns == {
-        r"docs/[^/]+/(development|testing|technical)/.+",
-        r"docs/images/.+",
-        r"docs/[^/]+/README\.md",
-        r"README\.md",
-        r"README\.pl\.md",
-        r"CLAUDE\.md",
-        r"CONTRIBUTING\.md",
-        r"devenv/README\.md",
-    }
+    """The list of documents no test reads is exactly one full-match pattern, and it names the
+    pictures by file type: the six suffixes under `docs/images/`, at any depth, and nothing else.
+    Every Markdown document is read by the documents' test (DC5, DC-D10 (a)). Asserted on
+    behaviour, not on the pattern's text."""
+    patterns = _no_test_reads_patterns(ci)
+    assert len(patterns) == 1
+    pattern = patterns[0]
+    for suffix in PICTURE_SUFFIXES:
+        for path in (
+            f"docs/images/a{suffix}",
+            f"docs/images/boiler/screen{suffix}",
+            f"docs/images/deep/er/still{suffix}",
+            f"docs/images/a b{suffix}",
+            f"docs/images/.hidden{suffix}",
+        ):
+            assert re.fullmatch(pattern, path), path
+    for path in NOT_PICTURES:
+        assert not re.fullmatch(pattern, path), path
+    for path in ("docs/images", "docs/images/", "docs/en/a.png", "a.png", "images/a.png", ""):
+        assert not re.fullmatch(pattern, path), path
 
 
 def test_groups_are_the_dependency_groups_of_pyproject(ci: Any) -> None:
@@ -310,29 +481,131 @@ def test_groups_are_the_dependency_groups_of_pyproject(ci: Any) -> None:
 @pytest.mark.parametrize(
     "path",
     [
-        "docs/en/development/plan.md",
-        "docs/en/development/plans/plan-ci-stages.md",
-        "docs/pl/testing/reports/unreleased.md",
-        "docs/en/technical/x.md",
+        "docs/images/a.png",
         "docs/images/boiler/screen.png",
-        "docs/en/README.md",
-        "docs/pl/README.md",
-        "README.md",
-        "README.pl.md",
-        "CLAUDE.md",
-        "CONTRIBUTING.md",
-        "devenv/README.md",
+        "docs/images/deep/er/still.jpg",
+        "docs/images/a.svg",
+        "docs/images/a.jpg",
+        "docs/images/a.jpeg",
+        "docs/images/a.gif",
+        "docs/images/sub/a.webp",
+        "docs/images/.hidden.png",
+        "docs/images/a b.png",
+        "docs/images/a.png.png",
+        "docs/images/a.md.png",
     ],
 )
 def test_documents_no_test_reads_are_documents_only(ci: Any, path: str) -> None:
-    """Positive: a change to a document no test reads alone runs no test."""
+    """Positive: a change to a picture alone — a name under `docs/images/` that ends in one of the
+    six picture suffixes, the one thing no test reads — runs no test."""
     assert ci.documents_only([path]) is True
 
 
 def test_many_documents_no_test_reads_together(ci: Any) -> None:
-    """Positive: several such documents together are documents only."""
-    files = ["README.md", "CLAUDE.md", "docs/en/testing/reports/unreleased.md", "docs/images/a.png"]
-    assert ci.documents_only(files) is True
+    """Positive: several pictures together are documents only."""
+    assert ci.documents_only(["docs/images/a.png", "docs/images/sub/b.svg"]) is True
+    every = [f"docs/images/p{n}{s}" for n, s in enumerate(PICTURE_SUFFIXES)]
+    assert ci.documents_only(every) is True
+    for event in ("pull_request", "push"):
+        sel = ci.select(make_event(ci, event, "qas", "claude/t", REPO_ID), every, False, None)
+        assert sel.documents_only is True
+        assert sel.run is False
+
+
+@pytest.mark.parametrize("path", NOT_PICTURES)
+def test_a_file_in_the_pictures_folder_that_is_no_picture_runs_the_tests(
+    ci: Any, path: str
+) -> None:
+    """Negative: the pictures are named by file type, not by folder. A Markdown file under
+    `docs/images/` (the documents' test reads it), a file with no extension, a hidden file without a
+    picture ending, an upper-case ending, a picture's name with something after the suffix
+    (`a.png.md`, `a.png~`, `a.pngx`) or a type not in the list runs the tests — alone, beside a real
+    picture, in either order, and at the selection on both paths that decide it."""
+    assert ci.documents_only([path]) is False
+    assert ci.documents_only(["docs/images/a.png", path]) is False
+    assert ci.documents_only([path, "docs/images/a.png"]) is False
+    assert ci.documents_only([path, path]) is False
+    for event in ("pull_request", "push"):
+        for files in ([path], ["docs/images/a.png", path], [path, "docs/images/a.png"]):
+            sel = ci.select(make_event(ci, event, "qas", "claude/t", REPO_ID), files, False, None)
+            assert sel.run is True, (event, files)
+            assert sel.documents_only is False, (event, files)
+            assert sel.documents is False, (event, files)
+            assert sel.refused is False, (event, files)
+
+
+@pytest.mark.parametrize("path", FORMER_MEMBERS)
+def test_a_former_member_of_the_list_alone_now_runs_the_tests(ci: Any, path: str) -> None:
+    """Negative: each document the old list covered — a plan, a report, the technical document in
+    each language, a map, the READMEs, `CLAUDE.md`, `CONTRIBUTING.md`, the devenv README — is read
+    by the documents' test now, so alone it is not documents only."""
+    assert ci.documents_only([path]) is False
+
+
+@pytest.mark.parametrize("path", FORMER_MEMBERS)
+@pytest.mark.parametrize("event", ["pull_request", "push"])
+def test_a_former_member_alone_is_the_lane_at_the_selection(ci: Any, path: str, event: str) -> None:
+    """At the selection's level (W49): a pull request into qas or a push to qas with no marker that
+    changes only such a Markdown document runs the lane — the documents' tests, not the full set
+    (documents, not run, not documents only, not refused)."""
+    sel = ci.select(make_event(ci, event, "qas", "claude/t", REPO_ID), [path], False, None)
+    assert sel.documents is True
+    assert sel.run is False
+    assert sel.documents_only is False
+    assert sel.refused is False
+    assert sel.marker_ok is False
+
+
+@pytest.mark.parametrize("path", FORMER_MEMBERS)
+def test_a_picture_with_a_markdown_file_is_the_lane(ci: Any, path: str) -> None:
+    """Pictures together with Markdown run the lane (W49), in either order — never "documents
+    only", which is pictures alone."""
+    assert ci.documents_only(["docs/images/a.png", path]) is False
+    assert ci.documents_only([path, "docs/images/a.png"]) is False
+    for files in (["docs/images/a.png", path], [path, "docs/images/a.png"]):
+        sel = ci.select(
+            make_event(ci, "pull_request", "qas", "claude/t", REPO_ID), files, False, None
+        )
+        assert sel.documents is True
+        assert sel.run is False
+        assert sel.documents_only is False
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        "docs/images",
+        "docs/images/",
+        "xdocs/images/a.png",
+        "docs/imagesx/a.png",
+        "docs/image/a.png",
+        "docs/Images/a.png",
+        "docs/en/images/a.png",
+        "/docs/images/a.png",
+        "./docs/images/a.png",
+        "docs/images/../x.md",
+        "docs/images/../README.md",
+        "docs/images/./a.png",
+        "docs/images//a.png",
+        "docs//images/a.png",
+        "docs/images/a.png/",
+        " docs/images/a.png",
+        "docs/images/a.png ",
+        "docs/images/a.png\n",
+        "docs\\images\\a.png",
+        "",
+    ],
+)
+def test_a_path_that_only_looks_like_a_picture_runs_the_tests(ci: Any, path: str) -> None:
+    """Negative: the list's one pattern is matched in full and the path must be clean — a bare
+    folder, a prefixed or misspelt one, a `..` that leaves it, an empty segment or name is not a
+    picture, so it is not documents only (alone, beside a picture, and at the selection)."""
+    assert ci.documents_only([path]) is False
+    assert ci.documents_only(["docs/images/a.png", path]) is False
+    sel = ci.select(make_event(ci, "pull_request", "qas", "claude/t", REPO_ID), [path], False, None)
+    assert sel.documents_only is False
+    assert sel.documents is False
+    assert sel.run is True
 
 
 @pytest.mark.parametrize(
@@ -391,11 +664,13 @@ def test_other_paths_are_not_documents_only(ci: Any, path: str) -> None:
         [b"README.md"],
         [["README.md"]],
         ["README.md", None],
-        ["README.md", "CHANGELOG.md"],
-        ["README.md", ".github/workflows/tests.yml"],
-        ["docs/en/development/x.md", "docs/en/user-guide/hot-water.md"],
-        ["docs/en/development/x.md", "custom_components/vtherm_smart_boiler/climate.py"],
-        ["custom_components/vtherm_smart_boiler/climate.py", "docs/en/development/x.md"],
+        ["docs/images/a.png", "CHANGELOG.md"],
+        ["docs/images/a.png", ".github/workflows/tests.yml"],
+        ["docs/images/a.png", "docs/en/user-guide/hot-water.md"],
+        ["docs/images/a.png", "custom_components/vtherm_smart_boiler/climate.py"],
+        ["custom_components/vtherm_smart_boiler/climate.py", "docs/images/a.png"],
+        ["docs/images/a.png", "README.md"],
+        ["docs/en/development/x.md", "docs/images/a.png"],
     ],
     ids=lambda f: repr(f)[:60],
 )
@@ -403,6 +678,501 @@ def test_documents_only_doubt_runs_everything(ci: Any, files: Any) -> None:
     """Negative: no list, an empty one, wrong types, or one path outside the list is not
     documents only (a rename counts both names, a deleted file its name)."""
     assert ci.documents_only(files) is False
+
+
+# --- the lane (W49): documents alone run the documents' tests, not the full set -------------
+
+LANE_REASON = "the documents' tests, not the full set"
+
+
+def lane_selection(
+    ci: Any,
+    files: Any,
+    *,
+    event: str = "pull_request",
+    base: str | None = "qas",
+    head: str | None = "claude/t",
+    head_repo: int | None = REPO_ID,
+    marker_ok: bool = False,
+    switch: str | None = None,
+) -> Any:
+    return ci.select(make_event(ci, event, base, head, head_repo), files, marker_ok, switch)
+
+
+def test_the_lanes_lists(ci: Any) -> None:
+    """The lane's lists beside the pictures' (W49.1): `DOCUMENTS` and `DOCUMENT_TESTS` are tuples of
+    text; `DOCUMENTS` are full-match patterns that cover no picture (pictures alone run nothing,
+    so the two never overlap); `DOCUMENT_TESTS` holds the five test files, each run whole, and the
+    changelog's one test as a node id (W49-Q2 (a)); `NO_TEST_READS` is as it was."""
+    assert isinstance(ci.DOCUMENTS, tuple)
+    assert isinstance(ci.DOCUMENT_TESTS, tuple)
+    assert ci.DOCUMENTS
+    assert all(isinstance(p, str) for p in (*ci.DOCUMENTS, *ci.DOCUMENT_TESTS))
+    patterns = [re.compile(p) for p in ci.DOCUMENTS]
+    for picture in (*LANE_PICTURES, "docs/images/a.jpg", "docs/images/a.webp"):
+        assert not any(p.fullmatch(picture) for p in patterns), picture
+    assert len(_no_test_reads_patterns(ci)) == 1
+    assert sorted(ci.DOCUMENT_TESTS) == sorted(
+        [
+            "tests/test_docs.py",
+            "tests/test_settings_texts.py",
+            "tests/test_device_templates.py",
+            "tests/integration/test_guide_hot_water.py",
+            "tests/integration/test_guide_hot_water_routes.py",
+            "tests/test_release.py::test_the_changelog_is_ready_for_the_next_release",
+        ]
+    )
+
+
+@pytest.mark.parametrize("path", LANE_PATHS)
+def test_each_document_of_the_lane_alone_is_lane_only(ci: Any, path: str) -> None:
+    """Positive: every row of the plan's table, alone — a Markdown file under `docs/<two-letter
+    language>/` at any depth, a top-level document, the devenv README, the changelog — is the
+    lane's, and no picture, so not "documents only" (which is pictures alone)."""
+    assert ci.lane_only([path]) is True
+    assert ci.documents_only([path]) is False
+
+
+def test_documents_of_the_lane_together_with_or_without_pictures(ci: Any) -> None:
+    """Positive: many documents together, the same path twice, and with pictures in either place
+    are the lane's; pictures alone are not (they run nothing: `documents_only`)."""
+    assert ci.lane_only(LANE_PATHS) is True
+    assert ci.lane_only([LANE_PATHS[0], LANE_PATHS[0]]) is True
+    assert ci.lane_only([*LANE_PICTURES, *LANE_PATHS]) is True
+    assert ci.lane_only([*LANE_PATHS, *LANE_PICTURES]) is True
+    assert ci.lane_only([*LANE_PICTURES[:1], LANE_PATHS[0], *LANE_PICTURES[1:]]) is True
+    assert ci.lane_only(["docs/images/a.png", "README.md"]) is True
+    assert ci.lane_only(LANE_PICTURES) is False
+    assert ci.documents_only(LANE_PICTURES) is True
+    assert ci.documents_only([*LANE_PICTURES, "README.md"]) is False
+
+
+@pytest.mark.parametrize(("event", "base", "head", "head_repo"), LANE_EVENTS)
+@pytest.mark.parametrize("path", LANE_PATHS)
+def test_a_document_alone_is_the_lane_at_the_selection(
+    ci: Any, event: str, base: str, head: str | None, head_repo: int | None, path: str
+) -> None:
+    """Positive, at the selection: a pull request into qas and a push to qas with no marker that
+    change a document alone run the lane — `documents` and nothing else true, no marker accepted —
+    and its reason says the documents' tests, not the full set."""
+    sel = lane_selection(ci, [path], event=event, base=base, head=head, head_repo=head_repo)
+    assert [sel.documents_only, sel.documents, sel.refused, sel.run] == [False, True, False, False]
+    assert sel.marker_ok is False
+    assert LANE_REASON in sel.reason
+
+
+@pytest.mark.parametrize(("event", "base", "head", "head_repo"), LANE_EVENTS)
+def test_many_documents_with_pictures_are_the_lane_at_the_selection(
+    ci: Any, event: str, base: str, head: str | None, head_repo: int | None
+) -> None:
+    """Positive: every document of the lane together, the same path twice, and with pictures in
+    either order — the lane."""
+    for files in (
+        LANE_PATHS,
+        [LANE_PATHS[0]] * 2,
+        [*LANE_PICTURES, *LANE_PATHS],
+        [*LANE_PATHS, *LANE_PICTURES],
+    ):
+        sel = lane_selection(ci, files, event=event, base=base, head=head, head_repo=head_repo)
+        assert sel.documents is True
+        assert [sel.documents_only, sel.refused, sel.run] == [False, False, False]
+
+
+@pytest.mark.parametrize(("event", "base", "head", "head_repo"), LANE_EVENTS)
+def test_pictures_alone_still_run_nothing_at_the_selection(
+    ci: Any, event: str, base: str, head: str | None, head_repo: int | None
+) -> None:
+    """Positive: pictures alone keep the answer of DC5 — `documents_only`, not the lane — and the
+    reason "documents only"."""
+    sel = lane_selection(ci, LANE_PICTURES, event=event, base=base, head=head, head_repo=head_repo)
+    assert [sel.documents_only, sel.documents, sel.refused, sel.run] == [True, False, False, False]
+    assert "documents only" in sel.reason
+    assert LANE_REASON not in sel.reason
+
+
+@pytest.mark.parametrize("path", NOT_LANE)
+def test_a_path_that_is_no_document_of_the_lane_runs_the_whole_set(ci: Any, path: str) -> None:
+    """Negative, not a document: the device template (users copy it as a device file), the
+    licence, every translation, the manifests, a device file, `pyproject.toml`, the workflow, the
+    selection script, a Markdown file in a code folder (`custom_components/` ships in the zip), and
+    any test file, `tests/test_docs.py` too (W49-Q3 (b)) — alone, beside a document of the lane
+    and beside a picture, in either order, never the lane."""
+    assert ci.lane_only([path]) is False
+    assert ci.lane_only(["README.md", path]) is False
+    assert ci.lane_only([path, "README.md"]) is False
+    assert ci.lane_only([*LANE_PICTURES, path]) is False
+    assert ci.documents_only([path]) is False
+    for event, base, head, head_repo in LANE_EVENTS:
+        for files in (
+            [path],
+            ["README.md", path],
+            [path, "README.md"],
+            ["docs/images/a.png", path],
+        ):
+            sel = lane_selection(ci, files, event=event, base=base, head=head, head_repo=head_repo)
+            assert [sel.documents_only, sel.documents, sel.refused, sel.run] == [
+                False,
+                False,
+                False,
+                True,
+            ], (event, files)
+
+
+# Wrong form of a path: each is refused alone and beside a good document, in either order.
+WRONG_PATH_FORMS = [
+    " docs/en/a.md",
+    "docs/en/a.md ",
+    "docs/en/a.md\n",
+    "docs/en/a.md\r",
+    "\tdocs/en/a.md",
+    "docs/en/a.md\0",
+    "./docs/en/a.md",
+    "docs//en/a.md",
+    "docs/en//a.md",
+    "docs/en/../en/a.md",
+    "docs/en/../../README.md",
+    "docs/en/./a.md",
+    "docs/en/sub/..",
+    "/docs/en/a.md",
+    "docs\\en\\a.md",
+    "docs/en/a.md/",
+    "docs/en/a.MD",
+    "docs/en/a.Md",
+    "docs/en/a.md.py",
+    "docs/en/a.md.bak",
+    "docs/en/a.mdx",
+    "docs/en/.md",
+    "docs/en/",
+    "docs/en",
+    "docs/",
+    "docs",
+    "docs/x.md",
+    "docs/eng/a.md",
+    "docs/EN/a.md",
+    "docs/e/a.md",
+    "docs/e1/a.md",
+    "docs/1e/a.md",
+    "docs/e-/a.md",
+    "docs/éé/a.md",
+    "Docs/en/a.md",
+    "DOCS/en/a.md",
+    "xdocs/en/a.md",
+    "docs/images/README.md",
+    "docs/images/sub/x.md",
+    "docs/images/a.png.md",
+    "readme.md",
+    "Readme.md",
+    "README.MD",
+    "README.md ",
+    " README.md",
+    "README.md\n",
+    "./README.md",
+    "/README.md",
+    "README.md/",
+    "README.md/x",
+    "README.pl.md.bak",
+    "README.pl.md ",
+    "README.fr.md",
+    "sub/README.md",
+    "CONTRIBUTING.md.bak",
+    "contributing.md",
+    "claude.md",
+    "CLAUDE.MD",
+    "CHANGELOG.MD",
+    "changelog.md",
+    "./CHANGELOG.md",
+    "CHANGELOG.md\n",
+    "devenv/readme.md",
+    "devenv//README.md",
+    "devenv/./README.md",
+    "x/devenv/README.md",
+    "devenv/README.md/x",
+    "devenv/j4/README.md",
+    "",
+]
+
+
+@pytest.mark.parametrize("path", WRONG_PATH_FORMS, ids=repr)
+def test_a_wrongly_formed_path_is_never_the_lane(ci: Any, path: str) -> None:
+    """Negative, wrong form: a space or line break around the path, `./`, `//`, `..`, a leading `/`,
+    a backslash, a trailing `/`, a wrong-case or longer ending (`.MD`, `.md.py`, `.mdx`), a
+    language folder that is not two lower-case letters (`docs/eng/`, `docs/EN/`, none), the
+    pictures' folder, a name that is only the ending (`docs/en/.md`), a README that is not the
+    top-level one — each runs the whole set, alone and beside a document of the lane."""
+    assert ci.lane_only([path]) is False
+    assert ci.lane_only(["docs/en/a.md", path]) is False
+    assert ci.lane_only([path, "docs/en/a.md"]) is False
+    assert ci.lane_only(["README.md", path, "CHANGELOG.md"]) is False
+    for event, base, head, head_repo in LANE_EVENTS:
+        for files in ([path], ["docs/en/a.md", path], [path, "docs/en/a.md"]):
+            sel = lane_selection(ci, files, event=event, base=base, head=head, head_repo=head_repo)
+            assert sel.documents is False, (event, files)
+            assert sel.run is True, (event, files)
+            assert sel.documents_only is False, (event, files)
+            assert sel.refused is False, (event, files)
+
+
+WRONG_LISTS = [
+    None,
+    [],
+    (),
+    "",
+    "README.md",
+    "docs/en/a.md",
+    b"README.md",
+    b"docs/en/a.md",
+    5,
+    5.5,
+    True,
+    {"README.md": 1},
+    {"README.md"},
+    [None],
+    [5],
+    [True],
+    [b"README.md"],
+    [["README.md"]],
+    [("README.md",)],
+    [{"README.md"}],
+    ["README.md", None],
+    [None, "README.md"],
+    ["README.md", 5],
+    ["README.md", b"CLAUDE.md"],
+    ["README.md", ["CLAUDE.md"]],
+    ["docs/images/a.png", None],
+]
+
+
+@pytest.mark.parametrize("files", WRONG_LISTS, ids=lambda f: repr(f)[:50])
+def test_a_wrong_file_list_is_never_the_lane(ci: Any, files: Any) -> None:
+    """Negative, wrong type: no list, an empty one, a string or bytes (not a list of names), a
+    number, a nested list, `None` inside — doubt, so the whole set at the selection (a bare string
+    is not a list of one path; its characters are not paths)."""
+    assert ci.lane_only(files) is False
+    assert ci.documents_only(files) is False
+    for event, base, head, head_repo in LANE_EVENTS:
+        sel = lane_selection(ci, files, event=event, base=base, head=head, head_repo=head_repo)
+        assert [sel.documents_only, sel.documents, sel.refused, sel.run] == [
+            False,
+            False,
+            False,
+            True,
+        ]
+
+
+@pytest.mark.parametrize(
+    "mixed",
+    [
+        ["README.md", "custom_components/vtherm_smart_boiler/climate.py"],
+        ["custom_components/vtherm_smart_boiler/climate.py", "README.md"],
+        ["docs/en/a.md", "scripts/ci_select.py", "docs/pl/a.md"],
+        ["docs/en/a.md", ".github/workflows/tests.yml"],
+        [".github/workflows/tests.yml", "docs/en/a.md"],
+        ["docs/en/a.md", "docs/images/a.png", "custom_components/x.py"],
+        ["docs/images/a.png", "custom_components/x.py"],
+        ["docs/en/a.md", ""],
+        ["", "docs/en/a.md"],
+        ["docs/en/a.md", "", "README.md"],
+        ["docs/images/a.png", ""],
+        ["", "docs/images/a.png"],
+        ["CHANGELOG.md", "tests/test_docs.py"],
+        ["tests/test_docs.py", "docs/en/a.md"],
+        ["docs/en/a.md", "docs/en/specification/device-template.yaml"],
+        ["docs/en/a.md", "translations/en.json"],
+        ["docs/en/a.md", "LICENSE"],
+    ],
+    ids=lambda f: "+".join(p.rsplit("/", 1)[-1] or "empty" for p in f),
+)
+def test_a_document_with_one_other_path_is_never_the_lane(ci: Any, mixed: list[str]) -> None:
+    """Negative, mixed: a document of the lane (or a picture) with one code path, in either order,
+    or with an empty path — the whole set. One path outside the lane is enough."""
+    assert ci.lane_only(mixed) is False
+    assert ci.documents_only(mixed) is False
+    for event, base, head, head_repo in LANE_EVENTS:
+        sel = lane_selection(ci, mixed, event=event, base=base, head=head, head_repo=head_repo)
+        assert [sel.documents_only, sel.documents, sel.refused, sel.run] == [
+            False,
+            False,
+            False,
+            True,
+        ]
+
+
+LANE_FILE_SETS = {
+    "a-document": ["docs/en/a.md"],
+    "many-documents": LANE_PATHS,
+    "documents-with-pictures": ["docs/images/a.png", "README.md"],
+    "pictures-alone": ["docs/images/a.png"],
+}
+
+
+@pytest.mark.parametrize(
+    "base",
+    [
+        "dev",
+        "feature/x",
+        "claude/topic",
+        "qas/x",
+        "QAS",
+        "Qas",
+        "qas ",
+        " qas",
+        "qas\n",
+        "refs/heads/qas",
+        "origin/qas",
+        "mainx",
+        "",
+        None,
+    ],
+    ids=repr,
+)
+@pytest.mark.parametrize("name", sorted(LANE_FILE_SETS))
+def test_a_pull_request_into_another_base_runs_the_whole_set(
+    ci: Any, base: str | None, name: str
+) -> None:
+    """Negative, the base (W49): "documents only" and the lane are for a pull request into `qas`
+    alone — a base changed to `qas` later brings no earlier green check with it. Into a work
+    branch, `dev`, a base spelt a little differently, an empty or a missing base, the whole set
+    runs, pictures alone included."""
+    sel = lane_selection(ci, LANE_FILE_SETS[name], base=base)
+    assert [sel.documents_only, sel.documents, sel.refused, sel.run] == [False, False, False, True]
+    assert sel.marker_ok is False
+
+
+@pytest.mark.parametrize("name", sorted(LANE_FILE_SETS))
+@pytest.mark.parametrize(
+    ("head", "head_repo", "want"),
+    [("qas", REPO_ID, "run"), ("claude/t", REPO_ID, "refused"), ("qas", FORK_ID, "refused")],
+)
+def test_documents_into_main_are_never_the_lane(
+    ci: Any, name: str, head: str, head_repo: int, want: str
+) -> None:
+    """Negative, the event: documents into `main` — from this repository's `qas` the whole set (or
+    a confirmation, below), from anywhere else refused. Never the lane, never "documents only"."""
+    sel = lane_selection(ci, LANE_FILE_SETS[name], base="main", head=head, head_repo=head_repo)
+    assert sel.documents is False
+    assert sel.documents_only is False
+    assert sel.run is (want == "run")
+    assert sel.refused is (want == "refused")
+
+
+@pytest.mark.parametrize("name", sorted(LANE_FILE_SETS))
+def test_documents_into_main_from_qas_with_a_marker_confirm_never_the_lane(
+    ci: Any, name: str
+) -> None:
+    sel = lane_selection(ci, LANE_FILE_SETS[name], base="main", head="qas", marker_ok=True)
+    assert [sel.documents_only, sel.documents, sel.refused, sel.run] == [False, False, False, True]
+    assert sel.marker_ok is True
+
+
+@pytest.mark.parametrize("name", sorted(LANE_FILE_SETS))
+@pytest.mark.parametrize(
+    ("event", "base", "marker_ok"),
+    [
+        ("push", "main", False),
+        ("push", "main", True),
+        ("push", "qas", True),
+        ("push", "dev", False),
+        ("push", "feature/x", False),
+        ("push", "QAS", False),
+        ("push", None, False),
+        ("push", "", False),
+        ("workflow_dispatch", "qas", False),
+        ("workflow_dispatch", "main", False),
+        ("schedule", "main", False),
+        ("schedule", "qas", True),
+        ("pull_request_target", "qas", False),
+        ("issue_comment", "qas", False),
+        ("something_new", "qas", True),
+        ("", "qas", False),
+        ("", None, False),
+    ],
+    ids=repr,
+)
+def test_documents_on_any_other_event_run_the_whole_set(
+    ci: Any, name: str, event: str, base: str | None, marker_ok: bool
+) -> None:
+    """Negative, the event: a push to `main`, to another branch or with a missing ref; a push to
+    `qas` with a marker (it confirms the run: marker accepted, the whole set stays `run`); the
+    schedule, a run by hand and an unknown or empty event — never the lane, never "documents
+    only". Only a pull request into `qas` and a push to `qas` with no marker can be either."""
+    sel = lane_selection(
+        ci,
+        LANE_FILE_SETS[name],
+        event=event,
+        base=base,
+        head=None,
+        head_repo=None,
+        marker_ok=marker_ok,
+    )
+    assert [sel.documents_only, sel.documents, sel.refused, sel.run] == [False, False, False, True]
+    # Only a push to qas or to main takes the marker it was given (the run then confirms).
+    assert sel.marker_ok is (marker_ok and event == "push" and base in ("qas", "main"))
+
+
+@pytest.mark.parametrize("name", sorted(LANE_FILE_SETS))
+@pytest.mark.parametrize("switch", ["true", "TRUE", "True", "1", "yes", "on", "x", "falsey"])
+@pytest.mark.parametrize(("event", "base", "head", "head_repo"), LANE_EVENTS)
+def test_the_switch_on_never_gives_the_lane(
+    ci: Any,
+    name: str,
+    switch: str,
+    event: str,
+    base: str,
+    head: str | None,
+    head_repo: int | None,
+) -> None:
+    """Negative, the owner's switch: on, every run is the whole set, a lane or "documents only"
+    included, and no marker is accepted."""
+    for marker_ok in (False, True):
+        sel = lane_selection(
+            ci,
+            LANE_FILE_SETS[name],
+            event=event,
+            base=base,
+            head=head,
+            head_repo=head_repo,
+            marker_ok=marker_ok,
+            switch=switch,
+        )
+        assert [sel.documents_only, sel.documents, sel.refused, sel.run] == [
+            False,
+            False,
+            False,
+            True,
+        ]
+        assert sel.marker_ok is False
+
+
+@pytest.mark.parametrize("switch", [None, "", "false", "FALSE", " false "])
+@pytest.mark.parametrize(("event", "base", "head", "head_repo"), LANE_EVENTS)
+def test_the_switch_off_leaves_the_lane(
+    ci: Any,
+    switch: str | None,
+    event: str,
+    base: str,
+    head: str | None,
+    head_repo: int | None,
+) -> None:
+    """The switch unset, empty or false is the normal selection: the lane stays the lane, and a
+    marker given beside a documents-only change is not accepted (the lane writes none either)."""
+    for marker_ok in (False, True):
+        sel = lane_selection(
+            ci,
+            ["README.md"],
+            event=event,
+            base=base,
+            head=head,
+            head_repo=head_repo,
+            marker_ok=marker_ok,
+            switch=switch,
+        )
+        if event == "push" and marker_ok:
+            assert sel.run is True
+            assert sel.documents is False
+            assert sel.marker_ok is True
+        else:
+            assert sel.documents is True
+            assert sel.marker_ok is False
 
 
 # --- switch_on -----------------------------------------------------------------------------
@@ -422,8 +1192,8 @@ def test_switch_is_on_for_anything_else(ci: Any, raw: str) -> None:
 
 # --- select --------------------------------------------------------------------------------
 
-GUIDE = ["docs/en/development/x.md", "docs/en/user-guide/hot-water.md"]
-REN = ["docs/en/development/moved.md", "custom_components/vtherm_smart_boiler/old.py"]
+GUIDE = ["docs/images/a.png", "docs/en/user-guide/hot-water.md"]
+REN = ["docs/images/moved.png", "custom_components/vtherm_smart_boiler/old.py"]
 EV = "pull_request"
 
 # (id, event name, base, head branch, head repository id, files, marker_ok, switch, kind)
@@ -434,11 +1204,58 @@ SELECT_CASES: list[tuple[Any, ...]] = [
     ("pr-other-base", EV, "feature/x", "claude/t", REPO_ID, CODE, False, "false", "run"),
     ("pr-qas-docs", EV, "qas", "claude/t", REPO_ID, DOCS, False, None, "docs"),
     ("pr-qas-docs-marker-given", EV, "qas", "claude/t", REPO_ID, DOCS, True, None, "docs"),
-    ("pr-dev-docs", EV, "dev", "claude/t", REPO_ID, DOCS, False, None, "docs"),
+    # W49: "documents only" is for a pull request into qas alone; into any other base, pictures
+    # included, the whole set runs.
+    ("pr-dev-docs", EV, "dev", "claude/t", REPO_ID, DOCS, False, None, "run"),
+    ("pr-work-base-docs", EV, "feature/x", "claude/t", REPO_ID, DOCS, False, None, "run"),
+    ("pr-dev-lane", EV, "dev", "claude/t", REPO_ID, LANE_PATHS, False, None, "run"),
+    ("pr-work-base-lane", EV, "feature/x", "claude/t", REPO_ID, LANE_PATHS, False, None, "run"),
+    ("pr-dev-lane-marker", EV, "dev", "claude/t", REPO_ID, LANE_PATHS, True, None, "run+ok"),
     ("pr-qas-no-files", EV, "qas", "claude/t", REPO_ID, None, False, None, "run"),
     ("pr-qas-no-files-marker", EV, "qas", "claude/t", REPO_ID, None, True, None, "run+ok"),
     ("pr-qas-empty-files", EV, "qas", "claude/t", REPO_ID, [], False, None, "run"),
-    ("pr-qas-guide", EV, "qas", "claude/t", REPO_ID, GUIDE, False, None, "run"),
+    ("pr-qas-guide", EV, "qas", "claude/t", REPO_ID, GUIDE, False, None, "lane"),
+    ("pr-qas-lane", EV, "qas", "claude/t", REPO_ID, LANE_PATHS, False, None, "lane"),
+    ("pr-qas-lane-marker-given", EV, "qas", "claude/t", REPO_ID, LANE_PATHS, True, None, "lane"),
+    (
+        "pr-qas-lane-and-code",
+        EV,
+        "qas",
+        "claude/t",
+        REPO_ID,
+        [*LANE_PATHS, *CODE],
+        False,
+        None,
+        "run",
+    ),
+    (
+        "pr-qas-code-and-lane",
+        EV,
+        "qas",
+        "claude/t",
+        REPO_ID,
+        [*CODE, *LANE_PATHS],
+        True,
+        None,
+        "run+ok",
+    ),
+    (
+        "pr-qas-not-lane",
+        EV,
+        "qas",
+        "claude/t",
+        REPO_ID,
+        [*LANE_PATHS, *NOT_LANE],
+        False,
+        None,
+        "run",
+    ),
+    ("pr-main-from-qas-lane", EV, "main", "qas", REPO_ID, LANE_PATHS, False, None, "run"),
+    ("pr-main-from-qas-lane-marker", EV, "main", "qas", REPO_ID, LANE_PATHS, True, None, "run+ok"),
+    ("pr-main-from-work-lane", EV, "main", "claude/t", REPO_ID, LANE_PATHS, False, None, "refused"),
+    ("pr-no-base-lane", EV, None, "claude/t", REPO_ID, LANE_PATHS, False, None, "run"),
+    ("pr-empty-base-lane", EV, "", "claude/t", REPO_ID, LANE_PATHS, False, None, "run"),
+    ("pr-upper-base-lane", EV, "QAS", "claude/t", REPO_ID, LANE_PATHS, False, None, "run"),
     ("pr-qas-rename", EV, "qas", "claude/t", REPO_ID, REN, False, None, "run"),
     ("pr-main-from-qas-code", EV, "main", "qas", REPO_ID, CODE, False, None, "run"),
     ("pr-main-from-qas-marker", EV, "main", "qas", REPO_ID, CODE, True, None, "run+ok"),
@@ -462,7 +1279,23 @@ SELECT_CASES: list[tuple[Any, ...]] = [
     ("push-qas-code", "push", "qas", None, None, CODE, False, None, "run"),
     ("push-qas-no-files", "push", "qas", None, None, None, False, None, "run"),
     ("push-qas-empty-files", "push", "qas", None, None, [], False, None, "run"),
-    ("push-qas-guide", "push", "qas", None, None, GUIDE, False, None, "run"),
+    ("push-qas-guide", "push", "qas", None, None, GUIDE, False, None, "lane"),
+    ("push-qas-lane", "push", "qas", None, None, LANE_PATHS, False, None, "lane"),
+    ("push-qas-lane-marker", "push", "qas", None, None, LANE_PATHS, True, None, "run+ok"),
+    ("push-qas-lane-and-code", "push", "qas", None, None, [*LANE_PATHS, *CODE], False, None, "run"),
+    ("push-qas-not-lane", "push", "qas", None, None, [*LANE_PATHS, *NOT_LANE], False, None, "run"),
+    ("push-main-lane", "push", "main", None, None, LANE_PATHS, False, None, "run"),
+    ("push-main-lane-marker", "push", "main", None, None, LANE_PATHS, True, None, "run+ok"),
+    ("push-other-lane", "push", "feature/x", None, None, LANE_PATHS, False, None, "run"),
+    ("push-no-ref-lane", "push", None, None, None, LANE_PATHS, False, None, "run"),
+    ("dispatch-lane", "workflow_dispatch", "qas", None, None, LANE_PATHS, False, None, "run"),
+    ("schedule-lane", "schedule", "main", None, None, LANE_PATHS, False, None, "run"),
+    ("unknown-event-lane", "issue_comment", "qas", None, None, LANE_PATHS, False, None, "run"),
+    ("empty-event-lane", "", None, None, None, LANE_PATHS, False, None, "run"),
+    ("switch-true-pr-lane", EV, "qas", "claude/t", REPO_ID, LANE_PATHS, False, "true", "run"),
+    ("switch-yes-push-lane", "push", "qas", None, None, LANE_PATHS, False, "yes", "run"),
+    ("switch-false-lane", EV, "qas", "claude/t", REPO_ID, LANE_PATHS, False, "false", "lane"),
+    ("switch-empty-lane", "push", "qas", None, None, LANE_PATHS, False, "", "lane"),
     ("push-main", "push", "main", None, None, CODE, False, None, "run"),
     ("push-main-marker", "push", "main", None, None, CODE, True, None, "run+ok"),
     ("push-main-docs", "push", "main", None, None, DOCS, False, None, "run"),
@@ -489,13 +1322,28 @@ SELECT_CASES: list[tuple[Any, ...]] = [
 
 
 def check_selection(sel: Any, kind: str) -> None:
-    flags = {"documents_only": sel.documents_only, "refused": sel.refused, "run": sel.run}
+    flags = {
+        "documents_only": sel.documents_only,
+        "documents": sel.documents,
+        "refused": sel.refused,
+        "run": sel.run,
+    }
     assert all(isinstance(v, bool) for v in (*flags.values(), sel.marker_ok))
     assert sum(flags.values()) == 1, f"exactly one outcome must be true, got {flags}"
-    want = {"docs": "documents_only", "refused": "refused", "run": "run", "run+ok": "run"}[kind]
+    want = {
+        "docs": "documents_only",
+        "lane": "documents",
+        "refused": "refused",
+        "run": "run",
+        "run+ok": "run",
+    }[kind]
     assert flags[want], f"expected {want}, got {flags}"
     assert sel.marker_ok is (kind == "run+ok")
     assert isinstance(sel.reason, str)
+    if kind == "lane":
+        assert LANE_REASON in sel.reason
+    if kind == "docs":
+        assert "documents only" in sel.reason
 
 
 @pytest.mark.parametrize(
@@ -527,6 +1375,7 @@ def test_pull_request_without_a_base_never_runs_nothing(
     (the cautious reading: it could be `main`), and a missing base is not a marker either."""
     sel = ci.select(make_event(ci, EV, base), files, False, None)
     assert not sel.documents_only
+    assert not sel.documents
     assert sel.run or sel.refused
     assert sel.marker_ok is False
 
@@ -534,6 +1383,7 @@ def test_pull_request_without_a_base_never_runs_nothing(
 _EVENTS = [
     ("pull_request", "qas", "claude/t", REPO_ID),
     ("pull_request", "dev", "claude/t", REPO_ID),
+    ("pull_request", "", "claude/t", REPO_ID),
     ("pull_request", None, None, None),
     ("pull_request", "main", "qas", REPO_ID),
     ("pull_request", "main", "claude/t", REPO_ID),
@@ -548,7 +1398,19 @@ _EVENTS = [
     ("something_new", "qas", None, None),
     ("", None, None, None),
 ]
-_FILES = [None, [], CODE, DOCS, GUIDE, REN, [*DOCS, *CODE], ["README.MD"]]
+_FILES = [
+    None,
+    [],
+    CODE,
+    DOCS,
+    GUIDE,
+    REN,
+    [*DOCS, *CODE],
+    ["README.MD"],
+    LANE_PATHS,
+    [*LANE_PATHS, *CODE],
+    [*LANE_PATHS, "docs/en/specification/device-template.yaml"],
+]
 
 
 @pytest.mark.parametrize(
@@ -558,11 +1420,13 @@ _FILES = [None, [], CODE, DOCS, GUIDE, REN, [*DOCS, *CODE], ["README.MD"]]
 def test_selection_invariant(
     ci: Any, event: tuple[Any, ...], files: Any, marker_ok: bool, switch: str | None
 ) -> None:
-    """In every case exactly one of documents_only, refused, run is true, and marker_ok is true
-    only with run — never a confirmation beside a refusal or a documents-only skip."""
+    """In every case exactly one of documents_only, documents, refused, run is true, and marker_ok
+    is true only with run — never a confirmation beside a refusal, a documents-only skip or the
+    lane; and the lane and "documents only" belong to a pull request into qas and a push to qas
+    alone, never with the switch on, never beside a path outside their lists."""
     name, base, head, head_repo = event
     sel = ci.select(make_event(ci, name, base, head, head_repo), files, marker_ok, switch)
-    assert [sel.documents_only, sel.refused, sel.run].count(True) == 1
+    assert [sel.documents_only, sel.documents, sel.refused, sel.run].count(True) == 1
     if sel.marker_ok:
         assert sel.run
         assert marker_ok
@@ -573,6 +1437,18 @@ def test_selection_invariant(
         assert not sel.run or ci.switch_on(switch)
     if files is None or files == [] or "README.MD" in (files or []):
         assert not sel.documents_only
+        assert not sel.documents
+    if sel.documents or sel.documents_only:
+        assert base == "qas"
+        assert name in ("pull_request", "push")
+        assert not sel.marker_ok
+        assert files
+        assert not any(path in CODE or path.endswith(".yaml") for path in files)
+    if sel.documents:
+        assert ci.lane_only(files) is True
+        assert LANE_REASON in sel.reason
+    if sel.documents_only:
+        assert ci.documents_only(files) is True
 
 
 # --- pick_marker ---------------------------------------------------------------------------
@@ -1153,15 +2029,16 @@ def confirmed_ok(
     return ci.confirmed_ok(group, marker_ok, run, digest, files)
 
 
-def test_confirmed_ok_where_the_five_files_name_the_marker(ci: Any) -> None:
-    """Positive: marker_ok and five good files naming the accepted run and digest → true."""
+def test_confirmed_ok_where_every_parts_file_names_the_marker(ci: Any) -> None:
+    """Positive: marker_ok and every part's good file naming the accepted run and digest → true."""
+    assert len(confirmed_files("ha")) == len(PART_NAMES)
     assert confirmed_ok(ci, confirmed_files("ha")) is True
     got = ci.confirmed_ok("ha-minimum", True, RUN_ID, D2, confirmed_files("ha-minimum"))
     assert got is True
 
 
 def test_confirmed_ok_without_marker_ok(ci: Any) -> None:
-    """Negative: five good files do not confirm where no marker was accepted."""
+    """Negative: every part's good file does not confirm where no marker was accepted."""
     assert confirmed_ok(ci, confirmed_files("ha"), marker_ok=False) is False
 
 
@@ -1193,7 +2070,12 @@ def put_file(name: str, value: Any) -> Callable[[dict[str, Any]], None]:
 
 
 BAD_CONFIRMED = [
-    pytest.param(lambda f: f.pop("confirmed.ha-3"), id="four-files"),
+    pytest.param(lambda f: f.pop("confirmed.ha-3"), id="one-file-fewer"),
+    pytest.param(lambda f: f.pop(f"confirmed.ha-{LAST}"), id="the-last-part-missing"),
+    pytest.param(
+        lambda f: [f.pop(f"confirmed.ha-{part}") for part in PART_NAMES[5:]],
+        id="a-four-part-runs-files-only",
+    ),
     pytest.param(lambda f: f.clear(), id="no-files"),
     pytest.param(put_file("confirmed.ha-2", None), id="file-unreadable"),
     pytest.param(put_file("confirmed.ha-2", ""), id="file-empty"),
@@ -1217,14 +2099,20 @@ BAD_CONFIRMED = [
         lambda f: f.update({"confirmed.ha-2": json.dumps({"group": "ha", "part": "2"})}),
         id="file-without-run-and-digest",
     ),
-    pytest.param(put_file("confirmed.ha-5", confirmed_text("ha", "5")), id="sixth-file"),
+    pytest.param(edit_file(LAST, marker_run=RUN_ID + 1), id="the-last-part-another-run"),
+    pytest.param(edit_file(LAST, digest=D2), id="the-last-part-another-digest"),
+    pytest.param(
+        put_file(f"confirmed.ha-{BEYOND}", confirmed_text("ha", BEYOND)),
+        id="a-file-beyond-the-count",
+    ),
     pytest.param(
         lambda f: (
-            f.pop("confirmed.ha-4"),
-            f.update({"confirmed.ha-5": confirmed_text("ha", "5")}),
+            f.pop(f"confirmed.ha-{LAST}"),
+            f.update({f"confirmed.ha-{BEYOND}": confirmed_text("ha", BEYOND)}),
         ),
         id="a-part-that-does-not-exist",
     ),
+    pytest.param(put_file(record_name("ha", "2"), record_text("2")), id="a-record-beside"),
     pytest.param(
         lambda f: f.update({"confirmed.ha-minimum-core": confirmed_text("ha-minimum", "core")}),
         id="another-versions-file-beside",
@@ -1238,8 +2126,9 @@ BAD_CONFIRMED = [
 
 @pytest.mark.parametrize("mutate", BAD_CONFIRMED)
 def test_confirmed_ok_refuses_a_bad_file_set(ci: Any, mutate: Callable[..., Any]) -> None:
-    """Negative: four files, an empty or unreadable one, another run or digest, a mix-up of
-    version or part, or an extra file → false, so the per-version job fails rather than passes."""
+    """Negative: a file fewer (a four-part run's files among them), an empty or unreadable one,
+    another run or digest, a mix-up of version or part, a part beyond the count, or an extra file
+    (a record too) → false, so the per-version job fails rather than passes."""
     files = confirmed_files("ha")
     mutate(files)
     assert confirmed_ok(ci, files) is False
@@ -1252,7 +2141,7 @@ def test_confirmed_ok_with_an_unknown_group(ci: Any, group: Any) -> None:
 
 
 def test_confirmed_ok_files_of_the_other_version(ci: Any) -> None:
-    """Negative: the other version's five good files do not confirm this version."""
+    """Negative: the other version's good files do not confirm this version."""
     assert confirmed_ok(ci, confirmed_files("ha-minimum")) is False
     assert confirmed_ok(ci, confirmed_files("ha-minimum"), digest=D2) is False
 
@@ -1260,40 +2149,63 @@ def test_confirmed_ok_files_of_the_other_version(ci: Any) -> None:
 # --- gate and verdict ----------------------------------------------------------------------
 
 
-@pytest.mark.parametrize("which", ["documents_only", "refused", "run"])
+@pytest.mark.parametrize("which", OUTPUT_NAMES)
 def test_gate_names_the_one_true_output(ci: Any, which: str) -> None:
-    """Positive: a successful selection with exactly one true output."""
+    """Positive: a successful selection with exactly one true output of the four."""
     assert ci.gate("success", one_true(which)) == which
 
 
 @pytest.mark.parametrize("selection", ["failure", "skipped", "cancelled", "", "Success", "SUCCESS"])
 def test_gate_broken_where_the_selection_did_not_succeed(ci: Any, selection: str) -> None:
     """Negative: the selection job failed, was skipped or cancelled → broken, never a pass."""
-    for which in ("documents_only", "refused", "run"):
+    for which in OUTPUT_NAMES:
         assert ci.gate(selection, one_true(which)) == "broken"
 
 
-@pytest.mark.parametrize(
-    "outputs",
-    [
-        {"documents_only": "false", "refused": "false", "run": "false"},
-        {"documents_only": "true", "refused": "true", "run": "false"},
-        {"documents_only": "true", "refused": "false", "run": "true"},
-        {"documents_only": "true", "refused": "true", "run": "true"},
-        {"documents_only": "", "refused": "", "run": ""},
-        {"documents_only": "True", "refused": "false", "run": "false"},
-        {"documents_only": "false", "refused": "false", "run": "TRUE"},
-        {"documents_only": "false", "refused": "false", "run": "1"},
-        {"documents_only": "false", "refused": "false"},
-        {"refused": "false", "run": "true"},
-        {},
+def _flags(**true: str) -> dict[str, str]:
+    return {name: true.get(name, "false") for name in OUTPUT_NAMES}
+
+
+BROKEN_OUTPUTS = [
+    # none true
+    _flags(),
+    # two true: each pair of the four
+    *[
+        {name: ("true" if name in pair else "false") for name in OUTPUT_NAMES}
+        for pair in itertools.combinations(OUTPUT_NAMES, 2)
     ],
-    ids=repr,
-)
+    # three and four true
+    *[
+        {name: ("true" if name in trio else "false") for name in OUTPUT_NAMES}
+        for trio in itertools.combinations(OUTPUT_NAMES, 3)
+    ],
+    dict.fromkeys(OUTPUT_NAMES, "true"),
+    # empty, other spellings of true
+    dict.fromkeys(OUTPUT_NAMES, ""),
+    _flags(documents_only="True"),
+    _flags(documents="True"),
+    _flags(documents="TRUE"),
+    _flags(run="TRUE"),
+    _flags(run="1"),
+    _flags(documents="1"),
+    _flags(documents=" true"),
+    _flags(refused="yes"),
+    # a missing output: each of the four, and the three the old selection had (no `documents`)
+    *[{k: v for k, v in one_true("run").items() if k != name} for name in OUTPUT_NAMES],
+    *[{k: v for k, v in one_true("documents").items() if k != name} for name in OUTPUT_NAMES],
+    {"documents_only": "false", "refused": "false", "run": "true"},
+    {"documents_only": "true", "refused": "false", "run": "false"},
+    {"refused": "false", "run": "true"},
+    {},
+]
+
+
+@pytest.mark.parametrize("outputs", BROKEN_OUTPUTS, ids=repr)
 def test_gate_broken_where_the_outputs_are_not_exactly_one_true(
     ci: Any, outputs: dict[str, str]
 ) -> None:
-    """Negative: none, two or three true, other spellings of true, or a missing output → broken."""
+    """Negative: none, two, three or four true, other spellings of true, or a missing output —
+    the fourth, `documents`, included — → broken."""
     assert ci.gate("success", outputs) == "broken"
 
 
@@ -1305,6 +2217,92 @@ def test_verdict_passes(ci: Any) -> None:
     )
     assert ok is True
     assert isinstance(message, str)
+
+
+LANE_PASSED = "documents only: the documents' tests passed — the full set did not run"
+# What the other jobs report where the lane ran: the per-version jobs and the rest are skipped.
+LANE_OTHERS = dict.fromkeys(("parts", "page", "browser", "ha", "ha-minimum"), "skipped")
+
+
+def test_verdict_passes_where_the_lane_passed(ci: Any) -> None:
+    """Positive (W49): `documents` with the job `documents` at `success` passes, and says that
+    the documents' tests passed and the full set did not run."""
+    ok, message = ci.verdict(
+        "success", one_true("documents"), {**LANE_OTHERS, "documents": "success"}
+    )
+    assert ok is True
+    assert message == LANE_PASSED
+    ok_alone, _ = ci.verdict("success", one_true("documents"), {"documents": "success"})
+    assert ok_alone is True
+
+
+@pytest.mark.parametrize(
+    "value", ["failure", "cancelled", "skipped", "", "Success", " success", MISSING]
+)
+def test_verdict_fails_unless_the_lane_succeeded(ci: Any, value: Any) -> None:
+    """Negative (W49): `documents` with the job at anything but exactly `success` — failure,
+    cancelled, skipped (the job never ran), empty, another spelling or missing — fails, and the
+    message names the documents' tests."""
+    results = {**LANE_OTHERS, "documents": "success"}
+    set_key(results, "documents", value)
+    ok, message = ci.verdict("success", one_true("documents"), results)
+    assert ok is False
+    assert "the documents' tests" in message
+    # The other jobs passing does not stand for the lane: they are not what the lane ran.
+    everything = {**GOOD_RESULTS, "ha": "success", "ha-minimum": "success"}
+    set_key(everything, "documents", value)
+    assert ci.verdict("success", one_true("documents"), everything)[0] is False
+
+
+def test_verdict_fails_where_the_lane_ran_with_no_results_at_all(ci: Any) -> None:
+    ok, message = ci.verdict("success", one_true("documents"), {})
+    assert ok is False
+    assert "the documents' tests" in message
+
+
+@pytest.mark.parametrize("documents", ["success", "skipped", "failure", MISSING])
+def test_verdict_with_run_does_not_read_the_documents_result(ci: Any, documents: Any) -> None:
+    """With `run` the lane did not run; its result is not read: all five jobs `success` pass —
+    `skipped`, as the workflow reports an unstarted job, or missing — and a job that failed still
+    fails, whatever `documents` says, even `success`."""
+    results = {**GOOD_RESULTS, "ha": "success", "ha-minimum": "success"}
+    set_key(results, "documents", documents)
+    assert ci.verdict("success", one_true("run"), results)[0] is True
+    broken = {**results, "ha": "failure", "documents": "success"}
+    assert ci.verdict("success", one_true("run"), broken)[0] is False
+
+
+@pytest.mark.parametrize("job", ["parts", "page", "browser", "ha", "ha-minimum"])
+def test_verdict_a_lane_success_never_stands_for_the_full_set(ci: Any, job: str) -> None:
+    """Negative: `run` with every job but one successful and `documents` at `success` still fails —
+    the documents' tests are not the full set."""
+    results = {**GOOD_RESULTS, "ha": "success", "ha-minimum": "success", "documents": "success"}
+    results[job] = "failure"
+    ok, message = ci.verdict("success", one_true("run"), results)
+    assert ok is False
+    assert message
+    results[job] = "skipped"
+    assert ci.verdict("success", one_true("run"), results)[0] is False
+
+
+def test_verdict_refused_with_a_lane_success_fails(ci: Any) -> None:
+    """Negative: `refused` with `documents` at `success` and every job green fails."""
+    results = {**GOOD_RESULTS, "ha": "success", "ha-minimum": "success", "documents": "success"}
+    ok, message = ci.verdict("success", one_true("refused"), results)
+    assert ok is False
+    assert message
+    assert ci.verdict("success", one_true("refused"), {"documents": "success"})[0] is False
+
+
+@pytest.mark.parametrize("outputs", BROKEN_OUTPUTS, ids=repr)
+def test_verdict_fails_where_the_outputs_are_not_exactly_one_true(
+    ci: Any, outputs: dict[str, str]
+) -> None:
+    """Negative: with the selection successful and every job green, `documents` included, outputs
+    that are none, two or more true, misspelt or missing fail the required check — each pair of
+    the four, and the lane's `success` is no excuse."""
+    results = {**GOOD_RESULTS, "ha": "success", "ha-minimum": "success", "documents": "success"}
+    assert ci.verdict("success", outputs, results)[0] is False
 
 
 @pytest.mark.parametrize("job", ["parts", "page", "browser", "ha", "ha-minimum"])
@@ -1322,23 +2320,19 @@ def test_verdict_fails_unless_every_job_succeeded(ci: Any, job: str, value: Any)
 @pytest.mark.parametrize("selection", ["failure", "skipped", "cancelled", ""])
 def test_verdict_fails_where_the_selection_did_not_succeed(ci: Any, selection: str) -> None:
     """Negative: a broken selection fails the required check, whatever the jobs say."""
-    results = {**GOOD_RESULTS, "ha": "success", "ha-minimum": "success"}
-    for which in ("documents_only", "run"):
+    results = {**GOOD_RESULTS, "ha": "success", "ha-minimum": "success", "documents": "success"}
+    for which in ("documents_only", "documents", "run"):
         assert ci.verdict(selection, one_true(which), results)[0] is False
 
 
 def test_verdict_refused_and_broken_outputs_fail(ci: Any) -> None:
-    """Negative: refused fails with a message; two true outputs fail."""
+    """Negative: refused fails with a message; two true outputs fail; no outputs fail."""
     results = {**GOOD_RESULTS, "ha": "success", "ha-minimum": "success"}
     ok, message = ci.verdict("success", one_true("refused"), results)
     assert ok is False
     assert message
-    assert (
-        ci.verdict(
-            "success", {"documents_only": "true", "refused": "false", "run": "true"}, results
-        )[0]
-        is False
-    )
+    two = {"documents_only": "true", "documents": "false", "refused": "false", "run": "true"}
+    assert ci.verdict("success", two, results)[0] is False
     assert ci.verdict("success", {}, results)[0] is False
 
 
@@ -1359,12 +2353,15 @@ def gather(
 
 
 def part_files(group: str, kinds: Mapping[str, str]) -> dict[str, str | None]:
-    """kinds: part → tested, confirmed, both or none."""
+    """kinds: part → tested, confirmed, both or none; a part dealt by `--part` that tested has
+    its record beside its coverage, as the tests step leaves it."""
     files: dict[str, str | None] = {}
     for part, kind in kinds.items():
         if kind in ("tested", "both"):
             files[f"coverage.{group}-{part}"] = "binary coverage data"
             files[f"installed.{group}-{part}.txt"] = installed_text(group, part, LISTS[group])
+            if part != "core":
+                files[record_name(group, part)] = record_text(part)
         if kind in ("confirmed", "both"):
             files[f"confirmed.{group}-{part}"] = confirmed_text(group, part)
     return files
@@ -1372,10 +2369,19 @@ def part_files(group: str, kinds: Mapping[str, str]) -> dict[str, str | None]:
 
 @pytest.mark.parametrize("marker_ok", [False, True])
 def test_gather_all_tested(ci: Any, marker_ok: bool) -> None:
-    """Positive: five coverage files and no confirmed one → tested (the floors follow)."""
+    """Positive: every part's coverage file with its record and no confirmed one → tested (the
+    floors follow)."""
     case, message = gather(ci, coverage_files("ha"), marker_ok=marker_ok)
     assert case == "tested"
     assert isinstance(message, str)
+
+
+def test_the_good_records_add_up_to_the_collected_tests() -> None:
+    """The invented records hold what a good run leaves: N the count, kept adding up."""
+    records = [json.loads(str(text)) for text in record_files("ha").values()]
+    assert [r["part"] for r in records] == [f"{k}/6" for k in DEALT]
+    assert sum(r["kept"] for r in records) == COLLECTED
+    assert {r["collected"] for r in records} == {COLLECTED}
 
 
 def test_gather_all_tested_for_the_oldest_version(ci: Any) -> None:
@@ -1385,7 +2391,8 @@ def test_gather_all_tested_for_the_oldest_version(ci: Any) -> None:
 
 
 def test_gather_all_confirmed(ci: Any) -> None:
-    """Positive: five confirmed files naming the accepted run and digest, marker_ok → confirmed."""
+    """Positive: every part's confirmed file naming the accepted run and digest, marker_ok →
+    confirmed (a confirmed part has no record)."""
     assert gather(ci, confirmed_files("ha"))[0] == "confirmed"
     case, _ = gather(ci, confirmed_files("ha-minimum"), group="ha-minimum", digest=D2)
     assert case == "confirmed"
@@ -1398,7 +2405,7 @@ def test_gather_fails_where_a_result_is_not_success(
     ci: Any, job: str, value: Any, kind: str
 ) -> None:
     """Negative: artifacts outlive an attempt, so files alone prove nothing: the parts', page's
-    or browser's result not success → failed, with all five files in place."""
+    or browser's result not success → failed, with every part's files in place."""
     results = dict(GOOD_RESULTS)
     set_key(results, job, value)
     files = coverage_files("ha") if kind == "tested" else confirmed_files("ha")
@@ -1410,13 +2417,15 @@ def test_gather_fails_where_a_result_is_not_success(
 def test_gather_mixed_asks_for_all_jobs_to_run_again(ci: Any) -> None:
     """Negative: some parts tested, some confirmed (a package released during the start) → mixed,
     and the message says to re-run all jobs."""
-    kinds = {"core": "tested", "1": "tested", "2": "confirmed", "3": "confirmed", "4": "confirmed"}
+    kinds = {**dict.fromkeys(PART_NAMES, "confirmed"), "core": "tested", "1": "tested"}
     files = part_files("ha", kinds)
     case, message = gather(ci, files)
     assert case == "mixed"
     assert "re-run all jobs" in message
     one = part_files("ha", {**dict.fromkeys(PART_NAMES, "confirmed"), "core": "tested"})
     assert gather(ci, one)[0] == "mixed"
+    last = part_files("ha", {**dict.fromkeys(PART_NAMES, "tested"), LAST: "confirmed"})
+    assert gather(ci, last)[0] == "mixed"
 
 
 @pytest.mark.parametrize(
@@ -1433,8 +2442,8 @@ def test_gather_mixed_asks_for_all_jobs_to_run_again(ci: Any) -> None:
 def test_gather_confirmed_without_the_marker_it_names_fails(
     ci: Any, marker_ok: bool, run: Any, digest: Any
 ) -> None:
-    """Negative: five confirmed files pass only with marker_ok and each naming the accepted run
-    and this version's digest."""
+    """Negative: every part's confirmed file passes only with marker_ok and each naming the
+    accepted run and this version's digest."""
     case, message = gather(ci, confirmed_files("ha"), marker_ok=marker_ok, run=run, digest=digest)
     assert case == "failed"
     assert message
@@ -1442,13 +2451,17 @@ def test_gather_confirmed_without_the_marker_it_names_fails(
 
 BAD_PART_SETS = [
     pytest.param({**dict.fromkeys(PART_NAMES, "tested"), "3": "none"}, id="one-part-missing"),
+    pytest.param({**dict.fromkeys(PART_NAMES, "tested"), LAST: "none"}, id="the-last-part-missing"),
     pytest.param({**dict.fromkeys(PART_NAMES, "tested"), "3": "both"}, id="one-part-both"),
     pytest.param(dict.fromkeys(PART_NAMES, "both"), id="all-both"),
     pytest.param(dict.fromkeys(PART_NAMES, "none"), id="no-files"),
     pytest.param(
         {**dict.fromkeys(PART_NAMES, "confirmed"), "core": "none"}, id="confirmed-and-none"
     ),
-    pytest.param({**dict.fromkeys(PART_NAMES, "confirmed"), "4": "both"}, id="confirmed-and-both"),
+    pytest.param({**dict.fromkeys(PART_NAMES, "confirmed"), LAST: "both"}, id="confirmed-and-both"),
+    pytest.param(
+        {**dict.fromkeys(PART_NAMES, "confirmed"), LAST: "none"}, id="confirmed-the-last-missing"
+    ),
 ]
 
 
@@ -1466,24 +2479,260 @@ def test_gather_fails_where_a_part_has_both_files_or_neither(
     "name",
     [
         "coverage.ha-minimum-core",
-        "coverage.ha-5",
+        f"coverage.ha-{BEYOND}",
         "coverage.ha",
         "coverage.other-core",
         "coverage.ha-",
         "installed.ha-minimum-1.txt",
-        "installed.ha-5.txt",
+        f"installed.ha-{BEYOND}.txt",
         "installed.other-2.txt",
         "confirmed.ha-minimum-core",
-        "confirmed.ha-5",
+        f"confirmed.ha-{BEYOND}",
         "confirmed.other-3",
+        f"record.ha-{BEYOND}.json",
+        "record.ha-minimum-1.json",
+        "record.other-1.json",
+        "record.ha-core.json",
+        "record.ha-0.json",
+        "record.ha-2",
+        "record.ha-2.txt",
+        "record.ha.json",
     ],
 )
 @pytest.mark.parametrize("kind", ["tested", "confirmed"])
 def test_gather_fails_on_a_file_of_another_version_or_part(ci: Any, name: str, kind: str) -> None:
-    """Negative: a coverage, installed or confirmed file not of this group's five parts
-    (the other version's, another part's) → failed, even where the five are in place."""
+    """Negative: a coverage, installed, confirmed or record file not of this group's parts
+    (the other version's, another part's, the core's record, a part beyond the count) → failed,
+    even where every part's files are in place."""
     files = coverage_files("ha") if kind == "tested" else confirmed_files("ha")
-    files[name] = "x"
+    files[name] = record_text("1") if name.startswith("record.") else "x"
+    assert gather(ci, files)[0] == "failed"
+
+
+# The record (W52, "The number checked at run time"): each part dealt by `--part K/N` that tested
+# leaves `record.<group>-<part>.json`; the gathering refuses a missing or unreadable one, K other
+# than its part, N other than the count, `collected` differing between parts, or `kept` figures
+# that do not add up to `collected` — so a command at the wrong N never passes with tests unrun.
+
+
+def every_record(**kw: Callable[[str], Any]) -> Callable[[dict[str, Any]], None]:
+    """Every part's record rewritten, each field from a function of the part."""
+
+    def edit(files: dict[str, Any]) -> None:
+        for part in DEALT:
+            files[record_name("ha", part)] = record_text(
+                part, **{name: make(part) for name, make in kw.items()}
+            )
+
+    return edit
+
+
+def one_record(part: str, text: Any) -> Callable[[dict[str, Any]], None]:
+    return lambda files: files.__setitem__(record_name("ha", part), text)
+
+
+def one_record_with(part: str, **over: Any) -> Callable[[dict[str, Any]], None]:
+    return one_record(part, record_text(part, **over))
+
+
+def drop_record(part: str) -> Callable[[dict[str, Any]], None]:
+    return lambda files: files.pop(record_name("ha", part))
+
+
+def swap_records(first: str, second: str) -> Callable[[dict[str, Any]], None]:
+    def edit(files: dict[str, Any]) -> None:
+        a, b = record_name("ha", first), record_name("ha", second)
+        files[a], files[b] = files[b], files[a]
+
+    return edit
+
+
+def four_part_run(files: dict[str, Any]) -> None:
+    """What a run at `--part K/4` leaves under six-part PARTS: the core and parts 1–4 tested,
+    their records saying `K/4` and adding up; parts 5 and 6 never ran."""
+    for part in PART_NAMES[5:]:
+        for name in (f"coverage.ha-{part}", f"installed.ha-{part}.txt", record_name("ha", part)):
+            files.pop(name)
+    for part in PART_NAMES[1:5]:
+        files[record_name("ha", part)] = record_text(
+            part, spec=f"{part}/4", kept=kept_of(int(part), 4)
+        )
+
+
+def a_command_at_four(files: dict[str, Any]) -> None:
+    """Every part of six ran, but its command said `/4` (the critic's case): N too small, and
+    parts 5 and 6 cannot be K of 4."""
+    every_record(spec=lambda p: f"{p}/4", kept=lambda p: kept_of(int(p), 4) if int(p) <= 4 else 0)(
+        files
+    )
+
+
+def counts_that_hold_as_numbers(collected: Any, kept: Any) -> Callable[[dict[str, Any]], None]:
+    """Six records whose kept add up to collected only if a bool or a float counts as a whole
+    number: six tests, one per part."""
+
+    def edit(files: dict[str, Any]) -> None:
+        for part in DEALT:
+            files[record_name("ha", part)] = record_text(part, collected=collected, kept=kept)
+
+    return edit
+
+
+BAD_RECORDS = [
+    # N other than the count, K other than the part.
+    pytest.param(every_record(spec=lambda p: f"{p}/4"), id="n-too-small-everywhere"),
+    pytest.param(a_command_at_four, id="a-command-at-four"),
+    pytest.param(four_part_run, id="a-four-part-run-only"),
+    pytest.param(every_record(spec=lambda p: f"{p}/8"), id="n-too-large-everywhere"),
+    pytest.param(
+        every_record(spec=lambda p: f"{p}/8", kept=lambda p: kept_of(int(p), 8)),
+        id="n-too-large-its-own-shares",
+    ),
+    pytest.param(every_record(spec=lambda p: f"{p}/5"), id="n-one-fewer-everywhere"),
+    pytest.param(one_record_with("3", spec="3/4"), id="n-wrong-in-one-part"),
+    pytest.param(one_record_with(LAST, spec=f"{LAST}/7"), id="n-wrong-in-the-last-part"),
+    pytest.param(one_record_with("2", spec="3/6"), id="k-other-than-its-part"),
+    pytest.param(swap_records("2", "3"), id="k-two-records-swapped"),
+    pytest.param(every_record(spec=lambda p: "1/6"), id="k-every-record-says-part-1"),
+    pytest.param(one_record_with("2", spec="0/6"), id="k-zero"),
+    pytest.param(one_record_with("2", spec=f"{BEYOND}/6"), id="k-beyond-n"),
+    # The form of `part`.
+    pytest.param(one_record_with("2", spec="2"), id="part-without-n"),
+    pytest.param(one_record_with("2", spec="2/6/1"), id="part-three-numbers"),
+    pytest.param(one_record_with("2", spec=" 2/6"), id="part-with-a-space"),
+    pytest.param(one_record_with("2", spec="2/6\n"), id="part-with-a-line-end"),
+    pytest.param(one_record_with("2", spec=""), id="part-empty"),
+    pytest.param(one_record_with("2", spec=2), id="part-a-number"),
+    pytest.param(
+        one_record("2", json.dumps({"part": None, "collected": COLLECTED, "kept": kept_of(2, 6)})),
+        id="part-null",
+    ),
+    pytest.param(one_record_with("2", spec=["2", "6"]), id="part-a-list"),
+    # Missing or unreadable.
+    pytest.param(drop_record("3"), id="a-record-missing"),
+    pytest.param(drop_record(LAST), id="the-last-record-missing"),
+    pytest.param(lambda f: [f.pop(record_name("ha", p)) for p in DEALT], id="no-record-at-all"),
+    pytest.param(one_record("2", None), id="record-unreadable"),
+    pytest.param(one_record("2", ""), id="record-empty"),
+    pytest.param(one_record("2", "not json"), id="record-not-json"),
+    pytest.param(one_record("2", "{"), id="record-cut"),
+    pytest.param(one_record("2", "[1, 2]"), id="record-a-list"),
+    pytest.param(one_record("2", '"2/6"'), id="record-a-string"),
+    pytest.param(one_record("2", "null"), id="record-null"),
+    pytest.param(one_record("2", "{}"), id="record-an-empty-object"),
+    pytest.param(
+        one_record("2", json.dumps({"part": "2/6", "kept": kept_of(2, 6)})), id="no-collected"
+    ),
+    pytest.param(
+        one_record("2", json.dumps({"part": "2/6", "collected": COLLECTED})), id="no-kept"
+    ),
+    pytest.param(
+        one_record("2", json.dumps({"collected": COLLECTED, "kept": kept_of(2, 6)})),
+        id="no-part",
+    ),
+    # The counts: wrong type, NaN, range.
+    pytest.param(one_record_with("2", collected=str(COLLECTED)), id="collected-as-text"),
+    pytest.param(one_record_with("2", kept=str(kept_of(2, 6))), id="kept-as-text"),
+    pytest.param(one_record_with("2", collected=None), id="collected-null"),
+    pytest.param(one_record_with("2", kept=None), id="kept-null"),
+    pytest.param(
+        one_record("2", f'{{"part": "2/6", "collected": NaN, "kept": {kept_of(2, 6)}}}'),
+        id="collected-nan",
+    ),
+    pytest.param(
+        one_record("2", f'{{"part": "2/6", "collected": {COLLECTED}, "kept": NaN}}'),
+        id="kept-nan",
+    ),
+    pytest.param(
+        one_record("2", f'{{"part": "2/6", "collected": Infinity, "kept": {kept_of(2, 6)}}}'),
+        id="collected-infinite",
+    ),
+    pytest.param(counts_that_hold_as_numbers(6, True), id="kept-as-true-adding-up"),
+    pytest.param(counts_that_hold_as_numbers(6.0, 1.0), id="counts-as-floats-adding-up"),
+    pytest.param(counts_that_hold_as_numbers(True, 1), id="collected-as-true"),
+    # A key more than the three, or one written twice (as text: a dict cannot hold it).
+    pytest.param(one_record_with("2", stale=True), id="an-extra-key"),
+    pytest.param(
+        one_record(
+            "2",
+            f'{{"part": "3/6", "part": "2/6", "collected": {COLLECTED}, "kept": {kept_of(2, 6)}}}',
+        ),
+        id="part-twice",
+    ),
+    pytest.param(
+        one_record(
+            "2",
+            f'{{"part": "2/6", "collected": {COLLECTED + 1}, "collected": {COLLECTED}, '
+            f'"kept": {kept_of(2, 6)}}}',
+        ),
+        id="collected-twice",
+    ),
+    # Contradictory: `collected` differs, `kept` does not add up.
+    pytest.param(one_record_with("3", collected=COLLECTED + 1), id="collected-differs-in-one"),
+    pytest.param(
+        every_record(collected=lambda p: COLLECTED + int(p)), id="collected-differs-everywhere"
+    ),
+    pytest.param(one_record_with("2", kept=kept_of(2, 6) - 1), id="kept-adding-up-to-less"),
+    pytest.param(one_record_with("2", kept=kept_of(2, 6) + 1), id="kept-adding-up-to-more"),
+    pytest.param(
+        every_record(collected=lambda p: COLLECTED * 2), id="collected-twice-what-was-kept"
+    ),
+    pytest.param(
+        lambda f: (
+            one_record_with("2", kept=-1)(f),
+            one_record_with("3", kept=kept_of(3, 6) + kept_of(2, 6) + 1)(f),
+        ),
+        id="kept-negative-the-sum-holding",
+    ),
+    pytest.param(
+        lambda f: (
+            one_record_with("2", kept=0)(f),
+            one_record_with("3", kept=kept_of(3, 6) + kept_of(2, 6))(f),
+        ),
+        id="one-part-kept-all-of-anothers-the-sum-holding",
+    ),
+]
+
+
+@pytest.mark.parametrize("mutate", BAD_RECORDS)
+def test_gather_fails_on_a_record_that_does_not_prove_every_test_ran_once(
+    ci: Any, mutate: Callable[..., Any]
+) -> None:
+    """Negative: every part tested, but a record missing, unreadable or of the wrong form, N or K
+    wrong (a command at `/4` or `/8`), `collected` differing, or `kept` not adding up → failed,
+    never tested: the floors are not reached and no marker follows."""
+    files = coverage_files("ha")
+    mutate(files)
+    case, message = gather(ci, files)
+    assert case == "failed"
+    assert message
+
+
+def test_gather_fails_where_no_test_was_collected(ci: Any) -> None:
+    """Negative (the cautious reading; the plan names it for `check-record` only): every record
+    says nothing was collected and nothing kept — the sum holds, yet no test ran → failed."""
+    files = coverage_files("ha")
+    for part in DEALT:
+        files[record_name("ha", part)] = record_text(part, collected=0, kept=0)
+    assert gather(ci, files)[0] == "failed"
+
+
+@pytest.mark.parametrize(
+    "name", [record_name("ha", "2"), record_name("ha", LAST), record_name("ha", "core")]
+)
+def test_gather_a_record_beside_a_confirmed_file_is_a_stray_file(ci: Any, name: str) -> None:
+    """Negative: a confirmed part ran no test, so a record beside it (or one for the core) is a
+    stray file → failed, never confirmed."""
+    files = confirmed_files("ha")
+    files[name] = record_text("2")
+    case, message = gather(ci, files)
+    assert case == "failed"
+    assert message
+
+
+def test_gather_a_record_for_the_core_beside_tested_parts_fails(ci: Any) -> None:
+    files = coverage_files("ha")
+    files[record_name("ha", "core")] = record_text("1")
     assert gather(ci, files)[0] == "failed"
 
 
@@ -1597,10 +2846,25 @@ def _another_list(name: str, group: str, part: str) -> Callable[[dict[str, Any]]
 BAD_BUILDS = [
     pytest.param(_put("confirmed.ha-core", confirmed_text("ha", "core")), id="a-confirmed-file"),
     pytest.param(
-        _put("confirmed.ha-minimum-4", confirmed_text("ha-minimum", "4")), id="a-confirmed-file-2"
+        _put(f"confirmed.ha-minimum-{LAST}", confirmed_text("ha-minimum", LAST)),
+        id="a-confirmed-file-2",
     ),
     pytest.param(_drop_file("installed.ha-core.txt"), id="installed-missing"),
     pytest.param(_drop_file("installed.ha-minimum-3.txt"), id="installed-minimum-missing"),
+    pytest.param(_drop_file(f"installed.ha-{LAST}.txt"), id="the-last-parts-list-missing"),
+    pytest.param(
+        _drop_file(f"installed.ha-minimum-{LAST}.txt"), id="the-last-minimum-list-missing"
+    ),
+    pytest.param(
+        _put(f"installed.ha-{LAST}.txt", installed_text("ha", LAST, [*LISTS["ha"], "zeta==9"])),
+        id="the-last-parts-digest-differs",
+    ),
+    pytest.param(_drop_file(record_name("ha", LAST)), id="the-last-record-missing"),
+    pytest.param(_drop_file(record_name("ha-minimum", LAST)), id="the-last-minimum-record-missing"),
+    pytest.param(_put(record_name("ha-minimum", "2"), None), id="a-record-unreadable"),
+    pytest.param(_put(record_name("ha", "2"), "{"), id="a-record-cut"),
+    pytest.param(_put(record_name("ha", "core"), record_text("1")), id="a-record-for-the-core"),
+    pytest.param(_put(record_name("ha", BEYOND), record_text("1")), id="a-record-beyond-the-count"),
     pytest.param(_put("installed.ha-1.txt", None), id="installed-unreadable"),
     pytest.param(_put("installed.ha-1.txt", ""), id="installed-empty"),
     pytest.param(_put("installed.ha-1.txt", "# digest: " + D1 + "\n"), id="installed-no-packages"),
@@ -1627,13 +2891,56 @@ BAD_BUILDS = [
 
 @pytest.mark.parametrize("mutate", BAD_BUILDS)
 def test_build_marker_writes_none_on_a_bad_file(ci: Any, mutate: Callable[..., Any]) -> None:
-    """Negative: a confirmed file, a missing or unreadable installed file, a digest that is not
-    its own fingerprint, or five digests that differ → no marker, and a reason."""
+    """Negative: a confirmed file, a missing or unreadable installed file or record, a digest
+    that is not its own fingerprint, or parts' digests that differ → no marker, and a reason."""
     files = both_groups_tested()
     mutate(files)
     marker, message = build(ci, files=files)
     assert marker is None
     assert message
+
+
+@pytest.mark.parametrize("mutate", BAD_RECORDS)
+@pytest.mark.parametrize("group", GROUP_NAMES)
+def test_build_marker_writes_none_on_a_record_that_does_not_prove_every_test_ran_once(
+    ci: Any, mutate: Callable[..., Any], group: str
+) -> None:
+    """Negative: either version's records with N too small or too large, K wrong, `kept` not
+    adding up, or missing or unreadable → no marker, and a reason (the gathering's cases, as
+    the marker's writer must not trust that the gathering ran)."""
+    own = coverage_files("ha")
+    mutate(own)
+    other = "ha-minimum" if group == "ha" else "ha"
+    files = {**coverage_files(other), **as_group(own, group)}
+    marker, message = build(ci, files=files)
+    assert marker is None
+    assert message
+
+
+def as_group(files: Mapping[str, str | None], group: str) -> dict[str, str | None]:
+    """The first group's tested files as `group`'s: the same parts and records, each part's
+    coverage and list written for `group` itself."""
+    out: dict[str, str | None] = {}
+    for name, text in files.items():
+        found = re.fullmatch(r"(coverage|installed|record)\.ha-([^.]+)(?:\.txt|\.json)?", name)
+        assert found is not None, name
+        kind, part = found.groups()
+        if kind == "record":
+            out[record_name(group, part)] = text
+        elif kind == "coverage":
+            out[f"coverage.{group}-{part}"] = text
+        else:
+            out[f"installed.{group}-{part}.txt"] = installed_text(group, part, LISTS[group])
+    return out
+
+
+def test_build_marker_where_every_job_tested_with_good_records(ci: Any) -> None:
+    """Positive: both versions' every part tested, its list and its record good → a marker."""
+    files = both_groups_tested()
+    assert sum(name.startswith("record.") for name in files) == 2 * len(DEALT)
+    marker, _ = build(ci, files=files)
+    assert marker is not None
+    assert as_group(coverage_files("ha"), "ha-minimum") == coverage_files("ha-minimum")
 
 
 def test_build_marker_confirmed_without_an_accepted_evidence_date(ci: Any) -> None:
@@ -2105,6 +3412,7 @@ def cli(ci: Any, capsys: pytest.CaptureFixture[str], argv: list[str], *, raw: bo
 
 SELECT_KEYS = {
     "documents_only",
+    "documents",
     "refused",
     "run",
     "marker_ok",
@@ -2128,6 +3436,8 @@ def test_main_is_typed_as_the_interface_says(ci: Any, capsys: pytest.CaptureFixt
             "--selection-result",
             "success",
             "--documents-only",
+            "false",
+            "--documents",
             "false",
             "--refused",
             "false",
@@ -2163,7 +3473,7 @@ def test_a_wrong_command_line_exits_2(
 
 
 def gate_argv(selection: str, which: str | None, **over: str) -> list[str]:
-    flags = {k: ("true" if k == which else "false") for k in ("documents_only", "refused", "run")}
+    flags = {k: ("true" if k == which else "false") for k in OUTPUT_NAMES}
     flags.update(over)
     return [
         "gate",
@@ -2171,6 +3481,8 @@ def gate_argv(selection: str, which: str | None, **over: str) -> list[str]:
         selection,
         "--documents-only",
         flags["documents_only"],
+        "--documents",
+        flags["documents"],
         "--refused",
         flags["refused"],
         "--run",
@@ -2178,11 +3490,14 @@ def gate_argv(selection: str, which: str | None, **over: str) -> list[str]:
     ]
 
 
-@pytest.mark.parametrize(("which", "code"), [("documents_only", 0), ("run", 0), ("refused", 1)])
+@pytest.mark.parametrize(
+    ("which", "code"), [("documents_only", 0), ("documents", 0), ("run", 0), ("refused", 1)]
+)
 def test_cli_gate(
     ci: Any, capsys: pytest.CaptureFixture[str], env: pytest.MonkeyPatch, which: str, code: int
 ) -> None:
-    """The gate prints `outcome=<which>`; exit 0 for documents_only and run, 1 for refused."""
+    """The gate prints `outcome=<which>`; exit 0 for documents_only, documents and run, 1 for
+    refused."""
     res = cli(ci, capsys, gate_argv("success", which))
     assert res.lines == [f"outcome={which}"]
     assert res.code == code
@@ -2193,9 +3508,16 @@ def test_cli_gate(
     [
         gate_argv("failure", "run"),
         gate_argv("skipped", "documents_only"),
+        gate_argv("failure", "documents"),
         gate_argv("success", None),
         gate_argv("success", "run", refused="true"),
         gate_argv("success", "run", documents_only="true", refused="true"),
+        gate_argv("success", "run", documents="true"),
+        gate_argv("success", "documents", documents_only="true"),
+        gate_argv("success", "documents", refused="true"),
+        gate_argv("success", "documents", documents="True"),
+        gate_argv("success", "documents", documents="1"),
+        gate_argv("success", "documents", documents=""),
         gate_argv("success", "run", run="True"),
         gate_argv("success", "run", run="1"),
         gate_argv("success", "run", run=""),
@@ -2222,15 +3544,18 @@ def verdict_argv(selection: str, which: str, **over: str) -> list[str]:
         "browser": "success",
         "ha": "success",
         "ha-minimum": "success",
+        "documents": "skipped",  # as the workflow reports the job where the lane did not run
     }
     results.update({k.replace("_", "-"): v for k, v in over.items()})
-    flags = {k: ("true" if k == which else "false") for k in ("documents_only", "refused", "run")}
+    flags = {k: ("true" if k == which else "false") for k in OUTPUT_NAMES}
     return [
         "verdict",
         "--selection-result",
         selection,
         "--documents-only",
         flags["documents_only"],
+        "--documents",
+        flags["documents"],
         "--refused",
         flags["refused"],
         "--run",
@@ -2245,6 +3570,8 @@ def verdict_argv(selection: str, which: str, **over: str) -> list[str]:
         results["ha"],
         "--ha-minimum-result",
         results["ha-minimum"],
+        "--documents-result",
+        results["documents"],
     ]
 
 
@@ -2256,6 +3583,47 @@ def test_cli_verdict_passes(
         res = cli(ci, capsys, verdict_argv("success", which))
         assert res.code == 0
         assert res.text == ""
+
+
+def test_cli_verdict_passes_where_the_lane_passed(
+    ci: Any, capsys: pytest.CaptureFixture[str], env: pytest.MonkeyPatch
+) -> None:
+    """Positive (W49): `--documents=true` with `--documents-result=success`, the per-version jobs
+    skipped as they are in the lane, exits 0 and prints nothing on standard output."""
+    argv = verdict_argv(
+        "success",
+        "documents",
+        documents="success",
+        parts="skipped",
+        page="skipped",
+        browser="skipped",
+        ha="skipped",
+        ha_minimum="skipped",
+    )
+    res = cli(ci, capsys, argv)
+    assert res.code == 0
+    assert res.text == ""
+
+
+@pytest.mark.parametrize("value", ["failure", "cancelled", "skipped", "", "Success"])
+def test_cli_verdict_fails_unless_the_lane_succeeded(
+    ci: Any, capsys: pytest.CaptureFixture[str], env: pytest.MonkeyPatch, value: str
+) -> None:
+    """Negative (W49): the lane with its job anything but `success` → exit 1, even where every
+    other job reports `success`."""
+    res = cli(ci, capsys, verdict_argv("success", "documents", documents=value))
+    assert res.code == 1
+
+
+def test_cli_verdict_a_lane_success_never_stands_for_the_full_set(
+    ci: Any, capsys: pytest.CaptureFixture[str], env: pytest.MonkeyPatch
+) -> None:
+    """Negative: `run` with one job failed fails whatever `--documents-result` says; refused with
+    the lane's job at `success` fails."""
+    res = cli(ci, capsys, verdict_argv("success", "run", documents="success", ha="failure"))
+    assert res.code == 1
+    assert cli(ci, capsys, verdict_argv("success", "refused", documents="success")).code == 1
+    assert cli(ci, capsys, verdict_argv("success", "run", documents="success")).code == 0
 
 
 @pytest.mark.parametrize("job", ["parts", "page", "browser", "ha", "ha_minimum"])
@@ -2275,6 +3643,32 @@ def test_cli_verdict_fails_on_refusal_and_a_broken_selection(
     assert cli(ci, capsys, verdict_argv("success", "refused")).code == 1
     assert cli(ci, capsys, verdict_argv("failure", "run")).code == 1
     assert cli(ci, capsys, verdict_argv("skipped", "documents_only")).code == 1
+    assert cli(ci, capsys, verdict_argv("failure", "documents", documents="success")).code == 1
+
+
+@pytest.mark.parametrize(
+    "over",
+    [
+        {"documents_only": "true"},
+        {"refused": "true"},
+        {"run": "true"},
+        {"documents": "false"},
+        {"documents": ""},
+        {"documents": "True"},
+        {"documents": "1"},
+    ],
+    ids=repr,
+)
+def test_cli_verdict_fails_where_the_outputs_are_not_exactly_one_true(
+    ci: Any, capsys: pytest.CaptureFixture[str], env: pytest.MonkeyPatch, over: dict[str, str]
+) -> None:
+    """Negative: the lane's flag beside another true one, or the lane's flag not exactly `true`,
+    fails the check — the job's `success` is no excuse."""
+    argv = verdict_argv("success", "documents", documents="success")
+    for name, value in over.items():
+        index = argv.index("--" + name.replace("_", "-")) + 1
+        argv[index] = value
+    assert cli(ci, capsys, argv).code in (1, 2)
 
 
 # -- compare --
@@ -2538,9 +3932,38 @@ def test_cli_compare_swapped_digests_between_versions(
         assert_no_confirmation(res, out_dir)
 
 
+@pytest.mark.parametrize("part", [LAST, "5"])
+def test_cli_compare_takes_the_new_parts(
+    ci: Any,
+    capsys: pytest.CaptureFixture[str],
+    env: pytest.MonkeyPatch,
+    tmp_path: Path,
+    part: str,
+) -> None:
+    """Positive: `--part 6` (and 5) are parts now: the same packages confirm, the file names it."""
+    marker_env(env)
+    out_dir = tmp_path / "out"
+    out_dir.mkdir()
+    res = cli(
+        ci, capsys, compare_argv(freeze_file(tmp_path, listing(LISTS["ha"])), out_dir, part=part)
+    )
+    assert res.code == 0
+    assert res.lines == ["same=true"]
+    assert written(out_dir) == [f"confirmed.ha-{part}"]
+    body = json.loads((out_dir / f"confirmed.ha-{part}").read_text(encoding="utf-8"))
+    assert body["part"] == part
+
+
 @pytest.mark.parametrize(
     "extra",
-    [["--group", "nope"], ["--part", "9"], ["--part", ""]],
+    [
+        ["--group", "nope"],
+        ["--part", "9"],
+        ["--part", ""],
+        ["--part", BEYOND],
+        ["--part", "0"],
+        ["--part", "6/6"],
+    ],
     ids=repr,
 )
 def test_cli_compare_an_unknown_group_or_part_never_confirms(
@@ -2594,17 +4017,67 @@ def put_dir(directory: Path, files: Mapping[str, str | None]) -> Path:
 def test_cli_gather_tested(
     ci: Any, capsys: pytest.CaptureFixture[str], env: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    """Positive: five coverage files → `case=tested`, exit 0."""
+    """Positive: every part's coverage file and its record (read under its name, in the folder)
+    → `case=tested`, exit 0."""
     marker_env(env, ok="false")
     res = cli(ci, capsys, gather_argv(put_dir(tmp_path / "d", coverage_files("ha"))))
     assert res.lines == ["case=tested"]
     assert res.code == 0
 
 
+@pytest.mark.parametrize(
+    "mutate",
+    [
+        pytest.param(drop_record(LAST), id="the-last-record-missing"),
+        pytest.param(every_record(spec=lambda p: f"{p}/4"), id="n-too-small"),
+        pytest.param(every_record(spec=lambda p: f"{p}/8"), id="n-too-large"),
+        pytest.param(swap_records("2", "3"), id="k-swapped"),
+        pytest.param(one_record_with("2", kept=kept_of(2, 6) + 1), id="kept-adding-up-to-more"),
+        pytest.param(one_record_with("3", collected=COLLECTED - 1), id="collected-differs"),
+        pytest.param(four_part_run, id="a-four-part-run-only"),
+    ],
+)
+def test_cli_gather_a_bad_record_exits_1(
+    ci: Any,
+    capsys: pytest.CaptureFixture[str],
+    env: pytest.MonkeyPatch,
+    tmp_path: Path,
+    mutate: Callable[..., Any],
+) -> None:
+    """Negative: the records in the folder do not prove every test ran once → failed, exit 1,
+    with a reason on standard error."""
+    marker_env(env, ok="false")
+    files = coverage_files("ha")
+    mutate(files)
+    res = cli(ci, capsys, gather_argv(put_dir(tmp_path / "d", files)))
+    assert res.lines == ["case=failed"]
+    assert res.code == 1
+    assert res.err.strip()
+
+
+def test_cli_gather_an_unreadable_record_exits_1(
+    ci: Any, capsys: pytest.CaptureFixture[str], env: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """Negative: a record that is not valid UTF-8, or a folder in its place → failed, exit 1."""
+    marker_env(env, ok="false")
+    directory = put_dir(tmp_path / "d", coverage_files("ha"))
+    (directory / record_name("ha", "2")).write_bytes(b"\xff\xfe\x00")
+    res = cli(ci, capsys, gather_argv(directory))
+    assert res.lines == ["case=failed"]
+    assert res.code == 1
+    other = put_dir(tmp_path / "e", coverage_files("ha"))
+    (other / record_name("ha", LAST)).unlink()
+    (other / record_name("ha", LAST)).mkdir()
+    res = cli(ci, capsys, gather_argv(other))
+    assert res.values.get("case", "failed") == "failed"
+    assert res.code != 0
+
+
 def test_cli_gather_confirmed(
     ci: Any, capsys: pytest.CaptureFixture[str], env: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    """Positive: five confirmed files naming the marker, marker_ok → `case=confirmed`, exit 0."""
+    """Positive: every part's confirmed file naming the marker, marker_ok → `case=confirmed`,
+    exit 0."""
     marker_env(env)
     res = cli(ci, capsys, gather_argv(put_dir(tmp_path / "d", confirmed_files("ha"))))
     assert res.lines == ["case=confirmed"]
@@ -2626,13 +4099,7 @@ def test_cli_gather_mixed_exits_1(
 ) -> None:
     """Negative: some parts tested and some confirmed → `case=mixed`, exit 1, re-run advised."""
     marker_env(env)
-    kinds = {
-        "core": "tested",
-        "1": "confirmed",
-        "2": "confirmed",
-        "3": "confirmed",
-        "4": "confirmed",
-    }
+    kinds = {**dict.fromkeys(PART_NAMES, "confirmed"), "core": "tested"}
     res = cli(ci, capsys, gather_argv(put_dir(tmp_path / "d", part_files("ha", kinds))))
     assert res.lines == ["case=mixed"]
     assert res.code == 1
@@ -2649,7 +4116,8 @@ def test_cli_gather_a_result_not_success_exits_1(
     job: str,
     kind: str,
 ) -> None:
-    """Negative: a failed parts, page or browser job with all five files in place → failed, 1."""
+    """Negative: a failed parts, page or browser job with every part's files in place → failed,
+    exit 1."""
     marker_env(env)
     files = coverage_files("ha") if kind == "tested" else confirmed_files("ha")
     res = cli(ci, capsys, gather_argv(put_dir(tmp_path / "d", files), **{job: "failure"}))
@@ -2660,7 +4128,7 @@ def test_cli_gather_a_result_not_success_exits_1(
 def test_cli_gather_confirmed_without_the_marker_exits_1(
     ci: Any, capsys: pytest.CaptureFixture[str], env: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    """Negative: five confirmed files and marker_ok false → failed, exit 1."""
+    """Negative: every part's confirmed file and marker_ok false → failed, exit 1."""
     marker_env(env, ok="false")
     res = cli(ci, capsys, gather_argv(put_dir(tmp_path / "d", confirmed_files("ha"))))
     assert res.lines == ["case=failed"]
@@ -2854,6 +4322,278 @@ def test_cli_write_marker_digests_that_differ_within_a_version_write_none(
     assert_not_written(cli(ci, capsys, write_marker_argv(put_dir(tmp_path / "d", files), out)), out)
 
 
+@pytest.mark.parametrize(
+    "edit",
+    [
+        pytest.param(lambda f: f.pop(record_name("ha", LAST)), id="the-last-record-missing"),
+        pytest.param(
+            lambda f: f.update(
+                {record_name("ha-minimum", p): record_text(p, spec=f"{p}/4") for p in DEALT}
+            ),
+            id="n-too-small",
+        ),
+        pytest.param(
+            lambda f: f.update(
+                {record_name("ha", p): record_text(p, spec=f"{p}/8") for p in DEALT}
+            ),
+            id="n-too-large",
+        ),
+        pytest.param(
+            lambda f: f.update({record_name("ha", "2"): record_text("2", kept=0)}),
+            id="kept-not-adding-up",
+        ),
+    ],
+)
+def test_cli_write_marker_a_record_that_does_not_hold_writes_none(
+    ci: Any,
+    capsys: pytest.CaptureFixture[str],
+    env: pytest.MonkeyPatch,
+    tmp_path: Path,
+    edit: Callable[[dict[str, Any]], Any],
+) -> None:
+    """Negative: in the folder the marker's writer reads, a record missing, N too small or too
+    large, or kept not adding up → no marker, exit 0."""
+    env.setenv("MARKER_OK", "false")
+    files = both_groups_tested()
+    edit(files)
+    out = tmp_path / "marker.json"
+    assert_not_written(cli(ci, capsys, write_marker_argv(put_dir(tmp_path / "d", files), out)), out)
+
+
+# -- split, check-record (W52: the parts' K/N from one place, and its record checked) --
+
+
+class Raw:
+    def __init__(self, code: int, out: str, err: str) -> None:
+        self.code = code
+        self.text = out
+        self.err = err
+
+
+def raw_cli(ci: Any, capsys: pytest.CaptureFixture[str], argv: list[str]) -> Raw:
+    """As `cli`, for the two commands whose standard output is not `name=value` lines."""
+    capsys.readouterr()
+    try:
+        code = ci.main(equals_form(argv))
+    except SystemExit as exc:
+        code = exc.code if isinstance(exc.code, int) else 1
+    except Exception as exc:  # a crash: non-zero, never a pass
+        code = 70
+        print(f"crashed: {exc!r}", file=sys.stderr)
+    captured = capsys.readouterr()
+    return Raw(code, captured.out, captured.err)
+
+
+@pytest.mark.parametrize("part", DEALT)
+def test_cli_split_prints_k_of_the_count(
+    ci: Any, capsys: pytest.CaptureFixture[str], env: pytest.MonkeyPatch, part: str
+) -> None:
+    """Positive: `split --part=K` prints `K/N` and a line end, N the number of parts beside the
+    core — six —, and exits 0."""
+    res = raw_cli(ci, capsys, ["split", "--part", part])
+    assert res.code == 0, res.err
+    assert res.text == f"{part}/{len(DEALT)}\n"
+    assert res.text == f"{part}/{len(ci.PARTS) - 1}\n"
+
+
+@pytest.mark.parametrize(
+    "part", ["core", "0", BEYOND, "", "9", "1/6", "01", " 1", "1 ", "-1", "a", "CORE"]
+)
+def test_cli_split_refuses_the_core_and_unknown_parts(
+    ci: Any, capsys: pytest.CaptureFixture[str], env: pytest.MonkeyPatch, part: str
+) -> None:
+    """Negative: the core part, an empty value or a part PARTS does not hold → nothing on
+    standard output (so the step's `--part "$part"` gets no K/N) and a non-zero exit."""
+    res = raw_cli(ci, capsys, ["split", "--part", part])
+    assert res.code != 0
+    assert res.text == ""
+
+
+@pytest.mark.parametrize(
+    "argv",
+    [["split"], ["split", "--part"], ["split", "--part=1", "--part-count=6"]],
+    ids=repr,
+)
+def test_cli_split_a_wrong_command_line_prints_nothing(
+    ci: Any, capsys: pytest.CaptureFixture[str], env: pytest.MonkeyPatch, argv: list[str]
+) -> None:
+    capsys.readouterr()
+    try:
+        code = ci.main(argv)
+    except SystemExit as exc:
+        code = exc.code if isinstance(exc.code, int) else 1
+    assert code != 0
+    assert capsys.readouterr().out == ""
+
+
+def test_split_runs_as_a_program_as_the_tests_step_calls_it(tmp_path: Path) -> None:
+    """`part="$(python scripts/ci_select.py split --part="$PART")"`: the last part prints
+    `6/6`; the core prints nothing and exits non-zero, so `set -e` stops the step."""
+    clean = {k: v for k, v in os.environ.items() if k not in ENV_NAMES}
+
+    def run(part: str) -> subprocess.CompletedProcess[str]:
+        return subprocess.run(
+            [sys.executable, str(SCRIPT), "split", f"--part={part}"],
+            capture_output=True,
+            text=True,
+            env=clean,
+            timeout=60,
+            check=False,
+            cwd=tmp_path,
+        )
+
+    good = run(LAST)
+    assert good.returncode == 0, good.stderr
+    assert good.stdout == f"{LAST}/{LAST}\n"
+    for part in ("core", BEYOND, ""):
+        bad = run(part)
+        assert bad.returncode != 0, part
+        assert bad.stdout == "", part
+
+
+def check_record(
+    ci: Any, capsys: pytest.CaptureFixture[str], tmp_path: Path, part: str, text: str | bytes | None
+) -> Raw:
+    path = tmp_path / "record.json"
+    if isinstance(text, bytes):
+        path.write_bytes(text)
+    elif text is not None:
+        path.write_text(text, encoding="utf-8")
+    return raw_cli(ci, capsys, ["check-record", "--part", part, "--record", str(path)])
+
+
+@pytest.mark.parametrize("part", DEALT)
+def test_cli_check_record_passes_a_good_record(
+    ci: Any, capsys: pytest.CaptureFixture[str], env: pytest.MonkeyPatch, tmp_path: Path, part: str
+) -> None:
+    """Positive: the record names this part of six and keeps at least one test → exit 0."""
+    res = check_record(ci, capsys, tmp_path, part, record_text(part))
+    assert res.code == 0, res.err
+
+
+BAD_SINGLE_RECORDS = [
+    pytest.param("2", record_text("2", spec="2/4"), id="n-too-small"),
+    pytest.param(LAST, record_text(LAST, spec=f"{LAST}/4"), id="the-last-part-of-four"),
+    pytest.param("2", record_text("2", spec="2/8"), id="n-too-large"),
+    pytest.param("2", record_text("2", spec="2/5"), id="n-one-fewer"),
+    pytest.param("2", record_text("3"), id="k-of-another-part"),
+    pytest.param("2", record_text("2", spec="2"), id="part-without-n"),
+    pytest.param("2", record_text("2", spec=2), id="part-a-number"),
+    pytest.param("2", record_text("2", spec=" 2/6"), id="part-with-a-space"),
+    pytest.param("2", record_text("2", kept=0), id="no-test-kept"),
+    pytest.param("2", record_text("2", collected=0, kept=0), id="nothing-collected"),
+    pytest.param("2", record_text("2", kept=-1), id="kept-negative"),
+    pytest.param("2", record_text("2", kept=COLLECTED + 1), id="kept-more-than-collected"),
+    pytest.param("2", record_text("2", kept="10"), id="kept-as-text"),
+    pytest.param("2", record_text("2", kept=True), id="kept-as-true"),
+    pytest.param("2", record_text("2", kept=10.0), id="kept-as-a-float"),
+    pytest.param("2", record_text("2", stale=True), id="an-extra-key"),
+    pytest.param(
+        "2",
+        '{"part": "3/6", "part": "2/6", "collected": 61, "kept": 10}',
+        id="part-twice",
+    ),
+    pytest.param(
+        "2",
+        '{"part": "2/6", "collected": 62, "collected": 61, "kept": 10}',
+        id="collected-twice",
+    ),
+    pytest.param("2", record_text("2", collected=None), id="collected-null"),
+    pytest.param("2", '{"part": "2/6", "collected": NaN, "kept": 10}', id="collected-nan"),
+    pytest.param("2", '{"part": "2/6", "collected": 61, "kept": NaN}', id="kept-nan"),
+    pytest.param("2", json.dumps({"part": "2/6", "collected": 61}), id="no-kept"),
+    pytest.param("2", json.dumps({"collected": 61, "kept": 10}), id="no-part"),
+    pytest.param("2", None, id="missing"),
+    pytest.param("2", "", id="empty"),
+    pytest.param("2", "not json", id="not-json"),
+    pytest.param("2", "{", id="cut"),
+    pytest.param("2", "[1, 2]", id="a-list"),
+    pytest.param("2", "null", id="null"),
+    pytest.param("2", b"\xff\xfe\x00", id="not-utf8"),
+]
+
+
+@pytest.mark.parametrize(("part", "text"), BAD_SINGLE_RECORDS)
+def test_cli_check_record_fails_a_record_that_does_not_hold(
+    ci: Any,
+    capsys: pytest.CaptureFixture[str],
+    env: pytest.MonkeyPatch,
+    tmp_path: Path,
+    part: str,
+    text: str | bytes | None,
+) -> None:
+    """Negative: N too small or too large, K wrong, no test kept, a count of the wrong type,
+    NaN or out of range, a missing or unreadable record → the early warning's job fails (exit
+    1), saying why on standard error."""
+    res = check_record(ci, capsys, tmp_path, part, text)
+    assert res.code == 1, (res.code, res.err)
+    assert res.err.strip()
+
+
+def test_cli_check_record_a_folder_in_the_records_place_fails(
+    ci: Any, capsys: pytest.CaptureFixture[str], env: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    (tmp_path / "record.json").mkdir()
+    res = raw_cli(
+        ci, capsys, ["check-record", "--part", "1", "--record", str(tmp_path / "record.json")]
+    )
+    assert res.code != 0
+
+
+@pytest.mark.parametrize("part", ["core", BEYOND, "0", "", "1/6", "9"])
+def test_cli_check_record_refuses_the_core_and_unknown_parts(
+    ci: Any, capsys: pytest.CaptureFixture[str], env: pytest.MonkeyPatch, tmp_path: Path, part: str
+) -> None:
+    """Negative: asked for the core, an empty value or a part PARTS does not hold, even beside a
+    record that is good for part 1 → never exit 0."""
+    res = check_record(ci, capsys, tmp_path, part, record_text("1"))
+    assert res.code != 0
+
+
+# -- the texts --
+
+_COUNTED = re.compile(
+    r"\b(?:two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|fourteen|twenty|[0-9]+)"
+    r"\s+(?:\w+\s+)?(?:parts?|files|Python jobs)\b"
+    r"|\bpart\s+[0-9]+\s+of\s+[0-9]+",
+    re.IGNORECASE,
+)
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "all five parts tested",
+        "the five parts installed different packages",
+        "the five confirmed files of this group",
+        "all ten Python jobs tested",
+        "part 2 of 6",
+        "the 6 parts",
+    ],
+)
+def test_the_texts_check_finds_a_count(text: str) -> None:
+    assert _COUNTED.search(text)
+
+
+def test_no_message_of_the_script_names_a_number_of_parts() -> None:
+    """W52 ("The texts stop counting"): no message, docstring or other text of the script counts
+    the parts, their files or the Python jobs, so that a later change of the count touches only
+    PARTS and the matrices."""
+    found = [
+        node.value
+        for node in ast.walk(script_tree())
+        if isinstance(node, ast.Constant)
+        and isinstance(node.value, str)
+        and _COUNTED.search(node.value)
+    ]
+    for node in ast.walk(script_tree()):
+        if isinstance(node, ast.JoinedStr):
+            text = "".join(v.value for v in node.values if isinstance(v, ast.Constant))
+            if _COUNTED.search(text):
+                found.append(text)
+    assert found == []
+
+
 # -- pick, select --
 
 
@@ -3016,6 +4756,8 @@ def repo_factory(tmp_path: Path) -> Callable[..., tuple[Path, str, str]]:
             "docs/en/development/plan.md": "plan\n" * 20,
             "README.md": "readme\n",
             "docs/en/user-guide/guide.md": "guide\n",
+            "docs/images/a.png": "picture a\n",
+            "docs/images/b.png": "picture b\n",
         }
         for path, text in base.items():
             (repo / path).parent.mkdir(parents=True, exist_ok=True)
@@ -3027,22 +4769,175 @@ def repo_factory(tmp_path: Path) -> Callable[..., tuple[Path, str, str]]:
         if change == "code":
             (repo / "custom_components/x.py").write_text("print(2)\n", encoding="utf-8")
         elif change == "docs":
+            (repo / "docs/images/a.png").write_text("new picture a\n", encoding="utf-8")
+            (repo / "docs/images/b.png").write_text("new picture b\n", encoding="utf-8")
+        elif change == "plan":
             (repo / "docs/en/development/plan.md").write_text("new plan\n", encoding="utf-8")
+        elif change == "readme":
+            (repo / "README.md").write_text("new readme\n", encoding="utf-8")
+        elif change == "picture-and-readme":
+            (repo / "docs/images/a.png").write_text("new picture a\n", encoding="utf-8")
             (repo / "README.md").write_text("new readme\n", encoding="utf-8")
         elif change == "guide":
             (repo / "docs/en/user-guide/guide.md").write_text("new guide\n", encoding="utf-8")
         elif change == "changelog":
             (repo / "CHANGELOG.md").write_text("changes\n", encoding="utf-8")
         elif change == "code-to-docs":
-            run_git(repo, "mv", "custom_components/x.py", "docs/en/development/moved.py")
+            run_git(repo, "mv", "custom_components/x.py", "docs/images/moved.png")
         elif change == "delete-code":
             run_git(repo, "rm", "-q", "custom_components/x.py")
         elif change == "docs-and-code":
+            # A file no test reads (a picture) beside code: the code alone runs the tests.
+            (repo / "docs/images/a.png").write_text("new picture a\n", encoding="utf-8")
+            (repo / "custom_components/x.py").write_text("print(3)\n", encoding="utf-8")
+        elif change == "add-picture-and-code":
+            (repo / "docs/images/new.png").write_text("new picture\n", encoding="utf-8")
+            (repo / "custom_components/x.py").write_text("print(3)\n", encoding="utf-8")
+        elif change == "add-picture":
+            (repo / "docs/images/new.png").write_text("new picture\n", encoding="utf-8")
+        elif change == "add-nested-picture":
+            (repo / "docs/images/boiler").mkdir()
+            (repo / "docs/images/boiler/new.webp").write_text("new picture\n", encoding="utf-8")
+        elif change == "delete-picture":
+            run_git(repo, "rm", "-q", "docs/images/a.png")
+        elif change == "delete-all-pictures":
+            run_git(repo, "rm", "-q", "docs/images/a.png", "docs/images/b.png")
+        elif change == "rename-picture":
+            run_git(repo, "mv", "docs/images/a.png", "docs/images/renamed.png")
+        elif change == "rename-picture-to-code":
+            run_git(repo, "mv", "docs/images/a.png", "custom_components/y.py")
+        elif change == "rename-plan-to-picture":
+            run_git(repo, "mv", "docs/en/development/plan.md", "docs/images/plan.png")
+        elif change == "delete-and-add-picture":
+            run_git(repo, "rm", "-q", "docs/images/a.png")
+            (repo / "docs/images/new.png").write_text("new picture\n", encoding="utf-8")
+        elif change == "delete-and-modify-picture":
+            run_git(repo, "rm", "-q", "docs/images/a.png")
+            (repo / "docs/images/b.png").write_text("new picture b\n", encoding="utf-8")
+        elif change in ("picture-to-symlink", "picture-to-symlink-and-add-picture"):
+            # A type change (git's status T): the tracked picture becomes a link to no file.
+            (repo / "docs/images/a.png").unlink()
+            try:
+                (repo / "docs/images/a.png").symlink_to("missing-target.png")
+            except OSError:
+                pytest.skip("the filesystem keeps no symbolic links")
+            if change.endswith("add-picture"):
+                (repo / "docs/images/new.png").write_text("new picture\n", encoding="utf-8")
+        elif change == "picture-to-folder":
+            # The old name is gone; a folder of that name holds a picture of another name.
+            (repo / "docs/images/a.png").unlink()
+            (repo / "docs/images/a.png").mkdir()
+            (repo / "docs/images/a.png/inner.png").write_text("inner\n", encoding="utf-8")
+        elif change == "picture-mode-change":
+            (repo / "docs/images/a.png").chmod(0o755)
+            if not run_git(repo, "status", "--porcelain").strip():
+                pytest.skip("the filesystem keeps no execute bit")
+        elif change == "add-markdown-in-pictures-folder":
+            (repo / "docs/images/README.md").write_text("about the pictures\n", encoding="utf-8")
+        elif change == "add-picture-without-suffix":
+            (repo / "docs/images/new").write_text("new picture\n", encoding="utf-8")
+        elif change == "add-picture-and-markdown-in-pictures-folder":
+            (repo / "docs/images/new.png").write_text("new picture\n", encoding="utf-8")
+            (repo / "docs/images/README.md").write_text("about the pictures\n", encoding="utf-8")
+        elif change == "add-document":
+            (repo / "docs/en/new.md").write_text("a new document\n", encoding="utf-8")
+        elif change == "add-nested-document":
+            (repo / "docs/pl/specification/deeper").mkdir(parents=True)
+            (repo / "docs/pl/specification/deeper/x.md").write_text("x\n", encoding="utf-8")
+        elif change == "all-documents":
+            (repo / "README.md").write_text("new readme\n", encoding="utf-8")
+            (repo / "docs/en/development/plan.md").write_text("new plan\n", encoding="utf-8")
+            (repo / "docs/en/user-guide/guide.md").write_text("new guide\n", encoding="utf-8")
+            (repo / "CHANGELOG.md").write_text("changes\n", encoding="utf-8")
+            (repo / "docs/images/a.png").write_text("new picture a\n", encoding="utf-8")
+        elif change == "document-mode-change":
+            (repo / "README.md").chmod(0o755)
+            if not run_git(repo, "status", "--porcelain").strip():
+                pytest.skip("the filesystem keeps no execute bit")
+        elif change == "delete-document":
+            run_git(repo, "rm", "-q", "README.md")
+        elif change == "delete-document-and-edit-another":
+            run_git(repo, "rm", "-q", "README.md")
+            (repo / "docs/en/user-guide/guide.md").write_text("new guide\n", encoding="utf-8")
+        elif change == "rename-document":
+            run_git(repo, "mv", "README.md", "docs/en/readme-moved.md")
+        elif change == "rename-document-in-its-folder":
+            run_git(repo, "mv", "docs/en/user-guide/guide.md", "docs/en/user-guide/guide-new.md")
+        elif change == "rename-document-to-picture":
+            run_git(repo, "mv", "README.md", "docs/images/readme.png")
+        elif change in ("document-to-symlink", "document-to-symlink-and-edit-another"):
+            # A type change (git's status T): the tracked document becomes a link.
+            (repo / "README.md").unlink()
+            try:
+                (repo / "README.md").symlink_to("docs/en/development/plan.md")
+            except OSError:
+                pytest.skip("the filesystem keeps no symbolic links")
+            if change.endswith("another"):
+                (repo / "docs/en/user-guide/guide.md").write_text("new guide\n", encoding="utf-8")
+        elif change in (
+            "add-symlink-document",
+            "add-symlink-picture",
+            "add-symlink-and-document",
+            "add-symlink-in-the-root",
+        ):
+            # A link ADDED (mode 120000) at a path that would pass for a document or a picture.
+            target = {
+                "add-symlink-document": "docs/en/link.md",
+                "add-symlink-picture": "docs/images/link.png",
+                "add-symlink-and-document": "docs/en/link.md",
+                "add-symlink-in-the-root": "CONTRIBUTING.md",
+            }[change]
+            try:
+                (repo / target).symlink_to("/dev/null")
+            except OSError:
+                pytest.skip("the filesystem keeps no symbolic links")
+            if change == "add-symlink-and-document":
+                (repo / "README.md").write_text("new readme\n", encoding="utf-8")
+        elif change in ("add-gitlink-document", "add-gitlink-and-document"):
+            # A gitlink ADDED (mode 160000) at a document's path: put into the index by hand.
+            if change.endswith("and-document"):
+                (repo / "README.md").write_text("new readme\n", encoding="utf-8")
+                run_git(repo, "add", "README.md")
+            run_git(
+                repo, "update-index", "--add", "--cacheinfo", f"160000,{base_sha},docs/en/sub.md"
+            )
+        elif change == "document-and-code":
             (repo / "README.md").write_text("new readme\n", encoding="utf-8")
             (repo / "custom_components/x.py").write_text("print(3)\n", encoding="utf-8")
+        elif change in ("add-test-docs", "add-test-docs-and-document"):
+            (repo / "tests").mkdir()
+            (repo / "tests/test_docs.py").write_text("def test_it() -> None: ...\n", "utf-8")
+            if change.endswith("document"):
+                (repo / "README.md").write_text("new readme\n", encoding="utf-8")
+        elif change == "document-and-workflow":
+            (repo / ".github/workflows").mkdir(parents=True)
+            (repo / ".github/workflows/tests.yml").write_text("name: x\n", encoding="utf-8")
+            (repo / "README.md").write_text("new readme\n", encoding="utf-8")
+        elif change in (
+            "add-translation",
+            "add-license",
+            "add-device-template",
+            "add-markdown-in-code-folder",
+            "add-markdown-in-tests",
+            "add-selection-script",
+            "add-manifest",
+        ):
+            target = {
+                "add-translation": "translations/en.json",
+                "add-license": "LICENSE",
+                "add-device-template": "docs/en/specification/device-template.yaml",
+                "add-markdown-in-code-folder": "custom_components/NOTES.md",
+                "add-markdown-in-tests": "tests/notes.md",
+                "add-selection-script": "scripts/ci_select.py",
+                "add-manifest": "hacs.json",
+            }[change]
+            (repo / target).parent.mkdir(parents=True, exist_ok=True)
+            (repo / target).write_text("{}\n", encoding="utf-8")
+            (repo / "README.md").write_text("new readme\n", encoding="utf-8")
         else:
             raise AssertionError(change)
-        run_git(repo, "add", "-A")
+        if not change.startswith("add-gitlink"):
+            run_git(repo, "add", "-A")
         run_git(repo, "commit", "-q", "-m", "change")
         return repo, base_sha, run_git(repo, "rev-parse", "HEAD^{tree}")
 
@@ -3096,13 +4991,19 @@ def select_argv(
 def check_select_output(res: Out, kind: str, *, data_empty: bool = True) -> None:
     assert res.code == 0
     assert set(res.values) == SELECT_KEYS
-    for name in ("documents_only", "refused", "run", "marker_ok"):
+    for name in (*OUTPUT_NAMES, "marker_ok"):
         assert res.values[name] in ("true", "false"), res.lines
-    flags = [res.values[n] == "true" for n in ("documents_only", "refused", "run")]
+    flags = [res.values[n] == "true" for n in OUTPUT_NAMES]
     assert flags.count(True) == 1, res.lines
     if res.values["marker_ok"] == "true":
         assert res.values["run"] == "true"
-    want = {"docs": "documents_only", "refused": "refused", "run": "run", "run+ok": "run"}[kind]
+    want = {
+        "docs": "documents_only",
+        "lane": "documents",
+        "refused": "refused",
+        "run": "run",
+        "run+ok": "run",
+    }[kind]
     assert res.values[want] == "true", res.lines
     assert (res.values["marker_ok"] == "true") is (kind == "run+ok"), res.lines
     assert re.fullmatch(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ", res.values["started"])
@@ -3147,11 +5048,69 @@ def test_cli_select_a_marker_is_accepted_and_its_data_handed_on(
 CHANGE_KINDS = [
     ("code", "run"),
     ("docs", "docs"),
-    ("guide", "run"),
-    ("changelog", "run"),
+    # W49: a Markdown document (also with pictures, or the changelog) added or modified alone is
+    # the lane: the documents' tests, not the full set.
+    ("plan", "lane"),
+    ("readme", "lane"),
+    ("picture-and-readme", "lane"),
+    ("guide", "lane"),
+    ("changelog", "lane"),
+    ("add-document", "lane"),
+    ("add-nested-document", "lane"),
+    ("all-documents", "lane"),
+    ("document-mode-change", "lane"),
+    # Anything beside a document that is no document of the lane: the whole set.
+    ("document-and-code", "run"),
+    ("add-test-docs", "run"),
+    ("add-test-docs-and-document", "run"),
+    ("document-and-workflow", "run"),
+    ("add-translation", "run"),
+    ("add-license", "run"),
+    ("add-device-template", "run"),
+    ("add-markdown-in-code-folder", "run"),
+    ("add-markdown-in-tests", "run"),
+    ("add-selection-script", "run"),
+    ("add-manifest", "run"),
+    # A deleted, renamed or retyped document, an added link or gitlink: doubt, the whole set.
+    ("delete-document", "run"),
+    ("delete-document-and-edit-another", "run"),
+    ("rename-document", "run"),
+    ("rename-document-in-its-folder", "run"),
+    ("rename-document-to-picture", "run"),
+    ("document-to-symlink", "run"),
+    ("document-to-symlink-and-edit-another", "run"),
+    ("add-symlink-document", "run"),
+    ("add-symlink-picture", "run"),
+    ("add-symlink-and-document", "run"),
+    ("add-symlink-in-the-root", "run"),
+    ("add-gitlink-document", "run"),
+    ("add-gitlink-and-document", "run"),
     ("code-to-docs", "run"),
     ("delete-code", "run"),
     ("docs-and-code", "run"),
+    ("add-picture-and-code", "run"),
+    # An added or a modified picture alone is documents only; a deleted or a renamed one is
+    # doubt (the old name is a deletion), so the tests run (DC5.4, DC-D10 (a)).
+    ("add-picture", "docs"),
+    ("add-nested-picture", "docs"),
+    ("delete-picture", "run"),
+    ("delete-all-pictures", "run"),
+    ("rename-picture", "run"),
+    ("rename-picture-to-code", "run"),
+    ("rename-plan-to-picture", "run"),
+    ("delete-and-add-picture", "run"),
+    ("delete-and-modify-picture", "run"),
+    # Only a file ADDED or MODIFIED can be documents only: a type change (a picture replaced by a
+    # link to no file, which the documents' test then finds broken) or a picture replaced by a
+    # folder (its old name is gone) is doubt; a mode change alone is a modification.
+    ("picture-to-symlink", "run"),
+    ("picture-to-symlink-and-add-picture", "run"),
+    ("picture-to-folder", "run"),
+    ("picture-mode-change", "docs"),
+    # By file type: a Markdown file or a file with no picture suffix in the pictures' folder.
+    ("add-markdown-in-pictures-folder", "run"),
+    ("add-picture-without-suffix", "run"),
+    ("add-picture-and-markdown-in-pictures-folder", "run"),
 ]
 
 
@@ -3166,9 +5125,13 @@ def test_cli_select_pull_request_files_from_git(
     change: str,
     kind: str,
 ) -> None:
-    """The files of a pull request come from git between its base and HEAD: documents no test
-    reads → documents only; code, the changelog, the user guide, a rename from code to a document
-    (both names count) or a deleted code file → run."""
+    """The files of a pull request come from git between its base and HEAD: pictures alone, added
+    or modified → documents only; Markdown documents (the user guide, a plan, a README, the
+    changelog), with pictures or not, added or modified → the lane; code, a test file, a
+    translation, a file that is no document of the lane, a rename from code to a picture (both
+    names count), a deleted code file, a deleted or renamed document or picture (a deletion is
+    doubt), a link or a gitlink added (even at a document's path), a Markdown file or a
+    suffix-less file in the pictures' folder → run."""
     repo, base_sha, tree = repo_factory(change)
     env.chdir(repo)
     res = cli(ci, capsys, select_argv(None, tree=tree, base_sha=base_sha, tmp_path=tmp_path))
@@ -3176,9 +5139,7 @@ def test_cli_select_pull_request_files_from_git(
 
 
 @needs_git
-@pytest.mark.parametrize(
-    ("change", "kind"), [("code", "run"), ("docs", "docs"), ("code-to-docs", "run")]
-)
+@pytest.mark.parametrize(("change", "kind"), CHANGE_KINDS)
 def test_cli_select_push_to_qas_files_since_before(
     ci: Any,
     capsys: pytest.CaptureFixture[str],
@@ -3188,8 +5149,9 @@ def test_cli_select_push_to_qas_files_since_before(
     change: str,
     kind: str,
 ) -> None:
-    """A push to qas without a marker: documents no test reads since `before` → documents only,
-    else run."""
+    """A push to qas without a marker: only pictures added or modified since `before` →
+    documents only; Markdown documents of the lane (with pictures or not) → the lane; else run (a
+    deletion, a rename, a retyped file, a link or a gitlink added, code)."""
     repo, base_sha, tree = repo_factory(change)
     env.chdir(repo)
     argv = select_argv(
@@ -3203,6 +5165,188 @@ def test_cli_select_push_to_qas_files_since_before(
         tmp_path=tmp_path,
     )
     check_select_output(cli(ci, capsys, argv), kind)
+
+
+def stub_git(monkeypatch: pytest.MonkeyPatch, answers: list[Any]) -> list[list[str]]:
+    """Stands in for `subprocess.run`: each call, in order, gets the next answer — bytes (its
+    standard output) or an exception to raise. Returns the list of command lines it saw."""
+    seen: list[list[str]] = []
+    queue = list(answers)
+
+    def fake(command: list[str], **kwargs: Any) -> subprocess.CompletedProcess[bytes]:
+        seen.append(list(command))
+        answer = queue.pop(0) if queue else b""
+        if isinstance(answer, BaseException):
+            raise answer
+        return subprocess.CompletedProcess(command, 0, stdout=answer, stderr=b"")
+
+    monkeypatch.setattr(subprocess, "run", fake)
+    return seen
+
+
+GIT_CALL_NAMES = ["the commit check", "the changed names", "the other-status names"]
+BASE_40 = "1" * 40
+
+
+def test_changed_files_with_git_working_gives_the_names(
+    ci: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Positive: the commit check, the changed names and an empty list of paths with another status
+    than added or modified → the names."""
+    stub_git(monkeypatch, [b"", b"docs/images/a.png\0docs/images/b.svg\0", b""])
+    got = ci._changed_files(make_event(ci, "pull_request"), BASE_40, None)
+    assert got is not None
+    assert sorted(got) == ["docs/images/a.png", "docs/images/b.svg"]
+
+
+@pytest.mark.parametrize("deleted", [b"docs/images/a.png\0", b"custom_components/x.py\0"])
+@pytest.mark.parametrize("event", ["pull_request", "push"])
+def test_changed_files_a_path_not_added_or_modified_is_doubt(
+    ci: Any, monkeypatch: pytest.MonkeyPatch, deleted: bytes, event: str
+) -> None:
+    """Negative: the third answer lists the paths whose status is not added or modified (deleted,
+    type-changed, unmerged, unknown). Any non-empty list, a picture in it or not → None, so the
+    tests run."""
+    stub_git(monkeypatch, [b"", b"docs/images/b.png\0", deleted])
+    base, before = (BASE_40, None) if event == "pull_request" else (None, BASE_40)
+    assert ci._changed_files(make_event(ci, event), base, before) is None
+
+
+@pytest.mark.parametrize("call", [0, 1, 2], ids=GIT_CALL_NAMES)
+@pytest.mark.parametrize(
+    "failure",
+    [
+        subprocess.CalledProcessError(1, ["git"]),
+        subprocess.TimeoutExpired(["git"], 60),
+        OSError("git is gone"),
+        b"\xff\xfe\0",
+    ],
+    ids=["error", "timeout", "oserror", "undecodable"],
+)
+def test_changed_files_a_failure_of_any_git_call_is_doubt(
+    ci: Any, monkeypatch: pytest.MonkeyPatch, call: int, failure: Any
+) -> None:
+    """Negative: a git error, a timeout, a missing git or an undecodable answer on any one of the
+    three calls — the third (the other-status paths) too — ends as None, the tests run, no crash.
+    (An undecodable answer is only meaningful where the answer is a list of names: the last two.)"""
+    if call == 0 and isinstance(failure, bytes):
+        pytest.skip("the commit check's output is not read")
+    answers: list[Any] = [b"", b"docs/images/a.png\0", b""]
+    answers[call] = failure
+    stub_git(monkeypatch, answers)
+    assert ci._changed_files(make_event(ci, "pull_request"), BASE_40, None) is None
+
+
+@pytest.mark.parametrize("failure", ["error", "timeout"])
+def test_a_git_failure_on_the_third_call_alone_runs_the_tests_at_the_selection(
+    ci: Any, monkeypatch: pytest.MonkeyPatch, failure: str
+) -> None:
+    """Negative, through to the selection: pictures changed, and the third call failing →
+    `select` gets no files, so it runs the tests, not documents only."""
+    error: BaseException = (
+        subprocess.CalledProcessError(1, ["git"])
+        if failure == "error"
+        else subprocess.TimeoutExpired(["git"], 60)
+    )
+    stub_git(monkeypatch, [b"", b"docs/images/a.png\0", error])
+    files = ci._changed_files(make_event(ci, "pull_request"), BASE_40, None)
+    sel = ci.select(make_event(ci, "pull_request", "qas", "claude/t", REPO_ID), files, False, None)
+    assert sel.run is True
+    assert sel.documents_only is False
+
+
+@pytest.mark.parametrize(
+    "failure",
+    [
+        subprocess.CalledProcessError(1, ["git"]),
+        subprocess.TimeoutExpired(["git"], 60),
+        OSError("git is gone"),
+        b"\xff\xfe\0",
+    ],
+    ids=["error", "timeout", "oserror", "undecodable"],
+)
+@pytest.mark.parametrize("event", ["pull_request", "push"])
+def test_a_failure_of_the_modes_read_alone_runs_the_whole_set(
+    ci: Any, monkeypatch: pytest.MonkeyPatch, failure: Any, event: str
+) -> None:
+    """Negative (W49): the changed names and the other-status names are good, and only the read of
+    the files' modes (`git diff --raw`: a link is mode 120000, a gitlink 160000) fails or is
+    unreadable → no list, so a document change is not the lane; through to the selection, the
+    whole set. Each call is answered by what it asks, not by its place in the order."""
+    seen: list[list[str]] = []
+
+    def fake(command: list[str], **kwargs: Any) -> subprocess.CompletedProcess[bytes]:
+        seen.append(list(command))
+        if "--raw" in command:
+            if isinstance(failure, bytes):
+                return subprocess.CompletedProcess(command, 0, stdout=failure, stderr=b"")
+            raise failure
+        if any(part.startswith("--diff-filter") for part in command):
+            out = b""
+        elif "--name-only" in command:
+            out = b"README.md\0docs/en/a.md\0"
+        else:
+            out = b""
+        return subprocess.CompletedProcess(command, 0, stdout=out, stderr=b"")
+
+    monkeypatch.setattr(subprocess, "run", fake)
+    base, before = (BASE_40, None) if event == "pull_request" else (None, BASE_40)
+    files = ci._changed_files(make_event(ci, event), base, before)
+    assert any("--raw" in command for command in seen), "the modes are read with `git diff --raw`"
+    assert files is None
+    sel = ci.select(make_event(ci, event, "qas", "claude/t", REPO_ID), files, False, None)
+    assert [sel.documents_only, sel.documents, sel.refused, sel.run] == [False, False, False, True]
+
+
+@needs_git
+@pytest.mark.parametrize("change", ["readme", "all-documents"])
+@pytest.mark.parametrize(
+    "before", ["", "0" * 40, "0" * 64, "1" * 40, "not-a-commit", "--version", "-x"]
+)
+def test_cli_select_a_before_git_cannot_use_runs_everything_for_documents_too(
+    ci: Any,
+    capsys: pytest.CaptureFixture[str],
+    env: pytest.MonkeyPatch,
+    tmp_path: Path,
+    repo_factory: Any,
+    before: str,
+    change: str,
+) -> None:
+    """Negative: as below, for a change that would be the lane — an unknown or all-zero `before`
+    gives no list, so the whole set, never the lane."""
+    repo, _, tree = repo_factory(change)
+    env.chdir(repo)
+    argv = select_argv(
+        None,
+        event="push",
+        base="qas",
+        head="",
+        head_repo="",
+        tree=tree,
+        before=before,
+        tmp_path=tmp_path,
+    )
+    check_select_output(cli(ci, capsys, argv), "run")
+
+
+@needs_git
+@pytest.mark.parametrize("change", ["readme", "all-documents"])
+@pytest.mark.parametrize("base_sha", ["", "1" * 40, "0" * 40, "nope", "-x"])
+def test_cli_select_a_base_git_cannot_use_runs_everything_for_documents_too(
+    ci: Any,
+    capsys: pytest.CaptureFixture[str],
+    env: pytest.MonkeyPatch,
+    tmp_path: Path,
+    repo_factory: Any,
+    base_sha: str,
+    change: str,
+) -> None:
+    """Negative: a pull request into qas that would be the lane, with no base commit, an unknown
+    or an all-zero one → no list, so the whole set, never the lane."""
+    repo, _, tree = repo_factory(change)
+    env.chdir(repo)
+    res = cli(ci, capsys, select_argv(None, tree=tree, base_sha=base_sha, tmp_path=tmp_path))
+    check_select_output(res, "run")
 
 
 @needs_git
@@ -3355,6 +5499,201 @@ def test_cli_select_pull_request_into_main(
     check_select_output(
         cli(ci, capsys, select_argv(None, head="qas", head_repo="", **common)), "refused"
     )
+
+
+@needs_git
+@pytest.mark.parametrize("change", ["readme", "all-documents", "docs"])
+def test_cli_select_documents_into_main_are_never_the_lane(
+    ci: Any,
+    capsys: pytest.CaptureFixture[str],
+    env: pytest.MonkeyPatch,
+    tmp_path: Path,
+    repo_factory: Any,
+    change: str,
+) -> None:
+    """Negative (W49): a change of documents into main — from this repository's qas the whole set,
+    from a work branch or a fork's qas refused; a push to main the whole set. Never the lane,
+    never "documents only"."""
+    repo, base_sha, tree = repo_factory(change)
+    env.chdir(repo)
+    common = {"base": "main", "tree": tree, "base_sha": base_sha, "tmp_path": tmp_path}
+    check_select_output(cli(ci, capsys, select_argv(None, head="qas", **common)), "run")
+    check_select_output(
+        cli(ci, capsys, select_argv(None, head="claude/topic", **common)), "refused"
+    )
+    check_select_output(
+        cli(ci, capsys, select_argv(None, head="qas", head_repo=str(FORK_ID), **common)), "refused"
+    )
+    push = select_argv(
+        None,
+        event="push",
+        base="main",
+        head="",
+        head_repo="",
+        tree=tree,
+        before=base_sha,
+        tmp_path=tmp_path,
+    )
+    check_select_output(cli(ci, capsys, push), "run")
+
+
+@needs_git
+@pytest.mark.parametrize("change", ["readme", "all-documents", "docs"])
+@pytest.mark.parametrize("base", ["dev", "feature/x", "QAS"])
+def test_cli_select_documents_into_another_base_run_the_whole_set(
+    ci: Any,
+    capsys: pytest.CaptureFixture[str],
+    env: pytest.MonkeyPatch,
+    tmp_path: Path,
+    repo_factory: Any,
+    change: str,
+    base: str,
+) -> None:
+    """Negative (W49, the base): a pull request into a work branch, `dev` or another spelling of
+    qas runs the whole set — pictures alone included — whatever its files."""
+    repo, base_sha, tree = repo_factory(change)
+    env.chdir(repo)
+    res = cli(
+        ci, capsys, select_argv(None, base=base, tree=tree, base_sha=base_sha, tmp_path=tmp_path)
+    )
+    check_select_output(res, "run")
+
+
+@needs_git
+@pytest.mark.parametrize("change", ["readme", "all-documents"])
+@pytest.mark.parametrize("switch", ["true", "TRUE", "1", "yes"])
+@pytest.mark.parametrize("event", ["pull_request", "push"])
+def test_cli_select_the_switch_runs_everything_for_the_lane_too(
+    ci: Any,
+    capsys: pytest.CaptureFixture[str],
+    env: pytest.MonkeyPatch,
+    tmp_path: Path,
+    repo_factory: Any,
+    change: str,
+    switch: str,
+    event: str,
+) -> None:
+    """The owner's switch on → run, never the lane, though the change is documents of the lane."""
+    repo, base_sha, tree = repo_factory(change)
+    env.chdir(repo)
+    argv = select_argv(
+        None,
+        event=event,
+        head="" if event == "push" else "claude/topic",
+        head_repo="" if event == "push" else str(REPO_ID),
+        tree=tree,
+        base_sha=base_sha if event == "pull_request" else "",
+        before=base_sha if event == "push" else "",
+        switch=switch,
+        tmp_path=tmp_path,
+    )
+    check_select_output(cli(ci, capsys, argv), "run")
+
+
+@needs_git
+@pytest.mark.parametrize("switch", ["", "false", "FALSE", " false "])
+def test_cli_select_the_switch_off_leaves_the_lane(
+    ci: Any,
+    capsys: pytest.CaptureFixture[str],
+    env: pytest.MonkeyPatch,
+    tmp_path: Path,
+    repo_factory: Any,
+    switch: str,
+) -> None:
+    """The switch unset, empty or false is the normal selection: documents of the lane, the lane."""
+    repo, base_sha, tree = repo_factory("all-documents")
+    env.chdir(repo)
+    res = cli(
+        ci,
+        capsys,
+        select_argv(None, tree=tree, base_sha=base_sha, switch=switch, tmp_path=tmp_path),
+    )
+    check_select_output(res, "lane")
+
+
+@needs_git
+def test_cli_select_a_marker_does_not_turn_the_lane_into_a_confirmation_on_a_pull_request(
+    ci: Any,
+    capsys: pytest.CaptureFixture[str],
+    env: pytest.MonkeyPatch,
+    tmp_path: Path,
+    repo_factory: Any,
+) -> None:
+    """A pull request into qas of documents is the lane whatever the marker lookup holds — a good
+    marker for the tree, a broken one — and no marker data is handed on: the lane needs none and
+    confirms nothing."""
+    repo, base_sha, tree = repo_factory("all-documents")
+    env.chdir(repo)
+    (tmp_path / "good").mkdir()
+    good = write_world(tmp_path / "good", tree)
+    check_select_output(cli(ci, capsys, select_argv(good, tree=tree, base_sha=base_sha)), "lane")
+    (tmp_path / "bad").mkdir()
+    bad = write_world(tmp_path / "bad", tree, marker="<html>rate limit</html>")
+    check_select_output(cli(ci, capsys, select_argv(bad, tree=tree, base_sha=base_sha)), "lane")
+
+
+@needs_git
+def test_cli_select_a_push_to_qas_with_a_marker_confirms_documents_and_is_never_the_lane(
+    ci: Any,
+    capsys: pytest.CaptureFixture[str],
+    env: pytest.MonkeyPatch,
+    tmp_path: Path,
+    repo_factory: Any,
+) -> None:
+    """A push to qas whose tree has a good marker is a confirmation (`run`, `marker_ok`), the
+    marker's data handed on — the lane is only for a tree no whole run vouched for."""
+    repo, base_sha, tree = repo_factory("all-documents")
+    env.chdir(repo)
+    (tmp_path / "w").mkdir()
+    files = write_world(tmp_path / "w", tree)
+    argv = select_argv(
+        files, event="push", base="qas", head="", head_repo="", tree=tree, before=base_sha
+    )
+    res = cli(ci, capsys, argv)
+    check_select_output(res, "run+ok")
+    assert res.values["documents"] == "false"
+    assert res.values["marker_run"] == str(RUN_ID)
+
+
+@needs_git
+def test_cli_select_a_push_to_qas_with_a_bad_marker_is_the_lane(
+    ci: Any,
+    capsys: pytest.CaptureFixture[str],
+    env: pytest.MonkeyPatch,
+    tmp_path: Path,
+    repo_factory: Any,
+) -> None:
+    """A push to qas of documents whose marker does not hold (broken, or another tree's) → the
+    lane, as for a tree with no marker; never `run` on the strength of a marker that failed."""
+    repo, base_sha, tree = repo_factory("all-documents")
+    env.chdir(repo)
+    (tmp_path / "w").mkdir()
+    files = write_world(tmp_path / "w", OTHER_TREE)
+    argv = select_argv(
+        files, event="push", base="qas", head="", head_repo="", tree=tree, before=base_sha
+    )
+    check_select_output(cli(ci, capsys, argv), "lane")
+
+
+@needs_git
+@pytest.mark.parametrize("event", ["workflow_dispatch", "schedule", "issue_comment", ""])
+def test_cli_select_by_hand_schedule_and_unknown_events_run_for_the_lane_too(
+    ci: Any,
+    capsys: pytest.CaptureFixture[str],
+    env: pytest.MonkeyPatch,
+    tmp_path: Path,
+    repo_factory: Any,
+    event: str,
+) -> None:
+    """By hand, on the schedule or for an unknown event, documents of the lane → run, no marker."""
+    repo, base_sha, tree = repo_factory("all-documents")
+    env.chdir(repo)
+    (tmp_path / "w").mkdir()
+    files = write_world(tmp_path / "w", tree)
+    argv = select_argv(
+        files, event=event, base="qas", head="", head_repo="", tree=tree, base_sha=base_sha
+    )
+    check_select_output(cli(ci, capsys, argv), "run", data_empty=False)
 
 
 @needs_git
@@ -3810,6 +6149,235 @@ def test_the_script_runs_as_a_program(tmp_path: Path) -> None:
     assert wrong.stdout == ""
 
 
+# --- document-tests (W49): the lane's list, checked ----------------------------------------
+
+CHECKOUT = {
+    "tests/test_a.py": (
+        "def test_alpha() -> None:\n    pass\n\n\ndef test_beta() -> None:\n    pass\n"
+    ),
+    "tests/sub/test_b.py": (
+        "class TestX:\n    def test_inner(self) -> None:\n        pass\n\n\n"
+        "def test_outer() -> None:\n    pass\n"
+    ),
+    "tests/test_c.py": (
+        "# def test_commented(): pass\n"
+        "TEXT = 'def test_text(): pass'\n"
+        "test_assigned = 1\n"
+        "from elsewhere import test_imported\n"
+    ),
+    "tests/test_broken.py": "def (:\n",
+    "tests/dir/test_d.py": "def test_in_dir() -> None:\n    pass\n",
+}
+GOOD_LISTS = [
+    ("tests/test_a.py",),
+    ("tests/test_a.py", "tests/sub/test_b.py"),
+    ("tests/test_a.py", "tests/sub/test_b.py::test_outer"),
+    ("tests/sub/test_b.py::test_outer", "tests/test_a.py"),
+    ("tests/test_a.py::test_alpha", "tests/test_a.py::test_beta"),
+    ("tests/dir/test_d.py::test_in_dir",),
+]
+BAD_LISTS = {
+    # an empty list
+    "empty": (),
+    # a duplicate: a file twice, a node id twice, a duplicate with another between
+    "file-twice": ("tests/test_a.py", "tests/test_a.py"),
+    "node-id-twice": ("tests/test_a.py::test_alpha", "tests/test_a.py::test_alpha"),
+    "duplicate-apart": ("tests/test_a.py", "tests/sub/test_b.py", "tests/test_a.py"),
+    # an odd segment: an empty one, `.` and `..`, a leading or trailing `/`
+    "dot-dot": ("tests/../tests/test_a.py",),
+    "dot-dot-with-a-test": ("tests/../tests/test_a.py::test_alpha",),
+    "dot-slash": ("./tests/test_a.py",),
+    "dot-slash-with-a-test": ("./tests/test_a.py::test_alpha",),
+    "double-slash": ("tests//test_a.py",),
+    "inner-dot": ("tests/./test_a.py",),
+    "leading-slash": ("/tests/test_a.py",),
+    "trailing-slash": ("tests/test_a.py/",),
+    "above-the-root": ("../tests/test_a.py",),
+    "only-dot": (".",),
+    "only-dot-dot": ("..",),
+    "empty-entry": ("",),
+    "empty-entry-beside-a-good-one": ("tests/test_a.py", ""),
+    "backslash": ("tests\\test_a.py",),
+    # a file the checkout lacks, or no file at all
+    "missing-file": ("tests/test_missing.py",),
+    "missing-file-with-a-test": ("tests/test_missing.py::test_alpha",),
+    "missing-beside-a-good-one": ("tests/test_a.py", "tests/test_missing.py"),
+    "good-after-a-missing-one": ("tests/test_missing.py", "tests/test_a.py"),
+    "wrong-folder": ("test_a.py",),
+    "a-folder": ("tests",),
+    "a-folder-with-a-test": ("tests/dir::test_in_dir",),
+    "no-file-before-the-test": ("::test_alpha",),
+    # a node id whose file exists but defines no such test (a top-level `def test_…` only)
+    "no-such-test": ("tests/test_a.py::test_gamma",),
+    "a-longer-name": ("tests/test_a.py::test_alpha_",),
+    "another-case": ("tests/test_a.py::Test_Alpha",),
+    "a-parametrized-id": ("tests/test_a.py::test_alpha[1]",),
+    "a-method-in-a-class": ("tests/sub/test_b.py::test_inner",),
+    "a-class-path": ("tests/sub/test_b.py::TestX::test_inner",),
+    "a-class": ("tests/sub/test_b.py::TestX",),
+    "a-comment": ("tests/test_c.py::test_commented",),
+    "a-string": ("tests/test_c.py::test_text",),
+    "an-assignment": ("tests/test_c.py::test_assigned",),
+    "an-import": ("tests/test_c.py::test_imported",),
+    "a-file-that-does-not-parse": ("tests/test_broken.py::test_x",),
+    "a-good-test-beside-a-bad-one": ("tests/test_a.py::test_alpha", "tests/test_a.py::test_gamma"),
+    # an empty name after `::`
+    "empty-name": ("tests/test_a.py::",),
+    "blank-name": ("tests/test_a.py:: ",),
+    # wrong type
+    "none-inside": (None,),
+    "number-inside": (5,),
+    "bytes-inside": (b"tests/test_a.py",),
+    "none-beside-a-good-one": ("tests/test_a.py", None),
+    "nested-list": (["tests/test_a.py"],),
+    "a-bare-string": "tests/test_a.py",
+    "no-list-at-all": None,
+    "a-number": 5,
+}
+
+
+def checkout(tmp_path: Path) -> Path:
+    return tree_with(tmp_path / "checkout", CHECKOUT)
+
+
+def test_document_tests_the_real_list_is_good(ci: Any) -> None:
+    """Positive: the module's list, read in this checkout, gives the same list back — every
+    entry's file is there and every node id's test is defined at the top of its file (read here with
+    `ast`, apart from the script)."""
+    got = ci.document_tests(ROOT)
+    assert got is not None
+    assert list(got) == list(ci.DOCUMENT_TESTS)
+    assert len(set(got)) == len(got)
+    for entry in got:
+        path, sep, name = entry.partition("::")
+        assert (ROOT / path).is_file(), entry
+        if sep:
+            tree = ast.parse((ROOT / path).read_text(encoding="utf-8"))
+            defined = {n.name for n in tree.body if isinstance(n, ast.FunctionDef)}
+            assert name in defined, entry
+
+
+def test_document_tests_the_default_is_the_modules_list(ci: Any) -> None:
+    assert ci.document_tests(ROOT) == ci.document_tests(ROOT, ci.DOCUMENT_TESTS)
+
+
+@pytest.mark.parametrize("entries", GOOD_LISTS, ids=lambda e: "+".join(e))
+def test_document_tests_a_good_list_is_given_back_in_order(
+    ci: Any, tmp_path: Path, entries: tuple[str, ...]
+) -> None:
+    """Positive: files, and node ids of top-level tests, in a made-up checkout: given back as
+    they are, in their order."""
+    got = ci.document_tests(checkout(tmp_path), entries)
+    assert got is not None
+    assert list(got) == list(entries)
+
+
+@pytest.mark.parametrize("name", sorted(BAD_LISTS))
+def test_document_tests_a_bad_list_is_none(ci: Any, tmp_path: Path, name: str) -> None:
+    """Negative: an empty list, a duplicate, an odd segment, a missing file, a node id of a test
+    the file does not define, an empty name after `::`, a wrong type — no list: one bad entry
+    spoils the whole list, a good one beside it does not save it."""
+    assert ci.document_tests(checkout(tmp_path), BAD_LISTS[name]) is None
+
+
+def test_document_tests_a_root_that_is_no_folder_is_none(ci: Any, tmp_path: Path) -> None:
+    """Negative: a checkout that is not there gives no list, whatever the entries."""
+    assert ci.document_tests(tmp_path / "nowhere", ("tests/test_a.py",)) is None
+    assert ci.document_tests(tmp_path / "nowhere", ("tests/test_a.py::test_alpha",)) is None
+
+
+def test_cli_document_tests_prints_the_real_list(
+    ci: Any, capsys: pytest.CaptureFixture[str], env: pytest.MonkeyPatch
+) -> None:
+    """Positive: from the repository's folder the command prints the module's list, one entry per
+    line, and exits 0; it takes no option and reads the current folder as the checkout."""
+    env.chdir(ROOT)
+    res = raw_cli(ci, capsys, ["document-tests"])
+    assert res.code == 0, res.err
+    assert res.text == "".join(f"{entry}\n" for entry in ci.DOCUMENT_TESTS)
+    assert res.text.count("\n") == len(ci.DOCUMENT_TESTS)
+
+
+@pytest.mark.parametrize("entries", GOOD_LISTS, ids=lambda e: "+".join(e))
+def test_cli_document_tests_reads_the_current_folder_and_the_list_as_it_is(
+    ci: Any,
+    capsys: pytest.CaptureFixture[str],
+    env: pytest.MonkeyPatch,
+    tmp_path: Path,
+    entries: tuple[str, ...],
+) -> None:
+    """Positive: the command checks the current folder against the module's list as it is when
+    called — a made-up checkout and a list put in its place — and prints exactly that list."""
+    env.chdir(checkout(tmp_path))
+    env.setattr(ci, "DOCUMENT_TESTS", entries)
+    res = raw_cli(ci, capsys, ["document-tests"])
+    assert res.code == 0, res.err
+    assert res.text == "".join(f"{entry}\n" for entry in entries)
+
+
+@pytest.mark.parametrize("name", sorted(BAD_LISTS))
+def test_cli_document_tests_a_bad_list_prints_nothing_and_exits_1(
+    ci: Any,
+    capsys: pytest.CaptureFixture[str],
+    env: pytest.MonkeyPatch,
+    tmp_path: Path,
+    name: str,
+) -> None:
+    """Negative: a bad list — nothing on standard output (the workflow redirects it into the file
+    the tests are read from, so an empty file and a failed step are all that is left), the reason
+    on standard error, exit 1: never a partial list."""
+    env.chdir(checkout(tmp_path))
+    env.setattr(ci, "DOCUMENT_TESTS", BAD_LISTS[name])
+    res = raw_cli(ci, capsys, ["document-tests"])
+    assert res.code == 1, name
+    assert res.text == ""
+    assert res.err.strip(), name
+
+
+@pytest.mark.parametrize("extra", [["--list"], ["tests/test_a.py"], ["--root", "."], [""]])
+def test_cli_document_tests_takes_no_option(
+    ci: Any, capsys: pytest.CaptureFixture[str], env: pytest.MonkeyPatch, extra: list[str]
+) -> None:
+    """Negative: an option or an argument is a wrong command line (exit 2); nothing is printed."""
+    env.chdir(ROOT)
+    res = raw_cli(ci, capsys, ["document-tests", *extra])
+    assert res.code == 2
+    assert res.text == ""
+
+
+def test_document_tests_runs_as_a_program(tmp_path: Path) -> None:
+    """`python scripts/ci_select.py document-tests` from the repository's folder prints the list and
+    exits 0; from a folder that is no checkout it prints nothing and exits 1 — neither needs a
+    token or a network."""
+    clean = {k: v for k, v in os.environ.items() if k not in ENV_NAMES}
+    done = subprocess.run(
+        [sys.executable, str(SCRIPT), "document-tests"],
+        capture_output=True,
+        text=True,
+        env=clean,
+        timeout=60,
+        check=False,
+        cwd=ROOT,
+    )
+    assert done.returncode == 0, done.stderr
+    lines = done.stdout.splitlines()
+    assert lines
+    assert len(set(lines)) == len(lines)
+    assert all("::" in line or line.endswith(".py") for line in lines)
+    elsewhere = subprocess.run(
+        [sys.executable, str(SCRIPT), "document-tests"],
+        capture_output=True,
+        text=True,
+        env=clean,
+        timeout=60,
+        check=False,
+        cwd=tmp_path,
+    )
+    assert elsewhere.returncode == 1
+    assert elsewhere.stdout == ""
+    assert elsewhere.stderr.strip()
+
+
 # --- static checks of the script -----------------------------------------------------------
 
 
@@ -4093,21 +6661,26 @@ def test_build_marker_an_evidence_date_after_the_run_writes_none(ci: Any) -> Non
 
 
 FOREIGN_FILES = {
-    "coverage.ha-5": "binary coverage data",
+    f"coverage.ha-{BEYOND}": "binary coverage data",
     "installed.other-1.txt": installed_text("other", "1", LISTS["ha"]),
     "sub/installed.ha-core.txt": installed_text("ha", "core", LISTS["ha"]),
     "confirmed.ha-minimum-9": confirmed_text("ha-minimum", "9"),
+    record_name("ha", BEYOND): record_text("1"),
+    record_name("ha-minimum", "core"): record_text("1"),
+    "sub/" + record_name("ha", "1"): record_text("1"),
+    record_name("other", "1"): record_text("1"),
 }
 
 
 @pytest.mark.parametrize("name", sorted(FOREIGN_FILES))
-def test_build_marker_a_foreign_file_beside_the_twenty_good_ones_writes_none(
-    ci: Any, name: str
-) -> None:
-    """Negative: a file that is not one of the two groups' five parts (another part, another
-    group, a subfolder, a confirmed file of a part that does not exist) → no marker."""
+def test_build_marker_a_foreign_file_beside_the_good_ones_writes_none(ci: Any, name: str) -> None:
+    """Negative: a file that is not one of the two groups' parts (another part, a part beyond
+    the count, another group, a subfolder, the core's record, a confirmed file of a part that
+    does not exist) → no marker."""
     files = both_groups_tested()
-    assert len(files) == 20
+    # Per version: every part's coverage and list, and a record for each part beside the core.
+    assert len(files) == 2 * (2 * len(PART_NAMES) + len(DEALT))
+    assert name not in files
     files[name] = FOREIGN_FILES[name]
     marker, message = build(ci, files=files)
     assert marker is None
@@ -4132,6 +6705,9 @@ def test_build_marker_an_installed_file_naming_another_group_or_part_writes_none
 
 
 PATH_SEGMENTS = [
+    # The first group (under `docs/en/`) is refused by the list itself since DC5, whatever the
+    # segment check does: list-level negatives, kept as extra cover. The `docs/images/` samples
+    # below them are the ones that reach the segment check.
     "docs/en/development/../../custom_components/x.py",
     "docs/en/development/../../../custom_components/x.py",
     "docs/en//development/x.md",
@@ -4143,6 +6719,10 @@ PATH_SEGMENTS = [
     "docs/en/development//x.md",
     "docs/images/../../custom_components/x.py",
     "docs/images/./a.png",
+    "docs/images/../x.md",
+    "docs/images/../README.md",
+    "docs/images//a.png",
+    "docs/images/sub/../a.png",
     "docs/en/../README.md",
     "docs/en/technical/.",
 ]
@@ -4153,8 +6733,8 @@ def test_documents_only_a_path_with_odd_segments_is_not_documents_only(ci: Any, 
     """Negative: `..`, `.` or an empty segment can lead out of the folder a pattern names, so a
     path that has one is not documents only — alone or beside a good document."""
     assert ci.documents_only([path]) is False
-    assert ci.documents_only(["README.md", path]) is False
-    assert ci.documents_only([path, "docs/en/development/plan.md"]) is False
+    assert ci.documents_only(["docs/images/a.png", path]) is False
+    assert ci.documents_only([path, "docs/images/b.png"]) is False
 
 
 @pytest.mark.parametrize("group", ["ha", "ha-minimum"])
@@ -4180,7 +6760,9 @@ def abbreviated(argv: list[str], full: str, short: str) -> list[str]:
 NO_CONFIRMATION = (
     "outcome=run",
     "outcome=documents_only",
+    "outcome=documents",
     "documents_only=true",
+    "documents=true",
     "marker_ok=true",
     "same=true",
 )
@@ -4192,6 +6774,7 @@ NO_CONFIRMATION = (
         ("--selection-result", "--sel"),
         ("--selection-result", "--selection"),
         ("--documents-only", "--doc"),
+        ("--documents", "--docum"),
         ("--refused", "--ref"),
         ("--run", "--ru"),
     ],
@@ -4209,6 +6792,28 @@ def test_cli_gate_takes_full_option_names_only(
     res = cli(ci, capsys, argv, raw=True)
     assert res.code == 2
     assert not [line for line in res.lines if line in NO_CONFIRMATION]
+    assert res.lines == []
+
+
+@pytest.mark.parametrize(
+    ("full", "short"),
+    [
+        ("--documents", "--docum"),
+        ("--documents-result", "--documents-r"),
+        ("--documents-result", "--documents-res"),
+        ("--ha-result", "--ha-r"),
+    ],
+)
+def test_cli_verdict_takes_full_option_names_only(
+    ci: Any, capsys: pytest.CaptureFixture[str], env: pytest.MonkeyPatch, full: str, short: str
+) -> None:
+    """Negative: an abbreviated option of `verdict` — the lane's two included — is a wrong command
+    line (exit 2): the lane's `success` is never read from a half-spelt name."""
+    argv = abbreviated(
+        equals_form(verdict_argv("success", "documents", documents="success")), full, short
+    )
+    res = cli(ci, capsys, argv, raw=True)
+    assert res.code == 2
     assert res.lines == []
 
 
@@ -4369,7 +6974,7 @@ def test_cli_compare_an_over_long_marker_run_is_not_the_same(
 def test_cli_gather_an_over_long_marker_run_is_not_confirmed(
     ci: Any, capsys: pytest.CaptureFixture[str], env: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    """Negative: a 5000-digit MARKER_RUN with five confirmed files → failed (exit 1), never
+    """Negative: a 5000-digit MARKER_RUN with every part's confirmed file → failed (exit 1), never
     confirmed, no crash."""
     marker_env(env, run=BIG)
     res = cli(ci, capsys, gather_argv(put_dir(tmp_path / "d", confirmed_files("ha"))))
@@ -4418,78 +7023,24 @@ def test_cli_compare_upstream_an_over_long_pypi_version_still_prints_its_outputs
     upstream_values(res)
 
 
-# --- the drift guard -----------------------------------------------------------------------
+# --- the lane's guard ----------------------------------------------------------------------
 #
-# The "no test reads" list is a promise: no test, page test or script reads a document it covers.
-# This guard finds such a read heuristically (a wrong list only delays a finding; nothing safe
-# rests on it): a whole string, a `/`-joined, `+`-joined or `join`-ed path that the list covers,
-# not a mention inside a docstring, comment or sentence. A bare root name (README.md) counts only
-# where it is joined to the repository's ROOT, as a file written into a temporary repository does
-# not read the real one. This file is left out: its own strings are the examples.
+# The lane runs the tests that read documents (`DOCUMENT_TESTS`, W49). This guard keeps that list
+# true, heuristically (a missed read only delays a finding: the next whole run shows it, and
+# nothing reaches `main` untested): every file of the guarded folders that holds a code string
+# naming a document is a listed test (or a node id's file), or is excused here with its reason.
+# A code string names a document where it ends in `.md` or a picture type, or has `docs` as a path
+# segment — a constant, a piece of an f-string (`f"docs/{lang}/x.md"` leaves `docs/` and `/x.md`),
+# one part of a joined path (`ROOT / "docs" / lang / "x.md"`), the top-level documents' names (all
+# of which end in `.md`). A docstring, a comment, a sentence (a string with a space) and a web
+# address read nothing. A picture is read by the link check of `tests/test_docs.py` alone.
+# This file is left out: its own strings are the examples.
 
 GUARDED_FOLDERS = ["tests", "frontend/src", "frontend/e2e", "scripts", "sim", "devenv/j4"]
 SELF = "tests/test_ci_select.py"
-SELECTOR = "scripts/ci_select.py"  # holds the "no test reads" list itself, as data
-ROOTISH = ("ROOT", "REPO_ROOT", "PROJECT", "__file__")
-
-
-def _fold(node: ast.AST) -> str | None:
-    if isinstance(node, ast.Constant) and isinstance(node.value, str):
-        return node.value
-    if isinstance(node, ast.BinOp) and isinstance(node.op, ast.Add | ast.Div):
-        left, right = _fold(node.left), _fold(node.right)
-        if left is None or right is None:
-            return None
-        return left + right if isinstance(node.op, ast.Add) else f"{left}/{right}"
-    if isinstance(node, ast.Call) and not node.keywords and node.args:
-        func = node.func
-        name = func.attr if isinstance(func, ast.Attribute) else getattr(func, "id", "")
-        if name in {"Path", "PurePath", "PurePosixPath", "join", "joinpath"}:
-            parts = [_fold(a) for a in node.args]
-            if all(p is not None for p in parts):
-                return "/".join(p for p in parts if p is not None)
-    return None
-
-
-def _python_candidates(source: str) -> list[tuple[str, bool]]:
-    """(path-like string, joined to the repository's root) for every string in the file."""
-    try:
-        tree = ast.parse(source)
-    except SyntaxError:
-        return []
-    found: list[tuple[str, bool]] = []
-    for node in ast.walk(tree):
-        if isinstance(node, ast.Constant) and isinstance(node.value, str):
-            found.append((node.value, False))
-        elif isinstance(node, ast.BinOp | ast.Call):
-            text = _fold(node)
-            if text is not None:
-                found.append((text, False))
-            if isinstance(node, ast.BinOp) and isinstance(node.op, ast.Div):
-                operands: list[ast.expr] = []
-                cursor: ast.expr = node
-                while isinstance(cursor, ast.BinOp) and isinstance(cursor.op, ast.Div):
-                    operands.append(cursor.right)
-                    cursor = cursor.left
-                operands.append(cursor)
-                operands.reverse()
-                for start, operand in enumerate(operands):
-                    rest = [_fold(o) for o in operands[start + 1 :]]
-                    if _fold(operand) is None and rest and all(r is not None for r in rest):
-                        anchored = any(t in ast.unparse(operand) for t in ROOTISH)
-                        found.append(("/".join(r for r in rest if r is not None), anchored))
-            if (
-                isinstance(node, ast.Call)
-                and isinstance(node.func, ast.Attribute)
-                and node.func.attr == "joinpath"
-            ):
-                parts = [_fold(a) for a in node.args]
-                if node.args and all(p is not None for p in parts):
-                    anchored = any(t in ast.unparse(node.func.value) for t in ROOTISH)
-                    found.append(("/".join(p for p in parts if p is not None), anchored))
-    return found
-
-
+SELECTOR = "scripts/ci_select.py"  # holds the lane's lists itself, as data
+CODE_SUFFIXES = {".py", ".ts", ".tsx", ".js", ".mjs"}
+PICTURE_READER = "tests/test_docs.py"  # the link check: that a linked picture exists
 _LITERAL = re.compile(r"""(["'`])((?:\\.|(?!\1)[^\\\n])*)\1""")
 _CONCAT = re.compile(r"""(["'])([^"'\n]*)\1\s*\+\s*(["'])([^"'\n]*)\3""")
 _JOIN = re.compile(r"(?:join|resolve)\(([^()]*)\)")
@@ -4513,10 +7064,68 @@ def _typescript_candidates(source: str) -> list[tuple[str, bool]]:
     return found
 
 
-def drift_findings(
-    base: Path, patterns: list[re.Pattern[str]], *, skip: tuple[str, ...] = (SELF, SELECTOR)
+def _python_strings(source: str) -> list[str] | None:
+    """Every string constant of a Python file — a piece of an f-string and a part of a joined path
+    included — but no docstring; None where the file does not parse."""
+    try:
+        tree = ast.parse(source)
+    except SyntaxError:
+        return None
+    docstrings: set[int] = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Module | ast.ClassDef | ast.FunctionDef | ast.AsyncFunctionDef):
+            first = node.body[0] if node.body else None
+            if (
+                isinstance(first, ast.Expr)
+                and isinstance(first.value, ast.Constant)
+                and isinstance(first.value.value, str)
+            ):
+                docstrings.add(id(first.value))
+    return [
+        node.value
+        for node in ast.walk(tree)
+        if isinstance(node, ast.Constant)
+        and isinstance(node.value, str)
+        and id(node) not in docstrings
+    ]
+
+
+def _path_like(text: str) -> bool:
+    """A sentence (any white space), an empty string and a web address name no path."""
+    return (
+        bool(text)
+        and not any(c.isspace() for c in text)
+        and not text.startswith(("http://", "https://"))
+    )
+
+
+def _names_a_document(text: str) -> bool:
+    """A code string that names a document: it ends in `.md` or a picture type, or has `docs` as a
+    path segment."""
+    return _path_like(text) and (
+        text.endswith((".md", *PICTURE_SUFFIXES)) or "docs" in text.split("/")
+    )
+
+
+def _names_the_pictures_folder(strings: Iterable[str]) -> bool:
+    """`docs` and `images` as path segments in the file's strings, whole (`docs/images/a.png`) or
+    in parts (`ROOT / "docs" / "images" / "a.png"`): the pictures live nowhere else."""
+    words = [text.split("/") for text in strings if _path_like(text)]
+    return any("docs" in w for w in words) and any("images" in w for w in words)
+
+
+def lane_guard_findings(
+    base: Path,
+    listed: Iterable[str],
+    excused: Mapping[str, str],
+    *,
+    skip: tuple[str, ...] = (SELF, SELECTOR),
 ) -> list[str]:
-    """Every file under the guarded folders of `base` that holds a path the list covers."""
+    """What is wrong with the lane's list under the guarded folders of `base`: a file that names
+    a document and is neither listed (a node id counts by its file) nor excused; an excuse with no
+    reason; a listed or excused file that is gone or names no document any more; a picture named
+    anywhere but by the link check."""
+    found: dict[str, list[str]] = {}
     findings: list[str] = []
     for folder in GUARDED_FOLDERS:
         for path in sorted((base / folder).rglob("*")) if (base / folder).is_dir() else []:
@@ -4526,37 +7135,43 @@ def drift_findings(
                 or relative in skip
                 or "node_modules" in path.parts
                 or "__pycache__" in path.parts
-                or path.suffix not in {".py", ".ts", ".tsx", ".js", ".mjs"}
+                or path.suffix not in CODE_SUFFIXES
             ):
                 continue
             source = path.read_text(encoding="utf-8", errors="replace")
-            candidates = (
-                _python_candidates(source)
-                if path.suffix == ".py"
-                else _typescript_candidates(source)
-            )
-            for text, anchored in candidates:
-                if not text or any(c.isspace() for c in text):
+            if path.suffix == ".py":
+                strings = _python_strings(source)
+                if strings is None:
+                    findings.append(f"{relative}: does not parse, so it cannot be searched")
                     continue
-                for pattern in patterns:
-                    if "/" not in text and not anchored:
-                        continue
-                    if pattern.fullmatch(text) or pattern.fullmatch(text.rstrip("/") + "/x"):
-                        findings.append(f"{relative}: {text}")
-                        break
+            else:
+                strings = [text for text, _ in _typescript_candidates(source)]
+            names = [text for text in strings if _names_a_document(text)]
+            if names:
+                found[relative] = names
+            if relative != PICTURE_READER and _names_the_pictures_folder(strings):
+                findings.append(f"{relative}: names the pictures' folder (`docs` and `images`)")
+    listed_files = {entry.partition("::")[0] for entry in listed}
+    for relative, names in sorted(found.items()):
+        if relative in listed_files:
+            continue
+        if relative not in excused:
+            findings.append(f"{relative}: names a document, {names[0]}, and is not in the lane")
+        elif not excused[relative].strip():
+            findings.append(f"{relative}: excused with no reason")
+    for relative in sorted(listed_files):
+        if not (base / relative).is_file():
+            findings.append(f"{relative}: listed for the lane, and gone")
+        elif relative not in found:
+            findings.append(f"{relative}: listed for the lane, and names no document")
+    for relative in sorted(excused):
+        if relative in listed_files:
+            findings.append(f"{relative}: excused, and listed for the lane")
+        elif not (base / relative).is_file():
+            findings.append(f"{relative}: excused, and gone")
+        elif relative not in found:
+            findings.append(f"{relative}: excused, and names no document")
     return findings
-
-
-def patterns_of(ci: Any) -> list[re.Pattern[str]]:
-    return [re.compile(getattr(p, "pattern", p)) for p in ci.NO_TEST_READS]
-
-
-def test_drift_guard_finds_nothing_in_the_real_repository(ci: Any) -> None:
-    """No test, page test, script or simulator code reads a document the "no test reads" list
-    covers — else such a change would run no test and break unseen. `scripts/ci_select.py` is
-    left out by name, as this file is: the list lives there, so it holds those patterns as data
-    (strings like `docs/images/.+`), and it reads no document."""
-    assert drift_findings(ROOT, patterns_of(ci)) == []
 
 
 def tree_with(tmp_path: Path, files: Mapping[str, str]) -> Path:
@@ -4567,86 +7182,274 @@ def tree_with(tmp_path: Path, files: Mapping[str, str]) -> Path:
     return tmp_path
 
 
-READS = {
-    "a-whole-path": 'text = Path("docs/en/development/x.md").read_text()\n',
-    "a-path-in-parts": (
-        "ROOT = Path(__file__).parent\n"
-        'text = (ROOT / "docs" / "en" / "development" / "x.md").read_text()\n'
-    ),
-    "a-path-in-halves": 'text = open("docs/" + "en/" + "testing/r.md").read()\n',
-    "os-path-join": 'text = open(os.path.join("docs", "pl", "technical", "t.md")).read()\n',
-    "joinpath": 'text = ROOT.joinpath("docs", "images", "a.png").read_bytes()\n',
-    "an-iterated-folder": 'files = list((ROOT / "docs" / "en" / "development").glob("*.md"))\n',
-    "a-root-document": 'text = (ROOT / "CLAUDE.md").read_text()\n',
-    "a-readme": 'text = (ROOT / "README.pl.md").read_text()\n',
+# Files that name a document and are not in the lane, each with why (searched by hand in this
+# repository, each hit read): none of them reads a document the lane's tests would have to cover.
+LANE_GUARD_EXCUSES = {
+    "devenv/j4/run.py": "names the results file it writes into research/ (-j4-results.md); "
+    "reads no document",
+    "frontend/e2e/browser.mjs": "names the screenshots it writes (`<name>.png`) under .tmp/; "
+    "reads no document",
+    "frontend/e2e/server.mjs": "maps file endings (.svg, .png) to content types for the page it "
+    "serves; reads no document",
+    "scripts/release.py": "reads CHANGELOG.md at a tag, on main; its one test of the real "
+    "changelog is in the lane's list (W49-Q2 (a))",
+    "tests/integration/test_config_flow.py": "expects the user guide's address in the plugin's "
+    "menus (a URL path); reads no document",
+    "tests/test_deploy.py": "a link at docs/link in a temporary repository it builds; reads no "
+    "document",
+    "tests/test_device_template_example.py": "reads docs/<language>/specification/"
+    "device-template.yaml through the plugin's loader: a YAML file users copy as a device file, "
+    "so a change to it runs the whole set (W49 table)",
+}
+CHANGELOG_TEST = "tests/test_release.py::test_the_changelog_is_ready_for_the_next_release"
+
+
+def test_lane_guard_finds_nothing_in_the_real_repository(ci: Any) -> None:
+    """Every test, page test, script or simulator file that names a document — a constant, a piece
+    of an f-string, a part of a joined path — is in `DOCUMENT_TESTS` or excused with its reason
+    (`LANE_GUARD_EXCUSES`), and no code but the link check names the pictures' folder. Else a
+    change to that document would run the lane without the test that reads it."""
+    assert lane_guard_findings(ROOT, ci.DOCUMENT_TESTS, LANE_GUARD_EXCUSES) == []
+
+
+def test_lane_guard_every_excuse_of_the_real_repository_has_a_reason() -> None:
+    """The excuses are real files and each says why: an empty reason is what the guard refuses."""
+    for relative, reason in LANE_GUARD_EXCUSES.items():
+        assert (ROOT / relative).is_file(), relative
+        assert len(reason.split()) >= 4, relative
+
+
+def test_lane_guard_the_changelogs_test_is_in_the_lane(ci: Any) -> None:
+    """`scripts/release.py` names `CHANGELOG.md` and is excused only because the one test that reads
+    the real file is in the lane's list (W49-Q2 (a)); without it the excuse would hide a gap."""
+    assert "scripts/release.py" in LANE_GUARD_EXCUSES
+    assert CHANGELOG_TEST in ci.DOCUMENT_TESTS
+
+
+def lane_findings(
+    base: Path, listed: Iterable[str] = (), excused: Mapping[str, str] | None = None
+) -> list[str]:
+    return lane_guard_findings(base, tuple(listed), excused or {})
+
+
+LANE_READS = {
+    "a-whole-path": 'text = Path("docs/en/user-guide/user-guide.md").read_text()\n',
+    "a-path-in-parts": ('text = (ROOT / "docs" / lang / "user-guide/user-guide.md").read_text()\n'),
+    "an-f-string": 'text = (ROOT / f"docs/{lang}/x.md").read_text()\n',
+    "an-f-string-with-a-suffix": 'text = open(f"{folder}/x.md").read()\n',
+    "a-root-readme": 'text = (ROOT / "README.md").read_text()\n',
+    "a-polish-readme": 'text = (ROOT / "README.pl.md").read_text()\n',
+    "contributing-joined-to-the-root": 'text = ROOT.joinpath("CONTRIBUTING.md").read_text()\n',
+    "claude-md": 'text = Path("CLAUDE.md").read_text()\n',
+    "the-changelog": 'text = (ROOT / "CHANGELOG.md").read_text()\n',
     "the-devenv-readme": 'text = open("devenv/README.md").read()\n',
-    "a-language-readme": 'text = (ROOT / "docs" / "en" / "README.md").read_text()\n',
+    "os-path-join": 'text = open(os.path.join("docs", "pl", "technical", "t.md")).read()\n',
+    "the-docs-folder-walked": 'files = list((ROOT / "docs").rglob("*"))\n',
+    "a-bare-docs-segment": 'folder = ROOT / "docs" / language\n',
+    "a-yaml-under-docs": 'template = ROOT / "docs" / "en" / "specification" / "t.yaml"\n',
+    "a-picture-name": 'data = Path("docs/images/a.png").read_bytes()\n',
+    "a-picture-in-parts": ('data = (ROOT / "docs" / "images" / "boiler" / "a.png").read_bytes()\n'),
+    "the-pictures-folder-in-parts": 'files = list((ROOT / "docs" / "images").glob("*"))\n',
 }
 
 
-@pytest.mark.parametrize("name", sorted(READS))
-@pytest.mark.parametrize("folder", ["tests", "scripts", "sim", "devenv/j4"])
-def test_drift_guard_finds_a_python_read_of_a_document_no_test_reads(
-    ci: Any, tmp_path: Path, name: str, folder: str
+@pytest.mark.parametrize("name", sorted(LANE_READS))
+@pytest.mark.parametrize("folder", ["tests", "tests/core", "scripts", "sim", "devenv/j4"])
+def test_lane_guard_finds_a_python_read_of_a_document_not_in_the_lane(
+    tmp_path: Path, name: str, folder: str
 ) -> None:
-    """Negative: a Python file reading such a path — whole, in parts or in halves — is found."""
-    base = tree_with(tmp_path, {f"{folder}/test_made_up.py": READS[name]})
-    assert drift_findings(base, patterns_of(ci)), name
+    """Negative: an unlisted Python file that reads a document — whole, in parts, in an f-string
+    or under a plain name joined to the root — is found, in each guarded folder."""
+    base = tree_with(tmp_path, {f"{folder}/test_made_up.py": LANE_READS[name]})
+    found = lane_findings(base)
+    assert found, name
+    assert all(item.startswith(f"{folder}/test_made_up.py") for item in found)
 
 
-TS_READS = {
-    "a-whole-path": 'const text = readFileSync("docs/en/development/x.md", "utf8");\n',
-    "single-quotes": "const t = fs.readFileSync('docs/pl/testing/y.md');\n",
-    "built-from-parts": 'const p = path.join("docs", "en", "development", "x.md");\n',
-    "in-halves": 'const p = "docs/" + "en/development/" + "x.md";\n',
-    "a-root-document": 'const t = readFileSync(path.resolve(root, "CONTRIBUTING.md"));\n',
+LANE_PAGE_READS = {
+    "a-whole-path": 'const text = readFileSync("docs/en/x.md", "utf8");\n',
+    "single-quotes": "const t = fs.readFileSync('docs/pl/x.md');\n",
+    "a-template": "const t = readFileSync(`docs/${lang}/x.md`);\n",
+    "built-from-parts": 'const p = path.join("docs", lang, "x.md");\n',
+    "in-halves": 'const p = "docs/" + "en/" + "x.md";\n',
+    "a-root-document": 'const t = readFileSync(join(root, "README.md"));\n',
+    "claude-md": 'const t = fs.readFileSync("CLAUDE.md");\n',
+    "a-picture": 'const data = readFileSync("docs/images/a.png");\n',
 }
 
 
-@pytest.mark.parametrize("name", sorted(TS_READS))
-@pytest.mark.parametrize("folder", ["frontend/src", "frontend/e2e"])
-def test_drift_guard_finds_a_page_test_read_of_such_a_document(
-    ci: Any, tmp_path: Path, name: str, folder: str
+@pytest.mark.parametrize("name", sorted(LANE_PAGE_READS))
+@pytest.mark.parametrize(
+    "path", ["frontend/src/made-up.test.ts", "frontend/e2e/made-up.mjs", "frontend/src/made-up.ts"]
+)
+def test_lane_guard_finds_a_page_read_of_a_document_not_in_the_lane(
+    tmp_path: Path, name: str, path: str
 ) -> None:
-    """Negative: a page test or e2e file reading such a path is found."""
-    base = tree_with(tmp_path, {f"{folder}/made-up.test.ts": TS_READS[name]})
-    assert drift_findings(base, patterns_of(ci)), name
+    """Negative: a page test, an e2e module or a page source that reads a document is found."""
+    base = tree_with(tmp_path, {path: LANE_PAGE_READS[name]})
+    found = lane_findings(base)
+    assert found, name
+    assert all(item.startswith(path) for item in found)
 
 
-CLEAN = {
+@pytest.mark.parametrize(
+    "source",
+    [
+        'data = Path("docs/images/a.png").read_bytes()\n',
+        'data = (ROOT / "docs" / "images" / "a.png").read_bytes()\n',
+        'files = list((ROOT / "docs" / lang / "images").glob("*"))\n',
+        'folder = ROOT / "docs"\nname = "images"\n',
+    ],
+    ids=["a-whole-path", "in-parts", "the-folder-only", "split-over-two-lines"],
+)
+@pytest.mark.parametrize("state", ["unlisted", "listed", "excused"])
+def test_lane_guard_a_picture_is_read_by_the_link_check_alone(
+    tmp_path: Path, source: str, state: str
+) -> None:
+    """Negative: code that names the pictures' folder is found whatever else is said of the file —
+    listed for the lane or excused with a reason. The link check (`tests/test_docs.py`) is the one
+    file that may: a picture added or changed alone runs no test (W49, the table)."""
+    name = "tests/test_made_up.py"
+    base = tree_with(tmp_path, {name: source})
+    listed = [name] if state == "listed" else []
+    excused = {name: "a plain reason that is long enough"} if state == "excused" else {}
+    found = lane_findings(base, listed, excused)
+    assert any("pictures' folder" in item and item.startswith(name) for item in found), found
+    reader = tree_with(tmp_path / "reader", {PICTURE_READER: source})
+    assert lane_findings(reader, [PICTURE_READER]) == []
+
+
+QUIET = {
     "tests/test_a.py": (
         '"""See docs/en/development/plans/plan-x.md and README.md (a mention)."""\n'
         "# docs/en/testing/reports/x.md in a comment\n"
         'reason = "needs vendor/ (docs/en/development/plans/plan-0.1.md, A5)"\n'
-        'guide = ROOT / "docs" / "en" / "specification" / "device-connections.md"\n'
-        'log = ROOT / "CHANGELOG.md"\n'
-        'license = (ROOT / "LICENSE").read_text()\n'
-        '(repo / "README.md").write_text("a readme in a temporary repository")\n'
-        'template = ROOT / "docs" / "pl" / "specification" / "device-template.yaml"\n'
+        'sentence = "see README.md for details"\n'
+        'link = "https://github.com/owner/repo/blob/main/docs/en/user-guide/user-guide.md#x"\n'
+        "\n\n"
+        "def test_one() -> None:\n"
+        '    """docs/en/x.md"""\n'
+        "\n\n"
+        "class Holder:\n"
+        '    """CLAUDE.md"""\n'
     ),
+    "tests/core/test_b.py": 'NAME = "settings"\nfolder = "tests/core"\n',
     "frontend/src/page.test.ts": (
         "// docs/en/development/plans/plan-x.md is only named in a comment\n"
-        'const t = readFileSync("docs/en/specification/x.md");\n'
+        "/* README.md in a block comment, docs/images/x.png */\n"
+        'const url = "https://example.invalid/docs/en/x.md";\n'
     ),
-    "frontend/e2e/page.ts": "/* docs/images/x.png in a block comment */\nconst a = 1;\n",
+    "frontend/e2e/page.mjs": "const a = 1;\n",
     "scripts/tool.py": 'print("see README.md for details")\n',
+    "sim/thing.py": "VALUE = 1\n",
+    "devenv/j4/step.py": 'NAME = "docs-free"\n',
 }
 
 
-def test_drift_guard_leaves_mentions_and_documents_tests_read_alone(
-    ci: Any, tmp_path: Path
-) -> None:
-    """A mention in a docstring, comment or sentence, a document tests do read (the user guide,
-    the specification, the changelog, the licence) and a README written into a temporary
-    repository are not findings."""
-    base = tree_with(tmp_path, CLEAN)
-    assert drift_findings(base, patterns_of(ci)) == []
+def test_lane_guard_leaves_mentions_and_web_addresses_alone(tmp_path: Path) -> None:
+    """A mention in a docstring (module, function or class), a comment, a sentence and a web
+    address read nothing: no finding."""
+    assert lane_findings(tree_with(tmp_path, QUIET)) == []
 
 
-def test_drift_guard_skips_its_own_file(ci: Any, tmp_path: Path) -> None:
-    """This test file names such paths as examples, and the script holds the list as data: they
-    are the only two files the guard leaves out."""
+def test_lane_guard_leaves_a_listed_test_alone_whole_or_by_node_id(tmp_path: Path) -> None:
+    """A test that reads a document is no finding where it is listed — by file, or by a node id
+    (its file counts)."""
+    source = 'text = (ROOT / "docs" / lang / "x.md").read_text()\n'
+    base = tree_with(tmp_path, {"tests/test_a.py": source, "tests/test_b.py": source})
+    assert lane_findings(base, ["tests/test_a.py", "tests/test_b.py::test_it"]) == []
+    assert lane_findings(base, ["tests/test_a.py"])  # test_b.py alone is not
+
+
+def test_lane_guard_leaves_an_excused_file_with_a_reason_alone(tmp_path: Path) -> None:
+    source = 'text = (ROOT / "README.md").read_text()\n'
+    base = tree_with(tmp_path, {"tests/test_a.py": source})
+    assert lane_findings(base, excused={"tests/test_a.py": "names it, reads nothing real"}) == []
+
+
+@pytest.mark.parametrize("reason", ["", " ", "\n\t "])
+def test_lane_guard_finds_an_excuse_with_no_reason(tmp_path: Path, reason: str) -> None:
+    """Negative: an excused file with an empty or blank reason is found."""
+    base = tree_with(tmp_path, {"tests/test_a.py": 'text = (ROOT / "README.md").read_text()\n'})
+    found = lane_findings(base, excused={"tests/test_a.py": reason})
+    assert found
+    assert "no reason" in found[0]
+
+
+def test_lane_guard_finds_a_listed_test_that_names_no_document_any_more(tmp_path: Path) -> None:
+    """Negative: a listed file (or a node id's file) that holds no such string is found: the
+    lane would run a test for nothing, and the list would no longer say what is read."""
+    base = tree_with(tmp_path, {"tests/test_a.py": "VALUE = 1\n"})
+    for entry in ("tests/test_a.py", "tests/test_a.py::test_it"):
+        found = lane_findings(base, [entry])
+        assert found == ["tests/test_a.py: listed for the lane, and names no document"]
+
+
+def test_lane_guard_finds_a_listed_file_that_is_gone(tmp_path: Path) -> None:
+    """Negative: a listed file, or a node id's file, that is not there is found."""
+    base = tree_with(tmp_path, {"tests/test_other.py": "VALUE = 1\n"})
+    for entry in ("tests/test_gone.py", "tests/test_gone.py::test_it"):
+        assert lane_findings(base, [entry]) == ["tests/test_gone.py: listed for the lane, and gone"]
+
+
+def test_lane_guard_finds_an_excuse_that_is_stale(tmp_path: Path) -> None:
+    """Negative: an excused file that is gone, or names no document any more, or is also listed
+    is found: the short list of excuses stays true."""
+    reason = "a reason that is long enough"
+    quiet = tree_with(tmp_path / "quiet", {"tests/test_quiet.py": "VALUE = 1\n"})
+    assert lane_findings(quiet, excused={"tests/test_gone.py": reason}) == [
+        "tests/test_gone.py: excused, and gone"
+    ]
+    assert lane_findings(quiet, excused={"tests/test_quiet.py": reason}) == [
+        "tests/test_quiet.py: excused, and names no document"
+    ]
+    reads = tree_with(
+        tmp_path / "reads", {"tests/test_both.py": 'text = (ROOT / "README.md").read_text()\n'}
+    )
+    both = lane_findings(reads, ["tests/test_both.py"], {"tests/test_both.py": reason})
+    assert both == ["tests/test_both.py: excused, and listed for the lane"]
+
+
+def test_lane_guard_finds_a_file_it_cannot_read(tmp_path: Path) -> None:
+    """Negative: a Python file that does not parse cannot be searched, so it is a finding, not a
+    silent pass."""
+    base = tree_with(tmp_path, {"tests/test_broken.py": "def (:\n"})
+    found = lane_findings(base)
+    assert found
+    assert found[0].startswith("tests/test_broken.py")
+
+
+def test_lane_guard_leaves_out_this_file_and_the_script_and_nothing_else(tmp_path: Path) -> None:
+    """This test file names such paths as examples, and the script holds the lane's lists as data:
+    the only two files the guard leaves out by name."""
+    source = 'text = (ROOT / "docs" / lang / "x.md").read_text()\n'
     for left_out in (SELF, SELECTOR):
-        base = tree_with(tmp_path / left_out.replace("/", "-"), {left_out: READS["a-whole-path"]})
-        assert drift_findings(base, patterns_of(ci)) == []
-        assert drift_findings(base, patterns_of(ci), skip=())
+        base = tree_with(tmp_path / left_out.replace("/", "-"), {left_out: source})
+        assert lane_findings(base) == []
+        assert lane_guard_findings(base, (), {}, skip=())
+    other = tree_with(tmp_path / "other", {"tests/test_ci_select_more.py": source})
+    assert lane_findings(other)
+
+
+def test_lane_guard_does_not_search_what_is_not_code_or_is_not_its_folders(
+    tmp_path: Path,
+) -> None:
+    """What it does not see, and what that costs (the plan): a shell script, a workflow, a Markdown
+    file or a package folder reading a document, and a path held in a constant imported from
+    another module. Each makes one documents-only change run too few tests; the break shows at the
+    next whole run, and nothing reaches `main` untested."""
+    reads_a_document = 'cat "docs/en/x.md" README.md\n'
+    imported = "from tests.test_docs import BOARD\ntext = BOARD.read_text()\n"
+    base = tree_with(
+        tmp_path,
+        {
+            "tests/helper.sh": reads_a_document,
+            ".github/workflows/x.yml": reads_a_document,
+            "tests/notes.md": reads_a_document,
+            "frontend/src/node_modules/pkg/index.js": 'read("docs/en/x.md")\n',
+            "tests/__pycache__/test_x.py": 'open("docs/en/x.md")\n',
+            "custom_components/x.py": 'open("docs/en/x.md")\n',
+            "tests/test_imported.py": imported,
+        },
+    )
+    assert lane_findings(base) == []

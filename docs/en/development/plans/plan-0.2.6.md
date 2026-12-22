@@ -43,7 +43,7 @@ Each of these is brought in line by W33's step plan and its docs, in English and
   switch of its own." The same sentence is in the user guide (EN "There is no summer switch in the
   plugin", PL "Wtyczka nie ma przełącznika lato/zima").
 - **The owner's strike of 2026-10-10**, "summer/winter switching of any kind"
-  (`plan-0.2-i8.md` B, item 8; scope §9, "Struck by the user on 2026-10-10"). The owner's
+  (`plan-i8-boiler-forms.md` B, item 8; scope §9, "Struck by the user on 2026-10-10"). The owner's
   decision of 2026-12-16 lifts it for this switch only. FC1, the switch from a multi-day forecast,
   stays struck (out of scope, below).
 - **0.2.1's removal of the option `summer_threshold`** (`plan-0.2.1.md`, N2;
@@ -93,7 +93,7 @@ Verified on 2026-12-16 (file and line in the research note):
   by regression. It counts degree-days and is never used for control.
 - **"Boiler gives no heat"** (I12.9, `core/boiler_call.py` `NoHeatReason`): one house-wide
   signal that the user picks in SmartPI's "heating unavailable" input.
-- **No switch entities:** I11 moved control into the plugin's settings (`plan-0.2-i11.md`). The
+- **No switch entities:** I11 moved control into the plugin's settings (`plan-i11-control-switch.md`). The
   plugin's platforms are sensor, binary_sensor and button; `switch` is retired (`__init__.py`).
   Automations use the admin-only `set_control` action.
 - **A failed outdoor sensor stopping all heating** is a known user complaint (CLAUDE.md, "User
@@ -363,7 +363,7 @@ publishes. The repository's manifest holds `0.0.0`; `hacs.json` installs the rel
 notes come from the changelog's `[Unreleased]`, and the bookkeeping is filed in `dev` after the
 release; the README and the user guide name no version; releases are mutable. Not on the control
 path. Its step plan, approved by the owner on 2026-12-17 with its five questions answered, is
-[`plan-0.2.6-w36.md`](plan-0.2.6-w36.md). It ships in no release of its own: the first tag after it
+[`plan-w36-release-from-main.md`](plan-w36-release-from-main.md). It ships in no release of its own: the first tag after it
 uses the new flow.
 
 ## Out of scope

@@ -1,8 +1,8 @@
-// The burner's modulation (plan-0.2-i14.md, the owner's request of 2026-11-29): the value now, the
+// The burner's modulation (plan-i14-first-configuration.md, the owner's request of 2026-11-29): the value now, the
 // day's highest, the mean while burning, and the last 24 h from the same recorded history the 24 h
 // card reads (`watchedEntities` holds the boiler's signals). Pure: the card draws what it returns.
 // No limit line: the plugin's modulation cap is gone for good (the owner's decision 4).
-import { numberOf } from "./format";
+import { numberOf, pickedId } from "./format";
 import { numbers, stretches, type History, type Series } from "./timeline";
 import type { HassEntity, Installation } from "./types";
 
@@ -22,7 +22,7 @@ export function modulationNow(
   states: Record<string, HassEntity>,
 ): ModulationNow {
   const id = installation.signals.modulation;
-  if (!id) return { kind: "not_mapped" };
+  if (!pickedId(id)) return { kind: "not_mapped" };
   const flame = installation.signals.flame;
   if (flame && states[flame]?.state === "off") return { kind: "off" };
   const value = numberOf(states[id]?.state);

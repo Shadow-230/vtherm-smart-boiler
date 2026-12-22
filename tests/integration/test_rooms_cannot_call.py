@@ -52,7 +52,7 @@ PICKED_NAMES: dict[str, str | None] = {"devices": "number.vt_devices", "power": 
 
 
 def floor_loop(rig: Rig, *, handed_over: bool = True) -> None:
-    """The owner's case, in general terms: a 300 W floor loop of one pump at full demand beside a
+    """A small room: a 300 W floor loop of one pump at full demand beside a
     1500 W room at 60 %; VT's thresholds 2 devices and 800 W; VT's helper off."""
     zones = rig.zones
     zones.configure(
@@ -163,6 +163,39 @@ async def test_a_room_that_waited_three_hours_is_named_until_it_can_call(rig: Ri
     rig.hass.states.async_set("number.vt_devices", "1")
     check(rig)
     assert issue(rig) is None
+
+
+@pytest.mark.parametrize(
+    ("vt_version", "named"),
+    [
+        ("13.0.0", True),  # 1.5 kW is 1500 W for VT 13: a 1200 W room cannot call alone
+        ("12.1.1", False),  # VT 12 truncates it to 1 kW: 1200 W >= 1000 W, it calls
+    ],
+)
+async def test_the_power_threshold_is_judged_as_the_running_vt_reads_it(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch, vt_version: str, named: bool
+) -> None:
+    """VT 13's decimal kW threshold (its #2376): a room of 1200 W at full demand, which waited,
+    against a power threshold of 1.5 kW and 2 devices (it is one). With VT 13 the issue names
+    1500 W; with VT 12.1.1 VT reads 1 kW, the room can call, and there is no issue."""
+    from custom_components.vtherm_smart_boiler import vtherm_link
+
+    monkeypatch.setattr(vtherm_link, "vt_version", lambda hass: vt_version)
+    floor_loop(rig)
+    rig.zones.configure("floor", device_power=1.2)  # kW, as small_room says
+    rig.hass.states.async_set("number.vt_power", "1.5", {"unit_of_measurement": "kW"})
+    await start(rig, **PICKED)
+    await rig.advance(3.5 * H, step=300)
+    found = issue(rig)
+    if not named:
+        assert found is None
+        assert all_issues(rig) == {}
+        return
+    assert found is not None
+    shown = dict(found.translation_placeholders or {})
+    assert (shown["power"], shown["devices"]) == ("1200 W", "1")
+    assert (shown["threshold"], shown["device_threshold"]) == ("1500 W", "2")
+    assert list(all_issues(rig)) == [issue_id(rig)]
 
 
 async def test_each_room_has_its_own_issue_and_its_own_ignore(rig: Rig) -> None:

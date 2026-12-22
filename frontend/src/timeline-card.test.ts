@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 // The Overview's chart in three charts on one time axis (docs/en/development/plans/
-// plan-0.2-i27.md, I27.1–I27.8): which charts are drawn for the entities picked, the legends'
+// plan-i27-overview-chart.md, I27.1–I27.8): which charts are drawn for the entities picked, the legends'
 // values at the moment and their toggles, the lanes' states, the hour marks and "now", °F — and
 // wrong, missing and mixed-up readings (CLAUDE.md, the input boundary). The slices' and the axis'
 // own math is tested with `chart-slices.ts`; here the card's use of it. happy-dom lays nothing

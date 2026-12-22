@@ -10,9 +10,11 @@ raport w trakcie pisania to `unreleased.md`. Nazwę wersji dostaje po wydaniu, p
 dokumentów w `qas` (same dokumenty), a nie przed nim. Beta albo kandydat do wydania (`-beta.N`,
 `-rc.N`) zostawia `unreleased.md`; tak porządkuje się tylko zwykłe wydanie.
 
-Każdy przebieg testów dostaje też obok raport prostym językiem, `<date>-test-report.md`: co
-przetestowano, wyniki według obszarów, znalezione problemy i decyzje, których wymagają, prostymi
-słowami dla czytelnika, który nie zna kodu (prośba użytkownika z 2026-10-11).
+Każda wersja dostaje też obok jeden raport prostym językiem, `<date>-test-report.md`, nazwany od
+daty pierwszego przebiegu testów: co przetestowano, wyniki według obszarów, znalezione problemy
+i decyzje, których wymagają, prostymi słowami dla czytelnika, który nie zna kodu (prośba
+użytkownika z 2026-10-11). Każdy następny przebieg tej samej wersji jest dopisywany do tego
+raportu, a nie opisywany w nowym (właściciel, 2026-12-22; wcześniej każdy przebieg miał swój).
 
 Każdy raport z testów jest tylko po angielsku, także ten w trakcie pisania (właściciel,
 2026-12-20). Raport wydanej wersji to historia: zostaje taki, jak go napisano, i nie jest już
@@ -42,10 +44,15 @@ który miały; nowych nie przybywa.
 
 Testowy Home Assistant to dedykowany testowy LXC (`docs/pl/testing/test-environment.md`). Jego
 instancje są wdrażane poleceniem `scripts/deploy_test.sh --instance N [--config NAME]` i
-konfigurowane tak, jak mówi sekcja 4 pliku `docs/pl/testing/test-environment.md`. Scenariusze
-uruchamia program w `devenv/j4/`. Przebieg startuje się tak:
-`HA_INSTANCE=N scripts/env.sh python devenv/j4/<skrypt>.py ID...`, z identyfikatorami scenariuszy
-po nazwie skryptu (`run.py B1 C2`); `HA_INSTANCE` wybiera instancję (1, gdy go nie ustawiono).
+konfigurowane tak, jak mówi sekcja 4 pliku `docs/pl/testing/test-environment.md`. Raport podaje
+przetestowany commit oraz wersje VT i SmartPI z zapisu wdrożenia (`COMMIT`, `VT`, `SMARTPI` i
+najnowsze widziane wydania, `VT_NEWEST` i `SMARTPI_NEWEST`). Program sprawdza tylko commit:
+odmawia pracy tam, gdzie zapis nie podaje commita z GitHuba. Z `--own-vt` zapis ma `own` przy VT
+i SmartPI, a raport mówi, skąd odczytano wersje instancji. Scenariusze uruchamia program w
+`devenv/j4/`.
+
+Przebieg startuje się tak: `HA_INSTANCE=N scripts/env.sh python devenv/j4/<skrypt>.py ID...`, z
+identyfikatorami scenariuszy po nazwie skryptu (`run.py B1 C2`); `HA_INSTANCE` wybiera instancję (1, gdy go nie ustawiono).
 Długi przebieg (`run.py L1`, liczbę godzin ustawia `J4_HOURS`) trwa dłużej niż dwie godziny
 polecenia w tle i działa odłączony.
 
@@ -70,7 +77,8 @@ samego pliku z wynikami.
 - `restart.py` — B3, czysty restart Home Assistant, i B6, zabity kontener.
 - `corrections.py` — scenariusze poprawek z 2026-10-10 (G11): limit i ostrzeżenie korekty
   komfortu, reguła długiego palenia.
-- `cutoff.py` — OC1 do OC5, odcięcie przy temperaturze zewnętrznej.
+- `cutoff.py` — OC1 do OC6, odcięcie przy temperaturze zewnętrznej i czujnik zewnętrzny pominięty
+  także po restarcie.
 - `rooms.py` — własne urządzenia pokoju: czujnik temperatury, który zawodzi, okno, które się
   otwiera.
 - `vt_boiler.py` — centralny kocioł VT decydujący, czy kocioł grzeje.

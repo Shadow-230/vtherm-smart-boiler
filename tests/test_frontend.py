@@ -1,6 +1,6 @@
-"""The Boiler page's files (``docs/en/development/plans/plan-0.2-i10.md``, I10.1): the built page
-and its licenses ship with the plugin; its texts exist in every language with the same keys; the
-sidebar title is read from them; and the page's packages are the ones the user consented to, at
+"""The Boiler page's files (``docs/en/development/plans/plan-i10-boiler-page.md``, I10.1): the built
+page and its licenses ship with the plugin; its texts exist in every language with the same keys;
+the sidebar title is read from them; and the page's packages are the ones the user consented to, at
 exact versions (CLAUDE.md)."""
 
 from __future__ import annotations
@@ -26,7 +26,7 @@ from custom_components.vtherm_smart_boiler.panel import (
 ROOT = Path(__file__).parent.parent
 PACKAGE = json.loads((ROOT / "frontend" / "package.json").read_text(encoding="utf-8"))
 # The user's consents of 2026-11-18: these packages and what they depend on, nothing else —
-# Playwright for the page's screenshots only; and of 2026-12-06 (plan-vtherm-dashboard.md,
+# Playwright for the page's screenshots only; and of 2026-12-06 (plan-vd-vtherm-dashboard.md,
 # decision 5): the VTherm Dashboard's SDK, and happy-dom for the tests that draw through its
 # fake dashboard.
 CONSENTED = {
@@ -66,13 +66,13 @@ def test_the_bundled_packages_licenses_ship_with_it() -> None:
     assert "lit 3.3.3 (BSD-3-Clause)" in licenses
     assert "Redistribution and use in source and binary forms" in licenses
     # The dashboard's SDK, Apache-2.0: its license and the NOTICE it asks to keep (4(d)).
-    assert "@vtherm/dashboard-sdk 0.3.1 (Apache-2.0)" in licenses
+    assert "@vtherm/dashboard-sdk 0.5.2 (Apache-2.0)" in licenses
     assert "Apache License" in licenses
     assert "Copyright 2026 Remi BONNET" in licenses
 
 
 def test_the_dashboard_module_ships_with_the_plugin() -> None:
-    """plan-vtherm-dashboard.md, VD2: the module the plugin declares to the VTherm Dashboard
+    """plan-vd-vtherm-dashboard.md, VD2: the module the plugin declares to the VTherm Dashboard
     (``dashboard.py``) ships beside the page's; it registers under the plugin's identifier, names
     the page's module — the one the cards load — and the element the page's module defines for
     it."""
@@ -125,7 +125,7 @@ def test_the_page_uses_only_the_consented_packages_at_exact_versions() -> None:
 
 
 def test_the_page_texts_are_read_in_home_assistants_language(tmp_path: Path, monkeypatch) -> None:
-    """``plan-mcp.md``, M2: the AI assistants' tools tell their codes in the page's own texts,
+    """``plan-m-mcp.md``, M2: the AI assistants' tools tell their codes in the page's own texts,
     in Home Assistant's language — "pl-PL" as "pl", English under every language, an unknown one
     in English; by dotted key, as the page looks them up. A text missing, blank, or in a file
     that cannot be read is English's."""
@@ -317,10 +317,27 @@ def test_the_page_tells_every_mixing_valve_state_and_its_journal(language: str) 
 
 
 @pytest.mark.parametrize("language", ["en", "pl"])
+def test_the_journal_does_not_say_the_mixing_valve_closed(language: str) -> None:
+    """W41 (after the code's critique): the entry tells that a safety close was asked for, not
+    that the valve closed — the plugin cannot know it did, and the sensor may be lost. Neither
+    the entry's title nor its causes say "closed"."""
+    found = texts(language)
+    closed = {"en": r"\bclosed\b", "pl": r"zamkni[ęe]t(y|a|e|o)"}[language]
+    for key in (
+        "journal.mixing_closed",
+        "journal.mixing_closed_too_hot",
+        "journal.mixing_closed_sensor_lost",
+    ):
+        text = found[key]
+        assert text.strip(), key
+        assert not re.search(closed, text, re.IGNORECASE), (key, text)
+
+
+@pytest.mark.parametrize("language", ["en", "pl"])
 def test_the_thermostat_widget_tells_every_window_and_every_kind_of_thermostat(
     language: str,
 ) -> None:
-    """plan-vtherm-dashboard.md, VD5: the thermostat widget has words for every window state the
+    """plan-vd-vtherm-dashboard.md, VD5: the thermostat widget has words for every window state the
     ``zone`` command gives, and for each thermostat it shows that is no room — one VT's central
     boiler leaves out (naming VT's own setting), one left out on purpose, and a parent."""
     from custom_components.vtherm_smart_boiler.vtherm_link import ThermostatRole

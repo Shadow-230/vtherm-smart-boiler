@@ -80,8 +80,8 @@ def test_the_rules_values() -> None:
 
 def test_i16_values() -> None:
     """I16.1: an underfloor room judged over 6 h; a window open longer than 10 min pauses "the
-    water too cool" (the airing advice), its hold at most 1 h, 6 h for an underfloor room (the
-    owner's data); readings meet thresholds within 0.005 K."""
+    water too cool" (the airing advice), its hold at most 1 h, 6 h for an underfloor room
+    (W43-D1); readings meet thresholds within 0.005 K."""
     assert (UNDERFLOOR_RUN_S, WINDOW_PAUSE_S) == (6 * HOUR, 10 * MIN)
     assert (WINDOW_HOLD_S, UNDERFLOOR_WINDOW_HOLD_S) == (HOUR, 6 * HOUR)
     assert READING_TOLERANCE_K == 0.005
@@ -617,7 +617,7 @@ def test_a_long_opening_pauses_the_water_too_cool_until_the_room_is_back() -> No
 def test_the_hold_after_a_long_opening_ends_at_its_limit(underfloor: bool, hold: float) -> None:
     """A room that never gets back near its temperature before the opening holds the pause at
     most ``WINDOW_HOLD_S`` after its window closed, ``UNDERFLOOR_WINDOW_HOLD_S`` for an
-    underfloor room (the owner's floor: 5–13 h after long airings)."""
+    underfloor room (a floor answers slowly: W43-D1)."""
     opened, closed = 30 * MIN, 90 * MIN
     window = airing(opened, 60, cold=18.0, back_after=100 * HOUR, underfloor=underfloor)
 

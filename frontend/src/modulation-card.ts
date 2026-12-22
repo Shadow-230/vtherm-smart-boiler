@@ -1,4 +1,4 @@
-// The burner's modulation (plan-0.2-i14.md, the owner's request of 2026-11-29): the value now — or
+// The burner's modulation (plan-i14-first-configuration.md, the owner's request of 2026-11-29): the value now — or
 // the burner off —, the day's highest and its mean while burning, and the last 24 h on a 0–100 %
 // chart with the highest point marked. It reads the history the overview holds for the 24 h card,
 // and follows the moment its scrubber picks: a mark at that time with the value then. I18.3: the
@@ -211,6 +211,15 @@ export class SmartBoilerModulation extends LitElement {
       padding: 16px;
       box-sizing: border-box;
       min-width: 0;
+    }
+    /* VD3, W38: inside a widget of the VTherm Dashboard, which draws the card itself — no box of
+       its own (the attribute "plain"), as the timeline's and the schematic's. */
+    :host([plain]) .card {
+      background: none;
+      border: 0;
+      border-radius: 0;
+      box-shadow: none;
+      padding: 0;
     }
     h3 {
       margin: 0;

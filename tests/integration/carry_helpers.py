@@ -3,8 +3,8 @@ that lapse by itself brought up under control, the save as a program writes it
 (``async_update_entry`` — the options listener's reload), and what to read afterwards: the
 device's writes, the journal and the repair issues.
 
-The plan's source: ``docs/en/development/plans/plan-0.2.5-i23-5.md``, "Tests". Nothing here reads
-the new code's details: a route is brought up as the other control tests bring it up.
+The plan's source: ``docs/en/development/plans/plan-i23-5-settings-save.md``, "Tests". Nothing here
+reads the new code's details: a route is brought up as the other control tests bring it up.
 """
 
 from __future__ import annotations

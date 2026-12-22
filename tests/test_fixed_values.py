@@ -1,8 +1,8 @@
 """The fixed values of ``docs/en/specification/scope.md`` §7's table "Fixed values (S-37)", pinned
 where the plugin holds them (TB-17), and the clocks of ``const.py`` (TB-18).
 
-Each row names its SCOPE row. A value changed in the code without the table, or in the table
-without the code, fails here; the user reviews the provisional ones at K4.
+Each row names its SCOPE row. A value changed in the code fails here; the test does not read the
+table, so a value changed in the table alone does not: the table is then brought in line by hand.
 """
 
 from __future__ import annotations
@@ -36,6 +36,7 @@ from custom_components.vtherm_smart_boiler.core import (
     long_run,
     lowest_water,
     metrics,
+    off_hold,
     readings,
     relay,
     season,
@@ -279,6 +280,35 @@ ROWS: list[tuple[str, Any, Any]] = [
     ("old heat now: confirmed within 2 min", old_heat_now.CONFIRM_WAIT_S, 120.0),
     ("old heat now: 3 tries in all", old_heat_now.RETURN_TRIES, 3),
     ("old heat now: its issue after 5 min away", old_heat_now.ISSUE_AFTER_S, 300.0),
+    # DR-D10 (a): constants of scope §7's rows that no row here pinned yet. Row "Recognition
+    # period at most 10 min; grace 10 min": every zone unknown after the grace, the repair issue.
+    # The row gives the grace only; the issue's own 10 min stand in §11, decision 3.
+    ("every zone unknown 10 min: the repair issue", zone_watch.NO_ZONE_ISSUE_S, 600.0),
+    # Row "Lost link: 5 min stale within 10 min; back after 60 s fresh, after 10 min following a
+    # second loss within an hour (I13.2)".
+    ("lost link: a second loss within 1 h", controller.OUTAGE_REPEAT_S, 3600.0),
+    (
+        "lost link: back after 10 min following a second loss",
+        controller.OUTAGE_BACK_REPEAT_S,
+        600.0,
+    ),
+    # Row "The hold's length from the installation's data (I26.2)": the off-hold's own constants
+    # (``core.off_hold``; not ``curve.DEFAULT_HOLD_S``, the outdoor hold). ``RETURN_WITHIN_S`` is
+    # ``MAX_HOLD_S`` in the code: both are pinned on purpose, so neither moves alone unseen.
+    ("off-hold: 120 s by default", off_hold.DEFAULT_HOLD_S, 120.0),
+    ("off-hold: at the least 30 s", off_hold.MIN_HOLD_S, 30.0),
+    ("off-hold: none where returns are rare and VT has a delay", off_hold.NO_HOLD_S, 0.0),
+    ("off-hold: at the most 180 s", off_hold.MAX_HOLD_S, 180.0),
+    ("off-hold: a return counted within 180 s", off_hold.RETURN_WITHIN_S, 180.0),
+    ("off-hold: fewer than 20 samples tell too little", off_hold.MIN_SAMPLES, 20),
+    ("off-hold: returns in at least 1 in 3 of the samples", off_hold.RETURNS_SHARE, 1 / 3),
+    ("off-hold: the 80th percentile of the returns", off_hold.PERCENTILE, 0.8),
+    ("off-hold: rounded up to 10 s", off_hold.ROUND_S, 10.0),
+    ("off-hold: moving at most 30 s a day", off_hold.DAY_STEP_S, 30.0),
+    ("off-hold: the samples of the last 7 days", off_hold.WINDOW_S, 7 * DAY),
+    # Row "Heating the plugin applied goes on while VT waits its activation delay ...": 600 s, VT's
+    # own range. ``controller.VT_DELAY_MAX_S`` is this very constant (imported), pinned above too.
+    ("off-hold: VT's activation delay at most 600 s", off_hold.VT_DELAY_MAX_S, 600.0),
 ]
 
 

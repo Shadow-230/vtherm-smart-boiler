@@ -149,7 +149,13 @@ async def test_drive_a_on_a_climate_writes_its_temperature(hass: HomeAssistant) 
     await step(unit, 0.0, (need(30.3),))
     assert writes == [(CLIMATE, 30.5)]  # the nearest on its step, never above the maximum
     assert unit.stored() == {
-        "floor": {"entity": CLIMATE, "drive": "target", "found": 25.0, "written": 30.5}
+        "floor": {
+            "entity": CLIMATE,
+            "drive": "target",
+            "found": 25.0,
+            "maximum": 40.0,  # the circuit's maximum, which found was capped at
+            "written": 30.5,
+        }
     }
 
 
@@ -251,7 +257,13 @@ def test_only_the_drives_that_hold_are_stored(hass: HomeAssistant) -> None:
     )
     unit.restore({"floor": {"entity": VALVE, "drive": "position", "written": 140.0}})
     assert unit.stored() == {
-        "floor": {"entity": VALVE, "drive": "position", "found": None, "written": 140.0}
+        "floor": {
+            "entity": VALVE,
+            "drive": "position",
+            "found": None,
+            "maximum": 40.0,
+            "written": 140.0,
+        }
     }
     unit.restore({"b": {"entity": "valve.b", "drive": "position"}})
     assert set(unit.stored()) == {"floor", "b"}
@@ -281,3 +293,735 @@ async def test_a_mixed_water_reading_past_its_age_limit_is_lost(hass: HomeAssist
     assert unit.status()[0]["safety"] == "sensor_lost"
     assert unit.closed == frozenset({"floor"})
     assert writes[-1] == (VALVE, 0)
+
+
+# --- W41: a controller that cannot close ---
+# The circuit's maximum is 40 °C (``floor``). The fake number service below rejects a value
+# outside the entity's range, as Home Assistant does (``number/services.py``,
+# ``input_number/services.py``, ``climate/services.py``).
+
+from dataclasses import dataclass, field  # noqa: E402
+
+from homeassistant.exceptions import ServiceValidationError  # noqa: E402
+
+from custom_components.vtherm_smart_boiler.units import parse_number  # noqa: E402
+
+_W41_MAX = 40.0
+_W41_OTHER = "number.other_target"
+_W41_NUMBER_VALVE = "number.floor_valve"
+_W41_KEYS = {"climate": "temperature", "valve": "position"}
+
+
+@dataclass
+class _W41Log:
+    """The writes a device took, and those it rejected as outside its range."""
+
+    writes: list[tuple[str, float]] = field(default_factory=list)
+    rejected: list[tuple[str, float]] = field(default_factory=list)
+
+
+def _w41_services(hass: HomeAssistant) -> _W41Log:
+    """The drives' services as Home Assistant's own check a value: outside the entity's range
+    (a ``valve`` without its position feature too) the call raises and nothing changes."""
+    log = _W41Log()
+
+    async def handler(call: ServiceCall) -> None:
+        entity = call.data["entity_id"]
+        value = float(call.data[_W41_KEYS.get(call.domain, "value")])
+        state = hass.states.get(entity)
+        assert state is not None
+        attrs = state.attributes
+        if call.domain == "climate":
+            keys = ("min_temp", "max_temp")
+        elif call.domain == "valve":
+            keys = ("", "")
+        else:
+            keys = ("min", "max")
+        low, high = (parse_number(attrs.get(key)) for key in keys)
+        if call.domain == "valve":
+            low, high = 0.0, 100.0
+        outside = (
+            (low is not None and value < low - 1e-9)
+            or (high is not None and value > high + 1e-9)
+            or (call.domain == "valve" and not int(attrs.get("supported_features", 0)) & 4)
+        )
+        if outside:
+            log.rejected.append((entity, value))
+            raise ServiceValidationError(f"{value} is outside the range of {entity}")
+        log.writes.append((entity, value))
+        if call.domain == "climate":
+            hass.states.async_set(entity, state.state, {**attrs, "temperature": value})
+        elif call.domain == "valve":
+            hass.states.async_set(entity, "open", {**attrs, "current_position": value})
+        else:
+            hass.states.async_set(entity, str(value), attrs)
+
+    for domain, service in (
+        ("number", "set_value"),
+        ("input_number", "set_value"),
+        ("climate", "set_temperature"),
+        ("valve", "set_valve_position"),
+    ):
+        hass.services.async_register(domain, service, handler)
+    return log
+
+
+def _w41_target(
+    hass: HomeAssistant,
+    entity: str = TARGET,
+    *,
+    low: object = 10.0,
+    high: object = 60.0,
+    shown: object = 35.0,
+    unit: str = "°C",
+    step: float = 0.5,
+) -> None:
+    """A target entity: a ``number``'s or ``input_number``'s value, a ``climate``'s temperature."""
+    if entity.startswith("climate."):
+        hass.states.async_set(
+            entity,
+            "heat",
+            {"temperature": shown, "min_temp": low, "max_temp": high, "target_temp_step": step},
+        )
+        return
+    hass.states.async_set(
+        entity,
+        str(shown),
+        {"unit_of_measurement": unit, "min": low, "max": high, "step": step},
+    )
+
+
+def _w41_show(hass: HomeAssistant, entity: str, shown: object) -> None:
+    """What the controller shows now, its range as it was."""
+    state = hass.states.get(entity)
+    assert state is not None
+    if entity.startswith("climate."):
+        hass.states.async_set(entity, state.state, {**state.attributes, "temperature": shown})
+    else:
+        hass.states.async_set(entity, str(shown), state.attributes)
+
+
+def _w41_range(hass: HomeAssistant, entity: str, low: object, high: object) -> None:
+    """The controller's range changed, what it shows as it was."""
+    state = hass.states.get(entity)
+    assert state is not None
+    keys = ("min_temp", "max_temp") if entity.startswith("climate.") else ("min", "max")
+    hass.states.async_set(entity, state.state, {**state.attributes, keys[0]: low, keys[1]: high})
+
+
+def _w41_valve(hass: HomeAssistant, entity: str = VALVE) -> None:
+    if entity.startswith("valve."):
+        hass.states.async_set(entity, "closed", {"current_position": 0, "supported_features": 15})
+    else:
+        hass.states.async_set(
+            entity, "0", {"unit_of_measurement": "%", "min": 0, "max": 100, "step": 1}
+        )
+
+
+async def _w41_run(
+    unit: MixingDrives, times: range | tuple[float, ...], target: float = 30.0, **kw: Any
+) -> None:
+    for now in times:
+        await step(unit, float(now), (need(target),), **kw)
+
+
+def _w41_alarms(unit: MixingDrives) -> set[str]:
+    return unit.safety_alarms()
+
+
+# The lowest at the maximum, just below and just above it; 104 °F is 40 °C.
+
+
+@pytest.mark.parametrize(
+    ("low", "cannot"), [(39.9, False), (40.0, False), (40.1, True), (45.0, True)]
+)
+async def test_w41_the_lowest_decides_whether_the_close_holds_the_water_at_once(
+    hass: HomeAssistant, low: float, cannot: bool
+) -> None:
+    """The close is written whatever the lowest is (it is the entity's lowest); only a lowest
+    above the maximum holds the boiler's water, at once, and is listed."""
+    log = _w41_services(hass)
+    sensor(hass, "43.0")
+    _w41_target(hass, low=low, high=80.0, shown=60.0)
+    unit = drives(hass, MixingDrive.TARGET, TARGET)
+    await _w41_run(unit, range(0, 61, 10))
+    assert log.writes == [(TARGET, low)]
+    assert log.rejected == []
+    assert unit.cannot_close() == ({"floor": low} if cannot else {})
+    assert unit.capped == ({"floor": _W41_MAX} if cannot else {})
+    assert ("valve_not_closing" in _w41_alarms(unit)) is cannot
+    assert unit.status()[0]["valve_not_closing"] is cannot
+    assert "too_hot" in _w41_alarms(unit)
+
+
+async def test_w41_a_lowest_in_fahrenheit_is_read_in_celsius(hass: HomeAssistant) -> None:
+    """104 °F is the circuit's 40 °C: it can close; 105 °F cannot."""
+    log = _w41_services(hass)
+    sensor(hass, "43.0")
+    _w41_target(hass, low=104.0, high=176.0, shown=140.0, unit="°F", step=1.0)
+    unit = drives(hass, MixingDrive.TARGET, TARGET)
+    await _w41_run(unit, range(0, 61, 10))
+    assert log.writes == [(TARGET, 104.0)]
+    assert unit.cannot_close() == {}
+    assert unit.capped == {}
+    _w41_range(hass, TARGET, 105.0, 176.0)
+    assert unit.cannot_close() == {"floor": pytest.approx(40.5556, abs=1e-3)}
+
+
+@pytest.mark.parametrize("low", ["low", "", "nan", "inf", None, True])
+async def test_w41_a_lowest_that_is_no_number_is_unknown_the_close_is_todays_10_c(
+    hass: HomeAssistant, low: object
+) -> None:
+    """Missing, text, NaN: the lowest is not known — no controller that cannot close, no hold,
+    and the close writes the old fallback, 10 °C."""
+    log = _w41_services(hass)
+    sensor(hass, "43.0")
+    _w41_target(hass, low=low, high=60.0, shown=60.0)
+    unit = drives(hass, MixingDrive.TARGET, TARGET)
+    await _w41_run(unit, range(0, 61, 10))
+    assert log.writes[-1] == (TARGET, 10.0)  # after the circuit's own 30 °C while it was open
+    assert unit.cannot_close() == {}
+    assert unit.capped == {}  # the slow rule's 180 s stays
+
+
+@pytest.mark.parametrize("shown", ["unknown", "unavailable"])
+async def test_w41_a_close_does_not_open_a_valve_the_controller_does_not_show(
+    hass: HomeAssistant, shown: str
+) -> None:
+    log = _w41_services(hass)
+    sensor(hass, "43.0")
+    _w41_target(hass, low=45.0, high=80.0, shown=shown)
+    unit = drives(hass, MixingDrive.TARGET, TARGET)
+    await _w41_run(unit, range(0, 121, 10))
+    assert log.writes == []
+    assert log.rejected == []
+    assert unit.capped == {"floor": _W41_MAX}
+    assert not unit.holding
+
+
+# The range wrong, the mixed water too hot.
+
+
+async def test_w41_a_close_the_controller_cannot_make_writes_its_lowest_and_holds_the_water(
+    hass: HomeAssistant,
+) -> None:
+    log = _w41_services(hass)
+    sensor(hass, "43.0")
+    _w41_target(hass, low=45.0, high=80.0, shown=60.0)
+    unit = drives(hass, MixingDrive.TARGET, TARGET)
+    await _w41_run(unit, range(0, 60, 10))  # a minute not yet: nothing to close
+    assert log.writes == []
+    assert unit.capped == {}
+    assert not unit.holding
+    await _w41_run(unit, (60.0,))
+    assert log.writes == [(TARGET, 45.0)]  # the one write above the maximum, downwards only
+    assert log.rejected == []
+    assert unit.capped == {"floor": _W41_MAX}  # at once, not 180 s later
+    assert unit.cannot_close() == {"floor": 45.0}
+    assert {"too_hot", "valve_not_closing"} <= _w41_alarms(unit)
+    assert unit.status()[0]["valve_not_closing"] is True
+    assert unit.status()[0]["safety"] == "too_hot"
+    await _w41_run(unit, range(70, 300, 10))
+    assert log.writes == [(TARGET, 45.0)]  # shown now: not written again within five minutes
+
+
+@pytest.mark.parametrize("shown", [45.0, 35.0])
+async def test_w41_a_controller_that_shows_the_lowest_or_less_gets_no_write_the_hold_stays(
+    hass: HomeAssistant, shown: float
+) -> None:
+    log = _w41_services(hass)
+    sensor(hass, "43.0")
+    _w41_target(hass, low=45.0, high=80.0, shown=shown)
+    unit = drives(hass, MixingDrive.TARGET, TARGET)
+    await _w41_run(unit, range(0, 200, 10))
+    assert log.writes == []
+    assert log.rejected == []
+    assert unit.capped == {"floor": _W41_MAX}
+    assert "valve_not_closing" in _w41_alarms(unit)
+
+
+async def test_w41_written_30_shown_60_the_close_goes_out_at_once(hass: HomeAssistant) -> None:
+    """Written 30 a moment ago, the controller shows 60, its lowest 45: the close is below what it
+    shows, above what was written — it goes out at the trip's step, not at the interval's end."""
+    log = _w41_services(hass)
+    sensor(hass, "29.0")
+    _w41_target(hass, low=10.0, high=60.0, shown=35.0)
+    unit = drives(hass, MixingDrive.TARGET, TARGET)
+    await step(unit, 0.0, (need(30.0),))
+    assert log.writes == [(TARGET, 30.0)]
+    sensor(hass, "43.0")
+    await _w41_run(unit, (10.0, 20.0, 30.0, 40.0, 50.0))
+    await step(unit, 60.0, (need(32.0),))  # a new value, written; the trip is 10 s away
+    assert log.writes[-1] == (TARGET, 32.0)
+    _w41_range(hass, TARGET, 45.0, 80.0)
+    _w41_show(hass, TARGET, 60.0)
+    await step(unit, 69.0, (need(32.0),))
+    assert unit.capped == {}
+    assert log.writes[-1] == (TARGET, 32.0)
+    await step(unit, 70.0, (need(32.0),))  # tripped
+    assert log.writes[-1] == (TARGET, 45.0)
+    assert log.rejected == []
+    assert unit.capped == {"floor": _W41_MAX}
+
+
+async def test_w41_a_close_written_and_not_yet_shown_waits_for_the_interval(
+    hass: HomeAssistant,
+) -> None:
+    log = _w41_services(hass)
+    sensor(hass, "43.0")
+    _w41_target(hass, low=45.0, high=80.0, shown=60.0)
+    unit = drives(hass, MixingDrive.TARGET, TARGET)
+    await _w41_run(unit, range(0, 61, 10))
+    assert log.writes == [(TARGET, 45.0)]
+    _w41_show(hass, TARGET, 60.0)  # the controller has not taken it yet
+    await _w41_run(unit, range(70, 120, 10))
+    assert log.writes == [(TARGET, 45.0)]
+    await _w41_run(unit, (120.0,))
+    assert log.writes == [(TARGET, 45.0), (TARGET, 45.0)]
+    assert log.rejected == []
+
+
+# The hold's end.
+
+
+async def test_w41_the_hold_ends_once_the_water_is_back_and_the_target_shown_is_at_or_below(
+    hass: HomeAssistant,
+) -> None:
+    log = _w41_services(hass)
+    sensor(hass, "43.0")
+    _w41_target(hass, low=45.0, high=80.0, shown=60.0)
+    unit = drives(hass, MixingDrive.TARGET, TARGET)
+    await _w41_run(unit, range(0, 61, 10))
+    assert unit.capped == {"floor": _W41_MAX}
+    sensor(hass, "38.0")  # cooled; the controller shows 45, above the maximum: the hold stays
+    await _w41_run(unit, range(70, 400, 10))
+    assert unit.capped == {"floor": _W41_MAX}
+    assert "valve_not_closing" in _w41_alarms(unit)
+    assert unit.closed == frozenset()  # the valve itself is released
+    _w41_show(hass, TARGET, 35.0)  # lowered
+    await _w41_run(unit, (400.0,))
+    assert unit.capped == {}
+    assert "valve_not_closing" not in _w41_alarms(unit)
+    assert unit.status()[0]["valve_not_closing"] is False
+    assert log.rejected == []
+
+
+async def test_w41_the_target_lowered_while_the_water_is_still_hot_keeps_the_hold(
+    hass: HomeAssistant,
+) -> None:
+    _w41_services(hass)
+    sensor(hass, "43.0")
+    _w41_target(hass, low=45.0, high=80.0, shown=60.0)
+    unit = drives(hass, MixingDrive.TARGET, TARGET)
+    await _w41_run(unit, range(0, 61, 10))
+    _w41_show(hass, TARGET, 35.0)
+    await _w41_run(unit, range(70, 200, 10))
+    assert unit.capped == {"floor": _W41_MAX}  # the water is still above the maximum
+    sensor(hass, "40.0")
+    await _w41_run(unit, (200.0,))
+    assert unit.capped == {}
+
+
+async def test_w41_the_range_put_right_ends_the_hold(hass: HomeAssistant) -> None:
+    log = _w41_services(hass)
+    sensor(hass, "43.0")
+    _w41_target(hass, low=45.0, high=80.0, shown=60.0)
+    unit = drives(hass, MixingDrive.TARGET, TARGET)
+    await _w41_run(unit, range(0, 61, 10))
+    sensor(hass, "38.0")
+    await _w41_run(unit, range(70, 130, 10))
+    assert unit.capped == {"floor": _W41_MAX}
+    _w41_range(hass, TARGET, 10.0, 60.0)
+    await _w41_run(unit, range(130, 400, 10))
+    assert unit.capped == {}
+    assert unit.cannot_close() == {}
+    assert log.writes[-1] == (TARGET, 30.0)  # the circuit's own target again
+    assert log.rejected == []
+
+
+# The sensor lost.
+
+
+@pytest.mark.parametrize("reading", ["unavailable", "unknown", "nan", "text"])
+async def test_w41_a_lost_sensor_with_a_target_above_the_maximum_holds_until_a_reading_is_back(
+    hass: HomeAssistant, reading: str
+) -> None:
+    log = _w41_services(hass)
+    sensor(hass, "29.0")
+    _w41_target(hass, low=45.0, high=80.0, shown=45.0)
+    unit = drives(hass, MixingDrive.TARGET, TARGET)
+    await _w41_run(unit, range(0, 31, 10))
+    assert unit.capped == {}
+    hass.states.async_set(MIXED, reading)
+    await _w41_run(unit, (40.0,))
+    assert unit.capped == {"floor": _W41_MAX}  # at once, not after a hot reading
+    assert {"sensor_lost", "valve_not_closing"} <= _w41_alarms(unit)
+    assert log.writes == []  # shown at the lowest already: a close never opens
+    await _w41_run(unit, range(50, 400, 10))
+    assert unit.capped == {"floor": _W41_MAX}
+    sensor(hass, "29.0")
+    await _w41_run(unit, (400.0,))
+    assert unit.capped == {}
+    assert "valve_not_closing" not in _w41_alarms(unit)
+    assert log.rejected == []
+
+
+async def test_w41_a_lost_sensor_with_a_target_above_is_closed_by_the_lowest_and_held(
+    hass: HomeAssistant,
+) -> None:
+    log = _w41_services(hass)
+    hass.states.async_set(MIXED, "unavailable")
+    _w41_target(hass, low=45.0, high=80.0, shown=60.0)
+    unit = drives(hass, MixingDrive.TARGET, TARGET)
+    await _w41_run(unit, (0.0,))
+    assert log.writes == [(TARGET, 45.0)]
+    assert unit.capped == {"floor": _W41_MAX}
+    assert log.rejected == []
+
+
+async def test_w41_the_target_lowered_ends_a_hold_by_a_lost_sensor(hass: HomeAssistant) -> None:
+    _w41_services(hass)
+    hass.states.async_set(MIXED, "unavailable")
+    _w41_target(hass, low=45.0, high=80.0, shown=45.0)
+    unit = drives(hass, MixingDrive.TARGET, TARGET)
+    await _w41_run(unit, range(0, 100, 10))
+    assert unit.capped == {"floor": _W41_MAX}
+    _w41_show(hass, TARGET, 35.0)
+    await _w41_run(unit, (100.0,))
+    assert unit.capped == {}  # the sensor is still lost
+    assert "sensor_lost" in _w41_alarms(unit)
+
+
+async def test_w41_a_lost_sensor_with_a_target_at_or_below_the_maximum_holds_nothing(
+    hass: HomeAssistant,
+) -> None:
+    """Showing 35 from the start: the controller's own loop goes on — no hold, however long."""
+    log = _w41_services(hass)
+    hass.states.async_set(MIXED, "unavailable")
+    _w41_target(hass, low=45.0, high=80.0, shown=35.0)
+    unit = drives(hass, MixingDrive.TARGET, TARGET)
+    await _w41_run(unit, range(0, 3600, 60))
+    assert unit.capped == {}
+    assert "valve_not_closing" not in _w41_alarms(unit)
+    assert log.writes == []
+    assert log.rejected == []
+    assert unit.cannot_close() == {"floor": 45.0}  # but the range is told
+
+
+async def test_w41_a_target_entity_gone_unavailable_keeps_the_last_target_shown(
+    hass: HomeAssistant,
+) -> None:
+    """Shown unknown: the last one shown counts — 45 holds, and 35 would not."""
+    log = _w41_services(hass)
+    sensor(hass, "29.0")
+    _w41_target(hass, low=45.0, high=80.0, shown=45.0)
+    unit = drives(hass, MixingDrive.TARGET, TARGET)
+    await _w41_run(unit, range(0, 31, 10))
+    hass.states.async_set(MIXED, "unavailable")
+    await _w41_run(unit, range(40, 100, 10))
+    assert unit.capped == {"floor": _W41_MAX}  # held while it shows 45
+    hass.states.async_set(TARGET, "unavailable")  # now it shows nothing
+    await _w41_run(unit, range(100, 300, 10))
+    assert unit.capped == {"floor": _W41_MAX}  # the last one shown, 45, still counts
+    _w41_target(hass, low=45.0, high=80.0, shown=35.0)
+    await _w41_run(unit, (300.0,))
+    assert unit.capped == {}
+    assert log.rejected == []
+
+
+async def test_w41_the_controller_unavailable_for_an_hour_with_the_sensor_lost_and_the_range_right_holds_nothing(  # noqa: E501
+    hass: HomeAssistant,
+) -> None:
+    log = _w41_services(hass)
+    sensor(hass, "29.0")
+    _w41_target(hass, low=10.0, high=60.0, shown=35.0)
+    unit = drives(hass, MixingDrive.TARGET, TARGET)
+    await _w41_run(unit, range(0, 31, 10))
+    assert log.writes == [(TARGET, 30.0)]
+    hass.states.async_set(MIXED, "unavailable")
+    hass.states.async_set(TARGET, "unavailable")
+    for now in range(40, 3700, 60):
+        await _w41_run(unit, (float(now),))
+        assert unit.capped == {}, now
+    assert unit.status()[0]["drive_failed"] is True
+    assert log.writes == [(TARGET, 30.0)]  # the close could not go out, nothing else did
+    assert "valve_not_closing" not in _w41_alarms(unit)
+
+
+# Control no longer holds the boiler: a fresh hold, and the hand-back.
+
+
+async def test_w41_the_hold_is_followed_only_while_control_holds_the_boiler(
+    hass: HomeAssistant,
+) -> None:
+    _w41_services(hass)
+    sensor(hass, "43.0")
+    _w41_target(hass, low=45.0, high=80.0, shown=60.0)
+    unit = drives(hass, MixingDrive.TARGET, TARGET)
+    await _w41_run(unit, range(0, 61, 10))
+    assert unit.capped == {"floor": _W41_MAX}
+    await _w41_run(unit, (70.0,), controlling=False)
+    assert unit.capped == {}
+    assert "valve_not_closing" not in _w41_alarms(unit)
+    assert unit.status()[0]["valve_not_closing"] is False
+
+
+async def test_w41_the_hand_back_of_a_range_that_cannot_close_is_once_and_into_the_range(
+    hass: HomeAssistant,
+) -> None:
+    """Found 35 (below the range), the controller shows 60: the lowest, once. Shown at the
+    lowest: nothing — in both the drive has let go and nothing is repeated."""
+    for shown, expected in ((60.0, [(TARGET, 45.0)]), (45.0, [])):
+        log = _w41_services(hass)
+        sensor(hass, "29.0")
+        _w41_target(hass, low=10.0, high=60.0, shown=35.0)
+        unit = drives(hass, MixingDrive.TARGET, TARGET)
+        await _w41_run(unit, (0.0,))  # takes the entity, found 35
+        _w41_range(hass, TARGET, 45.0, 80.0)
+        _w41_show(hass, TARGET, shown)
+        log.writes.clear()
+        await _w41_run(unit, (10.0, 20.0, 30.0), controlling=False)
+        assert log.writes == expected, shown
+        assert log.rejected == [], shown
+        assert not unit.holding
+        assert unit.stored() == {}
+
+
+async def test_w41_a_hand_back_that_fails_is_tried_again_as_before(hass: HomeAssistant) -> None:
+    log = _w41_services(hass)
+    sensor(hass, "29.0")
+    _w41_target(hass, low=10.0, high=60.0, shown=35.0)
+    unit = drives(hass, MixingDrive.TARGET, TARGET)
+    await _w41_run(unit, (0.0,))
+    hass.states.async_set(TARGET, "unavailable")
+    await _w41_run(unit, (10.0, 20.0), controlling=False)
+    assert unit.holding
+    _w41_target(hass, low=10.0, high=60.0, shown=30.0)
+    await _w41_run(unit, (30.0,), controlling=False)
+    assert not unit.holding
+    assert log.writes[-1] == (TARGET, 35.0)
+
+
+# A climate, an input_number, a °F entity: one close each.
+
+
+@pytest.mark.parametrize(
+    ("entity", "unit_name", "low", "high", "shown", "expected"),
+    [
+        (CLIMATE, "°C", 45.0, 80.0, 60.0, 45.0),
+        ("input_number.floor", "°C", 45.0, 80.0, 60.0, 45.0),
+        (TARGET, "°F", 113.0, 176.0, 140.0, 113.0),
+    ],
+    ids=["climate", "input_number", "fahrenheit"],
+)
+async def test_w41_each_kind_of_controller_gets_one_close_to_its_lowest(
+    hass: HomeAssistant,
+    entity: str,
+    unit_name: str,
+    low: float,
+    high: float,
+    shown: float,
+    expected: float,
+) -> None:
+    log = _w41_services(hass)
+    sensor(hass, "43.0")
+    _w41_target(hass, entity, low=low, high=high, shown=shown, unit=unit_name, step=1.0)
+    unit = drives(hass, MixingDrive.TARGET, entity)
+    await _w41_run(unit, range(0, 200, 10))
+    assert log.writes == [(entity, expected)]
+    assert log.rejected == []
+    assert unit.capped == {"floor": _W41_MAX}
+    assert unit.cannot_close() == {"floor": pytest.approx(45.0)}
+
+
+async def test_w41_two_circuits_each_holds_at_its_own_maximum(hass: HomeAssistant) -> None:
+    """The boiler's water takes the lowest of the maxima: the drives list each of its own."""
+    log = _w41_services(hass)
+    sensor(hass, "43.0")
+    hass.states.async_set("sensor.other_mixed", "43.0", {"unit_of_measurement": "°C"})
+    _w41_target(hass, TARGET, low=45.0, high=80.0, shown=60.0)
+    _w41_target(hass, _W41_OTHER, low=45.0, high=80.0, shown=60.0)
+    unit = MixingDrives(
+        hass,
+        (
+            options(MixingDrive.TARGET, TARGET),
+            MixingOptions(
+                "low", "sensor.other_mixed", MixingDrive.TARGET, _W41_OTHER, complete=True
+            ),
+        ),
+        (
+            floor(MixingDrive.TARGET),
+            MixingCircuit("low", maximum=35.0, fixed=30.0, drive=MixingDrive.TARGET),
+        ),
+        lambda: None,
+    )
+    for now in range(0, 61, 10):
+        await step(unit, float(now), (need(30.0), need(30.0, circuit_id="low")))
+    assert sorted(log.writes) == [(TARGET, 45.0), (_W41_OTHER, 45.0)]
+    assert unit.capped == {"floor": 40.0, "low": 35.0}
+    assert unit.cannot_close() == {"floor": 45.0, "low": 45.0}
+
+
+# A range of nothing sensible: no crash, nothing above the maximum, today's 180 s.
+
+
+@pytest.mark.parametrize("kind", ["swapped", "not_a_temperature", "gone"])
+async def test_w41_a_range_that_cannot_be_read_writes_nothing_above_and_keeps_todays_180_s(
+    hass: HomeAssistant, kind: str
+) -> None:
+    log = _w41_services(hass)
+    sensor(hass, "43.0")
+    if kind == "swapped":
+        _w41_target(hass, low=80.0, high=45.0, shown=60.0)
+    elif kind == "not_a_temperature":
+        _w41_target(hass, low=45.0, high=80.0, shown=60.0, unit="W")
+    unit = drives(hass, MixingDrive.TARGET, TARGET)
+    await _w41_run(unit, range(0, 240, 10))  # the trip at 60 s, 170 s after it at 230
+    assert unit.capped == {}, kind
+    assert unit.safety_alarms() == {"too_hot"}
+    assert all(value <= _W41_MAX for _, value in log.writes), kind
+    await _w41_run(unit, (240.0,))  # 180 s after the trip: today's second stage
+    assert unit.capped == {"floor": _W41_MAX}, kind
+    assert all(value <= _W41_MAX for _, value in log.writes), kind
+
+
+# B: a valve that takes a position, and a close that does not go out.
+
+
+def _w41_break(hass: HomeAssistant, entity: str, kind: str) -> None:
+    state = hass.states.get(entity)
+    assert state is not None
+    if kind == "unavailable":
+        hass.states.async_set(entity, "unavailable")
+    elif kind == "lowest_rose":  # a number whose lowest rose above 0
+        hass.states.async_set(entity, state.state, {**state.attributes, "min": 10})
+    else:  # a valve that lost its position
+        hass.states.async_set(entity, state.state, {**state.attributes, "supported_features": 11})
+
+
+def _w41_mend(hass: HomeAssistant, entity: str, kind: str) -> None:
+    if kind == "lowest_rose":
+        _w41_valve(hass, entity)
+    else:
+        hass.states.async_set(entity, "closed", {"current_position": 5, "supported_features": 15})
+
+
+_W41_B_KINDS = [
+    pytest.param(VALVE, "unavailable", id="unavailable"),
+    pytest.param(_W41_NUMBER_VALVE, "lowest_rose", id="number_lowest_10"),
+    pytest.param(VALVE, "no_position", id="valve_without_position"),
+]
+
+
+async def _w41_open_valve(
+    hass: HomeAssistant, unit: MixingDrives, log: _W41Log, entity: str
+) -> None:
+    """B takes the valve: the mixed water short of its target opens it."""
+    sensor(hass, "25.0")
+    await _w41_run(unit, (0.0,))
+    assert log.writes
+    assert log.writes[-1][0] == entity
+    assert log.writes[-1][1] > 0
+    assert unit.holding
+
+
+@pytest.mark.parametrize(("entity", "kind"), _W41_B_KINDS)
+async def test_w41_a_close_that_cannot_go_out_with_the_sensor_lost_holds_after_180_s(
+    hass: HomeAssistant, entity: str, kind: str
+) -> None:
+    log = _w41_services(hass)
+    _w41_valve(hass, entity)
+    unit = drives(hass, MixingDrive.POSITION, entity)
+    await _w41_open_valve(hass, unit, log, entity)
+    _w41_break(hass, entity, kind)
+    hass.states.async_set(MIXED, "unavailable")  # both on one device
+    await _w41_run(unit, (10.0, 60.0, 100.0, 189.0))  # 179 s since the first failure
+    assert unit.capped == {}
+    assert unit.status()[0]["drive_failed"] is True
+    assert "sensor_lost" in _w41_alarms(unit)
+    assert "valve_not_closing" not in _w41_alarms(unit)
+    await _w41_run(unit, (190.0,))  # 180 s
+    assert unit.capped == {"floor": _W41_MAX}
+    assert "valve_not_closing" in _w41_alarms(unit)
+    assert unit.status()[0]["valve_not_closing"] is True
+    await _w41_run(unit, range(200, 1000, 50))
+    assert unit.capped == {"floor": _W41_MAX}
+
+
+@pytest.mark.parametrize(("entity", "kind"), _W41_B_KINDS)
+async def test_w41_the_valve_back_gets_its_close_and_the_hold_goes(
+    hass: HomeAssistant, entity: str, kind: str
+) -> None:
+    log = _w41_services(hass)
+    _w41_valve(hass, entity)
+    unit = drives(hass, MixingDrive.POSITION, entity)
+    await _w41_open_valve(hass, unit, log, entity)
+    _w41_break(hass, entity, kind)
+    hass.states.async_set(MIXED, "unavailable")
+    await _w41_run(unit, (10.0, 100.0, 190.0, 250.0))
+    assert unit.capped == {"floor": _W41_MAX}
+    _w41_mend(hass, entity, kind)
+    await _w41_run(unit, (260.0,))
+    assert log.writes[-1] == (entity, 0.0)  # the close goes out
+    assert unit.capped == {}
+    assert "valve_not_closing" not in _w41_alarms(unit)
+    assert "sensor_lost" in _w41_alarms(unit)  # the sensor is still lost: the valve stays shut
+    await _w41_run(unit, (270.0, 280.0))
+    assert unit.capped == {}
+
+
+@pytest.mark.parametrize(("entity", "kind"), _W41_B_KINDS)
+async def test_w41_the_sensor_back_ends_the_hold_of_a_valve_that_cannot_be_reached(
+    hass: HomeAssistant, entity: str, kind: str
+) -> None:
+    log = _w41_services(hass)
+    _w41_valve(hass, entity)
+    unit = drives(hass, MixingDrive.POSITION, entity)
+    await _w41_open_valve(hass, unit, log, entity)
+    _w41_break(hass, entity, kind)
+    hass.states.async_set(MIXED, "unavailable")
+    await _w41_run(unit, (10.0, 100.0, 190.0))
+    assert unit.capped == {"floor": _W41_MAX}
+    sensor(hass, "25.0")
+    await _w41_run(unit, (200.0,))
+    assert unit.capped == {}
+
+
+async def test_w41_a_controller_with_the_sensor_lost_is_not_held_by_the_valve_rule(
+    hass: HomeAssistant,
+) -> None:
+    """The wait of B is for a position valve: a controller whose range is right goes on with its
+    own loop for as long as the sensor is lost (fact 8)."""
+    _w41_services(hass)
+    sensor(hass, "29.0")
+    _w41_target(hass, low=10.0, high=60.0, shown=35.0)
+    unit = drives(hass, MixingDrive.TARGET, TARGET)
+    await _w41_run(unit, (0.0,))
+    hass.states.async_set(MIXED, "unavailable")
+    await _w41_run(unit, range(10, 1200, 10))
+    assert unit.capped == {}
+    assert unit.safety_alarms() == {"sensor_lost"}
+
+
+async def test_w41_a_reading_past_its_age_limit_is_a_lost_sensor_for_the_hold(
+    hass: HomeAssistant,
+) -> None:
+    """Stale as unavailable is: a controller shown above the maximum, a range that cannot close —
+    held once the reading is past the age limit."""
+    from homeassistant.util import dt as dt_util
+
+    _w41_services(hass)
+    sensor(hass, "29.0")
+    _w41_target(hass, low=45.0, high=80.0, shown=45.0)
+    unit = MixingDrives(
+        hass,
+        (options(MixingDrive.TARGET, TARGET),),
+        (floor(MixingDrive.TARGET),),
+        lambda: 60.0,
+    )
+    now = dt_util.utcnow().timestamp()
+    await step(unit, now, (need(),))
+    assert unit.capped == {}
+    await step(unit, now + 120.0, (need(),))
+    assert unit.status()[0]["safety"] == "sensor_lost"
+    assert unit.capped == {"floor": _W41_MAX}

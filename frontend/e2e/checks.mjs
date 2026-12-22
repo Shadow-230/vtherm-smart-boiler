@@ -1,5 +1,5 @@
 // The layout checks both browser tests run in the page (docs/en/development/plans/
-// plan-dashboard-ui.md, "The automated tests", T2 and T3). `layoutProblems` is handed to the
+// plan-u-dashboard-ui.md, "The automated tests", T2 and T3). `layoutProblems` is handed to the
 // browser whole (Playwright's `page.evaluate`), so it uses nothing from outside its body; it
 // returns the problems found, each a sentence.
 //
@@ -52,7 +52,7 @@ export const SCHEMATIC_MAX_HEIGHT_PX = { 1: 600, 2: 600, 4: 600 };
  * (300 px, "a compact height", 2026-12-07) simply too small on a laptop. */
 export const SCHEMATIC_DRAWING_MAX_PX = 500;
 
-/** The schematic in the dashboard's Boiler now (plan-dashboard-boiler-now.md), in px at most, for
+/** The schematic in the dashboard's Boiler now (plan-b-dashboard-boiler-now.md), in px at most, for
  * the sample's two circuits: its drawing at the page's 1.0 px a unit (WIDGET_SCALE, the same as
  * the dashboard's Smart Boiler tab, the owner, 2026-12-13), 500 px, with its legend under it —
  * measured 526. */

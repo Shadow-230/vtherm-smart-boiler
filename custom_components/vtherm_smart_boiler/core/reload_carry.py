@@ -1,5 +1,5 @@
 """A settings save without a hand-back where the write path lapses by itself (I23.5, the owner's
-decisions of 2026-12-08 and 2026-12-15; ``docs/en/development/plans/plan-0.2.5-i23-5.md``).
+decisions of 2026-12-08 and 2026-12-15; ``docs/en/development/plans/plan-i23-5-settings-save.md``).
 
 **What it is.** Every settings save reloads the plugin, and the reload's stop used to hand the
 boiler back — on a stand-alone gateway a stop of heating, and a burner start once control takes

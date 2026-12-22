@@ -1,9 +1,9 @@
-// The hot-water tile (docs/en/development/plans/plan-0.2-i14.md, I14.20): the boiler heats hot
+// The hot-water tile (docs/en/development/plans/plan-i14-first-configuration.md, I14.20): the boiler heats hot
 // water by its own setpoint and switch-on difference; the plugin writes nothing to it. The tile
 // shows the temperature, the setpoint the boiler confirms, its band, whether it heats hot water now
 // and its charges; an administrator can use the user's own entities — the setpoint's, the on/off —
 // through Home Assistant's own actions, as a dashboard card would. "Heat hot water now" asks
-// (plan-0.2-i22.md, I22.3): the plugin turns its request on, the user's own automation heats the
+// (plan-i22-heat-now.md, I22.3): the plugin turns its request on, the user's own automation heats the
 // water, and the tile tells when it was asked, when the charge began, or that none began within the
 // limit — or why a press is refused. Where the setpoint's form is not shown, the tile says why.
 import { LitElement, css, html, nothing } from "lit";

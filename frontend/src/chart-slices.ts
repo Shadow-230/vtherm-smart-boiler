@@ -1,4 +1,4 @@
-// The Overview's charts readable on a phone (docs/en/development/plans/plan-0.2-i27.md, I27.2,
+// The Overview's charts readable on a phone (docs/en/development/plans/plan-i27-overview-chart.md, I27.2,
 // I27.3, I27.6): a series grouped in equal slices of time — each slice's lowest, highest and mean,
 // drawn as a band and a line —, a value axis that fits what is shown, and hour marks that never
 // touch. Pure: no page, no Home Assistant; the values are taken in the unit given.

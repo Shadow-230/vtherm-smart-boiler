@@ -88,7 +88,7 @@
           "ch_setpoint": "Nastawa odebrana przez kocioł, np. „Control setpoint 1” bramki na urządzeniu kotła. Sterowanie temperaturą wody sprawdza z nią każdy zapis; encja, do której pisze sterowanie, niczego nie dowodzi.",
           "ch_enabled": "Czy kocioł odebrał włączone grzanie, np. „Central heating 1” bramki (Wł./Wył., nie „Pracuje”). Wybierz taką, która zgłasza zmianę w ciągu około minuty: wolniejsza niż 5 min może sprawić, że wtyczka niesłusznie ustąpi.",
           "ch_active": "Włączone, gdy kocioł grzeje pokoje. Pomaga odróżnić ciepłą wodę od ogrzewania, gdy nie ma sygnału ciepłej wody.",
-          "pump_running": "Włączone, gdy pracuje pompa c.o. (wiele kotłów go nie podaje). Włącza ostrzeżenie o małym przepływie. Bez sygnału woda jest rysowana w ruchu, gdy palnik pali, jeśli strona wie, co grzeje; z sygnałem także po paleniu, a przy wyłączonej pompie wcale.",
+          "pump_running": "Włączone, gdy pracuje pompa c.o. (wiele kotłów tego nie podaje). Włącza ostrzeżenie o małym przepływie. Bez sygnału woda jest rysowana tylko, gdy palnik pali: do obiegów z otwartym pokojem lub na c.w.u.; z sygnałem także po paleniu.",
           "outdoor": "Prawdziwy czujnik zewnętrzny, surowy — nie szablon, który przechodzi na prognozę, bo to ukrywa awarię czujnika. Do krzywej i stopniodni; zawieszony albo odbiegający odczyt jest pomijany.",
           "weather": "Jej temperatura zastępuje brakujący albo podejrzany czujnik zewnętrzny; jej prognozy są zapisywane na później. Żadne dane nie opuszczają Home Assistant.",
           "max_ch_setpoint": "Najwyższa temperatura wody przy ogrzewaniu; sterowanie nigdy nie zapisuje więcej. Za niska: ogrzewanie liczy się jako ciepła woda, a pokoje marzną w mrozie.",
@@ -645,7 +645,7 @@
           "ch_setpoint": "Nastawa odebrana przez kocioł, np. „Control setpoint 1” bramki na urządzeniu kotła. Sterowanie temperaturą wody sprawdza z nią każdy zapis; encja, do której pisze sterowanie, niczego nie dowodzi.",
           "ch_enabled": "Czy kocioł odebrał włączone grzanie, np. „Central heating 1” bramki (Wł./Wył., nie „Pracuje”). Wybierz taką, która zgłasza zmianę w ciągu około minuty: wolniejsza niż 5 min może sprawić, że wtyczka niesłusznie ustąpi.",
           "ch_active": "Włączone, gdy kocioł grzeje pokoje. Pomaga odróżnić ciepłą wodę od ogrzewania, gdy nie ma sygnału ciepłej wody.",
-          "pump_running": "Włączone, gdy pracuje pompa c.o. (wiele kotłów go nie podaje). Włącza ostrzeżenie o małym przepływie. Bez sygnału woda jest rysowana w ruchu, gdy palnik pali, jeśli strona wie, co grzeje; z sygnałem także po paleniu, a przy wyłączonej pompie wcale.",
+          "pump_running": "Włączone, gdy pracuje pompa c.o. (wiele kotłów tego nie podaje). Włącza ostrzeżenie o małym przepływie. Bez sygnału woda jest rysowana tylko, gdy palnik pali: do obiegów z otwartym pokojem lub na c.w.u.; z sygnałem także po paleniu.",
           "outdoor": "Prawdziwy czujnik zewnętrzny, surowy — nie szablon, który przechodzi na prognozę, bo to ukrywa awarię czujnika. Do krzywej i stopniodni; zawieszony albo odbiegający odczyt jest pomijany.",
           "weather": "Jej temperatura zastępuje brakujący albo podejrzany czujnik zewnętrzny; jej prognozy są zapisywane na później. Żadne dane nie opuszczają Home Assistant.",
           "max_ch_setpoint": "Najwyższa temperatura wody przy ogrzewaniu; sterowanie nigdy nie zapisuje więcej. Za niska: ogrzewanie liczy się jako ciepła woda, a pokoje marzną w mrozie.",
@@ -1724,6 +1724,7 @@
               "comfort_correction": "Zastosowana korekta komfortu",
               "activation_delay": "Kocioł centralny VT czeka na opóźnienie włączenia",
               "activation_delay_held": "Grzanie trwa przez opóźnienie włączenia VT: kocioł już grzał",
+              "vt_off_held": "Kocioł centralny VT przestał prosić o ciepło: grzanie trwa jeszcze przez przytrzymanie „wyłącz” z VT",
               "boiler_fault": "Kocioł zgłasza własną usterkę: grzanie wyłączone",
               "circuit_asks": "Obieg sterowany przez inną automatykę prosi o ciepło",
               "circuit_request_unknown": "Prośby obiegu nie da się odczytać: nie prosi",
@@ -3059,7 +3060,19 @@
         "name": "Sterowanie: korekta komfortu na granicy"
       },
       "alarm_outdoor_sensor_suspect": {
-        "name": "Sterowanie: czujnik zewnętrzny pominięty"
+        "name": "Sterowanie: czujnik zewnętrzny pominięty",
+        "state_attributes": {
+          "reason": {
+            "name": "Dlaczego jest pominięty",
+            "state": {
+              "stuck": "jego odczyt stał w miejscu, choć pogoda się zmieniała",
+              "warm": "pokazywał dużo wyższą temperaturę niż encja pogody; liczy się tylko tam, gdzie pokazuje niższą"
+            }
+          },
+          "since": {
+            "name": "Od kiedy"
+          }
+        }
       },
       "alarm_monitor_failed": {
         "name": "Sterowanie: monitor stale zawodzi"
@@ -3169,10 +3182,10 @@
         }
       },
       "alarm_mixed_water_too_hot": {
-        "name": "Sterowanie: woda zmieszana za gorąca, zawór zamknięty"
+        "name": "Sterowanie: woda zmieszana za gorąca"
       },
       "alarm_mixed_sensor_lost": {
-        "name": "Sterowanie: utracony czujnik wody zmieszanej, zawór zamknięty"
+        "name": "Sterowanie: utracony czujnik wody zmieszanej"
       },
       "alarm_mixing_valve_not_closing": {
         "name": "Sterowanie: zawór mieszający się nie zamyka, woda kotła ograniczona"
@@ -3499,7 +3512,7 @@
     },
     "vt_feature_manager_unsupported": {
       "title": "Versatile Thermostat jest za stary dla wtyczki",
-      "description": "Wtyczka nie może od niego dostać pokoi, więc sterowanie zostaje wyłączone. Zaktualizuj Versatile Thermostat do {version} lub nowszego (wtyczka jest testowana z VT 12.1.1)."
+      "description": "Wtyczka nie może od niego dostać pokoi, więc sterowanie zostaje wyłączone. Zaktualizuj Versatile Thermostat do {version} lub nowszego (wtyczka jest testowana z VT 13.0.0)."
     },
     "vt_reload_once": {
       "title": "Przeładuj raz Versatile Thermostat",
@@ -3892,6 +3905,18 @@
       "title": "Brak temperatury zewnętrznej: woda idzie za wartością na mroźny dzień",
       "description": "Ani czujnik zewnętrzny, ani encja pogody nie podają temperatury, a zapisano za mało na średnią, więc woda idzie za krzywą przy {cold_day_outdoor} na zewnątrz; zawory w pokojach chronią je przed przegrzaniem. Sprawdź oba; to zgłoszenie zniknie, gdy odczyt wróci."
     },
+    "outdoor_lost_held_left_out": {
+      "title": "Brak pewnej temperatury zewnętrznej: woda idzie za ostatnią wartością do {until}",
+      "description": "Czujnik zewnętrzny jest pominięty: {reason}. Encja pogody nie podała temperatury od 15 minut, więc krzywa grzewcza trzyma ostatnią wartość do {until}, a potem średnią z encji pogody z ostatniej doby. Sprawdź oba; to zgłoszenie zniknie, gdy encja pogody znów poda temperaturę albo czujnikowi znów będzie można ufać."
+    },
+    "outdoor_lost_average_24h_left_out": {
+      "title": "Brak pewnej temperatury zewnętrznej: woda idzie za średnią pogody z ostatniej doby",
+      "description": "Czujnik zewnętrzny jest pominięty: {reason}. Encja pogody nie podaje temperatury, więc krzywa grzewcza używa średniej z encji pogody z ostatnich 24 godzin, bez odczytów czujnika. Sprawdź oba; to zgłoszenie zniknie, gdy encja pogody znów poda temperaturę albo czujnikowi znów będzie można ufać."
+    },
+    "outdoor_lost_cold_day_left_out": {
+      "title": "Brak pewnej temperatury zewnętrznej: woda idzie za wartością na mroźny dzień",
+      "description": "Czujnik zewnętrzny jest pominięty: {reason}. Encja pogody nie podaje temperatury, a jej odczytów zapisano za mało na średnią, więc woda idzie za krzywą przy {cold_day_outdoor} na zewnątrz; zawory w pokojach chronią je przed przegrzaniem. Sprawdź oba; to zgłoszenie zniknie, gdy encja pogody znów poda temperaturę albo czujnikowi znów będzie można ufać."
+    },
     "heat_now_return_owed": {
       "title": "Zadana ciepłej wody nie wróciła jeszcze do swojej wartości",
       "description": "Dawne wbudowane „grzej wodę teraz” wtyczki podniosło zadaną ciepłej wody przez {entity} i nie udało się jej przywrócić do {value}, więc zasobnik może zostać cieplejszy, niż ustawiłeś. Ustaw sam {entity} z powrotem na {value} albo ustaw ją na kotle; to zgłoszenie zniknie, gdy wartość wróci."
@@ -3911,6 +3936,43 @@
     "mixing_margin_short": {
       "title": "Woda kotła za niska dla zaworu mieszającego",
       "description": "Obieg {circuit} może prosić o wodę do {maximum} za swoim zaworem mieszającym, a zawór potrzebuje wody kotła o kilka stopni wyższej — {needed}. Najwyższa temperatura wody kotła albo obiegu prosto z kotła trzyma ją na {highest}: w najzimniejsze dni ten obieg może nie dostać dość. Podnieś to maksimum, jeśli instalacja na to pozwala, albo obniż maksimum obiegu mieszanego."
+    },
+    "mixing_controller_range": {
+      "title": "Sterownik zaworu mieszającego nie zejdzie dość nisko",
+      "description": "Najniższa temperatura, jaką przyjmuje {entity}, to {lowest}: więcej niż najwyższa temperatura obiegu {circuit}, {maximum}. Wtyczka nie może więc ustawić tam temperatury obiegu ani zamknąć przez niego zaworu; najwyżej prosi o {lowest}. Gdy woda zmieszana zrobi się za gorąca albo zniknie jej czujnik, a sterownik chce więcej niż {maximum}, woda kotła jest zamiast tego trzymana na {maximum}: podłoga jest chroniona, ale grzejniki na tym samym kotle też dostają chłodniejszą wodę.\n\nPopraw zakres sterownika, by przyjmował temperatury poniżej {maximum}, i sprawdź, na jaką temperaturę jest teraz ustawiony. To zgłoszenie wtedy samo zniknie."
+    },
+    "mixing_left_target": {
+      "title": "Ustaw sterownik zaworu mieszającego ręcznie",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Ustaw sterownik zaworu mieszającego ręcznie",
+            "description": "Wtyczka nie zdołała oddać {entity} i już tą encją nie steruje: sterownik zostaje na ostatniej temperaturze, jaką dostał od wtyczki, a wtyczka nic tam teraz nie zapisuje.\n\nUstaw {entity} na {temperature}, czyli na temperaturę sprzed sterowania, albo na inną, odpowiednią dla jego obiegu. Potem zatwierdź, żeby zamknąć to zgłoszenie."
+          }
+        }
+      }
+    },
+    "mixing_left_target_unknown": {
+      "title": "Ustaw sterownik zaworu mieszającego ręcznie",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Ustaw sterownik zaworu mieszającego ręcznie",
+            "description": "Wtyczka nie zdołała oddać {entity} i już tą encją nie steruje: encja zostaje tak, jak wtyczka ustawiła ją ostatnio, a wtyczka nic tam teraz nie zapisuje. Nie wiadomo, na co była ustawiona przed sterowaniem.\n\nUstaw {entity} na temperaturę odpowiednią dla jej obiegu, nigdy wyższą niż najwyższa, jaką mogą dostać tamtejsza podłoga albo grzejniki. Potem zatwierdź, żeby zamknąć to zgłoszenie."
+          }
+        }
+      }
+    },
+    "mixing_left_valve": {
+      "title": "Zamknij zawór mieszający ręcznie",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Zamknij zawór mieszający ręcznie",
+            "description": "Wtyczka nie zdołała zamknąć {entity} i już tą encją nie steruje: zawór może zostać częściowo otwarty i nic go nie reguluje, a wtyczka nic tam teraz nie zapisuje. Obieg za nim, na przykład podłoga, może dostać za gorącą wodę; chroni go tylko jego własny ogranicznik temperatury.\n\nZamknij {entity} ręcznie albo oddaj go pod sterownik, który go poprowadzi. Potem zatwierdź, żeby zamknąć to zgłoszenie."
+          }
+        }
+      }
     }
   },
   "services": {

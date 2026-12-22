@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 // The plugin's views in the SDK's fake dashboard (docs/en/development/plans/
-// plan-vtherm-dashboard.md, VD2): drawn with only what the dashboard gives — `hass` and
+// plan-vd-vtherm-dashboard.md, VD2): drawn with only what the dashboard gives — `hass` and
 // `narrow` —, each reads the installation itself.
 import { createFakeHost } from "@vtherm/dashboard-sdk/testing";
 import { describe, expect, it, vi } from "vitest";
@@ -71,6 +71,28 @@ describe("the overview as a page of the plugin's tab", () => {
     expect(overview.installation).toBe(INSTALLATION);
     expect(overview.parts).toEqual(PARTS);
     expect(overview.hass).toBe(element.hass);
+  });
+
+  // W38-D1: only the widget "The last 24 h" sets `modulation-below` and `plain`; the tab keeps the
+  // modulation above the day's charts, with the range picker above both, and a box for each.
+  it("sets neither modulation-below nor plain, whatever the installation's modulation signal", async () => {
+    for (const modulation of [undefined, "sensor.modulation", "", "   ", 5, null]) {
+      const installation = { ...INSTALLATION, signals: modulation === undefined ? {} : { modulation } } as unknown as Installation;
+      const { root } = await shown(() => installation);
+      const overview = root.querySelector("vtherm-smart-boiler-overview") as unknown as HTMLElement & {
+        parts: unknown;
+        picker: unknown;
+        modulationBelow: unknown;
+        plain: unknown;
+      };
+      expect(overview, String(modulation)).not.toBeNull();
+      expect(overview.hasAttribute("modulation-below"), String(modulation)).toBe(false);
+      expect(overview.hasAttribute("plain"), String(modulation)).toBe(false);
+      expect(overview.modulationBelow ?? false).toBe(false);
+      expect(overview.plain ?? false).toBe(false);
+      expect(overview.parts).toEqual(PARTS);
+      expect(overview.picker).toBe(true);
+    }
   });
 
   it("asks once, however often the dashboard hands it a new hass", async () => {

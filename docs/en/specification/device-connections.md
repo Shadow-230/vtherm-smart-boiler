@@ -14,7 +14,7 @@ often each value is sent again. The readings follow them too: the topics the plu
 know when the device last reported; how the gateway's own entities are told apart; their 0 as "not
 known yet"; their fault flags waiting for the fault indication; and the warning about sensors that
 never repeat a value. This document shows the files device by device
-([the plan](../development/plans/plan-device-templates-2.md)). Names and values are in English in
+([the plan](../development/plans/plan-t-device-templates-2.md)). Names and values are in English in
 every language.
 
 ## 1. Three layers

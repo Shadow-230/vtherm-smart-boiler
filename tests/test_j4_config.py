@@ -5,11 +5,16 @@ switches control."""
 
 from __future__ import annotations
 
+# The fixture ``j4`` is imported by name: the test's parameter of that name is the fixture pytest
+# injects, not a redefinition.
+# ruff: noqa: F811
 import importlib.util
 from pathlib import Path
 
 import pytest
 import yaml
+
+from tests.test_j4_scenarios import j4  # noqa: F401
 
 DEVENV = Path(__file__).resolve().parents[1] / "devenv"
 CONFIG = DEVENV / "config"
@@ -275,6 +280,15 @@ def test_the_runner_waits_as_the_plugin_earns_and_judges_a_limit() -> None:
     assert n11["HEARTBEATS_NEEDED"] == freshness.HEARTBEATS_NEEDED
     assert n11["FRESHNESS_FLOOR_S"] == freshness.FRESHNESS_FLOOR_S
     assert n11["LOOK_S"] == TICK_SECONDS
+
+
+def test_v11_is_registered_on_the_gateway_and_only_there(j4) -> None:
+    """W46: Boiler now's three states, brought about with the rooms and VT's helper — the
+    gateway's configuration; the other roles do not run it."""
+    run, vt_boiler = j4
+    assert run.SCENARIOS["V11"] is vt_boiler.V11
+    assert run.scenario_roles("V11") == {"gateway"}
+    assert vt_boiler.SETTLE_S == 15.0
 
 
 def test_the_broker_runs_only_with_its_profile_and_inside_its_network() -> None:

@@ -1,4 +1,4 @@
-# I11.2: switching control from automations (docs/en/development/plans/plan-0.2-i11.md).
+# I11.2: switching control from automations (docs/en/development/plans/plan-i11-control-switch.md).
 set_control:
   fields:
     enabled:
@@ -8,5 +8,5 @@ set_control:
         boolean:
 
 # I22.2: "heat hot water now" as a request: no field; the user's automation acts on it
-# (docs/en/development/plans/plan-0.2-i22.md).
+# (docs/en/development/plans/plan-i22-heat-now.md).
 heat_hot_water_now:

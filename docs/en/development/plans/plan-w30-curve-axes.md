@@ -12,7 +12,7 @@ guard lets it write `frontend/src/**/*.test.ts` and `frontend/e2e/` (the owner, 
 - [`plan-0.2.5.md`](plan-0.2.5.md), item 2, and [`plan-0.3.md`](plan-0.3.md), W30 (the owner,
   2026-12-15): the outdoor temperature rises from left to right and the water upwards, so the
   curve falls to the right. This replaces I10's "as boiler manuals draw it, warmer on the left"
-  ([`plan-0.2-i10.md`](plan-0.2-i10.md), history, left as it is).
+  ([`plan-i10-boiler-page.md`](plan-i10-boiler-page.md), history, left as it is).
 - A draft step plan and its critique of 2026-12-15 (`research/2026-12-15-curve-axis/`,
   git-ignored); this plan takes both in, checked again on `dev` 57a9af3e (raw notes:
   `research/2026-12-16-0.2.5-small-plans-findings.md`).
@@ -165,7 +165,7 @@ same range as today (fact 7).
 | **W30.2** ✅ | The tests below, from this plan and not from W30.1's code: `curve.test.ts` l. 51-57 rewritten, the stretch's and `place()`'s cases added; the card's tests in happy-dom in a new file (e.g. `frontend/src/curve-axis.test.ts`), with fixtures like those of `curve-circuit.test.ts` (the administrator, the preview) and `mixing-views.test.ts` (`curveCard`, mixing circuits). The vitest files live in `frontend/src/`, outside the test writer's guard (fact 12; it matches paths by prefix, so `frontend/src/*.test.ts` cannot be allowed without `frontend/src/` as a whole): a separate agent with the coder's role writes them, in its own worktree, and is given this plan only. The owner may instead widen the tests role's guard to the vitest files; until then this fallback holds | a second `sb-coder` (tests only) | `npm test` in `frontend/` |
 | **W30.3** ✅ | The main session: merges W30.1 and W30.2; builds the bundle where `frontend/node_modules` is a real folder (`npm ci` from the lock file, packages consented 2026-11-18, 2026-12-06, 2026-12-07), commits the changed files under `custom_components/vtherm_smart_boiler/frontend/`; runs the full checks of `CLAUDE.md` (core tests, the other tests, `ruff check .`, `ruff format --check .`, `mypy`) and `npm run check`, `npm test`, `npm run e2e` (T2, T3: the layout at 1280 and 390 px, the VTherm Dashboard 0.3.1 included); `npm run screenshots` and a look at the curve views (`desktop-en-control-on`, `desktop-pl-control-off`, `phone-en-control-off-dark`, `desktop-en-fahrenheit-control-off`, `frontend/scripts/screenshots.mjs:143-148`) and the preview with the handle: the curve falls to the right, the end labels inside the chart, each limit label clear of the lines' ends. **The summer view, required** (the main session's own files, fact 12; the browser checks cannot see a stretched axis, as they check layout, not where a mark falls): `frontend/preview/index.html` takes `?off=1&summer=1` — control off, `curve_outdoor_now` at 26 °C, and one of the last days' dots at −28 °C — and `frontend/scripts/screenshots.mjs` gets its view (e.g. `desktop-en-summer-control-off`, 1280 × 900, `?lang=en&off=1&summer=1`, `curve: true`) in the list looked at: the axis runs from −30 to +30, the diamond and the −28 °C dot inside the plot, nothing over the water axis' labels or past the card's right edge | main session | CI's bundle check; T2, T3; the pictures looked at, the summer view's among them |
 | **W30.4** ✅ | Docs, EN and PL in the same change (below), and the changelog | `sb-docs-writer` | `sb-docs-critic` |
-| **W30.5** 🔒 | `docs/images/curve-en.png`, `curve-pl.png` retaken (decision 4): in a test session the owner starts, once this change is deployed there, the same view and size as 298797b6's (1192 × 539, the curve card with a floor circuit); a pull request of its own, before the release. Not built in this plan's pull request, whose description says the pictures follow. The same session retakes `docs/images/overview-en.png` and `overview-pl.png`, which still show "Control (experimental)" ([`plan-0.2.5-experimental.md`](plan-0.2.5-experimental.md), X.5), once item 1 (W31), which changes the page's texts, is deployed too | main session, in the owner's session | the owner looks at them |
+| **W30.5** 🔒 | `docs/images/curve-en.png`, `curve-pl.png` retaken (decision 4): in a test session the owner starts, once this change is deployed there, the same view and size as 298797b6's (1192 × 539, the curve card with a floor circuit); a pull request of its own, before the release. Not built in this plan's pull request, whose description says the pictures follow. The same session retakes `docs/images/overview-en.png` and `overview-pl.png`, which still show "Control (experimental)" ([`plan-x-experimental.md`](plan-x-experimental.md), X.5), once item 1 (W31), which changes the page's texts, is deployed too | main session, in the owner's session | the owner looks at them |
 
 W30.1 and W30.2 run side by side; W30.3 after both; W30.4 beside W30.3.
 
@@ -174,7 +174,7 @@ W30.1 and W30.2 run side by side; W30.3 after both; W30.4 beside W30.3.
 The change touches one input boundary: the marks' outdoor temperatures now decide the drawn
 range. Their sources — the control state's attributes, the recorder's dots, the mixing circuits'
 state — are tested where they enter (`curve.test.ts` `whereNow`, `curveOutdoorNow`,
-`pastDecisions`; `mixing-views.test.ts`; `units.test.ts`; `plan-0.2-i19.md`). Nothing reaches
+`pastDecisions`; `mixing-views.test.ts`; `units.test.ts`; `plan-i19-wrong-input.md`). Nothing reaches
 control or the boiler: the outcome asserted is the drawing.
 
 **`place()` and `pathOf`** (`curve.test.ts`):
@@ -264,7 +264,7 @@ pictures.
   pull request numbers or step codes. W30 removes no attribute, so it has no **Diagnostics** item.
 - `docs/en/development/plan.md` and `docs/pl/development/plan.md`: this step plan listed beside
   `plan-0.2.5.md` (the plans' list, EN l. 432).
-- Not changed: `plan-0.2-i10.md` and every other plan or report (history); scope and the technical
+- Not changed: `plan-i10-boiler-page.md` and every other plan or report (history); scope and the technical
   description, which name no side; `docs/en/specification/literature.md`, which records the
   sources of the plugin's values and rules — a drawing convention is neither (the sources stay in
   `research/literature/INDEX.md`).

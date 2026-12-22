@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-// W33.7 (docs/en/development/plans/plan-0.2.6-w33.md, W33-D6): the Status tab's "Outdoor cut-off"
+// W33.7 (docs/en/development/plans/plan-w33-outdoor-cutoff.md, W33-D6): the Status tab's "Outdoor cut-off"
 // card — where the cut-off's status is told in words: holding, would hold (control does not run
 // the boiler), below, no live reading, invalid — with its threshold, band, the value read, where
 // it comes from and since when. The Overview and Boiler now say a hold only while it holds; the

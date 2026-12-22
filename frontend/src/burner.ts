@@ -1,4 +1,4 @@
-// The burner tab's arithmetic (docs/en/development/plans/plan-0.2-i10.md, I10.5): the burns are
+// The burner tab's arithmetic (docs/en/development/plans/plan-i10-boiler-page.md, I10.5): the burns are
 // the monitor's own, as its last analysis classified them (vtherm_smart_boiler/burns); this only
 // sorts them for drawing. Pure.
 import type { StoredDay } from "./analyses";

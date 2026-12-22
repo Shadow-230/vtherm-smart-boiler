@@ -4,8 +4,8 @@ switched off or out of the options, a hand-back owed, a write that failed, a lat
 mixing drive, a store that fails, a step that hangs, a final keep-alive that fails — the
 unload hands back as it did before: the whole hand-back through the route the boiler was taken
 with, journaled ``handed_back``, never ``kept_at_save``. Written from
-``plan-0.2.5-i23-5.md`` ("The rule built" R1, R2; "Tests", "Negative: the stop"), not from the
-code.
+``plan-i23-5-settings-save.md`` ("The rule built" R1, R2; "Tests", "Negative: the stop"), not from
+the code.
 """
 
 # The control tests' fixtures are imported by name: each test's parameter of that name is the

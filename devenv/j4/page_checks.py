@@ -1,7 +1,8 @@
 """J4: what the Boiler page reads from the plugin, checked as the page depends on it — the
 installation, the curve with a draft, the days, the burns — the last 24 h and the Burner tab's
 windows (I18, L46) —, the hot-water charges, the hot-water request (I22) and the boiler
-diagnosis's method and spans (I22.10, I22.12, I22.14) — scenario P2 in ``run.py``. Pure, so that
+diagnosis's method and spans (I22.10, I22.12, I22.14) — scenario P2 in ``run.py`` —, and "Boiler
+now"'s three states with the Overview's status beside it (W46, V11 in ``vt_boiler.py``). Pure, so that
 the in-process test (``tests/integration/test_j4_page.py``) holds these checks against the
 plugin's real commands. Each function returns what is wrong, in words; nothing means all is well.
 """
@@ -9,6 +10,7 @@ plugin's real commands. Each function returns what is wrong, in words; nothing m
 from __future__ import annotations
 
 import datetime as dt
+import math
 from collections.abc import Iterable, Mapping, Sequence
 from itertools import pairwise
 from typing import Any
@@ -360,3 +362,75 @@ def refusal_problems(refused: str | None, code: str) -> list[str]:
     if code not in refused:
         return [f"refused otherwise: {refused}"]
     return []
+
+
+# W46 (J4's notes on qas 4d5c1657): "Boiler now"'s three states and the Overview's status beside
+# it — VT calling, the hold of VT's "off" (the drawing's "burning · no room calls", the status the
+# hold's own reason) and nothing calling — as V11 (``vt_boiler.py``) reads them. The drawing reads
+# Calling for heat, its two lists, Control state's ``unknown_zones`` and VT's helper
+# (``boiler-now.ts``); the status reads the reasons (``live.ts``).
+NOW_PHASES = ("calls", "held", "none")
+NOW_LISTS = ("calling_zones", "calling_circuits", "unknown_zones")
+
+
+def _count(value: Any) -> float | None:
+    """Calling for heat's state as a number — Home Assistant gives a string —, ``None`` where it
+    is none (missing, ``unavailable``, ``unknown``, a truth value, not finite)."""
+    if isinstance(value, bool) or value is None:
+        return None
+    try:
+        number = float(value)
+    except TypeError, ValueError:
+        return None
+    return number if math.isfinite(number) else None
+
+
+def now_problems(phase: str, shown: Mapping[str, Any]) -> list[str]:
+    """What is wrong with the readings ``shown`` for ``phase`` (``NOW_PHASES``): ``calls`` — VT's
+    helper on, heating, the reason ``demand``; ``held`` — VT's helper off, heating for the hold
+    of its "off" (the reason ``vt_off_held``, neither ``demand`` nor ``activation_delay_held``),
+    Calling for heat 0 and the three lists empty, as the drawing's "burning · no room calls"
+    reads them; ``none`` — VT's helper off, idle for ``no_demand``, the Heat call off. ``shown``'s
+    keys: ``helper``, ``state``, ``reasons``, ``unknown_zones``, ``call_reason`` (Control
+    state's), ``called`` (the Heat call), ``count``, ``calling_zones``, ``calling_circuits``
+    (Calling for heat's). Another phase is the runner's fault, not a reading: ``ValueError``."""
+    if phase not in NOW_PHASES:
+        raise ValueError(f"no such phase: {phase!r}")
+    problems: list[str] = []
+    helper, state, called = shown.get("helper"), shown.get("state"), shown.get("called")
+    want_helper = "on" if phase == "calls" else "off"
+    if helper != want_helper:
+        problems.append(f"VT's helper {helper!r}, not {want_helper}")
+    want_state = "idle" if phase == "none" else "heating"
+    if state != want_state:
+        problems.append(f"Control state {state!r}, not {want_state}")
+    want_called = "off" if phase == "none" else "on"
+    if called != want_called:
+        problems.append(f"the Heat call {called!r}, not {want_called}")
+    reasons = shown.get("reasons")
+    if not isinstance(reasons, list):
+        problems.append(f"the reasons are {reasons!r}, not a list")
+        reasons = []
+    wanted, barred = {
+        "calls": ("demand", ("vt_off_held",)),
+        "held": ("vt_off_held", ("demand", "activation_delay_held")),
+        "none": ("no_demand", ("vt_off_held", "demand")),
+    }[phase]
+    if isinstance(shown.get("reasons"), list) and wanted not in reasons:
+        problems.append(f"the reasons {reasons} without {wanted}")
+    problems += [f"the reasons {reasons} with {code}" for code in barred if code in reasons]
+    if phase == "none" and shown.get("call_reason") != "no_demand":
+        problems.append(f"the call's reason {shown.get('call_reason')!r}, not no_demand")
+    count = _count(shown.get("count"))
+    if count is None:
+        problems.append(f"Calling for heat {shown.get('count')!r}, not a number")
+    elif phase == "calls" and not count > 0:
+        problems.append(f"Calling for heat {count:g} while VT calls")
+    elif phase != "calls" and count != 0:
+        problems.append(f"Calling for heat {count:g}, not 0")
+    if phase != "calls":
+        for name in NOW_LISTS:
+            value = shown.get(name)
+            if value != []:
+                problems.append(f"{name} {value!r}, not an empty list")
+    return problems

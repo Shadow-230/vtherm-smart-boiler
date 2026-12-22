@@ -4,8 +4,8 @@ and why" (P-127), as Q1 left it, pinned where the plugin holds it: ``CONTROL_DEF
 own defaults — the monitor schema among them — and what the parser applies to a control section that
 stores nothing.
 
-Each row names its SCOPE row. A default changed in the code without the table, or in the table
-without the code, fails here; the user reviews the provisional ones at K4.
+Each row names its SCOPE row. A default changed in the code fails here; the test does not read the
+table, so a default changed in the table alone does not: the table is then brought in line by hand.
 """
 
 from __future__ import annotations

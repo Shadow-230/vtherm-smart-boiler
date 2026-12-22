@@ -56,7 +56,7 @@ def test_the_provisional_wait_is_three_hours_in_a_week() -> None:
 
 
 def test_a_room_that_never_calls_and_waited_long_enough_is_named() -> None:
-    """The owner's case: a 300 W floor loop against 800 W and 2 devices, 5 h waited in a week;
+    """A small room: a 300 W floor loop against 800 W and 2 devices, 5 h waited in a week;
     named with its wait, its power and its devices as VT counts them."""
     found = judge([FLOOR, SWITCH], BOTH, {"climate.floor": 5 * H, "climate.office": 9 * H})
     assert found == (CannotCallRoom("climate.floor", 5 * H, 300.0, 1),)

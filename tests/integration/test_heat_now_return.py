@@ -12,9 +12,13 @@ from the stored signals (minor version 33)."""
 from __future__ import annotations
 
 import asyncio
+import logging
+from collections.abc import Callable
+from enum import StrEnum
 from typing import Any
 
 import pytest
+from homeassistant.config_entries import ConfigEntryState
 from homeassistant.const import EVENT_STATE_CHANGED
 from homeassistant.core import Event, HomeAssistant, ServiceCall
 from homeassistant.helpers import issue_registry as ir
@@ -27,6 +31,7 @@ from custom_components.vtherm_smart_boiler.const import DOMAIN
 from custom_components.vtherm_smart_boiler.core.heat_now_return import (
     CONFIRM_WAIT_S,
     ISSUE_AFTER_S,
+    Step,
 )
 from custom_components.vtherm_smart_boiler.core.signals import Signal
 from custom_components.vtherm_smart_boiler.heat_now_return import (
@@ -661,6 +666,594 @@ async def test_after_the_stop_nothing_late_writes_or_raises_a_repair(
     assert tank.foreign == []
     assert issue_of(hass, ISSUE, entry.entry_id) is None
     assert stored_pending(hass_storage, entry)["entity_id"] == CONTROL
+
+
+# -- a step the look does not know: nothing is written, nothing changes -------------------------
+
+
+class Other(StrEnum):
+    """A step of some other set of rules: no member of ``Step``."""
+
+    WRITE_LATER = "write_later"
+
+
+class Echo(StrEnum):
+    """Another set of rules whose steps are spelled like the look's ending steps: equal to
+    ``Step.DONE`` and ``Step.LEFT`` as text, but not those members."""
+
+    FINISHED = "done"
+    KEPT = "left"
+
+
+def answering(answer: object, calls: list[tuple[Any, ...]]) -> Callable[..., Any]:
+    """Rules that give ``answer`` whatever they see, and count the looks."""
+
+    def step(*args: Any) -> Any:
+        calls.append(args)
+        return answer
+
+    return step
+
+
+def warnings_of_return(caplog: Any) -> list[str]:
+    return [
+        record.getMessage()
+        for record in caplog.records
+        if record.name == return_module.__name__ and record.levelno == logging.WARNING
+    ]
+
+
+def assert_warned_of(caplog: Any, step: object) -> None:
+    """One warning of the return, naming the user's entity and the step it was given (its
+    ``repr``); the rest of its wording is not pinned."""
+    warned = warnings_of_return(caplog)
+    assert len(warned) == 1
+    assert CONTROL in warned[0]
+    assert repr(step) in warned[0]
+
+
+def assert_held(
+    hass: HomeAssistant,
+    tank: Tank,
+    entry: MockConfigEntry,
+    hass_storage: dict[str, Any],
+    caplog: Any,
+    pending: dict[str, Any],
+) -> None:
+    """Nothing written to the boiler, the record as seeded, what is owed still owed, no repair
+    raised, no error logged."""
+    assert tank.written == []
+    assert tank.foreign == []
+    assert stored_pending(hass_storage, entry) == pending
+    owed = entry.runtime_data.heat_now_return.owed
+    assert owed is not None
+    assert owed.entity_id == CONTROL
+    assert owed.written is bool(pending.get("written", False))
+    assert issue_of(hass, ISSUE, entry.entry_id) is None
+    assert issue_of(hass, REMOVAL_ISSUE, entry.entry_id) is None
+    assert [r for r in caplog.records if r.levelno >= logging.ERROR] == []
+
+
+async def unload_cleanly(
+    hass: HomeAssistant,
+    entry: MockConfigEntry,
+    hass_storage: dict[str, Any],
+    pending: dict[str, Any],
+) -> None:
+    assert await hass.config_entries.async_unload(entry.entry_id)
+    await settle(hass)
+    assert entry.state is ConfigEntryState.NOT_LOADED
+    assert hass_storage[old_key(entry)]["data"]["pending"] == pending
+
+
+# "write", "wait", "name", "done" and "left" equal a ``Step`` member but are not that member: held
+# all the same — a look-alike of an ending step must not end the return.
+UNKNOWN_STEPS = [
+    "other",
+    "",
+    None,
+    7,
+    True,
+    Other.WRITE_LATER,
+    "WRITE",
+    " write",
+    "write",
+    "wait",
+    "name",
+    "done",
+    "left",
+    Echo.FINISHED,
+    Echo.KEPT,
+]
+UNKNOWN_IDS = [
+    "text",
+    "empty",
+    "none",
+    "number",
+    "bool",
+    "other_enum",
+    "upper_case",
+    "padded",
+    "plain_write",
+    "plain_wait",
+    "plain_name",
+    "plain_done",
+    "plain_left",
+    "other_enum_done",
+    "other_enum_left",
+]
+
+
+@pytest.mark.parametrize("answer", UNKNOWN_STEPS, ids=UNKNOWN_IDS)
+async def test_a_step_the_look_does_not_know_writes_nothing_and_changes_nothing(
+    hass: HomeAssistant,
+    tank: Tank,
+    hass_storage: dict[str, Any],
+    caplog: Any,
+    monkeypatch: pytest.MonkeyPatch,
+    answer: object,
+) -> None:
+    """The entity still shows the raised value and the one write is unspent, but the rules answer
+    a step the look does not know: it is no write. Nothing is written, the record is not marked
+    or saved, nothing is raised, what is owed stays owed, and one warning names the entity."""
+    entry = tank_entry(tank)
+    seed(hass_storage, entry, {"pending": RAISED})
+    tank.set_control(61.0)
+    tank.set(CONFIRMED, 61.0)
+    calls: list[tuple[Any, ...]] = []
+    monkeypatch.setattr(return_module.law, "step", answering(answer, calls))
+    await set_up(hass, entry)
+    assert len(calls) == 1  # the rules were asked, and answered
+    assert_held(hass, tank, entry, hass_storage, caplog, RAISED)
+    assert_warned_of(caplog, answer)
+    await unload_cleanly(hass, entry, hass_storage, RAISED)
+
+
+@pytest.mark.parametrize(
+    ("shown", "confirmed", "step", "set_otherwise"),
+    [
+        (55.0, 55.0, Step.DONE, False),  # back already: nothing owed
+        (48.0, 61.0, Step.LEFT, True),  # the user set another value: left as set, and said so
+    ],
+    ids=["done", "left"],
+)
+async def test_the_real_ending_steps_still_end_the_return_with_their_own_message(
+    hass: HomeAssistant,
+    tank: Tank,
+    hass_storage: dict[str, Any],
+    caplog: Any,
+    monkeypatch: pytest.MonkeyPatch,
+    shown: float,
+    confirmed: float,
+    step: Step,
+    set_otherwise: bool,
+) -> None:
+    """The members themselves end the return: nothing written, the store and what is owed go,
+    no repair. Only ``LEFT`` warns, and with its own words (set otherwise), not the hold's."""
+    entry = tank_entry(tank)
+    seed(hass_storage, entry, {"pending": RAISED})
+    tank.set_control(shown)
+    tank.set(CONFIRMED, confirmed)
+    calls: list[tuple[Any, ...]] = []
+    monkeypatch.setattr(return_module.law, "step", answering(step, calls))
+    await set_up(hass, entry)
+    assert len(calls) == 1
+    assert tank.written == []
+    assert tank.foreign == []
+    assert old_key(entry) not in hass_storage
+    assert issue_of(hass, ISSUE, entry.entry_id) is None
+    assert issue_of(hass, REMOVAL_ISSUE, entry.entry_id) is None
+    assert entry.runtime_data.heat_now_return.owed is None
+    assert [r for r in caplog.records if r.levelno >= logging.ERROR] == []
+    warned = warnings_of_return(caplog)
+    if set_otherwise:
+        assert len(warned) == 1
+        assert CONTROL in warned[0]
+        assert "set otherwise" in warned[0]
+    else:
+        assert warned == []
+
+
+@pytest.mark.parametrize("away", ["unavailable", "missing"])
+async def test_a_write_step_with_the_entity_away_writes_nothing_and_does_not_crash(
+    hass: HomeAssistant,
+    freezer: Any,
+    tank: Tank,
+    hass_storage: dict[str, Any],
+    caplog: Any,
+    monkeypatch: pytest.MonkeyPatch,
+    away: str,
+) -> None:
+    """The rules never give a write for an entity that is away; if they did, nothing is written
+    (no crash in the look), a warning names the entity, no repair is raised in the next 5
+    minutes — and once the entity is back, the real rules put the value back once."""
+    entry = tank_entry(tank)
+    seed(hass_storage, entry, {"pending": RAISED})
+    if away == "unavailable":
+        tank.set_control("unavailable")
+    else:
+        hass.states.async_remove(CONTROL)
+    tank.set(CONFIRMED, 61.0)
+    calls: list[tuple[Any, ...]] = []
+    with monkeypatch.context() as patched:
+        patched.setattr(return_module.law, "step", answering(Step.WRITE, calls))
+        await set_up(hass, entry)
+        await advance(hass, freezer, ISSUE_AFTER_S + 30, step=30)
+        assert calls
+        assert calls[0][0] is None  # the rules were shown an entity that is away
+        assert_held(hass, tank, entry, hass_storage, caplog, RAISED)
+        assert_warned_of(caplog, Step.WRITE)
+    # The real rules again: it comes back raised, the one write goes out.
+    tank.set_control(61.0)
+    await settle(hass)
+    assert tank.written == [55.0]
+    assert old_key(entry) not in hass_storage
+    assert issue_of(hass, ISSUE, entry.entry_id) is None
+    assert entry.runtime_data.heat_now_return.owed is None
+
+
+@pytest.mark.parametrize("change", ["entity", "confirmed"])
+@pytest.mark.parametrize(
+    "answer",
+    ["other", None, Other.WRITE_LATER, "done", "left", Echo.FINISHED, Echo.KEPT],
+    ids=[
+        "text",
+        "none",
+        "other_enum",
+        "plain_done",
+        "plain_left",
+        "other_enum_done",
+        "other_enum_left",
+    ],
+)
+async def test_a_step_not_known_does_not_spend_the_one_write(
+    hass: HomeAssistant,
+    tank: Tank,
+    hass_storage: dict[str, Any],
+    caplog: Any,
+    monkeypatch: pytest.MonkeyPatch,
+    answer: object,
+    change: str,
+) -> None:
+    """Mixed up: after a look that held, the real rules come back and a change makes the look
+    run again — the stored value is written back exactly once and the usual end follows. The
+    hold used up nothing."""
+    entry = tank_entry(tank)
+    seed(hass_storage, entry, {"pending": RAISED})
+    tank.set_control(61.0)
+    tank.set(CONFIRMED, 61.0)
+    with monkeypatch.context() as patched:
+        patched.setattr(return_module.law, "step", answering(answer, []))
+        await set_up(hass, entry)
+        assert_held(hass, tank, entry, hass_storage, caplog, RAISED)
+    # The watch stayed: a change looks again, with the rules as they now answer.
+    if change == "entity":
+        tank.set_control(61.2)
+    else:
+        tank.set(CONFIRMED, 60.8)
+    await settle(hass)
+    assert tank.written == [55.0]
+    assert tank.foreign == ["number.set_value"]
+    assert old_key(entry) not in hass_storage  # confirmed back: the store goes
+    assert issue_of(hass, ISSUE, entry.entry_id) is None
+    assert entry.runtime_data.heat_now_return.owed is None
+    # Nothing more follows a later change.
+    tank.set_control(55.2)
+    await settle(hass)
+    assert tank.written == [55.0]
+
+
+async def test_a_wait_then_a_step_not_known_holds_the_write_but_not_the_repair(
+    hass: HomeAssistant,
+    freezer: Any,
+    tank: Tank,
+    hass_storage: dict[str, Any],
+    caplog: Any,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Mixed up: the entity is away (the real rules wait, the repair's 5 minutes start), then it
+    is back and raised, but the rules answer a step not known. Nothing is written, the record
+    stays; the timer the wait set is not cancelled by the hold — when it comes due the repair
+    naming the value is raised, still with nothing written. Then, with the real rules back and a
+    change, the one write goes out once and the usual end follows."""
+    entry = tank_entry(tank)
+    seed(hass_storage, entry, {"pending": RAISED})
+    tank.set_control("unavailable")
+    tank.set(CONFIRMED, 61.0)
+    await set_up(hass, entry)  # the real rules: wait
+    assert issue_of(hass, ISSUE, entry.entry_id) is None
+    calls: list[tuple[Any, ...]] = []
+    with monkeypatch.context() as patched:
+        patched.setattr(return_module.law, "step", answering("other", calls))
+        tank.set_control(61.0)  # back, still raised
+        await settle(hass)
+        assert len(calls) == 1
+        assert_held(hass, tank, entry, hass_storage, caplog, RAISED)
+        assert_warned_of(caplog, "other")
+        await advance(hass, freezer, ISSUE_AFTER_S + 30, step=30)
+        found = issue_of(hass, ISSUE, entry.entry_id)
+        assert found is not None
+        assert found.translation_placeholders is not None
+        assert found.translation_placeholders["value"] == "55 °C"
+        assert tank.written == []
+        assert tank.foreign == []
+        assert stored_pending(hass_storage, entry) == RAISED
+        owed = entry.runtime_data.heat_now_return.owed
+        assert owed is not None
+        assert owed.written is False
+    tank.set_control(61.2)  # the real rules again, a change: the one write
+    await settle(hass)
+    assert tank.written == [55.0]
+    assert issue_of(hass, ISSUE, entry.entry_id) is None
+    assert old_key(entry) not in hass_storage
+    assert entry.runtime_data.heat_now_return.owed is None
+
+
+@pytest.mark.parametrize(
+    "record",
+    [{"written": True}, {"tries": 3}, {"written": True, "tries": 3}],
+    ids=["write_spent", "old_tries_spent", "both_spent"],
+)
+@pytest.mark.parametrize(
+    "answer",
+    ["other", None, "done", "left", Echo.FINISHED, Echo.KEPT],
+    ids=["text", "none", "plain_done", "plain_left", "other_enum_done", "other_enum_left"],
+)
+async def test_a_step_not_known_with_the_write_spent_still_writes_nothing(
+    hass: HomeAssistant,
+    tank: Tank,
+    hass_storage: dict[str, Any],
+    caplog: Any,
+    monkeypatch: pytest.MonkeyPatch,
+    answer: object,
+    record: dict[str, Any],
+) -> None:
+    """The real rules would name the value in a repair here; an unknown step does neither that
+    nor a write — the record is left exactly as it was."""
+    pending = {**RAISED, **record}
+    entry = tank_entry(tank)
+    seed(hass_storage, entry, {"pending": pending})
+    tank.set_control(61.0)
+    tank.set(CONFIRMED, 61.0)
+    monkeypatch.setattr(return_module.law, "step", answering(answer, []))
+    await set_up(hass, entry)
+    assert_held(hass, tank, entry, hass_storage, caplog, pending)
+    assert_warned_of(caplog, answer)
+    await unload_cleanly(hass, entry, hass_storage, pending)
+
+
+async def test_repeated_steps_not_known_grow_no_state(
+    hass: HomeAssistant,
+    freezer: Any,
+    tank: Tank,
+    hass_storage: dict[str, Any],
+    caplog: Any,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Look after look, each change the watch sees: still nothing written, no repair, the record
+    as seeded; every look went through the rules (the watch stays) and warned."""
+    entry = tank_entry(tank)
+    seed(hass_storage, entry, {"pending": RAISED})
+    tank.set_control(61.0)
+    tank.set(CONFIRMED, 61.0)
+    calls: list[tuple[Any, ...]] = []
+    monkeypatch.setattr(return_module.law, "step", answering("other", calls))
+    await set_up(hass, entry)
+    looks = len(calls)
+    assert looks == 1
+    for value in (61.2, 60.8, 61.0, 61.3):
+        tank.set_control(value)
+        await settle(hass)
+        tank.set(CONFIRMED, value)
+        await settle(hass)
+    await advance(hass, freezer, ISSUE_AFTER_S + 30, step=30)
+    assert_held(hass, tank, entry, hass_storage, caplog, RAISED)
+    assert len(calls) > looks  # every change was looked at: the watch stayed
+    warned = warnings_of_return(caplog)
+    assert len(warned) == len(calls)
+    assert all(CONTROL in message and repr("other") in message for message in warned)
+
+
+# -- the removal: a step the removal does not know still names the value ---------------------------
+
+
+async def removed_with(
+    hass: HomeAssistant,
+    tank: Tank,
+    hass_storage: dict[str, Any],
+    monkeypatch: pytest.MonkeyPatch,
+    answer: object,
+    calls: list[tuple[Any, ...]],
+    *,
+    record: dict[str, Any] | None = None,
+    away: str | None = None,
+) -> MockConfigEntry:
+    """Run the entry with the entity away (the real rules wait and write nothing), unload it,
+    bring the entity back raised (or keep it ``away``), and remove the entry while the rules give
+    ``answer`` whatever they see."""
+    entry = tank_entry(tank)
+    seed(hass_storage, entry, {"pending": {**RAISED, **(record or {})}})
+    tank.set_control("unavailable")
+    await set_up(hass, entry)
+    assert await hass.config_entries.async_unload(entry.entry_id)
+    if away == "missing":
+        hass.states.async_remove(CONTROL)
+    elif away is None:
+        tank.set_control(61.0)
+    tank.set(CONFIRMED, 61.0)
+    with monkeypatch.context() as patched:
+        patched.setattr(return_module.law, "step", answering(answer, calls))
+        await hass.config_entries.async_remove(entry.entry_id)
+        await hass.async_block_till_done()
+    return entry
+
+
+def assert_removal_named(
+    hass: HomeAssistant,
+    tank: Tank,
+    entry: MockConfigEntry,
+    hass_storage: dict[str, Any],
+    caplog: Any,
+    *,
+    named_by: str = "dhw setpoint",
+) -> None:
+    """Nothing written, the removal's issue names the value, the entry's own issue and the old
+    store are gone, the entry is removed, no error was logged. The entity is named by its
+    state's name, and by its entity ID where it has no state (``named_by``)."""
+    assert tank.written == []
+    assert tank.foreign == []
+    left = issue_of(hass, REMOVAL_ISSUE, entry.entry_id)
+    assert left is not None
+    assert left.translation_placeholders == {"entity": named_by, "value": "55 °C"}
+    assert issue_of(hass, ISSUE, entry.entry_id) is None
+    assert old_key(entry) not in hass_storage
+    assert hass.config_entries.async_get_entry(entry.entry_id) is None
+    assert [r for r in caplog.records if r.levelno >= logging.ERROR] == []
+
+
+@pytest.mark.parametrize("answer", UNKNOWN_STEPS, ids=UNKNOWN_IDS)
+async def test_a_removal_with_a_step_not_known_writes_nothing_and_names_the_value(
+    hass: HomeAssistant,
+    tank: Tank,
+    hass_storage: dict[str, Any],
+    caplog: Any,
+    monkeypatch: pytest.MonkeyPatch,
+    answer: object,
+) -> None:
+    """The entity still shows the raised value and the one write is unspent, but the rules answer
+    a step not known — also a plain look-alike of any of the five. Nothing is written; the
+    setpoint is not left raised with no word: the issue names the value to set by hand, and one
+    warning names the entity and the step."""
+    calls: list[tuple[Any, ...]] = []
+    entry = await removed_with(hass, tank, hass_storage, monkeypatch, answer, calls)
+    assert len(calls) == 1
+    assert_removal_named(hass, tank, entry, hass_storage, caplog)
+    assert_warned_of(caplog, answer)
+
+
+@pytest.mark.parametrize("away", ["unavailable", "missing"])
+async def test_a_removal_with_a_write_step_and_the_entity_away_writes_nothing_and_names_it(
+    hass: HomeAssistant,
+    tank: Tank,
+    hass_storage: dict[str, Any],
+    caplog: Any,
+    monkeypatch: pytest.MonkeyPatch,
+    away: str,
+) -> None:
+    """The rules never give a write for an entity that is away; if they did, nothing can be
+    written (no crash) and the value is named."""
+    calls: list[tuple[Any, ...]] = []
+    entry = await removed_with(hass, tank, hass_storage, monkeypatch, Step.WRITE, calls, away=away)
+    assert len(calls) == 1
+    assert calls[0][0] is None  # the rules were shown an entity that is away
+    # An entity with a state is named by it; one that is not there has no name, only its ID.
+    named_by = CONTROL if away == "missing" else "dhw setpoint"
+    assert_removal_named(hass, tank, entry, hass_storage, caplog, named_by=named_by)
+    assert_warned_of(caplog, Step.WRITE)
+
+
+@pytest.mark.parametrize(
+    "record",
+    [{"written": True}, {"tries": 3}, {"written": True, "tries": 3}],
+    ids=["write_spent", "old_tries_spent", "both_spent"],
+)
+@pytest.mark.parametrize(
+    "answer",
+    ["other", None, "done", "left", Echo.FINISHED, Echo.KEPT, Other.WRITE_LATER],
+    ids=[
+        "text",
+        "none",
+        "plain_done",
+        "plain_left",
+        "other_enum_done",
+        "other_enum_left",
+        "other_enum",
+    ],
+)
+async def test_a_removal_with_a_step_not_known_and_the_write_spent_names_the_value(
+    hass: HomeAssistant,
+    tank: Tank,
+    hass_storage: dict[str, Any],
+    caplog: Any,
+    monkeypatch: pytest.MonkeyPatch,
+    answer: object,
+    record: dict[str, Any],
+) -> None:
+    calls: list[tuple[Any, ...]] = []
+    entry = await removed_with(hass, tank, hass_storage, monkeypatch, answer, calls, record=record)
+    assert len(calls) == 1
+    assert_removal_named(hass, tank, entry, hass_storage, caplog)
+    assert_warned_of(caplog, answer)
+
+
+@pytest.mark.parametrize(
+    ("step", "written", "named"),
+    [
+        (Step.DONE, [], False),
+        (Step.LEFT, [], False),
+        (Step.WRITE, [55.0], False),
+        (Step.WAIT, [], True),
+        (Step.NAME, [], True),
+    ],
+    ids=["done", "left", "write", "wait", "name"],
+)
+async def test_a_removal_with_the_real_steps_is_as_it_was(
+    hass: HomeAssistant,
+    tank: Tank,
+    hass_storage: dict[str, Any],
+    caplog: Any,
+    monkeypatch: pytest.MonkeyPatch,
+    step: Step,
+    written: list[float],
+    named: bool,
+) -> None:
+    """The members themselves: DONE and LEFT end it with no write and no issue; WRITE puts the
+    value back once, no issue where it goes through; WAIT and NAME name the value."""
+    calls: list[tuple[Any, ...]] = []
+    entry = await removed_with(hass, tank, hass_storage, monkeypatch, step, calls)
+    assert len(calls) == 1
+    assert tank.written == written
+    assert tank.foreign == (["number.set_value"] if written else [])
+    left = issue_of(hass, REMOVAL_ISSUE, entry.entry_id)
+    assert (left is not None) is named
+    if left is not None:
+        assert left.translation_placeholders == {"entity": "dhw setpoint", "value": "55 °C"}
+    assert issue_of(hass, ISSUE, entry.entry_id) is None
+    assert old_key(entry) not in hass_storage
+    assert hass.config_entries.async_get_entry(entry.entry_id) is None
+    assert [r for r in caplog.records if r.levelno >= logging.ERROR] == []
+    # The members are no step "not known": no warning of the "not known" kind, and none for a
+    # write that went through.
+    assert warnings_of_return(caplog) == []
+
+
+async def test_a_removal_with_a_write_that_fails_names_the_value(
+    hass: HomeAssistant,
+    tank: Tank,
+    hass_storage: dict[str, Any],
+    caplog: Any,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """``Step.WRITE`` with the entity there: the one write is tried; where it fails the issue
+    names the value."""
+    tank.fail = True
+    calls: list[tuple[Any, ...]] = []
+    entry = await removed_with(hass, tank, hass_storage, monkeypatch, Step.WRITE, calls)
+    assert len(calls) == 1
+    assert tank.written == [55.0]
+    assert tank.foreign == ["number.set_value"]  # tried once, through the entity's own action
+    left = issue_of(hass, REMOVAL_ISSUE, entry.entry_id)
+    assert left is not None
+    assert left.translation_placeholders == {"entity": "dhw setpoint", "value": "55 °C"}
+    assert issue_of(hass, ISSUE, entry.entry_id) is None
+    assert old_key(entry) not in hass_storage
+    assert hass.config_entries.async_get_entry(entry.entry_id) is None
+    assert [r for r in caplog.records if r.levelno >= logging.ERROR] == []
+    # The failed write is told once, as a failed write: the step was known, so it is not the
+    # warning of a step not known (which names the step it was given).
+    warned = warnings_of_return(caplog)
+    assert len(warned) == 1
+    assert repr(Step.WRITE) not in warned[0]
 
 
 # -- minor version 33 ---------------------------------------------------------------------------

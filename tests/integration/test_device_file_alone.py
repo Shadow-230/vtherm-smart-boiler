@@ -1,4 +1,4 @@
-"""T10 of the device templates (``docs/en/development/plans/plan-device-templates-2.md``): a new
+"""T10 of the device templates (``docs/en/development/plans/plan-t-device-templates-2.md``): a new
 device is a file and its translated name, with no Python change.
 
 The proof is a device file that ships nowhere. Each test writes it, beside the shipped files, into a

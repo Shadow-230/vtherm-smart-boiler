@@ -179,7 +179,7 @@ says so.
   - where the setpoint entity still shows the raised value, the stored one is written back once
     and checked against the confirmed setpoint;
   - if that fails, a repair names the value to set by hand.
-- **I22.5 ✅ Negative tests** at every boundary the change touches (`plan-0.2-i19.md`):
+- **I22.5 ✅ Negative tests** at every boundary the change touches (`plan-i19-wrong-input.md`):
   - the action with arguments, or called by a non-administrator;
   - a press with the hot-water signal unavailable, stale or stuck on;
   - a second press while a request is on;

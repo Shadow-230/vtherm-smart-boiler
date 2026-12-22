@@ -1,4 +1,4 @@
-"""The plugin in the VTherm Dashboard (``docs/en/development/plans/plan-vtherm-dashboard.md``,
+"""The plugin in the VTherm Dashboard (``docs/en/development/plans/plan-vd-vtherm-dashboard.md``,
 VD1): the dashboard VT's configuration and supervision moved to (VT 11.0.0) shows the plugin's
 own widgets and pages, for those who use it. The dashboard is never required — it is only an
 after-dependency, set up first where it is installed — and nothing here reaches heating: the

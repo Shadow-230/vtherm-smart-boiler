@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-// The dashboard's module as it loads (docs/en/development/plans/plan-vtherm-dashboard.md, VD2):
+// The dashboard's module as it loads (docs/en/development/plans/plan-vd-vtherm-dashboard.md, VD2):
 // the page's module by the cards' own address, once, before the registration.
 import { DashboardNotFoundError } from "@vtherm/dashboard-sdk";
 import { createFakeHost } from "@vtherm/dashboard-sdk/testing";

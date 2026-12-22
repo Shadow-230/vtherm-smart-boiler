@@ -208,6 +208,39 @@ describe("a mixing valve in words", () => {
     expect(needsAttention(null)).toBe(false);
   });
 
+  it("says a controller that takes no low enough value in its own words, never 'closed', whatever the safety asks", () => {
+    // W41: its lowest is above the circuit's highest, so the plugin cannot close the valve through
+    // it: a safety cause does not change what is said.
+    for (const safety of ["too_hot", "sensor_lost", null] as const) {
+      expect(stateWords(now({ state: "no_value", safety }), en)).toBe(
+        "the controller takes no value up to the circuit's highest temperature",
+      );
+      expect(stateWords(now({ state: "no_value", safety }), pl)).toBe(
+        "sterownik nie przyjmuje żadnej wartości do najwyższej temperatury obiegu",
+      );
+      for (const t of [en, pl]) expect(stateWords(now({ state: "no_value", safety }), t)).not.toMatch(/closed|zamknięty/);
+    }
+  });
+
+  it("says a valve that does not close first, whatever else the drive says", () => {
+    for (const state of ["no_value", "safety", "regulating"] as const) {
+      expect(stateWords(now({ notClosing: true, state, safety: "too_hot" }), en)).toMatch(/^the valve does not close/);
+      expect(stateWords(now({ notClosing: true, state, safety: "too_hot" }), pl)).toMatch(/^zawór się nie zamyka/);
+    }
+  });
+
+  it("still asks for attention where the controller takes no value and a safety asks to close", () => {
+    expect(needsAttention(now({ state: "no_value", safety: "too_hot" }))).toBe(true);
+    expect(needsAttention(now({ state: "no_value", safety: "sensor_lost" }))).toBe(true);
+    // Its words go in the warning, not among the parts, and are not "closed".
+    const detail = mixingDetail(null, now({ state: "no_value", safety: "too_hot", mixed: 49 }), "en", en);
+    expect(detail.warning).toBe("the controller takes no value up to the circuit's highest temperature");
+    expect(detail.parts).not.toContain(detail.warning);
+    expect(detail.warning).not.toMatch(/closed/);
+    const lost = mixingDetail(null, now({ state: "no_value", safety: "sensor_lost", mixed: null }), "pl", pl);
+    expect(lost.warning).toBe("sterownik nie przyjmuje żadnej wartości do najwyższej temperatury obiegu");
+  });
+
   it("says A's command as the setpoint sent and B's as the valve's position", () => {
     expect(commandWords(now(), "en", en)).toBe("setpoint sent 32.5 °C");
     expect(commandWords(now({ drive: "position", command: 40 }), "en", en)).toBe("valve open 40 %");

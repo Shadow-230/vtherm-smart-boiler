@@ -504,7 +504,7 @@
                 "required": false,
                 "optional": true,
                 "label": "Pompa pracuje",
-                "helper": "Włączone, gdy pracuje pompa c.o. (wiele kotłów go nie podaje). Włącza ostrzeżenie o małym przepływie. Bez sygnału woda jest rysowana w ruchu, gdy palnik pali, jeśli strona wie, co grzeje; z sygnałem także po paleniu, a przy wyłączonej pompie wcale."
+                "helper": "Włączone, gdy pracuje pompa c.o. (wiele kotłów tego nie podaje). Włącza ostrzeżenie o małym przepływie. Bez sygnału woda jest rysowana tylko, gdy palnik pali: do obiegów z otwartym pokojem lub na c.w.u.; z sygnałem także po paleniu."
               },
               {
                 "selector": {

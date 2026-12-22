@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Put the VTherm Dashboard's released frontend into .tools/vtherm_dashboard/<version>/, to render
-# the plugin in the real dashboard locally (docs/en/development/plans/plan-dashboard-ui.md, U6; the
+# the plugin in the real dashboard locally (docs/en/development/plans/plan-u-dashboard-ui.md, U6; the
 # owner's consent of 2026-12-07, decision 4): its release asset `vtherm_dashboard.zip` (Apache-2.0)
 # from GitHub, checked against the SHA-256 written here — the one published with the release — so a
 # changed download is refused, then unpacked into an empty folder. Only the browser tests run its
@@ -10,8 +10,8 @@
 # Usage: scripts/env.sh scripts/bootstrap_dashboard.sh
 set -euo pipefail
 
-VERSION="0.3.1"
-SHA256="a7d8e7997a518e33acab4f50c232218632cab6cfae2f8f07dcbff58819e108f2"
+VERSION="0.5.2"
+SHA256="6c9de9504a8988089bd1d9622895b59cd3f8c97b58bf48b42913622151f5f7ea"
 URL="https://github.com/bontiv/vtherm_dashboard/releases/download/v$VERSION/vtherm_dashboard.zip"
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"

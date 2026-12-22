@@ -1,4 +1,4 @@
-"""W33 (``docs/en/development/plans/plan-0.2.6-w33.md``, R1, W33-D2, W33-D11): the outdoor
+"""W33 (``docs/en/development/plans/plan-w33-outdoor-cutoff.md``, R1, W33-D2, W33-D11): the outdoor
 cut-off's settings — three fields in "Control mode", at both levels, hidden in monitoring only.
 
 The switch is on by default with 20 °C and a band of 1 K; the temperature and the band are

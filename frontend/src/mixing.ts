@@ -1,4 +1,4 @@
-// A circuit behind a mixing valve the plugin runs (docs/en/development/plans/plan-0.2-i28.md,
+// A circuit behind a mixing valve the plugin runs (docs/en/development/plans/plan-i28-mixing-control.md,
 // I28.5), as the page shows it: what its settings say — its water fixed or on a curve of its own,
 // its maximum, how the valve is driven — from the installation, and what its drive does now from
 // Control state's `mixing_circuits`. The plugin decides everything; this reads and checks what
@@ -154,9 +154,11 @@ export function colourOf(index: number): number {
 type Words = (key: string, values?: Record<string, string>) => string;
 
 /** A mixing circuit's drive in words: its state; a safety close and its cause, plainly; a valve
- * that does not close. `null` where nothing is known. */
+ * that does not close. A controller that takes no value low enough closes nothing, whatever the
+ * safety asks: that is said, never "closed". `null` where nothing is known. */
 export function stateWords(now: MixingNow, t: Words): string | null {
   if (now.notClosing) return t("mixing.not_closing");
+  if (now.state === "no_value") return t("mixing.state_no_value");
   if (now.state === "safety" || now.safety) {
     return now.safety ? t(`mixing.safety_${now.safety}`) : t("mixing.state_safety");
   }

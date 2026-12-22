@@ -1,5 +1,5 @@
 // What the dashboard's module does as it loads (docs/en/development/plans/
-// plan-vtherm-dashboard.md, VD2): the page's module first — the plugin's elements are defined
+// plan-vd-vtherm-dashboard.md, VD2): the page's module first — the plugin's elements are defined
 // there —, then the definition registered, while the module is still loading, as the dashboard
 // requires. The page's module is imported by the address the cards load it from on every page of
 // Home Assistant (`panel.py`), so the browser runs it once; the plugin gives its version in the

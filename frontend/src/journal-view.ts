@@ -1,13 +1,13 @@
-// The Journal tab (docs/en/development/plans/plan-0.2-i10.md, I10.6): what the plugin decided and
+// The Journal tab (docs/en/development/plans/plan-i10-boiler-page.md, I10.6): what the plugin decided and
 // why, from its own journal (vtherm_smart_boiler/journal). The lanes show when control held the
 // boiler, the heat call, the water written, the alarms and the settings saved, over the range
 // picked at its top — the picker of the Overview and the Burner tab, with 14 days besides, as only
-// the journal keeps that much (plan-dashboard-ui.md, the owner's decision 1) —; a drag across them
+// the journal keeps that much (plan-u-dashboard-ui.md, the owner's decision 1) —; a drag across them
 // zooms in. The list below tells each entry with its reasons,
 // filtered by group. The reasons and names are the plugin's own texts. I16.2: an event the plugin
 // kept its evidence for unfolds, on a tap or a key, into a compact table of it, with "Show on the
 // chart" where its moment lies within the overview's last 24 h; I16.4: frequent starts with a
-// table of their starts too. I22 (plan-0.2-i22.md): "Heat hot water now" asked and how its
+// table of their starts too. I22 (plan-i22-heat-now.md): "Heat hot water now" asked and how its
 // request ended, on the heat call's lane; a restart of the boiler's interface on control's; a
 // settings save says each field it changed, before → after, a withheld value only "changed".
 import { LitElement, css, html, nothing, svg, type TemplateResult } from "lit";
@@ -98,7 +98,7 @@ export class SmartBoilerJournal extends LitElement {
   declare optionTexts: Localize | null;
   private optionTextsFor = "";
   /** Whether the overview's chart is at hand for "Show on the chart": on the page; not in the
-   * VTherm Dashboard, whose pages only the dashboard switches (plan-vtherm-dashboard.md, VD4). */
+   * VTherm Dashboard, whose pages only the dashboard switches (plan-vd-vtherm-dashboard.md, VD4). */
   declare chart: boolean;
   declare answer: JournalAnswer | null;
   declare error: string;

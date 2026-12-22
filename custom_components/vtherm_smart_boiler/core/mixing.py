@@ -16,9 +16,19 @@ boiler's water is capped at the circuit's maximum until the mixed water is back 
 (Wolf locks the boiler when its mixer does not close). The mixed water's sensor lost (unknown,
 unavailable, not a number, outside its plausible range or past its age limit) closes the valve at
 once. Each raises an alarm. None of it replaces the floor's own safety limiter, which control
-requires to be confirmed (EN 1264-4 §4.2.2.5.1). The hand-back: A puts back the target found before
-control, never above the circuit's maximum; B leaves the valve closed — the floor without heat
-rather than too hot. Pure logic: the entities' readings come in as values, in °C.
+requires to be confirmed (EN 1264-4 §4.2.2.5.1).
+
+Where the close cannot be made (W41), the boiler's water is held at the circuit's maximum without
+a hot reading's wait (``WaterHold``). A: a controller whose lowest is above the maximum cannot be
+told to close (``cannot_close``) — held at once when the water is too hot, or its sensor is lost
+while the controller shows a target above the maximum or has never shown one; a hold too hot water
+began goes on through a lost sensor, whatever the target. Its lowest is still written where it
+shows a higher target, never where it shows a lower one or none, so a "close" never opens the
+valve. B: a close that has not gone out for ``STUCK_S`` while the sensor is lost.
+
+The hand-back: A puts back the target found before control, never above the circuit's maximum and
+inside the controller's range; B leaves the valve closed — the floor without heat rather than too
+hot. Pure logic: the entities' readings come in as values, in °C.
 """
 
 from __future__ import annotations
@@ -85,6 +95,9 @@ VALVE_OPEN = 100.0
 # A loop step counts a minute at most: a wall clock jumping forward is no hour of integral.
 VALVE_MAX_DT_S = 60.0
 _EPSILON = 1e-9
+# What the options form takes for a circuit's maximum, °C (``config.CIRCUIT_BOUNDS["max_flow"]``
+# reads it here). W42: a stored maximum outside it is not trusted to cap what a notice names.
+CIRCUIT_MAXIMUM_BOUNDS_C: tuple[float, float] = (20.0, 90.0)
 
 
 class DriveState(StrEnum):
@@ -254,15 +267,42 @@ def _on_step(value: float, limits: EntityLimits, highest: float) -> float | None
     return round(base + n * step, 6)
 
 
+_UNKNOWN_LIMITS = EntityLimits()
+
+
+def _mixed_up(limits: EntityLimits) -> bool:
+    """A lowest above the highest: such a range tells nothing to rely on."""
+    return limits.low is not None and limits.high is not None and limits.low > limits.high
+
+
+def cannot_close(limits: EntityLimits, maximum: float) -> bool:
+    """W41: the controller cannot be told to close the valve — its lowest is known and above the
+    circuit's maximum. An unknown lowest does not count, nor one above the entity's own highest:
+    there ``Safety.stuck`` protects after its wait, as for any valve."""
+    low = usable(limits.low)
+    return low is not None and low > maximum + _EPSILON and not _mixed_up(limits)
+
+
 def target_wanted(
-    target: float, maximum: float, limits: EntityLimits, *, closed: bool
+    target: float,
+    maximum: float,
+    limits: EntityLimits,
+    *,
+    closed: bool,
+    shown: float | None = None,
 ) -> float | None:
     """The value A writes: while closed, the entity's lowest (``CLOSED_TARGET_C`` where it tells
     none); else ``target`` within the circuit's maximum and the entity's limits, on its step.
-    Never above the maximum: ``None`` where the entity takes no value at or below it."""
+    Never above the maximum: ``None`` where the entity takes no value at or below it — but for a
+    close the controller cannot make (``cannot_close``): its lowest, only where the target it
+    shows (``shown``) is above that, so a close never opens the valve."""
     highest = maximum if limits.high is None else min(maximum, limits.high)
     if closed:
-        value = CLOSED_TARGET_C if limits.low is None else limits.low
+        low = usable(limits.low)
+        if low is not None and cannot_close(limits, maximum):
+            now_shown = usable(shown)
+            return low if now_shown is not None and now_shown > low + _EPSILON else None
+        value = CLOSED_TARGET_C if low is None else low
         return value if value <= maximum + _EPSILON else None
     if limits.low is not None and limits.low > highest + _EPSILON:
         return None
@@ -286,8 +326,9 @@ def drive_target(
     ``found`` (its target before control) for the hand-back. Then, at most once every
     ``TARGET_INTERVAL_S``, a change of at least ``TARGET_STEP_K`` — or the entity's ``step`` where
     larger —, the entity's own value (``read_back``) that far from the one written, or the held
-    target again once ``TARGET_REFRESH_S`` has passed; ``urgent`` (a safety close, a maximum
-    lowered below the value written) goes out at once."""
+    target again once ``TARGET_REFRESH_S`` has passed. ``urgent`` (a safety close, a maximum
+    lowered below the value written) goes out at once where it is below the value written, or
+    below the one the entity shows; the value already written, not shown yet, waits as any."""
     if wanted is None:
         return drive, None
     if not drive.holding:
@@ -296,8 +337,10 @@ def drive_target(
     least = max(TARGET_STEP_K, step or 0.0) - _EPSILON
     changed = written is None or abs(wanted - written) >= least
     drifted = written is not None and read_back is not None and abs(read_back - written) >= least
-    if urgent and written is not None and wanted < written - _EPSILON:
-        return replace(drive, written=wanted, written_at=now), wanted
+    if urgent and written is not None:
+        below_shown = read_back is not None and wanted < read_back - _EPSILON
+        if wanted < written - _EPSILON or (below_shown and wanted > written + _EPSILON):
+            return replace(drive, written=wanted, written_at=now), wanted
     at = drive.written_at
     due = at is None or at > now or now - at >= TARGET_INTERVAL_S
     stale = at is None or at > now or now - at >= TARGET_REFRESH_S
@@ -308,13 +351,119 @@ def drive_target(
     return drive, None
 
 
-def hand_back_target(drive: TargetDrive, maximum: float) -> tuple[TargetDrive, float | None]:
+def hand_back_target(
+    drive: TargetDrive,
+    maximum: float,
+    limits: EntityLimits = _UNKNOWN_LIMITS,
+    *,
+    shown: float | None = None,
+) -> tuple[TargetDrive, float | None]:
     """A's hand-back: the target found before control put back, never above the circuit's
-    ``maximum``; nothing where control never held the entity, or found nothing there."""
+    ``maximum`` and moved into the entity's range (W41), which would refuse it otherwise; nothing
+    where control never held the entity, or found nothing there. A controller that takes nothing
+    at or below the maximum (``cannot_close``) gets its lowest where it shows a higher target
+    (``shown``), else nothing. The drive lets go in every case."""
     if not drive.holding:
         return drive, None
     found = drive.found
-    return TargetDrive(), None if found is None else min(found, maximum)
+    if found is None:
+        return TargetDrive(), None
+    if cannot_close(limits, maximum):
+        return TargetDrive(), target_wanted(found, maximum, limits, closed=True, shown=shown)
+    value = min(found, maximum)
+    if not _mixed_up(limits):
+        if limits.high is not None:
+            value = min(value, limits.high)
+        if limits.low is not None:
+            value = max(value, limits.low)
+    return TargetDrive(), value
+
+
+def _finite(value: object) -> float | None:
+    """A finite number, else ``None``: a boolean, text, NaN or an infinity is none."""
+    if isinstance(value, bool) or not isinstance(value, int | float):
+        return None
+    number = float(value)
+    return number if math.isfinite(number) else None
+
+
+def told_temperature(
+    found: object,
+    maximum: object,
+    bounds: tuple[float, float] = CIRCUIT_MAXIMUM_BOUNDS_C,
+) -> float | None:
+    """W42: the temperature a notice may tell the user to set a controller left held to: the
+    target found before control (``found``), never above the circuit's maximum stored with it
+    (``maximum``). Not known (``None``) where either is no finite number, or the maximum lies
+    outside what the form takes for one (``bounds``, °C): a notice never names a temperature
+    that may be above the floor's limit."""
+    before = _finite(found)
+    highest = _finite(maximum)
+    if before is None or highest is None:
+        return None
+    low, high = bounds
+    if not low <= highest <= high:
+        return None
+    return min(before, highest)
+
+
+# --- W41: the boiler's water held where the valve cannot be closed -----------------------------
+
+
+@dataclass(frozen=True, slots=True)
+class WaterHold:
+    """W41: whether the boiler's water is held at the circuit's maximum because its valve could
+    not be closed, beside ``Safety.stuck``. ``hot``: too hot water was among its reasons.
+    ``shown``: A, the last target the controller showed, °C. ``unsent_since``: B, since when a
+    safety close has not gone out."""
+
+    held: bool = False
+    hot: bool = False
+    shown: float | None = None
+    unsent_since: float | None = None
+
+
+def follow_target_hold(
+    hold: WaterHold,
+    safety: Safety,
+    *,
+    mixed: float | None,
+    shown: float | None,
+    maximum: float,
+    blocked: bool,
+) -> WaterHold:
+    """A's hold after this step. ``blocked``: the controller cannot close now (``cannot_close``);
+    ``shown``: the target it shows, ``None`` where it shows none now — the last one counts then.
+    It starts at once where the controller cannot close and the water is too hot (the safety has
+    tripped), or the sensor is lost while the target is above the maximum or was never shown.
+    A lost sensor with a target at or below the maximum starts nothing and ends a hold a lost
+    sensor began: the controller goes on with its own loop. After too hot water it ends none, and
+    starts one where the safety is still tripped: the water ran too hot with that target, so the
+    controller was not regulating. With a reading, a hold goes on while the water is above the
+    maximum — after too hot water also until the target is at or below it."""
+    shown_now = usable(shown)
+    last = hold.shown if shown_now is None else shown_now
+    above = last is None or last > maximum + _EPSILON
+    reading = usable(mixed)
+    hot = safety.tripped or (hold.held and hold.hot)
+    if reading is None:
+        held = (hold.held or blocked) and (hot or above)
+    elif hold.held:
+        held = reading > maximum or (hot and above)
+    else:
+        held = blocked and safety.tripped
+    return WaterHold(held, held and hot, last)
+
+
+def follow_valve_hold(hold: WaterHold, safety: Safety, *, unsent: bool, now: float) -> WaterHold:
+    """B's hold after this step. ``unsent``: a safety close was tried and has not gone out. Held
+    once that has lasted ``STUCK_S`` while the sensor is lost — with a reading ``Safety.stuck``
+    protects —, until the close goes out or the sensor is back."""
+    if not unsent:
+        return WaterHold()
+    since = _since(hold.unsent_since, now)
+    held = safety.lost and (hold.held or now - since >= STUCK_S)
+    return WaterHold(held, unsent_since=since)
 
 
 # --- B: a valve that takes a position ----------------------------------------------------------

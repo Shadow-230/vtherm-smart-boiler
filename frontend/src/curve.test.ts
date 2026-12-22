@@ -49,7 +49,7 @@ describe("the chart", () => {
     expect(chartFor(none)).toMatchObject({ waterFrom: 15, waterTo: 75 });
   });
 
-  // W30 (plan-0.2.5-w30.md): the usual axes — colder on the left, warmer on the right, the water
+  // W30 (plan-w30-curve-axes.md): the usual axes — colder on the left, warmer on the right, the water
   // up, so the curve falls to the right (the owner, 2026-12-15).
   it("places points colder to the left and warmer to the right, the water up: the curve falls to the right", () => {
     const chart = { outdoorFrom: -20, outdoorTo: 20, waterFrom: 15, waterTo: 75 };

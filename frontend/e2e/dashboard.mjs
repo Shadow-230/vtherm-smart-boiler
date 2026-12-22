@@ -1,5 +1,5 @@
-// T2 — the plugin in the real VTherm Dashboard 0.3.1 (docs/en/development/plans/
-// plan-dashboard-ui.md, U6 and "The automated tests"): the dashboard's own frontend, from its
+// T2 — the plugin in the real VTherm Dashboard 0.5.2 (docs/en/development/plans/
+// plan-u-dashboard-ui.md, U6 and "The automated tests"): the dashboard's own frontend, from its
 // release unpacked by scripts/bootstrap_dashboard.sh, on the page's sample with a fake Home
 // Assistant (harness/dashboard-host.js). Each view at 1280 and 390 px: no contribution the
 // dashboard "could not show", no error in the page, no command left unanswered, the layout checks
@@ -14,6 +14,12 @@
 // Overview's widget "Last 24 h" — with and without the tank's entities — and the plugin's own
 // Overview page. Then Boiler now on the dashboard's Overview in each case of W31 (now.mjs): its
 // drawing's, status's and circuits' words.
+//
+// W38 (docs/en/development/plans/plan-w38-dashboard-modulation.md, "Browser tests"): the widget
+// "Last 24 h" with the burner's modulation at its bottom where a modulation signal is picked, and
+// as before where none is (`?nomod=1`), each light and dark (`?dark=1`), at the usual widths and at
+// 360 px in Polish (`DAY_WIDTHS`); and the order of the Overview's parts on the dashboard's own tab
+// kept — the range picker, the modulation, the timeline.
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { checkLayout, fit, localeQuery, open, report, screenshot, WIDTHS } from "./browser.mjs";
@@ -24,7 +30,7 @@ import {
   SCHEMATIC_WIDGET_DRAWING_MAX_PX,
   SCHEMATIC_WIDGET_MAX_HEIGHT_PX,
 } from "./checks.mjs";
-import { deepText, drawnWater, NOW_CASES, waterProblems, wordProblems } from "./now.mjs";
+import { boilerBodyProblems, deepText, drawnWater, NOW_CASES, pageText, waterProblems, wordProblems } from "./now.mjs";
 import { DASHBOARD_DIR, DASHBOARD_VERSION, pluginDeclaration } from "./server.mjs";
 
 /** The plugin's tab and its pages (src/dashboard/tab.ts, settings.ts), the dashboard's own tabs
@@ -51,6 +57,8 @@ const VIEWS = [
     schematicMax: page === "overview" ? SCHEMATIC_MAX_HEIGHT_PX[CIRCUITS] : 0,
     drawingMax: page === "overview" ? SCHEMATIC_DRAWING_MAX_PX : 0,
     openSettings: page === "settings",
+    // W38: the tab's Overview keeps its order: the range picker, the modulation, the timeline.
+    order: page === "overview",
   })),
   { name: "thermostat-overview", path: "/vtherm/core.top.thermostats/vt_living_room/core.page.thermostat_overview" },
   { name: "configuration-settings", path: "/vtherm/core.top.configuration/vtherm_smart_boiler.settings", openSettings: true },
@@ -63,6 +71,182 @@ const CHART_VIEWS = [
   { name: "i27-chart-day-widget-no-hot-water", path: "/vtherm", hotWater: false },
   { name: "i27-chart-boiler-overview", path: `/vtherm/${TAB}/${TAB}.overview`, hotWater: true },
 ];
+
+/** The widget "The last 24 h" (src/dashboard/tags.ts, `DAY_WIDGET_TAG`). */
+const DAY_WIDGET = "vtherm-smart-boiler-dashboard-day";
+
+/** W38: the widths the day views run at — the usual two and 360 px in Polish, the longer texts on a
+ * narrow phone: the modulation card's figures and its axis are what wrap there, and 360 px is a
+ * common phone width with about 30 px less for them than 390 px. `open` and `fit` take any width;
+ * `browser.mjs`'s own list stays as it is. */
+const DAY_WIDTHS = [...WIDTHS, { width: 360, lang: "pl", time: "", tag: " pl" }];
+
+/** W38: the widget on the dashboard's Overview with the sample as it is (a modulation signal
+ * picked) and with `?nomod=1` (none), each in the light theme and in the dark one (`?dark=1`). */
+const DAY_VIEWS = [true, false].flatMap((modulation) =>
+  [false, true].map((dark) => ({
+    name: `day-${modulation ? "modulation" : "no-modulation"}-${dark ? "dark" : "light"}`,
+    query: `${modulation ? "" : "&nomod=1"}${dark ? "&dark=1" : ""}`,
+    modulation,
+    dark,
+  })),
+);
+
+/** What the dark theme of the sample (frontend/preview/index.html, `body.dark`) sets, as the browser
+ * computes it: the heading's text colour (`--primary-text-color`). The dashboard's box around the
+ * widget is the dashboard's own colour (0.5.2: `--vtherm-surface`, a mix over the card colour), so
+ * it is not asserted. */
+const DARK_HEADING = "rgb(225, 225, 225)";
+
+/**
+ * W38, in the page (handed to the browser whole, so it uses nothing from outside its body): what
+ * the widget "The last 24 h" holds at its bottom, as the plan has it. `options`: `{ tag, modulation,
+ * dark, title, darkHeading }` — the widget's element, whether a modulation signal is
+ * picked, whether the dark theme is on, the card's title in the page's language, and the heading's
+ * colour the dark theme sets. Returns the problems found, each a sentence.
+ *
+ * With the signal: one modulation card in the widget's Overview, after the timeline in the page
+ * and below its bottom on the screen, inside the dashboard's box around the widget; with no box of
+ * its own (no border, background, padding or shadow); its heading the plugin's, its line drawn;
+ * the heading's colour the theme's text colour — in the dark theme the one of `body.dark`. Without
+ * it: no modulation card, the timeline alone as before.
+ */
+export function dayWidgetProblems({ tag, modulation, dark, title, darkHeading }) {
+  const problems = [];
+  const deep = (node, test, found = []) => {
+    if (node.shadowRoot) deep(node.shadowRoot, test, found);
+    for (const el of node.querySelectorAll("*")) {
+      if (test(el)) found.push(el);
+      if (el.shadowRoot) deep(el.shadowRoot, test, found);
+    }
+    return found;
+  };
+  const named = (name) => (el) => el.localName === name;
+  // The colour the browser computes for a theme variable of the page's body.
+  const themed = (variable) => {
+    const probe = document.createElement("div");
+    probe.style.color = `var(${variable})`;
+    document.body.append(probe);
+    const colour = getComputedStyle(probe).color;
+    probe.remove();
+    return colour;
+  };
+  const inside = (box, el) => {
+    for (let e = el; e; e = e.assignedSlot ?? e.parentElement ?? e.getRootNode().host) if (e === box) return true;
+    return false;
+  };
+
+  const widgets = deep(document, named(tag));
+  if (widgets.length !== 1) return [`expected one ${tag} on the Overview, found ${widgets.length}`];
+  const widget = widgets[0];
+  const timelines = deep(widget, named("vtherm-smart-boiler-timeline"));
+  if (timelines.length !== 1) problems.push(`the widget holds ${timelines.length} timelines, not one`);
+  const cards = deep(widget, named("vtherm-smart-boiler-modulation"));
+
+  // The dashboard's box around the widget (`ha-card.widget` in the widget grid; the stand-in's).
+  const boxes = deep(
+    document,
+    (el) =>
+      ["ha-card", "div"].includes(el.localName) &&
+      el.classList.contains("widget") &&
+      el.getRootNode().host?.localName === "vtherm-widgets" &&
+      inside(el, widget),
+  );
+  const box = boxes[0];
+  // Its colour is the dashboard's own (0.5.2: `--vtherm-surface`, a mix over the card colour), not
+  // checked here.
+  if (!box) problems.push("the dashboard's box around the widget was not found");
+
+  if (!modulation) {
+    if (cards.length) problems.push(`${cards.length} modulation card(s) in the widget where no modulation signal is picked`);
+    return problems;
+  }
+
+  if (cards.length !== 1) return [...problems, `expected one modulation card in the widget, found ${cards.length}`];
+  const card = cards[0];
+  const timeline = timelines[0];
+  if (timeline) {
+    if (!(timeline.compareDocumentPosition(card) & Node.DOCUMENT_POSITION_FOLLOWING)) {
+      problems.push("the modulation card does not follow the timeline in the page");
+    }
+    const gap = card.getBoundingClientRect().top - timeline.getBoundingClientRect().bottom;
+    if (gap < -1) problems.push(`the modulation card starts ${Math.round(-gap)} px above the timeline's bottom on the screen`);
+  }
+  if (box) {
+    const overshoot = card.getBoundingClientRect().bottom - box.getBoundingClientRect().bottom;
+    if (overshoot > 1) problems.push(`the modulation card reaches ${Math.round(overshoot)} px past the bottom of the widget's box`);
+  }
+  if (!card.hasAttribute("plain")) problems.push("the modulation card has no `plain`, so it draws a box of its own");
+  const section = card.shadowRoot?.querySelector("section.card");
+  if (!section) return [...problems, "the modulation card draws no card"];
+  const s = getComputedStyle(section);
+  const sides = ["Top", "Right", "Bottom", "Left"];
+  const borders = sides.filter((side) => parseFloat(s[`border${side}Width`]) > 0);
+  if (borders.length) problems.push(`the modulation card draws a border (${borders.join(", ")}) inside the widget`);
+  if (!/^(transparent|rgba\(0, 0, 0, 0\))$/.test(s.backgroundColor) || s.backgroundImage !== "none") {
+    problems.push(`the modulation card draws a background (${s.backgroundColor}) inside the widget`);
+  }
+  const padded = sides.filter((side) => parseFloat(s[`padding${side}`]) > 0);
+  if (padded.length) problems.push(`the modulation card has padding (${padded.join(", ")}) inside the widget`);
+  if (s.boxShadow !== "none") problems.push(`the modulation card draws a shadow (${s.boxShadow}) inside the widget`);
+
+  const heading = section.querySelector("h3");
+  if (!heading) problems.push("the modulation card has no heading");
+  else {
+    const said = (heading.textContent ?? "").replace(/\s+/g, " ").trim();
+    if (said !== title) problems.push(`the modulation card's heading is "${said}", not "${title}"`);
+    const colour = getComputedStyle(heading).color;
+    if (colour !== themed("--primary-text-color")) {
+      problems.push(`the modulation card's heading is ${colour}, not the theme's text colour ${themed("--primary-text-color")}`);
+    }
+    if (dark && colour !== darkHeading) problems.push(`in the dark theme the modulation card's heading is ${colour}, not ${darkHeading}`);
+  }
+  const lines = [...section.querySelectorAll("path.line")];
+  if (!lines.some((line) => /\d/.test(line.getAttribute("d") ?? ""))) problems.push("the modulation card draws no line");
+  return problems;
+}
+
+/**
+ * W38, in the page (handed to the browser whole): the Overview's parts keep their order where the
+ * widget is not the one showing them — the range picker, then the modulation, then the timeline,
+ * by their places in the markup and on the screen — and the modulation keeps its own box (no
+ * `plain`). One of each must be on the view. Returns the problems found, each a sentence.
+ */
+export function overviewOrderProblems() {
+  const problems = [];
+  const deep = (node, test, found = []) => {
+    if (node.shadowRoot) deep(node.shadowRoot, test, found);
+    for (const el of node.querySelectorAll("*")) {
+      if (test(el)) found.push(el);
+      if (el.shadowRoot) deep(el.shadowRoot, test, found);
+    }
+    return found;
+  };
+  // The Boiler page keeps every view mounted and hides the others (`hidden`): only the overview
+  // that is shown counts — not hidden, with a box of some size.
+  const shown = deep(document, (el) => {
+    if (el.localName !== "vtherm-smart-boiler-overview" || el.hasAttribute("hidden")) return false;
+    const r = el.getBoundingClientRect();
+    return r.width > 0 && r.height > 0;
+  });
+  if (shown.length !== 1) return [`expected one Overview shown, found ${shown.length}`];
+  const tags = ["vtherm-smart-boiler-range", "vtherm-smart-boiler-modulation", "vtherm-smart-boiler-timeline"];
+  const found = tags.map((tag) => deep(shown[0], (el) => el.localName === tag));
+  tags.forEach((tag, i) => {
+    if (found[i].length !== 1) problems.push(`expected one ${tag} on the Overview, found ${found[i].length}`);
+  });
+  if (problems.length) return problems;
+  const [range, modulation, timeline] = found.map((list) => list[0]);
+  const follows = (a, b) => Boolean(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
+  if (!follows(range, modulation)) problems.push("the modulation comes before the range picker in the Overview's markup");
+  if (!follows(modulation, timeline)) problems.push("the timeline comes before the modulation in the Overview's markup");
+  const top = (el) => el.getBoundingClientRect().top;
+  const bottom = (el) => el.getBoundingClientRect().bottom;
+  if (top(modulation) < bottom(range) - 1) problems.push("the modulation is not below the range picker on the screen");
+  if (top(timeline) < bottom(modulation) - 1) problems.push("the timeline is not below the modulation on the screen");
+  if (modulation.hasAttribute("plain")) problems.push("the modulation has lost its box here (`plain` is set)");
+  return problems;
+}
 
 /** Whether the dashboard is unpacked here, else why not. */
 export function dashboardMissing() {
@@ -140,6 +324,54 @@ export async function runDashboard(browser, origin) {
           if (ours < 0) problems.push(`the plugin's tab is not in the top bar (${tabs.join(", ")})`);
           else if (addOns >= 0 && ours !== addOns - 1) problems.push(`the plugin's tab is not right before "VT add-ons": ${tabs.join(", ")}`);
         }
+        // W38: the tab's Overview keeps its order: the range picker, the modulation, the timeline.
+        if (view.order) problems.push(...(await page.evaluate(overviewOrderProblems)));
+        const shot = await screenshot(page, "dashboard", `${view.name}-${width}${tag.replaceAll(" ", "-")}`);
+        problems.push(...errors);
+        report(label, problems, shot);
+      } catch (error) {
+        problems.push(...errors, `the view did not open: ${error.message.split("\n")[0]}`);
+        report(label, problems);
+      }
+      if (problems.length) failed += 1;
+      await page.close();
+    }
+  }
+  // W38: the widget "The last 24 h" with and without the modulation at its bottom, light and dark.
+  for (const { width, lang, time, tag } of DAY_WIDTHS) {
+    for (const view of DAY_VIEWS) {
+      const label = `T2 ${view.name} at ${width} px${tag}`;
+      const { page, errors } = await open(browser, width);
+      const problems = [];
+      try {
+        await page.goto(`${origin}/vtherm?dashboard=1&${localeQuery({ lang, time })}${view.query}`);
+        await quiet(page);
+        await fit(page, width);
+        problems.push(...(await page.evaluate(dashboardProblems, id)));
+        problems.push(
+          ...(await checkLayout(page, width, {
+            circuits: CIRCUITS,
+            schematicMax: SCHEMATIC_WIDGET_MAX_HEIGHT_PX,
+            drawingMax: SCHEMATIC_WIDGET_DRAWING_MAX_PX,
+          })),
+        );
+        const title = pageText(lang, "modulation.title");
+        problems.push(
+          ...(await page.evaluate(dayWidgetProblems, {
+            tag: DAY_WIDGET,
+            modulation: view.modulation,
+            dark: view.dark,
+            title,
+            darkHeading: DARK_HEADING,
+          })),
+        );
+        if (!view.modulation) {
+          // Without a signal the widget is as it was: neither the card's title nor its "not picked".
+          const shown = (await page.evaluate(deepText, DAY_WIDGET)) ?? "";
+          for (const key of ["modulation.title", "modulation.not_mapped"]) {
+            if (shown.includes(pageText(lang, key))) problems.push(`the widget shows "${pageText(lang, key)}" where no modulation signal is picked`);
+          }
+        }
         const shot = await screenshot(page, "dashboard", `${view.name}-${width}${tag.replaceAll(" ", "-")}`);
         problems.push(...errors);
         report(label, problems, shot);
@@ -170,6 +402,8 @@ export async function runDashboard(browser, origin) {
         );
         problems.push(...wordProblems(nowCase, await page.evaluate(deepText, BOILER_NOW), lang));
         problems.push(...waterProblems(nowCase, await page.evaluate(drawnWater, BOILER_NOW)));
+        // W45: the boiler's words stay inside its body, not cut.
+        problems.push(...((await page.evaluate(boilerBodyProblems, BOILER_NOW)) ?? []));
         const shot = await screenshot(page, "dashboard", `boiler-${nowCase.name}-${width}${tag.replaceAll(" ", "-")}`);
         problems.push(...errors);
         report(label, problems, shot);

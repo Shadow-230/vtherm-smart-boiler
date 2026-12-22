@@ -52,10 +52,10 @@ not part of the repository. What was decided is in the plan.
 | "decision n" (1 to 16) | "decision 6" | plan 0.2.2, "Decisions 1–16" |
 | "answer A" to "answer O" | "answer H" | plan 0.2.2, "Decisions of 2026-09-26/27", the user's answers of 2026-09-27; details in [plan 0.2.2 details](../development/plans/plan-0.2.2-details.md) |
 | a numbered decision of 2026-10-05 | "decision 4 of 0.2.3" | [plan 0.2.3](../development/plans/plan-0.2.3.md), "Decisions of 2026-10-05" |
-| a letter and a number in step I8 | "F3", "A4" | [plan of step I8](../development/plans/plan-0.2-i8.md), "Decisions of 2026-10-10": group A (scope) to I (plans) |
-| "decision n of I6" | "decision 4 of I6" | [plan of step I6](../development/plans/plan-0.2-i6.md), "Decisions of 2026-10-08 and 2026-10-09" |
+| a letter and a number in step I8 | "F3", "A4" | [plan of step I8](../development/plans/plan-i8-boiler-forms.md), "Decisions of 2026-10-10": group A (scope) to I (plans) |
+| "decision n of I6" | "decision 4 of I6" | [plan of step I6](../development/plans/plan-i6-connection-setup.md), "Decisions of 2026-10-08 and 2026-10-09" |
 | "review question n" | "review question 4" | the review's appendix E, "Open questions for the user" |
-| a numbered decision of step I12 | "I12, decision 4" | [plan of step I12](../development/plans/plan-0.2-i12.md), second part, "Decisions" (the user's decisions of 2026-11-24 and 2026-11-25) |
+| a numbered decision of step I12 | "I12, decision 4" | [plan of step I12](../development/plans/plan-i12-vtherm-api.md), second part, "Decisions" (the user's decisions of 2026-11-24 and 2026-11-25) |
 | "gap n" in step I12 | "gap 19" | one gap between what the plugin read of VT and what `vtherm_api` offers, which the user went through one at a time; the notes stay in `research/`, and plan I12's decision 8 sums them up |
 
 ## Steps of the plans
@@ -78,25 +78,25 @@ step I28. Steps I6 to I12 and G11 are in the table above.
 
 | Step | What it is | Plan |
 |---|---|---|
-| I13 | corrections from the literature | [plan-0.2-i13.md](../development/plans/plan-0.2-i13.md) |
-| I14 | corrections after the owner's first configuration of the beta | [plan-0.2-i14.md](../development/plans/plan-0.2-i14.md) |
-| I15 | the settings and the page after the owner's look at the beta | [plan-0.2-i15.md](../development/plans/plan-0.2-i15.md) |
-| I16 | why the boiler did it: the long burn, its evidence, the starts, the zones that cannot call | [plan-0.2-i16.md](../development/plans/plan-0.2-i16.md) |
-| I17 | the fixes after a full J4 run | [plan-0.2-i17.md](../development/plans/plan-0.2-i17.md) |
-| I18 | time ranges on the Burner tab and the Overview | [plan-0.2-i18.md](../development/plans/plan-0.2-i18.md) |
-| I19 | wrong, missing and mixed-up input, everywhere | [plan-0.2-i19.md](../development/plans/plan-0.2-i19.md) |
-| I20 | what the monitor says, after the owner's real data | [plan-0.2-i20.md](../development/plans/plan-0.2-i20.md) |
-| I21 | SmartPI 1.0's new inputs and the plugin | [plan-0.2-i21.md](../development/plans/plan-0.2-i21.md) |
-| I22 | "Heat now" as a request; the page's fixes after the production check | [plan-0.2-i22.md](../development/plans/plan-0.2-i22.md) |
-| I23 | VT's activation delay while the plugin heats; `I23.5` has [its own plan](../development/plans/plan-0.2.5-i23-5.md) | [plan-0.2-i23.md](../development/plans/plan-0.2-i23.md) |
-| I24 | repair issues that last, and an "Ignore" that holds | [plan-0.2-i24.md](../development/plans/plan-0.2-i24.md) |
-| I25 | a hot-water setpoint put back that cannot creep; J4's E5 | [plan-0.2-i25.md](../development/plans/plan-0.2-i25.md) |
-| I26 | the hold of VT's "off": never a start, its length from the installation's data | [plan-0.2-i26.md](../development/plans/plan-0.2-i26.md) |
-| I27 | the Overview's chart, readable on a phone | [plan-0.2-i27.md](../development/plans/plan-0.2-i27.md) |
-| I28 | a circuit behind a mixing valve, controlled by the plugin | [plan-0.2-i28.md](../development/plans/plan-0.2-i28.md) |
-| I29 | a mixing circuit shown on every view | [plan-0.2-i29.md](../development/plans/plan-0.2-i29.md) |
-| I30 | every circuit's supply and return | [plan-0.2-i30.md](../development/plans/plan-0.2-i30.md) |
-| I31 | the work before the release candidate | [plan-0.2-i31.md](../development/plans/plan-0.2-i31.md) |
+| I13 | corrections from the literature | [plan-i13-literature.md](../development/plans/plan-i13-literature.md) |
+| I14 | corrections after the owner's first configuration of the beta | [plan-i14-first-configuration.md](../development/plans/plan-i14-first-configuration.md) |
+| I15 | the settings and the page after the owner's look at the beta | [plan-i15-settings-and-page.md](../development/plans/plan-i15-settings-and-page.md) |
+| I16 | why the boiler did it: the long burn, its evidence, the starts, the zones that cannot call | [plan-i16-long-burn.md](../development/plans/plan-i16-long-burn.md) |
+| I17 | the fixes after a full J4 run | [plan-i17-after-j4.md](../development/plans/plan-i17-after-j4.md) |
+| I18 | time ranges on the Burner tab and the Overview | [plan-i18-time-ranges.md](../development/plans/plan-i18-time-ranges.md) |
+| I19 | wrong, missing and mixed-up input, everywhere | [plan-i19-wrong-input.md](../development/plans/plan-i19-wrong-input.md) |
+| I20 | what the monitor says, after the owner's real data | [plan-i20-monitor.md](../development/plans/plan-i20-monitor.md) |
+| I21 | SmartPI 1.0's new inputs and the plugin | [plan-i21-smartpi-inputs.md](../development/plans/plan-i21-smartpi-inputs.md) |
+| I22 | "Heat now" as a request; the page's fixes after the production check | [plan-i22-heat-now.md](../development/plans/plan-i22-heat-now.md) |
+| I23 | VT's activation delay while the plugin heats; `I23.5` has [its own plan](../development/plans/plan-i23-5-settings-save.md) | [plan-i23-activation-delay.md](../development/plans/plan-i23-activation-delay.md) |
+| I24 | repair issues that last, and an "Ignore" that holds | [plan-i24-repair-issues.md](../development/plans/plan-i24-repair-issues.md) |
+| I25 | a hot-water setpoint put back that cannot creep; J4's E5 | [plan-i25-hot-water-setpoint.md](../development/plans/plan-i25-hot-water-setpoint.md) |
+| I26 | the hold of VT's "off": never a start, its length from the installation's data | [plan-i26-off-hold.md](../development/plans/plan-i26-off-hold.md) |
+| I27 | the Overview's chart, readable on a phone | [plan-i27-overview-chart.md](../development/plans/plan-i27-overview-chart.md) |
+| I28 | a circuit behind a mixing valve, controlled by the plugin | [plan-i28-mixing-control.md](../development/plans/plan-i28-mixing-control.md) |
+| I29 | a mixing circuit shown on every view | [plan-i29-mixing-views.md](../development/plans/plan-i29-mixing-views.md) |
+| I30 | every circuit's supply and return | [plan-i30-supply-return.md](../development/plans/plan-i30-supply-return.md) |
+| I31 | the work before the release candidate | [plan-i31-before-rc.md](../development/plans/plan-i31-before-rc.md) |
 
 ## Work items and the plans after 0.2
 
@@ -105,18 +105,31 @@ that mean more than one thing" below.
 
 | Code | What it is | Where it is defined |
 |---|---|---|
-| `W1` to `W38` (work items) | one item of the list of work after 0.2.4: anti-cycling, hydraulics, the water temperature, the boiler's data and more; an item that was built has a plan of its release | [plan-0.3.md](../development/plans/plan-0.3.md), "Work items"; built in [plan-0.2.5.md](../development/plans/plan-0.2.5.md) (W18, W30 and W31 have step plans [plan-0.2.5-w18.md](../development/plans/plan-0.2.5-w18.md), [plan-0.2.5-w30.md](../development/plans/plan-0.2.5-w30.md), [plan-0.2.5-w31.md](../development/plans/plan-0.2.5-w31.md)) and [plan-0.2.6.md](../development/plans/plan-0.2.6.md) (W33: [plan-0.2.6-w33.md](../development/plans/plan-0.2.6-w33.md); W35; W36: [plan-0.2.6-w36.md](../development/plans/plan-0.2.6-w36.md)) |
-| `W37`, `W37.n` | the tests on GitHub, from a work branch to a release; `W37.n` is one step | [plan-ci-stages.md](../development/plans/plan-ci-stages.md) |
-| `O1` to `O17` | the owner's requests that plan W37 answers | plan-ci-stages.md |
-| `W37-Q1` to `W37-Q10`, `W36-Q1` to `W36-Q5` | a question to the owner; `Wn-Qm` is question m of work item n | plan-ci-stages.md; plan-0.2.6-w36.md |
-| `VD1` to `VD8` | the steps of the plugin in the VTherm Dashboard | [plan-vtherm-dashboard.md](../development/plans/plan-vtherm-dashboard.md) |
-| `U1` to `U8` (look) | the steps of the plugin's look in the VTherm Dashboard and on the Boiler page | [plan-dashboard-ui.md](../development/plans/plan-dashboard-ui.md) |
-| `T1` to `T4` (dashboard) | the tests of that look: mount as the host does, the real dashboard, our own page, the bench | plan-dashboard-ui.md, the table of tests |
-| `M1` to `M4` (AI assistants) | the steps of the boiler's data for AI assistants | [plan-mcp.md](../development/plans/plan-mcp.md) |
-| `T1` to `T12` (device templates) | the steps of the device templates | [plan-device-templates-2.md](../development/plans/plan-device-templates-2.md), "4. Steps"; the first plan, kept as history: [plan-device-templates.md](../development/plans/plan-device-templates.md) |
-| `B0` to `B7` | the steps of the bench that compares versions of the plugin's control; `B0` is the owner's decisions | [plan-bench.md](../development/plans/plan-bench.md) |
-| `DC0` to `DC6` | the parts of the documentation's corrections; `DC3.4` is one step | [plan-docs-corrections.md](../development/plans/plan-docs-corrections.md) |
-| `DC-D1` to `DC-D13` | the owner's decisions in that plan | plan-docs-corrections.md |
+| `W1` to `W38` (work items) | one item of the list of work after 0.2.4: anti-cycling, hydraulics, the water temperature, the boiler's data and more; an item that was built has a plan of its release | [plan-0.3.md](../development/plans/plan-0.3.md), "Work items"; built in [plan-0.2.5.md](../development/plans/plan-0.2.5.md) (W18, W30 and W31 have step plans [plan-w18-modulation-cap.md](../development/plans/plan-w18-modulation-cap.md), [plan-w30-curve-axes.md](../development/plans/plan-w30-curve-axes.md), [plan-w31-boiler-now.md](../development/plans/plan-w31-boiler-now.md)) and [plan-0.2.6.md](../development/plans/plan-0.2.6.md) (W33: [plan-w33-outdoor-cutoff.md](../development/plans/plan-w33-outdoor-cutoff.md); W35; W36: [plan-w36-release-from-main.md](../development/plans/plan-w36-release-from-main.md)) |
+| `W37`, `W37.n` | the tests on GitHub, from a work branch to a release; `W37.n` is one step | [plan-w37-ci-stages.md](../development/plans/plan-w37-ci-stages.md) |
+| `O1` to `O17` | the owner's requests that plan W37 answers | plan-w37-ci-stages.md |
+| `W37-Q1` to `W37-Q10`, `W36-Q1` to `W36-Q5`, `W39-Q1` to `W39-Q4` | a question to the owner; `Wn-Qm` is question m of work item n | plan-w37-ci-stages.md; plan-w36-release-from-main.md; plan-w39-deploy-from-github.md |
+| `W39`, `W39.n` | the test Home Assistant deployed, and J4 run, from the code on GitHub, never from a local copy; `W39.n` is one step | [plan-w39-deploy-from-github.md](../development/plans/plan-w39-deploy-from-github.md) |
+| `W39-O1` | the owner's request that plan W39 answers | plan-w39-deploy-from-github.md |
+| `W40`, `W40.n` | a rejected outdoor sensor must not come back into the heating curve; `W40.n` is one step | [plan-w40-outdoor-day-mean.md](../development/plans/plan-w40-outdoor-day-mean.md) |
+| `W40-D1` to `W40-D4` | a decision in plan W40, settled from the literature | plan-w40-outdoor-day-mean.md |
+| `W41`, `W41.n` | a mixing valve that cannot be told to close: its controller's lowest value is above the circuit's maximum; `W41.n` is one step | [plan-w41-mixing-range.md](../development/plans/plan-w41-mixing-range.md) |
+| `W41-D1`, `W41-D2` | a decision in plan W41, settled from the literature | plan-w41-mixing-range.md |
+| `W42`, `W42.n` | a mixing valve left as the plugin set it, after a hand-back that failed or a renamed entity; `W42.n` is one step | [plan-w42-mixing-hand-back.md](../development/plans/plan-w42-mixing-hand-back.md) |
+| `W42-D1` | the owner's decision in plan W42 | plan-w42-mixing-hand-back.md |
+| `W43`, `W44`, `W43.n`, `W44.n` | two small faults the documents' check of 2026-12-21 found: the code's stale comments, the Polish label of the page's day-to-day comparison; `.n` is one step, `W43-D1` a decision settled from the literature | [plan-0.3.md](../development/plans/plan-0.3.md), "Work items", group G |
+| `W45`, `W45.n` | "Boiler now" once the rooms stop calling: no moving water drawn into a dead end, the boiler's words for a flame still lit and for the pump running on, and why the boiler stands while rooms call; `W45.n` is one step | [plan-w45-boiler-now-no-call.md](../development/plans/plan-w45-boiler-now-no-call.md) |
+| `W45-D1` | a decision in plan W45, settled from published guidance | plan-w45-boiler-now-no-call.md |
+| `VD1` to `VD8` | the steps of the plugin in the VTherm Dashboard | [plan-vd-vtherm-dashboard.md](../development/plans/plan-vd-vtherm-dashboard.md) |
+| `U1` to `U8` (look) | the steps of the plugin's look in the VTherm Dashboard and on the Boiler page | [plan-u-dashboard-ui.md](../development/plans/plan-u-dashboard-ui.md) |
+| `T1` to `T4` (dashboard) | the tests of that look: mount as the host does, the real dashboard, our own page, the bench | plan-u-dashboard-ui.md, the table of tests |
+| `M1` to `M4` (AI assistants) | the steps of the boiler's data for AI assistants | [plan-m-mcp.md](../development/plans/plan-m-mcp.md) |
+| `T1` to `T12` (device templates) | the steps of the device templates | [plan-t-device-templates-2.md](../development/plans/plan-t-device-templates-2.md), "4. Steps"; the first plan, kept as history: [plan-t-device-templates.md](../development/plans/plan-t-device-templates.md) |
+| `B0` to `B7` | the steps of the bench that compares versions of the plugin's control; `B0` is the owner's decisions | [plan-b0-bench.md](../development/plans/plan-b0-bench.md) |
+| `DC0` to `DC6` | the parts of the documentation's corrections; `DC3.4` is one step | [plan-dc-docs-corrections.md](../development/plans/plan-dc-docs-corrections.md) |
+| `DC-D1` to `DC-D13` | the owner's decisions in that plan | plan-dc-docs-corrections.md |
+| `DR.1` to `DR.28` | the steps of the documentation's second correction | [plan-dr-docs-second-correction.md](../development/plans/plan-dr-docs-second-correction.md) |
+| `DR-D1` to `DR-D11` | the owner's decisions in that plan | plan-dr-docs-second-correction.md |
 
 ## Codes that mean more than one thing
 
@@ -126,11 +139,11 @@ where it stands, the date, and the plan or report named beside it.
 | Code | The meanings | How to tell them apart |
 |---|---|---|
 | `W1` to `W7` | (1) a step of the monitor phase of plan 0.2.1; (2) a work item of the list after 0.2.4 (the heat call, a minimum burn, hysteresis, a restart pause, a starts budget, "gives no heat" held); (3) a J4 scenario (`W1`, `W2`); (4) when a write happens, in plan 0.2.2's table of situations (`W0` to `W7`: `W3` during a hand-back, `W6` during a hot-water draw) | (1) is from September and October 2026, [plan-0.2.1.md](../development/plans/plan-0.2.1.md), "Phase W — monitor"; (2) is from December 2026, [plan-0.3.md](../development/plans/plan-0.3.md), "Work items"; (3) is in the test reports and `devenv/j4/`; (4) stands beside a situation `M8` to `M17` or the words "hand-back" or "write", [plan-0.2.2-details.md](../development/plans/plan-0.2.2-details.md), "When". `W7` is (2) or (4); `W8` and above are always (2) |
-| `M0` to `M7` | (1) a step of the hand-back phase of plan 0.2.1; (2) a row of the table of situations in the details of plan 0.2.2 (`M1` to `M17`); (3) a step of the AI assistants' plan (`M1` to `M4`) | (1) plan 0.2.1, "Phase M"; (2) [plan-0.2.2-details.md](../development/plans/plan-0.2.2-details.md), the table of situations; (3) [plan-mcp.md](../development/plans/plan-mcp.md), and the code of `llm.py`. `M8` and above are always (2) |
+| `M0` to `M7` | (1) a step of the hand-back phase of plan 0.2.1; (2) a row of the table of situations in the details of plan 0.2.2 (`M1` to `M17`); (3) a step of the AI assistants' plan (`M1` to `M4`) | (1) plan 0.2.1, "Phase M"; (2) [plan-0.2.2-details.md](../development/plans/plan-0.2.2-details.md), the table of situations; (3) [plan-m-mcp.md](../development/plans/plan-m-mcp.md), and the code of `llm.py`. `M8` and above are always (2) |
 | `T-n` | a missing test found by a review | the reviews (see above); the dash tells it |
-| `T1` to `T12` | (1) a step of the device templates; (2) a test of the plugin's look in the VTherm Dashboard (`T1` to `T4`); (3) a J4 scenario (`T1` to `T5`) | (1) [plan-device-templates-2.md](../development/plans/plan-device-templates-2.md); (2) [plan-dashboard-ui.md](../development/plans/plan-dashboard-ui.md); (3) `devenv/j4/` and the test reports. Only (1) goes above `T5` |
+| `T1` to `T12` | (1) a step of the device templates; (2) a test of the plugin's look in the VTherm Dashboard (`T1` to `T4`); (3) a J4 scenario (`T1` to `T5`) | (1) [plan-t-device-templates-2.md](../development/plans/plan-t-device-templates-2.md); (2) [plan-u-dashboard-ui.md](../development/plans/plan-u-dashboard-ui.md); (3) `devenv/j4/` and the test reports. Only (1) goes above `T5` |
 | `U1` and the like | (1) a step of the Home Assistant integration phase of plan 0.2.1; (2) a step of the dashboard's look; (3) a J4 scenario | the plan named beside the code; J4 scenarios are in the test reports |
-| `B1` to `B7` | (1) a J4 scenario; (2) a step of the bench plan | (2) [plan-bench.md](../development/plans/plan-bench.md); (1) the test reports |
+| `B1` to `B7` | (1) a J4 scenario; (2) a step of the bench plan | (2) [plan-b0-bench.md](../development/plans/plan-b0-bench.md); (1) the test reports |
 
 ## Codes whose subject is gone
 
@@ -156,9 +169,9 @@ references still resolve; what they describe is no longer in the plugin.
 | Code | Example | What it is | Where it is explained |
 |---|---|---|---|
 | a scenario | `C5`, `N2`, `L1` | one test the J4 runner plays out: a letter and a number | the runner `devenv/j4/run.py` and the scripts beside it; results in [the test report of 0.2.3](../testing/reports/0.2.3.md), §4, then in the reports of [0.2.5](../testing/reports/0.2.5.md) and [0.2.7](../testing/reports/0.2.7.md), §4 |
-| `MV1` to `MV8` | `MV3` | the scenarios of a circuit behind a mixing valve | [plan-0.2-i28.md](../development/plans/plan-0.2-i28.md), [plan-0.2-i29.md](../development/plans/plan-0.2-i29.md); `devenv/j4/mixing.py` |
-| `OC1` to `OC5` | `OC2` | the scenarios of the central heating held off above an outdoor temperature | [plan-0.2.6-w33.md](../development/plans/plan-0.2.6-w33.md); `devenv/j4/cutoff.py` |
-| `DB1` | `DB1` | the scenario that mounts the plugin in the real VTherm Dashboard and checks that it draws | [plan-0.2-i25.md](../development/plans/plan-0.2-i25.md), I25.5; `devenv/j4/vt_dashboard.py` |
+| `MV1` to `MV8` | `MV3` | the scenarios of a circuit behind a mixing valve | [plan-i28-mixing-control.md](../development/plans/plan-i28-mixing-control.md), [plan-i29-mixing-views.md](../development/plans/plan-i29-mixing-views.md); `devenv/j4/mixing.py` |
+| `OC1` to `OC6` | `OC2` | the scenarios of the central heating held off above an outdoor temperature; `OC6`, of an outdoor sensor left out across a restart | [plan-w33-outdoor-cutoff.md](../development/plans/plan-w33-outdoor-cutoff.md); `devenv/j4/cutoff.py` |
+| `DB1` | `DB1` | the scenario that mounts the plugin in the real VTherm Dashboard and checks that it draws | [plan-i25-hot-water-setpoint.md](../development/plans/plan-i25-hot-water-setpoint.md), I25.5; `devenv/j4/vt_dashboard.py` |
 | `code a` to `code ap` | `code ad` | one J4 session: one version of the code, deployed and tested; the codes run in order, `a`, `b` … `z`, `aa` … `ap` | see the list below |
 | `F-n` in a report's findings | `F7` | a finding of a J4 run | the test report, §7 |
 | `L-n` in a report's findings | `L6` | a known limit found in a J4 run | the test report, §7 |

@@ -1,5 +1,5 @@
 // The built dashboard module, as committed beside the plugin (docs/en/development/plans/
-// plan-vtherm-dashboard.md, VD2): small, without a second Lit and without the page — it only
+// plan-vd-vtherm-dashboard.md, VD2): small, without a second Lit and without the page — it only
 // names the page's module and its elements. CI's page job rebuilds it and fails on a difference,
 // so what is read here is what its source builds.
 import built from "../../../custom_components/vtherm_smart_boiler/frontend/vtherm-smart-boiler-dashboard.js?raw";

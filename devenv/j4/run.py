@@ -12,7 +12,6 @@ import datetime as dt
 import json
 import os
 import pathlib
-import subprocess
 import sys
 import time
 import traceback
@@ -24,7 +23,7 @@ from urllib.parse import quote
 
 import fahrenheit
 import history_copy
-from lib import CONTAINER, HA, ROLE_ENTITY, ROOT, SIGNALS, ssh
+from lib import CONTAINER, DEPLOYED_COMMIT, HA, ROLE_ENTITY, ROOT, SIGNALS, ssh
 from options import (
     BASE_GATEWAY,
     CIRCUIT_ASKS,
@@ -92,26 +91,9 @@ TRACE = 310
 ZONES = (("zone_living", 20.5), ("zone_bedroom", 19.5), ("zone_bath", 22.0))
 
 
-def code_under_test() -> str:
-    """The commit the runner's tree stands at — the code deployed from it — with "+changes" for
-    uncommitted ones: every result names the code it tested (J4 of 2026-10-14)."""
-    try:
-        git = ["git", "-C", str(ROOT)]
-        sha = subprocess.run(
-            [*git, "rev-parse", "--short", "HEAD"], capture_output=True, text=True, check=True
-        ).stdout.strip()
-        dirty = subprocess.run(
-            [*git, "status", "--porcelain", "--untracked-files=no"],
-            capture_output=True,
-            text=True,
-            check=True,
-        ).stdout.strip()
-    except OSError, subprocess.CalledProcessError:
-        return "unknown"
-    return f"{sha}+changes" if dirty else sha
-
-
-CODE = code_under_test()
+# The commit the instance was deployed from, GitHub's: lib has checked that the runner's files
+# here are that commit's, so every result names the code it tested (J4 of 2026-10-14; W39).
+CODE = DEPLOYED_COMMIT[:8]
 
 
 def append_result(text: str) -> None:
@@ -162,7 +144,7 @@ class Run:
         return await self.ha.call("boiler_sim", service, **data)
 
     async def switch(self, on: bool, refusal_ok: bool = False):
-        """Control switched as an administrator does it (I11.5, plan-0.2-i11.md): "Control
+        """Control switched as an administrator does it (I11.5, plan-i11-control-switch.md): "Control
         mode", "Control on", saved — nothing else switches it but an automation's action, which
         the runner, a person's token, may not call. The tick must be asked: while the entry is
         not running (just after a reload) it is not shown, and the save is tried again for up to
@@ -474,7 +456,7 @@ async def B5(r: Run):
     )
 
 
-# I23.5 (docs/en/development/plans/plan-0.2.5-i23-5.md, J4): a settings save on a route whose
+# I23.5 (docs/en/development/plans/plan-i23-5-settings-save.md, J4): a settings save on a route whose
 # override lapses by itself keeps control through the reload — no hand-back. The simulator lapses
 # the gateway's CS at 60 s and stops a stand-alone boiler without it, so a missed carry shows in
 # its override: watched every second through this long after the save.
@@ -1451,7 +1433,8 @@ STANDALONE = frozenset({"S1", "S2", "S3", "S4", "Z1", "Z2", "Z3", "Z4", "Z5", "Z
 # gateway or a starts instance, and the other way round (the test session's review of
 # 2026-11-22: the base and topology alone let a starts instance pass after base.py gateway).
 # A scenario whose module adds it here runs on an instance of any role: what it checks is the same
-# on every configuration (DB1, the plugin in the VTherm Dashboard the bench deploys on all eight).
+# on every configuration (DB1, the plugin in the VTherm Dashboard installed on the instance; the
+# deploy sends no dashboard).
 ANY_ROLE: set[str] = set()
 # A scenario whose module adds it here only looks: it runs on the instance as it is — no clean
 # state before it, no reset after, control never switched (DB1: on 2026-12-10 its switch-off cost
@@ -2080,9 +2063,9 @@ async def K5(r: Run):
     )
 
 
-# I26.1 (the owner's decision of 2026-12-09): the hold of VT's "off" never lights the burner — it
-# only lets a burn that is running go on. The simulator's flame and hot water, as the plugin reads
-# them on every role (setup_instance.py SIGNALS).
+# I26.1 (the owner's decision of 2026-12-09): where the flame is known, the hold of VT's "off"
+# never lights the burner — it only lets a burn that is running go on. The simulator's flame and
+# hot water, as the plugin reads them on every role (setup_instance.py SIGNALS).
 FLAME = "binary_sensor.boiler_sim_flame"
 DHW_ACTIVE = "binary_sensor.boiler_sim_dhw_active"
 
@@ -2941,7 +2924,7 @@ async def V1(r: Run):
     raise NotRun(_NO_WATER_INTERFACE)
 
 
-# --- I11: control switched in the settings and by automations (plan-0.2-i11.md) -----------
+# --- I11: control switched in the settings and by automations (plan-i11-control-switch.md) -----------
 
 
 async def _control_is(r: Run, state: str) -> bool:

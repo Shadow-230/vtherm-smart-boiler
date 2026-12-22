@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-// I28.5 (docs/en/development/plans/plan-0.2-i28.md): a circuit behind a mixing valve the plugin
+// I28.5 (docs/en/development/plans/plan-i28-mixing-control.md): a circuit behind a mixing valve the plugin
 // runs, on the page and in the VTherm Dashboard's views — the curve card draws its own water and
 // its "where we are", the installation's drawing its valve, target, mixed water, command and
 // state, a safety close and a valve that does not close plainly; Boiler now's circuits likewise;
@@ -359,6 +359,43 @@ describe("the installation's drawing (I28.5)", () => {
     expect(view.circuits.find((c) => c.id === "floor")?.active).toBe(true);
     expect(view.paths.valveWarn).toBeTruthy();
     expect(view.warnings[0].text).toBe("zawór się nie zamyka: woda kotła ograniczona do najwyższej temperatury tego obiegu");
+  });
+
+  it.each(["too_hot", "sensor_lost"])(
+    "does not draw a controller that takes no low enough value (%s) closed: water still taken, still in the warning's colour, its own words",
+    (safety) => {
+      // W41: the safety asks to close, but the controller's lowest is above the circuit's highest:
+      // nothing is closed. The drawing shows the circuit taking water — never "closed for safety" —
+      // and still asks for attention.
+      const stuck = { ...FLOOR_NOW, drive: "target", state: "no_value", safety, mixed_water: safety === "too_hot" ? 48 : null };
+      const floor = { ...FLOOR, mixing_drive: "target" as const };
+      const view = schematicView(inputs([...heating, controlState([stuck])], [RADIATORS, floor]));
+      expect(view.circuits.find((c) => c.id === "floor")?.active).toBe(true);
+      expect(view.paths.valveWarn).toBeTruthy();
+      expect(view.warnings).toHaveLength(1);
+      expect(view.warnings[0].text).toBe("the controller takes no value up to the circuit's highest temperature");
+      expect(view.warnings[0].text).not.toMatch(/closed/);
+      const pl = schematicView(inputs([...heating, controlState([stuck])], [RADIATORS, floor], "pl"));
+      expect(pl.warnings[0].text).toBe("sterownik nie przyjmuje żadnej wartości do najwyższej temperatury obiegu");
+      const now = circuitsNow(inputs([...heating, controlState([stuck])], [RADIATORS, floor]));
+      expect(now.find((c) => c.id === "floor")?.warning).toBe(
+        "the controller takes no value up to the circuit's highest temperature",
+      );
+    },
+  );
+
+  it("still draws a real safety close closed beside a controller that takes no value", () => {
+    const closed = { ...FLOOR_NOW, state: "safety", safety: "too_hot", mixed_water: 48, command: 0 };
+    const stuck = { ...STUDIO_NOW, state: "no_value", safety: "too_hot" };
+    const calling = [
+      entity("binary_sensor.called", "on"),
+      entity("binary_sensor.flame", "on"),
+      entity("sensor.calling", "3", { calling_circuits: ["radiators", "floor", "studio"] }),
+    ];
+    const view = schematicView(inputs([...calling, controlState([closed, stuck])], [RADIATORS, FLOOR, STUDIO]));
+    expect(view.circuits.find((c) => c.id === "floor")?.active).toBe(false);
+    expect(view.circuits.find((c) => c.id === "studio")?.active).toBe(true);
+    expect(view.warnings.map((w) => w.id).sort()).toEqual(["floor", "studio"]);
   });
 
   it("names its setting where Control state says nothing, and puts no value at its valve", () => {

@@ -1,4 +1,4 @@
-// The Burner tab (docs/en/development/plans/plan-0.2-i10.md, I10.5): the monitor's burner
+// The Burner tab (docs/en/development/plans/plan-i10-boiler-page.md, I10.5): the monitor's burner
 // metrics as tiles, its burns on a timeline, and how long the heating burns lasted. The burns are
 // the monitor's own (vtherm_smart_boiler/burns); nothing is judged here. I18.4: the page's time
 // range, picked at the top — for one day or less, the burns and the tiles of that window, worked
@@ -40,7 +40,7 @@ import "./range-picker";
 import { dateText, rangeEvent, rangeHeading } from "./range-picker";
 import { Reconnect } from "./reconnect";
 import { dateKey, homeZone, profileZone, startOfDay, userLocale } from "./time";
-import { axisTicks, barStyle, clock, tickStyle } from "./timeline";
+import { axisTicks, BAR_MIN_PX, barStyle, clock, tickStyle } from "./timeline";
 import type { HomeAssistant, Installation } from "./types";
 
 export const BURNER_TAG = "vtherm-smart-boiler-burner";
@@ -373,7 +373,7 @@ export class SmartBoilerBurner extends LitElement {
                   ${burns.map(
                     (burn) => html`<span
                       class="burn ${burn.kind}"
-                      style=${barStyle(burn.start, burn.end, from, to)}
+                      style=${barStyle(burn.start, burn.end, from, to, BAR_MIN_PX)}
                       @mouseenter=${() => (this.hovered = this.burnText(burn, lang))}
                       @mouseleave=${() => (this.hovered = "")}
                     ></span>`,
@@ -608,7 +608,7 @@ export class SmartBoilerBurner extends LitElement {
       top: 6px;
       bottom: 6px;
       border-radius: 3px;
-      min-width: 2px;
+      min-width: ${BAR_MIN_PX}px;
     }
     .burn:hover {
       outline: 2px solid var(--primary-text-color);

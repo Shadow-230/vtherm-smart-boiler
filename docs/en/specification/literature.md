@@ -1,10 +1,13 @@
 # Literature
 
 The sources behind Smart Boiler's rules and behind the corrections of step I13
-([plan](../development/plans/plan-0.2-i13.md)), as references only: the files are not kept in the
-repository. Each line says what the plugin takes from the source.
+([plan](../development/plans/plan-i13-literature.md)), as references only: the files are not kept in
+the repository. Each line says what the plugin takes from the source.
 
 ## The water temperature
+
+The comfort correction is not offered in this version (the scope says why); the entries below that
+name it stay as the sources of its design.
 
 - Åström, K. J., Hägglund, T. (1995). *PID Controllers: Theory, Design, and Tuning*, 2nd ed. ISA.
   Selectors and splitting one output between two loops: the most demanding circuit sets the
@@ -57,7 +60,10 @@ repository. Each line says what the plugin takes from the source.
   minute; none of them sets a domestic default. They limit only the rise and give no reason a
   fall must be immediate: the plugin slows the fall too, its own choice from its simulation
   (1.27 times the boiler's own starts with the ramp both ways against 1.46 upward only, the
-  comfort correction on, a daily swing at −5 °C; `tests/sim/test_control_loop.py`).
+  comfort correction on, a daily swing at −5 °C; measured on 2026-11-30 with a 30-s hold on VT's
+  "off", before I17.1; the 1.27 now stands only in a comment in
+  `tests/sim/test_control_loop.py`, the 1.46 is no longer in that file; since I17.1's 2-min hold
+  the same case measures 0 to 0.05, the test's bounds).
 - ASHRAE Guideline 36, Addendum y (2021), §5.21.4.1: the supply reset in 5-minute steps, at most
   +7 °F (3.9 K) a step up — the ramp's 1 K a minute lies near it; the lowest supply 90 °F (32 °C)
   for condensing plants and 155 °F (68 °C) for non-condensing ones — why a standard boiler gets
@@ -136,6 +142,12 @@ repository. Each line says what the plugin takes from the source.
   measurements*. About ±15 % at best for a measured heat loss: the range's floor.
 - Meng, Q., Mourshed, M., Wei, S. (2018). Change-point regression of a building's heating base
   temperature (subject, not the title). *IEEE Access*. The heating threshold found from the days.
+- Manfren, Liao, Nastasi (2026). *Applied Energy* 404 (title not recorded). Analytical
+  change-point regression of a building's energy use: three-parameter heating, three-parameter
+  cooling and five-parameter models. With Meng et al. (2018), the heating threshold is found as
+  the change point of the days' energy against the outdoor temperature
+  (`core/building.py`). *Read for I13.4 online (abstract only, from a search summary); the full
+  text not read.*
 - Gondian, Thiery (2026). The uncertainty of daily energy signatures with autocorrelated errors
   (subject, not the title). arXiv:2607.25382, preprint. The comparison's ranges.
 - Lomas, K. J. et al. (2018). *Renewable and Sustainable Energy Reviews*. The independent evidence
@@ -291,7 +303,14 @@ by author and year.
   optimised, about 3 % gained: little left to gain for a boiler that condenses.
 - Arena, L. (2013). *Measure guideline: condensing boilers — control strategies …*. NREL, US DOE
   Building America. Dew points by fuel, 130 / 125 / 115 °F (54.4 / 51.7 / 46.1 °C): the
-  condensing lines of natural gas, LPG and oil.
+  condensing lines of natural gas, LPG and oil. The plugin's lines, 55 / 51 / 47 °C, rest on
+  Bosch's whitepaper (55.6 / 51.4 °C and oil) and, for gas, on BEIS (2022), below; Arena's agree
+  with them within 1 K.
+- EN 15502-1, the European standard for gas-fired heating boilers (part 1: general requirements
+  and tests). The plugin calculates nothing from it: a form's text on the flue-gas warning tells
+  the user to compare it with the datasheet's value at full power with 80/60 °C water
+  (`config.py`). The 80/60 °C test water is taken from boiler datasheets and the code's comment,
+  not from the standard's own text, which was not read (paid).
 - Butcher, T. A. (2004). *Hydronic baseboard thermal distribution system with outdoor reset
   control to enable the use of a condensing boiler*. Brookhaven National Laboratory. With outdoor
   reset, 96 / 90 / 80 % of the season's load condensing on gas / propane / oil: "good
@@ -350,6 +369,15 @@ by author and year.
 - Stiebel Eltron (2020). *EAC 5 charge controller, operation and installation*, pp. 10, 60: with the
   sensor and the forecast lost, the effective outdoor value it stores every 24 hours. The last
   day's mean after the hold.
+- U.S. Integrated Ocean Observing System (2020). *Manual for Real-Time Quality Control of In-situ
+  Temperature and Salinity Data*, v2.1, Test 8 "Flat Line Test", p. 19: each new reading is
+  flagged while it repeats the ones before it within a tolerance, so the finding lasts as long as
+  the value does and ends with the first reading beyond the tolerance, with no second source
+  asked. A standard for sea water, used by analogy; the band of 0.1 K is the plugin's own. A
+  sensor found stuck stays out until its reading moves.
+- U.S. Integrated Ocean Observing System (2020). *Manual for the Use of Real-Time Oceanographic
+  Data Quality Control Flags*, v1.2: "not evaluated, not available or unknown" is a flag apart
+  from "pass". No verdict is no all-clear: a missing or failed check does not take a sensor back.
 - Carbon Trust (2010). *Degree days for energy management*, CTG004. UK degree days use a base of
   15.5 °C for most buildings: above it no heating is needed. An outdoor reading at or above it
   all day while the house asks for heat is not outdoors (I19.11).
@@ -372,13 +400,31 @@ by author and year.
 - Hägglund, T., Åström, K. J. (2000). Supervision of adaptive control algorithms. *Automatica*
   36(8), 1171–1180.
   [doi:10.1016/S0005-1098(00)00026-1](https://doi.org/10.1016/S0005-1098(00)00026-1). Learning
-  held only while the controller asks for an input it does not get: "Gives no heat".
+  held only while the controller asks for an input it does not get: the plugin publishes the
+  "Gives no heat" signal; the user picks it in SmartPI as "heating unavailable". What SmartPI
+  does with it is SmartPI's: 1.0 held its learning; from 1.1 it counts no heat delivered for
+  that time.
 - Veronesi, M., Visioli, A. (2008). A technique for abrupt load disturbance detection in process
   control systems. 17th IFAC World Congress.
 - Ramadane, M., Bohnet, M. (2026). Preventing parasitic learning in online identification of
   building RC thermal models. *Energy and Buildings* 369, 117997.
   [doi:10.1016/j.enbuild.2026.117997](https://doi.org/10.1016/j.enbuild.2026.117997).
   Unmeasured heat gains absorbed by a room model.
+- U.S. Nuclear Regulatory Commission (2020). *Human-System Interface Design Review Guidelines*,
+  NUREG-0700, Rev. 3, 1.1-15, 5.2-3, 5.2-4, 9.1-2 and 9.1-5: a display shows the equipment's actual
+  status, apart from what is demanded; it gives no false indication of the plant's status;
+  information that is not validated is shown as such; the interface shows the process in use and
+  its reasoning, with the overall status first and the details one level down. Guidance for
+  control rooms, used by analogy for the boiler's drawing: moving water is not drawn where every
+  circuit is known closed, and is drawn as before where a circuit is not known. Also used for the
+  reason of the hold after VT's "off": it says what the plugin does and why, not that VT asks for
+  heat, and the hold's length stays in an attribute beside it.
+- Vocke, H. (2018). *The Practical Test Pyramid*, martinfowler.com: tests are pushed as far down
+  the pyramid as they can go; end-to-end tests are slow, need much maintenance and are flaky; a
+  higher-level test covers only what the lower ones cannot. Used for where the drawn texts are
+  checked: the page's own tests and the browser tests in CI check what the page draws from given
+  states, and J4, on a real instance, checks only that the real plugin, VT and simulator produce
+  those states.
 
 ## Airing and windows
 
@@ -392,11 +438,24 @@ by author and year.
 - Umweltbundesamt. Right airing in schools: in winter 3–5 minutes every 20 minutes.
   [umweltbundesamt.de/richtig-lueften-in-schulen](https://www.umweltbundesamt.de/richtig-lueften-in-schulen).
   Not used for a value; it shows the same order of length.
+- Klemke, M., Saeb Gilani, B., Kriegel, M. (2016). Dynamic Simulation and Experimental Validation
+  of Unsteady State Operation of Floor Heating Systems. In *CLIMA 2016 – proceedings of the 12th
+  REHVA World Congress*, volume 9, paper 228, Fig. 4. A cooled room over a conventional screed
+  floor reaches 22 °C operative temperature after about 4.6 h with water of 35 °C, about 2.7 h
+  with 45 °C and about 2 h with 55 °C. Taken: the order of size of a floor's answer; the 6 h
+  longest wait after a window closes in an underfloor room covers the slowest of these, with a
+  margin.
+  [vbn.aau.dk, paper 228](https://vbn.aau.dk/ws/portalfiles/portal/233778820/paper_228.pdf).
+- Ning, B., Schiavon, S., Bauman, F. S. (2017). A novel classification scheme for design and
+  control of radiant system based on thermal response time. *Energy and Buildings* 137.
+  Radiant systems with embedded pipes reach 95 % of their surface response in 1 to 9 h. Taken:
+  the same range, as a check on the 6 h. Read in an extract only, not in full.
+  [escholarship.org/uc/item/2j75g92w](https://escholarship.org/uc/item/2j75g92w).
 
 ## Stops, breaks and the journal
 
-Read for step I20 ([plan](../development/plans/plan-0.2-i20.md)), the owner's rule of 2026-12-06:
-as the publications say.
+Read for step I20 ([plan](../development/plans/plan-i20-monitor.md)), the owner's rule of
+2026-12-06: as the publications say.
 
 - Department for Energy Security and Net Zero (2023), *Lab testing – boiler cycling*, above, p. 4:
   "When the demand on the boiler falls below the minimum output, the boiler begins cycle." A
@@ -435,9 +494,9 @@ as the publications say.
 
 ## A circuit behind a mixing valve
 
-Read for step I28 ([plan](../development/plans/plan-0.2-i28.md)), the owner's rule of 2026-12-09:
-the literature decides the values. Page numbers are the printed ones. A line marked *extract*
-rests on a search or page extract only, not on the source's own text.
+Read for step I28 ([plan](../development/plans/plan-i28-mixing-control.md)), the owner's rule of
+2026-12-09: the literature decides the values. Page numbers are the printed ones. A line marked
+*extract* rests on a search or page extract only, not on the source's own text.
 
 **The boiler's water with several circuits, and the mixing margin**
 
@@ -636,4 +695,5 @@ what the plugin takes from each source is on its line.
   Wohnen und Umwelt, Darmstadt, Tab. 1 (p. 7), and SwissEnergy / Swiss Federal Office of Energy
   (SFOE) (2022). *Operational optimisation – heating: Set the heating curve*, p. 3: the heating
   limit of a building, by its standard. It differs from house to house, so no single default
-  fits all; the plugin shows what the monitor measured and never sets the threshold itself.
+  fits all; the plugin shows what the monitor measured and never applies the building's own
+  heating limit as a threshold. The cut-off itself is on by default at 20 °C.

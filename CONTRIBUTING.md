@@ -61,35 +61,64 @@ Every pull request runs these checks on GitHub Actions:
 | Parts and floors – supported Home Assistant version | every pull request; pushes to `qas` and `main`; weekly; when started by hand | no; the full set needs it |
 | Parts and floors – oldest supported Home Assistant version | same | no; the full set needs it |
 | Tests – full set | same | yes, in `qas` and `main` |
+| Documents' tests – not the full set | a pull request into `qas` that changes documents alone, and the push to `qas` after its merge | no; the full set reads it |
 | Home Assistant integration check (hassfest) | same | no |
 | HACS repository check | same | no |
 | Early warning – newest vtherm_api | weekly, on demand, and where something newer exists upstream (see below) | no |
 | Early warning – newest Versatile Thermostat and SmartPI | same | no |
 | Early warning – newest VTherm Dashboard SDK | same | no |
 
-- The two "Parts and floors" checks gather five parts run side by side for their Home Assistant
-  version — lint (`ruff`), formatting, types (`mypy`) and the core tests without Home Assistant;
-  then the other tests in four equal parts, each taking every fourth test (`--part 1/4` …
-  `--part 4/4`, in `tests/parts.py`) — and pass only when all five did. Then they check the
-  coverage floor over the five: every module at least 95 % with branches, the config and options
-  flows 100 %. The Home Assistant version tested is in each part's summary, its slowest tests in
-  its log.
+- Each of the two "Parts and floors" checks gathers the parts of its Home Assistant version,
+  which run side by side. One part holds lint (`ruff`), formatting, types (`mypy`) and the core
+  tests without Home Assistant. The other tests are dealt into equal parts, each part taking
+  every N-th test (six parts today; the number is `PARTS` in `scripts/ci_select.py`, each part
+  asks the script for its `K/N`, and `tests/parts.py` does the dealing). The check passes only
+  when all the parts did. Then it checks the coverage floor over all the parts: every module at
+  least 95 % with branches, the config and options flows 100 %. The Home Assistant version tested
+  is in each part's summary, its slowest tests in its log.
+- Each part hands on what it collected and what it kept. The run passes only where those records
+  are of the right number of parts and add up to every test, once. So a slip in the number cannot
+  leave tests unrun behind a green result.
+- The number of parts is looked at at each regular release's bookkeeping, from the last ten green
+  full runs on pull requests into `qas`. Where the median wait is over 9 minutes and a part is
+  the slowest job in most of them, one part more is proposed. Where the median slowest part is
+  under 4 minutes, one part fewer. The number changes only with the owner's approval; the
+  decision is kept in
+  [`plan-w52-six-parts.md`](docs/en/development/plans/plan-w52-six-parts.md).
 - "Tests – full set" reports the whole: both Home Assistant versions with their floors, the page
   and the page in a browser. It is the one check the rulesets of `qas` and `main` require. It
-  needs the two checks above, which still run and report.
+  needs the two checks above, which still run and report. For a change to documents alone it
+  passes where "Documents' tests – not the full set" passed, and its summary says the full set
+  did not run.
 - The Boiler page has its own job, "The Boiler page": its tests, its types, and its built files
   checked against its source. "The Boiler page in a browser" is a job of its own too: the page's
   views and the plugin in the VTherm Dashboard, in a headless browser. The test checks pass only
   when both did.
 - A run does not always test. There are three cases:
-  1. A pull request into `qas` that changes only documents no test reads tests nothing.
-     The test checks still report, green at once, and the hassfest and HACS checks still run. A
-     pull request from `qas` into `main` always runs or confirms, whatever it changes. Those
-     documents are the files under `docs/<language>/development/`, `docs/<language>/testing/` and
-     `docs/<language>/technical/`, `docs/images/`, `docs/<language>/README.md`, `README.md`,
-     `README.pl.md`, `CLAUDE.md`, `CONTRIBUTING.md` and `devenv/README.md`. Any other file runs
-     the tests, as a test reads it — `CHANGELOG.md`, `LICENSE`, the user guide and the
-     specification among them.
+  1. A pull request into `qas` that changes documents alone, and the push to `qas` after its
+     merge, run little or nothing. This holds for a pull request into `qas` and for the push to
+     `qas` after its merge; into any other branch the full set runs. A pull request from `qas`
+     into `main` always runs or confirms, whatever it changes.
+     - Pictures alone (under `docs/images/`: `.png`, `.svg`, `.jpg`, `.jpeg`, `.gif`, `.webp`),
+       added or changed, run no test. The test checks still report, green at once, and the
+       hassfest and HACS checks still run.
+     - Documents alone run the documents' tests only, in about two minutes (an estimate, until
+       measured), in the job "Documents' tests – not the full set", on one Home Assistant
+       version. They are Markdown under `docs/<language>/`, `README.md`, `README.pl.md`,
+       `CONTRIBUTING.md`, `CLAUDE.md`, `devenv/README.md` and `CHANGELOG.md`, added or changed,
+       with or without pictures. The documents' tests are the lines
+       `python scripts/ci_select.py document-tests` prints:
+       `tests/test_docs.py`, which reads every Markdown document (links, anchors, the maps, the
+       board, the Polish twins' headings, the names the user guide must hold), the tests of the
+       settings' texts, the device templates and the guide's hot-water examples, and the
+       changelog's one test. The run leaves no marker and starts no early warning. So the pull
+       request from `qas` into `main` right after a documents merge has no marker to confirm,
+       and runs the full set itself. A pull request's checks belong to the base it was opened
+       against, and GitHub starts no new run when only the base is changed. So a pull request is
+       never re-pointed at `main`: one into `main` is always opened new, from `qas`.
+     - Anything else in the change runs the full set: a test file too (also
+       `tests/test_docs.py`), a translation, the device template under `docs/`, a Markdown
+       file in a code folder, or a document deleted, renamed or turned into a symbolic link.
   2. Code that a full run already passed is confirmed, not tested again. A run in which every job
      tested and passed leaves a marker for that exact code, kept 7 days. A run that only
      confirmed leaves no new marker, so the 7 days count from the run that tested. A later run on
@@ -111,10 +140,11 @@ Every pull request runs these checks on GitHub Actions:
   run that confirms (it found a marker), and when started by hand. Every one of them runs on the
   weekly schedule, and when started by hand with the input `early_warnings` set to `always`. Where
   the comparison itself fails or is cut short, every early warning runs. The two that run every
-  test run them in the same five parts as the two "Parts and floors" checks, each part a check of
-  its own.
+  test run them in the same parts as the two "Parts and floors" checks, each part a check of
+  its own. No job gathers those parts, so each part checks its own record right after its tests:
+  that it is a part of the split and kept at least one test.
 - Besides the two "Parts and floors" checks and "Tests – full set", a pull request shows each part
-  as a check of its own (for example "Supported Home Assistant – part 2 of 4", "Oldest supported
+  as a check of its own (for example "Supported Home Assistant – part 2 of 6", "Oldest supported
   Home Assistant – core"), "The Boiler page" and "The Boiler page in a browser", and three small
   ones: "What to run" (decides which of the three cases applies), "Full set passed" (leaves the
   marker) and, where it applies, "Newer releases upstream?". Only
@@ -130,13 +160,21 @@ Every pull request runs these checks on GitHub Actions:
 - Python 3.14; `core/` holds pure logic with no Home Assistant imports.
 - Start a change with a test that shows the problem; every new mechanism also gets a test with an
   unknown, missing or `None` input.
-- Run only what your change touches. You need not run the whole test suite on your machine: the
+- Always, whatever changed (a change to documents alone too): the repository's guard tests. These
+  tests read files all over the repository — the plugin's modules, the documents, the
+  translations — so a change in any file can break them, even a file they never import or name.
+  They take about 12 seconds:
+  `python -m pytest -q -n auto tests/test_vt_boundary.py tests/test_vtherm_names.py tests/test_translations.py tests/test_settings_texts.py tests/test_docs.py tests/test_journal_units.py "tests/test_ci_select.py::test_lane_guard_finds_nothing_in_the_real_repository" "tests/test_release.py::test_imported_integrations_are_declared" "tests/test_deploy.py::test_the_fault_injector_is_never_part_of_the_release" "tests/test_deploy.py::test_no_test_runs_the_real_script_itself"`.
+  Where Python changed, add them to the line that runs the test files your change touches, under
+  the same coverage measure. A new test that reads the whole tree is added to this list by hand,
+  here and in `CLAUDE.md`: nothing checks the list.
+- Run only what else your change touches. You need not run the whole test suite on your machine: the
   pull request runs every test once, on both Home Assistant versions, on the tree to be merged.
   Running it twice only costs time. For a change to Python:
   - `ruff check .`, `ruff format --check .` and `mypy`;
   - the core tests without Home Assistant, measuring coverage:
     `python -m pytest -q -n auto -p no:homeassistant --disable-socket --allow-unix-socket --cov --cov-report= --cov-fail-under=0 tests/core`
-  - the test files your change touches, and the ones that import a module you changed (find them
+  - the test files your change touches, and the ones that name a module you changed (find them
     with `grep -rl "<module>" tests/`), added to the same measure:
     `python -m pytest -q -n auto --cov --cov-append --cov-report= --cov-fail-under=0 <those files>`
   - each module you changed, against its floor:
@@ -156,14 +194,20 @@ Every pull request runs these checks on GitHub Actions:
   `tests/integration/test_e2e_fixtures.py`.
 - A workflow, a ruleset or `scripts/ci_select.py`: `tests/test_release.py` and
   `tests/test_ci_select.py`. The deploy script: `tests/test_deploy.py`.
-- A change that makes a test, a script, the simulator, the J4 runner or the page's sources read a
-  file of the repository they did not read before: also
-  `python -m pytest -q tests/test_ci_select.py -k drift_guard`. It fails when code reads a
-  document that the selection of tests says no test reads. A change to such a document runs no
-  test on GitHub, so nothing may depend on it.
-- Documents only: no test, unless a test reads the document. Check with
-  `grep -rl "<the file's name>" tests/` and run the tests it finds. A change that touches several
-  of these: each that applies.
+- A change that makes a test, a script, the simulator, the J4 runner or the page's sources name a
+  document or a picture of the repository they did not name before: the lane guard's test on
+  the real repository is among the guard tests above, so it runs in any case. It refuses code
+  that names a document unless its test file is among the documents' tests (`DOCUMENT_TESTS` in
+  `scripts/ci_select.py`) or the guard's own list excuses it, with its reason; and any code but
+  the link check that reads a picture under `docs/images/`. A test that reads a document and is
+  left out of that list would not run for a change to documents alone. The guard's other tests
+  run with `tests/test_ci_select.py`, where the guard itself changes
+  (`python -m pytest -q tests/test_ci_select.py -k lane_guard`).
+- Documents only: the documents' tests, the very list GitHub runs for such a change. Give the
+  lines `python scripts/ci_select.py document-tests` prints to `python -m pytest -q -n auto`
+  (both through `scripts/env.sh`); it takes about 20 seconds on a developer's machine. Also run any
+  other test that names the document: check with `grep -rl "<the file's name>" tests/`. A change
+  that touches several of these: each that applies.
 - Every user-visible text goes through `translations/en.json`, with the same keys in every other
   language.
 - No installation-specific data (entity IDs, device names, one house's values) in code, defaults,

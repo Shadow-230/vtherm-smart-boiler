@@ -1,4 +1,4 @@
-// The Use tab (docs/en/development/plans/plan-0.2-i10.md, I10.5): gas per degree-day and the
+// The Use tab (docs/en/development/plans/plan-i10-boiler-page.md, I10.5): gas per degree-day and the
 // degree-days as tiles, the last 12 weeks' gas per degree-day (reckoned by the plugin), and the
 // monitor's report of the change against yesterday, cause by cause. Nothing is computed here.
 import { LitElement, css, html, nothing } from "lit";
@@ -131,7 +131,7 @@ export class SmartBoilerUse extends LitElement {
     const reportUnit = typeof attributes.unit === "string" ? attributes.unit : "";
     const percent = numberOf(report?.state);
     // A part with nothing to show yet: a short line under its title, not a card the whole width
-    // holding one line (plan-dashboard-ui.md, U2).
+    // holding one line (plan-u-dashboard-ui.md, U2).
     const weeksEmpty = this.error
       ? null
       : !weeks.length

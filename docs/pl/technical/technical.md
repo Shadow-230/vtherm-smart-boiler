@@ -80,7 +80,11 @@ wygasa i sterowanie zostaje włączone.
   progi centralnego kotła VT (urządzeń, mocy) są czytane z encji `number`, które użytkownik
   wskazuje w **Powiązaniu z Versatile Thermostat** (I14.12), bo `vtherm_api` 0.13.1 nie niesie
   ani ich, ani stanu okna. Służą tylko analizom i poradom (`core/zone_call.py`,
-  `core/starts.py`), nigdy sterowaniu. Prośba do autora VT o oba w API została napisana i nigdy
+  `core/starts.py`), nigdy sterowaniu. `read_vt_thresholds` czyta każdy tak, jak ocenia go
+  działający VT: liczbę urządzeń jako `int()` wartości w VT; próg mocy w watach z wartości w jej
+  jednostce, z częścią ułamkową od VT 13 (i gdy wersja VT nie jest znana), a przed tym jako `int()`
+  tej wartości w VT — więc 1,5 kW to 1500 W w VT 13 i 1000 W w VT 12, a 0,8 kW to 800 W i 0
+  (wyłączone). Prośba do autora VT o oba w API została napisana i nigdy
   nie wysłana; jeśli API VT kiedyś je poda, wyjątek zniknie.
 - **Moduł funkcji (feature manager) zarejestrowany w VT** (`feature_manager.py`, przez
   `register_feature_manager` z `vtherm_api`) to kanał, którym VT przekazuje każdy termostat.
@@ -97,13 +101,13 @@ wygasa i sterowanie zostaje włączone.
   krok konfiguracji mówi to samo tam, gdzie to potrzebne.
 - **„Nie daje ciepła”** (`binary_sensor`, klucz `no_heat`; `core/boiler_call.py`): jeden sygnał
   dla całego domu, włączony, gdy pokój liczony przez VT woła o ciepło, a kocioł go nie daje
-  (wyłączony, gdy żaden pokój nie woła, I13.1), z powodem — kocioł
-  centralny VT nie wzywa ciepła, ciepła woda, usterka kotła albo wtyczka nie może ręczyć za ciepło;
-  wyłączony w czasie opóźnienia włączenia VT (I21.3). Wyliczany z decyzji sterowania w każdym kroku; niedostępny,
-  gdy sterowanie jest wyłączone; trzyma ostatnią wartość, dopóki stoją tylko blokady startu, cokolwiek
-  zdecyduje sterowanie, poza oddaniem kotła i usterką kotła (I12.16, F30). Użytkownik wybiera go w ustawieniu „heating unavailable” w
-  SmartPI 1.0 albo używa w automatyzacji: wtyczka sama nie wstrzymuje nauki żadnej strefy
-  (I12.9).
+  (wyłączony, gdy żaden pokój nie woła, I13.1), z powodem — kocioł centralny VT nie wzywa ciepła,
+  ciepła woda, usterka kotła, odcięcie zewnętrzne albo wtyczka nie może ręczyć za ciepło;
+  wyłączony w czasie opóźnienia włączenia VT (I21.3). Wyliczany z decyzji sterowania w każdym
+  kroku; niedostępny, gdy sterowanie jest wyłączone; trzyma ostatnią wartość, dopóki stoją tylko
+  blokady startu, cokolwiek zdecyduje sterowanie, poza oddaniem kotła i usterką kotła (I12.16,
+  F30). Użytkownik wybiera go w ustawieniu „heating unavailable” w SmartPI 1.0 albo używa w
+  automatyzacji: wtyczka sama nie wstrzymuje nauki żadnej strefy (I12.9).
 
 Szczegóły: [`docs/pl/specification/scope.md`, §2](../specification/scope.md#2-dlaczego-wtyczka) i
 [§5](../specification/scope.md#5-sprzęt-obiegi-i-algorytmy-stref).
@@ -123,7 +127,7 @@ tools/                                    import historii z recordera do analizy
 devenv/                                   testowy HA (Docker compose) do scenariuszy odbiorczych
 scripts/                                  skrypty pomocnicze
 ├── env.sh                                uruchamia polecenie z narzędziami i pamięcią podręczną w projekcie
-├── deploy_test.sh                        wdraża wtyczkę, VT, SmartPI i symulator do testowego HA
+├── deploy_test.sh                        wdraża najnowszy `qas` z GitHuba, z dołączonymi VT i SmartPI, do testowego HA
 ├── bootstrap_node.sh                     wkłada Node.js do .tools/, by zbudować stronę
 ├── bootstrap_browser.sh                  wkłada bezgłowy Chromium do .tools/ dla zrzutów ekranu strony
 ├── bootstrap_dashboard.sh                wkłada wydany frontend VTherm Dashboard do .tools/
@@ -158,7 +162,7 @@ docs/                                     dokumentacja, osobny katalog na każdy
   rejestracja](#strona-pliki-i-rejestracja), [zasady rysowania](#strona-zasady-rysowania) i
   [polecenia WebSocket](#strona-polecenia-websocket).
 - **VTherm Dashboard**
-  ([`plan-vtherm-dashboard.md`](../../en/development/plans/plan-vtherm-dashboard.md)): własny
+  ([`plan-vd-vtherm-dashboard.md`](../../en/development/plans/plan-vd-vtherm-dashboard.md)): własny
   panel VT, w którym od VT 11.0.0 konfiguruje się VT, przyjmuje widżety, strony i ustawienia
   innych integracji. `dashboard.py` zgłasza wtyczkę na końcu konfiguracji wpisu przez
   `register_ui_plugin` z `vtherm_api` (od 0.11.0): pod jej domeną, z adresem modułu panelu na
@@ -176,7 +180,8 @@ docs/                                     dokumentacja, osobny katalog na każdy
   wtyczki (`frontend/src/dashboard/`), ale nie Lit ani nic ze strony: importuje moduł strony pod
   adresem, z którego wczytują go karty, więc każdy element jest definiowany raz, potem wywołuje
   `registerUiPlugin` z SDK. Jego wkład: trzy widżety na Overview panelu (`global_widget`: alarmy
-  i ostrzeżenia, Kocioł teraz z rysunkiem instalacji, ostatnie 24 h, każdy pokazany, gdy któraś z encji
+  i ostrzeżenia, Kocioł teraz z rysunkiem instalacji, ostatnie 24 h z modulacją palnika na dole,
+  gdy wybrano sygnał modulacji, każdy pokazany, gdy któraś z encji
   wtyczki ma stan inny niż `unavailable`), zakładka „Smart Boiler” (`top_tab`) z sześcioma widokami
   strony i ustawieniami jako jej stronami (`tab_page`), widżet na każdym termostacie VT
   (`thermostat_widget`) i ustawienia jako jedna pozycja w Configuration panelu (`general_config`).
@@ -198,7 +203,7 @@ docs/                                     dokumentacja, osobny katalog na każdy
   odpowiedział na ten właśnie formularz (jego token), nigdy za niego; zapis, który trafi na
   ustawienia zmienione w międzyczasie, kończy się tak jak każde okno opcji (I19.7). Bez wpisu
   wtyczki oba odpowiadają `not_configured`.
-- **Asystenci AI (MCP)** ([`plan-mcp.md`](../../en/development/plans/plan-mcp.md)): `llm.py` to
+- **Asystenci AI (MCP)** ([`plan-m-mcp.md`](../../en/development/plans/plan-m-mcp.md)): `llm.py` to
   platforma narzędzi LLM Home Assistanta. Integracja `llm` Home Assistanta zbiera
   `async_get_tools(hass, llm_context, api_id)` ze wszystkich wczytanych integracji, leniwie, za
   każdym razem, gdy składa zestaw narzędzi AI — dla swojego serwera MCP (`mcp_server`) i dla
@@ -415,18 +420,25 @@ Przekaźnik ma własny krok (`core/relay.py`).
 **Sterownik (`core/controller.py`, `decide`).** Maszyna stanów, która zamienia to, co wtyczka
 wie, na polecenie dla kotła, w stałej kolejności pierwszeństwa: sterowanie wyłączone; zatrzask
 albo alarm ustawiony na oddanie kotła; brakujący warunek wstępny (blokada); utracona albo
-nieświeża łączność z kotłem; usterka samego kotła; odcięcie zewnętrzne (niżej); w pozostałych przypadkach włączenie lub
-wyłączenie grzania z decyzji VT (pomocnik), a temperatura wody z krzywej (`core/curve.py`),
-limitów i rampy. „Wyłącz” VT jest wykonywane, gdy trwa przez czas przytrzymania, a grzanie trwa
-przez odliczanie opóźnienia włączenia VT (I23); oba przytrzymania tylko wtedy, gdy płynie ciepło
-— płomień pali się bez ciepłej wody —, według czasu, gdy płomień nie jest znany, więc
-przytrzymanie nigdy nie zapala palnika (I26.1). Długość przytrzymania pochodzi z danych
-instalacji (I26.2): czysta funkcja na historii, którą monitor trzyma dla pomocnika VT, płomienia
-i ciepłej wody — domyślnie 120 s, inaczej z tego, jak szybko pokoje znów wołały po „wyłącz” VT
-w ostatnich 7 dniach, w granicach 30–180 s —, wyliczana przy starcie i raz na dobę, zmienia się
-najwyżej o 30 s na dobę; jednostka sterowania przekazuje obowiązującą długość sterownikowi. Stan
-sterowania ją pokazuje (`vt_off_hold_s`, `vt_off_hold_source`), diagnostyka — jej próbki,
-powroty i ich udział.
+nieświeża łączność z kotłem; usterka samego kotła; odcięcie zewnętrzne (niżej); w pozostałych
+przypadkach włączenie lub wyłączenie grzania z decyzji VT (pomocnik), a temperatura wody z krzywej
+(`core/curve.py`), limitów i rampy. „Wyłącz” VT jest wykonywane, gdy trwa przez czas
+przytrzymania, a grzanie trwa przez odliczanie opóźnienia włączenia VT (I23); oba przytrzymania
+tylko wtedy, gdy płynie ciepło — płomień pali się bez ciepłej wody —, według czasu, gdy płomień
+nie jest znany, więc na przekaźniku przytrzymanie może znów zapalić palnik (I26.1). Długość
+przytrzymania pochodzi z danych instalacji (I26.2): czysta funkcja na historii, którą monitor
+trzyma dla pomocnika VT, płomienia i ciepłej wody — domyślnie 120 s (opóźnienie VT nieznane albo
+mniej niż 20 próbek), inaczej z tego, jak szybko pokoje znów wołały po „wyłącz” VT w ostatnich 7
+dniach, 30–180 s; albo, gdy pokoje rzadko wołają znów w tym czasie, wcale bez przytrzymania, gdy VT
+ma opóźnienie włączenia, i 30 s, gdy go nie ma —, wyliczana przy starcie i raz na dobę, zmienia
+się najwyżej o 30 s na dobę; jednostka sterowania przekazuje obowiązującą długość sterownikowi.
+Stan sterowania ją pokazuje (`vt_off_hold_s`, `vt_off_hold_source`), diagnostyka — jej próbki,
+powroty i ich udział. Każde przytrzymanie daje grzaniu własny powód (`_want_heat`):
+`activation_delay_held` przez opóźnienie włączenia VT, `vt_off_held`, gdy „wyłącz” VT jest
+przytrzymywane; `demand` to zwykłe wezwanie VT — pomocnik VT włączony i żaden powód przed nim w
+kolejności (usterka kotła, odcięcie zewnętrzne i inne idą pierwsze). Oba przytrzymania nigdy nie
+występują razem. Powód nazywa przytrzymanie; nie decyduje o poleceniu (grzanie włączone lub
+wyłączone, wartość zadana), które jest takie samo, jaki by powód nie stał.
 Przy obiegach za zaworem mieszającym prowadzonym przez wtyczkę (I28.3, `ControlConfig.mixing`)
 woda to najwyższe roszczenie. Każdy krok najpierw śledzi roszczenia (`_follow_claims`): kiedy
 ostatnio wzywały pokoje krzywej — te spoza obiegów mieszanych (`_mixing_only`), przy czym pokój
@@ -483,38 +495,50 @@ bez temperatury zewnętrznej — swoją krzywą w punkcie obliczeniowym. Czyste 
 `core/mixing.py`: zapas na mieszanie (`boiler_need`: woda + `MIXING_MARGIN_K`, 5 K);
 bezpieczeństwo (`follow_safety`, `Safety`: za gorąco, gdy powyżej maksimum + `OVERHEAT_K` przez
 `OVERHEAT_S`, `stuck`, gdy wciąż tak gorąco `STUCK_S` po zamknięciu, `lost` od razu bez użytecznego
-odczytu; oba kończą się przy maksimum lub niżej); napęd A (`target_wanted`, `drive_target`,
+odczytu; oba kończą się przy maksimum lub niżej); trzymanie wody kotła, gdy zaworu nie da się
+zamknąć (`WaterHold`; `follow_target_hold` dla A, `follow_valve_hold` dla B: A, gdy
+`cannot_close` — najniższa wartość encji znana i powyżej maksimum — trzymane od razu przy za
+gorącej wodzie albo przy utraconym czujniku, gdy pokazywany cel jest powyżej maksimum albo nigdy
+go nie pokazano, oraz dalej przy utraconym czujniku po za gorącej wodzie — trzymanie, które zaczął
+utracony czujnik, kończy się przy celu na maksimum lub niżej; B, gdy zamknięcie dla bezpieczeństwa nie poszło przez `STUCK_S` przy utraconym
+czujniku); napęd A (`target_wanted`, `drive_target`,
 `hand_back_target` — wartość w granicach maksimum obiegu oraz granic i kroku encji, zmiana o
 `TARGET_STEP_K` najwyżej co `TARGET_INTERVAL_S`, utrzymywana wartość ponownie co
 `TARGET_REFRESH_S`, zapis pilny od razu, zastana temperatura zadana przywracana z ograniczeniem do
-maksimum); napęd B (`drive_valve`, `hand_back_valve` — przyrostowy PI co `VALVE_INTERVAL_S`, ruchy
-ograniczone przez `VALVE_OPEN_STEP_PCT` i `VALVE_CLOSE_STEP_PCT`, położenie w 0–100 %, ruch poniżej
+maksimum i przesunięta do zakresu encji; przy `cannot_close` najniższa wartość tylko dopóki
+pokazywany cel jest powyżej niej, więc zamknięcie nigdy nie otwiera zaworu); napęd B (`drive_valve`,
+`hand_back_valve` — przyrostowy PI co `VALVE_INTERVAL_S`, ruchy ograniczone przez
+`VALVE_OPEN_STEP_PCT` i `VALVE_CLOSE_STEP_PCT`, położenie w 0–100 %, ruch poniżej
 `VALVE_MIN_CHANGE_PCT` zachowany; zamknięty od razu przy bezpieczeństwie albo po wygaśnięciu
 roszczenia, zatrzymany, gdy kocioł ma polecenie nie grzać, zostawiony zamknięty przy oddaniu).
 `MixingDrives` z `mixing_drive.py` to ich strona Home Assistanta, jedna na jednostkę sterowania:
 czyta wodę zmieszaną każdego obiegu jak każdy czujnik wody (`read_temperature`, oceniana według
-limitu wieku zasilania kotła), granice, krok i jednostkę jego encji (`target_limits`; dla
-`climate` w jednostce samego Home Assistanta) i zapisuje przez `number.set_value` /
-`input_number.set_value` (`value`) albo `climate.set_temperature` (`temperature`) dla A,
-`valve.set_valve_position` (`position`, liczba całkowita) albo `number.set_value` (%) dla B —
-usługi, na które jednostka sterowania pozwala z samych opcji (`drive_services`). Zapis ma limit
-czasu zapisu; nieudany jest raz logowany, pokazywany (`drive_failed`) i ponawiany w następnym
-kroku i nigdy nie zatrzymuje sterowania kotłem. Jej stan (`MixingDrives.status`) daje atrybut
-`mixing_circuits` Stanu sterowania (niezapisywany w historii; nieobecny bez takiego obiegu:
-`circuit`, `drive`, `target`, `mixed_water`, `command`, `read_back`, `state`, `safety`,
-`valve_not_closing`, `drive_failed`), a od I29.1 zapisywany w historii czujnik
-`mixing_setpoint_<obieg>` dla każdego takiego obiegu (`MixingSetpointSensor`: zadana w °C,
-nieznana, gdy jej nie ma; `drive_state` i `safety` jako atrybuty), którego historię, razem z
-historią czujnika wody zmieszanej, rysuje strona — instalacja, którą czyta strona, podaje oba dla
-każdego obiegu (`mixing_sensor`, `mixing_setpoint`, I29.2); jej bezpieczeństwo — alarmy `mixed_water_too_hot`,
-`mixed_sensor_lost` i `mixing_valve_not_closing`, które istnieją tylko wtedy, gdy opcje mają taki
-obieg (`control_alarms_for`), i włączają się tylko wtedy, gdy sterowanie trzyma kocioł; jej
-obiegi zamknięte i ograniczone idą do sterownika (`ControlInputs.mixing_closed`,
-`mixing_capped`). `core/supply.py` czyta wodę obiegu mieszanego tylko z jego własnego czujnika:
-zasilanie kotła nic o niej nie mówi. Diagnostyka trzyma w `control` `mixing` — każdy taki obieg
-tak, jak czyta go sterowanie: `circuit`, `drive`, `sensor`, `entity`, `complete`,
-`limiter_missing`, `maximum`, `target_mode`, `fixed`, `slope`, `shift`, `margin_k` —, `mixing`
-stanu tak, jak pokazuje go Stan sterowania, i `mixing` magazynu ([Stan trwały](#6-stan-trwały)).
+limitu wieku zasilania kotła), granice, krok i jednostkę jego encji (`target_limits`; dla `climate`
+w jednostce samego Home Assistanta) i zapisuje przez `number.set_value` / `input_number.set_value`
+(`value`) albo `climate.set_temperature` (`temperature`) dla A, `valve.set_valve_position`
+(`position`, liczba całkowita) albo `number.set_value` (%) dla B — usługi, na które jednostka
+sterowania pozwala z samych opcji (`drive_services`). Zapis ma limit czasu zapisu; nieudany jest raz
+logowany, pokazywany (`drive_failed`) i ponawiany w następnym kroku i nigdy nie zatrzymuje
+sterowania kotłem. Jej stan (`MixingDrives.status`) daje atrybut `mixing_circuits` Stanu sterowania
+(niezapisywany w historii; nieobecny bez takiego obiegu: `circuit`, `drive`, `target`,
+`mixed_water`, `command`, `read_back`, `state`, `safety`, `valve_not_closing`, `drive_failed`), a od
+I29.1 zapisywany w historii czujnik `mixing_setpoint_<obieg>` dla każdego takiego obiegu
+(`MixingSetpointSensor`: zadana w °C, nieznana, gdy jej nie ma; `drive_state` i `safety` jako
+atrybuty), którego historię, razem z historią czujnika wody zmieszanej, rysuje strona — instalacja,
+którą czyta strona, podaje oba dla każdego obiegu (`mixing_sensor`, `mixing_setpoint`, I29.2); jej
+bezpieczeństwo — alarmy `mixed_water_too_hot`, `mixed_sensor_lost` i `mixing_valve_not_closing`,
+które istnieją tylko wtedy, gdy opcje mają taki obieg (`control_alarms_for`), i włączają się tylko
+wtedy, gdy sterowanie trzyma kocioł; jej obiegi zamknięte i ograniczone idą do sterownika
+(`ControlInputs.mixing_closed`, `mixing_capped`; ograniczone idą za `Safety.stuck` albo trzymaniem).
+`MixingDrives.cannot_close` daje obiegi, których sterownik nie może zamknąć, z jego najniższą
+wartością, dla zgłoszenia `mixing_controller_range_<wpis>_<obieg>` (ostrzeżenie, bez naprawy,
+pojawia się, gdy zakres jest błędny od `MIXING_RANGE_S`, 60 s, przy włączonym sterowaniu; znika
+razem z błędem albo przy wyłączeniu sterowania). `core/supply.py` czyta wodę obiegu mieszanego tylko
+z jego własnego czujnika: zasilanie kotła nic o niej nie mówi. Diagnostyka trzyma w `control`
+`mixing` — każdy taki obieg tak, jak czyta go sterowanie: `circuit`, `drive`, `sensor`, `entity`,
+`complete`, `limiter_missing`, `maximum`, `target_mode`, `fixed`, `slope`, `shift`, `margin_k` —,
+`mixing` stanu tak, jak pokazuje go Stan sterowania, i `mixing` magazynu ([Stan
+trwały](#6-stan-trwały)).
 
 **Odcięcie zewnętrzne (`core/outdoor_cutoff.py`, `follow_cutoff`).** Centralne ogrzewanie
 wstrzymane powyżej pewnej temperatury na zewnątrz. Czysta funkcja, wykonywana w każdym kroku
@@ -658,8 +682,9 @@ celów i może zostać usunięta albo zastąpiona; zdecyduje osobna analiza.
 
 ### Strona: pliki i rejestracja
 
-Strona „Smart Boiler” ([`plan-0.2-i10.md`](../../en/development/plans/plan-0.2-i10.md)): `frontend/`
-to jej źródło; `npm run build` w tym katalogu zapisuje moduł, który wtyczka udostępnia, do
+Strona „Smart Boiler”
+([`plan-i10-boiler-page.md`](../../en/development/plans/plan-i10-boiler-page.md)): `frontend/` to
+jej źródło; `npm run build` w tym katalogu zapisuje moduł, który wtyczka udostępnia, do
 `custom_components/vtherm_smart_boiler/frontend/` — a obok niego moduł VTherm Dashboard (sekcja 2)
 —, razem z licencjami pakietów zawartych w każdym z nich. Te pliki są w repozytorium, więc HACS je
 instaluje; CI buduje je ponownie i zgłasza błąd, gdy się różnią. Są tam też teksty strony
@@ -690,10 +715,10 @@ frontend Home Assistanta nie działa, nic nie jest rejestrowane.
 ### Strona: zasady rysowania
 
 Strona nie czyta niczego z VT i nie pokazuje pokoi
-([`plan-0.2-i12.md`](../../en/development/plans/plan-0.2-i12.md), decyzja 6): kafelek pokoi pokazuje
-własną liczbę wtyczki, **Wołające o ciepło** (`demand_count`), z odnośnikiem do strony VT w
-ustawieniach dla administratora; schemat, stan z płomieniem i słowa o obiegach biorą wszystko z
-jednej czystej funkcji, `boiler-now.ts`, która czyta stany raz.
+([`plan-i12-vtherm-api.md`](../../en/development/plans/plan-i12-vtherm-api.md), decyzja 6): kafelek
+pokoi pokazuje własną liczbę wtyczki, **Wołające o ciepło** (`demand_count`), z odnośnikiem do
+strony VT w ustawieniach dla administratora; schemat, stan z płomieniem i słowa o obiegach biorą
+wszystko z jednej czystej funkcji, `boiler-now.ts`, która czyta stany raz.
 
 Każdy sygnał wskazany przez użytkownika (płomień, ciepła woda, c.o., pompa) czyta jako włączony,
 wyłączony, nieznany albo niewskazany; sygnał, którego brak, który nie ma stanu on ani off, który
@@ -1056,10 +1081,42 @@ wpisu, który trzyma drobne dane monitora i podsumowania dni.
   zatrzaski i ich przyczyny, zaległe oddanie kotła i dowody zwolnienia, wartości bazowe, z którymi porównują zabezpieczenia, obserwacje przekaźnika i aktywne alarmy
   sterowania. Od I28.4 także `mixing`, tylko dopóki napęd zaworu mieszającego trzyma swoją encję:
   dla każdego obiegu `entity` i `drive`, które trzyma, zastana przez A temperatura zadana
-  (`found`) sprzed przejęcia i to, co ostatnio zapisał (`written`: °C dla A, % dla B). Przy
-  następnym starcie napęd trzymany przez tę samą encję i ten sam napęd jest trzymany znowu —
-  prowadzony dalej albo oddawany w pierwszym kroku, w którym sterowanie nie trzyma kotła —; ten,
-  którego encja albo napęd zmieniły się w ustawieniach, zostaje użytkownikowi.
+  (`found`) sprzed przejęcia i to, co ostatnio zapisał (`written`: °C dla A, % dla B); `found`
+  jest zapisywane z ograniczeniem do maksimum obiegu. Przy następnym starcie napęd trzymany przez
+  ten sam obieg, tę samą encję i ten sam napęd jest trzymany znowu — prowadzony dalej albo
+  oddawany w pierwszym kroku, w którym sterowanie nie trzyma kotła. Każdy inny zapis
+  (`split_stored`) jest zgłaszany raz: obieg, encja albo napęd zmieniły się w ustawieniach,
+  sterowania albo obiegu nie ma, wybrano przekaźnik — poza encją, którą teraz steruje inny obieg
+  przy włączonym sterowaniu: ta jest tylko wpisana do dziennika, a jej zgłoszenie znika. Z dwóch
+  pól napędu obiegu encję wskazuje tylko to, którego używa jego napęd (`_mixing_drive` w
+  `config.py`). Zgłoszenie `mixing_left_<encja>`
+  (ostrzeżenie, z naprawą, trwałe; teksty `mixing_left_target` z zastaną temperaturą,
+  `mixing_left_target_unknown` i `mixing_left_valve` dla zaworu położeniowego) mówi, co ustawić
+  ręcznie. Zapis niesie `maximum`, maksimum obiegu, do którego obcięto `found`; podawana
+  temperatura to `found` obcięte do niego (`core.mixing.told_temperature`, obie liczby skończone,
+  maksimum w granicach 20 do 90 °C), inaczej nieznana. Zapis zostaje w obu magazynach, dopóki
+  jest jego zgłoszenie: nasłuch `repairs_issue_registry_updated` (akcja `remove`, domena
+  wtyczki, `mixing_left_<encja>`) usuwa każdy zapis potwierdzonej encji i zapisuje oba
+  magazyny. Każde uruchomienie zgłasza pozostawione zapisy znowu (`_tell_left_valves`), więc
+  zgłoszenie utracone przed opóźnionym zapisem Home Assistanta wraca, a zignorowane zostaje
+  zignorowane. Zapis, który jego obieg przejmuje z powrotem, zostaje w stanie dla jednostki, a
+  jego zgłoszenie jest zdejmowane (`_forget_left_valve`). Zapis, którego encję sterowanie
+  prowadzi teraz inaczej (inny obieg albo inny rodzaj napędu), opuszcza stan, jest tylko
+  wpisany do dziennika (`_log_taken_valve`), a jego zgłoszenie jest zdejmowane. Tak samo zapis,
+  którego encję wskazuje też zapis trzymany przez jego własny obieg (uszkodzony magazyn z dwoma
+  zapisami jednego zaworu): tylko wpis do dziennika, bez zgłoszenia. Wszystkie są zapisywane
+  od razu (`_async_save_told_valves`). Nasłuch jest rejestrowany później, więc
+  działa tylko na potwierdzenie przez użytkownika. Własną kopię działającej jednostki zmienia
+  `ControlUnit.forget_left_valve` → `MixingDrives.forget_left`; zapis, który napęd trzyma teraz,
+  zachowuje swój wpis. Tak samo, gdy ustawień nie da się odczytać: zapis zostaje,
+  więc zawór jest zgłaszany znowu przy każdym starcie, aż ustawienia da się odczytać. Tak samo
+  przy usunięciu albo wyłączeniu wpisu, albo gdy jego uruchomienie nie udaje się na stałe (nie takie,
+  które Home Assistant ponawia sam), gdy zawór jest trzymany (`_tell_held_valves`; zgłoszenie
+  przeżywa wpis, zapis zostaje, a późniejsze uruchomienie go przejmuje i zgłoszenie znika). Encja o zmienionej
+  nazwie jest śledzona (`MixingDrives.rename_entity`), więc jej oddanie idzie pod nową nazwę;
+  encja sterownika albo zaworu obiegu jest śledzona także w ustawieniach, jak każda inna, którą
+  one wskazują (`_circuit_entities` w `config.py`). Zgłoszenie wskazuje encję usuniętą z Home
+  Assistanta tak samo jak pozostałe. Zapis bez nazwy encji jest porzucany z wpisem w dzienniku.
 - **Zapisywane od razu:** każda zmiana, której awaria nie może zgubić — znacznik sterowania,
   zatrzask, zaległe oddanie kotła — jest zapisywana natychmiast i atomowo. Wynik każdego zapisu
   jest odnotowywany; nieudany zapis tworzy zgłoszenie w Naprawach (pełny dysk albo pamięć tylko
@@ -1084,7 +1141,7 @@ ostatnio zapisanej w dzienniku — potrzebę obiegu, która trzyma wodę, przytr
 gdy zmienia się jego długość (`vt_off_hold`, I26.2), obieg za zaworem mieszającym prowadzonym
 przez wtyczkę (I28.5: `mixing_target`, jego woda, dopóki prowadzi go sterowanie — obieg jako
 `subject`, `value` i `previous` w °C — od pierwszej wartości, potem przy każdej zmianie o co
-najmniej 1 K, `MIXING_STEP_K`; `mixing_closed`, jego zawór zamknięty dla bezpieczeństwa,
+najmniej 1 K, `MIXING_STEP_K`; `mixing_closed`, zażądano zamknięcia jego zaworu dla bezpieczeństwa,
 `cause` `too_hot` albo `sensor_lost`), alarm podniesiony (albo z
 podniesionym poziomem) i ustąpiony, każdy zapis ustawień, ze strony albo z ustawień, z każdym
 polem, które zmienił (I22.19: `changes`, każde z `field` jako `<sekcja>.<klucz>`, `before`,
@@ -1250,8 +1307,8 @@ Trzy warstwy ([`docs/pl/development/plan.md`, „Test environment”](../develop
    najstarszej obsługiwanej wersji `pytest-homeassistant` 2026.11.0 (Home Assistant 2026.11.0; do
    2026-12-15 jego poprzednik `pytest-homeassistant-custom-component` 0.13.375, Home Assistant
    2026.10.4). HA działa wewnątrz procesu testów; bez instancji, bez sieci. Ciągła integracja (CI)
-   pobiera też najnowsze VT, 12.1.1, po commicie jego wydania, więc testy z prawdziwym VT działają
-   przy każdej zmianie. Pobiera też najnowsze SmartPI, 1.1.3, tylko do wdrożenia na testowy HA:
+   pobiera też najnowsze VT, 13.0.0, po commicie jego wydania, więc testy z prawdziwym VT działają
+   przy każdej zmianie. Pobiera też najnowsze SmartPI, 1.2.0, tylko do wdrożenia na testowy HA:
    wtyczka nie czyta niczego ze SmartPI.
 3. **Testowy HA** — osobny kontener (`devenv/`) z wtyczką, VT, SmartPI i symulatorem, w którym
    scenariusze odbiorcze są uruchamiane, zanim cokolwiek trafi do prawdziwego kotła.
@@ -1279,13 +1336,28 @@ wybrać i jak sprawdzić próg pokrycia modułu oraz co uruchomić przy zmianie 
 albo workflow.
 
 W CI (`.github/workflows/tests.yml`) testy są dzielone na części: dla każdej wersji Home Assistanta
-lint, typy i testy rdzenia, a każdy inny test trafia do jednej z czterech równych części
-działających równolegle (`--part K/4`, `tests/parts.py`). Pokrycie liczy gałęzie, a każdy moduł ma
+lint, typy i testy rdzenia, a każdy inny test trafia do jednej z równych części
+działających równolegle (każda część bierze co N-ty test, `--part K/N`, `tests/parts.py`; dziś
+sześć). Każda część zapisuje, ile testów zebrała i ile zachowała, a przebieg przechodzi tylko
+wtedy, gdy zapisy dają razem każdy test, raz. Pokrycie liczy gałęzie, a każdy moduł ma
 własny próg: 95 %, a dla `config_flow.py` 100 % (`pyproject.toml` ustawia 95 % dla całości).
 Wczesne ostrzeżenia uruchamiają testy z najnowszym `vtherm_api`, najnowszym Versatile Thermostat
 i SmartPI oraz najnowszym SDK VTherm Dashboard. Każde działa tam, gdzie jego wydanie różni się od
 przypiętego: przy pull requeście do `main`, w przebiegu, który znalazł znacznik
 (`scripts/ci_select.py`), ręcznie i co tydzień według harmonogramu, który GitHub uruchamia z `main`.
+Te dwa, które uruchamiają każdy test, robią to w tych samych częściach, a ponieważ żadne zadanie
+ich nie zbiera, każda część sprawdza własny zapis zaraz po swoich testach
+(`scripts/ci_select.py check-record`): że to część z podziału i że zachowała choć jeden test.
+
+Pull request do `qas`, który zmienia same dokumenty (Markdown w `docs/<język>/`, pliki README,
+`CONTRIBUTING.md`, `CLAUDE.md`, `devenv/README.md`, `CHANGELOG.md`), nie uruchamia pełnego
+zestawu. Zadanie „Documents' tests – not the full set” uruchamia tylko testy, które czytają
+dokumenty (`DOCUMENT_TESTS` w `scripts/ci_select.py`; lista, którą drukuje
+`python scripts/ci_select.py document-tests`), na jednej wersji Home Assistanta, w około dwie
+minuty. To samo dotyczy pusha po scaleniu. Przebieg nie zostawia znacznika i nie uruchamia
+wczesnych ostrzeżeń, więc pull request z `qas` do `main` zaraz po takim scaleniu uruchamia pełny
+zestaw sam. Każdy inny plik w zmianie, inna gałąź docelowa albo usunięty, przemianowany lub
+zamieniony w dowiązanie dokument uruchamia pełny zestaw.
 
 Strona „Smart Boiler”, w `frontend/`: `../scripts/env.sh npm test` i `../scripts/env.sh npm run build`
 (najpierw sprawdzenie typów); zbudowane pliki trafiają do repozytorium.
@@ -1301,10 +1373,10 @@ słowo nie jest rozdzielone na dwie linie, karty obok siebie mają równą wysok
 w swojej wysokości. Najpierw sprawdzają same siebie, na stronie z celowo zrobionymi błędami.
 `../scripts/env.sh npm run e2e:page` (T3) uruchamia je na widokach strony „Smart Boiler”, na tych samych
 przykładowych danych. `../scripts/env.sh npm run e2e:dashboard` (T2) uruchamia je w prawdziwym
-VTherm Dashboard: jego wydany frontend (0.3.1) na tych samych danych, z zastępstwem Home Assistant
+VTherm Dashboard: jego wydany frontend (0.5.2) na tych samych danych, z zastępstwem Home Assistant
 (`frontend/e2e/harness/`); zgłasza też błąd, gdy panel nie mógł pokazać jakiejś części, i przy
 każdym błędzie na stronie. `scripts/env.sh scripts/bootstrap_dashboard.sh` umieszcza to wydanie
-w `.tools/vtherm_dashboard/0.3.1/`, sprawdzone z opublikowanym SHA-256. `npm run e2e` uruchamia oba.
+w `.tools/vtherm_dashboard/0.5.2/`, sprawdzone z opublikowanym SHA-256. `npm run e2e` uruchamia oba.
 Zrzuty ekranu trafiają do `.tmp/screenshots/page/` i `.tmp/screenshots/dashboard/`. Bez Chromium
 albo bez panelu test mówi o tym i jest pomijany; z `E2E_REQUIRED=1`, jak w CI, kończy się błędem.
 Zastępstwo nie umie narysować własnych elementów Home Assistant (`ha-card`, `ha-selector`): tam

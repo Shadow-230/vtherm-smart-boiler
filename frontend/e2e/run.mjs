@@ -1,4 +1,4 @@
-// The browser tests (docs/en/development/plans/plan-dashboard-ui.md, U7): `npm run e2e:dashboard`
+// The browser tests (docs/en/development/plans/plan-u-dashboard-ui.md, U7): `npm run e2e:dashboard`
 // (T2, the plugin in the real VTherm Dashboard), `npm run e2e:page` (T3, the Boiler page), `npm
 // run e2e` (both). They read the modules `npm run build` writes beside the plugin, so build
 // first. Each skips, saying why, where what it needs is missing — Chromium

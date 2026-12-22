@@ -10,6 +10,12 @@ are GitHub pre-releases.
 
 ### Changed
 
+- **VTherm Dashboard, the last 24 h**: where a modulation signal is picked in the plugin's
+  settings, the widget on the dashboard's Overview now shows the burner's modulation chart at its
+  bottom, under the day's charts: the value now or **Burner off**, the highest and the mean while
+  burning, the day on a 0–100 % scale. It follows the moment picked or played above it. Before,
+  the chart was only on the Smart Boiler page, its dashboard tab and the card **Boiler: burner
+  modulation**; **Boiler now** gave the value alone.
 - **Documentation**: the user guide, the README and the technical document now say what the plugin
   does in the places where they differed: the diagnosis needs about a week of data and 20 complete
   heating burns; the outdoor cut-off is described wherever the page, the dashboard and the AI
@@ -17,8 +23,86 @@ are GitHub pre-releases.
   labels. The README begins with the requirements and the installation, and its links are full
   addresses, for where it is shown outside GitHub. The guide no longer carries the update notes
   of the betas and of releases long past: what still holds is told where the guide describes
-  the behaviour. Its longest paragraphs are lists now, with the page's pictures beside them.
+  the behaviour. Its longest paragraphs are lists now, with the page's pictures beside them. The
+  guide says when the holds may light the burner again and which outdoor sensor is left out of
+  the curve. The guide's parts "How it works" and "Alarms and repair issues" are in shorter
+  sentences and paragraphs now, and say the same as before. The alarm "Long burn without
+  warming" now says that two of its reasons, the water too cool and one room not warming, are
+  named only once the water has reached its setpoint; before, the guide tied that to the first
+  reason only.
   Before, those places were wrong or silent. What the plugin does is unchanged.
+- **Tested versions**: the plugin is now tested on Versatile Thermostat 13.0.0 and SmartPI 1.2.0,
+  with `vtherm_api` 0.14.1 as before, and its page is built with the VTherm Dashboard's SDK 0.5.2
+  and tested in the dashboard 0.5.2. Before, the tests ran on VT 12.1.1, SmartPI 1.1.3 and the
+  dashboard 0.4.0. The plugin needed no change, and Home Assistant 2026.11.0 is still the oldest it
+  needs. It uses none of what VT 13 took out of its core (auto-start and stop, heating failure
+  detection, auto-fan). The dashboard 0.5 is for VT 13: with VT 12 or older it shows VT's settings
+  read-only, so keep the dashboard 0.4 there; the plugin's own page and settings do not depend on
+  it. The repair issue "Versatile Thermostat is too old for the plugin" now names VT 13.0.0. With
+  SmartPI 1.2, short gaps of heat, such as heating hot water, no longer hold a calibration back.
+
+### Fixed
+
+- **Boiler page, bars on a narrow screen**: a very short burn or safety bar near the end of the
+  time shown starts at most 2 px before the lane's right end, so it stays inside the lane and its
+  card. This holds for the day chart's lanes (on the page and in the VTherm Dashboard widget) and
+  for the Burner tab's lane. Before, on a phone-width view, such a bar stuck out about 1 to 2 px
+  past its card for a few minutes at a time. Other bars keep their place and width. Nothing to do
+  after the update.
+- **Outdoor sensor**: a sensor found stuck stays out of the heating curve and the outdoor cut-off
+  until its reading moves 0.1 °C, also after a restart; on an OpenTherm Gateway a reading of exactly
+  0 is no such move. One found reading too warm stays out while the weather entity gives no
+  reading, until a check with the weather finds it good, but still counts where it reads colder
+  than the held value or the weather entity's last-day average, which the curve then follows
+  instead. The alarm "Control: outdoor sensor left out" no longer comes on for a sensor colder
+  than the weather entity, and says why and since when. Before, the left-out sensor's own
+  readings could carry the curve again and leave the house cold. Nothing to do after the update.
+- **Mixing valve**: where a controller's lowest temperature is above the circuit's maximum, the
+  boiler's water is held at that maximum at once when the mixed water is too hot, or its sensor
+  is lost while the controller shows a higher target. A hold begun by too hot water goes on if
+  the sensor is then lost. A repair issue names the controller. A position valve whose close is
+  not sent for 3 minutes with the sensor lost does the same. Before, the water was held only
+  3 minutes after a hot reading, never without the sensor. Set the controller's range to take
+  values below the circuit's maximum. The alarms are now "Control: mixed water too hot" and
+  "Control: mixed water's sensor lost".
+- **Mixing valve, hand-back**: if the hand-back of a valve failed and the plugin no longer drives
+  it — its circuit, its entity or control left the settings, or the plugin was removed, disabled
+  or failed to set up —, one repair issue names the entity and what to set by hand. It stays until
+  you confirm it, and after a restart it comes back only where it was lost, for example by a
+  power cut before Home Assistant had saved it. The temperature it names is never above the
+  circuit's highest water temperature; where that is not known, as for a valve held by an
+  earlier version, it asks for a temperature that suits the circuit. There is
+  none where another circuit drives the entity with control on. Renaming the entity is followed
+  in the settings, and no longer loses the temperature it had before control. Before, the valve
+  stayed as the plugin had left it, with no notice. The boiler's own hand-back is still retried
+  until confirmed.
+- **Boiler now, once the rooms stop calling**: moving water is drawn only as far as the last
+  circuit it enters; where every circuit is closed, only the pump's green mark shows it runs. The
+  boiler says **burning · no room calls** or **idle · the pump runs**. While rooms call and the
+  boiler stands, its status line says why: VT's central boiler does not call or waits its
+  activation delay, or the boiler reports a fault. Before, moving water ended nowhere, and nothing
+  said why. Where the plugin does not see the rooms, the drawing is as before. Control is
+  unchanged.
+- **Page's use comparison in Polish**: the label says "Zużycie wobec wczoraj", as the sensor does.
+  Before, it said yesterday against the day before; the figures were right.
+- **VT's power threshold in the advice**: the plugin reads VT's central-boiler power threshold as
+  the VT you run reads it. With VT 13 or later, a decimal value in kW keeps its fraction: 1.5 kW
+  is 1500 W, and 0.8 kW is 800 W. With VT 12 or older, VT cuts the fraction off, and so does the
+  plugin: 1.5 kW is 1 kW, and 0.8 kW is 0, which switches VT's power criterion off. Before, the
+  plugin always cut it off, so with VT 13 its advice could name a wrong threshold: "a room cannot
+  call", the page's numbers, the explanation of starts and the assistant. It only reads the
+  threshold for advice and analyses; control and what is written to the boiler are unchanged.
+  Nothing to do after the update.
+
+### Diagnostics
+
+- **Control state**: while the plugin keeps heating for the hold after VT's central boiler stops
+  asking for heat (30 to 180 s, as worked out from your installation), its `reasons` say
+  `vt_off_held`: VT's central boiler stopped asking for heat, and heating goes on for the hold of
+  its "off". Before, they said `demand`, that VT's central boiler asks for heat, while VT no
+  longer asked and the drawing beside said **burning · no room calls**. The hold, its length in
+  `vt_off_hold_s`, and what is written to the boiler are unchanged. Where no hold runs
+  (`vt_off_hold_s` 0), nothing changes.
 
 ## [0.2.7] — 2026-12-19
 

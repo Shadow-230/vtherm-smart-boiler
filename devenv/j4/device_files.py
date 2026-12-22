@@ -1,4 +1,4 @@
-"""J4's negative scenario for the device files (I19.12, ``plan-0.2-i19.md``), on the gateway
+"""J4's negative scenario for the device files (I19.12, ``plan-i19-wrong-input.md``), on the gateway
 instance: X1 puts a broken copy of the gateway's device file in place while control holds the
 boiler, restarts Home Assistant and checks that the plugin refuses the file and gives the boiler
 back; then it puts the good file back, restarts again and checks that control works again.
