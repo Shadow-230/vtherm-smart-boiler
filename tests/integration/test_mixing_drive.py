@@ -149,7 +149,13 @@ async def test_drive_a_on_a_climate_writes_its_temperature(hass: HomeAssistant) 
     await step(unit, 0.0, (need(30.3),))
     assert writes == [(CLIMATE, 30.5)]  # the nearest on its step, never above the maximum
     assert unit.stored() == {
-        "floor": {"entity": CLIMATE, "drive": "target", "found": 25.0, "written": 30.5}
+        "floor": {
+            "entity": CLIMATE,
+            "drive": "target",
+            "found": 25.0,
+            "maximum": 40.0,  # the circuit's maximum, which found was capped at
+            "written": 30.5,
+        }
     }
 
 
@@ -251,7 +257,13 @@ def test_only_the_drives_that_hold_are_stored(hass: HomeAssistant) -> None:
     )
     unit.restore({"floor": {"entity": VALVE, "drive": "position", "written": 140.0}})
     assert unit.stored() == {
-        "floor": {"entity": VALVE, "drive": "position", "found": None, "written": 140.0}
+        "floor": {
+            "entity": VALVE,
+            "drive": "position",
+            "found": None,
+            "maximum": 40.0,
+            "written": 140.0,
+        }
     }
     unit.restore({"b": {"entity": "valve.b", "drive": "position"}})
     assert set(unit.stored()) == {"floor", "b"}
