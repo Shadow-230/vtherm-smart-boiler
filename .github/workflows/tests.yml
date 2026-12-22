@@ -10,15 +10,20 @@
 # counts branches, and every module keeps its own floor (P-35).
 #
 # What a run does (docs/en/development/plans/plan-ci-stages.md, W37): the job "What to run"
-# decides, with scripts/ci_select.py. A pull request that changes only documents no test reads
-# runs nothing; main takes pull requests from qas only; every other run starts every job. The
-# full set is run once for a given code: a run in which every job tested and passed leaves a
-# marker for its exact tree (the artifact full-set-<tree>, kept 7 days), and a later run on the
-# same tree — the push after a merge, the pull request from qas into main — confirms: each
-# Python job installs its packages as always and skips its lint, types and tests only where it
-# installed the very packages the marked run tested with; the page's two jobs skip theirs on the
-# marker. Any doubt runs the tests. The owner's repository variable CI_FULL_SET_EVERYWHERE, set
-# to true, runs the full set everywhere, with no marker.
+# decides, with scripts/ci_select.py. A pull request into qas that changes only pictures no
+# test reads runs nothing. One that changes only documents (W49,
+# docs/en/development/plans/plan-w49-documents-lane.md: the Markdown documents and the changelog,
+# DOCUMENTS in the script) runs the documents' tests alone, in the job "Documents' tests – not
+# the full set", and so does the push after its merge: no marker, no early warning, so the pull
+# request from qas into main then runs the full set itself. main takes pull requests from qas
+# only; every other run starts every job. The full set is run once for a given code: a run in
+# which every job tested and passed leaves a marker for its exact tree (the artifact
+# full-set-<tree>, kept 7 days), and a later run on the same tree — the push after a merge, the
+# pull request from qas into main — confirms: each Python job installs its packages as always
+# and skips its lint, types and tests only where it installed the very packages the marked run
+# tested with; the page's two jobs skip theirs on the marker. Any doubt runs the tests. The
+# owner's repository variable CI_FULL_SET_EVERYWHERE, set to true, runs the full set
+# everywhere, with no marker.
 #
 # The early warnings (newest vtherm_api; newest VT and SmartPI releases; newest VTherm Dashboard
 # SDK, VD7) tell of a change upstream, not of ours (PB-85): a small job compares the newest
@@ -86,6 +91,7 @@ jobs:
       actions: read
     outputs:
       documents_only: ${{ steps.select.outputs.documents_only }}
+      documents: ${{ steps.select.outputs.documents }}
       refused: ${{ steps.select.outputs.refused }}
       run: ${{ steps.select.outputs.run }}
       marker_ok: ${{ steps.select.outputs.marker_ok }}
@@ -397,6 +403,37 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
 
+  # The documents' tests (W49): the one job that tests in a run whose change is documents alone
+  # — a pull request into qas, or the push after its merge. Its list is DOCUMENT_TESTS in
+  # scripts/ci_select.py, which the script checks before a test starts: a list it cannot vouch
+  # for fails the step, and so the required check. On the supported Home Assistant version only,
+  # with no coverage, no file handed on and no marker: the full set runs on both versions
+  # before anything reaches main.
+  documents:
+    name: "Documents' tests – not the full set"
+    needs: select
+    if: needs.select.outputs.documents == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/test-env
+        with:
+          group: ha
+      - name: The documents' tests
+        run: |
+          mkdir -p .tmp
+          python scripts/ci_select.py document-tests > .tmp/document-tests.txt
+          {
+            echo "Documents only: these tests ran, not the full set."
+            echo
+            cat .tmp/document-tests.txt
+          } >> "$GITHUB_STEP_SUMMARY"
+          mapfile -t tests < .tmp/document-tests.txt
+          # Never pytest with no test named: that would be every test, under this job's name.
+          [ "${#tests[@]}" -gt 0 ]
+          python -m pytest -q -n auto "${tests[@]}"
+
   # The two jobs per Home Assistant version. No ruleset requires them by name (W37.8: the
   # rulesets require "Tests – full set", below, which needs both). Each fails first unless the
   # selection ran through and, with run, the parts, the page and the browser all succeeded: the
@@ -427,12 +464,13 @@ jobs:
         env:
           SELECTION: ${{ needs.select.result }}
           DOCUMENTS_ONLY: ${{ needs.select.outputs.documents_only }}
+          DOCUMENTS: ${{ needs.select.outputs.documents }}
           REFUSED: ${{ needs.select.outputs.refused }}
           RUN: ${{ needs.select.outputs.run }}
         run: |
           python3 scripts/ci_select.py gate --selection-result="$SELECTION" \
-            --documents-only="$DOCUMENTS_ONLY" --refused="$REFUSED" --run="$RUN" \
-            >> "$GITHUB_OUTPUT"
+            --documents-only="$DOCUMENTS_ONLY" --documents="$DOCUMENTS" \
+            --refused="$REFUSED" --run="$RUN" >> "$GITHUB_OUTPUT"
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         if: steps.gate.outputs.outcome == 'run'
         with:
@@ -498,11 +536,12 @@ jobs:
 
   # The one check the rulesets require (W37-Q8 (b), the name confirmed by the owner,
   # 2026-12-20): the full set on both Home Assistant versions with their floors, the page and
-  # the browser — or documents only — or the refusal. It reads every job's own result, the parts'
-  # too, and passes only where each is success.
+  # the browser — or, for documents alone, the documents' tests (W49; for pictures alone,
+  # nothing) — or the refusal. It reads every job's own result, the parts' too, and passes only
+  # where each is success; for documents alone, only where the documents' tests are.
   full-set:
     name: "Tests – full set"
-    needs: [select, parts, page, browser, tests]
+    needs: [select, parts, page, browser, documents, tests]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -522,17 +561,21 @@ jobs:
         env:
           SELECTION: ${{ needs.select.result }}
           DOCUMENTS_ONLY: ${{ needs.select.outputs.documents_only }}
+          DOCUMENTS: ${{ needs.select.outputs.documents }}
           REFUSED: ${{ needs.select.outputs.refused }}
           RUN: ${{ needs.select.outputs.run }}
           PARTS: ${{ needs.parts.result }}
           PAGE: ${{ needs.page.result }}
           BROWSER: ${{ needs.browser.result }}
+          DOCUMENTS_RESULT: ${{ needs.documents.result }}
           # One result for the two jobs per version: success only where both are.
           VERSIONS: ${{ needs.tests.result }}
         run: |
           python3 scripts/ci_select.py verdict --selection-result="$SELECTION" \
-            --documents-only="$DOCUMENTS_ONLY" --refused="$REFUSED" --run="$RUN" \
+            --documents-only="$DOCUMENTS_ONLY" --documents="$DOCUMENTS" \
+            --refused="$REFUSED" --run="$RUN" \
             --parts-result="$PARTS" --page-result="$PAGE" --browser-result="$BROWSER" \
+            --documents-result="$DOCUMENTS_RESULT" \
             --ha-result="$VERSIONS" --ha-minimum-result="$VERSIONS"
 
   # The marker a later run on this exact tree confirms by: written only where every Python
