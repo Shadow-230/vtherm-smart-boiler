@@ -845,8 +845,9 @@ czeka.
 V11 (bramka) sprawdza, co „Kocioł teraz” i wiersz stanu na Przeglądzie czytają w trzech stanach
 (W46; J4 na `qas` 4d5c1657 zobaczyło „Kocioł centralny VT prosi o ciepło” obok **pali · żaden
 pokój nie woła**). Pokoje wzywają, wtyczka grzeje na wezwanie VT, a palnik się pali. V11 odczytuje
-przytrzymanie w mocy i nie biegnie, gdy jest krótsze niż 20 s (wyuczone minimum, którego
-sprawdzenia nie zdążą zobaczyć, albo 0 s). Potem każdy pokój jest zaspokojony, a V11 sprawdza co
+przytrzymanie w mocy i nie biegnie, gdy jest krótsze niż 20 s: przytrzymanie w drodze do
+zera (zmienia się najwyżej o 30 s na dobę, więc może przejść na przykład przez 15 s) albo brak
+przytrzymania (0 s). Wyuczone minimum to 30 s. Potem każdy pokój jest zaspokojony, a V11 sprawdza co
 5 s, aż Stan sterowania będzie `idle` przez 15 s albo upłynie przytrzymanie, 420 s (VT kończy
 swoje impulsy) i 15 s. Każde sprawdzenie czyta pomocnika VT, Stan sterowania z jego `reasons`,
 `unknown_zones` i `call_reason`, Wezwanie do grzania oraz **Wołające o ciepło** z jego
