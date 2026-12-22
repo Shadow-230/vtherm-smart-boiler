@@ -1336,8 +1336,10 @@ wybrać i jak sprawdzić próg pokrycia modułu oraz co uruchomić przy zmianie 
 albo workflow.
 
 W CI (`.github/workflows/tests.yml`) testy są dzielone na części: dla każdej wersji Home Assistanta
-lint, typy i testy rdzenia, a każdy inny test trafia do jednej z czterech równych części
-działających równolegle (`--part K/4`, `tests/parts.py`). Pokrycie liczy gałęzie, a każdy moduł ma
+lint, typy i testy rdzenia, a każdy inny test trafia do jednej z równych części
+działających równolegle (każda część bierze co N-ty test, `--part K/N`, `tests/parts.py`; dziś
+sześć). Każda część zapisuje, ile testów zebrała i ile zachowała, a przebieg przechodzi tylko
+wtedy, gdy zapisy dają razem każdy test, raz. Pokrycie liczy gałęzie, a każdy moduł ma
 własny próg: 95 %, a dla `config_flow.py` 100 % (`pyproject.toml` ustawia 95 % dla całości).
 Wczesne ostrzeżenia uruchamiają testy z najnowszym `vtherm_api`, najnowszym Versatile Thermostat
 i SmartPI oraz najnowszym SDK VTherm Dashboard. Każde działa tam, gdzie jego wydanie różni się od

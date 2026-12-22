@@ -1284,8 +1284,10 @@ pick and how to check a module's coverage floor, and what to run for the page, a
 a workflow.
 
 In CI (`.github/workflows/tests.yml`) the tests run split into parts: for each Home Assistant
-version, the lint, types and core tests, and every other test dealt into four equal parts side by
-side (`--part K/4`, `tests/parts.py`). Coverage counts branches, and every module keeps its own
+version, the lint, types and core tests, and every other test dealt into equal parts side by
+side (each part takes every N-th test, `--part K/N`, `tests/parts.py`; six today). Each part
+records what it collected and kept, and the run passes only where the records add up to every
+test, once. Coverage counts branches, and every module keeps its own
 floor: 95 %, and 100 % for `config_flow.py` (`pyproject.toml` sets 95 % for the whole). The early
 warnings run the tests against the newest `vtherm_api`, the newest Versatile Thermostat and SmartPI,
 and the newest VTherm Dashboard SDK. Each runs where its release differs from the pin: on a pull
