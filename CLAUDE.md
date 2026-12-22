@@ -152,9 +152,10 @@ Each topic lives only in its file; do not copy it here.
   full set once, on the tree to be merged. It merges only once the whole run has finished: its
   last job, `Full set passed`, leaves the marker by which the next stage confirms this very code
   instead of testing it again (W37.4); a merge before it costs a second full run, nothing else.
-  A pull request into `qas` that changes documents alone runs the documents' tests only, in
-  about two minutes, and so does the push after its merge (W49, the owner, 2026-12-22; "Local
-  tests", below): it merges once `Tests – full set` is green, and leaves no marker.
+  A pull request into `qas` that changes documents alone runs the documents' tests only —
+  about two minutes, by estimate —, and so does the push after its merge (W49, the owner,
+  2026-12-22; "Local tests", below): it merges once `Tests – full set` is green, and leaves no
+  marker.
   `qas` is the next version in the making and the source of the test Home Assistant; the owner
   defines what goes into it, with no hard block. Claude merges a finished change into `qas` when
   it belongs to what the owner has said goes into the next version — by default the work the
@@ -257,7 +258,13 @@ Each topic lives only in its file; do not copy it here.
      again, in about two minutes (its summary names the run that tested); where there is no such
      run, or a job installs other packages, the tests run. It runs the early warnings whose
      upstream differs from the pins. The owner merges once the checks are green; a pull request
-     into `main` from anything but `qas` is refused. The runs left after a merge are cancelled
+     into `main` from anything but `qas` is refused. That refusal and the run belong to the base
+     a pull request was opened against: GitHub starts no run when only the base is changed, and
+     `main`'s check is not strict, so a pull request re-pointed at `main` would show the checks
+     of its old base — for documents alone, the documents' tests only. A pull request is never
+     re-pointed at `main`: the one into `main` is always opened as a new one, from `qas` (a
+     known hole, W49's critic, 2026-12-22; that the old check still counts is assumed, not
+     seen). The runs left after a merge are cancelled
      only on the owner's word.
   4. **Before the tag**, Claude shows the owner the notes the workflow will draft from `main`'s
      commit, with no pull request: the published releases read as the workflow reads them

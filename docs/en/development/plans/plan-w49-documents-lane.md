@@ -459,6 +459,12 @@ picture type, has `docs` as a path segment, or is one of the top-level documents
   document (it scans `.py`, `.ts`, `.tsx`, `.js`, `.mjs` only), and a path held in a constant
   imported from another module (as `test_docs.BOARD`). Either makes one documents-only change run
   too few tests; the break shows at the next whole run, and nothing reaches `main` untested.
+  As built (the code's critic, 2026-12-22), two more: a node id in the list counts its whole
+  file as listed, so another test of `tests/test_release.py` that came to read a real document
+  would not be flagged; and the guard scans `tests/`, `frontend/src/`, `frontend/e2e/`,
+  `scripts/`, `sim/` and `devenv/j4/`, not `frontend/scripts/`, `frontend/preview/`,
+  `frontend/vite.config.ts`, `.github/actions/` or `custom_components/` (none reads a document
+  today). The cost is the same.
 
 **The wiring** (`tests/test_release.py`):
 - Positive: the job `documents` exists with its name, `needs: select` and exactly its `if`; it uses
@@ -481,6 +487,16 @@ picture type, has `docs` as a path segment, or is one of the top-level documents
 - **An early warning comes later** after a documents merge.
 - **A failure only on the oldest Home Assistant version**: seen at the next whole run, never in
   `main`.
+- **A pull request re-pointed at `main`** (the code's critic, 2026-12-22; fact 6 the other way
+  round): a documents-only pull request into `qas` passes the lane, and its base is then changed
+  to `main`. No run starts, `main`'s check is not strict
+  (`.github/rulesets/main.json`), and the refusal "main takes pull requests from qas only"
+  never runs, so the lane's green check would stand for a tree no whole run passed (assumed, not
+  seen: that the old check still counts). The hole exists today for a whole run into `qas` and
+  for pictures; the lane widens it to every document. Not closed here: only the owner merges
+  into `main`, and `CLAUDE.md` now says a pull request is never re-pointed at `main`. Closing
+  it in the workflow (`pull_request` with the `edited` activity, read only for a base change)
+  is an item of its own, with the owner's `workflow` scope.
 
 ## How it is measured after
 
