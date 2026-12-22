@@ -149,8 +149,11 @@ describe("a lane's bar with a least width in px", () => {
     // Its least width is kept: it grows inwards, not away.
     expect(end - start).toBeGreaterThanOrEqual(BAR_MIN_PX - EPS);
     expect(start).toBeGreaterThanOrEqual(-EPS);
-    // The very failing case: a burn of a few seconds, a minute before the end, at 390 px's lane.
-    const short = barStyle(to - 70, to - 60, from, to, BAR_MIN_PX);
+    // The fault of CI: a burn of 10 s begun 300 s before the end of a 24 h window (S = 99.653 %,
+    // W = 0.25 %, S + W = 99.903 % < 100, so left-anchored) on a 290 px lane (the day chart at
+    // 390 px): 0.25 % is 0.725 px, the CSS's 2 px put its right edge at 290.99 px before the fix.
+    const short = barStyle(to - 300, to - 290, from, to, BAR_MIN_PX);
+    expect(short).toMatch(/^left:/);
     const [s2, e2] = geometry(short, 290, BAR_MIN_PX);
     expect(e2).toBeLessThanOrEqual(290 + EPS);
     expect(e2 - s2).toBeGreaterThanOrEqual(BAR_MIN_PX - EPS);
