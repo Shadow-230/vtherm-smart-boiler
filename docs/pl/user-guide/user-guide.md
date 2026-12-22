@@ -481,6 +481,7 @@ przy własnym sterowaniu albo przy swoim termostacie.
 - Próg mocy czyta tak, jak czyta go VT, którego używasz. Z VT 13 lub nowszym wartość dziesiętna w
   kW zachowuje ułamek: 1,5 kW to 1500 W, a 0,8 kW to 800 W. Z VT 12 lub starszym VT odcina ułamek:
   1,5 kW to 1 kW, a 0,8 kW to 0, co wyłącza kryterium mocy w VT.
+  Gdy wtyczka nie potrafi poznać wersji VT, czyta próg tak, jak VT 13, z zachowaniem ułamka.
 
 **Jak wtyczka idzie za pomocnikiem.**
 

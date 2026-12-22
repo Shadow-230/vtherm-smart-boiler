@@ -457,6 +457,8 @@ boiler stays with its own control or its thermostat.
 - It reads the power threshold as the VT you run reads it. With VT 13 or later, a decimal value in
   kW keeps its fraction: 1.5 kW is 1500 W, and 0.8 kW is 800 W. With VT 12 or older, VT cuts the
   fraction off: 1.5 kW is 1 kW, and 0.8 kW is 0, which switches VT's power criterion off.
+  Where the plugin cannot tell VT's version, it reads the threshold as VT 13 does, keeping the
+  fraction.
 
 **How the plugin follows.**
 
