@@ -79,7 +79,7 @@ const DAY_WIDGET = "vtherm-smart-boiler-dashboard-day";
  * narrow phone: the modulation card's figures and its axis are what wrap there, and 360 px is a
  * common phone width with about 30 px less for them than 390 px. `open` and `fit` take any width;
  * `browser.mjs`'s own list stays as it is. */
-const DAY_WIDTHS = [...WIDTHS, { width: 360, lang: "pl", time: "", tag: " 360" }];
+const DAY_WIDTHS = [...WIDTHS, { width: 360, lang: "pl", time: "", tag: " pl" }];
 
 /** W38: the widget on the dashboard's Overview with the sample as it is (a modulation signal
  * picked) and with `?nomod=1` (none), each in the light theme and in the dark one (`?dark=1`). */
@@ -93,27 +93,25 @@ const DAY_VIEWS = [true, false].flatMap((modulation) =>
 );
 
 /** What the dark theme of the sample (frontend/preview/index.html, `body.dark`) sets, as the browser
- * computes it: the heading's text colour (`--primary-text-color`) and the colour of the
- * dashboard's box around the widget, which the modulation's marks use for their patch
- * (`--card-background-color`). */
+ * computes it: the heading's text colour (`--primary-text-color`). The dashboard's box around the
+ * widget is the dashboard's own colour (0.5.2: `--vtherm-surface`, a mix over the card colour), so
+ * it is not asserted. */
 const DARK_HEADING = "rgb(225, 225, 225)";
-const DARK_BOX = "rgb(28, 28, 28)";
 
 /**
  * W38, in the page (handed to the browser whole, so it uses nothing from outside its body): what
  * the widget "The last 24 h" holds at its bottom, as the plan has it. `options`: `{ tag, modulation,
- * dark, title, darkHeading, darkBox }` — the widget's element, whether a modulation signal is
- * picked, whether the dark theme is on, the card's title in the page's language, and the colours
- * the dark theme sets. Returns the problems found, each a sentence.
+ * dark, title, darkHeading }` — the widget's element, whether a modulation signal is
+ * picked, whether the dark theme is on, the card's title in the page's language, and the heading's
+ * colour the dark theme sets. Returns the problems found, each a sentence.
  *
  * With the signal: one modulation card in the widget's Overview, after the timeline in the page
  * and below its bottom on the screen, inside the dashboard's box around the widget; with no box of
  * its own (no border, background, padding or shadow); its heading the plugin's, its line drawn;
- * the heading's colour the theme's text colour and the dashboard's box the theme's card colour — in
- * the dark theme the very colours of `body.dark`. Without it: no modulation card, the timeline
- * alone as before. The box's colour is checked in both cases.
+ * the heading's colour the theme's text colour — in the dark theme the one of `body.dark`. Without
+ * it: no modulation card, the timeline alone as before.
  */
-export function dayWidgetProblems({ tag, modulation, dark, title, darkHeading, darkBox }) {
+export function dayWidgetProblems({ tag, modulation, dark, title, darkHeading }) {
   const problems = [];
   const deep = (node, test, found = []) => {
     if (node.shadowRoot) deep(node.shadowRoot, test, found);
@@ -155,14 +153,9 @@ export function dayWidgetProblems({ tag, modulation, dark, title, darkHeading, d
       inside(el, widget),
   );
   const box = boxes[0];
+  // Its colour is the dashboard's own (0.5.2: `--vtherm-surface`, a mix over the card colour), not
+  // checked here.
   if (!box) problems.push("the dashboard's box around the widget was not found");
-  else {
-    const colour = getComputedStyle(box).backgroundColor;
-    if (colour !== themed("--card-background-color")) {
-      problems.push(`the widget's box is ${colour}, not the theme's card colour ${themed("--card-background-color")}`);
-    }
-    if (dark && colour !== darkBox) problems.push(`in the dark theme the widget's box is ${colour}, not ${darkBox}`);
-  }
 
   if (!modulation) {
     if (cards.length) problems.push(`${cards.length} modulation card(s) in the widget where no modulation signal is picked`);
@@ -229,8 +222,16 @@ export function overviewOrderProblems() {
     }
     return found;
   };
+  // The Boiler page keeps every view mounted and hides the others (`hidden`): only the overview
+  // that is shown counts — not hidden, with a box of some size.
+  const shown = deep(document, (el) => {
+    if (el.localName !== "vtherm-smart-boiler-overview" || el.hasAttribute("hidden")) return false;
+    const r = el.getBoundingClientRect();
+    return r.width > 0 && r.height > 0;
+  });
+  if (shown.length !== 1) return [`expected one Overview shown, found ${shown.length}`];
   const tags = ["vtherm-smart-boiler-range", "vtherm-smart-boiler-modulation", "vtherm-smart-boiler-timeline"];
-  const found = tags.map((tag) => deep(document, (el) => el.localName === tag));
+  const found = tags.map((tag) => deep(shown[0], (el) => el.localName === tag));
   tags.forEach((tag, i) => {
     if (found[i].length !== 1) problems.push(`expected one ${tag} on the Overview, found ${found[i].length}`);
   });
@@ -362,7 +363,6 @@ export async function runDashboard(browser, origin) {
             dark: view.dark,
             title,
             darkHeading: DARK_HEADING,
-            darkBox: DARK_BOX,
           })),
         );
         if (!view.modulation) {
