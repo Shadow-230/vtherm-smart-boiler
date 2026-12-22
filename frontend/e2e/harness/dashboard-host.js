@@ -136,7 +136,7 @@ function dashboardCommands(plugins) {
   const config = (id) => {
     if (id === CENTRAL.id) {
       return {
-        id, name: CENTRAL.name, type: "central", version: 2, minor_version: 5, read_only: false, read_only_reason: null,
+        id, name: CENTRAL.name, type: "central", version: 2, minor_version: 6, read_only: false, read_only_reason: null,
         values: {
           name: CENTRAL.name, thermostat_type: "thermostat_central_config", outdoor_temperature_sensor_entity_id: "sensor.outdoor",
           use_central_boiler_feature: true, central_boiler_activation_service: "input_boolean/turn_on/input_boolean.vt_boiler",
@@ -148,7 +148,7 @@ function dashboardCommands(plugins) {
     const t = THERMOSTATS.find((found) => found.id === id);
     if (!t) return undefined;
     return {
-      id, name: t.name, type: t.type, version: 2, minor_version: 5, read_only: false, read_only_reason: null,
+      id, name: t.name, type: t.type, version: 2, minor_version: 6, read_only: false, read_only_reason: null,
       values: {
         name: t.name, thermostat_type: `thermostat_${t.type}`, temperature_sensor_entity_id: `sensor.${t.area}_temperature`,
         cycle_min: 5, underlying_entity_ids: [t.switch], proportional_function: "tpi", use_main_central_config: true,
