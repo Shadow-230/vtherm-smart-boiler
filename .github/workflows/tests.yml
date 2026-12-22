@@ -28,14 +28,17 @@
 # The tests run on every CPU (pytest-xdist). Actions are pinned to full commits (PB-86); the
 # comment names the version.
 # The tests are CPU-bound, so a run is split across jobs side by side (2026-11-18): for each
-# Home Assistant version, the lint, types and core tests, and every other test dealt into four
-# equal parts — each takes every fourth test (--part K/4, tests/parts.py), so every file, a heavy
-# one too, spreads over the four and a new test needs no list (2026-12-07: the part "rest" of
-# named files had grown to twice the others) — then a job per version gathers the parts'
-# coverage and checks every module's floor, and the one job the rulesets require, "Tests – full
-# set", reports the whole (the two jobs per version carry names no ruleset requires: W37.8).
-# Each part lists its slowest tests. The two early warnings that run every test run them in the
-# same five parts, side by side.
+# Home Assistant version, the lint, types and core tests, and every other test dealt into equal
+# parts — part K of N takes every N-th test (--part K/N, tests/parts.py), so every file, a heavy
+# one too, spreads over them all and a new test needs no list (2026-12-07: the part "rest" of
+# named files had grown to twice the others). The parts are those of PARTS in
+# scripts/ci_select.py (W52): no command here writes their number — each part asks the script
+# for its K/N (split) and hands on a record of what it collected and what it kept, and the
+# gathering passes only where the records are of that N and add up to every test, once. Then a
+# job per version gathers the parts' coverage and checks every module's floor, and the one job
+# the rulesets require, "Tests – full set", reports the whole (the two jobs per version carry
+# names no ruleset requires: W37.8). Each part lists its slowest tests. The two early warnings
+# that run every test run them in the same parts, side by side, and each checks its own record.
 # The Boiler page (docs/en/development/plans/plan-0.2-i10.md) has its own job — its tests, its
 # types, and the built files beside the plugin exactly as its source builds them — which the
 # required job waits for; and so has the page in a browser (plan-dashboard-ui.md, U7): the Boiler
@@ -183,7 +186,7 @@ jobs:
   # and that list is the one the marked run tested with does it skip its lint, types and tests,
   # and hand on a "confirmed" file in the place of its coverage.
   parts:
-    name: ${{ matrix.label }} – ${{ matrix.part == 'core' && 'core' || format('part {0} of 4', matrix.part) }}
+    name: ${{ matrix.label }} – ${{ matrix.part == 'core' && 'core' || format('part {0} of 6', matrix.part) }}
     needs: select
     if: needs.select.outputs.run == 'true'
     runs-on: ubuntu-latest
@@ -192,7 +195,7 @@ jobs:
       fail-fast: false
       matrix:
         group: [ha, ha-minimum]
-        part: [core, "1", "2", "3", "4"]
+        part: [core, "1", "2", "3", "4", "5", "6"]
         include:
           - group: ha
             label: Supported Home Assistant
@@ -249,7 +252,7 @@ jobs:
       - name: Types of the selection's script, for Python 3.12
         if: matrix.part == 'core' && steps.packages.outputs.same != 'true'
         run: mypy --python-version 3.12 scripts/ci_select.py
-      - name: Tests, ${{ matrix.part == 'core' && 'core' || format('part {0} of 4', matrix.part) }}
+      - name: Tests, ${{ matrix.part == 'core' && 'core' || format('part {0} of 6', matrix.part) }}
         if: steps.packages.outputs.same != 'true'
         env:
           GROUP: ${{ matrix.group }}
@@ -263,19 +266,23 @@ jobs:
               python -m pytest -q -n auto -p no:homeassistant --disable-socket \
                 --allow-unix-socket "${coverage[@]}" "${slowest[@]}" tests/core ;;
             *)
+              # Its K/N from the script, the one place that holds the number of parts.
+              part="$(python scripts/ci_select.py split --part="$PART")"
               python -m pytest -q -n auto "${coverage[@]}" "${slowest[@]}" --ignore=tests/core \
-                --part "$PART/4" ;;
+                --part "$part" --part-record=".tmp/record.$GROUP-$PART.json" ;;
           esac
           mv .tmp/coverage ".tmp/coverage.$GROUP-$PART"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           # The group last: "coverage-*-ha" cannot match the oldest version's "…-ha-minimum".
           name: coverage-${{ matrix.part }}-${{ matrix.group }}
-          # A part that tested: its coverage and the list it installed; one that confirmed: its
-          # "confirmed" file. Neither of the two new names matches the coverage pattern.
+          # A part that tested: its coverage, the list it installed and, beside core, the record
+          # of what it collected and kept; one that confirmed: its "confirmed" file. None of the
+          # three other names matches the coverage pattern.
           path: |
             .tmp/coverage.*
             .tmp/installed.*.txt
+            .tmp/record.*
             .tmp/confirmed.*
           include-hidden-files: true
           if-no-files-found: error
@@ -394,8 +401,9 @@ jobs:
   # rulesets require "Tests – full set", below, which needs both). Each fails first unless the
   # selection ran through and, with run, the parts, the page and the browser all succeeded: the
   # parts' files alone never pass it, as a file can outlive a failed attempt. Then, by the files
-  # of its version's five parts: all tested — every module at least 95 % with branches over the
-  # five, the config and options flows 100 % (P-35); all confirmed — passed, where each names the
+  # of its version's parts: all tested, their records adding up to every test once — every module
+  # at least 95 % with branches over them all, the config and options flows 100 % (P-35); all
+  # confirmed — passed, where each names the
   # accepted marker's run and this version's packages, the floors having been checked by that
   # run; some of each — failed: packages changed during the run, re-run all jobs.
   tests:
@@ -434,8 +442,9 @@ jobs:
           merge-multiple: true
           # A folder used for nothing else: no other file can be taken for a part's.
           path: .tmp/parts
-      # The floor is this version's own: a coverage, installed or confirmed file that is not of
-      # this version's five parts fails it ("not from this version's parts").
+      # The floor is this version's own: a coverage, installed, record or confirmed file that is
+      # not of this version's parts fails it ("not from this version's parts"), and so does a
+      # record of another number of parts, or records that do not add up to every test.
       - name: Every part passed
         id: gather
         if: steps.gate.outputs.outcome == 'run'
@@ -526,9 +535,9 @@ jobs:
             --parts-result="$PARTS" --page-result="$PAGE" --browser-result="$BROWSER" \
             --ha-result="$VERSIONS" --ha-minimum-result="$VERSIONS"
 
-  # The marker a later run on this exact tree confirms by: written only where all ten Python
-  # jobs tested and passed in this run — none confirmed —, each version's five parts installed
-  # the same packages, and every job above succeeded. It carries each version's packages and
+  # The marker a later run on this exact tree confirms by: written only where every Python
+  # job tested and passed in this run — none confirmed —, each version's parts installed the
+  # same packages and their records add up, and every job above succeeded. It carries each version's packages and
   # the evidence date: this run's where the page's jobs tested too, the accepted marker's where
   # they confirmed on it, so 7 days never begin anew for what was only confirmed. No marker is
   # a cost, never a failure: the summary says why. Nothing here waits for the early warnings.
@@ -650,7 +659,7 @@ jobs:
   # changed under the plugin. W37: each early warning runs where the comparison above says its
   # upstream differs from the pin, or where that comparison itself failed or was cut short.
   latest-vtherm-api:
-    name: Early warning – newest vtherm_api – ${{ matrix.part == 'core' && 'core' || format('part {0} of 4', matrix.part) }}
+    name: Early warning – newest vtherm_api – ${{ matrix.part == 'core' && 'core' || format('part {0} of 6', matrix.part) }}
     needs: upstream
     if: >-
       ${{ !cancelled() && (needs.upstream.outputs.vtherm_api == 'true' ||
@@ -660,7 +669,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [core, "1", "2", "3", "4"]
+        part: [core, "1", "2", "3", "4", "5", "6"]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: ./.github/actions/test-env
@@ -673,7 +682,7 @@ jobs:
       - name: Types
         if: matrix.part == 'core'
         run: mypy
-      - name: Tests, ${{ matrix.part == 'core' && 'core' || format('part {0} of 4', matrix.part) }}
+      - name: Tests, ${{ matrix.part == 'core' && 'core' || format('part {0} of 6', matrix.part) }}
         env:
           PART: ${{ matrix.part }}
         run: |
@@ -684,8 +693,17 @@ jobs:
               python -m pytest -q -n auto -p no:homeassistant --disable-socket \
                 --allow-unix-socket tests/core ;;
             *)
-              python -m pytest -q -n auto --ignore=tests/core --part "$PART/4" ;;
+              part="$(python scripts/ci_select.py split --part="$PART")"
+              python -m pytest -q -n auto --ignore=tests/core --part "$part" \
+                --part-record=.tmp/record.json ;;
           esac
+      # No gathering job here: each part checks its own record — its K/N against the script's
+      # parts, and that it kept a test.
+      - name: The part's record
+        if: matrix.part != 'core'
+        env:
+          PART: ${{ matrix.part }}
+        run: python scripts/ci_select.py check-record --part="$PART" --record=.tmp/record.json
 
   # VD7 (plan-vtherm-dashboard.md): the newest VTherm Dashboard SDK, beside the pinned one — a
   # failure here is a finding: the dashboard's plugin API changed under the plugin. The build is
@@ -726,7 +744,7 @@ jobs:
   # is fetched only for the test bench's deploy test: the plugin reads nothing of it (I12.9).
   # Each release tag is resolved to its commit and fetched by that commit.
   latest-vt-smartpi:
-    name: Early warning – newest Versatile Thermostat and SmartPI – ${{ matrix.part == 'core' && 'core' || format('part {0} of 4', matrix.part) }}
+    name: Early warning – newest Versatile Thermostat and SmartPI – ${{ matrix.part == 'core' && 'core' || format('part {0} of 6', matrix.part) }}
     needs: upstream
     if: >-
       ${{ !cancelled() && (needs.upstream.outputs.vt_smartpi == 'true' ||
@@ -736,7 +754,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [core, "1", "2", "3", "4"]
+        part: [core, "1", "2", "3", "4", "5", "6"]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: ./.github/actions/test-env
@@ -783,7 +801,7 @@ jobs:
       - name: Types
         if: matrix.part == 'core'
         run: mypy
-      - name: Tests, ${{ matrix.part == 'core' && 'core' || format('part {0} of 4', matrix.part) }}
+      - name: Tests, ${{ matrix.part == 'core' && 'core' || format('part {0} of 6', matrix.part) }}
         env:
           # The newest releases, not the versions the pinned tests name.
           VENDOR_VERSIONS_PINNED: "0"
@@ -796,5 +814,14 @@ jobs:
               python -m pytest -q -n auto -p no:homeassistant --disable-socket \
                 --allow-unix-socket tests/core ;;
             *)
-              python -m pytest -q -n auto --ignore=tests/core --part "$PART/4" ;;
+              part="$(python scripts/ci_select.py split --part="$PART")"
+              python -m pytest -q -n auto --ignore=tests/core --part "$part" \
+                --part-record=.tmp/record.json ;;
           esac
+      # No gathering job here: each part checks its own record — its K/N against the script's
+      # parts, and that it kept a test.
+      - name: The part's record
+        if: matrix.part != 'core'
+        env:
+          PART: ${{ matrix.part }}
+        run: python scripts/ci_select.py check-record --part="$PART" --record=.tmp/record.json
