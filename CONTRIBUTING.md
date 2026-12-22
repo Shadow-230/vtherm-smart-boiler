@@ -130,13 +130,20 @@ Every pull request runs these checks on GitHub Actions:
 - Python 3.14; `core/` holds pure logic with no Home Assistant imports.
 - Start a change with a test that shows the problem; every new mechanism also gets a test with an
   unknown, missing or `None` input.
-- Run only what your change touches. You need not run the whole test suite on your machine: the
+- Always, whatever changed (a change to documents alone too): the repository's guard tests. They
+  read the whole tree, so a change in a file they neither import nor name can fail them. They take
+  about 12 seconds:
+  `python -m pytest -q -n auto tests/test_vt_boundary.py tests/test_vtherm_names.py tests/test_translations.py tests/test_settings_texts.py tests/test_docs.py tests/test_journal_units.py "tests/test_ci_select.py::test_drift_guard_finds_nothing_in_the_real_repository" "tests/test_release.py::test_imported_integrations_are_declared" "tests/test_deploy.py::test_the_fault_injector_is_never_part_of_the_release" "tests/test_deploy.py::test_no_test_runs_the_real_script_itself"`.
+  Where Python changed, add them to the line that runs the test files your change touches, under
+  the same coverage measure. A new test that reads the whole tree is added to this list by hand,
+  here and in `CLAUDE.md`: nothing checks the list.
+- Run only what else your change touches. You need not run the whole test suite on your machine: the
   pull request runs every test once, on both Home Assistant versions, on the tree to be merged.
   Running it twice only costs time. For a change to Python:
   - `ruff check .`, `ruff format --check .` and `mypy`;
   - the core tests without Home Assistant, measuring coverage:
     `python -m pytest -q -n auto -p no:homeassistant --disable-socket --allow-unix-socket --cov --cov-report= --cov-fail-under=0 tests/core`
-  - the test files your change touches, and the ones that import a module you changed (find them
+  - the test files your change touches, and the ones that name a module you changed (find them
     with `grep -rl "<module>" tests/`), added to the same measure:
     `python -m pytest -q -n auto --cov --cov-append --cov-report= --cov-fail-under=0 <those files>`
   - each module you changed, against its floor:
@@ -157,10 +164,12 @@ Every pull request runs these checks on GitHub Actions:
 - A workflow, a ruleset or `scripts/ci_select.py`: `tests/test_release.py` and
   `tests/test_ci_select.py`. The deploy script: `tests/test_deploy.py`.
 - A change that makes a test, a script, the simulator, the J4 runner or the page's sources read a
-  file of the repository they did not read before: also
-  `python -m pytest -q tests/test_ci_select.py -k drift_guard`. It fails when code reads a file
-  that the selection of tests says no test reads (the pictures under `docs/images/`). A change to
-  such a file runs no test on GitHub, so nothing may depend on what it holds.
+  file of the repository they did not read before: the drift guard's test on the real repository
+  is among the guard tests above, so it runs in any case. It fails when code reads a file that
+  the selection of tests says no test reads (the pictures under `docs/images/`). A change to such
+  a file runs no test on GitHub, so nothing may depend on what it holds. The guard's other tests
+  run with `tests/test_ci_select.py`, where the guard itself changes
+  (`python -m pytest -q tests/test_ci_select.py -k drift_guard`).
 - Documents only: `tests/test_docs.py`, a few seconds long, and any other test that reads the
   document. Check with `grep -rl "<the file's name>" tests/` and run the tests it finds. A change
   that touches several of these: each that applies.
