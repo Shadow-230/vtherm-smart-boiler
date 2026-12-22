@@ -411,11 +411,20 @@ by author and year.
   [doi:10.1016/j.enbuild.2026.117997](https://doi.org/10.1016/j.enbuild.2026.117997).
   Unmeasured heat gains absorbed by a room model.
 - U.S. Nuclear Regulatory Commission (2020). *Human-System Interface Design Review Guidelines*,
-  NUREG-0700, Rev. 3, 1.1-15, 5.2-3 and 5.2-4: a display shows the equipment's actual status, apart
-  from what is demanded; it gives no false indication of the plant's status; information that is
-  not validated is shown as such. Guidance for control rooms, used by analogy for the boiler's
-  drawing: moving water is not drawn where every circuit is known closed, and is drawn as before
-  where a circuit is not known.
+  NUREG-0700, Rev. 3, 1.1-15, 5.2-3, 5.2-4, 9.1-2 and 9.1-5: a display shows the equipment's actual
+  status, apart from what is demanded; it gives no false indication of the plant's status;
+  information that is not validated is shown as such; the interface shows the process in use and
+  its reasoning, with the overall status first and the details one level down. Guidance for
+  control rooms, used by analogy for the boiler's drawing: moving water is not drawn where every
+  circuit is known closed, and is drawn as before where a circuit is not known. Also used for the
+  reason of the hold after VT's "off": it says what the plugin does and why, not that VT asks for
+  heat, and the hold's length stays in an attribute beside it.
+- Vocke, H. (2018). *The Practical Test Pyramid*, martinfowler.com: tests are pushed as far down
+  the pyramid as they can go; end-to-end tests are slow, need much maintenance and are flaky; a
+  higher-level test covers only what the lower ones cannot. Used for where the drawn texts are
+  checked: the page's own tests and the browser tests in CI check what the page draws from given
+  states, and J4, on a real instance, checks only that the real plugin, VT and simulator produce
+  those states.
 
 ## Airing and windows
 

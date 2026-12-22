@@ -776,7 +776,7 @@ Podtrzymanie „wyłącz” VT (I26; `devenv/j4/options.py`, `run.py`, `vt_boile
 podtrzymuje „wyłącz” VT tylko wtedy, gdy płomień pali się bez ciepłej wody. Długość podtrzymania
 wylicza z danych samej instalacji. Stan sterowania pokazuje podtrzymanie w mocy (`vt_off_hold_s`)
 i jego źródło (`vt_off_hold_source`: `default`, `learned`, `minimum` albo `none`). Skrypt odczytuje
-je przed każdym czekaniem po „wyłącz” VT: R1, R13, R18, N9, N10, E5, E7, L1, V3, V6, R19, V7, V8, V9 i V10. Gdy stan
+je przed każdym czekaniem po „wyłącz” VT: R1, R13, R18, N9, N10, E5, E7, L1, V3, V6, R19, V7, V8, V9, V10 i V11. Gdy stan
 sterowania nie pokazuje podtrzymania albo nie pokazuje liczby 0 lub większej, skrypt bierze
 wartość domyślną, 120 s. Podtrzymanie 0 s jest poprawne: wtedy „wyłącz” VT działa od razu. Nowa
 instancja pokazuje 120 s, dopóki wtyczka nie zbierze dość próbek.
@@ -814,7 +814,9 @@ palącym się palniku, próg VT idzie ponad każdą liczbę, a 10 s w przytrzyma
 grzaniu, rusza 3-minutowe grzanie ciepłej wody (`boiler_sim.start_dhw`). Grzanie musi się wyłączyć
 w ciągu 30 s od startu ciepłej wody, z poleceniem „wyłącz” do kotła, wcześniej niż puściłoby
 przytrzymanie w mocy. Gdy przytrzymanie w mocy jest krótsze niż 55 s (wyuczone 30 s albo brak),
-V8 się nie uruchamia: jego końca przez ciepłą wodę nie da się odróżnić od własnego.
+V8 się nie uruchamia: jego końca przez ciepłą wodę nie da się odróżnić od własnego. Przy
+sprawdzeniu 10 s w przytrzymanie powody w Stanie sterowania muszą też zawierać `vt_off_held`, a
+nie `demand` (W46).
 
 V9 (bramka) gasi palnik samoczynnie, gdy „wyłącz” VT jest przytrzymane (I26.1; ani V6, ani R19
 nigdy tego nie widziały, bo ich palniki paliły się przez całe przytrzymanie): jak w V8 do 10 s w
@@ -824,7 +826,8 @@ staje, a grzanie kotła wciąż jest włączone: to własne zatrzymanie palnika,
 usterka. Płomień musi zgasnąć w ciągu 30 s, a grzanie wyłączyć się w ciągu 30 s od tego, z
 poleceniem „wyłącz” do kotła, wcześniej niż puściłoby przytrzymanie w mocy. Gdy przytrzymanie w
 mocy jest krótsze niż 85 s, V9 się nie uruchamia. Na końcu zdejmuje przycięcie, przywraca próg VT i
-wyłącza sterowanie.
+wyłącza sterowanie. Jak w V8, przy sprawdzeniu 10 s w przytrzymanie powody muszą zawierać
+`vt_off_held`, a nie `demand` (W46).
 
 V10 (bramka) sprawdza opóźnienie włączenia w VT 12.1.0: VT kasuje opóźnienie, gdy jego kocioł
 centralny przestaje wzywać, i zaczyna nowe, gdy wzywa znowu (pull request VT #2332). Opóźnienie VT
@@ -838,6 +841,34 @@ nie przechodzi. Na końcu przywraca próg VT, ustawia opóźnienie na 0 i wyłą
 testy na małej zastępczej instancji (`tests/integration/test_j4_hold.py`) przechodzą przy
 zachowaniu VT 12.1, a nie przechodzą przy zachowaniu 12.0.0 i przy wtyczce, która grzeje, gdy VT
 czeka.
+
+V11 (bramka) sprawdza, co „Kocioł teraz” i wiersz stanu na Przeglądzie czytają w trzech stanach
+(W46; J4 na `qas` 4d5c1657 zobaczyło „Kocioł centralny VT prosi o ciepło” obok **pali · żaden
+pokój nie woła**). Pokoje wzywają, wtyczka grzeje na wezwanie VT, a palnik się pali. V11 odczytuje
+przytrzymanie w mocy i nie biegnie, gdy jest krótsze niż 20 s (wyuczone minimum, którego
+sprawdzenia nie zdążą zobaczyć, albo 0 s). Potem każdy pokój jest zaspokojony, a V11 sprawdza co
+5 s, aż Stan sterowania będzie `idle` przez 15 s albo upłynie przytrzymanie, 420 s (VT kończy
+swoje impulsy) i 15 s. Każde sprawdzenie czyta pomocnika VT, Stan sterowania z jego `reasons`,
+`unknown_zones` i `call_reason`, Wezwanie do grzania oraz **Wołające o ciepło** z jego
+`calling_zones` i `calling_circuits`: odczyty, z których korzystają rysunek i wiersz stanu. Trzy
+stany muszą pokazać:
+- Pierwsze sprawdzenie, VT woła: pomocnik VT włączony, `heating`, powód `demand`, a nie
+  `vt_off_held`, Wezwanie do grzania włączone, **Wołające o ciepło** powyżej 0.
+- Co najmniej jedno sprawdzenie przytrzymania, gdy ciepło płynie: pomocnik VT wyłączony,
+  `heating`, powód `vt_off_held`, a ani `demand`, ani `activation_delay_held`, Wezwanie do
+  grzania włączone, **Wołające o ciepło** 0, obie listy i `unknown_zones` puste. Każde
+  sprawdzenie przytrzymania z `demand` albo bez `vt_off_held` nie przechodzi.
+- Ostatnie sprawdzenie, nic nie woła: pomocnik VT wyłączony, `idle`, powód `no_demand`, a ani
+  `vt_off_held`, ani `demand`, Wezwanie do grzania wyłączone z powodem wezwania `no_demand`,
+  **Wołające o ciepło** 0, listy puste.
+
+Sprawdzenie w ciągu 15 s od zmiany pomocnika VT, tak jak widziały ją własne sprawdzenia
+skryptu, nie jest oceniane: krok sterowania, który idzie za zmianą, mógł się jeszcze nie wykonać.
+Używany jest zegar skryptu, nie Home Assistanta, bo mogą się różnić. Odczyt, którego brak, albo
+`unavailable`, `unknown`, albo odczyt złego rodzaju nie przechodzi. V11 się nie uruchamia (to
+osobny wynik, nie zaliczenie), gdy pomocnik VT nigdy się nie wyłączył albo gdy ciepło przestało
+płynąć, zanim sprawdzenie zdążyło ocenić przytrzymanie (I26.1 kończy wtedy przytrzymanie). Na
+końcu wyłącza sterowanie i przywraca pokoje, jakie były.
 
 V7 (bramka) wywołuje kilkusekundowe wezwanie VT, które kończy się, zanim palnik się zapali. Próg
 VT idzie ponad każdą liczbę, gdy pokoje wzywają, więc VT nie wzywa, a wtyczka jest bezczynna.

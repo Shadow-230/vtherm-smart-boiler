@@ -498,6 +498,12 @@ przy własnym sterowaniu albo przy swoim termostacie.
 - Koszt: grzanie najwyżej przez czas przytrzymania po tym, jak pokoje przestaną wołać, a
   termoelektryczne siłowniki zaworów w pokojach i tak zamykają się 2–4 minuty (wartość
   tymczasowa).
+- Gdy przytrzymanie trwa, stan sterowania pokazuje powód `vt_off_held`: „Kocioł centralny VT
+  przestał prosić o ciepło: grzanie trwa jeszcze przez czas przytrzymania jego „wyłącz””.
+  **Wezwanie do grzania** zostaje włączone. Wiersz stanu na Przeglądzie mówi to samo, obok
+  rysunku z napisem **pali · żaden pokój nie woła**
+  ([4.12](#412-strona-smart-boiler-i-karty)). Jak długo trwa przytrzymanie, widać w
+  `vt_off_hold_s` obok.
 - Jeśli w czasie przytrzymania pokoje znów zawołają, VT najpierw odlicza opóźnienie
   włączenia, zanim włączy pomocnika.
 - Wtyczka grzeje też przez to odliczanie, więc palnik nie gaśnie i nie startuje znowu (zobacz
@@ -985,7 +991,10 @@ przed startem kotła i jego pompy. Wtyczka nie ma własnego opóźnienia.
   między nimi. Zdarza się to też po ponownym uruchomieniu
   ([Po ponownym uruchomieniu](#47-po-ponownym-uruchomieniu)).
   - Stan sterowania pokazuje powód `activation_delay_held`. **Wezwanie do grzania** zostaje
-    włączone. Dziennik mówi „Grzanie podtrzymane przez opóźnienie włączenia VT”.
+    włączone. Dziennik mówi „Grzanie podtrzymane przez opóźnienie włączenia VT”. Ten powód i
+    przytrzymanie „wyłącz” z VT (`vt_off_held`,
+    [4.3](#43-kiedy-grzanie-się-włącza-i-wyłącza)) nigdy nie występują razem: krok jest w jednym
+    przytrzymaniu albo w drugim.
   - Podtrzymanie trwa najwyżej tyle, co opóźnienie VT i 30 sekund, licząc od chwili, gdy VT
     ogłosił odliczanie (wartość tymczasowa). Jeśli VT do tego czasu nie włączy pomocnika, wtyczka
     idzie za „wyłącz” z VT.
@@ -1888,6 +1897,9 @@ diagnostyce.
     centralnego VT jest wyłączony. Mówi to tylko teraz, nie dla chwili z przeszłości. Gdy nie
     wybrano pomocnika albo jest niedostępny, kocioł mówi **pali · ogrzewanie**, bo pokój, którego
     wtyczka nie widzi, mógłby wołać.
+    - W przytrzymaniu po „wyłącz” z VT ([4.3](#43-kiedy-grzanie-się-włącza-i-wyłącza)) wiersz stanu
+      na Przeglądzie mówi, dlaczego palnik wciąż się pali: `vt_off_held`, „Kocioł centralny VT
+      przestał prosić o ciepło: grzanie trwa jeszcze przez czas przytrzymania jego „wyłącz””.
   - **stoi · pompa pracuje** jest mówione, gdy palnik nie pali, kocioł nie jest wezwany, a
     sygnał pompy jest włączony. Gdy grzanie wstrzymuje odcięcie zewnętrzne, zamiast tego stoją jego
     własne słowa. Pompa może chodzić także z innych powodów, na przykład z ochrony przed mrozem,

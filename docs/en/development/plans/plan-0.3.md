@@ -78,7 +78,9 @@ the water temperature after them).
 - **The next release — the faults the documents' check found (the owner, 2026-12-21):** W40, W41,
   W42, W43 and W44 (group G), and beside them W45 (group H): what "Boiler now" draws and says once
   the rooms stop calling, a fault the owner saw on the page on 2026-12-21. The owner asked for W45
-  and named no release: it stands with the next release until the owner says otherwise. The owner
+  and named no release: it stands with the next release until the owner says otherwise. W46
+  (group I, 2026-12-22) stands with it the same way: the reason Control state gives while VT's
+  "off" is held, found by J4. The owner
   gave this release no number. The rule of 0.3 and 0.4, "read and count only, nothing changes what
   is written to a boiler", holds for their own items: these fixes are the next release's, whatever
   its number. The plans are ready (the owner asked for them on 2026-12-21). Their open decisions
@@ -93,6 +95,7 @@ the water temperature after them).
   | 2 | W41, a mixing valve that cannot be told to close, and W42, one left as the plugin set it: the same files, W41 first | [`plan-w41-mixing-range.md`](plan-w41-mixing-range.md), [`plan-w42-mixing-hand-back.md`](plan-w42-mixing-hand-back.md) | W41-D1, W41-D2, W42-D1, settled |
   | 3 | W45, "Boiler now" once the rooms stop calling: the page only, so it may be built beside the first two | [`plan-w45-boiler-now-no-call.md`](plan-w45-boiler-now-no-call.md) | W45-D1, settled |
   | 4 | W43, the code's stale comments, and W44, the Polish label of the page's day-to-day comparison: last, as W43's comments stand in files the others change | group G below | W43-D1, settled |
+  | 5 | W46, the reason shown while VT's "off" is held, with J4's check of it | [`plan-w46-vt-off-hold-reason.md`](plan-w46-vt-off-hold-reason.md) | W46-D1 to W46-D4, settled |
 - **0.3 — the boiler's own data** (reads and shows only; aim: every signal the boiler gives shown
   and judged, the plugin's start count agreeing with the boiler's own): W24, W26, W25, W27, W28,
   W29 (group F); proposed: W21's first part (the warning before VT's safety mode), W23 (the demand
@@ -575,6 +578,19 @@ owner's decisions, Opus for the coder and negative tests at its input boundaries
   pictures. Its short step plan:
   [`plan-w45-boiler-now-no-call.md`](plan-w45-boiler-now-no-call.md), its decision
   W45-D1 settled.
+
+### I. J4's notes on `qas` 4d5c1657 (the owner, 2026-12-22)
+
+- **W46 The reason shown while VT's "off" is held.** After VT's central boiler stops asking for
+  heat, the plugin keeps heating for a short hold on purpose (30 to 180 s, I12.23, I26). During
+  that hold Control state's reason said "VT's central boiler asks for heat", beside the drawing's
+  **burning · no room calls**. The hold gets a reason of its own, `vt_off_held`, in English and
+  Polish, as the hold through VT's activation delay has `activation_delay_held`. Nothing changes
+  in what is written to a boiler. A new J4 scenario, V11, checks the reason and the readings the
+  drawing uses in three states: VT calls, the plugin holds after VT's "off", nothing calls; V8 and
+  V9 also check the reason. The board's W42 line is put right in the same pull request. Its step
+  plan: [`plan-w46-vt-off-hold-reason.md`](plan-w46-vt-off-hold-reason.md), its decisions W46-D1
+  to W46-D4 settled.
 
 ## Before 0.3, and beside it
 

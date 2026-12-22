@@ -427,11 +427,20 @@ i rokiem.
   [doi:10.1016/j.enbuild.2026.117997](https://doi.org/10.1016/j.enbuild.2026.117997).
   Niezmierzone zyski ciepła wchłaniane przez model pokoju.
 - U.S. Nuclear Regulatory Commission (2020). *Human-System Interface Design Review Guidelines*,
-  NUREG-0700, Rev. 3, 1.1-15, 5.2-3 i 5.2-4: wyświetlacz pokazuje rzeczywisty stan urządzeń,
-  osobno od tego, co jest żądane; nie daje fałszywego obrazu stanu instalacji; informacja
-  niepotwierdzona jest pokazana jako taka. Wytyczne dla nastawni, użyte przez analogię do rysunku
-  kotła: woda w ruchu nie jest rysowana, gdy każdy obieg jest znany jako zamknięty, a gdy obieg
-  nie jest znany, jest rysowana jak dotąd.
+  NUREG-0700, Rev. 3, 1.1-15, 5.2-3, 5.2-4, 9.1-2 i 9.1-5: wyświetlacz pokazuje rzeczywisty stan
+  urządzeń, osobno od tego, co jest żądane; nie daje fałszywego obrazu stanu instalacji; informacja
+  niepotwierdzona jest pokazana jako taka; interfejs pokazuje stosowany proces i jego uzasadnienie,
+  z ogólnym stanem na pierwszym miejscu i szczegółami piętro niżej. Wytyczne dla nastawni, użyte
+  przez analogię do rysunku kotła: woda w ruchu nie jest rysowana, gdy każdy obieg jest znany jako
+  zamknięty, a gdy obieg nie jest znany, jest rysowana jak dotąd. Użyte też dla powodu
+  przytrzymania po „wyłącz” z VT: mówi, co wtyczka robi i dlaczego, a nie że VT prosi o ciepło, a
+  długość przytrzymania zostaje w atrybucie obok.
+- Vocke, H. (2018). *The Practical Test Pyramid*, martinfowler.com: testy przesuwa się w dół
+  piramidy tak daleko, jak się da; testy od początku do końca są wolne, wymagają dużo utrzymania i
+  bywają kapryśne; test wyższego poziomu obejmuje tylko to, czego niższe nie mogą. Użyte dla
+  miejsca, w którym sprawdza się rysowane teksty: własne testy strony i testy w przeglądarce w CI
+  sprawdzają, co strona rysuje z podanych stanów, a J4 na prawdziwej instancji sprawdza tylko, że
+  prawdziwa wtyczka, VT i symulator te stany wytwarzają.
 
 ## Wietrzenie i okna
 

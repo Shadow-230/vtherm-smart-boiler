@@ -71,6 +71,15 @@ are GitHub pre-releases.
 - **Page's use comparison in Polish**: the label says "Zużycie wobec wczoraj", as the sensor does.
   Before, it said yesterday against the day before; the figures were right.
 
+### Diagnostics
+
+- **Control state**: while the plugin keeps heating for the hold after VT's central boiler stops
+  asking for heat (30 to 180 s, as worked out from your installation), its `reasons` say
+  `vt_off_held`, "VT's central boiler stopped asking for heat: heating goes on for the hold of its
+  "off"". Before, they said `demand`, "VT's central boiler asks for heat", while VT no longer
+  asked and the drawing beside said **burning · no room calls**. The hold, its length in
+  `vt_off_hold_s`, and what is written to the boiler are unchanged.
+
 ## [0.2.7] — 2026-12-19
 
 ### Changed
