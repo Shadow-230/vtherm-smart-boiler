@@ -21,7 +21,7 @@ import subprocess
 import sys
 import zipfile
 from collections.abc import Iterator, Mapping, Sequence
-from itertools import pairwise
+from itertools import combinations, pairwise
 from pathlib import Path
 from typing import Any
 
@@ -2974,6 +2974,7 @@ def _ctx(
     context: dict[str, str | None] = {"matrix.group": group, "matrix.part": part}
     outputs: dict[str, str | None] = {
         "documents_only": "false",
+        "documents": "false",  # W49: the lane
         "refused": "false",
         "run": "true",
         "marker_ok": "false",
@@ -2991,9 +2992,11 @@ def _ctx(
     states: dict[str, str | None] = dict.fromkeys(
         ("select", "parts", "page", "browser", "versions", "full_set"), "success"
     )
+    states["documents"] = "skipped"  # W49: the lane's job, skipped unless the selection says so
     states.update(results or {})
     for role, value in states.items():
-        context[f"needs.{ids[role]}.result"] = value
+        # The lane's job is found by its id, which the plan fixes: ``documents``.
+        context[f"needs.{ids.get(role, role)}.result"] = value
     context["github.token"] = "invented-token"
     context.update(extra)
     return context
@@ -3251,7 +3254,7 @@ def test_a_job_that_tests_has_a_job_level_condition_on_run_alone(role: str) -> N
     assert _wants(condition, {key: "true"})
     others = {
         f"needs.{_ids()['select']}.outputs.{name}": "true"
-        for name in ("documents_only", "refused", "marker_ok")
+        for name in ("documents_only", "documents", "refused", "marker_ok")
     }
     assert _wants(condition, {key: "true", **others})
     for value in ("false", "", "maybe", "0", None):
@@ -3429,13 +3432,15 @@ EXPECTED_OPTIONS: dict[str, set[str]] = {
     "compare": {"group", "part", "freeze", "out-dir"},
     "split": {"part"},
     "check-record": {"part", "record"},
-    "gate": {"selection-result", "documents-only", "refused", "run"},
+    "gate": {"selection-result", "documents-only", "documents", "refused", "run"},
     "gather": {"group", "dir", "parts-result", "page-result", "browser-result"},
     "verdict": {
         "selection-result",
         "documents-only",
+        "documents",
         "refused",
         "run",
+        "documents-result",
         "parts-result",
         "page-result",
         "browser-result",
@@ -3564,6 +3569,7 @@ def test_the_script_runs_from_the_checkout_in_every_job_that_calls_it() -> None:
 
 SELECT_OUTPUTS = (
     "documents_only",
+    "documents",
     "refused",
     "run",
     "marker_ok",
@@ -4367,7 +4373,7 @@ def test_the_per_version_job_reads_the_selection_before_anything_else() -> None:
                 f"steps.{_step_running(job, 'ci_select.py gather')['id']}.outputs.case": "tested",
             },
         )
-        for outcome in ("documents_only", "refused", "broken", "", None, "RUN2"):
+        for outcome in ("documents_only", "documents", "refused", "broken", "", None, "RUN2"):
             assert not _wants(step.get("if"), {key: outcome}), (step.get("name"), outcome)
 
 
@@ -4708,7 +4714,21 @@ SELECTION_FAILS: dict[str, Any] = {
     "run empty": ({}, {"run": ""}),
     "run missing": ({}, {"run": None}),
     "run odd": ({}, {"run": "yes"}),
-    "everything empty": ({}, dict.fromkeys(("documents_only", "refused", "run"), "")),
+    "everything empty": (
+        {},
+        dict.fromkeys(("documents_only", "documents", "refused", "run"), ""),
+    ),
+    # W49: the lane is the fourth output; exactly one of the four is true.
+    "the lane and run": ({}, {"documents": "true"}),
+    "the lane and documents only": (
+        {},
+        {"documents": "true", "documents_only": "true", "run": "false"},
+    ),
+    "the lane and refused": ({}, {"documents": "true", "refused": "true", "run": "false"}),
+    "all four": ({}, {"documents": "true", "documents_only": "true", "refused": "true"}),
+    "the lane empty": ({}, {"documents": "", "run": "false"}),
+    "the lane missing": ({}, {"documents": None, "run": "false"}),
+    "the lane odd": ({}, {"documents": "yes", "run": "false"}),
 }
 
 
@@ -4718,7 +4738,8 @@ def test_a_selection_that_failed_or_is_not_one_true_fails_the_version(
     group: str, case: str, tmp_path: Path
 ) -> None:
     """The job still runs (``if: always()``) and fails: the selection's outputs are exactly one
-    ``true`` of ``documents_only``, ``refused``, ``run`` — and ``refused`` is a failure."""
+    ``true`` of ``documents_only``, ``documents``, ``refused``, ``run`` — and ``refused`` is a
+    failure."""
     results, select = SELECTION_FAILS[case]
     failed, outputs, text = _version_job(
         tmp_path, group, _tested_files(group), results=results, select=select
@@ -4750,8 +4771,9 @@ def test_the_full_set_reads_each_jobs_own_result_and_lists_the_matrix_job() -> N
     values = {str(v).strip() for v in step["env"].values()}
     for role in ("select", "parts", "page", "browser", "versions"):
         assert f"${{{{ needs.{ids[role]}.result }}}}" in values, role
-    for output in ("documents_only", "refused", "run"):
+    for output in ("documents_only", "documents", "refused", "run"):
         assert f"${{{{ needs.{ids['select']}.outputs.{output} }}}}" in values
+    assert "${{ needs.documents.result }}" in values  # W49: the lane's job, by its id
     assert ids["versions"] in _needs(job)
     assert job["steps"][0]["uses"].startswith("actions/checkout@")
 
@@ -4813,6 +4835,478 @@ def test_the_full_set_fails_for_documents_only_where_the_selection_failed(tmp_pa
         select={"documents_only": "true", "run": "false"},
     )
     assert ran.code != 0, ran.text
+
+
+# --- the lane for documents alone (W49.3, plan-w49-documents-lane.md) ---------------------------
+#
+# Written from the plan's "The forms, pinned for the writers" and "The wiring", not from the
+# workflow: the job's id, name, ``needs``, ``if``, time limit, steps, the ``env`` names and the
+# options of ``gate`` and ``verdict`` are the ones that paragraph fixes. What the lane's run must
+# not do is asserted as plainly as what it does: it starts no part, no page, no browser, no marker
+# and no early warning, writes and uploads nothing, and the required check passes only where the
+# job ``documents`` did.
+
+DOCUMENTS_JOB = "documents"
+LANE_NAME = "Documents' tests – not the full set"
+LANE_SELECT = {"documents": "true", "run": "false"}  # a lane run's selection
+LANE_RESULTS = {"parts": "skipped", "page": "skipped", "browser": "skipped", "documents": "success"}
+FOUR_OUTPUTS = ("documents_only", "documents", "refused", "run")
+# Every way the four outputs are not exactly one true: two or more true, and none.
+NOT_ONE_TRUE: list[tuple[str, ...]] = [
+    *(c for size in (2, 3, 4) for c in combinations(FOUR_OUTPUTS, size)),
+    (),
+]
+
+
+def _lane() -> dict[str, Any]:
+    jobs = _tests_yml()["jobs"]
+    assert DOCUMENTS_JOB in jobs, "tests.yml has no job `documents` (W49.4)"
+    job: dict[str, Any] = jobs[DOCUMENTS_JOB]
+    return job
+
+
+def _lane_tests_step() -> dict[str, Any]:
+    return _step_running(_lane(), "ci_select.py document-tests")
+
+
+def _only_true(*names: str) -> dict[str, str | None]:
+    return {name: "true" if name in names else "false" for name in FOUR_OUTPUTS}
+
+
+def test_the_lane_job_has_the_name_needs_condition_and_time_limit_the_plan_fixes() -> None:
+    job = _lane()
+    assert job["name"] == LANE_NAME
+    assert job["name"].encode() == b"Documents' tests \xe2\x80\x93 not the full set"  # U+2013
+    names = [name for other in _tests_yml()["jobs"].values() for name in _job_names(other)]
+    assert names.count(LANE_NAME) == 1
+    assert LANE_NAME.replace(DASH, "-") not in names  # a hyphen in the en dash's place
+    assert _needs(job) == ["select"]
+    assert str(job["if"]).strip() == "needs.select.outputs.documents == 'true'"
+    assert job["timeout-minutes"] == 10
+    assert job["runs-on"] == _job("parts")["runs-on"]
+    assert job.get("permissions", {"contents": "read"}) == {"contents": "read"}
+    for key in ("strategy", "outputs", "env", "continue-on-error", "container", "services"):
+        assert key not in job, key
+
+
+def test_the_lane_job_runs_on_the_selections_documents_output_alone() -> None:
+    """Exactly ``true`` of the one output, and no status function: where the selection failed or
+    was cancelled the job is skipped (and the required check, which always runs, fails)."""
+    condition = str(_lane()["if"])
+    key = "needs.select.outputs.documents"
+    assert set(re.findall(r"needs\.[\w-]+\.[\w.]+", condition)) == {key}
+    assert not _STATUS.search(condition)
+    assert _wants(condition, {key: "true"})
+    for value in ("false", "", "maybe", "1", "yes", "truthy", None):
+        assert not _wants(condition, {key: value}), value
+    assert not _wants(condition, {key: "true"}, failed=True)  # the selection failed
+    assert not _wants(condition, {key: "true"}, cancelled=True)
+    others = {
+        f"needs.select.outputs.{name}": "true"
+        for name in ("documents_only", "refused", "run", "marker_ok")
+    }
+    assert not _wants(condition, {key: "false", **others})
+
+
+@pytest.mark.parametrize(
+    "select",
+    [{}, {"documents_only": "true", "run": "false"}, {"refused": "true", "run": "false"}],
+    ids=["run", "pictures only", "refused"],
+)
+def test_the_lane_job_does_not_run_where_the_selection_chose_anything_else(
+    select: dict[str, str],
+) -> None:
+    assert not _wants(_lane()["if"], _ctx(select=select))
+    assert _wants(_lane()["if"], _ctx(select=LANE_SELECT))
+
+
+def test_the_lane_job_checks_out_sets_up_the_environment_and_runs_one_step_of_tests() -> None:
+    steps = _lane()["steps"]
+    assert len(steps) == 3
+    assert steps[0]["uses"].startswith("actions/checkout@")
+    assert steps[1]["uses"] == "./.github/actions/test-env"
+    assert steps[1]["with"] == {"group": "ha"}  # the supported version; the pinned VT and SmartPI
+    assert steps[2] == _lane_tests_step()
+    for step in steps:
+        assert "if" not in step, step
+        assert not step.get("continue-on-error"), step
+        assert "shell" not in step, step  # GitHub's default shell: ``bash -e``
+
+
+def test_the_lane_step_writes_the_list_into_its_file_summarises_it_and_runs_pytest_on_it() -> None:
+    run = _lane_tests_step()["run"]
+    assert "${{" not in run
+    assert _invocations(run) == [("document-tests", [])]  # the command takes no option
+    lines = [line.rstrip() for line in run.splitlines()]
+    write = "python scripts/ci_select.py document-tests > .tmp/document-tests.txt"
+    read = "mapfile -t tests < .tmp/document-tests.txt"
+    pytest_line = 'python -m pytest -q -n auto "${tests[@]}"'
+    for line in (write, read, pytest_line):
+        assert lines.count(line) == 1, line
+    summary = [i for i, line in enumerate(lines) if "GITHUB_STEP_SUMMARY" in line]
+    assert summary, "the list is not written into the step's summary"
+    assert lines.index(write) < min(summary)
+    assert lines.index(write) < lines.index(read) < lines.index(pytest_line)
+    assert max(summary) < lines.index(pytest_line)
+
+
+def test_a_failing_document_tests_command_fails_the_step_and_is_not_hidden() -> None:
+    """The command's failure must end the step: no pipe after it (a pipe hides the first
+    command's exit code without ``pipefail``), no ``||``, no ``;`` joining it to another command,
+    no ``set +e``, nothing wrapped round it."""
+    run = _lane_tests_step()["run"]
+    rows = [r for r in run.splitlines() if r.startswith("python") and "document-tests" in r]
+    assert rows == ["python scripts/ci_select.py document-tests > .tmp/document-tests.txt"]
+    for row in run.splitlines():
+        assert "||" not in row, row
+        assert not re.search(r"\|\s*(?:true|tee|cat|head|sed|:)\b", row), row
+    assert not re.search(r"set\s+\+e|\|\|\s*(?:true|:)|\btrap\b", run)
+
+
+def _lane_run(
+    tmp_path: Path, listing: str, *, list_exit: int = 0, pytest_exit: int = 0
+) -> tuple[_Ran, list[list[str]], Path]:
+    """The lane's tests step run as GitHub runs it (``bash -e``), ``python`` a stand-in that
+    writes its arguments down, prints ``listing`` for ``document-tests`` and exits as told."""
+    box = _box(tmp_path)
+    (box / ".tmp").mkdir()  # the test environment's action makes it
+    body = (
+        f"#!{sys.executable}\n"
+        "import json, os, sys\n"
+        "args = sys.argv[1:]\n"
+        "with open(os.environ['RECORDED'], 'a', encoding='utf-8') as f:\n"
+        "    f.write(json.dumps(args) + '\\n')\n"
+        "if args[:2] == ['scripts/ci_select.py', 'document-tests']:\n"
+        "    sys.stdout.write(os.environ['LISTING'])\n"
+        "    sys.exit(int(os.environ['LIST_EXIT']))\n"
+        "sys.exit(int(os.environ['PYTEST_EXIT']))\n"
+    )
+    for name in ("python", "python3"):
+        _tool(box, name, body)
+    extra = {
+        "RECORDED": str(box / "recorded.jsonl"),
+        "LISTING": listing,
+        "LIST_EXIT": str(list_exit),
+        "PYTEST_EXIT": str(pytest_exit),
+    }
+    ran = _run(box, _lane_tests_step(), _ctx(), extra=extra)
+    return ran, _recorded(box), box
+
+
+LANE_LIST = (
+    "tests/test_docs.py\n"
+    "tests/integration/test_guide_hot_water.py\n"
+    "tests/test_release.py::test_the_changelog_is_ready_for_the_next_release\n"
+)
+
+
+def test_the_lane_step_runs_pytest_on_exactly_the_list_the_command_printed(tmp_path: Path) -> None:
+    ran, calls, box = _lane_run(tmp_path, LANE_LIST)
+    assert ran.code == 0, ran.text
+    entries = LANE_LIST.split()
+    assert calls == [
+        ["scripts/ci_select.py", "document-tests"],
+        ["-m", "pytest", "-q", "-n", "auto", *entries],
+    ]
+    assert (box / ".tmp/document-tests.txt").read_text("utf-8") == LANE_LIST
+    for entry in entries:
+        assert entry in ran.summary, entry
+
+
+@pytest.mark.parametrize("printed", ["", "tests/test_docs.py\n"], ids=["nothing", "partial"])
+def test_a_failed_document_tests_command_runs_no_pytest_and_fails_the_step(
+    printed: str, tmp_path: Path
+) -> None:
+    """The command exits 1 on a bad list (an empty one included): the step fails there, and no
+    test is started on what it may have printed."""
+    ran, calls, _ = _lane_run(tmp_path, printed, list_exit=1)
+    assert ran.code != 0, ran.text
+    assert calls == [["scripts/ci_select.py", "document-tests"]]
+
+
+@pytest.mark.parametrize("code", [1, 2, 5])
+def test_a_failing_pytest_fails_the_lane_step(code: int, tmp_path: Path) -> None:
+    """A failed test, an interrupted run, no test collected: each ends the step red."""
+    ran, calls, _ = _lane_run(tmp_path, LANE_LIST, pytest_exit=code)
+    assert ran.code != 0, ran.text
+    assert len(calls) == 2
+
+
+def test_the_lane_job_uploads_nothing_writes_no_marker_measures_nothing_and_has_no_matrix() -> None:
+    job = _lane()
+    dump = json.dumps(job)
+    used = {step["uses"].partition("@")[0] for step in job["steps"] if "uses" in step}
+    assert used == {"actions/checkout", "./.github/actions/test-env"}  # no upload, no download
+    for word in ("upload-artifact", "download-artifact", "retention-days", "full-set-"):
+        assert word not in dump, word
+    assert not re.search(r"marker", dump, re.I)  # writes none, reads none
+    assert "write-marker" not in dump
+    assert not re.search(r"--cov|coverage|--durations|--part\b", dump, re.I)  # no measure, no split
+    assert "strategy" not in job
+    assert "matrix" not in dump
+    assert "no:homeassistant" not in dump  # the shared conftest needs Home Assistant (fact 11)
+    assert not re.search(r"github\.token|secrets\.|GH_TOKEN|GITHUB_TOKEN|github-token", dump)
+    assert not re.search(r"\bgh\s+api\b|\bcurl\b", dump)  # no network read of its own
+
+
+def test_no_job_but_the_lane_runs_the_documents_list() -> None:
+    for job_id, job in _tests_yml()["jobs"].items():
+        if job_id != DOCUMENTS_JOB:
+            assert "document-tests" not in _all_runs(job), job_id
+
+
+def test_the_selection_hands_the_lane_on_as_an_output() -> None:
+    job = _job("select")
+    step = _step_running(job, "ci_select.py select")
+    assert str(job["outputs"]["documents"]).strip() == (
+        f"${{{{ steps.{step['id']}.outputs.documents }}}}"
+    )
+
+
+def test_the_full_set_waits_for_the_lane_and_stays_the_required_check() -> None:
+    """``full-set`` lists ``documents`` among its needs beside every job it listed, still runs
+    always (a skipped lane job is its normal state), and keeps the name the rulesets require."""
+    job = _job("full_set")
+    ids = _ids()
+    assert set(_needs(job)) >= {
+        ids[role] for role in ("select", "parts", "page", "browser", "versions")
+    } | {DOCUMENTS_JOB}
+    assert job["name"] == "Tests – full set"
+    assert job["name"].encode() == b"Tests \xe2\x80\x93 full set"
+    assert str(job["if"]).strip() == "always()"
+    for failed in (False, True):
+        assert _wants(job["if"], {}, failed=failed)
+    assert "always()" not in str(_lane()["if"])  # the lane's job is skipped unless chosen
+    for path in sorted((ROOT / ".github/rulesets").glob("*.json")):
+        text = path.read_text("utf-8")
+        assert "Documents'" not in text, path.name  # the lane is no required check
+
+
+def test_the_per_version_gate_and_the_verdict_are_given_the_lane() -> None:
+    """``--documents="$DOCUMENTS"`` with ``DOCUMENTS`` from the selection's output, in the gate
+    (one step for both versions) and in the verdict; ``--documents-result="$DOCUMENTS_RESULT"``
+    from the lane job's result in the verdict alone."""
+    output = "${{ needs.select.outputs.documents }}"
+    gate = _step_running(_job("versions"), "ci_select.py gate")
+    verdict = _step_running(_job("full_set"), "ci_select.py verdict")
+    for command, step in (("gate", gate), ("verdict", verdict)):
+        ((_, arguments),) = [c for c in _invocations(step["run"]) if c[0] == command]
+        assert "--documents=$DOCUMENTS" in arguments, command
+        assert _same_expression(step["env"]["DOCUMENTS"]) == output, command
+        assert "--documents-only=$DOCUMENTS_ONLY" in arguments, command  # pictures alone, as before
+    ((_, arguments),) = [c for c in _invocations(verdict["run"]) if c[0] == "verdict"]
+    assert "--documents-result=$DOCUMENTS_RESULT" in arguments
+    assert _same_expression(verdict["env"]["DOCUMENTS_RESULT"]) == "${{ needs.documents.result }}"
+    ((_, gate_arguments),) = [c for c in _invocations(gate["run"]) if c[0] == "gate"]
+    assert not [a for a in gate_arguments if a.startswith("--documents-result")]
+    assert "DOCUMENTS_RESULT" not in gate["env"]  # the gate reads the selection, not the lane
+
+
+@pytest.mark.parametrize("role", ["parts", "page", "browser"])
+def test_the_jobs_that_test_keep_their_condition_on_run_so_a_lane_run_starts_none(
+    role: str,
+) -> None:
+    job = _job(role)
+    assert str(job["if"]).strip() == "needs.select.outputs.run == 'true'"
+    assert _needs(job) == ["select"]
+    assert not _wants(job["if"], _ctx(select=LANE_SELECT))
+    assert not _wants(job["if"], _ctx(select={**LANE_SELECT, "marker_ok": "true"}))
+    assert _wants(job["if"], _ctx())  # the whole set still starts it
+
+
+def test_the_marker_keeps_its_condition_on_run_so_a_lane_run_writes_none() -> None:
+    job = _job("marker")
+    condition = " ".join(str(job["if"]).split())
+    assert "needs.select.outputs.run == 'true'" in condition
+    assert _wants(job["if"], _ctx())
+    # Whatever the other jobs report, a run of the lane writes no marker.
+    for results in (
+        {},
+        {"parts": "skipped", "page": "skipped", "browser": "skipped", "documents": "success"},
+        {"parts": "success", "full_set": "success", "documents": "success"},
+    ):
+        assert not _wants(job["if"], _ctx(select=LANE_SELECT, results=results)), results
+
+
+@pytest.mark.parametrize("marker_ok", ["false", "true", ""])
+@pytest.mark.parametrize(
+    ("event", "base"), [("pull_request", "qas"), ("push", "qas"), ("push", "")]
+)
+def test_the_comparison_job_does_not_run_in_a_lane_run(
+    event: str, base: str, marker_ok: str
+) -> None:
+    """The early warnings start only where ``run`` is true and a marker was accepted (or into
+    ``main``, by hand, on the schedule): a lane run is none of these, so its comparison job — and
+    the three early warnings that wait for it — are skipped."""
+    job = _job("upstream")
+    assert "needs.select.outputs.run == 'true'" in " ".join(str(job["if"]).split())
+    context = _ctx(
+        select={**LANE_SELECT, "marker_ok": marker_ok},
+        **{"github.event_name": event, "github.base_ref": base},
+    )
+    assert not _wants(job["if"], context)
+
+
+@pytest.mark.parametrize("name", ["vtherm_api", "vt_smartpi", "dashboard_sdk"])
+def test_no_early_warning_needs_reads_or_waits_for_the_lane(name: str) -> None:
+    job = _tests_yml()["jobs"][_early_ids()[name]]
+    upstream = _ids()["upstream"]
+    assert _needs(job) == [upstream]
+    assert DOCUMENTS_JOB not in _needs(job)
+    assert not re.search(r"needs\.documents|outputs\.documents\b|document-tests", json.dumps(job))
+    # With the comparison job skipped (what a lane run gives) the warning is skipped too.
+    key = f"needs.{upstream}.outputs.{name}"
+    assert not _wants(job["if"], {key: None, f"needs.{upstream}.result": "skipped"})
+
+
+@pytest.mark.parametrize("role", ["select", "parts", "page", "browser", "upstream"])
+def test_no_job_that_decides_what_runs_waits_for_the_lane(role: str) -> None:
+    assert DOCUMENTS_JOB not in _needs(_job(role))
+
+
+def test_only_the_lanes_own_condition_reads_the_documents_output() -> None:
+    readers = [
+        job_id
+        for job_id, job in _tests_yml()["jobs"].items()
+        if re.search(r"outputs\.documents\b", str(job.get("if", "")))
+    ]
+    assert readers == [DOCUMENTS_JOB]
+
+
+@pytest.mark.parametrize(("event", "base"), [("pull_request", "qas"), ("push", "qas")])
+def test_a_lane_run_starts_exactly_the_selection_the_lane_and_the_two_required_jobs(
+    event: str, base: str
+) -> None:
+    """Every job's own condition, read as GitHub reads it, for the selection of a lane run: the
+    four that start are the selection, the lane's job, the per-version jobs (which pass at once)
+    and the required check. The parts, the page, the browser, the marker, the comparison and the
+    early warnings do not."""
+    ids = _ids()
+    context = _ctx(
+        select=LANE_SELECT,
+        results=LANE_RESULTS,
+        **{"github.event_name": event, "github.base_ref": base, "needs.upstream.result": "skipped"},
+    )
+    started = {
+        job_id for job_id, job in _tests_yml()["jobs"].items() if _wants(job.get("if"), context)
+    }
+    assert started == {ids["select"], DOCUMENTS_JOB, ids["versions"], ids["full_set"]}
+
+
+# The selection's outputs as a lane run, a run of pictures alone and the whole set differ in
+# exactly one of the four: the verdict passes the lane only where its job passed.
+
+
+def test_the_full_set_passes_for_the_lane_where_its_job_passed(tmp_path: Path) -> None:
+    ran = _full_set(tmp_path, select=LANE_SELECT, results=LANE_RESULTS)
+    assert ran.code == 0, ran.text
+    assert "the documents' tests passed" in ran.text
+    assert "the full set did not run" in ran.text
+
+
+@pytest.mark.parametrize(
+    "result", ["failure", "cancelled", "skipped", "", None, "Success"], ids=repr
+)
+def test_the_full_set_fails_for_the_lane_unless_its_job_reports_success(
+    result: str | None, tmp_path: Path
+) -> None:
+    """Only ``success``, as GitHub spells it, passes: a lane job that failed, was cancelled,
+    was skipped (the selection said lane and the job did not run) or has no result is a failure
+    that names the documents' tests."""
+    ran = _full_set(tmp_path, select=LANE_SELECT, results={**LANE_RESULTS, "documents": result})
+    assert ran.code != 0, ran.text
+    assert "documents' tests" in ran.text
+    assert "Traceback" not in ran.text
+
+
+def test_the_full_set_fails_for_the_lane_where_the_selection_failed(tmp_path: Path) -> None:
+    ran = _full_set(tmp_path, select=LANE_SELECT, results={**LANE_RESULTS, "select": "failure"})
+    assert ran.code != 0, ran.text
+
+
+@pytest.mark.parametrize("true", NOT_ONE_TRUE, ids=lambda t: "+".join(t) or "none")
+def test_the_full_set_fails_where_the_four_outputs_are_not_exactly_one_true(
+    true: tuple[str, ...], tmp_path: Path
+) -> None:
+    """Each pair of the four (and every larger set, and none) fails — the lane's job having
+    passed does not make it pass."""
+    ran = _full_set(tmp_path, select=_only_true(*true), results=LANE_RESULTS)
+    assert ran.code != 0, (true, ran.text)
+    assert "Traceback" not in ran.text
+
+
+def test_the_full_set_fails_for_a_refusal_whatever_the_lane_says(tmp_path: Path) -> None:
+    ran = _full_set(tmp_path, select={"refused": "true", "run": "false"}, results=LANE_RESULTS)
+    assert ran.code != 0, ran.text
+
+
+@pytest.mark.parametrize("which", ["parts", "page", "browser", "versions"])
+@pytest.mark.parametrize("result", BAD_RESULTS)
+def test_a_whole_run_with_one_job_not_success_fails_though_the_lane_job_says_success(
+    which: str, result: str, tmp_path: Path
+) -> None:
+    ran = _full_set(tmp_path, results={which: result, "documents": "success"})
+    assert ran.code != 0, ran.text
+
+
+@pytest.mark.parametrize("lane", ["skipped", "success", "failure", "cancelled", ""])
+def test_a_whole_run_does_not_read_the_lane_jobs_result(lane: str, tmp_path: Path) -> None:
+    """With ``run`` every job but the lane's decides; the lane's job is skipped there (and its
+    result, whatever it says, is not read)."""
+    ran = _full_set(tmp_path, results={"documents": lane})
+    assert ran.code == 0, ran.text
+
+
+def test_pictures_alone_still_pass_with_the_lane_job_skipped(tmp_path: Path) -> None:
+    ran = _full_set(
+        tmp_path,
+        select={"documents_only": "true", "run": "false"},
+        results={"parts": "skipped", "page": "skipped", "browser": "skipped"},
+    )
+    assert ran.code == 0, ran.text
+    assert "documents' tests passed" not in ran.text  # pictures alone ran no test
+
+
+def _gate(tmp_path: Path, select: Mapping[str, str | None]) -> _Ran:
+    box = _box(tmp_path)
+    return _run(box, _step_running(_job("versions"), "ci_select.py gate"), _ctx(select=select))
+
+
+def test_the_gate_names_the_lane_and_passes_it(tmp_path: Path) -> None:
+    ran = _gate(tmp_path, LANE_SELECT)
+    assert ran.code == 0, ran.text
+    assert ran.outputs == {"outcome": "documents"}
+
+
+@pytest.mark.parametrize("true", NOT_ONE_TRUE, ids=lambda t: "+".join(t) or "none")
+def test_the_gate_fails_where_the_four_outputs_are_not_exactly_one_true(
+    true: tuple[str, ...], tmp_path: Path
+) -> None:
+    ran = _gate(tmp_path, _only_true(*true))
+    assert ran.code != 0, (true, ran.text)
+    assert ran.outputs.get("outcome") not in ("run", "documents", "documents_only")
+
+
+@pytest.mark.parametrize("group", CI_GROUPS)
+def test_a_lane_run_passes_each_version_with_nothing_downloaded(group: str, tmp_path: Path) -> None:
+    failed, outputs, text = _version_job(
+        tmp_path, group, None, results=LANE_RESULTS, select=LANE_SELECT
+    )
+    assert not failed, text
+    assert outputs == {}  # no gathering, no floors, no coverage
+
+
+@pytest.mark.parametrize("group", CI_GROUPS)
+def test_a_lane_run_with_files_left_by_an_earlier_attempt_still_gathers_nothing(
+    group: str, tmp_path: Path
+) -> None:
+    """Artifacts stay with a run across its attempts: even where earlier parts' files are in the
+    folder the lane's gate hands on nothing and the floors are not read."""
+    failed, outputs, text = _version_job(
+        tmp_path, group, _tested_files(group), results=LANE_RESULTS, select=LANE_SELECT
+    )
+    assert not failed, text
+    assert outputs == {}
 
 
 # --- Full set passed ------------------------------------------------------------------------
@@ -5526,7 +6020,7 @@ def test_the_gathering_runs_exactly_where_the_gate_said_run() -> None:
     assert set(re.findall(r"[A-Za-z_][\w-]*(?:\.[\w-]+)+", condition)) == {key}
     others = {
         f"needs.{_ids()['select']}.outputs.{name}": value
-        for name in ("marker_ok", "marker_run", "documents_only", "refused", "run")
+        for name in ("marker_ok", "marker_run", "documents_only", "documents", "refused", "run")
         for value in ("true", "false", "")
     }
     for marker_ok in ("true", "false", "", None):
@@ -5537,7 +6031,7 @@ def test_the_gathering_runs_exactly_where_the_gate_said_run() -> None:
                 f"needs.{_ids()['select']}.outputs.refused": refused,
             }
             assert _wants(condition, {**context, key: "run"})
-    for outcome in ("documents_only", "refused", "broken", "", None, "ru", "runs"):
+    for outcome in ("documents_only", "documents", "refused", "broken", "", None, "ru", "runs"):
         assert not _wants(condition, {key: outcome}), outcome
         assert not _wants(condition, {**others, key: outcome}), outcome
 
@@ -5554,7 +6048,7 @@ def _tables() -> dict[str, tuple[str, dict[str, str]]]:
         return f"${{{{ needs.{select}.outputs.{name} }}}}"
 
     def result(role: str) -> str:
-        return f"${{{{ needs.{ids[role]}.result }}}}"
+        return f"${{{{ needs.{ids.get(role, role)}.result }}}}"  # the lane's job: its id
 
     def tree(role: str) -> str:
         return f"${{{{ steps.{_tree_id(_job(role))}.outputs.tree }}}}"
@@ -5565,6 +6059,7 @@ def _tables() -> dict[str, tuple[str, dict[str, str]]]:
     selection = {
         "selection-result": result("select"),
         "documents-only": out("documents_only"),
+        "documents": out("documents"),
         "refused": out("refused"),
         "run": out("run"),
     }
@@ -5624,6 +6119,7 @@ def _tables() -> dict[str, tuple[str, dict[str, str]]]:
             "full_set",
             {
                 **selection,
+                "documents-result": result("documents"),
                 **results,
                 "ha-result": result("versions"),
                 "ha-minimum-result": result("versions"),
