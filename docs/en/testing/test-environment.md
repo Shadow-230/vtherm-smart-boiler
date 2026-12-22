@@ -769,8 +769,8 @@ default, 120 s. A hold of 0 s is valid: VT's "off" then applies at once. A fresh
   hold would have ended too, and the run proves nothing.
 - V6 and R19 wait for VT's fresh delays (VT 12.1 and later cancel their wait where the rooms stop
   calling and announce a new one when they call again): VT's "on" is awaited up to 720 s after
-  VT's threshold is put back. A fresh delay announced at or past the plugin's bound of the one
-  before (its end and 30 s) is not judged: the plugin's hold may have ended by its own rule. That
+  VT's threshold is put back. A fresh delay announced 30 s or more after the end of the one
+  before is not judged: the plugin's hold may have ended by its own rule. That
   happens only while nothing has failed; otherwise it is a note and the scenario fails.
 - V6 and R19 say at how many looks the reason `activation_delay_held` was shown, and from when to
   when after VT's "off"; where it was shown at none, they say the reasons seen instead.
