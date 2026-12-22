@@ -255,7 +255,10 @@ plugin, a test running the real deploy script — for the time it takes to load 
 
 ## Steps
 
-### W48.1 The list and the test that keeps it — test writer (only under W48-Q1 (a))
+### W48.1 ✅ The list and the test that keeps it — test writer (only under W48-Q1 (a))
+
+Not built: the owner decided W48-Q1 (d) on 2026-12-22. It stays here, ready for the day a
+guard left off the list fails a first run on GitHub.
 
 Files: `tests/local_guards.txt` (new), `tests/test_local_guards.py` (new). Nothing else. (Under
 W48-Q1 (b), the same checks look for the label instead of the list.)
@@ -310,7 +313,10 @@ W48-Q1 (b), the same checks look for the label instead of the list.)
 - No test bound to one machine: no timing, no absolute path, no folder outside the repository
   (#564 failed its first run on three such tests).
 
-### W48.2 The rule — main session (under W48-Q1 (a), (b) or (d))
+### W48.2 ✅ The rule — main session (under W48-Q1 (a), (b) or (d))
+
+Done under (d), 2026-12-22: the ten tests named one by one, timed at 430 tests in about 12 s
+on the project's machine.
 
 File: `CLAUDE.md`, "Local tests" (lines 386–429).
 
@@ -332,7 +338,7 @@ File: `CLAUDE.md`, "Local tests" (lines 386–429).
   30 s there, W48-Q4 falls back to (a). Later numbers are read the same way, so like is compared
   with like.
 
-### W48.3 The contributors' guide — docs writer
+### W48.3 ✅ The contributors' guide — docs writer
 
 File: `CONTRIBUTING.md`, lines 135–167: the same changes in plain words. English only (Fact 12).
 

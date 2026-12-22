@@ -410,8 +410,9 @@ Each topic lives only in its file; do not copy it here.
     "tests/test_deploy.py::test_the_fault_injector_is_never_part_of_the_release"
     "tests/test_deploy.py::test_no_test_runs_the_real_script_itself"`; where Python changed, they
     go into the line that runs the touched files, under the same coverage measure. Nothing
-    checks this list: a new test that reads the whole tree is added here by hand, and the list
-    stays under 30 seconds on this machine, the three single tests leaving it first.
+    checks this list: a new test that reads the whole tree is added here by hand. The list
+    stays under 30 seconds on this machine: a pull request that changes it gives its time in
+    its description, and above 30 seconds the three single tests leave it first.
   - Python — `ruff check .`, `ruff format --check .` and `mypy`; the core tests without Home
     Assistant (`python -m pytest -q -n auto -p no:homeassistant --disable-socket
     --allow-unix-socket --cov --cov-report= --cov-fail-under=0 tests/core`); then the test files

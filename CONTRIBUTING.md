@@ -141,9 +141,10 @@ Every pull request runs these checks on GitHub Actions:
 - Python 3.14; `core/` holds pure logic with no Home Assistant imports.
 - Start a change with a test that shows the problem; every new mechanism also gets a test with an
   unknown, missing or `None` input.
-- Always, whatever changed (a change to documents alone too): the repository's guard tests. They
-  read the whole tree, so a change in a file they neither import nor name can fail them. They take
-  about 12 seconds:
+- Always, whatever changed (a change to documents alone too): the repository's guard tests. These
+  tests read files all over the repository — the plugin's modules, the documents, the
+  translations — so a change in any file can break them, even a file they never import or name.
+  They take about 12 seconds:
   `python -m pytest -q -n auto tests/test_vt_boundary.py tests/test_vtherm_names.py tests/test_translations.py tests/test_settings_texts.py tests/test_docs.py tests/test_journal_units.py "tests/test_ci_select.py::test_drift_guard_finds_nothing_in_the_real_repository" "tests/test_release.py::test_imported_integrations_are_declared" "tests/test_deploy.py::test_the_fault_injector_is_never_part_of_the_release" "tests/test_deploy.py::test_no_test_runs_the_real_script_itself"`.
   Where Python changed, add them to the line that runs the test files your change touches, under
   the same coverage measure. A new test that reads the whole tree is added to this list by hand,
