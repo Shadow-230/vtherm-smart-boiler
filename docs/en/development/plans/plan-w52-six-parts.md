@@ -378,7 +378,8 @@ is the choice if the owner wants nothing beyond this item.
   `tests/test_parts.py`, and the drift guard (`-k drift_guard`) as a test now loads
   `ci_select.py`. Then one pull request into `qas`; its full run is the first six-part run.
 - **W52.6** (main session, after ten green pull-request runs) — the measure below, written into
-  `research/` (dated) and reported to the owner.
+  `research/` (dated) and reported to the owner, with the question on W51 it was held for
+  (`plan-w51-tests-without-home-assistant.md`, "Start here").
 
 Undo of each step: its commit reverted; W52.3's revert needs the workflow scope again.
 
