@@ -732,8 +732,9 @@ async def test_a_confirmation_takes_every_hold_naming_its_entity_and_no_other(
 async def test_a_notice_cleared_because_control_drives_the_entity_again_takes_its_hold_away(
     rig: Rig, hass_storage: dict[str, Any]
 ) -> None:
-    """The plugin clears the notice itself (a new circuit now drives the entity): the hold goes
-    with it, from both stores, at once."""
+    """The plugin clears the notice itself (a new circuit now drives the entity): the old hold
+    goes with it, from both stores, at once. The new circuit's own drive then holds the entity
+    and stores a hold of its own (found 33): that one is not the left one."""
     await hold_target(rig)
     original = now_options(rig)
     target_gone(rig)
@@ -743,10 +744,18 @@ async def test_a_notice_cleared_because_control_drives_the_entity_again_takes_it
     target_back(rig, "33.0")
     await save(rig, with_circuit(original, id="wall"))
     assert issue_for(rig.hass, TARGET) is None
-    assert not held_for(hass_storage, rig, TARGET)
-    await flush_main_store(rig)
-    assert TARGET not in main_store_entities(hass_storage, rig)
     assert issues_left(rig.hass) == {}
+    await flush_main_store(rig)
+    assert rig.entry is not None
+    main = hass_storage[f"{DOMAIN}.{rig.entry.entry_id}"]["data"]["control"]
+    for records in (held_in_store(hass_storage, rig), main.get("mixing")):
+        assert records is not None
+        assert "floor" not in records  # the old hold is gone
+        assert not any(r.get("found") == 35.0 for r in records.values())
+        # The only record naming the entity is the new circuit's own, with what it found itself.
+        named = [r for r in records.values() if r["entity"] == TARGET]
+        assert [r["found"] for r in named] == [33.0]
+        assert set(records) == {"wall"}
 
 
 def with_floor_gone(opts: dict[str, Any]) -> dict[str, Any]:
@@ -927,3 +936,58 @@ async def test_a_store_that_cannot_be_saved_at_the_confirmation_is_logged_and_te
     assert_told_target(rig.hass, TARGET, 35.0)
     assert mixing_raised(raised) == [NOTICE]
     assert held_for(hass_storage, rig, TARGET)
+
+
+# === a duplicated record: a left hold naming the entity of a kept record ========================
+
+
+def main_store_records(hass_storage: dict[str, Any], rig: Rig) -> dict[str, Any]:
+    """The mixing records of the entry store's copy of the control state, by key."""
+    assert rig.entry is not None
+    data = hass_storage[f"{DOMAIN}.{rig.entry.entry_id}"]["data"]
+    return (data.get("control") or {}).get("mixing") or {}
+
+
+@pytest.mark.parametrize("wish", [False, True], ids=["wish_off", "wish_on"])
+async def test_a_left_hold_naming_the_entity_of_a_kept_record_is_only_logged_and_leaves_both_stores(
+    rig: Rig,
+    hass_storage: dict[str, Any],
+    raised: list[str],
+    caplog: pytest.LogCaptureFixture,
+    wish: bool,
+) -> None:
+    """Mixed-up input: record A under the "floor" circuit, which takes it back (found 42, above
+    the maximum), and record B under another key naming the same entity (found 33). B is no hold
+    nobody takes back: its entity is the circuit's. No notice, B leaves both stores at once, the
+    hand-back writes A's found capped at the maximum, never B's, and the log names the entity."""
+    caplog.set_level(logging.WARNING, logger=PLUGIN_LOGGER)
+    writes = await seeded(
+        rig,
+        {"floor": target_record(found=42.0), "wall": target_record(found=33.0)},
+        unit=True,
+        enabled=wish,
+    )
+    # At once: before any time passes.
+    assert issues_left(rig.hass) == {}
+    assert mixing_raised(raised) == []
+    assert set(held_in_store(hass_storage, rig)) == {"floor"}
+    assert set(main_store_records(hass_storage, rig)) == {"floor"}
+    assert any(r.levelno >= logging.WARNING and TARGET in r.getMessage() for r in caplog.records), (
+        "a warning names the entity"
+    )
+    await rig.advance(30)
+    await rig.switch(False)
+    await rig.advance(60)
+    assert 33.0 not in written_to(writes, TARGET)  # B's found is never written
+    assert written_to(writes, TARGET)[-1] == FLOOR_MAX  # A's, capped at the maximum
+    assert max(written_to(writes, TARGET)) <= FLOOR_MAX
+    assert held_in_store(hass_storage, rig) is None
+    assert issues_left(rig.hass) == {}
+    # A restart raises nothing.
+    raised.clear()
+    assert rig.entry is not None
+    await rig.hass.config_entries.async_reload(rig.entry.entry_id)
+    await rig.hass.async_block_till_done(wait_background_tasks=True)
+    assert issues_left(rig.hass) == {}
+    assert mixing_raised(raised) == []
+    assert held_in_store(hass_storage, rig) is None
