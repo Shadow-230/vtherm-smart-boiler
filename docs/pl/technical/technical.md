@@ -1345,6 +1345,9 @@ Wczesne ostrzeżenia uruchamiają testy z najnowszym `vtherm_api`, najnowszym Ve
 i SmartPI oraz najnowszym SDK VTherm Dashboard. Każde działa tam, gdzie jego wydanie różni się od
 przypiętego: przy pull requeście do `main`, w przebiegu, który znalazł znacznik
 (`scripts/ci_select.py`), ręcznie i co tydzień według harmonogramu, który GitHub uruchamia z `main`.
+Te dwa, które uruchamiają każdy test, robią to w tych samych częściach, a ponieważ żadne zadanie
+ich nie zbiera, każda część sprawdza własny zapis zaraz po swoich testach
+(`scripts/ci_select.py check-record`): że to część z podziału i że zachowała choć jeden test.
 
 Strona „Smart Boiler”, w `frontend/`: `../scripts/env.sh npm test` i `../scripts/env.sh npm run build`
 (najpierw sprawdzenie typów); zbudowane pliki trafiają do repozytorium.
