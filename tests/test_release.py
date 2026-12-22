@@ -297,18 +297,260 @@ def test_hacs_installs_the_releases_zip() -> None:
     assert "hide_default_branch" not in hacs
 
 
+def _ci_select_script() -> Any:
+    """``scripts/ci_select.py`` loaded by path, as ``_release_script`` loads ``release.py``: the
+    number of parts is read from its ``PARTS``, never written here (W52)."""
+    import importlib.util
+    import sys
+
+    name = "vtherm_smart_boiler_ci_select_for_the_release_tests"
+    if name in sys.modules:
+        return sys.modules[name]
+    spec = importlib.util.spec_from_file_location(name, ROOT / "scripts/ci_select.py")
+    assert spec is not None
+    assert spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[name] = module  # its dataclasses look their module up there
+    try:
+        spec.loader.exec_module(module)
+    except BaseException:
+        sys.modules.pop(name, None)
+        raise
+    return module
+
+
+# W52 (``plan-w52-six-parts.md``, "The number checked at run time"): each tests step asks the
+# script for its part's K/N, passes it to pytest and has pytest write the part's record.
+SPLIT_CALL = 'part="$(python scripts/ci_select.py split --part="$PART")"'
+FULL_SET_RECORD = '--part-record=".tmp/record.$GROUP-$PART.json"'
+EARLY_RECORD = "--part-record=.tmp/record.json"
+CHECK_RECORD = 'python scripts/ci_select.py check-record --part="$PART" --record=.tmp/record.json'
+# Every `--part` in a step: pytest's takes the split's output, the script's the matrix's part.
+_PART_OPTION = re.compile(r"--part(?![\w-])(=|\s+)(\S*)")
+
+
+def _case_branch(run: str, name: str) -> str:
+    """One branch of the tests step's ``case "$PART"``, its continued lines joined and its runs
+    of blanks made one."""
+    begin = run.index(f"{name})")
+    joined = re.sub(r"\s*\\\n\s*", " ", run[begin : run.index(";;", begin)])
+    return re.sub(r"[ \t]+", " ", joined)
+
+
+def _tests_step(job: Mapping[str, Any]) -> dict[str, Any]:
+    found = [step for step in job["steps"] if "pytest" in step.get("run", "")]
+    assert len(found) == 1, f"{len(found)} steps run pytest"
+    step: dict[str, Any] = found[0]
+    return step
+
+
+def _check_parts_shape(workflow: Mapping[str, Any], parts: Sequence[str]) -> None:
+    """The parts' matrix, names and commands against ``PARTS``: the three matrices (the parts,
+    and the two early warnings that run every test, W52-Q2 (a)) equal ``PARTS`` — the core and
+    ``"1"`` to ``"N"``; the names say ``of N``; each tests step takes K/N from ``split`` and
+    passes ``--part-record``; no command writes a number after ``$PART/``; the parts upload
+    their records; each early warning checks its own record right after its tests."""
+    parts = list(parts)
+    count = len(parts) - 1
+    assert count >= 1, parts
+    assert parts == ["core", *(str(k) for k in range(1, count + 1))], parts
+    jobs = workflow["jobs"]
+    label = f"format('part {{0}} of {count}', matrix.part)"
+    full_set = jobs["parts"]
+    early = [jobs["latest-vtherm-api"], jobs["latest-vt-smartpi"]]
+    for job in (full_set, *early):
+        assert job["strategy"]["matrix"]["part"] == parts, job.get("name")
+        assert label in job["name"], job["name"]
+        tests = _tests_step(job)
+        assert label in tests["name"], tests["name"]
+        assert str(tests["env"]["PART"]).strip() == "${{ matrix.part }}"
+        run = tests["run"]
+        assert "set -euo pipefail" in run
+        core = _case_branch(run, "core")
+        assert "--part" not in core, core
+        assert "ci_select.py" not in core, core
+        others = _case_branch(run, "*")
+        assert SPLIT_CALL in others, others
+        assert others.index(SPLIT_CALL) < others.index("python -m pytest"), others
+        assert '--ignore=tests/core --part "$part"' in others, others
+        record = FULL_SET_RECORD if job is full_set else EARLY_RECORD
+        assert others.rstrip().endswith(record), others
+    assert str(_tests_step(full_set)["env"]["GROUP"]).strip() == "${{ matrix.group }}"
+    (upload,) = [s for s in full_set["steps"] if "upload-artifact" in s.get("uses", "")]
+    assert ".tmp/record.*" in [line.strip() for line in upload["with"]["path"].splitlines()]
+    for job in early:
+        steps = job["steps"]
+        tests = _tests_step(job)
+        checks = [s for s in steps if CHECK_RECORD in s.get("run", "")]
+        assert len(checks) == 1, job["name"]
+        (check,) = checks
+        assert steps.index(check) == steps.index(tests) + 1, job["name"]
+        assert str(check.get("if", "")).strip() == "matrix.part != 'core'", check.get("if")
+        assert str(check["env"]["PART"]).strip() == "${{ matrix.part }}"
+    for job_id, job in jobs.items():
+        for step in job.get("steps", []):
+            run = step.get("run", "")
+            assert not re.search(r"\$\{?PART\}?\"?\s*/", run), (job_id, step.get("name"))
+            for line in re.sub(r"\\\n\s*", " ", run).splitlines():
+                for sign, value in _PART_OPTION.findall(line):
+                    if "ci_select.py" in line and sign == "=":
+                        assert value.startswith('"$PART"'), (job_id, line)
+                    else:
+                        assert value == '"$part"', (job_id, line)
+
+
+def test_the_parts_of_the_workflow_are_the_parts_of_the_script() -> None:
+    """W52: the three matrices are ``PARTS`` (read from the script), the core and ``"1"`` to
+    ``"6"`` (W52-Q1 (a)); the names count from it; no command writes the number; the record of
+    each part is written, uploaded and, in the early warnings, checked."""
+    script_parts = tuple(_ci_select_script().PARTS)
+    assert script_parts == CI_PARTS
+    _check_parts_shape(_tests_yml(), script_parts)
+
+
+def _replace_in(workflow: dict[str, Any], job: str, old: str, new: str) -> None:
+    """``old`` replaced in the job's tests step; it must be there, or the change tests nothing."""
+    step = _tests_step(workflow["jobs"][job])
+    assert old in step["run"], (job, old)
+    step["run"] = step["run"].replace(old, new)
+
+
+def _drop_check_record(workflow: dict[str, Any], job: str) -> None:
+    steps = workflow["jobs"][job]["steps"]
+    found = [s for s in steps if CHECK_RECORD in s.get("run", "")]
+    assert found, job
+    steps.remove(found[0])
+
+
+def _edit_check_record(workflow: dict[str, Any], job: str, **over: Any) -> None:
+    step = next(s for s in workflow["jobs"][job]["steps"] if CHECK_RECORD in s.get("run", ""))
+    for key, value in over.items():
+        if value is None:
+            step.pop(key, None)
+        else:
+            step[key] = value
+
+
+def _move_check_record_last(workflow: dict[str, Any], job: str) -> None:
+    steps = workflow["jobs"][job]["steps"]
+    step = next(s for s in steps if CHECK_RECORD in s.get("run", ""))
+    steps.remove(step)
+    steps.insert(0, step)
+
+
+def _upload_without_records(workflow: dict[str, Any]) -> None:
+    (upload,) = [
+        s for s in workflow["jobs"]["parts"]["steps"] if "upload-artifact" in s.get("uses", "")
+    ]
+    lines = upload["with"]["path"].splitlines()
+    assert any(".tmp/record.*" in line for line in lines)
+    upload["with"]["path"] = "\n".join(line for line in lines if ".tmp/record.*" not in line)
+
+
+def _matrix(workflow: dict[str, Any], job: str, parts: list[str]) -> None:
+    workflow["jobs"][job]["strategy"]["matrix"]["part"] = parts
+
+
+def _rename(workflow: dict[str, Any], job: str, old: str, new: str) -> None:
+    target = workflow["jobs"][job]
+    assert old in target["name"], target["name"]
+    target["name"] = target["name"].replace(old, new)
+
+
+SIX = ["core", "1", "2", "3", "4", "5", "6"]
+WRONG_SHAPES: dict[str, Any] = {
+    "the parts' matrix one part short": lambda w: _matrix(w, "parts", SIX[:-1]),
+    "the parts' matrix one part more": lambda w: _matrix(w, "parts", [*SIX, "7"]),
+    "the parts' matrix with a part twice": lambda w: _matrix(w, "parts", [*SIX[:-1], "5"]),
+    "the parts' matrix without the core": lambda w: _matrix(w, "parts", SIX[1:]),
+    "the parts' matrix out of order": lambda w: _matrix(w, "parts", ["core", "2", "1", *SIX[3:]]),
+    "an early warning at four parts": lambda w: _matrix(w, "latest-vtherm-api", SIX[:5]),
+    "the other early warning at eight": lambda w: _matrix(w, "latest-vt-smartpi", [*SIX, "7", "8"]),
+    "a written number in the full set's command": lambda w: _replace_in(
+        w, "parts", '--part "$part"', '--part "$PART/6"'
+    ),
+    "the old command at four": lambda w: _replace_in(
+        w, "parts", '--part "$part"', '--part "$PART/4"'
+    ),
+    "a number without the variable": lambda w: _replace_in(
+        w, "parts", '--part "$part"', '--part "3/6"'
+    ),
+    "a written number in an early warning": lambda w: _replace_in(
+        w, "latest-vt-smartpi", '--part "$part"', '--part "$PART/6"'
+    ),
+    "the split not asked": lambda w: _replace_in(w, "parts", SPLIT_CALL, 'part="$PART/6"'),
+    "the split asked for another part": lambda w: _replace_in(
+        w, "latest-vtherm-api", SPLIT_CALL, SPLIT_CALL.replace('"$PART"', '"1"')
+    ),
+    "no record in the full set": lambda w: _replace_in(w, "parts", FULL_SET_RECORD, ""),
+    "the record under one name for every part": lambda w: _replace_in(
+        w, "parts", FULL_SET_RECORD, "--part-record=.tmp/record.json"
+    ),
+    "no record in an early warning": lambda w: _replace_in(
+        w, "latest-vtherm-api", EARLY_RECORD, ""
+    ),
+    "the records not uploaded": _upload_without_records,
+    "no check of the record": lambda w: _drop_check_record(w, "latest-vt-smartpi"),
+    "the check also in the core part": lambda w: _edit_check_record(
+        w, "latest-vtherm-api", **{"if": None}
+    ),
+    "the check only in the core part": lambda w: _edit_check_record(
+        w, "latest-vtherm-api", **{"if": "matrix.part == 'core'"}
+    ),
+    "the check before the tests": lambda w: _move_check_record_last(w, "latest-vt-smartpi"),
+    "the job's name at four": lambda w: _rename(w, "parts", "of 6'", "of 4'"),
+    "an early warning's name at four": lambda w: _rename(w, "latest-vtherm-api", "of 6'", "of 4'"),
+}
+
+
+@pytest.mark.parametrize("case", sorted(WRONG_SHAPES))
+def test_a_workflow_whose_parts_differ_from_the_scripts_fails_the_tie(case: str) -> None:
+    """Negative: a matrix that differs from ``PARTS``, a number written into a command, a
+    record not written, not uploaded or not checked, or a name that counts other parts → the
+    check above fails."""
+    import copy
+
+    workflow = copy.deepcopy(_tests_yml())
+    _check_parts_shape(workflow, CI_PARTS)  # the real workflow passes it, so the change counts
+    WRONG_SHAPES[case](workflow)
+    with pytest.raises(AssertionError):
+        _check_parts_shape(workflow, CI_PARTS)
+
+
+@pytest.mark.parametrize(
+    "parts",
+    [
+        ("core", "1", "2", "3", "4"),
+        ("core", "1", "2", "3", "4", "5", "6", "7", "8"),
+        ("core",),
+        ("1", "2", "3", "4", "5", "6"),
+        ("core", "1", "2", "3", "4", "5", "5"),
+    ],
+    ids=repr,
+)
+def test_a_script_whose_parts_differ_from_the_workflows_fails_the_tie(
+    parts: tuple[str, ...],
+) -> None:
+    """Negative: ``PARTS`` at four, at eight, empty beside the core, without the core, or with a
+    part twice, against the workflow at six → the check fails."""
+    _check_parts_shape(_tests_yml(), CI_PARTS)  # the real pair passes, so the change counts
+    with pytest.raises(AssertionError):
+        _check_parts_shape(_tests_yml(), parts)
+
+
 def test_ci_runs_the_core_tests_on_their_own_then_the_rest_in_parts() -> None:
     """P-120: CI runs the core tests without Home Assistant's pytest plugin — layer 1, "no Home
     Assistant", sockets closed — and every other test with it. Since 2026-11-18 side by side in
-    parts, for each Home Assistant version; since 2026-12-07 the core tests and four equal parts
-    of the others, each every fourth test (``--part K/4``, ``tests/parts.py``), which leave out
-    only the core tests — every test once; coverage with branches in each part, no floor there,
-    and the floor judged once, in the job the rulesets require, over the parts combined, which it
-    checks all passed. Each part lists its slowest tests."""
+    parts, for each Home Assistant version; since 2026-12-07 the core tests and equal parts of
+    the others, each every N-th test (``--part K/N``, ``tests/parts.py``), K/N from the script's
+    ``PARTS`` since W52, which leave out only the core tests — every test once, as each part's
+    record shows; coverage with branches in each part, no floor there, and the floor judged once,
+    in the job the rulesets require, over the parts combined, which it checks all passed. Each
+    part lists its slowest tests."""
     workflow = _workflow("tests.yml")
     parts = workflow["jobs"]["parts"]
     assert parts["strategy"]["matrix"]["group"] == ["ha", "ha-minimum"]
-    assert parts["strategy"]["matrix"]["part"] == ["core", "1", "2", "3", "4"]
+    assert parts["strategy"]["matrix"]["part"] == list(CI_PARTS)
     run = next(step["run"] for step in parts["steps"] if "pytest" in step.get("run", ""))
     assert "coverage=(--cov --cov-branch --cov-report= --cov-fail-under=0)" in run
     assert "slowest=(--durations=20)" in run
@@ -324,10 +566,12 @@ def test_ci_runs_the_core_tests_on_their_own_then_the_rest_in_parts() -> None:
     others = part("*")
     assert "--ignore=tests/core" in others
     assert "--ignore=" not in others.replace("--ignore=tests/core", "")
-    # As many parts as the matrix has beside the core tests.
+    # As many parts as the matrix has beside the core tests, K/N from the script.
     count = len(parts["strategy"]["matrix"]["part"]) - 1
-    assert others.rstrip().endswith(f'--part "$PART/{count}"')
+    assert _case_branch(run, "*").rstrip().endswith(FULL_SET_RECORD)
+    assert '--part "$part"' in others
     assert f"part {{0}} of {count}" in parts["name"]
+    assert 'mv .tmp/coverage ".tmp/coverage.$GROUP-$PART"' in run
     for name in ("core", "*"):
         assert '"${coverage[@]}"' in part(name), name
         assert '"${slowest[@]}"' in part(name), name
@@ -409,7 +653,8 @@ def test_ci_canaries_run_weekly_on_demand_and_check_types() -> None:
         assert "mypy" in [run.strip() for run in runs]
         assert any("pytest" in run for run in runs)
         # Since 2026-12-07 in the tests' parts, side by side: types and the core tests in the
-        # core part, every other test in four equal parts — every test once.
+        # core part, every other test in the full set's equal parts (W52-Q2 (a)) — every test
+        # once, K/N from the script, and the part's record checked after its tests.
         assert (
             jobs[job]["strategy"]["matrix"]["part"] == jobs["parts"]["strategy"]["matrix"]["part"]
         )
@@ -420,8 +665,11 @@ def test_ci_canaries_run_weekly_on_demand_and_check_types() -> None:
         core = tests[tests.index("core)") : tests.index(";;")]
         assert "-p no:homeassistant" in core
         assert core.rstrip().endswith("tests/core")
-        others = tests[tests.index("*)") :]
-        assert '--ignore=tests/core --part "$PART/4"' in others
+        others = _case_branch(tests, "*")
+        assert '--ignore=tests/core --part "$part"' in others
+        assert SPLIT_CALL in others
+        assert others.rstrip().endswith(EARLY_RECORD)
+        assert any(CHECK_RECORD in run for run in runs)
     newest = "\n".join(step.get("run", "") for step in jobs["latest-vt-smartpi"]["steps"])
     assert "releases/latest" in newest
     assert "vtherm-api" in newest
@@ -2513,7 +2761,11 @@ OLD_VERSION_LABELS = (
 )
 GITHUB_ACTIONS_APP = 15368
 CI_GROUPS = ("ha", "ha-minimum")
-CI_PARTS = ("core", "1", "2", "3", "4")
+# W52-Q1 (a): the core tests and six parts of the others; tied to the script's PARTS above.
+CI_PARTS = ("core", "1", "2", "3", "4", "5", "6")
+CI_DEALT = CI_PARTS[1:]
+CI_BEYOND = str(len(CI_DEALT) + 1)
+CI_COLLECTED = 61  # the tests every part collected before they were dealt (invented)
 STARTED = "2026-12-20T12:00:00Z"
 CI_TREE = "0123456789abcdef0123456789abcdef01234567"
 CI_COMMIT = "89abcdef0123456789abcdef0123456789abcdef"
@@ -2854,11 +3106,32 @@ def _confirmed_text(group: str, part: str, run: Any = MARKER_RUN, digest: str | 
     )
 
 
+def _kept_of(index: int, count: int, collected: int = CI_COLLECTED) -> int:
+    """Part ``index`` of ``count``'s share: every count-th test from the index-th."""
+    return len(range(index - 1, collected, count))
+
+
+def _part_record_text(part: str, spec: str | None = None, **over: Any) -> str:
+    """A part's record as pytest leaves it (``--part-record``): its K/N and the two counts."""
+    count = len(CI_DEALT)
+    body: dict[str, Any] = {
+        "part": spec or f"{part}/{count}",
+        "collected": CI_COLLECTED,
+        "kept": _kept_of(int(part), count),
+    }
+    body.update(over)
+    return json.dumps(body)
+
+
 def _tested_files(group: str, parts: Sequence[str] = CI_PARTS) -> dict[str, str]:
+    """What the parts that tested hand on: coverage, the list installed and, beside the core,
+    the part's record."""
     files: dict[str, str] = {}
     for part in parts:
         files[f"coverage.{group}-{part}"] = "coverage data"
         files[f"installed.{group}-{part}.txt"] = _installed_text(group, part, CI_LISTS[group])
+        if part != "core":
+            files[f"record.{group}-{part}.json"] = _part_record_text(part)
     return files
 
 
@@ -3154,6 +3427,8 @@ EXPECTED_OPTIONS: dict[str, set[str]] = {
     },
     "pick": {"artifacts", "runs", "repository-id", "tree"},
     "compare": {"group", "part", "freeze", "out-dir"},
+    "split": {"part"},
+    "check-record": {"part", "record"},
     "gate": {"selection-result", "documents-only", "refused", "run"},
     "gather": {"group", "dir", "parts-result", "page-result", "browser-result"},
     "verdict": {
@@ -3198,12 +3473,27 @@ EXPECTED_OPTIONS: dict[str, set[str]] = {
 }
 COMMAND_OF_ROLE = {
     "select": {"select", "pick"},
-    "parts": {"compare"},
+    "parts": {"compare", "split"},
     "versions": {"gate", "gather"},
     "full_set": {"verdict"},
     "marker": {"write-marker"},
     "upstream": {"compare-upstream"},
 }
+# W52: the two early warnings that run every test ask for their K/N and check their record.
+COMMAND_OF_EARLY_WARNING = {
+    "vtherm_api": {"split", "check-record"},
+    "vt_smartpi": {"split", "check-record"},
+}
+
+
+def _script_jobs() -> list[tuple[str, dict[str, Any], set[str]]]:
+    """Every job that calls the script, with the sub-commands it must call."""
+    jobs: list[tuple[str, dict[str, Any], set[str]]] = [
+        (role, _job(role), commands) for role, commands in COMMAND_OF_ROLE.items()
+    ]
+    for name, commands in COMMAND_OF_EARLY_WARNING.items():
+        jobs.append((name, _tests_yml()["jobs"][_early_ids()[name]], commands))
+    return jobs
 
 
 def _invocations(run: str) -> list[tuple[str, list[str]]]:
@@ -3230,8 +3520,7 @@ def test_every_value_reaches_the_script_as_name_equals_value() -> None:
     of each sub-command are exactly the interface's — ``select`` takes no upstream input (W37-Q9
     (a)) — and every ``$NAME`` an argument reads is declared by the step's ``env``."""
     seen: dict[str, set[str]] = {}
-    for role, commands in COMMAND_OF_ROLE.items():
-        job = _job(role)
+    for role, job, commands in _script_jobs():
         used: set[str] = set()
         for step in job["steps"]:
             for command, arguments in _invocations(step.get("run", "")):
@@ -3257,14 +3546,15 @@ def test_every_value_reaches_the_script_as_name_equals_value() -> None:
 def test_the_steps_that_run_the_script_hold_no_expression_in_their_text() -> None:
     """The marker's digests and lists, like every other value, come through ``env:``: an
     expression written into a script's text is code a crafted value could run."""
-    for role in COMMAND_OF_ROLE:
-        for step in _job(role)["steps"]:
+    for role, job, _ in _script_jobs():
+        for step in job["steps"]:
+            if role in COMMAND_OF_EARLY_WARNING and "ci_select.py" not in step.get("run", ""):
+                continue  # an early warning's other steps are not the script's
             assert "${{" not in step.get("run", ""), (role, step.get("name"))
 
 
 def test_the_script_runs_from_the_checkout_in_every_job_that_calls_it() -> None:
-    for role in COMMAND_OF_ROLE:
-        job = _job(role)
+    for _, job, _ in _script_jobs():
         steps = job["steps"]
         first_call = next(i for i, s in enumerate(steps) if "ci_select.py" in s.get("run", ""))
         assert any(s.get("uses", "").startswith("actions/checkout@") for s in steps[:first_call])
@@ -3470,7 +3760,7 @@ def test_the_picking_gets_the_repository_and_the_tree(tmp_path: Path) -> None:
     assert ran.outputs == {"marker_run": MARKER_RUN}
 
 
-# --- the ten Python jobs --------------------------------------------------------------------
+# --- the Python jobs (every part of both versions) --------------------------------------------
 
 MARKER_ENV = {
     "MARKER_OK": "marker_ok",
@@ -3578,7 +3868,10 @@ def test_the_parts_upload_their_files_and_the_check_of_hacs_json_runs_either_way
         ".tmp/coverage.*",
         ".tmp/installed.*.txt",
         ".tmp/confirmed.*",
+        ".tmp/record.*",
     ]
+    # The record is never taken for a part's coverage by the floors' combine.
+    assert not fnmatch.fnmatch("record.ha-6.json", "coverage.*")
     assert given["if-no-files-found"] == "error"
     assert given["include-hidden-files"] is True
     hacs = next(s for s in job["steps"] if "hacs.json" in s.get("run", ""))
@@ -3776,40 +4069,218 @@ def test_a_missing_script_runs_the_tests(tmp_path: Path) -> None:
     assert ran.output_text.splitlines() == ["same=false"]
 
 
+# The tests step, run as GitHub runs it. ``python`` is a stand-in: a call of the script goes to the
+# real one (its ``split`` answers K/N), and a call of pytest is recorded and, given ``--part`` and
+# ``--part-record``, leaves the record where pytest would — whole (``good``), not at all
+# (``missing``), or naming the part ``RECORD_PART`` says (a command at the wrong N).
+_STAND_IN = f"""#!{sys.executable}
+import json, os, sys
+args = sys.argv[1:]
+if args[:1] == ["scripts/ci_select.py"]:
+    os.execv({sys.executable!r}, [{sys.executable!r}, *args])
+with open(os.environ["RECORDED"], "a", encoding="utf-8") as f:
+    f.write(json.dumps(args) + "\\n")
+spec = args[args.index("--part") + 1] if "--part" in args else None
+record = next((a.split("=", 1)[1] for a in args if a.startswith("--part-record=")), None)
+mode = os.environ.get("RECORD_MODE", "good")
+if spec is not None and record is not None and mode != "missing":
+    index, count = (int(x) for x in spec.split("/"))
+    collected = int(os.environ.get("COLLECTED", "{CI_COLLECTED}"))
+    named = spec if mode == "good" else os.environ["RECORD_PART"]
+    kept = len(range(index - 1, collected, count))
+    with open(record, "w", encoding="utf-8") as f:
+        json.dump({{"part": named, "collected": collected, "kept": kept}}, f)
+if os.environ["RECORDED_EXIT"] == "0":
+    open(".tmp/coverage", "w").close()
+sys.exit(int(os.environ["RECORDED_EXIT"]))
+"""
+
+
+def _tests_box(root: Path) -> Path:
+    box = _box(root)
+    (box / ".tmp").mkdir()
+    _tool(box, "python", _STAND_IN)
+    return box
+
+
+def _run_tests_step(
+    root: Path,
+    step: Mapping[str, Any],
+    group: str,
+    part: str,
+    *,
+    code: int = 0,
+    mode: str = "good",
+    named: str = "",
+) -> tuple[_Ran, Path, list[list[str]]]:
+    """The tests step in a box of its own; returns the run, the box and pytest's calls."""
+    box = _tests_box(root)
+    extra = {
+        "RECORDED": str(box / "args"),
+        "RECORDED_EXIT": str(code),
+        "RECORD_MODE": mode,
+        "RECORD_PART": named,
+    }
+    ran = _run(box, step, _ctx(group=group, part=part), extra=extra)
+    calls_file = box / "args"
+    calls = (
+        [json.loads(line) for line in calls_file.read_text("utf-8").splitlines()]
+        if calls_file.exists()
+        else []
+    )
+    return ran, box, calls
+
+
 @pytest.mark.parametrize("group", CI_GROUPS)
-@pytest.mark.parametrize("part", ["core", "2"])
+@pytest.mark.parametrize("part", ["core", "2", CI_PARTS[-1]])
 def test_a_failing_test_run_fails_its_step_and_leaves_no_coverage_for_the_gathering(
     group: str, part: str, tmp_path: Path
 ) -> None:
-    box = _box(tmp_path)
-    (box / ".tmp").mkdir()
-    tests = next(s for s in _job("parts")["steps"] if "pytest" in s.get("run", ""))
-    body = (
-        f"#!{sys.executable}\n"
-        "import os, sys\n"
-        "with open(os.environ['RECORDED'], 'a') as f:\n"
-        "    f.write(' '.join(sys.argv[1:]) + '\\n')\n"
-        "if os.environ['RECORDED_EXIT'] == '0':\n"
-        "    open('.tmp/coverage', 'w').close()\n"
-        "sys.exit(int(os.environ['RECORDED_EXIT']))\n"
-    )
-    _tool(box, "python", body)
-    context = _ctx(group=group, part=part)
-    ok = _run(box, tests, context, extra={"RECORDED": str(box / "args"), "RECORDED_EXIT": "0"})
+    """The tests step: the core runs ``tests/core`` with no ``--part``; any other part takes its
+    K/N from the script — ``6/6`` for the last — and leaves its record beside its coverage; a
+    test run that fails fails the step and leaves no coverage for the gathering."""
+    tests = _tests_step(_job("parts"))
+    ok, box, calls = _run_tests_step(tmp_path / "ok", tests, group, part)
     assert ok.code == 0, ok.text
-    assert [p.name for p in (box / ".tmp").iterdir()] == [f"coverage.{group}-{part}"]
-    call = (box / "args").read_text("utf-8")
-    assert ("tests/core" in call.replace("--ignore=tests/core", "")) == (part == "core")
-    assert (f"--part {part}/4" in call) == (part != "core")
-    other = tmp_path / "failing"
-    other_box = _box(other)
-    (other_box / ".tmp").mkdir()
-    _tool(other_box, "python", body)
-    bad = _run(
-        other_box, tests, context, extra={"RECORDED": str(other_box / "args"), "RECORDED_EXIT": "1"}
-    )
+    (call,) = calls
+    written = sorted(p.name for p in (box / ".tmp").iterdir())
+    if part == "core":
+        assert written == [f"coverage.{group}-{part}"]
+        assert "tests/core" in call
+        assert "--part" not in call
+        assert not any(a.startswith("--part-record") for a in call)
+    else:
+        assert written == [f"coverage.{group}-{part}", f"record.{group}-{part}.json"]
+        assert "tests/core" not in call
+        assert "--ignore=tests/core" in call
+        assert call[call.index("--part") + 1] == f"{part}/{len(CI_DEALT)}"
+        assert call.count("--part") == 1
+        assert f"--part-record=.tmp/record.{group}-{part}.json" in call
+        record = json.loads((box / ".tmp" / f"record.{group}-{part}.json").read_text("utf-8"))
+        assert record["part"] == f"{part}/{len(CI_DEALT)}"
+    bad, other_box, _ = _run_tests_step(tmp_path / "failing", tests, group, part, code=1)
     assert bad.code != 0
-    assert list((other_box / ".tmp").iterdir()) == []
+    assert not [p for p in (other_box / ".tmp").iterdir() if p.name.startswith("coverage.")]
+    upload = _steps_using(_job("parts"), "actions/upload-artifact")[0]
+    assert not _wants(upload.get("if"), {}, failed=True)
+
+
+@pytest.mark.parametrize("part", [CI_BEYOND, "0", "", "1/6", "core2"])
+def test_a_part_the_script_does_not_hold_stops_the_tests_step_before_pytest(
+    part: str, tmp_path: Path
+) -> None:
+    """Negative: a matrix entry ``PARTS`` does not hold (one part too many, an empty one) → the
+    split refuses, ``set -e`` stops the step, pytest never runs and nothing is left to upload."""
+    jobs = (_job("parts"), _tests_yml()["jobs"]["latest-vtherm-api"])
+    for index, job in enumerate(jobs):
+        ran, box, calls = _run_tests_step(tmp_path / f"job{index}", _tests_step(job), "ha", part)
+        assert ran.code != 0, ran.text
+        assert calls == []
+        assert list((box / ".tmp").iterdir()) == []
+
+
+def _gathered_from_the_tests_steps(
+    root: Path, group: str, edits: Mapping[str, Mapping[str, str]] | None = None
+) -> dict[str, str]:
+    """Every part's tests step run in its own box; what each leaves — coverage and record — with
+    the list its comparison step leaves, as the per-version job downloads them."""
+    tests = _tests_step(_job("parts"))
+    files: dict[str, str] = {}
+    for part in CI_PARTS:
+        edit = (edits or {}).get(part, {})
+        ran, box, _ = _run_tests_step(
+            root / part,
+            tests,
+            group,
+            part,
+            mode=edit.get("mode", "good"),
+            named=edit.get("named", ""),
+        )
+        assert ran.code == 0, ran.text
+        for path in (box / ".tmp").iterdir():
+            files[path.name] = path.read_text("utf-8")
+        files[f"installed.{group}-{part}.txt"] = _installed_text(group, part, CI_LISTS[group])
+    return files
+
+
+@pytest.mark.parametrize("group", CI_GROUPS)
+def test_the_records_the_tests_steps_leave_pass_the_gathering(group: str, tmp_path: Path) -> None:
+    """Positive: every part's tests step at K/N from the script, its record whole → the version
+    tested (the floors follow)."""
+    files = _gathered_from_the_tests_steps(tmp_path / "parts", group)
+    assert sum(name.startswith("record.") for name in files) == len(CI_DEALT)
+    failed, outputs, text = _version_job(tmp_path / "job", group, files)
+    assert not failed, text
+    assert outputs == {"case": "tested"}
+
+
+@pytest.mark.parametrize(
+    "edit",
+    [
+        pytest.param({"mode": "missing"}, id="the-last-record-missing"),
+        pytest.param({"mode": "named", "named": f"{CI_PARTS[-1]}/4"}, id="the-last-record-6-of-4"),
+        pytest.param({"mode": "named", "named": f"{CI_PARTS[-1]}/8"}, id="the-last-record-6-of-8"),
+    ],
+)
+def test_a_record_missing_or_at_another_n_fails_the_gathering(
+    edit: dict[str, str], tmp_path: Path
+) -> None:
+    """Negative: the last part's tests step leaves no record, or one naming ``6/4`` (a command
+    at four) or ``6/8`` → the version fails: never ``tested``, so no floor and no marker."""
+    files = _gathered_from_the_tests_steps(tmp_path / "parts", "ha", {CI_PARTS[-1]: edit})
+    failed, outputs, text = _version_job(tmp_path / "job", "ha", files)
+    assert failed, text
+    assert outputs.get("case") not in ("tested", "confirmed")
+    assert "Traceback" not in text
+
+
+def _early_check(root: Path, job_id: str, part: str, **edit: str) -> tuple[_Ran, _Ran | None]:
+    """An early warning's tests step, then its record's check where its ``if`` lets it run."""
+    job = _tests_yml()["jobs"][job_id]
+    tests = _tests_step(job)
+    ran, box, _ = _run_tests_step(
+        root, tests, "ha", part, mode=edit.get("mode", "good"), named=edit.get("named", "")
+    )
+    check = next(s for s in job["steps"] if CHECK_RECORD in s.get("run", ""))
+    if ran.code != 0 or not _wants(check.get("if"), _ctx(part=part)):
+        return ran, None
+    return ran, _run(box, check, _ctx(part=part), tag="check")
+
+
+@pytest.mark.parametrize("job_id", ["latest-vtherm-api", "latest-vt-smartpi"])
+@pytest.mark.parametrize("part", ["1", CI_PARTS[-1]])
+def test_an_early_warning_checks_its_own_record(job_id: str, part: str, tmp_path: Path) -> None:
+    """Positive: the part's record is good → the tests step and the check pass."""
+    ran, check = _early_check(tmp_path, job_id, part)
+    assert ran.code == 0, ran.text
+    assert check is not None
+    assert check.code == 0, check.text
+
+
+@pytest.mark.parametrize("job_id", ["latest-vtherm-api", "latest-vt-smartpi"])
+def test_an_early_warning_runs_no_check_in_its_core_part(job_id: str, tmp_path: Path) -> None:
+    ran, check = _early_check(tmp_path, job_id, "core")
+    assert ran.code == 0, ran.text
+    assert check is None
+
+
+@pytest.mark.parametrize("job_id", ["latest-vtherm-api", "latest-vt-smartpi"])
+@pytest.mark.parametrize(
+    "edit",
+    [
+        pytest.param({"mode": "missing"}, id="record-missing"),
+        pytest.param({"mode": "named", "named": f"{CI_PARTS[-1]}/4"}, id="record-6-of-4"),
+        pytest.param({"mode": "named", "named": "5/6"}, id="record-of-another-part"),
+    ],
+)
+def test_an_early_warning_whose_record_does_not_hold_fails(
+    job_id: str, edit: dict[str, str], tmp_path: Path
+) -> None:
+    """Negative: the record missing, naming ``6/4`` or another part → the check fails the job."""
+    ran, check = _early_check(tmp_path, job_id, CI_PARTS[-1], **edit)
+    assert ran.code == 0, ran.text
+    assert check is not None
+    assert check.code != 0, check.text
 
 
 # --- the page's two jobs ---------------------------------------------------------------------
@@ -3954,16 +4425,14 @@ def test_the_floors_of_each_version_are_checked_only_where_its_parts_all_tested(
 
 
 @pytest.mark.parametrize("group", CI_GROUPS)
-def test_a_version_whose_five_parts_tested_goes_on_to_the_floors(
-    group: str, tmp_path: Path
-) -> None:
+def test_a_version_whose_parts_all_tested_goes_on_to_the_floors(group: str, tmp_path: Path) -> None:
     failed, outputs, text = _version_job(tmp_path, group, _tested_files(group))
     assert not failed, text
     assert outputs == {"case": "tested"}
 
 
 @pytest.mark.parametrize("group", CI_GROUPS)
-def test_a_version_whose_five_parts_tested_passes_though_a_marker_was_accepted(
+def test_a_version_whose_parts_all_tested_passes_though_a_marker_was_accepted(
     group: str, tmp_path: Path
 ) -> None:
     failed, outputs, text = _version_job(
@@ -3974,7 +4443,7 @@ def test_a_version_whose_five_parts_tested_passes_though_a_marker_was_accepted(
 
 
 @pytest.mark.parametrize("group", CI_GROUPS)
-def test_a_version_whose_five_parts_confirmed_passes_naming_the_run(
+def test_a_version_whose_parts_all_confirmed_passes_naming_the_run(
     group: str, tmp_path: Path
 ) -> None:
     failed, outputs, text = _version_job(
@@ -4004,7 +4473,7 @@ BAD_RESULTS = ("failure", "cancelled", "skipped", "")
 @pytest.mark.parametrize("which", ["parts", "page", "browser"])
 @pytest.mark.parametrize("result", BAD_RESULTS)
 @pytest.mark.parametrize("kind", ["tested", "confirmed"])
-def test_a_job_that_did_not_pass_fails_the_version_though_all_five_files_are_there(
+def test_a_job_that_did_not_pass_fails_the_version_though_every_parts_files_are_there(
     kind: str, result: str, which: str, tmp_path: Path
 ) -> None:
     """Artifacts stay with a run across its attempts: after a re-run a part that failed before
@@ -4025,7 +4494,7 @@ def test_a_job_that_did_not_pass_fails_the_version_in_the_mixed_case_too(
 ) -> None:
     files = {
         **_tested_files("ha", ("core", "1", "2")),
-        **_confirmed_files("ha", ("3", "4")),
+        **_confirmed_files("ha", CI_PARTS[3:]),
     }
     failed, _, text = _version_job(
         tmp_path, "ha", files, results={which: "failure"}, select=_marker_select()
@@ -4041,7 +4510,7 @@ def test_parts_that_tested_and_parts_that_confirmed_fail_asking_for_a_rerun(
     jobs alone would find the same mix, so the message says to re-run all jobs."""
     files = {
         **_tested_files(group, ("core", "1", "2")),
-        **_confirmed_files(group, ("3", "4")),
+        **_confirmed_files(group, CI_PARTS[3:]),
     }
     failed, outputs, text = _version_job(tmp_path, group, files, select=_marker_select())
     assert failed
@@ -4053,35 +4522,97 @@ def _without(files: dict[str, str], name: str) -> dict[str, str]:
     return {k: v for k, v in files.items() if k != name}
 
 
+_LAST = CI_PARTS[-1]
+
+
+def _records_at(group: str, count: int) -> dict[str, str]:
+    """Every part's record as a command at ``/count`` would leave it, its shares adding up."""
+    return {
+        f"record.{group}-{part}.json": _part_record_text(
+            part, spec=f"{part}/{count}", kept=_kept_of(int(part), count)
+        )
+        for part in CI_DEALT
+    }
+
+
+def _four_part_run(group: str) -> dict[str, str]:
+    """The files of a run at four parts only — core and 1–4 tested, their records at ``K/4`` —
+    under six-part PARTS: parts 5 and 6 never ran."""
+    files = _tested_files(group, CI_PARTS[:5])
+    files.update({k: v for k, v in _records_at(group, 4).items() if k in files})
+    return files
+
+
 WRONG_FILES: dict[str, Any] = {
-    "four parts tested, one missing": lambda g: _tested_files(g, CI_PARTS[:4]),
-    "four parts confirmed, one missing": lambda g: _confirmed_files(g, CI_PARTS[:4]),
+    "one part fewer tested, the last missing": lambda g: _tested_files(g, CI_PARTS[:-1]),
+    "one part fewer confirmed, the last missing": lambda g: _confirmed_files(g, CI_PARTS[:-1]),
+    "a four-part run's files only, tested": _four_part_run,
+    "a four-part run's files only, confirmed": lambda g: _confirmed_files(g, CI_PARTS[:5]),
+    "every record at four": lambda g: {**_tested_files(g), **_records_at(g, 4)},
+    "every record at eight": lambda g: {**_tested_files(g), **_records_at(g, 8)},
+    "the last record missing": lambda g: _without(_tested_files(g), f"record.{g}-{_LAST}.json"),
+    "no record at all": lambda g: {
+        k: v for k, v in _tested_files(g).items() if not k.startswith("record.")
+    },
+    "the last record at four": lambda g: {
+        **_tested_files(g),
+        f"record.{g}-{_LAST}.json": _part_record_text(_LAST, spec=f"{_LAST}/4"),
+    },
+    "a record of another part": lambda g: {
+        **_tested_files(g),
+        f"record.{g}-2.json": _part_record_text("3"),
+    },
+    "a record that is no JSON": lambda g: {**_tested_files(g), f"record.{g}-2.json": "not json"},
+    "a record whose kept do not add up": lambda g: {
+        **_tested_files(g),
+        f"record.{g}-2.json": _part_record_text("2", kept=0),
+    },
+    "a record whose collected differs": lambda g: {
+        **_tested_files(g),
+        f"record.{g}-2.json": _part_record_text("2", collected=CI_COLLECTED + 1),
+    },
+    "a record beside a confirmed part": lambda g: {
+        **_confirmed_files(g),
+        f"record.{g}-2.json": _part_record_text("2"),
+    },
+    "a record for the core": lambda g: {
+        **_tested_files(g),
+        f"record.{g}-core.json": _part_record_text("1"),
+    },
+    "a record beyond the count": lambda g: {
+        **_tested_files(g),
+        f"record.{g}-{CI_BEYOND}.json": _part_record_text("1"),
+    },
+    "a record of the other version": lambda g: {
+        **_tested_files(g),
+        f"record.{'ha-minimum' if g == 'ha' else 'ha'}-1.json": _part_record_text("1"),
+    },
     "no file at all": lambda g: {},
     "a part both tested and confirmed": lambda g: {
         **_tested_files(g),
         f"confirmed.{g}-1": _confirmed_text(g, "1"),
     },
     "a confirmed file naming another run": lambda g: {
-        **_confirmed_files(g, CI_PARTS[:4]),
-        f"confirmed.{g}-4": _confirmed_text(g, "4", run="778"),
+        **_confirmed_files(g, CI_PARTS[:-1]),
+        f"confirmed.{g}-{_LAST}": _confirmed_text(g, _LAST, run="778"),
     },
     "a confirmed file naming the other version's digest": lambda g: {
-        **_confirmed_files(g, CI_PARTS[:4]),
-        f"confirmed.{g}-4": _confirmed_text(
-            g, "4", digest=CI_DIGESTS["ha-minimum" if g == "ha" else "ha"]
+        **_confirmed_files(g, CI_PARTS[:-1]),
+        f"confirmed.{g}-{_LAST}": _confirmed_text(
+            g, _LAST, digest=CI_DIGESTS["ha-minimum" if g == "ha" else "ha"]
         ),
     },
     "a confirmed file that is empty": lambda g: {
-        **_confirmed_files(g, CI_PARTS[:4]),
-        f"confirmed.{g}-4": "",
+        **_confirmed_files(g, CI_PARTS[:-1]),
+        f"confirmed.{g}-{_LAST}": "",
     },
     "a confirmed file that is no JSON": lambda g: {
-        **_confirmed_files(g, CI_PARTS[:4]),
-        f"confirmed.{g}-4": "not json",
+        **_confirmed_files(g, CI_PARTS[:-1]),
+        f"confirmed.{g}-{_LAST}": "not json",
     },
     "a confirmed file of another version": lambda g: {
-        **_confirmed_files(g, CI_PARTS[:4]),
-        f"confirmed.{g}-4": _confirmed_text("ha-minimum" if g == "ha" else "ha", "4"),
+        **_confirmed_files(g, CI_PARTS[:-1]),
+        f"confirmed.{g}-{_LAST}": _confirmed_text("ha-minimum" if g == "ha" else "ha", _LAST),
     },
     "a coverage file of the other version": lambda g: {
         **_tested_files(g),
@@ -4093,16 +4624,19 @@ WRONG_FILES: dict[str, Any] = {
             "ha-minimum" if g == "ha" else "ha", "2", CI_LISTS["ha"]
         ),
     },
-    "a confirmed file of the other version, five parts": lambda g: {
+    "a confirmed file of the other version, every part tested": lambda g: {
         **_tested_files(g),
         f"confirmed.{'ha-minimum' if g == 'ha' else 'ha'}-3": _confirmed_text(
             "ha-minimum" if g == "ha" else "ha", "3"
         ),
     },
-    "a coverage file of another part": lambda g: {**_tested_files(g), f"coverage.{g}-5": "data"},
+    "a coverage file of another part": lambda g: {
+        **_tested_files(g),
+        f"coverage.{g}-{CI_BEYOND}": "data",
+    },
     "a list of another part": lambda g: {
         **_tested_files(g),
-        f"installed.{g}-5.txt": _installed_text(g, "5", CI_LISTS[g]),
+        f"installed.{g}-{CI_BEYOND}.txt": _installed_text(g, CI_BEYOND, CI_LISTS[g]),
     },
     "a confirmed file of another part": lambda g: {
         **_confirmed_files(g),
@@ -4141,7 +4675,7 @@ def test_files_that_are_missing_wrong_or_not_this_versions_fail_the_version(
     ],
     ids=lambda s: ",".join(f"{k}={v!r}" for k, v in s.items()),
 )
-def test_five_confirmed_files_pass_only_with_the_accepted_marker_they_name(
+def test_every_parts_confirmed_file_passes_only_with_the_accepted_marker_it_names(
     group: str, select: dict[str, str | None], tmp_path: Path
 ) -> None:
     failed, outputs, text = _version_job(
@@ -4374,7 +4908,7 @@ def test_the_marker_is_uploaded_under_the_trees_name_for_seven_days() -> None:
         assert not _wants(upload["if"], {key: value}), value
 
 
-def test_the_marker_is_written_where_all_ten_jobs_tested_and_passed(tmp_path: Path) -> None:
+def test_the_marker_is_written_where_every_python_job_tested_and_passed(tmp_path: Path) -> None:
     ran, box = _write_marker(tmp_path, _both_tested())
     assert ran.code == 0, ran.text
     assert ran.outputs == {"written": "true"}
@@ -4426,7 +4960,11 @@ def test_the_evidence_date_of_a_marker_made_on_an_accepted_one_is_the_accepted_o
 
 NO_MARKER = {
     "a part confirmed": lambda: {
-        **_without(_without(_both_tested(), "coverage.ha-2"), "installed.ha-2.txt"),
+        **{
+            k: v
+            for k, v in _both_tested().items()
+            if k not in ("coverage.ha-2", "installed.ha-2.txt", "record.ha-2.json")
+        },
         **_confirmed_files("ha", ("2",)),
     },
     "a confirmed file beside a part that tested": lambda: {
@@ -4438,8 +4976,22 @@ NO_MARKER = {
     "a list missing": lambda: _without(_both_tested(), "installed.ha-3.txt"),
     "a part missing": lambda: {
         **_tested_files("ha"),
-        **_tested_files("ha-minimum", CI_PARTS[:4]),
+        **_tested_files("ha-minimum", CI_PARTS[:-1]),
     },
+    "the last part's record missing": lambda: _without(
+        _both_tested(), f"record.ha-minimum-{CI_PARTS[-1]}.json"
+    ),
+    "a four-part run's files in one version": lambda: {
+        **_tested_files("ha"),
+        **_four_part_run("ha-minimum"),
+    },
+    "every record at four": lambda: {**_both_tested(), **_records_at("ha", 4)},
+    "every record at eight": lambda: {**_both_tested(), **_records_at("ha-minimum", 8)},
+    "the kept not adding up": lambda: {
+        **_both_tested(),
+        "record.ha-3.json": _part_record_text("3", kept=_kept_of(3, 6) + 1),
+    },
+    "a record that is cut": lambda: {**_both_tested(), "record.ha-1.json": "{"},
     "no file at all": lambda: {},
     "a list that is empty": lambda: {**_both_tested(), "installed.ha-1.txt": ""},
     "a list whose digest is not its own": lambda: {
@@ -4605,13 +5157,23 @@ def test_each_early_warning_waits_for_its_own_output_and_a_failed_comparison(out
     assert "permissions" not in job or job["permissions"] == {"contents": "read"}
 
 
-def test_the_early_warnings_run_the_same_five_parts_and_check_types_as_before() -> None:
+def test_the_early_warnings_run_the_same_parts_and_check_types_as_before() -> None:
+    """W52-Q2 (a): the two early warnings that run every test run the full set's parts, which
+    are the script's ``PARTS``; each checks its own record after its tests (no gathering job
+    sums them, and they gate nothing)."""
     jobs = _tests_yml()["jobs"]
     parts = _job("parts")["strategy"]["matrix"]["part"]
+    assert parts == list(_ci_select_script().PARTS)
     for name in ("vtherm_api", "vt_smartpi"):
         job = jobs[_early_ids()[name]]
         assert job["strategy"]["matrix"]["part"] == parts
         assert any(s.get("run", "").strip() == "mypy" for s in job["steps"])
+        (check,) = [s for s in job["steps"] if "ci_select.py check-record" in s.get("run", "")]
+        assert not _wants(check.get("if"), {"matrix.part": "core"})
+        for part in parts[1:]:
+            assert _wants(check.get("if"), {"matrix.part": part}), part
+        assert not _wants(check.get("if"), {"matrix.part": parts[-1]}, failed=True)
+        assert not check.get("continue-on-error")
     sdk = jobs[_early_ids()["dashboard_sdk"]]
     assert any("npm test" in s.get("run", "") for s in sdk["steps"])
     assert any("npm run build" in s.get("run", "") for s in sdk["steps"])
@@ -5047,6 +5609,12 @@ def _tables() -> dict[str, tuple[str, dict[str, str]]]:
                 "out-dir": ".tmp",
             },
         ),
+        # W52: the parts' tests step and the early warnings' — each from the matrix's part.
+        "split": ("parts", {"part": "${{ matrix.part }}"}),
+        "check-record": (
+            "vtherm_api",
+            {"part": "${{ matrix.part }}", "record": ".tmp/record.json"},
+        ),
         "gate": ("versions", dict(selection)),
         "gather": (
             "versions",
@@ -5108,24 +5676,27 @@ def test_every_argument_is_the_runs_own_value_or_a_fixed_path(command: str) -> N
     ``--ha-minimum-result=success``)."""
     role, table = _tables()[command]
     assert set(table) == EXPECTED_OPTIONS[command]
-    job = _job(role)
-    step = _step_running(job, f"ci_select.py {command} ")
-    ((_, arguments),) = [c for c in _invocations(step["run"]) if c[0] == command]
-    given = dict(a[2:].split("=", 1) for a in arguments)
-    assert set(given) == set(table)
-    env = step.get("env", {})
-    for option, expected in table.items():
-        value = given[option]
-        if expected.startswith("${{"):
-            assert re.fullmatch(r"\$[A-Za-z_][A-Za-z_0-9]*", value), (command, option, value)
-            name = value[1:]
-            assert name in env, (command, option, name)
-            assert _same_expression(env[name]) == expected, (command, option, name)
-        elif expected.startswith("$"):
-            assert value == expected, (command, option)
-            assert re.search(rf"^\s*{expected[1:]}=", step["run"], re.M), (command, option)
-        else:
-            assert value == expected, (command, option)
+    jobs = [job for _, job, commands in _script_jobs() if command in commands]
+    assert jobs, command
+    assert role in COMMAND_OF_EARLY_WARNING or _job(role) in jobs, (command, role)
+    for job in jobs:
+        step = _step_running(job, f"ci_select.py {command} ")
+        ((_, arguments),) = [c for c in _invocations(step["run"]) if c[0] == command]
+        given = dict(a[2:].split("=", 1) for a in arguments)
+        assert set(given) == set(table)
+        env = step.get("env", {})
+        for option, expected in table.items():
+            value = given[option]
+            if expected.startswith("${{"):
+                assert re.fullmatch(r"\$[A-Za-z_][A-Za-z_0-9]*", value), (command, option, value)
+                name = value[1:]
+                assert name in env, (command, option, name)
+                assert _same_expression(env[name]) == expected, (command, option, name)
+            elif expected.startswith("$"):
+                assert value == expected, (command, option)
+                assert re.search(rf"^\s*{expected[1:]}=", step["run"], re.M), (command, option)
+            else:
+                assert value == expected, (command, option)
 
 
 def test_the_selections_switch_starts_as_the_owners_repository_variable() -> None:
