@@ -3865,6 +3865,63 @@ def test_the_lint_the_types_and_the_tests_are_among_the_steps_that_skip() -> Non
     assert _wants(tests.get("if"), {**_ctx(part="3"), key: "false"})
 
 
+_PYTHONS = {"python", "python3"}
+
+
+def _options_that_deselect(script: str) -> list[str]:
+    """The tokens of a shell script that narrow a pytest run after the collection hook of
+    ``tests/conftest.py`` has counted it: ``-k``, ``-m`` (not ``python -m``), ``--deselect``,
+    ``--lf`` and ``--last-failed``, alone or joined to their value (``-k"x"``, ``--deselect=x``,
+    ``-qk``). A line continuation is read as the one line it is, comments are dropped."""
+    lexer = shlex.shlex(script.replace("\\\n", " "), posix=True)
+    lexer.whitespace_split = True
+    tokens = list(lexer)
+    found: list[str] = []
+    for before, token in zip(["", *tokens], tokens, strict=False):
+        if token.startswith("--"):
+            if token.startswith(("--deselect", "--lf", "--last-failed")):
+                found.append(token)
+        elif re.match(r"-[A-Za-z]*[km]", token) and not (token == "-m" and before in _PYTHONS):
+            found.append(token)
+    return found
+
+
+def test_no_part_run_of_the_workflow_narrows_its_tests_beside_part() -> None:
+    """The record's ``kept`` is counted in the collection hook, before pytest's own ``-k``, ``-m``
+    and ``--deselect`` (and ``--lf``) act: a command that passed one beside ``--part`` would
+    write a record claiming its whole share while running fewer tests. No ``run`` script that
+    passes ``--part`` to pytest — the job ``parts`` and the two early warnings — passes any of
+    them, on a continuation line too."""
+    scripts = {
+        (name, step.get("name", "")): step["run"]
+        for name, job in _tests_yml()["jobs"].items()
+        for step in job.get("steps", [])
+        if "pytest" in step.get("run", "") and "--part" in step["run"]
+    }
+    assert {name for name, _ in scripts} == {"parts", "latest-vtherm-api", "latest-vt-smartpi"}
+    for (name, step), script in scripts.items():
+        assert _options_that_deselect(script) == [], (name, step)
+
+    # The check itself sees what it must: the options on a line of their own, after a
+    # continuation, joined to their value, and not `python -m`.
+    (script,) = {s for (name, _), s in scripts.items() if name == "parts"}
+    pytest_line = '--part "$part"'
+    assert pytest_line in script
+    for extra in (
+        "-k slow",
+        '-k"not slow"',
+        "-m slow",
+        "-qk slow",
+        "--deselect=tests/a.py::t",
+        "--deselect tests/a.py::t",
+        "--lf",
+        "--last-failed",
+    ):
+        for wrapped in (f"{extra} {pytest_line}", f"\\\n    {extra} \\\n    {pytest_line}"):
+            assert _options_that_deselect(script.replace(pytest_line, wrapped)), wrapped
+    assert "-m" in script  # `python -m pytest` is there, and is not an option of pytest
+
+
 def test_the_parts_upload_their_files_and_the_check_of_hacs_json_runs_either_way() -> None:
     job = _job("parts")
     (upload,) = _steps_using(job, "actions/upload-artifact")

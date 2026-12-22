@@ -13,7 +13,7 @@ Status: aktualny.
 |---|---|---|---|---|
 | W39 | Testowy Home Assistant wdrażany, a J4 uruchamiane, z kodu na GitHubie, nigdy z kopii lokalnej | Zbudowane: wdrożenie bierze `qas` z GitHuba i najpierw sprawdza VT i SmartPI; program J4 sprawdza wdrożony commit | Słowo właściciela, by wdrożyć jeszcze raz każdą instancję testową (🔒 W39.9); do tego czasu J4 tam nie działa | [`plan-w39-deploy-from-github.md`](../../en/development/plans/plan-w39-deploy-from-github.md) |
 | W47 | Nowe opóźnienie włączenia z VT w J4 (L69) i przewodnik o tym, jak liczy się podtrzymanie przez opóźnienie VT; wtyczka się nie zmienia | Zaplanowane i zatwierdzone; program J4, jego testy i dokumenty są w pisaniu | Pull request do `qas` | [`plan-w47-delay-hold-call-end.md`](../../en/development/plans/plan-w47-delay-hold-call-end.md) |
-| W51 | Testy, które nie używają ani Home Assistanta, ani wtyczki, idą w pełnym zestawie raz, a nie raz na każdej wersji Home Assistanta | Zaplanowane i zatwierdzone (właściciel, 2026-12-22); w budowie | Scalenie W52 do `qas` | [`plan-w51-tests-without-home-assistant.md`](../../en/development/plans/plan-w51-tests-without-home-assistant.md) |
+| W51 | Testy, które nie używają ani Home Assistanta, ani wtyczki, idą w pełnym zestawie raz, a nie raz na każdej wersji Home Assistanta | Zaplanowane i zatwierdzone, potem wstrzymane (właściciel, 2026-12-22): po W52 zysk to około pół minuty do minuty, więc decyzja zapadnie ponownie na zmierzonych przebiegach W52 | Pomiar W52 po dziesięciu zielonych przebiegach, potem słowo właściciela | [`plan-w51-tests-without-home-assistant.md`](../../en/development/plans/plan-w51-tests-without-home-assistant.md) |
 
 ## Do zrobienia
 

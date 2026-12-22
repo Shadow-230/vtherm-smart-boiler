@@ -2650,6 +2650,23 @@ BAD_RECORDS = [
     pytest.param(counts_that_hold_as_numbers(6, True), id="kept-as-true-adding-up"),
     pytest.param(counts_that_hold_as_numbers(6.0, 1.0), id="counts-as-floats-adding-up"),
     pytest.param(counts_that_hold_as_numbers(True, 1), id="collected-as-true"),
+    # A key more than the three, or one written twice (as text: a dict cannot hold it).
+    pytest.param(one_record_with("2", stale=True), id="an-extra-key"),
+    pytest.param(
+        one_record(
+            "2",
+            f'{{"part": "3/6", "part": "2/6", "collected": {COLLECTED}, "kept": {kept_of(2, 6)}}}',
+        ),
+        id="part-twice",
+    ),
+    pytest.param(
+        one_record(
+            "2",
+            f'{{"part": "2/6", "collected": {COLLECTED + 1}, "collected": {COLLECTED}, '
+            f'"kept": {kept_of(2, 6)}}}',
+        ),
+        id="collected-twice",
+    ),
     # Contradictory: `collected` differs, `kept` does not add up.
     pytest.param(one_record_with("3", collected=COLLECTED + 1), id="collected-differs-in-one"),
     pytest.param(
@@ -4470,6 +4487,17 @@ BAD_SINGLE_RECORDS = [
     pytest.param("2", record_text("2", kept="10"), id="kept-as-text"),
     pytest.param("2", record_text("2", kept=True), id="kept-as-true"),
     pytest.param("2", record_text("2", kept=10.0), id="kept-as-a-float"),
+    pytest.param("2", record_text("2", stale=True), id="an-extra-key"),
+    pytest.param(
+        "2",
+        '{"part": "3/6", "part": "2/6", "collected": 61, "kept": 10}',
+        id="part-twice",
+    ),
+    pytest.param(
+        "2",
+        '{"part": "2/6", "collected": 62, "collected": 61, "kept": 10}',
+        id="collected-twice",
+    ),
     pytest.param("2", record_text("2", collected=None), id="collected-null"),
     pytest.param("2", '{"part": "2/6", "collected": NaN, "kept": 10}', id="collected-nan"),
     pytest.param("2", '{"part": "2/6", "collected": 61, "kept": NaN}', id="kept-nan"),
