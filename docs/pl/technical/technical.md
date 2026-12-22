@@ -1087,9 +1087,16 @@ wpisu, który trzyma drobne dane monitora i podsumowania dni.
   maksimum w granicach 20 do 90 °C), inaczej nieznana. Zapis zostaje w obu magazynach, dopóki
   jest jego zgłoszenie: nasłuch `repairs_issue_registry_updated` (akcja `remove`, domena
   wtyczki, `mixing_left_<encja>`) usuwa każdy zapis potwierdzonej encji i zapisuje oba
-  magazyny; to samo robi własne zdjęcie zgłoszenia przez wtyczkę. Każde uruchomienie zgłasza
-  pozostawione zapisy znowu, więc zgłoszenie utracone przed opóźnionym zapisem Home Assistanta
-  wraca, a zignorowane zostaje zignorowane. Tak samo, gdy ustawień nie da się odczytać: zapis zostaje,
+  magazyny. Każde uruchomienie zgłasza pozostawione zapisy znowu (`_tell_left_valves`), więc
+  zgłoszenie utracone przed opóźnionym zapisem Home Assistanta wraca, a zignorowane zostaje
+  zignorowane. Zapis, który jego obieg przejmuje z powrotem, zostaje w stanie dla jednostki, a
+  jego zgłoszenie jest zdejmowane (`_forget_left_valve`). Zapis, którego encję sterowanie
+  prowadzi teraz inaczej (inny obieg albo inny rodzaj napędu), opuszcza stan, jest tylko
+  wpisany do dziennika (`_log_taken_valve`), a jego zgłoszenie jest zdejmowane. Oba przypadki
+  są zapisywane od razu (`_async_save_told_valves`). Nasłuch jest rejestrowany później, więc
+  działa tylko na potwierdzenie przez użytkownika. Własną kopię działającej jednostki zmienia
+  `ControlUnit.forget_left_valve` → `MixingDrives.forget_left`; zapis, który napęd trzyma teraz,
+  zachowuje swój wpis. Tak samo, gdy ustawień nie da się odczytać: zapis zostaje,
   więc zawór jest zgłaszany znowu przy każdym starcie, aż ustawienia da się odczytać. Tak samo
   przy usunięciu albo wyłączeniu wpisu, albo gdy jego uruchomienie nie udaje się na stałe (nie takie,
   które Home Assistant ponawia sam), gdy zawór jest trzymany (`_tell_held_valves`; zgłoszenie
