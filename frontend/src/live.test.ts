@@ -811,3 +811,141 @@ describe("W45: the reason the boiler stands, in the status line", () => {
     });
   });
 });
+
+// ---------------------------------------------------------------------------------- W46
+
+// W46 (docs/en/development/plans/plan-w46-vt-off-hold-reason.md): while VT's "off" is held, Control
+// state's reasons say `vt_off_held` where they said `demand`. The page's code does not change: the
+// reason goes through the same reader of the plugin's own texts as every other, so the Overview's
+// detail tells it in the user's language — never `demand`'s words, never the raw code.
+describe("W46: the hold of VT's off in the status's detail", () => {
+  const TEXTS = { en: en as unknown, pl: pl as unknown };
+  /** The plugin's text of a Control state reason, as the page's reader gets it from the translations. */
+  const reasonOf = (language: "en" | "pl") => (code: string): string => {
+    let node: unknown = TEXTS[language];
+    for (const part of ["entity", "sensor", "control_state", "state_attributes", "reasons", "state", code]) {
+      if (typeof node !== "object" || node === null) return "";
+      node = (node as Record<string, unknown>)[part];
+    }
+    return typeof node === "string" ? node : "";
+  };
+  const RAW = /vt_off_held|undefined|NaN|\[object|Infinity|null/;
+
+  /** The hold: heating, the burner lit, no room calling, the Heat call on. */
+  function hold(controlAttributes: Record<string, unknown>, count = "0"): HassEntity[] {
+    return [
+      entity("sensor.control_state", "heating", controlAttributes),
+      entity("switch.control", "on"),
+      entity("binary_sensor.flame", "on"),
+      entity("binary_sensor.dhw", "off"),
+      entity("binary_sensor.called", "on", { call_reason: "demand" }),
+      entity("sensor.calling", count, { calling_zones: [], calling_circuits: [] }),
+    ];
+  }
+  const detailOf = (
+    states: HassEntity[],
+    reader: ((code: string) => string) | null = reasonOf("en"),
+    language = "en",
+  ) => liveView({ ...inputs(states, INSTALLATION, language), ...(reader ? { reasonText: reader } : {}) }).status.detail;
+  const HELD = ["outdoor_sensor", "vt_off_held"];
+
+  it("has the plugin's text for the reason, in both languages, other than demand's", () => {
+    for (const language of ["en", "pl"] as const) {
+      const text = reasonOf(language)("vt_off_held");
+      expect(text, language).toBeTruthy();
+      expect(text, language).not.toMatch(RAW);
+      expect(text, language).not.toBe(reasonOf(language)("demand"));
+    }
+    expect(reasonOf("pl")("vt_off_held")).not.toBe(reasonOf("en")("vt_off_held"));
+    expect(reasonOf("en")("vt_off_held")).toBe(
+      'VT\'s central boiler stopped asking for heat: heating goes on for the hold of its "off"',
+    );
+  });
+
+  it.each(["en", "pl"] as const)("tells the hold in the user's words, not demand's (%s)", (language) => {
+    const detail = detailOf(hold({ reasons: HELD }), reasonOf(language), language);
+    const held = reasonOf(language)("vt_off_held");
+    expect(detail).toBe(`${reasonOf(language)("outdoor_sensor")}, ${held}`);
+    expect(detail).toContain(held);
+    expect(detail).not.toContain(reasonOf(language)("demand"));
+    expect(detail).not.toMatch(RAW);
+  });
+
+  it("tells the hold with no room calling and the burner lit as it does elsewhere: no sentence of the stands", () => {
+    const { status } = liveView({
+      ...inputs(hold({ reasons: HELD }), INSTALLATION, "en"),
+      reasonText: reasonOf("en"),
+      callReasonText: () => "",
+    });
+    expect(status.stands).toBeUndefined();
+    expect(status.detail).toContain(reasonOf("en")("vt_off_held"));
+  });
+
+  it("tells demand's own text where VT calls, not the hold's", () => {
+    const detail = detailOf(hold({ reasons: ["outdoor_sensor", "demand"] }, "2"));
+    expect(detail).toContain(reasonOf("en")("demand"));
+    expect(detail).not.toContain(reasonOf("en")("vt_off_held"));
+  });
+
+  it("falls back to the plugin's written text where the page has none for the code", () => {
+    // A reader with no text for the new code (an older translation): the written text of Control state.
+    const without = (code: string) => (code === "vt_off_held" ? "" : reasonOf("en")(code));
+    const written = "Written by the plugin in Home Assistant's language";
+    expect(detailOf(hold({ reasons: HELD, reasons_text: written }), without)).toBe(written);
+    // No written text either: nothing, never a raw code.
+    expect(detailOf(hold({ reasons: HELD }), without)).toBe("");
+  });
+
+  it("falls back as a whole where one of several codes has no text, never half told", () => {
+    const written = "Written text";
+    const detail = detailOf(hold({ reasons: [...HELD, "a_code_of_a_newer_plugin"], reasons_text: written }));
+    expect(detail).toBe(written);
+    expect(detailOf(hold({ reasons: [...HELD, "a_code_of_a_newer_plugin"] }))).toBe("");
+  });
+
+  it("tells nothing, and no raw code, where the page is given no reader", () => {
+    const detail = detailOf(hold({ reasons: HELD }), null);
+    expect(detail).not.toMatch(RAW);
+    expect(detailOf(hold({ reasons: HELD, reasons_text: "written" }), null)).toBe("written");
+  });
+
+  it.each([
+    ["missing", undefined],
+    ["null", null],
+    ["a number", 3],
+    ["the code alone, not a list", "vt_off_held"],
+    ["an object", { vt_off_held: true }],
+    ["an empty list", []],
+    ["a list of non-strings", [1, null, {}, true]],
+    ["a list with the code twice", ["vt_off_held", "vt_off_held"]],
+  ])("does not crash or show a raw code where the reasons are %s", (_name, reasons) => {
+    const attributes = reasons === undefined ? {} : { reasons };
+    const detail = detailOf(hold(attributes));
+    expect(typeof detail).toBe("string");
+    expect(detail).not.toMatch(/vt_off_held|undefined|NaN|\[object/);
+    if (Array.isArray(reasons) && reasons.length === 2 && reasons[0] === "vt_off_held") {
+      // told twice rather than lost: each by its own text
+      expect(detail).toBe(`${reasonOf("en")("vt_off_held")}, ${reasonOf("en")("vt_off_held")}`);
+    }
+  });
+
+  it("does not take the hold's reason for the activation delay's, nor the other way", () => {
+    const delay = detailOf(hold({ reasons: ["outdoor_sensor", "activation_delay_held"] }));
+    expect(delay).toContain(reasonOf("en")("activation_delay_held"));
+    expect(delay).not.toContain(reasonOf("en")("vt_off_held"));
+    const held = detailOf(hold({ reasons: HELD }));
+    expect(held).not.toContain(reasonOf("en")("activation_delay_held"));
+  });
+
+  it("is not told where control may not run: the blockers come first, as before", () => {
+    const states = hold({ reasons: HELD, blockers: ["no_flame"] }).map((e) =>
+      e.entity_id === "sensor.control_state" ? entity(e.entity_id, "not_allowed", e.attributes) : e,
+    );
+    const detail = liveView({
+      ...inputs(states),
+      reasonText: reasonOf("en"),
+      blockerText: (code) => `«${code}»`,
+    }).status.detail;
+    expect(detail).toBe("«no_flame»");
+  });
+});

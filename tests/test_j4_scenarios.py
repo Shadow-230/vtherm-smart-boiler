@@ -790,7 +790,8 @@ class DelayHA:
         if not self._heating():
             return ["outdoor_sensor", "no_demand", "activation_delay"]
         held = self.holds and self.wait_at is not None
-        return ["outdoor_sensor", "activation_delay_held" if held else "demand"]
+        # W46: VT's "off" held says ``vt_off_held`` (``demand`` before it), VT's wait the other
+        return ["outdoor_sensor", "activation_delay_held" if held else "vt_off_held"]
 
     async def ws_cmd(self, payload: dict[str, Any]) -> Any:
         if payload["type"] == "config/entity_registry/list":
@@ -1947,3 +1948,563 @@ async def test_the_journal_read_returns_a_list_whatever_the_answer_holds(j4) -> 
     result = await _journal(run, JournalHA({"entries": entries}))
     assert isinstance(result, list)
     assert result == list(entries)
+
+
+# --- W46: Boiler now's three states — what the page's words and the Overview read ---------------
+#
+# ``now_problems`` (``page_checks.py``) judges one look at the plugin's entities by its phase:
+# ``calls`` (VT calls, rooms call), ``held`` (VT's "off", held by the plugin) and ``none`` (nothing
+# calls). ``now_verdict`` (``vt_boiler.py``) judges V11's looks over time. Both are pure.
+
+THREE_ROOMS = ["climate.zone_a", "climate.zone_b", "climate.zone_c"]
+
+
+def _page_checks(j4) -> Any:
+    """``page_checks``, loaded while the fixture has the runner's folder on the path."""
+    return importlib.import_module("page_checks")
+
+
+def _reading(phase: str, **changes: Any) -> dict[str, Any]:
+    """What the plugin shows in ``phase`` when all is well, with ``changes`` over it."""
+    shown: dict[str, Any] = {
+        "calls": {
+            "helper": "on",
+            "state": "heating",
+            "reasons": ["outdoor_sensor", "demand"],
+            "unknown_zones": [],
+            "call_reason": "demand",
+            "called": "on",
+            "count": "3",
+            "calling_zones": list(THREE_ROOMS),
+            "calling_circuits": ["circuit_a"],
+        },
+        "held": {
+            "helper": "off",
+            "state": "heating",
+            "reasons": ["outdoor_sensor", "vt_off_held"],
+            "unknown_zones": [],
+            "call_reason": "vt_off_held",
+            "called": "on",
+            "count": "0",
+            "calling_zones": [],
+            "calling_circuits": [],
+        },
+        "none": {
+            "helper": "off",
+            "state": "idle",
+            "reasons": ["outdoor_sensor", "no_demand"],
+            "unknown_zones": [],
+            "call_reason": "no_demand",
+            "called": "off",
+            "count": "0",
+            "calling_zones": [],
+            "calling_circuits": [],
+        },
+    }[phase]
+    return {**shown, **changes}
+
+
+@pytest.mark.parametrize("phase", ["calls", "held", "none"])
+def test_now_problems_passes_the_right_readings(j4, phase: str) -> None:
+    assert _page_checks(j4).now_problems(phase, _reading(phase)) == []
+
+
+@pytest.mark.parametrize(
+    ("phase", "changes"),
+    [
+        ("calls", {"count": 3}),
+        ("calls", {"count": 3.0}),
+        ("calls", {"count": "1"}),
+        ("calls", {"reasons": ["demand"]}),
+        ("held", {"count": 0}),
+        ("held", {"count": 0.0}),
+        ("held", {"reasons": ["vt_off_held"]}),
+        ("none", {"count": 0}),
+        ("none", {"reasons": ["no_demand"]}),
+    ],
+)
+def test_now_problems_takes_a_number_as_the_plugin_or_home_assistant_gives_it(
+    j4, phase: str, changes: dict[str, Any]
+) -> None:
+    """A number's state may be a string; a whole number may come as an int or a float."""
+    assert _page_checks(j4).now_problems(phase, _reading(phase, **changes)) == []
+
+
+@pytest.mark.parametrize("phase", ["calls", "held", "none"])
+def test_now_problems_ignores_readings_it_does_not_judge(j4, phase: str) -> None:
+    shown = _reading(phase, something_else="x", flame="on")
+    assert _page_checks(j4).now_problems(phase, shown) == []
+
+
+@pytest.mark.parametrize("phase", ["calls", "held", "none"])
+def test_now_problems_does_not_change_what_it_is_given(j4, phase: str) -> None:
+    shown = _reading(phase)
+    kept = {k: list(v) if isinstance(v, list) else v for k, v in shown.items()}
+    _page_checks(j4).now_problems(phase, shown)
+    assert shown == kept
+
+
+@pytest.mark.parametrize(
+    ("phase", "changes", "word"),
+    [
+        # VT's helper
+        ("calls", {"helper": "off"}, None),
+        ("calls", {"helper": "unavailable"}, None),
+        ("calls", {"helper": "unknown"}, None),
+        ("calls", {"helper": None}, None),
+        ("held", {"helper": "on"}, None),
+        ("held", {"helper": "unavailable"}, None),
+        ("held", {"helper": "unknown"}, None),
+        ("held", {"helper": None}, None),
+        ("none", {"helper": "on"}, None),
+        ("none", {"helper": "unavailable"}, None),
+        ("none", {"helper": None}, None),
+        # Control state
+        ("calls", {"state": "idle"}, None),
+        ("calls", {"state": "unavailable"}, None),
+        ("calls", {"state": None}, None),
+        ("held", {"state": "idle"}, None),
+        ("held", {"state": "unknown"}, None),
+        ("none", {"state": "heating"}, None),
+        ("none", {"state": "unavailable"}, None),
+        # the reasons: the fault J4 saw, and each reason in the wrong phase
+        ("held", {"reasons": ["outdoor_sensor", "demand"]}, "demand"),
+        ("held", {"reasons": ["outdoor_sensor", "vt_off_held", "demand"]}, "demand"),
+        ("held", {"reasons": ["outdoor_sensor"]}, "vt_off_held"),
+        ("held", {"reasons": []}, "vt_off_held"),
+        ("held", {"reasons": ["vt_off_held", "activation_delay_held"]}, "activation_delay_held"),
+        ("calls", {"reasons": ["outdoor_sensor", "demand", "vt_off_held"]}, "vt_off_held"),
+        ("calls", {"reasons": ["outdoor_sensor"]}, "demand"),
+        ("calls", {"reasons": []}, "demand"),
+        ("none", {"reasons": ["outdoor_sensor", "no_demand", "vt_off_held"]}, "vt_off_held"),
+        ("none", {"reasons": ["outdoor_sensor", "no_demand", "demand"]}, "demand"),
+        ("none", {"reasons": ["outdoor_sensor"]}, "no_demand"),
+        ("none", {"reasons": []}, "no_demand"),
+        # the reasons not a list (a string holding the word is not a list holding it)
+        ("held", {"reasons": "vt_off_held"}, None),
+        ("held", {"reasons": None}, None),
+        ("held", {"reasons": 1}, None),
+        ("held", {"reasons": {"vt_off_held": True}}, None),
+        ("calls", {"reasons": "demand"}, None),
+        ("calls", {"reasons": None}, None),
+        ("none", {"reasons": "no_demand"}, None),
+        ("none", {"reasons": None}, None),
+        # the Heat call
+        ("calls", {"called": "off"}, None),
+        ("calls", {"called": "unavailable"}, None),
+        ("calls", {"called": None}, None),
+        ("held", {"called": "off"}, None),
+        ("held", {"called": "unavailable"}, None),
+        ("held", {"called": "unknown"}, None),
+        ("held", {"called": None}, None),
+        ("none", {"called": "on"}, None),
+        ("none", {"called": "unavailable"}, None),
+        ("none", {"called": None}, None),
+        ("none", {"call_reason": "demand"}, None),
+        ("none", {"call_reason": "vt_off_held"}, None),
+        ("none", {"call_reason": None}, None),
+        ("none", {"call_reason": "unavailable"}, None),
+        # Calling for heat: its number
+        ("calls", {"count": "0"}, None),
+        ("calls", {"count": 0}, None),
+        ("calls", {"count": "-1"}, None),
+        ("calls", {"count": "unavailable"}, None),
+        ("calls", {"count": "unknown"}, None),
+        ("calls", {"count": None}, None),
+        ("calls", {"count": "three"}, None),
+        ("calls", {"count": ""}, None),
+        ("calls", {"count": True}, None),
+        ("calls", {"count": float("nan")}, None),
+        ("calls", {"count": float("inf")}, None),
+        ("calls", {"count": "nan"}, None),
+        ("calls", {"count": "inf"}, None),
+        ("calls", {"count": [3]}, None),
+        ("held", {"count": "1"}, None),
+        ("held", {"count": 3}, None),
+        ("held", {"count": "unavailable"}, None),
+        ("held", {"count": "unknown"}, None),
+        ("held", {"count": None}, None),
+        ("held", {"count": "none"}, None),
+        ("held", {"count": False}, None),
+        ("held", {"count": True}, None),
+        ("held", {"count": float("nan")}, None),
+        ("held", {"count": "nan"}, None),
+        ("held", {"count": -0.5}, None),
+        ("held", {"count": [0]}, None),
+        ("none", {"count": "2"}, None),
+        ("none", {"count": "unavailable"}, None),
+        ("none", {"count": "unknown"}, None),
+        ("none", {"count": None}, None),
+        ("none", {"count": "x"}, None),
+        ("none", {"count": False}, None),
+        ("none", {"count": float("nan")}, None),
+        # the lists of Calling for heat: rooms calling, circuits asking, rooms unknown
+        ("held", {"calling_zones": ["climate.zone_a"]}, None),
+        ("held", {"calling_zones": None}, None),
+        ("held", {"calling_zones": "none"}, None),
+        ("held", {"calling_zones": 0}, None),
+        ("held", {"calling_circuits": ["circuit_a"]}, None),
+        ("held", {"calling_circuits": None}, None),
+        ("held", {"calling_circuits": {}}, None),
+        ("held", {"unknown_zones": ["climate.zone_a"]}, None),
+        ("held", {"unknown_zones": None}, None),
+        ("held", {"unknown_zones": "climate.zone_a"}, None),
+        ("none", {"calling_zones": ["climate.zone_a"]}, None),
+        ("none", {"calling_zones": None}, None),
+        ("none", {"calling_zones": ""}, None),
+        ("none", {"calling_circuits": ["circuit_a"]}, None),
+        ("none", {"calling_circuits": None}, None),
+        ("none", {"unknown_zones": ["climate.zone_a"]}, None),
+        ("none", {"unknown_zones": None}, None),
+        ("none", {"unknown_zones": 0}, None),
+    ],
+)
+def test_now_problems_names_each_wrong_reading(
+    j4, phase: str, changes: dict[str, Any], word: str | None
+) -> None:
+    problems = _page_checks(j4).now_problems(phase, _reading(phase, **changes))
+    assert problems, (phase, changes)
+    assert all(isinstance(p, str) and p for p in problems), problems
+    if word is not None:
+        assert any(word in p for p in problems), (word, problems)
+
+
+@pytest.mark.parametrize(
+    ("phase", "key"),
+    [
+        *[("calls", k) for k in ("helper", "state", "reasons", "called", "count")],
+        *[
+            ("held", k)
+            for k in (
+                "helper",
+                "state",
+                "reasons",
+                "called",
+                "count",
+                "calling_zones",
+                "calling_circuits",
+                "unknown_zones",
+            )
+        ],
+        *[
+            ("none", k)
+            for k in (
+                "helper",
+                "state",
+                "reasons",
+                "call_reason",
+                "called",
+                "count",
+                "calling_zones",
+                "calling_circuits",
+                "unknown_zones",
+            )
+        ],
+    ],
+)
+def test_now_problems_names_a_reading_that_is_missing(j4, phase: str, key: str) -> None:
+    shown = _reading(phase)
+    del shown[key]
+    assert _page_checks(j4).now_problems(phase, shown), key
+
+
+@pytest.mark.parametrize("phase", ["calls", "held", "none"])
+def test_now_problems_of_nothing_read_names_problems_and_does_not_crash(j4, phase: str) -> None:
+    assert _page_checks(j4).now_problems(phase, {})
+
+
+@pytest.mark.parametrize("phase", ["calls", "held", "none"])
+def test_now_problems_of_every_reading_unavailable_names_problems(j4, phase: str) -> None:
+    shown = {k: "unavailable" for k in _reading(phase)}
+    assert _page_checks(j4).now_problems(phase, shown)
+
+
+@pytest.mark.parametrize("phase", ["held", "none"])
+def test_now_problems_does_not_take_the_other_phases_reading(j4, phase: str) -> None:
+    """Contradictory: the calling reading is wrong in the other two phases, and each of those
+    wrong in the calling one."""
+    checks = _page_checks(j4)
+    assert checks.now_problems(phase, _reading("calls"))
+    assert checks.now_problems("calls", _reading(phase))
+    other = "none" if phase == "held" else "held"
+    assert checks.now_problems(other, _reading(phase))
+
+
+@pytest.mark.parametrize("phase", ["", "call", "CALLS", "hold", "idle", "later", None, 1])
+def test_now_problems_refuses_a_phase_it_does_not_know(j4, phase: Any) -> None:
+    with pytest.raises(ValueError):
+        _page_checks(j4).now_problems(phase, _reading("calls"))
+
+
+# --- ``now_verdict``: V11's looks over time ----------------------------------------------------
+
+
+def _now_verdict(j4) -> Any:
+    _run, vt_boiler = j4
+    return vt_boiler.now_verdict
+
+
+def _look(j4, at: float, shown: dict[str, Any], flows: bool | None = True) -> Any:
+    _run, vt_boiler = j4
+    return vt_boiler.NowLook(at=at, shown=shown, flows=flows)
+
+
+def _timeline(
+    j4,
+    hold_flows: bool | None = True,
+    flows_at: dict[int, bool | None] | None = None,
+    **per_look: Any,
+) -> list[Any]:
+    """The good run: VT calls (0 s and 5 s), VT's helper off from 10 s with the hold from then on
+    (the first looks of it as the step before may have run), the hold to 120 s, idle from 125 s.
+    ``per_look``: ``at_<seconds>=<changes to the reading at that look>``; ``flows_at``: whether
+    heat flows at a look of the hold, by its second, over ``hold_flows``."""
+
+    def reading(at: int, phase: str) -> dict[str, Any]:
+        return _reading(phase, **per_look.get(f"at_{at}", {}))
+
+    looks = [
+        _look(j4, 0.0, reading(0, "calls")),
+        _look(j4, 5.0, reading(5, "calls")),
+    ]
+    for at in range(10, 125, 5):
+        flows = (flows_at or {}).get(at, hold_flows)
+        looks.append(_look(j4, float(at), reading(at, "held"), flows))
+    looks.append(_look(j4, 125.0, reading(125, "none"), False))
+    looks.append(_look(j4, 130.0, reading(130, "none"), False))
+    return looks
+
+
+def _with(looks: list[Any], *more: Any) -> list[Any]:
+    """The looks with ``more`` among them, in the order of the runner's clock."""
+    return sorted([*looks, *more], key=lambda look: look.at)
+
+
+def test_now_verdict_passes_the_good_run(j4) -> None:
+    assert _now_verdict(j4)(_timeline(j4)) == []
+
+
+def test_now_verdict_of_no_looks_is_not_run(j4) -> None:
+    run, _vt_boiler = j4
+    with pytest.raises(run.NotRun):
+        _now_verdict(j4)([])
+
+
+def test_now_verdict_names_a_look_of_the_hold_that_says_demand(j4) -> None:
+    looks = _timeline(j4, at_60={"reasons": ["outdoor_sensor", "demand"]})
+    problems = _now_verdict(j4)(looks)
+    assert problems
+    assert any("demand" in p for p in problems), problems
+
+
+def test_now_verdict_names_a_look_of_the_hold_without_vt_off_held(j4) -> None:
+    looks = _timeline(j4, at_60={"reasons": ["outdoor_sensor"]})
+    problems = _now_verdict(j4)(looks)
+    assert problems
+    assert any("vt_off_held" in p for p in problems), problems
+
+
+def test_now_verdict_names_vt_off_held_while_vt_s_helper_is_on(j4) -> None:
+    """The hold's reason with VT calling: two readings contradict each other."""
+    wrong = _look(j4, 7.0, _reading("calls", reasons=["outdoor_sensor", "demand", "vt_off_held"]))
+    problems = _now_verdict(j4)(_with(_timeline(j4), wrong))
+    assert any("vt_off_held" in p for p in problems), problems
+
+
+def test_now_verdict_judges_the_first_run_of_looks_at_once(j4) -> None:
+    """A look of the helper's first state is judged however soon it comes after the first."""
+    wrong = _look(j4, 1.0, _reading("calls", reasons=["outdoor_sensor", "demand", "vt_off_held"]))
+    assert _now_verdict(j4)(_with(_timeline(j4), wrong))
+
+
+def test_now_verdict_judges_a_blip_of_the_first_state_at_once(j4) -> None:
+    """VT's helper on again for one look, in the middle of the hold: it is the first look's state,
+    so judged at once — with the hold's reason there, wrong; with the calling reading, right."""
+    blip = _look(j4, 47.0, _reading("calls", reasons=["outdoor_sensor", "vt_off_held"]))
+    assert _now_verdict(j4)(_with(_timeline(j4), blip))
+    plain = _look(j4, 47.0, _reading("calls"))
+    assert _now_verdict(j4)(_with(_timeline(j4), plain)) == []
+
+
+@pytest.mark.parametrize("at", [60, 130])
+@pytest.mark.parametrize(
+    ("reasons", "word"),
+    [
+        (["outdoor_sensor", "no_demand", "vt_off_held"], "vt_off_held"),
+        (["outdoor_sensor", "no_demand", "demand"], "demand"),
+        (["outdoor_sensor", "vt_off_held"], "vt_off_held"),
+        (["outdoor_sensor", "demand"], "demand"),
+    ],
+)
+def test_now_verdict_names_an_idle_look_that_holds_the_reason(
+    j4, at: int, reasons: list[str], word: str
+) -> None:
+    """An idle look with ``vt_off_held`` or ``demand``: wrong — the hold is over there."""
+    looks = _timeline(j4, **{f"at_{at}": {"reasons": reasons, "state": "idle", "called": "off"}})
+    problems = _now_verdict(j4)(looks)
+    assert any(word in p for p in problems), problems
+
+
+def test_now_verdict_does_not_judge_a_look_before_the_step_after_the_change_ran(j4) -> None:
+    """Within 15 s of VT's helper changing, as the looks saw it: ``demand`` there still passes."""
+    stale = {"reasons": ["outdoor_sensor", "demand"], "call_reason": "demand"}
+    looks = _timeline(j4, at_10=stale, at_15=stale, at_20=stale)
+    assert _now_verdict(j4)(looks) == []
+
+
+def test_now_verdict_judges_a_look_at_exactly_the_settle_time(j4) -> None:
+    """The look 15 s after the first look of the run (10 s) is judged: ``demand`` there fails; a
+    look just before it (the same look at 24.9 s) is not."""
+    _run, vt_boiler = j4
+    assert vt_boiler.SETTLE_S == 15.0
+    stale = {"reasons": ["outdoor_sensor", "demand"], "call_reason": "demand"}
+    assert _now_verdict(j4)(_timeline(j4, at_20=stale)) == []
+    assert _now_verdict(j4)(_timeline(j4, at_25=stale))
+    just_before = _look(j4, 24.9, _reading("held", reasons=["outdoor_sensor", "demand"]))
+    assert _now_verdict(j4)(_with(_timeline(j4), just_before)) == []
+    at_it = _look(j4, 25.0, _reading("held", reasons=["outdoor_sensor", "demand"]))
+    assert _now_verdict(j4)(_with(_timeline(j4), at_it))
+
+
+def test_now_verdict_counts_the_run_from_the_first_look_with_that_state(j4) -> None:
+    """The settle time runs from the first look of the helper's present state, not from the look
+    before it: looks every 5 s do not keep moving it."""
+    stale = {"reasons": ["outdoor_sensor", "demand"]}
+    assert _now_verdict(j4)(_timeline(j4, at_30=stale))
+
+
+def test_now_verdict_is_not_run_where_no_look_of_the_hold_had_heat_flowing(j4) -> None:
+    """VT's helper went off but heat never flowed in a hold look: nothing to judge — a result of
+    its own, not a pass."""
+    run, _vt_boiler = j4
+    with pytest.raises(run.NotRun):
+        _now_verdict(j4)(_timeline(j4, hold_flows=False))
+
+
+def test_now_verdict_is_not_run_where_only_an_unsettled_look_had_heat_flowing(j4) -> None:
+    """Heat flowed only in the first 15 s of the hold, which are not judged: nothing to judge."""
+    run, _vt_boiler = j4
+    looks = _timeline(j4, hold_flows=False, flows_at={10: True, 15: True, 20: True})
+    with pytest.raises(run.NotRun):
+        _now_verdict(j4)(looks)
+
+
+def test_now_verdict_is_not_run_where_heat_flowed_only_in_a_look_that_was_judged(j4) -> None:
+    """The look at 60 s alone had heat flowing, and passes: no NotRun, nothing wrong."""
+    looks = _timeline(j4, hold_flows=False, flows_at={60: True})
+    assert _now_verdict(j4)(looks) == []
+
+
+def test_now_verdict_gives_the_problems_before_not_run_where_something_is_wrong(j4) -> None:
+    """No hold look with heat flowing, and one hold look says ``demand``: the problem, not NotRun."""
+    looks = _timeline(j4, hold_flows=False, at_60={"reasons": ["outdoor_sensor", "demand"]})
+    problems = _now_verdict(j4)(looks)
+    assert any("demand" in p for p in problems), problems
+
+
+def test_now_verdict_counts_unknown_flow_as_flowing(j4) -> None:
+    """The flame not shown: ``None`` is not ``False``."""
+    assert _now_verdict(j4)(_timeline(j4, hold_flows=None)) == []
+
+
+def test_now_verdict_needs_one_hold_look_that_passes_in_full(j4) -> None:
+    """Calling for heat above 0 in every hold look but one: one passing look is enough."""
+    wrong = {"count": "1", "calling_zones": ["climate.zone_a"], "calling_circuits": ["c"]}
+    changes = {f"at_{at}": wrong for at in range(10, 125, 5) if at != 60}
+    assert _now_verdict(j4)(_timeline(j4, **changes)) == []
+
+
+def test_now_verdict_names_the_last_look_where_no_hold_look_passes_in_full(j4) -> None:
+    checks = _page_checks(j4)
+    changes = {}
+    for at in range(10, 125, 5):
+        changes[f"at_{at}"] = {"count": str(at), "calling_zones": [f"climate.at_{at}"]}
+    looks = _timeline(j4, **changes)
+    problems = _now_verdict(j4)(looks)
+    assert problems
+    last = looks[-3]  # the last look of the hold, 120 s
+    earlier = looks[5]  # a judged look of the hold, 25 s, with other values
+    assert (last.at, earlier.at) == (120.0, 25.0)
+    wanted = checks.now_problems("held", last.shown)
+    assert wanted
+    assert all(any(w in p for p in problems) for w in wanted), (wanted, problems)
+    only_the_earlier = [
+        p for p in checks.now_problems("held", earlier.shown) if p not in set(wanted)
+    ]
+    assert not any(e in p for e in only_the_earlier for p in problems), problems
+
+
+def test_now_verdict_does_not_count_a_look_with_no_heat_flowing_for_the_hold_check(j4) -> None:
+    """The hold's passing look is one with heat flowing; a good-looking one without it does not
+    stand for it."""
+    wrong = {"count": "1", "calling_zones": ["climate.zone_a"], "calling_circuits": ["c"]}
+    changes = {f"at_{at}": wrong for at in range(10, 125, 5) if at != 60}
+    assert _now_verdict(j4)(_timeline(j4, flows_at={60: False}, **changes))
+
+
+def test_now_verdict_names_a_last_look_that_is_not_idle(j4) -> None:
+    looks = _timeline(j4, at_130={"state": "heating", "called": "on"})
+    assert _now_verdict(j4)(looks)
+
+
+def test_now_verdict_names_a_last_look_that_does_not_pass_none(j4) -> None:
+    for changes in (
+        {"called": "on"},
+        {"count": "2"},
+        {"call_reason": "demand"},
+        {"calling_zones": ["climate.zone_a"]},
+        {"unknown_zones": ["climate.zone_a"]},
+        {"helper": "on"},
+    ):
+        looks = _timeline(j4, at_130=changes)
+        assert _now_verdict(j4)(looks), changes
+
+
+def test_now_verdict_names_a_last_look_that_was_not_settled(j4) -> None:
+    """The last look within 15 s of VT's helper changing: not judged, which is a fault of its own
+    — the run ended too soon after the hold to show it over."""
+    hold = [look for look in _timeline(j4) if look.at < 115.0]
+    blip = _look(j4, 115.0, _reading("calls"))  # VT calls again for a look: the first state
+    over = [_look(j4, at, _reading("none"), False) for at in (120.0, 125.0)]
+    assert _now_verdict(j4)(
+        [*hold, blip, *over]
+    )  # idle and right, but 5 s after the helper's change
+    later = _look(j4, 135.0, _reading("none"), False)
+    assert _now_verdict(j4)([*hold, blip, *over, later]) == []
+
+
+def test_now_verdict_names_a_first_look_that_does_not_pass_calls(j4) -> None:
+    for changes in (
+        {"count": "0"},
+        {"state": "idle"},
+        {"called": "off"},
+        {"reasons": ["outdoor_sensor", "vt_off_held"]},
+        {"helper": "off"},
+    ):
+        looks = _timeline(j4, at_0=changes)
+        assert _now_verdict(j4)(looks), changes
+
+
+def test_now_verdict_leaves_a_look_through_vt_s_delay_to_the_hold_of_its_own(j4) -> None:
+    """A look through VT's wait (``activation_delay_held``, no ``vt_off_held``) is not a look of
+    the hold, so it is not faulted for lacking ``vt_off_held``."""
+    through = {"reasons": ["outdoor_sensor", "activation_delay_held"]}
+    assert _now_verdict(j4)(_timeline(j4, at_60=through)) == []
+
+
+def test_now_verdict_does_not_change_the_looks_it_is_given(j4) -> None:
+    looks = _timeline(j4)
+    before = [(look.at, dict(look.shown), look.flows) for look in looks]
+    _now_verdict(j4)(looks)
+    assert [(look.at, dict(look.shown), look.flows) for look in looks] == before
+
+
+def test_now_verdict_of_one_look_names_it_and_does_not_crash(j4) -> None:
+    """A run of one look cannot have shown the hold: never a pass."""
+    run, _vt_boiler = j4
+    looks = [_look(j4, 0.0, _reading("calls"))]
+    try:
+        problems = _now_verdict(j4)(looks)
+    except run.NotRun:
+        return
+    assert problems

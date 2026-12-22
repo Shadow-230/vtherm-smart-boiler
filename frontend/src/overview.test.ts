@@ -1,6 +1,8 @@
 // The overview's order, without a browser: Lit's server build stands in for the DOM, and what it
 // would draw is read from its template.
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import en from "../../custom_components/vtherm_smart_boiler/translations/en.json";
+import pl from "../../custom_components/vtherm_smart_boiler/translations/pl.json";
 import { LANGUAGES, keysOf, localize } from "./localize";
 import type { HomeAssistant, Installation } from "./types";
 
@@ -216,5 +218,107 @@ describe("the overview's control row says Control alone (0.2.5)", () => {
       const found = keysOf(texts).filter((key) => /experimental|eksperyment/i.test(localize(code, key)));
       expect(found, code).toEqual([]);
     }
+  });
+});
+
+// W46 (docs/en/development/plans/plan-w46-vt-off-hold-reason.md): while VT's "off" is held, the status
+// line's detail tells Control state's reason `vt_off_held` in the plugin's own words, in the user's
+// language — where it told `demand`'s, "VT's central boiler asks for heat", while VT did not.
+describe("the overview's status tells the hold of VT's off (W46)", () => {
+  const TEXTS: Record<string, unknown> = { en: en as unknown, pl: pl as unknown };
+  /** Home Assistant's `loadBackendTranslation` answer: the plugin's texts by their full key. */
+  const pluginTexts = (language: string) => (key: string): string => {
+    let node: unknown = TEXTS[language];
+    for (const part of key.replace(/^component\.vtherm_smart_boiler\./, "").split(".")) {
+      if (typeof node !== "object" || node === null) return "";
+      node = (node as Record<string, unknown>)[part];
+    }
+    return typeof node === "string" ? node : "";
+  };
+  const reason = (language: string, code: string) =>
+    pluginTexts(language)(`component.vtherm_smart_boiler.entity.sensor.control_state.state_attributes.reasons.state.${code}`);
+
+  const at = "2026-12-06T10:00:00Z";
+  const state = (entity_id: string, value: string, attributes: Record<string, unknown> = {}) => ({
+    entity_id,
+    state: value,
+    attributes,
+    last_changed: at,
+    last_updated: at,
+  });
+
+  /** The Overview's status as drawn: the markup, and every call the page made to Home Assistant. */
+  function status(language: string, reasons: unknown, count = "0") {
+    const calls: string[] = [];
+    const states = {
+      ...STATES,
+      "binary_sensor.flame": state("binary_sensor.flame", "on"),
+      "binary_sensor.dhw": state("binary_sensor.dhw", "off"),
+      "sensor.control_state": state("sensor.control_state", "heating", reasons === undefined ? {} : { reasons }),
+      "binary_sensor.called": state("binary_sensor.called", "on", { call_reason: "demand" }),
+      "sensor.calling": state("sensor.calling", count, { calling_zones: [], calling_circuits: [] }),
+      "switch.control": state("switch.control", "on"),
+    };
+    const overview = new Overview() as OverviewUnderTest & { texts: unknown };
+    overview.hass = {
+      language,
+      states,
+      user: { is_admin: true },
+      callService: async (...args: unknown[]) => void calls.push(`service ${String(args[0])}.${String(args[1])}`),
+      callWS: async (message: { type: string }) => void calls.push(`ws ${message.type}`),
+    } as unknown as HomeAssistant;
+    overview.texts = pluginTexts(language);
+    overview.installation = {
+      ...INSTALLATION,
+      entities: {
+        control: "switch.control",
+        control_state: "sensor.control_state",
+        boiler_called: "binary_sensor.called",
+        demand_count: "sensor.calling",
+      },
+    };
+    overview.parts = ["status"];
+    overview.picker = true;
+    return { markup: drawn(overview.render()), calls };
+  }
+
+  it.each(["en", "pl"])("shows the plugin's text of vt_off_held, and not demand's (%s)", (language) => {
+    const { markup, calls } = status(language, ["outdoor_sensor", "vt_off_held"]);
+    const held = reason(language, "vt_off_held");
+    expect(held, language).toBeTruthy();
+    expect(markup).toContain(`<p>${reason(language, "outdoor_sensor")}, ${held}</p>`);
+    expect(markup).not.toContain(reason(language, "demand"));
+    expect(markup).not.toContain("vt_off_held"); // never the raw code
+    expect(calls).toEqual([]); // drawing the hold asks nothing of Home Assistant
+  });
+
+  it("shows demand's text where VT calls, and not the hold's", () => {
+    const { markup } = status("en", ["outdoor_sensor", "demand"], "2");
+    expect(markup).toContain(reason("en", "demand"));
+    expect(markup).not.toContain(reason("en", "vt_off_held"));
+  });
+
+  it("shows no raw code, no undefined and no number where the reasons are wrong or missing", () => {
+    for (const reasons of [undefined, null, 3, "vt_off_held", { vt_off_held: true }, [], [null, 1, {}]]) {
+      const { markup, calls } = status("en", reasons);
+      expect(markup, String(reasons)).not.toMatch(/vt_off_held|undefined|NaN|\[object/);
+      expect(calls).toEqual([]);
+    }
+  });
+
+  it("does not show the hold's text before the plugin's texts are loaded", () => {
+    const overview = new Overview() as OverviewUnderTest & { texts: unknown };
+    overview.hass = {
+      language: "en",
+      states: {
+        ...STATES,
+        "sensor.control_state": state("sensor.control_state", "heating", { reasons: ["vt_off_held"] }),
+      },
+    } as unknown as HomeAssistant;
+    overview.texts = null;
+    overview.installation = { ...INSTALLATION, entities: { control_state: "sensor.control_state" } };
+    overview.parts = ["status"];
+    const markup = drawn(overview.render());
+    expect(markup).not.toMatch(/vt_off_held/);
   });
 });
