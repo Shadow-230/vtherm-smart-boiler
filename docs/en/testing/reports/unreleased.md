@@ -173,7 +173,10 @@ Code au:
 - The rest of the pack on VT 13, and any scenario on 2, 4, 5 and 6: they were started and their
   logs read. MV4 to MV6, OC4 to OC6, T1, V8, V9 and V11 passed the same day, on VT 12.1.1.
 - D8: that nothing of SmartPI 1.2.0 is called and that "gives no heat" comes on for hot water.
-- The full hold of VT's "off" on VT 13: R1's burner was out, and V8, V9 and V11 were not run.
+- The hold of VT's "off" running to its own end on VT 13. V6 and R19 show the hold itself there, on
+  the gateway and on the relay: VT's "off" with the burner burning, and heating held for the 20 s
+  until VT's threshold was put back, then through VT's delay. R1's burner was out, and V8, V9 and
+  V11 were not run: #587 to #591 do not change how the plugin holds.
 - VT's power threshold with a fraction: no scenario sets one (L70).
 - What #589 changes in V6 and R19: VT did not start its delay again in either run, so the wait
   through a fresh delay was not brought about.
