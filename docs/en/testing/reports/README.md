@@ -10,9 +10,11 @@ the report being written is `unreleased.md`. It is renamed to the version after 
 bookkeeping in `qas` (documents only), not before it. A beta or a release candidate (`-beta.N`,
 `-rc.N`) keeps `unreleased.md`; only the regular release is filed so.
 
-Each test run also gets a plain-language report beside it, `<date>-test-report.md`: what was
-tested, the results by area, the problems found and the decisions they need, in simple words for
-a reader who does not know the code (the user's request, 2026-10-11).
+Each version also gets one plain-language report beside it, `<date>-test-report.md`, named after
+its first test run: what was tested, the results by area, the problems found and the decisions
+they need, in simple words for a reader who does not know the code (the user's request,
+2026-10-11). Every later run of the same version is added to that report, not written as a new one
+(the owner, 2026-12-22; before, each run had its own).
 
 Every test report is in English only, the one in work too (the owner, 2026-12-20): it is
 [`unreleased.md`](unreleased.md). A report of a released version is history: it is kept as it was

@@ -10,9 +10,11 @@ raport w trakcie pisania to `unreleased.md`. Nazwę wersji dostaje po wydaniu, p
 dokumentów w `qas` (same dokumenty), a nie przed nim. Beta albo kandydat do wydania (`-beta.N`,
 `-rc.N`) zostawia `unreleased.md`; tak porządkuje się tylko zwykłe wydanie.
 
-Każdy przebieg testów dostaje też obok raport prostym językiem, `<date>-test-report.md`: co
-przetestowano, wyniki według obszarów, znalezione problemy i decyzje, których wymagają, prostymi
-słowami dla czytelnika, który nie zna kodu (prośba użytkownika z 2026-10-11).
+Każda wersja dostaje też obok jeden raport prostym językiem, `<date>-test-report.md`, nazwany od
+daty pierwszego przebiegu testów: co przetestowano, wyniki według obszarów, znalezione problemy
+i decyzje, których wymagają, prostymi słowami dla czytelnika, który nie zna kodu (prośba
+użytkownika z 2026-10-11). Każdy następny przebieg tej samej wersji jest dopisywany do tego
+raportu, a nie opisywany w nowym (właściciel, 2026-12-22; wcześniej każdy przebieg miał swój).
 
 Każdy raport z testów jest tylko po angielsku, także ten w trakcie pisania (właściciel,
 2026-12-20). Raport wydanej wersji to historia: zostaje taki, jak go napisano, i nie jest już

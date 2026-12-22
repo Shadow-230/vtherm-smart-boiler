@@ -7,14 +7,15 @@ it, is [`0.2.7.md`](0.2.7.md); 0.2.6's is [`0.2.6.md`](0.2.6.md); 0.2.5's, with 
 0.2.4 and it, is [`0.2.5.md`](0.2.5.md); 0.2.4 holds 0.2.3's code, whose report, with every run
 before it — J4 on the test Home Assistant from 2026-10-08 to the codes aj, ak and al of
 2026-12-13, the automated tests and the findings —, is [`0.2.3.md`](0.2.3.md), and 0.2.4's own is
-[`0.2.4.md`](0.2.4.md). The plain-language report of the run below is
-[`2026-12-22-as-test-report.md`](2026-12-22-as-test-report.md) (code as, 22 December).
+[`0.2.4.md`](0.2.4.md). The plain-language report of all the runs below
+is [`2026-12-22-test-report.md`](2026-12-22-test-report.md).
 
 ## 1. Version and code
 
 | Code | Commit | What it is | Tested |
 |---|---|---|---|
 | as | `qas` 4d5c1657 | 0.2.7's code (848eb58a) + the merges up to #584 (2026-12-22 08:44:56 UTC): #564 the deploy from GitHub and the runner's check of it (W39), #579 an outdoor sensor left out (W40), #580 and #583 the mixing valve's cap and its hand-back's notice (W41, W42), #581 "Boiler now" once the rooms stop calling (W45), #582 comments and the Polish label of the use comparison (W43, W44), #584 a short bar near a lane's end; the rest documents, tests and CI | 2026-12-22, 09:04–10:42 UTC |
+| at | `qas` efc68e8c | 4d5c1657 (code as) + #585 (code as's report, documents only) and #586, merged 2026-12-22 13:02:55 UTC: the reason `vt_off_held` while VT's "off" is held (W46, O11), the scenario V11 and the reason read by V8 and V9 (L68) | 2026-12-22, 13:08–13:49 UTC |
 
 ## 2. Environment
 
@@ -38,13 +39,28 @@ updated the same way after the runs, 11:28–11:35 UTC, on the owner's word; no 
 After all the runs (10:45 UTC) control is off on all four and the plugin's log is clean on 2, 7
 and 8; on 1 it holds C6's own two warnings that no outdoor reading is there.
 
+Code at, the same stack: efc68e8c deployed by the same script on all eight instances, updated in
+place, 13:04–13:19 UTC, their storage and recorder copied before
+(`config/.pre-efc68e8-2026-12-22`). 1 and 3 came first; the other six were deployed on the same
+host while V11, V8 and R1 ran. Every `deployed.txt` names
+efc68e8c1fcea23132c985ed786d5ef2ff1fe364, VT 12.1.1 and SmartPI 1.1.3, both the newest. After the
+runs (13:50 UTC) the plugin's log is clean on all eight; control is on on 4 and 6, as before the
+update, and off on the others.
+
 ## 3. Automated tests
+
+Code as:
 
 The full set passed on #584's pull request, whose tree is 4d5c1657's (workflow run 51011840537).
 On the supported and on the oldest supported Home Assistant alike: the core tests 4457 passed; the
 others, in four parts, 13384 passed and 2 skipped. The page's unit tests: 1860 passed; its browser
 tests passed. The early warnings on newer releases were skipped. Lint, types and the expected
 failures were not collected here.
+
+Code at: the full set passed on #586's pull request, whose tree is efc68e8c's (workflow run
+51061827009). On both versions of Home Assistant alike: the core tests 4556 passed; the others, in
+four parts, 13622 passed and 2 skipped. The page's unit tests: 1889 passed; its browser tests
+passed. The early warnings were skipped.
 
 ## 4. J4 in the test Home Assistant
 
@@ -83,7 +99,35 @@ each look):
 A first try of this look waited on the wrong entity (the test's own script) and was stopped and
 repeated.
 
+### 4.2 `qas` efc68e8c: the reason while VT's "off" is held (code at, 2026-12-22)
+
+Narrowed to #586's "J4 impact". Six scenarios, seven runs: five passed the first time, V6 failed
+once and passed when repeated. No fault seen in the plugin.
+
+| ID | Instance | UTC | Result | Evidence |
+|---|---|---|---|---|
+| V11 (new) | 1 (gateway) | 13:08–13:12 | pass | the hold in force 130 s (`learned`); the three states of "Boiler now" as they must be, 23 looks of the hold judged |
+| V8 | 1 | 13:12–13:19 | pass | 10 s into the hold the reasons `outdoor_sensor`, `vt_off_held`, no `demand`; hot water ends the hold: heating off, 18 s after VT's "off" |
+| V9 | 1 | 13:19–13:22 | pass | the same reasons; the burner out by itself ends the hold: heating off, 20 s after VT's "off" |
+| V6 | 1 | 13:22–13:31 | **fail** | VT's "on" not seen within the 240 s the scenario waits; its other checks passed: heating at 53 of 53 looks, the reason `activation_delay_held`, no "off" to the boiler while the scenario watched. VT's timing in the scenario, not the plugin: L69 |
+| V6, repeated | 1 | 13:38–13:49 | pass | VT's "on" after 120 s; heating at 30 of 30 looks, `activation_delay_held` at 24, no "off" |
+| R1 | 3 (relay) | 13:08–13:15 | pass | the relay off 130 s after the valves closed (the hold 120 s, `default`), on again with a valve open |
+| R19 | 3 | 13:15–13:26 | pass | VT's "on" after 120 s; heating at 30 of 30 looks, the relay never off between |
+
+By hand on 1, the Boiler page at 1280 px (13:32–13:37 UTC). With rooms calling the header says
+"Kocioł centralny VT prosi o ciepło". In the hold (VT's helper off, count 0, the flame on, the
+reason `vt_off_held` before and after the looks) it says "Kocioł centralny VT przestał prosić o
+ciepło: grzanie trwa jeszcze przez przytrzymanie „wyłącz” z VT", in English "VT's central boiler
+stopped asking for heat: heating goes on for the hold of its "off"". The drawing beside it says
+"pali · żaden pokój nie woła", "burning · no room calls". O11 is fixed.
+
 ## 5. Not covered here
+
+Code at: the reason `vt_off_held` was read on the gateway only; on the relay R1 brings the hold
+about and judges the relay alone. "Boiler now" in the VTherm Dashboard was not looked at with this
+code.
+
+Code as, and still so with code at but for the relay path (R1 and R19, 4.2):
 
 - W41's wrong range (a controller's lowest value above the circuit's maximum) and W42's failed
   hand-back with its notice: no scenario can bring them about; the in-process tests cover them.
@@ -99,9 +143,11 @@ repeated.
 
 ## 6. Findings
 
-No fault seen in what the runs reach; section 5 names the new parts they do not.
+Code as: no fault seen in what the runs reach; section 5 names the new parts they do not. Code at: #586's fixes of O11 and L68 hold; one new, L69, in
+the runner.
 
 | # | Item | Weight | Follow-up |
 |---|---|---|---|
-| O11 | After the last room stops calling, the page's header still says "Kocioł centralny VT prosi o ciepło" ("VT's central boiler asks for heat"), above a drawing that says "żaden pokój nie woła". 2, 10:25 UTC: VT's helper off, count 0, **Control state** `heating` with the reasons `outdoor_sensor`, `demand`. The heating itself is by design: the hold of VT's "off", 3 min at most. Only the hold has no reason of its own and shows `demand`; the hold through VT's activation delay has one (`activation_delay_held`). By the recorder it lasted 85 to 148 s each of the four times VT stopped calling between 10:25 and 10:41. #579 to #584 do not change it; W45's new words make it visible | low, the page's text | for the coding session |
-| L68 | No scenario reads W45's words or its drawing; DB1 checks only that it mounts | low, the runner | for the coding session |
+| O11 | After the last room stops calling, the page's header still says "Kocioł centralny VT prosi o ciepło" ("VT's central boiler asks for heat"), above a drawing that says "żaden pokój nie woła". 2, 10:25 UTC: VT's helper off, count 0, **Control state** `heating` with the reasons `outdoor_sensor`, `demand`. The heating itself is by design: the hold of VT's "off", 3 min at most. Only the hold has no reason of its own and shows `demand`; the hold through VT's activation delay has one (`activation_delay_held`). By the recorder it lasted 85 to 148 s each of the four times VT stopped calling between 10:25 and 10:41. #579 to #584 do not change it; W45's new words make it visible | low, the page's text | fixed by #586 (4.2) |
+| L68 | No scenario reads W45's words or its drawing; DB1 checks only that it mounts | low, the runner | partly closed by #586: V11 checks the readings; the words and the drawing are checked by the browser tests on GitHub, and were looked at by hand (4.2) |
+| L69 | `delay_hold` (V6, R19) starts VT's delay while a room may still close its valve. On 1 the living room's and the bath's valves closed at 13:23:54 and 13:23:57, VT's 120 s began at 13:25:40 with the bedroom's valve alone open, and that one closed at 13:27:31, about 9 s before the end. No room called until 13:28:00, so VT began a new wait (by its code: a delay is cancelled when the demand ends) and came on at 13:30:00; the scenario had stopped waiting at about 13:29:40. The plugin heated on meanwhile, about 4.5 min with VT's helper off, by design: each wait of VT's has its own limit, the delay and 30 s (`follow_vt`). It went idle at 13:29:48, once the scenario's clean-up had set VT's delay to 0. In the passing repeat all three valves were open. It is VT's cycle timing again, as in L52 and L64 | low, the runner | for the coding session: wait for a room's call at full duty before the delay starts |
