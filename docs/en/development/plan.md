@@ -13,6 +13,10 @@ Status: current.
 |---|---|---|---|---|
 | W39 | The test Home Assistant deployed, and J4 run, from the code on GitHub, never from a local copy | Built: the deploy takes `qas` from GitHub and checks VT and SmartPI first; J4's runner checks the deployed commit | The owner's word to deploy each test instance again (🔒 W39.9); until then J4 does not run there | [`plan-w39-deploy-from-github.md`](plans/plan-w39-deploy-from-github.md) |
 | W47 | VT's fresh activation delay in J4 (L69), and the guide on how the hold through VT's delay counts; the plugin does not change | Planned and approved; J4's runner, its tests and the documents are being written | The pull request into `qas` | [`plan-w47-delay-hold-call-end.md`](plans/plan-w47-delay-hold-call-end.md) |
+| W48 | The tests that guard the whole repository — every module, every document, the translations — run in every local set before a pull request, so what they catch shows before the full run on GitHub, not in it; nothing on GitHub and nothing of the plugin changes | Planned and approved (the owner, 2026-12-22); being built | The pull request into `qas`; the first of the four built | [`plan-w48-local-guards.md`](plans/plan-w48-local-guards.md) |
+| W49 | A pull request into `qas` that changes documents alone runs the documents' tests only, in about two minutes, in place of the full set; nothing reaches `main` without a full run | Planned and approved (the owner, 2026-12-22); being built | W51's merge; the last of the four built | [`plan-w49-documents-lane.md`](plans/plan-w49-documents-lane.md) |
+| W51 | The tests that use neither Home Assistant nor the plugin run once in the full set, not once on each Home Assistant version | Planned and approved (the owner, 2026-12-22); being built | W52's merge; the third of the four built | [`plan-w51-tests-without-home-assistant.md`](plans/plan-w51-tests-without-home-assistant.md) |
+| W52 | The full set's tests dealt into six parts in place of four, for a wait of about eight minutes in place of ten, and the number of parts checked in every run | Planned and approved (the owner, 2026-12-22); being built | W48's merge; the second of the four built | [`plan-w52-six-parts.md`](plans/plan-w52-six-parts.md) |
 
 ## To do
 
@@ -145,6 +149,7 @@ items went out again in each release after it.
 | Not released | W4 | A restart pause after a heating stop; tried on the simulator, cut no start; dropped | in `plan-0.3.md` |
 | Not released | W6 | "Gives no heat" held a few minutes after heat comes; SmartPI 1.1 does it itself; dropped | in `plan-0.3.md` |
 | Not released | W15 | Room temperature and setpoint sent to the boiler (IDs 24 and 16); dropped, W16 covers the need | in `plan-0.3.md` |
+| Not released | W50 | An early warning that passed not run again at every merge while the same releases are out; analysed and not built (the owner, 2026-12-22): it would save only GitHub's machine time, which nobody waits for; it comes back if a pull request's job waits over 60 s for a machine | [`plan-w50-early-warning-once.md`](plans/plan-w50-early-warning-once.md) |
 
 Scope: `docs/en/specification/scope.md`. The author's own assessment of their installation:
 `home-assessment.md` (private) — never a source of values for code, defaults, tests or docs.
