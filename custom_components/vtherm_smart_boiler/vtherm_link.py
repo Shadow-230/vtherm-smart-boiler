@@ -51,7 +51,6 @@ from __future__ import annotations
 
 import logging
 import math
-import re
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from enum import StrEnum
@@ -453,20 +452,16 @@ def _vt_keeps_power_decimals(version: str | None) -> bool:
     major 13 counts as 13."""
     if not version:
         return True
-    found = re.match(r"\s*v?(\d+)", version)
-    if found is None:
+    try:
+        return int(AwesomeVersion(version).major) >= VT_POWER_DECIMALS_FROM
+    except Exception:  # a version of another form: not known
         return True
-    return int(found.group(1)) >= VT_POWER_DECIMALS_FROM
 
 
-def _threshold(
-    hass: HomeAssistant, entity_id: str | None, *, keep_decimals: bool = False
-) -> tuple[float, object] | None:
-    """A threshold entity's value as the running VT reads it — ``int()`` of it for the device
-    count (VT 13.0.0 ``feature_central_boiler_manager.py`` 509–516, the same in 10.6.5) and
-    for the power in VT before 13; the value itself for the power from VT 13 (``keep_decimals``,
-    531–534) — with its unit; ``None`` where none is picked, or its state is no number
-    (unavailable, unknown, gone)."""
+def _threshold(hass: HomeAssistant, entity_id: str | None) -> tuple[float, object] | None:
+    """A threshold entity's value as the number entity holds it — finite and not below 0 — with
+    its unit; ``None`` where none is picked, or its state is no number (unavailable, unknown,
+    gone). ``read_vt_thresholds`` turns it into what the running VT reads."""
     if not entity_id:
         return None
     state = hass.states.get(entity_id)
@@ -478,7 +473,7 @@ def _threshold(
         return None
     if not math.isfinite(value) or value < 0:
         return None
-    return (value if keep_decimals else int(value)), state.attributes.get("unit_of_measurement")
+    return value, state.attributes.get("unit_of_measurement")
 
 
 def read_vt_thresholds(
@@ -486,15 +481,19 @@ def read_vt_thresholds(
 ) -> VtThresholds:
     """I16.3: VT's two thresholds from the number entities the user picked (I14.12) — the
     owner's exception of 2026-12-01, for the analyses and the advice only, never for control.
-    Each as the running VT judges it: the device count, from VT's ``int()`` of the value; the
+    Each as the running VT judges it: the device count, from VT's ``int()`` of the value
+    (VT 13.0.0 ``feature_central_boiler_manager.py`` 509–516, the same in 10.6.5); the
     power in watts, from the value in its unit — with its fractional part from VT 13 (or where
     VT's version is not known), VT's ``int()`` of it before. ``None`` where not picked or not
     readable now."""
     devices = _threshold(hass, devices_entity)
-    power = _threshold(hass, power_entity, keep_decimals=_vt_keeps_power_decimals(vt_version(hass)))
+    power = _threshold(hass, power_entity)
+    keep = _vt_keeps_power_decimals(vt_version(hass))
     return VtThresholds(
-        devices=None if devices is None else devices[0],
-        power_w=None if power is None else power_in_watts(*power),
+        devices=None if devices is None else int(devices[0]),
+        power_w=None
+        if power is None
+        else power_in_watts(power[0] if keep else int(power[0]), power[1]),
     )
 
 
