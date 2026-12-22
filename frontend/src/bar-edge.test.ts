@@ -17,6 +17,12 @@ import type { HomeAssistant, Installation } from "./types";
 
 const EPS = 1e-6;
 
+/** `barStyle` writes each share in % with 3 decimals: up to 0.0005 % of the lane in the start and
+ * as much in the width, so 0.001 % of the lane in the end, and a little for the float error. */
+function near(actual: number, expected: number, lane: number, what = ""): void {
+  expect(Math.abs(actual - expected), `${what}: ${actual} against ${expected} on ${lane} px`).toBeLessThanOrEqual(lane * 1e-5 + 1e-6);
+}
+
 // --- a small layout: a bar's style on a lane of a given width ---------------------------------
 
 /** The px a CSS length gives on a lane `lane` px wide: `12.5%`, `2px`, `calc(100% - 2px)`,
@@ -158,8 +164,8 @@ describe("a lane's bar with a least width in px", () => {
     expect(end).toBeLessThanOrEqual(1200 + EPS);
     // 0.25 % of 1200 px is 3 px: more than the least width, nothing to move.
     const [wasStart, wasEnd] = today(a, a + 0.0025 * to, from, to, 1200, BAR_MIN_PX);
-    expect(start).toBeCloseTo(wasStart, 3);
-    expect(end).toBeCloseTo(wasEnd, 3);
+    near(start, wasStart, 1200, "start");
+    near(end, wasEnd, 1200, "end");
   });
 
   it("stays inside every lane for a short stretch anywhere near the end", () => {
@@ -194,8 +200,8 @@ describe("a lane's bar with a least width in px", () => {
       for (const lane of LANES) {
         const [start, end] = geometry(barStyle(a, b, from, to, BAR_MIN_PX), lane, BAR_MIN_PX);
         const [wasStart, wasEnd] = today(a, b, from, to, lane, BAR_MIN_PX);
-        expect(start, `${a}-${b} on ${lane}`).toBeCloseTo(wasStart, 3);
-        expect(end, `${a}-${b} on ${lane}`).toBeCloseTo(wasEnd, 3);
+        near(start, wasStart, lane, `${a}-${b} start`);
+        near(end, wasEnd, lane, `${a}-${b} end`);
       }
     }
   });
@@ -231,8 +237,8 @@ describe("a lane's bar with a least width in px", () => {
         const [wasStart, wasEnd] = today(a, b, from, to, lane, BAR_MIN_PX);
         expect(start).toBeGreaterThanOrEqual(-EPS);
         expect(end).toBeLessThanOrEqual(lane + EPS);
-        expect(start).toBeCloseTo(wasStart, 3);
-        expect(end).toBeCloseTo(wasEnd, 3);
+        near(start, wasStart, lane, `${a}-${b} start`);
+        near(end, wasEnd, lane, `${a}-${b} end`);
       }
     }
     const [start, end] = geometry(barStyle(-100, 90000, from, to, BAR_MIN_PX), 300, BAR_MIN_PX);
@@ -450,8 +456,8 @@ describe("the day chart's burn lane, drawn", () => {
     expect(bars).toHaveLength(1);
     for (const lane of [290, 1180]) {
       const [start, end] = geometry(bars[0].getAttribute("style") as string, lane, BAR_MIN_PX);
-      expect(start).toBeCloseTo((12 / 24) * lane, 3);
-      expect(end - start).toBeCloseTo(lane / 24, 3);
+      near(start, (12 / 24) * lane, lane, "start");
+      near(end - start, lane / 24, lane, "width");
     }
   });
 });
