@@ -993,8 +993,10 @@ Jak sterowanie podejmuje decyzje (zasada 12):
 
 - Grzanie włącza się i wyłącza według decyzji VT przy każdym kroku sterowania (10 s) i od razu,
   gdy pomocnik się zmieni: włącza od razu, wyłącza, gdy „wyłącz” VT trwa przez czas
-  przytrzymania (I12.23, I17.1, I26.2; niżej). Odstęp decyzji (opcja, domyślnie 5 min) dotyczy
-  tylko temperatury wody.
+  przytrzymania (I12.23, I17.1, I26.2; niżej). Gdy „wyłącz” VT jest przytrzymywane, stan
+  sterowania pokazuje powód `vt_off_held`, nie `demand`: VT już nie prosi, a wtyczka trzyma
+  (W46). Długość zostaje w `vt_off_hold_s`. Powód nazywa przytrzymanie; nie decyduje o tym, co
+  jest zapisywane. Odstęp decyzji (opcja, domyślnie 5 min) dotyczy tylko temperatury wody.
 - **Przytrzymania nie zapalają palnika, gdy płomień jest znany** (I26.1, decyzja właściciela z
   2026-12-09): „wyłącz” VT jest przytrzymywane, a opóźnienie włączenia VT podtrzymywane, tylko
   gdy płynie ciepło — płomień pali się bez ciepłej wody (S-24). Płomień zgaszony albo ciepła woda włączona
@@ -1037,7 +1039,8 @@ Jak sterowanie podejmuje decyzje (zasada 12):
   nie jest podtrzymywane wbrew „Stopped”, własnej usterce kotła, wyłączeniu sterowania, oddaniu
   kotła, nieznanej decyzji VT ani opóźnieniu VT, gdy wtyczka nie grzała (najpierw otwierają się
   zawory); przy opóźnieniu VT równym 0 albo nieznanym nic nie jest podtrzymywane. Stan sterowania
-  pokazuje powód `activation_delay_held`, **Wezwanie do grzania** zostaje włączone, a dziennik to
+  pokazuje powód `activation_delay_held` (nigdy obok `vt_off_held`), **Wezwanie do grzania**
+  zostaje włączone, a dziennik to
   odnotowuje.
 - **O tym, czy grzać, decyduje VT** (I12, decyzja użytkownika z 2026-11-25). Kocioł centralny VT,
   ustawiony w VT z własnymi progami (wołające urządzenia, łączna moc) i opóźnieniem włączenia,

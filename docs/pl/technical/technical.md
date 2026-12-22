@@ -428,7 +428,11 @@ dniach, 30–180 s; albo, gdy pokoje rzadko wołają znów w tym czasie, wcale b
 ma opóźnienie włączenia, i 30 s, gdy go nie ma —, wyliczana przy starcie i raz na dobę, zmienia
 się najwyżej o 30 s na dobę; jednostka sterowania przekazuje obowiązującą długość sterownikowi.
 Stan sterowania ją pokazuje (`vt_off_hold_s`, `vt_off_hold_source`), diagnostyka — jej próbki,
-powroty i ich udział.
+powroty i ich udział. Każde przytrzymanie daje grzaniu własny powód (`_want_heat`):
+`activation_delay_held` przez opóźnienie włączenia VT, `vt_off_held`, gdy „wyłącz” VT jest
+przytrzymywane, `demand` tylko wtedy, gdy pomocnik VT jest włączony. Oba przytrzymania nigdy nie
+występują razem. Powód nazywa przytrzymanie; nie decyduje o poleceniu (grzanie włączone lub
+wyłączone, wartość zadana), które jest takie samo, jaki by powód nie stał.
 Przy obiegach za zaworem mieszającym prowadzonym przez wtyczkę (I28.3, `ControlConfig.mixing`)
 woda to najwyższe roszczenie. Każdy krok najpierw śledzi roszczenia (`_follow_claims`): kiedy
 ostatnio wzywały pokoje krzywej — te spoza obiegów mieszanych (`_mixing_only`), przy czym pokój
