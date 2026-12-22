@@ -1082,7 +1082,23 @@ wpisu, który trzyma drobne dane monitora i podsumowania dni.
   `config.py`). Zgłoszenie `mixing_left_<encja>`
   (ostrzeżenie, z naprawą, trwałe; teksty `mixing_left_target` z zastaną temperaturą,
   `mixing_left_target_unknown` i `mixing_left_valve` dla zaworu położeniowego) mówi, co ustawić
-  ręcznie, a zapis opuszcza magazyn. Tak samo, gdy ustawień nie da się odczytać: zapis zostaje,
+  ręcznie. Zapis niesie `maximum`, maksimum obiegu, do którego obcięto `found`; podawana
+  temperatura to `found` obcięte do niego (`core.mixing.told_temperature`, obie liczby skończone,
+  maksimum w granicach 20 do 90 °C), inaczej nieznana. Zapis zostaje w obu magazynach, dopóki
+  jest jego zgłoszenie: nasłuch `repairs_issue_registry_updated` (akcja `remove`, domena
+  wtyczki, `mixing_left_<encja>`) usuwa każdy zapis potwierdzonej encji i zapisuje oba
+  magazyny. Każde uruchomienie zgłasza pozostawione zapisy znowu (`_tell_left_valves`), więc
+  zgłoszenie utracone przed opóźnionym zapisem Home Assistanta wraca, a zignorowane zostaje
+  zignorowane. Zapis, który jego obieg przejmuje z powrotem, zostaje w stanie dla jednostki, a
+  jego zgłoszenie jest zdejmowane (`_forget_left_valve`). Zapis, którego encję sterowanie
+  prowadzi teraz inaczej (inny obieg albo inny rodzaj napędu), opuszcza stan, jest tylko
+  wpisany do dziennika (`_log_taken_valve`), a jego zgłoszenie jest zdejmowane. Tak samo zapis,
+  którego encję wskazuje też zapis trzymany przez jego własny obieg (uszkodzony magazyn z dwoma
+  zapisami jednego zaworu): tylko wpis do dziennika, bez zgłoszenia. Wszystkie są zapisywane
+  od razu (`_async_save_told_valves`). Nasłuch jest rejestrowany później, więc
+  działa tylko na potwierdzenie przez użytkownika. Własną kopię działającej jednostki zmienia
+  `ControlUnit.forget_left_valve` → `MixingDrives.forget_left`; zapis, który napęd trzyma teraz,
+  zachowuje swój wpis. Tak samo, gdy ustawień nie da się odczytać: zapis zostaje,
   więc zawór jest zgłaszany znowu przy każdym starcie, aż ustawienia da się odczytać. Tak samo
   przy usunięciu albo wyłączeniu wpisu, albo gdy jego uruchomienie nie udaje się na stałe (nie takie,
   które Home Assistant ponawia sam), gdy zawór jest trzymany (`_tell_held_valves`; zgłoszenie

@@ -192,3 +192,60 @@ cover it.
   position checked after the write.
 - A target that was unknown when control took the controller: nothing to put back, as today.
 - The board's rows and `references.md`: the main session's.
+
+## Added at the owner's word (2026-12-22): the two gaps the critique left
+
+### G1 The temperature a notice names is never above the circuit's maximum
+
+- **The gap.** A record written by an earlier version holds the target found before control
+  uncapped (say 60 °C for a floor whose maximum is 40 °C). When no circuit takes it back, the
+  notice could name that value.
+- **The rule.** Each stored hold also carries `maximum`, the circuit's maximum that `found` was
+  capped at. A told hold names `found` capped at its own `maximum`, only where both are finite
+  numbers (no boolean) and `maximum` lies within the form's bounds for a circuit's maximum
+  (`CIRCUIT_BOUNDS["max_flow"]`, 20 to 90 °C). Otherwise the text is `mixing_left_target_unknown`,
+  never a number that may be above the floor's limit. The log line of a taken valve uses the same
+  value. A hold its circuit takes back is unchanged. The pure function is
+  `core.mixing.told_temperature`.
+
+### G2 A notice lost to a crash is raised again; a hold stays until its notice is confirmed
+
+- **Facts.** Home Assistant saves its repair issues with a delay: 10 s while running, 180 s
+  during start-up (`helpers/registry.py`: `SAVE_DELAY`, `SAVE_DELAY_LONG`), and each later change
+  postpones the write (`helpers/storage.py`, `async_delay_save`). The plugin tells at its setup,
+  often during start-up; a power cut in that window lost the notice while the control state no
+  longer held the hold. `helpers/issue_registry.py` `async_get_or_create` keeps
+  `dismissed_version` of an issue that exists, so telling again keeps an ignored notice ignored.
+  When the user confirms a fix flow, `components/repairs/issue_handler.py` (`async_finish_flow`)
+  deletes the issue, and the registry fires `repairs_issue_registry_updated` with `action`
+  `remove`, the domain and the issue ID; deleting an absent issue fires nothing.
+- **The rule.** A told hold stays in the control state, in both stores, for as long as its
+  notice exists, and every setup tells every hold no circuit takes back, again. A hold leaves
+  only when its notice goes: the user confirms it (a listener, as long as the entry is loaded),
+  or the plugin clears it because control drives the entity again. Then both stores are saved at
+  once; a running unit's own copy is cleared too, so no later save brings it back. Every hold of
+  the confirmed entity leaves, others stay. The listener ignores another domain, another issue
+  of the plugin, `create` and `update`, and an ID whose rest is no entity; it never raises. A
+  hold that names no entity is dropped and logged.
+- **Accepted:** a notice confirmed while the plugin is disabled comes back once at the next
+  setup. **Not covered:** at the plugin's removal the stores go with the entry; a crash within
+  Home Assistant's save delay right after can lose that notice. If control starts driving the
+  entity while the plugin runs, the hold leaves the state but its notice stays until the next
+  setup with control on or the user's confirmation.
+
+### Tests
+
+- **G1, core:** found 60 and maximum 40 give 40; 35 and 40 give 35; equal gives the value; a
+  swapped pair (40, 60) gives 40; a missing, `None`, text, boolean, NaN, infinite or out of bounds
+  maximum, or such a `found`, gives not known.
+- **G1, Home Assistant:** a record without `maximum` whose circuit left → the unknown text; with
+  `maximum` 40 → 40 °C, also in °F; a new record carries `maximum` and a capped `found`; the log
+  line of a taken valve; a record its circuit takes back is handed back capped.
+- **G2:** after a setup both stores still hold the record; a lost notice returns with the same ID;
+  a present one stays one; an ignored one stays ignored; a confirmed one takes its hold from both
+  stores, with a unit running and without, and the next setup raises nothing; two valves, one
+  confirmed → the other stays; a circuit clearing the notice removes the hold.
+- **G2, negative:** a `remove` of another domain, of another issue of the plugin or with a bad
+  ID, and a `create` or `update`, change nothing; a failing store save is logged, no crash, the
+  next start tells again.
+- The W42 tests that asserted a told hold leaves at once change to these rules.

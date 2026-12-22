@@ -292,11 +292,23 @@ async def test_a_restart_hands_back_what_the_last_run_held(rig: Rig) -> None:
     [
         ("not a mapping", {}),
         ({"floor": "not a mapping"}, {}),
-        # W42: a record that names an entity is now told (and cleared), not left unread.
+        # W42: a record that names an entity is told, not left unread.
         ({"other": {"entity": TARGET, "drive": "target"}}, {TARGET: "mixing_left_target_unknown"}),
         (
+            {
+                "floor": {
+                    "entity": "number.other",
+                    "drive": "target",
+                    "found": 42.0,
+                    "maximum": FLOOR_MAX,
+                }
+            },
+            {"number.other": "mixing_left_target"},  # told at the maximum, 40 °C (G1)
+        ),
+        (
+            # A record of an earlier version, with no maximum: the temperature is not known (G1).
             {"floor": {"entity": "number.other", "drive": "target", "found": 42.0}},
-            {"number.other": "mixing_left_target"},
+            {"number.other": "mixing_left_target_unknown"},
         ),
         (
             {"floor": {"entity": TARGET, "drive": "position", "found": 42.0}},
@@ -308,7 +320,8 @@ async def test_a_stored_drive_of_another_shape_is_left(
     rig: Rig, kept: Any, told: dict[str, str]
 ) -> None:
     """W42: still nothing written to any entity; the records that name an entity are told, one
-    issue each, and cleared from the control state; the others are dropped without one."""
+    issue each, and stay in the control state until their notice goes (G2); the others are
+    dropped without one."""
     rig.zones.add("bath", hvac_action="heating", valve_open_percent=60, on_percent=0.6)
     writes = devices(rig.hass)
     entry = add_entry(rig, mixing_options(rig, "target"))
@@ -324,8 +337,10 @@ async def test_a_stored_drive_of_another_shape_is_left(
     }
     assert found == told
     if told:
-        assert "mixing" not in rig.entry.runtime_data.control.stored()
-        assert "mixing" not in rig.storage[f"{DOMAIN}.{entry.entry_id}.control"]["data"]
+        in_unit = rig.entry.runtime_data.control.stored()["mixing"]
+        on_disk = rig.storage[f"{DOMAIN}.{entry.entry_id}.control"]["data"]["mixing"]
+        assert {record["entity"] for record in in_unit.values()} == set(told)
+        assert {record["entity"] for record in on_disk.values()} == set(told)
 
 
 async def test_a_restarted_valve_is_held_again_and_closed_at_the_hand_back(rig: Rig) -> None:

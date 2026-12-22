@@ -7,8 +7,10 @@ its entity or drive has left the settings, a relay is chosen, the plugin is remo
 again, and W42-D1 (a) is that the user is told, once and lastingly: one repair issue per entity,
 ``mixing_left_<entity_id>``, a warning, persistent, fixable (Home Assistant's plain
 confirmation), that names the entity and what to set by hand — a controller to its old
-temperature, where known; a position valve closed. The plugin then forgets the hold and never
-writes there again. The boiler's own hand-back is not touched and neither waits for the other.
+temperature, where known; a position valve closed. The plugin never writes there again. Since
+2026-12-22 (G2) the hold stays in the control state until its notice goes (the user confirms it, or
+control drives that entity again), and every start tells it again. The boiler's own hand-back is
+not touched and neither waits for the other.
 
 The names are those of ``research/2026-12-21-w40-w45-build-brief.md`` (W42): ``split_stored``,
 ``LeftValve``, ``MixingDrives.rename_entity``, the issue's id and the keys ``mixing_left_target``
@@ -113,13 +115,32 @@ def left_valve(entity: str, drive: MixingDrive | None, found: float | None) -> A
 
 
 def target_record(
-    entity: str = TARGET, found: Any = 35.0, written: Any = FLOOR_TARGET
+    entity: str = TARGET,
+    found: Any = 35.0,
+    written: Any = FLOOR_TARGET,
+    maximum: Any = FLOOR_MAX,
 ) -> dict[str, Any]:
-    return {"entity": entity, "drive": "target", "found": found, "written": written}
+    """A record as ``MixingDrives.stored`` writes it: it carries the maximum ``found`` was capped
+    at (G1, 2026-12-22)."""
+    return {
+        "entity": entity,
+        "drive": "target",
+        "found": found,
+        "maximum": maximum,
+        "written": written,
+    }
 
 
-def valve_record(entity: str = VALVE, written: Any = 40.0) -> dict[str, Any]:
-    return {"entity": entity, "drive": "position", "found": None, "written": written}
+def valve_record(
+    entity: str = VALVE, written: Any = 40.0, maximum: Any = FLOOR_MAX
+) -> dict[str, Any]:
+    return {
+        "entity": entity,
+        "drive": "position",
+        "found": None,
+        "maximum": maximum,
+        "written": written,
+    }
 
 
 def issue_for(hass: HomeAssistant, entity: str) -> ir.IssueEntry | None:
@@ -371,7 +392,8 @@ def test_two_holds_one_with_its_circuit_the_other_told() -> None:
     raw = {"floor": target_record(), "wall": target_record("number.wall_target", 41.0)}
     kept, told = split(raw, (drive_options(MixingDrive.TARGET, TARGET),))
     assert set(kept) == {"floor"}
-    assert told == (left_valve("number.wall_target", MixingDrive.TARGET, 41.0),)
+    # The wall's 41 °C is above its record's maximum (40): told capped (G1).
+    assert told == (left_valve("number.wall_target", MixingDrive.TARGET, FLOOR_MAX),)
 
 
 def test_the_records_are_never_changed_by_the_split() -> None:
@@ -496,6 +518,7 @@ async def test_the_target_found_is_stored_capped_at_the_circuit_s_maximum(
         "entity": TARGET,
         "drive": "target",
         "found": stored,
+        "maximum": FLOOR_MAX,
         "written": FLOOR_TARGET,
     }
 
@@ -629,8 +652,8 @@ async def test_the_outline_that_proves_the_fault_a_target_left_by_a_save_is_told
     rig: Rig, hass_storage: dict[str, Any], raised: list[str], leaving: str
 ) -> None:
     """A holds, 30 written, 35 found; its entity is unavailable; control (or its circuit, entity
-    or drive) is taken out by a save: the issue names the entity and 35 °C, the store holds no
-    ``mixing``, nothing is written to it once it is back. Today: no issue, the record left."""
+    or drive) is taken out by a save: the issue names the entity and 35 °C, the store still holds
+    the hold (until the notice goes, G2), nothing is written to it once it is back."""
     writes = await hold_target(rig)
     target_gone(rig)
     change, driven = LEAVINGS[leaving]
@@ -639,9 +662,7 @@ async def test_the_outline_that_proves_the_fault_a_target_left_by_a_save_is_told
     assert rig.entry is not None
     assert rig.entry.state is ConfigEntryState.LOADED
     assert_told_target(rig.hass, TARGET, 35.0)
-    assert not held_for(hass_storage, rig, TARGET)
-    if driven is None:
-        assert held_in_store(hass_storage, rig) is None
+    assert held_for(hass_storage, rig, TARGET)  # told, and held until its notice goes
     assert written_to(writes, TARGET) == [FLOOR_TARGET]  # nothing more, the hand-back failed
     target_back(rig)
     if driven is not None:
@@ -650,6 +671,7 @@ async def test_the_outline_that_proves_the_fault_a_target_left_by_a_save_is_told
     await rig.advance(120)
     assert written_to(writes, TARGET, count) == []  # never written there again
     assert_told_target(rig.hass, TARGET, 35.0)  # until confirmed
+    assert held_for(hass_storage, rig, TARGET)  # and the hold with it
     assert mixing_raised(raised) == [f"mixing_left_{TARGET}"]  # told once
     if driven is not None:
         entity, value = driven
@@ -662,13 +684,13 @@ async def test_the_outline_for_a_valve_it_is_told_to_close(
     rig: Rig, hass_storage: dict[str, Any]
 ) -> None:
     """B holds, the valve part open; its entity is unavailable; control is taken out by a save:
-    the issue says to close the valve; the store holds no ``mixing``; nothing is written once it
+    the issue says to close the valve; the store still holds the hold; nothing is written once it
     is back."""
     writes = await hold_valve(rig)
     rig.hass.states.async_set(VALVE, "unavailable", {"supported_features": 15})
     await save(rig, without_control(now_options(rig)))
     assert_told_valve(rig.hass, VALVE)
-    assert held_in_store(hass_storage, rig) is None
+    assert held_for(hass_storage, rig, VALVE)
     assert written_to(writes, TARGET) == []
     count = len(writes)
     rig.hass.states.async_set(VALVE, "open", {"current_position": 40, "supported_features": 15})
@@ -683,7 +705,7 @@ async def test_a_valve_left_by_a_circuit_taken_out_is_told(
     rig.hass.states.async_set(VALVE, "unavailable", {"supported_features": 15})
     await save(rig, circuit_gone(rig, now_options(rig)))
     assert_told_valve(rig.hass, VALVE)
-    assert held_in_store(hass_storage, rig) is None
+    assert held_for(hass_storage, rig, VALVE)
 
 
 async def test_a_valve_whose_drive_changed_to_a_controller_is_told(
@@ -697,7 +719,7 @@ async def test_a_valve_whose_drive_changed_to_a_controller_is_told(
         circuit.pop("mixing_valve_entity", None)
     await save(rig, opts)
     assert_told_valve(rig.hass, VALVE)
-    assert not held_for(hass_storage, rig, VALVE)
+    assert held_for(hass_storage, rig, VALVE)
     count = len(writes)
     rig.hass.states.async_set(VALVE, "open", {"current_position": 40, "supported_features": 15})
     await rig.advance(60)
@@ -711,7 +733,7 @@ async def test_a_target_whose_entity_is_gone_for_good_is_told(
     rig.hass.states.async_remove(TARGET)
     await save(rig, without_control(now_options(rig)))
     assert_told_target(rig.hass, TARGET, 35.0)
-    assert held_in_store(hass_storage, rig) is None
+    assert held_for(hass_storage, rig, TARGET)
 
 
 async def test_the_old_temperature_is_shown_in_home_assistants_unit(
@@ -723,7 +745,7 @@ async def test_the_old_temperature_is_shown_in_home_assistants_unit(
     await save(rig, without_control(now_options(rig)))
     told = assert_told_target(rig.hass, TARGET, 95.0, "°F")
     assert told.translation_placeholders is not None
-    assert held_in_store(hass_storage, rig) is None
+    assert held_for(hass_storage, rig, TARGET)
 
 
 async def test_the_old_temperature_above_the_maximum_is_told_capped(
@@ -748,7 +770,7 @@ async def test_a_crash_while_held_then_settings_that_no_longer_name_it_is_told(
     rig: Rig, hass_storage: dict[str, Any], raised: list[str], leaving: str
 ) -> None:
     """The store is seeded as a crash left it; the options at the next start do not drive the
-    circuit: told at that start, nothing written to the entity, the record gone."""
+    circuit: told at that start, nothing written to the entity, the record stays (G2)."""
     rig.zones.add("bath", hvac_action="heating", valve_open_percent=60, on_percent=0.6)
     writes = devices(rig.hass)
     change, _ = LEAVINGS[leaving]
@@ -758,7 +780,7 @@ async def test_a_crash_while_held_then_settings_that_no_longer_name_it_is_told(
     await rig.advance(60)
     assert_told_target(rig.hass, TARGET, 35.0)
     assert written_to(writes, TARGET) == []
-    assert held_in_store(hass_storage, rig) is None
+    assert held_for(hass_storage, rig, TARGET)
     assert mixing_raised(raised) == [f"mixing_left_{TARGET}"]
 
 
@@ -772,7 +794,7 @@ async def test_a_crash_while_a_valve_was_held_then_settings_without_it_is_told(
     await set_up(rig, entry)
     assert_told_valve(rig.hass, VALVE)
     assert written_to(writes, VALVE) == []
-    assert held_in_store(hass_storage, rig) is None
+    assert held_for(hass_storage, rig, VALVE)
 
 
 async def test_a_crash_while_held_with_the_boiler_held_too_tells_both(
@@ -786,7 +808,7 @@ async def test_a_crash_while_held_with_the_boiler_held_too_tells_both(
     seed(rig, entry, {"floor": target_record()}, controlling=True)
     await set_up(rig, entry)
     assert_told_target(rig.hass, TARGET, 35.0)
-    assert held_in_store(hass_storage, rig) is None
+    assert held_for(hass_storage, rig, TARGET)
     assert issue(rig, "hand_back_owed") is not None  # the boiler's own notice, as today
 
 
@@ -803,7 +825,7 @@ async def test_two_holds_that_name_one_entity_raise_one_issue(
     told = issue_for(rig.hass, TARGET)
     assert told is not None
     assert told.translation_key == "mixing_left_target"
-    assert held_in_store(hass_storage, rig) is None
+    assert set(held_in_store(hass_storage, rig)) == {"floor", "wall"}  # both stay
 
 
 async def test_a_record_of_an_unknown_drive_is_told_by_its_entity_s_domain(
@@ -826,7 +848,7 @@ async def test_a_record_of_an_unknown_drive_is_told_by_its_entity_s_domain(
     assert_told_valve(rig.hass, "valve.old_mixer")
     assert_told_unknown(rig.hass, "number.old_target")
     assert writes == []
-    assert held_in_store(hass_storage, rig) is None
+    assert set(held_in_store(hass_storage, rig)) == {"a", "b"}
 
 
 async def test_a_hold_whose_entity_changed_does_not_stop_the_new_one_being_driven(
@@ -867,7 +889,7 @@ async def test_a_relay_chosen_tells_a_target_left(
     assert rig.entry.state is ConfigEntryState.LOADED
     assert_told_target(rig.hass, TARGET, 35.0)
     assert written_to(writes, TARGET) == []
-    assert held_in_store(hass_storage, rig) is None
+    assert held_for(hass_storage, rig, TARGET)
 
 
 async def test_a_relay_chosen_by_a_save_tells_a_target_left(
@@ -878,7 +900,7 @@ async def test_a_relay_chosen_by_a_save_tells_a_target_left(
     opts = relay_options(rig.zones) | {"circuits": now_options(rig)["circuits"]}
     await save(rig, opts)
     assert_told_target(rig.hass, TARGET, 35.0)
-    assert held_in_store(hass_storage, rig) is None
+    assert held_for(hass_storage, rig, TARGET)
     target_back(rig)
     count = len(writes)
     await rig.advance(60)
@@ -900,7 +922,7 @@ async def test_the_boiler_handed_back_and_the_valve_told(
     assert rig.gateway.override is None
     assert_told_target(rig.hass, TARGET, 35.0)
     assert issue(rig, "hand_back_owed") is None
-    assert held_in_store(hass_storage, rig) is None
+    assert held_for(hass_storage, rig, TARGET)
 
 
 async def test_the_boiler_owed_and_the_valve_handed_back(
@@ -932,7 +954,7 @@ async def test_the_boiler_owed_and_the_valve_told_each_with_the_other_failing(
     await save(rig, without_control(now_options(rig)))
     assert_told_target(rig.hass, TARGET, 35.0)
     assert issue(rig, "hand_back_owed") is not None
-    assert held_in_store(hass_storage, rig) is None
+    assert held_for(hass_storage, rig, TARGET)
     rig.gateway.connected = True
     await rig.advance(70)
     assert rig.gateway.calls[-3:] == HAND_BACK  # the boiler's own retry is not stopped
@@ -978,7 +1000,7 @@ async def test_two_valves_one_unavailable_one_is_handed_back_and_one_told(
     assert issue_for(rig.hass, VALVE) is None
     assert_told_target(rig.hass, WALL_TARGET, 34.0)
     assert list(issues_left(rig.hass)) == [WALL_TARGET]
-    assert held_in_store(hass_storage, rig) is None
+    assert entities_stored(hass_storage, rig) == {WALL_TARGET}  # the valve's hold is gone
 
 
 async def test_two_valves_both_unavailable_are_both_told(
@@ -997,15 +1019,17 @@ async def test_two_valves_both_unavailable_are_both_told(
     await save(rig, without_control(now_options(rig)))
     assert_told_valve(rig.hass, VALVE)
     assert_told_target(rig.hass, WALL_TARGET, 34.0)
-    assert held_in_store(hass_storage, rig) is None
+    assert entities_stored(hass_storage, rig) == {VALVE, WALL_TARGET}
 
 
 # --- a second start, a confirmation, control added back -----------------------------
 
 
-async def test_a_second_start_raises_nothing_new_and_leaves_the_first_up(
+async def test_a_second_start_tells_the_same_notice_again_and_leaves_one_up(
     rig: Rig, hass_storage: dict[str, Any], raised: list[str]
 ) -> None:
+    """G2: the hold stays until its notice goes, so every start tells it again; the ID names the
+    entity, so it is the same one issue."""
     await hold_target(rig)
     target_gone(rig)
     await save(rig, without_control(now_options(rig)))
@@ -1014,7 +1038,8 @@ async def test_a_second_start_raises_nothing_new_and_leaves_the_first_up(
     assert rig.entry is not None
     await rig.hass.config_entries.async_reload(rig.entry.entry_id)
     await rig.hass.async_block_till_done(wait_background_tasks=True)
-    assert mixing_raised(raised) == [f"mixing_left_{TARGET}"]  # not again
+    assert set(mixing_raised(raised)) == {f"mixing_left_{TARGET}"}  # the same ID, no other
+    assert held_for(hass_storage, rig, TARGET)
     second = assert_told_target(rig.hass, TARGET, 35.0)
     assert second.translation_placeholders == first.translation_placeholders
     assert list(issues_left(rig.hass)) == [TARGET]
@@ -1023,8 +1048,9 @@ async def test_a_second_start_raises_nothing_new_and_leaves_the_first_up(
 async def test_a_confirmed_notice_is_not_raised_by_the_next_start(
     rig: Rig, hass_storage: dict[str, Any], raised: list[str]
 ) -> None:
-    """Home Assistant's plain confirmation deletes the issue and calls nothing of the plugin: the
-    next start finds no record and raises nothing."""
+    """Home Assistant's plain confirmation deletes the issue and calls nothing of the plugin's
+    flow code: the plugin hears of the removal, the hold goes, and the next start finds no record
+    and raises nothing."""
     from homeassistant.components.repairs import ConfirmRepairFlow
 
     from custom_components.vtherm_smart_boiler.repairs import async_create_fix_flow
@@ -1036,6 +1062,8 @@ async def test_a_confirmed_notice_is_not_raised_by_the_next_start(
     flow = await async_create_fix_flow(rig.hass, told.issue_id, told.data)
     assert isinstance(flow, ConfirmRepairFlow)  # nothing of the plugin's is called by it
     ir.async_delete_issue(rig.hass, DOMAIN, told.issue_id)  # what the confirmation does
+    await rig.hass.async_block_till_done(wait_background_tasks=True)
+    assert not held_for(hass_storage, rig, TARGET)  # G2: the hold goes with its notice
     raised.clear()
     assert rig.entry is not None
     await rig.hass.config_entries.async_reload(rig.entry.entry_id)
@@ -1044,25 +1072,28 @@ async def test_a_confirmed_notice_is_not_raised_by_the_next_start(
     assert mixing_raised(raised) == []
 
 
-async def test_control_added_back_with_the_same_circuit_takes_up_no_old_hold(
+async def test_control_added_back_with_the_same_circuit_takes_the_told_hold_back(
     rig: Rig, hass_storage: dict[str, Any]
 ) -> None:
-    """The told hold is forgotten: control added back finds the controller as it is now (36 °C),
-    not the 35 °C of the old hold, and hands that back."""
+    """G2: a told hold stays while its notice exists, so control added back with the same
+    circuit finds it and takes it back as any hold of its circuit: the notice goes, the hand-back
+    puts the 35 °C found at first (never above the maximum), and the store is clear."""
     writes = await hold_target(rig)
     original = now_options(rig)
     target_gone(rig)
     await save(rig, without_control(now_options(rig)))
     assert_told_target(rig.hass, TARGET, 35.0)
+    assert held_for(hass_storage, rig, TARGET)
     target_back(rig, "36.0")
     await save(rig, original)
+    assert issue_for(rig.hass, TARGET) is None  # taken back: the notice goes
     await rig.switch(True)
     await rig.advance(30)
-    assert rig.entry is not None
-    assert rig.entry.runtime_data.control.stored()["mixing"]["floor"]["found"] == 36.0
     await rig.switch(False)
-    await rig.advance(10)
-    assert written_to(writes, TARGET)[-1] == 36.0
+    await rig.advance(30)
+    assert written_to(writes, TARGET)[-1] == 35.0  # the hold's own found, not above the maximum
+    assert max(v for v in written_to(writes, TARGET)) <= FLOOR_MAX
+    assert issues_left(rig.hass) == {}
     assert held_in_store(hass_storage, rig) is None
 
 
@@ -1128,7 +1159,7 @@ async def test_unreadable_settings_then_readable_without_the_circuit_still_tell(
     await rig.advance(30)
     assert entry.state is ConfigEntryState.LOADED
     assert_told_target(rig.hass, TARGET, 35.0)  # still told
-    assert held_in_store(hass_storage, rig) is None  # the record gone
+    assert held_for(hass_storage, rig, TARGET)  # and held until the notice goes
     assert written_to(writes, TARGET) == []
 
 
@@ -1302,12 +1333,12 @@ async def test_a_store_that_cannot_be_saved_does_not_stop_the_setup_and_tells_ag
     assert_told_target(rig.hass, TARGET, 35.0)
     assert written_to(writes, TARGET) == []
     assert held_in_store(hass_storage, rig) is not None  # not saved: the record is still there
-    # The next start tells again, as the same issue, and saves this time.
+    # The next start tells again, as the same issue; the hold stays until its notice goes (G2).
     await rig.hass.config_entries.async_reload(entry.entry_id)
     await rig.hass.async_block_till_done(wait_background_tasks=True)
     assert_told_target(rig.hass, TARGET, 35.0)
     assert list(issues_left(rig.hass)) == [TARGET]
-    assert held_in_store(hass_storage, rig) is None
+    assert held_for(hass_storage, rig, TARGET)
 
 
 async def test_an_issue_registry_that_fails_does_not_stop_the_setup(
@@ -1667,7 +1698,7 @@ async def test_a_valve_that_could_not_be_told_stays_stored_while_control_runs_th
 ) -> None:
     """Control is configured and runs; the notice of an old hold cannot be raised. The unit's own
     saves (taking its valve, handing it back) keep that record in the control store beside its
-    own; the next start tells it, and the record leaves the store."""
+    own; the next start tells it, and the record stays until its notice goes (G2)."""
     rig.zones.add("bath", hvac_action="heating", valve_open_percent=60, on_percent=0.6)
     writes = devices(rig.hass)
     entry = add_entry(rig, mixing_options(rig, "target"))
@@ -1691,7 +1722,7 @@ async def test_a_valve_that_could_not_be_told_stays_stored_while_control_runs_th
     await rig.hass.async_block_till_done(wait_background_tasks=True)
     await rig.advance(30)
     assert_told_target(rig.hass, OLD_WALL, 33.0)
-    assert held_in_store(hass_storage, rig) is None  # told: it leaves the store
+    assert entities_stored(hass_storage, rig) == {OLD_WALL}  # told, it stays until confirmed
     assert written_to(writes, OLD_WALL) == []
 
 
@@ -1722,7 +1753,7 @@ async def test_a_valve_not_told_whose_circuit_now_holds_another_entity_is_kept_a
     await rig.hass.async_block_till_done(wait_background_tasks=True)
     await rig.advance(30)
     assert_told_target(rig.hass, OLD_FLOOR, 33.0)
-    assert held_in_store(hass_storage, rig) is None  # told: gone from the store
+    assert entities_stored(hass_storage, rig) == {OLD_FLOOR}  # told, it stays until confirmed
     assert written_to(writes, OLD_FLOOR) == []
     assert issue_for(rig.hass, TARGET) is None  # the circuit's own entity is no notice
 

@@ -95,6 +95,9 @@ VALVE_OPEN = 100.0
 # A loop step counts a minute at most: a wall clock jumping forward is no hour of integral.
 VALVE_MAX_DT_S = 60.0
 _EPSILON = 1e-9
+# What the options form takes for a circuit's maximum, °C (``config.CIRCUIT_BOUNDS["max_flow"]``
+# reads it here). W42: a stored maximum outside it is not trusted to cap what a notice names.
+CIRCUIT_MAXIMUM_BOUNDS_C: tuple[float, float] = (20.0, 90.0)
 
 
 class DriveState(StrEnum):
@@ -374,6 +377,34 @@ def hand_back_target(
         if limits.low is not None:
             value = max(value, limits.low)
     return TargetDrive(), value
+
+
+def _finite(value: object) -> float | None:
+    """A finite number, else ``None``: a boolean, text, NaN or an infinity is none."""
+    if isinstance(value, bool) or not isinstance(value, int | float):
+        return None
+    number = float(value)
+    return number if math.isfinite(number) else None
+
+
+def told_temperature(
+    found: object,
+    maximum: object,
+    bounds: tuple[float, float] = CIRCUIT_MAXIMUM_BOUNDS_C,
+) -> float | None:
+    """W42: the temperature a notice may tell the user to set a controller left held to: the
+    target found before control (``found``), never above the circuit's maximum stored with it
+    (``maximum``). Not known (``None``) where either is no finite number, or the maximum lies
+    outside what the form takes for one (``bounds``, °C): a notice never names a temperature
+    that may be above the floor's limit."""
+    before = _finite(found)
+    highest = _finite(maximum)
+    if before is None or highest is None:
+        return None
+    low, high = bounds
+    if not low <= highest <= high:
+        return None
+    return min(before, highest)
 
 
 # --- W41: the boiler's water held where the valve cannot be closed -----------------------------

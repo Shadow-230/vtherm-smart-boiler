@@ -102,7 +102,8 @@ użytkownik ustawi w Home Assistancie, może czytać dane wtyczki przez jej narz
     ze zdjętymi wszystkimi nadpisaniami, nigdy niewstrzymywane przez strażnika i ponawiane do potwierdzenia —
     z wyjątkiem celu, który inny sterownik przejmuje po oddaniu: ten liczy się jako oddany, oraz
     oddania zaworu mieszającego, które się nie udało, gdy wtyczka już tym zaworem nie steruje: o
-    nim mówi się raz i nie ponawia się go (§7); sterowanie tylko ze znanym oddaniem i, przy
+    nim mówi jedno zgłoszenie i nie ponawia się go (§7); sterowanie tylko ze znanym oddaniem
+    i, przy
     sterowaniu nastawą, ze źródłem potwierdzonej nastawy; przy awarii czujnika zewnętrznego
     bezpieczna nastawa awaryjna, nigdy brak ciepła, albo w trybie podobnym do termostatu
     wyczyszczone jego wartości, żeby własne sterowanie kotła działało dalej; bit włączenia c.w.u.
@@ -617,8 +618,14 @@ To, co wtyczka może zrobić, zależy od tego, co integracja potrafi zapisać:
     Nie jest wtedy ponawiane:
     zgłoszenie naprawy dla encji, trwałe i z możliwością potwierdzenia, mówi, co ustawić ręcznie —
     temperaturę sterownika sprzed sterowania, gdy jest znana, albo „zamknij zawór” —, a wtyczka
-    nic już tam nie zapisuje. Znika po potwierdzeniu przez użytkownika albo gdy obieg przejmie
-    zawór z powrotem, także przy późniejszym uruchomieniu. Nie wstrzymuje oddania kotła.
+    nic już tam nie zapisuje. Podana temperatura nigdy nie jest wyższa niż maksimum obiegu
+    zapisane razem z zapisem; gdy go albo temperatury nie da się odczytać, jak w zapisie
+    wcześniejszej wersji, zgłoszenie mówi, że nie jest znana. Zapis zostaje, dopóki jest
+    zgłoszenie, a każde uruchomienie zgłasza go znowu: zgłoszenie utracone przez awarię wraca,
+    zignorowane zostaje zignorowane. Zapis znika po potwierdzeniu przez użytkownika albo gdy obieg
+    przejmie zawór z powrotem, także przy późniejszym uruchomieniu. Zgłoszenie potwierdzone,
+    gdy wtyczka jest wyłączona, wraca raz przy następnym uruchomieniu. Nie wstrzymuje oddania
+    kotła.
   - Co widzi użytkownik (I28.5): atrybut `mixing_circuits` Stanu sterowania (woda każdego obiegu,
     woda zmieszana, co napęd ostatnio zapisał i co pokazuje encja, stan napędu i przyczyna
     zamknięcia dla bezpieczeństwa), trzy alarmy, wpisy dziennika o zapisanej wodzie (zmiany o 1 K
@@ -1470,7 +1477,8 @@ c.o., wartości trybu działającego jak termostat (później) i przekaźnik:
   świeżość, ani strażnik częstości zapisu — a jego wartość (np. `CS=0`) nie podlega twardym limitom
   poza tymi z §5. Oczekujące oddanie sterowania jest zapamiętane, pokazywane i ponawiane co minutę,
   aż zostanie potwierdzone (§5 dla celu, który przejmuje inny sterownik; zawór mieszający, którym
-  wtyczka już nie steruje, jest zgłaszany raz, ze zgłoszeniem naprawy, i nie jest ponawiany), i
+  wtyczka już nie steruje, jest zgłaszany jednym zgłoszeniem naprawy, trwałym do
+  potwierdzenia, i nie jest ponawiany), i
   przetrwa restarty oraz zmiany opcji: zmiana, która by je usunęła, jest odrzucana albo jednostka,
   która tylko oddaje sterowanie, ponawia je dalej, ze zgłoszeniem naprawy. Nieudana konfiguracja
   najpierw wysyła zaległe oddanie sterowania, a jeśli jest ono jeszcze zaległe, gdy konfiguracja się

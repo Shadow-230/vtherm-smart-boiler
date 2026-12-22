@@ -418,7 +418,7 @@ async def test_the_same_in_a_later_save_with_the_notice_already_up_clears_it(
     device_gone(rig, drive)
     await save(rig, with_floor_gone(now_options(rig)))
     assert_told(rig, drive)
-    assert "floor" not in (held_in_store(hass_storage, rig) or {})
+    assert held_for(hass_storage, rig, ENTITY[drive])  # told, held until its notice goes (G2)
     device_back(rig, drive, "33.0")
     assert_told(rig, drive)  # nothing confirmed it: still up
     count = len(writes)

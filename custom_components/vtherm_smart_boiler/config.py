@@ -96,6 +96,7 @@ from .core.limits import (
 from .core.loop import DEFAULT_OFF_SETPOINT
 from .core.lowest_water import WALL_THERMOSTAT_LOW
 from .core.metrics import DEFAULT_SHORT_BURN_S, ModulationScale, condensing_return_for
+from .core.mixing import CIRCUIT_MAXIMUM_BOUNDS_C
 from .core.monitor import MonitorOptions
 from .core.parameters import Estimate, ParameterKey, ParameterSet, Source
 from .core.signals import SIGNAL_PRECEDENCE, Signal
@@ -125,7 +126,7 @@ class ConfigError(ValueError):
 # reason. Freshness limits are stored in seconds, the form's 1 to 1440 minutes.
 CIRCUIT_BOUNDS: Mapping[str, tuple[float, float]] = MappingProxyType(
     {
-        "max_flow": (20.0, 90.0),
+        "max_flow": CIRCUIT_MAXIMUM_BOUNDS_C,  # W42: a stored hold's maximum is judged by it too
         "fixed_temperature": (20.0, 70.0),
         "max_flow_alarm": (20.0, 100.0),
         "max_flow_alarm_min": (1.0, 120.0),

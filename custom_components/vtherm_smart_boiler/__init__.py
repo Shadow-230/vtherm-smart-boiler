@@ -51,9 +51,11 @@ KIND_ISSUE = "thermostat_kind_missing"
 # longer named.
 REMOVED_ISSUE = "entity_removed"
 # W42-D1 (a): a mixing valve the last run still held and the plugin no longer drives — its
-# hand-back failed, or was never made — told once and lastingly, one issue per entity: persistent
-# and fixable (Home Assistant's own confirm flow, which calls nothing of the plugin). It goes on
-# the user's confirmation, or once a circuit drives the entity again; it outlives the entry.
+# hand-back failed, or was never made — told lastingly, one issue per entity: persistent and
+# fixable (Home Assistant's own confirm flow, which calls nothing of the plugin). Its hold stays
+# stored, so each setup tells it again, until the notice goes: on the user's confirmation (the
+# plugin follows Home Assistant's removal of it), or once a circuit drives the entity again. It
+# outlives the entry.
 MIXING_LEFT_ISSUE = "mixing_left"
 # Y1's migration: stored alarm reactions decision 7 no longer offers were removed (a warning).
 # I24.2: a notice of an update — persistent already, told once, kept until the entry goes; neither
@@ -190,8 +192,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: SmartBoilerConfigEntry) 
         await coordinator.heat_now_return.async_load()
         # W42: before any unit is made, whatever the settings are now — the mixing valves the last
         # run still held and no circuit takes back. The boiler's own hand-back, below, waits for
-        # none of it: the state without them is saved after it.
-        told = _tell_left_valves(coordinator, config)
+        # none of it: the state without those no longer left is saved after it.
+        dropped = _tell_left_valves(coordinator, config)
         if config.control.configured:
             raw = control_as_run(entry.options)
             control = ControlUnit(hass, coordinator, config.control, raw=raw)
@@ -206,9 +208,12 @@ async def async_setup_entry(hass: HomeAssistant, entry: SmartBoilerConfigEntry) 
                 await _async_warn_cap_left(coordinator, config)
             await _async_forget_control_session(coordinator)
             _forget_latch_issue(hass, entry)
+        # W42: from here, with the units made and the setup's own notices cleared, a notice the
+        # user confirms takes its hold away.
+        entry.async_on_unload(_follow_confirmed_valves(hass, coordinator))
         for unit in _units(coordinator):
             await unit.async_hand_back_owed(dt_util.utcnow().timestamp())
-        if told:
+        if dropped:
             await _async_save_told_valves(coordinator)
         _report_control_problem(hass, entry, config)
         _report_outdoor_cutoff(hass, entry, config)
@@ -1846,10 +1851,14 @@ def _tell_left_valves(coordinator: SmartBoilerCoordinator, config: EntryConfig) 
     """W42, at each setup: the mixing valves the last run still held, against the circuits control
     drives now — none where control is not in the options, is a relay's, or cannot be used. A hold
     with its circuit stays in the control state for the unit, which hands it back or goes on with
-    it, and its notice goes; every other one is told and leaves the state — one that could not be
-    told is logged and stays in it, told at the next start. An entity control will write to now
-    (its stored wish on; one that cannot be read is off) has its notice cleared and is only
-    logged. Whether the state changed, for the caller to save. Never raises."""
+    it, and its notice goes; every other one is told — the same notice again, its ID naming the
+    entity: one there stays one, one ignored stays ignored, one lost to a crash comes back — and
+    stays in the state until its notice goes (``_follow_confirmed_valves``). An entity control
+    will write to now (its stored wish on; one that cannot be read is off) has its notice cleared;
+    a left hold naming it, or naming the entity of a hold its circuit takes back (only a damaged
+    store has two), is only logged and leaves the state — no notice may name a temperature the
+    unit's own hand-back contradicts. A record that names no entity leaves too. Whether the state
+    changed, for the caller to save. Never raises."""
     from .mixing_drive import split_stored
 
     hass, control = coordinator.hass, config.control
@@ -1869,21 +1878,25 @@ def _tell_left_valves(coordinator: SmartBoilerCoordinator, config: EntryConfig) 
         return False
     for record in kept.values():  # its circuit's drive hands it back, or goes on with it
         _each_valve(_forget_left_valve, hass, record["entity"])
+    # A left hold on an entity that is driven, or that a circuit takes back, is never told.
+    taken = driven | {str(record["entity"]) for record in kept.values()}
     for valve in left:
-        if valve.entity in driven:
+        if valve.entity in taken:
             _each_valve(_log_taken_valve, hass, valve)
-    left = tuple(valve for valve in left if valve.entity not in driven)
-    untold = [v.entity for v in left if not _each_valve(_report_left_valve, hass, v)]
-    if untold:
-        kept |= {
-            key: record
-            for key, record in stored["mixing"].items()
-            if key not in kept and isinstance(record, Mapping) and record.get("entity") in untold
-        }
-    if kept == stored["mixing"]:
+        else:
+            _each_valve(_report_left_valve, hass, valve)
+    raw = stored["mixing"]
+    holds = dict(kept)
+    if isinstance(raw, Mapping):
+        for key, record in raw.items():
+            named = record.get("entity") if isinstance(record, Mapping) else None
+            if str(key) in kept or not isinstance(named, str) or not named or named in taken:
+                continue  # taken back, naming nothing, or its entity driven or taken: not told
+            holds[str(key)] = dict(record)  # told: it stays until its notice goes
+    if holds == raw:
         return False
     state = {name: value for name, value in stored.items() if name != "mixing"}
-    coordinator.stored_control = {**state, "mixing": kept} if kept else state
+    coordinator.stored_control = {**state, "mixing": holds} if holds else state
     return True
 
 
@@ -1902,16 +1915,81 @@ def _each_valve[T](act: Callable[[HomeAssistant, T], None], hass: HomeAssistant,
 
 
 async def _async_save_told_valves(coordinator: SmartBoilerCoordinator) -> None:
-    """The control state without the mixing valves told (``_tell_left_valves``), in both stores
-    at once. Never raises: a save that fails tells again at the next start, as the same issue."""
+    """The control state without the mixing valves whose notice went — cleared by the setup
+    (``_tell_left_valves``) or confirmed by the user (``_follow_confirmed_valves``) —, in both
+    stores at once. Never raises: a save that fails tells again at the next start, as the same
+    issue."""
     try:
         await coordinator.async_save_control_now()
         # The entry store's copy at once too, not with the slow save 15 minutes on.
         await coordinator.async_save_now()
-    except Exception:  # the setup goes on
+    except Exception:  # the setup, or the run, goes on
         logging.getLogger(__name__).exception(
-            "Could not save the control state without the mixing valves told"
+            "Could not save the control state without the mixing valves whose notice went"
         )
+
+
+def _follow_confirmed_valves(
+    hass: HomeAssistant, coordinator: SmartBoilerCoordinator
+) -> Callable[[], None]:
+    """W42, while the entry is loaded: the user confirmed the notice of a mixing valve left held
+    (Home Assistant removed ``mixing_left_<entity>`` of this domain) — every left hold naming
+    that entity leaves the control state, the units' own copies too, and both stores are saved
+    at once. Another domain, another issue, a creation or an update, an ID whose rest is no
+    entity ID change nothing. The remover is returned. The listener never raises."""
+    from homeassistant.core import Event, callback, valid_entity_id
+    from homeassistant.helpers.issue_registry import (
+        EVENT_REPAIRS_ISSUE_REGISTRY_UPDATED,
+        EventIssueRegistryUpdatedData,
+    )
+
+    prefix = f"{MIXING_LEFT_ISSUE}_"
+
+    @callback
+    def confirmed(event: Event[EventIssueRegistryUpdatedData]) -> None:
+        try:
+            data = event.data
+            issue_id = data.get("issue_id")
+            if data.get("action") != "remove" or data.get("domain") != DOMAIN:
+                return
+            if not isinstance(issue_id, str) or not issue_id.startswith(prefix):
+                return
+            entity = issue_id.removeprefix(prefix)
+            if not valid_entity_id(entity) or not _forget_confirmed_valve(coordinator, entity):
+                return
+            coordinator.config_entry.async_create_task(
+                hass, _async_save_told_valves(coordinator), "Smart Boiler confirmed mixing valve"
+            )
+        except Exception:  # the run goes on: the hold stays, told again at the next start
+            logging.getLogger(__name__).exception(
+                "Could not let go of a mixing valve whose notice was confirmed"
+            )
+
+    return hass.bus.async_listen(EVENT_REPAIRS_ISSUE_REGISTRY_UPDATED, confirmed)
+
+
+def _forget_confirmed_valve(coordinator: SmartBoilerCoordinator, entity: str) -> bool:
+    """The left holds naming ``entity`` leave the control state: each running unit's own copy,
+    from which the stores are written — a drive holding the entity now keeps its hold —; with
+    no unit, what the last run left. Whether one did."""
+    units = _units(coordinator)
+    if units:
+        gone = [unit.forget_left_valve(entity) for unit in units]
+        return any(gone)
+    stored = coordinator.stored_control
+    raw = stored.get("mixing")
+    if not isinstance(raw, Mapping):
+        return False
+    holds = {
+        key: record
+        for key, record in raw.items()
+        if not isinstance(record, Mapping) or record.get("entity") != entity
+    }
+    if len(holds) == len(raw):
+        return False
+    state = {name: value for name, value in stored.items() if name != "mixing"}
+    coordinator.stored_control = {**state, "mixing": holds} if holds else state
+    return True
 
 
 def _tell_stored_valves(hass: HomeAssistant, state: Mapping[str, Any]) -> None:

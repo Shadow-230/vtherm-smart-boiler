@@ -117,6 +117,10 @@ READS: dict[tuple[str, str], str] = {
     # I23.5, R4.1: a carry no setup took expires; it checks the entry still exists.
     ("__init__.py", "_expire_carry"): _OWN_ENTRY,
     ("__init__.py", "_follow_once_set_up"): "Home Assistant's component-loaded event",
+    # W42: the user confirmed a left mixing valve's notice, the plugin's own issue.
+    ("__init__.py", "_follow_confirmed_valves"): (
+        "Home Assistant's issue-registry event: the plugin's own mixing_left_ issues only"
+    ),
     ("__init__.py", "_migrate_sidebar_switch"): (
         "the plugin's own retired switch for the Boiler page, by its unique ID: its last state "
         "becomes the setting (minor version 32, 2026-12-05)"

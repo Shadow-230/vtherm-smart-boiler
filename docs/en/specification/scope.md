@@ -101,7 +101,7 @@ stages"), and sends what it reads to the AI provider the user chose.
     override cleared, never held back by a guard, and retried until it is confirmed — except a
     target another controller takes after the hand-back, which counts as handed back, and a
     mixing valve's hand-back that failed while the plugin no longer drives the valve, which is
-    told once and not retried (§7); control
+    told by one notice and not retried (§7); control
     only with a known hand-back and, for setpoint control, a source for the confirmed setpoint;
     on a failed outdoor sensor a safe fallback setpoint, never zero heat, or in the thermostat-like
     mode its values cleared so the boiler's own control carries on; the DHW-enable bit kept as it
@@ -587,9 +587,13 @@ What the plugin can do depends on what the integration can write:
     circuit's two drive fields only the one its drive uses counts. It is not tried again: a
     repair issue for the entity, lasting and fixable, says what to set by hand — the controller's
     temperature before control where it is known, or "close the valve" — and the plugin writes
-    there no more. It goes on the user's confirmation, or when a circuit takes the valve back,
-    also in a later setup. It
-    does not hold up the boiler's own hand-back.
+    there no more. The temperature named is never above the circuit's maximum stored with the
+    hold; where that or the temperature cannot be read, as in a record of an earlier version,
+    the notice says it is not known. The hold stays stored for as long as the notice exists,
+    and each setup tells it again: a notice lost to a crash comes back, an ignored one stays
+    ignored. The hold goes when the user confirms the notice, or when a circuit takes the valve
+    back, also in a later setup. A notice confirmed while the plugin is disabled comes back once
+    at the next setup. It does not hold up the boiler's own hand-back.
   - What the user sees (I28.5): Control state's attribute `mixing_circuits` (each circuit's
     target, mixed water, what its drive last wrote and what the entity shows, the drive's state
     and a safety close's cause), the three alarms, the journal's entries for the target written
@@ -1392,8 +1396,9 @@ the thermostat-like mode's values (later) and a relay:
 - A hand-back write is not a control decision: no guard holds it back — not freshness or the
   write-rate guard — and its value (e.g. `CS=0`) is not bound by the hard limits beyond §5's. A
   pending hand-back is stored, shown and retried every minute until it is confirmed (§5 for a
-  target another controller takes; a mixing valve the plugin no longer drives is told once, with
-  a repair issue, and not retried), and it outlives restarts and option changes: a change that
+  target another controller takes; a mixing valve the plugin no longer drives is told with
+  one repair issue, kept until confirmed, and not retried), and it outlives restarts and
+  option changes: a change that
   would drop it is refused, or a unit that only hands back keeps retrying, with a repair issue. A
   setup that fails sends an owed hand-back first, and reports it by a persistent issue if it is
   still owed when setup gives up. Where a hand-back stops heating — by the options that can be
