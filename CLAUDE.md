@@ -75,7 +75,7 @@ Each topic lives only in its file; do not copy it here.
   user; VT 10.6.5 fetched by Claude, the user's consent of 2026-11-25, `plan-i12-vtherm-api.md` I12.6;
   VT 12.0.0 and SmartPI 1.0.2 fetched by Claude by their release commits, the owner's consent of
   2026-12-07 with the rule "always the newest", below; VT 12.1.1 and SmartPI 1.1.3 likewise, the
-  owner's word of 2026-12-15).
+  owner's word of 2026-12-15; VT 13.0.0 likewise, the owner's word of 2026-12-22).
   Consented 2026-11-18 for the Boiler page (`plan-i10-boiler-page.md`): Node.js (LTS) from
   nodejs.org into `.tools/node/`, checked against its published SHA-256, and the npm packages
   `lit`, `typescript`, `vite`, `vitest` with what they depend on into `frontend/node_modules/`;
@@ -89,7 +89,7 @@ Each topic lives only in its file; do not copy it here.
   Apache-2.0) from its GitHub release into `.tools/vtherm_dashboard/<version>/`, checked against its
   published SHA-256 (`scripts/bootstrap_dashboard.sh`), to render the plugin in it locally and in
   CI; its newest regular release likewise, into a folder of its own, since the owner's word of
-  2026-12-20 ("we test the newest": 0.4.0 then, below). Consented 2026-12-20 for the test
+  2026-12-20 ("we test the newest": 0.4.0 then, 0.5.2 since 2026-12-22, below). Consented 2026-12-20 for the test
   bench's deploy (`plan-w39-deploy-from-github.md`, W39-Q1, the owner's "(a)"): a fresh copy of
   `qas`'s newest state from GitHub into `.tmp/` at each deploy and dry run of
   `scripts/deploy_test.sh`, removed when it ends; nothing of an earlier deploy is used.
@@ -103,7 +103,7 @@ Each topic lives only in its file; do not copy it here.
   and license in `research/diy/INDEX.md` — rather than left by a tool outside the project; read
   for interface facts only (the user's decision, 2026-09-24). The official license text only
   with the user's consent at that step (`docs/en/development/plans/plan-0.2.md` K1). CI on GitHub's servers fetches VT
-  12.1.1 (12.0.0 until 2026-12-15, 10.6.5 until 2026-12-07, 10.5.1 until 2026-11-25, 10.4.0 until
+  13.0.0 (12.1.1 until 2026-12-22, 12.0.0 until 2026-12-15, 10.6.5 until 2026-12-07, 10.5.1 until 2026-11-25, 10.4.0 until
   2026-10-13) for the real-VT tests and SmartPI 1.1.3 (1.0.2 until 2026-12-15, 0.4.0 until
   2026-12-07) only for the test bench's deploy, both by their release commits (`docs/en/development/plans/plan-0.2.2.md`, decision 14; `plan-i12-vtherm-api.md`
   I12.6, I12.9).
@@ -520,12 +520,20 @@ Each topic lives only in its file; do not copy it here.
   properties while keeping `current_temperature` and `target_temperature` for plugins; 12.1.0's
   device-model lookup failed on a foreign climate in VT's start-up, central-mode and
   power-shedding loops, fixed in 12.1.1 (`research/2026-12-15-vt-12.1.1-impact.md`).
+  VT 13.0.0 (released 2026-12-21) needs the same `vtherm_api` 0.14.1 and Home Assistant
+  2026.11.0; its feature managers' hand-over (`external_manager.py`, `vtherm_central_api.py`,
+  `thermostat_prop.py`) is 12.1.1's byte for byte, and its central boiler's delay — the silent
+  cancel, the fresh delay announced anew — is 12.1.1's; it reads the central boiler's power
+  threshold with its fraction (`float()`, where 12.1.1 took `int()`), the device threshold still
+  `int()`, and the plugin reads them so by VT's version; it removes auto-start/stop, heating
+  failure detection and auto-fan from its core and moves its entries to configuration 2.6
+  (`research/2026-12-22-vt-13-impact.md`).
   VT 12.0.0 needs `vtherm_api` 0.14.1 (released 2026-12-02) and Home Assistant 2026.10.4, removed
   the over_climate's "Follow underlying temp change" from its core (a plugin now), and announces
   that the core features already moved to plugins leave the core in early 2027 (auto-start/stop,
   heating failure detection, following the underlyings; not the central boiler). VT 10.4.0's central boiler (`vendor/`,
   `config_schema.py`, `const.py`, `feature_central_boiler_manager.py`): activation delay 0–600 s
-  in steps of 10, default 0 (the same in 12.1.1) — up to 12.0.0 a drop during the wait does not
+  in steps of 10, default 0 (the same in 12.1.1 and 13.0.0) — up to 12.0.0 a drop during the wait does not
   cancel it, and demand is checked again at its end (12.1.0 cancels it, above); repeat interval
   `keep_alive_boiler_delay_sec` 0–3600 s, default 0; its
   commands are free-form actions; its power criterion uses each zone's `mean_cycle_power`
@@ -601,10 +609,14 @@ Each topic lives only in its file; do not copy it here.
   a least height in units of 140 px (`rows: 2` is 256 px, was at least 296 px); a widget without
   rows takes one row, at least 120 px; a card still grows with what it holds, and small cards
   stack beside a taller one. Its notes say no plugin needs to change. It asks for `vtherm_api`
-  0.13.1 or later and edits the settings of VT 10.6.6 to before 13.0. The 0.5 pre-releases edit
-  only VT 13 (VT 10 to 12 are read-only there) and drop the dashboard's own plugins
-  `core_auto_start_stop` and `core_heating_failure`; this plugin anchors on neither
-  (`research/2026-12-20-dashboard-0.4.0-impact.md`).
+  0.13.1 or later and edits the settings of VT 10.6.6 to before 13.0. 0.5.2 (released
+  2026-12-22) works only with VT 13 or later: it edits the settings of VT 13 (`>=13.0,<14.0`,
+  configuration 2.6) and shows those of VT 10 to 12 read-only, its notes telling their users to
+  keep 0.4; it drops the dashboard's own plugins `core_auto_start_stop` and `core_heating_failure`,
+  on neither of which this plugin anchors; its SDK only adds (`PlacementEngine.widgetLineage`),
+  the page's two modules come out of the build the same, and it still asks for `vtherm_api` 0.13.1
+  or later (`research/2026-12-20-dashboard-0.4.0-impact.md`,
+  `research/2026-12-22-dashboard-0.5.2-impact.md`).
 - **Related plugins (no overlap)**: `vtherm_heating_failure_detection` (rooms),
   `vtherm_heating_optimizer` (chooses pellet/AC/electric source), `vtherm_adaptive_tpi`.
   `vtherm_pellet_stove` (MIT) drives a central heat source — a reference. No license, ideas
