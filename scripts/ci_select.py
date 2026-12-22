@@ -524,8 +524,8 @@ def split(part: object) -> str | None:
 def read_record(content: object, part: str) -> tuple[tuple[int, int] | None, str]:
     """A dealt part's record as its ``collected`` and ``kept`` counts, with no reason, where it is
     one JSON object holding exactly ``part`` (this part's ``K/N`` of ``PARTS``), ``collected`` (a
-    whole number, at least 1) and ``kept`` (a whole number from 0 to ``collected``); else None and
-    why. A bool is never a number here."""
+    whole number, at least 1) and ``kept`` (exactly the part's share of ``collected`` as
+    ``tests/parts.py`` deals it); else None and why. A bool is never a number here."""
     if split(part) is None:
         return None, f"part {part!r} is not a dealt part of PARTS and keeps no record"
     data = _json(content)
@@ -547,6 +547,11 @@ def read_record(content: object, part: str) -> tuple[tuple[int, int] | None, str
     kept = _int(data["kept"], 0)
     if kept is None or kept > collected:
         return None, f"the record's kept count {data['kept']!r} is not a number from 0 to collected"
+    # The dealing is fixed (tests/parts.py): part K of N keeps the tests at positions K-1, K-1+N,
+    # K-1+2N, … of the collection, so its share of ``collected`` is never free.
+    share = len(range(int(part) - 1, collected, len(DEALT)))
+    if kept != share:
+        return None, f"part {part} kept {kept} tests, where its share of {collected} is {share}"
     return (collected, kept), ""
 
 
