@@ -28,6 +28,12 @@ are GitHub pre-releases.
 
 ### Fixed
 
+- **Boiler page, bars on a narrow screen**: a very short burn or safety bar near the end of the
+  time shown starts at most 2 px before the lane's right end, so it stays inside the lane and its
+  card. This holds for the day chart's lanes (on the page and in the VTherm Dashboard widget) and
+  for the Burner tab's lane. Before, on a phone-width view, such a bar stuck out about 1 to 2 px
+  past its card for a few minutes at a time. Other bars keep their place and width. Nothing to do
+  after the update.
 - **Outdoor sensor**: a sensor found stuck stays out of the heating curve and the outdoor cut-off
   until its reading moves 0.1 °C, also after a restart; on an OpenTherm Gateway a reading of exactly
   0 is no such move. One found reading too warm stays out while the weather entity gives no
