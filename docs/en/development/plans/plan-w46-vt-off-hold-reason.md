@@ -248,7 +248,7 @@ does now and why — VT no longer asks, the plugin holds — and the length stay
 
 | Key (`entity.sensor.control_state.state_attributes.reasons.state.`) | English | Polish |
 |---|---|---|
-| `vt_off_held` (new) | VT's central boiler stopped asking for heat: heating goes on for the hold of its "off" | Kocioł centralny VT przestał prosić o ciepło: grzanie trwa jeszcze przez czas przytrzymania jego „wyłącz” |
+| `vt_off_held` (new) | VT's central boiler stopped asking for heat: heating goes on for the hold of its "off" | Kocioł centralny VT przestał prosić o ciepło: grzanie trwa jeszcze przez przytrzymanie „wyłącz” z VT |
 
 The code follows `activation_delay_held`; the English begins as `demand` and `no_demand` do, so
 the three read alike. The Polish uses the guide's and the sensor's word for the hold,
@@ -329,11 +329,13 @@ beside them from this plan.
     readings (read by `now_shown(r)`) and whether heat flows (`heat_flows`) — and its verdict is
     a pure `now_verdict(looks: Sequence[NowLook]) -> list[str]`, the problems in words, raising
     `NotRun` where the hold could not be judged:
-    1. A look is judged unless VT's helper's state at it differs from the first look's and the
-       first look of the present run of looks showing that state is less than `SETTLE_S` (15 s)
-       before it: the step that follows the helper's change may not have run yet (a control step
-       comes at once after the change, and every 10 s). Measured by the runner's own looks, not
-       Home Assistant's `last_changed`: the two machines' clocks may differ.
+    1. A look is judged unless it comes less than `SETTLE_S` (15 s) after the first look of the
+       present run of looks showing VT's helper's state, where that run began with a change the
+       looks saw — every change, a return to the first look's state included: the step that
+       follows the helper's change may not have run yet (a control step comes at once after the
+       change, and every 10 s), and a helper back on with `vt_off_held` still shown would fail
+       falsely. The first run, from the first look, counts as settled. Measured by the runner's
+       own looks, not Home Assistant's `last_changed`: the two machines' clocks may differ.
     2. Judged, VT's helper `on`: wrong where the reasons hold `vt_off_held`.
     3. Judged, VT's helper not `on`, Control state `heating`, no `activation_delay_held` (not
        through VT's delay) — a look of the hold: wrong where the reasons lack `vt_off_held` or
@@ -349,7 +351,7 @@ beside them from this plan.
 
     V11 itself: rooms calling, control on; heating on VT's call with the burner burning
     (`heats_and_burns`, `BURN_S`); the hold in force read (`Run.vt_off_hold`) — under 20 s (a
-    learned minimum lower than the looks can see, or 0 s): `NotRun`, said why. Then the first look;
+    hold on its way to none, which moves at most 30 s a day, or none: 0 s): `NotRun`, said why. Then the first look;
     every room satisfied (`rooms(calling=False)`); a look every `LOOK_S` until Control state has
     been `idle` for `SETTLE_S`, or `hold + 420 s + SETTLE_S` pass; each problem of the verdict a
     failed check, none a passed one naming how many looks of the hold were judged. Put back:

@@ -1248,8 +1248,9 @@ async def V11(r: Run):
     calling, the reason ``vt_off_held`` (the drawing's "burning · no room calls"); then idle for
     ``no_demand``, the Heat call off — a look every LOOK_S until idle for SETTLE_S, or the hold in
     force, NOW_AFTER_S and SETTLE_S passed (``now_verdict``). Not run where the hold in force is
-    under NOW_HOLD_LEAST_S (a learned minimum the looks cannot see, or 0 s), or where heat stops
-    flowing before a look of the hold (I26.1). Put back: control off, the rooms as before"""
+    under NOW_HOLD_LEAST_S (a hold on its way to none, which moves at most 30 s a day, or none:
+    0 s), or where heat stops flowing before a look of the hold (I26.1). Put back: control off,
+    the rooms as before"""
     try:
         await rooms(r, calling=True)
         await r.switch(True)
