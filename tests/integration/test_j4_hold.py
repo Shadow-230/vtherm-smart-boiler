@@ -18,7 +18,9 @@ before ignition, and a heating command held on after it lights the burner."""
 from __future__ import annotations
 
 import math
+import re
 from dataclasses import replace
+from datetime import UTC, datetime
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
@@ -53,12 +55,21 @@ class Bench:
       activation delay (``delay_s``), at once without one; off at once below it, or "Stopped".
       Below it during the delay, the delay is cancelled and begins anew once the rooms reach it
       again (VT 12.1.0); ``vt_cancels_delay`` False: it runs on, the helper on at its end where
-      the rooms reach the threshold by then (up to VT 12.0.0).
+      the rooms reach the threshold by then (up to VT 12.0.0). ``dips``: the rooms stop calling
+      — the last valve closes — between these seconds after VT's first announcement, and call
+      again (W47).
     - The plugin's control (``control``): heating on VT's helper; VT's "off" held ``hold`` s and
       VT's wait held through (at most its delay and 30 s) where the last step heated — only while
       heat flows (I26.1, ``needs_flame``), or by time alone as before I26; ``holds_wait`` False: a
       plugin that never holds through VT's wait; ``heats_on_wait``: a plugin that heats as soon
-      as VT waits. It steps every ``tick_s`` and at once on VT's helper. Control state shows
+      as VT waits. W47: the plugin keeps **its own announced wait**, as the real one does
+      (``_vt_delay_end``): set at each of VT's announcements to that moment and VT's delay,
+      cleared once VT's helper is on or 60 s after its end, never at VT's cancel — so it holds its
+      delay and 30 s from the newest announcement, whether VT's wait is still running or not.
+      ``sees_cancel``: the plugin as the bench had it before W47, clearing its wait where VT
+      cancels its own. Control state shows ``activation_at``, the announced end (ISO with its time
+      zone; ``None`` while no wait runs). It steps every ``tick_s`` and at once on VT's helper.
+      Control state shows
       ``shown`` (the hold's attribute; ``MISSING``: none), and the reason ``activation_delay``
       while VT waits and nothing heats; "Gives no heat", ``vt_not_calling`` while the rooms call
       under VT's threshold.
@@ -97,8 +108,12 @@ class Bench:
         count_stuck: bool = False,
         demand_shown: bool = True,
         idle_extra: tuple[str, ...] = (),
+        dips: tuple[tuple[float, float], ...] = (),
+        sees_cancel: bool = False,
     ) -> None:
         self.now = START
+        self.dips = dips
+        self.sees_cancel = sees_cancel
         self.hold_reason = hold_reason
         self.count_stuck = count_stuck
         self.demand_shown = demand_shown
@@ -124,6 +139,11 @@ class Bench:
         self.helper = "on"
         self.wait_until: float | None = None
         self.wait_since: float | None = None
+        # W47: the plugin's own announced wait — VT's latest announcement and its end
+        self.announced: tuple[float, float] | None = None
+        self.announcements: list[float] = []  # every announcement of VT's, as it came
+        self.news = False  # an announcement came: the plugin steps at once (``_request_step``)
+        self.first_announced: float | None = None
         self.off_since: float | None = None
         self.first_off: float | None = None
         self.control = False
@@ -144,8 +164,17 @@ class Bench:
     def _dhw(self) -> bool:
         return self.dhw_until is not None and self.now < self.dhw_until
 
+    def _dipping(self) -> bool:
+        """The last valve closed: no room calls, between a dip's two moments (W47)."""
+        if self.first_announced is None:
+            return False
+        since = self.now - self.first_announced
+        return any(begin <= since < end for begin, end in self.dips)
+
     def calling_zones(self) -> list[str]:
         """The rooms calling now: their setpoint 1 K or more above their temperature."""
+        if self._dipping():
+            return []
         return [
             f"climate.{zone}"
             for zone, setpoint in self.setpoints.items()
@@ -161,14 +190,26 @@ class Bench:
             runs_on = not self.vt_cancels_delay and self.wait_until is not None
             if not runs_on or self.now >= self.wait_until:  # up to 12.0.0: no call at its end
                 self.wait_until, self.wait_since = None, None
+                if self.sees_cancel:  # the plugin of before W47: it saw VT's cancel
+                    self.announced = None
             self.helper = "off"
         elif self.helper == "off":
             if self.delay_s <= 0:
                 self.helper = "on"
             elif self.wait_until is None:
                 self.wait_until, self.wait_since = self.now + self.delay_s, self.now
+                # W47: VT announces its wait; the plugin takes the announcement as it stands
+                self.announced = (self.now, self.now + self.delay_s)
+                self.announcements.append(self.now)
+                self.news = True  # the real plugin steps at once on an announcement
+                if self.first_announced is None:
+                    self.first_announced = self.now
             elif self.now >= self.wait_until:
                 self.helper, self.wait_until, self.wait_since = "on", None, None
+        if self.announced is not None and (
+            self.helper == "on" or self.now > self.announced[1] + 60.0
+        ):  # ``_vt_delay_end``: VT's helper on, or past the end and the slack of 60 s
+            self.announced = None
         if before == "on" and self.helper == "off":
             self.off_since = self.now
             self.first_off = self.now if self.first_off is None else self.first_off
@@ -179,18 +220,18 @@ class Bench:
         heat, reasons = False, ["no_demand", *self.idle_extra]
         if not self.control:
             heat, reasons = False, []
-        elif self.helper == "on" or (self.heats_on_wait and self.wait_since is not None):
+        elif self.helper == "on" or (self.heats_on_wait and self.announced is not None):
             heat, reasons = True, ["demand"]
         elif self.heating and not (self.stopped and not self.stopped_held):
             may = flows or not self.needs_flame or not self.flame_shown
-            waits = self.wait_since is not None and self.holds_wait
-            if may and waits and self.now - self.wait_since < self.delay_s + 30:
+            waits = self.announced is not None and self.holds_wait
+            if may and waits and self.now - self.announced[0] < self.delay_s + 30:
                 heat, reasons = True, ["activation_delay_held"]
                 if not any(kind == "delay_hold" for _t, kind in self.kinds):
                     self.kinds.append((self.now, "delay_hold"))
             elif may and self.off_since is not None and self.now - self.off_since < self.hold:
                 heat, reasons = True, [self.hold_reason]  # W46: ``demand`` before it
-        if self.control and not heat and self.wait_since is not None:
+        if self.control and not heat and self.announced is not None:
             reasons = [*reasons, "activation_delay"]
         if heat != self.heating:
             self.gw.append((self.now, "ch", heat))
@@ -219,7 +260,8 @@ class Bench:
             self.flames_lit.append(self.now)
 
     def settle(self, event: bool = True) -> None:
-        changed = self._vt()
+        changed = self._vt() or self.news
+        self.news = False
         if event or changed or int(self.now - START) % self.tick_s == 0:
             self._plugin()
         self._burner()
@@ -261,6 +303,12 @@ class Bench:
         }
         if self.shown is not MISSING:
             attributes |= {"vt_off_hold_s": self.shown, "vt_off_hold_source": "learned"}
+        # W47: the plugin's announced end of VT's wait, ISO with its time zone; none while no wait
+        attributes["activation_at"] = (
+            None
+            if self.announced is None
+            else datetime.fromtimestamp(self.announced[1], tz=UTC).isoformat()
+        )
         calling = self.calling_zones()
         count = len(calling) if not self.count_stuck else ROOMS
         states: dict[str, Any] = {
@@ -362,7 +410,7 @@ def j4(runner: Any, monkeypatch: pytest.MonkeyPatch) -> Any:
         return True
 
     monkeypatch.setattr(vt_boiler, "set_vt_fields", set_vt_fields)
-    return SimpleNamespace(run=run, vt=vt_boiler, benches=benches)
+    return SimpleNamespace(run=run, vt=vt_boiler, benches=benches, load=runner)
 
 
 def runner_on(j4: Any, bench: Bench) -> Any:
@@ -1045,6 +1093,304 @@ async def test_v10_fails_where_the_plugin_heats_on_vts_wait(j4: Any) -> None:
 def test_v10_is_registered_for_the_gateway(j4: Any) -> None:
     assert j4.run.SCENARIOS["V10"] is j4.vt.V10
     assert j4.run.scenario_roles("V10") == {"gateway"}
+
+
+# --- W47: the bench's plugin keeps its own announced wait, as the real one does ----------------
+
+
+async def _wait_begun(bench: Bench) -> float:
+    """Control on, VT's delay 120 s, VT's threshold raised and put back: VT's wait begun. Returns
+    its announcement's moment."""
+    bench.delay_s = 120.0
+    bench.control = True
+    bench.settle()
+    await bench.call("number", "set_value", entity_id=THRESHOLD, value=9)
+    assert bench.helper == "off"
+    await bench.call("number", "set_value", entity_id=THRESHOLD, value=1.0)
+    assert bench.announcements, "VT announced no wait"
+    return bench.announcements[-1]
+
+
+async def _activation_at(bench: Bench) -> Any:
+    shown = await bench.state("control_state")
+    assert shown is not None
+    return shown["attributes"]["activation_at"]
+
+
+async def test_the_bench_shows_the_announced_end_with_its_time_zone_until_vts_on() -> None:
+    bench = Bench()
+    assert await _activation_at(bench) is None  # no wait yet
+    began = await _wait_begun(bench)
+    shown = await _activation_at(bench)
+    assert isinstance(shown, str)
+    end = datetime.fromisoformat(shown)
+    assert end.tzinfo is not None
+    assert end.timestamp() == began + 120.0
+    bench.tick(119)
+    assert await _activation_at(bench) == shown
+    bench.tick(1)  # VT's helper on at its end
+    assert bench.helper == "on"
+    assert await _activation_at(bench) is None
+
+
+async def test_the_bench_plugin_keeps_its_wait_where_vt_cancels_its_own_and_takes_a_fresh_one() -> (
+    None
+):
+    """VT 12.1: the last valve closes at 111 s, opens again at 140 s. VT cancels without a word
+    and announces anew; the plugin holds its announced end meanwhile and takes the fresh one."""
+    bench = Bench(dips=((111.0, 140.0),))
+    began = await _wait_begun(bench)
+    first = await _activation_at(bench)
+    bench.tick(112)  # VT cancelled at 111 s
+    assert bench.wait_until is None
+    assert bench.announced == (began, began + 120.0)
+    assert await _activation_at(bench) == first
+    bench.tick(29)  # 141 s: VT's fresh delay, announced at 140 s
+    assert bench.announcements == [began, began + 140.0]
+    assert bench.announced == (began + 140.0, began + 260.0)
+    assert datetime.fromisoformat(await _activation_at(bench)).timestamp() == began + 260.0
+    bench.tick(120)  # 261 s: VT's helper on
+    assert bench.helper == "on"
+    assert await _activation_at(bench) is None
+
+
+async def test_the_bench_plugin_clears_its_wait_60_s_after_its_end_where_no_fresh_one_comes() -> (
+    None
+):
+    bench = Bench(dips=((111.0, 10_000.0),))
+    began = await _wait_begun(bench)
+    bench.tick(179)  # 59 s after the end
+    assert bench.announced == (began, began + 120.0)
+    assert await _activation_at(bench) is not None
+    bench.tick(2)  # 61 s after it
+    assert bench.announced is None
+    assert await _activation_at(bench) is None
+    assert bench.helper == "off"
+
+
+async def test_the_bench_plugin_of_before_w47_clears_its_wait_where_vt_cancels() -> None:
+    bench = Bench(dips=((111.0, 140.0),), sees_cancel=True)
+    await _wait_begun(bench)
+    bench.tick(110)
+    assert bench.announced is not None
+    bench.tick(2)  # VT cancelled at 111 s
+    assert bench.announced is None
+    assert await _activation_at(bench) is None
+
+
+async def test_the_bench_plugin_holds_its_delay_and_30_s_from_the_newest_announcement() -> None:
+    """Heating held on through the wait while the burner burns: 150 s from the newest
+    announcement. VT announces at 0 s, cancels at 111 s and announces anew at 140 s, then cancels
+    again at 150 s for good: the plugin holds to the fresh announcement and 150 s, not the first."""
+    bench = Bench(dips=((111.0, 140.0), (150.0, 10_000.0)))
+    bench.control = True
+    bench.settle()
+    bench.tick(60)  # the flame lit
+    assert bench.flame
+    began = await _wait_begun(bench)
+    bench.tick(140)
+    fresh = bench.announcements[1]
+    assert fresh == began + 140.0
+    bench.tick(149)  # 149 s after the fresh announcement, 289 s after the first
+    assert bench.now == fresh + 149.0
+    assert bench.heating
+    assert "activation_delay_held" in bench.reasons
+    bench.tick(1)  # 150 s after the fresh announcement, no newer one: the hold is over
+    assert not bench.heating
+    assert bench.gw[-1][0] == fresh + 150.0
+    assert "activation_delay" in bench.reasons  # the wait is still announced, nothing held
+
+
+@pytest.mark.parametrize("tick_s", [1, 10])
+async def test_the_bench_plugin_steps_at_once_on_an_announcement(tick_s: int) -> None:
+    """``_request_step``: an announcement is seen at once, not at the clock's next step."""
+    bench = Bench(tick_s=tick_s, dips=((111.0, 143.0),))
+    bench.control = True
+    bench.settle()
+    bench.tick(60)
+    began = await _wait_begun(bench)
+    steps: list[float] = []
+    stepped = bench._plugin
+
+    def spy() -> None:
+        steps.append(bench.now)
+        stepped()
+
+    bench._plugin = spy  # type: ignore[method-assign]
+    bench.tick(143)  # START + 203 s: not on a step of a 10-s clock
+    assert bench.announcements == [began, began + 143.0]
+    assert (began + 143.0) in steps  # a step at the announcement's second, whatever the clock's
+    assert bench.heating
+    bench.tick(7)  # 150 s from the first announcement, 7 s from the fresh one
+    assert bench.heating
+    assert "activation_delay_held" in bench.reasons
+
+
+# --- W47: V6 and R19 on VT's fresh delays, with the plugin's own wait (the bench) --------------
+
+
+async def _delay_hold(j4: Any, bench: Bench, sid: str) -> Any:
+    j4.load("paths")  # R19 registers itself when its module is imported
+    r = runner_on(j4, bench)
+    await j4.run.SCENARIOS[sid](r)
+    return r
+
+
+def _ch_off_between(bench: Bench, begin: float, end: float) -> list[float]:
+    return [
+        t for t, kind, value in bench.gw if kind == "ch" and value is False and begin <= t < end
+    ]
+
+
+def _put_back_w47(bench: Bench) -> None:
+    assert bench.delay_s == 0.0  # VT's delay put back
+    assert bench.threshold == 1.0  # and VT's threshold
+    assert not bench.control
+
+
+@pytest.mark.parametrize("sid", ["V6", "R19"])
+@pytest.mark.parametrize(
+    "dips",
+    [
+        ((111.0, 140.0),),  # efc68e8c: the last valve closed 9 s before the end, VT's "on" at 260 s
+        ((111.0, 148.0),),  # a fresh delay announced 28 s after the end: the hold goes on
+        ((111.0, 140.0), (250.0, 258.0)),  # a second fresh delay: "on" at 378 s
+    ],
+    ids=["efc68e8c", "e+28", "two-fresh"],
+)
+async def test_v6_and_r19_pass_where_vt_cancels_its_delay_and_announces_it_anew(
+    j4: Any, sid: str, dips: tuple
+) -> None:
+    """VT 12.1 (the J4 run of efc68e8c): VT cancels, the plugin keeps its announced wait and heats
+    on, VT's fresh delay comes and its "on" past the old window — awaited, judged as before."""
+    bench = Bench(dips=dips)
+    r = await _delay_hold(j4, bench, sid)
+    assert r.ok, r.notes
+    assert len(bench.announcements) == len(dips) + 1
+    first, last = bench.announcements[0], bench.announcements[-1]
+    assert last + 120 - first > 240  # VT's "on" comes past the old window of 240 s
+    assert _ch_off_between(bench, first - 20, last + 120) == []  # heating held to VT's "on"
+    assert any(n.startswith("ok   heating at every look") for n in r.notes), r.notes
+    assert any(n.startswith("ok   the reason activation_delay_held") for n in r.notes), r.notes
+    assert any(n.startswith("ok   Heat call on at every look") for n in r.notes), r.notes
+    _put_back_w47(bench)
+
+
+@pytest.mark.parametrize("sid", ["V6", "R19"])
+async def test_v6_and_r19_pass_where_vts_delay_runs_on_up_to_vt_12_0(j4: Any, sid: str) -> None:
+    """The delay runs through the call's dip (VT up to 12.0.0): no fresh announcement, as today."""
+    bench = Bench(vt_cancels_delay=False, dips=((111.0, 115.0),))
+    r = await _delay_hold(j4, bench, sid)
+    assert r.ok, r.notes
+    assert len(bench.announcements) == 1
+    _put_back_w47(bench)
+
+
+@pytest.mark.parametrize("sid", ["V6", "R19"])
+async def test_v6_and_r19_fail_where_the_fresh_delays_go_past_the_cap(j4: Any, sid: str) -> None:
+    """Fresh delays announced every 114 s: VT's "on" at 805 s, past the cap of 720 s — the failure
+    names the cap and the ends seen, and the wait is not carried on to VT's "on"."""
+    dips = tuple((111.0 + 114.0 * k, 115.0 + 114.0 * k) for k in range(6))
+    bench = Bench(dips=dips)
+    r = await _delay_hold(j4, bench, sid)
+    assert len(bench.announcements) == 7
+    fails = failed(r)
+    assert len(fails) == 1, r.notes
+    assert fails[0].startswith("FAIL VT's 'on' not seen within"), fails
+    seen = re.search(r"not seen within (\d+(?:\.\d+)?) s", fails[0])
+    assert seen is not None, fails
+    assert 720 <= float(seen.group(1)) <= 730, fails
+    assert re.search(r"cap 720(?:\.0)? s", fails[0]), fails
+    tail = fails[0].split("announced to end at", 1)[1]
+    for end in ("+120 s", "+235 s", "+805 s"):  # as the message gives them: from the put-back
+        assert end in tail, fails
+    assert j4.vt.ON_WAIT_MAX_S == 720
+    _put_back_w47(bench)
+
+
+@pytest.mark.parametrize("sid", ["V6", "R19"])
+@pytest.mark.parametrize("dip_end", [149.0, 150.0, 200.0], ids=["e+29", "e+30", "e+80"])
+async def test_v6_and_r19_are_not_run_where_a_fresh_delay_comes_at_the_plugins_bound(
+    j4: Any, sid: str, dip_end: float
+) -> None:
+    """A fresh delay announced 29 s or more after the end of the one before: the plugin's hold may
+    have ended by its rule — NOT RUN, saying why."""
+    bench = Bench(dips=((111.0, dip_end),))
+    with pytest.raises(j4.run.NotRun, match="not judged") as stopped:
+        await _delay_hold(j4, bench, sid)
+    said = re.search(r"announced (\d+) s after the end of the one before", str(stopped.value))
+    assert said is not None, str(stopped.value)
+    assert int(said.group(1)) == int(dip_end - 120.0), str(stopped.value)
+    _put_back_w47(bench)
+
+
+@pytest.mark.parametrize("sid", ["V6", "R19"])
+async def test_v6_and_r19_with_a_0_s_hold_judge_a_late_fresh_delay_as_unheld_not_skip_it(
+    j4: Any, sid: str
+) -> None:
+    """A hold in force of 0 s holds nothing through VT's wait, so a fresh delay announced past the
+    plugin's bound is nothing to skip: no NOT RUN, no note — judged by ``judge_unheld`` (heating
+    off), VT's threshold and delay put back. (The bench sends no relay command, so R19's own check
+    of the relay's "off" is the one failure there.)"""
+    bench = Bench(hold=0.0, dips=((111.0, 200.0),))
+    r = await _delay_hold(j4, bench, sid)  # no NotRun
+    first = bench.announcements[0]
+    assert bench.announcements == [first, first + 200.0]
+    assert any("the hold in force is 0 s" in n for n in r.notes), r.notes
+    assert not any("fresh delay was announced" in n for n in r.notes), r.notes
+    assert any(n.startswith("ok   nothing held through VT's wait") for n in r.notes), r.notes
+    assert any(n.startswith("ok   heating off from 30 s after VT's 'off'") for n in r.notes)
+    if sid == "V6":
+        assert r.ok, r.notes
+    else:
+        assert [f.split(":")[0] for f in failed(r)] == ["FAIL an 'off' to the boiler at VT's 'off'"]
+    _put_back_w47(bench)
+
+
+async def test_the_plugin_stopped_by_its_bound_is_what_the_not_run_stands_for(j4: Any) -> None:
+    """VT's fresh delay 80 s after the earlier end: the bench's plugin, its hold over at 150 s,
+    is not heating when it comes — the case the run does not judge."""
+    bench = Bench(dips=((111.0, 200.0),))
+    with pytest.raises(j4.run.NotRun):
+        await _delay_hold(j4, bench, "V6")
+    first = bench.announcements[0]
+    assert len(_ch_off_between(bench, first + 150, first + 200)) == 1
+    assert bench.announcements == [first, first + 200.0]
+
+
+@pytest.mark.parametrize("sid", ["V6", "R19"])
+async def test_v6_and_r19_judge_a_fresh_delay_28_s_after_the_end_and_fail_a_plugin_that_stops(
+    j4: Any, sid: str
+) -> None:
+    """The edge under the bound is judged, not skipped: the plugin of before W47 (it stops at VT's
+    cancel) fails there, where the flame is not shown, on "heating at every look"."""
+    bench = Bench(dips=((111.0, 148.0),), sees_cancel=True, flame_shown=False)
+    r = await _delay_hold(j4, bench, sid)
+    assert any(f.startswith("FAIL heating at every look") for f in failed(r)), r.notes
+    _put_back_w47(bench)
+
+
+@pytest.mark.parametrize("sid", ["V6", "R19"])
+async def test_v6_and_r19_fail_a_plugin_that_stops_heating_at_vts_cancel(j4: Any, sid: str) -> None:
+    """The bench as before W47 — holding only on VT's own wait, which VT cancels at 111 s: the
+    plugin stops, and the burner goes out while it was not too hot: a failure, not a pass nor NOT
+    RUN."""
+    bench = Bench(dips=((111.0, 140.0),), sees_cancel=True)
+    r = await _delay_hold(j4, bench, sid)
+    assert any(f.startswith("FAIL the burner went out by itself") for f in failed(r)), r.notes
+    assert not r.ok
+    _put_back_w47(bench)
+
+
+@pytest.mark.parametrize("sid", ["V6", "R19"])
+async def test_v6_and_r19_without_a_cancel_or_a_fresh_delay_are_as_before(
+    j4: Any, sid: str
+) -> None:
+    bench = Bench()
+    r = await _delay_hold(j4, bench, sid)
+    assert r.ok, r.notes
+    assert len(bench.announcements) == 1
+    _put_back_w47(bench)
 
 
 # --- E5: "Stopped" told from the hold in force, the burner burning (I26.1, I26.2) -------------

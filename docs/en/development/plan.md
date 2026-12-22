@@ -12,6 +12,7 @@ Status: current.
 | Code | What | State | Waits for | Plan |
 |---|---|---|---|---|
 | W39 | The test Home Assistant deployed, and J4 run, from the code on GitHub, never from a local copy | Built: the deploy takes `qas` from GitHub and checks VT and SmartPI first; J4's runner checks the deployed commit | The owner's word to deploy each test instance again (🔒 W39.9); until then J4 does not run there | [`plan-w39-deploy-from-github.md`](plans/plan-w39-deploy-from-github.md) |
+| W47 | VT's fresh activation delay in J4 (L69), and the guide on how the hold through VT's delay counts; the plugin does not change | Planned and approved; J4's runner, its tests and the documents are being written | The pull request into `qas` | [`plan-w47-delay-hold-call-end.md`](plans/plan-w47-delay-hold-call-end.md) |
 
 ## To do
 

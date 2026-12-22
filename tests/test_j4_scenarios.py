@@ -9,12 +9,14 @@ from __future__ import annotations
 
 import importlib
 import math
+import re
 import shutil
 import subprocess
 import sys
 import time
 import types
 from collections.abc import Iterator
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -756,20 +758,73 @@ class DelayHA:
     turns VT's helper off at once; put back, VT waits its delay of 120 s, then turns it on.
     ``holds``: the plugin holds heating through VT's wait (I23); else, as before I23, it follows
     VT's "off" once it has lasted 2 minutes, and sends its "off" then — the gateway's CH
-    (``since``) and the relay (``calls``)."""
+    (``since``) and the relay (``calls``).
 
-    def __init__(self, holds: bool) -> None:
+    W47, VT 12.1 and later: ``fresh`` — VT cancels its wait and announces a fresh one at each of
+    these seconds after its first announcement (each lasts 120 s; VT's helper goes on at the end
+    of the last). Control state shows ``activation_at``, the plugin's announced end (the newest
+    announcement's, ISO with its time zone) while the plugin counts the wait as running — until
+    VT's helper is on, or 60 s after that end — else ``None``. ``shown`` says how: ``iso``, or
+    what an older or a wrong plugin shows: ``missing`` (no attribute), ``x`` and ``empty`` (text
+    that is no moment), ``naive`` (ISO without a time zone), ``number`` (a bare timestamp).
+    ``hidden_until``: a fresh announcement is shown only that many seconds after the first.
+    ``off_lag``: VT's helper goes off that many seconds after the threshold is raised (60 or
+    more: not at once). ``start``: the clock's start, a fixed one where a test needs exact
+    moments."""
+
+    def __init__(
+        self,
+        holds: bool,
+        *,
+        fresh: tuple[float, ...] = (),
+        shown: str = "iso",
+        hidden_until: float | None = None,
+        off_lag: float = 0.0,
+        start: float | None = None,
+    ) -> None:
         self.holds = holds
-        self.start = time.time()
+        self.fresh = fresh
+        self.shown = shown
+        self.hidden_until = hidden_until
+        self.off_lag = off_lag
+        self.start = time.time() if start is None else start
         self.elapsed = 0.0
         self.off_at: float | None = None
         self.wait_at: float | None = None
         self.asked: list[tuple[str, str, dict[str, Any]]] = []
 
     def _helper_on(self) -> bool:
-        if self.off_at is None:
+        if self.off_at is None or self.elapsed < self.off_at + self.off_lag:
             return True
-        return self.wait_at is not None and self.elapsed >= self.wait_at + 120.0
+        last = max((0.0, *self.fresh))  # VT's wait ends 120 s after its newest announcement
+        return self.wait_at is not None and self.elapsed >= self.wait_at + last + 120.0
+
+    def _announced_end(self) -> float | None:
+        """The end (seconds on the clock) of the wait the plugin counts as running: VT's newest
+        announcement shown, 120 s on; none once VT's helper is on or 60 s past that end."""
+        if self.wait_at is None or self._helper_on():
+            return None
+        since = self.elapsed - self.wait_at
+        shown = [
+            a
+            for a in (0.0, *self.fresh)
+            if a <= since and (a == 0.0 or self.hidden_until is None or since >= self.hidden_until)
+        ]
+        end = max(shown) + 120.0
+        return self.wait_at + end if since < end + 60.0 else None
+
+    def _activation_at(self) -> Any:
+        end = self._announced_end()
+        if end is None:
+            return None
+        moment = datetime.fromtimestamp(self.start + end, tz=UTC)
+        return {
+            "iso": moment.isoformat(),
+            "x": "x",
+            "empty": "",
+            "naive": moment.replace(tzinfo=None).isoformat(),
+            "number": self.start + end,
+        }[self.shown]
 
     def _went_off(self) -> float | None:
         """When the plugin sent "off" (seconds on the clock): never while it holds, nor where
@@ -827,7 +882,10 @@ class DelayHA:
             return {"state": "1.0", "attributes": {}}
         if entity_id == "control_state":
             shown = "heating" if self._heating() else "idle"
-            return {"state": shown, "attributes": {"reasons": self._reasons()}}
+            attributes: dict[str, Any] = {"reasons": self._reasons()}
+            if self.shown != "missing":
+                attributes["activation_at"] = self._activation_at()
+            return {"state": shown, "attributes": attributes}
         if entity_id == "boiler_called":
             return {"state": on[self._heating()], "attributes": {}}
         return None
@@ -945,6 +1003,465 @@ async def test_the_delay_hold_is_not_run_without_vts_entries(j4, sid: str) -> No
     with pytest.raises(run.NotRun, match="central configuration"):
         await run.SCENARIOS[sid](run.Run(ha, {}))
     assert ha.calls == []
+
+
+# --- W47: VT's fresh activation delay in V6 and R19 (J4's note L69; plan-w47) ---------------------
+
+BACK = 1_768_200_000.0  # a put-back of VT's threshold, on the runner's clock
+DELAY = 120.0  # VT's activation delay in V6 and R19 (``DELAY_S``)
+CAP = 720.0  # ``ON_WAIT_MAX_S``: 3 x (DELAY_S + 120)
+NOON = datetime(2026, 12, 22, 10, 0, 0, tzinfo=UTC).timestamp()
+
+
+def test_the_wait_for_vts_on_has_its_numbers(j4) -> None:
+    """W47-D2: the cap is three of today's windows, and the two clocks may differ by a minute."""
+    _run, vt_boiler = j4
+    assert vt_boiler.DELAY_S == DELAY
+    assert vt_boiler.ON_WAIT_MAX_S == CAP == 3 * (vt_boiler.DELAY_S + 120)
+    assert vt_boiler.SKEW_S == 60
+
+
+@pytest.mark.parametrize(
+    ("value", "expected"),
+    [
+        ("2026-12-22T10:00:00+00:00", NOON),
+        ("2026-12-22T10:00:00.250000+00:00", NOON + 0.25),
+        ("2026-12-22T10:00:00Z", NOON),
+        ("2026-12-22T11:00:00+01:00", NOON),  # another time zone: the same instant
+        ("2026-12-22T05:00:00-05:00", NOON),
+    ],
+)
+def test_moment_reads_an_iso_string_with_its_time_zone(j4, value: str, expected: float) -> None:
+    _run, vt_boiler = j4
+    assert vt_boiler.moment(value) == pytest.approx(expected)
+
+
+@pytest.mark.parametrize(
+    "value",
+    [
+        "2026-12-22T10:00:00",  # no time zone
+        "2026-12-22",
+        "2026-12-22T10:00:00+25:00",  # an offset no zone has
+        "x",
+        "",
+        " ",
+        None,
+        0,
+        1766397600.0,  # a bare timestamp is no ISO string
+        float("nan"),
+        True,
+        False,
+        [],
+        ["2026-12-22T10:00:00+00:00"],
+        {},
+        b"2026-12-22T10:00:00+00:00",
+    ],
+    ids=lambda v: repr(v)[:30],
+)
+def test_moment_is_none_for_what_is_no_moment(j4, value: object) -> None:
+    """Negative: a wrong type, no time zone, an unreadable string, a missing value: no moment —
+    never a crash, never a guess."""
+    _run, vt_boiler = j4
+    assert vt_boiler.moment(value) is None
+
+
+def test_moment_reads_the_year_9999_as_a_far_moment_for_the_window_to_refuse(j4) -> None:
+    _run, vt_boiler = j4
+    far = vt_boiler.moment("9999-12-31T23:59:59+00:00")
+    assert isinstance(far, float)
+    assert far > BACK + 10**9
+
+
+def _end_looks(vt_boiler: Any, *ends: object) -> list[Any]:
+    """Looks one second apart showing these ``activation_at`` moments, the first at BACK."""
+    return [
+        vt_boiler.Look(BACK + i, "off", "heating", [], "on", True, activation_at=end)
+        for i, end in enumerate(ends)
+    ]
+
+
+def test_fresh_ends_of_no_looks_or_no_moment_is_empty(j4) -> None:
+    _run, vt_boiler = j4
+    assert vt_boiler.fresh_ends([], BACK) == []
+    assert vt_boiler.fresh_ends(_end_looks(vt_boiler, None, None, None), BACK) == []
+    assert vt_boiler.fresh_ends(_end_looks(vt_boiler, None), BACK) == []
+
+
+@pytest.mark.parametrize("bad", [float("nan"), float("inf"), float("-inf")])
+def test_fresh_ends_drops_a_moment_that_is_no_finite_number(j4, bad: float) -> None:
+    _run, vt_boiler = j4
+    ends = vt_boiler.fresh_ends(_end_looks(vt_boiler, bad, BACK + 120, bad), BACK)
+    assert ends == [BACK + 120]
+
+
+def test_fresh_ends_of_one_end_is_that_end(j4) -> None:
+    _run, vt_boiler = j4
+    assert vt_boiler.fresh_ends(_end_looks(vt_boiler, BACK + 120), BACK) == [BACK + 120]
+
+
+def test_fresh_ends_keeps_the_same_end_once_and_rounds_under_a_second_away(j4) -> None:
+    """The same end shown at every look, and one 0.5 s later (rounding): one wait, one end."""
+    _run, vt_boiler = j4
+    shown = _end_looks(vt_boiler, BACK + 120, BACK + 120, BACK + 120.5, BACK + 120)
+    assert vt_boiler.fresh_ends(shown, BACK) == [BACK + 120]
+
+
+def test_fresh_ends_takes_a_later_end_for_a_fresh_announcement(j4) -> None:
+    _run, vt_boiler = j4
+    shown = _end_looks(vt_boiler, BACK + 120, BACK + 120, BACK + 235, BACK + 235)
+    assert vt_boiler.fresh_ends(shown, BACK) == [BACK + 120, BACK + 235]
+    shown = _end_looks(vt_boiler, BACK + 120, BACK + 122)  # 2 s: a fresh one, not rounding
+    assert vt_boiler.fresh_ends(shown, BACK) == [BACK + 120, BACK + 122]
+
+
+def test_fresh_ends_goes_on_through_a_look_that_shows_no_end(j4) -> None:
+    """The plugin clears its end 60 s after it: the end going ``None`` between two is no end."""
+    _run, vt_boiler = j4
+    shown = _end_looks(vt_boiler, BACK + 120, None, None, BACK + 400, None)
+    assert vt_boiler.fresh_ends(shown, BACK) == [BACK + 120, BACK + 400]
+
+
+def test_fresh_ends_drops_an_end_earlier_than_the_one_kept(j4) -> None:
+    """Home Assistant's clock set back, or a wrong value: an earlier end is no fresh delay, and the
+    next later one is compared with the one kept."""
+    _run, vt_boiler = j4
+    shown = _end_looks(vt_boiler, BACK + 120, BACK + 235, BACK + 150, BACK + 235, BACK + 300)
+    assert vt_boiler.fresh_ends(shown, BACK) == [BACK + 120, BACK + 235, BACK + 300]
+
+
+@pytest.mark.parametrize(
+    "outside",
+    [
+        datetime(2000, 1, 1, tzinfo=UTC).timestamp(),  # far in the past
+        datetime(9999, 12, 31, 23, 59, 59, tzinfo=UTC).timestamp(),  # year 9999
+        BACK - 120 - 60 - 1,  # 1 s before the window: back_at - DELAY_S - SKEW_S
+        BACK + 720 + 120 + 1,  # 1 s after it: back_at + ON_WAIT_MAX_S + DELAY_S
+    ],
+    ids=["year-2000", "year-9999", "before-the-window", "after-the-window"],
+)
+def test_fresh_ends_drops_an_end_outside_the_window_and_it_stretches_nothing(
+    j4, outside: float
+) -> None:
+    _run, vt_boiler = j4
+    alone = vt_boiler.fresh_ends(_end_looks(vt_boiler, outside), BACK)
+    assert alone == []
+    # nor does it hide the plausible ends around it
+    shown = _end_looks(vt_boiler, BACK + 120, outside, BACK + 235)
+    assert vt_boiler.fresh_ends(shown, BACK) == [BACK + 120, BACK + 235]
+    assert vt_boiler.on_deadline(BACK, alone) == BACK + 240
+
+
+@pytest.mark.parametrize(
+    "inside", [BACK - 10, BACK - 179, BACK + 839], ids=["10-before", "-179", "839"]
+)
+def test_fresh_ends_keeps_an_end_inside_the_window(j4, inside: float) -> None:
+    """10 s before the put-back is inside (the clocks' skew); so are the window's inner edges."""
+    _run, vt_boiler = j4
+    assert vt_boiler.fresh_ends(_end_looks(vt_boiler, inside), BACK) == [inside]
+
+
+@pytest.mark.parametrize(
+    ("ends", "deadline"),
+    [
+        ([], BACK + 240),  # no moment seen: today's window
+        ([BACK - 300], BACK + 240),  # an end before the put-back never shortens it
+        ([BACK - 10], BACK + 240),
+        ([BACK + 100], BACK + 240),  # within today's window
+        ([BACK + 120], BACK + 240),  # the first wait's end: today's own
+        ([BACK + 140], BACK + 260),  # 20 s past today's: that end and 120 s
+        ([BACK + 120, BACK + 260], BACK + 380),  # the J4 failure of efc68e8c, now awaited
+        ([BACK + 120, BACK + 235, BACK + 349], BACK + 469),  # the last end counts
+        ([BACK + 700], BACK + 720),  # past the cap
+        ([BACK + 120, BACK + 9_999], BACK + 720),
+        ([BACK + 600], BACK + 720),  # exactly at the cap: its end and 120 s
+        ([BACK + 599], BACK + 719),
+    ],
+)
+def test_on_deadline_is_todays_window_or_the_newest_end_and_120_s_under_the_cap(
+    j4, ends: list[float], deadline: float
+) -> None:
+    _run, vt_boiler = j4
+    assert vt_boiler.on_deadline(BACK, ends) == pytest.approx(deadline)
+
+
+@pytest.mark.parametrize(
+    ("ahead", "late"),
+    [
+        (28, False),  # the hold goes on for certain
+        (29, True),
+        (30, True),
+        (31, True),
+        (120, True),
+        (0, False),
+        (-5, False),  # a fresh end announced before the earlier one's end
+    ],
+)
+def test_late_fresh_is_a_fresh_announcement_29_s_or_more_after_the_earlier_end(
+    j4, ahead: float, late: bool
+) -> None:
+    """W47-D3: with ``e`` the earlier end, an announcement at ``e + 29`` (the end less VT's 120 s)
+    or later may have found the plugin's hold over by its own rule."""
+    _run, vt_boiler = j4
+    e = BACK + 120
+    f = e + ahead + DELAY
+    assert vt_boiler.late_fresh([e, f]) == ((e, f) if late else None)
+
+
+def test_late_fresh_finds_nothing_where_no_fresh_end_came(j4) -> None:
+    _run, vt_boiler = j4
+    assert vt_boiler.late_fresh([]) is None
+    assert vt_boiler.late_fresh([BACK + 120]) is None
+    assert vt_boiler.late_fresh([BACK + 120, BACK + 120]) is None
+    assert vt_boiler.late_fresh([BACK + 235, BACK + 120]) is None  # one before: not a fresh delay
+
+
+def test_late_fresh_names_the_first_pair_that_is_late(j4) -> None:
+    _run, vt_boiler = j4
+    a, b, c, d = BACK + 120, BACK + 250, BACK + 400, BACK + 700
+    assert vt_boiler.late_fresh([a, b, c]) == (b, c)  # only the second pair is late
+    assert vt_boiler.late_fresh([a, b, c, d]) == (b, c)  # two are: the first
+    assert vt_boiler.late_fresh([a, c]) == (a, c)
+
+
+# --- V6 and R19 on VT's fresh delays (the fake's ``fresh``) -------------------------------------
+
+
+def _timed(j4, monkeypatch: pytest.MonkeyPatch, **options: Any) -> tuple[Any, Any]:
+    """The fake on a fixed start whose clock is the runner's too, as ``delay_hold`` reads it."""
+    run, vt_boiler = j4
+    importlib.import_module("paths")
+    ha = DelayHA(True, start=BACK, **options)
+    monkeypatch.setattr(
+        vt_boiler, "time", types.SimpleNamespace(time=lambda: ha.start + ha.elapsed)
+    )
+    return ha, _hold_run(run, ha)
+
+
+def _put_back(ha: DelayHA, vt_fields: list[dict[str, Any]]) -> None:
+    """VT's delay set to 120 s and put back to 0, its threshold raised and put back as it was."""
+    assert [f["central_boiler_activation_delay_sec"] for f in vt_fields] == [120, 0]
+    thresholds = [data["value"] for _d, service, data in ha.asked if service == "set_value"]
+    assert thresholds[:2] == [9, 1.0]
+    assert thresholds[-1] == 1.0
+
+
+def _on_after(r: Any, ha: DelayHA) -> None:
+    """The check that VT's "on" came passed."""
+    assert ha.wait_at is not None
+    assert any(n.startswith("ok   ") and "VT's 'on'" in n for n in r.notes), r.notes
+
+
+@pytest.mark.parametrize("sid", ["V6", "R19"])
+@pytest.mark.parametrize(
+    "fresh",
+    [(140.0,), (100.0, 200.0), (100.0, 200.0, 300.0, 400.0, 480.0), (148.0,)],
+    ids=["efc68e8c-20-s-past", "two-fresh", "up-to-the-cap", "announced-28-s-after-the-end"],
+)
+async def test_the_delay_hold_waits_through_vts_fresh_delays_and_judges_as_today(
+    j4, vt_fields: list[dict[str, Any]], monkeypatch: pytest.MonkeyPatch, sid: str, fresh: tuple
+) -> None:
+    """W47, J4's note L69: VT cancels its wait and announces a fresh one (VT 12.1 and later), so
+    its "on" comes past the old window of 240 s — awaited, and the hold judged as before: heating at
+    every look, the reason ``activation_delay_held``, "Heat call" on, no "off" to the boiler."""
+    run, _vt_boiler = j4
+    ha, r = _timed(j4, monkeypatch, fresh=fresh)
+    await run.SCENARIOS[sid](r)
+    assert r.ok, r.notes
+    assert not _fails(r)
+    _on_after(r, ha)
+    assert ha.elapsed - ha.wait_at >= max(fresh) + 120  # waited to VT's last end
+    assert any(n.startswith("ok   heating at every look") for n in r.notes), r.notes
+    assert any(n.startswith("ok   the reason activation_delay_held") for n in r.notes), r.notes
+    assert any(n.startswith("ok   Heat call on at every look") for n in r.notes), r.notes
+    _put_back(ha, vt_fields)
+
+
+@pytest.mark.parametrize("sid", ["V6", "R19"])
+async def test_the_delay_hold_runs_as_today_where_no_fresh_delay_comes(
+    j4, vt_fields: list[dict[str, Any]], monkeypatch: pytest.MonkeyPatch, sid: str
+) -> None:
+    run, _vt_boiler = j4
+    ha, r = _timed(j4, monkeypatch)
+    await run.SCENARIOS[sid](r)
+    assert r.ok, r.notes
+    _on_after(r, ha)
+    assert ha.elapsed - ha.wait_at < 240 + 60 + 10  # VT's "on" at 120 s: no wait beyond the window
+    _put_back(ha, vt_fields)
+
+
+@pytest.mark.parametrize("sid", ["V6", "R19"])
+async def test_the_delay_hold_fails_where_vts_on_comes_past_the_cap(
+    j4, vt_fields: list[dict[str, Any]], monkeypatch: pytest.MonkeyPatch, sid: str
+) -> None:
+    """W47-D2: a fresh delay every 100 s, the last ending at 820 s: VT's "on" not seen within the
+    cap of 720 s — the failure names the cap and the ends seen, and is not waited out."""
+    run, _vt_boiler = j4
+    fresh = (100.0, 200.0, 300.0, 400.0, 500.0, 600.0, 700.0)
+    ha, r = _timed(j4, monkeypatch, fresh=fresh)
+    await run.SCENARIOS[sid](r)
+    fails = _fails(r)
+    assert len(fails) == 1, r.notes
+    assert fails[0].startswith("FAIL VT's 'on' not seen within"), fails
+    seen = re.search(r"not seen within (\d+(?:\.\d+)?) s", fails[0])
+    assert seen is not None, fails
+    assert CAP <= float(seen.group(1)) <= CAP + 10, fails
+    assert re.search(r"cap 720(?:\.0)? s", fails[0]), fails
+    tail = fails[0].split("announced to end at", 1)[1]
+    for end in ("+120 s", "+220 s", "+820 s"):  # as the message gives them: from the put-back
+        assert end in tail, fails
+    assert not r.ok
+    assert ha.elapsed - ha.wait_at < 820  # not waited out to VT's late "on"
+    assert not ha._helper_on()
+    _put_back(ha, vt_fields)
+
+
+@pytest.mark.parametrize("sid", ["V6", "R19"])
+@pytest.mark.parametrize(
+    ("ahead", "number"), [(149.0, 29), (150.0, 30), (200.0, 80)], ids=["e+29", "e+30", "e+80"]
+)
+async def test_the_delay_hold_is_not_run_where_a_fresh_delay_comes_past_the_plugins_bound(
+    j4,
+    vt_fields: list[dict[str, Any]],
+    monkeypatch: pytest.MonkeyPatch,
+    sid: str,
+    ahead: float,
+    number: int,
+) -> None:
+    """W47-D3: a fresh delay announced 29 s or more after the end of the one before: the plugin's
+    hold (its end and 30 s) may have ended by its rule, so the run is not judged — NOT RUN, saying
+    why, the number of seconds positive; VT's threshold and delay put back."""
+    run, _vt_boiler = j4
+    ha, r = _timed(j4, monkeypatch, fresh=(ahead,))
+    with pytest.raises(run.NotRun, match="not judged") as stopped:
+        await run.SCENARIOS[sid](r)
+    said = re.search(r"announced (\d+) s after the end of the one before", str(stopped.value))
+    assert said, str(stopped.value)
+    assert int(said.group(1)) == number >= 29
+    assert "30 s" in str(stopped.value)  # the bound: the end and 30 s
+    assert not _fails(r), r.notes
+    _put_back(ha, vt_fields)
+
+
+@pytest.mark.parametrize("sid", ["V6", "R19"])
+async def test_a_fresh_delay_28_s_after_the_end_is_judged_not_skipped(
+    j4, vt_fields: list[dict[str, Any]], monkeypatch: pytest.MonkeyPatch, sid: str
+) -> None:
+    """The edge under the bound: at 28 s the hold goes on for certain; a plugin that then stops
+    heating fails (here the fake is the old rule, which holds nothing through VT's wait)."""
+    run, vt_boiler = j4
+    ha = DelayHA(False, start=BACK, fresh=(148.0,))
+    importlib.import_module("paths")
+    monkeypatch.setattr(
+        vt_boiler, "time", types.SimpleNamespace(time=lambda: ha.start + ha.elapsed)
+    )
+    r = _hold_run(run, ha)
+    await run.SCENARIOS[sid](r)  # no NotRun: judged
+    assert any(n.startswith("FAIL heating at every look") for n in _fails(r)), r.notes
+    _put_back(ha, vt_fields)
+
+
+@pytest.mark.parametrize("sid", ["V6", "R19"])
+async def test_a_late_fresh_delay_is_a_note_where_a_check_failed_before(
+    j4, vt_fields: list[dict[str, Any]], monkeypatch: pytest.MonkeyPatch, sid: str
+) -> None:
+    """W47-D3: "VT's helper off at once" failed (VT's helper goes off 70 s late): NOT RUN would hide
+    that failure, so the late fresh delay is a note and the verdict is FAIL."""
+    run, _vt_boiler = j4
+    ha, r = _timed(j4, monkeypatch, fresh=(200.0,), off_lag=70.0)
+    await run.SCENARIOS[sid](r)  # no NotRun raised
+    assert not r.ok
+    fails = _fails(r)
+    assert fails, r.notes
+    assert fails[0].startswith("FAIL VT's helper off at once"), r.notes
+    notes = [n for n in r.notes if "fresh delay was announced" in n]
+    assert len(notes) == 1, r.notes
+    assert not notes[0].startswith("FAIL")
+    assert "not judged" in notes[0]
+    _put_back(ha, vt_fields)
+
+
+@pytest.mark.parametrize("sid", ["V6", "R19"])
+async def test_a_late_fresh_delay_and_vts_on_missed_together_fail_and_the_late_one_is_a_note(
+    j4, vt_fields: list[dict[str, Any]], monkeypatch: pytest.MonkeyPatch, sid: str
+) -> None:
+    """W47-D3: the wait's check fails first (VT's "on" at 820 s, past the cap), so the run is
+    not "ok" and the late fresh delay (the second announced 29 s after the first's end) is a
+    note."""
+    run, _vt_boiler = j4
+    fresh = (149.0, 260.0, 370.0, 480.0, 590.0, 700.0)
+    ha, r = _timed(j4, monkeypatch, fresh=fresh)
+    await run.SCENARIOS[sid](r)  # no NotRun raised
+    assert not r.ok
+    assert any(n.startswith("FAIL VT's 'on' not seen within") for n in r.notes), r.notes
+    notes = [n for n in r.notes if "fresh delay was announced" in n]
+    assert len(notes) == 1, r.notes
+    assert not notes[0].startswith("FAIL")
+    assert "29 s after the end" in notes[0]
+    _put_back(ha, vt_fields)
+
+
+@pytest.mark.parametrize("sid", ["V6", "R19"])
+@pytest.mark.parametrize("shown", ["missing", "x", "empty", "naive", "number"])
+async def test_without_a_readable_moment_the_delay_hold_passes_as_today(
+    j4, vt_fields: list[dict[str, Any]], monkeypatch: pytest.MonkeyPatch, sid: str, shown: str
+) -> None:
+    """Negative: ``activation_at`` missing (an older plugin), text that is no moment, an ISO
+    string with no time zone, a bare number: VT's "on" inside today's window — a pass, as today."""
+    run, _vt_boiler = j4
+    ha, r = _timed(j4, monkeypatch, shown=shown)
+    await run.SCENARIOS[sid](r)
+    assert r.ok, r.notes
+    _on_after(r, ha)
+    _put_back(ha, vt_fields)
+
+
+@pytest.mark.parametrize("sid", ["V6", "R19"])
+@pytest.mark.parametrize("shown", ["missing", "x", "empty", "naive", "number"])
+async def test_without_a_readable_moment_a_later_on_fails_as_today(
+    j4, vt_fields: list[dict[str, Any]], monkeypatch: pytest.MonkeyPatch, sid: str, shown: str
+) -> None:
+    """Negative: no moment, no longer wait — VT's "on" at 260 s fails the window of 240 s."""
+    run, _vt_boiler = j4
+    ha, r = _timed(j4, monkeypatch, shown=shown, fresh=(140.0,))
+    await run.SCENARIOS[sid](r)  # no NotRun: no moment, no late fresh delay
+    fails = _fails(r)
+    assert len(fails) == 1, r.notes
+    assert fails[0].startswith("FAIL VT's 'on' not seen within"), fails
+    seen = re.search(r"not seen within (\d+(?:\.\d+)?) s", fails[0])
+    assert seen is not None, fails
+    assert 240 <= float(seen.group(1)) <= 250, fails
+    _put_back(ha, vt_fields)
+
+
+@pytest.mark.parametrize("sid", ["V6", "R19"])
+async def test_a_fresh_end_first_seen_at_the_look_that_crosses_todays_window_extends_the_wait(
+    j4, vt_fields: list[dict[str, Any]], monkeypatch: pytest.MonkeyPatch, sid: str
+) -> None:
+    """The fresh delay (announced 20 s after the first's end, ending at 260 s) is shown only from
+    240 s — the look that crosses today's window sees it first, and the wait goes on to its end and
+    120 s, where it would have ended at 240 s."""
+    run, _vt_boiler = j4
+    ha, r = _timed(j4, monkeypatch, fresh=(140.0,), hidden_until=240.0)
+    await run.SCENARIOS[sid](r)
+    assert r.ok, r.notes
+    _on_after(r, ha)
+    assert ha.elapsed - ha.wait_at >= 260
+    _put_back(ha, vt_fields)
+
+
+@pytest.mark.parametrize("sid", ["V6", "R19"])
+async def test_vts_on_at_the_look_that_crosses_todays_window_ends_the_wait_there(
+    j4, vt_fields: list[dict[str, Any]], monkeypatch: pytest.MonkeyPatch, sid: str
+) -> None:
+    """VT's "on" at 240 s, at the look that crosses today's window (its fresh end, announced at
+    120 s, is shown from 240 s): the wait ends there with VT's "on" seen — a pass, not a failure
+    of the wait."""
+    run, _vt_boiler = j4
+    ha, r = _timed(j4, monkeypatch, fresh=(120.0,), hidden_until=240.0)
+    await run.SCENARIOS[sid](r)
+    assert r.ok, r.notes
+    _on_after(r, ha)
+    _put_back(ha, vt_fields)
 
 
 # --- L40: L1's long-burn cause against the rooms it names ---------------------------------------

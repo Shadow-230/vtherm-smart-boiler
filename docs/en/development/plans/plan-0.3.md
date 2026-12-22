@@ -98,6 +98,7 @@ the water temperature after them).
   | 3 | W45, "Boiler now" once the rooms stop calling: the page only, so it may be built beside the first two | [`plan-w45-boiler-now-no-call.md`](plan-w45-boiler-now-no-call.md) | W45-D1, settled |
   | 4 | W43, the code's stale comments, and W44, the Polish label of the page's day-to-day comparison: last, as W43's comments stand in files the others change | group G below | W43-D1, settled |
   | 5 | W46, the reason shown while VT's "off" is held, with J4's check of it | [`plan-w46-vt-off-hold-reason.md`](plan-w46-vt-off-hold-reason.md) | W46-D1 to W46-D4, settled |
+  | 6 | W47, J4's V6 and R19 through VT's fresh activation delay, and the guide on how the hold through VT's delay counts: nothing a user installs changes, so it goes into `qas` once finished | [`plan-w47-delay-hold-call-end.md`](plan-w47-delay-hold-call-end.md) | W47-D1 (the owner, 2026-12-22: nothing in the plugin), W47-D2, W47-D3, settled |
 - **0.3 — the boiler's own data** (reads and shows only; aim: every signal the boiler gives shown
   and judged, the plugin's start count agreeing with the boiler's own): W24, W26, W25, W27, W28,
   W29 (group F); proposed: W21's first part (the warning before VT's safety mode), W23 (the demand
@@ -593,6 +594,18 @@ owner's decisions, Opus for the coder and negative tests at its input boundaries
   V9 also check the reason. The board's W42 line is put right in the same pull request. Its step
   plan: [`plan-w46-vt-off-hold-reason.md`](plan-w46-vt-off-hold-reason.md), its decisions W46-D1
   to W46-D4 settled.
+
+### J. J4's notes on `qas` efc68e8c (the owner, 2026-12-22)
+
+- **W47 VT's fresh activation delay in J4, and the hold through it as it is.** V6 failed once: a
+  valve closing inside VT's delay ended VT's call, VT cancelled its delay without a word and
+  waited a fresh one once a valve opened again, past the runner's wait. The plugin heated
+  throughout, as I23 has it. The owner decided that the plugin does not change: the hold is
+  bounded, the gain of ending it sooner small and rare, and the exact fix needs a signal of VT's
+  own (VTherm Fine-Grained Demand's, or an event at VT's cancel), which comes later. J4's V6 and
+  R19 await VT's fresh delays, and the user guide says how the hold counts and how long to set
+  VT's delay. Its step plan: [`plan-w47-delay-hold-call-end.md`](plan-w47-delay-hold-call-end.md),
+  approved by the owner on 2026-12-22.
 
 ## Before 0.3, and beside it
 

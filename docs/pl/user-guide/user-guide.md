@@ -1000,9 +1000,12 @@ przed startem kotła i jego pompy. Wtyczka nie ma własnego opóźnienia.
     przytrzymanie „wyłącz” z VT (`vt_off_held`,
     [4.3](#43-kiedy-grzanie-się-włącza-i-wyłącza)) nigdy nie występują razem: krok jest w jednym
     przytrzymaniu albo w drugim.
-  - Podtrzymanie trwa najwyżej tyle, co opóźnienie VT i 30 sekund, licząc od chwili, gdy VT
-    ogłosił odliczanie (wartość tymczasowa). Jeśli VT do tego czasu nie włączy pomocnika, wtyczka
-    idzie za „wyłącz” z VT.
+  - Podtrzymanie trwa najwyżej tyle, co opóźnienie VT i 30 sekund, licząc od ostatniego ogłoszenia
+    odliczania przez VT (wartość tymczasowa). Każde nowe ogłoszenie zaczyna odliczanie od nowa, więc
+    w sumie podtrzymanie może trwać dłużej niż jedno opóźnienie. Jeśli VT do tego czasu nie włączy
+    pomocnika, wtyczka idzie za „wyłącz” z VT. Wtyczka podtrzymuje nawet wtedy, gdy pokoje w tym
+    czasie przestają wzywać, bo VT nie daje o tym znaku. Dlatego ustaw opóźnienie włączenia w VT
+    tylko tak długie, jak potrzebują zawory, by się otworzyć.
   - Nigdy nie trzyma grzania wbrew trybowi centralnemu VT „Stopped”, usterce kotła, wyłączeniu
     sterowania, oddaniu kotła ani pomocnikowi, który nie jest ani włączony, ani wyłączony. Gdy
     opóźnienie VT wynosi 0 albo nie jest jeszcze znane, nic nie jest podtrzymywane.

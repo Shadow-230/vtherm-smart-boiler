@@ -33,6 +33,12 @@ VT 12.1.0 cancels its activation delay where its central boiler no longer calls,
 fresh one, announced anew, once it calls again (its pull request #2332): V10 brings both about by
 VT's threshold, the plugin not heating, and wants nothing heated on the wait VT gave up.
 
+W47 (L69, J4 on qas efc68e8c; docs/en/development/plans/plan-w47-delay-hold-call-end.md): a valve
+closing inside VT's delay ends VT's call there, and VT then waits a fresh delay once a valve opens
+again. ``delay_hold`` awaits VT's "on" through such fresh delays, by the end the plugin announces
+on Control state (``activation_at``), up to ``ON_WAIT_MAX_S``; a fresh delay announced at or past
+the plugin's bound of the one before is not judged. The plugin does not change.
+
 Usage: HA_INSTANCE=1 scripts/env.sh python devenv/j4/vt_boiler.py ID...
 """
 
@@ -40,11 +46,12 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import datetime as dt
 import math
 import sys
 import time
 from collections.abc import Callable, Mapping, Sequence
-from itertools import groupby
+from itertools import groupby, pairwise
 from typing import Any, NamedTuple
 
 sys.path.insert(0, __file__.rsplit("/", 1)[0])
@@ -99,6 +106,25 @@ HOLD_END_S = 30.0
 # flow under the setpoint plus SELF_STOP_K at the last look that saw it burning went out because
 # heating ended: the hold ended while heat still flowed.
 SELF_STOP_K = 4.0
+# W47-D2: VT 12.1 and later cancel their delay without a word where the call ends, and wait a fresh
+# one, announced anew, once it is back. ``delay_hold`` awaits VT's "on" ON_WAIT_S past the newest
+# end the plugin shows (``activation_at``), never sooner than today's window (VT's delay and
+# ON_WAIT_S) and never later than ON_WAIT_MAX_S after VT's threshold is put back: a fresh delay
+# starts only once a valve opens again, at most once per room in VT's 5-minute cycle (assumed),
+# so the cap leaves room for two fresh delays beyond the first (efc68e8c had one) and keeps the
+# scenario's time bounded. An end outside the window around the put-back, SKEW_S wide for the two
+# clocks, is no delay of this run (year 9999, a clock jump); a later end by FRESH_S or less is the
+# same end (rounding).
+ON_WAIT_S = 120.0
+ON_WAIT_MAX_S = 3 * (DELAY_S + ON_WAIT_S)
+SKEW_S = 60.0
+FRESH_S = 1.0
+# W47-D3: the plugin holds through VT's wait VT's delay and 30 s from its newest announcement,
+# looked at each control step (10 s) and at once on an announcement: a fresh delay announced before
+# the end of the one before and 30 s finds the hold going on for certain; from then on it may have
+# ended by its rule, where heating off is right. Announced FRESH_LATE_S or more after that end
+# (30 s less 1 s for the moments' timing), it is not judged.
+FRESH_LATE_S = 29.0
 FLOW = "sensor.boiler_sim_flow"
 WORKING_SETPOINT = "sensor.boiler_sim_ch_setpoint"  # the setpoint the boiler works to
 ON_COMMAND = "central_boiler_activation_service"
@@ -300,6 +326,9 @@ class Look(NamedTuple):
     flows: bool | None  # heat flowing (``run.heat_flows``): None where the flame is not shown
     flow: float | None = None  # the boiler's flow temperature
     setpoint: float | None = None  # the setpoint the boiler works to
+    # W47: the end of VT's delay the plugin announces (Control state's ``activation_at``), as a
+    # moment; only ``delay_look`` reads it
+    activation_at: float | None = None
 
 
 def counted(values: list[object]) -> str:
@@ -317,7 +346,18 @@ def _number(state: object) -> float | None:
 
 
 async def look(r: Run) -> Look:
+    return await _look(r, await r.st("control_state"))
+
+
+async def delay_look(r: Run) -> Look:
+    """``look`` with the end of VT's delay the plugin announces (W47), from the same read of
+    Control state."""
     shown = await r.st("control_state")
+    seen = await _look(r, shown)
+    return seen._replace(activation_at=moment(shown["attributes"].get("activation_at")))
+
+
+async def _look(r: Run, shown: Mapping[str, Any]) -> Look:
     return Look(
         time.time(),
         (await r.ha.state(VT_HELPER) or {}).get("state"),
@@ -328,6 +368,78 @@ async def look(r: Run) -> Look:
         _number(await r.s(FLOW)),
         _number(await r.s(WORKING_SETPOINT)),
     )
+
+
+def moment(value: object) -> float | None:
+    """A moment Control state shows (W47): a string ``datetime.fromisoformat`` reads with its time
+    zone — its timestamp; anything else — a string it cannot read, one without a time zone,
+    ``None``, a number, a truth value — no moment."""
+    if not isinstance(value, str):
+        return None
+    try:
+        at = dt.datetime.fromisoformat(value)
+        if at.utcoffset() is None:
+            return None
+        t = at.timestamp()
+    except ValueError, OverflowError:
+        return None
+    return t if math.isfinite(t) else None
+
+
+def fresh_ends(looks: Sequence[Look], back_at: float) -> list[float]:
+    """The ends of VT's delay the looks saw (W47), in order: each kept where it lies from
+    ``back_at`` (VT's threshold put back) less VT's delay and ``SKEW_S`` to ``back_at`` and
+    ``ON_WAIT_MAX_S`` and VT's delay, and only where it is later than the one kept before by more
+    than ``FRESH_S``. The first is VT's wait after the put-back, every later one a fresh
+    announcement; an earlier one (a clock set back) is dropped."""
+    low, high = back_at - DELAY_S - SKEW_S, back_at + ON_WAIT_MAX_S + DELAY_S
+    ends: list[float] = []
+    for seen in looks:
+        at = seen.activation_at
+        if at is not None and low <= at <= high and (not ends or at > ends[-1] + FRESH_S):
+            ends.append(at)
+    return ends
+
+
+def on_deadline(back_at: float, ends: Sequence[float]) -> float:
+    """Until when VT's "on" is awaited (W47-D2): the later of today's window — VT's delay and
+    ``ON_WAIT_S`` from ``back_at`` — and the last end seen and ``ON_WAIT_S``, at most
+    ``ON_WAIT_MAX_S`` from ``back_at``. With no end seen, today's window."""
+    today = back_at + DELAY_S + ON_WAIT_S
+    if not ends:
+        return today
+    return min(max(today, ends[-1] + ON_WAIT_S), back_at + ON_WAIT_MAX_S)
+
+
+def late_fresh(ends: Sequence[float]) -> tuple[float, float] | None:
+    """The first two ends one after the other where the later one was announced (its end less
+    VT's delay) ``FRESH_LATE_S`` or more after the earlier one (W47-D3): there the plugin's hold
+    may have ended by its rule. ``None`` where no pair is."""
+    for end, fresh in pairwise(ends):
+        if fresh - DELAY_S - end >= FRESH_LATE_S - 1e-6:
+            return end, fresh
+    return None
+
+
+async def vts_on_through_fresh_delays(
+    r: Run, looks: list[Look], back_at: float
+) -> tuple[bool, float]:
+    """W47: VT's "on" awaited from ``back_at``, when VT's threshold is put back, through its fresh
+    delays — at each turn a look (``delay_look``), VT's helper on ends the wait, else the deadline
+    (``on_deadline``) is worked out again with that look, and a clock past it ends the wait, else
+    one more ``LOOK_S``. A fresh end first seen at the look that crosses today's window so still
+    extends it. Whether VT's "on" came, and the seconds since ``back_at``. The clock is the
+    runner's, and never behind the waits the loop made."""
+    waited = 0.0
+    while True:
+        looks.append(await delay_look(r))
+        now = max(time.time(), back_at + waited)
+        if looks[-1].helper == "on":
+            return True, now - back_at
+        if now >= on_deadline(back_at, fresh_ends(looks, back_at)):
+            return False, now - back_at
+        await r.ha.wait(LOOK_S)
+        waited += LOOK_S
 
 
 async def heats_and_burns(r: Run) -> bool:
@@ -474,7 +586,11 @@ async def delay_hold(r: Run, sent_off: Callable[[float], list[object]]) -> None:
     (``sent_off``: the path's "off" commands since a moment) until VT's "on"; the journal has the
     hold and no heat call off. Where heat stops flowing first, the holds end there (I26.1,
     ``judge_held``); where the hold in force is 0 s, VT's "off" applies at once and nothing is held
-    (I26.2, ``judge_unheld``). Put back: VT's threshold as it was, its delay 0."""
+    (I26.2, ``judge_unheld``). VT's "on" is awaited through VT's fresh delays (VT 12.1 and later:
+    a valve closing inside the delay ends VT's call, and VT waits anew once one opens), up to
+    ``ON_WAIT_MAX_S`` after its threshold is put back (W47-D2); a fresh delay announced at or past
+    the plugin's bound of the one before, under a hold above 0 s, is not judged while nothing has
+    failed, and a note otherwise (W47-D3). Put back: VT's threshold as it was, its delay 0."""
     central, _zones = await vt_entries(r)
     threshold = await vt_threshold(r)
     before = (await r.ha.state(threshold) or {}).get("state")
@@ -505,10 +621,6 @@ async def delay_hold(r: Run, sent_off: Callable[[float], list[object]]) -> None:
             looks.append(await look(r))
             return looks[-1].helper == "off"
 
-        async def vt_on() -> bool:
-            looks.append(await look(r))
-            return looks[-1].helper == "on"
-
         t = time.time()
         await r.ha.call("number", "set_value", entity_id=threshold, value=ABOVE_ANY_COUNT)
         off = await r.ha.until(helper_off, 60, 2)
@@ -520,8 +632,29 @@ async def delay_hold(r: Run, sent_off: Callable[[float], list[object]]) -> None:
             await r.ha.wait(step)
             waited += step
         await r.ha.call("number", "set_value", entity_id=threshold, value=float(before or 1))
-        back = await r.ha.until(vt_on, DELAY_S + 120, LOOK_S)
-        r.check(back is not None, f"VT's 'on' after its delay ({back and round(back)} s)")
+        back_at = time.time()
+        on, after = await vts_on_through_fresh_delays(r, looks, back_at)
+        ends = fresh_ends(looks, back_at)
+        seen_ends = ", ".join(f"{end - back_at:+.0f} s" for end in ends) or "none shown"
+        r.check(
+            on,
+            f"VT's 'on' after its delay ({round(after)} s after its threshold put back; its delay "
+            f"announced to end at: {seen_ends})"
+            if on
+            else f"VT's 'on' not seen within {round(after)} s of its threshold put back (cap "
+            f"{ON_WAIT_MAX_S:g} s); VT's delay announced to end at: {seen_ends}",
+        )
+        late = late_fresh(ends) if hold > 0 else None  # nothing held: heating off is judged
+        if late is not None:
+            end, fresh = late
+            why = (
+                f"VT's fresh delay was announced {fresh - DELAY_S - end:.0f} s after the end of "
+                f"the one before, at or past the plugin's bound (its end and 30 s): the hold may "
+                f"have ended by its rule; not judged"
+            )
+            if r.ok:
+                raise NotRun(why)
+            r.note(why)
         if hold > 0:
             judge_held(r, looks, sent_off, t, await r.journal(t))
         else:
@@ -539,8 +672,9 @@ async def V6(r: Run):
     """VT's activation delay while the plugin heats (I23): VT's "off" at a cycle's boundary, then
     its wait of 120 s once the rooms call again — with the burner burning, heating held through
     both, no CH off between, the reason ``activation_delay_held``, "Heat call" on, the journal's
-    hold; where the flame goes out first, held until then and off after (I26.1); then VT's "on".
-    Put back: VT's threshold as it was, its delay 0"""
+    hold; where the flame goes out first, held until then and off after (I26.1); then VT's "on",
+    awaited through VT's fresh delays up to the cap (W47). Put back: VT's threshold as it was, its
+    delay 0"""
     await delay_hold(r, lambda t: [c for c in r.cmds(t, "ch") if c[1] is False])
 
 
