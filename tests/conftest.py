@@ -17,7 +17,7 @@ from typing import Any
 import pytest
 
 import custom_components
-from tests.parts import parse_part, split_part
+from tests.parts import parse_part, part_record, record_path, split_part, write_record
 
 assert getattr(custom_components, "__file__", None) is None, (
     "custom_components must stay a namespace package (no __init__.py) so vendor/ can join it"
@@ -25,6 +25,11 @@ assert getattr(custom_components, "__file__", None) is None, (
 
 
 _CORE_TESTS = Path(__file__).resolve().parent / "core"
+# The pytest-xdist worker that writes a part's record (W52): pytest-xdist 3.8.0 names its workers
+# gw0, gw1, … (execnet's gateway ids) and hands each its id as ``config.workerinput["workerid"]``
+# (also exported as PYTEST_XDIST_WORKER, which a process the tests start would inherit). The
+# controller collects nothing; without pytest-xdist the only process collects and writes.
+_RECORD_WRITER = "gw0"
 
 
 def pytest_addoption(parser: pytest.Parser) -> None:
@@ -33,14 +38,51 @@ def pytest_addoption(parser: pytest.Parser) -> None:
         metavar="K/N",
         help="run only part K of N: every N-th test from the K-th (CI's parts, tests/parts.py)",
     )
+    parser.addoption(
+        "--part-record",
+        metavar="FILE",
+        help="with --part: write the part's K/N, the tests collected and the tests kept to FILE "
+        "(JSON, written whole or not at all; the folder must exist)",
+    )
 
 
-def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item]) -> None:
-    """``--part K/N``: this run keeps its part of the collection; the others are deselected."""
+def _writes_the_record(config: pytest.Config) -> bool:
+    """One process writes the record: worker gw0 under pytest-xdist, else the only process."""
+    worker = getattr(config, "workerinput", None)
+    if worker is None:
+        return True
+    return bool(worker.get("workerid") == _RECORD_WRITER)
+
+
+def pytest_configure(config: pytest.Config) -> None:
+    """A wrong ``--part`` or a record that cannot be written stops the run before any test; the
+    controller (or the only process) removes an earlier run's record, so that a run that ends
+    before writing its own never leaves one behind for the gathering."""
     spec = config.getoption("--part")
     if spec is None:
         return
-    kept, left = split_part(items, *parse_part(spec))
+    parse_part(spec)
+    raw = config.getoption("--part-record")
+    if raw is None:
+        return
+    path = record_path(raw)
+    if getattr(config, "workerinput", None) is None:
+        with contextlib.suppress(FileNotFoundError):
+            path.unlink()
+
+
+def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item]) -> None:
+    """``--part K/N``: this run keeps its part of the collection; the others are deselected.
+    With ``--part-record`` one process writes what the part collected and kept."""
+    spec = config.getoption("--part")
+    if spec is None:
+        return
+    index, count = parse_part(spec)
+    collected = len(items)
+    kept, left = split_part(items, index, count)
+    raw = config.getoption("--part-record")
+    if raw is not None and _writes_the_record(config):
+        write_record(record_path(raw), part_record(index, count, collected, len(kept)))
     if left:
         config.hook.pytest_deselected(items=left)
     items[:] = kept

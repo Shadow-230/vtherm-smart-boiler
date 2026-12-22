@@ -79,7 +79,12 @@ OTHER_TREE = "fedcba9876543210fedcba9876543210fedcba98"
 COMMIT = "89abcdef0123456789abcdef0123456789abcdef"
 WORKFLOW = ".github/workflows/tests.yml"
 GROUP_NAMES = ("ha", "ha-minimum")
-PART_NAMES = ("core", "1", "2", "3", "4")
+# W52-Q1 (a): the core tests and six parts of the others (plan-w52-six-parts.md).
+PART_NAMES = ("core", "1", "2", "3", "4", "5", "6")
+DEALT = PART_NAMES[1:]  # the parts dealt by `--part K/N`, each with its record
+LAST = PART_NAMES[-1]
+BEYOND = str(len(DEALT) + 1)  # a part the count does not hold
+COLLECTED = 61  # the tests every part collected before they were dealt (invented)
 LISTS = {
     "ha": ["alpha==1.0", "beta==2.0.1", "gamma-delta==3.1+cpu"],
     "ha-minimum": ["alpha==0.9", "beta==2.0.1", "epsilon==5"],
@@ -269,11 +274,46 @@ def confirmed_files(group: str, **kw: Any) -> dict[str, str | None]:
     return {f"confirmed.{group}-{part}": confirmed_text(group, part, **kw) for part in PART_NAMES}
 
 
+def kept_of(index: int, count: int, collected: int = COLLECTED) -> int:
+    """How many of `collected` tests part `index` of `count` keeps: every count-th from the
+    index-th (written here from the plan, not from `tests/parts.py`)."""
+    return len(range(index - 1, collected, count))
+
+
+def record_text(
+    part: str,
+    *,
+    spec: Any = None,
+    collected: Any = COLLECTED,
+    kept: Any = MISSING,
+    **over: Any,
+) -> str:
+    """A part's record as the tests step leaves it: `{"part": "K/N", "collected", "kept"}`, N the
+    number of parts beside the core, kept that part's share of the collected tests."""
+    count = len(DEALT)
+    body: dict[str, Any] = {
+        "part": f"{part}/{count}" if spec is None else spec,
+        "collected": collected,
+        "kept": kept_of(int(part), count) if kept is MISSING else kept,
+    }
+    body.update(over)
+    return json.dumps(body)
+
+
+def record_name(group: str, part: str) -> str:
+    return f"record.{group}-{part}.json"
+
+
+def record_files(group: str, parts: Iterable[str] = DEALT) -> dict[str, str | None]:
+    return {record_name(group, part): record_text(part) for part in parts}
+
+
 def coverage_files(group: str) -> dict[str, str | None]:
     files: dict[str, str | None] = {}
     for part in PART_NAMES:
         files[f"coverage.{group}-{part}"] = "binary coverage data"
         files[f"installed.{group}-{part}.txt"] = installed_text(group, part, LISTS[group])
+    files.update(record_files(group))
     return files
 
 
@@ -293,9 +333,11 @@ def one_true(which: str) -> dict[str, str]:
 
 
 def test_constants(ci: Any) -> None:
-    """The contract's constants: the groups, the parts, the workflow's path, the 7 days."""
+    """The contract's constants: the groups, the parts (W52-Q1: the core and six), the
+    workflow's path, the 7 days."""
     assert tuple(ci.GROUPS) == GROUP_NAMES
     assert tuple(ci.PARTS) == PART_NAMES
+    assert PART_NAMES == ("core", *(str(k) for k in range(1, 7)))
     assert ci.WORKFLOW_PATH == WORKFLOW
     assert ci.MAX_AGE == dt.timedelta(days=7)
 
@@ -1322,15 +1364,16 @@ def confirmed_ok(
     return ci.confirmed_ok(group, marker_ok, run, digest, files)
 
 
-def test_confirmed_ok_where_the_five_files_name_the_marker(ci: Any) -> None:
-    """Positive: marker_ok and five good files naming the accepted run and digest → true."""
+def test_confirmed_ok_where_every_parts_file_names_the_marker(ci: Any) -> None:
+    """Positive: marker_ok and every part's good file naming the accepted run and digest → true."""
+    assert len(confirmed_files("ha")) == len(PART_NAMES)
     assert confirmed_ok(ci, confirmed_files("ha")) is True
     got = ci.confirmed_ok("ha-minimum", True, RUN_ID, D2, confirmed_files("ha-minimum"))
     assert got is True
 
 
 def test_confirmed_ok_without_marker_ok(ci: Any) -> None:
-    """Negative: five good files do not confirm where no marker was accepted."""
+    """Negative: every part's good file does not confirm where no marker was accepted."""
     assert confirmed_ok(ci, confirmed_files("ha"), marker_ok=False) is False
 
 
@@ -1362,7 +1405,12 @@ def put_file(name: str, value: Any) -> Callable[[dict[str, Any]], None]:
 
 
 BAD_CONFIRMED = [
-    pytest.param(lambda f: f.pop("confirmed.ha-3"), id="four-files"),
+    pytest.param(lambda f: f.pop("confirmed.ha-3"), id="one-file-fewer"),
+    pytest.param(lambda f: f.pop(f"confirmed.ha-{LAST}"), id="the-last-part-missing"),
+    pytest.param(
+        lambda f: [f.pop(f"confirmed.ha-{part}") for part in PART_NAMES[5:]],
+        id="a-four-part-runs-files-only",
+    ),
     pytest.param(lambda f: f.clear(), id="no-files"),
     pytest.param(put_file("confirmed.ha-2", None), id="file-unreadable"),
     pytest.param(put_file("confirmed.ha-2", ""), id="file-empty"),
@@ -1386,14 +1434,20 @@ BAD_CONFIRMED = [
         lambda f: f.update({"confirmed.ha-2": json.dumps({"group": "ha", "part": "2"})}),
         id="file-without-run-and-digest",
     ),
-    pytest.param(put_file("confirmed.ha-5", confirmed_text("ha", "5")), id="sixth-file"),
+    pytest.param(edit_file(LAST, marker_run=RUN_ID + 1), id="the-last-part-another-run"),
+    pytest.param(edit_file(LAST, digest=D2), id="the-last-part-another-digest"),
+    pytest.param(
+        put_file(f"confirmed.ha-{BEYOND}", confirmed_text("ha", BEYOND)),
+        id="a-file-beyond-the-count",
+    ),
     pytest.param(
         lambda f: (
-            f.pop("confirmed.ha-4"),
-            f.update({"confirmed.ha-5": confirmed_text("ha", "5")}),
+            f.pop(f"confirmed.ha-{LAST}"),
+            f.update({f"confirmed.ha-{BEYOND}": confirmed_text("ha", BEYOND)}),
         ),
         id="a-part-that-does-not-exist",
     ),
+    pytest.param(put_file(record_name("ha", "2"), record_text("2")), id="a-record-beside"),
     pytest.param(
         lambda f: f.update({"confirmed.ha-minimum-core": confirmed_text("ha-minimum", "core")}),
         id="another-versions-file-beside",
@@ -1407,8 +1461,9 @@ BAD_CONFIRMED = [
 
 @pytest.mark.parametrize("mutate", BAD_CONFIRMED)
 def test_confirmed_ok_refuses_a_bad_file_set(ci: Any, mutate: Callable[..., Any]) -> None:
-    """Negative: four files, an empty or unreadable one, another run or digest, a mix-up of
-    version or part, or an extra file → false, so the per-version job fails rather than passes."""
+    """Negative: a file fewer (a four-part run's files among them), an empty or unreadable one,
+    another run or digest, a mix-up of version or part, a part beyond the count, or an extra file
+    (a record too) → false, so the per-version job fails rather than passes."""
     files = confirmed_files("ha")
     mutate(files)
     assert confirmed_ok(ci, files) is False
@@ -1421,7 +1476,7 @@ def test_confirmed_ok_with_an_unknown_group(ci: Any, group: Any) -> None:
 
 
 def test_confirmed_ok_files_of_the_other_version(ci: Any) -> None:
-    """Negative: the other version's five good files do not confirm this version."""
+    """Negative: the other version's good files do not confirm this version."""
     assert confirmed_ok(ci, confirmed_files("ha-minimum")) is False
     assert confirmed_ok(ci, confirmed_files("ha-minimum"), digest=D2) is False
 
@@ -1528,12 +1583,15 @@ def gather(
 
 
 def part_files(group: str, kinds: Mapping[str, str]) -> dict[str, str | None]:
-    """kinds: part → tested, confirmed, both or none."""
+    """kinds: part → tested, confirmed, both or none; a part dealt by `--part` that tested has
+    its record beside its coverage, as the tests step leaves it."""
     files: dict[str, str | None] = {}
     for part, kind in kinds.items():
         if kind in ("tested", "both"):
             files[f"coverage.{group}-{part}"] = "binary coverage data"
             files[f"installed.{group}-{part}.txt"] = installed_text(group, part, LISTS[group])
+            if part != "core":
+                files[record_name(group, part)] = record_text(part)
         if kind in ("confirmed", "both"):
             files[f"confirmed.{group}-{part}"] = confirmed_text(group, part)
     return files
@@ -1541,10 +1599,19 @@ def part_files(group: str, kinds: Mapping[str, str]) -> dict[str, str | None]:
 
 @pytest.mark.parametrize("marker_ok", [False, True])
 def test_gather_all_tested(ci: Any, marker_ok: bool) -> None:
-    """Positive: five coverage files and no confirmed one → tested (the floors follow)."""
+    """Positive: every part's coverage file with its record and no confirmed one → tested (the
+    floors follow)."""
     case, message = gather(ci, coverage_files("ha"), marker_ok=marker_ok)
     assert case == "tested"
     assert isinstance(message, str)
+
+
+def test_the_good_records_add_up_to_the_collected_tests() -> None:
+    """The invented records hold what a good run leaves: N the count, kept adding up."""
+    records = [json.loads(str(text)) for text in record_files("ha").values()]
+    assert [r["part"] for r in records] == [f"{k}/6" for k in DEALT]
+    assert sum(r["kept"] for r in records) == COLLECTED
+    assert {r["collected"] for r in records} == {COLLECTED}
 
 
 def test_gather_all_tested_for_the_oldest_version(ci: Any) -> None:
@@ -1554,7 +1621,8 @@ def test_gather_all_tested_for_the_oldest_version(ci: Any) -> None:
 
 
 def test_gather_all_confirmed(ci: Any) -> None:
-    """Positive: five confirmed files naming the accepted run and digest, marker_ok → confirmed."""
+    """Positive: every part's confirmed file naming the accepted run and digest, marker_ok →
+    confirmed (a confirmed part has no record)."""
     assert gather(ci, confirmed_files("ha"))[0] == "confirmed"
     case, _ = gather(ci, confirmed_files("ha-minimum"), group="ha-minimum", digest=D2)
     assert case == "confirmed"
@@ -1567,7 +1635,7 @@ def test_gather_fails_where_a_result_is_not_success(
     ci: Any, job: str, value: Any, kind: str
 ) -> None:
     """Negative: artifacts outlive an attempt, so files alone prove nothing: the parts', page's
-    or browser's result not success → failed, with all five files in place."""
+    or browser's result not success → failed, with every part's files in place."""
     results = dict(GOOD_RESULTS)
     set_key(results, job, value)
     files = coverage_files("ha") if kind == "tested" else confirmed_files("ha")
@@ -1579,13 +1647,15 @@ def test_gather_fails_where_a_result_is_not_success(
 def test_gather_mixed_asks_for_all_jobs_to_run_again(ci: Any) -> None:
     """Negative: some parts tested, some confirmed (a package released during the start) → mixed,
     and the message says to re-run all jobs."""
-    kinds = {"core": "tested", "1": "tested", "2": "confirmed", "3": "confirmed", "4": "confirmed"}
+    kinds = {**dict.fromkeys(PART_NAMES, "confirmed"), "core": "tested", "1": "tested"}
     files = part_files("ha", kinds)
     case, message = gather(ci, files)
     assert case == "mixed"
     assert "re-run all jobs" in message
     one = part_files("ha", {**dict.fromkeys(PART_NAMES, "confirmed"), "core": "tested"})
     assert gather(ci, one)[0] == "mixed"
+    last = part_files("ha", {**dict.fromkeys(PART_NAMES, "tested"), LAST: "confirmed"})
+    assert gather(ci, last)[0] == "mixed"
 
 
 @pytest.mark.parametrize(
@@ -1602,8 +1672,8 @@ def test_gather_mixed_asks_for_all_jobs_to_run_again(ci: Any) -> None:
 def test_gather_confirmed_without_the_marker_it_names_fails(
     ci: Any, marker_ok: bool, run: Any, digest: Any
 ) -> None:
-    """Negative: five confirmed files pass only with marker_ok and each naming the accepted run
-    and this version's digest."""
+    """Negative: every part's confirmed file passes only with marker_ok and each naming the
+    accepted run and this version's digest."""
     case, message = gather(ci, confirmed_files("ha"), marker_ok=marker_ok, run=run, digest=digest)
     assert case == "failed"
     assert message
@@ -1611,13 +1681,17 @@ def test_gather_confirmed_without_the_marker_it_names_fails(
 
 BAD_PART_SETS = [
     pytest.param({**dict.fromkeys(PART_NAMES, "tested"), "3": "none"}, id="one-part-missing"),
+    pytest.param({**dict.fromkeys(PART_NAMES, "tested"), LAST: "none"}, id="the-last-part-missing"),
     pytest.param({**dict.fromkeys(PART_NAMES, "tested"), "3": "both"}, id="one-part-both"),
     pytest.param(dict.fromkeys(PART_NAMES, "both"), id="all-both"),
     pytest.param(dict.fromkeys(PART_NAMES, "none"), id="no-files"),
     pytest.param(
         {**dict.fromkeys(PART_NAMES, "confirmed"), "core": "none"}, id="confirmed-and-none"
     ),
-    pytest.param({**dict.fromkeys(PART_NAMES, "confirmed"), "4": "both"}, id="confirmed-and-both"),
+    pytest.param({**dict.fromkeys(PART_NAMES, "confirmed"), LAST: "both"}, id="confirmed-and-both"),
+    pytest.param(
+        {**dict.fromkeys(PART_NAMES, "confirmed"), LAST: "none"}, id="confirmed-the-last-missing"
+    ),
 ]
 
 
@@ -1635,24 +1709,243 @@ def test_gather_fails_where_a_part_has_both_files_or_neither(
     "name",
     [
         "coverage.ha-minimum-core",
-        "coverage.ha-5",
+        f"coverage.ha-{BEYOND}",
         "coverage.ha",
         "coverage.other-core",
         "coverage.ha-",
         "installed.ha-minimum-1.txt",
-        "installed.ha-5.txt",
+        f"installed.ha-{BEYOND}.txt",
         "installed.other-2.txt",
         "confirmed.ha-minimum-core",
-        "confirmed.ha-5",
+        f"confirmed.ha-{BEYOND}",
         "confirmed.other-3",
+        f"record.ha-{BEYOND}.json",
+        "record.ha-minimum-1.json",
+        "record.other-1.json",
+        "record.ha-core.json",
+        "record.ha-0.json",
+        "record.ha-2",
+        "record.ha-2.txt",
+        "record.ha.json",
     ],
 )
 @pytest.mark.parametrize("kind", ["tested", "confirmed"])
 def test_gather_fails_on_a_file_of_another_version_or_part(ci: Any, name: str, kind: str) -> None:
-    """Negative: a coverage, installed or confirmed file not of this group's five parts
-    (the other version's, another part's) → failed, even where the five are in place."""
+    """Negative: a coverage, installed, confirmed or record file not of this group's parts
+    (the other version's, another part's, the core's record, a part beyond the count) → failed,
+    even where every part's files are in place."""
     files = coverage_files("ha") if kind == "tested" else confirmed_files("ha")
-    files[name] = "x"
+    files[name] = record_text("1") if name.startswith("record.") else "x"
+    assert gather(ci, files)[0] == "failed"
+
+
+# The record (W52, "The number checked at run time"): each part dealt by `--part K/N` that tested
+# leaves `record.<group>-<part>.json`; the gathering refuses a missing or unreadable one, K other
+# than its part, N other than the count, `collected` differing between parts, or `kept` figures
+# that do not add up to `collected` — so a command at the wrong N never passes with tests unrun.
+
+
+def every_record(**kw: Callable[[str], Any]) -> Callable[[dict[str, Any]], None]:
+    """Every part's record rewritten, each field from a function of the part."""
+
+    def edit(files: dict[str, Any]) -> None:
+        for part in DEALT:
+            files[record_name("ha", part)] = record_text(
+                part, **{name: make(part) for name, make in kw.items()}
+            )
+
+    return edit
+
+
+def one_record(part: str, text: Any) -> Callable[[dict[str, Any]], None]:
+    return lambda files: files.__setitem__(record_name("ha", part), text)
+
+
+def one_record_with(part: str, **over: Any) -> Callable[[dict[str, Any]], None]:
+    return one_record(part, record_text(part, **over))
+
+
+def drop_record(part: str) -> Callable[[dict[str, Any]], None]:
+    return lambda files: files.pop(record_name("ha", part))
+
+
+def swap_records(first: str, second: str) -> Callable[[dict[str, Any]], None]:
+    def edit(files: dict[str, Any]) -> None:
+        a, b = record_name("ha", first), record_name("ha", second)
+        files[a], files[b] = files[b], files[a]
+
+    return edit
+
+
+def four_part_run(files: dict[str, Any]) -> None:
+    """What a run at `--part K/4` leaves under six-part PARTS: the core and parts 1–4 tested,
+    their records saying `K/4` and adding up; parts 5 and 6 never ran."""
+    for part in PART_NAMES[5:]:
+        for name in (f"coverage.ha-{part}", f"installed.ha-{part}.txt", record_name("ha", part)):
+            files.pop(name)
+    for part in PART_NAMES[1:5]:
+        files[record_name("ha", part)] = record_text(
+            part, spec=f"{part}/4", kept=kept_of(int(part), 4)
+        )
+
+
+def a_command_at_four(files: dict[str, Any]) -> None:
+    """Every part of six ran, but its command said `/4` (the critic's case): N too small, and
+    parts 5 and 6 cannot be K of 4."""
+    every_record(spec=lambda p: f"{p}/4", kept=lambda p: kept_of(int(p), 4) if int(p) <= 4 else 0)(
+        files
+    )
+
+
+def counts_that_hold_as_numbers(collected: Any, kept: Any) -> Callable[[dict[str, Any]], None]:
+    """Six records whose kept add up to collected only if a bool or a float counts as a whole
+    number: six tests, one per part."""
+
+    def edit(files: dict[str, Any]) -> None:
+        for part in DEALT:
+            files[record_name("ha", part)] = record_text(part, collected=collected, kept=kept)
+
+    return edit
+
+
+BAD_RECORDS = [
+    # N other than the count, K other than the part.
+    pytest.param(every_record(spec=lambda p: f"{p}/4"), id="n-too-small-everywhere"),
+    pytest.param(a_command_at_four, id="a-command-at-four"),
+    pytest.param(four_part_run, id="a-four-part-run-only"),
+    pytest.param(every_record(spec=lambda p: f"{p}/8"), id="n-too-large-everywhere"),
+    pytest.param(
+        every_record(spec=lambda p: f"{p}/8", kept=lambda p: kept_of(int(p), 8)),
+        id="n-too-large-its-own-shares",
+    ),
+    pytest.param(every_record(spec=lambda p: f"{p}/5"), id="n-one-fewer-everywhere"),
+    pytest.param(one_record_with("3", spec="3/4"), id="n-wrong-in-one-part"),
+    pytest.param(one_record_with(LAST, spec=f"{LAST}/7"), id="n-wrong-in-the-last-part"),
+    pytest.param(one_record_with("2", spec="3/6"), id="k-other-than-its-part"),
+    pytest.param(swap_records("2", "3"), id="k-two-records-swapped"),
+    pytest.param(every_record(spec=lambda p: "1/6"), id="k-every-record-says-part-1"),
+    pytest.param(one_record_with("2", spec="0/6"), id="k-zero"),
+    pytest.param(one_record_with("2", spec=f"{BEYOND}/6"), id="k-beyond-n"),
+    # The form of `part`.
+    pytest.param(one_record_with("2", spec="2"), id="part-without-n"),
+    pytest.param(one_record_with("2", spec="2/6/1"), id="part-three-numbers"),
+    pytest.param(one_record_with("2", spec=" 2/6"), id="part-with-a-space"),
+    pytest.param(one_record_with("2", spec="2/6\n"), id="part-with-a-line-end"),
+    pytest.param(one_record_with("2", spec=""), id="part-empty"),
+    pytest.param(one_record_with("2", spec=2), id="part-a-number"),
+    pytest.param(
+        one_record("2", json.dumps({"part": None, "collected": COLLECTED, "kept": kept_of(2, 6)})),
+        id="part-null",
+    ),
+    pytest.param(one_record_with("2", spec=["2", "6"]), id="part-a-list"),
+    # Missing or unreadable.
+    pytest.param(drop_record("3"), id="a-record-missing"),
+    pytest.param(drop_record(LAST), id="the-last-record-missing"),
+    pytest.param(lambda f: [f.pop(record_name("ha", p)) for p in DEALT], id="no-record-at-all"),
+    pytest.param(one_record("2", None), id="record-unreadable"),
+    pytest.param(one_record("2", ""), id="record-empty"),
+    pytest.param(one_record("2", "not json"), id="record-not-json"),
+    pytest.param(one_record("2", "{"), id="record-cut"),
+    pytest.param(one_record("2", "[1, 2]"), id="record-a-list"),
+    pytest.param(one_record("2", '"2/6"'), id="record-a-string"),
+    pytest.param(one_record("2", "null"), id="record-null"),
+    pytest.param(one_record("2", "{}"), id="record-an-empty-object"),
+    pytest.param(
+        one_record("2", json.dumps({"part": "2/6", "kept": kept_of(2, 6)})), id="no-collected"
+    ),
+    pytest.param(
+        one_record("2", json.dumps({"part": "2/6", "collected": COLLECTED})), id="no-kept"
+    ),
+    pytest.param(
+        one_record("2", json.dumps({"collected": COLLECTED, "kept": kept_of(2, 6)})),
+        id="no-part",
+    ),
+    # The counts: wrong type, NaN, range.
+    pytest.param(one_record_with("2", collected=str(COLLECTED)), id="collected-as-text"),
+    pytest.param(one_record_with("2", kept=str(kept_of(2, 6))), id="kept-as-text"),
+    pytest.param(one_record_with("2", collected=None), id="collected-null"),
+    pytest.param(one_record_with("2", kept=None), id="kept-null"),
+    pytest.param(
+        one_record("2", f'{{"part": "2/6", "collected": NaN, "kept": {kept_of(2, 6)}}}'),
+        id="collected-nan",
+    ),
+    pytest.param(
+        one_record("2", f'{{"part": "2/6", "collected": {COLLECTED}, "kept": NaN}}'),
+        id="kept-nan",
+    ),
+    pytest.param(
+        one_record("2", f'{{"part": "2/6", "collected": Infinity, "kept": {kept_of(2, 6)}}}'),
+        id="collected-infinite",
+    ),
+    pytest.param(counts_that_hold_as_numbers(6, True), id="kept-as-true-adding-up"),
+    pytest.param(counts_that_hold_as_numbers(6.0, 1.0), id="counts-as-floats-adding-up"),
+    pytest.param(counts_that_hold_as_numbers(True, 1), id="collected-as-true"),
+    # Contradictory: `collected` differs, `kept` does not add up.
+    pytest.param(one_record_with("3", collected=COLLECTED + 1), id="collected-differs-in-one"),
+    pytest.param(
+        every_record(collected=lambda p: COLLECTED + int(p)), id="collected-differs-everywhere"
+    ),
+    pytest.param(one_record_with("2", kept=kept_of(2, 6) - 1), id="kept-adding-up-to-less"),
+    pytest.param(one_record_with("2", kept=kept_of(2, 6) + 1), id="kept-adding-up-to-more"),
+    pytest.param(
+        every_record(collected=lambda p: COLLECTED * 2), id="collected-twice-what-was-kept"
+    ),
+    pytest.param(
+        lambda f: (
+            one_record_with("2", kept=-1)(f),
+            one_record_with("3", kept=kept_of(3, 6) + kept_of(2, 6) + 1)(f),
+        ),
+        id="kept-negative-the-sum-holding",
+    ),
+    pytest.param(
+        lambda f: (
+            one_record_with("2", kept=0)(f),
+            one_record_with("3", kept=kept_of(3, 6) + kept_of(2, 6))(f),
+        ),
+        id="one-part-kept-all-of-anothers-the-sum-holding",
+    ),
+]
+
+
+@pytest.mark.parametrize("mutate", BAD_RECORDS)
+def test_gather_fails_on_a_record_that_does_not_prove_every_test_ran_once(
+    ci: Any, mutate: Callable[..., Any]
+) -> None:
+    """Negative: every part tested, but a record missing, unreadable or of the wrong form, N or K
+    wrong (a command at `/4` or `/8`), `collected` differing, or `kept` not adding up → failed,
+    never tested: the floors are not reached and no marker follows."""
+    files = coverage_files("ha")
+    mutate(files)
+    case, message = gather(ci, files)
+    assert case == "failed"
+    assert message
+
+
+def test_gather_fails_where_no_test_was_collected(ci: Any) -> None:
+    """Negative (the cautious reading; the plan names it for `check-record` only): every record
+    says nothing was collected and nothing kept — the sum holds, yet no test ran → failed."""
+    files = coverage_files("ha")
+    for part in DEALT:
+        files[record_name("ha", part)] = record_text(part, collected=0, kept=0)
+    assert gather(ci, files)[0] == "failed"
+
+
+@pytest.mark.parametrize(
+    "name", [record_name("ha", "2"), record_name("ha", LAST), record_name("ha", "core")]
+)
+def test_gather_a_record_beside_a_confirmed_file_is_a_stray_file(ci: Any, name: str) -> None:
+    """Negative: a confirmed part ran no test, so a record beside it (or one for the core) is a
+    stray file → failed, never confirmed."""
+    files = confirmed_files("ha")
+    files[name] = record_text("2")
+    case, message = gather(ci, files)
+    assert case == "failed"
+    assert message
+
+
+def test_gather_a_record_for_the_core_beside_tested_parts_fails(ci: Any) -> None:
+    files = coverage_files("ha")
+    files[record_name("ha", "core")] = record_text("1")
     assert gather(ci, files)[0] == "failed"
 
 
@@ -1766,10 +2059,25 @@ def _another_list(name: str, group: str, part: str) -> Callable[[dict[str, Any]]
 BAD_BUILDS = [
     pytest.param(_put("confirmed.ha-core", confirmed_text("ha", "core")), id="a-confirmed-file"),
     pytest.param(
-        _put("confirmed.ha-minimum-4", confirmed_text("ha-minimum", "4")), id="a-confirmed-file-2"
+        _put(f"confirmed.ha-minimum-{LAST}", confirmed_text("ha-minimum", LAST)),
+        id="a-confirmed-file-2",
     ),
     pytest.param(_drop_file("installed.ha-core.txt"), id="installed-missing"),
     pytest.param(_drop_file("installed.ha-minimum-3.txt"), id="installed-minimum-missing"),
+    pytest.param(_drop_file(f"installed.ha-{LAST}.txt"), id="the-last-parts-list-missing"),
+    pytest.param(
+        _drop_file(f"installed.ha-minimum-{LAST}.txt"), id="the-last-minimum-list-missing"
+    ),
+    pytest.param(
+        _put(f"installed.ha-{LAST}.txt", installed_text("ha", LAST, [*LISTS["ha"], "zeta==9"])),
+        id="the-last-parts-digest-differs",
+    ),
+    pytest.param(_drop_file(record_name("ha", LAST)), id="the-last-record-missing"),
+    pytest.param(_drop_file(record_name("ha-minimum", LAST)), id="the-last-minimum-record-missing"),
+    pytest.param(_put(record_name("ha-minimum", "2"), None), id="a-record-unreadable"),
+    pytest.param(_put(record_name("ha", "2"), "{"), id="a-record-cut"),
+    pytest.param(_put(record_name("ha", "core"), record_text("1")), id="a-record-for-the-core"),
+    pytest.param(_put(record_name("ha", BEYOND), record_text("1")), id="a-record-beyond-the-count"),
     pytest.param(_put("installed.ha-1.txt", None), id="installed-unreadable"),
     pytest.param(_put("installed.ha-1.txt", ""), id="installed-empty"),
     pytest.param(_put("installed.ha-1.txt", "# digest: " + D1 + "\n"), id="installed-no-packages"),
@@ -1796,13 +2104,56 @@ BAD_BUILDS = [
 
 @pytest.mark.parametrize("mutate", BAD_BUILDS)
 def test_build_marker_writes_none_on_a_bad_file(ci: Any, mutate: Callable[..., Any]) -> None:
-    """Negative: a confirmed file, a missing or unreadable installed file, a digest that is not
-    its own fingerprint, or five digests that differ → no marker, and a reason."""
+    """Negative: a confirmed file, a missing or unreadable installed file or record, a digest
+    that is not its own fingerprint, or parts' digests that differ → no marker, and a reason."""
     files = both_groups_tested()
     mutate(files)
     marker, message = build(ci, files=files)
     assert marker is None
     assert message
+
+
+@pytest.mark.parametrize("mutate", BAD_RECORDS)
+@pytest.mark.parametrize("group", GROUP_NAMES)
+def test_build_marker_writes_none_on_a_record_that_does_not_prove_every_test_ran_once(
+    ci: Any, mutate: Callable[..., Any], group: str
+) -> None:
+    """Negative: either version's records with N too small or too large, K wrong, `kept` not
+    adding up, or missing or unreadable → no marker, and a reason (the gathering's cases, as
+    the marker's writer must not trust that the gathering ran)."""
+    own = coverage_files("ha")
+    mutate(own)
+    other = "ha-minimum" if group == "ha" else "ha"
+    files = {**coverage_files(other), **as_group(own, group)}
+    marker, message = build(ci, files=files)
+    assert marker is None
+    assert message
+
+
+def as_group(files: Mapping[str, str | None], group: str) -> dict[str, str | None]:
+    """The first group's tested files as `group`'s: the same parts and records, each part's
+    coverage and list written for `group` itself."""
+    out: dict[str, str | None] = {}
+    for name, text in files.items():
+        found = re.fullmatch(r"(coverage|installed|record)\.ha-([^.]+)(?:\.txt|\.json)?", name)
+        assert found is not None, name
+        kind, part = found.groups()
+        if kind == "record":
+            out[record_name(group, part)] = text
+        elif kind == "coverage":
+            out[f"coverage.{group}-{part}"] = text
+        else:
+            out[f"installed.{group}-{part}.txt"] = installed_text(group, part, LISTS[group])
+    return out
+
+
+def test_build_marker_where_every_job_tested_with_good_records(ci: Any) -> None:
+    """Positive: both versions' every part tested, its list and its record good → a marker."""
+    files = both_groups_tested()
+    assert sum(name.startswith("record.") for name in files) == 2 * len(DEALT)
+    marker, _ = build(ci, files=files)
+    assert marker is not None
+    assert as_group(coverage_files("ha"), "ha-minimum") == coverage_files("ha-minimum")
 
 
 def test_build_marker_confirmed_without_an_accepted_evidence_date(ci: Any) -> None:
@@ -2707,9 +3058,38 @@ def test_cli_compare_swapped_digests_between_versions(
         assert_no_confirmation(res, out_dir)
 
 
+@pytest.mark.parametrize("part", [LAST, "5"])
+def test_cli_compare_takes_the_new_parts(
+    ci: Any,
+    capsys: pytest.CaptureFixture[str],
+    env: pytest.MonkeyPatch,
+    tmp_path: Path,
+    part: str,
+) -> None:
+    """Positive: `--part 6` (and 5) are parts now: the same packages confirm, the file names it."""
+    marker_env(env)
+    out_dir = tmp_path / "out"
+    out_dir.mkdir()
+    res = cli(
+        ci, capsys, compare_argv(freeze_file(tmp_path, listing(LISTS["ha"])), out_dir, part=part)
+    )
+    assert res.code == 0
+    assert res.lines == ["same=true"]
+    assert written(out_dir) == [f"confirmed.ha-{part}"]
+    body = json.loads((out_dir / f"confirmed.ha-{part}").read_text(encoding="utf-8"))
+    assert body["part"] == part
+
+
 @pytest.mark.parametrize(
     "extra",
-    [["--group", "nope"], ["--part", "9"], ["--part", ""]],
+    [
+        ["--group", "nope"],
+        ["--part", "9"],
+        ["--part", ""],
+        ["--part", BEYOND],
+        ["--part", "0"],
+        ["--part", "6/6"],
+    ],
     ids=repr,
 )
 def test_cli_compare_an_unknown_group_or_part_never_confirms(
@@ -2763,17 +3143,67 @@ def put_dir(directory: Path, files: Mapping[str, str | None]) -> Path:
 def test_cli_gather_tested(
     ci: Any, capsys: pytest.CaptureFixture[str], env: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    """Positive: five coverage files → `case=tested`, exit 0."""
+    """Positive: every part's coverage file and its record (read under its name, in the folder)
+    → `case=tested`, exit 0."""
     marker_env(env, ok="false")
     res = cli(ci, capsys, gather_argv(put_dir(tmp_path / "d", coverage_files("ha"))))
     assert res.lines == ["case=tested"]
     assert res.code == 0
 
 
+@pytest.mark.parametrize(
+    "mutate",
+    [
+        pytest.param(drop_record(LAST), id="the-last-record-missing"),
+        pytest.param(every_record(spec=lambda p: f"{p}/4"), id="n-too-small"),
+        pytest.param(every_record(spec=lambda p: f"{p}/8"), id="n-too-large"),
+        pytest.param(swap_records("2", "3"), id="k-swapped"),
+        pytest.param(one_record_with("2", kept=kept_of(2, 6) + 1), id="kept-adding-up-to-more"),
+        pytest.param(one_record_with("3", collected=COLLECTED - 1), id="collected-differs"),
+        pytest.param(four_part_run, id="a-four-part-run-only"),
+    ],
+)
+def test_cli_gather_a_bad_record_exits_1(
+    ci: Any,
+    capsys: pytest.CaptureFixture[str],
+    env: pytest.MonkeyPatch,
+    tmp_path: Path,
+    mutate: Callable[..., Any],
+) -> None:
+    """Negative: the records in the folder do not prove every test ran once → failed, exit 1,
+    with a reason on standard error."""
+    marker_env(env, ok="false")
+    files = coverage_files("ha")
+    mutate(files)
+    res = cli(ci, capsys, gather_argv(put_dir(tmp_path / "d", files)))
+    assert res.lines == ["case=failed"]
+    assert res.code == 1
+    assert res.err.strip()
+
+
+def test_cli_gather_an_unreadable_record_exits_1(
+    ci: Any, capsys: pytest.CaptureFixture[str], env: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """Negative: a record that is not valid UTF-8, or a folder in its place → failed, exit 1."""
+    marker_env(env, ok="false")
+    directory = put_dir(tmp_path / "d", coverage_files("ha"))
+    (directory / record_name("ha", "2")).write_bytes(b"\xff\xfe\x00")
+    res = cli(ci, capsys, gather_argv(directory))
+    assert res.lines == ["case=failed"]
+    assert res.code == 1
+    other = put_dir(tmp_path / "e", coverage_files("ha"))
+    (other / record_name("ha", LAST)).unlink()
+    (other / record_name("ha", LAST)).mkdir()
+    res = cli(ci, capsys, gather_argv(other))
+    assert res.values.get("case", "failed") == "failed"
+    assert res.code != 0
+
+
 def test_cli_gather_confirmed(
     ci: Any, capsys: pytest.CaptureFixture[str], env: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    """Positive: five confirmed files naming the marker, marker_ok → `case=confirmed`, exit 0."""
+    """Positive: every part's confirmed file naming the marker, marker_ok → `case=confirmed`,
+    exit 0."""
     marker_env(env)
     res = cli(ci, capsys, gather_argv(put_dir(tmp_path / "d", confirmed_files("ha"))))
     assert res.lines == ["case=confirmed"]
@@ -2795,13 +3225,7 @@ def test_cli_gather_mixed_exits_1(
 ) -> None:
     """Negative: some parts tested and some confirmed → `case=mixed`, exit 1, re-run advised."""
     marker_env(env)
-    kinds = {
-        "core": "tested",
-        "1": "confirmed",
-        "2": "confirmed",
-        "3": "confirmed",
-        "4": "confirmed",
-    }
+    kinds = {**dict.fromkeys(PART_NAMES, "confirmed"), "core": "tested"}
     res = cli(ci, capsys, gather_argv(put_dir(tmp_path / "d", part_files("ha", kinds))))
     assert res.lines == ["case=mixed"]
     assert res.code == 1
@@ -2818,7 +3242,8 @@ def test_cli_gather_a_result_not_success_exits_1(
     job: str,
     kind: str,
 ) -> None:
-    """Negative: a failed parts, page or browser job with all five files in place → failed, 1."""
+    """Negative: a failed parts, page or browser job with every part's files in place → failed,
+    exit 1."""
     marker_env(env)
     files = coverage_files("ha") if kind == "tested" else confirmed_files("ha")
     res = cli(ci, capsys, gather_argv(put_dir(tmp_path / "d", files), **{job: "failure"}))
@@ -2829,7 +3254,7 @@ def test_cli_gather_a_result_not_success_exits_1(
 def test_cli_gather_confirmed_without_the_marker_exits_1(
     ci: Any, capsys: pytest.CaptureFixture[str], env: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    """Negative: five confirmed files and marker_ok false → failed, exit 1."""
+    """Negative: every part's confirmed file and marker_ok false → failed, exit 1."""
     marker_env(env, ok="false")
     res = cli(ci, capsys, gather_argv(put_dir(tmp_path / "d", confirmed_files("ha"))))
     assert res.lines == ["case=failed"]
@@ -3021,6 +3446,267 @@ def test_cli_write_marker_digests_that_differ_within_a_version_write_none(
     files["installed.ha-3.txt"] = installed_text("ha", "3", [*LISTS["ha"], "zeta==9"])
     out = tmp_path / "marker.json"
     assert_not_written(cli(ci, capsys, write_marker_argv(put_dir(tmp_path / "d", files), out)), out)
+
+
+@pytest.mark.parametrize(
+    "edit",
+    [
+        pytest.param(lambda f: f.pop(record_name("ha", LAST)), id="the-last-record-missing"),
+        pytest.param(
+            lambda f: f.update(
+                {record_name("ha-minimum", p): record_text(p, spec=f"{p}/4") for p in DEALT}
+            ),
+            id="n-too-small",
+        ),
+        pytest.param(
+            lambda f: f.update(
+                {record_name("ha", p): record_text(p, spec=f"{p}/8") for p in DEALT}
+            ),
+            id="n-too-large",
+        ),
+        pytest.param(
+            lambda f: f.update({record_name("ha", "2"): record_text("2", kept=0)}),
+            id="kept-not-adding-up",
+        ),
+    ],
+)
+def test_cli_write_marker_a_record_that_does_not_hold_writes_none(
+    ci: Any,
+    capsys: pytest.CaptureFixture[str],
+    env: pytest.MonkeyPatch,
+    tmp_path: Path,
+    edit: Callable[[dict[str, Any]], Any],
+) -> None:
+    """Negative: in the folder the marker's writer reads, a record missing, N too small or too
+    large, or kept not adding up → no marker, exit 0."""
+    env.setenv("MARKER_OK", "false")
+    files = both_groups_tested()
+    edit(files)
+    out = tmp_path / "marker.json"
+    assert_not_written(cli(ci, capsys, write_marker_argv(put_dir(tmp_path / "d", files), out)), out)
+
+
+# -- split, check-record (W52: the parts' K/N from one place, and its record checked) --
+
+
+class Raw:
+    def __init__(self, code: int, out: str, err: str) -> None:
+        self.code = code
+        self.text = out
+        self.err = err
+
+
+def raw_cli(ci: Any, capsys: pytest.CaptureFixture[str], argv: list[str]) -> Raw:
+    """As `cli`, for the two commands whose standard output is not `name=value` lines."""
+    capsys.readouterr()
+    try:
+        code = ci.main(equals_form(argv))
+    except SystemExit as exc:
+        code = exc.code if isinstance(exc.code, int) else 1
+    except Exception as exc:  # a crash: non-zero, never a pass
+        code = 70
+        print(f"crashed: {exc!r}", file=sys.stderr)
+    captured = capsys.readouterr()
+    return Raw(code, captured.out, captured.err)
+
+
+@pytest.mark.parametrize("part", DEALT)
+def test_cli_split_prints_k_of_the_count(
+    ci: Any, capsys: pytest.CaptureFixture[str], env: pytest.MonkeyPatch, part: str
+) -> None:
+    """Positive: `split --part=K` prints `K/N` and a line end, N the number of parts beside the
+    core — six —, and exits 0."""
+    res = raw_cli(ci, capsys, ["split", "--part", part])
+    assert res.code == 0, res.err
+    assert res.text == f"{part}/{len(DEALT)}\n"
+    assert res.text == f"{part}/{len(ci.PARTS) - 1}\n"
+
+
+@pytest.mark.parametrize(
+    "part", ["core", "0", BEYOND, "", "9", "1/6", "01", " 1", "1 ", "-1", "a", "CORE"]
+)
+def test_cli_split_refuses_the_core_and_unknown_parts(
+    ci: Any, capsys: pytest.CaptureFixture[str], env: pytest.MonkeyPatch, part: str
+) -> None:
+    """Negative: the core part, an empty value or a part PARTS does not hold → nothing on
+    standard output (so the step's `--part "$part"` gets no K/N) and a non-zero exit."""
+    res = raw_cli(ci, capsys, ["split", "--part", part])
+    assert res.code != 0
+    assert res.text == ""
+
+
+@pytest.mark.parametrize(
+    "argv",
+    [["split"], ["split", "--part"], ["split", "--part=1", "--part-count=6"]],
+    ids=repr,
+)
+def test_cli_split_a_wrong_command_line_prints_nothing(
+    ci: Any, capsys: pytest.CaptureFixture[str], env: pytest.MonkeyPatch, argv: list[str]
+) -> None:
+    capsys.readouterr()
+    try:
+        code = ci.main(argv)
+    except SystemExit as exc:
+        code = exc.code if isinstance(exc.code, int) else 1
+    assert code != 0
+    assert capsys.readouterr().out == ""
+
+
+def test_split_runs_as_a_program_as_the_tests_step_calls_it(tmp_path: Path) -> None:
+    """`part="$(python scripts/ci_select.py split --part="$PART")"`: the last part prints
+    `6/6`; the core prints nothing and exits non-zero, so `set -e` stops the step."""
+    clean = {k: v for k, v in os.environ.items() if k not in ENV_NAMES}
+
+    def run(part: str) -> subprocess.CompletedProcess[str]:
+        return subprocess.run(
+            [sys.executable, str(SCRIPT), "split", f"--part={part}"],
+            capture_output=True,
+            text=True,
+            env=clean,
+            timeout=60,
+            check=False,
+            cwd=tmp_path,
+        )
+
+    good = run(LAST)
+    assert good.returncode == 0, good.stderr
+    assert good.stdout == f"{LAST}/{LAST}\n"
+    for part in ("core", BEYOND, ""):
+        bad = run(part)
+        assert bad.returncode != 0, part
+        assert bad.stdout == "", part
+
+
+def check_record(
+    ci: Any, capsys: pytest.CaptureFixture[str], tmp_path: Path, part: str, text: str | bytes | None
+) -> Raw:
+    path = tmp_path / "record.json"
+    if isinstance(text, bytes):
+        path.write_bytes(text)
+    elif text is not None:
+        path.write_text(text, encoding="utf-8")
+    return raw_cli(ci, capsys, ["check-record", "--part", part, "--record", str(path)])
+
+
+@pytest.mark.parametrize("part", DEALT)
+def test_cli_check_record_passes_a_good_record(
+    ci: Any, capsys: pytest.CaptureFixture[str], env: pytest.MonkeyPatch, tmp_path: Path, part: str
+) -> None:
+    """Positive: the record names this part of six and keeps at least one test → exit 0."""
+    res = check_record(ci, capsys, tmp_path, part, record_text(part))
+    assert res.code == 0, res.err
+
+
+BAD_SINGLE_RECORDS = [
+    pytest.param("2", record_text("2", spec="2/4"), id="n-too-small"),
+    pytest.param(LAST, record_text(LAST, spec=f"{LAST}/4"), id="the-last-part-of-four"),
+    pytest.param("2", record_text("2", spec="2/8"), id="n-too-large"),
+    pytest.param("2", record_text("2", spec="2/5"), id="n-one-fewer"),
+    pytest.param("2", record_text("3"), id="k-of-another-part"),
+    pytest.param("2", record_text("2", spec="2"), id="part-without-n"),
+    pytest.param("2", record_text("2", spec=2), id="part-a-number"),
+    pytest.param("2", record_text("2", spec=" 2/6"), id="part-with-a-space"),
+    pytest.param("2", record_text("2", kept=0), id="no-test-kept"),
+    pytest.param("2", record_text("2", collected=0, kept=0), id="nothing-collected"),
+    pytest.param("2", record_text("2", kept=-1), id="kept-negative"),
+    pytest.param("2", record_text("2", kept=COLLECTED + 1), id="kept-more-than-collected"),
+    pytest.param("2", record_text("2", kept="10"), id="kept-as-text"),
+    pytest.param("2", record_text("2", kept=True), id="kept-as-true"),
+    pytest.param("2", record_text("2", kept=10.0), id="kept-as-a-float"),
+    pytest.param("2", record_text("2", collected=None), id="collected-null"),
+    pytest.param("2", '{"part": "2/6", "collected": NaN, "kept": 10}', id="collected-nan"),
+    pytest.param("2", '{"part": "2/6", "collected": 61, "kept": NaN}', id="kept-nan"),
+    pytest.param("2", json.dumps({"part": "2/6", "collected": 61}), id="no-kept"),
+    pytest.param("2", json.dumps({"collected": 61, "kept": 10}), id="no-part"),
+    pytest.param("2", None, id="missing"),
+    pytest.param("2", "", id="empty"),
+    pytest.param("2", "not json", id="not-json"),
+    pytest.param("2", "{", id="cut"),
+    pytest.param("2", "[1, 2]", id="a-list"),
+    pytest.param("2", "null", id="null"),
+    pytest.param("2", b"\xff\xfe\x00", id="not-utf8"),
+]
+
+
+@pytest.mark.parametrize(("part", "text"), BAD_SINGLE_RECORDS)
+def test_cli_check_record_fails_a_record_that_does_not_hold(
+    ci: Any,
+    capsys: pytest.CaptureFixture[str],
+    env: pytest.MonkeyPatch,
+    tmp_path: Path,
+    part: str,
+    text: str | bytes | None,
+) -> None:
+    """Negative: N too small or too large, K wrong, no test kept, a count of the wrong type,
+    NaN or out of range, a missing or unreadable record → the early warning's job fails (exit
+    1), saying why on standard error."""
+    res = check_record(ci, capsys, tmp_path, part, text)
+    assert res.code == 1, (res.code, res.err)
+    assert res.err.strip()
+
+
+def test_cli_check_record_a_folder_in_the_records_place_fails(
+    ci: Any, capsys: pytest.CaptureFixture[str], env: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    (tmp_path / "record.json").mkdir()
+    res = raw_cli(
+        ci, capsys, ["check-record", "--part", "1", "--record", str(tmp_path / "record.json")]
+    )
+    assert res.code != 0
+
+
+@pytest.mark.parametrize("part", ["core", BEYOND, "0", "", "1/6", "9"])
+def test_cli_check_record_refuses_the_core_and_unknown_parts(
+    ci: Any, capsys: pytest.CaptureFixture[str], env: pytest.MonkeyPatch, tmp_path: Path, part: str
+) -> None:
+    """Negative: asked for the core, an empty value or a part PARTS does not hold, even beside a
+    record that is good for part 1 → never exit 0."""
+    res = check_record(ci, capsys, tmp_path, part, record_text("1"))
+    assert res.code != 0
+
+
+# -- the texts --
+
+_COUNTED = re.compile(
+    r"\b(?:two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|fourteen|twenty|[0-9]+)"
+    r"\s+(?:\w+\s+)?(?:parts?|files|Python jobs)\b"
+    r"|\bpart\s+[0-9]+\s+of\s+[0-9]+",
+    re.IGNORECASE,
+)
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "all five parts tested",
+        "the five parts installed different packages",
+        "the five confirmed files of this group",
+        "all ten Python jobs tested",
+        "part 2 of 6",
+        "the 6 parts",
+    ],
+)
+def test_the_texts_check_finds_a_count(text: str) -> None:
+    assert _COUNTED.search(text)
+
+
+def test_no_message_of_the_script_names_a_number_of_parts() -> None:
+    """W52 ("The texts stop counting"): no message, docstring or other text of the script counts
+    the parts, their files or the Python jobs, so that a later change of the count touches only
+    PARTS and the matrices."""
+    found = [
+        node.value
+        for node in ast.walk(script_tree())
+        if isinstance(node, ast.Constant)
+        and isinstance(node.value, str)
+        and _COUNTED.search(node.value)
+    ]
+    for node in ast.walk(script_tree()):
+        if isinstance(node, ast.JoinedStr):
+            text = "".join(v.value for v in node.values if isinstance(v, ast.Constant))
+            if _COUNTED.search(text):
+                found.append(text)
+    assert found == []
 
 
 # -- pick, select --
@@ -4462,21 +5148,26 @@ def test_build_marker_an_evidence_date_after_the_run_writes_none(ci: Any) -> Non
 
 
 FOREIGN_FILES = {
-    "coverage.ha-5": "binary coverage data",
+    f"coverage.ha-{BEYOND}": "binary coverage data",
     "installed.other-1.txt": installed_text("other", "1", LISTS["ha"]),
     "sub/installed.ha-core.txt": installed_text("ha", "core", LISTS["ha"]),
     "confirmed.ha-minimum-9": confirmed_text("ha-minimum", "9"),
+    record_name("ha", BEYOND): record_text("1"),
+    record_name("ha-minimum", "core"): record_text("1"),
+    "sub/" + record_name("ha", "1"): record_text("1"),
+    record_name("other", "1"): record_text("1"),
 }
 
 
 @pytest.mark.parametrize("name", sorted(FOREIGN_FILES))
-def test_build_marker_a_foreign_file_beside_the_twenty_good_ones_writes_none(
-    ci: Any, name: str
-) -> None:
-    """Negative: a file that is not one of the two groups' five parts (another part, another
-    group, a subfolder, a confirmed file of a part that does not exist) → no marker."""
+def test_build_marker_a_foreign_file_beside_the_good_ones_writes_none(ci: Any, name: str) -> None:
+    """Negative: a file that is not one of the two groups' parts (another part, a part beyond
+    the count, another group, a subfolder, the core's record, a confirmed file of a part that
+    does not exist) → no marker."""
     files = both_groups_tested()
-    assert len(files) == 20
+    # Per version: every part's coverage and list, and a record for each part beside the core.
+    assert len(files) == 2 * (2 * len(PART_NAMES) + len(DEALT))
+    assert name not in files
     files[name] = FOREIGN_FILES[name]
     marker, message = build(ci, files=files)
     assert marker is None
@@ -4745,7 +5436,7 @@ def test_cli_compare_an_over_long_marker_run_is_not_the_same(
 def test_cli_gather_an_over_long_marker_run_is_not_confirmed(
     ci: Any, capsys: pytest.CaptureFixture[str], env: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    """Negative: a 5000-digit MARKER_RUN with five confirmed files → failed (exit 1), never
+    """Negative: a 5000-digit MARKER_RUN with every part's confirmed file → failed (exit 1), never
     confirmed, no crash."""
     marker_env(env, run=BIG)
     res = cli(ci, capsys, gather_argv(put_dir(tmp_path / "d", confirmed_files("ha"))))
