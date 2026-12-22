@@ -50,6 +50,7 @@ from .core.mixing import (
     hand_back_target,
     hand_back_valve,
     target_wanted,
+    told_temperature,
 )
 from .transport.entities import read_temperature, unitless
 from .transport.writers import WRITE_TIMEOUT_S
@@ -175,8 +176,9 @@ def valve_read(hass: HomeAssistant, entity_id: str) -> float | None:
 class LeftValve:
     """W42: a mixing valve the plugin still held as its last run ended, and that no circuit of the
     settings takes back: nobody hands it back, so the user is told. ``drive``: ``None`` where the
-    record names none this version knows; ``found``: A, the target before control, °C, where
-    known."""
+    record names none this version knows; ``found``: A, the target before control, °C, capped at
+    the circuit's maximum stored with it (``core.mixing.told_temperature``) — ``None`` where
+    either is not known, so the notice names no temperature."""
 
     entity: str
     drive: MixingDrive | None
@@ -189,7 +191,9 @@ def split_stored(
     """W42: the holds the last run stored (``MixingDrives.stored``), read against the circuits
     control will drive (``options``): the records of a complete circuit with the same ID, entity
     and drive, as stored — that circuit's drive takes them back —, then every other one, to be
-    told. A record that names no entity cannot be told: logged and dropped."""
+    told, with what its target may be told as: its ``found`` never above its own ``maximum``,
+    not known where either cannot be read (a record of an earlier version has no maximum). A
+    record that names no entity cannot be told: logged and dropped."""
     if not isinstance(raw, Mapping):
         if raw is not None:
             _LOGGER.warning("Ignoring stored mixing valves that are not a mapping")
@@ -209,7 +213,8 @@ def split_stored(
         if same and drive is not None:
             kept[circuit_id] = dict(record)
         else:
-            left.append(LeftValve(entity, drive, parse_number(record.get("found"))))
+            found = parse_number(record.get("found"))
+            left.append(LeftValve(entity, drive, told_temperature(found, record.get("maximum"))))
     return kept, tuple(left)
 
 
@@ -268,8 +273,8 @@ class MixingDrives:
             if m.circuit_id in by_id and m.complete
         }
         self.took = False  # a drive took its entity this step: the store saves at once
-        # W42: stored holds no circuit here takes back and the setup could not tell the user of
-        # (the told ones have left the state before): stored again, to be told at the next start.
+        # W42: stored holds no circuit here takes back, told or not: stored again, to be told
+        # again at the next start, until the user confirms the notice (``forget_left``).
         self._untold: dict[str, Any] = {}
 
     @property
@@ -578,10 +583,20 @@ class MixingDrives:
                 changed = True
         return changed
 
+    def forget_left(self, entity: str) -> bool:
+        """W42: the user confirmed the notice of a valve left held: every stored hold naming
+        ``entity`` that no circuit here takes back goes, so no later save brings it back. A drive
+        that holds the entity now keeps its own hold. Whether one went."""
+        gone = [cid for cid, record in self._untold.items() if record.get("entity") == entity]
+        for cid in gone:
+            del self._untold[cid]
+        return bool(gone)
+
     def stored(self) -> dict[str, Any]:
         """What a restart must know: each drive that holds its entity, with A's target found —
-        never above the circuit's maximum, as it is put back and as the user may be told it. With
-        them the holds the user could not be told of yet (W42)."""
+        never above the circuit's maximum, as it is put back and as the user may be told it — and
+        that maximum, by which a notice caps it (W42). With them the holds no circuit here takes
+        back, whose notice the user has not confirmed (W42)."""
         found: dict[str, Any] = {}
         for cid, c in self._circuits.items():
             if c.holding:
@@ -590,6 +605,7 @@ class MixingDrives:
                     "entity": c.options.entity,
                     "drive": c.circuit.drive.value,
                     "found": None if before is None else min(before, c.circuit.maximum),
+                    "maximum": c.circuit.maximum,
                     "written": c.command,
                 }
         driven = {record["entity"] for record in found.values()}
@@ -605,7 +621,8 @@ class MixingDrives:
     def restore(self, raw: object) -> None:
         """What the last run stored: a drive held through the same entity and drive is held again
         — handed back at the first step control does not hold the boiler; another's is left: the
-        setup has told the user of it (``split_stored``), or could not and it stays stored."""
+        setup has told the user of it (``split_stored``), or could not, and it stays stored until
+        its notice is confirmed (``forget_left``)."""
         self._untold = {}
         if not isinstance(raw, Mapping):
             return

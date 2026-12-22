@@ -1541,6 +1541,11 @@ class ControlUnit:
             changed = self._earlier.rename_entity(old, new) or changed
         return changed
 
+    def forget_left_valve(self, entity: str) -> bool:
+        """W42: the user confirmed the notice of a mixing valve left held: its stored holds leave
+        this unit's state, so no later save brings them back. Whether one did; the caller saves."""
+        return self._mixing.forget_left(entity)
+
     def async_add_listener(self, update: Callable[[], None]) -> Callable[[], None]:
         self._listeners.append(update)
 
