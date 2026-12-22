@@ -71,7 +71,7 @@ items went out again in each release after it.
 
 | Release | Code | What | Plan |
 |---|---|---|---|
-| Next release | — | Tested on VT 13.0.0 and SmartPI 1.1.3, the page built with the VTherm Dashboard's SDK 0.5.2 and tested in the dashboard 0.5.2; Home Assistant 2026.11.0 or later; VT's power threshold read in the advice and the analyses as the running VT reads it (a decimal kW value keeps its fraction from VT 13); the dashboard 0.5 is for VT 13 | no plan of its own |
+| Next release | — | Tested on VT 13.0.0 and SmartPI 1.2.0, the page built with the VTherm Dashboard's SDK 0.5.2 and tested in the dashboard 0.5.2; Home Assistant 2026.11.0 or later; VT's power threshold read in the advice and the analyses as the running VT reads it (a decimal kW value keeps its fraction from VT 13); the dashboard 0.5 is for VT 13 | no plan of its own |
 | Next release | W38 | The burner's modulation chart at the bottom of the VTherm Dashboard's "The last 24 h", where a modulation signal is picked; it follows the moment picked or played; the page only | [`plan-w38-dashboard-modulation.md`](plans/plan-w38-dashboard-modulation.md) |
 | Next release | W46 | While VT's "off" is held, Control state gives the hold a reason of its own, `vt_off_held`, in place of "VT's central boiler asks for heat"; what is written to the boiler does not change. A new J4 scenario, V11, checks the reason and the readings the drawing uses in three states | [`plan-w46-vt-off-hold-reason.md`](plans/plan-w46-vt-off-hold-reason.md) |
 | Next release | W43 | The code's stale comments put right, and the author's own house out of the code and the scope; comments only. The longest wait after a window closes in an underfloor room stays 6 h, now with a public reason | in `plan-0.3.md` |
@@ -193,8 +193,8 @@ Control is tested only against the simulator: acceptance scenarios run first in-
 the test HA. Details: `docs/en/development/plans/plan-0.2.md`, phase J.
 
 The tests run on the newest released versions of VT, SmartPI and `vtherm_api` (the owner's rule,
-2026-12-07): today VT 13.0.0, SmartPI 1.1.3 and `vtherm_api` 0.14.1 (VT 12.1.1 until 2026-12-22, VT 12.0.0
-and SmartPI 1.0.2 until 2026-12-15). CI fetches VT and SmartPI on
+2026-12-07): today VT 13.0.0, SmartPI 1.2.0 and `vtherm_api` 0.14.1 (VT 12.1.1 and SmartPI 1.1.3 until
+2026-12-22, VT 12.0.0 and SmartPI 1.0.2 until 2026-12-15). CI fetches VT and SmartPI on
 GitHub's servers by the commits of their releases, so the real-VT tests run on every change
 (`docs/en/development/plans/plan-0.2.2.md`, decision 14). The early warnings run the newest
 releases out: when one fails on a new release, the pins move to it, with the tests that the new

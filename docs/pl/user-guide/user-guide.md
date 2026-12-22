@@ -1510,17 +1510,17 @@ stref też liczą temperaturę zewnętrzną, więc pogoda działa wtedy dwa razy
   temperatura zewnętrzna) do czasu grzania każdej strefy. Z krzywą wtyczki chłodniejsza pogoda
   daje i cieplejszą wodę, i dłuższe grzanie. To ustawienie VT, osobne w każdej strefie; wtyczka go
   nie zmienia.
-- **SmartPI** (sprawdzone w 0.6.7, 1.0.2 i 1.1.3) uczy się własnego członu zewnętrznego (`u_ff1`
-  w 0.6.x; od 1.0 wyuczona moc podtrzymania), przy wodzie, którą ustawia wtyczka. Od SmartPI 1.0
-  zmienia to opcja **Hot-water heating** (niżej).
+- **SmartPI** (sprawdzone w 0.6.7, 1.0.2, 1.1.3 i 1.2.0) uczy się własnego członu zewnętrznego
+  (`u_ff1` w 0.6.x; od 1.0 wyuczona moc podtrzymania), przy wodzie, którą ustawia wtyczka. Od
+  SmartPI 1.0 zmienia to opcja **Hot-water heating** (niżej).
 
 Jak strefa zachowuje się przy obu, zależy od pomieszczenia i algorytmu; wtyczka to opisuje i nie
 doradza ustawień TPI.
 
 #### SmartPI 1.0 i temperatura wody
 
-SmartPI 1.0 i nowsze (sprawdzone w 1.0.2 i 1.1.3) ma w każdym termostacie opcję **Hot-water
-heating** („ogrzewanie wodne”) dla grzejników albo podłogówki zasilanych gorącą wodą. Zalecamy ją, z czujnikiem wody, w
+SmartPI 1.0 i nowsze (sprawdzone w 1.0.2, 1.1.3 i 1.2.0) ma w każdym termostacie opcję
+**Hot-water heating** („ogrzewanie wodne”) dla grzejników albo podłogówki zasilanych gorącą wodą. Zalecamy ją, z czujnikiem wody, w
 każdym pomieszczeniu ze SmartPI, które zasila krzywa wtyczki i którego wodę pokazuje jakiś czujnik.
 W ustawieniach SmartPI dla termostatu zaznacz **Hot-water heating**; na jej drugim ekranie, **Boiler
 / supply water**, zaznacz **Use a water-temperature sensor**. SmartPI chce wody przed zaworem samego
@@ -1584,14 +1584,20 @@ wstrzymuje nauki żadnej strefy; użyj czujnika tak:
 
 - **SmartPI 1.0 i nowsze:** wybierz czujnik w ustawieniu SmartPI dla termostatu **Heating
   unavailable entity (optional)** („encja braku grzania”), w każdym termostacie ze SmartPI
-  (sprawdzone w SmartPI 1.0.2 i 1.1.3). Gdy jest włączony, SmartPI trzyma człon całkujący; po
-  wyłączeniu trzyma go jeszcze chwilę, przez czas martwy grzejnika. SmartPI 1.1 uczy się w tym
-  czasie dalej i liczy, że do pomieszczenia nie doszło ciepło; SmartPI 1.0 przestawał się uczyć i
-  odkładał impulsy kalibracji, aż czujnik się wyłączy. SmartPI zapamiętuje też, kiedy brakowało
-  ciepła, i nie startuje impulsu kalibracji o godzinie, o której brakowało go w jednym z dwóch
-  poprzednich dni. Liczy się tylko „włączony”, więc przy „niedostępny” uczy się jak zwykle. Po
-  oddaniu kotła (`handed_back`) człon całkujący jest trzymany tak długo, jak trwa oddanie;
-  pomieszczenie trzymają w tym czasie pozostałe człony SmartPI.
+  (sprawdzone w SmartPI 1.0.2, 1.1.3 i 1.2.0). Gdy jest włączony, SmartPI trzyma człon
+  całkujący; po wyłączeniu trzyma go jeszcze chwilę, przez czas martwy grzejnika. SmartPI 1.1 i
+  nowsze uczą się w tym czasie dalej i liczą, że do pomieszczenia nie doszło ciepło; SmartPI 1.0
+  przestawał się uczyć i odkładał impulsy kalibracji, aż czujnik się wyłączy. Liczy się tylko
+  „włączony”, więc przy „niedostępny” uczy się jak zwykle. Po oddaniu kotła (`handed_back`) człon
+  całkujący jest trzymany tak długo, jak trwa oddanie; pomieszczenie trzymają w tym czasie
+  pozostałe człony SmartPI.
+- **Kalibracje SmartPI (1.0 i nowsze):** SmartPI zapamiętuje, kiedy brakowało ciepła, i nie
+  startuje impulsu kalibracji o godzinach, o których brakowało go w jednym z dwóch poprzednich
+  dni. Od SmartPI 1.2 liczy się tylko długa przerwa: ponad 30 minut naraz albo ponad ćwierć tych
+  godzin; krótkie przerwy, takie jak grzanie ciepłej wody, już nie wstrzymują kalibracji. SmartPI
+  1.2 chce, by czujnik był włączony tylko wtedy, gdy do grzejników nie dochodzi żadne ciepło:
+  czujnik wtyczki jest wyłączony, gdy wtyczka trzyma kocioł w grzaniu, także gdy palnik sam gaśnie
+  na chwilę między cyklami pracy.
 - **SmartPI 0.6.x** nie ma takiego ustawienia. Automatyzacja może wyłączać jego naukę, gdy czujnik
   jest włączony, i włączać ją w pozostałych przypadkach, własną akcją SmartPI
   `vtherm_smartpi.set_smartpi_learning` (pole `learning_enabled`; sprawdzone w SmartPI 0.6.7).

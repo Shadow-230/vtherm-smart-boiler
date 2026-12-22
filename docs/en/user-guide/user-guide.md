@@ -1442,17 +1442,17 @@ algorithms count the outdoor temperature as well, so the weather then acts twice
 - **TPI** (VT's time-proportional algorithm) adds `tpi_coef_ext` × (target − outdoor) to each
   zone's heating time. With the plugin's curve, colder weather brings both warmer water and longer
   heating times. The term is VT's setting, per zone; the plugin does not change it.
-- **SmartPI** (checked in 0.6.7, 1.0.2 and 1.1.3) learns an outdoor term of its own (`u_ff1` in
-  0.6.x; from 1.0 the holding power it learns), with the water the plugin sends. From SmartPI 1.0
-  the option **Hot-water heating** changes this (below).
+- **SmartPI** (checked in 0.6.7, 1.0.2, 1.1.3 and 1.2.0) learns an outdoor term of its own
+  (`u_ff1` in 0.6.x; from 1.0 the holding power it learns), with the water the plugin sends. From
+  SmartPI 1.0 the option **Hot-water heating** changes this (below).
 
 How a zone behaves with both depends on its room and its algorithm; the plugin describes this and
 gives no advice on TPI's settings.
 
 #### SmartPI 1.0 and the water temperature
 
-SmartPI 1.0 and later (checked in 1.0.2 and 1.1.3) has a per-thermostat option, **Hot-water
-heating**, for radiators or a heated floor fed with hot water. We recommend it, with a water
+SmartPI 1.0 and later (checked in 1.0.2, 1.1.3 and 1.2.0) has a per-thermostat option,
+**Hot-water heating**, for radiators or a heated floor fed with hot water. We recommend it, with a water
 sensor, for every SmartPI room the plugin's curve feeds and whose water a sensor shows. In SmartPI's settings of the thermostat, tick
 **Hot-water heating**; on its second screen, **Boiler / supply water**, tick **Use a
 water-temperature sensor**. SmartPI wants the water before the room's own valve, the same for the
@@ -1515,14 +1515,20 @@ restart that value is unknown until the start is over. The plugin pauses no zone
 itself; use the sensor as follows.
 
 - **SmartPI 1.0 and later:** pick the sensor in SmartPI's per-thermostat setting **Heating
-  unavailable entity (optional)**, for each SmartPI thermostat (checked in SmartPI 1.0.2 and
-  1.1.3). While it is on, SmartPI holds its integral; once it is off, the integral stays held a
-  little longer, for the radiator's dead time. SmartPI 1.1 goes on learning meanwhile and counts
-  that no heat reached the room; SmartPI 1.0 stopped learning, and put a calibration's pulses off
-  until the sensor was off. SmartPI also remembers when heat was missing, and starts no
-  calibration pulse at an hour when it was missing on one of the two days before. Only "on"
-  counts, so "unavailable" lets it learn as usual. After a hand-back (`handed_back`) the integral
-  stays held for as long as the hand-back lasts; SmartPI's other terms keep the room meanwhile.
+  unavailable entity (optional)**, for each SmartPI thermostat (checked in SmartPI 1.0.2, 1.1.3
+  and 1.2.0). While it is on, SmartPI holds its integral; once it is off, the integral stays held
+  a little longer, for the radiator's dead time. SmartPI 1.1 and later go on learning meanwhile
+  and count that no heat reached the room; SmartPI 1.0 stopped learning, and put a calibration's
+  pulses off until the sensor was off. Only "on" counts, so "unavailable" lets it learn as usual.
+  After a hand-back (`handed_back`) the integral stays held for as long as the hand-back lasts;
+  SmartPI's other terms keep the room meanwhile.
+- **SmartPI's calibrations (1.0 and later):** SmartPI remembers when heat was missing, and starts
+  no calibration pulse at hours when it was missing on one of the two days before. From SmartPI
+  1.2 only a long gap counts: more than 30 minutes in a row, or more than a quarter of those
+  hours; short gaps, such as heating hot water, no longer hold a calibration back. SmartPI 1.2
+  asks for the sensor to be on only while no heat at all reaches the radiators: the plugin's
+  sensor stays off while the plugin has the boiler heating, also while the burner pauses on its
+  own between runs.
 - **SmartPI 0.6.x** has no such setting. An automation can switch its learning off while the
   sensor is on, and back on otherwise, with SmartPI's own action
   `vtherm_smartpi.set_smartpi_learning` (field `learning_enabled`; checked in SmartPI 0.6.7). Put

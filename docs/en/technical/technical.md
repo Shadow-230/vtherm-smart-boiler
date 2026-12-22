@@ -1256,7 +1256,7 @@ Three layers ([`docs/en/development/plan.md`, "Test environment"](../development
    2026-12-15 its predecessor `pytest-homeassistant-custom-component` 0.13.375, Home Assistant
    2026.10.4). HA runs inside the test process; no instance, no network. Continuous integration
    (CI) also fetches the newest VT, 13.0.0, by its release commit, so the tests with a real VT run
-   on every change. It fetches the newest SmartPI, 1.1.3, too, only for the test HA's deploy: the
+   on every change. It fetches the newest SmartPI, 1.2.0, too, only for the test HA's deploy: the
    plugin reads nothing of SmartPI.
 3. **Test HA** — a dedicated container (`devenv/`) running the plugin, VT, SmartPI and the
    simulator, where the acceptance scenarios run before anything reaches a real boiler.
