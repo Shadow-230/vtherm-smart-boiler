@@ -99,11 +99,11 @@ the water temperature after them).
   | 4 | W43, the code's stale comments, and W44, the Polish label of the page's day-to-day comparison: last, as W43's comments stand in files the others change | group G below | W43-D1, settled |
   | 5 | W46, the reason shown while VT's "off" is held, with J4's check of it | [`plan-w46-vt-off-hold-reason.md`](plan-w46-vt-off-hold-reason.md) | W46-D1 to W46-D4, settled |
   | 6 | W47, J4's V6 and R19 through VT's fresh activation delay, and the guide on how the hold through VT's delay counts: nothing a user installs changes, so it goes into `qas` once finished | [`plan-w47-delay-hold-call-end.md`](plan-w47-delay-hold-call-end.md) | W47-D1 (the owner, 2026-12-22: nothing in the plugin), W47-D2, W47-D3, settled |
+  | 7 | W38, the burner's modulation at the bottom of the dashboard's last 24 h (the owner, 2026-12-22: now, not in 0.3) | [`plan-w38-dashboard-modulation.md`](plan-w38-dashboard-modulation.md) | W38-D1 to W38-D6, settled; the plan approved by the owner on 2026-12-22 |
 - **0.3 — the boiler's own data** (reads and shows only; aim: every signal the boiler gives shown
   and judged, the plugin's start count agreeing with the boiler's own): W24, W26, W25, W27, W28,
   W29 (group F); proposed: W21's first part (the warning before VT's safety mode), W23 (the demand
-  now against VT's thresholds, after its open decision) and W38 (the burner's modulation in the
-  VTherm Dashboard); the OTGW asking itself for IDs 113 and 114 last, once the gateway's
+  now against VT's thresholds, after its open decision); the OTGW asking itself for IDs 113 and 114 last, once the gateway's
   priority-message command is checked in its documentation.
 - **0.4 — where the starts come from** (observes only; aim: every start and burner minute of a day
   with its cause, and what anti-cycling would have saved counted): W10, W7, and the "would have"
@@ -420,6 +420,14 @@ Fine-Grained Demand on 2026-12-14 and are kept here as the record.
   real dashboard; its list of contributions gains the widget. Proposed for 0.3, whose aim is the
   boiler's data shown; its step plan first.
 
+  **The owner's decisions of 2026-12-22:** built now, for the next release, not in 0.3. Not a
+  fourth widget: the modulation card goes at the bottom of the last-24-h widget, in the same box,
+  under the day's charts and their scrubber, so it comes before the outdoor tile, follows the
+  moment picked or played, and the recorder is still read once. Where no modulation signal is
+  picked the widget stays as it is, so the 🔒 above and the question of linking two widgets fall
+  away. Its step plan: [`plan-w38-dashboard-modulation.md`](plan-w38-dashboard-modulation.md),
+  approved by the owner on 2026-12-22.
+
 ### F. More of the boiler's data — optional signals (the owner, 2026-12-15)
 
 Each is an entity the user picks: optional, shown and judged only where mapped, with no
@@ -636,7 +644,8 @@ owner's decisions, Opus for the coder and negative tests at its input boundaries
    first: when they are planned.
 8. **Group F** — answered (2026-12-15): all in 0.3; W27 without a new cap.
 9. **0.3's proposals:** W21's first part and W23 in 0.3; W23's way of reading VT's figures.
-10. **W38** (2026-12-19): in 0.3 or sooner; what the widget does without a modulation signal.
+10. **W38** — answered (2026-12-22): the next release; the card at the bottom of the last 24 h,
+    left out without a modulation signal.
 
 ## Proposed order
 

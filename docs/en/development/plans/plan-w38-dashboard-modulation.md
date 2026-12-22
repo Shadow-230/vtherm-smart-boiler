@@ -18,8 +18,8 @@ page's code changes. Nothing changes in control or in what is written to a boile
 
 ## Start here
 
-The plan is written and challenged; it waits for the owner's approval (🔒, W38.A). The owner
-settled the item's form on 2026-12-22 (below). W38-D1 to W38-D6 are settled from the code, the
+The plan is written and challenged; the owner approved it on 2026-12-22 (🔒 W38.A passed). The
+owner settled the item's form on the same day (below). W38-D1 to W38-D6 are settled from the code, the
 house rules and published sources; the owner may overrule each. No other decision is open.
 The critique's points (2026-12-22, no blocker) are taken in. After the approval: W38.1, W38.2a
 and W38.2b side by side, then W38.3, W38.4 and W38.5.
