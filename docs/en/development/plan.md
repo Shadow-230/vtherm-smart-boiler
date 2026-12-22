@@ -13,8 +13,8 @@ Status: current.
 |---|---|---|---|---|
 | W39 | The test Home Assistant deployed, and J4 run, from the code on GitHub, never from a local copy | Built: the deploy takes `qas` from GitHub and checks VT and SmartPI first; J4's runner checks the deployed commit | The owner's word to deploy each test instance again (🔒 W39.9); until then J4 does not run there | [`plan-w39-deploy-from-github.md`](plans/plan-w39-deploy-from-github.md) |
 | W47 | VT's fresh activation delay in J4 (L69), and the guide on how the hold through VT's delay counts; the plugin does not change | Planned and approved; J4's runner, its tests and the documents are being written | The pull request into `qas` | [`plan-w47-delay-hold-call-end.md`](plans/plan-w47-delay-hold-call-end.md) |
-| W49 | A pull request into `qas` that changes documents alone runs the documents' tests only, in about two minutes, in place of the full set; nothing reaches `main` without a full run | Planned and approved (the owner, 2026-12-22); being built | W51's merge; the last of the four built | [`plan-w49-documents-lane.md`](plans/plan-w49-documents-lane.md) |
-| W51 | The tests that use neither Home Assistant nor the plugin run once in the full set, not once on each Home Assistant version | Planned and approved (the owner, 2026-12-22); being built | The pull request into `qas`; the third of the four built | [`plan-w51-tests-without-home-assistant.md`](plans/plan-w51-tests-without-home-assistant.md) |
+| W49 | A pull request into `qas` that changes documents alone runs the documents' tests only, in about two minutes, in place of the full set; nothing reaches `main` without a full run | Planned and approved (the owner, 2026-12-22); being built | W52's merge into `qas` | [`plan-w49-documents-lane.md`](plans/plan-w49-documents-lane.md) |
+| W51 | The tests that use neither Home Assistant nor the plugin run once in the full set, not once on each Home Assistant version | Planned and approved (the owner, 2026-12-22); being built | W52's merge into `qas` | [`plan-w51-tests-without-home-assistant.md`](plans/plan-w51-tests-without-home-assistant.md) |
 
 ## To do
 

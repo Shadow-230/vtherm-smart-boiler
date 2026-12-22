@@ -1292,7 +1292,9 @@ floor: 95 %, and 100 % for `config_flow.py` (`pyproject.toml` sets 95 % for the 
 warnings run the tests against the newest `vtherm_api`, the newest Versatile Thermostat and SmartPI,
 and the newest VTherm Dashboard SDK. Each runs where its release differs from the pin: on a pull
 request into `main`, on a run that found a marker (`scripts/ci_select.py`), by hand, and every week
-on a schedule GitHub runs from `main`.
+on a schedule GitHub runs from `main`. The two that run every test do so in the same parts. No job
+gathers their parts, so each part checks its own record right after its tests
+(`scripts/ci_select.py check-record`): that it is a part of the split and kept at least one test.
 
 The Smart Boiler page, in `frontend/`: `../scripts/env.sh npm test` and `../scripts/env.sh npm run build`
 (types checked first); commit the built files. `../scripts/env.sh npm run screenshots` draws the
