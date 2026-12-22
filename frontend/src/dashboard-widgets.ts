@@ -8,7 +8,8 @@
 // no card or border of its own, "—" for a value it cannot read, and the theme's colours. Inside
 // the dashboard's card it keeps the inner spacing and the title of the dashboard's own tiles
 // (its `vtherm-widget-card`, 0.3.1: 16 px all round, a 1rem title in semi-bold), which the host
-// leaves to each widget. Each only shows; none changes anything.
+// leaves to each widget. Each only shows; none changes anything. W38: the last 24 h holds the
+// burner's modulation at its bottom where a modulation signal is picked.
 import { LitElement, css, html, nothing, type ReactiveController, type TemplateResult } from "lit";
 import {
   alarmsOf,
@@ -23,7 +24,7 @@ import {
 import { DashboardView } from "./dashboard-views";
 import { ALARMS_WIDGET_TAG, BOILER_NOW_WIDGET_TAG, DAY_WIDGET_TAG, PLUGIN_ID } from "./dashboard/tags";
 import { errorInfo, errorText } from "./errors";
-import { formatDifference, formatNumber, formatTemperature, numberOf } from "./format";
+import { formatDifference, formatNumber, formatTemperature, numberOf, pickedId } from "./format";
 import { hotWaterShown } from "./hot-water";
 import type { CircuitState } from "./boiler-now";
 import { controlStateText, heatWords, liveView, type LiveInputs } from "./live";
@@ -763,7 +764,7 @@ export class DashboardBoilerNow extends WidgetView {
     const tile = (key: string) => tiles.find((found) => found.key === key)?.value;
     const signals = installation.signals;
     const rows: [string, string, string | undefined][] = [];
-    if (signals.modulation) {
+    if (pickedId(signals.modulation)) {
       const value = numberOf(this.entity(signals.modulation)?.state);
       rows.push(["modulation", t("dashboard.widget.boiler_now.modulation"), value == null ? "—" : `${formatNumber(value, lang, 0)} %`]);
     }
@@ -1162,16 +1163,21 @@ export class DashboardBoilerNow extends WidgetView {
 }
 
 /** The last 24 h, the whole width: the page's own day, read from the recorder as the overview
- * reads it, without its box. */
+ * reads it, without its box. W38: where a modulation signal is picked (`pickedId`), the burner's
+ * modulation card sits at its bottom, under the day's charts and their scrubber, and follows the
+ * moment picked or played; the recorder is read once, as before. Without the signal the widget
+ * holds the day alone. */
 export class DashboardDay extends WidgetView {
   protected waitingHeading(): string {
     return this.t("range.heading.last_24h");
   }
 
   protected content(installation: Installation) {
+    const parts = pickedId(installation.signals.modulation) ? ["timeline", "modulation"] : ["timeline"];
     return html`<vtherm-smart-boiler-overview
       plain
-      .parts=${["timeline"]}
+      modulation-below
+      .parts=${parts}
       .hass=${this.hass}
       .installation=${installation}
     ></vtherm-smart-boiler-overview>`;

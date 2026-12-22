@@ -11,6 +11,14 @@ export function numberOf(state: string | undefined | null): number | null {
   return Number.isFinite(value) ? value : null;
 }
 
+/** W38-D2: whether `value` is an entity id the user picked — a string with content other than
+ * blanks. A missing key, an empty or blank string, or anything that is no string (an older or
+ * broken answer of the plugin) counts as none. One rule for the modulation card, the day widget,
+ * Boiler now's "Modulation" row and the recorder's read, so they always agree. */
+export function pickedId(value: unknown): value is string {
+  return typeof value === "string" && value.trim().length > 0;
+}
+
 /** `value` with `digits` decimals in `language`'s own way; "—" for no value. */
 export function formatNumber(value: number | null | undefined, language: string, digits = 1): string {
   if (value == null || !Number.isFinite(value)) return "—";

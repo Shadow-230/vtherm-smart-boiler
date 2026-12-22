@@ -197,6 +197,43 @@ describe("the page's time range", () => {
   });
 });
 
+// W38-D1: only the widget "The last 24 h" puts the modulation below the timeline, and only it is
+// plain. The plugin's own page mounts the overview as it always did: its whole set of parts,
+// the modulation above the day's charts, under the range picker, a box of its own for each.
+describe("the overview the page mounts (W38)", () => {
+  it("has no modulation-below and no plain, and sets no parts: the default, every part", async () => {
+    const { hass } = hassWith([INSTALLATION]);
+    const panel = new Panel();
+    panel.hass = hass;
+    await panel.fetchInstallation();
+    const markup = drawn(panel.render());
+    expect(markup).toContain("<vtherm-smart-boiler-overview");
+    for (const name of ["modulation-below", "modulationBelow", "plain", ".parts"]) {
+      expect(markup, name).not.toContain(name);
+    }
+    // The overview's own bindings: the picker is on, the range one for the page.
+    expect(bindings(panel.render(), ".picker")).toEqual([true]);
+    expect(bindings(panel.render(), "?modulation-below")).toEqual([]);
+    expect(bindings(panel.render(), ".modulationBelow")).toEqual([]);
+    expect(bindings(panel.render(), "?plain")).toEqual([]);
+    expect(bindings(panel.render(), ".plain")).toEqual([]);
+  });
+
+  it("is the same after a signal is picked or broken: the page never sets the option", async () => {
+    for (const modulation of ["sensor.modulation", "", "   ", 5, null]) {
+      const installation = { ...INSTALLATION, signals: { modulation } } as unknown as Installation;
+      const { hass } = hassWith([installation]);
+      const panel = new Panel();
+      panel.hass = hass;
+      await panel.fetchInstallation();
+      const markup = drawn(panel.render());
+      expect(markup, String(modulation)).toContain("<vtherm-smart-boiler-overview");
+      expect(markup, String(modulation)).not.toContain("modulation-below");
+      expect(markup, String(modulation)).not.toContain("plain");
+    }
+  });
+});
+
 describe("the page left open over an update", () => {
   it("reads the installation again when the connection is back, and says to reload a page the plugin no longer serves", async () => {
     const served = { ...INSTALLATION, page_version: "new" } as Installation;

@@ -5,7 +5,9 @@
 // the day in every part above. The status card keeps its own part: the status, the tiles and hot
 // water. I18.3: on the page, the modulation and the chart follow the page's time range, picked
 // just above them — under the installation and the curve, so it plainly governs both (the owner,
-// 2026-12-05); a card on a dashboard keeps the last 24 h.
+// 2026-12-05); a card on a dashboard keeps the last 24 h. W38: the dashboard's widget "The last
+// 24 h" draws the modulation at its bottom, under the day's charts (`modulationBelow`); everywhere
+// else it stays above them.
 // Control is switched in the plugin's settings, by an administrator (plan-i11-control-switch.md, the user's
 // decisions of 2026-11-22): the page shows its state and leads an administrator there. The rooms are VT's: the page counts them and leads an
 // administrator to VT's page (plan-i12-vtherm-api.md, decision 6).
@@ -70,6 +72,7 @@ export class SmartBoilerOverview extends LitElement {
     range: { attribute: false },
     picker: { attribute: false },
     plain: { type: Boolean },
+    modulationBelow: { type: Boolean, attribute: "modulation-below" },
     history: { state: true },
     historyStatus: { state: true },
     at: { state: true },
@@ -87,6 +90,10 @@ export class SmartBoilerOverview extends LitElement {
   /** VD3: inside a widget of the VTherm Dashboard, which draws the card itself: the schematic
    * and the day without their box. */
   declare plain: boolean;
+  /** W38-D1: the modulation after the timeline, not before it; the range's picker stays above
+   * both. Only the dashboard's widget "The last 24 h" sets it: the page, the tab and the cards
+   * keep the modulation first. */
+  declare modulationBelow: boolean;
   declare history: History | null;
   declare historyStatus: string;
   /** The moment shown: `null` for now. */
@@ -115,6 +122,7 @@ export class SmartBoilerOverview extends LitElement {
     this.range = DEFAULT_RANGE;
     this.picker = false;
     this.plain = false;
+    this.modulationBelow = false;
   }
 
   protected willUpdate(changed: PropertyValues<this>): void {
@@ -301,6 +309,38 @@ export class SmartBoilerOverview extends LitElement {
     const schematic = part("schematic");
     const curve = part("curve");
     const heading = rangeHeading(this.range, this.language, (key, values) => this.t(key, values));
+    // W38-D1: the two history parts are made once and drawn in one of two orders.
+    const modulation = part("modulation")
+      ? html`<vtherm-smart-boiler-modulation
+          ?plain=${this.plain}
+          .hass=${shown}
+          .installation=${this.installation}
+          .history=${this.history}
+          .from=${this.window[0]}
+          .to=${this.window[1]}
+          .at=${this.at}
+          .status=${this.historyStatus}
+          .heading=${heading}
+          .live=${this.live}
+        ></vtherm-smart-boiler-modulation>`
+      : nothing;
+    // W38-D4: the timeline is alone where no part but the history parts is shown.
+    const timeline = part("timeline")
+      ? html`<vtherm-smart-boiler-timeline
+          ?plain=${this.plain}
+          .hass=${this.hass}
+          .installation=${this.installation}
+          .history=${this.history}
+          .from=${this.window[0]}
+          .to=${this.window[1]}
+          .at=${this.at}
+          .status=${this.historyStatus}
+          .alone=${this.parts.every((name) => HISTORY_PARTS.includes(name))}
+          .heading=${heading}
+          .live=${this.live}
+          @at-change=${(e: CustomEvent<number | null>) => this.moveTo(e.detail)}
+        ></vtherm-smart-boiler-timeline>`
+      : nothing;
     return html`
       ${part("status") ? this.statusPart(status, control, tiles, replay, canChange, hint) : nothing}
       ${schematic
@@ -322,35 +362,7 @@ export class SmartBoilerOverview extends LitElement {
       ${this.picker && HISTORY_PARTS.some(part)
         ? html`<vtherm-smart-boiler-range .hass=${this.hass} .range=${this.range}></vtherm-smart-boiler-range>`
         : nothing}
-      ${part("modulation")
-        ? html`<vtherm-smart-boiler-modulation
-            .hass=${shown}
-            .installation=${this.installation}
-            .history=${this.history}
-            .from=${this.window[0]}
-            .to=${this.window[1]}
-            .at=${this.at}
-            .status=${this.historyStatus}
-            .heading=${heading}
-            .live=${this.live}
-          ></vtherm-smart-boiler-modulation>`
-        : nothing}
-      ${part("timeline")
-        ? html`<vtherm-smart-boiler-timeline
-            ?plain=${this.plain}
-            .hass=${this.hass}
-            .installation=${this.installation}
-            .history=${this.history}
-            .from=${this.window[0]}
-            .to=${this.window[1]}
-            .at=${this.at}
-            .status=${this.historyStatus}
-            .alone=${this.parts.length === 1}
-            .heading=${heading}
-            .live=${this.live}
-            @at-change=${(e: CustomEvent<number | null>) => this.moveTo(e.detail)}
-          ></vtherm-smart-boiler-timeline>`
-        : nothing}
+      ${this.modulationBelow ? [timeline, modulation] : [modulation, timeline]}
     `;
   }
 

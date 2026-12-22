@@ -3,7 +3,7 @@
 // overview can show that moment — and into the chart's series. Pure. Nothing of VT: the rooms
 // calling at a moment are the plugin's own count and circuits, the call its "Heat call"
 // (plan-i12-vtherm-api.md, decision 6).
-import { numberOf } from "./format";
+import { numberOf, pickedId } from "./format";
 import { MIXING_STATES, colourOf, isMixing, ownWater, type MixingState } from "./mixing";
 import { dayOfMonth, nextMidnight, uses12Hours, wallClock } from "./time";
 import { attributeCelsius, celsiusOf, toShown } from "./units";
@@ -29,11 +29,13 @@ export type History = Record<string, Sample[]>;
 
 /** The entities the overview reads: the boiler's signals, the plugin's own entities, the
  * weather, the helper VT's central boiler switches (I14.16), and the user's hot-water setpoint
- * entity and on/off (I14.20) — their states at any moment of the day. */
+ * entity and on/off (I14.20) — their states at any moment of the day. W38-D2: every id returned
+ * is a picked one (`pickedId`: a string with content other than blanks), as Home Assistant
+ * refuses the whole history read for one blank or non-string id, and every chart would fail. */
 export function watchedEntities(installation: Installation): string[] {
   const own = ["control_state", "control_setpoint", "demand_count", "boiler_called", "control"]
     .map((key) => installation.entities[key])
-    .filter((id): id is string => Boolean(id));
+    .filter(pickedId);
   // I29.3: each mixing circuit's mixed water and setpoint, for its own chart and lane; I30: every
   // circuit's own supply and return (a straight circuit's are the boiler's, read already).
   const mixing = installation.circuits.flatMap((circuit) => [
@@ -41,18 +43,18 @@ export function watchedEntities(installation: Installation): string[] {
     ...(ownWater(circuit) ? [circuit.supply_sensor, circuit.return_sensor] : []),
   ]);
   const controls = installation.hot_water_controls ?? {};
-  const hotWater = [controls.dhw_setpoint_control, controls.dhw_enable_control].filter(
-    (id): id is string => Boolean(id),
-  );
+  const hotWater = [controls.dhw_setpoint_control, controls.dhw_enable_control].filter(pickedId);
   return [
-    ...new Set([
-      ...Object.values(installation.signals),
-      ...own,
-      ...(installation.weather ? [installation.weather] : []),
-      ...(installation.heat_demand ? [installation.heat_demand] : []),
-      ...hotWater,
-      ...mixing.filter((id): id is string => typeof id === "string" && id.length > 0),
-    ]),
+    ...new Set<string>(
+      [
+        ...Object.values(installation.signals),
+        ...own,
+        installation.weather,
+        installation.heat_demand,
+        ...hotWater,
+        ...mixing,
+      ].filter(pickedId),
+    ),
   ];
 }
 

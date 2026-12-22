@@ -2099,7 +2099,11 @@ do not depend on this.
   On a phone the groups go under the drawing.
 
   ![The VTherm Dashboard: the boiler now, with its drawing and each circuit](../../images/dashboard-boiler-now-en.png)
-- **The last 24 h**, the whole width: the same charts as on the Smart Boiler page.
+- **The last 24 h**, the whole width: the same charts as on the Overview of the Smart Boiler page,
+  with its scrubber and play. At its bottom, under the day's charts, is the **Burner modulation**
+  card. It follows the moment you pick or play on the charts, as on the page. It is there only
+  where a modulation signal is picked in the plugin's settings (**Heating**, **Modulation**).
+  Without that signal the widget shows the charts alone.
 
 **The tab Smart Boiler** in the dashboard's top bar has the Smart Boiler page's tabs as its pages:
 **Overview** with its time range, **Burner**, **Use**, **Analyses**, **Journal**, **Status and
