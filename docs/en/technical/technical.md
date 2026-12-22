@@ -1296,6 +1296,15 @@ on a schedule GitHub runs from `main`. The two that run every test do so in the 
 gathers their parts, so each part checks its own record right after its tests
 (`scripts/ci_select.py check-record`): that it is a part of the split and kept at least one test.
 
+A pull request into `qas` that changes documents alone (Markdown under `docs/<language>/`, the
+READMEs, `CONTRIBUTING.md`, `CLAUDE.md`, `devenv/README.md`, `CHANGELOG.md`) does not run the full
+set. The job "Documents' tests – not the full set" runs only the tests that read documents
+(`DOCUMENT_TESTS` in `scripts/ci_select.py`; the list `python scripts/ci_select.py document-tests`
+prints), on one Home Assistant version, in about two minutes. The push after its merge does the
+same. The run leaves no marker and starts no early warning, so a pull request from `qas` into
+`main` right after such a merge runs the full set itself. Any other file in the change, another
+base branch, or a document deleted, renamed or made a link runs the full set.
+
 The Smart Boiler page, in `frontend/`: `../scripts/env.sh npm test` and `../scripts/env.sh npm run build`
 (types checked first); commit the built files. `../scripts/env.sh npm run screenshots` draws the
 built page on sample data (`frontend/preview/index.html`) in a headless Chromium — light and
