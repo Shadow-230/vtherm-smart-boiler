@@ -12,6 +12,7 @@ Status: aktualny.
 | Kod | Co | Stan | Czeka na | Plan |
 |---|---|---|---|---|
 | W39 | Testowy Home Assistant wdrażany, a J4 uruchamiane, z kodu na GitHubie, nigdy z kopii lokalnej | Zbudowane: wdrożenie bierze `qas` z GitHuba i najpierw sprawdza VT i SmartPI; program J4 sprawdza wdrożony commit | Słowo właściciela, by wdrożyć jeszcze raz każdą instancję testową (🔒 W39.9); do tego czasu J4 tam nie działa | [`plan-w39-deploy-from-github.md`](../../en/development/plans/plan-w39-deploy-from-github.md) |
+| W47 | Nowe opóźnienie włączenia z VT w J4 (L69) i przewodnik o tym, jak liczy się podtrzymanie przez opóźnienie VT; wtyczka się nie zmienia | Zaplanowane i zatwierdzone; program J4, jego testy i dokumenty są w pisaniu | Pull request do `qas` | [`plan-w47-delay-hold-call-end.md`](../../en/development/plans/plan-w47-delay-hold-call-end.md) |
 
 ## Do zrobienia
 

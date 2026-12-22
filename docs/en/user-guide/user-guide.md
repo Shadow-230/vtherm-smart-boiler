@@ -949,7 +949,10 @@ pump start. The plugin has no delay of its own.
     "off" (`vt_off_held`, [4.3](#43-when-heating-goes-on-and-off)) never stand together: a step is
     in one hold or the other.
   - The hold lasts at most VT's delay and 30 seconds, counted from when VT announced its wait
-    (provisional). If VT has not turned the helper on by then, the plugin follows VT's "off".
+    (provisional). If VT has not turned the helper on by then, the plugin follows VT's "off". The
+    count starts again at each new announcement from VT, so a fresh call during the hold can make
+    the hold longer. The plugin holds also where the rooms stop calling meanwhile. So set VT's
+    activation delay only as long as the valves need to open.
   - It never holds heating against VT's central mode "Stopped", a boiler fault, control switched
     off, a hand-back, or a helper that is neither on nor off. With VT's delay at 0, or not known
     yet, nothing is held.
