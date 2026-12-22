@@ -59,6 +59,64 @@ describe("the modulation now", () => {
   });
 });
 
+// W38-D2: one rule for whether the signal is picked. An id that is blank, whitespace or no text
+// is none (a broken or older answer of the plugin), never a signal read as "—".
+describe("the modulation's signal that is not picked (W38-D2)", () => {
+  const NOT_PICKED: [string, unknown][] = [
+    ["an empty string", ""],
+    ["blanks", "   "],
+    ["a tab", "\t"],
+    ["null", null],
+    ["a number", 5],
+    ["zero", 0],
+    ["true", true],
+    ["an object", {}],
+    ["a list", []],
+  ];
+
+  it("is not mapped for each id that is blank or no text", () => {
+    for (const [name, id] of NOT_PICKED) {
+      const broken = { ...INSTALLATION, signals: { flame: "binary_sensor.flame", modulation: id } } as unknown as Installation;
+      expect(modulationNow(broken, states(entity("binary_sensor.flame", "on"))), name).toEqual({ kind: "not_mapped" });
+    }
+  });
+
+  it("is not mapped for a missing key and for an undefined one, flame or no flame", () => {
+    expect(modulationNow({ ...INSTALLATION, signals: { flame: "binary_sensor.flame" } }, {})).toEqual({ kind: "not_mapped" });
+    const undefinedId = { ...INSTALLATION, signals: { modulation: undefined } } as unknown as Installation;
+    expect(modulationNow(undefinedId, {})).toEqual({ kind: "not_mapped" });
+  });
+
+  it("is not mapped even where the flame says the burner is off: nothing to say about a signal not picked", () => {
+    const broken = { ...INSTALLATION, signals: { flame: "binary_sensor.flame", modulation: "   " } };
+    expect(modulationNow(broken, states(entity("binary_sensor.flame", "off")))).toEqual({ kind: "not_mapped" });
+  });
+
+  it("does not turn a picked signal into not mapped: its state unreadable is unknown, never 0", () => {
+    for (const state of ["unavailable", "unknown", "", "abc", "NaN", "Infinity", "-Infinity"]) {
+      const now = modulationNow(INSTALLATION, states(entity("binary_sensor.flame", "on"), entity("sensor.modulation", state)));
+      expect(now, state).toEqual({ kind: "unknown" });
+    }
+    // The entity missing from the states.
+    expect(modulationNow(INSTALLATION, states(entity("binary_sensor.flame", "on")))).toEqual({ kind: "unknown" });
+  });
+
+  it("reads a picked signal beside a flame id that is blank or no text, without a crash", () => {
+    for (const flame of ["", "   ", null, 5, {}]) {
+      const odd = { ...INSTALLATION, signals: { flame, modulation: "sensor.modulation" } } as unknown as Installation;
+      expect(modulationNow(odd, states(entity("sensor.modulation", "34")))).toEqual({ kind: "value", value: 34 });
+    }
+  });
+
+  it("draws no value of a day for a signal not picked: nothing is recorded under it", () => {
+    const broken = { ...INSTALLATION, signals: { flame: "binary_sensor.flame", modulation: "   " } };
+    const day = modulationDay(broken, HISTORY, FROM, TO);
+    expect(day.series.filter(([, v]) => v != null)).toEqual([]);
+    expect(day.highest).toBeNull();
+    expect(day.mean).toBeNull();
+  });
+});
+
 describe("the day", () => {
   it("breaks the line wherever the flame is off: no dive to 0", () => {
     const day = modulationDay(INSTALLATION, HISTORY, FROM, TO);

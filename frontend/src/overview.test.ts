@@ -63,6 +63,8 @@ type OverviewUnderTest = {
   installation?: Installation;
   parts: readonly string[];
   picker: boolean;
+  plain: boolean;
+  modulationBelow: boolean;
   render(): unknown;
 };
 
@@ -78,13 +80,51 @@ beforeAll(async () => {
 
 afterAll(() => void vi.unstubAllGlobals());
 
-/** The blocks the overview draws, in their order. */
-function order(parts: readonly string[], installation = INSTALLATION, picker = true): string[] {
+/** An overview as a caller sets it up: `below` and `plain` left alone where they are `undefined`. */
+function overviewOf(
+  parts: readonly string[],
+  options: { installation?: Installation; picker?: boolean; below?: boolean; plain?: boolean } = {},
+): OverviewUnderTest {
   const overview = new Overview();
   overview.hass = { language: "en", states: STATES } as unknown as HomeAssistant;
-  overview.installation = installation;
+  overview.installation = options.installation ?? INSTALLATION;
   overview.parts = parts;
-  overview.picker = picker;
+  overview.picker = options.picker ?? true;
+  if (options.below !== undefined) overview.modulationBelow = options.below;
+  if (options.plain !== undefined) overview.plain = options.plain;
+  return overview;
+}
+
+/** What a template binds on the element `tag`, by the binding's name (".alone", "?plain"), in every
+ * template inside it. */
+function boundOn(value: unknown, tag: string): Record<string, unknown> {
+  const found: Record<string, unknown> = {};
+  const walk = (node: unknown): void => {
+    if (Array.isArray(node)) return node.forEach(walk);
+    const template = node as Template | null;
+    if (!template || !Array.isArray(template.strings) || !Array.isArray(template.values)) return;
+    let before = "";
+    template.values.forEach((bound, i) => {
+      before += template.strings[i];
+      const open = before.lastIndexOf("<");
+      const inside = open >= 0 && before.slice(open).startsWith(`<${tag}`) && !before.slice(open).includes(">");
+      const name = /([.?@]?[\w-]+)=\s*$/.exec(template.strings[i])?.[1];
+      if (inside && name) found[name] = bound;
+      walk(bound);
+    });
+  };
+  walk(value);
+  return found;
+}
+
+/** The blocks the overview draws, in their order. */
+function order(
+  parts: readonly string[],
+  installation = INSTALLATION,
+  picker = true,
+  below?: boolean,
+): string[] {
+  const overview = overviewOf(parts, { installation, picker, below });
   const markup = drawn(overview.render());
   return Object.entries(BLOCKS)
     .map(([name, opening]) => [name, markup.indexOf(opening)] as const)
@@ -118,6 +158,113 @@ describe("the overview's order", () => {
     expect(order(["curve"])).toEqual(["curve"]);
     expect(order(["modulation"], INSTALLATION, false)).toEqual(["modulation"]);
     expect(order(["timeline"], INSTALLATION, false)).toEqual(["timeline"]);
+  });
+});
+
+// W38-D1 (docs/en/development/plans/plan-w38-dashboard-modulation.md): the widget "The last 24 h"
+// puts the modulation under the timeline with `modulationBelow`; nothing else moves. The page, the
+// tab and the cards never set it, and keep their order.
+describe("the overview's modulation below the timeline (W38-D1)", () => {
+  const TODAY = ["status", "tiles", "installation", "hot_water", "curve", "range", "modulation", "timeline"];
+
+  it("is not set on a new overview", () => {
+    expect(new Overview().modulationBelow).toBe(false);
+  });
+
+  it("keeps the page's and the tab's order with modulationBelow unset and set to false", () => {
+    expect(order(PARTS)).toEqual(TODAY);
+    expect(order(PARTS, INSTALLATION, true, false)).toEqual(TODAY);
+  });
+
+  it("draws the timeline, then the modulation, for the widget's two parts", () => {
+    expect(order(["timeline", "modulation"], INSTALLATION, false, true)).toEqual(["timeline", "modulation"]);
+  });
+
+  it("draws the modulation, then the timeline, for the same two parts without the option: today's order", () => {
+    expect(order(["timeline", "modulation"], INSTALLATION, false)).toEqual(["modulation", "timeline"]);
+    expect(order(["timeline", "modulation"], INSTALLATION, false, false)).toEqual(["modulation", "timeline"]);
+    // The order the caller lists the parts in decides nothing.
+    expect(order(["modulation", "timeline"], INSTALLATION, false)).toEqual(["modulation", "timeline"]);
+    expect(order(["modulation", "timeline"], INSTALLATION, false, true)).toEqual(["timeline", "modulation"]);
+  });
+
+  it("keeps the range's picker above both parts, then the timeline and the modulation", () => {
+    expect(order(PARTS, INSTALLATION, true, true)).toEqual([
+      "status", "tiles", "installation", "hot_water", "curve", "range", "timeline", "modulation",
+    ]);
+    expect(order(["timeline", "modulation"], INSTALLATION, true, true)).toEqual(["range", "timeline", "modulation"]);
+    expect(order(["timeline", "modulation"], INSTALLATION, true)).toEqual(["range", "modulation", "timeline"]);
+  });
+
+  it("moves nothing but those two: the other parts stay where they were", () => {
+    const below = order(PARTS, INSTALLATION, true, true).filter((name) => name !== "timeline" && name !== "modulation");
+    const today = order(PARTS).filter((name) => name !== "timeline" && name !== "modulation");
+    expect(below).toEqual(today);
+  });
+
+  it("draws each card's own part as today, with and without the option: one part, nothing else", () => {
+    for (const below of [undefined, false, true]) {
+      expect(order(["modulation"], INSTALLATION, false, below)).toEqual(["modulation"]);
+      expect(order(["timeline"], INSTALLATION, false, below)).toEqual(["timeline"]);
+      expect(order(["curve"], INSTALLATION, true, below)).toEqual(["curve"]);
+      expect(order(["schematic"], INSTALLATION, true, below)).toEqual(["installation"]);
+      expect(order(["status"], INSTALLATION, true, below)).toEqual(["status", "tiles", "hot_water"]);
+    }
+  });
+
+  it("draws neither history part where none is asked for, and no range picker then", () => {
+    expect(order(["status"], INSTALLATION, true, true)).not.toContain("range");
+    expect(order(["status"], INSTALLATION, true, true)).not.toContain("timeline");
+    expect(order(["status"], INSTALLATION, true, true)).not.toContain("modulation");
+  });
+
+  it("draws nothing for no parts, option or not", () => {
+    expect(order([], INSTALLATION, true, true)).toEqual([]);
+  });
+});
+
+describe("what the overview tells its history parts (W38-D4)", () => {
+  const MODULATION = "vtherm-smart-boiler-modulation";
+  const TIMELINE = "vtherm-smart-boiler-timeline";
+
+  it("tells the timeline it is alone where only the history parts are shown", () => {
+    for (const parts of [["timeline"], ["timeline", "modulation"], ["modulation", "timeline"]]) {
+      for (const below of [undefined, false, true]) {
+        const bound = boundOn(overviewOf(parts, { picker: false, below }).render(), TIMELINE);
+        expect(bound[".alone"], `${parts} ${below}`).toBe(true);
+      }
+    }
+  });
+
+  it("tells it it is not alone on the page, the tab, and where another part is shown with it", () => {
+    expect(boundOn(overviewOf(PARTS).render(), TIMELINE)[".alone"]).toBe(false);
+    expect(boundOn(overviewOf(PARTS, { below: true }).render(), TIMELINE)[".alone"]).toBe(false);
+    expect(boundOn(overviewOf(["status", "timeline"]).render(), TIMELINE)[".alone"]).toBe(false);
+    expect(boundOn(overviewOf(["curve", "timeline", "modulation"]).render(), TIMELINE)[".alone"]).toBe(false);
+    expect(boundOn(overviewOf(["schematic", "timeline"]).render(), TIMELINE)[".alone"]).toBe(false);
+  });
+
+  it("tells the modulation it is plain where the overview is: in the widget, not on the page", () => {
+    const plain = (value: boolean | undefined, parts: readonly string[] = ["timeline", "modulation"]) => {
+      const bound = boundOn(overviewOf(parts, { picker: false, plain: value, below: true }).render(), MODULATION);
+      return bound["?plain"] ?? bound[".plain"] ?? bound["plain"];
+    };
+    expect(plain(true)).toBe(true);
+    expect(plain(false)).toBe(false);
+    expect(plain(undefined)).toBe(false);
+    // The page's: PARTS, not plain.
+    const page = boundOn(overviewOf(PARTS, { plain: undefined }).render(), MODULATION);
+    expect(page["?plain"] ?? page[".plain"] ?? page["plain"]).toBe(false);
+  });
+
+  it("hands the timeline the same plain as before, and the modulation the same moment, window and history", () => {
+    const render = overviewOf(["timeline", "modulation"], { picker: false, plain: true, below: true }).render();
+    const timeline = boundOn(render, TIMELINE);
+    const modulation = boundOn(render, MODULATION);
+    expect(timeline["?plain"]).toBe(true);
+    for (const name of [".history", ".from", ".to", ".at", ".status", ".live"]) {
+      expect(modulation[name], name).toEqual(timeline[name]);
+    }
   });
 });
 
