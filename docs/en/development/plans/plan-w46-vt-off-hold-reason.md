@@ -297,11 +297,23 @@ beside them from this plan.
   its note at `:36-37` says so. The other cases stay. The page is not rebuilt: no page source
   changes.
 - **W46.5 — J4's runner** (main session), W46-D1 (a):
-  - `devenv/j4/page_checks.py`: a pure `now_problems(phase, shown)` — `phase` one of `calls`,
-    `held`, `none`; `shown` the readings: Control state's state, `reasons`, `unknown_zones`; the
-    Heat call's state and Control state's `call_reason`; **Calling for heat**'s state,
-    `calling_zones` and `calling_circuits`; VT's helper. It returns what is wrong, in words,
-    as the rest of that file does. What each phase wants:
+  - `devenv/j4/page_checks.py`: a pure `now_problems(phase: str, shown: Mapping[str, Any]) ->
+    list[str]` — `phase` one of `calls`, `held`, `none` (any other: `ValueError`, a runner's
+    fault, not a reading); `shown` the readings, by these keys:
+
+    | Key | The reading |
+    |---|---|
+    | `helper` | VT's helper's state |
+    | `state` | Control state's state |
+    | `reasons` | Control state's `reasons` |
+    | `unknown_zones` | Control state's `unknown_zones` |
+    | `call_reason` | Control state's `call_reason` |
+    | `called` | the Heat call's state |
+    | `count` | **Calling for heat**'s state (`demand_count`, fact 19) |
+    | `calling_zones`, `calling_circuits` | **Calling for heat**'s attributes |
+
+    It returns what is wrong, in words naming the reading and what it showed, as the rest of that
+    file does; an empty list where all is right. What each phase wants:
 
     | Phase | VT's helper | Control state | Reasons | Heat call | Calling for heat | Lists, `unknown_zones` |
     |---|---|---|---|---|---|---|
@@ -309,22 +321,39 @@ beside them from this plan.
     | `held` | `off` | `heating` | `vt_off_held`; no `demand`, no `activation_delay_held` | `on` | `0` | all three empty lists |
     | `none` | `off` | `idle` | `no_demand`; no `vt_off_held`, no `demand` | `off`, `call_reason` `no_demand` | `0` | all three empty lists |
 
-    A reading missing, `unavailable`, `unknown`, not a list or not a number is named as wrong.
+    A reading missing, `unavailable`, `unknown`, not a list where a list is wanted, or not a
+    finite number where a number is (a truth value is not one; a number's state may be a string,
+    as Home Assistant gives it) is named as wrong.
   - `devenv/j4/vt_boiler.py`, a new **V11** ("Boiler now"'s three states, I26, W45, W46), on the
-    gateway: rooms calling, control on; heating on VT's call with the burner burning
-    (`heats_and_burns`, `BURN_S`); the hold in force read (`Run.vt_off_hold`) — under 20 s
-    (a learned minimum lower than the looks can see, or 0 s): `NotRun`, said why. Then a look
-    (`calls`); every room satisfied (`rooms(calling=False)`); a look every `LOOK_S` until heating
-    ends or `hold + 420 s` pass. Each look is judged by what it shows: VT's helper on — no
-    `vt_off_held`; VT's helper off and heating, with no `activation_delay_held` (not through VT's
-    delay) — `vt_off_held` and no `demand` (the fault J4 saw); idle — neither. A look less than
-    `SETTLE_S` (15 s: a control step comes at once after the helper's change, and every 10 s)
-    after VT's helper last changed (its `last_changed`) is not judged: the step that follows the
-    change may not have run yet. At least one look while the hold runs with heat
-    flowing must pass `held` in full; where heat stopped flowing before any such look (I26.1 ends
-    the hold), V11 raises `NotRun` there and says so, with the flow and the setpoint. Once
-    heating ends, a look must pass `none`. Put back: control off, the rooms as before
-    (`r.zones()`). Registered with the others (`:1091`).
+    gateway. Its looks are `NowLook(at, shown, flows)` — the runner's clock, `now_problems`'
+    readings (read by `now_shown(r)`) and whether heat flows (`heat_flows`) — and its verdict is
+    a pure `now_verdict(looks: Sequence[NowLook]) -> list[str]`, the problems in words, raising
+    `NotRun` where the hold could not be judged:
+    1. A look is judged unless VT's helper's state at it differs from the first look's and the
+       first look of the present run of looks showing that state is less than `SETTLE_S` (15 s)
+       before it: the step that follows the helper's change may not have run yet (a control step
+       comes at once after the change, and every 10 s). Measured by the runner's own looks, not
+       Home Assistant's `last_changed`: the two machines' clocks may differ.
+    2. Judged, VT's helper `on`: wrong where the reasons hold `vt_off_held`.
+    3. Judged, VT's helper not `on`, Control state `heating`, no `activation_delay_held` (not
+       through VT's delay) — a look of the hold: wrong where the reasons lack `vt_off_held` or
+       hold `demand` (the fault J4 saw).
+    4. Judged, Control state `idle`: wrong where the reasons hold `vt_off_held` or `demand`.
+    5. The first look passes `now_problems("calls", …)`.
+    6. No judged look of the hold with heat flowing (`flows` not `False`): the problems above
+       where there are any; else `NotRun`, saying why (VT's helper never off, or heat stopped
+       flowing first — I26.1 ends the hold —, with the last look's flow and setpoint).
+    7. Else at least one judged look of the hold with heat flowing passes
+       `now_problems("held", …)` in full; where none does, the last one's problems.
+    8. The last look is judged and passes `now_problems("none", …)`.
+
+    V11 itself: rooms calling, control on; heating on VT's call with the burner burning
+    (`heats_and_burns`, `BURN_S`); the hold in force read (`Run.vt_off_hold`) — under 20 s (a
+    learned minimum lower than the looks can see, or 0 s): `NotRun`, said why. Then the first look;
+    every room satisfied (`rooms(calling=False)`); a look every `LOOK_S` until Control state has
+    been `idle` for `SETTLE_S`, or `hold + 420 s + SETTLE_S` pass; each problem of the verdict a
+    failed check, none a passed one naming how many looks of the hold were judged. Put back:
+    control off, the rooms as before (`r.zones()`). Registered with the others (`:1091`).
   - V8 and V9: at their look `held` (10 s into the hold), the reasons hold `vt_off_held` and not
     `demand`. One check each; nothing else changes.
 - **W46.6 — J4's tests** (test writer), below.
@@ -424,10 +453,15 @@ reasons: only its words are asserted, as today.
 - `tests/test_j4_scenarios.py`: `now_problems` for each phase — the right readings pass; each
   reading wrong (`demand` in `held`, `vt_off_held` in `calls` or `none`, the Heat call off in
   `held`, **Calling for heat** `1`, `unavailable`, `unknown` or no number, a list missing or not a
-  list, a room in `unknown_zones`, VT's helper `unavailable`) gives its words. V11's judge on
-  looks: a look with VT's helper off, heating and `demand` fails; a look with VT's helper on and
-  `vt_off_held` fails; no look of the hold before heat stops flowing is not run; a hold under 20 s
-  is not run. The fakes of `delay_hold` (`:789-793`) report `vt_off_held` before VT's wait.
+  list, a room in `unknown_zones`, VT's helper `unavailable`) gives its words. `now_verdict`,
+  rule by rule (W46.5): a look of the hold with `demand`, or without `vt_off_held`, fails; a look
+  with VT's helper on and `vt_off_held` fails; an idle look with either fails; a look within
+  `SETTLE_S` of the helper's change, as the looks saw it, is not judged — with `demand` there it
+  still passes, at `SETTLE_S` exactly it is judged —; the first run of looks counts as settled;
+  no look of the hold with heat flowing — `NotRun` where nothing else is wrong, the problems
+  where something is; no look of the hold passing `held` in full fails, one passing is enough;
+  the last look not idle, or not passing `none`, fails; an empty list of looks is `NotRun`. V11
+  with a hold in force under 20 s is `NotRun`. The fakes of `delay_hold` (`:789-793`) report `vt_off_held` before VT's wait.
 - `tests/integration/test_j4_hold.py`: the bench reports `vt_off_held` in the hold of "off"
   (`:160`), and shows **Calling for heat** and its lists. V11 passes on it; V8, V9 and V11 fail on
   a bench that reports `demand` in the hold (the plugin before W46), and V11 on one that keeps
@@ -506,8 +540,8 @@ critic's read was cut short, so none was taken on its word):
 - **Can V11 bring the state about** (F5): every room satisfied (`rooms(calling=False)`), as V2 and
   R1 do; where heat stops flowing before a look can judge the hold, or the hold in force is under
   20 s, V11 raises `NotRun`, a result of its own (`run.py:1619`), never a pass. A look within
-  `SETTLE_S` of VT's helper's change is not judged (W46.5), so the step's lag is not taken for the
-  fault.
+  `SETTLE_S` of VT's helper's change, as the runner saw it, is not judged (W46.5), so the step's
+  lag is not taken for the fault.
 - **J4's naming** (F7): `delay_hold` is called by V6 (`vt_boiler.py:536`) and R19
   (`paths.py:718`); it does not change. They are named because their looks now carry the new
   reason; V8, V9 and V11 because their code changes; R1 because it brings the hold about. DB1 is
