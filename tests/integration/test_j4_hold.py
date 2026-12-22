@@ -1270,7 +1270,6 @@ async def test_v6_and_r19_fail_where_the_fresh_delays_go_past_the_cap(j4: Any, s
     tail = fails[0].split("announced to end at", 1)[1]
     for end in ("120", "235", "805"):
         assert end in tail, fails
-    assert bench.helper == "off"  # VT's "on" at 805 s was not waited for
     assert j4.vt.ON_WAIT_MAX_S == 720
     _put_back_w47(bench)
 

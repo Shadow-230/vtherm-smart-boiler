@@ -1072,7 +1072,7 @@ def test_moment_reads_the_year_9999_as_a_far_moment_for_the_window_to_refuse(j4)
     assert far > BACK + 10**9
 
 
-def _looks(vt_boiler: Any, *ends: object) -> list[Any]:
+def _end_looks(vt_boiler: Any, *ends: object) -> list[Any]:
     """Looks one second apart showing these ``activation_at`` moments, the first at BACK."""
     return [
         vt_boiler.Look(BACK + i, "off", "heating", [], "on", True, activation_at=end)
@@ -1083,41 +1083,41 @@ def _looks(vt_boiler: Any, *ends: object) -> list[Any]:
 def test_fresh_ends_of_no_looks_or_no_moment_is_empty(j4) -> None:
     _run, vt_boiler = j4
     assert vt_boiler.fresh_ends([], BACK) == []
-    assert vt_boiler.fresh_ends(_looks(vt_boiler, None, None, None), BACK) == []
-    assert vt_boiler.fresh_ends(_looks(vt_boiler, None), BACK) == []
+    assert vt_boiler.fresh_ends(_end_looks(vt_boiler, None, None, None), BACK) == []
+    assert vt_boiler.fresh_ends(_end_looks(vt_boiler, None), BACK) == []
 
 
 @pytest.mark.parametrize("bad", [float("nan"), float("inf"), float("-inf")])
 def test_fresh_ends_drops_a_moment_that_is_no_finite_number(j4, bad: float) -> None:
     _run, vt_boiler = j4
-    ends = vt_boiler.fresh_ends(_looks(vt_boiler, bad, BACK + 120, bad), BACK)
+    ends = vt_boiler.fresh_ends(_end_looks(vt_boiler, bad, BACK + 120, bad), BACK)
     assert ends == [BACK + 120]
 
 
 def test_fresh_ends_of_one_end_is_that_end(j4) -> None:
     _run, vt_boiler = j4
-    assert vt_boiler.fresh_ends(_looks(vt_boiler, BACK + 120), BACK) == [BACK + 120]
+    assert vt_boiler.fresh_ends(_end_looks(vt_boiler, BACK + 120), BACK) == [BACK + 120]
 
 
 def test_fresh_ends_keeps_the_same_end_once_and_rounds_under_a_second_away(j4) -> None:
     """The same end shown at every look, and one 0.5 s later (rounding): one wait, one end."""
     _run, vt_boiler = j4
-    shown = _looks(vt_boiler, BACK + 120, BACK + 120, BACK + 120.5, BACK + 120)
+    shown = _end_looks(vt_boiler, BACK + 120, BACK + 120, BACK + 120.5, BACK + 120)
     assert vt_boiler.fresh_ends(shown, BACK) == [BACK + 120]
 
 
 def test_fresh_ends_takes_a_later_end_for_a_fresh_announcement(j4) -> None:
     _run, vt_boiler = j4
-    shown = _looks(vt_boiler, BACK + 120, BACK + 120, BACK + 235, BACK + 235)
+    shown = _end_looks(vt_boiler, BACK + 120, BACK + 120, BACK + 235, BACK + 235)
     assert vt_boiler.fresh_ends(shown, BACK) == [BACK + 120, BACK + 235]
-    shown = _looks(vt_boiler, BACK + 120, BACK + 122)  # 2 s: a fresh one, not rounding
+    shown = _end_looks(vt_boiler, BACK + 120, BACK + 122)  # 2 s: a fresh one, not rounding
     assert vt_boiler.fresh_ends(shown, BACK) == [BACK + 120, BACK + 122]
 
 
 def test_fresh_ends_goes_on_through_a_look_that_shows_no_end(j4) -> None:
     """The plugin clears its end 60 s after it: the end going ``None`` between two is no end."""
     _run, vt_boiler = j4
-    shown = _looks(vt_boiler, BACK + 120, None, None, BACK + 400, None)
+    shown = _end_looks(vt_boiler, BACK + 120, None, None, BACK + 400, None)
     assert vt_boiler.fresh_ends(shown, BACK) == [BACK + 120, BACK + 400]
 
 
@@ -1125,7 +1125,7 @@ def test_fresh_ends_drops_an_end_earlier_than_the_one_kept(j4) -> None:
     """Home Assistant's clock set back, or a wrong value: an earlier end is no fresh delay, and the
     next later one is compared with the one kept."""
     _run, vt_boiler = j4
-    shown = _looks(vt_boiler, BACK + 120, BACK + 235, BACK + 150, BACK + 235, BACK + 300)
+    shown = _end_looks(vt_boiler, BACK + 120, BACK + 235, BACK + 150, BACK + 235, BACK + 300)
     assert vt_boiler.fresh_ends(shown, BACK) == [BACK + 120, BACK + 235, BACK + 300]
 
 
@@ -1143,13 +1143,12 @@ def test_fresh_ends_drops_an_end_outside_the_window_and_it_stretches_nothing(
     j4, outside: float
 ) -> None:
     _run, vt_boiler = j4
-    assert vt_boiler.fresh_ends(_looks(vt_boiler, outside), BACK) == []
+    alone = vt_boiler.fresh_ends(_end_looks(vt_boiler, outside), BACK)
+    assert alone == []
     # nor does it hide the plausible ends around it
-    shown = _looks(vt_boiler, BACK + 120, outside, BACK + 235)
+    shown = _end_looks(vt_boiler, BACK + 120, outside, BACK + 235)
     assert vt_boiler.fresh_ends(shown, BACK) == [BACK + 120, BACK + 235]
-    assert vt_boiler.on_deadline(BACK, vt_boiler.fresh_ends(_looks(vt_boiler, outside), BACK)) == (
-        BACK + 240
-    )
+    assert vt_boiler.on_deadline(BACK, alone) == BACK + 240
 
 
 @pytest.mark.parametrize(
@@ -1158,7 +1157,7 @@ def test_fresh_ends_drops_an_end_outside_the_window_and_it_stretches_nothing(
 def test_fresh_ends_keeps_an_end_inside_the_window(j4, inside: float) -> None:
     """10 s before the put-back is inside (the clocks' skew); so are the window's inner edges."""
     _run, vt_boiler = j4
-    assert vt_boiler.fresh_ends(_looks(vt_boiler, inside), BACK) == [inside]
+    assert vt_boiler.fresh_ends(_end_looks(vt_boiler, inside), BACK) == [inside]
 
 
 @pytest.mark.parametrize(
@@ -1244,10 +1243,6 @@ def _put_back(ha: DelayHA, vt_fields: list[dict[str, Any]]) -> None:
     thresholds = [data["value"] for _d, service, data in ha.asked if service == "set_value"]
     assert thresholds[:2] == [9, 1.0]
     assert thresholds[-1] == 1.0
-
-
-def _fails(r: Any) -> list[str]:
-    return [n for n in r.notes if n.startswith("FAIL")]
 
 
 def _on_after(r: Any, ha: DelayHA) -> None:
