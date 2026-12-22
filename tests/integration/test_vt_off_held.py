@@ -36,7 +36,10 @@ from .test_control import (  # noqa: F401
 pytestmark = pytest.mark.usefixtures("enable_custom_integrations")
 
 TRANSLATIONS = (
-    Path(__file__).resolve().parents[2] / "custom_components" / "vtherm_smart_boiler" / "translations"
+    Path(__file__).resolve().parents[2]
+    / "custom_components"
+    / "vtherm_smart_boiler"
+    / "translations"
 )
 HOLD_S = 120.0  # the default hold in force
 

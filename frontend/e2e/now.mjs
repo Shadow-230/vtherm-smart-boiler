@@ -17,7 +17,10 @@ import { ROOT } from "./server.mjs";
  * heating side), `"first"` (at the first circuit, the only one the water moves into, short of the
  * installation's last), `"all"` (at the installation's last circuit). And to the case itself:
  * `reasons` (W45, codes of the Heat call's `call_reason` whose texts, from the plugin's own
- * translations, must be said) and `reasonsAbsent` (the ones that must not). */
+ * translations, must be said) and `reasonsAbsent` (the ones that must not). W46 adds
+ * `statusReasons` and `statusReasonsAbsent`: codes of Control state's `reasons` whose texts, from
+ * the plugin's translations, the Overview's status must say, and must not (`statusReasonProblems`;
+ * Boiler now in the VTherm Dashboard shows no reasons, so only the Overview is asked). */
 export const NOW_CASES = [
   {
     // Called and burning for heating, the pump on: the preview's default.
@@ -37,6 +40,10 @@ export const NOW_CASES = [
     words: ["schematic.burning_no_call", "status.heat_burning"],
     absent: ["schematic.burning_heating", "schematic.idle_pump", "schematic.takes_heat", "schematic.called"],
     water: { flow: false, valve: false, boilerPump: true, threeWay: false, reach: "none" },
+    // W46 (plan-w46-vt-off-hold-reason.md): the preview's Control state says the hold of VT's "off"
+    // — `vt_off_held`, not `demand` — and the Overview's status shows the plugin's text for it.
+    statusReasons: ["vt_off_held"],
+    statusReasonsAbsent: ["demand"],
   },
   {
     // Row 3: the same water with VT's helper on — a room the plugin does not see might call — and
@@ -465,7 +472,43 @@ export function pluginText(lang, code) {
   return text;
 }
 
+/** W46: the plugin's own text for a reason of Control state — `reasons.state.<code>` under the
+ * sensor's attribute states, as `pluginText` reads the Heat call's. */
+export function controlReasonText(lang, code) {
+  pluginTexts[lang] ??= JSON.parse(
+    readFileSync(join(ROOT, "custom_components/vtherm_smart_boiler/translations", `${lang}.json`), "utf8"),
+  );
+  const text = pluginTexts[lang]?.entity?.sensor?.control_state?.state_attributes?.reasons?.state?.[code];
+  if (typeof text !== "string" || text === "") throw new Error(`no plugin text for the control reason ${code} in ${lang}.json`);
+  return text;
+}
+
 const fold = (words) => words.replace(/\s+/g, " ").trim();
+
+/** W46: what is wrong with the Overview's status reasons in `text` (deepText's), in a language: the
+ * plugin's text of each `statusReasons` code must be there, and of each `statusReasonsAbsent` code
+ * not — the hold of VT's "off" says its own reason, never `demand`'s. A case with neither has none to
+ * check. The raw code of a wanted reason is never shown in its place. */
+export function statusReasonProblems(nowCase, text, lang) {
+  const wanted = nowCase.statusReasons ?? [];
+  const ruledOut = nowCase.statusReasonsAbsent ?? [];
+  if (!wanted.length && !ruledOut.length) return [];
+  if (text == null) return ["the part to read is not on the page"];
+  const joined = text.split(ITEM).map(fold).filter(Boolean).join(" ");
+  const problems = [];
+  for (const code of wanted) {
+    const words = fold(controlReasonText(lang, code));
+    if (!joined.includes(words)) problems.push(`missing: “${words}” (the plugin's text of the control reason ${code})`);
+  }
+  for (const code of ruledOut) {
+    const words = fold(controlReasonText(lang, code));
+    if (joined.includes(words)) problems.push(`says what this case rules out: “${words}” (the control reason ${code})`);
+  }
+  for (const code of wanted) {
+    if (joined.includes(code)) problems.push(`shows the raw code of the control reason: ${code}`);
+  }
+  return problems;
+}
 
 /** The circuits' own words (R4): one of them is each circuit's whole item — the card's list item,
  * Boiler now's pill — and several sit inside another ("takes heat" inside "no room the plugin

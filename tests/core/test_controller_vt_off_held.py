@@ -99,9 +99,7 @@ def inputs(t: float, **kw: Any) -> ControlInputs:
     kw.setdefault("outdoor_sensor", 5.0)
     kw.setdefault("zones", (zone(t),))
     kw.setdefault("starts", ())
-    kw.setdefault(
-        "vt_heat", any(z.is_known(t, None) and zone_wants_heat(z) for z in kw["zones"])
-    )
+    kw.setdefault("vt_heat", any(z.is_known(t, None) and zone_wants_heat(z) for z in kw["zones"]))
     return ControlInputs(now=t, **kw)
 
 
@@ -577,9 +575,7 @@ def test_a_clock_set_back_counts_the_hold_from_that_step_and_says_vt_off_held() 
         "none",
     ],
 )
-def test_the_hold_in_force_decides_how_long_vt_off_held_is_said(
-    hold_s: Any, off_at: float
-) -> None:
+def test_the_hold_in_force_decides_how_long_vt_off_held_is_said(hold_s: Any, off_at: float) -> None:
     """Held to the step before ``off_at`` (one second before it too), none at ``off_at``: no
     hold gives ``no_demand`` and heating off at once."""
     times = sorted({*stepped(0.0, off_at + 40.0), off_at - 1.0, off_at})
@@ -651,8 +647,7 @@ def test_the_recognition_period_says_its_own_reason_during_a_hold() -> None:
     lost = 20.0
     times = stepped(0.0, 200.0)
     steps = [
-        lit(t, vt_heat=t < 10.0, zones=(started("a", t) if t < lost else away("a"),))
-        for t in times
+        lit(t, vt_heat=t < 10.0, zones=(started("a", t) if t < lost else away("a"),)) for t in times
     ]
     _state, decisions = run(steps)
     for t, d in zip(times, decisions, strict=True):
@@ -687,9 +682,7 @@ def test_every_room_unknown_after_the_grace_says_zones_unknown_not_vt_off_held()
 def test_a_restart_during_a_hold_starts_with_no_hold_and_no_reason() -> None:
     """The hold is not stored: a new ``ControlState`` with VT's helper off and the burner burning
     holds nothing — ``no_demand``, heating off, as without W46."""
-    state, decisions = run(
-        [lit(t, vt_heat=t < 20.0) for t in stepped(0.0, 60.0)]
-    )
+    state, decisions = run([lit(t, vt_heat=t < 20.0) for t in stepped(0.0, 60.0)])
     assert HELD in said(decisions[-1])
     fresh, [first, second] = run([lit(60.0, vt_heat=False), lit(70.0, vt_heat=False)])
     for d in (first, second):

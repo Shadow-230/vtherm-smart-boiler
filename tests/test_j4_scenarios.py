@@ -2466,7 +2466,9 @@ def test_now_verdict_names_a_last_look_that_was_not_settled(j4) -> None:
     hold = [look for look in _timeline(j4) if look.at < 115.0]
     blip = _look(j4, 115.0, _reading("calls"))  # VT calls again for a look: the first state
     over = [_look(j4, at, _reading("none"), False) for at in (120.0, 125.0)]
-    assert _now_verdict(j4)([*hold, blip, *over])  # idle and right, but 5 s after the helper's change
+    assert _now_verdict(j4)(
+        [*hold, blip, *over]
+    )  # idle and right, but 5 s after the helper's change
     later = _look(j4, 135.0, _reading("none"), False)
     assert _now_verdict(j4)([*hold, blip, *over, later]) == []
 
