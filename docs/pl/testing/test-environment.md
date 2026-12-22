@@ -789,8 +789,8 @@ instancja pokazuje 120 s, dopóki wtyczka nie zbierze dość próbek.
   wtedy każde podtrzymanie też by się skończyło i przebieg niczego nie dowodzi.
 - V6 i R19 czekają na nowe opóźnienia VT (VT 12.1 i nowsze anulują swoje czekanie, gdy pokoje
   przestają wzywać, i ogłaszają nowe, gdy wezwą znowu): na „włącz” z VT czekają do 720 s po
-  odłożeniu progu VT. Nowe opóźnienie ogłoszone w granicy wtyczki po poprzednim lub później (jego
-  koniec i 30 s) nie jest oceniane: podtrzymanie wtyczki mogło się skończyć wedle jej własnej
+  odłożeniu progu VT. Nowe opóźnienie ogłoszone 30 s lub więcej po końcu poprzedniego
+  nie jest oceniane: podtrzymanie wtyczki mogło się skończyć wedle jej własnej
   reguły. Dzieje się tak tylko, gdy nic jeszcze nie zawiodło; w przeciwnym razie jest to
   notatka, a scenariusz nie przechodzi.
 - V6 i R19 podają, przy ilu odczytach pokazał się powód `activation_delay_held` i od kiedy do
