@@ -25,6 +25,15 @@ are GitHub pre-releases.
   named only once the water has reached its setpoint; before, the guide tied that to the first
   reason only.
   Before, those places were wrong or silent. What the plugin does is unchanged.
+- **Tested versions**: the plugin is now tested on Versatile Thermostat 13.0.0, with SmartPI 1.1.3
+  and `vtherm_api` 0.14.1 as before, and its page is built with the VTherm Dashboard's SDK 0.5.2
+  and tested in the dashboard 0.5.2. Before, the tests ran on VT 12.1.1 and the dashboard 0.4.0.
+  The plugin needed no change for VT 13, and Home Assistant 2026.11.0 is still the oldest it
+  needs. The plugin uses none of what VT 13 took out of its core (auto-start and stop, heating
+  failure detection, auto-fan). The dashboard 0.5 is for VT 13: with VT 12 or older it shows VT's
+  settings read-only, so keep the dashboard 0.4 there. The plugin's own page and settings do not
+  depend on it. The repair issue "Versatile Thermostat is too old for the plugin" now names VT 13.0.0
+  as the tested version.
 
 ### Fixed
 
@@ -70,6 +79,14 @@ are GitHub pre-releases.
   unchanged.
 - **Page's use comparison in Polish**: the label says "Zużycie wobec wczoraj", as the sensor does.
   Before, it said yesterday against the day before; the figures were right.
+- **VT's power threshold in the advice**: the plugin reads VT's central-boiler power threshold as
+  the VT you run reads it. With VT 13 or later, a decimal value in kW keeps its fraction: 1.5 kW
+  is 1500 W, and 0.8 kW is 800 W. With VT 12 or older, VT cuts the fraction off, and so does the
+  plugin: 1.5 kW is 1 kW, and 0.8 kW is 0, which switches VT's power criterion off. Before, the
+  plugin always cut it off, so with VT 13 its advice could name a wrong threshold: "a room cannot
+  call", the page's numbers, the explanation of starts and the assistant. It only reads the
+  threshold for advice and analyses; control and what is written to the boiler are unchanged.
+  Nothing to do after the update.
 
 ### Diagnostics
 

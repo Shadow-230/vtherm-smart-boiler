@@ -43,7 +43,7 @@ How the plugin is built is described in the [technical documentation](../technic
 
 ## 1. Prerequisites
 
-- **Home Assistant 2026.11.0 or later** — the newest Versatile Thermostat (12.1.1) needs it, and
+- **Home Assistant 2026.11.0 or later** — the newest Versatile Thermostat (13.0.0) needs it, and
   the plugin is tested on it.
 - **Versatile Thermostat 10.6.5 or later**, with its thermostats (the plugin calls them zones
   or rooms) set up for the rooms this boiler heats, and **Used by central boiler** ticked in
@@ -454,6 +454,9 @@ boiler stays with its own control or its thermostat.
   administrator can change them.
 - The plugin never reads the two thresholds to decide anything: it reads them for its advice and
   analyses only (below).
+- It reads the power threshold as the VT you run reads it. With VT 13 or later, a decimal value in
+  kW keeps its fraction: 1.5 kW is 1500 W, and 0.8 kW is 800 W. With VT 12 or older, VT cuts the
+  fraction off: 1.5 kW is 1 kW, and 0.8 kW is 0, which switches VT's power criterion off.
 
 **How the plugin follows.**
 
@@ -2043,7 +2046,9 @@ installed, the plugin shows there too. You set nothing: the plugin finds the das
 If you install the dashboard later, the plugin joins it as soon as the dashboard is set up, with
 no reload of the plugin; if the dashboard was open in your browser, reload that browser page.
 Without the dashboard, nothing changes. The plugin is made for the dashboard's versions from
-0.3.0 up to 1.0 (not 1.0 itself).
+0.3.0 up to 1.0 (not 1.0 itself). The dashboard 0.5 is for VT 13. With VT 12 or older, keep the
+dashboard 0.4: the 0.5 shows VT's settings read-only there. The plugin's own page and settings
+do not depend on this.
 
 **On the dashboard's Overview**, in this order:
 
