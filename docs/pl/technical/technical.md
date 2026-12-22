@@ -1092,8 +1092,10 @@ wpisu, który trzyma drobne dane monitora i podsumowania dni.
   zignorowane. Zapis, który jego obieg przejmuje z powrotem, zostaje w stanie dla jednostki, a
   jego zgłoszenie jest zdejmowane (`_forget_left_valve`). Zapis, którego encję sterowanie
   prowadzi teraz inaczej (inny obieg albo inny rodzaj napędu), opuszcza stan, jest tylko
-  wpisany do dziennika (`_log_taken_valve`), a jego zgłoszenie jest zdejmowane. Oba przypadki
-  są zapisywane od razu (`_async_save_told_valves`). Nasłuch jest rejestrowany później, więc
+  wpisany do dziennika (`_log_taken_valve`), a jego zgłoszenie jest zdejmowane. Tak samo zapis,
+  którego encję wskazuje też zapis trzymany przez jego własny obieg (uszkodzony magazyn z dwoma
+  zapisami jednego zaworu): tylko wpis do dziennika, bez zgłoszenia. Wszystkie są zapisywane
+  od razu (`_async_save_told_valves`). Nasłuch jest rejestrowany później, więc
   działa tylko na potwierdzenie przez użytkownika. Własną kopię działającej jednostki zmienia
   `ControlUnit.forget_left_valve` → `MixingDrives.forget_left`; zapis, który napęd trzyma teraz,
   zachowuje swój wpis. Tak samo, gdy ustawień nie da się odczytać: zapis zostaje,
