@@ -11,8 +11,10 @@ boiler sees any of it.
 
 ## Start here
 
-Nothing is built before the owner answers W51-Q1 to W51-Q5 ("Decisions for the owner", 🔒).
-Then the steps in order, from W51.1. The pull request into `qas` opens in W51.5 and is merged
+The owner answered W51-Q1 to W51-Q5 on 2026-12-22 ("Decisions for the owner", ✅): (b), (a),
+(a), falls away, (a). It is built third (the order the owner agreed to: W48, W52, W51, W49; W50
+is closed unbuilt), once W52 is merged, and on W52's run-time record: "After W52", below, says
+what that changes in the steps. Then the steps in order, from W51.1. The pull request into `qas` opens in W51.5 and is merged
 only after W51.6.
 
 ## Where this comes from
@@ -286,7 +288,11 @@ The wait stays about 10 min and grows with the tests (+27 % tests, +84 % time in
 
 ## Decisions for the owner
 
-### W51-Q1 🔒 Which way
+### W51-Q1 ✅ Which way
+
+**Decided** (the owner, 2026-12-22): **(b)**, as recommended: inside the two core jobs, half on each
+Home Assistant version. These files no longer run on both versions. Built after W52, on its run-time
+record (the owner agreed to the order W48, W52, W51, W49).
 
 The question: these files run on both Home Assistant versions today, as the rules say (fact 17).
 Each would run once from now on.
@@ -304,7 +310,9 @@ change to the code that confirms a run: the place where a mistake could let a ch
 untested stays as it is. Its one new weak point — two halves written by hand — is held by a test.
 **Recommended: (b)**; (d) may follow later.
 
-### W51-Q2 🔒 Which files go
+### W51-Q2 ✅ Which files go
+
+**Decided** (the owner, 2026-12-22): **(a)**, as recommended: all 14 files that qualify.
 
 - (a) **All 14 that qualify**, and one rule the guard keeps: a top-level test file whose imports
   are all on the folder's list lives in the folder; any other lives outside it.
@@ -312,7 +320,9 @@ untested stays as it is. Its one new weak point — two halves written by hand �
 
 (a) is one rule with no judgement per file. **Recommended: (a).**
 
-### W51-Q3 🔒 How a file's lane is marked
+### W51-Q3 ✅ How a file's lane is marked
+
+**Decided** (the owner, 2026-12-22): **(a)**, as recommended: the folder `tests/standalone/`.
 
 - (a) **A folder, `tests/standalone/`** (`tests/tools/` is taken, fact 11). The lane is where the
   file lies; the workflow selects by path; the guard reads the folder. Moving costs path fixes in
@@ -326,7 +336,10 @@ Under all three a guard parses imports. A file that qualifies today and imports 
 tomorrow fails the guard on its pull request, which says to move it back or drop the import; the
 run-time check fails too. **Recommended: (a).**
 
-### W51-Q4 🔒 How the folder's tests run (only under W51-Q1 (a); under (b) they run as core)
+### W51-Q4 ✅ How the folder's tests run (only under W51-Q1 (a); under (b) they run as core)
+
+**Decided** (the owner, 2026-12-22): falls away under W51-Q1 (b): the folder's tests run as core
+runs.
 
 - (a) As the parts run today: Home Assistant's pytest plugin loaded, no coverage. Nothing changes
   in how a test runs. The run-time check can watch the plugin's files only (fact 19).
@@ -337,7 +350,10 @@ run-time check fails too. **Recommended: (a).**
 
 **Recommended under W51-Q1 (a): (a)** — the tests run as they ran.
 
-### W51-Q5 🔒 The early warnings
+### W51-Q5 ✅ The early warnings
+
+**Decided** (the owner, 2026-12-22): **(a)**, as recommended: the early warnings leave the folder
+out.
 
 - (a) **They leave the folder out.** None of its tests reads VT, SmartPI, `vtherm_api` or the
   dashboard (facts 12, 13); the full run tests them on every pull request. The early warnings that

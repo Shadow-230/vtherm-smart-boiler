@@ -18,7 +18,9 @@ since: 10 to 11 minutes measured, not 7, and about every fourth pull request.
 
 ## Start here
 
-Nothing is built before the owner answers W49-Q1 (🔒). Then W49.1 to W49.6 in order, as one
+The owner answered W49-Q1 to W49-Q4 on 2026-12-22 (✅, below): (a), (a), (b), (a). It is the last
+of the four items built (the order the owner agreed to: W48, W52, W51, W49; W50 is closed
+unbuilt), so its pull request opens once W51's is merged. W49.1 to W49.6 in order, as one
 pull request: W49.1 to W49.3 side by side (coder and test writer), W49.4 by the main session with
 the owner's `workflow` scope for that one push, W49.5 the documents, W49.6 the checks and the
 first measure.
@@ -245,7 +247,9 @@ reaches `main` untested.
 
 ## Decisions for the owner
 
-### 🔒 W49-Q1 Which variant
+### ✅ W49-Q1 Which variant
+
+**Decided** (the owner, 2026-12-22): **(a)**, as recommended: the lane. DC-D10 (a) is reversed.
 
 - (a) **The lane** — variant (1). It reverses DC-D10 (a).
 - (b) Back to the list before DC5, the documents' test locally only — variant (2).
@@ -255,7 +259,10 @@ reaches `main` untested.
 **Recommended: (a).** About 8 minutes back on every fourth pull request, nothing in `main`
 untested. (b) saves on 2 of 7 only and hides breaks; (c) puts `main` at the mercy of a list.
 
-### 🔒 W49-Q2 The changelog
+### ✅ W49-Q2 The changelog
+
+**Decided** (the owner, 2026-12-22): **(a)**, as recommended: `CHANGELOG.md` in the lane with its
+one test. W37-Q4 (a) is reversed for the changelog.
 
 - (a) **`CHANGELOG.md` in the lane**, with the one test that reads the real file. This reverses
   W37-Q4 (a) for the changelog (fact 15), and gives back what W37-Q4 took from W36-Q3 (b): a
@@ -266,7 +273,10 @@ untested. (b) saves on 2 of 7 only and hides breaks; (c) puts `main` at the merc
 **Recommended: (a).** The changelog ships nothing (fact 13); `scripts/release.py` reads it only at
 a tag on `main`, and `main` gets only trees a whole run passed.
 
-### 🔒 W49-Q3 The documents' own test file
+### ✅ W49-Q3 The documents' own test file
+
+**Decided** (the owner, 2026-12-22): **(b)**, as recommended: any change to a test runs the whole
+set.
 
 - (a) `tests/test_docs.py` changed with documents (or alone) goes through the lane, which then
   also runs Ruff and the two guards that read the tests' sources (fact 10).
@@ -277,7 +287,10 @@ the lane must run them too, or a changed test file reaches `qas` without them �
 local "documents only" run would execute it on a machine that holds the test bench's access data.
 A test file changes far less often than a document (2 of 19 pull requests), so (b) costs little.
 
-### 🔒 W49-Q4 A release right after a documents merge
+### ✅ W49-Q4 A release right after a documents merge
+
+**Decided** (the owner, 2026-12-22): **(a)**, as recommended: the pull request from `qas` into
+`main` runs the whole set itself.
 
 - (a) **The pull request `qas`→`main` runs the whole set itself**, about 10 minutes, as
   `CLAUDE.md` says today for that case.

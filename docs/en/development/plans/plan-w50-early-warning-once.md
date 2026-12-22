@@ -21,8 +21,11 @@ whenever any one of them changes.
 
 ## Start here
 
-The owner answers W50-Q1. Under (a) the owner also answers W50-Q2 and W50-Q3; under (b), (c) or
-(d) they fall away. Nothing is built before.
+Closed unbuilt: the owner decided W50-Q1 (d) on 2026-12-22 — nothing changes, and W50-Q2 and
+W50-Q3 fall away. There is no next step. The question comes back, recommending (b), only where
+a job of a pull request into `qas` waits more than 60 s for a runner while a push's early
+warnings run (W50-Q1, below); the account is on GitHub Pro, 40 jobs at once (the owner,
+2026-12-22).
 
 ## Where this comes from
 
@@ -259,7 +262,10 @@ later, its cause is harder to find among several merges.
 
 ## Decisions for the owner
 
-### 🔒 W50-Q1 Which variant
+### ✅ W50-Q1 Which variant
+
+**Decided** (the owner, 2026-12-22): **(d)**, as recommended: nothing changes; this plan is closed
+unbuilt. The question comes back, recommending (b), only where the measure below shows a wait.
 
 - (a) Variant 1: a pass is remembered per set of releases and pins, for W50-Q2's time.
 - (b) Variant 2: no early warning on a push, W37-Q3 (a) as worded; the push's comparison still
@@ -277,7 +283,9 @@ brings this question back with that run, and then recommends (b): it frees the r
 push, is the owner's own W37-Q3 wording, and needs little code, while (a) still fills them at the
 first push after each release.
 
-### 🔒 W50-Q2 How long a pass counts (under (a))
+### ✅ W50-Q2 How long a pass counts (under (a))
+
+**Decided** (the owner, 2026-12-22): falls away under W50-Q1 (d).
 
 - (a) **24 hours**, counted from the start of the run that tested. A day's merges at most go
   untested against the newest releases; the pull request into `main` tests them in any case.
@@ -287,7 +295,9 @@ first push after each release.
 **Recommended: (a).** It saved three or four of the four measured pushes, while a break of ours
 shows within a day.
 
-### 🔒 W50-Q3 Whose passes count (under (a))
+### ✅ W50-Q3 Whose passes count (under (a))
+
+**Decided** (the owner, 2026-12-22): falls away under W50-Q1 (d).
 
 - (a) **Only runs whose code is `qas`'s or `main`'s**: a push to either, the schedule, a run by
   hand on either, a pull request from `qas` into `main`; of this repository (not a fork), of

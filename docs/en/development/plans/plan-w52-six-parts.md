@@ -12,8 +12,10 @@ never leave tests unrun with a green result.
 
 ## Start here
 
-The three questions for the owner (🔒 W52-Q1 to W52-Q3) come first; nothing is built before the
-owner's answers. Then W52.0, then the steps in their order.
+The owner answered W52-Q1 to W52-Q3 on 2026-12-22 (✅, below): (a), (a), (a) — six parts, the
+early warnings on the same parts, a look at each regular release's bookkeeping. W52.0 is
+answered too (✅). It is built second (the order the owner agreed to: W48, W52, W51, W49; W50 is
+closed unbuilt). Next: W52.1 and W52.2 side by side, then the steps in their order.
 
 ## Where this comes from
 
@@ -276,7 +278,9 @@ plan critic, the owner's approval, then W52.0 to W52.5 with the new number.
 
 ## For the owner
 
-### 🔒 W52-Q1 How many parts
+### ✅ W52-Q1 How many parts
+
+**Decided** (the owner, 2026-12-22): **(a)**, as recommended: six parts.
 
 - (a) **Six.** About 2 minutes less on every pull request (10½ → about 8); 16 test jobs at once.
 - (b) Five. About 1¼ minutes less; 12 jobs at once.
@@ -288,7 +292,10 @@ plan critic, the owner's approval, then W52.0 to W52.5 with the new number.
 
 Recommended: **(a)**. It takes most of the gain within the number of jobs already seen at once.
 
-### 🔒 W52-Q2 The early warnings' parts
+### ✅ W52-Q2 The early warnings' parts
+
+**Decided** (the owner, 2026-12-22): **(a)**, as recommended: the early warnings use the same parts
+as the full set.
 
 The two early warnings that run every test (newest `vtherm_api`; newest VT and SmartPI) run the
 same parts as the full set today, and a test says so.
@@ -301,7 +308,10 @@ same parts as the full set today, and a test says so.
 Recommended: **(a)**: one number in one place, and a shorter wait where an early warning runs. If
 W50 is built, they run less often and the difference is smaller.
 
-### 🔒 W52-Q3 A rule for later
+### ✅ W52-Q3 A rule for later
+
+**Decided** (the owner, 2026-12-22): **(a)**, as recommended: a look at each regular release's
+bookkeeping.
 
 - (a) **A look at each regular release's bookkeeping** (`CLAUDE.md`, "How a release is made",
   step 7, which already recurs): the main session reads the last ten green full runs on pull
@@ -320,7 +330,10 @@ is the choice if the owner wants nothing beyond this item.
 
 ## Steps
 
-- **W52.0** (main session, before any code) — the account's limit of jobs at once (A1): the
+- **W52.0** ✅ (the owner, 2026-12-22: the account is on GitHub Pro — 40 jobs at once by
+  fact 11's page; six parts need 18 with Validate and about 36 in short overlaps, under it;
+  eight parts would reach about 40 in those overlaps) (main session, before any code) — the
+  account's limit of jobs at once (A1): the
   owner is asked which plan the account has, or whether GitHub raised its limit (the limits page,
   fact 11, gives the figure per plan). Where it is under what the count needs (six parts: 18 for a
   pull request with Validate, about 36 for the short overlaps), the owner is told before W52.3

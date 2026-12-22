@@ -15,8 +15,10 @@ rests on gaps no failure has hit yet, and on taking one judgement out of the rul
 
 ## Start here
 
-The owner answers W48-Q1 to W48-Q4 (🔒, below). The steps that follow depend on W48-Q1: W48.1 is
-built only under W48-Q1 (a) or (b); W48.2 and W48.3 under every answer but "nothing".
+The owner answered W48-Q1 to W48-Q4 on 2026-12-22 (✅, below): (d), (a), (a), (b). So W48.1 is
+not built; the work is W48.2 (the main session) and W48.3 (the docs writer), one pull request
+into `qas`. It is the first of the four items built (the order the owner agreed to: W48, W52,
+W51, W49; W50 is closed unbuilt).
 
 ## Where this comes from
 
@@ -196,7 +198,10 @@ list goes stale, nothing is lost against today. (3) is the most work and a secon
 
 ## Decisions for the owner
 
-### 🔒 W48-Q1 How the guards come into the local set
+### ✅ W48-Q1 How the guards come into the local set
+
+**Decided** (the owner, 2026-12-22): **(d)**, as recommended: a named list in `CLAUDE.md`, with the
+one word of W48-Q3. W48.1 is not built.
 
 - (a) A list file in `tests/`, kept true by a test — way (5).
 - (b) A label on each guard test — way (2).
@@ -209,7 +214,10 @@ list adds cover for gaps not yet hit for about 14 s, with nothing new to look af
 in this plan for the day a guard left off the list fails a first run on GitHub. If the owner
 weighs the judgement taken out of the rule above the upkeep, (a) is the choice.
 
-### 🔒 W48-Q2 When the guards run
+### ✅ W48-Q2 When the guards run
+
+**Decided** (the owner, 2026-12-22): **(a)**, as recommended: always, in every local set; O17 is
+widened for this one list.
 
 - (a) **Always**, in every local set, a change to documents alone too.
 - (b) Only where the plugin's code, a translation or the page changed.
@@ -219,7 +227,9 @@ tests would run even where the change touches nothing they read. (b) keeps to O1
 session to judge again. **Recommended: (a)**, knowing it widens O17: about 14 s, no judgement, and
 the documents' own guard is on the list.
 
-### 🔒 W48-Q3 "import" or "name" in the rule
+### ✅ W48-Q3 "import" or "name" in the rule
+
+**Decided** (the owner, 2026-12-22): **(a)**, as recommended: "name" in place of "import".
 
 - (a) **Write "name"**: "the test files the change touches and those that name a changed module
   (`grep -rl "<module>" tests/`)", in `CLAUDE.md` and `CONTRIBUTING.md`.
@@ -227,7 +237,10 @@ the documents' own guard is on the list.
 
 **Recommended: (a).** The command already searches for the name; the word made #580 easy to miss.
 
-### 🔒 W48-Q4 What the list holds
+### ✅ W48-Q4 What the list holds
+
+**Decided** (the owner, 2026-12-22): **(b)**, as recommended: the six files, the drift guard's test
+and the three single whole-tree tests, while the list takes no more than 30 s.
 
 Under W48-Q1 (a) or (b), the checking test of W48.1 is on the list in every option below.
 
