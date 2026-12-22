@@ -287,6 +287,13 @@ Each topic lives only in its file; do not copy it here.
      owner, 2026-12-20); the board's rows (`docs/en/development/plan.md`, with its Polish twin),
      the docs maps' rows, the README roadmap's
      "(released)" and the plans' notes. The next tag is refused until it is done.
+     With it Claude looks at how long the full set makes a pull request wait (W52, the owner,
+     2026-12-22): over the last ten green full runs on pull requests into `qas`, where the median
+     wait is over 9 minutes and a part of the tests is the slowest job in most of them, it
+     proposes one part more to the owner; where the median slowest part is under 4 minutes, one
+     fewer. The number of parts changes only by a short addition to `plan-w52-six-parts.md`, its
+     critic and the owner's approval, with the account's limit of jobs at once checked for the
+     new number.
   8. **A mistake after publication** is the owner's to fix, never Claude's: the releases are
      mutable (the owner's setting; checked 2026-12-17). The notes: `gh release edit vX.Y.Z -R
      Shadow-230/vtherm-smart-boiler --notes-file <file>`; a missing or wrong zip: `gh release
