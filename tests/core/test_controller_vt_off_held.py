@@ -1,5 +1,5 @@
-"""W46: the reason shown while VT's "off" is held (``docs/en/development/plans/plan-w46-vt-off-hold-reason.md``,
-R1 to R4, "Tests").
+"""W46: the reason shown while VT's "off" is held
+(``docs/en/development/plans/plan-w46-vt-off-hold-reason.md``, R1 to R4, "Tests").
 
 Written from the plan, not from the code. While the plugin keeps heating for the hold of VT's
 "off" (I12.23, I26) the heating reason is ``vt_off_held``, no longer ``demand``; the hold through
@@ -255,10 +255,12 @@ def test_every_step_of_the_hold_of_vts_off_says_vt_off_held(
     steps = [lit(t, vt_heat=t < 20.0, zones=ROOMS[rooms](t)) for t in times]
     _state, decisions = run(steps, config)
     first = decisions[0].command
-    assert first is not None and first.ch_enable
+    assert first is not None
+    assert first.ch_enable
     for t, d in zip(times, decisions, strict=True):
         if t < 20.0:
-            assert DEMAND in said(d) and HELD not in said(d), t
+            assert DEMAND in said(d), t
+            assert HELD not in said(d), t
         elif t < 20.0 + VT_OFF_HOLD_S:
             assert d.mode is ControlMode.HEATING, t
             assert HELD in said(d), t
@@ -269,7 +271,8 @@ def test_every_step_of_the_hold_of_vts_off_says_vt_off_held(
             assert d.mode is ControlMode.IDLE, t
             assert NO_DEMAND in said(d), t
             assert HELD not in said(d), t
-            assert d.command is not None and d.command.ch_enable is False, t
+            assert d.command is not None, t
+            assert d.command.ch_enable is False, t
 
 
 def test_the_hold_of_vts_off_is_said_beside_the_outdoor_reason() -> None:
@@ -286,7 +289,8 @@ def test_vts_on_within_the_hold_says_demand_at_once(config: ControlConfig) -> No
         lit(30.0, vt_heat=True),
     ]
     state, decisions = run(steps, config)
-    assert HELD in said(decisions[1]) and HELD in said(decisions[2])
+    assert HELD in said(decisions[1])
+    assert HELD in said(decisions[2])
     assert DEMAND in said(decisions[3])
     assert HELD not in said(decisions[3])
     assert writes_on(decisions[3])
@@ -318,7 +322,8 @@ def test_vts_off_then_its_wait_say_one_reason_each_never_both(
             assert HELD not in said(d), t
         else:
             assert DEMAND in said(d), t
-            assert HELD not in said(d) and DELAY_HELD not in said(d), t
+            assert HELD not in said(d), t
+            assert DELAY_HELD not in said(d), t
 
 
 def test_the_hold_of_off_comes_back_once_the_delays_hold_is_over() -> None:
@@ -332,9 +337,11 @@ def test_the_hold_of_off_comes_back_once_the_delays_hold_is_over() -> None:
             assert said(d) == ["outdoor_sensor", "vt_off_held"], t
             assert writes_on(d), t
         elif 30.0 <= t < 120.0:
-            assert DELAY_HELD in said(d) and HELD not in said(d), t
+            assert DELAY_HELD in said(d), t
+            assert HELD not in said(d), t
         elif t >= 140.0:
-            assert HELD not in said(d) and DELAY_HELD not in said(d), t
+            assert HELD not in said(d), t
+            assert DELAY_HELD not in said(d), t
             assert d.mode is ControlMode.IDLE, t
             assert writes_no_on(d), t
 
@@ -362,7 +369,8 @@ def test_the_kept_heat_then_vts_off_says_vt_off_held_from_the_periods_end(
             assert DEMAND not in said(d), t
             assert writes_on(d), t
         else:
-            assert NO_DEMAND in said(d) and HELD not in said(d), t
+            assert NO_DEMAND in said(d), t
+            assert HELD not in said(d), t
             assert d.mode is ControlMode.IDLE, t
 
 
@@ -462,7 +470,8 @@ def test_the_flame_out_at_vts_off_holds_nothing_and_says_no_demand() -> None:
     assert first is not None
     last = decisions[1]
     assert last.mode is ControlMode.IDLE
-    assert NO_DEMAND in said(last) and HELD not in said(last)
+    assert NO_DEMAND in said(last)
+    assert HELD not in said(last)
     assert last.command == BoilerCommand(False, first.setpoint)
 
 
@@ -477,7 +486,8 @@ def test_the_flame_going_out_during_the_hold_ends_it_and_it_does_not_start_again
     assert all(HELD in said(d) for d in decisions[2:6])
     for out in decisions[6:]:
         assert out.mode is ControlMode.IDLE
-        assert NO_DEMAND in said(out) and HELD not in said(out)
+        assert NO_DEMAND in said(out)
+        assert HELD not in said(out)
         assert writes_no_on(out)
 
 
@@ -490,7 +500,8 @@ def test_the_flame_not_known_holds_by_time_and_says_vt_off_held() -> None:
             assert HELD in said(d), t
             assert writes_on(d), t
         elif t >= 20.0 + VT_OFF_HOLD_S:
-            assert NO_DEMAND in said(d) and HELD not in said(d), t
+            assert NO_DEMAND in said(d), t
+            assert HELD not in said(d), t
             assert writes_no_on(d), t
 
 
@@ -505,7 +516,8 @@ def test_nothing_is_held_where_heat_does_not_flow(flame: bool | None, dhw: bool 
     )
     last = decisions[-1]
     assert last.mode is ControlMode.IDLE
-    assert NO_DEMAND in said(last) and HELD not in said(last)
+    assert NO_DEMAND in said(last)
+    assert HELD not in said(last)
     assert writes_no_on(last)
 
 
@@ -538,9 +550,12 @@ def test_a_clock_set_back_counts_the_hold_from_that_step_and_says_vt_off_held() 
         lit(170.0, vt_heat=False),  # 120 s: over
     ]
     _state, decisions = run(steps)
-    assert HELD in said(decisions[2]) and writes_on(decisions[2])
-    assert HELD in said(decisions[3]) and writes_on(decisions[3])
-    assert HELD not in said(decisions[4]) and NO_DEMAND in said(decisions[4])
+    assert HELD in said(decisions[2])
+    assert writes_on(decisions[2])
+    assert HELD in said(decisions[3])
+    assert writes_on(decisions[3])
+    assert HELD not in said(decisions[4])
+    assert NO_DEMAND in said(decisions[4])
     assert writes_no_on(decisions[4])
 
 
@@ -628,7 +643,7 @@ def test_what_ends_a_hold_says_its_own_reason_never_vt_off_held(
 def test_the_outdoor_cutoff_holding_ends_the_hold_without_the_hold_reason() -> None:
     cut = replace(CONFIG, outdoor_cutoff=CutoffConfig(on=True, threshold=20.0, band=1.0))
     warm = {"outdoor_sensor": 25.0}
-    state, decisions = run(
+    state, _decisions = run(
         [lit(0.0, vt_heat=True, **warm), lit(10.0, vt_heat=True, **warm)], CONFIG
     )
     state, [held] = run([lit(20.0, vt_heat=False, **warm)], CONFIG, state)
@@ -668,7 +683,7 @@ def test_every_room_unknown_after_the_grace_says_zones_unknown_not_vt_off_held()
         for t in times
     ]
     _state, decisions = run(steps)
-    at = {t: d for t, d in zip(times, decisions, strict=True)}
+    at = dict(zip(times, decisions, strict=True))
     assert HELD not in said(at[end - 10.0])  # still the recognition period
     last = at[end]
     assert "zones_unknown" in said(last)
@@ -682,17 +697,19 @@ def test_every_room_unknown_after_the_grace_says_zones_unknown_not_vt_off_held()
 def test_a_restart_during_a_hold_starts_with_no_hold_and_no_reason() -> None:
     """The hold is not stored: a new ``ControlState`` with VT's helper off and the burner burning
     holds nothing — ``no_demand``, heating off, as without W46."""
-    state, decisions = run([lit(t, vt_heat=t < 20.0) for t in stepped(0.0, 60.0)])
+    _state, decisions = run([lit(t, vt_heat=t < 20.0) for t in stepped(0.0, 60.0)])
     assert HELD in said(decisions[-1])
     fresh, [first, second] = run([lit(60.0, vt_heat=False), lit(70.0, vt_heat=False)])
     for d in (first, second):
         assert d.mode is ControlMode.IDLE
-        assert NO_DEMAND in said(d) and HELD not in said(d)
+        assert NO_DEMAND in said(d)
+        assert HELD not in said(d)
         assert writes_no_on(d)
     assert fresh.vt_off_held is False
     # The same restart with VT's helper on: demand.
     _fresh, [on] = run([lit(60.0, vt_heat=True)])
-    assert DEMAND in said(on) and HELD not in said(on)
+    assert DEMAND in said(on)
+    assert HELD not in said(on)
     assert writes_on(on)
 
 
@@ -752,11 +769,13 @@ def test_the_two_holds_and_demand_never_stand_together(config: ControlConfig) ->
                 assert DEMAND not in codes, where
                 assert DELAY_HELD not in codes, where
                 assert step.vt_heat is False, where
-                assert step.flame is not False and step.dhw is not True, where
+                assert step.flame is not False, where
+                assert step.dhw is not True, where
                 assert state.vt_off_held is True, where
             if DEMAND in codes:
                 assert step.vt_heat is True, where
             if DELAY_HELD in codes:
-                assert step.vt_heat is False and step.vt_delay, where
+                assert step.vt_heat is False, where
+                assert step.vt_delay, where
             if d.mode is ControlMode.IDLE:
                 assert HELD not in codes, where

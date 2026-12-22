@@ -251,12 +251,18 @@ class Bench:
 
     async def state(self, entity_id: str) -> dict[str, Any] | None:
         on = {True: "on", False: "off"}
-        attributes: dict[str, Any] = {"reasons": list(self.reasons), "unknown_zones": []}
+        # The call's reason as the plugin gives it, on Control state and on the Heat call alike:
+        # none while the boiler is called, ``no_demand`` with nothing calling.
+        called = {"call_reason": None if self.heating else "no_demand"}
+        attributes: dict[str, Any] = {
+            "reasons": list(self.reasons),
+            "unknown_zones": [],
+            **called,
+        }
         if self.shown is not MISSING:
             attributes |= {"vt_off_hold_s": self.shown, "vt_off_hold_source": "learned"}
         calling = self.calling_zones()
         count = len(calling) if not self.count_stuck else ROOMS
-        called = {"call_reason": self.reasons[0] if self.heating and self.reasons else "no_demand"}
         states: dict[str, Any] = {
             "control_state": ("heating" if self.heating else "idle", attributes),
             "control": (on[self.control], {}),
@@ -837,8 +843,14 @@ async def test_v11_fails_on_the_bench_of_the_plugin_before_w46(j4: Any) -> None:
     """The hold says ``demand``: the three states' words would say VT calls while it does not."""
     bench = Bench(hold_reason="demand")
     r = await _v11(j4, bench)
+    # The hold's looks: the reasons say ``demand`` where ``vt_off_held`` is wanted; the calling
+    # look and the idle ones are right.
     assert failed(r), r.notes
-    assert any("demand" in f or "vt_off_held" in f for f in failed(r)), r.notes
+    assert any(
+        "VT's 'off' held, the reasons ['demand'] — vt_off_held wanted, demand not" in f
+        for f in failed(r)
+    ), r.notes
+    assert not any("VT calling" in f or "nothing calling" in f for f in failed(r)), r.notes
     _put_back_v11(bench)
 
 
@@ -847,6 +859,7 @@ async def test_v11_fails_where_calling_for_heat_stays_above_zero(j4: Any) -> Non
     bench = Bench(count_stuck=True)
     r = await _v11(j4, bench)
     assert failed(r), r.notes
+    assert any("Calling for heat 3, not 0" in f for f in failed(r)), r.notes
     _put_back_v11(bench)
 
 
@@ -854,6 +867,7 @@ async def test_v11_fails_where_calling_for_heat_is_not_there(j4: Any) -> None:
     bench = Bench(demand_shown=False)
     r = await _v11(j4, bench)
     assert failed(r), r.notes
+    assert any("VT calling: Calling for heat None, not a number" in f for f in failed(r)), r.notes
     _put_back_v11(bench)
 
 
@@ -862,7 +876,8 @@ async def test_v11_fails_where_the_hold_s_reason_stays_once_it_is_over(j4: Any) 
     bench = Bench(idle_extra=("vt_off_held",))
     r = await _v11(j4, bench)
     assert failed(r), r.notes
-    assert any("vt_off_held" in f for f in failed(r)), r.notes
+    assert any(": idle, the reasons" in f and "'vt_off_held'" in f for f in failed(r)), r.notes
+    assert any("nothing calling: the reasons" in f and "with vt_off_held" in f for f in failed(r))
     _put_back_v11(bench)
 
 
@@ -870,6 +885,8 @@ async def test_v11_fails_where_demand_stays_once_the_hold_is_over(j4: Any) -> No
     bench = Bench(idle_extra=("demand",))
     r = await _v11(j4, bench)
     assert failed(r), r.notes
+    assert any(": idle, the reasons" in f and "'demand'" in f for f in failed(r)), r.notes
+    assert any("nothing calling: the reasons" in f and "with demand" in f for f in failed(r))
     _put_back_v11(bench)
 
 
@@ -889,7 +906,10 @@ async def test_v11_is_never_a_pass_where_the_burner_never_burns(j4: Any) -> None
     """No burn on VT's call, no hold to look at: a failed check or a ``NotRun``, never a pass."""
     bench = Bench(lockout_s=3600.0)
     bench.last_stop = START
-    assert await _outcome(j4, bench) != "pass"
+    r = runner_on(j4, bench)
+    await j4.vt.V11(r)
+    assert not r.ok
+    assert any("the burner burning on VT's call" in f for f in failed(r)), r.notes
     _put_back_v11(bench)
 
 
