@@ -142,6 +142,7 @@ class Bench:
         # W47: the plugin's own announced wait — VT's latest announcement and its end
         self.announced: tuple[float, float] | None = None
         self.announcements: list[float] = []  # every announcement of VT's, as it came
+        self.news = False  # an announcement came: the plugin steps at once (``_request_step``)
         self.first_announced: float | None = None
         self.off_since: float | None = None
         self.first_off: float | None = None
@@ -200,13 +201,14 @@ class Bench:
                 # W47: VT announces its wait; the plugin takes the announcement as it stands
                 self.announced = (self.now, self.now + self.delay_s)
                 self.announcements.append(self.now)
+                self.news = True  # the real plugin steps at once on an announcement
                 if self.first_announced is None:
                     self.first_announced = self.now
             elif self.now >= self.wait_until:
                 self.helper, self.wait_until, self.wait_since = "on", None, None
         if self.announced is not None and (
-            self.helper == "on" or self.now >= self.announced[1] + 60.0
-        ):  # ``_vt_delay_end``: VT's helper on, or the end and the slack of 60 s
+            self.helper == "on" or self.now > self.announced[1] + 60.0
+        ):  # ``_vt_delay_end``: VT's helper on, or past the end and the slack of 60 s
             self.announced = None
         if before == "on" and self.helper == "off":
             self.off_since = self.now
@@ -258,7 +260,8 @@ class Bench:
             self.flames_lit.append(self.now)
 
     def settle(self, event: bool = True) -> None:
-        changed = self._vt()
+        changed = self._vt() or self.news
+        self.news = False
         if event or changed or int(self.now - START) % self.tick_s == 0:
             self._plugin()
         self._burner()
@@ -1176,20 +1179,51 @@ async def test_the_bench_plugin_of_before_w47_clears_its_wait_where_vt_cancels()
 
 
 async def test_the_bench_plugin_holds_its_delay_and_30_s_from_the_newest_announcement() -> None:
-    """Heating held on through the wait while the burner burns: 150 s from the announcement."""
-    bench = Bench(dips=((111.0, 10_000.0),))
+    """Heating held on through the wait while the burner burns: 150 s from the newest
+    announcement. VT announces at 0 s, cancels at 111 s and announces anew at 140 s, then cancels
+    again at 150 s for good: the plugin holds to the fresh announcement and 150 s, not the first."""
+    bench = Bench(dips=((111.0, 140.0), (150.0, 10_000.0)))
     bench.control = True
     bench.settle()
     bench.tick(60)  # the flame lit
     assert bench.flame
     began = await _wait_begun(bench)
-    bench.tick(149)
+    bench.tick(140)
+    fresh = bench.announcements[1]
+    assert fresh == began + 140.0
+    bench.tick(149)  # 149 s after the fresh announcement, 289 s after the first
+    assert bench.now == fresh + 149.0
     assert bench.heating
     assert "activation_delay_held" in bench.reasons
-    bench.tick(2)  # past 150 s, no fresh announcement: the hold is over
+    bench.tick(1)  # 150 s after the fresh announcement, no newer one: the hold is over
     assert not bench.heating
-    assert bench.gw[-1][0] - began == 150.0
+    assert bench.gw[-1][0] == fresh + 150.0
     assert "activation_delay" in bench.reasons  # the wait is still announced, nothing held
+
+
+@pytest.mark.parametrize("tick_s", [1, 10])
+async def test_the_bench_plugin_steps_at_once_on_an_announcement(tick_s: int) -> None:
+    """``_request_step``: an announcement is seen at once, not at the clock's next step."""
+    bench = Bench(tick_s=tick_s, dips=((111.0, 143.0),))
+    bench.control = True
+    bench.settle()
+    bench.tick(60)
+    began = await _wait_begun(bench)
+    steps: list[float] = []
+    stepped = bench._plugin
+
+    def spy() -> None:
+        steps.append(bench.now)
+        stepped()
+
+    bench._plugin = spy  # type: ignore[method-assign]
+    bench.tick(143)  # START + 203 s: not on a step of a 10-s clock
+    assert bench.announcements == [began, began + 143.0]
+    assert (began + 143.0) in steps  # a step at the announcement's second, whatever the clock's
+    assert bench.heating
+    bench.tick(7)  # 150 s from the first announcement, 7 s from the fresh one
+    assert bench.heating
+    assert "activation_delay_held" in bench.reasons
 
 
 # --- W47: V6 and R19 on VT's fresh delays, with the plugin's own wait (the bench) --------------
@@ -1268,7 +1302,7 @@ async def test_v6_and_r19_fail_where_the_fresh_delays_go_past_the_cap(j4: Any, s
     assert 720 <= float(seen.group(1)) <= 730, fails
     assert re.search(r"cap 720(?:\.0)? s", fails[0]), fails
     tail = fails[0].split("announced to end at", 1)[1]
-    for end in ("120", "235", "805"):
+    for end in ("+120 s", "+235 s", "+805 s"):  # as the message gives them: from the put-back
         assert end in tail, fails
     assert j4.vt.ON_WAIT_MAX_S == 720
     _put_back_w47(bench)
@@ -1287,6 +1321,29 @@ async def test_v6_and_r19_are_not_run_where_a_fresh_delay_comes_at_the_plugins_b
     said = re.search(r"announced (\d+) s after the end of the one before", str(stopped.value))
     assert said is not None, str(stopped.value)
     assert int(said.group(1)) == int(dip_end - 120.0), str(stopped.value)
+    _put_back_w47(bench)
+
+
+@pytest.mark.parametrize("sid", ["V6", "R19"])
+async def test_v6_and_r19_with_a_0_s_hold_judge_a_late_fresh_delay_as_unheld_not_skip_it(
+    j4: Any, sid: str
+) -> None:
+    """A hold in force of 0 s holds nothing through VT's wait, so a fresh delay announced past the
+    plugin's bound is nothing to skip: no NOT RUN, no note — judged by ``judge_unheld`` (heating
+    off), VT's threshold and delay put back. (The bench sends no relay command, so R19's own check
+    of the relay's "off" is the one failure there.)"""
+    bench = Bench(hold=0.0, dips=((111.0, 200.0),))
+    r = await _delay_hold(j4, bench, sid)  # no NotRun
+    first = bench.announcements[0]
+    assert bench.announcements == [first, first + 200.0]
+    assert any("the hold in force is 0 s" in n for n in r.notes), r.notes
+    assert not any("fresh delay was announced" in n for n in r.notes), r.notes
+    assert any(n.startswith("ok   nothing held through VT's wait") for n in r.notes), r.notes
+    assert any(n.startswith("ok   heating off from 30 s after VT's 'off'") for n in r.notes)
+    if sid == "V6":
+        assert r.ok, r.notes
+    else:
+        assert [f.split(":")[0] for f in failed(r)] == ["FAIL an 'off' to the boiler at VT's 'off'"]
     _put_back_w47(bench)
 
 

@@ -1307,7 +1307,7 @@ async def test_the_delay_hold_fails_where_vts_on_comes_past_the_cap(
     assert CAP <= float(seen.group(1)) <= CAP + 10, fails
     assert re.search(r"cap 720(?:\.0)? s", fails[0]), fails
     tail = fails[0].split("announced to end at", 1)[1]
-    for end in ("120", "220", "820"):
+    for end in ("+120 s", "+220 s", "+820 s"):  # as the message gives them: from the put-back
         assert end in tail, fails
     assert not r.ok
     assert ha.elapsed - ha.wait_at < 820  # not waited out to VT's late "on"
