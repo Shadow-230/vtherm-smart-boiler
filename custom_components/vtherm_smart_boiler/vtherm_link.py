@@ -453,7 +453,8 @@ def _vt_keeps_power_decimals(version: str | None) -> bool:
     if not version:
         return True
     try:
-        return int(AwesomeVersion(version).major) >= VT_POWER_DECIMALS_FROM
+        major = AwesomeVersion(version).major
+        return True if major is None else int(major) >= VT_POWER_DECIMALS_FROM
     except Exception:  # a version of another form: not known
         return True
 
