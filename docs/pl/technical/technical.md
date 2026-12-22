@@ -1349,6 +1349,16 @@ Te dwa, które uruchamiają każdy test, robią to w tych samych częściach, a 
 ich nie zbiera, każda część sprawdza własny zapis zaraz po swoich testach
 (`scripts/ci_select.py check-record`): że to część z podziału i że zachowała choć jeden test.
 
+Pull request do `qas`, który zmienia same dokumenty (Markdown w `docs/<język>/`, pliki README,
+`CONTRIBUTING.md`, `CLAUDE.md`, `devenv/README.md`, `CHANGELOG.md`), nie uruchamia pełnego
+zestawu. Zadanie „Documents' tests – not the full set” uruchamia tylko testy, które czytają
+dokumenty (`DOCUMENT_TESTS` w `scripts/ci_select.py`; lista, którą drukuje
+`python scripts/ci_select.py document-tests`), na jednej wersji Home Assistanta, w około dwie
+minuty. To samo dotyczy pusha po scaleniu. Przebieg nie zostawia znacznika i nie uruchamia
+wczesnych ostrzeżeń, więc pull request z `qas` do `main` zaraz po takim scaleniu uruchamia pełny
+zestaw sam. Każdy inny plik w zmianie, inna gałąź docelowa albo usunięty, przemianowany lub
+zamieniony w dowiązanie dokument uruchamia pełny zestaw.
+
 Strona „Smart Boiler”, w `frontend/`: `../scripts/env.sh npm test` i `../scripts/env.sh npm run build`
 (najpierw sprawdzenie typów); zbudowane pliki trafiają do repozytorium.
 `../scripts/env.sh npm run screenshots` rysuje zbudowaną stronę na przykładowych danych
