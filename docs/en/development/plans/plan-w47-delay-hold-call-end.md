@@ -307,8 +307,8 @@ and a room's call can end and come back at given times during VT's wait.
 - **VT's cancel event**: VT 12.1.1 and 13.0.0 cancel a pending delay with no event (fact 4). With
   one, the plugin would end the hold exactly when VT stops calling, whatever decides. A request
   to VT's author (the house rule: what the API lacks is asked of VT's author); how it is made is
-  the owner's — in his session on FGD and VT's extension points, or an issue on VT, only with his
-  consent.
+  the owner's — in the owner's session on FGD and VT's extension points, or an issue on VT, only
+  with the owner's consent.
 - **FGD's "the house calls"**: once FGD publishes the house's call, the plugin could end the hold
   where it ends.
 
