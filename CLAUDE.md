@@ -392,10 +392,23 @@ Each topic lives only in its file; do not copy it here.
   owner, 2026-12-21): run through `scripts/env.sh` what the changed files can reach
   (`git diff --name-only origin/qas...HEAD`, and what is not committed yet) — each of these
   that applies:
+  - Always, whatever changed, documents alone too — the repository's guards (W48, the owner,
+    2026-12-22, who widened "only the touched modules" for this one list): tests that read the
+    whole tree, so a change in a file they neither import nor name can fail them. About 12
+    seconds: `python -m pytest -q -n auto tests/test_vt_boundary.py tests/test_vtherm_names.py
+    tests/test_translations.py tests/test_settings_texts.py tests/test_docs.py
+    tests/test_journal_units.py
+    "tests/test_ci_select.py::test_drift_guard_finds_nothing_in_the_real_repository"
+    "tests/test_release.py::test_imported_integrations_are_declared"
+    "tests/test_deploy.py::test_the_fault_injector_is_never_part_of_the_release"
+    "tests/test_deploy.py::test_no_test_runs_the_real_script_itself"`; where Python changed, they
+    go into the line that runs the touched files, under the same coverage measure. Nothing
+    checks this list: a new test that reads the whole tree is added here by hand, and the list
+    stays under 30 seconds on this machine, the three single tests leaving it first.
   - Python — `ruff check .`, `ruff format --check .` and `mypy`; the core tests without Home
     Assistant (`python -m pytest -q -n auto -p no:homeassistant --disable-socket
     --allow-unix-socket --cov --cov-report= --cov-fail-under=0 tests/core`); then the test files
-    the change touches and those that import a changed module (`grep -rl "<module>" tests/`),
+    the change touches and those that name a changed module (`grep -rl "<module>" tests/`),
     added to the same measure (`python -m pytest -q -n auto --cov --cov-append --cov-report=
     --cov-fail-under=0 <those files>`); then each changed module of the plugin against its floor
     (`python -m coverage report --include="*/vtherm_smart_boiler/<path>.py"`): 95 % with
@@ -417,10 +430,12 @@ Each topic lives only in its file; do not copy it here.
     `tests/test_deploy_releases.py`; the J4 runner's `lib.py` or `run.py` —
     `tests/test_j4_source.py`.
   - A test, a script, the simulator, the J4 runner or the page's sources made to read a file of
-    the repository it did not read before — the drift guard too
-    (`python -m pytest -q tests/test_ci_select.py -k drift_guard`): it refuses one that reads a
-    file the selection says no test reads — the pictures under `docs/images/`, nothing else since
-    DC5 (W37.8's pull request failed its first full run on this).
+    the repository it did not read before — the drift guard's test on the real repository is
+    among the guards above, so it runs in any case: it refuses one that reads a file the
+    selection says no test reads — the pictures under `docs/images/`, nothing else since DC5
+    (W37.8's pull request failed its first full run on this). The guard's other tests run with
+    `tests/test_ci_select.py`, where the guard itself changes
+    (`python -m pytest -q tests/test_ci_select.py -k drift_guard`).
   - Documents only — `tests/test_docs.py` (every link and anchor, the maps, the board's rows, the
     twins' headings, the names the guide must hold; a few seconds), and any other test that reads
     the document (`grep -rl "<its name>" tests/`). On GitHub a change to documents alone runs the
