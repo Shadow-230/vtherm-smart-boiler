@@ -430,7 +430,8 @@ się najwyżej o 30 s na dobę; jednostka sterowania przekazuje obowiązującą 
 Stan sterowania ją pokazuje (`vt_off_hold_s`, `vt_off_hold_source`), diagnostyka — jej próbki,
 powroty i ich udział. Każde przytrzymanie daje grzaniu własny powód (`_want_heat`):
 `activation_delay_held` przez opóźnienie włączenia VT, `vt_off_held`, gdy „wyłącz” VT jest
-przytrzymywane, `demand` tylko wtedy, gdy pomocnik VT jest włączony. Oba przytrzymania nigdy nie
+przytrzymywane, `demand` to zwykłe wezwanie VT: pomocnik VT włączony i żaden powód przed nim w kolejności (usterka
+kotła, odcięcie zewnętrzne i inne idą pierwsze). Oba przytrzymania nigdy nie
 występują razem. Powód nazywa przytrzymanie; nie decyduje o poleceniu (grzanie włączone lub
 wyłączone, wartość zadana), które jest takie samo, jaki by powód nie stał.
 Przy obiegach za zaworem mieszającym prowadzonym przez wtyczkę (I28.3, `ControlConfig.mixing`)

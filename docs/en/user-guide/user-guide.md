@@ -476,7 +476,7 @@ boiler stays with its own control or its thermostat.
   stopped asking for heat: heating goes on for the hold of its "off"". **Heat call** stays on.
   The Overview's status says the same, beside the drawing's **burning · no room calls**
   ([4.12](#412-the-smart-boiler-page-and-cards)). How long the hold is stays in `vt_off_hold_s`
-  beside it.
+  beside it. Where no hold runs (the hold in force is 0 s), `vt_off_held` never appears.
 - If the rooms call again within the hold, VT first waits its activation delay before it turns the
   helper on.
 - The plugin keeps heating through that wait too, so the burner does not stop and start again (see

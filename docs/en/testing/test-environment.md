@@ -820,7 +820,8 @@ fail on 12.0.0's and on a plugin that heats while VT waits.
 V11 (gateway) checks what "Boiler now" and the Overview's status read in three states (W46; J4 on
 `qas` 4d5c1657 saw "VT's central boiler asks for heat" stand beside **burning · no room calls**).
 The rooms call, the plugin heats on VT's call and the burner burns. V11 reads the hold in force
-and is not run where it is under 20 s (a learned minimum the looks cannot see, or 0 s). Then
+and is not run where it is under 20 s: a hold on its way to none (it moves at most 30 s a day, so it
+can pass, say, 15 s), or none (0 s). The learned minimum is 30 s. Then
 every room is satisfied, and V11 looks every 5 s until Control state has been `idle` for 15 s, or
 the hold, 420 s (VT's cycle ending its pulses) and 15 s have passed. Each look reads VT's helper,
 Control state, its `reasons`, `unknown_zones` and `call_reason`, the Heat call, and **Calling for

@@ -499,11 +499,12 @@ przy własnym sterowaniu albo przy swoim termostacie.
   termoelektryczne siłowniki zaworów w pokojach i tak zamykają się 2–4 minuty (wartość
   tymczasowa).
 - Gdy przytrzymanie trwa, stan sterowania pokazuje powód `vt_off_held`: „Kocioł centralny VT
-  przestał prosić o ciepło: grzanie trwa jeszcze przez czas przytrzymania jego „wyłącz””.
+  przestał prosić o ciepło: grzanie trwa jeszcze przez przytrzymanie „wyłącz” z VT”.
   **Wezwanie do grzania** zostaje włączone. Wiersz stanu na Przeglądzie mówi to samo, obok
   rysunku z napisem **pali · żaden pokój nie woła**
   ([4.12](#412-strona-smart-boiler-i-karty)). Jak długo trwa przytrzymanie, widać w
-  `vt_off_hold_s` obok.
+  `vt_off_hold_s` obok. Tam, gdzie żadne przytrzymanie nie trwa (przytrzymanie w mocy to 0 s),
+  `vt_off_held` nigdy się nie pojawia.
 - Jeśli w czasie przytrzymania pokoje znów zawołają, VT najpierw odlicza opóźnienie
   włączenia, zanim włączy pomocnika.
 - Wtyczka grzeje też przez to odliczanie, więc palnik nie gaśnie i nie startuje znowu (zobacz
@@ -1899,7 +1900,7 @@ diagnostyce.
     wtyczka nie widzi, mógłby wołać.
     - W przytrzymaniu po „wyłącz” z VT ([4.3](#43-kiedy-grzanie-się-włącza-i-wyłącza)) wiersz stanu
       na Przeglądzie mówi, dlaczego palnik wciąż się pali: `vt_off_held`, „Kocioł centralny VT
-      przestał prosić o ciepło: grzanie trwa jeszcze przez czas przytrzymania jego „wyłącz””.
+      przestał prosić o ciepło: grzanie trwa jeszcze przez przytrzymanie „wyłącz” z VT”.
   - **stoi · pompa pracuje** jest mówione, gdy palnik nie pali, kocioł nie jest wezwany, a
     sygnał pompy jest włączony. Gdy grzanie wstrzymuje odcięcie zewnętrzne, zamiast tego stoją jego
     własne słowa. Pompa może chodzić także z innych powodów, na przykład z ochrony przed mrozem,
