@@ -15,8 +15,8 @@ bullet on the hold's length says how the hold counts and how long to set VT's de
 ## Start here
 
 Every decision is settled: W47-D1 by the owner on 2026-12-22 ("nothing in the plugin"), W47-D2
-and W47-D3 from the house rules (the owner may overrule each). The plan waits for the owner's
-approval (🔒, the house flow); nothing is built before it. Then W47.1 and W47.2 side by side.
+and W47-D3 from the house rules (the owner may overrule each). The owner approved the plan on
+2026-12-22, as it stands (🔒 passed). W47.1 and W47.2 side by side, then W47.0 and W47.3.
 
 ## Where this comes from
 
