@@ -521,6 +521,36 @@ def split(part: object) -> str | None:
     return f"{part}/{len(DEALT)}"
 
 
+class _RepeatedKey(ValueError):
+    """A JSON object that names one key twice: it contradicts itself, so it is refused."""
+
+
+def _unique_object(pairs: list[tuple[str, object]]) -> dict[str, object]:
+    """A JSON object's pairs as a dict; a key given twice raises ``_RepeatedKey``."""
+    found: dict[str, object] = {}
+    for key, value in pairs:
+        if key in found:
+            raise _RepeatedKey(key)
+        found[key] = value
+    return found
+
+
+def _record_json(content: object) -> tuple[object, bool]:
+    """A record's JSON as data, and whether an object in it names a key twice; None where it is
+    not text, not JSON or has a repeated key. ``json.loads`` alone keeps a repeat's last value."""
+    if not isinstance(content, str):
+        return None, False
+    try:
+        data: object = json.loads(content, object_pairs_hook=_unique_object)
+    except _RepeatedKey:
+        return None, True
+    except ValueError:
+        return None, False
+    except RecursionError:  # nested too deep to be anything pytest's hook wrote
+        return None, False
+    return data, False
+
+
 def read_record(content: object, part: str) -> tuple[tuple[int, int] | None, str]:
     """A dealt part's record as its ``collected`` and ``kept`` counts, with no reason, where it is
     one JSON object holding exactly ``part`` (this part's ``K/N`` of ``PARTS``), ``collected`` (a
@@ -528,7 +558,9 @@ def read_record(content: object, part: str) -> tuple[tuple[int, int] | None, str
     ``tests/parts.py`` deals it); else None and why. A bool is never a number here."""
     if split(part) is None:
         return None, f"part {part!r} is not a dealt part of PARTS and keeps no record"
-    data = _json(content)
+    data, repeated = _record_json(content)
+    if repeated:
+        return None, "the record names a key twice and contradicts itself"
     if not isinstance(data, dict):
         return None, "the record is missing, unreadable or not one JSON object"
     if set(data) != _RECORD_KEYS:
