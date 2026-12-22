@@ -2,7 +2,7 @@
 
 Status: history — in English only; added to with each test run until this version is released, then kept as it is. The current documents: [the documentation map](../../README.md).
 
-**Tests of the version after 0.2.7, in real Home Assistant installations with a simulated boiler, gateway and house, 22 December 2026, on the `qas` branch at commits 4d5c1657 and efc68e8c, on Home Assistant 2026.12.1, Versatile Thermostat 12.1.1, SmartPI 1.1.3 and the VTherm Dashboard 0.4.0**
+**Tests of the version after 0.2.7, in real Home Assistant installations with a simulated boiler, gateway and house, 22 December 2026, on the `qas` branch at commits 4d5c1657, efc68e8c and 08f3334a, on Home Assistant 2026.12.1. The first two ran on Versatile Thermostat 12.1.1, SmartPI 1.1.3 and the VTherm Dashboard 0.4.0; the last on Versatile Thermostat 13.0.0, SmartPI 1.2.0 and the VTherm Dashboard 0.5.2**
 
 This is the plain-language report of the version now in work. There is one for the whole version:
 each new test run is added here until the release. The detailed technical report is
@@ -11,9 +11,12 @@ each new test run is added here until the release. The detailed technical report
 
 ## In short
 
-- **Every test has passed.** One of them, the wait before Versatile Thermostat (VT) starts the
-  boiler, needed a second try. The first failed because a room's valve closed at an unlucky moment
+- **Every test we completed has passed, one of them only at the second try.** That one, the wait before Versatile Thermostat (VT) starts the
+  boiler, failed the first time because a room's valve closed at an unlucky moment
   and the test did not wait long enough. The plugin kept heating both times, as it is meant to.
+- **The plugin works on Versatile Thermostat 13, SmartPI 1.2 and the VTherm Dashboard 0.5.2** in
+  everything we ran there. That was a sample, not the whole set of tests. A test of hot water was
+  stopped before its end, as the plugin's hot-water code had not changed, and has no result.
 - **We found no fault in how the plugin controls the boiler.** Some of the new safeguards cannot be
   brought about on the test installations (see below).
 - **One wrong sentence on the page was found and is fixed.** After the last room stops calling, the
@@ -21,7 +24,7 @@ each new test run is added here until the release. The detailed technical report
   central boiler asks for heat. It now says that VT stopped asking and that heating goes on for a
   while.
 - **The new way of installing works.** The test installations get the plugin straight from GitHub.
-  All eight run efc68e8c.
+  All eight run 08f3334a, and the update to VT 13 went through without an error.
 
 ## What we tested
 
@@ -37,10 +40,15 @@ each new test run is added here until the release. The detailed technical report
 | Hot water, or the burner stopping by itself, ends the extra heating within seconds | works |
 | Heating goes on while VT waits its start delay, with a gateway and with a relay | works; the gateway's test passed at the second try |
 | A boiler switched by a relay follows the rooms | works |
-| The plugin in the VTherm Dashboard | works (tested on 4d5c1657) |
+| The boiler waits for VT's start delay before it lights, with a gateway and with a relay | works |
+| The plugin in the VTherm Dashboard | works, in 0.4.0 and in 0.5.2 |
+| The new chart of the burner's modulation under the dashboard's last 24 hours | shown correctly on a wide screen; left out where no modulation signal is set |
 
-The first five areas and the drawing were tested on 4d5c1657. The change after it touches only the
-sentence and the tests, so they were not run again.
+Not every area was run on every version. Run on VT 13 (08f3334a): the lost outdoor reading, the
+mixing valve in normal work, heating that goes on through VT's start delay, the relay following the
+rooms, the dashboard, and, only there, the boiler waiting for VT's start delay and the new chart.
+The others were tested on VT 12.1.1 only: the stuck sensor, the outdoor cut-off, °F, the
+mixing valve's faults, the drawing, the page's sentence, and hot water ending the extra heating.
 
 ## What these tests could not show
 
@@ -52,6 +60,12 @@ The project's automatic tests cover these; the test installations cannot bring t
 
 We also did not look at:
 
+- the rest of the tests on VT 13, which the project advises after such a change;
+- hot water while the plugin controls the boiler, on VT 13 and SmartPI 1.2, and what is new in
+  SmartPI 1.2 itself;
+- the new chart on a phone, or while an earlier moment is picked or played;
+- VT's power threshold with a decimal value, such as 1.5 kW, which the plugin now reads in full for
+  its advice: no test on the installations sets one;
 - a sensor found reading too warm;
 - the page's new reasons for a boiler that stands while rooms call, and the drawing with several
   circuits;
@@ -59,5 +73,7 @@ We also did not look at:
 
 ## What is left
 
-For the coding session: the test of VT's start delay should wait until a room calls steadily before
-it begins, so that it does not fail by chance.
+- The test of VT's start delay was changed to wait longer when VT starts its delay again. It passed
+  on both installations, but the unlucky moment did not come back, so the change itself is not yet
+  proven there.
+- For the coding session: a test that sets VT's power threshold with a decimal value.
