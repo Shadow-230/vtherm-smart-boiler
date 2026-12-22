@@ -1854,8 +1854,10 @@ def _tell_left_valves(coordinator: SmartBoilerCoordinator, config: EntryConfig) 
     it, and its notice goes; every other one is told — the same notice again, its ID naming the
     entity: one there stays one, one ignored stays ignored, one lost to a crash comes back — and
     stays in the state until its notice goes (``_follow_confirmed_valves``). An entity control
-    will write to now (its stored wish on; one that cannot be read is off) has its notice cleared,
-    is only logged and leaves the state; so does a record that names no entity. Whether the state
+    will write to now (its stored wish on; one that cannot be read is off) has its notice cleared;
+    a left hold naming it, or naming the entity of a hold its circuit takes back (only a damaged
+    store has two), is only logged and leaves the state — no notice may name a temperature the
+    unit's own hand-back contradicts. A record that names no entity leaves too. Whether the state
     changed, for the caller to save. Never raises."""
     from .mixing_drive import split_stored
 
@@ -1876,8 +1878,10 @@ def _tell_left_valves(coordinator: SmartBoilerCoordinator, config: EntryConfig) 
         return False
     for record in kept.values():  # its circuit's drive hands it back, or goes on with it
         _each_valve(_forget_left_valve, hass, record["entity"])
+    # A left hold on an entity that is driven, or that a circuit takes back, is never told.
+    taken = driven | {str(record["entity"]) for record in kept.values()}
     for valve in left:
-        if valve.entity in driven:
+        if valve.entity in taken:
             _each_valve(_log_taken_valve, hass, valve)
         else:
             _each_valve(_report_left_valve, hass, valve)
@@ -1886,8 +1890,8 @@ def _tell_left_valves(coordinator: SmartBoilerCoordinator, config: EntryConfig) 
     if isinstance(raw, Mapping):
         for key, record in raw.items():
             named = record.get("entity") if isinstance(record, Mapping) else None
-            if str(key) in kept or not isinstance(named, str) or not named or named in driven:
-                continue  # taken back, naming nothing, or driven again: none is left to tell
+            if str(key) in kept or not isinstance(named, str) or not named or named in taken:
+                continue  # taken back, naming nothing, or its entity driven or taken: not told
             holds[str(key)] = dict(record)  # told: it stays until its notice goes
     if holds == raw:
         return False
