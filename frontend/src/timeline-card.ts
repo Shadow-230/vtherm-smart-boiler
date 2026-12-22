@@ -15,6 +15,7 @@ import { circuitName } from "./circuit-name";
 import { localize } from "./localize";
 import { hourOf, profileZone, userLocale, uses12Hours } from "./time";
 import {
+  BAR_MIN_PX,
   HOUR_MS,
   barStyle,
   circuitDays,
@@ -597,10 +598,10 @@ export class SmartBoilerTimeline extends LitElement {
               </div>
               <div class="strip" role="img" aria-label=${`${name}: ${state}`}>
                 ${lane.stretches.map(
-                  ([a, b]) => html`<span class="burn" style=${barStyle(a, b, from, to)}></span>`,
+                  ([a, b]) => html`<span class="burn" style=${barStyle(a, b, from, to, BAR_MIN_PX)}></span>`,
                 )}
                 ${(own?.safety ?? []).map(
-                  ([a, b]) => html`<span class="burn safety" style=${barStyle(a, b, from, to)}></span>`,
+                  ([a, b]) => html`<span class="burn safety" style=${barStyle(a, b, from, to, BAR_MIN_PX)}></span>`,
                 )}
               </div>
             </div>`;
@@ -1007,7 +1008,7 @@ export class SmartBoilerTimeline extends LitElement {
       top: 2px;
       bottom: 2px;
       border-radius: 2px;
-      min-width: 2px;
+      min-width: ${BAR_MIN_PX}px;
       background: var(--sb-lane);
     }
     .cursor {

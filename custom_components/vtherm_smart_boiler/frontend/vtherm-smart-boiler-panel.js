@@ -3245,9 +3245,13 @@ function Pn(e) {
 	return `left: ${t}%; transform: translateX(-${t}%)`;
 }
 var Fn = .25;
-function In(e, t, n, r) {
-	let i = r - n, a = (e) => i > 0 ? Math.min(100, Math.max(0, (e - n) / i * 100)) : 0, o = a(e), s = Math.min(100, Math.max(Fn, a(t) - o));
-	return o + s >= 100 ? `right: 0%; width: ${s.toFixed(3)}%` : `left: ${o.toFixed(3)}%; width: ${s.toFixed(3)}%`;
+function In(e, t, n, r, i = 0) {
+	let a = r - n, o = (e) => {
+		if (!(a > 0)) return 0;
+		let t = (e - n) / a * 100;
+		return Number.isNaN(t) ? 0 : Math.min(100, Math.max(0, t));
+	}, s = o(e), c = Math.min(100, Math.max(Fn, o(t) - s));
+	return s + c >= 100 ? `right: 0%; width: ${c.toFixed(3)}%` : `left: ${Number.isFinite(i) && i > 0 ? `min(${s.toFixed(3)}%, calc(100% - ${i.toFixed(3)}px))` : `${s.toFixed(3)}%`}; width: ${c.toFixed(3)}%`;
 }
 function Ln(e, t, n, r) {
 	let i = J(e, n, r);
@@ -5620,7 +5624,7 @@ var fo = "vtherm-smart-boiler-burner", po = 86400, mo = 3e5, ho = [
                   ${y.map((e) => k`<span class="hour" style="left: ${g(e.t / 1e3)}"></span>`)}
                   ${l.map((e) => k`<span
                       class="burn ${e.kind}"
-                      style=${In(e.start, e.end, s, o)}
+                      style=${In(e.start, e.end, s, o, 2)}
                       @mouseenter=${() => this.hovered = this.burnText(e, r)}
                       @mouseleave=${() => this.hovered = ""}
                     ></span>`)}
@@ -5845,7 +5849,7 @@ var fo = "vtherm-smart-boiler-burner", po = 86400, mo = 3e5, ho = [
       top: 6px;
       bottom: 6px;
       border-radius: 3px;
-      min-width: 2px;
+      min-width: ${2}px;
     }
     .burn:hover {
       outline: 2px solid var(--primary-text-color);
@@ -10152,8 +10156,8 @@ var vl = class extends M {
                 ><span class="lane-now ${e.on ? "on" : ""} ${t?.state === "safety" ? "alert" : ""}">${a}</span>
               </div>
               <div class="strip" role="img" aria-label=${`${n}: ${a}`}>
-                ${e.stretches.map(([e, t]) => k`<span class="burn" style=${In(e, t, r, i)}></span>`)}
-                ${(t?.safety ?? []).map(([e, t]) => k`<span class="burn safety" style=${In(e, t, r, i)}></span>`)}
+                ${e.stretches.map(([e, t]) => k`<span class="burn" style=${In(e, t, r, i, 2)}></span>`)}
+                ${(t?.safety ?? []).map(([e, t]) => k`<span class="burn safety" style=${In(e, t, r, i, 2)}></span>`)}
               </div>
             </div>`;
 		})}
@@ -10559,7 +10563,7 @@ var vl = class extends M {
       top: 2px;
       bottom: 2px;
       border-radius: 2px;
-      min-width: 2px;
+      min-width: ${2}px;
       background: var(--sb-lane);
     }
     .cursor {
