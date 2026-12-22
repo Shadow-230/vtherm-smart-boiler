@@ -1,6 +1,5 @@
 [English version](README.md)
 
-[![Status][status-shield]](#stan)
 [![Release][release-shield]][releases]
 [![Commit activity on qas][commits-shield]][commits]
 [![License][license-shield]][license]
@@ -284,7 +283,6 @@ zostały wydane na Apache License 2.0 i na niej zostają.
 [guide-removal]: https://github.com/Shadow-230/vtherm-smart-boiler/blob/main/docs/pl/user-guide/user-guide.md#removal
 [guide-en]: https://github.com/Shadow-230/vtherm-smart-boiler/blob/main/docs/en/user-guide/user-guide.md
 [docs-map]: https://github.com/Shadow-230/vtherm-smart-boiler/blob/main/docs/pl/README.md
-[status-shield]: https://img.shields.io/badge/status-pierwsze%20wydanie-green.svg?style=for-the-badge
 [release-shield]: https://img.shields.io/github/v/release/Shadow-230/vtherm-smart-boiler?style=for-the-badge
 [commits-shield]: https://img.shields.io/github/commit-activity/m/Shadow-230/vtherm-smart-boiler/qas.svg?style=for-the-badge
 [license-shield]: https://img.shields.io/badge/license-AGPL--3.0-blue.svg?style=for-the-badge
