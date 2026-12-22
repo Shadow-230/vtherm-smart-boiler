@@ -40,7 +40,7 @@ import "./range-picker";
 import { dateText, rangeEvent, rangeHeading } from "./range-picker";
 import { Reconnect } from "./reconnect";
 import { dateKey, homeZone, profileZone, startOfDay, userLocale } from "./time";
-import { axisTicks, barStyle, clock, tickStyle } from "./timeline";
+import { axisTicks, BAR_MIN_PX, barStyle, clock, tickStyle } from "./timeline";
 import type { HomeAssistant, Installation } from "./types";
 
 export const BURNER_TAG = "vtherm-smart-boiler-burner";
@@ -373,7 +373,7 @@ export class SmartBoilerBurner extends LitElement {
                   ${burns.map(
                     (burn) => html`<span
                       class="burn ${burn.kind}"
-                      style=${barStyle(burn.start, burn.end, from, to)}
+                      style=${barStyle(burn.start, burn.end, from, to, BAR_MIN_PX)}
                       @mouseenter=${() => (this.hovered = this.burnText(burn, lang))}
                       @mouseleave=${() => (this.hovered = "")}
                     ></span>`,
@@ -608,7 +608,7 @@ export class SmartBoilerBurner extends LitElement {
       top: 6px;
       bottom: 6px;
       border-radius: 3px;
-      min-width: 2px;
+      min-width: ${BAR_MIN_PX}px;
     }
     .burn:hover {
       outline: 2px solid var(--primary-text-color);

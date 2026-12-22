@@ -513,19 +513,35 @@ export function tickStyle(share: number): string {
 /** The least width of a stretch's bar on a lane, % of the lane: a burn of a few seconds shows. */
 export const MIN_BAR_PERCENT = 0.25;
 
+/** The least width of a stretch's bar on a lane, in px: a caller's CSS (`min-width`) and `barStyle`
+ * both read this one value, so the bar's place and its drawn width cannot drift apart. */
+export const BAR_MIN_PX = 2;
+
 /** Where a stretch [a, b] of a lane over [from, to] is drawn: its share of the lane, at least
  * MIN_BAR_PERCENT wide, and never past either end — the stretch cut to the lane, and a bar at the
  * lane's end drawn from that end back (`right: 0`), so its least width, in % or the style's own
- * px, grows inwards. A burn begun just before the end of the time shown, at its least width, came
- * 3 px past the card (the dashboard's last 24 h at 06:00 and 07:00, `npm run e2e:hours`, 2026-12-07). */
-export function barStyle(a: number, b: number, from: number, to: number): string {
+ * px, grows inwards. A caller whose CSS gives the bar a least width in px (`min-width`) passes it
+ * as `minPx`: a bar that width would push past the lane's end then starts at most that far from
+ * it, so its right edge is the lane's end at most (on a narrow lane 0.25 % is under 2 px: the day
+ * chart at 390 px, CI 2026-12-22). A share that cannot be computed (a time that is not a number)
+ * counts as the lane's start. A burn begun just before the end of the time shown, at its least
+ * width, came 3 px past the card (the dashboard's last 24 h at 06:00 and 07:00,
+ * `npm run e2e:hours`, 2026-12-07). */
+export function barStyle(a: number, b: number, from: number, to: number, minPx = 0): string {
   const span = to - from;
-  const share = (t: number) => (span > 0 ? Math.min(100, Math.max(0, ((t - from) / span) * 100)) : 0);
+  const share = (t: number) => {
+    if (!(span > 0)) return 0;
+    const at = ((t - from) / span) * 100;
+    return Number.isNaN(at) ? 0 : Math.min(100, Math.max(0, at));
+  };
   const start = share(a);
   const width = Math.min(100, Math.max(MIN_BAR_PERCENT, share(b) - start));
-  return start + width >= 100
-    ? `right: 0%; width: ${width.toFixed(3)}%`
-    : `left: ${start.toFixed(3)}%; width: ${width.toFixed(3)}%`;
+  if (start + width >= 100) return `right: 0%; width: ${width.toFixed(3)}%`;
+  const left =
+    Number.isFinite(minPx) && minPx > 0
+      ? `min(${start.toFixed(3)}%, calc(100% - ${minPx.toFixed(3)}px))`
+      : `${start.toFixed(3)}%`;
+  return `left: ${left}; width: ${width.toFixed(3)}%`;
 }
 
 /** A moment of a window, as the scrubber and the cards name it: its clock time, with its day
