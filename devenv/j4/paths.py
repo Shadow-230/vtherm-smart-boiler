@@ -713,8 +713,8 @@ async def R19(r: Run):
     """VT's activation delay while the plugin heats, on the relay path (I23): VT's "off" at a
     cycle's boundary, then its wait of 120 s once the rooms call again — the relay held on through
     both, never off between, the reason ``activation_delay_held``, "Heat call" on, the journal's
-    hold; then VT's "on". Put back: VT's threshold as it was, its delay 0 (``vt_boiler.py``
-    ``delay_hold``, V6's on the gateway)"""
+    hold; then VT's "on", awaited through VT's fresh delays up to the cap (W47). Put back: VT's
+    threshold as it was, its delay 0 (``vt_boiler.py`` ``delay_hold``, V6's on the gateway)"""
     await delay_hold(r, lambda t: [on for on in relay_cmds(r, t) if not on])
 
 

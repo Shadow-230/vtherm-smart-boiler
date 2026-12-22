@@ -243,7 +243,9 @@ together after them, before W47.5's local tests.
     the scenario runs exactly as today.
   - A pure `late_fresh(ends) -> tuple[float, float] | None`: the first pair of consecutive ends
     `(e, f)` where the later one's announcement, `f − DELAY_S`, is at `e + 29 s` or later
-    (W47-D3); `None` where no pair is. Where there is one: while `r.ok`, `delay_hold` raises
+    (W47-D3); `None` where no pair is. Only under a hold above 0 s: with 0 s nothing is held,
+    and `judge_unheld` judges heating off as today. Where there is one: while `r.ok`,
+    `delay_hold` raises
     `NotRun` before judging — "VT's fresh delay was announced {f − DELAY_S − e:.0f} s after the
     end of the one before, at or past the plugin's bound (its end and 30 s): the hold may have
     ended by its rule; not judged" (the number is 29 or more, never negative); where a check has
