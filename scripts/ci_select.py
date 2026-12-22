@@ -80,6 +80,10 @@ DOCUMENT_TESTS = (
 )
 # The new file modes of a link (120000) and of a gitlink (160000): never a document.
 _LINK_MODES = ("120000", "160000")
+# What ``ast.parse`` raises on a source it cannot read. A tuple held in a name, not written after
+# ``except``: the formatter (target 3.14) strips the parentheses of ``except (A, B):``, a form
+# the runner's Python 3.12 cannot parse.
+_PARSE_ERRORS = (SyntaxError, ValueError, RecursionError, MemoryError)
 DOCUMENTS_REASON = "documents changed alone: the documents' tests, not the full set"
 UPSTREAM = ("vtherm-api", "versatile_thermostat", "vtherm_smartpi", "dashboard-sdk", "dashboard")
 GIT_TIMEOUT = 60
@@ -1011,7 +1015,7 @@ def _defines_test(source: str, name: str) -> bool:
     read with ``ast``, never imported; False too where the source does not parse."""
     try:
         tree = ast.parse(source)
-    except SyntaxError, ValueError, RecursionError, MemoryError:
+    except _PARSE_ERRORS:
         return False
     return any(
         isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef) and node.name == name
