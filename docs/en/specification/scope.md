@@ -952,8 +952,10 @@ How control decides (principle 12):
 
 - Heating goes on and off with VT's decision at every control step (10 s), and at once when the
   helper changes: on at once, off once VT's "off" has lasted the hold (I12.23, I17.1, I26.2;
-  below). The decision interval (an option, default 5 min) applies
-  only to the water temperature.
+  below). While VT's "off" is held, the control state shows the reason `vt_off_held`, not `demand`:
+  VT no longer asks, the plugin holds (W46). The length stays in `vt_off_hold_s`. The reason names
+  the hold; it does not decide what is written. The decision interval (an option, default 5 min)
+  applies only to the water temperature.
 - **The holds light no burner where the flame is known** (I26.1, the owner's decision of
   2026-12-09): VT's "off" is held, and VT's activation delay held through, only while heat
   flows — the flame burning without hot water (S-24). The flame off, or hot water on, at VT's
@@ -992,7 +994,8 @@ How control decides (principle 12):
   of one VT's reload began. Nothing is held against "Stopped", the boiler's own
   fault, control switched off, a hand-back, VT's decision unknown, or VT's delay while the
   plugin was not heating (the valves open first); with VT's delay 0 or not known nothing is
-  held. The control state shows the reason `activation_delay_held`, **Heat call** stays on and
+  held. The control state shows the reason `activation_delay_held` (never beside `vt_off_held`),
+  **Heat call** stays on and
   the journal says so.
 - **VT decides whether to heat** (I12, the user's decision of 2026-11-25). VT's central boiler,
   set up in VT with its own thresholds (devices calling, total power) and activation delay,

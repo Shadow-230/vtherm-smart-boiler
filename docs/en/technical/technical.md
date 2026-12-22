@@ -419,6 +419,11 @@ or, where the rooms seldom call again within it, no hold at all where VT has an 
 delay and 30 s where it has none —, worked out at the start and once a day, moving at most 30 s a
 day; the control unit hands the length in force to the controller. Control state shows it
 (`vt_off_hold_s`, `vt_off_hold_source`), the diagnostics its samples, returns and their share.
+Each hold gives the heating its own reason (`_want_heat`): `activation_delay_held` through VT's
+activation delay, `vt_off_held` while VT's "off" is held; `demand` is VT's plain call — VT's
+helper on, with no reason before it in the order (the boiler's fault, the outdoor cut-off and
+others come first). The two holds never stand together. The reason names the hold; it does not decide the command
+(heating on or off, the setpoint), which is the same whichever reason stands.
 With circuits behind a mixing valve the plugin runs (I28.3, `ControlConfig.mixing`), the water
 is the highest claim. Each step first follows the claims (`_follow_claims`): when the curve's
 rooms — those on no mixed circuit (`_mixing_only`), a room not known counting as calling — and

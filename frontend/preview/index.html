@@ -34,7 +34,8 @@
   ?cutoff=holding (W33: 22.5 °C outdoors, the outdoor cut-off at 20 °C holding central heating off
   while VT calls — control idle, the heat call off for that reason, the burner unlit).
   W45 (Boiler now once the rooms stop calling): ?calling=none (no room calls and VT's central boiler
-  no more, the heat call still on: the hold of VT's "off"), ?calling=first (the bedroom alone, on
+  no more, the heat call still on: the hold of VT's "off", Control state's reasons saying so — W46,
+  outdoor_sensor and vt_off_held), ?calling=first (the bedroom alone, on
   the first circuit), ?unknown=1 (the bathroom, on the radiators, not known now),
   ?vt=on|off|unavailable (the helper VT's central boiler switches, whatever the others set),
   ?reason=below_threshold|activation_delay|boiler_fault|no_demand (the heat call off for that
@@ -132,7 +133,15 @@
           target: null, curve_outdoor: T(3.8), curve_outdoor_now: T(3.8), curve_room: 21, unknown_zones: unknownZones,
         })
       : entity("sensor.control_state", "heating", {
-          reasons_text: lang === "pl" ? "pokoje wołają o ciepło, woda według krzywej" : "rooms call for heat, water from the curve",
+          // W46: the hold of VT's "off" has a reason of its own, which the Overview's status shows.
+          ...(query.get("calling") === "none"
+            ? {
+                reasons: ["outdoor_sensor", "vt_off_held"],
+                reasons_text: lang === "pl"
+                  ? "Temperatura zewnętrzna z czujnika kotła, Kocioł centralny VT przestał prosić o ciepło: grzanie trwa jeszcze przez przytrzymanie „wyłącz” z VT"
+                  : "Outdoor temperature from the boiler's sensor, VT's central boiler stopped asking for heat: heating goes on for the hold of its \"off\"",
+              }
+            : { reasons_text: lang === "pl" ? "pokoje wołają o ciepło, woda według krzywej" : "rooms call for heat, water from the curve" }),
           target: T(41.1), curve_outdoor: T(3.8), curve_outdoor_now: T(3.8), curve_room: 21, unknown_zones: unknownZones,
           ...(plugmix
             ? { mixing_circuits: [{ circuit: "floor", drive: "target", target: T(29.6), mixed_water: T(29.1), command: mixState === "off" ? null : T(29.6), read_back: T(29.6), state: mixState, safety: null, valve_not_closing: false, drive_failed: false }] }

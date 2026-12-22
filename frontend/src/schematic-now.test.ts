@@ -1836,4 +1836,75 @@ describe("W45: the drawing once the rooms stop calling", () => {
       expect(text("schematic.idle_pump", "pl")).toBe("stoi · pompa pracuje");
     });
   });
+
+  // W46 (docs/en/development/plans/plan-w46-vt-off-hold-reason.md): while VT's "off" is held, Control
+  // state's reasons say `vt_off_held`. The drawing reads the reasons nowhere: B1's words come from the
+  // readings of Calling for heat, its lists, the rooms known and VT's helper, whatever the reasons say.
+  describe("W46: the drawing does not read Control state's reasons", () => {
+    /** The hold as the plugin shows it: Control state heating, the Heat call on, VT's helper off,
+     * no room calling, the burner lit. */
+    const HOLD: W45 = { ...NONE, call: "on", control: "heating", helper: "off" };
+    const withReasons = (world: W45, reasons: unknown): W45 => ({
+      ...world,
+      controlAttributes: { ...world.controlAttributes, ...(reasons === undefined ? {} : { reasons }) },
+    });
+    const REASONS: [string, unknown][] = [
+      ["vt_off_held", ["outdoor_sensor", "vt_off_held"]],
+      ["demand", ["outdoor_sensor", "demand"]],
+      ["none", undefined],
+      ["empty", []],
+      ["a code of a newer plugin", ["a_code_of_a_newer_plugin"]],
+      ["not a list", "vt_off_held"],
+      ["null", null],
+      ["a number", 7],
+      ["junk in the list", [null, 1, {}, "vt_off_held"]],
+    ];
+
+    it("says 'burning · no room calls' for the hold, with the reason vt_off_held, demand or none", () => {
+      for (const [name, reasons] of REASONS) {
+        const v = drawn(withReasons(HOLD, reasons));
+        expect(boilerWords(v), name).toBe(BURNING_NO_CALL);
+        expect(allText(v), name).not.toMatch(NEVER);
+      }
+    });
+
+    it("draws the hold alike whatever the reasons say: the same words, water, pump and ports", () => {
+      const reference = drawn(withReasons(HOLD, undefined));
+      for (const [name, reasons] of REASONS) {
+        const v = drawn(withReasons(HOLD, reasons));
+        expect(v.labels.map((l) => l.text), name).toEqual(reference.labels.map((l) => l.text));
+        expect(v.paths, name).toEqual(reference.paths);
+        expect(v.circuits, name).toEqual(reference.circuits);
+      }
+    });
+
+    it("says the same in Polish, from the plugin's own words, with no key", () => {
+      for (const [name, reasons] of REASONS) {
+        const v = drawn(withReasons(HOLD, reasons), VT_TANK, "pl");
+        expect(boilerWords(v), name).toBe("pali · żaden pokój nie woła");
+        expect(allText(v), name).not.toMatch(NEVER);
+      }
+    });
+
+    it("does not say 'no room calls' where a room calls, whatever the reasons say", () => {
+      for (const [name, reasons] of REASONS) {
+        const calling = withReasons({ ...A_CALLS, helper: "off" }, reasons);
+        expect(boilerWords(drawn(calling)), name).not.toBe(BURNING_NO_CALL);
+      }
+    });
+
+    it("does not take the reason vt_off_held for VT calling: the helper's state decides, not the reason", () => {
+      for (const helper of ["on", "unavailable", "unknown"]) {
+        const v = drawn(withReasons({ ...HOLD, helper }, ["outdoor_sensor", "vt_off_held"]));
+        expect(boilerWords(v), helper).toBe("burning · heating");
+      }
+    });
+
+    it("draws the same where the reasons are told and where the rooms are not known", () => {
+      const unknown = { ...HOLD, controlAttributes: { unknown_zones: ["climate.a"], reasons: ["vt_off_held"] } };
+      const without = { ...HOLD, controlAttributes: { unknown_zones: ["climate.a"] } };
+      expect(boilerWords(drawn(unknown))).toBe(boilerWords(drawn(without)));
+      expect(boilerWords(drawn(unknown))).not.toBe(BURNING_NO_CALL);
+    });
+  });
 });

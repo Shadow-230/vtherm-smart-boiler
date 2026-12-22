@@ -756,8 +756,8 @@ The hold of VT's "off" (I26; `devenv/j4/options.py`, `run.py`, `vt_boiler.py`). 
 VT's "off" only while the flame burns without hot water. It works the hold's length out from the
 installation's own data. Control state shows the hold in force (`vt_off_hold_s`) and where it
 comes from (`vt_off_hold_source`: `default`, `learned`, `minimum` or `none`). The runner reads it
-before each wait that follows VT's "off": R1, R13, R18, N9, N10, E5, E7, L1, V3, V6, R19, V7, V8, V9
-and V10. Where Control state shows no hold, or no number of 0 or more, the runner takes the
+before each wait that follows VT's "off": R1, R13, R18, N9, N10, E5, E7, L1, V3, V6, R19, V7, V8, V9,
+V10 and V11. Where Control state shows no hold, or no number of 0 or more, the runner takes the
 default, 120 s. A hold of 0 s is valid: VT's "off" then applies at once. A fresh instance shows
 120 s until the plugin has enough samples.
 
@@ -792,6 +792,8 @@ goes above any count, and 10 s into the hold, still heating, a hot-water run of 
 (`boiler_sim.start_dhw`). Heating must be off within 30 s of the run's start, with an "off" to the
 boiler, sooner than the hold in force would have let go. Where the hold in force is shorter than
 55 s (a learned 30 s, or none) V8 is not run: its end by hot water cannot be told from its own.
+At its look 10 s into the hold, Control state's reasons must also hold `vt_off_held` and not
+`demand` (W46).
 
 V9 (gateway) puts the burner out by itself while VT's "off" is held (I26.1; neither V6 nor R19
 ever saw it, their burners burned through the hold): as in V8 up to 10 s into the hold, then the
@@ -800,7 +802,8 @@ boiler`), which still shows control's. The boiler's water is then too hot and it
 its heating still enabled: the burner's own stop, not hot water, not a fault. The flame must read
 off within 30 s, and heating must be off within 30 s of that, with an "off" to the boiler, sooner
 than the hold in force would have let go. Where the hold in force is shorter than 85 s V9 is not
-run. It lifts the clip, puts VT's threshold back and switches control off.
+run. It lifts the clip, puts VT's threshold back and switches control off. As in V8, at its look
+10 s into the hold the reasons must hold `vt_off_held` and not `demand` (W46).
 
 V10 (gateway) checks VT 12.1.0's activation delay: VT cancels a delay once its central boiler no
 longer calls, and begins a fresh one when it calls again (VT's pull request #2332). VT's delay is
@@ -813,6 +816,33 @@ runner's own calls), and the boiler heat. Up to VT 12.0.0 the first delay ran on
 there. It puts VT's threshold back, sets the delay to 0 and switches control off. Its tests on the
 small stand-in instance (`tests/integration/test_j4_hold.py`) pass on VT 12.1's behaviour and
 fail on 12.0.0's and on a plugin that heats while VT waits.
+
+V11 (gateway) checks what "Boiler now" and the Overview's status read in three states (W46; J4 on
+`qas` 4d5c1657 saw "VT's central boiler asks for heat" stand beside **burning · no room calls**).
+The rooms call, the plugin heats on VT's call and the burner burns. V11 reads the hold in force
+and is not run where it is under 20 s: a hold on its way to none (it moves at most 30 s a day, so it
+can pass, say, 15 s), or none (0 s). The learned minimum is 30 s. Then
+every room is satisfied, and V11 looks every 5 s until Control state has been `idle` for 15 s, or
+the hold, 420 s (VT's cycle ending its pulses) and 15 s have passed. Each look reads VT's helper,
+Control state, its `reasons`, `unknown_zones` and `call_reason`, the Heat call, and **Calling for
+heat** with its `calling_zones` and `calling_circuits`: the readings the drawing and the status
+use. The three states must show:
+- The first look, VT calling: VT's helper on, `heating`, the reason `demand` and not
+  `vt_off_held`, the Heat call on, **Calling for heat** above 0.
+- At least one look of the hold with heat flowing: VT's helper off, `heating`, the reason
+  `vt_off_held` and neither `demand` nor `activation_delay_held`, the Heat call on, **Calling for
+  heat** 0, the two lists and `unknown_zones` empty. Any look of the hold with `demand`, or
+  without `vt_off_held`, fails.
+- The last look, nothing calling: VT's helper off, `idle`, the reason `no_demand` and neither
+  `vt_off_held` nor `demand`, the Heat call off with the call's reason `no_demand`, **Calling for
+  heat** 0, the lists empty.
+
+A look within 15 s of VT's helper changing, as the runner's own looks saw it, is not judged: the
+control step that follows the change may not have run yet. The runner's clock is used, not Home
+Assistant's, as the two may differ. A reading missing, `unavailable`, `unknown` or of the wrong
+kind fails. V11 is not run (a result of its own, not a pass) where VT's helper was never off, or
+where heat stopped flowing before a look could judge the hold (I26.1 ends the hold then). It
+switches control off and puts the rooms back as they were.
 
 V7 (gateway) brings about VT's call of a few seconds that ends before the burner lights. VT's
 threshold goes above any count while the rooms call, so VT does not call and the plugin is idle.

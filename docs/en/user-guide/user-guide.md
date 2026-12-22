@@ -472,6 +472,11 @@ boiler stays with its own control or its thermostat.
   minute or two at 15 minutes. Following that stopped the burner for nothing.
 - The cost: heating for up to the hold after the rooms stop calling, while the rooms' thermal valve
   actuators take 2–4 minutes to close anyway (provisional).
+- While the hold runs, the control state shows the reason `vt_off_held`: "VT's central boiler
+  stopped asking for heat: heating goes on for the hold of its "off"". **Heat call** stays on.
+  The Overview's status says the same, beside the drawing's **burning · no room calls**
+  ([4.12](#412-the-smart-boiler-page-and-cards)). How long the hold is stays in `vt_off_hold_s`
+  beside it. Where no hold runs (the hold in force is 0 s), `vt_off_held` never appears.
 - If the rooms call again within the hold, VT first waits its activation delay before it turns the
   helper on.
 - The plugin keeps heating through that wait too, so the burner does not stop and start again (see
@@ -940,7 +945,9 @@ pump start. The plugin has no delay of its own.
   through both parts, with no break between them. It also happens after a restart
   ([After a restart](#47-after-a-restart)).
   - The control state shows the reason `activation_delay_held`. **Heat call** stays on. The
-    journal says "Heating held on through VT's activation delay".
+    journal says "Heating held on through VT's activation delay". This reason and the hold of VT's
+    "off" (`vt_off_held`, [4.3](#43-when-heating-goes-on-and-off)) never stand together: a step is
+    in one hold or the other.
   - The hold lasts at most VT's delay and 30 seconds, counted from when VT announced its wait
     (provisional). If VT has not turned the helper on by then, the plugin follows VT's "off".
   - It never holds heating against VT's central mode "Stopped", a boiler fault, control switched
@@ -1814,6 +1821,9 @@ evidence is kept at the event only, on the newest 100 entries, and is in the dia
     is said only for now, not for a past moment. With no helper picked, or one that is not
     available, the boiler says **burning · heating**, because a room the plugin does not see might
     call.
+    - During the hold after VT's "off" ([4.3](#43-when-heating-goes-on-and-off)) the Overview's
+      status says why the burner still burns: `vt_off_held`, "VT's central boiler stopped asking
+      for heat: heating goes on for the hold of its "off"".
   - **idle · the pump runs** is said while the burner is not lit, the boiler is not called and
     the pump signal is on. While the outdoor cut-off holds heating off, its own words stand
     instead. A pump may run for other reasons too, such as frost protection, so the words do not say
