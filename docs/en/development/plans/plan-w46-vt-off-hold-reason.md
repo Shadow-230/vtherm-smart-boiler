@@ -12,7 +12,8 @@ one line of the board right.
 
 ## Start here
 
-The plan is written and challenged; work goes on at W46.0. The owner's go-ahead of 2026-12-22
+W46.0 to W46.8 are built; work goes on at W46.9, the small local tests and the pull request.
+The plan was written and challenged first; the owner's go-ahead of 2026-12-22
 ("Tak" to writing the plan and making the fix with J4's check as one pull request into `qas`) is
 its approval (🔒). W46-D1 to W46-D4 are settled below, from published sources or the house rules;
 the owner may overrule each. No other decision is open. The critique's findings, each checked in
@@ -271,10 +272,10 @@ to attributes (`CHANGELOG.md`, 0.2.5's section). Nothing the plugin does changes
 The coder works on the control path: Opus, not Sonnet. W46.1 and W46.2 go together; W46.3 runs
 beside them from this plan.
 
-- **W46.0 — the board row with the plan** (main session or docs writer): W46's row in "In work",
+- ✅ **W46.0 — the board row with the plan** (main session or docs writer): W46's row in "In work",
   English and Polish, and its line in `plan-0.3.md`, committed with this plan
   (`tests/test_docs.py` asks one board row for every plan).
-- **W46.1 — core** (coder; test first):
+- ✅ **W46.1 — core** (coder; test first):
   - `Reason.VT_OFF_HELD = "vt_off_held"`, after `ACTIVATION_DELAY_HELD`
     (`core/controller.py:332-334`), with a comment: I12.23, I26, W46.
   - `VtFollowed.off_held: bool = False`, set only in the hold of "off" (`:1290-1291`); its
@@ -286,17 +287,17 @@ beside them from this plan.
     (`:1069-1071`, `:1213-1215`). Its docstring.
   - The module docstring (point 6 and the I23 paragraph, `:28-100`) and `follow_vt`'s name the
     reason. Nothing else changes.
-- **W46.2 — the Home Assistant layer** (coder): the key `vt_off_held` in `translations/en.json`
+- ✅ **W46.2 — the Home Assistant layer** (coder): the key `vt_off_held` in `translations/en.json`
   and `pl.json`, after `activation_delay_held` (`:1726`), the texts of W46-D2. `control.py`'s
   docstring that names `activation_delay_held` (`:103`) names the new reason beside it. No sensor,
   page or diagnostics code changes (facts 9-15).
-- **W46.3 — the tests** (test writer), below, from this plan.
-- **W46.4 — the preview** (main session: no writing role owns the file):
+- ✅ **W46.3 — the tests** (test writer), below, from this plan.
+- ✅ **W46.4 — the preview** (main session: no writing role owns the file):
   `frontend/preview/index.html`, `calling=none` — Control state `heating` with
   `reasons: ["outdoor_sensor", "vt_off_held"]` and a `reasons_text` to match, in both languages;
   its note at `:36-37` says so. The other cases stay. The page is not rebuilt: no page source
   changes.
-- **W46.5 — J4's runner** (main session), W46-D1 (a):
+- ✅ **W46.5 — J4's runner** (main session), W46-D1 (a):
   - `devenv/j4/page_checks.py`: a pure `now_problems(phase: str, shown: Mapping[str, Any]) ->
     list[str]` — `phase` one of `calls`, `held`, `none` (any other: `ValueError`, a runner's
     fault, not a reading); `shown` the readings, by these keys:
@@ -358,9 +359,9 @@ beside them from this plan.
     control off, the rooms as before (`r.zones()`). Registered with the others (`:1091`).
   - V8 and V9: at their look `held` (10 s into the hold), the reasons hold `vt_off_held` and not
     `demand`. One check each; nothing else changes.
-- **W46.6 — J4's tests** (test writer), below.
-- **W46.7 — the critique** (code critic), its fixes.
-- **W46.8 — the documents** (docs writer, docs critic), below.
+- ✅ **W46.6 — J4's tests** (test writer), below.
+- ✅ **W46.7 — the critique** (code critic), its fixes.
+- ✅ **W46.8 — the documents** (docs writer, docs critic), below.
 - **W46.9 — the small local tests once, then one pull request into `qas`** (main session):
   `ruff check .`, `ruff format --check .`, `mypy`; `tests/core`; the touched tests and those that
   import `core.controller`, `core.journal`, `core.boiler_call`; `tests/test_translations.py`,
