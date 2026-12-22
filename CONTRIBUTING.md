@@ -96,26 +96,29 @@ Every pull request runs these checks on GitHub Actions:
   when both did.
 - A run does not always test. There are three cases:
   1. A pull request into `qas` that changes documents alone, and the push to `qas` after its
-     merge, run little or nothing. This holds for a pull request into `qas` only; into any other
-     branch the full set runs. A pull request from `qas` into `main` always runs or confirms,
-     whatever it changes.
+     merge, run little or nothing. This holds for a pull request into `qas` and for the push to
+     `qas` after its merge; into any other branch the full set runs. A pull request from `qas`
+     into `main` always runs or confirms, whatever it changes.
      - Pictures alone (under `docs/images/`: `.png`, `.svg`, `.jpg`, `.jpeg`, `.gif`, `.webp`),
        added or changed, run no test. The test checks still report, green at once, and the
        hassfest and HACS checks still run.
-     - Documents alone run the documents' tests only, in about two minutes, in the job
-       "Documents' tests – not the full set", on one Home Assistant version. They are Markdown
-       under `docs/<language>/`, `README.md`, `README.pl.md`, `CONTRIBUTING.md`, `CLAUDE.md`,
-       `devenv/README.md` and `CHANGELOG.md`, added or changed, with or without pictures. The
-       documents' tests are the lines `python scripts/ci_select.py document-tests` prints:
+     - Documents alone run the documents' tests only, in about two minutes (an estimate, until
+       measured), in the job "Documents' tests – not the full set", on one Home Assistant
+       version. They are Markdown under `docs/<language>/`, `README.md`, `README.pl.md`,
+       `CONTRIBUTING.md`, `CLAUDE.md`, `devenv/README.md` and `CHANGELOG.md`, added or changed,
+       with or without pictures. The documents' tests are the lines
+       `python scripts/ci_select.py document-tests` prints:
        `tests/test_docs.py`, which reads every Markdown document (links, anchors, the maps, the
        board, the Polish twins' headings, the names the user guide must hold), the tests of the
        settings' texts, the device templates and the guide's hot-water examples, and the
        changelog's one test. The run leaves no marker and starts no early warning. So the pull
        request from `qas` into `main` right after a documents merge has no marker to confirm,
-       and runs the full set itself, about ten minutes, not two.
+       and runs the full set itself. A pull request's checks belong to the base it was opened
+       against, and GitHub starts no new run when only the base is changed. So a pull request is
+       never re-pointed at `main`: one into `main` is always opened new, from `qas`.
      - Anything else in the change runs the full set: a test file too (also
        `tests/test_docs.py`), a translation, the device template under `docs/`, a Markdown
-       file in a code folder, or a document deleted, renamed or made a link.
+       file in a code folder, or a document deleted, renamed or turned into a symbolic link.
   2. Code that a full run already passed is confirmed, not tested again. A run in which every job
      tested and passed leaves a marker for that exact code, kept 7 days. A run that only
      confirmed leaves no new marker, so the 7 days count from the run that tested. A later run on
@@ -192,7 +195,7 @@ Every pull request runs these checks on GitHub Actions:
 - A workflow, a ruleset or `scripts/ci_select.py`: `tests/test_release.py` and
   `tests/test_ci_select.py`. The deploy script: `tests/test_deploy.py`.
 - A change that makes a test, a script, the simulator, the J4 runner or the page's sources name a
-  document or a picture of the repository they did not name before: the lane's guard's test on
+  document or a picture of the repository they did not name before: the lane guard's test on
   the real repository is among the guard tests above, so it runs in any case. It refuses code
   that names a document unless its test file is among the documents' tests (`DOCUMENT_TESTS` in
   `scripts/ci_select.py`) or the guard's own list excuses it, with its reason; and any code but
