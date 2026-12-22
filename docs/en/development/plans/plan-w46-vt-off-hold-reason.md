@@ -12,9 +12,11 @@ one line of the board right.
 
 ## Start here
 
-The plan is written; nothing is built. The owner approves it (🔒) before any code is written.
-W46-D1 to W46-D4 are settled below, from published sources or the house rules; the owner may
-overrule each. No other decision is open.
+The plan is written and challenged; work goes on at W46.0. The owner's go-ahead of 2026-12-22
+("Tak" to writing the plan and making the fix with J4's check as one pull request into `qas`) is
+its approval (🔒). W46-D1 to W46-D4 are settled below, from published sources or the house rules;
+the owner may overrule each. No other decision is open. The critique's findings, each checked in
+the code by the main session, are in "The critique" at the end.
 
 ## Where this comes from
 
@@ -112,6 +114,27 @@ Verified by reading the code on `qas` 4d5c1657; nothing was run. Plugin files ar
     diagnostics download holds them in `control.status` (`diagnostics.py:112-116`) and the hold's
     working-out in `vt_off_hold` (`:129`, `:205-224`). Nothing in `control.py`, `sim/`, `tools/`
     or the page tests for the code `demand` (searched).
+
+    Every reader, with what the new reason does to it (checked 2026-12-22):
+
+    | Reader | Where | With `vt_off_held` |
+    |---|---|---|
+    | Control state's `reasons`, `reasons_text` | `sensor.py:938-942` | follows: the new code and its text |
+    | The Overview's status | `overview.ts:247-248`, `live.ts:127-156` | follows: the plugin's text |
+    | The journal's entries | `core/journal.py:367-388` | follows on an entry written during the hold (a water entry); no new kind |
+    | The AI tools | `llm.py:551-553` | follows: the reasons with their texts |
+    | The diagnostics download | `diagnostics.py:112-116` | follows: `control.status.reasons` |
+    | The Heat call, **Gives no heat** | `core/boiler_call.py:56-80` | unchanged: `HEATING` is called (`:70`) before any reason is read |
+    | The analyses: starts, stops, long runs | `core/starts.py:664`, `:681`, `stops.py:384`, `long_run.py:774` | unchanged: their `demand` is the rooms' demand in percent (`Fact("demand", …)`), not the reason; a held burn is the burn it continues, counted once, as today |
+    | The day chart's lane `demand` | `frontend/src/timeline.ts:79`, `:104` | unchanged: the heat-demand entity, not the reason |
+    | J4's runner | `devenv/j4/` | reads `demand` only while VT calls (fact 22); `judge_held` looks only for `activation_delay_held` (fact 17) |
+    | The browser tests' settings answers | `tests/integration/test_e2e_fixtures.py` | unchanged: no reason in them |
+
+    Existing tests (searched 2026-12-22): every test in `tests/core/` and `tests/integration/` that
+    asserts `demand` asserts it while VT calls — VT's helper on, or back on after a hold
+    (`test_controller.py:1830`, `test_control.py:1471`, `:1555`) — and stays. None asserts it at
+    a step of the hold of VT's "off". The in-process stand-ins that report it there change
+    (fact 21; W46.6).
 16. **VT's helper turns off often.** J4 on `qas` 9924a54 saw it go off 96 times a day at VT's
     15-min cycle (`core/controller.py:255-256`).
 
@@ -290,13 +313,16 @@ beside them from this plan.
   - `devenv/j4/vt_boiler.py`, a new **V11** ("Boiler now"'s three states, I26, W45, W46), on the
     gateway: rooms calling, control on; heating on VT's call with the burner burning
     (`heats_and_burns`, `BURN_S`); the hold in force read (`Run.vt_off_hold`) — under 20 s
-    (a learned minimum lower than the looks can see, or 0 s): not run, said why. Then a look
+    (a learned minimum lower than the looks can see, or 0 s): `NotRun`, said why. Then a look
     (`calls`); every room satisfied (`rooms(calling=False)`); a look every `LOOK_S` until heating
     ends or `hold + 420 s` pass. Each look is judged by what it shows: VT's helper on — no
     `vt_off_held`; VT's helper off and heating, with no `activation_delay_held` (not through VT's
-    delay) — `vt_off_held` and no `demand` (the fault J4 saw); idle — neither. At least one look while the hold runs with heat
+    delay) — `vt_off_held` and no `demand` (the fault J4 saw); idle — neither. A look less than
+    `SETTLE_S` (15 s: a control step comes at once after the helper's change, and every 10 s)
+    after VT's helper last changed (its `last_changed`) is not judged: the step that follows the
+    change may not have run yet. At least one look while the hold runs with heat
     flowing must pass `held` in full; where heat stopped flowing before any such look (I26.1 ends
-    the hold), V11 is not run past that point and says so, with the flow and the setpoint. Once
+    the hold), V11 raises `NotRun` there and says so, with the flow and the setpoint. Once
     heating ends, a look must pass `none`. Put back: control off, the rooms as before
     (`r.zones()`). Registered with the others (`:1091`).
   - V8 and V9: at their look `held` (10 s into the hold), the reasons hold `vt_off_held` and not
@@ -357,8 +383,12 @@ cases in the same file):
   (`zones_recognition`).
 - **Mixed-up**: never `vt_off_held` and `demand` together; never `vt_off_held` and
   `activation_delay_held` together; never `vt_off_held` with mode `IDLE`.
-- Existing tests that assert `demand` at a step of the hold change, each naming W46; those that
-  assert it while VT calls stay.
+- **A restart during a hold**: a new `ControlState` (the hold is not stored, fact 1) with VT's
+  helper off and the burner burning — no hold, no `vt_off_held`, `no_demand`, heating off as
+  today; with VT's helper on — `demand`. Nothing is written that the same steps without W46 do
+  not write.
+- Existing tests that assert `demand` assert it while VT calls and stay (fact 15's search); one
+  found to assert it at a step of the hold changes, naming W46.
 
 **The Home Assistant layer** (`tests/integration/test_control.py`, beside the hold's tests at
 `:1428-1560`):
@@ -459,3 +489,33 @@ reasons: only its words are asserted, as today.
 - Reasons in "Boiler now"'s widget (fact 12), and any change to the drawing or its words.
 - The drawn texts in J4's real browser (W46-D1 (b)), unless the owner chooses it.
 - Old journal entries and history: they keep `demand`.
+
+## The critique
+
+The plan critic's findings of 2026-12-22, each checked in the code by the main session (the
+critic's read was cut short, so none was taken on its word):
+
+- **The relay path** (F1): there is no `relay.py`; the relay's heating goes through the same
+  `_want_heat` (`core/controller.py:1213-1221`, fact 3). Covered by W46.1's two calls.
+- **A restart during a hold** (F2): `ControlState` is not stored (`core/controller.py:563-566`),
+  so a restart starts with no hold. A negative test added (Tests, "A restart during a hold").
+- **Every reader of the reason** (F3): the table under fact 15. The analyses read the rooms'
+  demand in percent, not the reason: a held burn is counted once, as today.
+- **Existing tests** (F4): searched, listed under fact 15; none asserts `demand` at a step of the
+  hold of VT's "off".
+- **Can V11 bring the state about** (F5): every room satisfied (`rooms(calling=False)`), as V2 and
+  R1 do; where heat stops flowing before a look can judge the hold, or the hold in force is under
+  20 s, V11 raises `NotRun`, a result of its own (`run.py:1619`), never a pass. A look within
+  `SETTLE_S` of VT's helper's change is not judged (W46.5), so the step's lag is not taken for the
+  fault.
+- **J4's naming** (F7): `delay_hold` is called by V6 (`vt_boiler.py:536`) and R19
+  (`paths.py:718`); it does not change. They are named because their looks now carry the new
+  reason; V8, V9 and V11 because their code changes; R1 because it brings the hold about. DB1 is
+  not named: `now_problems` is a new function in `page_checks.py`, and nothing DB1 runs changes.
+- **Already in the plan** (F6, F8, F9, F10, F11): NUREG-0700's sections are cited (W46-D2,
+  W46-D3); the page's fallback for a code with no text, VT's "on" ending the hold at once, and the
+  hold's end at its exact time are tested; every document is listed, `pl.json` with them; the
+  command is asserted unchanged; nothing beyond the request is built. The changelog's section
+  stays **Diagnostics** (W46-D4): the item tells of a diagnostic attribute's value.
+- **Old journal entries** (F12): kept as they are (Out of scope), the cautious default; no source
+  asks for history to be rewritten.
