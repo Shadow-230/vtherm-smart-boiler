@@ -5,10 +5,12 @@
 // four, each schematic within its bound. A screenshot of each into .tmp/screenshots/page/. Then
 // the Overview's chart on a dense day (chart.mjs, I27): on the page with and without the tank's
 // entities, and on the card of a dashboard of one's own. Then the Overview in each case of W31
-// (now.mjs): the drawing's and the status's words.
+// (now.mjs): the drawing's and the status's words. W38: the Overview keeps its order — the range
+// picker, the modulation, the timeline — whatever the dashboard's widget does with its own.
 import { checkLayout, fit, localeQuery, open, report, screenshot, WIDTHS } from "./browser.mjs";
 import { chartView } from "./chart.mjs";
 import { SCHEMATIC_DRAWING_MAX_PX, SCHEMATIC_MAX_HEIGHT_PX } from "./checks.mjs";
+import { overviewOrderProblems } from "./dashboard.mjs";
 import { boilerBodyProblems, deepText, drawnWater, NOW_CASES, statusReasonProblems, waterProblems, wordProblems } from "./now.mjs";
 
 /** The page's views (src/panel.ts, `TABS`), each with what shows it has drawn its data, as
@@ -57,6 +59,8 @@ export async function runPage(browser, origin) {
         const schematicMax = overview ? SCHEMATIC_MAX_HEIGHT_PX[view.circuits] : 0;
         const drawingMax = overview ? SCHEMATIC_DRAWING_MAX_PX : 0;
         problems.push(...(await checkLayout(page, width, { circuits: view.circuits, schematicMax, drawingMax })));
+        // W38: the Overview keeps its order: the range picker, the modulation, the timeline.
+        if (overview) problems.push(...(await page.evaluate(overviewOrderProblems)));
         const shot = await screenshot(page, "page", `${view.name}-${width}${tag.replaceAll(" ", "-")}`);
         problems.push(...errors);
         report(label, problems, shot);
