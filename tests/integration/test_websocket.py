@@ -808,6 +808,52 @@ async def test_the_rooms_that_cannot_call_the_boiler_alone_and_their_wait(rig: R
     assert {zone["answer"] for zone in found["zones"]} == {"yes"}
 
 
+@pytest.mark.parametrize(
+    ("vt_version", "power_w", "from_percent"),
+    [
+        ("13.0.0", 1500.0, 100),  # VT 13 keeps the fraction: 1.5 kW, a 1500 W room calls at full
+        ("12.1.1", 1000.0, 67),  # VT 12 truncates it to 1 kW: the room calls from two thirds
+        (None, 1500.0, 100),  # VT's version not known: read as VT 13
+    ],
+)
+async def test_the_rooms_are_judged_against_the_power_threshold_as_the_running_vt_reads_it(
+    rig: Rig,
+    monkeypatch: pytest.MonkeyPatch,
+    vt_version: str | None,
+    power_w: float,
+    from_percent: int,
+) -> None:
+    """VT 13's decimal kW threshold (its #2376): 1.5 kW is 1500 W for the advice, not 1000 W as
+    up to VT 12.1.1 reads it — the number the view and the "a room cannot call" advice get."""
+    from custom_components.vtherm_smart_boiler import vtherm_link
+
+    monkeypatch.setattr(vtherm_link, "vt_version", lambda hass: vt_version)
+    rig.zones.configure(
+        "living",
+        thermostat_type="thermostat_over_switch",
+        underlying_entity_ids=["switch.living_heater"],
+        device_power=1500.0,
+    )
+    rig.hass.states.async_set("number.vt_devices", "5")
+    rig.hass.states.async_set("number.vt_power", "1.5", {"unit_of_measurement": "kW"})
+    rig.zones.set_helper("off")
+    await start(
+        rig,
+        vt_device_threshold_entity="number.vt_devices",
+        vt_power_threshold_entity="number.vt_power",
+    )
+    await rig.advance(600, step=300)
+    assert rig.entry is not None
+    found = installation_view(rig.hass, rig.entry.runtime_data)["zones_call"]
+    assert (found["devices"], found["power_w"]) == (5, power_w)
+    (living,) = [z for z in found["zones"] if z["entity_id"] == rig.zones.entities["living"]]
+    assert (living["answer"], living["from_percent"], living["decided_by"]) == (
+        "from",
+        from_percent,
+        "power",
+    )
+
+
 async def test_no_curve_to_save_without_control(hass: HomeAssistant, hass_ws_client: Any) -> None:
     await monitoring(hass)
     client = await connect(hass, hass_ws_client)
