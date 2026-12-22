@@ -1,4 +1,4 @@
-// T2 — the plugin in the real VTherm Dashboard 0.4.0 (docs/en/development/plans/
+// T2 — the plugin in the real VTherm Dashboard 0.5.2 (docs/en/development/plans/
 // plan-u-dashboard-ui.md, U6 and "The automated tests"): the dashboard's own frontend, from its
 // release unpacked by scripts/bootstrap_dashboard.sh, on the page's sample with a fake Home
 // Assistant (harness/dashboard-host.js). Each view at 1280 and 390 px: no contribution the

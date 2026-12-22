@@ -80,7 +80,11 @@ wygasa i sterowanie zostaje włączone.
   progi centralnego kotła VT (urządzeń, mocy) są czytane z encji `number`, które użytkownik
   wskazuje w **Powiązaniu z Versatile Thermostat** (I14.12), bo `vtherm_api` 0.13.1 nie niesie
   ani ich, ani stanu okna. Służą tylko analizom i poradom (`core/zone_call.py`,
-  `core/starts.py`), nigdy sterowaniu. Prośba do autora VT o oba w API została napisana i nigdy
+  `core/starts.py`), nigdy sterowaniu. `read_vt_thresholds` czyta każdy tak, jak ocenia go
+  działający VT: liczbę urządzeń jako `int()` wartości w VT; próg mocy w watach z wartości w jej
+  jednostce, z częścią ułamkową od VT 13 (i gdy wersja VT nie jest znana), a przed tym jako `int()`
+  tej wartości w VT — więc 1,5 kW to 1500 W w VT 13 i 1000 W w VT 12, a 0,8 kW to 800 W i 0
+  (wyłączone). Prośba do autora VT o oba w API została napisana i nigdy
   nie wysłana; jeśli API VT kiedyś je poda, wyjątek zniknie.
 - **Moduł funkcji (feature manager) zarejestrowany w VT** (`feature_manager.py`, przez
   `register_feature_manager` z `vtherm_api`) to kanał, którym VT przekazuje każdy termostat.
@@ -1302,7 +1306,7 @@ Trzy warstwy ([`docs/pl/development/plan.md`, „Test environment”](../develop
    najstarszej obsługiwanej wersji `pytest-homeassistant` 2026.11.0 (Home Assistant 2026.11.0; do
    2026-12-15 jego poprzednik `pytest-homeassistant-custom-component` 0.13.375, Home Assistant
    2026.10.4). HA działa wewnątrz procesu testów; bez instancji, bez sieci. Ciągła integracja (CI)
-   pobiera też najnowsze VT, 12.1.1, po commicie jego wydania, więc testy z prawdziwym VT działają
+   pobiera też najnowsze VT, 13.0.0, po commicie jego wydania, więc testy z prawdziwym VT działają
    przy każdej zmianie. Pobiera też najnowsze SmartPI, 1.1.3, tylko do wdrożenia na testowy HA:
    wtyczka nie czyta niczego ze SmartPI.
 3. **Testowy HA** — osobny kontener (`devenv/`) z wtyczką, VT, SmartPI i symulatorem, w którym
@@ -1353,10 +1357,10 @@ słowo nie jest rozdzielone na dwie linie, karty obok siebie mają równą wysok
 w swojej wysokości. Najpierw sprawdzają same siebie, na stronie z celowo zrobionymi błędami.
 `../scripts/env.sh npm run e2e:page` (T3) uruchamia je na widokach strony „Smart Boiler”, na tych samych
 przykładowych danych. `../scripts/env.sh npm run e2e:dashboard` (T2) uruchamia je w prawdziwym
-VTherm Dashboard: jego wydany frontend (0.4.0) na tych samych danych, z zastępstwem Home Assistant
+VTherm Dashboard: jego wydany frontend (0.5.2) na tych samych danych, z zastępstwem Home Assistant
 (`frontend/e2e/harness/`); zgłasza też błąd, gdy panel nie mógł pokazać jakiejś części, i przy
 każdym błędzie na stronie. `scripts/env.sh scripts/bootstrap_dashboard.sh` umieszcza to wydanie
-w `.tools/vtherm_dashboard/0.4.0/`, sprawdzone z opublikowanym SHA-256. `npm run e2e` uruchamia oba.
+w `.tools/vtherm_dashboard/0.5.2/`, sprawdzone z opublikowanym SHA-256. `npm run e2e` uruchamia oba.
 Zrzuty ekranu trafiają do `.tmp/screenshots/page/` i `.tmp/screenshots/dashboard/`. Bez Chromium
 albo bez panelu test mówi o tym i jest pomijany; z `E2E_REQUIRED=1`, jak w CI, kończy się błędem.
 Zastępstwo nie umie narysować własnych elementów Home Assistant (`ha-card`, `ha-selector`): tam

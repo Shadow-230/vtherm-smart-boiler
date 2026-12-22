@@ -71,6 +71,7 @@ w wydanie wstępne, weszło też w każde wydanie po nim.
 
 | Wydanie | Kod | Co | Plan |
 |---|---|---|---|
+| Następne wydanie | — | Testy na VT 13.0.0 i SmartPI 1.1.3, strona zbudowana z SDK VTherm Dashboard 0.5.2 i testowana w panelu 0.5.2; Home Assistant 2026.11.0 lub nowszy; próg mocy VT czytany w poradach i analizach tak, jak czyta go działający VT (wartość dziesiętna w kW zachowuje ułamek od VT 13); panel 0.5 jest dla VT 13 | brak planu |
 | Następne wydanie | W46 | Gdy „wyłącz” z VT jest przytrzymane, Stan sterowania podaje dla przytrzymania własny powód, `vt_off_held`, zamiast „kocioł centralny VT prosi o ciepło”; to, co trafia do kotła, się nie zmienia. Nowy scenariusz J4, V11, sprawdza powód i odczyty, z których korzysta rysunek, w trzech stanach | [`plan-w46-vt-off-hold-reason.md`](../../en/development/plans/plan-w46-vt-off-hold-reason.md) |
 | Następne wydanie | W43 | Przestarzałe komentarze w kodzie poprawione, a dane z domu autora usunięte z kodu i z zakresu; tylko komentarze. Najdłuższe czekanie po zamknięciu okna w pokoju z ogrzewaniem podłogowym zostaje 6 h, teraz z publicznym uzasadnieniem | w `plan-0.3.md` |
 | Następne wydanie | W44 | Polska etykieta porównania dzień do dnia na stronie: „Zużycie wobec wczoraj”, jak mówi czujnik wtyczki, oraz dwa miejsca w polskim przewodniku, które za nią idą | w `plan-0.3.md` |
@@ -194,8 +195,8 @@ Sterowanie jest testowane tylko na symulatorze: scenariusze akceptacyjne działa
 procesie, potem w testowym HA. Szczegóły: `docs/en/development/plans/plan-0.2.md`, faza J.
 
 Testy działają na najnowszych wydanych wersjach VT, SmartPI i `vtherm_api` (reguła właściciela,
-2026-12-07): dziś VT 12.1.1, SmartPI 1.1.3 i `vtherm_api` 0.14.1 (VT 12.0.0 i SmartPI 1.0.2 do
-2026-12-15). CI pobiera VT i SmartPI na
+2026-12-07): dziś VT 13.0.0, SmartPI 1.1.3 i `vtherm_api` 0.14.1 (VT 12.1.1 do 2026-12-22, VT 12.0.0 i
+SmartPI 1.0.2 do 2026-12-15). CI pobiera VT i SmartPI na
 serwerach GitHub po commitach ich wydań, więc testy z prawdziwym VT działają przy każdej zmianie
 (`docs/en/development/plans/plan-0.2.2.md`, decyzja 14). Wczesne ostrzeżenia sprawdzają najnowsze
 wydania: gdy któreś nie przejdzie na nowym wydaniu, wersje przechodzą na nie razem z testami, które
@@ -221,9 +222,9 @@ Strona Smart Boiler i części wtyczki w VTherm Dashboard mają własne testy, w
 (`docs/en/development/plans/plan-u-dashboard-ui.md`, „The automated tests”):
 
 - testy jednostkowe (`npm test`, vitest), wśród nich każda część, którą pokazuje panel, osadzona
-  tak, jak osadza ją panel 0.4.0, ze wszystkim, co przekazuje (T1);
+  tak, jak osadza ją panel 0.5.2, ze wszystkim, co przekazuje (T1);
 - testy w przeglądarce (`npm run e2e`, Playwright, Chromium bez okna): widoki strony Smart Boiler
-  (T3) i wtyczka w prawdziwym VTherm Dashboard 0.4.0 — jego wydanym frontendzie, pobranym przez
+  (T3) i wtyczka w prawdziwym VTherm Dashboard 0.5.2 — jego wydanym frontendzie, pobranym przez
   `scripts/bootstrap_dashboard.sh` i sprawdzonym jego SHA-256 — z zastępczym Home Assistantem,
   którego dane pochodzą z własnych poleceń wtyczki (T2). Każdy widok przy 1280 i 390 px: nic, czego
   panel nie umie pokazać, żadnego błędu, sprawdzenie układu (karty w wierszu równej wysokości, nic
