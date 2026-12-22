@@ -15,7 +15,8 @@ never leave tests unrun with a green result.
 The owner answered W52-Q1 to W52-Q3 on 2026-12-22 (✅, below): (a), (a), (a) — six parts, the
 early warnings on the same parts, a look at each regular release's bookkeeping. W52.0 is
 answered too (✅). It is built second (the order the owner agreed to: W48, W52, W51, W49; W50 is
-closed unbuilt). Next: W52.1 and W52.2 side by side, then the steps in their order.
+closed unbuilt). W52.1 to W52.4 are built (✅). Next: W52.5 with the pull request, whose own
+run is the first with six parts, then W52.6 after ten green runs.
 
 ## Where this comes from
 
@@ -353,22 +354,22 @@ is the choice if the owner wants nothing beyond this item.
   fact 11, gives the figure per plan). Where it is under what the count needs (six parts: 18 for a
   pull request with Validate, about 36 for the short overlaps), the owner is told before W52.3
   what that costs (A2). Repeated for every later change of the count.
-- **W52.1** (`sb-coder`) — `scripts/ci_select.py`: `PARTS` with the parts of W52-Q1; `split`
+- **W52.1** ✅ (`sb-coder`) — `scripts/ci_select.py`: `PARTS` with the parts of W52-Q1; `split`
   (prints `K/N` for a part, refuses core and unknown parts); `check-record` (one record against
   `PARTS`, for the early warnings); `record.` among the kinds; the record's checks in `gather`
   and `build_marker` as "The number checked at run time"; the texts and docstrings of l.492,
   l.552, l.619, l.658 without a count. The coder first checks A3.
-- **W52.2** (`sb-test-writer`, beside W52.1, from this plan) — `tests/conftest.py`: the
+- **W52.2** ✅ (`sb-test-writer`, beside W52.1, from this plan) — `tests/conftest.py`: the
   `--part-record` option and its record, written by one worker (A3) or by the only process; and
   `tests/test_ci_select.py`, `tests/test_release.py`, `tests/test_parts.py`, as "The tests" below.
-- **W52.3** (main session) — `.github/workflows/tests.yml`: the three matrices (by W52-Q2), the
-  names `part {0} of N`, the three commands taking `K/N` from `split` and passing
+- **W52.3** ✅ (main session) — `.github/workflows/tests.yml`: the three matrices (by W52-Q2),
+  the names `part {0} of N`, the three commands taking `K/N` from `split` and passing
   `--part-record`, the record moved and uploaded with the coverage, the early warnings'
   `check-record` step, the comments of fact 2 without a count where they can. Its push needs the
   owner's `workflow` scope, granted for that one push and taken back at once (`CLAUDE.md`); it is
   the last push of the branch. A fix after a failed first run that touches `tests.yml` needs the
   owner's grant again, for that push.
-- **W52.4** (`sb-docs-writer`) — the documents below; by W52-Q3, the rule into
+- **W52.4** ✅ (`sb-docs-writer`) — the documents below; by W52-Q3, the rule into
   `CONTRIBUTING.md`; `CLAUDE.md`'s line by the main session.
 - **W52.5** (main session) — the local set once, when all of W52.1 to W52.4 is in (`CLAUDE.md`,
   "Local tests"): `ruff check .`, `ruff format --check .`, `mypy` and
@@ -377,7 +378,8 @@ is the choice if the owner wants nothing beyond this item.
   `tests/test_parts.py`, and the drift guard (`-k drift_guard`) as a test now loads
   `ci_select.py`. Then one pull request into `qas`; its full run is the first six-part run.
 - **W52.6** (main session, after ten green pull-request runs) — the measure below, written into
-  `research/` (dated) and reported to the owner.
+  `research/` (dated) and reported to the owner, with the question on W51 it was held for
+  (`plan-w51-tests-without-home-assistant.md`, "Start here").
 
 Undo of each step: its commit reverted; W52.3's revert needs the workflow scope again.
 

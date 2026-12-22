@@ -67,13 +67,23 @@ Every pull request runs these checks on GitHub Actions:
 | Early warning – newest Versatile Thermostat and SmartPI | same | no |
 | Early warning – newest VTherm Dashboard SDK | same | no |
 
-- The two "Parts and floors" checks gather five parts run side by side for their Home Assistant
-  version — lint (`ruff`), formatting, types (`mypy`) and the core tests without Home Assistant;
-  then the other tests in four equal parts, each taking every fourth test (`--part 1/4` …
-  `--part 4/4`, in `tests/parts.py`) — and pass only when all five did. Then they check the
-  coverage floor over the five: every module at least 95 % with branches, the config and options
-  flows 100 %. The Home Assistant version tested is in each part's summary, its slowest tests in
-  its log.
+- Each of the two "Parts and floors" checks gathers the parts of its Home Assistant version,
+  which run side by side. One part holds lint (`ruff`), formatting, types (`mypy`) and the core
+  tests without Home Assistant. The other tests are dealt into equal parts, each part taking
+  every N-th test (six parts today; the number is `PARTS` in `scripts/ci_select.py`, each part
+  asks the script for its `K/N`, and `tests/parts.py` does the dealing). The check passes only
+  when all the parts did. Then it checks the coverage floor over all the parts: every module at
+  least 95 % with branches, the config and options flows 100 %. The Home Assistant version tested
+  is in each part's summary, its slowest tests in its log.
+- Each part hands on what it collected and what it kept. The run passes only where those records
+  are of the right number of parts and add up to every test, once. So a slip in the number cannot
+  leave tests unrun behind a green result.
+- The number of parts is looked at at each regular release's bookkeeping, from the last ten green
+  full runs on pull requests into `qas`. Where the median wait is over 9 minutes and a part is
+  the slowest job in most of them, one part more is proposed. Where the median slowest part is
+  under 4 minutes, one part fewer. The number changes only with the owner's approval; the
+  decision is kept in
+  [`plan-w52-six-parts.md`](docs/en/development/plans/plan-w52-six-parts.md).
 - "Tests – full set" reports the whole: both Home Assistant versions with their floors, the page
   and the page in a browser. It is the one check the rulesets of `qas` and `main` require. It
   needs the two checks above, which still run and report.
@@ -111,10 +121,11 @@ Every pull request runs these checks on GitHub Actions:
   run that confirms (it found a marker), and when started by hand. Every one of them runs on the
   weekly schedule, and when started by hand with the input `early_warnings` set to `always`. Where
   the comparison itself fails or is cut short, every early warning runs. The two that run every
-  test run them in the same five parts as the two "Parts and floors" checks, each part a check of
-  its own.
+  test run them in the same parts as the two "Parts and floors" checks, each part a check of
+  its own. No job gathers those parts, so each part checks its own record right after its tests:
+  that it is a part of the split and kept at least one test.
 - Besides the two "Parts and floors" checks and "Tests – full set", a pull request shows each part
-  as a check of its own (for example "Supported Home Assistant – part 2 of 4", "Oldest supported
+  as a check of its own (for example "Supported Home Assistant – part 2 of 6", "Oldest supported
   Home Assistant – core"), "The Boiler page" and "The Boiler page in a browser", and three small
   ones: "What to run" (decides which of the three cases applies), "Full set passed" (leaves the
   marker) and, where it applies, "Newer releases upstream?". Only

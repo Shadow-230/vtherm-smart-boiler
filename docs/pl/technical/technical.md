@@ -1336,13 +1336,18 @@ wybrać i jak sprawdzić próg pokrycia modułu oraz co uruchomić przy zmianie 
 albo workflow.
 
 W CI (`.github/workflows/tests.yml`) testy są dzielone na części: dla każdej wersji Home Assistanta
-lint, typy i testy rdzenia, a każdy inny test trafia do jednej z czterech równych części
-działających równolegle (`--part K/4`, `tests/parts.py`). Pokrycie liczy gałęzie, a każdy moduł ma
+lint, typy i testy rdzenia, a każdy inny test trafia do jednej z równych części
+działających równolegle (każda część bierze co N-ty test, `--part K/N`, `tests/parts.py`; dziś
+sześć). Każda część zapisuje, ile testów zebrała i ile zachowała, a przebieg przechodzi tylko
+wtedy, gdy zapisy dają razem każdy test, raz. Pokrycie liczy gałęzie, a każdy moduł ma
 własny próg: 95 %, a dla `config_flow.py` 100 % (`pyproject.toml` ustawia 95 % dla całości).
 Wczesne ostrzeżenia uruchamiają testy z najnowszym `vtherm_api`, najnowszym Versatile Thermostat
 i SmartPI oraz najnowszym SDK VTherm Dashboard. Każde działa tam, gdzie jego wydanie różni się od
 przypiętego: przy pull requeście do `main`, w przebiegu, który znalazł znacznik
 (`scripts/ci_select.py`), ręcznie i co tydzień według harmonogramu, który GitHub uruchamia z `main`.
+Te dwa, które uruchamiają każdy test, robią to w tych samych częściach, a ponieważ żadne zadanie
+ich nie zbiera, każda część sprawdza własny zapis zaraz po swoich testach
+(`scripts/ci_select.py check-record`): że to część z podziału i że zachowała choć jeden test.
 
 Strona „Smart Boiler”, w `frontend/`: `../scripts/env.sh npm test` i `../scripts/env.sh npm run build`
 (najpierw sprawdzenie typów); zbudowane pliki trafiają do repozytorium.

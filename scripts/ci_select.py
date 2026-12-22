@@ -4,7 +4,8 @@ GitHub's test workflow asks this script which tests a run needs before code reac
 heating (``docs/en/development/plans/plan-w37-ci-stages.md``, W37): whether a change adds or
 changes pictures alone (the one thing no test reads; a deleted file is never that), whether a pull
 request into ``main`` comes from this repository's ``qas``, whether a marker of an earlier run
-vouches for this exact tree, whether each job installed the same packages as that run, whether the
+vouches for this exact tree, whether each job installed the same packages as that run, which share
+of the tests a part runs and whether the parts' records show every test run once, whether the
 required check passes, whether a new marker may be written, and which early warnings run. Wherever
 it is unsure, the tests run: a missing, unreadable, malformed or contradictory input never ends as
 a confirmation.
@@ -15,8 +16,8 @@ calls ``git`` only to list a change's files. It runs on the runner's own Python 
 jobs' (3.14), so it keeps to the standard library and to what 3.12 reads. CI does not call it
 until the plan's step W37.4.
 
-    ci_select.py select | pick | compare | gate | gather | verdict | write-marker
-                 | compare-upstream  [arguments]
+    ci_select.py select | pick | compare | split | check-record | gate | gather | verdict
+                 | write-marker | compare-upstream  [arguments]
 """
 
 from __future__ import annotations
@@ -36,7 +37,12 @@ from dataclasses import dataclass
 from pathlib import Path
 
 GROUPS = ("ha", "ha-minimum")
-PARTS = ("core", "1", "2", "3", "4")
+# The parts of each version's tests: ``core`` (``tests/core``) and the parts the other tests are
+# dealt into, each taking every N-th test (``tests/parts.py``). The one place the count is written
+# beside the workflow's matrices: the tests step asks ``split`` for its part's ``K/N``, and each
+# part's record is checked against this tuple (``plan-w52-six-parts.md``, W52.1).
+PARTS = ("core", "1", "2", "3", "4", "5", "6")
+DEALT = tuple(part for part in PARTS if part != "core")
 WORKFLOW_PATH = ".github/workflows/tests.yml"
 MAX_AGE = datetime.timedelta(days=7)
 # What no test reads (W37-Q4), each a full-match regular expression. The documents' test reads every
@@ -73,7 +79,9 @@ _PIN = re.compile(r"vtherm[-_.]api[ \t]*==[ \t]*([A-Za-z0-9][A-Za-z0-9.+!_-]*)",
 _NAMES_PIN = re.compile(r"vtherm[-_.]api", re.IGNORECASE)
 _RUN_FILE = re.compile(rf"run-({_DIGITS})\.json")
 _MIXED = "packages changed during the run: re-run all jobs"
-_KINDS = ("coverage.", "installed.", "confirmed.")
+_KINDS = ("coverage.", "installed.", "confirmed.", "record.")
+_RECORD_KEYS = frozenset(("part", "collected", "kept"))
+_RECORD_PART = re.compile(rf"({_DIGITS})/({_DIGITS})")
 
 
 @dataclass(frozen=True)
@@ -489,8 +497,8 @@ def confirmed_ok(
     marker_digest: str | None,
     files: Mapping[str, str | None],
 ) -> bool:
-    """True only where a marker was accepted and the five confirmed files of this group, and no
-    other, each name its run and this group's digest."""
+    """True only where a marker was accepted and the confirmed files of this group, one for each
+    part of ``PARTS`` and no other, each name its run and this group's digest."""
     run, digest = _int(marker_run), _digest(marker_digest)
     given: object = files
     if marker_ok is not True or group not in GROUPS or run is None or digest is None:
@@ -503,6 +511,124 @@ def confirmed_ok(
     return all(
         _confirmed_file(files[name], group, part, run, digest) for name, part in expected.items()
     )
+
+
+def split(part: object) -> str | None:
+    """A dealt part's ``K/N`` for pytest's ``--part``, N the number of parts in ``PARTS`` beside
+    ``core``; None for ``core``, an empty value or a part ``PARTS`` does not hold."""
+    if not isinstance(part, str) or part not in DEALT:
+        return None
+    return f"{part}/{len(DEALT)}"
+
+
+class _RepeatedKey(ValueError):
+    """A JSON object that names one key twice: it contradicts itself, so it is refused."""
+
+
+def _unique_object(pairs: list[tuple[str, object]]) -> dict[str, object]:
+    """A JSON object's pairs as a dict; a key given twice raises ``_RepeatedKey``."""
+    found: dict[str, object] = {}
+    for key, value in pairs:
+        if key in found:
+            raise _RepeatedKey(key)
+        found[key] = value
+    return found
+
+
+def _record_json(content: object) -> tuple[object, bool]:
+    """A record's JSON as data, and whether an object in it names a key twice; None where it is
+    not text, not JSON or has a repeated key. ``json.loads`` alone keeps a repeat's last value."""
+    if not isinstance(content, str):
+        return None, False
+    try:
+        data: object = json.loads(content, object_pairs_hook=_unique_object)
+    except _RepeatedKey:
+        return None, True
+    except ValueError:
+        return None, False
+    except RecursionError:  # nested too deep to be anything pytest's hook wrote
+        return None, False
+    return data, False
+
+
+def read_record(content: object, part: str) -> tuple[tuple[int, int] | None, str]:
+    """A dealt part's record as its ``collected`` and ``kept`` counts, with no reason, where it is
+    one JSON object holding exactly ``part`` (this part's ``K/N`` of ``PARTS``), ``collected`` (a
+    whole number, at least 1) and ``kept`` (exactly the part's share of ``collected`` as
+    ``tests/parts.py`` deals it); else None and why. A bool is never a number here."""
+    if split(part) is None:
+        return None, f"part {part!r} is not a dealt part of PARTS and keeps no record"
+    data, repeated = _record_json(content)
+    if repeated:
+        return None, "the record names a key twice and contradicts itself"
+    if not isinstance(data, dict):
+        return None, "the record is missing, unreadable or not one JSON object"
+    if set(data) != _RECORD_KEYS:
+        return None, "the record does not hold exactly part, collected and kept"
+    named = data["part"]
+    match = _RECORD_PART.fullmatch(named) if isinstance(named, str) else None
+    if match is None:
+        return None, f"the record's part {named!r} is not K/N"
+    if match[1] != part:
+        return None, f"the record names part {match[1]}, not part {part}"
+    if match[2] != str(len(DEALT)):
+        return None, f"the record's N is {match[2]}, not the count of PARTS, {len(DEALT)}"
+    collected = _int(data["collected"], 1)
+    if collected is None:
+        return None, f"the record's collected count {data['collected']!r} is not a number from 1"
+    kept = _int(data["kept"], 0)
+    if kept is None or kept > collected:
+        return None, f"the record's kept count {data['kept']!r} is not a number from 0 to collected"
+    # The dealing is fixed (tests/parts.py): part K of N keeps the tests at positions K-1, K-1+N,
+    # K-1+2N, … of the collection, so its share of ``collected`` is never free.
+    share = len(range(int(part) - 1, collected, len(DEALT)))
+    if kept != share:
+        return None, f"part {part} kept {kept} tests, where its share of {collected} is {share}"
+    return (collected, kept), ""
+
+
+def _record_name(group: str, part: str) -> str:
+    return f"record.{group}-{part}.json"
+
+
+def _records_problem(
+    group: str, files: Mapping[str, str | None], parts: Sequence[str], whole: bool
+) -> str | None:
+    """Why the records of these dealt parts fail, or None. Each part needs its own good record;
+    where ``whole`` (every dealt part tested), all name the same ``collected`` count and their
+    ``kept`` counts add up to it: every test ran once, none left out."""
+    counts: list[tuple[int, int]] = []
+    for part in parts:
+        name = _record_name(group, part)
+        if name not in files:
+            return f"part {part}: tested with no record of its share of the tests"
+        found, why = read_record(files[name], part)
+        if found is None:
+            return f"{name}: {why}"
+        counts.append(found)
+    if not whole:
+        return None
+    collected = {item[0] for item in counts}
+    if len(collected) != 1:
+        return "the parts' records name different collected counts"
+    total, kept = collected.pop(), sum(item[1] for item in counts)
+    if kept != total:
+        return f"the parts kept {kept} tests of the {total} collected, not each test once"
+    return None
+
+
+def check_record(part: object, content: object) -> tuple[bool, str]:
+    """An early warning's own record: good where it is a good record of this dealt part of
+    ``PARTS`` and keeps at least one test; else False and why."""
+    if not isinstance(part, str) or split(part) is None:
+        return False, f"part {part!r} is not a dealt part of PARTS and keeps no record"
+    found, why = read_record(content, part)
+    if found is None:
+        return False, why
+    collected, kept = found
+    if kept < 1:
+        return False, f"part {part} kept no test of the {collected} collected"
+    return True, f"part {part} kept {kept} tests of the {collected} collected"
 
 
 def gate(selection_result: str, outputs: Mapping[str, str]) -> str:
@@ -535,6 +661,7 @@ def gather(
         return "failed", "the parts' files could not be read"
     expected = {f"{kind}{group}-{part}" for kind in ("coverage.", "confirmed.") for part in PARTS}
     expected |= {f"installed.{group}-{part}.txt" for part in PARTS}
+    expected |= {_record_name(group, part) for part in DEALT}
     for name in files:
         if _base_name(name).startswith(_KINDS) and name not in expected:
             return "failed", f"{name}: not from this version's parts"
@@ -542,14 +669,21 @@ def gather(
     for part in PARTS:
         coverage = f"coverage.{group}-{part}" in files
         confirmed = f"confirmed.{group}-{part}" in files
+        if confirmed and _record_name(group, part) in files:
+            return "failed", f"{_record_name(group, part)}: a record beside a confirmed file"
         if coverage and not confirmed:
             cases.append("tested")
         elif confirmed and not coverage and f"installed.{group}-{part}.txt" not in files:
             cases.append("confirmed")
         else:
             return "failed", f"part {part}: neither tested nor confirmed, or both"
-    if all(case == "tested" for case in cases):
-        return "tested", "all five parts tested"
+    tested = [part for part, case in zip(PARTS, cases, strict=True) if case == "tested"]
+    whole = len(tested) == len(PARTS)
+    problem = _records_problem(group, files, [part for part in tested if part in DEALT], whole)
+    if problem is not None:
+        return "failed", problem
+    if whole:
+        return "tested", "all parts tested, each test once"
     if all(case == "confirmed" for case in cases):
         confirmed_files = {
             name: files[name] for name in files if _base_name(name).startswith("confirmed.")
@@ -616,8 +750,9 @@ def build_marker(
     results: Mapping[str, str],
     files: Mapping[str, str | None],
 ) -> tuple[dict[str, object] | None, str]:
-    """The marker's content where all ten Python jobs tested and passed and each version's five
-    digests agree; else None and why (no marker is a cost, never less tested)."""
+    """The marker's content where every Python job (each part of ``PARTS``, in both versions)
+    tested and passed, each version's digests agree and its parts' records show every test run
+    once; else None and why (no marker is a cost, never less tested)."""
     page_confirmed = marker_ok is not False
     if page_confirmed and _aware(accepted_evidence) is None:
         return None, "the page's jobs confirmed with no accepted marker"
@@ -640,6 +775,7 @@ def build_marker(
         for part in PARTS
         for kind, suffix in (("coverage.", ""), ("installed.", ".txt"))
     }
+    expected |= {_record_name(group, part) for group in GROUPS for part in DEALT}
     for name in files:
         if _base_name(name).startswith("confirmed."):
             return None, f"{name}: a job confirmed rather than tested"
@@ -655,7 +791,10 @@ def build_marker(
         digests = {item[0] for item in found if item is not None}
         first = found[0]
         if len(digests) != 1 or first is None:
-            return None, f"{group}: the five parts installed different packages"
+            return None, f"{group}: the parts installed different packages"
+        problem = _records_problem(group, files, DEALT, whole=True)
+        if problem is not None:
+            return None, f"{group}: {problem}"
         groups[group] = {
             "digest": first[0],
             "packages": [f"{name}=={version}" for name, version in sorted(first[1].items())],
@@ -867,8 +1006,8 @@ def _read_runs(directory: str | None) -> dict[int, object]:
 
 
 def _read_folder(directory: str | None) -> dict[str, str | None]:
-    """The files under a downloaded folder by their path in it; the contents of the confirmed and
-    installed files (None where unreadable), the others' left as None, unread."""
+    """The files under a downloaded folder by their path in it; the contents of the confirmed,
+    installed and record files (None where unreadable), the others' left as None, unread."""
     files: dict[str, str | None] = {}
     if not directory or not Path(directory).is_dir():
         return files
@@ -876,7 +1015,7 @@ def _read_folder(directory: str | None) -> dict[str, str | None]:
     for path in sorted(root.rglob("*")):
         if path.is_file():
             name = path.relative_to(root).as_posix()
-            wanted = _base_name(name).startswith(("confirmed.", "installed."))
+            wanted = _base_name(name).startswith(("confirmed.", "installed.", "record."))
             files[name] = _read(str(path)) if wanted else None
     return files
 
@@ -1039,6 +1178,26 @@ def _report_changes(group: str, installed: dict[str, str] | None) -> None:
         _say(f"- {name}: marker {before or 'none'}, installed {now or 'none'}")
 
 
+def _command_split(args: argparse.Namespace) -> int:
+    # Its one output is the value pytest's --part takes, alone on its line, not a name=value line
+    # for $GITHUB_OUTPUT: the tests step reads it as "$(… split --part="$PART")".
+    dealt = split(args.part)
+    if dealt is None:
+        _say(f"part {args.part!r} is not a dealt part of PARTS: no K/N for it.")
+        return 1
+    print(dealt)
+    return 0
+
+
+def _command_check_record(args: argparse.Namespace) -> int:
+    good, message = check_record(args.part, _read(args.record))
+    if good:
+        _say(f"The part's record: {message}.")
+        return 0
+    _say(f"The part's record fails: {message}.")
+    return 1
+
+
 def _outputs(args: argparse.Namespace) -> dict[str, str]:
     names = ("documents_only", "refused", "run")
     return {name: getattr(args, name) for name in names if getattr(args, name) is not None}
@@ -1196,6 +1355,8 @@ def _parser() -> argparse.ArgumentParser:
     compare.add_argument("--out-dir", required=True)
     compare.add_argument("--group", required=True, choices=GROUPS)
     compare.add_argument("--part", required=True, choices=PARTS)
+    add("split", "--part")
+    add("check-record", "--part", "--record")
     add("gate", "--selection-result", *outputs)
     gather_command = add("gather", "--dir", *results)
     gather_command.add_argument("--group", required=True, choices=GROUPS)
@@ -1235,6 +1396,8 @@ _COMMANDS = {
     "select": _command_select,
     "pick": _command_pick,
     "compare": _command_compare,
+    "split": _command_split,
+    "check-record": _command_check_record,
     "gate": _command_gate,
     "gather": _command_gather,
     "verdict": _command_verdict,

@@ -11,13 +11,21 @@ boiler sees any of it.
 
 ## Start here
 
+**Held** (the owner, 2026-12-22, later the same day): nothing of W51 is built until W52 is
+measured (`plan-w52-six-parts.md`, W52.6: ten green pull-request runs); the owner then decides
+again, on the measured numbers — build it, or close it unbuilt. Why: once W52's code existed,
+the planner's addition and its critic put W51's gain after six parts at about half a minute to
+a minute of a wait of about eight — inside one run's spread — for a move of 14 files, two new
+commands, a new kind of record, a check between the two versions, one more `workflow` grant
+and a changed rule ("every test on both Home Assistant versions"). W49 is built before it.
+
 The owner answered W51-Q1 to W51-Q5 on 2026-12-22 ("Decisions for the owner", ✅): (b), (a),
-(a), falls away, (a). It is built third (the order the owner agreed to: W48, W52, W51, W49; W50
-is closed unbuilt), once W52 is merged, and on W52's run-time record, so that the two halves are
-checked in every run and not by a test of the workflow's shape alone. Before W51.1 this plan
-gets a short addition that says what that changes in the steps, written by the planner and
-challenged by the plan critic once W52's code exists. Then the steps in order, from W51.1. The
-pull request into `qas` opens in W51.5 and is merged only after W51.6.
+(a), falls away, (a). Where it is built after all, it is built on W52's run-time record, so that
+the two halves are checked in every run and not by a test of the workflow's shape alone. Before
+W51.1 this plan gets a short addition that says what that changes in the steps, written by the
+planner and challenged by the plan critic (a first draft and its critique exist, on no branch
+of GitHub's; the critique's points go into it). Then the steps in order, from W51.1. The pull
+request into `qas` opens in W51.5 and is merged only after W51.6.
 
 ## Where this comes from
 
