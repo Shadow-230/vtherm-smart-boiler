@@ -46,7 +46,11 @@ are GitHub pre-releases.
   "Control: mixed water's sensor lost".
 - **Mixing valve, hand-back**: if the hand-back of a valve failed and the plugin no longer drives
   it — its circuit, its entity or control left the settings, or the plugin was removed, disabled
-  or failed to set up —, a repair issue names the entity and what to set by hand, once. There is
+  or failed to set up —, one repair issue names the entity and what to set by hand. It stays until
+  you confirm it, and after a restart it comes back only where it was lost, for example by a
+  power cut before Home Assistant had saved it. The temperature it names is never above the
+  circuit's highest water temperature; where that is not known, as for a valve held by an
+  earlier version, it asks for a temperature that suits the circuit. There is
   none where another circuit drives the entity with control on. Renaming the entity is followed
   in the settings, and no longer loses the temperature it had before control. Before, the valve
   stayed as the plugin had left it, with no notice. The boiler's own hand-back is still retried
