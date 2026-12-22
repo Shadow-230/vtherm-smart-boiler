@@ -238,9 +238,9 @@ Each topic lives only in its file; do not copy it here.
      them that says it is a pre-release: `[Unreleased]` grows through them, and the regular
      release takes it whole.
   2. **`qas`** holds the next version in the making: every change came in by its own pull
-     request, which ran the full set once — for documents alone, the documents' tests (the Git
-     rule above) —; nothing is promoted into `qas`
-     any more. A test on the test Home Assistant starts on the owner's word, from a `qas` commit
+     request, which ran the full set once (the Git rule above; for documents alone, the
+     documents' tests). Nothing is promoted into `qas` any more.
+     A test on the test Home Assistant starts on the owner's word, from a `qas` commit
      the test report names, as the deploy's record has it: `scripts/deploy_test.sh` sends the
      newest `qas` as GitHub holds it and prints its commit and tree with the VT and SmartPI
      releases sent and the newest ones seen, and keeps them beside the instance as
@@ -443,7 +443,7 @@ Each topic lives only in its file; do not copy it here.
     `tests/test_deploy_releases.py`; the J4 runner's `lib.py` or `run.py` —
     `tests/test_j4_source.py`.
   - A test, a script, the simulator, the J4 runner or the page's sources made to name a
-    document or a picture of the repository it did not name before — the lane's guard's test
+    document or a picture of the repository it did not name before — the lane guard's test
     on the real repository is among the guards above, so it runs in any case (W49; before it
     the drift guard, on which W37.8's pull request failed its first full run). It refuses code
     that names a document unless its test file is among the documents' tests (`DOCUMENT_TESTS`
@@ -464,9 +464,9 @@ Each topic lives only in its file; do not copy it here.
     Home Assistant version, and leaves no marker (W49, the owner, 2026-12-22, who reversed
     DC-D10 (a) of 2026-12-20 and, for the changelog, W37-Q4 (a)). With anything else in it — a
     test file too, a translation, the device template under `docs/` —, into any other branch,
-    or with a document deleted, renamed or made a link, it runs the full set. Pictures alone
-    into `qas`, added or changed, run none — a deleted or renamed one runs the full set, as a
-    document may still link it.
+    or with a document deleted, renamed or turned into a symbolic link, it runs the full set.
+    Pictures alone into `qas`, added or changed, run none — a deleted or renamed one runs the
+    full set, as a document may still link it.
 
   On a working branch GitHub starts no test by itself — the full set runs there only by hand
   (`gh workflow run tests.yml --ref <branch>`), where it is wanted before the pull request.
