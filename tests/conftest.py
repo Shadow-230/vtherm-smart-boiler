@@ -78,6 +78,10 @@ def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item
     if spec is None:
         return
     index, count = parse_part(spec)
+    # ``collected`` and ``kept`` are counted here, in the project's own hook, before pytest's
+    # own ``-k``, ``-m`` and ``--deselect`` run: a command that passed one of them beside
+    # ``--part`` would write a record claiming its whole share while running fewer tests. CI
+    # passes none (tests/test_release.py checks the workflow's commands).
     collected = len(items)
     kept, left = split_part(items, index, count)
     raw = config.getoption("--part-record")
