@@ -32,6 +32,7 @@ samym miejscu pod `docs/pl/`.
 | [Środowisko testowe](testing/test-environment.md) | aktualny | [tak](../en/testing/test-environment.md) |
 | [Raporty z testów: jak powstają](testing/reports/README.md) | aktualny | [tak](../en/testing/reports/README.md) |
 | [Raport z testów w trakcie](../en/testing/reports/unreleased.md) | aktualny | tylko po angielsku |
+| [Raport z testów 0.2.8](../en/testing/reports/0.2.8.md) | historia | tylko po angielsku |
 | [Raport z testów 0.2.7](testing/reports/0.2.7.md) | historia | [tak](../en/testing/reports/0.2.7.md) |
 | [Raport z testów 0.2.6](testing/reports/0.2.6.md) | historia | [tak](../en/testing/reports/0.2.6.md) |
 | [Raport z testów 0.2.5](testing/reports/0.2.5.md) | historia | [tak](../en/testing/reports/0.2.5.md) |
@@ -60,7 +61,7 @@ samym miejscu pod `docs/pl/`.
 | [Raport z testów z 2026-12-16, kod an](../en/testing/reports/2026-12-16-an-test-report.md) | historia | tylko po angielsku |
 | [Raport z testów z 2026-12-18 i 19, kod ao](../en/testing/reports/2026-12-18-ao-test-report.md) | historia | tylko po angielsku |
 | [Raport z testów z 2026-12-19, kod ap](../en/testing/reports/2026-12-19-ap-test-report.md) | historia | tylko po angielsku |
-| [Raport z testów wersji w pracy, od 2026-12-22](../en/testing/reports/2026-12-22-test-report.md) | historia | tylko po angielsku |
+| [Raport z testów z 2026-12-22, wersja 0.2.8](../en/testing/reports/2026-12-22-test-report.md) | historia | tylko po angielsku |
 
 Dokumenty **aktualne** zmieniają się razem z kodem, w obu językach w tym samym pull requeście.
 **Historia** to zapis tego, jak powstawała wtyczka. Zostaje tylko po angielsku i nie jest

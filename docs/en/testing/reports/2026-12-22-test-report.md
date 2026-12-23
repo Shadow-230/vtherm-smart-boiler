@@ -1,12 +1,11 @@
 # Smart Boiler for Versatile Thermostat — test report
 
-Status: history — in English only; added to with each test run until this version is released, then kept as it is. The current documents: [the documentation map](../../README.md).
+Status: history — in English only; kept as it is since the release of 0.2.8 on 2026-12-23. The current documents: [the documentation map](../../README.md).
 
-**Tests of the version after 0.2.7, in real Home Assistant installations with a simulated boiler, gateway and house, 22 December 2026, on the `qas` branch at commits 4d5c1657, efc68e8c and 08f3334a, on Home Assistant 2026.12.1. The first two ran on Versatile Thermostat 12.1.1, SmartPI 1.1.3 and the VTherm Dashboard 0.4.0; the last on Versatile Thermostat 13.0.0, SmartPI 1.2.0 and the VTherm Dashboard 0.5.2**
+**Tests of the version 0.2.8, in real Home Assistant installations with a simulated boiler, gateway and house, 22 December 2026, on the `qas` branch at commits 4d5c1657, efc68e8c and 08f3334a, on Home Assistant 2026.12.1. The first two ran on Versatile Thermostat 12.1.1, SmartPI 1.1.3 and the VTherm Dashboard 0.4.0; the last on Versatile Thermostat 13.0.0, SmartPI 1.2.0 and the VTherm Dashboard 0.5.2**
 
-This is the plain-language report of the version now in work. There is one for the whole version:
-each new test run is added here until the release. The detailed technical report is
-[`unreleased.md`](unreleased.md). The report of the tests before it is
+This is the plain-language report of 0.2.8, one for the whole version. The detailed technical
+report is [`0.2.8.md`](0.2.8.md). The report of the tests before it is
 [`2026-12-19-ap-test-report.md`](2026-12-19-ap-test-report.md).
 
 ## In short

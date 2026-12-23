@@ -168,11 +168,11 @@ references still resolve; what they describe is no longer in the plugin.
 
 | Code | Example | What it is | Where it is explained |
 |---|---|---|---|
-| a scenario | `C5`, `N2`, `L1` | one test the J4 runner plays out: a letter and a number | the runner `devenv/j4/run.py` and the scripts beside it; results in [the test report of 0.2.3](../testing/reports/0.2.3.md), §4, then in the reports of [0.2.5](../testing/reports/0.2.5.md) and [0.2.7](../testing/reports/0.2.7.md), §4 |
+| a scenario | `C5`, `N2`, `L1` | one test the J4 runner plays out: a letter and a number | the runner `devenv/j4/run.py` and the scripts beside it; results in [the test report of 0.2.3](../testing/reports/0.2.3.md), §4, then in the reports of [0.2.5](../testing/reports/0.2.5.md), [0.2.7](../testing/reports/0.2.7.md) and [0.2.8](../testing/reports/0.2.8.md), §4 |
 | `MV1` to `MV8` | `MV3` | the scenarios of a circuit behind a mixing valve | [plan-i28-mixing-control.md](../development/plans/plan-i28-mixing-control.md), [plan-i29-mixing-views.md](../development/plans/plan-i29-mixing-views.md); `devenv/j4/mixing.py` |
 | `OC1` to `OC6` | `OC2` | the scenarios of the central heating held off above an outdoor temperature; `OC6`, of an outdoor sensor left out across a restart | [plan-w33-outdoor-cutoff.md](../development/plans/plan-w33-outdoor-cutoff.md); `devenv/j4/cutoff.py` |
 | `DB1` | `DB1` | the scenario that mounts the plugin in the real VTherm Dashboard and checks that it draws | [plan-i25-hot-water-setpoint.md](../development/plans/plan-i25-hot-water-setpoint.md), I25.5; `devenv/j4/vt_dashboard.py` |
-| `code a` to `code ap` | `code ad` | one J4 session: one version of the code, deployed and tested; the codes run in order, `a`, `b` … `z`, `aa` … `ap` | see the list below |
+| `code a` to `code au` | `code ad` | one J4 session: one version of the code, deployed and tested; the codes run in order, `a`, `b` … `z`, `aa` … `ap`, then `as` to `au` (no `aq`, no `ar`) | see the list below |
 | `F-n` in a report's findings | `F7` | a finding of a J4 run | the test report, §7 |
 | `L-n` in a report's findings | `L6` | a known limit found in a J4 run | the test report, §7 |
 
@@ -188,12 +188,14 @@ Where each session's code is listed, by its letter:
 | `a` to `al` | [the test report of 0.2.3](../testing/reports/0.2.3.md), §4 (sections 4.1 to 4.26, one or more codes each; `ac` to `ai` in 4.23) |
 | `am`, `an` | [the test report of 0.2.5](../testing/reports/0.2.5.md), §4 |
 | `ao`, `ap` | [the test report of 0.2.7](../testing/reports/0.2.7.md), §4 |
+| `as` to `au` | [the test report of 0.2.8](../testing/reports/0.2.8.md), §4 |
 
-Each run also has a plain report beside them, `<date>-test-report.md`, in the same folder; the
-newest ones carry the code in their name (`2026-12-18-ao-test-report.md`). The map of the reports is
+Beside them, in the same folder, are the plain reports, `<date>-test-report.md`: one for each run
+up to 0.2.7, some with the code in their name (`2026-12-18-ao-test-report.md`), and one for the
+whole version since 0.2.8. The map of the reports is
 [the reports' guide](../testing/reports/README.md).
 
 Findings and limits are numbered through all the reports, they do not restart: `F1` to `F39` and
 `L1` to `L56` are in §7 of the report of 0.2.3, `L57` to `L61` in the report of 0.2.5, `F40` and
-`L62` to `L66` in the report of 0.2.7. `F14`, from the runs of 2026-10-14, is in the report of
+`L62` to `L66` in the report of 0.2.7, `L68` to `L70` in §6 of the report of 0.2.8. `F14`, from the runs of 2026-10-14, is in the report of
 0.2.3, §7.

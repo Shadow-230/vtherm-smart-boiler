@@ -8,6 +8,8 @@ are GitHub pre-releases.
 
 ## [Unreleased]
 
+## [0.2.8] — 2026-12-23
+
 ### Changed
 
 - **VTherm Dashboard, the last 24 h**: where a modulation signal is picked in the plugin's
