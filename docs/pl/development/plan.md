@@ -21,15 +21,15 @@ liczą; nic w nich nie zmienia tego, co trafia do kotła.
 | Planowane na | Kod | Co | Plan |
 |---|---|---|---|
 | 0.3 | 0.3 | Plan 0.3 i dalszych: dane z kotła (0.3), skąd biorą się starty (0.4) i wydania po nich; każda rzecz niżej dostaje najpierw własny plan kroku | [`plan-0.3.md`](../../en/development/plans/plan-0.3.md) |
-| 0.3 | W24 | Moc elektryczna i prąd kotła, z gniazdka z pomiarem albo z kotła | w `plan-0.3.md` |
-| 0.3 | W25 | Prąd jonizacji płomienia (OpenTherm ID 36), tam gdzie ma go jakaś encja | w `plan-0.3.md` |
-| 0.3 | W26 | Własne liczniki kotła: starty i godziny, do sprawdzenia liczby startów wtyczki | w `plan-0.3.md` |
-| 0.3 | W27 | Najwyższa nastawa grzania kotła (ID 57) odczytana jako podpowiedź; bez nowego limitu | w `plan-0.3.md` |
-| 0.3 | W28 | Kody błędów i diagnostyki producenta, pokazane jako liczby | w `plan-0.3.md` |
-| 0.3 | W29 | Stan bramki: wersje, czas pracy, restarty | w `plan-0.3.md` |
-| 0.3 | W21 | Dwa pomysły z `vtherm_api`: ostrzeżenie przed trybem bezpiecznym VT (propozycja na 0.3); jeden sygnał „ta strefa dostaje teraz ciepło” dla każdego algorytmu strefy (później, najpierw omówiony z autorami VT i SmartPI) | w `plan-0.3.md` |
-| 0.3 | W23 | Bieżące zapotrzebowanie wobec progów VT, na Przeglądzie; propozycja, najpierw otwarta decyzja | w `plan-0.3.md` |
-| 0.3 | — | Przy bramce OpenTherm wtyczka sama pyta o liczniki nieudanych zapłonów i zaników płomienia (ID 113, 114), na końcu | w `plan-0.3.md` |
+| 0.3 | W24 | Prąd zużywany przez kocioł: moc teraz, ostatnie 24 godziny oraz pobór przy włączonym i wyłączonym palniku, z gniazdka z pomiarem; natężenie prądu to otwarte pytanie (🔒) | [`plan-w24-boiler-electricity.md`](../../en/development/plans/plan-w24-boiler-electricity.md) |
+| 0.3 | W25 | Prąd jonizacji płomienia (OpenTherm ID 36), tam gdzie ma go jakaś encja | w planie W28 |
+| 0.3 | W26 | Własne liczniki kotła: starty i godziny, do sprawdzenia liczby startów wtyczki; pierwsze w 0.3, razem z panelem ustawień i kartą, z których korzystają pozostałe odczyty | [`plan-w26-boiler-counters.md`](../../en/development/plans/plan-w26-boiler-counters.md) |
+| 0.3 | W27 | Najwyższa nastawa grzania kotła (ID 57) odczytana jako podpowiedź; bez nowego limitu | w planie W28 |
+| 0.3 | W28 | Kody błędów i diagnostyki producenta, pokazane jako liczby, i zapamiętane ostatnie usterki; plan obejmuje też W25 i W27 | [`plan-w28-boiler-readings.md`](../../en/development/plans/plan-w28-boiler-readings.md) |
+| 0.3 | W29 | Stan bramki: jak często się restartowała; czujnik, który nie może pokazać restartu, jest odrzucany | [`plan-w29-gateway-health.md`](../../en/development/plans/plan-w29-gateway-health.md) |
+| 0.3 | W21 | Ostrzeżenie o milczącym czujniku zewnętrznym, przed trybem bezpiecznym VT. Drugi pomysł z W21, jeden sygnał „ta strefa dostaje teraz ciepło” dla każdego algorytmu strefy, przyjdzie później, najpierw omówiony z autorami VT i SmartPI | [`plan-w21-vt-safety-warning.md`](../../en/development/plans/plan-w21-vt-safety-warning.md) |
+| 0.3 | W23 | Bieżące zapotrzebowanie wobec progów VT, na Przeglądzie; czy wejdzie do 0.3, to otwarte pytanie (🔒) | w planie W21 |
+| 0.3 | — | Przy bramce OpenTherm wtyczka sama pyta o liczniki nieudanych zapłonów i zaników płomienia (ID 113, 114), na końcu; otwarte pytanie (🔒) | w planie W29 |
 | 0.4 | W10 | Diagnostyka przepływu: wybieg pompy i jej praca przy mrozie | w `plan-0.3.md` |
 | 0.4 | W7 | Koszt przytrzymań w statystykach palnika | w `plan-0.3.md` |
 | 0.4 | W2 | Najkrótsze palenie: 0.4 liczy, ile by oszczędziło; działanie dopiero później, z wyboru, gdy właściciel zdecyduje | w `plan-0.3.md` |

@@ -21,15 +21,15 @@ changes what is written to a boiler.
 | Aimed at | Code | What | Plan |
 |---|---|---|---|
 | 0.3 | 0.3 | The plan of 0.3 and after: the boiler's data (0.3), where the starts come from (0.4), and the releases after them; each item below gets a step plan first | [`plan-0.3.md`](plans/plan-0.3.md) |
-| 0.3 | W24 | The boiler's electrical power and current, from a smart plug or from the boiler | in `plan-0.3.md` |
-| 0.3 | W25 | The flame's ionisation current (OpenTherm ID 36), where an entity has it | in `plan-0.3.md` |
-| 0.3 | W26 | The boiler's own counters of starts and hours, to check the plugin's own count | in `plan-0.3.md` |
-| 0.3 | W27 | The boiler's maximum heating setpoint (ID 57), read as a suggestion; no new cap | in `plan-0.3.md` |
-| 0.3 | W28 | The maker's fault and diagnostic codes, shown as numbers | in `plan-0.3.md` |
-| 0.3 | W29 | The gateway's health: versions, uptime, restarts | in `plan-0.3.md` |
-| 0.3 | W21 | Two ideas from `vtherm_api`: a warning before VT's safety mode (proposed for 0.3); one "this zone gets heat now" signal for every zone algorithm (later, talked over with VT's and SmartPI's authors first) | in `plan-0.3.md` |
-| 0.3 | W23 | The demand now against VT's thresholds, on the Overview; proposed, its open decision first | in `plan-0.3.md` |
-| 0.3 | — | On an OpenTherm gateway, the plugin asking itself for the failed-ignition and flame-loss counts (IDs 113, 114), last | in `plan-0.3.md` |
+| 0.3 | W24 | The boiler's electricity: the power now, the last 24 hours, and what it draws with the burner on and off, from a smart plug; the current is an open question (🔒) | [`plan-w24-boiler-electricity.md`](plans/plan-w24-boiler-electricity.md) |
+| 0.3 | W25 | The flame's ionisation current (OpenTherm ID 36), where an entity has it | in W28's plan |
+| 0.3 | W26 | The boiler's own counters of starts and hours, to check the plugin's own count; first of 0.3, with the settings panel and the card the other readings use | [`plan-w26-boiler-counters.md`](plans/plan-w26-boiler-counters.md) |
+| 0.3 | W27 | The boiler's maximum heating setpoint (ID 57), read as a suggestion; no new cap | in W28's plan |
+| 0.3 | W28 | The maker's fault and diagnostic codes, shown as numbers, and the last faults kept; the plan holds W25 and W27 too | [`plan-w28-boiler-readings.md`](plans/plan-w28-boiler-readings.md) |
+| 0.3 | W29 | The gateway's health: how often it restarted; a sensor that cannot show a restart refused | [`plan-w29-gateway-health.md`](plans/plan-w29-gateway-health.md) |
+| 0.3 | W21 | A warning about a silent outdoor sensor, before VT's safety mode. W21's second idea, one "this zone gets heat now" signal for every zone algorithm, comes later, talked over with VT's and SmartPI's authors first | [`plan-w21-vt-safety-warning.md`](plans/plan-w21-vt-safety-warning.md) |
+| 0.3 | W23 | The demand now against VT's thresholds, on the Overview; whether it goes into 0.3 is an open question (🔒) | in W21's plan |
+| 0.3 | — | On an OpenTherm gateway, the plugin asking itself for the failed-ignition and flame-loss counts (IDs 113, 114), last; an open question (🔒) | in W29's plan |
 | 0.4 | W10 | The flow diagnostics: the pump's overrun and its running on in frost | in `plan-0.3.md` |
 | 0.4 | W7 | The hold's cost in the burner statistics | in `plan-0.3.md` |
 | 0.4 | W2 | A minimum burn: 0.4 counts what it would have saved; acting only later, opt-in, once the owner decides | in `plan-0.3.md` |
