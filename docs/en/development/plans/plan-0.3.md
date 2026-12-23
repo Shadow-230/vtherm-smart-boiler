@@ -18,8 +18,9 @@ For a session that picks 0.3 up:
 1. 0.3 starts after 0.2.5, 0.2.6 and W33's release are out ([`plan-0.2.5.md`](plan-0.2.5.md),
    [`plan-0.2.6.md`](plan-0.2.6.md), the owner's decision of 2026-12-16; 0.2.6 holds W35 alone, W33
    a release of its own after it — 0.2.7, beside W36, the owner, 2026-12-18). All three are out
-   since 2026-12-19, when 0.2.7 was released. Until then only reading, the literature and the
-   simulator work of "Releases after 0.2.5" could go ahead.
+   since 2026-12-19, when 0.2.7 was released, and so is 0.2.8, the faults found since (2026-12-23).
+   Until then only reading, the literature and the simulator work of "Releases after 0.2.5" could go
+   ahead.
 2. Read "Releases after 0.2.5" first: it says which item goes where. Then this plan whole, then
    scope §3 (principles 11–14) in `docs/en/specification/scope.md`: anti-cycling that acts (W2,
    W5, W8) goes against principle 12, "heating follows VT at once", or reverses I12's "VT decides
@@ -75,21 +76,20 @@ the water temperature after them).
   [`plan-0.2.6.md`](plan-0.2.6.md) (W33; the owner's decision of 2026-12-16: Smart Boiler gets
   the function, only central heating, hot water as before, a release of its own). It reverses principle 12's "nothing holds heating against VT" for this one switch, and
   the strike of 2026-10-10 on summer/winter switching; its step plan comes first.
-- **The next release — the faults the documents' check found (the owner, 2026-12-21):** W40, W41,
-  W42, W43 and W44 (group G), and beside them W45 (group H): what "Boiler now" draws and says once
-  the rooms stop calling, a fault the owner saw on the page on 2026-12-21. The owner asked for W45
-  and named no release: it stands with the next release until the owner says otherwise. W46
-  (group I, 2026-12-22) stands with it the same way: the reason Control state gives while VT's
-  "off" is held, found by J4. So does the move of the tests to VT 13.0.0 and the VTherm
-  Dashboard 0.5.2, with the power threshold read as the running VT reads it (the owner's "tak" of
-  2026-12-22; no plan of its own, its row on the board). The owner
-  gave this release no number. The rule of 0.3 and 0.4, "read and count only, nothing changes what
-  is written to a boiler", holds for their own items: these fixes are the next release's, whatever
-  its number. The plans are ready (the owner asked for them on 2026-12-21). Their open decisions
-  were settled from published sources on the same day, by the owner's rule: the literature first, the
-  owner where it is silent. The one left to the owner, W42-D1, was decided on
-  2026-12-21: (a), the notice. The owner gave the word to build the whole plan on the same day, with
-  several agents side by side. The order of work, one pull request open at a time:
+- **0.2.8 — the faults the documents' check found (the owner, 2026-12-21; released 2026-12-23):**
+  W40, W41, W42, W43 and W44 (group G), and beside them W45 (group H): what "Boiler now" draws and
+  says once the rooms stop calling, a fault the owner saw on the page on 2026-12-21. The owner asked
+  for W45 and named no release: it went out with the others. So did W46 (group I, 2026-12-22): the
+  reason Control state gives while VT's "off" is held, found by J4; W47 (group J) and W38, by the
+  table below; and the move of the tests to VT 13.0.0 and the VTherm Dashboard 0.5.2, with the power
+  threshold read as the running VT reads it (the owner's "tak" of 2026-12-22; no plan of its own,
+  its row on the board). The rule of 0.3 and 0.4, "read and count only, nothing changes what is
+  written to a boiler", holds for their own items, not for these fixes. The plans are ready (the
+  owner asked for them on 2026-12-21). Their open decisions were settled from published sources on
+  the same day, by the owner's rule: the literature first, the owner where it is silent. The one
+  left to the owner, W42-D1, was decided on 2026-12-21: (a), the notice. The owner gave the word to
+  build the whole plan on the same day, with several agents side by side. The order of work, one
+  pull request open at a time:
 
   | Pull request | Items | Plan | Decisions |
   |---|---|---|---|

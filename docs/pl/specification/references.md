@@ -168,11 +168,11 @@ odwołania nadal da się odnaleźć; tego, co opisują, nie ma już we wtyczce.
 
 | Kod | Przykład | Co to jest | Gdzie jest wyjaśniony |
 |---|---|---|---|
-| scenariusz | `C5`, `N2`, `L1` | jeden test, który odgrywa program J4: litera i liczba | program `devenv/j4/run.py` i skrypty obok; wyniki w [raporcie z testów 0.2.3](../../en/testing/reports/0.2.3.md), §4, potem w raportach [0.2.5](../../en/testing/reports/0.2.5.md) i [0.2.7](../../en/testing/reports/0.2.7.md), §4 |
+| scenariusz | `C5`, `N2`, `L1` | jeden test, który odgrywa program J4: litera i liczba | program `devenv/j4/run.py` i skrypty obok; wyniki w [raporcie z testów 0.2.3](../../en/testing/reports/0.2.3.md), §4, potem w raportach [0.2.5](../../en/testing/reports/0.2.5.md), [0.2.7](../../en/testing/reports/0.2.7.md) i [0.2.8](../../en/testing/reports/0.2.8.md), §4 |
 | `MV1` do `MV8` | `MV3` | scenariusze obiegu za zaworem mieszającym | [plan-i28-mixing-control.md](../../en/development/plans/plan-i28-mixing-control.md), [plan-i29-mixing-views.md](../../en/development/plans/plan-i29-mixing-views.md); `devenv/j4/mixing.py` |
 | `OC1` do `OC6` | `OC2` | scenariusze centralnego ogrzewania wyłączanego powyżej temperatury zewnętrznej; `OC6`, czujnika zewnętrznego pominiętego także po restarcie | [plan-w33-outdoor-cutoff.md](../../en/development/plans/plan-w33-outdoor-cutoff.md); `devenv/j4/cutoff.py` |
 | `DB1` | `DB1` | scenariusz, który montuje wtyczkę w prawdziwym VTherm Dashboard i sprawdza, że się rysuje | [plan-i25-hot-water-setpoint.md](../../en/development/plans/plan-i25-hot-water-setpoint.md), I25.5; `devenv/j4/vt_dashboard.py` |
-| `code a` do `code ap` | `code ad` | jedna sesja J4: jedna wersja kodu, wgrana i przetestowana; kody idą po kolei: `a`, `b` … `z`, `aa` … `ap` | lista niżej |
+| `code a` do `code au` | `code ad` | jedna sesja J4: jedna wersja kodu, wgrana i przetestowana; kody idą po kolei: `a`, `b` … `z`, `aa` … `ap`, potem `as` do `au` (bez `aq` i `ar`) | lista niżej |
 | `F-n` w ustaleniach raportu | `F7` | ustalenie z przebiegu J4 | raport z testów, §7 |
 | `L-n` w ustaleniach raportu | `L6` | znane ograniczenie znalezione w przebiegu J4 | raport z testów, §7 |
 
@@ -188,11 +188,13 @@ Gdzie wymieniony jest kod każdej sesji, według jego litery:
 | `a` do `al` | [raport z testów 0.2.3](../../en/testing/reports/0.2.3.md), §4 (sekcje od 4.1 do 4.26, w każdej jeden kod lub więcej; od `ac` do `ai` w 4.23) |
 | `am`, `an` | [raport z testów 0.2.5](../../en/testing/reports/0.2.5.md), §4 |
 | `ao`, `ap` | [raport z testów 0.2.7](../../en/testing/reports/0.2.7.md), §4 |
+| `as` do `au` | [raport z testów 0.2.8](../../en/testing/reports/0.2.8.md), §4 |
 
-Każdy przebieg ma też zwykły raport obok, `<data>-test-report.md`, w tym samym katalogu; najnowsze
-mają kod w nazwie (`2026-12-18-ao-test-report.md`). Mapa raportów to
+Obok, w tym samym katalogu, są raporty prostym językiem, `<data>-test-report.md`: do 0.2.7 jeden na
+każdy przebieg, niektóre z kodem w nazwie (`2026-12-18-ao-test-report.md`), a od 0.2.8 jeden na całą
+wersję. Mapa raportów to
 [przewodnik po raportach](../../en/testing/reports/README.md).
 
 Ustalenia i ograniczenia są numerowane przez wszystkie raporty i nie zaczynają się od nowa: `F1`
 do `F39` i `L1` do `L56` są w §7 raportu 0.2.3, `L57` do `L61` w raporcie 0.2.5, `F40` i `L62`
-do `L66` w raporcie 0.2.7. `F14`, z przebiegów z 2026-10-14, jest w raporcie 0.2.3, §7.
+do `L66` w raporcie 0.2.7, `L68` do `L70` w §6 raportu 0.2.8. `F14`, z przebiegów z 2026-10-14, jest w raporcie 0.2.3, §7.
