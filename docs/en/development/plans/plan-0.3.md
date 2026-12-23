@@ -105,6 +105,16 @@ the water temperature after them).
   W29 (group F); proposed: W21's first part (the warning before VT's safety mode), W23 (the demand
   now against VT's thresholds, after its open decision); the OTGW asking itself for IDs 113 and
   114 last, once the gateway's priority-message command is checked in its documentation.
+  Planned on 2026-12-23, each step plan challenged by a critic of its own and all five against each
+  other; nothing is built before the owner approves (🔒). One pull request each, in this order:
+
+  | Order | What | Plan | Open for the owner (🔒) |
+  |---|---|---|---|
+  | 1 | W26, the boiler's own counters, with what the others stand on: the settings panel and the card "The boiler's own data", and the rule that keeps a signal that is only shown out of control | [`plan-w26-boiler-counters.md`](plan-w26-boiler-counters.md) | W26-Q1, the pumps' counters |
+  | 2 | W25, W27 and W28: the flame's current, the highest heating water, the maker's codes and the last faults | [`plan-w28-boiler-readings.md`](plan-w28-boiler-readings.md) | W28-Q1, how much of the flame current's history |
+  | 3 | W24, the boiler's electricity | [`plan-w24-boiler-electricity.md`](plan-w24-boiler-electricity.md) | W24-Q1, the current |
+  | 4 | W29, the gateway's restarts, and IDs 113 and 114 | [`plan-w29-gateway-health.md`](plan-w29-gateway-health.md) | W29-Q1, who asks the boiler |
+  | 5 | W21's first part, the warning about a silent outdoor sensor | [`plan-w21-vt-safety-warning.md`](plan-w21-vt-safety-warning.md) | W21-Q1, when to warn; W21-Q2, whether W23 goes into 0.3 |
 - **0.4 — where the starts come from** (observes only; aim: every start and burner minute of a day
   with its cause, and what anti-cycling would have saved counted): W10, W7, and the "would have"
   counts of W2, W5 and W8 — W5's from the starts where the burner lit again while VT kept calling
@@ -642,8 +652,10 @@ owner's decisions, Opus for the coder and negative tests at its input boundaries
    release.
 7. **The order** — 0.3 and 0.4 set (2026-12-15); after them, the circuits or the water temperature
    first: when they are planned.
-8. **Group F** — answered (2026-12-15): all in 0.3; W27 without a new cap.
-9. **0.3's proposals:** W21's first part and W23 in 0.3; W23's way of reading VT's figures.
+8. **Group F** — answered (2026-12-15): all in 0.3; W27 without a new cap. What the step plans of
+   2026-12-23 leave open is in the table under "Releases after 0.2.5", 0.3.
+9. **0.3's proposals:** W21's first part and W23 in 0.3; W23's way of reading VT's figures: W21-Q1
+   and W21-Q2 in [`plan-w21-vt-safety-warning.md`](plan-w21-vt-safety-warning.md).
 10. **W38** — answered (2026-12-22): the next release; the card at the bottom of the last 24 h,
     left out without a modulation signal.
 
