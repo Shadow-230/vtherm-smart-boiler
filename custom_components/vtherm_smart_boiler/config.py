@@ -42,7 +42,6 @@ from .control_config import (
     CONTROL_DEFAULTS,
     OFF_BELOW_LOWEST_K,
     OFF_NEAR_HAND_BACK_K,
-    SECOND_NOT_PRESENT,
     VT_THRESHOLD_KEYS,
     ControlMode,
     ControlOptions,
@@ -526,8 +525,6 @@ class EntryConfig:
         concerned = circuit_blockers(self.installation, self.control, self.signals, named).get(
             blocker, ()
         )
-        if blocker == SECOND_NOT_PRESENT and self.control.second is not None:
-            concerned = (self.control.second.circuit_id,)  # read at run time
         return ", ".join(self.circuit_names.get(cid, cid) for cid in concerned) or "-"
 
     @property
@@ -549,11 +546,12 @@ class EntryConfig:
     @property
     def entities_beside_control(self) -> tuple[str, ...]:
         """I19.6: every entity the options name beside the signals and what control writes and
-        reads — each circuit's flow, request and need entities as read, the rooms with their
-        devices and those left outside the boiler, the weather, VT's thresholds —, none of which
-        may be a read-back."""
+        reads — each circuit's flow, return, request and need entities as read, the rooms with
+        their devices and those left outside the boiler, the weather, VT's thresholds —, none of
+        which may be a read-back."""
         entities = [
             *self.circuit_flow_entities.values(),
+            *self.circuit_return_entities.values(),
             *self.circuit_request_entities.values(),
             *self.circuit_need_entities.values(),
             *self.mixing_drive_entities.values(),  # I28.1

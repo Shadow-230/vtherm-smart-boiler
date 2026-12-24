@@ -19,6 +19,12 @@ circuit that is switched on and not active in that time is given back too. A hot
 an entity out of reach, judge nothing; the circuit's "off" still goes out while its setpoint alone
 is out of reach.
 
+Over ESPHome the circuit is taken only once the boiler says that it has it (OpenTherm ID 3). Until
+then it is out of reach: nothing but its "off" is written, and it is taken by itself at the first
+"yes" — also where the interface connects late. A "no" that lasts ``CONFIRM_TIMEOUT_S`` ends it
+(``SecondFault.NOT_PRESENT``): given back alone where it was held; where it was not, not taken
+unless the boiler says "yes" after all. Neither ever stops the first circuit.
+
 Given back (``SecondFault``), this circuit alone: the first one goes on. Over ESPHome the lowest
 water goes out, the switch on, then the value the first circuit is released with. On EMS-ESP
 nothing takes the circuit over: the lowest water goes out, at most ``GIVE_BACK_WRITES`` times,
@@ -27,6 +33,8 @@ until then the boiler's water stays at or below the circuit's highest (``SecondS
 module may still hold a warmer one. The fault stays until control is switched on again or the
 settings are saved. A module handed back with the whole boiler follows the same rule
 (``hand_back_module``): it is done only once its pump is on with a water the circuit may have.
+Either way the pump counts as on only by its own report: a pump not reported on
+``CONFIRM_TIMEOUT_S`` after its command is told once more, never oftener (``PUMP_WRITES``).
 Pure logic; water in °C, times in seconds."""
 
 from __future__ import annotations
@@ -59,14 +67,17 @@ ON, OFF = 1.0, 0.0
 # A module is written the lowest water at most this often as it is given or handed back,
 # ``CONFIRM_TIMEOUT_S`` apart: one that never takes it is told to the user, not written for ever.
 GIVE_BACK_WRITES = 3
+# Its pump is switched on for it at most this often, ``CONFIRM_TIMEOUT_S`` apart.
+PUMP_WRITES = 2
 
 
 class BackOutcome(StrEnum):
     """How a module's hand-back with the whole boiler stands once a step's writes went out."""
 
     DONE = "done"
-    OWED = "owed"  # its pump waits for a water the circuit may have: tried again
-    FAILED = "failed"  # the lowest water written as often as allowed, and still not so
+    OWED = "owed"  # its pump waits for a water the circuit may have, or for its report: tried again
+    # The lowest water, or the pump's "on", written as often as allowed, and still not so.
+    FAILED = "failed"
 
 
 class SecondPhase(StrEnum):
@@ -82,7 +93,8 @@ class SecondPhase(StrEnum):
 
 
 class SecondFault(StrEnum):
-    """Why the circuit alone was given back."""
+    """Why the circuit alone was given back — or, only told, why it cannot be set now
+    (``OUT_OF_REACH``: never a state of these rules, which take it once it is there)."""
 
     NOT_SHOWN = "not_shown"  # its water never read back as the plugin's
     ANOTHER_CONTROLLER = "another_controller"  # something else writes its water or its switch
@@ -91,6 +103,7 @@ class SecondFault(StrEnum):
     NOT_PRESENT = "not_present"  # ESPHome: the boiler says it has no second circuit
     NO_VALUE = "no_value"  # the entity takes no water at or below the circuit's highest
     INTERNAL_ERROR = "internal_error"  # the plugin's own step for this circuit failed
+    OUT_OF_REACH = "out_of_reach"  # not given back: its entities, or the boiler's word, missing
 
 
 @dataclass(frozen=True, slots=True)
@@ -115,7 +128,8 @@ class SecondInputs:
     ``target``: its water now, before its highest. ``boiler_max``: the most the boiler gives any
     circuit. ``available``: its setpoint's entity can be written; ``switch_available``: its
     switch's. ``grid``: the values the setpoint's entity takes. ``reported_at``: when the read-back
-    last changed."""
+    last changed. ``present``: over ESPHome, whether the boiler says it has the circuit; ``held``:
+    its entities may hold a value of the plugin's."""
 
     now: float
     boiler_wanted: bool
@@ -131,6 +145,7 @@ class SecondInputs:
     switch_available: bool = True
     grid: Grid | None = None
     reported_at: float | None = None
+    held: bool = True
 
 
 @dataclass(frozen=True, slots=True)
@@ -155,7 +170,8 @@ class SecondState:
     zero_silent: bool = False  # EMS-ESP: the 0 shown now began with the pump off, or while idle
     on_since: float | None = None  # its switch on, the boiler not seen running it yet
     seen_active: bool = False
-    absent_since: float | None = None  # the boiler says it has no second circuit
+    said_present: bool = False  # ESPHome: the boiler said in this session that it has the circuit
+    absent_since: float | None = None  # ... and since when it says that it has none
     fault: SecondFault | None = None
     # EMS-ESP: never shown while the module reported 0, its pump command said (or not known) to
     # carry the water: perhaps a module that shows none while its pump is off.
@@ -165,7 +181,9 @@ class SecondState:
     given: int = 0
     given_at: float | None = None
     lowest_shown: bool = False  # EMS-ESP: the module reports the lowest water
-    pump_left_on: bool = False  # EMS-ESP: its pump switched on for it
+    pump_left_on: bool = False  # EMS-ESP: its pump switched on for it: told so, not yet seen
+    pump_sends: int = 0  # ... how often, and when last
+    pump_at: float | None = None
     lowest_again: bool = False  # ... while another water was reported: the lowest once more
     pump_off: bool = False  # the plugin's last command to its pump, before this session: "off"
 
@@ -209,17 +227,36 @@ def _near(a: float | None, b: float | None) -> bool:
     return a is not None and b is not None and abs(a - b) <= TOLERANCE_K
 
 
+def _readable(inputs: SecondInputs) -> SecondInputs:
+    """A read-back that is no finite number says nothing: it is unknown, everywhere here."""
+    read_back = inputs.read_back
+    if read_back is None or math.isfinite(read_back):
+        return inputs
+    return replace(inputs, read_back=None)
+
+
 def follow_second(
     state: SecondState, inputs: SecondInputs, config: SecondConfig
 ) -> tuple[SecondState, SecondStep]:
     """One step while control holds the boiler: the state after it, and what to write. A write
     that does not go through is told back (``second_write_failed``)."""
-    now = inputs.now
+    now, inputs = inputs.now, _readable(inputs)
     state = _follow_need(_clock(state, now), inputs)
+    if (
+        state.fault is SecondFault.NOT_PRESENT
+        and inputs.present is True
+        and _never_taken(state, inputs)
+    ):
+        state = replace(state, fault=None)  # it said so too early: the circuit is there
     if state.fault is not None:
         return _give_back(state, inputs, config)
+    esphome = config.device is SecondDevice.ESPHOME
+    if esphome:
+        state = _follow_presence(state, inputs)
+        if state.absent_since is not None and now - state.absent_since >= CONFIRM_TIMEOUT_S:
+            return _fails(state, SecondFault.NOT_PRESENT, inputs, config)
     state = _taken_again(state)
-    if not inputs.available:
+    if not inputs.available or (esphome and not state.said_present):
         return _out_of_reach(state, inputs, config)
     if inputs.dhw is True:
         state = replace(state, judge_from=now, unshown_since=None)
@@ -276,13 +313,16 @@ def _plan_switch(
 def _out_of_reach(
     state: SecondState, inputs: SecondInputs, config: SecondConfig
 ) -> tuple[SecondState, SecondStep]:
-    """Its setpoint's entity cannot be written: what was sent and what it shows are not known, and
-    are judged afresh once it is back. A circuit that is not to heat is still switched off, where
-    its switch can be; nothing is ever switched on, as the water did not go out."""
+    """Its setpoint's entity cannot be written, or the boiler has not said that it has the circuit:
+    what was sent and what it shows are not known, and are judged afresh once it is back. A circuit
+    that is not to heat is still switched off, where its switch can be — but not one the boiler
+    says it does not have, and that is not held; nothing is ever switched on, as the water did not
+    go out."""
     now = inputs.now
     state = replace(state, outage_at=now, away=True, judge_from=now, unshown_since=None)
     turned = None
-    if not state.heats and inputs.switch_available:
+    nothing_there = inputs.present is False and not inputs.held
+    if not state.heats and inputs.switch_available and not nothing_there:
         context = GuardContext(outage_at=now, dhw=inputs.dhw)
         state, turned = _plan_switch(state, False, inputs, config, context)
     return state, SecondStep(None, turned, SecondPhase.OUT_OF_REACH)
@@ -291,7 +331,8 @@ def _out_of_reach(
 def _clock(state: SecondState, now: float) -> SecondState:
     """A wait begun later than now — the clock set back — begins again now."""
     names = (
-        "outage_at", "judge_from", "unshown_since", "on_since", "absent_since", "given_at",
+        "outage_at", "judge_from", "unshown_since", "on_since",
+        "absent_since", "given_at", "pump_at",
     )  # fmt: skip
     late: dict[str, Any] = {
         name: now for name in names if (at := getattr(state, name)) is not None and at > now
@@ -309,6 +350,16 @@ def _follow_need(state: SecondState, inputs: SecondInputs) -> SecondState:
     if target is None or not math.isfinite(target):
         target = state.target
     return replace(state, enabled=enabled, heats=inputs.boiler_wanted and enabled, target=target)
+
+
+def _follow_presence(state: SecondState, inputs: SecondInputs) -> SecondState:
+    """ESPHome: what the boiler says of the circuit. A word that is missing changes nothing of what
+    was said before, and is no "no"."""
+    absent = None
+    if inputs.present is False:
+        absent = inputs.now if state.absent_since is None else state.absent_since
+    said = state.said_present or inputs.present is True
+    return replace(state, absent_since=absent, said_present=said)
 
 
 def _shows_zero(inputs: SecondInputs) -> bool:
@@ -398,26 +449,21 @@ def _judge_run(
     config: SecondConfig,
     fault: SecondFault | None,
 ) -> tuple[SecondState, SecondFault | None]:
-    """Whether the switch is taken, and over ESPHome whether the boiler has the circuit and runs it:
-    seen once after each switching on."""
+    """Whether the switch is taken, and over ESPHome whether the boiler runs the circuit: seen once
+    after each switching on."""
     now, switch = inputs.now, state.switch
     if fault is None and (switch.blocked is not None or switch.ignored):
         never = switch.ignored or not switch.ever_confirmed
         fault = SecondFault.SWITCH_NOT_TAKEN if never else SecondFault.ANOTHER_CONTROLLER
     if config.device is not SecondDevice.ESPHOME:
         return state, fault
-    absent = None
-    if inputs.present is False:
-        absent = now if state.absent_since is None else state.absent_since
     on = switch.written == ON
     seen = on and (state.seen_active or inputs.active is True)
     since = None
     if on and not seen:
         since = now if state.on_since is None else state.on_since
         since = since if state.judge_from is None else max(since, state.judge_from)
-    state = replace(state, absent_since=absent, seen_active=seen, on_since=since)
-    if fault is None and absent is not None and now - absent >= CONFIRM_TIMEOUT_S:
-        fault = SecondFault.NOT_PRESENT
+    state = replace(state, seen_active=seen, on_since=since)
     if fault is None and since is not None and now - since >= CONFIRM_TIMEOUT_S:
         fault = SecondFault.NOT_ACTIVE
     return state, fault
@@ -454,6 +500,8 @@ _NOT_GIVEN: Mapping[str, Any] = MappingProxyType(
         "given_at": None,
         "lowest_shown": False,
         "pump_left_on": False,
+        "pump_sends": 0,
+        "pump_at": None,
         "lowest_again": False,
     }
 )
@@ -500,12 +548,20 @@ def lowest_taken(config: SecondConfig, grid: Grid | None) -> float | None:
     return value_taken(config.lowest, config, grid)
 
 
+def _never_taken(state: SecondState, inputs: SecondInputs) -> bool:
+    """Nothing of the plugin's is on the circuit, nor was anything given back since the fault."""
+    return not inputs.held and not state.given
+
+
 def _give_back(
     state: SecondState, inputs: SecondInputs, config: SecondConfig
 ) -> tuple[SecondState, SecondStep]:
     now = inputs.now
     if config.device is SecondDevice.EMS_ESP:
         return _give_module_back(state, inputs, config)
+    if state.fault is SecondFault.NOT_PRESENT and _never_taken(state, inputs):
+        # The boiler has no such circuit, and nothing of the plugin's is on it: never taken.
+        return state, SecondStep(phase=SecondPhase.NOT_HELD, fault=state.fault)
     writes = hand_back_writes(config, inputs)
     done = state.given >= len(writes)
     early = state.given_at is not None and now - state.given_at < MIN_WRITE_INTERVAL_S
@@ -537,14 +593,15 @@ def _module_back(
     state: SecondState, inputs: SecondInputs, config: SecondConfig
 ) -> tuple[SecondState, SecondStep, bool]:
     """EMS-ESP: the next writes that leave the module at the lowest water with its pump on, and
-    whether, once they went out, its pump is on with a water the circuit may have. The lowest
+    whether, once they went out, its pump reports on with a water the circuit may have. The lowest
     water goes out ``GIVE_BACK_WRITES`` times at most, ``CONFIRM_TIMEOUT_S`` apart, until the
     module reports it — a report from before the first write shows nothing.
 
     The pump goes on with it where its command carries no water. Where it may, that command
     carries the water reported last: so only once the module reports one the circuit may have —
     also a 0 that long after the lowest was written: 0 is never too warm — and, where that is not
-    the lowest, the lowest is written once more after the pump."""
+    the lowest, the lowest is written once more after the pump. Told, it is on once it reports so;
+    until then it is told again as ``_pump_due`` allows."""
     now, read_back = inputs.now, inputs.read_back
     lowest = lowest_taken(config, inputs.grid)
     at_lowest, too_warm = _near(read_back, lowest), _too_warm(read_back, config)
@@ -552,14 +609,14 @@ def _module_back(
         state = replace(state, lowest_shown=True)
     elif too_warm:
         state = replace(state, lowest_shown=False)
-    on = state.pump_left_on or (inputs.switch_on is True and not _told_off(state))
+    on = inputs.switch_on is True and not _told_off(state)
     if lowest is None or not inputs.available:
         return state, SecondStep(), on and state.lowest_shown
     waited = state.given_at is not None and now - state.given_at >= CONFIRM_TIMEOUT_S
     may_run = read_back is not None and not too_warm and (waited or not _shows_zero(inputs))
     if not config.pump_with_setpoint:
         may_run = True  # its command carries nothing, whatever is reported
-    pump = may_run and not on
+    pump = may_run and not on and _pump_due(state, now)
     due = state.lowest_again or state.given_at is None or (waited and not state.lowest_shown)
     left = state.given < GIVE_BACK_WRITES
     # Beside the pump only the first time: after it, the lowest goes out once more anyway.
@@ -569,10 +626,31 @@ def _module_back(
     left_on = state.pump_left_on
     if pump:
         again = config.pump_with_setpoint and not at_lowest and state.given < GIVE_BACK_WRITES
-        state = replace(state, pump_left_on=True, lowest_again=again)
-    runs = (on or pump) and (may_run or (left_on and not too_warm))
+        state = replace(_pump_told(state, now), lowest_again=again)
+    runs = on and (may_run or (left_on and not too_warm))
     done = runs and state.given > 0 and not state.lowest_again
     return state, SecondStep(lowest if sends else None, True if pump else None), done
+
+
+def _pump_told(state: SecondState, now: float) -> SecondState:
+    return replace(state, pump_left_on=True, pump_sends=state.pump_sends + 1, pump_at=now)
+
+
+def _pump_due(state: SecondState, now: float) -> bool:
+    """Whether a pump that does not report on may be told so now: ``PUMP_WRITES`` times at most,
+    ``CONFIRM_TIMEOUT_S`` apart."""
+    waited = state.pump_at is None or now - state.pump_at >= CONFIRM_TIMEOUT_S
+    return state.pump_sends < PUMP_WRITES and waited
+
+
+def _pump_spent(state: SecondState, now: float) -> bool:
+    """Whether a pump told to go on had its time to report it: after its last command, or for as
+    long where that one could not follow, as the module's water was not known or too warm."""
+    if state.pump_at is None:
+        return False
+    waited = now - state.pump_at
+    last = state.pump_sends >= PUMP_WRITES
+    return waited >= (CONFIRM_TIMEOUT_S if last else 2 * CONFIRM_TIMEOUT_S)
 
 
 def hand_back_module(
@@ -580,22 +658,43 @@ def hand_back_module(
 ) -> tuple[SecondState, SecondStep, BackOutcome]:
     """EMS-ESP, a step of its hand-back with the whole boiler: the state after it, what to write,
     and how it stands once that went out. Until it is done it is owed, and made at the next steps
-    from where it stood; the lowest water written as often as allowed, or an entity that takes no
-    such water, ends it failed: the user sets the module."""
-    state, step, done = _module_back(_clock(state, inputs.now), inputs, config)
+    from where it stood; the lowest water, or the pump's "on", written as often as allowed, or an
+    entity that takes no such water, ends it failed: the user sets the module."""
+    now, inputs = inputs.now, _readable(inputs)
+    state, step, done = _module_back(_clock(state, now), inputs, config)
     if done:
         return state, step, BackOutcome.DONE
-    spent = state.given >= GIVE_BACK_WRITES and step.setpoint is None and step.switch is None
-    waited = state.given_at is not None and inputs.now - state.given_at >= CONFIRM_TIMEOUT_S
+    if state.pump_left_on and inputs.switch_on is not True:
+        spent = _pump_spent(state, now)  # the pump's own report is what is waited for
+    else:
+        waited = state.given_at is not None and now - state.given_at >= CONFIRM_TIMEOUT_S
+        spent = state.given >= GIVE_BACK_WRITES and waited
+    ended = spent and step.setpoint is None and step.switch is None
     no_value = lowest_taken(config, inputs.grid) is None
-    if inputs.available and (no_value or (spent and waited)):
+    if inputs.available and (no_value or ended):
         return state, step, BackOutcome.FAILED
     return state, step, BackOutcome.OWED
+
+
+def hand_back_pump(
+    state: SecondState, inputs: SecondInputs
+) -> tuple[SecondState, bool, BackOutcome]:
+    """EMS-ESP, a pump whose command carries no water, its module's setpoint gone from Home
+    Assistant: all that can still be done is to leave it on. Whether it is to be told now; done
+    once it reports on."""
+    now = inputs.now
+    state = _clock(state, now)
+    if inputs.switch_on is True and not _told_off(state):
+        return state, False, BackOutcome.DONE
+    if _pump_due(state, now):
+        return _pump_told(state, now), True, BackOutcome.OWED
+    return state, False, BackOutcome.FAILED if _pump_spent(state, now) else BackOutcome.OWED
 
 
 def module_set(inputs: SecondInputs, config: SecondConfig) -> bool:
     """EMS-ESP: the module shows itself as a hand-back leaves it — its pump on, with a water the
     circuit may have —, whoever set it so."""
+    inputs = _readable(inputs)
     known = inputs.read_back is not None and not _shows_zero(inputs)
     return known and not _too_warm(inputs.read_back, config) and inputs.switch_on is True
 
@@ -629,7 +728,10 @@ def back_write_failed(
     """A give-back's or a hand-back's write did not go through: it does not count, and is made
     again."""
     if switch and state.pump_left_on:  # a module's pump: its water has a count of its own
-        state = replace(state, pump_left_on=False, lowest_again=False)
+        sends = max(0, state.pump_sends - 1)
+        state = replace(
+            state, pump_left_on=sends > 0, pump_sends=sends, pump_at=None, lowest_again=False
+        )
         switch = False
     if setpoint or switch:
         given = max(0, state.given - 1)
@@ -649,6 +751,7 @@ def released_second(state: SecondState) -> SecondState:
         fault=state.fault,
         fault_at_zero=state.fault_at_zero,
         pump_leads=state.pump_leads,
+        said_present=state.said_present,
     )
 
 

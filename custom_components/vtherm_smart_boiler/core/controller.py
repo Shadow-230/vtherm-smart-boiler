@@ -1133,6 +1133,7 @@ def _heating_decision(
     # heat flow or of fall, which would move the comfort correction past its rate at once.
     counted_s = min(MAX_STEP_S, step_s)
     asks = _circuits(inputs, config)
+    for_water = _circuits_for_water(inputs, config)  # but for the rooms marked outside (R1)
     want_heat, heat_reason = _want_heat(
         demand, fault, bool(asks.asking), state.vt_delay_held, state.vt_off_held, cutoff=cutoff
     )
@@ -1161,7 +1162,7 @@ def _heating_decision(
         curve_value = fallback_setpoint(config)
     # W32: whose water it is now — the main curve's rooms, the groups with their own.
     chosen = _choose_water(
-        state, inputs, config, asks, curve_value + state.correction, waits_at_main=lowest_now
+        state, inputs, config, for_water, curve_value + state.correction, waits_at_main=lowest_now
     )
     capped = tuple(sorted(inputs.mixing_capped.items()))
     followed = (chosen.claiming, chosen.groups, capped)
@@ -1176,14 +1177,14 @@ def _heating_decision(
     # A circuit's need changing — one starting or ending to ask — is decided at once (I8, F3);
     # so is a group starting or ending to claim the water, or another one setting it, and the
     # start after a pause (W32).
-    circuit_need = _highest(asks.floor, chosen.exact)
+    circuit_need = _highest(for_water.floor, chosen.exact)
     changed = circuit_need != state.circuit_need or followed != state.water_followed
     if changed or chosen.after_pause or _water_due(state, now, config, lowest_now):
         water: list[Reason] = [_OUTDOOR_REASON[outdoor.source]]
         upper = limit_flow(1e6, config.limits, circuit_max, config.boiler_max).value
         # The circuits' needs together — those run by other automation and asking, the groups with
         # water of their own that claim it.
-        floor = _highest(asks.floor, chosen.need)
+        floor = _highest(for_water.floor, chosen.need)
         # An upper cap — the hard maximum, the circuit's, the boiler's — or a clip holds the
         # setpoint: a rise could not show, so it is not learned (S-25). With only such groups
         # setting the water, the curve sets nothing: the correction neither rises nor trims.
@@ -1213,7 +1214,9 @@ def _heating_decision(
         )
         requested = curve_value + correction
         # Told, and followed until the next decision, with the correction as it is now.
-        chosen = _choose_water(state, inputs, config, asks, requested, waits_at_main=lowest_now)
+        chosen = _choose_water(
+            state, inputs, config, for_water, requested, waits_at_main=lowest_now
+        )
         followed = (chosen.claiming, chosen.groups, capped)
         state = replace(state, circuit_need=circuit_need, water_followed=followed)
         if not chosen.main:
@@ -1475,6 +1478,18 @@ def _circuits(inputs: ControlInputs, config: ControlConfig) -> CircuitsAsking:
     )
 
 
+def _circuits_for_water(inputs: ControlInputs, config: ControlConfig) -> CircuitsAsking:
+    """R1: those of them whose need the boiler's water counts now. One asking only through a room
+    marked outside the boiler on purpose is not among them: the boiler heats (``_circuits``), with
+    the water the others get."""
+    return circuits_asking(
+        config.other_automation,
+        inputs.circuit_requests,
+        inputs.circuit_needs,
+        _wanting(inputs, config) - config.outside_zones,
+    )
+
+
 def _lowest(*values: float | None) -> float | None:
     """The lowest of the values known; ``None`` without one."""
     known = [value for value in values if value is not None]
@@ -1572,15 +1587,9 @@ def _water_rooms(inputs: ControlInputs, config: ControlConfig) -> list[ZoneState
 
 
 def _asking_groups(inputs: ControlInputs, config: ControlConfig) -> frozenset[str]:
-    """The groups of the circuits run by other automation that ask now (``_circuits``): the boiler
-    heats for them, so their water counts. One asking only through a room marked outside the
-    boiler on purpose does not (R1): the boiler heats, with the water the others get."""
-    asking = circuits_asking(
-        config.other_automation,
-        inputs.circuit_requests,
-        inputs.circuit_needs,
-        _wanting(inputs, config) - config.outside_zones,
-    ).asking
+    """The groups of the circuits run by other automation that ask for water now
+    (``_circuits_for_water``): the boiler heats for them, so their water counts."""
+    asking = _circuits_for_water(inputs, config).asking
     return frozenset(
         circuit_group(other.circuit_id)
         for other in config.other_automation
@@ -1781,7 +1790,7 @@ def _with_other_circuits(
         return source
     first = [other for other, need in needs.items() if need >= highest - _EPSILON]
     groups = tuple(circuit_group(other.circuit_id) for other in first)
-    wanting = _wanting(inputs, config)
+    wanting = _wanting(inputs, config) - config.outside_zones  # never named (R1)
     rooms = {z for other in first for z in wanting if other.every_room or z in other.zones}
     if nobody:
         if highest <= main_water + _EPSILON:
