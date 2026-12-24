@@ -5717,6 +5717,11 @@ async def test_a_0_2_1_store_moves_to_the_control_store(
         "heating_baseline": None,
         "fallback_at": None,
         "heating_fallback_at": None,
+        # W32 (Q2): the day's probes of the setpoint, with a verdict and without, and a probe's
+        # value the boiler may still hold: none in a store from before.
+        "probes": [],
+        "probes_ended": [],
+        "probe_held": None,
         # X8: the relay's one rewrite and the restarts it answered (answers C, N).
         "relay_rewritten_at": None,
         "relay_restarts": [],

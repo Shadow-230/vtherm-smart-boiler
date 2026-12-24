@@ -6912,7 +6912,12 @@ def _limit_list(names: tuple[str, ...], language: str = "en") -> str:
         ("opentherm_gw", "monitor", ("read_back_is_gateway_echo",)),
         ("otgw_mqtt", "full", ("read_back_is_gateway_echo",)),
         ("esphome", "full", ("low_setpoint_leaves_ch_enabled",)),
-        ("ems_esp", "full", ("setpoint_only_below_panel_setting",)),
+        (
+            "ems_esp",
+            "full",
+            # W32 (R6.5): the warning to check a boiler that may keep a setpoint or ignore "off"
+            ("setpoint_only_below_panel_setting", "may_keep_setpoint_or_ignore_off"),
+        ),
         ("other_entity", "full", ()),
         ("other_entity", "monitor", ()),
         ("relay", "monitor", ()),
