@@ -2508,7 +2508,7 @@ def circuit_water_error(
     return {}
 
 
-def _floor_water(circuit: Mapping[str, Any]) -> tuple[Any, ...] | None:
+def floor_water(circuit: Mapping[str, Any]) -> tuple[Any, ...] | None:
     """W32: how a circuit's floor gets water of its own — the choice that gives it, the circuit's
     kind and its mixer —; ``None`` where no room marked underfloor does, nor a floor the user said
     it feeds. Beside other rooms, or alone: the floor rooms' own choice first."""
@@ -2533,8 +2533,8 @@ def _floor_water(circuit: Mapping[str, Any]) -> tuple[Any, ...] | None:
 def floor_water_new(circuit: Mapping[str, Any], stored: Mapping[str, Any]) -> bool:
     """W32 (R4.3): ``circuit`` gives a floor water of its own that ``stored`` did not: the form
     says once what must protect the floor, and what to look at."""
-    water = _floor_water(circuit)
-    return water is not None and water != _floor_water(stored)
+    water = floor_water(circuit)
+    return water is not None and water != floor_water(stored)
 
 
 def _mixing_floor(circuit: Mapping[str, Any]) -> bool:
@@ -4729,8 +4729,9 @@ class _Steps:
     _circuit_warned: dict[str, Any] | None = None  # the circuit last warned of, as answered
     # I22.18: the circuit last asked to confirm its hot floor, as answered.
     _hot_floor_asked: dict[str, Any] | None = None
-    # W32: the circuit last told what must protect a floor with water of its own, as answered.
-    _floor_water_asked: dict[str, Any] | None = None
+    # W32: the floor's water last told what must protect the floor (``floor_water``): another
+    # answer changed beside it tells nothing new.
+    _floor_water_asked: tuple[Any, ...] | None = None
     _entity_draft: dict[str, Any] | None = None  # the writable entity's answers so far (A2)
     _relay_draft: dict[str, Any] | None = None  # the relay's answers so far (A2)
     # I14.13: the temperatures and differences the form last shown had in °F, by key.
@@ -5371,10 +5372,10 @@ class _Steps:
             elif (
                 water_asked(self.options)
                 and floor_water_new(circuit, current)
-                and self._floor_water_asked != circuit
+                and self._floor_water_asked != floor_water(circuit)
             ):
                 # W32 (R4.3): said once, as the floor gets water of its own: what must protect it.
-                self._floor_water_asked = dict(circuit)
+                self._floor_water_asked = floor_water(circuit)
                 errors = {"base": FLOOR_OWN_WATER}
             elif hot_floor_to_confirm(circuit) and self._hot_floor_asked != circuit:
                 # I22.18: asked once, naming the risk; the same answer again confirms it.

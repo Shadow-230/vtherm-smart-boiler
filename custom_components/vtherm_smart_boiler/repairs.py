@@ -464,7 +464,7 @@ class CircuitWaterFlow(RepairsFlow):
         self._answers: dict[str, Any] = {}  # its answers so far, in the plugin's own units
         self._questions: set[str] = set()  # what its form shows
         self._shown: Mapping[str, Any] = {}  # I14.13: the numbers shown in °F
-        self._told: dict[str, dict[str, Any]] = {}  # each warning given, with what it was for
+        self._told: dict[str, Any] = {}  # each warning given, with what it was for
 
     async def async_step_init(self, user_input: dict[str, Any] | None = None) -> RepairsFlowResult:
         return self._next()
@@ -587,6 +587,7 @@ class CircuitWaterFlow(RepairsFlow):
             HOT_FLOOR,
             _feeds_unmixed_floor,
             circuit_water_error,
+            floor_water,
             floor_water_new,
             hot_floor_to_confirm,
             options_blockers,
@@ -601,12 +602,12 @@ class CircuitWaterFlow(RepairsFlow):
         for problem in _HIGHEST_WATER_PROBLEMS:
             if problem in after and problem not in before:
                 return {"max_flow" if "max_flow" in self._questions else "base": problem}
-        for warning, field, due in (
-            (FLOOR_OWN_WATER, "base", floor_water_new(circuit, stored)),
-            (HOT_FLOOR, "max_flow", hot_floor_to_confirm(circuit)),
+        for warning, field, due, about in (
+            (FLOOR_OWN_WATER, "base", floor_water_new(circuit, stored), floor_water(circuit)),
+            (HOT_FLOOR, "max_flow", hot_floor_to_confirm(circuit), dict(circuit)),
         ):
-            if due and self._told.get(warning) != circuit:
-                self._told[warning] = dict(circuit)
+            if due and self._told.get(warning) != about:
+                self._told[warning] = about
                 return {field: warning}
         return {}
 
