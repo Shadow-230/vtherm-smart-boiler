@@ -163,11 +163,12 @@ A group heats while at least one of its rooms calls.
   heat"). One rule for every kind of device. VT itself shows an unavailable device as one that does not
   call; how the plugin can tell them apart is [Q6](#q6-how-an-unavailable-head-is-recognised). Until it can, the sign
   "idle with an open valve" is not used for it: the plugin knows the share VT last applied, not the valve, and
-  a dead head would hold the radiators' water without an end. How long its last known state is remembered, and what happens
-  when a whole group falls silent, is [Q1](#q1-a-room-of-which-nothing-is-known).
+  a dead head would hold the radiators' water without an end. It stops counting at
+  once, nothing of it is remembered, and a repair names it:
+  [Q1, answered](#q1-a-room-of-which-nothing-is-known).
 - **A room fed by two circuits** calls for both, as today: VT does not tell which device is on.
-- **An emitter without a thermostat**, or one marked "Outside the boiler on purpose", never calls. It
-  gets the water the others get, as today.
+- **An emitter without a thermostat**, or a room marked "Outside the boiler on purpose", never calls. It
+  gets the water the others get, as today. Silent or not, a room so marked raises no repair and changes no water.
 - **A room that never gets warm** counts like any other. R8 shows that it holds the water.
 
 *Source:* manuals of three boilers that keep a setpoint for each circuit and give the water of the one
@@ -345,7 +346,7 @@ taken over.
 All of it as today; no new rule is needed:
 
 - **The outdoor temperature is lost:** the plugin's own order of replacements, for every curve.
-- **One room is not known:** R1 and Q1. **All rooms, or VT's own call, are not known:** there is no water to
+- **One room is not known:** it does not count, and a repair names it (R1). **All rooms, or VT's own call, are not known:** there is no water to
   choose; heating stops or control is given back, as today.
 - **The boiler is called while no known room calls:** the holds that still run decide, then the water of
   R3.4. This is no fault: under VT's power threshold it happens in every cycle.
@@ -358,7 +359,7 @@ All of it as today; no new rule is needed:
   - *A settings save:* the plugin's entry reloads and the holds are gone, as at a restart; the boiler is kept without a hand-back only where the plugin
     does so today.
   - Today the radiators' water then comes for the length of the hold, because unknown rooms count as calling.
-    With R1's rule the rooms known first choose the water; Q1's memory bridges the VT reload.
+    With R1's rule the rooms known first choose the water. While no room is known, the last command stays, as today.
 - **The link to the boiler is lost:** as today.
 
 *Source for the first:* no maker read stops the heating for it: Danfoss, Viessmann and tekmar take 0 °C,
@@ -452,25 +453,23 @@ The guide also tells the user what the change means for the rooms' own control:
 
 ## Open questions
 
-🔒 Each waits for the owner. Until an answer the recommended one is planned, none is built.
+🔒 Q2 to Q6 wait for the owner; Q1 is answered. Until an answer the recommended one is planned, none is built.
 
 ### Q1. A room of which nothing is known
 
-Points 3 and 9. Decided: it does not count. Open: from when, and what if a whole group falls silent.
+✅ **Answered** (the owner, 2026-12-24), points 3 and 9. A room that falls silent has been changed or taken off by someone,
+or has failed. Either way it does not count, at once; a failure is reported as a repair; nothing is remembered, as the
+plugin controls the boiler, not the rooms. No exception for a group of which many rooms are silent.
 
-- **What the publications say:** they disagree. Some controllers go on heating a room that lost its thermostat (Danfoss
-  Link keeps the last setting; MDT gives 50 % in winter where the user switched its emergency mode on), others stop
-  (Honeywell CM921 after an hour). In ventilation, leaving rooms out one by one lowered the common supply until
-  others starved; the authors ask for a limit on how many may be left out, and an alarm (Casillas 2026; parts 02,
-  11).
-- **a)** Not counted at once. **b)** Its last known state holds for 10 minutes, as today for an unknown room in the
-  boiler's call, then it is not counted. **c)** As b; but when **half or more** of a group's rooms are silent, that is a fault, such as a lost
-  radio network: the group counts while the boiler heats, an alarm names the rooms, and it ends when they return or
-  the user takes them out.
-- **Recommended: c.** One silent radiator among several is treated as decided. Many silent at once would otherwise get the
-  floor's water in frost. Its price: a group with a single room counts on while that room is silent, against the first
-  decision. "Half" and the 10 minutes are ours, not a source's. A room with an unavailable head has no memory today;
-  b and c give it one.
+- **The function "Outside the boiler on purpose" counts too** (the owner, the same message): R1.
+- **What follows, known and accepted by the rule:** when every radiator room is silent and only the floor heats, the water
+  falls to the floor's until the fault is repaired. The publications are divided here; one, on ventilation, advises
+  against leaving many rooms out at once (Casillas 2026; parts 02, 11). The repair is what tells the user.
+- **Our proposal for the repair:** one for all silent rooms, naming them; raised after 10 minutes, the wait the plugin
+  already has before it reports that no room is known, so a reload of VT raises none; gone by itself once they answer. It says:
+  if this was on purpose, take the room out of its circuit or mark it "Outside the boiler on purpose".
+- **Not touched:** the memory of 10 minutes the plugin has for the boiler's own call (`GRACE_S`), as the boiler's start does
+  not change. The hold (Q3, Q4) belongs to the water, not to a room: a silent room is treated as one that has stopped calling.
 
 ### Q2. The boiler gives warmer water than asked
 
@@ -533,14 +532,14 @@ Point 9 needs it. VT gives "not active" both for a head that is unavailable and 
 - **a)** The plugin reads from Home Assistant one thing about the head, valve or relay VT names: whether it is available.
   That is a new exception to the rule that VT's data comes only through `vtherm_api`. **b)** Nothing is read; VT's author is
   asked for it, and until then such a room simply does not call and is not shown as unknown.
-- **Recommended: a.** Without it neither the message on the page nor Q1's fault can work for such a room. Whether VT names the
+- **Recommended: a.** Without it neither the message on the page nor Q1's repair can work for such a room. Whether VT names the
   device for every kind of thermostat is checked before the code.
 
 ## Where the owner's decisions and the publications differ
 
 | Decision | The publications | What the plan does |
 |---|---|---|
-| An unknown room does not count (3, 9) | divided; against leaving many rooms out at once | Q1, Q6 |
+| An unknown room does not count (3, 9) | divided; against leaving many rooms out at once | the owner's decision, with a repair (Q1); Q6 for a head that is unavailable |
 | The hold only for rooms in a cycle (5) | silent; but other devices break off too (VT's code) | Q4 |
 | Nothing known of a circuit: the main curve (15) | makers set a fixed temperature for it | the decision, with the field "Water temperature needed" offered; an undeclared floor without a mixer would get the radiators' water, which is why the form asks |
 | The first wish not to cut radiators that need 55 °C (16) | none allows a floor without a mixer more than its limit | the owner's later choice: today's limit |
@@ -720,7 +719,8 @@ Added after the critics:
   with wrong values; a stored need and a stored curve that must switch nothing on; back to the older version and forward
   again.
 - **The boiler's start:** no sign of R1 changes it, in any layout.
-- **Failures:** one room silent, a group silent, a head unavailable, each for longer and shorter than 10 minutes; VT reloaded;
+- **Failures:** one room silent, a group silent, a head unavailable, each for longer and shorter than 10 minutes
+  (the water at once, the repair only after); a room marked "Outside the boiler on purpose" silent: no repair; VT reloaded;
   the read-back lost while water is held above the request.
 - **Another controller:** one that really holds a value below the floor's highest water, steady or moving; one above it.
 - **Water and limits:** a need beside own water; own water below the lowest or above the highest; only the second straight
