@@ -106,6 +106,27 @@ async def test_home_assistant_stopping_under_control_journals_the_hand_back(rig:
     assert journal.entries[-1].cause == Cause.HOME_ASSISTANT
 
 
+@pytest.mark.parametrize("what", ["lowest_water_found", "probe_not_followed"])
+async def test_what_a_probe_found_is_journaled_until_the_stop_and_never_after_it(
+    rig: Rig, what: str
+) -> None:
+    """W32: the stop ends the run's journal; a probe that ends late adds nothing behind it."""
+    from custom_components.vtherm_smart_boiler.core.journal import Kind
+
+    await start(rig)
+    assert rig.entry is not None
+    journal = rig.entry.runtime_data.journal
+    now = rig.freezer.time_to_freeze.timestamp()
+    getattr(journal, what)(now, 38.0, 30.0)
+    entry = journal.entries[-1]
+    assert (entry.kind, entry.value, entry.previous) == (Kind(what), 38.0, 30.0)
+    assert await rig.hass.config_entries.async_unload(rig.entry.entry_id)
+    before = list(journal.entries)
+    assert before[-1].kind == Kind.STOPPED
+    getattr(journal, what)(now + 1.0, 39.0, 31.0)
+    assert list(journal.entries) == before
+
+
 async def pressure_low(rig: Rig) -> None:
     """The pressure below the "add water" level: its alarm on after five minutes."""
     from custom_components.vtherm_smart_boiler.core.signals import Signal
