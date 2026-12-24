@@ -151,6 +151,12 @@ def guard(rig: Rig) -> Any:
     return unit_of(rig)._session.loop.setpoint
 
 
+HAND_BACK_VALUE = 50.0  # what ``held_options`` hands back to: the user's own, no probe's
+
+
 def warmer(number: FloorNumber, than: float, by: float = 1.0) -> bool:
-    """Whether a value warmer than ``than`` by more than ``by`` has been sent."""
-    return any(value > than + by for value in number.attempts)
+    """Whether a value warmer than ``than`` by more than ``by`` has been sent — the hand-back's
+    own value (``HAND_BACK_VALUE``, within one step of it) not counted."""
+    return any(
+        value > than + by and abs(value - HAND_BACK_VALUE) > 0.5 for value in number.attempts
+    )

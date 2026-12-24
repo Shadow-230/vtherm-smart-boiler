@@ -25,6 +25,7 @@ from .probe_support import (
     RANGE,
     STEP,
     FloorNumber,
+    ems_esp_options,
     guard,
     start_ems_esp,
     start_held,
@@ -36,6 +37,7 @@ from .test_control import (
     add_entry,
     rig,  # noqa: F401
     set_up,
+    unit_of,
 )
 from .test_control_debt import control_writes_failing
 from .test_control_probe import attributes, boiler
@@ -179,9 +181,11 @@ async def test_no_probe_while_the_control_store_fails(rig: Rig) -> None:
     entry = add_entry(rig, ems_esp_options(rig, number))
     await set_up(rig, entry)
     rig.entry = entry
+    await rig.switch(True)
+    await rig.advance(30)  # control holds the boiler, the request is written
+    assert number.attempts
     with control_writes_failing(rig):
-        await rig.switch(True)
-        await run_without_a_probe(rig, number, 600)
+        await run_without_a_probe(rig, number, 900)
 
 
 async def test_a_probe_whose_write_failed_is_not_tried_again_at_once(rig: Rig) -> None:
