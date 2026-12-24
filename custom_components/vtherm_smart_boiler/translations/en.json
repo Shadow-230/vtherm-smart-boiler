@@ -436,7 +436,7 @@
       "gas_meter_in_another_role": "This entity already feeds another of the boiler's signals: pick the gas meter itself.",
       "fixed_temperature_missing": "A thermostatic mixing valve (fixed) needs its temperature setting.",
       "max_flow_needed_for_underfloor": "Underfloor loops without their own mixer need the highest water temperature: the floor's limit from its installer or manual.",
-      "need_on_underfloor": "Underfloor heating with a water need: at every call the boiler goes to at least this temperature. Better leave it empty, say whether the circuit has a mixer, and give it water of its own. Submit again to keep it.",
+      "need_on_underfloor": "Underfloor heating with a water need: at every call the boiler goes to at least this temperature. Better leave it empty and say whether the circuit has a mixer: the plugin then works the water out itself. Submit again to keep it.",
       "water_temperature_missing": "A fixed temperature needs its value: enter the water these rooms get.",
       "water_choice_missing": "Choose this circuit's water: with the mixer answered, the “Water temperature needed” entered before no longer counts.",
       "floor_needs_own_water": "Underfloor heating on this circuit needs a curve of its own or a fixed temperature: the main curve is for the radiators and may be too hot for a floor.",
@@ -996,7 +996,7 @@
       "gas_meter_in_another_role": "This entity already feeds another of the boiler's signals: pick the gas meter itself.",
       "fixed_temperature_missing": "A thermostatic mixing valve (fixed) needs its temperature setting.",
       "max_flow_needed_for_underfloor": "Underfloor loops without their own mixer need the highest water temperature: the floor's limit from its installer or manual.",
-      "need_on_underfloor": "Underfloor heating with a water need: at every call the boiler goes to at least this temperature. Better leave it empty, say whether the circuit has a mixer, and give it water of its own. Submit again to keep it.",
+      "need_on_underfloor": "Underfloor heating with a water need: at every call the boiler goes to at least this temperature. Better leave it empty and say whether the circuit has a mixer: the plugin then works the water out itself. Submit again to keep it.",
       "water_temperature_missing": "A fixed temperature needs its value: enter the water these rooms get.",
       "water_choice_missing": "Choose this circuit's water: with the mixer answered, the “Water temperature needed” entered before no longer counts.",
       "floor_needs_own_water": "Underfloor heating on this circuit needs a curve of its own or a fixed temperature: the main curve is for the radiators and may be too hot for a floor.",
@@ -1456,6 +1456,8 @@
               "load_below_min_room_control": "Breaks: mostly the rooms' control",
               "load_below_min_warm_water": "Breaks: water warmer than the rooms take",
               "load_below_min_cold_water": "Breaks: water too cold while rooms were short",
+              "load_below_min_warm_water_main_curve": "Breaks: the main curve's water warmer than its rooms take",
+              "load_below_min_cold_water_main_curve": "Breaks: the main curve's water too cold while its rooms were short",
               "load_below_min_cause_unknown": "Breaks: cause not known",
               "load_sometimes_below_min_power": "Mild days: sometimes in rounds",
               "load_rarely_below_min_power": "Mild days: rarely in rounds",
@@ -1489,6 +1491,8 @@
               "vt_calls": "likely VT's frequent calls",
               "boiler_minimum": "likely the boiler's smallest flame above the house's need",
               "water": "likely the water warmer than the rooms take",
+              "water_main_curve": "likely the main curve's water warmer than its rooms take",
+              "water_other": "likely the water warmer than the rooms take, not known to be the main curve's",
               "restarts": "likely the boiler's own restarts",
               "hot_water": "mostly right after hot water",
               "unknown": "cause not told",
@@ -1638,6 +1642,12 @@
           },
           "estimate_from_power": {
             "name": "Estimate from minimum power"
+          },
+          "water_of": {
+            "name": "Judged by the water of",
+            "state": {
+              "main_curve": "The main curve"
+            }
           }
         }
       },
@@ -2832,6 +2842,8 @@
               "vt_calls": "VT's calls: VT starts the boiler often, with more rooms or for longer. Set VT's activation delay or lengthen the rooms' cycle (the VT thresholds tile on the Smart Boiler page)",
               "boiler_minimum": "The boiler restarts on its own: its smallest flame gives more than the house needs now, so it can only switch on and off. Nothing to change in VT",
               "water": "The boiler restarts on its own: the water gets warmer than the rooms take, and the burner stops by itself. The heating curve may be set too high",
+              "water_main_curve": "The boiler restarts on its own: the main curve's water gets warmer than its rooms take, and the burner stops by itself. The main curve may be set too high",
+              "water_other": "The boiler restarts on its own: the water gets warmer than the rooms take, and the burner stops by itself. Most of these starts are not known to be on the main curve's water: look first at the circuits with water of their own",
               "restarts": "The boiler restarts on its own: its smallest flame is above what the house needs, or the water is warmer than the rooms take. The house's heat loss, once known, tells which",
               "hot_water": "Hot water: the starts come right after a tank charge or a draw. Nothing to change for heating",
               "unknown": "Not told: VT's call or hot water was not seen around most starts",
@@ -3110,6 +3122,9 @@
           },
           "limit": {
             "name": "Limit"
+          },
+          "circuits": {
+            "name": "Circuits too hot"
           }
         }
       },
@@ -3215,6 +3230,13 @@
           },
           "kept": {
             "name": "Kept for tuning"
+          },
+          "water_of": {
+            "name": "Water of",
+            "state": {
+              "main_curve": "The main curve",
+              "underfloor": "underfloor"
+            }
           }
         }
       },
@@ -3809,6 +3831,10 @@
     "lowest_water_suggestion": {
       "title": "The boiler keeps stopping at the lowest water temperature",
       "description": "Over the last days ({days}), heating burns at about {reference} that stopped within {limit} min because the water got warm enough, while rooms still wanted heat: {short} of {burns}. Consider raising the lowest water temperature to about {value} under “Lowest water temperature”; nothing changes until you do."
+    },
+    "lowest_water_suggestion_main_curve": {
+      "title": "On the main curve's water the boiler keeps stopping at the lowest temperature",
+      "description": "Over the last days ({days}), heating burns on the main curve's water at about {reference} that stopped within {limit} min because the water got warm enough, while its rooms still wanted heat: {short} of {burns}. Burns for circuits with water of their own do not count here. Consider raising the lowest water temperature to about {value} under “Lowest water temperature”; nothing changes until you do."
     },
     "lowest_water_suggestion_boiler": {
       "title": "The boiler keeps stopping at its lowest water temperature",

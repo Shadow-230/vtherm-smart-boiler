@@ -58,6 +58,7 @@ from .core.signal_check import (
 from .core.signals import Signal
 from .core.water_source import WaterSource
 from .core.weekly import MIN_WEEK_DEGREE_DAYS
+from .core.why import MAIN_CURVE, WATER_OF
 from .core.zones import SelectionStatus
 from .entity import (
     CUTOFF_ATTRIBUTES,
@@ -404,12 +405,14 @@ def _lowest_water(data: MonitorData) -> Value:
 def _lowest_water_attributes(data: MonitorData) -> dict[str, Any]:
     """The evidence behind it: its state, the burns counted and the share of them short (%),
     the reference, where the setpoint came from, the window, what is missing, and the "about"
-    estimate from the boiler's minimum power with the input it lacks."""
+    estimate from the boiler's minimum power with the input it lacks; whose water it speaks of
+    (``water_of``), only where the house has more than one (W32)."""
     suggestion = data.lowest_water
     if suggestion is None:
         return {}
     estimate = suggestion.estimate
     return {
+        **({} if suggestion.group is None else {WATER_OF: MAIN_CURVE}),
         "state": suggestion.state.value,
         "counted_burns": suggestion.counted,
         "short_share": _percent(suggestion.short_share),

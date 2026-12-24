@@ -436,7 +436,7 @@
       "gas_meter_in_another_role": "Ta encja zasila już inny sygnał kotła: wybierz sam licznik gazu.",
       "fixed_temperature_missing": "Termostatyczny zawór mieszający (stały) wymaga swojej nastawy temperatury.",
       "max_flow_needed_for_underfloor": "Pętle podłogówki bez własnego mieszacza wymagają najwyższej temperatury wody: granicy podłogi od instalatora albo z instrukcji.",
-      "need_on_underfloor": "Ogrzewanie podłogowe z potrzebą wody: przy każdym wołaniu kocioł idzie co najmniej do tej temperatury. Lepiej zostaw puste, podaj, czy obieg ma mieszacz, i daj mu własną wodę. Wyślij ponownie, by ją zachować.",
+      "need_on_underfloor": "Ogrzewanie podłogowe z potrzebą wody: przy każdym wołaniu kocioł idzie co najmniej do tej temperatury. Lepiej zostaw puste i podaj, czy obieg ma mieszacz: wtyczka sama wtedy wyliczy wodę. Wyślij ponownie, by ją zachować.",
       "water_temperature_missing": "Stała temperatura wymaga wartości: wpisz, jaką wodę mają dostawać te pokoje.",
       "water_choice_missing": "Wybierz wodę tego obiegu: po odpowiedzi o mieszaczu wpisana wcześniej „Potrzebna temperatura wody” już się nie liczy.",
       "floor_needs_own_water": "Podłogówka w tym obiegu wymaga własnej krzywej albo stałej temperatury: krzywa główna jest dla grzejników i może być za gorąca dla podłogi.",
@@ -996,7 +996,7 @@
       "gas_meter_in_another_role": "Ta encja zasila już inny sygnał kotła: wybierz sam licznik gazu.",
       "fixed_temperature_missing": "Termostatyczny zawór mieszający (stały) wymaga swojej nastawy temperatury.",
       "max_flow_needed_for_underfloor": "Pętle podłogówki bez własnego mieszacza wymagają najwyższej temperatury wody: granicy podłogi od instalatora albo z instrukcji.",
-      "need_on_underfloor": "Ogrzewanie podłogowe z potrzebą wody: przy każdym wołaniu kocioł idzie co najmniej do tej temperatury. Lepiej zostaw puste, podaj, czy obieg ma mieszacz, i daj mu własną wodę. Wyślij ponownie, by ją zachować.",
+      "need_on_underfloor": "Ogrzewanie podłogowe z potrzebą wody: przy każdym wołaniu kocioł idzie co najmniej do tej temperatury. Lepiej zostaw puste i podaj, czy obieg ma mieszacz: wtyczka sama wtedy wyliczy wodę. Wyślij ponownie, by ją zachować.",
       "water_temperature_missing": "Stała temperatura wymaga wartości: wpisz, jaką wodę mają dostawać te pokoje.",
       "water_choice_missing": "Wybierz wodę tego obiegu: po odpowiedzi o mieszaczu wpisana wcześniej „Potrzebna temperatura wody” już się nie liczy.",
       "floor_needs_own_water": "Podłogówka w tym obiegu wymaga własnej krzywej albo stałej temperatury: krzywa główna jest dla grzejników i może być za gorąca dla podłogi.",
@@ -1456,6 +1456,8 @@
               "load_below_min_room_control": "Przerwy: głównie sterowanie w pomieszczeniach",
               "load_below_min_warm_water": "Przerwy: woda za ciepła dla pomieszczeń",
               "load_below_min_cold_water": "Przerwy: woda za zimna dla niedogrzanych pomieszczeń",
+              "load_below_min_warm_water_main_curve": "Przerwy: woda krzywej głównej za ciepła dla jej pomieszczeń",
+              "load_below_min_cold_water_main_curve": "Przerwy: woda krzywej głównej za zimna dla jej niedogrzanych pomieszczeń",
               "load_below_min_cause_unknown": "Przerwy: przyczyna nieznana",
               "load_sometimes_below_min_power": "Łagodne dni: czasem z przerwami",
               "load_rarely_below_min_power": "Łagodne dni: rzadko z przerwami",
@@ -1489,6 +1491,8 @@
               "vt_calls": "prawdopodobnie częste wezwania VT",
               "boiler_minimum": "prawdopodobnie najmniejszy płomień kotła ponad potrzeby domu",
               "water": "prawdopodobnie woda cieplejsza, niż pomieszczenia odbierają",
+              "water_main_curve": "prawdopodobnie woda krzywej głównej cieplejsza, niż jej pomieszczenia odbierają",
+              "water_other": "prawdopodobnie woda cieplejsza, niż pomieszczenia odbierają, i nie wiadomo, czy krzywej głównej",
               "restarts": "prawdopodobnie samodzielne starty kotła",
               "hot_water": "głównie zaraz po ciepłej wodzie",
               "unknown": "przyczyna nieznana",
@@ -1638,6 +1642,12 @@
           },
           "estimate_from_power": {
             "name": "Szacunek z minimalnej mocy"
+          },
+          "water_of": {
+            "name": "Oceniane po wodzie",
+            "state": {
+              "main_curve": "Krzywa główna"
+            }
           }
         }
       },
@@ -2832,6 +2842,8 @@
               "vt_calls": "Wezwania VT: VT często uruchamia kocioł, z większą liczbą pomieszczeń albo na dłużej. Ustaw w VT opóźnienie załączenia albo wydłuż cykl pomieszczeń (kafelek „Progi VT” na stronie Smart Boiler)",
               "boiler_minimum": "Kocioł sam startuje ponownie: jego najmniejszy płomień daje więcej, niż dom teraz potrzebuje, więc może tylko włączać się i wyłączać. W VT nie ma czego zmieniać",
               "water": "Kocioł sam startuje ponownie: woda robi się cieplejsza, niż pomieszczenia odbierają, i palnik sam gaśnie. Krzywa grzewcza może być ustawiona za wysoko",
+              "water_main_curve": "Kocioł sam startuje ponownie: woda krzywej głównej robi się cieplejsza, niż jej pomieszczenia odbierają, i palnik sam gaśnie. Krzywa główna może być ustawiona za wysoko",
+              "water_other": "Kocioł sam startuje ponownie: woda robi się cieplejsza, niż pomieszczenia odbierają, i palnik sam gaśnie. Nie wiadomo, czy większość tych startów była na wodzie krzywej głównej: najpierw sprawdź obiegi z własną wodą",
               "restarts": "Kocioł sam startuje ponownie: jego najmniejszy płomień przewyższa potrzeby domu albo woda jest cieplejsza, niż pomieszczenia odbierają. Rozstrzygną to straty ciepła domu, gdy będą znane",
               "hot_water": "Ciepła woda: starty przychodzą zaraz po ładowaniu zasobnika albo poborze wody. Dla ogrzewania nie ma czego zmieniać",
               "unknown": "Nie wiadomo: przy większości startów nie było widać wezwania VT ani ciepłej wody",
@@ -3110,6 +3122,9 @@
           },
           "limit": {
             "name": "Próg"
+          },
+          "circuits": {
+            "name": "Za gorące obiegi"
           }
         }
       },
@@ -3215,6 +3230,13 @@
           },
           "kept": {
             "name": "Zapisane do strojenia"
+          },
+          "water_of": {
+            "name": "Czyja woda",
+            "state": {
+              "main_curve": "Krzywa główna",
+              "underfloor": "podłogówka"
+            }
           }
         }
       },
@@ -3809,6 +3831,10 @@
     "lowest_water_suggestion": {
       "title": "Kocioł wciąż się wyłącza przy najniższej temperaturze wody",
       "description": "W ostatnich dniach ({days}) palenia na ogrzewanie przy około {reference}, które skończyły się w {limit} min, bo woda była już dość ciepła, choć pokoje wciąż chciały ciepła: {short} z {burns}. Rozważ podniesienie najniższej temperatury wody do około {value} w „Najniższa temperatura wody”; dopóki tego nie zrobisz, nic się nie zmienia."
+    },
+    "lowest_water_suggestion_main_curve": {
+      "title": "Na wodzie krzywej głównej kocioł wciąż się wyłącza przy najniższej temperaturze",
+      "description": "W ostatnich dniach ({days}) palenia na wodzie krzywej głównej przy około {reference}, które skończyły się w {limit} min, bo woda była już dość ciepła, choć jej pokoje wciąż chciały ciepła: {short} z {burns}. Palenia dla obiegów z własną wodą się tu nie liczą. Rozważ podniesienie najniższej temperatury wody do około {value} w „Najniższa temperatura wody”; dopóki tego nie zrobisz, nic się nie zmienia."
     },
     "lowest_water_suggestion_boiler": {
       "title": "Kocioł wciąż się wyłącza przy swojej najniższej temperaturze wody",
