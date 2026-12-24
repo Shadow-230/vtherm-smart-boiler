@@ -1774,8 +1774,8 @@
               "boiler_fault": "Kocioł zgłasza własną usterkę: grzanie wyłączone",
               "circuit_asks": "Obieg sterowany przez inną automatykę prosi o ciepło",
               "circuit_request_unknown": "Prośby obiegu nie da się odczytać: nie prosi",
-              "limit_circuit_need": "Podniesiona dla potrzeby obiegu: innej automatyki albo własnej wody obiegu, z zapasem, gdy jest mieszana",
-              "mixing_only": "Wodę z kotła ustalają tylko obiegi z własną wodą: ich woda, plus zapas, gdy jest mieszana",
+              "limit_circuit_need": "Podniesiona dla potrzeby obiegu: innej automatyki albo własnej wody obiegu (z zapasem przy mieszaniu)",
+              "mixing_only": "Wodę z kotła ustalają tylko obiegi z własną wodą: ich woda (z zapasem przy mieszaniu)",
               "outdoor_cutoff": "Ogrzewanie wstrzymane przez odcięcie zewnętrzne: VT woła i na zewnątrz jest cieplej niż próg odcięcia"
             }
           },
@@ -1799,8 +1799,8 @@
               "thermostat_setpoint_same_as_read_back": "Własna nastawa termostatu to odczyt zwrotny nastawy",
               "read_back_in_another_role": "Odczyt zwrotny jest też inną encją ustawień",
               "no_topology": "Nie zadeklarowano podłączenia bramki",
-              "one_direct_circuit_only": "Sterowanie nie obsługuje obiegu, który miesza sam kocioł",
-              "circuits_water_not_answered": "Kilka obiegów wprost z kotła: brak odpowiedzi, jakiej wody potrzebuje każdy",
+              "one_direct_circuit_only": "Sterowanie nie obsługuje obiegu mieszanego przez sam kocioł",
+              "circuits_water_not_answered": "Kilka obiegów wprost z kotła: nie podano wody każdego z nich",
               "circuit_water_incomplete": "Własna woda obiegu nie jest w pełni ustawiona",
               "underfloor_without_max_flow": "Ogrzewanie podłogowe na obiegu bez mieszania nie ma ustawionego maksimum",
               "underfloor_not_answered": "Brak odpowiedzi o podłogówce na obiegu wprost z kotła",
@@ -2607,8 +2607,8 @@
               "thermostat_setpoint_same_as_read_back": "Własna nastawa termostatu to odczyt zwrotny nastawy",
               "read_back_in_another_role": "Odczyt zwrotny jest też inną encją ustawień",
               "no_topology": "Nie zadeklarowano podłączenia bramki",
-              "one_direct_circuit_only": "Sterowanie nie obsługuje obiegu, który miesza sam kocioł",
-              "circuits_water_not_answered": "Kilka obiegów wprost z kotła: brak odpowiedzi, jakiej wody potrzebuje każdy",
+              "one_direct_circuit_only": "Sterowanie nie obsługuje obiegu mieszanego przez sam kocioł",
+              "circuits_water_not_answered": "Kilka obiegów wprost z kotła: nie podano wody każdego z nich",
               "circuit_water_incomplete": "Własna woda obiegu nie jest w pełni ustawiona",
               "underfloor_without_max_flow": "Ogrzewanie podłogowe na obiegu bez mieszania nie ma ustawionego maksimum",
               "underfloor_not_answered": "Brak odpowiedzi o podłogówce na obiegu wprost z kotła",
@@ -3324,7 +3324,7 @@
       "message": "Podaj, jak podłączona jest bramka, w „Interfejs kotła”. Inne powody: {count}; zobacz Stan sterowania."
     },
     "blocked_one_direct_circuit_only": {
-      "message": "Sterowanie nie obsługuje obiegu, który miesza sam kocioł: zmień ustawienia obiegów. Inne powody: {count}; zobacz Stan sterowania."
+      "message": "Sterowanie nie obsługuje obiegu mieszanego przez sam kocioł: zmień ustawienia obiegów. Inne powody: {count}; zobacz Stan sterowania."
     },
     "blocked_circuits_water_not_answered": {
       "message": "Więcej niż jeden obieg jest zasilany wprost z kotła: podaj w ustawieniach, jakiej wody potrzebuje każdy z nich (brak odpowiedzi: {circuits}). Inne powody: {count}; zobacz Stan sterowania."
@@ -3762,7 +3762,7 @@
               "water_choice": "Krzywa główna, własna krzywa (potem ustawiana na stronie Smart Boiler) albo jedna stała temperatura. Za chłodna: pokoje marzną.",
               "water_temperature": "Woda, którą dostaje ten obieg, gdy grzeje, bez względu na pogodę. Za wysoka: za ciepło w pokojach i więcej gazu; za niska: pokoje marzną.",
               "unmixed_underfloor": "Czy zasila pętle podłogówki bez własnego mieszacza? Za gorąca woda może uszkodzić podłogę.",
-              "max_flow": "Granica podłogi od instalatora albo z instrukcji: najwyżej {screed_max}, w asfalcie lanym {asphalt_max}. Ogranicza wodę z kotła dla całego domu."
+              "max_flow": "Granica podłogi od instalatora albo z instrukcji: najwyżej {screed_max}, w asfalcie lanym {asphalt_max}. Ogranicza wodę z kotła dla całego domu; za niska: pokoje marzną. Po oddaniu obowiązuje tylko maksimum kotła."
             }
           },
           "other": {
@@ -3778,7 +3778,7 @@
               "has_mixer": "Mieszacz schładza wodę z kotła dla tego obiegu; sama pompa tego nie robi. Błędne „Tak” może wpuścić w podłogę za gorącą wodę.",
               "water_choice": "Krzywa główna, własna krzywa (potem ustawiana na stronie Smart Boiler) albo jedna stała temperatura. Podłoga wymaga jednej z dwóch ostatnich. Za chłodna: pokoje marzną.",
               "water_temperature": "Woda, którą dostaje ten obieg, gdy prosi, bez względu na pogodę; wpisana jest potrzebna dotąd temperatura, jeśli mieści się w zakresie. Za wysoka: więcej gazu; za niska: pokoje marzną.",
-              "max_flow": "Granica podłogi od instalatora albo z instrukcji: najwyżej {screed_max}, w asfalcie lanym {asphalt_max}. Ogranicza wodę z kotła dla całego domu."
+              "max_flow": "Granica podłogi od instalatora albo z instrukcji: najwyżej {screed_max}, w asfalcie lanym {asphalt_max}. Ogranicza wodę z kotła dla całego domu; za niska: pokoje marzną. Po oddaniu obowiązuje tylko maksimum kotła."
             }
           }
         },

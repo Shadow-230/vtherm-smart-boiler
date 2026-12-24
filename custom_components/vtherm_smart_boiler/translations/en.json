@@ -1774,8 +1774,8 @@
               "boiler_fault": "The boiler reports its own fault: heating off",
               "circuit_asks": "A circuit run by other automation asks for heat",
               "circuit_request_unknown": "A circuit's request cannot be read: it does not ask",
-              "limit_circuit_need": "Raised for a circuit's need: other automation's, or a circuit's own water, with the excess where it is mixed",
-              "mixing_only": "Only circuits with water of their own set the boiler's: their water, plus the excess where it is mixed",
+              "limit_circuit_need": "Raised for a circuit's need: other automation's or its own water (with the excess where it is mixed)",
+              "mixing_only": "Only circuits with water of their own set the boiler's: their water (with the excess where it is mixed)",
               "outdoor_cutoff": "Heating held off by the outdoor cut-off: VT calls and it is warmer outdoors than its threshold"
             }
           },
@@ -3762,7 +3762,7 @@
               "water_choice": "The main curve, a curve of its own (then set on the Smart Boiler page) or one fixed temperature. Too cool: its rooms stay cold.",
               "water_temperature": "The water this circuit gets while it heats, whatever the weather. Too high: rooms too warm and more gas; too low: rooms stay cold.",
               "unmixed_underfloor": "Does it feed floor loops with no mixer of their own? Too hot water can damage a floor.",
-              "max_flow": "The floor's limit from its installer or manual: at most {screed_max}, {asphalt_max} in mastic asphalt. It caps the boiler's water for the whole house."
+              "max_flow": "The floor's limit from its installer or manual: at most {screed_max}, {asphalt_max} in mastic asphalt. It caps the boiler's water for the whole house; too low: rooms stay cold. After a hand-back the boiler's own maximum is the only one."
             }
           },
           "other": {
@@ -3778,7 +3778,7 @@
               "has_mixer": "A mixer cools the boiler's water for this circuit; a pump alone does not. A wrong “Yes” can send too hot water into a floor.",
               "water_choice": "The main curve, a curve of its own (then set on the Smart Boiler page) or one fixed temperature. A floor needs one of the last two. Too cool: its rooms stay cold.",
               "water_temperature": "The water this circuit gets while it asks, whatever the weather; the temperature needed so far is filled in where it fits. Too high: more gas; too low: rooms stay cold.",
-              "max_flow": "The floor's limit from its installer or manual: at most {screed_max}, {asphalt_max} in mastic asphalt. It caps the boiler's water for the whole house."
+              "max_flow": "The floor's limit from its installer or manual: at most {screed_max}, {asphalt_max} in mastic asphalt. It caps the boiler's water for the whole house; too low: rooms stay cold. After a hand-back the boiler's own maximum is the only one."
             }
           }
         },
