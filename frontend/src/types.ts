@@ -64,6 +64,8 @@ export interface CircuitInfo {
   mixing_slope?: number | null;
   mixing_shift?: number | null;
   mixing_drive?: "target" | "position" | null;
+  /** W32: how much warmer the boiler's water is asked to be than the water after its mixer, K. */
+  water_excess?: number | null;
   /** I29.2: a mixing circuit's mixed water's sensor (the user's own) and its setpoint's sensor
    * (the plugin's, recorded), whose histories the chart draws; missing from an older plugin. */
   mixing_sensor?: string | null;

@@ -74,7 +74,7 @@ import { parseHistory, type RecordedState } from "./timeline";
 import type { CurveSettings, HomeAssistant, Installation } from "./types";
 import { temperatureUnit } from "./units";
 import { userLocale } from "./time";
-import { MAIN_GROUP, waterSource } from "./water-source";
+import { MAIN_GROUP, circuitGroup, waterSource } from "./water-source";
 
 export const CURVE_TAG = "vtherm-smart-boiler-curve";
 
@@ -687,6 +687,7 @@ export class SmartBoilerCurve extends LitElement {
     const source = waterSource(this.controlState());
     const inUse = (id: string) => source != null && source.groups.includes(id);
     const marked = (id: string, text: string) => (inUse(id) ? this.t("water_source.in_use", { name: text }) : text);
+    const group = (m: { line: { id: string } }) => circuitGroup(m.line.id);
     const mainIdle = source != null && !inUse(MAIN_GROUP);
     const now = shownMark ? pct(shownMark.outdoor, shownMark.water) : null;
     const boilerNow = boilerMark ? pct(boilerMark.outdoor, boilerMark.water) : null;
@@ -698,7 +699,7 @@ export class SmartBoilerCurve extends LitElement {
         : this.t("curve.title"),
       ...mixing.map((m) => this.mixingWhereText(m)),
       ...(inUse(MAIN_GROUP) ? [marked(MAIN_GROUP, this.t("water_source.main"))] : []),
-      ...mixing.filter((m) => inUse(m.line.id)).map((m) => marked(m.line.id, m.name)),
+      ...mixing.filter((m) => inUse(group(m))).map((m) => marked(group(m), m.name)),
     ].join(". ");
     const savedAt = this.saved ? waterAt(this.saved, effectAt) : null;
     const draftAt = draftPoints ? waterAt(draftPoints, effectAt) : null;
@@ -747,7 +748,7 @@ export class SmartBoilerCurve extends LitElement {
               `}
               ${mixing.map((m) =>
                 m.points
-                  ? svg`<path class="mixing c${m.line.colour}${inUse(m.line.id) ? " in-use" : ""}" data-circuit=${m.line.id} d=${pathOf(chart, m.points, W, H)}></path>`
+                  ? svg`<path class="mixing c${m.line.colour}${inUse(group(m)) ? " in-use" : ""}" data-circuit=${m.line.id} d=${pathOf(chart, m.points, W, H)}></path>`
                   : nothing,
               )}
               ${drafted.map((m) => {
@@ -827,8 +828,8 @@ export class SmartBoilerCurve extends LitElement {
             >`
           : nothing}
         ${mixing.map(
-          (m) => html`<span data-circuit=${m.line.id} ?data-in-use=${inUse(m.line.id)}
-            ><i class="mix-dash c${m.line.colour}"></i>${marked(m.line.id, this.mixingLegend(m))}</span
+          (m) => html`<span data-circuit=${m.line.id} ?data-in-use=${inUse(group(m))}
+            ><i class="mix-dash c${m.line.colour}"></i>${marked(group(m), this.mixingLegend(m))}</span
           >`,
         )}
         ${drafted.map(

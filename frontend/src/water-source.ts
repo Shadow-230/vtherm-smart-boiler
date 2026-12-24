@@ -13,6 +13,13 @@ export type WaterBasis = (typeof WATER_BASES)[number];
 /** The group of the main curve (`core/water_source.py`, `MAIN_GROUP`). */
 export const MAIN_GROUP = "main";
 
+/** The group of a circuit with water of its own: its id — but for one whose id is the main curve's
+ * group (the settings' first circuit), which gets a name of its own (`core/controller.py`,
+ * `circuit_group`). */
+export function circuitGroup(id: string): string {
+  return id === MAIN_GROUP ? `circuit:${MAIN_GROUP}` : id;
+}
+
 export interface WaterSource {
   basis: WaterBasis;
   /** The circuits' ids, `MAIN_GROUP` for the main curve; none for "nobody". */
@@ -52,23 +59,29 @@ export function waterSource(controlState: HassEntity | undefined): WaterSource |
 export function waterSourceNames(installation: Installation, t: Words): Record<string, string> {
   return {
     ...installation.room_names,
-    ...Object.fromEntries(installation.circuits.map((circuit) => [circuit.id, circuitName(circuit.name, t)])),
+    ...Object.fromEntries(
+      installation.circuits.map((circuit) => [circuitGroup(circuit.id), circuitName(circuit.name, t)]),
+    ),
   };
 }
 
 /** Whose water the boiler gives, in words: the circuits — the main curve told as such — with the
  * rooms that call, or called last; nobody; and each room of which VT gives nothing. Two
- * thermostats of one room name it once. */
-export function waterSourceText(t: Words, source: WaterSource, names: Record<string, string>): string {
-  const listed = (ids: string[]) => [...new Set(ids.map((id) => names[id] ?? id))].join(", ");
-  const groups = source.groups.map((id) => (id === MAIN_GROUP ? t("water_source.main") : (names[id] ?? id))).join(", ");
+ * thermostats of one room name it once. Without names the ids stand. */
+export function waterSourceText(
+  t: Words,
+  source: WaterSource,
+  names: Record<string, string> | null | undefined,
+): string {
+  const name = (id: string) => names?.[id] ?? id;
+  const listed = (ids: string[]) => [...new Set(ids.map(name))].join(", ");
+  const groups = source.groups.map((id) => (id === MAIN_GROUP ? t("water_source.main") : name(id))).join(", ");
   const rooms = listed(source.rooms);
   const key = (): string => {
     if (source.basis === "nobody") return "nobody";
     if (source.basis === "held") return rooms ? "held" : "held_no_rooms";
-    if (rooms) return "calling";
-    // No room calls: one not known now holds the main curve, else the circuit's own request.
-    return source.unknownRooms.length && source.groups.includes(MAIN_GROUP) ? "calling_unknown" : "calling_itself";
+    // No room calls: the circuit's own request. A room not known now holds nothing.
+    return rooms ? "calling" : "calling_itself";
   };
   const text = t(`water_source.${key()}`, { groups, rooms });
   return source.unknownRooms.length
