@@ -110,6 +110,8 @@ class ReleaseRule:
     baseline: float | None = None  # the value from before the session (the timeout method)
     # The device's own request as another entity shows it: a gateway's OpenTherm thermostat.
     own: float | None = None
+    # A probe's value the boiler may still hold (Q2 of W32): ours, and never another's.
+    probe: float | None = None
 
 
 def _near(value: float, other: float | None, tolerance: float) -> bool:
@@ -119,12 +121,12 @@ def _near(value: float, other: float | None, tolerance: float) -> bool:
 def _away_from_ours(
     rule: ReleaseRule, read_back: float, reported_after: bool, tolerance: float
 ) -> bool:
-    """Reported after the command, and more than ``tolerance`` from the lowest and from the
-    plugin's last value (where known): a polled read-back one ramp step behind, not reported
-    since the command, is no release (PB-30)."""
+    """Reported after the command, and more than ``tolerance`` from the lowest, from the plugin's
+    last value and from a probe's (where known): a polled read-back one ramp step behind, not
+    reported since the command, is no release (PB-30)."""
     if not reported_after or _near(read_back, rule.lowest, tolerance):
         return False
-    return not _near(read_back, rule.release_from, tolerance)
+    return not any(_near(read_back, ours, tolerance) for ours in (rule.release_from, rule.probe))
 
 
 def value_check_kind(*, held: bool, own_control: bool) -> CheckKind:
@@ -179,13 +181,13 @@ def timeout_late(since_write_s: float, timeout_s: float) -> bool:
 def third_value(
     rule: ReleaseRule, read_back: float | None, tolerance: float = RELEASE_TOLERANCE_K
 ) -> bool:
-    """A read-back that holds neither the plugin's last value, nor the lowest, nor the hand-back
-    value: someone else's, or the boiler's during a hot-water draw."""
+    """A read-back that holds neither the plugin's last value, nor a probe's, nor the lowest, nor
+    the hand-back value: someone else's, or the boiler's during a hot-water draw."""
     if read_back is None:
         return False
     return not any(
         _near(read_back, value, tolerance)
-        for value in (rule.release_from, rule.lowest, rule.expected)
+        for value in (rule.release_from, rule.probe, rule.lowest, rule.expected)
     )
 
 
