@@ -3964,7 +3964,7 @@
     },
     "lowest_water_suggestion_main_curve": {
       "title": "On the main curve's water the boiler keeps stopping at the lowest temperature",
-      "description": "Over the last days ({days}), heating burns on the main curve's water at about {reference} that stopped within {limit} min because the water got warm enough, while its rooms still wanted heat: {short} of {burns}. Burns for circuits with water of their own do not count here. Consider raising the lowest water temperature to about {value} under “Lowest water temperature”; nothing changes until you do."
+      "description": "Over the last days ({days}), {short} of {burns} burns on the main curve's water at about {reference} stopped within {limit} min because the water got warm enough, while the rooms on that curve still wanted heat. Burns for circuits with water of their own do not count here. Consider raising “Lowest water temperature” to about {value}; nothing changes until you do."
     },
     "lowest_water_suggestion_boiler": {
       "title": "The boiler keeps stopping at its lowest water temperature",
