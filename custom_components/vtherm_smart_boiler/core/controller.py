@@ -433,6 +433,10 @@ class ControlConfig:
     # that takes the main curve — a room there calls for it too (``water_groups``).
     mixing: tuple[MixingCircuit, ...] = ()
     elsewhere_zones: frozenset[str] = frozenset()
+    # W32 (R1): the rooms marked outside the boiler on purpose, which VT may count all the same:
+    # they never call for a group's water, nor are they told as silent. Whether the boiler heats
+    # takes no notice of the mark.
+    outside_zones: frozenset[str] = frozenset()
     # Decision 3: with every zone unknown, a working thermostat is handed the boiler — a gateway
     # with an OpenTherm thermostat, or the boiler's own room controller where the user ticked
     # it (answers F, M); without one, the usual "off".
@@ -851,6 +855,7 @@ def decide(
         now,
         config.zone_max_age_s,
         starting=HA_STARTING in inputs.blockers,
+        outside=config.outside_zones,
     )
     kept_heat_ends = start_period_ends(state.zones, watch) and _kept_heat(state)
     state = replace(
@@ -1495,10 +1500,22 @@ def _grouped(config: ControlConfig) -> bool:
     return bool(config.mixing or config.own_water)
 
 
+def _water_rooms(inputs: ControlInputs, config: ControlConfig) -> list[ZoneState]:
+    """R1: the rooms the choice of the water looks at. One marked outside the boiler on purpose
+    gets the water the others get and changes nothing of it, also where VT counts it."""
+    return [zone for zone in inputs.zones if zone.zone_id not in config.outside_zones]
+
+
 def _asking_groups(inputs: ControlInputs, config: ControlConfig) -> frozenset[str]:
     """The groups of the circuits run by other automation that ask now (``_circuits``): the boiler
-    heats for them, so their water counts."""
-    asking = _circuits(inputs, config).asking
+    heats for them, so their water counts. One asking only through a room marked outside the
+    boiler on purpose does not (R1): the boiler heats, with the water the others get."""
+    asking = circuits_asking(
+        config.other_automation,
+        inputs.circuit_requests,
+        inputs.circuit_needs,
+        _wanting(inputs, config) - config.outside_zones,
+    ).asking
     return frozenset(
         circuit_group(other.circuit_id)
         for other in config.other_automation
@@ -1534,14 +1551,15 @@ def _follow_water(
     if inputs.boiler_fault:
         return replace(state, water=WaterState())
     before = state.water
-    callers = water_callers(inputs.zones, inputs.now, config.zone_max_age_s)
+    rooms = _water_rooms(inputs, config)
+    callers = water_callers(rooms, inputs.now, config.zone_max_age_s)
     if stopped:
         before = WaterState(start_pending=before.start_pending)
         callers = frozenset()
     water = follow(
         before,
         water_groups(config),
-        inputs.zones,
+        rooms,
         callers,
         inputs.now,
         asking=_asking_groups(inputs, config),
@@ -1559,11 +1577,12 @@ def _choose(
 ) -> WaterDecision:
     """The groups' water now (``core.water.choose``). ``main_water``: the main curve's, with its
     correction; ``closed``: the mixed circuits whose valve is closed for safety."""
+    rooms = _water_rooms(inputs, config)
     return choose(
         state.water,
         water_groups(config),
-        inputs.zones,
-        water_callers(inputs.zones, inputs.now, config.zone_max_age_s),
+        rooms,
+        water_callers(rooms, inputs.now, config.zone_max_age_s),
         main_water=main_water,
         outdoor=state.outdoor.effective,  # I28.2: the house's one, for every curve
         now=inputs.now,
