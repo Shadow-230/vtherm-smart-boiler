@@ -660,15 +660,19 @@ def test_a_circuit_alone_above_the_boiler_s_pump_is_fed_by_the_separator_too() -
     p = two_pumped(1.3, 0.8)
     circuit = circuit_of(p, 0)
     checked = 0
-    for i, out in enumerate(steps(p, 2 * HOUR, [0.0, 1.0, 0.0])):
+    before = circuit.water
+    for out in steps(p, 2 * HOUR, [0.0, 1.0, 0.0]):
         assert circuit.flowing
-        if i * DT < HOUR and out.flow - circuit.return_ < 4.0:
-            continue  # settled, and a flow clearly warmer than the return
-        supply = circuit.return_ + (1.0 / 1.3) * (out.flow - circuit.return_)
-        assert circuit.mixed == pytest.approx(supply, abs=0.1)
+        # The step's return, as it stood before the step warmed the circuit's water.
+        return_ = circuit.return_ - (circuit.water - before)
+        before = circuit.water
+        supply = return_ + (1.0 / 1.3) * (out.flow - return_)
+        assert circuit.mixed == pytest.approx(supply, abs=0.01)
+        if out.flow - return_ < 2.5:
+            continue  # not yet a flow clearly warmer than the return
         assert abs(circuit.mixed - out.flow) > 0.5
         checked += 1
-    assert checked > 200
+    assert checked > 50  # the check of the value above holds at every step
 
 
 def settled(
@@ -694,7 +698,7 @@ def test_two_pumped_circuits_with_different_returns_are_fed_one_supply() -> None
     floor, radiators = circuit_of(p, 0), circuit_of(p, 1)
     f = BOILER.pump_flow_kw_per_k / 1.7
     checked = different = discriminating = 0
-    for out in settled(p, [0.3, 1.0, 1.0]):
+    for out in settled(p, [1.0, 0.3, 0.3]):
         mean_return = (0.9 * floor.return_ + 0.8 * radiators.return_) / 1.7
         supply = mean_return + f * (out.flow - mean_return)
         assert floor.mixed == pytest.approx(supply, abs=0.1)
