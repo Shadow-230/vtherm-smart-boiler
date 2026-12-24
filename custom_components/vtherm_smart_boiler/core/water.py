@@ -16,7 +16,9 @@ Each step the caller runs ``follow``, then ``choose``, then ``started`` where a 
 decided for a group that claims the water. Where heating is stopped it puts in a new
 ``WaterState()``: every hold ends.
 
-``core.controller`` uses it beside a mixing valve the plugin runs. Pure logic; water in °C, times in
+``core.controller`` uses it in every house where anyone has water other than the main curve's:
+beside a mixing valve the plugin runs, and where the user gave a circuit, or its floor rooms, water
+of their own. Pure logic; water in °C, times in
 seconds.
 """
 
@@ -95,8 +97,13 @@ class WaterGroup:
         if self.highest is not None and _number(self.highest) is None:
             raise ValueError("a group's highest water must be a number")
 
+    @property
+    def takes_excess(self) -> bool:
+        """Whether its excess is in force: before a mixer, and not on the main curve's water."""
+        return self.mixer is not Mixer.NONE and self.choice is not WaterChoice.MAIN
 
-def _rooms(
+
+def group_rooms(
     group: WaterGroup, groups: Sequence[WaterGroup], zones: Sequence[ZoneState]
 ) -> list[ZoneState]:
     """The group's rooms, in the order of ``zones``. A room two groups list is a room of both."""
@@ -185,7 +192,7 @@ def follow(
     hold_for = {key: hold for key, hold in state.hold_for.items() if key in ids}
     for group in groups:
         key = group.group_id
-        rooms = _rooms(group, groups, zones)
+        rooms = group_rooms(group, groups, zones)
         calling = tuple(dict.fromkeys(z.zone_id for z in rooms if z.zone_id in callers))
         if calling or key in asking:
             called_at[key] = now
@@ -204,9 +211,7 @@ def excess_now(group: WaterGroup, water: float) -> float:
     """R3.2: how much warmer than the group's ``water`` the boiler's must be now, K. The one place
     that decides it: constant, whatever ``water`` is; whether it grows with the need for heat
     before a fixed valve (Q5) waits for the simulator's comparison."""
-    if group.mixer is Mixer.NONE or group.choice is WaterChoice.MAIN:
-        return 0.0
-    return group.excess
+    return group.excess if group.takes_excess else 0.0
 
 
 def group_water(group: WaterGroup, main_water: float, outdoor: float | None) -> float:
@@ -270,7 +275,7 @@ def choose(
     own entity asks the boiler for, exact — it stands where it is higher than the group's water
     with its excess, and nothing is added to it; a value that is no finite number counts for
     nothing. No limit is applied."""
-    rooms = [_rooms(group, groups, zones) for group in groups]
+    rooms = [group_rooms(group, groups, zones) for group in groups]
     found: list[GroupNeed] = []
     for group, own in zip(groups, rooms, strict=True):
         key = group.group_id

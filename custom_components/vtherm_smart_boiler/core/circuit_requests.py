@@ -3,7 +3,9 @@ never drives. Such a circuit asks for heat through an entity of its own — the 
 it as for a VT zone asking — and through its VT zones; while it asks, the boiler's water stays
 at or above its need. Nothing is added to the need: a mixer standing open with the water at its
 target is no problem (the user's decision of 2026-10-14), and a circuit needing headroom says so
-in its need. Pure logic: the entities' readings come in as values."""
+in its need. W32: once the user answered whether the circuit has a mixer and what its water is, it
+is a group of ``core.water``, which chooses the water by its need; here it only asks for heat, as
+before. Pure logic: the entities' readings come in as values."""
 
 from __future__ import annotations
 
@@ -15,13 +17,16 @@ from dataclasses import dataclass
 class OtherAutomation:
     """A circuit run by other automation. ``requests``: an entity says whether it asks for
     heat; ``needed``: the water it needs, entered — an entity's reading of it comes first.
-    ``every_room``: the only circuit, which every room is on (I12.11) — ``zones`` then unused."""
+    ``every_room``: the only circuit, which every room is on (I12.11) — ``zones`` then unused.
+    ``grouped`` (W32): a group of ``core.water`` has its water, the reading of its need among it —
+    its need sets no floor here, and the one entered no longer counts."""
 
     circuit_id: str
     zones: frozenset[str] = frozenset()
     requests: bool = False
     needed: float | None = None
     every_room: bool = False
+    grouped: bool = False
 
     def asks_through(self, zones_wanting: Collection[str]) -> bool:
         """One of its zones wants heat. A zone it feeds by some devices only (I8.8b) asks
@@ -36,7 +41,7 @@ class OtherAutomation:
 class CircuitsAsking:
     """Which circuits ask now, which cannot say (their entity unreadable: they do not ask, the
     user's answer of 2026-10-12), and the water they hold: the highest need among those asking
-    with a need known; ``None`` without one."""
+    with a need known and no group of their own (W32); ``None`` without one."""
 
     asking: tuple[str, ...] = ()
     unknown: tuple[str, ...] = ()
@@ -63,6 +68,8 @@ def circuits_asking(
         if request is not True and not circuit.asks_through(zones_wanting):
             continue
         asking.append(circuit.circuit_id)
+        if circuit.grouped:
+            continue
         reported = needs.get(circuit.circuit_id)
         need = reported if reported is not None else circuit.needed
         if need is not None:
