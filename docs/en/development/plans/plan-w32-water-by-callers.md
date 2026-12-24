@@ -50,6 +50,9 @@ source that contradicts an earlier decision of the owner is reported to the owne
   version in use.
 - 2026-12-24: the plan says how such control is carried out, above all with OpenTherm.
 - 2026-12-24: every element and every layout goes through the publications.
+- 2026-12-24, the owner's understanding, **not a decision**: the room that calls and what heats it
+  decide the water's temperature, so one way of choosing it serves every layout. The publications
+  are to confirm it or not (Q1.6).
 
 This item asks only **how warm the water is**. Whether the house needs heat stays VT's decision, and
 FGD's later (principle 12).
@@ -111,6 +114,10 @@ device documents, or a trial. Without a mark: scientific publications.
    is given, and what does each side lose?
 5. Has a boiler been run with two heating curves on **one** circuit without a mixing valve? With
    what results and risks?
+6. Is it enough to know which room asks and which emitter heats it to choose the water's
+   temperature, whatever the layout, so that the layout only says where that temperature is set and
+   which limits hold? What speaks for it, what against it, and in which layouts or cases does it
+   fail?
 
 ### Q2. Request and need
 
