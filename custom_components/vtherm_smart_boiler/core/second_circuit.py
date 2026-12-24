@@ -726,14 +726,20 @@ def hand_back_writes(config: SecondConfig, inputs: SecondInputs) -> tuple[Second
 def second_write_failed(
     state: SecondState, *, setpoint: bool = False, switch: bool = False
 ) -> SecondState:
-    """A step's write did not go through: it is made again at the next one."""
+    """A step's write did not go through: it is made again at the next one, and what it should have
+    brought about is not judged — the water shown, the circuit run by the boiler: their time
+    begins with a write that goes out."""
     if state.fault is not None:
         return back_write_failed(state, setpoint=setpoint, switch=switch)
     if setpoint:
-        state = replace(state, setpoint=write_failed(state.setpoint))
+        state = replace(state, setpoint=_unsent(state.setpoint), unshown_since=None)
     if switch:
-        state = replace(state, switch=write_failed(state.switch))
+        state = replace(state, switch=_unsent(state.switch), on_since=None)
     return state
+
+
+def _unsent(guard: GuardState) -> GuardState:
+    return replace(write_failed(guard), unconfirmed_since=None)
 
 
 def back_write_failed(
