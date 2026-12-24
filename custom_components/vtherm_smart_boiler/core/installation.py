@@ -13,6 +13,10 @@ from collections import Counter
 from collections.abc import Sequence
 from dataclasses import dataclass, replace
 from enum import StrEnum
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:  # ``core.water`` reads the curve, which reads this module
+    from .water import WaterChoice
 
 
 class BoilerClass(StrEnum):
@@ -175,6 +179,22 @@ class Circuit:
     # ``None``: not given — its kind's first value holds — or its kind has none
     # (``core.mixing.EXCESS_FIRST_K``, ``core.mixing.excess_of``).
     water_excess: float | None = None
+    # W32: the circuit's water as the user chose it, for every kind but a mixing valve the plugin
+    # runs — the main curve's, a curve of its own (slope and shift) or one temperature. ``None``:
+    # never answered; a slope or a temperature that merely stands then switches nothing on.
+    water_choice: WaterChoice | None = None
+    water_slope: float | None = None
+    water_shift: float | None = None
+    water_temperature: float | None = None
+    # W32: the same for the rooms marked underfloor on a circuit fed straight from the boiler,
+    # where they share it with other rooms.
+    floor_choice: WaterChoice | None = None
+    floor_slope: float | None = None
+    floor_shift: float | None = None
+    floor_temperature: float | None = None
+    # W32: whether a circuit run by other automation has a mixer; ``None``: never answered — it
+    # works as before the question.
+    has_mixer: bool | None = None
 
 
 @dataclass(frozen=True, slots=True)

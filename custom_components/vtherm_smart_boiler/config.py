@@ -96,12 +96,12 @@ from .core.limits import (
 from .core.loop import DEFAULT_OFF_SETPOINT
 from .core.lowest_water import WALL_THERMOSTAT_LOW
 from .core.metrics import DEFAULT_SHORT_BURN_S, ModulationScale, condensing_return_for
-from .core.mixing import CIRCUIT_MAXIMUM_BOUNDS_C, EXCESS_FIRST_K
+from .core.mixing import CIRCUIT_MAXIMUM_BOUNDS_C, excess_first
 from .core.monitor import MonitorOptions
 from .core.parameters import Estimate, ParameterKey, ParameterSet, Source
 from .core.signals import SIGNAL_PRECEDENCE, Signal
 from .core.starts import link_window
-from .core.water import EXCESS_BOUNDS_K
+from .core.water import EXCESS_BOUNDS_K, WaterChoice
 from .units import format_difference, format_temperature
 
 _LOGGER = logging.getLogger(__name__)
@@ -140,6 +140,13 @@ CIRCUIT_BOUNDS: Mapping[str, tuple[float, float]] = MappingProxyType(
         # W32: the excess before a circuit's mixer, K — the one a wrong stored value of which is
         # not refused but left out (``stored_excess``).
         "water_excess": EXCESS_BOUNDS_K,
+        # W32: water of a circuit's own, and of the floor rooms on a straight one they share.
+        "water_slope": SLOPE_BOUNDS,
+        "water_shift": SHIFT_BOUNDS,
+        "water_temperature": (20.0, 70.0),
+        "floor_slope": SLOPE_BOUNDS,
+        "floor_shift": SHIFT_BOUNDS,
+        "floor_temperature": (20.0, 70.0),
     }
 )
 # I14.14: the monitor's judgements have no fields (the owner's decision of 2026-11-29); their
@@ -836,6 +843,22 @@ def _circuit_number(item: Mapping[str, Any], key: str) -> float | None:
 # W32 (the owner, 2026-12-24): how much warmer the boiler's water must be than the water after a
 # circuit's mixer, K — the user's, asked for the kinds of ``core.mixing.EXCESS_FIRST_K``.
 WATER_EXCESS = "water_excess"
+# W32: a circuit's water as the user chose it (``core.water.WaterChoice``: the main curve, a curve
+# of its own or one temperature), for every kind but a mixing valve the plugin runs, and the
+# numbers the choice reads; what merely stands without the choice switches nothing on.
+WATER_CHOICE = "water_choice"
+WATER_SLOPE = "water_slope"
+WATER_SHIFT = "water_shift"
+WATER_TEMPERATURE = "water_temperature"
+# W32: the same for the rooms marked underfloor on a straight circuit they share with others.
+FLOOR_CHOICE = "floor_choice"
+FLOOR_SLOPE = "floor_slope"
+FLOOR_SHIFT = "floor_shift"
+FLOOR_TEMPERATURE = "floor_temperature"
+# W32: whether a circuit run by other automation has a mixer — "yes" or "no"; anything else is no
+# answer.
+HAS_MIXER = "has_mixer"
+HAS_MIXER_ANSWERS = {"yes": True, "no": False}
 
 
 def stored_excess(circuit: Mapping[str, Any]) -> float | None:
@@ -932,6 +955,11 @@ def _circuits(data: Any) -> tuple[tuple[Circuit, ...], CircuitEntities]:
         outside = item.get(OUTSIDE_BOILER)
         mixing = control is CircuitControl.MIXING_VALVE  # I28.1: its settings, kept otherwise
         drive = _mixing_drive(item)
+        # W32: the questions of the circuit's kind; another kind's answers are kept, never read.
+        straight = control is CircuitControl.UNMIXED_SHARED
+        own_water = straight or other or control is CircuitControl.PASSIVE_FIXED
+        mixer = item.get(HAS_MIXER)
+        has_mixer = HAS_MIXER_ANSWERS.get(mixer) if other and isinstance(mixer, str) else None
         circuits.append(
             Circuit(
                 circuit_id,
@@ -955,7 +983,22 @@ def _circuits(data: Any) -> tuple[tuple[Circuit, ...], CircuitEntities]:
                 mixing_shift=_circuit_number(item, MIXING_SHIFT) if mixing else None,
                 mixing_drive=drive,
                 floor_limiter=mixing and item.get(FLOOR_LIMITER) is True,
-                water_excess=stored_excess(item) if control in EXCESS_FIRST_K else None,
+                water_excess=(
+                    None if excess_first(control, has_mixer) is None else stored_excess(item)
+                ),
+                water_choice=(
+                    _stored_answer(WaterChoice, item.get(WATER_CHOICE)) if own_water else None
+                ),
+                water_slope=_circuit_number(item, WATER_SLOPE) if own_water else None,
+                water_shift=_circuit_number(item, WATER_SHIFT) if own_water else None,
+                water_temperature=_circuit_number(item, WATER_TEMPERATURE) if own_water else None,
+                floor_choice=(
+                    _stored_answer(WaterChoice, item.get(FLOOR_CHOICE)) if straight else None
+                ),
+                floor_slope=_circuit_number(item, FLOOR_SLOPE) if straight else None,
+                floor_shift=_circuit_number(item, FLOOR_SHIFT) if straight else None,
+                floor_temperature=_circuit_number(item, FLOOR_TEMPERATURE) if straight else None,
+                has_mixer=has_mixer,
             )
         )
         if drive is not None and item.get(MIXING_DRIVE_ENTITIES[drive]):
