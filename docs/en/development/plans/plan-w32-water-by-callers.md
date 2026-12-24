@@ -30,7 +30,9 @@ The order of work (the owner, 2026-12-24):
 10. ✅ What stays refused listed, the OpenTherm gateway's and EMS-ESP's reasons checked in the makers' documents, and three changes for EMS-ESP
     (the lowest water that moves, the message's causes, the warning), on the owner's word (2026-12-24).
 11. ✅ **The owner approved the whole plan** (2026-12-24, 10:14 UTC).
-12. The code, by [the steps](#steps). The simulator and the larger pieces of code are built in
+12. ✅ The simulator's results and a critic of the late changes; the owner's five answers
+    (2026-12-24, 11:50 UTC): [After the approval](#after-the-approval). Where it and the text elsewhere differ, it holds.
+13. The code, by [the steps](#steps). The simulator and the larger pieces of code are built in
     threads of their own, one after another (the owner, 2026-12-24).
 
 How the rules are chosen:
@@ -654,6 +656,40 @@ is read from Home Assistant.
   for the boiler's call too, and reading the availability would not have shown it. The page names the room that holds the
   water (R8).
 
+## After the approval
+
+The owner's answers of 2026-12-24 (11:50 UTC), after the simulator (7920 runs) and a critic of the parts added last:
+
+1. **The hold beside a mixing valve the plugin runs** is 15 minutes or one cycle too, as everywhere (Q3, R5.1).
+2. **The excess before a fixed valve is constant** (Q5, option a): the trial did not bear out the one that grows with
+   the need. The field starts at 5 K whatever the valve; its text names 10 to 15 °C for a fixed one. In frost, before a
+   valve that lets in little hot water, 10 K was too little and 15 K helped.
+3. **An accepted lowest water may move by at most 2 °C in total within an hour** (Q2, point 5); more, or faster, gets a new
+   probe. Otherwise another controller could raise the water step by step up to the limit unseen.
+4. **After three probes in 24 hours only such a larger move is judged as today**, not every warmer read-back. Probes ended early
+   without a verdict are counted apart. The count lasts its day, across sessions.
+5. **Circuit 2 on EMS-ESP given back** (R6.3): with no control unit nothing takes the circuit over. The plugin sets
+   the lowest water, leaves the pump on and shows an error, "the floor is not heated". Until the module's report confirms that value, the
+   boiler's water stays at or below circuit 2's highest; the radiators may get cooler water meanwhile.
+
+Details of the code, from the same critic:
+
+- *The probe is not passed by two controllers taking turns:* it fails where the old value shows again after ours has shown. On the
+  return the old value must hold for 2 minutes without our request showing. A request shown later, below the
+  accepted value, becomes the last one accepted.
+- *During "off" no warmer value is accepted:* judged as today. A boiler that keeps its own curve during "off" so probably still ends
+  control; the guide says it.
+- *An accepted lowest water* is a state of its own: it raises no "confirmation missing".
+- *The probe's value is stored beside the request*, never as the command, so that after a crash the hand-back waits until it is gone
+  too, and it is never taken for the boiler's lowest water.
+- *A probe is not counted* where the move was first seen after the plugin had asked for warmer water than it.
+- *Circuit 2's pump on EMS-ESP:* where a module reports 0 while its pump is off, the pump is tried once before circuit 2 is given back, on the
+  modules whose pump command carries no setpoint (IPM, MMPLUS). The pump is judged by its own report; the setpoint is
+  repeated as circuit 1's.
+- *Layout 6 has the field for the excess on EMS-ESP only.*
+- *The refusals' texts:* the OpenTherm gateway needs the repaired firmware **and** a later plugin version, and `AA=8` is not asked for before then;
+  a circuit the boiler's control unit runs is entered as "Controlled by other automation".
+
 ## Where the owner's decisions and the publications differ
 
 | Decision | The publications | What the plan does |
@@ -873,12 +909,12 @@ No publication gives an agreed pass mark.
 2026-12-24). The pieces below are how the code is built.
 
 1. **What the user sees** (R8) in houses that have the choice already (3, 7). Control unchanged.
-2. **The simulator:** a mixer in its many-day runs, two circuits with their own pumps, a fixed valve that is not perfect, a
+2. ✅ **The simulator:** a mixer in its many-day runs, two circuits with their own pumps, a fixed valve that is not perfect, a
    boiler that holds its lowest water, the wait after a falling setpoint, setbacks, sun in single rooms, each room's own
    cycle, cycles left out.
 3. **The rules in `core/`**, reached by the simulator alone: who counts, the hold, the highest wins, the excess, the limits. No
    setting leads to them, so a release made meanwhile behaves as before.
-4. **The trial:** Q3 and Q5 compared. 🔒 Results. Nothing of control changes for a user before it.
+4. ✅ **The trial:** Q3 and Q5 compared. 🔒 Results: [After the approval](#after-the-approval). Nothing of control changes for a user before it.
 5. **Layouts 3 and 7** take the rules, and the excess becomes a field.
 6. **What the read-back means:** a setpoint of 0 (R6.4), then water held above the request (R6.2), the probe of Q2.
 7. **Two circuits fed straight** (2, 12, 13): each one's limit checked, the choice of water, the repair; only here is the refusal lifted.
