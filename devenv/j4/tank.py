@@ -711,20 +711,22 @@ async def restart_killed(r: Run) -> None:
 
 def rises(states: Sequence[tuple[float, str]]) -> list[tuple[float, float]]:
     """Each rise of a count over its recorded states, as the plugin counts them
-    (``core.alarms``): a step up between known values; a fall counts nothing, and a value read
-    back up to the highest before the fall counts only what lies above it."""
+    (``core.alarms``): a step up between known values; a fall counts nothing. ``mark`` is the
+    count reached that still stands: a value read back up to it or above counts only what lies
+    above it; a rise that stays below it is a count started again, which forgets the mark."""
     known = []
     for when, state in states:
         with contextlib.suppress(ValueError):
             known.append((when, float(state)))
     found: list[tuple[float, float]] = []
-    high = known[0][1] if known else 0.0
+    mark = known[0][1] if known else 0.0
     for (_at, before), (at, after) in pairwise(known):
-        if after > before:
-            rise = after - high if before < high <= after else after - before
-            if rise > 0:
-                found.append((at, rise))
-        high = max(high, after)
+        if after <= before:
+            continue
+        rise = after - mark if before < mark <= after else after - before
+        if rise > 0:
+            found.append((at, rise))
+        mark = after
     return found
 
 
@@ -735,6 +737,15 @@ async def count_rises(r: Run, days: float) -> list[tuple[float, float]]:
     for entity in (FAILED, LOSSES):
         found += [(at, rise) for at, rise in rises(await history(r, entity, since)) if at >= since]
     return sorted(found)
+
+
+async def highest_count(r: Run, entity: str) -> int:
+    """The highest value a count showed in the last day (0 where it showed none)."""
+    known = [0.0]
+    for _at, state in await history(r, entity, time.time() - DAY):
+        with contextlib.suppress(ValueError):
+            known.append(float(state))
+    return int(max(known))
 
 
 async def ignition(r: Run) -> dict[str, Any]:
@@ -784,6 +795,10 @@ async def Z7(r: Run):
         raise NotRun(
             f"the counts rose in the last 24 h ({recent}): the day's count would not start at none"
         )
+    # A count read back up to where it stood before a reset is no rise (a gateway shows 0 for a
+    # moment), so the first faults are counted from above the day's highest, whatever it was.
+    failed, losses = await highest_count(r, FAILED), await highest_count(r, LOSSES)
+    r.note(f"the day's highest counts before: {failed} failed starts, {losses} flame losses")
     await r.sim("reset_ignition_counters")
     await r.ha.wait(30)
     signals = (await r.st("signal_problems"))["attributes"].get("signals") or {}
@@ -795,8 +810,8 @@ async def Z7(r: Run):
         f"a true 0 read as 0 from the gateway (#301): {await r.s(FAILED)}, {await r.s(LOSSES)}, "
         f"{signals.get('failed_ignitions')}, {signals.get('flame_losses')}",
     )
-    await r.sim("ignition_faults", failed_starts=2)
-    await r.sim("ignition_faults", flame_losses=1)
+    await r.sim("ignition_faults", failed_starts=failed + 2)
+    await r.sim("ignition_faults", flame_losses=losses + 1)
     seen = await _judged(r, lambda a: a["value"] == COUNTER_LIMIT)
     r.check(
         seen is not None and seen["value"] == COUNTER_LIMIT and seen["level"] != "alarm",
@@ -816,8 +831,8 @@ async def Z7(r: Run):
     await r.ha.wait(GATEWAY_BACK_S)
     seen = await ignition(r)
     r.check(
-        await r.s(FAILED) == "3" and seen["value"] == COUNTER_LIMIT + 1,
-        f"the gateway's 0 after its reset, then 3 again, counts nothing: {seen}",
+        await r.s(FAILED) == str(failed + 3) and seen["value"] == COUNTER_LIMIT + 1,
+        f"the gateway's 0 after its reset, then {failed + 3} again, counts nothing: {seen}",
     )
     await r.sim("reset_ignition_counters")
     await r.ha.wait(60)

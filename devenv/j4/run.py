@@ -529,7 +529,15 @@ async def B7(r: Run):
             "climate", "set_temperature", entity_id=f"climate.{zone}", temperature=target
         )
     await r.switch(True)
-    await r.ha.wait(60)
+    # A whole cycle of VT: the one it was in as the rooms were cooled may still have its off part
+    # ahead, and the save would meet a boiler with nobody calling.
+    await r.ha.wait(TRACE)
+
+    async def heating() -> bool:
+        return await r.s("control_state") == "heating"
+
+    got = await r.ha.until(heating, 120, 5)
+    r.check(got is not None, f"control heats before the save: {await r.s('control_state')}")
     r.check(await r.override(), "override held before the save")
     heats = r.cmds(time.time() - 60, "ch")
     r.note(f"the heating bit sent in the last minute: {heats[-3:]}")

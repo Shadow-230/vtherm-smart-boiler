@@ -44,6 +44,13 @@ are GitHub pre-releases.
   versions it works with stay the same. The repair issue "Versatile Thermostat is too old for the
   plugin" now names VT 13.0.1.
 
+### Fixed
+
+- **Unstable ignition**: with the boiler's own counts of failed starts or lost flames picked, each
+  is now counted once, also after a count started again from 0 at the boiler. Before, a restart of
+  the gateway later that day could count the same ones twice, which could raise a false alarm, and
+  a count climbing past its old value could miss one.
+
 ### Diagnostics
 
 - **Control state**: new attributes `water_basis` (`calling`, `held` or `nobody`), `water_groups`,
