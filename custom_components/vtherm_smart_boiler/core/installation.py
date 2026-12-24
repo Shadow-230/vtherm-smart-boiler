@@ -171,6 +171,10 @@ class Circuit:
     # I28.1 (EN 1264-4 §4.2.2.5.1): the user confirmed the floor's own safety limiter is fitted —
     # a floor behind a mixing valve the plugin runs needs it, or control is blocked.
     floor_limiter: bool = False
+    # W32: how much warmer the boiler's water must be than the water after the circuit's mixer, K;
+    # ``None``: not given — its kind's first value holds — or its kind has none
+    # (``core.mixing.EXCESS_FIRST_K``, ``core.mixing.excess_of``).
+    water_excess: float | None = None
 
 
 @dataclass(frozen=True, slots=True)

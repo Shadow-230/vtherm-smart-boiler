@@ -6,8 +6,8 @@ one effective outdoor temperature (I28.2: the makers damp the outdoor temperatur
 building — ``core.curve.outdoor_time_constant``; every curve reads the same value) — and drives
 the valve: **A** writes that target to a controller that runs the valve itself; **B** runs the
 valve's position from the mixed water's sensor with an incremental proportional-integral loop. The
-boiler's water is the highest need among the circuits that claim it (``core.controller``): a mixed
-circuit's need is its target plus ``MIXING_MARGIN_K``.
+boiler's water is the highest need among the circuits that heat (``core.water``): a mixed circuit's
+need is its target plus its own excess (``MixingCircuit.excess``, W32).
 
 Every drive (I28.4): never above the circuit's maximum; the mixed water above that maximum by
 ``OVERHEAT_K`` for ``OVERHEAT_S`` closes the valve — A: the target to its lowest — until it is back
@@ -34,22 +34,23 @@ hot. Pure logic: the entities' readings come in as values, in °C.
 from __future__ import annotations
 
 import math
-from collections.abc import Collection
+from collections.abc import Mapping
 from dataclasses import dataclass, replace
 from enum import StrEnum
+from types import MappingProxyType
 
 from .curve import HeatingCurve
 from .guards import HELD_REFRESH_S
-from .installation import MixingDrive, MixingTarget
+from .installation import Circuit, CircuitControl, MixingDrive, MixingTarget
+from .water import EXCESS_BOUNDS_K, EXCESS_DEFAULT_K
 
-# The owner's answer 3 (2026-12-09), confirmed by the literature: while a mixed circuit claims the
-# boiler's water, that water is at least its target — not its maximum — plus this. A valve can
-# only mix the boiler's water down, and needs headroom above its target to hold it against the
-# circuit's return. 5 K is the makers' setting: Siemens RVS46 (line 830, "mixing valve boost"),
-# Brötje ISR (line 830), Buderus Logamatic 4321 and RC310, Kromschröder E8; others take 0–10 K.
-# The boiler's water is then the highest request of the circuits (Siemens LMS14 §6.12.5, "a
-# maximum selection is made"; E8; Wolf MM; Viessmann).
-MIXING_MARGIN_K = 5.0
+# W32 (the owner, 2026-12-24): the kinds of circuit with a mixer whose settings ask how much
+# warmer than its own water the boiler's must be, each with its first value, K — the one that holds
+# where none, or a wrong one, is stored. The one list: a kind added here has the field.
+EXCESS_FIRST_K: Mapping[CircuitControl, float] = MappingProxyType(
+    {CircuitControl.MIXING_VALVE: EXCESS_DEFAULT_K}
+)
+
 # The floor's protection (the plan, confirmed by the literature): the mixed water this far above
 # the circuit's maximum for this long closes the valve and raises the alarm; it opens again once
 # the water is back at or below the maximum. 2 K keeps a sensor's resolution and a valve's small
@@ -118,11 +119,21 @@ class SafetyCause(StrEnum):
     SENSOR_LOST = "sensor_lost"
 
 
+def excess_of(circuit: Circuit) -> float | None:
+    """W32: a circuit's excess in force, K — the user's, else its kind's first value; ``None`` for
+    a kind without one."""
+    first = EXCESS_FIRST_K.get(circuit.control)
+    return first if first is None or circuit.water_excess is None else circuit.water_excess
+
+
 @dataclass(frozen=True, slots=True)
 class MixingCircuit:
     """A mixing circuit the plugin runs, as control reads it. ``zones``: its rooms (``every_room``:
     the only circuit, every room is its). Its curve reads the house's effective outdoor
-    temperature, as every curve does (I28.2)."""
+    temperature, as every curve does (I28.2). ``excess``: how much warmer than its target — not its
+    maximum — the boiler's water must be while the circuit heats, K (W32, the user's field): a
+    valve only mixes the boiler's water down, and needs it warmer to hold its target against the
+    circuit's return. 5 K at first, as Siemens RVS46 and Buderus RC310 have it."""
 
     circuit_id: str
     maximum: float
@@ -132,6 +143,7 @@ class MixingCircuit:
     drive: MixingDrive = MixingDrive.TARGET
     zones: frozenset[str] = frozenset()
     every_room: bool = False
+    excess: float = EXCESS_DEFAULT_K
 
     def __post_init__(self) -> None:
         if not math.isfinite(self.maximum):
@@ -142,13 +154,9 @@ class MixingCircuit:
             raise ValueError("a fixed target must be a number")
         if self.target_mode is MixingTarget.CURVE and self.curve is None:
             raise ValueError("a curve target needs its curve")
-
-    def calls(self, wanting: Collection[str]) -> bool:
-        """One of its rooms calls (VT's decision per room). A room it feeds by some devices only
-        calls through it too: ``vtherm_api`` does not tell which devices VT has on (I12.7)."""
-        if self.every_room:
-            return bool(wanting)
-        return any(zone in wanting for zone in self.zones)
+        excess = _finite(self.excess)
+        if excess is None or not EXCESS_BOUNDS_K[0] <= excess <= EXCESS_BOUNDS_K[1]:
+            raise ValueError("the excess must be a number within its bounds")
 
     def target(self, outdoor: float | None) -> float:
         """Its water now, never above its maximum: the fixed temperature, or its curve at
@@ -162,11 +170,6 @@ class MixingCircuit:
             at = self.curve.design_outdoor if outdoor is None else outdoor
             value = self.curve.flow(at)
         return min(value, self.maximum)
-
-
-def boiler_need(target: float) -> float:
-    """The boiler's water a mixed circuit needs while it claims it: its target plus the margin."""
-    return target + MIXING_MARGIN_K
 
 
 # --- safety ------------------------------------------------------------------------------------
@@ -509,11 +512,11 @@ def drive_valve(
     now: float,
 ) -> tuple[ValveDrive, float | None]:
     """What B writes now (a position, %), and its drive after. Closed — at once — while the
-    safety holds (``closed``), its reading lost, or once the circuit's claim on the boiler's water
-    has expired (``claims`` false: no room of it has called for the claim's hold,
-    ``core.controller.claim_hold_s``) — not at each off part of a TPI cycle, so the valve keeps
-    regulating while the claim holds; makers close the valve while the circuit has no demand
-    (Vaillant, Wolf, Kromschröder). Else, every ``VALVE_INTERVAL_S``, the incremental loop on the
+    safety holds (``closed``), its reading lost, or once the circuit no longer counts as heating
+    (``claims`` false: no room of it has called for the hold after a call, ``core.water.hold_s``)
+    — not at each off part of a TPI cycle, so the valve keeps regulating while the hold runs;
+    makers close the valve while the circuit has no demand (Vaillant, Wolf, Kromschröder). Else,
+    every ``VALVE_INTERVAL_S``, the incremental loop on the
     mixed water: a move of ``VALVE_KP`` times the error's change plus ``VALVE_KP`` /
     ``VALVE_TI_S`` times the error times the time — the error the target (never above
     ``maximum``) less the mixed water, nothing within ``VALVE_DEADBAND_K`` —, opening by
