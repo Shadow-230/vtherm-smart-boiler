@@ -87,7 +87,7 @@
             },
             "errors": {},
             "error_texts": {},
-            "token": "4367d120454acb07"
+            "token": "26321c4596c861c3"
           }
         ]
       },
@@ -202,7 +202,7 @@
             },
             "errors": {},
             "error_texts": {},
-            "token": "5ea21abe2278c14f"
+            "token": "fa294ea7ccbbab37"
           }
         ]
       },
@@ -312,7 +312,7 @@
             },
             "errors": {},
             "error_texts": {},
-            "token": "f8eb7a453c9027e0"
+            "token": "3d6703e1df2b4e90"
           }
         ]
       },
@@ -521,7 +521,7 @@
             },
             "errors": {},
             "error_texts": {},
-            "token": "8f9fa1b49bc72501"
+            "token": "7d4bc63db5733321"
           }
         ]
       },
@@ -665,7 +665,7 @@
             },
             "errors": {},
             "error_texts": {},
-            "token": "da3d3cc51592a9ab"
+            "token": "e7e3aa40f85b39ad"
           }
         ]
       },
@@ -816,7 +816,7 @@
             },
             "errors": {},
             "error_texts": {},
-            "token": "937789cc037169f7"
+            "token": "82e3c8fac968f1bc"
           }
         ]
       },
@@ -851,7 +851,7 @@
             "values": {},
             "errors": {},
             "error_texts": {},
-            "token": "707c808d849122bc"
+            "token": "63d04c0a83b48a96"
           }
         ]
       },
@@ -909,7 +909,7 @@
                 "required": true,
                 "default": "unmixed_shared",
                 "label": "Circuit type",
-                "helper": "How its water is made: straight from the boiler, mixed by the boiler, by other automation, by a fixed mixing valve, or by a mixing valve the plugin runs. Control allows at most one straight circuit and none mixed by the boiler."
+                "helper": "Where its water is mixed, if at all. A floor loop with an RTL (return) valve has no mixing valve: choose straight from the boiler. Several circuits may be straight; one the boiler mixes itself is set only over ESPHome or EMS-ESP."
               },
               {
                 "selector": {
@@ -933,7 +933,28 @@
                 "required": false,
                 "optional": true,
                 "label": "Underfloor loops without their own mixer",
-                "helper": "Does it feed floor loops with no mixer of their own? Until you answer, control stays off: too hot water can damage a floor. “Yes” needs the floor's highest water temperature."
+                "helper": "Does it feed floor loops with no mixer of their own (the boiler's is not one)? Until answered, control stays off: too hot water can damage a floor. “Yes” needs the floor's highest water and, if not straight from the boiler, its own water."
+              },
+              {
+                "selector": {
+                  "select": {
+                    "options": [
+                      "main_curve",
+                      "own_curve",
+                      "fixed"
+                    ],
+                    "translation_key": "water_choice",
+                    "mode": "dropdown",
+                    "multiple": false,
+                    "custom_value": false,
+                    "sort": false
+                  }
+                },
+                "name": "water_choice",
+                "required": false,
+                "optional": true,
+                "label": "This circuit's water",
+                "helper": "The main curve, a curve of its own (set on the Smart Boiler page) or a fixed temperature. The warmest water any heating circuit needs wins. Too cool: rooms stay cold. With two straight circuits, control waits for an answer."
               },
               {
                 "selector": {
@@ -949,7 +970,7 @@
                 "required": false,
                 "optional": true,
                 "label": "Highest water temperature",
-                "helper": "70 °C if empty; too low: rooms stay cold. A floor: at most 55 °C on cement or calcium-sulphate screed, 45 °C on mastic asphalt (EN 1264-4). After a hand-back the boiler's own maximum is the only one."
+                "helper": "With no mixer it caps the boiler's water for the whole house; too low: rooms stay cold. Floor: 55 °C, 45 °C in mastic asphalt, more past a heat exchanger, with a limiter. Handed back, the boiler's own maximum is the only one."
               },
               {
                 "selector": {
@@ -1106,7 +1127,7 @@
             },
             "errors": {},
             "error_texts": {},
-            "token": "f8e665e7cb177a93"
+            "token": "e29c445fc5697dc6"
           }
         ]
       },
@@ -1149,7 +1170,7 @@
             },
             "errors": {},
             "error_texts": {},
-            "token": "963c7f1f8902d26c"
+            "token": "10813b4f8e4ee538"
           }
         ]
       },
@@ -1247,7 +1268,7 @@
             },
             "errors": {},
             "error_texts": {},
-            "token": "af289101925feb16"
+            "token": "499a7d03e3b75c96"
           }
         ]
       },
@@ -1284,7 +1305,7 @@
             },
             "errors": {},
             "error_texts": {},
-            "token": "212c6ac617c16e55"
+            "token": "c17bcd862cc4d924"
           }
         ]
       },
@@ -1367,7 +1388,7 @@
             },
             "errors": {},
             "error_texts": {},
-            "token": "515b2cce3c86f043"
+            "token": "e9d7356be84172c6"
           }
         ]
       },
@@ -1408,7 +1429,7 @@
             },
             "errors": {},
             "error_texts": {},
-            "token": "648329709c037d85"
+            "token": "f0930d41860655e4"
           }
         ]
       }
@@ -1427,6 +1448,9 @@
       "unmixed_underfloor.options.yes": "Yes",
       "unmixed_underfloor.options.no": "No",
       "unmixed_underfloor.options.dont_know": "I don't know",
+      "water_choice.options.main_curve": "The main curve",
+      "water_choice.options.own_curve": "A curve of its own",
+      "water_choice.options.fixed": "A fixed temperature",
       "write_path.options.none": "No control",
       "write_path.options.entity": "Writable entity",
       "write_path.options.opentherm_gw": "OpenTherm Gateway (OpenTherm Gateway integration)",

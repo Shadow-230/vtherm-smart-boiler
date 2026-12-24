@@ -1,4 +1,4 @@
-"""The browser tests' answers of the ``zone`` command for a house with water of its own (W32 step 11,
+"""The browser tests' answers of the ``zone`` command for a house with water of its own (W32,
 ``research`` contract "Step 11", E): the VTherm Dashboard's harness (``frontend/e2e/harness/
 dashboard-host.js``) answers the thermostat widget's ``zone`` command from the fixtures of
 ``frontend/e2e/fixtures/`` named ``zone-waters_<case>-<thermostat>.json`` where a browser test runs

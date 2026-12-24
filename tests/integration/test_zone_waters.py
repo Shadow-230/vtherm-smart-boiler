@@ -37,7 +37,8 @@ from .test_control import (  # the rig fixture comes with them
 from .test_llm import answer, expose, exposure
 from .test_own_water import house as own_house
 from .test_own_water import run_house as run_own
-from .test_water_source import hold, run_house as run_mixing
+from .test_water_source import hold
+from .test_water_source import run_house as run_mixing
 from .test_websocket import connect
 from .test_zone_command import ask, vt_entry
 
@@ -232,7 +233,7 @@ async def test_a_room_on_no_circuit_is_one_of_the_main_curves(
     assert told_source(view) == source_of(rig)
 
 
-# --- where there is nothing to tell -----------------------------------------------------------------
+# --- where there is nothing to tell ---
 
 
 async def test_a_house_with_the_main_curve_alone_gets_neither_key(
@@ -370,7 +371,7 @@ async def test_control_switched_off_tells_the_rooms_water_but_no_source(
     assert view.get("room_waters", [water("floor", "fixed")]) == [water("floor", "fixed")]
 
 
-# --- a room VT gives nothing for ----------------------------------------------------------------------
+# --- a room VT gives nothing for ---
 
 
 async def test_a_room_vt_gives_nothing_for_is_named_as_such_and_calls_for_nothing(
@@ -397,7 +398,7 @@ async def test_a_room_vt_gives_nothing_for_is_named_as_such_and_calls_for_nothin
     assert calls["water_source"]["water_rooms"] == [bath]
 
 
-# --- the assistants' rooms tool ---------------------------------------------------------------------
+# --- the assistants' rooms tool ---
 
 
 async def exposed(rig: Rig, *names: str) -> None:
