@@ -550,7 +550,7 @@ Read for step I28 ([plan](../development/plans/plan-i28-mixing-control.md)), the
   its mixer closed. The margin's range; the valve closed while the circuit asks nothing.
 - ASHRAE (2021). *Addendum y to ASHRAE Guideline 36-2018*, above. §5.21.2.2–5.21.2.3, p. 6: the
   plant enabled after 15 min off, disabled after 15 min on and 3 min at or below the ignored
-  requests. An off-delay before a claim is dropped: the 30-minute claim, the plugin's own value.
+  requests. An off-delay before a claim is dropped: the hold of 15 minutes or one VT cycle, the plugin's own value.
 
 **One outdoor temperature for the house**
 

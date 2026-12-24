@@ -38,7 +38,7 @@ changes what is written to a boiler.
 | 0.4 | W8 | The zones' pulses known ahead: counted in 0.4, acting only later, as W2 | in `plan-0.3.md` |
 | 0.4 | — | Before 0.4, beside 0.3: the simulator learns VT's power criterion, a bypass and a floor zone on a long cycle | in `plan-0.3.md` |
 | 0.4 | — | The power-limit issue's "Ignore" held across burns, not within one burn only (from `plan-i24-repair-issues.md`); proposed | in `plan-0.3.md` |
-| Later | CH2 | A second circuit through the boiler: OpenTherm CH2, EMS-ESP HC2–HC4, two circuits fed straight from the boiler | in `plan-0.3.md` |
+| Later | CH2 | What W32 leaves of a second circuit through the boiler: OpenTherm CH2 on the gateway (its firmware sends 8 °C), the boiler's own module or a picked entity, DIYLess, and more than one such circuit | in `plan-0.3.md` and `plan-w32-water-by-callers.md` |
 | Later | W14 | The rest of a circuit behind a mixing valve: a three-point actuator on two switches, the circuit's pump (its main part went out as I28) | in `plan-0.3.md` |
 | Later | W9 | Valves kept open through the boiler pump's overrun; opt-in; after 0.4 | in `plan-0.3.md` |
 | Later | W11 | What replaces the comfort correction, if anything; after its analysis | in `plan-0.3.md` |
@@ -166,7 +166,8 @@ weather, forecast snapshots, circuits, zones). The same code is fed by:
 Assessment, monitor and control are one code base, not three projects. The circuit model
 (boiler → circuits → zones) is part of the core from 0.1; in 0.2 one curve serves the one written
 circuit, a circuit behind a mixing valve the plugin runs has its own target from I28, and
-per-circuit curves through the boiler come with CH2 (`docs/en/specification/scope.md` §5).
+W32 gives circuits fed straight, and one circuit the boiler mixes (ESPHome, EMS-ESP), water of
+their own; what W32 refuses stays in CH2 (`docs/en/specification/scope.md` §5).
 
 ## Tracks
 

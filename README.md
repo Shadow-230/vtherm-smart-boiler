@@ -224,7 +224,7 @@ testers' next.
 | 0.2.8 Faults put right (released) | an outdoor sensor found stuck or too warm stays out of the heating curve, the boiler's water held at a mixing circuit's maximum, a notice where a mixing valve could not be handed back, "Boiler now" once the rooms stop calling, the burner's modulation in the VTherm Dashboard; tested on Versatile Thermostat 13 and SmartPI 1.2 |
 | 0.3 The boiler's own data | every signal the boiler gives shown and judged; reads and shows only |
 | 0.4 Where the starts come from | every start and burner minute of a day with its cause, and what anti-cycling would have saved, counted; observes only |
-| Later, in an order set when planned | any circuit layout (a second circuit through the boiler, more mixing valves and pumps), the water temperature, the thermostat-like mode, the boiler known better, suggestions and learning on the water side, then anticipation for slow emitters from recorded forecasts; the Marketplace's default list, more devices |
+| Later, in an order set when planned | the rest of the circuit layouts (a second circuit through the boiler on other connections, a three-point mixing actuator and the circuit's pump), the water temperature, the thermostat-like mode, the boiler known better, suggestions and learning on the water side, then anticipation for slow emitters from recorded forecasts; the Marketplace's default list, more devices |
 
 Targets are aims, not commitments; each release collects data for the next. What is
 done, in work and to do, item by item: the [development plan][plan].

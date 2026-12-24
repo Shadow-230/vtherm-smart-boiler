@@ -568,8 +568,8 @@ tekście samego źródła.
   mieszacz zamknięty. Zakres zapasu; zawór zamknięty, gdy obieg o nic nie prosi.
 - ASHRAE (2021). *Addendum y to ASHRAE Guideline 36-2018*, wyżej. §5.21.2.2–5.21.2.3, s. 6:
   instalacja włączana po 15 min wyłączenia, wyłączana po 15 min pracy i 3 min przy pomijanej liczbie
-  żądań lub poniżej. Opóźnienie przed porzuceniem roszczenia: roszczenie przez 30 minut, własna
-  wartość wtyczki.
+  żądań lub poniżej. Opóźnienie przed porzuceniem roszczenia: podtrzymanie przez 15 minut albo jeden
+  cykl VT, własna wartość wtyczki.
 
 **Jedna temperatura zewnętrzna dla domu**
 

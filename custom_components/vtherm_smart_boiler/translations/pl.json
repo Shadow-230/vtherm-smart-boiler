@@ -4254,7 +4254,7 @@
     },
     "second_circuit_lost_module": {
       "title": "Obieg mieszany przez kocioł nie jest grzany",
-      "description": "Wtyczka nie ustawia już wody obiegu {circuit}. Powód: {reason}. Nic nie przejmuje tego obiegu: jego moduł mieszacza zgłasza najniższą temperaturę wody i włączoną pompę, i tak zostaje, więc jego podłoga albo grzejniki nie są grzane. Pozostałe obiegi działają dalej.\n\nSprawdź moduł mieszacza i jego encje. Aby spróbować ponownie, wyłącz i włącz sterowanie albo zmień i zapisz ustawienia."
+      "description": "Wtyczka nie ustawia już wody obiegu {circuit}. Powód: {reason}. Nic nie przejmuje tego obiegu: jego moduł mieszacza zgłasza najniższą temperaturę wody i włączoną pompę, i na tym zostaje, więc jego podłoga albo grzejniki nie są grzane. Pozostałe obiegi działają dalej.\n\nSprawdź moduł mieszacza i jego encje. Aby spróbować ponownie, wyłącz i włącz sterowanie albo zmień i zapisz ustawienia."
     },
     "second_circuit_lost_module_unconfirmed": {
       "title": "Obieg mieszany przez kocioł nie jest grzany",
@@ -4262,7 +4262,7 @@
     },
     "second_circuit_lost_module_zero": {
       "title": "Obieg mieszany przez kocioł nie jest grzany",
-      "description": "Wtyczka nie ustawia już wody obiegu {circuit}. Powód: {reason}. Nic nie przejmuje tego obiegu: jego moduł mieszacza zgłasza najniższą temperaturę wody i włączoną pompę, i tak zostaje, więc jego podłoga albo grzejniki nie są grzane. Pozostałe obiegi działają dalej.\n\nModuł zgłaszał 0 zamiast swojej wody. Jeśli przy wyłączonej pompie nie pokazuje on wody, w ustawieniach obiegu na pytanie, czy polecenie pompy niesie zadaną temperaturę, odpowiedz „Nie”; po zapisaniu wtyczka spróbuje ponownie. W innym razie sprawdź moduł mieszacza i jego encje, a potem wyłącz i włącz sterowanie."
+      "description": "Wtyczka nie ustawia już wody obiegu {circuit}. Powód: {reason}. Nic nie przejmuje tego obiegu: jego moduł mieszacza zgłasza najniższą temperaturę wody i włączoną pompę, i na tym zostaje, więc jego podłoga albo grzejniki nie są grzane. Pozostałe obiegi działają dalej.\n\nModuł zgłaszał 0 zamiast swojej wody. Jeśli przy wyłączonej pompie nie pokazuje on wody, w ustawieniach obiegu na pytanie, czy polecenie pompy niesie zadaną temperaturę, odpowiedz „Nie”; po zapisaniu wtyczka spróbuje ponownie. W innym razie sprawdź moduł mieszacza i jego encje, a potem wyłącz i włącz sterowanie."
     },
     "second_circuit_lost_module_zero_unconfirmed": {
       "title": "Obieg mieszany przez kocioł nie jest grzany",

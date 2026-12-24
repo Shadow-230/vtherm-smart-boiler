@@ -2071,12 +2071,11 @@ Starts per hour count the hours with heating.
 - From I6 (`docs/en/development/plans/plan-i6-connection-setup.md`, "Open after I6"): the connection
   table's values (K4); merging the three highest-water-temperature fields — the boiler's, the
   circuit's, control's — which the curve names meanwhile (K4; the circuit's and control's merged in
-  I8, decision F2); pellet and biomass as heat sources; controlling two circuits at once (later,
-  with any circuit layout, the owner's second priority after 0.4 —
-  `docs/en/development/plans/plan-0.3.md`; the stored answers leave room for a second control
-  configuration — circuits behind a fixed valve or run by other automation beside the straight one
-  are controlled since I8.8, and circuits behind a mixing valve the plugin runs, each with its own
-  target, since I28); the room-temperature mode itself (later); a hint that a boiler often reporting
+  I8, decision F2); pellet and biomass as heat sources; controlling several circuits at once (built
+  by W32 for any number of circuits fed straight and one circuit the boiler mixes, over ESPHome and
+  EMS-ESP; circuits behind a fixed valve or run by other automation are controlled since I8.8,
+  and circuits behind a mixing valve the plugin runs, each with its own target, since I28; what
+  W32 refuses stays with the board's item CH2); the room-temperature mode itself (later); a hint that a boiler often reporting
   heating and hot water together may have no hot-water priority.
 - The first published version and the repository's content (decision 16): the version after
   the independent check of 0.2.2 and at K4 — provisionally pre-release 0.2.2b1, then 0.2.2; the

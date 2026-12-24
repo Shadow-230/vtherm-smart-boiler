@@ -2180,11 +2180,11 @@ było ogrzewanie.
 - Z I6 (`docs/en/development/plans/plan-i6-connection-setup.md`, „Open after I6”): wartości tabeli
   połączeń (K4); scalenie trzech pól najwyższej temperatury wody — kotła, obiegu i sterowania —
   które krzywa na razie podaje osobno (K4; pola obiegu i sterowania scalone w I8, decyzja F2); pelet
-  i biomasa jako źródła ciepła; sterowanie dwoma obiegami naraz (później, z dowolnym układem
-  obiegów, drugi priorytet właściciela po 0.4 — `docs/en/development/plans/plan-0.3.md`; zapisane
-  odpowiedzi zostawiają miejsce na drugą konfigurację sterowania — obiegi za stałym zaworem albo
-  sterowane przez inną automatykę obok obiegu zasilanego prosto z kotła są sterowane od I8.8, a
-  obiegi za zaworem mieszającym prowadzonym przez wtyczkę, każdy z własną wodą, od I28); sam tryb
+  i biomasa jako źródła ciepła; sterowanie kilkoma obiegami naraz (zbudowane
+  w W32 dla dowolnej liczby obiegów zasilanych prosto z kotła i jednego obiegu mieszanego przez
+  kocioł, przez ESPHome i EMS-ESP; obiegi za stałym zaworem albo sterowane przez inną automatykę
+  są sterowane od I8.8, a obiegi za zaworem mieszającym prowadzonym przez wtyczkę, każdy z własną
+  wodą, od I28; czego W32 odmawia, zostaje przy pozycji CH2 tablicy); sam tryb
   temperatury pokojowej (później); wskazówka, że kocioł często zgłaszający jednocześnie grzanie i
   c.w.u. może nie mieć priorytetu c.w.u.
 - Pierwsza opublikowana wersja i zawartość repozytorium (decyzja 16): wersja po niezależnym

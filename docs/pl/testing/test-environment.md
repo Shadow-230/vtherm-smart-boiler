@@ -708,7 +708,7 @@ takiego obiegu się nie uruchamia i mówi dlaczego. Każdy ocenia encje symulato
 wtyczki: wodę i powody w stanie sterowania, temperaturę docelową obiegu, jego stan i
 bezpieczeństwo, alarmy, dziennik i zapisy do encji napędu. Sterowanie włącza się dopiero wtedy,
 gdy nie wzywa żaden pokój spoza scenariusza: pokój, który wzywa w pierwszym kroku, zajmuje wodę
-dla grzejników na 30 minut. Czeka też, aż VT prowadzi każdy wzywający pokój pełną mocą od początku
+dla grzejników na 15 minut. Czeka też, aż VT prowadzi każdy wzywający pokój pełną mocą od początku
 cyklu — `on_percent` VT co najmniej 0,99 i zawór pokoju włączony 70 s bez przerwy, w ciągu 20 minut
 (L52, J4 na `qas` bdc1a78): VT stosuje nową moc pokoju dopiero od następnego cyklu, a trwający cykl
 zachowuje swoją krótką część „wł.”, po której pomocnik VT się wyłącza, a sterowanie puszcza kocioł.
@@ -724,8 +724,8 @@ a kocioł musi grzać w 80 % z nich; z nich liczą się tylko odczyty, gdy pali 
 - MV2: wzywa tylko salon. Woda z kotła to cel podłogi plus 5 K, z powodem `mixing_only`, niżej niż
   krzywa grzejników, i taka jest ostatnio zapisana nastawa. Woda zmieszana dochodzi do celu.
 - MV3: zajęcie wody. Ze stanu MV2 sypialnia wzywa przez kilka minut: woda rośnie do krzywej
-  grzejników. Potem sypialnia przestaje wzywać: przez 20 minut woda zostaje na krzywej, nigdy z
-  `mixing_only`. Wraca do potrzeby podłogi nie wcześniej niż 30 minut po ostatnim wezwaniu
+  grzejników. Potem sypialnia przestaje wzywać: przez 10 minut woda zostaje na krzywej, nigdy z
+  `mixing_only`. Wraca do potrzeby podłogi nie wcześniej niż 15 minut (czas podtrzymania) po ostatnim wezwaniu
   sypialni.
 - MV4: za gorąca woda zmieszana. Na zewnątrz −15 °C, wzywają wszystkie pokoje, woda z kotła ma
   około 55 °C. Czas do zamknięcia liczy się od początku ostatniego nieprzerwanego odcinka powyżej

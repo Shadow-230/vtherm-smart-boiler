@@ -49,6 +49,7 @@ are GitHub pre-releases.
   "Say which water the heating circuits get", "Versatile Thermostat gives nothing of some rooms",
   "The boiler has a lowest water temperature of its own", "The boiler does not take the plugin's
   water temperature: control stepped aside", "The circuit mixed by the boiler is given back",
+  "The circuit mixed by the boiler cannot be set now" (its reason in the alarm: `out_of_reach`),
   "The circuit mixed by the boiler is not heated" and "The circuit mixed by the boiler could not
   be handed back yet".
 
