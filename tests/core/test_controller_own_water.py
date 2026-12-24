@@ -689,6 +689,28 @@ def test_the_groups_are_the_main_curve_s_then_each_circuit_with_water_of_its_own
     assert (fan.group_id, fan.mixer, fan.excess) == ("fan", Mixer.MOTOR, 5.0)
 
 
+def test_floor_rooms_left_on_the_main_curve_beside_the_only_own_water_are_its_group() -> None:
+    """A house whose only circuit has water of its own — every room its — has no main curve's
+    group, but for the floor rooms the user left on the main curve: those alone are it."""
+    only = straight_floor(group_id="only", zones=frozenset({"living"}), rest=True)
+    plain = config(only, elsewhere_zones=frozenset())
+    assert [g.group_id for g in water_groups(plain)] == ["only"]
+    left = config(only, elsewhere_zones=frozenset({"bath"}), curve_zones=frozenset({"bath"}))
+    main, own = water_groups(left)
+    assert (main.group_id, main.zones, main.rest, main.choice) == (
+        MAIN_GROUP,
+        frozenset({"bath"}),
+        False,
+        WaterChoice.MAIN,
+    )
+    assert own.group_id == "only"
+    _state, [floor_calls] = run([step(0.0, calls={"bath"})], left)
+    assert setpoint(floor_calls) == pytest.approx(MAIN_AT_5)  # the curve's, not the circuit's own
+    assert floor_calls.water_source == WaterSource(WaterBasis.CALLING, (MAIN_GROUP,), ("bath",))
+    _state, [others_call] = run([step(0.0, calls={"living"})], left)
+    assert setpoint(others_call) == FLOOR_WATER
+
+
 def test_a_circuit_named_main_is_never_taken_for_the_main_curve_s_group() -> None:
     from custom_components.vtherm_smart_boiler.core.controller import circuit_group
 

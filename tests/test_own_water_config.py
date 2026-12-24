@@ -428,8 +428,50 @@ def test_a_floor_of_other_automation_not_yet_asked_is_not_blocked() -> None:
 
 
 def test_a_radiator_circuit_of_other_automation_may_take_the_main_curve() -> None:
-    fan = other(has_mixer=False, water_choice=MAIN, max_flow=45.0)
+    """Without a mixer it says whether it feeds underfloor loops, a floor it has no room for in
+    VT too (the owner, 2026-12-24): the answer "no" lets it take the main curve."""
+    fan = other(has_mixer=False, water_choice=MAIN, max_flow=45.0, unmixed_underfloor=False)
     assert circuit_blockers(with_fan(fan)) == {}
+
+
+def test_without_the_floors_answer_other_automation_without_a_mixer_blocks_control() -> None:
+    """Mixer "no" and water answered, but whether it feeds underfloor loops not: the more
+    cautious reading is control waits (underfloor_not_answered), whatever its highest water."""
+    fan = other(has_mixer=False, water_choice=MAIN, max_flow=45.0)
+    assert circuit_blockers(with_fan(fan)) == {"underfloor_not_answered": ("fan",)}
+    assert "underfloor_not_answered" in blockers_of(with_fan(fan))
+    for water in (
+        {"water_choice": FIXED, "water_temperature": 40.0},
+        {"water_choice": OWN, "water_slope": 1.0},
+    ):
+        asked = other(has_mixer=False, max_flow=45.0, **water)
+        assert circuit_blockers(with_fan(asked)) == {"underfloor_not_answered": ("fan",)}
+
+
+def test_a_floor_said_by_the_user_needs_water_of_its_own_and_its_highest_water() -> None:
+    """The floor may have no room in VT: "yes" makes it a floor — water of its own, not the
+    radiators' main curve, and its highest water."""
+    yes = {"has_mixer": False, "unmixed_underfloor": True}
+    main = other(**yes, water_choice=MAIN, max_flow=40.0)
+    assert circuit_blockers(with_fan(main)) == {CIRCUIT_WATER_INCOMPLETE: ("fan",)}
+    uncapped = other(**yes, water_choice=OWN, water_slope=0.5)
+    assert circuit_blockers(with_fan(uncapped)) == {"underfloor_without_max_flow": ("fan",)}
+    whole = other(**yes, water_choice=OWN, water_slope=0.5, max_flow=40.0)
+    assert circuit_blockers(with_fan(whole)) == {}
+    fixed = other(**yes, water_choice=FIXED, water_temperature=33.0, max_flow=40.0)
+    assert circuit_blockers(with_fan(fixed)) == {}
+
+
+def test_the_floors_answer_is_asked_of_no_circuit_with_a_mixer_or_a_half_answer() -> None:
+    """Only once the mixer's "no" and the water are answered: a mixer takes its own water and
+    asks no floor, and a mixer answered alone works wholly as before (nothing is blocked)."""
+    for fan in (
+        other(has_mixer=True, water_choice=MAIN, max_flow=45.0),
+        other(has_mixer=False, max_flow=45.0),  # the water missing: as before
+        other(has_mixer=None),
+        other(needed=45.0),
+    ):
+        assert circuit_blockers(with_fan(fan)) == {}, fan
 
 
 # --- layout 1: the floor rooms on a circuit they share ------------------------------------------
@@ -1190,3 +1232,126 @@ def test_the_relay_path_sets_no_water_and_makes_no_groups() -> None:
     control = parse_control(relay, on_off, None)
     assert control.loop.control.own_water == ()
     assert control.loop.control.mixing == ()
+
+
+# --- W32, the owner's decisions of 2026-12-24 (fixes after the critic) --------------------------
+
+
+def test_floor_rooms_left_on_the_main_curve_beside_a_circuit_with_water_of_its_own_get_it() -> None:
+    """The circuit has water of its own, its floor rooms the user left on the main curve: those
+    rooms are the main curve's group, the others the circuit's."""
+    left = shared(water_choice=FIXED, water_temperature=33.0, floor_choice=MAIN)
+    config, [floor_alone] = decisions_of(left, living_floor_steps({"climate.bath"}))
+    assert sp(floor_alone) == pytest.approx(config.curve.flow(5.0))  # not the circuit's 33 °C
+    assert floor_alone.water_source is not None
+    assert floor_alone.water_source.groups == (MAIN_GROUP,)
+    assert floor_alone.water_source.rooms == ("climate.bath",)
+    _config, [others] = decisions_of(left, living_floor_steps({"climate.living"}))
+    assert sp(others) == 33.0  # the circuit's own water, for the rooms that are not the floor
+    assert others.water_source is not None
+    assert others.water_source.groups == ("circuit:main",)
+    assert blockers_of(left) == []
+    # Chosen the other way: the floor rooms take water of their own.
+    both_own = shared(
+        water_choice=FIXED, water_temperature=33.0, floor_choice=FIXED, floor_temperature=31.0
+    )
+    _config, [floor_own] = decisions_of(both_own, living_floor_steps({"climate.bath"}))
+    assert sp(floor_own) == 31.0
+
+
+def test_floor_rooms_left_on_the_main_curve_are_served_by_it_in_the_curve_s_rooms() -> None:
+    left = shared(water_choice=FIXED, water_temperature=33.0, floor_choice=MAIN)
+    control = control_of(left).loop.control
+    assert control.elsewhere_zones == frozenset({"climate.bath"})
+    plain = shared(water_choice=FIXED, water_temperature=33.0)  # no choice for the floor rooms
+    assert control_of(plain).loop.control.elsewhere_zones == frozenset()
+
+
+@pytest.mark.parametrize(
+    ("raw", "ok"),
+    [(20.0, True), (70.0, True), (90.0, True), (19.5, False), (90.5, False), (150.0, False)],
+)
+def test_a_fixed_water_of_other_automation_goes_to_90_degrees_as_its_need_did(
+    raw: float, ok: bool
+) -> None:
+    item = {
+        "control": "separate",
+        "has_mixer": "yes",
+        "water_choice": "fixed",
+        "water_temperature": raw,
+    }
+    if ok:
+        assert stored(item).water_temperature == raw
+    else:
+        with pytest.raises(ConfigError, match="invalid_circuit"):
+            stored(item)
+
+
+@pytest.mark.parametrize("control", ["unmixed_shared", "passive_fixed"])
+@pytest.mark.parametrize(
+    ("raw", "ok"), [(20.0, True), (70.0, True), (19.5, False), (70.5, False), (90.0, False)]
+)
+def test_a_fixed_water_of_any_other_kind_stays_between_20_and_70_degrees(
+    control: str, raw: float, ok: bool
+) -> None:
+    item = {"control": control, "water_choice": "fixed", "water_temperature": raw}
+    if control == "passive_fixed":
+        item["fixed_temperature"] = 40
+    if ok:
+        assert stored(item).water_temperature == raw
+    else:
+        with pytest.raises(ConfigError, match="invalid_circuit"):
+            stored(item)
+
+
+@pytest.mark.parametrize("raw", [math.nan, math.inf, -math.inf])
+@pytest.mark.parametrize("control", ["separate", "unmixed_shared"])
+def test_no_stored_fixed_water_that_is_not_finite_is_read(control: str, raw: float) -> None:
+    item = {
+        "control": control,
+        "has_mixer": "yes",
+        "water_choice": "fixed",
+        "water_temperature": raw,
+    }
+    with pytest.raises(ConfigError, match="invalid_circuit"):
+        stored(item)
+
+
+def test_the_need_beyond_a_fixed_water_of_other_kinds_is_no_fixed_water_for_them() -> None:
+    """A fixed water of 75 °C is possible for other automation, never for a straight circuit: the
+    same number kept after the kind changed is refused for the kind that cannot have it."""
+    other_kind = {"control": "separate", "has_mixer": "yes", "water_choice": "fixed"}
+    assert stored(other_kind | {"water_temperature": 75.0}).water_temperature == 75.0
+    with pytest.raises(ConfigError, match="invalid_circuit"):
+        stored({**other_kind, "control": "unmixed_shared", "water_temperature": 75.0})
+
+
+def test_without_a_floor_only_an_entered_highest_water_caps_the_boiler_never_the_default() -> None:
+    """The default (70 °C) from a circuit that never entered one would cap the whole house, whose
+    other circuits' highest water may be above it: left out, as before the questions."""
+    radiators = straight("main", unmixed_underfloor=False, max_flow=80.0)
+    no_floor = other(has_mixer=False, water_choice=MAIN, unmixed_underfloor=False)
+    control = control_of(house(radiators, no_floor, zones=FAN_ZONES)).loop.control
+    assert control.circuit_max == 80.0
+    entered = replace(no_floor, max_flow=60.0)
+    assert control_of(house(radiators, entered, zones=FAN_ZONES)).loop.control.circuit_max == 60.0
+    # A floor (said yes) with no highest water entered is refused and takes the default meanwhile.
+    floor = replace(no_floor, unmixed_underfloor=True, water_choice=FIXED, water_temperature=30.0)
+    both = house(radiators, floor, zones=FAN_ZONES)
+    assert control_of(both).loop.control.circuit_max == 70.0
+    assert "underfloor_without_max_flow" in blockers_of(both)
+    # Not answered (a stored mixer and water, no floor answer): control waits.
+    unasked = replace(no_floor, unmixed_underfloor=None)
+    assert "underfloor_not_answered" in blockers_of(house(radiators, unasked, zones=FAN_ZONES))
+
+
+def test_the_mixer_answered_without_the_water_works_wholly_as_before_the_cap_included() -> None:
+    radiators = straight("main", unmixed_underfloor=False, max_flow=80.0)
+    half = other(has_mixer=False, max_flow=45.0, needed=50.0)
+    installation = house(radiators, half, zones=FAN_ZONES)
+    control = control_of(installation).loop.control
+    assert control.circuit_max == 80.0  # its 45 °C caps nothing: it is not an unmixed circuit
+    assert control.own_water == ()
+    assert circuit_blockers(installation) == {}
+    [automation] = control.other_automation
+    assert (automation.grouped, automation.needed) == (False, 50.0)

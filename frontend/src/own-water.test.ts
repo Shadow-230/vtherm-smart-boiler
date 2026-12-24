@@ -165,11 +165,27 @@ describe("what a circuit was answered to take as its water (W32)", () => {
     for (const shift of [-16, 16, Number.NaN, Number.NEGATIVE_INFINITY, "0.5", null, undefined]) {
       expect(wrong({ water_shift: shift as never })?.shift).toBeNull();
     }
+    // Other automation's fixed water goes to 90 °C; every other kind's stops at 70 °C.
     const fixed = (more: Partial<CircuitInfo>) =>
       ownWaterSettings({ ...FAN, ...more }, "water")?.fixed;
-    for (const temperature of [19, 71, Number.NaN, "50", null, undefined]) {
+    for (const temperature of [19, 91, 150, Number.NaN, Number.POSITIVE_INFINITY, "50", null, undefined]) {
       expect(fixed({ water_temperature: temperature as never })).toBeNull();
     }
+    for (const temperature of [20, 70, 71, 85, 90]) {
+      expect(fixed({ water_temperature: temperature })).toBe(temperature);
+    }
+    const straight = (more: Partial<CircuitInfo>) =>
+      ownWaterSettings({ ...RADIATORS, water_choice: "fixed", ...more }, "water")?.fixed;
+    for (const temperature of [19, 71, 85, Number.NaN, "50", null, undefined]) {
+      expect(straight({ water_temperature: temperature as never })).toBeNull();
+    }
+    for (const temperature of [20, 70]) {
+      expect(straight({ water_temperature: temperature })).toBe(temperature);
+    }
+    const valve = (more: Partial<CircuitInfo>) =>
+      ownWaterSettings({ ...VALVE, water_choice: "fixed", ...more }, "water")?.fixed;
+    expect(valve({ water_temperature: 71 })).toBeNull();
+    expect(valve({ water_temperature: 70 })).toBe(70);
     for (const maximum of [5, 100, Number.NaN, "60", null, undefined]) {
       expect(wrong({ max_flow: maximum as never })?.maximum).toBeNull();
     }

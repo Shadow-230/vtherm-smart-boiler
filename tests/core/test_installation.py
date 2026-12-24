@@ -19,6 +19,7 @@ from custom_components.vtherm_smart_boiler.core.installation import (
     Severity,
     Zone,
 )
+from custom_components.vtherm_smart_boiler.core.water import WaterChoice
 
 BOILER = Boiler(BoilerClass.READ_ONLY)
 
@@ -132,26 +133,59 @@ def test_an_unmixed_circuit_must_say_whether_it_feeds_underfloor() -> None:
 # --- W32, steps 7 to 9: other automation without a mixer, the floor rooms of a shared circuit -----
 
 
-def test_other_automation_without_a_mixer_is_asked_about_its_floor_by_its_rooms() -> None:
-    """Without a mixer it gets the boiler's water as it is (R4.4): a marked floor room makes it a
-    floor, which needs its highest water; nothing marked is a no, never an unanswered question
-    (only a circuit fed straight asks it)."""
+def test_other_automation_without_a_mixer_is_asked_about_its_floor_whatever_its_rooms() -> None:
+    """Without a mixer, with its water answered, it gets the boiler's water as it is (R4.4): a
+    marked floor room, or the user's yes, makes it a floor, which needs its highest water; the
+    user's no is a no; nothing of the two is an unanswered question — the floor may have no room
+    in VT (the owner, 2026-12-24)."""
     rooms = (Zone("a", "plain"), Zone("b", "floor", EmitterType.UNDERFLOOR), Zone("c", "mixed"))
+    main = WaterChoice.MAIN
     installation = Installation(
         BOILER,
         circuits=(
-            Circuit("plain", CircuitControl.SEPARATE, has_mixer=False),
-            Circuit("floor", CircuitControl.SEPARATE, has_mixer=False),
-            Circuit("mixed", CircuitControl.SEPARATE, has_mixer=True),
+            Circuit("plain", CircuitControl.SEPARATE, has_mixer=False, water_choice=main),
+            Circuit("floor", CircuitControl.SEPARATE, has_mixer=False, water_choice=main),
+            Circuit("mixed", CircuitControl.SEPARATE, has_mixer=True, water_choice=main),
+            Circuit(
+                "yes",
+                CircuitControl.SEPARATE,
+                has_mixer=False,
+                water_choice=main,
+                unmixed_underfloor=True,
+            ),
+            Circuit(
+                "no",
+                CircuitControl.SEPARATE,
+                has_mixer=False,
+                water_choice=main,
+                unmixed_underfloor=False,
+            ),
         ),
         zones=rooms,
     )
-    plain, floor, mixed = installation.circuits
-    assert installation.unmixed_underfloor(plain) is False  # not None: nobody is asked
-    assert installation.unmixed_underfloor(floor) is True
+    plain, floor, mixed, yes, no = installation.circuits
+    assert installation.unmixed_underfloor(plain) is None  # asked, not answered
+    assert installation.unmixed_underfloor(floor) is True  # a room marked: the cautious reading
     assert installation.unmixed_underfloor(mixed) is False  # behind a mixer: its own water
-    asked = Circuit("asked", CircuitControl.SEPARATE)  # the mixer question not answered
-    assert Installation(BOILER, (asked,)).unmixed_underfloor(asked) is False
+    assert installation.unmixed_underfloor(yes) is True
+    assert installation.unmixed_underfloor(no) is False
+    # An answer left from a mixer no longer there changes nothing: not unmixed, not asked.
+    stale = Circuit("stale", CircuitControl.SEPARATE, has_mixer=True, unmixed_underfloor=True)
+    assert Installation(BOILER, (stale,)).unmixed_underfloor(stale) is False
+
+
+def test_other_automation_with_only_the_mixer_answered_is_wholly_as_before() -> None:
+    """The mixer said "no" without its water: not unmixed, asked nothing, no cap — as before the
+    questions; the mixer not answered at all likewise."""
+    for circuit in (
+        Circuit("half", CircuitControl.SEPARATE, has_mixer=False),
+        Circuit("half", CircuitControl.SEPARATE, has_mixer=False, unmixed_underfloor=True),
+        Circuit("asked", CircuitControl.SEPARATE),
+    ):
+        assert circuit.unmixed is False
+        assert Installation(BOILER, (circuit,)).unmixed_underfloor(circuit) is False
+    whole = Circuit("w", CircuitControl.SEPARATE, has_mixer=False, water_choice=WaterChoice.FIXED)
+    assert whole.unmixed is True
 
 
 def test_the_floor_rooms_of_a_shared_circuit_are_those_marked_where_others_share_it() -> None:

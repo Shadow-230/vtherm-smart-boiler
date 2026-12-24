@@ -11,6 +11,7 @@ from custom_components.vtherm_smart_boiler.core.supply import (
     circuit_return,
     circuit_supply,
 )
+from custom_components.vtherm_smart_boiler.core.water import WaterChoice
 
 SHARED = Circuit("main")
 FIXED = Circuit("floor", CircuitControl.PASSIVE_FIXED, fixed_temperature=35.0)
@@ -99,10 +100,20 @@ def test_a_straight_circuit_falls_back_to_the_boiler_flow() -> None:
 
 
 def test_other_automation_without_a_mixer_gets_the_boiler_flow_and_gives_back_its_return() -> None:
-    bare = Circuit("fan", CircuitControl.SEPARATE, has_mixer=False)
+    """With its water answered too: the mixer's "no" alone changes nothing (see below)."""
+    bare = Circuit("fan", CircuitControl.SEPARATE, has_mixer=False, water_choice=WaterChoice.MAIN)
     assert bare.unmixed is True
     assert circuit_supply(bare, 45.0, True) == Supply(45.0)
     assert circuit_return(bare, 38.0) == 38.0
+
+
+def test_the_mixer_answered_no_without_the_water_is_measured_as_before() -> None:
+    """Answered by half it works wholly as before the questions: not an unmixed circuit, so no
+    supply from the boiler's flow and no return given back."""
+    half = Circuit("fan", CircuitControl.SEPARATE, has_mixer=False)
+    assert half.unmixed is False
+    assert circuit_supply(half, 45.0, True) == Supply(None, SupplyReason.CIRCUIT_NOT_MEASURED)
+    assert circuit_return(half, 38.0) is None
 
 
 @pytest.mark.parametrize("mixer", [True, None])
