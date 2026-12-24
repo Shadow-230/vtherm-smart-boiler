@@ -2596,6 +2596,7 @@ def parse_control(
         mixing=() if on_off else mixing,
         own_water=groups,
         elsewhere_zones=_main_curve_rooms(installation, groups),
+        outside_zones=installation.outside_zones,
         outdoor_cutoff=cutoff,
     )
     loop = LoopConfig(
