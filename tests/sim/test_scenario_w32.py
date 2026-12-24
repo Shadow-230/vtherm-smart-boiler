@@ -502,6 +502,42 @@ def test_heating_called_off_after_a_stop_by_itself_cuts_the_wait_to_the_anti_cyc
     assert 780.0 <= gaps[1] <= 780.0 + 2 * DT
 
 
+def self_stop_then_hot_water(
+    demand_off: range | None = None, until: int = 160
+) -> list[PlantOutput]:
+    """A burner stopped by itself at 40 °C (the table's 780 s, at step 3), then hot water from 60 s
+    to 180 s; the heating demand ends during it — the valves shut — for the steps in
+    ``demand_off``."""
+    p = lockout_plant(40.0, lockout_table=VAILLANT_LOCKOUT)
+    outs = []
+    for i in range(until):
+        closed = demand_off is not None and i in demand_off
+        outs.append(p.step(i * DT, DT, 10.0, 6 <= i < 18, [0.0, 0.0, 0.0] if closed else OPEN))
+    assert outs[2].flame
+    assert not outs[4].flame  # stopped by itself, before the hot water
+    assert outs[10].dhw
+    assert not outs[18].dhw
+    return outs
+
+
+def test_hot_water_in_the_wait_after_a_stop_by_itself_leaves_the_anti_cycle_time_at_most() -> None:
+    """The wait the table gives (780 s) does not outlast the hot water run: heating resumes within
+    the anti-cycle time (180 s) of the burner's stop for it."""
+    outs = self_stop_then_hot_water()
+    restart = next(i for i, out in enumerate(outs) if i >= 18 and out.flame)
+    last_hot_water = 17
+    assert 0 < (restart - last_hot_water) * DT <= 180.0 + 2 * DT
+
+
+def test_heating_demand_that_ends_during_hot_water_restarts_at_once_when_it_comes_back() -> None:
+    """The demand ends with the hot water (step 10 on) and returns at 400 s: the anti-cycle time
+    counted from the stop is long over, so the burner starts as the demand returns — it does
+    not wait the table's time again — and not before it."""
+    outs = self_stop_then_hot_water(demand_off=range(10, 40), until=160)
+    first = next(i for i, out in enumerate(outs) if i >= 18 and out.flame)
+    assert 40 <= first <= 40 + 2
+
+
 def test_a_rising_setpoint_during_the_wait_shortens_it() -> None:
     """Stopped at 30 °C (990 s), the setpoint is raised to 75 °C (60 s) 20 s later: it restarts
     60 s after the stop."""
