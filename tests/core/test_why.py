@@ -9,10 +9,12 @@ import pytest
 
 from custom_components.vtherm_smart_boiler.core.why import (
     FACTS_MAX,
+    MAIN_CURVE,
     ROW_FACTS_MAX,
     ROWS_MAX,
     STARTS_MAX,
     TEXT_MAX,
+    WATER_OF,
     Fact,
     Row,
     Unit,
@@ -179,3 +181,45 @@ def test_counts_powers_and_starts_kept_and_read_back() -> None:
 )
 def test_starts_that_cannot_be_read_leave_the_record_out(raw: object) -> None:
     assert why_from_stored(raw) is None
+
+
+# --- W32, step 1b: whose water the evidence is of -------------------------------------------------
+
+
+def test_the_diagnostics_leave_a_circuit_s_name_out_but_keep_the_main_curve() -> None:
+    """A circuit's name is the user's (private): the diagnostics keep the fact that says whose
+    water it was, with no value; "the main curve" is no name and stays."""
+    named = Why(
+        facts=(Fact("finding", "water_too_cool", Unit.CODE), Fact(WATER_OF, "Floor", Unit.CODE))
+    )
+    stored = why_to_stored(without_names(named))
+    assert ["finding", "water_too_cool", "code"] in stored["facts"]
+    assert "Floor" not in repr(stored)
+    assert [fact[0] for fact in stored["facts"]].count(WATER_OF) == 1
+    main = Why(facts=(Fact(WATER_OF, MAIN_CURVE, Unit.CODE),))
+    assert without_names(main) == main
+    assert without_names(Why()) == Why()
+
+
+@pytest.mark.parametrize("name", ["Main_curve", "main curve", " main_curve", "main_curve "])
+def test_only_the_exact_code_of_the_main_curve_is_kept(name: str) -> None:
+    """Negative: a circuit named almost like the main curve is still a name: left out."""
+    stored = why_to_stored(without_names(Why(facts=(Fact(WATER_OF, name, Unit.CODE),))))
+    assert name not in repr(stored)
+
+
+def test_the_circuit_s_name_is_left_out_beside_the_rooms_names() -> None:
+    why = Why(
+        facts=(Fact(WATER_OF, "Floor", Unit.CODE),),
+        rows=(Row("climate.living", "Nursery", (Fact("deficit", 0.6, Unit.DIFFERENCE),)),),
+    )
+    shown = without_names(why)
+    assert [row.label for row in shown.rows] == [""]
+    kept = repr(why_to_stored(shown))
+    assert "Floor" not in kept
+    assert "Nursery" not in kept
+
+
+def test_the_water_of_a_record_is_kept_and_read_back() -> None:
+    why = Why(facts=(Fact(WATER_OF, "Floor", Unit.CODE),))
+    assert why_from_stored(why_to_stored(why)) == why
