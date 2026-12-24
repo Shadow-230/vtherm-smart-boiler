@@ -399,12 +399,20 @@ def fan_states(rig: Rig, asking: str, need: str = "unavailable") -> None:
     rig.hass.states.async_set(FAN_NEED, need, {"unit_of_measurement": "°C"})
 
 
-async def start_fan(rig: Rig, asking: str, need: str = "unavailable", **fan: Any) -> None:
+async def start_fan(
+    rig: Rig,
+    asking: str,
+    need: str = "unavailable",
+    *,
+    living: bool = False,
+    outdoor: float = 5.0,
+    **fan: Any,
+) -> None:
     rig.zones.add("bath", hvac_action="idle", valve_open_percent=0, on_percent=0.0)
     fan_states(rig, asking, need)
-    rig.outdoor = 5.0
+    rig.outdoor = outdoor
     rig.live()
-    call(rig, "living", False)
+    call(rig, "living", living)
     await set_up(rig, add_entry(rig, fan_house(rig, **fan)))
     await rig.switch(True)
     await rig.advance(60)
@@ -462,6 +470,132 @@ async def test_a_circuit_of_other_automation_answered_in_part_works_as_before(ri
 
 
 async def test_without_a_mixer_the_circuit_s_highest_water_caps_the_boiler(rig: Rig) -> None:
-    await start_fan(rig, "on", "90", has_mixer="no", max_flow=48.0)
+    """With its floor question answered (no): without it control waits, see below."""
+    await start_fan(rig, "on", "90", has_mixer="no", unmixed_underfloor="no", max_flow=48.0)
     assert max(rig.gateway.setpoints()) <= 48.0 + TENTH
     written(rig, 48.0)
+
+
+# W32, the owner's decisions of 2026-12-24: without a mixer, whether the circuit feeds underfloor
+# loops is asked — its floor may have no room in VT —, and its highest water caps the boiler only
+# where it feeds a floor or the user entered one.
+
+
+async def test_a_floor_without_any_room_in_vt_never_gets_more_than_its_highest_water(
+    rig: Rig,
+) -> None:
+    """The user says "yes": the circuit's room carries no underfloor mark, yet the boiler's water
+    never passes the floor's highest water — also in frost, with the radiators calling."""
+    assert CURVE.flow(-20.0) > 48.0
+    await start_fan(
+        rig, "on", "90", has_mixer="no", unmixed_underfloor="yes", max_flow=40.0,
+        living=True, outdoor=-20.0,
+    )  # fmt: skip
+    await rig.advance(300)
+    assert max(rig.gateway.setpoints()) <= 40.0 + TENTH
+    written(rig, 40.0)
+    call(rig, "living", False)  # the radiators stop: the need read, 90 °C, is cut to it too
+    await rig.advance(300)
+    assert max(rig.gateway.setpoints()) <= 40.0 + TENTH
+
+
+async def test_a_floor_said_yes_without_its_highest_water_is_refused_and_nothing_is_written(
+    rig: Rig,
+) -> None:
+    rig.zones.add("bath", hvac_action="idle", valve_open_percent=0, on_percent=0.0)
+    fan_states(rig, "on")
+    found = fan_house(rig, has_mixer="no", unmixed_underfloor="yes", max_flow=None)
+    await set_up(rig, add_entry(rig, found))
+    before = len(rig.gateway.setpoints())
+    with pytest.raises(ServiceValidationError) as refused:
+        await rig.switch(True)
+    assert refused.value.translation_key == "blocked_underfloor_without_max_flow"
+    assert refused.value.translation_placeholders is not None
+    assert refused.value.translation_placeholders["circuits"] == "Fan convector"
+    assert len(rig.gateway.setpoints()) == before
+
+
+async def test_a_stored_mixer_and_water_without_the_floors_answer_blocks_control(
+    rig: Rig,
+) -> None:
+    """The question is new: an entry that stored the mixer's "no" and the water before it has
+    none — control waits, naming the circuit, and writes nothing to the boiler."""
+    rig.zones.add("bath", hvac_action="idle", valve_open_percent=0, on_percent=0.0)
+    fan_states(rig, "on")
+    found = fan_house(rig, has_mixer="no", max_flow=48.0)
+    await set_up(rig, add_entry(rig, found))
+    before = len(rig.gateway.setpoints())
+    with pytest.raises(ServiceValidationError) as refused:
+        await rig.switch(True)
+    assert refused.value.translation_key == "blocked_underfloor_not_answered"
+    assert refused.value.translation_placeholders is not None
+    assert refused.value.translation_placeholders["circuits"] == "Fan convector"
+    assert len(rig.gateway.setpoints()) == before
+
+
+async def test_without_a_floor_only_an_entered_highest_water_caps_the_boiler(rig: Rig) -> None:
+    """ "No": the circuit sets a cap only by a value the user entered — never the 70 °C default,
+    which would cap the whole house unasked. The radiators in frost get their curve's water."""
+    assert 48.0 < CURVE.flow(-10.0) < 60.0
+    await start_fan(
+        rig, "off", "unavailable", has_mixer="no", unmixed_underfloor="no", max_flow=None,
+        living=True, outdoor=-10.0,
+    )  # fmt: skip
+    await rig.advance(300)
+    assert max(rig.gateway.setpoints()) == pytest.approx(CURVE.flow(-10.0), abs=TENTH)
+
+
+async def test_without_a_floor_an_entered_highest_water_caps_the_boiler_in_frost_too(
+    rig: Rig,
+) -> None:
+    await start_fan(
+        rig, "off", "unavailable", has_mixer="no", unmixed_underfloor="no", max_flow=48.0,
+        living=True, outdoor=-10.0,
+    )  # fmt: skip
+    await rig.advance(300)
+    assert max(rig.gateway.setpoints()) <= 48.0 + TENTH
+    assert max(rig.gateway.setpoints()) > 40.0
+
+
+async def test_the_floor_rooms_left_on_the_main_curve_get_the_main_curves_water(rig: Rig) -> None:
+    """A circuit with water of its own whose floor rooms the user left on the main curve: those
+    rooms are the main curve's, though their circuit is not; the radiators' too."""
+    rig.zones.add("bath", hvac_action="idle", valve_open_percent=0, on_percent=0.0)
+    found = options(rig.zones)
+    living, bath = rig.zones.entities["living"], rig.zones.entities["bath"]
+    found["circuits"] = [
+        {
+            "id": "rad",
+            "name": "Radiators",
+            "control": "unmixed_shared",
+            "unmixed_underfloor": "yes",
+            "max_flow": FLOOR_HIGHEST,
+            "water_choice": "fixed",
+            "water_temperature": FLOOR_WATER,
+            "floor_choice": "main_curve",
+            "zones": [living, bath],
+            "underfloor": [bath],
+        },
+        {
+            "id": "other",
+            "name": "Other",
+            "control": "unmixed_shared",
+            "unmixed_underfloor": "no",
+            "water_choice": "main_curve",
+            "zones": [],
+        },
+    ]
+    rig.outdoor = 5.0
+    rig.live()
+    await set_up(rig, add_entry(rig, found))
+    call(rig, "living", False)
+    call(rig, "bath", True)  # only the floor rooms call
+    await rig.switch(True)
+    await rig.advance(60)
+    written(rig, CURVE.flow(5.0))  # the main curve's 37.3 °C, not the circuit's own 33 °C
+    assert (told(rig) or {})["groups"] == ["main"]
+    call(rig, "bath", False)
+    call(rig, "living", True)  # the circuit's other rooms: its own water, once the hold is over
+    await rig.advance(40 * 60)  # the hold, then the way down to it
+    written(rig, FLOOR_WATER, within=0.5)
+    assert (told(rig) or {})["groups"] == ["rad"]
