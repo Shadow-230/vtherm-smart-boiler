@@ -898,6 +898,25 @@ def _flow_fields() -> tuple[dict[str, set[str]], dict[str, set[str]]]:
             config = getattr(validator, "config", {})
             if config.get("translation_key"):
                 selectors.setdefault(config["translation_key"], set()).update(config["options"])
+    # W32: a circuit's own water — each kind's question and the answers it reveals: a straight
+    # circuit's, and its floor rooms' beside others, a fixed water's temperature; a fixed valve's;
+    # a circuit run by other automation first its mixer, then its water and, behind a mixer, the
+    # excess of the boiler's water.
+    water = {"control": "unmixed_shared", "zones": ["climate.a", "climate.b"]}
+    floors = {**water, "underfloor": ["climate.a"], "floor_choice": "fixed"}
+    for answers in (
+        {**water, "water_choice": "fixed"},
+        floors,
+        {"control": "passive_fixed", "water_choice": "own_curve"},
+        {"control": "separate", "has_mixer": "yes", "water_choice": "fixed"},
+        {"control": "separate", "has_mixer": "no", "water_choice": "own_curve"},
+    ):
+        schema = flow.circuit_schema(advanced, {}, answers)
+        fields["circuit"] |= {str(m) for m in schema.schema}
+        for validator in schema.schema.values():
+            config = getattr(validator, "config", {})
+            if config.get("translation_key"):
+                selectors.setdefault(config["translation_key"], set()).update(config["options"])
     # I8.8c: the zones' own devices, where VT's lists offer any.
     offered = flow.circuit_schema(advanced, {}, other, devices={"switch.x": "climate.a"})
     fields["circuit"] |= {str(m) for m in offered.schema}
@@ -1182,9 +1201,7 @@ def test_critical_zone_states_are_translated(language: str) -> None:
     assert set(PLACEHOLDER.findall(critical["name"])) == {"circuit"}
 
 
-# W32: the blockers of ``control_config.circuit_blockers`` that name the circuits they concern,
-# except ``one_direct_circuit_only`` (a circuit the boiler mixes: its text names none).
-BLOCKS_NAMING_CIRCUITS = {
+BLOCKED_NAMING_CIRCUITS = {
     "blocked_circuits_water_not_answered",
     "blocked_circuit_water_incomplete",
     "blocked_underfloor_without_max_flow",
@@ -1203,7 +1220,9 @@ def test_blocked_switch_messages_count_the_others() -> None:
             if key.startswith("blocked_"):
                 # I14.13: a degree it names is a placeholder in Home Assistant's unit.
                 found = set(PLACEHOLDER.findall(text["message"])) - set(TEXT_VALUES)
-                names = {"count", "circuits"} if key in BLOCKS_NAMING_CIRCUITS else {"count"}
+                # W32: the four that name the circuits they concern say them besides the count of
+                # the others; every other message says the count alone.
+                names = {"count", "circuits"} if key in BLOCKED_NAMING_CIRCUITS else {"count"}
                 assert found == names, (language, key)
         assert set(PLACEHOLDER.findall(exceptions["invalid_options"]["message"])) == {
             "reason",

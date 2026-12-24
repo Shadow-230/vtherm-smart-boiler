@@ -208,37 +208,62 @@ async def test_a_confirmation_is_asked_and_saved_only_once_given(
     before = copy.deepcopy(dict(entry.options))
     client = await settings_client(hass, hass_ws_client)
     circuit = item_of(await read(client, language="en"), "circuit_1")["forms"][0]
+    shown = [field["name"] for field in circuit["fields"]]
     edit = {
         "circuit_1": {
             "circuit": answers(circuit, control="unmixed_shared", underfloor=[entities["living"]])
         }
     }
 
-    result = await save(client, language="en", sections=edit)
+    # W32: a room marked underfloor beside the others on the only circuit reveals the floor's own
+    # water question first (layout 1); answered as it stands — none —, the save goes on.
+    result = await save(
+        client, language="en", sections=edit, seen={"circuit_1": {"circuit": shown}}
+    )
+    assert (result["stop"]["kind"], result["stop"]["item"]) == ("more", "circuit_1")
+    revealed = {field["name"] for field in result["stop"]["form"]["fields"]}
+    assert "floor_choice" in revealed
+    shown = sorted(set(shown) | revealed)
+    edit = {"circuit_1": {"circuit": answers(result["stop"]["form"])}}
+    seen = {"circuit_1": {"circuit": shown}}
+
+    result = await save(client, language="en", sections=edit, seen=seen)
     assert result["saved"] is False
     stop = result["stop"]
     assert stop["kind"] == "confirm"
     form = stop["form"]
     assert form["step_id"] == "confirm_blocking"
     assert form["title"] == "This change stops control"
-    assert "Underfloor heating fed" in form["description"]
+    assert "Underfloor heating that gets the boiler's water unmixed" in form["description"]
     assert form["values"]["save_anyway"] is False
     assert dict(entry.options) == before
     assert nothing_open(hass)
 
     # Another confirmation's token confirms nothing; the confirmation unticked saves nothing.
     result = await save(
-        client, language="en", sections=edit, confirm={"0" * 16: {"save_anyway": True}}
+        client,
+        language="en",
+        sections=edit,
+        seen=seen,
+        confirm={"0" * 16: {"save_anyway": True}},
     )
     assert result["stop"]["kind"] == "confirm"
     result = await save(
-        client, language="en", sections=edit, confirm={form["token"]: {"save_anyway": False}}
+        client,
+        language="en",
+        sections=edit,
+        seen=seen,
+        confirm={form["token"]: {"save_anyway": False}},
     )
     assert result == {"saved": False, "stop": {"kind": "not_saved", "item": None, "form": None}}
     assert dict(entry.options) == before
 
     result = await save(
-        client, language="en", sections=edit, confirm={form["token"]: {"save_anyway": True}}
+        client,
+        language="en",
+        sections=edit,
+        seen=seen,
+        confirm={form["token"]: {"save_anyway": True}},
     )
     assert result == {"saved": True}
     await hass.async_block_till_done()

@@ -129,8 +129,16 @@ async def test_the_installation_of_a_monitor_only_entry(
             "id", "name", "control", "fixed_temperature", "max_flow", "needed", "zones",
             "mixing_target", "mixing_temperature", "mixing_slope", "mixing_shift", "mixing_drive",
             "mixing_sensor", "mixing_setpoint", "supply_sensor", "return_sensor", "own_water",
+            # W32: the water of its own — whether other automation's has a mixer, the choice,
+            # what the choice uses, and the same of the floor rooms on a shared circuit.
+            "has_mixer", "water_choice", "water_slope", "water_shift", "water_temperature",
+            "floor_choice", "floor_slope", "floor_shift", "floor_temperature", "water_excess",
         }  # fmt: skip
         assert {key: circuit[key] for key in MIXING_VIEW_KEYS} == dict.fromkeys(MIXING_VIEW_KEYS)
+        # Nothing answered: no choice, no number, no mixer — the page draws nothing of its own.
+        own = ("has_mixer", "water_choice", "water_slope", "water_shift", "water_temperature")
+        floor = ("floor_choice", "floor_slope", "floor_shift", "floor_temperature")
+        assert {key: circuit[key] for key in (*own, *floor)} == dict.fromkeys((*own, *floor))
         # I29.2: no mixing circuit, so neither of its entities.
         entities = {key: circuit[key] for key in MIXING_ENTITY_KEYS}
         assert entities == dict.fromkeys(MIXING_ENTITY_KEYS)

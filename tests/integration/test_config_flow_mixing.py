@@ -523,8 +523,12 @@ def test_a_circuit_without_a_mixer_offers_no_excess(control: str) -> None:
 
 
 def test_a_fixed_valve_offers_the_excess_with_10_k_as_its_first_value() -> None:
-    assert EXCESS in flow.circuit_fields({}, {"control": "passive_fixed"})
-    assert flow.excess_first({"control": "passive_fixed"}) == 10.0
+    """Offered once the circuit has water of its own: nothing is added to the main curve."""
+    valve = {"control": "passive_fixed"}
+    assert EXCESS not in flow.circuit_fields({}, valve)
+    assert EXCESS not in flow.circuit_fields({}, valve | {"water_choice": "main_curve"})
+    assert EXCESS in flow.circuit_fields({}, valve | {"water_choice": "own_curve"})
+    assert flow.excess_first(valve) == 10.0
     assert flow.excess_first({"control": "mixing_valve"}) == 5.0
 
 
