@@ -1,8 +1,7 @@
 """W32 step 1a (R8, points 1 and 2): the controller tells whose water the boiler gives — the
 group (or groups) whose need sets it, their rooms, and whether they call now, are held after their
-last call, or nobody — in houses with a mixing valve the plugin runs. Control is unchanged: the
-setpoint, the reasons and the commands are those of today's rules (30 minutes or two cycles; an
-unknown room holds the curve), value for value.
+last call, or nobody — in houses with a mixing valve the plugin runs. Since step 5a the water is
+chosen by the rules of ``core/water.py`` (15 minutes or one cycle; an unknown room holds nothing).
 
 Written from the plan and the contract, not from the code. The numbers are worked out by hand:
 the radiators' curve here is a straight line, ``40 - outdoor`` °C (55 °C at -15 °C from the
@@ -17,7 +16,6 @@ from dataclasses import replace
 import pytest
 
 from custom_components.vtherm_smart_boiler.core.controller import (
-    CLAIM_HOLD_S,
     ControlConfig,
     ControlDecision,
     ControlInputs,
@@ -28,8 +26,9 @@ from custom_components.vtherm_smart_boiler.core.controller import (
 )
 from custom_components.vtherm_smart_boiler.core.curve import HeatingCurve
 from custom_components.vtherm_smart_boiler.core.demand import zone_wants_heat
-from custom_components.vtherm_smart_boiler.core.mixing import MIXING_MARGIN_K, MixingCircuit
+from custom_components.vtherm_smart_boiler.core.mixing import MixingCircuit
 from custom_components.vtherm_smart_boiler.core.readings import ZoneState
+from custom_components.vtherm_smart_boiler.core.water import EXCESS_DEFAULT_K, HOLD_S
 from custom_components.vtherm_smart_boiler.core.water_source import (
     MAIN_GROUP,
     WaterBasis,
@@ -46,7 +45,7 @@ CONFIG = ControlConfig(
     elsewhere_zones=frozenset({"living"}),
     curve_zones=frozenset({"living"}),
 )
-FLOOR_NEED = 25.0 + MIXING_MARGIN_K  # 30 °C, by hand
+FLOOR_NEED = 25.0 + EXCESS_DEFAULT_K  # 30 °C, by hand
 CURVE_AT_5 = 35.0  # 40 - 5
 CURVE_AT_15 = 25.0  # 40 - 15
 
@@ -198,7 +197,7 @@ def test_a_call_ended_the_rooms_that_called_last_are_named_while_the_hold_runs()
     steps = [
         step(0.0, {"living": True, "bath": False}),
         step(10 * MIN, {"living": False, "bath": False}),
-        step(CLAIM_HOLD_S - MIN, {"living": False, "bath": False}),
+        step(HOLD_S - MIN, {"living": False, "bath": False}),
     ]
     _state, decisions = run(steps)
     assert told(decisions[1]) == (WaterBasis.HELD, (MAIN_GROUP,), ("living",), ())
@@ -211,20 +210,20 @@ def test_a_call_ended_the_rooms_that_called_last_are_named_while_the_hold_runs()
 def test_the_hold_over_nobody_holds_the_water() -> None:
     steps = [
         step(0.0, {"living": True, "bath": False}),
-        step(CLAIM_HOLD_S, {"living": False, "bath": False}),
-        step(CLAIM_HOLD_S + 10 * MIN, {"living": False, "bath": False}),
+        step(HOLD_S, {"living": False, "bath": False}),
+        step(HOLD_S + 10 * MIN, {"living": False, "bath": False}),
     ]
     _state, decisions = run(steps)
     for decision in decisions[1:]:
         source = decision.water_source
         assert source == WaterSource(WaterBasis.NOBODY)
-        assert source.groups == () and source.rooms == ()
+        assert (source.groups, source.rooms) == ((), ())
     # hand-worked: no claim, so the curve alone — the water as it was when no mixed circuit claims
     assert setpoint(decisions[1]) == pytest.approx(CURVE_AT_5)
 
 
 def test_the_radiators_hold_over_the_floor_keeps_calling_the_floor_is_named() -> None:
-    times = [0.0, 10 * MIN, CLAIM_HOLD_S - MIN, CLAIM_HOLD_S]
+    times = [0.0, 10 * MIN, HOLD_S - MIN, HOLD_S]
     steps = [step(t, {"living": t == 0.0, "bath": True}) for t in times]
     _state, decisions = run(steps)
     assert setpoint(decisions[0]) == pytest.approx(CURVE_AT_5)
@@ -239,7 +238,7 @@ def test_the_radiators_hold_over_the_floor_keeps_calling_the_floor_is_named() ->
 
 def test_the_floor_s_hold_names_the_floor_and_the_rooms_that_called_last() -> None:
     """At 15 °C outdoors the floor's 30 °C is above the curve's 25 °C: its hold sets the water."""
-    times = [0.0, 10 * MIN, CLAIM_HOLD_S]
+    times = [0.0, 10 * MIN, HOLD_S]
     steps = [step(t, {"living": False, "bath": t == 0.0}, outdoor_sensor=15.0) for t in times]
     _state, decisions = run(steps)
     assert told(decisions[0]) == (WaterBasis.CALLING, ("floor",), ("bath",), ())
@@ -261,26 +260,26 @@ def test_a_held_group_names_the_rooms_of_its_last_call_not_of_an_earlier_one() -
     assert told(decisions[2]) == (WaterBasis.HELD, (MAIN_GROUP,), ("living",), ())
 
 
-def test_a_slow_room_cycle_lengthens_the_hold_to_two_cycles() -> None:
-    """A radiator room on a 25-minute cycle: the hold is 50 minutes, not 30."""
+def test_a_slow_room_cycle_lengthens_the_hold_to_one_cycle() -> None:
+    """A radiator room on a 25-minute cycle: the hold is 25 minutes, not 15."""
     cycle = 25 * MIN
 
     def at(t: float, calling: bool) -> ControlInputs:
         zones = (room(t, "living", calling, cycle_s=cycle), room(t, "bath", False))
         return step(t, zones=zones)
 
-    _state, decisions = run([at(0.0, True), at(40 * MIN, False), at(2 * cycle, False)])
-    assert told(decisions[1])[0] is WaterBasis.HELD  # 40 < 50 minutes
-    assert decisions[2].water_source == WaterSource(WaterBasis.NOBODY)  # 50 minutes: over
+    _state, decisions = run([at(0.0, True), at(20 * MIN, False), at(cycle, False)])
+    assert told(decisions[1])[0] is WaterBasis.HELD  # 20 < 25 minutes
+    assert decisions[2].water_source == WaterSource(WaterBasis.NOBODY)  # 25 minutes: over
 
 
 @pytest.mark.parametrize("cycle", [float("nan"), -60.0, 0.0, float("inf"), None])
-def test_a_cycle_that_is_no_positive_number_leaves_the_hold_at_30_minutes(cycle) -> None:
+def test_a_cycle_that_is_no_positive_number_leaves_the_hold_at_15_minutes(cycle) -> None:
     def at(t: float, calling: bool) -> ControlInputs:
         zones = (room(t, "living", calling, cycle_s=cycle), room(t, "bath", False))
         return step(t, zones=zones)
 
-    _state, decisions = run([at(0.0, True), at(CLAIM_HOLD_S - MIN, False), at(CLAIM_HOLD_S, False)])
+    _state, decisions = run([at(0.0, True), at(HOLD_S - MIN, False), at(HOLD_S, False)])
     assert told(decisions[1])[0] is WaterBasis.HELD
     assert decisions[2].water_source == WaterSource(WaterBasis.NOBODY)
 
@@ -295,8 +294,8 @@ def test_a_clock_set_back_still_holds_and_names_the_rooms() -> None:
 # --- a room of which nothing is known ----------------------------------------------------------
 
 
-def test_an_unknown_room_holds_the_curve_and_is_named_as_unknown() -> None:
-    """The warmer side: a radiator room that cannot say whether it calls holds the curve. It is
+def test_an_unknown_room_holds_nothing_and_is_named_as_unknown() -> None:
+    """R1, Q1: a radiator room that cannot say whether it calls does not hold the curve. It is
     named in ``unknown_rooms`` and not among the rooms that call."""
     steps = [
         step(0.0, {"living": False, "bath": True}),
@@ -304,16 +303,24 @@ def test_an_unknown_room_holds_the_curve_and_is_named_as_unknown() -> None:
     ]
     _state, decisions = run(steps)
     assert told(decisions[0]) == (WaterBasis.CALLING, ("floor",), ("bath",), ())
-    assert setpoint(decisions[1]) == pytest.approx(CURVE_AT_5)
-    basis, groups, rooms, unknown = told(decisions[1])
-    assert (basis, groups) == (WaterBasis.CALLING, (MAIN_GROUP,))
-    assert "living" not in rooms
-    assert unknown == ("living",)
+    assert setpoint(decisions[1]) == FLOOR_NEED
+    assert told(decisions[1]) == (WaterBasis.CALLING, ("floor",), ("bath",), ("living",))
+
+
+def test_a_room_unknown_since_the_start_leaves_no_source_in_the_recognition_period() -> None:
+    """Nothing is decided there, so nobody's water is told; the source comes with the first
+    decision, the room named as unknown."""
+    calls = {"living": False, "bath": True}
+    steps = [step(t, calls, unknown=("living",)) for t in (0.0, 5 * MIN, 10 * MIN)]
+    _state, decisions = run(steps)
+    assert [(d.command, d.water_source) for d in decisions[:2]] == [(None, None)] * 2
+    assert setpoint(decisions[2]) == FLOOR_NEED
+    assert told(decisions[2]) == (WaterBasis.CALLING, ("floor",), ("bath",), ("living",))
 
 
 def test_an_unknown_room_is_named_where_the_floor_s_need_is_the_higher() -> None:
-    """At 15 °C outdoors the floor's need is above the curve's, though the curve is held by the
-    unknown room: the floor is named, and the unknown room is told all the same."""
+    """At 15 °C outdoors the floor's need is above the curve's: the floor is named, and the
+    unknown room is told all the same."""
     steps = [
         step(0.0, {"living": False, "bath": True}, outdoor_sensor=15.0),
         step(MIN, {"living": False, "bath": True}, unknown=("living",), outdoor_sensor=15.0),
@@ -325,36 +332,41 @@ def test_an_unknown_room_is_named_where_the_floor_s_need_is_the_higher() -> None
     assert unknown == ("living",)
 
 
-def test_an_unknown_room_alone_holds_the_curve_with_no_room_calling() -> None:
-    _state, [decision] = run([step(0.0, {"living": False, "bath": False}, unknown=("living",))])
-    basis, groups, rooms, unknown = told(decision)
-    assert (basis, groups) == (WaterBasis.CALLING, (MAIN_GROUP,))
-    assert rooms == ()
-    assert unknown == ("living",)
+def test_an_unknown_room_alone_holds_nothing_with_no_room_calling() -> None:
+    quiet = {"living": False, "bath": False}
+    _state, decisions = run([step(0.0, quiet), step(MIN, quiet, unknown=("living",))])
+    assert told(decisions[1]) == (WaterBasis.NOBODY, (), (), ("living",))
 
 
 def test_an_unknown_room_on_the_mixed_circuit_is_told_whatever_its_group() -> None:
-    """An unknown floor room holds nothing today (only the curve's rooms do), but it is named."""
+    """An unknown floor room holds nothing, but it is named. Both rooms answered at the step
+    before, so the recognition period is over."""
     calls = {"living": True, "bath": False}
-    _state, [decision] = run([step(0.0, calls, unknown=("bath",))])
-    assert told(decision) == (WaterBasis.CALLING, (MAIN_GROUP,), ("living",), ("bath",))
-    _state, [quiet] = run([step(0.0, {"living": False, "bath": False}, unknown=("bath",))])
-    basis, groups, rooms, unknown = told(quiet)
-    assert (basis, groups, rooms, unknown) == (WaterBasis.NOBODY, (), (), ("bath",))
+    _state, decisions = run([step(0.0, calls), step(MIN, calls, unknown=("bath",))])
+    assert told(decisions[1]) == (WaterBasis.CALLING, (MAIN_GROUP,), ("living",), ("bath",))
+    quiet = {"living": False, "bath": False}
+    _state, decisions = run([step(0.0, quiet), step(MIN, quiet, unknown=("bath",))])
+    assert told(decisions[1]) == (WaterBasis.NOBODY, (), (), ("bath",))
 
 
-def test_an_unknown_room_is_the_holds_warmer_side_not_a_room_that_called() -> None:
-    """The room that went unknown renews the curve's claim, but it did not call: once it is known
-    and silent the hold names no room it never called with."""
+def test_a_room_unknown_for_a_while_begins_no_hold() -> None:
+    """The room that went unknown renews no claim: known and silent again, nobody is named."""
+    quiet = {"living": False, "bath": False}
+    steps = [step(0.0, quiet), step(MIN, quiet, unknown=("living",)), step(10 * MIN, quiet)]
+    _state, decisions = run(steps)
+    assert decisions[2].water_source == WaterSource(WaterBasis.NOBODY)
+
+
+def test_a_room_that_called_then_went_unknown_is_held_as_one_that_stopped() -> None:
+    """The hold it began is its group's and runs on; the room is named in it and as unknown."""
     steps = [
-        step(0.0, {"living": False, "bath": False}, unknown=("living",)),
-        step(10 * MIN, {"living": False, "bath": False}),
+        step(0.0, {"living": True, "bath": False}),
+        step(MIN, {"living": True, "bath": False}, unknown=("living",)),
+        step(HOLD_S, {"living": True, "bath": False}, unknown=("living",)),
     ]
     _state, decisions = run(steps)
-    basis, groups, rooms, unknown = told(decisions[1])
-    assert basis is WaterBasis.HELD and groups == (MAIN_GROUP,)
-    assert set(rooms) <= {"living"}  # what the hold names for it is the contract's open point
-    assert unknown == ()
+    assert told(decisions[1]) == (WaterBasis.HELD, (MAIN_GROUP,), ("living",), ("living",))
+    assert told(decisions[2]) == (WaterBasis.NOBODY, (), (), ("living",))
 
 
 # --- a mixed circuit closed for safety holds nothing -------------------------------------------
@@ -436,7 +448,8 @@ def test_a_lost_boiler_link_hands_back_with_no_source() -> None:
     assert decisions[1].water_source is None
 
 
-def test_stopped_tells_no_source_and_the_claims_do_not_survive() -> None:
+def test_stopped_names_nobody_and_the_claims_do_not_survive() -> None:
+    """Heating is off there, but a water is decided still: it waits, for nobody."""
     off = {
         "living": room(MIN, "living", False, heating_enabled=False, central_off=True),
         "bath": room(MIN, "bath", False, heating_enabled=False, central_off=True),
@@ -447,7 +460,9 @@ def test_stopped_tells_no_source_and_the_claims_do_not_survive() -> None:
         step(2 * MIN, {"living": False, "bath": True}),
     ]
     _state, decisions = run(steps)
-    assert decisions[1].water_source is None
+    assert decisions[1].command is not None
+    assert decisions[1].command.ch_enable is False
+    assert decisions[1].water_source == WaterSource(WaterBasis.NOBODY)
     # the radiators' claim did not survive "Stopped": the floor alone holds the water
     assert setpoint(decisions[2]) == FLOOR_NEED
     assert told(decisions[2]) == (WaterBasis.CALLING, ("floor",), ("bath",), ())
@@ -464,7 +479,7 @@ def test_a_house_without_a_mixing_valve_tells_no_source() -> None:
     steps = [
         step(0.0, {"living": True, "bath": False}),
         step(10 * MIN, {"living": False, "bath": False}),
-        step(CLAIM_HOLD_S + MIN, {"living": False, "bath": False}),
+        step(HOLD_S + MIN, {"living": False, "bath": False}),
     ]
     _state, decisions = run(steps, plain)
     assert [d.water_source for d in decisions] == [None, None, None]
@@ -546,9 +561,9 @@ def test_the_run_of_a_day_gives_the_water_worked_out_by_hand() -> None:
     steps = [
         step(0.0),  # both call: the higher, the curve, 35
         step(10 * MIN, {"living": False, "bath": True}),  # the radiators' hold: still 35
-        step(CLAIM_HOLD_S - MIN, {"living": False, "bath": True}),  # 29 min: still 35
-        step(CLAIM_HOLD_S, {"living": False, "bath": True}),  # 30 min: the floor, 30
-        step(CLAIM_HOLD_S + MIN, {"living": True, "bath": True}),  # the radiators again: 35
+        step(HOLD_S - MIN, {"living": False, "bath": True}),  # 14 min: still 35
+        step(HOLD_S, {"living": False, "bath": True}),  # 15 min: the floor, 30
+        step(HOLD_S + MIN, {"living": True, "bath": True}),  # the radiators again: 35
     ]
     _state, decisions = run(steps)
     assert [setpoint(d) for d in decisions] == [
@@ -597,5 +612,6 @@ def test_a_mixed_circuit_that_claims_nothing_writes_what_a_house_without_one_wri
     _s, [mixed] = run([step(0.0, calls, mixing_closed=frozenset({"floor"}))])
     _s, [alone] = run([step(0.0, calls)], plain)
     assert setpoint(mixed) == pytest.approx(setpoint(alone))
-    assert mixed.command is not None and alone.command is not None
+    assert mixed.command is not None
+    assert alone.command is not None
     assert mixed.command.ch_enable == alone.command.ch_enable

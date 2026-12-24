@@ -82,6 +82,9 @@ async def test_the_main_curve_and_the_floors_are_saved_together(
         ({"nowhere": {"mixing_slope": 0.6}}, "not_available"),  # no such circuit
         ({"floor": {"mixing_slope": "abc"}}, "invalid_format"),  # not a number
         ({"floor": {"max_flow": 90}}, "invalid_format"),  # not the page's to change
+        # W32: the excess is the settings' own, not the curve command's
+        ({"floor": {"water_excess": 10}}, "invalid_format"),
+        ({"floor": {"mixing_slope": 0.6, "water_excess": 10}}, "invalid_format"),
         ({"floor": 0.6}, "invalid_format"),  # not by circuit
         ([0.6], "invalid_format"),
     ],
