@@ -472,10 +472,12 @@ def _one_call(demand: Series[bool] | None, start: float, end: float) -> bool:
 
 
 def _rises(series: Series[float], start: float, end: float) -> list[tuple[float, float]] | None:
-    """Each rise of a cumulative counter over ``[start, end)`` — when, and by how much: each step
-    up between known values; a step down (a reset, a wrap at 65535) counts nothing, the count
-    going on from the new value — but a value read back up to the highest seen before the fall (a
-    device that showed 0 for a moment, then its count again) counts only what lies above that.
+    """Each rise of a cumulative counter over ``[start, end)`` — when, and by how much — going
+    through the known values with a mark, the count reached that still stands (the first value
+    at first). A step down counts nothing and leaves the mark. A step up from the mark counts
+    whole. A step up from below the mark to the mark or above it is the count read back after a
+    moment of 0: only what lies above the mark counts. A step up that stays below the mark means
+    the boiler's count started again: it counts whole, and the count from before is forgotten.
     ``None`` without any known value in the window."""
     known = [
         (segment.start, value)
@@ -485,13 +487,14 @@ def _rises(series: Series[float], start: float, end: float) -> list[tuple[float,
     if not known:
         return None
     rises: list[tuple[float, float]] = []
-    high = known[0][1]
+    mark = known[0][1]
     for (_before_at, before), (at, after) in pairwise(known):
-        if after > before:
-            rise = after - high if before < high <= after else after - before
-            if rise > 0:
-                rises.append((at, rise))
-        high = max(high, after)
+        if after <= before:
+            continue
+        rise = after - mark if before < mark <= after else after - before
+        if rise > 0:
+            rises.append((at, rise))
+        mark = after
     return rises
 
 
