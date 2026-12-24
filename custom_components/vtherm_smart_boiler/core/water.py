@@ -13,7 +13,7 @@ A room of which VT gives nothing never calls (Q1). The hold is its group's, not 
 that falls silent is treated as one that has stopped calling, and the hold it began runs on.
 
 Each step the caller runs ``follow``, then ``choose``, then ``started`` where a setpoint was
-decided for a group that claims the water. Where heating is stopped it puts in a new
+decided while a group that claims the water calls. Where heating is stopped it puts in a new
 ``WaterState()``: every hold ends.
 
 ``core.controller`` uses it in every house where anyone has water other than the main curve's:
@@ -149,7 +149,8 @@ class WaterState:
     where only its circuit's own request asked) and how long its hold is, worked out at that call:
     a room that falls silent later, or VT reloaded, does not shorten a running hold.
     ``start_pending``: the house has paused — no group called or was held — and no setpoint was
-    decided since (``started``). It is so at first: after a restart the holds are gone (R7)."""
+    decided while one called since (``started``). It is so at first: after a restart the holds
+    are gone (R7)."""
 
     called_at: Mapping[str, float] = field(default_factory=dict)
     called_by: Mapping[str, tuple[str, ...]] = field(default_factory=dict)
@@ -158,7 +159,8 @@ class WaterState:
 
 
 def started(state: WaterState) -> WaterState:
-    """The state once a setpoint was decided: the start after a pause (R5.3) is made."""
+    """The state once a setpoint was decided while a group that claims the water calls: the start
+    after a pause (R5.3) is made."""
     return replace(state, start_pending=False)
 
 

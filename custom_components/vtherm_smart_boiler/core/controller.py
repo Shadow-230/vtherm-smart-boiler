@@ -1203,9 +1203,10 @@ def _heating_decision(
     previous = state.command.setpoint if state.command is not None else None
     if chosen.after_pause:
         previous = None  # R5.3: the first setpoint after a pause starts at the target
-    if chosen.claiming:
-        # Only where a group claims the water: with none the house still pauses, and the next
-        # call is its start.
+    if chosen.calling:
+        # Only where a group that claims the water calls now: with none the house still pauses,
+        # and beside a mere hold — of a call in the recognition period, when nothing was decided —
+        # the start is still to come: the next call is it.
         state = replace(state, water=started(state.water))
     cap = install_cap(config.limits, circuit_max, config.boiler_max)
     # A step counts a minute at most here too: a clock jumping forward is no hour of ramp (PB-28).
@@ -1598,13 +1599,15 @@ class _Chosen:
     """Whose water it is at this step. ``main``: the main curve is part of it — always where it is
     the only water; ``need``: the water the groups with their own need of the boiler, ``None``
     where they set none; ``exact``: the highest a claiming circuit's entity asks for, whose change
-    is decided at once; ``claiming``: the groups that call or are held; ``groups``: those told to
-    set the water; ``after_pause``: the setpoint starts at its target (R5.3)."""
+    is decided at once; ``claiming``: the groups that call or are held; ``calling``: one of them
+    calls now; ``groups``: those told to set the water; ``after_pause``: the setpoint starts at
+    its target (R5.3)."""
 
     main: bool = True
     need: float | None = None
     exact: float | None = None
     claiming: tuple[str, ...] = ()
+    calling: bool = False
     after_pause: bool = False
     source: WaterSource | None = None
 
@@ -1647,7 +1650,8 @@ def _choose_water(
         others = any(o.circuit_id in asks.asking for o in config.other_automation if not o.grouped)
         main = waits_at_main or others or decided.value == main_water
         need = None if main else decided.value
-    return _Chosen(main, need, exact, tuple(claiming), decided.after_pause, source)
+    calling = any(group.claims and group.calling for group in decided.needs)
+    return _Chosen(main, need, exact, tuple(claiming), calling, decided.after_pause, source)
 
 
 def _with_other_circuits(
