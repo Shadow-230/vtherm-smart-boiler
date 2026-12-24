@@ -29,7 +29,8 @@ The order of work (the owner, 2026-12-24):
    before W32, stays as the owner chose: in W32.
 10. ✅ What stays refused listed, the OpenTherm gateway's and EMS-ESP's reasons checked in the makers' documents, and three changes for EMS-ESP
     (the lowest water that moves, the message's causes, the warning), on the owner's word (2026-12-24).
-11. 🔒 The owner's approval, then the code, by [the steps](#steps). The simulator and the larger pieces of code are built in
+11. ✅ **The owner approved the whole plan** (2026-12-24, 10:14 UTC).
+12. The code, by [the steps](#steps). The simulator and the larger pieces of code are built in
     threads of their own, one after another (the owner, 2026-12-24).
 
 How the rules are chosen:
@@ -67,7 +68,7 @@ technology, asks the three kinds of houses that need an answer:
 Every other house is asked nothing. "Water temperature needed", where stored, goes on working as today until the
 form is answered.
 
-**What does change without a question** (for the owner to accept with the approval):
+**What does change without a question** (accepted by the owner with the approval, 2026-12-24):
 
 - *Houses with a mixing valve the plugin runs* (3, 7), as they choose their water already: a room of which nothing
   is known no longer holds the radiators' water (R1, Q1); an "idle" head with an open valve does (R1); the first
@@ -96,6 +97,17 @@ The owner asked for the whole list (2026-12-24). Each refusal names its reason t
 | The same through the boiler's own module or an entity the user picks | W32 builds it for ESPHome and EMS-ESP | a later item, on the owner's word |
 | The same on DIYLess | no way to set circuit 2 was found | a change by its maker |
 | A second circuit whose temperature cannot be set from outside (14) | there is nothing to control it with | nothing on the plugin's side |
+
+Besides the refusals, the plan's other rules that stop control or limit it:
+
+| Rule | What happens | Where |
+|---|---|---|
+| A floor in circuit 2, without its highest water | control of circuit 2 is refused until it is entered | R6.3 |
+| A floor on another controller's circuit that has no mixer, without its highest water | control is refused until it is entered | R4.4 |
+| Circuit 2 on ESPHome: the boiler does not show it as active | circuit 2 alone is given back; circuit 1 goes on | R6.3 |
+| Circuit 2 on EMS-ESP: the read-back is not ours after one repeated write | circuit 2 alone is given back; circuit 1 goes on | R6.3 |
+| The probe of 2 °C, more than three times in 24 hours | a warmer read-back is judged as today: the boiler may be given back | Q2 |
+| A setpoint read as 0 for a moment, the fourth time within an hour | judged as today: it may count as another controller | R6.4 |
 
 ### Set against today
 
@@ -887,7 +899,7 @@ scenario changes. D3 and D4 force a warmer setpoint on the gateway, where no pro
 
 ## What this changes in earlier decisions
 
-Each is the owner's to confirm with the approval:
+Each was confirmed by the owner with the approval (2026-12-24):
 
 - **2026-10-14, nothing added for a mixer:** the field for the excess also behind a mixer of
   another controller and before a fixed valve (R3.2). A need for a load without a mixer stays exact.
