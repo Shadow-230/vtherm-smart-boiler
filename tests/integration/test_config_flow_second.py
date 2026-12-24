@@ -27,6 +27,7 @@ from .test_config_flow_water import (
     entry_with,
     field,
     open_circuit,
+    options_of,
     peek,
     saved,
     shown,
@@ -605,6 +606,54 @@ async def test_an_entity_another_circuit_uses_is_refused(
     form = await open_circuit(hass, entry_id, 2)
     result = await walk(hass, form, ANSWERS[connection] | rooms_of(entities))
     assert result["errors"] == {"second_switch": "second_entity_twice"}
+
+
+DAMAGED = pytest.mark.parametrize(
+    "damaged", ["circuit", None, 7, 3.5, True, ["flow_entity"], []], ids=repr
+)
+
+
+@BOTH
+@DAMAGED
+async def test_a_damaged_circuit_in_the_options_never_reaches_the_circuit_checks_through_the_form(
+    hass: HomeAssistant, entities: dict[str, str], connection: str, damaged: Any
+) -> None:
+    """Damaged options (a stored circuit that is no mapping) never reach the two checks through
+    the form: the window edits the whole circuits section from empty (``options_to_edit``), so the
+    menu offers the first circuit only and its form opens with no crash. Nothing is stored until
+    the user saves. This is why the checks' skipping of such a circuit is tested by a direct
+    call, below."""
+    options = house(entities, connection)
+    options["circuits"].append(damaged)
+    entry_id = await entry_with(hass, options)
+    menu = await hass.config_entries.options.async_init(entry_id)
+    assert "circuit_1" in menu["menu_options"]
+    assert "circuit_2" not in menu["menu_options"]
+    form = await open_circuit(hass, entry_id, 1)
+    assert form["type"] is FlowResultType.FORM
+    assert options_of(hass, entry_id) == options
+
+
+@pytest.mark.parametrize("damaged", ["circuit", None, 7, 3.5, True, ["flow_entity"], []], ids=repr)
+async def test_the_two_checks_called_on_damaged_options_skip_the_damaged_circuit(
+    hass: HomeAssistant, entities: dict[str, str], damaged: Any
+) -> None:
+    """Called directly, with the damaged entry first among the others: the checks neither crash
+    nor find a clash of their own, and the sound circuit after it is still judged."""
+    options = house(entities, ESPHOME)
+    second = {"id": "c2", "control": "through_boiler", **ANSWERS[ESPHOME], **rooms_of(entities)}
+    sound = {"id": "c3", "control": "separate", "zones": [], "request_entity": SWITCH2}
+    assert flow.circuit_second_error(hass, options, second, [damaged]) == {}
+    assert flow.circuit_second_error(hass, options, second, [damaged, sound]) == {
+        "second_switch": "second_entity_twice"
+    }
+    reader = {"id": "c1", "control": "unmixed_shared", "flow_entity": SHOWN, "zones": []}
+    other = second | {"second_read_back": SHOWN}
+    shown_fields = {"flow_entity", "return_entity"}
+    assert flow.circuit_reads_second_error(options, reader, [damaged], shown_fields) == {}
+    assert flow.circuit_reads_second_error(options, reader, [damaged, other], shown_fields) == {
+        "flow_entity": "second_entity_twice"
+    }
 
 
 @BOTH

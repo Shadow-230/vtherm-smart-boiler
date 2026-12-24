@@ -835,6 +835,62 @@ async def test_an_own_curve_of_a_floor_circuit_starts_from_the_floors_slope(
     assert circuit_of(hass, entry_id, 2)["water_slope"] == DEFAULT_SLOPE_UNDERFLOOR
 
 
+async def test_an_own_curve_of_a_straight_circuit_said_to_feed_a_floor_starts_from_the_floors_slope(
+    hass: HomeAssistant, entities: dict[str, str]
+) -> None:
+    """Said to feed underfloor loops, no room marked with an emitter: the radiators' slope would
+    send a floor too hot water, so the curve starts from underfloor heating's, 0.5."""
+    entry_id = await entry_with(hass, house(entities, STRAIGHT, STRAIGHT))
+    answers = STRAIGHT | FLOOR_ON_IT | {"water_choice": "own_curve", "max_flow": 45}
+    result = await walk(hass, await open_circuit(hass, entry_id, 2), answers)
+    result = await confirmed(hass, result, answers, FLOOR_OWN_WATER)
+    await saved(hass, result)
+    stored = circuit_of(hass, entry_id, 2)
+    assert stored["unmixed_underfloor"] == "yes"
+    assert not stored.get("underfloor")
+    assert not stored.get("convectors")
+    assert stored["water_slope"] == DEFAULT_SLOPE_UNDERFLOOR == 0.5
+
+
+async def test_an_own_curve_of_a_circuit_with_a_room_marked_as_convector_takes_the_rooms_slope(
+    hass: HomeAssistant, entities: dict[str, str]
+) -> None:
+    """A room marked with an emitter: the rooms' slope is taken, even where the user said floor
+    loops too — a convector is no floor, so the radiators' 1.2."""
+    entry_id = await entry_with(hass, house(entities, STRAIGHT, STRAIGHT))
+    zone = entities["bedroom"]
+    answers = (
+        STRAIGHT
+        | FLOOR_ON_IT
+        | {"water_choice": "own_curve", "max_flow": 45, "zones": [zone], "convectors": [zone]}
+    )
+    result = await walk(hass, await open_circuit(hass, entry_id, 2), answers)
+    result = await confirmed(hass, result, answers, FLOOR_OWN_WATER)
+    await saved(hass, result)
+    stored = circuit_of(hass, entry_id, 2)
+    assert stored["convectors"] == [zone]
+    assert stored["water_slope"] == DEFAULT_SLOPE == 1.2
+
+
+@pytest.mark.parametrize(
+    ("circuit", "expected"),
+    [
+        (STRAIGHT | FLOOR_ON_IT, DEFAULT_SLOPE_UNDERFLOOR),  # said, none marked: the floor's
+        (STRAIGHT | FLOOR_ON_IT | {"convectors": ["a"]}, DEFAULT_SLOPE),  # marked: the rooms'
+        (STRAIGHT | {"unmixed_underfloor": "no"}, DEFAULT_SLOPE),
+        (STRAIGHT | {"unmixed_underfloor": None}, DEFAULT_SLOPE),  # not said
+        (STRAIGHT, DEFAULT_SLOPE),
+        (STRAIGHT | {"unmixed_underfloor": True}, DEFAULT_SLOPE),  # no "yes" at all
+    ],
+)
+def test_the_slope_a_straight_circuits_own_curve_starts_from(
+    circuit: dict[str, Any], expected: float
+) -> None:
+    """Called directly: the answer and the rooms' marks the slope depends on, the rest as the
+    form leaves it."""
+    assert flow.own_slope_default(circuit | {"zones": ["a"]}, ["a"]) == expected
+
+
 async def test_a_slope_the_page_set_stays(hass: HomeAssistant, entities: dict[str, str]) -> None:
     options = house(
         entities, STRAIGHT, STRAIGHT | {"water_choice": "own_curve", "water_slope": 0.8}
