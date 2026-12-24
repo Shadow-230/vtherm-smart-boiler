@@ -5,9 +5,20 @@
 // (vtherm_smart_boiler/curve): the
 // page never computes a curve of its own — only where a draft's handle sits at the design point.
 import { numberOf } from "./format";
-import { colourOf, isMixing, mixingFor, mixingNow, mixingSettings, type MixingSettings } from "./mixing";
+import {
+  colourOf,
+  isMixing,
+  mixingFor,
+  mixingNow,
+  mixingSettings,
+  ownWaterSettings,
+  waterChoice,
+  type MixingSettings,
+  type WaterOf,
+} from "./mixing";
 import { sampleAt, type History, type Sample } from "./timeline";
 import type { CircuitInfo, CurveSettings, HassEntity, Installation, PageBound } from "./types";
+import { MAIN_GROUP, circuitGroup, floorGroup } from "./water-source";
 import {
   attributeCelsius,
   celsiusOf,
@@ -402,6 +413,11 @@ export interface MixingLine {
   settings: MixingSettings;
   /** Its target now, °C, as Control state gives it; `null` where it does not. */
   target: number | null;
+  /** W32: a line that is no mixing valve's (`ownWaterLines`), whose `id` is its group's — whose
+   * water it is, and its circuit; both missing for a mixing circuit, whose `id` is the
+   * circuit's. */
+  own?: WaterOf;
+  circuit?: string;
 }
 
 /** The mixing circuits in the settings' order; none for an installation without one, whose card
@@ -416,6 +432,48 @@ export function mixingLines(installation: Installation, controlState: HassEntity
     settings: mixingSettings(circuit) as MixingSettings,
     target: mixingFor(now, circuit.id)?.target ?? null,
   }));
+}
+
+/** W32: every other circuit's water of its own, and that of the floor rooms sharing a straight
+ * one, drawn as the mixing circuits' lines and after them — their colours go on from `after`
+ * lines. Its highest water is the circuit's, never above the highest the boiler may give; none
+ * for a circuit on the main curve, or not answered, or from an older plugin. */
+export function ownWaterLines(installation: Installation, after: number): MixingLine[] {
+  const highest = installation.curve ? waterBounds(installation.curve).highest : null;
+  const lines: MixingLine[] = [];
+  for (const circuit of installation.circuits) {
+    for (const own of ["water", "floor"] as const) {
+      const settings = ownWaterSettings(circuit, own);
+      if (!settings) continue;
+      const caps = [settings.maximum, highest].filter((v): v is number => v != null && Number.isFinite(v));
+      lines.push({
+        id: own === "floor" ? floorGroup(circuit.id) : circuitGroup(circuit.id),
+        name: circuit.name,
+        control: circuit.control,
+        colour: colourOf(after + lines.length),
+        settings: { ...settings, maximum: caps.length ? Math.min(...caps) : null },
+        target: null,
+        own,
+        circuit: circuit.id,
+      });
+    }
+  }
+  return lines;
+}
+
+/** W32: the group of a line, as Control state names whose water the boiler gives: a line of
+ * `ownWaterLines` is named by it. */
+export function lineGroup(line: Pick<MixingLine, "id" | "own">): string {
+  return line.own ? line.id : circuitGroup(line.id);
+}
+
+/** W32: the groups whose water the main curve gives — its own, and each circuit of another
+ * automation the user put on it, which has a name of its own but no line of its own. */
+export function mainCurveGroups(installation: Installation): string[] {
+  const others = installation.circuits.filter(
+    (circuit) => circuit.control === "separate" && waterChoice(circuit, "water") === "main_curve",
+  );
+  return [MAIN_GROUP, ...others.map((circuit) => circuitGroup(circuit.id))];
 }
 
 /** The lowest water a mixing circuit's curve is asked with (the settings' own lowest, `core/
@@ -501,21 +559,20 @@ export interface CircuitDraft {
   slope: number;
   shift: number;
 }
-/** The settings' own name of each (`config_flow.py`, `PAGE_CIRCUIT_KEYS`). */
-const CIRCUIT_KEYS: Record<CircuitParameter, "mixing_slope" | "mixing_shift"> = {
-  slope: "mixing_slope",
-  shift: "mixing_shift",
-};
+/** Whose curve it is: a mixing circuit's, or (W32) another circuit's or its floor rooms'. */
+type CurveOf = "mixing" | WaterOf;
+/** The settings' own name of a slope or a shift (`config_flow.py`, `PAGE_CIRCUIT_KEYS`). */
+export type CircuitKey = `${CurveOf}_${CircuitParameter}`;
 
 /** The page's form's field of a circuit's slope or shift, by the circuit's ID (`config_flow.py`,
- * `page_circuit_field`): `mixing_slope.circuit_2`. */
-export function circuitField(id: string, key: CircuitParameter): string {
-  return `${CIRCUIT_KEYS[key]}.${id}`;
+ * `page_circuit_field`): `mixing_slope.circuit_2`, `water_slope.main`, `floor_shift.main`. */
+export function circuitField(id: string, key: CircuitParameter, of: CurveOf = "mixing"): string {
+  return `${of}_${key}.${id}`;
 }
 
-/** The mixing circuits whose curve the page may change now: on a curve of their own, with a
- * slope and a shift known, and both named by the plugin's page form — none from an older plugin,
- * which names none. */
+/** The lines whose curve the page may change now: on a curve of their own, with a slope and a
+ * shift known, and both named by the plugin's page form — none from an older plugin, which names
+ * none. */
 export function curveCircuits(settings: CurveSettings, lines: MixingLine[]): MixingLine[] {
   const page = settings.page;
   if (!page) return [];
@@ -524,14 +581,24 @@ export function curveCircuits(settings: CurveSettings, lines: MixingLine[]): Mix
       line.settings.mode === "curve" &&
       line.settings.slope != null &&
       line.settings.shift != null &&
-      CIRCUIT_PARAMETERS.every((key) => circuitField(line.id, key) in page),
+      CIRCUIT_PARAMETERS.every((key) => circuitField(line.circuit ?? line.id, key, line.own) in page),
   );
 }
 
 /** A circuit parameter's bounds, step and unit as the settings give them (in Home Assistant's
  * unit, I14.13); the main curve's where they send none. */
-export function circuitBound(settings: CurveSettings, id: string, key: CircuitParameter): PageBound {
-  return settings.page?.[circuitField(id, key)] ?? boundOf({ ...settings, page: undefined }, key);
+export function circuitBound(
+  settings: CurveSettings,
+  id: string,
+  key: CircuitParameter,
+  of: CurveOf = "mixing",
+): PageBound {
+  return settings.page?.[circuitField(id, key, of)] ?? boundOf({ ...settings, page: undefined }, key);
+}
+
+/** The same of a line drawn, whichever curve it is. */
+export function lineBound(settings: CurveSettings, line: MixingLine, key: CircuitParameter): PageBound {
+  return circuitBound(settings, line.circuit ?? line.id, key, line.own);
 }
 
 /** Each circuit's draft at its saved curve: what control uses now. */
@@ -556,18 +623,19 @@ export function circuitDraftChanges(line: MixingLine, draft: CircuitDraft | unde
 
 /** What the save sends of the circuits' drafts: by circuit, each change under the settings' own
  * name, in its bound's unit and on its step, as the settings' form takes it (I14.13). A circuit
- * whose draft changes nothing is left out. */
+ * whose draft changes nothing is left out; one and its floor rooms go under the one circuit. */
 export function circuitSaves(
   settings: CurveSettings,
   lines: MixingLine[],
   drafts: Record<string, CircuitDraft>,
-): Record<string, Partial<Record<"mixing_slope" | "mixing_shift", number>>> {
-  const out: Record<string, Partial<Record<"mixing_slope" | "mixing_shift", number>>> = {};
+): Record<string, Partial<Record<CircuitKey, number>>> {
+  const out: Record<string, Partial<Record<CircuitKey, number>>> = {};
   for (const line of lines) {
     const changes = circuitDraftChanges(line, drafts[line.id]);
     for (const [key, value] of Object.entries(changes) as [CircuitParameter, number][]) {
-      const bound = circuitBound(settings, line.id, key);
-      (out[line.id] ??= {})[CIRCUIT_KEYS[key]] = stepped(toBound(value, bound), bound);
+      const bound = lineBound(settings, line, key);
+      const name: CircuitKey = `${line.own ?? "mixing"}_${key}`;
+      (out[line.circuit ?? line.id] ??= {})[name] = stepped(toBound(value, bound), bound);
     }
   }
   return out;

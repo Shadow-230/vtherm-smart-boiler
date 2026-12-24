@@ -97,6 +97,40 @@ export function mixingSettings(circuit: CircuitInfo): MixingSettings | null {
   };
 }
 
+/** W32: whose water a choice is for — the circuit's, or that of the floor rooms sharing it. */
+export type WaterOf = "water" | "floor";
+
+/** W32: what a circuit the plugin runs no mixing valve on, or its floor rooms, was answered to
+ * take as its water; `null` where the plugin does not count it as answered: for a kind that is
+ * not asked, and for another automation's circuit until its mixer is answered too. */
+export function waterChoice(circuit: CircuitInfo, of: WaterOf): "main_curve" | "own_curve" | "fixed" | null {
+  const straight = circuit.control === "unmixed_shared";
+  const other = circuit.control === "separate" && typeof circuit.has_mixer === "boolean";
+  if (!(straight || (of === "water" && (other || circuit.control === "passive_fixed")))) return null;
+  const choice = of === "water" ? circuit.water_choice : circuit.floor_choice;
+  return choice === "main_curve" || choice === "own_curve" || choice === "fixed" ? choice : null;
+}
+
+/** W32: water of its own as the curve card draws it — fixed, or on a curve of its own —, in the
+ * shape of a mixing circuit's settings, with no drive; `null` for one on the main curve or not
+ * answered. Behind a fixed valve the valve's setting is its highest water. */
+export function ownWaterSettings(circuit: CircuitInfo, of: WaterOf): MixingSettings | null {
+  const choice = waterChoice(circuit, of);
+  if (choice !== "own_curve" && choice !== "fixed") return null;
+  const [slope, shift, fixed] =
+    of === "water"
+      ? [circuit.water_slope, circuit.water_shift, circuit.water_temperature]
+      : [circuit.floor_slope, circuit.floor_shift, circuit.floor_temperature];
+  return {
+    mode: choice === "fixed" ? "fixed" : "curve",
+    fixed: within(fixed, FIXED),
+    slope: within(slope, SLOPE),
+    shift: within(shift, SHIFT),
+    drive: null,
+    maximum: within(circuit.control === "passive_fixed" ? circuit.fixed_temperature : circuit.max_flow, WATER),
+  };
+}
+
 /** One circuit's drive from Control state, checked; `null` for an item that names no circuit. */
 function readOne(raw: unknown): MixingNow | null {
   if (typeof raw !== "object" || raw === null || Array.isArray(raw)) return null;
