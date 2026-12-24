@@ -24,7 +24,9 @@ The order of work (the owner, 2026-12-24):
    [listed](#where-the-owners-decisions-and-the-publications-differ).
 7. ✅ A critic of the corrected plan, its 15 findings checked and worked in.
 8. ✅ The owner's answers to all six questions (2026-12-24).
-9. A critic of the whole plan once more, with the fix for a setpoint read as 0 in it (the owner's word, 2026-12-24).
+9. ✅ A critic of the whole plan once more, with the fix for a setpoint read as 0 in it (the owner's word, 2026-12-24): 12 findings,
+   checked in the code and, for the guard, by running `core/guards.py` alone; 11 worked in. The twelfth, to release the fix for the zeros
+   before W32, stays as the owner chose: in W32.
 10. 🔒 The owner's approval, then the code, by [the steps](#steps). The simulator and the larger pieces of code are built in
     threads of their own, one after another (the owner, 2026-12-24).
 
@@ -69,9 +71,9 @@ form is answered.
   is known no longer holds the radiators' water (R1, Q1); an "idle" head with an open valve does (R1); the first
   water after a pause (R5.3); the hold, if Q3 shortens it there; where every circuit is mixed, the water while
   nobody calls (R3.4).
-- *Every house whose read-back shows the boiler's own setpoint:* before a steadily warmer value ends control, the plugin makes one
-  probe, 2 °C warmer for 2 minutes. Where the boiler follows it, control goes on ([Q2](#q2-the-boiler-gives-warmer-water-than-asked)).
-- *Every house whose boiler's setpoint is read back:* a setpoint read as 0 for less than 2 minutes no longer counts as another controller (R6.4).
+- *Houses on EMS-ESP, the boiler's own module or an entity the user picked:* before a steadily warmer value ends control, the plugin makes one
+  probe, 2 °C warmer for 2 minutes. Where that shows the boiler's lowest water, control goes on ([Q2](#q2-the-boiler-gives-warmer-water-than-asked)).
+- *Every house whose boiler's setpoint is read back:* a setpoint read as 0 for less than 2 minutes no longer counts as another controller, unless it is the fourth within an hour (R6.4).
 - *Every house, for information only:* a repair names rooms silent for 10 minutes (Q1); the page shows who holds the water (R8).
 
 **When** the boiler heats stays VT's decision (principle 12). The owner, 2026-12-24: the way the boiler is
@@ -93,7 +95,7 @@ boiler, also not for a circuit of another controller, whose rooms start it today
 | 1 K a minute | the user's setting | the same |
 | The floor's highest water | caps the boiler's water always | the same, checked on every circuit fed straight |
 | The boiler's setpoint stays warmer than asked | taken for another controller: control is given back | one probe first; the boiler's own lowest water no longer ends control (Q2) |
-| The setpoint read as 0 for a moment | from about 20 seconds: another controller; the second time in a day control is given back | under 2 minutes: not judged (R6.4) |
+| The setpoint read as 0 for a moment | from about 20 seconds: another controller; the second time in a day control is given back | under 2 minutes: sent again, not judged; the fourth within an hour is judged (R6.4) |
 | Which room holds the water | not shown | shown |
 | Whether a floor's valve is really shut | cannot be known: VT tells what it asked, not what the valve did | the same; so the cap always holds |
 
@@ -225,7 +227,7 @@ is the plugin's caution, not a source's.
 | Without a mixer (1, 2, 12, 13) | no | the same |
 
 4. **When nobody calls**, the water waits at the main curve, as today. Where no group takes the main curve (7, or
-   2 with own water for both), it waits at the highest of the groups' own waters instead: our proposal, no source.
+   2 with own water for both), it waits at the highest of the groups' own waters instead, each with its excess: our proposal, no source.
 
 *Source for 1:* Siemens RVA63, Buderus EMS plus, Viessmann Vitotronic 200-H, Lochinvar. In the measured
 German houses with unlike emitters the warmest need set the one level in all plants but one (part 12).
@@ -343,17 +345,19 @@ This is no fault.
    - Control of circuit 2 is refused, with the reason, unless the boiler says that it has one (ID 3),
      the value can be read back, and it lapses or can be given back when Home Assistant stops.
 
-4. **A setpoint read as 0 for a moment is not another controller** (the owner, 2026-12-24: the fix goes into W32). It is a fault of the
-   released version (0.2.8 has it), found while the probe of Q2 was looked at.
+4. **A setpoint read as 0 for a moment is not another controller** (the owner, 2026-12-24: the fix goes into W32; its details are
+   Claude's). It is a fault of the released version (0.2.8 has it), found while the probe of Q2 was looked at.
    - **Today** a 0 held for two steps, about 20 seconds, after a confirmed setpoint, outside hot water and the 2 minutes after it, is judged as
-     another controller: written over once; a second time within 24 hours control is given back and stays off until the user switches it on again.
-     One step of 0 does nothing. Seen by running `core/guards.py` alone, without a device.
-   - **Now** a 0 is not judged until it has lasted 2 minutes, the time a write has to show (`CONFIRM_TIMEOUT_S`). It uses up neither the
-     day's one rewrite nor the count of fall-backs within an hour, and does not end a rewrite that waits to be read back: the next real value decides.
-   - **What stays:** where 0 was the value from before the plugin, the command is sent again at once, as today, since a gateway that has
-     restarted shows 0 too. A 0 that lasts 2 minutes is judged as today. Any other value is judged as today, at once.
-   - **Only the setpoint.** For heating on/off 0 means "off" and is judged as today.
-   - **Why not leave out every 0:** a controller that really switches the water off would then never be seen.
+     another controller: written over once; a second time within 24 hours control is given back and stays off until the user switches it on
+     again, or comes back by itself where that option is on. One step of 0 does nothing, unless 0 is the value from before the plugin.
+   - **Now** a 0 is not judged until it has lasted 2 minutes, the time a write has to show (`CONFIRM_TIMEOUT_S`). Until then it uses up neither
+     the day's one rewrite nor the count of fall-backs within an hour, and does not end a rewrite that waits to be read back: the next real value decides.
+   - **It is answered all the same:** at its second step (at the first, as today, where 0 was the value from before the plugin) the setpoint and heating
+     on/off are sent again. A gateway that has restarted shows 0 too, and a device that holds its value would otherwise wait up to 5 minutes for it.
+   - **Repeated zeros:** the fourth separate 0 within an hour is judged as today, however short. Without this an automation that writes 0 every
+     minute would never be seen, as the plugin overwrites it within 30 seconds, and the boiler could go on and off without end. The number is ours, no source.
+   - **The value from before the plugin:** a 0 becomes it only when read before the plugin's first send, or after 2 minutes of it.
+   - **As today:** a 0 that lasts 2 minutes; any other value, at once; the information "commands lost"; heating on/off, where 0 means "off".
 
 *Source:* the OpenTherm specification 2.2; for a boiler that adds the excess itself: Siemens RVA63,
 De Dietrich AD290, Remeha c-Mix ([part 14](../reviews/2026-12-24-heating-water/14-opentherm.md), Q11.4).
@@ -378,7 +382,8 @@ All of it as today; no new rule is needed:
   - *A settings save:* the plugin's entry reloads and the holds are gone, as at a restart; the boiler is kept without a hand-back only where the plugin
     does so today.
   - Today the radiators' water then comes for the length of the hold, because unknown rooms count as calling.
-    With R1's rule the rooms known first choose the water. While no room is known, the last command stays, as today.
+    With R1's rule an unknown room holds nothing. Until every room has reported, or for at most 10 minutes, nothing new is decided and the last command stays, as today
+    (`core/zone_watch.py`); then the known rooms choose the water.
 - **The link to the boiler is lost:** as today.
 
 *Source for the first:* no maker read stops the heating for it: Danfoss, Viessmann and tekmar take 0 °C,
@@ -507,27 +512,32 @@ water from another controller, so the probe is our own idea.
 
 1. **First the field.** "Lowest water temperature" exists already. Entered rightly, the case never arises, as the plugin asks for
    nothing below it. The form asks the user to check it before an unmixed floor gets water of its own.
-2. **When the probe is made:** the read-back stays warmer than the request and the plugin's one repeated write has not changed it.
-   Today control is given back here. So one change from outside, undone by that write, needs no probe. A read-back equal to the
-   value from before the plugin counts too: a boiler that rested at its lowest water ends today as "ignored from the start".
-3. **The probe:** the plugin asks for the read-back + 2 °C, once, and looks after 2 minutes. It judges the **setpoint the boiler reports**,
-   not the water's real temperature, which wanders by more than that by itself.
-4. **Readings of 0 are skipped**, by a condition of their own: a setpoint may read 0 for a moment. Where 0 or nothing is read
-   at the end of the 2 minutes, the next real value decides; without one for 5 minutes the probe counts as not followed.
-5. **The read-back follows:** the earlier value is the boiler's lowest water. Control goes on, asks for nothing below it until the session ends,
-   and the user is told to raise the field to it.
-6. **It does not follow:** another controller holds the boiler; control is given back, as today. No second probe in the session: any
+2. **When the probe is made:** only while the plugin asks for heating, when the same read-back stays warmer than the request, in place of what the guard does today:
+   - in place of giving control back: the one repeated write has not changed the value, or that write is already spent for the day;
+   - in place of "ignored from the start", where the boiler rested at this value before the plugin (three failed attempts today);
+   - at the second lost command in a row, where it falls back to that value later (today the command is repeated every 2 minutes without end).
+3. **The probe:** the read-back + 2 °C takes the place of the request, at once and without the ramp, and is repeated like any setpoint. After 2 minutes the plugin
+   looks at the **setpoint the boiler reports**, not at the water's real temperature, which wanders by more than that by itself.
+4. **It follows** when the reported setpoint is within 0.5 °C of the value sent (after rounding to the entity's step), two steps in a row. Readings of 0 and missing ones are skipped; the next real value
+   decides, up to 5 minutes from the probe's start. After that a 0 is judged by R6.4, and with nothing read the probe ends with no verdict: a lost read-back never gives control back by itself (`scope.md` §7).
+5. **Then the plugin asks for its own request again.** The boiler shows the earlier value once more: that is its lowest water. Control goes on, and the user is told to raise
+   the field to it. While heating, the plugin asks for nothing below it until the session ends; "off" is never limited by it, also where "off" is a setpoint of 0 (EMS-ESP). The day's one
+   repeated write is given back. If the boiler shows the request instead, it has no such lowest water: the earlier value was a change from outside, judged as today.
+6. **It does not follow**, another real value is read: another controller holds the boiler; control is given back, as today. One verdict in a session: any
    later value that is not the plugin's is judged as today.
-7. **No probe** where the read-back + 2 °C would pass the highest water allowed, the floor's included; during hot water and
-   2 minutes after it; and where the read-back only repeats our own request. In the first and the last case the reaction stays as today.
+7. **It ends early, with no verdict,** when heating is called off ("off" goes out in the same step), hot water begins, control is given back, a blocker rises, the settings are saved or Home Assistant restarts, or the
+   request itself reaches the read-back. The plugin's own value goes out again, and a probe may be made later. The stored last command is always the request, never the probe's
+   value. A verdict and the lowest water found last for the session, also through a hand-back within it; after a restart the probe may be made again.
+8. **No probe** where the read-back + 2 °C would pass the highest water allowed, the floor's included: judged as today. During hot water and 2 minutes after it the plugin waits.
+9. **By connection:** EMS-ESP, the boiler's own module and another entity the user picks, with a read-back of its own. Not over ESPHome and the OpenTherm gateway, whose read-back repeats our own
+   request, whoever else writes: a probe there could mislead, so the reaction stays as today and what helps is the field.
 
-- **Where it helps:** only where the read-back is the boiler's own setpoint, as EMS-ESP may show. ESPHome and the OpenTherm gateway
-  show our own request, so the boiler's lowest water does not come to light there; what helps is the field. A probe there could mislead:
-  the gateway would repeat it, whoever else writes.
+- **Where it helps:** only where the read-back is the boiler's own setpoint, as EMS-ESP may show; that it does is not verified. For an entity the user picks the plugin cannot know it; the return to
+  the request (point 5) is what tells a repeated value from a lowest water there.
 - **Why 2 °C:** more than the plugin's tolerance for a read-back (0.5 °C), with room for a boiler that rounds its setpoint. **Why 2 minutes:** the time the
   plugin already gives a write to show (`CONFIRM_TIMEOUT_S`). Readings of one boiler bear both out; they are one boiler's, and a
   reported setpoint confirms that it was received, not that the water is so warm.
-- **What stays in doubt:** a second controller that writes seldom, and not within those minutes, could be taken for the boiler's lowest
+- **What stays in doubt:** a second controller that happens to be silent during the probe and writes its value again just after it could be taken for the boiler's lowest
   water. Its next different value is judged as today, and the water never passes the highest allowed.
 - **The danger it guards against:** an Intergas setting answers a request under 30 °C with the boiler's highest water, up to
   90 °C (part 09, row 20; from the factory it gives 30 °C). That is above the limit, so no probe is made and control is given back.
@@ -762,7 +772,8 @@ before its code.
 | R6 | water held above the request; the order of circuit 2's messages on and back | ID 3 unanswered; a refused ID 8; the read-back missing; a restart in the middle |
 | R8 | who holds the water in each case of R1 | a room renamed or removed while it holds it |
 
-Every existing test of layouts without water of their own stays as it is. One asserts that rooms choose
+Every existing test of layouts without water of their own stays as it is, but for the guard's: `tests/core/test_guards.py` asserts today's reaction to a second and third 0
+within an hour and to a steady warmer value, which R6.4 and Q2 change on purpose. One test asserts that rooms choose
 nothing without a mixing valve (`tests/core/test_controller_mixing.py`); it stays true there, and gets its
 counterpart.
 
@@ -773,14 +784,15 @@ Added after the critics:
   again.
 - **The boiler's start:** no sign of R1 changes it, in any layout.
 - **Failures:** one room silent, a group silent, each for longer and shorter than 10 minutes
-  (the water at once, the repair only after); a room marked "Outside the boiler on purpose" silent: no repair; a head, a
+  (its call ends at once, the water changes after the hold, the repair comes after the 10 minutes); a room marked "Outside the boiler on purpose" silent: no repair; a head, a
   valve and a relay unavailable, the last applied share above 0: the room does not call; VT reloaded;
   the read-back lost while water is held above the request.
-- **The probe of Q2:** followed; not followed; the read-back 0 during it, at its end, and for longer than 5 minutes; unknown; hot water in the middle; read-back +
-  2 °C exactly at the highest water and above it; the value from before the plugin; a boiler that rounds to whole degrees; a read-back that repeats our request: no
-  probe; heating called off, a settings save and a restart in the middle: the probe's value does not stay.
-- **A setpoint of 0** (R6.4): for one step, 20 seconds, just under and just over 2 minutes; twice in an hour and in a day; during a rewrite that waits; during
-  hot water; with 0 the value from before the plugin; 0 changing with another foreign value; heating on/off read as 0: judged as today.
+- **The probe of Q2:** in each of its three places, and with the day's repeated write already spent; followed and confirmed by the return; followed, but the request is shown on the return; not followed;
+  the read-back 0 during it, at its end, and for longer than 5 minutes; unknown at its end and to the end of the 5 minutes: no hand-back; hot water in the middle; heating called off in the
+  middle: "off" in that step, also where it is a setpoint of 0; "off" after a lowest water was found; read-back + 2 °C exactly at the highest water and above it; a boiler that rounds to whole degrees;
+  a value that lapses in a minute; ESPHome and the gateway: no probe; a hand-back, a settings save and a restart in the middle: the probe's value is neither left nor stored.
+- **A setpoint of 0** (R6.4): for one step, 20 seconds, just under and just over 2 minutes; twice and four times in an hour, twice in a day; every minute without end; sent again, with heating on/off, on a device that holds its value; during a rewrite that waits; during
+  hot water; with 0 the value from before the plugin, and a short 0 that must not become it; 0 changing with another foreign value; heating on/off read as 0: judged as today.
 - **Another controller:** one that really holds a value below the floor's highest water, steady or moving; one above it; one that writes again after a probe
   that was followed.
 - **Water and limits:** a need beside own water; own water below the lowest or above the highest; only the second straight
@@ -827,8 +839,8 @@ To be completed with each step. MV1 to MV8 (`devenv/j4/mixing.py`) run the choic
 the settings, without a curve of the floor's own. No scenario today has layout 2, 4 or 6, or a second
 OpenTherm setpoint. MV1 to MV8 hold a 30-minute claim in their code (`CLAIM_HOLD_S`), so a shorter hold for
 a mixing valve changes them. J4's rooms are on/off valves, so the idle head of R1 is covered by tests alone.
-D3 and D4 (`devenv/j4/run.py`), which force a setpoint from outside, run the reaction the probe of Q2 changes; no scenario
-has a boiler with a lowest water of its own.
+D5 (`devenv/j4/run.py`) drops the gateway's setpoint three times within an hour and expects the third to end control: on a stand-alone gateway it reads 0, so with R6.4 it takes a fourth, and the
+scenario changes. D3 and D4 force a warmer setpoint on the gateway, where no probe is made: they must pass unchanged. No scenario has a boiler with a lowest water of its own.
 
 ## What this changes in earlier decisions
 
@@ -844,6 +856,8 @@ Each is the owner's to confirm with the approval:
 - **2026-09-27, another steady value is written over once, then control is given back:** one probe comes between the two, for a warmer value
   only (R6.2, Q2).
 - **2026-09-27, any other value held for two steps is another controller:** not a 0 of less than 2 minutes (R6.4).
+- **2026-09-27, answer E, a second unexplained fall-back within an hour is another controller:** for a short 0 it is the fourth (R6.4). `scope.md` §7 changes with it.
+- **"Ignored from the start" after three attempts:** a warmer value gets the probe first (Q2).
 - **2026-11-17, starts as the mark of a good result:** now only a check that nothing gets worse.
 - **0.3 changes nothing in control** (the board, `plan-0.3.md`): with this item it does. Both are changed once
   the plan is approved.
