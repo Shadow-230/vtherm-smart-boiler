@@ -1391,11 +1391,15 @@ export class SmartBoilerCurve extends LitElement {
     }
     dl {
       display: grid;
-      grid-template-columns: minmax(0, 1fr) auto;
+      /* W32: a long value (a circuit's own curve) breaks into lines before it takes its name's
+         room; a short one keeps its line, as the name has all it leaves. */
+      grid-template-columns: minmax(110px, 1fr) minmax(0, auto);
       gap: 6px 16px;
       margin: 0;
     }
     dt {
+      min-width: 0;
+      overflow-wrap: anywhere;
       color: var(--secondary-text-color);
       font-size: 13px;
     }
