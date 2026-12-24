@@ -92,7 +92,7 @@ The owner asked for the whole list (2026-12-24). Each refusal names its reason t
 | A floor fed straight from the boiler without its highest water | it could get water that is too warm | the temperature entered |
 | "Mixed through the boiler" (6) on ESPHome, the form not answered | circuit 2's entities and water are not known | the form; the boiler must also say that it has a second circuit, and the value must be readable and lapse or be given back |
 | The same on the OpenTherm gateway | firmware 6.8 sends about 8 °C in place of our value | a released repaired firmware; for some gateways `AA=8` typed by the user as well |
-| The same on EMS-ESP, any mixer module | how long a module holds a value is not known, and its control unit writes over ours | a trial on a real module without a control unit, for each type |
+| The same on EMS-ESP: **open**, the owner's answer awaited | the boiler's control unit writes over our value | a house without a control unit, if the owner allows it (R6.3) |
 | The same through the boiler's own module or an entity the user picks | W32 builds it for ESPHome only | a later item, on the owner's word |
 | The same on DIYLess | no way to set circuit 2 was found | a change by its maker |
 | A second circuit whose temperature cannot be set from outside (14) | there is nothing to control it with | nothing on the plugin's side |
@@ -358,8 +358,9 @@ This is no fault.
        [commit 1ead722](https://github.com/hvxl/otgw/commit/1ead722)), so far in a test build only.
        **With the repaired firmware too**, a gateway without a thermostat, or with one that does not send circuit 2's temperature, sends it only once the user
        has typed `AA=8` into it (and `AA=3`, where nothing asks the boiler whether it has a second circuit). The form and the guide say so; the plugin does not write it.
-     - *EMS-ESP*, for every mixer module and brand, for two reasons: no maker's document says after what time a module lets a value go, and the control unit, which the makers require, writes
-       over ours. Lifted for one type of module at a time, once it is seen on a real one without a control unit that it takes the value, when it lets it go and what its mixer does then.
+     - *EMS-ESP:* **open, the owner's answer awaited** (2026-12-24). The reason that stands: the boiler's control unit sends the mixer module a temperature of its own and writes over ours. How long a
+       module holds a value once Home Assistant is gone is no reason (the owner, 2026-12-24): that is the board's protection, not the plugin's. Asked: refuse it, or allow it without a control unit
+       and give back circuit 2 alone where its read-back is not what was asked.
      - *DIYLess:* no way to set circuit 2 was found. *The boiler's own module and an entity the user picks:* not built in W32.
    - **Circuit 2's highest water** is required where it feeds a floor, and caps its setpoint.
    - **The boiler refuses:** where circuit 2 does not show as active within the time the plugin gives circuit 1's
