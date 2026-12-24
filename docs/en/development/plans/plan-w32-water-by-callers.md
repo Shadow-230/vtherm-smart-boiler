@@ -244,8 +244,8 @@ is the plugin's caution, not a source's.
 
 1. **The highest wins:** of the groups that heat now, the one with the warmest water sets the boiler's.
 2. **Behind a mixer the circuit's excess is added, once.** The excess is
-   [a field of the circuit](#the-field-for-the-excess), 0 to 20 K, 5 at first. The plugin never picks it by
-   the type of the valve; the field's text tells what each type usually needs. Before a fixed valve
+   [a field of the circuit](#the-field-for-the-excess), 0 to 20 K, at first 5, before a fixed valve 10. The user sets it
+   freely; the field's text tells what each type usually needs. Before a fixed valve
    it grows with the need for heat ([Q5](#q5-the-excess-before-a-fixed-valve)).
 3. **Which circuits have the field:**
 
@@ -662,7 +662,8 @@ The owner's answers of 2026-12-24 (11:50 UTC), after the simulator (7920 runs) a
 
 1. **The hold beside a mixing valve the plugin runs** is 15 minutes or one cycle too, as everywhere (Q3, R5.1).
 2. **The excess before a fixed valve is constant** (Q5, option a): the trial did not bear out the one that grows with
-   the need. The field starts at 5 K whatever the valve; its text names 10 to 15 °C for a fixed one. In frost, before a
+   the need. **Before a fixed valve the field starts at 10 K**, before a motor-driven mixer at 5 (the owner, 2026-12-24, 12:02
+   UTC, in place of 5 whatever the valve): at 5 the floor was too cold in 93 of 240 trials, at 10 in 29. In frost, before a
    valve that lets in little hot water, 10 K was too little and 15 K helped.
 3. **An accepted lowest water may move by at most 2 °C in total within an hour** (Q2, point 5); more, or faster, gets a new
    probe. Otherwise another controller could raise the water step by step up to the limit unseen.
@@ -712,9 +713,9 @@ the valve; the user sets it freely.
   usually 5 to 10 °C for a motor-driven mixer, 10 to 15 °C for a fixed thermostatic valve."
   (The owner, 2026-12-24, after the plan's critic: the makers' factory values are 0, 5, 5, 8, 10, 10, 10
   and 20 K for a motor-driven mixer, 10 to 15 K for a fixed valve; part 13, rows 22, 24, 37.)
-- **Range** 0 to 20 K; **at first** 5 K, whatever the valve.
-- **Its price:** who has a fixed valve and leaves 5 may have too cool a floor on the coldest days. So the text
-  names that valve.
+- **Range** 0 to 20 K; **at first** 5 K before a motor-driven mixer, 10 K before a fixed valve ([After the approval](#after-the-approval)).
+- **Its price:** a fixed valve that lets in little hot water may leave the floor too cool on the coldest days at 10 too. So the text
+  names that valve and its 10 to 15.
 - **Houses that run already:** behind a mixer the plugin runs the field shows 5, as today. Behind a fixed
   valve, or a mixer of another controller, the excess is added only once the user gives the circuit water of
   its own.
