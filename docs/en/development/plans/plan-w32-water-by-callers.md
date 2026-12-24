@@ -61,7 +61,7 @@ technology, asks the three kinds of houses that need an answer:
 | The house | Until the form is answered | What the form asks |
 |---|---|---|
 | Two or more circuits fed straight from the boiler | control stays refused, as today | each circuit's water; the floor's highest water where missing |
-| A second circuit "Mixed through the boiler" (6), on ESPHome | control stays refused, as today | circuit 2's setpoint and switch, the floor's water, its highest water |
+| A second circuit "Mixed through the boiler" (6), on ESPHome or EMS-ESP | control stays refused, as today | circuit 2's setpoint and switch, the floor's water, its highest water; on EMS-ESP, whether the boiler's control unit runs that circuit |
 | A circuit "Controlled by other automation" | works as today | mixer or not, the circuit's water, the floor's highest water where it has no mixer |
 
 Every other house is asked nothing. "Water temperature needed", where stored, goes on working as today until the
@@ -90,10 +90,10 @@ The owner asked for the whole list (2026-12-24). Each refusal names its reason t
 |---|---|---|
 | Two or more circuits fed straight from the boiler (2, 12, 13), the form not answered | the plugin does not know each circuit's water | the answer in the form |
 | A floor fed straight from the boiler without its highest water | it could get water that is too warm | the temperature entered |
-| "Mixed through the boiler" (6) on ESPHome, the form not answered | circuit 2's entities and water are not known | the form; the boiler must also say that it has a second circuit, and the value must be readable and lapse or be given back |
+| "Mixed through the boiler" (6) on ESPHome or EMS-ESP, the form not answered | circuit 2's entities and water are not known | the form; the value must also be readable. On ESPHome the boiler must say that it has a second circuit |
 | The same on the OpenTherm gateway | firmware 6.8 sends about 8 °C in place of our value | a released repaired firmware; for some gateways `AA=8` typed by the user as well |
-| The same on EMS-ESP: **open**, the owner's answer awaited | the boiler's control unit writes over our value | a house without a control unit, if the owner allows it (R6.3) |
-| The same through the boiler's own module or an entity the user picks | W32 builds it for ESPHome only | a later item, on the owner's word |
+| The same on EMS-ESP, where the boiler's control unit runs that circuit | the control unit writes over our value | nothing: the control unit goes on running it, as today. Without one it works (R6.3) |
+| The same through the boiler's own module or an entity the user picks | W32 builds it for ESPHome and EMS-ESP | a later item, on the owner's word |
 | The same on DIYLess | no way to set circuit 2 was found | a change by its maker |
 | A second circuit whose temperature cannot be set from outside (14) | there is nothing to control it with | nothing on the plugin's side |
 
@@ -104,7 +104,7 @@ The owner asked for the whole list (2026-12-24). Each refusal names its reason t
 | The highest need among those who call wins | works beside a mixing valve the plugin runs (layouts 3, 7) | every layout with a water temperature |
 | A curve of its own | the main curve; one more for each circuit behind a valve the plugin runs | any circuit, and the floor rooms on a shared one |
 | Two circuits fed straight from the boiler (2) | control refused | works |
-| A second circuit the boiler mixes (6) | control refused | works on ESPHome where the boiler allows it; last step |
+| A second circuit the boiler mixes (6) | control refused | works on ESPHome where the boiler allows it, and on EMS-ESP without the boiler's control unit; last step |
 | A circuit of another controller (5) | can only raise the water | alone, it gets its own water, also cooler than the main curve |
 | A floor behind a fixed thermostatic valve (4) | the main curve always | its own curve, with the excess of [Q5](#q5-the-excess-before-a-fixed-valve), while only it calls |
 | A radiator whose head says "idle" with its valve open | does not call | counts for the choice of water only, never for the boiler's start |
@@ -350,7 +350,7 @@ This is no fault.
    - Switching on: first the setpoint, then the enable bit. Giving back: the lowest water, the enable
      bit on, then the release — the order the plugin has for circuit 1. On the OpenTherm gateway the
      setpoint alone switches circuit 2 on, so there this order cannot be kept.
-   - **By connection** (the owner, 2026-12-24): ESPHome only. Every other connection is refused, with its reason:
+   - **By connection** (the owner, 2026-12-24): ESPHome first, then EMS-ESP without the boiler's control unit. The others are refused, with the reason:
      - *The OpenTherm gateway*, through `opentherm_gw` and through its MQTT firmware alike, until a repaired gateway firmware is released.
        The released 6.8 puts the message's number, 8, in place of the whole degrees of circuit 2's value at every write: 35 °C goes out as 8 °C.
        It is a fault, not the gateway's protection, which drops a value not repeated within a minute and is alike for both circuits; circuit 1 is right. The author
@@ -358,16 +358,22 @@ This is no fault.
        [commit 1ead722](https://github.com/hvxl/otgw/commit/1ead722)), so far in a test build only.
        **With the repaired firmware too**, a gateway without a thermostat, or with one that does not send circuit 2's temperature, sends it only once the user
        has typed `AA=8` into it (and `AA=3`, where nothing asks the boiler whether it has a second circuit). The form and the guide say so; the plugin does not write it.
-     - *EMS-ESP:* **open, the owner's answer awaited** (2026-12-24). The reason that stands: the boiler's control unit sends the mixer module a temperature of its own and writes over ours. How long a
-       module holds a value once Home Assistant is gone is no reason (the owner, 2026-12-24): that is the board's protection, not the plugin's. Asked: refuse it, or allow it without a control unit
-       and give back circuit 2 alone where its read-back is not what was asked.
+     - *EMS-ESP* (the owner, 2026-12-24): **allowed where no control unit of the boiler runs that circuit**, for the mixer modules it can write to (MM10, IPM, MM50, MM100, MM200 and the others of that group). The form asks whether there is
+       one, and says, as the guide does, that nobody has confirmed this on a real module yet. With a control unit the circuit stays its own, as today: it would write over our value.
+       How long a module holds a value once Home Assistant is gone is no reason to refuse (the owner, 2026-12-24): that is the board's protection, not the plugin's.
+       - **The read-back is the module's own report, no echo of ours** **[V, `mixer.cpp`, 3.9.1]**: EMS-ESP takes `flowsettemp` only from the module's status message (0xAB, 0x10C, 0x2D7), and asks for that message after a write.
+         It says that the module has the value, not that the water is so warm. Whole degrees; a module reports about once a minute (EMS-ESP's developer, [issue 766](https://github.com/emsesp/EMS-ESP32/issues/766)).
+       - **The module does not take the value, or something writes over it:** where the read-back is not ours 2 minutes after a write (`CONFIRM_TIMEOUT_S`), the value is written once more, as for circuit 1; the same again,
+         and **circuit 2 alone is given back, with the reason**; circuit 1 goes on. No probe of Q2 here. A 0 is judged by R6.4.
+       - **The boiler does not know what the module needs [A]:** without a control unit nobody tells it. So here, unlike on ESPHome, the boiler is asked for the higher of circuit 1's water and circuit 2's + the excess, as in layout 3.
+       - **Switching on** is the module's pump (`pumpstatus`), and only once the setpoint has been read back: on an MM10 the pump's command carries the setpoint last reported, so sent too early it would bring the old one back **[V, `mixer.cpp`]**.
      - *DIYLess:* no way to set circuit 2 was found. *The boiler's own module and an entity the user picks:* not built in W32.
    - **Circuit 2's highest water** is required where it feeds a floor, and caps its setpoint.
-   - **The boiler refuses:** where circuit 2 does not show as active within the time the plugin gives circuit 1's
+   - **The boiler refuses** (ESPHome): where circuit 2 does not show as active within the time the plugin gives circuit 1's
      commands, its control is given back and the user told; circuit 1 goes on.
    - **Home Assistant fails:** circuit 2 follows circuit 1's rules for the same device: a value that lapses,
      lapses; one that is held stays until the device restarts. The floor's own limiter is then the protection.
-   - Control of circuit 2 is refused, with the reason, unless the boiler says that it has one (ID 3),
+   - On ESPHome control of circuit 2 is refused, with the reason, unless the boiler says that it has one (ID 3),
      the value can be read back, and it lapses or can be given back when Home Assistant stops.
 
 4. **A setpoint read as 0 for a moment is not another controller** (the owner, 2026-12-24: the fix goes into W32; its details are
@@ -450,7 +456,7 @@ New: today nothing tells whose water the boiler gives.
 | 12 | own water, entered with the exchanger's difference in it: 2 to 6 K (sets that need 20 K do not suit this layout) | the higher, up to the floor's highest | new, as 2 | Caleffi, OEG: part 13 |
 | 13 | own water | the higher, up to the floor's highest | new, as 2 | Intergas: parts 01, 14 |
 | 1 | own water, where the floor rooms were given one | the main curve | new; without it as today | no source for a floor that cannot be shut: part 12 |
-| 6 | circuit 2: own water; the boiler adds its excess | each circuit its own; the boiler makes the higher | new: control is refused today | Siemens, De Dietrich, Remeha: parts 13, 14 |
+| 6 | circuit 2: own water; the boiler adds its excess (on EMS-ESP the plugin, R6.3) | each circuit its own; the boiler makes the higher (on EMS-ESP the plugin) | new: control is refused today | Siemens, De Dietrich, Remeha: parts 13, 14 |
 | 1b, 10, 11 | the main curve | the main curve | as today | parts 07, 12, 13 |
 | 8 | no water temperature exists | — | as today | part 13 |
 | 14 | control refused | — | as today | part 13 |
@@ -787,7 +793,7 @@ with pyotgw 2.2.3.
 | OTGW firmware, MQTT | `ctrlsetpt`, `chenable` | `ctrlsetpt2`, `chenable2` **[V, 1.7.5]** | `TsetCH2`, `ch2_present`, `TflowCH2`, the status bits **[V]** |
 | ESPHome `opentherm` | `t_set`, the switch `ch_enable` | `t_set_ch2`, the switch `ch2_active`; sent only with the hub's own option `ch2_active` on and a setpoint above 0 **[V, `hub.cpp`]** | `ch2_present`, `ch2_active` (sensor), `t_flow_ch2` **[V]** |
 | DIYLess, own firmware | one setpoint | none found **[A: closed]** | — |
-| EMS-ESP | `selflowtemp`, lapses in about a minute; 0 means "heating off" **[V]** | a mixer module's set flow temperature, writable for MM10, IPM and MMPLUS **[V, 3.8.6]**; how long it holds: no maker says; its control unit writes over it (EMS-ESP's developer, [discussion 958](https://github.com/emsesp/EMS-ESP32/discussions/958)) | the same entity |
+| EMS-ESP | `selflowtemp`, lapses in about a minute; 0 means "heating off" **[V]** | a mixer module's set flow temperature, writable for MM10, IPM and MMPLUS **[V, 3.8.6]**; how long it holds: no maker says; its control unit writes over it (EMS-ESP's developer, [discussion 958](https://github.com/emsesp/EMS-ESP32/discussions/958)) | the same entity: the module's own report **[V, 3.9.1]** |
 | A writable entity the user picks | by the user's answers | a second entity, by the user's answers | what the user picks |
 | The relay | no water temperature exists | — | — |
 
@@ -835,7 +841,7 @@ Added after the critics:
 - **Water and limits:** a need beside own water; own water below the lowest or above the highest; only the second straight
   circuit without its highest water.
 - **The repair:** answered in part; its circuit removed meanwhile; opened twice.
-- **Layout 6:** each refused connection names its own reason; a room calls while VT does not; VT calls while no known room does; Home Assistant stopped in the middle.
+- **Layout 6:** each refused connection names its own reason; on EMS-ESP: the question of the control unit unanswered or answered "yes"; a module that keeps its old value, one written over at once and one every few minutes, one that reports late, nothing or 0: circuit 2 alone given back, circuit 1 unchanged; the pump never sent before the setpoint is read back; the boiler's water never below circuit 2's + the excess; a room calls while VT does not; VT calls while no known room does; Home Assistant stopped in the middle.
 - **The excess of Q5:** a flat curve, "full" at or under 20 °C, a valve set below the curve.
 - **The page's commands:** a choice of water for a circuit that does not exist, of a wrong kind, out of range.
 
@@ -866,7 +872,7 @@ No publication gives an agreed pass mark.
 7. **Two circuits fed straight** (2, 12, 13): each one's limit checked, the choice of water, the repair; only here is the refusal lifted.
 8. **A circuit of another controller** (5): the mixer's question, its water, its limit, its repair.
 9. **Layout 4**, then **layout 1**.
-10. **Layout 6** on ESPHome, with its repair; every other connection refused with its reason. A part of the board's item CH2.
+10. **Layout 6** on ESPHome, then on EMS-ESP without the boiler's control unit, with its repair; every other connection refused with its reason. A part of the board's item CH2.
 11. 🔒 J4 on the owner's word, the release, then the owner's boiler.
 
 ## J4 impact
@@ -888,7 +894,7 @@ Each is the owner's to confirm with the approval:
 - **2026-12-09, the excess fixed at 5 K:** 5 K stays as the first value, the user may change it (R3.2).
 - **2026-12-09, the hold of 30 minutes or two cycles:** 15 minutes or one cycle, after the simulator (R5.1).
 - **`scope.md` §5, "one direct circuit", and its line on a circuit controlled through the boiler
-  ("+ mixing margin"):** layouts 2 and 6 are allowed, and the boiler adds its excess itself.
+  ("+ mixing margin"):** layouts 2 and 6 are allowed, and the boiler adds its excess itself (on EMS-ESP the plugin does).
 - **An unknown room holds the warmer water** beside a mixing valve (today's rule): it does not count (R1, Q1).
 - **2026-09-27, another steady value is written over once, then control is given back:** one probe comes between the two, for a warmer value
   only (R6.2, Q2).
