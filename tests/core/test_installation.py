@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import pytest
+
 from custom_components.vtherm_smart_boiler.core.installation import (
     Boiler,
     BoilerClass,
@@ -125,6 +127,78 @@ def test_an_unmixed_circuit_must_say_whether_it_feeds_underfloor() -> None:
         False,
         False,
     ]
+
+
+# --- W32, steps 7 to 9: other automation without a mixer, the floor rooms of a shared circuit -----
+
+
+def test_other_automation_without_a_mixer_is_asked_about_its_floor_by_its_rooms() -> None:
+    """Without a mixer it gets the boiler's water as it is (R4.4): a marked floor room makes it a
+    floor, which needs its highest water; nothing marked is a no, never an unanswered question
+    (only a circuit fed straight asks it)."""
+    rooms = (Zone("a", "plain"), Zone("b", "floor", EmitterType.UNDERFLOOR), Zone("c", "mixed"))
+    installation = Installation(
+        BOILER,
+        circuits=(
+            Circuit("plain", CircuitControl.SEPARATE, has_mixer=False),
+            Circuit("floor", CircuitControl.SEPARATE, has_mixer=False),
+            Circuit("mixed", CircuitControl.SEPARATE, has_mixer=True),
+        ),
+        zones=rooms,
+    )
+    plain, floor, mixed = installation.circuits
+    assert installation.unmixed_underfloor(plain) is False  # not None: nobody is asked
+    assert installation.unmixed_underfloor(floor) is True
+    assert installation.unmixed_underfloor(mixed) is False  # behind a mixer: its own water
+    asked = Circuit("asked", CircuitControl.SEPARATE)  # the mixer question not answered
+    assert Installation(BOILER, (asked,)).unmixed_underfloor(asked) is False
+
+
+def test_the_floor_rooms_of_a_shared_circuit_are_those_marked_where_others_share_it() -> None:
+    mixed_rooms = (Zone("living", "a"), Zone("bath", "a", EmitterType.UNDERFLOOR), Zone("c", "b"))
+    installation = Installation(
+        BOILER, circuits=(Circuit("a", unmixed_underfloor=True), Circuit("b")), zones=mixed_rooms
+    )
+    a, b = installation.circuits
+    assert installation.floor_rooms(a) == frozenset({"bath"})
+    assert installation.floor_rooms(b) == frozenset()  # no floor room on it
+
+
+def test_a_circuit_of_floor_rooms_alone_has_no_shared_floor_rooms() -> None:
+    """Every room of it is a floor: the circuit's own water is theirs."""
+    rooms = (Zone("x", "a", EmitterType.UNDERFLOOR), Zone("y", "a", EmitterType.UNDERFLOOR))
+    installation = Installation(
+        BOILER,
+        circuits=(Circuit("a", unmixed_underfloor=True), Circuit("b")),
+        zones=(*rooms, Zone("r", "b")),
+    )
+    assert installation.floor_rooms(installation.circuits[0]) == frozenset()
+
+
+def test_the_only_circuit_takes_every_room_so_its_marked_rooms_share_it() -> None:
+    """With one circuit the other rooms are known only at run time: those marked are taken to
+    share the circuit with them."""
+    only = Circuit("main", unmixed_underfloor=True)
+    installation = Installation(BOILER, (only,), (Zone("bath", "main", EmitterType.UNDERFLOOR),))
+    assert installation.floor_rooms(only) == frozenset({"bath"})
+    assert Installation(BOILER, (only,)).floor_rooms(only) == frozenset()
+
+
+@pytest.mark.parametrize(
+    "control",
+    [
+        CircuitControl.PASSIVE_FIXED,
+        CircuitControl.SEPARATE,
+        CircuitControl.MIXING_VALVE,
+        CircuitControl.THROUGH_BOILER,
+    ],
+)
+def test_only_a_circuit_fed_straight_has_floor_rooms_of_its_own_water(
+    control: CircuitControl,
+) -> None:
+    circuit = Circuit("a", control, fixed_temperature=35.0)
+    rooms = (Zone("living", "a"), Zone("bath", "a", EmitterType.UNDERFLOOR))
+    assert Installation(BOILER, (circuit, Circuit("b")), rooms).floor_rooms(circuit) == frozenset()
 
 
 def test_a_circuit_carries_its_alarm_temperature_and_time() -> None:
