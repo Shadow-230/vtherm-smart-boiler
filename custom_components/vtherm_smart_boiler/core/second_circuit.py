@@ -517,9 +517,10 @@ def _told_off(state: SecondState) -> bool:
 
 
 def unfinished(state: SecondState) -> SecondState:
-    """What outlives a session of control of a hand-back not done yet: how far it is."""
+    """What outlives a session of control of a hand-back not done yet: how far it is, and since
+    when it is judged."""
     kept = {name: getattr(state, name) for name in _NOT_GIVEN}
-    return SecondState(pump_off=_told_off(state), **kept)
+    return SecondState(pump_off=_told_off(state), judge_from=state.judge_from, **kept)
 
 
 def _taken_again(state: SecondState) -> SecondState:
@@ -580,7 +581,8 @@ def _give_module_back(
     lowest water with its pump on; the boiler's water capped until it reports it, and again where
     it later reports more than the circuit's highest."""
     state, step, pump_on = _module_back(state, inputs, config)
-    back = state.lowest_shown and pump_on
+    # During a draw nothing new is judged: what was given back before it stays so.
+    back = state.lowest_shown and (pump_on or (inputs.dhw is True and not inputs.held))
     return state, replace(
         step,
         phase=SecondPhase.GIVEN_BACK if back else SecondPhase.GIVING_BACK,
@@ -601,8 +603,14 @@ def _module_back(
     carries the water reported last: so only once the module reports one the circuit may have —
     also a 0 that long after the lowest was written: 0 is never too warm — and, where that is not
     the lowest, the lowest is written once more after the pump. Told, it is on once it reports so;
-    until then it is told again as ``_pump_due`` allows."""
-    now, read_back = inputs.now, inputs.read_back
+    until then it is told again as ``_pump_due`` allows.
+
+    During a draw of hot water nothing the module reports is judged, for it nor against it: what
+    was not written yet and needs no report still goes out, nothing is done or written again, and
+    every wait begins again after it (``judge_from``)."""
+    now, read_back, draw = inputs.now, inputs.read_back, inputs.dhw is True
+    if draw:
+        state, read_back = replace(state, judge_from=now), None
     lowest = lowest_taken(config, inputs.grid)
     at_lowest, too_warm = _near(read_back, lowest), _too_warm(read_back, config)
     if at_lowest and state.given:
@@ -611,8 +619,8 @@ def _module_back(
         state = replace(state, lowest_shown=False)
     on = inputs.switch_on is True and not _told_off(state)
     if lowest is None or not inputs.available:
-        return state, SecondStep(), on and state.lowest_shown
-    waited = state.given_at is not None and now - state.given_at >= CONFIRM_TIMEOUT_S
+        return state, SecondStep(), on and state.lowest_shown and not draw
+    waited = _waited(state, state.given_at, now)
     may_run = read_back is not None and not too_warm and (waited or not _shows_zero(inputs))
     if not config.pump_with_setpoint:
         may_run = True  # its command carries nothing, whatever is reported
@@ -628,8 +636,16 @@ def _module_back(
         again = config.pump_with_setpoint and not at_lowest and state.given < GIVE_BACK_WRITES
         state = replace(_pump_told(state, now), lowest_again=again)
     runs = on and (may_run or (left_on and not too_warm))
-    done = runs and state.given > 0 and not state.lowest_again
+    done = runs and state.given > 0 and not state.lowest_again and not draw
     return state, SecondStep(lowest if sends else None, True if pump else None), done
+
+
+def _waited(
+    state: SecondState, at: float | None, now: float, wait_s: float = CONFIRM_TIMEOUT_S
+) -> bool:
+    """Whether a module had ``wait_s`` to report what was written ``at``: counted afresh from the
+    end of a draw (``judge_from``)."""
+    return at is not None and now - max(at, state.judge_from or at) >= wait_s
 
 
 def _pump_told(state: SecondState, now: float) -> SecondState:
@@ -639,18 +655,15 @@ def _pump_told(state: SecondState, now: float) -> SecondState:
 def _pump_due(state: SecondState, now: float) -> bool:
     """Whether a pump that does not report on may be told so now: ``PUMP_WRITES`` times at most,
     ``CONFIRM_TIMEOUT_S`` apart."""
-    waited = state.pump_at is None or now - state.pump_at >= CONFIRM_TIMEOUT_S
+    waited = state.pump_at is None or _waited(state, state.pump_at, now)
     return state.pump_sends < PUMP_WRITES and waited
 
 
 def _pump_spent(state: SecondState, now: float) -> bool:
     """Whether a pump told to go on had its time to report it: after its last command, or for as
     long where that one could not follow, as the module's water was not known or too warm."""
-    if state.pump_at is None:
-        return False
-    waited = now - state.pump_at
     last = state.pump_sends >= PUMP_WRITES
-    return waited >= (CONFIRM_TIMEOUT_S if last else 2 * CONFIRM_TIMEOUT_S)
+    return _waited(state, state.pump_at, now, CONFIRM_TIMEOUT_S * (1 if last else 2))
 
 
 def hand_back_module(
@@ -667,8 +680,7 @@ def hand_back_module(
     if state.pump_left_on and inputs.switch_on is not True:
         spent = _pump_spent(state, now)  # the pump's own report is what is waited for
     else:
-        waited = state.given_at is not None and now - state.given_at >= CONFIRM_TIMEOUT_S
-        spent = state.given >= GIVE_BACK_WRITES and waited
+        spent = state.given >= GIVE_BACK_WRITES and _waited(state, state.given_at, now)
     ended = spent and step.setpoint is None and step.switch is None
     no_value = lowest_taken(config, inputs.grid) is None
     if inputs.available and (no_value or ended):
@@ -681,11 +693,13 @@ def hand_back_pump(
 ) -> tuple[SecondState, bool, BackOutcome]:
     """EMS-ESP, a pump whose command carries no water, its module's setpoint gone from Home
     Assistant: all that can still be done is to leave it on. Whether it is to be told now; done
-    once it reports on."""
-    now = inputs.now
+    once it reports on — but for a draw, when it is judged by nobody (``_module_back``)."""
+    now, draw = inputs.now, inputs.dhw is True
     state = _clock(state, now)
+    if draw:
+        state = replace(state, judge_from=now)
     if inputs.switch_on is True and not _told_off(state):
-        return state, False, BackOutcome.DONE
+        return state, False, BackOutcome.OWED if draw else BackOutcome.DONE
     if _pump_due(state, now):
         return _pump_told(state, now), True, BackOutcome.OWED
     return state, False, BackOutcome.FAILED if _pump_spent(state, now) else BackOutcome.OWED
@@ -693,9 +707,9 @@ def hand_back_pump(
 
 def module_set(inputs: SecondInputs, config: SecondConfig) -> bool:
     """EMS-ESP: the module shows itself as a hand-back leaves it — its pump on, with a water the
-    circuit may have —, whoever set it so."""
+    circuit may have —, whoever set it so; not told during a draw."""
     inputs = _readable(inputs)
-    known = inputs.read_back is not None and not _shows_zero(inputs)
+    known = inputs.read_back is not None and not _shows_zero(inputs) and inputs.dhw is not True
     return known and not _too_warm(inputs.read_back, config) and inputs.switch_on is True
 
 

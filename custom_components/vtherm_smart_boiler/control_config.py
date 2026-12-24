@@ -3353,6 +3353,7 @@ def config_blockers(
     others: Collection[str] = (),
     hot_water: Collection[str] = (),
     named: Collection[str] = (),
+    returns: Collection[str] = (),
 ) -> list[str]:
     """What the configuration still lacks for control (translation keys). ``shared_signals``:
     signals dropped because their entity feeds an earlier one (``EntryConfig.shared_signals``,
@@ -3362,8 +3363,10 @@ def config_blockers(
     be the relay (PB-70). ``hot_water``: the user's hot-water controls
     (``EntryConfig.hot_water_controls``), none of which control may write or read (I19.2).
     ``named``: every entity the options name outside the signals and the control section
-    (``EntryConfig.entities_beside_control``), none of which may be a read-back (I19.6). The
-    order is the one the table in ``tests/test_control_config.py`` pins (P-115)."""
+    (``EntryConfig.entities_beside_control``), none of which may be a read-back (I19.6).
+    ``returns``: the circuits' return sensors (``EntryConfig.circuit_return_entities``), none of
+    which may be an entity of the circuit the boiler mixes (W32); no other rule asks. The order is
+    the one the table in ``tests/test_control_config.py`` pins (P-115)."""
     if control.control_mode in NO_CONTROL_MODES:
         # Chosen on purpose (decision 6): the one reason, whatever a stored section lacks.
         return [f"control_mode_{control.control_mode.value}"]
@@ -3396,7 +3399,7 @@ def config_blockers(
         *_read_back_blockers(control, signals, shared_signals, named),
         *_topology_blockers(control),
         *_curve_blockers(control),
-        *circuit_blockers(installation, control, signals, [*named, *hot_water]),
+        *circuit_blockers(installation, control, signals, [*named, *hot_water, *returns]),
         *mixing_blockers(control, installation, signals),
         *_vt_blockers(control),
         *_off_blockers(control),

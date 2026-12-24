@@ -1289,7 +1289,11 @@ class ControlUnit:
         # W32 (R6.3): the circuit the boiler mixes itself — none for a unit that only hands back,
         # which hands back what the last run held of it through the entities stored with it.
         self._second = SecondDrive(
-            hass, options, settings_key(coordinator.options), active=not hand_back_only
+            hass,
+            options,
+            settings_key(coordinator.options),
+            lambda now: coordinator.draw_now(coordinator.transport.snapshot(now)),
+            active=not hand_back_only,
         )
         self._second_stored: dict[str, Any] = {}  # what the last save had of it
         # Whether its hand-back is told as owed; ``None`` while what the last run left of it is
@@ -2565,6 +2569,7 @@ class ControlUnit:
             others=config.watched_entities,
             hot_water=config.hot_water_controls_in_use,
             named=config.entities_beside_control,
+            returns=config.circuit_return_entities.values(),
         )
         if (missing := self._integration_missing(options)) is not None:
             found.append(missing)

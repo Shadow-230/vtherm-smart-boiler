@@ -23,7 +23,7 @@ import asyncio
 import hashlib
 import json
 import logging
-from collections.abc import Collection, Mapping
+from collections.abc import Callable, Collection, Mapping
 from dataclasses import dataclass, field, replace
 from typing import TYPE_CHECKING, Any
 
@@ -194,17 +194,23 @@ class _Left:
 
 class SecondDrive:
     """The circuit the boiler mixes itself, as one control unit runs it. ``settings``: the entry's
-    settings as a digest (``settings_key``), by which a stored fault still counts."""
+    settings as a digest (``settings_key``), by which a stored fault still counts. ``draw_now``:
+    hot water at a time, as control judges a draw, for a hand-back outside control's step."""
 
     def __init__(
         self,
         hass: HomeAssistant,
         control: ControlOptions,
         settings: str,
+        draw_now: Callable[[float], bool | None],
         *,
         active: bool = True,
     ) -> None:
         self._hass = hass
+        self._draw_now = draw_now
+        self._dhw: bool | None = None  # hot water now, as control judges a draw
+        # What control sets of the boiler's own: never an old hold's to write (``_in_use``).
+        self._main = tuple(e for e in (control.setpoint_entity, control.ch_entity) if e)
         self._options = control.second if active else None
         self._config = None if self._options is None else second_config(self._options, control)
         self._settings = settings
@@ -218,8 +224,8 @@ class SecondDrive:
         self.write_failed = False
         self._read_back: float | None = None
         self._switch_on: bool | None = None
-        self._out_since: float | None = None  # the boiler's word on it missing (``_unsaid``)
-        self._out_told = False  # ... and for ``SECOND_OWED_S``
+        self._out_since: float | None = None  # out of reach while it is to heat (``_away``)
+        self._out_told = False  # ... for ``SECOND_OWED_S``, and not back since
 
     # --- what it is now ------------------------------------------------------------------
 
@@ -283,17 +289,17 @@ class SecondDrive:
 
     @property
     def lost(self) -> SecondFault | None:
-        """What is told of the circuit: the fault it was given back for, or that the boiler has
-        not said for ``SECOND_OWED_S`` that it has the circuit — which gives nothing back, and
-        ends by itself."""
+        """What is told of the circuit: the fault it was given back for, or that it was out of
+        reach for ``SECOND_OWED_S`` while it was to heat — one of its two entities, or the boiler's
+        word that it has the circuit —, which gives nothing back, and ends by itself."""
         if self._state.fault is None and self._out_told:
             return SecondFault.OUT_OF_REACH
         return self._state.fault
 
     @property
     def never_taken(self) -> bool:
-        """What is told of it is no give-back: the boiler has not said that it has it, or says it
-        has none, and nothing of the plugin's is on it."""
+        """What is told of it is no give-back: it is out of reach; or the boiler says it has none,
+        and nothing of the plugin's is on it."""
         if self.lost is SecondFault.OUT_OF_REACH:
             return True
         unheld = not self.holding and self._phase is SecondPhase.NOT_HELD
@@ -420,14 +426,13 @@ class SecondDrive:
         the boiler reports a fault that stops it (``boiler_fault``), as the first circuit's
         command. An error here is this circuit's own: logged, the circuit given back, the
         boiler's control going on."""
-        self.took = False
+        self.took, self._dhw = False, dhw
         try:
             await self._async_follow(
                 now,
                 need,
                 controlling=controlling,
                 recognition=recognition,
-                dhw=dhw,
                 boiler_fault=boiler_fault,
             )
         except Exception:
@@ -451,10 +456,9 @@ class SecondDrive:
         *,
         controlling: bool,
         recognition: bool,
-        dhw: bool | None,
         boiler_fault: bool,
     ) -> None:
-        await self._async_hand_back_left(now)
+        await self._async_hand_back_left(now, controlling=controlling)
         if self._options is None or self._config is None:
             return
         inputs = self._read(self._options, self._config, now)
@@ -482,13 +486,17 @@ class SecondDrive:
                 boiler_max=need.boiler_max,
             )
         self._take_up_given_up(self._options)
-        self._state, step = follow_second(self._state, replace(inputs, dhw=dhw), self._config)
+        self._state, step = follow_second(self._state, inputs, self._config)
         went = await self._async_write_step(self._options, step)
         self._phase = step.phase
         if step.phase is SecondPhase.GIVEN_BACK and went:
             self.holding = False
-        if self._state.fault is not None or not self._unsaid:
+        away = self._unsaid or not (inputs.available and inputs.switch_available)
+        if self._state.fault is not None or not away:
             self._in_reach()
+            return
+        if not self._state.heats:
+            self._out_since = None  # nobody misses it: counted once it is to heat
             return
         if self._out_since is None or self._out_since > now:  # the clock set back
             self._out_since = now
@@ -534,6 +542,7 @@ class SecondDrive:
             switch_on=read_on_off(self._hass, options.switch),
             present=present,
             active=None if options.active is None else read_on_off(self._hass, options.active),
+            dhw=self._dhw,
             available=_reachable(state),
             switch_available=_reachable(self._entity(options.switch)),
             grid=self._grid(options.setpoint, state),
@@ -566,6 +575,14 @@ class SecondDrive:
         ``timeout_s``; never raises. The first one that fails ends the attempt: it stays held, and
         the next step, or the next start, tries again. ``last``: this run makes no later one."""
         now = dt_util.utcnow().timestamp() if now is None else now
+        if not self.unsettled:
+            self._phase = SecondPhase.NOT_HELD
+            return
+        try:
+            self._dhw = self._draw_now(now)
+        except Exception:  # the hand-back goes on all the same, as with hot water not known
+            self._dhw = None
+            _LOGGER.exception("Reading the hot water for a hand-back failed")
         try:
             await self._async_hand_back_left(now, timeout_s, last=last)
             await self._async_hand_back(now, timeout_s)
@@ -592,23 +609,52 @@ class SecondDrive:
         self._state = released_second(self._state)
 
     async def _async_hand_back_left(
-        self, now: float, timeout_s: float = WRITE_TIMEOUT_S, *, last: bool = False
+        self,
+        now: float,
+        timeout_s: float = WRITE_TIMEOUT_S,
+        *,
+        last: bool = False,
+        controlling: bool = False,
     ) -> None:
         """What is held through entities of its own (``_Left``), each until it is done."""
+        in_use = self._in_use(controlling)
         for left in tuple(self._left):
-            if await self._async_left_done(left, now, timeout_s, last=last):
+            if await self._async_left_done(left, now, timeout_s, last=last, in_use=in_use):
                 self._left.remove(left)
 
+    def _in_use(self, controlling: bool) -> frozenset[str]:
+        """The entities control sets now, this circuit's and, while it holds the boiler
+        (``controlling``), the boiler's own: they are its to write and to hand back, never an old
+        hold's."""
+        used = set(self._main) if controlling else set()
+        if self._options is not None and (controlling or self.holding):
+            used |= {self._options.setpoint, self._options.switch}
+        return frozenset(used)
+
     async def _async_left_done(
-        self, left: _Left, now: float, timeout_s: float, *, last: bool
+        self,
+        left: _Left,
+        now: float,
+        timeout_s: float,
+        *,
+        last: bool,
+        in_use: frozenset[str],
     ) -> bool:
         """One hold's hand-back through its own entities; whether nothing of it is left to follow.
-        One whose two entities Home Assistant no longer has cannot be written any more: told once,
-        and dropped; what is done where only its setpoint's is gone: ``_async_without_setpoint``.
-        After a write that failed the next attempt waits (``_Left.waits``)."""
+        One control sets now (``in_use``) is no longer its own: it is not written, and with none
+        left of its own the hold is done — but one given up that control takes up itself
+        (``_take_up_given_up``). One whose two entities Home Assistant no longer has cannot be
+        written any more: told once, and dropped; what is done where only its setpoint's is gone,
+        or in use: ``_async_without_setpoint``. After a write that failed the next attempt waits
+        (``_Left.waits``)."""
         options, config = left.options, left.config
-        setpoint_gone, switch_gone = self._gone(options.setpoint), self._gone(options.switch)
-        if setpoint_gone and switch_gone:
+        setpoint_used, switch_used = options.setpoint in in_use, options.switch in in_use
+        setpoint_gone = not setpoint_used and self._gone(options.setpoint)
+        switch_gone = not switch_used and self._gone(options.switch)
+        if setpoint_used and (switch_used or switch_gone):
+            ours = self._options
+            return not (left.gave_up and ours is not None and _same_way(options, ours))
+        if setpoint_gone and (switch_used or switch_gone):
             _LOGGER.warning(
                 "The circuit the boiler mixes was held through %s, which Home Assistant no longer "
                 "has: it cannot be handed back any more. Check that circuit's water and its pump "
@@ -623,11 +669,18 @@ class SecondDrive:
             return True
         if not last and left.waits(now):
             return False
-        if setpoint_gone:
-            return await self._async_without_setpoint(left, now, timeout_s)
+        if setpoint_gone or setpoint_used:
+            return await self._async_without_setpoint(left, now, timeout_s, in_use=setpoint_used)
         for _pass in range(GIVE_BACK_WRITES + 1):
             left.state, outcome, went = await self._async_back_pass(
-                options, config, left.state, now, timeout_s, left=left, switch_gone=switch_gone
+                options,
+                config,
+                left.state,
+                now,
+                timeout_s,
+                left=left,
+                switch_gone=switch_gone,
+                switch_used=switch_used,
             )
             if outcome is not BackOutcome.OWED or not went:
                 break
@@ -643,17 +696,23 @@ class SecondDrive:
             _tell_given_up(options)
         return False
 
-    async def _async_without_setpoint(self, left: _Left, now: float, timeout_s: float) -> bool:
-        """A hold whose setpoint Home Assistant no longer has, its switch still there: no water can
-        be written, so what the switch alone can do is done. Over ESPHome the circuit is switched
-        off. A module whose pump command carries no water has its pump left on, until that is
-        reported; one whose command may carry a water nobody knows is not touched: the user sets
-        it, and is told until then (``gave_up``)."""
+    async def _async_without_setpoint(
+        self, left: _Left, now: float, timeout_s: float, *, in_use: bool
+    ) -> bool:
+        """A hold whose setpoint Home Assistant no longer has, or control sets now (``in_use``), its
+        switch still its own: no water can be written, so what the switch alone can do is done.
+        Over ESPHome the circuit is switched off — or, its water control's, left on, as any
+        hand-back leaves it. A module whose pump command carries no water has its pump left on,
+        until that is reported; one whose command may carry a water nobody knows, or in the place
+        of control's, is not touched: the user sets it, and is told until then (``gave_up``)."""
         options, config = left.options, left.config
         if config.device is not SecondDevice.EMS_ESP:
-            if not await self._async_switch(options, False, timeout_s, left=left):
+            if not await self._async_switch(options, in_use, timeout_s, left=left):
                 left.failed(now)
                 return False
+            if in_use:
+                _LOGGER.info("The circuit held through its earlier switch is handed back")
+                return True
             _LOGGER.warning(
                 "The circuit the boiler mixes was held through %s, which Home Assistant no longer "
                 "has: its water cannot be handed back any more, and the circuit is switched off. "
@@ -673,6 +732,9 @@ class SecondDrive:
                     left.failed(now)
                     return False
         left.tried_at = None
+        if outcome is BackOutcome.DONE and in_use:
+            _LOGGER.info("The circuit held through its earlier switch is handed back")
+            return True
         if outcome is BackOutcome.DONE:
             _LOGGER.warning(
                 "The mixing module was held through %s, which Home Assistant no longer has: its "
@@ -695,12 +757,17 @@ class SecondDrive:
         *,
         left: _Left | None = None,
         switch_gone: bool = False,
+        switch_used: bool = False,
     ) -> tuple[SecondState, BackOutcome, bool | None]:
         """What a hand-back writes now, read afresh: the state after it, how it stands, and
         whether its writes went out — ``None`` where there was none, so nothing more follows now.
         ``left``: the hold through entities of its own it is of. ``switch_gone``: there is no
-        switch any more, so nothing is written to it; a module's pump then never reports on."""
+        switch any more, so nothing is written to it; a module's pump then never reports on.
+        ``switch_used``: control sets it now: not written either, nor is a pump waited for."""
         inputs = self._read(options, config, now)
+        if switch_used:
+            inputs, state = replace(inputs, switch_on=True), replace(state, pump_off=False)
+            switch_gone = True
         if config.device is not SecondDevice.EMS_ESP:
             for step in hand_back_writes(config, inputs):
                 if any(await self._async_back_writes(options, step, timeout_s, left, switch_gone)):
@@ -724,7 +791,8 @@ class SecondDrive:
         switch_gone: bool,
     ) -> tuple[bool, bool]:
         """A hand-back step's writes, the water then the switch, the first that fails ending them:
-        whether the water, and whether the switch, did not go out."""
+        whether the water, and whether the switch, did not go out. ``switch_gone``: no switch to
+        write."""
         if step.setpoint is not None and not await self._async_set(
             options, step.setpoint, timeout_s, left=left
         ):
@@ -835,6 +903,7 @@ class SecondDrive:
         """Home Assistant renamed an entity: the circuit goes on through the new name, and a hold
         is stored — and handed back — under it. Whether one of its entities was."""
         changed = False
+        self._main = tuple(new if entity == old else entity for entity in self._main)
         if self._options is not None and old in self._options.entities:
             self._options = _renamed(self._options, old, new)
             changed = True

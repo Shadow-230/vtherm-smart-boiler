@@ -521,7 +521,11 @@ class EntryConfig:
     def blocker_circuits(self, blocker: str) -> str:
         """W32: the names of the circuits a configuration blocker concerns, as its text gives them
         (``control_config.circuit_blockers``); a dash for a blocker that names none."""
-        named = (*self.entities_beside_control, *self.hot_water_controls_in_use)
+        named = (
+            *self.entities_beside_control,
+            *self.hot_water_controls_in_use,
+            *self.circuit_return_entities.values(),
+        )
         concerned = circuit_blockers(self.installation, self.control, self.signals, named).get(
             blocker, ()
         )
@@ -546,12 +550,12 @@ class EntryConfig:
     @property
     def entities_beside_control(self) -> tuple[str, ...]:
         """I19.6: every entity the options name beside the signals and what control writes and
-        reads — each circuit's flow, return, request and need entities as read, the rooms with
-        their devices and those left outside the boiler, the weather, VT's thresholds —, none of
-        which may be a read-back."""
+        reads — each circuit's flow, request and need entities as read, the rooms with their
+        devices and those left outside the boiler, the weather, VT's thresholds —, none of which
+        may be a read-back. The circuits' return sensors bind the circuit the boiler mixes alone
+        (``config_blockers``)."""
         entities = [
             *self.circuit_flow_entities.values(),
-            *self.circuit_return_entities.values(),
             *self.circuit_request_entities.values(),
             *self.circuit_need_entities.values(),
             *self.mixing_drive_entities.values(),  # I28.1

@@ -4456,6 +4456,7 @@ def options_blockers(options: Mapping[str, Any]) -> list[str] | None:
         others=config.watched_entities,
         hot_water=config.hot_water_controls_in_use,
         named=config.entities_beside_control,
+        returns=config.circuit_return_entities.values(),
     )
 
 
