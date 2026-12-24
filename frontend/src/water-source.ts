@@ -20,6 +20,12 @@ export function circuitGroup(id: string): string {
   return id === MAIN_GROUP ? `circuit:${MAIN_GROUP}` : id;
 }
 
+/** W32: the group of the floor rooms that share a straight circuit and have water of their own
+ * (`control_config.py`, `floor_group`). */
+export function floorGroup(id: string): string {
+  return `${id}:floor`;
+}
+
 export interface WaterSource {
   basis: WaterBasis;
   /** The circuits' ids, `MAIN_GROUP` for the main curve; none for "nobody". */
@@ -54,13 +60,22 @@ export function waterSource(controlState: HassEntity | undefined): WaterSource |
   return { basis, groups, rooms, unknownRooms };
 }
 
-/** The names the texts use, by id: each circuit as the page names it, each room as the plugin
- * names it. An id without a name stands as it is. */
+/** The names the texts use, by id: each circuit as the page names it — its floor rooms with water
+ * of their own as its underfloor —, each room as the plugin names it. An id without a name stands
+ * as it is. */
 export function waterSourceNames(installation: Installation, t: Words): Record<string, string> {
   return {
     ...installation.room_names,
     ...Object.fromEntries(
-      installation.circuits.map((circuit) => [circuitGroup(circuit.id), circuitName(circuit.name, t)]),
+      installation.circuits.flatMap((circuit) => {
+        const name = circuitName(circuit.name, t);
+        const named: [string, string][] = [[circuitGroup(circuit.id), name]];
+        // Only a circuit fed straight from the boiler has such floor rooms.
+        if (circuit.control === "unmixed_shared") {
+          named.push([floorGroup(circuit.id), t("water_source.floor", { name })]);
+        }
+        return named;
+      }),
     ),
   };
 }
