@@ -484,7 +484,7 @@ def test_heating_on_off_is_sent_again_beside_the_setpoint() -> None:
     for t in range(400, 700, 10):
         shown = 0.0 if t < 460 else value
         state, out = loop_step(state, inputs(float(t)), shown, config)
-        assert not (out.blocked or out.hand_back or out.events), t
+        assert (out.blocked, out.hand_back, out.events) == (False, False, ()), t
         if out.heating is not None and out.heating.kind is WriteKind.RESEND:
             sent.append((t, out.setpoint, out.heating.value))
     assert sent == [(410, WriteAction(value, WriteKind.RESEND), ON)]

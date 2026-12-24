@@ -11,6 +11,7 @@ import math
 import random
 from collections.abc import Callable
 from dataclasses import dataclass, replace
+from itertools import pairwise
 from typing import Any, NamedTuple
 
 import pytest
@@ -188,7 +189,7 @@ class House:
 
     def longest_silence(self) -> float:
         times = [w.t for w in self.writes]
-        return max(b - a for a, b in zip(times, times[1:], strict=False))
+        return max(b - a for a, b in pairwise(times))
 
 
 def warm_house(boiler: Boiler | None = None, config: GuardConfig = PROBED) -> House:
