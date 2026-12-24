@@ -15,9 +15,8 @@ The order of work (the owner, 2026-12-24):
    finding. The result is [the review of the publications](../reviews/2026-12-24-heating-water/README.md).
 2. ✅ What the plugin and VT do today, read in the code by 16 readers, each on one subject.
 3. ✅ This plan corrected by it: what works already, what changes, what is new, what cannot be known.
-4. 🔒 The owner's preliminary approval. Two choices are made (2026-12-24):
-   [the excess before a fixed valve](#the-excess-before-a-fixed-valve) and the shorter hold (R5.1). The
-   approval of the whole, and the word to start the critic, are still to come.
+4. ✅ The owner's word to start the critic (2026-12-24). Chosen before it: the hold (R5.1), and the
+   excess as [a field the user sets](#the-field-for-the-excess), not a rule by the type of the valve.
 5. The plan's critic — only after 4.
 6. Corrections, then 🔒 the owner's approval, then the code, by [the steps](#steps).
 
@@ -159,17 +158,19 @@ Buderus RC310 starts from 45 °C for a floor and 75 °C for radiators at −10 �
 ### R3. From the groups' water to the boiler's water
 
 1. **The highest wins:** of the groups that heat now, the one with the warmest water sets the boiler's.
-2. **The excess is added behind a mixer, once:**
+2. **Behind a mixer the circuit's excess is added, once.** The excess is
+   [a field of the circuit](#the-field-for-the-excess), 0 to 20 K, 5 at first. The plugin never picks it by
+   the type of the valve; the field's text tells what each type usually needs.
+3. **Which circuits have the field:**
 
-| The mixer | Excess | Against today |
+| The circuit | The field | Against today |
 |---|---|---|
-| Motor-driven, run by the plugin (3, 7) | 5 K | the same |
-| Motor-driven, run by another controller (5) | 5 K | new: today nothing is added |
-| A fixed thermostatic valve (4) | [10 K](#the-excess-before-a-fixed-valve) | new: today nothing is added |
-| Mixed by the boiler (6) | none from us: the boiler adds its own | new |
-| None (1, 2, 12, 13) | none | the same |
+| Behind a motor-driven mixer the plugin runs (3, 7) | yes | 5 K stays, and can now be changed |
+| Behind a motor-driven mixer another controller runs (5) | yes, once the user says that it has a mixer (R4.4) | new: today nothing is added |
+| Behind a fixed thermostatic valve (4) | yes | new: today nothing is added |
+| Mixed by the boiler (6) | no: the boiler adds its own | new |
+| Without a mixer (1, 2, 12, 13) | no | the same |
 
-3. **The excess can be changed** for each circuit behind a mixer, from 0 to 20 K. Today the 5 K is fixed.
 4. **When nobody calls**, the water waits at the main curve, as today. Where no circuit takes the main
    curve (7), it waits at the highest of the circuits' own waters instead.
 
@@ -295,11 +296,11 @@ New: today nothing tells whose water the boiler gives.
 
 | # | Only the floor heats | Both heat | State | Source |
 |---|---|---|---|---|
-| 3 | own water + 5 K | the higher | works today | Siemens, Viessmann, Buderus: part 12 |
-| 7 | own water + 5 K | the highest of all, + 5 K | works today | Viessmann, Siemens: part 13 |
+| 3 | own water + the excess | the higher | works today | Siemens, Viessmann, Buderus: part 12 |
+| 7 | own water + the excess | the highest of all, each with its excess | works today | Viessmann, Siemens: part 13 |
 | 2 | own water | the higher, up to the floor's highest | new: control is refused today | Siemens, Buderus, Lochinvar: part 12 |
-| 5 | own water, + 5 K where it has a mixer | the higher | changed: today it only raises | Siemens, Samson: part 13 |
-| 4 | own water + 10 K, up to the valve's setting + 10 K | the higher | changed: today the main curve | Multibeton, Rossweiner, Uponor: part 12 |
+| 5 | own water, + the excess where it has a mixer | the higher | changed: today it only raises | Siemens, Samson: part 13 |
+| 4 | own water + the excess, up to the valve's setting + the excess | the higher | changed: today the main curve | Multibeton, Rossweiner, Uponor: part 12 |
 | 9 | as the circuits behind it ask | the same | as those circuits | Viessmann, Wolf, Buderus: part 07 |
 | 12 | own water, entered with the exchanger's difference in it: 2 to 6 K, up to 20 in ready-made sets | the higher, up to the floor's highest | new, as 2 | Caleffi, OEG: part 13 |
 | 13 | own water | the higher, up to the floor's highest | new, as 2 | Intergas: parts 01, 14 |
@@ -353,9 +354,25 @@ The guide also tells the user what the change means for the rooms' own control:
   coverings, without a measurement behind it (part 10, Q7.1). Who has one gives the floor no water of its
   own, or a curve close to the radiators'.
 
-## The excess before a fixed valve
+## The field for the excess
 
-Layout 4. The decision of 2026-10-14 was considered again; **the owner chose b** ("rather b", 2026-12-24).
+The owner, 2026-12-24: the excess is a setting with a short text, not a rule written down by the type of
+the valve; the user sets it freely.
+
+- **Name:** "Excess of the boiler's water" (Polish: "Zapas temperatury wody z kotła").
+- **Its text, one sentence:** "How much warmer the boiler's water should be than the water after the mixer:
+  usually 5 °C for a motor-driven mixer, 10 °C for a fixed thermostatic valve."
+- **Range** 0 to 20 K; **at first** 5 K, whatever the valve.
+- **Its price:** who has a fixed valve and leaves 5 may have too cool a floor on the coldest days. So the text
+  names that valve.
+- **Houses that run already:** behind a mixer the plugin runs the field shows 5, as today. Behind a fixed
+  valve, or a mixer of another controller, the excess is added only once the user gives the circuit water of
+  its own.
+
+### Why 10 K is the usual value before a fixed valve
+
+Layout 4. The decision of 2026-10-14 was considered again; **the owner chose b** ("rather b", 2026-12-24), and
+later that day made its 10 K the value the field's text names, not one the plugin sets.
 
 - **Then:** the boiler follows its curve, the valve standing open when the water is at or below its
   setting; nothing is added. Before that the plugin kept the water at the setting + 5 K.
@@ -368,7 +385,7 @@ Layout 4. The decision of 2026-10-14 was considered again; **the owner chose b**
 | | Only the floor heats | In mild weather | On the coldest days |
 |---|---|---|---|
 | a | the floor's own curve, nothing added (as decided) | the coolest water | the valve may not reach its setting: the case the makers warn of |
-| **b** | **the floor's own curve + 10 K**, 0 to 20 by the user | close to today's, or cooler | the makers' 10 K above the setting |
+| **b** | **the floor's own curve + the excess**, here 10 K | close to today's, or cooler | the makers' 10 K above the setting |
 | c | always the setting + 10 to 15 K | warmer than today: the boiler condenses less | the makers' 10 to 15 K |
 
 **Why b.** On the coldest days, for which the makers give their figure, it gives what they ask for;
@@ -489,7 +506,7 @@ before its code.
 |---|---|---|
 | R1 | each kind of thermostat; "idle" with an open valve; a room on two circuits | an unknown room, all unknown, an unavailable device, cooling, "Stopped" |
 | R2 | a curve or a fixed value for each type; clearing it brings today's behaviour back, value for value | a value that is no number, out of range, of a circuit removed; a shared circuit with no floor room |
-| R3 | each row of the layouts' table; three groups; nobody calls | an excess of the wrong type or out of range; a need without a value |
+| R3 | each row of the layouts' table; three groups; nobody calls | an excess of the wrong type, missing or out of range; a need without a value |
 | R4 | the cap with each combination of callers | no highest water; the question unanswered; the lowest above the highest |
 | R5 | the hold by time and by cycles; the first water after a pause | the clock set back; a cycle that is no number; a settings save within the hold |
 | R6 | water held above the request; the order of circuit 2's messages on and back | ID 3 unanswered; a refused ID 8; the read-back missing; a restart in the middle |
@@ -509,14 +526,14 @@ today by more than 0.3 K.
 One pull request each, with its tests, its documents in both languages and its changelog item.
 
 1. **What the user sees** (R8) for the houses that have the choice already (3, 7), and the corrections
-   there: the idle head (R1), the first water after a pause (R5.3), the excess as a setting (R3.3),
+   there: the idle head (R1), the first water after a pause (R5.3), the excess as a field (R3.2),
    layout 7 with nobody calling (R3.4).
 2. **The simulator** learns a mixer in its many-day runs, two circuits with their own pumps, a fixed valve, a
    boiler that holds its lowest water, and the wait after a falling setpoint.
 3. **The rule for circuits with water of their own:** layouts 2, 5, 12, 13; the question about the mixer
    (R4.4); water held above the request (R6.2). Tried in the simulator against today's control, the two
    holds of R5.1 side by side. 🔒 Results.
-4. **Layout 4**, with the excess of 10 K.
+4. **Layout 4**, with the field for the excess.
 5. **Layout 1:** the floor rooms' own curve on a shared circuit.
 6. **Layout 6:** the gateways first, then ESPHome; EMS-ESP only once it is known how long a mixer module
    holds its value. This is the board's item CH2. It is the largest step.
@@ -533,9 +550,9 @@ OpenTherm setpoint. J4's rooms are on/off valves, so the idle head of R1 is cove
 
 Each is the owner's to confirm with the approval:
 
-- **2026-10-14, nothing added for a mixer:** 5 K for a motor-driven mixer of another controller (R3.2); the
-  10 K before a fixed valve. A need for a load without a mixer stays exact.
-- **2026-12-09, the excess fixed at 5 K:** the value stays, the user may change it (R3.3).
+- **2026-10-14, nothing added for a mixer:** the field for the excess also behind a mixer of
+  another controller and before a fixed valve (R3.2). A need for a load without a mixer stays exact.
+- **2026-12-09, the excess fixed at 5 K:** 5 K stays as the first value, the user may change it (R3.2).
 - **2026-12-09, the hold of 30 minutes or two cycles:** 15 minutes or one cycle, after the simulator (R5.1).
 - **`scope.md` §5, "one direct circuit", and its line on a circuit controlled through the boiler
   ("+ mixing margin"):** layouts 2 and 6 are allowed, and the boiler adds its excess itself.
