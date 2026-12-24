@@ -16,7 +16,9 @@ Each step the caller runs ``follow``, then ``choose``, then ``started`` where a 
 decided for a group that claims the water. Where heating is stopped it puts in a new
 ``WaterState()``: every hold ends.
 
-``core.controller`` uses it beside a mixing valve the plugin runs. Pure logic; water in °C, times in
+``core.controller`` uses it in every house where anyone has water other than the main curve's:
+beside a mixing valve the plugin runs, and where the user gave a circuit, or its floor rooms, water
+of their own. Pure logic; water in °C, times in
 seconds.
 """
 
@@ -96,7 +98,7 @@ class WaterGroup:
             raise ValueError("a group's highest water must be a number")
 
 
-def _rooms(
+def group_rooms(
     group: WaterGroup, groups: Sequence[WaterGroup], zones: Sequence[ZoneState]
 ) -> list[ZoneState]:
     """The group's rooms, in the order of ``zones``. A room two groups list is a room of both."""
@@ -185,7 +187,7 @@ def follow(
     hold_for = {key: hold for key, hold in state.hold_for.items() if key in ids}
     for group in groups:
         key = group.group_id
-        rooms = _rooms(group, groups, zones)
+        rooms = group_rooms(group, groups, zones)
         calling = tuple(dict.fromkeys(z.zone_id for z in rooms if z.zone_id in callers))
         if calling or key in asking:
             called_at[key] = now
@@ -270,7 +272,7 @@ def choose(
     own entity asks the boiler for, exact — it stands where it is higher than the group's water
     with its excess, and nothing is added to it; a value that is no finite number counts for
     nothing. No limit is applied."""
-    rooms = [_rooms(group, groups, zones) for group in groups]
+    rooms = [group_rooms(group, groups, zones) for group in groups]
     found: list[GroupNeed] = []
     for group, own in zip(groups, rooms, strict=True):
         key = group.group_id
