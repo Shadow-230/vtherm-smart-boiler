@@ -15,17 +15,17 @@ withdrawn, and nobody is to start from them.
 
 The order of work:
 
-1. This text: the aim, the layouts, the facts, the questions.
-2. 🔒 The owner's confirmation.
-3. The publications' check answers every question. Its task holds the questions only: no value of
-   ours, no option we like, no value the plugin uses today.
+1. ✅ This text: the aim, the layouts, the facts, the questions. A critic read the questions alone,
+   with nothing looked up (2026-12-24); they were changed after it.
+2. ✅ 🔒 The owner's confirmation (2026-12-24).
+3. The publications' check answers every question; several agents share the questions. Their task
+   holds the words, the layouts and the questions only: no value of ours, no option we like, no
+   value the plugin uses today. They also report what the publications ask that this text does not.
 4. The rules are written into this plan, each with its source. Where nothing is published, the plan
    says "no source" and the owner is asked; no number of our own is put in its place.
 5. The plan's critic.
 6. 🔒 The owner's approval.
 7. The code, one pull request per step.
-
-Neither the check nor the critic starts before the owner's word in 2.
 
 **How an answer is given:** what the source says, in its own numbers; for which building, emitters
 and boiler; how it was found (measured in houses, in a laboratory, simulated, or only stated); its
@@ -37,7 +37,8 @@ source that contradicts an earlier decision of the owner is reported to the owne
 
 - 2026-12-16 ([`plan-0.3.md`](plan-0.3.md), section C): while only the low-temperature emitters call,
   the boiler gives the water they need; as soon as a room of the higher group calls, the water
-  rises. In every layout, with mixing valves and without.
+  rises. In every layout, with mixing valves and without. This is the aim; what tells such a call
+  from a passing opening is asked in Q2 and Q3.
 - 2026-12-24: every layout is included; with separate circuits all the more: when only the floor
   heats, the water has the floor's temperature.
 - 2026-12-24: today's thresholds for calling the boiler are not built on; they change with VTherm
@@ -53,149 +54,219 @@ source that contradicts an earlier decision of the owner is reported to the owne
 This item asks only **how warm the water is**. Whether the house needs heat stays VT's decision, and
 FGD's later (principle 12).
 
+## The words used
+
+- **Emitter:** what gives heat to a room: a radiator, a floor loop, a fan convector, a towel rail.
+- **Group:** the emitters that need water of about the same temperature.
+- **Circuit:** pipes with their own pump, valve or mixer. A circuit may hold one group or more.
+- **Request:** the signal that a room or a circuit takes heat now: an open valve, a running pump, a
+  duty above zero.
+- **Need:** what a room or a circuit really lacks to reach or hold its temperature. A request may
+  come without a need.
+- **Call:** the signal that makes the boiler heat.
+
 ## The layouts
 
-| # | Layout | Today |
+| # | Layout | Water temperature that can be set |
 |---|---|---|
-| 1 | Radiators and a floor on one circuit, no mixing valve | the main curve always |
-| 1b | As 1, the floor loop behind a return limiter (RTL) valve | as 1 |
-| 2 | Two or more circuits fed straight from the boiler, own pumps or zone valves | control refused |
-| 3 | A floor behind a mixing valve the plugin runs (I28) | the highest need among the circuits that call |
-| 4 | A floor behind a fixed thermostatic valve | the main curve always |
-| 5 | A circuit run by other automation (a mixer, a pump) | the main curve, raised to its need |
-| 6 | A circuit the boiler mixes: OpenTherm CH2, EMS-ESP HC2 to HC4 | control refused |
-| 7 | All circuits behind mixing valves | as 3 |
-| 8 | The relay (on/off boiler) | no water temperature is set |
+| 1 | Radiators and a floor on one circuit, no mixing valve | the boiler's |
+| 1b | As 1, the floor loop behind a return limiter (RTL) valve | the boiler's |
+| 2 | Two or more circuits fed straight from the boiler, each with its own pump or zone valve | the boiler's |
+| 3 | A floor behind a motor-driven mixing valve | the boiler's, and the mixed water |
+| 4 | A floor behind a self-acting (fixed thermostatic) mixing valve | the boiler's |
+| 5 | A circuit whose mixer or pump another controller runs | the boiler's |
+| 6 | A second circuit the boiler itself mixes, its temperature set from outside | both |
+| 7 | All circuits behind motor-driven mixing valves | the boiler's, and each mixed water |
+| 8 | An on/off boiler, without a data link | none |
+| 9 | A hydraulic separator or a buffer between the boiler and the circuits | the boiler's, not what leaves the separator |
+| 10 | A floor fed from the radiators' return, in series | the boiler's |
+| 11 | A floor behind a mixing valve set by hand | the boiler's |
+| 12 | A floor behind a heat exchanger | the boiler's |
+| 13 | A diverting valve that feeds one circuit at a time | the boiler's |
+| 14 | As 6, but the second circuit's temperature cannot be set from outside | the first circuit's |
 
-Within a layout there may also be: other low-temperature emitters (radiators sized for cool water,
-fan convectors, a towel rail); a room fed by two circuits; a radiator and a floor loop as two
-thermostats in one room; one thermostat over both.
+In each of them there may also be:
+
+- other low-temperature emitters (radiators sized for cool water, fan convectors, a towel rail);
+- three or more groups;
+- a room fed by two circuits; a radiator and a floor loop as two thermostats in one room; one
+  thermostat over both;
+- emitters without a controller, or with a self-acting valve only.
+
+Several layouts may stand in one house.
 
 ## The questions
 
-### Q1. Constant jumping: how is the curve protected from it?
+Where to look first is marked: **[S]** standards, **[M]** makers' documents, **[D]** protocol and
+device documents, or a trial. Without a mark: scientific publications.
+
+### Q1. What decides the water's temperature?
+
+1. By what is one supply temperature chosen where unlike emitters share a boiler: by the group that
+   asks, by single rooms, by the total heat asked for, by the outdoor temperature alone, or
+   otherwise?
+2. Does it move between fixed levels, in steps, or continuously? With what results?
+3. How is the boiler's temperature chosen when several circuits ask at once?
+4. When the radiators on a circuit need warmer water than the floor on it needs, or may have, what
+   is given, and what does each side lose?
+5. Has a boiler been run with two heating curves on **one** circuit without a mixing valve? With
+   what results and risks?
+
+### Q2. Request and need
+
+1. By which signs do published controllers tell that the water is too cool, or warmer than needed,
+   for a room or a circuit? Which measurements does each sign require, with which levels, over what
+   time?
+2. What does an open valve say about need?
+3. What do room controllers' valves do at a steady room temperature? What does a short or
+   alternating opening say about a group's need, and over what time is it judged?
+4. When few of a group's rooms ask, whose need sets the water?
+5. How is a room treated that never reaches its temperature, whatever the water (a small emitter, a
+   stuck valve, an open window)?
+6. How is the need of an emitter taken into account that sends no request?
+7. Which share of its heat does a radiator give at a small valve opening, and a floor loop? What
+   becomes of the radiators' rooms when their valves are little open and the water gets cooler?
+8. How far, and for how long, may a room be below its temperature before comfort suffers? **[S]** in
+   part.
+9. How do controllers treat a raised setpoint, an open window and a warm-up when they set the
+   supply temperature?
+10. Are there signs of need that do not depend on the room controller's own logic? With the same
+    need, how much do its cycle, dead band, smallest opening and valve curve change how often and
+    how far a valve opens?
+
+### Q3. Constant jumping: how is the curve protected from it?
 
 1. How do published controllers keep a supply temperature from jumping back and forth when the
    circuits or rooms that ask for it change?
-2. Which means do they use — a difference between "on" and "off", a time the request is held, a limit
-   on the rate of change, a filter, a step up and down by the number of requests, a longest number
-   of changes a day —, with which values, and what decides the value?
+2. Which means do they use, with which values, and how were the values chosen? (Words to search by:
+   hysteresis, hold time, rate limit, filter, trim and respond, request counting.)
 3. How fast may the water rise, and how fast may it fall? Is there a reason for the two to differ?
-4. Cooler water makes room valves open wider, which can call the warmer water back. Is this loop
-   described, how is it recognised, and how is it damped?
+4. Does cooler water change the valves' openings enough to bring the request for warmer water back?
+   If so, how is this handled?
 5. How is it judged that a supply temperature is steady enough?
-6. Room valves may open for minutes only, and by turns. How is a group's lasting need told from one
-   valve's passing one?
+6. What does a change of the water's temperature cost in itself: noise, wear, comfort?
 
-### Q2. Need: when does a room or a circuit need warmer water?
-
-1. By which signs do published controllers tell that the water is too cool for a room or circuit:
-   the valve's opening, the duty cycle, the room's shortfall, the return temperature, the heat
-   delivered? With which levels, over what time?
-2. Does "the valve is open" mean "warmer water is needed"? What do room controllers' valves do at a
-   steady room temperature?
-3. How much of its heat does a radiator give at a small valve opening, and a floor loop?
-4. How far, and for how long, may a room be below its setpoint before comfort suffers?
-5. How are a raised setpoint, an open window and a warm-up after a setback told apart from a lasting
-   need?
-6. While the radiators' valves are only a little open, or open by turns, which share of the heat do
-   they still take, and what becomes of their rooms when the water is cooler?
-7. Which signs of need do not depend on the room controller's own logic, so that they mean the same
-   after that logic changes, and with another make of controller?
-
-### Q3. The water of each group
+### Q4. The water of each group
 
 1. How is the supply temperature found for a floor, for radiators, for radiators sized for cool
    water, for fan convectors and for a towel rail, against the outdoor temperature? Which starting
    curves are published?
-2. Which temperature does the boiler give when several circuits ask at once?
-3. Has a boiler been run with two curves on **one** circuit without a mixing valve? With what result
-   and what risks?
-4. How is the output of an emitter converted from one water temperature to another?
-5. Does it change how the outdoor temperature is averaged when a floor and radiators take turns?
+2. How is each group's supply temperature set and checked in an existing house whose design data are
+   unknown? What must its user state?
+3. How is the output of an emitter converted from one water temperature to another?
+4. Over what time is the outdoor temperature averaged for a floor and for radiators, and what is used
+   when one boiler serves both?
+5. Which water is given in a warm-up, in a setback and for frost protection, to a floor and to
+   radiators?
+6. How is the heating water handled during and after hot water with priority? Which circuit gets
+   which water first after it?
 
-### Q4. The boiler's starts
+### Q5. Flow and hydraulics
+
+1. How does the flow divide between radiators and floor loops on one circuit, and how does that
+   change as valves close?
+2. What least flow does a boiler need, and what is done when only a floor takes heat?
+3. What do a bypass, a hydraulic separator, a buffer and a modulating pump change in the water that
+   reaches the emitters and returns to the boiler?
+
+### Q6. The boiler
 
 1. Does cooler water at a small load raise or lower a boiler's starts, and by how much?
 2. What happens when the setpoint falls below the water's temperature at that moment: the burner, the
    pump, the wait before the next start?
 3. How is a boiler protected from frequent starts when only a floor takes heat?
 4. How many starts, and how short a burn, are held to be harmful or acceptable?
-5. Below which supply temperature do boilers not light, and how is that seen from outside?
-6. What does the fuel use gain from cooler water, and when does it gain nothing?
-7. How much of a boiler's starts comes from the rooms' request going on and off, and how much from
-   the water's temperature? What can the water change while another decides when the boiler heats?
-8. What does a rule for the water ask of whoever decides when the boiler heats, and what does it
-   cost when that decision rests on a fixed number of devices or a fixed power?
+5. Below which supply temperature do boilers not light or not hold the water? What is done when the
+   floor needs cooler water than that, and how is it seen from outside? **[M]**
+6. Which boilers are harmed by a cool return or a cool supply, below which temperature, and how is
+   this known of an installed boiler? **[M]** in part.
+7. What does the fuel use gain from cooler water, and when does it gain nothing?
+8. What can the water's temperature change in a boiler's starts when another controller decides when
+   the boiler heats?
 
-### Q5. The floor's protection
+### Q7. The floor and its rooms
 
-1. Which water and surface temperatures are allowed for heated floors, by construction?
-2. What do the standards ask of a floor on a circuit without a mixing valve, behind a fixed valve,
-   behind a boiler-run mixer, and on a circuit beside radiators?
+1. Which water and surface temperatures are allowed for heated floors, by construction? **[S]**
+2. What do the standards ask of a floor on a circuit without a mixing valve, behind a self-acting
+   valve, behind a boiler-run mixer, and on a circuit beside radiators? **[S]**
 3. May the water be warmer while the floor's own valve or pump is closed? On what evidence that it is
    closed?
-4. What must still protect the floor when the control has failed?
+4. What must still protect the floor when the control has failed? **[S]** in part.
+5. How much does a room with a heated floor overheat when warmer water runs for the radiators? What
+   does the warm water left in the pipes and in the floor do afterwards?
 
-### Q6. The rooms' own controllers
+### Q8. The rooms' own controllers
 
-1. What does a change of supply temperature do to rooms under PI and time-proportional control?
-2. How do controllers that learn a room model take a supply temperature that changes between two
-   levels?
-3. How fast do a radiator, a convector and a floor answer such a change?
-4. With the same need for heat, how much do the controller's cycle, dead band, smallest opening and
-   valve curve change how often and how far a valve opens?
+1. What does a change of supply temperature do to rooms under on/off, PI and time-proportional
+   control? Do settings tuned at one water temperature still hold at another?
+2. How do controllers that learn a room model take a supply temperature that changes with who asks?
+3. How fast do a radiator, a convector and a floor answer such a change, the valve drive's own time
+   and the water's travel time included?
 
-### Q7. When something fails
+### Q9. When something fails
 
-1. What do published controllers do with a request after a restart, with a lost room reading, a lost
-   outdoor reading or a lost link to the boiler?
-2. How is the water handled during and after hot water with priority?
-3. In what state is a boiler with one or two circuits left when the control ends?
+1. What do published controllers do with a request after a restart?
+2. What do they do when a room's temperature or a valve's position is lost, old, frozen or
+   implausible?
+3. And when the outdoor temperature is lost or implausible?
+4. And when the link to the boiler is lost?
+5. When it is not known who asks, which group's water is given? How are a cold house and an
+   overheated floor weighed against each other?
+6. In what state is a boiler with one or two circuits left when an outside control ends? **[M]**,
+   **[D]**
 
-### Q8. Each layout, on its own
+### Q10. Each layout, on its own
 
-For **each** of 1, 1b, 2, 3, 4, 5, 6, 7 and 8, and for each case below the table of layouts:
+For **each** of the 15 layouts, one row:
 
-1. Is it described, and by whom?
-2. Which water does the boiler give while only the floor heats, only the radiators, both, and none?
-3. How is the change from one to the other made?
-4. What protects the floor?
-5. What happens to the boiler's starts?
+- Is it described, and by whom?
+- Which water does the boiler give while only the floor heats, only the radiators, both, and none?
+- What differs here from the general answers to Q1 to Q9?
 
-And for the single layouts:
+And for the single layouts and cases:
 
-- **1b:** what do the makers of return limiters ask of the supply?
+- **1b:** what do the makers of return limiters ask of the supply? **[M]**
 - **2:** what flows into a floor circuit without a mixer when the radiators' water runs?
-- **4:** how much warmer than its setting must the water before a self-acting valve be?
 - **3, 6, 7:** how much warmer than the mixed water must the boiler's be?
-- **5:** how does an outside controller tell a boiler what water it needs?
-- **8:** what do makers ask of an on/off boiler that feeds a floor and radiators?
-- **Two emitters in one room:** how are they shared out?
+- **4, 11:** how much warmer than its setting must the water before the valve be, and how does the
+  mixed water move when the boiler's does? **[M]**
+- **5:** how does an outside controller tell a boiler which water it needs? **[M]**
+- **8:** what do makers ask of an on/off boiler that feeds a floor and radiators, and of the
+  boiler's own setting? **[M]**
+- **9:** how does the water that leaves a separator or a buffer differ from the boiler's, and on
+  which of them is the curve set?
+- **10:** which supply gives the floor its water when it lives on the radiators' return?
+- **12:** how much warmer must the boiler's side of the exchanger be?
+- **13:** how are the turns of the circuits set, and what happens to the water at each turn?
+- **Three or more groups:** how is one boiler temperature found for them?
+- **Two emitters in one room:** how is the heat shared out?
 
-### Q9. OpenTherm and the other write paths
+### Q11. OpenTherm and the other write paths **[D]**
 
-One setpoint (layouts 1 to 5 and 7):
+One setpoint:
 
 1. How does a boiler follow a setpoint that moves by steps or by a ramp? What do the protocol and
-   boiler makers ask?
+   boiler makers ask? **[M]**
 2. How is a boiler recognised that ignores, clips or raises a setpoint, and what is done then?
+3. What happens when the boiler applies its own weather curve, room influence or limits to a
+   setpoint from outside? **[M]**
 
 Two setpoints (layout 6):
 
-3. How does a boiler join the setpoints of its two circuits? Which one lights the burner?
-4. What must the two enable bits say while only one circuit calls?
-5. How is a second circuit recognised for certain before it is switched on? In what order are its
+4. How does a boiler join the setpoints of its two circuits? Which one lights the burner?
+5. What must the two enable bits say while only one circuit asks?
+6. How is a second circuit recognised for certain before it is switched on? In what order are its
    setpoint and its enable bit sent, so that a floor never starts without a temperature?
-6. What must be repeated, how often, and what is lost at a restart of the gateway or the boiler?
-7. In what order are the two circuits given back?
+7. How do boilers, not the gateway, behave after a restart of their own or of the gateway: what do
+   they keep, what must be sent again?
+8. In what order are the two circuits given back?
 
 EMS-ESP, ESPHome, DIYLess and a user's own entity:
 
-8. The same questions 1 to 7. For EMS-ESP: how long does a mixer module keep a written temperature,
-   and who else writes it?
+9. The same questions 1 to 8, one row per interface. For EMS-ESP: how long does a mixer module keep a
+   written temperature, and who else writes it?
 
-### Q10. The proof
+### Q12. The proof
 
 1. How have such controls been tried: for how long, against what, with which measures of comfort,
    starts and fuel?
@@ -203,8 +274,8 @@ EMS-ESP, ESPHome, DIYLess and a user's own entity:
 3. Which models of a radiator valve, a floor and a boiler are good enough to judge this in a
    simulator?
 4. Which shares of the heating season does a floor heat alone in published houses with both?
-5. Against what is a new control compared where the control in use is itself poor?
-6. How is a control of the water shown to work with room controllers of different logic?
+5. Against what is a new control compared where the control in use is itself poor, and how is it
+   shown to work with room controllers of different logic?
 
 ## Facts
 
@@ -215,6 +286,16 @@ These are facts about the plugin and the devices, not proposals.
 Read on `qas` eeacfb13 (paths under `custom_components/vtherm_smart_boiler/`). The values here are
 not given to the publications' check. Each earlier decision they rest on is asked for among the
 questions, as everything else is.
+
+| Layout | Today |
+|---|---|
+| 1, 1b, 4 | the main curve always |
+| 2, 6 | control refused |
+| 3, 7 | the highest need among the circuits that call |
+| 5 | the main curve, raised to the circuit's need |
+| 8 | no water temperature is set |
+| 9 | known only as "the water always has a path" (`core/installation.py`, `bypass`) |
+| 10 to 14 | not told apart from the others |
 
 1. A choice of water among circuits exists only beside a mixing valve the plugin runs; elsewhere the
    main curve always applies (`core/controller.py`, `_claims`, `_mixing_only`).
@@ -345,7 +426,8 @@ this item touches. No scenario today has layout 1, 2, 4 or 6, or a second OpenTh
 
 ## Out of scope
 
-- **When the boiler heats:** VT's, later FGD's.
+- **When the boiler heats:** VT's, later FGD's. What a decision by a fixed number of devices or a
+  fixed power costs is asked there, not here.
 - **Holding a burn or delaying a start** (W2, W5): planned apart.
 - **Driving a circuit's pump or a three-point actuator** (W14's rest).
 - **Learning a curve or its shift** (W11, W13).
