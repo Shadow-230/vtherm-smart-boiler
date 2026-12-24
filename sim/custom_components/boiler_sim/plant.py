@@ -43,11 +43,16 @@ Physics, deliberately simple:
   circulates only while the boiler's pump runs and one of its rooms' valves is open; its draw is
   load on the boiler's water, at the boiler's flow of the step before, as the mixing circuit's.
   The burner's output equals the heat the emitters take plus what the boiler's water and the
-  circuits' water store. A room on no circuit takes the boiler's water.
+  circuits' water store. A room on no circuit takes the boiler's water. Where the circuits
+  together ask more flow than the boiler's pump gives (the sum of share times flow over those that
+  circulate, against ``pump_flow_kw_per_k``), a hydraulic separator is assumed: each is fed only
+  that fraction of the way from its own return to the boiler's flow, so the boiler's return is
+  never below the coolest circuit's. Simplified: rooms on no circuit are left out of that sum.
 - Optionally (W32) ``sun`` — heat into single rooms, kW, added to their gains — and, on the
   boiler (``BoilerProfile``), a lowest heating water (the setpoint it works to is never below
-  it) and a restart wait that falls with the setpoint (``lockout_table``; after hot water or once
-  the heating demand ended it is at most ``anti_cycle_s``). All off by default, and then nothing
+  it) and a restart wait that falls with the setpoint (``lockout_table``; after hot water, and from
+  the moment the heating demand ends until the burner next stops by itself, it is at most
+  ``anti_cycle_s``). All off by default, and then nothing
   here changes. Every value is test-only; the wait is looked up when the burner would start.
 
 Used by ``sim.simulator`` for whole scenarios and by the test-only Home Assistant component.
@@ -414,6 +419,7 @@ class Plant:
             self.demand_end = None
         elif self.had_demand:
             self.demand_end = t  # the heating demand ends now: the pump runs on
+            self.stop_capped = True  # the restart wait is at most ``anti_cycle_s`` from now on
         self.had_demand = demand
         overrun = self.demand_end is not None and t - self.demand_end < boiler.pump_overrun_s
         pump = demand or overrun
@@ -423,6 +429,7 @@ class Plant:
         runs = [False] * len(self._all)  # which circuits circulate in this step
         circuit_taken = [0.0] * len(self._all)
         drawn = [0.0] * len(self._all)
+        fraction = 1.0  # of the way from a circuit's return to the boiler's flow it is fed
         taken = [0.0] * len(zones)
         ch_power = 0.0
         lockout = False
@@ -464,11 +471,22 @@ class Plant:
             load = sum(taken)
             if self._all:
                 # The boiler's water gives the straight rooms theirs and each circuit what it
-                # draws through its valve, at the boiler's flow of the step before.
+                # draws through its valve, at the boiler's flow of the step before. A hydraulic
+                # separator: where the circuits together ask more flow than the boiler's pump
+                # gives, each is fed ``fraction`` of the way from its return to the boiler's flow.
+                asked = sum(
+                    circuit.share * circuit.setup.flow_kw_per_k
+                    for n, circuit in enumerate(self._all)
+                    if runs[n]
+                )
+                if asked > k:
+                    fraction = k / asked
                 for n, circuit in enumerate(self._all):
                     circuit_taken[n] = sum(taken[i] for i in circuit.indices)
                     if runs[n]:
-                        drawn[n] = circuit.drawn(water + self.power / (2 * k), circuit_taken[n])
+                        drawn[n] = circuit.drawn(
+                            water + self.power / (2 * k), circuit_taken[n], fraction
+                        )
                     load = load - circuit_taken[n] + drawn[n]
             if self.burner:
                 power = self._power_for(load, setpoint)
@@ -495,7 +513,7 @@ class Plant:
             modulation = (power - boiler.min_power_kw) / span * 100.0 if self.burner else 0.0
             ch_power = power
         for n, circuit in enumerate(self._all):
-            circuit.advance(dt, flow if runs[n] else None, circuit_taken[n], drawn[n])
+            circuit.advance(dt, flow if runs[n] else None, circuit_taken[n], drawn[n], fraction)
 
         given = [0.0] * len(zones)
         for i, z in enumerate(zones):
