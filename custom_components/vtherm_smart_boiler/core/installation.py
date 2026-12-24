@@ -168,7 +168,7 @@ class Circuit:
     needed: float | None = None
     # I14.1: whether a circuit fed straight from the boiler feeds underfloor loops without their
     # own mixer, as the user answered; ``None``: not answered, or "I don't know". W32: asked of one
-    # run by other automation without a mixer too.
+    # run by other automation without a mixer, and of one the boiler mixes itself, too.
     unmixed_underfloor: bool | None = None
     # I14.8 (N28): the VT thermostats on this circuit that VT's central boiler leaves out on
     # purpose, by the user's choice — a radiator left open as a bypass, say: no rooms, they get
@@ -325,8 +325,9 @@ class Installation:
         without their own mixer — yes where the user said so or a room on it is marked underfloor
         (the more cautious reading wins), no where the user said no, ``None`` where not answered.
         W32: one of other automation without a mixer is asked too, as its floor may have no room
-        in VT. Any other circuit: no — a valve or other automation sets its water."""
-        if not circuit.unmixed:
+        in VT, and so is one the boiler mixes itself: the plugin sets the water of that floor. Any
+        other circuit: no — a valve or other automation sets its water."""
+        if not circuit.unmixed and circuit.control is not CircuitControl.THROUGH_BOILER:
             return False
         if circuit.unmixed_underfloor or EmitterType.UNDERFLOOR in self.emitters_in(
             circuit.circuit_id
@@ -382,6 +383,8 @@ class Installation:
             emitters = self.emitters_in(cid)
             if not emitters and not self.every_room:  # one circuit takes every room (I12.11)
                 found.append(Issue(IssueCode.EMPTY_CIRCUIT, Severity.WARNING, cid))
+            if circuit.control is CircuitControl.THROUGH_BOILER:
+                continue  # asked only where the plugin sets it: control's own blockers say so (W32)
             underfloor = self.unmixed_underfloor(circuit)
             if underfloor is None:
                 found.append(Issue(IssueCode.UNDERFLOOR_NOT_ANSWERED, Severity.WARNING, cid))

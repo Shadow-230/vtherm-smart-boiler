@@ -1226,14 +1226,16 @@ CIRCUIT_WATER_INCOMPLETE = "circuit_water_incomplete"
 # W32 (R6.3): a circuit the boiler mixes itself. The connection cannot set it: an OpenTherm
 # Gateway until its firmware is repaired and the plugin follows, or any other way. On EMS-ESP,
 # whether a control unit of the boiler runs it is not said, or one does. One of its entities is
-# missing, of the wrong kind or of use elsewhere; a floor on it without its highest water; more
-# than one such circuit; and, read at run time, the boiler does not say that it has one.
+# missing, of the wrong kind or of use elsewhere; whether it feeds a floor is not said, or a floor
+# on it is without its highest water; more than one such circuit; and, read at run time, the
+# boiler does not say that it has one.
 SECOND_GATEWAY_FAULTY = "second_circuit_gateway_faulty"
 SECOND_NOT_SETTABLE = "second_circuit_not_settable"
 SECOND_CONTROL_UNIT_NOT_ANSWERED = "second_circuit_control_unit_not_answered"
 SECOND_CONTROL_UNIT = "second_circuit_control_unit"
 SECOND_TWO = "second_circuit_two"
 SECOND_ENTITIES_MISSING = "second_circuit_entities"
+SECOND_FLOOR_NOT_ANSWERED = "second_circuit_floor_not_answered"
 SECOND_WITHOUT_MAX_FLOW = "second_circuit_without_max_flow"
 SECOND_NOT_PRESENT = "second_circuit_not_present"
 # Everything ``config_blockers`` may report (translation keys).
@@ -1317,6 +1319,7 @@ CONFIG_BLOCKERS = (
     SECOND_CONTROL_UNIT,
     SECOND_TWO,
     SECOND_ENTITIES_MISSING,
+    SECOND_FLOOR_NOT_ANSWERED,
     SECOND_WITHOUT_MAX_FLOW,
 )
 OTGW_PATHS = frozenset({WritePath.OPENTHERM_GW, WritePath.OTGW_MQTT})
@@ -2358,10 +2361,12 @@ def water_answered(circuit: Circuit) -> bool:
 def _floor_without_water(circuit: Circuit, installation: Installation) -> bool:
     """R2: a floor on a circuit of other automation, once the user said whether it has a mixer and
     what its water is (``water_answered``), needs water of its own: it asks through an entity, and
-    would get the radiators' water. So does a floor on a circuit the boiler mixes (R6.3)."""
+    would get the radiators' water. So does a floor on a circuit the boiler mixes (R6.3), marked
+    in VT's rooms or only said by the user."""
     marked = EmitterType.UNDERFLOOR in installation.emitters_in(circuit.circuit_id)
     if circuit.control is CircuitControl.THROUGH_BOILER:
-        return marked and circuit.water_choice not in _OWN_WATER
+        floor = installation.unmixed_underfloor(circuit) is True
+        return floor and circuit.water_choice not in _OWN_WATER
     if circuit.control is not CircuitControl.SEPARATE or not water_answered(circuit):
         return False
     floor = marked or installation.unmixed_underfloor(circuit) is True
@@ -3687,10 +3692,16 @@ def second_blockers(
         if not _second_entities_fit(c, device)
         or taken & {c.second_setpoint, c.second_switch, *_second_reads(c, device)}
     )
-    found[SECOND_WITHOUT_MAX_FLOW] = tuple(
+    floors = {c.circuit_id: installation.unmixed_underfloor(c) for c in circuits}
+    found[SECOND_FLOOR_NOT_ANSWERED] = tuple(
         c.circuit_id
         for c in circuits
-        if c.max_flow is None and EmitterType.UNDERFLOOR in installation.emitters_in(c.circuit_id)
+        if floors[c.circuit_id] is None
+        # Through EMS-ESP it is asked only once no control unit of the boiler runs the circuit.
+        and (device is not SecondDevice.EMS_ESP or c.boiler_controls is False)
+    )
+    found[SECOND_WITHOUT_MAX_FLOW] = tuple(
+        c.circuit_id for c in circuits if c.max_flow is None and floors[c.circuit_id]
     )
     return {blocker: concerned for blocker, concerned in found.items() if concerned}
 
@@ -3723,7 +3734,12 @@ def circuit_blockers(
     unanswered = tuple(c.circuit_id for c in straight if c.water_choice is None)
     if len(straight) > 1 and unanswered:
         return {**second, CIRCUITS_WATER_NOT_ANSWERED: unanswered}
-    floors = {c.circuit_id: installation.unmixed_underfloor(c) for c in circuits}
+    # The floor of a circuit the boiler mixes is among ``second_blockers``.
+    floors = {
+        c.circuit_id: installation.unmixed_underfloor(c)
+        for c in circuits
+        if c.control is not CircuitControl.THROUGH_BOILER
+    }
     # A circuit the boiler mixes that nothing here can set: its water is not asked for.
     unset = {
         cid
@@ -3733,7 +3749,7 @@ def circuit_blockers(
     found = {
         "underfloor_not_answered": tuple(cid for cid, floor in floors.items() if floor is None),
         "underfloor_without_max_flow": tuple(
-            c.circuit_id for c in circuits if floors[c.circuit_id] and c.max_flow is None
+            c.circuit_id for c in circuits if floors.get(c.circuit_id) and c.max_flow is None
         ),
         CIRCUIT_WATER_INCOMPLETE: tuple(
             cid for cid in own_water(installation)[1] if cid not in unset

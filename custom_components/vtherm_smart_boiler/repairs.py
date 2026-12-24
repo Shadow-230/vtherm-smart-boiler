@@ -693,17 +693,29 @@ async def async_release(hass: HomeAssistant, entry_id: str) -> None:
     # No unit: the options that took the boiler are gone; the store keeps what was owed.
     _LOGGER.warning("The owed hand-back is settled by hand, as the user confirmed")
     coordinator.stored_control = {
-        **coordinator.stored_control,
+        **_without_second_hold(coordinator.stored_control),
         "controlling": False,
         "hand_back_pending": False,
     }
     await coordinator.async_save_control_now()
 
 
+def _without_second_hold(state: Mapping[str, Any]) -> dict[str, Any]:
+    """A stored control state that holds nothing of the circuit the boiler mixes itself any more
+    (W32); its fault, if one is stored, stays."""
+    second = state.get("second_circuit")
+    if not isinstance(second, Mapping):
+        return dict(state)
+    kept = {key: value for key, value in second.items() if key not in ("held", "left")}
+    return {**state, "second_circuit": kept}
+
+
 async def _async_release_stored(hass: HomeAssistant, entry_id: str) -> None:
     """The control store and the entry store's copy say nothing is owed any more. A control
     store that cannot be read is written afresh from what could be read, as the user stated
-    that the boiler was returned."""
+    that the boiler was returned. Where the boiler's own hand-back was owed, what is held of the
+    circuit it mixes itself stays stored: the user spoke of the boiler, and the next start hands
+    that circuit back (W32)."""
     from homeassistant.helpers.importlib import async_import_module
 
     await async_import_module(hass, f"{__package__}.coordinator")
@@ -715,7 +727,8 @@ async def _async_release_stored(hass: HomeAssistant, entry_id: str) -> None:
     control = control_store(hass, entry_id)
     read = await async_read_control_state(hass, entry_id, options, main=main, control=control)
     _LOGGER.warning("The owed hand-back is settled by hand, as the user confirmed")
-    state = {**read.state, "controlling": False, "hand_back_pending": False}
+    stored = read.state if read.owed else _without_second_hold(read.state)
+    state = {**stored, "controlling": False, "hand_back_pending": False}
     await control.async_save(state)
     if isinstance(read.main, dict):
         await main.async_save(

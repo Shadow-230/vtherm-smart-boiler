@@ -1957,15 +1957,17 @@ def circuit_schema(
             ),
         ): _select("circuit_control", [c.value for c in CircuitControl]),
     }
-    if UNMIXED_UNDERFLOOR in shown and HAS_MIXER not in shown:
-        # I14.1: asked whatever VT has handed over; beside the mixer's question, after it (W32).
+    through = circuit_kind(given) is CircuitControl.THROUGH_BOILER
+    if UNMIXED_UNDERFLOOR in shown and HAS_MIXER not in shown and not through:
+        # I14.1: asked whatever VT has handed over; beside the mixer's question, after it, and of
+        # a circuit the boiler mixes, with its water (W32).
         fields[_optional(UNMIXED_UNDERFLOOR, given)] = _select(
             UNMIXED_UNDERFLOOR, list(UNMIXED_UNDERFLOOR_ANSWERS)
         )
     fields.update(_water_fields(shown, given))
     maximum = given
-    second_floor = SECOND_SETPOINT in shown and _has_floor(given)
-    if (_mixing_floor(given) or second_floor) and given.get("max_flow") is None:
+    set_floor = _mixing_floor(given) or (SECOND_SETPOINT in shown and second_floor(given))
+    if set_floor and given.get("max_flow") is None:
         # I28.1 (the literature): a floor behind a mixing valve the plugin runs, or on a circuit
         # it sets through the boiler (W32), is offered the mastic asphalt screed's limit, the
         # lowest of the screeds' — the user raises it to the floor's own.
@@ -2225,14 +2227,14 @@ SECOND_OPTIONAL = SECOND_READ_BACK
 
 def _second_questions(circuit: Mapping[str, Any], device: SecondDevice | None) -> set[str]:
     """W32 (R6.3): the questions of a circuit the boiler mixes, as answered so far: through
-    EMS-ESP first whether a control unit of the boiler runs it, and only once it does not, its
-    water and its entities."""
+    EMS-ESP first whether a control unit of the boiler runs it, and only once it does not, whether
+    it feeds a floor — which may have no room in VT —, its water and its entities."""
     if device is None:
         return set()
     first = {BOILER_CONTROLS_CIRCUIT} if device is SecondDevice.EMS_ESP else set()
     if not second_set_here(circuit, device):
         return first
-    return {*first, WATER_CHOICE, *SECOND_FIELDS[device]}
+    return {*first, UNMIXED_UNDERFLOOR, WATER_CHOICE, *SECOND_FIELDS[device]}
 
 
 def _own_water_fields(
@@ -2401,8 +2403,8 @@ def _water_fields(shown: Collection[str], given: Mapping[str, Any]) -> dict[Any,
     default: an empty one is not answered, and switches nothing on. A curve's slope is stored at
     the save (``with_own_slopes``), and changed on the Boiler page with its shift, as the main
     curve's (I14.12). R6.3: through EMS-ESP first whether a control unit of the boiler runs the
-    circuit it mixes; a floor on that circuit is not offered the main curve, which is the
-    radiators'."""
+    circuit it mixes, then of every such circuit whether it feeds a floor; a floor on it is not
+    offered the main curve, which is the radiators'."""
     fields: dict[Any, Any] = {}
     if HAS_MIXER in shown:
         fields.update(_answer_field(HAS_MIXER, given, tuple(HAS_MIXER_ANSWERS), HAS_MIXER))
@@ -2416,8 +2418,10 @@ def _water_fields(shown: Collection[str], given: Mapping[str, Any]) -> dict[Any,
                 BOILER_CONTROLS_CIRCUIT, given, tuple(YES_NO_ANSWERS), BOILER_CONTROLS_CIRCUIT
             )
         )
+    if UNMIXED_UNDERFLOOR in shown and circuit_kind(given) is CircuitControl.THROUGH_BOILER:
+        fields.update(_answer_field(UNMIXED_UNDERFLOOR, given, FLOOR_ANSWERS, UNMIXED_UNDERFLOOR))
     if WATER_CHOICE in shown:
-        floor = circuit_kind(given) is CircuitControl.THROUGH_BOILER and _has_floor(given)
+        floor = second_floor(given)
         answers = [c for c in WATER_ANSWERS if not (floor and c == WaterChoice.MAIN)]
         fields.update(_answer_field(WATER_CHOICE, given, answers, WATER_CHOICE))
     if WATER_TEMPERATURE in shown:
@@ -2511,15 +2515,12 @@ def own_slope_default(circuit: Mapping[str, Any], fed: Collection[str]) -> float
     """W32: the slope a circuit's own curve starts from: its rooms' (``mixing_slope_default``,
     over every room it feeds, ``fed``); for a straight one said to feed underfloor loops, none of
     its rooms marked with an emitter, underfloor heating's; so too for one run by other automation
-    with a floor on it, whatever else it feeds."""
-    if other_floor(circuit):
+    with a floor on it, and one the boiler mixes said to feed a floor, whatever else it feeds."""
+    said = circuit.get(UNMIXED_UNDERFLOOR) == "yes"
+    if other_floor(circuit) or (said and second_floor(circuit)):
         return DEFAULT_SLOPE_UNDERFLOOR
     marked = any(_listed(circuit.get(key)) for key in EMITTER_LISTS)
-    if (
-        circuit_kind(circuit) is CircuitControl.UNMIXED_SHARED
-        and circuit.get(UNMIXED_UNDERFLOOR) == "yes"
-        and not marked
-    ):
+    if circuit_kind(circuit) is CircuitControl.UNMIXED_SHARED and said and not marked:
         return DEFAULT_SLOPE_UNDERFLOOR
     return mixing_slope_default({**circuit, CIRCUIT_ZONES: list(fed)})
 
@@ -2558,6 +2559,14 @@ def other_floor(circuit: Mapping[str, Any]) -> bool:
     return said or _has_floor(circuit)
 
 
+def second_floor(circuit: Mapping[str, Any]) -> bool:
+    """W32 (R6.3): mixed by the boiler itself, with a floor on it: a room marked underfloor, or
+    floor loops as the user said — those need no room in VT."""
+    if circuit_kind(circuit) is not CircuitControl.THROUGH_BOILER:
+        return False
+    return circuit.get(UNMIXED_UNDERFLOOR) == "yes" or _has_floor(circuit)
+
+
 def floor_without_mixer(circuit: Mapping[str, Any]) -> bool:
     """W32 (R4.4): run by other automation, said to have no mixer, with a floor on it
     (``other_floor``): the boiler's water reaches that floor as it is."""
@@ -2585,8 +2594,8 @@ def circuit_water_error(
     stored: a fixed water its temperature; a circuit run by other automation, once said to have a
     mixer or none, its water — with a floor one of its own, as the main curve is the radiators'
     —, and without a mixer whether it feeds a floor, with one its highest water temperature
-    (R4.4). One the boiler mixes, where the plugin sets it (R6.3): its water, and with a floor its
-    own and its highest."""
+    (R4.4). One the boiler mixes, where the plugin sets it (R6.3): its water, whether it feeds a
+    floor, and with a floor (``second_floor``) water of its own and its highest."""
     if not water_asked(options):
         return {}
     second = second_asked(options, circuit)
@@ -2597,9 +2606,12 @@ def circuit_water_error(
     if second_set_here(circuit, second):
         if water_choice(circuit) is None:
             return {WATER_CHOICE: "second_water_missing"}
-        if _has_floor(circuit) and water_choice(circuit) is WaterChoice.MAIN:
+        floor = second_floor(circuit)
+        if not floor and circuit.get(UNMIXED_UNDERFLOOR) not in FLOOR_ANSWERS:
+            return {UNMIXED_UNDERFLOOR: "second_floor_answer_missing"}
+        if floor and water_choice(circuit) is WaterChoice.MAIN:
             return {WATER_CHOICE: "floor_needs_own_water"}
-        if _has_floor(circuit) and circuit.get("max_flow") is None:
+        if floor and circuit.get("max_flow") is None:
             return {"max_flow": "max_flow_needed_for_second"}
     if mixer_answer(circuit) is None:
         return {}
@@ -2622,7 +2634,7 @@ def floor_water(circuit: Mapping[str, Any]) -> tuple[Any, ...] | None:
         circuit_kind(circuit) is CircuitControl.UNMIXED_SHARED
         and circuit.get(UNMIXED_UNDERFLOOR) == "yes"
     )
-    if not (said or _has_floor(circuit) or other_floor(circuit)):
+    if not (said or _has_floor(circuit) or other_floor(circuit) or second_floor(circuit)):
         return None
     own = (WaterChoice.CURVE, WaterChoice.FIXED)
     kind = circuit_kind(circuit)
@@ -2762,11 +2774,12 @@ def _feeds_unmixed_floor(circuit: Mapping[str, Any]) -> bool:
     user said so, or a room on it is marked underfloor — the more cautious reading, as
     ``Installation.unmixed_underfloor`` takes it. I28.1: a mixing valve the plugin runs with a
     room on it marked underfloor too — the plugin sets that floor's water up to its maximum —, and
-    so a circuit the boiler mixes (W32). And one run by other automation said to have no mixer,
-    with such a room or such loops as the user said (``floor_without_mixer``)."""
-    if circuit.get("control") in (CircuitControl.MIXING_VALVE, CircuitControl.THROUGH_BOILER):
+    so a circuit the boiler mixes (W32), by such a room or as the user said (``second_floor``).
+    And one run by other automation said to have no mixer, with such a room or such loops as the
+    user said (``floor_without_mixer``)."""
+    if circuit.get("control") == CircuitControl.MIXING_VALVE:
         return bool(_listed(circuit.get(EMITTER_LISTS[0])))
-    if floor_without_mixer(circuit):
+    if second_floor(circuit) or floor_without_mixer(circuit):
         return True
     if circuit.get("control") != CircuitControl.UNMIXED_SHARED:
         return False
