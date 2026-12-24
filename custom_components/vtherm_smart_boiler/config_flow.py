@@ -2374,6 +2374,30 @@ def mixer_kind(circuit: Mapping[str, Any]) -> tuple[CircuitControl, bool | None]
     return circuit_kind(circuit), mixer_answer(circuit)
 
 
+# W32: each answer about a circuit's floor and water, with the question it goes with.
+ANSWERS_OF_KIND: Mapping[str, str] = {
+    UNMIXED_UNDERFLOOR: UNMIXED_UNDERFLOOR,
+    HAS_MIXER: HAS_MIXER,
+    WATER_CHOICE: WATER_CHOICE,
+    WATER_SLOPE: WATER_CHOICE,
+    WATER_SHIFT: WATER_CHOICE,
+    WATER_TEMPERATURE: WATER_TEMPERATURE,
+}
+
+
+def without_other_kinds_answers(
+    stored: Mapping[str, Any], circuit: Mapping[str, Any], shown: Collection[str]
+) -> dict[str, Any]:
+    """W32: ``stored`` without the answers about its floor and its water given for another kind of
+    circuit, or for a mixer it no longer has, that the form of ``circuit`` — the questions
+    ``shown`` — asks no more: kept, one would block control with no question left to take it
+    back, or come back unseen with the kind. Of the same kind, a hidden answer stays (I8, A3)."""
+    if mixer_kind(stored) == mixer_kind(circuit):
+        return dict(stored)
+    gone = {key for key, question in ANSWERS_OF_KIND.items() if question not in shown}
+    return {key: value for key, value in stored.items() if key not in gone}
+
+
 def own_slope_default(circuit: Mapping[str, Any], fed: Collection[str]) -> float:
     """W32: the slope a circuit's own curve starts from: its rooms' (``mixing_slope_default``,
     over every room it feeds, ``fed``); for a straight one said to feed underfloor loops, none of
@@ -5287,7 +5311,8 @@ class _Steps:
             shown = fields_for(after) | {CIRCUIT_NAME, *([OUTSIDE_BOILER] if outside else [])}
             shown |= emptied.keys()  # W32: hidden now, but emptied by the user: not as stored
             circuit_id = current.get("id") or _new_circuit_id(circuits)
-            circuit = circuit_from_input(user_input, str(circuit_id), current, shown)
+            kept = without_other_kinds_answers(current, after, shown)  # W32
+            circuit = circuit_from_input(user_input, str(circuit_id), kept, shown)
             circuit |= zones
             fed = circuit_rooms(circuit, circuit, {}, found_rooms, every_room=every_room)
             circuit = without_stale_floor(circuit, fed, every_room=every_room)  # W32

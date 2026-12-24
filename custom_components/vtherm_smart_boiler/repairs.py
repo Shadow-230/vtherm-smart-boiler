@@ -619,20 +619,26 @@ def with_water_answers(
 ) -> dict[str, Any]:
     """W32: the circuit ``stored`` with the repair's answers as its form would store them: only
     what was asked, a curve of its own with the slope it starts from, a highest water entered
-    with its too-hot alarm, one emptied without; an excess left from another kind of mixer goes."""
+    with its too-hot alarm, one emptied without; an excess left from another kind of mixer goes,
+    as does an answer the form asks no more with this mixer (``without_other_kinds_answers``)."""
     from .config import WATER_EXCESS
     from .config_flow import (
         MAX_FLOW_ALARM,
         MAX_FLOW_ALARM_MIN,
         circuit_alarm_error,
+        circuit_fields,
         mixer_kind,
         with_own_slopes,
+        without_other_kinds_answers,
     )
     from .core.alarms import CIRCUIT_ALARM_MIN, CIRCUIT_ALARM_RISE_K
 
     asked = water_questions(options, stored, answers, fed)
     given = {key: answers[key] for key in asked if answers.get(key) not in (None, "")}
-    circuit = {key: value for key, value in stored.items() if key not in asked} | given
+    answered = {**stored, **given}
+    shown = asked | circuit_fields(options, answered, fed=fed)
+    kept = without_other_kinds_answers(stored, answered, shown)
+    circuit = {key: value for key, value in kept.items() if key not in asked} | given
     if mixer_kind(circuit) != mixer_kind(stored):
         circuit.pop(WATER_EXCESS, None)
     if "max_flow" in given:
