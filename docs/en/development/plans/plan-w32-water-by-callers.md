@@ -361,7 +361,9 @@ the valve; the user sets it freely.
 
 - **Name:** "Excess of the boiler's water" (Polish: "Zapas temperatury wody z kotła").
 - **Its text, one sentence:** "How much warmer the boiler's water should be than the water after the mixer:
-  usually 5 °C for a motor-driven mixer, 10 °C for a fixed thermostatic valve."
+  usually 5 to 10 °C for a motor-driven mixer, 10 to 15 °C for a fixed thermostatic valve."
+  (The owner, 2026-12-24, after the plan's critic: the makers' factory values are 0, 5, 5, 8, 10, 10, 10
+  and 20 K for a motor-driven mixer, 10 to 15 K for a fixed valve; part 13, rows 22, 24, 37.)
 - **Range** 0 to 20 K; **at first** 5 K, whatever the valve.
 - **Its price:** who has a fixed valve and leaves 5 may have too cool a floor on the coldest days. So the text
   names that valve.
