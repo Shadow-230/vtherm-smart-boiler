@@ -1639,7 +1639,7 @@ def _choose_water(
         return _Chosen()
     decided = _choose(state, inputs, config, main_water, inputs.mixing_closed)
     claiming = {need.group_id: need.boiler for need in decided.needs if need.claims}
-    source = _with_other_circuits(decided, inputs, config, asks)
+    source = _with_other_circuits(decided, inputs, config, asks, main_water)
     exact = max((v for k, v in _exact_needs(inputs, config).items() if k in claiming), default=None)
     others = any(o.circuit_id in asks.asking for o in config.other_automation if not o.grouped)
     if claiming:
@@ -1660,11 +1660,17 @@ def _choose_water(
 
 
 def _with_other_circuits(
-    decided: WaterDecision, inputs: ControlInputs, config: ControlConfig, asks: CircuitsAsking
+    decided: WaterDecision,
+    inputs: ControlInputs,
+    config: ControlConfig,
+    asks: CircuitsAsking,
+    main_water: float,
 ) -> WaterSource:
     """R8: whose water it is with the circuits run by other automation that ask and are no group of
     ``core.water`` (I8; the user has not answered what their water is): one is named where its
-    need is the highest, or where nothing else claims the water. Only told: their need holds the
+    need is the highest, or where nothing else claims the water. Then the main curve applies too
+    (``_choose_water``): where no need of theirs is above ``main_water``, or none is known, the
+    water is the main curve's and its group is named with them. Only told: their need holds the
     water as before (``CircuitsAsking.floor``)."""
     source = decided.source
     needs: dict[OtherAutomation, float] = {}
@@ -1681,7 +1687,10 @@ def _with_other_circuits(
     groups = tuple(circuit_group(other.circuit_id) for other in first)
     wanting = _wanting(inputs, config)
     rooms = {z for other in first for z in wanting if other.every_room or z in other.zones}
-    if not nobody and highest <= decided.value + _EPSILON:  # the same need: both are named
+    if nobody:
+        if highest <= main_water + _EPSILON:
+            groups = (MAIN_GROUP, *groups)
+    elif highest <= decided.value + _EPSILON:  # the same need: both are named
         groups = (*source.groups, *groups)
         if source.basis is WaterBasis.CALLING:
             rooms |= set(source.rooms)
