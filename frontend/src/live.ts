@@ -4,6 +4,7 @@
 // read (plan-i12-vtherm-api.md, decision 6): the rooms calling are the plugin's own count, with a link to
 // VT's own page for the rooms themselves.
 import { boilerNow, heatStateOf, type BoilerNow, type Stands } from "./boiler-now";
+import { boilerSetpoint, boilerSetpointText } from "./boiler-setpoint";
 import { circuitName } from "./circuit-name";
 import { formatNumber, formatTemperature, numberOf } from "./format";
 import { isMixing, mixingFor, mixingNow, mixingValues } from "./mixing";
@@ -43,8 +44,9 @@ export interface StatusView {
    * words (`callReasonText`), where the burner is not lit or not seen; absent otherwise, and where
    * the plugin's texts are not loaded. Takes the burner's words' place as `held` does, after it. */
   stands?: string;
-  /** W32 (R8): whose water the boiler gives now, in words (`water-source.ts`); absent where
-   * Control state does not say, and for a past moment. */
+  /** W32 (R8): whose water the boiler gives now, in words (`water-source.ts`), then what the
+   * boiler's own setpoint shows — a check that runs, its own lowest water (`boiler-setpoint.ts`,
+   * Q2); absent where Control state says neither, and for a past moment. */
   water?: string;
   /** The control state's own code ("heating", "idle", …), or "monitoring" without control. */
   code: string;
@@ -210,13 +212,18 @@ function statusView(inputs: LiveInputs): StatusView {
   const control = plugin(inputs, "control_state");
   if (control && control.state !== "unavailable") {
     const source = inputs.past === true ? null : waterSource(control);
+    const boiler = inputs.past === true ? null : boilerSetpoint(control);
+    const water = [
+      source == null ? "" : waterSourceText(t, source, waterSourceNames(inputs.installation, t)),
+      boiler == null ? "" : boilerSetpointText(t, boiler, inputs.language),
+    ].filter(Boolean);
     return {
       title: controlStateText(control.state, inputs.stateText(control), t),
       detail: reasonsDetail(inputs, control, held, stands),
       heat,
       ...(held == null ? {} : { held }),
       ...(stands == null ? {} : { stands: stands.text }),
-      ...(source == null ? {} : { water: waterSourceText(t, source, waterSourceNames(inputs.installation, t)) }),
+      ...(water.length ? { water: water.join(" ") } : {}),
       code: control.state,
     };
   }

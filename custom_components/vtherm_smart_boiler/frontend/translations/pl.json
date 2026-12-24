@@ -231,6 +231,13 @@
     "unknown_rooms": "VT nie podaje danych dla: {rooms}.",
     "in_use": "{name} · teraz w użyciu"
   },
+  "boiler_setpoint": {
+    "title": "Co pokazuje temperatura wody kotła",
+    "raised": "Kocioł pokazuje cieplejszą wodę, niż ma ustawioną: sterowanie raz prosi o {value}, żeby zobaczyć, czy kocioł za tym idzie. To trwa kilka minut.",
+    "raised_plain": "Kocioł pokazuje cieplejszą wodę, niż ma ustawioną: sterowanie raz prosi o jeszcze cieplejszą, żeby zobaczyć, czy kocioł za tym idzie. To trwa kilka minut.",
+    "returning": "Kocioł przyjął cieplejszą wodę, o którą sterowanie raz poprosiło: sterowanie znów prosi o swoją temperaturę wody i patrzy, co kocioł trzyma.",
+    "lowest": "Kocioł nie schodzi poniżej własnej najniższej temperatury wody, {value}; sterowanie prosi o chłodniejszą wodę i działa dalej."
+  },
   "curve": {
     "title": "Krzywa grzewcza",
     "preview": "Podgląd zmian",
@@ -730,6 +737,10 @@
     "mixing_closed_too_hot": "Woda zmieszana była za gorąca.",
     "mixing_closed_sensor_lost": "Utracono czujnik wody zmieszanej.",
     "mixing_circuit_unknown": "Obieg mieszany",
+    "lowest_water_found": "Kocioł ma własną najniższą temperaturę wody",
+    "probe_not_followed": "Kocioł nie poszedł za cieplejszą wodą, o którą sterowanie raz poprosiło",
+    "boiler_shows": "kocioł pokazuje {value}",
+    "boiler_shows_asked": "kocioł pokazuje {value}, żądane {asked}",
     "cutoff_start": "Odcięcie zewnętrzne wstrzymuje centralne ogrzewanie",
     "cutoff_end": "Odcięcie zewnętrzne przestało wstrzymywać centralne ogrzewanie",
     "cutoff_end_below": "Na zewnątrz zrobiło się chłodniej.",

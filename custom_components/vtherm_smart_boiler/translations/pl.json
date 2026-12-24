@@ -1254,7 +1254,8 @@
       "options": {
         "read_back_is_gateway_echo": "Bramka pokazuje nastawę, którą wysyła do kotła, a nie to, czy kocioł ją przyjął.",
         "low_setpoint_leaves_ch_enabled": "Na ESP niska nastawa zostawia grzanie włączone: grzanie wyłącza jego przełącznik grzania.",
-        "setpoint_only_below_panel_setting": "Kocioł przyjmuje nastawę z EMS-ESP tylko poniżej temperatury zasilania ustawionej na jego własnym panelu. Ustaw ją na panelu co najmniej tak wysoko, jak najcieplejsza woda, o którą może prosić sterowanie."
+        "setpoint_only_below_panel_setting": "Kocioł przyjmuje nastawę z EMS-ESP tylko poniżej temperatury zasilania ustawionej na jego własnym panelu. Ustaw ją na panelu co najmniej tak wysoko, jak najcieplejsza woda, o którą może prosić sterowanie.",
+        "may_keep_setpoint_or_ignore_off": "Dokumentacja EMS-ESP podaje kocioł (Buderus GB172i z włączoną własną krzywą grzewczą), w którym ostatnia nastawa nie wygasa, a jeden z użytkowników zgłosił kocioł, który ignoruje „wyłącz”. Zanim włączysz sterowanie, sprawdź na swoim kotle, że nastawa 0 zatrzymuje grzanie i że nastawa znika w ciągu kilku minut, gdy nic jej nie powtarza."
       }
     },
     "mode_note": {
@@ -1941,6 +1942,19 @@
           },
           "water_unknown_rooms": {
             "name": "Pokoje bez danych z VT"
+          },
+          "setpoint_probe": {
+            "name": "Sprawdzanie temperatury wody kotła",
+            "state": {
+              "raised": "Prosi raz o cieplejszą wodę, żeby zobaczyć, czy kocioł za nią idzie",
+              "returning": "Kocioł poszedł za nią: znów temperatura wody wtyczki, żeby zobaczyć, co kocioł trzyma"
+            }
+          },
+          "setpoint_probe_value": {
+            "name": "Cieplejsza woda, o którą prosi sprawdzanie"
+          },
+          "boiler_lowest_water": {
+            "name": "Własna najniższa temperatura wody kotła"
           }
         }
       },
@@ -3606,6 +3620,10 @@
       "title": "Kocioł przełącza inny sterownik: sterowanie się wycofało",
       "description": "Coś innego przełączyło {target}, więc wtyczka oddała kocioł: grzeje teraz termostat, jego własne sterowanie albo tamten sterownik, jeśli są. Zatrzymaj tamten sterownik, potem wyłącz i włącz sterowanie."
     },
+    "control_latched_probe": {
+      "title": "Kocioł nie przyjmuje temperatury wody z wtyczki: sterowanie się wycofało",
+      "description": "{target} trzyma {value} i nie poszło za cieplejszą wartością, o którą wtyczka raz poprosiła, więc wtyczka oddała kocioł: grzeje teraz termostat, jego własne sterowanie albo inny sterownik, jeśli są. Przyczyny do sprawdzenia: inny sterownik, który pisze do kotła; własna krzywa grzewcza kotła; kocioł, który nie przyjmuje temperatury wody z zewnątrz, jak niektóre z wyłączoną własną krzywą. Potem wyłącz i włącz sterowanie."
+    },
     "control_latched_heating_off_ignored": {
       "title": "Sterowanie zatrzymane: kocioł nie przyjmuje „wyłącz grzanie”",
       "description": "Wtyczka oddała kocioł; tam, gdzie oddanie zatrzymuje grzanie, kocioł nie grzeje, dopóki sterowanie nie wróci. Sprawdź przełącznik grzania wybrany w ustawieniach i ustawienia samego kotła, potem wyłącz i włącz sterowanie."
@@ -3703,6 +3721,10 @@
     "setpoint_not_shown": {
       "title": "Kocioł nie pokazuje temperatury wody ustawionej przez wtyczkę",
       "description": "Kocioł pokazuje inną temperaturę wody niż wtyczka; sterowanie działa dalej i nie oddaje z tego powodu kotła. Sprawdź najwyższą temperaturę wody kotła (limit albo blokadę) i nastawę c.o. wybraną w „Ogrzewanie”."
+    },
+    "boiler_lowest_water": {
+      "title": "Kocioł ma własną najniższą temperaturę wody",
+      "description": "Kocioł nie schodzi poniżej {value}, choć wtyczka prosi o chłodniejszą wodę. Sterowanie działa dalej; przy łagodnej pogodzie kocioł może częściej stawać i ruszać. Podnieś ustawienie „Najniższa temperatura wody” do {value} albo, jeśli ustala ją własna krzywa grzewcza kotła, obniż tę krzywą na kotle."
     },
     "no_sign_boiler_heats": {
       "title": "Brak oznak, że kocioł grzeje",

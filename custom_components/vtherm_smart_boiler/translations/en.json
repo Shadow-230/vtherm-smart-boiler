@@ -1254,7 +1254,8 @@
       "options": {
         "read_back_is_gateway_echo": "The gateway reports the setpoint it sends to the boiler, not whether the boiler accepted it.",
         "low_setpoint_leaves_ch_enabled": "On the ESP, a low setpoint leaves heating enabled: heating is turned off by its heating switch.",
-        "setpoint_only_below_panel_setting": "The boiler takes a setpoint from EMS-ESP only below the flow temperature set on its own panel. Set the panel at least as high as the warmest water control may ask for."
+        "setpoint_only_below_panel_setting": "The boiler takes a setpoint from EMS-ESP only below the flow temperature set on its own panel. Set the panel at least as high as the warmest water control may ask for.",
+        "may_keep_setpoint_or_ignore_off": "EMS-ESP's documentation names a boiler (a Buderus GB172i with its own heating curve on) that does not let the last setpoint lapse, and a user reports one that ignores “off”. Before you switch control on, check on your own boiler that a setpoint of 0 stops heating, and that the setpoint goes away within a few minutes once nothing repeats it."
       }
     },
     "mode_note": {
@@ -1941,6 +1942,19 @@
           },
           "water_unknown_rooms": {
             "name": "Rooms without data from VT"
+          },
+          "setpoint_probe": {
+            "name": "Check of the boiler's water temperature",
+            "state": {
+              "raised": "Asking for warmer water once, to see whether the boiler follows",
+              "returning": "The boiler followed: back at the plugin's own water temperature, to see what it holds"
+            }
+          },
+          "setpoint_probe_value": {
+            "name": "Warmer water asked for in the check"
+          },
+          "boiler_lowest_water": {
+            "name": "The boiler's own lowest water"
           }
         }
       },
@@ -3606,6 +3620,10 @@
       "title": "Another controller switches the boiler: control stepped aside",
       "description": "Something else switched {target}, so the plugin handed the boiler back: a thermostat, its own control or that controller now heats, if any. Stop the other controller, then switch control off and on."
     },
+    "control_latched_probe": {
+      "title": "The boiler does not take the plugin's water temperature: control stepped aside",
+      "description": "{target} holds {value} and did not follow a warmer value the plugin asked for once, so the plugin handed the boiler back: a thermostat, its own control or another controller now heats, if any. The causes to check: another controller that writes to the boiler; the boiler's own heating curve; a boiler that takes no water temperature from outside, as some do with their own curve switched off. Then switch control off and on."
+    },
     "control_latched_heating_off_ignored": {
       "title": "Control stopped: the boiler does not take “heating off”",
       "description": "The plugin handed the boiler back; where a hand-back stops heating, the boiler does not heat until control resumes. Check the heating switch picked in the settings and the boiler's own settings, then switch control off and on."
@@ -3703,6 +3721,10 @@
     "setpoint_not_shown": {
       "title": "The boiler does not show the plugin's water temperature",
       "description": "The boiler shows another water temperature than the plugin's; control goes on and does not hand the boiler back for this. Check the boiler's highest water temperature (a limit or a lock) and the heating setpoint picked under “Heating”."
+    },
+    "boiler_lowest_water": {
+      "title": "The boiler has a lowest water temperature of its own",
+      "description": "The boiler does not go below {value}, though the plugin asks for cooler water. Control goes on; in mild weather the boiler may stop and start more often. Raise “Lowest water temperature” to {value}, or, where the boiler's own heating curve sets it, lower that curve on the boiler."
     },
     "no_sign_boiler_heats": {
       "title": "No sign the boiler heats",

@@ -52,9 +52,11 @@ from .core.journal import (
     hot_water_request_ended,
     hot_water_requested,
     interface_restarted,
+    lowest_water_found,
     off_hold_moved,
     on_at_stop,
     option_changes,
+    probe_not_followed,
     prune,
     settings_saved,
     start_cause,
@@ -337,6 +339,20 @@ class Journal:
         if self._state.stopped:
             return
         self._add([off_hold_moved(at, hold_s, previous_s, source)])
+
+    def lowest_water_found(self, at: float, lowest: float | None, asked: float | None) -> None:
+        """W32: a probe found the boiler's own lowest water, ``lowest``, above the ``asked`` one
+        (°C); nothing once the stop is journaled."""
+        if self._state.stopped:
+            return
+        self._add([lowest_water_found(at, lowest, asked)])
+
+    def probe_not_followed(self, at: float, shown: float | None, asked: float | None) -> None:
+        """W32: the boiler showed ``shown`` and did not follow the warmer ``asked`` (°C); nothing
+        once the stop is journaled."""
+        if self._state.stopped:
+            return
+        self._add([probe_not_followed(at, shown, asked)])
 
     async def async_stop(self, *, disabled: bool = False) -> None:
         """The entry unloads: the stop is journaled with its cause — Home Assistant stopping, the
