@@ -280,7 +280,7 @@ and makers alike (part 10, Q7.2).
 1. **The hold:** a group counts as heating for **15 minutes after its last call, or one VT cycle of its
    slowest room where that is longer** (the owner, 2026-12-24). It bridges the off part of each cycle of a
    relay room, in which the room does not call at all. Today, in 3 and 7, it is 30 minutes or two cycles,
-   whichever is longer. Which of the two is built is settled by the simulator:
+   whichever is longer. One cycle is built unless the simulator shows the water jumping:
    [Q3](#q3-how-long-the-hold-lasts). VT is not asked to hold anything and no valve is moved: the hold is
    the plugin's, and only about the water. Which rooms it serves: [Q4](#q4-which-rooms-the-hold-serves).
 2. **A rise starts at once, a fall after the hold.** Both by the user's setting "Setpoint ramp",
@@ -453,7 +453,7 @@ The guide also tells the user what the change means for the rooms' own control:
 
 ## Open questions
 
-🔒 Q2 to Q6 wait for the owner; Q1 is answered. Until an answer the recommended one is planned, none is built.
+🔒 Q2, Q4, Q5 and Q6 wait for the owner (Q2 put off by the owner to later); Q1 and Q3 are answered. Until an answer the recommended one is planned, none is built.
 
 ### Q1. A room of which nothing is known
 
@@ -499,12 +499,13 @@ Point 4. No published way was found to tell a boiler's own lowest water from ano
 
 ### Q3. How long the hold lasts
 
-Points 10 and 11. No source gives a length.
+✅ **Answered: a** (the owner, 2026-12-24), points 10 and 11: 15 minutes, or one VT cycle where longer. Only a trial in
+the simulator that shows the water jumping brings the question back. No source gives a length.
 
 - **a)** 15 minutes or one cycle (the owner's choice). **b)** 30 minutes or two cycles, as today.
 - A room that leaves out a whole cycle breaks a, not b. The controllers' other way, to count a room by its commanded power
   and not by its valve (MDT, Theben, Gira), does not help: VT reports 0 for a pulse left out.
-- **Recommended: a, unless the simulator shows the water jumping** with rooms that leave out cycles. A mixing valve the plugin
+- The simulator tries it with rooms that leave out cycles. A mixing valve the plugin
   runs closes with the end of the hold, so it stays at b until the simulator has compared the two for it as well.
 
 ### Q4. Which rooms the hold serves
