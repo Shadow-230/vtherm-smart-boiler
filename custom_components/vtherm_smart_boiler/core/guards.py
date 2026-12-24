@@ -93,7 +93,8 @@ an unknown read-back or another value — waits for it, nothing written or count
 goes out as ``WriteKind.PROBE``, its repeats too; ``written`` stays the plugin's request. A boiler
 that follows it and goes back is at its lowest water: that value is accepted
 (``ChangeClass.LOWEST_WATER``), the request goes on being repeated, and the value may rise by 2 °C
-in all within an hour — more gets a new probe, three a day. One that does not follow it is another
+in all within an hour — more gets a new probe, three a day; it falls once a lower value, or the
+request itself, has shown two steps running. One that does not follow it is another
 controller: the guard blocks. What is never accepted — above the highest water, heating not asked
 for, the probe's own value — is judged by the classes above.
 
@@ -430,6 +431,7 @@ class GuardState:
     warm_steps: int = 0
     warm_after_more: bool = False
     warm_waits: int = 0  # steps a reaction has waited for its second one (``_wait_for_warm``)
+    request_steps: int = 0  # steps running that show the request itself while heating is asked for
     lowest_at: float | None = None  # the accepted lowest water last seen
     # --- the session's memory: kept across hand-backs, reset at the session's end ---
     baseline: float | None = None  # the value from before the plugin
@@ -904,7 +906,8 @@ def _follow_warm(
 ) -> GuardState:
     """One other value the read-back holds, and for how many steps; what was asked for since the
     lowest water was last seen, or this session where none was; and a request shown below that
-    lowest water, which then stands that low — a rise from it is a move like any other."""
+    lowest water two steps running, which then stands that low — a rise from it is a move like any
+    other."""
     lowest = state.lowest_water
     if state.written is not None:
         most = state.asked_most
@@ -916,13 +919,19 @@ def _follow_warm(
         state = replace(state, warm=None, warm_steps=0, warm_after_more=False)
         if seen.kind is ReadKind.OURS:
             state = replace(state, warm_waits=0)
+        shows_request = (
+            read_back is not None
+            and not seen.quiet
+            and context.heating is True
+            and read_back > ZERO_K
+            and _near(read_back, state.written, config.tolerance)
+        )
+        state = replace(state, request_steps=state.request_steps + 1 if shows_request else 0)
         if (
             lowest is not None
             and read_back is not None
-            and not seen.quiet
-            and context.heating is True
-            and _near(read_back, state.written, config.tolerance)
-            and ZERO_K < read_back < lowest
+            and read_back < lowest
+            and state.request_steps >= STEADY_STEPS
         ):
             state = replace(
                 state,
@@ -931,6 +940,7 @@ def _follow_warm(
                 asked_most=None,
             )
         return state
+    state = replace(state, request_steps=0)
     if _near(read_back, state.warm, config.tolerance):
         return replace(state, warm_steps=state.warm_steps + 1)
     after_more = state.asked_most is not None and state.asked_most > read_back
@@ -1042,14 +1052,26 @@ def _lowest_step(
     context: GuardContext,
 ) -> GuardResult | None:
     """A step once a lowest water was accepted: a warmer read-back within its bounds is accepted,
-    the request going on; one that moved further gets a new probe, held two steps. ``None``:
-    judged as any other value."""
+    the request going on — a lower one takes its place once held two steps: a single low reading
+    would make the next right one a rise; one that moved further gets a new probe, held two steps.
+    ``None``: judged as any other value."""
     if read_back is None or not _warmer(state, desired, read_back, seen, config, context):
         return None
     exact = context.exact
     others = (ReadKind.FALL_BACK, ReadKind.OTHER, ReadKind.PREVIOUS)
     if seen.kind in others and may_move_to(state.lowest_seen, read_back, now):
-        state = _accept(state, read_back, now)
+        accepted = state.lowest_water
+        fell = accepted is not None and read_back < accepted - config.tolerance
+        if fell and state.warm_steps < STEADY_STEPS:
+            state = replace(
+                state,
+                last_kind=ReadKind.LOWEST_WATER,
+                foreign=None,
+                foreign_steps=0,
+                unshown_since=None,
+            )
+        else:
+            state = _accept(state, read_back, now)
         lowest = ChangeClass.LOWEST_WATER
         return _plan(state, desired, seen, now, config, (), lowest, exact=exact)
     # A value the boiler showed before a request of the plugin's, not taken yet, is no move.

@@ -5,7 +5,7 @@ No published way was found to tell the two apart, so this one is the plugin's ow
 than what the boiler shows is asked for once, for two minutes: a boiler at its own lowest water
 follows, another controller does not. Then the plugin asks for its own request again: a boiler
 that goes back to the earlier value and keeps it for two minutes has that value as its lowest
-water; one that shows the request has none.
+water; one that shows the request, two steps running, has none.
 
 Each of the two phases lasts five minutes at most from its first send, whatever fails meanwhile. A
 write of the warmer value that does not go through ends the probe at the next step, without a
@@ -35,7 +35,7 @@ PROBE_K = 2.0
 PROBE_LEAST_K = 1.0
 PROBE_WAIT_S = 120.0  # looked at from here on: the time a write has to show
 PROBE_LONGEST_S = 300.0  # no real reading until then: no verdict; the return's end likewise
-PROBE_STEPS = 2  # steps running that must show the value sent
+PROBE_STEPS = 2  # steps running that must show the value sent, or the request on the return
 PROBE_RETURN_S = 120.0  # the earlier value held this long, our request not showing: accepted
 # An accepted lowest water may rise by this much in all within this time (the owner, 2026-12-24):
 # otherwise another controller could raise the water step by step up to the limit unseen.
@@ -70,7 +70,7 @@ class Probe:
     # Not counted among the day's: the move it looks into was first seen after the plugin had
     # asked for warmer water than it, so the boiler's lowest water may have moved unseen.
     counted: bool = True
-    steps: int = 0  # steps running that show the value sent
+    steps: int = 0  # steps running that show the value sent; on the return, the request
     taken: bool = False  # the value sent has shown
     returned_at: float | None = None  # when the request went out again
     held_since: float | None = None  # the earlier value shown again, since
@@ -87,7 +87,8 @@ class Probe:
 
     def returning(self, now: float) -> Probe:
         """The plugin's own request goes out again."""
-        return replace(self, phase=ProbePhase.RETURNING, returned_at=now, held_since=None)
+        phase = ProbePhase.RETURNING
+        return replace(self, phase=phase, steps=0, returned_at=now, held_since=None)
 
     def late(self, now: float) -> bool:
         """Its phase has lasted ``PROBE_LONGEST_S`` since the first send, whatever failed since."""
@@ -146,17 +147,19 @@ def follow_return(
     tolerance: float,
 ) -> tuple[Probe, ProbeVerdict | None]:
     """A step while the plugin's own request is asked for again (``requests``: the values sent
-    since then). A reading within the tolerance of both is taken for the request — the cautious
-    reading."""
+    since then). The request must show two steps running; one reading of it only starts the
+    earlier value's two minutes afresh. A reading within the tolerance of both is taken for the
+    request — the cautious reading."""
     late = ProbeVerdict.NO_VERDICT if probe.late(now) else None
     if read_back is None or abs(read_back) <= _ZERO_K:
         return probe, late
     if any(_near(read_back, request, tolerance) for request in requests):
-        return probe, ProbeVerdict.REQUEST_SHOWN
+        probe = replace(probe, steps=probe.steps + 1, held_since=None)
+        return probe, ProbeVerdict.REQUEST_SHOWN if probe.steps >= PROBE_STEPS else late
     if not _near(read_back, probe.shown, tolerance):
-        return replace(probe, held_since=None), late
+        return replace(probe, steps=0, held_since=None), late
     held = now if probe.held_since is None else probe.held_since
-    probe = replace(probe, held_since=held)
+    probe = replace(probe, steps=0, held_since=held)
     return probe, ProbeVerdict.ACCEPTED if now - held >= PROBE_RETURN_S else late
 
 
