@@ -318,7 +318,7 @@ async def test_the_reason_changing_from_silence_to_a_no_is_told_as_it_is(rig: Ri
 # --- 3: the notice says only what is so ---
 
 
-@pytest.mark.parametrize("later", [45.0, 20.0])  # above the circuit's highest, and below it
+@pytest.mark.parametrize("later", [45.0, 30.0])  # above the circuit's highest, and below it
 @pytest.mark.parametrize("zero", [False, True], ids=["old_water", "zero"])
 async def test_left_with_its_pump_on_is_said_only_while_the_module_reports_both(
     rig: Rig, zero: bool, later: float
