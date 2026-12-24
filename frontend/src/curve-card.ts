@@ -22,7 +22,6 @@ import {
   chartFor,
   chartAcross,
   chartWith,
-  circuitBound,
   circuitDraftChanges,
   circuitDraftsOf,
   circuitSaves,
@@ -36,9 +35,13 @@ import {
   dragTo,
   fixedLine,
   fromBound,
+  lineBound,
+  lineGroup,
+  mainCurveGroups,
   mixingAsk,
   mixingLines,
   mixingWhere,
+  ownWaterLines,
   pageParameters,
   pastBoiler,
   pastDecisions,
@@ -74,7 +77,7 @@ import { parseHistory, type RecordedState } from "./timeline";
 import type { CurveSettings, HomeAssistant, Installation } from "./types";
 import { temperatureUnit } from "./units";
 import { userLocale } from "./time";
-import { MAIN_GROUP, circuitGroup, waterSource } from "./water-source";
+import { MAIN_GROUP, waterSource } from "./water-source";
 
 export const CURVE_TAG = "vtherm-smart-boiler-curve";
 
@@ -254,9 +257,12 @@ export class SmartBoilerCurve extends LitElement {
     }
   }
 
-  /** I28.5: the mixing circuits, as the curve card draws them. */
+  /** I28.5: the mixing circuits, as the curve card draws them, then (W32) every other circuit's
+   * or its floor rooms' water of its own, drawn and changed the same way. */
   private mixing(): MixingLine[] {
-    return this.installation ? mixingLines(this.installation, this.controlState()) : [];
+    if (!this.installation) return [];
+    const mixing = mixingLines(this.installation, this.controlState());
+    return [...mixing, ...ownWaterLines(this.installation, mixing.length)];
   }
 
   /** I28.5: each mixing circuit's own curve from the plugin — its points, the plugin's own
@@ -559,8 +565,8 @@ export class SmartBoilerCurve extends LitElement {
   }
 
   /** I28.9: a circuit's slope or shift as the page shows it, with its unit (I14.13). */
-  private circuitValueText(settings: CurveSettings, id: string, key: CircuitParameter, value: number): string {
-    const bound = circuitBound(settings, id, key);
+  private circuitValueText(settings: CurveSettings, line: MixingLine, key: CircuitParameter, value: number): string {
+    const bound = lineBound(settings, line, key);
     return `${formatNumber(toBound(value, bound), this.language, DIGITS[key])}${bound.unit ? ` ${bound.unit}` : ""}`;
   }
 
@@ -569,12 +575,12 @@ export class SmartBoilerCurve extends LitElement {
   private circuitControl(settings: CurveSettings, line: MixingLine, key: CircuitParameter) {
     const draft = this.circuitDrafts[line.id];
     if (!draft) return nothing;
-    const bound = circuitBound(settings, line.id, key);
+    const bound = lineBound(settings, line, key);
     const value = stepped(toBound(draft[key], bound), bound);
     const help = `help-${line.id}-${key}`;
     return html`<div class="param" data-circuit=${line.id}>
       <label class="field">
-        <span>${this.t(`curve.param.${key}`)} <b>${this.circuitValueText(settings, line.id, key, fromBound(value, bound))}</b></span>
+        <span>${this.t(`curve.param.${key}`)} <b>${this.circuitValueText(settings, line, key, fromBound(value, bound))}</b></span>
         <input
           type="range"
           min=${bound.min}
@@ -599,11 +605,12 @@ export class SmartBoilerCurve extends LitElement {
     const words = (key: string, values?: Record<string, string>) => this.t(key, values);
     return this.mixing().map((line) => {
       const points = fixedLine(chart, line.settings) ?? this.mixingPoints[line.id] ?? null;
+      const name = circuitTitle(line.name, line.control, words);
       return {
         line,
         points,
         at: mixingWhere(outdoor, line.target, points),
-        name: circuitTitle(line.name, line.control, words),
+        name: line.own === "floor" ? this.t("water_source.floor", { name }) : name,
       };
     });
   }
@@ -685,9 +692,12 @@ export class SmartBoilerCurve extends LitElement {
     // W32 (R8): the curve in use — whose water the boiler gives now. Where Control state does not
     // say, nothing is marked and the main curve is drawn as ever.
     const source = waterSource(this.controlState());
-    const inUse = (id: string) => source != null && source.groups.includes(id);
+    // The main curve is in use for another automation's circuit put on it too.
+    const onMain = mainCurveGroups(this.installation);
+    const inUse = (id: string) =>
+      source != null && (id === MAIN_GROUP ? onMain : [id]).some((one) => source.groups.includes(one));
     const marked = (id: string, text: string) => (inUse(id) ? this.t("water_source.in_use", { name: text }) : text);
-    const group = (m: { line: { id: string } }) => circuitGroup(m.line.id);
+    const group = (m: MixingDrawn) => lineGroup(m.line);
     const mainIdle = source != null && !inUse(MAIN_GROUP);
     const now = shownMark ? pct(shownMark.outdoor, shownMark.water) : null;
     const boilerNow = boilerMark ? pct(boilerMark.outdoor, boilerMark.water) : null;
@@ -940,8 +950,8 @@ export class SmartBoilerCurve extends LitElement {
                         ${this.t("curve.param_mixing", { name: m.name, param: this.t(`curve.param.${key}`) })}
                       </dt>
                       <dd>
-                        ${this.circuitValueText(settings, m.line.id, key, m.line.settings[key] ?? 0)}
-                        → ${this.circuitValueText(settings, m.line.id, key, own[key] ?? 0)}
+                        ${this.circuitValueText(settings, m.line, key, m.line.settings[key] ?? 0)}
+                        → ${this.circuitValueText(settings, m.line, key, own[key] ?? 0)}
                       </dd>`,
                   );
                 })}
