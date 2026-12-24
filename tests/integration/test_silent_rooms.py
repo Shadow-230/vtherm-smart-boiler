@@ -44,8 +44,8 @@ from .test_control import (  # the rig fixture comes with them
     options,
     rig,  # noqa: F401
     set_up,
-    started,
     start,
+    started,
     unit_of,
 )
 from .test_control_clock import set_back, steps
