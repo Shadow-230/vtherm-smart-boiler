@@ -114,7 +114,11 @@ describe("what a circuit was answered to take as its water (W32)", () => {
     expect(waterChoice(WITH_FLOOR, "floor")).toBe("own_curve");
     // A kind with no choice of water: whatever stands in the settings is stale.
     expect(waterChoice({ ...MIXING, water_choice: "own_curve" }, "water")).toBeNull();
-    expect(waterChoice(base("t", "T", "through_boiler", { water_choice: "fixed" }), "water")).toBeNull();
+    // Step 10: a circuit the boiler mixes is asked its water; its floor has no water apart.
+    const through = base("t", "T", "through_boiler", { water_choice: "fixed", floor_choice: "own_curve" });
+    expect(waterChoice(through, "water")).toBe("fixed");
+    expect(waterChoice(through, "floor")).toBeNull();
+    expect(waterChoice(base("t", "T", "through_boiler", {}), "water")).toBeNull(); // not answered
   });
 
   it("asks the floor only of a straight circuit, never of a fixed valve or another automation", () => {
@@ -254,6 +258,10 @@ describe("the lines of the circuits' own water (W32)", () => {
   it("puts another automation's circuit on the main curve beside the main curve's own group", () => {
     const onMain = { ...FAN, water_choice: "main_curve" as const };
     expect(mainCurveGroups(installation([RADIATORS, onMain]))).toEqual(["main", "fan"]);
+    // Step 10: and a circuit the boiler mixes itself, put on the main curve.
+    const through = base("t", "T", "through_boiler", { water_choice: "main_curve" });
+    expect(mainCurveGroups(installation([RADIATORS, through]))).toEqual(["main", circuitGroup("t")]);
+    expect(mainCurveGroups(installation([{ ...through, water_choice: "own_curve" }]))).toEqual(["main"]);
     expect(mainCurveGroups(installation([RADIATORS, FAN]))).toEqual(["main"]); // its own water: its own group
     expect(mainCurveGroups(installation([]))).toEqual(["main"]);
     // Not answered fully (no mixer told), or a kind that has its own line: not on the main curve.
