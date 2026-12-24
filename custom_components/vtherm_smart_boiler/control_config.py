@@ -2509,16 +2509,22 @@ def parse_control(
     # The user's answer of 2026-10-12: the circuits fed straight from the boiler cap its water —
     # each its highest water temperature, the default where empty, the default where there is
     # none; one behind a mixer or a fixed valve is guarded by it. W32 (R4.4): so does one of other
-    # automation the user said has no mixer. A fixed valve sets no lower bound: the boiler follows
-    # its curve, the valve standing open while the water is at or below its setting (the user's
-    # decision of 2026-10-14, replacing S-42's setting plus 5 K) — unless the user gave it water of
-    # its own, which has the excess before the valve (W32).
+    # automation the user said has no mixer — without a floor only by a value entered, never by the
+    # default, which would cap the whole house unasked. A fixed valve sets no lower bound: the
+    # boiler follows its curve, the valve standing open while the water is at or below its setting
+    # (the user's decision of 2026-10-14, replacing S-42's setting plus 5 K) — unless the user gave
+    # it water of its own, which has the excess before the valve (W32).
     default_max = float(CONTROL_DEFAULTS["hard_max"])
     circuit_max = min(
         (
             c.max_flow if c.max_flow is not None else default_max
             for c in installation.circuits
             if c.unmixed
+            and (
+                c.control is CircuitControl.UNMIXED_SHARED
+                or c.max_flow is not None
+                or installation.unmixed_underfloor(c) is not False
+            )
         ),
         default=default_max,
     )

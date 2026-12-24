@@ -353,9 +353,10 @@ def water_questions(
     """W32: what the repair asks of a circuit, as answered so far: whether it has a mixer (one run
     by other automation), its water and a fixed one's temperature, as its form asks them; whether
     it feeds underfloor loops, of a straight one where the settings do not say it yet, of one run
-    by other automation without a mixer where no room of it is marked; and, where needed, the
-    highest water of a floor that gets the boiler's water as it is — also one stored above what
-    makers allow a floor, to be confirmed. ``fed``: the rooms it feeds."""
+    by other automation without a mixer where no room of it is marked; and the highest water,
+    of the latter always, as it caps the boiler's, else of a floor that gets the boiler's water as
+    it is, where missing — also one stored above what makers allow a floor, to be confirmed.
+    ``fed``: the rooms it feeds."""
     from .config import HAS_MIXER, UNMIXED_UNDERFLOOR, WATER_CHOICE, WATER_TEMPERATURE
     from .config_flow import (
         _feeds_unmixed_floor,
@@ -372,9 +373,13 @@ def water_questions(
     straight = circuit_kind(stored) is CircuitControl.UNMIXED_SHARED
     if straight and not _has_floor(stored) and stored.get(UNMIXED_UNDERFLOOR) not in ("yes", "no"):
         asked.add(UNMIXED_UNDERFLOOR)
-    if mixer_answer(given) is False and not _has_floor(stored):
-        # Also where an answer stands: one from another kind of circuit was never shown here.
-        asked.add(UNMIXED_UNDERFLOOR)
+    if mixer_answer(given) is False:
+        # Also where a value stands: it caps the boiler's water for the whole house from now on,
+        # and until now only told when its alarm rises.
+        asked.add("max_flow")
+        if not _has_floor(stored):
+            # So too for an answer: one from another kind of circuit was never shown here.
+            asked.add(UNMIXED_UNDERFLOOR)
     entered = {**given, "max_flow": stored.get("max_flow")}
     if _feeds_unmixed_floor(entered) and (
         entered["max_flow"] is None or hot_floor_to_confirm(entered)
@@ -611,7 +616,7 @@ def with_water_answers(
 ) -> dict[str, Any]:
     """W32: the circuit ``stored`` with the repair's answers as its form would store them: only
     what was asked, a curve of its own with the slope it starts from, a highest water entered
-    with its too-hot alarm; an excess left from another kind of mixer goes."""
+    with its too-hot alarm, one emptied without; an excess left from another kind of mixer goes."""
     from .config import WATER_EXCESS
     from .config_flow import (
         MAX_FLOW_ALARM,
@@ -631,6 +636,9 @@ def with_water_answers(
         if circuit.get(MAX_FLOW_ALARM) is None or circuit_alarm_error(circuit):
             circuit[MAX_FLOW_ALARM] = given["max_flow"] + CIRCUIT_ALARM_RISE_K
         circuit.setdefault(MAX_FLOW_ALARM_MIN, CIRCUIT_ALARM_MIN)
+    elif "max_flow" in asked:  # emptied: no maximum, no alarm above it
+        circuit.pop(MAX_FLOW_ALARM, None)
+        circuit.pop(MAX_FLOW_ALARM_MIN, None)
     return with_own_slopes(circuit, fed)
 
 

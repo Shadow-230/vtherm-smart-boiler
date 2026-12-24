@@ -284,7 +284,7 @@
           "name": "Shown in the menu: an area, a room's name or any name. Empty: the circuit's number.",
           "control": "Where its water is mixed, if at all. A floor loop with an RTL (return) valve has no mixing valve: choose straight from the boiler. Several circuits may be straight; control does not handle one the boiler mixes itself.",
           "unmixed_underfloor": "Does it feed floor loops with no mixer of their own? Until you answer, control stays off: too hot water can damage a floor. “Yes” needs the floor's highest water temperature; under other automation water of its own too.",
-          "has_mixer": "A mixer cools the boiler's water for this circuit; a pump alone does not. A wrong “Yes” can send too hot water into a floor. Until you answer, all works as before.",
+          "has_mixer": "A mixer cools the boiler's water for this circuit; a pump does not. A wrong “Yes” can overheat a floor. With “No” its “Highest water temperature” caps the boiler's water for the whole house. Unanswered: all works as before.",
           "water_choice": "The main curve, a curve of its own (set on the Smart Boiler page) or a fixed temperature. The warmest water any heating circuit needs wins. Too cool: rooms stay cold. With two straight circuits, control waits for an answer.",
           "water_temperature": "The water this circuit gets while it heats, whatever the weather. Too high: rooms too warm and more gas; too low: rooms stay cold. Behind a hydraulic separator it may arrive cooler.",
           "floor_choice": "Counts while only the floor rooms heat; with radiators on, the floor gets their water. Take the main curve where the loops have a return limiter, a mixer set by hand, or run on the radiators' return: else the floor may stay cold.",
@@ -295,7 +295,7 @@
           "underfloor": "The rooms here with underfloor heating; the others are radiators unless convectors. Floors react slowly, so with a floor anywhere in the house every curve follows a 12-hour outdoor mean.",
           "convectors": "The rooms here with convectors (fan coils); the others are radiators unless underfloor.",
           "outside_boiler": "VT thermostats its central boiler leaves out on purpose, e.g. a radiator kept open as a bypass: they get this circuit's water but never ask for heat, and are not named as forgotten.",
-          "max_flow": "{max_flow_default} if empty; too low: rooms stay cold. A floor: at most {screed_max}, {asphalt_max} in mastic asphalt; past a heat exchanger add its difference, with a limiter. After a hand-back the boiler's own maximum is the only one.",
+          "max_flow": "With no mixer it caps the boiler's water for the whole house; too low: rooms stay cold. Floor: {screed_max}, {asphalt_max} in mastic asphalt, more past a heat exchanger, with a limiter. Handed back, the boiler's own maximum is the only one.",
           "fixed_temperature": "The thermostatic mixing valve's setting; required for this type. It tells the rooms what water they get: the lower of the boiler's and this.",
           "request_entity": "An entity that is on while this circuit's own controller wants heat; the boiler then heats for it as for a room. If it cannot be read, it asks for nothing.",
           "needed_temperature": "Only for a circuit that always needs water hotter than the curve, e.g. a fan heater or a tank: while it asks, the water stays at least this. For a floor leave it empty and say above whether the circuit has a mixer.",
@@ -831,7 +831,7 @@
           "name": "Shown in the menu: an area, a room's name or any name. Empty: the circuit's number.",
           "control": "Where its water is mixed, if at all. A floor loop with an RTL (return) valve has no mixing valve: choose straight from the boiler. Several circuits may be straight; control does not handle one the boiler mixes itself.",
           "unmixed_underfloor": "Does it feed floor loops with no mixer of their own? Until you answer, control stays off: too hot water can damage a floor. “Yes” needs the floor's highest water temperature; under other automation water of its own too.",
-          "has_mixer": "A mixer cools the boiler's water for this circuit; a pump alone does not. A wrong “Yes” can send too hot water into a floor. Until you answer, all works as before.",
+          "has_mixer": "A mixer cools the boiler's water for this circuit; a pump does not. A wrong “Yes” can overheat a floor. With “No” its “Highest water temperature” caps the boiler's water for the whole house. Unanswered: all works as before.",
           "water_choice": "The main curve, a curve of its own (set on the Smart Boiler page) or a fixed temperature. The warmest water any heating circuit needs wins. Too cool: rooms stay cold. With two straight circuits, control waits for an answer.",
           "water_temperature": "The water this circuit gets while it heats, whatever the weather. Too high: rooms too warm and more gas; too low: rooms stay cold. Behind a hydraulic separator it may arrive cooler.",
           "floor_choice": "Counts while only the floor rooms heat; with radiators on, the floor gets their water. Take the main curve where the loops have a return limiter, a mixer set by hand, or run on the radiators' return: else the floor may stay cold.",
@@ -842,7 +842,7 @@
           "underfloor": "The rooms here with underfloor heating; the others are radiators unless convectors. Floors react slowly, so with a floor anywhere in the house every curve follows a 12-hour outdoor mean.",
           "convectors": "The rooms here with convectors (fan coils); the others are radiators unless underfloor.",
           "outside_boiler": "VT thermostats its central boiler leaves out on purpose, e.g. a radiator kept open as a bypass: they get this circuit's water but never ask for heat, and are not named as forgotten.",
-          "max_flow": "{max_flow_default} if empty; too low: rooms stay cold. A floor: at most {screed_max}, {asphalt_max} in mastic asphalt; past a heat exchanger add its difference, with a limiter. After a hand-back the boiler's own maximum is the only one.",
+          "max_flow": "With no mixer it caps the boiler's water for the whole house; too low: rooms stay cold. Floor: {screed_max}, {asphalt_max} in mastic asphalt, more past a heat exchanger, with a limiter. Handed back, the boiler's own maximum is the only one.",
           "fixed_temperature": "The thermostatic mixing valve's setting; required for this type. It tells the rooms what water they get: the lower of the boiler's and this.",
           "request_entity": "An entity that is on while this circuit's own controller wants heat; the boiler then heats for it as for a room. If it cannot be read, it asks for nothing.",
           "needed_temperature": "Only for a circuit that always needs water hotter than the curve, e.g. a fan heater or a tank: while it asks, the water stays at least this. For a floor leave it empty and say above whether the circuit has a mixer.",
@@ -3778,11 +3778,11 @@
               "max_flow": "Highest water temperature"
             },
             "data_description": {
-              "has_mixer": "A mixer cools the boiler's water for this circuit; a pump alone does not. A wrong “Yes” can send too hot water into a floor.",
+              "has_mixer": "A mixer cools the boiler's water for this circuit; a pump alone does not. A wrong “Yes” can send too hot water into a floor. With “No” this circuit's highest water temperature caps the boiler's water for the whole house.",
               "unmixed_underfloor": "Does it feed floor loops, also in rooms VT does not know? Without a mixer the boiler's water reaches them as it is, and too hot water can damage a floor. “Yes” needs the floor's highest water temperature and water of its own.",
               "water_choice": "The main curve, a curve of its own (then set on the Smart Boiler page) or one fixed temperature. A floor needs one of the last two. Too cool: its rooms stay cold.",
               "water_temperature": "The water this circuit gets while it asks, whatever the weather; the temperature needed so far is filled in where it fits. Too high: more gas; too low: rooms stay cold.",
-              "max_flow": "The floor's limit from its installer or manual: at most {screed_max}, {asphalt_max} in mastic asphalt. It caps the boiler's water for the whole house; too low: rooms stay cold. After a hand-back the boiler's own maximum is the only one."
+              "max_flow": "Caps the boiler's water for the whole house, whoever heats; too low: rooms stay cold. A value entered earlier served this circuit's alarm alone, so check it. A floor needs it, from its installer or manual: at most {screed_max}, {asphalt_max} in mastic asphalt. Without a floor, empty caps nothing. After a hand-back the boiler's own maximum is the only one."
             }
           }
         },
