@@ -467,7 +467,17 @@ plugin controls the boiler, not the rooms. No exception for a group of which man
   against leaving many rooms out at once (Casillas 2026; parts 02, 11). The repair is what tells the user.
 - **Our proposal for the repair:** one for all silent rooms, naming them; raised after 10 minutes, the wait the plugin
   already has before it reports that no room is known, so a reload of VT raises none; gone by itself once they answer. It says:
-  if this was on purpose, take the room out of its circuit or mark it "Outside the boiler on purpose".
+  if this was on purpose, untick "Used by central boiler" for the thermostat in VT, then mark it "Outside the boiler on
+  purpose" in its circuit (the field offers only thermostats VT does not count).
+- **How the plugin tells them apart**, by what it has today (`vtherm_link.py`: `rooms`, `not_counted`; `outside_boiler`):
+
+| The thermostat | What it is | New repair |
+|---|---|---|
+| marked "Outside the boiler on purpose" | no room: gets the water, never asks | no |
+| VT does not count it, not marked | no room; today's repair asks "Left out of the central boiler on purpose?" | no, today's stays |
+| removed from Home Assistant | goes from the rooms by itself | no |
+| VT counts it, but gives nothing of it | a room that is silent | **yes** |
+
 - **Not touched:** the memory of 10 minutes the plugin has for the boiler's own call (`GRACE_S`), as the boiler's start does
   not change. The hold (Q3, Q4) belongs to the water, not to a room: a silent room is treated as one that has stopped calling.
 
