@@ -347,6 +347,18 @@ def _select(key: str, options: list[str]) -> selector.SelectSelector:
     )
 
 
+class FiniteNumberSelector(selector.NumberSelector):
+    """Home Assistant's number box, which takes "nan" as a number neither below its lowest nor
+    above its highest: refused here, as a value out of the bounds is — stored, one in a circuit
+    makes the options unreadable and stops the plugin."""
+
+    def __call__(self, data: Any) -> float:
+        value = super().__call__(data)
+        if not math.isfinite(value):
+            raise vol.Invalid(f"Value {value} is not a finite number")
+        return value
+
+
 def _number(
     low: float, high: float, step: float, unit: str | None = None
 ) -> selector.NumberSelector:
@@ -355,7 +367,7 @@ def _number(
     )
     if unit is not None:
         config["unit_of_measurement"] = unit
-    return selector.NumberSelector(config)
+    return FiniteNumberSelector(config)
 
 
 # --- I14.13: the forms in Home Assistant's unit ---------------------------------------------
@@ -406,7 +418,7 @@ def in_system_unit(schema: vol.Schema, system: str) -> tuple[vol.Schema, dict[st
             continue
         config["unit_of_measurement"] = shown_unit(unit, system)
         if system != FAHRENHEIT:
-            fields[marker] = selector.NumberSelector(config)  # type: ignore[arg-type]
+            fields[marker] = FiniteNumberSelector(config)  # type: ignore[arg-type]
             continue
         step = shown_step(config["step"], unit, system)
         bounds = shown_bounds(config["min"], config["max"], unit, system, step)
@@ -422,7 +434,7 @@ def in_system_unit(schema: vol.Schema, system: str) -> tuple[vol.Schema, dict[st
                 marker.default = _constant(value)
             else:
                 marker.description = {**(marker.description or {}), "suggested_value": value}
-        fields[marker] = selector.NumberSelector(config)  # type: ignore[arg-type]
+        fields[marker] = FiniteNumberSelector(config)  # type: ignore[arg-type]
         shown[str(marker)] = ShownField(unit, own, stored if value is not None else None, value)
     return vol.Schema(fields), shown
 
