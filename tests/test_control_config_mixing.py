@@ -111,10 +111,18 @@ def test_a_mixing_circuit_is_read_with_its_own_curve_and_rooms() -> None:
     assert config_blockers(control, HOUSE) == []
 
 
-def test_it_does_not_block_control_where_a_second_straight_circuit_still_does() -> None:
+def test_a_mixing_valve_does_not_block_control_but_a_second_unanswered_straight_circuit_does() -> (
+    None
+):
+    """W32 (steps 7 to 9): a second straight circuit is refused for want of its answer
+    (``circuits_water_not_answered``), no longer as ``one_direct_circuit_only``; the boiler's own
+    mixing still gives that reason."""
     assert "one_direct_circuit_only" not in config_blockers(parsed(), HOUSE)
+    assert "circuits_water_not_answered" not in config_blockers(parsed(), HOUSE)
     two = replace(HOUSE, circuits=(RADIATORS, Circuit("other", unmixed_underfloor=False), FLOOR))
-    assert "one_direct_circuit_only" in config_blockers(parsed(installation=two), two)
+    found = config_blockers(parsed(installation=two), two)
+    assert "circuits_water_not_answered" in found
+    assert "one_direct_circuit_only" not in found
     boiler_mixed = replace(
         HOUSE, circuits=(RADIATORS, FLOOR, Circuit("ch2", CircuitControl.THROUGH_BOILER))
     )
