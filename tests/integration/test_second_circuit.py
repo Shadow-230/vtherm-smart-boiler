@@ -42,6 +42,7 @@ from .second_circuit_support import (
     controlling,
     devices,
     floor_circuit,
+    held,
     house,
     lost,
     room,
@@ -446,22 +447,6 @@ async def test_a_failing_hand_back_is_owed_and_made_again(rig: Rig, connection: 
 
 
 # --- a restart in the middle ---
-
-
-def held(connection: str, **changes: Any) -> dict[str, Any]:
-    """What a run that crashed left of circuit 2: held at the floor's water."""
-    return {
-        "circuit": "floor",
-        "device": connection,
-        "setpoint": WATER2,
-        "switch": SWITCH2,
-        "read_back": None,
-        "lowest": LOWEST,
-        "maximum": FLOOR_MAX,
-        "release": 50.0 if connection == ESPHOME else None,
-        "target": FLOOR_WATER,
-        "heats": True,
-    } | changes
 
 
 CRASHED: dict[str, Any] = {"value": FLOOR_WATER, "on": True}
@@ -965,6 +950,14 @@ async def test_the_boiler_s_word_lost_later_changes_nothing(rig: Rig, says: str 
         (ESPHOME, {"second_switch": CH}, "second_circuit_entities"),
         (ESPHOME, {"second_present": ACTIVE}, "second_circuit_entities"),
         (ESPHOME, {"max_flow": None}, "second_circuit_without_max_flow"),
+        # No room of it marked underfloor: not said, or said to feed a floor all the same.
+        (ESPHOME, {"underfloor": None}, "second_circuit_floor_not_answered"),
+        (EMS_ESP, {"underfloor": None}, "second_circuit_floor_not_answered"),
+        (
+            EMS_ESP,
+            {"underfloor": None, "unmixed_underfloor": "yes", "max_flow": None},
+            "second_circuit_without_max_flow",
+        ),
     ],
 )
 async def test_what_refuses_control_names_the_circuit_and_nothing_is_written(

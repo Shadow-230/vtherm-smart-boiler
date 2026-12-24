@@ -114,9 +114,10 @@ TWO = "second_circuit_two"
 ENTITIES = "second_circuit_entities"
 WITHOUT_MAX = "second_circuit_without_max_flow"
 NOT_PRESENT = "second_circuit_not_present"
+FLOOR_NOT_SAID = "second_circuit_floor_not_answered"
 INCOMPLETE = "circuit_water_incomplete"
 SECOND_BLOCKERS = {
-    GATEWAY, NOT_SETTABLE, NOT_ANSWERED, CONTROL_UNIT, TWO, ENTITIES, WITHOUT_MAX,
+    GATEWAY, NOT_SETTABLE, NOT_ANSWERED, CONTROL_UNIT, TWO, ENTITIES, WITHOUT_MAX, FLOOR_NOT_SAID,
 }  # fmt: skip
 
 
@@ -197,13 +198,61 @@ def test_on_ems_esp_what_esphome_alone_reads_is_never_read() -> None:
 
 
 def test_without_a_floor_it_needs_no_highest_water_and_may_take_the_main_curve() -> None:
+    """Said so: no room of it is marked underfloor, and "no" to the question of a floor."""
     radiators = {"underfloor": None, "max_flow": None, "water_choice": "main_curve"}
     for connection in ("esphome", "ems_esp"):
-        options = complete(connection, **radiators)
+        options = complete(connection, unmixed_underfloor="no", **radiators)
         assert blockers(options) == []
         second = second_of(options)
         assert second is not None
         assert second.maximum is None
+
+
+# --- a floor VT does not mark ---
+
+
+@BOTH
+@pytest.mark.parametrize("answer", [None, "", "maybe", "No", False, True, 0, ["no"], math.nan])
+def test_not_said_whether_it_feeds_a_floor_is_refused_and_names_the_circuit(
+    connection: str, answer: Any
+) -> None:
+    """The reason of its own, with or without rooms and a highest water: loops may have no room in
+    VT, and a wrong guess would send them a radiator's water."""
+    for rooms in (["climate.bath"], []):
+        options = complete(connection, underfloor=None, zones=rooms, unmixed_underfloor=answer)
+        assert blockers(options) == [FLOOR_NOT_SAID]
+        assert EntryConfig.from_options(options).blocker_circuits(FLOOR_NOT_SAID) == "Ground floor"
+
+
+@BOTH
+def test_a_floor_said_with_no_room_marked_needs_what_a_marked_one_needs(connection: str) -> None:
+    said = {"underfloor": None, "unmixed_underfloor": "yes"}
+    options = complete(connection, **said)
+    assert blockers(options) == []
+    second = second_of(options)
+    assert second is not None
+    assert second.maximum == 40.0
+    assert blockers(complete(connection, **said, max_flow=None)) == [WITHOUT_MAX]
+    assert INCOMPLETE in blockers(complete(connection, **said, water_choice="main_curve"))
+
+
+@BOTH
+@pytest.mark.parametrize("answer", ["no", None, "maybe"])
+def test_a_room_marked_underfloor_is_a_floor_whatever_the_answer(
+    connection: str, answer: Any
+) -> None:
+    """The two contradicting each other: the cautious one counts."""
+    assert blockers(complete(connection, unmixed_underfloor=answer)) == []
+    without = complete(connection, unmixed_underfloor=answer, max_flow=None)
+    assert blockers(without) == [WITHOUT_MAX]
+    main = complete(connection, unmixed_underfloor=answer, water_choice="main_curve")
+    assert INCOMPLETE in blockers(main)
+
+
+def test_on_ems_esp_a_circuit_of_the_control_unit_is_not_asked_of_a_floor() -> None:
+    for answer, blocker in (("yes", CONTROL_UNIT), (None, NOT_ANSWERED)):
+        options = complete("ems_esp", underfloor=None, boiler_controls_circuit=answer)
+        assert blockers(options) == [blocker]
 
 
 def test_over_esphome_its_water_is_a_value_of_its_own_and_on_ems_esp_the_boiler_s_to_ask_for() -> (

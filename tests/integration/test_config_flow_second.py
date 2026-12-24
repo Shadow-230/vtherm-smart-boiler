@@ -316,6 +316,101 @@ async def test_a_floor_without_its_highest_water_is_refused(
     )
 
 
+# --- a floor VT does not mark ("Fix 10", point 8) ---
+
+FLOOR = "unmixed_underfloor"
+
+
+def test_whether_it_feeds_a_floor_is_asked_where_the_circuit_can_be_set(
+    entities: dict[str, str],
+) -> None:
+    """Never answered for the user; on EMS-ESP once no control unit of the boiler runs it."""
+    form = peek(entities, house(entities, ESPHOME, floor=False), 2)
+    assert FLOOR in shown(form)
+    assert default(form, FLOOR) is None
+    options = house(entities, EMS_ESP, floor=False)
+    assert FLOOR not in shown(peek(entities, options, 2))
+    assert FLOOR not in shown(peek(entities, options, 2, {"boiler_controls_circuit": "yes"}))
+    form = peek(entities, options, 2, {"boiler_controls_circuit": "no"})
+    assert FLOOR in shown(form)
+    assert default(form, FLOOR) is None
+
+
+@BOTH
+async def test_a_floor_not_said_is_asked_for_on_its_own_field(
+    hass: HomeAssistant, entities: dict[str, str], connection: str
+) -> None:
+    await refused(hass, entities, connection, FLOOR, "second_floor_answer_missing", floor=False)
+
+
+@BOTH
+async def test_said_to_feed_no_floor_it_may_have_the_main_curve_and_no_highest_water(
+    hass: HomeAssistant, entities: dict[str, str], connection: str
+) -> None:
+    entry_id, result = await answered(
+        hass,
+        entities,
+        connection,
+        floor=False,
+        leave=("max_flow", "water_temperature"),
+        water_choice="main_curve",
+        **{FLOOR: "no"},
+    )
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    stored = circuit_of(hass, entry_id, 2)
+    assert (stored[FLOOR], stored["water_choice"]) == ("no", "main_curve")
+    entry = hass.config_entries.async_get_entry(entry_id)
+    assert entry is not None
+    assert flow.options_blockers(entry.options) == []
+
+
+@BOTH
+async def test_said_to_feed_a_floor_with_no_room_marked_needs_its_highest_water(
+    hass: HomeAssistant, entities: dict[str, str], connection: str
+) -> None:
+    await refused(
+        hass,
+        entities,
+        connection,
+        "max_flow",
+        "max_flow_needed_for_second",
+        floor=False,
+        leave=("max_flow",),
+        **{FLOOR: "yes"},
+    )
+
+
+@BOTH
+async def test_said_to_feed_a_floor_with_no_room_marked_never_gets_the_main_curve(
+    hass: HomeAssistant, entities: dict[str, str], connection: str
+) -> None:
+    """The radiators' water, sent past the form or left from an earlier "no"."""
+    try:
+        entry_id, result = await answered(
+            hass,
+            entities,
+            connection,
+            floor=False,
+            leave=("water_temperature",),
+            water_choice="main_curve",
+            **{FLOOR: "yes"},
+        )
+    except InvalidData:
+        return
+    assert result["type"] is FlowResultType.FORM
+    assert "water_choice" in result["errors"]
+    assert "water_choice" not in circuit_of(hass, entry_id, 2)
+
+
+@BOTH
+@pytest.mark.parametrize("wrong", ["maybe", "", True, 1, None, ["no"]])
+async def test_an_answer_of_the_floor_that_is_neither_yes_nor_no_is_refused(
+    hass: HomeAssistant, entities: dict[str, str], connection: str, wrong: Any
+) -> None:
+    with pytest.raises(InvalidData):
+        await answered(hass, entities, connection, floor=False, **{FLOOR: wrong})
+
+
 # --- wrong and mixed-up answers ---
 
 

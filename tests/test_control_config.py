@@ -431,6 +431,10 @@ def test_every_blocker_is_listed() -> None:
     two_mixed = replace(mixed_by_boiler, circuits=(*mixed_by_boiler.circuits, unit))
     control = parse_control(ENTITY, two_mixed, None, connection=Connection.EMS_ESP)
     found |= set(config_blockers(control, two_mixed))
+    # Its "fix 10": one with no room marked underfloor, not said whether it feeds a floor.
+    not_said = replace(mixed_by_boiler, zones=(Zone("climate.b", "b"),))
+    control = parse_control(ENTITY, not_said, None, connection=Connection.ESPHOME)
+    found |= set(config_blockers(control, not_said))
     # T4: no checked device file gives the connection (each test starts with the shipped ones).
     use_device_files({})
     control = parse_control(OTGW, RADIATORS, None, connection=Connection.OPENTHERM_GW)

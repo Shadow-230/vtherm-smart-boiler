@@ -1225,6 +1225,7 @@ BLOCKED_NAMING_CIRCUITS = {
     "blocked_second_circuit_control_unit",
     "blocked_second_circuit_two",
     "blocked_second_circuit_entities",
+    "blocked_second_circuit_floor_not_answered",
     "blocked_second_circuit_without_max_flow",
     "blocked_second_circuit_not_present",
 }
