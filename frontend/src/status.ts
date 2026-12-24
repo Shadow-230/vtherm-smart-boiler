@@ -134,6 +134,8 @@ export const REASON_UNITS: Record<string, "days" | "count" | "per_hour" | "share
   load_below_min_room_control: "share",
   load_below_min_warm_water: "share",
   load_below_min_cold_water: "share",
+  load_below_min_warm_water_main_curve: "share",
+  load_below_min_cold_water_main_curve: "share",
   load_below_min_cause_unknown: "share",
   load_sometimes_below_min_power: "share",
   load_rarely_below_min_power: "share",

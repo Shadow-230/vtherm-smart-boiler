@@ -49,7 +49,8 @@ from .report import ChangeReport, PeriodSummary, explain_change
 from .series import Series, duration_where, time_weighted_mean
 from .signal_check import OutdoorCheck, OutdoorStatus, check_outdoor
 from .signals import Signal
-from .starts import Start, classify_starts
+from .starts import Cause, Start, classify_starts
+from .water_source import ONE_WATER, HouseWaters
 
 HOUR = 3600.0
 DAY = 86400.0
@@ -93,6 +94,7 @@ def analyse(
     previous: Mapping[AlarmKind, Alarm] | None = None,
     fit_since: Mapping[ParameterKey, float] | None = None,
     down: Sequence[tuple[float, float]] = (),
+    waters: HouseWaters = ONE_WATER,
 ) -> Analysis:
     """``days``: the complete local days of the history; ``kept``: the day summaries kept from
     earlier. The diagnosis covers the kept days, the history's days not kept yet and today. Only
@@ -106,7 +108,9 @@ def analyse(
     only (P-90). A sensor the outdoor check finds stuck is left out of every summary and
     per-degree-day figure of the analysis, the weather alone in its place (PB-20). I20.2: the
     burner's breaks of the history kept by cause and outdoor band go with the diagnosis — their
-    rests as ``options.rest_s`` makes them, ``down`` the plugin's downtimes (the restarts)."""
+    rests as ``options.rest_s`` makes them, ``down`` the plugin's downtimes (the restarts).
+    ``waters`` (W32): whose water the house has. The starts kept by day do not say whose water it
+    was, so with more than one the diagnosis never blames the curve for them."""
     check = _outdoor(history, now)
     outdoor = _analysis_outdoor(history, check)
     full = summarize(history, parameters, now - HISTORY_DAYS * DAY, now, options, outdoor=outdoor)
@@ -145,22 +149,30 @@ def analyse(
         load.crossover,
         outdoor=outdoor,
         down=down,
+        waters=waters,
     )
+    diagnosis = diagnosis_over_days(
+        [*kept, *new_days, *waiting],
+        options.diagnosis,
+        options.diagnosis_window_days,
+        today,
+        load=load,
+        burner_signal=history.is_mapped(Signal.FLAME),
+        condensing_return=options.condensing_return,
+        breaks=breaks,
+    )
+    reasons = diagnosis.reasons
+    if waters.several:
+        reasons = tuple(
+            replace(r, cause=Cause.WATER_OTHER) if r.cause is Cause.WATER else r for r in reasons
+        )
     return Analysis(
         at=now,
         day=day,
         week=week,
         diagnosis=replace(
-            diagnosis_over_days(
-                [*kept, *new_days, *waiting],
-                options.diagnosis,
-                options.diagnosis_window_days,
-                today,
-                load=load,
-                burner_signal=history.is_mapped(Signal.FLAME),
-                condensing_return=options.condensing_return,
-                breaks=breaks,
-            ),
+            diagnosis,
+            reasons=reasons,
             sizing=Sizing.from_parameters(parameters, options.diagnosis.large_min_power),
             burn_split_guessed=burn_split_guessed(history, options),
         ),

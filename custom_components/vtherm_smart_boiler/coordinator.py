@@ -2519,7 +2519,15 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
             return None
         load = self._boiler_load(snapshot)
         short = self.config.monitor.monitor.short_burn_s
-        return look_at_starts(analysed.starts, now, window, load.minimum_above_load, short)
+        return look_at_starts(
+            analysed.starts,
+            now,
+            window,
+            load.minimum_above_load,
+            short,
+            self.history.water,
+            self.waters,
+        )
 
     def _follow_starts(self, before: Alarm | None, snapshot: BoilerSnapshot, now: float) -> None:
         """I16.4: as frequent starts come on or change their level, the evidence and the likely
@@ -2561,6 +2569,7 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
             names={zone: self.link.zone_name(zone) for zone in sorted(zones)},
             link_s=options.start_link_s,
             short_s=options.short_burn_s,
+            cause=look.cause,
         )
 
     def _follow_windows(self, zones: Mapping[str, ZoneState], now: float) -> set[str]:
@@ -3899,6 +3908,7 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
                 since,
                 # I20.2: the plugin's downtimes, the breaks' restarts.
                 tuple(self.down),
+                self.waters,
             )
             if self._stopped:
                 return  # a reload came meanwhile: the new installation analyses for itself
