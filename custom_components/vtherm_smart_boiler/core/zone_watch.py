@@ -22,6 +22,11 @@ thermostat — "off", before its first refresh neither ``is_ready`` nor the rest
   period covers restarts.
 - **Every zone unknown:** since when no configured zone is known, for the repair issue that
   follows after ``NO_ZONE_ISSUE_S`` (every mode, the monitor only included).
+- **Silent rooms** (W32, Q1): since when each room of which VT gives nothing has been so, while
+  another room is known — the repair that names them after ``NO_ZONE_ISSUE_S``, for information
+  only. Not counted during the recognition period, nor while Home Assistant starts, so a reload
+  of VT raises none; a room VT does not count, marked outside the boiler, or removed is no room
+  here and never listed.
 - **VT's decision unknown** (PB-03, I12): since when the zones are known but VT's central
   boiler's helper is neither on nor off — the same end state, and a repair issue after
   ``NO_ZONE_ISSUE_S``. The controller follows it after the demand.
@@ -55,6 +60,8 @@ class ZoneWatch:
     # I23: the recognition period running now is the one after the control unit's start — not
     # one VT's reload began.
     at_start: bool = False
+    # W32, Q1: each room that is not known, since when — only outside the recognition period.
+    silent_since: Mapping[str, float] = field(default_factory=dict)
 
 
 def in_recognition(watch: ZoneWatch) -> bool:
@@ -70,6 +77,20 @@ def graced(watch: ZoneWatch) -> dict[str, ZoneState]:
 def no_zone_issue_due(watch: ZoneWatch, now: float) -> bool:
     """Every configured zone has been unknown for ``NO_ZONE_ISSUE_S``: the repair issue."""
     return issue_due(watch.unknown_since, now)
+
+
+def silent_rooms(watch: ZoneWatch, now: float) -> tuple[str, ...]:
+    """The rooms that have given nothing for ``NO_ZONE_ISSUE_S`` while another room is known,
+    sorted (W32, Q1). With every room unknown the repair of "no zone known" tells alone."""
+    if watch.unknown_since is not None:
+        return ()
+    return tuple(
+        sorted(
+            zone_id
+            for zone_id, since in watch.silent_since.items()
+            if now - since >= NO_ZONE_ISSUE_S
+        )
+    )
 
 
 def vt_unknown_issue_due(watch: ZoneWatch, now: float) -> bool:
@@ -157,6 +178,17 @@ def follow_zones(
     unknown_since = (
         None if starting else every_zone_unknown_since(watch.unknown_since, zones, now, max_age)
     )
+    # Silent rooms: counted only once the recognition period is over and Home Assistant runs, so
+    # a start or VT's reload waits its own course (Q1). A clock set back starts the wait anew.
+    silent_since = (
+        {}
+        if starting or since is not None
+        else {
+            zone.zone_id: _not_after(watch.silent_since.get(zone.zone_id, now), now)
+            for zone in zones
+            if zone.zone_id not in answering
+        }
+    )
     return ZoneWatch(
         begun=True,
         recognition_since=since,
@@ -167,6 +199,7 @@ def follow_zones(
         unknown_since=unknown_since,
         unjudged_since=watch.unjudged_since,  # the controller follows it after the demand
         at_start=at_start and since is not None,
+        silent_since=silent_since,
     )
 
 

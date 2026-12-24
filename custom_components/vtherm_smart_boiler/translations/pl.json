@@ -3638,6 +3638,10 @@
       "title": "Versatile Thermostat nie odpowiada",
       "description": "Żaden pokój nie odpowiada ({zones}), więc monitor nie może ich ocenić; grzanie zostaje bez zmian. Sprawdź, czy Versatile Thermostat jest załadowany, jego termostaty włączone i czy to te z ustawień wtyczki."
     },
+    "rooms_silent": {
+      "title": "Versatile Thermostat nic nie podaje o niektórych pokojach",
+      "description": "Od dziesięciu minut Versatile Thermostat nic nie podaje o: {rooms}. Dopóki milczą, wtyczka traktuje je jak pokoje, które nie proszą o ciepło, więc woda może być ustawiana tylko pod pozostałe pokoje; tam, gdzie grzeje samo podłogowe, może być chłodniejsza, niż potrzebują grzejniki. To powiadomienie niczego nie zmienia w kotle. Sprawdź, czy te termostaty są załadowane i włączone; gdy odpowiedzą, powiadomienie zniknie samo. Jeśli to celowe, odznacz „Używany przez kocioł centralny” przy tym termostacie w Versatile Thermostat, a potem oznacz go „Celowo poza kotłem” w jego obiegu (pole podaje tylko termostaty, których Versatile Thermostat nie liczy)."
+    },
     "thermostat_kind_missing": {
       "title": "Podaj, co jest podłączone do zacisków termostatu bramki",
       "description": "Sterowanie czeka na tę odpowiedź; bez termostatu na bramce kocioł w tym czasie nie grzeje. Odpowiedz w ustawieniach wtyczki, w „Interfejs kotła”."

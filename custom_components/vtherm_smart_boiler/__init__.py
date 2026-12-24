@@ -1510,6 +1510,7 @@ async def async_remove_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
         "control_state_not_saved",  # the control store cannot be written (PB-16)
         "control_latched",  # the entry's one latch issue (V7)
         "no_zone_known",  # every zone unknown (decision 3, X3)
+        "rooms_silent",  # rooms VT gives nothing of, another known (W32, Q1)
         KIND_ISSUE,  # the thermostat-terminals question not answered (X6)
         "boiler_technology_missing",  # stored as "not condensing" before the question (2026-11-30)
         "wall_thermostat_fallback",  # the wall thermostat on a gateway set low (X6)
