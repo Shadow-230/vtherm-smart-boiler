@@ -27,7 +27,9 @@ The order of work (the owner, 2026-12-24):
 9. ✅ A critic of the whole plan once more, with the fix for a setpoint read as 0 in it (the owner's word, 2026-12-24): 12 findings,
    checked in the code and, for the guard, by running `core/guards.py` alone; 11 worked in. The twelfth, to release the fix for the zeros
    before W32, stays as the owner chose: in W32.
-10. 🔒 The owner's approval, then the code, by [the steps](#steps). The simulator and the larger pieces of code are built in
+10. ✅ What stays refused listed, the OpenTherm gateway's and EMS-ESP's reasons checked in the makers' documents, and three changes for EMS-ESP
+    (the lowest water that moves, the message's causes, the warning), on the owner's word (2026-12-24).
+11. 🔒 The owner's approval, then the code, by [the steps](#steps). The simulator and the larger pieces of code are built in
     threads of their own, one after another (the owner, 2026-12-24).
 
 How the rules are chosen:
@@ -80,6 +82,21 @@ form is answered.
 started does not change; W32 only decides the temperature of the water. No sign added here may start the
 boiler, also not for a circuit of another controller, whose rooms start it today.
 
+### What stays refused
+
+The owner asked for the whole list (2026-12-24). Each refusal names its reason to the user.
+
+| Refused | Why | What lifts it |
+|---|---|---|
+| Two or more circuits fed straight from the boiler (2, 12, 13), the form not answered | the plugin does not know each circuit's water | the answer in the form |
+| A floor fed straight from the boiler without its highest water | it could get water that is too warm | the temperature entered |
+| "Mixed through the boiler" (6) on ESPHome, the form not answered | circuit 2's entities and water are not known | the form; the boiler must also say that it has a second circuit, and the value must be readable and lapse or be given back |
+| The same on the OpenTherm gateway | firmware 6.8 sends about 8 °C in place of our value | a released repaired firmware; for some gateways `AA=8` typed by the user as well |
+| The same on EMS-ESP, any mixer module | how long a module holds a value is not known, and its control unit writes over ours | a trial on a real module without a control unit, for each type |
+| The same through the boiler's own module or an entity the user picks | W32 builds it for ESPHome only | a later item, on the owner's word |
+| The same on DIYLess | no way to set circuit 2 was found | a change by its maker |
+| A second circuit whose temperature cannot be set from outside (14) | there is nothing to control it with | nothing on the plugin's side |
+
 ### Set against today
 
 | Element | Today | With this plan |
@@ -87,7 +104,7 @@ boiler, also not for a circuit of another controller, whose rooms start it today
 | The highest need among those who call wins | works beside a mixing valve the plugin runs (layouts 3, 7) | every layout with a water temperature |
 | A curve of its own | the main curve; one more for each circuit behind a valve the plugin runs | any circuit, and the floor rooms on a shared one |
 | Two circuits fed straight from the boiler (2) | control refused | works |
-| A second circuit the boiler mixes (6) | control refused | works where the boiler and the gateway allow it; last step |
+| A second circuit the boiler mixes (6) | control refused | works on ESPHome where the boiler allows it; last step |
 | A circuit of another controller (5) | can only raise the water | alone, it gets its own water, also cooler than the main curve |
 | A floor behind a fixed thermostatic valve (4) | the main curve always | its own curve, with the excess of [Q5](#q5-the-excess-before-a-fixed-valve), while only it calls |
 | A radiator whose head says "idle" with its valve open | does not call | counts for the choice of water only, never for the boiler's start |
@@ -333,10 +350,17 @@ This is no fault.
    - Switching on: first the setpoint, then the enable bit. Giving back: the lowest water, the enable
      bit on, then the release — the order the plugin has for circuit 1. On the OpenTherm gateway the
      setpoint alone switches circuit 2 on, so there this order cannot be kept.
-   - **By connection** (the owner, 2026-12-24): ESPHome first. The OpenTherm gateway, through `opentherm_gw`
-     and through its MQTT firmware alike, is refused with the reason until a repaired gateway firmware is
-     released: the released 6.8 sends about 8 °C in place of circuit 2's value; the author corrected it on
-     2026-12-11 ([ticket b341e8215b](https://otgw.tclcode.com/support/tktview/b341e8215b), commit 1ead7222da). EMS-ESP only once it is known how long a mixer module holds a value. DIYLess: not possible.
+   - **By connection** (the owner, 2026-12-24): ESPHome only. Every other connection is refused, with its reason:
+     - *The OpenTherm gateway*, through `opentherm_gw` and through its MQTT firmware alike, until a repaired gateway firmware is released.
+       The released 6.8 puts the message's number, 8, in place of the whole degrees of circuit 2's value at every write: 35 °C goes out as 8 °C.
+       It is a fault, not the gateway's protection, which drops a value not repeated within a minute and is alike for both circuits; circuit 1 is right. The author
+       corrected it on 2026-12-11 ([ticket b341e8215b](https://otgw.tclcode.com/support/tktview/b341e8215b),
+       [commit 1ead722](https://github.com/hvxl/otgw/commit/1ead722)), so far in a test build only.
+       **With the repaired firmware too**, a gateway without a thermostat, or with one that does not send circuit 2's temperature, sends it only once the user
+       has typed `AA=8` into it (and `AA=3`, where nothing asks the boiler whether it has a second circuit). The form and the guide say so; the plugin does not write it.
+     - *EMS-ESP*, for every mixer module and brand, for two reasons: no maker's document says after what time a module lets a value go, and the control unit, which the makers require, writes
+       over ours. Lifted for one type of module at a time, once it is seen on a real one without a control unit that it takes the value, when it lets it go and what its mixer does then.
+     - *DIYLess:* no way to set circuit 2 was found. *The boiler's own module and an entity the user picks:* not built in W32.
    - **Circuit 2's highest water** is required where it feeds a floor, and caps its setpoint.
    - **The boiler refuses:** where circuit 2 does not show as active within the time the plugin gives circuit 1's
      commands, its control is given back and the user told; circuit 1 goes on.
@@ -358,6 +382,12 @@ This is no fault.
      minute would never be seen, as the plugin overwrites it within 30 seconds, and the boiler could go on and off without end. The number is ours, no source.
    - **The value from before the plugin:** a 0 becomes it only when read before the plugin's first send, or after 2 minutes of it.
    - **As today:** a 0 that lasts 2 minutes; any other value, at once; the information "commands lost"; heating on/off, where 0 means "off".
+
+5. **Boilers on EMS-ESP that may not obey "off" or let go** (the owner, 2026-12-24): EMS-ESP's documents say that a Buderus GB172i with its own
+   heating curve on does not let the last setpoint lapse, and a user reports a boiler that ignores "off". There a setpoint of 0 might not stop heating, and a hand-back might not happen by itself. W32 adds **a warning, in the guide and
+   in the form for EMS-ESP**: check on your own boiler, before control is switched on, that a setpoint of 0 stops heating and that the value goes away within a few minutes once it is
+   no longer repeated. A protection in control itself is a separate item, after a confirmed case.
+   Sources: [Special Functions](https://emsesp.org/Special-Functions/), [issue 951](https://github.com/emsesp/EMS-ESP32/issues/951).
 
 *Source:* the OpenTherm specification 2.2; for a boiler that adds the excess itself: Siemens RVA63,
 De Dietrich AD290, Remeha c-Mix ([part 14](../reviews/2026-12-24-heating-water/14-opentherm.md), Q11.4).
@@ -520,25 +550,31 @@ water from another controller, so the probe is our own idea.
    looks at the **setpoint the boiler reports**, not at the water's real temperature, which wanders by more than that by itself.
 4. **It follows** when the reported setpoint is within 0.5 °C of the value sent (after rounding to the entity's step), two steps in a row. Readings of 0 and missing ones are skipped; the next real value
    decides, up to 5 minutes from the probe's start. After that a 0 is judged by R6.4, and with nothing read the probe ends with no verdict: a lost read-back never gives control back by itself (`scope.md` §7).
-5. **Then the plugin asks for its own request again.** The boiler shows the earlier value once more: that is its lowest water. Control goes on, and the user is told to raise
-   the field to it. While heating, the plugin asks for nothing below it until the session ends; "off" is never limited by it, also where "off" is a setpoint of 0 (EMS-ESP). The day's one
+5. **Then the plugin asks for its own request again.** The boiler shows the earlier value once more: that is its lowest water. Control goes on, and the user is told of it: raise
+   the field to it, or lower the boiler's own curve where that sets it. **The plugin goes on asking for its own value and accepts the warmer read-back** (the owner, 2026-12-24): that lowest water may be the
+   boiler's own heating curve, which falls again as it gets warmer outside, and asking for no less would hold the water up. "Off" stays as it is. The day's one
    repeated write is given back. If the boiler shows the request instead, it has no such lowest water: the earlier value was a change from outside, judged as today.
-6. **It does not follow**, another real value is read: another controller holds the boiler; control is given back, as today. One verdict in a session: any
-   later value that is not the plugin's is judged as today.
+   - **It may move:** a warmer read-back within 2 °C of the last one accepted is accepted, and becomes the last one. **A larger move gets a new probe**, not a hand-back at once (the owner, 2026-12-24).
+     At most three probes in 24 hours; after them such a move is judged as today, so that two controllers do not fight without end. The number is ours, no source.
+   - **Never accepted:** a read-back above the highest water allowed, the floor's included: judged as today.
+6. **It does not follow**, another real value is read: another controller holds the boiler; control is given back, as today. After this verdict any
+   later value that is not the plugin's is judged as today, for the session. **The message names every cause it may have** (the owner, 2026-12-24): another controller; the boiler's own heating curve; a boiler that does not
+   take a setpoint from outside, as a GB172i with its curve switched off.
 7. **It ends early, with no verdict,** when heating is called off ("off" goes out in the same step), hot water begins, control is given back, a blocker rises, the settings are saved or Home Assistant restarts, or the
    request itself reaches the read-back. The plugin's own value goes out again, and a probe may be made later. The stored last command is always the request, never the probe's
    value. A verdict and the lowest water found last for the session, also through a hand-back within it; after a restart the probe may be made again.
 8. **No probe** where the read-back + 2 °C would pass the highest water allowed, the floor's included: judged as today. During hot water and 2 minutes after it the plugin waits.
-9. **By connection:** EMS-ESP, the boiler's own module and another entity the user picks, with a read-back of its own. Not over ESPHome and the OpenTherm gateway, whose read-back repeats our own
+9. **By connection:** EMS-ESP, where the entity written to is itself the boiler's report; the boiler's own module and another entity the user picks, with a read-back of its own. Not over ESPHome and the OpenTherm gateway, whose read-back repeats our own
    request, whoever else writes: a probe there could mislead, so the reaction stays as today and what helps is the field.
 
-- **Where it helps:** only where the read-back is the boiler's own setpoint, as EMS-ESP may show; that it does is not verified. For an entity the user picks the plugin cannot know it; the return to
+- **Where it helps:** only where the read-back is the boiler's own setpoint. On EMS-ESP it is: `selflowtemp` is read from what the boiler broadcasts
+  (its [source](https://github.com/emsesp/EMS-ESP32/blob/v3.9.1/src/devices/boiler.cpp), 3.9.1), and one GB172i, asked for 31 under its own curve of 33, went on showing 33 ([discussion 3447](https://github.com/emsesp/EMS-ESP32/discussions/3447)). For an entity the user picks the plugin cannot know it; the return to
   the request (point 5) is what tells a repeated value from a lowest water there.
 - **Why 2 °C:** more than the plugin's tolerance for a read-back (0.5 °C), with room for a boiler that rounds its setpoint. **Why 2 minutes:** the time the
   plugin already gives a write to show (`CONFIRM_TIMEOUT_S`). Readings of one boiler bear both out; they are one boiler's, and a
   reported setpoint confirms that it was received, not that the water is so warm.
 - **What stays in doubt:** a second controller that happens to be silent during the probe and writes its value again just after it could be taken for the boiler's lowest
-  water. Its next different value is judged as today, and the water never passes the highest allowed.
+  water. Its next value more than 2 °C away gets a new probe, three in 24 hours at most, and the water never passes the highest allowed.
 - **The danger it guards against:** an Intergas setting answers a request under 30 °C with the boiler's highest water, up to
   90 °C (part 09, row 20; from the factory it gives 30 °C). That is above the limit, so no probe is made and control is given back.
 - **Not chosen:** control goes on where one value stays the same across requests 1 °C apart, without a probe (a second controller
@@ -750,7 +786,7 @@ with pyotgw 2.2.3.
 | OTGW firmware, MQTT | `ctrlsetpt`, `chenable` | `ctrlsetpt2`, `chenable2` **[V, 1.7.5]** | `TsetCH2`, `ch2_present`, `TflowCH2`, the status bits **[V]** |
 | ESPHome `opentherm` | `t_set`, the switch `ch_enable` | `t_set_ch2`, the switch `ch2_active`; sent only with the hub's own option `ch2_active` on and a setpoint above 0 **[V, `hub.cpp`]** | `ch2_present`, `ch2_active` (sensor), `t_flow_ch2` **[V]** |
 | DIYLess, own firmware | one setpoint | none found **[A: closed]** | — |
-| EMS-ESP | `selflowtemp`, lapses in about a minute; 0 means "heating off" **[V]** | a mixer module's set flow temperature, writable for MM10, IPM and MMPLUS **[V, 3.8.6]**; how long it holds **[A]** | the same entity |
+| EMS-ESP | `selflowtemp`, lapses in about a minute; 0 means "heating off" **[V]** | a mixer module's set flow temperature, writable for MM10, IPM and MMPLUS **[V, 3.8.6]**; how long it holds: no maker says; its control unit writes over it (EMS-ESP's developer, [discussion 958](https://github.com/emsesp/EMS-ESP32/discussions/958)) | the same entity |
 | A writable entity the user picks | by the user's answers | a second entity, by the user's answers | what the user picks |
 | The relay | no water temperature exists | — | — |
 
@@ -790,7 +826,7 @@ Added after the critics:
 - **The probe of Q2:** in each of its three places, and with the day's repeated write already spent; followed and confirmed by the return; followed, but the request is shown on the return; not followed;
   the read-back 0 during it, at its end, and for longer than 5 minutes; unknown at its end and to the end of the 5 minutes: no hand-back; hot water in the middle; heating called off in the
   middle: "off" in that step, also where it is a setpoint of 0; "off" after a lowest water was found; read-back + 2 °C exactly at the highest water and above it; a boiler that rounds to whole degrees;
-  a value that lapses in a minute; ESPHome and the gateway: no probe; a hand-back, a settings save and a restart in the middle: the probe's value is neither left nor stored.
+  a value that lapses in a minute; ESPHome and the gateway: no probe; a lowest water that moves by just under and just over 2 °C, slowly over a day, above the highest water, and a fourth larger move in 24 hours; a hand-back, a settings save and a restart in the middle: the probe's value is neither left nor stored.
 - **A setpoint of 0** (R6.4): for one step, 20 seconds, just under and just over 2 minutes; twice and four times in an hour, twice in a day; every minute without end; sent again, with heating on/off, on a device that holds its value; during a rewrite that waits; during
   hot water; with 0 the value from before the plugin, and a short 0 that must not become it; 0 changing with another foreign value; heating on/off read as 0: judged as today.
 - **Another controller:** one that really holds a value below the floor's highest water, steady or moving; one above it; one that writes again after a probe
@@ -798,7 +834,7 @@ Added after the critics:
 - **Water and limits:** a need beside own water; own water below the lowest or above the highest; only the second straight
   circuit without its highest water.
 - **The repair:** answered in part; its circuit removed meanwhile; opened twice.
-- **Layout 6:** a room calls while VT does not; VT calls while no known room does; Home Assistant stopped in the middle.
+- **Layout 6:** each refused connection names its own reason; a room calls while VT does not; VT calls while no known room does; Home Assistant stopped in the middle.
 - **The excess of Q5:** a flat curve, "full" at or under 20 °C, a valve set below the curve.
 - **The page's commands:** a choice of water for a circuit that does not exist, of a wrong kind, out of range.
 
@@ -829,7 +865,7 @@ No publication gives an agreed pass mark.
 7. **Two circuits fed straight** (2, 12, 13): each one's limit checked, the choice of water, the repair; only here is the refusal lifted.
 8. **A circuit of another controller** (5): the mixer's question, its water, its limit, its repair.
 9. **Layout 4**, then **layout 1**.
-10. **Layout 6** on ESPHome, with its repair; the gateway refused with its reason. A part of the board's item CH2.
+10. **Layout 6** on ESPHome, with its repair; every other connection refused with its reason. A part of the board's item CH2.
 11. 🔒 J4 on the owner's word, the release, then the owner's boiler.
 
 ## J4 impact
