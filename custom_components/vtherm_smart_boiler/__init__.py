@@ -408,6 +408,7 @@ async def _async_setup_failed(
     notice would come and go with every one."""
     from . import feature_manager
     from .control import report_owed_hand_back
+    from .second_drive import stored_hold
 
     logger = logging.getLogger(__name__)
     try:
@@ -433,6 +434,9 @@ async def _async_setup_failed(
         if not _units(coordinator) and owes_hand_back(coordinator.stored_control):
             # Owed with nothing to make it (the options that took the boiler are gone).
             report_owed_hand_back(hass, entry.entry_id, persistent=True)
+        elif not _units(coordinator) and stored_hold(coordinator.stored_control):
+            # The same, of the circuit the boiler mixes itself alone (W32).
+            report_owed_hand_back(hass, entry.entry_id, persistent=True, second=True)
         _report_not_heated(hass, entry, coordinator.stored_control)
         if not retried:
             _tell_held_valves(coordinator)
@@ -1778,6 +1782,7 @@ async def _async_report_owed_stored(
     mixing valves it holds (W42). The state as read; ``None`` where it could not be."""
     from .control import report_owed_hand_back
     from .coordinator import async_read_control_state
+    from .second_drive import stored_hold
 
     state: Mapping[str, Any] | None = None
     try:
@@ -1789,6 +1794,8 @@ async def _async_report_owed_stored(
         owed, state = read.owed, read.state
     if owed:
         report_owed_hand_back(hass, entry.entry_id, persistent=True)
+    elif stored_hold(state):  # W32: the circuit the boiler mixes itself alone
+        report_owed_hand_back(hass, entry.entry_id, persistent=True, second=True)
     if state is not None:
         # W42: the holds stay stored; the next setup that reads the settings decides.
         _tell_stored_valves(hass, state)
@@ -1853,9 +1860,7 @@ def _hand_back_unit(
     the connection's file writes through it (``options_taken_with``) — and does nothing else;
     whole, where the last run's stop skipped it at a settings save and the carry is fresh
     (I23.5, R3.5)."""
-    from homeassistant.helpers import issue_registry as ir
-
-    from .control import ControlUnit
+    from .control import ControlUnit, report_owed_hand_back
     from .control_config import options_taken_with
     from .second_drive import stored_hold
 
@@ -1870,15 +1875,8 @@ def _hand_back_unit(
             "A hand-back is owed, but the options that took the boiler are gone: return the "
             "boiler to its own control by hand"
         )
-        entry_id = coordinator.config_entry.entry_id
-        ir.async_create_issue(
-            hass,
-            DOMAIN,
-            f"hand_back_owed_{entry_id}",
-            is_fixable=True,
-            severity=ir.IssueSeverity.ERROR,
-            translation_key="hand_back_owed",
-            data={"entry_id": entry_id},
+        report_owed_hand_back(
+            hass, coordinator.config_entry.entry_id, second=not owes_hand_back(stored)
         )
         return None
     unit = ControlUnit(hass, coordinator, options, raw=taken_with, hand_back_only=True)
