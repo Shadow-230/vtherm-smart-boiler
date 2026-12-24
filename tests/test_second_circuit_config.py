@@ -409,6 +409,15 @@ def test_an_entity_of_another_role_is_refused(connection: str, changes: dict[str
     assert ENTITIES in blockers(complete(connection, **changes))
 
 
+@pytest.mark.parametrize("key", ["flow_entity", "return_entity"])
+def test_a_read_back_that_is_another_circuit_s_sensor_is_refused(key: str) -> None:
+    """The form refuses it; a hand edit brings it in all the same. A sensor that measures another
+    circuit's water never shows this circuit's setpoint."""
+    options = complete("esphome", second_read_back="sensor.upstairs_water")
+    options["circuits"][0] = options["circuits"][0] | {key: "sensor.upstairs_water"}
+    assert ENTITIES in blockers(options)
+
+
 def test_an_entity_another_circuit_is_driven_through_is_refused() -> None:
     mixing = {
         "id": "hall",

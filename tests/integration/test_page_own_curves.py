@@ -299,6 +299,16 @@ def test_the_pages_form_names_the_own_curve_of_every_kind_of_circuit_in_the_sett
     assert (values["floor_slope.ground"], values["floor_shift.ground"]) == (0.5, -1.0)
 
 
+def test_the_pages_form_names_the_own_curve_of_a_circuit_the_boiler_mixes() -> None:
+    """Step 10: its water is the user's to choose too, so its curve is the page's like any other."""
+    options = page_of(
+        {"id": "main", **STRAIGHT}, {"id": "low", "control": "through_boiler", **OWN_CURVE}
+    )
+    assert flow.page_fields(options) == ["slope", "shift", "water_slope.low", "water_shift.low"]
+    values = pages_values(options)
+    assert (values["water_slope.low"], values["water_shift.low"]) == (1.0, 0.5)
+
+
 def test_the_pages_form_bounds_each_own_curve_as_the_settings_do() -> None:
     schema = flow.page_schema(page_of({"id": "main", **STRAIGHT, **OWN_CURVE}))
     by_name = {str(marker): selector for marker, selector in schema.schema.items()}
@@ -332,8 +342,9 @@ def test_the_pages_form_bounds_each_own_curve_as_the_settings_do() -> None:
         # other automation: both answers or none
         {"id": "a", **OTHER, "water_choice": "own_curve", "water_slope": 1.0},
         {"id": "a", **OTHER, "has_mixer": "maybe", "water_choice": "own_curve", "water_slope": 1.0},
-        # kinds with no water of their own to choose
-        {"id": "a", "control": "through_boiler", "water_choice": "own_curve", "water_slope": 1.0},
+        # one the boiler mixes itself, on the main curve or not answered (step 10)
+        {"id": "a", "control": "through_boiler", "water_choice": "main_curve", "water_slope": 1.0},
+        {"id": "a", "control": "through_boiler", "water_slope": 1.0},
         # a circuit with no id, or stored in another shape
         {**STRAIGHT, **OWN_CURVE},
         {"id": "", **STRAIGHT, **OWN_CURVE},

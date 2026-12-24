@@ -4368,12 +4368,13 @@ async def test_confirming_names_the_new_blocker_and_asks_nothing_without_control
     hass.config_entries.options.async_abort(result["flow_id"])  # the window closed: nothing kept
     menu = await hass.config_entries.options.async_init(entry.entry_id)
     result = await options_step(hass, menu, {"next_step_id": "circuit_1"})
-    # I8 (F6): a circuit the boiler mixes (CH2) is not controlled yet.
+    # I8 (F6), W32 step 10: a circuit the boiler mixes (CH2) is not set through the gateway.
     result = await options_step(hass, result, {"control": "through_boiler"})
     assert result["step_id"] == "confirm_blocking"
     assert result["description_placeholders"]["first"].startswith(
-        "Control does not handle a circuit the boiler mixes itself"
+        "Through an OpenTherm Gateway the plugin cannot set the water of a circuit the boiler mixes"
     )
+    assert "(1)" in result["description_placeholders"]["first"]
     options = {k: v for k, v in controlled_options(entities).items() if k != "control"}
     hass.config_entries.async_update_entry(entry, options=options)
     menu = await hass.config_entries.options.async_init(entry.entry_id)
