@@ -436,7 +436,7 @@ STOPPED_HEATING_S = 60.0
 # of the part-1 check); the store is written again every ``STORE_RETRY_S`` meanwhile, never
 # more often. A hand-back is never held back by it (provisional, K4).
 STORE_NOT_SAVED = "control_state_not_saved"
-# I28: a mixed circuit's highest water plus the mixing margin above the cap of the boiler's water.
+# I28: a mixed circuit's highest water plus its excess above the cap of the boiler's water.
 MIXING_MARGIN_ISSUE = "mixing_margin_short"
 # W41: a mixed circuit's controller whose lowest temperature is above the circuit's maximum: it
 # cannot be told to close its valve. One warning per circuit, once the range has been so for
@@ -4013,7 +4013,7 @@ class ControlUnit:
         return False
 
     def _show_mixing_margin(self, *, start: bool) -> None:
-        """I28: a warning issue per mixed circuit whose highest water plus the mixing margin is
+        """I28: a warning issue per mixed circuit whose highest water plus its excess is
         above the cap of the boiler's water (``mixing_margin_short``) — raised at the start,
         gone at the stop; a settings save reloads, and the next start checks again."""
         names = self._coordinator.config.circuit_names

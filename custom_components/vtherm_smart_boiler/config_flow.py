@@ -80,6 +80,7 @@ from .config import (
     TECHNOLOGY,
     UNMIXED_UNDERFLOOR,
     UNMIXED_UNDERFLOOR_ANSWERS,
+    WATER_EXCESS,
     ConfigError,
     EntryConfig,
     boiler_fact,
@@ -87,6 +88,7 @@ from .config import (
     lowest_water_rule,
     rooms_from_vt,
     section_fits,
+    stored_excess,
     text_placeholders,
     with_default_curve,
     zones_on_circuits,
@@ -216,6 +218,7 @@ from .core.installation import (
 )
 from .core.limits import FlowLimits
 from .core.metrics import ModulationScale
+from .core.mixing import EXCESS_FIRST_K
 from .core.outdoor_cutoff import RETURN_FLOOR_C, STEP, CutoffProblem, cutoff_problem
 from .core.parameters import Estimate, ParameterKey, ParameterSet, Source
 from .core.relay import TIMER_MIN_S, RelayPowerOn, RelayReports, RelayRest, RelayTimer
@@ -1961,6 +1964,13 @@ def circuit_schema(
             *CIRCUIT_BOUNDS["fixed_temperature"], 1, "°C"
         )
     fields.update(_mixing_fields(shown, given))
+    if WATER_EXCESS in shown:  # W32: the stored one; none or a wrong one: its kind's first value
+        stored_one = stored_excess(given)
+        fields[
+            vol.Required(
+                WATER_EXCESS, default=excess_first(given) if stored_one is None else stored_one
+            )
+        ] = _number(*CIRCUIT_BOUNDS[WATER_EXCESS], 0.5, "K")
     if REQUEST_ENTITY in shown:  # run by other automation (I8, decision F3)
         fields[_optional(REQUEST_ENTITY, given)] = _entity(_REQUEST_FILTER)
         fields[_optional(NEEDED_TEMPERATURE, given)] = _number(
@@ -2065,7 +2075,8 @@ def circuit_fields(
     whether it feeds underfloor loops without their own mixer (I14.1); its rooms and the area
     shortcut where there are several circuits — the only one takes every room (I12.11) —, and
     of its rooms
-    those with underfloor and convectors; the fixed temperature for a fixed valve; at the
+    those with underfloor and convectors; the fixed temperature for a fixed valve; the excess of
+    the boiler's water for the kinds that have it (W32, ``EXCESS_FIRST_K``); at the
     advanced level the own flow sensor for a mixed or fixed-valve circuit. The too-hot alarm is
     "Faults and safety"'s (I15.4, ``circuit_alarms_shown``)."""
     kind = _known(CircuitControl, circuit.get("control")) or CircuitControl.UNMIXED_SHARED
@@ -2092,6 +2103,8 @@ def circuit_fields(
         shown.add(MIXING_DRIVE_ENTITIES[drive])
         if _mixing_floor(circuit):  # EN 1264-4: the floor's own safety limiter, confirmed
             shown.add(FLOOR_LIMITER)
+    if kind in EXCESS_FIRST_K:  # W32: how much warmer the boiler's water must be
+        shown.add(WATER_EXCESS)
     # I30 (the owner, 2026-12-11: whoever has the sensors can add them): every circuit asks its own
     # flow and return sensors, at every level — also one fed straight from the boiler, whose water
     # behind a buffer or a separator is not the boiler's; left empty, a straight circuit's are the
@@ -2128,6 +2141,13 @@ def _mixing_fields(shown: Collection[str], given: Mapping[str, Any]) -> dict[Any
             selector.BooleanSelector()
         )
     return fields
+
+
+def excess_first(circuit: Mapping[str, Any]) -> float | None:
+    """W32: the first value of a circuit's excess, K, by its kind (``EXCESS_FIRST_K``); ``None``
+    for a kind without the field."""
+    kind = _known(CircuitControl, circuit.get("control"))
+    return None if kind is None else EXCESS_FIRST_K.get(kind)
 
 
 def _mixing_floor(circuit: Mapping[str, Any]) -> bool:
@@ -3908,7 +3928,7 @@ def circuit_from_input(
         "name", "max_flow", "fixed_temperature", "flow_entity", RETURN_ENTITY,
         REQUEST_ENTITY, NEEDED_TEMPERATURE, NEEDED_ENTITY, UNMIXED_UNDERFLOOR, OUTSIDE_BOILER,
         MIXING_TARGET, MIXING_TEMPERATURE, MIXING_SLOPE, MIXING_SHIFT, MIXING_DRIVE,
-        MIXING_TARGET_ENTITY, MIXING_VALVE_ENTITY, FLOOR_LIMITER,
+        MIXING_TARGET_ENTITY, MIXING_VALVE_ENTITY, FLOOR_LIMITER, WATER_EXCESS,
     ):  # fmt: skip
         given = user_input if shown is None or key in shown else current
         if given.get(key) not in (None, "", []):  # I14.8: none outside, none stored
@@ -6129,6 +6149,8 @@ SETTINGS: tuple[Setting, ...] = (
     Setting(f"{CIRCUITS}.{MIXING_TARGET_ENTITY}", "circuit", "circuit", entity=True),
     Setting(f"{CIRCUITS}.{MIXING_VALVE_ENTITY}", "circuit", "circuit", entity=True),
     Setting(f"{CIRCUITS}.{FLOOR_LIMITER}", "circuit", "circuit", default=False),
+    # W32: a difference, its default by the circuit's kind.
+    Setting(f"{CIRCUITS}.{WATER_EXCESS}", "circuit", "circuit", "K", default_of=excess_first),
     Setting(f"{BOILER}.{CONTROL_MODE}", "mode", "mode"),
     Setting(f"{CONTROL}.{OFF_SETPOINT}", "mode", "mode", "°C", CONTROL_DEFAULTS[OFF_SETPOINT]),
     # W33: the outdoor cut-off. The band is a difference: "K" (shown in °C or °F, and converted

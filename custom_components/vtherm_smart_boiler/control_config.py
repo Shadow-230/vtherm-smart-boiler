@@ -108,7 +108,7 @@ from .core.installation import (
 )
 from .core.limits import LOWEST_WATER_CONDENSING, FlowLimits, LowestWaterRule, install_cap
 from .core.loop import DEFAULT_OFF_SETPOINT, LoopConfig
-from .core.mixing import MixingCircuit, boiler_need
+from .core.mixing import MixingCircuit, excess_of
 from .core.outdoor_cutoff import (
     BAND_DEFAULT_K,
     BAND_MAX_K,
@@ -133,6 +133,7 @@ from .core.relay import (
 )
 from .core.reload_carry import CARRY_LAPSE_MAX_S
 from .core.signals import Signal
+from .core.water import EXCESS_DEFAULT_K
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -2185,16 +2186,16 @@ def house_emitters(installation: Installation) -> frozenset[EmitterType]:
 def mixing_margin_short(control: ControlOptions) -> list[tuple[str, float, float, float]]:
     """I28 (the literature: Wolf's mixer module asks the boiler's maximum to be at least the
     mixed circuit's maximum plus its boost and the boiler's own margin, HG08 ≥ MI02 + MI03 +
-    HG01): each mixed circuit whose highest water plus the mixing margin is above the cap of the
+    HG01): each mixed circuit whose highest water plus its excess is above the cap of the
     boiler's water — the boiler's maximum, the straight circuit's or the curve's highest —, as
     (the circuit, its maximum, that need, the cap). A warning, not a blocker: on the coldest days
     that circuit may stay short."""
     config = control.loop.control
     cap = install_cap(config.limits, config.circuit_max, config.boiler_max)
     return [
-        (m.circuit_id, m.maximum, boiler_need(m.maximum), cap)
+        (m.circuit_id, m.maximum, m.maximum + m.excess, cap)
         for m in config.mixing
-        if boiler_need(m.maximum) > cap + 1e-9
+        if m.maximum + m.excess > cap + 1e-9
     ]
 
 
@@ -2204,9 +2205,11 @@ def mixing_circuit(circuit: Circuit, installation: Installation) -> MixingCircui
     and the fixed temperature for a fixed one, its drive. A curve without a slope stored (a hand
     edit) runs on the slope its rooms give (``core.curve.default_slope``: the underfloor one where
     all are underfloor, else the radiators'), with no shift. Its
-    curve reads the house's one effective outdoor temperature (I28.2)."""
+    curve reads the house's one effective outdoor temperature (I28.2). W32: the boiler's excess
+    before its mixer is the circuit's, else its kind's first value (``core.mixing.excess_of``)."""
     if circuit.control is not CircuitControl.MIXING_VALVE:
         return None
+    excess = excess_of(circuit)
     maximum, mode, drive = circuit.max_flow, circuit.mixing_target, circuit.mixing_drive
     if maximum is None or mode is None or drive is None:
         return None
@@ -2227,6 +2230,7 @@ def mixing_circuit(circuit: Circuit, installation: Installation) -> MixingCircui
         drive,
         frozenset(z.zone_id for z in installation.zones_in(cid)),
         every_room=installation.every_room,
+        excess=EXCESS_DEFAULT_K if excess is None else excess,
     )
 
 

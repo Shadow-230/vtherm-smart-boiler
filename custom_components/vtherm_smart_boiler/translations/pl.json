@@ -272,7 +272,8 @@
           "mixing_drive": "Jak sterowany jest zawór",
           "mixing_target_entity": "Temperatura zadana regulatora",
           "mixing_valve_entity": "Położenie zaworu",
-          "floor_limiter": "Ogranicznik bezpieczeństwa podłogi jest zamontowany"
+          "floor_limiter": "Ogranicznik bezpieczeństwa podłogi jest zamontowany",
+          "water_excess": "Zapas temperatury wody z kotła"
         },
         "data_description": {
           "name": "Pokazywana w menu: obszar, nazwa pokoju albo dowolna nazwa. Pusta: numer obiegu.",
@@ -297,7 +298,8 @@
           "mixing_drive": "Regulator, który prowadzi zawór i przyjmuje temperaturę zadaną, albo zawór, który przyjmuje położenie od 0 do 100 %, a jego pętlę prowadzi wtyczka według wody zmieszanej. Pompa obiegu zostaje po stronie instalacji.",
           "mixing_target_entity": "Encja, której temperatura ustala wodę regulatora. Wtyczka zapisuje w niej wodę obiegu i przywraca zastaną wartość, gdy sterowanie ją oddaje. Musi przyjmować wartości do najwyższej temperatury wody.",
           "mixing_valve_entity": "Encja, która ustala położenie zaworu, od 0 do 100 %. Wtyczka otwiera go małymi krokami, zamyka, gdy żaden pokój obiegu od pewnego czasu nie prosił, i zostawia zamknięty, gdy sterowanie go oddaje.",
-          "floor_limiter": "EN 1264-4 wymaga przy każdej podłodze grzanej wodą ogranicznika niezależnego od sterowania, działającego też bez prądu, który zatrzymuje jej pompę. Sterowanie czeka, aż potwierdzisz, że jest zamontowany."
+          "floor_limiter": "EN 1264-4 wymaga przy każdej podłodze grzanej wodą ogranicznika niezależnego od sterowania, działającego też bez prądu, który zatrzymuje jej pompę. Sterowanie czeka, aż potwierdzisz, że jest zamontowany.",
+          "water_excess": "O ile cieplejsza ma być woda z kotła niż woda za mieszaczem: zwykle od {excess_motor_low} do {excess_motor_high} dla mieszacza z siłownikiem, od {excess_fixed_low} do {excess_fixed_high} dla stałego zaworu termostatycznego."
         }
       },
       "control": {
@@ -802,7 +804,8 @@
           "mixing_drive": "Jak sterowany jest zawór",
           "mixing_target_entity": "Temperatura zadana regulatora",
           "mixing_valve_entity": "Położenie zaworu",
-          "floor_limiter": "Ogranicznik bezpieczeństwa podłogi jest zamontowany"
+          "floor_limiter": "Ogranicznik bezpieczeństwa podłogi jest zamontowany",
+          "water_excess": "Zapas temperatury wody z kotła"
         },
         "data_description": {
           "name": "Pokazywana w menu: obszar, nazwa pokoju albo dowolna nazwa. Pusta: numer obiegu.",
@@ -827,7 +830,8 @@
           "mixing_drive": "Regulator, który prowadzi zawór i przyjmuje temperaturę zadaną, albo zawór, który przyjmuje położenie od 0 do 100 %, a jego pętlę prowadzi wtyczka według wody zmieszanej. Pompa obiegu zostaje po stronie instalacji.",
           "mixing_target_entity": "Encja, której temperatura ustala wodę regulatora. Wtyczka zapisuje w niej wodę obiegu i przywraca zastaną wartość, gdy sterowanie ją oddaje. Musi przyjmować wartości do najwyższej temperatury wody.",
           "mixing_valve_entity": "Encja, która ustala położenie zaworu, od 0 do 100 %. Wtyczka otwiera go małymi krokami, zamyka, gdy żaden pokój obiegu od pewnego czasu nie prosił, i zostawia zamknięty, gdy sterowanie go oddaje.",
-          "floor_limiter": "EN 1264-4 wymaga przy każdej podłodze grzanej wodą ogranicznika niezależnego od sterowania, działającego też bez prądu, który zatrzymuje jej pompę. Sterowanie czeka, aż potwierdzisz, że jest zamontowany."
+          "floor_limiter": "EN 1264-4 wymaga przy każdej podłodze grzanej wodą ogranicznika niezależnego od sterowania, działającego też bez prądu, który zatrzymuje jej pompę. Sterowanie czeka, aż potwierdzisz, że jest zamontowany.",
+          "water_excess": "O ile cieplejsza ma być woda z kotła niż woda za mieszaczem: zwykle od {excess_motor_low} do {excess_motor_high} dla mieszacza z siłownikiem, od {excess_fixed_low} do {excess_fixed_high} dla stałego zaworu termostatycznego."
         }
       },
       "control": {
@@ -1729,7 +1733,7 @@
               "circuit_asks": "Obieg sterowany przez inną automatykę prosi o ciepło",
               "circuit_request_unknown": "Prośby obiegu nie da się odczytać: nie prosi",
               "limit_circuit_need": "Podniesiona dla potrzeby obiegu: innej automatyki albo wody zaworu mieszającego plus zapas",
-              "mixing_only": "Proszą tylko obiegi mieszane: ich woda plus zapas",
+              "mixing_only": "Wodę ustalają tylko obiegi mieszane: ich woda plus zapas",
               "outdoor_cutoff": "Ogrzewanie wstrzymane przez odcięcie zewnętrzne: VT woła i na zewnątrz jest cieplej niż próg odcięcia"
             }
           },
@@ -3952,7 +3956,7 @@
     },
     "mixing_margin_short": {
       "title": "Woda kotła za niska dla zaworu mieszającego",
-      "description": "Obieg {circuit} może prosić o wodę do {maximum} za swoim zaworem mieszającym, a zawór potrzebuje wody kotła o kilka stopni wyższej — {needed}. Najwyższa temperatura wody kotła albo obiegu prosto z kotła trzyma ją na {highest}: w najzimniejsze dni ten obieg może nie dostać dość. Podnieś to maksimum, jeśli instalacja na to pozwala, albo obniż maksimum obiegu mieszanego."
+      "description": "Obieg {circuit} może prosić o wodę do {maximum} za swoim zaworem mieszającym, a z zapasem ustawionym dla obiegu woda kotła musi być cieplejsza — {needed}. Najwyższa temperatura wody kotła albo obiegu prosto z kotła trzyma ją na {highest}: w najzimniejsze dni ten obieg może nie dostać dość. Podnieś to maksimum, jeśli instalacja na to pozwala, albo obniż maksimum obiegu mieszanego."
     },
     "mixing_controller_range": {
       "title": "Sterownik zaworu mieszającego nie zejdzie dość nisko",

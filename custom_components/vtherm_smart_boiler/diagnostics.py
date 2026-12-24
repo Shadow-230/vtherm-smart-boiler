@@ -25,7 +25,6 @@ from .core.curve import slope_of
 from .core.guards import REWRITE_WINDOW_S
 from .core.history import history_size
 from .core.journal import Kind, entry_to_stored
-from .core.mixing import MIXING_MARGIN_K
 from .core.off_hold import OffHold
 from .core.outdoor_cutoff import CutoffState
 from .core.parameters import ParameterKey, Source
@@ -176,7 +175,7 @@ def _mixing(options: ControlOptions) -> list[dict[str, Any]]:
     """I28.5: each circuit behind a mixing valve the plugin runs, as control reads it — its
     maximum, what its water follows (the fixed temperature, or its curve's slope and shift),
     its drive and entities, whether its settings are complete and its floor's limiter is
-    confirmed; the margin added for the boiler's water. Its state now is the status's
+    confirmed; its excess, added for the boiler's water. Its state now is the status's
     ``mixing``."""
     driven = {m.circuit_id: m for m in options.loop.control.mixing}
     found: list[dict[str, Any]] = []
@@ -196,7 +195,7 @@ def _mixing(options: ControlOptions) -> list[dict[str, Any]]:
                 "fixed": None if circuit is None else circuit.fixed,
                 "slope": None if curve is None else round(slope_of(curve), 2),
                 "shift": None if curve is None else curve.offset,
-                "margin_k": MIXING_MARGIN_K,
+                "excess_k": None if circuit is None else circuit.excess,
             }
         )
     return found

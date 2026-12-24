@@ -96,11 +96,12 @@ from .core.limits import (
 from .core.loop import DEFAULT_OFF_SETPOINT
 from .core.lowest_water import WALL_THERMOSTAT_LOW
 from .core.metrics import DEFAULT_SHORT_BURN_S, ModulationScale, condensing_return_for
-from .core.mixing import CIRCUIT_MAXIMUM_BOUNDS_C
+from .core.mixing import CIRCUIT_MAXIMUM_BOUNDS_C, EXCESS_FIRST_K
 from .core.monitor import MonitorOptions
 from .core.parameters import Estimate, ParameterKey, ParameterSet, Source
 from .core.signals import SIGNAL_PRECEDENCE, Signal
 from .core.starts import link_window
+from .core.water import EXCESS_BOUNDS_K
 from .units import format_difference, format_temperature
 
 _LOGGER = logging.getLogger(__name__)
@@ -136,6 +137,9 @@ CIRCUIT_BOUNDS: Mapping[str, tuple[float, float]] = MappingProxyType(
         "mixing_temperature": (20.0, 70.0),
         "mixing_slope": SLOPE_BOUNDS,
         "mixing_shift": SHIFT_BOUNDS,
+        # W32: the excess before a circuit's mixer, K — the one a wrong stored value of which is
+        # not refused but left out (``stored_excess``).
+        "water_excess": EXCESS_BOUNDS_K,
     }
 )
 # I14.14: the monitor's judgements have no fields (the owner's decision of 2026-11-29); their
@@ -204,6 +208,13 @@ TEXT_VALUES: Mapping[str, tuple[str, float | None]] = MappingProxyType(
         "hand_back_gap": ("K", OFF_NEAR_HAND_BACK_K),
         "step_limit": ("K", MAX_STEP_K),
         "cold_day_outdoor": ("°C", CURVE_REFERENCE_OUTDOOR_C),
+        # W32, the text of a circuit's excess: the makers' usual values before a motor-driven mixer
+        # and before a fixed thermostatic valve (``plan-w32-water-by-callers.md``, "The field for
+        # the excess").
+        "excess_motor_low": ("K", 5.0),
+        "excess_motor_high": ("K", 10.0),
+        "excess_fixed_low": ("K", 10.0),
+        "excess_fixed_high": ("K", 15.0),
     }
 )
 
@@ -822,6 +833,27 @@ def _circuit_number(item: Mapping[str, Any], key: str) -> float | None:
     return _bounded("invalid_circuit", item, key, CIRCUIT_BOUNDS[key])
 
 
+# W32 (the owner, 2026-12-24): how much warmer the boiler's water must be than the water after a
+# circuit's mixer, K — the user's, asked for the kinds of ``core.mixing.EXCESS_FIRST_K``.
+WATER_EXCESS = "water_excess"
+
+
+def stored_excess(circuit: Mapping[str, Any]) -> float | None:
+    """A stored circuit's excess, K; ``None`` where none is stored. A wrong one — a hand edit: no
+    number, not finite, out of bounds — is left out with a warning in the log, so its kind's first
+    value holds: it never raises the water, and never stops the heating as a refused entry
+    would."""
+    raw = circuit.get(WATER_EXCESS)
+    if raw in (None, ""):
+        return None
+    low, high = CIRCUIT_BOUNDS[WATER_EXCESS]
+    number = isinstance(raw, int | float) and not isinstance(raw, bool)
+    if number and low <= raw <= high:  # nan fails too
+        return float(raw)
+    _LOGGER.warning("Ignoring a circuit's stored %s: %r is no value it takes", WATER_EXCESS, raw)
+    return None
+
+
 # What a circuit run by other automation reads (I8, decision F3): whether it asks for heat,
 # and the water it needs.
 REQUEST_ENTITY = "request_entity"
@@ -923,6 +955,7 @@ def _circuits(data: Any) -> tuple[tuple[Circuit, ...], CircuitEntities]:
                 mixing_shift=_circuit_number(item, MIXING_SHIFT) if mixing else None,
                 mixing_drive=drive,
                 floor_limiter=mixing and item.get(FLOOR_LIMITER) is True,
+                water_excess=stored_excess(item) if control in EXCESS_FIRST_K else None,
             )
         )
         if drive is not None and item.get(MIXING_DRIVE_ENTITIES[drive]):

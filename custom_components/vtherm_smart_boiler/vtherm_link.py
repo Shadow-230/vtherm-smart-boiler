@@ -963,6 +963,12 @@ class VThermLink:
             safety_delay_s=safety_delay_s(infos.get(SAFETY_DELAY)),
             # I20.4: the room's humidity, for the long burn's why only.
             humidity=None if infos.get(USE_HUMIDITY) is False else self._humidity(infos),
+            # W32: an over_climate VT regulates by valve — how its call is read for the choice of
+            # the water (``core.water``).
+            valve_regulated=(
+                infos.get(THERMOSTAT_TYPE) == OVER_CLIMATE
+                and infos.get(AUTO_REGULATION_MODE) == AUTO_REGULATION_VALVE
+            ),
         )
 
     def _humidity(self, infos: Mapping[str, Any]) -> float | None:

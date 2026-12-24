@@ -46,6 +46,7 @@ from .config import (
     MIXING_TARGET_ENTITY,
     MIXING_TEMPERATURE,
     MIXING_VALVE_ENTITY,
+    WATER_EXCESS,
 )
 from .config_flow import (
     INTERFACE,
@@ -75,11 +76,11 @@ from .control_config import (
     WritePath,
     comfort_correction_offered,
 )
-from .core.controller import fallback_setpoint
+from .core.controller import circuit_group, fallback_setpoint
 from .core.curve import CURVE_BEND, slope_of
 from .core.installation import CircuitControl, DhwType, MixingDrive, MixingTarget
 from .core.journal import option_fields
-from .core.mixing import MIXING_MARGIN_K
+from .core.mixing import EXCESS_FIRST_K
 from .core.parameters import PARAMETER_DEFS, ParameterKey, Source
 from .core.signals import Signal
 from .core.water_source import MAIN_GROUP, WaterSource
@@ -582,7 +583,8 @@ def _water_source(ask: Ask, source: WaterSource | None) -> dict[str, Any] | None
     does not say (no mixing valve the plugin runs, or no water decided now)."""
     if source is None:
         return None
-    circuits = ask.coordinator.config.circuit_names
+    names = ask.coordinator.config.circuit_names
+    circuits = {circuit_group(circuit_id): name for circuit_id, name in names.items()}
     link = ask.coordinator.link
     return {
         "basis": source.basis.value,
@@ -1017,7 +1019,8 @@ class HeatingCurveTool(ReadTool):
         "and the outdoor temperature used, the lowest and highest water, whether it drives the "
         "boiler now, and the suggested minimum flow temperature for mild days with its evidence; "
         "and each circuit behind a mixing valve the plugin runs: its own fixed water or curve, its "
-        "highest water and its water now — the boiler then gives at least that plus a margin. "
+        "highest water, its water now and its excess — the boiler gives at least that water plus "
+        "the excess while the circuit heats. "
         "Use it for 'how is the heating curve set?'. set false: control sets no water here "
         "(not set up, or a relay switching the boiler). Temperatures and the shift in "
         "temperature_unit."
@@ -1063,7 +1066,7 @@ class HeatingCurveTool(ReadTool):
 def _mixing_curves(ask: Ask, control: Any) -> list[dict[str, Any]]:
     """I28.5: each circuit behind a mixing valve the plugin runs — what its water follows, its
     fixed temperature or its curve's slope and shift, its highest water, its water now, and the
-    margin the boiler's water keeps above it while it calls."""
+    excess: how much warmer the boiler's water is kept while the circuit counts as heating."""
     now = {item["circuit"]: item for item in control.status.mixing}
     found: list[dict[str, Any]] = []
     for circuit in control.options.loop.control.mixing:
@@ -1079,7 +1082,7 @@ def _mixing_curves(ask: Ask, control: Any) -> list[dict[str, Any]]:
                 "shift": None if curve is None else ask.difference(curve.offset),
                 "highest_water": ask.temperature(circuit.maximum),
                 "water_now": ask.temperature(now.get(circuit.circuit_id, {}).get("target")),
-                "margin": ask.difference(MIXING_MARGIN_K),
+                "excess": ask.difference(circuit.excess),
             }
         )
     return found
@@ -1356,7 +1359,10 @@ _MIXING_USES: dict[str, tuple[str, str, str]] = {
 def _circuit_field_in_force(key: str, circuit: Mapping[str, Any]) -> bool:
     """F35: whether a circuit's field is in force for ``circuit`` — a mixing valve's only behind
     one the plugin runs, and only where its target or its drive uses it (each choice its form's
-    default where none is stored); every other field is."""
+    default where none is stored); the excess only for the kinds that have it (W32,
+    ``EXCESS_FIRST_K``); every other field is."""
+    if key == WATER_EXCESS:
+        return circuit.get("control") in {kind.value for kind in EXCESS_FIRST_K}
     if key not in _MIXING_FIELDS:
         return True
     if circuit.get("control") != CircuitControl.MIXING_VALVE.value:
