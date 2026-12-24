@@ -48,6 +48,7 @@ from .controller import (
 )
 from .guards import (
     NO_CONTEXT,
+    ChangeClass,
     GuardConfig,
     GuardContext,
     GuardEvent,
@@ -376,9 +377,10 @@ def loop_step(
         )
 
     heating = heat.action
-    recovered = planned.action is not None and planned.action.kind in (
-        WriteKind.REWRITE,
-        WriteKind.RESEND,
+    recovered = planned.action is not None and (
+        planned.action.kind in (WriteKind.REWRITE, WriteKind.RESEND)
+        # R6.4 of W32: a 0 not judged yet, answered with a new value.
+        or (planned.judged is ChangeClass.ZERO and planned.action.kind is WriteKind.CHANGE)
     )
     if (
         config.ch_writes

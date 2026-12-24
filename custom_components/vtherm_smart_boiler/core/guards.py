@@ -72,6 +72,17 @@ lapsing after more than 60 s of its silence (sent again); a write of the plugin'
 (sent again). Keep-alive repeats and refreshes are not rewrites. A value shown as confirmed is one
 the read-back still shows: another value seen, even for one step, shows "not confirmed".
 
+A setpoint read back as 0 for a moment (R6.4 of W32) is a gateway or a device that restarts, not
+another controller: a 0 that appears after the plugin's own value is not judged until it has lasted
+``ZERO_WAIT_S`` (``ChangeClass.ZERO``). Until then it takes neither the day's rewrite nor a
+fall-back, ends no pending rewrite and is never the value from before the plugin; the setpoint is
+sent again once, at its second step — at its first where 0 is the value from before the plugin.
+After that it is judged by the classes above, as what it was when it began; so is the fourth
+separate 0 within an hour, from its start, the ones before it counting as fall-backs: an automation
+that writes 0 again and again is found. As before are a 0 during hot water, one that stood before
+the plugin's value went out, one that is the plugin's own "off", and heating on/off, where 0 is
+"off".
+
 The guard's memory — the baseline, the block, its counters, the class "ignored from the start",
 the clip — lasts the session, across hand-backs inside it (``after_hand_back``); the one rewrite is
 remembered for its day, across sessions too (``for_new_session``). Heating on/off follows what the
@@ -136,6 +147,13 @@ HELD_REFRESH_S = 300.0  # a held value is sent again this often, with no echo re
 JOINT_FALL_BACK_S = 20.0  # both targets falling back this close together: one loss
 LOSSES_FOR_WARNING = 3  # lost commands within ``LOSS_WINDOW_S`` that raise "commands lost"
 LOSS_WINDOW_S = DAY  # ... and the warning clears after this long without a loss
+# A setpoint read back as 0 (R6.4 of W32, the owner, 2026-12-24): not judged until it has lasted as
+# long as a write has to show; the fourth separate 0 within an hour is judged from its start (the
+# number is ours, no source).
+ZERO_K = 0.05  # a read-back this close to 0 is a 0
+ZERO_WAIT_S = CONFIRM_TIMEOUT_S
+ZERO_COUNT = 4
+ZERO_WINDOW_S = HOUR
 
 
 class WriteType(StrEnum):
@@ -185,6 +203,8 @@ class ChangeClass(StrEnum):
     # A relay's command not shown over three of its checks running, after the start phase: it
     # has stopped taking commands (decision 6 of 0.2.3, ``core.relay``).
     NOT_TAKEN = "not_taken"
+    # A setpoint read back as 0, not judged yet (R6.4 of W32): sent again once, nothing more.
+    ZERO = "zero"
 
 
 class Reaction(StrEnum):
@@ -207,6 +227,7 @@ REACTIONS: Mapping[ChangeClass, Reaction] = MappingProxyType(
         ChangeClass.NOT_CONFIRMED: Reaction.NONE,  # a relay's next check sends it again
         # A relay's "on" sent again at its next check; its "off" stops it (``core.relay``).
         ChangeClass.NOT_TAKEN: Reaction.NONE,
+        ChangeClass.ZERO: Reaction.NONE,  # but for the one resend of each 0 (``_answer_zero``)
     }
 )
 
@@ -222,6 +243,7 @@ class ReadKind(StrEnum):
     # judged. Then it is another value like any other (Z4-01, Z4R-01, Z4R2-03, K4.3) — and at
     # once where heating on/off's read-back is stuck (KD-01).
     PREVIOUS = "previous"
+    ZERO = "zero"  # a setpoint's 0 that has not lasted ``ZERO_WAIT_S`` (R6.4 of W32)
     OTHER = "other"
 
 
@@ -276,6 +298,22 @@ NO_CONTEXT = GuardContext()
 
 
 @dataclass(frozen=True, slots=True)
+class ZeroSpell:
+    """A setpoint's read-back at 0, from the first 0 to the next real value (R6.4 of W32)."""
+
+    # It stood before the plugin's value went out, or it is the plugin's own earlier 0: nothing
+    # fell to 0, and it is judged as any other value.
+    standing: bool = False
+    at_once: bool = False  # the fourth within the hour, or a later one: judged from its start
+    steps: int = 0  # steps of it running; an unknown read-back or a draw starts them afresh
+    answered: bool = False  # the setpoint was sent again for it
+    # What it is judged by once it has lasted, as it stood when it began: a send, a trace of an
+    # outage or the plugin's own silence explains it; the plugin's value was read back.
+    explained: bool = False
+    confirmed: bool = False
+
+
+@dataclass(frozen=True, slots=True)
 class GuardState:
     # --- per send: reset at every hand-back (``after_hand_back``) ---
     written: float | None = None
@@ -322,6 +360,10 @@ class GuardState:
     # A setpoint's read-back known and showing another value than the plugin's — not during a
     # draw, not in the fall-back set before the start phase is over — since (Z4R2-03).
     unshown_since: float | None = None
+    # R6.4 of W32: the read-back's 0 now, if any, and since when it has lasted — afresh after an
+    # unknown read-back or a hot-water draw; none for the plugin's own 0.
+    zero: ZeroSpell | None = None
+    zero_since: float | None = None
     # --- the session's memory: kept across hand-backs, reset at the session's end ---
     baseline: float | None = None  # the value from before the plugin
     sent_values: tuple[float, ...] = ()  # values sent, while the baseline is not known
@@ -329,6 +371,7 @@ class GuardState:
     blocked: GuardEvent | None = None  # another controller: no more writes this session
     rewritten_at: float | None = None  # the one rewrite: kept for its day, across sessions too
     fallbacks: tuple[float, ...] = ()  # fall-backs without a trace, within the last hour
+    zeros: tuple[float, ...] = ()  # when each separate 0 began, within ``ZERO_WINDOW_S``
     start_done: bool = False  # the read-back held a sent value for the timeout
     failed_attempts: int = 0  # counted failed attempts of the start phase
     failed_values: tuple[float, ...] = ()  # the values those attempts sent
@@ -380,6 +423,12 @@ class Observation:
     quiet: bool  # a hot-water draw now or within ``DRAW_QUIET_S``
     returned: bool  # the target, or its read-back, came back from unavailable or unknown
     fell: bool  # the read-back came into the fall-back set at this step
+    # R6.4 of W32. A 0 shown now that appeared after the plugin's value (``ZeroSpell``), whether
+    # waited out or judged; one that has not lasted ``ZERO_WAIT_S``, which is never the boiler's
+    # own limit; and whether a waited 0 lies in the fall-back set.
+    zero: ZeroSpell | None = None
+    short_zero: bool = False
+    zero_falls_back: bool = False
 
 
 def _near(a: float | None, b: float | None, tolerance: float) -> bool:
@@ -410,6 +459,8 @@ def confirmation(state: GuardState, config: GuardConfig) -> Confirmation | None:
         return Confirmation.NOT_CONFIRMED
     if state.clip is not None:
         return Confirmation.CLIPPED
+    if state.last_kind is ReadKind.ZERO:
+        return Confirmation.WAITING  # a 0 not judged yet: sent again (R6.4 of W32)
     if state.confirmed_at is not None:
         # Confirmed only while the read-back still shows it: another value seen last — not yet
         # judged, held one step, or not judged during a draw; an unknown read-back since changes
@@ -461,6 +512,7 @@ def after_hand_back(state: GuardState) -> GuardState:
             "blocked",
             "rewritten_at",
             "fallbacks",
+            "zeros",
             "start_done",
             "failed_attempts",
             "failed_values",
@@ -529,10 +581,16 @@ def plan_write(
         return GuardResult(state)
     if state.retry and state.written is not None:
         # Our own write failed, or waited: what the device shows says nothing about others.
-        return _send(state, desired, WriteKind.RESEND, now, config, seen.trace)
+        return _send(
+            _zero_answered(state, seen), desired, WriteKind.RESEND, now, config, seen.trace
+        )
     judged = classify(state, read_back, seen, now, config)
     if judged is ChangeClass.NOT_JUDGED and _replaced_unread(state, desired, seen, now, config):
         judged = _start_phase(state, seen, now, config)  # it failed before the change
+    if judged is ChangeClass.ZERO and _zero_due(state, seen, config):
+        return _answer_zero(state, desired, seen, now, config, exact=context.exact)
+    if judged is ChangeClass.OWN_LAPSE:
+        state = _zero_answered(state, seen)  # the resend below answers it
     state, events, lost = _account(state, judged, read_back, seen, now)
     reaction = REACTIONS[judged]
     if reaction is Reaction.STOP:
@@ -562,12 +620,13 @@ def classify(
 ) -> ChangeClass:
     """The class of a step's read-back — the one table of decision 6, in its order
     (``docs/en/specification/scope.md`` §7): unknown; confirmed; a draw; the plugin's own lapse; a
-    held target back; the rewrite not read back; the fall-back set (the start phase's attempts, then
-    lost command or another controller); the previous value while it is exempt (its successor not
-    read back by its own echo; heating on/off within ``PREVIOUS_EXEMPT_S`` of that send, before the
-    fall-back set, and not stuck); clipped; another value held two steps — the previous one too,
-    once no longer exempt — after a confirmation, the timeout of the first send not read back, or a
-    stuck heating read-back (KD-01)."""
+    setpoint's 0 that has not lasted (R6.4 of W32); a held target back; the rewrite not read back;
+    the fall-back set (the start phase's attempts, then lost command or another controller); the
+    previous value while it is exempt (its successor not read back by its own echo; heating on/off
+    within ``PREVIOUS_EXEMPT_S`` of that send, before the fall-back set, and not stuck); clipped;
+    another value held two steps — the previous one too, once no longer exempt — after a
+    confirmation, the timeout of the first send not read back, or a stuck heating read-back
+    (KD-01)."""
     if state.written is None or not config.read_back or read_back is None or seen.kind is None:
         return ChangeClass.NOT_JUDGED
     if seen.kind is ReadKind.OURS:
@@ -576,6 +635,8 @@ def classify(
         return ChangeClass.NOT_JUDGED
     if config.write_type is WriteType.EXPIRING and _lapsed(state, now, config):
         return ChangeClass.OWN_LAPSE
+    if seen.kind is ReadKind.ZERO:
+        return ChangeClass.ZERO
     if config.write_type is WriteType.HELD and seen.returned:
         return ChangeClass.LOST_COMMAND  # its first value after it came back is not judged
     if state.rewrite_pending and state.rewritten_at is not None:
@@ -589,10 +650,15 @@ def classify(
         return _fall_back(state, seen, now, config)
     if seen.kind is ReadKind.PREVIOUS:
         return ChangeClass.NOT_JUDGED
-    if not config.two_valued and _clipped(state, read_back, config):
+    # A 0 waited out is judged as when it began: sent values since then neither make it the
+    # boiler's own limit nor put it off (R6.4 of W32).
+    fell_to_zero = seen.zero is not None and seen.zero.confirmed
+    limit = not config.two_valued and not seen.short_zero and not fell_to_zero
+    if limit and _clipped(state, read_back, config):
         return ChangeClass.CLIPPED
     if state.foreign_steps >= STEADY_STEPS and (
         state.confirmed_at is not None
+        or fell_to_zero
         or _overdue(state, now, config)
         or _stuck(state, read_back, now, config)
     ):
@@ -641,14 +707,19 @@ def _fall_back(
     """After the start phase: a fall-back — it came into the fall-back set now, or the value
     sent has not been read back its timeout after the send — is a lost command with a trace of
     an outage; without one, the first within an hour or one a send explains is a lost command
-    too, a second that no send explains is another controller (answer E)."""
+    too, a second that no send explains is another controller (answer E). A 0 (R6.4 of W32) is
+    judged by what explained it when it began; the fourth separate one within an hour is no first
+    fall-back — the short ones before it, not judged, were fall-backs too."""
     last = _latest(state.sent_at, state.fallen_at)
     waited = (
         state.confirmed_at is None and last is not None and now - last >= config.confirm_timeout_s
     )
     if not (seen.fell or waited):
         return ChangeClass.NOT_JUDGED
-    if seen.trace or _explained(state, now) or not _recent_fall_back(state, now):
+    zero = seen.zero
+    explained = zero.explained if zero is not None and seen.fell else _explained(state, now)
+    recent = _recent_fall_back(state, now) or (zero is not None and zero.at_once)
+    if seen.trace or explained or not recent:
         return ChangeClass.LOST_COMMAND
     return ChangeClass.ANOTHER_CONTROLLER
 
@@ -714,6 +785,7 @@ def _observe(
     if read_back is None:
         # Unknown: what the read-back shows is followed afresh once it is back (KD-01).
         state = replace(state, shown=None, shown_since=None, away_since=None, missed=())
+        state = _pause_zero(state)
         if config.read_back:
             state = replace(
                 state,
@@ -739,9 +811,15 @@ def _observe(
             and _sent_recently(state, read_back, now, config)
         )
     )
-    if not ours:
+    state = _follow_zero(state, read_back, ours, trace, returned, quiet, now, config)
+    short_zero = state.zero is not None and not _zero_lasted(state, now)
+    has_sent = state.written is not None or bool(state.sent_values) or state.ever_confirmed
+    if not ours and not (short_zero and has_sent):
+        # A 0 seen after the plugin has sent becomes the baseline only once it has lasted.
         state = _learn_baseline(state, read_back, context, quiet, config)
     kind = _kind(state, read_back, ours, context, trace, now, config)
+    zero = None if state.zero is None or state.zero.standing else state.zero
+    zero_falls_back = zero is not None and kind is ReadKind.FALL_BACK
     unshown = (
         not config.two_valued
         and not quiet
@@ -754,6 +832,8 @@ def _observe(
         if unshown
         else None,
     )
+    if zero is not None and short_zero and not zero.at_once and not quiet:
+        kind = ReadKind.ZERO  # not judged yet (R6.4 of W32)
     last = state.last_kind
     fell = kind is ReadKind.FALL_BACK and (
         state.fell_quiet or (last is not None and last is not ReadKind.FALL_BACK)
@@ -784,8 +864,12 @@ def _observe(
             state = replace(state, start_done=True, ignored=False, ignored_values=())
     else:
         state = replace(state, held_since=None)
-        if kind is ReadKind.OTHER and not quiet:
-            if _near(read_back, state.foreign, tolerance):
+        if kind is ReadKind.ZERO:
+            pass  # skipped: another value seen before it goes on being counted after it
+        elif kind is ReadKind.OTHER and not quiet:
+            if zero is not None:
+                state = replace(state, foreign=read_back, foreign_steps=zero.steps)
+            elif _near(read_back, state.foreign, tolerance):
                 state = replace(state, foreign_steps=state.foreign_steps + 1)
             else:
                 state = replace(state, foreign=read_back, foreign_steps=1)
@@ -799,7 +883,105 @@ def _observe(
     )
     state = replace(state, last_kind=kind, late=late, fell_quiet=fell and quiet)
     state = _note_attempt_trace(state, trace)
-    return state, Observation(kind, trace, quiet, returned, fell)
+    return state, Observation(kind, trace, quiet, returned, fell, zero, short_zero, zero_falls_back)
+
+
+# --- a setpoint read back as 0 (R6.4 of W32) ----------------------------------------------------
+
+
+def _zero_lasted(state: GuardState, now: float) -> bool:
+    return state.zero_since is not None and now - state.zero_since >= ZERO_WAIT_S
+
+
+def _pause_zero(state: GuardState) -> GuardState:
+    """An unknown read-back, or a hot-water draw, within a 0: its time starts afresh after it, and
+    it stays the same one — not counted again."""
+    if state.zero is None:
+        return state
+    return replace(state, zero=replace(state.zero, steps=0), zero_since=None)
+
+
+def _follow_zero(
+    state: GuardState,
+    read_back: float,
+    ours: bool,
+    trace: bool,
+    returned: bool,
+    quiet: bool,
+    now: float,
+    config: GuardConfig,
+) -> GuardState:
+    """The setpoint's 0 the read-back shows, from its first step to the next real value. One that
+    stood before the plugin's value went out, or that is the plugin's own (its "off", its
+    previous value), is judged as before; any other is counted among the hour's — but one after
+    the plugin's own silence, which lets its override lapse — with what explains it now."""
+    if config.two_valued:
+        return state
+    if abs(read_back) > ZERO_K:
+        return state if state.zero is None else replace(state, zero=None, zero_since=None)
+    if ours or _previous(state, read_back, now, config):
+        return replace(state, zero=ZeroSpell(standing=True), zero_since=None)
+    since = now if state.zero_since is None else state.zero_since
+    zero = state.zero
+    if state.written is None or (zero is not None and zero.standing):
+        return replace(state, zero=ZeroSpell(standing=True), zero_since=since)
+    if quiet:
+        return _pause_zero(state)
+    if zero is not None:
+        return replace(state, zero=replace(zero, steps=zero.steps + 1), zero_since=since)
+    lapsed = config.write_type is WriteType.EXPIRING and _lapsed(state, now, config)
+    earlier = tuple(t for t in state.zeros if now - t <= ZERO_WINDOW_S)
+    back = config.write_type is WriteType.HELD and returned
+    zero = ZeroSpell(
+        at_once=not lapsed and len(earlier) + 1 >= ZERO_COUNT,
+        steps=1,
+        explained=lapsed or trace or back or _explained(state, now),
+        confirmed=state.confirmed_at is not None,
+    )
+    zeros = earlier if lapsed else (*earlier, now)
+    return replace(state, zero=zero, zero_since=now, zeros=zeros)
+
+
+def _zero_answered(state: GuardState, seen: Observation) -> GuardState:
+    """The setpoint sent again for the 0 shown now, if any."""
+    if seen.zero is None or state.zero is None:
+        return state
+    return replace(state, zero=replace(state.zero, answered=True))
+
+
+def _zero_due(state: GuardState, seen: Observation, config: GuardConfig) -> bool:
+    """Whether a waited 0 is to be answered now: once, at its second step — at its first where 0
+    is the value from before the plugin, or a held target has just come back."""
+    zero = state.zero
+    if zero is None or zero.answered:
+        return False
+    back = config.write_type is WriteType.HELD and seen.returned
+    return zero.steps >= STEADY_STEPS or seen.zero_falls_back or back
+
+
+def _answer_zero(
+    state: GuardState,
+    desired: float,
+    seen: Observation,
+    now: float,
+    config: GuardConfig,
+    *,
+    exact: bool,
+) -> GuardResult:
+    """The setpoint sent again for a 0 not judged yet: a gateway that restarted shows 0 too. What
+    the 0 is judged by later stays as it is — the resend is no new send of its own. A lost
+    command, counted, where 0 is the value from before the plugin or a held target came back, as
+    before. The write-rate guard puts it off to the next step."""
+    judged = ChangeClass.ZERO
+    if state.written_at is not None and now - state.written_at < config.min_interval_s:
+        return GuardResult(state, judged=judged)
+    lost = seen.zero_falls_back or (config.write_type is WriteType.HELD and seen.returned)
+    state = _zero_answered(state, seen)
+    if not _is_new(state, desired, config, exact):
+        sent = replace(state, written=desired, written_at=now, retry=False, keepalive_due=False)
+        return GuardResult(sent, WriteAction(desired, WriteKind.RESEND), (), lost, judged)
+    result = _send(state, desired, WriteKind.CHANGE, now, config, seen.trace)
+    return replace(result, lost=lost, judged=judged)
 
 
 def _note_attempt_trace(state: GuardState, trace: bool) -> GuardState:
@@ -1061,6 +1243,17 @@ def _union(values: tuple[float, ...], more: tuple[float, ...]) -> tuple[float, .
     return (*values, *(v for v in more if v not in values))
 
 
+def _is_new(state: GuardState, desired: float, config: GuardConfig, exact: bool) -> bool:
+    """Whether the value asked for is worth a write of its own: beyond the tolerance of the one
+    written, or a bound to meet exactly (F14)."""
+    written = state.written
+    return (
+        written is None
+        or not _near(desired, written, config.tolerance)
+        or (exact and abs(desired - written) > EXACT_K)
+    )
+
+
 def _plan(
     state: GuardState,
     desired: float,
@@ -1075,11 +1268,7 @@ def _plan(
     """Nothing to react to: a new value — beyond the tolerance of the one written, or a bound
     that must be met exactly (``exact``, F14) —, a keep-alive or a held refresh — or nothing."""
     written = state.written
-    if (
-        written is None
-        or not _near(desired, written, config.tolerance)
-        or (exact and abs(desired - written) > EXACT_K)
-    ):
+    if written is None or _is_new(state, desired, config, exact):
         result = _send(state, desired, WriteKind.CHANGE, now, config, seen.trace)
         return replace(result, events=events, judged=judged)
     written_at = state.written_at if state.written_at is not None else now
@@ -1214,6 +1403,8 @@ def _clock(state: GuardState, now: float, config: GuardConfig) -> GuardState:
             moved[item.name] = now
     if any(t > now for t in state.fallbacks):
         moved["fallbacks"] = tuple(min(t, now) for t in state.fallbacks)
+    if any(t > now for t in state.zeros):
+        moved["zeros"] = tuple(min(t, now) for t in state.zeros)
     if any(t > now for t, _v in state.recent):
         moved["recent"] = tuple((min(t, now), v) for t, v in state.recent)
     if any(t > now for t, _v in state.left):
