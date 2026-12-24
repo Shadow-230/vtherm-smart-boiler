@@ -1920,6 +1920,23 @@
           },
           "mixing_circuits": {
             "name": "Circuits behind a mixing valve"
+          },
+          "water_basis": {
+            "name": "The boiler's water now",
+            "state": {
+              "calling": "Set by a call now",
+              "held": "Held after the last call",
+              "nobody": "No call sets it: it waits"
+            }
+          },
+          "water_groups": {
+            "name": "Whose water the boiler gives"
+          },
+          "water_rooms": {
+            "name": "Rooms the boiler's water is for"
+          },
+          "water_unknown_rooms": {
+            "name": "Rooms without data from VT"
           }
         }
       },

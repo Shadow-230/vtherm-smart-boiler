@@ -42,6 +42,7 @@ import {
 import { profileZone, userLocale } from "./time";
 import type { HassEntity, HomeAssistant, Installation } from "./types";
 import { attributeCelsius, entityCelsius } from "./units";
+import { waterSource, waterSourceNames, waterSourceText } from "./water-source";
 import { momentLabel } from "./why";
 
 export const STATUS_TAG = "vtherm-smart-boiler-status";
@@ -484,6 +485,21 @@ export class SmartBoilerStatus extends LitElement {
     </section>`;
   }
 
+  // ----------------------------------------------------------------- whose water the boiler gives
+
+  /** W32 (R8): the circuits whose need sets the boiler's water now, with their rooms, and each
+   * room of which VT gives nothing. Nothing where Control state does not say: no mixing valve the
+   * plugin runs, or control not setting the water. */
+  private waterSourceCard(): TemplateResult | typeof nothing {
+    const source = waterSource(this.entity("control_state"));
+    if (!source || !this.installation) return nothing;
+    const words = (key: string, values?: Record<string, string>) => this.t(key, values);
+    return html`<section class="card" data-card="water-source">
+      <div class="head"><h3>${this.t("water_source.title")}</h3></div>
+      <p>${waterSourceText(words, source, waterSourceNames(this.installation, words))}</p>
+    </section>`;
+  }
+
   // ----------------------------------------------------------------------- the building values
 
   private buildingRow([key, button, digits]: (typeof BUILDING)[number]): TemplateResult | typeof nothing {
@@ -607,8 +623,8 @@ export class SmartBoilerStatus extends LitElement {
     const confirming = this.confirming;
     return html`
       <div class="grid">
-        ${this.diagnosisCard()} ${this.alarmsCard()} ${this.signalsCard()} ${this.cutoffCard()} ${this.buildingCard()}
-        ${this.lowestWaterCard()}
+        ${this.diagnosisCard()} ${this.alarmsCard()} ${this.signalsCard()} ${this.waterSourceCard()} ${this.cutoffCard()}
+        ${this.buildingCard()} ${this.lowestWaterCard()}
       </div>
       ${confirming
         ? html`<dialog aria-labelledby="reset-title" @cancel=${() => (this.confirming = "")}>

@@ -9,6 +9,7 @@ import { formatNumber, formatTemperature, numberOf } from "./format";
 import { isMixing, mixingFor, mixingNow, mixingValues } from "./mixing";
 import { attributeCelsius, entityCelsius, weatherCelsius } from "./units";
 import type { HassEntity, Installation } from "./types";
+import { waterSource, waterSourceNames, waterSourceText } from "./water-source";
 
 export type Translate = (key: string, values?: Record<string, string>) => string;
 
@@ -42,6 +43,9 @@ export interface StatusView {
    * words (`callReasonText`), where the burner is not lit or not seen; absent otherwise, and where
    * the plugin's texts are not loaded. Takes the burner's words' place as `held` does, after it. */
   stands?: string;
+  /** W32 (R8): whose water the boiler gives now, in words (`water-source.ts`); absent where
+   * Control state does not say, and for a past moment. */
+  water?: string;
   /** The control state's own code ("heating", "idle", …), or "monitoring" without control. */
   code: string;
 }
@@ -205,12 +209,14 @@ function statusView(inputs: LiveInputs): StatusView {
   const stands = notLit && held == null ? standsWords(inputs, now) : null;
   const control = plugin(inputs, "control_state");
   if (control && control.state !== "unavailable") {
+    const source = inputs.past === true ? null : waterSource(control);
     return {
       title: controlStateText(control.state, inputs.stateText(control), t),
       detail: reasonsDetail(inputs, control, held, stands),
       heat,
       ...(held == null ? {} : { held }),
       ...(stands == null ? {} : { stands: stands.text }),
+      ...(source == null ? {} : { water: waterSourceText(t, source, waterSourceNames(inputs.installation, t)) }),
       code: control.state,
     };
   }

@@ -1920,6 +1920,23 @@
           },
           "mixing_circuits": {
             "name": "Obiegi za zaworem mieszającym"
+          },
+          "water_basis": {
+            "name": "Woda z kotła teraz",
+            "state": {
+              "calling": "Według tego, kto teraz woła",
+              "held": "Trzymana po ostatnim wołaniu",
+              "nobody": "Bez wołania: woda czeka"
+            }
+          },
+          "water_groups": {
+            "name": "Dla kogo jest woda z kotła"
+          },
+          "water_rooms": {
+            "name": "Pokoje, dla których jest woda z kotła"
+          },
+          "water_unknown_rooms": {
+            "name": "Pokoje bez danych z VT"
           }
         }
       },

@@ -56,6 +56,7 @@ from .core.signal_check import (
     SignalStatus,
 )
 from .core.signals import Signal
+from .core.water_source import WaterSource
 from .core.weekly import MIN_WEEK_DEGREE_DAYS
 from .core.zones import SelectionStatus
 from .entity import (
@@ -916,6 +917,10 @@ class ControlStateSensor(ControlEntity, SensorEntity):
             "call_reason",
             "curve_outdoor_now",
             "mixing_circuits",
+            "water_basis",
+            "water_groups",
+            "water_rooms",
+            "water_unknown_rooms",
             *DEMAND_ATTRIBUTES,
             *CUTOFF_ATTRIBUTES,  # W33: only the cut-off's status is recorded
         }
@@ -980,6 +985,8 @@ class ControlStateSensor(ControlEntity, SensorEntity):
             "vt_off_hold_source": self.control.off_hold.source.value,
             # I28.5: each circuit behind a mixing valve the plugin runs.
             **_mixing(status, self.system),
+            # W32 (R8): whose water the boiler gives now.
+            **_water_source(status.water_source),
         }
         return in_system_units(attributes, _CONTROL_STATE_UNITS, self.system)
 
@@ -1034,6 +1041,20 @@ def _mixing(status: Any, system: str) -> dict[str, Any]:
             )
             for item in status.mixing
         ]
+    }
+
+
+def _water_source(source: WaterSource | None) -> dict[str, Any]:
+    """W32 (R8): whose water the boiler gives now — why (calling, held after the last call, nobody),
+    the circuits' IDs or "main" for the main curve, their rooms, and the rooms of which VT gives
+    nothing; nothing where control does not say (``ControlStatus.water_source``)."""
+    if source is None:
+        return {}
+    return {
+        "water_basis": source.basis.value,
+        "water_groups": list(source.groups),
+        "water_rooms": list(source.rooms),
+        "water_unknown_rooms": list(source.unknown_rooms),
     }
 
 

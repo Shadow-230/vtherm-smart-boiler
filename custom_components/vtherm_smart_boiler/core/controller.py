@@ -117,7 +117,8 @@ claim is its rooms' — every room on no mixed circuit, or not known now (the wa
 mixed circuit claiming, the curve applies as before. "Stopped", the boiler's fault, control
 switched off and a hand-back clear the claims. A mixed circuit its valve closed for safety
 (``ControlInputs.mixing_closed``) claims nothing. Only the boiler's water is held so: each valve
-follows its own target.
+follows its own target. Whose water the boiler gives is told with each such decision
+(``ControlDecision.water_source``, W32, R8); nothing reads it back.
 
 Zone signals only correct the curve (weather is counted once). A room's temperature judges it only
 while trusted (I12, decision 8; ``core.zones.room_trusted``): not in VT's safety mode, its
@@ -211,6 +212,7 @@ from .off_hold import DEFAULT_HOLD_S as OFF_HOLD_DEFAULT_S
 from .off_hold import VT_DELAY_MAX_S, hold_in_force
 from .outdoor_cutoff import CutoffConfig, CutoffState, follow_cutoff
 from .readings import READING_TOLERANCE_K, ZONE_OPEN, ZoneState
+from .water_source import MAIN_GROUP, WaterBasis, WaterSource
 from .zone_watch import (
     ZoneWatch,
     follow_zones,
@@ -580,6 +582,13 @@ class ControlState:
     curve_called_at: float | None = None
     mixing_called_at: Mapping[str, float] = field(default_factory=dict)
     water_basis: tuple[bool, tuple[str, ...], tuple[tuple[str, float], ...]] = (True, (), ())
+    # W32 (R8), told to the user only: the rooms that called when each claim was last renewed —
+    # read only while that claim holds —, and the water the curve (``MAIN_GROUP``, its correction
+    # in it) and each mixed circuit needed at the last water decision, claiming it or not. In
+    # memory only.
+    curve_called_by: tuple[str, ...] = ()
+    mixing_called_by: Mapping[str, tuple[str, ...]] = field(default_factory=dict)
+    water_needs: Mapping[str, float] = field(default_factory=dict)
     # W33: the outdoor cut-off, followed at every step — control on or off — and never stored:
     # after a restart it starts "not holding" (W33-D7).
     cutoff: CutoffState = field(default_factory=CutoffState)
@@ -644,6 +653,9 @@ class ControlDecision:
     demand: Demand | None = None
     # I28: each mixed circuit at this step, at every step.
     mixing: tuple[MixingNeed, ...] = ()
+    # W32 (R8): whose water the boiler gives now, told to the user only. ``None`` without a mixing
+    # valve the plugin runs, with on/off control, and while control decides no water.
+    water_source: WaterSource | None = None
     # W33: the outdoor cut-off at this step, at every step — "would hold" while control is off,
     # handed back or latched.
     cutoff: CutoffState = field(default_factory=CutoffState)
@@ -1146,6 +1158,7 @@ def _heating_decision(
             correction_at_top=top,
         )
         requested = curve_value + correction
+        state = replace(state, water_needs=_water_needs(state, config, requested))
         if not curve_applies:
             assert mixed_need is not None  # a mixed circuit claims it, or the curve applies
             water.append(Reason.MIXING_ONLY)
@@ -1197,6 +1210,7 @@ def _heating_decision(
         correction_at_limit=new_state.correction_limit_s >= CORRECTION_LIMIT_S,
         short_zones=_short_zones(inputs, config),
         most_short=_most_short(inputs, config),
+        water_source=_water_source(state, inputs, config, asks),
     )
 
 
@@ -1436,26 +1450,45 @@ def _follow_claims(
     """I28.3: when the curve's rooms and each mixed circuit last called, after this step. The
     curve's claim is renewed by a room on no mixed circuit that calls or is not known now — the
     warmer side; a mixed circuit's by one of its rooms calling. Nothing without mixed circuits:
-    the curve then always applies."""
+    the curve then always applies. With each, the rooms that called then (W32, R8)."""
     if not config.mixing:
         return state
     now = inputs.now
     wanting = _wanting(inputs, config)
-    curve_calls = any(
-        not _mixing_only(z.zone_id, config)
-        and (z.zone_id in wanting or not z.is_known(now, config.zone_max_age_s))
-        for z in inputs.zones
-    )
+    curve_calls = _curve_calls(inputs, config, wanting)
     called = dict(state.mixing_called_at)
+    called_by = dict(state.mixing_called_by)
     for circuit in config.mixing:
         if circuit.calls(wanting):
             called[circuit.circuit_id] = now
+            called_by[circuit.circuit_id] = _callers_of(circuit, wanting)
     known = {circuit.circuit_id for circuit in config.mixing}
     return replace(
         state,
         curve_called_at=now if curve_calls else state.curve_called_at,
+        curve_called_by=_curve_callers(config, wanting) if curve_calls else state.curve_called_by,
         mixing_called_at={key: at for key, at in called.items() if key in known},
+        mixing_called_by={key: rooms for key, rooms in called_by.items() if key in known},
     )
+
+
+def _curve_calls(inputs: ControlInputs, config: ControlConfig, wanting: set[str]) -> bool:
+    """A room on no mixed circuit calls, or is not known now (the warmer side)."""
+    return any(
+        not _mixing_only(z.zone_id, config)
+        and (z.zone_id in wanting or not z.is_known(inputs.now, config.zone_max_age_s))
+        for z in inputs.zones
+    )
+
+
+def _curve_callers(config: ControlConfig, wanting: set[str]) -> tuple[str, ...]:
+    """Of the rooms that call, those that call for the curve; a room not known is none."""
+    return tuple(sorted(zone for zone in wanting if not _mixing_only(zone, config)))
+
+
+def _callers_of(circuit: MixingCircuit | OtherAutomation, wanting: set[str]) -> tuple[str, ...]:
+    """Of the rooms that call, those of the circuit."""
+    return tuple(sorted(wanting if circuit.every_room else wanting & circuit.zones))
 
 
 def claim_hold_s(cycles: Iterable[float | None]) -> float:
@@ -1526,6 +1559,77 @@ def _claims(
         or not claiming
     )
     return curve, claiming, max(needs.values(), default=None)
+
+
+def _water_needs(state: ControlState, config: ControlConfig, curve_need: float) -> dict[str, float]:
+    """W32 (R8): the water the curve and each mixed circuit need at a water decision, claiming it
+    or not — what ``_water_source`` compares until the next one."""
+    if not config.mixing:
+        return {}
+    needs = {c.circuit_id: boiler_need(_mixing_target(state, c)[0]) for c in config.mixing}
+    return {MAIN_GROUP: curve_need, **needs}
+
+
+@dataclass(frozen=True, slots=True)
+class _Claim:
+    """W32 (R8): a group that claims the boiler's water now: its need, whether it calls now, and
+    its rooms that call — else those of its last call."""
+
+    group_id: str
+    need: float
+    calling: bool
+    rooms: tuple[str, ...]
+
+
+def _water_source(
+    state: ControlState, inputs: ControlInputs, config: ControlConfig, asks: CircuitsAsking
+) -> WaterSource | None:
+    """W32 (R8): whose water the boiler gives, by the claims the water decision followed
+    (``_claims``) and the needs it found; it decides nothing. A circuit run by other automation
+    that asks holds the water where its need is the highest; one that states no need, only where
+    nothing else claims the water. ``None`` without a mixing valve the plugin runs."""
+    if not config.mixing:
+        return None
+    now = inputs.now
+    wanting = _wanting(inputs, config)
+    needs = state.water_needs  # a group missing in it is still told where it claims alone
+    claims: list[_Claim] = []
+    if _claim_holds(state.curve_called_at, now, _curve_hold_s(inputs, config)):
+        calling = _curve_calls(inputs, config, wanting)
+        rooms = _curve_callers(config, wanting) if calling else state.curve_called_by
+        claims.append(_Claim(MAIN_GROUP, needs.get(MAIN_GROUP, -math.inf), calling, rooms))
+    circuits = {circuit.circuit_id: circuit for circuit in config.mixing}
+    for mixed in _mixing_needs(state, inputs, config):
+        if mixed.need is None:
+            continue  # it claims nothing, or its valve is closed for safety
+        key = mixed.circuit_id
+        rooms = (
+            _callers_of(circuits[key], wanting)
+            if mixed.calling
+            else state.mixing_called_by.get(key, ())
+        )
+        claims.append(_Claim(key, needs.get(key, mixed.need), mixed.calling, rooms))
+    for other in config.other_automation:
+        if other.circuit_id not in asks.asking:
+            continue
+        need = inputs.circuit_needs.get(other.circuit_id)
+        if need is None:
+            need = other.needed
+        rooms = _callers_of(other, wanting)
+        claims.append(_Claim(other.circuit_id, -math.inf if need is None else need, True, rooms))
+    highest = max((claim.need for claim in claims), default=0.0)
+    first = [claim for claim in claims if claim.need >= highest - _EPSILON]
+    calling = any(claim.calling for claim in first)
+    named = {room for claim in first if claim.calling == calling for room in claim.rooms}
+    basis = WaterBasis.CALLING if calling else WaterBasis.HELD if first else WaterBasis.NOBODY
+    return WaterSource(
+        basis,
+        groups=tuple(claim.group_id for claim in first),
+        rooms=tuple(z.zone_id for z in inputs.zones if z.zone_id in named),
+        unknown_rooms=tuple(
+            z.zone_id for z in inputs.zones if not z.is_known(now, config.zone_max_age_s)
+        ),
+    )
 
 
 SATISFIED = 0.7  # every zone below this opening is clearly satisfied

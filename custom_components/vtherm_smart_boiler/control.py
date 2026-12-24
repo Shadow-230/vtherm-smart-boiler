@@ -332,6 +332,7 @@ from .core.signal_check import (
     rejection_to_stored,
 )
 from .core.signals import Signal
+from .core.water_source import WaterSource
 from .core.zone_watch import in_recognition, no_zone_issue_due, vt_unknown_issue_due
 from .mixing_drive import VALVE_NOT_CLOSING, MixingDrives, drive_services
 from .transport.entities import (
@@ -1113,6 +1114,10 @@ class ControlStatus:
     no_heat: NoHeat = NO_HEAT_UNKNOWN
     # I28.5: each circuit behind a mixing valve the plugin runs (``MixingDrives.status``).
     mixing: tuple[Mapping[str, Any], ...] = ()
+    # W32 (R8): whose water the boiler gives now (``ControlDecision.water_source``); ``None`` too
+    # while another controller has the boiler: nothing is written, so the water is not control's.
+    # Shown only: nothing in control reads it.
+    water_source: WaterSource | None = None
     # W33: the outdoor cut-off as the last step followed it (``core.outdoor_cutoff``) — its
     # status, since when, the threshold and band acted on, the value read, its source and when
     # that source last reported; followed control on or off, so while control is off, handed
@@ -2970,6 +2975,7 @@ class ControlUnit:
                 frost_protection_by=self._frost_protection_shown(),
                 no_heat=no_heat(ControlMode.NOT_ALLOWED, (), self._status.no_heat),
                 cutoff_holds=False,  # W33: handed back, control holds nothing off
+                water_source=None,  # W32: and gives no water
             )
         else:
             if self._step_failing:
@@ -3096,6 +3102,7 @@ class ControlUnit:
                 rooms_calling=_rooms_calling(out.decision),
             ),
             mixing=self._mixing.status(),
+            water_source=None if out.blocked else out.decision.water_source,
             cutoff=out.decision.cutoff,
             cutoff_holds=_holds_by_cutoff(out),
         )

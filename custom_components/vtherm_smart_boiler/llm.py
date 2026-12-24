@@ -82,6 +82,7 @@ from .core.journal import option_fields
 from .core.mixing import MIXING_MARGIN_K
 from .core.parameters import PARAMETER_DEFS, ParameterKey, Source
 from .core.signals import Signal
+from .core.water_source import MAIN_GROUP, WaterSource
 from .entity import (
     code_text,
     cutoff_attributes,
@@ -510,7 +511,9 @@ class BoilerStatusTool(ReadTool):
         "status, the threshold, the outdoor value read), the water it asks and the boiler "
         "confirmed, the water the heating curve gives now, "
         "and each circuit behind a mixing valve it runs (its target, the mixed water, what the "
-        "valve was told, whether the valve is closed for safety). "
+        "valve was told, whether the valve is closed for safety) and, with one, whose water the "
+        "boiler gives (which circuit or the main curve, for which rooms, and whether they call "
+        "now, called last, or nobody calls). "
         "Use it for 'is the boiler heating?', 'how hot is the water?', 'what is the pressure?'. "
         "null means not known now (not linked, or not reported lately); control null: the "
         "plugin only watches the boiler. Temperatures in temperature_unit."
@@ -568,6 +571,30 @@ def _control(ask: Ask) -> dict[str, Any] | None:
         ),
         # I28.5: each circuit behind a mixing valve the plugin runs, as Control state shows it.
         "mixing_circuits": [_mixing_now(ask, item) for item in status.mixing],
+        # W32 (R8): whose water the boiler gives now.
+        "water_source": _water_source(ask, status.water_source),
+    }
+
+
+def _water_source(ask: Ask, source: WaterSource | None) -> dict[str, Any] | None:
+    """W32 (R8): whose water the boiler gives now, by names — why, the circuits (the main curve
+    named as such), their rooms, and the rooms of which VT gives nothing; ``None`` where control
+    does not say (no mixing valve the plugin runs, or no water decided now)."""
+    if source is None:
+        return None
+    circuits = ask.coordinator.config.circuit_names
+    link = ask.coordinator.link
+    return {
+        "basis": source.basis.value,
+        "basis_text": ask.text("sensor", "control_state", "water_basis", source.basis.value),
+        "circuits": [
+            ask.page_text("water_source.main", "main curve")
+            if group == MAIN_GROUP
+            else circuits.get(group, group)
+            for group in source.groups
+        ],
+        "rooms": link.zone_names(source.rooms),
+        "rooms_without_data_from_vt": link.zone_names(source.unknown_rooms),
     }
 
 
