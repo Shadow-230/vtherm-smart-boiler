@@ -42,6 +42,9 @@ source that contradicts an earlier decision of the owner is reported to the owne
   heats, the water has the floor's temperature.
 - 2026-12-24: today's thresholds for calling the boiler are not built on; they change with VTherm
   Fine-Grained Demand (FGD). A floor alone is assumed to be able to call the boiler.
+- 2026-12-24: today's VT and its limits for starting the boiler are too general and do not control
+  well. So nothing seen under them is a yardstick: not the number of starts, not how far the valves
+  open, not how often only the floor takes heat.
 - 2026-12-24: the plan says how such control is carried out, above all with OpenTherm.
 - 2026-12-24: every element and every layout goes through the publications.
 
@@ -79,6 +82,8 @@ thermostats in one room; one thermostat over both.
 4. Cooler water makes room valves open wider, which can call the warmer water back. Is this loop
    described, how is it recognised, and how is it damped?
 5. How is it judged that a supply temperature is steady enough?
+6. Room valves may open for minutes only, and by turns. How is a group's lasting need told from one
+   valve's passing one?
 
 ### Q2. Need: when does a room or a circuit need warmer water?
 
@@ -91,6 +96,8 @@ thermostats in one room; one thermostat over both.
 4. How far, and for how long, may a room be below its setpoint before comfort suffers?
 5. How are a raised setpoint, an open window and a warm-up after a setback told apart from a lasting
    need?
+6. While the radiators' valves are only a little open, or open by turns, which share of the heat do
+   they still take, and what becomes of their rooms when the water is cooler?
 
 ### Q3. The water of each group
 
@@ -112,6 +119,10 @@ thermostats in one room; one thermostat over both.
 4. How many starts, and how short a burn, are held to be harmful or acceptable?
 5. Below which supply temperature do boilers not light, and how is that seen from outside?
 6. What does the fuel use gain from cooler water, and when does it gain nothing?
+7. How much of a boiler's starts comes from the rooms' request going on and off, and how much from
+   the water's temperature? What can the water change while another decides when the boiler heats?
+8. What does a rule for the water ask of whoever decides when the boiler heats, and what does it
+   cost when that decision rests on a fixed number of devices or a fixed power?
 
 ### Q5. The floor's protection
 
@@ -186,6 +197,7 @@ EMS-ESP, ESPHome, DIYLess and a user's own entity:
 3. Which models of a radiator valve, a floor and a boiler are good enough to judge this in a
    simulator?
 4. Which shares of the heating season does a floor heat alone in published houses with both?
+5. Against what is a new control compared where the control in use is itself poor?
 
 ## Facts
 
@@ -278,9 +290,11 @@ layouts in the releases. How a setting is stored is the code's own matter.
 
 ## Beside the publications
 
-A read of the owner's own history, started by the owner in another session, tells how long only the
-floor took heat and how far the radiators' valves stood open. It shows how much the feature gives
-that house. No value of it goes into the plugin, its tests or its documents, and it sets no rule.
+A read of the owner's own history, made by the owner in another session (2026-12-24), tells how long
+only the floor took heat and how far the radiators' valves stood open. By the owner's word it is a
+hint, never an oracle: it was recorded under a control that is itself too general. It may suggest a
+question; it answers none and sets no rule. No value of it goes into the plugin, its tests or its
+documents, and the publications' check is not given it.
 
 ## Steps, once the rules are approved
 
