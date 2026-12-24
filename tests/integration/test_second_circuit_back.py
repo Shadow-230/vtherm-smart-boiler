@@ -299,9 +299,12 @@ async def test_a_0_with_the_answer_yes_is_told_with_the_other_answer_which_then_
     assert not found.on  # never for the heat: its command could have carried the 0
     notice = issue(rig, "second_circuit_lost")
     assert notice is not None
-    assert notice.translation_key == "second_circuit_lost_module_zero"
+    assert notice.translation_key == "second_circuit_lost_module_zero_unconfirmed"
     await rig.advance(300)
     assert (found.value, found.on) == (LOWEST, True)  # given back with its pump on
+    notice = issue(rig, "second_circuit_lost")
+    assert notice is not None
+    assert notice.translation_key == "second_circuit_lost_module_zero"  # the module reports both
     assert rig.entry is not None
     changed = copy.deepcopy(dict(rig.entry.options))
     changed["circuits"][1]["second_pump_with_setpoint"] = "no"
@@ -321,7 +324,7 @@ async def test_a_module_too_warm_is_not_told_with_the_other_answer(rig: Rig) -> 
     await until(rig, lambda: lost(rig) == "on")
     notice = issue(rig, "second_circuit_lost")
     assert notice is not None
-    assert notice.translation_key == "second_circuit_lost_module"
+    assert notice.translation_key == "second_circuit_lost_module_unconfirmed"
 
 
 # --- 4: given back alone, against a controller that fights ---
@@ -489,7 +492,8 @@ async def _with_old(
     """The house of now, with what an earlier run held through the old device; ``there``: Home
     Assistant still has its entities. The old device."""
     found = devices(rig)
-    before = Second(rig.hass, value=FLOOR_WATER, on=True, water=OLD_WATER, switch=OLD_SWITCH, **old)
+    shown = {"value": FLOOR_WATER, "on": True} | old
+    before = Second(rig.hass, water=OLD_WATER, switch=OLD_SWITCH, **shown)
     found.old = before
     if there:
         before.report()

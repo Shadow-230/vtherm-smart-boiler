@@ -70,6 +70,7 @@ class Second:
     switch: str = SWITCH2
     zero_while_off: bool = False
     gone: set[str] = field(default_factory=set)  # entities of it Home Assistant has not
+    switch_says: str | None = None  # what its switch shows, whatever it was told
     hangs: asyncio.Event | None = None
     old: Second | None = None
 
@@ -109,7 +110,7 @@ class Second:
             shown = "0.0" if self.zero_while_off and not self.on else str(self.value)
             shown = shown if self.available else "unavailable"
             states.async_set(self.water, shown, self.attributes)
-        states.async_set(self.switch, "on" if self.on else "off")
+        states.async_set(self.switch, self.switch_says or ("on" if self.on else "off"))
         for entity in self.gone:
             states.async_remove(entity)
         if self.water != WATER2:

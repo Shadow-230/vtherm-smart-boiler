@@ -24,6 +24,7 @@ from custom_components.vtherm_smart_boiler.config import (
     rename_entity,
 )
 from custom_components.vtherm_smart_boiler.config_flow import options_blockers
+from custom_components.vtherm_smart_boiler.control import RUNTIME_BLOCKERS
 from custom_components.vtherm_smart_boiler.control_config import (
     CONFIG_BLOCKERS,
     circuit_blockers,
@@ -467,6 +468,54 @@ def test_a_read_back_that_is_another_circuit_s_sensor_is_refused(key: str) -> No
     assert ENTITIES in blockers(options)
 
 
+@pytest.mark.parametrize("key", ["flow_entity", "return_entity"])
+def test_a_read_back_that_is_the_circuit_s_own_sensor_is_refused(key: str) -> None:
+    """The water measured there is not the setpoint its device holds."""
+    options = complete("esphome", second_read_back="sensor.floor_water")
+    options["circuits"][1] = options["circuits"][1] | {key: "sensor.floor_water"}
+    assert ENTITIES in blockers(options)
+    options["circuits"][1] = options["circuits"][1] | {key: "sensor.floor_other"}
+    assert blockers(options) == []
+
+
+def test_sensors_of_the_circuits_beside_the_read_back_block_nothing() -> None:
+    """Each circuit with a flow and a return sensor of its own, none of them the read-back."""
+    options = complete("esphome", second_read_back=READ_BACK)
+    for number, circuit in enumerate(options["circuits"]):
+        circuit |= {"flow_entity": f"sensor.f{number}", "return_entity": f"sensor.r{number}"}
+    assert blockers(options) == []
+
+
+@pytest.mark.parametrize("connection", ["esphome", "ems_esp", "opentherm_gw", "other_entity"])
+def test_a_return_sensor_that_circuit_1_reads_back_too_blocks_nothing_as_before(
+    connection: str,
+) -> None:
+    """Only circuit 2's read-back is refused as a circuit's return sensor: a house that runs today
+    with its boiler's read-back there goes on running, with a second circuit or without."""
+    options = house(connection)
+    read_back = options["control"]["confirmed_entity"]
+    options["circuits"][0]["return_entity"] = read_back
+    assert blockers(options) == []
+    if connection in ("esphome", "ems_esp"):
+        options = complete(connection)
+        options["circuits"][0]["return_entity"] = options["control"]["confirmed_entity"]
+        assert blockers(options) == []
+
+
+def test_a_return_sensor_that_is_a_signal_too_blocks_nothing_as_before() -> None:
+    options = complete("esphome", second_read_back=READ_BACK)
+    options["signals"]["return"] = "sensor.back"
+    options["circuits"][0]["return_entity"] = "sensor.back"
+    assert blockers(options) == []
+
+
+def test_on_ems_esp_a_read_back_left_from_esphome_blocks_no_other_circuit_s_sensor() -> None:
+    """It is never read there, so it is nobody's."""
+    options = complete("ems_esp", second_read_back="sensor.upstairs_water")
+    options["circuits"][0] = options["circuits"][0] | {"flow_entity": "sensor.upstairs_water"}
+    assert blockers(options) == []
+
+
 def test_an_entity_another_circuit_is_driven_through_is_refused() -> None:
     mixing = {
         "id": "hall",
@@ -573,7 +622,7 @@ def _exceptions(language: str) -> dict[str, Any]:
 @pytest.mark.parametrize("language", ["en", "pl"])
 def test_each_refusal_has_a_text_of_its_own_that_names_the_circuit(language: str) -> None:
     texts = _exceptions(language)
-    found = {b: texts[f"blocked_{b}"]["message"] for b in (*SECOND_BLOCKERS, NOT_PRESENT)}
+    found = {b: texts[f"blocked_{b}"]["message"] for b in SECOND_BLOCKERS}
     assert len(set(found.values())) == len(found)
     for blocker, text in found.items():
         assert "{circuits}" in text, blocker
@@ -594,7 +643,10 @@ def test_the_refusals_say_what_lifts_them() -> None:
 
 def test_the_reasons_are_listed_and_one_direct_circuit_only_is_for_no_circuit() -> None:
     assert set(CONFIG_BLOCKERS) >= SECOND_BLOCKERS
-    assert NOT_PRESENT not in CONFIG_BLOCKERS  # read from the boiler, at run time
+    # A boiler that says it has no such circuit is no reason against the others (R6.3): that word
+    # blocks nothing, and has no text of a refusal.
+    assert NOT_PRESENT not in {*CONFIG_BLOCKERS, *RUNTIME_BLOCKERS}
+    assert f"blocked_{NOT_PRESENT}" not in _exceptions("en")
     empty = Installation(Boiler(BoilerClass.FLOW_SETPOINT), ())
     assert circuit_blockers(empty) == {"one_direct_circuit_only": ()}
     config = EntryConfig.from_options(complete("opentherm_gw"))

@@ -26,6 +26,7 @@ from custom_components.vtherm_smart_boiler.core.installation import SecondDevice
 from custom_components.vtherm_smart_boiler.core.limits import Grid
 from custom_components.vtherm_smart_boiler.core.second_circuit import (
     GIVE_BACK_WRITES,
+    PUMP_WRITES,
     BackOutcome,
     SecondConfig,
     SecondFault,
@@ -36,6 +37,7 @@ from custom_components.vtherm_smart_boiler.core.second_circuit import (
     back_write_failed,
     follow_second,
     hand_back_module,
+    hand_back_pump,
     hand_back_writes,
     lowest_taken,
     module_set,
@@ -1051,6 +1053,128 @@ def test_a_hand_back_begun_goes_on_after_a_restart_with_its_count() -> None:
     house.state = unfinished(house.state)
     assert house.back(HOUR) is BackOutcome.FAILED
     assert len(house.waters()) == GIVE_BACK_WRITES
+
+
+@MODULES
+@pytest.mark.parametrize("says", [False, None])
+def test_a_pump_that_never_reports_on_is_told_twice_then_its_hand_back_has_failed(
+    config: SecondConfig, says: bool | None
+) -> None:
+    """Judged by its own report, whatever the command did: off, or nothing at all."""
+    house = House(config)
+    assert house.back(2 * CONFIRM_TIMEOUT_S - STEP, switch_on=says) is BackOutcome.OWED
+    assert house.back(HOUR, switch_on=says) is BackOutcome.FAILED
+    assert house.switches() == [True] * PUMP_WRITES
+    assert min(b - a for a, b in pairwise(house.times("switch"))) >= CONFIRM_TIMEOUT_S
+    assert len(house.waters()) <= GIVE_BACK_WRITES
+
+
+@MODULES
+@pytest.mark.parametrize("late", [STEP, REPORT_S, CONFIRM_TIMEOUT_S - STEP])
+def test_a_pump_that_reports_on_late_is_told_once(config: SecondConfig, late: float) -> None:
+    house = House(config)
+    assert house.back(late - STEP, switch_on=False) is BackOutcome.OWED
+    assert house.back(MIN) is BackOutcome.DONE
+    assert house.switches() == [True]
+
+
+@MODULES
+def test_the_pump_s_commands_are_counted_over_a_restart(config: SecondConfig) -> None:
+    house = House(config)
+    assert house.back(MIN, switch_on=False) is BackOutcome.OWED
+    house.state = unfinished(house.state)
+    assert house.back(HOUR, switch_on=False) is BackOutcome.FAILED
+    assert house.switches() == [True] * PUMP_WRITES
+
+
+@MODULES
+def test_given_back_alone_a_pump_that_does_not_report_on_is_not_called_given_back(
+    config: SecondConfig,
+) -> None:
+    house = House(config, holds=38.0, switch_on=False)
+    house.state = restored_second(target=WATER, heats=True, fault=SecondFault.NOT_SHOWN)
+    house.run(HOUR, switch_on=False)
+    assert house.switches() == [True] * PUMP_WRITES
+    assert house.last.phase is SecondPhase.GIVING_BACK
+    assert house.step(switch_on=True).phase is SecondPhase.GIVEN_BACK
+
+
+@pytest.mark.parametrize("says", [False, None])
+def test_a_pump_alone_is_told_twice_then_given_up(says: bool | None) -> None:
+    """The module's setpoint is gone from Home Assistant: the pump is all that can be set."""
+    house = House(IPM, switch_on=says)
+    told: list[float] = []
+    outcome = BackOutcome.OWED
+    while outcome is BackOutcome.OWED and house.now < HOUR:
+        house.state, tell, outcome = hand_back_pump(house.state, house.inputs(read_back=None))
+        told += [house.now] * tell
+        house.now += STEP
+    assert outcome is BackOutcome.FAILED
+    assert len(told) == PUMP_WRITES
+    assert told[1] - told[0] >= CONFIRM_TIMEOUT_S
+
+
+def test_a_pump_alone_is_done_once_it_reports_on() -> None:
+    house = House(IPM, switch_on=False)
+    house.state, tell, outcome = hand_back_pump(house.state, house.inputs())
+    assert (tell, outcome) == (True, BackOutcome.OWED)
+    house.now += REPORT_S
+    house.state, tell, outcome = hand_back_pump(house.state, house.inputs(switch_on=True))
+    assert (tell, outcome) == (False, BackOutcome.DONE)
+
+
+# --- ESPHome: the boiler's word on the circuit ----------------------------------------------------
+
+
+@pytest.mark.parametrize("claims", [True, False, None])
+def test_until_the_boiler_says_it_has_the_circuit_nothing_but_its_off_is_written(
+    claims: bool | None,
+) -> None:
+    house = House(ESPHOME, switch_on=True)
+    house.run(HOUR, present=None, claims=claims)
+    assert set(house.writes()) <= {("switch", False)}
+    assert house.lost_at() is None  # nothing is given back, nothing is judged
+    house.run(5 * MIN)
+    assert house.last.phase is SecondPhase.HEATING  # taken by itself
+    assert WATER in house.waters()
+
+
+@pytest.mark.parametrize("claims", [True, False])
+def test_a_circuit_never_taken_that_the_boiler_has_not_gets_nothing_at_all(claims: bool) -> None:
+    house = House(ESPHOME)
+    house.run(CONFIRM_TIMEOUT_S, present=False, held=False, claims=claims)
+    assert house.lost_at() is None
+    house.run(HOUR, present=False, held=False, claims=claims)
+    assert house.last.fault is SecondFault.NOT_PRESENT
+    assert house.log == []
+
+
+def test_never_taken_a_no_that_turns_into_yes_has_the_circuit_taken() -> None:
+    house = House(ESPHOME)
+    house.run(10 * MIN, present=False, held=False)
+    house.step(held=False)  # nothing of the plugin's is on it as the boiler says yes
+    house.run(5 * MIN)
+    assert house.last.fault is None
+    assert house.last.phase is SecondPhase.HEATING
+
+
+def test_given_back_for_a_no_it_stays_so_at_a_later_yes() -> None:
+    house = House(ESPHOME)
+    house.run(5 * MIN)
+    house.run(10 * MIN, present=False)
+    count = len(house.log)
+    house.run(HOUR)
+    assert house.last.fault is SecondFault.NOT_PRESENT
+    assert house.last.phase is SecondPhase.GIVEN_BACK
+    assert WATER not in [value for _kind, value in house.writes(count)]
+
+
+@MODULES
+def test_a_module_is_never_asked_whether_the_boiler_has_the_circuit(config: SecondConfig) -> None:
+    house = House(config)
+    house.run(HOUR, present=False)
+    assert house.last.fault is None
+    assert house.last.phase is SecondPhase.HEATING
 
 
 @MODULES
