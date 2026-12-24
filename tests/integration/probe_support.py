@@ -120,9 +120,7 @@ def held_options(
     return entry_options
 
 
-async def start_held(
-    rig: Rig, number: FloorNumber, connection: str, **control: Any
-) -> FakeSwitch:
+async def start_held(rig: Rig, number: FloorNumber, connection: str, **control: Any) -> FakeSwitch:
     """Set an entry up over ``number`` and a heating switch, and switch control on."""
     switch = FakeSwitch(rig.hass)
     switch.register()
@@ -137,7 +135,9 @@ async def start_ems_esp(rig: Rig, number: FakeNumber, **control: Any) -> None:
     await rig.switch(True)
 
 
-async def until(rig: Rig, done: Callable[[], bool], seconds: float = 900.0, step: float = 10.0) -> bool:
+async def until(
+    rig: Rig, done: Callable[[], bool], seconds: float = 900.0, step: float = 10.0
+) -> bool:
     """Advance the clock by ``step`` until ``done()``, at most ``seconds``; whether it was."""
     spent = 0.0
     while not done():
@@ -148,7 +148,9 @@ async def until(rig: Rig, done: Callable[[], bool], seconds: float = 900.0, step
     return True
 
 
-async def ticking(rig: Rig, action: Awaitable[Any], seconds: float = 300.0, step: float = 5.0) -> Any:
+async def ticking(
+    rig: Rig, action: Awaitable[Any], seconds: float = 300.0, step: float = 5.0
+) -> Any:
     """Await ``action`` — an unload, a reload, Home Assistant's stop — while the frozen clock is
     moved on: a hand-back at a stop waits for the boiler to show it, on the loop's own clock."""
     task = asyncio.ensure_future(action)

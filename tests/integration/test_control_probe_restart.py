@@ -319,7 +319,9 @@ async def test_a_missing_or_empty_record_of_probes_is_none(
     assert await until(rig, lambda: attributes(rig).get("boiler_lowest_water") is not None)
 
 
-async def test_probes_older_than_a_day_are_forgotten(rig: Rig, hass_storage: dict[str, Any]) -> None:
+async def test_probes_older_than_a_day_are_forgotten(
+    rig: Rig, hass_storage: dict[str, Any]
+) -> None:
     """The count is the last 24 hours': three probes from two days ago leave room for one now."""
     number = boiler(rig)
     old = now() - 2 * DAY

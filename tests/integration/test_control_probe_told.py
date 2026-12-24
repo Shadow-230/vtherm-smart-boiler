@@ -89,7 +89,7 @@ async def test_the_names_of_the_new_attributes_are_translated(rig: Rig) -> None:
         assert set(attrs["setpoint_probe"]["state"]) == {"raised", "returning"}
 
 
-# --- the repairs' texts ----------------------------------------------------------------------------
+# --- the repairs' texts ---------------------------------------------------------------------------
 
 
 @pytest.mark.parametrize("language", ["en", "pl"])

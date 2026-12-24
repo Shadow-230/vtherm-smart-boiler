@@ -26,10 +26,8 @@ from .probe_support import (
     RANGE,
     STEP,
     FloorNumber,
-    guard,
     start_ems_esp,
     until,
-    warmer,
 )
 from .test_control import (
     Rig,
@@ -131,9 +129,9 @@ async def test_the_probes_value_is_told_while_it_runs_and_not_after(rig: Rig) ->
     assert "boiler_lowest_water" not in state
     assert await until(rig, lambda: attributes(rig).get("setpoint_probe") == "returning")
     assert number.attempts[-1] == request
-    assert attributes(rig).get("setpoint_probe_value") is None or "setpoint_probe_value" in attributes(
-        rig
-    )
+    assert attributes(rig).get(
+        "setpoint_probe_value"
+    ) is None or "setpoint_probe_value" in attributes(rig)
     assert await until(rig, lambda: attributes(rig).get("setpoint_probe") is None)
     assert "setpoint_probe_value" not in attributes(rig)
 
@@ -169,7 +167,8 @@ async def test_a_lowest_water_that_moves_is_told_again_and_becomes_the_accepted_
     number.floor = FLOOR - 3.0
     number.show()
     assert await until(
-        rig, lambda: attributes(rig).get("boiler_lowest_water") == pytest.approx(FLOOR - 3.0, abs=0.05)
+        rig,
+        lambda: attributes(rig).get("boiler_lowest_water") == pytest.approx(FLOOR - 3.0, abs=0.05),
     )
     assert "40.3" in issue(rig, LOWEST_ISSUE).translation_placeholders["value"]  # type: ignore[union-attr]
     assert set(number.attempts[before:]) <= {request}  # nothing warmer asked for
@@ -177,7 +176,7 @@ async def test_a_lowest_water_that_moves_is_told_again_and_becomes_the_accepted_
 
 
 async def test_an_accepted_lowest_water_raises_no_confirmation_missing(rig: Rig) -> None:
-    """"No confirmation missing for an accepted lowest water": the read-back is not the request,
+    """ "No confirmation missing for an accepted lowest water": the read-back is not the request,
     for as long as one likes, and the plugin does not say the boiler fails to show its value."""
     number = boiler(rig)
     await start_ems_esp(rig, number)

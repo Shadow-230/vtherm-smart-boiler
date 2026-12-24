@@ -67,7 +67,7 @@ def stepped_aside(rig: Rig) -> bool:
 
 
 async def test_a_zero_for_one_step_is_not_answered_nor_judged(rig: Rig) -> None:
-    number, switch, request = await held_boiler(rig)
+    number, switch, _request = await held_boiler(rig)
     sent, heated = len(number.attempts), len(switch.writes)
     await zero_for(rig, number, 10)
     await rig.advance(60)
@@ -95,7 +95,7 @@ async def test_a_zero_just_under_2_minutes_is_answered_once_and_not_judged(
 ) -> None:
     """Once per spell of zeros, however long it lasts below the 2 minutes; the day's rewrite and
     the fall-back count stay unused, control does not step aside."""
-    number, switch, request = await held_boiler(rig)
+    number, _switch, request = await held_boiler(rig)
     sent = len(number.attempts)
     await zero_for(rig, number, seconds)
     assert number.attempts[sent:] == [request]
@@ -109,7 +109,7 @@ async def test_a_zero_just_under_2_minutes_is_answered_once_and_not_judged(
 async def test_a_zero_that_lasts_2_minutes_is_judged_as_before(rig: Rig) -> None:
     """Just over the 2 minutes: another controller's value, written over once (the day's one
     rewrite); control does not step aside the first time."""
-    number, switch, request = await held_boiler(rig)
+    number, _switch, request = await held_boiler(rig)
     number.shown_zero = True
     number.show()
     await rig.advance(130)
@@ -154,7 +154,7 @@ async def test_the_fourth_separate_zero_within_an_hour_is_judged_however_short(
 ) -> None:
     """Without this an automation writing 0 every minute would never be seen, as the plugin
     overwrites it within 30 seconds. The first three spells are answered and not judged."""
-    number, _switch, request = await held_boiler(rig)
+    number, _switch, _request = await held_boiler(rig)
     for i in range(1, 5):
         await zero_for(rig, number, 20)
         if i < 4:
@@ -181,7 +181,7 @@ async def test_a_zero_every_minute_without_end_is_seen_and_control_steps_aside(r
     assert number.attempts[-1] != 0.0  # given back below what was asked, never 0 for the fault
 
 
-# --- the gateway, whose setpoint reads 0 after a reset ----------------------------------------------
+# --- the gateway, whose setpoint reads 0 after a reset -----------------------------------
 
 
 async def gateway_zero_for(rig: Rig, seconds: float) -> None:
@@ -233,7 +233,7 @@ async def test_a_gateway_that_reads_0_for_2_minutes_is_judged_as_before(rig: Rig
 
 async def test_a_zero_in_hot_water_is_not_judged_nor_answered(rig: Rig) -> None:
     """During a hot-water draw — and the 2 minutes after it — the boiler's setpoint says nothing."""
-    number, switch, request = await held_boiler(rig)
+    number, switch, _request = await held_boiler(rig)
     rig.dhw = True
     rig.live()
     await rig.advance(30)
@@ -255,7 +255,7 @@ async def test_a_zero_in_hot_water_is_not_judged_nor_answered(rig: Rig) -> None:
 async def test_a_short_zero_never_becomes_the_value_from_before_the_plugin(rig: Rig) -> None:
     """Once the plugin has sent, a 0 is the boiler's value from before only after 2 minutes of it;
     a short one is not. The hand-back after it does not release to 0."""
-    number, _switch, request = await held_boiler(rig)
+    number, _switch, _request = await held_boiler(rig)
     baseline = guard(rig).baseline
     await zero_for(rig, number, 20)
     assert guard(rig).baseline == baseline
@@ -267,7 +267,7 @@ async def test_a_short_zero_never_becomes_the_value_from_before_the_plugin(rig: 
 async def test_a_zero_that_turns_into_another_value_is_judged_for_that_value(rig: Rig) -> None:
     """0 for a moment, then 41 °C that stays: the 0 is not judged, the 41 is (another controller:
     written over once). The two do not add up to a hand-back."""
-    number, _switch, request = await held_boiler(rig)
+    number, _switch, _request = await held_boiler(rig)
     number.shown_zero = True
     number.show()
     await rig.advance(30)
@@ -284,7 +284,7 @@ async def test_a_zero_does_not_end_a_rewrite_that_waits_to_be_read_back(rig: Rig
     """Another controller's value is written over once; before the boiler shows the rewrite it
     reports 0 for a moment (a reset). The rewrite still waits for the next real value: the day's
     one rewrite is not used twice, and control does not step aside for it."""
-    number, _switch, request = await held_boiler(rig)
+    number, _switch, _request = await held_boiler(rig)
     number.forced = 41.0
     number.show()
     await rig.advance(60)

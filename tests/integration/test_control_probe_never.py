@@ -15,6 +15,7 @@ before: the warmer value is another controller's, and nothing above the request 
 
 from __future__ import annotations
 
+import itertools
 from typing import Any
 
 import pytest
@@ -52,7 +53,8 @@ def probing(rig: Rig) -> bool:
 
 
 async def run_without_a_probe(rig: Rig, number: FloorNumber, seconds: float = 900.0) -> float:
-    """Run ``seconds`` and say that no probe was made: none shown, none sent. Returns the request."""
+    """Run ``seconds`` and say that no probe was made: none shown, none sent. Returns the
+    request."""
     request: float | None = None
     spent = 0.0
     while spent < seconds:
@@ -202,7 +204,7 @@ async def test_a_probe_whose_write_failed_is_not_tried_again_at_once(rig: Rig) -
     )
     tried = [i for i, value in enumerate(number.attempts) if value == probe]
     assert 1 <= len(tried) <= 3  # the day's probes ended without a verdict: three at most
-    assert all(b - a > 1 for a, b in zip(tried, tried[1:], strict=False)), number.attempts
+    assert all(b - a > 1 for a, b in itertools.pairwise(tried)), number.attempts
     assert number.attempts[tried[0] + 1] == request  # the request, not the probe, at the next step
     assert number.writes.count(probe) == 0  # none of them took
     assert await until(rig, lambda: unit_of(rig).stored()["latched"] is True, 300)

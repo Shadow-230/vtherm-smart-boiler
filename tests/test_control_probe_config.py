@@ -54,7 +54,11 @@ def probe_of(data: dict[str, Any], connection: str | None) -> bool:
         # Never: ESPHome, the gateway through either path, a relay, read only.
         (ENTITY | SEPARATE | {"esphome_safe_start": True}, Connection.ESPHOME, False),
         (OTGW, Connection.OPENTHERM_GW, False),
-        (OTGW | {"write_path": "otgw_mqtt", "mqtt_top": "OTGW", "mqtt_node": "otgw"}, Connection.OTGW_MQTT, False),
+        (
+            OTGW | {"write_path": "otgw_mqtt", "mqtt_top": "OTGW", "mqtt_node": "otgw"},
+            Connection.OTGW_MQTT,
+            False,
+        ),
         (RELAY, Connection.RELAY, False),
         (ENTITY | SEPARATE, Connection.READ_ONLY, False),
         # An entry stored before the connection question, a connection added later, nonsense.
@@ -73,14 +77,18 @@ def test_only_a_read_back_that_is_the_boilers_own_report_is_probed(
 @pytest.mark.parametrize(
     "path", [WritePath.OPENTHERM_GW, WritePath.OTGW_MQTT, WritePath.RELAY], ids=lambda p: p.value
 )
-@pytest.mark.parametrize("connection", [Connection.EMS_ESP, Connection.OTHER_ENTITY, "boiler_module"])
+@pytest.mark.parametrize(
+    "connection", [Connection.EMS_ESP, Connection.OTHER_ENTITY, "boiler_module"]
+)
 def test_a_gateway_or_a_relay_path_never_probes_whatever_connection_is_stored(
     path: WritePath, connection: str
 ) -> None:
     """The write path is what writes: a contradicting connection stored beside it (a hand edit,
     an older save) does not make the gateway's echo a boiler's report."""
     assert (
-        probe_allowed(connection, path, {"confirmed_entity": "sensor.x", "setpoint_entity": "number.y"})
+        probe_allowed(
+            connection, path, {"confirmed_entity": "sensor.x", "setpoint_entity": "number.y"}
+        )
         is False
     )
 
