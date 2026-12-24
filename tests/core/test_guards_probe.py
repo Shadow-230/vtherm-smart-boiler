@@ -419,17 +419,18 @@ def test_taking_turns_fails_the_probe_at_once() -> None:
 
 def test_a_controller_silent_for_a_while_is_no_lowest_water() -> None:
     """50 held, and let go as the probe comes: the probe is followed, but then the request is
-    read back, which a lowest water would not let happen. Nothing is accepted; once the 50 is
-    back for good, control is given back."""
+    read back, which a lowest water would not let happen. Nothing is accepted and control goes
+    on; once the 50 is back for good, it gets no second probe: control is given back."""
 
     def silent(house: House) -> float | None:
         return None if house.probes and house.since_probe() < 1200.0 else 50.0
 
     house = warm_house().run(3 * HOUR, WARM, controller=silent)
-    assert house.probes
+    [probe] = house.probes
     assert house.seen(GuardEvent.LOWEST_WATER_FOUND) == []
     assert house.state.lowest_water is None
     assert house.given_back is not None
+    assert probe.start + 1200.0 < house.given_back <= probe.start + 1200.0 + 5 * MINUTE
 
 
 # --- no probe ----------------------------------------------------------------------
@@ -797,6 +798,17 @@ def test_a_move_behind_a_warmer_request_is_not_counted() -> None:
     assert house.given_back is None
     assert house.seen(GuardEvent.PROBE_NOT_FOLLOWED) == []
     assert house.state.lowest_water == LOW + 15.0
+
+
+def test_a_first_find_after_a_warmer_request_is_not_counted() -> None:
+    """Four sessions in a day, each asking for 45 first and then for 33: the lowest water is
+    first seen after a warmer request each time, so none of the finds uses up the day's three."""
+    house = accepted_house()
+    for session in (2, 3, 4):
+        house.state = for_new_session(house.state, house.clock + house.t)
+        house.run(300.0, WARM).run(900.0)
+        found = (len(house.probes), house.state.lowest_water, house.given_back)
+        assert found == (session, LOW, None)
 
 
 # --- never accepted ------------------------------------------------------------------

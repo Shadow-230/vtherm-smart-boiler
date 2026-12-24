@@ -401,6 +401,32 @@ def test_zeros_during_hot_water_are_neither_answered_nor_counted(config: GuardCo
     assert (events(results), state.blocked) == ([], None)
 
 
+@BOTH
+@pytest.mark.parametrize("ends", [840.0, 5000.0], ids=["short", "lasting"])
+def test_a_zero_begun_in_hot_water_has_its_two_minutes_after_it(
+    config: GuardConfig, ends: float
+) -> None:
+    """0 from the middle of a draw that ends at 590 s, so nothing is judged up to 710 s: its two
+    minutes run from there, answered at the second step. Short, that is all; lasting, it is
+    written over then, no sooner."""
+    state, results = drive(
+        settled(config),
+        900.0,
+        spells((500.0,), ends - 500.0),
+        config,
+        dhw=lambda t: 400.0 <= t < 600.0,
+    )
+    made = reactions(results)
+    assert made[0] == (730.0, WriteKind.RESEND)
+    assert (events(results), state.blocked) == ([], None)
+    if ends == 840.0:
+        assert len(made) == 1
+    else:
+        [_resent, (rewritten, kind)] = made
+        assert kind is WriteKind.REWRITE
+        assert 840.0 <= rewritten <= 860.0
+
+
 @pytest.mark.parametrize("late", [1, 3], ids=["a_step_late", "three_steps_late"])
 def test_the_plugins_own_zero_for_off_is_no_zero_from_outside(late: int) -> None:
     """Where "off" is a setpoint of 0: heating on for five minutes, off for five, for hours, the
