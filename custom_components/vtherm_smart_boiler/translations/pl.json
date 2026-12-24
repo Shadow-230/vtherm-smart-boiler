@@ -1799,7 +1799,7 @@
               "thermostat_setpoint_same_as_read_back": "Własna nastawa termostatu to odczyt zwrotny nastawy",
               "read_back_in_another_role": "Odczyt zwrotny jest też inną encją ustawień",
               "no_topology": "Nie zadeklarowano podłączenia bramki",
-              "one_direct_circuit_only": "Sterowanie nie obsługuje obiegu, który miesza sam kocioł",
+              "one_direct_circuit_only": "Nie ustawiono żadnego obiegu grzewczego",
               "circuits_water_not_answered": "Kilka obiegów wprost z kotła: brak odpowiedzi, jakiej wody potrzebuje każdy",
               "circuit_water_incomplete": "Własna woda obiegu nie jest w pełni ustawiona",
               "underfloor_without_max_flow": "Ogrzewanie podłogowe na obiegu bez mieszania nie ma ustawionego maksimum",
@@ -1861,7 +1861,15 @@
               "mixing_incomplete": "Zaworowi mieszającemu prowadzonemu przez wtyczkę brakuje ustawienia",
               "mixing_entity_in_two_roles": "Encja zaworu mieszającego ma inną rolę",
               "mixing_on_relay": "Zawór mieszający prowadzony przez wtyczkę na ścieżce przekaźnika",
-              "mixing_floor_limiter_not_confirmed": "Podłoga za zaworem mieszającym bez potwierdzonego ogranicznika bezpieczeństwa"
+              "mixing_floor_limiter_not_confirmed": "Podłoga za zaworem mieszającym bez potwierdzonego ogranicznika bezpieczeństwa",
+              "second_circuit_gateway_faulty": "Bramka OpenTherm nie potrafi jeszcze ustawiać drugiego obiegu",
+              "second_circuit_not_settable": "To połączenie nie potrafi ustawiać obiegu mieszanego przez kocioł",
+              "second_circuit_control_unit_not_answered": "Brak odpowiedzi czy obieg mieszany przez kocioł prowadzi regulator kotła",
+              "second_circuit_control_unit": "Obieg mieszany przez kocioł prowadzi regulator kotła",
+              "second_circuit_two": "Więcej niż jeden obieg jest mieszany przez kocioł",
+              "second_circuit_entities": "Brakuje encji obiegu mieszanego przez kocioł albo któraś nie pasuje",
+              "second_circuit_without_max_flow": "Podłoga na obiegu mieszanym przez kocioł bez najwyższej temperatury wody",
+              "second_circuit_not_present": "Kocioł nie zgłasza drugiego obiegu"
             }
           },
           "blockers_text": {
@@ -2607,7 +2615,7 @@
               "thermostat_setpoint_same_as_read_back": "Własna nastawa termostatu to odczyt zwrotny nastawy",
               "read_back_in_another_role": "Odczyt zwrotny jest też inną encją ustawień",
               "no_topology": "Nie zadeklarowano podłączenia bramki",
-              "one_direct_circuit_only": "Sterowanie nie obsługuje obiegu, który miesza sam kocioł",
+              "one_direct_circuit_only": "Nie ustawiono żadnego obiegu grzewczego",
               "circuits_water_not_answered": "Kilka obiegów wprost z kotła: brak odpowiedzi, jakiej wody potrzebuje każdy",
               "circuit_water_incomplete": "Własna woda obiegu nie jest w pełni ustawiona",
               "underfloor_without_max_flow": "Ogrzewanie podłogowe na obiegu bez mieszania nie ma ustawionego maksimum",
@@ -2669,7 +2677,15 @@
               "mixing_incomplete": "Zaworowi mieszającemu prowadzonemu przez wtyczkę brakuje ustawienia",
               "mixing_entity_in_two_roles": "Encja zaworu mieszającego ma inną rolę",
               "mixing_on_relay": "Zawór mieszający prowadzony przez wtyczkę na ścieżce przekaźnika",
-              "mixing_floor_limiter_not_confirmed": "Podłoga za zaworem mieszającym bez potwierdzonego ogranicznika bezpieczeństwa"
+              "mixing_floor_limiter_not_confirmed": "Podłoga za zaworem mieszającym bez potwierdzonego ogranicznika bezpieczeństwa",
+              "second_circuit_gateway_faulty": "Bramka OpenTherm nie potrafi jeszcze ustawiać drugiego obiegu",
+              "second_circuit_not_settable": "To połączenie nie potrafi ustawiać obiegu mieszanego przez kocioł",
+              "second_circuit_control_unit_not_answered": "Brak odpowiedzi czy obieg mieszany przez kocioł prowadzi regulator kotła",
+              "second_circuit_control_unit": "Obieg mieszany przez kocioł prowadzi regulator kotła",
+              "second_circuit_two": "Więcej niż jeden obieg jest mieszany przez kocioł",
+              "second_circuit_entities": "Brakuje encji obiegu mieszanego przez kocioł albo któraś nie pasuje",
+              "second_circuit_without_max_flow": "Podłoga na obiegu mieszanym przez kocioł bez najwyższej temperatury wody",
+              "second_circuit_not_present": "Kocioł nie zgłasza drugiego obiegu"
             }
           },
           "blockers_text": {
@@ -3324,7 +3340,31 @@
       "message": "Podaj, jak podłączona jest bramka, w „Interfejs kotła”. Inne powody: {count}; zobacz Stan sterowania."
     },
     "blocked_one_direct_circuit_only": {
-      "message": "Sterowanie nie obsługuje obiegu, który miesza sam kocioł: zmień ustawienia obiegów. Inne powody: {count}; zobacz Stan sterowania."
+      "message": "Nie ustawiono żadnego obiegu grzewczego: dodaj go w ustawieniach obiegów. Inne powody: {count}; zobacz Stan sterowania."
+    },
+    "blocked_second_circuit_gateway_faulty": {
+      "message": "Przez bramkę OpenTherm wtyczka nie może ustawiać wody obiegu mieszanego przez kocioł ({circuits}): potrzebne są naprawione oprogramowanie bramki i późniejsza wersja wtyczki. Do tego czasu wybierz inny typ obiegu albo sam podgląd. Inne powody: {count}; zobacz Stan sterowania."
+    },
+    "blocked_second_circuit_not_settable": {
+      "message": "Obieg mieszany przez kocioł ({circuits}) wtyczka ustawia tylko przez ESPHome albo EMS-ESP: przy tym połączeniu wybierz inny typ obiegu. Jeśli prowadzi go kocioł albo inny sterownik, wpisz go jako „Sterowany przez inną automatykę”. Inne powody: {count}; zobacz Stan sterowania."
+    },
+    "blocked_second_circuit_control_unit_not_answered": {
+      "message": "Odpowiedz w ustawieniach obiegu, czy prowadzi go regulator kotła ({circuits}): nadpisywałby wodę ustawioną przez wtyczkę. Inne powody: {count}; zobacz Stan sterowania."
+    },
+    "blocked_second_circuit_control_unit": {
+      "message": "Ten obieg prowadzi regulator kotła ({circuits}) i nadpisywałby wodę ustawioną przez wtyczkę: wpisz go jako „Sterowany przez inną automatykę”. Inne powody: {count}; zobacz Stan sterowania."
+    },
+    "blocked_second_circuit_two": {
+      "message": "Wtyczka ustawia jeden obieg mieszany przez kocioł, nie więcej ({circuits}): wybierz inny typ dla pozostałych. Inne powody: {count}; zobacz Stan sterowania."
+    },
+    "blocked_second_circuit_entities": {
+      "message": "Encja obiegu mieszanego przez kocioł ({circuits}) nie jest wybrana, jest złego rodzaju albo służy już do czegoś innego: wybierz encje w ustawieniach obiegu. Inne powody: {count}; zobacz Stan sterowania."
+    },
+    "blocked_second_circuit_without_max_flow": {
+      "message": "Podłoga na obiegu mieszanym przez kocioł ({circuits}) potrzebuje najwyższej temperatury wody: wpisz ją w ustawieniach obiegu. Inne powody: {count}; zobacz Stan sterowania."
+    },
+    "blocked_second_circuit_not_present": {
+      "message": "Kocioł nie zgłasza drugiego obiegu ({circuits}), więc nie można ustawiać jego wody: sprawdź kocioł i wybraną do tego encję albo wybierz inny typ obiegu. Inne powody: {count}; zobacz Stan sterowania."
     },
     "blocked_circuits_water_not_answered": {
       "message": "Więcej niż jeden obieg jest zasilany wprost z kotła: podaj w ustawieniach, jakiej wody potrzebuje każdy z nich (brak odpowiedzi: {circuits}). Inne powody: {count}; zobacz Stan sterowania."

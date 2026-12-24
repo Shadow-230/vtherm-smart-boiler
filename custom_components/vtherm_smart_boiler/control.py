@@ -179,6 +179,7 @@ from .const import (
 from .control_config import (
     KEEPALIVE_S,
     OTGW_PATHS,
+    SECOND_NOT_PRESENT,
     AlarmReaction,
     ControlOptions,
     HandBack,
@@ -576,6 +577,7 @@ RUNTIME_BLOCKERS = (
     "setpoint_unit_not_supported",
     "setpoint_step_too_coarse",
     TARGET_MISSING,  # I19.10: a setpoint entity or heating switch Home Assistant does not have
+    SECOND_NOT_PRESENT,  # W32: the boiler does not say that it has the circuit it is to mix
     "control_error",
     "monitor_failed",
     STORE_NOT_SAVED,  # PB-16: the control store cannot be written

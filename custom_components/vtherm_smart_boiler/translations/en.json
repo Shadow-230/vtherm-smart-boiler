@@ -1799,7 +1799,7 @@
               "thermostat_setpoint_same_as_read_back": "The thermostat's own setpoint is the setpoint read-back",
               "read_back_in_another_role": "A read-back is also another entity of the settings",
               "no_topology": "The gateway's connection is not declared",
-              "one_direct_circuit_only": "Control does not handle a circuit the boiler mixes itself",
+              "one_direct_circuit_only": "No heating circuit is set up",
               "circuits_water_not_answered": "Several circuits straight from the boiler: not said which water each needs",
               "circuit_water_incomplete": "A circuit's own water is not set in full",
               "underfloor_without_max_flow": "Underfloor heating on an unmixed circuit without its maximum",
@@ -1861,7 +1861,15 @@
               "mixing_incomplete": "A mixing valve run by the plugin lacks a setting",
               "mixing_entity_in_two_roles": "A mixing valve's entity has another role",
               "mixing_on_relay": "A mixing valve run by the plugin on the relay path",
-              "mixing_floor_limiter_not_confirmed": "A floor behind a mixing valve without its safety limiter confirmed"
+              "mixing_floor_limiter_not_confirmed": "A floor behind a mixing valve without its safety limiter confirmed",
+              "second_circuit_gateway_faulty": "The OpenTherm Gateway cannot set a second circuit yet",
+              "second_circuit_not_settable": "This connection cannot set the circuit the boiler mixes",
+              "second_circuit_control_unit_not_answered": "Not said whether the boiler's control unit runs the circuit the boiler mixes",
+              "second_circuit_control_unit": "The boiler's control unit runs the circuit the boiler mixes",
+              "second_circuit_two": "More than one circuit is mixed through the boiler",
+              "second_circuit_entities": "An entity of the circuit the boiler mixes is missing or does not fit",
+              "second_circuit_without_max_flow": "A floor on the circuit the boiler mixes without its highest water",
+              "second_circuit_not_present": "The boiler does not say that it has a second circuit"
             }
           },
           "blockers_text": {
@@ -2607,7 +2615,7 @@
               "thermostat_setpoint_same_as_read_back": "The thermostat's own setpoint is the setpoint read-back",
               "read_back_in_another_role": "A read-back is also another entity of the settings",
               "no_topology": "The gateway's connection is not declared",
-              "one_direct_circuit_only": "Control does not handle a circuit the boiler mixes itself",
+              "one_direct_circuit_only": "No heating circuit is set up",
               "circuits_water_not_answered": "Several circuits straight from the boiler: not said which water each needs",
               "circuit_water_incomplete": "A circuit's own water is not set in full",
               "underfloor_without_max_flow": "Underfloor heating on an unmixed circuit without its maximum",
@@ -2669,7 +2677,15 @@
               "mixing_incomplete": "A mixing valve run by the plugin lacks a setting",
               "mixing_entity_in_two_roles": "A mixing valve's entity has another role",
               "mixing_on_relay": "A mixing valve run by the plugin on the relay path",
-              "mixing_floor_limiter_not_confirmed": "A floor behind a mixing valve without its safety limiter confirmed"
+              "mixing_floor_limiter_not_confirmed": "A floor behind a mixing valve without its safety limiter confirmed",
+              "second_circuit_gateway_faulty": "The OpenTherm Gateway cannot set a second circuit yet",
+              "second_circuit_not_settable": "This connection cannot set the circuit the boiler mixes",
+              "second_circuit_control_unit_not_answered": "Not said whether the boiler's control unit runs the circuit the boiler mixes",
+              "second_circuit_control_unit": "The boiler's control unit runs the circuit the boiler mixes",
+              "second_circuit_two": "More than one circuit is mixed through the boiler",
+              "second_circuit_entities": "An entity of the circuit the boiler mixes is missing or does not fit",
+              "second_circuit_without_max_flow": "A floor on the circuit the boiler mixes without its highest water",
+              "second_circuit_not_present": "The boiler does not say that it has a second circuit"
             }
           },
           "blockers_text": {
@@ -3324,7 +3340,31 @@
       "message": "Say how the gateway is connected, under “Boiler interface”. Other reasons: {count}; see Control state."
     },
     "blocked_one_direct_circuit_only": {
-      "message": "Control does not handle a circuit the boiler mixes itself: change the circuits' settings. Other reasons: {count}; see Control state."
+      "message": "No heating circuit is set up: add one in the circuits' settings. Other reasons: {count}; see Control state."
+    },
+    "blocked_second_circuit_gateway_faulty": {
+      "message": "Through an OpenTherm Gateway the plugin cannot set the water of a circuit the boiler mixes ({circuits}): that needs the gateway's repaired firmware and a later version of the plugin. Until then choose another circuit type or monitor only. Other reasons: {count}; see Control state."
+    },
+    "blocked_second_circuit_not_settable": {
+      "message": "The plugin sets a circuit the boiler mixes ({circuits}) only through ESPHome or EMS-ESP: with this connection choose another circuit type. If the boiler or another controller runs it, enter it as “Controlled by other automation”. Other reasons: {count}; see Control state."
+    },
+    "blocked_second_circuit_control_unit_not_answered": {
+      "message": "Say in the circuit's settings whether a control unit of the boiler runs it ({circuits}): it would write over the plugin's water. Other reasons: {count}; see Control state."
+    },
+    "blocked_second_circuit_control_unit": {
+      "message": "A control unit of the boiler runs this circuit ({circuits}) and would write over the plugin's water: enter it as “Controlled by other automation”. Other reasons: {count}; see Control state."
+    },
+    "blocked_second_circuit_two": {
+      "message": "The plugin sets one circuit mixed through the boiler, not more ({circuits}): choose another type for the others. Other reasons: {count}; see Control state."
+    },
+    "blocked_second_circuit_entities": {
+      "message": "An entity of the circuit the boiler mixes ({circuits}) is missing, is of the wrong kind or is already used for something else: pick them in the circuit's settings. Other reasons: {count}; see Control state."
+    },
+    "blocked_second_circuit_without_max_flow": {
+      "message": "A floor on the circuit the boiler mixes ({circuits}) needs its highest water temperature: enter it in the circuit's settings. Other reasons: {count}; see Control state."
+    },
+    "blocked_second_circuit_not_present": {
+      "message": "The boiler does not say that it has a second circuit ({circuits}), so its water cannot be set: check the boiler and the entity picked for it, or choose another circuit type. Other reasons: {count}; see Control state."
     },
     "blocked_circuits_water_not_answered": {
       "message": "More than one circuit is fed straight from the boiler: say in the settings which water each one needs (still open: {circuits}). Other reasons: {count}; see Control state."

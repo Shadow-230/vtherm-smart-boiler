@@ -60,6 +60,7 @@ class Mixer(StrEnum):
     NONE = "none"  # the group gets the boiler's water as it is
     MOTOR = "motor"
     FIXED_VALVE = "fixed_valve"
+    BOILER = "boiler"  # the boiler, or its own module, mixes the circuit's water (R6.3)
 
 
 def _number(value: object) -> float | None:
@@ -74,7 +75,9 @@ class WaterGroup:
     """Those who share one water. ``zones``: its rooms; ``rest``: the rooms no other group lists
     are its too — a house's only circuit is ``rest``. ``excess``: how much warmer the boiler's
     water must be before its mixer, K. ``highest``: its own highest water, before the excess — a
-    mixed circuit's maximum, a fixed valve's setting, an unmixed floor's highest water."""
+    mixed circuit's maximum, a fixed valve's setting, an unmixed floor's highest water.
+    ``own_setpoint`` (R6.3, over ESPHome): its water is written to the boiler as the second
+    circuit's own value, so it claims and is held, but needs nothing of the first one's water."""
 
     group_id: str
     zones: frozenset[str] = frozenset()
@@ -85,6 +88,7 @@ class WaterGroup:
     excess: float = EXCESS_DEFAULT_K
     highest: float | None = None
     rest: bool = False
+    own_setpoint: bool = False
 
     def __post_init__(self) -> None:
         if self.choice is WaterChoice.FIXED and _number(self.fixed) is None:
@@ -99,8 +103,10 @@ class WaterGroup:
 
     @property
     def takes_excess(self) -> bool:
-        """Whether its excess is in force: before a mixer, and not on the main curve's water."""
-        return self.mixer is not Mixer.NONE and self.choice is not WaterChoice.MAIN
+        """Whether its excess is in force: before a mixer, and not on the main curve's water, nor
+        where its water is a value of its own (``own_setpoint``)."""
+        mixed = self.mixer is not Mixer.NONE and not self.own_setpoint
+        return mixed and self.choice is not WaterChoice.MAIN
 
 
 def group_rooms(

@@ -53,6 +53,8 @@ EXCESS_FIRST_K: Mapping[CircuitControl, float] = MappingProxyType(
         CircuitControl.MIXING_VALVE: EXCESS_DEFAULT_K,
         CircuitControl.PASSIVE_FIXED: 10.0,
         CircuitControl.SEPARATE: EXCESS_DEFAULT_K,
+        # The boiler's own module: in force on EMS-ESP only; over ESPHome the boiler adds its own.
+        CircuitControl.THROUGH_BOILER: EXCESS_DEFAULT_K,
     }
 )
 
