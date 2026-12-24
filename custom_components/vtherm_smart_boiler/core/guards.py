@@ -888,10 +888,10 @@ def _follow_warm(
     config: GuardConfig,
 ) -> GuardState:
     """One other value the read-back holds, and for how many steps; what was asked for since the
-    lowest water was last seen; and a request shown below that lowest water, which then stands
+    lowest water was last seen, or this session where none was; and a request shown below that lowest water, which then stands
     that low — a rise from it is a move like any other."""
     lowest = state.lowest_water
-    if lowest is not None and state.written is not None:
+    if state.written is not None:
         most = state.asked_most
         most = state.written if most is None else max(most, state.written)
         state = replace(state, asked_most=most)
@@ -988,7 +988,7 @@ def _start_probe(
     the write-rate guard's interval it waits for the next step, which judges the same again."""
     if state.written_at is not None and now - state.written_at < config.min_interval_s:
         return GuardResult(state)
-    counted = state.lowest_water is None or not state.warm_after_more
+    counted = not state.warm_after_more
     sent_values = state.sent_values
     if state.baseline is None:
         sent_values = (*sent_values, value)  # never the value from before the plugin
@@ -1194,7 +1194,9 @@ def _probe_return(
     if verdict is ProbeVerdict.NO_VERDICT:
         return _end_probe(state, probe, desired, now, config)
     probes = day_of(state.probes, now)
-    if probe.counted:
+    # A value given up again is no lowest water that moved unseen: always counted, so that a
+    # controller writing ever other values gets no probe without end.
+    if probe.counted or verdict is ProbeVerdict.REQUEST_SHOWN:
         probes = (*probes, probe.started_at)
     if verdict is ProbeVerdict.REQUEST_SHOWN:
         state = replace(state, probe=None, probes=probes, not_lowest=probe.shown)

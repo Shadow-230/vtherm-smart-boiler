@@ -43,6 +43,9 @@ from custom_components.vtherm_smart_boiler.core.guards import (
 EXPIRING = GuardConfig(write_type=WriteType.EXPIRING)
 HELD = GuardConfig(write_type=WriteType.HELD)
 ON, OFF = 1.0, 0.0
+# A setpoint from before the plugin that is not 0: a 0 has a rule of its own
+# (``test_guards_zero``, W32's R6.4), any other value the fall-back rows below.
+BEFORE = 10.0
 ECHOED = GuardConfig(write_type=WriteType.HELD, two_valued=True)  # a heating switch with an echo
 EXPIRING_ECHOED = GuardConfig(write_type=WriteType.EXPIRING, two_valued=True)
 SWITCH = GuardConfig(write_type=WriteType.HELD, read_back=False, two_valued=True)  # no echo
@@ -486,12 +489,12 @@ def test_an_unknown_read_back_at_the_first_write_still_tells_a_drop() -> None:
     state = held(EXPIRING, first=None)
     assert state.baseline is None
     state = keep(state, EXPIRING, 160.0, 390.0)
-    result = result_of(state, 45.0, 0.0, 400.0, EXPIRING)
+    result = result_of(state, 45.0, BEFORE, 400.0, EXPIRING)
     assert result.action == WriteAction(45.0, WriteKind.RESEND)
     assert result.judged is ChangeClass.LOST_COMMAND
-    assert result.state.baseline == 0.0
+    assert result.state.baseline == BEFORE
     state = keep(result.state, EXPIRING, 410.0, 400.0 + 3700.0)
-    result = result_of(state, 45.0, 0.0, 4110.0, EXPIRING)
+    result = result_of(state, 45.0, BEFORE, 4110.0, EXPIRING)
     assert result.action == WriteAction(45.0, WriteKind.RESEND)
     assert result.events == ()
     assert result.state.blocked is None
@@ -537,31 +540,31 @@ def test_a_heating_echo_unknown_at_the_first_send_still_tells_a_fall_back() -> N
 # --- lost command ----------------------------------------------------------------------------
 
 
-@pytest.mark.parametrize("first", [0.0, None], ids=["read_back_known", "read_back_none"])
+@pytest.mark.parametrize("first", [BEFORE, None], ids=["read_back_known", "read_back_none"])
 def test_a_confirmed_value_that_falls_back_after_an_outage_is_a_lost_command(
     first: float | None,
 ) -> None:
-    """M1: confirmed 45, held past the start phase; the value from before the plugin 0; an outage
-    4 minutes before; the read-back shows 0 → sent again at once, one loss, no event. Negative:
+    """M1: confirmed 45, held past the start phase; the value from before the plugin 10; an outage
+    4 minutes before; the read-back shows 10 → sent again at once, one loss, no event. Negative:
     the outage 6 minutes before is no trace — the rows without one apply."""
     state = held(HELD, first)
-    result = result_of(state, 45.0, 0.0, 400.0, HELD, outage_at=400.0 - 240.0)
+    result = result_of(state, 45.0, BEFORE, 400.0, HELD, outage_at=400.0 - 240.0)
     assert result.action == WriteAction(45.0, WriteKind.RESEND)
     assert result.judged is ChangeClass.LOST_COMMAND
     assert result.lost
     assert result.events == ()
     assert result.state.fallbacks == ()  # with a trace: not a fall-back without one
-    negative = result_of(state, 45.0, 0.0, 400.0, HELD, outage_at=400.0 - 360.0)
+    negative = result_of(state, 45.0, BEFORE, 400.0, HELD, outage_at=400.0 - 360.0)
     assert negative.action == WriteAction(45.0, WriteKind.RESEND)
     assert negative.state.fallbacks == (400.0,)  # counted as one without a trace
 
 
-@pytest.mark.parametrize("first", [0.0, None], ids=["read_back_known", "read_back_none"])
+@pytest.mark.parametrize("first", [BEFORE, None], ids=["read_back_known", "read_back_none"])
 def test_a_first_fall_back_without_a_trace_is_a_lost_command(first: float | None) -> None:
     """M4 (answer E): one fall-back without a trace — a Data-Invalid reply, a lost EMS-ESP
     keep-alive, a PIC reset nobody saw — is a lost command: sent again, counted, no event."""
     state = held(HELD, first)
-    result = result_of(state, 45.0, 0.0, 400.0, HELD)
+    result = result_of(state, 45.0, BEFORE, 400.0, HELD)
     assert result.action == WriteAction(45.0, WriteKind.RESEND)
     assert result.judged is ChangeClass.LOST_COMMAND
     assert result.lost
@@ -569,22 +572,22 @@ def test_a_first_fall_back_without_a_trace_is_a_lost_command(first: float | None
     assert result.state.fallbacks == (400.0,)
 
 
-@pytest.mark.parametrize("first", [0.0, None], ids=["read_back_known", "read_back_none"])
+@pytest.mark.parametrize("first", [BEFORE, None], ids=["read_back_known", "read_back_none"])
 def test_a_second_fall_back_within_an_hour_without_a_trace_is_another_controller(
     first: float | None,
 ) -> None:
     """M5 (answer E): a second fall-back without a trace within an hour that no send explains is
     another controller: written again once; the next within a day blocks."""
     state = held(HELD, first)
-    state, action, _ = step(state, 45.0, 0.0, 400.0, HELD)
+    state, action, _ = step(state, 45.0, BEFORE, 400.0, HELD)
     assert action == WriteAction(45.0, WriteKind.RESEND)
     state, _, _ = step(state, 45.0, 45.0, 410.0, HELD)  # read back again
-    result = result_of(state, 45.0, 0.0, 1600.0, HELD)  # 20 minutes later
+    result = result_of(state, 45.0, BEFORE, 1600.0, HELD)  # 20 minutes later
     assert result.action == WriteAction(45.0, WriteKind.REWRITE)
     assert result.judged is ChangeClass.ANOTHER_CONTROLLER
     assert result.events == ()
     state, _, _ = step(result.state, 45.0, 45.0, 1610.0, HELD)  # the rewrite holds
-    state, action, events = step(state, 45.0, 0.0, 2200.0, HELD)  # a third within the day
+    state, action, events = step(state, 45.0, BEFORE, 2200.0, HELD)  # a third within the day
     assert action is None
     assert events == (GuardEvent.OUTSIDE_CHANGE,)
     assert state.blocked is GuardEvent.OUTSIDE_CHANGE
@@ -606,28 +609,28 @@ def test_a_fall_back_a_send_explains_is_not_another_controller() -> None:
     20 minutes, the read-back still showing the previous value before it falls. Negative: a
     keep-alive or a resend of the same value explains nothing; the second such within an hour is
     written again once."""
-    state = held(HELD)
+    state = held(HELD, BEFORE)
     value = 45.0
     for t in (400.0, 1600.0):
         value += 5.0
         state, action, _ = step(state, value, value - 5.0, t, HELD)  # a new value; not read yet
         assert action == WriteAction(value, WriteKind.CHANGE)
-        result = result_of(state, value, 0.0, t + 60.0, HELD)  # it falls before it is read
+        result = result_of(state, value, BEFORE, t + 60.0, HELD)  # it falls before it is read
         assert result.action == WriteAction(value, WriteKind.RESEND)
         assert result.judged is ChangeClass.LOST_COMMAND
         assert result.events == ()
         state, _, _ = step(result.state, value, value, t + 70.0, HELD)
     assert state.rewritten_at is None
 
-    state = held(HELD)
+    state = held(HELD, BEFORE)
     state, action, _ = step(state, 45.0, 45.0, 300.0, HELD)
     assert action == WriteAction(45.0, WriteKind.KEEPALIVE)  # the held refresh
-    state, action, _ = step(state, 45.0, 0.0, 310.0, HELD)  # just after it: not explained
+    state, action, _ = step(state, 45.0, BEFORE, 310.0, HELD)  # just after it: not explained
     assert action == WriteAction(45.0, WriteKind.RESEND)  # the first: a lost command
     state, _, _ = step(state, 45.0, 45.0, 320.0, HELD)
     state, action, _ = step(state, 45.0, 45.0, 610.0, HELD)
     assert action == WriteAction(45.0, WriteKind.KEEPALIVE)
-    result = result_of(state, 45.0, 0.0, 620.0, HELD)  # after a keep-alive and a resend
+    result = result_of(state, 45.0, BEFORE, 620.0, HELD)  # after a keep-alive and a resend
     assert result.action == WriteAction(45.0, WriteKind.REWRITE)
 
 
@@ -635,10 +638,10 @@ def test_a_fall_back_whose_resend_is_never_read_back_stays_a_lost_command() -> N
     """The resend of a lost command not read back within the timeout — the fall-back came before
     the plugin's latest send was read back — is sent again as a lost command, counted, never
     another controller: frequent losses warn."""
-    state = held(HELD)
+    state = held(HELD, BEFORE)
     seen = []
     for t in range(400, 810, 10):  # it keeps dropping: the boiler does not take it (P-121)
-        result = result_of(state, 45.0, 0.0, float(t), HELD)
+        result = result_of(state, 45.0, BEFORE, float(t), HELD)
         state = result.state
         seen.append((t, result.judged, result.action, result.lost, result.events))
     resent = (400, 520, 640, 760)  # at once, then its timeout after each send
@@ -672,7 +675,7 @@ def test_a_fall_back_after_every_send_from_the_start_is_ignored_from_the_start()
     then falls back to the value from before the plugin: sent again after the first and the
     second; ignored from the start once, after the third; not written again, keep-alives
     included; never another controller."""
-    state, action, _ = step(GuardState(), 45.0, 0.0, 0.0, EXPIRING)
+    state, action, _ = step(GuardState(), 45.0, BEFORE, 0.0, EXPIRING)
     kinds = []
     t = 10.0
     for _send in range(3):
@@ -680,7 +683,7 @@ def test_a_fall_back_after_every_send_from_the_start_is_ignored_from_the_start()
             state, _, events = step(state, 45.0, 45.0, t, EXPIRING)
             assert events == ()
             t += 10.0
-        result = result_of(state, 45.0, 0.0, t, EXPIRING)  # it falls back
+        result = result_of(state, 45.0, BEFORE, t, EXPIRING)  # it falls back
         state = result.state
         kinds.append((result.judged, None if result.action is None else result.action.kind))
         t += 10.0
@@ -693,7 +696,7 @@ def test_a_fall_back_after_every_send_from_the_start_is_ignored_from_the_start()
     assert state.ignored
     assert confirmation(state, EXPIRING) is Confirmation.NOT_CONFIRMED
     for later in range(int(t), int(t) + 600, 10):
-        state, action, events = step(state, 45.0, 0.0, float(later), EXPIRING)
+        state, action, events = step(state, 45.0, BEFORE, float(later), EXPIRING)
         assert (action, events) == (None, ())  # nothing again this session
     assert state.blocked is None
     assert state.rewritten_at is None
@@ -1957,14 +1960,14 @@ def _after_foreign_step() -> GuardState:
 def _second_fall_back() -> GuardState:
     """A first fall-back, sent again and read back: the next within the hour is another
     controller."""
-    state, _, _ = step(held(HELD), 45.0, 0.0, 400.0, HELD)
+    state, _, _ = step(held(HELD, BEFORE), 45.0, BEFORE, 400.0, HELD)
     state, _, _ = step(state, 45.0, 45.0, 410.0, HELD)
     return state
 
 
 def _rewritten() -> GuardState:
     """The one rewrite made and read back."""
-    state = plan_write(_second_fall_back(), 45.0, 0.0, 1600.0, HELD).state
+    state = plan_write(_second_fall_back(), 45.0, BEFORE, 1600.0, HELD).state
     state, _, _ = step(state, 45.0, 45.0, 1610.0, HELD)
     return state
 
@@ -2033,18 +2036,27 @@ PLAN_PRECEDENCE = [
     ),
     (
         "a lost command: sent again, counted",
-        lambda: held(HELD),
+        lambda: held(HELD, BEFORE),
         45.0,
-        0.0,
+        BEFORE,
         400.0,
         HELD,
         (WriteAction(45.0, WriteKind.RESEND), (), ChangeClass.LOST_COMMAND, True, None),
     ),
     (
+        "a 0, the value from before the plugin (W32, R6.4): sent again, counted, not judged yet",
+        lambda: held(HELD, 0.0),
+        45.0,
+        0.0,
+        400.0,
+        HELD,
+        (WriteAction(45.0, WriteKind.RESEND), (), ChangeClass.ZERO, True, None),
+    ),
+    (
         "another controller: the one rewrite",
         _second_fall_back,
         45.0,
-        0.0,
+        BEFORE,
         1600.0,
         HELD,
         (WriteAction(45.0, WriteKind.REWRITE), (), ChangeClass.ANOTHER_CONTROLLER, False, None),
@@ -2053,7 +2065,7 @@ PLAN_PRECEDENCE = [
         "another controller again within the day: blocked, nothing written",
         _rewritten,
         45.0,
-        0.0,
+        BEFORE,
         2200.0,
         HELD,
         (None, (_OUTSIDE,), ChangeClass.ANOTHER_CONTROLLER, False, _OUTSIDE),
@@ -2193,12 +2205,12 @@ def test_a_fall_back_while_the_rewrite_is_pending_is_judged_by_the_fall_back_row
     fall-back rows judge it — with a trace of an outage a lost command, without one a lost
     command too (the plugin's latest send not read back explains it): sent again at once,
     counted, no event, no block — rather than waiting as for another value."""
-    state = keep(held(config), config, 160.0, 290.0)
+    state = keep(held(config, BEFORE), config, 160.0, 290.0)
     state, _, _ = step(state, 45.0, 60.0, 300.0, config)
     state, action, _ = step(state, 45.0, 60.0, 310.0, config)  # another controller wrote 60
     assert action == WriteAction(45.0, WriteKind.REWRITE)
     assert state.rewrite_pending
-    result = result_of(state, 45.0, 0.0, 330.0, config, outage_at=outage_at)
+    result = result_of(state, 45.0, BEFORE, 330.0, config, outage_at=outage_at)
     assert result.judged is ChangeClass.LOST_COMMAND
     assert (result.lost, result.action) == (True, WriteAction(45.0, WriteKind.RESEND))
     assert (result.events, result.state.blocked) == ((), None)
@@ -2330,14 +2342,14 @@ def test_a_clock_set_back_after_a_lost_command_waits_for_its_resend() -> None:
     """C9: a lost command sent again at 400, then the clock set back to 300. The fall-back's
     moment counts as now: its resend is waited for its whole timeout from 300, not judged again
     early because the send's own moment moved further back."""
-    result = result_of(held(HELD), 45.0, 0.0, 400.0, HELD)
+    result = result_of(held(HELD, BEFORE), 45.0, BEFORE, 400.0, HELD)
     assert result.judged is ChangeClass.LOST_COMMAND
     state = result.state
     for t in range(300, 420, 10):
-        result = result_of(state, 45.0, 0.0, float(t), HELD)
+        result = result_of(state, 45.0, BEFORE, float(t), HELD)
         state = result.state
         assert (result.action, result.lost) == (None, False), t
-    result = result_of(state, 45.0, 0.0, 420.0, HELD)
+    result = result_of(state, 45.0, BEFORE, 420.0, HELD)
     assert result.action == WriteAction(45.0, WriteKind.RESEND)
 
 
@@ -2388,13 +2400,13 @@ def test_a_fall_back_soon_after_a_new_value_read_back_is_explained(after: float)
     """Answer E: a fall-back within 120 s of a send of a new value, its bound included, is
     explained by it even once that value was read back: a lost command, not the second fall-back
     within the hour."""
-    state = held(HELD)
-    state, _, _ = step(state, 45.0, 0.0, 400.0, HELD)  # the first fall-back: a lost command
+    state = held(HELD, BEFORE)
+    state, _, _ = step(state, 45.0, BEFORE, 400.0, HELD)  # the first fall-back: a lost command
     state, _, _ = step(state, 45.0, 45.0, 410.0, HELD)
     state, action, _ = step(state, 50.0, 45.0, 1000.0, HELD)
     assert action == WriteAction(50.0, WriteKind.CHANGE)
     state, _, _ = step(state, 50.0, 50.0, 1010.0, HELD)  # read back
-    result = result_of(state, 50.0, 0.0, 1000.0 + after, HELD)
+    result = result_of(state, 50.0, BEFORE, 1000.0 + after, HELD)
     assert result.judged is ChangeClass.LOST_COMMAND
     assert result.action == WriteAction(50.0, WriteKind.RESEND)
 
@@ -2402,11 +2414,11 @@ def test_a_fall_back_soon_after_a_new_value_read_back_is_explained(after: float)
 def test_a_resend_explains_no_fall_back() -> None:
     """Negative (answer E): a resend of the same value explains nothing: a second fall-back 60 s
     after a lost command's resend, once it was read back, is another controller."""
-    state = held(HELD)
-    state, action, _ = step(state, 45.0, 0.0, 400.0, HELD)
+    state = held(HELD, BEFORE)
+    state, action, _ = step(state, 45.0, BEFORE, 400.0, HELD)
     assert action == WriteAction(45.0, WriteKind.RESEND)
     state, _, _ = step(state, 45.0, 45.0, 410.0, HELD)
-    result = result_of(state, 45.0, 0.0, 460.0, HELD)
+    result = result_of(state, 45.0, BEFORE, 460.0, HELD)
     assert result.judged is ChangeClass.ANOTHER_CONTROLLER
     assert result.action == WriteAction(45.0, WriteKind.REWRITE)
 
@@ -2416,13 +2428,13 @@ def test_a_rewrite_of_a_new_value_explains_no_fall_back() -> None:
     carries a new value (decided by the user, 2026-10-13): it is the last chance. The second
     fall-back within the hour is written again once, with the value the controller asks for
     now; a third, soon after that rewrite was read back, blocks the guard."""
-    state = held(HELD)
-    state, _, _ = step(state, 45.0, 0.0, 400.0, HELD)  # the first: a lost command
+    state = held(HELD, BEFORE)
+    state, _, _ = step(state, 45.0, BEFORE, 400.0, HELD)  # the first: a lost command
     state, _, _ = step(state, 45.0, 45.0, 410.0, HELD)
-    state, action, _ = step(state, 50.0, 0.0, 500.0, HELD)  # the second: another controller
+    state, action, _ = step(state, 50.0, BEFORE, 500.0, HELD)  # the second: another controller
     assert action == WriteAction(50.0, WriteKind.REWRITE)
     state, _, _ = step(state, 50.0, 50.0, 510.0, HELD)
-    result = result_of(state, 50.0, 0.0, 520.0, HELD)
+    result = result_of(state, 50.0, BEFORE, 520.0, HELD)
     assert result.events == (GuardEvent.OUTSIDE_CHANGE,)
     assert result.state.blocked is GuardEvent.OUTSIDE_CHANGE
 
@@ -2430,10 +2442,10 @@ def test_a_rewrite_of_a_new_value_explains_no_fall_back() -> None:
 def test_a_second_fall_back_exactly_an_hour_later_is_another_controller() -> None:
     """Answer E: the second fall-back without a trace within an hour of the first, its bound
     included, is another controller."""
-    state = held(HELD)
-    state, _, _ = step(state, 45.0, 0.0, 400.0, HELD)
+    state = held(HELD, BEFORE)
+    state, _, _ = step(state, 45.0, BEFORE, 400.0, HELD)
     state, _, _ = step(state, 45.0, 45.0, 410.0, HELD)
-    result = result_of(state, 45.0, 0.0, 400.0 + HOUR, HELD)
+    result = result_of(state, 45.0, BEFORE, 400.0 + HOUR, HELD)
     assert result.judged is ChangeClass.ANOTHER_CONTROLLER
 
 
@@ -2606,13 +2618,13 @@ def test_a_fall_back_that_began_during_a_draw_is_judged_after_it() -> None:
     """A fall-back to the baseline that began during a hot-water draw, still shown once the draw
     and its 120 s are over, is judged then like any fall-back — a lost command, sent again at once
     and counted — though the read-back did not change at that step; not before."""
-    state = keep(held(HELD), HELD, 160.0, 290.0)
+    state = keep(held(HELD, BEFORE), HELD, 160.0, 290.0)
     for t in range(300, 520, 10):  # the draw until 390, then its 120 s
-        result = result_of(state, 45.0, 0.0, float(t), HELD, dhw=t < 400)
+        result = result_of(state, 45.0, BEFORE, float(t), HELD, dhw=t < 400)
         state = result.state
         assert result.judged is ChangeClass.NOT_JUDGED, t
         assert not result.lost, t
-    result = result_of(state, 45.0, 0.0, 520.0, HELD, dhw=False)
+    result = result_of(state, 45.0, BEFORE, 520.0, HELD, dhw=False)
     assert result.judged is ChangeClass.LOST_COMMAND
     assert result.lost
     assert result.action == WriteAction(45.0, WriteKind.RESEND)
@@ -2622,14 +2634,14 @@ def test_a_fall_back_that_began_during_a_draw_is_judged_after_it() -> None:
 def test_a_fall_back_after_a_draw_back_to_the_value_is_judged_when_it_comes() -> None:
     """Negative: a fall-back during a draw that ended with the plugin's value shown again leaves
     nothing to judge after it; a later fall-back is judged at its own step."""
-    state = keep(held(HELD), HELD, 160.0, 290.0)
+    state = keep(held(HELD, BEFORE), HELD, 160.0, 290.0)
     for t in range(300, 400, 10):
-        state, _, _ = step(state, 45.0, 0.0 if t < 350 else 45.0, float(t), HELD, dhw=True)
+        state, _, _ = step(state, 45.0, BEFORE if t < 350 else 45.0, float(t), HELD, dhw=True)
     for t in range(400, 700, 10):
         result = result_of(state, 45.0, 45.0, float(t), HELD, dhw=False)
         state = result.state
         assert result.judged is ChangeClass.CONFIRMED, t
-    result = result_of(state, 45.0, 0.0, 700.0, HELD, dhw=False)
+    result = result_of(state, 45.0, BEFORE, 700.0, HELD, dhw=False)
     assert result.judged is ChangeClass.LOST_COMMAND
 
 
@@ -2808,19 +2820,19 @@ def test_a_resend_held_back_by_the_write_interval_goes_at_the_next_step(
     the start phase, a failed attempt in it — and its resend waits for the next step, where it
     goes, counted once. Meanwhile the value is not shown confirmed."""
     if config is HELD:
-        state = keep(held(HELD), HELD, 160.0, 290.0)
+        state = keep(held(HELD, BEFORE), HELD, 160.0, 290.0)
         keepalive = 300.0  # the held refresh
     else:
-        state, _, _ = step(GuardState(), 45.0, 0.0, 0.0, EXPIRING)
+        state, _, _ = step(GuardState(), 45.0, BEFORE, 0.0, EXPIRING)
         state = keep(state, EXPIRING, 10.0, 20.0)
         keepalive = 30.0
     state, action, _ = step(state, 45.0, 45.0, keepalive, config)
     assert action == WriteAction(45.0, WriteKind.KEEPALIVE)
-    result = result_of(state, 45.0, 0.0, keepalive + 3.0, config)
+    result = result_of(state, 45.0, BEFORE, keepalive + 3.0, config)
     assert result.judged is judged
     assert result.action is None
     assert confirmation(result.state, config) is Confirmation.WAITING
-    result = result_of(result.state, 45.0, 0.0, keepalive + 10.0, config)
+    result = result_of(result.state, 45.0, BEFORE, keepalive + 10.0, config)
     assert result.action == WriteAction(45.0, WriteKind.RESEND)
     assert not result.lost
 

@@ -349,3 +349,87 @@ def test_the_margin_check_names_a_floor_the_boiler_cannot_serve() -> None:
     assert mixing_margin_short(parsed()) == []
     boiler = parse_control(OTGW, HOUSE, 44.0, mixing_sensors=SENSORS, mixing_drives=DRIVES)
     assert mixing_margin_short(boiler) == [("floor", 40.0, 45.0, 44.0)]
+
+
+# --- W32, step 5a: the excess, a field of the circuit -------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("excess", "short"),
+    [
+        (0.0, []),
+        (3.0, []),  # 40 + 3 is the very cap
+        (3.5, [("floor", 40.0, 43.5, 43.0)]),
+        (None, [("floor", 40.0, 45.0, 43.0)]),  # nothing stored: 5 K
+        (20.0, [("floor", 40.0, 60.0, 43.0)]),
+    ],
+)
+def test_the_margin_check_takes_the_circuit_s_own_excess(
+    excess: float | None, short: list[tuple[str, float, float, float]]
+) -> None:
+    floor = replace(FLOOR, water_excess=excess)
+    low = replace(HOUSE, circuits=(replace(RADIATORS, max_flow=43.0), floor))
+    assert mixing_margin_short(parsed(installation=low)) == short
+
+
+def stored_excess(circuit: dict[str, Any]) -> float:
+    """The excess control runs the circuit with, read from the options as stored."""
+    config = EntryConfig.from_options(options(circuit))
+    found = config.installation.circuit("floor")
+    assert found is not None
+    control = parsed(
+        installation=config.installation,
+        mixing_sensors=config.circuit_flow_entities,
+        mixing_drives=config.mixing_drive_entities,
+    )
+    [mixed] = control.loop.control.mixing
+    return mixed.excess
+
+
+@pytest.mark.parametrize("excess", [0, 0.5, 5, 12.5, 20])
+def test_a_stored_excess_is_read(excess: float) -> None:
+    assert stored_excess({**STORED, "water_excess": excess}) == float(excess)
+
+
+def test_an_entry_from_before_keeps_the_5_k_it_had() -> None:
+    assert "water_excess" not in STORED
+    assert stored_excess(STORED) == 5.0
+    assert stored_excess({**STORED, "water_excess": None}) == 5.0
+    assert stored_excess({**STORED, "water_excess": ""}) == 5.0
+
+
+@pytest.mark.parametrize(
+    "raw", [-0.5, 20.5, 500, float("nan"), float("inf"), "nan", "warm", True, False, [10], {"k": 1}]
+)
+def test_a_stored_excess_that_cannot_be_used_is_5_k_and_the_entry_runs(raw: object) -> None:
+    assert stored_excess({**STORED, "water_excess": raw}) == 5.0
+
+
+@pytest.mark.parametrize("raw", [10.0, 99.0, "warm"])
+@pytest.mark.parametrize("control", ["separate", "passive_fixed", "through_boiler"])
+def test_an_excess_left_on_a_circuit_of_another_kind_does_nothing(control: str, raw: Any) -> None:
+    """Until steps 8 to 10 only a mixing valve the plugin runs has the field."""
+    circuit = {**STORED, "control": control, "water_excess": raw}
+    if control == "passive_fixed":
+        circuit["fixed_temperature"] = 35
+    config = EntryConfig.from_options(options(circuit))
+    assert parsed(installation=config.installation).loop.control.mixing == ()
+
+
+def test_each_circuit_is_read_with_its_own_excess() -> None:
+    mixing = {**STORED, "zones": ["climate.bath"], "water_excess": 0}
+    found = options(mixing)
+    found[CIRCUITS].append(
+        {**mixing, "id": "hall", "zones": ["climate.hall"], "flow_entity": "sensor.hall_mixed",
+         "mixing_valve_entity": "valve.hall_mixer", "water_excess": 12}
+    )  # fmt: skip
+    config = EntryConfig.from_options(found)
+    control = parsed(
+        installation=config.installation,
+        mixing_sensors=config.circuit_flow_entities,
+        mixing_drives=config.mixing_drive_entities,
+    )
+    assert {m.circuit_id: m.excess for m in control.loop.control.mixing} == {
+        "floor": 0.0,
+        "hall": 12.0,
+    }

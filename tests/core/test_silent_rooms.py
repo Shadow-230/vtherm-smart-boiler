@@ -377,10 +377,13 @@ def test_a_room_that_answers_without_demand_is_not_silent() -> None:
 
 def test_a_thermostat_vt_has_not_started_is_silent_whatever_its_mode() -> None:
     watch = settled("a", "b")
-    rooms = lambda t: [
-        known("a", t),
-        ZoneState("b", reported_at=t, heating_enabled=True, started=False),
-    ]  # noqa: E731
+
+    def rooms(t: float) -> list[ZoneState]:
+        return [
+            known("a", t),
+            ZoneState("b", reported_at=t, heating_enabled=True, started=False),
+        ]
+
     watch = walk(watch, 110.0, 110.0 + NO_ZONE_ISSUE_S, rooms)
     assert silent_rooms(watch, 110.0 + NO_ZONE_ISSUE_S) == ("b",)
 

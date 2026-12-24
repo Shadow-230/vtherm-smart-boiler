@@ -6,11 +6,13 @@ own safety limiter and its highest water."""
 
 from __future__ import annotations
 
+import contextlib
 from typing import Any
 
 import pytest
 from homeassistant.core import HomeAssistant
-from homeassistant.data_entry_flow import FlowResultType
+from homeassistant.data_entry_flow import FlowResultType, InvalidData
+from homeassistant.util.unit_system import US_CUSTOMARY_SYSTEM
 
 from custom_components.vtherm_smart_boiler import config_flow as flow
 from custom_components.vtherm_smart_boiler.config import EntryConfig
@@ -23,6 +25,7 @@ from .test_config_flow import (  # the entities fixture comes with them
     open_circuit,
     options_step,
 )
+from .test_settings_ws import answers, item_of, read, save, settings_client
 
 pytestmark = pytest.mark.usefixtures("enable_custom_integrations")
 
@@ -466,3 +469,178 @@ def test_another_circuit_s_sensor_as_a_return_is_refused(hass: HomeAssistant) ->
     assert flow.circuit_return_error(hass, boiler, back, []) == {
         "return_entity": "circuit_return_is_boiler"
     }
+
+
+# --- W32, step 5a: the excess, how much warmer the boiler's water is than the circuit's ---------
+
+EXCESS = "water_excess"
+READY = BASE | {"flow_entity": MIXED, "mixing_target_entity": TARGET}
+
+
+def field(result: dict[str, Any], key: str) -> dict[str, Any]:
+    """A number field's own bounds, step and unit, as the form shows them."""
+    for marker, selector in result["data_schema"].schema.items():
+        if str(marker) == key:
+            return {
+                k: selector.config.get(k) for k in ("min", "max", "step", "unit_of_measurement")
+            }
+    raise KeyError(key)
+
+
+def read_excess(hass: HomeAssistant, entry_id: str) -> float | None:
+    """The first circuit's excess, as the options are read."""
+    entry = hass.config_entries.async_get_entry(entry_id)
+    assert entry is not None
+    return EntryConfig.from_options(dict(entry.options)).installation.circuits[0].water_excess
+
+
+async def saved(hass: HomeAssistant, entry_id: str, answer: dict[str, Any]) -> None:
+    result = await fill(hass, await open_circuit(hass, entry_id), answer)
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    await hass.async_block_till_done()
+
+
+async def test_the_excess_is_offered_behind_a_mixing_valve_with_5_k(
+    hass: HomeAssistant, entities: dict[str, str]
+) -> None:
+    """At the simple level too, once the circuit's type is the valve the plugin runs."""
+    _devices(hass)
+    entry_id = await create_entry(hass, entities, "simple")
+    result = await open_circuit(hass, entry_id)
+    assert EXCESS not in shown(result)
+    result = await options_step(hass, result, {"control": "mixing_valve"})
+    assert default(result, EXCESS) == 5
+    found = field(result, EXCESS)
+    assert (found["min"], found["max"], found["step"]) == (0, 20, 0.5)
+
+
+@pytest.mark.parametrize(
+    "control", ["unmixed_shared", "passive_fixed", "through_boiler", "separate"]
+)
+def test_no_other_type_of_circuit_offers_the_excess(control: str) -> None:
+    """Until steps 8 to 10."""
+    assert EXCESS not in flow.circuit_fields({}, {"control": control})
+    assert EXCESS in flow.circuit_fields({}, {"control": "mixing_valve"})
+
+
+@pytest.mark.parametrize("excess", [0, 0.5, 5, 12.5, 20])
+async def test_the_excess_is_saved_read_and_shown_again(
+    hass: HomeAssistant, entities: dict[str, str], excess: float
+) -> None:
+    """0 too: a value of its own, never taken for an empty field."""
+    _devices(hass)
+    entry_id = await create_entry(hass, entities, "simple")
+    await saved(hass, entry_id, READY | {EXCESS: excess})
+    assert circuits_of(hass, entry_id)[0][EXCESS] == excess
+    assert read_excess(hass, entry_id) == excess
+    result = await open_circuit(hass, entry_id)
+    assert default(result, EXCESS) == excess
+
+
+async def test_an_excess_left_out_is_5_k(hass: HomeAssistant, entities: dict[str, str]) -> None:
+    _devices(hass)
+    entry_id = await create_entry(hass, entities, "simple")
+    await saved(hass, entry_id, READY)
+    assert read_excess(hass, entry_id) in (None, 5.0)  # nothing stored is 5 K to control
+    assert default(await open_circuit(hass, entry_id), EXCESS) == 5
+
+
+async def test_nan_answered_in_the_form_never_becomes_the_excess(
+    hass: HomeAssistant, entities: dict[str, str]
+) -> None:
+    """Home Assistant's number box takes NaN, which is neither below its lowest nor above its
+    highest: refused by the form, or read as 5 K — never used."""
+    _devices(hass)
+    entry_id = await create_entry(hass, entities, "simple")
+    await saved(hass, entry_id, READY)
+    with contextlib.suppress(InvalidData):
+        await fill(hass, await open_circuit(hass, entry_id), READY | {EXCESS: "nan"})
+    await hass.async_block_till_done()
+    assert read_excess(hass, entry_id) in (None, 5.0)
+
+
+@pytest.mark.parametrize("wrong", [-0.5, 20.5, 500, "warm", [5]])
+async def test_an_excess_out_of_its_bounds_or_no_number_is_refused(
+    hass: HomeAssistant, entities: dict[str, str], wrong: Any
+) -> None:
+    """By the form itself or by its own check; nothing is saved either way."""
+    _devices(hass)
+    entry_id = await create_entry(hass, entities, "simple")
+    before = dict(hass.config_entries.async_get_entry(entry_id).options)
+    result = await open_circuit(hass, entry_id)
+    try:
+        result = await fill(hass, result, READY | {EXCESS: wrong})
+        refused = set(result.get("errors") or {})
+    except InvalidData as err:
+        refused = {str(key) for key in err.schema_errors}
+    assert refused == {EXCESS}
+    await hass.async_block_till_done()
+    assert dict(hass.config_entries.async_get_entry(entry_id).options) == before
+
+
+async def test_the_excess_is_a_difference_in_fahrenheit(
+    hass: HomeAssistant, entities: dict[str, str]
+) -> None:
+    """5 K is 9 °F, not 41; saved as shown it stays 5 K, and 18 °F are 10 K."""
+    _devices(hass)
+    entry_id = await create_entry(hass, entities, "simple")
+    await saved(hass, entry_id, READY | {EXCESS: 5})
+    hass.config.units = US_CUSTOMARY_SYSTEM
+    result = await open_circuit(hass, entry_id)
+    assert default(result, EXCESS) == 9
+    assert field(result, EXCESS) == {"min": 0, "max": 36, "step": 1, "unit_of_measurement": "°F"}
+    answer = READY | {"max_flow": 104, EXCESS: 9}
+    result = await options_step(hass, result, answer)
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    await hass.async_block_till_done()
+    assert read_excess(hass, entry_id) == 5
+    result = await options_step(hass, await open_circuit(hass, entry_id), answer | {EXCESS: 18})
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    await hass.async_block_till_done()
+    assert read_excess(hass, entry_id) == pytest.approx(10.0)
+
+
+def test_each_circuit_stores_its_own_excess() -> None:
+    fields = {"control", "max_flow", EXCESS}
+    answer = {"control": "mixing_valve", "max_flow": 40}
+    first = flow.circuit_from_input(answer | {EXCESS: 0}, "circuit_1", {}, fields)
+    second = flow.circuit_from_input(answer | {EXCESS: 12.5}, "circuit_2", {}, fields)
+    assert (first[EXCESS], second[EXCESS]) == (0, 12.5)
+
+
+async def _on_the_page(hass: HomeAssistant, client: Any, change: Any) -> dict[str, Any]:
+    """The circuit's form as the page's settings show it, the excess changed, sent to be saved."""
+    form = item_of(await read(client, language="en"), "circuit_1")["forms"][0]
+    assert EXCESS in {shown_field["name"] for shown_field in form["fields"]}
+    edit = {"circuit_1": {"circuit": answers(form, **{EXCESS: change})}}
+    result = await save(client, language="en", sections=edit)
+    await hass.async_block_till_done()
+    return result
+
+
+async def test_the_excess_is_saved_from_the_pages_settings(
+    hass: HomeAssistant, hass_ws_client: Any, entities: dict[str, str]
+) -> None:
+    _devices(hass)
+    entry_id = await create_entry(hass, entities, "simple")
+    await saved(hass, entry_id, READY)
+    client = await settings_client(hass, hass_ws_client)
+    assert await _on_the_page(hass, client, 12.5) == {"saved": True}
+    assert read_excess(hass, entry_id) == 12.5
+    assert await _on_the_page(hass, client, 0) == {"saved": True}
+    assert read_excess(hass, entry_id) == 0
+
+
+@pytest.mark.parametrize("wrong", [-1, 25, "warm", [5], {"k": 5}])
+async def test_a_wrong_excess_from_the_page_is_refused_at_its_field(
+    hass: HomeAssistant, hass_ws_client: Any, entities: dict[str, str], wrong: Any
+) -> None:
+    _devices(hass)
+    entry_id = await create_entry(hass, entities, "simple")
+    await saved(hass, entry_id, READY | {EXCESS: 8})
+    client = await settings_client(hass, hass_ws_client)
+    result = await _on_the_page(hass, client, wrong)
+    assert result["saved"] is False
+    assert (result["stop"]["kind"], result["stop"]["item"]) == ("errors", "circuit_1")
+    assert set(result["stop"]["form"]["errors"]) == {EXCESS}
+    assert read_excess(hass, entry_id) == 8
