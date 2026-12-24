@@ -909,19 +909,19 @@ No publication gives an agreed pass mark.
 **One release holds the whole of W32**, in 0.3: pieces 5 to 10 reach `qas` only when no other release goes out before W32 is whole, and J4 runs once, on the whole, before that release (the owner,
 2026-12-24). The pieces below are how the code is built.
 
-1. **What the user sees** (R8) in houses that have the choice already (3, 7). Control unchanged.
+1. ✅ **What the user sees** (R8) in houses that have the choice already (3, 7). Control unchanged.
 2. ✅ **The simulator:** a mixer in its many-day runs, two circuits with their own pumps, a fixed valve that is not perfect, a
    boiler that holds its lowest water, the wait after a falling setpoint, setbacks, sun in single rooms, each room's own
    cycle, cycles left out.
-3. **The rules in `core/`**, reached by the simulator alone: who counts, the hold, the highest wins, the excess, the limits. No
+3. ✅ **The rules in `core/`**, reached by the simulator alone: who counts, the hold, the highest wins, the excess, the limits. No
    setting leads to them, so a release made meanwhile behaves as before.
 4. ✅ **The trial:** Q3 and Q5 compared. 🔒 Results: [After the approval](#after-the-approval). Nothing of control changes for a user before it.
-5. **Layouts 3 and 7** take the rules, and the excess becomes a field.
-6. **What the read-back means:** a setpoint of 0 (R6.4), then water held above the request (R6.2), the probe of Q2.
-7. **Two circuits fed straight** (2, 12, 13): each one's limit checked, the choice of water, the repair; only here is the refusal lifted.
-8. **A circuit of another controller** (5): the mixer's question, its water, its limit, its repair.
-9. **Layout 4**, then **layout 1**.
-10. **Layout 6** on ESPHome, then on EMS-ESP without the boiler's control unit, with its repair; every other connection refused with its reason. A part of the board's item CH2.
+5. ✅ **Layouts 3 and 7** take the rules, and the excess becomes a field.
+6. ✅ **What the read-back means:** a setpoint of 0 (R6.4), then water held above the request (R6.2), the probe of Q2.
+7. ✅ **Two circuits fed straight** (2, 12, 13): each one's limit checked, the choice of water, the repair; only here is the refusal lifted.
+8. ✅ **A circuit of another controller** (5): the mixer's question, its water, its limit, its repair.
+9. ✅ **Layout 4**, then **layout 1**.
+10. ✅ **Layout 6** on ESPHome, then on EMS-ESP without the boiler's control unit, with its repair; every other connection refused with its reason. A part of the board's item CH2.
 11. 🔒 J4 on the owner's word, the release, then the owner's boiler.
 
 ## J4 impact
