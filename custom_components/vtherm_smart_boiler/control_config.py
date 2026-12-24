@@ -2290,9 +2290,10 @@ def water_answered(circuit: Circuit) -> bool:
 
 
 def _floor_without_water(circuit: Circuit, installation: Installation) -> bool:
-    """R2: a floor on a circuit of other automation, once the user said whether it has a mixer,
-    needs water of its own: it asks through an entity, and would get the radiators' water."""
-    if circuit.control is not CircuitControl.SEPARATE or circuit.has_mixer is None:
+    """R2: a floor on a circuit of other automation, once the user said whether it has a mixer and
+    what its water is (``water_answered``), needs water of its own: it asks through an entity, and
+    would get the radiators' water."""
+    if circuit.control is not CircuitControl.SEPARATE or not water_answered(circuit):
         return False
     marked = EmitterType.UNDERFLOOR in installation.emitters_in(circuit.circuit_id)
     floor = marked or installation.unmixed_underfloor(circuit) is True

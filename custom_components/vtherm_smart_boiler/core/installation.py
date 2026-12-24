@@ -199,9 +199,12 @@ class Circuit:
     @property
     def unmixed(self) -> bool:
         """Whether its emitters get the boiler's water as it is: fed straight from the boiler, or
-        run by other automation without a mixer, as the user answered (W32)."""
+        run by other automation without a mixer, as the user answered (W32) — with its water:
+        answered by half, it works as before the questions."""
         return self.control is CircuitControl.UNMIXED_SHARED or (
-            self.control is CircuitControl.SEPARATE and self.has_mixer is False
+            self.control is CircuitControl.SEPARATE
+            and self.has_mixer is False
+            and self.water_choice is not None
         )
 
 
