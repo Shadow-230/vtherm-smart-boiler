@@ -76,7 +76,7 @@ Each topic lives only in its file; do not copy it here.
   VT 12.0.0 and SmartPI 1.0.2 fetched by Claude by their release commits, the owner's consent of
   2026-12-07 with the rule "always the newest", below; VT 12.1.1 and SmartPI 1.1.3 likewise, the
   owner's word of 2026-12-15; VT 13.0.0 and SmartPI 1.2.0 likewise, the owner's word of
-  2026-12-22).
+  2026-12-22; VT 13.0.1 likewise, the owner's word of 2026-12-24).
   Consented 2026-11-18 for the Boiler page (`plan-i10-boiler-page.md`): Node.js (LTS) from
   nodejs.org into `.tools/node/`, checked against its published SHA-256, and the npm packages
   `lit`, `typescript`, `vite`, `vitest` with what they depend on into `frontend/node_modules/`;
@@ -104,7 +104,7 @@ Each topic lives only in its file; do not copy it here.
   and license in `research/diy/INDEX.md` — rather than left by a tool outside the project; read
   for interface facts only (the user's decision, 2026-09-24). The official license text only
   with the user's consent at that step (`docs/en/development/plans/plan-0.2.md` K1). CI on GitHub's servers fetches VT
-  13.0.0 (12.1.1 until 2026-12-22, 12.0.0 until 2026-12-15, 10.6.5 until 2026-12-07, 10.5.1 until 2026-11-25, 10.4.0 until
+  13.0.1 (13.0.0 until 2026-12-24, 12.1.1 until 2026-12-22, 12.0.0 until 2026-12-15, 10.6.5 until 2026-12-07, 10.5.1 until 2026-11-25, 10.4.0 until
   2026-10-13) for the real-VT tests and SmartPI 1.2.0 (1.1.3 until 2026-12-22, 1.0.2 until
   2026-12-15, 0.4.0 until 2026-12-07) only for the test bench's deploy, both by their release commits (`docs/en/development/plans/plan-0.2.2.md`, decision 14; `plan-i12-vtherm-api.md`
   I12.6, I12.9).
@@ -576,6 +576,11 @@ Each topic lives only in its file; do not copy it here.
   `int()`, and the plugin reads them so by VT's version; it removes auto-start/stop, heating
   failure detection and auto-fan from its core and moves its entries to configuration 2.6
   (`research/2026-12-22-vt-13-impact.md`).
+  VT 13.0.1 (released 2026-12-23) only removes its own orphaned follow-underlying switch from the
+  entity registry; it still asks for `vtherm_api` 0.14.1 or later. `vtherm_api` 0.15.0 (released
+  2026-12-23) only adds the central boiler decider (`register_central_boiler_decider`); VT 13.0.1
+  does not support it — registering raises `CentralBoilerDeciderNotSupportedError` — until VT's
+  pull request 2358 is released (`research/2026-12-24-vt-13.0.1-vtherm-api-0.15.0-impact.md`).
   VT 12.0.0 needs `vtherm_api` 0.14.1 (released 2026-12-02) and Home Assistant 2026.10.4, removed
   the over_climate's "Follow underlying temp change" from its core (a plugin now), and announces
   that the core features already moved to plugins leave the core in early 2027 (auto-start/stop,

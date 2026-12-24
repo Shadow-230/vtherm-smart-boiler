@@ -6,15 +6,15 @@
 #   scripts/env.sh uv pip install --group test --group ha -c <homeassistant>/package_constraints.txt
 # so shared packages (numpy, SQLAlchemy, ...) match a real Home Assistant.
 test = [
-    # The newest vtherm_api, which the newest VT needs (VT 13.0.0's manifest: vtherm_api>=0.14.1;
+    # The newest vtherm_api, which the newest VT needs (VT 13.0.1's manifest: vtherm_api>=0.14.1;
     # the owner's rule of 2026-12-07: always the newest). The plugin's own floor stays 0.9.0.
-    "vtherm-api==0.14.1",
+    "vtherm-api==0.15.0",
     "ruff==0.16.8",
     # Home Assistant 2026.9.3's own test pins (requirements_test.txt).
     "mypy==2.3.1",
     "pytest-cov==7.1.0",
     "pytest-xdist==3.8.0",
-    # Requirements of the vendored VT 13.0.0 manifest (vtherm_api>=0.14.1, numpy, scipy).
+    # Requirements of the vendored VT 13.0.1 manifest (vtherm_api>=0.14.1, numpy, scipy).
     "numpy==2.3.2",
     "scipy==1.18.1",
 ]
@@ -31,7 +31,7 @@ ha-minimum = ["pytest-homeassistant==2026.11.0", "aiohasupervisor==0.8.1"]  # ho
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-# vendor/ holds the newest VT and SmartPI, 13.0.0 and 1.1.3; vendor/custom_components links their
+# vendor/ holds the newest VT and SmartPI, 13.0.1 and 1.2.0; vendor/custom_components links their
 # integrations.
 # The tests load no SmartPI: it is there for the test bench's deploy (scripts/deploy_test.sh).
 pythonpath = [".", "vendor", "sim"]

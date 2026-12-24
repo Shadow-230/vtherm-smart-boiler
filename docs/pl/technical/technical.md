@@ -1374,7 +1374,7 @@ Trzy warstwy ([`docs/pl/development/plan.md`, „Test environment”](../develop
    najstarszej obsługiwanej wersji `pytest-homeassistant` 2026.11.0 (Home Assistant 2026.11.0; do
    2026-12-15 jego poprzednik `pytest-homeassistant-custom-component` 0.13.375, Home Assistant
    2026.10.4). HA działa wewnątrz procesu testów; bez instancji, bez sieci. Ciągła integracja (CI)
-   pobiera też najnowsze VT, 13.0.0, po commicie jego wydania, więc testy z prawdziwym VT działają
+   pobiera też najnowsze VT, 13.0.1, po commicie jego wydania, więc testy z prawdziwym VT działają
    przy każdej zmianie. Pobiera też najnowsze SmartPI, 1.2.0, tylko do wdrożenia na testowy HA:
    wtyczka nie czyta niczego ze SmartPI.
 3. **Testowy HA** — osobny kontener (`devenv/`) z wtyczką, VT, SmartPI i symulatorem, w którym

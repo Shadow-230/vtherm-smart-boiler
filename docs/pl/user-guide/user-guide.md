@@ -45,7 +45,7 @@ integracji. Budowę wtyczki opisuje [dokumentacja techniczna](../technical/techn
 
 ## 1. Wymagania
 
-- **Home Assistant 2026.11.0 lub nowszy** — wymaga go najnowszy Versatile Thermostat (13.0.0), a
+- **Home Assistant 2026.11.0 lub nowszy** — wymaga go najnowszy Versatile Thermostat (13.0.1), a
   wtyczka jest na nim testowana.
 - **Versatile Thermostat 10.6.5 lub nowszy**, z termostatami (wtyczka nazywa je strefami albo
   pokojami) ustawionymi dla pomieszczeń ogrzewanych przez ten kocioł i z zaznaczonym w każdym
