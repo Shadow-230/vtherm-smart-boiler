@@ -7,6 +7,10 @@ follows, another controller does not. Then the plugin asks for its own request a
 that goes back to the earlier value and keeps it for two minutes has that value as its lowest
 water; one that shows the request has none.
 
+Each of the two phases lasts five minutes at most from its first send, whatever fails meanwhile. A
+write of the warmer value that does not go through ends the probe at the next step, without a
+verdict: the plugin's own request is never kept waiting behind it.
+
 This module is the probe's own state machine and its sums, without a clock and without writes. The
 setpoint's guard (``core.guards``) decides when a probe is made, sends its value, and acts on what
 comes out of it. What is looked at is the setpoint the boiler reports, never the water's measured
@@ -76,13 +80,14 @@ class Probe:
             held_since=None if held is None else min(held, now),
         )
 
-    def again(self, now: float) -> Probe:
-        """Its value sent again after a write that did not go through: judged from now on."""
-        return replace(self, started_at=now, steps=0, taken=False)
-
     def returning(self, now: float) -> Probe:
         """The plugin's own request goes out again."""
         return replace(self, phase=ProbePhase.RETURNING, returned_at=now, held_since=None)
+
+    def late(self, now: float) -> bool:
+        """Its phase has lasted ``PROBE_LONGEST_S`` since the first send, whatever failed since."""
+        since = self.started_at if self.returned_at is None else self.returned_at
+        return now - since >= PROBE_LONGEST_S
 
 
 def _near(a: float, b: float, tolerance: float) -> bool:
@@ -107,7 +112,7 @@ def follow_raised(
     looked at from two minutes on; the earlier value back after ours has shown fails at once — two
     controllers taking turns do not pass."""
     waited = now - probe.started_at
-    late = ProbeVerdict.NO_VERDICT if waited >= PROBE_LONGEST_S else None
+    late = ProbeVerdict.NO_VERDICT if probe.late(now) else None
     if read_back is None or abs(read_back) <= _ZERO_K:
         return probe, late
     if _near(read_back, probe.value, tolerance):
@@ -131,8 +136,7 @@ def follow_return(
     """A step while the plugin's own request is asked for again (``requests``: the values sent
     since then). A reading within the tolerance of both is taken for the request — the cautious
     reading."""
-    since = probe.started_at if probe.returned_at is None else probe.returned_at
-    late = ProbeVerdict.NO_VERDICT if now - since >= PROBE_LONGEST_S else None
+    late = ProbeVerdict.NO_VERDICT if probe.late(now) else None
     if read_back is None or abs(read_back) <= _ZERO_K:
         return probe, late
     if any(_near(read_back, request, tolerance) for request in requests):

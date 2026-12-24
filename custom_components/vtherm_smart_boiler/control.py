@@ -307,7 +307,7 @@ from .core.loop import (
 from .core.mixing import SafetyCause
 from .core.off_hold import DAY, OffHold, due, evidence, follow
 from .core.outdoor_cutoff import CutoffState
-from .core.probe import ProbePhase, day_of
+from .core.probe import day_of
 from .core.readings import BoilerSnapshot, ZoneState
 from .core.relay import (
     PROOF_WINDOW_S,
@@ -5566,9 +5566,8 @@ class ControlUnit:
         setpoint entity accepts. ``None``: no probe now, and one running ends with the request
         sent again — where the connection allows none (``control_config.probe_allowed``); the
         read-back only shows what it was given, by its optimistic state or as a gateway's own
-        entity; the control store fails, so a crash could forget the probe; the probe's write
-        failed, as it is not tried again; or the entity's steps do not hold the value a probe
-        would send."""
+        entity; the control store fails, so a crash could forget the probe; or the entity's steps
+        do not hold the value a probe would send."""
         options = self.options
         read_back = options.confirmed_entity
         if not options.loop.setpoint_guard.probe or not read_back or self._assumed(read_back):
@@ -5577,9 +5576,6 @@ class ControlUnit:
         if entry is not None and entry.platform in _NOT_THE_BOILERS_REPORT:
             return None
         if self._coordinator.control_store_failing:
-            return None
-        guard = self._session.loop.setpoint
-        if guard.probe is not None and guard.probe.phase is ProbePhase.RAISED and guard.retry:
             return None
         if grid is not None and not is_on_grid(grid.to_unit(0.0), grid.step, grid.base):
             return None

@@ -1119,9 +1119,9 @@ def _probe_step(
 ) -> tuple[GuardState, GuardResult | None]:
     """A step while a probe, or its return, runs: nothing else is judged. It ends early, without
     a verdict and with the request sent again, once heating is called off, hot water begins, the
-    request reaches what the boiler showed or shows itself, the highest water comes down on it, or
-    the plugin fell silent long enough for its value to lapse. ``None`` for the result: it is
-    over, and this step's read-back is judged as usual."""
+    request reaches what the boiler showed or shows itself, the highest water comes down on it, a
+    write of its value fails, or the plugin fell silent long enough for its value to lapse.
+    ``None`` for the result: it is over, and this step's read-back is judged as usual."""
     state, quiet = _follow_draw(state, context, now)
     returned = context.returned or (read_back is not None and state.unknown_since is not None)
     if read_back is None:
@@ -1145,9 +1145,9 @@ def _probe_step(
     if probe.phase is ProbePhase.RETURNING:
         return _probe_return(state, probe, desired, read_back, returned, now, config, context)
     if state.retry:
-        # It never got through: what the boiler shows says nothing yet.
-        probe = probe.again(now)
-        return _repeat_probe(state, probe, now, config, due=True)
+        # A write of it did not go through. The request takes its place at once: an override
+        # lapses within about a minute of the last value that did.
+        return _end_probe(state, probe, desired, now, config)
     shows_request = _near(read_back, desired, config.tolerance) or _near(
         read_back, state.written, config.tolerance
     )
@@ -1212,8 +1212,11 @@ def _probe_return(
     ``PROBE_RETURN_S``: the boiler's own lowest water. The request shown: it has none, and the
     earlier value is judged as any other from now on, with no other probe."""
     if state.retry:
-        # The request never got through: the boiler has nothing to show yet.
-        state = replace(state, probe=probe.returning(now))
+        # The request did not go through: the boiler has nothing to show yet. The return's five
+        # minutes run on.
+        if probe.late(now):
+            return _end_probe(state, probe, desired, now, config)
+        state = replace(state, probe=replace(probe, held_since=None))
         result = _send(state, desired, WriteKind.RESEND, now, config, False)
         return result.state, replace(result, judged=ChangeClass.PROBING)
     requests = {sent for t, sent in state.recent if now - t <= config.confirm_timeout_s}
