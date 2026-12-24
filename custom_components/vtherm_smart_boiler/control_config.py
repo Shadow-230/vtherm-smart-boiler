@@ -2268,6 +2268,21 @@ def _mixing_of(
     return tuple(options), tuple(circuits), elsewhere
 
 
+def probe_allowed(connection: str | None, path: WritePath, data: Mapping[str, Any]) -> bool:
+    """W32 (Q2, point 9): whether a setpoint read-back steadily warmer than asked may be probed:
+    only where the read-back is the boiler's own report, not an echo of what it was sent. EMS-ESP,
+    whose entity written to is itself that report; the boiler's own module and another entity the
+    user picks, with a read-back of their own. Never over ESPHome, a gateway or a relay, for a
+    connection added later, or for an entry that stored none."""
+    read_back = data.get("confirmed_entity")
+    if path is not WritePath.ENTITY or connection is None or not read_back:
+        return False
+    if connection == Connection.EMS_ESP:
+        return True
+    route = ROUTE_ALIASES.get(connection, connection)
+    return route == Connection.OTHER_ENTITY and read_back != data.get("setpoint_entity")
+
+
 def parse_control(
     data: Mapping[str, Any] | None,
     installation: Installation,
@@ -2421,6 +2436,7 @@ def parse_control(
             refresh_s=_repeat_s(
                 writing.write_type, writing.repeat_s, write_type, WriteType.HELD, HELD_REFRESH_S
             ),
+            probe=probe_allowed(connection, path, data),
         ),
         switch_guard=GuardConfig(
             # An expiring heating switch is repeated with the keep-alive; a held one is sent on a

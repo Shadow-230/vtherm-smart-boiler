@@ -238,10 +238,12 @@ from .core.guards import (
     GuardContext,
     GuardEvent,
     GuardState,
+    ReadKind,
     WriteAction,
     WriteKind,
     WriteType,
     add_loss,
+    after_hand_back,
     confirmation,
     trace_seen,
     write_failed,
@@ -277,7 +279,13 @@ from .core.interface_restart import (  # I22.19
     waiting_for_commands,
 )
 from .core.interface_restart import shown as restart_shown  # I22.19
-from .core.limits import Grid, handed_back_in_frost, within_write_bounds, write_bounds
+from .core.limits import (
+    Grid,
+    handed_back_in_frost,
+    is_on_grid,
+    within_write_bounds,
+    write_bounds,
+)
 from .core.loop import (
     HEATING,
     HEATING_OFF_IGNORED,
@@ -299,6 +307,7 @@ from .core.loop import (
 from .core.mixing import SafetyCause
 from .core.off_hold import DAY, OffHold, due, evidence, follow
 from .core.outdoor_cutoff import CutoffState
+from .core.probe import ProbePhase, day_of
 from .core.readings import BoilerSnapshot, ZoneState
 from .core.relay import (
     PROOF_WINDOW_S,
@@ -528,6 +537,14 @@ WRITE_IGNORED_ISSUE = "write_ignored_no_heat"
 # 5 minutes — "confirmation missing", and a repair issue: a warning, an error where a hand-back
 # stops heating. Never a step aside by itself.
 NOT_SHOWN_ISSUE = "setpoint_not_shown"
+# W32 (Q2): the boiler holds a lowest water of its own above the request. Information, never a
+# step aside: raised while the read-back shows it, told again once it moved by
+# ``LOWEST_WATER_MOVED_K``, gone once the read-back shows the request.
+LOWEST_WATER_ISSUE = "boiler_lowest_water"
+LOWEST_WATER_MOVED_K = 0.5
+# W32 (Q2, point 9): integrations whose reading of the setpoint is what the gateway sends, not
+# the boiler's own report. A read-back of theirs is never probed, whatever connection was chosen.
+_NOT_THE_BOILERS_REPORT = frozenset({"esphome", OPENTHERM_GW_DOMAIN})
 # Without the wish restored by then, control counts as off — the setup gives it back at once
 # since I11.3, so this only guards a step that runs before it.
 RESTORE_WAIT_S = 60.0
@@ -774,7 +791,15 @@ def _calling_emitters(
 def _memory_moved(before: LoopState, after: LoopState) -> bool:
     """Whether a value stored at once changed: a guard's baseline or its last fall-back without
     a trace; the relay's one rewrite, its restarts answered (answers C, N), the switch-offs
-    compared and its own timer recognised (Z4R2-02)."""
+    compared and its own timer recognised (Z4R2-02); the day's probes of the setpoint, and a
+    probe's value the boiler no longer holds (W32)."""
+    old, new = before.setpoint, after.setpoint
+    if (
+        old.probes != new.probes
+        or old.probes_ended != new.probes_ended
+        or (old.probe_held is not None and new.probe_held is None)
+    ):
+        return True
     old_relay, new_relay = before.relay, after.relay
     relay = (
         old_relay.rewritten_at != new_relay.rewritten_at
@@ -986,9 +1011,12 @@ def control_alarms_for(options: ControlOptions) -> tuple[ControlAlarm, ...]:
     return tuple(alarm for alarm in ControlAlarm if alarm not in left_out)
 
 
-_EVENT_ALARM = {
+# ``None``: the event raises no alarm — the boiler's own lowest water is information (W32, Q2).
+_EVENT_ALARM: Mapping[GuardEvent, ControlAlarm | None] = {
     GuardEvent.IGNORED: ControlAlarm.WRITE_IGNORED,
     GuardEvent.OUTSIDE_CHANGE: ControlAlarm.OUTSIDE_CHANGE,
+    GuardEvent.LOWEST_WATER_FOUND: None,
+    GuardEvent.PROBE_NOT_FOLLOWED: ControlAlarm.OUTSIDE_CHANGE,
 }
 # Decision 7: the alarms that latch control — another controller (the plugin steps aside), and a
 # write the boiler ignores where the user chose to hand back for it and a thermostat or the
@@ -1008,6 +1036,7 @@ _EARLIER_DEBT = (
     "hand_back_pending",
     "release_from",
     "release_baseline",
+    "probe_held",
     "taken_by_other",
 )
 
@@ -1123,6 +1152,12 @@ class ControlStatus:
     # while another controller has the boiler: nothing is written, so the water is not control's.
     # Shown only: nothing in control reads it.
     water_source: WaterSource | None = None
+    # W32 (Q2): a probe of the setpoint runs — its phase (``core.probe.ProbePhase``) and the
+    # warmer value it asked for, °C —, and the boiler's own lowest water while the read-back
+    # shows it, °C. ``None``: none now, or another controller has the boiler.
+    setpoint_probe: str | None = None
+    setpoint_probe_value: float | None = None
+    boiler_lowest_water: float | None = None
     # W33: the outdoor cut-off as the last step followed it (``core.outdoor_cutoff``) — its
     # status, since when, the threshold and band acted on, the value read, its source and when
     # that source last reported; followed control on or off, so while control is off, handed
@@ -1251,6 +1286,11 @@ class ControlUnit:
         self._wrote_setpoint = False
         self._release_baseline: float | None = None
         self._baseline: float | None = None  # this session's, noted before a step may reset it
+        # W32 (Q2): a probe's value the boiler may still hold, which a release must leave too —
+        # the owed hand-back's, stored with it, and the one the step before a hand-back had.
+        self._release_probe: float | None = None
+        self._probe_noted: float | None = None
+        self._lowest_water_issue: float | None = None  # the value its repair issue shows
         self._outdoor_hours: float | None = None  # the curve's outdoor mean, in hours (I12.22)
         # Targets another controller holds after the hand-back: done, never written again.
         self._taken_targets: set[str] = set()
@@ -1621,6 +1661,12 @@ class ControlUnit:
             # The one rewrite after an outside change: within a day of it, no more are made.
             "rewritten_at": session.loop.setpoint.rewritten_at,
             "heating_rewritten_at": session.loop.switch.rewritten_at,
+            # W32 (Q2): the day's probes of the setpoint, with a verdict and without — one running
+            # counts among the second, as a restart ends it —, and a probe's value the boiler may
+            # still hold: never a command to give again, and never the value from before.
+            "probes": list(session.loop.setpoint.probes),
+            "probes_ended": list(after_hand_back(session.loop.setpoint).probes_ended),
+            "probe_held": self._probe_held(),
             # Decision 6: the values from before the plugin, and the last fall-back without a
             # trace of each guard — a second within the hour is another controller's.
             "baseline": session.loop.setpoint.baseline,
@@ -1702,6 +1748,10 @@ class ControlUnit:
         )
         rewritten_at: float | None = field("rewritten_at", _setpoint, None)
         heating_rewritten_at: float | None = field("heating_rewritten_at", _setpoint, None)
+        now = dt_util.utcnow().timestamp()
+        probes: tuple[float, ...] = field("probes", _times, ())
+        probes_ended: tuple[float, ...] = field("probes_ended", _times, ())
+        probe_held: float | None = field("probe_held", _setpoint, None)
         baseline: float | None = field("baseline", _setpoint, None)
         heating_baseline: float | None = field("heating_baseline", _level, None)
         fallback_at: float | None = field("fallback_at", _setpoint, None)
@@ -1735,7 +1785,7 @@ class ControlUnit:
         if latched and isinstance(seen, Mapping):
             self._step_aside_seen = {
                 key: str(seen[key])
-                for key in ("target", "value", "minutes")
+                for key in ("target", "value", "minutes", "probe")
                 if isinstance(seen.get(key), str)
             } or None
         self._session = _Session(
@@ -1747,6 +1797,8 @@ class ControlUnit:
                     rewritten_at=rewritten_at,
                     baseline=baseline,
                     fallbacks=() if fallback_at is None else (fallback_at,),
+                    probes=day_of(probes, now),
+                    probes_ended=day_of(probes_ended, now),
                 ),
                 switch=GuardState(
                     rewritten_at=heating_rewritten_at,
@@ -1770,6 +1822,7 @@ class ControlUnit:
         self._carried_debt = self._hand_back_pending
         self._release_from = field("release_from", _setpoint, None)
         self._release_baseline = field("release_baseline", _setpoint, None)
+        self._release_probe = probe_held if self._hand_back_pending else None
         # Only an owed hand-back has targets another controller holds; unreadable, none counts
         # as taken — every target is handed back again.
         taken: set[str] = field("taken_by_other", _entity_ids, set())
@@ -1884,6 +1937,7 @@ class ControlUnit:
         self._carried_debt = False
         self._release_from = None
         self._release_baseline = None
+        self._release_probe = None
         self._taken_targets = set()
         self._last_command = None
         self._command_stored = None
@@ -2149,6 +2203,7 @@ class ControlUnit:
         self._show_outdoor_lost(None)  # the next run tells again, once both have been missing
         self._delete_ignored_issue()  # the next session tries the command again
         self._delete_not_shown_issue()  # the next run tells again, after its 5 minutes
+        self._delete_lowest_water_issue()  # the next run probes the boiler again (W32)
         self._end_heat_sign()  # the next run counts afresh
         self._show_mixing_margin(start=False)  # the next run checks the settings again
         self._show_mixing_range({})  # the next run tells again, after its minute (W41)
@@ -2239,6 +2294,7 @@ class ControlUnit:
             failed=session.failed or ControlAlarm.CONTROL_ERROR in session.alarms,
             restore_pending=self._restore_pending,
             fault_stop=self._fault_stopped,
+            probe_held=self._probe_held() is not None,
             last_write_failed=through is None or bool(session.failing),
             window_s=carry_window_s(lapse, CONTROL_TICK_SECONDS),
             last_write_age_s=self._carry_age(now, loop_now),
@@ -2899,6 +2955,8 @@ class ControlUnit:
         the start, which the new session tries again."""
         now = dt_util.utcnow().timestamp()
         self._session = _Session(loop=new_session(self._session.loop, now))
+        self._probe_noted = None
+        self._delete_lowest_water_issue()  # what the last session found went with it (W32)
         self._writer = None
         self._setpoint_through = None  # I23.5: a carry rests on this session's writes only
         self._baseline = None
@@ -2981,6 +3039,9 @@ class ControlUnit:
                 no_heat=no_heat(ControlMode.NOT_ALLOWED, (), self._status.no_heat),
                 cutoff_holds=False,  # W33: handed back, control holds nothing off
                 water_source=None,  # W32: and gives no water
+                setpoint_probe=None,  # nor probes the boiler
+                setpoint_probe_value=None,
+                boiler_lowest_water=None,
             )
         else:
             if self._step_failing:
@@ -3049,6 +3110,8 @@ class ControlUnit:
         ignored = self._follow_target_alarms(out)
         self._follow_ignored_no_heat()
         self._follow_not_shown(out)
+        self._follow_lowest_water()
+        self._journal_probe(now, out, before, confirmed)
         if out.events or _memory_moved(before, session.loop):
             # The alarm behind a latch; the values from before the plugin and the fall-backs
             # without a trace a later judgement rests on.
@@ -3109,6 +3172,7 @@ class ControlUnit:
             ),
             mixing=self._mixing.status(),
             water_source=None if out.blocked else out.decision.water_source,
+            **self._probe_shown(out),
             cutoff=out.decision.cutoff,
             cutoff_holds=_holds_by_cutoff(out),
         )
@@ -3262,6 +3326,13 @@ class ControlUnit:
         if session.loop.setpoint.baseline is not None:
             # Noted before the step: a timeout hand-back is released back to this value.
             self._baseline = session.loop.setpoint.baseline
+        guard = session.loop.setpoint
+        if self._hand_back_pending and self._release_probe is not None and guard.probe_held is None:
+            # W32: the owed hand-back has not seen a probe's value leave the boiler yet: where
+            # this step takes the boiler again, that value is the plugin's own — never the one
+            # from before the plugin, nor another controller's.
+            owed = replace(guard, probed=(now, self._release_probe))
+            session.loop = replace(session.loop, setpoint=owed)
         was_latched = session.loop.control.latched
         before = session.loop
         setpoint_context, heating_context = self._contexts(now, dhw)
@@ -3280,8 +3351,13 @@ class ControlUnit:
             grid=self._grid(),
             relay_seen=self._relay_seen(now) if self._relay_path else None,
         )
+        # W32: what a hand-back of this step must see left; the decision to make it drops the probe.
+        held = session.loop.setpoint.probe_held
+        self._probe_noted = before.setpoint.probe_held if held is None and out.hand_back else held
         if GuardEvent.OUTSIDE_CHANGE in out.events:
-            self._note_step_aside(before, session.loop, confirmed)  # named by the latch issue
+            # Named by the latch issue.
+            probed = GuardEvent.PROBE_NOT_FOLLOWED in out.events
+            self._note_step_aside(before, session.loop, confirmed, probed)
         if session.loop.control.latched and not was_latched:
             self._latched_now()
             blockers = self.blockers(now)  # a latch may name a blocker of its own (answer O)
@@ -3344,7 +3420,9 @@ class ControlUnit:
             else:
                 session.alarms.discard(alarm)
         for event in out.events:
-            session.alarms.add(_EVENT_ALARM[event])
+            raised = _EVENT_ALARM[event]
+            if raised is not None:
+                session.alarms.add(raised)
 
     def _follow_target_alarms(self, out: LoopOutput) -> tuple[str, ...]:
         """The alarms of each write target (P-09): ignored from the start — and while the latch
@@ -3655,6 +3733,81 @@ class ControlUnit:
         if self._not_shown_issue:
             self._not_shown_issue = False
             ir.async_delete_issue(self._hass, DOMAIN, self._not_shown_issue_id())
+
+    def _lowest_water_shown(self) -> float | None:
+        """W32 (Q2): the boiler's own lowest water, °C, while its read-back shows it above the
+        request."""
+        guard = self._session.loop.setpoint
+        shown = guard.last_kind is ReadKind.LOWEST_WATER and guard.blocked is None
+        return guard.lowest_water if shown else None
+
+    def _follow_lowest_water(self) -> None:
+        """W32 (Q2, point 5): the boiler holds a lowest water of its own, above the request. A
+        repair issue, information only, says its value and what may be set; it goes once the
+        read-back shows the request, or control is switched off, steps aside or stops. A
+        read-back that shows neither — hot water, a probe, none at all — leaves it as it is."""
+        guard = self._session.loop.setpoint
+        gone = (
+            not self.enabled
+            or guard.lowest_water is None
+            or guard.blocked is not None
+            or guard.last_kind is ReadKind.OURS
+        )
+        if gone:
+            self._delete_lowest_water_issue()
+            return
+        lowest = self._lowest_water_shown()
+        told = self._lowest_water_issue
+        if lowest is None or (told is not None and abs(lowest - told) < LOWEST_WATER_MOVED_K):
+            return
+        if told is None:
+            _LOGGER.info(
+                "The boiler does not go below its own lowest water temperature, %.1f °C; control "
+                "goes on",
+                lowest,
+            )
+        ir.async_create_issue(
+            self._hass,
+            DOMAIN,
+            self._lowest_water_issue_id(),
+            is_fixable=False,
+            is_persistent=False,
+            severity=ir.IssueSeverity.WARNING,
+            translation_key=LOWEST_WATER_ISSUE,
+            translation_placeholders={"value": format_temperature(lowest, self._system)},
+        )
+        self._lowest_water_issue = lowest
+
+    def _lowest_water_issue_id(self) -> str:
+        return f"{LOWEST_WATER_ISSUE}_{self._coordinator.config_entry.entry_id}"
+
+    def _delete_lowest_water_issue(self) -> None:
+        if self._lowest_water_issue is not None:
+            self._lowest_water_issue = None
+            ir.async_delete_issue(self._hass, DOMAIN, self._lowest_water_issue_id())
+
+    def _journal_probe(
+        self, now: float, out: LoopOutput, before: LoopState, read_back: float | None
+    ) -> None:
+        """W32: what a probe found, in the journal: the boiler's own lowest water beside the
+        request, or a boiler that did not follow, what it showed beside what was asked for."""
+        guard = self._session.loop.setpoint
+        if GuardEvent.LOWEST_WATER_FOUND in out.events:
+            self._coordinator.journal_lowest_water(now, guard.lowest_water, guard.written)
+        if GuardEvent.PROBE_NOT_FOLLOWED in out.events:
+            probe = before.setpoint.probe
+            asked = None if probe is None else probe.value
+            self._coordinator.journal_probe_not_followed(now, read_back, asked)
+
+    def _probe_shown(self, out: LoopOutput) -> dict[str, Any]:
+        """``ControlStatus``' fields of a probe running and of the boiler's own lowest water;
+        none while another controller has the boiler."""
+        probe = None if out.blocked else self._session.loop.setpoint.probe
+        return {
+            "setpoint_probe": None if probe is None else probe.phase.value,
+            "setpoint_probe_value": None if probe is None else probe.value,
+            "boiler_lowest_water": None if out.blocked else self._lowest_water_shown(),
+        }
 
     def _follow_heat_sign(
         self, now: float, snapshot: BoilerSnapshot, out: LoopOutput, dhw: bool | None
@@ -4103,7 +4256,15 @@ class ControlUnit:
         and hands back (answer O), and so for a relay that stopped taking "off" in the session
         (decision 6 of 0.2.3). Its repair issue is raised anew."""
         latched_by = self._session.loop.control.latched_by
-        if ControlAlarm.OUTSIDE_CHANGE.value in latched_by:
+        probed = "probe" in (self._step_aside_seen or {})
+        if ControlAlarm.OUTSIDE_CHANGE.value in latched_by and probed:
+            _LOGGER.warning(
+                "The boiler holds another water temperature than the plugin asks for and did not "
+                "follow a warmer one asked for once: another controller, the boiler's own heating "
+                "curve, or a boiler that takes no setpoint from outside; control steps aside with "
+                "the safe hand-back and stays off until control is switched off and on"
+            )
+        elif ControlAlarm.OUTSIDE_CHANGE.value in latched_by:
             _LOGGER.warning(
                 "Another controller writes to the boiler: control steps aside with the safe "
                 "hand-back and stays off until control is switched off and on"
@@ -4132,12 +4293,13 @@ class ControlUnit:
         self._report_latched(anew=True)
 
     def _note_step_aside(
-        self, before: LoopState, after: LoopState, read_back: float | None
+        self, before: LoopState, after: LoopState, read_back: float | None, probed: bool
     ) -> None:
         """Another controller made the plugin step aside at this step: what it showed — the
-        target and the value seen, and for a relay that switched itself off regularly too soon
-        to be its own timer, how often (K4.2) — for the latch issue to name, stored with the
-        latch (Q1's matrix, M8)."""
+        target and the value seen, for a relay that switched itself off regularly too soon to be
+        its own timer, how often (K4.2), and whether the boiler did not follow a probe
+        (``probed``, W32), whose causes the issue names all — for the latch issue to name, stored
+        with the latch (Q1's matrix, M8)."""
         entity: str | None
         value: str
         if after.setpoint.blocked is not None and before.setpoint.blocked is None:
@@ -4168,6 +4330,8 @@ class ControlUnit:
         else:
             return
         self._step_aside_seen = {"target": entity or "-", "value": value}
+        if probed:
+            self._step_aside_seen["probe"] = "not_followed"
 
     def _latch_cause(self) -> str | None:
         """The cause the entry's one latch issue names (decision 7, Y1): another controller,
@@ -4216,6 +4380,10 @@ class ControlUnit:
                 # PB-76: a switch has its own text; only a temperature fills ``{value}``.
                 key = f"{LATCHED_ISSUE}_switch"
                 placeholders = {"target": placeholders["target"]}
+            elif "probe" in seen:
+                # W32 (Q2, point 6): the boiler did not take the warmer value asked for once —
+                # another controller is one of three causes.
+                key = f"{LATCHED_ISSUE}_probe"
         elif cause == _OTHER_LATCH:
             latched_by = self._session.loop.control.latched_by
             placeholders = {"alarm": ", ".join(latched_by) or "-"}
@@ -4635,6 +4803,7 @@ class ControlUnit:
         setpoint_ok = heating_ok = False
         if out.setpoint is not None:
             value = out.setpoint.value
+            probing = out.setpoint.kind is WriteKind.PROBE
             self._wrote_setpoint = True  # a failed write may reach the device too (PB-30)
             # I23.5: a carry is dated from this write on the monotonic clock too, read before it
             # is sent — never later than the device can have got it.
@@ -4642,10 +4811,10 @@ class ControlUnit:
             setpoint_ok = await self._async_write(
                 "setpoint", lambda: writer.write_setpoint(value), now, out.setpoint
             )
-            if setpoint_ok:
-                self._setpoint_through = (now, sent_at, value)  # I23.5: a carry's date
-            else:
+            if not setpoint_ok:
                 loop = replace(loop, setpoint=write_failed(loop.setpoint))
+            elif not probing:  # W32: a carry repeats a request, never a probe's value
+                self._setpoint_through = (now, sent_at, value)  # I23.5: a carry's date
         if out.heating is not None:
             on = out.heating.value == ON
             heating_ok = await self._async_write(
@@ -4695,12 +4864,16 @@ class ControlUnit:
     ) -> None:
         """The last command after a write went through: heating on/off as commanded and the
         setpoint as written. What did not get through keeps its earlier value; a heating state
-        never known is not stored. Stored at once when it matters (``remember_command``)."""
+        never known is not stored. A probe's value is no command (W32): the request stands, as the
+        guard keeps it. Stored at once when it matters (``remember_command``)."""
         if not (setpoint_ok or heating_ok):
             return
         previous = self._last_command
         if setpoint_ok and out.setpoint is not None:
-            setpoint: float | None = out.setpoint.value
+            probing = out.setpoint.kind is WriteKind.PROBE
+            setpoint: float | None = (
+                self._session.loop.setpoint.written if probing else out.setpoint.value
+            )
         else:
             setpoint = None if previous is None else previous.setpoint
         if heating_ok and out.heating is not None:
@@ -4721,9 +4894,13 @@ class ControlUnit:
         self, kind: str, write: Callable[[], Awaitable[None]], now: float, action: WriteAction
     ) -> bool:
         session = self._session
-        if not self._holding or action.kind is WriteKind.REWRITE:
+        probe = session.loop.setpoint.probe
+        probing = action.kind is WriteKind.PROBE
+        first_probe = probing and probe is not None and probe.started_at == now
+        if not self._holding or action.kind is WriteKind.REWRITE or first_probe:
             # Before the attempt: a write reported as failed may still reach the boiler, and
-            # the one rewrite a day must be remembered even if Home Assistant crashes now.
+            # the one rewrite a day must be remembered even if Home Assistant crashes now — so
+            # must a probe's value, which is not the last command (W32).
             held = self._holding
             self._holding = True
             if await self._coordinator.async_save_control_now() is False:
@@ -4776,7 +4953,8 @@ class ControlUnit:
             entry_id = self._coordinator.config_entry.entry_id
             ir.async_delete_issue(self._hass, DOMAIN, f"{TAKEN_ISSUE}_{entry_id}")
             self._taken_issue = False
-        if action.kind is not WriteKind.KEEPALIVE:  # a repeat changes nothing
+        if action.kind is not WriteKind.KEEPALIVE and (not probing or first_probe):
+            # A repeat changes nothing, a probe's value sent again among them.
             self._last_change_at = now
         # I22.19: control's commands went out again after the interface's restart.
         self._restarts, done = commands_sent(self._restarts, dt_util.utcnow().timestamp())
@@ -4816,6 +4994,7 @@ class ControlUnit:
                 self._carried_whole = False
                 self._carry_clock = None
         self._release_from = self._value_to_leave()
+        self._release_probe = self._probe_to_leave()
         if new:
             self._release_baseline = self._session_baseline()
         self._hand_back_pending = True
@@ -4903,6 +5082,22 @@ class ControlUnit:
         if command is not None and command.setpoint is not None:
             return command.setpoint
         return self._release_from
+
+    def _probe_held(self) -> float | None:
+        """W32: a probe's value the boiler may still hold: the setpoint guard's, else the one the
+        owed hand-back was made with."""
+        held = self._session.loop.setpoint.probe_held
+        return held if held is not None else self._release_probe
+
+    def _probe_to_leave(self) -> float | None:
+        """W32: the probe's value a release must leave beside ``_value_to_leave``: the guard's,
+        else the one it had before the step that decided the hand-back, else an earlier
+        attempt's at the same debt; ``None`` where no probe's value may be held."""
+        held = self._session.loop.setpoint.probe_held
+        for value in (held, self._probe_noted):
+            if value is not None:
+                return value
+        return self._release_probe
 
     def _session_baseline(self) -> float | None:
         """The read-back from before the session's first write — what a timeout hand-back
@@ -5045,7 +5240,7 @@ class ControlUnit:
                 target.watch = None
                 continue
             value = read_temperature(self._hass, check.entity_id).value
-            target.third = third_value(check.rule, value)
+            target.third = third_value(replace(check.rule, probe=self._release_probe), value)
             target.watch, steady = watch_foreign(target.watch, value, target.third, dhw, recent)
             if steady and check.kind is CheckKind.LEAVES_VALUE:
                 target.released = True
@@ -5123,7 +5318,7 @@ class ControlUnit:
             ):
                 state = self._hass.states.get(check.entity_id)
                 value = temperature_from_state(state, unitless(self._hass)).value
-                rule = replace(check.rule, own=own)
+                rule = replace(check.rule, own=own, probe=self._release_probe)
                 # The plugin's last value unknown: a report after the command, as ever.
                 carried = not self._wrote_setpoint and rule.release_from is not None
                 reported = carried or _reported_after(state, check)
@@ -5344,6 +5539,7 @@ class ControlUnit:
         setpoint_around = {e for e in (setpoint_target, options.confirmed_entity) if e}
         heating_around = {e for e in (heating_target, options.ch_confirmed_entity) if e}
         last = self._last_command
+        grid = self._grid()
         return (
             GuardContext(
                 outage_at=self._outage_at(setpoint_around),
@@ -5352,6 +5548,8 @@ class ControlUnit:
                 returned=self._returned("setpoint", setpoint_target),
                 last_command=None if last is None else last.setpoint,
                 reported_at=self._changed_at(options.confirmed_entity),
+                highest=self._probe_highest(grid),
+                step_k=0.0 if grid is None else grid.step_k,
             ),
             GuardContext(
                 outage_at=self._outage_at(heating_around),
@@ -5361,6 +5559,34 @@ class ControlUnit:
                 reported_at=self._changed_at(options.ch_confirmed_entity),
             ),
         )
+
+    def _probe_highest(self, grid: Grid | None) -> float | None:
+        """W32 (Q2): the highest water a probe may ask for, °C: the cap in force — the floor's
+        included —, which the loop lowers further to the circuits' of this step, and what the
+        setpoint entity accepts. ``None``: no probe now, and one running ends with the request
+        sent again — where the connection allows none (``control_config.probe_allowed``); the
+        read-back only shows what it was given, by its optimistic state or as a gateway's own
+        entity; the control store fails, so a crash could forget the probe; the probe's write
+        failed, as it is not tried again; or the entity's steps do not hold the value a probe
+        would send."""
+        options = self.options
+        read_back = options.confirmed_entity
+        if not options.loop.setpoint_guard.probe or not read_back or self._assumed(read_back):
+            return None
+        entry = er.async_get(self._hass).async_get(read_back)
+        if entry is not None and entry.platform in _NOT_THE_BOILERS_REPORT:
+            return None
+        if self._coordinator.control_store_failing:
+            return None
+        guard = self._session.loop.setpoint
+        if guard.probe is not None and guard.probe.phase is ProbePhase.RAISED and guard.retry:
+            return None
+        if grid is not None and not is_on_grid(grid.to_unit(0.0), grid.step, grid.base):
+            return None
+        control = options.loop.control
+        highest = write_bounds(control.limits, control.circuit_max, control.boiler_max)[1]
+        accepted = read_bounds(self._hass, options.setpoint_entity or "")[1]
+        return highest if accepted is None else min(highest, accepted)
 
     def _changed_at(self, entity: str | None) -> float | None:
         """When a read-back last changed, as Home Assistant shows it; ``None`` without one."""
@@ -5673,6 +5899,7 @@ class ControlUnit:
         self._watch_targets()
         self._release_from = None
         self._release_baseline = None
+        self._release_probe = None
         self._taken_targets = set()
         self._carried_debt = False
         self._carried_whole = False  # I23.5 (R3.5): nothing skipped is owed any more

@@ -231,6 +231,13 @@
     "unknown_rooms": "VT gives no data for: {rooms}.",
     "in_use": "{name} · in use now"
   },
+  "boiler_setpoint": {
+    "title": "What the boiler's water temperature shows",
+    "raised": "The boiler shows warmer water than asked: control asks once for {value} to see whether it follows. This takes a few minutes.",
+    "raised_plain": "The boiler shows warmer water than asked: control asks once for warmer water still to see whether it follows. This takes a few minutes.",
+    "returning": "The boiler took the warmer water asked for once: control asks for its own water temperature again and watches what the boiler holds.",
+    "lowest": "The boiler does not go below its own lowest water, {value}; control asks for cooler water and goes on."
+  },
   "curve": {
     "title": "Heating curve",
     "preview": "Preview changes",
@@ -730,6 +737,10 @@
     "mixing_closed_too_hot": "The mixed water was too hot.",
     "mixing_closed_sensor_lost": "The mixed water's sensor was lost.",
     "mixing_circuit_unknown": "A mixed circuit",
+    "lowest_water_found": "The boiler has a lowest water temperature of its own",
+    "probe_not_followed": "The boiler did not follow a warmer water asked for once",
+    "boiler_shows": "the boiler shows {value}",
+    "boiler_shows_asked": "the boiler shows {value}, asked for {asked}",
     "cutoff_start": "The outdoor cut-off holds central heating off",
     "cutoff_end": "The outdoor cut-off stopped holding central heating off",
     "cutoff_end_below": "It is cooler outdoors now.",

@@ -20,7 +20,9 @@ behaviour:
   on_ha_stop: {effect: setpoint_lapses, within_s: 60}
   safety:
     must_confirm: []
-    known_limits: [setpoint_only_below_panel_setting]
+    # Its documentation: a Buderus GB172i with its own heating curve on does not let the last
+    # setpoint lapse; a user reports a boiler that ignores "off". Both to check on the boiler.
+    known_limits: [setpoint_only_below_panel_setting, may_keep_setpoint_or_ignore_off]
   dhw:
     write: none
     active_source: entity
