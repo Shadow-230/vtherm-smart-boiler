@@ -74,8 +74,9 @@ the read-back still shows: another value seen, even for one step, shows "not con
 
 A setpoint read back as 0 for a moment (R6.4 of W32) is a gateway or a device that restarts, not
 another controller: a 0 that appears after the plugin's own value is not judged until it has lasted
-``ZERO_WAIT_S`` (``ChangeClass.ZERO``) — an unknown read-back between two zeros does not end it, a
-hot-water draw starts its time afresh. Until then it takes neither the day's rewrite nor a
+``ZERO_WAIT_S`` (``ChangeClass.ZERO``). An unknown read-back between two zeros leaves them one 0:
+its time runs on through a short one, and starts afresh after ``ZERO_GAP_S`` of it (an outage) or a
+hot-water draw. Until then it takes neither the day's rewrite nor a
 fall-back, ends no pending rewrite and is never the value from before the plugin; the setpoint is
 sent again once, at its second step — at its first where 0 is the value from before the plugin.
 After that it is judged by the classes above, as what it was when it began; so is the fourth
@@ -186,6 +187,11 @@ ZERO_K = 0.05  # a read-back this close to 0 is a 0
 ZERO_WAIT_S = CONFIRM_TIMEOUT_S
 ZERO_COUNT = 4
 ZERO_WINDOW_S = HOUR
+# A read-back unknown this long in one go within a 0 is an outage of the gateway, which shows 0
+# again as it comes back: that 0 has its two minutes afresh, or a slow restart would cost the
+# day's one rewrite. A shorter gap does not stop them, or a 0 with short gaps would never be
+# judged. The number is ours, no source.
+ZERO_GAP_S = 60.0
 # The steps a reaction waits for the second one showing a warmer value, before a probe takes its
 # place (Q2 of W32). Two: an override repeated every 30 s stays within its minute meanwhile.
 WARM_WAITS = 2
@@ -363,7 +369,7 @@ class ZeroSpell:
     # fell to 0, and it is judged as any other value.
     standing: bool = False
     at_once: bool = False  # the fourth within the hour, or a later one: judged from its start
-    steps: int = 0  # steps of it, unknown ones between left out; a draw starts them afresh
+    steps: int = 0  # steps of it, unknown ones left out; afresh as its time is (``_pause_zero``)
     answered: bool = False  # the setpoint was sent again for it
     # What it is judged by once it has lasted, as it stood when it began: a send, a trace of an
     # outage or the plugin's own silence explains it; the plugin's value was read back.
@@ -419,8 +425,8 @@ class GuardState:
     # A setpoint's read-back known and showing another value than the plugin's — not during a
     # draw, not in the fall-back set before the start phase is over — since (Z4R2-03).
     unshown_since: float | None = None
-    # R6.4 of W32: the read-back's 0 now, if any, and since when it has lasted — through an unknown
-    # read-back, afresh after a hot-water draw; none for the plugin's own 0.
+    # R6.4 of W32: the read-back's 0 now, if any, and since when it has lasted — through a short
+    # unknown read-back, afresh after a long one or a hot-water draw; none for the plugin's own 0.
     zero: ZeroSpell | None = None
     zero_since: float | None = None
     # Q2 of W32. The probe running, or the one that found another controller; the value of one
@@ -1365,6 +1371,8 @@ def _observe(
         state = _note_attempt_trace(state, trace)
         return state, Observation(None, trace, quiet, context.returned, False)
     returned = context.returned or state.unknown_since is not None
+    if state.unknown_since is not None and now - state.unknown_since >= ZERO_GAP_S:
+        state = _pause_zero(state)  # an outage: a 0 after it has its two minutes afresh
     state = replace(state, unknown_since=None)
     trace = trace_seen(_latest(context.outage_at, state.unknown_at), now)
     state = _follow_shown(state, read_back, context, now, config, quiet)
@@ -1462,10 +1470,9 @@ def _zero_lasted(state: GuardState, now: float) -> bool:
 
 
 def _pause_zero(state: GuardState) -> GuardState:
-    """A hot-water draw within a 0: its time starts afresh after it, and it stays the same one — not
-    counted again. An unknown read-back changes nothing of it: the 0 before and after is one,
-    its time running on, or one unknown step every two minutes would keep it from ever being
-    judged."""
+    """A hot-water draw, or a read-back unknown for ``ZERO_GAP_S``, within a 0: its time starts
+    afresh after it, and it stays the same one — not counted again. A shorter unknown read-back
+    changes nothing of it."""
     if state.zero is None:
         return state
     return replace(state, zero=replace(state.zero, steps=0), zero_since=None)
