@@ -340,6 +340,112 @@ def test_a_counter_rises_by_its_steps_up_and_a_reset_counts_nothing() -> None:
     assert counter_rises(Series([(0.0, None)]), 0.0, DAY) is None
 
 
+def hourly(values: list[float | None], first: float = HOUR) -> Series[float]:
+    """A counter read once an hour from ``first`` on; ``None`` an unknown reading."""
+    return Series([(first + i * HOUR, value) for i, value in enumerate(values)])
+
+
+# The rule of the 2026-12-24 spec (W32): the count's mark — the highest count that still stands —
+# and what each step up adds; each case: the readings, and the rises as (index of the reading
+# that rose, by how much).
+COUNT_CASES = [
+    pytest.param([2, 3, 0, 2, 0, 2], [(1, 1), (3, 2)], id="a_restart_then_a_gateway_0"),
+    pytest.param([3, 0, 1, 2, 3], [(2, 1), (3, 1), (4, 1)], id="a_new_count_reaching_the_old_mark"),
+    pytest.param([3, 0, 2, 0, 3], [(2, 2), (4, 1)], id="above_the_new_mark_only"),
+    pytest.param([3, 0, 2, 0, 0, 2, 4], [(2, 2), (6, 2)], id="two_gateway_0_in_a_row"),
+    pytest.param([120, 0, 120, 121], [(3, 1)], id="a_0_for_a_moment_then_the_count_again"),
+    pytest.param([3, 0, 5], [(2, 2)], id="above_the_old_mark_after_0"),
+    pytest.param([3, None, 0, None, 3], [], id="unknown_between_is_skipped"),
+    pytest.param([65534, 65535, 0, 2], [(1, 1), (3, 2)], id="a_wrap_at_65535"),
+    pytest.param([2, 3, 0, 1, 0, 1], [(1, 1), (3, 1)], id="two_rises_over_a_restart"),
+    pytest.param([2, 3, 0, 1, 2], [(1, 1), (3, 1), (4, 1)], id="three_rises_over_a_restart"),
+    pytest.param([3, 0, 3], [], id="not_told_apart_the_same_count_shown_again"),
+    pytest.param([5, 5, 5], [], id="steady"),
+    pytest.param([0, 0, 0], [], id="steady_at_0"),
+    pytest.param([4, 3, 2, 1], [], id="only_falling"),
+    pytest.param([0, 2, 3], [(1, 2), (2, 1)], id="from_0_whole_steps"),
+    pytest.param([None, 3, 0, 1], [(3, 1)], id="the_first_known_value_starts_the_mark"),
+]
+
+
+@pytest.mark.parametrize(("values", "found"), COUNT_CASES)
+def test_a_count_that_starts_again_at_the_boiler_forgets_the_count_before(
+    values: list[float | None], found: list[tuple[int, int]]
+) -> None:
+    """W32: the highest count that still stands is the mark. A step up from below it to it or
+    above counts only what lies above; one that stays below it is a count started again — the
+    whole step counts and the old count is forgotten; a step down counts nothing."""
+    from custom_components.vtherm_smart_boiler.core.alarms import _rises
+
+    series = hourly(values)
+    expected = [(HOUR + index * HOUR, float(by)) for index, by in found]
+    assert _rises(series, 0.0, DAY) == expected
+    assert counter_rises(series, 0.0, DAY) == sum(by for _index, by in found)
+
+
+def test_the_count_before_the_window_does_not_count_in_it() -> None:
+    """W32: a window that begins after the old count starts its mark at the value then standing:
+    2, 3, 0, 2, 0, 2 over its whole is 3; from the 0 on, only the first 2 rises."""
+    series = hourly([2, 3, 0, 2, 0, 2], first=0.0)
+    assert counter_rises(series, 0.0, DAY) == 3
+    assert counter_rises(series, 2.5 * HOUR, DAY) == 2  # 0 standing, then 2, 0, 2
+    assert counter_rises(series, 1.5 * HOUR, DAY) == 2  # 3 standing, 0, 2 started again, 0, 2
+    assert counter_rises(series, 3.5 * HOUR, DAY) == 0  # 2 standing, then 0, 2: the mark again
+    assert counter_rises(series, 4.5 * HOUR, DAY) == 2  # 0 standing, then 2
+
+
+def test_a_count_with_nothing_known_between_its_readings_counts_none() -> None:
+    """W32: unknown readings are skipped, not read as 0: 3, unknown, 0, unknown, 3 rose 0 times;
+    no known value at all is still unknown."""
+    assert counter_rises(hourly([3, None, 0, None, 3]), 0.0, DAY) == 0
+    assert counter_rises(hourly([None, None]), 0.0, DAY) is None
+
+
+def test_the_days_with_rises_follow_the_true_rises_only() -> None:
+    """W32: the day of each true rise counts, and a step up the rule takes for the count shown
+    again is no rise: 3, 0, 1, 2, 3 on three days is 3 days (the step onto 3 was lost before); 2,
+    3, 0, 2, 0, 2 is 2 days (the last 2 was counted again before)."""
+    now = 10 * DAY
+    stepped = Series(
+        [
+            (now - back * DAY, float(value))
+            for back, value in zip((4.5, 4.4, 4.3, 3.5, 2.5), (3, 0, 1, 2, 3), strict=True)
+        ]
+    )
+    assert days_with_rises([stepped], now) == 3
+    again = Series(
+        [
+            (now - back * DAY, float(value))
+            for back, value in zip((6.5, 5.5, 4.5, 3.5, 2.5, 1.5), (2, 3, 0, 2, 0, 2), strict=True)
+        ]
+    )
+    assert days_with_rises([again], now) == 2
+    assert days_with_rises([Series([(now - 3 * DAY, 3.0), (now - 2 * DAY, None)])], now) == 0
+    assert days_with_rises([], now) == 0
+
+
+def test_a_restart_of_the_counts_raises_no_false_alarm_and_true_rises_raise_it() -> None:
+    """W32: 2, 3, 0, 1, 0, 1 in a day is 2 rises — no alarm (3 were found before); 3, 0, 1, 2, 3
+    and 2, 3, 0, 2, 0, 2 are 3 true rises — the alarm, with the day's true number."""
+    quiet = unstable_ignition([], now=DAY, counters=[hourly([2, 3, 0, 1, 0, 1])])
+    assert quiet.active is False
+    assert quiet.value == 2.0
+    assert quiet.level is None
+    for values in ([3, 0, 1, 2, 3], [2, 3, 0, 2, 0, 2]):
+        alarm = unstable_ignition([], now=DAY, counters=[hourly(list(values))])
+        assert alarm.active is True, values
+        assert (alarm.value, alarm.limit, alarm.basis) == (3.0, 2.0, LAST_DAY), values
+        assert alarm.level is Level.ALARM
+    # The larger of the two counts is judged; the short burns do not outvote the boiler's own.
+    both = unstable_ignition(
+        short_burns(12),
+        now=DAY,
+        counters=[hourly([2, 3, 0, 1, 0, 1]), hourly([0, 1, 1, 1, 1, 1])],
+    )
+    assert both.active is False
+    assert both.value == 2.0
+
+
 def test_with_the_boilers_counters_unstable_ignition_judges_their_rises() -> None:
     """I14.14: with the boiler's own counts of unsuccessful starts or flame losses mapped, the
     larger rise of the day is judged — more than ``COUNTER_RISES_PER_DAY``, 3 or more, is the

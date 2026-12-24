@@ -1032,6 +1032,114 @@ async def test_b7_notes_a_failure_where_the_override_is_not_held_before_the_save
     assert world.r.options_saved[-1] == {}  # the base still put back
 
 
+def _watch_b7(world: types.SimpleNamespace, monkeypatch: pytest.MonkeyPatch) -> dict[str, Any]:
+    """What B7 had done, and when, at its first look at the override and at its curve's save: the
+    clock then, and the notes it had made until then."""
+    seen: dict[str, Any] = {"look_at": None, "save_at": None, "notes_before_save": None}
+    state = world.ha.state
+    options = world.r.options
+
+    async def looking(entity_id: str) -> dict[str, Any] | None:
+        if entity_id == OVERRIDE_SENSOR and seen["look_at"] is None:
+            seen["look_at"] = world.clock.now
+        return await state(entity_id)
+
+    async def saving(**changes: Any) -> dict[str, Any]:
+        if changes and seen["save_at"] is None:
+            seen["save_at"] = world.clock.now
+            seen["notes_before_save"] = list(world.r.notes)
+        return await options(**changes)
+
+    monkeypatch.setattr(world.ha, "state", looking)
+    monkeypatch.setattr(world.r, "options", saving)
+    return seen
+
+
+def _control_heats_from(
+    world: types.SimpleNamespace, monkeypatch: pytest.MonkeyPatch, when: float | None
+) -> None:
+    """Control's state reads "idle" until ``when`` on the clock, "heating" from then on; ``None``:
+    never."""
+    state = world.ha.state
+
+    async def reading(entity_id: str) -> dict[str, Any] | None:
+        found = await state(entity_id)
+        before = when is None or world.clock.now < when
+        if entity_id == "control_state" and found is not None and before:
+            return {**found, "state": "idle"}
+        return found
+
+    monkeypatch.setattr(world.ha, "state", reading)
+
+
+async def test_b7_waits_a_whole_cycle_of_vt_before_its_look_and_its_save(
+    world: types.SimpleNamespace, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """W32: the save no longer meets the off part of the cycle VT was in when the rooms were
+    cooled: B7 waits ``TRACE`` — a whole cycle, 310 s — after switching control on, not 60 s, and
+    only then looks at the override and saves."""
+    assert world.run.TRACE == 310
+    seen = _watch_b7(world, monkeypatch)
+    await world.run.B7(world.r)
+    assert world.r.ok, world.r.notes
+    assert world.ha.waits[0] == world.run.TRACE
+    assert world.events.index(("switch", True)) < world.events.index(("wait", world.run.TRACE))
+    assert seen["look_at"] >= START + world.run.TRACE
+    assert seen["save_at"] >= START + world.run.TRACE
+    assert world.r.options_saved == [{"curve": {"slope": STEPPED}}, {}]
+
+
+@pytest.mark.parametrize("state", ["idle", "handed_back", "unavailable", None])
+async def test_b7_notes_a_failure_where_control_does_not_heat_before_the_save(
+    world: types.SimpleNamespace, monkeypatch: pytest.MonkeyPatch, state: object
+) -> None:
+    """W32: control not reading "heating" within 120 s after the wait — whatever it reads — is the
+    one verdict "control heats before the save" among those before the save; the save is made all
+    the same, and the base put back."""
+    world.ha.control_state = state
+    seen = _watch_b7(world, monkeypatch)
+    await world.run.B7(world.r)
+    before = [n for n in seen["notes_before_save"] if n.startswith("FAIL")]
+    assert len(before) == 1, seen["notes_before_save"]
+    assert before[0].startswith("FAIL control heats before the save")
+    assert not world.r.ok
+    assert seen["save_at"] - (START + world.run.TRACE) >= 120  # it waited the whole 120 s
+    assert world.r.options_saved == [{"curve": {"slope": STEPPED}}, {}]  # the base put back
+
+
+@pytest.mark.parametrize("heats_after", [0, 1, 45, 100])
+async def test_b7_waits_on_until_control_heats_where_that_comes_a_little_later(
+    world: types.SimpleNamespace, monkeypatch: pytest.MonkeyPatch, heats_after: float
+) -> None:
+    """W32: control reads "heating" at some point within the 120 s after the wait: no verdict
+    against it, and the save is made only from then on."""
+    heats_from = START + world.run.TRACE + heats_after
+    _control_heats_from(world, monkeypatch, heats_from)
+    seen = _watch_b7(world, monkeypatch)
+    await world.run.B7(world.r)
+    assert not [n for n in seen["notes_before_save"] if n.startswith("FAIL")], world.r.notes
+    assert world.r.ok, world.r.notes
+    assert seen["save_at"] >= heats_from
+    assert seen["save_at"] < START + world.run.TRACE + 120
+    assert world.r.options_saved == [{"curve": {"slope": STEPPED}}, {}]
+
+
+@pytest.mark.parametrize("heats_after", [150, 600, None])
+async def test_b7_notes_a_failure_where_control_heats_only_after_its_wait_ends(
+    world: types.SimpleNamespace, monkeypatch: pytest.MonkeyPatch, heats_after: float | None
+) -> None:
+    """W32: the wait is up to 120 s, no longer: heating from later than that, or never, is the
+    verdict "control heats before the save", the save and the base's put back made all the same."""
+    when = None if heats_after is None else START + world.run.TRACE + heats_after
+    _control_heats_from(world, monkeypatch, when)
+    seen = _watch_b7(world, monkeypatch)
+    await world.run.B7(world.r)
+    before = [n for n in seen["notes_before_save"] if n.startswith("FAIL")]
+    assert len(before) == 1, seen["notes_before_save"]
+    assert before[0].startswith("FAIL control heats before the save")
+    assert world.r.options_saved == [{"curve": {"slope": STEPPED}}, {}]
+
+
 @pytest.mark.parametrize("how", ["save_raises", "check_raises", "verdict_fails"])
 async def test_b7_puts_the_base_back_even_when_it_fails(
     world: types.SimpleNamespace, monkeypatch: pytest.MonkeyPatch, how: str

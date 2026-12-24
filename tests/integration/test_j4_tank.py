@@ -448,6 +448,26 @@ async def test_z7_then_z8_a_day_later(bench: Bench) -> None:
     _passed(await bench.scenario("Z8"))
 
 
+@pytest.mark.parametrize(
+    ("failed", "losses"),
+    [pytest.param(2, 1, id="2_failed_starts_and_1_flame_loss"), pytest.param(3, 2, id="3_and_2")],
+)
+async def test_z7_passes_where_the_counts_already_stood_above_0(
+    bench: Bench, failed: int, losses: int
+) -> None:
+    """W32: the boiler's counts stood at some value a day and more before — risen then, nothing
+    in the last 24 h — and Z7 still makes its first two failed starts and its flame loss count as
+    2 and 1, the day's alarm, the reset and the rise after it as it judges them with the counts
+    at 0: the faults it makes lie above the highest count of the last 24 h."""
+    await bench.ha.call("boiler_sim", "ignition_faults", failed_starts=failed, flame_losses=losses)
+    for entity, count in ((bench.tank.FAILED, failed), (bench.tank.LOSSES, losses)):
+        shown = bench.hass.states.get(entity)
+        assert shown is not None
+        assert shown.state == str(count)
+    await bench.ha.wait(25 * 3600)
+    _passed(await bench.scenario("Z7"))
+
+
 # --- and finding what they are there to find ----------------------------------------------------
 
 
@@ -976,6 +996,42 @@ def test_the_runners_numbers_are_the_plugins_and_the_simulators(j4: Any) -> None
         ),
         pytest.param([(1, "3"), (2, "0"), (3, "5")], [(3, 2.0)], id="back_and_above"),
         pytest.param([], [], id="none"),
+        # W32: a count that starts again at the boiler forgets the count before it.
+        pytest.param(
+            [(1, "2"), (2, "3"), (3, "0"), (4, "2"), (5, "0"), (6, "2")],
+            [(2, 1.0), (4, 2.0)],
+            id="a_restart_then_a_gateways_0",
+        ),
+        pytest.param(
+            [(1, "3"), (2, "0"), (3, "1"), (4, "2"), (5, "3")],
+            [(3, 1.0), (4, 1.0), (5, 1.0)],
+            id="a_new_count_reaching_the_old_mark",
+        ),
+        pytest.param(
+            [(1, "3"), (2, "0"), (3, "2"), (4, "0"), (5, "3")],
+            [(3, 2.0), (5, 1.0)],
+            id="above_the_new_mark_only",
+        ),
+        pytest.param(
+            [(1, "3"), (2, "0"), (3, "2"), (4, "0"), (5, "0"), (6, "2"), (7, "4")],
+            [(3, 2.0), (7, 2.0)],
+            id="two_gateway_0_in_a_row",
+        ),
+        pytest.param(
+            [(1, "120"), (2, "0"), (3, "120"), (4, "121")], [(4, 1.0)], id="a_0_then_the_count"
+        ),
+        pytest.param(
+            [(1, "65534"), (2, "65535"), (3, "0"), (4, "2")],
+            [(2, 1.0), (4, 2.0)],
+            id="a_wrap_at_65535",
+        ),
+        pytest.param(
+            [(1, "3"), (2, "unknown"), (3, "0"), (4, "unavailable"), (5, "3")],
+            [],
+            id="unknown_between_is_skipped",
+        ),
+        pytest.param([(1, "3"), (2, "0"), (3, "3")], [], id="the_same_count_shown_again"),
+        pytest.param([(1, "3"), (2, "3"), (3, "2")], [], id="steady_then_falling"),
     ],
 )
 def test_the_preconditions_count_rises_as_the_plugin(
