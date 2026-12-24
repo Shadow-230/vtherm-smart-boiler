@@ -656,10 +656,93 @@ def test_only_the_circuits_that_run_count_toward_the_separator() -> None:
 
 
 def test_a_circuit_alone_above_the_boiler_s_pump_is_fed_by_the_separator_too() -> None:
+    """Its supply is its own return plus ``k / flow`` of the way to the boiler's flow."""
     p = two_pumped(1.3, 0.8)
-    outs = run(p, HOUR, [0.0, 1.0, 0.0])
-    assert circuit_of(p, 0).flowing
-    assert circuit_of(p, 0).mixed < outs[-1].flow
+    circuit = circuit_of(p, 0)
+    checked = 0
+    for i, out in enumerate(steps(p, 2 * HOUR, [0.0, 1.0, 0.0])):
+        assert circuit.flowing
+        if i * DT < HOUR and out.flow - circuit.return_ < 4.0:
+            continue  # settled, and a flow clearly warmer than the return
+        supply = circuit.return_ + (1.0 / 1.3) * (out.flow - circuit.return_)
+        assert circuit.mixed == pytest.approx(supply, abs=0.1)
+        assert abs(circuit.mixed - out.flow) > 0.5
+        checked += 1
+    assert checked > 200
+
+
+def settled(
+    p: Plant, openings: Sequence[float], seconds: float = 3 * HOUR
+) -> Iterator[PlantOutput]:
+    """The steps after the first hour and a half, the circuits' water by then at rest."""
+    for i, out in enumerate(steps(p, seconds, openings)):
+        if i * DT >= 1.5 * HOUR:
+            yield out
+
+
+def test_two_pumped_circuits_with_different_returns_are_fed_one_supply() -> None:
+    """A floor and radiators, 0.9 + 0.8 kW/K on a pump of 1.0: both are fed the very same supply,
+    ``R + f (flow - R)`` with R the flow-weighted mean of their returns and f = k / (sum of
+    flows). Half the right fraction would give water cooler by a third of the way to the flow."""
+    p = make_plant(
+        [
+            pumped((LIVING,), "floor", flow_kw_per_k=0.9),
+            pumped((BEDROOM, BATH), "radiators", flow_kw_per_k=0.8),
+        ],
+        setpoint=50.0,
+    )
+    floor, radiators = circuit_of(p, 0), circuit_of(p, 1)
+    f = BOILER.pump_flow_kw_per_k / 1.7
+    checked = different = discriminating = 0
+    for out in settled(p, [0.3, 1.0, 1.0]):
+        mean_return = (0.9 * floor.return_ + 0.8 * radiators.return_) / 1.7
+        supply = mean_return + f * (out.flow - mean_return)
+        assert floor.mixed == pytest.approx(supply, abs=0.1)
+        assert radiators.mixed == pytest.approx(supply, abs=0.1)
+        assert floor.mixed == pytest.approx(
+            radiators.mixed, abs=1e-6
+        )  # the same, whatever their returns
+        half = mean_return + 0.5 * f * (out.flow - mean_return)
+        if out.flow - mean_return > 4.0:
+            discriminating += 1
+            assert abs(floor.mixed - half) > 0.5
+        different += abs(floor.return_ - radiators.return_) > 0.5
+        checked += 1
+    assert checked > 500
+    assert discriminating > 200
+    assert different > checked / 2  # the returns are not alike: the supply is no one circuit's own
+
+
+def test_the_motor_mixer_and_the_fixed_valve_are_fed_the_same_supply() -> None:
+    """A pumped circuit (1.0 kW/K), the motor-driven mixer at 40 % and a fixed valve on one boiler
+    pump of 1.0: S = sum of share * flow over what runs is above the pump's flow; each circuit's
+    mixed water is ``share * supply + (1 - share) * return`` from the one supply."""
+    p = make_plant(
+        [
+            pumped((BEDROOM,), "pump", flow_kw_per_k=1.0),
+            fixed((BATH,), "valve", setting=38.0),
+        ],
+        MixingSetup((LIVING,), drive=MixingDrive.POSITION, position=40.0),
+        setpoint=50.0,
+    )
+    mixer, pump, valve = p.mixing, circuit_of(p, 0), circuit_of(p, 1)
+    assert mixer is not None
+    assert isinstance(valve, FixedValveCircuit)
+    checked = 0
+    for out in settled(p, [1.0, 1.0, 1.0]):
+        shares = (mixer.valve.position / 100.0, 1.0, share_of(valve, valve.water + 10.0))
+        flows = (0.6, 1.0, 0.6)
+        returns = (mixer.return_, pump.return_, valve.return_)
+        total = sum(s * q for s, q in zip(shares, flows, strict=True))
+        assert total > BOILER.pump_flow_kw_per_k
+        mean_return = sum(s * q * r for s, q, r in zip(shares, flows, returns, strict=True)) / total
+        supply = mean_return + (BOILER.pump_flow_kw_per_k / total) * (out.flow - mean_return)
+        for circuit, share, return_ in zip((mixer, pump, valve), shares, returns, strict=True):
+            expected = share * supply + (1.0 - share) * return_
+            assert circuit.mixed == pytest.approx(expected, abs=0.1)
+        assert pump.mixed == pytest.approx(supply, abs=0.1)
+        checked += 1
+    assert checked > 500
 
 
 def test_the_circuit_s_draw_loads_the_boiler_s_water() -> None:
