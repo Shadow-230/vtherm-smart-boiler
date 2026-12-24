@@ -8,12 +8,14 @@ controller (``forced``) may hold it. ``shown_zero`` plays a report of 0 for a wh
 
 from __future__ import annotations
 
-from collections.abc import Callable
+import asyncio
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from typing import Any
 
 from homeassistant.core import ServiceCall
 from homeassistant.exceptions import HomeAssistantError
+from pytest_homeassistant.common import async_fire_time_changed
 
 from .test_control import FakeNumber, FakeSwitch, Rig, add_entry, options, set_up, unit_of
 
@@ -144,6 +146,24 @@ async def until(rig: Rig, done: Callable[[], bool], seconds: float = 900.0, step
         await rig.advance(step, step)
         spent += step
     return True
+
+
+async def ticking(rig: Rig, action: Awaitable[Any], seconds: float = 300.0, step: float = 5.0) -> Any:
+    """Await ``action`` — an unload, a reload, Home Assistant's stop — while the frozen clock is
+    moved on: a hand-back at a stop waits for the boiler to show it, on the loop's own clock."""
+    task = asyncio.ensure_future(action)
+    spent = 0.0
+    while not task.done() and spent < seconds:
+        rig.freezer.tick(step)
+        rig.live()
+        async_fire_time_changed(rig.hass)
+        for _ in range(100):
+            if task.done():
+                break
+            await asyncio.sleep(0)
+        spent += step
+    assert task.done(), "the stop did not end"
+    return await task
 
 
 def guard(rig: Rig) -> Any:
