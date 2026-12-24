@@ -1388,6 +1388,7 @@ async def test_a_room_under_valve_control_with_an_idle_head_gets_its_water(rig: 
     group's water whatever the head reports: the curve, above the floor's 35 °C."""
     rig.outdoor = 0.0
     await _idle_head(rig, VALVE_CONTROL)
+    await rig.advance(600)  # the water is next decided for the 0 °C read after the start
     assert rig.gateway.setpoints()[-1] == pytest.approx(curve_of(1.0, 0.0).flow(0.0), abs=0.06)
 
 

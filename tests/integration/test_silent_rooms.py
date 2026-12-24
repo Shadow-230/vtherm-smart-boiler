@@ -285,7 +285,7 @@ async def test_a_counted_room_the_circuit_marks_outside_is_not_named(rig: Rig) -
     entry_options["circuits"] = [{**STRAIGHT_CIRCUIT, "outside_boiler": [kitchen]}]
     await set_up(rig, add_entry(rig, entry_options))
     await rig.switch(True)
-    await rig.advance(WAIT + 60)
+    await rig.advance(2 * WAIT + 120)  # the start's recognition, then the repair's own wait
     assert repair(rig) is None
 
 
