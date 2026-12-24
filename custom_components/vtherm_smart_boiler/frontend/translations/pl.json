@@ -851,6 +851,8 @@
     "finding_water_too_cool": "Za chłodna woda dla pokoi",
     "finding_room_not_warming": "Jeden pokój się nie nagrzewa",
     "finding_water_too_hot": "Za ciepła woda",
+    "water_of": "Czyja woda",
+    "water_of_main_curve": "krzywej głównej",
     "run_start": "Pali się od",
     "run_length": "Pali się już",
     "flame_on": "Płomień bez przerwy",

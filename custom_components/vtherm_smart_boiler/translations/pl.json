@@ -1638,6 +1638,12 @@
           },
           "estimate_from_power": {
             "name": "Szacunek z minimalnej mocy"
+          },
+          "water_of": {
+            "name": "Oceniane po wodzie",
+            "state": {
+              "main_curve": "Krzywa główna"
+            }
           }
         }
       },
@@ -3110,6 +3116,9 @@
           },
           "limit": {
             "name": "Próg"
+          },
+          "circuits": {
+            "name": "Za gorące obiegi"
           }
         }
       },
@@ -3215,6 +3224,13 @@
           },
           "kept": {
             "name": "Zapisane do strojenia"
+          },
+          "water_of": {
+            "name": "Czyja woda",
+            "state": {
+              "main_curve": "Krzywa główna",
+              "underfloor": "podłogówka"
+            }
           }
         }
       },
@@ -3809,6 +3825,10 @@
     "lowest_water_suggestion": {
       "title": "Kocioł wciąż się wyłącza przy najniższej temperaturze wody",
       "description": "W ostatnich dniach ({days}) palenia na ogrzewanie przy około {reference}, które skończyły się w {limit} min, bo woda była już dość ciepła, choć pokoje wciąż chciały ciepła: {short} z {burns}. Rozważ podniesienie najniższej temperatury wody do około {value} w „Najniższa temperatura wody”; dopóki tego nie zrobisz, nic się nie zmienia."
+    },
+    "lowest_water_suggestion_main_curve": {
+      "title": "Na wodzie krzywej głównej kocioł wciąż się wyłącza przy najniższej temperaturze",
+      "description": "W ostatnich dniach ({days}) palenia na wodzie krzywej głównej przy około {reference}, które skończyły się w {limit} min, bo woda była już dość ciepła, choć jej pokoje wciąż chciały ciepła: {short} z {burns}. Palenia dla obiegów z własną wodą się tu nie liczą. Rozważ podniesienie najniższej temperatury wody do około {value} w „Najniższa temperatura wody”; dopóki tego nie zrobisz, nic się nie zmienia."
     },
     "lowest_water_suggestion_boiler": {
       "title": "Kocioł wciąż się wyłącza przy swojej najniższej temperaturze wody",

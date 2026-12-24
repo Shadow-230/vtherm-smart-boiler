@@ -232,7 +232,14 @@ from .water import (
     started,
     water_callers,
 )
-from .water_source import MAIN_GROUP, WaterBasis, WaterSource
+from .water_source import (
+    DEVICE_WATER,
+    MAIN_GROUP,
+    ONE_WATER,
+    HouseWaters,
+    WaterBasis,
+    WaterSource,
+)
 from .zone_watch import (
     ZoneWatch,
     follow_zones,
@@ -1177,7 +1184,8 @@ def _heating_decision(
             rises=rises,
             trims=trims,
             starts_baseline=baseline,
-            correction_limit_s=_limit_time(state, top, held),
+            # W32: "the curve is too low" counts the hours of the main curve's water alone.
+            correction_limit_s=_limit_time(state, top, held or not _main_gave(state, config)),
             correction_at_top=top,
         )
         requested = curve_value + correction
@@ -1496,6 +1504,33 @@ def water_groups(config: ControlConfig) -> tuple[WaterGroup, ...]:
     if any(group.rest for group in own):
         return own
     return (WaterGroup(MAIN_GROUP, config.elsewhere_zones, rest=True), *own)
+
+
+def house_waters(config: ControlConfig) -> HouseWaters:
+    """Whose water the house has, for what is judged from the past (``core.water_source``): its
+    groups, or one water where no group has its own — on/off control sets no water at all."""
+    if config.on_off or not _grouped(config):
+        return ONE_WATER
+    groups = water_groups(config)
+    return HouseWaters(
+        tuple(group.group_id for group in groups),
+        tuple(group.zones for group in groups),
+        next((group.group_id for group in groups if group.rest), None),
+    )
+
+
+def water_given(mode: ControlMode, source: WaterSource | None) -> tuple[str, ...] | None:
+    """Whose water it is now, as the history keeps it (``History.water``): the groups that set it,
+    the device's own while control does not hold the boiler, ``None`` where control does not say."""
+    if mode in (ControlMode.DISABLED, ControlMode.NOT_ALLOWED, ControlMode.HANDED_BACK):
+        return (DEVICE_WATER,)
+    return None if source is None else source.groups
+
+
+def _main_gave(state: ControlState, config: ControlConfig) -> bool:
+    """Whether the water since the last decision was the main curve's; always in a house with one
+    water."""
+    return not house_waters(config).several or MAIN_GROUP in state.water_followed[1]
 
 
 def _grouped(config: ControlConfig) -> bool:

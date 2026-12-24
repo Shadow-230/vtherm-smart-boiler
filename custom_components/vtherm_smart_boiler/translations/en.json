@@ -1638,6 +1638,12 @@
           },
           "estimate_from_power": {
             "name": "Estimate from minimum power"
+          },
+          "water_of": {
+            "name": "Judged by the water of",
+            "state": {
+              "main_curve": "The main curve"
+            }
           }
         }
       },
@@ -3110,6 +3116,9 @@
           },
           "limit": {
             "name": "Limit"
+          },
+          "circuits": {
+            "name": "Circuits too hot"
           }
         }
       },
@@ -3215,6 +3224,13 @@
           },
           "kept": {
             "name": "Kept for tuning"
+          },
+          "water_of": {
+            "name": "Water of",
+            "state": {
+              "main_curve": "The main curve",
+              "underfloor": "underfloor"
+            }
           }
         }
       },
@@ -3809,6 +3825,10 @@
     "lowest_water_suggestion": {
       "title": "The boiler keeps stopping at the lowest water temperature",
       "description": "Over the last days ({days}), heating burns at about {reference} that stopped within {limit} min because the water got warm enough, while rooms still wanted heat: {short} of {burns}. Consider raising the lowest water temperature to about {value} under “Lowest water temperature”; nothing changes until you do."
+    },
+    "lowest_water_suggestion_main_curve": {
+      "title": "On the main curve's water the boiler keeps stopping at the lowest temperature",
+      "description": "Over the last days ({days}), heating burns on the main curve's water at about {reference} that stopped within {limit} min because the water got warm enough, while its rooms still wanted heat: {short} of {burns}. Burns for circuits with water of their own do not count here. Consider raising the lowest water temperature to about {value} under “Lowest water temperature”; nothing changes until you do."
     },
     "lowest_water_suggestion_boiler": {
       "title": "The boiler keeps stopping at its lowest water temperature",

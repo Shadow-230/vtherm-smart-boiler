@@ -851,6 +851,8 @@
     "finding_water_too_cool": "Water too cool for the rooms",
     "finding_room_not_warming": "One room not warming",
     "finding_water_too_hot": "Water too hot",
+    "water_of": "Whose water",
+    "water_of_main_curve": "the main curve's",
     "run_start": "Burning since",
     "run_length": "Burning for",
     "flame_on": "Flame on without a break",

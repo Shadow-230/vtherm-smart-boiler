@@ -28,6 +28,9 @@ ROWS_MAX = 24  # a house rarely has more rooms on VT; past it, the rest are coun
 STARTS_MAX = 24  # two an hour above the alarm's own limit; past it, the oldest are counted
 ROW_FACTS_MAX = 8
 TEXT_MAX = 64
+# W32: the fact that says whose water it was: ``MAIN_CURVE``, or the circuit's name.
+WATER_OF = "water_of"
+MAIN_CURVE = "main_curve"
 
 
 class Unit(StrEnum):
@@ -100,9 +103,13 @@ def _row(row: Row) -> Row:
 
 
 def without_names(why: Why) -> Why:
-    """The record without the rooms' names, for the diagnostics: they name rooms by their zones
-    only, as everywhere in them."""
-    return replace(why, rows=tuple(replace(row, label="") for row in why.rows))
+    """The record without the rooms' names, nor a circuit's (W32), for the diagnostics: they name
+    rooms by their zones only, as everywhere in them."""
+    facts = tuple(
+        replace(fact, value=None) if fact.key == WATER_OF and fact.value != MAIN_CURVE else fact
+        for fact in why.facts
+    )
+    return replace(why, facts=facts, rows=tuple(replace(row, label="") for row in why.rows))
 
 
 def _text(value: str) -> str:

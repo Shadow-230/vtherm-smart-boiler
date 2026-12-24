@@ -23,6 +23,7 @@ from .core.hot_water_request import until
 from .core.signal_check import OutdoorStatus, link_problems
 from .core.signals import Signal
 from .core.starts import StartsLook
+from .core.why import WATER_OF
 from .entity import (
     DEMAND_ATTRIBUTES,
     ControlEntity,
@@ -250,7 +251,7 @@ class AlarmSensor(SmartBoilerEntity, BinarySensorEntity):
         alarm = self.coordinator.data.alarms.get(self.kind)
         if alarm is None:
             return {}
-        shown = {
+        shown: dict[str, Any] = {
             "level": None if alarm.level is None else alarm.level.value,
             "limit": alarm.limit,
             "reason": alarm.reason,
@@ -267,6 +268,10 @@ class AlarmSensor(SmartBoilerEntity, BinarySensorEntity):
                 shown["samples_hours"] = round(short.hours)
         if self.kind is AlarmKind.FREQUENT_STARTS:
             shown |= starts_attributes(self.coordinator.data.starts)
+        if self.kind is AlarmKind.CIRCUIT_TOO_HOT:
+            circuits = self.coordinator.circuits_too_hot
+            if circuits is not None:  # W32: which of the circuits
+                shown["circuits"] = circuits
         unit = ALARM_LIMIT_UNITS.get(self.kind)
         return shown if unit is None else in_system_units(shown, {"limit": unit}, self.system)
 
@@ -315,7 +320,9 @@ class LongBurnSensor(SmartBoilerEntity, BinarySensorEntity):
         run = self.coordinator.long_run
         named = run.rooms_named
         burning = run.burning_s
+        several = self.coordinator.waters.several  # W32: only then is there a "whose water"
         return {
+            **({WATER_OF: self.coordinator.water_name(run.group)} if several else {}),
             "reason": None if run.found is None else run.found.value,
             "rooms": link.zone_names(named),
             "zones": list(named),

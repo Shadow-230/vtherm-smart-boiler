@@ -89,7 +89,7 @@ from statistics import fmean
 
 from .critical_zone import BACK_K
 from .readings import READING_TOLERANCE_K
-from .why import Fact, Row, Unit, Why, bounded
+from .why import WATER_OF, Fact, Row, Unit, Why, bounded
 
 HOUR = 3600.0
 LONG_RUN_S = 3 * HOUR  # a run this long is judged; a radiator room's window
@@ -220,7 +220,8 @@ class LongRun:
     the class named now with the rooms it names, the classes this run has counted, the rooms'
     watch (kept across runs), when the rule last looked, since when the rule has found
     another class than the one named without a break (I20.3), and — I20.4, for the why
-    only — each judged room's humidity every ``SAMPLE_S`` over the last ``HUMIDITY_RISE_S``."""
+    only — each judged room's humidity every ``SAMPLE_S`` over the last ``HUMIDITY_RISE_S``.
+    ``group`` (W32): whose water the run is of, where the house has more than one."""
 
     burning_since: float | None = None
     flame_since: float | None = None
@@ -235,6 +236,7 @@ class LongRun:
     looked_at: float | None = None
     humidity: tuple[tuple[str, Samples], ...] = ()
     differs_since: float | None = None
+    group: str | None = None
 
     @property
     def burning_s(self) -> float | None:
@@ -298,18 +300,20 @@ def follow_long_run(
     rooms: Sequence[RoomLook],
     asking: bool | None = None,
     hot_water: bool | None = None,
+    group: str | None = None,
 ) -> LongRun:
     """One look. The rooms' windows and targets are followed at every look; the flame unknown
     ends the run, and the flame off while nothing asks for heat (``asking`` false), or for more
     than ``GAP_S`` since it was last seen on; a moment before the last look (the wall clock set
-    back) starts it again. ``hot_water``: the tank charging now."""
-    if state.looked_at is not None and now < state.looked_at:
+    back) starts it again. ``hot_water``: the tank charging now. ``group`` (W32): whose water is
+    judged now, the other rooms not ``judged``; another group's water is another run."""
+    if group != state.group or (state.looked_at is not None and now < state.looked_at):
         state = LongRun(watch=state.watch)
     kept = dict(state.watch)
     watch = _watch_rooms(kept, now, rooms)
     raised = {room.zone_id for room in rooms if _raised(kept.get(room.zone_id), room)}
     watched = tuple(sorted(watch.items()))
-    idle = LongRun(watch=watched, looked_at=now)
+    idle = LongRun(watch=watched, looked_at=now, group=group)
     if flame is None:
         return idle
     if not flame and (
@@ -365,6 +369,7 @@ def follow_long_run(
         now,
         humidity=_humidity_kept(state, now, rooms),
         differs_since=differs_since,
+        group=group,
     )
 
 
@@ -693,6 +698,7 @@ def long_run_why(
     emitters: Mapping[str, str],
     outdoor: float | None,
     quiet: Mapping[str, float | None] | None = None,
+    water_of: str | None = None,
 ) -> Why | None:
     """The evidence of the class found at the run's last look (I16.2), taken when it comes on:
     the class and the rule's own numbers, the run's start and length, the outdoor, the 30-min
@@ -701,13 +707,15 @@ def long_run_why(
     demand, rise over its window and how it stood — the rooms the class names first, then those
     counted, then those left out. I20.7: the rooms whose thermometer is quiet (``quiet``, by
     zone: how long ago VT last measured it, ``None`` where that cannot be told —
-    ``core.quiet_thermometer``) named, each row with its age. ``None`` while nothing is found."""
+    ``core.quiet_thermometer``) named, each row with its age. ``water_of`` (W32): whose water it
+    was, by name, where the house has more than one. ``None`` while nothing is found."""
     found, now = run.found, run.looked_at
     if found is None or now is None:
         return None
     means = _water(run.water)
     facts = [
         Fact("finding", found.value, Unit.CODE),
+        *(() if water_of is None else (Fact(WATER_OF, water_of, Unit.CODE),)),
         Fact("run_start", run.burning_since, Unit.MOMENT),
         Fact("run_length", run.burning_s, Unit.DURATION),
         Fact("flame_on", None if run.flame_since is None else now - run.flame_since, Unit.DURATION),

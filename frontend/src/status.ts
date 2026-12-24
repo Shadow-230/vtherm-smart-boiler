@@ -529,6 +529,12 @@ export interface AlarmInfo {
   cause: string | null;
   /** I31.10: what a trend lacks to be judged, from its entity's attributes; else `null`. */
   shortfall: Shortfall | null;
+  /** W32: the circuits too hot now, by name; only where the plugin names them (a house with more
+   * than one). */
+  circuits?: string[];
+  /** W32: whose water a long burn is of — `main_curve`, or the circuit's name; only where the
+   * house has more than one water. */
+  waterOf?: string;
 }
 
 const SEVERITY_ORDER: Severity[] = ["alarm", "warning", "unknown", "not_applicable", "clear"];
@@ -578,10 +584,15 @@ export function alarmList(
         : key === "outdoor_sensor_problem" && typeof attributes.status === "string"
           ? attributes.status
           : null;
+    const circuits = Array.isArray(attributes.circuits)
+      ? attributes.circuits.filter((name): name is string => typeof name === "string")
+      : [];
     return [
       {
         key,
         entityId: entity.entity_id,
+        ...(circuits.length ? { circuits } : {}),
+        ...(typeof attributes.water_of === "string" ? { waterOf: attributes.water_of } : {}),
         severity: severityOf(key, entity),
         reason,
         limit: typeof attributes.limit === "number" ? attributes.limit : null,
