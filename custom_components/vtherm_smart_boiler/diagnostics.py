@@ -130,6 +130,7 @@ def _control(coordinator: SmartBoilerCoordinator) -> dict[str, Any] | None:
         "setpoint_probe_allowed": control.options.loop.setpoint_guard.probe,
         "vt_off_hold": _off_hold(control.off_hold),
         "mixing": _mixing(control.options),
+        "own_water": _own_water(control.options),
     }
 
 
@@ -202,6 +203,25 @@ def _mixing(options: ControlOptions) -> list[dict[str, Any]]:
             }
         )
     return found
+
+
+def _own_water(options: ControlOptions) -> list[dict[str, Any]]:
+    """W32: each other group with an answer of its own about its water, as control reads it — a
+    circuit's, or the floor rooms' of a straight one (``<circuit>:floor``): what it follows with
+    its values, its mixer, its highest water and the excess added for the boiler's water."""
+    return [
+        {
+            "group": group.group_id,
+            "choice": group.choice.value,
+            "fixed": group.fixed,
+            "slope": None if group.curve is None else round(slope_of(group.curve), 2),
+            "shift": None if group.curve is None else group.curve.offset,
+            "mixer": group.mixer.value,
+            "highest": group.highest,
+            "excess_k": group.excess if group.takes_excess else None,
+        }
+        for group in options.loop.control.own_water
+    ]
 
 
 def _off_hold(hold: OffHold) -> dict[str, Any]:

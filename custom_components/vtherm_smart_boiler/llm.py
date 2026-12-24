@@ -38,7 +38,13 @@ from homeassistant.util import dt as dt_util
 
 from .binary_sensor import ALARM_LIMIT_UNITS
 from .config import (
+    FLOOR_CHOICE,
     FLOOR_LIMITER,
+    FLOOR_SHIFT,
+    FLOOR_SLOPE,
+    FLOOR_TEMPERATURE,
+    HAS_MIXER,
+    HAS_MIXER_ANSWERS,
     MIXING_DRIVE,
     MIXING_SHIFT,
     MIXING_SLOPE,
@@ -46,7 +52,12 @@ from .config import (
     MIXING_TARGET_ENTITY,
     MIXING_TEMPERATURE,
     MIXING_VALVE_ENTITY,
+    NEEDED_TEMPERATURE,
+    WATER_CHOICE,
     WATER_EXCESS,
+    WATER_SHIFT,
+    WATER_SLOPE,
+    WATER_TEMPERATURE,
 )
 from .config_flow import (
     INTERFACE,
@@ -75,14 +86,15 @@ from .control_config import (
     MQTT_TOPIC_KEYS,
     WritePath,
     comfort_correction_offered,
+    floor_group,
 )
 from .core.controller import circuit_group, fallback_setpoint
 from .core.curve import CURVE_BEND, slope_of
 from .core.installation import CircuitControl, DhwType, MixingDrive, MixingTarget
 from .core.journal import option_fields
-from .core.mixing import EXCESS_FIRST_K
 from .core.parameters import PARAMETER_DEFS, ParameterKey, Source
 from .core.signals import Signal
+from .core.water import WaterChoice
 from .core.water_source import MAIN_GROUP, WaterSource
 from .entity import (
     code_text,
@@ -589,12 +601,12 @@ def _control(ask: Ask) -> dict[str, Any] | None:
 
 def _water_source(ask: Ask, source: WaterSource | None) -> dict[str, Any] | None:
     """W32 (R8): whose water the boiler gives now, by names — why, the circuits (the main curve
-    named as such), their rooms, and the rooms of which VT gives nothing; ``None`` where control
-    does not say (no mixing valve the plugin runs, or no water decided now)."""
+    named as such, a circuit's floor rooms with water of their own as its underfloor), their
+    rooms, and the rooms of which VT gives nothing; ``None`` where control does not say (no
+    circuit has water of its own, or no water decided now)."""
     if source is None:
         return None
-    names = ask.coordinator.config.circuit_names
-    circuits = {circuit_group(circuit_id): name for circuit_id, name in names.items()}
+    circuits = _group_names(ask)
     link = ask.coordinator.link
     return {
         "basis": source.basis.value,
@@ -607,6 +619,16 @@ def _water_source(ask: Ask, source: WaterSource | None) -> dict[str, Any] | None
         ],
         "rooms": link.zone_names(source.rooms),
         "rooms_without_data_from_vt": link.zone_names(source.unknown_rooms),
+    }
+
+
+def _group_names(ask: Ask) -> dict[str, str]:
+    """W32: the name of each group of water by its ID — a circuit's own, and "<circuit>:
+    underfloor" for the floor rooms of a straight one with water of their own."""
+    names = ask.coordinator.config.circuit_names
+    underfloor = ask.page_text("emitter_underfloor", "underfloor")
+    return {circuit_group(circuit_id): name for circuit_id, name in names.items()} | {
+        floor_group(circuit_id): f"{name}: {underfloor}" for circuit_id, name in names.items()
     }
 
 
@@ -1030,7 +1052,9 @@ class HeatingCurveTool(ReadTool):
         "boiler now, and the suggested minimum flow temperature for mild days with its evidence; "
         "and each circuit behind a mixing valve the plugin runs: its own fixed water or curve, its "
         "highest water, its water now and its excess — the boiler gives at least that water plus "
-        "the excess while the circuit heats. "
+        "the excess while the circuit heats; and own_water: each other circuit, or a circuit's "
+        "floor rooms, whose water the user chose by itself (the main curve, a curve of its own or "
+        "a fixed temperature), told the same way. "
         "Use it for 'how is the heating curve set?'. set false: control sets no water here "
         "(not set up, or a relay switching the boiler). Temperatures and the shift in "
         "temperature_unit."
@@ -1070,7 +1094,27 @@ class HeatingCurveTool(ReadTool):
             )
         told["mild_days_lowest_water"] = _suggestion(ask)
         told["mixing_circuits"] = [] if control is None else _mixing_curves(ask, control)
+        told["own_water"] = [] if control is None else _own_water(ask, control)
         return told
+
+
+def _own_water(ask: Ask, control: Any) -> list[dict[str, Any]]:
+    """W32: each other circuit, or a circuit's floor rooms, with an answer of its own about its
+    water — what it follows, its fixed water or its curve's slope and shift, its highest water,
+    and the excess before its mixer (``None`` without one)."""
+    names = _group_names(ask)
+    return [
+        {
+            "circuit": names.get(group.group_id, group.group_id),
+            "follows": group.choice.value,
+            "fixed_water": ask.temperature(group.fixed),
+            "slope": None if group.curve is None else round(slope_of(group.curve), 2),
+            "shift": None if group.curve is None else ask.difference(group.curve.offset),
+            "highest_water": ask.temperature(group.highest),
+            "excess": ask.difference(group.excess if group.takes_excess else None),
+        }
+        for group in control.options.loop.control.own_water
+    ]
 
 
 def _mixing_curves(ask: Ask, control: Any) -> list[dict[str, Any]]:
@@ -1369,19 +1413,69 @@ _MIXING_USES: dict[str, tuple[str, str, str]] = {
 def _circuit_field_in_force(key: str, circuit: Mapping[str, Any]) -> bool:
     """F35: whether a circuit's field is in force for ``circuit`` — a mixing valve's only behind
     one the plugin runs, and only where its target or its drive uses it (each choice its form's
-    default where none is stored); the excess only for the kinds that have it (W32,
-    ``EXCESS_FIRST_K``); every other field is."""
-    if key == WATER_EXCESS:
-        return circuit.get("control") in {kind.value for kind in EXCESS_FIRST_K}
+    default where none is stored); a field of a circuit's own water as ``_own_water_in_force``
+    says (W32); every other field is."""
+    mixing = circuit.get("control") == CircuitControl.MIXING_VALVE.value
+    if key in _OWN_WATER_FIELDS and not (mixing and key == WATER_EXCESS):
+        return _own_water_in_force(key, circuit)
     if key not in _MIXING_FIELDS:
         return True
-    if circuit.get("control") != CircuitControl.MIXING_VALVE.value:
+    if not mixing:
         return False
     uses = _MIXING_USES.get(key)
     if uses is None:
         return True
     choice, default, wanted = uses
     return bool(circuit.get(choice, default) == wanted)
+
+
+# W32: the fields of a circuit's own water, of its floor rooms' and of its mixer, and the need
+# they take the place of.
+_OWN_WATER_FIELDS = frozenset(
+    {
+        WATER_EXCESS,
+        WATER_CHOICE,
+        WATER_SLOPE,
+        WATER_SHIFT,
+        WATER_TEMPERATURE,
+        FLOOR_CHOICE,
+        FLOOR_SLOPE,
+        FLOOR_SHIFT,
+        FLOOR_TEMPERATURE,
+        HAS_MIXER,
+        NEEDED_TEMPERATURE,
+    }
+)
+
+
+def _own_water_in_force(key: str, circuit: Mapping[str, Any]) -> bool:
+    """W32: whether a field of ``_OWN_WATER_FIELDS`` is in force for a circuit without a mixing
+    valve the plugin runs: the choice for the kinds that have it, each value only for the choice
+    that uses it, the excess only before a mixer with water of its own; the mixer's question for
+    other automation alone, and the need entered there only until both are answered."""
+    kind = circuit.get("control", CircuitControl.UNMIXED_SHARED.value)
+    straight = kind == CircuitControl.UNMIXED_SHARED.value
+    other = bool(kind == CircuitControl.SEPARATE.value)
+    fixed_valve = kind == CircuitControl.PASSIVE_FIXED.value
+    mixer = circuit.get(HAS_MIXER)
+    # Compared one by one: a stored value may be anything, a list too.
+    answered = mixer in tuple(HAS_MIXER_ANSWERS) and circuit.get(WATER_CHOICE) in tuple(WaterChoice)
+    if key == HAS_MIXER:
+        return other
+    if key == NEEDED_TEMPERATURE:
+        return not (other and answered)
+    floor = key in (FLOOR_CHOICE, FLOOR_SLOPE, FLOOR_SHIFT, FLOOR_TEMPERATURE)
+    if not (straight or (not floor and (other or fixed_valve))):
+        return False
+    choice = circuit.get(FLOOR_CHOICE if floor else WATER_CHOICE)
+    if key in (WATER_SLOPE, WATER_SHIFT, FLOOR_SLOPE, FLOOR_SHIFT):
+        return bool(choice == WaterChoice.CURVE)
+    if key in (WATER_TEMPERATURE, FLOOR_TEMPERATURE):
+        return bool(choice == WaterChoice.FIXED)
+    if key == WATER_EXCESS:
+        mixed = fixed_valve or (other and mixer == "yes")
+        return bool(mixed and choice in (WaterChoice.CURVE, WaterChoice.FIXED))
+    return True
 
 
 def _key_of(name: str) -> str:

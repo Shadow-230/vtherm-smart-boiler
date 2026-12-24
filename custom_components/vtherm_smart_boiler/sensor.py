@@ -1053,8 +1053,9 @@ def _mixing(status: Any, system: str) -> dict[str, Any]:
 
 def _water_source(source: WaterSource | None) -> dict[str, Any]:
     """W32 (R8): whose water the boiler gives now — why (calling, held after the last call, nobody),
-    the circuits' IDs or "main" for the main curve, their rooms, and the rooms of which VT gives
-    nothing; nothing where control does not say (``ControlStatus.water_source``)."""
+    the circuits' IDs, "<circuit>:floor" for the floor rooms of a straight one with water of their
+    own, or "main" for the main curve, their rooms, and the rooms of which VT gives nothing; nothing
+    where control does not say (``ControlStatus.water_source``)."""
     if source is None:
         return {}
     return {

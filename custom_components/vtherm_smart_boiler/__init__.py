@@ -301,6 +301,7 @@ def _register_set_control(hass: HomeAssistant, entry: SmartBoilerConfigEntry) ->
     from homeassistant.helpers import config_validation as cv
 
     from .config import text_placeholders
+    from .control import entry_config_of
     from .units import system_unit
 
     async def set_control(call: ServiceCall) -> None:
@@ -310,7 +311,7 @@ def _register_set_control(hass: HomeAssistant, entry: SmartBoilerConfigEntry) ->
             )
         coordinator = getattr(entry, "runtime_data", None)
         unit = None if coordinator is None else coordinator.control
-        if unit is None or unit.hand_back_only:
+        if coordinator is None or unit is None or unit.hand_back_only:
             raise ServiceValidationError(
                 translation_domain=DOMAIN, translation_key="control_not_running"
             )
@@ -319,6 +320,7 @@ def _register_set_control(hass: HomeAssistant, entry: SmartBoilerConfigEntry) ->
             # runs with where this run does not.
             refused = await unit.async_switch_on(entry.options)
             if refused:
+                config = entry_config_of(entry.options) or coordinator.config
                 raise ServiceValidationError(
                     translation_domain=DOMAIN,
                     translation_key=f"blocked_{refused[0]}",
@@ -326,6 +328,8 @@ def _register_set_control(hass: HomeAssistant, entry: SmartBoilerConfigEntry) ->
                     translation_placeholders={
                         **text_placeholders(system_unit(hass.config.units.temperature_unit)),
                         "count": str(len(refused) - 1),
+                        # W32: the circuits the reason concerns, where its text names them.
+                        "circuits": config.blocker_circuits(refused[0]),
                     },
                 )
         elif not await unit.async_set_enabled(False):
