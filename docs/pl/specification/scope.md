@@ -498,27 +498,50 @@ To, co wtyczka może zrobić, zależy od tego, co integracja potrafi zapisać:
     Zigbee może wyglądać na dostępny jeszcze długo po awarii; własny czasomierz wyłączenia
     przekaźnika, odnawiany każdym „włączony”, jest ustawiany dopiero po starcie sterowania — czy
     czasomierz Shelly uruchamia się od nowa przy powtórzonym „włączony”, nie jest udokumentowane.
-- Drugi obieg sterowany przez kocioł (np. OpenTherm CH2, EMS-ESP HC2 do HC4) pojawi się później,
-  z dowolnym układem obiegów, jako drugi priorytet właściciela po 0.4. Wersja 0.2 steruje
-  najwyżej jednym obiegiem zasilanym prosto z kotła, a obok niego mogą być obiegi za stałym
-  zaworem, sterowane przez inną automatykę albo za zaworem mieszającym prowadzonym przez wtyczkę
-  (w sumie do czterech; I8, decyzja F6; I28): obieg, który miesza kocioł, albo drugi zasilany
-  prosto z kotła, zostawia działający monitor, a blokada mówi, dlaczego. Jedna krzywa, w opcjach
-  sterowania, obsługuje obieg zasilany prosto z kotła — a gdy go nie ma, pierwszy obieg. Obieg za
-  zaworem mieszającym prowadzonym przez wtyczkę ma własną wodę: stałą temperaturę albo własną
-  krzywą (I28, niżej). Woda kotła to najwyższe roszczenie spośród obiegów (I28.3; zasada
-  producentów — Siemens LMS14 §6.12.5, Kromschröder E8, Wolf MM, Viessmann): krzywa, dopóki
-  roszczą do niej jej pokoje; potrzeba obiegu sterowanego przez inną automatykę, dopóki ten prosi
-  o ciepło, bez żadnego dodatku; woda każdego obiegu mieszanego plus zapas na mieszanie, dopóki
-  ten rości do wody. Stały zawór nie ustala dolnej granicy, stoi otwarty, dopóki woda jest równa
-  jego nastawie lub niższa (decyzja użytkownika z 2026-10-14: mieszacz albo zawór nie musi
-  mieszać cały czas). Najwyższa temperatura wody obiegów zasilanych prosto z kotła (70 °C tam,
-  gdzie pusta albo gdzie ich nie ma) i maksimum kotła ograniczają wodę. Obieg za stałym zaworem
-  albo sterowany przez inną automatykę jest przez nie chroniony, a jego alarm „za gorąco” o tym
-  informuje (odpowiedzi użytkownika z 2026-10-12). Obieg za zaworem mieszającym prowadzonym przez
-  wtyczkę chroni jego własne maksimum, które ogranicza jego wodę i jego zawór, oraz
-  bezpieczeństwo jego zaworu (niżej). Własna krzywa obiegu przyszła z I28 dla obiegu za zaworem
-  mieszającym prowadzonym przez wtyczkę; przez kocioł przyjdzie razem z CH2.
+- Sterowanie obsługuje dowolną liczbę obiegów zasilanych prosto z kotła, a obok nich obiegi za
+  stałym zaworem, sterowane przez inną automatykę albo za zaworem mieszającym prowadzonym przez
+  wtyczkę, i najwyżej jeden obieg, który miesza sam kocioł (drugi obieg grzewczy kotła: OpenTherm
+  CH2, EMS-ESP HC2 do HC4), w sumie do czterech obiegów (I8, decyzja F6; I28; W32). Obieg
+  mieszany przez kocioł ustawia się tylko przez ESPHome i przez EMS-ESP bez jednostki sterującej
+  kotła (niżej); każde inne połączenie jest odrzucane, z powodem w Stanie sterowania, a monitor
+  działa dalej. Woda kotła to najwyższa woda spośród grup, które wzywają (zasada producentów —
+  Siemens LMS14 §6.12.5, Kromschröder E8, Wolf MM, Viessmann). Grupa to obieg albo pokoje z
+  podłogówką, które dzielą obieg z grzejnikami i mają własną wodę. Każda grupa ma jeden z trzech
+  wyborów wody: krzywą główną, własną krzywą albo stałą temperaturę. Potrzeba obiegu sterowanego
+  przez inną automatykę jest dokładna, gdy nie ma on mieszacza, i bierze się wyższą z niej i z
+  wybranej wody. Za mieszaczem, stałym zaworem albo własnym mieszaniem kotła woda kotła to woda
+  grupy plus zapas (niżej). Stały zawór bez własnej wody nie ustala dolnej granicy, stoi otwarty,
+  dopóki woda jest równa jego nastawie lub niższa (decyzja użytkownika z 2026-10-14: mieszacz
+  albo zawór nie musi mieszać cały czas).
+- **Czyja woda ogranicza dom:** najwyższa woda każdego obiegu zasilanego prosto albo sterowanego
+  przez inną automatykę bez mieszacza ogranicza wodę kotła dla całego domu (70 °C tam, gdzie
+  pusta), a obowiązuje najniższa z nich, razem z maksimum kotła. Obieg za stałym zaworem,
+  mieszaczem albo własnym mieszaniem kotła jest przez nie chroniony, a jego alarm „za gorąco” o
+  tym informuje (odpowiedzi użytkownika z 2026-10-12). Obieg za zaworem mieszającym prowadzonym
+  przez wtyczkę chroni jego własne maksimum, które ogranicza jego wodę i jego zawór, oraz
+  bezpieczeństwo jego zaworu (niżej). Kilka obiegów zasilanych prosto i obieg sterowany przez
+  inną automatykę najpierw potrzebują odpowiedzi o wodzie każdego (zgłoszenie „Podaj, jaką wodę
+  dostają obiegi grzewcze”): dopóki jej nie ma, sterowanie zostaje wyłączone przy pierwszych, a
+  przy drugim działa jak dotąd.
+- **Kto wzywa** (W32, R1): pokój wzywa, gdy VT mówi, że wzywa o ciepło. Pokój z zaworem
+  regulowanym i akcją „grzanie” liczy się tylko dla wody, a chłodzenie nigdy. Pokój, o którym VT
+  nic nie podaje, nie liczy się; po 10 minutach nazywa go zgłoszenie. Niedostępna głowica nie
+  wzywa. Pokój zostawiony na zewnątrz kotła celowo nigdy nie wzywa. Pokój na dwóch obiegach wzywa
+  dla obu.
+- **Trzymanie wody** (W32, R5): grupa zachowuje roszczenie przez 15 minut po ostatnim wezwaniu
+  albo przez jeden cykl VT swojego najwolniejszego pokoju, gdy to dłużej (właściciel, 2026-12-24,
+  po symulatorze; zastępuje 30 minut albo dwa cykle). Woda rośnie od razu, a opada dopiero, gdy
+  wyższe roszczenie wygaśnie, w obu kierunkach z rampą. Po przerwie zaczyna od własnej wody
+  wzywającej grupy, bez rampy. Gdy nikt nie wzywa, woda czeka na krzywej głównej albo na
+  najwyższej własnej wodzie plus zapas, gdy żadna grupa nie ma krzywej głównej. Roszczenie
+  trzymane nigdy nie zapala palnika. „Zatrzymane”, własna usterka kotła, trzymające odcięcie
+  zewnętrzne, wyłączone sterowanie i oddanie kończą każde roszczenie.
+- **Zapas** (W32, R3): pole „Zapas wody kotła”, od 0 do 20 K co 0,5 K, doliczane raz do wody
+  obiegu za mieszaczem. Zaczyna od 5 K za mieszaczem z silnikiem i mieszaczem innej automatyki
+  oraz od 10 K za stałym zaworem termostatycznym (właściciel, 2026-12-24; zastępuje stałe 5 K z
+  2026-12-09). Woda kotła nigdy nie przekracza granic wyżej. Gdy granica jest niższa niż najwyższa
+  woda obiegu mieszanego plus jego zapas, zgłoszenie ostrzega, że w najzimniejsze dni temu
+  obiegowi może zabraknąć.
 - **Obieg za zaworem mieszającym prowadzonym przez wtyczkę** (I28, decyzje właściciela z
   2026-12-09; każda wartość sprawdzona w literaturze tego samego dnia, [literatura](literature.md),
   „Obieg za zaworem mieszającym”). Przykład właściciela: przy 0 °C na zewnątrz grzejniki dostają
@@ -545,19 +568,15 @@ To, co wtyczka może zrobić, zależy od tego, co integracja potrafi zapisać:
     zaczyna od zamkniętego. **C**, siłownik trójpunktowy na dwóch przełącznikach, nie jest
     zbudowany (odpowiedź 1). Pompa obiegu zostaje po stronie instalacji (odpowiedź 2).
   - **Jego wezwanie i roszczenie:** obieg wzywa, gdy wzywa któryś z jego pokoi (decyzja VT dla
-    każdego pokoju). Rości do wody kotła, dopóki wzywa, i przez 30 minut po ostatnim wezwaniu —
-    albo przez dwa cykle VT jego najwolniejszego pokoju, gdy to dłużej (decyzja właściciela „woda
-    się nie huśta”): woda rośnie od razu, a opada dopiero, gdy wyższe roszczenie wygaśnie, w obu
-    kierunkach z rampą. Zawór obiegu i tak idzie za własną wodą obiegu. Roszczenie krzywej
-    zgłaszają pokoje spoza obiegów mieszanych; taki pokój nieznany liczy się jako wzywający
-    (strona cieplejsza). Gdy roszczą tylko obiegi mieszane, woda to ich najwyższa woda plus zapas
-    (powód `mixing_only`), bez korekty. „Zatrzymane”, własna usterka kotła, trzymające odcięcie
-    zewnętrzne, wyłączone sterowanie i oddanie kasują roszczenia.
-  - **Zapas na mieszanie:** 5 K, stały, ponad wodę obiegu mieszanego (odpowiedź właściciela 3;
-    najczęstsza wartość fabryczna producentów). Gdy granica wody kotła — maksimum kotła albo
-    obiegu prosto z kotła — jest niższa niż najwyższa woda obiegu mieszanego plus zapas,
-    ostrzeżenie (`mixing_margin_short`) mówi, że w najzimniejsze dni temu obiegowi może zabraknąć
-    (Wolf MM: maksimum kotła co najmniej maksimum obiegu mieszanego plus jego zapas).
+    każdego pokoju). Rości do wody kotła, dopóki wzywa, i przez trzymanie wody wyżej (decyzja
+    właściciela „woda się nie huśta”). Zawór obiegu i tak idzie za własną wodą obiegu. Gdy roszczą
+    tylko obiegi z własną wodą, woda to ich najwyższa woda plus zapas (powód `mixing_only`), bez
+    korekty. Obowiązują reguły grup wyżej.
+  - **Zapas:** pole wyżej, ponad wodę obiegu mieszanego (na start 5 K: odpowiedź właściciela 3 z
+    2026-12-09, najczęstsza wartość fabryczna producentów). Gdy granica wody kotła — maksimum
+    kotła albo obiegu prosto z kotła — jest niższa niż najwyższa woda obiegu mieszanego plus
+    zapas, zgłoszenie ostrzega, że w najzimniejsze dni temu obiegowi może zabraknąć (Wolf MM:
+    maksimum kotła co najmniej maksimum obiegu mieszanego plus jego zapas).
   - **Jego bezpieczeństwo, dla obu napędów** (I28.4): czujnik wody zmieszanej to własny czujnik
     zasilania obiegu, za zaworem — nigdy zasilanie kotła. Czyta się go jak każdy czujnik wody (°F
     przeliczane, wartość spoza −20 do 110 °C nieznana) i ocenia według limitu wieku zasilania
@@ -716,7 +735,7 @@ oraz przyjmuje typy odbiorników ciepła swoich stref (S-33); palnik jest wspól
 | Sterowanie obiegiem | Przykład | Co robi wtyczka |
 |---|---|---|
 | Niemieszany, wspólny | grzejniki i ogrzewanie podłogowe na jednej pętli, bez zaworu mieszającego | jedna krzywa dla pętli, ograniczona przez najbardziej wrażliwy odbiornik ciepła (maksymalne zasilanie ogrzewania podłogowego) |
-| Sterowany przez kocioł | OpenTherm CH2, EMS-ESP HC2, moduł mieszający kotła | własna krzywa i nastawa dla każdego obiegu; zasilanie kotła = największa potrzeba obiegu + zapas na mieszanie |
+| Sterowany przez kocioł | drugi obieg ESPHome, moduł mieszający EMS-ESP bez jednostki sterującej (OpenTherm CH2 na bramce jest odrzucony: jej firmware wysyła 8 °C) | najwyżej jeden obieg; jego własna woda (krzywa główna, własna krzywa albo stała) jako nastawa zapisywana i odczytywana zwrotnie; zasilanie kotła = woda najwyższej grupy + zapas (na EMS-ESP dolicza go wtyczka; niepotwierdzone na prawdziwym module); oddawany sam, najniższa woda, potem zwolnienie (§5) |
 | Sterowany przez inną automatykę (mieszacz, pompa) | zewnętrzny sterownik mieszacza, mieszacz sterowany przez HA, osobny regulator pogodowy | grzeje, dopóki jego encja „obieg prosi o ciepło” jest włączona albo prosi któraś z jego stref — encja, której nie da się odczytać, o nic nie prosi, a stan sterowania mówi dlaczego; gdy prosi, utrzymuje wodę kotła na poziomie jego potrzeby lub wyżej (najpierw odczyt encji, w przeciwnym razie wpisana wartość), nic nie jest dodawane — potrzeba dotyczy odbiornika gorętszego niż krzywa, niezależnie od pogody (grzejnik nadmuchowy, nagrzewnica wentylacji, zasobnik), a nie podłogi za mieszaczem, przed czym formularz ostrzega raz (2026-10-14); nigdy nie steruje mieszaczem ani pompą (I8, decyzje F3, F6) — dla mieszacza, którym ma sterować wtyczka, ostatni wiersz (I28) |
 | Bierny, stały | termostatyczny zawór mieszający | zadeklarowana stała temperatura, która mówi jego strefom, jaką wodę dostają; bez dolnej granicy zasilania kotła — obowiązuje krzywa, a zawór stoi otwarty przy swojej nastawie lub niżej (2026-10-14, zamiast nastawy + 5 K z S-42) |
 | Za zaworem mieszającym prowadzonym przez wtyczkę (I28) | podłogówka za zaworem mieszającym z siłownikiem: regulator mieszacza, który przyjmuje temperaturę zadaną, albo zawór, który przyjmuje położenie | własna woda — stała temperatura albo własna krzywa —, nigdy powyżej jego maksimum; zapisywana do regulatora (A) albo utrzymywana własną pętlą wtyczki według wody zmieszanej (B); dopóki rości do wody, woda kotła to co najmniej jego woda + 5 K, a ustala ją najwyższe roszczenie; zawór zamykany dla bezpieczeństwa, gdy woda zmieszana jest za gorąca albo zginie jej czujnik; wymagany własny ogranicznik bezpieczeństwa podłogi (§5, „Obieg za zaworem mieszającym prowadzonym przez wtyczkę”) |
@@ -1599,6 +1618,31 @@ błąd tam, gdzie oddanie sterowania zatrzymuje grzanie), które mówi, że koci
 wtyczki i co sprawdzić; oba znikają, gdy wartość zostanie odczytana zwrotnie albo sterowanie
 zostanie wyłączone, i nigdy same nie sprawiają, że wtyczka ustępuje (Z4-01, Z4R-01, Z4R2-03).
 
+Dwa przypadki odczytu zwrotnego nastawy są oceniane własnymi regułami (W32, R6.2 i R6.4;
+właściciel, 2026-12-24):
+
+- **Odczytane 0** (bramka albo moduł niczego nie zgłasza, albo reset). Nie jest oceniane, dopóki
+  nie potrwa 2 minut, czyli tyle, ile zapis potrzebuje, by się pokazać. Do tego czasu nie zużywa
+  dobowego ponownego zapisu ani liczenia do oddania sterowania. W drugim kroku wtyczka wysyła
+  jeszcze raz nastawę i włączenie grzania, bo zrestartowana bramka też pokazuje 0. 0, które trwa 2
+  minuty, i czwarte osobne 0 w ciągu godziny są oceniane jak każdy powrót. (Dla krótkiego 0 reguła
+  „drugi powrót bez śladu w ciągu 60 min to inny sterownik” czeka na czwarty.) Bez reguły czwartego
+  0 automatyzacja zapisująca 0 co minutę nigdy nie byłaby zauważona.
+- **Cieplejsza wartość, niż prosiła wtyczka** (kocioł z własną najniższą wodą, od 10 do 40 °C,
+  pokazywaną jako nastawa, jak chłodno by nie prosić). Zanim taka wartość zostanie oceniona jako
+  inny sterownik, robi się jedną próbę, tylko tam, gdzie odczyt zwrotny jest własnym raportem
+  kotła (EMS-ESP; wybrana encja), nigdy na OTGW ani ESPHome, których odczyt powtarza własną
+  wartość wtyczki. Wtyczka prosi raz o odczyt plus 2 °C, nigdy powyżej najwyższej dozwolonej wody,
+  i od 2 minut, nie dłużej niż 5, patrzy na nastawę, którą zgłasza kocioł. Gdy kocioł idzie za
+  prośbą, wtyczka prosi znów o własną wartość: jeśli pokazuje się wcześniejsza, to jest
+  najniższa woda kotła (zgłoszenie każe podnieść „Najniższą temperaturę wody” do niej albo obniżyć
+  własną krzywą kotła), sterowanie działa dalej, a przyjęty odczyt może się przesunąć najwyżej o
+  2 °C na godzinę, z najwyżej trzema próbami na dobę. Gdy kocioł nie idzie za prośbą i pokazuje
+  inną wartość, trzyma ją inny sterownik: sterowanie ustępuje jak przy każdej innej trzymanej
+  wartości. Kocioł, który trzyma własną krzywą, gdy wtyczka wysyła „wyłącz”, jest zapewne nadal
+  brany za inny sterownik i kończy sterowanie. Odczytu powyżej najwyższej dozwolonej wody nigdy
+  się nie przyjmuje.
+
 | Przypadek | Co pokazuje odczyt zwrotny | Klasa | Reakcja |
 |---|---|---|---|
 | Po awarii (urządzenie, bramka lub broker niedostępne; restart ESP, PIC lub EMS-ESP; przeładowanie `opentherm_gw`) | z powrotem w stanie wyjściowym, ze śladem | utracone polecenie | wysłane ponownie od razu; „utracone polecenia” przy 3 w ciągu 24 h |
@@ -1609,6 +1653,8 @@ zostanie wyłączone, i nigdy same nie sprawiają, że wtyczka ustępuje (Z4-01,
 | Odrzucane od początku | nigdy wartość wtyczki przez dłużej niż 120 s po każdym z pierwszych 3 wysłań | ignorowane od początku | nie wysyłane ponownie w tej sesji; informacja; „wyłączone” lub „włączone” z włącznika grzania oraz „wyłączone” zapisane jako sama nastawa (0 w EMS-ESP): zablokowane i oddane (odpowiedź O; decyzja 4 z 0.2.3) |
 | Ta sama niższa wartość, cokolwiek zostanie wysłane | przycięcie | przycięte | informacja; wtyczka zostaje przy własnej wartości |
 | Obca wartość, także gdy wartość wtyczki ciągle się zmienia albo po nieznanym odczycie zwrotnym w chwili wysłania | inna stała wartość przez 2 kroki | inny sterownik | jeden ponowny zapis; druga zmiana w ciągu 24 h → ustąpienie |
+| Nastawa odczytana jako 0 | 0 krócej niż 2 minuty | — | nie jest oceniana; nastawa i włączenie wysłane jeszcze raz w drugim kroku; 0 przez 2 minuty albo czwarte osobne 0 w ciągu godziny jest oceniane jak powrót wyżej |
+| Cieplejsza wartość, niż prosiła wtyczka | odczyt zostaje powyżej prośby | jedna próba | jedna próba (wyżej): najniższa woda kotła albo inny sterownik |
 | Różnica tylko w jednym kroku | — | — | nie jest oceniana, dopóki nie utrzyma się przez 2 kroki; ale powrót do wartości sprzed wtyczki jest oceniany w pierwszym kroku, według wierszy wyżej |
 | Odczyt zwrotny nieznany lub niedostępny w czasie zapisu | nieznane | — | nic nie jest oceniane; „brak potwierdzenia” po 5 min; nigdy samo oddanie sterowania |
 | Oddanie sterowania wbrew innemu sterownikowi | jego wartość trzymana przez 2 ponowienia (3, gdy nie wiadomo, czy pracuje c.w.u.; nic nie jest oceniane w czasie poboru c.w.u. ani przez 2 min po nim) albo cel dwuwartościowy zmieniony po odczytaniu zwrotnym stanu oddania | — | liczy się jako oddane; bez ponawiania |
@@ -1810,7 +1856,7 @@ najwyżej raz na minutę, zawór zostawiony zamknięty przy oddaniu. Zmienione p
 bezpieczeństwa podłogi wymagany, a nie tylko doradzany; drugi stopień dla zaworu, który się nie
 zamyka; oddanie napędu A ograniczone do maksimum obiegu; 45 °C proponowane dla podłogi; pętla
 zaworu nie wolniejsza niż kilka minut. Własny wybór wtyczki, nieznaleziony w żadnej publikacji:
-roszczenie przez 30 minut, granice kroków zaworu, 2 K przez 60 s.
+trzymanie roszczenia (wtedy 30 minut, od W32 15 minut albo jeden cykl), granice kroków zaworu, 2 K przez 60 s.
 
 | Wartość | Gdzie | Dlaczego |
 |---|---|---|
@@ -1913,9 +1959,9 @@ roszczenie przez 30 minut, granice kroków zaworu, 2 K przez 60 s.
 | Co wciąż jest winne usunięte wbudowane „grzej teraz”: zapisane z powrotem raz, gdy encja wciąż pokazuje podniesienie, zgodność w granicach 0,5 K, potwierdzenie w ciągu 2 min; bez zapisu, gdy stare uruchomienie wykorzystało 3 próby; zgłoszenie po 5 min niedostępności encji | `core/heat_now_return.py`, `heat_now_return.py` | I22.4 (właściciel, 2026-12-08): własne wartości starego uruchomienia (I14.21: 0,5 K i 2 min z kafelka, 3 próby to limit właściciela z 2026-11-30), więc podniesiona zadana nigdy nie zostaje, a nic nie jest zapisywane dwa razy. Tymczasowe |
 | Pokoje, które nigdy same nie wezwą kotła, wymienione w zgłoszeniu, gdy któryś czekał 3 h przy pełnym zapotrzebowaniu w ostatnich 7 dniach, bez opóźnienia aktywacji VT, przy obu znanych progach VT | `core/zone_call.py` | I22.17 (właściciel, 2026-12-08): zgłoszenie prowadzi do obniżenia progu w VT, co daje więcej startów, więc czeka na wzorzec — czekanie dłuższe niż jeden zimny poranek —, a nie na jedno zdarzenie. Tymczasowe |
 | Najwyższa woda niezmieszanej podłogi powyżej 55 °C potwierdzana raz, potwierdzenie zapisane przy obiegu dla tej wartości — od I28 także podłogi za zaworem mieszającym prowadzonym przez wtyczkę | `config_flow.py` | I22.18 (właściciel, 2026-12-08): 29 °C powierzchni podłogi w pomieszczeniach mieszkalnych z EN 1264, które typowa podłoga przekracza przy zasilaniu powyżej około 54 °C (Uponor; [literatura](literature.md)); podłogę ocenia użytkownik, a limit wtyczki niczego nie odcina |
-| Roszczenie obiegu mieszanego: woda kotła co najmniej jego woda + 5 K (zapas na mieszanie, ponad jego wodę, nie ponad maksimum); woda kotła to najwyższe roszczenie obiegów | `core/mixing.py` (`MIXING_MARGIN_K`), `core/controller.py` | odpowiedź właściciela 3 (2026-12-09), najczęstsza wartość fabryczna producentów: Siemens RVS46 linia 830 i Brötje ISR-Plus 5 K, Buderus Logamatic 4321 „Anhebung Kessel” i RC310 „Mischeranhebung” 5 K, Kromschröder E8 „KURVENABST” 5 K; Viessmann 8 K, Wolf MM 10 K, Weishaupt 2 K, Vaillant 0 K. Najwyższe żądanie: Siemens LMS14 §6.12.5, Kromschröder E8 s. 17, Wolf MM s. 28, Viessmann s. 46 ([literatura](literature.md)) |
-| Roszczenie obiegu trzymane 30 min po ostatnim wezwaniu albo 2 cykle VT jego najwolniejszego pokoju, gdy to dłużej; woda rośnie od razu, opada, gdy roszczenie wygaśnie, w obu kierunkach z rampą | `core/controller.py` (`CLAIM_HOLD_S`, `CLAIM_CYCLES`) | decyzja właściciela z 2026-12-09 („woda się nie huśta”); własny wybór wtyczki, tymczasowo: żaden producent nie trzyma żądania obiegu tak długo — ich obiegi proszą bez przerwy, a pokój z TPI wzywa tylko w części „wł.” każdego cyklu; opóźnienie wyłączenia dłuższe niż okres sygnału (Siemens 2021, Adnan 2013) oraz opóźnienie wyłączenia i powolne obniżanie instalacji (ASHRAE Guideline 36, Addendum y, §5.21.2 i §5.21.4.1); 30 min obejmuje dwa cykle po 10–15 min (BRE 2017, Honeywell DT90) |
-| Sprawdzenie zapasu na mieszanie: ostrzeżenie, gdy granica wody kotła jest niższa niż najwyższa woda obiegu mieszanego + 5 K | `control_config.py` (`mixing_margin_short`) | Wolf MM s. 29: maksimum kotła co najmniej maksimum obiegu mieszanego, jego zapas i różnica załączania palnika (HG08 ≥ MI02 + MI03 + HG01) |
+| Roszczenie obiegu mieszanego: woda kotła co najmniej jego woda + zapas (na start 5 K za mieszaczem z silnikiem, 10 K za stałym zaworem; pole od 0 do 20 K, ponad jego wodę, nie ponad maksimum); woda kotła to najwyższa woda grup, które wzywają | `core/mixing.py` (`EXCESS_FIRST_K`), `core/water.py` | odpowiedź właściciela 3 (2026-12-09), najczęstsza wartość fabryczna producentów: Siemens RVS46 linia 830 i Brötje ISR-Plus 5 K, Buderus Logamatic 4321 „Anhebung Kessel” i RC310 „Mischeranhebung” 5 K, Kromschröder E8 „KURVENABST” 5 K; Viessmann 8 K, Wolf MM 10 K, Weishaupt 2 K, Vaillant 0 K. Najwyższe żądanie: Siemens LMS14 §6.12.5, Kromschröder E8 s. 17, Wolf MM s. 28, Viessmann s. 46 ([literatura](literature.md)) |
+| Roszczenie grupy trzymane 15 min po ostatnim wezwaniu albo jeden cykl VT jej najwolniejszego pokoju, gdy to dłużej; woda rośnie od razu, opada, gdy roszczenie wygaśnie, w obu kierunkach z rampą; nowy start od własnej wody wzywającej grupy, bez rampy | `core/water.py` (`HOLD_S`, `HOLD_CYCLES`) | decyzja właściciela z 2026-12-09 („woda się nie huśta”), zmieniona 2026-12-24 z 30 min albo dwóch cykli po próbie w symulatorze (`plan-w32-water-by-callers.md`, Q3); własny wybór wtyczki, tymczasowo: żaden producent nie trzyma żądania obiegu tak długo — ich obiegi proszą bez przerwy, a pokój z TPI wzywa tylko w części „wł.” każdego cyklu; opóźnienie wyłączenia dłuższe niż okres sygnału (Siemens 2021, Adnan 2013) oraz opóźnienie wyłączenia i powolne obniżanie instalacji (ASHRAE Guideline 36, Addendum y, §5.21.2 i §5.21.4.1); 30 min obejmuje dwa cykle po 10–15 min (BRE 2017, Honeywell DT90) |
+| Sprawdzenie zapasu: zgłoszenie, gdy granica wody kotła jest niższa niż najwyższa woda obiegu mieszanego + jego zapas | `control_config.py` (`mixing_margin_short`) | Wolf MM s. 29: maksimum kotła co najmniej maksimum obiegu mieszanego, jego zapas i różnica załączania palnika (HG08 ≥ MI02 + MI03 + HG01) |
 | Woda zmieszana za gorąca: powyżej maksimum obiegu o 2 K przez 60 s zamyka zawór, aż woda wróci do maksimum lub niżej | `core/mixing.py` (`OVERHEAT_K`, `OVERHEAT_S`) | z planu, zachowane po literaturze (tymczasowo): między odcięciem ESBE na samym maksimum (90C) a alarmem Danfossa po 10 min (ECL, A230); czujnik klasy B mierzy z dokładnością około ±0,5 K przy 40 °C (IEC 60751), więc 2 K to nie błąd czujnika; ponowne otwarcie przy maksimum, jak u ESBE |
 | Zawór się nie zamyka: wciąż powyżej maksimum + 2 K 180 s po zamknięciu — czas przebiegu zaworu 120 s i te 60 s — ogranicza wodę kotła do maksimum tego obiegu | `core/mixing.py` (`VALVE_RUN_S`, `STUCK_S`) | Wolf MM: kocioł blokowany, gdy otworzy się ogranicznik podłogi, bo mieszacz, który się nie zamyka, to awaria, na którą jest ogranicznik; 120 s to domyślny czas przebiegu u producentów (Siemens RVS46 linia 834, Buderus RC310, ESBE 90C); tymczasowo |
 | Utracony czujnik wody zmieszanej — nieznany, niedostępny, nie liczba, poza −20 do 110 °C albo starszy niż limit wieku zasilania kotła — zamyka zawór od razu; napęd, który nie może zamknąć, trzyma wodę kotła na maksimum | `core/mixing.py`, `mixing_drive.py` | Danfoss ECL (A230) s. 25, 28, kody Viessmanna 40, 44, 48, 4C („Mischer wird zugefahren”), tekmar 354 zamykają zawór; Buderus MM100 ustawia stałe położenie, licząc na wymagany ogranicznik — wtyczka nie może liczyć, że jest, więc zamyka |
@@ -2134,11 +2180,11 @@ było ogrzewanie.
 - Z I6 (`docs/en/development/plans/plan-i6-connection-setup.md`, „Open after I6”): wartości tabeli
   połączeń (K4); scalenie trzech pól najwyższej temperatury wody — kotła, obiegu i sterowania —
   które krzywa na razie podaje osobno (K4; pola obiegu i sterowania scalone w I8, decyzja F2); pelet
-  i biomasa jako źródła ciepła; sterowanie dwoma obiegami naraz (później, z dowolnym układem
-  obiegów, drugi priorytet właściciela po 0.4 — `docs/en/development/plans/plan-0.3.md`; zapisane
-  odpowiedzi zostawiają miejsce na drugą konfigurację sterowania — obiegi za stałym zaworem albo
-  sterowane przez inną automatykę obok obiegu zasilanego prosto z kotła są sterowane od I8.8, a
-  obiegi za zaworem mieszającym prowadzonym przez wtyczkę, każdy z własną wodą, od I28); sam tryb
+  i biomasa jako źródła ciepła; sterowanie kilkoma obiegami naraz (zbudowane
+  w W32 dla dowolnej liczby obiegów zasilanych prosto z kotła i jednego obiegu mieszanego przez
+  kocioł, przez ESPHome i EMS-ESP; obiegi za stałym zaworem albo sterowane przez inną automatykę
+  są sterowane od I8.8, a obiegi za zaworem mieszającym prowadzonym przez wtyczkę, każdy z własną
+  wodą, od I28; czego W32 odmawia, zostaje przy pozycji CH2 tablicy); sam tryb
   temperatury pokojowej (później); wskazówka, że kocioł często zgłaszający jednocześnie grzanie i
   c.w.u. może nie mieć priorytetu c.w.u.
 - Pierwsza opublikowana wersja i zawartość repozytorium (decyzja 16): wersja po niezależnym
@@ -2294,11 +2340,12 @@ było ogrzewanie.
   pokojowy” liczy się na ścieżce przekaźnika tylko ze stanem spoczynku „włączony” i nie jest
   oferowane na bramce; N — czwarty restart przekaźnika w ciągu 24 h to inny sterownik; O —
   „grzanie wyłączone” zignorowane od początku blokuje sterowanie i oddaje je.
-- Tymczasowe decyzje o sterowaniu: sterowanie dla co najwyżej jednego obiegu zasilanego prosto
-  z kotła, z obiegami za stałym zaworem, sterowanymi przez inną automatykę albo za zaworem
-  mieszającym prowadzonym przez wtyczkę obok niego (przy drugich woda jest trzymana na poziomie ich
-  potrzeby, gdy o nią proszą; przy trzecich, od I28, na ich wodzie plus 5 K, dopóki roszczą do
-  wody, a roszczenie trwa 30 minut po ostatnim wezwaniu — własny wybór wtyczki, tymczasowy), i
+- Tymczasowe decyzje o sterowaniu: sterowanie dla dowolnej liczby obiegów zasilanych prosto z
+  kotła (W32), z obiegami za stałym zaworem, sterowanymi przez inną automatykę albo za zaworem
+  mieszającym prowadzonym przez wtyczkę obok nich (przy drugich woda jest trzymana na poziomie ich
+  potrzeby, gdy o nią proszą; przy trzecich, od I28, na ich wodzie plus zapas, dopóki roszczą do
+  wody, a roszczenie trwa 15 minut albo jeden cykl po ostatnim wezwaniu — własny wybór wtyczki,
+  tymczasowy), jednego obiegu mieszanego przez kocioł (W32), i
   kocioł klasy „nastawa
   zasilania” albo „włącz/wyłącz” (przekaźnik); nachylenie krzywej ma wartość
   domyślną (I14.12, decyzja właściciela z 2026-11-30, odwracająca „wpisywane, nigdy domyślne”); sterowanie jest odrzucane, gdy skonfigurowano własny centralny kocioł VT

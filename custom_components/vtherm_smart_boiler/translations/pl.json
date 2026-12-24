@@ -322,7 +322,7 @@
           "second_switch": "Co włącza ten obieg. ESPHome: przełącznik drugiego obiegu (ch2_active). EMS-ESP: pompa modułu (pumpstatus), włączana dopiero, gdy moduł pokaże wodę wtyczki. Zła encja: pokoje marzną.",
           "second_present": "Czujnik ESPHome, który mówi, czy kocioł ma drugi obieg (ch2_present). Gdy mówi „nie” albo nic, sterowanie nie ruszy.",
           "second_active": "Czujnik ESPHome, który mówi, czy kocioł prowadzi drugi obieg (ch2_active). Gdy nie włączy się na czas, wtyczka oddaje sam ten obieg; pozostałe działają dalej.",
-          "second_read_back": "Gdzie widać drugą zadaną samego kotła. Zostaw puste, jeśli pokazuje ją encja zadanej. Gdy trzyma inną wartość niż wtyczka, oddawany jest sam ten obieg.",
+          "second_read_back": "Gdzie widać zadaną temperaturę wody drugiego obiegu, tak jak zgłasza ją sam kocioł. Zostaw puste, jeśli pokazuje ją encja nastawy. Gdy trzyma inną wartość niż wtyczka, oddawany jest sam ten obieg.",
           "second_pump_with_setpoint": "„Tak” dla MM10 albo gdy nie wiesz: pompa czeka wtedy, aż moduł pokaże wodę wtyczki. „Nie”: gdy moduł nie pokazuje wody przy wyłączonej pompie, wtyczka raz spróbuje ją włączyć."
         }
       },
@@ -888,7 +888,7 @@
           "second_switch": "Co włącza ten obieg. ESPHome: przełącznik drugiego obiegu (ch2_active). EMS-ESP: pompa modułu (pumpstatus), włączana dopiero, gdy moduł pokaże wodę wtyczki. Zła encja: pokoje marzną.",
           "second_present": "Czujnik ESPHome, który mówi, czy kocioł ma drugi obieg (ch2_present). Gdy mówi „nie” albo nic, sterowanie nie ruszy.",
           "second_active": "Czujnik ESPHome, który mówi, czy kocioł prowadzi drugi obieg (ch2_active). Gdy nie włączy się na czas, wtyczka oddaje sam ten obieg; pozostałe działają dalej.",
-          "second_read_back": "Gdzie widać drugą zadaną samego kotła. Zostaw puste, jeśli pokazuje ją encja zadanej. Gdy trzyma inną wartość niż wtyczka, oddawany jest sam ten obieg.",
+          "second_read_back": "Gdzie widać zadaną temperaturę wody drugiego obiegu, tak jak zgłasza ją sam kocioł. Zostaw puste, jeśli pokazuje ją encja nastawy. Gdy trzyma inną wartość niż wtyczka, oddawany jest sam ten obieg.",
           "second_pump_with_setpoint": "„Tak” dla MM10 albo gdy nie wiesz: pompa czeka wtedy, aż moduł pokaże wodę wtyczki. „Nie”: gdy moduł nie pokazuje wody przy wyłączonej pompie, wtyczka raz spróbuje ją włączyć."
         }
       },
@@ -1184,7 +1184,7 @@
     "has_mixer": {
       "options": {
         "yes": "Tak, ma mieszacz",
-        "no": "Nie, tylko pompę albo zawory"
+        "no": "Nie, jest tylko pompa albo zawory"
       }
     },
     "boiler_controls_circuit": {
@@ -1348,7 +1348,7 @@
         "read_back_is_gateway_echo": "Bramka pokazuje nastawę, którą wysyła do kotła, a nie to, czy kocioł ją przyjął.",
         "low_setpoint_leaves_ch_enabled": "Na ESP niska nastawa zostawia grzanie włączone: grzanie wyłącza jego przełącznik grzania.",
         "setpoint_only_below_panel_setting": "Kocioł przyjmuje nastawę z EMS-ESP tylko poniżej temperatury zasilania ustawionej na jego własnym panelu. Ustaw ją na panelu co najmniej tak wysoko, jak najcieplejsza woda, o którą może prosić sterowanie.",
-        "may_keep_setpoint_or_ignore_off": "Dokumentacja EMS-ESP podaje kocioł (Buderus GB172i z włączoną własną krzywą grzewczą), w którym ostatnia nastawa nie wygasa, a jeden z użytkowników zgłosił kocioł, który ignoruje „wyłącz”. Zanim włączysz sterowanie, sprawdź na swoim kotle, że nastawa 0 zatrzymuje grzanie i że nastawa znika w ciągu kilku minut, gdy nic jej nie powtarza."
+        "may_keep_setpoint_or_ignore_off": "W dokumentacji EMS-ESP opisano kocioł (Buderus GB172i z włączoną własną krzywą grzewczą), w którym ostatnia nastawa nie wygasa, a jeden z użytkowników zgłosił kocioł, który ignoruje „wyłącz”. Zanim włączysz sterowanie, sprawdź na swoim kotle, że nastawa 0 zatrzymuje grzanie i że nastawa znika w ciągu kilku minut, gdy nic jej nie powtarza."
       }
     },
     "mode_note": {
@@ -2042,7 +2042,7 @@
           "water_basis": {
             "name": "Woda z kotła teraz",
             "state": {
-              "calling": "Według tego, kto teraz woła",
+              "calling": "Według pokoi, które teraz wołają",
               "held": "Trzymana po ostatnim wołaniu",
               "nobody": "Bez wołania: woda czeka"
             }
@@ -3964,7 +3964,7 @@
     },
     "lowest_water_suggestion_main_curve": {
       "title": "Na wodzie krzywej głównej kocioł wciąż się wyłącza przy najniższej temperaturze",
-      "description": "W ostatnich dniach ({days}) palenia na wodzie krzywej głównej przy około {reference}, które skończyły się w {limit} min, bo woda była już dość ciepła, choć jej pokoje wciąż chciały ciepła: {short} z {burns}. Palenia dla obiegów z własną wodą się tu nie liczą. Rozważ podniesienie najniższej temperatury wody do około {value} w „Najniższa temperatura wody”; dopóki tego nie zrobisz, nic się nie zmienia."
+      "description": "W ostatnich dniach ({days}) {short} z {burns} palen na wodzie krzywej głównej przy około {reference} skończyło się w ciągu {limit} min, bo woda była już dość ciepła, choć jej pokoje wciąż chciały ciepła. Palenia dla obiegów z własną wodą się tu nie liczą. Rozważ podniesienie najniższej temperatury wody do około {value} w „Najniższa temperatura wody”; dopóki tego nie zrobisz, nic się nie zmienia."
     },
     "lowest_water_suggestion_boiler": {
       "title": "Kocioł wciąż się wyłącza przy swojej najniższej temperaturze wody",
@@ -4254,7 +4254,7 @@
     },
     "second_circuit_lost_module": {
       "title": "Obieg mieszany przez kocioł nie jest grzany",
-      "description": "Wtyczka nie ustawia już wody obiegu {circuit}. Powód: {reason}. Nic nie przejmuje tego obiegu: jego moduł mieszacza zgłasza najniższą temperaturę wody i włączoną pompę, i tak zostaje, więc jego podłoga albo grzejniki nie są grzane. Pozostałe obiegi działają dalej.\n\nSprawdź moduł mieszacza i jego encje. Aby spróbować ponownie, wyłącz i włącz sterowanie albo zmień i zapisz ustawienia."
+      "description": "Wtyczka nie ustawia już wody obiegu {circuit}. Powód: {reason}. Nic nie przejmuje tego obiegu: jego moduł mieszacza zgłasza najniższą temperaturę wody i włączoną pompę, i na tym zostaje, więc jego podłoga albo grzejniki nie są grzane. Pozostałe obiegi działają dalej.\n\nSprawdź moduł mieszacza i jego encje. Aby spróbować ponownie, wyłącz i włącz sterowanie albo zmień i zapisz ustawienia."
     },
     "second_circuit_lost_module_unconfirmed": {
       "title": "Obieg mieszany przez kocioł nie jest grzany",
@@ -4262,7 +4262,7 @@
     },
     "second_circuit_lost_module_zero": {
       "title": "Obieg mieszany przez kocioł nie jest grzany",
-      "description": "Wtyczka nie ustawia już wody obiegu {circuit}. Powód: {reason}. Nic nie przejmuje tego obiegu: jego moduł mieszacza zgłasza najniższą temperaturę wody i włączoną pompę, i tak zostaje, więc jego podłoga albo grzejniki nie są grzane. Pozostałe obiegi działają dalej.\n\nModuł zgłaszał 0 zamiast swojej wody. Jeśli przy wyłączonej pompie nie pokazuje on wody, w ustawieniach obiegu na pytanie, czy polecenie pompy niesie zadaną temperaturę, odpowiedz „Nie”; po zapisaniu wtyczka spróbuje ponownie. W innym razie sprawdź moduł mieszacza i jego encje, a potem wyłącz i włącz sterowanie."
+      "description": "Wtyczka nie ustawia już wody obiegu {circuit}. Powód: {reason}. Nic nie przejmuje tego obiegu: jego moduł mieszacza zgłasza najniższą temperaturę wody i włączoną pompę, i na tym zostaje, więc jego podłoga albo grzejniki nie są grzane. Pozostałe obiegi działają dalej.\n\nModuł zgłaszał 0 zamiast swojej wody. Jeśli przy wyłączonej pompie nie pokazuje on wody, w ustawieniach obiegu na pytanie, czy polecenie pompy niesie zadaną temperaturę, odpowiedz „Nie”; po zapisaniu wtyczka spróbuje ponownie. W innym razie sprawdź moduł mieszacza i jego encje, a potem wyłącz i włącz sterowanie."
     },
     "second_circuit_lost_module_zero_unconfirmed": {
       "title": "Obieg mieszany przez kocioł nie jest grzany",

@@ -358,6 +358,17 @@ hot-water setpoint is suggested by the topic of the setpoint it reads; the firmw
 only where no other entity reads that topic. On the MQTT route, entities written by hand in YAML
 have no Home Assistant device: they count as the gateway's when its setpoint has none either.
 
+What the gateway shows as the setpoint is what it sends, not what the boiler accepts. So the plugin
+makes no probe of a warmer value here. A setpoint read as 0 is judged as on every route that reads it back.
+
+**A second circuit** is not set through the gateway, by the service or by MQTT. The firmware
+released so far puts the message's number, 8, in place of the whole degrees of circuit 2's value, so
+35 °C goes out as 8 °C. Its author corrected it in a test build. Even with the repaired firmware a
+gateway without a thermostat, or with one that does not send circuit 2's temperature, sends the
+value only once its owner has typed `AA=8` into it, and `AA=3` where nothing asks the boiler
+whether it has a second circuit. The plugin writes neither. The circuit stays refused, with the
+reason, until a repaired firmware is released and the plugin supports it.
+
 ### ESPHome OpenTherm
 
 ```yaml
@@ -400,6 +411,15 @@ Assistant's API, and then takes its own start values. A low setpoint leaves heat
 heating is stopped by its switch. Before control the user confirms that the ESP's start values are
 safe. A sensor that does not repeat an unchanged value in its first six hours is named.
 
+The read-back repeats the plugin's own value, whoever else writes, so no probe of a warmer value is
+made here.
+
+**A second circuit** works where the boiler says it has one. The plugin writes its number
+(`t_set_ch2`) and its switch (`ch2_active`), and reads the sensors `ch2_present` and `ch2_active`.
+ESPHome sends the value only while the hub's own option `ch2_active` is on and the setpoint is above
+0. The value is held until the ESP restarts, as circuit 1's is. Where the boiler does not show the
+circuit as active in time, the plugin gives circuit 2 back alone; circuit 1 goes on.
+
 ### EMS-ESP
 
 ```yaml
@@ -415,7 +435,7 @@ behaviour:
   on_ha_stop: {effect: setpoint_lapses, within_s: 60}
   safety:
     must_confirm: []
-    known_limits: [setpoint_only_below_panel_setting]
+    known_limits: [setpoint_only_below_panel_setting, may_keep_setpoint_or_ignore_off]
   dhw:
     write: none
     active_source: entity
@@ -460,6 +480,19 @@ boiler's own value, which it publishes at the top of its boiler data (its source
 values are nested under `dhw`, and the documents do not say where they sit in the single-topic
 format. So they have no field, and neither has the setpoint the boiler is sent (`selflowtemp` or
 `setflowtemp`, the documents do not say which). Their ages come from Home Assistant alone.
+
+The known limit `may_keep_setpoint_or_ignore_off` tells the user to check two things on their own
+boiler before control is switched on. EMS-ESP's documents name a Buderus GB172i with its own heating
+curve on that does not let the last setpoint lapse, and a user reports a boiler that ignores "off".
+So a setpoint of 0 must stop heating, and the value must go away within a few minutes once nothing
+repeats it. The route's read-back is the boiler's own report, so the plugin may make the probe of a
+warmer value here.
+
+**A second circuit** works only where no control unit of the boiler runs it, through a mixing module
+the plugin can write to (an MM10, an IPM and the like). The plugin writes the module's set flow
+temperature, which it reads back from the module's own report, and the pump (`pumpstatus`) once the
+module shows the plugin's value. Nobody has confirmed this on a real module yet. Where a control
+unit runs the circuit, it stays its own, as "Controlled by other automation".
 
 ### Relay on an on/off boiler
 
@@ -552,7 +585,9 @@ The user fills in what this card leaves `unknown`; until then nothing is written
 it stays monitoring only. Since T11 it is also the route for the boiler's Wi-Fi module and the
 maker's integration, and its name in the form says so. Its class stays `flow_setpoint` with either
 mode. With monitoring only, the class acts on nothing: control is off because of the mode. The
-water is set only where the user chooses full control on purpose, as on every route.
+water is set only where the user chooses full control on purpose, as on every route. A read-back of its
+own makes the probe of a warmer value possible here, as on EMS-ESP. A second circuit is not set
+through it, nor through the boiler's own module, DIYLess or a relay.
 
 ### Another integration, read only
 

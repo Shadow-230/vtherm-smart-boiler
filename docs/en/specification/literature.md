@@ -550,7 +550,7 @@ Read for step I28 ([plan](../development/plans/plan-i28-mixing-control.md)), the
   its mixer closed. The margin's range; the valve closed while the circuit asks nothing.
 - ASHRAE (2021). *Addendum y to ASHRAE Guideline 36-2018*, above. §5.21.2.2–5.21.2.3, p. 6: the
   plant enabled after 15 min off, disabled after 15 min on and 3 min at or below the ignored
-  requests. An off-delay before a claim is dropped: the 30-minute claim, the plugin's own value.
+  requests. An off-delay before a claim is dropped: the hold of 15 minutes or one VT cycle, the plugin's own value.
 
 **One outdoor temperature for the house**
 
@@ -697,3 +697,28 @@ what the plugin takes from each source is on its line.
   limit of a building, by its standard. It differs from house to house, so no single default
   fits all; the plugin shows what the monitor measured and never applies the building's own
   heating limit as a threshold. The cut-off itself is on by default at 20 °C.
+
+## The water by the callers
+
+As references only (W32, [plan](../development/plans/plan-w32-water-by-callers.md); the reviews are
+in [`2026-12-24-heating-water`](../development/reviews/2026-12-24-heating-water/README.md)). What the
+plugin takes from each source is on its line.
+
+- Multibeton (08/2026 on the sheet). *Festwert-Regelset, Datenblatt*; Rossweiner Armaturen
+  (11/2013). *Festwertregelset F36, Montage- und Betriebsanleitung*, 5395100; Uponor UK (July 2013).
+  *UFH installation guide, technical information*: the water before a fixed thermostatic valve
+  should be 10 to 15 K above the floor's (Uponor: at least 15 K), and too cool water before the
+  valve is a cause of a floor that does not warm up. The first value of the excess before a fixed
+  valve, 10 K.
+- Makers' factory values for the excess of the boiler's water before a motor-driven mixer, from 0 to
+  20 K, mostly 5 to 10 K ([part 13](../development/reviews/2026-12-24-heating-water/13-layouts-boiler-mixed-and-others.md),
+  rows 22, 24, 37): the first value of 5 K and the field's range.
+- Siemens (LMS14 §6.12.5), Kromschröder (E8), Wolf (MM) and Viessmann: the highest request sets the
+  boiler's water. The rule that the group needing the warmest water sets it.
+- The Danish flooring trade, the National Wood Flooring Association (2019, *Installation
+  Guidelines: Radiant Heat*) and Superior Flooring (12/2023, *Radiant Heat Compliance Info*): the
+  change of a floor's water in a day, 5 K, about 2.8 K and about 1.1 K, each stated without a
+  measurement. The warning for a floor covering that stands beside radiators
+  ([part 10](../development/reviews/2026-12-24-heating-water/10-floor-and-comfort.md), Q7.1).
+- EN 1264-3:2021 (free preview, 11 pp.): a floor's surface limit, which the floor's highest water
+  serves.

@@ -471,26 +471,49 @@ What the plugin can do depends on what the integration can write:
     terminals may carry mains voltage; a Zigbee relay may look available long after it dies;
     the relay's own switch-off timer, renewed by every "on", is set only once control starts —
     whether a Shelly's timer restarts on a repeated "on" is not documented.
-- A second circuit controlled through the boiler (e.g. OpenTherm CH2, EMS-ESP HC2 to HC4) comes later,
-  with any circuit layout, the owner's second priority after 0.4. 0.2 controls
-  at most one circuit fed straight from the boiler, with any circuits behind a fixed valve, run
-  by other automation or behind a mixing valve the plugin runs beside it (up to four in all; I8,
-  decision F6; I28): a circuit the boiler mixes, or a second one fed straight, keeps the monitor
-  running and a blocker says why. One curve, in the control options, serves the circuit fed
-  straight — with none, the first circuit. A circuit behind a mixing valve the plugin runs has
-  its own target: a fixed temperature or a curve of its own (I28, below). The boiler's water is
-  the highest claim among the circuits (I28.3; the makers' rule — Siemens LMS14 §6.12.5,
-  Kromschröder E8, Wolf MM, Viessmann): the curve while its rooms claim it; the need of a circuit
-  run by other automation while it asks, nothing added; each mixed circuit's target plus the
-  mixing margin while it claims it. A fixed valve sets no lower bound, standing open while the
-  water is at or below its setting (the user's decision of 2026-10-14: a mixer or valve need not
-  mix all the time). The highest water temperature of the circuits fed straight (70 °C where
-  empty or where there is none) and the boiler's maximum cap the water. A circuit behind a fixed
-  valve or run by other automation is guarded by them, and its too-hot alarm tells (the user's
-  answers of 2026-10-12). A circuit behind a mixing valve the plugin runs is guarded by its own
-  maximum, which caps its target and its valve, and by its valve's safety (below). A curve of a
-  circuit's own came with I28, for a circuit behind a mixing valve the plugin runs; through the
-  boiler, it comes with CH2.
+- Control serves any number of circuits fed straight from the boiler, with any circuits behind a
+  fixed valve, run by other automation or behind a mixing valve the plugin runs, and at most one
+  circuit the boiler mixes itself (a second heating circuit of the boiler: OpenTherm CH2, EMS-ESP
+  HC2 to HC4), up to four circuits in all (I8, decision F6; I28; W32). A circuit the boiler mixes
+  is set only over ESPHome and over EMS-ESP without a control unit of the boiler (below); every
+  other connection is refused, with its reason in Control state, and the monitor runs on.
+  The boiler's water is the highest water among the groups that call (the makers' rule — Siemens
+  LMS14 §6.12.5, Kromschröder E8, Wolf MM, Viessmann). A group is a circuit, or the floor rooms
+  that share a circuit with radiators and have water of their own. Each group has one of three
+  choices of water: the main curve, a curve of its own, or a fixed temperature. The need of a
+  circuit run by other automation stays exact where it has no mixer, and the higher of it and the
+  chosen water is taken. Behind a mixer, a fixed valve or the boiler's own mixing, the boiler's
+  water is the group's water plus the excess (below). A fixed valve with no water of its own
+  sets no lower bound, standing open while the water is at or below its setting (the user's
+  decision of 2026-10-14: a mixer or valve need not mix all the time).
+- **Whose water caps the house:** the highest water of every circuit fed straight, or run by
+  other automation without a mixer, caps the boiler's water for the whole house (70 °C where
+  empty), and the lowest of them holds, with the boiler's maximum. A circuit behind a fixed
+  valve, a mixer or the boiler's own mixing is guarded by them, and its too-hot alarm tells (the
+  user's answers of 2026-10-12). A circuit behind a mixing valve the plugin runs is guarded by
+  its own maximum, which caps its target and its valve, and by its valve's safety (below).
+  Several circuits fed straight, and a circuit run by other automation, need an answer for each
+  one's water first (the repair "Say which water the heating circuits get"): until it is given,
+  control stays off for the first, and works as before for the second.
+- **Who calls** (W32, R1): a room calls where VT says it calls for heat. A regulated-valve room
+  with the "heating" action counts for the water only, and cooling never does. A room VT gives
+  nothing for does not count; after 10 minutes a repair names it. A head that is unavailable
+  does not call. A room left outside the boiler on purpose never calls. A room on two circuits
+  calls for both.
+- **The hold** (W32, R5): a group keeps its claim for 15 minutes after its last call, or one VT
+  cycle of its slowest room, where that is longer (the owner, 2026-12-24, after the simulator;
+  it replaces 30 minutes or two cycles). The water rises at once and falls once the higher
+  claim has expired, both through the ramp. After a pause it starts at the calling group's own
+  water, with no ramp. While nobody calls, the water waits at the main curve, or at the highest
+  own water plus the excess where no group takes the main curve. A held claim never starts the
+  burner. "Stopped", the boiler's own fault, the outdoor cut-off holding, control switched off
+  and a hand-back end every claim.
+- **The excess** (W32, R3): the field "Excess of the boiler's water", 0 to 20 K in steps of
+  0.5 K, added once to the water of a circuit behind a mixer. It starts at 5 K behind a
+  motor-driven mixer and a mixer of other automation, and at 10 K behind a fixed thermostatic
+  valve (the owner, 2026-12-24; it replaces the fixed 5 K of 2026-12-09). The boiler's water
+  never passes the caps above. Where a cap is under a mixed circuit's highest water plus its
+  excess, a repair warns that the circuit may stay short on the coldest days.
 - **A circuit behind a mixing valve the plugin runs** (I28, the owner's decisions of 2026-12-09;
   every value checked against the literature the same day, [literature](literature.md), "A
   circuit behind a mixing valve"). The owner's example: at 0 °C outside the radiators get 45 °C
@@ -516,19 +539,15 @@ What the plugin can do depends on what the integration can write:
     call from closed. **C**, a three-point actuator on two switches, is not built (answer 1). The
     circuit's pump stays the installation's (answer 2).
   - **Its call and its claim:** a circuit calls where one of its rooms calls (VT's decision per
-    room). It claims the boiler's water while it calls and for 30 minutes after its last call —
-    or two of its slowest room's VT cycles, where that is longer (the owner's decision "no
-    swinging water"): the water rises at once and falls only once the higher claim has expired,
-    both through the ramp. A circuit's own valve still follows its own target. The curve's claim
-    is made by the rooms on no mixed circuit; such a room not known counts as calling (the warmer
-    side). With only mixed circuits claiming, the water is their highest target plus the margin
-    (reason `mixing_only`), with no correction. "Stopped", the boiler's own fault, the outdoor
-    cut-off holding, control switched off and a hand-back clear the claims.
-  - **The mixing margin:** 5 K, fixed, on the mixed circuit's target (the owner's answer 3; the
-    makers' most common factory value). Where the cap of the boiler's water — the boiler's
-    maximum, the straight circuit's — is under a mixed circuit's highest water plus the margin, a
-    warning (`mixing_margin_short`) says that circuit may stay short on the coldest days (Wolf MM:
-    the boiler's maximum at least the mixed circuit's maximum plus its margin).
+    room). It claims the boiler's water while it calls and for the hold above (the owner's
+    decision "no swinging water"). A circuit's own valve still follows its own target. With only
+    circuits that have water of their own claiming, the water is their highest target plus the
+    excess (reason `mixing_only`), with no correction. The rules of the groups above hold.
+  - **The excess:** the field above, on the mixed circuit's target (5 K at first: the owner's
+    answer 3 of 2026-12-09, the makers' most common factory value). Where the cap of the boiler's
+    water — the boiler's maximum, the straight circuit's — is under a mixed circuit's highest
+    water plus the excess, a repair warns that circuit may stay short on the coldest days (Wolf
+    MM: the boiler's maximum at least the mixed circuit's maximum plus its margin).
   - **Its safety, for both drives** (I28.4): the mixed water's sensor is the circuit's own flow
     sensor, after the valve — never the boiler's flow. It is read as every water sensor (°F
     converted, a value outside −20 to 110 °C unknown) and judged by the boiler's flow's age limit.
@@ -683,7 +702,7 @@ takes the emitter types of its zones (S-33); the burner is shared.
 | Circuit control | Example | What the plugin does |
 |---|---|---|
 | Unmixed, shared | radiators and underfloor on one loop, no mixing valve | one curve for the loop, capped by the most sensitive emitter (underfloor maximum flow) |
-| Controlled through the boiler | OpenTherm CH2, EMS-ESP HC2, the boiler's mixing module | own curve and setpoint per circuit; boiler flow = highest circuit need + mixing margin |
+| Controlled through the boiler | ESPHome's second circuit, EMS-ESP's mixing module without a control unit (OpenTherm CH2 on the gateway is refused: its firmware sends 8 °C) | one circuit at most; its own water (main curve, own curve or fixed) as a setpoint written and read back; boiler flow = highest group's water + the excess (on EMS-ESP the plugin adds it; unconfirmed on a real module); handed back alone, the lowest water then the release (§5) |
 | Controlled by other automation (mixer, pump) | external mixing controller, a mixer driven by HA, a separate weather controller | heats while its "circuit asks for heat" entity is on or one of its zones asks — an entity that cannot be read asks nothing, and the control state says why; while it asks, keeps the boiler's water at or above its need (an entity's reading first, else the value entered), nothing added — a need is for a load hotter than the curve whatever the weather (a fan heater, a ventilation coil, a tank), not for a floor behind a mixer, which the form warns of once (2026-10-14); never drives the mixer or the pump (I8, decisions F3, F6) — for a mixer the plugin should drive, the last row (I28) |
 | Passive fixed | thermostatic mixing valve | declared fixed temperature, which tells its zones what water they get; no lower bound on the boiler's flow — the curve, the valve standing open at or below its setting (2026-10-14, replacing S-42's setting + 5 K) |
 | Behind a mixing valve the plugin runs (I28) | underfloor heating behind a motorised mixing valve: a mixing controller that takes a target, or a valve that takes a position | its own target — a fixed temperature or a curve of its own —, never above its maximum; written to the controller (A) or held by the plugin's own loop on the mixed water (B); while it claims the water, the boiler's water is at least its target + 5 K, the highest claim setting it; the valve closed for safety when the mixed water is too hot or its sensor lost; a floor's own safety limiter required (§5, "A circuit behind a mixing valve the plugin runs") |
@@ -1505,6 +1524,31 @@ error where a hand-back stops heating) saying the boiler does not show the plugi
 to check; both clear once the value is read back or control is switched off, and never make the
 plugin step aside by themselves (Z4-01, Z4R-01, Z4R2-03).
 
+Two cases of a setpoint's read-back are judged by their own rules (W32, R6.2 and R6.4; the owner,
+2026-12-24):
+
+- **A 0 read back** (a gateway or a module reporting nothing, or a reset). It is not judged until
+  it has lasted 2 minutes, the time a write needs to show. Until then it uses up no rewrite of
+  the day and no count towards a hand-back. At the second step the plugin sends its setpoint and
+  its heating enable again, since a gateway that restarted also shows 0. A 0 that lasts 2
+  minutes, and the fourth separate 0 within an hour, are judged as any fall-back. (For a short 0,
+  the rule "a second untraced fall-back within 60 min counts as another controller" waits for the
+  fourth.) Without the fourth-0 rule an automation that writes 0 every minute would never be
+  noticed.
+- **A warmer value than asked** (a boiler with a lowest water of its own, 10 to 40 °C, shown as
+  the setpoint however cool the request). Before such a value is judged as another controller,
+  one test is made, only where the read-back is the boiler's own report (EMS-ESP; a picked
+  entity), never on the OTGW or ESPHome, whose read-back repeats the plugin's own value. The
+  plugin asks once for the read-back plus 2 °C, never above the highest water allowed, and looks
+  from 2 minutes on, for at most 5, at the setpoint the boiler reports. If the boiler follows,
+  the plugin asks for its own value again: where the earlier value shows, that is the boiler's
+  lowest water (a repair says to raise "Lowest water temperature" to it, or to lower the
+  boiler's own curve), control goes on, and the accepted read-back may move by at most 2 °C an
+  hour, with at most three tests in 24 hours. If the boiler does not follow and shows another
+  value, another controller holds it: control steps aside as for any other value held. A boiler
+  that keeps its own curve while the plugin sends "off" is probably still taken for another
+  controller, and ends control. A read-back above the highest water allowed is never accepted.
+
 | Case | What the read-back shows | Class | Reaction |
 |---|---|---|---|
 | After an outage (device, gateway or broker unavailable; an ESP, PIC or EMS-ESP restart; `opentherm_gw` reloaded) | back at the baseline, with a trace | lost command | sent again at once; "commands lost" at 3 within 24 h |
@@ -1515,6 +1559,8 @@ plugin step aside by themselves (Z4-01, Z4R-01, Z4R2-03).
 | Refused from the start | never the plugin's value for more than 120 s after each of the first 3 sends | ignored from the start | not sent again this session; information; the heating switch's "off" or "on", and "off" written as the setpoint itself (EMS-ESP's 0): blocked and handed back (answer O; decision 4 of 0.2.3) |
 | The same lower value whatever is sent | a clip | clipped | information; the plugin keeps its own value |
 | A foreign value, also while the plugin's value keeps changing or after an unknown read-back at the send | another steady value for 2 steps | another controller | rewritten once; a second change within 24 h → step aside |
+| A setpoint read back as 0 | 0 for less than 2 minutes | — | not judged; the setpoint and the enable sent again at the second step; 0 for 2 minutes, or a fourth separate 0 within an hour, judged as a fall-back above |
+| A warmer value than asked | the read-back stays above the request | one test | one probe (above): the boiler's lowest water, or another controller |
 | A difference in one step only | — | — | not judged until it holds 2 steps; but a fall-back to the value from before the plugin is judged at its first step, by the rows above |
 | Read-back unknown or unavailable while writing | unknown | — | nothing judged; "confirmation missing" after 5 min; never a hand-back by itself |
 | A hand-back against another controller | its value held for 2 retries (3 where hot water is not known; none judged during a hot-water draw or for 2 min after it), or a two-valued target changed after its hand-back state was read back | — | counts as handed back; no retry |
@@ -1704,7 +1750,7 @@ of a target, the valve left closed at a hand-back. Changed by the literature: on
 the whole house, not one per curve; the floor's own safety limiter required, not only advised; a
 second stage for a valve that does not close; drive A's hand-back capped at the circuit's
 maximum; 45 °C offered for a floor; the valve's loop no slower than a few minutes. The plugin's
-own, not found in any publication: the 30-minute claim, the valve's step bounds, 2 K for 60 s.
+own, not found in any publication: the claim's hold (30 minutes then, 15 minutes or one cycle since W32), the valve's step bounds, 2 K for 60 s.
 
 | Value | Where | Why |
 |---|---|---|
@@ -1808,9 +1854,9 @@ own, not found in any publication: the 30-minute claim, the valve's step bounds,
 | What the removed built-in "heat now" still owes: written back once where the entity still shows the raise, matched within 0.5 K, confirmed within 2 min; no write where the old run's 3 tries were spent; its repair issue after 5 min with the entity away | `core/heat_now_return.py`, `heat_now_return.py` | I22.4 (the owner, 2026-12-08): the old run's own values (I14.21: 0.5 K and 2 min the tile's, 3 tries the owner's limit of 2026-11-30), so a raised setpoint is never left behind and nothing is written twice. Provisional |
 | The rooms that can never call the boiler alone named in a repair issue once one waited 3 h at full demand over the last 7 days, VT's activation delay left out, both of VT's thresholds known | `core/zone_call.py` | I22.17 (the owner, 2026-12-08): the notice leads the user to lower a threshold in VT, which brings more starts, so it waits for a pattern — more than one cold morning's wait —, not one event. Provisional |
 | An unmixed floor's highest water above 55 °C confirmed once, the confirmation kept with the circuit for that value — since I28 a floor's behind a mixing valve the plugin runs too | `config_flow.py` | I22.18 (the owner, 2026-12-08): EN 1264's 29 °C floor surface in living areas, which a typical floor passes above a supply of about 54 °C (Uponor; [literature](literature.md)); the floor is the user's to judge, and the plugin's limit cuts nothing |
-| A mixed circuit's claim: the boiler's water at least its target + 5 K (the mixing margin, on the target, not on the maximum); the boiler's water the highest claim of the circuits | `core/mixing.py` (`MIXING_MARGIN_K`), `core/controller.py` | the owner's answer 3 (2026-12-09), the makers' most common factory value: Siemens RVS46 line 830 and Brötje ISR-Plus 5 K, Buderus Logamatic 4321 "Anhebung Kessel" and RC310 "Mischeranhebung" 5 K, Kromschröder E8 "KURVENABST" 5 K; Viessmann 8 K, Wolf MM 10 K, Weishaupt 2 K, Vaillant 0 K. The highest request: Siemens LMS14 §6.12.5, Kromschröder E8 p. 17, Wolf MM p. 28, Viessmann p. 46 ([literature](literature.md)) |
-| A circuit's claim held 30 min after its last call, or 2 of its slowest room's VT cycles where longer; the water's rise at once, its fall once the claim has expired, both through the ramp | `core/controller.py` (`CLAIM_HOLD_S`, `CLAIM_CYCLES`) | the owner's decision of 2026-12-09 ("no swinging water"); the plugin's own, provisional: no maker holds a circuit's request this long — their circuits ask without a break, while a TPI room calls only in the "on" part of each cycle; an off-delay longer than the signal's period (Siemens 2021, Adnan 2013) and a plant's off-delay and slow trim (ASHRAE Guideline 36, Addendum y, §5.21.2 and §5.21.4.1); 30 min spans two 10–15-min cycles (BRE 2017, Honeywell DT90) |
-| The mixing margin checked: a warning where the cap of the boiler's water is under a mixed circuit's highest water + 5 K | `control_config.py` (`mixing_margin_short`) | Wolf MM p. 29: the boiler's maximum at least the mixed circuit's maximum, its margin and the burner's switching difference (HG08 ≥ MI02 + MI03 + HG01) |
+| A mixed circuit's claim: the boiler's water at least its target + the excess (first 5 K behind a motor-driven mixer, 10 K behind a fixed valve; a field of 0 to 20 K, on the target, not on the maximum); the boiler's water the highest water of the groups that call | `core/mixing.py` (`EXCESS_FIRST_K`), `core/water.py` | the owner's answer 3 (2026-12-09), the makers' most common factory value: Siemens RVS46 line 830 and Brötje ISR-Plus 5 K, Buderus Logamatic 4321 "Anhebung Kessel" and RC310 "Mischeranhebung" 5 K, Kromschröder E8 "KURVENABST" 5 K; Viessmann 8 K, Wolf MM 10 K, Weishaupt 2 K, Vaillant 0 K. The highest request: Siemens LMS14 §6.12.5, Kromschröder E8 p. 17, Wolf MM p. 28, Viessmann p. 46 ([literature](literature.md)) |
+| A group's claim held 15 min after its last call, or one of its slowest room's VT cycles where longer; the water's rise at once, its fall once the claim has expired, both through the ramp; a new start at the calling group's own water with no ramp | `core/water.py` (`HOLD_S`, `HOLD_CYCLES`) | the owner's decision of 2026-12-09 ("no swinging water"), changed on 2026-12-24 from 30 min or two cycles after the simulator's trial (`plan-w32-water-by-callers.md`, Q3); the plugin's own, provisional: no maker holds a circuit's request this long — their circuits ask without a break, while a TPI room calls only in the "on" part of each cycle; an off-delay longer than the signal's period (Siemens 2021, Adnan 2013) and a plant's off-delay and slow trim (ASHRAE Guideline 36, Addendum y, §5.21.2 and §5.21.4.1); 30 min spans two 10–15-min cycles (BRE 2017, Honeywell DT90) |
+| The excess checked: a repair where the cap of the boiler's water is under a mixed circuit's highest water + its excess | `control_config.py` (`mixing_margin_short`) | Wolf MM p. 29: the boiler's maximum at least the mixed circuit's maximum, its margin and the burner's switching difference (HG08 ≥ MI02 + MI03 + HG01) |
 | The mixed water too hot: above the circuit's maximum by 2 K for 60 s closes the valve, until the water is back at or below the maximum | `core/mixing.py` (`OVERHEAT_K`, `OVERHEAT_S`) | the plan's, kept after the literature (provisional): between ESBE's cut at the maximum itself (90C) and Danfoss's alarm after 10 min (ECL, A230); a class B sensor reads within about ±0.5 K at 40 °C (IEC 60751), so 2 K is no sensor error; opening again at the maximum, as ESBE |
 | The valve does not close: still above the maximum + 2 K 180 s after the close — a valve run time of 120 s and the 60 s — caps the boiler's water at that circuit's maximum | `core/mixing.py` (`VALVE_RUN_S`, `STUCK_S`) | Wolf MM: the boiler locked out when the floor's limiter opens, as a mixer that no longer closes is the failure a limiter is for; 120 s the makers' default run time (Siemens RVS46 line 834, Buderus RC310, ESBE 90C); provisional |
 | The mixed water's sensor lost — unknown, unavailable, not a number, outside −20 to 110 °C, or past the boiler's flow's age limit — closes the valve at once; a drive that cannot close holds the boiler's water at the maximum | `core/mixing.py`, `mixing_drive.py` | Danfoss ECL (A230) pp. 25, 28, Viessmann codes 40, 44, 48, 4C ("Mischer wird zugefahren"), tekmar 354 close the valve; Buderus MM100 sets a fixed position, relying on its required limiter — the plugin cannot rely on one being there, so it closes |
@@ -2025,12 +2071,11 @@ Starts per hour count the hours with heating.
 - From I6 (`docs/en/development/plans/plan-i6-connection-setup.md`, "Open after I6"): the connection
   table's values (K4); merging the three highest-water-temperature fields — the boiler's, the
   circuit's, control's — which the curve names meanwhile (K4; the circuit's and control's merged in
-  I8, decision F2); pellet and biomass as heat sources; controlling two circuits at once (later,
-  with any circuit layout, the owner's second priority after 0.4 —
-  `docs/en/development/plans/plan-0.3.md`; the stored answers leave room for a second control
-  configuration — circuits behind a fixed valve or run by other automation beside the straight one
-  are controlled since I8.8, and circuits behind a mixing valve the plugin runs, each with its own
-  target, since I28); the room-temperature mode itself (later); a hint that a boiler often reporting
+  I8, decision F2); pellet and biomass as heat sources; controlling several circuits at once (built
+  by W32 for any number of circuits fed straight and one circuit the boiler mixes, over ESPHome and
+  EMS-ESP; circuits behind a fixed valve or run by other automation are controlled since I8.8,
+  and circuits behind a mixing valve the plugin runs, each with its own target, since I28; what
+  W32 refuses stays with the board's item CH2); the room-temperature mode itself (later); a hint that a boiler often reporting
   heating and hot water together may have no hot-water priority.
 - The first published version and the repository's content (decision 16): the version after
   the independent check of 0.2.2 and at K4 — provisionally pre-release 0.2.2b1, then 0.2.2; the
@@ -2175,11 +2220,12 @@ Starts per hour count the hours with heating.
   controller" tick counts on the relay path only with the rest state "on", and is not offered on a
   gateway; N — a fourth relay restart within 24 h is another controller; O — "heating off" ignored
   from the start blocks control and hands back.
-- Provisional control decisions: control for at most one circuit fed straight from the
-  boiler, with circuits behind a fixed valve, run by other automation or behind a mixing valve the
-  plugin runs beside it (the second holding the water at its need while it asks; the third, since
-  I28, at its target plus 5 K while it claims the water, the claim held 30 minutes after its last
-  call — the plugin's own, provisional), and a boiler of the class "flow setpoint" or "on/off" (a relay); the curve's slope has a default (I14.12, the owner's
+- Provisional control decisions: control for any number of circuits fed straight from the
+  boiler (W32), with circuits behind a fixed valve, run by other automation or behind a mixing
+  valve the plugin runs beside it (the second holding the water at its need while it asks; the
+  third, since I28, at its target plus its excess while it claims the water, the claim held 15
+  minutes or one cycle after its last call — the plugin's own, provisional), one circuit the
+  boiler mixes (W32), and a boiler of the class "flow setpoint" or "on/off" (a relay); the curve's slope has a default (I14.12, the owner's
   decision of 2026-11-30, reversing "entered, never defaulted"); control refused while VT's own central boiler is configured (reversed at
   I12.8: VT's central boiler, its commands on the helper, is required); no monitoring period
   holds control (2026-10-08); the first setpoint of a session is the curve's value, not ramped

@@ -8,6 +8,51 @@ are GitHub pre-releases.
 
 ## [Unreleased]
 
+### Changed
+
+- **Whose water the boiler gives**: the boiler gives the water of the group that needs the
+  warmest. A group is a circuit, or the floor rooms that share a circuit with radiators. Each has
+  the main curve, a curve of its own or a fixed temperature, and the highest wins. Before, the
+  water came from one curve.
+- **The hold**: a group keeps its claim for 15 minutes after its last call, or one VT cycle of
+  its slowest room where that is longer. While nobody calls, the water waits at the main curve.
+  After a pause it starts at the calling group's own temperature, with no ramp. Before, a mixing
+  valve's claim was held 30 minutes or two cycles. A room VT gives nothing for does not call, and
+  a repair names it after 10 minutes.
+- **Several circuits fed straight from the boiler**: each has its own highest water, and the
+  lowest of those without a mixer caps the water for the whole house. After the update, a house
+  with two or more such circuits, or one run by other automation, gets the repair "Say which
+  water the heating circuits get". With two or more circuits, control stays off until you answer
+  it for each circuit.
+- **Excess of the boiler's water**: a field, 0 to 20 K, says how much warmer the boiler's water
+  is than the water after a mixer. It starts at 5 K behind a motor-driven mixer and 10 K behind a
+  fixed thermostatic valve. Before, 5 K was fixed, for the plugin's own mixing valve only.
+- **A circuit the boiler mixes**: one second circuit of the boiler can be controlled over
+  ESPHome, and over EMS-ESP through a mixing module (not confirmed on a real module; check that
+  a setpoint of 0 stops your boiler). A missing circuit never stops the first. Other connections
+  refuse it; the OpenTherm Gateway's firmware sends 8 °C in its place.
+- **A boiler with a lowest water of its own**: where the boiler's own report is the read-back
+  (EMS-ESP, a picked entity), a warmer value gets one test: the plugin asks for 2 °C more, then
+  for its own value again. A boiler that follows has a lowest water; set **Lowest water
+  temperature** to it. A 0 is judged after 2 minutes. Before, both counted as another controller
+  at once.
+- **The page and the VTherm Dashboard** say whose water the boiler gives now, each circuit's
+  choice, the circuit the boiler mixes, and each room's water. The heating curve card draws every
+  group's curve.
+
+### Diagnostics
+
+- **Control state**: new attributes `water_basis` (`calling`, `held` or `nobody`), `water_groups`,
+  `water_rooms`, `water_unknown_rooms`, `setpoint_probe` (`raised` or `returning`),
+  `setpoint_probe_value`, `boiler_lowest_water` and `second_circuit`.
+- **Alarm and repairs**: the alarm "Control: circuit mixed by the boiler given back"; the repairs
+  "Say which water the heating circuits get", "Versatile Thermostat gives nothing of some rooms",
+  "The boiler has a lowest water temperature of its own", "The boiler does not take the plugin's
+  water temperature: control stepped aside", "The circuit mixed by the boiler is given back",
+  "The circuit mixed by the boiler cannot be set now" (its reason in the alarm: `out_of_reach`),
+  "The circuit mixed by the boiler is not heated" and "The circuit mixed by the boiler could not
+  be handed back yet".
+
 ## [0.2.8] — 2026-12-23
 
 ### Changed

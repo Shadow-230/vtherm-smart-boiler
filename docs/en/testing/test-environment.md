@@ -688,7 +688,7 @@ state's `mixing_circuits` and brings its situation about in that drive's way. Wi
 it is not run, and says why. Each judges the simulator's entities and the plugin's own attributes:
 Control state's water and reasons, the circuit's target, state and safety, the alarms, the journal
 and the writes to the drive's entity. Control goes on only once no room outside the scenario's
-calls: a room calling at the first step would claim the radiators' water for 30 minutes. It also
+calls: a room calling at the first step would claim the radiators' water for 15 minutes. It also
 waits until VT runs every calling room at full duty through a cycle start — VT's `on_percent` at
 least 0.99 and the room's valve on for 70 s in a row, within 20 minutes (L52, J4 on `qas` bdc1a78):
 VT applies a room's new duty only at its next cycle, and the cycle running keeps its short on-part,
@@ -705,8 +705,8 @@ burner's own the boiler's water falls), at least three.
   reason `mixing_only`, below the radiators' curve, and the last setpoint written is that. The
   mixed water reaches its target.
 - MV3: the claim. From MV2's state the bedroom calls for a few minutes: the water rises to the
-  radiators' curve. Then the bedroom stops calling: for 20 minutes the water stays at the curve,
-  never `mixing_only`. It falls back to the floor's need no earlier than 30 minutes after the
+  radiators' curve. Then the bedroom stops calling: for 10 minutes the water stays at the curve,
+  never `mixing_only`. It falls back to the floor's need no earlier than 15 minutes (the hold) after the
   bedroom's last call.
 - MV4: the mixed water too hot. Outdoors at −15 °C, every room calls, the boiler's water at about
   55 °C. The trip is timed from the start of the last unbroken stretch above 45 + 2 °C before the
