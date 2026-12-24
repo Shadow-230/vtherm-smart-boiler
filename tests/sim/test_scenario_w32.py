@@ -160,6 +160,25 @@ def test_with_nothing_new_set_a_run_equals_the_defaults() -> None:
         assert result.circuits_end_kwh == 0.0
 
 
+def test_a_run_with_nothing_new_set_gives_the_results_of_before() -> None:
+    """Pinned from a run on ``qas`` before W32: its results, value for value."""
+    result = simulate(
+        Scenario(
+            BOILERS["condensing_small"],
+            HOUSES["average"],
+            shared_loop_zones(),
+            daily_cycle([4.0]),
+            dhw=DhwSchedule(),
+            tpi=TpiConfig(),
+        )
+    )
+    assert result.burner_kwh == pytest.approx(87.7910937572624, rel=1e-9)
+    assert result.room_kwh == pytest.approx(80.71666511731907, rel=1e-9)
+    assert result.water_end == pytest.approx(42.19402517802224, rel=1e-9)
+    assert result.emitters_end_kwh == pytest.approx(4.732887713073513, rel=1e-9)
+    assert result.ch_switchings == 142
+
+
 def test_the_new_view_and_command_fields_default_to_nothing() -> None:
     view = SimView(False, 30.0, 25.0, False, 5.0, 35.0, ())
     assert dict(view.mixed) == {}
@@ -464,6 +483,23 @@ def test_the_wait_after_a_falling_setpoint_is_that_of_the_setpoint_now() -> None
     gaps = off_gaps(outs)
     assert gaps
     assert 780.0 <= gaps[0] <= 780.0 + 2 * DT
+
+
+def test_heating_called_off_after_a_stop_by_itself_cuts_the_wait_to_the_anti_cycle_time() -> None:
+    """Stopped by itself at 40 °C (the table's 780 s), heating is called off for 60 s and on
+    again: the burner waits at most the anti-cycle time, 180 s, from its stop; its next stop by
+    itself waits by the table again."""
+    p = lockout_plant(40.0, lockout_table=VAILLANT_LOCKOUT)
+    outs = []
+    for i in range(int(1500.0 // DT)):
+        openings = [0.0, 0.0, 0.0] if 4 <= i < 10 else OPEN  # off from 40 s to 100 s
+        outs.append(p.step(i * DT, DT, 10.0, False, openings))
+    assert outs[2].flame
+    assert not outs[4].flame  # stopped by itself before it was called off
+    gaps = off_gaps(outs)
+    assert len(gaps) >= 2
+    assert 180.0 <= gaps[0] <= 180.0 + 2 * DT
+    assert 780.0 <= gaps[1] <= 780.0 + 2 * DT
 
 
 def test_a_rising_setpoint_during_the_wait_shortens_it() -> None:
@@ -1078,40 +1114,60 @@ def assert_a_sane_run(result: SimResult) -> None:
     assert math.isfinite(result.burner_kwh)
 
 
-@pytest.mark.parametrize("position", [-1.0, 100.01, 1e9, math.nan, math.inf, -math.inf])
-def test_a_position_out_of_range_is_refused_or_harmless(position: float) -> None:
-    """The spec fixes 0–100 for the position, not what a value outside it does: either the run is
-    refused, or the valve ends up where a valve can be — nothing wrong in the water."""
-    try:
-        result = simulate(
-            scenario(
-                0.0,
-                0.3,
-                zones=shared_loop_zones(),
-                mixing=MixingSetup((LIVING,), drive=MixingDrive.POSITION),
-                controller=recorder([], lambda _t: SimCommand(mixing_position=position)),
-            )
+def position_run(position: float) -> SimResult:
+    return simulate(
+        scenario(
+            0.0,
+            0.3,
+            zones=shared_loop_zones(),
+            mixing=MixingSetup((LIVING,), drive=MixingDrive.POSITION),
+            controller=recorder([], lambda _t: SimCommand(mixing_position=position)),
         )
-    except ValueError:
-        return
-    assert_a_sane_run(result)
+    )
 
 
-@pytest.mark.parametrize("target", [math.nan, math.inf, -math.inf, 500.0, -50.0])
-def test_a_target_out_of_range_is_refused_or_harmless(target: float) -> None:
-    try:
-        result = simulate(
-            scenario(
-                0.0,
-                0.3,
-                zones=shared_loop_zones(),
-                mixing=MixingSetup((LIVING,)),
-                controller=recorder([], lambda _t: SimCommand(mixing_target=target)),
-            )
+def target_run(target: float) -> SimResult:
+    return simulate(
+        scenario(
+            0.0,
+            0.3,
+            zones=shared_loop_zones(),
+            mixing=MixingSetup((LIVING,)),
+            controller=recorder([], lambda _t: SimCommand(mixing_target=target)),
         )
-    except ValueError:
-        return
-    assert_a_sane_run(result)
+    )
+
+
+@pytest.mark.parametrize("position", [-1.0, -0.01, 100.01, 1e9, math.nan, math.inf, -math.inf])
+def test_a_position_that_is_not_a_number_or_outside_0_to_100_is_refused(position: float) -> None:
+    with refused():
+        position_run(position)
+
+
+@pytest.mark.parametrize("position", [0.0, 100.0])
+def test_a_position_at_the_ends_of_its_range_is_taken(position: float) -> None:
+    assert_a_sane_run(position_run(position))
+
+
+@pytest.mark.parametrize("target", [math.nan, math.inf, -math.inf])
+def test_a_target_that_is_not_finite_is_refused(target: float) -> None:
+    with refused():
+        target_run(target)
+
+
+@pytest.mark.parametrize(
+    ("target", "limit"), [(500.0, 55.0), (56.0, 55.0), (-50.0, 20.0), (19.0, 20.0)]
+)
+def test_a_finite_target_outside_the_controller_s_limits_is_clamped_to_them(
+    target: float, limit: float
+) -> None:
+    """The very run the limit itself gives (the setup's lowest target 20 °C, highest 55 °C)."""
+    clamped, at_limit = target_run(target), target_run(limit)
+    assert_a_sane_run(clamped)
+    for name in ("water", "mixed", "share"):
+        assert [(s.t, s.value) for s in getattr(clamped.circuits["mixing"], name)] == [
+            (s.t, s.value) for s in getattr(at_limit.circuits["mixing"], name)
+        ]
 
 
 # --- the circuits in a run: the series, the pump, the water held ---------------------------------
