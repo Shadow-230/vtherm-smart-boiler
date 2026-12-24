@@ -68,7 +68,7 @@ from .control_config import (
 from .coordinator import ZONE_MAX_AGE_S
 from .core.alarms import AlarmKind
 from .core.building import MIN_FIT_DAYS, MIN_OUTDOOR_SPREAD_K
-from .core.controller import ControlMode
+from .core.controller import ControlMode, water_groups
 from .core.curve import curve_of, default_slope, slope_of
 from .core.curve_view import curve_points
 from .core.cycles import ClassifiedBurn
@@ -93,6 +93,7 @@ from .core.signal_check import FAULT_SIGNALS, SignalStatus
 from .core.signals import Signal
 from .core.signature import Signature, SignatureFit, energy_signature
 from .core.water import WaterChoice
+from .core.water_source import ONE_WATER
 from .core.weekly import weekly_use
 from .core.why import why_to_stored
 from .core.zones import SelectionStatus
@@ -100,7 +101,7 @@ from .entity import feature_active, feature_of, in_system_units
 from .feature_manager import reload_needed
 from .journal import observed
 from .panel import served_version
-from .sensor import burner_metrics
+from .sensor import burner_metrics, water_source_attributes
 from .units import system_unit
 from .vtherm_link import ThermostatRole, thermostat_of_entry
 
@@ -881,8 +882,36 @@ def zone_view(
     kelvin — its setpoint minus its temperature, below 0 above it; none while its temperature is
     not trusted — and its window (``WINDOW_STATES``). ``on_purpose``: one VT's central boiler does
     not count that the user left outside the boiler in the plugin's settings (I14.8); ``children``:
-    a parent's thermostats, by name. ``None`` where not known; read only."""
+    a parent's thermostats, by name. ``None`` where not known; read only. In a house where anyone
+    has water other than the main curve's, a room has two keys more (``room_water_view``)."""
     return thermostat_view(coordinator, thermostat_of_entry(hass, vt_entry_id))
+
+
+def room_water_view(coordinator: SmartBoilerCoordinator, entity_id: str) -> dict[str, Any]:
+    """W32 (R8): what a room's water is and whose water the boiler gives now, both as control has
+    them (``core.controller.water_groups``, ``ControlStatus.water_source``). ``room_waters``: the
+    groups the room is of — two where it is on two circuits —, each with its ID, what its water
+    follows (``core.water.WaterChoice``) and whether that water is a value of its own the boiler
+    is given apart (``own_setpoint``). ``water_source``: Control state's attributes, ``None``
+    where control does not say. No keys at all in a house where everyone shares the main curve,
+    nor for a room marked outside the boiler on purpose, whose call sets no water."""
+    control, waters = coordinator.control, coordinator.waters
+    if control is None or waters.groups == ONE_WATER.groups:
+        return {}
+    if entity_id in coordinator.config.installation.outside_zones:
+        return {}
+    return {
+        "room_waters": [
+            {
+                "group": group.group_id,
+                "choice": group.choice.value,
+                "own_setpoint": group.own_setpoint,
+            }
+            for group in water_groups(coordinator.config.control.loop.control)
+            if waters.has(group.group_id, entity_id)
+        ],
+        "water_source": water_source_attributes(control.status.water_source) or None,
+    }
 
 
 def thermostat_view(coordinator: SmartBoilerCoordinator, entity_id: str | None) -> dict[str, Any]:
@@ -932,6 +961,7 @@ def thermostat_view(coordinator: SmartBoilerCoordinator, entity_id: str | None) 
     view["circuits"] = circuits
     lacks = [circuit["critical"] for circuit in circuits]
     view["critical"] = True if True in lacks else (False if lacks and None not in lacks else None)
+    view |= room_water_view(coordinator, entity_id)
     seen = None if data is None else data.zones.get(entity_id)
     if seen is None:
         return view

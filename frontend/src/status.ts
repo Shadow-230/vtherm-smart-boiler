@@ -514,6 +514,18 @@ export function breakBand(row: BreakRow, f: ReasonFormat): string {
  * boiler link is fine, the others are on while there is a problem. */
 const OTHER_ALARMS = ["connection", "long_burn", "outdoor_sensor_problem"] as const;
 
+/** The alarms whose entity says why it is on in its `status`: what the outdoor sensor's check
+ * found; W32: why the circuit the boiler mixes itself was given back. */
+export const SAYS_STATUS: ReadonlySet<string> = new Set(["outdoor_sensor_problem", "alarm_second_circuit_lost"]);
+
+/** W32: what "circuit's water too hot" found is no code but the names of its circuits: told as
+ * such; `null` for any other alarm. */
+export function circuitsFound(localize: Localize | null, key: string, finding: string): string | null {
+  if (key !== "alarm_circuit_too_hot") return null;
+  const label = entityText(localize, "binary_sensor", key, "state_attributes.circuits.name", "");
+  return label ? `${label}: ${finding}` : finding;
+}
+
 /** I31.10: `not_applicable` — off because it cannot apply here, not because all is well (ISA-18.2's
  * "suppressed by design", a state of its own). */
 export type Severity = "alarm" | "warning" | "unknown" | "not_applicable" | "clear";
@@ -523,7 +535,7 @@ export interface AlarmInfo {
   entityId: string;
   severity: Severity;
   /** Why it cannot be judged (`held`, `unknown_input`), the long burn's or the outdoor check's
-   * reason; `null` where there is none. */
+   * reason, why the circuit the boiler mixes was given back; `null` where there is none. */
   reason: string | null;
   /** The limit an alarm compares with, in the alarm's own unit. */
   limit: number | null;
@@ -583,7 +595,7 @@ export function alarmList(
     const reason =
       typeof attributes.reason === "string"
         ? attributes.reason
-        : key === "outdoor_sensor_problem" && typeof attributes.status === "string"
+        : SAYS_STATUS.has(key) && typeof attributes.status === "string"
           ? attributes.status
           : null;
     const circuits = Array.isArray(attributes.circuits)

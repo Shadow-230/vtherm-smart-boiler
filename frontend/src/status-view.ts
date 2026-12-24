@@ -13,6 +13,7 @@ import { circuitName } from "./circuit-name";
 import { localize } from "./localize";
 import { mixingSignals, type MixingSignal } from "./mixing";
 import {
+  SAYS_STATUS,
   alarmList,
   breakBand,
   breaksOther,
@@ -334,7 +335,7 @@ export class SmartBoilerStatus extends LitElement {
   private alarmReason(alarm: AlarmInfo): string {
     if (!alarm.reason) return "";
     const path =
-      alarm.key === "outdoor_sensor_problem"
+      SAYS_STATUS.has(alarm.key)
         ? `state_attributes.status.state.${alarm.reason}`
         : `state_attributes.reason.state.${alarm.reason}`;
     return entityText(this.texts, "binary_sensor", alarm.key, path, "");

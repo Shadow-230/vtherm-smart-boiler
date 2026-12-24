@@ -12,6 +12,7 @@
 // circuits — 1000 wide (x 0–1000) with a tank and four or five circuits, narrower with fewer, so
 // the parts stay close together and the drawing grows with the circuits (U4, the owner,
 // 2026-12-07: one boiler and one radiator drawn far apart, the middle empty).
+import { circuitWaterNow, waterNowWords } from "./circuit-groups";
 import { circuitName } from "./circuit-name";
 import { formatNumber, formatTemperature, numberOf } from "./format";
 import { entityCelsius } from "./units";
@@ -20,6 +21,7 @@ import type { LiveInputs } from "./live";
 import { isMixing, mixingDetail, mixingFor, mixingNow, mixingSettings, ownWater, waterReading } from "./mixing";
 import { secondCircuitNow, secondDetail } from "./second-circuit";
 import type { CircuitInfo, Installation } from "./types";
+import { waterSource } from "./water-source";
 
 export type HotWater = "tank" | "instant" | "none";
 /** I28: `plugin_valve`, a mixing valve the plugin runs. */
@@ -144,6 +146,18 @@ export interface CircuitDraw {
   /** I30: a circuit's own supply (where the plugin does not run its valve) and return, in words,
    * for the narrow card's list; absent for a circuit fed straight from the boiler. */
   water?: string;
+  /** W32 (R8): the boiler's water is set for this circuit now ("calling"), or held for it after
+   * the last call ("held"), or for its floor rooms alone, in words; absent otherwise, and for a
+   * past moment (`circuit-groups.ts`). */
+  waterNow?: WaterNow;
+}
+
+/** W32: whether the boiler's water is set or held for a circuit now, in words, and in a few for
+ * under the drawing. */
+export interface WaterNow {
+  basis: "calling" | "held";
+  text: string;
+  brief: string;
 }
 
 /** I28.5: a mixing valve the plugin runs, in words: how the circuit is fed with its target, the
@@ -202,6 +216,9 @@ export interface Label {
   detail?: string;
   /** F38: the whole of `detail` for the tooltip, where the block says it in shorter words. */
   full?: string;
+  /** W32: the boiler's water is set or held for this circuit now: a line of its own under
+   * `detail`, its whole words in the tooltip. */
+  waterNow?: WaterNow;
 }
 
 export interface Schematic {
@@ -730,6 +747,8 @@ export function schematicView(inputs: LiveInputs): Schematic {
   // colour.
   const drives = mixingNow(states[installation.entities.control_state ?? ""]);
   const second = secondCircuitNow(states[installation.entities.control_state ?? ""]); // W32
+  // W32 (R8): whose water the boiler gives now; not known for a past moment.
+  const source = inputs.past === true ? null : waterSource(states[installation.entities.control_state ?? ""]);
   const mixing = new Map<string, MixingView>();
   const warn = new Set<string>();
   for (const circuit of installation.circuits) {
@@ -748,9 +767,11 @@ export function schematicView(inputs: LiveInputs): Schematic {
     const named = { ...c, name: circuitName(c.name, t) };
     const view = mixing.get(c.id);
     const said = second && second.circuit === c.id && c.kind === "boiler_mixed" ? secondDetail(second, language, t) : null;
-    const withMixing: CircuitDraw = view ? { ...named, mixing: view } : said ? { ...named, second: said } : named;
     // I30: its own supply and return in words, for the narrow card's list.
     const info = installation.circuits.find((circuit) => circuit.id === c.id);
+    const now = info ? circuitWaterNow(info, source) : null;
+    const marked = now ? { ...named, waterNow: { basis: now.basis, ...waterNowWords(now, t) } } : named;
+    const withMixing: CircuitDraw = view ? { ...marked, mixing: view } : said ? { ...marked, second: said } : marked;
     const water =
       info && ownWater(info)
         ? [
@@ -826,6 +847,7 @@ export function schematicView(inputs: LiveInputs): Schematic {
       kind: "text", x: c.cx, y: NAMES_Y, text: c.name, detail: fed, room: share - NAMES_GAP, minor: true,
       ...(crowded ? { small: true } : {}),
       ...(c.mixing?.live && !crowded ? { full: [c.mixing.fed, ...c.mixing.parts].join(" · ") } : {}),
+      ...(c.waterNow ? { waterNow: c.waterNow } : {}),
     });
     if (c.mixing?.live && !crowded) {
       // I28.5: the mixed water at its valve, right of it, between the supply pipe and the

@@ -995,7 +995,7 @@ class ControlStateSensor(ControlEntity, SensorEntity):
             # W32 (R6.3): the circuit the boiler mixes itself.
             **_second_circuit(status, self.system),
             # W32 (R8): whose water the boiler gives now.
-            **_water_source(status.water_source),
+            **water_source_attributes(status.water_source),
             # W32 (Q2): a probe of the setpoint running, and the boiler's own lowest water.
             **_boiler_setpoint(status),
         }
@@ -1070,7 +1070,7 @@ def _second_circuit(status: Any, system: str) -> dict[str, Any]:
     return {"second_circuit": in_system_units(shown, _SECOND_UNITS, system)}
 
 
-def _water_source(source: WaterSource | None) -> dict[str, Any]:
+def water_source_attributes(source: WaterSource | None) -> dict[str, Any]:
     """W32 (R8): whose water the boiler gives now — why (calling, held after the last call, nobody),
     the circuits' IDs, "<circuit>:floor" for the floor rooms of a straight one with water of their
     own, or "main" for the main curve, their rooms, and the rooms of which VT gives nothing; nothing

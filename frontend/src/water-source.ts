@@ -47,8 +47,9 @@ function idList(value: unknown): string[] | null {
 
 /** Whose water the boiler gives, from Control state; `null` where it does not say — no mixing
  * valve, control not setting the water, an older plugin, a past moment (the recorder does not keep
- * it) —, and where a value is of a wrong type or contradicts the others. */
-export function waterSource(controlState: HassEntity | undefined): WaterSource | null {
+ * it) —, and where a value is of a wrong type or contradicts the others. The `zone` command's
+ * `water_source` holds the same attributes, read here too. */
+export function waterSource(controlState: Pick<HassEntity, "attributes"> | undefined): WaterSource | null {
   const a = controlState?.attributes;
   const basis = WATER_BASES.find((code) => code === a?.water_basis);
   const groups = idList(a?.water_groups);
