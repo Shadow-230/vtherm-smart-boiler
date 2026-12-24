@@ -11,6 +11,7 @@ Status: aktualny.
 
 | Kod | Co | Stan | Czeka na | Plan |
 |---|---|---|---|---|
+| W32 | Woda dopasowana do odbiorników, które wołają, w każdym układzie | Zbudowane na własnej gałęzi, niescalone: reguły, wybór wody, kilka obiegów zasilanych prosto z kotła, zapas, obieg mieszany przez kocioł, próba oraz to, co pokazują strona i panel (kroki planu od 1 do 10; symulator i próba trzymania wody zrobione) | Słowo właściciela o pull requeście, J4 na testowym Home Assistancie (krok 11), potem wydanie | [`plan-w32-water-by-callers.md`](../../en/development/plans/plan-w32-water-by-callers.md) |
 | W51 | Testy, które nie używają ani Home Assistanta, ani wtyczki, idą w pełnym zestawie raz, a nie raz na każdej wersji Home Assistanta | Zaplanowane i zatwierdzone, potem wstrzymane (właściciel, 2026-12-22): po W52 zysk to około pół minuty do minuty, więc decyzja zapadnie ponownie na zmierzonych przebiegach W52 | Pomiar W52 po dziesięciu zielonych przebiegach, potem słowo właściciela | [`plan-w51-tests-without-home-assistant.md`](../../en/development/plans/plan-w51-tests-without-home-assistant.md) |
 
 ## Do zrobienia
@@ -38,7 +39,6 @@ liczą; nic w nich nie zmienia tego, co trafia do kotła.
 | 0.4 | — | Przed 0.4, obok 0.3: symulator uczy się kryterium mocy VT, bypassu i podłogówki na długim cyklu | w `plan-0.3.md` |
 | 0.4 | — | „Ignoruj” w zgłoszeniu o limicie mocy trzymane przez kolejne palenia, nie tylko w jednym (z `plan-i24-repair-issues.md`); propozycja | w `plan-0.3.md` |
 | Później | CH2 | Drugi obieg przez kocioł: OpenTherm CH2, EMS-ESP HC2–HC4, dwa obiegi zasilane prosto z kotła | w `plan-0.3.md` |
-| Później | W32 | Woda dopasowana do odbiorników, które wołają, w każdym układzie | [`plan-w32-water-by-callers.md`](../../en/development/plans/plan-w32-water-by-callers.md) |
 | Później | W14 | Reszta obiegu za zaworem mieszającym: siłownik trójpunktowy na dwóch przełącznikach, pompa obiegu (główna część weszła jako I28) | w `plan-0.3.md` |
 | Później | W9 | Zawory otwarte w czasie wybiegu pompy kotła; z wyboru; po 0.4 | w `plan-0.3.md` |
 | Później | W11 | Co zastąpi korektę komfortu, jeśli cokolwiek; po jej analizie | w `plan-0.3.md` |

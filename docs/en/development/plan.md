@@ -11,6 +11,7 @@ Status: current.
 
 | Code | What | State | Waits for | Plan |
 |---|---|---|---|---|
+| W32 | The water follows the emitters that call, in any layout | Built on its own branch, not merged: the rules, the choice of water, several circuits fed straight, the excess, the circuit the boiler mixes, the probe and what the page and the dashboard show (plan steps 1 to 10; the simulator and the trial of the hold done) | The owner's word for the pull request, J4 on the test Home Assistant (step 11), then the release | [`plan-w32-water-by-callers.md`](plans/plan-w32-water-by-callers.md) |
 | W51 | The tests that use neither Home Assistant nor the plugin run once in the full set, not once on each Home Assistant version | Planned and approved, then held (the owner, 2026-12-22): after W52 its gain is about half a minute to a minute, so it is decided again on W52's measured runs | W52's measure after ten green runs, then the owner's word | [`plan-w51-tests-without-home-assistant.md`](plans/plan-w51-tests-without-home-assistant.md) |
 
 ## To do
@@ -38,7 +39,6 @@ changes what is written to a boiler.
 | 0.4 | — | Before 0.4, beside 0.3: the simulator learns VT's power criterion, a bypass and a floor zone on a long cycle | in `plan-0.3.md` |
 | 0.4 | — | The power-limit issue's "Ignore" held across burns, not within one burn only (from `plan-i24-repair-issues.md`); proposed | in `plan-0.3.md` |
 | Later | CH2 | A second circuit through the boiler: OpenTherm CH2, EMS-ESP HC2–HC4, two circuits fed straight from the boiler | in `plan-0.3.md` |
-| Later | W32 | The water follows the emitters that call, in any layout | [`plan-w32-water-by-callers.md`](plans/plan-w32-water-by-callers.md) |
 | Later | W14 | The rest of a circuit behind a mixing valve: a three-point actuator on two switches, the circuit's pump (its main part went out as I28) | in `plan-0.3.md` |
 | Later | W9 | Valves kept open through the boiler pump's overrun; opt-in; after 0.4 | in `plan-0.3.md` |
 | Later | W11 | What replaces the comfort correction, if anything; after its analysis | in `plan-0.3.md` |
