@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import math
+from dataclasses import replace
 
 import pytest
 
@@ -1010,6 +1011,11 @@ def test_the_circuit_flow_comes_from_its_own_sensor_else_the_boiler_for_an_unmix
     assert circuit_flow(fixed, 46.0, 41.0) == (41.0, None)
     assert circuit_flow(mixed, 46.0, None) == (None, "circuit_not_measured")
     assert circuit_flow(unmixed, None, None) == (None, "no_flow_reading")
+    # W32: other automation without a mixer gets the boiler's flow as it is, with one it does not
+    bare = Circuit("fan", CircuitControl.SEPARATE, max_flow=40.0, has_mixer=False)
+    assert circuit_flow(bare, 46.0, None) == (46.0, None)
+    assert circuit_flow(replace(bare, has_mixer=True), 46.0, None) == (None, "circuit_not_measured")
+    assert circuit_flow(replace(bare, has_mixer=None), 46.0, None) == (None, "circuit_not_measured")
 
 
 def test_a_straight_circuit_skips_the_time_hot_water_takes_the_boiler_s_heat() -> None:

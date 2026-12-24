@@ -1182,16 +1182,29 @@ def test_critical_zone_states_are_translated(language: str) -> None:
     assert set(PLACEHOLDER.findall(critical["name"])) == {"circuit"}
 
 
+# W32: the blockers of ``control_config.circuit_blockers`` that name the circuits they concern,
+# except ``one_direct_circuit_only`` (a circuit the boiler mixes: its text names none).
+BLOCKS_NAMING_CIRCUITS = {
+    "blocked_circuits_water_not_answered",
+    "blocked_circuit_water_incomplete",
+    "blocked_underfloor_without_max_flow",
+    "blocked_underfloor_not_answered",
+}
+
+
 def test_blocked_switch_messages_count_the_others() -> None:
     """P-74: no raw code in a message — the switch's refusal counts the other blockers, and
-    the options' error gives its reason in words."""
+    the options' error gives its reason in words. W32 (steps 7 to 9): the four reasons that
+    concern circuits name them (``circuits``, ``EntryConfig.blocker_circuits``) beside the count;
+    every other one still has the count alone."""
     for language in ALL_LANGUAGES:
         exceptions = _texts(language)["exceptions"]
         for key, text in exceptions.items():
             if key.startswith("blocked_"):
                 # I14.13: a degree it names is a placeholder in Home Assistant's unit.
                 found = set(PLACEHOLDER.findall(text["message"])) - set(TEXT_VALUES)
-                assert found == {"count"}, (language, key)
+                names = {"count", "circuits"} if key in BLOCKS_NAMING_CIRCUITS else {"count"}
+                assert found == names, (language, key)
         assert set(PLACEHOLDER.findall(exceptions["invalid_options"]["message"])) == {
             "reason",
             "subject",

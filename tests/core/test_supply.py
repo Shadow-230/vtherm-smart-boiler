@@ -93,3 +93,31 @@ def test_a_straight_circuit_falls_back_to_the_boiler_flow() -> None:
     assert circuit_supply(
         SHARED, None, False, flow_mapped=False, own_mapped=True, own_stale=True
     ) == Supply(None, SupplyReason.FLOW_STALE)
+
+
+# --- W32, steps 7 to 9: other automation without a mixer gets the boiler's water as it is ------
+
+
+def test_other_automation_without_a_mixer_gets_the_boiler_flow_and_gives_back_its_return() -> None:
+    bare = Circuit("fan", CircuitControl.SEPARATE, has_mixer=False)
+    assert bare.unmixed is True
+    assert circuit_supply(bare, 45.0, True) == Supply(45.0)
+    assert circuit_return(bare, 38.0) == 38.0
+
+
+@pytest.mark.parametrize("mixer", [True, None])
+def test_other_automation_with_a_mixer_or_not_asked_is_not_measured_as_before(
+    mixer: bool | None,
+) -> None:
+    fan = Circuit("fan", CircuitControl.SEPARATE, has_mixer=mixer)
+    assert fan.unmixed is False
+    assert circuit_supply(fan, 45.0, True) == Supply(None, SupplyReason.CIRCUIT_NOT_MEASURED)
+    assert circuit_return(fan, 38.0) is None
+
+
+def test_the_answer_about_a_mixer_changes_no_other_kind() -> None:
+    for control in (CircuitControl.MIXING_VALVE, CircuitControl.THROUGH_BOILER):
+        circuit = Circuit("c", control, has_mixer=False)
+        assert circuit.unmixed is False
+        assert circuit_return(circuit, 38.0) is None
+    assert Circuit("c", CircuitControl.UNMIXED_SHARED, has_mixer=True).unmixed is True

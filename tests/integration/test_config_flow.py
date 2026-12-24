@@ -4356,14 +4356,22 @@ async def test_confirming_names_the_new_blocker_and_asks_nothing_without_control
     result = await options_step(hass, result, no_zones)
     assert result["step_id"] == "confirm_blocking"
     assert result["description_placeholders"]["more"] == "0"
-    assert result["description_placeholders"]["first"].startswith("Underfloor heating fed")
+    first = result["description_placeholders"]["first"]
+    # W32: the text says "that gets the boiler's water unmixed" and names the circuits; the form
+    # shows the text with none of its placeholders left open.
+    assert first.startswith("Underfloor heating that gets the boiler's water unmixed")
+    assert "{" not in first
     hass.config_entries.options.async_abort(result["flow_id"])  # the window closed: nothing kept
     menu = await hass.config_entries.options.async_init(entry.entry_id)
     result = await options_step(hass, menu, {"next_step_id": "circuit_1"})
     # I8 (F6): a circuit the boiler mixes (CH2) is not controlled yet.
     result = await options_step(hass, result, {"control": "through_boiler"})
     assert result["step_id"] == "confirm_blocking"
-    assert result["description_placeholders"]["first"].startswith("Control handles at most one")
+    # W32: two straight circuits are no longer refused by it: the reason is the circuit the
+    # boiler mixes alone.
+    assert result["description_placeholders"]["first"].startswith(
+        "Control does not handle a circuit the boiler mixes itself"
+    )
     options = {k: v for k, v in controlled_options(entities).items() if k != "control"}
     hass.config_entries.async_update_entry(entry, options=options)
     menu = await hass.config_entries.options.async_init(entry.entry_id)
@@ -4381,20 +4389,26 @@ async def test_the_confirmation_text_is_the_blockers_own(hass: HomeAssistant) ->
     flow = SmartBoilerOptionsFlow()
     flow.hass = hass
     text = await flow._async_blocker_text("underfloor_without_max_flow")
-    assert text == (
-        "Underfloor heating fed straight from the boiler needs its highest water temperature: "
-        "enter it in the circuit's settings."
+    # W32: the text names the circuits it concerns; the form has no circuit of its own to name,
+    # so no placeholder is left open in what it shows.
+    assert text.startswith(
+        "Underfloor heating that gets the boiler's water unmixed needs its highest water "
+        "temperature"
     )
+    assert text.endswith("enter it in the circuit's settings.")
+    assert "{" not in text
     assert await flow._async_blocker_text("not_a_blocker") == "not_a_blocker"
     assert await flow._async_blocker_text("no_zones") == "no_zones"  # gone with I12.11
     hass.config.language = "pl"
     text = await flow._async_blocker_text("underfloor_without_max_flow")
-    assert text == PL_UNDERFLOOR
+    assert text.startswith(PL_UNDERFLOOR_START)
+    assert text.endswith("wpisz ją w ustawieniach obiegu.")
+    assert "{" not in text
 
 
-PL_UNDERFLOOR = (
-    "Podłogówka zasilana wprost z kotła potrzebuje swojej najwyższej temperatury wody: wpisz ją "
-    "w ustawieniach obiegu."
+PL_UNDERFLOOR_START = (
+    "Podłogówka, która dostaje wodę z kotła bez mieszania, potrzebuje swojej najwyższej "
+    "temperatury wody"
 )
 RELOAD_SENTENCE = {
     "en": (
