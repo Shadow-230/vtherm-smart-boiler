@@ -285,13 +285,6 @@ class SecondDrive:
         return self.holding or bool(self._left)
 
     @property
-    def unsettled_circuit(self) -> str | None:
-        """The circuit ``unsettled`` speaks of: one given up first."""
-        for left in sorted(self._left, key=lambda left: not left.gave_up):
-            return left.options.circuit_id
-        return self.circuit_id if self.holding else None
-
-    @property
     def fault(self) -> SecondFault | None:
         return self._state.fault
 
