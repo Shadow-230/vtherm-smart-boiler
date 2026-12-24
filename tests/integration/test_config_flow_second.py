@@ -28,6 +28,7 @@ from .test_config_flow_water import (
     field,
     open_circuit,
     peek,
+    saved,
     shown,
     walk,
 )
@@ -521,6 +522,75 @@ async def test_over_esphome_the_setpoint_may_read_itself_back(
     for read_back in (WATER2, SHOWN):
         _entry, result = await answered(hass, entities, ESPHOME, second_read_back=read_back)
         assert "second_read_back" not in (result.get("errors") or {})
+
+
+READS = pytest.mark.parametrize("key", ["flow_entity", "return_entity"])
+
+
+def _sensor(hass: HomeAssistant, name: str) -> str:
+    hass.states.async_set(
+        entity := f"sensor.{name}",
+        "30",
+        {"unit_of_measurement": "°C", "device_class": "temperature"},
+    )
+    return entity
+
+
+@READS
+@pytest.mark.parametrize("whose", [1, 2, 3])
+async def test_a_circuit_s_own_sensor_is_refused_as_the_second_s_read_back(
+    hass: HomeAssistant, entities: dict[str, str], key: str, whose: int
+) -> None:
+    """Circuit 2 saved last: circuit 1's sensors, its own and a third circuit's are measured water,
+    never the setpoint its device holds."""
+    options = house(entities, ESPHOME)
+    options["circuits"].append({"id": "c3", "control": "separate", "zones": []})
+    options["circuits"][whose - 1][key] = SHOWN
+    entry_id = await entry_with(hass, options)
+    form = await open_circuit(hass, entry_id, 2)
+    answers = ANSWERS[ESPHOME] | rooms_of(entities) | {"second_read_back": SHOWN}
+    if whose == 2:
+        answers[key] = SHOWN
+    result = await walk(hass, form, answers)
+    assert result["type"] is FlowResultType.FORM
+    assert result["errors"] == {"second_read_back": "second_entity_twice"}
+    assert "second_read_back" not in circuit_of(hass, entry_id, 2)
+
+
+@READS
+async def test_a_circuit_saved_later_with_the_second_s_read_back_is_refused(
+    hass: HomeAssistant, entities: dict[str, str], key: str
+) -> None:
+    """The other order: circuit 2 stands, and circuit 1 names its read-back."""
+    options = house(entities, ESPHOME, **ANSWERS[ESPHOME], second_read_back=SHOWN)
+    entry_id = await entry_with(hass, options)
+    form = await open_circuit(hass, entry_id, 1)
+    result = await walk(hass, form, circuit_of(hass, entry_id, 1) | {key: SHOWN})
+    assert result["type"] is FlowResultType.FORM
+    error = "second_entity_twice" if key == "flow_entity" else "circuit_return_twice"
+    assert result["errors"] == {key: error}
+    assert key not in circuit_of(hass, entry_id, 1)
+
+
+@READS
+@pytest.mark.parametrize("why", ["own", "ems_esp", "other_kind", "not_settable"])
+async def test_a_sensor_no_second_circuit_is_read_through_may_be_circuit_1_s(
+    hass: HomeAssistant, entities: dict[str, str], key: str, why: str
+) -> None:
+    """Refused only where the plugin reads circuit 2 back there: not a sensor of circuit 1's own,
+    nor a read-back left in the options of another connection or another kind of circuit."""
+    connection = {"ems_esp": EMS_ESP, "not_settable": "opentherm_gw"}.get(why, ESPHOME)
+    stored = ANSWERS[ESPHOME if why != "ems_esp" else EMS_ESP] | {"second_read_back": SHOWN}
+    if why == "other_kind":
+        stored |= {"control": "separate"}
+    options = house(entities, connection, **stored)
+    entry_id = await entry_with(hass, options)
+    picked = _sensor(hass, "upstairs") if why == "own" else SHOWN
+    form = await open_circuit(hass, entry_id, 1)
+    result = await walk(hass, form, circuit_of(hass, entry_id, 1) | {key: picked})
+    assert not result.get("errors")
+    await saved(hass, result)
+    assert circuit_of(hass, entry_id, 1)[key] == picked
 
 
 @BOTH

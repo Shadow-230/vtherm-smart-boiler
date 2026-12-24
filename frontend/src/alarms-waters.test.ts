@@ -41,7 +41,7 @@ type Language = "en" | "pl";
 
 const HOT = "alarm_circuit_too_hot";
 const LOST = "alarm_second_circuit_lost";
-const FAULTS = ["not_shown", "another_controller", "switch_not_taken", "not_active", "not_present", "no_value", "internal_error"];
+const FAULTS = ["not_shown", "another_controller", "switch_not_taken", "not_active", "not_present", "no_value", "internal_error", "out_of_reach"];
 const NEVER = /undefined|NaN|\[object|\bnull\b|state_attributes|binary_sensor\.|journal\.|why\.|\{\w+\}/;
 
 // ------------------------------------------------------------------------------- the pure reading

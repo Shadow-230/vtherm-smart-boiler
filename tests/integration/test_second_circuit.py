@@ -887,25 +887,38 @@ async def test_an_entity_removed_from_home_assistant_is_told(rig: Rig, entity: s
 
 
 @pytest.mark.parametrize("says", ["off", "unknown", "unavailable", "2", None])
-async def test_not_said_that_there_is_a_second_circuit_blocks_control_before_it_starts(
+async def test_not_said_that_there_is_a_second_circuit_costs_circuit_1_nothing(
     rig: Rig, says: str | None
 ) -> None:
+    """It never blocks control: circuit 1 goes on, circuit 2 gets nothing but its "off", is told
+    after a while — a "no" as such, a missing word as one out of reach —, and is taken by itself
+    once the boiler says that it has it."""
     assert rig.hass.state is CoreState.running
-    device = await house(rig, ESPHOME, control=False, device={"present": says})
-    with pytest.raises(HomeAssistantError) as refused:
-        await rig.switch(True)
-    assert refused.value.translation_key == "blocked_second_circuit_not_present"
-    assert refused.value.translation_placeholders is not None
-    assert FLOOR_NAME in refused.value.translation_placeholders["circuits"]
-    await rig.advance(300)
-    assert writes(rig) == []
-    blockers = rig.state("binary_sensor", "control").attributes["blockers"]
-    assert "second_circuit_not_present" in blockers
+    device = await house(rig, ESPHOME, device={"present": says})
+    await rig.advance(100)
+    assert lost(rig) == "off"  # its interface may still be connecting
+    await rig.advance(1800)
+    assert controlling(rig)
+    assert not rig.state("binary_sensor", "control").attributes["blockers"]
+    assert to(rig, FLOW)[-1] == EXPECTED
+    assert set(to(rig, CH)) == {True}
+    assert set(second_writes(rig)) <= {(SWITCH2, False)}
+    assert lost(rig) == "on"
+    reason = "not_present" if says == "off" else "out_of_reach"
+    assert second_state(rig)["fault"] == reason
+    notice = issue(rig, "second_circuit_lost")
+    assert notice is not None
+    assert notice.translation_key == "second_circuit_out_of_reach"  # nothing was given back
+    assert notice.translation_placeholders is not None
+    assert notice.translation_placeholders["circuit"] == FLOOR_NAME
+    assert notice.translation_placeholders["reason"] not in ("", reason)
     device.present = "on"
     device.report()
-    await rig.switch(True)
-    await rig.advance(20)
-    assert (SWITCH2, True) in writes(rig)
+    await rig.advance(60)
+    assert (device.value, device.on) == (FLOOR_WATER, True)
+    assert second_state(rig)["phase"] == "heating"
+    assert lost(rig) == "off"
+    assert issue(rig, "second_circuit_lost") is None
 
 
 async def test_the_boiler_saying_no_later_gives_circuit_2_back_alone(rig: Rig) -> None:
