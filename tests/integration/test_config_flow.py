@@ -527,9 +527,11 @@ async def test_the_firmwares_labels_are_one_table(hass: HomeAssistant) -> None:
         assert heard[f"OTGW/value/otgw-1/{label}"] == {signal}
         assert suggested[signal.value] == label
     assert suggested[DHW_SETPOINT_CONTROL] == OTGW_TOPICS[Signal.DHW_SETPOINT]
-    # No label spelled anywhere else in the plugin (the flame's is its signal's name as well).
+    # No label spelled anywhere else in the plugin (the flame's is its signal's name as well). The
+    # one word left out: "fault" is also the plugin's own name for a value of Control state and of
+    # its stores — why the circuit the boiler mixes was given back (W32) —, no firmware's label.
     package = Path(control_config.__file__).parent
-    labels = set(OTGW_TOPICS.values()) - {signal.value for signal in Signal}
+    labels = set(OTGW_TOPICS.values()) - {signal.value for signal in Signal} - {"fault"}
     found = [
         (path.relative_to(package).as_posix(), node.value)
         for path in sorted(package.rglob("*.py"))

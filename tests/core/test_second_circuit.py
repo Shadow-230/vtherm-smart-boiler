@@ -1,6 +1,7 @@
 """W32, step 10 (R6.3): the circuit the boiler mixes itself — ``core.second_circuit`` followed step
 by step against a device that takes, delays, refuses or loses what it is given. Written from the
-plan (R6.3, "After the approval", "Layout 6") and the interface sheet, not from the code.
+plan (R6.3, "After the approval", "Layout 6"), the interface sheet and its nine later points
+("Fix 10"), not from the code.
 
 Two devices: over ESPHome the setpoint goes out and then the boiler's own enable; on EMS-ESP the
 module's pump goes on only once the module has reported the plugin's water, in whole degrees. Each
@@ -24,18 +25,24 @@ from custom_components.vtherm_smart_boiler.core.guards import (
 from custom_components.vtherm_smart_boiler.core.installation import SecondDevice
 from custom_components.vtherm_smart_boiler.core.limits import Grid
 from custom_components.vtherm_smart_boiler.core.second_circuit import (
+    GIVE_BACK_WRITES,
+    BackOutcome,
     SecondConfig,
     SecondFault,
     SecondInputs,
     SecondPhase,
     SecondState,
     SecondStep,
+    back_write_failed,
     follow_second,
+    hand_back_module,
     hand_back_writes,
     lowest_taken,
+    module_set,
     released_second,
     restored_second,
     second_write_failed,
+    unfinished,
 )
 
 STEP = 10.0
@@ -68,6 +75,7 @@ EMS_ESP = SecondConfig(
 )
 IPM = replace(EMS_ESP, pump_with_setpoint=False)  # its pump command carries no setpoint
 BOTH = pytest.mark.parametrize("config", [ESPHOME, EMS_ESP], ids=["esphome", "ems_esp"])
+MODULES = pytest.mark.parametrize("config", [EMS_ESP, IPM], ids=["yes", "no"])  # the two answers
 
 
 @dataclass
@@ -114,6 +122,11 @@ class House:
     def step(self, **kw) -> SecondStep:
         self.state, step = follow_second(self.state, self.inputs(**kw), self.config)
         self.steps.append((self.now, step))
+        self._takes(step)
+        self.now += STEP
+        return step
+
+    def _takes(self, step: SecondStep) -> None:
         if step.setpoint is not None:
             self.log.append((self.now, "water", step.setpoint))
             self.given.append((self.now + self.delay, step.setpoint))
@@ -121,8 +134,17 @@ class House:
             self.log.append((self.now, "switch", step.switch))
             if self.switch_on is not None:
                 self.switch_on = step.switch
-        self.now += STEP
-        return step
+
+    def back(self, seconds: float = 0.0, **kw) -> BackOutcome:
+        """EMS-ESP: a step of the hand-back with the whole boiler, then more of them for
+        ``seconds``, or until it is no longer owed."""
+        end = self.now + seconds
+        while True:
+            self.state, step, outcome = hand_back_module(self.state, self.inputs(**kw), self.config)
+            self._takes(step)
+            self.now += STEP
+            if outcome is not BackOutcome.OWED or self.now > end:
+                return outcome
 
     def run(self, seconds: float, **kw) -> SecondStep:
         end = self.now + seconds
@@ -149,6 +171,14 @@ class House:
 
     def lost_at(self) -> float | None:
         return next((at for at, step in self.steps if step.fault is not None), None)
+
+    def on_at(self) -> float | None:
+        """When its switch was first told "on"."""
+        return next((at for at, kind, value in self.log if kind == "switch" and value), None)
+
+    def writes_from(self, start: float | None) -> list[tuple[str, float | bool]]:
+        assert start is not None
+        return [(kind, value) for at, kind, value in self.log if at >= start]
 
 
 # --- switching on -------------------------------------------------------------------------------
@@ -366,8 +396,10 @@ def test_water_never_shown_is_written_once_more_then_the_circuit_alone_is_given_
     house.run(4 * STEP)
     assert house.lost_at() is not None
     assert house.last.fault is SecondFault.NOT_SHOWN
-    if config.device is SecondDevice.EMS_ESP:
-        assert True not in house.switches()  # never before the module had the water
+    if config.device is SecondDevice.EMS_ESP:  # never for the heat: with the give-back alone
+        assert set(house.switches()) == {True}
+        assert ("switch", True) in house.writes_from(house.lost_at())
+        assert house.on_at() == house.lost_at()  # it reports 20 °C, a water the circuit may have
 
 
 def test_over_esphome_the_water_is_written_exactly_once_more_before_the_give_back() -> None:
@@ -486,19 +518,28 @@ def test_a_pump_tried_that_brings_nothing_gives_the_circuit_back_and_stays_on() 
 
 
 def test_where_the_pump_s_command_carries_the_water_it_is_never_tried() -> None:
+    """It goes on for the give-back alone, where the 0 stands two minutes after the lowest water;
+    that one then goes out once more, as the pump's command may have carried the 0."""
     house = House(EMS_ESP)
     house.shows = zero_while_off(house)
     house.run(HOUR)
-    assert house.switches() == []
     assert house.last.fault is SecondFault.NOT_SHOWN
+    lost_at = house.lost_at()
+    assert lost_at is not None
+    assert house.on_at() == lost_at + CONFIRM_TIMEOUT_S
+    after = house.writes_from(lost_at)
+    assert after == [("water", LOWEST), ("switch", True), ("water", LOWEST)]
+    assert house.last.phase is SecondPhase.GIVEN_BACK
 
 
 def test_a_module_that_shows_its_old_water_has_no_pump_tried() -> None:
-    """The one try is for a 0 alone."""
+    """The one try is for a 0 alone; its pump goes on with the give-back."""
     house = House(IPM, shows=lambda _now, _held: FOREIGN)
     house.run(HOUR)
-    assert house.switches() == []
     assert house.last.fault is SecondFault.NOT_SHOWN
+    assert house.lost_at() is not None
+    assert house.on_at() == house.lost_at()
+    assert set(house.switches()) == {True}
 
 
 def test_a_module_switched_off_for_want_of_a_call_may_show_0_for_hours() -> None:
@@ -510,6 +551,115 @@ def test_a_module_switched_off_for_want_of_a_call_may_show_0_for_hours() -> None
     house.run(10 * MIN, claims=True)
     assert house.lost_at() is None
     assert house.last.phase is SecondPhase.HEATING
+
+
+@MODULES
+@pytest.mark.parametrize("pump_runs_on", [False, True])
+def test_a_0_while_the_circuit_is_not_to_heat_is_judged_by_nobody(
+    config: SecondConfig, pump_runs_on: bool
+) -> None:
+    """Twelve pauses with a 0 in three hours: neither a lasting 0 nor the fourth within an hour."""
+    house = House(config)
+    house.run(5 * MIN)
+    for _pause in range(12):
+        house.shows = lambda _now, _held: 0.0
+        for _ in range(60):
+            house.step(claims=False)
+            house.switch_on = pump_runs_on
+        house.shows = None
+        house.run(5 * MIN)
+        assert house.lost_at() is None
+        assert house.last.phase is SecondPhase.HEATING
+    assert set(house.waters()) == {WATER}
+
+
+@MODULES
+def test_a_0_that_goes_on_once_the_circuit_is_to_heat_is_judged_from_then(
+    config: SecondConfig,
+) -> None:
+    house = House(config)
+    house.run(5 * MIN)
+    house.shows = lambda _now, _held: 0.0
+    house.run(3 * HOUR, claims=False)
+    assert house.lost_at() is None
+    start = house.now
+    house.run(CONFIRM_TIMEOUT_S)
+    assert house.lost_at() is None
+    house.run(20 * MIN)
+    lost_at = house.lost_at()
+    assert lost_at is not None
+    assert lost_at >= start + CONFIRM_TIMEOUT_S
+
+
+def test_a_module_whose_pump_once_brought_the_water_gets_it_at_once_the_next_time() -> None:
+    house = House(IPM)
+    house.shows = zero_while_off(house)
+    house.run(10 * MIN)
+    first = house.on_at()
+    assert first is not None
+    assert first >= 2 * CONFIRM_TIMEOUT_S  # the first time it was tried
+    for _start in range(3):
+        house.run(HOUR, claims=False)
+        assert house.step().switch is True  # with the first step of the next heat
+        house.run(10 * MIN)
+        assert house.last.phase is SecondPhase.HEATING
+    assert house.lost_at() is None
+
+
+def test_a_module_that_showed_the_water_before_its_pump_gets_it_at_once_too() -> None:
+    house = House(IPM, delay=REPORT_S)
+    house.run(5 * MIN)
+    assert house.on_at() == REPORT_S
+    house.shows = zero_while_off(house)
+    house.run(HOUR, claims=False)
+    assert house.step().switch is True
+
+
+def test_the_pump_at_once_is_still_judged_by_the_water_shown_with_it_on() -> None:
+    house = House(IPM)
+    house.shows = zero_while_off(house)
+    house.run(10 * MIN)
+    house.run(HOUR, claims=False)
+    house.shows = lambda _now, _held: 0.0  # now not even with its pump on
+    start = house.now
+    house.run(20 * MIN)
+    lost_at = house.lost_at()
+    assert lost_at is not None
+    assert start + CONFIRM_TIMEOUT_S <= lost_at <= start + 3 * CONFIRM_TIMEOUT_S
+
+
+def test_a_pump_whose_command_may_carry_the_water_waits_for_the_report_at_every_start() -> None:
+    house = House(EMS_ESP)
+    house.run(5 * MIN)
+    house.shows = lambda _now, _held: 0.0
+    house.run(HOUR, claims=False)
+    count = len(house.log)
+    house.run(100.0)
+    assert ("switch", True) not in house.writes(count)
+    house.shows = None
+    house.step()
+    assert house.log[-1][1:] == ("switch", True)
+    assert house.lost_at() is None
+
+
+@pytest.mark.parametrize(
+    ("config", "shown", "at_zero"),
+    [
+        (EMS_ESP, 0.0, True),
+        (EMS_ESP, 20.0, False),
+        (EMS_ESP, None, False),
+        (IPM, 0.0, False),
+        (ESPHOME, 0.0, False),
+    ],
+    ids=["yes_zero", "yes_old_water", "yes_nothing", "no_zero", "esphome_zero"],
+)
+def test_only_a_0_with_the_answer_yes_says_the_other_answer_may_be_right(
+    config: SecondConfig, shown: float | None, at_zero: bool
+) -> None:
+    house = House(config, shows=lambda _now, _held: shown)
+    house.run(20 * MIN)
+    assert house.last.fault is not None
+    assert house.state.fault_at_zero is at_zero
 
 
 # --- the switch, and ESPHome's boiler -------------------------------------------------------------
@@ -604,6 +754,35 @@ def test_an_entity_out_of_reach_is_neither_written_nor_judged(config: SecondConf
     assert house.last.phase is SecondPhase.HEATING
 
 
+@pytest.mark.parametrize("config", [ESPHOME, EMS_ESP, IPM], ids=["esphome", "yes", "no"])
+@pytest.mark.parametrize("off", [{"claims": False}, {"boiler_wanted": False}])
+def test_with_the_setpoint_out_of_reach_the_switch_still_goes_off(
+    config: SecondConfig, off: dict
+) -> None:
+    house = House(config)
+    house.run(5 * MIN)
+    count = len(house.log)
+    gone = {"available": False, "read_back": None}
+    house.run(MIN, **gone)
+    assert house.log[count:] == []  # while it is to heat nothing is written
+    step = house.step(**gone, **off)
+    assert (step.setpoint, step.switch) == (None, False)
+    house.run(HOUR, **gone, **off)
+    house.run(HOUR, **gone)  # to heat again: never "on" where its water cannot go out
+    assert set(house.writes(count)) == {("switch", False)}
+    assert house.lost_at() is None
+
+
+@pytest.mark.parametrize("config", [ESPHOME, EMS_ESP, IPM], ids=["esphome", "yes", "no"])
+def test_with_both_out_of_reach_nothing_is_written(config: SecondConfig) -> None:
+    house = House(config)
+    house.run(5 * MIN)
+    count = len(house.log)
+    gone = {"available": False, "switch_available": False, "read_back": None, "switch_on": None}
+    house.run(HOUR, claims=False, **gone)
+    assert house.log[count:] == []
+
+
 @BOTH
 @pytest.mark.parametrize("back", [30.0, HOUR, 86400.0])
 def test_the_clock_set_back_neither_gives_back_nor_stops_the_repeats(
@@ -658,7 +837,7 @@ def stuck_then_free(free_at: float) -> Callable[[float, float | None], float | N
     return lambda now, held: 38.0 if now < free_at else held
 
 
-def test_on_ems_esp_the_lowest_water_is_sent_until_it_is_reported_and_the_boiler_capped() -> None:
+def test_on_ems_esp_the_boiler_is_capped_until_the_lowest_water_is_reported() -> None:
     house = House(EMS_ESP, shows=stuck_then_free(20 * MIN))
     house.run(5 * MIN)
     assert house.last.fault is SecondFault.NOT_SHOWN
@@ -666,6 +845,7 @@ def test_on_ems_esp_the_lowest_water_is_sent_until_it_is_reported_and_the_boiler
     count = len(house.log)
     house.run(15 * MIN - STEP)
     assert set(house.writes(count)) == {("water", LOWEST)}
+    assert house.waters().count(LOWEST) == GIVE_BACK_WRITES
     assert house.last.cap == MAXIMUM
     house.run(MIN)
     assert (house.last.cap, house.last.phase) == (None, SecondPhase.GIVEN_BACK)
@@ -687,13 +867,73 @@ def test_on_ems_esp_a_running_pump_is_never_switched_off_by_the_give_back() -> N
 
 
 def test_on_ems_esp_a_pump_that_was_off_goes_on_only_once_the_lowest_water_is_reported() -> None:
+    """While it reports more than the circuit's highest water, its pump would bring that one."""
     free_at = 10 * MIN
-    house = House(EMS_ESP, shows=stuck_then_free(free_at))
+    house = House(EMS_ESP, shows=lambda now, held: FOREIGN if now < free_at else held)
     house.run(free_at)
     assert house.lost_at() is not None
     assert house.switches() == []
     house.run(MIN)
     assert house.switches() == [True]
+    assert house.last.phase is SecondPhase.GIVEN_BACK
+
+
+def test_on_ems_esp_after_a_pump_put_on_at_another_water_the_lowest_goes_out_once_more() -> None:
+    """The pump's command may have carried the 20 °C it reported."""
+    house = House(EMS_ESP, shows=lambda _now, _held: 20.0)
+    house.run(HOUR)
+    after = house.writes_from(house.lost_at())
+    assert after.count(("switch", True)) == 1
+    assert after[0] == ("water", LOWEST)
+    assert after[-1] == ("water", LOWEST)
+    assert after.count(("water", LOWEST)) <= GIVE_BACK_WRITES
+
+
+@pytest.mark.parametrize("reported", [None, FOREIGN], ids=["unknown", "too_warm"])
+def test_on_ems_esp_given_back_the_pump_stays_off_while_the_water_is_unknown_or_too_warm(
+    reported: float | None,
+) -> None:
+    house = House(EMS_ESP, shows=lambda _now, _held: reported)
+    house.run(3 * HOUR)
+    assert house.lost_at() is not None
+    assert house.switches() == []
+
+
+@MODULES
+@pytest.mark.parametrize("in_turns", [False, True], ids=["always", "in_turns"])
+def test_against_a_controller_that_fights_the_lowest_water_goes_out_three_times(
+    config: SecondConfig, in_turns: bool
+) -> None:
+    """No writing against another controller for ever, also where its water comes back again and
+    again after the lowest was shown; the boiler stays capped meanwhile, and the fault stays."""
+    house = House(config)
+    house.run(5 * MIN)
+    house.shows = lambda _now, _held: FOREIGN
+    house.run(20 * MIN)
+    lost_at = house.lost_at()
+    assert lost_at is not None
+    for _turn in range(12):
+        if in_turns:
+            house.shows = lambda _now, _held: LOWEST
+            house.run(10 * MIN)
+            assert house.last.cap is None
+        house.shows = lambda _now, _held: FOREIGN
+        house.run(10 * MIN)
+        assert house.last.cap == MAXIMUM
+        assert house.last.fault is not None
+    times = [at for at in house.times("water") if at >= lost_at]
+    assert len(times) == GIVE_BACK_WRITES == 3
+    assert min(b - a for a, b in pairwise(times)) >= CONFIRM_TIMEOUT_S
+    assert set(house.waters()) == {WATER, LOWEST}
+
+
+def test_a_fault_cleared_counts_the_lowest_water_s_writes_anew() -> None:
+    house = House(EMS_ESP, shows=lambda _now, _held: FOREIGN)
+    house.run(HOUR)
+    assert house.waters().count(LOWEST) == GIVE_BACK_WRITES
+    house.state = SecondState()  # control switched off and on, or a save
+    house.run(HOUR)
+    assert house.waters().count(LOWEST) == 2 * GIVE_BACK_WRITES
 
 
 def test_on_ems_esp_a_module_later_above_the_highest_water_caps_the_boiler_again() -> None:
@@ -721,28 +961,125 @@ def test_a_fault_stays_whatever_the_rooms_do_and_the_device_shows(config: Second
     assert ("switch", False) not in house.writes(count)
 
 
-@BOTH
-def test_the_whole_hand_back_writes_the_lowest_water_first_and_never_off(
-    config: SecondConfig,
-) -> None:
-    house = House(config)
+def test_over_esphome_the_whole_hand_back_writes_the_lowest_water_first_and_never_off() -> None:
+    house = House(ESPHOME)
     house.run(5 * MIN)
     house.run(MIN, claims=False)
-    writes = [(s.setpoint, s.switch) for s in hand_back_writes(config, house.inputs())]
-    expected = {
-        SecondDevice.ESPHOME: [(LOWEST, True), (MAXIMUM, None)],
-        SecondDevice.EMS_ESP: [(LOWEST, True)],  # the module reports 32 °C, a water it may have
-    }
-    assert writes == expected[config.device]
+    writes = [(s.setpoint, s.switch) for s in hand_back_writes(ESPHOME, house.inputs())]
+    assert writes == [(LOWEST, True), (MAXIMUM, None)]
 
 
-@pytest.mark.parametrize("reported", [None, 0.0, FOREIGN, math.nan])
+@MODULES
+@pytest.mark.parametrize("claims", [True, False], ids=["heating", "idle"])
+def test_the_whole_hand_back_of_a_module_leaves_the_lowest_water_and_its_pump_on(
+    config: SecondConfig, claims: bool
+) -> None:
+    """Its last report is 32 °C, a water it may have; its pump was on, or off for want of a call."""
+    house = House(config)
+    house.run(5 * MIN)
+    house.run(5 * MIN, claims=claims)
+    count = len(house.log)
+    assert house.back(10 * MIN) is BackOutcome.DONE
+    writes = house.writes(count)
+    assert writes[0] == ("water", LOWEST)
+    assert ("switch", False) not in writes
+    assert house.switch_on is True
+    assert house.read_back() == LOWEST
+    if config is EMS_ESP and not claims:  # its pump's command may have carried the 32 °C
+        assert writes == [("water", LOWEST), ("switch", True), ("water", LOWEST)]
+
+
+@pytest.mark.parametrize("reported", [None, 0.0, FOREIGN, math.nan, 20.0, LOWEST])
+def test_with_the_answer_no_the_pump_goes_on_whatever_is_reported(reported: float | None) -> None:
+    house = House(IPM, shows=lambda _now, _held: reported)
+    assert house.back(MIN) is BackOutcome.DONE
+    assert house.writes() == [("water", LOWEST), ("switch", True)]
+
+
+def test_a_0_two_minutes_after_the_lowest_water_lets_the_pump_on() -> None:
+    house = House(EMS_ESP, shows=lambda _now, _held: 0.0)
+    assert house.back(CONFIRM_TIMEOUT_S - STEP) is BackOutcome.OWED
+    assert house.writes() == [("water", LOWEST)]
+    assert house.back(MIN) is BackOutcome.DONE
+    assert house.writes() == [("water", LOWEST), ("switch", True), ("water", LOWEST)]
+    assert house.on_at() == CONFIRM_TIMEOUT_S
+
+
+@pytest.mark.parametrize("reported", [None, FOREIGN, math.nan], ids=["unknown", "too_warm", "nan"])
 def test_the_whole_hand_back_leaves_off_a_pump_whose_command_could_carry_a_wrong_water(
     reported: float | None,
 ) -> None:
-    house = House(EMS_ESP, switch_on=False)
-    [write] = hand_back_writes(EMS_ESP, house.inputs(read_back=reported))
-    assert (write.setpoint, write.switch) == (LOWEST, None)
+    """It stays owed, the lowest water written three times at most, two minutes apart; then it has
+    failed, and the user is to be told."""
+    house = House(EMS_ESP, shows=lambda _now, _held: reported)
+    assert house.back(2 * CONFIRM_TIMEOUT_S) is BackOutcome.OWED
+    assert house.back(HOUR) is BackOutcome.FAILED
+    assert house.writes() == [("water", LOWEST)] * GIVE_BACK_WRITES
+    assert min(b - a for a, b in pairwise(house.times("water"))) >= CONFIRM_TIMEOUT_S
+
+
+def test_a_module_too_warm_that_then_takes_the_lowest_water_is_handed_back() -> None:
+    house = House(EMS_ESP, shows=lambda now, held: FOREIGN if now < 200.0 else held)
+    assert house.back(200.0 - STEP) is BackOutcome.OWED
+    assert house.switches() == []
+    assert house.back(MIN) is BackOutcome.DONE
+    assert house.switches() == [True]
+
+
+@MODULES
+def test_a_module_out_of_reach_is_written_nothing_and_stays_owed(config: SecondConfig) -> None:
+    house = House(config)
+    assert house.back(5 * HOUR, available=False, read_back=None) is BackOutcome.OWED
+    assert house.log == []
+    assert house.back(10 * MIN) is BackOutcome.DONE
+    assert house.switch_on is True
+
+
+@MODULES
+def test_an_entity_that_takes_no_water_low_enough_ends_a_module_s_hand_back_failed(
+    config: SecondConfig,
+) -> None:
+    house = House(config)
+    assert house.back(HOUR, grid=Grid(1.0, 45.0, 90.0)) is BackOutcome.FAILED
+    assert house.waters() == []
+
+
+def test_a_hand_back_begun_goes_on_after_a_restart_with_its_count() -> None:
+    house = House(EMS_ESP, shows=lambda _now, _held: FOREIGN)
+    assert house.back(130.0) is BackOutcome.OWED
+    assert len(house.waters()) == 2
+    house.state = unfinished(house.state)
+    assert house.back(HOUR) is BackOutcome.FAILED
+    assert len(house.waters()) == GIVE_BACK_WRITES
+
+
+@MODULES
+def test_a_pump_whose_command_failed_is_told_again(config: SecondConfig) -> None:
+    house = House(config)
+    house.back()
+    house.state = back_write_failed(house.state, switch=True)
+    house.switch_on, count = False, len(house.log)
+    assert house.back(10 * MIN) is BackOutcome.DONE
+    assert ("switch", True) in house.writes(count)
+
+
+@pytest.mark.parametrize(
+    ("shown", "pump", "is_set"),
+    [
+        (LOWEST, True, True),
+        (20.0, True, True),
+        (LOWEST, False, False),
+        (LOWEST, None, False),
+        (FOREIGN, True, False),
+        (0.0, True, False),
+        (None, True, False),
+    ],
+)
+def test_a_module_shows_itself_set_only_with_a_fit_water_and_its_pump_on(
+    shown: float | None, pump: bool | None, is_set: bool
+) -> None:
+    house = House(EMS_ESP)
+    assert module_set(house.inputs(read_back=shown, switch_on=pump), EMS_ESP) is is_set
 
 
 def test_the_whole_hand_back_of_an_entity_that_takes_nothing_low_enough_switches_nothing_on() -> (
