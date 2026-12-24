@@ -333,7 +333,12 @@ from .core.signal_check import (
 )
 from .core.signals import Signal
 from .core.water_source import WaterSource
-from .core.zone_watch import in_recognition, no_zone_issue_due, vt_unknown_issue_due
+from .core.zone_watch import (
+    in_recognition,
+    no_zone_issue_due,
+    silent_rooms,
+    vt_unknown_issue_due,
+)
 from .mixing_drive import VALVE_NOT_CLOSING, MixingDrives, drive_services
 from .transport.entities import (
     read_bounds,
@@ -3035,6 +3040,7 @@ class ControlUnit:
         self._follow_curve_too_low(out.decision)
         unknown = self._unknown_zones(now, zones)
         self._follow_no_zone_known(now, out.decision)
+        self._coordinator.report_silent_rooms(silent_rooms(session.loop.control.zones, now))
         self._follow_read_back_wait(now, out.decision.reasons)
         self._follow_outdoor_lost(now)
         self._follow_decision_alarms(now, out, monitor_failed)

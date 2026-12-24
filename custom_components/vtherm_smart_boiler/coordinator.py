@@ -343,6 +343,9 @@ DAY = 86400.0
 # ``no_zone_known_off``, ``_handed_back``, ``_monitor``). I24.2, live state: what control does
 # while no zone answers now.
 NO_ZONE_KNOWN_ISSUE = "no_zone_known"
+# W32, Q1: rooms VT counts but gives nothing of for ten minutes while another room is known: one
+# warning naming them, for information only. I24.2, live state.
+ROOMS_SILENT_ISSUE = "rooms_silent"
 # X6: the wall thermostat on a gateway would keep the house cool after a hand-back (``_unknown``:
 # it reports no setpoint); the lowest water temperature's suggestion (``_boiler``: worded for the
 # device that sets the water). Warnings, not fixable. I24.2, live state: the wall thermostat's
@@ -794,6 +797,7 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
         # raised now.
         self._zones_unknown_since: float | None = None
         self._no_zone_issue: str | None = None
+        self._silent_rooms_issue: tuple[str, ...] = ()  # the rooms the raised issue names
         # X6: the suggestion the last analysis gave; the wall thermostat's warning since, and
         # the issues raised now (their translation key and placeholders).
         self.lowest_water: LowestWaterSuggestion | None = None
@@ -991,6 +995,7 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
         # issues stay, written to their store (I24.1).
         for key in (
             NO_ZONE_KNOWN_ISSUE,
+            ROOMS_SILENT_ISSUE,
             WALL_ISSUE,
             DHW_STUCK_ISSUE,
             HEATING_STUCK_ISSUE,
@@ -998,6 +1003,7 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
         ):
             ir.async_delete_issue(self.hass, DOMAIN, f"{key}_{self.config_entry.entry_id}")
         self._no_zone_issue = None
+        self._silent_rooms_issue = ()
         self._wall_issue = None
         await self.advice.async_stop()
         await self.async_shutdown()
@@ -3587,6 +3593,36 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
             else ir.IssueSeverity.WARNING,
             translation_key=key,
             translation_placeholders=placeholders,
+        )
+
+    def report_silent_rooms(self, rooms: Sequence[str]) -> None:
+        """W32, Q1: one warning naming the rooms VT counts for its central boiler but gives
+        nothing of, while another room is known (``core.zone_watch.silent_rooms``); an empty
+        list deletes it. Raised anew, with the new names, when the list changes. For
+        information only: control treats such a room as one that has stopped calling."""
+        silent = tuple(rooms)
+        if silent == self._silent_rooms_issue:
+            return
+        issue_id = f"{ROOMS_SILENT_ISSUE}_{self.config_entry.entry_id}"
+        self._silent_rooms_issue = silent
+        if not silent:
+            ir.async_delete_issue(self.hass, DOMAIN, issue_id)
+            return
+        names = ", ".join(self.link.zone_names(silent))
+        _LOGGER.warning(
+            "Versatile Thermostat has given nothing for ten minutes of the rooms %s: they count "
+            "as rooms that do not call for heat",
+            names,
+        )
+        ir.async_create_issue(
+            self.hass,
+            DOMAIN,
+            issue_id,
+            is_fixable=False,
+            is_persistent=False,
+            severity=ir.IssueSeverity.WARNING,
+            translation_key=ROOMS_SILENT_ISSUE,
+            translation_placeholders={"rooms": names},
         )
 
     def check_rooms(self) -> None:

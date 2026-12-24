@@ -3638,6 +3638,10 @@
       "title": "Versatile Thermostat gives no answer",
       "description": "No room answers ({zones}), so the monitor cannot judge them; heating is not touched. Check that Versatile Thermostat is loaded, its thermostats are on, and they are the ones in the plugin's settings."
     },
+    "rooms_silent": {
+      "title": "Versatile Thermostat gives nothing of some rooms",
+      "description": "For ten minutes Versatile Thermostat has given nothing of: {rooms}. While they are silent the plugin treats them as rooms that do not call for heat, so the water may be set for the other rooms only; where only a floor heats, it may be cooler than the radiators need. Nothing is changed in the boiler by this notice. Check that these thermostats are loaded and on; once they answer, this notice goes by itself. If it is on purpose, untick “Used by central boiler” for the thermostat in Versatile Thermostat, then mark it “Outside the boiler on purpose” in its circuit (the field offers only thermostats Versatile Thermostat does not count)."
+    },
     "thermostat_kind_missing": {
       "title": "Say what is wired to the gateway's thermostat terminals",
       "description": "Control waits for this answer; without a thermostat on the gateway, the boiler does not heat meanwhile. Answer it in the plugin's settings, under “Boiler interface”."
