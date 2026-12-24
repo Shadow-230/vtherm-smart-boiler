@@ -207,25 +207,34 @@ async def test_a_probe_whose_write_failed_is_not_tried_again_at_once(rig: Rig) -
     assert all(b - a > 1 for a, b in itertools.pairwise(tried)), number.attempts
     assert number.attempts[tried[0] + 1] == request  # the request, not the probe, at the next step
     assert number.writes.count(probe) == 0  # none of them took
+    # each ended at the next step with no verdict: the five minutes did not start afresh for it
+    assert len(guard(rig).probes_ended) == len(tried)
+    assert guard(rig).probes == ()
     assert await until(rig, lambda: unit_of(rig).stored()["latched"] is True, 300)
     assert number.attempts[-1] < probe
     assert not probing(rig)
 
 
 @pytest.mark.parametrize(
-    ("attributes_of_entity", "probed"),
+    ("attributes_of_entity", "highest_probe"),
     [
-        ({"min": 0.25, "max": 90, "step": 0.5}, False),  # 0 is not on its grid: steps do not fit
-        ({"min": 5, "max": 90, "step": 0.3}, False),
-        ({"min": 1, "max": 90, "step": 1}, True),  # whole degrees from 1: they fit
-        ({"min": 0, "max": 90, "step": 0.1}, True),
+        # Steps count from the entity's own lowest value (``step_base``), not from 0: the probe is
+        # made and lies on that grid, whether or not 0 is on it.
+        ({"min": 0.25, "max": 90, "step": 0.5}, 45.25),
+        ({"min": 5, "max": 90, "step": 0.3}, 45.2),
+        ({"min": 1, "max": 90, "step": 1}, 45.0),  # whole degrees from 1
+        ({"min": 0, "max": 90, "step": 0.1}, 45.3),
+        # An entity whose maximum is below what control may write blocks control (the settings'
+        # check), so its own maximum cannot be a probe's cap here: that is the circuit's highest
+        # water (below) and, in the core, ``probe_value``.
     ],
 )
-async def test_the_entitys_steps_decide_whether_a_probe_can_be_made(
-    rig: Rig, attributes_of_entity: dict[str, Any], probed: bool
+async def test_the_probe_lies_on_the_entitys_own_steps_counted_from_its_lowest_value(
+    rig: Rig, attributes_of_entity: dict[str, Any], highest_probe: float
 ) -> None:
-    """A step the probe's value cannot be put on — nothing to round to within the tolerance —
-    means no probe; the writes stay on the entity's own grid whatever they are."""
+    """The water's read-back is 43.3: 2 °C above it is 45.3, put on the grid ``min + n * step`` and
+    inside the entity's maximum. Every value written is on that grid (but the hand-back's own, the
+    user's), and none above the maximum."""
     number = boiler(rig, report=REPORT)
     number.attributes = dict(attributes_of_entity)
     number.show()
@@ -235,7 +244,13 @@ async def test_the_entitys_steps_decide_whether_a_probe_can_be_made(
     for value in number.attempts:
         if value > 0.0 and value < 50.0:  # the hand-back's own value is the user's
             assert abs((value - base) / step - round((value - base) / step)) < 1e-6, value
-    assert warmer(number, number.attempts[0]) is probed
+        assert value <= attributes_of_entity["max"] + 1e-9
+    request = number.attempts[0]
+    assert warmer(number, request)
+    assert max(number.attempts) == pytest.approx(highest_probe, abs=1e-6)
+    assert max(number.attempts) - FLOOR > 1.0  # a probe, not a nudge
+    assert attributes(rig).get("boiler_lowest_water") == pytest.approx(FLOOR, abs=0.1)
+    assert rig.state("binary_sensor", "alarm_outside_change").state == "off"
 
 
 # --- never above the highest water ----------------------------------------------------------------
