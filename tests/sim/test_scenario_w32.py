@@ -1174,16 +1174,17 @@ def test_a_finite_target_outside_the_controller_s_limits_is_clamped_to_them(
 
 
 @functools.cache
-def circuits_run() -> tuple[SimResult, Views]:
+def circuits_run(pump_flow: float = 1.0) -> tuple[SimResult, Views]:
     """Two days with TPI valves and hot water: the living room's floor behind the motor-driven
     mixer (valve at 40 %), the bedroom on a circuit with a pump of its own, the bath behind a fixed
-    valve at 38 °C."""
+    valve at 38 °C. The boiler's pump gives ``pump_flow`` kW/K: by default less than the circuits
+    together can ask for (the hydraulic separator)."""
     views: Views = []
     result = simulate(
         scenario(
             0.0,
             2.0,
-            boiler="condensing_small",
+            boiler=dataclasses.replace(BOILERS["condensing_small"], pump_flow_kw_per_k=pump_flow),
             zones=shared_loop_zones(),
             dhw=DhwSchedule(),
             tpi=TpiConfig(),
@@ -1254,8 +1255,25 @@ def test_the_water_of_a_circuit_that_does_not_flow_stands() -> None:
         assert all(water[i] == water[i - 1] for i in standing)
 
 
+def test_a_pump_that_gives_less_than_the_circuits_ask_feeds_them_cooler_water() -> None:
+    cooler = {}
+    for pump_flow in (1.0, 5.0):  # less than the circuits together ask at times; more than ever
+        result, _views = circuits_run(pump_flow)
+        flow = result.history.signals[Signal.FLOW]
+        pump = result.circuits["pump"]
+        times = [i * STEP for i in range(int(2 * DAY // STEP)) if pump.flowing.value_at(i * STEP)]
+        # Never warmer than the boiler's flow, or than its own water where the boiler's is cooler.
+        assert all(
+            pump.mixed.value_at(t) <= max(flow.value_at(t), pump.water.value_at(t)) + 0.11
+            for t in times
+        )
+        cooler[pump_flow] = sum(pump.mixed.value_at(t) < flow.value_at(t) - 0.5 for t in times)
+    assert cooler[1.0] > 0
+    assert cooler[5.0] == 0
+
+
 def test_the_mixed_water_of_the_circuits_is_by_their_laws() -> None:
-    result, _views = circuits_run()
+    result, _views = circuits_run(5.0)  # more than the circuits ask: each takes the flow itself
     flow = result.history.signals[Signal.FLOW]
     pump, valve, mixing = (result.circuits[c] for c in ("pump", "valve", "mixing"))
     assert all(s.value == 1.0 for s in pump.share)  # a pumped circuit takes the flow whole
