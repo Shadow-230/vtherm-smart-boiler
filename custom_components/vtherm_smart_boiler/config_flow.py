@@ -2510,8 +2510,9 @@ def _floor_water(circuit: Mapping[str, Any]) -> tuple[Any, ...] | None:
     kind = circuit_kind(circuit)
     if kind in (CircuitControl.MIXING_VALVE, CircuitControl.THROUGH_BOILER):
         return None
-    if kind is CircuitControl.UNMIXED_SHARED and water_choice(circuit, FLOOR_CHOICE) in own:
-        return (FLOOR_CHOICE, water_choice(circuit, FLOOR_CHOICE), *mixer_kind(circuit))
+    if kind is CircuitControl.UNMIXED_SHARED and (floor := water_choice(circuit, FLOOR_CHOICE)):
+        # Left on the main curve, the floor rooms take none of their circuit's own water.
+        return (FLOOR_CHOICE, floor, *mixer_kind(circuit)) if floor in own else None
     if water_choice(circuit) in own:
         return (WATER_CHOICE, water_choice(circuit), *mixer_kind(circuit))
     return None

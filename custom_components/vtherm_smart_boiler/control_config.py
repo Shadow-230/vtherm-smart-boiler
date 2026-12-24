@@ -2139,15 +2139,14 @@ def _curve_circuit_of(circuits: Sequence[Circuit]) -> Circuit | None:
 
 def curve_emitters(installation: Installation) -> frozenset[EmitterType]:
     """The emitters of the rooms the curve serves: of every circuit fed straight from the boiler
-    that takes it (W32), its floor rooms left out where they have water of their own; with none
+    that takes it (W32), of its rooms those that do (``_straight_on_main_curve``); with none
     such, those of ``curve_circuit``; none without a circuit."""
     served = _straight_on_main_curve(installation)
     if served:
-        floor = {circuit.circuit_id: _own_floor(circuit, installation) for circuit in served}
         return frozenset(
             zone.emitter
             for zone in installation.zones
-            if zone.circuit_id in floor and zone.zone_id not in floor[zone.circuit_id]
+            if zone.zone_id in served.get(zone.circuit_id, ())
         )
     circuit = curve_circuit(installation)
     return installation.emitters_in(circuit.circuit_id) if circuit is not None else frozenset()
@@ -2267,13 +2266,29 @@ def _own_floor(circuit: Circuit, installation: Installation) -> frozenset[str]:
     return installation.floor_rooms(circuit) if circuit.floor_choice in _OWN_WATER else frozenset()
 
 
-def _straight_on_main_curve(installation: Installation) -> list[Circuit]:
-    """The circuits fed straight from the boiler that take the main curve."""
-    return [
-        c
-        for c in installation.circuits
-        if c.control is CircuitControl.UNMIXED_SHARED and c.water_choice not in _OWN_WATER
-    ]
+def _main_floor(circuit: Circuit, installation: Installation) -> frozenset[str]:
+    """A straight circuit's floor rooms the user left on the main curve while the circuit has
+    water of its own: they are the main curve's, though their circuit is not."""
+    if circuit.floor_choice is not WaterChoice.MAIN or circuit.water_choice not in _OWN_WATER:
+        return frozenset()
+    return installation.floor_rooms(circuit)
+
+
+def _straight_on_main_curve(installation: Installation) -> dict[str, frozenset[str]]:
+    """The circuits fed straight from the boiler that the main curve serves, each with its rooms
+    that take it: without its floor rooms where those have water of their own, and those alone
+    where only they are left on it."""
+    found: dict[str, frozenset[str]] = {}
+    for circuit in installation.circuits:
+        cid = circuit.circuit_id
+        if circuit.control is not CircuitControl.UNMIXED_SHARED:
+            continue
+        if circuit.water_choice not in _OWN_WATER:
+            rooms = frozenset(zone.zone_id for zone in installation.zones_in(cid))
+            found[cid] = rooms - _own_floor(circuit, installation)
+        elif floor := _main_floor(circuit, installation):
+            found[cid] = floor
+    return found
 
 
 def water_answered(circuit: Circuit) -> bool:
@@ -2359,7 +2374,9 @@ def own_water(installation: Installation) -> tuple[tuple[WaterGroup, ...], tuple
                     circuit.water_slope,
                     circuit.water_shift,
                     circuit.water_temperature,
-                    frozenset(z.zone_id for z in installation.zones_in(cid)) - floor,
+                    frozenset(z.zone_id for z in installation.zones_in(cid))
+                    - floor
+                    - _main_floor(circuit, installation),
                     circuit.fixed_temperature if fixed_valve else circuit.max_flow,
                     Mixer.FIXED_VALVE if fixed_valve else mixer,
                     excess_of(circuit),
@@ -2386,16 +2403,17 @@ def own_water(installation: Installation) -> tuple[tuple[WaterGroup, ...], tuple
 
 def _main_curve_rooms(installation: Installation, groups: Sequence[WaterGroup]) -> frozenset[str]:
     """The rooms listed on a circuit that takes the main curve: not behind a mixing valve the
-    plugin runs, nor of ``groups``. A room on two circuits is of both."""
+    plugin runs, nor of ``groups`` — with the floor rooms left on it while their circuit has water
+    of its own (``_main_floor``). A room on two circuits is of both."""
     own = {group.group_id: group.zones for group in groups}
-    return frozenset(
-        zone.zone_id
-        for circuit in installation.circuits
-        if circuit.control is not CircuitControl.MIXING_VALVE
-        and circuit_group(circuit.circuit_id) not in own
-        for zone in installation.zones_in(circuit.circuit_id)
-        if zone.zone_id not in own.get(floor_group(circuit.circuit_id), ())
-    )
+    found: set[str] = set()
+    for circuit in installation.circuits:
+        if circuit_group(circuit.circuit_id) in own:
+            found |= _main_floor(circuit, installation)
+        elif circuit.control is not CircuitControl.MIXING_VALVE:
+            rooms = {zone.zone_id for zone in installation.zones_in(circuit.circuit_id)}
+            found |= rooms.difference(own.get(floor_group(circuit.circuit_id), ()))
+    return frozenset(found)
 
 
 def _mixing_of(
@@ -2549,12 +2567,7 @@ def parse_control(
     # there is a straight one and another circuit beside it.
     straight = any(c.control is CircuitControl.UNMIXED_SHARED for c in installation.circuits)
     curve_zones = (
-        frozenset(
-            zone.zone_id
-            for c in _straight_on_main_curve(installation)
-            for zone in installation.zones_in(c.circuit_id)
-            if zone.zone_id not in _own_floor(c, installation)
-        )
+        frozenset(z for rooms in _straight_on_main_curve(installation).values() for z in rooms)
         if straight and len(installation.circuits) > 1
         else None
     )

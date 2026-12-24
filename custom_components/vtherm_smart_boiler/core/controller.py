@@ -1477,7 +1477,8 @@ def water_groups(config: ControlConfig) -> tuple[WaterGroup, ...]:
     """Those who share a water: the main curve's rooms — on any circuit without a group of its own,
     or on none —, then each mixed circuit, whose highest water is its maximum, then those the
     settings give water of their own (``ControlConfig.own_water``). A house whose only circuit is
-    a group — every room its — has no main curve's group."""
+    a group — every room its — has no main curve's group, but for its floor rooms the user left on
+    the main curve: those alone are it."""
     mixed = tuple(
         WaterGroup(
             circuit_group(circuit.circuit_id),
@@ -1493,9 +1494,10 @@ def water_groups(config: ControlConfig) -> tuple[WaterGroup, ...]:
         for circuit in config.mixing
     )
     own = (*mixed, *config.own_water)
-    if any(group.rest for group in own):
+    rest = not any(group.rest for group in own)
+    if not rest and not config.elsewhere_zones:
         return own
-    return (WaterGroup(MAIN_GROUP, config.elsewhere_zones, rest=True), *own)
+    return (WaterGroup(MAIN_GROUP, config.elsewhere_zones, rest=rest), *own)
 
 
 def _grouped(config: ControlConfig) -> bool:
