@@ -15,7 +15,9 @@ The order of work (the owner, 2026-12-24):
    finding. The result is [the review of the publications](../reviews/2026-12-24-heating-water/README.md).
 2. ✅ What the plugin and VT do today, read in the code by 16 readers, each on one subject.
 3. ✅ This plan corrected by it: what works already, what changes, what is new, what cannot be known.
-4. 🔒 The owner's preliminary approval, with the answer to [the one open question](#the-open-question).
+4. 🔒 The owner's preliminary approval. Two choices are made (2026-12-24):
+   [the excess before a fixed valve](#the-excess-before-a-fixed-valve) and the shorter hold (R5.1). The
+   approval of the whole, and the word to start the critic, are still to come.
 5. The plan's critic — only after 4.
 6. Corrections, then 🔒 the owner's approval, then the code, by [the steps](#steps).
 
@@ -54,7 +56,8 @@ mixing valve the plugin runs have the choice already; step 1 corrects a few deta
 | A circuit of another controller (5) | can only raise the water | alone, it gets its own water, also cooler than the main curve |
 | A floor behind a fixed thermostatic valve (4) | the main curve always | its own curve while only it calls |
 | A radiator whose head says "idle" with its valve open | does not call | calls, as VT counts it |
-| The hold after the last call; 1 K a minute | work (the hold in 3 and 7 only) | the same, in every layout |
+| The hold after the last call | 30 minutes or two VT cycles, in 3 and 7 only | 15 minutes or one VT cycle, in every layout, once the simulator has compared the two |
+| 1 K a minute | the user's setting | the same |
 | The floor's highest water | caps the boiler's water always | the same |
 | Which room holds the water | not shown | shown |
 | Whether a floor's valve is really shut | cannot be known: VT tells what it asked, not what the valve did | the same; so the cap always holds |
@@ -162,7 +165,7 @@ Buderus RC310 starts from 45 °C for a floor and 75 °C for radiators at −10 �
 |---|---|---|
 | Motor-driven, run by the plugin (3, 7) | 5 K | the same |
 | Motor-driven, run by another controller (5) | 5 K | new: today nothing is added |
-| A fixed thermostatic valve (4) | [the open question](#the-open-question) | today nothing is added |
+| A fixed thermostatic valve (4) | [10 K](#the-excess-before-a-fixed-valve) | new: today nothing is added |
 | Mixed by the boiler (6) | none from us: the boiler adds its own | new |
 | None (1, 2, 12, 13) | none | the same |
 
@@ -211,9 +214,11 @@ and makers alike (part 10, Q7.2).
 
 ### R5. From one group's water to another's
 
-1. **The hold:** a group counts as heating for 30 minutes after its last call, or two VT cycles of its
-   slowest room where that is longer — as today in 3 and 7. It bridges the off part of each cycle of a
-   relay room, in which the room does not call at all.
+1. **The hold:** a group counts as heating for **15 minutes after its last call, or one VT cycle of its
+   slowest room where that is longer** (the owner, 2026-12-24). It bridges the off part of each cycle of a
+   relay room, in which the room does not call at all. Today, in 3 and 7, it is 30 minutes or two cycles;
+   that stays there until the simulator has compared the two: how long the water is too warm, and how
+   often the burner goes out.
 2. **A rise starts at once, a fall after the hold.** Both by the user's setting "Setpoint ramp",
    1 K a minute by default, as today.
 3. **When heating starts after a pause, the water starts at the calling group's own temperature.** New:
@@ -222,8 +227,14 @@ and makers alike (part 10, Q7.2).
 
 *Source:* that water must change more slowly than valves is said often
 ([part 04](../reviews/2026-12-24-heating-water/04-no-jumping.md)). How long a call must last, and how
-many changes a day are too many: no source. So the owner's values of 2026-12-09 and 2026-11-30 stay, and
-the simulator compares others.
+many changes a day are too many: no source.
+
+*A decision considered again.* The 30 minutes of 2026-12-09 were provisional: two common cycles of 10 to
+15 minutes. For central heating by gas or oil VT advises cycles of 30 to 60 minutes; two of them hold the
+warmer water for one to two hours after one short call. One cycle covers every gap as long as each cycle
+has an on part; when a room leaves out a whole cycle, the water may fall and rise again. The 15 minutes
+are about the time a boiler waits before it lights again (below). To look at with it: today the cycles of
+rooms with a regulated valve count too, though such a room calls without a break.
 
 *What to expect:* when the setpoint falls below the water in the boiler, the burner goes out, the pump
 mostly runs on, and the boiler waits before it lights again: 16.5 minutes at a target of 30 °C with
@@ -259,7 +270,7 @@ All of it as today; no new rule is needed:
 - **The boiler is called while no known room calls:** the holds that still run decide, then the main
   curve. This is no fault: under VT's power threshold it happens in every cycle.
 - **A restart of Home Assistant or a reload of VT:** the holds are not kept, the rooms are unknown at
-  first, so the warmer water comes for about 30 minutes.
+  first, so the warmer water comes for as long as the hold (R5.1).
 - **The link to the boiler is lost:** as today.
 
 *Source for the first:* no maker read stops the heating for it: Danfoss, Viessmann and tekmar take 0 °C,
@@ -288,7 +299,7 @@ New: today nothing tells whose water the boiler gives.
 | 7 | own water + 5 K | the highest of all, + 5 K | works today | Viessmann, Siemens: part 13 |
 | 2 | own water | the higher, up to the floor's highest | new: control is refused today | Siemens, Buderus, Lochinvar: part 12 |
 | 5 | own water, + 5 K where it has a mixer | the higher | changed: today it only raises | Siemens, Samson: part 13 |
-| 4 | own water + the excess, up to the valve's setting + the excess | the higher | changed: today the main curve | Multibeton, Rossweiner, Uponor: part 12 |
+| 4 | own water + 10 K, up to the valve's setting + 10 K | the higher | changed: today the main curve | Multibeton, Rossweiner, Uponor: part 12 |
 | 9 | as the circuits behind it ask | the same | as those circuits | Viessmann, Wolf, Buderus: part 07 |
 | 12 | own water, entered with the exchanger's difference in it: 2 to 6 K, up to 20 in ready-made sets | the higher, up to the floor's highest | new, as 2 | Caleffi, OEG: part 13 |
 | 13 | own water | the higher, up to the floor's highest | new, as 2 | Intergas: parts 01, 14 |
@@ -316,7 +327,7 @@ Layout 3, made-up numbers: the floor's curve gives 33 °C, the radiators' 48 °C
 
 - Only the floor heats: the boiler gives 38 °C.
 - The radiators join: the water rises to 48 °C in 10 minutes, and the mixer still holds the floor at 33.
-- The radiators stop calling: the water stays for 30 minutes, or two VT cycles where that is longer, then
+- The radiators stop calling: the water stays for 15 minutes, or one VT cycle where that is longer, then
   falls back to 38 °C. The burner may stay out until it has cooled.
 
 ### What it does not promise
@@ -342,10 +353,9 @@ The guide also tells the user what the change means for the rooms' own control:
   coverings, without a measurement behind it (part 10, Q7.1). Who has one gives the floor no water of its
   own, or a curve close to the radiators'.
 
-## The open question
+## The excess before a fixed valve
 
-**The excess before a fixed thermostatic valve (layout 4).** One question; the decision of 2026-10-14 is
-considered again.
+Layout 4. The decision of 2026-10-14 was considered again; **the owner chose b** ("rather b", 2026-12-24).
 
 - **Then:** the boiler follows its curve, the valve standing open when the water is at or below its
   setting; nothing is added. Before that the plugin kept the water at the setting + 5 K.
@@ -361,7 +371,7 @@ considered again.
 | **b** | **the floor's own curve + 10 K**, 0 to 20 by the user | close to today's, or cooler | the makers' 10 K above the setting |
 | c | always the setting + 10 to 15 K | warmer than today: the boiler condenses less | the makers' 10 to 15 K |
 
-**Proposed: b.** On the coldest days, for which the makers give their figure, it gives what they ask for;
+**Why b.** On the coldest days, for which the makers give their figure, it gives what they ask for;
 on mild days it does not heat the water without need. Made-up numbers, a valve set to 40 °C, a floor curve
 of 26 °C at +10 and 40 at −10: b gives 36 and 50 °C, c gives 50 °C all the time, a gives 26 and 40.
 
@@ -504,8 +514,9 @@ One pull request each, with its tests, its documents in both languages and its c
 2. **The simulator** learns a mixer in its many-day runs, two circuits with their own pumps, a fixed valve, a
    boiler that holds its lowest water, and the wait after a falling setpoint.
 3. **The rule for circuits with water of their own:** layouts 2, 5, 12, 13; the question about the mixer
-   (R4.4); water held above the request (R6.2). Tried in the simulator against today's control. 🔒 Results.
-4. **Layout 4**, by the answer to the open question.
+   (R4.4); water held above the request (R6.2). Tried in the simulator against today's control, the two
+   holds of R5.1 side by side. 🔒 Results.
+4. **Layout 4**, with the excess of 10 K.
 5. **Layout 1:** the floor rooms' own curve on a shared circuit.
 6. **Layout 6:** the gateways first, then ESPHome; EMS-ESP only once it is known how long a mixer module
    holds its value. This is the board's item CH2. It is the largest step.
@@ -523,8 +534,9 @@ OpenTherm setpoint. J4's rooms are on/off valves, so the idle head of R1 is cove
 Each is the owner's to confirm with the approval:
 
 - **2026-10-14, nothing added for a mixer:** 5 K for a motor-driven mixer of another controller (R3.2); the
-  fixed valve by the open question. A need for a load without a mixer stays exact.
+  10 K before a fixed valve. A need for a load without a mixer stays exact.
 - **2026-12-09, the excess fixed at 5 K:** the value stays, the user may change it (R3.3).
+- **2026-12-09, the hold of 30 minutes or two cycles:** 15 minutes or one cycle, after the simulator (R5.1).
 - **`scope.md` §5, "one direct circuit", and its line on a circuit controlled through the boiler
   ("+ mixing margin"):** layouts 2 and 6 are allowed, and the boiler adds its excess itself.
 - **0.3 changes nothing in control** (the board, `plan-0.3.md`): with this item it does. Both are changed once
