@@ -1123,6 +1123,79 @@ def test_a_pump_alone_is_done_once_it_reports_on() -> None:
     assert (tell, outcome) == (False, BackOutcome.DONE)
 
 
+# --- a hand-back that falls into a draw of hot water ----------------------------------------------
+
+
+@MODULES
+@pytest.mark.parametrize("reported", [None, 0.0, FOREIGN, LOWEST])
+@pytest.mark.parametrize("pump", [True, False, None])
+def test_during_a_draw_a_hand_back_is_neither_done_nor_failed_and_repeats_nothing(
+    config: SecondConfig, reported: float | None, pump: bool | None
+) -> None:
+    """Whatever the module shows meanwhile: what it was not given yet goes out once at most."""
+    house = House(config, shows=lambda _now, _held: reported)
+    assert house.back(HOUR, dhw=True, switch_on=pump) is BackOutcome.OWED
+    assert house.waters() == [LOWEST]
+    assert house.switches() in ([], [True])
+    if config is EMS_ESP:
+        assert house.switches() == []  # its command may carry a water nobody judged
+
+
+@MODULES
+def test_after_a_draw_the_hand_back_is_done_with_no_failure(config: SecondConfig) -> None:
+    house = House(config)
+    house.back(HOUR, dhw=True)
+    assert house.back(MIN) is BackOutcome.DONE
+    assert (house.read_back(), house.switch_on) == (LOWEST, True)
+
+
+@MODULES
+@pytest.mark.parametrize("before", [0.0, 100.0, 200.0])
+def test_after_a_draw_the_waits_of_a_hand_back_begin_anew(
+    config: SecondConfig, before: float
+) -> None:
+    """The time before and in the draw counts for nothing: a pump that does not report on, and a
+    water that is not the lowest, have their two minutes from its end."""
+    house = House(config, shows=lambda _now, _held: FOREIGN)
+    if before:
+        assert house.back(before, switch_on=False) is BackOutcome.OWED
+    assert house.back(HOUR, dhw=True, switch_on=False) is BackOutcome.OWED
+    count, end = len(house.log), house.now
+    assert house.back(CONFIRM_TIMEOUT_S - 2 * STEP, switch_on=False) is BackOutcome.OWED
+    assert house.writes(count) == []
+    assert house.back(HOUR, switch_on=False) is BackOutcome.FAILED
+    assert house.now >= end + CONFIRM_TIMEOUT_S
+    assert len(house.waters()) <= GIVE_BACK_WRITES
+    assert len(house.switches()) <= PUMP_WRITES
+
+
+def test_a_draw_begun_in_the_middle_costs_a_late_module_nothing() -> None:
+    """Its report would have come in time: without the draw's pause it would be given up."""
+    house = House(EMS_ESP, shows=lambda now, held: FOREIGN if now < 2 * HOUR else held)
+    house.back(200.0)
+    assert house.back(2 * HOUR - house.now, dhw=True) is BackOutcome.OWED
+    assert house.back(2 * CONFIRM_TIMEOUT_S) is BackOutcome.DONE
+    assert house.switch_on is True
+
+
+def test_a_pump_alone_is_not_judged_during_a_draw_either() -> None:
+    house = House(IPM)
+    outcomes = []
+    for _ in range(60):
+        house.state, _tell, outcome = hand_back_pump(house.state, house.inputs(dhw=True))
+        outcomes.append(outcome)
+        house.now += STEP
+    assert set(outcomes) == {BackOutcome.OWED}
+    house.state, _tell, outcome = hand_back_pump(house.state, house.inputs(switch_on=True))
+    assert outcome is BackOutcome.DONE
+
+
+@pytest.mark.parametrize("dhw", [False, None])
+def test_no_draw_or_none_known_holds_no_hand_back_up(dhw: bool | None) -> None:
+    house = House(EMS_ESP)
+    assert house.back(MIN, dhw=dhw) is BackOutcome.DONE
+
+
 # --- ESPHome: the boiler's word on the circuit ----------------------------------------------------
 
 
