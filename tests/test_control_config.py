@@ -3266,7 +3266,8 @@ def test_the_forms_take_their_answers_from_the_device_files() -> None:
             hand_back=HandBack.TIMEOUT,
             hand_back_timeout_s=60.0,
             hint=f"{hint}ems_esp",
-            known_limits=("setpoint_only_below_panel_setting",),
+            # W32 (R6.5): and the one to check on one's own boiler before control is switched on
+            known_limits=("setpoint_only_below_panel_setting", "may_keep_setpoint_or_ignore_off"),
         ),
         Connection.RELAY: ConnectionForm(hint=f"{hint}relay"),
         Connection.OTHER_ENTITY: ConnectionForm(hint=f"{hint}other_entity"),
