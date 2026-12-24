@@ -32,7 +32,8 @@ thermostat — "off", before its first refresh neither ``is_ready`` nor the rest
   ``NO_ZONE_ISSUE_S``. The controller follows it after the demand.
 
 A fact about the zones, not the session: it is followed at every step, whatever holds control,
-and switching control off and on does not start it again.
+and switching control off and on does not start it again. A house without a control unit has one
+too, followed by the monitor at each refresh for the two repairs alone.
 """
 
 from __future__ import annotations
@@ -117,8 +118,8 @@ def every_zone_unknown_since(
     now: float,
     max_age: float | None,
 ) -> float | None:
-    """Since when no configured zone is known (``None``: one is, or none is configured); the
-    monitor follows it without a recognition period."""
+    """Since when no configured zone is known (``None``: one is, or none is configured), a
+    recognition period included."""
     if not zones or any(zone.is_known(now, max_age) for zone in zones):
         return None
     return now if previous is None else _not_after(previous, now)

@@ -300,7 +300,7 @@ from .core.zone_call import (
     zone_call,
 )
 from .core.zone_call import zones_call as judge_zones
-from .core.zone_watch import every_zone_unknown_since, issue_due
+from .core.zone_watch import ZoneWatch, follow_zones, no_zone_issue_due, silent_rooms
 from .forecasts import ForecastRecorder
 from .transport.entities import (
     EntityTransport,
@@ -793,9 +793,9 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
         # last command to restore (decision 3, answer K).
         self.control_readable = True
         self._control_provider: Callable[[], dict[str, Any]] | None = None
-        # Decision 3's repair issue: every zone unknown since, for the monitor only; the kind
-        # raised now.
-        self._zones_unknown_since: float | None = None
+        # The zones as the monitor follows them, for the repairs where no control unit runs — every
+        # zone unknown (decision 3), silent rooms (W32, Q1); the kind of the first raised now.
+        self._zone_watch = ZoneWatch()
         self._no_zone_issue: str | None = None
         self._silent_rooms_issue: tuple[str, ...] = ()  # the rooms the raised issue names
         # X6: the suggestion the last analysis gave; the wall thermostat's warning since, and
@@ -2616,17 +2616,20 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
         self._alarms = self._current_alarms(snapshot, now, list(zone_states.values()))
         self._follow_starts(raised_before, snapshot, now)
         # No zone known while Home Assistant starts is VT not started yet (PB-53).
-        self._zones_unknown_since = (
-            every_zone_unknown_since(
-                self._zones_unknown_since, list(zone_states.values()), now, ZONE_MAX_AGE_S
-            )
-            if self.hass.state is CoreState.running
-            else None
+        self._zone_watch = follow_zones(
+            self._zone_watch,
+            list(zone_states.values()),
+            now,
+            ZONE_MAX_AGE_S,
+            starting=self.hass.state is not CoreState.running,
+            outside=config.installation.outside_zones,
         )
         if self.control is None:
-            # No control unit (monitor only, or one that only hands back): the monitor tells.
-            due = issue_due(self._zones_unknown_since, now)
+            # No control unit (monitor only, or one that only hands back): the monitor tells, with
+            # the waits the control unit has.
+            due = no_zone_issue_due(self._zone_watch, now)
             self.report_no_zone_known("monitor" if due else None)
+            self.report_silent_rooms(silent_rooms(self._zone_watch, now))
         alarms = dict(self._alarms)
         alarms.update(self.trends(now))
         self._follow_notices(snapshot, alarms, now)
