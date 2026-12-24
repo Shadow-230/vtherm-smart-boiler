@@ -38,7 +38,7 @@ changes what is written to a boiler.
 | 0.4 | — | Before 0.4, beside 0.3: the simulator learns VT's power criterion, a bypass and a floor zone on a long cycle | in `plan-0.3.md` |
 | 0.4 | — | The power-limit issue's "Ignore" held across burns, not within one burn only (from `plan-i24-repair-issues.md`); proposed | in `plan-0.3.md` |
 | Later | CH2 | A second circuit through the boiler: OpenTherm CH2, EMS-ESP HC2–HC4, two circuits fed straight from the boiler | in `plan-0.3.md` |
-| Later | W32 | The water follows the emitters that call, in any layout | in `plan-0.3.md` |
+| Later | W32 | The water follows the emitters that call, in any layout | [`plan-w32-water-by-callers.md`](plans/plan-w32-water-by-callers.md) |
 | Later | W14 | The rest of a circuit behind a mixing valve: a three-point actuator on two switches, the circuit's pump (its main part went out as I28) | in `plan-0.3.md` |
 | Later | W9 | Valves kept open through the boiler pump's overrun; opt-in; after 0.4 | in `plan-0.3.md` |
 | Later | W11 | What replaces the comfort correction, if anything; after its analysis | in `plan-0.3.md` |

@@ -38,7 +38,7 @@ liczą; nic w nich nie zmienia tego, co trafia do kotła.
 | 0.4 | — | Przed 0.4, obok 0.3: symulator uczy się kryterium mocy VT, bypassu i podłogówki na długim cyklu | w `plan-0.3.md` |
 | 0.4 | — | „Ignoruj” w zgłoszeniu o limicie mocy trzymane przez kolejne palenia, nie tylko w jednym (z `plan-i24-repair-issues.md`); propozycja | w `plan-0.3.md` |
 | Później | CH2 | Drugi obieg przez kocioł: OpenTherm CH2, EMS-ESP HC2–HC4, dwa obiegi zasilane prosto z kotła | w `plan-0.3.md` |
-| Później | W32 | Woda dopasowana do odbiorników, które wołają, w każdym układzie | w `plan-0.3.md` |
+| Później | W32 | Woda dopasowana do odbiorników, które wołają, w każdym układzie | [`plan-w32-water-by-callers.md`](../../en/development/plans/plan-w32-water-by-callers.md) |
 | Później | W14 | Reszta obiegu za zaworem mieszającym: siłownik trójpunktowy na dwóch przełącznikach, pompa obiegu (główna część weszła jako I28) | w `plan-0.3.md` |
 | Później | W9 | Zawory otwarte w czasie wybiegu pompy kotła; z wyboru; po 0.4 | w `plan-0.3.md` |
 | Później | W11 | Co zastąpi korektę komfortu, jeśli cokolwiek; po jej analizie | w `plan-0.3.md` |
