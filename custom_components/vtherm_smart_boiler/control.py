@@ -1796,6 +1796,9 @@ class ControlUnit:
                     rewritten_at=rewritten_at,
                     baseline=baseline,
                     fallbacks=() if fallback_at is None else (fallback_at,),
+                    # Until the read-back shows another value: owed or not, and whichever unit
+                    # owes it, never this session's value from before the plugin (W32).
+                    probed=None if probe_held is None else (now, probe_held),
                     probes=day_of(probes, now),
                     probes_ended=day_of(probes_ended, now),
                 ),
@@ -3327,9 +3330,9 @@ class ControlUnit:
             self._baseline = session.loop.setpoint.baseline
         guard = session.loop.setpoint
         if self._hand_back_pending and self._release_probe is not None and guard.probe_held is None:
-            # W32: the owed hand-back has not seen a probe's value leave the boiler yet: where
-            # this step takes the boiler again, that value is the plugin's own — never the one
-            # from before the plugin, nor another controller's.
+            # W32: the owed hand-back has not seen a probe's value leave the boiler yet, though a
+            # reading showed another: where this step takes the boiler again, that value is the
+            # plugin's own — never the one from before the plugin, nor another controller's.
             owed = replace(guard, probed=(now, self._release_probe))
             session.loop = replace(session.loop, setpoint=owed)
         was_latched = session.loop.control.latched

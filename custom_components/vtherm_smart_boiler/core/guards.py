@@ -101,7 +101,8 @@ for, the probe's own value — is judged by the classes above.
 
 The guard's memory — the baseline, the block, its counters, the class "ignored from the start",
 the clip — lasts the session, across hand-backs inside it (``after_hand_back``); the one rewrite is
-remembered for its day, across sessions too (``for_new_session``), and so are the day's probes;
+remembered for its day, across sessions too (``for_new_session``), and so are the day's probes; a
+probe's value is remembered across both until the read-back shows another, as the plugin's own;
 the lowest water accepted lasts the session. Heating on/off follows what the
 controller asks at once: nothing counted or timed holds it against VT
 (``docs/en/specification/scope.md`` principle 12) beyond the one-step write-rate guard.
@@ -595,8 +596,8 @@ def after_hand_back(state: GuardState) -> GuardState:
     """A hand-back inside the session: the per-send fields go; the session's memory — the
     baseline, the block, the counters, the class "ignored from the start", the clip — and the
     one rewrite stay (P-06); so do the lowest water accepted and the day's probes. A probe running
-    ends here without a verdict: the hand-back's release must leave its value too
-    (``probe_held``, read before)."""
+    ends here without a verdict; its value stays known (``probe_held``) until the read-back shows
+    another: the hand-back's release must leave it too, and it is never the value from before."""
     memory = {
         name: getattr(state, name)
         for name in (
@@ -625,19 +626,42 @@ def after_hand_back(state: GuardState) -> GuardState:
             "probes",
         )
     }
-    return GuardState(**memory, probes_ended=_ended_with(state))
+    return GuardState(**memory, probed=_probed_last(state), probes_ended=_ended_with(state))
 
 
 def for_new_session(state: GuardState, now: float) -> GuardState:
     """A new session (control switched off and on, the return by itself): everything starts
-    afresh but the one rewrite and the probes, remembered for their day (provisional, K4)."""
+    afresh but the one rewrite and the probes, remembered for their day (provisional, K4) — and a
+    probe's value the boiler may still hold, for a day at most: it would become the new session's
+    value from before the plugin."""
     rewritten = state.rewritten_at
     keep = rewritten is not None and now - rewritten < REWRITE_WINDOW_S
+    probed = _probed_last(state)
     return GuardState(
         rewritten_at=rewritten if keep else None,
+        probed=probed if probed is not None and now - probed[0] < DAY else None,
         probes=day_of(state.probes, now),
         probes_ended=day_of(_ended_with(state), now),
     )
+
+
+def _probed_last(state: GuardState) -> tuple[float, float] | None:
+    """A probe's value the boiler may still hold, and when it was last asked for."""
+    if state.probe is None:
+        return state.probed
+    at = state.probe.started_at if state.written_at is None else state.written_at
+    return at, state.probe.value
+
+
+def follow_probed(state: GuardState, read_back: float | None, config: GuardConfig) -> GuardState:
+    """An ended probe's value is gone once the read-back shows another one — a 0 says nothing.
+    Followed at every step, also while control writes nothing (``core.loop``)."""
+    probed = state.probed
+    if probed is None or read_back is None or abs(read_back) <= ZERO_K:
+        return state
+    if _near(read_back, probed[1], config.tolerance):
+        return state
+    return replace(state, probed=None)
 
 
 def _ended_with(state: GuardState) -> tuple[float, ...]:
@@ -1356,13 +1380,7 @@ def _observe(
     state = _follow_zero(state, read_back, ours, trace, returned, quiet, now, config)
     short_zero = state.zero is not None and not _zero_lasted(state, now)
     has_sent = state.written is not None or bool(state.sent_values) or state.ever_confirmed
-    probed = state.probed
-    if (
-        probed is not None
-        and abs(read_back) > ZERO_K
-        and not _near(read_back, probed[1], tolerance)
-    ):
-        state = replace(state, probed=None)  # an ended probe's value is gone
+    state = follow_probed(state, read_back, config)
     if not ours and not (short_zero and has_sent) and state.probed is None:
         # A 0 seen after the plugin has sent becomes the baseline only once it has lasted; a
         # probe's value never does.

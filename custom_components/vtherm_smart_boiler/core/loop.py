@@ -24,8 +24,8 @@ H). The guards keep their memory across it (P-06): a hand-back inside a session 
 what was sent. A probe of the setpoint (Q2 of W32) is written like any setpoint — on the entity's
 grid, within the limits and the entity's own maximum — as ``WriteKind.PROBE``:
 ``GuardState.written`` stays the request, the one value to store as the last command, and
-``GuardState.probe_held``, read before the step that hands back, is the probe's value its release
-must leave too.
+``GuardState.probe_held``, kept through a hand-back and into a new session until the read-back
+shows another value, is the probe's value its release must leave too.
 
 On the relay path (class 3, X8) there is no setpoint and no heating switch: the loop plans no
 guard write and hands heating on/off to the relay rule (``core.relay``), whose lost commands count
@@ -64,6 +64,7 @@ from .guards import (
     add_loss,
     after_hand_back,
     confirmation_missing,
+    follow_probed,
     for_new_session,
     losses_warning,
     plan_write,
@@ -167,10 +168,11 @@ def after_hand_back_loop(state: LoopState, control: ControlState) -> LoopState:
 
 
 def new_session(state: LoopState, now: float) -> LoopState:
-    """A new session: everything afresh but each guard's one rewrite, kept for its day, the
-    boiler link's window and the zones' watch — facts about the link and the zones, not the
-    session: switching control off and on does not make a lost link fresh (X2), nor start the
-    recognition period again or drop a zone's last answer in its grace (decision 3) — and the
+    """A new session: everything afresh but each guard's one rewrite, kept for its day, a probe's
+    value the boiler may still hold (W32), the boiler link's window and the zones' watch — facts
+    about the link and the zones, not the session: switching control off and on does not make a
+    lost link fresh (X2), nor start the recognition period again or drop a zone's last answer in
+    its grace (decision 3) — and the
     comfort correction's outdoor readings and starts baseline (rules 3 and 5, decision 11 of
     0.2.3): the weather's last hour stays known, and a new session's rise is judged against the
     hours before the last one began until it has stayed at 0 for the window — and the curve's
@@ -311,6 +313,8 @@ def loop_step(
     if config.relay is not None:
         return _relay_step(state, inputs, config, config.relay, relay_seen or RelaySeen())
     now = inputs.now
+    left = follow_probed(state.setpoint, confirmed_setpoint, config.setpoint_guard)
+    state = replace(state, setpoint=left)
     if config.ch_writes:
         # The plugin can no longer switch heating off (answer O), or cannot make the boiler heat
         # (decision 4 of 0.2.3): latched and handed back, whatever alarm reaction is stored.
