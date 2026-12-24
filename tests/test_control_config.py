@@ -239,11 +239,12 @@ def test_blockers(changes: dict, blocker: str) -> None:
 
 
 def test_one_direct_circuit_only_and_underfloor_needs_a_cap() -> None:
-    """I8 (decision F6): none the boiler mixes (CH2, later); any number fed straight from the
-    boiler, behind a fixed valve or run by other automation. W32 (steps 7 to 9): two or more
-    straight circuits are no longer refused as such — only until each says what its water is
-    (``circuits_water_not_answered``, tests/test_own_water_config.py); the reason
-    ``one_direct_circuit_only`` stays for a circuit the boiler mixes."""
+    """I8 (decision F6): any number fed straight from the boiler, behind a fixed valve or run by
+    other automation. W32 (steps 7 to 9): two or more straight circuits are no longer refused as
+    such — only until each says what its water is (``circuits_water_not_answered``,
+    tests/test_own_water_config.py). Step 10: a circuit the boiler mixes has reasons of its own by
+    connection (tests/test_second_circuit_config.py), the gateway's here;
+    ``one_direct_circuit_only`` stays for a house without a circuit."""
     blocked = [
         (Circuit("a"), Circuit("b", CircuitControl.THROUGH_BOILER)),  # one the boiler mixes
         (Circuit("a", CircuitControl.THROUGH_BOILER),),
@@ -251,9 +252,11 @@ def test_one_direct_circuit_only_and_underfloor_needs_a_cap() -> None:
     ]
     for circuits in blocked:
         layout = Installation(Boiler(BoilerClass.FLOW_SETPOINT), circuits)
-        assert "one_direct_circuit_only" in config_blockers(
-            parse_control(OTGW, layout, None), layout
-        )
+        found = config_blockers(parse_control(OTGW, layout, None), layout)
+        assert "second_circuit_gateway_faulty" in found
+        assert "one_direct_circuit_only" not in found
+    none = Installation(Boiler(BoilerClass.FLOW_SETPOINT), ())
+    assert "one_direct_circuit_only" in config_blockers(parse_control(OTGW, none, None), none)
     # Two straight circuits: refused, with the reason of the question, until both answer.
     two = Installation(Boiler(BoilerClass.FLOW_SETPOINT), (Circuit("a"), Circuit("b")))
     found = config_blockers(parse_control(OTGW, two, None), two)
@@ -327,11 +330,13 @@ def test_every_blocker_is_listed() -> None:
         ),
     ]
     two = Installation(Boiler(BoilerClass.READ_ONLY), (Circuit("a"), Circuit("b")))
-    # W32: a circuit the boiler mixes still gives the old reason; two straight ones the new one;
-    # an own curve without its slope, the third.
+    # W32: two straight circuits unanswered; an own curve without its slope; no circuit at all; a
+    # circuit the boiler mixes has its reasons by connection, below.
+    no_circuit = Installation(Boiler(BoilerClass.FLOW_SETPOINT), ())
     mixed_by_boiler = Installation(
         Boiler(BoilerClass.FLOW_SETPOINT),
         (Circuit("a"), Circuit("b", CircuitControl.THROUGH_BOILER)),
+        (Zone("climate.b", "b", EmitterType.UNDERFLOOR),),
     )
     incomplete = Installation(
         Boiler(BoilerClass.FLOW_SETPOINT),
@@ -346,6 +351,7 @@ def test_every_blocker_is_listed() -> None:
     no_zones = Installation(Boiler(BoilerClass.FLOW_SETPOINT), (Circuit("main"),))
     cases += [
         (OTGW, two),
+        (OTGW, no_circuit),
         (OTGW, mixed_by_boiler),
         (OTGW, incomplete),
         (OTGW, floor),
@@ -417,6 +423,14 @@ def test_every_blocker_is_listed() -> None:
     for rule in (LowestWaterRule(BoilerTechnology.STANDARD), LowestWaterRule(None)):
         control = parse_control(OTGW, RADIATORS, None, lowest_water=rule)
         found |= set(config_blockers(control, RADIATORS))
+    # W32, step 10: a circuit the boiler mixes — on a connection that cannot set it; on EMS-ESP two
+    # of them at once, one not saying of a control unit, without entities and with a floor without
+    # its highest water, the other run by a control unit.
+    found |= set(config_blockers(parse_control(ENTITY, mixed_by_boiler, None), mixed_by_boiler))
+    unit = Circuit("c", CircuitControl.THROUGH_BOILER, boiler_controls=True)
+    two_mixed = replace(mixed_by_boiler, circuits=(*mixed_by_boiler.circuits, unit))
+    control = parse_control(ENTITY, two_mixed, None, connection=Connection.EMS_ESP)
+    found |= set(config_blockers(control, two_mixed))
     # T4: no checked device file gives the connection (each test starts with the shipped ones).
     use_device_files({})
     control = parse_control(OTGW, RADIATORS, None, connection=Connection.OPENTHERM_GW)
@@ -2466,7 +2480,8 @@ BLOCKER_PRECEDENCE = [
         ["circuits_water_not_answered"],
     ),
     (
-        "a circuit the boiler mixes before the underfloor rule",
+        # W32, step 10: the gateway's own reason; the other circuits' lacks are told beside it.
+        "a circuit the boiler mixes on the gateway beside the underfloor rule",
         OTGW,
         Installation(
             Boiler(BoilerClass.FLOW_SETPOINT),
@@ -2475,7 +2490,7 @@ BLOCKER_PRECEDENCE = [
         ),
         None,
         _ALL_SIGNALS,
-        ["one_direct_circuit_only"],
+        ["second_circuit_gateway_faulty", "underfloor_not_answered"],
     ),
     (
         "underfloor without its maximum",
