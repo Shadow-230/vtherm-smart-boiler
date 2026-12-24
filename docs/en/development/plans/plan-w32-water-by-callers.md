@@ -282,7 +282,7 @@ and makers alike (part 10, Q7.2).
    relay room, in which the room does not call at all. Today, in 3 and 7, it is 30 minutes or two cycles,
    whichever is longer. One cycle is built unless the simulator shows the water jumping:
    [Q3](#q3-how-long-the-hold-lasts). VT is not asked to hold anything and no valve is moved: the hold is
-   the plugin's, and only about the water. Which rooms it serves: [Q4](#q4-which-rooms-the-hold-serves).
+   the plugin's, and only about the water. It serves every room: [Q4](#q4-which-rooms-the-hold-serves).
 2. **A rise starts at once, a fall after the hold.** Both by the user's setting "Setpoint ramp",
    1 K a minute by default, as today.
 3. **When heating starts after a pause, the water starts at the calling group's own temperature.** New:
@@ -453,7 +453,7 @@ The guide also tells the user what the change means for the rooms' own control:
 
 ## Open questions
 
-🔒 Q2, Q4, Q5 and Q6 wait for the owner (Q2 put off by the owner to later); Q1 and Q3 are answered. Until an answer the recommended one is planned, none is built.
+🔒 Q2, Q5 and Q6 wait for the owner (Q2 put off by the owner to later); Q1, Q3 and Q4 are answered. Until an answer the recommended one is planned, none is built.
 
 ### Q1. A room of which nothing is known
 
@@ -510,13 +510,13 @@ the simulator that shows the water jumping brings the question back. No source g
 
 ### Q4. Which rooms the hold serves
 
-Point 5. Decided provisionally: only rooms VT switches in a cycle; none for valves that regulate.
+✅ **Answered: a** (the owner, 2026-12-24), point 5: every room. It replaces the earlier answer, only rooms VT switches in a cycle.
 
 - But a thermostat of another device (`climate`), and a head that reports "idle", break off their call too.
 - A regulating valve that shuts for a moment would begin a "pause" (R5.3), and the water would drop at once.
 - **a)** Every room, as today beside a mixing valve. **b)** Every room whose call can break off by itself, none for VT's own
-  regulating valves. **c)** Rooms with a relay only, as decided.
-- **Recommended: a.** One rule, no jump with any device. Its price: the warmer water stays some 15 minutes longer after a
+  regulating valves. **c)** Rooms with a relay only, the earlier answer.
+- **Why a:** one rule, no jump with any device. Its price: the warmer water stays some 15 minutes longer after a
   regulating valve has really shut.
 
 ### Q5. The excess before a fixed valve
@@ -551,7 +551,6 @@ Point 9 needs it. VT gives "not active" both for a head that is unavailable and 
 | Decision | The publications | What the plan does |
 |---|---|---|
 | An unknown room does not count (3, 9) | divided; against leaving many rooms out at once | the owner's decision, with a repair (Q1); Q6 for a head that is unavailable |
-| The hold only for rooms in a cycle (5) | silent; but other devices break off too (VT's code) | Q4 |
 | Nothing known of a circuit: the main curve (15) | makers set a fixed temperature for it | the decision, with the field "Water temperature needed" offered; an undeclared floor without a mixer would get the radiators' water, which is why the form asks |
 | The first wish not to cut radiators that need 55 °C (16) | none allows a floor without a mixer more than its limit | the owner's later choice: today's limit |
 | A constant excess before a fixed valve (17) | asked for at the greatest need; silent on mild weather | Q5 |
