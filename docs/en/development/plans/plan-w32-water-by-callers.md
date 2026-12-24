@@ -45,6 +45,8 @@ source that contradicts an earlier decision of the owner is reported to the owne
 - 2026-12-24: today's VT and its limits for starting the boiler are too general and do not control
   well. So nothing seen under them is a yardstick: not the number of starts, not how far the valves
   open, not how often only the floor takes heat.
+- 2026-12-24: the number of calls and of valve openings depends on the logic of the VT and SmartPI
+  version in use.
 - 2026-12-24: the plan says how such control is carried out, above all with OpenTherm.
 - 2026-12-24: every element and every layout goes through the publications.
 
@@ -98,6 +100,8 @@ thermostats in one room; one thermostat over both.
    need?
 6. While the radiators' valves are only a little open, or open by turns, which share of the heat do
    they still take, and what becomes of their rooms when the water is cooler?
+7. Which signs of need do not depend on the room controller's own logic, so that they mean the same
+   after that logic changes, and with another make of controller?
 
 ### Q3. The water of each group
 
@@ -139,6 +143,8 @@ thermostats in one room; one thermostat over both.
 2. How do controllers that learn a room model take a supply temperature that changes between two
    levels?
 3. How fast do a radiator, a convector and a floor answer such a change?
+4. With the same need for heat, how much do the controller's cycle, dead band, smallest opening and
+   valve curve change how often and how far a valve opens?
 
 ### Q7. When something fails
 
@@ -198,6 +204,7 @@ EMS-ESP, ESPHome, DIYLess and a user's own entity:
    simulator?
 4. Which shares of the heating season does a floor heat alone in published houses with both?
 5. Against what is a new control compared where the control in use is itself poor?
+6. How is a control of the water shown to work with room controllers of different logic?
 
 ## Facts
 
@@ -227,6 +234,25 @@ questions, as everything else is.
 8. More than one circuit fed straight, or any the boiler mixes, blocks control
    (`control_config.py`, `_circuit_blockers`).
 9. Only the first circuit is written and read back (`transport/writers.py`, `core/signals.py`).
+
+### What an opening and a call mean
+
+They follow from the version and the settings of VT and SmartPI, read in the releases kept in
+`vendor/`:
+
+- **A call:** VT counts a radiator as active when its valve stands above its closed position,
+  however little (VT 10.4.0 and 13.0.0, `underlyings.py`, `is_device_active`). VT raises the smallest
+  opening and drops the openings under a threshold by the user's settings.
+- **An opening is not a share of heat.** SmartPI's valve curve, a user's option, puts 0 to 90 % of
+  its demand between two openings, 7 % and 15 % by default (1.0.0; in 0.4.0 80 % of the demand up to
+  15 %). With it a radiator open 15 % may give nearly all its heat; without it 15 % is 15 % of the
+  demand.
+- **How often a valve moves** changed too: in 1.0.0 the control near the setpoint; in 1.1.3 the
+  closing above the setpoint, for valves that report idle while open; in 1.2.0 a new option, off by
+  default, that moves the valve between two openings within each cycle (SmartPI's `CHANGELOG.md`).
+- **The boiler's call** after VT's delay changed in 12.1.0: a drop during the wait now cancels it.
+
+So a level of opening, or a count of openings, found under one version need not hold under the next.
 
 ### OpenTherm and the gateway
 
@@ -292,9 +318,10 @@ layouts in the releases. How a setting is stored is the code's own matter.
 
 A read of the owner's own history, made by the owner in another session (2026-12-24), tells how long
 only the floor took heat and how far the radiators' valves stood open. By the owner's word it is a
-hint, never an oracle: it was recorded under a control that is itself too general. It may suggest a
-question; it answers none and sets no rule. No value of it goes into the plugin, its tests or its
-documents, and the publications' check is not given it.
+hint, never an oracle: it was recorded under a control that is itself too general, and while new
+releases of VT and SmartPI came out, so its parts are not compared without the versions they ran
+under. It may suggest a question; it answers none and sets no rule. No value of it goes into the
+plugin, its tests or its documents, and the publications' check is not given it.
 
 ## Steps, once the rules are approved
 
