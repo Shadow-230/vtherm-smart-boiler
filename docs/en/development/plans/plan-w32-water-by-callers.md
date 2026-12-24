@@ -207,7 +207,7 @@ is the plugin's caution, not a source's.
 2. **Behind a mixer the circuit's excess is added, once.** The excess is
    [a field of the circuit](#the-field-for-the-excess), 0 to 20 K, 5 at first. The plugin never picks it by
    the type of the valve; the field's text tells what each type usually needs. Before a fixed valve
-   [Q5](#q5-the-excess-before-a-fixed-valve) decides whether the whole of it is added in mild weather.
+   it grows with the need for heat ([Q5](#q5-the-excess-before-a-fixed-valve)).
 3. **Which circuits have the field:**
 
 | The circuit | The field | Against today |
@@ -453,7 +453,7 @@ The guide also tells the user what the change means for the rooms' own control:
 
 ## Open questions
 
-🔒 Q2, Q5 and Q6 wait for the owner (Q2 put off by the owner to later); Q1, Q3 and Q4 are answered. Until an answer the recommended one is planned, none is built.
+🔒 Q2 and Q6 wait for the owner (Q2 put off by the owner to later); the others are answered. Until an answer the recommended one is planned, none is built.
 
 ### Q1. A room of which nothing is known
 
@@ -521,14 +521,15 @@ the simulator that shows the water jumping brings the question back. No source g
 
 ### Q5. The excess before a fixed valve
 
-Point 17. The owner chose the curve + a constant excess, and later doubted it for mild weather.
+✅ **Answered: b** (the owner, 2026-12-24), point 17: the excess grows with the need for heat, once the simulator has compared it
+with a; where the result does not bear it out, a stays. Only a fixed valve is concerned, not a motor-driven mixer. Before it
+the owner had chosen the curve + a constant excess, and doubted it for mild weather.
 
 - **What the publications say:** Wittigsthal asks for at least 15 K "at the greatest need (nominal output)", so in frost;
   Multibeton for 10 to 15 K without naming the weather. About mild weather none says anything on the excess.
-- **a)** The whole excess always (the owner's choice so far). **b)** An excess that grows with the need for heat: small in
+- **a)** The whole excess always (the earlier choice). **b)** An excess that grows with the need for heat: small in
   mild weather, whole in frost. **c)** None, the decision of 2026-10-14.
-- **Recommended: b, tried in the simulator against a; without a result a stays**, as too warm a floor is the smaller fault.
-  Its rule: excess × (curve now − 20) / (full − 20), between 0 and the whole, where "full" is the lower of the curve at
+- **Why a stays without a result:** too warm a floor is the smaller fault. The rule of b: excess × (curve now − 20) / (full − 20), between 0 and the whole, where "full" is the lower of the curve at
   −15 °C and the valve's setting; where "full" is 20 °C or less, the whole excess. Made-up numbers, full at 40 °C, excess
   10: at a curve of 26 the boiler gives 29, at 35 it gives 42.5, at 40 it gives 50. Where the coldest days are milder
   than −15 °C and the valve is set above the curve, b gives a little less than the whole on them (about three quarters
@@ -553,7 +554,7 @@ Point 9 needs it. VT gives "not active" both for a head that is unavailable and 
 | An unknown room does not count (3, 9) | divided; against leaving many rooms out at once | the owner's decision, with a repair (Q1); Q6 for a head that is unavailable |
 | Nothing known of a circuit: the main curve (15) | makers set a fixed temperature for it | the decision, with the field "Water temperature needed" offered; an undeclared floor without a mixer would get the radiators' water, which is why the form asks |
 | The first wish not to cut radiators that need 55 °C (16) | none allows a floor without a mixer more than its limit | the owner's later choice: today's limit |
-| A constant excess before a fixed valve (17) | asked for at the greatest need; silent on mild weather | Q5 |
+| A constant excess before a fixed valve (17) | asked for at the greatest need; silent on mild weather | replaced by the owner's answer to Q5 |
 | A separator: only a text (20) | Viessmann and others put a sensor behind it | the decision; control by a sensor is an item of its own |
 
 On points 1, 13, 24 to 26 and 28 to 30, on how the work is done, the publications are silent. The others agree.
