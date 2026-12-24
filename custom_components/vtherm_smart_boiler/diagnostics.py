@@ -131,7 +131,15 @@ def _control(coordinator: SmartBoilerCoordinator) -> dict[str, Any] | None:
         "vt_off_hold": _off_hold(control.off_hold),
         "mixing": _mixing(control.options),
         "own_water": _own_water(control.options),
+        **_second(control.options),
     }
+
+
+def _second(options: ControlOptions) -> dict[str, Any]:
+    """W32 (R6.3): the circuit the boiler mixes itself, as control reads it — through what it is
+    set, its entities, its highest water and whether its pump command carries the water; nothing
+    without one. What it does now is the status's ``second_circuit``, its hold in ``stored``."""
+    return {} if options.second is None else {"second_circuit": asdict(options.second)}
 
 
 def _cutoff(options: ControlOptions, state: CutoffState | None, holds: bool) -> dict[str, Any]:

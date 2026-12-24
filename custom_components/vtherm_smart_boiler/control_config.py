@@ -104,6 +104,7 @@ from .core.installation import (
     Installation,
     MixingDrive,
     MixingTarget,
+    SecondDevice,
     Zone,
 )
 from .core.limits import LOWEST_WATER_CONDENSING, FlowLimits, LowestWaterRule, install_cap
@@ -1222,6 +1223,19 @@ MIXING_FLOOR_LIMITER = "mixing_floor_limiter_not_confirmed"
 # is; a circuit with water of its own that lacks its curve or its temperature.
 CIRCUITS_WATER_NOT_ANSWERED = "circuits_water_not_answered"
 CIRCUIT_WATER_INCOMPLETE = "circuit_water_incomplete"
+# W32 (R6.3): a circuit the boiler mixes itself. The connection cannot set it: an OpenTherm
+# Gateway until its firmware is repaired and the plugin follows, or any other way. On EMS-ESP,
+# whether a control unit of the boiler runs it is not said, or one does. One of its entities is
+# missing, of the wrong kind or of use elsewhere; a floor on it without its highest water; more
+# than one such circuit; and, read at run time, the boiler does not say that it has one.
+SECOND_GATEWAY_FAULTY = "second_circuit_gateway_faulty"
+SECOND_NOT_SETTABLE = "second_circuit_not_settable"
+SECOND_CONTROL_UNIT_NOT_ANSWERED = "second_circuit_control_unit_not_answered"
+SECOND_CONTROL_UNIT = "second_circuit_control_unit"
+SECOND_TWO = "second_circuit_two"
+SECOND_ENTITIES_MISSING = "second_circuit_entities"
+SECOND_WITHOUT_MAX_FLOW = "second_circuit_without_max_flow"
+SECOND_NOT_PRESENT = "second_circuit_not_present"
 # Everything ``config_blockers`` may report (translation keys).
 CONFIG_BLOCKERS = (
     # I6 (decision 6): monitoring only — chosen on purpose.
@@ -1296,6 +1310,14 @@ CONFIG_BLOCKERS = (
     MIXING_ENTITY_IN_TWO_ROLES,
     MIXING_ON_RELAY,
     MIXING_FLOOR_LIMITER,
+    # W32: a circuit the boiler mixes itself.
+    SECOND_GATEWAY_FAULTY,
+    SECOND_NOT_SETTABLE,
+    SECOND_CONTROL_UNIT_NOT_ANSWERED,
+    SECOND_CONTROL_UNIT,
+    SECOND_TWO,
+    SECOND_ENTITIES_MISSING,
+    SECOND_WITHOUT_MAX_FLOW,
 )
 OTGW_PATHS = frozenset({WritePath.OPENTHERM_GW, WritePath.OTGW_MQTT})
 # Write types control may use: nothing the boiler stores in its memory.
@@ -1500,6 +1522,28 @@ class MixingOptions:
 
 
 @dataclass(frozen=True, slots=True)
+class SecondOptions:
+    """W32 (R6.3): the circuit the boiler mixes itself, as control sets it: through what, its
+    entities, its highest water, and whether its pump command carries its water."""
+
+    circuit_id: str
+    device: SecondDevice
+    setpoint: str
+    switch: str
+    present: str | None = None
+    active: str | None = None
+    read_back: str | None = None  # a sensor of its own; ``None``: the number reads itself back
+    maximum: float | None = None
+    pump_with_setpoint: bool = True
+
+    @property
+    def entities(self) -> tuple[str, ...]:
+        """Every entity it writes or reads."""
+        found = (self.setpoint, self.switch, self.present, self.active, self.read_back)
+        return tuple(e for e in found if e)
+
+
+@dataclass(frozen=True, slots=True)
 class ControlOptions:
     write_path: WritePath | None = None
     setpoint_entity: str | None = None
@@ -1565,6 +1609,9 @@ class ControlOptions:
     lowest_water_stand_in: bool = False
     # I28.1: the circuits behind a mixing valve the plugin runs, with their entities.
     mixing: tuple[MixingOptions, ...] = ()
+    # W32 (R6.3): the circuit the boiler mixes itself, where its settings are complete and the
+    # connection can set it.
+    second: SecondOptions | None = None
     # W33-D13: why the stored outdoor cut-off cannot be used (``CutoffProblem``'s value, or
     # ``CUTOFF_SWITCH_PROBLEM``); ``None`` where it can, or is off. Its repair issue names it; the
     # cut-off is off meanwhile (``ControlConfig.outdoor_cutoff`` keeps the bad value) and control
@@ -2295,9 +2342,13 @@ def water_answered(circuit: Circuit) -> bool:
     """Whether the user said what a circuit's water is, so that it is a group of its own: a
     straight one or one behind a fixed valve by water of its own — on the main curve its rooms are
     the main group's; one of other automation by both its answers, the mixer and the water, the
-    main curve too: its own entity asks for that water. Answered by half, it works as before."""
+    main curve too: its own entity asks for that water. Answered by half, it works as before. One
+    the boiler mixes (R6.3) by the choice of its water, the main curve too: that water is written
+    to it apart."""
     if circuit.control is CircuitControl.SEPARATE:
         return circuit.has_mixer is not None and circuit.water_choice is not None
+    if circuit.control is CircuitControl.THROUGH_BOILER:
+        return circuit.water_choice is not None
     return (
         circuit.control in (CircuitControl.UNMIXED_SHARED, CircuitControl.PASSIVE_FIXED)
         and circuit.water_choice in _OWN_WATER
@@ -2307,10 +2358,12 @@ def water_answered(circuit: Circuit) -> bool:
 def _floor_without_water(circuit: Circuit, installation: Installation) -> bool:
     """R2: a floor on a circuit of other automation, once the user said whether it has a mixer and
     what its water is (``water_answered``), needs water of its own: it asks through an entity, and
-    would get the radiators' water."""
+    would get the radiators' water. So does a floor on a circuit the boiler mixes (R6.3)."""
+    marked = EmitterType.UNDERFLOOR in installation.emitters_in(circuit.circuit_id)
+    if circuit.control is CircuitControl.THROUGH_BOILER:
+        return marked and circuit.water_choice not in _OWN_WATER
     if circuit.control is not CircuitControl.SEPARATE or not water_answered(circuit):
         return False
-    marked = EmitterType.UNDERFLOOR in installation.emitters_in(circuit.circuit_id)
     floor = marked or installation.unmixed_underfloor(circuit) is True
     return floor and circuit.water_choice not in _OWN_WATER
 
@@ -2327,6 +2380,7 @@ def _group(
     excess: float | None = None,
     *,
     rest: bool = False,
+    own_setpoint: bool = False,
 ) -> WaterGroup | None:
     """A group by the settings; ``None`` where its choice lacks its slope or its temperature."""
     if choice is None:
@@ -2348,25 +2402,32 @@ def _group(
         EXCESS_DEFAULT_K if excess is None else excess,
         highest,
         rest=rest,
+        own_setpoint=own_setpoint,
     )
 
 
-def own_water(installation: Installation) -> tuple[tuple[WaterGroup, ...], tuple[str, ...]]:
+def own_water(
+    installation: Installation, second: SecondDevice | None = None
+) -> tuple[tuple[WaterGroup, ...], tuple[str, ...]]:
     """W32: the groups of ``core.water`` the settings make beside the main curve's and the mixing
     valves' — each circuit the user gave water of its own or, of other automation, answered for,
     and the floor rooms on a straight circuit they share —, and the circuits that chose without
     saying what (control is then refused). Without a choice there is none, whatever else is
     stored. ``highest``: a fixed valve's setting, else the circuit's highest water; the excess is
-    that of its mixer."""
+    that of its mixer. A circuit the boiler mixes says what its water is, or it is one of the
+    latter; ``second``: through what it is set — over ESPHome its water is a value of its own."""
     groups: list[WaterGroup] = []
     incomplete: list[str] = []
     for circuit in installation.circuits:
         cid = circuit.circuit_id
         floor = _own_floor(circuit, installation)
         built: list[WaterGroup | None] = []
-        if water_answered(circuit):
+        through = circuit.control is CircuitControl.THROUGH_BOILER
+        if water_answered(circuit) or through:
             fixed_valve = circuit.control is CircuitControl.PASSIVE_FIXED
             mixer = Mixer.NONE if circuit.unmixed else Mixer.MOTOR
+            if through:
+                mixer = Mixer.BOILER
             built.append(
                 _group(
                     circuit_group(cid),
@@ -2381,6 +2442,7 @@ def own_water(installation: Installation) -> tuple[tuple[WaterGroup, ...], tuple
                     Mixer.FIXED_VALVE if fixed_valve else mixer,
                     excess_of(circuit),
                     rest=installation.every_room,
+                    own_setpoint=through and second is SecondDevice.ESPHOME,
                 )
             )
         if floor:
@@ -2399,6 +2461,76 @@ def own_water(installation: Installation) -> tuple[tuple[WaterGroup, ...], tuple
             incomplete.append(cid)
         groups.extend(group for group in built if group is not None)
     return tuple(groups), tuple(incomplete)
+
+
+# What the entities of a circuit the boiler mixes may be (the form's filters, checked again here).
+SECOND_SETPOINT_DOMAINS = ("number", "input_number")
+SECOND_SWITCH_DOMAINS = ("switch", "input_boolean")
+SECOND_STATE_DOMAINS = ("binary_sensor", "input_boolean", "switch")
+
+
+def through_boiler(installation: Installation) -> tuple[Circuit, ...]:
+    """W32: the circuits the boiler mixes itself; control sets one."""
+    return tuple(c for c in installation.circuits if c.control is CircuitControl.THROUGH_BOILER)
+
+
+def second_device(connection: str | None, path: WritePath | None) -> SecondDevice | None:
+    """W32 (R6.3): what sets a circuit the boiler mixes on this connection; ``None``: nothing
+    does."""
+    if path is not WritePath.ENTITY:
+        return None
+    if connection == Connection.ESPHOME:
+        return SecondDevice.ESPHOME
+    return SecondDevice.EMS_ESP if connection == Connection.EMS_ESP else None
+
+
+def _second_entities_fit(circuit: Circuit, device: SecondDevice) -> bool:
+    """Every entity the device needs is given, of a kind that can do it, and none is given twice —
+    but a number that reads itself back."""
+
+    def of(entity: str | None, domains: tuple[str, ...]) -> bool:
+        return entity is not None and entity.split(".", 1)[0] in domains
+
+    if not of(circuit.second_setpoint, SECOND_SETPOINT_DOMAINS):
+        return False
+    if not of(circuit.second_switch, SECOND_SWITCH_DOMAINS):
+        return False
+    if device is SecondDevice.EMS_ESP:
+        return True
+    says = (circuit.second_present, circuit.second_active)
+    if not all(of(entity, SECOND_STATE_DOMAINS) for entity in says):
+        return False
+    named = {circuit.second_setpoint, circuit.second_switch, *says}
+    others = {circuit.second_switch, *says}
+    return len(named) == 4 and circuit.second_read_back not in others
+
+
+def second_options(
+    installation: Installation, connection: str | None, path: WritePath | None
+) -> SecondOptions | None:
+    """W32 (R6.3): the circuit the boiler mixes as control sets it; ``None`` where there is none,
+    or it lacks something (``second_blockers`` says what)."""
+    circuits = through_boiler(installation)
+    device = second_device(connection, path)
+    if len(circuits) != 1 or device is None or not _second_entities_fit(circuits[0], device):
+        return None
+    circuit = circuits[0]
+    assert circuit.second_setpoint is not None
+    assert circuit.second_switch is not None
+    own = device is SecondDevice.ESPHOME
+    if not own and circuit.boiler_controls is not False:
+        return None
+    return SecondOptions(
+        circuit.circuit_id,
+        device,
+        circuit.second_setpoint,
+        circuit.second_switch,
+        present=circuit.second_present if own else None,
+        active=circuit.second_active if own else None,
+        read_back=circuit.second_read_back if own else None,
+        maximum=circuit.max_flow,
+        pump_with_setpoint=circuit.second_pump_with_setpoint,
+    )
 
 
 def _main_curve_rooms(installation: Installation, groups: Sequence[WaterGroup]) -> frozenset[str]:
@@ -2547,7 +2679,7 @@ def parse_control(
         default=default_max,
     )
     # W32: the groups with water of their own — none on the relay, which sets no water.
-    groups = () if on_off else own_water(installation)[0]
+    groups = () if on_off else own_water(installation, second_device(connection, path))[0]
     grouped = {group.group_id for group in groups}
     # I12.11: the only circuit takes every room VT hands over; with several, each its own.
     other = tuple(
@@ -2712,6 +2844,7 @@ def parse_control(
         boiler_technology_not_answered=not on_off and not lowest_water.answered,
         lowest_water_stand_in=not on_off and lowest is None,
         mixing=mixing_options,
+        second=second_options(installation, connection, path),
         outdoor_cutoff_problem=cutoff_problem_found,
     )
     working = replace(loop.control, working_thermostat=working_thermostat(options))
@@ -3250,6 +3383,7 @@ def config_blockers(
             *relay_blockers(control, signals, others),
             *_vt_blockers(control),
             *([MIXING_ON_RELAY] if control.mixing else []),
+            *second_blockers(control, installation),
         ]
     return [
         *found,
@@ -3258,7 +3392,7 @@ def config_blockers(
         *_read_back_blockers(control, signals, shared_signals, named),
         *_topology_blockers(control),
         *_curve_blockers(control),
-        *circuit_blockers(installation),
+        *circuit_blockers(installation, control, signals, [*named, *hot_water]),
         *mixing_blockers(control, installation, signals),
         *_vt_blockers(control),
         *_off_blockers(control),
@@ -3517,33 +3651,95 @@ def _curve_blockers(control: ControlOptions) -> list[str]:
     return found
 
 
-def circuit_blockers(installation: Installation) -> dict[str, tuple[str, ...]]:
+def second_blockers(
+    control: ControlOptions | None,
+    installation: Installation,
+    signals: Collection[Signal] | Mapping[Signal, str] | None = None,
+    named: Collection[str] = (),
+) -> dict[str, tuple[str, ...]]:
+    """W32 (R6.3): what a circuit the boiler mixes itself lacks for control, each blocker with the
+    circuits it concerns. Where the connection cannot set it, that alone. ``named``: the other
+    entities the options name: none may be one of this circuit's — control would write the water
+    of one thing to another. Without ``control`` the connection is not known: nothing sets it."""
+    circuits = through_boiler(installation)
+    if not circuits:
+        return {}
+    ids = tuple(c.circuit_id for c in circuits)
+    path = None if control is None else control.write_path
+    if path in OTGW_PATHS:
+        return {SECOND_GATEWAY_FAULTY: ids}
+    device = second_device(None if control is None else control.connection, path)
+    if control is None or device is None:
+        return {SECOND_NOT_SETTABLE: ids}
+    found: dict[str, tuple[str, ...]] = {}
+    if device is SecondDevice.EMS_ESP:
+        found[SECOND_CONTROL_UNIT_NOT_ANSWERED] = tuple(
+            c.circuit_id for c in circuits if c.boiler_controls is None
+        )
+        found[SECOND_CONTROL_UNIT] = tuple(c.circuit_id for c in circuits if c.boiler_controls)
+    found[SECOND_TWO] = ids if len(ids) > 1 else ()
+    taken = {*control.entities, *named, *(m.entity for m in control.mixing if m.entity)}
+    if isinstance(signals, Mapping):
+        taken |= {str(entity) for entity in signals.values()}
+    found[SECOND_ENTITIES_MISSING] = tuple(
+        c.circuit_id
+        for c in circuits
+        if not _second_entities_fit(c, device)
+        or taken & {c.second_setpoint, c.second_switch, *_second_reads(c, device)}
+    )
+    found[SECOND_WITHOUT_MAX_FLOW] = tuple(
+        c.circuit_id
+        for c in circuits
+        if c.max_flow is None and EmitterType.UNDERFLOOR in installation.emitters_in(c.circuit_id)
+    )
+    return {blocker: concerned for blocker, concerned in found.items() if concerned}
+
+
+def _second_reads(circuit: Circuit, device: SecondDevice) -> tuple[str | None, ...]:
+    """What is read of the circuit beside the two entities written: nothing on EMS-ESP."""
+    if device is SecondDevice.EMS_ESP:
+        return ()
+    return (circuit.second_present, circuit.second_active, circuit.second_read_back)
+
+
+def circuit_blockers(
+    installation: Installation,
+    control: ControlOptions | None = None,
+    signals: Collection[Signal] | Mapping[Signal, str] | None = None,
+    named: Collection[str] = (),
+) -> dict[str, tuple[str, ...]]:
     """What the circuits still lack for control, each blocker with the circuits it concerns, by
-    their internal IDs. Not a circuit the boiler mixes (I8, decision F6; CH2, later). Two or more
+    their internal IDs. A circuit the boiler mixes: ``second_blockers``. Two or more
     fed straight from the boiler (W32): each says what its water is, or control stays refused, as
     before the question. Every circuit that gets the boiler's water unmixed says whether it feeds
     underfloor loops (I14.1; one of other automation once its mixer and its water are answered),
     and a floor needs its highest water temperature. Water of a circuit's own needs its curve or
     its temperature, and a floor of other automation needs water of its own."""
     circuits = installation.circuits
-    through_boiler = tuple(
-        c.circuit_id for c in circuits if c.control is CircuitControl.THROUGH_BOILER
-    )
-    if not circuits or through_boiler:
-        return {"one_direct_circuit_only": through_boiler}
+    if not circuits:
+        return {"one_direct_circuit_only": ()}
+    second = second_blockers(control, installation, signals, named)
     straight = [c for c in circuits if c.control is CircuitControl.UNMIXED_SHARED]
     unanswered = tuple(c.circuit_id for c in straight if c.water_choice is None)
     if len(straight) > 1 and unanswered:
-        return {CIRCUITS_WATER_NOT_ANSWERED: unanswered}
+        return {**second, CIRCUITS_WATER_NOT_ANSWERED: unanswered}
     floors = {c.circuit_id: installation.unmixed_underfloor(c) for c in circuits}
+    # A circuit the boiler mixes that nothing here can set: its water is not asked for.
+    unset = {
+        cid
+        for blocker in (SECOND_GATEWAY_FAULTY, SECOND_NOT_SETTABLE, SECOND_CONTROL_UNIT)
+        for cid in second.get(blocker, ())
+    }
     found = {
         "underfloor_not_answered": tuple(cid for cid, floor in floors.items() if floor is None),
         "underfloor_without_max_flow": tuple(
             c.circuit_id for c in circuits if floors[c.circuit_id] and c.max_flow is None
         ),
-        CIRCUIT_WATER_INCOMPLETE: own_water(installation)[1],
+        CIRCUIT_WATER_INCOMPLETE: tuple(
+            cid for cid in own_water(installation)[1] if cid not in unset
+        ),
     }
-    return {blocker: concerned for blocker, concerned in found.items() if concerned}
+    return second | {blocker: concerned for blocker, concerned in found.items() if concerned}
 
 
 def _off_blockers(control: ControlOptions) -> list[str]:

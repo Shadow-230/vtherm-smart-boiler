@@ -655,7 +655,7 @@ export function circuitsNow(inputs: LiveInputs): CircuitNow[] {
       const before = rooms.get(name);
       rooms.set(name, before === true || calls === true ? true : (calls ?? before ?? null));
     }
-    const warning = drawn.mixing?.warning;
+    const warning = drawn.mixing?.warning ?? drawn.second?.warning;
     // I29.4: a mixing circuit — its kind and its valve's state in words, its mixed water and
     // setpoint as figures, its own curve or fixed water; the straight circuit's main curve.
     let fed = circuitFed(drawn, language, t);

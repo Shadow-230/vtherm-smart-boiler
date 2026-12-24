@@ -489,7 +489,8 @@ class ControlAlarmSensor(ControlEntity, BinarySensorEntity):
     the boiler link was lost, control stopped on an internal error, a room is near freezing
     while a hand-back that stops heating holds, no zone answers, or VT's decision is unknown.
     "Write ignored" and "confirmation missing" name their targets; "outdoor sensor left out" says
-    why and since when (W40), both empty while it is off."""
+    why and since when (W40), and "circuit mixed by the boiler given back" why (W32), all empty
+    while it is off."""
 
     _attr_device_class = BinarySensorDeviceClass.PROBLEM
 
@@ -517,6 +518,9 @@ class ControlAlarmSensor(ControlEntity, BinarySensorEntity):
                 "reason": status.outdoor_left_out if on else None,
                 "since": _moment(status.outdoor_left_out_since) if on else None,
             }
+        if self.kind is ControlAlarm.SECOND_CIRCUIT_LOST:
+            shown = status.second_circuit if self.kind in status.alarms else None
+            return {"status": None if shown is None else shown.get("fault")}
         return None
 
 

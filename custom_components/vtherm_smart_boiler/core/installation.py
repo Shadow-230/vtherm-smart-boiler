@@ -124,6 +124,15 @@ class MixingDrive(StrEnum):
     POSITION = "position"
 
 
+class SecondDevice(StrEnum):
+    """W32 (R6.3): what sets the water of a circuit the boiler mixes itself — ESPHome, whose boiler
+    takes that circuit's water as a value of its own and mixes it, or EMS-ESP, which sets the
+    boiler's mixing module: there the boiler's water is the plugin's to ask for, with an excess."""
+
+    ESPHOME = "esphome"
+    EMS_ESP = "ems_esp"
+
+
 class EmitterType(StrEnum):
     RADIATOR = "radiator"
     UNDERFLOOR = "underfloor"
@@ -196,6 +205,20 @@ class Circuit:
     # W32: whether a circuit run by other automation has a mixer; ``None``: never answered — it
     # works as before the question.
     has_mixer: bool | None = None
+    # W32 (R6.3): a circuit the boiler mixes itself (``CircuitControl.THROUGH_BOILER``) — the
+    # entity that takes its water and the one that switches it (ESPHome: the circuit's enable;
+    # EMS-ESP: the module's pump); on ESPHome also the two that say whether the boiler has it and
+    # whether it runs, and one that reads its water back, where the number does not.
+    second_setpoint: str | None = None
+    second_switch: str | None = None
+    second_present: str | None = None
+    second_active: str | None = None
+    second_read_back: str | None = None
+    # EMS-ESP: whether a control unit of the boiler runs the circuit; ``None``: never answered.
+    boiler_controls: bool | None = None
+    # EMS-ESP: whether the module's pump command carries the water it reported last (an MM10, or
+    # one not known): its pump is then never switched on before it reports the plugin's water.
+    second_pump_with_setpoint: bool = True
 
     @property
     def unmixed(self) -> bool:

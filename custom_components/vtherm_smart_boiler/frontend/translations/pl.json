@@ -220,6 +220,18 @@
     "supply_label": "Zasilanie",
     "return_label": "Powrót"
   },
+  "second_circuit": {
+    "target": "mieszany przez kocioł · zadana {value}",
+    "read_back": "jego urządzenie zgłasza {value}",
+    "phase_not_held": "sterowanie go nie ustawia",
+    "phase_waiting": "czeka, aż urządzenie przyjmie zadaną",
+    "phase_heating": "włączony",
+    "phase_idle": "wyłączony: teraz bez ciepła dla tego obiegu",
+    "phase_out_of_reach": "jego urządzenie jest poza zasięgiem",
+    "phase_giving_back": "w trakcie oddawania",
+    "phase_given_back": "oddany",
+    "lost": "oddany: wtyczka nie ustawia już wody tego obiegu; zobacz jego alarm"
+  },
   "water_source": {
     "title": "Dla kogo jest woda z kotła",
     "main": "krzywa główna",
@@ -690,6 +702,7 @@
     "about_alarm_mixed_water_too_hot": "Woda zmieszana przez minutę była powyżej najwyższej temperatury obiegu: sterowanie zamyka zawór, na ile może, aż woda ostygnie.",
     "about_alarm_mixed_sensor_lost": "Czujnik wody zmieszanej nie daje użytecznego odczytu: sterowanie zamyka zawór, na ile może, aż czujnik znów go da.",
     "about_alarm_mixing_valve_not_closing": "Woda zmieszana została za gorąca, choć zawór dostał polecenie zamknięcia, albo nie da się go zamknąć: woda kotła jest ograniczona do najwyższej temperatury obiegu.",
+    "about_alarm_second_circuit_lost": "Obieg mieszany przez kocioł został oddany; pozostałe obiegi działają dalej.",
     "about_long_burn": "Palnik pali się od godzin, a pomieszczenia się nie nagrzewają.",
     "about_rooms_keep_calling": "Pokój wołał godzinami, a kocioł ani razu nie odpoczął.",
     "about_outdoor_sensor_problem": "Czujnik zewnętrzny stoi w miejscu albo odbiega od encji pogody.",

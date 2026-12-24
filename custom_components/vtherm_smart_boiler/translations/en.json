@@ -278,11 +278,18 @@
           "mixing_target_entity": "Controller's target temperature",
           "mixing_valve_entity": "Valve position",
           "floor_limiter": "The floor's safety limiter is fitted",
-          "water_excess": "Excess of the boiler's water"
+          "water_excess": "Excess of the boiler's water",
+          "boiler_controls_circuit": "A control unit of the boiler runs this circuit",
+          "second_setpoint": "This circuit's water setpoint",
+          "second_switch": "This circuit's switch",
+          "second_present": "The boiler has a second circuit",
+          "second_active": "The second circuit is on",
+          "second_read_back": "Water setpoint read back",
+          "second_pump_with_setpoint": "The pump's command carries the setpoint"
         },
         "data_description": {
           "name": "Shown in the menu: an area, a room's name or any name. Empty: the circuit's number.",
-          "control": "Where its water is mixed, if at all. A floor loop with an RTL (return) valve has no mixing valve: choose straight from the boiler. Several circuits may be straight; control does not handle one the boiler mixes itself.",
+          "control": "Where its water is mixed, if at all. A floor loop with an RTL (return) valve has no mixing valve: choose straight from the boiler. Several circuits may be straight; one the boiler mixes itself is set only over ESPHome or EMS-ESP.",
           "unmixed_underfloor": "Does it feed floor loops with no mixer of their own? Until you answer, control stays off: too hot water can damage a floor. “Yes” needs the floor's highest water temperature; under other automation water of its own too.",
           "has_mixer": "A mixer cools the boiler's water for this circuit; a pump does not. A wrong “Yes” can overheat a floor. With “No” its “Highest water temperature” caps the boiler's water for the whole house. Unanswered: all works as before.",
           "water_choice": "The main curve, a curve of its own (set on the Smart Boiler page) or a fixed temperature. The warmest water any heating circuit needs wins. Too cool: rooms stay cold. With two straight circuits, control waits for an answer.",
@@ -309,7 +316,14 @@
           "mixing_target_entity": "The entity whose temperature sets the controller's water. The plugin writes the circuit's water to it and puts back what it found when control lets go. It must take values up to the highest water temperature.",
           "mixing_valve_entity": "The entity that sets the valve's position, 0 to 100 %. The plugin opens it in small steps, closes it once no room of the circuit has called for a while, and leaves it closed when control lets go.",
           "floor_limiter": "EN 1264-4 asks every water-heated floor for a safety limiter independent of any control, working without power too, that stops its pump. Control stays off until you confirm it is fitted.",
-          "water_excess": "How much warmer the boiler's water should be than the water after the mixer: usually {excess_motor_low} to {excess_motor_high} for a motor-driven mixer, {excess_fixed_low} to {excess_fixed_high} for a fixed thermostatic valve."
+          "water_excess": "How much warmer the boiler's water should be than the water after the mixer: usually {excess_motor_low} to {excess_motor_high} for a motor-driven mixer, {excess_fixed_low} to {excess_fixed_high} for a fixed thermostatic valve.",
+          "boiler_controls_circuit": "Does a room or weather control unit of the boiler run this circuit? It would write over the plugin's water. Until you answer, control stays off. Nobody has confirmed setting a mixing module this way on a real boiler yet.",
+          "second_setpoint": "The entity that sets this circuit's water. ESPHome: the second circuit's number (t_set_ch2). EMS-ESP: the mixing module's set flow temperature, read back there too. A wrong entity can send too hot water into a floor.",
+          "second_switch": "What turns this circuit on. ESPHome: the second circuit's switch (ch2_active). EMS-ESP: the module's pump (pumpstatus), switched on only once the module shows the plugin's water. A wrong one: the rooms stay cold.",
+          "second_present": "ESPHome's sensor that says whether the boiler has a second circuit (ch2_present). While it says no, or nothing, control does not start.",
+          "second_active": "ESPHome's sensor that says whether the boiler runs the second circuit (ch2_active). If it does not turn on in time, the plugin gives this circuit back alone; the others go on.",
+          "second_read_back": "Where the boiler's own second setpoint is shown. Leave it empty if the setpoint's entity shows it itself. If it keeps another value than the plugin's, this circuit is given back alone.",
+          "second_pump_with_setpoint": "“Yes” for an MM10, or if you do not know: the pump then waits until the module shows the plugin's water. “No”: a module that shows no water while its pump is off has the pump tried once."
         }
       },
       "control": {
@@ -442,7 +456,7 @@
       "underfloor_answer_missing": "Say whether this circuit feeds underfloor loops: without a mixer the boiler's water reaches them as it is. If you do not know, leave the mixer's question empty: all works as before.",
       "floor_needs_own_water": "Underfloor heating on this circuit needs a curve of its own or a fixed temperature: the main curve is for the radiators and may be too hot for a floor.",
       "floor_own_water": "The floor gets water of its own. Check first that a safety limiter protects it, one that works without this control and without power. “Lowest water temperature” is {lowest_water} now: the floor gets no cooler water than that. Under a sensitive covering, such as wood, keep its curve close to the main one, so that its water does not swing. Submit again to keep it.",
-      "max_flow_hot_floor": "Above {hot_floor}, floor loops without a mixer of their own, or behind a mixing valve the plugin runs, risk a cracked screed, warped flooring and harmed pipes: a typical floor's surface passes EN 1264's {floor_surface} for living areas above a supply of about {floor_supply}. Enter the floor's limit from its installer or manual, or submit again to keep this value — the floor is yours to judge.",
+      "max_flow_hot_floor": "Above {hot_floor}, floor loops without a mixer of their own, or whose mixed water the plugin sets, risk a cracked screed, warped flooring and harmed pipes: a typical floor's surface passes EN 1264's {floor_surface} for living areas above a supply of about {floor_supply}. Enter the floor's limit from its installer or manual, or submit again to keep this value — the floor is yours to judge.",
       "missing_signal": "A required signal is missing.",
       "implausible_parameter": "A parameter is outside its plausible range.",
       "duplicate_circuit": "Two circuits share the same internal identifier. This only happens after the stored settings were edited by hand. Remove one of them.",
@@ -535,6 +549,10 @@
       "mixing_entity_twice": "This entity already has another role: the other field, another circuit, a boiler signal or a room.",
       "mixing_target_cannot_take": "This entity cannot take the circuit's water: it takes no temperature, or nothing at or below the highest water temperature.",
       "mixing_valve_cannot_take": "This entity cannot take a position from 0 to 100 %.",
+      "second_water_missing": "Choose this circuit's water: the plugin sets it apart from the boiler's.",
+      "max_flow_needed_for_second": "A floor on a circuit the boiler mixes needs the highest water temperature: the floor's limit from its installer or manual. The plugin never asks for more.",
+      "second_entity_needed": "Pick this entity: without it the plugin cannot set the circuit the boiler mixes.",
+      "second_entity_twice": "This entity already has another role: another field here, another circuit, control, a boiler signal or a room.",
       "circuit_return_is_flow": "The return sensor is this circuit's flow sensor: pick the sensor on its return pipe.",
       "circuit_return_is_boiler": "This is one of the boiler's own signals: a circuit with its own mixing has its own return — pick the sensor on its return pipe.",
       "circuit_return_twice": "This entity already serves another role: another circuit's sensor or entity, this circuit's valve, or a room.",
@@ -825,11 +843,18 @@
           "mixing_target_entity": "Controller's target temperature",
           "mixing_valve_entity": "Valve position",
           "floor_limiter": "The floor's safety limiter is fitted",
-          "water_excess": "Excess of the boiler's water"
+          "water_excess": "Excess of the boiler's water",
+          "boiler_controls_circuit": "A control unit of the boiler runs this circuit",
+          "second_setpoint": "This circuit's water setpoint",
+          "second_switch": "This circuit's switch",
+          "second_present": "The boiler has a second circuit",
+          "second_active": "The second circuit is on",
+          "second_read_back": "Water setpoint read back",
+          "second_pump_with_setpoint": "The pump's command carries the setpoint"
         },
         "data_description": {
           "name": "Shown in the menu: an area, a room's name or any name. Empty: the circuit's number.",
-          "control": "Where its water is mixed, if at all. A floor loop with an RTL (return) valve has no mixing valve: choose straight from the boiler. Several circuits may be straight; control does not handle one the boiler mixes itself.",
+          "control": "Where its water is mixed, if at all. A floor loop with an RTL (return) valve has no mixing valve: choose straight from the boiler. Several circuits may be straight; one the boiler mixes itself is set only over ESPHome or EMS-ESP.",
           "unmixed_underfloor": "Does it feed floor loops with no mixer of their own? Until you answer, control stays off: too hot water can damage a floor. “Yes” needs the floor's highest water temperature; under other automation water of its own too.",
           "has_mixer": "A mixer cools the boiler's water for this circuit; a pump does not. A wrong “Yes” can overheat a floor. With “No” its “Highest water temperature” caps the boiler's water for the whole house. Unanswered: all works as before.",
           "water_choice": "The main curve, a curve of its own (set on the Smart Boiler page) or a fixed temperature. The warmest water any heating circuit needs wins. Too cool: rooms stay cold. With two straight circuits, control waits for an answer.",
@@ -856,7 +881,14 @@
           "mixing_target_entity": "The entity whose temperature sets the controller's water. The plugin writes the circuit's water to it and puts back what it found when control lets go. It must take values up to the highest water temperature.",
           "mixing_valve_entity": "The entity that sets the valve's position, 0 to 100 %. The plugin opens it in small steps, closes it once no room of the circuit has called for a while, and leaves it closed when control lets go.",
           "floor_limiter": "EN 1264-4 asks every water-heated floor for a safety limiter independent of any control, working without power too, that stops its pump. Control stays off until you confirm it is fitted.",
-          "water_excess": "How much warmer the boiler's water should be than the water after the mixer: usually {excess_motor_low} to {excess_motor_high} for a motor-driven mixer, {excess_fixed_low} to {excess_fixed_high} for a fixed thermostatic valve."
+          "water_excess": "How much warmer the boiler's water should be than the water after the mixer: usually {excess_motor_low} to {excess_motor_high} for a motor-driven mixer, {excess_fixed_low} to {excess_fixed_high} for a fixed thermostatic valve.",
+          "boiler_controls_circuit": "Does a room or weather control unit of the boiler run this circuit? It would write over the plugin's water. Until you answer, control stays off. Nobody has confirmed setting a mixing module this way on a real boiler yet.",
+          "second_setpoint": "The entity that sets this circuit's water. ESPHome: the second circuit's number (t_set_ch2). EMS-ESP: the mixing module's set flow temperature, read back there too. A wrong entity can send too hot water into a floor.",
+          "second_switch": "What turns this circuit on. ESPHome: the second circuit's switch (ch2_active). EMS-ESP: the module's pump (pumpstatus), switched on only once the module shows the plugin's water. A wrong one: the rooms stay cold.",
+          "second_present": "ESPHome's sensor that says whether the boiler has a second circuit (ch2_present). While it says no, or nothing, control does not start.",
+          "second_active": "ESPHome's sensor that says whether the boiler runs the second circuit (ch2_active). If it does not turn on in time, the plugin gives this circuit back alone; the others go on.",
+          "second_read_back": "Where the boiler's own second setpoint is shown. Leave it empty if the setpoint's entity shows it itself. If it keeps another value than the plugin's, this circuit is given back alone.",
+          "second_pump_with_setpoint": "“Yes” for an MM10, or if you do not know: the pump then waits until the module shows the plugin's water. “No”: a module that shows no water while its pump is off has the pump tried once."
         }
       },
       "control": {
@@ -1003,7 +1035,7 @@
       "underfloor_answer_missing": "Say whether this circuit feeds underfloor loops: without a mixer the boiler's water reaches them as it is. If you do not know, leave the mixer's question empty: all works as before.",
       "floor_needs_own_water": "Underfloor heating on this circuit needs a curve of its own or a fixed temperature: the main curve is for the radiators and may be too hot for a floor.",
       "floor_own_water": "The floor gets water of its own. Check first that a safety limiter protects it, one that works without this control and without power. “Lowest water temperature” is {lowest_water} now: the floor gets no cooler water than that. Under a sensitive covering, such as wood, keep its curve close to the main one, so that its water does not swing. Submit again to keep it.",
-      "max_flow_hot_floor": "Above {hot_floor}, floor loops without a mixer of their own, or behind a mixing valve the plugin runs, risk a cracked screed, warped flooring and harmed pipes: a typical floor's surface passes EN 1264's {floor_surface} for living areas above a supply of about {floor_supply}. Enter the floor's limit from its installer or manual, or submit again to keep this value — the floor is yours to judge.",
+      "max_flow_hot_floor": "Above {hot_floor}, floor loops without a mixer of their own, or whose mixed water the plugin sets, risk a cracked screed, warped flooring and harmed pipes: a typical floor's surface passes EN 1264's {floor_surface} for living areas above a supply of about {floor_supply}. Enter the floor's limit from its installer or manual, or submit again to keep this value — the floor is yours to judge.",
       "hand_back_value_missing": "The value method needs a hand-back value.",
       "hand_back_entity_missing": "The switch method needs the external control switch.",
       "hand_back_timeout_not_expiring": "The device's timeout hands back only with expiring writes; choose a value or a switch.",
@@ -1097,6 +1129,10 @@
       "mixing_entity_twice": "This entity already has another role: the other field, another circuit, a boiler signal or a room.",
       "mixing_target_cannot_take": "This entity cannot take the circuit's water: it takes no temperature, or nothing at or below the highest water temperature.",
       "mixing_valve_cannot_take": "This entity cannot take a position from 0 to 100 %.",
+      "second_water_missing": "Choose this circuit's water: the plugin sets it apart from the boiler's.",
+      "max_flow_needed_for_second": "A floor on a circuit the boiler mixes needs the highest water temperature: the floor's limit from its installer or manual. The plugin never asks for more.",
+      "second_entity_needed": "Pick this entity: without it the plugin cannot set the circuit the boiler mixes.",
+      "second_entity_twice": "This entity already has another role: another field here, another circuit, control, a boiler signal or a room.",
       "circuit_return_is_flow": "The return sensor is this circuit's flow sensor: pick the sensor on its return pipe.",
       "circuit_return_is_boiler": "This is one of the boiler's own signals: a circuit with its own mixing has its own return — pick the sensor on its return pipe.",
       "circuit_return_twice": "This entity already serves another role: another circuit's sensor or entity, this circuit's valve, or a room.",
@@ -1147,6 +1183,18 @@
       "options": {
         "yes": "Yes, it has a mixer",
         "no": "No, only a pump or valves"
+      }
+    },
+    "boiler_controls_circuit": {
+      "options": {
+        "yes": "Yes, a control unit runs it",
+        "no": "No, nothing else sets it"
+      }
+    },
+    "second_pump_with_setpoint": {
+      "options": {
+        "yes": "Yes, or I don't know",
+        "no": "No"
       }
     },
     "water_choice": {
@@ -1811,7 +1859,7 @@
               "thermostat_setpoint_same_as_read_back": "The thermostat's own setpoint is the setpoint read-back",
               "read_back_in_another_role": "A read-back is also another entity of the settings",
               "no_topology": "The gateway's connection is not declared",
-              "one_direct_circuit_only": "Control does not handle a circuit the boiler mixes itself",
+              "one_direct_circuit_only": "No heating circuit is set up",
               "circuits_water_not_answered": "Several circuits straight from the boiler: not said which water each needs",
               "circuit_water_incomplete": "A circuit's own water is not set in full",
               "underfloor_without_max_flow": "Underfloor heating on an unmixed circuit without its maximum",
@@ -1873,7 +1921,15 @@
               "mixing_incomplete": "A mixing valve run by the plugin lacks a setting",
               "mixing_entity_in_two_roles": "A mixing valve's entity has another role",
               "mixing_on_relay": "A mixing valve run by the plugin on the relay path",
-              "mixing_floor_limiter_not_confirmed": "A floor behind a mixing valve without its safety limiter confirmed"
+              "mixing_floor_limiter_not_confirmed": "A floor behind a mixing valve without its safety limiter confirmed",
+              "second_circuit_gateway_faulty": "The OpenTherm Gateway cannot set a second circuit yet",
+              "second_circuit_not_settable": "This connection cannot set the circuit the boiler mixes",
+              "second_circuit_control_unit_not_answered": "Not said whether the boiler's control unit runs the circuit the boiler mixes",
+              "second_circuit_control_unit": "The boiler's control unit runs the circuit the boiler mixes",
+              "second_circuit_two": "More than one circuit is mixed through the boiler",
+              "second_circuit_entities": "An entity of the circuit the boiler mixes is missing or does not fit",
+              "second_circuit_without_max_flow": "A floor on the circuit the boiler mixes without its highest water",
+              "second_circuit_not_present": "The boiler does not say that it has a second circuit"
             }
           },
           "blockers_text": {
@@ -2010,6 +2066,9 @@
           },
           "boiler_lowest_water": {
             "name": "The boiler's own lowest water"
+          },
+          "second_circuit": {
+            "name": "Circuit mixed by the boiler"
           }
         }
       },
@@ -2619,7 +2678,7 @@
               "thermostat_setpoint_same_as_read_back": "The thermostat's own setpoint is the setpoint read-back",
               "read_back_in_another_role": "A read-back is also another entity of the settings",
               "no_topology": "The gateway's connection is not declared",
-              "one_direct_circuit_only": "Control does not handle a circuit the boiler mixes itself",
+              "one_direct_circuit_only": "No heating circuit is set up",
               "circuits_water_not_answered": "Several circuits straight from the boiler: not said which water each needs",
               "circuit_water_incomplete": "A circuit's own water is not set in full",
               "underfloor_without_max_flow": "Underfloor heating on an unmixed circuit without its maximum",
@@ -2681,7 +2740,15 @@
               "mixing_incomplete": "A mixing valve run by the plugin lacks a setting",
               "mixing_entity_in_two_roles": "A mixing valve's entity has another role",
               "mixing_on_relay": "A mixing valve run by the plugin on the relay path",
-              "mixing_floor_limiter_not_confirmed": "A floor behind a mixing valve without its safety limiter confirmed"
+              "mixing_floor_limiter_not_confirmed": "A floor behind a mixing valve without its safety limiter confirmed",
+              "second_circuit_gateway_faulty": "The OpenTherm Gateway cannot set a second circuit yet",
+              "second_circuit_not_settable": "This connection cannot set the circuit the boiler mixes",
+              "second_circuit_control_unit_not_answered": "Not said whether the boiler's control unit runs the circuit the boiler mixes",
+              "second_circuit_control_unit": "The boiler's control unit runs the circuit the boiler mixes",
+              "second_circuit_two": "More than one circuit is mixed through the boiler",
+              "second_circuit_entities": "An entity of the circuit the boiler mixes is missing or does not fit",
+              "second_circuit_without_max_flow": "A floor on the circuit the boiler mixes without its highest water",
+              "second_circuit_not_present": "The boiler does not say that it has a second circuit"
             }
           },
           "blockers_text": {
@@ -3293,6 +3360,23 @@
       },
       "alarm_mixing_valve_not_closing": {
         "name": "Control: mixing valve does not close, boiler water capped"
+      },
+      "alarm_second_circuit_lost": {
+        "name": "Control: circuit mixed by the boiler given back",
+        "state_attributes": {
+          "status": {
+            "name": "Why it was given back",
+            "state": {
+              "not_shown": "Its device did not report the plugin's water temperature back",
+              "another_controller": "Another controller changes its water temperature or its switch",
+              "switch_not_taken": "Its switch did not take the plugin's command",
+              "not_active": "It was switched on, and the boiler does not run it",
+              "not_present": "The boiler says that it has no second circuit",
+              "no_value": "Its entity takes no water temperature up to the circuit's highest",
+              "internal_error": "An error in the plugin; the log has its details"
+            }
+          }
+        }
       }
     },
     "button": {
@@ -3348,7 +3432,31 @@
       "message": "Say how the gateway is connected, under “Boiler interface”. Other reasons: {count}; see Control state."
     },
     "blocked_one_direct_circuit_only": {
-      "message": "Control does not handle a circuit the boiler mixes itself: change the circuits' settings. Other reasons: {count}; see Control state."
+      "message": "No heating circuit is set up: add one in the circuits' settings. Other reasons: {count}; see Control state."
+    },
+    "blocked_second_circuit_gateway_faulty": {
+      "message": "Through an OpenTherm Gateway the plugin cannot set the water of a circuit the boiler mixes ({circuits}): that needs the gateway's repaired firmware and a later version of the plugin. Until then choose another circuit type or monitor only. Other reasons: {count}; see Control state."
+    },
+    "blocked_second_circuit_not_settable": {
+      "message": "The plugin sets a circuit the boiler mixes ({circuits}) only through ESPHome or EMS-ESP: with this connection choose another circuit type. If the boiler or another controller runs it, enter it as “Controlled by other automation”. Other reasons: {count}; see Control state."
+    },
+    "blocked_second_circuit_control_unit_not_answered": {
+      "message": "Say in the circuit's settings whether a control unit of the boiler runs it ({circuits}): it would write over the plugin's water. Other reasons: {count}; see Control state."
+    },
+    "blocked_second_circuit_control_unit": {
+      "message": "A control unit of the boiler runs this circuit ({circuits}) and would write over the plugin's water: enter it as “Controlled by other automation”. Other reasons: {count}; see Control state."
+    },
+    "blocked_second_circuit_two": {
+      "message": "The plugin sets one circuit mixed through the boiler, not more ({circuits}): choose another type for the others. Other reasons: {count}; see Control state."
+    },
+    "blocked_second_circuit_entities": {
+      "message": "An entity of the circuit the boiler mixes ({circuits}) is missing, is of the wrong kind or is already used for something else: pick them in the circuit's settings. Other reasons: {count}; see Control state."
+    },
+    "blocked_second_circuit_without_max_flow": {
+      "message": "A floor on the circuit the boiler mixes ({circuits}) needs its highest water temperature: enter it in the circuit's settings. Other reasons: {count}; see Control state."
+    },
+    "blocked_second_circuit_not_present": {
+      "message": "The boiler does not say that it has a second circuit ({circuits}), so its water cannot be set: check the boiler and the entity picked for it, or choose another circuit type. Other reasons: {count}; see Control state."
     },
     "blocked_circuits_water_not_answered": {
       "message": "More than one circuit is fed straight from the boiler: say in the settings which water each one needs (still open: {circuits}). Other reasons: {count}; see Control state."
@@ -4118,6 +4226,14 @@
     "mixing_margin_short": {
       "title": "Boiler water too low for a mixing valve",
       "description": "The circuit {circuit} may ask for water up to {maximum} behind its mixing valve, and with the circuit's excess the boiler's water must be warmer — {needed}. The boiler's highest water temperature, or the straight circuit's, holds it at {highest}: on the coldest days that circuit may stay short. Raise that maximum if the installation allows it, or lower the mixing circuit's."
+    },
+    "second_circuit_lost": {
+      "title": "The circuit mixed by the boiler is given back",
+      "description": "The plugin no longer sets the water of the circuit {circuit}. Reason: {reason}. The boiler and its interface run that circuit on their own now; the other circuits go on as before.\n\nCheck that circuit's entities and the boiler. To try again, switch control off and on, or change and save the settings."
+    },
+    "second_circuit_lost_module": {
+      "title": "The circuit mixed by the boiler is not heated",
+      "description": "The plugin no longer sets the water of the circuit {circuit}. Reason: {reason}. Nothing takes that circuit over: its mixing module is left at the lowest water temperature with its pump on, so its floor or radiators are not heated. Until the module reports that temperature, the boiler's water stays at or below this circuit's highest. The other circuits go on.\n\nCheck the mixing module and its entities. To try again, switch control off and on, or change and save the settings."
     },
     "mixing_controller_range": {
       "title": "The mixing valve's controller cannot go low enough",

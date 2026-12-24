@@ -179,6 +179,7 @@ from .const import (
 from .control_config import (
     KEEPALIVE_S,
     OTGW_PATHS,
+    SECOND_NOT_PRESENT,
     AlarmReaction,
     ControlOptions,
     HandBack,
@@ -270,7 +271,7 @@ from .core.hand_back import (
     watch_foreign,
 )
 from .core.heat_sign import HeatSignSeen, HeatSignState, follow_heat_sign
-from .core.installation import EmitterType, Installation
+from .core.installation import EmitterType, Installation, SecondDevice
 from .core.interface_restart import (  # I22.19
     Restarted,
     RestartWatch,
@@ -330,6 +331,7 @@ from .core.reload_carry import (
     carry_taken,
     carry_window_s,
 )
+from .core.second_circuit import SecondFault
 from .core.signal_check import (
     NOT_REJECTED,
     OutdoorCheck,
@@ -348,6 +350,7 @@ from .core.zone_watch import (
     vt_unknown_issue_due,
 )
 from .mixing_drive import VALVE_NOT_CLOSING, MixingDrives, drive_services
+from .second_drive import SecondDrive, second_says_present, second_services, settings_key
 from .transport.entities import (
     read_bounds,
     read_grid,
@@ -458,6 +461,15 @@ MIXING_MARGIN_ISSUE = "mixing_margin_short"
 # back could give the floor hotter water, and stop the heating of a house without a thermostat.
 MIXING_RANGE_ISSUE = "mixing_controller_range"
 MIXING_RANGE_S = 60.0
+# W32 (R6.3): the circuit the boiler mixes itself among the writes that fail (``_Session.failing``).
+SECOND_CIRCUIT = "second_circuit"
+# Its repair issue once it is given back alone, by its device; the reason's texts are its alarm's.
+SECOND_LOST_ISSUE = "second_circuit_lost"
+SECOND_LOST_MODULE_ISSUE = "second_circuit_lost_module"
+SECOND_FAULT_TEXTS = (
+    f"component.{DOMAIN}.entity.binary_sensor.alarm_second_circuit_lost"
+    ".state_attributes.status.state"
+)
 STORE_RETRY_S = 60.0
 STORE_HOLD_S = 300.0
 # The last run left a hand-back owed through another route than the options give now — the
@@ -575,6 +587,7 @@ RUNTIME_BLOCKERS = (
     "setpoint_unit_not_supported",
     "setpoint_step_too_coarse",
     TARGET_MISSING,  # I19.10: a setpoint entity or heating switch Home Assistant does not have
+    SECOND_NOT_PRESENT,  # W32: the boiler does not say that it has the circuit it is to mix
     "control_error",
     "monitor_failed",
     STORE_NOT_SAVED,  # PB-16: the control store cannot be written
@@ -979,6 +992,9 @@ class ControlAlarm(StrEnum):
     # close — the valve does not close —, or the close cannot be made (W41,
     # ``core.mixing.WaterHold``); the boiler's water is capped at the circuit's maximum.
     MIXING_VALVE_NOT_CLOSING = "mixing_valve_not_closing"
+    # W32 (R6.3): the circuit the boiler mixes itself was given back alone
+    # (``core.second_circuit.SecondFault``); the rest of control goes on.
+    SECOND_CIRCUIT_LOST = "second_circuit_lost"
 
 
 # Alarms that exist on one path only (R15): the relay's on the relay path; the boiler link's and
@@ -1002,11 +1018,13 @@ _SAFETY_ALARM = {
 
 def control_alarms_for(options: ControlOptions) -> tuple[ControlAlarm, ...]:
     """The control alarms an installation's path has (R15), a mixing valve's where it has one
-    (I28.4)."""
+    (I28.4), and that of a circuit the boiler mixes itself likewise (W32)."""
     relay = options.write_path is WritePath.RELAY
     left_out = NOT_FOR_RELAY_ALARMS if relay else RELAY_ONLY_ALARMS
     if not options.loop.control.mixing:
         left_out = left_out | MIXING_ALARMS
+    if options.second is None:
+        left_out = left_out | {ControlAlarm.SECOND_CIRCUIT_LOST}
     return tuple(alarm for alarm in ControlAlarm if alarm not in left_out)
 
 
@@ -1147,6 +1165,8 @@ class ControlStatus:
     no_heat: NoHeat = NO_HEAT_UNKNOWN
     # I28.5: each circuit behind a mixing valve the plugin runs (``MixingDrives.status``).
     mixing: tuple[Mapping[str, Any], ...] = ()
+    # W32 (R6.3): the circuit the boiler mixes itself (``SecondDrive.status``); ``None`` without.
+    second_circuit: Mapping[str, Any] | None = None
     # W32 (R8): whose water the boiler gives now (``ControlDecision.water_source``); ``None`` too
     # while another controller has the boiler: nothing is written, so the water is not control's.
     # Shown only: nothing in control reads it.
@@ -1243,6 +1263,12 @@ class ControlUnit:
             options.loop.control.mixing,
             lambda: coordinator.max_age(Signal.FLOW),
         )
+        # W32 (R6.3): the circuit the boiler mixes itself — none for a unit that only hands back,
+        # which hands back what the last run held of it through the entities stored with it.
+        self._second = SecondDrive(
+            hass, options, settings_key(coordinator.options), active=not hand_back_only
+        )
+        self._second_stored: dict[str, Any] = {}  # what the last save had of it
         self._raw = dict(raw or {})
         self.hand_back_only = hand_back_only
         self._writer_factory = writer_factory
@@ -1447,6 +1473,7 @@ class ControlUnit:
         # W41: by circuit, since when its controller cannot close, and the lowest its issue shows.
         self._mixing_range_since: dict[str, float] = {}
         self._mixing_range_shown: dict[str, float] = {}
+        self._second_lost_shown: SecondFault | None = None  # W32: the reason its issue names
         self._off_hold_failed_at: float | None = None  # a working-out that failed: tried a day on
         # Y1 (S-16): when the alarm "handed back in frost" was last judged — it holds its state
         # for an hour without a watched room known, then shows unknown.
@@ -1540,8 +1567,12 @@ class ControlUnit:
     @property
     def allowed_services(self) -> frozenset[tuple[str, str]]:
         """Every service control may call, derived from the configuration alone — the mixing
-        valves' drives among them (I28.4)."""
-        return frozenset(writer_services(self.options) | drive_services(self.options.mixing))
+        valves' drives among them (I28.4), and the circuit the boiler mixes itself (W32)."""
+        return frozenset(
+            writer_services(self.options)
+            | drive_services(self.options.mixing)
+            | second_services(self.options.second)
+        )
 
     @property
     def stored_wish(self) -> bool | None:
@@ -1576,6 +1607,7 @@ class ControlUnit:
         taken = {new if target == old else target for target in self._taken_targets}
         changed = raw != self._raw or taken != self._taken_targets
         changed = self._mixing.rename_entity(old, new) or changed
+        changed = self._second.rename_entity(old, new) or changed
         sensor, weather = self._outdoor_judged_by
         if old in (sensor, weather):
             self._outdoor_judged_by = (
@@ -1642,7 +1674,7 @@ class ControlUnit:
         command = None if self.hand_back_only else self._last_command
         # The options the boiler was taken with: for the owed hand-back, and for a last command
         # to be given again only through the same options (decision 3).
-        kept = owed or command is not None
+        kept = owed or command is not None or self._second.owes
         state: dict[str, Any] = {
             "enabled": enabled,
             "last_command": None if command is None else command.as_dict(),
@@ -1700,6 +1732,8 @@ class ControlUnit:
             **self._stored_outdoor_rejection(),
             # I28.4: each mixing valve's drive that holds its entity, A's target found with it.
             **({"mixing": mixing} if (mixing := self._mixing.stored()) else {}),
+            # W32 (R6.3): the hold of the circuit the boiler mixes itself, or its fault.
+            **({"second_circuit": second} if (second := self._second.stored()) else {}),
             # I26.2: the hold of VT's "off" in force and when it last moved — it moves at most
             # 30 s a day, a restart included.
             "vt_off_hold": self._off_hold.to_stored(),
@@ -1861,6 +1895,9 @@ class ControlUnit:
         # Held from the start, so a hand-back at the very first step is saved too (W42).
         self._mixing.restore(data.get("mixing"))
         self._mixing_held = self._mixing.held
+        if not self._for_another:  # the unit that runs it hands this circuit back (W32)
+            self._second.restore(data.get("second_circuit"))
+            self._second_stored = self._second.stored()
         self._carry_debt(data, carry)
         if carry is not None and carry.fresh(self._hass.loop.time()) and self._hand_back_pending:
             # R3.5: the unit that owes the hand-back the last run skipped makes it whole while
@@ -2042,6 +2079,10 @@ class ControlUnit:
         if self._earlier is not None:
             await self._earlier.async_hand_back_owed(now)
         async with self._lock:
+            if self._second.owes and not (self._stopped or self._stopping or self._restore_pending):
+                # W32: the circuit the boiler mixes itself goes back with it, or on its own.
+                await self._second.async_hand_back()
+                self._coordinator.schedule_control_save()
             if self._stopped or self._stopping or not self._hand_back_pending:
                 return
             if self._restore_pending:
@@ -2209,14 +2250,17 @@ class ControlUnit:
         self._end_heat_sign()  # the next run counts afresh
         self._show_mixing_margin(start=False)  # the next run checks the settings again
         self._show_mixing_range({})  # the next run tells again, after its minute (W41)
+        self._show_second_lost(None)  # the next run tells again, with the settings unchanged (W32)
 
     async def _async_stop_hand_back(self, now: float, deadline: float) -> None:
         """The stop's own hand-back, each write capped at ``STOP_WRITE_TIMEOUT_S``. One its
         targets do not show yet gets ``STOP_REPORT_WAIT_S`` more, within the budget, for a device
         that reports late (ESPHome, MQTT); still unconfirmed, it stays owed (R6). The mixing
-        valves first (I28.4): A's target found put back, B's valve left closed."""
+        valves first (I28.4): A's target found put back, B's valve left closed. The circuit the
+        boiler mixes itself after the boiler's own writes (W32): it never costs them their time."""
         await self._mixing.async_hand_back(STOP_WRITE_TIMEOUT_S)
         await self._async_hand_back_now(now)
+        await self._second.async_hand_back(STOP_WRITE_TIMEOUT_S)
         if self._hand_back_pending and self._targets and self._attempt_whole:
             # Only where every write went out: a late report cannot mend one that did not.
             until = min(self._hass.loop.time() + STOP_REPORT_WAIT_S, deadline)
@@ -2304,7 +2348,8 @@ class ControlUnit:
             last_written=None if through is None else through[2],
             tolerance_k=RELEASE_TOLERANCE_K,
             store_failing=self._coordinator.control_store_failing,
-            mixing_holding=self._mixing.holding,
+            # W32: a circuit the boiler mixes itself does not lapse either: handed back, taken anew.
+            mixing_holding=self._mixing.holding or self._second.owes,
             lapses=lapses_by_itself(self.options, lapse),
             saved_readable=saved is not None,
             # Judged by the listener, which asks for the carry only without one.
@@ -2487,7 +2532,9 @@ class ControlUnit:
         if (missing := self._integration_missing(options)) is not None:
             found.append(missing)
         found += self._relay_blockers(options)
-        if any(through_cloud(self._hass, entity) for entity in writer_entities(options)):
+        second = options.second
+        written = () if second is None else (second.setpoint, second.switch)
+        if any(through_cloud(self._hass, e) for e in (*writer_entities(options), *written)):
             found.append("write_through_cloud")
         if self._targets_used_by_zone(options):
             found.append("entity_used_by_zone")
@@ -2495,8 +2542,20 @@ class ControlUnit:
         found += self._setpoint_entity_blockers(options)
         if self._target_missing(options, now):
             found.append(TARGET_MISSING)
+        if self._second_absent(options):
+            found.append(SECOND_NOT_PRESENT)
         found += self._run_blockers(now)
         return tuple(found)
+
+    def _second_absent(self, options: ControlOptions) -> bool:
+        """W32 (R6.3): over ESPHome the boiler does not say that it has a second circuit (ID 3 says
+        no, or nothing yet) — asked before control takes the boiler. While it holds it, or where
+        that circuit alone was given back already, the first circuit goes on whatever it says."""
+        if self._holding or self._second.fault is not None:
+            return False
+        if self._hass.state is not CoreState.running:
+            return False  # "Home Assistant is starting" waits: its entities may not be there yet
+        return not second_says_present(self._hass, options.second)
 
     def _vt_blockers(self, options: ControlOptions, config: EntryConfig) -> list[str]:
         """What VT and Home Assistant say now: VT too old, rooms that sit on the boiler's
@@ -2726,7 +2785,9 @@ class ControlUnit:
         reconfigured without the options changing)."""
         if options.write_path is not WritePath.ENTITY:
             return False
-        targets = (options.setpoint_entity, options.ch_entity, options.hand_back_entity)
+        targets = [options.setpoint_entity, options.ch_entity, options.hand_back_entity]
+        if options.second is not None:  # W32: so do the second circuit's
+            targets += [options.second.setpoint, options.second.switch]
         link = self._coordinator.link
         return any(target and link.relay_used_by_zone(target) for target in targets)
 
@@ -2957,6 +3018,7 @@ class ControlUnit:
         the start, which the new session tries again."""
         now = dt_util.utcnow().timestamp()
         self._session = _Session(loop=new_session(self._session.loop, now))
+        self._second.new_session()  # W32: a circuit given back alone is tried again
         self._probe_noted = None
         self._delete_lowest_water_issue()  # what the last session found went with it (W32)
         self._writer = None
@@ -3020,8 +3082,10 @@ class ControlUnit:
                     self._hand_back_pending = True
                     if self._hand_back_tried_at == now:
                         self._hand_back_retry_at = now + HAND_BACK_RETRY_S
-            # I28.4: the mixing valves handed back too — never raises.
+            # I28.4: the mixing valves handed back too, and the circuit the boiler mixes itself
+            # (W32) — neither raises.
             await self._mixing.async_hand_back()
+            await self._second.async_hand_back()
             if self._forget_last_command():
                 # Only now: the hand-back judges its release against it (PB-04).
                 await self._coordinator.async_save_control_now()
@@ -3040,6 +3104,7 @@ class ControlUnit:
                 frost_protection_by=self._frost_protection_shown(),
                 no_heat=no_heat(ControlMode.NOT_ALLOWED, (), self._status.no_heat),
                 cutoff_holds=False,  # W33: handed back, control holds nothing off
+                second_circuit=self._second.status(),
                 water_source=None,  # W32: and gives no water
                 setpoint_probe=None,  # nor probes the boiler
                 setpoint_probe_value=None,
@@ -3093,6 +3158,8 @@ class ControlUnit:
         else:
             await self._async_writes(out, now)
         await self._async_follow_mixing(now, out)
+        await self._async_follow_second(now, out, dhw)
+        self._show_second_lost(self._second.fault if self.enabled else None)
         await self._follow_restore(now, blockers, out.hand_back)
         if self._relay_path:
             await self._async_follow_relay(now, out)
@@ -3173,6 +3240,7 @@ class ControlUnit:
                 rooms_calling=_rooms_calling(out.decision),
             ),
             mixing=self._mixing.status(),
+            second_circuit=self._second.status(),
             water_source=None if out.blocked else out.decision.water_source,
             **self._probe_shown(out),
             cutoff=out.decision.cutoff,
@@ -3209,6 +3277,42 @@ class ControlUnit:
         elif self._mixing.held != self._mixing_held:
             self._coordinator.schedule_control_save()
         self._mixing_held = self._mixing.held
+
+    async def _async_follow_second(self, now: float, out: LoopOutput, dhw: bool | None) -> None:
+        """W32 (R6.3): the circuit the boiler mixes itself, after the boiler's own command — set
+        while control holds the boiler, nothing new in the recognition period or a step that
+        decides nothing, handed back once control lets go. It starts only once a write of the
+        boiler's own was made and stored: a crash then hands both back. Taking its entities, and a
+        fault, are stored at once."""
+        second = self._second
+        if not second.configured and not second.owes:
+            return
+        held = self._session.loop.control.controlling and not out.hand_back
+        if held and (out.blocked or not (self._holding or second.holding)):
+            return  # another controller has the boiler, or it is not taken yet
+        fault = second.fault
+        await second.async_step(
+            now,
+            out.decision.second,
+            controlling=held,
+            recognition=Reason.ZONES_RECOGNITION in out.decision.reasons,
+            dhw=dhw,
+        )
+        failing, alarms = self._session.failing, self._session.alarms
+        if held and second.write_failed:
+            failing.add(SECOND_CIRCUIT)
+            alarms.add(ControlAlarm.WRITE_FAILED)
+        elif SECOND_CIRCUIT in failing:
+            failing.discard(SECOND_CIRCUIT)
+            if not failing:
+                alarms.discard(ControlAlarm.WRITE_FAILED)
+        stored = second.stored()
+        if second.took or second.fault is not fault:
+            self._second_stored = stored
+            await self._coordinator.async_save_control_now()
+        elif stored != self._second_stored:
+            self._second_stored = stored
+            self._coordinator.schedule_control_save()
 
     def _follow_mixing_range(self, now: float) -> None:
         """W41: the circuits whose controller cannot close, each told once that has lasted
@@ -3248,6 +3352,9 @@ class ControlUnit:
                 await self._async_follow_hand_back(now)
         if self.hand_back_only:
             self._report_owed()
+            if self._second.owes:  # W32: what the last run held of the circuit the boiler mixes
+                await self._second.async_hand_back()
+                self._coordinator.schedule_control_save()
             return False
         if not self._restored and not self._enabled_now():
             if now - self._started_at < RESTORE_WAIT_S:
@@ -3829,7 +3936,8 @@ class ControlUnit:
             commanded = (
                 control.controlling
                 and command is not None
-                and command.ch_enable
+                # W32: over ESPHome the second circuit alone may be the one that heats.
+                and (command.ch_enable or self._second.heating is not None)
                 and not out.blocked
             )
             freshness = self._coordinator.freshness_limits()
@@ -3868,11 +3976,14 @@ class ControlUnit:
 
     def _heat_sign_setpoint(self) -> float | None:
         """The flow setpoint the plugin last wrote (on the entity's grid where it has one), else
-        the one it commands."""
+        the one it commands; the second circuit's water while that circuit alone heats (W32)."""
         loop = self._session.loop
+        command = loop.control.command
+        second = self._second.heating
+        if command is not None and not command.ch_enable and second is not None:
+            return second
         if loop.setpoint.written is not None:
             return loop.setpoint.written
-        command = loop.control.command
         return None if command is None else command.setpoint
 
     def _heat_sign_issue_id(self) -> str:
@@ -3925,6 +4036,8 @@ class ControlUnit:
             alarms.add(ControlAlarm.HAND_BACK_FAILED)
         if self._frost_alarm is True:
             alarms.add(ControlAlarm.HANDED_BACK_IN_FROST)
+        if self.enabled and self._second.fault is not None:
+            alarms.add(ControlAlarm.SECOND_CIRCUIT_LOST)  # W32: until off and on, or a save
         return alarms
 
     def _hand_back_check(self) -> str | None:
@@ -4229,6 +4342,38 @@ class ControlUnit:
                 },
             )
         self._mixing_range_shown = dict(wrong)
+
+    def _show_second_lost(self, fault: SecondFault | None) -> None:
+        """W32 (R6.3): the repair issue of the circuit the boiler mixes itself, given back alone —
+        by its name, with the reason in Home Assistant's language. On EMS-ESP nothing takes the
+        circuit over, so its rooms are not heated: an error with a text of its own."""
+        if fault is self._second_lost_shown:
+            return
+        issue_id = f"{SECOND_LOST_ISSUE}_{self._coordinator.config_entry.entry_id}"
+        ir.async_delete_issue(self._hass, DOMAIN, issue_id)
+        self._second_lost_shown = fault
+        circuit = self._second.circuit_id
+        if fault is None or circuit is None:
+            return
+        module = self._second.device is SecondDevice.EMS_ESP
+        reason = self._coordinator.texts.get(f"{SECOND_FAULT_TEXTS}.{fault.value}", fault.value)
+        name = self._coordinator.config.circuit_names.get(circuit, circuit)
+        _LOGGER.warning(
+            "The circuit %s, which the boiler mixes itself, is given back alone (%s); the rest of "
+            "control goes on",
+            name,
+            fault.value,
+        )
+        ir.async_create_issue(
+            self._hass,
+            DOMAIN,
+            issue_id,
+            is_fixable=False,
+            is_persistent=False,
+            severity=ir.IssueSeverity.ERROR if module else ir.IssueSeverity.WARNING,
+            translation_key=SECOND_LOST_MODULE_ISSUE if module else SECOND_LOST_ISSUE,
+            translation_placeholders={"circuit": name, "reason": reason},
+        )
 
     def _show_store_issue(self, failing: bool) -> None:
         """The repair issue of a control store that cannot be written (PB-16): an error,
@@ -4646,8 +4791,10 @@ class ControlUnit:
                 for circuit, entity in config.circuit_need_entities.items()
             },
             # I28.4: the mixing valves closed for safety claim nothing of the boiler's water.
-            mixing_closed=self._mixing.closed,
-            mixing_capped=self._mixing.capped,
+            # W32: nor does a circuit of the boiler's own mixing module given back; until its module
+            # reports the lowest water, the boiler's stays at or below that circuit's highest.
+            mixing_closed=self._mixing.closed | self._second.closed,
+            mixing_capped={**self._mixing.capped, **self._second.capped},
         )
 
     def _follow_outdoor_rejection(

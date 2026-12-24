@@ -38,6 +38,7 @@ from homeassistant.util import dt as dt_util
 
 from .binary_sensor import ALARM_LIMIT_UNITS
 from .config import (
+    BOILER_CONTROLS_CIRCUIT,
     FLOOR_CHOICE,
     FLOOR_LIMITER,
     FLOOR_SHIFT,
@@ -53,6 +54,10 @@ from .config import (
     MIXING_TEMPERATURE,
     MIXING_VALVE_ENTITY,
     NEEDED_TEMPERATURE,
+    SECOND_ENTITIES,
+    SECOND_PUMP_WITH_SETPOINT,
+    SECOND_SETPOINT,
+    SECOND_SWITCH,
     WATER_CHOICE,
     WATER_EXCESS,
     WATER_SHIFT,
@@ -526,7 +531,8 @@ class BoilerStatusTool(ReadTool):
         "and each circuit behind a mixing valve it runs (its target, the mixed water, what the "
         "valve was told, whether the valve is closed for safety) and, with one, whose water the "
         "boiler gives (which circuit or the main curve, for which rooms, and whether they call "
-        "now, called last, or nobody calls). "
+        "now, called last, or nobody calls); second_circuit, only with a circuit the boiler mixes "
+        "itself: its phase, its water, what its device reports back, and why it was given back. "
         "Use it for 'is the boiler heating?', 'how hot is the water?', 'what is the pressure?'. "
         "null means not known now (not linked, or not reported lately); control null: the "
         "plugin only watches the boiler. Temperatures in temperature_unit."
@@ -584,6 +590,7 @@ def _control(ask: Ask) -> dict[str, Any] | None:
         ),
         # I28.5: each circuit behind a mixing valve the plugin runs, as Control state shows it.
         "mixing_circuits": [_mixing_now(ask, item) for item in status.mixing],
+        **_second_now(ask, status.second_circuit),
         # W32 (R8): whose water the boiler gives now.
         "water_source": _water_source(ask, status.water_source),
         # W32 (Q2): a warmer setpoint asked for once, to see whether the boiler follows, and the
@@ -675,6 +682,25 @@ def _cutoff_now(ask: Ask, control: Any) -> dict[str, Any]:
             if cutoff.source is None
             else ask.text("sensor", "control_state", "outdoor_source", cutoff.source.value)
         ),
+    }
+
+
+def _second_now(ask: Ask, item: Mapping[str, Any] | None) -> dict[str, Any]:
+    """W32 (R6.3): the circuit the boiler mixes itself now, as Control state shows it, with the
+    phase and the reason it was given back in words; nothing without one."""
+    if item is None:
+        return {}
+    phase, fault = str(item["phase"]), item["fault"]
+    return {
+        "second_circuit": {
+            "circuit": ask.coordinator.config.circuit_names.get(item["circuit"], item["circuit"]),
+            "phase": phase,
+            "phase_text": ask.page_text(f"second_circuit.phase_{phase}", phase),
+            "target": ask.temperature(item["target"]),
+            "read_back": ask.temperature(item["read_back"]),
+            "given_back_for": fault,
+            "given_back_for_text": _finding_text(ask, "alarm_second_circuit_lost", fault),
+        }
     }
 
 
@@ -1418,6 +1444,8 @@ def _circuit_field_in_force(key: str, circuit: Mapping[str, Any]) -> bool:
     mixing = circuit.get("control") == CircuitControl.MIXING_VALVE.value
     if key in _OWN_WATER_FIELDS and not (mixing and key == WATER_EXCESS):
         return _own_water_in_force(key, circuit)
+    if key in _SECOND_FIELDS:
+        return _second_in_force(key, circuit)
     if key not in _MIXING_FIELDS:
         return True
     if not mixing:
@@ -1448,15 +1476,37 @@ _OWN_WATER_FIELDS = frozenset(
 )
 
 
+# W32 (R6.3): the fields of a circuit the boiler mixes itself, beside its water's.
+_SECOND_FIELDS = frozenset({BOILER_CONTROLS_CIRCUIT, SECOND_PUMP_WITH_SETPOINT, *SECOND_ENTITIES})
+
+
+def _second_in_force(key: str, circuit: Mapping[str, Any]) -> bool:
+    """W32 (R6.3): whether a field of ``_SECOND_FIELDS`` is in force: for a circuit the boiler
+    mixes alone, by whether EMS-ESP's question of a control unit is answered — the module's pump
+    only once no unit runs the circuit, what ESPHome alone reads only without that answer."""
+    if circuit.get("control") != CircuitControl.THROUGH_BOILER.value:
+        return False
+    answer = circuit.get(BOILER_CONTROLS_CIRCUIT)
+    if key == BOILER_CONTROLS_CIRCUIT:
+        return True
+    if key == SECOND_PUMP_WITH_SETPOINT:
+        return bool(answer == "no")
+    if key in (SECOND_SETPOINT, SECOND_SWITCH):
+        return bool(answer != "yes")
+    return answer in (None, "")
+
+
 def _own_water_in_force(key: str, circuit: Mapping[str, Any]) -> bool:
     """W32: whether a field of ``_OWN_WATER_FIELDS`` is in force for a circuit without a mixing
     valve the plugin runs: the choice for the kinds that have it, each value only for the choice
-    that uses it, the excess only before a mixer with water of its own; the mixer's question for
+    that uses it, the excess only before a mixer with water of its own — before the boiler's own
+    only through EMS-ESP, whose question is answered then —; the mixer's question for
     other automation alone, and the need entered there only until both are answered."""
     kind = circuit.get("control", CircuitControl.UNMIXED_SHARED.value)
     straight = kind == CircuitControl.UNMIXED_SHARED.value
     other = bool(kind == CircuitControl.SEPARATE.value)
     fixed_valve = kind == CircuitControl.PASSIVE_FIXED.value
+    through = kind == CircuitControl.THROUGH_BOILER.value
     mixer = circuit.get(HAS_MIXER)
     # Compared one by one: a stored value may be anything, a list too.
     answered = mixer in tuple(HAS_MIXER_ANSWERS) and circuit.get(WATER_CHOICE) in tuple(WaterChoice)
@@ -1465,7 +1515,7 @@ def _own_water_in_force(key: str, circuit: Mapping[str, Any]) -> bool:
     if key == NEEDED_TEMPERATURE:
         return not (other and answered)
     floor = key in (FLOOR_CHOICE, FLOOR_SLOPE, FLOOR_SHIFT, FLOOR_TEMPERATURE)
-    if not (straight or (not floor and (other or fixed_valve))):
+    if not (straight or (not floor and (other or fixed_valve or through))):
         return False
     choice = circuit.get(FLOOR_CHOICE if floor else WATER_CHOICE)
     if key in (WATER_SLOPE, WATER_SHIFT, FLOOR_SLOPE, FLOOR_SHIFT):
@@ -1473,7 +1523,8 @@ def _own_water_in_force(key: str, circuit: Mapping[str, Any]) -> bool:
     if key in (WATER_TEMPERATURE, FLOOR_TEMPERATURE):
         return bool(choice == WaterChoice.FIXED)
     if key == WATER_EXCESS:
-        mixed = fixed_valve or (other and mixer == "yes")
+        module = through and circuit.get(BOILER_CONTROLS_CIRCUIT) == "no"
+        mixed = fixed_valve or module or (other and mixer == "yes")
         return bool(mixed and choice in (WaterChoice.CURVE, WaterChoice.FIXED))
     return True
 

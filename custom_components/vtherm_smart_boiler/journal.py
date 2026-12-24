@@ -130,6 +130,10 @@ def observed(coordinator: SmartBoilerCoordinator) -> Observed:
     status = control.status
     for raised in status.alarms:
         alarms[f"alarm_{raised.value}"] = "alarm"
+    second = status.second_circuit
+    if second is not None and second.get("fault") and "alarm_second_circuit_lost" in alarms:
+        # W32: why the circuit the boiler mixes itself was given back alone.
+        findings["alarm_second_circuit_lost"] = str(second["fault"])
     for unknown in status.unknown_alarms:
         alarms.setdefault(f"alarm_{unknown.value}", None)
     controlling = status.mode not in NOT_HOLDING
