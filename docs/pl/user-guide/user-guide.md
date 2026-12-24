@@ -2087,6 +2087,9 @@ diagnostyce.
   - **Woda z kotła według: …** z obiegami albo **krzywą główną** i **Wołające teraz: …**.
   - **woda jest trzymana po ostatnim wołaniu z: …**, gdy żaden pokój nie woła, ale trzymanie trwa.
   - **Teraz żadne wołanie nie ustala wody z kotła; woda czeka** tam, gdzie nikt nie woła.
+  - **Kocioł grzeje tylko obieg, który sam miesza: …** z jego zadaną, gdy wołają tylko pokoje tego
+    obiegu. Pozostałe obiegi są wtedy wyłączone, kafelek z zadaną wody pokazuje wodę tego obiegu,
+    a `water_basis` ma wartość `nobody`: mówi o wodzie pozostałych obiegów.
   - **VT nie podaje danych dla: …** dla pokoi, o których VT nic nie mówi.
   - Słowa odróżniają „woła” od „trzymane”, nigdy tylko kolorem. **Stan sterowania** ma to samo w
     `water_basis` (`calling`, `held` albo `nobody`), `water_groups`, `water_rooms` i

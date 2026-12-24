@@ -2011,6 +2011,9 @@ evidence is kept at the event only, on the newest 100 entries, and is in the dia
   - **Boiler water set by: …** with the circuits or **main curve** and the rooms calling now.
   - **the water is held after the last call from: …** while no room calls but the hold runs.
   - **No call sets the boiler's water now; it waits** where nobody calls.
+  - **The boiler heats only the circuit it mixes itself: …** with its setpoint, where only the rooms
+    of that circuit call. The other circuits are off then, the tile with the water setpoint shows
+    that circuit's, and `water_basis` is `nobody`: it tells of the other circuits' water.
   - **VT gives no data for: …** for the rooms of which VT says nothing.
   - The words tell calling and held apart, never by colour alone. Control state has the same in
     `water_basis` (`calling`, `held` or `nobody`), `water_groups`, `water_rooms` and
