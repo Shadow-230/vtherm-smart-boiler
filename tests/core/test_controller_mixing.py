@@ -509,7 +509,7 @@ def test_a_house_s_only_circuit_behind_a_mixer_is_one_group_of_every_room() -> N
 
     only = MixingCircuit("main", maximum=40.0, fixed=28.0, every_room=True)
     [group] = water_groups(ControlConfig(curve=CURVE, mixing=(only,)))
-    assert group.group_id == "main"
+    assert group.group_id == "circuit:main"  # never taken for the main curve's group
     assert group.rest
     assert group.choice is not WaterChoice.MAIN
     assert group.mixer is Mixer.MOTOR

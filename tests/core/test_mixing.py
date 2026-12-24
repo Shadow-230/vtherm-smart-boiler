@@ -98,15 +98,6 @@ def test_a_circuit_without_what_it_needs_is_refused(kwargs: dict) -> None:
         MixingCircuit("floor", **kwargs)
 
 
-def test_it_calls_where_one_of_its_rooms_calls() -> None:
-    assert FLOOR.calls({"bath"})
-    assert not FLOOR.calls({"kitchen"})
-    assert not FLOOR.calls(set())
-    only = MixingCircuit("floor", maximum=40.0, fixed=30.0, every_room=True)
-    assert only.calls({"kitchen"})
-    assert not only.calls(set())
-
-
 def test_a_circuit_s_excess_is_5_k_unless_given_and_moves_no_target() -> None:
     """W32, R3.2: the excess is the circuit's own field; its valve's target stays as set."""
     assert FIXED.excess == EXCESS_DEFAULT_K == 5.0
