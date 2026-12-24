@@ -29,7 +29,7 @@ from custom_components.vtherm_smart_boiler.core.water_source import (
     HouseWaters,
 )
 
-from .test_lowest_water import NOW, OPTIONS, ZONE, Plant
+from .test_lowest_water import NOW, OPTIONS, Plant
 
 BATH = "climate.bath"
 FLOOR = "floor"
@@ -54,7 +54,7 @@ class Past:
         minutes: float,
         whose: tuple[str, ...] | None = MAIN,
         *,
-        changes_to: tuple[str, ...] | None | str = "stays",
+        changes_to: tuple[str, ...] | str | None = "stays",
         **kw: object,
     ) -> None:
         for _ in range(count):
@@ -215,7 +215,7 @@ def test_a_water_known_only_from_later_leaves_the_earlier_burns_out() -> None:
     assert suggest(late).counted == 0
 
 
-# --- the rooms: only the main curve's ---------------------------------------------------------------
+# --- the rooms: only the main curve's ------------------------------------------------------------
 
 
 def _with_a_throttled_bath(past: Past, valve: float = 0.1) -> History:
@@ -263,7 +263,7 @@ def test_a_room_the_main_curve_does_not_hold_cannot_open_its_burn_either() -> No
     assert _suggest(history, PLUGIN_ONE).counted == 30  # one water: every room counts
 
 
-# --- where another device sets the water -----------------------------------------------------------
+# --- where another device sets the water ---------------------------------------------------------
 
 
 def test_where_a_device_sets_the_water_its_own_hours_count() -> None:
