@@ -17,7 +17,6 @@ import pytest
 from custom_components.vtherm_smart_boiler.core.guards import (
     DAY,
     WARM_WAITS,
-    GuardConfig,
     GuardContext,
     GuardEvent,
     GuardState,
@@ -33,10 +32,8 @@ from .test_guards_probe import (
     HIGHEST,
     LATE,
     LOW,
-    MINUTE,
     PROBED,
     REQUEST,
-    WARM,
     Boiler,
     House,
     accepted_house,
@@ -94,7 +91,9 @@ def test_a_warmer_value_back_after_an_unknown_read_back_waits_a_step_for_its_sec
     before = len(house.writes)
     house.run(30.0)
     assert probe_writes(house) == [due + STEP]
-    assert not [w for w in house.writes[before:] if w.t <= due and w.kind is not WriteKind.KEEPALIVE]
+    assert not [
+        w for w in house.writes[before:] if w.t <= due and w.kind is not WriteKind.KEEPALIVE
+    ]
     assert house.events == []
     assert house.given_back is None
     house.run(1800.0)
@@ -114,10 +113,12 @@ def test_a_warmer_value_that_never_holds_waits_two_steps_and_is_then_judged_as_b
     house.run(300.0, reads=lambda h, shown: shown + 0.7 * (1 + int(h.t // STEP) % 2))
     assert probe_writes(house) == []
     assert house.probes == []
-    assert house.state.probes == () and house.state.probes_ended == ()
+    assert house.state.probes == ()
+    assert house.state.probes_ended == ()
     assert house.given_back is not None
     waited = house.given_back - due
-    assert WARM_WAITS * STEP <= waited <= (WARM_WAITS + 1) * STEP, (waited, shown_at)
+    assert waited >= WARM_WAITS * STEP, (waited, shown_at)
+    assert waited <= (WARM_WAITS + 1) * STEP, (waited, shown_at)
     assert house.seen(GuardEvent.OUTSIDE_CHANGE) == [house.given_back]
     assert len(house.kinds(WriteKind.REWRITE)) == 1  # nothing written or counted meanwhile
 
@@ -140,7 +141,9 @@ def test_a_probe_whose_write_fails_ends_at_the_next_step_with_no_verdict() -> No
     [failed] = probe_writes(house)
     at = [w for w in house.writes if w.t == failed + STEP]
     assert [(w.value, w.kind) for w in at] == [(REQUEST, WriteKind.RESEND)]
-    assert not [w for w in house.writes if failed < w.t <= failed + 60.0 and w.kind is WriteKind.PROBE]
+    assert not [
+        w for w in house.writes if failed < w.t <= failed + 60.0 and w.kind is WriteKind.PROBE
+    ]
     assert house.state.probe is None
     assert len(house.state.probes_ended) == 1
     assert house.state.probes == ()
@@ -183,7 +186,8 @@ def test_the_five_minutes_of_the_return_run_on_whatever_fails() -> None:
     assert house.state.probes == ()
     assert house.seen(GuardEvent.LOWEST_WATER_FOUND) == []
     assert house.given_back is None
-    assert house.writes[-1].value == REQUEST and house.writes[-1].t == ended_at
+    assert house.writes[-1].value == REQUEST
+    assert house.writes[-1].t == ended_at
 
 
 # --- the entity's grid and maximum -----------------------------------------------------------
@@ -204,7 +208,9 @@ def test_the_five_minutes_of_the_return_run_on_whatever_fails() -> None:
 def test_the_probe_is_put_on_the_entitys_grid_and_never_above_its_maximum(
     step: float, base: float, highest: float
 ) -> None:
-    house = warm_house(Boiler(lowest=37.7)).run(1800.0, step_k=step, step_base=base, highest=highest)
+    house = warm_house(Boiler(lowest=37.7)).run(
+        1800.0, step_k=step, step_base=base, highest=highest
+    )
     [probe] = house.probes
     for value in probe.values:
         n = (value - base) / step
@@ -218,9 +224,7 @@ def test_the_probe_is_put_on_the_entitys_grid_and_never_above_its_maximum(
 def test_a_probe_is_made_only_where_a_grid_value_lies_far_enough_above_the_water() -> None:
     """Whole steps of 4 °C from 0: 44 is the nearest grid value below the highest water 45.3,
     which is less than 1 °C above 43.3: no probe; the value is judged as any other."""
-    house = warm_house(Boiler(lowest=43.3)).run(
-        2 * 3600.0, step_k=4.0, step_base=0.0, highest=45.3
-    )
+    house = warm_house(Boiler(lowest=43.3)).run(2 * 3600.0, step_k=4.0, step_base=0.0, highest=45.3)
     assert probe_writes(house) == []
     assert house.probes == []
     for write in house.writes:
@@ -351,9 +355,7 @@ def test_the_request_shown_two_steps_running_on_the_return_is_no_lowest_water() 
     found, the probe is one of the day's, and no second probe is made for that value."""
     house = _returning(warm_house())
     at = house.t + 2 * STEP
-    house.run(
-        900.0, reads=lambda h, shown: REQUEST if at <= h.t < at + 2 * STEP else shown
-    )
+    house.run(900.0, reads=lambda h, shown: REQUEST if at <= h.t < at + 2 * STEP else shown)
     assert house.seen(GuardEvent.LOWEST_WATER_FOUND) == []
     assert house.state.lowest_water is None
     assert len(house.probes) == 1
@@ -390,7 +392,7 @@ def _after_a_probe(how: str) -> GuardState:
 
 
 @pytest.mark.parametrize("how", ["hand_back", "new_session", "restart"])
-def test_a_probes_value_held_by_the_boiler_is_kept_known_through_a_hand_back_a_session_and_a_restart(
+def test_a_probes_value_the_boiler_may_hold_is_kept_through_a_hand_back_a_session_and_a_restart(
     how: str,
 ) -> None:
     state = _after_a_probe(how)

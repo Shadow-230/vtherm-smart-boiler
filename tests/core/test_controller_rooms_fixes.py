@@ -59,7 +59,12 @@ def marked(config: ControlConfig, *rooms: str) -> ControlConfig:
 def told(decision):
     source = decision.water_source
     assert source is not None
-    return source.basis, tuple(sorted(source.groups)), tuple(sorted(source.rooms)), source.unknown_rooms
+    return (
+        source.basis,
+        tuple(sorted(source.groups)),
+        tuple(sorted(source.rooms)),
+        source.unknown_rooms,
+    )
 
 
 # --- a room marked outside the boiler on purpose --------------------------------------------
@@ -203,7 +208,9 @@ def minutes_of_the_floor(asking: bool, config: ControlConfig):
     return run(steps, config)
 
 
-def test_a_circuit_without_a_group_that_asks_is_no_pause_so_a_group_beginning_to_call_ramps() -> None:
+def test_a_circuit_without_a_group_that_asks_is_no_pause_so_a_group_beginning_to_call_ramps() -> (
+    None
+):
     """The boiler heats for the fan's circuit: the house has not paused, so the floor's water
     comes by the ramp, a degree a minute, not at once."""
     config = replace(RAMPED, other_automation=(UNGROUPED,))

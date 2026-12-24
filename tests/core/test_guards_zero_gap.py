@@ -117,9 +117,7 @@ def test_a_hot_water_draw_within_a_zero_still_starts_its_time_afresh() -> None:
     assert state.zeros == (ZERO_AT,)
 
 
-def test_unknown_gaps_of_a_minute_or_more_do_not_hide_an_automation_writing_zero_again_and_again() -> (
-    None
-):
+def test_outages_inside_each_spell_do_not_hide_an_automation_writing_zero_again_and_again() -> None:
     """Every spell is a gateway outage, and a 0 follows each: they are separate spells and the
     fourth within the hour is judged from its start, as before the outage rule."""
     assert ZERO_COUNT == 4

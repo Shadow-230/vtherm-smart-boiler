@@ -319,3 +319,72 @@ async def test_the_plugins_own_zero_is_never_taken_for_a_fault(rig: Rig) -> None
     assert guard(rig).zeros == ()
     assert attributes(rig).get("setpoint_probe") is None
     assert rig.state("binary_sensor", "control").state == "on"
+
+
+# --- a 0 with the read-back unknown between ---------------------------------------------------
+
+REPORT = "sensor.fake_boiler_report"
+
+
+async def zero_with_a_gap(rig: Rig, unknown_s: float, then_s: float) -> FloorNumber:
+    """The boiler's own report (a sensor of its own) reads 0 for one step, is unknown for
+    ``unknown_s``, then reads 0 again for ``then_s``; the device keeps its value throughout."""
+    number = boiler(rig, floor=None, report=REPORT)
+    await start_held(rig, number, "other_entity")
+    await rig.advance(60)
+    number.shown_zero = True
+    number.show()
+    await rig.advance(10, 10)
+    rig.hass.states.async_set(REPORT, "unavailable", {"unit_of_measurement": "°C"})
+    await rig.advance(unknown_s, 10)
+    number.show()
+    await rig.advance(then_s, 10)
+    return number
+
+
+async def test_a_0_with_a_short_gap_of_unknown_is_one_zero_whose_two_minutes_run_on(
+    rig: Rig,
+) -> None:
+    """10 s of 0, 40 s unknown, then 0 again: 140 s of it since it began, so it is judged as before
+    — as if the read-back had been known throughout."""
+    number = await zero_with_a_gap(rig, 40, 90)
+    assert judged(rig)
+    assert len(guard(rig).zeros) == 1
+    assert not stepped_aside(rig)
+    assert 0.0 not in number.attempts
+
+
+async def test_a_0_after_an_outage_of_a_minute_or_more_has_its_two_minutes_afresh(
+    rig: Rig,
+) -> None:
+    """The boiler's report is lost for 70 s and comes back with a 0 (a gateway that restarted): not
+    another controller yet — it is judged only once the 0 has lasted two minutes since it came
+    back —, and the same zero is counted once."""
+    number = await zero_with_a_gap(rig, 70, 90)
+    assert not judged(rig)
+    assert len(guard(rig).zeros) == 1
+    await rig.advance(60)
+    assert judged(rig)
+    assert len(guard(rig).zeros) == 1
+    assert not stepped_aside(rig)
+    assert 0.0 not in number.attempts
+
+
+async def test_a_0_that_ends_in_the_outage_costs_nothing(rig: Rig) -> None:
+    """The report returns with the request itself after an outage: nothing was written over and
+    control is not given back."""
+    number = boiler(rig, floor=None, report=REPORT)
+    await start_held(rig, number, "other_entity")
+    await rig.advance(60)
+    request = number.attempts[0]
+    number.shown_zero = True
+    number.show()
+    await rig.advance(10, 10)
+    rig.hass.states.async_set(REPORT, "unavailable", {"unit_of_measurement": "°C"})
+    await rig.advance(120, 10)
+    number.shown_zero = False
+    number.show()
+    await rig.advance(600)
+    assert not judged(rig)
+    assert set(number.attempts) == {request}
+    assert rig.state("binary_sensor", "control").state == "on"
