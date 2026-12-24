@@ -593,6 +593,75 @@ def test_the_burner_s_heat_goes_to_the_emitters_and_the_water_held(kinds: tuple[
     assert burner == pytest.approx(emitted + stored, rel=0.01)
 
 
+# --- the separator: circuits that together ask more than the boiler's pump gives ---------------
+
+
+def two_pumped(first: float, second: float) -> Plant:
+    """The bedroom and the bath each on a pumped circuit, on a boiler pump of 1.0 kW/K."""
+    assert BOILER.pump_flow_kw_per_k == 1.0
+    return make_plant(
+        [
+            pumped((BEDROOM,), "a", flow_kw_per_k=first),
+            pumped((BATH,), "b", flow_kw_per_k=second),
+        ],
+        setpoint=50.0,
+    )
+
+
+def test_circuits_asking_more_than_the_boiler_s_pump_are_fed_by_a_separator() -> None:
+    """1.3 and 0.8 kW/K on a pump of 1.0: each circuit gets the boiler's flow only in part, mixed
+    with its own return, so its water is cooler than the flow, and the boiler's return is never
+    cooler than the coolest circuit's return. Energy still balances."""
+    p = two_pumped(1.3, 0.8)
+    circuits = [circuit_of(p, 0), circuit_of(p, 1)]
+    water_start = p.water
+    start = [c.water for c in circuits]
+    burner = emitted = 0.0
+    checked = 0
+    for i, out in enumerate(steps(p, 3 * HOUR, [0.0, 1.0, 1.0])):
+        burner += out.power_kw * DT / HOUR
+        emitted += out.emitted_kw * DT / HOUR
+        if i * DT < HOUR / 2 or not all(c.flowing for c in circuits):
+            continue  # settled
+        assert out.return_ >= min(c.return_ for c in circuits) - 0.05
+        for c in circuits:
+            assert c.mixed < out.flow
+        checked += 1
+    assert checked > 500
+    stored = (p.water - water_start) * BOILER.water_volume_l * WATER_KWH_PER_L_K
+    stored += sum(
+        (c.water - w0) * s * WATER_KWH_PER_L_K
+        for c, w0, s in zip(circuits, start, (30.0, 30.0), strict=True)
+    )
+    assert burner == pytest.approx(emitted + stored, rel=0.01)
+
+
+@pytest.mark.parametrize(("first", "second"), [(0.6, 0.4), (0.5, 0.5), (0.3, 0.7)])
+def test_circuits_asking_no_more_than_the_boiler_s_pump_take_its_flow_whole(
+    first: float, second: float
+) -> None:
+    """A sum of 1.0 or less: no separator, the mixed water is the boiler's flow."""
+    p = two_pumped(first, second)
+    for out in steps(p, HOUR, [0.0, 1.0, 1.0]):
+        for index in (0, 1):
+            assert circuit_of(p, index).mixed == pytest.approx(out.flow, abs=1e-6)
+
+
+def test_only_the_circuits_that_run_count_toward_the_separator() -> None:
+    """The 1.3 kW/K circuit stands, its room shut: the 0.8 kW/K one alone is within the pump."""
+    p = two_pumped(1.3, 0.8)
+    for out in steps(p, HOUR, [0.0, 0.0, 1.0]):
+        assert not circuit_of(p, 0).flowing
+        assert circuit_of(p, 1).mixed == pytest.approx(out.flow, abs=1e-6)
+
+
+def test_a_circuit_alone_above_the_boiler_s_pump_is_fed_by_the_separator_too() -> None:
+    p = two_pumped(1.3, 0.8)
+    outs = run(p, HOUR, [0.0, 1.0, 0.0])
+    assert circuit_of(p, 0).flowing
+    assert circuit_of(p, 0).mixed < outs[-1].flow
+
+
 def test_the_circuit_s_draw_loads_the_boiler_s_water() -> None:
     """What the circuit takes from the boiler is a load on its water: with the circuit flowing the
     boiler burns more than with it standing, the radiators beside it the same."""
