@@ -937,6 +937,7 @@ export class DashboardBoilerNow extends WidgetView {
               <span class="words">
                 <strong>${heatWords(status, (key) => this.t(key))}</strong>
                 <span class="muted small">${this.t("dashboard.widget.boiler_now.control")}: ${status.title}</span>
+                ${status.water ? html`<span class="muted small" data-water-source>${status.water}</span>` : nothing}
               </span>
             </div>
             ${this.pairs(values, ["modulation", "curve"])} ${this.alarmsLine()}
