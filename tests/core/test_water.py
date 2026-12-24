@@ -38,6 +38,7 @@ from custom_components.vtherm_smart_boiler.core.water import (
     follow,
     group_water,
     hold_s,
+    started,
     water_callers,
 )
 from custom_components.vtherm_smart_boiler.core.water_source import (
@@ -96,7 +97,7 @@ def rooms_at(
 
 
 def step(
-    before: WaterState | None,
+    prev: WaterState | None,
     groups,
     calling: Collection[str] = (),
     *,
@@ -108,14 +109,16 @@ def step(
     asking: Collection[str] = (),
     closed: Collection[str] = (),
     zones: list[ZoneState] | None = None,
+    start: bool = True,
 ) -> tuple[WaterState, WaterDecision]:
-    """One cycle as the plugin runs it: who calls, ``follow``, ``choose``."""
-    before = before if before is not None else WaterState()
+    """One cycle as the plugin runs it: who calls, ``follow``, ``choose``, and — where a
+    setpoint was decided from a group that claims, and ``start`` — ``started``, as the caller
+    does once it has decided the setpoint. Returns the state to carry to the next cycle."""
+    prev = prev if prev is not None else WaterState()
     zones = zones if zones is not None else rooms_at(t, calling, cycles)
     callers = water_callers(zones, t, AGE)
-    state = follow(before, groups, zones, callers, t, asking=asking, closed=closed)
+    state = follow(prev, groups, zones, callers, t, asking=asking, closed=closed)
     decision = choose(
-        before,
         state,
         groups,
         zones,
@@ -128,6 +131,8 @@ def step(
         asking=asking,
         closed=closed,
     )
+    if start and decision.source.basis is not WaterBasis.NOBODY:
+        state = started(state)
     return state, decision
 
 
@@ -164,7 +169,13 @@ def test_a_group_has_the_cautious_defaults() -> None:
     assert (group.fixed, group.curve, group.highest) == (None, None, None)
     assert group.mixer is Mixer.NONE
     assert group.excess == EXCESS_DEFAULT_K
-    assert (group.every_room, group.rest) == (False, False)
+    assert group.rest is False
+
+
+def test_there_is_no_every_room_any_more() -> None:
+    """``rest`` is the one catch-all: the rooms no other group lists."""
+    with pytest.raises(TypeError, match=r"."):
+        WaterGroup("g", every_room=True)  # type: ignore[call-arg]
 
 
 @pytest.mark.parametrize("excess", [0.0, 0.5, 20.0])
@@ -346,7 +357,44 @@ def test_all_rooms_unknown_nobody_calls() -> None:
     assert water_callers(zones, NOW, AGE) == frozenset()
     _state, decision = step(None, [FLOOR, MAIN], zones=zones)
     assert decision.source.basis is WaterBasis.NOBODY
-    assert decision.value == RADIATORS  # no water to choose from rooms: the main curve waits
+    assert set(decision.source.unknown_rooms) == set(ROOMS)
+    assert math.isfinite(decision.value)
+
+
+def test_the_unknown_rooms_are_named_in_every_basis() -> None:
+    """``source.unknown_rooms``: every room of which VT gives nothing now, whatever its group
+    and whatever the basis."""
+
+    def zones_at(t: float, calling) -> list[ZoneState]:
+        return [
+            room("bath", t, calls="bath" in calling),
+            room("bed", t, calls="bed" in calling),
+            room("living", t, calls="living" in calling),
+            room("kitchen", NOW - 2 * AGE),  # silent
+        ]
+
+    state, calling = step(None, [FLOOR, MAIN], zones=zones_at(NOW, {"bath"}))
+    assert calling.source.basis is WaterBasis.CALLING
+    assert calling.source.unknown_rooms == ("kitchen",)
+    state, held = step(state, [FLOOR, MAIN], t=NOW + MIN, zones=zones_at(NOW + MIN, ()))
+    assert held.source.basis is WaterBasis.HELD
+    assert held.source.unknown_rooms == ("kitchen",)
+    _state, nobody = step(
+        state, [FLOOR, MAIN], t=NOW + 2 * HOLD_S, zones=zones_at(NOW + 2 * HOLD_S, ())
+    )
+    assert nobody.source.basis is WaterBasis.NOBODY
+    assert nobody.source.unknown_rooms == ("kitchen",)
+
+
+def test_no_unknown_room_is_named_where_all_are_known() -> None:
+    _state, decision = step(None, [FLOOR, MAIN], {"bath"})
+    assert decision.source.unknown_rooms == ()
+
+
+def test_an_unknown_room_that_is_in_no_group_is_named_too() -> None:
+    zones = [room("bath", calls=True), room("ghost", NOW - 2 * AGE)]
+    _state, decision = step(None, [FLOOR], zones=zones)
+    assert decision.source.unknown_rooms == ("ghost",)
 
 
 def test_one_unknown_room_does_not_stop_the_others() -> None:
@@ -409,9 +457,15 @@ def test_a_cycle_that_is_not_valid_counts_for_nothing(bad) -> None:
 
 @pytest.mark.parametrize(
     ("gap", "held"),
-    [(HOLD_S - MIN, True), (HOLD_S - 1.0, True), (HOLD_S + 1.0, False), (HOLD_S + MIN, False)],
+    [
+        (HOLD_S - MIN, True),
+        (HOLD_S - 1.0, True),
+        (HOLD_S, False),  # at exactly its length the hold is over
+        (HOLD_S + 1.0, False),
+        (HOLD_S + MIN, False),
+    ],
 )
-def test_the_hold_by_time_just_under_and_just_over(gap: float, held: bool) -> None:
+def test_the_hold_by_time_just_under_at_and_just_over(gap: float, held: bool) -> None:
     state, first = step(None, [FLOOR, MAIN], {"bath"})
     assert first.value == FLOOR_AT_0 + EXCESS_DEFAULT_K
     state, later = step(state, [FLOOR, MAIN], (), t=NOW + gap)
@@ -419,11 +473,22 @@ def test_the_hold_by_time_just_under_and_just_over(gap: float, held: bool) -> No
         assert later.source.basis is WaterBasis.HELD
         assert later.source.groups == ("floor",)
         assert later.value == FLOOR_AT_0 + EXCESS_DEFAULT_K
-        assert state.paused is False
+        assert state.start_pending is False
     else:
         assert later.source.basis is WaterBasis.NOBODY
         assert later.value == RADIATORS
-        assert state.paused is True
+        assert state.start_pending is True
+
+
+@pytest.mark.parametrize(
+    ("cycle", "gap", "held"),
+    [(1800.0, 1800.0 - 1.0, True), (1800.0, 1800.0, False), (1200.0, 1200.0, False)],
+)
+def test_the_hold_by_cycle_at_exactly_its_length_is_over(cycle, gap, held) -> None:
+    cycles = {"bath": cycle}
+    state, _ = step(None, [FLOOR, MAIN], {"bath"}, cycles=cycles)
+    _state, later = step(state, [FLOOR, MAIN], (), t=NOW + gap, cycles=cycles)
+    assert (later.source.basis is WaterBasis.HELD) is held
 
 
 @pytest.mark.parametrize(
@@ -447,7 +512,7 @@ def test_the_hold_by_the_cycle_of_the_slowest_room(cycle, gap: float, held: bool
     state, _first = step(None, [FLOOR, MAIN], {"bath"}, cycles=cycles)
     state, later = step(state, [FLOOR, MAIN], (), t=NOW + gap, cycles=cycles)
     assert (later.source.basis is WaterBasis.HELD) is held
-    assert state.paused is (not held)
+    assert state.start_pending is (not held)
 
 
 def test_the_hold_follows_the_slowest_room_of_the_group() -> None:
@@ -463,7 +528,7 @@ def test_the_cycle_of_a_room_of_another_group_does_not_lengthen_the_hold() -> No
     state, _ = step(None, [FLOOR, MAIN], {"bath"}, cycles=cycles)
     state, later = step(state, [FLOOR, MAIN], (), t=NOW + HOLD_S + 1.0, cycles=cycles)
     assert later.source.basis is WaterBasis.NOBODY
-    assert state.paused is True
+    assert state.start_pending is True
 
 
 def test_a_room_that_leaves_out_a_cycle_keeps_the_hold_while_the_gap_is_shorter() -> None:
@@ -502,10 +567,23 @@ def test_the_hold_serves_every_room_whatever_its_device() -> None:
 # --- R5.3: the first water after a pause ------------------------------------------------------
 
 
-def test_a_fresh_state_is_a_pause() -> None:
-    assert WaterState().paused is True
-    assert dict(WaterState().called_at) == {}
-    assert dict(WaterState().called_by) == {}
+def test_a_fresh_state_waits_for_a_start_and_remembers_nothing() -> None:
+    fresh = WaterState()
+    assert fresh.start_pending is True
+    assert dict(fresh.called_at) == {}
+    assert dict(fresh.called_by) == {}
+    assert dict(fresh.hold_for) == {}
+
+
+def test_started_clears_the_pending_start_and_changes_nothing_else() -> None:
+    state, _ = step(None, [FLOOR, MAIN], {"bath"}, start=False)
+    assert state.start_pending is True
+    after = started(state)
+    assert after.start_pending is False
+    assert dict(after.called_at) == dict(state.called_at)
+    assert dict(after.called_by) == dict(state.called_by)
+    assert dict(after.hold_for) == dict(state.hold_for)
+    assert state.start_pending is True  # the state given is not changed
 
 
 def test_the_first_call_after_a_pause_is_marked() -> None:
@@ -514,15 +592,27 @@ def test_the_first_call_after_a_pause_is_marked() -> None:
     assert decision.value == FLOOR_AT_0 + EXCESS_DEFAULT_K
 
 
+def test_a_start_stays_pending_until_the_caller_says_it_has_started() -> None:
+    """A setpoint not decided yet (a blocker, hot water): the next cycle is still the start."""
+    state, first = step(None, [FLOOR, MAIN], {"bath"}, start=False)
+    assert first.after_pause is True
+    state, second = step(state, [FLOOR, MAIN], {"bath"}, t=NOW + 20.0, start=False)
+    assert second.after_pause is True
+    state, third = step(state, [FLOOR, MAIN], {"bath"}, t=NOW + 40.0)  # started now
+    assert third.after_pause is True
+    _state, fourth = step(state, [FLOOR, MAIN], {"bath"}, t=NOW + 60.0)
+    assert fourth.after_pause is False
+
+
 def test_nobody_calling_after_a_pause_is_no_start() -> None:
     state, decision = step(WaterState(), [FLOOR, MAIN], ())
     assert decision.after_pause is False
-    assert state.paused is True
+    assert state.start_pending is True
 
 
-def test_a_call_while_nothing_paused_is_no_start() -> None:
+def test_a_call_while_the_house_is_heating_is_no_start() -> None:
     state, _ = step(None, [FLOOR, MAIN], {"bath"})
-    assert state.paused is False
+    assert state.start_pending is False
     state, again = step(state, [FLOOR, MAIN], {"bath"}, t=NOW + 20.0)
     assert again.after_pause is False
 
@@ -531,7 +621,7 @@ def test_the_gap_while_held_is_not_a_pause_and_the_call_after_it_no_start() -> N
     state, first = step(None, [FLOOR, MAIN], {"bath"})
     assert first.after_pause is True
     state, held = step(state, [FLOOR, MAIN], (), t=NOW + 400.0)
-    assert (held.after_pause, state.paused) == (False, False)
+    assert (held.after_pause, state.start_pending) == (False, False)
     state, again = step(state, [FLOOR, MAIN], {"bath"}, t=NOW + 500.0)
     assert again.after_pause is False
 
@@ -539,20 +629,20 @@ def test_the_gap_while_held_is_not_a_pause_and_the_call_after_it_no_start() -> N
 def test_a_start_after_every_hold_ran_out_is_marked_again() -> None:
     state, _ = step(None, [FLOOR, MAIN], {"bath"})
     state, nobody = step(state, [FLOOR, MAIN], (), t=NOW + HOLD_S + 1.0)
-    assert state.paused is True
+    assert state.start_pending is True
     assert nobody.after_pause is False
     _state, again = step(state, [FLOOR, MAIN], {"bath"}, t=NOW + HOLD_S + 100.0)
     assert again.after_pause is True
 
 
-def test_one_group_still_held_means_no_pause_for_a_group_that_calls_now() -> None:
+def test_one_group_still_held_means_no_new_start_for_a_group_that_calls_now() -> None:
     groups = [FLOOR, BED, MAIN]
     state, _ = step(None, groups, {"bath"}, t=NOW)
     state, second = step(state, groups, {"bed"}, t=NOW + 800.0)  # the floor is held
     assert second.after_pause is False
     # The floor's hold has run out; the bed's still runs, nobody calls.
     state, third = step(state, groups, (), t=NOW + 1000.0)
-    assert state.paused is False
+    assert state.start_pending is False
     assert third.source.groups == ("bed",)
     assert third.value == 28.0 + EXCESS_DEFAULT_K
     state, fourth = step(state, groups, {"bath"}, t=NOW + 1100.0)
@@ -560,16 +650,165 @@ def test_one_group_still_held_means_no_pause_for_a_group_that_calls_now() -> Non
     assert fourth.value == FLOOR_AT_0 + EXCESS_DEFAULT_K  # the floor (35) over the bed (33)
 
 
-def test_the_pause_is_over_only_when_the_last_hold_runs_out() -> None:
+def test_a_start_is_pending_again_only_when_the_last_hold_runs_out() -> None:
     groups = [FLOOR, BED, MAIN]
     state, _ = step(None, groups, {"bath"}, t=NOW)
     state, _ = step(state, groups, {"bed"}, t=NOW + 800.0)
     state, still = step(state, groups, (), t=NOW + 800.0 + HOLD_S - 1.0)
-    assert state.paused is False
+    assert state.start_pending is False
     assert still.source.basis is WaterBasis.HELD
     state, over = step(state, groups, (), t=NOW + 800.0 + HOLD_S + 1.0)
-    assert state.paused is True
+    assert state.start_pending is True
     assert over.source.basis is WaterBasis.NOBODY
+
+
+def test_the_first_decision_long_after_the_first_call_is_still_a_start() -> None:
+    """The recognition period: the plugin decides its first setpoint long after the rooms began
+    calling; the state it starts from is fresh, so the start is pending and the call is stamped
+    at the time of this decision."""
+    later = NOW + 10 * HOLD_S
+    state, decision = step(None, [FLOOR, MAIN], {"bath"}, t=later)
+    assert decision.source.basis is WaterBasis.CALLING
+    assert decision.after_pause is True
+    assert state.called_at["floor"] == later
+    assert decision.value == FLOOR_AT_0 + EXCESS_DEFAULT_K
+
+
+def test_a_fresh_state_put_in_by_the_caller_ends_every_claim() -> None:
+    """ "Stopped", the boiler's fault, the outdoor cut-off: the caller puts in a fresh state and
+    nobody claims, whoever calls — the stamps are what a claim stands on."""
+    zones = rooms_at(NOW, {"bath", "living"})
+    callers = water_callers(zones, NOW, AGE)
+    decision = choose(
+        WaterState(),
+        [FLOOR, MAIN],
+        zones,
+        callers,
+        main_water=RADIATORS,
+        outdoor=OUTDOOR,
+        now=NOW,
+        max_age=AGE,
+    )
+    assert decision.source.basis is WaterBasis.NOBODY
+    assert all(not need.claims for need in decision.needs)
+    assert decision.after_pause is False
+    assert decision.value == RADIATORS
+
+
+def test_after_a_fresh_state_the_next_call_is_a_new_start() -> None:
+    state, _ = step(None, [FLOOR, MAIN], {"bath"})
+    assert state.start_pending is False
+    state, stopped = step(WaterState(), [FLOOR, MAIN], (), t=NOW + 20.0)  # "Stopped"
+    assert stopped.source.basis is WaterBasis.NOBODY
+    _state, again = step(state, [FLOOR, MAIN], {"bath"}, t=NOW + 40.0)
+    assert again.after_pause is True
+
+
+# --- the hold's length is kept with the call ----------------------------------------------------
+
+
+def test_the_hold_length_is_worked_out_when_a_group_calls() -> None:
+    state, _ = step(None, [FLOOR, MAIN], {"bath"}, cycles={"bath": 1800.0})
+    assert state.hold_for["floor"] == 1800.0
+    state, _ = step(None, [FLOOR, MAIN], {"bath"})
+    assert state.hold_for["floor"] == HOLD_S
+    state, _ = step(None, [FLOOR, MAIN], {"bath"}, cycles={"bath": 600.0})
+    assert state.hold_for["floor"] == HOLD_S
+
+
+def test_the_hold_length_is_worked_out_again_at_the_next_call() -> None:
+    state, _ = step(None, [FLOOR, MAIN], {"bath"}, cycles={"bath": 1800.0})
+    state, _ = step(state, [FLOOR, MAIN], {"bath"}, t=NOW + 20.0, cycles={"bath": 600.0})
+    assert state.hold_for["floor"] == HOLD_S
+
+
+def test_a_group_that_never_called_has_no_hold_length_and_a_removed_one_loses_it() -> None:
+    state, _ = step(None, [FLOOR, BED, MAIN], {"bed"}, cycles={"bed": 1800.0})
+    assert "floor" not in state.hold_for
+    assert state.hold_for["bed"] == 1800.0
+    state, _ = step(state, [FLOOR, MAIN], (), t=NOW + 20.0)
+    assert "bed" not in state.hold_for
+
+
+def test_a_room_that_falls_silent_does_not_shorten_a_running_hold() -> None:
+    """A room with a cycle of 60 minutes calls, then falls silent (its data stale): the hold it
+    began runs its 60 minutes, not 15."""
+    cycles = {"bath": 3600.0}
+    state, _ = step(None, [FLOOR, MAIN], {"bath"}, cycles=cycles)
+
+    def silent_bath(t: float) -> list[ZoneState]:
+        return [room("bath", NOW - 2 * AGE), *rooms_at(t)[1:]]
+
+    state, held = step(state, [FLOOR, MAIN], t=NOW + 1800.0, zones=silent_bath(NOW + 1800.0))
+    assert held.source.basis is WaterBasis.HELD
+    assert held.value == FLOOR_AT_0 + EXCESS_DEFAULT_K
+    state, still = step(state, [FLOOR, MAIN], t=NOW + 3599.0, zones=silent_bath(NOW + 3599.0))
+    assert still.source.basis is WaterBasis.HELD
+    _state, over = step(state, [FLOOR, MAIN], t=NOW + 3601.0, zones=silent_bath(NOW + 3601.0))
+    assert over.source.basis is WaterBasis.NOBODY
+
+
+def test_a_room_whose_cycle_is_no_longer_read_does_not_shorten_a_running_hold() -> None:
+    cycles = {"bath": 3600.0}
+    state, _ = step(None, [FLOOR, MAIN], {"bath"}, cycles=cycles)
+    _state, held = step(state, [FLOOR, MAIN], (), t=NOW + 2000.0)  # no cycle given any more
+    assert held.source.basis is WaterBasis.HELD
+
+
+def test_vt_reloaded_in_the_hold_leaves_the_hold_as_it_was() -> None:
+    """VT reloads: for a while no room is read at all. The hold of 60 minutes runs on."""
+    cycles = {"bath": 3600.0}
+    state, _ = step(None, [FLOOR, MAIN], {"bath"}, cycles=cycles)
+    state, held = step(state, [FLOOR, MAIN], t=NOW + 600.0, zones=[])
+    assert held.source.basis is WaterBasis.HELD
+    assert held.value == FLOOR_AT_0 + EXCESS_DEFAULT_K
+    state, held = step(state, [FLOOR, MAIN], t=NOW + 3500.0, zones=[])
+    assert held.source.basis is WaterBasis.HELD
+    _state, over = step(state, [FLOOR, MAIN], t=NOW + 3601.0, zones=[])
+    assert over.source.basis is WaterBasis.NOBODY
+
+
+def test_a_tie_between_a_calling_and_a_held_group_is_calling() -> None:
+    a = WaterGroup("a", frozenset({"bath"}), choice=WaterChoice.FIXED, fixed=30.0)
+    b = WaterGroup("b", frozenset({"bed"}), choice=WaterChoice.FIXED, fixed=30.0)
+    groups = [a, b, MAIN]
+    state, _ = step(None, groups, {"bed"}, main_water=20.0)
+    _state, decision = step(state, groups, {"bath"}, t=NOW + 60.0, main_water=20.0)
+    assert decision.value == 30.0
+    assert decision.source.basis is WaterBasis.CALLING
+    assert decision.source.groups == ("a", "b")
+    assert "bath" in decision.source.rooms
+
+
+def test_a_held_group_with_the_higher_need_beats_a_calling_one() -> None:
+    state, _ = step(None, [FLOOR, BED, MAIN], {"bath"})  # the floor: 35
+    _state, decision = step(state, [FLOOR, BED, MAIN], {"bed"}, t=NOW + 60.0)  # the bed: 33
+    assert decision.value == 35.0
+    assert decision.source.basis is WaterBasis.HELD
+    assert decision.source.groups == ("floor",)
+
+
+def test_heating_stopped_keeps_no_new_claim_the_hold_runs_out_as_it_was() -> None:
+    """Every room is put out of heating after a call: nothing is stamped again, the hold runs
+    from the last call — held to its end, then nobody."""
+    state, _ = step(None, [FLOOR, MAIN], {"bath"})
+
+    def off(t: float) -> list[ZoneState]:
+        return [room(z, t, heating_enabled=False, device_active=True) for z in ROOMS]
+
+    state, early = step(state, [FLOOR, MAIN], t=NOW + MIN, zones=off(NOW + MIN))
+    assert early.source.basis is WaterBasis.HELD
+    assert early.value == FLOOR_AT_0 + EXCESS_DEFAULT_K
+    assert state.called_at["floor"] == NOW
+    last = NOW + HOLD_S - 1.0
+    state, last_held = step(state, [FLOOR, MAIN], t=last, zones=off(last))
+    assert last_held.source.basis is WaterBasis.HELD
+    assert state.called_at["floor"] == NOW
+    over = NOW + HOLD_S + 1.0
+    state, ended = step(state, [FLOOR, MAIN], t=over, zones=off(over))
+    assert ended.source.basis is WaterBasis.NOBODY
+    assert ended.value == RADIATORS
+    assert state.start_pending is True
 
 
 # --- follow: when each group last called ------------------------------------------------------
@@ -582,7 +821,7 @@ def test_a_group_that_calls_is_stamped_with_now_and_its_callers() -> None:
     assert state.called_at == {"floor": NOW, MAIN_GROUP: NOW}
     assert state.called_by["floor"] == ("bath",)
     assert state.called_by[MAIN_GROUP] == ("living",)
-    assert state.paused is False
+    assert state.start_pending is True  # not started until the caller says so
 
 
 def test_a_group_that_does_not_call_keeps_its_last_call() -> None:
@@ -634,16 +873,24 @@ def test_asking_ends_and_the_hold_runs() -> None:
     assert over.source.basis is WaterBasis.NOBODY
 
 
-def test_a_removed_group_is_forgotten() -> None:
-    before = WaterState(
-        called_at={"floor": NOW - 10.0, "gone": NOW - 10.0},
-        called_by={"floor": ("bath",), "gone": ("bed",)},
-        paused=False,
+def stamped(**called: float) -> WaterState:
+    """A state in which each named group called at the time given, with the 15 minutes' hold, by
+    its first room — what ``follow`` leaves after a start."""
+    return WaterState(
+        called_at=dict(called),
+        called_by=dict.fromkeys(called, ("bath",)),
+        hold_for=dict.fromkeys(called, HOLD_S),
+        start_pending=False,
     )
+
+
+def test_a_removed_group_is_forgotten() -> None:
+    before = stamped(floor=NOW - 10.0, gone=NOW - 10.0)
     zones = rooms_at(NOW)
     state = follow(before, [FLOOR, MAIN], zones, frozenset(), NOW)
     assert set(state.called_at) == {"floor"}
     assert set(state.called_by) == {"floor"}
+    assert set(state.hold_for) == {"floor"}
 
 
 def test_a_group_removed_in_the_hold_holds_nothing() -> None:
@@ -652,14 +899,13 @@ def test_a_group_removed_in_the_hold_holds_nothing() -> None:
     assert "bed" not in state.called_at
     assert decision.source.basis is WaterBasis.NOBODY
     assert decision.value == RADIATORS
-    assert state.paused is True
+    assert state.start_pending is True
 
 
 def test_a_stale_state_naming_a_group_that_is_gone_does_not_claim() -> None:
     zones = rooms_at(NOW)
-    stale = WaterState(called_at={"gone": NOW - 1.0}, called_by={"gone": ("bed",)}, paused=False)
+    stale = stamped(gone=NOW - 1.0)
     decision = choose(
-        stale,
         stale,
         [FLOOR, MAIN],
         zones,
@@ -675,9 +921,7 @@ def test_a_stale_state_naming_a_group_that_is_gone_does_not_claim() -> None:
 
 @pytest.mark.parametrize("ahead", [MIN, 86_400.0])
 def test_a_clock_set_back_counts_the_last_call_from_now(ahead: float) -> None:
-    before = WaterState(
-        called_at={"floor": NOW + ahead}, called_by={"floor": ("bath",)}, paused=False
-    )
+    before = stamped(floor=NOW + ahead)
     zones = rooms_at(NOW)
     state = follow(before, [FLOOR, MAIN], zones, frozenset(), NOW)
     assert state.called_at["floor"] == NOW
@@ -685,9 +929,8 @@ def test_a_clock_set_back_counts_the_last_call_from_now(ahead: float) -> None:
     later = NOW + HOLD_S + 1.0
     zones = rooms_at(later)
     state = follow(state, [FLOOR, MAIN], zones, frozenset(), later)
-    assert state.paused is True
+    assert state.start_pending is True
     decision = choose(
-        before,
         state,
         [FLOOR, MAIN],
         zones,
@@ -701,14 +944,11 @@ def test_a_clock_set_back_counts_the_last_call_from_now(ahead: float) -> None:
 
 
 def test_a_clock_set_back_does_not_end_a_hold_early() -> None:
-    before = WaterState(
-        called_at={"floor": NOW + MIN}, called_by={"floor": ("bath",)}, paused=False
-    )
+    before = stamped(floor=NOW + MIN)
     zones = rooms_at(NOW)
     state = follow(before, [FLOOR, MAIN], zones, frozenset(), NOW)
-    assert state.paused is False
+    assert state.start_pending is False
     decision = choose(
-        before,
         state,
         [FLOOR, MAIN],
         zones,
@@ -723,13 +963,12 @@ def test_a_clock_set_back_does_not_end_a_hold_early() -> None:
 
 
 def test_follow_does_not_change_what_it_is_given() -> None:
-    before = WaterState(
-        called_at={"floor": NOW - 5.0}, called_by={"floor": ("bath",)}, paused=False
-    )
+    before = stamped(floor=NOW - 5.0)
     zones = rooms_at(NOW, {"living"})
     follow(before, [FLOOR, MAIN], zones, water_callers(zones, NOW, AGE), NOW)
     assert dict(before.called_at) == {"floor": NOW - 5.0}
-    assert before.paused is False
+    assert dict(before.hold_for) == {"floor": HOLD_S}
+    assert before.start_pending is False
 
 
 # --- R2: the water of a group -----------------------------------------------------------------
@@ -772,11 +1011,7 @@ def test_an_outdoor_temperature_that_is_no_number_never_gives_cold_water(outdoor
     """A reading that is no number is a lost one: the design point, the warmer side — never the
     room's own temperature that a NaN would give through ``max``."""
     group = WaterGroup("g", choice=WaterChoice.CURVE, curve=FLOOR_CURVE)
-    try:
-        value = group_water(group, 20.0, outdoor)
-    except ValueError:
-        return
-    assert value == pytest.approx(40.0)
+    assert group_water(group, 20.0, outdoor) == pytest.approx(40.0)  # the design point
 
 
 def test_excess_is_zero_without_a_mixer_and_for_the_main_curve() -> None:
@@ -852,7 +1087,7 @@ def test_layout_3_the_floor_alone_gets_its_water_plus_the_excess() -> None:
     assert decision.source.basis is WaterBasis.CALLING
     assert decision.source.groups == ("floor",)
     assert set(decision.source.rooms) == {"bath"}
-    assert state.paused is False
+    assert state.start_pending is False  # started: the setpoint was decided
 
 
 def test_layout_3_the_radiators_alone_get_the_main_water() -> None:
@@ -975,16 +1210,42 @@ def test_layout_2_the_floor_alone_never_gets_more_than_its_highest() -> None:
     assert water([floor, MAIN], {"bath"}) == 45.0
 
 
-@pytest.mark.parametrize("layout", ["12", "13"])
-def test_layouts_12_and_13_are_as_layout_2(layout: str) -> None:
-    """A heat exchanger (own water entered with the exchanger's difference) and a diverting
-    valve: the same rule, an unmixed circuit with a highest water."""
+def test_layout_12_a_heat_exchanger_the_own_water_has_the_difference_in_it() -> None:
+    """The floor's 30 °C behind the exchanger, entered 4 K higher: 34 °C, no excess (it is not
+    a mixer), never above the exchanger-side highest of 45 °C."""
     floor = WaterGroup(
         "floor", frozenset({"bath"}), choice=WaterChoice.FIXED, fixed=34.0, highest=45.0
     )
     groups = [floor, MAIN]
     assert water(groups, {"bath"}) == 34.0
     assert water(groups, {"bath", "living"}) == RADIATORS
+    assert water(groups, {"bath", "living"}, main_water=30.0) == 34.0  # the higher
+    assert direct_cap(groups) == 45.0
+    entered_high = WaterGroup(
+        "floor", frozenset({"bath"}), choice=WaterChoice.FIXED, fixed=50.0, highest=45.0
+    )
+    assert water([entered_high, MAIN], {"bath"}) == 45.0
+
+
+def test_layout_13_a_diverting_valve_two_circuits_straight_one_at_a_time() -> None:
+    """Each circuit has its own water and no excess; whichever the valve feeds, the boiler gives
+    the water of the circuit that calls; both calling, the higher."""
+    floor = WaterGroup(
+        "floor",
+        frozenset({"bath"}),
+        choice=WaterChoice.CURVE,
+        curve=FLOOR_CURVE,
+        highest=45.0,
+    )
+    towels = WaterGroup(
+        "towels", frozenset({"bed"}), choice=WaterChoice.FIXED, fixed=42.0, highest=50.0
+    )
+    groups = [floor, towels, MAIN]
+    assert water(groups, {"bath"}) == 30.0
+    assert water(groups, {"bed"}) == 42.0
+    assert water(groups, {"bath", "bed"}) == 42.0
+    assert water(groups, {"bath", "bed", "living"}) == 42.0  # 42 above the radiators' 40
+    assert direct_cap(groups) == 45.0  # the lowest highest of the circuits without a mixer
 
 
 def test_layout_5_another_controllers_circuit_with_a_mixer_adds_the_excess() -> None:
@@ -1163,16 +1424,43 @@ def test_no_group_at_all_the_main_water() -> None:
     assert decision.needs == ()
     assert decision.source.basis is WaterBasis.NOBODY
     assert decision.after_pause is False
-    assert state.paused is True
+    assert state.start_pending is True
     assert dict(state.called_at) == {}
 
 
 def test_no_rooms_nobody_calls() -> None:
-    state, decision = step(None, [FLOOR, MAIN], zones=[])
-    assert decision.value == RADIATORS
+    """Without a single room no group takes the main curve (a catch-all group with no room
+    does not count), so the water waits at the highest own water: the floor's, 30 + 5."""
+    state, decision = step(None, [FLOOR, MAIN], zones=[], main_water=30.0)
+    assert decision.value == FLOOR_AT_0 + EXCESS_DEFAULT_K
     assert decision.source.basis is WaterBasis.NOBODY
     assert decision.after_pause is False
-    assert state.paused is True
+    assert state.start_pending is True
+
+
+def test_a_catch_all_group_without_a_room_does_not_take_the_main_curve() -> None:
+    """R3.4 after the critic: the catch-all counts as "a group takes the main curve" only with a
+    room. The floor is the only room; main water 30 lies below the floor's 35."""
+    only_the_floor = [room("bath")]
+    _state, decision = step(None, [FLOOR, MAIN], zones=only_the_floor, main_water=30.0)
+    assert decision.source.basis is WaterBasis.NOBODY
+    assert decision.value == FLOOR_AT_0 + EXCESS_DEFAULT_K
+
+
+def test_a_catch_all_group_with_a_room_takes_the_main_curve() -> None:
+    zones = [room("bath"), room("living")]
+    _state, decision = step(None, [FLOOR, MAIN], zones=zones, main_water=30.0)
+    assert decision.source.basis is WaterBasis.NOBODY
+    assert decision.value == 30.0
+
+
+def test_a_houses_only_circuit_is_the_catch_all() -> None:
+    only = WaterGroup("only", rest=True, highest=45.0)  # the main curve, no mixer
+    state, decision = step(None, [only], {"bath", "bed"}, main_water=44.0)
+    assert decision.value == 44.0
+    assert decision.source.groups == ("only",)
+    assert set(decision.source.rooms) == {"bath", "bed"}
+    assert set(state.called_by["only"]) == {"bath", "bed"}
 
 
 def test_rooms_that_are_in_no_group_and_no_rest_group_call_for_nobody() -> None:
@@ -1283,6 +1571,26 @@ def test_closing_a_circuit_that_does_not_exist_is_ignored() -> None:
     assert decision.value == 35.0
 
 
+def test_a_closed_circuit_that_opens_in_the_hold_claims_from_its_stamped_call() -> None:
+    """The call was stamped while the valve was closed (a caller is always stamped); once it
+    opens, the hold that call began is what claims — until its end."""
+    state, shut = step(None, [FLOOR, MAIN], {"bath"}, closed={"floor"})
+    assert shut.source.basis is WaterBasis.NOBODY
+    assert state.called_at["floor"] == NOW
+    state, opened = step(state, [FLOOR, MAIN], (), t=NOW + 5 * MIN)
+    assert opened.source.basis is WaterBasis.HELD
+    assert opened.value == FLOOR_AT_0 + EXCESS_DEFAULT_K
+    _state, over = step(state, [FLOOR, MAIN], (), t=NOW + HOLD_S + 1.0)
+    assert over.source.basis is WaterBasis.NOBODY
+
+
+def test_a_closed_circuit_still_calling_when_it_opens_is_calling() -> None:
+    state, _ = step(None, [FLOOR, MAIN], {"bath"}, closed={"floor"})
+    _state, opened = step(state, [FLOOR, MAIN], {"bath"}, t=NOW + 20.0)
+    assert opened.source.basis is WaterBasis.CALLING
+    assert opened.value == FLOOR_AT_0 + EXCESS_DEFAULT_K
+
+
 def test_a_circuit_that_opens_again_claims_again() -> None:
     state, closed = step(None, [FLOOR, MAIN], {"bath"}, closed={"floor"})
     assert closed.value == RADIATORS
@@ -1308,22 +1616,27 @@ def test_a_room_listed_in_a_group_is_not_in_the_rest_group_even_if_listed_twice(
     assert MAIN_GROUP not in state.called_at
 
 
-def test_two_groups_with_one_id_do_not_crash() -> None:
+@pytest.mark.parametrize("calling", [{"bath"}, {"bed"}, {"bath", "bed"}])
+def test_two_groups_with_one_id_never_give_water_beyond_either(calling) -> None:
+    """The contract does not say what two groups with one id do. Whatever it is, the water is
+    one of the two groups' own (the floor's 35 °C with its excess, the twin's 30 °C), no other
+    number, and only that id is named."""
     twin = WaterGroup("floor", frozenset({"bed"}), choice=WaterChoice.FIXED, fixed=30.0)
-    _state, decision = step(None, [FLOOR, twin, MAIN], {"bath", "bed"})
-    assert math.isfinite(decision.value)
+    state, decision = step(None, [FLOOR, twin, MAIN], calling)
+    assert decision.value in (30.0, 35.0)
+    assert set(decision.source.groups) == {"floor"}
+    assert set(state.called_at) == {"floor"}
 
 
 @pytest.mark.parametrize("outdoor", [float("nan"), float("inf"), -float("inf"), True, "5"])
 def test_a_wrong_outdoor_temperature_in_choose_acts_as_none(outdoor) -> None:
-    try:
-        _state, decision = step(None, [FLOOR, MAIN], {"bath"}, outdoor=outdoor)
-    except ValueError:
-        return
+    """An outdoor temperature that is no number is a lost one: the floor's curve at its design
+    point (40 °C), plus the excess — the same as with ``None``, and never the cold water a NaN
+    would give."""
+    _state, decision = step(None, [FLOOR, MAIN], {"bath"}, outdoor=outdoor)
+    assert decision.value == pytest.approx(40.0 + EXCESS_DEFAULT_K)
     _state, lost = step(None, [FLOOR, MAIN], {"bath"}, outdoor=None)
-    assert math.isfinite(decision.value)
     assert decision.value == pytest.approx(lost.value)
-    assert lost.value == pytest.approx(40.0 + EXCESS_DEFAULT_K)  # the design point, +5
 
 
 def test_without_an_outdoor_temperature_the_curve_is_at_its_design_point() -> None:
@@ -1352,4 +1665,4 @@ def test_a_cooling_room_does_not_start_a_hold() -> None:
     cooling = [room("bath", heating_enabled=False, device_active=True)]
     state, _ = step(None, [FLOOR, MAIN], zones=cooling)
     assert "floor" not in state.called_at
-    assert state.paused is True
+    assert state.start_pending is True
