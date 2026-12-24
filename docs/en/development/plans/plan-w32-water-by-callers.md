@@ -24,7 +24,9 @@ The order of work (the owner, 2026-12-24):
    [listed](#where-the-owners-decisions-and-the-publications-differ).
 7. ✅ A critic of the corrected plan, its 15 findings checked and worked in.
 8. ✅ The owner's answers to all six questions (2026-12-24).
-9. 🔒 The owner's approval, then the code, by [the steps](#steps).
+9. A critic of the whole plan once more, with the fix for a setpoint read as 0 in it (the owner's word, 2026-12-24).
+10. 🔒 The owner's approval, then the code, by [the steps](#steps). The simulator and the larger pieces of code are built in
+    threads of their own, one after another (the owner, 2026-12-24).
 
 How the rules are chosen:
 
@@ -69,6 +71,7 @@ form is answered.
   nobody calls (R3.4).
 - *Every house whose read-back shows the boiler's own setpoint:* before a steadily warmer value ends control, the plugin makes one
   probe, 2 °C warmer for 2 minutes. Where the boiler follows it, control goes on ([Q2](#q2-the-boiler-gives-warmer-water-than-asked)).
+- *Every house whose boiler's setpoint is read back:* a setpoint read as 0 for less than 2 minutes no longer counts as another controller (R6.4).
 - *Every house, for information only:* a repair names rooms silent for 10 minutes (Q1); the page shows who holds the water (R8).
 
 **When** the boiler heats stays VT's decision (principle 12). The owner, 2026-12-24: the way the boiler is
@@ -90,6 +93,7 @@ boiler, also not for a circuit of another controller, whose rooms start it today
 | 1 K a minute | the user's setting | the same |
 | The floor's highest water | caps the boiler's water always | the same, checked on every circuit fed straight |
 | The boiler's setpoint stays warmer than asked | taken for another controller: control is given back | one probe first; the boiler's own lowest water no longer ends control (Q2) |
+| The setpoint read as 0 for a moment | from about 20 seconds: another controller; the second time in a day control is given back | under 2 minutes: not judged (R6.4) |
 | Which room holds the water | not shown | shown |
 | Whether a floor's valve is really shut | cannot be known: VT tells what it asked, not what the valve did | the same; so the cap always holds |
 
@@ -338,6 +342,18 @@ This is no fault.
      lapses; one that is held stays until the device restarts. The floor's own limiter is then the protection.
    - Control of circuit 2 is refused, with the reason, unless the boiler says that it has one (ID 3),
      the value can be read back, and it lapses or can be given back when Home Assistant stops.
+
+4. **A setpoint read as 0 for a moment is not another controller** (the owner, 2026-12-24: the fix goes into W32). It is a fault of the
+   released version (0.2.8 has it), found while the probe of Q2 was looked at.
+   - **Today** a 0 held for two steps, about 20 seconds, after a confirmed setpoint, outside hot water and the 2 minutes after it, is judged as
+     another controller: written over once; a second time within 24 hours control is given back and stays off until the user switches it on again.
+     One step of 0 does nothing. Seen by running `core/guards.py` alone, without a device.
+   - **Now** a 0 is not judged until it has lasted 2 minutes, the time a write has to show (`CONFIRM_TIMEOUT_S`). It uses up neither the
+     day's one rewrite nor the count of fall-backs within an hour, and does not end a rewrite that waits to be read back: the next real value decides.
+   - **What stays:** where 0 was the value from before the plugin, the command is sent again at once, as today, since a gateway that has
+     restarted shows 0 too. A 0 that lasts 2 minutes is judged as today. Any other value is judged as today, at once.
+   - **Only the setpoint.** For heating on/off 0 means "off" and is judged as today.
+   - **Why not leave out every 0:** a controller that really switches the water off would then never be seen.
 
 *Source:* the OpenTherm specification 2.2; for a boiler that adds the excess itself: Siemens RVA63,
 De Dietrich AD290, Remeha c-Mix ([part 14](../reviews/2026-12-24-heating-water/14-opentherm.md), Q11.4).
@@ -763,6 +779,8 @@ Added after the critics:
 - **The probe of Q2:** followed; not followed; the read-back 0 during it, at its end, and for longer than 5 minutes; unknown; hot water in the middle; read-back +
   2 °C exactly at the highest water and above it; the value from before the plugin; a boiler that rounds to whole degrees; a read-back that repeats our request: no
   probe; heating called off, a settings save and a restart in the middle: the probe's value does not stay.
+- **A setpoint of 0** (R6.4): for one step, 20 seconds, just under and just over 2 minutes; twice in an hour and in a day; during a rewrite that waits; during
+  hot water; with 0 the value from before the plugin; 0 changing with another foreign value; heating on/off read as 0: judged as today.
 - **Another controller:** one that really holds a value below the floor's highest water, steady or moving; one above it; one that writes again after a probe
   that was followed.
 - **Water and limits:** a need beside own water; own water below the lowest or above the highest; only the second straight
@@ -795,7 +813,7 @@ No publication gives an agreed pass mark.
    setting leads to them, so a release made meanwhile behaves as before.
 4. **The trial:** Q3 and Q5 compared. 🔒 Results. Nothing of control changes for a user before it.
 5. **Layouts 3 and 7** take the rules, and the excess becomes a field.
-6. **Water held above the request** (R6.2): the probe of Q2.
+6. **What the read-back means:** a setpoint of 0 (R6.4), then water held above the request (R6.2), the probe of Q2.
 7. **Two circuits fed straight** (2, 12, 13): each one's limit checked, the choice of water, the repair; only here is the refusal lifted.
 8. **A circuit of another controller** (5): the mixer's question, its water, its limit, its repair.
 9. **Layout 4**, then **layout 1**.
@@ -825,6 +843,7 @@ Each is the owner's to confirm with the approval:
 - **An unknown room holds the warmer water** beside a mixing valve (today's rule): it does not count (R1, Q1).
 - **2026-09-27, another steady value is written over once, then control is given back:** one probe comes between the two, for a warmer value
   only (R6.2, Q2).
+- **2026-09-27, any other value held for two steps is another controller:** not a 0 of less than 2 minutes (R6.4).
 - **2026-11-17, starts as the mark of a good result:** now only a check that nothing gets worse.
 - **0.3 changes nothing in control** (the board, `plan-0.3.md`): with this item it does. Both are changed once
   the plan is approved.
