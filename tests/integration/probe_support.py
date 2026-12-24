@@ -15,7 +15,7 @@ from typing import Any
 from homeassistant.core import ServiceCall
 from homeassistant.exceptions import HomeAssistantError
 
-from .test_control import FakeNumber, Rig, add_entry, options, set_up, unit_of
+from .test_control import FakeNumber, FakeSwitch, Rig, add_entry, options, set_up, unit_of
 
 # The boiler's own lowest water the tests use, above what the curve asks for at the rig's
 # outdoor temperature (about 37 °C), and the step of the entity they write to.
@@ -38,6 +38,9 @@ class FloorNumber(FakeNumber):
     given: float | None = None  # the last value written to it
     attempts: list[float] = field(default_factory=list)
     watch: Callable[[float], None] | None = None
+    # The boiler's report is a second entity (a sensor the user picks), the entity written to
+    # showing what it was given.
+    report: str | None = None
 
     def register(self) -> None:
         async def set_value(call: ServiceCall) -> None:
@@ -68,7 +71,12 @@ class FloorNumber(FakeNumber):
         if self.shown_zero:
             value = 0.0
         self.value = value
-        self.publish(value)
+        if self.report is None:
+            self.publish(value)
+            return
+        self.publish(self.given if self.given is not None else value)
+        state = str(value) if self.available else "unavailable"
+        self.hass.states.async_set(self.report, state, {"unit_of_measurement": self.unit})
 
 
 def ems_esp_options(rig: Rig, number: FakeNumber, **control: Any) -> dict[str, Any]:
@@ -85,6 +93,40 @@ def ems_esp_options(rig: Rig, number: FakeNumber, **control: Any) -> dict[str, A
     entry_options = options(rig.zones, **ems_esp)
     entry_options["boiler"] |= {"connection": "ems_esp", "control_mode": "full"}
     return entry_options
+
+
+def held_options(
+    rig: Rig, number: FloorNumber, connection: str, switch: FakeSwitch, **control: Any
+) -> dict[str, Any]:
+    """An entry's options with control through a held setpoint entity and a heating switch, the
+    connection ``connection`` ("esphome", "other_entity"); the read-back is the entity's
+    ``report`` where it has one."""
+    held = {
+        "write_path": "entity",
+        "setpoint_entity": number.entity_id,
+        "write_type": "held",
+        "hand_back": "value",
+        "hand_back_value": 50,
+        "hand_back_value_effect": "own_control",
+        "confirmed_entity": number.report or number.entity_id,
+        "ch_entity": switch.entity_id,
+        "ch_write_type": "held",
+        "topology": "virtual",
+    } | control
+    entry_options = options(rig.zones, **held)
+    entry_options["boiler"] |= {"connection": connection, "control_mode": "full"}
+    return entry_options
+
+
+async def start_held(
+    rig: Rig, number: FloorNumber, connection: str, **control: Any
+) -> FakeSwitch:
+    """Set an entry up over ``number`` and a heating switch, and switch control on."""
+    switch = FakeSwitch(rig.hass)
+    switch.register()
+    await set_up(rig, add_entry(rig, held_options(rig, number, connection, switch, **control)))
+    await rig.switch(True)
+    return switch
 
 
 async def start_ems_esp(rig: Rig, number: FakeNumber, **control: Any) -> None:
