@@ -220,6 +220,18 @@
     "supply_label": "Flow",
     "return_label": "Return"
   },
+  "water_source": {
+    "title": "Whose water the boiler gives",
+    "main": "main curve",
+    "calling": "Boiler water set by: {groups}. Calling now: {rooms}.",
+    "calling_itself": "Boiler water set by: {groups}. The circuit asks for heat itself.",
+    "calling_unknown": "Boiler water set by: {groups}. A room without data counts as calling.",
+    "held": "Boiler water set by: {groups}. No room calls there now; the water is held after the last call from: {rooms}.",
+    "held_no_rooms": "Boiler water set by: {groups}. No room calls there now; the water is held a while longer.",
+    "nobody": "No call sets the boiler's water now; it waits.",
+    "unknown_rooms": "VT gives no data for: {rooms}.",
+    "in_use": "{name} · in use now"
+  },
   "curve": {
     "title": "Heating curve",
     "preview": "Preview changes",
