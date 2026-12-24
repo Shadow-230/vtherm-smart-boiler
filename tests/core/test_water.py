@@ -1646,7 +1646,11 @@ def test_without_an_outdoor_temperature_the_curve_is_at_its_design_point() -> No
 
 @pytest.mark.parametrize("enabled", [False, None])
 def test_a_room_in_a_mode_that_does_not_heat_never_sets_the_water(enabled) -> None:
-    zones = [room("bath", heating_enabled=enabled, device_active=True, calling=True)]
+    # The idle bedroom keeps the main group from being empty, so the water waits at its curve.
+    zones = [
+        room("bath", heating_enabled=enabled, device_active=True, calling=True),
+        room("bedroom", device_active=False),
+    ]
     _state, decision = step(None, [FLOOR, MAIN], zones=zones)
     assert decision.source.basis is WaterBasis.NOBODY
     assert decision.value == RADIATORS
