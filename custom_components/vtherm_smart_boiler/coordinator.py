@@ -213,7 +213,7 @@ from .core.history_store import (
     recorder_covers,
     seeded_history,
 )
-from .core.installation import CircuitControl, EmitterType, Installation, IssueCode, Severity
+from .core.installation import EmitterType, Installation, IssueCode, Severity
 from .core.interface_restart import kept as kept_restarts  # I22.19
 from .core.interface_restart import moments_from_stored  # I22.19
 from .core.long_run import (
@@ -2740,8 +2740,7 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
             comfort_offered=comfort_correction_offered(),
             circuit_maximum=any(c.max_flow is not None for c in circuits),
             circuit_flow=bool(config.circuit_flow_entities),
-            circuit_maximum_unmixed=not capped
-            or any(c.control is CircuitControl.UNMIXED_SHARED for c in capped),
+            circuit_maximum_unmixed=not capped or any(c.unmixed for c in capped),
             circuit_maximum_flow=any(c.circuit_id in config.circuit_flow_entities for c in capped),
             wall_thermostat=wall_thermostat_applies(control),
             read_back=config.setpoint_read_back is not None if read_back is None else read_back,

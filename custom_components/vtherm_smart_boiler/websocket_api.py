@@ -58,7 +58,7 @@ from .config_flow import (
     pump_signal_offered,
 )
 from .const import DOMAIN, HISTORY_DAYS, LEVEL, LEVEL_ADVANCED
-from .control_config import curve_problems, lowest_above_max
+from .control_config import curve_problems, lowest_above_max, water_answered
 from .coordinator import ZONE_MAX_AGE_S
 from .core.alarms import AlarmKind
 from .core.building import MIN_FIT_DAYS, MIN_OUTDOOR_SPREAD_K
@@ -86,6 +86,7 @@ from .core.parameters import ParameterKey
 from .core.signal_check import FAULT_SIGNALS, SignalStatus
 from .core.signals import Signal
 from .core.signature import Signature, SignatureFit, energy_signature
+from .core.water import WaterChoice
 from .core.weekly import weekly_use
 from .core.why import why_to_stored
 from .core.zones import SelectionStatus
@@ -208,13 +209,13 @@ MIXING_ENTITY_KEYS = ("mixing_sensor", "mixing_setpoint")
 
 def circuit_water_entities(circuit: Circuit, config: Any) -> dict[str, Any]:
     """I30 (the owner, 2026-12-11): the entities whose readings are a circuit's supply and return
-    — its own sensors where picked; a circuit fed straight from the boiler without them shares the
-    boiler's flow and return; any other ``None`` for one not picked. ``own_water``: whether they
-    are the circuit's own — any circuit not fed straight, or one with a sensor of its own (behind
-    a buffer or a separator)."""
+    — its own sensors where picked; a circuit that gets the boiler's water as it is
+    (``Circuit.unmixed``) without them shares the boiler's flow and return; any other ``None`` for
+    one not picked. ``own_water``: whether they are the circuit's own — any mixed circuit, or one
+    with a sensor of its own (behind a buffer or a separator)."""
     own_flow = config.circuit_flow_entities.get(circuit.circuit_id)
     own_return = config.circuit_return_entities.get(circuit.circuit_id)
-    straight = circuit.control is CircuitControl.UNMIXED_SHARED
+    straight = circuit.unmixed
     return {
         "supply_sensor": own_flow or (config.signals.get(Signal.FLOW) if straight else None),
         "return_sensor": own_return or (config.signals.get(Signal.RETURN) if straight else None),
@@ -233,6 +234,48 @@ MIXING_VIEW_KEYS = (
     "mixing_drive",
     "water_excess",
 )
+
+
+def own_water_view(circuit: Circuit, installation: Installation) -> dict[str, Any]:
+    """W32: what the settings say of a circuit's own water beside the mixing valves the plugin
+    runs (``mixing_view``) — whether other automation's has a mixer, the choice (``None``: not
+    answered, or none asked for its kind) and, only where the choice uses it, its fixed water or
+    its curve's slope and shift, and its excess before a mixer, a difference in K; the same of the
+    floor rooms that share a straight circuit, ``None`` where there are none. ``installation``: as
+    control reads it."""
+    own = circuit.water_choice in (WaterChoice.CURVE, WaterChoice.FIXED)
+    floor = circuit.floor_choice if installation.floor_rooms(circuit) else None
+    view: dict[str, Any] = {
+        "has_mixer": circuit.has_mixer,
+        **_water_settings(
+            "water",
+            circuit.water_choice,
+            circuit.water_slope,
+            circuit.water_shift,
+            circuit.water_temperature,
+        ),
+        **_water_settings(
+            "floor", floor, circuit.floor_slope, circuit.floor_shift, circuit.floor_temperature
+        ),
+    }
+    return view | {"water_excess": excess_of(circuit)} if own else view
+
+
+def _water_settings(
+    of: str,
+    choice: WaterChoice | None,
+    slope: float | None,
+    shift: float | None,
+    temperature: float | None,
+) -> dict[str, Any]:
+    """One choice of water told under its keys, each number only where the choice uses it."""
+    curve = choice is WaterChoice.CURVE
+    return {
+        f"{of}_choice": None if choice is None else choice.value,
+        f"{of}_slope": slope if curve else None,
+        f"{of}_shift": (0.0 if shift is None else shift) if curve else None,
+        f"{of}_temperature": temperature if choice is WaterChoice.FIXED else None,
+    }
 
 
 def installation_view(hass: HomeAssistant, coordinator: SmartBoilerCoordinator) -> dict[str, Any]:
@@ -269,8 +312,10 @@ def installation_view(hass: HomeAssistant, coordinator: SmartBoilerCoordinator) 
                 "control": circuit.control.value,
                 "fixed_temperature": circuit.fixed_temperature,
                 "max_flow": circuit.max_flow,
-                "needed": circuit.needed,
+                # W32: the water of its own takes the place of the need entered.
+                "needed": None if water_answered(circuit) else circuit.needed,
                 **mixing_view(circuit, installation),
+                **own_water_view(circuit, config.installation),  # W32
                 # I29.2: a mixing circuit's mixed water's sensor (the user's own) and its
                 # setpoint's sensor (I29.1), whose histories the page's chart draws.
                 **mixing_entities(circuit, mixed_sensors, entities),

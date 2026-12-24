@@ -34,7 +34,7 @@ from enum import StrEnum
 from itertools import pairwise
 
 from .cycles import ClassifiedBurn
-from .installation import Circuit, CircuitControl
+from .installation import Circuit
 from .metrics import CH_KINDS
 from .readings import READING_TOLERANCE_K, ZONE_OPEN, ZoneState
 from .series import Series, duration_where
@@ -1075,7 +1075,7 @@ def circuit_flow(
     missed."""
     if own_flow is not None:
         return own_flow, None
-    if circuit.control is CircuitControl.UNMIXED_SHARED:
+    if circuit.unmixed:
         if boiler_flow is None:
             return None, NO_FLOW_READING
         return (None, HOT_WATER) if hot_water is True else (boiler_flow, None)

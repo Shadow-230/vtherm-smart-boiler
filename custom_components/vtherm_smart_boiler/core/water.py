@@ -97,6 +97,11 @@ class WaterGroup:
         if self.highest is not None and _number(self.highest) is None:
             raise ValueError("a group's highest water must be a number")
 
+    @property
+    def takes_excess(self) -> bool:
+        """Whether its excess is in force: before a mixer, and not on the main curve's water."""
+        return self.mixer is not Mixer.NONE and self.choice is not WaterChoice.MAIN
+
 
 def group_rooms(
     group: WaterGroup, groups: Sequence[WaterGroup], zones: Sequence[ZoneState]
@@ -206,9 +211,7 @@ def excess_now(group: WaterGroup, water: float) -> float:
     """R3.2: how much warmer than the group's ``water`` the boiler's must be now, K. The one place
     that decides it: constant, whatever ``water`` is; whether it grows with the need for heat
     before a fixed valve (Q5) waits for the simulator's comparison."""
-    if group.mixer is Mixer.NONE or group.choice is WaterChoice.MAIN:
-        return 0.0
-    return group.excess
+    return group.excess if group.takes_excess else 0.0
 
 
 def group_water(group: WaterGroup, main_water: float, outdoor: float | None) -> float:

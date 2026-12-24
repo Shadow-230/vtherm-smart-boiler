@@ -2276,7 +2276,7 @@ def _straight_on_main_curve(installation: Installation) -> list[Circuit]:
     ]
 
 
-def _answered(circuit: Circuit) -> bool:
+def water_answered(circuit: Circuit) -> bool:
     """Whether the user said what a circuit's water is, so that it is a group of its own: a
     straight one or one behind a fixed valve by water of its own — on the main curve its rooms are
     the main group's; one of other automation by both its answers, the mixer and the water, the
@@ -2348,7 +2348,7 @@ def own_water(installation: Installation) -> tuple[tuple[WaterGroup, ...], tuple
         cid = circuit.circuit_id
         floor = _own_floor(circuit, installation)
         built: list[WaterGroup | None] = []
-        if _answered(circuit):
+        if water_answered(circuit):
             fixed_valve = circuit.control is CircuitControl.PASSIVE_FIXED
             mixer = Mixer.NONE if circuit.unmixed else Mixer.MOTOR
             built.append(

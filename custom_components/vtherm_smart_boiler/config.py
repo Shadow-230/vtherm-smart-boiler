@@ -46,6 +46,7 @@ from .control_config import (
     ControlMode,
     ControlOptions,
     boiler_class_for,
+    circuit_blockers,
     connection_abilities,
     curve_emitters,
     exponent_before,
@@ -516,6 +517,12 @@ class EntryConfig:
         history says when VT called for heat; ``None`` otherwise (monitoring only)."""
         helper = self.control.vt_boiler_helper
         return helper if vt_helper_valid(helper) else None
+
+    def blocker_circuits(self, blocker: str) -> str:
+        """W32: the names of the circuits a configuration blocker concerns, as its text gives them
+        (``control_config.circuit_blockers``); a dash for a blocker that names none."""
+        concerned = circuit_blockers(self.installation).get(blocker, ())
+        return ", ".join(self.circuit_names.get(cid, cid) for cid in concerned) or "-"
 
     @property
     def watched_entities(self) -> tuple[str, ...]:
