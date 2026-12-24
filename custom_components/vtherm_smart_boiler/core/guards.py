@@ -340,11 +340,13 @@ class GuardContext:
     # from the one written by more than ``EXACT_K``, within the tolerance too.
     exact: bool = False
     # For the probe (Q2 of W32). Whether the plugin asks for heating now; the highest water
-    # allowed, the floor's included; the setpoint entity's step in K (0: none). Not known, or
-    # heating not asked for: no probe, and no lowest water accepted.
+    # allowed, the floor's and the setpoint entity's own included; that entity's grid — its step in
+    # K (0: none) and the °C it counts from. Not known, or heating not asked for: no probe, and no
+    # lowest water accepted.
     heating: bool | None = None
     highest: float | None = None
     step_k: float = 0.0
+    step_base: float = 0.0
 
 
 NO_CONTEXT = GuardContext()
@@ -976,7 +978,7 @@ def _probe_now(
         return None
     if not _warmer(state, desired, read_back, seen, config, context):
         return None
-    return probe_value(read_back, context.step_k, context.highest)
+    return probe_value(read_back, context.step_k, context.highest, context.step_base)
 
 
 def _probe_replaces(state: GuardState, judged: ChangeClass, seen: Observation, now: float) -> bool:

@@ -21,10 +21,11 @@ change always hands back (S-11), so the next step latches and steps aside. A han
 on as it is — the guards never hold it back, and it names no target to leave out: the control
 unit makes the whole safe hand-back, over the other controller's value too (the user's answer
 H). The guards keep their memory across it (P-06): a hand-back inside a session resets only
-what was sent. A probe of the setpoint (Q2 of W32) is written like any setpoint, as
-``WriteKind.PROBE``: ``GuardState.written`` stays the request, the one value to store as the last
-command, and ``GuardState.probe_held``, read before the step that hands back, is the probe's value
-its release must leave too.
+what was sent. A probe of the setpoint (Q2 of W32) is written like any setpoint — on the entity's
+grid, within the limits and the entity's own maximum — as ``WriteKind.PROBE``:
+``GuardState.written`` stays the request, the one value to store as the last command, and
+``GuardState.probe_held``, read before the step that hands back, is the probe's value its release
+must leave too.
 
 On the relay path (class 3, X8) there is no setpoint and no heating switch: the loop plans no
 guard write and hands heating on/off to the relay rule (``core.relay``), whose lost commands count
@@ -237,17 +238,26 @@ def _gridded(
 
 
 def _for_probe(
-    context: GuardContext, asked: bool, config: LoopConfig, caps: Collection[float]
+    context: GuardContext,
+    asked: bool,
+    config: LoopConfig,
+    caps: Collection[float],
+    grid: Grid | None,
 ) -> GuardContext:
     """What the probe goes by (Q2 of W32). Heating as this step commands it: called off, the
     probe ends in the same step, also where "off" is a setpoint. The highest water as the caller
-    knows it — not known: no probe — and never above what the loop itself would write."""
+    knows it — not known: no probe — and never above what the loop itself would write, the
+    entity's own maximum included; and the grid every setpoint is put on."""
     highest = context.highest
     if highest is not None:
         control = config.control
         known = (control.circuit_max, *caps)
         circuit_max = min((v for v in known if v is not None), default=None)
         highest = min(highest, write_bounds(control.limits, circuit_max, control.boiler_max)[1])
+    if grid is not None:
+        if highest is not None and grid.maximum is not None:
+            highest = min(highest, grid.to_celsius(grid.maximum))
+        context = replace(context, step_k=grid.step_k, step_base=grid.to_celsius(grid.base))
     return replace(context, heating=asked and context.heating is not False, highest=highest)
 
 
@@ -368,7 +378,7 @@ def loop_step(
     if not off and at_bound(decision, config.control.correction_max_k):
         setpoint_context = replace(setpoint_context, exact=True)  # F14: met exactly
     if config.setpoint_guard.probe:
-        setpoint_context = _for_probe(setpoint_context, command.ch_enable, config, caps)
+        setpoint_context = _for_probe(setpoint_context, command.ch_enable, config, caps, grid)
     planned = plan_write(
         state.setpoint, desired, confirmed_setpoint, now, config.setpoint_guard, setpoint_context
     )

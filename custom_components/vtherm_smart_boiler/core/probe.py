@@ -24,10 +24,15 @@ from collections.abc import Collection
 from dataclasses import dataclass, replace
 from enum import StrEnum
 
+from .limits import on_grid
+
 DAY = 86400.0
 HOUR = 3600.0
 # More than the read-back's tolerance (0.5 °C), with room for a boiler that rounds its setpoint.
 PROBE_K = 2.0
+# What the entity's grid must leave of it: above twice that tolerance, or a reading of the earlier
+# value would pass for the one sent. A step of 1 °C, the coarsest allowed, always leaves more.
+PROBE_LEAST_K = 1.0
 PROBE_WAIT_S = 120.0  # looked at from here on: the time a write has to show
 PROBE_LONGEST_S = 300.0  # no real reading until then: no verdict; the return's end likewise
 PROBE_STEPS = 2  # steps running that must show the value sent
@@ -94,15 +99,22 @@ def _near(a: float, b: float, tolerance: float) -> bool:
     return abs(a - b) <= tolerance
 
 
-def probe_value(shown: float, step_k: float, highest: float | None) -> float | None:
-    """What a probe sends: ``PROBE_K`` above what the boiler shows, on the entity's step.
-    ``None``: no probe — it would pass the highest water allowed, or that is not known."""
+def probe_value(
+    shown: float, step_k: float, highest: float | None, base: float = 0.0
+) -> float | None:
+    """What a probe sends: ``PROBE_K`` above what the boiler shows, on the entity's grid —
+    ``base`` plus steps, as every setpoint written (``limits.on_grid``). ``None``: no probe — it
+    would pass the highest water allowed, or the entity's own maximum in it; that is not known;
+    or no grid value far enough above what is shown fits below it."""
     if highest is None or not math.isfinite(highest) or not math.isfinite(shown):
         return None
-    value = shown + PROBE_K
-    if math.isfinite(step_k) and step_k > 0:
-        value = math.floor(value / step_k + 0.5) * step_k
-    return value if value <= highest + _FLOAT_K else None
+    top = highest + _FLOAT_K
+    wanted = shown + PROBE_K
+    if wanted > top:
+        return None
+    gridded = math.isfinite(step_k) and step_k > 0 and math.isfinite(base)
+    value = on_grid(wanted, step_k if gridded else 0.0, base, None, top)
+    return value if value is not None and value - shown > PROBE_LEAST_K else None
 
 
 def follow_raised(
