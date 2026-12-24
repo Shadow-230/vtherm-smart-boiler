@@ -483,17 +483,25 @@ async def test_control_taking_the_circuit_again_ends_what_was_told(
 
 
 def _old(connection: str, **changes: Any) -> dict[str, Any]:
-    return held(connection, setpoint=OLD_WATER, switch=OLD_SWITCH, **changes)
+    return held(connection, **({"setpoint": OLD_WATER, "switch": OLD_SWITCH} | changes))
 
 
 async def _with_old(
-    rig: Rig, connection: str, stored: Any, *, control: bool = True, there: bool = True, **old: Any
+    rig: Rig,
+    connection: str,
+    stored: Any,
+    *,
+    control: bool = True,
+    there: bool = True,
+    refused: set[str] | None = None,
+    **old: Any,
 ) -> Second:
     """The house of now, with what an earlier run held through the old device; ``there``: Home
-    Assistant still has its entities. The old device."""
-    found = devices(rig)
+    Assistant still has its entities; ``refused``: the services circuit 2's device of now refuses,
+    emptied by the caller. The old device."""
+    found = devices(rig, fails=set() if refused is None else refused)
     shown = {"value": FLOOR_WATER, "on": True} | old
-    before = Second(rig.hass, water=OLD_WATER, switch=OLD_SWITCH, **shown)
+    before = Second(rig.hass, **({"water": OLD_WATER, "switch": OLD_SWITCH} | shown))
     found.old = before
     if there:
         before.report()
@@ -657,18 +665,26 @@ async def test_with_its_setpoint_out_of_reach_its_off_still_goes_out_and_never_a
 async def test_an_entity_of_circuit_2_missing_from_the_start_never_stops_circuit_1(
     rig: Rig, connection: str, gone: tuple[str, ...]
 ) -> None:
+    """It is told as out of reach after three minutes, gives nothing back, and ends by itself."""
     found = await house(rig, connection, device={"gone": set(gone)})
-    await rig.advance(600)
+    await rig.advance(control_module.SECOND_OWED_S - 30)
+    assert lost(rig) == "off", second_state(rig)["fault"]
+    await rig.advance(430)
     assert controlling(rig)
     assert to(rig, FLOW)[-1] == EXPECTED
     assert not found.on
-    if WATER2 not in gone:
-        return  # what a switch missing alone does to circuit 2 itself, the plan leaves open
-    assert not to(rig, WATER2)
-    assert lost(rig) == "off"
+    assert not {WATER2, SWITCH2} & set(gone) & {entity for entity, _ in second_writes(rig)}
+    assert LOWEST not in to(rig, WATER2)
+    assert lost(rig) == "on"
+    assert second_state(rig)["fault"] == "out_of_reach"
+    notice = issue(rig, "second_circuit_lost")
+    assert notice is not None
+    assert notice.translation_key == "second_circuit_out_of_reach"
     found.gone = set()
     found.report()
     await rig.advance(300)
+    assert lost(rig) == "off"
+    assert issue(rig, "second_circuit_lost") is None
     assert (found.value, found.on) == (FLOOR_WATER, True)
     assert second_state(rig)["phase"] == "heating"
 

@@ -28,6 +28,7 @@ from custom_components.vtherm_smart_boiler.control import RUNTIME_BLOCKERS
 from custom_components.vtherm_smart_boiler.control_config import (
     CONFIG_BLOCKERS,
     circuit_blockers,
+    config_blockers,
 )
 from custom_components.vtherm_smart_boiler.core.installation import (
     Boiler,
@@ -507,6 +508,34 @@ def test_a_return_sensor_that_is_a_signal_too_blocks_nothing_as_before() -> None
     options["signals"]["return"] = "sensor.back"
     options["circuits"][0]["return_entity"] = "sensor.back"
     assert blockers(options) == []
+
+
+@pytest.mark.parametrize("number", [0, 1, 2])
+def test_every_circuit_s_return_sensor_is_refused_as_the_second_s_read_back_by_name(
+    number: int,
+) -> None:
+    """Circuit 1's, its own and a third circuit's; the blocker names the circuit concerned."""
+    other = {"id": "hall", "name": "Hall", "control": "separate", "zones": ["climate.hall"]}
+    options = house("esphome", floor("esphome", second_read_back="sensor.back"), other)
+    options["circuits"][number]["return_entity"] = "sensor.back"
+    assert ENTITIES in blockers(options)
+    assert "read_back_in_another_role" not in blockers(options)
+    config = EntryConfig.from_options(options)
+    assert "Ground floor" in config.blocker_circuits(ENTITIES)
+
+
+def test_return_sensors_given_to_the_rules_concern_the_second_circuit_alone() -> None:
+    config = EntryConfig.from_options(complete("esphome", second_read_back=READ_BACK))
+
+    def found(*returns: str) -> list[str]:
+        return config_blockers(
+            config.control, config.installation, signals=config.signals, returns=returns
+        )
+
+    assert found() == []
+    # Circuit 1's read-back and heating switch, a boiler signal, a sensor nobody else names.
+    assert found("sensor.boiler_flow_setpoint", "switch.ch_enable", "sensor.flow", "sensor.x") == []
+    assert found(READ_BACK) == [ENTITIES]
 
 
 def test_on_ems_esp_a_read_back_left_from_esphome_blocks_no_other_circuit_s_sensor() -> None:

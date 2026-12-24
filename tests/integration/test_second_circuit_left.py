@@ -642,6 +642,265 @@ async def test_confirmed_with_the_plugin_not_running_only_the_circuit_shown_is_s
     assert before.value == FLOOR_WATER
 
 
+# --- "Fix 12", 1: a hand-back that falls into a long draw of hot water ---
+
+
+@ANSWERS
+async def test_a_hand_back_in_a_draw_stays_owed_judges_nothing_and_ends_after_it(
+    rig: Rig, answer: str
+) -> None:
+    """The module shows its old water and its pump off for the whole draw, as a boiler heating the
+    tank may leave it; after it, it takes the lowest water and the hand-back ends."""
+    found = await module(rig, answer, idle=True)
+    found.keeps, found.switch_says = 45.0, "off"
+    found.says(45.0)
+    rig.dhw = True
+    await rig.advance(20)
+    seen = len(writes(rig))
+    await off(rig)
+    await rig.advance(1800)
+    assert "held" in kept(rig)  # owed, and stored
+    assert to(rig, WATER2, since=seen) == [LOWEST]
+    assert to(rig, SWITCH2, since=seen) in ([], [True])
+    rig.dhw = False
+    found.keeps, found.switch_says = None, None
+    found.says(LOWEST)  # what it was given in the draw shows now
+    await rig.advance(400)
+    assert (found.value, found.on) == (LOWEST, True)
+    assert nothing_owed(rig)
+    assert not told(rig)
+
+
+@ANSWERS
+async def test_a_stop_in_a_draw_leaves_the_hand_back_to_the_next_run(rig: Rig, answer: str) -> None:
+    found = await module(rig, answer, idle=True)
+    rig.dhw = True
+    await rig.advance(20)
+    assert rig.entry is not None
+    assert await rig.hass.config_entries.async_unload(rig.entry.entry_id)
+    assert "held" in kept(rig)
+    control_store(rig)["enabled"] = False
+    rig.dhw = False
+    assert await rig.hass.config_entries.async_setup(rig.entry.entry_id)
+    rig.hass.states.async_set(FLOW, "50.0", {"unit_of_measurement": "°C"})
+    await rig.advance(600)
+    assert (found.value, found.on) == (LOWEST, True)
+    assert nothing_owed(rig)
+    assert not told(rig)
+
+
+# --- 2: whatever of circuit 2 is out of reach is told, while it is to heat ---
+
+
+@BOTH
+@pytest.mark.parametrize("entity", [WATER2, SWITCH2])
+async def test_an_entity_lost_while_the_circuit_heats_is_told_after_three_minutes(
+    rig: Rig, connection: str, entity: str
+) -> None:
+    device = await house(rig, connection)
+    await rig.advance(300)
+    seen = len(writes(rig))
+    device.gone = {entity}
+    device.report()
+    await rig.advance(control_module.SECOND_OWED_S - 30)
+    assert lost(rig) == "off"
+    await rig.advance(60)
+    assert lost(rig) == "on"
+    assert lost_text(rig) == "second_circuit_out_of_reach"
+    assert controlling(rig)
+    assert LOWEST not in to(rig, WATER2, since=seen)  # nothing is given back
+    assert entity not in {written for written, _value in writes(rig, seen)}
+    device.gone = set()
+    device.report()
+    await rig.advance(60)
+    assert lost(rig) == "off"
+    assert issue(rig, LOST) is None
+    assert second_state(rig)["phase"] == "heating"
+
+
+@BOTH
+@pytest.mark.parametrize("entity", [WATER2, SWITCH2])
+async def test_a_short_loss_or_one_nobody_misses_is_not_told(
+    rig: Rig, connection: str, entity: str
+) -> None:
+    """Three minutes in a row count, and only while the circuit is asked for."""
+    device = await house(rig, connection)
+    await rig.advance(300)
+    for _ in range(3):
+        device.gone = {entity}
+        device.report()
+        await rig.advance(120)
+        device.gone = set()
+        device.report()
+        await rig.advance(30)
+        assert lost(rig) == "off"
+    room(rig, "bath", False)
+    await until(rig, lambda: not device.on, 1200)
+    device.gone = {entity}
+    device.report()
+    await rig.advance(900)
+    assert lost(rig) == "off"
+    assert issue(rig, LOST) is None
+    room(rig, "bath", True)
+    await rig.advance(control_module.SECOND_OWED_S + 60)
+    assert lost(rig) == "on"
+
+
+# --- 3: an old hold that shares an entity with what control sets now ---
+
+
+@BOTH
+async def test_an_old_hold_never_writes_the_switch_the_circuit_has_now(
+    rig: Rig, connection: str
+) -> None:
+    """The setpoint changed, the switch kept: the old water is handed back, and the switch, off as
+    nobody calls, is control's alone."""
+    before = await _with_old(
+        rig,
+        connection,
+        {"left": [_old(connection, switch=SWITCH2)]},
+        fails={"set_value"},
+        switch="switch.nobody_s",
+    )
+    room(rig, "bath", False)
+    await until(rig, lambda: to(rig, SWITCH2)[-1:] == [False], 1500)
+    seen = len(writes(rig))
+    before.fails = set()
+    await rig.advance(900)
+    assert "left" not in kept(rig)
+    assert before.value == (RELEASE if connection == ESPHOME else LOWEST)
+    assert True not in to(rig, SWITCH2, since=seen)
+    assert not told(rig)
+    assert controlling(rig)
+
+
+@pytest.mark.parametrize(
+    ("connection", "changes"),
+    [(ESPHOME, {}), (EMS_ESP, {"pump_with_setpoint": False})],
+    ids=["esphome", "ems_esp_no"],
+)
+async def test_an_old_hold_never_writes_the_setpoint_the_circuit_has_now(
+    rig: Rig, connection: str, changes: dict[str, Any]
+) -> None:
+    """The switch changed, the setpoint kept: only the old switch is left as any hand-back does."""
+    left = _old(connection, setpoint=WATER2, heats=False, **changes)
+    before = await _with_old(
+        rig,
+        connection,
+        {"left": [left]},
+        on=False,
+        water="number.nobody_s",
+        fails={"turn_on"},  # so that it is still owed as control takes the circuit
+    )
+    await rig.advance(60)
+    assert controlling(rig)
+    assert "left" in kept(rig)
+    seen = len(writes(rig))
+    before.fails = set()
+    await rig.advance(600)
+    assert set(to(rig, WATER2, since=seen)) <= {FLOOR_WATER}
+    assert False not in to(rig, SWITCH2)
+    assert to(rig, OLD_SWITCH, since=seen) == [True]
+    assert before.on
+    assert "left" not in kept(rig)
+    assert not told(rig)
+    assert second_state(rig)["phase"] == "heating"
+
+
+async def test_with_the_answer_yes_an_old_pump_beside_the_setpoint_of_now_is_the_user_s(
+    rig: Rig,
+) -> None:
+    """Its command could carry a water that is not control's: not touched, and told."""
+    left = _old(EMS_ESP, setpoint=WATER2, pump_with_setpoint=True)
+    before = await _with_old(
+        rig, EMS_ESP, {"left": [left]}, on=False, water="number.nobody_s", fails={"turn_on"}
+    )
+    await rig.advance(60)
+    assert controlling(rig)
+    assert "left" in kept(rig)
+    seen = len(writes(rig))
+    before.fails = set()
+    await rig.advance(600)
+    assert not to(rig, OLD_SWITCH, since=seen)
+    assert set(to(rig, WATER2, since=seen)) <= {FLOOR_WATER}
+    assert told(rig)
+    await confirm(rig)
+    await rig.advance(300)
+    assert not told(rig)
+    assert set(to(rig, WATER2, since=seen)) <= {FLOOR_WATER}
+    assert controlling(rig)
+
+
+@BOTH
+async def test_an_old_hold_with_nothing_of_its_own_left_is_done_without_a_write(
+    rig: Rig, connection: str
+) -> None:
+    """Its device refuses until control has taken the circuit; then the hold is simply done."""
+    left = _old(connection, setpoint=WATER2, switch=SWITCH2)
+    refused = {"set_value"}
+    await _with_old(rig, connection, {"left": [left]}, refused=refused)
+    await rig.advance(30)
+    assert controlling(rig)
+    seen = len(writes(rig))
+    refused.clear()
+    await rig.advance(600)
+    assert set(to(rig, WATER2, since=seen)) == {FLOOR_WATER}
+    assert False not in to(rig, SWITCH2)
+    assert "left" not in kept(rig)
+    assert not told(rig)
+    assert second_state(rig)["phase"] == "heating"
+
+
+@pytest.mark.parametrize("shared", ["setpoint", "switch"])
+async def test_an_old_hold_never_writes_circuit_1_s_own_entity_and_follows_the_other(
+    rig: Rig, shared: str
+) -> None:
+    """What was circuit 2's then is the boiler's now: its water, or its heating switch. The other
+    entity of the hold refuses until control holds the boiler."""
+    if shared == "setpoint":
+        left = _old(ESPHOME, setpoint=FLOW)
+        own = {"water": "number.nobody_s", "fails": {"turn_on"}, "on": False}
+    else:
+        left = _old(ESPHOME, switch=CH)
+        own = {"switch": "switch.nobody_s", "fails": {"set_value"}}
+    before = await _with_old(rig, ESPHOME, {"left": [left]}, **own)
+    await rig.advance(60)
+    assert controlling(rig)
+    assert "left" in kept(rig)
+    seen = len(writes(rig))
+    before.fails = set()
+    await rig.advance(900)
+    assert set(to(rig, FLOW, since=seen)) <= {EXPECTED}
+    assert to(rig, FLOW)[-1] == EXPECTED
+    assert False not in to(rig, CH)
+    if shared == "switch":
+        assert before.value == RELEASE
+        assert len(to(rig, CH, since=seen)) <= 3  # control's own, every five minutes
+    else:
+        assert before.on
+    assert not told(rig)
+    assert "left" not in kept(rig)
+    assert controlling(rig)
+
+
+# --- 4: what circuit 1 may be read back through ---
+
+
+@BOTH
+async def test_control_runs_with_its_read_back_named_as_a_circuit_s_return_sensor(
+    rig: Rig, connection: str
+) -> None:
+    devices(rig)
+    options = second_options(rig, connection)
+    options["circuits"][0]["return_entity"] = options["control"]["confirmed_entity"]
+    await set_up(rig, add_current_entry(rig, options))
+    await rig.switch(True)
+    await rig.advance(300)
+    assert controlling(rig)
+    assert to(rig, FLOW)[-1] == EXPECTED
+    assert second_state(rig)["phase"] == "heating"
+
+
 # --- nothing of a normal house changes ---
 
 
