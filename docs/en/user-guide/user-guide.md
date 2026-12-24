@@ -427,12 +427,12 @@ example:
   **Control** says so);
 - a way to write to the boiler and a way to hand it back (see
   [Connecting the boiler](#5-connecting-the-boiler)), fitting the boiler's connection;
-- one or more heating circuits fed straight from the boiler — with several, you say which water
-  each gets ([4.10](#410-circuits-and-zones)); beside them, circuits behind a fixed thermostatic
-  mixing valve, behind a mixing valve the plugin runs itself
-  ([4.10](#a-circuit-behind-a-mixing-valve)), or controlled by other automation; and one circuit
-  the boiler mixes itself (a second heating circuit of the boiler), only over ESPHome, or over
-  EMS-ESP where no control unit of the boiler runs it
+- one or more heating circuits fed straight from the boiler. With several, you say which water
+  each gets ([4.10](#410-circuits-and-zones)). Beside them there may be circuits behind a fixed
+  thermostatic mixing valve, behind a mixing valve the plugin runs itself
+  ([4.10](#a-circuit-behind-a-mixing-valve)), or controlled by other automation. There may also be
+  one circuit the boiler mixes itself, a second heating circuit of the boiler. That is set only
+  over ESPHome, or over EMS-ESP where no control unit of the boiler runs it
   ([4.10](#a-circuit-the-boiler-mixes));
 - VT's central boiler set up with its two commands on an on/off helper, and that helper picked in
   **Link with Versatile Thermostat** (see [When heating goes on and off](#43-when-heating-goes-on-and-off)).
@@ -730,7 +730,7 @@ While heating is on, the plugin sets the boiler's water (flow) temperature:
 4. **Highest water temperature** — the circuit's, in its form (**Circuit: <name>**): never
    above it, whatever the curve or another circuit asks; 70 °C where it
    is empty. Every circuit that gets the boiler's water with no mixer caps the water for the
-   whole house, whoever calls, and the lowest of their values holds; one behind a mixer or a
+   whole house, whoever calls. The lowest of their values holds. A circuit behind a mixer or a
    fixed valve is guarded by them, and its own too-hot alarm tells.
 
    A circuit behind a mixing valve the plugin runs needs its own highest water temperature: its
@@ -784,16 +784,18 @@ decision:
 - A room on two circuits calls for both.
 
 **The hold.** A room under VT's TPI calls only for part of each cycle, so its call comes and goes.
-So that the water does not jump up and down with each cycle, a group keeps its claim on the
-boiler's water for 15 minutes after its last call — or one VT cycle of its slowest room, where
-that is longer. It holds for every kind of room and in a house with a mixing valve the plugin runs
-too. A room that leaves out a whole cycle may still let the water fall and rise again. The water
-rises at once when a warmer group calls, and falls to a lower one only once that group's hold has
-run out, both at the ramp's pace. When heating starts after a pause, the water starts at the
-calling group's own temperature, with no ramp: a floor that calls alone is not first sent the
-radiators' water. A pause begins only when the holds of all groups have run out. When the boiler
-is off and the water cools, it may stay out for some minutes before it lights again: that is no
-fault.
+The water must not jump up and down with each cycle. So a group keeps its claim on the boiler's
+water for 15 minutes after its last call. Where one VT cycle of its slowest room is longer, the
+claim lasts that long. It holds for every kind of room, and in a house with a mixing valve the
+plugin runs too. A room that leaves out a whole cycle may still let the water fall and rise again.
+
+The water rises at once when a warmer group calls. It falls to a lower one only once that group's
+hold has run out. Both go at the ramp's pace.
+
+When heating starts after a pause, the water starts at the calling group's own temperature, with
+no ramp. So a floor that calls alone is not first sent the radiators' water. A pause begins only
+when the holds of all groups have run out. When the boiler is off and the water cools, it may
+stay out for some minutes before it lights again. That is no fault.
 
 A claim held while no room calls never starts the burner: VT still decides whether the boiler
 heats. "Stopped" in VT, the boiler's own fault, the outdoor cut-off, control switched off and a
@@ -825,20 +827,22 @@ The boiler's maximum and the straight circuit's still cap the water. Where that 
 mixed circuit's highest water plus its excess, a repair issue warns that the circuit may stay
 short on the coldest days ([7.2](#72-control)).
 
-**What it does not promise, and what it asks of the rooms.** The plugin does not promise fewer
-burner starts or a saving of gas: nobody has compared such a choice of water with a plain weather
-curve in a house with a floor and radiators. With TPI or SmartPI a radiator room that is warm
-enough often goes on calling a little, so "only the floor heats" comes mainly in mild or sunny
-weather and at setbacks. A room's own controller does not know the water. TPI and Auto-TPI tuned
-on cool water overshoot a little when the radiators' water comes, and rooms tuned on warmer
-water may heat more weakly on cooler: setting the floor's curve is yours. SmartPI with
-"Hot-water heating" needs its water sensor once the water changes with the callers. A sensitive
-floor covering limits how much the water may change in a day: 5 K (the Danish flooring trade),
-about 2.8 K (the American wood trade) or about 1.1 K (one maker of wooden floors), each stated
-without a measurement. Under such a covering give the floor no water of its own, or a curve close
-to the radiators'. The plugin drives no pump or valve of a circuit fed straight, so after a
-hot-water charge the boiler may push its leftover hot water into the circuits: the floor's own
-limiter protects it.
+**What it does not promise, and what it asks of the rooms.**
+
+- The plugin does not promise fewer burner starts or a saving of gas. Nobody has compared such a
+  choice of water with a plain weather curve in a house with a floor and radiators.
+- With TPI or SmartPI a radiator room that is warm enough often goes on calling a little. So
+  "only the floor heats" comes mainly in mild or sunny weather and at setbacks.
+- A room's own controller does not know the water. TPI and Auto-TPI tuned on cool water overshoot
+  a little when the radiators' water comes. Rooms tuned on warmer water may heat more weakly on
+  cooler. Setting the floor's curve is yours.
+- SmartPI with "Hot-water heating" needs its water sensor once the water changes with the callers.
+- A sensitive floor covering limits how much the water may change in a day. Figures given are 5 K
+  (the Danish flooring trade), about 2.8 K (the American wood trade) and about 1.1 K (one maker
+  of wooden floors), each stated without a measurement. Under such a covering give the floor no
+  water of its own, or a curve close to the radiators'.
+- The plugin drives no pump or valve of a circuit fed straight. After a hot-water charge the
+  boiler may push its leftover hot water into the circuits. The floor's own limiter protects it.
 
 The water temperature changes slowly, up and down (the ramp, default 1 °C per minute). Boiler
 controllers from Siemens, Danfoss and Weil-McLain limit only the rise. Their manuals give the
@@ -1306,8 +1310,8 @@ A circuit is the part of the heating fed one way, picked as its **Circuit type**
     and nothing separates them, they may get water of their own: **The main curve** (first), **A
     curve of its own** or **A fixed temperature**. It counts only while only the floor rooms
     heat; when the radiators call too, the floor gets their water. Choose the main curve where
-    the loops have a return limiter, a mixer set by hand, or run on the radiators' return: a
-    floor on the radiators' return has water only while they do, and behind a mixer set by hand
+    the loops have a return limiter, a mixer set by hand, or run on the radiators' return. A
+    floor on the radiators' return has water only while they do. Behind a mixer set by hand
     cooler boiler water cools the floor too. Behind a sensitive covering give the floor no
     water of its own, or a curve close to the main one.
   - A floor behind a **heat exchanger**: enter its highest water for the boiler's side — the
@@ -1327,14 +1331,15 @@ A circuit is the part of the heating fed one way, picked as its **Circuit type**
 - **Controlled by other automation** — a mixer or a pump that something else runs; the plugin
   never drives it. It may name an entity that is on while it wants heat (**Circuit asks for
   heat**) and the water it needs (a value, or an entity whose reading comes first). A need is
-  for a load that wants water hotter than the curve whatever the weather — a fan heater, a
-  ventilation coil, a tank — and nothing is added to it. While it asks, the water stays at that
-  need at least. Its form asks **The circuit has its own mixer**: Yes or No. Unanswered, all
-  works as it did, with the need entered. Answered, you choose **This circuit's water** (the
-  main curve, a curve of its own, or a fixed temperature) and the plugin works the water out
-  itself; the old "Water temperature needed" is shown and, on your yes, becomes the fixed
-  temperature. A need read from an entity goes on as it is, exact, and the higher of it and the
-  chosen water is taken.
+  for a load that wants water hotter than the curve whatever the weather, such as a fan
+  heater, a ventilation coil or a tank. Nothing is added to it. While it asks, the water stays
+  at that need at least. Its form asks **The circuit has its own mixer**: Yes or No.
+  - Unanswered, all works as it did, with the need entered.
+  - Answered, you choose **This circuit's water** (the main curve, a curve of its own, or a
+    fixed temperature). The plugin works the water out itself. The old "Water temperature
+    needed" is shown and, on your yes, becomes the fixed temperature.
+  - A need read from an entity goes on as it is, exact. The higher of it and the chosen water
+    is taken.
   - With a mixer: the circuit has the excess field, as a mixer the plugin runs.
   - Without a mixer — a pump alone does not cool the water —: a floor there needs its highest
     water and a curve of its own or a fixed temperature, and that highest water caps the
@@ -1346,10 +1351,10 @@ A circuit is the part of the heating fed one way, picked as its **Circuit type**
   and over EMS-ESP without a control unit of the boiler ([below](#a-circuit-the-boiler-mixes)).
 
 **After an update**, a repair issue with a form, **Say which water the heating circuits get**,
-asks the houses that need an answer: two or more circuits fed straight from the boiler (control
-stays off until it is answered), and a circuit controlled by other automation (it works as before
-meanwhile). It asks for each circuit its water, and its highest water where a floor lacks it. Every
-other house is asked nothing. Answered in part, it stays with the rest.
+asks the houses that need an answer. These are two or more circuits fed straight from the boiler
+(control stays off until it is answered), and a circuit controlled by other automation (it works
+as before meanwhile). It asks for each circuit its water, and its highest water where a floor
+lacks it. Every other house is asked nothing. Answered in part, it stays with the rest.
 
 The rooms are VT's: the thermostats VT hands to the plugin and counts for its central boiler
 (**Used by central boiler** ticked in VT). The plugin keeps no list of rooms. With one circuit
@@ -1587,24 +1592,29 @@ Which connection decides how it works:
   plugin can write to (an MM10, an IPM and the like). **A control unit of the boiler runs this
   circuit** must be answered: "Yes" keeps control off, and you enter the circuit as **Controlled by
   other automation**, because the control unit writes over the plugin's value. **Nobody has
-  confirmed this on a real module yet.** The module's set flow temperature is written and read
-  back there; the read-back is the module's own report (whole degrees, about once a minute): it
-  says the module has the value, not that the water is so warm. The pump (`pumpstatus`) is
-  switched on only once the module shows the plugin's value, as on an MM10 the pump's command
-  carries the setpoint last reported. **The pump's command carries the setpoint** — "Yes, or I
-  don't know" is the cautious answer; "No" tries the pump once, where a module shows no water
-  while its pump is off. Nobody tells the boiler what the module needs, so the plugin asks the boiler
-  for the higher of circuit 1's water and this circuit's water plus its excess (the field, first
-  value 5 K). A read-back that is not the plugin's 2 minutes after a write gets one more write;
-  the same again and circuit 2 is given back. No probe is made here. Check before you switch
-  control on that a setpoint of 0 stops heating on your boiler ([5.8](#58-ems-esp)).
-- **Refused, with the reason in Control state:** the OpenTherm Gateway, by the service and by
-  MQTT: the firmware released so far puts the message's number, 8, in place of circuit 2's whole
-  degrees, so 35 °C goes out as 8 °C; with the repaired firmware too, a gateway without a
-  thermostat sends it only once `AA=8` is typed into it (and `AA=3`), which the plugin never
-  writes. DIYLess: no way to set circuit 2 was found. The boiler's own module and an entity you pick:
-  not built. A circuit the boiler's control unit runs, or one whose temperature cannot be set
-  from outside: enter it as **Controlled by other automation**.
+  confirmed this on a real module yet.**
+  - The module's set flow temperature is written and read back. The read-back is the module's
+    own report (whole degrees, about once a minute). It says the module has the value, not that
+    the water is so warm.
+  - The pump (`pumpstatus`) is switched on only once the module shows the plugin's value. On an
+    MM10 the pump's command carries the setpoint last reported. The question **The pump's
+    command carries the setpoint** has a cautious answer: "Yes, or I don't know". "No" tries the
+    pump once, where a module shows no water while its pump is off.
+  - Nobody tells the boiler what the module needs. So the plugin asks the boiler for the higher
+    of circuit 1's water and this circuit's water plus its excess (the field, first value 5 K).
+  - A read-back that is not the plugin's 2 minutes after a write gets one more write. The same
+    again and circuit 2 is given back. No probe is made here.
+  - Check before you switch control on that a setpoint of 0 stops heating on your boiler
+    ([5.8](#58-ems-esp)).
+- **Refused, with the reason in Control state:**
+  - The OpenTherm Gateway, by the service and by MQTT. The firmware released so far puts the
+    message's number, 8, in place of circuit 2's whole degrees, so 35 °C goes out as 8 °C.
+  - With the repaired firmware too, a gateway without a thermostat sends it only once `AA=8` is
+    typed into it (and `AA=3`). The plugin never writes that.
+  - DIYLess: no way to set circuit 2 was found.
+  - The boiler's own module and an entity you pick: not built.
+  - A circuit the boiler's control unit runs, or one whose temperature cannot be set from
+    outside: enter it as **Controlled by other automation**.
 
 **When it is given back.** A failure of circuit 2 gives back circuit 2 alone; circuit 1 goes on.
 The fault lasts until you switch control off and on, or save the settings. A hot-water draw
@@ -1623,9 +1633,9 @@ judges nothing.
   then the protection.
 
 What you see: the alarm **Control: circuit mixed by the boiler given back** and a repair issue
-that names the circuit and the reason; **Control state** says the circuit's phase, its water and
-what its device reports in `second_circuit`; the page draws it in its drawing, and in **Boiler now**
-([4.12](#412-the-smart-boiler-page-and-cards)).
+that names the circuit and the reason. **Control state** says the circuit's phase, its water and
+what its device reports in `second_circuit`. The page draws it in its drawing, and in **Boiler
+now** ([4.12](#412-the-smart-boiler-page-and-cards)).
 
 ### 4.11 Beside VT's zone algorithms
 
@@ -1981,17 +1991,19 @@ evidence is kept at the event only, on the newest 100 entries, and is in the dia
   counts them: each room once, named as the plugin names it. Two thermostats a parent thermostat
   drives are one room, under the parent's name.
 - A circuit behind a mixing valve the plugin runs has a tile of its own: its mixed water, with its
-  setpoint and the state of its valve. A circuit the boiler mixes shows its setpoint and what its
-  device reports, with its phase in words: **mixed by the boiler · setpoint …**, **waiting until
-  its device takes the setpoint**, **on**, **off: no heat for this circuit now**, **its device is
-  out of reach**, **being given back** or **given back**.
-- **Whose water the boiler gives**, in a house where any circuit has water of its own: **Boiler
-  water set by: …** with the circuits or **main curve** and the rooms calling now; **the water is
-  held after the last call from: …** while no room calls but the hold runs; **No call sets the
-  boiler's water now; it waits** where nobody calls; and **VT gives no data for: …** for the rooms
-  of which VT says nothing. The words tell calling and held apart, never by colour alone. Control
-  state has the same in `water_basis` (`calling`, `held` or `nobody`), `water_groups`,
-  `water_rooms` and `water_unknown_rooms`.
+  setpoint and the state of its valve.
+- A circuit the boiler mixes shows its setpoint and what its device reports. Its phase is in
+  words: **mixed by the boiler · setpoint …**, **waiting until its device takes the setpoint**,
+  **on**, **off: no heat for this circuit now**, **its device is out of reach**, **being given
+  back** or **given back**.
+- **Whose water the boiler gives**, in a house where any circuit has water of its own:
+  - **Boiler water set by: …** with the circuits or **main curve** and the rooms calling now.
+  - **the water is held after the last call from: …** while no room calls but the hold runs.
+  - **No call sets the boiler's water now; it waits** where nobody calls.
+  - **VT gives no data for: …** for the rooms of which VT says nothing.
+  - The words tell calling and held apart, never by colour alone. Control state has the same in
+    `water_basis` (`calling`, `held` or `nobody`), `water_groups`, `water_rooms` and
+    `water_unknown_rooms`.
 - While the boiler holds a lowest water of its own, or the plugin tests it, the status says so
   (**The boiler does not go below its own lowest water, … ; control asks for cooler water and goes
   on**, [6.2](#62-changes-seen-from-outside)).
@@ -2112,13 +2124,13 @@ evidence is kept at the event only, on the newest 100 entries, and is in the dia
   what it does and what it risks. The slope and the shift are drawn on the chart, before and
   after — dashed the saved curve, solid the new one — until you save. You can also drag the blue
   point at the hardest frost, or use the up and down arrow keys, to change the slope.
-- With a circuit on a curve of its own — behind a mixing valve the plugin runs, fed straight, run
-  by other automation, behind a fixed valve, or the boiler's second circuit — or floor rooms on a
-  curve of their own, first pick the curve to change, **Main** or the circuit's name (a floor's
-  as **<circuit>: underfloor**). Its slope and shift change that curve, drawn solid in its colour
-  over its saved dashed line, and one save stores every curve changed. The card draws every
-  group's curve and marks the one in use now; the main curve only where "main" is among the groups
-  that set the water.
+- A circuit may be on a curve of its own: behind a mixing valve the plugin runs, fed straight,
+  run by other automation, behind a fixed valve, or the boiler's second circuit. Floor rooms may
+  be on a curve of their own too. Then first pick the curve to change, **Main** or the circuit's
+  name (a floor's as **<circuit>: underfloor**). Its slope and shift change that curve, drawn
+  solid in its colour over its saved dashed line. One save stores every curve changed. The card
+  draws every group's curve and marks the one in use now. The main curve is drawn only where
+  "main" is among the groups that set the water.
 
 ![The heating curve with where it stands now and the floor's own curve](../../images/curve-en.png)
 
@@ -2322,16 +2334,17 @@ do not depend on this.
     (each room once);
   - **Circuits**: each circuit by its name, or by its number where it has no name. Each circuit
     shows how it is fed, what it does now in the drawing's words (**takes heat** only while the
-    burner burns for heating and a room in it is open), and its rooms, those calling marked. A
-    circuit behind a mixing valve the plugin runs shows its mixed water and setpoint as figures and
-    its own curve in words. In a house where any group has water of its own, each circuit tells
-    its real choice — the main curve, a curve of its own or a fixed temperature — also a circuit
-    straight from the boiler, a fixed valve's and one run by other automation, and beside it the
-    water of the floor rooms that share the circuit, where they have their own. The circuit, or
-    its floor rooms, whose water the boiler gives now is marked, **calling** apart from **held**,
-    in words and not by colour alone; nothing is marked where nobody calls. A house with the main
-    curve alone looks as before. A circuit the boiler mixes shows its setpoint and what its device
-    reports.
+    burner burns for heating and a room in it is open), and its rooms, those calling marked.
+    - A circuit behind a mixing valve the plugin runs shows its mixed water and setpoint as
+      figures and its own curve in words.
+    - In a house where any group has water of its own, each circuit tells its real choice: the
+      main curve, a curve of its own or a fixed temperature. This holds also for a circuit
+      straight from the boiler, a fixed valve's and one run by other automation. Beside it is the
+      water of the floor rooms that share the circuit, where they have their own.
+    - The circuit, or its floor rooms, whose water the boiler gives now is marked, **calling**
+      apart from **held**. It is shown in words and not by colour alone. Nothing is marked where
+      nobody calls. A house with the main curve alone looks as before.
+    - A circuit the boiler mixes shows its setpoint and what its device reports.
 
   On a phone the groups go under the drawing.
 
@@ -2357,14 +2370,18 @@ as on the page, after confirming.
 - whether it needs heat most in its circuit;
 - how far it is below or above its setpoint;
 - its window: open, closed, or closed while the room warms back;
-- in a house where any group has water of its own: **Water for this room** — the main curve, a
-  curve of its own or a fixed temperature, and for floor rooms that share a circuit **Underfloor:
-  a curve of its own** or **Underfloor: a fixed temperature**; **The boiler's water now** — **Set
-  for the rooms with this water**, **Still held for the rooms with this water, after the last
-  call**, **For others in the house, not for this room**, **Waits: no call sets it**, or **Not for
-  this room: the boiler sets its circuit's water separately**; and **Data from VT**, which says
-  **None now** where VT gives nothing of this room. The lines are left out where the plugin is
-  older or the house has the main curve alone.
+- in a house where any group has water of its own, three lines. They are left out where the
+  plugin is older or the house has the main curve alone:
+  - **Water for this room**: the main curve, a curve of its own or a fixed temperature. For floor
+    rooms that share a circuit: **Underfloor: a curve of its own** or **Underfloor: a fixed
+    temperature**.
+  - **The boiler's water now**, in one of five lines:
+    - **Set for the rooms with this water**
+    - **Still held for the rooms with this water, after the last call**
+    - **For others in the house, not for this room**
+    - **Waits: no call sets it**
+    - **Not for this room: the boiler sets its circuit's water separately**
+  - **Data from VT**, which says **None now** where VT gives nothing of this room.
 
 The widget asks the plugin again every 30 seconds. For a room VT's central boiler does not count,
 the widget shows one grey line instead: the room does not call the boiler, and to change that, tick
@@ -2930,10 +2947,10 @@ the boiler, and show it as the setpoint however cool the plugin asks. Cooler wat
 often, makes that common. So where the same read-back stays warmer than the request, and the
 plugin asks for heating, it makes **one test** before it steps aside:
 
-- It asks once for the read-back plus 2 °C — never above the highest water allowed, the
-  floor's included — and looks, from 2 minutes on and for at most 5, at the setpoint the boiler
-  reports, not at the water's real temperature. Control state tells while it runs (**Check of the
-  boiler's water temperature**).
+- It asks once for the read-back plus 2 °C, never above the highest water allowed, the
+  floor's included. It looks, from 2 minutes on and for at most 5, at the setpoint the boiler
+  reports, not at the water's real temperature. Control state tells while it runs (**Check of
+  the boiler's water temperature**).
 - The boiler follows: the plugin asks for its own value again. If the boiler shows the earlier
   value, that is its lowest water. Control goes on. The plugin keeps asking for its own value and
   accepts the warmer read-back, as the lowest water may be the boiler's own curve, which falls
@@ -2947,10 +2964,11 @@ plugin asks for heating, it makes **one test** before it steps aside:
   accepted, nor one while the plugin does not ask for heating.
 - The boiler does not follow and shows another value: another controller holds it, and control
   steps aside as above. The repair issue **The boiler does not take the plugin's water
-  temperature: control stepped aside** names every cause: another controller that writes to
-  the boiler, the boiler's own heating curve, or a boiler that takes no water temperature from
-  outside (some do with their own curve switched off). A boiler that keeps its own curve while it
-  is "off" is probably still taken for another controller: no warmer value is accepted then.
+  temperature: control stepped aside** names every cause. It may be another controller that
+  writes to the boiler, the boiler's own heating curve, or a boiler that takes no water
+  temperature from outside (some do with their own curve switched off). A boiler that keeps its
+  own curve while it is "off" is probably still taken for another controller. No warmer value is
+  accepted then.
 - The test ends with no verdict, and the plugin's own value goes out again, where heating is
   called off, hot water begins, control is handed back, or the request reaches the read-back.
 
@@ -3244,7 +3262,7 @@ Control alarms are named "Control: …".
 | Control: the monitor keeps failing | the plugin's monitor failed for 5 minutes; handed back |
 | Control: mixed water too hot | a circuit behind a mixing valve the plugin runs: its mixed water above the circuit's highest water temperature by 2 °C for a minute. Control closes the valve, as far as it can, until the water is back at or below it ([4.10](#a-circuit-behind-a-mixing-valve)) |
 | Control: mixed water's sensor lost | that circuit's mixed water cannot be read: unavailable, unknown or not reported for too long. Control closes the valve, as far as it can, until a reading returns; check the sensor |
-| Control: circuit mixed by the boiler given back | the plugin no longer sets the water of the circuit the boiler mixes, and says why: its device did not report the plugin's water temperature back, another controller changes its water temperature or its switch, its switch did not take the command, it was switched on and the boiler does not run it, the boiler says it has no second circuit, its entity takes no water up to the circuit's highest, or an error in the plugin. The other circuits go on; a repair issue names the circuit ([4.10](#a-circuit-the-boiler-mixes)) |
+| Control: circuit mixed by the boiler given back | the plugin no longer sets the water of the circuit the boiler mixes. It says why. The device did not report the plugin's water back. Another controller changes its water or its switch. The switch did not take the command. The boiler does not run it. The boiler says it has no second circuit. Its entity takes no water up to the circuit's highest. Or there is an error in the plugin. The other circuits go on. A repair issue names the circuit ([4.10](#a-circuit-the-boiler-mixes)) |
 | Control: mixing valve does not close, boiler water capped | the mixed water still too hot 3 minutes after the close, or the valve cannot be told to close. That is a controller whose lowest temperature is above the circuit's highest, or a close that has not gone out for 3 minutes with the sensor lost. The boiler's water is capped at that circuit's highest water temperature until it is over; check the valve and its actuator, the controller's range, and that the floor's safety limiter works |
 
 Repair issues about control:
@@ -3556,7 +3574,7 @@ disabled by default.
 | Outdoor cut-off | only with control and the option on: on while control holds central heating off because it is warmer outdoors than the threshold. Its attributes give the status, since when, the threshold, the band, the outdoor value read and its source ([The outdoor cut-off](#the-outdoor-cut-off)) |
 | Gives no heat | on while a room calls for heat and the boiler gives none, with the reason; unavailable while control is off — for zone algorithms ([Gives no heat](#gives-no-heat)) |
 | Calling for heat | the rooms calling now, which they are, and the circuits they are on |
-| Control: … (binary sensors) | the control alarms: write failed or ignored, another controller, hand-back failed, boiler link lost, handed back while a room is near freezing and the others; the three of a mixing valve only where a circuit has one, and the one of a circuit the boiler mixes only where one is set |
+| Control: … (binary sensors) | the control alarms: write failed or ignored, another controller, hand-back failed, boiler link lost, handed back while a room is near freezing and the others. Those of a mixing valve, and of a circuit the boiler mixes, show only where one is set |
 | Reset measured heat loss, Reset measured heating threshold | forget the measured building values |
 
 **Hot water** (only where the boiler type heats hot water)
@@ -3847,9 +3865,9 @@ limiter, with what each risks — in [4.10](#a-circuit-behind-a-mixing-valve). B
   ([4.4](#44-the-water-temperature)).
 - **A control unit of the boiler runs this circuit**, **This circuit's water setpoint**, **This
   circuit's switch**, **The boiler has a second circuit**, **The second circuit is on**, **Water
-  setpoint read back**, **The pump's command carries the setpoint** — for a circuit the boiler
-  mixes, by connection ([4.10](#a-circuit-the-boiler-mixes)). A wrong entity can send too hot
-  water into a floor, or leave rooms cold.
+  setpoint read back**, **The pump's command carries the setpoint**. These are for a circuit the
+  boiler mixes, by connection ([4.10](#a-circuit-the-boiler-mixes)). A wrong entity can send too
+  hot water into a floor, or leave rooms cold.
 - **Circuit flow sensor** — the circuit's own water: after its valve where it has one; for a
   circuit fed straight from the boiler, after a buffer or a separator. Asked for every circuit at
   every level, optional — left empty, a straight circuit's is the boiler's. Required for a mixing
