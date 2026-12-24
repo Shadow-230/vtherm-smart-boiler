@@ -4,6 +4,7 @@ unit, and the plugin's writes to all of it in one list, in their order."""
 
 from __future__ import annotations
 
+import asyncio
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Any
@@ -43,7 +44,9 @@ Write = tuple[str, float | bool]
 class Second:
     """Circuit 2's device: its setpoint and switch, and over ESPHome what the boiler says of the
     circuit. ``late``: a value shows at the next ``report`` only; ``keeps``: it keeps its own value
-    whatever it is given; ``fails``: its services raise; ``runs``: the boiler runs the circuit."""
+    whatever it is given; ``fails``: its services raise; ``runs``: the boiler runs the circuit;
+    ``zero_while_off``: a module that shows no water while its pump is off; ``hangs``: its services
+    wait for it; ``old``: another device, of settings from before, the same services set."""
 
     hass: HomeAssistant
     value: float | str = 20.0
@@ -65,37 +68,52 @@ class Second:
     )
     water: str = WATER2
     switch: str = SWITCH2
+    zero_while_off: bool = False
+    gone: set[str] = field(default_factory=set)  # entities of it Home Assistant has not
+    hangs: asyncio.Event | None = None
+    old: Second | None = None
 
     def register(self) -> None:
         async def set_value(call: ServiceCall) -> None:
-            self._take("set_value")
-            if self.available:
-                assert call.data["entity_id"] == self.water
-                self.value = float(call.data["value"]) if self.keeps is None else self.keeps
-                if not self.late:
-                    self.report()
+            entity = call.data["entity_id"]
+            device = self if self.old is None or entity != self.old.water else self.old
+            await device._take("set_value")
+            if device.available:
+                assert entity == device.water
+                device.value = float(call.data["value"]) if device.keeps is None else device.keeps
+                if not device.late:
+                    device.report()
 
         async def turn(call: ServiceCall) -> None:
-            self._take(call.service)
-            assert call.data["entity_id"] == self.switch
-            self.on = call.service == "turn_on"
-            self.report(water=not self.late)
+            entity = call.data["entity_id"]
+            device = self if self.old is None or entity != self.old.switch else self.old
+            await device._take(call.service)
+            assert entity == device.switch
+            device.on = call.service == "turn_on"
+            device.report(water=not device.late)
 
         self.hass.services.async_register("number", "set_value", set_value)
         self.hass.services.async_register("switch", "turn_on", turn)
         self.hass.services.async_register("switch", "turn_off", turn)
         self.report()
 
-    def _take(self, service: str) -> None:
+    async def _take(self, service: str) -> None:
+        if self.hangs is not None:
+            await self.hangs.wait()
         if service in self.fails:
             raise HomeAssistantError("the device refused it")
 
     def report(self, *, water: bool = True) -> None:
         states = self.hass.states
         if water:
-            shown = str(self.value) if self.available else "unavailable"
+            shown = "0.0" if self.zero_while_off and not self.on else str(self.value)
+            shown = shown if self.available else "unavailable"
             states.async_set(self.water, shown, self.attributes)
         states.async_set(self.switch, "on" if self.on else "off")
+        for entity in self.gone:
+            states.async_remove(entity)
+        if self.water != WATER2:
+            return  # an earlier device: what the boiler says is the circuit's of now
         if self.present is None:
             states.async_remove(PRESENT)
         else:
@@ -195,6 +213,22 @@ def control_store(rig: Rig, entry: MockConfigEntry | None = None) -> dict[str, A
     assert entry is not None
     data: dict[str, Any] = rig.storage[f"vtherm_smart_boiler.{entry.entry_id}.control"]["data"]
     return data
+
+
+def held(connection: str, **changes: Any) -> dict[str, Any]:
+    """What a run that crashed left of circuit 2: held at the floor's water."""
+    return {
+        "circuit": "floor",
+        "device": connection,
+        "setpoint": WATER2,
+        "switch": SWITCH2,
+        "read_back": None,
+        "lowest": LOWEST,
+        "maximum": FLOOR_MAX,
+        "release": 50.0 if connection == ESPHOME else None,
+        "target": FLOOR_WATER,
+        "heats": True,
+    } | changes
 
 
 def writes(rig: Rig, since: int = 0) -> list[Write]:
