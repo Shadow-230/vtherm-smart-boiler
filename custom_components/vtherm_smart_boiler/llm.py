@@ -624,7 +624,7 @@ def _water_source(ask: Ask, source: WaterSource | None) -> dict[str, Any] | None
     }
 
 
-def _group_names(ask: Ask) -> dict[str, str]:
+def _group_names(ask: Ask) -> dict[str, str | None]:
     """W32: the name of each group of water by its ID — the main curve named as such, a circuit's
     own, and "<circuit>: underfloor" for the floor rooms of a straight one with water of their
     own."""
