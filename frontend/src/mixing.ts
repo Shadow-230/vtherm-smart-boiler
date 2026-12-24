@@ -106,7 +106,8 @@ export type WaterOf = "water" | "floor";
 export function waterChoice(circuit: CircuitInfo, of: WaterOf): "main_curve" | "own_curve" | "fixed" | null {
   const straight = circuit.control === "unmixed_shared";
   const other = circuit.control === "separate" && typeof circuit.has_mixer === "boolean";
-  if (!(straight || (of === "water" && (other || circuit.control === "passive_fixed")))) return null;
+  const mixed = circuit.control === "passive_fixed" || circuit.control === "through_boiler";
+  if (!(straight || (of === "water" && (other || mixed)))) return null;
   const choice = of === "water" ? circuit.water_choice : circuit.floor_choice;
   return choice === "main_curve" || choice === "own_curve" || choice === "fixed" ? choice : null;
 }

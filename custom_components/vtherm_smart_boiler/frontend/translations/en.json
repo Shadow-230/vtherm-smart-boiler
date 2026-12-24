@@ -220,6 +220,18 @@
     "supply_label": "Flow",
     "return_label": "Return"
   },
+  "second_circuit": {
+    "target": "mixed by the boiler · setpoint {value}",
+    "read_back": "its device reports {value}",
+    "phase_not_held": "control does not set it",
+    "phase_waiting": "waiting until its device takes the setpoint",
+    "phase_heating": "on",
+    "phase_idle": "off: no heat for this circuit now",
+    "phase_out_of_reach": "its device is out of reach",
+    "phase_giving_back": "being given back",
+    "phase_given_back": "given back",
+    "lost": "given back: the plugin no longer sets this circuit's water; see its alarm"
+  },
   "water_source": {
     "title": "Whose water the boiler gives",
     "main": "main curve",
@@ -688,6 +700,7 @@
     "about_alarm_mixed_water_too_hot": "The mixed water stayed above its circuit's highest temperature for a minute: control closes the valve, as far as it can, until the water cools.",
     "about_alarm_mixed_sensor_lost": "The mixed water's sensor gives no usable reading: control closes the valve, as far as it can, until it does.",
     "about_alarm_mixing_valve_not_closing": "The mixed water stayed too hot after the valve was told to close, or the valve cannot be told to: the boiler's water is held at the circuit's highest temperature.",
+    "about_alarm_second_circuit_lost": "The circuit the boiler mixes itself was given back alone; the other circuits go on.",
     "about_long_burn": "The burner ran for hours and the rooms did not warm.",
     "about_rooms_keep_calling": "A room called for hours and the boiler never rested.",
     "about_outdoor_sensor_problem": "The outdoor sensor is stuck or disagrees with the weather entity.",

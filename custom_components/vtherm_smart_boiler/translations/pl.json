@@ -2006,6 +2006,9 @@
           },
           "boiler_lowest_water": {
             "name": "Własna najniższa temperatura wody kotła"
+          },
+          "second_circuit": {
+            "name": "Obieg mieszany przez kocioł"
           }
         }
       },
@@ -3285,6 +3288,23 @@
       },
       "alarm_mixing_valve_not_closing": {
         "name": "Sterowanie: zawór mieszający się nie zamyka, woda kotła ograniczona"
+      },
+      "alarm_second_circuit_lost": {
+        "name": "Sterowanie: oddany obieg mieszany przez kocioł",
+        "state_attributes": {
+          "status": {
+            "name": "Dlaczego został oddany",
+            "state": {
+              "not_shown": "Jego urządzenie nie odesłało temperatury wody ustawionej przez wtyczkę",
+              "another_controller": "Inny sterownik zmienia temperaturę jego wody albo jego przełącznik",
+              "switch_not_taken": "Jego przełącznik nie przyjął polecenia wtyczki",
+              "not_active": "Został włączony, a kocioł go nie prowadzi",
+              "not_present": "Kocioł zgłasza, że nie ma drugiego obiegu",
+              "no_value": "Jego encja nie przyjmuje żadnej temperatury wody do najwyższej temperatury obiegu",
+              "internal_error": "Błąd we wtyczce; szczegóły są w dzienniku Home Assistanta"
+            }
+          }
+        }
       }
     },
     "button": {
@@ -4127,6 +4147,14 @@
     "mixing_margin_short": {
       "title": "Woda kotła za niska dla zaworu mieszającego",
       "description": "Obieg {circuit} może prosić o wodę do {maximum} za swoim zaworem mieszającym, a z zapasem ustawionym dla obiegu woda kotła musi być cieplejsza — {needed}. Najwyższa temperatura wody kotła albo obiegu prosto z kotła trzyma ją na {highest}: w najzimniejsze dni ten obieg może nie dostać dość. Podnieś to maksimum, jeśli instalacja na to pozwala, albo obniż maksimum obiegu mieszanego."
+    },
+    "second_circuit_lost": {
+      "title": "Obieg mieszany przez kocioł został oddany",
+      "description": "Wtyczka nie ustawia już wody obiegu {circuit}. Powód: {reason}. Teraz prowadzi go sam kocioł ze swoim interfejsem; pozostałe obiegi działają jak dotąd.\n\nSprawdź encje tego obiegu i kocioł. Aby spróbować ponownie, wyłącz i włącz sterowanie albo zmień i zapisz ustawienia."
+    },
+    "second_circuit_lost_module": {
+      "title": "Obieg mieszany przez kocioł nie jest grzany",
+      "description": "Wtyczka nie ustawia już wody obiegu {circuit}. Powód: {reason}. Nic nie przejmuje tego obiegu: jego moduł mieszacza zostaje przy najniższej temperaturze wody z włączoną pompą, więc jego podłoga albo grzejniki nie są grzane. Dopóki moduł nie potwierdzi tej temperatury, woda kotła nie przekracza najwyższej temperatury tego obiegu. Pozostałe obiegi działają dalej.\n\nSprawdź moduł mieszacza i jego encje. Aby spróbować ponownie, wyłącz i włącz sterowanie albo zmień i zapisz ustawienia."
     },
     "mixing_controller_range": {
       "title": "Sterownik zaworu mieszającego nie zejdzie dość nisko",

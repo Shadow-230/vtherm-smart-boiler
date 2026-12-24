@@ -468,10 +468,13 @@ export function lineGroup(line: Pick<MixingLine, "id" | "own">): string {
 }
 
 /** W32: the groups whose water the main curve gives — its own, and each circuit of another
- * automation the user put on it, which has a name of its own but no line of its own. */
+ * automation, or one the boiler mixes itself, the user put on it: it has a name of its own but no
+ * line of its own. */
 export function mainCurveGroups(installation: Installation): string[] {
   const others = installation.circuits.filter(
-    (circuit) => circuit.control === "separate" && waterChoice(circuit, "water") === "main_curve",
+    (circuit) =>
+      (circuit.control === "separate" || circuit.control === "through_boiler") &&
+      waterChoice(circuit, "water") === "main_curve",
   );
   return [MAIN_GROUP, ...others.map((circuit) => circuitGroup(circuit.id))];
 }

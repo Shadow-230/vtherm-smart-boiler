@@ -58,7 +58,13 @@ from .config_flow import (
     pump_signal_offered,
 )
 from .const import DOMAIN, HISTORY_DAYS, LEVEL, LEVEL_ADVANCED
-from .control_config import curve_problems, lowest_above_max, water_answered
+from .control_config import (
+    ControlOptions,
+    curve_problems,
+    lowest_above_max,
+    second_device,
+    water_answered,
+)
 from .coordinator import ZONE_MAX_AGE_S
 from .core.alarms import AlarmKind
 from .core.building import MIN_FIT_DAYS, MIN_OUTDOOR_SPREAD_K
@@ -78,7 +84,7 @@ from .core.hot_water import (
     ongoing,
     start_difference,
 )
-from .core.installation import Circuit, CircuitControl, DhwType, Installation
+from .core.installation import Circuit, CircuitControl, DhwType, Installation, SecondDevice
 from .core.journal import JOURNAL_DAYS, JOURNAL_MAX, Observed, entry_to_stored
 from .core.metrics import condensing_return_for
 from .core.mixing import excess_of
@@ -236,13 +242,16 @@ MIXING_VIEW_KEYS = (
 )
 
 
-def own_water_view(circuit: Circuit, installation: Installation) -> dict[str, Any]:
+def own_water_view(
+    circuit: Circuit, installation: Installation, excess: bool = True
+) -> dict[str, Any]:
     """W32: what the settings say of a circuit's own water beside the mixing valves the plugin
     runs (``mixing_view``) — whether other automation's has a mixer, the choice (``None``: not
     answered, or none asked for its kind) and, only where the choice uses it, its fixed water or
     its curve's slope and shift, and its excess before a mixer, a difference in K; the same of the
     floor rooms that share a straight circuit, ``None`` where there are none. ``installation``: as
-    control reads it."""
+    control reads it. ``excess``: whether the boiler's water is asked for with one: not for a
+    circuit the boiler mixes itself where the connection sets that circuit's water alone."""
     own = circuit.water_choice in (WaterChoice.CURVE, WaterChoice.FIXED)
     floor = circuit.floor_choice if installation.floor_rooms(circuit) else None
     view: dict[str, Any] = {
@@ -258,7 +267,15 @@ def own_water_view(circuit: Circuit, installation: Installation) -> dict[str, An
             "floor", floor, circuit.floor_slope, circuit.floor_shift, circuit.floor_temperature
         ),
     }
-    return view | {"water_excess": excess_of(circuit)} if own else view
+    return view | {"water_excess": excess_of(circuit)} if own and excess else view
+
+
+def asks_excess(circuit: Circuit, control: ControlOptions) -> bool:
+    """W32 (R6.3): whether a circuit's own water is asked of the boiler with an excess: one the
+    boiler mixes itself only through its mixing module (EMS-ESP)."""
+    if circuit.control is not CircuitControl.THROUGH_BOILER:
+        return True
+    return second_device(control.connection, control.write_path) is SecondDevice.EMS_ESP
 
 
 def _water_settings(
@@ -315,7 +332,9 @@ def installation_view(hass: HomeAssistant, coordinator: SmartBoilerCoordinator) 
                 # W32: the water of its own takes the place of the need entered.
                 "needed": None if water_answered(circuit) else circuit.needed,
                 **mixing_view(circuit, installation),
-                **own_water_view(circuit, config.installation),  # W32
+                **own_water_view(  # W32
+                    circuit, config.installation, asks_excess(circuit, config.control)
+                ),
                 # I29.2: a mixing circuit's mixed water's sensor (the user's own) and its
                 # setpoint's sensor (I29.1), whose histories the page's chart draws.
                 **mixing_entities(circuit, mixed_sensors, entities),

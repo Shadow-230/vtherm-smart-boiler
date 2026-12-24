@@ -526,7 +526,8 @@ class BoilerStatusTool(ReadTool):
         "and each circuit behind a mixing valve it runs (its target, the mixed water, what the "
         "valve was told, whether the valve is closed for safety) and, with one, whose water the "
         "boiler gives (which circuit or the main curve, for which rooms, and whether they call "
-        "now, called last, or nobody calls). "
+        "now, called last, or nobody calls); second_circuit, only with a circuit the boiler mixes "
+        "itself: its phase, its water, what its device reports back, and why it was given back. "
         "Use it for 'is the boiler heating?', 'how hot is the water?', 'what is the pressure?'. "
         "null means not known now (not linked, or not reported lately); control null: the "
         "plugin only watches the boiler. Temperatures in temperature_unit."
@@ -584,6 +585,7 @@ def _control(ask: Ask) -> dict[str, Any] | None:
         ),
         # I28.5: each circuit behind a mixing valve the plugin runs, as Control state shows it.
         "mixing_circuits": [_mixing_now(ask, item) for item in status.mixing],
+        **_second_now(ask, status.second_circuit),
         # W32 (R8): whose water the boiler gives now.
         "water_source": _water_source(ask, status.water_source),
         # W32 (Q2): a warmer setpoint asked for once, to see whether the boiler follows, and the
@@ -675,6 +677,25 @@ def _cutoff_now(ask: Ask, control: Any) -> dict[str, Any]:
             if cutoff.source is None
             else ask.text("sensor", "control_state", "outdoor_source", cutoff.source.value)
         ),
+    }
+
+
+def _second_now(ask: Ask, item: Mapping[str, Any] | None) -> dict[str, Any]:
+    """W32 (R6.3): the circuit the boiler mixes itself now, as Control state shows it, with the
+    phase and the reason it was given back in words; nothing without one."""
+    if item is None:
+        return {}
+    phase, fault = str(item["phase"]), item["fault"]
+    return {
+        "second_circuit": {
+            "circuit": ask.coordinator.config.circuit_names.get(item["circuit"], item["circuit"]),
+            "phase": phase,
+            "phase_text": ask.page_text(f"second_circuit.phase_{phase}", phase),
+            "target": ask.temperature(item["target"]),
+            "read_back": ask.temperature(item["read_back"]),
+            "given_back_for": fault,
+            "given_back_for_text": _finding_text(ask, "alarm_second_circuit_lost", fault),
+        }
     }
 
 

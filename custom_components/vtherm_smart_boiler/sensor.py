@@ -917,6 +917,7 @@ class ControlStateSensor(ControlEntity, SensorEntity):
             "call_reason",
             "curve_outdoor_now",
             "mixing_circuits",
+            "second_circuit",
             "water_basis",
             "water_groups",
             "water_rooms",
@@ -988,6 +989,8 @@ class ControlStateSensor(ControlEntity, SensorEntity):
             "vt_off_hold_source": self.control.off_hold.source.value,
             # I28.5: each circuit behind a mixing valve the plugin runs.
             **_mixing(status, self.system),
+            # W32 (R6.3): the circuit the boiler mixes itself.
+            **_second_circuit(status, self.system),
             # W32 (R8): whose water the boiler gives now.
             **_water_source(status.water_source),
             # W32 (Q2): a probe of the setpoint running, and the boiler's own lowest water.
@@ -1049,6 +1052,19 @@ def _mixing(status: Any, system: str) -> dict[str, Any]:
             for item in status.mixing
         ]
     }
+
+
+_SECOND_UNITS = {"target": ("°C", 1), "read_back": ("°C", 1)}
+
+
+def _second_circuit(status: Any, system: str) -> dict[str, Any]:
+    """W32 (R6.3): the circuit the boiler mixes itself — what it does now
+    (``core.second_circuit.SecondPhase``), its water, what its device reports back, and why it was
+    given back alone (``SecondFault``) —, in Home Assistant's unit; nothing without one."""
+    if status.second_circuit is None:
+        return {}
+    shown = {k: v for k, v in status.second_circuit.items() if k != "write_failed"}
+    return {"second_circuit": in_system_units(shown, _SECOND_UNITS, system)}
 
 
 def _water_source(source: WaterSource | None) -> dict[str, Any]:

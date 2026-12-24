@@ -18,6 +18,7 @@ import { entityCelsius } from "./units";
 import { boilerNow, type BoilerNow, type Burner, type CircuitState } from "./boiler-now";
 import type { LiveInputs } from "./live";
 import { isMixing, mixingDetail, mixingFor, mixingNow, mixingSettings, ownWater, waterReading } from "./mixing";
+import { secondCircuitNow, secondDetail } from "./second-circuit";
 import type { CircuitInfo, Installation } from "./types";
 
 export type HotWater = "tank" | "instant" | "none";
@@ -137,6 +138,9 @@ export interface CircuitDraw {
   /** I28.5: a mixing valve the plugin runs — only on such a circuit, once `schematicView` has
    * read what its drive does. */
   mixing?: MixingView;
+  /** W32: a circuit the boiler mixes itself, in words, and what needs the user's eye — only where
+   * Control state says what it does (`second-circuit.ts`). */
+  second?: { fed: string; warning: string | null };
   /** I30: a circuit's own supply (where the plugin does not run its valve) and return, in words,
    * for the narrow card's list; absent for a circuit fed straight from the boiler. */
   water?: string;
@@ -696,12 +700,14 @@ export function drawSchematic(
 /** How a circuit is fed, in words, as the drawing names it under the circuit: a thermostatic
  * valve with its setting, another automation with what it needs, else what it is. */
 export function circuitFed(
-  c: Pick<CircuitDraw, "kind" | "setting" | "need" | "mixing">,
+  c: Pick<CircuitDraw, "kind" | "setting" | "need" | "mixing" | "second">,
   language: string,
   t: (key: string, values?: Record<string, string>) => string,
 ): string {
   // I28.5: a mixing valve the plugin runs — its target, then what its drive does now.
   if (c.kind === "plugin_valve") return c.mixing ? [c.mixing.fed, ...c.mixing.parts].join(" · ") : t("schematic.plugin_valve");
+  // W32: a circuit the boiler mixes itself — its water, and what it does now.
+  if (c.kind === "boiler_mixed" && c.second) return c.second.fed;
   return c.kind === "fixed_valve" && c.setting != null
     ? t("schematic.fixed_valve", { value: formatTemperature(c.setting, language, 0) })
     : c.kind === "other" && c.need != null
@@ -723,6 +729,7 @@ export function schematicView(inputs: LiveInputs): Schematic {
   // controller takes no value low enough (`boilerNow` says which); each is drawn in the warning's
   // colour.
   const drives = mixingNow(states[installation.entities.control_state ?? ""]);
+  const second = secondCircuitNow(states[installation.entities.control_state ?? ""]); // W32
   const mixing = new Map<string, MixingView>();
   const warn = new Set<string>();
   for (const circuit of installation.circuits) {
@@ -740,7 +747,8 @@ export function schematicView(inputs: LiveInputs): Schematic {
   const circuits = drawn.circuits.map((c) => {
     const named = { ...c, name: circuitName(c.name, t) };
     const view = mixing.get(c.id);
-    const withMixing = view ? { ...named, mixing: view } : named;
+    const said = second && second.circuit === c.id && c.kind === "boiler_mixed" ? secondDetail(second, language, t) : null;
+    const withMixing: CircuitDraw = view ? { ...named, mixing: view } : said ? { ...named, second: said } : named;
     // I30: its own supply and return in words, for the narrow card's list.
     const info = installation.circuits.find((circuit) => circuit.id === c.id);
     const water =
@@ -866,8 +874,9 @@ export function schematicView(inputs: LiveInputs): Schematic {
       });
     }
   }
-  const warnings = circuits.flatMap((c) =>
-    c.mixing?.warning ? [{ id: c.id, name: c.name, text: c.mixing.warning }] : [],
-  );
+  const warnings = circuits.flatMap((c) => {
+    const text = c.mixing?.warning ?? c.second?.warning;
+    return text ? [{ id: c.id, name: c.name, text }] : [];
+  });
   return { paths, circuits, hotWater, now: boiler, labels, flame, box, warnings };
 }
