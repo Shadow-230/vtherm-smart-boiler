@@ -22,7 +22,7 @@ The order of work (the owner, 2026-12-24):
    plan corrected (the owner's word, 2026-12-24). What stays in doubt is in
    [Open questions](#open-questions); where a decision and the publications differ is
    [listed](#where-the-owners-decisions-and-the-publications-differ).
-7. A critic of the corrected plan.
+7. ✅ A critic of the corrected plan, its 15 findings checked and worked in.
 8. 🔒 The owner's answers to the open questions and the approval, then the code, by [the steps](#steps).
 
 How the rules are chosen:
@@ -42,22 +42,31 @@ The plugin can already do it in one layout: beside a mixing valve it runs itself
 call decide the water, and the highest need wins. **This plan makes that the rule for every layout**
 where the boiler takes a water temperature.
 
-**Nothing changes in a house until its user chooses it.** Each group has a question with three answers:
+**No house gets other water for its floor or radiators until its user chooses it.** Each group has a question with three answers:
 **the main curve** (at first), **a curve of its own**, **a fixed temperature** (the owner, 2026-12-24).
 The choice is stored as a choice: a curve or a temperature that merely stands in the settings, as a
 mixing valve's form or an earlier version left it, switches nothing on. Houses with a mixing valve the
 plugin runs have their own water already and keep it.
 
 **After the update** (the owner, 2026-12-24) a repair with a form, as the plugin already has for the boiler's
-technology, asks the two kinds of houses that need an answer:
+technology, asks the three kinds of houses that need an answer:
 
 | The house | Until the form is answered | What the form asks |
 |---|---|---|
 | Two or more circuits fed straight from the boiler | control stays refused, as today | each circuit's water; the floor's highest water where missing |
+| A second circuit "Mixed through the boiler" (6), on ESPHome | control stays refused, as today | circuit 2's setpoint and switch, the floor's water, its highest water |
 | A circuit "Controlled by other automation" | works as today | mixer or not, the circuit's water, the floor's highest water where it has no mixer |
 
-Every other house is asked nothing. "Water temperature needed", where stored, goes on working as today and
-is never taken for a circuit's own water.
+Every other house is asked nothing. "Water temperature needed", where stored, goes on working as today until the
+form is answered.
+
+**What does change without a question** (for the owner to accept with the approval):
+
+- *Houses with a mixing valve the plugin runs* (3, 7), as they choose their water already: a room of which nothing
+  is known no longer holds the radiators' water (R1, Q1); an "idle" head with an open valve does (R1); the first
+  water after a pause (R5.3); the hold, if Q3 shortens it there; where every circuit is mixed, the water while
+  nobody calls (R3.4).
+- *Every house whose boiler can be read back:* a boiler held at its own lowest water no longer ends control (Q2).
 
 **When** the boiler heats stays VT's decision (principle 12). The owner, 2026-12-24: the way the boiler is
 started does not change; W32 only decides the temperature of the water. No sign added here may start the
@@ -151,7 +160,10 @@ A group heats while at least one of its rooms calls.
 - **A circuit of another controller** calls also while its entity "Circuit asks for heat" is on.
 - **A room whose state is not known, or whose head or relay is unavailable**, does not count, and the page
   says that nothing is known of it (the owner, 2026-12-24: "if we do not know that it heats, we do not
-  heat"). One rule for every kind of device. How long its last known state is remembered, and what happens
+  heat"). One rule for every kind of device. VT itself shows an unavailable device as one that does not
+  call; how the plugin can tell them apart is [Q6](#q6-how-an-unavailable-head-is-recognised). Until it can, the sign
+  "idle with an open valve" is not used for it: the plugin knows the share VT last applied, not the valve, and
+  a dead head would hold the radiators' water without an end. How long its last known state is remembered, and what happens
   when a whole group falls silent, is [Q1](#q1-a-room-of-which-nothing-is-known).
 - **A room fed by two circuits** calls for both, as today: VT does not tell which device is on.
 - **An emitter without a thermostat**, or one marked "Outside the boiler on purpose", never calls. It
@@ -172,9 +184,13 @@ itself went wrong once ([part 02](../reviews/2026-12-24-heating-water/02-signs-o
 - **The choice is explicit:** main curve, own curve or fixed temperature ([What is built](#what-is-built)).
 - A group whose choice is the main curve takes the main curve.
 - **A circuit of another controller that asks only through an entity**, with no temperature: a floor gets the
-  floor's curve; where nothing tells what it is, the main curve (the owner, 2026-12-24). The makers read
-  give such a contact a fixed temperature the installer sets (Samson, Siemens, Buderus; parts 12, 13); the
-  field "Water temperature needed" is that, and the form offers it.
+  floor's curve; where nothing tells what it is, the main curve (the owner, 2026-12-24). So for a floor the form
+  requires a curve of its own or a fixed temperature, the curve pre-filled with the plugin's usual slope for
+  floors. The makers read give such a contact a fixed temperature the installer sets (Samson, Siemens, Buderus;
+  parts 12, 13).
+- **One value, not two:** in the form's answer the circuit's own water replaces "Water temperature needed"; the old value is
+  shown and, on the user's yes, becomes the fixed temperature. A need read from an entity goes on as today, exact
+  and with nothing added. Left standing beside a cooler own water, the need would win and the choice do nothing.
 - All curves read the same outdoor temperature, as today.
 
 *Source:* measured in German houses with heat pumps: at −10 °C outdoors floors ran at 31 to 45 °C,
@@ -201,8 +217,8 @@ is the plugin's caution, not a source's.
 | Mixed by the boiler (6) | no: the boiler adds its own | new |
 | Without a mixer (1, 2, 12, 13) | no | the same |
 
-4. **When nobody calls**, the water waits at the main curve, as today. Where no circuit takes the main
-   curve (7), it waits at the highest of the circuits' own waters instead.
+4. **When nobody calls**, the water waits at the main curve, as today. Where no group takes the main curve (7, or
+   2 with own water for both), it waits at the highest of the groups' own waters instead: our proposal, no source.
 
 *Source for 1:* Siemens RVA63, Buderus EMS plus, Viessmann Vitotronic 200-H, Lochinvar. In the measured
 German houses with unlike emitters the warmest need set the one level in all plants but one (part 12).
@@ -238,8 +254,9 @@ must be able to change it; the guide says so.
    boiler (the owner, 2026-12-24).
 5. **Two or more circuits fed straight:** the highest water of **each** is checked; today only the first
    one's is. A floor without it blocks control, and the message names the circuit (the owner, 2026-12-24).
-6. **The limit is today's, unchanged**; at most a warning is added where radiators and an unmixed floor share
-   the boiler's water (the owner, 2026-12-24). The form and the guide say what the makers do: Lochinvar
+6. **The limit is today's, unchanged**; a warning is added (the owner, 2026-12-24): in the form where radiators
+   and an unmixed floor share the boiler's water, and in the text of the highest water where no floor is entered:
+   above 55 °C, or 45 °C in mastic asphalt, it is more than makers allow a floor. A warning refuses nothing. The form and the guide say what the makers do: Lochinvar
    requires a mixer to protect cooler circuits, Buderus recommends at most one circuit without one.
 7. **A boiler that must not condense** keeps the lowest water its manual gives: the plugin already asks for it
    and does not control without it. W32 changes nothing there.
@@ -299,14 +316,17 @@ This is no fault.
    hand-back has to be reworked here; how is [Q2](#q2-the-boiler-gives-warmer-water-than-asked). Whatever is
    chosen, water above the floor's highest is never taken for normal.
 3. **Two setpoints** (6): circuit 1 as today; the floor's own water goes to circuit 2, without an excess.
-   - Each circuit's enable bit follows its own rooms.
+   - **Whether** the boiler heats is decided as today, by VT's helper and the circuits that ask; without it both enable
+     bits are off, whichever room calls. The rooms choose only **which** circuit is enabled. While the boiler is to
+     heat and no known room calls, the circuits enabled last stay so (after a start: both), so the burner is not
+     switched off and on with the rooms' cycles.
    - Switching on: first the setpoint, then the enable bit. Giving back: the lowest water, the enable
      bit on, then the release — the order the plugin has for circuit 1. On the OpenTherm gateway the
      setpoint alone switches circuit 2 on, so there this order cannot be kept.
    - **By connection** (the owner, 2026-12-24): ESPHome first. The OpenTherm gateway, through `opentherm_gw`
      and through its MQTT firmware alike, is refused with the reason until a repaired gateway firmware is
      released: the released 6.8 sends about 8 °C in place of circuit 2's value; the author corrected it on
-     2026-12-11. EMS-ESP only once it is known how long a mixer module holds a value. DIYLess: not possible.
+     2026-12-11 ([ticket b341e8215b](https://otgw.tclcode.com/support/tktview/b341e8215b), commit 1ead7222da). EMS-ESP only once it is known how long a mixer module holds a value. DIYLess: not possible.
    - **Circuit 2's highest water** is required where it feeds a floor, and caps its setpoint.
    - **The boiler refuses:** where circuit 2 does not show as active within the time the plugin gives circuit 1's
      commands, its control is given back and the user told; circuit 1 goes on.
@@ -327,13 +347,15 @@ All of it as today; no new rule is needed:
 - **The outdoor temperature is lost:** the plugin's own order of replacements, for every curve.
 - **One room is not known:** R1 and Q1. **All rooms, or VT's own call, are not known:** there is no water to
   choose; heating stops or control is given back, as today.
-- **The boiler is called while no known room calls:** the holds that still run decide, then the main
-  curve. This is no fault: under VT's power threshold it happens in every cycle.
-- **Three cases that end the holds**, none with a new mechanism (the owner, 2026-12-24, of the restart: the
+- **The boiler is called while no known room calls:** the holds that still run decide, then the water of
+  R3.4. This is no fault: under VT's power threshold it happens in every cycle.
+- **Three cases that are not the same**, none with a new mechanism (the owner, 2026-12-24, of the restart: the
   plugin starts anew too, so it is no problem):
-  - *Home Assistant restarts:* the last command is given again at once; the holds are gone.
-  - *VT alone is reloaded:* the plugin goes on, its rooms are unknown for up to 10 minutes; the last command stays.
-  - *A settings save:* the plugin's entry reloads; the boiler is kept without a hand-back only where the plugin
+  - *Home Assistant restarts:* the last command is given again at once; the holds are gone, which counts as a
+    pause: the water may fall at once to the calling group's.
+  - *VT alone is reloaded:* the plugin goes on, its rooms are unknown for up to 10 minutes; the last command and the times of the
+    holds stay.
+  - *A settings save:* the plugin's entry reloads and the holds are gone, as at a restart; the boiler is kept without a hand-back only where the plugin
     does so today.
   - Today the radiators' water then comes for the length of the hold, because unknown rooms count as calling.
     With R1's rule the rooms known first choose the water; Q1's memory bridges the VT reload.
@@ -355,7 +377,7 @@ New: today nothing tells whose water the boiler gives.
    by the hours when that group's water was given.
 4. The alarm "circuit's water too hot" names its circuit.
 5. What says a constant "+ 5 K" today — the mixing repair, the diagnostics, the assistant's answer (`llm.py`) —
-   gives the circuit's own excess. The hint "a floor behind a mixer: leave the need empty" is written anew.
+   gives the circuit's own excess, as do the two reasons that say "plus the margin". The hint "a floor behind a mixer: leave the need empty" is written anew.
 
 ### Each layout
 
@@ -423,6 +445,8 @@ The guide also tells the user what the change means for the rooms' own control:
   10, Q7.1). The guide gives all three, the form a short warning, only where a floor without a motor-driven
   mixer stands beside radiators: 1, 2, 4, 12 (the owner, 2026-12-24). Who has such a covering gives the floor no
   water of its own, or a curve close to the radiators'.
+- **A fixed valve in frost** may need setting again once its water changes: makers adjust such a set at one temperature
+  of the boiler's water, e.g. 70 °C. One sentence in the guide.
 - **Setting the floor's curve is the user's** (the owner, 2026-12-24). One sentence: rooms tuned on warmer water may
   heat more weakly on cooler, and TPI does not make up for it.
 
@@ -439,21 +463,28 @@ Points 3 and 9. Decided: it does not count. Open: from when, and what if a whole
   (Honeywell CM921 after an hour). In ventilation, leaving rooms out one by one lowered the common supply until
   others starved; the authors ask for a limit on how many may be left out, and an alarm (Casillas 2026; parts 02,
   11).
-- **a)** Not counted at once. **b)** The last known state holds for 10 minutes, as today for the boiler's call, then not
-  counted. **c)** As b; but when **every** room of a group is silent, the group goes on counting and an alarm says why:
-  that is a fault, such as a lost radio network, not a group that needs no heat.
-- **Recommended: c.** One silent room is treated as decided. All radiators silent at once would otherwise get the
-  floor's water in frost. The 10 minutes are the plugin's, not a source's.
+- **a)** Not counted at once. **b)** Its last known state holds for 10 minutes, as today for an unknown room in the
+  boiler's call, then it is not counted. **c)** As b; but when **half or more** of a group's rooms are silent, that is a fault, such as a lost
+  radio network: the group counts while the boiler heats, an alarm names the rooms, and it ends when they return or
+  the user takes them out.
+- **Recommended: c.** One silent radiator among several is treated as decided. Many silent at once would otherwise get the
+  floor's water in frost. Its price: a group with a single room counts on while that room is silent, against the first
+  decision. "Half" and the 10 minutes are ours, not a source's. A room with an unavailable head has no memory today;
+  b and c give it one.
 
 ### Q2. The boiler gives warmer water than asked
 
-Point 4. No published way to tell a boiler's own lowest water from another controller.
+Point 4. No published way was found to tell a boiler's own lowest water from another controller.
 
-- **a)** Water held steadily above the request, up to the floor's highest: control goes on, and the user is told to raise
-  "Lowest water temperature". Above it: given back, as today. **b)** The reaction stays as today, and the form asks the
-  user to check the boiler's real lowest water before an unmixed floor gets water of its own. **c)** As today.
+- **a)** Control goes on where the read-back passes a strict test, and the user is told to raise "Lowest water
+  temperature". The test, the mirror of the plugin's own for a boiler's upper limit (`core/guards.py`, `_clipped`): one
+  value, above every request, the same across requests at least 1 K apart, and not above the floor's highest water (in
+  a house without a floor, not above 40 °C, the highest factory value read). Whatever does not pass is handed back as
+  today. **b)** The reaction stays as today, and the form asks the user to check the boiler's real lowest water before an
+  unmixed floor gets water of its own. **c)** As today.
 - **Recommended: a and b together.** Entered rightly, the case never arises, as the plugin asks for nothing below it; a
-  helps where it was entered wrongly. Over the OpenTherm gateway only b works: the read-back shows our own request.
+  helps where it was entered wrongly. A second controller that holds one low value would pass the test too; the message
+  tells the user. Over the OpenTherm gateway only b works: the read-back shows our own request.
 - **The danger it guards against:** an Intergas setting answers a request under 30 °C with the boiler's highest water, up to
   90 °C (part 09, row 20; from the factory it gives 30 °C).
 
@@ -472,8 +503,11 @@ Points 10 and 11. No source gives a length.
 Point 5. Decided provisionally: only rooms VT switches in a cycle; none for valves that regulate.
 
 - But a thermostat of another device (`climate`), and a head that reports "idle", break off their call too.
-- **a)** Every room whose call can break off; none only for VT's own regulating valves. **b)** Rooms with a relay only.
-- **Recommended: a.** With b the water would jump with such a head.
+- A regulating valve that shuts for a moment would begin a "pause" (R5.3), and the water would drop at once.
+- **a)** Every room, as today beside a mixing valve. **b)** Every room whose call can break off by itself, none for VT's own
+  regulating valves. **c)** Rooms with a relay only, as decided.
+- **Recommended: a.** One rule, no jump with any device. Its price: the warmer water stays some 15 minutes longer after a
+  regulating valve has really shut.
 
 ### Q5. The excess before a fixed valve
 
@@ -481,19 +515,32 @@ Point 17. The owner chose the curve + a constant excess, and later doubted it fo
 
 - **What the publications say:** Wittigsthal asks for at least 15 K "at the greatest need (nominal output)", so in frost;
   Multibeton for 10 to 15 K without naming the weather. About mild weather none says anything on the excess.
-- **a)** The whole excess always. **b)** An excess that grows with the need for heat: whole at the curve's coldest point
-  (−15 °C outdoors), small in mild weather. **c)** None, the decision of 2026-10-14.
+- **a)** The whole excess always (the owner's choice so far). **b)** An excess that grows with the need for heat: small in
+  mild weather, whole in frost. **c)** None, the decision of 2026-10-14.
 - **Recommended: b, tried in the simulator against a; without a result a stays**, as too warm a floor is the smaller fault.
-  Its rule: excess × (curve now − 20) / (curve at −15 °C − 20), between 0 and the whole. Made-up numbers, 40 °C in frost,
-  excess 10: at a curve of 26 the boiler gives 29, at 35 it gives 42.5, at 40 it gives 50.
+  Its rule: excess × (curve now − 20) / (full − 20), between 0 and the whole, where "full" is the lower of the curve at
+  −15 °C and the valve's setting; where "full" is 20 °C or less, the whole excess. Made-up numbers, full at 40 °C, excess
+  10: at a curve of 26 the boiler gives 29, at 35 it gives 42.5, at 40 it gives 50. Where the coldest days are milder
+  than −15 °C and the valve is set above the curve, b gives a little less than the whole on them (about three quarters
+  at −5 °C).
 - **The reason is our own:** with a fixed share of hot water mixed in, the difference needed falls with the heat given
   off. For a fixed temperature the whole excess is added.
+
+### Q6. How an unavailable head is recognised
+
+Point 9 needs it. VT gives "not active" both for a head that is unavailable and for one that is idle.
+
+- **a)** The plugin reads from Home Assistant one thing about the head, valve or relay VT names: whether it is available.
+  That is a new exception to the rule that VT's data comes only through `vtherm_api`. **b)** Nothing is read; VT's author is
+  asked for it, and until then such a room simply does not call and is not shown as unknown.
+- **Recommended: a.** Without it neither the message on the page nor Q1's fault can work for such a room. Whether VT names the
+  device for every kind of thermostat is checked before the code.
 
 ## Where the owner's decisions and the publications differ
 
 | Decision | The publications | What the plan does |
 |---|---|---|
-| An unknown room does not count (3, 9) | divided; against leaving many rooms out at once | Q1 |
+| An unknown room does not count (3, 9) | divided; against leaving many rooms out at once | Q1, Q6 |
 | The hold only for rooms in a cycle (5) | silent; but other devices break off too (VT's code) | Q4 |
 | Nothing known of a circuit: the main curve (15) | makers set a fixed temperature for it | the decision, with the field "Water temperature needed" offered; an undeclared floor without a mixer would get the radiators' water, which is why the form asks |
 | The first wish not to cut radiators that need 55 °C (16) | none allows a floor without a mixer more than its limit | the owner's later choice: today's limit |
@@ -521,7 +568,7 @@ the valve; the user sets it freely.
 
 ### Why 10 K is the usual value before a fixed valve
 
-Layout 4. The decision of 2026-10-14 was considered again; **the owner chose b** ("rather b", 2026-12-24), and
+Layout 4. The decision of 2026-10-14 was considered again; **the owner chose the curve + a constant excess** ("rather b", 2026-12-24; row 2 below, option a of Q5), and
 later that day made its 10 K the value the field's text names, not one the plugin sets.
 
 - **Then:** the boiler follows its curve, the valve standing open when the water is at or below its
@@ -535,13 +582,13 @@ later that day made its 10 K the value the field's text names, not one the plugi
 
 | | Only the floor heats | In mild weather | On the coldest days |
 |---|---|---|---|
-| a | the floor's own curve, nothing added (as decided) | the coolest water | the valve may not reach its setting: the case the makers warn of |
-| **b** | **the floor's own curve + the excess**, here 10 K | warmer than the floor needs; how much depends on what the set mixes in: [Q5](#q5-the-excess-before-a-fixed-valve) | the makers' 10 K above the setting |
-| c | always the setting + 10 to 15 K | warmer than today: the boiler condenses less | the makers' 10 to 15 K |
+| row 1 | the floor's own curve, nothing added (as decided in October) | the coolest water | the valve may not reach its setting: the case the makers warn of |
+| **row 2** | **the floor's own curve + the excess**, here 10 K | warmer than the floor needs; how much depends on what the set mixes in: [Q5](#q5-the-excess-before-a-fixed-valve) | the makers' 10 K above the setting |
+| row 3 | always the setting + 10 to 15 K | warmer than today: the boiler condenses less | the makers' 10 to 15 K |
 
-**Why b.** On the coldest days, for which the makers give their figure, it gives what they ask for;
-on mild days it heats the water less than c does. Made-up numbers, a valve set to 40 °C, a floor curve
-of 26 °C at +10 and 40 at −10: b gives 36 and 50 °C, c gives 50 °C all the time, a gives 26 and 40.
+**Why row 2.** On the coldest days, for which the makers give their figure, it gives what they ask for;
+on mild days it heats the water less than row 3 does. Made-up numbers, a valve set to 40 °C, a floor curve
+of 26 °C at +10 and 40 at −10: row 2 gives 36 and 50 °C, row 3 gives 50 °C all the time, row 1 gives 26 and 40.
 
 ## Facts
 
@@ -560,7 +607,7 @@ Read on `qas` eeacfb13; paths under `custom_components/vtherm_smart_boiler/`.
 3. **An unknown room** that is not solely on mixed circuits renews the main curve's claim at once and
    without an end (`_follow_claims`). One solely on mixed circuits does not call.
 4. **The hold** is 1800 s or two cycles (`CLAIM_HOLD_S`, `CLAIM_CYCLES`), kept in memory only. "Stopped", a
-   boiler fault, control off and a hand-back end it at once.
+   boiler fault, the outdoor cut-off, control off and a hand-back end it at once.
 5. **The ramp** (`_ramp`) is a user's setting, 0.1 to 10 K a minute, 1 by default. The first setpoint of a
    session has none. The setpoint goes on being worked out while heating is off.
 6. **An upper cap always beats a need** (`core/limits.py`, `limit_flow`). The cap is the lowest "Highest water
@@ -675,6 +722,12 @@ Added after the critics:
 - **The boiler's start:** no sign of R1 changes it, in any layout.
 - **Failures:** one room silent, a group silent, a head unavailable, each for longer and shorter than 10 minutes; VT reloaded;
   the read-back lost while water is held above the request.
+- **Another controller:** one that really holds a value below the floor's highest water, steady or moving; one above it.
+- **Water and limits:** a need beside own water; own water below the lowest or above the highest; only the second straight
+  circuit without its highest water.
+- **The repair:** answered in part; its circuit removed meanwhile; opened twice.
+- **Layout 6:** a room calls while VT does not; VT calls while no known room does; Home Assistant stopped in the middle.
+- **The excess of Q5:** a flat curve, "full" at or under 20 °C, a valve set below the curve.
 - **The page's commands:** a choice of water for a circuit that does not exist, of a wrong kind, out of range.
 
 **The simulator is a hint, not proof** (the owner, 2026-12-24): its houses are typical ones, and no comparison with a
@@ -689,21 +742,22 @@ No publication gives an agreed pass mark.
 
 ## Steps
 
-**One release holds the whole of W32**, in 0.3, and J4 runs once, on the whole, before that release (the owner,
-2026-12-24). The pieces below are how the code is built; nothing of them reaches a user earlier.
+**One release holds the whole of W32**, in 0.3: pieces 5 to 10 reach `qas` only when no other release goes out before W32 is whole, and J4 runs once, on the whole, before that release (the owner,
+2026-12-24). The pieces below are how the code is built.
 
 1. **What the user sees** (R8) in houses that have the choice already (3, 7). Control unchanged.
-2. **The simulator**, before any change of control: a mixer in its many-day runs, two circuits with their own pumps, a fixed
-   valve that is not perfect, a boiler that holds its lowest water, the wait after a falling setpoint, setbacks, sun in single
-   rooms, each room's own cycle, cycles left out.
-3. **The trial:** Q3 and Q5 compared. 🔒 Results.
-4. **The choice in the settings and the repair's form**, with the excess as a field.
-5. **Who counts and the hold** (R1, R5) in layouts 3 and 7; layout 7 with nobody calling (R3.4).
+2. **The simulator:** a mixer in its many-day runs, two circuits with their own pumps, a fixed valve that is not perfect, a
+   boiler that holds its lowest water, the wait after a falling setpoint, setbacks, sun in single rooms, each room's own
+   cycle, cycles left out.
+3. **The rules in `core/`**, reached by the simulator alone: who counts, the hold, the highest wins, the excess, the limits. No
+   setting leads to them, so a release made meanwhile behaves as before.
+4. **The trial:** Q3 and Q5 compared. 🔒 Results. Nothing of control changes for a user before it.
+5. **Layouts 3 and 7** take the rules, and the excess becomes a field.
 6. **Water held above the request** (R6.2, Q2).
-7. **Two circuits fed straight** (2, 12, 13), each one's limit checked.
-8. **A circuit of another controller** (5): the mixer's question, its water, its limit.
+7. **Two circuits fed straight** (2, 12, 13): each one's limit checked, the choice of water, the repair; only here is the refusal lifted.
+8. **A circuit of another controller** (5): the mixer's question, its water, its limit, its repair.
 9. **Layout 4**, then **layout 1**.
-10. **Layout 6** on ESPHome; the gateway refused with its reason. This is a part of the board's item CH2.
+10. **Layout 6** on ESPHome, with its repair; the gateway refused with its reason. A part of the board's item CH2.
 11. 🔒 J4 on the owner's word, the release, then the owner's boiler.
 
 ## J4 impact
@@ -724,6 +778,7 @@ Each is the owner's to confirm with the approval:
 - **2026-12-09, the hold of 30 minutes or two cycles:** 15 minutes or one cycle, after the simulator (R5.1).
 - **`scope.md` §5, "one direct circuit", and its line on a circuit controlled through the boiler
   ("+ mixing margin"):** layouts 2 and 6 are allowed, and the boiler adds its excess itself.
+- **VT's data only through `vtherm_api`** (`CLAUDE.md`): one exception more, whether a device is available (Q6).
 - **An unknown room holds the warmer water** beside a mixing valve (today's rule): it does not count (R1, Q1).
 - **2026-11-17, starts as the mark of a good result:** now only a check that nothing gets worse.
 - **0.3 changes nothing in control** (the board, `plan-0.3.md`): with this item it does. Both are changed once
