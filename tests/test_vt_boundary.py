@@ -216,6 +216,9 @@ READS: dict[tuple[str, str], str] = {
     ("repairs.py", "ChangedDefaultFlow.async_step_init"): _OWN_ENTRY,
     ("repairs.py", "ChangedDefaultFlow._store"): _OWN_ENTRY,
     ("repairs.py", "BoilerTechnologyFlow.async_step_answer"): _OWN_ENTRY,
+    # W32: the repair that asks each circuit's water reads and writes the options of its own entry.
+    ("repairs.py", "CircuitWaterFlow._next"): _OWN_ENTRY,
+    ("repairs.py", "CircuitWaterFlow._answered"): _OWN_ENTRY,
     ("sensor.py", "_gas_unit"): "the gas meter the user picks",
     # I15.4: the settings' line of what the plugin sees now.
     ("settings_state.py", "_gas_power"): "the gas meter the user picks",
