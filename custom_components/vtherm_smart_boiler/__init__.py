@@ -1854,8 +1854,10 @@ def _hand_back_unit(
 
     from .control import ControlUnit
     from .control_config import options_taken_with
+    from .second_drive import stored_hold
 
-    if not owes_hand_back(stored):
+    # W32: the circuit the boiler mixes itself too, where that hold alone was left.
+    if not owes_hand_back(stored) and not stored_hold(stored):
         return None
     taken_with = stored.get("taken_with")
     # Whatever cannot be read: the user is asked to hand back by hand.

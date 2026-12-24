@@ -39,6 +39,7 @@ from .guards import (
     GuardContext,
     GuardState,
     ReadKind,
+    after_hand_back,
     plan_write,
     write_failed,
 )
@@ -70,6 +71,7 @@ class SecondFault(StrEnum):
     NOT_ACTIVE = "not_active"  # ESPHome: switched on, and the boiler does not run it
     NOT_PRESENT = "not_present"  # ESPHome: the boiler says it has no second circuit
     NO_VALUE = "no_value"  # the entity takes no water at or below the circuit's highest
+    INTERNAL_ERROR = "internal_error"  # the plugin's own step for this circuit failed
 
 
 @dataclass(frozen=True, slots=True)
@@ -457,6 +459,17 @@ def second_write_failed(
     if switch:
         state = replace(state, switch=write_failed(state.switch))
     return state
+
+
+def released_second(state: SecondState) -> SecondState:
+    """Handed back with the whole boiler inside a session of control: the guards keep their memory,
+    as the first circuit's do, and a fault stays."""
+    return SecondState(
+        setpoint=after_hand_back(state.setpoint),
+        switch=after_hand_back(state.switch),
+        last_command=state.target,
+        fault=state.fault,
+    )
 
 
 def restored_second(*, target: float | None, heats: bool, fault: SecondFault | None) -> SecondState:
