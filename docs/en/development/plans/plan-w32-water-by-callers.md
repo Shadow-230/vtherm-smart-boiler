@@ -23,7 +23,8 @@ The order of work (the owner, 2026-12-24):
    [Open questions](#open-questions); where a decision and the publications differ is
    [listed](#where-the-owners-decisions-and-the-publications-differ).
 7. ✅ A critic of the corrected plan, its 15 findings checked and worked in.
-8. 🔒 The owner's answers to the open questions and the approval, then the code, by [the steps](#steps).
+8. ✅ The owner's answers to Q1 and Q3 to Q6 (2026-12-24); Q2 put off.
+9. 🔒 The owner's approval, then the code, by [the steps](#steps).
 
 How the rules are chosen:
 
@@ -66,7 +67,8 @@ form is answered.
   is known no longer holds the radiators' water (R1, Q1); an "idle" head with an open valve does (R1); the first
   water after a pause (R5.3); the hold, if Q3 shortens it there; where every circuit is mixed, the water while
   nobody calls (R3.4).
-- *Every house whose boiler can be read back:* a boiler held at its own lowest water no longer ends control (Q2).
+- *Every house whose boiler can be read back:* a boiler held at its own lowest water no longer ends control, if the owner chooses
+  so (Q2, open).
 
 **When** the boiler heats stays VT's decision (principle 12). The owner, 2026-12-24: the way the boiler is
 started does not change; W32 only decides the temperature of the water. No sign added here may start the
@@ -153,19 +155,17 @@ A group heats while at least one of its rooms calls.
 
 - **A room calls** while VT says that its device is active: today's reading.
 - **For the choice of water alone** a room under VT's direct valve control counts also while its valve stands
-  open and its head reports "idle". VT counts such a room for the boiler, the plugin does not; once the water
+  open and its head reports "idle". The sign is VT's own action "heating", which looks at the valves alone; not the
+  share VT last applied, which stays above 0 when the head is lost. VT counts such a room for the boiler, the plugin does not; once the water
   follows the rooms, its radiator would get the floor's water. Without the entity for the valve's closing
   degree VT may misjudge the valve, so R8 shows the room.
 - **Cooling never counts:** in an automatic mode only heating does, as today.
 - **A circuit of another controller** calls also while its entity "Circuit asks for heat" is on.
-- **A room whose state is not known, or whose head or relay is unavailable**, does not count, and the page
-  says that nothing is known of it (the owner, 2026-12-24: "if we do not know that it heats, we do not
-  heat"). One rule for every kind of device. VT itself shows an unavailable device as one that does not
-  call; how the plugin can tell them apart is [Q6](#q6-how-an-unavailable-head-is-recognised). Until it can, the sign
-  "idle with an open valve" is not used for it: the plugin knows the share VT last applied, not the valve, and
-  a dead head would hold the radiators' water without an end. It stops counting at
-  once, nothing of it is remembered, and a repair names it:
-  [Q1, answered](#q1-a-room-of-which-nothing-is-known).
+- **A room of which VT gives nothing** does not count, at once; nothing of it is remembered, and a repair names it
+  (the owner, 2026-12-24: "if we do not know that it heats, we do not heat";
+  [Q1, answered](#q1-a-room-of-which-nothing-is-known)).
+- **A room whose head, valve or relay is unavailable** simply does not call, as VT itself says of it; no further reading, no
+  repair ([Q6, answered](#q6-how-an-unavailable-head-is-recognised)).
 - **A room fed by two circuits** calls for both, as today: VT does not tell which device is on.
 - **An emitter without a thermostat**, or a room marked "Outside the boiler on purpose", never calls. It
   gets the water the others get, as today. Silent or not, a room so marked raises no repair and changes no water.
@@ -453,7 +453,8 @@ The guide also tells the user what the change means for the rooms' own control:
 
 ## Open questions
 
-🔒 Q2 and Q6 wait for the owner (Q2 put off by the owner to later); the others are answered. Until an answer the recommended one is planned, none is built.
+🔒 **Q2 alone is open**: the owner has put it off to later (2026-12-24). Until it is answered the hand-back stays as today and
+piece 6 of [the steps](#steps) waits. The others are answered; their options stay here as the record.
 
 ### Q1. A room of which nothing is known
 
@@ -539,19 +540,23 @@ the owner had chosen the curve + a constant excess, and doubted it for mild weat
 
 ### Q6. How an unavailable head is recognised
 
-Point 9 needs it. VT gives "not active" both for a head that is unavailable and for one that is idle.
+✅ **Answered: no new mechanism** (the owner, 2026-12-24), point 9. VT gives "not active" both for a head that is unavailable
+and for one that is idle. Such a room does not call; the repair of Q1 is for rooms of which VT gives nothing. Nothing more
+is read from Home Assistant.
 
-- **a)** The plugin reads from Home Assistant one thing about the head, valve or relay VT names: whether it is available.
-  That is a new exception to the rule that VT's data comes only through `vtherm_api`. **b)** Nothing is read; VT's author is
-  asked for it, and until then such a room simply does not call and is not shown as unknown.
-- **Recommended: a.** Without it neither the message on the page nor Q1's repair can work for such a room. Whether VT names the
-  device for every kind of thermostat is checked before the code.
+**Can a lost device look like endless heating?** Read in VT 10.6.5, 12.0.0, 12.1.1 and 13.0.0 (`underlyings.py`, `is_device_active`):
+
+- *Shown as unavailable or unknown:* no. A relay, a valve, a climate and a directly controlled valve all count as not active.
+- *Cut off, but Home Assistant goes on showing its last state:* yes, if that state was "heating" or "open", until the
+  connection comes back or its integration marks it unavailable. VT itself takes the room for heating then. It is so today,
+  for the boiler's call too, and reading the availability would not have shown it. The page names the room that holds the
+  water (R8).
 
 ## Where the owner's decisions and the publications differ
 
 | Decision | The publications | What the plan does |
 |---|---|---|
-| An unknown room does not count (3, 9) | divided; against leaving many rooms out at once | the owner's decision, with a repair (Q1); Q6 for a head that is unavailable |
+| An unknown room does not count (3, 9) | divided; against leaving many rooms out at once | the owner's decision, with a repair (Q1) |
 | Nothing known of a circuit: the main curve (15) | makers set a fixed temperature for it | the decision, with the field "Water temperature needed" offered; an undeclared floor without a mixer would get the radiators' water, which is why the form asks |
 | The first wish not to cut radiators that need 55 °C (16) | none allows a floor without a mixer more than its limit | the owner's later choice: today's limit |
 | A constant excess before a fixed valve (17) | asked for at the greatest need; silent on mild weather | replaced by the owner's answer to Q5 |
@@ -730,8 +735,9 @@ Added after the critics:
   with wrong values; a stored need and a stored curve that must switch nothing on; back to the older version and forward
   again.
 - **The boiler's start:** no sign of R1 changes it, in any layout.
-- **Failures:** one room silent, a group silent, a head unavailable, each for longer and shorter than 10 minutes
-  (the water at once, the repair only after); a room marked "Outside the boiler on purpose" silent: no repair; VT reloaded;
+- **Failures:** one room silent, a group silent, each for longer and shorter than 10 minutes
+  (the water at once, the repair only after); a room marked "Outside the boiler on purpose" silent: no repair; a head, a
+  valve and a relay unavailable, the last applied share above 0: the room does not call; VT reloaded;
   the read-back lost while water is held above the request.
 - **Another controller:** one that really holds a value below the floor's highest water, steady or moving; one above it.
 - **Water and limits:** a need beside own water; own water below the lowest or above the highest; only the second straight
@@ -764,7 +770,7 @@ No publication gives an agreed pass mark.
    setting leads to them, so a release made meanwhile behaves as before.
 4. **The trial:** Q3 and Q5 compared. 🔒 Results. Nothing of control changes for a user before it.
 5. **Layouts 3 and 7** take the rules, and the excess becomes a field.
-6. **Water held above the request** (R6.2, Q2).
+6. **Water held above the request** (R6.2): 🔒 only once Q2 is answered.
 7. **Two circuits fed straight** (2, 12, 13): each one's limit checked, the choice of water, the repair; only here is the refusal lifted.
 8. **A circuit of another controller** (5): the mixer's question, its water, its limit, its repair.
 9. **Layout 4**, then **layout 1**.
@@ -789,7 +795,6 @@ Each is the owner's to confirm with the approval:
 - **2026-12-09, the hold of 30 minutes or two cycles:** 15 minutes or one cycle, after the simulator (R5.1).
 - **`scope.md` §5, "one direct circuit", and its line on a circuit controlled through the boiler
   ("+ mixing margin"):** layouts 2 and 6 are allowed, and the boiler adds its excess itself.
-- **VT's data only through `vtherm_api`** (`CLAUDE.md`): one exception more, whether a device is available (Q6).
 - **An unknown room holds the warmer water** beside a mixing valve (today's rule): it does not count (R1, Q1).
 - **2026-11-17, starts as the mark of a good result:** now only a check that nothing gets worse.
 - **0.3 changes nothing in control** (the board, `plan-0.3.md`): with this item it does. Both are changed once
