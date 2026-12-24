@@ -219,6 +219,7 @@ from .off_hold import VT_DELAY_MAX_S, hold_in_force
 from .outdoor_cutoff import CutoffConfig, CutoffState, follow_cutoff
 from .readings import READING_TOLERANCE_K, ZONE_OPEN, ZoneState
 from .water import (
+    GroupNeed,
     Mixer,
     WaterChoice,
     WaterDecision,
@@ -607,6 +608,24 @@ class ControlState:
     # W33: the outdoor cut-off, followed at every step — control on or off — and never stored:
     # after a restart it starts "not holding" (W33-D7).
     cutoff: CutoffState = field(default_factory=CutoffState)
+    # W32 (R6.3): beside a second circuit whose water is a value of its own, whether the first one
+    # is among those enabled last: it stays so while the boiler is wanted and no known room calls.
+    # In memory only; after a start, or a hand-back, both are.
+    first_enabled: bool = True
+
+
+@dataclass(frozen=True, slots=True)
+class SecondNeed:
+    """W32 (R6.3): the circuit the boiler mixes itself at this step — its water (°C, before its
+    highest is met on the entity's own steps), whether one of its rooms calls, whether it is to
+    heat (``None``: nothing claims any water, so the circuits enabled last stay), whether the
+    boiler heats now, and the most its water may be where the boiler has a limit of its own."""
+
+    water: float
+    calling: bool
+    claims: bool | None
+    boiler: bool
+    boiler_max: float | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -668,6 +687,9 @@ class ControlDecision:
     demand: Demand | None = None
     # I28: each mixed circuit at this step, at every step.
     mixing: tuple[MixingNeed, ...] = ()
+    # W32 (R6.3): the circuit the boiler mixes itself; ``None`` without one, and at every step that
+    # decides nothing new.
+    second: SecondNeed | None = None
     # W32 (R8): whose water the boiler gives now, told to the user only. ``None`` where the main
     # curve is the only water, with on/off control, and while control decides no water.
     water_source: WaterSource | None = None
@@ -773,6 +795,7 @@ def _release(
         correction_at_top=False,
         rooms={zone_id: replace(pace, short_since=None) for zone_id, pace in state.rooms.items()},
         water=WaterState(),  # W32: control switched off or handed back ends every group's hold
+        first_enabled=True,
     )
     return new_state, ControlDecision(mode, None, hand_back=state.controlling, reasons=(reason,))
 
@@ -1214,7 +1237,8 @@ def _heating_decision(
         reasons = (*reasons, Reason.ACTIVATION_DELAY)
     if ramping:
         reasons = (*reasons, Reason.RAMP)
-    command = BoilerCommand(want_heat, setpoint)
+    state, first_heats, second = _second_circuit(state, config, chosen, asks, want_heat)
+    command = BoilerCommand(first_heats, setpoint)
     new_state = replace(
         state,
         mode=mode,
@@ -1237,6 +1261,7 @@ def _heating_decision(
         short_zones=_short_zones(inputs, config),
         most_short=_most_short(inputs, config),
         water_source=chosen.source,
+        second=second,
     )
 
 
@@ -1580,7 +1605,8 @@ class _Chosen:
     the only water; ``need``: the water the groups with their own need of the boiler, ``None``
     where they set none; ``exact``: the highest a claiming circuit's entity asks for, whose change
     is decided at once; ``claiming``: the groups that call or are held; ``groups``: those told to
-    set the water; ``after_pause``: the setpoint starts at its target (R5.3)."""
+    set the water; ``after_pause``: the setpoint starts at its target (R5.3); ``second``: the
+    circuit the boiler mixes itself — among ``claiming`` only where it needs of this water."""
 
     main: bool = True
     need: float | None = None
@@ -1588,6 +1614,7 @@ class _Chosen:
     claiming: tuple[str, ...] = ()
     after_pause: bool = False
     source: WaterSource | None = None
+    second: GroupNeed | None = None
 
     @property
     def groups(self) -> tuple[str, ...]:
@@ -1612,7 +1639,13 @@ def _choose_water(
     if not _grouped(config):
         return _Chosen()
     decided = _choose(state, inputs, config, main_water, inputs.mixing_closed)
-    claiming = {need.group_id: need.boiler for need in decided.needs if need.claims}
+    claiming = {
+        need.group_id: need.boiler
+        for need in decided.needs
+        if need.claims and not need.own_setpoint
+    }
+    mixed = {g.group_id for g in config.own_water if g.mixer is Mixer.BOILER}
+    second = next((need for need in decided.needs if need.group_id in mixed), None)
     source = _with_other_circuits(decided, inputs, config, asks)
     exact = max((v for k, v in _exact_needs(inputs, config).items() if k in claiming), default=None)
     if claiming:
@@ -1628,7 +1661,31 @@ def _choose_water(
         others = any(o.circuit_id in asks.asking for o in config.other_automation if not o.grouped)
         main = waits_at_main or others or decided.value == main_water
         need = None if main else decided.value
-    return _Chosen(main, need, exact, tuple(claiming), decided.after_pause, source)
+    return _Chosen(main, need, exact, tuple(claiming), decided.after_pause, source, second)
+
+
+def _second_circuit(
+    state: ControlState,
+    config: ControlConfig,
+    chosen: _Chosen,
+    asks: CircuitsAsking,
+    want_heat: bool,
+) -> tuple[ControlState, bool, SecondNeed | None]:
+    """R6.3: whether the first circuit heats, and what the second one — the one the boiler mixes
+    itself — is to do. Whether the boiler heats is decided as ever (``want_heat``); the rooms only
+    choose which circuit is enabled: whoever claims the water, and while nobody does the circuits
+    enabled last. Where the second one's water is made of the first one's (EMS-ESP), the first
+    always heats with the boiler."""
+    need = chosen.second
+    if need is None:
+        return state, want_heat, None
+    first = bool(chosen.claiming or asks.asking)
+    known = first or need.claims
+    if want_heat and known and need.own_setpoint:
+        state = replace(state, first_enabled=first)
+    claims = need.claims if known else None
+    second = SecondNeed(need.water, need.calling, claims, want_heat, config.boiler_max)
+    return state, want_heat and (state.first_enabled or not need.own_setpoint), second
 
 
 def _with_other_circuits(
