@@ -13,9 +13,11 @@ A room of which VT gives nothing never calls (Q1). The hold is its group's, not 
 that falls silent is treated as one that has stopped calling, and the hold it began runs on.
 
 Each step the caller runs ``follow``, then ``choose``, then ``started`` where a setpoint was
-decided. Where heating is stopped it puts in a new ``WaterState()``: every hold ends.
+decided for a group that claims the water. Where heating is stopped it puts in a new
+``WaterState()``: every hold ends.
 
-Nothing in the plugin uses it yet (the plan's step 3). Pure logic; water in °C, times in seconds.
+``core.controller`` uses it beside a mixing valve the plugin runs. Pure logic; water in °C, times in
+seconds.
 """
 
 from __future__ import annotations

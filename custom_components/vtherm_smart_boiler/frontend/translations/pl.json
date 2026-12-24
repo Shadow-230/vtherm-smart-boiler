@@ -225,7 +225,6 @@
     "main": "krzywa główna",
     "calling": "Woda z kotła według: {groups}. Wołające teraz: {rooms}.",
     "calling_itself": "Woda z kotła według: {groups}. Obieg sam prosi o ciepło.",
-    "calling_unknown": "Woda z kotła według: {groups}. Pokój bez danych liczy się jak wołający.",
     "held": "Woda z kotła według: {groups}. Żaden pokój tam teraz nie woła; woda jest trzymana po ostatnim wołaniu z: {rooms}.",
     "held_no_rooms": "Woda z kotła według: {groups}. Żaden pokój tam teraz nie woła; woda jest jeszcze chwilę trzymana.",
     "nobody": "Teraz żadne wołanie nie ustala wody z kotła; woda czeka.",
