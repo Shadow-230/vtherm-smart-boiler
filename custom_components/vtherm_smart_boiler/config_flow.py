@@ -227,7 +227,7 @@ from .core.installation import (
     MixingDrive,
     MixingTarget,
 )
-from .core.limits import FlowLimits
+from .core.limits import LOWEST_WATER_CONDENSING, FlowLimits
 from .core.metrics import ModulationScale
 from .core.mixing import excess_first as kind_excess_first
 from .core.outdoor_cutoff import RETURN_FLOOR_C, STEP, CutoffProblem, cutoff_problem
@@ -3957,8 +3957,14 @@ def water_limits(options: Mapping[str, Any], system: str = "°C") -> dict[str, s
 
 
 def lowest_water_text(options: Mapping[str, Any], system: str) -> str:
-    """W32: "Lowest water temperature" as stored, for the texts that send the user to it."""
-    return _degrees(_mapping(options.get(CONTROL)).get("hard_min"), system)
+    """W32: the "Lowest water temperature" in force, for the texts that send the user to it: the
+    one stored, else the boiler technology's default, else the condensing one, which control takes
+    where there is none (``control_config.parse_control``)."""
+    stored = _mapping(options.get(CONTROL)).get("hard_min")
+    if stored is not None:
+        return _degrees(stored, system)
+    default = lowest_water_rule(options).default
+    return _degrees(LOWEST_WATER_CONDENSING if default is None else default, system)
 
 
 def _degrees(value: object, system: str) -> str:
