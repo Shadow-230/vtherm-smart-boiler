@@ -230,7 +230,7 @@ docs/                                     dokumentacja, osobny katalog na każdy
   `mixed_water`, `command` z `command_unit` — jednostką temperatury Home Assistanta dla napędu A,
   `%` dla B —, `state`, `safety_closed`, `valve_not_closing`), a `mixing_circuits` narzędzia
   krzywej — wodę każdego z nich (`follows`, `fixed_water`, `slope`, `shift`, `highest_water`,
-  `water_now`, `margin`). Oba nazywają encję
+  `water_now`, `excess`). Oba nazywają encję
   tylko wtedy, gdy jest udostępniona pytającemu asystentowi, inaczej „wskazana, nieudostępniona”;
   temat główny i węzeł MQTT nigdy wartością — dziennik mówi `redacted`, ustawienia tylko, czy są
   ustawione. Każde
@@ -439,22 +439,33 @@ przytrzymywane; `demand` to zwykłe wezwanie VT — pomocnik VT włączony i ża
 kolejności (usterka kotła, odcięcie zewnętrzne i inne idą pierwsze). Oba przytrzymania nigdy nie
 występują razem. Powód nazywa przytrzymanie; nie decyduje o poleceniu (grzanie włączone lub
 wyłączone, wartość zadana), które jest takie samo, jaki by powód nie stał.
-Przy obiegach za zaworem mieszającym prowadzonym przez wtyczkę (I28.3, `ControlConfig.mixing`)
-woda to najwyższe roszczenie. Każdy krok najpierw śledzi roszczenia (`_follow_claims`): kiedy
-ostatnio wzywały pokoje krzywej — te spoza obiegów mieszanych (`_mixing_only`), przy czym pokój
-nieznany liczy się jako wzywający — i każdy obieg mieszany. Roszczenie trwa `CLAIM_HOLD_S`
-(30 min) po ostatnim wezwaniu albo `CLAIM_CYCLES` (2) cykle VT najwolniejszego pokoju, gdy to
-dłużej (`claim_hold_s`). Decyzja o wodzie bierze potem krzywą, dopóki trwa jej roszczenie albo
-żaden obieg mieszany nie rości; potrzebę każdego obiegu mieszanego (`MixingNeed.need`: jego woda
-+ zapas, dopóki rości, a jego zawór nie jest zamknięty dla bezpieczeństwa); potrzebę obiegu
-sterowanego przez inną automatykę jak dotąd. Najwyższa z potrzeb jest dolną granicą
-(`limit_flow`); gdy roszczą tylko obiegi mieszane, jest samą prośbą (powód `mixing_only`), a
-korekta ani nie rośnie, ani nie obcina. Początek albo koniec roszczenia jest rozstrzygany od razu
-(`ControlState.water_basis`), jak potrzeba obiegu. Granice zostają te z obiegu prosto z kotła i
-kotła, obniżane od razu — bez rampy, jak każda granica instalacji — do maksimum obiegu
-mieszanego, którego zawór się nie zamyka (`ControlInputs.mixing_capped`). „Zatrzymane”, usterka
-kotła, wyłączone sterowanie i oddanie kasują roszczenia. Decyzja niesie każdy obieg mieszany
-(`ControlDecision.mixing`) do napędów.
+**Czyją wodę daje kocioł (`core/water.py`, W32).** W domu, w którym ktoś ma wodę inną niż
+krzywa główna — obok zaworu mieszającego prowadzonego przez wtyczkę albo obieg, lub jego pokoje z
+podłogówką, z własną wodą — reguły wyboru wody to czyste funkcje w `core/water.py`. Pokoje, które
+dzielą jedną wodę, tworzą `WaterGroup`: jej wybór (`WaterChoice`: krzywa główna, własna krzywa,
+stała temperatura), jej mieszacz (`Mixer`) i jej zapas. Każdy krok wykonuje po kolei:
+
+- `water_callers` — które pokoje wzywają (pokój, o którym VT nic nie podaje, nigdy nie wzywa);
+- `follow` — trzymanie każdej grupy (`WaterState`, `hold_s`: `HOLD_S` 15 min albo `HOLD_CYCLES`
+  (1) cykl VT jej najwolniejszego pokoju, gdy to dłużej) — grupa liczy się jako grzejąca, gdy
+  wzywa i przez trzymanie po tym;
+- `group_water` i `excess_now` — woda grupy (krzywej głównej, jej własnej krzywej od efektywnej
+  temperatury zewnętrznej domu albo jej stała wartość) plus jej zapas przed mieszaczem;
+- `choose` (`WaterDecision`, `GroupNeed`) — najwyższa woda spośród grup, które grzeją, jest
+  prośbą; gdy nie grzeje żadna, woda czeka na krzywej głównej albo na najwyższej własnej wodzie
+  plus zapas, gdy żadna grupa nie bierze krzywej głównej (`ControlState.water_basis`: `calling`,
+  `held`, `nobody`); prośba jest dolną granicą (`limit_flow`), a korekta ani nie rośnie, ani nie
+  obcina, gdy roszczą tylko grupy z własną wodą (powód `mixing_only`);
+- `direct_cap` — najniższa z najwyższych wód grup bez mieszacza ogranicza wodę kotła dla całego
+  domu, obniżana od razu, bez rampy, jak każda granica instalacji, i znów do maksimum obiegu
+  mieszanego, którego zawór się nie zamyka (`ControlInputs.mixing_capped`);
+- `started` — nowy start grzania po przerwie wysyła własną wodę wzywającej grupy bez rampy.
+
+„Zatrzymane”, usterka kotła, odcięcie zewnętrzne, wyłączone sterowanie i oddanie wstawiają nowe
+`WaterState()`: każde trzymanie się kończy. Decyzja niesie każdy obieg mieszany
+(`ControlDecision.mixing`) do napędów. `core/water_source.py` mówi użytkownikowi, czyją wodę daje
+kocioł (`WaterBasis`, `MAIN_GROUP`, `DEVICE_WATER`, `HouseWaters` dla historii); niczego nie
+rozstrzyga.
 
 Także w sterowaniu:
 
@@ -492,7 +503,8 @@ rodzaju `mixing_valve` (`CircuitControl.MIXING_VALVE`) ma własną wodę (`Mixin
 stałą temperaturę albo własną krzywą (`curve_of` z jej nachyleniem i przesunięciem) od jednej
 efektywnej temperatury zewnętrznej domu (`ControlState.outdoor`), nigdy powyżej swojego maksimum;
 bez temperatury zewnętrznej — swoją krzywą w punkcie obliczeniowym. Czyste prawa są w
-`core/mixing.py`: zapas na mieszanie (`boiler_need`: woda + `MIXING_MARGIN_K`, 5 K);
+`core/mixing.py`: zapas (`boiler_need`: woda + zapas obiegu, `MixingCircuit.excess`, pierwsza
+wartość `EXCESS_FIRST_K` według rodzaju obiegu, granice `EXCESS_BOUNDS_K` od 0 do 20 K);
 bezpieczeństwo (`follow_safety`, `Safety`: za gorąco, gdy powyżej maksimum + `OVERHEAT_K` przez
 `OVERHEAT_S`, `stuck`, gdy wciąż tak gorąco `STUCK_S` po zamknięciu, `lost` od razu bez użytecznego
 odczytu; oba kończą się przy maksimum lub niżej); trzymanie wody kotła, gdy zaworu nie da się
@@ -536,9 +548,44 @@ pojawia się, gdy zakres jest błędny od `MIXING_RANGE_S`, 60 s, przy włączon
 razem z błędem albo przy wyłączeniu sterowania). `core/supply.py` czyta wodę obiegu mieszanego tylko
 z jego własnego czujnika: zasilanie kotła nic o niej nie mówi. Diagnostyka trzyma w `control`
 `mixing` — każdy taki obieg tak, jak czyta go sterowanie: `circuit`, `drive`, `sensor`, `entity`,
-`complete`, `limiter_missing`, `maximum`, `target_mode`, `fixed`, `slope`, `shift`, `margin_k` —,
+`complete`, `limiter_missing`, `maximum`, `target_mode`, `fixed`, `slope`, `shift`, `excess_k` —,
 `mixing` stanu tak, jak pokazuje go Stan sterowania, i `mixing` magazynu ([Stan
 trwały](#6-stan-trwały)).
+
+**Obieg mieszany przez kocioł (`core/second_circuit.py`, `second_drive.py`; W32).** Obieg
+rodzaju `through_boiler` (`CircuitControl.THROUGH_BOILER`, najwyżej jeden) ma własną wodę
+zapisywaną obok wody pierwszego obiegu: przez ESPHome liczbę nastawy drugiego obiegu i jego
+przełącznik włączenia (czujniki `ch2_present` i `ch2_active` odczytują zwrotnie), na EMS-ESP bez
+jednostki sterującej zadaną temperaturę zasilania modułu mieszającego, odczytywaną tak, jak ją
+zgłasza moduł, i jego pompę (`pumpstatus`), włączaną dopiero, gdy moduł pokaże wodę wtyczki
+(`SecondDevice`). Czyste reguły (`core/second_circuit.py`) rozstrzygają, co jest zapisywane i
+kiedy sam ten obieg jest oddawany (`SecondFault`; `CONFIRM_TIMEOUT_S`, `GIVE_BACK_WRITES`);
+`SecondStep.cap` trzyma wodę kotła na najwyższej wodzie obiegu, póki moduł może jeszcze trzymać
+cieplejszą wartość. `second_drive.py` czyta encje i zapisuje. Zapis, który się nie udał, jest
+zgłaszany i ponawiany, usterka tego obiegu nigdy nie zatrzymuje pierwszego, a prośba do kotła
+uwzględnia zapas, który kocioł dolicza sam (ESPHome) albo wtyczka (EMS-ESP). Inne połączenia
+odrzucają blokady (`second_circuit_*`); `one_direct_circuit_only` mówi teraz tylko, że nie ustawiono
+żadnego obiegu grzewczego.
+
+**Próba (`core/probe.py`, strażnik nastawy w `core/guards.py`; W32, Q2).** Gdy odczyt zwrotny jest
+własnym raportem kotła (EMS-ESP; wybrana encja), odczyt powyżej prośby zaczyna próbę (`Probe`,
+`ProbePhase`: `raised`, `returning`; `ProbeVerdict`): prośba plus 2 °C raz, nigdy powyżej
+najwyższej dozwolonej wody, oceniana od 2 do 5 minut po nastawie zgłaszanej przez kocioł
+(`follow_raised`); potem znów własna prośba wtyczki (`follow_return`). Wcześniejsza wartość, która
+się pokazuje, to własna najniższa woda kotła (`ControlState.boiler_lowest_water`; przyjęta
+wartość może się przesunąć najwyżej o 2 °C na godzinę, `may_move_to`, `move_to`; najwyżej trzy
+próby na dobę), prośba, która się pokazuje, to inny sterownik. Próba, której nie da się zapisać,
+kończy się w następnym kroku bez wyniku. Odczyt 0 jest oceniany dopiero po 2 minutach, z nastawą
+wysłaną jeszcze raz w drugim kroku, a czwarte osobne 0 w ciągu godziny liczy się jako druga zmiana
+strażnika (R6.4). Przez ESPHome i na OTGW próby się nie robi: ich odczyt powtarza własną wartość
+wtyczki.
+
+Atrybuty Stanu sterowania z W32, żaden nie jest zapisywany w historii: `water_basis`,
+`water_groups`, `water_rooms`, `water_unknown_rooms` (`core/water_source.py`,
+`sensor.water_source_attributes`), `setpoint_probe` (`raised` albo `returning`) z
+`setpoint_probe_value`, `boiler_lowest_water` i `second_circuit` (faza, cel, odczyt zwrotny,
+usterka). Czujnik binarny `alarm_second_circuit_lost` włącza się, gdy obieg mieszany przez kocioł
+jest oddany.
 
 **Odcięcie zewnętrzne (`core/outdoor_cutoff.py`, `follow_cutoff`).** Centralne ogrzewanie
 wstrzymane powyżej pewnej temperatury na zewnątrz. Czysta funkcja, wykonywana w każdym kroku
@@ -582,7 +629,9 @@ różni się od domyślnych albo wpis jest tylko do monitorowania.
 
 **Pilnowanie stref (`core/zone_watch.py`, `follow_zones`).** Okres rozpoznania po starcie
 (najwyżej 10 minut), okres przejściowy każdej strefy i przypadek, gdy wszystkie strefy są
-nieznane.
+nieznane. Od W32 zapisuje też, od kiedy każdy pokój, o którym VT nic nie podaje, taki jest, gdy
+znany jest inny pokój (Q1): zgłoszenie `rooms_silent` nazywa je po 10 minutach, tylko
+informacyjnie.
 
 **Zabezpieczenia (`core/guards.py`, `plan_write`, `classify`).** Co naprawdę może zostać
 zapisane, o cokolwiek prosi sterownik: nic do trwałej pamięci kotła, ogranicznik częstości
@@ -644,7 +693,7 @@ temperatury albo niczego nie wyższego niż maksimum, zawór, który nie przyjmu
 docierają do wtyczki z pominięciem formularza (`mixing_incomplete`,
 `mixing_entity_in_two_roles`, `mixing_floor_limiter_not_confirmed`), a `mixing_on_relay` na
 ścieżce przekaźnika. `control_config.mixing_margin_short` znajduje obieg mieszany, którego
-maksimum plus zapas jest wyższe niż granica wody kotła; jednostka sterowania podnosi ostrzeżenie
+maksimum plus jego zapas jest wyższe niż granica wody kotła; jednostka sterowania podnosi ostrzeżenie
 `mixing_margin_short_<entry>_<circuit>` przy swoim starcie i usuwa je przy zatrzymaniu. `repairs.py` zawiera przepływy napraw (na przykład potwierdzenie oddania kotła
 zrobionego ręcznie) oraz zgłoszenie `room_cannot_call` (I22.17,
 `core/zone_call.rooms_cannot_call`; I24.3: jedno na pokój): pokój, dla którego kocioł centralny VT
@@ -817,8 +866,12 @@ tylko do odczytu, dla każdego zalogowanego użytkownika, każde odpowiada z dzi
   (`room`, `outside`, `parent`, `unknown`); dla pokoju, z ostatniego spojrzenia wtyczki, czy woła o
   ciepło, jego obiegi z tym, czy jest w nich strefą krytyczną, jego niedobór w kelwinach (brak, gdy
   jego temperaturze się nie ufa) i jego okno (`open`, `closed` albo `warming_back`, póki zasada okna
-  go jeszcze trzyma); dla takiego, którego kocioł centralny VT nie liczy, czy użytkownik celowo
-  zostawił go poza kotłem (I14.8); dla nadrzędnego — termostaty, którymi steruje;
+  go jeszcze trzyma); w domu, w którym ktoś ma własną wodę, także `room_waters` (jedna pozycja na
+  grupę, do której pokój należy: `group`, `choice`, `own_setpoint`) i `water_source` (`water_basis`,
+  `water_groups`, `water_rooms` i `water_unknown_rooms` ze Stanu sterowania, `None`, gdy sterowanie
+  nie mówi), żadne z nich dla pokoju celowo zostawionego poza kotłem (W32,
+  `websocket_api.room_water_view`); dla takiego, którego kocioł centralny VT nie liczy, czy
+  użytkownik celowo zostawił go poza kotłem (I14.8); dla nadrzędnego — termostaty, którymi steruje;
 
 oraz dwa zapisy, tylko dla administratora:
 
@@ -907,12 +960,13 @@ flowchart TD
 - **Decyzja:** włączenie lub wyłączenie grzania jest ustalane w każdym kroku — decyzja VT
   (pomocnik) albo prośba obiegu sterowanego przez inną automatykę; temperatura wody co odstęp decyzji
   (domyślnie 5 minut) i od razu po końcu blokady albo usterki lub gdy zmienia się potrzeba
-  obiegu albo roszczenie. Po kolei: śledzenie roszczeń (I28.3); krzywa od efektywnej temperatury
-  zewnętrznej domu; najwyższe roszczenie — krzywa, potrzeba proszącego obiegu, woda obiegu
-  mieszanego + 5 K — jako woda, nigdy poniżej potrzeby; najniższa temperatura wody; granice
-  obiegów zasilanych prosto z kotła i kotła oraz obiegu mieszanego, którego zawór się nie zamyka;
-  potem rampa. Przy kilku obiegach temperatura pokojowa krzywej bierze pod uwagę strefy obiegu
-  zasilanego prosto z kotła.
+  obiegu albo roszczenie. Po kolei: śledzenie trzymania (`core.water.follow`); krzywa od
+  efektywnej temperatury zewnętrznej domu; najwyższa woda spośród grup, które grzeją — krzywa
+  główna, własna krzywa grupy, stała temperatura, potrzeba proszącego obiegu, woda obiegu
+  mieszanego + jego zapas — jako woda, nigdy poniżej potrzeby; najniższa temperatura wody; granice
+  obiegów zasilanych prosto z kotła i bez mieszacza, kotła oraz obiegu mieszanego, którego zawór
+  się nie zamyka; potem rampa, którą nowy start po przerwie pomija dla własnej wody wzywającej
+  grupy. Krzywa główna czyta pokoje spoza obiegów z własną wodą.
 - **Zawory mieszające** (I28.4) idą za poleceniem dla kotła w tym samym kroku
   (`ControlUnit._async_follow_mixing`, po zapisach do kotła): odczyt każdej wody zmieszanej i
   śledzenie jej bezpieczeństwa; dopóki sterowanie trzyma kocioł, każdy napęd zapisuje to, co
@@ -1117,6 +1171,14 @@ wpisu, który trzyma drobne dane monitora i podsumowania dni.
   encja sterownika albo zaworu obiegu jest śledzona także w ustawieniach, jak każda inna, którą
   one wskazują (`_circuit_entities` w `config.py`). Zgłoszenie wskazuje encję usuniętą z Home
   Assistanta tak samo jak pozostałe. Zapis bez nazwy encji jest porzucany z wpisem w dzienniku.
+- **Dane W32.** `second_circuit` — tylko gdy trzymany jest obieg mieszany przez kocioł: jego
+  encje, polecenie pompy, wartość, z którą jest oddawany, i to, co jest winien (`second_drive.py`);
+  przy następnym starcie trzymanie, którego jego ustawienia już nie nazywają, jest oddawane przez
+  te encje, a to, którego encji już nie ma, jest porzucane. W stanie strażnika nastawy: `probes` i
+  `probes_ended` (czasy dobowych prób cieplejszej wartości i tych, które się skończyły, dla
+  limitu trzech na 24 godziny) oraz `probe_held` (wartość próby, która może jeszcze być w
+  kotle, żeby przeładowanie nie niosło nieaktualnej prośby; `core/reload_carry.py`,
+  `PROBE_HELD`).
 - **Zapisywane od razu:** każda zmiana, której awaria nie może zgubić — znacznik sterowania,
   zatrzask, zaległe oddanie kotła — jest zapisywana natychmiast i atomowo. Wynik każdego zapisu
   jest odnotowywany; nieudany zapis tworzy zgłoszenie w Naprawach (pełny dysk albo pamięć tylko
@@ -1289,7 +1351,12 @@ termostat. **Stan bieżący** sterowania albo sygnału ma, jak dotąd, własną 
 | `control_state_unreadable`, `hand_back_owed`, `hand_back_owed_after_removal`, `hand_back_taken_by_other`, `hand_back_…`, `control_latched…` | stan bieżący | zaległe oddanie sterowania albo zatrzask |
 | `control_stopped_heating`, `control_state_not_saved`, `monitor_failed`, `read_back_waiting`, `outdoor_lost_…`, `write_ignored_no_heat`, `setpoint_not_shown`, `no_sign_boiler_heats`, `relay_…`, `vt_command_not_helper` | stan bieżący | co sterowanie robi albo widzi w tej sesji; następne uruchomienie powie znowu |
 | `curve_too_low`, `room_short_at_limit` | stan bieżący | korekta sterowania trzymana teraz na granicy; znika z wyłączeniem sterowania |
-| `mixing_margin_short_…` (jedno na obieg mieszany) | stan bieżący | sprawdzenie ustawień przy starcie jednostki sterowania (I28): maksimum obiegu mieszanego plus zapas wyższe niż granica wody kotła; usuwane przy zatrzymaniu |
+| `mixing_margin_short_…` (jedno na obieg mieszany) | stan bieżący | sprawdzenie ustawień przy starcie jednostki sterowania (I28): maksimum obiegu mieszanego plus jego zapas wyższe niż granica wody kotła; usuwane przy zatrzymaniu |
+| `circuit_water_needed` | trwałe, do naprawy | obiegi, które nie powiedziały, jaką wodę dostają (W32): dwa lub więcej zasilanych prosto z kotła albo jeden sterowany przez inną automatykę; znika, gdy każdy ma odpowiedź albo zostanie usunięty |
+| `rooms_silent` | stan bieżący | pokoje, o których VT nic nie podaje, gdy znany jest inny pokój, 10 minut (W32, Q1, `core/zone_watch.py`); informacyjnie |
+| `boiler_lowest_water`, `lowest_water_suggestion_main_curve` | stan bieżący; porada | własna najniższa woda kotła znaleziona próbą (W32, Q2); sugestia najniższej wody oceniona z godzin krzywej głównej |
+| `control_latched_probe` | stan bieżący | sterowanie zakończone, bo kocioł nie poszedł za próbą i trzyma własną krzywą przy „wyłącz” (W32) |
+| `second_circuit_lost`, `second_circuit_lost_module`, `second_circuit_lost_module_zero`, `hand_back_owed_second` | stan bieżący | obieg mieszany przez kocioł oddany sam i jego oddanie wciąż zaległe (W32, `core/second_circuit.py`) |
 | `vt_feature_manager_unsupported`, `vt_reload_once` | stan bieżący | VT tak, jak działa teraz |
 | `entity_removed_…` | stan bieżący | dane wejściowe, których teraz nie ma; już trwałe, znika, gdy wrócą albo nie są już wskazane |
 | `device_template_invalid_…`, `device_templates_missing` | stan bieżący | pliki urządzeń tak, jak odczytane w tym uruchomieniu |
