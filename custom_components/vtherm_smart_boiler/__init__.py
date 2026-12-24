@@ -408,7 +408,7 @@ async def _async_setup_failed(
     notice would come and go with every one."""
     from . import feature_manager
     from .control import report_owed_hand_back
-    from .second_drive import stored_hold
+    from .second_drive import stored_debts, stored_hold
 
     logger = logging.getLogger(__name__)
     try:
@@ -436,7 +436,8 @@ async def _async_setup_failed(
             report_owed_hand_back(hass, entry.entry_id, persistent=True)
         elif not _units(coordinator) and stored_hold(coordinator.stored_control):
             # The same, of the circuit the boiler mixes itself alone (W32).
-            report_owed_hand_back(hass, entry.entry_id, persistent=True, second=True)
+            debts = stored_debts(coordinator.stored_control)
+            report_owed_hand_back(hass, entry.entry_id, persistent=True, second=debts)
         _report_not_heated(hass, entry, coordinator.stored_control)
         if not retried:
             _tell_held_valves(coordinator)
@@ -1782,7 +1783,7 @@ async def _async_report_owed_stored(
     mixing valves it holds (W42). The state as read; ``None`` where it could not be."""
     from .control import report_owed_hand_back
     from .coordinator import async_read_control_state
-    from .second_drive import stored_hold
+    from .second_drive import stored_debts, stored_hold
 
     state: Mapping[str, Any] | None = None
     try:
@@ -1794,8 +1795,9 @@ async def _async_report_owed_stored(
         owed, state = read.owed, read.state
     if owed:
         report_owed_hand_back(hass, entry.entry_id, persistent=True)
-    elif stored_hold(state):  # W32: the circuit the boiler mixes itself alone
-        report_owed_hand_back(hass, entry.entry_id, persistent=True, second=True)
+    elif state is not None and stored_hold(state):  # W32: the circuit the boiler mixes itself alone
+        debts = stored_debts(state)
+        report_owed_hand_back(hass, entry.entry_id, persistent=True, second=debts)
     if state is not None:
         # W42: the holds stay stored; the next setup that reads the settings decides.
         _tell_stored_valves(hass, state)
@@ -1862,7 +1864,7 @@ def _hand_back_unit(
     (I23.5, R3.5)."""
     from .control import ControlUnit, report_owed_hand_back
     from .control_config import options_taken_with
-    from .second_drive import stored_hold
+    from .second_drive import stored_debts, stored_hold
 
     # W32: the circuit the boiler mixes itself too, where that hold alone was left.
     if not owes_hand_back(stored) and not stored_hold(stored):
@@ -1875,9 +1877,8 @@ def _hand_back_unit(
             "A hand-back is owed, but the options that took the boiler are gone: return the "
             "boiler to its own control by hand"
         )
-        report_owed_hand_back(
-            hass, coordinator.config_entry.entry_id, second=not owes_hand_back(stored)
-        )
+        debts = None if owes_hand_back(stored) else stored_debts(stored)
+        report_owed_hand_back(hass, coordinator.config_entry.entry_id, second=debts)
         return None
     unit = ControlUnit(hass, coordinator, options, raw=taken_with, hand_back_only=True)
     unit.restore(stored, carry)

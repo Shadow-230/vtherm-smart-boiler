@@ -4,7 +4,8 @@ from __future__ import annotations
 
 import logging
 import math
-from collections.abc import Collection, Mapping, Sequence
+from collections.abc import Callable, Collection, Mapping, Sequence
+from functools import partial
 from typing import Any, Protocol
 
 # Home Assistant validates with probatio, voluptuous's successor, and types its flows with it
@@ -16,7 +17,13 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers import issue_registry as ir
 
 from .advice import ROOM_CANNOT_CALL
-from .const import CONTROL_STORE_MARKER, CONTROL_STORE_VERSION, DOMAIN, UNREADABLE_ISSUE
+from .const import (
+    CONTROL_STORE_MARKER,
+    CONTROL_STORE_VERSION,
+    DOMAIN,
+    UNREADABLE_ISSUE,
+    owes_hand_back,
+)
 from .core.advice import Advice
 from .core.zone_call import CannotCallRoom, VtThresholds
 
@@ -26,10 +33,14 @@ _LOGGER = logging.getLogger(__name__)
 class ReturnedByHandFlow(RepairsFlow):
     """A hand-back is owed that cannot get through — its target replaced or gone for good. The
     user confirms that the boiler runs on its own control again; the plugin then forgets what
-    it owed, stops retrying, and lets the options change the target."""
+    it owed, stops retrying, and lets the options change the target. ``second`` (W32): the notice
+    this dialog was opened from spoke of the circuit the boiler mixes itself, set through these
+    setpoints' entities; ``None``: of the boiler. Only that is settled: whatever else is owed by
+    the time the user confirms is told next."""
 
-    def __init__(self, entry_id: str) -> None:
+    def __init__(self, entry_id: str, second: Collection[str] | None = None) -> None:
         self._entry_id = entry_id
+        self._second = second
 
     async def async_step_init(self, user_input: dict[str, str] | None = None) -> RepairsFlowResult:
         return await self.async_step_confirm()
@@ -42,7 +53,11 @@ class ReturnedByHandFlow(RepairsFlow):
                 # PB-56: the stores written now would be overwritten by the unload's or the
                 # setup's own save, and the debt would come back: the user is asked to retry.
                 return self.async_abort(reason="entry_busy")
-            await async_release(self.hass, self._entry_id)
+            tell_left = await async_release(self.hass, self._entry_id, self._second)
+            if tell_left is not None:
+                # Home Assistant removes the notice right after this step, whatever it says by
+                # then: what is still owed is told at the next turn of the event loop.
+                self.hass.loop.call_soon(tell_left)
             return self.async_create_entry(data={})
         return self.async_show_form(step_id="confirm", data_schema=vol.Schema({}))
 
@@ -675,47 +690,65 @@ def entry_busy(hass: HomeAssistant, entry_id: str) -> bool:
     return lock is not None and lock.locked()
 
 
-async def async_release(hass: HomeAssistant, entry_id: str) -> None:
-    """Forget an owed hand-back: in the running unit, or in the stores the last run left."""
+async def async_release(
+    hass: HomeAssistant, entry_id: str, second: Collection[str] | None = None
+) -> Callable[[], None] | None:
+    """Forget an owed hand-back: in the running unit, or in the stores the last run left — the
+    boiler's, or, with ``second``, that of the circuit it mixes itself through these setpoints'
+    entities (W32); never the one beside it. What tells of anything still owed then, for the
+    caller to run once the notice confirmed is gone."""
     entry = hass.config_entries.async_get_entry(entry_id)
     if entry is None:
-        return
-    # The user stated that the boiler runs on its own: the notice of a lost memory is settled.
-    ir.async_delete_issue(hass, DOMAIN, f"{UNREADABLE_ISSUE}_{entry_id}")
+        return None
+    if second is None:
+        # The user stated that the boiler runs on its own: the notice of a lost memory is settled.
+        ir.async_delete_issue(hass, DOMAIN, f"{UNREADABLE_ISSUE}_{entry_id}")
     if entry.state is not ConfigEntryState.LOADED:
-        await _async_release_stored(hass, entry_id)  # disabled, or its options unreadable
-        return
+        # Disabled, or its options unreadable.
+        return await _async_release_stored(hass, entry_id, second)
     coordinator = entry.runtime_data
     unit = coordinator.control or coordinator.hand_back_unit
     if unit is not None:
-        await unit.async_release_owed_hand_back()  # after an attempt on its way (P-51)
-        return
+        await unit.async_release_owed_hand_back(second)  # after an attempt on its way (P-51)
+        tell_again: Callable[[], None] = unit.tell_owed_again
+        return tell_again
     # No unit: the options that took the boiler are gone; the store keeps what was owed.
     _LOGGER.warning("The owed hand-back is settled by hand, as the user confirmed")
-    coordinator.stored_control = {
-        **_without_second_hold(coordinator.stored_control),
-        "controlling": False,
-        "hand_back_pending": False,
-    }
+    state = _settled(coordinator.stored_control, second)
+    coordinator.stored_control = state
     await coordinator.async_save_control_now()
+    return partial(_report_stored, hass, entry_id, state)
 
 
-def _without_second_hold(state: Mapping[str, Any]) -> dict[str, Any]:
-    """A stored control state that holds nothing of the circuit the boiler mixes itself any more
-    (W32); its fault, if one is stored, stays."""
-    second = state.get("second_circuit")
-    if not isinstance(second, Mapping):
-        return dict(state)
-    kept = {key: value for key, value in second.items() if key not in ("held", "left")}
-    return {**state, "second_circuit": kept}
+def _settled(state: Mapping[str, Any], second: Collection[str] | None) -> dict[str, Any]:
+    """A stored control state once the user confirmed: nothing of the boiler's owed, or — with
+    ``second`` — nothing of the circuit it mixes itself through these entities, nor what names
+    none (W32). The rest of what is owed stays, and so does that circuit's fault."""
+    from .second_drive import without_holds
+
+    if second is None:
+        return {**state, "controlling": False, "hand_back_pending": False}
+    return {**state, **without_holds(state, second)}
 
 
-async def _async_release_stored(hass: HomeAssistant, entry_id: str) -> None:
-    """The control store and the entry store's copy say nothing is owed any more. A control
-    store that cannot be read is written afresh from what could be read, as the user stated
-    that the boiler was returned. Where the boiler's own hand-back was owed, what is held of the
-    circuit it mixes itself stays stored: the user spoke of the boiler, and the next start hands
-    that circuit back (W32)."""
+def _report_stored(hass: HomeAssistant, entry_id: str, state: Mapping[str, Any]) -> None:
+    """The notice of what a stored control state still owes, the boiler's first; none without."""
+    from .control import report_owed_hand_back
+    from .second_drive import stored_debts, stored_hold
+
+    if owes_hand_back(state):
+        report_owed_hand_back(hass, entry_id, persistent=True)
+    elif stored_hold(state):
+        report_owed_hand_back(hass, entry_id, persistent=True, second=stored_debts(state))
+
+
+async def _async_release_stored(
+    hass: HomeAssistant, entry_id: str, second: Collection[str] | None
+) -> Callable[[], None]:
+    """The control store and the entry store's copy say nothing is owed any more of what the user
+    spoke of (``_settled``). A control store that cannot be read is written afresh from what could
+    be read, as the user stated that the boiler was returned. What else is owed stays stored: the
+    next start hands it back (W32)."""
     from homeassistant.helpers.importlib import async_import_module
 
     await async_import_module(hass, f"{__package__}.coordinator")
@@ -727,13 +760,14 @@ async def _async_release_stored(hass: HomeAssistant, entry_id: str) -> None:
     control = control_store(hass, entry_id)
     read = await async_read_control_state(hass, entry_id, options, main=main, control=control)
     _LOGGER.warning("The owed hand-back is settled by hand, as the user confirmed")
-    stored = read.state if read.owed else _without_second_hold(read.state)
-    state = {**stored, "controlling": False, "hand_back_pending": False}
-    await control.async_save(state)
-    if isinstance(read.main, dict):
-        await main.async_save(
-            {**read.main, "control": state, CONTROL_STORE_MARKER: CONTROL_STORE_VERSION}
-        )
+    state = _settled(read.state, second)
+    if second is None or state != read.state:
+        await control.async_save(state)
+        if isinstance(read.main, dict):
+            await main.async_save(
+                {**read.main, "control": state, CONTROL_STORE_MARKER: CONTROL_STORE_VERSION}
+            )
+    return partial(_report_stored, hass, entry_id, state)
 
 
 # I22.17 (the owner, 2026-12-08): the rooms VT's central boiler can never call for on their own,
@@ -831,7 +865,10 @@ async def async_create_fix_flow(
 ) -> RepairsFlow:
     entry_id = (data or {}).get("entry_id")
     if issue_id.startswith("hand_back_owed_") and isinstance(entry_id, str):
-        return ReturnedByHandFlow(entry_id)
+        # W32: as the notice stands at this moment, which is what the dialog shows.
+        second = (data or {}).get("second")
+        named = tuple(second.split(",")) if isinstance(second, str) else None
+        return ReturnedByHandFlow(entry_id, named)
     if issue_id.startswith("vt_reload_once_"):
         return ReloadVtFlow()
     if issue_id.startswith("vt_thermostats_not_counted_") and isinstance(entry_id, str):

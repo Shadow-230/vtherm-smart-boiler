@@ -1931,8 +1931,7 @@
               "second_circuit_two": "More than one circuit is mixed through the boiler",
               "second_circuit_entities": "An entity of the circuit the boiler mixes is missing or does not fit",
               "second_circuit_floor_not_answered": "Not said whether the circuit the boiler mixes feeds a floor",
-              "second_circuit_without_max_flow": "A floor on the circuit the boiler mixes without its highest water",
-              "second_circuit_not_present": "The boiler does not say that it has a second circuit"
+              "second_circuit_without_max_flow": "A floor on the circuit the boiler mixes without its highest water"
             }
           },
           "blockers_text": {
@@ -2751,8 +2750,7 @@
               "second_circuit_two": "More than one circuit is mixed through the boiler",
               "second_circuit_entities": "An entity of the circuit the boiler mixes is missing or does not fit",
               "second_circuit_floor_not_answered": "Not said whether the circuit the boiler mixes feeds a floor",
-              "second_circuit_without_max_flow": "A floor on the circuit the boiler mixes without its highest water",
-              "second_circuit_not_present": "The boiler does not say that it has a second circuit"
+              "second_circuit_without_max_flow": "A floor on the circuit the boiler mixes without its highest water"
             }
           },
           "blockers_text": {
@@ -3377,7 +3375,8 @@
               "not_active": "It was switched on, and the boiler does not run it",
               "not_present": "The boiler says that it has no second circuit",
               "no_value": "Its entity takes no water temperature up to the circuit's highest",
-              "internal_error": "An error in the plugin; the log has its details"
+              "internal_error": "An error in the plugin; the log has its details",
+              "out_of_reach": "Its entities are not available, or the boiler has not said that it has a second circuit"
             }
           }
         }
@@ -3461,9 +3460,6 @@
     },
     "blocked_second_circuit_without_max_flow": {
       "message": "A floor on the circuit the boiler mixes ({circuits}) needs its highest water temperature: enter it in the circuit's settings. Other reasons: {count}; see Control state."
-    },
-    "blocked_second_circuit_not_present": {
-      "message": "The boiler does not say that it has a second circuit ({circuits}), so its water cannot be set: check the boiler and the entity picked for it, or choose another circuit type. Other reasons: {count}; see Control state."
     },
     "blocked_circuits_water_not_answered": {
       "message": "More than one circuit is fed straight from the boiler: say in the settings which water each one needs (still open: {circuits}). Other reasons: {count}; see Control state."
@@ -4252,13 +4248,25 @@
       "title": "The circuit mixed by the boiler is given back",
       "description": "The plugin no longer sets the water of the circuit {circuit}. Reason: {reason}. The boiler and its interface run that circuit on their own now; the other circuits go on as before.\n\nCheck that circuit's entities and the boiler. To try again, switch control off and on, or change and save the settings."
     },
+    "second_circuit_out_of_reach": {
+      "title": "The circuit mixed by the boiler cannot be set now",
+      "description": "The plugin cannot set the water of the circuit {circuit}. Reason: {reason}. The other circuits go on as before.\n\nCheck that circuit's entities, the boiler, and in the settings whether the boiler really mixes this circuit. Once its entities are available and the boiler says that it has the circuit, the plugin sets it by itself, and this notice goes."
+    },
     "second_circuit_lost_module": {
       "title": "The circuit mixed by the boiler is not heated",
-      "description": "The plugin no longer sets the water of the circuit {circuit}. Reason: {reason}. Nothing takes that circuit over: its mixing module is left at the lowest water temperature with its pump on, so its floor or radiators are not heated. Until the module reports that temperature, the boiler's water stays at or below this circuit's highest. The other circuits go on.\n\nCheck the mixing module and its entities. To try again, switch control off and on, or change and save the settings."
+      "description": "The plugin no longer sets the water of the circuit {circuit}. Reason: {reason}. Nothing takes that circuit over: its mixing module is left at the lowest water temperature with its pump on, as the module reports, so its floor or radiators are not heated. The other circuits go on.\n\nCheck the mixing module and its entities. To try again, switch control off and on, or change and save the settings."
+    },
+    "second_circuit_lost_module_unconfirmed": {
+      "title": "The circuit mixed by the boiler is not heated",
+      "description": "The plugin no longer sets the water of the circuit {circuit}. Reason: {reason}. Nothing takes that circuit over. The plugin could not confirm that its mixing module is left at the lowest water temperature with its pump on: the module does not report both. Until it reports that temperature, the boiler's water stays at or below this circuit's highest. The other circuits go on.\n\nIf this notice stays, set the module yourself: the lowest water temperature, and its pump on. Check the module and its entities. To try again, switch control off and on, or change and save the settings."
     },
     "second_circuit_lost_module_zero": {
       "title": "The circuit mixed by the boiler is not heated",
-      "description": "The plugin no longer sets the water of the circuit {circuit}. Reason: {reason}. Nothing takes that circuit over: its mixing module is left at the lowest water temperature with its pump on, so its floor or radiators are not heated. Until the module reports that temperature, the boiler's water stays at or below this circuit's highest. The other circuits go on.\n\nThe module reported 0 instead of its water. If yours shows no water while its pump is off, answer “No” in the circuit's settings to whether the pump's command carries the setpoint; saving it tries the circuit again. Otherwise check the mixing module and its entities, then switch control off and on."
+      "description": "The plugin no longer sets the water of the circuit {circuit}. Reason: {reason}. Nothing takes that circuit over: its mixing module is left at the lowest water temperature with its pump on, as the module reports, so its floor or radiators are not heated. The other circuits go on.\n\nThe module reported 0 instead of its water. If yours shows no water while its pump is off, answer “No” in the circuit's settings to whether the pump's command carries the setpoint; saving it tries the circuit again. Otherwise check the mixing module and its entities, then switch control off and on."
+    },
+    "second_circuit_lost_module_zero_unconfirmed": {
+      "title": "The circuit mixed by the boiler is not heated",
+      "description": "The plugin no longer sets the water of the circuit {circuit}. Reason: {reason}. Nothing takes that circuit over. The plugin could not confirm that its mixing module is left at the lowest water temperature with its pump on: the module does not report both. Until it reports that temperature, the boiler's water stays at or below this circuit's highest. The other circuits go on.\n\nThe module reported 0 instead of its water. If yours shows no water while its pump is off, answer “No” in the circuit's settings to whether the pump's command carries the setpoint; saving it tries the circuit again. If this notice stays, set the module yourself: the lowest water temperature, and its pump on."
     },
     "mixing_controller_range": {
       "title": "The mixing valve's controller cannot go low enough",

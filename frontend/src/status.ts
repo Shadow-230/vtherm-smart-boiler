@@ -519,9 +519,9 @@ const OTHER_ALARMS = ["connection", "long_burn", "outdoor_sensor_problem"] as co
 export const SAYS_STATUS: ReadonlySet<string> = new Set(["outdoor_sensor_problem", "alarm_second_circuit_lost"]);
 
 /** W32: what "circuit's water too hot" found is no code but the names of its circuits: told as
- * such; `null` for any other alarm. */
-export function circuitsFound(localize: Localize | null, key: string, finding: string): string | null {
-  if (key !== "alarm_circuit_too_hot") return null;
+ * such; `null` for any other alarm, and for a finding that is no text. */
+export function circuitsFound(localize: Localize | null, key: string, finding: unknown): string | null {
+  if (key !== "alarm_circuit_too_hot" || typeof finding !== "string") return null;
   const label = entityText(localize, "binary_sensor", key, "state_attributes.circuits.name", "");
   return label ? `${label}: ${finding}` : finding;
 }

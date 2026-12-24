@@ -178,6 +178,28 @@ async def test_a_lost_read_back_while_the_lowest_water_is_held_gives_nothing_bac
     assert set(number.attempts[sent:]) <= {request}
 
 
+async def test_a_read_back_that_comes_and_goes_every_step_gets_no_probe_and_no_hand_back(
+    rig: Rig,
+) -> None:
+    """The warmer value never shows two steps running — unknown between each — so no probe is
+    made for it: nothing above the request is written, control is not given back, and nothing
+    is told of a lowest water."""
+    number = boiler(rig, report=REPORT)
+    await start_held(rig, number, "other_entity")
+    request = number.attempts[0]
+    for step in range(120):
+        if step % 2:
+            number.show()
+        else:
+            rig.hass.states.async_set(REPORT, "unavailable", {"unit_of_measurement": "°C"})
+        await rig.advance(10, 10)
+    assert set(number.attempts) == {request}
+    assert not stepped_aside(rig)
+    assert rig.state("binary_sensor", "control").state == "on"
+    assert "setpoint_probe" not in attributes(rig)
+    assert "boiler_lowest_water" not in attributes(rig)
+
+
 async def test_a_read_back_lost_during_a_probe_gives_no_verdict_and_no_hand_back(rig: Rig) -> None:
     """Q2 point 4: nothing read by the end of the probe's 5 minutes: no verdict — a lost
     read-back never gives control back by itself."""
