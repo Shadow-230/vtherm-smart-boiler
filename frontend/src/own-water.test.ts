@@ -114,7 +114,11 @@ describe("what a circuit was answered to take as its water (W32)", () => {
     expect(waterChoice(WITH_FLOOR, "floor")).toBe("own_curve");
     // A kind with no choice of water: whatever stands in the settings is stale.
     expect(waterChoice({ ...MIXING, water_choice: "own_curve" }, "water")).toBeNull();
-    expect(waterChoice(base("t", "T", "through_boiler", { water_choice: "fixed" }), "water")).toBeNull();
+    // The circuit the boiler mixes itself is asked for its water; its floor rooms' own is a
+    // straight circuit's alone.
+    const mixedByBoiler = base("t", "T", "through_boiler", { water_choice: "fixed", floor_choice: "fixed" });
+    expect(waterChoice(mixedByBoiler, "water")).toBe("fixed");
+    expect(waterChoice(mixedByBoiler, "floor")).toBeNull();
   });
 
   it("asks the floor only of a straight circuit, never of a fixed valve or another automation", () => {
