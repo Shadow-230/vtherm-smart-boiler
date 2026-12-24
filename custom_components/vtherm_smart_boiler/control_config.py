@@ -1227,8 +1227,8 @@ CIRCUIT_WATER_INCOMPLETE = "circuit_water_incomplete"
 # Gateway until its firmware is repaired and the plugin follows, or any other way. On EMS-ESP,
 # whether a control unit of the boiler runs it is not said, or one does. One of its entities is
 # missing, of the wrong kind or of use elsewhere; whether it feeds a floor is not said, or a floor
-# on it is without its highest water; more than one such circuit; and, read at run time, the
-# boiler does not say that it has one.
+# on it is without its highest water; more than one such circuit. That the boiler says it has none
+# is no blocker: that circuit alone is not set (``core.second_circuit``).
 SECOND_GATEWAY_FAULTY = "second_circuit_gateway_faulty"
 SECOND_NOT_SETTABLE = "second_circuit_not_settable"
 SECOND_CONTROL_UNIT_NOT_ANSWERED = "second_circuit_control_unit_not_answered"
@@ -1237,7 +1237,6 @@ SECOND_TWO = "second_circuit_two"
 SECOND_ENTITIES_MISSING = "second_circuit_entities"
 SECOND_FLOOR_NOT_ANSWERED = "second_circuit_floor_not_answered"
 SECOND_WITHOUT_MAX_FLOW = "second_circuit_without_max_flow"
-SECOND_NOT_PRESENT = "second_circuit_not_present"
 # Everything ``config_blockers`` may report (translation keys).
 CONFIG_BLOCKERS = (
     # I6 (decision 6): monitoring only — chosen on purpose.

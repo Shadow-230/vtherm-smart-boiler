@@ -3018,6 +3018,31 @@ def circuit_second_error(
 _CIRCUIT_READS = ("flow_entity", RETURN_ENTITY, REQUEST_ENTITY, NEEDED_ENTITY)
 
 
+def circuit_reads_second_error(
+    options: Mapping[str, Any],
+    circuit: Mapping[str, Any],
+    others: Sequence[Any],
+    shown: Collection[str],
+) -> dict[str, str]:
+    """W32 (R6.3), the other order: a circuit read through an entity another circuit, one the
+    boiler mixes, is set or read back through (``circuit_second_error``) — only where the plugin
+    sets that one with it, and only in a field the form shows. Control would refuse to run with it
+    (``second_circuit_entities``). The return sensor's check is ``circuit_return_error``."""
+    taken: set[str] = set()
+    for other in others:
+        if not isinstance(other, Mapping):
+            continue
+        device = second_asked(options, other)
+        if device is None or not second_set_here(other, device):
+            continue
+        keys = [key for key in SECOND_FIELDS[device] if key in SECOND_ENTITIES]
+        taken |= {str(other[key]) for key in keys if other.get(key)}
+    for field in _CIRCUIT_READS:
+        if field != RETURN_ENTITY and field in shown and circuit.get(field) in taken:
+            return {field: "second_entity_twice"}
+    return {}
+
+
 # I8 (decisions F2, F4): what a circuit lists — among several, the rooms it feeds, an area as a
 # shortcut filled in at the save — and of its rooms those with underfloor heating and with
 # convectors; the only circuit takes every room (I12.11).
@@ -5553,6 +5578,10 @@ class _Steps:
                 hass, self.options, circuit, [c for i, c in enumerate(circuits) if i != index]
             ):
                 errors = second_error
+            elif reads_error := circuit_reads_second_error(  # W32: ... another circuit does so
+                self.options, circuit, [c for i, c in enumerate(circuits) if i != index], shown
+            ):
+                errors = reads_error
             elif return_error := circuit_return_error(
                 hass, self.options, circuit, [c for i, c in enumerate(circuits) if i != index]
             ):

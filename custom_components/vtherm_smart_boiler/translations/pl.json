@@ -1931,8 +1931,7 @@
               "second_circuit_two": "Więcej niż jeden obieg jest mieszany przez kocioł",
               "second_circuit_entities": "Brakuje encji obiegu mieszanego przez kocioł albo któraś nie pasuje",
               "second_circuit_floor_not_answered": "Brak odpowiedzi czy obieg mieszany przez kocioł zasila podłogę",
-              "second_circuit_without_max_flow": "Podłoga na obiegu mieszanym przez kocioł bez najwyższej temperatury wody",
-              "second_circuit_not_present": "Kocioł nie zgłasza drugiego obiegu"
+              "second_circuit_without_max_flow": "Podłoga na obiegu mieszanym przez kocioł bez najwyższej temperatury wody"
             }
           },
           "blockers_text": {
@@ -2751,8 +2750,7 @@
               "second_circuit_two": "Więcej niż jeden obieg jest mieszany przez kocioł",
               "second_circuit_entities": "Brakuje encji obiegu mieszanego przez kocioł albo któraś nie pasuje",
               "second_circuit_floor_not_answered": "Brak odpowiedzi czy obieg mieszany przez kocioł zasila podłogę",
-              "second_circuit_without_max_flow": "Podłoga na obiegu mieszanym przez kocioł bez najwyższej temperatury wody",
-              "second_circuit_not_present": "Kocioł nie zgłasza drugiego obiegu"
+              "second_circuit_without_max_flow": "Podłoga na obiegu mieszanym przez kocioł bez najwyższej temperatury wody"
             }
           },
           "blockers_text": {
@@ -3377,7 +3375,8 @@
               "not_active": "Został włączony, a kocioł go nie prowadzi",
               "not_present": "Kocioł zgłasza, że nie ma drugiego obiegu",
               "no_value": "Jego encja nie przyjmuje żadnej temperatury wody do najwyższej temperatury obiegu",
-              "internal_error": "Błąd we wtyczce; szczegóły są w dzienniku Home Assistanta"
+              "internal_error": "Błąd we wtyczce; szczegóły są w dzienniku Home Assistanta",
+              "out_of_reach": "Jego encje są niedostępne albo kocioł nie potwierdził, że ma drugi obieg"
             }
           }
         }
@@ -3461,9 +3460,6 @@
     },
     "blocked_second_circuit_without_max_flow": {
       "message": "Podłoga na obiegu mieszanym przez kocioł ({circuits}) potrzebuje najwyższej temperatury wody: wpisz ją w ustawieniach obiegu. Inne powody: {count}; zobacz Stan sterowania."
-    },
-    "blocked_second_circuit_not_present": {
-      "message": "Kocioł nie zgłasza drugiego obiegu ({circuits}), więc nie można ustawiać jego wody: sprawdź kocioł i wybraną do tego encję albo wybierz inny typ obiegu. Inne powody: {count}; zobacz Stan sterowania."
     },
     "blocked_circuits_water_not_answered": {
       "message": "Więcej niż jeden obieg jest zasilany wprost z kotła: podaj w ustawieniach, jakiej wody potrzebuje każdy z nich (brak odpowiedzi: {circuits}). Inne powody: {count}; zobacz Stan sterowania."
@@ -4252,13 +4248,25 @@
       "title": "Obieg mieszany przez kocioł został oddany",
       "description": "Wtyczka nie ustawia już wody obiegu {circuit}. Powód: {reason}. Teraz prowadzi go sam kocioł ze swoim interfejsem; pozostałe obiegi działają jak dotąd.\n\nSprawdź encje tego obiegu i kocioł. Aby spróbować ponownie, wyłącz i włącz sterowanie albo zmień i zapisz ustawienia."
     },
+    "second_circuit_out_of_reach": {
+      "title": "Teraz nie można ustawiać obiegu mieszanego przez kocioł",
+      "description": "Wtyczka nie może ustawiać wody obiegu {circuit}. Powód: {reason}. Pozostałe obiegi działają jak dotąd.\n\nSprawdź encje tego obiegu, kocioł oraz to, czy w ustawieniach ten obieg słusznie jest obiegiem mieszanym przez kocioł. Gdy jego encje będą dostępne, a kocioł potwierdzi, że ma ten obieg, wtyczka sama zacznie go ustawiać i to zgłoszenie zniknie."
+    },
     "second_circuit_lost_module": {
       "title": "Obieg mieszany przez kocioł nie jest grzany",
-      "description": "Wtyczka nie ustawia już wody obiegu {circuit}. Powód: {reason}. Nic nie przejmuje tego obiegu: jego moduł mieszacza zostaje przy najniższej temperaturze wody z włączoną pompą, więc jego podłoga albo grzejniki nie są grzane. Dopóki moduł nie potwierdzi tej temperatury, woda kotła nie przekracza najwyższej temperatury tego obiegu. Pozostałe obiegi działają dalej.\n\nSprawdź moduł mieszacza i jego encje. Aby spróbować ponownie, wyłącz i włącz sterowanie albo zmień i zapisz ustawienia."
+      "description": "Wtyczka nie ustawia już wody obiegu {circuit}. Powód: {reason}. Nic nie przejmuje tego obiegu: jego moduł mieszacza zgłasza najniższą temperaturę wody i włączoną pompę, i tak zostaje, więc jego podłoga albo grzejniki nie są grzane. Pozostałe obiegi działają dalej.\n\nSprawdź moduł mieszacza i jego encje. Aby spróbować ponownie, wyłącz i włącz sterowanie albo zmień i zapisz ustawienia."
+    },
+    "second_circuit_lost_module_unconfirmed": {
+      "title": "Obieg mieszany przez kocioł nie jest grzany",
+      "description": "Wtyczka nie ustawia już wody obiegu {circuit}. Powód: {reason}. Nic nie przejmuje tego obiegu. Wtyczka nie mogła potwierdzić, że jego moduł mieszacza został przy najniższej temperaturze wody z włączoną pompą: moduł nie zgłasza obu tych rzeczy. Dopóki nie zgłosi tej temperatury, woda kotła nie przekracza najwyższej temperatury tego obiegu. Pozostałe obiegi działają dalej.\n\nJeśli to zgłoszenie nie znika, ustaw moduł samodzielnie: najniższą temperaturę wody i włączoną pompę. Sprawdź moduł i jego encje. Aby spróbować ponownie, wyłącz i włącz sterowanie albo zmień i zapisz ustawienia."
     },
     "second_circuit_lost_module_zero": {
       "title": "Obieg mieszany przez kocioł nie jest grzany",
-      "description": "Wtyczka nie ustawia już wody obiegu {circuit}. Powód: {reason}. Nic nie przejmuje tego obiegu: jego moduł mieszacza zostaje przy najniższej temperaturze wody z włączoną pompą, więc jego podłoga albo grzejniki nie są grzane. Dopóki moduł nie potwierdzi tej temperatury, woda kotła nie przekracza najwyższej temperatury tego obiegu. Pozostałe obiegi działają dalej.\n\nModuł zgłaszał 0 zamiast swojej wody. Jeśli przy wyłączonej pompie nie pokazuje on wody, w ustawieniach obiegu na pytanie, czy polecenie pompy niesie zadaną temperaturę, odpowiedz „Nie”; po zapisaniu wtyczka spróbuje ponownie. W innym razie sprawdź moduł mieszacza i jego encje, a potem wyłącz i włącz sterowanie."
+      "description": "Wtyczka nie ustawia już wody obiegu {circuit}. Powód: {reason}. Nic nie przejmuje tego obiegu: jego moduł mieszacza zgłasza najniższą temperaturę wody i włączoną pompę, i tak zostaje, więc jego podłoga albo grzejniki nie są grzane. Pozostałe obiegi działają dalej.\n\nModuł zgłaszał 0 zamiast swojej wody. Jeśli przy wyłączonej pompie nie pokazuje on wody, w ustawieniach obiegu na pytanie, czy polecenie pompy niesie zadaną temperaturę, odpowiedz „Nie”; po zapisaniu wtyczka spróbuje ponownie. W innym razie sprawdź moduł mieszacza i jego encje, a potem wyłącz i włącz sterowanie."
+    },
+    "second_circuit_lost_module_zero_unconfirmed": {
+      "title": "Obieg mieszany przez kocioł nie jest grzany",
+      "description": "Wtyczka nie ustawia już wody obiegu {circuit}. Powód: {reason}. Nic nie przejmuje tego obiegu. Wtyczka nie mogła potwierdzić, że jego moduł mieszacza został przy najniższej temperaturze wody z włączoną pompą: moduł nie zgłasza obu tych rzeczy. Dopóki nie zgłosi tej temperatury, woda kotła nie przekracza najwyższej temperatury tego obiegu. Pozostałe obiegi działają dalej.\n\nModuł zgłaszał 0 zamiast swojej wody. Jeśli przy wyłączonej pompie nie pokazuje on wody, w ustawieniach obiegu na pytanie, czy polecenie pompy niesie zadaną temperaturę, odpowiedz „Nie”; po zapisaniu wtyczka spróbuje ponownie. Jeśli to zgłoszenie nie znika, ustaw moduł samodzielnie: najniższą temperaturę wody i włączoną pompę."
     },
     "mixing_controller_range": {
       "title": "Sterownik zaworu mieszającego nie zejdzie dość nisko",
