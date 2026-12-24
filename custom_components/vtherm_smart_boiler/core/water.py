@@ -10,7 +10,10 @@ that needs the warmest water sets the boiler's; with none, the water waits (R3.1
 ``direct_cap``): that cap, the boiler's own limits and the ramp are the caller's to apply.
 
 A room of which VT gives nothing never calls (Q1). The hold is its group's, not the room's: a room
-that falls silent is treated as one that has stopped calling.
+that falls silent is treated as one that has stopped calling, and the hold it began runs on.
+
+Each step the caller runs ``follow``, then ``choose``, then ``started`` where a setpoint was
+decided. Where heating is stopped it puts in a new ``WaterState()``: every hold ends.
 
 Nothing in the plugin uses it yet (the plan's step 3). Pure logic; water in °C, times in seconds.
 """
@@ -19,7 +22,7 @@ from __future__ import annotations
 
 import math
 from collections.abc import Collection, Iterable, Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from enum import StrEnum
 
 from .curve import HeatingCurve
@@ -64,8 +67,8 @@ def _number(value: object) -> float | None:
 
 @dataclass(frozen=True, slots=True)
 class WaterGroup:
-    """Those who share one water. ``zones``: its rooms; ``every_room``: every room is its;
-    ``rest``: the rooms listed in no group are its too. ``excess``: how much warmer the boiler's
+    """Those who share one water. ``zones``: its rooms; ``rest``: the rooms no other group lists
+    are its too — a house's only circuit is ``rest``. ``excess``: how much warmer the boiler's
     water must be before its mixer, K. ``highest``: its own highest water, before the excess — a
     mixed circuit's maximum, a fixed valve's setting, an unmixed floor's highest water."""
 
@@ -77,7 +80,6 @@ class WaterGroup:
     mixer: Mixer = Mixer.NONE
     excess: float = EXCESS_DEFAULT_K
     highest: float | None = None
-    every_room: bool = False
     rest: bool = False
 
     def __post_init__(self) -> None:
@@ -91,10 +93,6 @@ class WaterGroup:
         if self.highest is not None and _number(self.highest) is None:
             raise ValueError("a group's highest water must be a number")
 
-    def lists(self, zone_id: str) -> bool:
-        """The room is entered as this group's."""
-        return self.every_room or zone_id in self.zones
-
 
 def _rooms(
     group: WaterGroup, groups: Sequence[WaterGroup], zones: Sequence[ZoneState]
@@ -103,8 +101,8 @@ def _rooms(
     return [
         z
         for z in zones
-        if group.lists(z.zone_id)
-        or (group.rest and not any(other.lists(z.zone_id) for other in groups))
+        if z.zone_id in group.zones
+        or (group.rest and not any(z.zone_id in other.zones for other in groups))
     ]
 
 
@@ -138,21 +136,30 @@ def hold_s(cycles: Iterable[float | None]) -> float:
 
 @dataclass(frozen=True, slots=True)
 class WaterState:
-    """What is remembered from step to step: when each group last called and by which rooms
-    (none where only its circuit's own request asked), and whether the house pauses — no group
-    calls or is held. It starts paused: after a restart the holds are gone (R7)."""
+    """What is remembered from step to step: when each group last called, by which rooms (none
+    where only its circuit's own request asked) and how long its hold is, worked out at that call:
+    a room that falls silent later, or VT reloaded, does not shorten a running hold.
+    ``start_pending``: the house has paused — no group called or was held — and no setpoint was
+    decided since (``started``). It is so at first: after a restart the holds are gone (R7)."""
 
     called_at: Mapping[str, float] = field(default_factory=dict)
     called_by: Mapping[str, tuple[str, ...]] = field(default_factory=dict)
-    paused: bool = True
+    hold_for: Mapping[str, float] = field(default_factory=dict)
+    start_pending: bool = True
 
 
-def _holds(called_at: float | None, rooms: Sequence[ZoneState], now: float) -> bool:
-    """The group called within its hold. A call later than now — the clock set back — counts
-    from now."""
+def started(state: WaterState) -> WaterState:
+    """The state once a setpoint was decided: the start after a pause (R5.3) is made."""
+    return replace(state, start_pending=False)
+
+
+def _holds(state: WaterState, group_id: str, now: float) -> bool:
+    """The group called within its hold; at exactly the hold's length it is over. A call later
+    than now — the clock set back — counts from now."""
+    called_at = state.called_at.get(group_id)
     if called_at is None:
         return False
-    return now - min(called_at, now) < hold_s(z.cycle_s for z in rooms)
+    return now - min(called_at, now) < state.hold_for.get(group_id, HOLD_S)
 
 
 def follow(
@@ -167,13 +174,13 @@ def follow(
 ) -> WaterState:
     """The state after this step. ``callers``: ``water_callers``; ``asking``: the groups whose
     circuit's own request is on; ``closed``: those whose valve is closed for safety — their calls
-    are remembered, but they claim no water, so they end no pause. A group no longer in
-    ``groups`` is forgotten. A call later than now is moved to now, so that a clock set back
+    are remembered, but they claim no water, so the house pauses beside them. A group no longer
+    in ``groups`` is forgotten. A call later than now is moved to now, so that a clock set back
     neither ends a hold nor makes it longer than one hold from now."""
     ids = {group.group_id for group in groups}
     called_at = {key: min(at, now) for key, at in state.called_at.items() if key in ids}
     called_by = {key: by for key, by in state.called_by.items() if key in ids}
-    paused = True
+    hold_for = {key: hold for key, hold in state.hold_for.items() if key in ids}
     for group in groups:
         key = group.group_id
         rooms = _rooms(group, groups, zones)
@@ -181,9 +188,11 @@ def follow(
         if calling or key in asking:
             called_at[key] = now
             called_by[key] = calling
-        if key not in closed and _holds(called_at.get(key), rooms, now):
-            paused = False
-    return WaterState(called_at, called_by, paused)
+            hold_for[key] = hold_s(z.cycle_s for z in rooms)
+    after = WaterState(called_at, called_by, hold_for, state.start_pending)
+    if any(_holds(after, key, now) for key in ids if key not in closed):
+        return after
+    return replace(after, start_pending=True)
 
 
 # --- the water ---------------------------------------------------------------------------------
@@ -217,7 +226,8 @@ def group_water(group: WaterGroup, main_water: float, outdoor: float | None) -> 
 @dataclass(frozen=True, slots=True)
 class GroupNeed:
     """One group at this step: its water, the excess, and what it needs of the boiler's.
-    ``claims``: it calls or is held, and its valve is not closed for safety."""
+    ``claims``: its hold runs — a call begins it in ``follow`` — and its valve is not closed for
+    safety; ``calling`` alone claims nothing."""
 
     group_id: str
     water: float
@@ -229,8 +239,9 @@ class GroupNeed:
 
 @dataclass(frozen=True, slots=True)
 class WaterDecision:
-    """``value``: the boiler's water, before every limit. ``after_pause``: heating starts after a
-    pause, so the setpoint may start at ``value`` without the ramp (R5.3)."""
+    """``value``: the boiler's water, before every limit. ``after_pause``: a group calls and no
+    setpoint was decided since the last pause, so the setpoint may start at ``value`` without the
+    ramp (R5.3)."""
 
     value: float
     source: WaterSource
@@ -239,7 +250,6 @@ class WaterDecision:
 
 
 def choose(
-    before: WaterState,
     state: WaterState,
     groups: Sequence[WaterGroup],
     zones: Sequence[ZoneState],
@@ -253,51 +263,63 @@ def choose(
     asking: Collection[str] = (),
     closed: Collection[str] = (),
 ) -> WaterDecision:
-    """R3: the boiler's water now, and whose it is. ``before`` and ``state``: the state before
-    and after this step's ``follow``. ``needs``: the water a circuit's own entity asks the boiler
-    for, exact — it stands where it is higher than the group's water with its excess, and nothing
-    is added to it; a value that is no finite number counts for nothing. No limit is applied."""
-    rooms = {group.group_id: _rooms(group, groups, zones) for group in groups}
+    """R3: the boiler's water now, and whose it is. ``state``: after this step's ``follow``; a new
+    ``WaterState()`` instead lets no group claim, whoever calls. ``needs``: the water a circuit's
+    own entity asks the boiler for, exact — it stands where it is higher than the group's water
+    with its excess, and nothing is added to it; a value that is no finite number counts for
+    nothing. No limit is applied."""
+    rooms = [_rooms(group, groups, zones) for group in groups]
     found: list[GroupNeed] = []
-    for group in groups:
+    for group, own in zip(groups, rooms, strict=True):
         key = group.group_id
         water = group_water(group, main_water, outdoor)
         excess = excess_now(group, water)
         exact = _number(needs.get(key))
         boiler = water + excess if exact is None else max(water + excess, exact)
-        calling = key in asking or any(z.zone_id in callers for z in rooms[key])
-        held = _holds(state.called_at.get(key), rooms[key], now)
-        claims = (calling or held) and key not in closed
+        calling = key in asking or any(z.zone_id in callers for z in own)
+        claims = _holds(state, key, now) and key not in closed
         found.append(GroupNeed(key, water, excess, boiler, calling, claims))
 
     unknown = tuple(dict.fromkeys(z.zone_id for z in zones if not z.is_known(now, max_age)))
     claiming = [need for need in found if need.claims]
     if not claiming:
         source = WaterSource(WaterBasis.NOBODY, unknown_rooms=unknown)
-        waiting = _waiting_water(groups, found, main_water)
+        waiting = _waiting_water(groups, rooms, found, main_water)
         return WaterDecision(waiting, source, tuple(found), after_pause=False)
 
     value = max(need.boiler for need in claiming)
-    first = [need for need in claiming if value - need.boiler <= _EPSILON]
-    basis = WaterBasis.CALLING if any(need.calling for need in first) else WaterBasis.HELD
+    first = [
+        (need, own)
+        for need, own in zip(found, rooms, strict=True)
+        if need.claims and value - need.boiler <= _EPSILON
+    ]
+    basis = WaterBasis.CALLING if any(need.calling for need, _ in first) else WaterBasis.HELD
     named: dict[str, None] = {}  # a room two groups share is named once
-    for need in first:
-        key = need.group_id
-        holding = callers if basis is WaterBasis.CALLING else state.called_by.get(key, ())
-        named.update(dict.fromkeys(z.zone_id for z in rooms[key] if z.zone_id in holding))
-    source = WaterSource(basis, tuple(need.group_id for need in first), tuple(named), unknown)
-    after_pause = before.paused and any(need.calling for need in claiming)
+    for need, own in first:
+        last = state.called_by.get(need.group_id, ())
+        holding = callers if basis is WaterBasis.CALLING else last
+        named.update(dict.fromkeys(z.zone_id for z in own if z.zone_id in holding))
+    source = WaterSource(basis, tuple(need.group_id for need, _ in first), tuple(named), unknown)
+    after_pause = state.start_pending and any(need.calling for need in claiming)
     return WaterDecision(value, source, tuple(found), after_pause)
 
 
 def _waiting_water(
-    groups: Sequence[WaterGroup], needs: Sequence[GroupNeed], main_water: float
+    groups: Sequence[WaterGroup],
+    rooms: Sequence[Sequence[ZoneState]],
+    needs: Sequence[GroupNeed],
+    main_water: float,
 ) -> float:
-    """R3.4: the water while nobody calls or is held — the main curve's where a group takes it, or
-    where there is no group; else the highest of the groups' own waters, each with its excess."""
-    if any(group.choice is WaterChoice.MAIN for group in groups):
-        return main_water
-    return max((need.water + need.excess for need in needs), default=main_water)
+    """R3.4: the water while nobody calls or is held — the main curve's where a group takes it;
+    else the highest of the groups' own waters, each with its excess. A ``rest`` group without a
+    single room now takes nothing of the main curve. Without any own water, the main curve's."""
+    own_waters: list[float] = []
+    for group, own, need in zip(groups, rooms, needs, strict=True):
+        if group.choice is not WaterChoice.MAIN:
+            own_waters.append(need.water + need.excess)
+        elif own or not group.rest:
+            return main_water
+    return max(own_waters, default=main_water)
 
 
 def direct_cap(groups: Iterable[WaterGroup]) -> float | None:
