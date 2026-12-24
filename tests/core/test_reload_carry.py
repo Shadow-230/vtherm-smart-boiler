@@ -293,6 +293,8 @@ GOOD: dict[str, Any] = {
     "failed": False,
     "restore_pending": False,
     "fault_stop": False,
+    # W32 (Q2): no probe runs and the read-back holds none of its values
+    "probe_held": False,
     "last_write_failed": False,
     "last_write_age_s": 25.0,
     "window_s": 50.0,
@@ -334,6 +336,8 @@ REFUSALS: list[tuple[str, dict[str, Any], int, Refusal]] = [
     ("internal_error", {"failed": True}, 3, Refusal.FAILED),
     ("restore_pending", {"restore_pending": True}, 3, Refusal.RESTORE_PENDING),
     ("boiler_fault_stop", {"fault_stop": True}, 3, Refusal.FAULT_STOP),
+    # W32: the boiler may hold a probe's warmer value, not the request a carry would repeat
+    ("probe_may_be_held", {"probe_held": True}, 3, Refusal.PROBE_HELD),
     ("last_write_failed", {"last_write_failed": True}, 3, Refusal.LAST_WRITE_FAILED),
     ("age_negative", {"last_write_age_s": -1.0}, 3, Refusal.LAST_WRITE_AGE),
     ("age_nan", {"last_write_age_s": NAN}, 3, Refusal.LAST_WRITE_AGE),
