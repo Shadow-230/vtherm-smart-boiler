@@ -282,7 +282,6 @@ from .core.interface_restart import shown as restart_shown  # I22.19
 from .core.limits import (
     Grid,
     handed_back_in_frost,
-    is_on_grid,
     within_write_bounds,
     write_bounds,
 )
@@ -307,7 +306,7 @@ from .core.loop import (
 from .core.mixing import SafetyCause
 from .core.off_hold import DAY, OffHold, due, evidence, follow
 from .core.outdoor_cutoff import CutoffState
-from .core.probe import ProbePhase, day_of
+from .core.probe import day_of
 from .core.readings import BoilerSnapshot, ZoneState
 from .core.relay import (
     PROOF_WINDOW_S,
@@ -1797,6 +1796,9 @@ class ControlUnit:
                     rewritten_at=rewritten_at,
                     baseline=baseline,
                     fallbacks=() if fallback_at is None else (fallback_at,),
+                    # Until the read-back shows another value: owed or not, and whichever unit
+                    # owes it, never this session's value from before the plugin (W32).
+                    probed=None if probe_held is None else (now, probe_held),
                     probes=day_of(probes, now),
                     probes_ended=day_of(probes_ended, now),
                 ),
@@ -3328,9 +3330,9 @@ class ControlUnit:
             self._baseline = session.loop.setpoint.baseline
         guard = session.loop.setpoint
         if self._hand_back_pending and self._release_probe is not None and guard.probe_held is None:
-            # W32: the owed hand-back has not seen a probe's value leave the boiler yet: where
-            # this step takes the boiler again, that value is the plugin's own — never the one
-            # from before the plugin, nor another controller's.
+            # W32: the owed hand-back has not seen a probe's value leave the boiler yet, though a
+            # reading showed another: where this step takes the boiler again, that value is the
+            # plugin's own — never the one from before the plugin, nor another controller's.
             owed = replace(guard, probed=(now, self._release_probe))
             session.loop = replace(session.loop, setpoint=owed)
         was_latched = session.loop.control.latched
@@ -5539,7 +5541,6 @@ class ControlUnit:
         setpoint_around = {e for e in (setpoint_target, options.confirmed_entity) if e}
         heating_around = {e for e in (heating_target, options.ch_confirmed_entity) if e}
         last = self._last_command
-        grid = self._grid()
         return (
             GuardContext(
                 outage_at=self._outage_at(setpoint_around),
@@ -5548,8 +5549,7 @@ class ControlUnit:
                 returned=self._returned("setpoint", setpoint_target),
                 last_command=None if last is None else last.setpoint,
                 reported_at=self._changed_at(options.confirmed_entity),
-                highest=self._probe_highest(grid),
-                step_k=0.0 if grid is None else grid.step_k,
+                highest=self._probe_highest(),
             ),
             GuardContext(
                 outage_at=self._outage_at(heating_around),
@@ -5560,15 +5560,14 @@ class ControlUnit:
             ),
         )
 
-    def _probe_highest(self, grid: Grid | None) -> float | None:
+    def _probe_highest(self) -> float | None:
         """W32 (Q2): the highest water a probe may ask for, °C: the cap in force — the floor's
         included —, which the loop lowers further to the circuits' of this step, and what the
         setpoint entity accepts. ``None``: no probe now, and one running ends with the request
         sent again — where the connection allows none (``control_config.probe_allowed``); the
         read-back only shows what it was given, by its optimistic state or as a gateway's own
-        entity; the control store fails, so a crash could forget the probe; the probe's write
-        failed, as it is not tried again; or the entity's steps do not hold the value a probe
-        would send."""
+        entity; or the control store fails, so a crash could forget the probe. The loop puts its
+        value on the entity's grid."""
         options = self.options
         read_back = options.confirmed_entity
         if not options.loop.setpoint_guard.probe or not read_back or self._assumed(read_back):
@@ -5577,11 +5576,6 @@ class ControlUnit:
         if entry is not None and entry.platform in _NOT_THE_BOILERS_REPORT:
             return None
         if self._coordinator.control_store_failing:
-            return None
-        guard = self._session.loop.setpoint
-        if guard.probe is not None and guard.probe.phase is ProbePhase.RAISED and guard.retry:
-            return None
-        if grid is not None and not is_on_grid(grid.to_unit(0.0), grid.step, grid.base):
             return None
         control = options.loop.control
         highest = write_bounds(control.limits, control.circuit_max, control.boiler_max)[1]

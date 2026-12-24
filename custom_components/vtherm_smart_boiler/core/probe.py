@@ -5,7 +5,11 @@ No published way was found to tell the two apart, so this one is the plugin's ow
 than what the boiler shows is asked for once, for two minutes: a boiler at its own lowest water
 follows, another controller does not. Then the plugin asks for its own request again: a boiler
 that goes back to the earlier value and keeps it for two minutes has that value as its lowest
-water; one that shows the request has none.
+water; one that shows the request, two steps running, has none.
+
+Each of the two phases lasts five minutes at most from its first send, whatever fails meanwhile. A
+write of the warmer value that does not go through ends the probe at the next step, without a
+verdict: the plugin's own request is never kept waiting behind it.
 
 This module is the probe's own state machine and its sums, without a clock and without writes. The
 setpoint's guard (``core.guards``) decides when a probe is made, sends its value, and acts on what
@@ -20,13 +24,18 @@ from collections.abc import Collection
 from dataclasses import dataclass, replace
 from enum import StrEnum
 
+from .limits import on_grid
+
 DAY = 86400.0
 HOUR = 3600.0
 # More than the read-back's tolerance (0.5 °C), with room for a boiler that rounds its setpoint.
 PROBE_K = 2.0
+# What the entity's grid must leave of it: above twice that tolerance, or a reading of the earlier
+# value would pass for the one sent. A step of 1 °C, the coarsest allowed, always leaves more.
+PROBE_LEAST_K = 1.0
 PROBE_WAIT_S = 120.0  # looked at from here on: the time a write has to show
 PROBE_LONGEST_S = 300.0  # no real reading until then: no verdict; the return's end likewise
-PROBE_STEPS = 2  # steps running that must show the value sent
+PROBE_STEPS = 2  # steps running that must show the value sent, or the request on the return
 PROBE_RETURN_S = 120.0  # the earlier value held this long, our request not showing: accepted
 # An accepted lowest water may rise by this much in all within this time (the owner, 2026-12-24):
 # otherwise another controller could raise the water step by step up to the limit unseen.
@@ -61,7 +70,7 @@ class Probe:
     # Not counted among the day's: the move it looks into was first seen after the plugin had
     # asked for warmer water than it, so the boiler's lowest water may have moved unseen.
     counted: bool = True
-    steps: int = 0  # steps running that show the value sent
+    steps: int = 0  # steps running that show the value sent; on the return, the request
     taken: bool = False  # the value sent has shown
     returned_at: float | None = None  # when the request went out again
     held_since: float | None = None  # the earlier value shown again, since
@@ -76,28 +85,37 @@ class Probe:
             held_since=None if held is None else min(held, now),
         )
 
-    def again(self, now: float) -> Probe:
-        """Its value sent again after a write that did not go through: judged from now on."""
-        return replace(self, started_at=now, steps=0, taken=False)
-
     def returning(self, now: float) -> Probe:
         """The plugin's own request goes out again."""
-        return replace(self, phase=ProbePhase.RETURNING, returned_at=now, held_since=None)
+        phase = ProbePhase.RETURNING
+        return replace(self, phase=phase, steps=0, returned_at=now, held_since=None)
+
+    def late(self, now: float) -> bool:
+        """Its phase has lasted ``PROBE_LONGEST_S`` since the first send, whatever failed since."""
+        since = self.started_at if self.returned_at is None else self.returned_at
+        return now - since >= PROBE_LONGEST_S
 
 
 def _near(a: float, b: float, tolerance: float) -> bool:
     return abs(a - b) <= tolerance
 
 
-def probe_value(shown: float, step_k: float, highest: float | None) -> float | None:
-    """What a probe sends: ``PROBE_K`` above what the boiler shows, on the entity's step.
-    ``None``: no probe — it would pass the highest water allowed, or that is not known."""
+def probe_value(
+    shown: float, step_k: float, highest: float | None, base: float = 0.0
+) -> float | None:
+    """What a probe sends: ``PROBE_K`` above what the boiler shows, on the entity's grid —
+    ``base`` plus steps, as every setpoint written (``limits.on_grid``). ``None``: no probe — it
+    would pass the highest water allowed, or the entity's own maximum in it; that is not known;
+    or no grid value far enough above what is shown fits below it."""
     if highest is None or not math.isfinite(highest) or not math.isfinite(shown):
         return None
-    value = shown + PROBE_K
-    if math.isfinite(step_k) and step_k > 0:
-        value = math.floor(value / step_k + 0.5) * step_k
-    return value if value <= highest + _FLOAT_K else None
+    top = highest + _FLOAT_K
+    wanted = shown + PROBE_K
+    if wanted > top:
+        return None
+    gridded = math.isfinite(step_k) and step_k > 0 and math.isfinite(base)
+    value = on_grid(wanted, step_k if gridded else 0.0, base, None, top)
+    return value if value is not None and value - shown > PROBE_LEAST_K else None
 
 
 def follow_raised(
@@ -107,7 +125,7 @@ def follow_raised(
     looked at from two minutes on; the earlier value back after ours has shown fails at once — two
     controllers taking turns do not pass."""
     waited = now - probe.started_at
-    late = ProbeVerdict.NO_VERDICT if waited >= PROBE_LONGEST_S else None
+    late = ProbeVerdict.NO_VERDICT if probe.late(now) else None
     if read_back is None or abs(read_back) <= _ZERO_K:
         return probe, late
     if _near(read_back, probe.value, tolerance):
@@ -129,18 +147,19 @@ def follow_return(
     tolerance: float,
 ) -> tuple[Probe, ProbeVerdict | None]:
     """A step while the plugin's own request is asked for again (``requests``: the values sent
-    since then). A reading within the tolerance of both is taken for the request — the cautious
-    reading."""
-    since = probe.started_at if probe.returned_at is None else probe.returned_at
-    late = ProbeVerdict.NO_VERDICT if now - since >= PROBE_LONGEST_S else None
+    since then). The request must show two steps running; one reading of it only starts the
+    earlier value's two minutes afresh. A reading within the tolerance of both is taken for the
+    request — the cautious reading."""
+    late = ProbeVerdict.NO_VERDICT if probe.late(now) else None
     if read_back is None or abs(read_back) <= _ZERO_K:
         return probe, late
     if any(_near(read_back, request, tolerance) for request in requests):
-        return probe, ProbeVerdict.REQUEST_SHOWN
+        probe = replace(probe, steps=probe.steps + 1, held_since=None)
+        return probe, ProbeVerdict.REQUEST_SHOWN if probe.steps >= PROBE_STEPS else late
     if not _near(read_back, probe.shown, tolerance):
-        return replace(probe, held_since=None), late
+        return replace(probe, steps=0, held_since=None), late
     held = now if probe.held_since is None else probe.held_since
-    probe = replace(probe, held_since=held)
+    probe = replace(probe, steps=0, held_since=held)
     return probe, ProbeVerdict.ACCEPTED if now - held >= PROBE_RETURN_S else late
 
 
