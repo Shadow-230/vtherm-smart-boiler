@@ -57,7 +57,7 @@ from .const import (
     has_control_section,
 )
 from .core.circuit_requests import OtherAutomation
-from .core.controller import OUTAGE_LOST_S, ControlConfig
+from .core.controller import OUTAGE_LOST_S, ControlConfig, circuit_group
 from .core.curve import (
     SHIFT_BOUNDS,
     SLOPE_BOUNDS,
@@ -133,7 +133,7 @@ from .core.relay import (
 )
 from .core.reload_carry import CARRY_LAPSE_MAX_S
 from .core.signals import Signal
-from .core.water import EXCESS_DEFAULT_K
+from .core.water import EXCESS_DEFAULT_K, Mixer, WaterChoice, WaterGroup
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -1218,6 +1218,10 @@ MIXING_ON_RELAY = "mixing_on_relay"
 # EN 1264-4 §4.2.2.5.1: a floor behind a mixing valve the plugin runs without its own safety
 # limiter confirmed.
 MIXING_FLOOR_LIMITER = "mixing_floor_limiter_not_confirmed"
+# W32: two or more circuits fed straight from the boiler, one of which has not said what its water
+# is; a circuit with water of its own that lacks its curve or its temperature.
+CIRCUITS_WATER_NOT_ANSWERED = "circuits_water_not_answered"
+CIRCUIT_WATER_INCOMPLETE = "circuit_water_incomplete"
 # Everything ``config_blockers`` may report (translation keys).
 CONFIG_BLOCKERS = (
     # I6 (decision 6): monitoring only — chosen on purpose.
@@ -1249,6 +1253,8 @@ CONFIG_BLOCKERS = (
     "underfloor_without_max_flow",
     # I14.1: whether the straight circuit feeds underfloor loops without a mixer, not answered.
     "underfloor_not_answered",
+    CIRCUITS_WATER_NOT_ANSWERED,
+    CIRCUIT_WATER_INCOMPLETE,
     # I12: no helper for VT's central boiler picked, or one that is no input_boolean.
     "no_vt_boiler_helper",
     # The owner's decision of 2026-11-30: a low-temperature or standard boiler without a lowest
@@ -2132,7 +2138,17 @@ def _curve_circuit_of(circuits: Sequence[Circuit]) -> Circuit | None:
 
 
 def curve_emitters(installation: Installation) -> frozenset[EmitterType]:
-    """The emitters of the rooms on the circuit the curve serves; none without a circuit."""
+    """The emitters of the rooms the curve serves: of every circuit fed straight from the boiler
+    that takes it (W32), its floor rooms left out where they have water of their own; with none
+    such, those of ``curve_circuit``; none without a circuit."""
+    served = _straight_on_main_curve(installation)
+    if served:
+        floor = {circuit.circuit_id: _own_floor(circuit, installation) for circuit in served}
+        return frozenset(
+            zone.emitter
+            for zone in installation.zones
+            if zone.circuit_id in floor and zone.zone_id not in floor[zone.circuit_id]
+        )
     circuit = curve_circuit(installation)
     return installation.emitters_in(circuit.circuit_id) if circuit is not None else frozenset()
 
@@ -2234,11 +2250,157 @@ def mixing_circuit(circuit: Circuit, installation: Installation) -> MixingCircui
     )
 
 
+# --- W32: water of a circuit's own, and of the floor rooms on a straight one they share ---------
+
+# The answers that take a circuit, or its floor rooms, off the main curve.
+_OWN_WATER = frozenset({WaterChoice.CURVE, WaterChoice.FIXED})
+
+
+def floor_group(circuit_id: str) -> str:
+    """The group of the floor rooms that share a straight circuit and have their own water."""
+    return f"{circuit_id}:floor"
+
+
+def _own_floor(circuit: Circuit, installation: Installation) -> frozenset[str]:
+    """A straight circuit's floor rooms where the user gave them water of their own; none where
+    they take their circuit's."""
+    return installation.floor_rooms(circuit) if circuit.floor_choice in _OWN_WATER else frozenset()
+
+
+def _straight_on_main_curve(installation: Installation) -> list[Circuit]:
+    """The circuits fed straight from the boiler that take the main curve."""
+    return [
+        c
+        for c in installation.circuits
+        if c.control is CircuitControl.UNMIXED_SHARED and c.water_choice not in _OWN_WATER
+    ]
+
+
+def _answered(circuit: Circuit) -> bool:
+    """Whether the user said what a circuit's water is, so that it is a group of its own: a
+    straight one or one behind a fixed valve by water of its own — on the main curve its rooms are
+    the main group's; one of other automation by both its answers, the mixer and the water, the
+    main curve too: its own entity asks for that water. Answered by half, it works as before."""
+    if circuit.control is CircuitControl.SEPARATE:
+        return circuit.has_mixer is not None and circuit.water_choice is not None
+    return (
+        circuit.control in (CircuitControl.UNMIXED_SHARED, CircuitControl.PASSIVE_FIXED)
+        and circuit.water_choice in _OWN_WATER
+    )
+
+
+def _floor_without_water(circuit: Circuit, installation: Installation) -> bool:
+    """R2: a floor on a circuit of other automation, once the user said whether it has a mixer,
+    needs water of its own: it asks through an entity, and would get the radiators' water."""
+    if circuit.control is not CircuitControl.SEPARATE or circuit.has_mixer is None:
+        return False
+    marked = EmitterType.UNDERFLOOR in installation.emitters_in(circuit.circuit_id)
+    floor = marked or installation.unmixed_underfloor(circuit) is True
+    return floor and circuit.water_choice not in _OWN_WATER
+
+
+def _group(
+    group_id: str,
+    choice: WaterChoice | None,
+    slope: float | None,
+    shift: float | None,
+    temperature: float | None,
+    zones: frozenset[str],
+    highest: float | None,
+    mixer: Mixer = Mixer.NONE,
+    excess: float | None = None,
+    *,
+    rest: bool = False,
+) -> WaterGroup | None:
+    """A group by the settings; ``None`` where its choice lacks its slope or its temperature."""
+    if choice is None:
+        return None
+    curve = None
+    if choice is WaterChoice.CURVE:
+        if slope is None:
+            return None
+        curve = curve_of(slope, 0.0 if shift is None else shift)
+    if choice is WaterChoice.FIXED and temperature is None:
+        return None
+    return WaterGroup(
+        group_id,
+        zones,
+        choice,
+        temperature if choice is WaterChoice.FIXED else None,
+        curve,
+        mixer,
+        EXCESS_DEFAULT_K if excess is None else excess,
+        highest,
+        rest=rest,
+    )
+
+
+def own_water(installation: Installation) -> tuple[tuple[WaterGroup, ...], tuple[str, ...]]:
+    """W32: the groups of ``core.water`` the settings make beside the main curve's and the mixing
+    valves' — each circuit the user gave water of its own or, of other automation, answered for,
+    and the floor rooms on a straight circuit they share —, and the circuits that chose without
+    saying what (control is then refused). Without a choice there is none, whatever else is
+    stored. ``highest``: a fixed valve's setting, else the circuit's highest water; the excess is
+    that of its mixer."""
+    groups: list[WaterGroup] = []
+    incomplete: list[str] = []
+    for circuit in installation.circuits:
+        cid = circuit.circuit_id
+        floor = _own_floor(circuit, installation)
+        built: list[WaterGroup | None] = []
+        if _answered(circuit):
+            fixed_valve = circuit.control is CircuitControl.PASSIVE_FIXED
+            mixer = Mixer.NONE if circuit.unmixed else Mixer.MOTOR
+            built.append(
+                _group(
+                    circuit_group(cid),
+                    circuit.water_choice,
+                    circuit.water_slope,
+                    circuit.water_shift,
+                    circuit.water_temperature,
+                    frozenset(z.zone_id for z in installation.zones_in(cid)) - floor,
+                    circuit.fixed_temperature if fixed_valve else circuit.max_flow,
+                    Mixer.FIXED_VALVE if fixed_valve else mixer,
+                    excess_of(circuit),
+                    rest=installation.every_room,
+                )
+            )
+        if floor:
+            built.append(
+                _group(
+                    floor_group(cid),
+                    circuit.floor_choice,
+                    circuit.floor_slope,
+                    circuit.floor_shift,
+                    circuit.floor_temperature,
+                    floor,
+                    circuit.max_flow,
+                )
+            )
+        if None in built or _floor_without_water(circuit, installation):
+            incomplete.append(cid)
+        groups.extend(group for group in built if group is not None)
+    return tuple(groups), tuple(incomplete)
+
+
+def _main_curve_rooms(installation: Installation, groups: Sequence[WaterGroup]) -> frozenset[str]:
+    """The rooms listed on a circuit that takes the main curve: not behind a mixing valve the
+    plugin runs, nor of ``groups``. A room on two circuits is of both."""
+    own = {group.group_id: group.zones for group in groups}
+    return frozenset(
+        zone.zone_id
+        for circuit in installation.circuits
+        if circuit.control is not CircuitControl.MIXING_VALVE
+        and circuit_group(circuit.circuit_id) not in own
+        for zone in installation.zones_in(circuit.circuit_id)
+        if zone.zone_id not in own.get(floor_group(circuit.circuit_id), ())
+    )
+
+
 def _mixing_of(
     installation: Installation, sensors: Mapping[str, str], drives: Mapping[str, str]
-) -> tuple[tuple[MixingOptions, ...], tuple[MixingCircuit, ...], frozenset[str]]:
-    """I28.1: the mixing circuits' options and those complete as control reads them, and the
-    rooms listed on any other circuit — those call for the curve (``core.controller``)."""
+) -> tuple[tuple[MixingOptions, ...], tuple[MixingCircuit, ...]]:
+    """I28.1: the mixing circuits' options and those complete as control reads them."""
     options: list[MixingOptions] = []
     circuits: list[MixingCircuit] = []
     for circuit in installation.circuits:
@@ -2261,11 +2423,7 @@ def _mixing_of(
         )
         if built is not None and complete:
             circuits.append(built)
-    mixed = {
-        c.circuit_id for c in installation.circuits if c.control is CircuitControl.MIXING_VALVE
-    }
-    elsewhere = frozenset(z.zone_id for z in installation.zones if z.circuit_id not in mixed)
-    return tuple(options), tuple(circuits), elsewhere
+    return tuple(options), tuple(circuits)
 
 
 def parse_control(
@@ -2297,7 +2455,6 @@ def parse_control(
         return ControlOptions(connection=connection, control_mode=control_mode)
     path = WritePath(data["write_path"])
     curve_data = _mapping(data, "curve")
-    direct = [c for c in installation.circuits if c.control is CircuitControl.UNMIXED_SHARED]
     curve_value = {**CURVE_DEFAULTS, **curve_data}
     slope = _checked(curve_value, "slope", CURVE_BOUNDS)
     shift = _required(curve_value, "shift", CURVE_BOUNDS)
@@ -2335,34 +2492,51 @@ def parse_control(
     )
     # The user's answer of 2026-10-12: the circuits fed straight from the boiler cap its water —
     # each its highest water temperature, the default where empty, the default where there is
-    # none; one behind a mixer or a fixed valve is guarded by it. A fixed valve sets no lower
-    # bound: the boiler follows its curve, the valve standing open while the water is at or below
-    # its setting (the user's decision of 2026-10-14, replacing S-42's setting plus 5 K).
+    # none; one behind a mixer or a fixed valve is guarded by it. W32 (R4.4): so does one of other
+    # automation the user said has no mixer. A fixed valve sets no lower bound: the boiler follows
+    # its curve, the valve standing open while the water is at or below its setting (the user's
+    # decision of 2026-10-14, replacing S-42's setting plus 5 K) — unless the user gave it water of
+    # its own, which has the excess before the valve (W32).
     default_max = float(CONTROL_DEFAULTS["hard_max"])
     circuit_max = min(
-        (c.max_flow if c.max_flow is not None else default_max for c in direct),
+        (
+            c.max_flow if c.max_flow is not None else default_max
+            for c in installation.circuits
+            if c.unmixed
+        ),
         default=default_max,
     )
+    # W32: the groups with water of their own — none on the relay, which sets no water.
+    groups = () if on_off else own_water(installation)[0]
+    grouped = {group.group_id for group in groups}
     # I12.11: the only circuit takes every room VT hands over; with several, each its own.
     other = tuple(
         OtherAutomation(
             c.circuit_id,
             frozenset(z.zone_id for z in installation.zones_in(c.circuit_id)),
             c.circuit_id in requests,
-            c.needed,
+            # W32: one value, not two — the water of its own takes the place of the need entered.
+            None if circuit_group(c.circuit_id) in grouped else c.needed,
             every_room=installation.every_room,
+            grouped=circuit_group(c.circuit_id) in grouped,
         )
         for c in installation.circuits
         if c.control is CircuitControl.SEPARATE
     )
+    # The rooms the main curve is judged by: those of the straight circuits that take it, where
+    # there is a straight one and another circuit beside it.
+    straight = any(c.control is CircuitControl.UNMIXED_SHARED for c in installation.circuits)
     curve_zones = (
-        frozenset(z.zone_id for z in installation.zones_in(direct[0].circuit_id))
-        if direct and len(installation.circuits) > 1
+        frozenset(
+            zone.zone_id
+            for c in _straight_on_main_curve(installation)
+            for zone in installation.zones_in(c.circuit_id)
+            if zone.zone_id not in _own_floor(c, installation)
+        )
+        if straight and len(installation.circuits) > 1
         else None
     )
-    mixing_options, mixing, elsewhere = _mixing_of(
-        installation, mixing_sensors or {}, mixing_drives or {}
-    )
+    mixing_options, mixing = _mixing_of(installation, mixing_sensors or {}, mixing_drives or {})
     ramp = _checked(value, "ramp_k_per_min")
     comfort_offered = comfort_correction_offered()
     lowest_water = LowestWaterRule() if lowest_water is None else lowest_water
@@ -2405,7 +2579,8 @@ def parse_control(
         outdoor_time_constant_s=outdoor_time_constant(house_emitters(installation)),
         # I28: the mixing valves the plugin runs — none on the relay, which sets no water.
         mixing=() if on_off else mixing,
-        elsewhere_zones=elsewhere,
+        own_water=groups,
+        elsewhere_zones=_main_curve_rooms(installation, groups),
         outdoor_cutoff=cutoff,
     )
     loop = LoopConfig(
@@ -3046,7 +3221,7 @@ def config_blockers(
         *_read_back_blockers(control, signals, shared_signals, named),
         *_topology_blockers(control),
         *_curve_blockers(control),
-        *_circuit_blockers(installation),
+        *circuit_blockers(installation),
         *mixing_blockers(control, installation, signals),
         *_vt_blockers(control),
         *_off_blockers(control),
@@ -3305,25 +3480,33 @@ def _curve_blockers(control: ControlOptions) -> list[str]:
     return found
 
 
-def _circuit_blockers(installation: Installation) -> list[str]:
-    """I8 (decision F6): at most one circuit fed straight from the boiler — the curve's — with
-    any behind a fixed valve or run by other automation; not one the boiler mixes (CH2, later).
-    Underfloor on the straight one needs its highest water temperature, and the straight one
-    must say whether it feeds underfloor loops without their own mixer (I14.1)."""
+def circuit_blockers(installation: Installation) -> dict[str, tuple[str, ...]]:
+    """What the circuits still lack for control, each blocker with the circuits it concerns, by
+    their internal IDs. Not a circuit the boiler mixes (I8, decision F6; CH2, later). Two or more
+    fed straight from the boiler (W32): each says what its water is, or control stays refused, as
+    before the question. Every circuit that gets the boiler's water unmixed says whether it feeds
+    underfloor loops (I14.1; one of other automation by its rooms), and a floor needs its highest
+    water temperature. Water of a circuit's own needs its curve or its temperature, and a floor
+    of other automation needs water of its own."""
     circuits = installation.circuits
-    direct = [c for c in circuits if c.control is CircuitControl.UNMIXED_SHARED]
-    if (
-        not circuits
-        or len(direct) > 1
-        or any(c.control is CircuitControl.THROUGH_BOILER for c in circuits)
-    ):
-        return ["one_direct_circuit_only"]
-    underfloor = installation.unmixed_underfloor(direct[0]) if direct else False
-    if underfloor is None:
-        return ["underfloor_not_answered"]
-    if underfloor and direct[0].max_flow is None:
-        return ["underfloor_without_max_flow"]
-    return []
+    through_boiler = tuple(
+        c.circuit_id for c in circuits if c.control is CircuitControl.THROUGH_BOILER
+    )
+    if not circuits or through_boiler:
+        return {"one_direct_circuit_only": through_boiler}
+    straight = [c for c in circuits if c.control is CircuitControl.UNMIXED_SHARED]
+    unanswered = tuple(c.circuit_id for c in straight if c.water_choice is None)
+    if len(straight) > 1 and unanswered:
+        return {CIRCUITS_WATER_NOT_ANSWERED: unanswered}
+    floors = {c.circuit_id: installation.unmixed_underfloor(c) for c in circuits}
+    found = {
+        "underfloor_not_answered": tuple(cid for cid, floor in floors.items() if floor is None),
+        "underfloor_without_max_flow": tuple(
+            c.circuit_id for c in circuits if floors[c.circuit_id] and c.max_flow is None
+        ),
+        CIRCUIT_WATER_INCOMPLETE: own_water(installation)[1],
+    }
+    return {blocker: concerned for blocker, concerned in found.items() if concerned}
 
 
 def _off_blockers(control: ControlOptions) -> list[str]:
