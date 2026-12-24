@@ -3503,9 +3503,9 @@ def circuit_blockers(installation: Installation) -> dict[str, tuple[str, ...]]:
     their internal IDs. Not a circuit the boiler mixes (I8, decision F6; CH2, later). Two or more
     fed straight from the boiler (W32): each says what its water is, or control stays refused, as
     before the question. Every circuit that gets the boiler's water unmixed says whether it feeds
-    underfloor loops (I14.1; one of other automation by its rooms), and a floor needs its highest
-    water temperature. Water of a circuit's own needs its curve or its temperature, and a floor
-    of other automation needs water of its own."""
+    underfloor loops (I14.1; one of other automation once its mixer and its water are answered),
+    and a floor needs its highest water temperature. Water of a circuit's own needs its curve or
+    its temperature, and a floor of other automation needs water of its own."""
     circuits = installation.circuits
     through_boiler = tuple(
         c.circuit_id for c in circuits if c.control is CircuitControl.THROUGH_BOILER

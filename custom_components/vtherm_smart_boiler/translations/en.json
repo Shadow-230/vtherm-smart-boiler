@@ -283,7 +283,7 @@
         "data_description": {
           "name": "Shown in the menu: an area, a room's name or any name. Empty: the circuit's number.",
           "control": "Where its water is mixed, if at all. A floor loop with an RTL (return) valve has no mixing valve: choose straight from the boiler. Several circuits may be straight; control does not handle one the boiler mixes itself.",
-          "unmixed_underfloor": "Does it feed floor loops with no mixer of their own? Until you answer, control stays off: too hot water can damage a floor. “Yes” needs the floor's highest water temperature.",
+          "unmixed_underfloor": "Does it feed floor loops with no mixer of their own? Until you answer, control stays off: too hot water can damage a floor. “Yes” needs the floor's highest water temperature; under other automation water of its own too.",
           "has_mixer": "A mixer cools the boiler's water for this circuit; a pump alone does not. A wrong “Yes” can send too hot water into a floor. Until you answer, all works as before.",
           "water_choice": "The main curve, a curve of its own (set on the Smart Boiler page) or a fixed temperature. The warmest water any heating circuit needs wins. Too cool: rooms stay cold. With two straight circuits, control waits for an answer.",
           "water_temperature": "The water this circuit gets while it heats, whatever the weather. Too high: rooms too warm and more gas; too low: rooms stay cold. Behind a hydraulic separator it may arrive cooler.",
@@ -439,6 +439,7 @@
       "need_on_underfloor": "Underfloor heating with a water need: at every call the boiler goes to at least this temperature. Better leave it empty, say whether the circuit has a mixer, and give it water of its own. Submit again to keep it.",
       "water_temperature_missing": "A fixed temperature needs its value: enter the water these rooms get.",
       "water_choice_missing": "Choose this circuit's water: with the mixer answered, the “Water temperature needed” entered before no longer counts.",
+      "underfloor_answer_missing": "Say whether this circuit feeds underfloor loops: without a mixer the boiler's water reaches them as it is. If you do not know, leave the mixer's question empty: all works as before.",
       "floor_needs_own_water": "Underfloor heating on this circuit needs a curve of its own or a fixed temperature: the main curve is for the radiators and may be too hot for a floor.",
       "floor_own_water": "The floor gets water of its own. Check first that a safety limiter protects it, one that works without this control and without power. “Lowest water temperature” is {lowest_water} now: the floor gets no cooler water than that. Under a sensitive covering, such as wood, keep its curve close to the main one, so that its water does not swing. Submit again to keep it.",
       "max_flow_hot_floor": "Above {hot_floor}, floor loops without a mixer of their own, or behind a mixing valve the plugin runs, risk a cracked screed, warped flooring and harmed pipes: a typical floor's surface passes EN 1264's {floor_surface} for living areas above a supply of about {floor_supply}. Enter the floor's limit from its installer or manual, or submit again to keep this value — the floor is yours to judge.",
@@ -829,7 +830,7 @@
         "data_description": {
           "name": "Shown in the menu: an area, a room's name or any name. Empty: the circuit's number.",
           "control": "Where its water is mixed, if at all. A floor loop with an RTL (return) valve has no mixing valve: choose straight from the boiler. Several circuits may be straight; control does not handle one the boiler mixes itself.",
-          "unmixed_underfloor": "Does it feed floor loops with no mixer of their own? Until you answer, control stays off: too hot water can damage a floor. “Yes” needs the floor's highest water temperature.",
+          "unmixed_underfloor": "Does it feed floor loops with no mixer of their own? Until you answer, control stays off: too hot water can damage a floor. “Yes” needs the floor's highest water temperature; under other automation water of its own too.",
           "has_mixer": "A mixer cools the boiler's water for this circuit; a pump alone does not. A wrong “Yes” can send too hot water into a floor. Until you answer, all works as before.",
           "water_choice": "The main curve, a curve of its own (set on the Smart Boiler page) or a fixed temperature. The warmest water any heating circuit needs wins. Too cool: rooms stay cold. With two straight circuits, control waits for an answer.",
           "water_temperature": "The water this circuit gets while it heats, whatever the weather. Too high: rooms too warm and more gas; too low: rooms stay cold. Behind a hydraulic separator it may arrive cooler.",
@@ -999,6 +1000,7 @@
       "need_on_underfloor": "Underfloor heating with a water need: at every call the boiler goes to at least this temperature. Better leave it empty, say whether the circuit has a mixer, and give it water of its own. Submit again to keep it.",
       "water_temperature_missing": "A fixed temperature needs its value: enter the water these rooms get.",
       "water_choice_missing": "Choose this circuit's water: with the mixer answered, the “Water temperature needed” entered before no longer counts.",
+      "underfloor_answer_missing": "Say whether this circuit feeds underfloor loops: without a mixer the boiler's water reaches them as it is. If you do not know, leave the mixer's question empty: all works as before.",
       "floor_needs_own_water": "Underfloor heating on this circuit needs a curve of its own or a fixed temperature: the main curve is for the radiators and may be too hot for a floor.",
       "floor_own_water": "The floor gets water of its own. Check first that a safety limiter protects it, one that works without this control and without power. “Lowest water temperature” is {lowest_water} now: the floor gets no cooler water than that. Under a sensitive covering, such as wood, keep its curve close to the main one, so that its water does not swing. Submit again to keep it.",
       "max_flow_hot_floor": "Above {hot_floor}, floor loops without a mixer of their own, or behind a mixing valve the plugin runs, risk a cracked screed, warped flooring and harmed pipes: a typical floor's surface passes EN 1264's {floor_surface} for living areas above a supply of about {floor_supply}. Enter the floor's limit from its installer or manual, or submit again to keep this value — the floor is yours to judge.",
@@ -1803,7 +1805,7 @@
               "circuits_water_not_answered": "Several circuits straight from the boiler: not said which water each needs",
               "circuit_water_incomplete": "A circuit's own water is not set in full",
               "underfloor_without_max_flow": "Underfloor heating on an unmixed circuit without its maximum",
-              "underfloor_not_answered": "Not said whether a straight circuit feeds underfloor loops",
+              "underfloor_not_answered": "Not said whether a circuit without a mixer feeds underfloor loops",
               "no_vt_boiler_helper": "No helper picked for VT's central boiler",
               "lowest_water_from_manual": "No lowest water temperature from the boiler's manual",
               "boiler_technology_not_answered": "Not answered: a low-temperature or a standard boiler",
@@ -2611,7 +2613,7 @@
               "circuits_water_not_answered": "Several circuits straight from the boiler: not said which water each needs",
               "circuit_water_incomplete": "A circuit's own water is not set in full",
               "underfloor_without_max_flow": "Underfloor heating on an unmixed circuit without its maximum",
-              "underfloor_not_answered": "Not said whether a straight circuit feeds underfloor loops",
+              "underfloor_not_answered": "Not said whether a circuit without a mixer feeds underfloor loops",
               "no_vt_boiler_helper": "No helper picked for VT's central boiler",
               "lowest_water_from_manual": "No lowest water temperature from the boiler's manual",
               "boiler_technology_not_answered": "Not answered: a low-temperature or a standard boiler",
@@ -3770,12 +3772,14 @@
             "description": "Other automation runs this circuit, and it works as before until you answer. The “Water temperature needed” entered so far is {needed}; the water you choose here takes its place.",
             "data": {
               "has_mixer": "The circuit has its own mixer",
+              "unmixed_underfloor": "Underfloor loops without their own mixer",
               "water_choice": "This circuit's water",
               "water_temperature": "This circuit's fixed temperature",
               "max_flow": "Highest water temperature"
             },
             "data_description": {
               "has_mixer": "A mixer cools the boiler's water for this circuit; a pump alone does not. A wrong “Yes” can send too hot water into a floor.",
+              "unmixed_underfloor": "Does it feed floor loops, also in rooms VT does not know? Without a mixer the boiler's water reaches them as it is, and too hot water can damage a floor. “Yes” needs the floor's highest water temperature and water of its own.",
               "water_choice": "The main curve, a curve of its own (then set on the Smart Boiler page) or one fixed temperature. A floor needs one of the last two. Too cool: its rooms stay cold.",
               "water_temperature": "The water this circuit gets while it asks, whatever the weather; the temperature needed so far is filled in where it fits. Too high: more gas; too low: rooms stay cold.",
               "max_flow": "The floor's limit from its installer or manual: at most {screed_max}, {asphalt_max} in mastic asphalt. It caps the boiler's water for the whole house; too low: rooms stay cold. After a hand-back the boiler's own maximum is the only one."
@@ -3785,6 +3789,7 @@
         "error": {
           "water_temperature_missing": "A fixed temperature needs its value: enter the water this circuit gets.",
           "water_choice_missing": "Choose this circuit's water.",
+          "underfloor_answer_missing": "Say whether this circuit feeds underfloor loops: without a mixer the boiler's water reaches them as it is.",
           "floor_needs_own_water": "Underfloor heating on this circuit needs a curve of its own or a fixed temperature: the main curve is for the radiators.",
           "max_flow_needed_for_underfloor": "A floor that gets the boiler's water unmixed needs the highest water temperature: the floor's limit from its installer or manual.",
           "max_flow_hot_floor": "Above {hot_floor} a floor without a mixer risks a cracked screed, warped flooring and harmed pipes. Enter the floor's limit from its installer or manual, or submit again to keep this value — the floor is yours to judge.",
