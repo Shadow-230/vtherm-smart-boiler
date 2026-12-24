@@ -11,7 +11,6 @@ from custom_components.vtherm_smart_boiler.core.curve import curve_of
 from custom_components.vtherm_smart_boiler.core.installation import MixingDrive, MixingTarget
 from custom_components.vtherm_smart_boiler.core.mixing import (
     CLOSED_TARGET_C,
-    MIXING_MARGIN_K,
     OVERHEAT_K,
     OVERHEAT_S,
     STUCK_S,
@@ -35,7 +34,6 @@ from custom_components.vtherm_smart_boiler.core.mixing import (
     ValveDrive,
     WaterHold,
     _on_step,
-    boiler_need,
     cannot_close,
     drive_target,
     drive_valve,
@@ -47,6 +45,7 @@ from custom_components.vtherm_smart_boiler.core.mixing import (
     target_wanted,
     usable,
 )
+from custom_components.vtherm_smart_boiler.core.water import EXCESS_DEFAULT_K
 
 FLOOR = MixingCircuit(
     "floor",
@@ -108,9 +107,20 @@ def test_it_calls_where_one_of_its_rooms_calls() -> None:
     assert not only.calls(set())
 
 
-def test_the_boiler_needs_its_target_plus_the_margin() -> None:
-    assert MIXING_MARGIN_K == 5.0
-    assert boiler_need(30.0) == 35.0
+def test_a_circuit_s_excess_is_5_k_unless_given_and_moves_no_target() -> None:
+    """W32, R3.2: the excess is the circuit's own field; its valve's target stays as set."""
+    assert FIXED.excess == EXCESS_DEFAULT_K == 5.0
+    for excess in (0.0, 0.5, 12.5, 20.0):  # its bounds themselves are taken
+        circuit = replace(FIXED, excess=excess)
+        assert circuit.excess == excess
+        assert circuit.target(-10.0) == 32.0
+
+
+@pytest.mark.parametrize("excess", [-0.1, 20.1, math.nan, math.inf, -math.inf, True])
+def test_an_excess_that_is_no_number_within_its_bounds_is_refused(excess: float) -> None:
+    """The settings never hand one on; the circuit refuses it all the same."""
+    with pytest.raises(ValueError, match="excess"):
+        MixingCircuit("floor", maximum=40.0, fixed=32.0, excess=excess)
 
 
 # --- safety ------------------------------------------------------------------------------------
