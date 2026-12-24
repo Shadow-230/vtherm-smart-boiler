@@ -58,6 +58,7 @@ from .core.signal_check import (
 from .core.signals import Signal
 from .core.water_source import WaterSource
 from .core.weekly import MIN_WEEK_DEGREE_DAYS
+from .core.why import MAIN_CURVE, WATER_OF
 from .core.zones import SelectionStatus
 from .entity import (
     CUTOFF_ATTRIBUTES,
@@ -404,12 +405,14 @@ def _lowest_water(data: MonitorData) -> Value:
 def _lowest_water_attributes(data: MonitorData) -> dict[str, Any]:
     """The evidence behind it: its state, the burns counted and the share of them short (%),
     the reference, where the setpoint came from, the window, what is missing, and the "about"
-    estimate from the boiler's minimum power with the input it lacks."""
+    estimate from the boiler's minimum power with the input it lacks; whose water it speaks of
+    (``water_of``), only where the house has more than one (W32)."""
     suggestion = data.lowest_water
     if suggestion is None:
         return {}
     estimate = suggestion.estimate
     return {
+        **({} if suggestion.group is None else {WATER_OF: MAIN_CURVE}),
         "state": suggestion.state.value,
         "counted_burns": suggestion.counted,
         "short_share": _percent(suggestion.short_share),
@@ -917,6 +920,7 @@ class ControlStateSensor(ControlEntity, SensorEntity):
             "call_reason",
             "curve_outdoor_now",
             "mixing_circuits",
+            "second_circuit",
             "water_basis",
             "water_groups",
             "water_rooms",
@@ -988,8 +992,10 @@ class ControlStateSensor(ControlEntity, SensorEntity):
             "vt_off_hold_source": self.control.off_hold.source.value,
             # I28.5: each circuit behind a mixing valve the plugin runs.
             **_mixing(status, self.system),
+            # W32 (R6.3): the circuit the boiler mixes itself.
+            **_second_circuit(status, self.system),
             # W32 (R8): whose water the boiler gives now.
-            **_water_source(status.water_source),
+            **water_source_attributes(status.water_source),
             # W32 (Q2): a probe of the setpoint running, and the boiler's own lowest water.
             **_boiler_setpoint(status),
         }
@@ -1051,10 +1057,24 @@ def _mixing(status: Any, system: str) -> dict[str, Any]:
     }
 
 
-def _water_source(source: WaterSource | None) -> dict[str, Any]:
+_SECOND_UNITS = {"target": ("°C", 1), "read_back": ("°C", 1)}
+
+
+def _second_circuit(status: Any, system: str) -> dict[str, Any]:
+    """W32 (R6.3): the circuit the boiler mixes itself — what it does now
+    (``core.second_circuit.SecondPhase``), its water, what its device reports back, and why it was
+    given back alone (``SecondFault``) —, in Home Assistant's unit; nothing without one."""
+    if status.second_circuit is None:
+        return {}
+    shown = {k: v for k, v in status.second_circuit.items() if k != "write_failed"}
+    return {"second_circuit": in_system_units(shown, _SECOND_UNITS, system)}
+
+
+def water_source_attributes(source: WaterSource | None) -> dict[str, Any]:
     """W32 (R8): whose water the boiler gives now — why (calling, held after the last call, nobody),
-    the circuits' IDs or "main" for the main curve, their rooms, and the rooms of which VT gives
-    nothing; nothing where control does not say (``ControlStatus.water_source``)."""
+    the circuits' IDs, "<circuit>:floor" for the floor rooms of a straight one with water of their
+    own, or "main" for the main curve, their rooms, and the rooms of which VT gives nothing; nothing
+    where control does not say (``ControlStatus.water_source``)."""
     if source is None:
         return {}
     return {

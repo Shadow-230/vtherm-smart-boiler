@@ -514,13 +514,35 @@ async def test_the_excess_is_offered_behind_a_mixing_valve_with_5_k(
     assert (found["min"], found["max"], found["step"]) == (0, 20, 0.5)
 
 
-@pytest.mark.parametrize(
-    "control", ["unmixed_shared", "passive_fixed", "through_boiler", "separate"]
-)
-def test_no_other_type_of_circuit_offers_the_excess(control: str) -> None:
-    """Until steps 8 to 10."""
+@pytest.mark.parametrize("control", ["unmixed_shared", "through_boiler"])
+def test_a_circuit_without_a_mixer_offers_no_excess(control: str) -> None:
+    """W32 (steps 7 to 9): the kinds that have the field are listed in one place
+    (``core.mixing.EXCESS_FIRST_K``); a circuit fed straight, or one the boiler mixes, has none."""
     assert EXCESS not in flow.circuit_fields({}, {"control": control})
     assert EXCESS in flow.circuit_fields({}, {"control": "mixing_valve"})
+
+
+def test_a_fixed_valve_offers_the_excess_with_10_k_as_its_first_value() -> None:
+    """Offered once the circuit has water of its own: nothing is added to the main curve."""
+    valve = {"control": "passive_fixed"}
+    assert EXCESS not in flow.circuit_fields({}, valve)
+    assert EXCESS not in flow.circuit_fields({}, valve | {"water_choice": "main_curve"})
+    assert EXCESS in flow.circuit_fields({}, valve | {"water_choice": "own_curve"})
+    assert flow.excess_first(valve) is None  # no water of its own: nothing is added
+    assert flow.excess_first(valve | {"water_choice": "main_curve"}) is None
+    assert flow.excess_first(valve | {"water_choice": "own_curve"}) == 10.0
+    assert flow.excess_first(valve | {"water_choice": "fixed"}) == 10.0
+    assert flow.excess_first({"control": "mixing_valve"}) == 5.0
+
+
+@pytest.mark.parametrize("answer", [{}, {"has_mixer": "no"}, {"has_mixer": "maybe"}])
+def test_other_automation_offers_the_excess_only_once_it_has_a_mixer(
+    answer: dict[str, Any],
+) -> None:
+    """R3 of the plan: behind a mixer another controller runs "yes, once the user says that it has
+    a mixer" — before, or with "no", nothing is added, so the form has no such field. (The form's
+    own question is a later task; until it asks, the field is not offered for this kind.)"""
+    assert EXCESS not in flow.circuit_fields({}, {"control": "separate", **answer})
 
 
 @pytest.mark.parametrize("excess", [0, 0.5, 5, 12.5, 20])

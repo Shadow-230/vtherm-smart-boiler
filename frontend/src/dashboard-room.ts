@@ -2,10 +2,11 @@
 // (docs/en/development/plans/plan-vd-vtherm-dashboard.md, VD5). The dashboard hands it `hass`,
 // `narrow` and the thermostat's VT config entry; it asks the plugin's `zone` command for the room
 // — whether it calls for heat, whether VT's central boiler counts it, its circuit, whether it needs
-// heat most there, how far below its setpoint it is, its window — and asks again on the plugin's
-// own clock, never at each change of `hass`. A thermostat VT's central boiler leaves out gets one
-// grey line saying so, and where to change it in VT. Display only: it draws no card of its own
-// and changes nothing.
+// heat most there, how far below its setpoint it is, its window; W32, in a house where anyone has
+// water other than the main curve's: what the room's water is, whom the boiler's water is for now,
+// and that VT gives nothing for the room — and asks again on the plugin's own clock, never at each
+// change of `hass`. A thermostat VT's central boiler leaves out gets one grey line saying so, and
+// where to change it in VT. Display only: it draws no card of its own and changes nothing.
 //
 // What the plugin last answered is kept by thermostat, outside the element: the dashboard may
 // draw a widget anew whenever another one hides, and the new one shows the answer at once. The
@@ -22,6 +23,7 @@ import { DOMAIN } from "./status";
 import type { CircuitInfo, HomeAssistant } from "./types";
 import { followUnit } from "./units";
 import { userLocale } from "./time";
+import { MAIN_GROUP, circuitGroup, floorGroup, waterSource } from "./water-source";
 
 /** What a thermostat is to the plugin (`vtherm_link.ThermostatRole`). */
 export type Role = "room" | "outside" | "parent" | "unknown";
@@ -53,6 +55,88 @@ export interface ZoneAnswer {
   window: WindowState | null;
   on_purpose: boolean;
   children: string[];
+  /** W32 (`websocket_api.room_water_view`): the waters the room is of, by group; absent where
+   * everyone in the house shares the main curve, and from an older plugin. Read by `roomWaters`. */
+  room_waters?: unknown;
+  /** W32: Control state's attributes on whose water the boiler gives; read by `waterSource`. */
+  water_source?: unknown;
+}
+
+const CHOICES = ["main_curve", "own_curve", "fixed"] as const;
+
+/** A water the room is of. */
+export interface RoomWater {
+  group: string;
+  /** What it follows (`core/water.py`, `WaterChoice`). */
+  choice: (typeof CHOICES)[number];
+  /** The boiler is given this water apart from its own (the circuit it mixes itself). */
+  ownSetpoint: boolean;
+  /** It is that of the floor rooms on a circuit with other water. */
+  floor: boolean;
+  /** The room's circuits that carry it. */
+  circuits: ZoneCircuit[];
+}
+
+/** The waters the room is of; `null` where the answer does not say, or says what does not fit: a
+ * wrong type, a group twice, one of no circuit of the room, a main curve that is not one. */
+export function roomWaters(zone: ZoneAnswer): RoomWater[] | null {
+  const items = zone.room_waters;
+  if (!Array.isArray(items) || items.length === 0) return null;
+  const waters: RoomWater[] = [];
+  const taken = new Set<ZoneCircuit>();
+  for (const item of items as unknown[]) {
+    if (typeof item !== "object" || item === null) return null;
+    const { group, choice: said, own_setpoint: ownSetpoint } = item as Record<string, unknown>;
+    const choice = CHOICES.find((code) => code === said);
+    if (typeof group !== "string" || !choice || typeof ownSetpoint !== "boolean") return null;
+    if (waters.some((water) => water.group === group)) return null;
+    if (group === MAIN_GROUP) {
+      if (choice !== "main_curve" || ownSetpoint) return null;
+      waters.push({ group, choice, ownSetpoint, floor: false, circuits: [] });
+      continue;
+    }
+    const circuit = zone.circuits.find(({ id }) => group === circuitGroup(id) || group === floorGroup(id));
+    if (!circuit) return null;
+    const floor = group === floorGroup(circuit.id);
+    if (floor && choice === "main_curve") return null; // those are the main curve's rooms
+    taken.add(circuit);
+    waters.push({ group, choice, ownSetpoint, floor, circuits: [circuit] });
+  }
+  // The main curve's water is that of the room's other circuits.
+  return waters.map((water) =>
+    water.group === MAIN_GROUP ? { ...water, circuits: zone.circuits.filter((circuit) => !taken.has(circuit)) } : water,
+  );
+}
+
+/** Whom the boiler's water is for, seen from the room: its own water, set by a call or held after
+ * the last one; others'; nobody's; or the room's water is one the boiler is given apart. */
+export type BoilerWater = "calling" | "held" | "other" | "nobody" | "apart";
+
+/** W32: what the answer says of the room and the boiler's water; `null` for what it does not say. */
+export function roomWaterNow(
+  zone: ZoneAnswer,
+  waters: RoomWater[] | null,
+): { boiler: BoilerWater | null; noData: boolean } {
+  const attributes = zone.water_source;
+  const source =
+    typeof attributes === "object" && attributes !== null && !Array.isArray(attributes)
+      ? waterSource({ attributes: attributes as Record<string, unknown> })
+      : null;
+  if (!source) return { boiler: null, noData: false };
+  // A room whose call the plugin knows is no room without data: the two contradict each other.
+  const noData = zone.calling === null && zone.entity_id !== null && source.unknownRooms.includes(zone.entity_id);
+  if (!waters) return { boiler: null, noData };
+  const names = (water: RoomWater) => source.groups.includes(water.group);
+  // The boiler's water is never one it is given apart.
+  if (waters.some((water) => water.ownSetpoint && names(water))) return { boiler: null, noData };
+  const boiler = waters.every((water) => water.ownSetpoint)
+    ? "apart"
+    : source.basis === "nobody"
+      ? "nobody"
+      : waters.some(names)
+        ? source.basis
+        : "other";
+  return { boiler, noData };
 }
 
 /** How often the widget asks again: the plugin looks at the rooms every 30 s. */
@@ -213,16 +297,40 @@ export class RoomWidget extends LitElement {
     return html`<div><dt>${label}</dt><dd>${value}</dd></div>`;
   }
 
+  /** W32: the room's water, by circuit where it is of several; whom the boiler's water is for now;
+   * and that VT gives nothing for the room. A line the answer does not support is left out. */
+  private water(
+    zone: ZoneAnswer,
+    title: (circuit: ZoneCircuit) => string,
+  ): TemplateResult | typeof nothing {
+    const waters = roomWaters(zone);
+    const { boiler, noData } = roomWaterNow(zone, waters);
+    const words = (water: RoomWater) => {
+      const text = this.t(`${water.floor ? "floor" : "water"}_${water.choice}`);
+      const circuits = (waters ?? []).length > 1 ? water.circuits.map(title).join(", ") : "";
+      return circuits ? `${circuits}: ${text}` : text;
+    };
+    const line = (name: string, value: TemplateResult | string) =>
+      html`<div data-line=${name}><dt>${this.t(name)}</dt><dd>${value}</dd></div>`;
+    return html`${waters
+      ? line("water", html`${waters.map((water) => html`<div class="part">${words(water)}</div>`)}`)
+      : nothing}
+    ${boiler ? line("boiler_water", this.t(`boiler_water_${boiler}`)) : nothing}
+    ${noData ? line("vt_data", this.t("vt_data_none")) : nothing}`;
+  }
+
   private room(zone: ZoneAnswer): TemplateResult {
     const language = languageOf(this.current) ?? "en";
     const deficit = zone.deficit;
     const above = deficit !== null && deficit < 0;
     const t = (key: string, values?: Record<string, string>) => localize(language, key, values);
-    const circuits = zone.circuits.map((circuit) => circuitTitle(circuit.name, circuit.control, t)).join(", ");
+    const title = (circuit: ZoneCircuit) => circuitTitle(circuit.name, circuit.control, t);
+    const circuits = zone.circuits.map(title).join(", ");
     return html`<dl>
       ${this.line(this.t("calling"), this.yesNo(zone.calling))}
       ${this.line(this.t("counted"), this.t("yes"))}
       ${this.line(this.t("circuit"), circuits || this.missing())}
+      ${this.water(zone, title)}
       ${this.line(this.t("critical"), this.yesNo(zone.critical))}
       ${this.line(
         this.t(above ? "above" : "below"),

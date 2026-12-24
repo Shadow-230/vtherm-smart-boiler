@@ -37,6 +37,7 @@ from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 
 from .const import JOURNAL_STORE_VERSION, journal_store_key
+from .core.alarms import AlarmKind
 from .core.controller import ControlMode
 from .core.hot_water_request import Last
 from .core.journal import (
@@ -100,6 +101,10 @@ def observed(coordinator: SmartBoilerCoordinator) -> Observed:
             elif alarm.active:
                 level = "alarm" if alarm.level is None else alarm.level.value
                 alarms[f"alarm_{kind.value}"] = level
+        too_hot = f"alarm_{AlarmKind.CIRCUIT_TOO_HOT.value}"
+        circuits = coordinator.circuits_too_hot
+        if circuits and too_hot in alarms:  # W32: which circuits, by name
+            findings[too_hot] = ", ".join(circuits)
         found = coordinator.long_run.found
         if found is not None:
             alarms["long_burn"] = "warning"
@@ -125,6 +130,10 @@ def observed(coordinator: SmartBoilerCoordinator) -> Observed:
     status = control.status
     for raised in status.alarms:
         alarms[f"alarm_{raised.value}"] = "alarm"
+    second = status.second_circuit
+    if second is not None and second.get("fault") and "alarm_second_circuit_lost" in alarms:
+        # W32: why the circuit the boiler mixes itself was given back alone.
+        findings["alarm_second_circuit_lost"] = str(second["fault"])
     for unknown in status.unknown_alarms:
         alarms.setdefault(f"alarm_{unknown.value}", None)
     controlling = status.mode not in NOT_HOLDING

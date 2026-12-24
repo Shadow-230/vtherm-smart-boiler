@@ -65,7 +65,8 @@ none — ``MIXED``.
   above what the house needs (the diagnosis's load figures: the outdoor above the temperature
   from which the house needs less than that output); ``WATER`` where it is not — the boiler could
   come down to the load, so the water gets above what the rooms take; ``RESTARTS`` where the load
-  is not known: both.
+  is not known: both. In a house with more than one water (W32) ``WATER`` says whose:
+  ``WATER_MAIN_CURVE`` or ``WATER_OTHER`` (``whose_water``).
 - Hot water dominating: ``HOT_WATER`` — nothing to change for heating. Not told: ``UNKNOWN``.
 - The interface's restarts dominating (I22.19): ``INTERFACE_RESTARTS`` — the boiler's interface
   restarting again and again; nothing to change in VT or the boiler.
@@ -94,6 +95,7 @@ from .interface_restart import made_the_stop
 from .metrics import CH_KINDS, DEFAULT_SHORT_BURN_S, DHW_KINDS
 from .series import Series
 from .signals import Signal
+from .water_source import DEVICE_WATER, MAIN_GROUP, ONE_WATER, HouseWaters
 from .why import Fact, Row, Unit, Why, bounded
 from .zone_call import CallAnswer, VtThresholds, ZoneCall, ZoneLoad
 
@@ -474,6 +476,9 @@ class Cause(StrEnum):
     VT_CALLS = "vt_calls"  # VT calls often, with more rooms or for longer
     BOILER_MINIMUM = "boiler_minimum"  # the boiler's lowest output above the house's load
     WATER = "water"  # the water above what the rooms take
+    # W32: the same in a house with more than one water: the main curve's, or not known to be.
+    WATER_MAIN_CURVE = "water_main_curve"
+    WATER_OTHER = "water_other"
     RESTARTS = "restarts"  # the burner's restarts, the load not known: either
     HOT_WATER = "hot_water"  # hot water: nothing to change for heating
     UNKNOWN = "unknown"  # the triggers not told
@@ -507,8 +512,39 @@ def starts_cause(split: StartSplit, minimum_above_load: bool | None) -> Cause | 
     return Cause.MIXED
 
 
+def whose_water(
+    cause: Cause | None,
+    starts: Sequence[Start],
+    water: Series[tuple[str, ...]],
+    waters: HouseWaters,
+) -> Cause | None:
+    """W32: ``WATER`` blames the curve, so it stands only where more than half of the ``starts``
+    are restarts after a burn on one water, by whose it was as that burn stopped (``water``, the
+    history's): the main curve's by its own cause in a house with more than one, the device's (or
+    the house's one) as it is; ``WATER_OTHER`` elsewhere. Any other cause as it is."""
+    if cause is not Cause.WATER:
+        return cause
+    stops = [s.at - (s.pause_s or 0.0) for s in starts if s.trigger is Trigger.RESTART]
+
+    def dominates(holder: str) -> bool:
+        given = sum(waters.given(water, holder, stop - 1.0, stop) for stop in stops)
+        return given > DOMINANT_SHARE * len(starts)
+
+    if dominates(MAIN_GROUP):
+        return Cause.WATER_MAIN_CURVE if waters.several else Cause.WATER
+    return Cause.WATER if waters.several and dominates(DEVICE_WATER) else Cause.WATER_OTHER
+
+
 VT_CAUSES = frozenset({Cause.VT_SETUP, Cause.VT_CALLS})
-RESTART_CAUSES = frozenset({Cause.BOILER_MINIMUM, Cause.WATER, Cause.RESTARTS})
+RESTART_CAUSES = frozenset(
+    {
+        Cause.BOILER_MINIMUM,
+        Cause.WATER,
+        Cause.WATER_MAIN_CURVE,
+        Cause.WATER_OTHER,
+        Cause.RESTARTS,
+    }
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -544,10 +580,16 @@ def look_at_starts(
     window_s: float,
     minimum_above_load: bool | None,
     short_s: float = DEFAULT_SHORT_BURN_S,
+    water: Series[tuple[str, ...]] | None = None,
+    waters: HouseWaters = ONE_WATER,
 ) -> StartsLook:
+    """The starts of the last ``window_s``; ``water``, ``waters``: whose water it was, and the
+    house's (``whose_water``)."""
     within = tuple(found for found in starts if now - window_s <= found.at < now)
     split = split_starts(within, short_s)
-    return StartsLook(window_s, within, split, starts_cause(split, minimum_above_load))
+    cause = starts_cause(split, minimum_above_load)
+    cause = whose_water(cause, within, Series() if water is None else water, waters)
+    return StartsLook(window_s, within, split, cause)
 
 
 # --- the why ----------------------------------------------------------------------------------
@@ -573,12 +615,15 @@ def starts_why(
     names: Mapping[str, str],
     link_s: float = LINK_S,
     short_s: float = DEFAULT_SHORT_BURN_S,
+    cause: Cause | None = None,
 ) -> Why | None:
     """The evidence when the frequent-starts warning or alarm comes on: ``starts`` — the starts of
-    its ``window_s`` — split, their cause and what is known of it, a row per room for VT's
-    set-up, a row per start. ``None`` without starts."""
+    its ``window_s`` — split, their cause (``cause``, as the look named it, else the split's) and
+    what is known of it, a row per room for VT's set-up, a row per start. ``None`` without
+    starts."""
     split = split_starts(starts, short_s)
-    cause = starts_cause(split, load.minimum_above_load)
+    if cause is None:
+        cause = starts_cause(split, load.minimum_above_load)
     if cause is None:
         return None
     facts = [

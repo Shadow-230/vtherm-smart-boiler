@@ -124,6 +124,10 @@ class History:
     # (``core.interface_restart``), oldest first: the breaks and the starts count the stop it
     # made and the start after it as that restart. Empty without the indicator.
     interface_restarts: tuple[float, ...] = ()
+    # W32 (R8): whose water the boiler gave — the ids of the groups that set it, none while nobody
+    # called, ``DEVICE_WATER`` while control did not hold the boiler; unknown where control did not
+    # say. Kept only where the house has a group beyond the main one (``HouseWaters.given``).
+    water: Series[tuple[str, ...]] = field(default_factory=Series)
 
     def signal(self, signal: Signal) -> Series[Any]:
         """The series of a signal; empty (always unknown) when not mapped."""
@@ -251,6 +255,7 @@ class History:
             setpoint_read_back=self.setpoint_read_back.window(start, end),
             control_state=self.control_state.window(start, end),
             interface_restarts=tuple(t for t in self.interface_restarts if start <= t <= end),
+            water=self.water.window(start, end),
         )
 
     def prepend(self, older: History) -> None:
@@ -271,6 +276,7 @@ class History:
             self.circuits_asking.setdefault(entity, Series()).prepend(earlier)
         self.setpoint_read_back.prepend(older.setpoint_read_back)
         self.control_state.prepend(older.control_state)
+        self.water.prepend(older.water)
         self.interface_restarts = tuple(
             sorted({*older.interface_restarts, *self.interface_restarts})
         )
@@ -288,6 +294,7 @@ class History:
             series.drop_before(t)
         self.setpoint_read_back.drop_before(t)
         self.control_state.drop_before(t)
+        self.water.drop_before(t)
         self.interface_restarts = tuple(m for m in self.interface_restarts if m >= t)
 
 
@@ -535,6 +542,50 @@ def rooms_from_stored(
     return found, damaged
 
 
+def water_to_stored(
+    water: Series[tuple[str, ...]], since: float, max_points: int
+) -> dict[str, Any] | None:
+    """W32: whose water it was, as the rooms' store keeps it beside the rooms — each set of groups
+    once, and the moments as one line of text (``series_to_text``) with a set's place among them;
+    from ``since`` on, at most the ``max_points`` newest. ``None`` where nothing is known."""
+    samples = list(water)
+    first = max(0, bisect_right([s.t for s in samples], since) - 1)
+    kept = samples[first:][-max_points:]
+    sets = list(dict.fromkeys(s.value for s in kept if s.value is not None))
+    if not sets:
+        return None
+    places = [Sample(s.t, None if s.value is None else sets.index(s.value)) for s in kept]
+    return {"groups": [list(groups) for groups in sets], "at": series_to_text(places, flag=False)}
+
+
+def water_from_stored(
+    raw: object, since: float, unknown_from: float
+) -> Series[tuple[str, ...]] | None:
+    """What ``water_to_stored`` kept, from ``since`` on and unknown from ``unknown_from``, as the
+    rooms' series. A moment that names no set of groups is not known; ``None`` where the whole
+    cannot be read."""
+    if not isinstance(raw, Mapping):
+        return None
+    sets, places = raw.get("groups"), series_from_text(raw.get("at"), flag=False)
+    if not isinstance(sets, list) or places is None:
+        return None
+
+    def groups_at(place: float | None) -> tuple[str, ...] | None:
+        if place is None or not place.is_integer() or not 0 <= place < len(sets):
+            return None
+        groups = sets[int(place)]
+        if not isinstance(groups, list) or not all(isinstance(group, str) for group in groups):
+            return None
+        return tuple(groups)
+
+    water: Series[tuple[str, ...]] = Series((s.t, groups_at(s.value)) for s in places)
+    water.drop_before(since)
+    last = water.last
+    if last is not None:
+        water.append(max(unknown_from, last.t), None)
+    return water
+
+
 def series_to_text(samples: Iterable[Sample[Any]], *, flag: bool) -> str:
     """Samples as one line: ``seconds:value`` pairs joined by commas — the first moment in whole
     seconds since the epoch, each later one as the seconds since the one before; a flag as ``1``
@@ -599,5 +650,5 @@ def history_size(history: History) -> int:
     found = sum(len(series) for series in history.signals.values())
     found += sum(len(series) for zone in history.zones.values() for series in zone.series())
     found += len(history.weather) + len(history.vt_called) + len(history.control_state)
-    found += len(history.setpoint_read_back) + len(history.outdoor_cutoff)
+    found += len(history.setpoint_read_back) + len(history.outdoor_cutoff) + len(history.water)
     return found + sum(len(series) for series in history.circuits_asking.values())

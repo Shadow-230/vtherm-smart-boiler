@@ -253,6 +253,11 @@
           "name": "Nazwa",
           "control": "Typ obiegu",
           "unmixed_underfloor": "Pętle podłogówki bez własnego mieszacza",
+          "has_mixer": "Obieg ma własny mieszacz",
+          "water_choice": "Woda tego obiegu",
+          "water_temperature": "Stała temperatura tego obiegu",
+          "floor_choice": "Woda dla pokoi z podłogówką",
+          "floor_temperature": "Stała temperatura dla pokoi z podłogówką",
           "zones": "Zasilane pokoje",
           "area": "Dodaj pokoje z obszaru",
           "devices": "Pojedyncze urządzenia pokoju",
@@ -273,23 +278,35 @@
           "mixing_target_entity": "Temperatura zadana regulatora",
           "mixing_valve_entity": "Położenie zaworu",
           "floor_limiter": "Ogranicznik bezpieczeństwa podłogi jest zamontowany",
-          "water_excess": "Zapas temperatury wody z kotła"
+          "water_excess": "Zapas temperatury wody z kotła",
+          "boiler_controls_circuit": "Ten obieg prowadzi regulator kotła",
+          "second_setpoint": "Zadana temperatura wody tego obiegu",
+          "second_switch": "Włącznik tego obiegu",
+          "second_present": "Kocioł ma drugi obieg",
+          "second_active": "Drugi obieg jest włączony",
+          "second_read_back": "Odczyt zadanej temperatury wody",
+          "second_pump_with_setpoint": "Polecenie pompy niesie zadaną temperaturę"
         },
         "data_description": {
           "name": "Pokazywana w menu: obszar, nazwa pokoju albo dowolna nazwa. Pusta: numer obiegu.",
-          "control": "Skąd bierze się jego woda: prosto z kotła, mieszana przez kocioł, przez inną automatykę, stałym zaworem mieszającym albo zaworem mieszającym prowadzonym przez wtyczkę. Sterowanie pozwala na najwyżej jeden obieg prosto z kotła i żaden mieszany przez kocioł.",
-          "unmixed_underfloor": "Czy zasila pętle podłogówki bez własnego mieszacza? Dopóki nie odpowiesz, sterowanie jest wyłączone: za gorąca woda może uszkodzić podłogę. „Tak” wymaga najwyższej temperatury wody dla podłogi.",
+          "control": "Gdzie miesza się jego woda, jeśli w ogóle. Pętla podłogówki z zaworem RTL (na powrocie) nie ma zaworu mieszającego: wybierz obieg prosto z kotła. Takich obiegów może być kilka; mieszany przez kocioł działa tylko przez ESPHome i EMS-ESP.",
+          "unmixed_underfloor": "Czy zasila pętle podłogówki bez własnego mieszacza? Dopóki nie odpowiesz, sterowanie jest wyłączone: za gorąca woda może uszkodzić podłogę. „Tak” wymaga najwyższej temperatury wody dla podłogi, a przy innej automatyce także własnej wody obiegu.",
+          "has_mixer": "Mieszacz schładza wodę z kotła dla tego obiegu; sama pompa tego nie robi. Błędne „Tak” może wpuścić w podłogę za gorącą wodę. Przy „Nie” jego „Najwyższa temperatura wody” ogranicza wodę z kotła dla całego domu. Dopóki nie odpowiesz, wszystko działa jak dotąd.",
+          "water_choice": "Krzywa główna, własna krzywa (ustawiana na stronie Smart Boiler) albo stała temperatura. Wygrywa najcieplejsza woda, jakiej potrzebuje grzejący obieg. Za chłodna: pokoje marzną. Przy dwóch obiegach prosto z kotła sterowanie czeka na odpowiedź.",
+          "water_temperature": "Woda, którą dostaje ten obieg, gdy grzeje, bez względu na pogodę. Za wysoka: za ciepło w pokojach i więcej gazu; za niska: pokoje marzną. Za sprzęgłem hydraulicznym może dopływać chłodniejsza.",
+          "floor_choice": "Liczy się, gdy grzeją tylko pokoje z podłogówką; gdy grzeją też grzejniki, podłoga dostaje ich wodę. Wybierz krzywą główną, gdy pętle mają ogranicznik powrotu, mieszacz ustawiony ręcznie albo są na powrocie grzejników: inaczej podłoga może być zimna.",
+          "floor_temperature": "Woda, gdy grzeją tylko pokoje z podłogówką, bez względu na pogodę. Za wysoka: gorąca podłoga i więcej gazu; za niska: pokoje marzną.",
           "zones": "Pokoje, które ogrzewa ten obieg, spośród termostatów liczonych przez VT dla kotła centralnego. Pokój bez obiegu nadal liczy się jako wołający, ale nie ustala wody żadnego obiegu.",
           "area": "Skrót: pokoje z tego obszaru zostaną dodane do listy przy zapisie.",
           "devices": "Dla pokoju, który ten obieg zasila tylko w części: jego urządzenia zamiast całego pokoju.",
           "underfloor": "Pokoje tu z ogrzewaniem podłogowym; pozostałe to grzejniki, chyba że konwektory. Podłoga reaguje wolno, więc gdy gdziekolwiek w domu jest podłogówka, każda krzywa idzie za 12-godzinną średnią temperatury zewnętrznej.",
           "convectors": "Pokoje tu z konwektorami (klimakonwektorami); pozostałe to grzejniki, chyba że podłogówka.",
           "outside_boiler": "Termostaty VT, które jego kocioł centralny celowo pomija, np. grzejnik otwarty jako bypass: dostają wodę obiegu, ale nigdy nie proszą o ciepło i nie są wskazywane jako zapomniane.",
-          "max_flow": "{max_flow_default}, gdy puste; za niska: pokoje marzną. Podłoga: najwyżej {screed_max} na jastrychu cementowym albo anhydrytowym, {asphalt_max} na asfalcie lanym (EN 1264-4). Po oddaniu obowiązuje tylko maksimum kotła.",
+          "max_flow": "Bez mieszacza ogranicza wodę z kotła dla całego domu; za niska: pokoje marzną. Podłoga: najwyżej {screed_max}, w asfalcie lanym {asphalt_max}; za wymiennikiem ciepła dodaj jego różnicę i załóż za nim ogranicznik. Po oddaniu obowiązuje tylko maksimum kotła.",
           "fixed_temperature": "Nastawa termostatycznego zaworu mieszającego; wymagana dla tego typu. Mówi pokojom, jaką wodę dostają: niższą z wody kotła i tej nastawy.",
           "request_entity": "Encja włączona, gdy własny sterownik obiegu chce ciepła; kocioł grzeje wtedy dla niego jak dla pokoju. Gdy nie da się jej odczytać, nie prosi o nic.",
-          "needed_temperature": "Tylko dla obiegu, który zawsze potrzebuje wody cieplejszej niż z krzywej, np. nagrzewnica albo zasobnik: gdy prosi, woda ma co najmniej tyle. Zostaw puste dla podłogi za mieszaczem.",
-          "needed_entity": "Encja podająca wodę, której obieg potrzebuje teraz; ma pierwszeństwo przed wartością wyżej, która ją zastępuje, gdy nie da się jej odczytać.",
+          "needed_temperature": "Tylko dla obiegu, który zawsze potrzebuje wody cieplejszej niż z krzywej, np. nagrzewnica albo zasobnik: gdy prosi, woda ma co najmniej tyle. Przy podłodze zostaw puste i podaj wyżej, czy obieg ma mieszacz.",
+          "needed_entity": "Encja podająca wodę, której obieg potrzebuje teraz, bez dodatku. Gdy wybierzesz wodę tego obiegu, liczy się wyższa z tych dwóch. Gdy nie da się jej odczytać, zastępuje ją inna woda tego obiegu.",
           "flow_entity": "Własne zasilanie obiegu: za jego zaworem albo za buforem lub sprzęgłem. Puste: obieg prosto z kotła używa zasilania kotła. Zawór mieszający wtyczki go wymaga: za gorąco przez minutę albo brak odczytu i zawór się zamyka.",
           "return_entity": "Własny powrót obiegu, z jego pomieszczeń. Puste: obieg prosto z kotła używa powrotu kotła. Pokazywany na stronie Smart Boiler obok zasilania; sterowanie go nie używa. Nigdy powrót kotła.",
           "remove_circuit": "Usuwa ten obieg i jego listę pokoi przy zapisie. Ostatni pozostały obieg dostaje wszystkie pokoje.",
@@ -299,7 +316,14 @@
           "mixing_target_entity": "Encja, której temperatura ustala wodę regulatora. Wtyczka zapisuje w niej wodę obiegu i przywraca zastaną wartość, gdy sterowanie ją oddaje. Musi przyjmować wartości do najwyższej temperatury wody.",
           "mixing_valve_entity": "Encja, która ustala położenie zaworu, od 0 do 100 %. Wtyczka otwiera go małymi krokami, zamyka, gdy żaden pokój obiegu od pewnego czasu nie prosił, i zostawia zamknięty, gdy sterowanie go oddaje.",
           "floor_limiter": "EN 1264-4 wymaga przy każdej podłodze grzanej wodą ogranicznika niezależnego od sterowania, działającego też bez prądu, który zatrzymuje jej pompę. Sterowanie czeka, aż potwierdzisz, że jest zamontowany.",
-          "water_excess": "O ile cieplejsza ma być woda z kotła niż woda za mieszaczem: zwykle od {excess_motor_low} do {excess_motor_high} dla mieszacza z siłownikiem, od {excess_fixed_low} do {excess_fixed_high} dla stałego zaworu termostatycznego."
+          "water_excess": "O ile cieplejsza ma być woda z kotła niż woda za mieszaczem: zwykle od {excess_motor_low} do {excess_motor_high} dla mieszacza z siłownikiem, od {excess_fixed_low} do {excess_fixed_high} dla stałego zaworu termostatycznego.",
+          "boiler_controls_circuit": "Czy ten obieg prowadzi regulator kotła, pokojowy albo pogodowy? Nadpisywałby wodę wtyczki. Dopóki nie odpowiesz, sterowanie jest wyłączone. Nikt jeszcze nie potwierdził takiego sterowania modułem na prawdziwym kotle.",
+          "second_setpoint": "Encja, która ustala wodę obiegu. ESPHome: liczba drugiego obiegu (t_set_ch2). EMS-ESP: zadana temperatura zasilania modułu mieszacza, tam też odczytywana. Zła encja może wpuścić w podłogę za gorącą wodę.",
+          "second_switch": "Co włącza ten obieg. ESPHome: przełącznik drugiego obiegu (ch2_active). EMS-ESP: pompa modułu (pumpstatus), włączana dopiero, gdy moduł pokaże wodę wtyczki. Zła encja: pokoje marzną.",
+          "second_present": "Czujnik ESPHome, który mówi, czy kocioł ma drugi obieg (ch2_present). Gdy mówi „nie” albo nic, sterowanie nie ruszy.",
+          "second_active": "Czujnik ESPHome, który mówi, czy kocioł prowadzi drugi obieg (ch2_active). Gdy nie włączy się na czas, wtyczka oddaje sam ten obieg; pozostałe działają dalej.",
+          "second_read_back": "Gdzie widać drugą zadaną samego kotła. Zostaw puste, jeśli pokazuje ją encja zadanej. Gdy trzyma inną wartość niż wtyczka, oddawany jest sam ten obieg.",
+          "second_pump_with_setpoint": "„Tak” dla MM10 albo gdy nie wiesz: pompa czeka wtedy, aż moduł pokaże wodę wtyczki. „Nie”: gdy moduł nie pokazuje wody przy wyłączonej pompie, wtyczka raz spróbuje ją włączyć."
         }
       },
       "control": {
@@ -426,8 +450,13 @@
       "gas_meter_in_another_role": "Ta encja zasila już inny sygnał kotła: wybierz sam licznik gazu.",
       "fixed_temperature_missing": "Termostatyczny zawór mieszający (stały) wymaga swojej nastawy temperatury.",
       "max_flow_needed_for_underfloor": "Pętle podłogówki bez własnego mieszacza wymagają najwyższej temperatury wody: granicy podłogi od instalatora albo z instrukcji.",
-      "need_on_underfloor": "Ogrzewanie podłogowe z potrzebą wody: przy każdym wołaniu kocioł idzie do tej temperatury. Podłoga za mieszaczem jej nie potrzebuje — zostaw puste. Wyślij ponownie, by ją zachować.",
-      "max_flow_hot_floor": "Powyżej {hot_floor} pętle podłogówki bez własnego mieszacza albo za zaworem mieszającym prowadzonym przez wtyczkę grożą pękniętym jastrychem, wypaczoną podłogą i uszkodzonymi rurami: typowa podłoga przekracza na powierzchni {floor_surface} z EN 1264 dla pomieszczeń mieszkalnych przy zasilaniu powyżej około {floor_supply}. Wpisz granicę podłogi od instalatora albo z instrukcji albo wyślij ponownie, by zachować tę wartość — podłogę oceniasz Ty.",
+      "need_on_underfloor": "Ogrzewanie podłogowe z potrzebą wody: przy każdym wołaniu kocioł idzie co najmniej do tej temperatury. Lepiej zostaw puste i podaj, czy obieg ma mieszacz: wtyczka sama wtedy wyliczy wodę. Wyślij ponownie, by ją zachować.",
+      "water_temperature_missing": "Stała temperatura wymaga wartości: wpisz, jaką wodę mają dostawać te pokoje.",
+      "water_choice_missing": "Wybierz wodę tego obiegu: po odpowiedzi o mieszaczu wpisana wcześniej „Potrzebna temperatura wody” już się nie liczy.",
+      "underfloor_answer_missing": "Podaj, czy ten obieg zasila pętle podłogówki: bez mieszacza woda z kotła trafia do nich taka, jaka jest. Jeśli nie wiesz, zostaw pytanie o mieszacz bez odpowiedzi: wszystko działa jak dotąd.",
+      "floor_needs_own_water": "Podłogówka w tym obiegu wymaga własnej krzywej albo stałej temperatury: krzywa główna jest dla grzejników i może być za gorąca dla podłogi.",
+      "floor_own_water": "Podłoga dostaje własną wodę. Najpierw sprawdź, czy chroni ją ogranicznik bezpieczeństwa, który działa bez tego sterowania i bez prądu. „Najniższa temperatura wody” to teraz {lowest_water}: chłodniejszej wody podłoga nie dostanie. Pod wrażliwą okładziną, np. drewnem, trzymaj jej krzywą blisko głównej, żeby woda się nie wahała. Wyślij ponownie, by to zachować.",
+      "max_flow_hot_floor": "Powyżej {hot_floor} pętle podłogówki bez własnego mieszacza albo takie, których zmieszaną wodę ustala wtyczka, grożą pękniętym jastrychem, wypaczoną podłogą i uszkodzonymi rurami: typowa podłoga przekracza na powierzchni {floor_surface} z EN 1264 dla pomieszczeń mieszkalnych przy zasilaniu powyżej około {floor_supply}. Wpisz granicę podłogi od instalatora albo z instrukcji albo wyślij ponownie, by zachować tę wartość — podłogę oceniasz Ty.",
       "missing_signal": "Brakuje wymaganego sygnału.",
       "implausible_parameter": "Parametr jest poza wiarygodnym zakresem.",
       "duplicate_circuit": "Dwa obiegi mają ten sam wewnętrzny identyfikator. Zdarza się to tylko po ręcznej zmianie zapisanych ustawień. Usuń jeden z nich.",
@@ -520,6 +549,10 @@
       "mixing_entity_twice": "Ta encja ma już inną rolę: drugie pole, inny obieg, sygnał kotła albo pokój.",
       "mixing_target_cannot_take": "Ta encja nie przyjmie wody obiegu: nie przyjmuje temperatury albo niczego nie wyższego niż najwyższa temperatura wody.",
       "mixing_valve_cannot_take": "Ta encja nie przyjmie położenia od 0 do 100 %.",
+      "second_water_missing": "Wybierz wodę tego obiegu: wtyczka ustawia ją osobno od wody kotła.",
+      "max_flow_needed_for_second": "Podłoga w obiegu mieszanym przez kocioł wymaga najwyższej temperatury wody: granicy podłogi od instalatora albo z instrukcji. Wtyczka nigdy nie prosi o więcej.",
+      "second_entity_needed": "Wybierz tę encję: bez niej wtyczka nie ustawi obiegu mieszanego przez kocioł.",
+      "second_entity_twice": "Ta encja ma już inną rolę: inne pole tutaj, inny obieg, sterowanie, sygnał kotła albo pokój.",
       "circuit_return_is_flow": "Czujnik powrotu to czujnik zasilania tego obiegu: wybierz czujnik na jego rurze powrotnej.",
       "circuit_return_is_boiler": "To jeden z sygnałów samego kotła: obieg z własnym mieszaniem ma własny powrót — wybierz czujnik na jego rurze powrotnej.",
       "circuit_return_twice": "Ta encja pełni już inną rolę: czujnik lub encja innego obiegu, zawór tego obiegu albo pomieszczenie.",
@@ -785,6 +818,11 @@
           "name": "Nazwa",
           "control": "Typ obiegu",
           "unmixed_underfloor": "Pętle podłogówki bez własnego mieszacza",
+          "has_mixer": "Obieg ma własny mieszacz",
+          "water_choice": "Woda tego obiegu",
+          "water_temperature": "Stała temperatura tego obiegu",
+          "floor_choice": "Woda dla pokoi z podłogówką",
+          "floor_temperature": "Stała temperatura dla pokoi z podłogówką",
           "zones": "Zasilane pokoje",
           "area": "Dodaj pokoje z obszaru",
           "devices": "Pojedyncze urządzenia pokoju",
@@ -805,23 +843,35 @@
           "mixing_target_entity": "Temperatura zadana regulatora",
           "mixing_valve_entity": "Położenie zaworu",
           "floor_limiter": "Ogranicznik bezpieczeństwa podłogi jest zamontowany",
-          "water_excess": "Zapas temperatury wody z kotła"
+          "water_excess": "Zapas temperatury wody z kotła",
+          "boiler_controls_circuit": "Ten obieg prowadzi regulator kotła",
+          "second_setpoint": "Zadana temperatura wody tego obiegu",
+          "second_switch": "Włącznik tego obiegu",
+          "second_present": "Kocioł ma drugi obieg",
+          "second_active": "Drugi obieg jest włączony",
+          "second_read_back": "Odczyt zadanej temperatury wody",
+          "second_pump_with_setpoint": "Polecenie pompy niesie zadaną temperaturę"
         },
         "data_description": {
           "name": "Pokazywana w menu: obszar, nazwa pokoju albo dowolna nazwa. Pusta: numer obiegu.",
-          "control": "Skąd bierze się jego woda: prosto z kotła, mieszana przez kocioł, przez inną automatykę, stałym zaworem mieszającym albo zaworem mieszającym prowadzonym przez wtyczkę. Sterowanie pozwala na najwyżej jeden obieg prosto z kotła i żaden mieszany przez kocioł.",
-          "unmixed_underfloor": "Czy zasila pętle podłogówki bez własnego mieszacza? Dopóki nie odpowiesz, sterowanie jest wyłączone: za gorąca woda może uszkodzić podłogę. „Tak” wymaga najwyższej temperatury wody dla podłogi.",
+          "control": "Gdzie miesza się jego woda, jeśli w ogóle. Pętla podłogówki z zaworem RTL (na powrocie) nie ma zaworu mieszającego: wybierz obieg prosto z kotła. Takich obiegów może być kilka; mieszany przez kocioł działa tylko przez ESPHome i EMS-ESP.",
+          "unmixed_underfloor": "Czy zasila pętle podłogówki bez własnego mieszacza? Dopóki nie odpowiesz, sterowanie jest wyłączone: za gorąca woda może uszkodzić podłogę. „Tak” wymaga najwyższej temperatury wody dla podłogi, a przy innej automatyce także własnej wody obiegu.",
+          "has_mixer": "Mieszacz schładza wodę z kotła dla tego obiegu; sama pompa tego nie robi. Błędne „Tak” może wpuścić w podłogę za gorącą wodę. Przy „Nie” jego „Najwyższa temperatura wody” ogranicza wodę z kotła dla całego domu. Dopóki nie odpowiesz, wszystko działa jak dotąd.",
+          "water_choice": "Krzywa główna, własna krzywa (ustawiana na stronie Smart Boiler) albo stała temperatura. Wygrywa najcieplejsza woda, jakiej potrzebuje grzejący obieg. Za chłodna: pokoje marzną. Przy dwóch obiegach prosto z kotła sterowanie czeka na odpowiedź.",
+          "water_temperature": "Woda, którą dostaje ten obieg, gdy grzeje, bez względu na pogodę. Za wysoka: za ciepło w pokojach i więcej gazu; za niska: pokoje marzną. Za sprzęgłem hydraulicznym może dopływać chłodniejsza.",
+          "floor_choice": "Liczy się, gdy grzeją tylko pokoje z podłogówką; gdy grzeją też grzejniki, podłoga dostaje ich wodę. Wybierz krzywą główną, gdy pętle mają ogranicznik powrotu, mieszacz ustawiony ręcznie albo są na powrocie grzejników: inaczej podłoga może być zimna.",
+          "floor_temperature": "Woda, gdy grzeją tylko pokoje z podłogówką, bez względu na pogodę. Za wysoka: gorąca podłoga i więcej gazu; za niska: pokoje marzną.",
           "zones": "Pokoje, które ogrzewa ten obieg, spośród termostatów liczonych przez VT dla kotła centralnego. Pokój bez obiegu nadal liczy się jako wołający, ale nie ustala wody żadnego obiegu.",
           "area": "Skrót: pokoje z tego obszaru zostaną dodane do listy przy zapisie.",
           "devices": "Dla pokoju, który ten obieg zasila tylko w części: jego urządzenia zamiast całego pokoju.",
           "underfloor": "Pokoje tu z ogrzewaniem podłogowym; pozostałe to grzejniki, chyba że konwektory. Podłoga reaguje wolno, więc gdy gdziekolwiek w domu jest podłogówka, każda krzywa idzie za 12-godzinną średnią temperatury zewnętrznej.",
           "convectors": "Pokoje tu z konwektorami (klimakonwektorami); pozostałe to grzejniki, chyba że podłogówka.",
           "outside_boiler": "Termostaty VT, które jego kocioł centralny celowo pomija, np. grzejnik otwarty jako bypass: dostają wodę obiegu, ale nigdy nie proszą o ciepło i nie są wskazywane jako zapomniane.",
-          "max_flow": "{max_flow_default}, gdy puste; za niska: pokoje marzną. Podłoga: najwyżej {screed_max} na jastrychu cementowym albo anhydrytowym, {asphalt_max} na asfalcie lanym (EN 1264-4). Po oddaniu obowiązuje tylko maksimum kotła.",
+          "max_flow": "Bez mieszacza ogranicza wodę z kotła dla całego domu; za niska: pokoje marzną. Podłoga: najwyżej {screed_max}, w asfalcie lanym {asphalt_max}; za wymiennikiem ciepła dodaj jego różnicę i załóż za nim ogranicznik. Po oddaniu obowiązuje tylko maksimum kotła.",
           "fixed_temperature": "Nastawa termostatycznego zaworu mieszającego; wymagana dla tego typu. Mówi pokojom, jaką wodę dostają: niższą z wody kotła i tej nastawy.",
           "request_entity": "Encja włączona, gdy własny sterownik obiegu chce ciepła; kocioł grzeje wtedy dla niego jak dla pokoju. Gdy nie da się jej odczytać, nie prosi o nic.",
-          "needed_temperature": "Tylko dla obiegu, który zawsze potrzebuje wody cieplejszej niż z krzywej, np. nagrzewnica albo zasobnik: gdy prosi, woda ma co najmniej tyle. Zostaw puste dla podłogi za mieszaczem.",
-          "needed_entity": "Encja podająca wodę, której obieg potrzebuje teraz; ma pierwszeństwo przed wartością wyżej, która ją zastępuje, gdy nie da się jej odczytać.",
+          "needed_temperature": "Tylko dla obiegu, który zawsze potrzebuje wody cieplejszej niż z krzywej, np. nagrzewnica albo zasobnik: gdy prosi, woda ma co najmniej tyle. Przy podłodze zostaw puste i podaj wyżej, czy obieg ma mieszacz.",
+          "needed_entity": "Encja podająca wodę, której obieg potrzebuje teraz, bez dodatku. Gdy wybierzesz wodę tego obiegu, liczy się wyższa z tych dwóch. Gdy nie da się jej odczytać, zastępuje ją inna woda tego obiegu.",
           "flow_entity": "Własne zasilanie obiegu: za jego zaworem albo za buforem lub sprzęgłem. Puste: obieg prosto z kotła używa zasilania kotła. Zawór mieszający wtyczki go wymaga: za gorąco przez minutę albo brak odczytu i zawór się zamyka.",
           "return_entity": "Własny powrót obiegu, z jego pomieszczeń. Puste: obieg prosto z kotła używa powrotu kotła. Pokazywany na stronie Smart Boiler obok zasilania; sterowanie go nie używa. Nigdy powrót kotła.",
           "remove_circuit": "Usuwa ten obieg i jego listę pokoi przy zapisie. Ostatni pozostały obieg dostaje wszystkie pokoje.",
@@ -831,7 +881,14 @@
           "mixing_target_entity": "Encja, której temperatura ustala wodę regulatora. Wtyczka zapisuje w niej wodę obiegu i przywraca zastaną wartość, gdy sterowanie ją oddaje. Musi przyjmować wartości do najwyższej temperatury wody.",
           "mixing_valve_entity": "Encja, która ustala położenie zaworu, od 0 do 100 %. Wtyczka otwiera go małymi krokami, zamyka, gdy żaden pokój obiegu od pewnego czasu nie prosił, i zostawia zamknięty, gdy sterowanie go oddaje.",
           "floor_limiter": "EN 1264-4 wymaga przy każdej podłodze grzanej wodą ogranicznika niezależnego od sterowania, działającego też bez prądu, który zatrzymuje jej pompę. Sterowanie czeka, aż potwierdzisz, że jest zamontowany.",
-          "water_excess": "O ile cieplejsza ma być woda z kotła niż woda za mieszaczem: zwykle od {excess_motor_low} do {excess_motor_high} dla mieszacza z siłownikiem, od {excess_fixed_low} do {excess_fixed_high} dla stałego zaworu termostatycznego."
+          "water_excess": "O ile cieplejsza ma być woda z kotła niż woda za mieszaczem: zwykle od {excess_motor_low} do {excess_motor_high} dla mieszacza z siłownikiem, od {excess_fixed_low} do {excess_fixed_high} dla stałego zaworu termostatycznego.",
+          "boiler_controls_circuit": "Czy ten obieg prowadzi regulator kotła, pokojowy albo pogodowy? Nadpisywałby wodę wtyczki. Dopóki nie odpowiesz, sterowanie jest wyłączone. Nikt jeszcze nie potwierdził takiego sterowania modułem na prawdziwym kotle.",
+          "second_setpoint": "Encja, która ustala wodę obiegu. ESPHome: liczba drugiego obiegu (t_set_ch2). EMS-ESP: zadana temperatura zasilania modułu mieszacza, tam też odczytywana. Zła encja może wpuścić w podłogę za gorącą wodę.",
+          "second_switch": "Co włącza ten obieg. ESPHome: przełącznik drugiego obiegu (ch2_active). EMS-ESP: pompa modułu (pumpstatus), włączana dopiero, gdy moduł pokaże wodę wtyczki. Zła encja: pokoje marzną.",
+          "second_present": "Czujnik ESPHome, który mówi, czy kocioł ma drugi obieg (ch2_present). Gdy mówi „nie” albo nic, sterowanie nie ruszy.",
+          "second_active": "Czujnik ESPHome, który mówi, czy kocioł prowadzi drugi obieg (ch2_active). Gdy nie włączy się na czas, wtyczka oddaje sam ten obieg; pozostałe działają dalej.",
+          "second_read_back": "Gdzie widać drugą zadaną samego kotła. Zostaw puste, jeśli pokazuje ją encja zadanej. Gdy trzyma inną wartość niż wtyczka, oddawany jest sam ten obieg.",
+          "second_pump_with_setpoint": "„Tak” dla MM10 albo gdy nie wiesz: pompa czeka wtedy, aż moduł pokaże wodę wtyczki. „Nie”: gdy moduł nie pokazuje wody przy wyłączonej pompie, wtyczka raz spróbuje ją włączyć."
         }
       },
       "control": {
@@ -972,8 +1029,13 @@
       "gas_meter_in_another_role": "Ta encja zasila już inny sygnał kotła: wybierz sam licznik gazu.",
       "fixed_temperature_missing": "Termostatyczny zawór mieszający (stały) wymaga swojej nastawy temperatury.",
       "max_flow_needed_for_underfloor": "Pętle podłogówki bez własnego mieszacza wymagają najwyższej temperatury wody: granicy podłogi od instalatora albo z instrukcji.",
-      "need_on_underfloor": "Ogrzewanie podłogowe z potrzebą wody: przy każdym wołaniu kocioł idzie do tej temperatury. Podłoga za mieszaczem jej nie potrzebuje — zostaw puste. Wyślij ponownie, by ją zachować.",
-      "max_flow_hot_floor": "Powyżej {hot_floor} pętle podłogówki bez własnego mieszacza albo za zaworem mieszającym prowadzonym przez wtyczkę grożą pękniętym jastrychem, wypaczoną podłogą i uszkodzonymi rurami: typowa podłoga przekracza na powierzchni {floor_surface} z EN 1264 dla pomieszczeń mieszkalnych przy zasilaniu powyżej około {floor_supply}. Wpisz granicę podłogi od instalatora albo z instrukcji albo wyślij ponownie, by zachować tę wartość — podłogę oceniasz Ty.",
+      "need_on_underfloor": "Ogrzewanie podłogowe z potrzebą wody: przy każdym wołaniu kocioł idzie co najmniej do tej temperatury. Lepiej zostaw puste i podaj, czy obieg ma mieszacz: wtyczka sama wtedy wyliczy wodę. Wyślij ponownie, by ją zachować.",
+      "water_temperature_missing": "Stała temperatura wymaga wartości: wpisz, jaką wodę mają dostawać te pokoje.",
+      "water_choice_missing": "Wybierz wodę tego obiegu: po odpowiedzi o mieszaczu wpisana wcześniej „Potrzebna temperatura wody” już się nie liczy.",
+      "underfloor_answer_missing": "Podaj, czy ten obieg zasila pętle podłogówki: bez mieszacza woda z kotła trafia do nich taka, jaka jest. Jeśli nie wiesz, zostaw pytanie o mieszacz bez odpowiedzi: wszystko działa jak dotąd.",
+      "floor_needs_own_water": "Podłogówka w tym obiegu wymaga własnej krzywej albo stałej temperatury: krzywa główna jest dla grzejników i może być za gorąca dla podłogi.",
+      "floor_own_water": "Podłoga dostaje własną wodę. Najpierw sprawdź, czy chroni ją ogranicznik bezpieczeństwa, który działa bez tego sterowania i bez prądu. „Najniższa temperatura wody” to teraz {lowest_water}: chłodniejszej wody podłoga nie dostanie. Pod wrażliwą okładziną, np. drewnem, trzymaj jej krzywą blisko głównej, żeby woda się nie wahała. Wyślij ponownie, by to zachować.",
+      "max_flow_hot_floor": "Powyżej {hot_floor} pętle podłogówki bez własnego mieszacza albo takie, których zmieszaną wodę ustala wtyczka, grożą pękniętym jastrychem, wypaczoną podłogą i uszkodzonymi rurami: typowa podłoga przekracza na powierzchni {floor_surface} z EN 1264 dla pomieszczeń mieszkalnych przy zasilaniu powyżej około {floor_supply}. Wpisz granicę podłogi od instalatora albo z instrukcji albo wyślij ponownie, by zachować tę wartość — podłogę oceniasz Ty.",
       "hand_back_value_missing": "Sposób „wartość” wymaga wartości oddania.",
       "hand_back_entity_missing": "Sposób „przełącznik” wymaga przełącznika sterowania zewnętrznego.",
       "hand_back_timeout_not_expiring": "Limit czasu urządzenia oddaje sterowanie tylko przy zapisach wygasających; wybierz wartość albo przełącznik.",
@@ -1067,6 +1129,10 @@
       "mixing_entity_twice": "Ta encja ma już inną rolę: drugie pole, inny obieg, sygnał kotła albo pokój.",
       "mixing_target_cannot_take": "Ta encja nie przyjmie wody obiegu: nie przyjmuje temperatury albo niczego nie wyższego niż najwyższa temperatura wody.",
       "mixing_valve_cannot_take": "Ta encja nie przyjmie położenia od 0 do 100 %.",
+      "second_water_missing": "Wybierz wodę tego obiegu: wtyczka ustawia ją osobno od wody kotła.",
+      "max_flow_needed_for_second": "Podłoga w obiegu mieszanym przez kocioł wymaga najwyższej temperatury wody: granicy podłogi od instalatora albo z instrukcji. Wtyczka nigdy nie prosi o więcej.",
+      "second_entity_needed": "Wybierz tę encję: bez niej wtyczka nie ustawi obiegu mieszanego przez kocioł.",
+      "second_entity_twice": "Ta encja ma już inną rolę: inne pole tutaj, inny obieg, sterowanie, sygnał kotła albo pokój.",
       "circuit_return_is_flow": "Czujnik powrotu to czujnik zasilania tego obiegu: wybierz czujnik na jego rurze powrotnej.",
       "circuit_return_is_boiler": "To jeden z sygnałów samego kotła: obieg z własnym mieszaniem ma własny powrót — wybierz czujnik na jego rurze powrotnej.",
       "circuit_return_twice": "Ta encja pełni już inną rolę: czujnik lub encja innego obiegu, zawór tego obiegu albo pomieszczenie.",
@@ -1111,6 +1177,31 @@
         "yes": "Tak",
         "no": "Nie",
         "dont_know": "Nie wiem"
+      }
+    },
+    "has_mixer": {
+      "options": {
+        "yes": "Tak, ma mieszacz",
+        "no": "Nie, tylko pompę albo zawory"
+      }
+    },
+    "boiler_controls_circuit": {
+      "options": {
+        "yes": "Tak, prowadzi go regulator",
+        "no": "Nie, nic innego go nie ustawia"
+      }
+    },
+    "second_pump_with_setpoint": {
+      "options": {
+        "yes": "Tak albo nie wiem",
+        "no": "Nie"
+      }
+    },
+    "water_choice": {
+      "options": {
+        "main_curve": "Krzywa główna",
+        "own_curve": "Własna krzywa",
+        "fixed": "Stała temperatura"
       }
     },
     "write_path": {
@@ -1415,6 +1506,8 @@
               "load_below_min_room_control": "Przerwy: głównie sterowanie w pomieszczeniach",
               "load_below_min_warm_water": "Przerwy: woda za ciepła dla pomieszczeń",
               "load_below_min_cold_water": "Przerwy: woda za zimna dla niedogrzanych pomieszczeń",
+              "load_below_min_warm_water_main_curve": "Przerwy: woda krzywej głównej za ciepła dla jej pomieszczeń",
+              "load_below_min_cold_water_main_curve": "Przerwy: woda krzywej głównej za zimna dla jej niedogrzanych pomieszczeń",
               "load_below_min_cause_unknown": "Przerwy: przyczyna nieznana",
               "load_sometimes_below_min_power": "Łagodne dni: czasem z przerwami",
               "load_rarely_below_min_power": "Łagodne dni: rzadko z przerwami",
@@ -1448,6 +1541,8 @@
               "vt_calls": "prawdopodobnie częste wezwania VT",
               "boiler_minimum": "prawdopodobnie najmniejszy płomień kotła ponad potrzeby domu",
               "water": "prawdopodobnie woda cieplejsza, niż pomieszczenia odbierają",
+              "water_main_curve": "prawdopodobnie woda krzywej głównej cieplejsza, niż jej pomieszczenia odbierają",
+              "water_other": "prawdopodobnie woda cieplejsza, niż pomieszczenia odbierają, i nie wiadomo, czy krzywej głównej",
               "restarts": "prawdopodobnie samodzielne starty kotła",
               "hot_water": "głównie zaraz po ciepłej wodzie",
               "unknown": "przyczyna nieznana",
@@ -1597,6 +1692,12 @@
           },
           "estimate_from_power": {
             "name": "Szacunek z minimalnej mocy"
+          },
+          "water_of": {
+            "name": "Oceniane po wodzie",
+            "state": {
+              "main_curve": "Krzywa główna"
+            }
           }
         }
       },
@@ -1733,8 +1834,8 @@
               "boiler_fault": "Kocioł zgłasza własną usterkę: grzanie wyłączone",
               "circuit_asks": "Obieg sterowany przez inną automatykę prosi o ciepło",
               "circuit_request_unknown": "Prośby obiegu nie da się odczytać: nie prosi",
-              "limit_circuit_need": "Podniesiona dla potrzeby obiegu: innej automatyki albo wody zaworu mieszającego plus zapas",
-              "mixing_only": "Wodę ustalają tylko obiegi mieszane: ich woda plus zapas",
+              "limit_circuit_need": "Podniesiona dla potrzeby obiegu: innej automatyki albo własnej wody obiegu (z zapasem przy mieszaniu)",
+              "mixing_only": "Wodę z kotła ustalają tylko obiegi z własną wodą: ich woda (z zapasem przy mieszaniu)",
               "outdoor_cutoff": "Ogrzewanie wstrzymane przez odcięcie zewnętrzne: VT woła i na zewnątrz jest cieplej niż próg odcięcia"
             }
           },
@@ -1758,9 +1859,11 @@
               "thermostat_setpoint_same_as_read_back": "Własna nastawa termostatu to odczyt zwrotny nastawy",
               "read_back_in_another_role": "Odczyt zwrotny jest też inną encją ustawień",
               "no_topology": "Nie zadeklarowano podłączenia bramki",
-              "one_direct_circuit_only": "Najwyżej jeden obieg wprost z kotła i żaden mieszany przez kocioł",
+              "one_direct_circuit_only": "Nie ustawiono żadnego obiegu grzewczego",
+              "circuits_water_not_answered": "Kilka obiegów wprost z kotła: nie podano wody każdego z nich",
+              "circuit_water_incomplete": "Własna woda obiegu nie jest w pełni ustawiona",
               "underfloor_without_max_flow": "Ogrzewanie podłogowe na obiegu bez mieszania nie ma ustawionego maksimum",
-              "underfloor_not_answered": "Brak odpowiedzi o podłogówce na obiegu wprost z kotła",
+              "underfloor_not_answered": "Brak odpowiedzi o podłogówce na obiegu bez mieszacza",
               "no_vt_boiler_helper": "Nie wybrano pomocnika kotła centralnego VT",
               "lowest_water_from_manual": "Brak najniższej temperatury wody z instrukcji kotła",
               "boiler_technology_not_answered": "Brak odpowiedzi: kocioł niskotemperaturowy czy standardowy",
@@ -1818,7 +1921,15 @@
               "mixing_incomplete": "Zaworowi mieszającemu prowadzonemu przez wtyczkę brakuje ustawienia",
               "mixing_entity_in_two_roles": "Encja zaworu mieszającego ma inną rolę",
               "mixing_on_relay": "Zawór mieszający prowadzony przez wtyczkę na ścieżce przekaźnika",
-              "mixing_floor_limiter_not_confirmed": "Podłoga za zaworem mieszającym bez potwierdzonego ogranicznika bezpieczeństwa"
+              "mixing_floor_limiter_not_confirmed": "Podłoga za zaworem mieszającym bez potwierdzonego ogranicznika bezpieczeństwa",
+              "second_circuit_gateway_faulty": "Bramka OpenTherm nie potrafi jeszcze ustawiać drugiego obiegu",
+              "second_circuit_not_settable": "To połączenie nie potrafi ustawiać obiegu mieszanego przez kocioł",
+              "second_circuit_control_unit_not_answered": "Brak odpowiedzi czy obieg mieszany przez kocioł prowadzi regulator kotła",
+              "second_circuit_control_unit": "Obieg mieszany przez kocioł prowadzi regulator kotła",
+              "second_circuit_two": "Więcej niż jeden obieg jest mieszany przez kocioł",
+              "second_circuit_entities": "Brakuje encji obiegu mieszanego przez kocioł albo któraś nie pasuje",
+              "second_circuit_without_max_flow": "Podłoga na obiegu mieszanym przez kocioł bez najwyższej temperatury wody",
+              "second_circuit_not_present": "Kocioł nie zgłasza drugiego obiegu"
             }
           },
           "blockers_text": {
@@ -1955,6 +2066,9 @@
           },
           "boiler_lowest_water": {
             "name": "Własna najniższa temperatura wody kotła"
+          },
+          "second_circuit": {
+            "name": "Obieg mieszany przez kocioł"
           }
         }
       },
@@ -2564,9 +2678,11 @@
               "thermostat_setpoint_same_as_read_back": "Własna nastawa termostatu to odczyt zwrotny nastawy",
               "read_back_in_another_role": "Odczyt zwrotny jest też inną encją ustawień",
               "no_topology": "Nie zadeklarowano podłączenia bramki",
-              "one_direct_circuit_only": "Najwyżej jeden obieg wprost z kotła i żaden mieszany przez kocioł",
+              "one_direct_circuit_only": "Nie ustawiono żadnego obiegu grzewczego",
+              "circuits_water_not_answered": "Kilka obiegów wprost z kotła: nie podano wody każdego z nich",
+              "circuit_water_incomplete": "Własna woda obiegu nie jest w pełni ustawiona",
               "underfloor_without_max_flow": "Ogrzewanie podłogowe na obiegu bez mieszania nie ma ustawionego maksimum",
-              "underfloor_not_answered": "Brak odpowiedzi o podłogówce na obiegu wprost z kotła",
+              "underfloor_not_answered": "Brak odpowiedzi o podłogówce na obiegu bez mieszacza",
               "no_vt_boiler_helper": "Nie wybrano pomocnika kotła centralnego VT",
               "lowest_water_from_manual": "Brak najniższej temperatury wody z instrukcji kotła",
               "boiler_technology_not_answered": "Brak odpowiedzi: kocioł niskotemperaturowy czy standardowy",
@@ -2624,7 +2740,15 @@
               "mixing_incomplete": "Zaworowi mieszającemu prowadzonemu przez wtyczkę brakuje ustawienia",
               "mixing_entity_in_two_roles": "Encja zaworu mieszającego ma inną rolę",
               "mixing_on_relay": "Zawór mieszający prowadzony przez wtyczkę na ścieżce przekaźnika",
-              "mixing_floor_limiter_not_confirmed": "Podłoga za zaworem mieszającym bez potwierdzonego ogranicznika bezpieczeństwa"
+              "mixing_floor_limiter_not_confirmed": "Podłoga za zaworem mieszającym bez potwierdzonego ogranicznika bezpieczeństwa",
+              "second_circuit_gateway_faulty": "Bramka OpenTherm nie potrafi jeszcze ustawiać drugiego obiegu",
+              "second_circuit_not_settable": "To połączenie nie potrafi ustawiać obiegu mieszanego przez kocioł",
+              "second_circuit_control_unit_not_answered": "Brak odpowiedzi czy obieg mieszany przez kocioł prowadzi regulator kotła",
+              "second_circuit_control_unit": "Obieg mieszany przez kocioł prowadzi regulator kotła",
+              "second_circuit_two": "Więcej niż jeden obieg jest mieszany przez kocioł",
+              "second_circuit_entities": "Brakuje encji obiegu mieszanego przez kocioł albo któraś nie pasuje",
+              "second_circuit_without_max_flow": "Podłoga na obiegu mieszanym przez kocioł bez najwyższej temperatury wody",
+              "second_circuit_not_present": "Kocioł nie zgłasza drugiego obiegu"
             }
           },
           "blockers_text": {
@@ -2787,6 +2911,8 @@
               "vt_calls": "Wezwania VT: VT często uruchamia kocioł, z większą liczbą pomieszczeń albo na dłużej. Ustaw w VT opóźnienie załączenia albo wydłuż cykl pomieszczeń (kafelek „Progi VT” na stronie Smart Boiler)",
               "boiler_minimum": "Kocioł sam startuje ponownie: jego najmniejszy płomień daje więcej, niż dom teraz potrzebuje, więc może tylko włączać się i wyłączać. W VT nie ma czego zmieniać",
               "water": "Kocioł sam startuje ponownie: woda robi się cieplejsza, niż pomieszczenia odbierają, i palnik sam gaśnie. Krzywa grzewcza może być ustawiona za wysoko",
+              "water_main_curve": "Kocioł sam startuje ponownie: woda krzywej głównej robi się cieplejsza, niż jej pomieszczenia odbierają, i palnik sam gaśnie. Krzywa główna może być ustawiona za wysoko",
+              "water_other": "Kocioł sam startuje ponownie: woda robi się cieplejsza, niż pomieszczenia odbierają, i palnik sam gaśnie. Nie wiadomo, czy większość tych startów była na wodzie krzywej głównej: najpierw sprawdź obiegi z własną wodą",
               "restarts": "Kocioł sam startuje ponownie: jego najmniejszy płomień przewyższa potrzeby domu albo woda jest cieplejsza, niż pomieszczenia odbierają. Rozstrzygną to straty ciepła domu, gdy będą znane",
               "hot_water": "Ciepła woda: starty przychodzą zaraz po ładowaniu zasobnika albo poborze wody. Dla ogrzewania nie ma czego zmieniać",
               "unknown": "Nie wiadomo: przy większości startów nie było widać wezwania VT ani ciepłej wody",
@@ -3065,6 +3191,9 @@
           },
           "limit": {
             "name": "Próg"
+          },
+          "circuits": {
+            "name": "Za gorące obiegi"
           }
         }
       },
@@ -3170,6 +3299,13 @@
           },
           "kept": {
             "name": "Zapisane do strojenia"
+          },
+          "water_of": {
+            "name": "Czyja woda",
+            "state": {
+              "main_curve": "Krzywa główna",
+              "underfloor": "podłogówka"
+            }
           }
         }
       },
@@ -3224,6 +3360,23 @@
       },
       "alarm_mixing_valve_not_closing": {
         "name": "Sterowanie: zawór mieszający się nie zamyka, woda kotła ograniczona"
+      },
+      "alarm_second_circuit_lost": {
+        "name": "Sterowanie: oddany obieg mieszany przez kocioł",
+        "state_attributes": {
+          "status": {
+            "name": "Dlaczego został oddany",
+            "state": {
+              "not_shown": "Jego urządzenie nie odesłało temperatury wody ustawionej przez wtyczkę",
+              "another_controller": "Inny sterownik zmienia temperaturę jego wody albo jego przełącznik",
+              "switch_not_taken": "Jego przełącznik nie przyjął polecenia wtyczki",
+              "not_active": "Został włączony, a kocioł go nie prowadzi",
+              "not_present": "Kocioł zgłasza, że nie ma drugiego obiegu",
+              "no_value": "Jego encja nie przyjmuje żadnej temperatury wody do najwyższej temperatury obiegu",
+              "internal_error": "Błąd we wtyczce; szczegóły są w dzienniku Home Assistanta"
+            }
+          }
+        }
       }
     },
     "button": {
@@ -3279,13 +3432,43 @@
       "message": "Podaj, jak podłączona jest bramka, w „Interfejs kotła”. Inne powody: {count}; zobacz Stan sterowania."
     },
     "blocked_one_direct_circuit_only": {
-      "message": "Sterowanie obsługuje najwyżej jeden obieg zasilany wprost z kotła i żadnego mieszanego przez sam kocioł: zmień ustawienia obiegów. Inne powody: {count}; zobacz Stan sterowania."
+      "message": "Nie ustawiono żadnego obiegu grzewczego: dodaj go w ustawieniach obiegów. Inne powody: {count}; zobacz Stan sterowania."
+    },
+    "blocked_second_circuit_gateway_faulty": {
+      "message": "Przez bramkę OpenTherm wtyczka nie może ustawiać wody obiegu mieszanego przez kocioł ({circuits}): potrzebne są naprawione oprogramowanie bramki i późniejsza wersja wtyczki. Do tego czasu wybierz inny typ obiegu albo sam podgląd. Inne powody: {count}; zobacz Stan sterowania."
+    },
+    "blocked_second_circuit_not_settable": {
+      "message": "Obieg mieszany przez kocioł ({circuits}) wtyczka ustawia tylko przez ESPHome albo EMS-ESP: przy tym połączeniu wybierz inny typ obiegu. Jeśli prowadzi go kocioł albo inny sterownik, wpisz go jako „Sterowany przez inną automatykę”. Inne powody: {count}; zobacz Stan sterowania."
+    },
+    "blocked_second_circuit_control_unit_not_answered": {
+      "message": "Odpowiedz w ustawieniach obiegu, czy prowadzi go regulator kotła ({circuits}): nadpisywałby wodę ustawioną przez wtyczkę. Inne powody: {count}; zobacz Stan sterowania."
+    },
+    "blocked_second_circuit_control_unit": {
+      "message": "Ten obieg prowadzi regulator kotła ({circuits}) i nadpisywałby wodę ustawioną przez wtyczkę: wpisz go jako „Sterowany przez inną automatykę”. Inne powody: {count}; zobacz Stan sterowania."
+    },
+    "blocked_second_circuit_two": {
+      "message": "Wtyczka ustawia jeden obieg mieszany przez kocioł, nie więcej ({circuits}): wybierz inny typ dla pozostałych. Inne powody: {count}; zobacz Stan sterowania."
+    },
+    "blocked_second_circuit_entities": {
+      "message": "Encja obiegu mieszanego przez kocioł ({circuits}) nie jest wybrana, jest złego rodzaju albo służy już do czegoś innego: wybierz encje w ustawieniach obiegu. Inne powody: {count}; zobacz Stan sterowania."
+    },
+    "blocked_second_circuit_without_max_flow": {
+      "message": "Podłoga na obiegu mieszanym przez kocioł ({circuits}) potrzebuje najwyższej temperatury wody: wpisz ją w ustawieniach obiegu. Inne powody: {count}; zobacz Stan sterowania."
+    },
+    "blocked_second_circuit_not_present": {
+      "message": "Kocioł nie zgłasza drugiego obiegu ({circuits}), więc nie można ustawiać jego wody: sprawdź kocioł i wybraną do tego encję albo wybierz inny typ obiegu. Inne powody: {count}; zobacz Stan sterowania."
+    },
+    "blocked_circuits_water_not_answered": {
+      "message": "Więcej niż jeden obieg jest zasilany wprost z kotła: podaj w ustawieniach, jakiej wody potrzebuje każdy z nich (brak odpowiedzi: {circuits}). Inne powody: {count}; zobacz Stan sterowania."
+    },
+    "blocked_circuit_water_incomplete": {
+      "message": "Własna woda obiegu nie jest w pełni ustawiona ({circuits}): wybierz ją w ustawieniach obiegu i wpisz jej krzywą albo temperaturę. Inne powody: {count}; zobacz Stan sterowania."
     },
     "blocked_underfloor_without_max_flow": {
-      "message": "Podłogówka zasilana wprost z kotła potrzebuje swojej najwyższej temperatury wody: wpisz ją w ustawieniach obiegu. Inne powody: {count}; zobacz Stan sterowania."
+      "message": "Podłogówka, która dostaje wodę z kotła bez mieszania, potrzebuje swojej najwyższej temperatury wody ({circuits}): wpisz ją w ustawieniach obiegu. Inne powody: {count}; zobacz Stan sterowania."
     },
     "blocked_underfloor_not_answered": {
-      "message": "Za gorąca woda może zniszczyć podłogę: podaj w ustawieniach obiegu, czy zasila pętle podłogowe bez własnego mieszacza. Inne powody: {count}; zobacz Stan sterowania."
+      "message": "Za gorąca woda może zniszczyć podłogę: podaj w ustawieniach obiegu, czy zasila pętle podłogowe bez własnego mieszacza ({circuits}). Inne powody: {count}; zobacz Stan sterowania."
     },
     "blocked_ha_starting": {
       "message": "Home Assistant jeszcze się uruchamia: odczekaj chwilę. Inne powody: {count}; zobacz Stan sterowania."
@@ -3694,6 +3877,62 @@
         }
       }
     },
+    "circuit_water_needed": {
+      "title": "Podaj, jaką wodę dostają obiegi grzewcze",
+      "fix_flow": {
+        "step": {
+          "straight": {
+            "title": "Jaką wodę dostaje obieg {name}?",
+            "description": "Więcej niż jeden obieg jest zasilany prosto z kotła, więc sterowanie czeka, aż będzie znana woda każdego z nich. Kocioł daje najcieplejszą wodę, jakiej potrzebuje grzejący obieg, i nigdy więcej niż najmniejsza z ich „Najwyższych temperatur wody”.",
+            "data": {
+              "water_choice": "Woda tego obiegu",
+              "water_temperature": "Stała temperatura tego obiegu",
+              "unmixed_underfloor": "Pętle podłogówki bez własnego mieszacza",
+              "max_flow": "Najwyższa temperatura wody"
+            },
+            "data_description": {
+              "water_choice": "Krzywa główna, własna krzywa (potem ustawiana na stronie Smart Boiler) albo jedna stała temperatura. Za chłodna: pokoje marzną.",
+              "water_temperature": "Woda, którą dostaje ten obieg, gdy grzeje, bez względu na pogodę. Za wysoka: za ciepło w pokojach i więcej gazu; za niska: pokoje marzną.",
+              "unmixed_underfloor": "Czy zasila pętle podłogówki bez własnego mieszacza? Za gorąca woda może uszkodzić podłogę.",
+              "max_flow": "Granica podłogi od instalatora albo z instrukcji: najwyżej {screed_max}, w asfalcie lanym {asphalt_max}. Ogranicza wodę z kotła dla całego domu; za niska: pokoje marzną. Po oddaniu obowiązuje tylko maksimum kotła."
+            }
+          },
+          "other": {
+            "title": "Jaką wodę dostaje obieg {name}?",
+            "description": "Ten obieg prowadzi inna automatyka i do czasu odpowiedzi działa jak dotąd. Wpisana dotąd „Potrzebna temperatura wody” to {needed}; zastąpi ją woda wybrana tutaj.",
+            "data": {
+              "has_mixer": "Obieg ma własny mieszacz",
+              "unmixed_underfloor": "Pętle podłogówki bez własnego mieszacza",
+              "water_choice": "Woda tego obiegu",
+              "water_temperature": "Stała temperatura tego obiegu",
+              "max_flow": "Najwyższa temperatura wody"
+            },
+            "data_description": {
+              "has_mixer": "Mieszacz schładza wodę z kotła dla tego obiegu; sama pompa tego nie robi. Błędne „Tak” może wpuścić w podłogę za gorącą wodę. Przy „Nie” najwyższa temperatura wody tego obiegu ogranicza wodę z kotła dla całego domu.",
+              "unmixed_underfloor": "Czy zasila pętle podłogówki, także w pokojach, których VT nie zna? Bez mieszacza woda z kotła trafia do nich taka, jaka jest, a za gorąca może uszkodzić podłogę. „Tak” wymaga najwyższej temperatury wody dla podłogi i własnej wody obiegu.",
+              "water_choice": "Krzywa główna, własna krzywa (potem ustawiana na stronie Smart Boiler) albo jedna stała temperatura. Podłoga wymaga jednej z dwóch ostatnich. Za chłodna: pokoje marzną.",
+              "water_temperature": "Woda, którą dostaje ten obieg, gdy prosi, bez względu na pogodę; wpisana jest potrzebna dotąd temperatura. Za wysoka: więcej gazu; za niska: pokoje marzną.",
+              "max_flow": "Ogranicza wodę z kotła dla całego domu, bez względu na to, kto grzeje; za niska: pokoje marzną. Wartość wpisana wcześniej służyła tylko alarmowi tego obiegu, więc ją sprawdź. Podłoga jej wymaga, od instalatora albo z instrukcji: najwyżej {screed_max}, w asfalcie lanym {asphalt_max}. Bez podłogi puste pole niczego nie ogranicza. Po oddaniu obowiązuje tylko maksimum kotła."
+            }
+          }
+        },
+        "error": {
+          "water_temperature_missing": "Stała temperatura wymaga wartości: wpisz, jaką wodę ma dostawać ten obieg.",
+          "water_choice_missing": "Wybierz wodę tego obiegu.",
+          "underfloor_answer_missing": "Podaj, czy ten obieg zasila pętle podłogówki: bez mieszacza woda z kotła trafia do nich taka, jaka jest.",
+          "floor_needs_own_water": "Podłogówka w tym obiegu wymaga własnej krzywej albo stałej temperatury: krzywa główna jest dla grzejników.",
+          "max_flow_needed_for_underfloor": "Podłoga, która dostaje wodę z kotła bez mieszania, wymaga najwyższej temperatury wody: granicy podłogi od instalatora albo z instrukcji.",
+          "max_flow_hot_floor": "Powyżej {hot_floor} podłodze bez mieszacza grożą pęknięty jastrych, wypaczona podłoga i uszkodzone rury. Wpisz granicę podłogi od instalatora albo z instrukcji albo wyślij ponownie, by zachować tę wartość — podłogę oceniasz Ty.",
+          "floor_own_water": "Podłoga dostaje własną wodę. Najpierw sprawdź, czy chroni ją ogranicznik bezpieczeństwa, który działa bez tego sterowania i bez prądu. „Najniższa temperatura wody” to teraz {lowest_water}: chłodniejszej wody podłoga nie dostanie. Pod wrażliwą okładziną, np. drewnem, trzymaj jej krzywą blisko głównej, żeby woda się nie wahała. Wyślij ponownie, by to zachować.",
+          "hard_min_above_max": "Ta najwyższa temperatura wody jest niższa niż „Najniższa temperatura wody” ({lowest_water}), więc sterowanie nie mogłoby działać: podnieś ją albo najpierw obniż najniższą w ustawieniach.",
+          "hand_back_value_above_max": "Wartość, z którą sterowanie oddaje kocioł, jest wyższa niż ta najwyższa temperatura wody: podnieś ją albo najpierw obniż tamtą wartość w ustawieniach.",
+          "entry_busy": "Wtyczka jeszcze przyjmuje poprzednią odpowiedź. Odczekaj kilka sekund i wyślij ponownie."
+        },
+        "abort": {
+          "not_running": "Wpisu wtyczki już nie ma, więc nic nie zmieniono."
+        }
+      }
+    },
     "wall_thermostat_fallback": {
       "title": "Termostat ścienny utrzymałby w domu chłód po oddaniu sterowania",
       "description": "Po oddaniu sterowania albo gdy Home Assistant nie działa, grzeje dom do swojego ustawienia, teraz {value}: poniżej {limit}, najniższej temperatury zalecanej w domu zimą. Ustaw go na to, co dom powinien dostać."
@@ -3705,6 +3944,10 @@
     "lowest_water_suggestion": {
       "title": "Kocioł wciąż się wyłącza przy najniższej temperaturze wody",
       "description": "W ostatnich dniach ({days}) palenia na ogrzewanie przy około {reference}, które skończyły się w {limit} min, bo woda była już dość ciepła, choć pokoje wciąż chciały ciepła: {short} z {burns}. Rozważ podniesienie najniższej temperatury wody do około {value} w „Najniższa temperatura wody”; dopóki tego nie zrobisz, nic się nie zmienia."
+    },
+    "lowest_water_suggestion_main_curve": {
+      "title": "Na wodzie krzywej głównej kocioł wciąż się wyłącza przy najniższej temperaturze",
+      "description": "W ostatnich dniach ({days}) palenia na wodzie krzywej głównej przy około {reference}, które skończyły się w {limit} min, bo woda była już dość ciepła, choć jej pokoje wciąż chciały ciepła: {short} z {burns}. Palenia dla obiegów z własną wodą się tu nie liczą. Rozważ podniesienie najniższej temperatury wody do około {value} w „Najniższa temperatura wody”; dopóki tego nie zrobisz, nic się nie zmienia."
     },
     "lowest_water_suggestion_boiler": {
       "title": "Kocioł wciąż się wyłącza przy swojej najniższej temperaturze wody",
@@ -3983,6 +4226,14 @@
     "mixing_margin_short": {
       "title": "Woda kotła za niska dla zaworu mieszającego",
       "description": "Obieg {circuit} może prosić o wodę do {maximum} za swoim zaworem mieszającym, a z zapasem ustawionym dla obiegu woda kotła musi być cieplejsza — {needed}. Najwyższa temperatura wody kotła albo obiegu prosto z kotła trzyma ją na {highest}: w najzimniejsze dni ten obieg może nie dostać dość. Podnieś to maksimum, jeśli instalacja na to pozwala, albo obniż maksimum obiegu mieszanego."
+    },
+    "second_circuit_lost": {
+      "title": "Obieg mieszany przez kocioł został oddany",
+      "description": "Wtyczka nie ustawia już wody obiegu {circuit}. Powód: {reason}. Teraz prowadzi go sam kocioł ze swoim interfejsem; pozostałe obiegi działają jak dotąd.\n\nSprawdź encje tego obiegu i kocioł. Aby spróbować ponownie, wyłącz i włącz sterowanie albo zmień i zapisz ustawienia."
+    },
+    "second_circuit_lost_module": {
+      "title": "Obieg mieszany przez kocioł nie jest grzany",
+      "description": "Wtyczka nie ustawia już wody obiegu {circuit}. Powód: {reason}. Nic nie przejmuje tego obiegu: jego moduł mieszacza zostaje przy najniższej temperaturze wody z włączoną pompą, więc jego podłoga albo grzejniki nie są grzane. Dopóki moduł nie potwierdzi tej temperatury, woda kotła nie przekracza najwyższej temperatury tego obiegu. Pozostałe obiegi działają dalej.\n\nSprawdź moduł mieszacza i jego encje. Aby spróbować ponownie, wyłącz i włącz sterowanie albo zmień i zapisz ustawienia."
     },
     "mixing_controller_range": {
       "title": "Sterownik zaworu mieszającego nie zejdzie dość nisko",

@@ -46,9 +46,16 @@ from .water import EXCESS_BOUNDS_K, EXCESS_DEFAULT_K
 
 # W32 (the owner, 2026-12-24): the kinds of circuit with a mixer whose settings ask how much
 # warmer than its own water the boiler's must be, each with its first value, K — the one that holds
-# where none, or a wrong one, is stored. The one list: a kind added here has the field.
+# where none, or a wrong one, is stored. The one list: a kind added here has the field; of the
+# circuits run by other automation only those the user said have a mixer (``excess_first``).
 EXCESS_FIRST_K: Mapping[CircuitControl, float] = MappingProxyType(
-    {CircuitControl.MIXING_VALVE: EXCESS_DEFAULT_K}
+    {
+        CircuitControl.MIXING_VALVE: EXCESS_DEFAULT_K,
+        CircuitControl.PASSIVE_FIXED: 10.0,
+        CircuitControl.SEPARATE: EXCESS_DEFAULT_K,
+        # The boiler's own module: in force on EMS-ESP only; over ESPHome the boiler adds its own.
+        CircuitControl.THROUGH_BOILER: EXCESS_DEFAULT_K,
+    }
 )
 
 # The floor's protection (the plan, confirmed by the literature): the mixed water this far above
@@ -119,10 +126,19 @@ class SafetyCause(StrEnum):
     SENSOR_LOST = "sensor_lost"
 
 
+def excess_first(control: CircuitControl, has_mixer: bool | None = None) -> float | None:
+    """W32: the excess a circuit of this kind starts with, K; ``None`` for one without a mixer. A
+    circuit run by other automation has one only once the user said it has a mixer
+    (``has_mixer``, which no other kind reads)."""
+    if control is CircuitControl.SEPARATE and has_mixer is not True:
+        return None
+    return EXCESS_FIRST_K.get(control)
+
+
 def excess_of(circuit: Circuit) -> float | None:
     """W32: a circuit's excess in force, K — the user's, else its kind's first value; ``None`` for
-    a kind without one."""
-    first = EXCESS_FIRST_K.get(circuit.control)
+    a circuit without one (``excess_first``)."""
+    first = excess_first(circuit.control, circuit.has_mixer)
     return first if first is None or circuit.water_excess is None else circuit.water_excess
 
 

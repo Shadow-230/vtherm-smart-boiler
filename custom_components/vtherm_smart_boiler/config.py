@@ -42,10 +42,12 @@ from .control_config import (
     CONTROL_DEFAULTS,
     OFF_BELOW_LOWEST_K,
     OFF_NEAR_HAND_BACK_K,
+    SECOND_NOT_PRESENT,
     VT_THRESHOLD_KEYS,
     ControlMode,
     ControlOptions,
     boiler_class_for,
+    circuit_blockers,
     connection_abilities,
     curve_emitters,
     exponent_before,
@@ -96,12 +98,12 @@ from .core.limits import (
 from .core.loop import DEFAULT_OFF_SETPOINT
 from .core.lowest_water import WALL_THERMOSTAT_LOW
 from .core.metrics import DEFAULT_SHORT_BURN_S, ModulationScale, condensing_return_for
-from .core.mixing import CIRCUIT_MAXIMUM_BOUNDS_C, EXCESS_FIRST_K
+from .core.mixing import CIRCUIT_MAXIMUM_BOUNDS_C, excess_first
 from .core.monitor import MonitorOptions
 from .core.parameters import Estimate, ParameterKey, ParameterSet, Source
 from .core.signals import SIGNAL_PRECEDENCE, Signal
 from .core.starts import link_window
-from .core.water import EXCESS_BOUNDS_K
+from .core.water import EXCESS_BOUNDS_K, WaterChoice
 from .units import format_difference, format_temperature
 
 _LOGGER = logging.getLogger(__name__)
@@ -140,6 +142,13 @@ CIRCUIT_BOUNDS: Mapping[str, tuple[float, float]] = MappingProxyType(
         # W32: the excess before a circuit's mixer, K — the one a wrong stored value of which is
         # not refused but left out (``stored_excess``).
         "water_excess": EXCESS_BOUNDS_K,
+        # W32: water of a circuit's own, and of the floor rooms on a straight one they share.
+        "water_slope": SLOPE_BOUNDS,
+        "water_shift": SHIFT_BOUNDS,
+        "water_temperature": (20.0, 70.0),  # one kind's go higher: ``water_temperature_bounds``
+        "floor_slope": SLOPE_BOUNDS,
+        "floor_shift": SHIFT_BOUNDS,
+        "floor_temperature": (20.0, 70.0),
     }
 )
 # I14.14: the monitor's judgements have no fields (the owner's decision of 2026-11-29); their
@@ -510,6 +519,17 @@ class EntryConfig:
         helper = self.control.vt_boiler_helper
         return helper if vt_helper_valid(helper) else None
 
+    def blocker_circuits(self, blocker: str) -> str:
+        """W32: the names of the circuits a configuration blocker concerns, as its text gives them
+        (``control_config.circuit_blockers``); a dash for a blocker that names none."""
+        named = (*self.entities_beside_control, *self.hot_water_controls_in_use)
+        concerned = circuit_blockers(self.installation, self.control, self.signals, named).get(
+            blocker, ()
+        )
+        if blocker == SECOND_NOT_PRESENT and self.control.second is not None:
+            concerned = (self.control.second.circuit_id,)  # read at run time
+        return ", ".join(self.circuit_names.get(cid, cid) for cid in concerned) or "-"
+
     @property
     def watched_entities(self) -> tuple[str, ...]:
         """Every entity whose changes the plugin follows — never VT's climates: the rooms are
@@ -697,7 +717,9 @@ def _circuit_entities(visit: EntityVisit, item: Any) -> Any:
     # hidden, names nothing: not followed, not missed, free for another field.
     drive = _mixing_drive(item)
     driven = () if drive is None else (MIXING_DRIVE_ENTITIES[drive],)
-    for key in (REQUEST_ENTITY, NEEDED_ENTITY, *driven):
+    # W32: the entities of a circuit the boiler mixes, while it is one; kept hidden otherwise.
+    second = SECOND_ENTITIES if item.get("control") == CircuitControl.THROUGH_BOILER else ()
+    for key in (REQUEST_ENTITY, NEEDED_ENTITY, *driven, *second):
         result = _visit_item(visit, result, key, f"{prefix}.{key}")
     for key in (CIRCUIT_ZONES, *CIRCUIT_EMITTERS):
         listed = item.get(key)
@@ -833,9 +855,33 @@ def _circuit_number(item: Mapping[str, Any], key: str) -> float | None:
     return _bounded("invalid_circuit", item, key, CIRCUIT_BOUNDS[key])
 
 
+def water_temperature_bounds(control: CircuitControl) -> tuple[float, float]:
+    """W32: what a circuit's own fixed water may be, °C: of one run by other automation what its
+    "Water temperature needed" takes, whose place it takes — a fan heater, a tank —, else
+    ``CIRCUIT_BOUNDS``'s."""
+    other = control is CircuitControl.SEPARATE
+    return CIRCUIT_BOUNDS[NEEDED_TEMPERATURE if other else WATER_TEMPERATURE]
+
+
 # W32 (the owner, 2026-12-24): how much warmer the boiler's water must be than the water after a
 # circuit's mixer, K — the user's, asked for the kinds of ``core.mixing.EXCESS_FIRST_K``.
 WATER_EXCESS = "water_excess"
+# W32: a circuit's water as the user chose it (``core.water.WaterChoice``: the main curve, a curve
+# of its own or one temperature), for every kind but a mixing valve the plugin runs, and the
+# numbers the choice reads; what merely stands without the choice switches nothing on.
+WATER_CHOICE = "water_choice"
+WATER_SLOPE = "water_slope"
+WATER_SHIFT = "water_shift"
+WATER_TEMPERATURE = "water_temperature"
+# W32: the same for the rooms marked underfloor on a straight circuit they share with others.
+FLOOR_CHOICE = "floor_choice"
+FLOOR_SLOPE = "floor_slope"
+FLOOR_SHIFT = "floor_shift"
+FLOOR_TEMPERATURE = "floor_temperature"
+# W32: whether a circuit run by other automation has a mixer — "yes" or "no"; anything else is no
+# answer.
+HAS_MIXER = "has_mixer"
+HAS_MIXER_ANSWERS = {"yes": True, "no": False}
 
 
 def stored_excess(circuit: Mapping[str, Any]) -> float | None:
@@ -886,6 +932,22 @@ FLOOR_LIMITER = "floor_limiter"
 # beside its own flow sensor (``flow_entity``), for every circuit — a straight one's left empty are
 # the boiler's. Shown on the page only: control never reads it.
 RETURN_ENTITY = "return_entity"
+# W32 (R6.3): a circuit the boiler mixes itself — the entities that set its water and switch it
+# (ESPHome: the second circuit's setpoint and enable; EMS-ESP: the module's water and its pump),
+# and on ESPHome those that say whether the boiler has it, whether it runs and what its water is.
+SECOND_SETPOINT = "second_setpoint"
+SECOND_SWITCH = "second_switch"
+SECOND_PRESENT = "second_present"
+SECOND_ACTIVE = "second_active"
+SECOND_READ_BACK = "second_read_back"
+SECOND_ENTITIES = (
+    SECOND_SETPOINT, SECOND_SWITCH, SECOND_PRESENT, SECOND_ACTIVE, SECOND_READ_BACK,
+)  # fmt: skip
+# EMS-ESP: whether a control unit of the boiler runs the circuit, and whether the module's pump
+# command carries the water it reported last — "yes" or "no"; no answer to the second is "yes".
+BOILER_CONTROLS_CIRCUIT = "boiler_controls_circuit"
+SECOND_PUMP_WITH_SETPOINT = "second_pump_with_setpoint"
+YES_NO_ANSWERS = {"yes": True, "no": False}
 MIXING_DRIVE_ENTITIES = {
     MixingDrive.TARGET: MIXING_TARGET_ENTITY,
     MixingDrive.POSITION: MIXING_VALVE_ENTITY,
@@ -932,6 +994,17 @@ def _circuits(data: Any) -> tuple[tuple[Circuit, ...], CircuitEntities]:
         outside = item.get(OUTSIDE_BOILER)
         mixing = control is CircuitControl.MIXING_VALVE  # I28.1: its settings, kept otherwise
         drive = _mixing_drive(item)
+        # W32: the questions of the circuit's kind; another kind's answers are kept, never read.
+        straight = control is CircuitControl.UNMIXED_SHARED
+        through = control is CircuitControl.THROUGH_BOILER
+        own_water = straight or other or through or control is CircuitControl.PASSIVE_FIXED
+        second = {
+            key: str(item[key])
+            for key in (SECOND_ENTITIES if through else ())
+            if isinstance(item.get(key), str) and item[key]
+        }
+        mixer = item.get(HAS_MIXER)
+        has_mixer = HAS_MIXER_ANSWERS.get(mixer) if other and isinstance(mixer, str) else None
         circuits.append(
             Circuit(
                 circuit_id,
@@ -955,7 +1028,40 @@ def _circuits(data: Any) -> tuple[tuple[Circuit, ...], CircuitEntities]:
                 mixing_shift=_circuit_number(item, MIXING_SHIFT) if mixing else None,
                 mixing_drive=drive,
                 floor_limiter=mixing and item.get(FLOOR_LIMITER) is True,
-                water_excess=stored_excess(item) if control in EXCESS_FIRST_K else None,
+                water_excess=(
+                    None if excess_first(control, has_mixer) is None else stored_excess(item)
+                ),
+                water_choice=(
+                    _stored_answer(WaterChoice, item.get(WATER_CHOICE)) if own_water else None
+                ),
+                water_slope=_circuit_number(item, WATER_SLOPE) if own_water else None,
+                water_shift=_circuit_number(item, WATER_SHIFT) if own_water else None,
+                water_temperature=(
+                    _bounded(
+                        "invalid_circuit",
+                        item,
+                        WATER_TEMPERATURE,
+                        water_temperature_bounds(control),
+                    )
+                    if own_water
+                    else None
+                ),
+                floor_choice=(
+                    _stored_answer(WaterChoice, item.get(FLOOR_CHOICE)) if straight else None
+                ),
+                floor_slope=_circuit_number(item, FLOOR_SLOPE) if straight else None,
+                floor_shift=_circuit_number(item, FLOOR_SHIFT) if straight else None,
+                floor_temperature=_circuit_number(item, FLOOR_TEMPERATURE) if straight else None,
+                has_mixer=has_mixer,
+                second_setpoint=second.get(SECOND_SETPOINT),
+                second_switch=second.get(SECOND_SWITCH),
+                second_present=second.get(SECOND_PRESENT),
+                second_active=second.get(SECOND_ACTIVE),
+                second_read_back=second.get(SECOND_READ_BACK),
+                boiler_controls=_yes_no(item, BOILER_CONTROLS_CIRCUIT) if through else None,
+                second_pump_with_setpoint=(
+                    not through or _yes_no(item, SECOND_PUMP_WITH_SETPOINT) is not False
+                ),
             )
         )
         if drive is not None and item.get(MIXING_DRIVE_ENTITIES[drive]):
@@ -968,6 +1074,12 @@ def _circuits(data: Any) -> tuple[tuple[Circuit, ...], CircuitEntities]:
             if other and item.get(key):
                 found[circuit_id] = str(item[key])
     return tuple(circuits), entities
+
+
+def _yes_no(item: Mapping[str, Any], key: str) -> bool | None:
+    """A stored "yes" or "no"; anything else — none stored, a hand edit — is no answer."""
+    answer = item.get(key)
+    return YES_NO_ANSWERS.get(answer) if isinstance(answer, str) else None
 
 
 def _mixing_drive(item: Mapping[str, Any]) -> MixingDrive | None:

@@ -66,6 +66,20 @@ export interface CircuitInfo {
   mixing_drive?: "target" | "position" | null;
   /** W32: how much warmer the boiler's water is asked to be than the water after its mixer, K. */
   water_excess?: number | null;
+  /** W32: the water the user chose for a circuit the plugin runs no mixing valve on — whether
+   * another automation's circuit has a mixer of its own, what the water follows, and only where
+   * the choice uses it its curve's slope and shift (K) or its fixed temperature (°C); then the
+   * same of the floor rooms that share a straight circuit. `null` for what is not answered;
+   * missing from an older plugin. Read through `mixing.ts`'s `ownWaterSettings`. */
+  has_mixer?: boolean | null;
+  water_choice?: "main_curve" | "own_curve" | "fixed" | null;
+  water_slope?: number | null;
+  water_shift?: number | null;
+  water_temperature?: number | null;
+  floor_choice?: "main_curve" | "own_curve" | "fixed" | null;
+  floor_slope?: number | null;
+  floor_shift?: number | null;
+  floor_temperature?: number | null;
   /** I29.2: a mixing circuit's mixed water's sensor (the user's own) and its setpoint's sensor
    * (the plugin's, recorded), whose histories the chart draws; missing from an older plugin. */
   mixing_sensor?: string | null;

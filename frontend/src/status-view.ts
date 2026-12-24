@@ -13,6 +13,7 @@ import { circuitName } from "./circuit-name";
 import { localize } from "./localize";
 import { mixingSignals, type MixingSignal } from "./mixing";
 import {
+  SAYS_STATUS,
   alarmList,
   breakBand,
   breaksOther,
@@ -334,7 +335,7 @@ export class SmartBoilerStatus extends LitElement {
   private alarmReason(alarm: AlarmInfo): string {
     if (!alarm.reason) return "";
     const path =
-      alarm.key === "outdoor_sensor_problem"
+      SAYS_STATUS.has(alarm.key)
         ? `state_attributes.status.state.${alarm.reason}`
         : `state_attributes.reason.state.${alarm.reason}`;
     return entityText(this.texts, "binary_sensor", alarm.key, path, "");
@@ -355,7 +356,24 @@ export class SmartBoilerStatus extends LitElement {
       alarm.shortfall && alarm.severity !== "clear"
         ? shortfallText((k, v) => this.t(k, v), alarm.key, alarm.shortfall)
         : "";
-    const detail = [reason, short, limit, cause].filter(Boolean).join(" · ");
+    // W32: which circuits, and whose water it was, where the house has more than one.
+    const named = (attribute: string, value: string) =>
+      `${entityText(this.texts, "binary_sensor", alarm.key, `state_attributes.${attribute}.name`, attribute)}: ${value}`;
+    const circuits = alarm.circuits && alarm.severity !== "clear" ? named("circuits", alarm.circuits.join(", ")) : "";
+    const waterOf =
+      alarm.waterOf && alarm.severity !== "clear"
+        ? named(
+            "water_of",
+            entityText(
+              this.texts,
+              "binary_sensor",
+              alarm.key,
+              `state_attributes.water_of.state.${alarm.waterOf}`,
+              alarm.waterOf,
+            ),
+          )
+        : "";
+    const detail = [circuits, waterOf, reason, short, limit, cause].filter(Boolean).join(" · ");
     return html`<li>
       <button class="row action" @click=${() => this.moreInfo(alarm.entityId)}>
         <span class="mark ${alarm.severity}" aria-hidden="true">${ICONS[alarm.severity]}</span>
@@ -605,6 +623,8 @@ export class SmartBoilerStatus extends LitElement {
     const label = (name: string) => entityText(this.texts, "sensor", key, `state_attributes.${name}.name`, name);
     const facts: string[] = [];
     const add = (name: string, shown: string | null) => shown && facts.push(`${label(name)}: ${shown}`);
+    // W32: whose water the evidence is of, where the house has more than one.
+    if (typeof a.water_of === "string") add("water_of", attr("water_of", a.water_of));
     add("counted_burns", typeof a.counted_burns === "number" ? this.number(a.counted_burns, 0) : null);
     add("short_share", typeof a.short_share === "number" ? `${this.number(a.short_share, 0)} %` : null);
     add("reference", degrees(a.reference, 1));

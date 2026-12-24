@@ -21,7 +21,9 @@ start of the burns that count otherwise. With at least the diagnosis's number of
 starts cost instead) of them shorter than the monitor's short burn (10 min), the suggestion is the
 reference + ``RAISE_K``, rounded up to 0.5 °C, never above the lowest of the caps −
 ``UNDER_CAPS_K`` nor above ``SUGGESTION_CEILING``. Nothing heats while a stand-alone gateway is
-handed back: no suggestion then.
+handed back: no suggestion then. In a house with more than one water (W32) a burn counts only
+where the main curve's water — or, where another device sets it, the device's — was given
+throughout it (``HouseWaters.given``), and only the main curve's rooms tell their opening.
 
 Beside it, as information only, an "about" estimate from the boiler's minimum power (Q3.4): the
 curve's flow where the emitters give off that power, ``room + (design flow − room) ·
@@ -54,6 +56,7 @@ from .monitor import MonitorOptions, dhw_inputs
 from .parameters import ParameterKey, ParameterSet, Source
 from .series import Series, duration_where, known_duration
 from .signals import Signal
+from .water_source import DEVICE_WATER, MAIN_GROUP, ONE_WATER, HouseWaters
 
 DAY = 86400.0
 # Provisional, K4 (S-37) — the suggestion's evidence:
@@ -121,13 +124,15 @@ class SuggestionContext:
     """What the evidence is judged against: who sets the water now; the lowest water
     temperature set (needed where the plugin sets it); the caps known — the highest water
     temperature, the circuit's and the boiler's maximum; whether nothing heats (a stand-alone
-    gateway with control off); the estimate carried beside the suggestion."""
+    gateway with control off); the estimate carried beside the suggestion; whose water the house
+    has (W32)."""
 
     set_by: WaterSetBy = WaterSetBy.DEVICE
     lowest: float | None = None
     caps: tuple[float, ...] = ()
     nothing_heats: bool = False
     estimate: PowerEstimate | None = None
+    waters: HouseWaters = ONE_WATER
 
     def __post_init__(self) -> None:
         if self.set_by is WaterSetBy.PLUGIN and self.lowest is None:
@@ -149,6 +154,9 @@ class LowestWaterSuggestion:
     window_days: int = WINDOW_DAYS
     short_burn_s: float = 600.0
     estimate: PowerEstimate | None = None
+    # W32: the group whose water it speaks of — the main curve's, where the plugin sets the water
+    # and the house has more than one; ``None``: the house's one, or the device's.
+    group: str | None = None
 
     @property
     def short_share(self) -> float | None:
@@ -181,14 +189,17 @@ def _asked_throughout(demand: Series[bool] | None, start: float, end: float) -> 
     return all(part.value is True for part in demand.segments(start, end) if part.duration > 0)
 
 
-def _open_enough(history: History, start: float, end: float) -> bool:
+def _open_enough(
+    history: History, start: float, end: float, waters: HouseWaters, group: str | None
+) -> bool:
     """Valves as an input: where a zone calling during the burn reports its opening, one such
     zone was at least ``OPEN_ENOUGH`` open at every known moment of it; zones that report no
-    opening exclude nothing."""
+    opening exclude nothing. ``group``: its rooms alone (W32), ``None``: every room."""
     reporting = [
         zone
         for zone in history.zones.values()
-        if duration_where(zone.calling_between(start, end), start, end, bool) > 0
+        if (group is None or waters.has(group, zone.zone_id))
+        and duration_where(zone.calling_between(start, end), start, end, bool) > 0
         and known_duration(zone.valve_open, start, end) > 0
     ]
     if not reporting:
@@ -211,12 +222,17 @@ def suggest_lowest_water(
     ``source``: where the setpoint comes from (``None``: nowhere — inactive, naming
     ``ch_setpoint``)."""
     setpoints = _setpoints(history, source)
+    # W32: with more than one water, the lowest water set is judged by the main curve's hours and
+    # rooms; what another device sets, by the hours control did not hold the boiler.
+    plugin, waters = context.set_by is WaterSetBy.PLUGIN, context.waters
+    group = MAIN_GROUP if plugin and waters.several else None
     base = LowestWaterSuggestion(
         SuggestionState.NOT_APPLICABLE,
         source=source if setpoints is not None else None,
         set_by=context.set_by,
         short_burn_s=options.short_burn_s,
         estimate=context.estimate,
+        group=group,
     )
     if context.nothing_heats:
         return base  # nothing heats: nothing to suggest, whatever is missing
@@ -240,6 +256,9 @@ def suggest_lowest_water(
     for burn in find_burns(flame, start, now):
         if not burn.complete or classify_burn(burn, inputs).kind not in CH_KINDS:
             continue
+        holder = MAIN_GROUP if plugin else DEVICE_WATER
+        if not waters.given(history.water, holder, burn.start, burn.end):
+            continue  # another circuit's water, or not known whose
         if hot_water is not None and (
             duration_where(hot_water, burn.start, burn.end, bool) > 0
             or hot_water.value_at(burn.end) is True
@@ -253,10 +272,10 @@ def suggest_lowest_water(
             continue
         if end_flow < at_end - ENDED_ON_TEMPERATURE_K:
             continue  # not ended on temperature: a flame lost, or stopped by something else
-        if not _open_enough(history, burn.start, burn.end):
+        if not _open_enough(history, burn.start, burn.end, waters, group):
             continue  # throttled emitters, not the water's floor
         candidates.append((burn.duration, at_start))
-    if context.set_by is WaterSetBy.PLUGIN:
+    if plugin:
         reference = context.lowest
     else:
         reference = min((setpoint for _duration, setpoint in candidates), default=None)

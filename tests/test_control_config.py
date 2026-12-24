@@ -61,6 +61,7 @@ from custom_components.vtherm_smart_boiler.core.installation import (
 )
 from custom_components.vtherm_smart_boiler.core.limits import LowestWaterRule
 from custom_components.vtherm_smart_boiler.core.signals import Signal
+from custom_components.vtherm_smart_boiler.core.water import WaterChoice
 
 # The circuit straight from the boiler, feeding no underfloor without a mixer (I14.1).
 MAIN = Circuit("main", unmixed_underfloor=False)
@@ -238,18 +239,36 @@ def test_blockers(changes: dict, blocker: str) -> None:
 
 
 def test_one_direct_circuit_only_and_underfloor_needs_a_cap() -> None:
-    """I8 (decision F6): at most one circuit fed straight from the boiler, any behind a fixed
-    valve or run by other automation, none the boiler mixes (CH2, later)."""
+    """I8 (decision F6): none the boiler mixes (CH2, later); any number fed straight from the
+    boiler, behind a fixed valve or run by other automation. W32 (steps 7 to 9): two or more
+    straight circuits are no longer refused as such — only until each says what its water is
+    (``circuits_water_not_answered``, tests/test_own_water_config.py); the reason
+    ``one_direct_circuit_only`` stays for a circuit the boiler mixes."""
     blocked = [
-        (Circuit("a"), Circuit("b")),  # two straight circuits
         (Circuit("a"), Circuit("b", CircuitControl.THROUGH_BOILER)),  # one the boiler mixes
         (Circuit("a", CircuitControl.THROUGH_BOILER),),
+        (Circuit("a"), Circuit("b"), Circuit("c", CircuitControl.THROUGH_BOILER)),
     ]
     for circuits in blocked:
         layout = Installation(Boiler(BoilerClass.FLOW_SETPOINT), circuits)
         assert "one_direct_circuit_only" in config_blockers(
             parse_control(OTGW, layout, None), layout
         )
+    # Two straight circuits: refused, with the reason of the question, until both answer.
+    two = Installation(Boiler(BoilerClass.FLOW_SETPOINT), (Circuit("a"), Circuit("b")))
+    found = config_blockers(parse_control(OTGW, two, None), two)
+    assert "circuits_water_not_answered" in found
+    assert "one_direct_circuit_only" not in found
+    answered = Installation(
+        Boiler(BoilerClass.FLOW_SETPOINT),
+        (
+            Circuit("a", water_choice=WaterChoice.MAIN, unmixed_underfloor=False),
+            Circuit("b", water_choice=WaterChoice.MAIN, unmixed_underfloor=False),
+        ),
+    )
+    found = config_blockers(parse_control(OTGW, answered, None), answered)
+    assert "circuits_water_not_answered" not in found
+    assert "one_direct_circuit_only" not in found
     allowed = [
         (Circuit("a"), Circuit("b", CircuitControl.SEPARATE)),
         (Circuit("a", CircuitControl.SEPARATE),),
@@ -308,6 +327,17 @@ def test_every_blocker_is_listed() -> None:
         ),
     ]
     two = Installation(Boiler(BoilerClass.READ_ONLY), (Circuit("a"), Circuit("b")))
+    # W32: a circuit the boiler mixes still gives the old reason; two straight ones the new one;
+    # an own curve without its slope, the third.
+    mixed_by_boiler = Installation(
+        Boiler(BoilerClass.FLOW_SETPOINT),
+        (Circuit("a"), Circuit("b", CircuitControl.THROUGH_BOILER)),
+    )
+    incomplete = Installation(
+        Boiler(BoilerClass.FLOW_SETPOINT),
+        (Circuit("a", water_choice=WaterChoice.CURVE, unmixed_underfloor=False),),
+        (Zone("climate.a", "a"),),
+    )
     floor = Installation(
         Boiler(BoilerClass.FLOW_SETPOINT),
         (Circuit("main"),),
@@ -316,6 +346,8 @@ def test_every_blocker_is_listed() -> None:
     no_zones = Installation(Boiler(BoilerClass.FLOW_SETPOINT), (Circuit("main"),))
     cases += [
         (OTGW, two),
+        (OTGW, mixed_by_boiler),
+        (OTGW, incomplete),
         (OTGW, floor),
         (OTGW, no_zones),
         (OTGW | {"vt_boiler_helper": None}, RADIATORS),
@@ -2425,9 +2457,22 @@ BLOCKER_PRECEDENCE = [
         ["hard_min_not_below_design_flow"],
     ),
     (
-        "two circuits before the underfloor rule",
+        # W32: two straight circuits are refused for want of their answer, no longer as such.
+        "two circuits unanswered before the underfloor rule",
         OTGW,
         _TWO_CIRCUITS,
+        None,
+        _ALL_SIGNALS,
+        ["circuits_water_not_answered"],
+    ),
+    (
+        "a circuit the boiler mixes before the underfloor rule",
+        OTGW,
+        Installation(
+            Boiler(BoilerClass.FLOW_SETPOINT),
+            (Circuit("a"), Circuit("b", CircuitControl.THROUGH_BOILER)),
+            (Zone("climate.a", "a"),),
+        ),
         None,
         _ALL_SIGNALS,
         ["one_direct_circuit_only"],

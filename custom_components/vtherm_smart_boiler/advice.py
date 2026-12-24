@@ -57,6 +57,8 @@ ZONE_CYCLE_SHORT = "zone_cycle_short"
 NOT_COUNTED = "vt_thermostats_not_counted"
 # X6: the lowest water temperature's suggestion — advice from the week's analysis.
 LOWEST_WATER = "lowest_water_suggestion"
+# W32: its text where the house has more than one water: judged by the main curve's hours alone.
+LOWEST_WATER_MAIN_CURVE = "lowest_water_suggestion_main_curve"
 # G11 E: the boiler at its power limit — advice from the long-burn analysis; it goes with the
 # burn's class, as before.
 POWER_LIMIT = "boiler_power_limit"
@@ -79,7 +81,9 @@ ADVICE_KINDS: dict[str, AdviceKind] = {
     ROOM_CANNOT_CALL: AdviceKind(frozenset({ROOM_CANNOT_CALL}), subjects=True),
     ZONE_CYCLE_SHORT: AdviceKind(frozenset({ZONE_CYCLE_SHORT}), subjects=True),
     NOT_COUNTED: AdviceKind(frozenset({NOT_COUNTED}), subjects=True, fixable=True),
-    LOWEST_WATER: AdviceKind(frozenset({LOWEST_WATER, f"{LOWEST_WATER}_boiler"})),
+    LOWEST_WATER: AdviceKind(
+        frozenset({LOWEST_WATER, LOWEST_WATER_MAIN_CURVE, f"{LOWEST_WATER}_boiler"})
+    ),
     POWER_LIMIT: AdviceKind(frozenset({POWER_LIMIT})),
     DHW_SPLIT: AdviceKind(frozenset({DHW_SPLIT})),
     FLOW_RETURN_SWAPPED: AdviceKind(frozenset({FLOW_RETURN_SWAPPED})),
