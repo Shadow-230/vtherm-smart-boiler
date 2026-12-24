@@ -328,7 +328,9 @@ def circuits_to_answer(options: Mapping[str, Any]) -> dict[str, str]:
     for circuit, kind in zip(circuits, kinds, strict=True):
         if kind is CircuitControl.UNMIXED_SHARED and several and water_choice(circuit) is None:
             waiting[str(circuit["id"])] = STRAIGHT_STEP
-        if kind is CircuitControl.SEPARATE and mixer_answer(circuit) is None:
+        if kind is CircuitControl.SEPARATE and (
+            mixer_answer(circuit) is None or water_choice(circuit) is None
+        ):  # answered only with both, as control takes it
             waiting[str(circuit["id"])] = OTHER_STEP
     return waiting
 

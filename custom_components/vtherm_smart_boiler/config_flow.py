@@ -2135,6 +2135,36 @@ def floor_among_others(circuit: Mapping[str, Any], fed: Collection[str]) -> bool
     )
 
 
+def floor_water_asked(
+    circuit: Mapping[str, Any], fed: Collection[str], *, every_room: bool
+) -> bool:
+    """W32: whether the form asks the water of a circuit's rooms marked underfloor: where they
+    share it with others; on the only circuit, which every room is on, also where an answer is
+    stored — control takes them to share it, and not every room may be known now."""
+    if floor_among_others(circuit, fed):
+        return True
+    return (
+        every_room
+        and circuit_kind(circuit) is CircuitControl.UNMIXED_SHARED
+        and bool(_listed(circuit.get(EMITTER_LISTS[0])))
+        and water_choice(circuit, FLOOR_CHOICE) is not None
+    )
+
+
+def without_stale_floor(
+    circuit: Mapping[str, Any], fed: Collection[str], *, every_room: bool
+) -> dict[str, Any]:
+    """W32: ``circuit`` as saved, without the floor rooms' own water where its form asks none —
+    no such rooms beside others any more, or a circuit of another kind —, so that an old answer
+    never stands beside the circuit's own."""
+    if floor_water_asked(circuit, fed, every_room=every_room):
+        return dict(circuit)
+    return {key: value for key, value in circuit.items() if key not in FLOOR_WATER_KEYS}
+
+
+FLOOR_WATER_KEYS = (FLOOR_CHOICE, FLOOR_SLOPE, FLOOR_SHIFT, FLOOR_TEMPERATURE)
+
+
 def _own_water_fields(
     circuit: Mapping[str, Any], *, every_room: bool, fed: Collection[str]
 ) -> set[str]:
@@ -2149,7 +2179,7 @@ def _own_water_fields(
     if kind is CircuitControl.UNMIXED_SHARED:
         if not every_room or water_choice(circuit) is not None:
             shown.add(WATER_CHOICE)
-        if floor_among_others(circuit, fed):
+        if floor_water_asked(circuit, fed, every_room=every_room):
             shown.add(FLOOR_CHOICE)
     elif kind is CircuitControl.PASSIVE_FIXED:
         shown.add(WATER_CHOICE)
@@ -2379,7 +2409,11 @@ def floor_without_mixer(circuit: Mapping[str, Any]) -> bool:
 
 
 def circuit_water_error(
-    options: Mapping[str, Any], circuit: Mapping[str, Any], fed: Collection[str]
+    options: Mapping[str, Any],
+    circuit: Mapping[str, Any],
+    fed: Collection[str],
+    *,
+    every_room: bool = False,
 ) -> dict[str, str]:
     """W32: what a circuit's own water still needs, on its field — so an answer in part is never
     stored: a fixed water its temperature; a circuit run by other automation, once said to have a
@@ -2387,7 +2421,7 @@ def circuit_water_error(
     —, and with a floor and no mixer its highest water temperature (R4.4)."""
     if not water_asked(options):
         return {}
-    shown = _own_water_fields(circuit, every_room=False, fed=fed)
+    shown = _own_water_fields(circuit, every_room=every_room, fed=fed)
     for temperature in OWN_TEMPERATURES.values():
         if temperature in shown and circuit.get(temperature) is None:
             return {temperature: "water_temperature_missing"}
@@ -2488,7 +2522,7 @@ def _first_takes_the_rest(
         result.pop(key, None)
         if listed := [str(z) for z in _listed(first.get(key)) if z in kept]:
             result[key] = listed
-    return result
+    return without_stale_floor(result, kept, every_room=False)
 
 
 def reload_hint_due(hass: HomeAssistant) -> bool:
@@ -5207,12 +5241,14 @@ class _Steps:
                     description_placeholders=placeholders,
                 )
             shown = fields_for(after) | {CIRCUIT_NAME, *([OUTSIDE_BOILER] if outside else [])}
+            shown |= emptied.keys()  # W32: hidden now, but emptied by the user: not as stored
             circuit_id = current.get("id") or _new_circuit_id(circuits)
             circuit = circuit_from_input(user_input, str(circuit_id), current, shown)
             circuit |= zones
             fed = circuit_rooms(circuit, circuit, {}, found_rooms, every_room=every_room)
+            circuit = without_stale_floor(circuit, fed, every_room=every_room)  # W32
             if water_asked(self.options):
-                circuit = with_own_slopes(circuit, fed)  # W32
+                circuit = with_own_slopes(circuit, fed)
             circuit = with_hot_floor_confirmed(circuit, current)  # I22.18
             if flow:
                 errors = flow
@@ -5226,7 +5262,9 @@ class _Steps:
                 errors["fixed_temperature"] = "fixed_temperature_missing"
             elif underfloor_error := circuit_underfloor_error(circuit):
                 errors = underfloor_error
-            elif water_error := circuit_water_error(self.options, circuit, fed):  # W32
+            elif water_error := circuit_water_error(  # W32
+                self.options, circuit, fed, every_room=every_room
+            ):
                 errors = water_error
             elif mixing_error := circuit_mixing_error(
                 hass, self.options, circuit, [c for i, c in enumerate(circuits) if i != index]
@@ -6368,6 +6406,9 @@ class SmartBoilerOptionsFlow(_ControlSteps, OptionsFlow):
             return blocker
         for name, value in text_placeholders(self._system_unit()).items():  # I14.13
             text = text.replace(f"{{{name}}}", value)
+        if "{circuits}" in text:  # W32: the circuits a reason concerns, by their names
+            config = EntryConfig.from_options(self.options)  # read already, for its blockers
+            text = text.replace("{circuits}", config.blocker_circuits(blocker))
         at = text.find("{count}")  # the sentence counting the others (P-74)
         if at < 0:
             return text
