@@ -1721,10 +1721,16 @@ async def run_batch(ha: HA, ids: list[str]) -> None:
 
 
 async def D4(r: Run):
-    """another controller, with "return by itself": stepped aside, back once quiet for an hour"""
+    """another controller, with "return by itself": stepped aside, back once quiet for an hour —
+    the wall thermostat calling throughout, its setting held. The gateway passes its request on
+    after the hand-back, and with the thermostat's own setpoint not picked only the request from
+    before the session counts as quiet: its program's switch at night or in the morning changed
+    the request (42 to 10 °C at 23:00) and began the hour anew (J4 of 2026-12-24)"""
+    await wall_calling(r)
     try:
         d = await r.options(alarms={"return_after_outside_change": True})
         r.note(f"options {d.get('type')}")
+        await r.ha.wait(60)  # the thermostat's request on the gateway before the session
         await r.switch(True)
         await r.ha.wait(TRACE)
         await r.sim("force_setpoint", value=62)
@@ -1755,6 +1761,7 @@ async def D4(r: Run):
         # return setting (J4 of 2026-11-18).
         await r.switch(False)
         await r.ha.wait(10)
+        await wall_program(r)
         await r.options()
 
 

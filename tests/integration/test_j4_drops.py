@@ -395,6 +395,74 @@ async def test_d1_and_d2_by_night_with_the_wall_thermostat_calling(
     assert (wall.manual, wall.held) == (None, False)
 
 
+QUIET_HOURS = {  # D4's quiet hour, about 10 minutes after its start, runs over the switch
+    "over_the_evening_switch": START.replace(hour=21, minute=20),
+    "over_the_morning_switch": START.replace(hour=5, minute=20),
+}
+
+
+@pytest.mark.parametrize("at", QUIET_HOURS.values(), ids=list(QUIET_HOURS))
+async def test_d4_returns_whatever_the_wall_thermostats_program_does(
+    at: datetime,
+    rig: Rig,
+    runner: Any,
+    monkeypatch: pytest.MonkeyPatch,
+    hass_client_no_auth: Any,
+    hass_ws_client: Any,
+    hass_admin_user: Any,
+    hass_admin_credential: Any,
+) -> None:
+    """J4 of 2026-12-24: D4 sets the wall thermostat to call, held through its program's
+    switches, so its request stays what it was before the session and control returns after the
+    quiet hour; the thermostat is back on its program after."""
+    done = await _with_the_wall(
+        at,
+        rig,
+        runner,
+        monkeypatch,
+        (hass_client_no_auth, hass_ws_client),
+        (hass_admin_user, hass_admin_credential),
+        ("D4",),
+    )
+    passed(done, "D4")
+    wall = rig.sim.wall
+    assert wall is not None
+    assert (wall.manual, wall.held) == (None, False)
+
+
+async def test_d4_over_the_evening_switch_on_the_program_does_not_return(
+    rig: Rig,
+    runner: Any,
+    monkeypatch: pytest.MonkeyPatch,
+    hass_client_no_auth: Any,
+    hass_ws_client: Any,
+    hass_admin_user: Any,
+    hass_admin_credential: Any,
+) -> None:
+    """What the bench showed, and why: the wall thermostat called before the session and is let
+    onto its program in the quiet hour. Its request falls to the idle water; with its own
+    setpoint not picked that is no hand-back state the plugin knows, so control stays aside."""
+    runner("run")
+    run = sys.modules["run"]
+
+    async def day_program(r: Any) -> None:
+        await r.sim("set_wall_setpoint", temperature=run.WALL_CALLING)  # until the next switch
+
+    monkeypatch.setattr(run, "wall_calling", day_program)
+    done = await _with_the_wall(
+        QUIET_HOURS["over_the_evening_switch"],
+        rig,
+        runner,
+        monkeypatch,
+        (hass_client_no_auth, hass_ws_client),
+        (hass_admin_user, hass_admin_credential),
+        ("D4",),
+    )
+    failed = [n for n in done["D4"][1].notes if n.startswith("FAIL")]
+    assert len(failed) == 1, failed
+    assert failed[0].startswith("FAIL a new session: handed_back"), failed
+
+
 async def test_d1_and_d2_by_night_on_the_program_hand_back(
     rig: Rig,
     runner: Any,
