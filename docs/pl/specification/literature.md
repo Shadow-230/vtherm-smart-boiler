@@ -723,3 +723,28 @@ temperatury na zewnątrz; przy każdej pozycji: co wtyczka z niej bierze.
   ogrzewania budynku, zależnie od jego standardu. Różni się między domami, więc jedna wartość
   domyślna nie pasuje do wszystkich; wtyczka pokazuje to, co zmierzył monitor, i nigdy nie stosuje
   własnej granicy ogrzewania budynku jako progu. Samo odcięcie jest domyślnie włączone przy 20 °C.
+
+## Woda według wzywających
+
+Tylko jako odnośniki (W32, [plan](../../en/development/plans/plan-w32-water-by-callers.md); przeglądy
+są w [`2026-12-24-heating-water`](../../en/development/reviews/2026-12-24-heating-water/README.md)).
+Co wtyczka bierze z każdego źródła, mówi jego wiersz.
+
+- Multibeton (08/2026 na arkuszu). *Festwert-Regelset, Datenblatt*; Rossweiner Armaturen
+  (11/2013). *Festwertregelset F36, Montage- und Betriebsanleitung*, 5395100; Uponor UK (lipiec
+  2013). *UFH installation guide, technical information*: woda przed stałym zaworem
+  termostatycznym powinna być o 10 do 15 K cieplejsza niż woda podłogi (Uponor: co najmniej 15 K),
+  a zbyt chłodna woda przed zaworem to przyczyna podłogi, która się nie nagrzewa. Pierwsza wartość
+  zapasu przed stałym zaworem, 10 K.
+- Fabryczne wartości producentów dla zapasu wody kotła przed mieszaczem z silnikiem, od 0 do
+  20 K, najczęściej 5 do 10 K ([część 13](../../en/development/reviews/2026-12-24-heating-water/13-layouts-boiler-mixed-and-others.md),
+  wiersze 22, 24, 37): pierwsza wartość 5 K i zakres pola.
+- Siemens (LMS14 §6.12.5), Kromschröder (E8), Wolf (MM) i Viessmann: najwyższe żądanie ustala wodę
+  kotła. Reguła, że wodę ustala grupa, która potrzebuje najcieplejszej.
+- Duński handel podłogami, National Wood Flooring Association (2019, *Installation Guidelines:
+  Radiant Heat*) i Superior Flooring (12/2023, *Radiant Heat Compliance Info*): zmiana wody
+  podłogi w ciągu doby, 5 K, około 2,8 K i około 1,1 K, każda podana bez pomiaru. Ostrzeżenie dla
+  okładziny podłogi stojącej obok grzejników
+  ([część 10](../../en/development/reviews/2026-12-24-heating-water/10-floor-and-comfort.md), Q7.1).
+- EN 1264-3:2021 (bezpłatny podgląd, 11 s.): granica temperatury powierzchni podłogi, której służy
+  najwyższa woda podłogi.
