@@ -125,6 +125,9 @@ def _control(coordinator: SmartBoilerCoordinator) -> dict[str, Any] | None:
         "outdoor_cutoff": _cutoff(control.options, status.cutoff, status.cutoff_holds),
         "stored": stored,
         "rewrites": _rewrites(stored, dt_util.utcnow().timestamp()),
+        # W32 (Q2): whether this connection may probe the boiler's setpoint; the day's probes, a
+        # probe's value the boiler may still hold and what is shown now are in "stored", "status".
+        "setpoint_probe_allowed": control.options.loop.setpoint_guard.probe,
         "vt_off_hold": _off_hold(control.off_hold),
         "mixing": _mixing(control.options),
     }
