@@ -83,11 +83,13 @@ export function waterSourceNames(installation: Installation, t: Words): Record<s
 
 /** Whose water the boiler gives, in words: the circuits — the main curve told as such — with the
  * rooms that call, or called last; nobody; and each room of which VT gives nothing. Two
- * thermostats of one room name it once. Without names the ids stand. */
+ * thermostats of one room name it once. Without names the ids stand. `alone`: where the circuit the
+ * boiler mixes itself heats alone (`secondAloneText`), its sentence stands in place of "nobody". */
 export function waterSourceText(
   t: Words,
   source: WaterSource,
   names: Record<string, string> | null | undefined,
+  alone?: string | null,
 ): string {
   const name = (id: string) => names?.[id] ?? id;
   const listed = (ids: string[]) => [...new Set(ids.map(name))].join(", ");
@@ -99,7 +101,7 @@ export function waterSourceText(
     // No room calls: the circuit's own request. A room not known now holds nothing.
     return rooms ? "calling" : "calling_itself";
   };
-  const text = t(`water_source.${key()}`, { groups, rooms });
+  const text = (source.basis === "nobody" ? alone : null) || t(`water_source.${key()}`, { groups, rooms });
   return source.unknownRooms.length
     ? `${text} ${t("water_source.unknown_rooms", { rooms: listed(source.unknownRooms) })}`
     : text;

@@ -44,6 +44,7 @@ import {
 import { profileZone, userLocale } from "./time";
 import type { HassEntity, HomeAssistant, Installation } from "./types";
 import { attributeCelsius, entityCelsius } from "./units";
+import { secondAlone, secondAloneText } from "./second-circuit";
 import { waterSource, waterSourceNames, waterSourceText } from "./water-source";
 import { momentLabel } from "./why";
 
@@ -510,12 +511,17 @@ export class SmartBoilerStatus extends LitElement {
    * room of which VT gives nothing. Nothing where Control state does not say: no mixing valve the
    * plugin runs, or control not setting the water. */
   private waterSourceCard(): TemplateResult | typeof nothing {
-    const source = waterSource(this.entity("control_state"));
+    const control = this.entity("control_state");
+    const source = waterSource(control);
     if (!source || !this.installation) return nothing;
     const words = (key: string, values?: Record<string, string>) => this.t(key, values);
+    const names = waterSourceNames(this.installation, words);
+    // The circuit the boiler mixes itself heats alone (R6.3): its sentence, not "nobody calls".
+    const alone = secondAlone(control, names);
+    const aloneText = alone == null ? null : secondAloneText(words, alone, this.language);
     return html`<section class="card" data-card="water-source">
       <div class="head"><h3>${this.t("water_source.title")}</h3></div>
-      <p>${waterSourceText(words, source, waterSourceNames(this.installation, words))}</p>
+      <p>${waterSourceText(words, source, names, aloneText)}</p>
     </section>`;
   }
 

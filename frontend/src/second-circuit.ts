@@ -5,6 +5,7 @@
 import { formatTemperature } from "./format";
 import type { HassEntity } from "./types";
 import { attributeCelsius } from "./units";
+import { circuitGroup, waterSource } from "./water-source";
 
 /** What the circuit does now (`core/second_circuit.py`, `SecondPhase`). */
 export const SECOND_PHASES = [
@@ -54,7 +55,44 @@ export function secondCircuitNow(controlState: HassEntity | undefined): SecondCi
   };
 }
 
+/** The circuit the boiler mixes itself heats alone: the first circuit is off, and the boiler is
+ * told this one to heat (or to, its device not having taken the setpoint yet). */
+export interface SecondAlone {
+  /** The circuit as the page names it; its id where it has no name known. */
+  name: string;
+  phase: "waiting" | "heating";
+  /** Its water, °C; `null` where not known. */
+  target: number | null;
+}
+
+/** W32 (R6.3): whether the circuit the boiler mixes itself heats alone — no call sets the first
+ * circuit's water, and the first circuit is off. Only from Control state's own words, all of them
+ * at once: its state `heating`, `heating_on` exactly `false`, `water_basis` "nobody" and the
+ * second circuit's phase `waiting` or `heating`. Anything missing, wrong or contradictory: `null`,
+ * the page as before. The caller gives no state for a past moment. `names`: as
+ * `waterSourceNames` gives them. */
+export function secondAlone(
+  controlState: HassEntity | undefined,
+  names: Record<string, string> | null | undefined,
+): SecondAlone | null {
+  if (controlState?.state !== "heating" || controlState.attributes.heating_on !== false) return null;
+  if (waterSource(controlState)?.basis !== "nobody") return null;
+  const now = secondCircuitNow(controlState);
+  if (now == null || (now.phase !== "waiting" && now.phase !== "heating")) return null;
+  return { name: names?.[circuitGroup(now.circuit)] ?? now.circuit, phase: now.phase, target: now.target };
+}
+
 type Words = (key: string, values?: Record<string, string>) => string;
+
+/** The sentence of whose water the boiler gives where the second circuit heats alone
+ * (`water_source.second_alone*`); the rooms VT gives nothing for follow it, as they do any. */
+export function secondAloneText(t: Words, alone: SecondAlone, language: string): string {
+  const values = { name: alone.name };
+  if (alone.phase === "waiting") return t("water_source.second_alone_waiting", values);
+  return alone.target == null
+    ? t("water_source.second_alone_no_value", values)
+    : t("water_source.second_alone", { ...values, value: formatTemperature(alone.target, language, 1) });
+}
 
 /** What the drawing and the lists say of it, in words: its water ("mixed by the boiler · setpoint
  * 32.5 °C"), what its device reports back where that is another value, and what it does now; and

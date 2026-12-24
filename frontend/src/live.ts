@@ -10,6 +10,7 @@ import { formatNumber, formatTemperature, numberOf } from "./format";
 import { isMixing, mixingFor, mixingNow, mixingValues } from "./mixing";
 import { attributeCelsius, entityCelsius, weatherCelsius } from "./units";
 import type { HassEntity, Installation } from "./types";
+import { secondAlone, secondAloneText } from "./second-circuit";
 import { waterSource, waterSourceNames, waterSourceText } from "./water-source";
 
 export type Translate = (key: string, values?: Record<string, string>) => string;
@@ -213,8 +214,17 @@ function statusView(inputs: LiveInputs): StatusView {
   if (control && control.state !== "unavailable") {
     const source = inputs.past === true ? null : waterSource(control);
     const boiler = inputs.past === true ? null : boilerSetpoint(control);
+    const names = waterSourceNames(inputs.installation, t);
+    const alone = inputs.past === true ? null : secondAlone(control, names);
     const water = [
-      source == null ? "" : waterSourceText(t, source, waterSourceNames(inputs.installation, t)),
+      source == null
+        ? ""
+        : waterSourceText(
+            t,
+            source,
+            names,
+            alone == null ? null : secondAloneText(t, alone, inputs.language),
+          ),
       boiler == null ? "" : boilerSetpointText(t, boiler, inputs.language),
     ].filter(Boolean);
     return {
@@ -262,12 +272,18 @@ function tiles(inputs: LiveInputs): Tile[] {
     const readBack = attributeCelsius(setpoint.attributes.read_back);
     const confirmed =
       requested != null && (recorded || (readBack != null && Math.abs(requested - readBack) < 0.5));
+    // W32 (R6.3): the circuit the boiler mixes itself heats alone: its water is the boiler's now,
+    // not the first circuit's waiting one.
+    const control = plugin(inputs, "control_state");
+    const alone =
+      inputs.past === true ? null : secondAlone(control, waterSourceNames(installation, t));
     out.push({
       key: "water",
       label: t("tiles.water"),
-      value: formatTemperature(requested, language),
-      detail:
-        requested == null
+      value: formatTemperature(alone ? alone.target : requested, language),
+      detail: alone
+        ? t("tiles.water_second", { name: alone.name })
+        : requested == null
           ? t("tiles.water_none")
           : confirmed
             ? t("tiles.water_confirmed")
