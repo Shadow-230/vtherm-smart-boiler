@@ -2861,11 +2861,15 @@ _CIRCUIT_ENTITY_FIELDS: Mapping[str, EntityFilter] = {
 }
 
 
-def _second_entities(circuit: Mapping[str, Any]) -> tuple[str, ...]:
+def _second_entities(options: Mapping[str, Any], circuit: Mapping[str, Any]) -> tuple[str, ...]:
     """W32: the fields of the entities a circuit names as one the boiler mixes; none for a
-    circuit of another kind, which may keep them, unused."""
-    through = circuit_kind(circuit) is CircuitControl.THROUGH_BOILER
-    return SECOND_ENTITIES if through else ()
+    circuit of another kind, which may keep them, unused. What it is read through counts over
+    ESPHome alone: on another connection nothing reads it (``control_config.second_blockers``)."""
+    if circuit_kind(circuit) is not CircuitControl.THROUGH_BOILER:
+        return ()
+    if second_asked(options, circuit) is SecondDevice.ESPHOME:
+        return SECOND_ENTITIES
+    return (SECOND_SETPOINT, SECOND_SWITCH)
 
 
 def circuit_return_error(
@@ -2899,13 +2903,13 @@ def circuit_return_error(
             REQUEST_ENTITY,
             NEEDED_ENTITY,
             *MIXING_DRIVE_ENTITIES.values(),
-            *_second_entities(other),
+            *_second_entities(options, other),
         ):
             if other.get(field):
                 taken.add(str(other[field]))
         taken |= {str(z) for z in _listed(other.get(CIRCUIT_ZONES))}
     taken |= {str(z) for z in _listed(circuit.get(CIRCUIT_ZONES))}
-    own = (*MIXING_DRIVE_ENTITIES.values(), *_second_entities(circuit))
+    own = (*MIXING_DRIVE_ENTITIES.values(), *_second_entities(options, circuit))
     taken |= {str(circuit[k]) for k in own if circuit.get(k)}
     taken |= set(rooms(hass))
     if picked in taken:
@@ -2950,7 +2954,7 @@ def circuit_mixing_error(
             REQUEST_ENTITY,
             NEEDED_ENTITY,
             *MIXING_DRIVE_ENTITIES.values(),
-            *_second_entities(other),
+            *_second_entities(options, other),
         ):
             if other.get(field):
                 taken.add(str(other[field]))
@@ -2993,7 +2997,11 @@ def circuit_second_error(
     for other in others:
         if not isinstance(other, Mapping):
             continue
-        for field in (*_CIRCUIT_READS, *MIXING_DRIVE_ENTITIES.values(), *_second_entities(other)):
+        for field in (
+            *_CIRCUIT_READS,
+            *MIXING_DRIVE_ENTITIES.values(),
+            *_second_entities(options, other),
+        ):
             if other.get(field):
                 taken.add(str(other[field]))
         taken |= {str(z) for z in _listed(other.get(CIRCUIT_ZONES))}

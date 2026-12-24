@@ -32,7 +32,13 @@ from homeassistant.helpers import entity_registry as er
 from homeassistant.util import dt as dt_util
 
 from .control_config import ControlOptions, HandBack, SecondOptions
-from .core.guards import CONFIRM_TIMEOUT_S, HELD_REFRESH_S, GuardConfig, WriteType
+from .core.guards import (
+    CONFIRM_TIMEOUT_S,
+    HELD_REFRESH_S,
+    TOLERANCE_K,
+    GuardConfig,
+    WriteType,
+)
 from .core.installation import SecondDevice
 from .core.limits import Grid
 from .core.second_circuit import (
@@ -50,6 +56,7 @@ from .core.second_circuit import (
     hand_back_module,
     hand_back_pump,
     hand_back_writes,
+    lowest_taken,
     module_set,
     released_second,
     restored_second,
@@ -179,6 +186,7 @@ class _Left:
     gave_up: bool = False
     tried_at: float | None = None
     tries: int = 0
+    away_logged: bool = False  # a module's setpoint out of reach: nothing is tried, logged once
 
     def waits(self, now: float) -> bool:
         """Whether its next try is still to wait, after one that failed."""
@@ -307,8 +315,14 @@ class SecondDrive:
 
     @property
     def confirmed_back(self) -> bool:
-        """EMS-ESP, given back alone: its module reports the lowest water and its pump on."""
-        return self._state.lowest_shown and self._switch_on is True
+        """EMS-ESP, given back alone: its module reports the lowest water and its pump on, now."""
+        options, config = self._options, self._config
+        if options is None or config is None or not self._state.lowest_shown:
+            return False
+        lowest = lowest_taken(config, self._grid(options.setpoint, self._entity(options.setpoint)))
+        shown = self._read_back
+        at_lowest = lowest is not None and shown is not None and abs(shown - lowest) <= TOLERANCE_K
+        return at_lowest and self._switch_on is True
 
     @property
     def fault_at_zero(self) -> bool:
@@ -688,6 +702,14 @@ class SecondDrive:
             left.failed(now)
         else:
             left.tried_at = None
+        # A module's writes wait for its setpoint: no try of theirs fails, so none is logged.
+        if went is None and not left.away_logged and not _reachable(self._entity(options.setpoint)):
+            left.away_logged = True
+            _LOGGER.warning(
+                "Handing back the circuit the boiler mixes through its earlier entities waits: %s "
+                "is out of reach",
+                options.setpoint,
+            )
         if outcome is BackOutcome.DONE:
             _LOGGER.info("The circuit held through its earlier entities is handed back")
             return True
