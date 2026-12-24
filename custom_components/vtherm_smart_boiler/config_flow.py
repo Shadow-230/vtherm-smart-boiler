@@ -53,6 +53,7 @@ from homeassistant.helpers.translation import async_get_translations
 
 from .config import (
     ANTI_CYCLING,
+    BOILER_CONTROLS_CIRCUIT,
     BOILER_FACT_BOUNDS,
     CIRCUIT_BOUNDS,
     CIRCUIT_DEVICES,
@@ -82,6 +83,13 @@ from .config import (
     OUTSIDE_BOILER,
     REQUEST_ENTITY,
     RETURN_ENTITY,
+    SECOND_ACTIVE,
+    SECOND_ENTITIES,
+    SECOND_PRESENT,
+    SECOND_PUMP_WITH_SETPOINT,
+    SECOND_READ_BACK,
+    SECOND_SETPOINT,
+    SECOND_SWITCH,
     SECTION_CODES,
     TECHNOLOGY,
     UNMIXED_UNDERFLOOR,
@@ -91,6 +99,7 @@ from .config import (
     WATER_SHIFT,
     WATER_SLOPE,
     WATER_TEMPERATURE,
+    YES_NO_ANSWERS,
     ConfigError,
     EntryConfig,
     boiler_fact,
@@ -156,6 +165,9 @@ from .control_config import (
     RELAY_DEFAULTS,
     RELAY_DOMAINS,
     RELAY_KEYS,
+    SECOND_SETPOINT_DOMAINS,
+    SECOND_STATE_DOMAINS,
+    SECOND_SWITCH_DOMAINS,
     TARGET_KEYS,
     VT_DEVICE_THRESHOLD,
     VT_HELPER,
@@ -196,6 +208,7 @@ from .control_config import (
     parse_thermostat_kind,
     read_backs_in_another_role,
     safety_for,
+    second_device,
     shown_as,
     vt_helper_valid,
     with_boiler_inputs,
@@ -225,6 +238,7 @@ from .core.installation import (
     HeatSource,
     MixingDrive,
     MixingTarget,
+    SecondDevice,
 )
 from .core.limits import FlowLimits
 from .core.metrics import ModulationScale
@@ -1936,10 +1950,11 @@ def circuit_schema(
         )
     fields.update(_water_fields(shown, given))
     maximum = given
-    if _mixing_floor(given) and given.get("max_flow") is None:
-        # I28.1 (the literature): a floor behind a mixing valve the plugin runs is offered the
-        # mastic asphalt screed's limit, the lowest of the screeds' — the user raises it to the
-        # floor's own.
+    second_floor = SECOND_SETPOINT in shown and _has_floor(given)
+    if (_mixing_floor(given) or second_floor) and given.get("max_flow") is None:
+        # I28.1 (the literature): a floor behind a mixing valve the plugin runs, or on a circuit
+        # it sets through the boiler (W32), is offered the mastic asphalt screed's limit, the
+        # lowest of the screeds' — the user raises it to the floor's own.
         maximum = {**given, "max_flow": MIXING_FLOOR_MAX_C}
     fields[_optional("max_flow", maximum)] = _number(*CIRCUIT_BOUNDS["max_flow"], 1, "°C")
     if not every_room:
@@ -1978,6 +1993,7 @@ def circuit_schema(
             *CIRCUIT_BOUNDS["fixed_temperature"], 1, "°C"
         )
     fields.update(_mixing_fields(shown, given))
+    fields.update(_second_circuit_fields(shown, given))  # W32: a circuit the boiler mixes
     if WATER_EXCESS in shown:  # W32: the stored one; none or a wrong one: its kind's first value
         stored_one = stored_excess(given)
         fields[
@@ -2165,15 +2181,60 @@ def without_stale_floor(
 FLOOR_WATER_KEYS = (FLOOR_CHOICE, FLOOR_SLOPE, FLOOR_SHIFT, FLOOR_TEMPERATURE)
 
 
+def second_asked(options: Mapping[str, Any], circuit: Mapping[str, Any]) -> SecondDevice | None:
+    """W32 (R6.3): what sets ``circuit`` where the boiler mixes it itself, on the connection
+    stored; ``None`` for a circuit of another kind, and where nothing here sets it — control's
+    blocker says so, and what was entered for another connection is kept, not asked."""
+    if circuit_kind(circuit) is not CircuitControl.THROUGH_BOILER or not water_asked(options):
+        return None
+    return second_device(stored_connection(options), _known(WritePath, control_path(options)))
+
+
+def second_set_here(circuit: Mapping[str, Any], device: SecondDevice | None) -> bool:
+    """W32 (R6.3): whether the plugin sets the circuit the boiler mixes: over ESPHome always,
+    through EMS-ESP once the user said that no control unit of the boiler runs it."""
+    if device is SecondDevice.EMS_ESP:
+        return circuit.get(BOILER_CONTROLS_CIRCUIT) == "no"
+    return device is SecondDevice.ESPHOME
+
+
+# W32 (R6.3): what the form asks of a circuit the boiler mixes, by the device that sets it; and
+# the one entity that may stay empty: a setpoint that shows what it holds is read itself.
+SECOND_FIELDS: Mapping[SecondDevice, tuple[str, ...]] = MappingProxyType(
+    {
+        SecondDevice.ESPHOME: SECOND_ENTITIES,
+        SecondDevice.EMS_ESP: (SECOND_SETPOINT, SECOND_SWITCH, SECOND_PUMP_WITH_SETPOINT),
+    }
+)
+SECOND_OPTIONAL = SECOND_READ_BACK
+
+
+def _second_questions(circuit: Mapping[str, Any], device: SecondDevice | None) -> set[str]:
+    """W32 (R6.3): the questions of a circuit the boiler mixes, as answered so far: through
+    EMS-ESP first whether a control unit of the boiler runs it, and only once it does not, its
+    water and its entities."""
+    if device is None:
+        return set()
+    first = {BOILER_CONTROLS_CIRCUIT} if device is SecondDevice.EMS_ESP else set()
+    if not second_set_here(circuit, device):
+        return first
+    return {*first, WATER_CHOICE, *SECOND_FIELDS[device]}
+
+
 def _own_water_fields(
-    circuit: Mapping[str, Any], *, every_room: bool, fed: Collection[str]
+    circuit: Mapping[str, Any],
+    *,
+    every_room: bool,
+    fed: Collection[str],
+    second: SecondDevice | None = None,
 ) -> set[str]:
     """W32: the questions of a circuit's own water that apply to ``circuit`` as answered so far.
     A circuit fed straight from the boiler is asked its water beside another one, or where it has
     an answer — the only one has the boiler's curve itself —, and the water of the rooms marked
     underfloor where they share it with others; one behind a fixed valve is asked; one run by
-    other automation first whether it has a mixer. A temperature only for a fixed water. None for
-    a circuit the boiler mixes, nor behind a mixing valve the plugin runs, which has its own."""
+    other automation first whether it has a mixer; one the boiler mixes by what sets it
+    (``second``, ``second_asked``). A temperature only for a fixed water. None behind a mixing
+    valve the plugin runs, which has its own."""
     kind = circuit_kind(circuit)
     shown: set[str] = set()
     if kind is CircuitControl.UNMIXED_SHARED:
@@ -2187,6 +2248,8 @@ def _own_water_fields(
         shown.add(HAS_MIXER)
         if mixer_answer(circuit) is not None:
             shown.add(WATER_CHOICE)
+    elif kind is CircuitControl.THROUGH_BOILER:
+        shown |= _second_questions(circuit, second)
     for choice, temperature in OWN_TEMPERATURES.items():
         if choice in shown and water_choice(circuit, choice) is WaterChoice.FIXED:
             shown.add(temperature)
@@ -2199,7 +2262,7 @@ OWN_TEMPERATURES: Mapping[str, str] = {
     WATER_CHOICE: WATER_TEMPERATURE,
     FLOOR_CHOICE: FLOOR_TEMPERATURE,
 }
-WATER_QUESTIONS = (HAS_MIXER, *OWN_TEMPERATURES)
+WATER_QUESTIONS = (HAS_MIXER, BOILER_CONTROLS_CIRCUIT, *OWN_TEMPERATURES)
 FLOOR_OWN_WATER = "floor_own_water"
 
 
@@ -2218,11 +2281,12 @@ def circuit_fields(
     those with underfloor and convectors; the fixed temperature for a fixed valve; which water it
     gets, where that is the user's to choose (W32, ``_own_water_fields``; ``fed``: the rooms it
     feeds, as the form resolves them); the excess of the boiler's water where it has one (W32,
-    ``excess_first``); at the
+    ``excess_first``; before the boiler's own mixer only through EMS-ESP, R6.3); at the
     advanced level the own flow sensor for a mixed or fixed-valve circuit. The too-hot alarm is
     "Faults and safety"'s (I15.4, ``circuit_alarms_shown``)."""
     kind = circuit_kind(circuit)
     asked = water_asked(options)
+    second = second_asked(options, circuit)
     shown = {"control", "max_flow"}
     if kind is CircuitControl.UNMIXED_SHARED:  # I14.1: whether it feeds unmixed underfloor
         shown.add(UNMIXED_UNDERFLOOR)
@@ -2241,7 +2305,7 @@ def circuit_fields(
             # the need entered before counts no longer, and is kept unasked (A3).
             shown.add(NEEDED_TEMPERATURE)
     if asked:
-        shown |= _own_water_fields(circuit, every_room=every_room, fed=fed)
+        shown |= _own_water_fields(circuit, every_room=every_room, fed=fed, second=second)
     if kind is CircuitControl.MIXING_VALVE:  # I28.1: its water, the mixed water, its drive
         shown |= {"flow_entity", MIXING_TARGET, MIXING_DRIVE}
         # Its own curve's slope and shift are the Boiler page's, as the main curve's (I14.12,
@@ -2252,7 +2316,11 @@ def circuit_fields(
         shown.add(MIXING_DRIVE_ENTITIES[drive])
         if _mixing_floor(circuit):  # EN 1264-4: the floor's own safety limiter, confirmed
             shown.add(FLOOR_LIMITER)
-    if excess_first(circuit) is not None and (asked or kind is CircuitControl.MIXING_VALVE):
+    if kind is CircuitControl.THROUGH_BOILER:  # over ESPHome the boiler adds its own
+        excess = second is SecondDevice.EMS_ESP and second_set_here(circuit, second)
+    else:
+        excess = asked or kind is CircuitControl.MIXING_VALVE
+    if excess and excess_first(circuit) is not None:
         shown.add(WATER_EXCESS)  # W32: how much warmer the boiler's water must be
     # I30 (the owner, 2026-12-11: whoever has the sensors can add them): every circuit asks its own
     # flow and return sensors, at every level — also one fed straight from the boiler, whose water
@@ -2311,16 +2379,45 @@ def _water_fields(shown: Collection[str], given: Mapping[str, Any]) -> dict[Any,
     it gets, and the temperature of a fixed one, the need entered before (``needed_temperature``)
     suggested where it can be one. No question has a default: an empty one is not answered, and
     switches nothing on. A curve's slope is stored at the save (``with_own_slopes``), and changed
-    on the Boiler page with its shift, as the main curve's (I14.12)."""
+    on the Boiler page with its shift, as the main curve's (I14.12). R6.3: through EMS-ESP first
+    whether a control unit of the boiler runs the circuit it mixes; a floor on that circuit is
+    not offered the main curve, which is the radiators'."""
     fields: dict[Any, Any] = {}
     if HAS_MIXER in shown:
         fields.update(_answer_field(HAS_MIXER, given, tuple(HAS_MIXER_ANSWERS), HAS_MIXER))
+    if BOILER_CONTROLS_CIRCUIT in shown:
+        fields.update(
+            _answer_field(
+                BOILER_CONTROLS_CIRCUIT, given, tuple(YES_NO_ANSWERS), BOILER_CONTROLS_CIRCUIT
+            )
+        )
     if WATER_CHOICE in shown:
-        fields.update(_answer_field(WATER_CHOICE, given, WATER_ANSWERS, WATER_CHOICE))
+        floor = circuit_kind(given) is CircuitControl.THROUGH_BOILER and _has_floor(given)
+        answers = [c for c in WATER_ANSWERS if not (floor and c == WaterChoice.MAIN)]
+        fields.update(_answer_field(WATER_CHOICE, given, answers, WATER_CHOICE))
     if WATER_TEMPERATURE in shown:
         fields[_optional(WATER_TEMPERATURE, with_need_as_water(given))] = _number(
             *CIRCUIT_BOUNDS[WATER_TEMPERATURE], 0.5, "°C"
         )
+    return fields
+
+
+def _second_circuit_fields(shown: Collection[str], given: Mapping[str, Any]) -> dict[Any, Any]:
+    """W32 (R6.3): the entities of a circuit the boiler mixes, and whether its pump's command
+    carries its water: "yes" where not answered, the cautious one — the pump is never tried
+    before the module has taken the water."""
+    fields: dict[Any, Any] = {
+        _optional(key, dict(given)): _entity(dict(SECOND_ENTITY_FILTERS[key]))
+        for key in SECOND_ENTITIES
+        if key in shown
+    }
+    if SECOND_PUMP_WITH_SETPOINT in shown:
+        answer = given.get(SECOND_PUMP_WITH_SETPOINT)
+        fields[
+            vol.Required(
+                SECOND_PUMP_WITH_SETPOINT, default=answer if answer in ("yes", "no") else "yes"
+            )
+        ] = _select(SECOND_PUMP_WITH_SETPOINT, list(YES_NO_ANSWERS))
     return fields
 
 
@@ -2382,7 +2479,7 @@ def with_own_slopes(circuit: Mapping[str, Any], fed: Collection[str]) -> dict[st
     no such water, nothing is added."""
     found = dict(circuit)
     kind = circuit_kind(circuit)
-    if kind in (CircuitControl.MIXING_VALVE, CircuitControl.THROUGH_BOILER):
+    if kind is CircuitControl.MIXING_VALVE:
         return found
     if water_choice(circuit) is WaterChoice.CURVE and found.get(WATER_SLOPE) is None:
         found[WATER_SLOPE] = own_slope_default(circuit, fed)
@@ -2416,13 +2513,22 @@ def circuit_water_error(
     """W32: what a circuit's own water still needs, on its field — so an answer in part is never
     stored: a fixed water its temperature; a circuit run by other automation, once said to have a
     mixer or none, its water — with a floor one of its own, as the main curve is the radiators'
-    —, and with a floor and no mixer its highest water temperature (R4.4)."""
+    —, and with a floor and no mixer its highest water temperature (R4.4). One the boiler mixes,
+    where the plugin sets it (R6.3): its water, and with a floor its own and its highest."""
     if not water_asked(options):
         return {}
-    shown = _own_water_fields(circuit, every_room=every_room, fed=fed)
+    second = second_asked(options, circuit)
+    shown = _own_water_fields(circuit, every_room=every_room, fed=fed, second=second)
     for temperature in OWN_TEMPERATURES.values():
         if temperature in shown and circuit.get(temperature) is None:
             return {temperature: "water_temperature_missing"}
+    if second_set_here(circuit, second):
+        if water_choice(circuit) is None:
+            return {WATER_CHOICE: "second_water_missing"}
+        if _has_floor(circuit) and water_choice(circuit) is WaterChoice.MAIN:
+            return {WATER_CHOICE: "floor_needs_own_water"}
+        if _has_floor(circuit) and circuit.get("max_flow") is None:
+            return {"max_flow": "max_flow_needed_for_second"}
     if mixer_answer(circuit) is None:
         return {}
     if water_choice(circuit) is None:
@@ -2445,7 +2551,7 @@ def _floor_water(circuit: Mapping[str, Any]) -> tuple[Any, ...] | None:
         return None
     own = (WaterChoice.CURVE, WaterChoice.FIXED)
     kind = circuit_kind(circuit)
-    if kind in (CircuitControl.MIXING_VALVE, CircuitControl.THROUGH_BOILER):
+    if kind is CircuitControl.MIXING_VALVE:
         return None
     if kind is CircuitControl.UNMIXED_SHARED and water_choice(circuit, FLOOR_CHOICE) in own:
         return (FLOOR_CHOICE, water_choice(circuit, FLOOR_CHOICE), *mixer_kind(circuit))
@@ -2579,9 +2685,10 @@ def _feeds_unmixed_floor(circuit: Mapping[str, Any]) -> bool:
     """Fed straight from the boiler, it feeds underfloor loops without their own mixer: the
     user said so, or a room on it is marked underfloor — the more cautious reading, as
     ``Installation.unmixed_underfloor`` takes it. I28.1: a mixing valve the plugin runs with a
-    room on it marked underfloor too — the plugin sets that floor's water up to its maximum. W32:
-    and a circuit run by other automation said to have no mixer, with such a room."""
-    if circuit.get("control") == CircuitControl.MIXING_VALVE:
+    room on it marked underfloor too — the plugin sets that floor's water up to its maximum —, and
+    so a circuit the boiler mixes (W32). And one run by other automation said to have no mixer,
+    with such a room."""
+    if circuit.get("control") in (CircuitControl.MIXING_VALVE, CircuitControl.THROUGH_BOILER):
         return bool(_listed(circuit.get(EMITTER_LISTS[0])))
     if floor_without_mixer(circuit):
         return True
@@ -2646,6 +2753,14 @@ MIXING_ENTITY_FILTERS: Mapping[str, Mapping[str, Any]] = {
     MIXING_TARGET_ENTITY: {"domain": list(TARGET_DOMAINS)},
     MIXING_VALVE_ENTITY: {"domain": list(VALVE_DOMAINS)},
 }
+# W32 (R6.3): the entities of a circuit the boiler mixes — the kinds control takes.
+SECOND_ENTITY_FILTERS: Mapping[str, Mapping[str, Any]] = {
+    SECOND_SETPOINT: {"domain": list(SECOND_SETPOINT_DOMAINS)},
+    SECOND_SWITCH: {"domain": list(SECOND_SWITCH_DOMAINS)},
+    SECOND_PRESENT: {"domain": list(SECOND_STATE_DOMAINS)},
+    SECOND_ACTIVE: {"domain": list(SECOND_STATE_DOMAINS)},
+    SECOND_READ_BACK: {"domain": ["sensor", *SECOND_SETPOINT_DOMAINS]},
+}
 # The circuit form's entity fields and what each takes (checked again on submit, P-79).
 _CIRCUIT_ENTITY_FIELDS: Mapping[str, EntityFilter] = {
     "flow_entity": _TEMPERATURE,
@@ -2653,7 +2768,15 @@ _CIRCUIT_ENTITY_FIELDS: Mapping[str, EntityFilter] = {
     REQUEST_ENTITY: _REQUEST_FILTER,
     NEEDED_ENTITY: _NEEDED_FILTER,
     **MIXING_ENTITY_FILTERS,
+    **SECOND_ENTITY_FILTERS,
 }
+
+
+def _second_entities(circuit: Mapping[str, Any]) -> tuple[str, ...]:
+    """W32: the fields of the entities a circuit names as one the boiler mixes; none for a
+    circuit of another kind, which may keep them, unused."""
+    through = circuit_kind(circuit) is CircuitControl.THROUGH_BOILER
+    return SECOND_ENTITIES if through else ()
 
 
 def circuit_return_error(
@@ -2687,12 +2810,14 @@ def circuit_return_error(
             REQUEST_ENTITY,
             NEEDED_ENTITY,
             *MIXING_DRIVE_ENTITIES.values(),
+            *_second_entities(other),
         ):
             if other.get(field):
                 taken.add(str(other[field]))
         taken |= {str(z) for z in _listed(other.get(CIRCUIT_ZONES))}
     taken |= {str(z) for z in _listed(circuit.get(CIRCUIT_ZONES))}
-    taken |= {str(circuit[k]) for k in MIXING_DRIVE_ENTITIES.values() if circuit.get(k)}
+    own = (*MIXING_DRIVE_ENTITIES.values(), *_second_entities(circuit))
+    taken |= {str(circuit[k]) for k in own if circuit.get(k)}
     taken |= set(rooms(hass))
     if picked in taken:
         return {RETURN_ENTITY: "circuit_return_twice"}
@@ -2736,6 +2861,7 @@ def circuit_mixing_error(
             REQUEST_ENTITY,
             NEEDED_ENTITY,
             *MIXING_DRIVE_ENTITIES.values(),
+            *_second_entities(other),
         ):
             if other.get(field):
                 taken.add(str(other[field]))
@@ -2750,6 +2876,57 @@ def circuit_mixing_error(
     if drive is MixingDrive.POSITION and valve_cannot_take(hass, str(entity)):
         return {key: "mixing_valve_cannot_take"}
     return {}
+
+
+def circuit_second_error(
+    hass: HomeAssistant,
+    options: Mapping[str, Any],
+    circuit: Mapping[str, Any],
+    others: Sequence[Any],
+) -> dict[str, str]:
+    """W32 (R6.3): what a circuit the boiler mixes needs where the plugin sets it, and what it
+    refuses mixed up — every entity its device is set and read through; none picked twice (a
+    setpoint may read itself back), none another circuit's, a boiler signal, one control writes or
+    reads, or a room; a setpoint that cannot take the circuit's water. Its water is
+    ``circuit_water_error``'s. ``others``: the other circuits as stored."""
+    device = second_asked(options, circuit)
+    if device is None or not second_set_here(circuit, device):
+        return {}
+    keys = [key for key in SECOND_FIELDS[device] if key in SECOND_ENTITIES]
+    for key in keys:
+        if not circuit.get(key) and key != SECOND_OPTIONAL:
+            return {key: "second_entity_needed"}
+    taken = {str(e) for e in _stored_signals(options).values() if e}
+    control = _mapping(options.get(CONTROL))
+    # A relay is stored for another connection: never in force beside a writable entity.
+    names = [key for key in CONTROL_ENTITY_KEYS if key != RELAY_ENTITY]
+    taken |= {str(control[key]) for key in names if control.get(key)}
+    for other in others:
+        if not isinstance(other, Mapping):
+            continue
+        for field in (*_CIRCUIT_READS, *MIXING_DRIVE_ENTITIES.values(), *_second_entities(other)):
+            if other.get(field):
+                taken.add(str(other[field]))
+        taken |= {str(z) for z in _listed(other.get(CIRCUIT_ZONES))}
+    taken |= {str(z) for z in _listed(circuit.get(CIRCUIT_ZONES))}
+    taken |= {str(circuit[key]) for key in ("flow_entity", RETURN_ENTITY) if circuit.get(key)}
+    taken |= set(rooms(hass))
+    for key in keys:
+        picked = circuit.get(key)
+        if not picked or (key == SECOND_READ_BACK and picked == circuit[SECOND_SETPOINT]):
+            continue
+        if picked in taken:
+            return {key: "second_entity_twice"}
+        taken.add(str(picked))
+    maximum = _plain_number(circuit.get("max_flow"))
+    highest = FlowLimits().hard_max if maximum is None else maximum
+    if target_cannot_take(hass, str(circuit[SECOND_SETPOINT]), highest):
+        return {SECOND_SETPOINT: "mixing_target_cannot_take"}
+    return {}
+
+
+# What a circuit of any kind is read by.
+_CIRCUIT_READS = ("flow_entity", RETURN_ENTITY, REQUEST_ENTITY, NEEDED_ENTITY)
 
 
 # I8 (decisions F2, F4): what a circuit lists — among several, the rooms it feeds, an area as a
@@ -3451,7 +3628,7 @@ def own_curve_keys(circuit: Mapping[str, Any]) -> list[tuple[str, str]]:
     a mixing valve the plugin runs (``page_circuits``): the circuit's, then its floor rooms'.
     One without a slope is not complete — the settings' form completes it, never the page."""
     kind = circuit_kind(circuit)
-    if kind in (CircuitControl.MIXING_VALVE, CircuitControl.THROUGH_BOILER):
+    if kind is CircuitControl.MIXING_VALVE:
         return []
     found: list[tuple[str, str]] = []
     answered = kind is not CircuitControl.SEPARATE or mixer_answer(circuit) is not None
@@ -4299,6 +4476,7 @@ def circuit_from_input(
         MIXING_TARGET_ENTITY, MIXING_VALVE_ENTITY, FLOOR_LIMITER, WATER_EXCESS,
         HAS_MIXER, WATER_CHOICE, WATER_SLOPE, WATER_SHIFT, WATER_TEMPERATURE,
         FLOOR_CHOICE, FLOOR_SLOPE, FLOOR_SHIFT, FLOOR_TEMPERATURE,
+        BOILER_CONTROLS_CIRCUIT, SECOND_PUMP_WITH_SETPOINT, *SECOND_ENTITIES,
     ):  # fmt: skip
         given = user_input if shown is None or key in shown else current
         if given.get(key) not in (None, "", []):  # I14.8: none outside, none stored
@@ -5268,6 +5446,10 @@ class _Steps:
                 hass, self.options, circuit, [c for i, c in enumerate(circuits) if i != index]
             ):
                 errors = mixing_error
+            elif second_error := circuit_second_error(  # W32: a circuit the boiler mixes
+                hass, self.options, circuit, [c for i, c in enumerate(circuits) if i != index]
+            ):
+                errors = second_error
             elif return_error := circuit_return_error(
                 hass, self.options, circuit, [c for i, c in enumerate(circuits) if i != index]
             ):
@@ -6591,6 +6773,10 @@ SETTINGS: tuple[Setting, ...] = (
         "K",
         default_of=_own_shift_default(FLOOR_SHIFT),
     ),
+    # W32 (R6.3): a circuit the boiler mixes itself.
+    Setting(f"{CIRCUITS}.{BOILER_CONTROLS_CIRCUIT}", "circuit", "circuit"),
+    *(Setting(f"{CIRCUITS}.{key}", "circuit", "circuit", entity=True) for key in SECOND_ENTITIES),
+    Setting(f"{CIRCUITS}.{SECOND_PUMP_WITH_SETPOINT}", "circuit", "circuit", default="yes"),
     Setting(f"{BOILER}.{CONTROL_MODE}", "mode", "mode"),
     Setting(f"{CONTROL}.{OFF_SETPOINT}", "mode", "mode", "°C", CONTROL_DEFAULTS[OFF_SETPOINT]),
     # W33: the outdoor cut-off. The band is a difference: "K" (shown in °C or °F, and converted

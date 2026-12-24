@@ -38,6 +38,7 @@ from homeassistant.util import dt as dt_util
 
 from .binary_sensor import ALARM_LIMIT_UNITS
 from .config import (
+    BOILER_CONTROLS_CIRCUIT,
     FLOOR_CHOICE,
     FLOOR_LIMITER,
     FLOOR_SHIFT,
@@ -53,6 +54,10 @@ from .config import (
     MIXING_TEMPERATURE,
     MIXING_VALVE_ENTITY,
     NEEDED_TEMPERATURE,
+    SECOND_ENTITIES,
+    SECOND_PUMP_WITH_SETPOINT,
+    SECOND_SETPOINT,
+    SECOND_SWITCH,
     WATER_CHOICE,
     WATER_EXCESS,
     WATER_SHIFT,
@@ -1439,6 +1444,8 @@ def _circuit_field_in_force(key: str, circuit: Mapping[str, Any]) -> bool:
     mixing = circuit.get("control") == CircuitControl.MIXING_VALVE.value
     if key in _OWN_WATER_FIELDS and not (mixing and key == WATER_EXCESS):
         return _own_water_in_force(key, circuit)
+    if key in _SECOND_FIELDS:
+        return _second_in_force(key, circuit)
     if key not in _MIXING_FIELDS:
         return True
     if not mixing:
@@ -1469,15 +1476,37 @@ _OWN_WATER_FIELDS = frozenset(
 )
 
 
+# W32 (R6.3): the fields of a circuit the boiler mixes itself, beside its water's.
+_SECOND_FIELDS = frozenset({BOILER_CONTROLS_CIRCUIT, SECOND_PUMP_WITH_SETPOINT, *SECOND_ENTITIES})
+
+
+def _second_in_force(key: str, circuit: Mapping[str, Any]) -> bool:
+    """W32 (R6.3): whether a field of ``_SECOND_FIELDS`` is in force: for a circuit the boiler
+    mixes alone, by whether EMS-ESP's question of a control unit is answered — the module's pump
+    only once no unit runs the circuit, what ESPHome alone reads only without that answer."""
+    if circuit.get("control") != CircuitControl.THROUGH_BOILER.value:
+        return False
+    answer = circuit.get(BOILER_CONTROLS_CIRCUIT)
+    if key == BOILER_CONTROLS_CIRCUIT:
+        return True
+    if key == SECOND_PUMP_WITH_SETPOINT:
+        return bool(answer == "no")
+    if key in (SECOND_SETPOINT, SECOND_SWITCH):
+        return bool(answer != "yes")
+    return answer in (None, "")
+
+
 def _own_water_in_force(key: str, circuit: Mapping[str, Any]) -> bool:
     """W32: whether a field of ``_OWN_WATER_FIELDS`` is in force for a circuit without a mixing
     valve the plugin runs: the choice for the kinds that have it, each value only for the choice
-    that uses it, the excess only before a mixer with water of its own; the mixer's question for
+    that uses it, the excess only before a mixer with water of its own — before the boiler's own
+    only through EMS-ESP, whose question is answered then —; the mixer's question for
     other automation alone, and the need entered there only until both are answered."""
     kind = circuit.get("control", CircuitControl.UNMIXED_SHARED.value)
     straight = kind == CircuitControl.UNMIXED_SHARED.value
     other = bool(kind == CircuitControl.SEPARATE.value)
     fixed_valve = kind == CircuitControl.PASSIVE_FIXED.value
+    through = kind == CircuitControl.THROUGH_BOILER.value
     mixer = circuit.get(HAS_MIXER)
     # Compared one by one: a stored value may be anything, a list too.
     answered = mixer in tuple(HAS_MIXER_ANSWERS) and circuit.get(WATER_CHOICE) in tuple(WaterChoice)
@@ -1486,7 +1515,7 @@ def _own_water_in_force(key: str, circuit: Mapping[str, Any]) -> bool:
     if key == NEEDED_TEMPERATURE:
         return not (other and answered)
     floor = key in (FLOOR_CHOICE, FLOOR_SLOPE, FLOOR_SHIFT, FLOOR_TEMPERATURE)
-    if not (straight or (not floor and (other or fixed_valve))):
+    if not (straight or (not floor and (other or fixed_valve or through))):
         return False
     choice = circuit.get(FLOOR_CHOICE if floor else WATER_CHOICE)
     if key in (WATER_SLOPE, WATER_SHIFT, FLOOR_SLOPE, FLOOR_SHIFT):
@@ -1494,7 +1523,8 @@ def _own_water_in_force(key: str, circuit: Mapping[str, Any]) -> bool:
     if key in (WATER_TEMPERATURE, FLOOR_TEMPERATURE):
         return bool(choice == WaterChoice.FIXED)
     if key == WATER_EXCESS:
-        mixed = fixed_valve or (other and mixer == "yes")
+        module = through and circuit.get(BOILER_CONTROLS_CIRCUIT) == "no"
+        mixed = fixed_valve or module or (other and mixer == "yes")
         return bool(mixed and choice in (WaterChoice.CURVE, WaterChoice.FIXED))
     return True
 
