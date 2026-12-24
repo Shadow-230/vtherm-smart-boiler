@@ -3781,7 +3781,7 @@
               "has_mixer": "Mieszacz schładza wodę z kotła dla tego obiegu; sama pompa tego nie robi. Błędne „Tak” może wpuścić w podłogę za gorącą wodę. Przy „Nie” najwyższa temperatura wody tego obiegu ogranicza wodę z kotła dla całego domu.",
               "unmixed_underfloor": "Czy zasila pętle podłogówki, także w pokojach, których VT nie zna? Bez mieszacza woda z kotła trafia do nich taka, jaka jest, a za gorąca może uszkodzić podłogę. „Tak” wymaga najwyższej temperatury wody dla podłogi i własnej wody obiegu.",
               "water_choice": "Krzywa główna, własna krzywa (potem ustawiana na stronie Smart Boiler) albo jedna stała temperatura. Podłoga wymaga jednej z dwóch ostatnich. Za chłodna: pokoje marzną.",
-              "water_temperature": "Woda, którą dostaje ten obieg, gdy prosi, bez względu na pogodę; wpisana jest potrzebna dotąd temperatura, jeśli mieści się w zakresie. Za wysoka: więcej gazu; za niska: pokoje marzną.",
+              "water_temperature": "Woda, którą dostaje ten obieg, gdy prosi, bez względu na pogodę; wpisana jest potrzebna dotąd temperatura. Za wysoka: więcej gazu; za niska: pokoje marzną.",
               "max_flow": "Ogranicza wodę z kotła dla całego domu, bez względu na to, kto grzeje; za niska: pokoje marzną. Wartość wpisana wcześniej służyła tylko alarmowi tego obiegu, więc ją sprawdź. Podłoga jej wymaga, od instalatora albo z instrukcji: najwyżej {screed_max}, w asfalcie lanym {asphalt_max}. Bez podłogi puste pole niczego nie ogranicza. Po oddaniu obowiązuje tylko maksimum kotła."
             }
           }

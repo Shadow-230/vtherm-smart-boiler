@@ -3781,7 +3781,7 @@
               "has_mixer": "A mixer cools the boiler's water for this circuit; a pump alone does not. A wrong “Yes” can send too hot water into a floor. With “No” this circuit's highest water temperature caps the boiler's water for the whole house.",
               "unmixed_underfloor": "Does it feed floor loops, also in rooms VT does not know? Without a mixer the boiler's water reaches them as it is, and too hot water can damage a floor. “Yes” needs the floor's highest water temperature and water of its own.",
               "water_choice": "The main curve, a curve of its own (then set on the Smart Boiler page) or one fixed temperature. A floor needs one of the last two. Too cool: its rooms stay cold.",
-              "water_temperature": "The water this circuit gets while it asks, whatever the weather; the temperature needed so far is filled in where it fits. Too high: more gas; too low: rooms stay cold.",
+              "water_temperature": "The water this circuit gets while it asks, whatever the weather; the temperature needed so far is filled in. Too high: more gas; too low: rooms stay cold.",
               "max_flow": "Caps the boiler's water for the whole house, whoever heats; too low: rooms stay cold. A value entered earlier served this circuit's alarm alone, so check it. A floor needs it, from its installer or manual: at most {screed_max}, {asphalt_max} in mastic asphalt. Without a floor, empty caps nothing. After a hand-back the boiler's own maximum is the only one."
             }
           }

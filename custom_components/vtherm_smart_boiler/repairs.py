@@ -399,12 +399,14 @@ def circuit_water_schema(questions: Collection[str], circuit: Mapping[str, Any])
         UNMIXED_UNDERFLOOR,
         WATER_CHOICE,
         WATER_TEMPERATURE,
+        water_temperature_bounds,
     )
     from .config_flow import (
         FLOOR_ANSWERS,
         WATER_ANSWERS,
         _number,
         _select,
+        circuit_kind,
         mixer_answer,
         other_floor,
         with_need_as_water,
@@ -437,7 +439,8 @@ def circuit_water_schema(questions: Collection[str], circuit: Mapping[str, Any])
     if WATER_CHOICE in questions:
         fields[required(WATER_CHOICE, choices)] = _select(WATER_CHOICE, choices)
     if WATER_TEMPERATURE in questions:
-        fields[number(WATER_TEMPERATURE)] = _number(*CIRCUIT_BOUNDS[WATER_TEMPERATURE], 0.5, "°C")
+        bounds = water_temperature_bounds(circuit_kind(circuit))
+        fields[number(WATER_TEMPERATURE)] = _number(*bounds, 0.5, "°C")
     if HAS_MIXER not in questions:
         fields |= floor
     if "max_flow" in questions:

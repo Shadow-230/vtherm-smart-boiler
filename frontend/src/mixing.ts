@@ -58,8 +58,10 @@ export interface MixingSettings {
 }
 
 /** The settings' own bounds (`config_flow.py`, the circuit's form): the fixed water 20–70 °C, the
- * slope 0.2–4, the shift ±15 K; a maximum a water temperature can be. */
+ * slope 0.2–4, the shift ±15 K; a maximum a water temperature can be. W32: the fixed water of a
+ * circuit run by other automation — a fan heater, a tank — goes to 90 °C. */
 const FIXED = [20, 70] as const;
+const FIXED_OTHER = [20, 90] as const;
 const SLOPE = [0.2, 4] as const;
 const SHIFT = [-15, 15] as const;
 const WATER = [10, 95] as const;
@@ -123,7 +125,7 @@ export function ownWaterSettings(circuit: CircuitInfo, of: WaterOf): MixingSetti
       : [circuit.floor_slope, circuit.floor_shift, circuit.floor_temperature];
   return {
     mode: choice === "fixed" ? "fixed" : "curve",
-    fixed: within(fixed, FIXED),
+    fixed: within(fixed, of === "water" && circuit.control === "separate" ? FIXED_OTHER : FIXED),
     slope: within(slope, SLOPE),
     shift: within(shift, SHIFT),
     drive: null,

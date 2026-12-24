@@ -100,6 +100,7 @@ from .config import (
     section_fits,
     stored_excess,
     text_placeholders,
+    water_temperature_bounds,
     with_default_curve,
     zones_on_circuits,
 )
@@ -2331,7 +2332,7 @@ def _water_fields(shown: Collection[str], given: Mapping[str, Any]) -> dict[Any,
         fields.update(_answer_field(WATER_CHOICE, given, WATER_ANSWERS, WATER_CHOICE))
     if WATER_TEMPERATURE in shown:
         fields[_optional(WATER_TEMPERATURE, with_need_as_water(given))] = _number(
-            *CIRCUIT_BOUNDS[WATER_TEMPERATURE], 0.5, "°C"
+            *water_temperature_bounds(circuit_kind(given)), 0.5, "°C"
         )
     return fields
 
@@ -2341,7 +2342,7 @@ def with_need_as_water(circuit: Mapping[str, Any]) -> dict[str, Any]:
     where it has none yet and the need is within its bounds."""
     found = dict(circuit)
     need = _plain_number(circuit.get(NEEDED_TEMPERATURE))
-    low, high = CIRCUIT_BOUNDS[WATER_TEMPERATURE]
+    low, high = water_temperature_bounds(circuit_kind(circuit))
     if (
         mixer_answer(circuit) is not None
         and circuit.get(WATER_TEMPERATURE) is None
@@ -5231,6 +5232,12 @@ class _Steps:
             if mixer_kind(view) != mixer_kind(after):  # nor does the one stored for it
                 view.pop(WATER_EXCESS, None)
                 current.pop(WATER_EXCESS, None)
+            # W32: nor may a fixed water stay that the new kind cannot have: it is asked again.
+            low, high = water_temperature_bounds(circuit_kind(after))
+            for answers in (user_input, view, current):
+                fixed = _plain_number(answers.get(WATER_TEMPERATURE))
+                if fixed is not None and not low <= fixed <= high:
+                    del answers[WATER_TEMPERATURE]
             self._circuit_draft = dict(user_input)
             if every_room:  # no room field: every room is its (I12.11)
                 user_input = {k: v for k, v in user_input.items() if k not in (CIRCUIT_ZONES, AREA)}
