@@ -769,7 +769,7 @@ Gdy grzanie jest włączone, wtyczka ustawia temperaturę wody w kotle (temperat
 4. **Najwyższa temperatura wody** — ta z obiegu, w jego formularzu (**Obieg: <nazwa>**):
    nigdy powyżej niej, cokolwiek wyliczy krzywa albo inny obieg; 70 °C, gdy
    pole jest puste. Każdy obieg, który dostaje wodę kotła bez mieszacza, ogranicza wodę dla
-   całego domu, kto by nie wzywał. Obowiązuje najniższa z ich wartości. Obieg za mieszaczem
+   całego domu, bez względu na to, kto wzywa. Obowiązuje najniższa z ich wartości. Obieg za mieszaczem
    albo stałym zaworem chronią one, a jego własny alarm za gorącej wody o tym informuje.
 
    Obieg za zaworem mieszającym prowadzonym przez wtyczkę potrzebuje własnej najwyższej
@@ -835,8 +835,8 @@ wody tej grupy się skończy. W obu kierunkach idzie w tempie rampy.
 
 Gdy grzanie rusza po przerwie, woda zaczyna od własnej temperatury wzywającej grupy, bez rampy.
 Podłoga, która wzywa sama, nie dostaje więc najpierw wody grzejników. Przerwa zaczyna się dopiero,
-gdy skończy się trzymanie wody wszystkich grup. Gdy kocioł jest wyłączony, a woda stygnie, może on
-postać kilka minut, zanim znów zapali. To nie usterka.
+gdy skończy się trzymanie wody wszystkich grup. Gdy kocioł jest wyłączony, a woda stygnie, może
+przez kilka minut nie zapalać się ponownie. To nie usterka.
 
 Roszczenie trzymane, gdy żaden pokój nie wzywa, nigdy nie zapala palnika: o tym, czy kocioł
 grzeje, nadal decyduje VT. „Zatrzymane” w VT, własna usterka kotła, odcięcie zewnętrzne, wyłączone
@@ -1643,7 +1643,7 @@ która ogranicza nastawę tego obiegu. Podłoga nadal potrzebuje własnego ogran
 bezpieczeństwa.
 
 To, czy kocioł grzeje, nadal rozstrzyga VT, jak dla obiegu 1: bez tego oba obiegi są wyłączone,
-kto by nie wzywał. Pokoje wybierają tylko to, który obieg jest włączony. Gdy kocioł ma grzać, a
+niezależnie od tego, kto wzywa. Pokoje wybierają tylko to, który obieg jest włączony. Gdy kocioł ma grzać, a
 żaden znany pokój nie wzywa, obiegi włączone ostatnio zostają, więc palnik nie jest wyłączany i
 włączany z cyklami pokoi. Włączanie: najpierw nastawa, potem przełącznik.
 
@@ -1653,8 +1653,13 @@ O działaniu decyduje połączenie:
   obiegu (`t_set_ch2`), jego przełącznik (`ch2_active`) i dwa czujniki: **Kocioł ma drugi obieg**
   (`ch2_present`) i **Drugi obieg jest włączony** (`ch2_active`); także o odczyt nastawy, gdy sama
   liczba go nie pokazuje. ESPHome wysyła wartość tylko wtedy, gdy własna opcja huba `ch2_active`
-  jest włączona, a nastawa jest powyżej 0. Dopóki kocioł mówi, że nie ma drugiego obiegu albo nic
-  nie mówi, sterowanie nie rusza. Kocioł dolicza własny zapas do wody tego obiegu. Gdy obieg nie
+  jest włączona, a nastawa jest powyżej 0. Brakujący albo milczący drugi obieg nigdy nie zatrzymuje
+  obiegu 1.
+  - Kocioł mówi „nie” przez 2 minuty: sam obieg 2 jest oddawany albo nigdy nie zostaje przejęty.
+  - Kocioł nic nie mówi albo jego encje są niedostępne: obieg 2 czeka. Zapisywane jest tylko jego
+    „wyłącz”. Rusza sam, gdy kocioł powie, że ma ten obieg, a wtyczka zgłasza to po 3 minutach.
+
+  Kocioł dolicza własny zapas do wody tego obiegu. Gdy obieg nie
   jest pokazany jako czynny na czas albo trzyma inną wartość niż wtyczka, wtyczka oddaje sam obieg
   2; obieg 1 działa dalej.
 - **EMS-ESP, gdy żadna jednostka sterująca kotła nie prowadzi obiegu** — przez moduł mieszający,
@@ -1665,10 +1670,11 @@ O działaniu decyduje połączenie:
   - Zadana temperatura zasilania modułu jest zapisywana i odczytywana. Odczyt to własny raport
     modułu (pełne stopnie, mniej więcej raz na minutę). Mówi, że moduł ma wartość, a nie że woda
     jest tak ciepła.
-  - Pompę (`pumpstatus`) włącza się dopiero, gdy moduł pokaże wartość wtyczki. W MM10 polecenie
+  - Pompa (`pumpstatus`) jest włączana dopiero, gdy moduł pokaże wartość wtyczki. W MM10 polecenie
     pompy niesie ostatnio zgłoszoną nastawę. Pytanie **Polecenie pompy niesie zadaną
-    temperaturę** ma ostrożną odpowiedź: „Tak albo nie wiem”. „Nie” raz próbuje pompy, gdy moduł
-    nie pokazuje wody przy wyłączonej pompie.
+    temperaturę** ma ostrożną odpowiedź: „Tak albo nie wiem”. „Nie” próbuje pompy od razu po tym,
+    jak moduł pokaże wodę wtyczki, gdy nie pokazuje wody przy wyłączonej pompie. 0 nigdy nie
+    liczy się jako za ciepłe.
   - Nikt nie mówi kotłu, czego potrzebuje moduł. Wtyczka prosi więc kocioł o wyższą z wody obiegu
     1 i wody tego obiegu plus jego zapas (pole, na początku 5 K).
   - Odczyt, który nie jest wartością wtyczki 2 minuty po zapisie, dostaje jeszcze jeden zapis.
@@ -1694,9 +1700,14 @@ rozstrzyga.
 - Na EMS-ESP nic nie przejmuje obiegu. Wtyczka zapisuje najniższą wodę, zostawia pompę włączoną i
   pokazuje błąd: podłoga nie jest ogrzewana. Dopóki raport modułu nie potwierdzi tej wartości,
   woda kotła nie przekracza najwyższej wody tego obiegu, więc grzejniki mogą w tym czasie dostać
-  chłodniejszą wodę. Najniższa woda jest zapisywana najwyżej trzy razy. Jeśli oddanie się nie
-  udało, zgłoszenie **Nie udało się jeszcze oddać obiegu mieszanego przez kocioł** zostaje, dopóki
-  nie zostanie wykonane albo go nie potwierdzisz.
+  chłodniejszą wodę. Najniższa woda jest zapisywana najwyżej trzy razy.
+  - Oddanie jest wykonane, gdy własny raport pompy mówi „włączona”. Jeśli tak nie jest, pompie
+    pompa dostaje polecenie jeszcze raz, a potem wtyczka cię o tym informuje.
+  - Gdy znikła tylko encja nastawy, a przełącznik jest, pompa, która wymaga odpowiedzi „Nie”, jest
+    włączana, zanim trzymanie zostanie porzucone. Przy „Tak” mówi o tym zgłoszenie.
+  - Jeśli oddanie się nie udało, zgłoszenie **Nie udało się jeszcze oddać obiegu mieszanego przez
+    kocioł** zostaje, dopóki nie zostanie wykonane albo go nie potwierdzisz. Jest zgłaszane także
+    przy wyłączonym sterowaniu, aż oddanie się uda.
 - Gdy Home Assistant się zatrzyma, obieg 2 podlega tym samym zasadom co obieg 1 na tym samym
   urządzeniu: wartość, która wygasa, wygasa; trzymana zostaje do restartu urządzenia. Chroni wtedy
   własny ogranicznik podłogi.
@@ -2775,6 +2786,9 @@ Podajesz, jak bramka jest podłączona („Podłączenie bramki”, w **Interfej
 Assistant nie potrafi tego odczytać. Pokazane są tylko podłączenia pasujące do ścieżki zapisu;
 ESPHome i EMS-ESP są wirtualne bez pytania.
 
+Obieg mieszany przez kocioł jest przy bramce odrzucany i nie robi się tam próby cieplejszej wody
+([4.10](#obieg-mieszany-przez-kocioł), [6.2](#62-zmiany-z-zewnątrz)).
+
 | Podłączenie bramki | Co wtyczka może robić |
 |---|---|
 | Bramka z termostatem | sterować; oddanie sterowania zwraca kocioł termostatowi |
@@ -2817,7 +2831,8 @@ Co warto wiedzieć przy bramce:
 
 Przekaźnik to przełącznik albo encja termostatu kotła przełączana między grzaniem a wyłączeniem.
 `input_boolean` (pomocnik Home Assistant) jest odrzucany, bo niczego nie potwierdza. Wtyczka
-tylko włącza i wyłącza grzanie; nie ustawia temperatury wody.
+tylko włącza i wyłącza grzanie; nie ustawia temperatury wody. Przy przekaźniku nie ma więc obiegu
+mieszanego przez kocioł ani próby cieplejszej wody ([4.10](#obieg-mieszany-przez-kocioł)).
 
 Wtyczka nie potrafi odczytać własnych ustawień przekaźnika, więc formularz pyta o:
 
@@ -3379,7 +3394,7 @@ Alarmy sterowania mają nazwy „Sterowanie: …”.
 | Sterowanie: monitor stale zawodzi | monitor wtyczki zawodził przez 5 minut; kocioł oddany |
 | Sterowanie: woda zmieszana za gorąca | obieg za zaworem mieszającym prowadzonym przez wtyczkę: jego woda zmieszana przez minutę o 2 °C powyżej najwyższej temperatury wody obiegu. Sterowanie zamyka zawór, na ile może, aż woda wróci do niej lub niżej ([4.10](#obieg-za-zaworem-mieszającym)) |
 | Sterowanie: utracony czujnik wody zmieszanej | wody zmieszanej tego obiegu nie da się odczytać: niedostępna, nieznana albo zbyt długo bez odczytu. Sterowanie zamyka zawór, na ile może, aż odczyt wróci; sprawdź czujnik |
-| Sterowanie: oddany obieg mieszany przez kocioł | wtyczka nie ustawia już wody obiegu mieszanego przez kocioł i mówi dlaczego. Urządzenie nie odesłało wody ustawionej przez wtyczkę. Inny sterownik zmienia jego wodę albo przełącznik. Przełącznik nie przyjął polecenia. Został włączony, a kocioł go nie prowadzi. Kocioł zgłasza, że nie ma drugiego obiegu. Encja nie przyjmuje wody do najwyższej temperatury obiegu. Albo jest błąd we wtyczce. Pozostałe obiegi działają dalej. Zgłoszenie w Naprawach wymienia obieg ([4.10](#obieg-mieszany-przez-kocioł)) |
+| Sterowanie: oddany obieg mieszany przez kocioł | wtyczka nie ustawia już wody obiegu mieszanego przez kocioł i mówi dlaczego. Urządzenie nie odesłało wody ustawionej przez wtyczkę. Inny sterownik zmienia jego wodę albo przełącznik. Przełącznik nie przyjął polecenia. Został włączony, a kocioł go nie prowadzi. Kocioł zgłasza, że nie ma drugiego obiegu. Encja nie przyjmuje wody do najwyższej temperatury obiegu. Jego encje są niedostępne albo kocioł nie potwierdził, że ma ten obieg (`out_of_reach`). Albo jest błąd we wtyczce. Pozostałe obiegi działają dalej. Zgłoszenie w Naprawach wymienia obieg ([4.10](#obieg-mieszany-przez-kocioł)) |
 | Sterowanie: zawór mieszający się nie zamyka, woda kotła ograniczona | woda zmieszana wciąż za gorąca 3 minuty po zamknięciu albo zawór nie może dostać polecenia zamknięcia (sterownik, którego najniższa temperatura jest powyżej najwyższej obiegu, albo zamknięcie, które nie poszło przez 3 minuty przy utraconym czujniku). Woda kotła jest ograniczona do najwyższej temperatury wody tego obiegu, aż to minie; sprawdź zawór i jego siłownik, zakres sterownika oraz to, czy działa ogranicznik bezpieczeństwa podłogi |
 
 Zgłoszenia w Naprawach dotyczące sterowania:
@@ -3401,7 +3416,8 @@ Zgłoszenia w Naprawach dotyczące sterowania:
 | Kocioł nie przyjmuje temperatury wody z wtyczki: sterowanie się wycofało | kocioł trzymał cieplejszą wartość i nie poszedł za cieplejszą, o którą wtyczka raz poprosiła ([6.2](#62-zmiany-z-zewnątrz)), więc wtyczka oddała kocioł: grzeje teraz termostat, jego własne sterowanie albo inny sterownik, jeśli są. Zgłoszenie wymienia encję i wartość. Przyczyny do sprawdzenia: inny sterownik, który pisze do kotła; własna krzywa grzewcza kotła; kocioł, który nie przyjmuje temperatury wody z zewnątrz, jak niektóre z wyłączoną własną krzywą. Potem wyłącz i włącz sterowanie |
 | Podaj, jaką wodę dostają obiegi grzewcze | formularz, jeden na cały wpis: przy dwóch lub więcej obiegach zasilanych prosto z kotła (sterowanie jest wyłączone, dopóki nie odpowiesz) albo przy obiegu sterowanym przez inną automatykę (do czasu odpowiedzi działa jak dotąd). Dla każdego obiegu pyta o jego wodę — krzywą główną, własną krzywą albo stałą temperaturę —, o najwyższą wodę, gdy podłodze jej brakuje, a dla innej automatyki o to, czy obieg ma mieszacz. Wpisana dotąd „Potrzebna temperatura wody” jest pokazana i po Twoim „tak” staje się stałą temperaturą. Odpowiedź częściowa zostawia zgłoszenie z resztą; obieg usunięty w międzyczasie jest pomijany. Znika, gdy wszystkie odpowiedzi są ([4.10](#410-obiegi-i-strefy)) |
 | Obieg mieszany przez kocioł został oddany | sam obieg 2, z powodem, który podaje (jego urządzenie nie przyjęło wody, inny sterownik do niego pisze, nie jest pokazany jako czynny i tak dalej). Obieg prowadzi teraz sam kocioł ze swoim interfejsem; pozostałe obiegi działają jak dotąd. Sprawdź encje obiegu i kocioł. Aby spróbować ponownie, wyłącz i włącz sterowanie albo zapisz ustawienia ([4.10](#obieg-mieszany-przez-kocioł)) |
-| Obieg mieszany przez kocioł nie jest grzany (2 warianty: sam tekst wtyczki albo z tym, co zrobić, gdy moduł zgłosił 0) | moduł mieszający EMS-ESP: nic nie przejmuje obiegu, więc zostaje przy najniższej temperaturze wody z włączoną pompą, a jego podłoga albo grzejniki nie są grzane. Dopóki moduł nie zgłosi tej temperatury, woda kotła nie przekracza najwyższej temperatury tego obiegu. Wariant z 0 każe odpowiedzieć „Nie” na pytanie, czy polecenie pompy niesie zadaną temperaturę, gdy moduł nie pokazuje wody przy wyłączonej pompie; zapis ustawień próbuje ponownie. Sprawdź moduł i jego encje, potem wyłącz i włącz sterowanie |
+| Teraz nie można ustawiać obiegu mieszanego przez kocioł | encje obiegu 2 są niedostępne albo kocioł nie potwierdził, że ma drugi obieg. Zapisywane jest tylko jego „wyłącz”, a obieg 1 działa dalej. Zgłaszane po 3 minutach. Wtyczka sama zacznie ustawiać obieg, gdy encje wrócą, a kocioł potwierdzi, że go ma ([4.10](#obieg-mieszany-przez-kocioł)) |
+| Obieg mieszany przez kocioł nie jest grzany (4 warianty: z radą dla modułu, który zgłosił 0, albo bez niej; raport modułu potwierdzony albo nie) | moduł mieszający EMS-ESP: nic nie przejmuje obiegu, więc zostaje przy najniższej temperaturze wody z włączoną pompą, a jego podłoga albo grzejniki nie są grzane. Dopóki moduł nie zgłosi tej temperatury, woda kotła nie przekracza najwyższej temperatury tego obiegu. Warianty „nie mogła potwierdzić” każą ustawić moduł samemu: najniższą wodę i włączoną pompę. Warianty z 0 każą odpowiedzieć „Nie” na pytanie, czy polecenie pompy niesie zadaną temperaturę, gdy moduł nie pokazuje wody przy wyłączonej pompie; zapis ustawień próbuje ponownie. Sprawdź moduł i jego encje, potem wyłącz i włącz sterowanie |
 | Nie udało się jeszcze oddać obiegu mieszanego przez kocioł | urządzenie obiegu 2 może trzymać ostatnią wodę ustawioną przez wtyczkę albo pompa modułu mieszającego może zostać wyłączona. Wtyczka sama próbuje ponownie, do modułu zapisuje najniższą wodę najwyżej trzy razy. Ustaw obieg na urządzeniu samodzielnie — najniższą wodę i włączoną pompę modułu — i potwierdź; także gdy urządzenia nie ma już na dobre |
 | Brak oznak, że kocioł grzeje | grzanie włączone od 30 minut, gdy pokój woła (nie jest oceniane podczas poboru ciepłej wody i przez 2 minuty po nim), bez płomienia i wzrostu zasilania, a woda poniżej nastawy ([6.5](#65-brak-oznak-że-kocioł-grzeje)). Sprawdź blokadę kotła, tryb letni, grzanie wyłączone na panelu albo w aplikacji producenta i gaz. Sterowanie działa dalej, bez oddania |
 | Sterowanie czeka na potwierdzenie z bramki | nastawa c.o. odebrana przez kocioł (wybrana w **Ogrzewanie**; na bramce jej „Control setpoint 1”) od 5 minut nie ma wartości. Bez niej wtyczka nigdy nie zobaczyłaby, że oddanie dotarło, więc nie przejmuje kotła |
@@ -3477,10 +3493,10 @@ powodem:
 - brakuje encji obiegu albo któraś nie pasuje (`second_circuit_entities`)
 - nie podano, czy zasila podłogę (`second_circuit_floor_not_answered`), albo podłoga bez
   najwyższej temperatury wody (`second_circuit_without_max_flow`)
-- kocioł nie zgłasza drugiego obiegu (`second_circuit_not_present`, ESPHome)
 - więcej niż jeden taki obieg (`second_circuit_two`)
 
-Awaria podczas pracy sterowania oddaje sam obieg 2 i niczego innego nie blokuje.
+Awaria podczas pracy sterowania oddaje sam obieg 2 i niczego innego nie blokuje. Kocioł, który nie
+mówi, że ma drugi obieg, też niczego nie blokuje ([4.10](#obieg-mieszany-przez-kocioł)).
 
 ### 7.3 Strefy
 

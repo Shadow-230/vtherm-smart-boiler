@@ -1584,9 +1584,14 @@ Which connection decides how it works:
   circuit's number (`t_set_ch2`), its switch (`ch2_active`) and two sensors, **The boiler has a
   second circuit** (`ch2_present`) and **The second circuit is on** (`ch2_active`); the setpoint's
   read-back too, where the number does not show it itself. ESPHome sends the value only while the
-  hub's own option `ch2_active` is on and the setpoint is above 0. While the boiler says it has no
-  second circuit, or nothing, control does not start. The boiler adds its own excess to this
-  circuit's water. Where the circuit is not shown as active in time, or keeps another value than
+  hub's own option `ch2_active` is on and the setpoint is above 0. A missing or silent second
+  circuit never stops circuit 1.
+  - The boiler says "no" for 2 minutes: circuit 2 alone is given back, or never taken.
+  - The boiler says nothing, or its entities are away: circuit 2 waits. Nothing but its "off" is
+    written. It goes on by itself once the boiler says it has the circuit, and the plugin tells
+    you after 3 minutes.
+
+  The boiler adds its own excess to this circuit's water. Where the circuit is not shown as active in time, or keeps another value than
   the plugin's, the plugin gives circuit 2 back alone; circuit 1 goes on.
 - **EMS-ESP, where no control unit of the boiler runs the circuit** — through a mixing module the
   plugin can write to (an MM10, an IPM and the like). **A control unit of the boiler runs this
@@ -1599,7 +1604,8 @@ Which connection decides how it works:
   - The pump (`pumpstatus`) is switched on only once the module shows the plugin's value. On an
     MM10 the pump's command carries the setpoint last reported. The question **The pump's
     command carries the setpoint** has a cautious answer: "Yes, or I don't know". "No" tries the
-    pump once, where a module shows no water while its pump is off.
+    pump at once after the module has shown the plugin's water, where a module shows no water
+    while its pump is off. A 0 never counts as too warm.
   - Nobody tells the boiler what the module needs. So the plugin asks the boiler for the higher
     of circuit 1's water and this circuit's water plus its excess (the field, first value 5 K).
   - A read-back that is not the plugin's 2 minutes after a write gets one more write. The same
@@ -1625,9 +1631,14 @@ judges nothing.
 - On EMS-ESP nothing takes the circuit over. The plugin writes the lowest water, leaves the pump
   on and shows an error: the floor is not heated. Until the module's report confirms that value,
   the boiler's water stays at or below this circuit's highest water, so the radiators may get cooler
-  water meanwhile. The lowest water is written three times at most. If the hand-back is not done,
-  the repair **The circuit mixed by the boiler could not be handed back yet** stays until it is
-  done or you confirm it.
+  water meanwhile. The lowest water is written three times at most.
+  - The hand-back is done once the pump's own report says "on". If it does not, the pump is told
+    once more, then you are told.
+  - Where only the setpoint's entity is gone and the switch is there, a pump that needs the "No"
+    answer is switched on before the hold is dropped. With "Yes", the repair tells you.
+  - If the hand-back is not done, the repair **The circuit mixed by the boiler could not be
+    handed back yet** stays until it is done or you confirm it. It is told with control off
+    too, until the hand-back is done.
 - If Home Assistant stops, circuit 2 follows circuit 1's rules for the same device: a value that
   lapses, lapses; one that is held stays until the device restarts. The floor's own limiter is
   then the protection.
@@ -2689,6 +2700,9 @@ You declare how the gateway is wired ("Gateway connection", in **Boiler interfac
 Assistant cannot read it. Only the connections that fit the write path are offered; ESPHome and
 EMS-ESP are virtual without asking.
 
+A circuit mixed by the boiler is refused on a gateway, and no probe of a warmer water is made
+there ([4.10](#a-circuit-the-boiler-mixes), [6.2](#62-changes-seen-from-outside)).
+
 | Gateway connection | What the plugin may do |
 |---|---|
 | Gateway with a thermostat | control; hand-back returns the boiler to the thermostat |
@@ -2731,7 +2745,8 @@ Things to know with a gateway:
 
 The relay is a switch, or a boiler thermostat entity switched between heat and off. An
 `input_boolean` (a Home Assistant helper) is refused, because it confirms nothing. The plugin
-switches heating on and off only; it does not set a water temperature.
+switches heating on and off only; it does not set a water temperature. So there is no circuit
+mixed by the boiler and no probe of a warmer water on a relay ([4.10](#a-circuit-the-boiler-mixes)).
 
 The plugin cannot read the relay's own settings, so the form asks you:
 
@@ -3262,7 +3277,7 @@ Control alarms are named "Control: …".
 | Control: the monitor keeps failing | the plugin's monitor failed for 5 minutes; handed back |
 | Control: mixed water too hot | a circuit behind a mixing valve the plugin runs: its mixed water above the circuit's highest water temperature by 2 °C for a minute. Control closes the valve, as far as it can, until the water is back at or below it ([4.10](#a-circuit-behind-a-mixing-valve)) |
 | Control: mixed water's sensor lost | that circuit's mixed water cannot be read: unavailable, unknown or not reported for too long. Control closes the valve, as far as it can, until a reading returns; check the sensor |
-| Control: circuit mixed by the boiler given back | the plugin no longer sets the water of the circuit the boiler mixes. It says why. The device did not report the plugin's water back. Another controller changes its water or its switch. The switch did not take the command. The boiler does not run it. The boiler says it has no second circuit. Its entity takes no water up to the circuit's highest. Or there is an error in the plugin. The other circuits go on. A repair issue names the circuit ([4.10](#a-circuit-the-boiler-mixes)) |
+| Control: circuit mixed by the boiler given back | the plugin no longer sets the water of the circuit the boiler mixes. It says why. The device did not report the plugin's water back. Another controller changes its water or its switch. The switch did not take the command. The boiler does not run it. The boiler says it has no second circuit. Its entity takes no water up to the circuit's highest. Its entities are not available, or the boiler has not said it has the circuit (`out_of_reach`). Or there is an error in the plugin. The other circuits go on. A repair issue names the circuit ([4.10](#a-circuit-the-boiler-mixes)) |
 | Control: mixing valve does not close, boiler water capped | the mixed water still too hot 3 minutes after the close, or the valve cannot be told to close. That is a controller whose lowest temperature is above the circuit's highest, or a close that has not gone out for 3 minutes with the sensor lost. The boiler's water is capped at that circuit's highest water temperature until it is over; check the valve and its actuator, the controller's range, and that the floor's safety limiter works |
 
 Repair issues about control:
@@ -3284,7 +3299,8 @@ Repair issues about control:
 | The boiler does not take the plugin's water temperature: control stepped aside | the boiler held a warmer value and did not follow the warmer one the plugin asked for once ([6.2](#62-changes-seen-from-outside)), so the plugin handed the boiler back: a thermostat, its own control or another controller heats now, if any. It names the entity and the value. Causes to check: another controller that writes to the boiler; the boiler's own heating curve; a boiler that takes no water temperature from outside, as some do with their own curve switched off. Then switch control off and on |
 | Say which water the heating circuits get | a form, one for the whole entry: with two or more circuits fed straight from the boiler (control stays off until it is answered), or a circuit controlled by other automation (it works as before until you answer). For each circuit it asks its water — the main curve, a curve of its own or a fixed temperature —, the highest water where a floor lacks it, and for other automation whether the circuit has a mixer. The "Water temperature needed" entered before is shown and, on your yes, becomes the fixed temperature. Answered in part, it stays with the rest; a circuit removed meanwhile is dropped. It goes when every answer is in ([4.10](#410-circuits-and-zones)) |
 | The circuit mixed by the boiler is given back | circuit 2 alone, for the reason it names (its device did not take the water, another controller writes to it, it is not shown active and so on). The boiler and its interface run that circuit on their own; the other circuits go on as before. Check the circuit's entities and the boiler. To try again, switch control off and on, or save the settings ([4.10](#a-circuit-the-boiler-mixes)) |
-| The circuit mixed by the boiler is not heated (2 variants: the plugin's text on its own, or with what to do where the module reported 0) | EMS-ESP's mixing module: nothing takes the circuit over, so it is left at the lowest water temperature with its pump on, and its floor or radiators are not heated. Until the module reports that temperature, the boiler's water stays at or below this circuit's highest. The 0 variant says to answer "No" to whether the pump's command carries the setpoint, where the module shows no water while its pump is off; saving tries again. Check the module and its entities, then switch control off and on |
+| The circuit mixed by the boiler cannot be set now | circuit 2's entities are not available, or the boiler has not said that it has a second circuit. Nothing but its "off" is written, and circuit 1 goes on. Told after 3 minutes. It sets the circuit by itself once the entities are there and the boiler says it has it ([4.10](#a-circuit-the-boiler-mixes)) |
+| The circuit mixed by the boiler is not heated (4 variants: with or without the advice on a module that reported 0; the module's report confirmed or not) | EMS-ESP's mixing module: nothing takes the circuit over, so it is left at the lowest water temperature with its pump on, and its floor or radiators are not heated. Until the module reports that temperature, the boiler's water stays at or below this circuit's highest. The "could not confirm" variants say to set the module yourself, the lowest water and its pump on. The 0 variants say to answer "No" to whether the pump's command carries the setpoint, where the module shows no water while its pump is off; saving tries again. Check the module and its entities, then switch control off and on |
 | The circuit mixed by the boiler could not be handed back yet | circuit 2's device may keep the last water the plugin set, or a mixing module's pump may stay off. The plugin tries again by itself, three writes of the lowest water to a module at most. Set the circuit on the device yourself — the lowest water, and the module's pump on — then confirm; also if the device is gone for good |
 | No sign the boiler heats | heating on for 30 minutes while a room calls (not judged during a hot-water draw and for 2 minutes after it), with no flame or rise in the flow and the water below its setpoint ([6.5](#65-no-sign-the-boiler-heats)). Check for a lockout, summer mode, heating switched off on the panel or in the maker's app, or no gas. Control goes on without a hand-back |
 | Control waits for the gateway's confirmation | the heating setpoint the boiler received (picked under **Heating**; on the gateway its "Control setpoint 1") has shown no value for 5 minutes. Without it the plugin could never see a hand-back get through, so it does not take the boiler |
@@ -3356,10 +3372,10 @@ For a circuit the boiler mixes ([4.10](#a-circuit-the-boiler-mixes)), each with 
 - an entity of the circuit is missing or does not fit (`second_circuit_entities`)
 - not said whether it feeds a floor (`second_circuit_floor_not_answered`), or a floor without its
   highest water (`second_circuit_without_max_flow`)
-- the boiler does not say that it has a second circuit (`second_circuit_not_present`, ESPHome)
 - more than one such circuit (`second_circuit_two`)
 
-A failure while control runs gives back circuit 2 alone and blocks nothing else.
+A failure while control runs gives back circuit 2 alone and blocks nothing else. A boiler that
+does not say it has a second circuit blocks nothing either ([4.10](#a-circuit-the-boiler-mixes)).
 
 ### 7.3 Zones
 
