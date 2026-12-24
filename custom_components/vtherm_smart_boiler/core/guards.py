@@ -700,7 +700,7 @@ def plan_write(
         if value is not None and read_back is not None and state.warm_steps >= STEADY_STEPS:
             return _start_probe(state, value, read_back, desired, now, config)
     if judged is ChangeClass.ZERO and _zero_due(state, seen, config):
-        return _answer_zero(state, desired, seen, now, config, exact=context.exact)
+        return _answer_zero(state, desired, seen, now, config)
     if judged is ChangeClass.OWN_LAPSE:
         state = _zero_answered(state, seen)  # the resend below answers it
     state, events, lost = _account(state, judged, read_back, seen, now)
@@ -1420,10 +1420,15 @@ def _follow_zero(
     lapsed = config.write_type is WriteType.EXPIRING and _lapsed(state, now, config)
     earlier = tuple(t for t in state.zeros if now - t <= ZERO_WINDOW_S)
     back = config.write_type is WriteType.HELD and returned
+    at_once = not lapsed and len(earlier) + 1 >= ZERO_COUNT
+    # The resend of an earlier 0, not read back yet, does not explain the fourth: only a new value
+    # does. Otherwise 0 and another foreign value taking turns would never be judged.
+    changed = state.change_at is not None and now - state.change_at <= EXPLAINED_S
+    sent = changed if at_once else _explained(state, now)
     zero = ZeroSpell(
-        at_once=not lapsed and len(earlier) + 1 >= ZERO_COUNT,
+        at_once=at_once,
         steps=1,
-        explained=lapsed or trace or back or _explained(state, now),
+        explained=lapsed or trace or back or sent,
         confirmed=state.confirmed_at is not None,
     )
     zeros = earlier if lapsed else (*earlier, now)
@@ -1453,11 +1458,9 @@ def _answer_zero(
     seen: Observation,
     now: float,
     config: GuardConfig,
-    *,
-    exact: bool,
 ) -> GuardResult:
-    """The setpoint sent again for a 0 not judged yet: a gateway that restarted shows 0 too. What
-    the 0 is judged by later stays as it is — the resend is no new send of its own. A lost
+    """The setpoint sent again for a 0 not judged yet: a gateway that restarted shows 0 too. The 0
+    itself is judged later as it stood when it began (``ZeroSpell``), not by this send. A lost
     command, counted, where 0 is the value from before the plugin or a held target came back, as
     before. The write-rate guard puts it off to the next step."""
     judged = ChangeClass.ZERO
@@ -1465,10 +1468,7 @@ def _answer_zero(
         return GuardResult(state, judged=judged)
     lost = seen.zero_falls_back or (config.write_type is WriteType.HELD and seen.returned)
     state = _zero_answered(state, seen)
-    if not _is_new(state, desired, config, exact):
-        sent = replace(state, written=desired, written_at=now, retry=False, keepalive_due=False)
-        return GuardResult(sent, WriteAction(desired, WriteKind.RESEND), (), lost, judged)
-    result = _send(state, desired, WriteKind.CHANGE, now, config, seen.trace)
+    result = _send(state, desired, WriteKind.RESEND, now, config, seen.trace)
     return replace(result, lost=lost, judged=judged)
 
 
@@ -1738,17 +1738,6 @@ def _union(values: tuple[float, ...], more: tuple[float, ...]) -> tuple[float, .
     return (*values, *(v for v in more if v not in values))
 
 
-def _is_new(state: GuardState, desired: float, config: GuardConfig, exact: bool) -> bool:
-    """Whether the value asked for is worth a write of its own: beyond the tolerance of the one
-    written, or a bound to meet exactly (F14)."""
-    written = state.written
-    return (
-        written is None
-        or not _near(desired, written, config.tolerance)
-        or (exact and abs(desired - written) > EXACT_K)
-    )
-
-
 def _plan(
     state: GuardState,
     desired: float,
@@ -1763,7 +1752,11 @@ def _plan(
     """Nothing to react to: a new value — beyond the tolerance of the one written, or a bound
     that must be met exactly (``exact``, F14) —, a keep-alive or a held refresh — or nothing."""
     written = state.written
-    if written is None or _is_new(state, desired, config, exact):
+    if (
+        written is None
+        or not _near(desired, written, config.tolerance)
+        or (exact and abs(desired - written) > EXACT_K)
+    ):
         result = _send(state, desired, WriteKind.CHANGE, now, config, seen.trace)
         return replace(result, events=events, judged=judged)
     written_at = state.written_at if state.written_at is not None else now
