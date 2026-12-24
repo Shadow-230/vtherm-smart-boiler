@@ -66,8 +66,8 @@ CONFIRMATIONS = ("confirm_blocking", "control_return_confirm")
 REFUSALS = {"control_blocked": "mode"}
 # Answers a form refuses once, as a warning: the same answer given again is saved — a circuit's
 # need on underfloor zones (the user's decision of 2026-10-14), the separate contact of a new
-# relay (PB-45).
-WARNINGS = ("need_on_underfloor", "relay_contact_confirm_again")
+# relay (PB-45), a floor given water of its own (W32).
+WARNINGS = ("need_on_underfloor", "relay_contact_confirm_again", "floor_own_water")
 # How often one form may be answered within one item: a form shows itself again only with the
 # fields an answer revealed (A2), a few times at most.
 MAX_ROUNDS = 6

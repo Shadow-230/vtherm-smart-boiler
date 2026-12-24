@@ -927,8 +927,8 @@ def _form_values(schema: Any) -> dict[str, Any]:
     {
         vol.Required("type"): f"{DOMAIN}/curve/save",
         **{vol.Optional(key): vol.Coerce(float) for key in SAVE_KEYS},
-        # I28.9: a mixing circuit's own curve, by the circuit's ID — only those the page's form
-        # offers are taken.
+        # I28.9, W32: a circuit's own curve and its floor rooms', by the circuit's ID — only those
+        # the page's form offers are taken.
         vol.Optional("circuits"): vol.Schema(
             {str: {vol.Optional(key): vol.Coerce(float) for key in PAGE_CIRCUIT_KEYS}}
         ),
@@ -1006,8 +1006,8 @@ async def ws_curve_save(
 
 
 def _saved_sections(changes: dict[str, Any]) -> list[str]:
-    """The journal's sections a page save names: the curve — the main one or a mixing circuit's
-    (I28.9) —, control's pace, or both — the curve's where nothing is changed."""
+    """The journal's sections a page save names: the curve — the main one or a circuit's own
+    (I28.9, W32) —, control's pace, or both — the curve's where nothing is changed."""
     circuits = any(key.split(".", 1)[0] in PAGE_CIRCUIT_KEYS for key in changes)
     sections = ["curve"] if circuits or {"slope", "shift"} & set(changes) else []
     if {"ramp_k_per_min", "decision_interval_min"} & set(changes):

@@ -219,6 +219,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: SmartBoilerConfigEntry) 
         _report_outdoor_cutoff(hass, entry, config)
         _report_thermostat_kind(hass, entry, config)
         _report_technology(hass, entry, config)
+        _report_circuit_water(hass, entry, config)
         _report_changed_defaults(hass, entry)
         await coordinator.async_start()
         await coordinator.async_config_entry_first_refresh()
@@ -1513,6 +1514,7 @@ async def async_remove_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
         "rooms_silent",  # rooms VT gives nothing of, another known (W32, Q1)
         KIND_ISSUE,  # the thermostat-terminals question not answered (X6)
         "boiler_technology_missing",  # stored as "not condensing" before the question (2026-11-30)
+        "circuit_water_needed",  # circuits that have not said which water they get (W32)
         "wall_thermostat_fallback",  # the wall thermostat on a gateway set low (X6)
         "lowest_water_suggestion",  # the lowest water temperature's suggestion (X6)
         "control_options_invalid",
@@ -1684,6 +1686,33 @@ def _report_technology(hass: HomeAssistant, entry: ConfigEntry, config: EntryCon
         is_fixable=True,
         severity=ir.IssueSeverity.ERROR,
         translation_key=TECHNOLOGY_ISSUE,
+        data={"entry_id": entry.entry_id},
+    )
+
+
+def _report_circuit_water(hass: HomeAssistant, entry: ConfigEntry, config: EntryConfig) -> None:
+    """W32 (the owner, 2026-12-24): where control sets the water and circuits have not said which
+    water they get, one fixable repair issue asks for all of them (``repairs.CircuitWaterFlow``).
+    An error where control stays refused until then — two or more circuits fed straight from the
+    boiler —, a warning where all goes on as before. It goes at the setup after the last answer,
+    from the repair or the settings."""
+    from homeassistant.helpers import issue_registry as ir
+
+    from .repairs import CIRCUIT_WATER_ISSUE, STRAIGHT_STEP, circuits_to_answer
+
+    issue_id = f"{CIRCUIT_WATER_ISSUE}_{entry.entry_id}"
+    waiting = circuits_to_answer(entry.options) if config.control.configured else {}
+    if not waiting:
+        ir.async_delete_issue(hass, DOMAIN, issue_id)
+        return
+    refused = STRAIGHT_STEP in waiting.values()
+    ir.async_create_issue(
+        hass,
+        DOMAIN,
+        issue_id,
+        is_fixable=True,
+        severity=ir.IssueSeverity.ERROR if refused else ir.IssueSeverity.WARNING,
+        translation_key=CIRCUIT_WATER_ISSUE,
         data={"entry_id": entry.entry_id},
     )
 
