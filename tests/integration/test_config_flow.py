@@ -4354,36 +4354,63 @@ async def test_confirming_names_the_new_blocker_and_asks_nothing_without_control
     no_zones = {"control": "unmixed_shared", "underfloor": [entities["living"]]}
     result = await options_step(hass, menu, {"next_step_id": "circuit_1"})
     result = await options_step(hass, result, no_zones)
+    # W32: a room marked underfloor beside the others on the only circuit asks, first, the
+    # floor's own water (layout 1); it may stay unanswered, and the same answer goes on.
+    assert result["step_id"] == "circuit"
+    assert "floor_choice" in {str(marker) for marker in result["data_schema"].schema}
+    result = await options_step(hass, result, no_zones)
     assert result["step_id"] == "confirm_blocking"
     assert result["description_placeholders"]["more"] == "0"
-    assert result["description_placeholders"]["first"].startswith("Underfloor heating fed")
+    assert result["description_placeholders"]["first"].startswith(
+        "Underfloor heating that gets the boiler's water unmixed"
+    )
+    assert "(1)" in result["description_placeholders"]["first"]  # the circuit, by its number
     hass.config_entries.options.async_abort(result["flow_id"])  # the window closed: nothing kept
     menu = await hass.config_entries.options.async_init(entry.entry_id)
     result = await options_step(hass, menu, {"next_step_id": "circuit_1"})
     # I8 (F6): a circuit the boiler mixes (CH2) is not controlled yet.
     result = await options_step(hass, result, {"control": "through_boiler"})
     assert result["step_id"] == "confirm_blocking"
-    assert result["description_placeholders"]["first"].startswith("Control handles at most one")
+    assert result["description_placeholders"]["first"].startswith(
+        "Control does not handle a circuit the boiler mixes itself"
+    )
     options = {k: v for k, v in controlled_options(entities).items() if k != "control"}
     hass.config_entries.async_update_entry(entry, options=options)
     menu = await hass.config_entries.options.async_init(entry.entry_id)
     result = await options_step(hass, menu, {"next_step_id": "circuit_1"})
     result = await options_step(hass, result, no_zones)
+    result = await options_step(hass, result, no_zones)  # W32: the floor's water, asked first
     assert result["type"] is FlowResultType.CREATE_ENTRY
 
 
-async def test_the_confirmation_text_is_the_blockers_own(hass: HomeAssistant) -> None:
+async def test_the_confirmation_text_is_the_blockers_own(
+    hass: HomeAssistant, entities: dict[str, str]
+) -> None:
     """The blocker's text as the control switch gives it, in Home Assistant's language, without
     its sentence naming the other reasons (the form counts them); a blocker without a text shows
-    its key."""
+    its key. W32: a text that names the circuits it concerns names them, as the user knows them
+    — here by the options of the entry the flow edits."""
     from custom_components.vtherm_smart_boiler.config_flow import SmartBoilerOptionsFlow
 
+    options = controlled_options(entities)
+    options["circuits"] = [
+        {
+            "id": "main",
+            "name": "Ground floor",
+            "control": "unmixed_shared",
+            "unmixed_underfloor": "yes",
+            "underfloor": [entities["living"]],
+        }
+    ]
+    entry = MockConfigEntry(domain=DOMAIN, title="Boiler", data={}, options=options)
+    entry.add_to_hass(hass)
     flow = SmartBoilerOptionsFlow()
     flow.hass = hass
+    flow.handler = entry.entry_id
     text = await flow._async_blocker_text("underfloor_without_max_flow")
     assert text == (
-        "Underfloor heating fed straight from the boiler needs its highest water temperature: "
-        "enter it in the circuit's settings."
+        "Underfloor heating that gets the boiler's water unmixed needs its highest water "
+        "temperature (Ground floor): enter it in the circuit's settings."
     )
     assert await flow._async_blocker_text("not_a_blocker") == "not_a_blocker"
     assert await flow._async_blocker_text("no_zones") == "no_zones"  # gone with I12.11
@@ -4393,8 +4420,8 @@ async def test_the_confirmation_text_is_the_blockers_own(hass: HomeAssistant) ->
 
 
 PL_UNDERFLOOR = (
-    "Podłogówka zasilana wprost z kotła potrzebuje swojej najwyższej temperatury wody: wpisz ją "
-    "w ustawieniach obiegu."
+    "Podłogówka, która dostaje wodę z kotła bez mieszania, potrzebuje swojej najwyższej "
+    "temperatury wody (Ground floor): wpisz ją w ustawieniach obiegu."
 )
 RELOAD_SENTENCE = {
     "en": (
@@ -6912,7 +6939,13 @@ def _limit_list(names: tuple[str, ...], language: str = "en") -> str:
         ("opentherm_gw", "monitor", ("read_back_is_gateway_echo",)),
         ("otgw_mqtt", "full", ("read_back_is_gateway_echo",)),
         ("esphome", "full", ("low_setpoint_leaves_ch_enabled",)),
-        ("ems_esp", "full", ("setpoint_only_below_panel_setting",)),
+        # W32 (R6.5): EMS-ESP's file names a second limit — a boiler that keeps the setpoint or
+        # ignores "off" — as the warning of its form.
+        (
+            "ems_esp",
+            "full",
+            ("setpoint_only_below_panel_setting", "may_keep_setpoint_or_ignore_off"),
+        ),
         ("other_entity", "full", ()),
         ("other_entity", "monitor", ()),
         ("relay", "monitor", ()),
