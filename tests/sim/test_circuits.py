@@ -448,6 +448,7 @@ def test_the_fixed_valve_keeps_its_share_while_nothing_flows() -> None:
     circuit, flow, _aimed = slow_valve(tau_s=100.0)
     for _ in range(30):
         drive_fixed_valve(circuit, 1.0, flow)
+    drive_fixed_valve(circuit, 1.0, None)  # the element still follows the last step that flowed
     before = share_of(circuit, flow)
     for _ in range(200):
         drive_fixed_valve(circuit, 10.0, None)
