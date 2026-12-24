@@ -1698,10 +1698,12 @@ def _report_circuit_water(hass: HomeAssistant, entry: ConfigEntry, config: Entry
     """W32 (the owner, 2026-12-24): where control sets the water and circuits have not said which
     water they get, one fixable repair issue asks for all of them (``repairs.CircuitWaterFlow``).
     An error where control stays refused until then — two or more circuits fed straight from the
-    boiler —, a warning where all goes on as before. It goes at the setup after the last answer,
-    from the repair or the settings."""
+    boiler, or one of other automation without a mixer that has not said whether it feeds a floor
+    —, a warning where all goes on as before. It goes at the setup after the last answer, from the
+    repair or the settings."""
     from homeassistant.helpers import issue_registry as ir
 
+    from .control_config import circuit_blockers
     from .repairs import CIRCUIT_WATER_ISSUE, STRAIGHT_STEP, circuits_to_answer
 
     issue_id = f"{CIRCUIT_WATER_ISSUE}_{entry.entry_id}"
@@ -1709,7 +1711,8 @@ def _report_circuit_water(hass: HomeAssistant, entry: ConfigEntry, config: Entry
     if not waiting:
         ir.async_delete_issue(hass, DOMAIN, issue_id)
         return
-    refused = STRAIGHT_STEP in waiting.values()
+    unanswered = circuit_blockers(config.installation).get("underfloor_not_answered", ())
+    refused = STRAIGHT_STEP in waiting.values() or not waiting.keys().isdisjoint(unanswered)
     ir.async_create_issue(
         hass,
         DOMAIN,

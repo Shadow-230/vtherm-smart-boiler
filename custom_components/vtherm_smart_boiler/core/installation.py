@@ -158,7 +158,8 @@ class Circuit:
     # entered (an entity's reading comes first; the control options hold which).
     needed: float | None = None
     # I14.1: whether a circuit fed straight from the boiler feeds underfloor loops without their
-    # own mixer, as the user answered; ``None``: not answered, or "I don't know".
+    # own mixer, as the user answered; ``None``: not answered, or "I don't know". W32: asked of one
+    # run by other automation without a mixer too.
     unmixed_underfloor: bool | None = None
     # I14.8 (N28): the VT thermostats on this circuit that VT's central boiler leaves out on
     # purpose, by the user's choice — a radiator left open as a bypass, say: no rooms, they get
@@ -199,9 +200,12 @@ class Circuit:
     @property
     def unmixed(self) -> bool:
         """Whether its emitters get the boiler's water as it is: fed straight from the boiler, or
-        run by other automation without a mixer, as the user answered (W32)."""
+        run by other automation without a mixer, as the user answered (W32) — with its water:
+        answered by half, it works as before the questions."""
         return self.control is CircuitControl.UNMIXED_SHARED or (
-            self.control is CircuitControl.SEPARATE and self.has_mixer is False
+            self.control is CircuitControl.SEPARATE
+            and self.has_mixer is False
+            and self.water_choice is not None
         )
 
 
@@ -296,18 +300,15 @@ class Installation:
     def unmixed_underfloor(self, circuit: Circuit) -> bool | None:
         """I14.1: whether a circuit that gets the boiler's water as it is feeds underfloor loops
         without their own mixer — yes where the user said so or a room on it is marked underfloor
-        (the more cautious reading wins), no where the user said no, ``None`` where not answered:
-        only a circuit fed straight from the boiler asks, so one of other automation without a
-        mixer (W32) is a no then. Any other circuit: no — a valve or other automation sets its
-        water."""
+        (the more cautious reading wins), no where the user said no, ``None`` where not answered.
+        W32: one of other automation without a mixer is asked too, as its floor may have no room
+        in VT. Any other circuit: no — a valve or other automation sets its water."""
         if not circuit.unmixed:
             return False
         if circuit.unmixed_underfloor or EmitterType.UNDERFLOOR in self.emitters_in(
             circuit.circuit_id
         ):
             return True
-        if circuit.control is not CircuitControl.UNMIXED_SHARED:
-            return False
         return circuit.unmixed_underfloor
 
     def floor_rooms(self, circuit: Circuit) -> frozenset[str]:

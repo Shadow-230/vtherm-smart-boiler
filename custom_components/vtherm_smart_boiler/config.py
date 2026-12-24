@@ -144,7 +144,7 @@ CIRCUIT_BOUNDS: Mapping[str, tuple[float, float]] = MappingProxyType(
         # W32: water of a circuit's own, and of the floor rooms on a straight one they share.
         "water_slope": SLOPE_BOUNDS,
         "water_shift": SHIFT_BOUNDS,
-        "water_temperature": (20.0, 70.0),
+        "water_temperature": (20.0, 70.0),  # one kind's go higher: ``water_temperature_bounds``
         "floor_slope": SLOPE_BOUNDS,
         "floor_shift": SHIFT_BOUNDS,
         "floor_temperature": (20.0, 70.0),
@@ -847,6 +847,14 @@ def _circuit_number(item: Mapping[str, Any], key: str) -> float | None:
     return _bounded("invalid_circuit", item, key, CIRCUIT_BOUNDS[key])
 
 
+def water_temperature_bounds(control: CircuitControl) -> tuple[float, float]:
+    """W32: what a circuit's own fixed water may be, °C: of one run by other automation what its
+    "Water temperature needed" takes, whose place it takes — a fan heater, a tank —, else
+    ``CIRCUIT_BOUNDS``'s."""
+    other = control is CircuitControl.SEPARATE
+    return CIRCUIT_BOUNDS[NEEDED_TEMPERATURE if other else WATER_TEMPERATURE]
+
+
 # W32 (the owner, 2026-12-24): how much warmer the boiler's water must be than the water after a
 # circuit's mixer, K — the user's, asked for the kinds of ``core.mixing.EXCESS_FIRST_K``.
 WATER_EXCESS = "water_excess"
@@ -998,7 +1006,16 @@ def _circuits(data: Any) -> tuple[tuple[Circuit, ...], CircuitEntities]:
                 ),
                 water_slope=_circuit_number(item, WATER_SLOPE) if own_water else None,
                 water_shift=_circuit_number(item, WATER_SHIFT) if own_water else None,
-                water_temperature=_circuit_number(item, WATER_TEMPERATURE) if own_water else None,
+                water_temperature=(
+                    _bounded(
+                        "invalid_circuit",
+                        item,
+                        WATER_TEMPERATURE,
+                        water_temperature_bounds(control),
+                    )
+                    if own_water
+                    else None
+                ),
                 floor_choice=(
                     _stored_answer(WaterChoice, item.get(FLOOR_CHOICE)) if straight else None
                 ),

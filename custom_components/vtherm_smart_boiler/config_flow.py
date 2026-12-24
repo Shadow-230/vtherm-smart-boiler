@@ -100,6 +100,7 @@ from .config import (
     section_fits,
     stored_excess,
     text_placeholders,
+    water_temperature_bounds,
     with_default_curve,
     zones_on_circuits,
 )
@@ -226,7 +227,7 @@ from .core.installation import (
     MixingDrive,
     MixingTarget,
 )
-from .core.limits import FlowLimits
+from .core.limits import LOWEST_WATER_CONDENSING, FlowLimits
 from .core.metrics import ModulationScale
 from .core.mixing import excess_first as kind_excess_first
 from .core.outdoor_cutoff import RETURN_FLOOR_C, STEP, CutoffProblem, cutoff_problem
@@ -346,6 +347,18 @@ def _select(key: str, options: list[str]) -> selector.SelectSelector:
     )
 
 
+class FiniteNumberSelector(selector.NumberSelector):
+    """Home Assistant's number box, which takes "nan" as a number neither below its lowest nor
+    above its highest: refused here, as a value out of the bounds is — stored, one in a circuit
+    makes the options unreadable and stops the plugin."""
+
+    def __call__(self, data: Any) -> float:
+        value = super().__call__(data)
+        if not math.isfinite(value):
+            raise vol.Invalid(f"Value {value} is not a finite number")
+        return value
+
+
 def _number(
     low: float, high: float, step: float, unit: str | None = None
 ) -> selector.NumberSelector:
@@ -354,7 +367,7 @@ def _number(
     )
     if unit is not None:
         config["unit_of_measurement"] = unit
-    return selector.NumberSelector(config)
+    return FiniteNumberSelector(config)
 
 
 # --- I14.13: the forms in Home Assistant's unit ---------------------------------------------
@@ -405,7 +418,7 @@ def in_system_unit(schema: vol.Schema, system: str) -> tuple[vol.Schema, dict[st
             continue
         config["unit_of_measurement"] = shown_unit(unit, system)
         if system != FAHRENHEIT:
-            fields[marker] = selector.NumberSelector(config)  # type: ignore[arg-type]
+            fields[marker] = FiniteNumberSelector(config)  # type: ignore[arg-type]
             continue
         step = shown_step(config["step"], unit, system)
         bounds = shown_bounds(config["min"], config["max"], unit, system, step)
@@ -421,7 +434,7 @@ def in_system_unit(schema: vol.Schema, system: str) -> tuple[vol.Schema, dict[st
                 marker.default = _constant(value)
             else:
                 marker.description = {**(marker.description or {}), "suggested_value": value}
-        fields[marker] = selector.NumberSelector(config)  # type: ignore[arg-type]
+        fields[marker] = FiniteNumberSelector(config)  # type: ignore[arg-type]
         shown[str(marker)] = ShownField(unit, own, stored if value is not None else None, value)
     return vol.Schema(fields), shown
 
@@ -1930,7 +1943,8 @@ def circuit_schema(
             ),
         ): _select("circuit_control", [c.value for c in CircuitControl]),
     }
-    if UNMIXED_UNDERFLOOR in shown:  # I14.1: asked whatever VT has handed over
+    if UNMIXED_UNDERFLOOR in shown and HAS_MIXER not in shown:
+        # I14.1: asked whatever VT has handed over; beside the mixer's question, after it (W32).
         fields[_optional(UNMIXED_UNDERFLOOR, given)] = _select(
             UNMIXED_UNDERFLOOR, list(UNMIXED_UNDERFLOOR_ANSWERS)
         )
@@ -2172,8 +2186,9 @@ def _own_water_fields(
     A circuit fed straight from the boiler is asked its water beside another one, or where it has
     an answer — the only one has the boiler's curve itself —, and the water of the rooms marked
     underfloor where they share it with others; one behind a fixed valve is asked; one run by
-    other automation first whether it has a mixer. A temperature only for a fixed water. None for
-    a circuit the boiler mixes, nor behind a mixing valve the plugin runs, which has its own."""
+    other automation first whether it has a mixer, then, without one, whether it feeds underfloor
+    loops: its floor may have no room in VT. A temperature only for a fixed water. None for a
+    circuit the boiler mixes, nor behind a mixing valve the plugin runs, which has its own."""
     kind = circuit_kind(circuit)
     shown: set[str] = set()
     if kind is CircuitControl.UNMIXED_SHARED:
@@ -2187,6 +2202,8 @@ def _own_water_fields(
         shown.add(HAS_MIXER)
         if mixer_answer(circuit) is not None:
             shown.add(WATER_CHOICE)
+        if mixer_answer(circuit) is False:
+            shown.add(UNMIXED_UNDERFLOOR)
     for choice, temperature in OWN_TEMPERATURES.items():
         if choice in shown and water_choice(circuit, choice) is WaterChoice.FIXED:
             shown.add(temperature)
@@ -2293,6 +2310,8 @@ def _mixing_fields(shown: Collection[str], given: Mapping[str, Any]) -> dict[Any
 
 
 WATER_ANSWERS = tuple(choice.value for choice in WaterChoice)
+# W32: the answers that say whether other automation's circuit without a mixer feeds a floor.
+FLOOR_ANSWERS = ("yes", "no")
 
 
 def _answer_field(
@@ -2307,19 +2326,25 @@ def _answer_field(
 
 
 def _water_fields(shown: Collection[str], given: Mapping[str, Any]) -> dict[Any, Any]:
-    """W32: a circuit's own water — whether one run by other automation has a mixer, which water
-    it gets, and the temperature of a fixed one, the need entered before (``needed_temperature``)
-    suggested where it can be one. No question has a default: an empty one is not answered, and
-    switches nothing on. A curve's slope is stored at the save (``with_own_slopes``), and changed
-    on the Boiler page with its shift, as the main curve's (I14.12)."""
+    """W32: a circuit's own water — whether one run by other automation has a mixer and, without
+    one, whether it feeds underfloor loops ("I don't know" is not offered: leaving the mixer
+    unanswered keeps all as before), which water it gets, and the temperature of a fixed one, the
+    need entered before (``needed_temperature``) suggested where it can be one. No question has a
+    default: an empty one is not answered, and switches nothing on. A curve's slope is stored at
+    the save (``with_own_slopes``), and changed on the Boiler page with its shift, as the main
+    curve's (I14.12)."""
     fields: dict[Any, Any] = {}
     if HAS_MIXER in shown:
         fields.update(_answer_field(HAS_MIXER, given, tuple(HAS_MIXER_ANSWERS), HAS_MIXER))
+        if UNMIXED_UNDERFLOOR in shown:
+            fields.update(
+                _answer_field(UNMIXED_UNDERFLOOR, given, FLOOR_ANSWERS, UNMIXED_UNDERFLOOR)
+            )
     if WATER_CHOICE in shown:
         fields.update(_answer_field(WATER_CHOICE, given, WATER_ANSWERS, WATER_CHOICE))
     if WATER_TEMPERATURE in shown:
         fields[_optional(WATER_TEMPERATURE, with_need_as_water(given))] = _number(
-            *CIRCUIT_BOUNDS[WATER_TEMPERATURE], 0.5, "°C"
+            *water_temperature_bounds(circuit_kind(given)), 0.5, "°C"
         )
     return fields
 
@@ -2329,7 +2354,7 @@ def with_need_as_water(circuit: Mapping[str, Any]) -> dict[str, Any]:
     where it has none yet and the need is within its bounds."""
     found = dict(circuit)
     need = _plain_number(circuit.get(NEEDED_TEMPERATURE))
-    low, high = CIRCUIT_BOUNDS[WATER_TEMPERATURE]
+    low, high = water_temperature_bounds(circuit_kind(circuit))
     if (
         mixer_answer(circuit) is not None
         and circuit.get(WATER_TEMPERATURE) is None
@@ -2361,10 +2386,37 @@ def mixer_kind(circuit: Mapping[str, Any]) -> tuple[CircuitControl, bool | None]
     return circuit_kind(circuit), mixer_answer(circuit)
 
 
+# W32: each answer about a circuit's floor and water, with the question it goes with.
+ANSWERS_OF_KIND: Mapping[str, str] = {
+    UNMIXED_UNDERFLOOR: UNMIXED_UNDERFLOOR,
+    HAS_MIXER: HAS_MIXER,
+    WATER_CHOICE: WATER_CHOICE,
+    WATER_SLOPE: WATER_CHOICE,
+    WATER_SHIFT: WATER_CHOICE,
+    WATER_TEMPERATURE: WATER_TEMPERATURE,
+}
+
+
+def without_other_kinds_answers(
+    stored: Mapping[str, Any], circuit: Mapping[str, Any], shown: Collection[str]
+) -> dict[str, Any]:
+    """W32: ``stored`` without the answers about its floor and its water given for another kind of
+    circuit, or for a mixer it no longer has, that the form of ``circuit`` — the questions
+    ``shown`` — asks no more: kept, one would block control with no question left to take it
+    back, or come back unseen with the kind. Of the same kind, a hidden answer stays (I8, A3)."""
+    if mixer_kind(stored) == mixer_kind(circuit):
+        return dict(stored)
+    gone = {key for key, question in ANSWERS_OF_KIND.items() if question not in shown}
+    return {key: value for key, value in stored.items() if key not in gone}
+
+
 def own_slope_default(circuit: Mapping[str, Any], fed: Collection[str]) -> float:
     """W32: the slope a circuit's own curve starts from: its rooms' (``mixing_slope_default``,
     over every room it feeds, ``fed``); for a straight one said to feed underfloor loops, none of
-    its rooms marked with an emitter, underfloor heating's."""
+    its rooms marked with an emitter, underfloor heating's; so too for one run by other automation
+    with a floor on it, whatever else it feeds."""
+    if other_floor(circuit):
+        return DEFAULT_SLOPE_UNDERFLOOR
     marked = any(_listed(circuit.get(key)) for key in EMITTER_LISTS)
     if (
         circuit_kind(circuit) is CircuitControl.UNMIXED_SHARED
@@ -2400,10 +2452,29 @@ def _has_floor(circuit: Mapping[str, Any]) -> bool:
     return bool(_listed(circuit.get(EMITTER_LISTS[0])))
 
 
+def other_floor(circuit: Mapping[str, Any]) -> bool:
+    """W32: run by other automation, with a floor on it: a room marked underfloor or, without a
+    mixer, underfloor loops as the user said — those need no room in VT."""
+    if circuit_kind(circuit) is not CircuitControl.SEPARATE:
+        return False
+    said = mixer_answer(circuit) is False and circuit.get(UNMIXED_UNDERFLOOR) == "yes"
+    return said or _has_floor(circuit)
+
+
 def floor_without_mixer(circuit: Mapping[str, Any]) -> bool:
-    """W32 (R4.4): run by other automation, said to have no mixer, with a room marked underfloor:
-    the boiler's water reaches that floor as it is."""
-    return mixer_answer(circuit) is False and _has_floor(circuit)
+    """W32 (R4.4): run by other automation, said to have no mixer, with a floor on it
+    (``other_floor``): the boiler's water reaches that floor as it is."""
+    return mixer_answer(circuit) is False and other_floor(circuit)
+
+
+def floor_unanswered(circuit: Mapping[str, Any]) -> bool:
+    """W32: run by other automation, said to have no mixer, and neither a room marked underfloor
+    nor an answer tells whether the boiler's water reaches a floor there: control waits for it."""
+    return (
+        mixer_answer(circuit) is False
+        and not _has_floor(circuit)
+        and circuit.get(UNMIXED_UNDERFLOOR) not in FLOOR_ANSWERS
+    )
 
 
 def circuit_water_error(
@@ -2416,7 +2487,8 @@ def circuit_water_error(
     """W32: what a circuit's own water still needs, on its field — so an answer in part is never
     stored: a fixed water its temperature; a circuit run by other automation, once said to have a
     mixer or none, its water — with a floor one of its own, as the main curve is the radiators'
-    —, and with a floor and no mixer its highest water temperature (R4.4)."""
+    —, and without a mixer whether it feeds a floor, with one its highest water temperature
+    (R4.4)."""
     if not water_asked(options):
         return {}
     shown = _own_water_fields(circuit, every_room=every_room, fed=fed)
@@ -2427,28 +2499,32 @@ def circuit_water_error(
         return {}
     if water_choice(circuit) is None:
         return {WATER_CHOICE: "water_choice_missing"}
-    if _has_floor(circuit) and water_choice(circuit) is WaterChoice.MAIN:
+    if floor_unanswered(circuit):
+        return {UNMIXED_UNDERFLOOR: "underfloor_answer_missing"}
+    if other_floor(circuit) and water_choice(circuit) is WaterChoice.MAIN:
         return {WATER_CHOICE: "floor_needs_own_water"}
     if floor_without_mixer(circuit) and circuit.get("max_flow") is None:
         return {"max_flow": "max_flow_needed_for_underfloor"}
     return {}
 
 
-def _floor_water(circuit: Mapping[str, Any]) -> tuple[Any, ...] | None:
+def floor_water(circuit: Mapping[str, Any]) -> tuple[Any, ...] | None:
     """W32: how a circuit's floor gets water of its own — the choice that gives it, the circuit's
-    kind and its mixer —; ``None`` where no room marked underfloor does. Beside other rooms, or
-    alone: the floor rooms' own choice first."""
-    if not _has_floor(circuit) and not (
+    kind and its mixer —; ``None`` where no room marked underfloor does, nor a floor the user said
+    it feeds. Beside other rooms, or alone: the floor rooms' own choice first."""
+    said = (
         circuit_kind(circuit) is CircuitControl.UNMIXED_SHARED
         and circuit.get(UNMIXED_UNDERFLOOR) == "yes"
-    ):
+    )
+    if not (said or _has_floor(circuit) or other_floor(circuit)):
         return None
     own = (WaterChoice.CURVE, WaterChoice.FIXED)
     kind = circuit_kind(circuit)
     if kind in (CircuitControl.MIXING_VALVE, CircuitControl.THROUGH_BOILER):
         return None
-    if kind is CircuitControl.UNMIXED_SHARED and water_choice(circuit, FLOOR_CHOICE) in own:
-        return (FLOOR_CHOICE, water_choice(circuit, FLOOR_CHOICE), *mixer_kind(circuit))
+    if kind is CircuitControl.UNMIXED_SHARED and (floor := water_choice(circuit, FLOOR_CHOICE)):
+        # Left on the main curve, the floor rooms take none of their circuit's own water.
+        return (FLOOR_CHOICE, floor, *mixer_kind(circuit)) if floor in own else None
     if water_choice(circuit) in own:
         return (WATER_CHOICE, water_choice(circuit), *mixer_kind(circuit))
     return None
@@ -2457,8 +2533,8 @@ def _floor_water(circuit: Mapping[str, Any]) -> tuple[Any, ...] | None:
 def floor_water_new(circuit: Mapping[str, Any], stored: Mapping[str, Any]) -> bool:
     """W32 (R4.3): ``circuit`` gives a floor water of its own that ``stored`` did not: the form
     says once what must protect the floor, and what to look at."""
-    water = _floor_water(circuit)
-    return water is not None and water != _floor_water(stored)
+    water = floor_water(circuit)
+    return water is not None and water != floor_water(stored)
 
 
 def _mixing_floor(circuit: Mapping[str, Any]) -> bool:
@@ -2540,7 +2616,7 @@ def circuit_need_warning(circuit: Mapping[str, Any]) -> dict[str, str]:
     entered = mixer_answer(circuit) is None and circuit.get(NEEDED_TEMPERATURE) is not None
     if not entered and not circuit.get(NEEDED_ENTITY):
         return {}
-    if not _listed(circuit.get(EMITTER_LISTS[0])):  # its zones with underfloor heating
+    if not other_floor(circuit):  # its zones with underfloor heating, or a floor it feeds (W32)
         return {}
     return {"base": "need_on_underfloor"}
 
@@ -2580,7 +2656,8 @@ def _feeds_unmixed_floor(circuit: Mapping[str, Any]) -> bool:
     user said so, or a room on it is marked underfloor — the more cautious reading, as
     ``Installation.unmixed_underfloor`` takes it. I28.1: a mixing valve the plugin runs with a
     room on it marked underfloor too — the plugin sets that floor's water up to its maximum. W32:
-    and a circuit run by other automation said to have no mixer, with such a room."""
+    and a circuit run by other automation said to have no mixer, with such a room or such loops as
+    the user said (``floor_without_mixer``)."""
     if circuit.get("control") == CircuitControl.MIXING_VALVE:
         return bool(_listed(circuit.get(EMITTER_LISTS[0])))
     if floor_without_mixer(circuit):
@@ -3880,8 +3957,14 @@ def water_limits(options: Mapping[str, Any], system: str = "°C") -> dict[str, s
 
 
 def lowest_water_text(options: Mapping[str, Any], system: str) -> str:
-    """W32: "Lowest water temperature" as stored, for the texts that send the user to it."""
-    return _degrees(_mapping(options.get(CONTROL)).get("hard_min"), system)
+    """W32: the "Lowest water temperature" in force, for the texts that send the user to it: the
+    one stored, else the boiler technology's default, else the condensing one, which control takes
+    where there is none (``control_config.parse_control``)."""
+    stored = _mapping(options.get(CONTROL)).get("hard_min")
+    if stored is not None:
+        return _degrees(stored, system)
+    default = lowest_water_rule(options).default
+    return _degrees(LOWEST_WATER_CONDENSING if default is None else default, system)
 
 
 def _degrees(value: object, system: str) -> str:
@@ -4646,8 +4729,9 @@ class _Steps:
     _circuit_warned: dict[str, Any] | None = None  # the circuit last warned of, as answered
     # I22.18: the circuit last asked to confirm its hot floor, as answered.
     _hot_floor_asked: dict[str, Any] | None = None
-    # W32: the circuit last told what must protect a floor with water of its own, as answered.
-    _floor_water_asked: dict[str, Any] | None = None
+    # W32: the floor's water last told what must protect the floor (``floor_water``): another
+    # answer changed beside it tells nothing new.
+    _floor_water_asked: tuple[Any, ...] | None = None
     _entity_draft: dict[str, Any] | None = None  # the writable entity's answers so far (A2)
     _relay_draft: dict[str, Any] | None = None  # the relay's answers so far (A2)
     # I14.13: the temperatures and differences the form last shown had in °F, by key.
@@ -5192,6 +5276,12 @@ class _Steps:
             if mixer_kind(view) != mixer_kind(after):  # nor does the one stored for it
                 view.pop(WATER_EXCESS, None)
                 current.pop(WATER_EXCESS, None)
+            # W32: nor may a fixed water stay that the new kind cannot have: it is asked again.
+            low, high = water_temperature_bounds(circuit_kind(after))
+            for answers in (user_input, view, current):
+                fixed = _plain_number(answers.get(WATER_TEMPERATURE))
+                if fixed is not None and not low <= fixed <= high:
+                    del answers[WATER_TEMPERATURE]
             self._circuit_draft = dict(user_input)
             if every_room:  # no room field: every room is its (I12.11)
                 user_input = {k: v for k, v in user_input.items() if k not in (CIRCUIT_ZONES, AREA)}
@@ -5241,7 +5331,8 @@ class _Steps:
             shown = fields_for(after) | {CIRCUIT_NAME, *([OUTSIDE_BOILER] if outside else [])}
             shown |= emptied.keys()  # W32: hidden now, but emptied by the user: not as stored
             circuit_id = current.get("id") or _new_circuit_id(circuits)
-            circuit = circuit_from_input(user_input, str(circuit_id), current, shown)
+            kept = without_other_kinds_answers(current, after, shown)  # W32
+            circuit = circuit_from_input(user_input, str(circuit_id), kept, shown)
             circuit |= zones
             fed = circuit_rooms(circuit, circuit, {}, found_rooms, every_room=every_room)
             circuit = without_stale_floor(circuit, fed, every_room=every_room)  # W32
@@ -5281,10 +5372,10 @@ class _Steps:
             elif (
                 water_asked(self.options)
                 and floor_water_new(circuit, current)
-                and self._floor_water_asked != circuit
+                and self._floor_water_asked != floor_water(circuit)
             ):
                 # W32 (R4.3): said once, as the floor gets water of its own: what must protect it.
-                self._floor_water_asked = dict(circuit)
+                self._floor_water_asked = floor_water(circuit)
                 errors = {"base": FLOOR_OWN_WATER}
             elif hot_floor_to_confirm(circuit) and self._hot_floor_asked != circuit:
                 # I22.18: asked once, naming the risk; the same answer again confirms it.
