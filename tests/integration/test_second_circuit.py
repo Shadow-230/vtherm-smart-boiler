@@ -997,3 +997,33 @@ async def test_what_refuses_control_names_the_circuit_and_nothing_is_written(
     await rig.advance(300)
     assert writes(rig) == []
     assert not controlling(rig)
+
+
+# --- what Control state says while the circuit the boiler mixes heats alone (the page reads it) ---
+
+
+async def test_control_state_says_what_the_page_reads_for_the_second_circuit_alone(
+    rig: Rig,
+) -> None:
+    """Only the floor calls, over ESPHome: Control state is `heating`, nobody's water sets the
+    boiler's, the heating command is off, and the second circuit says it heats, with its target.
+    The page tells "the second circuit alone" from exactly these, so the plugin must keep saying
+    them together."""
+    devices(rig)
+    room(rig, "living", False)
+    await set_up(rig, add_current_entry(rig, second_options(rig, ESPHOME)))
+    await rig.switch(True)
+    await rig.advance(120)
+    control = rig.state("sensor", "control_state")
+    assert control.state == "heating"
+    assert control.attributes["water_basis"] == "nobody"
+    assert control.attributes["water_groups"] == []
+    assert control.attributes["water_rooms"] == []
+    assert control.attributes["heating_on"] is False
+    second = control.attributes["second_circuit"]
+    assert second["circuit"] == "floor"
+    assert second["phase"] == "heating"
+    assert second["target"] == FLOOR_WATER
+    assert set(to(rig, CH)) == {False}  # the boiler is told the same: circuit 1 off
+    assert to(rig, SWITCH2)[-1] is True
+    nothing_unsafe(rig)

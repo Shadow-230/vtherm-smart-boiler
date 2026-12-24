@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import en from "../../custom_components/vtherm_smart_boiler/translations/en.json";
 import pl from "../../custom_components/vtherm_smart_boiler/translations/pl.json";
 import { localize } from "./localize";
@@ -12,6 +12,9 @@ import {
   type LiveInputs,
 } from "./live";
 import type { HassEntity, Installation } from "./types";
+import { followUnit } from "./units";
+
+afterEach(() => followUnit());
 
 function entity(entity_id: string, state: string, attributes: Record<string, unknown> = {}): HassEntity {
   return { entity_id, state, attributes, last_changed: "", last_updated: "" };
@@ -947,5 +950,259 @@ describe("W46: the hold of VT's off in the status's detail", () => {
       blockerText: (code) => `«${code}»`,
     }).status.detail;
     expect(detail).toBe("«no_flame»");
+  });
+});
+
+// W32 (research/2026-12-24-w32-second-alone-spec.md): the circuit the boiler mixes itself heats alone
+// — Control state `heating`, nobody's water sets the boiler's (`water_basis` nobody), the heating
+// command off (`heating_on` exactly false), `second_circuit` in its phase waiting or heating. Then the
+// status says so, and the "Water — setpoint" tile shows the circuit's own setpoint. Anything wrong,
+// missing or contradictory: the page as before.
+describe("the second circuit alone", () => {
+  const FAHRENHEIT = { config: { unit_system: { temperature: "°F" } } };
+  const NOBODY_EN = "No call sets the boiler's water now; it waits.";
+  const NOBODY_PL = "Teraz żadne wołanie nie ustala wody z kotła; woda czeka.";
+  const ALONE_EN =
+    "The boiler heats only the circuit it mixes itself: Floor, setpoint 32.0 °C. The other circuits get no heat now.";
+  const ALONE_PL =
+    "Kocioł grzeje tylko obieg, który sam miesza: Floor, zadana 32,0 °C. Pozostałe obiegi teraz nie dostają ciepła.";
+  const NO_VALUE_EN =
+    "The boiler heats only the circuit it mixes itself: Floor. The other circuits get no heat now.";
+  const NO_VALUE_PL =
+    "Kocioł grzeje tylko obieg, który sam miesza: Floor. Pozostałe obiegi teraz nie dostają ciepła.";
+  const WAITING_EN =
+    "Only the circuit the boiler mixes itself is to heat: Floor. Its device has not taken the setpoint yet.";
+  const WAITING_PL =
+    "Grzać ma tylko obieg, który kocioł sam miesza: Floor. Jego urządzenie nie przyjęło jeszcze zadanej.";
+  const DETAIL_EN = "for Floor, which the boiler mixes";
+  const DETAIL_PL = "dla obiegu Floor, który miesza kocioł";
+  const ANY_ALONE = /mixes itself|is to heat|sam miesza|kocioł sam|which the boiler mixes|miesza kocioł/;
+
+  const NOBODY = {
+    heating_on: false,
+    water_basis: "nobody",
+    water_groups: [],
+    water_rooms: [],
+    water_unknown_rooms: [],
+  };
+  const SECOND = { circuit: "c2", phase: "heating", target: 32, read_back: 32, fault: null };
+  const ALONE = { ...NOBODY, second_circuit: SECOND };
+
+  interface Setting {
+    state?: string;
+    language?: string;
+    installation?: Installation;
+    past?: boolean;
+  }
+
+  /** The live view with Control state `attributes` in `state`; everything else as `HEATING`. */
+  function view(attributes: Record<string, unknown>, setting: Setting = {}) {
+    const states = HEATING.map((e) =>
+      e.entity_id === "sensor.control_state" ? entity(e.entity_id, setting.state ?? "heating", attributes) : e,
+    );
+    const base = inputs(states, setting.installation ?? INSTALLATION, setting.language ?? "en");
+    return liveView(setting.past === true ? { ...base, past: true } : base);
+  }
+  const tile = (shown: ReturnType<typeof view>) => shown.tiles.find((t) => t.key === "water");
+  const without = (attributes: Record<string, unknown>, ...keys: string[]) =>
+    Object.fromEntries(Object.entries(attributes).filter(([key]) => !keys.includes(key)));
+
+  /** The page as before: the same as without `second_circuit`, and nothing of the sentence. */
+  function asBefore(attributes: Record<string, unknown>, setting: Setting = {}, label = "") {
+    const found = view(attributes, setting);
+    const before = view(without(attributes, "second_circuit"), setting);
+    expect(found.status, label).toEqual(before.status);
+    expect(found.tiles, label).toEqual(before.tiles);
+    expect(found.status.water ?? "", label).not.toMatch(ANY_ALONE);
+    expect(tile(found)?.detail ?? "", label).not.toMatch(ANY_ALONE);
+  }
+
+  it("tells the status and the tile what the circuit does alone, in English", () => {
+    const found = view(ALONE);
+    expect(found.status.water).toBe(ALONE_EN);
+    expect(found.status.water).not.toBe(NOBODY_EN);
+    // The tile gives the circuit's own setpoint, not the first circuit's waiting water (41).
+    expect(tile(found)).toMatchObject({ key: "water", value: "32.0 °C", detail: DETAIL_EN });
+    // The rest of the status is as it was.
+    expect(found.status).toMatchObject({ title: "Calls the boiler for heat", code: "heating" });
+  });
+
+  it("tells it in Polish, with the decimal comma", () => {
+    const found = view(ALONE, { language: "pl" });
+    expect(found.status.water).toBe(ALONE_PL);
+    expect(tile(found)).toMatchObject({ value: "32,0 °C", detail: DETAIL_PL });
+  });
+
+  it("tells that the circuit's device has not taken the setpoint yet while its phase is waiting", () => {
+    const waiting = { ...ALONE, second_circuit: { ...SECOND, phase: "waiting", read_back: null } };
+    const found = view(waiting);
+    expect(found.status.water).toBe(WAITING_EN);
+    expect(tile(found)).toMatchObject({ value: "32.0 °C", detail: DETAIL_EN });
+    const polish = view(waiting, { language: "pl" });
+    expect(polish.status.water).toBe(WAITING_PL);
+    expect(tile(polish)).toMatchObject({ value: "32,0 °C", detail: DETAIL_PL });
+  });
+
+  it("leaves the setpoint out of the sentence, and shows no value on the tile, where no target is known", () => {
+    for (const target of [null, undefined, "warm", NaN, 300, -90, [32], { value: 32 }]) {
+      const found = view({ ...ALONE, second_circuit: { ...SECOND, target } });
+      expect(found.status.water, String(target)).toBe(NO_VALUE_EN);
+      expect(found.status.water, String(target)).not.toMatch(/undefined|NaN|null|\{\w+\}/);
+      expect(tile(found), String(target)).toMatchObject({ value: "—", detail: DETAIL_EN });
+      expect(view({ ...ALONE, second_circuit: { ...SECOND, target } }, { language: "pl" }).status.water).toBe(
+        NO_VALUE_PL,
+      );
+    }
+    const noKey = view({ ...ALONE, second_circuit: without(SECOND, "target") });
+    expect(noKey.status.water).toBe(NO_VALUE_EN);
+    expect(tile(noKey)).toMatchObject({ value: "—", detail: DETAIL_EN });
+  });
+
+  it("names the circuit as the page does: its name, 'Circuit N' for a number, its id where none is known", () => {
+    const named = (id: string, name: string): Installation => ({
+      ...INSTALLATION,
+      circuits: [{ ...INSTALLATION.circuits[1], id, name }],
+    });
+    const second = (circuit: string) => ({ ...ALONE, second_circuit: { ...SECOND, circuit } });
+    expect(view(second("c2"), { installation: named("c2", "Bath floor") }).status.water).toContain(
+      "mixes itself: Bath floor, setpoint",
+    );
+    // A circuit its user gave no name is its number in the settings.
+    const numbered = view(second("c2"), { installation: named("c2", "2") });
+    expect(numbered.status.water).toContain("mixes itself: Circuit 2, setpoint");
+    expect(tile(numbered)?.detail).toBe("for Circuit 2, which the boiler mixes");
+    // A circuit the installation does not list: its id, never "undefined".
+    const unknown = view(second("ghost"));
+    expect(unknown.status.water).toContain("mixes itself: ghost, setpoint 32.0 °C");
+    expect(tile(unknown)?.detail).toBe("for ghost, which the boiler mixes");
+    expect(unknown.status.water).not.toMatch(/undefined|null|\{\w+\}/);
+  });
+
+  it("tells the temperature in Home Assistant's unit when it runs in °F", () => {
+    followUnit(FAHRENHEIT);
+    // Control state's attributes are in Home Assistant's unit: 95 °F is 35 °C.
+    const found = view({ ...ALONE, second_circuit: { ...SECOND, target: 95, read_back: 95 } });
+    expect(found.status.water).toBe(
+      "The boiler heats only the circuit it mixes itself: Floor, setpoint 95.0 °F. The other circuits get no heat now.",
+    );
+    expect(tile(found)).toMatchObject({ value: "95.0 °F", detail: DETAIL_EN });
+    expect(found.status.water).not.toContain("°C");
+  });
+
+  it("still tells the rooms VT gives nothing for, after the sentence", () => {
+    const silent = { ...ALONE, water_unknown_rooms: ["climate.a"] };
+    expect(view(silent).status.water).toBe(`${ALONE_EN} VT gives no data for: climate.a.`);
+    expect(view(silent, { language: "pl" }).status.water).toBe(`${ALONE_PL} VT nie podaje danych dla: climate.a.`);
+    const waiting = { ...silent, second_circuit: { ...SECOND, phase: "waiting" } };
+    expect(view(waiting).status.water).toBe(`${WAITING_EN} VT gives no data for: climate.a.`);
+  });
+
+  it("changes the tile and the sentence only: the other tiles stay as they are", () => {
+    const alone = view(ALONE).tiles.filter((t) => t.key !== "water");
+    const before = view(without(ALONE, "second_circuit")).tiles.filter((t) => t.key !== "water");
+    expect(alone).toEqual(before);
+  });
+
+  // ---- negative: each leaves the page as before ----
+
+  it("keeps the old words for nobody's call where the heating command is not exactly off", () => {
+    for (const heating_on of [true, null, undefined, "false", "off", 0, [false]]) {
+      const attributes = { ...ALONE, heating_on };
+      asBefore(attributes, {}, String(heating_on));
+      expect(view(attributes).status.water, String(heating_on)).toBe(NOBODY_EN);
+      expect(tile(view(attributes)), String(heating_on)).toMatchObject({ value: "41.0 °C", detail: "confirmed by the boiler" });
+    }
+    const missing = without(ALONE, "heating_on");
+    asBefore(missing);
+    expect(view(missing).status.water).toBe(NOBODY_EN);
+    expect(view(missing, { language: "pl" }).status.water).toBe(NOBODY_PL);
+  });
+
+  it("keeps the old words where the circuit does nothing for the boiler now", () => {
+    for (const phase of ["idle", "given_back", "not_held", "out_of_reach", "giving_back", "dancing", "", 7, null]) {
+      const attributes = { ...ALONE, second_circuit: { ...SECOND, phase } };
+      asBefore(attributes, {}, String(phase));
+      expect(view(attributes).status.water, String(phase)).toBe(NOBODY_EN);
+    }
+    const noPhase = { ...ALONE, second_circuit: without(SECOND, "phase") };
+    asBefore(noPhase);
+    expect(view(noPhase).status.water).toBe(NOBODY_EN);
+  });
+
+  it("keeps its words where a call does set the boiler's water, or the plugin does not say whose", () => {
+    const calling = { ...ALONE, water_basis: "calling", water_groups: ["main"], water_rooms: ["climate.a"] };
+    const held = { ...ALONE, water_basis: "held", water_groups: ["main"], water_rooms: ["climate.a"] };
+    for (const [label, attributes] of [
+      ["calling", calling],
+      ["held", held],
+      ["basis missing", without(ALONE, "water_basis")],
+      ["basis unknown", { ...ALONE, water_basis: "dancing" }],
+      ["basis of the wrong type", { ...ALONE, water_basis: 1 }],
+      ["nobody, yet a group", { ...ALONE, water_groups: ["main"] }],
+      ["nobody, yet a room", { ...ALONE, water_rooms: ["climate.a"] }],
+      ["groups missing", without(ALONE, "water_groups")],
+      ["rooms missing", without(ALONE, "water_rooms")],
+      ["unknown rooms missing", without(ALONE, "water_unknown_rooms")],
+      ["groups not a list", { ...ALONE, water_groups: "main" }],
+    ] as const) {
+      asBefore(attributes, {}, label);
+    }
+    expect(view(calling).status.water).toContain("Boiler water set by: main curve");
+    expect(view(held).status.water).toContain("held after the last call");
+  });
+
+  it("keeps the old words where the second circuit is missing, no list, or names no circuit", () => {
+    const item = SECOND;
+    for (const [label, second] of [
+      ["absent", undefined],
+      ["null", null],
+      ["a list of one", [item]],
+      ["an empty list", []],
+      ["a string", "c2"],
+      ["a number", 7],
+      ["true", true],
+      ["an empty object", {}],
+      ["no circuit", without(item, "circuit")],
+      ["an empty circuit", { ...item, circuit: "" }],
+      ["a circuit of the wrong type", { ...item, circuit: 7 }],
+      ["a circuit that is a list", { ...item, circuit: ["c2"] }],
+    ] as const) {
+      const attributes = second === undefined ? without(ALONE, "second_circuit") : { ...ALONE, second_circuit: second };
+      asBefore(attributes, {}, label);
+      expect(view(attributes).status.water, label).toBe(NOBODY_EN);
+      expect(tile(view(attributes)), label).toMatchObject({ value: "41.0 °C" });
+    }
+  });
+
+  it("keeps the old words for a past moment, which the recorder does not hold these for", () => {
+    asBefore(ALONE, { past: true });
+    const found = view(ALONE, { past: true });
+    expect(found.status.water ?? "").not.toMatch(ANY_ALONE);
+    expect(tile(found)?.detail ?? "").not.toMatch(ANY_ALONE);
+  });
+
+  it("keeps the old words where Control state itself is not heating", () => {
+    for (const state of ["idle", "unavailable", "unknown", "not_allowed", "handed_back", "fallback", "disabled", ""]) {
+      asBefore(ALONE, { state }, state);
+      const found = view(ALONE, { state });
+      expect(found.status.water ?? "", state).not.toMatch(ANY_ALONE);
+      expect(tile(found)?.detail ?? "", state).not.toMatch(ANY_ALONE);
+    }
+    // Where it is idle the old sentence still tells nobody's call, as before.
+    expect(view(ALONE, { state: "idle" }).status.water).toBe(NOBODY_EN);
+  });
+
+  it("never throws or shows a raw key for any mix of the wrong values", () => {
+    const wrong = [undefined, null, "x", 7, NaN, true, [], {}, [1], { a: 1 }];
+    for (const second_circuit of wrong) {
+      for (const heating_on of [false, ...wrong]) {
+        for (const water_basis of ["nobody", ...wrong]) {
+          const attributes = { ...ALONE, second_circuit, heating_on, water_basis };
+          const found = view(attributes);
+          expect(found.status.water ?? "").not.toMatch(/undefined|NaN|\{\w+\}|water_source\.|tiles\./);
+          expect(tile(found)?.detail ?? "").not.toMatch(/undefined|NaN|\{\w+\}|water_source\.|tiles\./);
+        }
+      }
+    }
   });
 });
