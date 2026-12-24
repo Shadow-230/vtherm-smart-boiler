@@ -13,6 +13,10 @@ from collections import Counter
 from collections.abc import Sequence
 from dataclasses import dataclass, replace
 from enum import StrEnum
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:  # ``core.water`` reads the curve, which reads this module
+    from .water import WaterChoice
 
 
 class BoilerClass(StrEnum):
@@ -175,6 +179,30 @@ class Circuit:
     # ``None``: not given — its kind's first value holds — or its kind has none
     # (``core.mixing.EXCESS_FIRST_K``, ``core.mixing.excess_of``).
     water_excess: float | None = None
+    # W32: the circuit's water as the user chose it, for every kind but a mixing valve the plugin
+    # runs — the main curve's, a curve of its own (slope and shift) or one temperature. ``None``:
+    # never answered; a slope or a temperature that merely stands then switches nothing on.
+    water_choice: WaterChoice | None = None
+    water_slope: float | None = None
+    water_shift: float | None = None
+    water_temperature: float | None = None
+    # W32: the same for the rooms marked underfloor on a circuit fed straight from the boiler,
+    # where they share it with other rooms.
+    floor_choice: WaterChoice | None = None
+    floor_slope: float | None = None
+    floor_shift: float | None = None
+    floor_temperature: float | None = None
+    # W32: whether a circuit run by other automation has a mixer; ``None``: never answered — it
+    # works as before the question.
+    has_mixer: bool | None = None
+
+    @property
+    def unmixed(self) -> bool:
+        """Whether its emitters get the boiler's water as it is: fed straight from the boiler, or
+        run by other automation without a mixer, as the user answered (W32)."""
+        return self.control is CircuitControl.UNMIXED_SHARED or (
+            self.control is CircuitControl.SEPARATE and self.has_mixer is False
+        )
 
 
 @dataclass(frozen=True, slots=True)
@@ -266,17 +294,34 @@ class Installation:
         return frozenset(z.emitter for z in self.zones_in(circuit_id))
 
     def unmixed_underfloor(self, circuit: Circuit) -> bool | None:
-        """I14.1: whether a circuit fed straight from the boiler feeds underfloor loops without
-        their own mixer — yes where the user said so or a room on it is marked underfloor (the
-        more cautious reading wins), no where the user said no, ``None`` where not answered. A
-        circuit of another type: no — a valve or other automation sets its water."""
-        if circuit.control is not CircuitControl.UNMIXED_SHARED:
+        """I14.1: whether a circuit that gets the boiler's water as it is feeds underfloor loops
+        without their own mixer — yes where the user said so or a room on it is marked underfloor
+        (the more cautious reading wins), no where the user said no, ``None`` where not answered:
+        only a circuit fed straight from the boiler asks, so one of other automation without a
+        mixer (W32) is a no then. Any other circuit: no — a valve or other automation sets its
+        water."""
+        if not circuit.unmixed:
             return False
         if circuit.unmixed_underfloor or EmitterType.UNDERFLOOR in self.emitters_in(
             circuit.circuit_id
         ):
             return True
+        if circuit.control is not CircuitControl.UNMIXED_SHARED:
+            return False
         return circuit.unmixed_underfloor
+
+    def floor_rooms(self, circuit: Circuit) -> frozenset[str]:
+        """W32: the rooms marked underfloor on a circuit fed straight from the boiler which they
+        share with other rooms — those that may have water of their own there; none on any other
+        circuit, or where every room of it has underfloor heating: the circuit's own water is
+        theirs. With one circuit, the rooms without underfloor heating are known only at run time
+        (``with_rooms``): those marked are taken to share it."""
+        if circuit.control is not CircuitControl.UNMIXED_SHARED:
+            return frozenset()
+        rooms = self.zones_in(circuit.circuit_id)
+        floor = frozenset(z.zone_id for z in rooms if z.emitter is EmitterType.UNDERFLOOR)
+        shared = self.every_room or len(floor) < len(rooms)
+        return floor if shared else frozenset()
 
     def issues(self) -> list[Issue]:
         """Problems with the configuration; any ``ERROR`` makes it unusable."""
