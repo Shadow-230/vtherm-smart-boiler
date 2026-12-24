@@ -465,7 +465,7 @@ plugin controls the boiler, not the rooms. No exception for a group of which man
 - **What follows, known and accepted by the rule:** when every radiator room is silent and only the floor heats, the water
   falls to the floor's until the fault is repaired. The publications are divided here; one, on ventilation, advises
   against leaving many rooms out at once (Casillas 2026; parts 02, 11). The repair is what tells the user.
-- **Our proposal for the repair:** one for all silent rooms, naming them; raised after 10 minutes, the wait the plugin
+- **The repair:** one for all silent rooms, naming them; raised after 10 minutes (the owner, 2026-12-24), the wait the plugin
   already has before it reports that no room is known, so a reload of VT raises none; gone by itself once they answer. It says:
   if this was on purpose, untick "Used by central boiler" for the thermostat in VT, then mark it "Outside the boiler on
   purpose" in its circuit (the field offers only thermostats VT does not count).
