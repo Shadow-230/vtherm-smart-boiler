@@ -485,6 +485,20 @@ export class SmartBoilerJournal extends LitElement {
           : "";
         return { title: this.t(`journal.${entry.kind}`), detail: [cause ?? "", figures, from].filter(Boolean).join(" · ") };
       }
+      case "lowest_water_found":
+      case "probe_not_followed": {
+        // W32: what the boiler showed, beside what was asked for; a value that is no temperature
+        // is not said.
+        const shown = this.temperature(entry.value);
+        const asked = this.temperature(entry.previous);
+        const detail =
+          shown == null
+            ? ""
+            : asked == null
+              ? this.t("journal.boiler_shows", { value: this.water(shown) })
+              : this.t("journal.boiler_shows_asked", { value: this.water(shown), asked: this.water(asked) });
+        return { title: this.t(`journal.${entry.kind}`), detail };
+      }
       default:
         return { title: this.t(`journal.${entry.kind}`), detail: this.reasons(entry.reasons) };
     }

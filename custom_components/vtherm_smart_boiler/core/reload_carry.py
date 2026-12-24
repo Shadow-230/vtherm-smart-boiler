@@ -55,6 +55,8 @@ class Refusal(StrEnum):
     FAILED = "failed"
     RESTORE_PENDING = "restore_pending"
     FAULT_STOP = "fault_stop"
+    # The boiler may hold a probe's warmer value, not the request the carry would repeat (W32, Q2).
+    PROBE_HELD = "probe_held"
     LAST_WRITE_FAILED = "last_write_failed"
     NO_WINDOW = "no_window"
     LAST_WRITE_AGE = "last_write_age"  # negative or not finite: a clock moved
@@ -85,8 +87,9 @@ class Refusal(StrEnum):
 class CarryFacts:
     """What a stop knows when it judges a carry; every field given, none assumed.
 
-    ``heats``: the last command's heating (``None``: none known). ``last_write_failed``: a write
-    failed after the last setpoint write that went through, or none went through in this
+    ``heats``: the last command's heating (``None``: none known). ``probe_held``: a probe runs, or
+    the read-back may still show its value (``GuardState.probe_held``). ``last_write_failed``: a
+    write failed after the last setpoint write that went through, or none went through in this
     session. ``last_write_age_s``: that write's age at the stop, the older of its monotonic and
     wall-clock ages (``None``: not known). ``window_s``: ``carry_window_s`` of the route
     (``None``: none). ``read_back``: the route's setpoint read-back as reported (``None``:
@@ -107,6 +110,7 @@ class CarryFacts:
     failed: bool
     restore_pending: bool
     fault_stop: bool
+    probe_held: bool
     last_write_failed: bool
     window_s: float | None
     last_write_age_s: float | None
@@ -207,6 +211,7 @@ def carry_refusal(facts: CarryFacts) -> Refusal | None:
         (f.failed, Refusal.FAILED),
         (f.restore_pending, Refusal.RESTORE_PENDING),
         (f.fault_stop, Refusal.FAULT_STOP),
+        (f.probe_held, Refusal.PROBE_HELD),
         (f.last_write_failed, Refusal.LAST_WRITE_FAILED),
         (window is None, Refusal.NO_WINDOW),
         (age is None or age < 0, Refusal.LAST_WRITE_AGE),

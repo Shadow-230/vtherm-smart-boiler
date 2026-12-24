@@ -574,6 +574,16 @@ def _control(ask: Ask) -> dict[str, Any] | None:
         "mixing_circuits": [_mixing_now(ask, item) for item in status.mixing],
         # W32 (R8): whose water the boiler gives now.
         "water_source": _water_source(ask, status.water_source),
+        # W32 (Q2): a warmer setpoint asked for once, to see whether the boiler follows, and the
+        # boiler's own lowest water while it holds that above the setpoint asked for.
+        "setpoint_probe": None
+        if status.setpoint_probe is None
+        else {
+            "state": status.setpoint_probe,
+            "text": ask.text("sensor", "control_state", "setpoint_probe", status.setpoint_probe),
+            "value": ask.temperature(status.setpoint_probe_value),
+        },
+        "boiler_lowest_water": ask.temperature(status.boiler_lowest_water),
     }
 
 

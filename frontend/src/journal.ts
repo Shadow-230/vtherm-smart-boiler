@@ -53,7 +53,12 @@ export type Kind =
   // temperature then and `threshold` its threshold (°C), the source of the value the one reason;
   // an end's `cause`: "below" or "no_live_reading".
   | "cutoff_start"
-  | "cutoff_end";
+  | "cutoff_end"
+  // W32: a warmer water asked for once — the boiler's own lowest water found, `value` it and
+  // `previous` what control asks for (°C); or the boiler did not follow, `value` what it showed
+  // and `previous` the warmer water asked for.
+  | "lowest_water_found"
+  | "probe_not_followed";
 
 /** I22.19: one field a settings save changed — `<section>.<key>`, its value before and after (an
  * entity as its ID), its unit, and whether its values are withheld (the MQTT top topic and node:
@@ -138,6 +143,9 @@ const GROUP_OF: Record<Kind, Group> = {
   // W33: the cut-off holds VT's call off from the boiler: told with the heat call.
   cutoff_start: "call",
   cutoff_end: "call",
+  // W32: the boiler's own water; a boiler that did not follow ends control's hold of it.
+  lowest_water_found: "water",
+  probe_not_followed: "control",
 };
 
 export function groupOf(entry: JournalEntry): Group {

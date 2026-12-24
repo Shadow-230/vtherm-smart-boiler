@@ -2002,6 +2002,30 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
         except Exception:  # the journal never disturbs what it watches
             _LOGGER.exception("The journal could not note the hold of VT's off")
 
+    def journal_lowest_water(self, at: float, lowest: float | None, asked: float | None) -> None:
+        """W32: the journal's entry for the boiler's own ``lowest`` water, found while control
+        asks for ``asked`` (°C). A failure in the journal is logged and changes nothing else."""
+        journal = self.journal
+        if journal is None:
+            return
+        try:
+            journal.lowest_water_found(at, lowest, asked)
+        except Exception:  # the journal never disturbs what it watches
+            _LOGGER.exception("The journal could not note the boiler's own lowest water")
+
+    def journal_probe_not_followed(
+        self, at: float, shown: float | None, asked: float | None
+    ) -> None:
+        """W32: the journal's entry for a boiler that showed ``shown`` and did not follow the
+        warmer ``asked`` (°C). A failure in the journal is logged and changes nothing else."""
+        journal = self.journal
+        if journal is None:
+            return
+        try:
+            journal.probe_not_followed(at, shown, asked)
+        except Exception:  # the journal never disturbs what it watches
+            _LOGGER.exception("The journal could not note a probe the boiler did not follow")
+
     def journal_interface_restart(self, at: float, duration: float | None) -> None:
         """The journal's entry for the interface's restart at ``at``: ``duration`` the seconds
         until control's commands went out again, ``None`` where they did not while it held the

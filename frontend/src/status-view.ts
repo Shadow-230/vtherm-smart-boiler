@@ -6,6 +6,7 @@
 // confirming; nothing else changes here.
 import { LitElement, css, html, nothing, type TemplateResult } from "lit";
 import { shortfallText } from "./alarms";
+import { boilerSetpoint, boilerSetpointText } from "./boiler-setpoint";
 import { errorText } from "./errors";
 import { formatDifference, formatNumber, formatTemperature, numberOf } from "./format";
 import { circuitName } from "./circuit-name";
@@ -500,6 +501,18 @@ export class SmartBoilerStatus extends LitElement {
     </section>`;
   }
 
+  /** W32 (Q2): a check of the boiler's water temperature that runs, or the boiler's own lowest
+   * water while it holds it. Nothing where Control state says neither. */
+  private boilerSetpointCard(): TemplateResult | typeof nothing {
+    const found = boilerSetpoint(this.entity("control_state"));
+    if (!found) return nothing;
+    const words = (key: string, values?: Record<string, string>) => this.t(key, values);
+    return html`<section class="card" data-card="boiler-setpoint">
+      <div class="head"><h3>${this.t("boiler_setpoint.title")}</h3></div>
+      <p>${boilerSetpointText(words, found, this.language)}</p>
+    </section>`;
+  }
+
   // ----------------------------------------------------------------------- the building values
 
   private buildingRow([key, button, digits]: (typeof BUILDING)[number]): TemplateResult | typeof nothing {
@@ -623,7 +636,8 @@ export class SmartBoilerStatus extends LitElement {
     const confirming = this.confirming;
     return html`
       <div class="grid">
-        ${this.diagnosisCard()} ${this.alarmsCard()} ${this.signalsCard()} ${this.waterSourceCard()} ${this.cutoffCard()}
+        ${this.diagnosisCard()} ${this.alarmsCard()} ${this.signalsCard()} ${this.waterSourceCard()} ${this.boilerSetpointCard()}
+        ${this.cutoffCard()}
         ${this.buildingCard()} ${this.lowestWaterCard()}
       </div>
       ${confirming

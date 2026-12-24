@@ -921,6 +921,9 @@ class ControlStateSensor(ControlEntity, SensorEntity):
             "water_groups",
             "water_rooms",
             "water_unknown_rooms",
+            "setpoint_probe",
+            "setpoint_probe_value",
+            "boiler_lowest_water",
             *DEMAND_ATTRIBUTES,
             *CUTOFF_ATTRIBUTES,  # W33: only the cut-off's status is recorded
         }
@@ -987,6 +990,8 @@ class ControlStateSensor(ControlEntity, SensorEntity):
             **_mixing(status, self.system),
             # W32 (R8): whose water the boiler gives now.
             **_water_source(status.water_source),
+            # W32 (Q2): a probe of the setpoint running, and the boiler's own lowest water.
+            **_boiler_setpoint(status),
         }
         return in_system_units(attributes, _CONTROL_STATE_UNITS, self.system)
 
@@ -1016,6 +1021,8 @@ _CONTROL_STATE_UNITS = {
     "comfort_correction": ("K", 2),
     "curve_outdoor": ("°C", 1),
     "curve_outdoor_now": ("°C", 1),
+    "setpoint_probe_value": ("°C", 1),
+    "boiler_lowest_water": ("°C", 1),
     **CUTOFF_UNITS,  # W33: the threshold a temperature, the band a difference
 }
 
@@ -1056,6 +1063,19 @@ def _water_source(source: WaterSource | None) -> dict[str, Any]:
         "water_rooms": list(source.rooms),
         "water_unknown_rooms": list(source.unknown_rooms),
     }
+
+
+def _boiler_setpoint(status: Any) -> dict[str, Any]:
+    """W32 (Q2): what the boiler's own setpoint shows beside control's: a probe while it runs —
+    the warmer value it asks for once, and whether the request goes out again already —, and the
+    boiler's own lowest water while it holds that above the request. Nothing otherwise."""
+    shown: dict[str, Any] = {}
+    if status.setpoint_probe is not None:
+        shown["setpoint_probe"] = status.setpoint_probe
+        shown["setpoint_probe_value"] = _round(status.setpoint_probe_value, 1)
+    if status.boiler_lowest_water is not None:
+        shown["boiler_lowest_water"] = _round(status.boiler_lowest_water, 1)
+    return shown
 
 
 class DemandCountSensor(ControlEntity, SensorEntity):
