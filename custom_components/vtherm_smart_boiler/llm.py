@@ -618,24 +618,37 @@ def _water_source(ask: Ask, source: WaterSource | None) -> dict[str, Any] | None
     return {
         "basis": source.basis.value,
         "basis_text": ask.text("sensor", "control_state", "water_basis", source.basis.value),
-        "circuits": [
-            ask.page_text("water_source.main", "main curve")
-            if group == MAIN_GROUP
-            else circuits.get(group, group)
-            for group in source.groups
-        ],
+        "circuits": [circuits.get(group, group) for group in source.groups],
         "rooms": link.zone_names(source.rooms),
         "rooms_without_data_from_vt": link.zone_names(source.unknown_rooms),
     }
 
 
 def _group_names(ask: Ask) -> dict[str, str]:
-    """W32: the name of each group of water by its ID — a circuit's own, and "<circuit>:
-    underfloor" for the floor rooms of a straight one with water of their own."""
+    """W32: the name of each group of water by its ID — the main curve named as such, a circuit's
+    own, and "<circuit>: underfloor" for the floor rooms of a straight one with water of their
+    own."""
     names = ask.coordinator.config.circuit_names
     underfloor = ask.page_text("emitter_underfloor", "underfloor")
-    return {circuit_group(circuit_id): name for circuit_id, name in names.items()} | {
-        floor_group(circuit_id): f"{name}: {underfloor}" for circuit_id, name in names.items()
+    return (
+        {circuit_group(circuit_id): name for circuit_id, name in names.items()}
+        | {floor_group(circuit_id): f"{name}: {underfloor}" for circuit_id, name in names.items()}
+        | {MAIN_GROUP: ask.page_text("water_source.main", "main curve")}
+    )
+
+
+def _room_water(ask: Ask, view: Mapping[str, Any]) -> dict[str, Any]:
+    """W32 (R8): what a room's water follows, by the names the status tool's ``water_source``
+    uses; no key where everyone in the house shares the main curve (``room_water_view``)."""
+    waters = view.get("room_waters")
+    if waters is None:
+        return {}
+    names = _group_names(ask)
+    return {
+        "water": [
+            {"circuit": names.get(water["group"], water["group"]), "follows": water["choice"]}
+            for water in waters
+        ]
     }
 
 
@@ -1194,8 +1207,10 @@ class RoomsTool(ReadTool):
         "Versatile Thermostat sees it for the boiler: its role (room: counted by VT's central "
         "boiler; parent: over other thermostats; outside: not counted), whether it calls for "
         "heat now, its heating circuits and whether it is the room that needs heat most there, "
-        "its shortfall below its setpoint (negative above it), and its window. Use it for "
-        "'which room keeps the boiler on?'. Temperatures in temperature_unit."
+        "its shortfall below its setpoint (negative above it), and its window; water, only where "
+        "a circuit has water of its own: what the room's water follows (main_curve, own_curve or "
+        "fixed) — whose water the boiler gives now is the boiler status tool's water_source. Use "
+        "it for 'which room keeps the boiler on?'. Temperatures in temperature_unit."
     )
 
     def answer(self, ask: Ask, args: dict[str, Any]) -> dict[str, Any]:
@@ -1218,6 +1233,7 @@ class RoomsTool(ReadTool):
                         for circuit in view["circuits"]
                     ],
                     "needs_heat_most": view["critical"],
+                    **_room_water(ask, view),
                     "shortfall": ask.difference(view["deficit"]),
                     "window": window,
                     "window_text": None

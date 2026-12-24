@@ -42,7 +42,7 @@ import { DEFAULT_RANGE, JOURNAL_DAYS, JOURNAL_PRESETS, sameRange, windowOf, type
 import "./range-picker";
 import { Reconnect } from "./reconnect";
 import { circuitTitle } from "./schematic";
-import { DOMAIN, entityText, type Localize } from "./status";
+import { DOMAIN, circuitsFound, entityText, type Localize } from "./status";
 import { homeZone, profileZone, userLocale } from "./time";
 import { barStyle, clock } from "./timeline";
 import type { HomeAssistant, Installation } from "./types";
@@ -231,10 +231,12 @@ export class SmartBoilerJournal extends LitElement {
   }
 
   /** What an alarm found, in words: the page's text for it, else the alarm's own text for that
-   * state (the outdoor sensor's check); `null` without a finding. */
+   * state (the outdoor sensor's check); W32: the circuits too hot by their names; `null` without a
+   * finding. */
   private finding(subject: string | undefined, code: string | undefined): string | null {
     if (!code) return null;
     return (
+      circuitsFound(this.texts, subject ?? "", code) ??
       this.known(`why.finding_${code}`) ??
       (entityText(this.texts, "binary_sensor", subject ?? "", `state_attributes.status.state.${code}`, "") || code)
     );
