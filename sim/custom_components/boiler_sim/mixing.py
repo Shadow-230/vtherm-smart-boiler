@@ -3,8 +3,9 @@
 Off unless configured (``MixingSetup``); the plant (``plant.Plant``) runs it in its step. The
 circuits that have a pump of their own, and one behind a fixed thermostatic valve, are in
 ``circuits.py`` and use the same mixing law. Where circuits together ask more flow than the
-boiler's pump gives, the plant feeds each only a fraction of the way from its return to the
-boiler's flow (a hydraulic separator; the motor-driven circuit alone never needs it).
+boiler's pump gives, the plant feeds every running circuit one common supply, the boiler's flow
+mixed with the circuits' mean return (a hydraulic separator, ``circuits.py``). The motor-driven
+circuit alone never needs it while its flow is at most the boiler pump's.
 
 - **The circuit's water** is one mass at its mean temperature ``T_c`` (``water_l`` litres in its
   pipes and manifold). Its rooms' emitters — an underfloor's screed — take their heat from it by
@@ -183,22 +184,20 @@ class MixingCircuit:
             self.valve.command = self.controller.advance(dt, self.mixed)
         self.valve.advance(dt)
 
-    def drawn(self, flow: float, taken: float, fraction: float = 1.0) -> float:
-        """The heat the circuit draws from the boiler's water at the boiler's flow ``flow``, kW,
-        while its emitters take ``taken``. ``fraction`` below 1 (the plant's hydraulic separator,
-        where circuits together ask more than the boiler's pump gives): it is fed only that
-        fraction of the way from its return to ``flow``."""
-        share = self.valve.position / 100.0
-        return_ = self.water - taken / (2.0 * self.setup.flow_kw_per_k)
-        if fraction != 1.0:
-            flow = return_ + fraction * (flow - return_)
-        return share * self.setup.flow_kw_per_k * (flow - return_)
+    def return_for(self, taken: float) -> float:
+        """The circuit's return while its emitters take ``taken``, °C."""
+        return self.water - taken / (2.0 * self.setup.flow_kw_per_k)
 
-    def advance(
-        self, dt: float, flow: float | None, taken: float, drawn: float, fraction: float = 1.0
-    ) -> None:
-        """After the plant's step: ``flow`` the boiler's flow while water circulates, ``None``
-        while nothing flows; ``fraction`` as in ``drawn``."""
+    def drawn(self, flow: float, taken: float) -> float:
+        """The heat the circuit draws from the boiler's water, kW, fed at ``flow`` (the boiler's
+        flow, or the plant's common supply where a hydraulic separator mixes it), while its
+        emitters take ``taken``."""
+        share = self.valve.position / 100.0
+        return share * self.setup.flow_kw_per_k * (flow - self.return_for(taken))
+
+    def advance(self, dt: float, flow: float | None, taken: float, drawn: float) -> None:
+        """After the plant's step: ``flow`` the water it was fed at (the boiler's flow or the
+        common supply) while water circulates, ``None`` while nothing flows."""
         self.flowing = flow is not None
         self.taken_kw, self.drawn_kw = taken, drawn
         self.water += (drawn - taken) * (dt / HOUR) / self.capacity
@@ -206,9 +205,7 @@ class MixingCircuit:
             self.return_ = self.water
             self.mixed += (self.water - self.mixed) * min(1.0, dt / STANDING_TAU_S)
             return
-        self.return_ = self.water - taken / (2.0 * self.setup.flow_kw_per_k)
-        if fraction != 1.0:
-            flow = self.return_ + fraction * (flow - self.return_)
+        self.return_ = self.return_for(taken)
         self.mixed = mixed(self.valve.position, flow, self.return_)
 
     # --- what a restart keeps (the devices keep their own settings) -------------------------

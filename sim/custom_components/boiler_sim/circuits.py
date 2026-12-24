@@ -14,10 +14,11 @@ mixing circuit (``mixing.py``), whose mixing law they share.
   mixed water stays below the setting. It starts at ``max_share`` (a cold element is open).
   Simplified: the share follows the flow and return seen in the step before.
 - **A hydraulic separator** is assumed where the circuits together ask more flow than the boiler's
-  pump gives: the plant then feeds each running circuit only a fraction of the way from its own
-  return to the boiler's flow (the fraction is the pump's flow over the sum of share times flow),
-  for what it draws, its mixed water and what a fixed valve's element sees. Simplified: rooms on no
-  circuit are left out of that sum.
+  pump gives (``S``, the sum of share times flow over the running circuits, above the pump's
+  ``k``): the plant then feeds every running circuit one common supply, the boiler's flow mixed
+  with the circuits' mean return ``R``, weighted by share times flow: ``R + (k / S) · (flow − R)``.
+  It is what a circuit draws, what its mixed water is made of and what a fixed valve's element
+  sees. Simplified: rooms on no circuit are left out of ``S``.
 - **The circuit's water** is one mass at its mean temperature, as in ``mixing.py``; its rooms'
   emitters take their heat from it by the plant's own emitter law, its return reads
   ``T_c − Q / (2 k_c)``, and the circuit draws ``share · k_c · (T_flow − T_return)`` from the
@@ -117,21 +118,19 @@ class PumpedCircuit:
     def regulate(self, dt: float) -> None:
         """Before the plant's step: nothing to regulate."""
 
-    def drawn(self, flow: float, taken: float, fraction: float = 1.0) -> float:
-        """The heat the circuit draws from the boiler's water at the boiler's flow ``flow``, kW,
-        while its emitters take ``taken``. ``fraction`` below 1 (a hydraulic separator, when the
-        circuits together ask more than the boiler's pump gives): it is fed only that fraction of
-        the way from its return to ``flow``."""
-        return_ = self.water - taken / (2.0 * self.setup.flow_kw_per_k)
-        if fraction != 1.0:
-            flow = return_ + fraction * (flow - return_)
-        return self.share * self.setup.flow_kw_per_k * (flow - return_)
+    def return_for(self, taken: float) -> float:
+        """The circuit's return while its emitters take ``taken``, °C."""
+        return self.water - taken / (2.0 * self.setup.flow_kw_per_k)
 
-    def advance(
-        self, dt: float, flow: float | None, taken: float, drawn: float, fraction: float = 1.0
-    ) -> None:
-        """After the plant's step: ``flow`` the boiler's flow while water circulates, ``None``
-        while nothing flows; ``fraction`` as in ``drawn``."""
+    def drawn(self, flow: float, taken: float) -> float:
+        """The heat the circuit draws from the boiler's water, kW, fed at ``flow`` (the boiler's
+        flow, or the plant's common supply where a hydraulic separator mixes it), while its
+        emitters take ``taken``."""
+        return self.share * self.setup.flow_kw_per_k * (flow - self.return_for(taken))
+
+    def advance(self, dt: float, flow: float | None, taken: float, drawn: float) -> None:
+        """After the plant's step: ``flow`` the water it was fed at (the boiler's flow or the
+        common supply) while water circulates, ``None`` while nothing flows."""
         self.flowing = flow is not None
         self.taken_kw, self.drawn_kw = taken, drawn
         self.water += (drawn - taken) * (dt / HOUR) / self.capacity
@@ -139,9 +138,7 @@ class PumpedCircuit:
             self.return_ = self.water
             self.mixed += (self.water - self.mixed) * min(1.0, dt / STANDING_TAU_S)
             return
-        self.return_ = self.water - taken / (2.0 * self.setup.flow_kw_per_k)
-        if fraction != 1.0:
-            flow = self.return_ + fraction * (flow - self.return_)
+        self.return_ = self.return_for(taken)
         self.mixed = self.share * flow + (1.0 - self.share) * self.return_
         self._fed(flow)
 
@@ -155,7 +152,7 @@ class FixedValveCircuit(PumpedCircuit):
     def __init__(self, setup: FixedValveSetup, indices: tuple[int, ...], capacity: float) -> None:
         super().__init__(setup, indices, capacity, share=setup.max_share)
         self.fixed = setup
-        self._seen: tuple[float, float] | None = None  # the boiler's flow and the return
+        self._seen: tuple[float, float] | None = None  # the supply it was fed and the return
 
     def regulate(self, dt: float) -> None:
         """Before the plant's step: the element's share moves toward the one that brings the

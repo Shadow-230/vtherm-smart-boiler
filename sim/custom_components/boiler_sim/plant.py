@@ -45,9 +45,12 @@ Physics, deliberately simple:
   The burner's output equals the heat the emitters take plus what the boiler's water and the
   circuits' water store. A room on no circuit takes the boiler's water. Where the circuits
   together ask more flow than the boiler's pump gives (the sum of share times flow over those that
-  circulate, against ``pump_flow_kw_per_k``), a hydraulic separator is assumed: each is fed only
-  that fraction of the way from its own return to the boiler's flow, so the boiler's return is
-  never below the coolest circuit's. Simplified: rooms on no circuit are left out of that sum.
+  circulate, against ``pump_flow_kw_per_k``), a hydraulic separator is assumed: every running
+  circuit is fed one common supply, the boiler's flow mixed with the circuits' mean return
+  (weighted by share times flow), by what the pump gives over what they ask (``supply``). That
+  keeps the draw within the pump's flow, so the boiler's return stays within the circuits'
+  returns; not exactly at a burner start (the single-mass water model) and with rooms on no
+  circuit, which are left out of the sum — a simplification.
 - Optionally (W32) ``sun`` — heat into single rooms, kW, added to their gains — and, on the
   boiler (``BoilerProfile``), a lowest heating water (the setpoint it works to is never below
   it) and a restart wait that falls with the setpoint (``lockout_table``; after hot water, and from
@@ -378,6 +381,24 @@ class Plant:
             setpoint = max(setpoint, boiler.lowest_water)  # never below its own lowest water
         return setpoint, demand, active
 
+    def _supply(self, flow: float, runs: Sequence[bool], circuit_taken: Sequence[float]) -> float:
+        """The water the running circuits are fed at: the boiler's ``flow``, or — where they
+        together ask more flow, ``S`` (the sum of share times flow), than the boiler's pump gives,
+        ``k`` — a hydraulic separator's common supply, ``R + (k / S) · (flow − R)``, with ``R``
+        the mean of their returns weighted by share times flow."""
+        k = self.boiler.pump_flow_kw_per_k
+        asked = 0.0
+        weighted = 0.0
+        for n, circuit in enumerate(self._all):
+            if runs[n]:
+                part = circuit.share * circuit.setup.flow_kw_per_k
+                asked += part
+                weighted += part * circuit.return_for(circuit_taken[n])
+        if asked <= k:
+            return flow
+        mean_return = weighted / asked
+        return mean_return + (k / asked) * (flow - mean_return)
+
     def _restart_wait(self, setpoint: float) -> float:
         """The wait before the burner may start again: ``anti_cycle_s``, or the boiler's table
         by the setpoint it works to now — after the demand ended or hot water, at most
@@ -429,7 +450,6 @@ class Plant:
         runs = [False] * len(self._all)  # which circuits circulate in this step
         circuit_taken = [0.0] * len(self._all)
         drawn = [0.0] * len(self._all)
-        fraction = 1.0  # of the way from a circuit's return to the boiler's flow it is fed
         taken = [0.0] * len(zones)
         ch_power = 0.0
         lockout = False
@@ -471,22 +491,14 @@ class Plant:
             load = sum(taken)
             if self._all:
                 # The boiler's water gives the straight rooms theirs and each circuit what it
-                # draws through its valve, at the boiler's flow of the step before. A hydraulic
-                # separator: where the circuits together ask more flow than the boiler's pump
-                # gives, each is fed ``fraction`` of the way from its return to the boiler's flow.
-                asked = sum(
-                    circuit.share * circuit.setup.flow_kw_per_k
-                    for n, circuit in enumerate(self._all)
-                    if runs[n]
-                )
-                if asked > k:
-                    fraction = k / asked
+                # draws through its valve, at the boiler's flow of the step before (the common
+                # supply where the circuits together ask more than the pump gives).
                 for n, circuit in enumerate(self._all):
                     circuit_taken[n] = sum(taken[i] for i in circuit.indices)
+                supply = self._supply(water + self.power / (2 * k), runs, circuit_taken)
+                for n, circuit in enumerate(self._all):
                     if runs[n]:
-                        drawn[n] = circuit.drawn(
-                            water + self.power / (2 * k), circuit_taken[n], fraction
-                        )
+                        drawn[n] = circuit.drawn(supply, circuit_taken[n])
                     load = load - circuit_taken[n] + drawn[n]
             if self.burner:
                 power = self._power_for(load, setpoint)
@@ -512,8 +524,10 @@ class Plant:
             span = boiler.max_power_kw - boiler.min_power_kw
             modulation = (power - boiler.min_power_kw) / span * 100.0 if self.burner else 0.0
             ch_power = power
+        # The returns are those of the circuits as they stand before any is advanced.
+        supply = self._supply(flow, runs, circuit_taken) if self._all else flow
         for n, circuit in enumerate(self._all):
-            circuit.advance(dt, flow if runs[n] else None, circuit_taken[n], drawn[n], fraction)
+            circuit.advance(dt, supply if runs[n] else None, circuit_taken[n], drawn[n])
 
         given = [0.0] * len(zones)
         for i, z in enumerate(zones):
