@@ -228,7 +228,7 @@ from .core.installation import (
 )
 from .core.limits import FlowLimits
 from .core.metrics import ModulationScale
-from .core.mixing import EXCESS_FIRST_K
+from .core.mixing import excess_first as kind_excess_first
 from .core.outdoor_cutoff import RETURN_FLOOR_C, STEP, CutoffProblem, cutoff_problem
 from .core.parameters import Estimate, ParameterKey, ParameterSet, Source
 from .core.relay import TIMER_MIN_S, RelayPowerOn, RelayReports, RelayRest, RelayTimer
@@ -2341,19 +2341,17 @@ def with_need_as_water(circuit: Mapping[str, Any]) -> dict[str, Any]:
 
 
 def excess_first(circuit: Mapping[str, Any]) -> float | None:
-    """W32: the first value of a circuit's excess, K, by its kind (``EXCESS_FIRST_K``); ``None``
-    for one without the field: a kind that has none, a circuit of other automation not said to
-    have a mixer, and any but a mixing valve the plugin runs without water of its own — the
-    excess is added to nothing else."""
+    """W32: the first value of a circuit's excess, K, by its kind and its mixer
+    (``core.mixing.excess_first``); ``None`` for one without the field: a circuit without a
+    mixer, and any but a mixing valve the plugin runs without water of its own — the excess is
+    added to nothing else."""
     kind = _known(CircuitControl, circuit.get("control"))
-    if kind is None or kind not in EXCESS_FIRST_K:
+    if kind is None:
         return None
-    if kind is not CircuitControl.MIXING_VALVE:
-        if water_choice(circuit) not in (WaterChoice.CURVE, WaterChoice.FIXED):
-            return None
-        if kind is CircuitControl.SEPARATE and mixer_answer(circuit) is not True:
-            return None
-    return EXCESS_FIRST_K[kind]
+    own = water_choice(circuit) in (WaterChoice.CURVE, WaterChoice.FIXED)
+    if kind is not CircuitControl.MIXING_VALVE and not own:
+        return None
+    return kind_excess_first(kind, mixer_answer(circuit))
 
 
 def mixer_kind(circuit: Mapping[str, Any]) -> tuple[CircuitControl, bool | None]:
