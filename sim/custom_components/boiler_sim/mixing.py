@@ -1,6 +1,8 @@
 """A heating circuit behind a mixing valve (I28.6): test-only physics, no Home Assistant imports.
 
-Off unless configured (``MixingSetup``); the plant (``plant.Plant``) runs it in its step.
+Off unless configured (``MixingSetup``); the plant (``plant.Plant``) runs it in its step. The
+circuits that have a pump of their own, and one behind a fixed thermostatic valve, are in
+``circuits.py`` and use the same mixing law.
 
 - **The circuit's water** is one mass at its mean temperature ``T_c`` (``water_l`` litres in its
   pipes and manifold). Its rooms' emitters — an underfloor's screed — take their heat from it by
@@ -160,9 +162,17 @@ class MixingCircuit:
         self.drawn_kw = 0.0  # from the boiler's water
         self.taken_kw = 0.0  # by the circuit's emitters
 
+    # It circulates with the boiler's pump (a circuit with a pump of its own: ``circuits.py``).
+    own_pump = False
+
     @property
     def drive(self) -> MixingDrive:
         return self.setup.drive
+
+    @property
+    def share(self) -> float:
+        """The share of the boiler's water the valve lets in, 0–1."""
+        return self.valve.position / 100.0
 
     def regulate(self, dt: float) -> None:
         """Before the plant's step: the controller (drive A) on the mixed water it last saw,

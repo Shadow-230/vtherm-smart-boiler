@@ -2,9 +2,24 @@
 
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass
+from itertools import pairwise
 
 from custom_components.vtherm_smart_boiler.core.installation import EmitterType
+
+# A maker's restart-wait table (W32; test-only): (setpoint °C, wait s) — Vaillant ecoTEC plus VU
+# ..6/6-5, installation guide 0020238195_08, p. 29, factory setting 20 min: the higher the water
+# the boiler works to, the shorter its wait after the burner stopped. Used by no profile by
+# default; a scenario names it through ``BoilerProfile.lockout_table``.
+VAILLANT_LOCKOUT: tuple[tuple[float, float], ...] = (
+    (30.0, 990.0),
+    (40.0, 780.0),
+    (50.0, 570.0),
+    (60.0, 360.0),
+    (70.0, 150.0),
+    (75.0, 60.0),
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -16,6 +31,15 @@ class BoilerProfile:
     restart lockout; 5 K each side, provisional, K4). The pump runs on for ``pump_overrun_s``
     after the heating demand ends (5 min, a common factory value; provisional, K4). Its curve:
     ``setpoint = curve_offset + curve_slope · (20 − outdoor)``, clamped.
+
+    Two options, both off by default (W32, test-only). ``lowest_water``: the boiler's own lowest
+    heating water — the setpoint it works to is never below it, whoever asked (not the highest:
+    ``plant.boiler_setpoint`` is unchanged). ``lockout_table``: (setpoint °C, wait s) points,
+    setpoints rising — the wait after the burner stopped by itself or by a fall of the setpoint,
+    by the setpoint the boiler works to now, linear between the points and flat outside them;
+    empty: ``anti_cycle_s``. After hot water and after the heating demand ended the wait is at
+    most ``anti_cycle_s``. Simplified: the wait is looked up when the burner would start, not
+    when it stopped.
     """
 
     min_power_kw: float
@@ -33,6 +57,33 @@ class BoilerProfile:
     dhw_flow: float = 70.0
     dhw_changeover_s: float = 60.0  # burner off while the diverter valve switches to DHW
     pump_flow_kw_per_k: float = 1.0  # water flow times heat capacity
+    lowest_water: float | None = None
+    lockout_table: tuple[tuple[float, float], ...] = ()
+
+    def __post_init__(self) -> None:
+        if self.lowest_water is not None and not math.isfinite(self.lowest_water):
+            raise ValueError("the boiler's lowest water must be a finite number")
+        previous: float | None = None
+        for setpoint, wait in self.lockout_table:
+            if not (math.isfinite(setpoint) and math.isfinite(wait)):
+                raise ValueError("the lockout table holds a point that is no finite number")
+            if wait < 0.0:
+                raise ValueError("the lockout table holds a negative wait")
+            if previous is not None and setpoint <= previous:
+                raise ValueError("the lockout table's setpoints must be rising")
+            previous = setpoint
+
+    def restart_wait_s(self, setpoint: float) -> float:
+        """The wait before the burner may start again, by the setpoint the boiler works to."""
+        table = self.lockout_table
+        if not table:
+            return self.anti_cycle_s
+        if setpoint <= table[0][0]:
+            return table[0][1]
+        for (low, wait_low), (high, wait_high) in pairwise(table):
+            if setpoint <= high:
+                return wait_low + (wait_high - wait_low) * (setpoint - low) / (high - low)
+        return table[-1][1]
 
 
 # The restart lockout of the relay and boiler scenarios (Z3, rule 8): a common factory setting
