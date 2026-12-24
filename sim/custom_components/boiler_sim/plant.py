@@ -38,6 +38,25 @@ Physics, deliberately simple:
 - Optionally (I28.6) some rooms sit on a circuit behind a mixing valve (``mixing``): their
   emitters take their heat from the circuit's water, which draws its own from the boiler's flow
   through the valve, only while the boiler's pump runs. Without it nothing here changes.
+- Optionally (W32) circuits with water of their own (``circuits``, ``circuits.py``): a circuit fed
+  straight from the boiler by a pump of its own, or one behind a fixed thermostatic valve. Each
+  circulates only while the boiler's pump runs and one of its rooms' valves is open; its draw is
+  load on the boiler's water, at the boiler's flow of the step before, as the mixing circuit's.
+  The burner's output equals the heat the emitters take plus what the boiler's water and the
+  circuits' water store. A room on no circuit takes the boiler's water. Where the circuits
+  together ask more flow than the boiler's pump gives (the sum of share times flow over those that
+  circulate, against ``pump_flow_kw_per_k``), a hydraulic separator is assumed: every running
+  circuit is fed one common supply, the boiler's flow mixed with the circuits' mean return
+  (weighted by share times flow), by what the pump gives over what they ask (``supply``). That
+  keeps the draw within the pump's flow, so the boiler's return stays within the circuits'
+  returns; not exactly at a burner start (the single-mass water model) and with rooms on no
+  circuit, which are left out of the sum — a simplification.
+- Optionally (W32) ``sun`` — heat into single rooms, kW, added to their gains — and, on the
+  boiler (``BoilerProfile``), a lowest heating water (the setpoint it works to is never below
+  it) and a restart wait that falls with the setpoint (``lockout_table``; after hot water, and from
+  the moment the heating demand ends until the burner next stops by itself, it is at most
+  ``anti_cycle_s``). All off by default, and then nothing
+  here changes. Every value is test-only; the wait is looked up when the burner would start.
 
 Used by ``sim.simulator`` for whole scenarios and by the test-only Home Assistant component.
 """
@@ -51,6 +70,7 @@ from enum import StrEnum
 
 from custom_components.vtherm_smart_boiler.core.installation import EmitterType
 
+from .circuits import FixedValveSetup, PumpedCircuit, PumpedSetup, build
 from .mixing import MixingCircuit, MixingSetup
 from .profiles import BoilerProfile, HouseProfile, ZoneProfile
 
@@ -166,6 +186,7 @@ class Plant:
         override_expires_s: float | None = 60.0,
         without_override: WithoutOverride = WithoutOverride.OWN_CURVE,
         mixing: MixingSetup | None = None,
+        circuits: Sequence[PumpedSetup | FixedValveSetup] = (),
     ) -> None:
         self.boiler = boiler
         self.house = house
@@ -201,6 +222,10 @@ class Plant:
         self.burner = False
         self.power = 0.0
         self.last_stop = -math.inf
+        # The burner stopped for want of demand, or for hot water: its restart wait is at most
+        # ``anti_cycle_s`` (``BoilerProfile.lockout_table``).
+        self.stop_capped = False
+        self.sun = [0.0] * len(self.zones)  # kW into each room, added to its gains
         self.had_demand = False
         self.demand_end: float | None = None  # when the heating demand last ended (pump overrun)
         self.dhw_since: float | None = None
@@ -212,6 +237,13 @@ class Plant:
         self.heating_at: float | None = None
         self.heating_holds = False
         self.mixing = None if mixing is None else self._mixing(mixing)
+        self.circuits = self._circuits(circuits)
+        # Every circuit, the mixing one first, and the circuit each room is on (its index there).
+        self._all: tuple[MixingCircuit | PumpedCircuit, ...] = (
+            *(() if self.mixing is None else (self.mixing,)),
+            *self.circuits,
+        )
+        self._owner = {i: n for n, circuit in enumerate(self._all) for i in circuit.indices}
 
     def _mixing(self, setup: MixingSetup) -> MixingCircuit:
         """The circuit behind a mixing valve, its rooms found among the zones."""
@@ -221,6 +253,32 @@ class Plant:
             raise ValueError(f"the mixing circuit names rooms not in the layout: {unknown}")
         indices = tuple(ids.index(zone) for zone in setup.zones)
         return MixingCircuit(setup, indices, setup.water_l * WATER_KWH_PER_L_K)
+
+    def _circuits(
+        self, setups: Sequence[PumpedSetup | FixedValveSetup]
+    ) -> tuple[PumpedCircuit, ...]:
+        """The circuits with water of their own, their rooms found among the zones: a room is on
+        one circuit at most, an ID is used once."""
+        ids = [z.zone_id for z in self.zones]
+        used = set() if self.mixing is None else set(self.mixing.indices)
+        names: set[str] = set() if self.mixing is None else {"mixing"}
+        circuits = []
+        for setup in setups:
+            if setup.circuit_id in names:
+                raise ValueError(f"the circuit ID {setup.circuit_id!r} is used twice")
+            names.add(setup.circuit_id)
+            unknown = [zone for zone in setup.zones if zone not in ids]
+            if unknown:
+                raise ValueError(
+                    f"circuit {setup.circuit_id!r} names rooms not in the layout: {unknown}"
+                )
+            indices = tuple(ids.index(zone) for zone in setup.zones)
+            twice = sorted(ids[i] for i in indices if i in used)
+            if twice:
+                raise ValueError(f"circuit {setup.circuit_id!r}: rooms on two circuits: {twice}")
+            used.update(indices)
+            circuits.append(build(setup, indices, setup.water_l * WATER_KWH_PER_L_K))
+        return tuple(circuits)
 
     # --- the external controller --------------------------------------------------------
 
@@ -319,7 +377,35 @@ class Plant:
             demand = any(o > DEMAND_OPENING for o in opened) and not self.gateway_ch_off
         if self.heating_allowed(t) is False:
             demand = False  # the heating switch off: the boiler's heating disabled
+        if boiler.lowest_water is not None:
+            setpoint = max(setpoint, boiler.lowest_water)  # never below its own lowest water
         return setpoint, demand, active
+
+    def _supply(self, flow: float, runs: Sequence[bool], circuit_taken: Sequence[float]) -> float:
+        """The water the running circuits are fed at: the boiler's ``flow``, or — where they
+        together ask more flow, ``S`` (the sum of share times flow), than the boiler's pump gives,
+        ``k`` — a hydraulic separator's common supply, ``R + (k / S) · (flow − R)``, with ``R``
+        the mean of their returns weighted by share times flow."""
+        k = self.boiler.pump_flow_kw_per_k
+        asked = 0.0
+        weighted = 0.0
+        for n, circuit in enumerate(self._all):
+            if runs[n]:
+                part = circuit.share * circuit.setup.flow_kw_per_k
+                asked += part
+                weighted += part * circuit.return_for(circuit_taken[n])
+        if asked <= k:
+            return flow
+        mean_return = weighted / asked
+        return mean_return + (k / asked) * (flow - mean_return)
+
+    def _restart_wait(self, setpoint: float) -> float:
+        """The wait before the burner may start again: ``anti_cycle_s``, or the boiler's table
+        by the setpoint it works to now — after the demand ended or hot water, at most
+        ``anti_cycle_s``."""
+        boiler = self.boiler
+        wait = boiler.restart_wait_s(setpoint)
+        return min(boiler.anti_cycle_s, wait) if self.stop_capped else wait
 
     def _power_for(self, load: float, setpoint: float) -> float:
         """The power that brings the flow to the setpoint: the flow is ``T_w + P / (2k)``, and
@@ -354,14 +440,16 @@ class Plant:
             self.demand_end = None
         elif self.had_demand:
             self.demand_end = t  # the heating demand ends now: the pump runs on
+            self.stop_capped = True  # the restart wait is at most ``anti_cycle_s`` from now on
         self.had_demand = demand
         overrun = self.demand_end is not None and t - self.demand_end < boiler.pump_overrun_s
         pump = demand or overrun
 
-        mixing = self.mixing
-        if mixing is not None:
-            mixing.regulate(dt)
-        circuit_taken = drawn = 0.0
+        for circuit in self._all:
+            circuit.regulate(dt)
+        runs = [False] * len(self._all)  # which circuits circulate in this step
+        circuit_taken = [0.0] * len(self._all)
+        drawn = [0.0] * len(self._all)
         taken = [0.0] * len(zones)
         ch_power = 0.0
         lockout = False
@@ -378,26 +466,40 @@ class Plant:
             self.burner = False
             self.power = 0.0
             self.last_stop = t
+            self.stop_capped = True
             pump = False  # the circulation goes to the tank
         else:
             self.dhw_since = None
             water = self.water
             if pump:
+                for n, circuit in enumerate(self._all):
+                    # A circuit with a pump of its own circulates only while a valve of its rooms
+                    # is open; the motor-driven one with the boiler's pump.
+                    runs[n] = not circuit.own_pump or any(opened[i] > 0.0 for i in circuit.indices)
                 for i in range(len(zones)):
-                    # A room behind the mixing valve takes its heat from the circuit's water.
-                    source = water if mixing is None or i not in mixing.indices else mixing.water
+                    # A room on a circuit takes its heat from the circuit's water.
+                    owner = self._owner.get(i)
+                    if owner is None:
+                        source = water
+                    elif runs[owner]:
+                        source = self._all[owner].water
+                    else:
+                        continue
                     excess = max(0.0, source - self.room[i])
                     factor = (excess / self.ref_excess[i]) ** self.references[i].exponent
                     taken[i] = opened[i] * self.outputs[i] * factor
-            if mixing is None:
-                load = sum(taken)
-            else:
-                # The boiler's water gives the straight rooms theirs and the mixing circuit what
-                # it draws through the valve, at the boiler's flow of the step before.
-                circuit_taken = sum(taken[i] for i in mixing.indices)
-                if pump:
-                    drawn = mixing.drawn(water + self.power / (2 * k), circuit_taken)
-                load = sum(taken) - circuit_taken + drawn
+            load = sum(taken)
+            if self._all:
+                # The boiler's water gives the straight rooms theirs and each circuit what it
+                # draws through its valve, at the boiler's flow of the step before (the common
+                # supply where the circuits together ask more than the pump gives).
+                for n, circuit in enumerate(self._all):
+                    circuit_taken[n] = sum(taken[i] for i in circuit.indices)
+                supply = self._supply(water + self.power / (2 * k), runs, circuit_taken)
+                for n, circuit in enumerate(self._all):
+                    if runs[n]:
+                        drawn[n] = circuit.drawn(supply, circuit_taken[n])
+                    load = load - circuit_taken[n] + drawn[n]
             if self.burner:
                 power = self._power_for(load, setpoint)
                 too_hot = (
@@ -407,8 +509,9 @@ class Plant:
                 if not demand or self.fault or too_hot:
                     self.burner = False
                     self.last_stop = t
+                    self.stop_capped = not demand
             elif demand and not self.fault and water < setpoint - boiler.hysteresis_on_k:
-                if t - self.last_stop >= boiler.anti_cycle_s:
+                if t - self.last_stop >= self._restart_wait(setpoint):
                     self.burner = True
                 else:
                     lockout = True
@@ -421,8 +524,10 @@ class Plant:
             span = boiler.max_power_kw - boiler.min_power_kw
             modulation = (power - boiler.min_power_kw) / span * 100.0 if self.burner else 0.0
             ch_power = power
-        if mixing is not None:
-            mixing.advance(dt, flow if pump else None, circuit_taken, drawn)
+        # The returns are those of the circuits as they stand before any is advanced.
+        supply = self._supply(flow, runs, circuit_taken) if self._all else flow
+        for n, circuit in enumerate(self._all):
+            circuit.advance(dt, supply if runs[n] else None, circuit_taken[n], drawn[n])
 
         given = [0.0] * len(zones)
         for i, z in enumerate(zones):
@@ -432,7 +537,7 @@ class Plant:
             loss = house.loss_kw_per_k * z.share * (self.room[i] - outdoor)
             if self.window_open[i]:
                 loss *= WINDOW_LOSS_FACTOR
-            gains = house.gains_kw * z.share
+            gains = house.gains_kw * z.share + self.sun[i]
             self.room[i] += (given[i] + gains - loss) * dt_h / self.capacities[i]
 
         return PlantOutput(
