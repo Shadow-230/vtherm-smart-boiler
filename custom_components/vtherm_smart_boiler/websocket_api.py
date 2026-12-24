@@ -81,6 +81,7 @@ from .core.hot_water import (
 from .core.installation import Circuit, CircuitControl, DhwType, Installation
 from .core.journal import JOURNAL_DAYS, JOURNAL_MAX, Observed, entry_to_stored
 from .core.metrics import condensing_return_for
+from .core.mixing import excess_of
 from .core.parameters import ParameterKey
 from .core.signal_check import FAULT_SIGNALS, SignalStatus
 from .core.signals import Signal
@@ -161,7 +162,8 @@ def _not_running(connection: ActiveConnection, msg: dict[str, Any]) -> None:
 def mixing_view(circuit: Circuit, installation: Installation) -> dict[str, Any]:
     """I28.5: what the page draws of a circuit behind a mixing valve the plugin runs — its target
     (fixed or a curve), the fixed water, the curve's slope and shift as control uses them (its
-    rooms' default where none is stored, a shift of 0), and its drive; ``None`` for every other
+    rooms' default where none is stored, a shift of 0), its drive and its excess in force (W32, a
+    difference in K); ``None`` for every other
     circuit."""
     if circuit.control is not CircuitControl.MIXING_VALVE:
         return dict.fromkeys(MIXING_VIEW_KEYS)
@@ -175,6 +177,7 @@ def mixing_view(circuit: Circuit, installation: Installation) -> dict[str, Any]:
         ),
         "mixing_shift": 0.0 if circuit.mixing_shift is None else circuit.mixing_shift,
         "mixing_drive": None if circuit.mixing_drive is None else circuit.mixing_drive.value,
+        "water_excess": excess_of(circuit),
     }
 
 
@@ -228,6 +231,7 @@ MIXING_VIEW_KEYS = (
     "mixing_slope",
     "mixing_shift",
     "mixing_drive",
+    "water_excess",
 )
 
 

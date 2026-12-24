@@ -21,7 +21,10 @@ change always hands back (S-11), so the next step latches and steps aside. A han
 on as it is — the guards never hold it back, and it names no target to leave out: the control
 unit makes the whole safe hand-back, over the other controller's value too (the user's answer
 H). The guards keep their memory across it (P-06): a hand-back inside a session resets only
-what was sent.
+what was sent. A probe of the setpoint (Q2 of W32) is written like any setpoint, as
+``WriteKind.PROBE``: ``GuardState.written`` stays the request, the one value to store as the last
+command, and ``GuardState.probe_held``, read before the step that hands back, is the probe's value
+its release must leave too.
 
 On the relay path (class 3, X8) there is no setpoint and no heating switch: the loop plans no
 guard write and hands heating on/off to the relay rule (``core.relay``), whose lost commands count
@@ -48,6 +51,7 @@ from .controller import (
 )
 from .guards import (
     NO_CONTEXT,
+    ChangeClass,
     GuardConfig,
     GuardContext,
     GuardEvent,
@@ -232,6 +236,21 @@ def _gridded(
     return grid.put(value, None, high)
 
 
+def _for_probe(
+    context: GuardContext, asked: bool, config: LoopConfig, caps: Collection[float]
+) -> GuardContext:
+    """What the probe goes by (Q2 of W32). Heating as this step commands it: called off, the
+    probe ends in the same step, also where "off" is a setpoint. The highest water as the caller
+    knows it — not known: no probe — and never above what the loop itself would write."""
+    highest = context.highest
+    if highest is not None:
+        control = config.control
+        known = (control.circuit_max, *caps)
+        circuit_max = min((v for v in known if v is not None), default=None)
+        highest = min(highest, write_bounds(control.limits, circuit_max, control.boiler_max)[1])
+    return replace(context, heating=asked and context.heating is not False, highest=highest)
+
+
 # F14 (J4 of 2026-10-14): the water held at a bound — the lowest or highest water temperature, a
 # circuit's maximum or need, the boiler's maximum — is written exactly once the ramp has reached
 # it; elsewhere the read-back's tolerance stays a deadband on the curve's small changes.
@@ -348,6 +367,8 @@ def loop_step(
         desired = _gridded(desired, grid, config, False, caps)
     if not off and at_bound(decision, config.control.correction_max_k):
         setpoint_context = replace(setpoint_context, exact=True)  # F14: met exactly
+    if config.setpoint_guard.probe:
+        setpoint_context = _for_probe(setpoint_context, command.ch_enable, config, caps)
     planned = plan_write(
         state.setpoint, desired, confirmed_setpoint, now, config.setpoint_guard, setpoint_context
     )
@@ -376,9 +397,10 @@ def loop_step(
         )
 
     heating = heat.action
-    recovered = planned.action is not None and planned.action.kind in (
-        WriteKind.REWRITE,
-        WriteKind.RESEND,
+    recovered = planned.action is not None and (
+        planned.action.kind in (WriteKind.REWRITE, WriteKind.RESEND)
+        # R6.4 of W32: a 0 not judged yet, answered with a new value.
+        or (planned.judged is ChangeClass.ZERO and planned.action.kind is WriteKind.CHANGE)
     )
     if (
         config.ch_writes

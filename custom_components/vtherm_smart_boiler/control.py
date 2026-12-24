@@ -333,7 +333,12 @@ from .core.signal_check import (
 )
 from .core.signals import Signal
 from .core.water_source import WaterSource
-from .core.zone_watch import in_recognition, no_zone_issue_due, vt_unknown_issue_due
+from .core.zone_watch import (
+    in_recognition,
+    no_zone_issue_due,
+    silent_rooms,
+    vt_unknown_issue_due,
+)
 from .mixing_drive import VALVE_NOT_CLOSING, MixingDrives, drive_services
 from .transport.entities import (
     read_bounds,
@@ -436,7 +441,7 @@ STOPPED_HEATING_S = 60.0
 # of the part-1 check); the store is written again every ``STORE_RETRY_S`` meanwhile, never
 # more often. A hand-back is never held back by it (provisional, K4).
 STORE_NOT_SAVED = "control_state_not_saved"
-# I28: a mixed circuit's highest water plus the mixing margin above the cap of the boiler's water.
+# I28: a mixed circuit's highest water plus its excess above the cap of the boiler's water.
 MIXING_MARGIN_ISSUE = "mixing_margin_short"
 # W41: a mixed circuit's controller whose lowest temperature is above the circuit's maximum: it
 # cannot be told to close its valve. One warning per circuit, once the range has been so for
@@ -3035,6 +3040,7 @@ class ControlUnit:
         self._follow_curve_too_low(out.decision)
         unknown = self._unknown_zones(now, zones)
         self._follow_no_zone_known(now, out.decision)
+        self._coordinator.report_silent_rooms(silent_rooms(session.loop.control.zones, now))
         self._follow_read_back_wait(now, out.decision.reasons)
         self._follow_outdoor_lost(now)
         self._follow_decision_alarms(now, out, monitor_failed)
@@ -4013,7 +4019,7 @@ class ControlUnit:
         return False
 
     def _show_mixing_margin(self, *, start: bool) -> None:
-        """I28: a warning issue per mixed circuit whose highest water plus the mixing margin is
+        """I28: a warning issue per mixed circuit whose highest water plus its excess is
         above the cap of the boiler's water (``mixing_margin_short``) — raised at the start,
         gone at the stop; a settings save reloads, and the next start checks again."""
         names = self._coordinator.config.circuit_names
