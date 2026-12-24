@@ -917,6 +917,18 @@ def _flow_fields() -> tuple[dict[str, set[str]], dict[str, set[str]]]:
             config = getattr(validator, "config", {})
             if config.get("translation_key"):
                 selectors.setdefault(config["translation_key"], set()).update(config["options"])
+    # Step 10: a circuit the boiler mixes itself, by what sets it — on EMS-ESP once the user says
+    # that no control unit of the boiler runs it.
+    through = {"control": "through_boiler", "boiler_controls_circuit": "no"}
+    for connection in ("esphome", "ems_esp"):
+        boiler = {"connection": connection, "control_mode": "full", "class": "flow_setpoint"}
+        by = advanced | {"boiler": boiler, "control": {"write_path": "entity"}}
+        schema = flow.circuit_schema(by, {}, through)
+        fields["circuit"] |= {str(m) for m in schema.schema}
+        for validator in schema.schema.values():
+            config = getattr(validator, "config", {})
+            if config.get("translation_key"):
+                selectors.setdefault(config["translation_key"], set()).update(config["options"])
     # I8.8c: the zones' own devices, where VT's lists offer any.
     offered = flow.circuit_schema(advanced, {}, other, devices={"switch.x": "climate.a"})
     fields["circuit"] |= {str(m) for m in offered.schema}
@@ -1206,12 +1218,21 @@ BLOCKED_NAMING_CIRCUITS = {
     "blocked_circuit_water_incomplete",
     "blocked_underfloor_without_max_flow",
     "blocked_underfloor_not_answered",
+    # Step 10: a circuit the boiler mixes itself.
+    "blocked_second_circuit_gateway_faulty",
+    "blocked_second_circuit_not_settable",
+    "blocked_second_circuit_control_unit_not_answered",
+    "blocked_second_circuit_control_unit",
+    "blocked_second_circuit_two",
+    "blocked_second_circuit_entities",
+    "blocked_second_circuit_without_max_flow",
+    "blocked_second_circuit_not_present",
 }
 
 
 def test_blocked_switch_messages_count_the_others() -> None:
     """P-74: no raw code in a message — the switch's refusal counts the other blockers, and
-    the options' error gives its reason in words. W32 (steps 7 to 9): the four reasons that
+    the options' error gives its reason in words. W32 (steps 7 to 10): the reasons that
     concern circuits name them (``circuits``, ``EntryConfig.blocker_circuits``) beside the count;
     every other one still has the count alone."""
     for language in ALL_LANGUAGES:
@@ -1220,7 +1241,7 @@ def test_blocked_switch_messages_count_the_others() -> None:
             if key.startswith("blocked_"):
                 # I14.13: a degree it names is a placeholder in Home Assistant's unit.
                 found = set(PLACEHOLDER.findall(text["message"])) - set(TEXT_VALUES)
-                # W32: the four that name the circuits they concern say them besides the count of
+                # W32: those that name the circuits they concern say them besides the count of
                 # the others; every other message says the count alone.
                 names = {"count", "circuits"} if key in BLOCKED_NAMING_CIRCUITS else {"count"}
                 assert found == names, (language, key)

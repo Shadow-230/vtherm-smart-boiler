@@ -7,10 +7,14 @@ circuit's setpoint and enable, on EMS-ESP the mixing module's set flow temperatu
 the recognition period only what was held is repeated; a step without a decision writes nothing;
 giving the circuit back waits for neither. Control no longer holding the boiler — switched off,
 blocked, stopped, reloaded, failed — hands the circuit back once: a write that fails is tried again
-at the next step. A hold is stored with the control state, with the entities it went through and
-what it is handed back with: a run that finds one its own settings no longer name hands it back
-through those. Nothing here stops the first circuit: a write that fails is told and made again, a
-fault gives this circuit back alone, and the first circuit's control goes on.
+at the next step, and a module whose pump cannot go on yet is owed (``owes``) and followed until it
+can, or until its lowest water was written as often as allowed (``core.second_circuit``): it is
+then the user's to set, and told until that is seen or confirmed (``gave_up``, ``settle``). A hold
+is stored with the control state, with the entities it went through and what it is handed back
+with: a run that finds one its own settings no longer name hands it back through those, and drops
+one whose entities Home Assistant no longer has. Nothing here stops the first circuit: a write
+that fails is told and made again, a fault gives this circuit back alone, and the first circuit's
+control goes on.
 """
 
 from __future__ import annotations
@@ -20,27 +24,35 @@ import hashlib
 import json
 import logging
 from collections.abc import Mapping
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from typing import TYPE_CHECKING, Any
 
-from homeassistant.core import Context, HomeAssistant, State
+from homeassistant.core import Context, CoreState, HomeAssistant, State
+from homeassistant.helpers import entity_registry as er
+from homeassistant.util import dt as dt_util
 
 from .control_config import ControlOptions, HandBack, SecondOptions
-from .core.guards import HELD_REFRESH_S, GuardConfig, WriteType
+from .core.guards import CONFIRM_TIMEOUT_S, HELD_REFRESH_S, GuardConfig, WriteType
 from .core.installation import SecondDevice
 from .core.limits import Grid
 from .core.second_circuit import (
+    GIVE_BACK_WRITES,
+    BackOutcome,
     SecondConfig,
     SecondFault,
     SecondInputs,
     SecondPhase,
     SecondState,
     SecondStep,
+    back_write_failed,
     follow_second,
+    hand_back_module,
     hand_back_writes,
+    module_set,
     released_second,
     restored_second,
     second_write_failed,
+    unfinished,
 )
 from .transport.entities import read_grid, read_on_off, read_temperature, unitless
 from .transport.writers import WRITE_TIMEOUT_S
@@ -112,13 +124,19 @@ def _domain(entity_id: str) -> str:
     return entity_id.split(".", 1)[0]
 
 
-@dataclass(frozen=True, slots=True)
+@dataclass(slots=True)
 class _Left:
-    """A hold of the last run through entities this run's settings no longer name: handed back
-    through them."""
+    """A hold through entities of its own, handed back through them: the last run's, where this
+    run's settings no longer name them; or one whose hand-back ended without its module taking
+    the lowest water (``gave_up``) — nothing is written for it any more, and it stays to be told
+    until the module is seen set, or the user says so. ``state``: how far its hand-back is;
+    ``tried_at``: when a write of it last failed."""
 
     options: SecondOptions
     config: SecondConfig
+    state: SecondState = field(default_factory=SecondState)
+    gave_up: bool = False
+    tried_at: float | None = None
 
 
 class SecondDrive:
@@ -139,7 +157,7 @@ class SecondDrive:
         self._settings = settings
         self._state = SecondState()
         self._phase = SecondPhase.NOT_HELD
-        self._left: _Left | None = None
+        self._left: list[_Left] = []
         self.holding = False  # its entities may hold a value of the plugin's
         self.took = False  # they were taken at this step: the store saves at once
         self.write_failed = False  # the last write failed: made again at the next step
@@ -162,11 +180,35 @@ class SecondDrive:
     @property
     def owes(self) -> bool:
         """Something of the plugin's is still to be handed back, its settings gone or not."""
-        return self.holding or self._left is not None
+        return self.holding or any(not left.gave_up for left in self._left)
+
+    @property
+    def gave_up(self) -> bool:
+        """A module never took the lowest water, or its pump could not be left on: nothing is
+        written for it any more, and the user has to set it (``settle``)."""
+        return any(left.gave_up for left in self._left)
+
+    @property
+    def unsettled(self) -> bool:
+        """A device may not be as a hand-back leaves it: still owed, or given up."""
+        return self.holding or bool(self._left)
+
+    @property
+    def unsettled_circuit(self) -> str | None:
+        """The circuit ``unsettled`` speaks of: one given up first."""
+        for left in sorted(self._left, key=lambda left: not left.gave_up):
+            return left.options.circuit_id
+        return self.circuit_id if self.holding else None
 
     @property
     def fault(self) -> SecondFault | None:
         return self._state.fault
+
+    @property
+    def fault_at_zero(self) -> bool:
+        """Its water was never shown while the module reported 0, its pump command said, or not
+        known, to carry the water: the other answer may be the right one."""
+        return self._state.fault is SecondFault.NOT_SHOWN and self._state.fault_at_zero
 
     @property
     def heating(self) -> float | None:
@@ -209,10 +251,20 @@ class SecondDrive:
         }
 
     def new_session(self) -> None:
-        """Control switched off: a fault goes, and the next session tries the circuit again."""
-        self._state = SecondState()
+        """Control switched off: a fault goes, and the next session tries the circuit again. A
+        hand-back not done yet goes on from where it is."""
+        self._state = unfinished(self._state) if self.holding else SecondState()
         if not self.holding:
             self._phase = SecondPhase.NOT_HELD
+
+    def settle(self, *, controlling: bool) -> None:
+        """The user set the circuit's device by hand: nothing is owed any more, nor told. What
+        control holds now (``controlling``) it goes on holding."""
+        self._left = []
+        if not controlling:
+            self.holding = False
+            self._state = released_second(self._state)
+        self.write_failed = self.write_failed and self.holding
 
     # --- one step ------------------------------------------------------------------------
 
@@ -224,15 +276,23 @@ class SecondDrive:
         controlling: bool,
         recognition: bool,
         dhw: bool | None,
+        boiler_fault: bool = False,
     ) -> None:
         """One step. ``need``: what the controller decided for the circuit, ``None`` where it
         decided nothing new. ``controlling``: control holds the boiler and may write — else the
-        circuit is handed back; ``recognition``: only what was held is repeated. An error here is
-        this circuit's own: logged, the circuit given back, the boiler's control going on."""
+        circuit is handed back; ``recognition``: only what was held is repeated — as "off" while
+        the boiler reports a fault that stops it (``boiler_fault``), as the first circuit's
+        command. An error here is this circuit's own: logged, the circuit given back, the
+        boiler's control going on."""
         self.took = False
         try:
             await self._async_follow(
-                now, need, controlling=controlling, recognition=recognition, dhw=dhw
+                now,
+                need,
+                controlling=controlling,
+                recognition=recognition,
+                dhw=dhw,
+                boiler_fault=boiler_fault,
             )
         except Exception:
             if self.fault is SecondFault.INTERNAL_ERROR:
@@ -244,8 +304,9 @@ class SecondDrive:
                     "The step of the circuit the boiler mixes failed: that circuit alone is given "
                     "back"
                 )
-            self._state = SecondState(fault=SecondFault.INTERNAL_ERROR)
-            await self.async_hand_back()
+            # How far its hand-back is stays: an error at every step is no new count of its writes.
+            self._state = replace(unfinished(self._state), fault=SecondFault.INTERNAL_ERROR)
+            await self.async_hand_back(now=now)
 
     async def _async_follow(
         self,
@@ -255,20 +316,21 @@ class SecondDrive:
         controlling: bool,
         recognition: bool,
         dhw: bool | None,
+        boiler_fault: bool,
     ) -> None:
-        await self._async_hand_back_left()
+        await self._async_hand_back_left(now)
         if self._options is None or self._config is None:
             return
         inputs = self._read(self._options, self._config, now)
         self._read_back = inputs.read_back
         if not controlling:
-            await self._async_hand_back()
+            await self._async_hand_back(now)
             return
         if recognition or self._state.fault is not None:
             if not self.holding and self._state.fault is None:
                 return  # nothing new in the recognition period
             # What was held goes on; giving back waits for no decision.
-            inputs = replace(inputs, boiler_wanted=self._state.heats)
+            inputs = replace(inputs, boiler_wanted=self._state.heats and not boiler_fault)
         elif need is None:
             return
         else:
@@ -279,17 +341,25 @@ class SecondDrive:
                 target=need.water,
                 boiler_max=need.boiler_max,
             )
+        self._take_up_given_up(self._options)
         self._state, step = follow_second(self._state, replace(inputs, dhw=dhw), self._config)
-        await self._async_write_step(self._options, step)
+        went = await self._async_write_step(self._options, step)
         self._phase = step.phase
-        if step.phase is SecondPhase.GIVEN_BACK:
+        if step.phase is SecondPhase.GIVEN_BACK and went:
             self.holding = False
 
-    async def _async_write_step(self, options: SecondOptions, step: SecondStep) -> None:
+    def _take_up_given_up(self, options: SecondOptions) -> None:
+        """Control sets the circuit again whose hand-back was given up: it holds it from now on."""
+        ours = [left for left in self._left if left.gave_up and _same_way(left.options, options)]
+        if ours:
+            self._left = [left for left in self._left if left not in ours]
+            self.holding = True
+
+    async def _async_write_step(self, options: SecondOptions, step: SecondStep) -> bool:
         """The step's writes: the water, then the switch — never switched on where the water did
-        not go out, as the circuit would run with the one from before."""
+        not go out, as the circuit would run with the one from before. Whether all went out."""
         if step.setpoint is None and step.switch is None:
-            return
+            return True
         # Held before the attempt: a write reported as failed may still reach the device.
         self.took = self.took or not self.holding
         self.holding = True
@@ -300,6 +370,7 @@ class SecondDrive:
         if unsent or unswitched:
             self.write_failed = True
             self._state = second_write_failed(self._state, setpoint=unsent, switch=unswitched)
+        return not (unsent or unswitched)
 
     def _read(self, options: SecondOptions, config: SecondConfig, now: float) -> SecondInputs:
         """What the circuit's entities show now."""
@@ -317,6 +388,7 @@ class SecondDrive:
             present=present,
             active=None if options.active is None else read_on_off(self._hass, options.active),
             available=_reachable(state),
+            switch_available=_reachable(self._entity(options.switch)),
             grid=self._grid(options.setpoint, state),
             reported_at=None if shown is None else shown.last_changed.timestamp(),
         )
@@ -335,44 +407,136 @@ class SecondDrive:
 
     # --- handed back ---------------------------------------------------------------------
 
-    async def async_hand_back(self, timeout_s: float = WRITE_TIMEOUT_S) -> None:
+    async def async_hand_back(
+        self,
+        timeout_s: float = WRITE_TIMEOUT_S,
+        *,
+        now: float | None = None,
+        last: bool = False,
+    ) -> None:
         """The circuit handed back (control stopping, or an error), each write within
         ``timeout_s``; never raises. The first one that fails ends the attempt: it stays held, and
-        the next step, or the next start, tries again."""
+        the next step, or the next start, tries again. ``last``: this run makes no later one."""
+        now = dt_util.utcnow().timestamp() if now is None else now
         try:
-            await self._async_hand_back_left(timeout_s)
-            await self._async_hand_back(timeout_s)
+            await self._async_hand_back_left(now, timeout_s, last=last)
+            await self._async_hand_back(now, timeout_s)
         except Exception:  # whatever follows — the unload, the boiler's own checks — goes on
             _LOGGER.exception("Handing the circuit the boiler mixes back failed")
 
-    async def _async_hand_back(self, timeout_s: float = WRITE_TIMEOUT_S) -> None:
+    async def _async_hand_back(self, now: float, timeout_s: float = WRITE_TIMEOUT_S) -> None:
         self._phase = SecondPhase.NOT_HELD
         if not self.holding or self._options is None or self._config is None:
             return
-        if await self._async_give_back(self._options, self._config, timeout_s):
-            self.holding = False
-            self._state = released_second(self._state)
+        for _pass in range(GIVE_BACK_WRITES + 1):  # each writes, or ends the attempt
+            self._state, outcome, went = await self._async_back_pass(
+                self._options, self._config, self._state, now, timeout_s
+            )
+            if outcome is not BackOutcome.OWED or not went:
+                break
+        if outcome is BackOutcome.OWED:
+            return
+        if outcome is BackOutcome.FAILED:
+            state = unfinished(self._state)
+            self._left.append(_Left(self._options, self._config, state, gave_up=True))
+            _tell_given_up(self._options)
+        self.holding = False
+        self._state = released_second(self._state)
 
-    async def _async_hand_back_left(self, timeout_s: float = WRITE_TIMEOUT_S) -> None:
-        """What the last run held through entities the settings no longer name."""
-        left = self._left
-        if left is not None and await self._async_give_back(left.options, left.config, timeout_s):
-            _LOGGER.info("The circuit held through its earlier entities is handed back")
-            self._left = None
+    async def _async_hand_back_left(
+        self, now: float, timeout_s: float = WRITE_TIMEOUT_S, *, last: bool = False
+    ) -> None:
+        """What is held through entities of its own (``_Left``), each until it is done."""
+        for left in tuple(self._left):
+            if await self._async_left_done(left, now, timeout_s, last=last):
+                self._left.remove(left)
+                if not self.unsettled:
+                    self.write_failed = False
 
-    async def _async_give_back(
-        self, options: SecondOptions, config: SecondConfig, timeout_s: float
+    async def _async_left_done(
+        self, left: _Left, now: float, timeout_s: float, *, last: bool
     ) -> bool:
-        for step in hand_back_writes(config, self._read(options, config, 0.0)):
-            if step.setpoint is not None and not await self._async_set(
-                options, step.setpoint, timeout_s
-            ):
+        """One hold's hand-back through its own entities; whether nothing of it is left to follow.
+        One Home Assistant no longer has cannot be written any more: told once, and dropped. After
+        a write that failed the next attempt waits ``CONFIRM_TIMEOUT_S``."""
+        options, config = left.options, left.config
+        if self._gone(options.setpoint):
+            _LOGGER.warning(
+                "The circuit the boiler mixes was held through %s, which Home Assistant no longer "
+                "has: it cannot be handed back any more. Check that circuit's water and its pump "
+                "on the device",
+                options.setpoint,
+            )
+            return True
+        if left.gave_up:
+            if not module_set(self._read(options, config, now), config):
                 return False
-            if step.switch is not None and not await self._async_switch(
-                options, step.switch, timeout_s
-            ):
-                return False
-        return True
+            _LOGGER.info("The module of the circuit the boiler mixes is set again")
+            return True
+        if not last and left.tried_at is not None and 0 <= now - left.tried_at < CONFIRM_TIMEOUT_S:
+            return False
+        for _pass in range(GIVE_BACK_WRITES + 1):
+            left.state, outcome, went = await self._async_back_pass(
+                options, config, left.state, now, timeout_s, switch_gone=self._gone(options.switch)
+            )
+            if outcome is not BackOutcome.OWED or not went:
+                break
+        left.tried_at = now if went is False else None
+        if outcome is BackOutcome.DONE:
+            _LOGGER.info("The circuit held through its earlier entities is handed back")
+            return True
+        if outcome is BackOutcome.FAILED:
+            left.gave_up = True
+            _tell_given_up(options)
+        return False
+
+    async def _async_back_pass(
+        self,
+        options: SecondOptions,
+        config: SecondConfig,
+        state: SecondState,
+        now: float,
+        timeout_s: float,
+        *,
+        switch_gone: bool = False,
+    ) -> tuple[SecondState, BackOutcome, bool | None]:
+        """What a hand-back writes now, read afresh: the state after it, how it stands, and
+        whether its writes went out — ``None`` where there was none, so nothing more follows now.
+        ``switch_gone``: there is no switch any more, so nothing waits for it."""
+        inputs = self._read(options, config, now)
+        if config.device is not SecondDevice.EMS_ESP:
+            for step in hand_back_writes(config, inputs):
+                if any(await self._async_back_writes(options, step, timeout_s, switch_gone)):
+                    return state, BackOutcome.OWED, False
+            return state, BackOutcome.DONE, True
+        state, step, outcome = hand_back_module(state, inputs, config)
+        unsent, unswitched = await self._async_back_writes(options, step, timeout_s, switch_gone)
+        if unsent or unswitched:
+            state = back_write_failed(state, setpoint=unsent, switch=unswitched)
+            return state, BackOutcome.OWED, False
+        return state, outcome, None if step.setpoint is None and step.switch is None else True
+
+    async def _async_back_writes(
+        self, options: SecondOptions, step: SecondStep, timeout_s: float, switch_gone: bool
+    ) -> tuple[bool, bool]:
+        """A hand-back step's writes, the water then the switch, the first that fails ending them:
+        whether the water, and whether the switch, did not go out."""
+        if step.setpoint is not None and not await self._async_set(
+            options, step.setpoint, timeout_s
+        ):
+            return True, step.switch is not None
+        if step.switch is None or switch_gone:
+            return False, False
+        return False, not await self._async_switch(options, step.switch, timeout_s)
+
+    def _gone(self, entity: str) -> bool:
+        """Home Assistant runs, and has neither a state nor a registry entry of ``entity``: it was
+        deleted. One only unavailable, disabled or not set up yet still has one of them."""
+        return (
+            self._hass.state is CoreState.running
+            and self._entity(entity) is None
+            and er.async_get(self._hass).async_get(entity) is None
+        )
 
     # --- the writes ----------------------------------------------------------------------
 
@@ -431,28 +595,35 @@ class SecondDrive:
         if self._options is not None and old in self._options.entities:
             self._options = _renamed(self._options, old, new)
             changed = True
-        if self._left is not None and old in self._left.options.entities:
-            self._left = replace(self._left, options=_renamed(self._left.options, old, new))
-            changed = True
+        for left in self._left:
+            if old in left.options.entities:
+                left.options = _renamed(left.options, old, new)
+                changed = True
         return changed
 
     def stored(self) -> dict[str, Any]:
         """What a restart must know: a hold with its entities, its water, and what it is handed
-        back with; a fault with the settings it was found with; and a hold of an earlier run not
-        handed back yet. Empty without any."""
+        back with; a fault with the settings it was found with; and the holds of an earlier run not
+        handed back yet, or given up — each with how far a module's hand-back is. Empty without
+        any."""
         found: dict[str, Any] = {}
         if self.holding and self._options is not None and self._config is not None:
-            found["held"] = _record(self._options, self._config) | {
+            found["held"] = _record(self._options, self._config, self._state) | {
                 "target": self._state.target,
                 "heats": self._state.heats,
             }
-        if self._left is not None:
-            found["left"] = _record(self._left.options, self._left.config)
+        if self._left:
+            found["left"] = [
+                _record(left.options, left.config, left.state) | {"gave_up": left.gave_up}
+                for left in self._left
+            ]
         if self._state.fault is not None and self._options is not None:
             found["fault"] = {
                 "reason": self._state.fault.value,
                 "circuit": self._options.circuit_id,
                 "settings": self._settings,
+                "at_zero": self._state.fault_at_zero,
+                **_progress(self._options, self._state),
             }
         return found
 
@@ -466,9 +637,16 @@ class SecondDrive:
         if not isinstance(raw, Mapping):
             _LOGGER.warning("Ignoring a stored circuit of the boiler's that is not a mapping")
             return
-        fault = self._stored_fault(raw.get("fault"))
-        self._state = replace(self._state, fault=fault)
-        self._left = _left_from(raw.get("left"))
+        stored_fault, stored_left = raw.get("fault"), raw.get("left")
+        fault = self._stored_fault(stored_fault)
+        at_zero = isinstance(stored_fault, Mapping) and stored_fault.get("at_zero") is True
+        self._state = replace(
+            _progress_from(None if fault is None else stored_fault),
+            fault=fault,
+            fault_at_zero=fault is not None and at_zero,
+        )
+        listed = stored_left if isinstance(stored_left, list) else [stored_left]
+        self._left = [left for one in listed if (left := _left_from(one)) is not None]
         held = raw.get("held")
         if held is None:
             return
@@ -477,11 +655,17 @@ class SecondDrive:
             return
         ours = self._options
         if ours is None or not _same_way(earlier.options, ours):
-            self._left = earlier
+            self._left.append(earlier)
             return
         self.holding = True
-        self._state = restored_second(
-            target=parse_number(held.get("target")), heats=held.get("heats") is True, fault=fault
+        self._state = replace(
+            restored_second(
+                target=parse_number(held.get("target")),
+                heats=held.get("heats") is True,
+                fault=fault,
+                back=earlier.state,
+            ),
+            fault_at_zero=self._state.fault_at_zero,
         )
 
     def _stored_fault(self, raw: object) -> SecondFault | None:
@@ -526,8 +710,49 @@ def _same_way(one: SecondOptions, other: SecondOptions) -> bool:
     )
 
 
-def _record(options: SecondOptions, config: SecondConfig) -> dict[str, Any]:
+def _tell_given_up(options: SecondOptions) -> None:
+    _LOGGER.error(
+        "The mixing module set through %s did not take the lowest water temperature after %d "
+        "writes, or its pump could not be left on: nothing more is written to it; set it by hand",
+        options.setpoint,
+        GIVE_BACK_WRITES,
+    )
+
+
+def _progress(options: SecondOptions, state: SecondState) -> dict[str, Any]:
+    """How far a module's give-back or hand-back is, as a restart must know it; over ESPHome one
+    begins afresh."""
+    if options.device is not SecondDevice.EMS_ESP:
+        return {}
+    back = unfinished(state)
     return {
+        "given": back.given,
+        "given_at": back.given_at,
+        "pump_on": back.pump_left_on,
+        "pump_off": back.pump_off,
+        "again": back.lowest_again,
+    }
+
+
+def _progress_from(raw: object) -> SecondState:
+    """``_progress`` as stored; what is missing or cannot be read counts as not done yet."""
+    if not isinstance(raw, Mapping):
+        return SecondState()
+    given = parse_number(raw.get("given"))
+    given = 0.0 if given is None else min(max(given, 0.0), GIVE_BACK_WRITES)
+    told = raw.get("pump_off")
+    return SecondState(
+        given=int(given),
+        given_at=parse_number(raw.get("given_at")) if given >= 1 else None,
+        pump_left_on=raw.get("pump_on") is True,
+        # Not stored: a circuit that was not to heat had its pump off.
+        pump_off=told if isinstance(told, bool) else raw.get("heats") is False,
+        lowest_again=raw.get("again") is True,
+    )
+
+
+def _record(options: SecondOptions, config: SecondConfig, state: SecondState) -> dict[str, Any]:
+    return _progress(options, state) | {
         "circuit": options.circuit_id,
         "device": options.device.value,
         "setpoint": options.setpoint,
@@ -536,6 +761,7 @@ def _record(options: SecondOptions, config: SecondConfig) -> dict[str, Any]:
         "lowest": config.lowest,
         "maximum": config.maximum,
         "release": config.release,
+        "pump_with_setpoint": config.pump_with_setpoint,
     }
 
 
@@ -566,6 +792,7 @@ def _left_from(raw: object) -> _Left | None:
                 switch,
                 read_back=read_back if isinstance(read_back, str) and read_back else None,
                 maximum=maximum,
+                pump_with_setpoint=raw.get("pump_with_setpoint") is not False,
             )
             held = GuardConfig(write_type=WriteType.HELD)
             return _Left(
@@ -576,8 +803,11 @@ def _left_from(raw: object) -> _Left | None:
                     held,
                     replace(held, two_valued=True),
                     maximum=maximum,
+                    pump_with_setpoint=options.pump_with_setpoint,
                     release=parse_number(raw.get("release")),
                 ),
+                _progress_from(raw),
+                gave_up=raw.get("gave_up") is True,
             )
     _LOGGER.warning(
         "A stored hold of the circuit the boiler mixes cannot be read: check that circuit's water "

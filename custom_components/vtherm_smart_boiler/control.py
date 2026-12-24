@@ -466,6 +466,14 @@ SECOND_CIRCUIT = "second_circuit"
 # Its repair issue once it is given back alone, by its device; the reason's texts are its alarm's.
 SECOND_LOST_ISSUE = "second_circuit_lost"
 SECOND_LOST_MODULE_ISSUE = "second_circuit_lost_module"
+# The same, where the module never showed its water and reported 0: its text also says to answer
+# "No" to the question of the pump command.
+SECOND_LOST_ZERO_ISSUE = "second_circuit_lost_module_zero"
+# The text of ``OWED_ISSUE`` where only the circuit the boiler mixes itself is owed. A write that
+# failed is told at once; one that only takes its time — a module confirms in two minutes and a
+# step — once it has been owed this long.
+OWED_SECOND_ISSUE = "hand_back_owed_second"
+SECOND_OWED_S = 180.0
 SECOND_FAULT_TEXTS = (
     f"component.{DOMAIN}.entity.binary_sensor.alarm_second_circuit_lost"
     ".state_attributes.status.state"
@@ -945,8 +953,11 @@ def _reported_after(state: State | None, check: HandBackCheck) -> bool:
     return check.before_at is not None and reported_at(state) > check.before_at
 
 
-def report_owed_hand_back(hass: HomeAssistant, entry_id: str, persistent: bool = False) -> None:
-    """The repair issue of a hand-back still owed; fixable by saying the boiler was returned."""
+def report_owed_hand_back(
+    hass: HomeAssistant, entry_id: str, persistent: bool = False, *, second: bool = False
+) -> None:
+    """The repair issue of a hand-back still owed; fixable by saying the boiler was returned.
+    ``second``: the boiler has its own control back, the circuit it mixes itself does not (W32)."""
     ir.async_create_issue(
         hass,
         DOMAIN,
@@ -954,7 +965,7 @@ def report_owed_hand_back(hass: HomeAssistant, entry_id: str, persistent: bool =
         is_fixable=True,
         is_persistent=persistent,
         severity=ir.IssueSeverity.ERROR,
-        translation_key=OWED_ISSUE,
+        translation_key=OWED_SECOND_ISSUE if second else OWED_ISSUE,
         data={"entry_id": entry_id},
     )
 
@@ -1269,6 +1280,10 @@ class ControlUnit:
             hass, options, settings_key(coordinator.options), active=not hand_back_only
         )
         self._second_stored: dict[str, Any] = {}  # what the last save had of it
+        # Whether its hand-back is told as owed; ``None`` while what the last run left of it is
+        # not judged yet, and the issue of that run's stop stays as it was.
+        self._second_owed: bool | None = False
+        self._second_owed_since: float | None = None
         self._raw = dict(raw or {})
         self.hand_back_only = hand_back_only
         self._writer_factory = writer_factory
@@ -1674,7 +1689,7 @@ class ControlUnit:
         command = None if self.hand_back_only else self._last_command
         # The options the boiler was taken with: for the owed hand-back, and for a last command
         # to be given again only through the same options (decision 3).
-        kept = owed or command is not None or self._second.owes
+        kept = owed or command is not None or self._second.unsettled
         state: dict[str, Any] = {
             "enabled": enabled,
             "last_command": None if command is None else command.as_dict(),
@@ -1898,6 +1913,7 @@ class ControlUnit:
         if not self._for_another:  # the unit that runs it hands this circuit back (W32)
             self._second.restore(data.get("second_circuit"))
             self._second_stored = self._second.stored()
+            self._second_owed = None if self._second.unsettled else False
         self._carry_debt(data, carry)
         if carry is not None and carry.fresh(self._hass.loop.time()) and self._hand_back_pending:
             # R3.5: the unit that owes the hand-back the last run skipped makes it whole while
@@ -2081,7 +2097,7 @@ class ControlUnit:
         async with self._lock:
             if self._second.owes and not (self._stopped or self._stopping or self._restore_pending):
                 # W32: the circuit the boiler mixes itself goes back with it, or on its own.
-                await self._second.async_hand_back()
+                await self._second.async_hand_back(now=now)
                 self._coordinator.schedule_control_save()
             if self._stopped or self._stopping or not self._hand_back_pending:
                 return
@@ -2230,11 +2246,15 @@ class ControlUnit:
 
     def _stop_issues(self) -> None:
         """The repair issues at the stop."""
-        if self._hand_back_pending:
+        if self._hand_back_pending or self._second.unsettled:
             # The entry unloads — disabled, reloaded, Home Assistant stopping — with the
-            # hand-back still owed: the issue outlives it, until a later run gets it through or
-            # the user settles it by hand.
+            # hand-back still owed, or that of the circuit the boiler mixes itself (W32): the
+            # issue outlives it, until a later run gets it through or the user settles it by hand.
             self._report_owed(persistent=True)
+        elif self._second_owed is not False:
+            self._second_owed = False  # the stop handed it back
+            if self._second_issue_shown():
+                self._report_owed()
         # The issue of a blocker that stopped heating goes with the unit; the stored flag makes
         # the next run raise it again while a blocker holds (S-10).
         self._delete_stopped_heating_issue()
@@ -2260,7 +2280,7 @@ class ControlUnit:
         boiler mixes itself after the boiler's own writes (W32): it never costs them their time."""
         await self._mixing.async_hand_back(STOP_WRITE_TIMEOUT_S)
         await self._async_hand_back_now(now)
-        await self._second.async_hand_back(STOP_WRITE_TIMEOUT_S)
+        await self._second.async_hand_back(STOP_WRITE_TIMEOUT_S, now=now, last=True)
         if self._hand_back_pending and self._targets and self._attempt_whole:
             # Only where every write went out: a late report cannot mend one that did not.
             until = min(self._hass.loop.time() + STOP_REPORT_WAIT_S, deadline)
@@ -3085,7 +3105,11 @@ class ControlUnit:
             # I28.4: the mixing valves handed back too, and the circuit the boiler mixes itself
             # (W32) — neither raises.
             await self._mixing.async_hand_back()
-            await self._second.async_hand_back()
+            await self._second.async_hand_back(now=now)
+            try:
+                self._tell_second_owed(now, held=False)
+            except Exception:
+                _LOGGER.debug("Could not tell of the mixed circuit's hand-back", exc_info=True)
             if self._forget_last_command():
                 # Only now: the hand-back judges its release against it (PB-04).
                 await self._coordinator.async_save_control_now()
@@ -3283,12 +3307,13 @@ class ControlUnit:
         while control holds the boiler, nothing new in the recognition period or a step that
         decides nothing, handed back once control lets go. It starts only once a write of the
         boiler's own was made and stored: a crash then hands both back. Taking its entities, and a
-        fault, are stored at once."""
+        fault, are stored at once; a hand-back that failed, or is owed for long, is told."""
         second = self._second
-        if not second.configured and not second.owes:
+        if not second.configured and not second.unsettled and self._second_owed is False:
             return
         held = self._session.loop.control.controlling and not out.hand_back
         if held and (out.blocked or not (self._holding or second.holding)):
+            self._tell_second_owed(now, held=held)
             return  # another controller has the boiler, or it is not taken yet
         fault = second.fault
         await second.async_step(
@@ -3297,9 +3322,10 @@ class ControlUnit:
             controlling=held,
             recognition=Reason.ZONES_RECOGNITION in out.decision.reasons,
             dhw=dhw,
+            boiler_fault=Reason.BOILER_FAULT in out.decision.reasons,
         )
         failing, alarms = self._session.failing, self._session.alarms
-        if held and second.write_failed:
+        if second.write_failed and (held or second.owes):
             failing.add(SECOND_CIRCUIT)
             alarms.add(ControlAlarm.WRITE_FAILED)
         elif SECOND_CIRCUIT in failing:
@@ -3313,6 +3339,26 @@ class ControlUnit:
         elif stored != self._second_stored:
             self._second_stored = stored
             self._coordinator.schedule_control_save()
+        self._tell_second_owed(now, held=held)
+
+    def _tell_second_owed(self, now: float, *, held: bool) -> None:
+        """W32: the hand-back of the circuit the boiler mixes itself, told as the boiler's own is
+        — the alarm and the fixable issue — until it is done: given up, at once; while control does
+        not hold the boiler (``held``), once a write of it failed, or it has been owed for
+        ``SECOND_OWED_S``. A write that fails right after the start is not told for
+        ``START_GRACE_S``: its device may still be connecting (P-50)."""
+        second = self._second
+        if not (second.gave_up or (second.owes and not held)):
+            told: bool | None = False
+            self._second_owed_since = None
+        else:
+            since = self._second_owed_since = clock_start(self._second_owed_since, now)
+            failed = second.write_failed and now - self._started_at >= START_GRACE_S
+            due = second.gave_up or failed or now - since >= SECOND_OWED_S
+            told = True if due else self._second_owed
+        if told is not self._second_owed:
+            self._second_owed = told
+            self._report_owed()
 
     def _follow_mixing_range(self, now: float) -> None:
         """W41: the circuits whose controller cannot close, each told once that has lasted
@@ -3351,10 +3397,13 @@ class ControlUnit:
             else:
                 await self._async_follow_hand_back(now)
         if self.hand_back_only:
+            if self._second.unsettled:  # W32: what the last run held of the circuit it mixes
+                await self._second.async_hand_back(now=now)
+                if (stored := self._second.stored()) != self._second_stored:
+                    self._second_stored = stored
+                    self._coordinator.schedule_control_save()
+            self._tell_second_owed(now, held=False)
             self._report_owed()
-            if self._second.owes:  # W32: what the last run held of the circuit the boiler mixes
-                await self._second.async_hand_back()
-                self._coordinator.schedule_control_save()
             return False
         if not self._restored and not self._enabled_now():
             if now - self._started_at < RESTORE_WAIT_S:
@@ -3416,6 +3465,8 @@ class ControlUnit:
         _LOGGER.info("The hand-back through the route the boiler was taken with is done")
         earlier._let_go_of_listeners()
         self._earlier = None
+        if self._second_owed:
+            self._report_owed()  # the boiler's own told until now: the circuit it mixes next
         await self._coordinator.async_save_control_now()
 
     def _decide(
@@ -4034,6 +4085,8 @@ class ControlUnit:
         earlier = self._earlier
         if self._hand_back_failed or (earlier is not None and earlier._hand_back_failed):
             alarms.add(ControlAlarm.HAND_BACK_FAILED)
+        if self._second_owed is True:
+            alarms.add(ControlAlarm.HAND_BACK_FAILED)  # W32: of the circuit the boiler mixes
         if self._frost_alarm is True:
             alarms.add(ControlAlarm.HANDED_BACK_IN_FROST)
         if self.enabled and self._second.fault is not None:
@@ -4346,7 +4399,8 @@ class ControlUnit:
     def _show_second_lost(self, fault: SecondFault | None) -> None:
         """W32 (R6.3): the repair issue of the circuit the boiler mixes itself, given back alone —
         by its name, with the reason in Home Assistant's language. On EMS-ESP nothing takes the
-        circuit over, so its rooms are not heated: an error with a text of its own."""
+        circuit over, so its rooms are not heated: an error with a text of its own — which, where
+        the module reported 0, says which answer in the settings may be the right one."""
         if fault is self._second_lost_shown:
             return
         issue_id = f"{SECOND_LOST_ISSUE}_{self._coordinator.config_entry.entry_id}"
@@ -4356,6 +4410,9 @@ class ControlUnit:
         if fault is None or circuit is None:
             return
         module = self._second.device is SecondDevice.EMS_ESP
+        key = SECOND_LOST_MODULE_ISSUE if module else SECOND_LOST_ISSUE
+        if module and self._second.fault_at_zero:
+            key = SECOND_LOST_ZERO_ISSUE
         reason = self._coordinator.texts.get(f"{SECOND_FAULT_TEXTS}.{fault.value}", fault.value)
         name = self._coordinator.config.circuit_names.get(circuit, circuit)
         _LOGGER.warning(
@@ -4371,7 +4428,7 @@ class ControlUnit:
             is_fixable=False,
             is_persistent=False,
             severity=ir.IssueSeverity.ERROR if module else ir.IssueSeverity.WARNING,
-            translation_key=SECOND_LOST_MODULE_ISSUE if module else SECOND_LOST_ISSUE,
+            translation_key=key,
             translation_placeholders={"circuit": name, "reason": reason},
         )
 
@@ -6057,7 +6114,8 @@ class ControlUnit:
         neither deleted nor raised again (P-50). One owed through the route the boiler was taken
         with is told of by the unit that makes it, the same way. Where the options that took the
         boiler could not be read, the issue is up at once, and stays after the hand-back too,
-        until the user confirms the boiler runs on its own."""
+        until the user confirms the boiler runs on its own. Last, the same issue with a text of
+        its own tells of the circuit the boiler mixes itself (W32, ``_tell_second_owed``)."""
         earlier = self._earlier
         if earlier is not None and earlier._hand_back_pending and not self._hand_back_pending:
             earlier._report_owed(persistent)
@@ -6072,8 +6130,18 @@ class ControlUnit:
             return
         if self._route_unknown or (self._hand_back_pending and (shown or self.hand_back_only)):
             report_owed_hand_back(self._hass, entry_id, persistent=persistent)
+        elif self._second_owed or (persistent and self._second.unsettled):
+            report_owed_hand_back(self._hass, entry_id, persistent=persistent, second=True)
+        elif self._second_owed is None and self._second_issue_shown():
+            return  # the last stop's, about this very circuit: not judged yet
         else:
             ir.async_delete_issue(self._hass, DOMAIN, f"{OWED_ISSUE}_{entry_id}")
+
+    def _second_issue_shown(self) -> bool:
+        """Whether the issue of an owed hand-back now speaks of the circuit the boiler mixes."""
+        entry_id = self._coordinator.config_entry.entry_id
+        issue = ir.async_get(self._hass).async_get_issue(DOMAIN, f"{OWED_ISSUE}_{entry_id}")
+        return issue is not None and issue.translation_key == OWED_SECOND_ISSUE
 
     async def async_release_owed_hand_back(self) -> None:
         """The user returned the boiler to its own control by hand: nothing is owed any more, and
@@ -6082,12 +6150,24 @@ class ControlUnit:
         boiler again since keeps what it holds — a confirmation given late must not make a
         crash forget it — and makes its own hand-back at the end (R6, C7). What is owed through
         the route the boiler was taken with is settled with it, and so is the issue kept where
-        the options that took the boiler could not be read."""
+        the options that took the boiler could not be read. Where the issue speaks of the circuit
+        the boiler mixes itself (W32), that circuit alone is settled."""
         async with self._lock:
+            controlling = self._session.loop.control.controlling
+            if self._second_issue_shown():
+                _LOGGER.warning(
+                    "The hand-back of the circuit the boiler mixes is settled by hand, as the user "
+                    "confirmed"
+                )
+                self._second.settle(controlling=controlling)
+                self._second_stored = self._second.stored()
+                self._second_owed, self._second_owed_since = False, None
+                self._report_owed()
+                await self._coordinator.async_save_control_now()
+                return
             if self._earlier is not None:
                 await self._earlier.async_release_owed_hand_back()
             settled, self._route_unknown = self._route_unknown, False
-            controlling = self._session.loop.control.controlling
             if not (self._hand_back_pending or (self._holding and not controlling)):
                 if settled:
                     _LOGGER.warning("The boiler runs on its own, as the user confirmed")

@@ -155,12 +155,16 @@ def test_one_straight_circuit_beside_fixed_and_other_automation_is_as_today() ->
     assert CIRCUITS_WATER_NOT_ANSWERED not in blockers_of(mixed)
 
 
-def test_a_circuit_the_boiler_mixes_is_still_refused_as_one_direct_circuit_only() -> None:
+def test_a_circuit_the_boiler_mixes_is_refused_on_the_gateway_for_the_gateway_s_own_reason() -> (
+    None
+):
+    """Step 10: no longer ``one_direct_circuit_only`` (tests/test_second_circuit_config.py)."""
     through = house(RADIATORS, floor(), Circuit("ch2", CircuitControl.THROUGH_BOILER))
-    assert circuit_blockers(through) == {"one_direct_circuit_only": ("ch2",)}
-    assert "one_direct_circuit_only" in blockers_of(through)
+    found = circuit_blockers(through, control_of(through))
+    assert found == {"second_circuit_gateway_faulty": ("ch2",)}
+    assert blockers_of(through) == ["second_circuit_gateway_faulty"]
     only = house(Circuit("ch2", CircuitControl.THROUGH_BOILER), zones=())
-    assert "one_direct_circuit_only" in blockers_of(only)
+    assert "second_circuit_gateway_faulty" in blockers_of(only)
 
 
 def test_no_circuit_at_all_is_still_refused() -> None:
@@ -807,14 +811,28 @@ def test_the_numbers_are_read_for_the_kinds_that_have_the_choice() -> None:
     assert valve.water_slope == 0.5
 
 
-@pytest.mark.parametrize("control", ["mixing_valve", "through_boiler"])
-def test_the_water_fields_are_never_read_for_a_circuit_the_plugin_runs_or_the_boiler_mixes(
-    control: str,
-) -> None:
+def test_the_water_fields_of_a_circuit_the_boiler_mixes_are_read_but_the_floor_rooms_own() -> None:
+    """Step 10: it says what its water is, as the straight ones do, a wrong number refused as
+    there; the floor rooms' own water is a straight circuit's alone."""
+    item = {
+        "control": "through_boiler",
+        "water_choice": "fixed",
+        "water_temperature": 33,
+        "floor_choice": "fixed",
+        "floor_temperature": 99.0,
+    }
+    circuit = stored(item)
+    assert (circuit.water_choice, circuit.water_temperature) == (FIXED, 33.0)
+    assert (circuit.floor_choice, circuit.floor_temperature) == (None, None)
+    with pytest.raises(ConfigError, match="invalid_circuit"):
+        stored(item | {"water_slope": 99.0})
+
+
+def test_the_water_fields_are_never_read_for_a_circuit_the_plugin_runs() -> None:
     """A mixing valve the plugin runs keeps its ``mixing_*`` settings; the new ones stand unread,
     even a wrong one, which would otherwise refuse the entry."""
     item = {
-        "control": control,
+        "control": "mixing_valve",
         "water_choice": "fixed",
         "water_temperature": 33,
         "water_slope": 99.0,
@@ -892,7 +910,6 @@ def test_a_stored_excess_in_range_is_read_for_the_kinds_that_have_it(excess: flo
         {"control": "separate", "water_excess": 8},
         {"control": "separate", "has_mixer": "no", "water_excess": 8},
         {"control": "separate", "has_mixer": "maybe", "water_excess": 8},
-        {"control": "through_boiler", "water_excess": 8},
     ],
 )
 def test_a_kind_without_a_mixer_has_no_excess_and_one_left_standing_is_unread(
@@ -911,7 +928,9 @@ def test_the_first_value_of_the_excess_is_the_kind_s_own() -> None:
     assert excess_first(CircuitControl.SEPARATE, None) is None
     assert excess_first(CircuitControl.SEPARATE) is None
     assert excess_first(CircuitControl.UNMIXED_SHARED) is None
-    assert excess_first(CircuitControl.THROUGH_BOILER) is None
+    # Step 10: the boiler's own module (EMS-ESP); over ESPHome it is never in force
+    # (tests/test_second_circuit_config.py).
+    assert excess_first(CircuitControl.THROUGH_BOILER) == 5.0
 
 
 def test_the_has_mixer_answer_of_another_kind_never_gives_a_circuit_an_excess() -> None:

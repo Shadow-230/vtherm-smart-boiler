@@ -290,7 +290,7 @@
         "data_description": {
           "name": "Pokazywana w menu: obszar, nazwa pokoju albo dowolna nazwa. Pusta: numer obiegu.",
           "control": "Gdzie miesza się jego woda, jeśli w ogóle. Pętla podłogówki z zaworem RTL (na powrocie) nie ma zaworu mieszającego: wybierz obieg prosto z kotła. Takich obiegów może być kilka; mieszany przez kocioł działa tylko przez ESPHome i EMS-ESP.",
-          "unmixed_underfloor": "Czy zasila pętle podłogówki bez własnego mieszacza? Dopóki nie odpowiesz, sterowanie jest wyłączone: za gorąca woda może uszkodzić podłogę. „Tak” wymaga najwyższej temperatury wody dla podłogi, a przy innej automatyce także własnej wody obiegu.",
+          "unmixed_underfloor": "Czy zasila podłogówkę bez własnego mieszacza (mieszacz kotła się nie liczy)? Bez odpowiedzi nie ma sterowania: za gorąca woda szkodzi podłodze. „Tak” wymaga jej najwyższej wody, a poza obiegiem prosto z kotła także własnej wody.",
           "has_mixer": "Mieszacz schładza wodę z kotła dla tego obiegu; sama pompa tego nie robi. Błędne „Tak” może wpuścić w podłogę za gorącą wodę. Przy „Nie” jego „Najwyższa temperatura wody” ogranicza wodę z kotła dla całego domu. Dopóki nie odpowiesz, wszystko działa jak dotąd.",
           "water_choice": "Krzywa główna, własna krzywa (ustawiana na stronie Smart Boiler) albo stała temperatura. Wygrywa najcieplejsza woda, jakiej potrzebuje grzejący obieg. Za chłodna: pokoje marzną. Przy dwóch obiegach prosto z kotła sterowanie czeka na odpowiedź.",
           "water_temperature": "Woda, którą dostaje ten obieg, gdy grzeje, bez względu na pogodę. Za wysoka: za ciepło w pokojach i więcej gazu; za niska: pokoje marzną. Za sprzęgłem hydraulicznym może dopływać chłodniejsza.",
@@ -550,6 +550,7 @@
       "mixing_target_cannot_take": "Ta encja nie przyjmie wody obiegu: nie przyjmuje temperatury albo niczego nie wyższego niż najwyższa temperatura wody.",
       "mixing_valve_cannot_take": "Ta encja nie przyjmie położenia od 0 do 100 %.",
       "second_water_missing": "Wybierz wodę tego obiegu: wtyczka ustawia ją osobno od wody kotła.",
+      "second_floor_answer_missing": "Podaj, czy ten obieg zasila pętle podłogówki, także w pokojach, których VT nie zna: ich wodę ustawia wtyczka. Jeśli nie wiesz, najpierw to sprawdź: za gorąca woda może uszkodzić podłogę.",
       "max_flow_needed_for_second": "Podłoga w obiegu mieszanym przez kocioł wymaga najwyższej temperatury wody: granicy podłogi od instalatora albo z instrukcji. Wtyczka nigdy nie prosi o więcej.",
       "second_entity_needed": "Wybierz tę encję: bez niej wtyczka nie ustawi obiegu mieszanego przez kocioł.",
       "second_entity_twice": "Ta encja ma już inną rolę: inne pole tutaj, inny obieg, sterowanie, sygnał kotła albo pokój.",
@@ -855,7 +856,7 @@
         "data_description": {
           "name": "Pokazywana w menu: obszar, nazwa pokoju albo dowolna nazwa. Pusta: numer obiegu.",
           "control": "Gdzie miesza się jego woda, jeśli w ogóle. Pętla podłogówki z zaworem RTL (na powrocie) nie ma zaworu mieszającego: wybierz obieg prosto z kotła. Takich obiegów może być kilka; mieszany przez kocioł działa tylko przez ESPHome i EMS-ESP.",
-          "unmixed_underfloor": "Czy zasila pętle podłogówki bez własnego mieszacza? Dopóki nie odpowiesz, sterowanie jest wyłączone: za gorąca woda może uszkodzić podłogę. „Tak” wymaga najwyższej temperatury wody dla podłogi, a przy innej automatyce także własnej wody obiegu.",
+          "unmixed_underfloor": "Czy zasila podłogówkę bez własnego mieszacza (mieszacz kotła się nie liczy)? Bez odpowiedzi nie ma sterowania: za gorąca woda szkodzi podłodze. „Tak” wymaga jej najwyższej wody, a poza obiegiem prosto z kotła także własnej wody.",
           "has_mixer": "Mieszacz schładza wodę z kotła dla tego obiegu; sama pompa tego nie robi. Błędne „Tak” może wpuścić w podłogę za gorącą wodę. Przy „Nie” jego „Najwyższa temperatura wody” ogranicza wodę z kotła dla całego domu. Dopóki nie odpowiesz, wszystko działa jak dotąd.",
           "water_choice": "Krzywa główna, własna krzywa (ustawiana na stronie Smart Boiler) albo stała temperatura. Wygrywa najcieplejsza woda, jakiej potrzebuje grzejący obieg. Za chłodna: pokoje marzną. Przy dwóch obiegach prosto z kotła sterowanie czeka na odpowiedź.",
           "water_temperature": "Woda, którą dostaje ten obieg, gdy grzeje, bez względu na pogodę. Za wysoka: za ciepło w pokojach i więcej gazu; za niska: pokoje marzną. Za sprzęgłem hydraulicznym może dopływać chłodniejsza.",
@@ -1130,6 +1131,7 @@
       "mixing_target_cannot_take": "Ta encja nie przyjmie wody obiegu: nie przyjmuje temperatury albo niczego nie wyższego niż najwyższa temperatura wody.",
       "mixing_valve_cannot_take": "Ta encja nie przyjmie położenia od 0 do 100 %.",
       "second_water_missing": "Wybierz wodę tego obiegu: wtyczka ustawia ją osobno od wody kotła.",
+      "second_floor_answer_missing": "Podaj, czy ten obieg zasila pętle podłogówki, także w pokojach, których VT nie zna: ich wodę ustawia wtyczka. Jeśli nie wiesz, najpierw to sprawdź: za gorąca woda może uszkodzić podłogę.",
       "max_flow_needed_for_second": "Podłoga w obiegu mieszanym przez kocioł wymaga najwyższej temperatury wody: granicy podłogi od instalatora albo z instrukcji. Wtyczka nigdy nie prosi o więcej.",
       "second_entity_needed": "Wybierz tę encję: bez niej wtyczka nie ustawi obiegu mieszanego przez kocioł.",
       "second_entity_twice": "Ta encja ma już inną rolę: inne pole tutaj, inny obieg, sterowanie, sygnał kotła albo pokój.",
@@ -1928,6 +1930,7 @@
               "second_circuit_control_unit": "Obieg mieszany przez kocioł prowadzi regulator kotła",
               "second_circuit_two": "Więcej niż jeden obieg jest mieszany przez kocioł",
               "second_circuit_entities": "Brakuje encji obiegu mieszanego przez kocioł albo któraś nie pasuje",
+              "second_circuit_floor_not_answered": "Brak odpowiedzi czy obieg mieszany przez kocioł zasila podłogę",
               "second_circuit_without_max_flow": "Podłoga na obiegu mieszanym przez kocioł bez najwyższej temperatury wody",
               "second_circuit_not_present": "Kocioł nie zgłasza drugiego obiegu"
             }
@@ -2747,6 +2750,7 @@
               "second_circuit_control_unit": "Obieg mieszany przez kocioł prowadzi regulator kotła",
               "second_circuit_two": "Więcej niż jeden obieg jest mieszany przez kocioł",
               "second_circuit_entities": "Brakuje encji obiegu mieszanego przez kocioł albo któraś nie pasuje",
+              "second_circuit_floor_not_answered": "Brak odpowiedzi czy obieg mieszany przez kocioł zasila podłogę",
               "second_circuit_without_max_flow": "Podłoga na obiegu mieszanym przez kocioł bez najwyższej temperatury wody",
               "second_circuit_not_present": "Kocioł nie zgłasza drugiego obiegu"
             }
@@ -3452,6 +3456,9 @@
     "blocked_second_circuit_entities": {
       "message": "Encja obiegu mieszanego przez kocioł ({circuits}) nie jest wybrana, jest złego rodzaju albo służy już do czegoś innego: wybierz encje w ustawieniach obiegu. Inne powody: {count}; zobacz Stan sterowania."
     },
+    "blocked_second_circuit_floor_not_answered": {
+      "message": "Odpowiedz w ustawieniach obiegu, czy obieg mieszany przez kocioł ({circuits}) zasila pętle podłogówki: za gorąca woda może uszkodzić podłogę. Inne powody: {count}; zobacz Stan sterowania."
+    },
     "blocked_second_circuit_without_max_flow": {
       "message": "Podłoga na obiegu mieszanym przez kocioł ({circuits}) potrzebuje najwyższej temperatury wody: wpisz ją w ustawieniach obiegu. Inne powody: {count}; zobacz Stan sterowania."
     },
@@ -3689,6 +3696,20 @@
           "confirm": {
             "title": "Nie udało się jeszcze oddać kotła",
             "description": "Dopóki się nie uda, kocioł może trzymać ostatnią temperaturę wody ustawioną przez wtyczkę. Wtyczka ponawia co minutę: sprawdź, czy urządzenie kotła jest dostępne.\n\nJeśli przywróciłeś kotłu własne sterowanie ręcznie albo urządzenia nie ma już na dobre, potwierdź tutaj, a wtyczka przestanie ponawiać. Potwierdź dopiero, gdy kocioł naprawdę działa sam."
+          }
+        },
+        "abort": {
+          "entry_busy": "Wtyczka właśnie się uruchamia albo przeładowuje, więc nic nie zmieniono. Odczekaj chwilę i potwierdź ponownie."
+        }
+      }
+    },
+    "hand_back_owed_second": {
+      "title": "Nie udało się jeszcze oddać obiegu mieszanego przez kocioł",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Nie udało się jeszcze oddać obiegu mieszanego przez kocioł",
+            "description": "Obieg mieszany przez kocioł może trzymać ostatnią temperaturę wody ustawioną przez wtyczkę albo pompa jego modułu mieszacza może być wyłączona. Wtyczka sama próbuje ponownie; do modułu mieszacza zapisuje najniższą temperaturę wody najwyżej trzy razy, potem przestaje. Sprawdź, czy urządzenie i jego encje są dostępne.\n\nJeśli to zgłoszenie nie znika, ustaw obieg na urządzeniu samodzielnie: najniższą temperaturę wody, a w module mieszacza włączoną pompę. Potem potwierdź tutaj, także gdy urządzenia nie ma już na dobre, a wtyczka przestanie próbować."
           }
         },
         "abort": {
@@ -4234,6 +4255,10 @@
     "second_circuit_lost_module": {
       "title": "Obieg mieszany przez kocioł nie jest grzany",
       "description": "Wtyczka nie ustawia już wody obiegu {circuit}. Powód: {reason}. Nic nie przejmuje tego obiegu: jego moduł mieszacza zostaje przy najniższej temperaturze wody z włączoną pompą, więc jego podłoga albo grzejniki nie są grzane. Dopóki moduł nie potwierdzi tej temperatury, woda kotła nie przekracza najwyższej temperatury tego obiegu. Pozostałe obiegi działają dalej.\n\nSprawdź moduł mieszacza i jego encje. Aby spróbować ponownie, wyłącz i włącz sterowanie albo zmień i zapisz ustawienia."
+    },
+    "second_circuit_lost_module_zero": {
+      "title": "Obieg mieszany przez kocioł nie jest grzany",
+      "description": "Wtyczka nie ustawia już wody obiegu {circuit}. Powód: {reason}. Nic nie przejmuje tego obiegu: jego moduł mieszacza zostaje przy najniższej temperaturze wody z włączoną pompą, więc jego podłoga albo grzejniki nie są grzane. Dopóki moduł nie potwierdzi tej temperatury, woda kotła nie przekracza najwyższej temperatury tego obiegu. Pozostałe obiegi działają dalej.\n\nModuł zgłaszał 0 zamiast swojej wody. Jeśli przy wyłączonej pompie nie pokazuje on wody, w ustawieniach obiegu na pytanie, czy polecenie pompy niesie zadaną temperaturę, odpowiedz „Nie”; po zapisaniu wtyczka spróbuje ponownie. W innym razie sprawdź moduł mieszacza i jego encje, a potem wyłącz i włącz sterowanie."
     },
     "mixing_controller_range": {
       "title": "Sterownik zaworu mieszającego nie zejdzie dość nisko",
