@@ -86,13 +86,16 @@ the plugin's value went out, one that is the plugin's own "off", and heating on/
 A setpoint read back steadily warmer than asked may be the boiler's own lowest water. Where the
 connection allows it (``GuardConfig.probe``) one probe (``core.probe``; Q2 of W32) takes the place
 of three reactions, while the plugin asks for heating: of blocking, once the one rewrite is spent;
-of "ignored from the start"; of the second lost command in a row. Its value goes out as
-``WriteKind.PROBE``, its repeats too; ``written`` stays the plugin's request. A boiler that follows
-it and goes back is at its lowest water: that value is accepted (``ChangeClass.LOWEST_WATER``), the
-request goes on being repeated, and the value may rise by 2 °C in all within an hour — more gets a
-new probe, three a day. One that does not follow it is another controller: the guard blocks. What
-is never accepted — above the highest water, heating not asked for, the probe's own value — is
-judged by the classes above.
+of "ignored from the start"; of the second lost command in a row. The warmer value must show two
+steps running first: a reaction due while only that second step is missing — just after hot water,
+an unknown read-back or another value — waits for it, nothing written or counted, but no more than
+``WARM_WAITS`` steps: a value that never holds is judged by the classes above. The probe's value
+goes out as ``WriteKind.PROBE``, its repeats too; ``written`` stays the plugin's request. A boiler
+that follows it and goes back is at its lowest water: that value is accepted
+(``ChangeClass.LOWEST_WATER``), the request goes on being repeated, and the value may rise by 2 °C
+in all within an hour — more gets a new probe, three a day. One that does not follow it is another
+controller: the guard blocks. What is never accepted — above the highest water, heating not asked
+for, the probe's own value — is judged by the classes above.
 
 The guard's memory — the baseline, the block, its counters, the class "ignored from the start",
 the clip — lasts the session, across hand-backs inside it (``after_hand_back``); the one rewrite is
@@ -180,6 +183,9 @@ ZERO_K = 0.05  # a read-back this close to 0 is a 0
 ZERO_WAIT_S = CONFIRM_TIMEOUT_S
 ZERO_COUNT = 4
 ZERO_WINDOW_S = HOUR
+# The steps a reaction waits for the second one showing a warmer value, before a probe takes its
+# place (Q2 of W32). Two: an override repeated every 30 s stays within its minute meanwhile.
+WARM_WAITS = 2
 
 
 class WriteType(StrEnum):
@@ -401,7 +407,8 @@ class GuardState:
     held_since: float | None = None  # the read-back shows the plugin's value since
     last_kind: ReadKind | None = None  # what the last known read-back showed
     # The read-back came into the fall-back set during a hot-water draw or the quiet time after
-    # it, which judge nothing, and has stayed there: judged at the first step after them.
+    # it, which judge nothing, or at a step whose reaction waits for a probe (``_wait_for_warm``),
+    # and has stayed there: judged at the first step after them.
     fell_quiet: bool = False
     unknown_since: float | None = None  # the read-back unknown since
     # A setpoint's read-back known and showing another value than the plugin's — not during a
@@ -420,6 +427,7 @@ class GuardState:
     warm: float | None = None
     warm_steps: int = 0
     warm_after_more: bool = False
+    warm_waits: int = 0  # steps a reaction has waited for its second one (``_wait_for_warm``)
     lowest_at: float | None = None  # the accepted lowest water last seen
     # --- the session's memory: kept across hand-backs, reset at the session's end ---
     baseline: float | None = None  # the value from before the plugin
@@ -697,8 +705,13 @@ def plan_write(
         judged = _start_phase(state, seen, now, config)  # it failed before the change
     if config.probe and _probe_replaces(state, judged, seen, now):
         value = _probe_now(state, desired, read_back, seen, now, config, context)
-        if value is not None and read_back is not None and state.warm_steps >= STEADY_STEPS:
-            return _start_probe(state, value, read_back, desired, now, config)
+        if value is not None and read_back is not None:
+            if state.warm_steps >= STEADY_STEPS:
+                return _start_probe(state, value, read_back, desired, seen, now, config)
+            waiting = _wait_for_warm(state, seen)
+            if waiting is not None:
+                return GuardResult(waiting)
+            state = replace(state, warm_waits=0)  # it never holds: judged as any other value
     if judged is ChangeClass.ZERO and _zero_due(state, seen, config):
         return _answer_zero(state, desired, seen, now, config)
     if judged is ChangeClass.OWN_LAPSE:
@@ -888,8 +901,8 @@ def _follow_warm(
     config: GuardConfig,
 ) -> GuardState:
     """One other value the read-back holds, and for how many steps; what was asked for since the
-    lowest water was last seen, or this session where none was; and a request shown below that lowest water, which then stands
-    that low — a rise from it is a move like any other."""
+    lowest water was last seen, or this session where none was; and a request shown below that
+    lowest water, which then stands that low — a rise from it is a move like any other."""
     lowest = state.lowest_water
     if state.written is not None:
         most = state.asked_most
@@ -899,6 +912,8 @@ def _follow_warm(
         return state  # skipped
     if read_back is None or seen.quiet or seen.kind is ReadKind.OURS:
         state = replace(state, warm=None, warm_steps=0, warm_after_more=False)
+        if seen.kind is ReadKind.OURS:
+            state = replace(state, warm_waits=0)
         if (
             lowest is not None
             and read_back is not None
@@ -976,18 +991,27 @@ def _probe_replaces(state: GuardState, judged: ChangeClass, seen: Observation, n
     return judged is ChangeClass.IGNORED_FROM_START
 
 
+def _wait_for_warm(state: GuardState, seen: Observation) -> GuardState | None:
+    """A probe is due but for the second step that shows its value: the state that waits for it —
+    a fall-back seen now still to be judged at the next step. ``None``: waited long enough."""
+    if state.warm_waits >= WARM_WAITS:
+        return None
+    return replace(state, warm_waits=state.warm_waits + 1, fell_quiet=seen.fell)
+
+
 def _start_probe(
     state: GuardState,
     value: float,
     read_back: float,
     desired: float,
+    seen: Observation,
     now: float,
     config: GuardConfig,
 ) -> GuardResult:
     """The probe's value goes out at once, without the ramp; ``written`` stays the request. Within
     the write-rate guard's interval it waits for the next step, which judges the same again."""
     if state.written_at is not None and now - state.written_at < config.min_interval_s:
-        return GuardResult(state)
+        return GuardResult(replace(state, fell_quiet=seen.fell))
     counted = not state.warm_after_more
     sent_values = state.sent_values
     if state.baseline is None:
@@ -1000,6 +1024,7 @@ def _start_probe(
         retry=False,
         keepalive_due=False,
         unshown_since=None,
+        warm_waits=0,
         sent_values=sent_values,
     )
     return GuardResult(state, WriteAction(value, WriteKind.PROBE), judged=ChangeClass.PROBING)
@@ -1036,8 +1061,11 @@ def _lowest_step(
     if value is None or not settled:
         return None
     if state.warm_steps >= STEADY_STEPS:
-        return _start_probe(state, value, read_back, desired, now, config)
-    return _plan(state, desired, seen, now, config, (), ChangeClass.NOT_JUDGED, exact=exact)
+        return _start_probe(state, value, read_back, desired, seen, now, config)
+    waiting = _wait_for_warm(state, seen)
+    if waiting is None:
+        return None
+    return _plan(waiting, desired, seen, now, config, (), ChangeClass.NOT_JUDGED, exact=exact)
 
 
 def _accept(state: GuardState, read_back: float, now: float) -> GuardState:
@@ -1076,6 +1104,7 @@ def _judged_afresh(state: GuardState) -> GuardState:
         warm=None,
         warm_steps=0,
         warm_after_more=False,
+        warm_waits=0,
     )
 
 
