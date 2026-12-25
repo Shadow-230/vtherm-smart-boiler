@@ -1188,6 +1188,7 @@ async def test_s2_s6_s8_a_restored_session_steps_aside_again_while_the_other_hol
     after. Where the other holds the value it had at the latch, S6 does not matter; where
     another, it must not."""
     await step_aside(rig, topology)
+    await rig.advance(START_TRACE_S)  # the plugin's own start is a trace: no attempt counts
     hold(rig, held)
     mark = len(rig.gateway.calls)
     await end_session(rig, how)
@@ -1203,6 +1204,7 @@ async def test_s2_pressing_the_button_again_repeats_it(rig: Rig, topology: str) 
     """S2: the other controller never lets go: each press of "Restore control" is followed by the
     same step aside, again and again — nothing is left worse by the second or third."""
     await step_aside(rig, topology)
+    await rig.advance(START_TRACE_S)  # the plugin's own start is a trace: no attempt counts
     for held in (62.0, 60.0, 70.0):
         hold(rig, held)
         await end_session(rig, "resume")

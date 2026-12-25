@@ -68,7 +68,9 @@ def events_of(rows: list[tuple[float, GuardResult]]) -> list[tuple[float, GuardE
 
 
 def sends_of(rows: list[tuple[float, GuardResult]]) -> list[tuple[float, WriteKind]]:
-    return [(t, r.action.kind) for t, r in rows if r.action is not None]
+    """The sends that count — an expiring override's repeats every 30 s left out."""
+    sent = [(t, r.action.kind) for t, r in rows if r.action is not None]
+    return [(t, kind) for t, kind in sent if kind is not WriteKind.KEEPALIVE]
 
 
 # --- S2: the start phase's third failed attempt, with the value ---------------------------------

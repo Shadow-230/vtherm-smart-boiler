@@ -868,7 +868,7 @@ def _outside_holds(state: GuardState, read_back: float | None, config: GuardConf
     it still, at the value it showed then or at another. Not where the read-back is below every
     value the attempts sent and is not the one it showed: that may be the boiler's own limit, and
     a hand-back for it would cost a stand-alone house its heating."""
-    if state.after_outside is None or read_back is None:
+    if state.after_outside is None or read_back is None or config.two_valued:
         return False
     if _near(read_back, state.after_outside, config.tolerance):
         return True
