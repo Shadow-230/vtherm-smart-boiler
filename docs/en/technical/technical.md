@@ -426,7 +426,9 @@ Also in the monitor:
   burns counted and those short (`DaySummary.water_bands`), in two lists: the main curve's burns
   and those of the hours another device held the boiler. The judgement takes the last 28 days, and
   up to 180 where the plugin sets the water and a band is short of its 20 burns: the coldest
-  band with 20 burns, at most half of them short, is good enough; more than half short with a
+  band with 20 burns, at most half of them short, is good enough. After the lowest water setting
+  changes, only the days begun since the change count (`SuggestionContext.lowest_since`), in
+  every band; more than half short with a
   warmer band that is not gives one 2 K step (never above 50 °C, never closer than 2 K below the
   lowest cap); every band mostly short gives `short_everywhere`. The settings key is unchanged
   (a new one would take the kept days from the heat loss); bands that cannot be true are read as
