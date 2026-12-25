@@ -397,6 +397,7 @@ Fine-Grained Demand on 2026-12-14 and are kept here as the record.
     it is not taken for a measurement.
 
   Monitor only, nothing for control. Proposed with 0.2.6 or right after it; its step plan first.
+  Its step plan, with W53 beside it: [`plan-w34-measured-values.md`](plan-w34-measured-values.md).
 - **W38 The burner's modulation in the VTherm Dashboard** (the owner, 2026-12-19: the dashboard's
   main page shows the burner's modulation chart too, between the plugin's last 24 h and the outdoor
   temperature). Today the plugin puts three widgets on the dashboard's Overview

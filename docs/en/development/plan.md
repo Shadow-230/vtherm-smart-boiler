@@ -51,7 +51,8 @@ changes what is written to a boiler.
 | Later | — | The advisor: suggestions with their measured effect, the heating threshold by regression, the heat-up time after a setback | in `plan-0.3.md` |
 | Later | — | Water-side learning (the curve's shift first, then its slope), then the forecast for slow circuits | in `plan-0.3.md` |
 | Later | — | No monitoring mode for the whole plugin: an off or suggest-only choice per automatic feature | in `plan-0.3.md` |
-| Later | W34 | Resetting a measured building value: an undo, a confirmation that says what it costs, an entry in the journal; not placed in a release; two open decisions (🔒) | in `plan-0.3.md` |
+| Later | W34 | The measured building values: the heat loss shown from 3 heating days with its accuracy and the progress, the threshold with where the days point, as early; a reset that can be undone, says what it costs and goes into the journal; shown only, nothing for control; after W32, not placed in a release; the plan waits for the owner's approval and two decisions (🔒) | [`plan-w34-measured-values.md`](plans/plan-w34-measured-values.md) |
+| Later | W53 | The minimum flow temperature for mild weather judged by bands of the boiler's real water temperature over weeks, where with control on it never had a value; its estimate from the boiler's power on the diagnosis's own crossover; after W32 and W34, not placed in a release | in W34's plan |
 | Later | — | After VTherm Fine-Grained Demand's release: Smart Boiler brought in line with it (its "rooms cannot call" warning removed, the texts on VT's thresholds) | in `plan-0.3.md` |
 | Later | B0 | A bench that compares versions of the control on the simulator, probably in a repository of its own; nothing built; waits for the owner's decisions (B0); holds nothing up | [`plan-b0-bench.md`](plans/plan-b0-bench.md) |
 | Later | — | Other switches (a valve entity as the heating's switch, relay commands beyond a switch), if a user asks | in `plan-0.3.md` |
