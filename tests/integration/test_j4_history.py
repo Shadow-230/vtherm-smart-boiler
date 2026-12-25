@@ -198,7 +198,8 @@ def test_the_days_must_be_those_kept_before(after_days: list[dict], found: list[
     [
         (_burns_at(60_000.0, BURN), True),
         (_burns_at(60_000.0, BURN | {"end": 50_600.4}), True),  # to the second
-        # F28: read from the copy, whole seconds, a second earlier at both ends at most.
+        # F28: the runner's slack stays a second at both ends (the copy keeps milliseconds now, O14,
+        # so a burn read from it is within a millisecond; an older record may still be a second).
         (_burns_at(60_000.0, BURN | {"start": 49_999.0, "end": 50_599.0}), True),
         (_burns_at(60_000.0, BURN | {"start": 49_998.9}), False),
         (_burns_at(60_000.0, BURN | {"end": 50_601.5}), False),
@@ -235,9 +236,9 @@ def test_the_burns_must_be_those_before_where_both_cover_them(
 
 
 def test_f28_a_burn_read_from_the_copy_is_the_same_burn() -> None:
-    """F28 (J4 on qas 65d4f8d, B5): the live analysis keeps a burn's fractions of a second, the
-    copy whole seconds, so after the reloads a burn read 1 s earlier at both ends once rounded —
-    the same burn, not a problem; one 2 s off is one."""
+    """F28 (J4 on qas 65d4f8d, B5): the copy then kept whole seconds, so after the reloads a burn
+    read 1 s earlier at both ends once rounded — the same burn, not a problem; one 2 s off is one.
+    The runner's slack of a second stays (O14: the copy keeps milliseconds now)."""
     before = _burns_at(59_000.0, BURN | {"start": 50_000.6, "end": 50_600.7})
     floored = _burns_at(60_000.0, BURN | {"start": 50_000.0, "end": 50_600.0})
     assert round(50_000.6) - 50_000 == 1  # what B5 compared, and failed on
