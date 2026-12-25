@@ -383,10 +383,6 @@ ROWS: list[tuple[str, Callable[[], Any], Any]] = [
         lambda: "relay_contact_not_confirmed" in _bare(WritePath.RELAY),
         True,
     ),
-    # Return by itself after another controller | off
-    ("return by itself (parser)", lambda: BARE.return_after_outside_change, False),
-    # Return by itself after an external-control switch's hand-back | off — its own option
-    ("return after the switch (parser)", lambda: BARE.return_after_switch_hand_back, False),
     # Freshness age limit | none — availability only — until a source earns its automatic
     # one; the user sets none (I15.4, the owner's decision 4 of 2026-11-30).
     (

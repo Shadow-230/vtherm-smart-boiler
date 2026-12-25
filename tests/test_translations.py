@@ -20,6 +20,33 @@ SOURCE = json.loads((TRANSLATIONS / "en.json").read_text(encoding="utf-8"))
 PLACEHOLDER = re.compile(r"\{(\w+)\}")
 TEXT_VALUES = _config.TEXT_VALUES
 
+# W32 (R3): the entry's one latch issue is fixable for every cause and text, so its text is the
+# fix flow's confirm step's — Home Assistant allows one of the two — and each key names the
+# placeholders the plugin fills (control.py, ``_report_latched``).
+LATCH_PLACEHOLDERS: dict[str, set[str]] = {
+    "control_latched": {"target", "value"},
+    "control_latched_switch": {"target"},
+    "control_latched_probe": {"target", "value"},
+    "control_latched_heating_off_ignored": set(),
+    "control_latched_heating_on_ignored": set(),
+    "control_latched_write_ignored": set(),
+    "control_latched_other": {"alarm"},
+    "control_latched_relay_off": {"relay"},
+    "control_latched_relay_on": {"relay"},
+    "control_latched_relay_short_timer_off": {"relay", "minutes"},
+    "control_latched_relay_short_timer_on": {"relay", "minutes"},
+    "control_latched_relay_heating_off_ignored": {"relay"},
+    "control_latched_relay_heating_on_ignored": {"relay"},
+    "control_latched_relay_off_not_taken": {"relay"},
+}
+
+
+def latch_text(issues: dict, key: str) -> str:
+    """What the user reads of a latch issue: its confirm step's description."""
+    text = issues[key]["fix_flow"]["step"]["confirm"]["description"]
+    assert isinstance(text, str)
+    return text
+
 
 def flatten(data: object, prefix: str = "") -> dict[str, str]:
     if isinstance(data, dict):
@@ -141,7 +168,6 @@ def test_every_form_field_and_select_option_is_translated() -> None:
         "control_curve": flow.control_curve_schema(options),
         "control_behaviour": flow.control_behaviour_schema(options),
         "control_alarms": flow.control_alarms_schema(options),
-        "control_return_confirm": flow.control_return_confirm_schema(),
         "confirm_blocking": flow.confirm_blocking_schema(),  # X5.12
         # X8: the relay path's steps.
         "control_relay": flow.control_relay_schema(options),
@@ -278,9 +304,11 @@ def test_every_control_entity_blocker_and_issue_is_translated() -> None:
     assert set(PLACEHOLDER.findall(note["description"])) == {"since", "until"}
     assert note["title"]
     assert SOURCE["exceptions"]["monitor_refresh_failed"]["message"]  # the refresh's failure
-    for key in ("control_stopped_heating", "control_latched"):  # V7's two repair issues
-        assert SOURCE["issues"][key]["title"], key
-        assert SOURCE["issues"][key]["description"], key
+    # V7's two repair issues; the latch's is fixable since W32 — its text is its confirm step's.
+    assert SOURCE["issues"]["control_stopped_heating"]["title"]
+    assert SOURCE["issues"]["control_stopped_heating"]["description"]
+    assert SOURCE["issues"]["control_latched"]["title"]
+    assert latch_text(SOURCE["issues"], "control_latched")
     # I12.11: the first installation's "reload VT once", with its "done" step and the error it
     # shows while no thermostat has come; the thermostats VT's central boiler does not count.
     reload = SOURCE["issues"]["vt_reload_once"]
@@ -545,7 +573,7 @@ def test_x8_texts_are_translated() -> None:
     ):
         issue = SOURCE["issues"][key]
         assert issue["title"], key
-        assert set(PLACEHOLDER.findall(issue["description"])) == {"relay"}, key
+        assert set(PLACEHOLDER.findall(latch_text(SOURCE["issues"], key))) == {"relay"}, key
     step = SOURCE["options"]["step"]
     timer = step["control_relay"]["data_description"]["relay_off_timer"]
     # I15.5: the timer names a Shelly's; that a repeated "on" may not restart it is the user
@@ -573,11 +601,6 @@ def test_y1_texts_are_translated() -> None:
         ("flue_gas_high", {"value", "limit"}),
         ("pressure_falling", {"change"}),
         ("boiler_fault", {"entity"}),
-        ("control_latched", {"target", "value"}),
-        ("control_latched_write_ignored", set()),
-        ("control_latched_heating_off_ignored", set()),
-        ("control_latched_heating_on_ignored", set()),
-        ("control_latched_other", {"alarm"}),
         ("hand_back_boiler_link_lost", set()),
         ("hand_back_control_error", set()),
         ("reactions_removed", {"alarms"}),
@@ -850,7 +873,6 @@ def _flow_fields() -> tuple[dict[str, set[str]], dict[str, set[str]]]:
                 "control_curve": flow.control_curve_schema(options),
                 "control_behaviour": flow.control_behaviour_schema(options),
                 "control_alarms": flow.control_alarms_schema(options),
-                "control_return_confirm": flow.control_return_confirm_schema(),
                 "confirm_blocking": flow.confirm_blocking_schema(),
                 "control_relay": flow.control_relay_schema(options),
             }
@@ -1429,17 +1451,18 @@ def test_the_short_relay_timer_texts_are_translated() -> None:
         for rest in ("off", "on"):
             issue = texts["issues"][f"control_latched_relay_short_timer_{rest}"]
             assert issue["title"], language
-            found = set(PLACEHOLDER.findall(issue["description"]))
+            description = latch_text(texts["issues"], f"control_latched_relay_short_timer_{rest}")
+            found = set(PLACEHOLDER.findall(description))
             assert found == {"relay", "minutes"}, (language, rest)
-            assert "30 min" in issue["description"], (language, rest)
+            assert "30 min" in description, (language, rest)
         assert "10" in texts["options"]["error"]["relay_off_timer_min_short"], language
         length = texts["options"]["step"]["control_relay"]["data_description"]
         assert "10–120" in length["relay_off_timer_min"], language
     for rest in ("off", "on"):
-        text = SOURCE["issues"][f"control_latched_relay_short_timer_{rest}"]["description"]
+        text = latch_text(SOURCE["issues"], f"control_latched_relay_short_timer_{rest}")
         assert "switched itself off about every {minutes} min" in text
         assert "at least 30 min, or switch the timer off" in text
-    on = SOURCE["issues"]["control_latched_relay_short_timer_on"]["description"]
+    on = latch_text(SOURCE["issues"], "control_latched_relay_short_timer_on")
     assert "switches it off again" in on  # the rest state "on" does not hold
     # KD-02's 9 minutes (a 10-min timer measured up to a minute short): the user guide's (I15.5).
 
@@ -1823,3 +1846,49 @@ def test_the_outdoor_sensor_alarm_names_its_attributes_and_each_reason(language:
         assert text.strip(), (language, code)
         assert text != code, (language, code)
     assert states["stuck"] != states["warm"], language
+
+
+def _latch_issues(language: str) -> dict[str, Any]:
+    issues = _texts(language)["issues"]
+    return {key: value for key, value in issues.items() if key.startswith("control_latched")}
+
+
+@pytest.mark.parametrize("language", ALL_LANGUAGES)
+def test_every_latch_issue_is_fixed_by_a_restore_control_step(language: str) -> None:
+    """W32 (R3): each text of the entry's one latch issue — every cause, every relay text — has
+    a fix flow in place of a description (Home Assistant allows one of the two): one step
+    ``confirm`` titled "Restore control" in the language, whose description fills exactly the
+    placeholders the plugin supplies; its aborts say what happened. The issue keeps its own
+    title. No text is left out and none is added unlisted."""
+    issues = _latch_issues(language)
+    assert set(issues) == set(LATCH_PLACEHOLDERS), language
+    title = {"en.json": "Restore control", "pl.json": "Przywróć sterowanie"}.get(language)
+    for key, text in issues.items():
+        assert "description" not in text, (language, key)
+        assert text["title"].strip(), (language, key)
+        flow = text["fix_flow"]
+        assert set(flow["step"]) == {"confirm"}, (language, key)
+        confirm = flow["step"]["confirm"]
+        if title is not None:
+            assert confirm["title"] == title, (language, key)
+        assert confirm["title"].strip(), (language, key)
+        body = confirm["description"]
+        assert body.strip(), (language, key)
+        assert set(PLACEHOLDER.findall(body)) == LATCH_PLACEHOLDERS[key], (language, key)
+        assert {"entry_busy", "not_running", "blocked"} <= set(flow["abort"]), (language, key)
+        for reason, message in flow["abort"].items():
+            assert message.strip(), (language, key, reason)
+
+
+def test_the_english_latch_texts_end_by_pointing_to_the_button() -> None:
+    """W32 (R3): the text's last sentence names the button, no longer switching control off and
+    on; the texts for another controller say it steps aside again if it still writes."""
+    issues = _latch_issues("en.json")
+    for key, text in issues.items():
+        body = text["fix_flow"]["step"]["confirm"]["description"]
+        assert "confirm here to restore control" in body.lower(), key
+        assert "off and on" not in body.lower(), key
+        assert "off and then on" not in body.lower(), key
+    for key in ("control_latched", "control_latched_switch", "control_latched_probe"):
+        body = issues[key]["fix_flow"]["step"]["confirm"]["description"].lower()
+        assert "steps aside again" in body, key

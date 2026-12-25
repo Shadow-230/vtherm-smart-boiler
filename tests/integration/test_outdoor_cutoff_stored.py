@@ -439,8 +439,8 @@ async def test_a_new_entry_has_the_cutoff_on_and_no_notice(rig: Rig) -> None:
 
 
 async def test_an_entry_at_the_current_version_is_not_told_again(rig: Rig) -> None:
-    """An entry already at minor version 35 raises nothing at a setup, as every migration step
-    runs only once."""
+    """An entry already at the current minor version raises nothing at a setup, as every
+    migration step runs only once."""
     entry = old_entry(rig, options(rig.zones), minor=MINOR)
     await set_up(rig, entry)
     assert cutoff_issues(rig.hass, entry) == {}

@@ -859,28 +859,18 @@ def test_off_must_be_at_least_1k_below_the_hard_minimum(off: float, blocked: boo
 
 
 def test_the_new_options_are_read_with_cautious_defaults() -> None:
-    """X1: the return by itself is off unless stored as a clear true; the thermostat's own
-    request and the restart indicator are read (both none by default) and belong to what control
-    reads."""
+    """X1: the thermostat's own request and the restart indicator are read (both none by
+    default) and belong to what control reads. W32 (R1, R7): the return by itself is gone from
+    the options, and ``thermostat_setpoint_entity`` stays."""
     options = parse_control(ENTITY, RADIATORS, None)
-    assert not options.return_after_outside_change
     assert options.thermostat_setpoint_entity is None
     assert options.restart_entity is None
-    assert not options.return_after_switch_hand_back  # SB-36: its own option, off by default
-    for stored in ("yes", 1, None):
-        parsed = parse_control(ENTITY | {"return_after_outside_change": stored}, RADIATORS, None)
-        assert not parsed.return_after_outside_change
-        parsed = parse_control(ENTITY | {"return_after_switch_hand_back": stored}, RADIATORS, None)
-        assert not parsed.return_after_switch_hand_back
-    switch = {"return_after_switch_hand_back": True}
-    assert parse_control(ENTITY | switch, RADIATORS, None).return_after_switch_hand_back
     extra = {
-        "return_after_outside_change": True,
         "thermostat_setpoint_entity": "sensor.thermostat_setpoint",
         "restart_entity": "sensor.uptime",
     }
     options = parse_control(ENTITY | extra, RADIATORS, None)
-    assert options.return_after_outside_change
+    assert options.thermostat_setpoint_entity == "sensor.thermostat_setpoint"
     assert {"sensor.thermostat_setpoint", "sensor.uptime"} <= set(options.entities)
     assert options.reaction("heating_off_ignored").value == "hand_back"  # fixed (answer O)
 
@@ -2027,7 +2017,6 @@ def test_relay_settings_have_cautious_defaults() -> None:
     assert control.on_off
     assert control.stale_hand_back_s is None  # the link is the relay (R6)
     assert not control.comfort_correction
-    assert not options.return_after_outside_change
 
 
 @pytest.mark.parametrize("length", [None, "", 0, 121, "soon"])
@@ -2202,16 +2191,14 @@ def test_the_relay_in_another_role_is_a_blocker() -> None:
     assert config_blockers(options, ON_OFF, signals=mapped) == ["relay_in_another_role"]
 
 
-def test_no_return_by_itself_and_no_hand_back_for_an_ignored_write_on_the_relay_path() -> None:
-    """Decision 6: the return by itself is not offered for relays; decision 7: the reaction to an
-    ignored write is never offered on the relay path — stored ones are neutralised."""
+def test_no_hand_back_for_an_ignored_write_on_the_relay_path() -> None:
+    """Decision 7: the reaction to an ignored write is never offered on the relay path — stored
+    ones are neutralised."""
     data = {
         **RELAY,
-        "return_after_outside_change": True,
         "alarm_reactions": {"write_ignored": "hand_back", "pressure_low": "hand_back"},
     }
     options = parse_control(data, ON_OFF, None)
-    assert not options.return_after_outside_change
     assert options.reaction("write_ignored") is AlarmReaction.INFO
     assert options.reaction("pressure_low") is AlarmReaction.INFO  # Y1: not on the allow-list
 
@@ -3760,3 +3747,90 @@ def test_the_options_taken_with_hand_back_through_their_own_route() -> None:
     unreadable = ("not options", {}, {"write_path": "no such path"}, ENTITY | {"hard_min": ""})
     for section in unreadable:
         assert options_taken_with(section, RADIATORS, other) is None, section
+
+
+# --- W32 (R2): the two options of the return by itself are dropped -----------------------------
+
+RETURN_KEYS = ("return_after_outside_change", "return_after_switch_hand_back")
+# What a hand edit, an import or an older version may have stored under them: a clear true,
+# a clear false, and every kind of wrong value — none of it is ever read as anything.
+STORED_RETURN_VALUES = [True, False, "yes", "true", 1, 0, None, "", [True], {"on": True}, 2.5]
+
+
+@pytest.mark.parametrize("value", STORED_RETURN_VALUES, ids=repr)
+@pytest.mark.parametrize("key", RETURN_KEYS)
+def test_the_migrated_section_drops_a_return_option_of_any_stored_value(
+    key: str, value: object
+) -> None:
+    """W32 (minor version 36): the section as the migration leaves it holds neither key, whatever
+    was stored under it — a True is never kept to be read as anything — and every other stored
+    value stays as it was."""
+    from custom_components.vtherm_smart_boiler.control_config import section_as_migrated
+
+    stored = OTGW | {key: value}
+    migrated = section_as_migrated(stored)
+    assert key not in migrated
+    assert migrated == section_as_migrated(OTGW)
+    assert all(migrated[other] == OTGW[other] for other in OTGW if other in migrated)
+    assert stored[key] is value  # the stored section itself is not changed
+
+
+def test_the_migrated_section_drops_both_return_options_and_keeps_the_rest() -> None:
+    from custom_components.vtherm_smart_boiler.control_config import section_as_migrated
+
+    both = {"return_after_outside_change": True, "return_after_switch_hand_back": True}
+    other = {"alarm_reactions": {"write_ignored": "hand_back"}, "hard_min": 31.0}
+    assert section_as_migrated(OTGW | other | both) == section_as_migrated(OTGW | other)
+    assert section_as_migrated(OTGW | other | both)["alarm_reactions"] == other["alarm_reactions"]
+    # Idempotent: a section already migrated is read the same.
+    once = section_as_migrated(OTGW | both)
+    assert section_as_migrated(once) == once
+
+
+@pytest.mark.parametrize(
+    "section",
+    [None, "gateway", ["return_after_outside_change"], 5, True, ("return_after_switch_hand_back",)],
+    ids=repr,
+)
+def test_a_section_of_another_shape_is_left_as_it_is_by_the_return_drop(section: Any) -> None:
+    """Wrong or missing input: nothing to drop from what is no mapping — it is returned as it
+    came, for the reader to name; no crash."""
+    from custom_components.vtherm_smart_boiler.control_config import section_as_migrated
+
+    assert section_as_migrated(section) == section
+
+
+def test_an_empty_section_stays_empty_under_the_return_drop() -> None:
+    from custom_components.vtherm_smart_boiler.control_config import section_as_migrated
+
+    assert section_as_migrated({}) == {}
+
+
+@pytest.mark.parametrize("value", [True, False, "yes", 1, None], ids=repr)
+@pytest.mark.parametrize("key", RETURN_KEYS)
+@pytest.mark.parametrize("section", [OTGW, ENTITY, RELAY], ids=["gateway", "entity", "relay"])
+def test_a_stored_return_option_is_read_as_nothing(
+    section: dict[str, Any], key: str, value: object
+) -> None:
+    """R1/R2: the parser no longer has the options — a stored value, a True above all, changes
+    nothing control is told — on every write path."""
+    installation = ON_OFF if section is RELAY else RADIATORS
+    options = parse_control(section | {key: value}, installation, None)
+    assert not hasattr(options, key)
+    assert options == parse_control(section, installation, None)
+
+
+@pytest.mark.parametrize("key", RETURN_KEYS)
+def test_the_options_a_session_took_the_boiler_with_are_read_without_the_return_keys(
+    key: str,
+) -> None:
+    """R2: the control section stored with the control state (``taken_with``) is read as the
+    migration leaves the options, so an update alone never makes the stored section differ from
+    the options — the hand-back route and everything control reads are the same."""
+    gateway = {"boiler": {"connection": "opentherm_gw"}}
+    plain = options_taken_with(OTGW, RADIATORS, gateway)
+    stored = options_taken_with(OTGW | {key: True}, RADIATORS, gateway)
+    assert plain is not None
+    assert stored is not None
+    assert stored == plain
+    assert hand_back_route(stored) == hand_back_route(plain)

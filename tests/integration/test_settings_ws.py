@@ -749,37 +749,30 @@ async def test_what_the_setup_left_and_what_the_check_refuses_are_missing(
     assert item_of(view, "faults")["state"] == "ok"
 
 
-async def test_the_returns_confirmation_is_given_only_by_the_user(
+async def test_the_settings_offer_no_return_by_itself_and_no_confirmation_for_it(
     hass: HomeAssistant, hass_ws_client: Any, entities: dict[str, str]
 ) -> None:
-    """Decision 6: the return by itself after another controller is confirmed a second time,
-    with its own text — not ticked, refused at its field; ticked, saved."""
+    """W32 (R1): the return by itself after another controller is gone from the settings: no form
+    of any item shows its fields, a stale answer for them is never stored, and the only
+    confirmation the page can be asked for is the one for a save that blocks control."""
+    from custom_components.vtherm_smart_boiler import settings_ws
+
+    assert settings_ws.CONFIRMATIONS == ("confirm_blocking",)
     entry = controlled_entry(hass, entities)
     client = await settings_client(hass, hass_ws_client)
     view = await read(client, language="en", level="advanced")
-    alarms = item_of(view, "control_alarms")["forms"][0]
+    gone = {"return_after_outside_change", "return_after_switch_hand_back"}
+    for item in view["items"]:
+        for form in item["forms"]:
+            assert not gone & {field["name"] for field in form["fields"]}, item["item"]
     general = item_of(view, "level")["forms"][0]
     sections = {
         "level": {"level": answers(general, level="advanced")},
-        "control_alarms": {"control_alarms": answers(alarms, return_after_outside_change=True)},
     }
-
-    stop = (await save(client, language="en", sections=sections))["stop"]
-    assert (stop["kind"], stop["item"], stop["form"]["step_id"]) == (
-        "confirm", "control_alarms", "control_return_confirm",
-    )  # fmt: skip
-    token = stop["form"]["token"]
-    stop = (
-        await save(client, language="en", sections=sections, confirm={token: {"understood": False}})
-    )["stop"]
-    assert stop["kind"] == "confirm"
-    assert stop["form"]["errors"] == {"understood": "return_needs_confirmation"}
-    result = await save(
-        client, language="en", sections=sections, confirm={token: {"understood": True}}
-    )
+    result = await save(client, language="en", sections=sections)
     assert result == {"saved": True}
     await hass.async_block_till_done()
-    assert entry.options["control"]["return_after_outside_change"] is True
+    assert not gone & set(entry.options.get("control", {}))
     assert nothing_open(hass)
 
 

@@ -1276,7 +1276,7 @@ async def test_the_removed_fields_option_goes_from_the_signals(
 ) -> None:
     signals = {**tank_entry(tank).options["signals"], "dhw_heat_now": "script.heat_water"}
     entry = await _migrated(hass, tank, signals)
-    assert entry.minor_version == 35
+    assert entry.minor_version == 36
     assert "dhw_heat_now" not in entry.options["signals"]
     assert entry.options["signals"] == {k: v for k, v in signals.items() if k != "dhw_heat_now"}
     assert tank.written == []
@@ -1286,7 +1286,7 @@ async def test_the_removed_fields_option_goes_from_the_signals(
 async def test_signals_without_the_option_stay_as_they_are(hass: HomeAssistant, tank: Tank) -> None:
     signals = dict(tank_entry(tank).options["signals"])
     entry = await _migrated(hass, tank, signals)
-    assert entry.minor_version == 35
+    assert entry.minor_version == 36
     assert entry.options["signals"] == signals
 
 
@@ -1296,6 +1296,6 @@ async def test_signals_of_another_shape_are_left_for_the_reader(
     """Mixed up: a signals section that is no mapping is left as it is — the reader names it,
     and the entry does not start on it."""
     entry = await _migrated(hass, tank, ["dhw_heat_now"])
-    assert entry.minor_version == 35
+    assert entry.minor_version == 36
     assert entry.options["signals"] == ["dhw_heat_now"]
     assert tank.written == []

@@ -69,7 +69,7 @@ def _line(coordinator: Any, step: str, index: int | None = None) -> tuple[str, d
 
 
 def test_a_form_that_only_confirms_has_no_line() -> None:
-    assert settings_state.state_line(_coordinator(), "control_return_confirm") is None
+    assert settings_state.state_line(_coordinator(), "confirm_blocking") is None
     assert settings_state.state_line(_coordinator(data=None), "heating") is None
 
 
