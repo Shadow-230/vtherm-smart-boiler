@@ -1449,3 +1449,70 @@ async def test_s5_the_other_starts_stay_ignored_from_the_start(
     setpoint is not written again. (Unchanged behaviour: these pass without the new code.)"""
     await ordinary_session(rig, hass_storage, how, topology)
     await assert_ordinary_ignored(rig, 1200.0)
+
+
+@pytest.mark.parametrize(
+    ("seen_value", "held", "again"),
+    [
+        ("86.0 °F", 30.0, True),  # 30 °C: converted, it is the very value held
+        ("143.6 °F", 30.0, False),  # 62 °C: not the value held, a lower one: the boiler's limit
+        ("143.6 °F", 64.0, True),  # 62 °C: the other one holds above what was asked
+        ("303.15 K", 30.0, True),  # Kelvin: 30 °C likewise
+        ("30.0 xyz", 30.0, False),  # a broken unit: no value, an ordinary session
+        ("30.0 °X", 30.0, False),
+        ("30.0", 30.0, False),  # no unit
+        ("30.0 °C extra", 30.0, False),
+    ],
+    ids=[
+        "f_equal",
+        "f_other",
+        "f_above",
+        "kelvin",
+        "unit_word",
+        "unit_degree",
+        "no_unit",
+        "trailing",
+    ],
+)
+@pytest.mark.parametrize("how", HOW)
+async def test_s4_a_stored_value_is_read_in_its_own_unit_and_a_broken_unit_is_no_value(
+    rig: Rig,
+    hass_storage: dict[str, Any],
+    seen_value: str,
+    held: float,
+    again: bool,
+    how: str,
+) -> None:
+    """S4'': the value the latch stored is read with its unit and converted to °C before it is
+    compared with the read-back: 86.0 °F is 30 °C, so a lower value held equal to it is the other
+    controller; a unit that is none (a word, an unknown sign, none, a tail) makes it no value at
+    all — an ordinary session, "ignored from the start", whatever the number."""
+    seen = {"target": CONFIRMED, "value": seen_value}
+    await start_with_a_stored_latch(
+        rig, hass_storage, ["outside_change"], seen, "gateway_standalone", held=held
+    )
+    await end_session(rig, how)
+    if again:
+        await until_latched_again(rig, 480.0)
+        await assert_aside_for_good(rig)
+    else:
+        await assert_ordinary_ignored(rig, 1200.0)
+
+
+@pytest.mark.parametrize("topology", TOPOLOGIES)
+async def test_s4_a_reload_between_off_and_on_makes_an_ordinary_session(
+    rig: Rig, topology: str
+) -> None:
+    """S4' (reported, not worked round: no stored key): control stepped aside, the user switches it
+    off, the entry is reloaded — the memory of the setpoint seen is the run's, not stored — and
+    then on, the other controller still holding its value: "ignored from the start" as for any
+    start after a reload; no step aside."""
+    await step_aside(rig, topology)
+    hold(rig, 62.0)
+    await rig.switch(False)
+    assert rig.entry is not None
+    assert await rig.hass.config_entries.async_reload(rig.entry.entry_id)
+    await rig.hass.async_block_till_done()
+    await rig.advance(310)  # the unit's own start is a trace for five minutes
+    await rig.switch(True)
+    await assert_ordinary_ignored(rig, 1200.0)
