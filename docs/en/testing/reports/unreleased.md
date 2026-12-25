@@ -7,14 +7,14 @@ The runs since the release 0.2.8. Its report, with the runs between 0.2.7 and it
 0.2.5's, with the runs between 0.2.4 and it, is [`0.2.5.md`](0.2.5.md); 0.2.4 holds 0.2.3's code,
 whose report, with every run before it, is [`0.2.3.md`](0.2.3.md), and 0.2.4's own is
 [`0.2.4.md`](0.2.4.md). The plain-language report of the runs below is
-[`2026-12-24-test-report.md`](2026-12-24-test-report.md). The next J4 code is `ba`; findings go on
+[`2026-12-24-test-report.md`](2026-12-24-test-report.md). The next J4 code is `bb`; findings go on
 from O17 and L77.
 
 | | |
 |---|---|
-| Version | not named yet. W32 (the water follows the rooms that call) on its own branch `claude/project-thread-97yo7l`, not merged into `qas`: commits 8fc8b3ee (code av), 33c0bf1a (aw), 31e4058c (ax), b245b78f (ay) and 77b993d1 (az) |
-| Automated tests | the full set passed on all five commits (section 3) |
-| J4 | the whole pack but 7 scenarios for parts the plugin no longer has or does not offer, and W32's own parts by hand (section 4). 129 of 129 scenarios started have passed, 159 of 164 runs; the five runs that failed were explained: all five scenarios passed when repeated. Three faults of the plugin found by hand: O12 and O13, fixed in code aw, and O17, fixed in code ay, all seen fixed |
+| Version | not named yet. W32 (the water follows the rooms that call) on its own branch `claude/project-thread-97yo7l`, not merged into `qas`: commits 8fc8b3ee (code av), 33c0bf1a (aw), 31e4058c (ax), b245b78f (ay), 77b993d1 (az) and 5f5e1cc2 (ba) |
+| Automated tests | the full set passed on all six commits (section 3) |
+| J4 | the whole pack but 7 scenarios for parts the plugin no longer has or does not offer, and W32's own parts by hand (section 4). 129 of 129 scenarios started have passed, 164 of 169 runs; the five runs that failed were explained: all five scenarios passed when repeated. Three faults of the plugin found by hand: O12 and O13, fixed in code aw, and O17, fixed in code ay, all seen fixed |
 
 ## 1. Version and code
 
@@ -25,6 +25,7 @@ from O17 and L77.
 | ax | 31e4058c | code aw + the return by itself after a step aside removed; the repair issue of every latched control has the button "Restore control"; settings version 36; D4 rewritten; no question about alarm reactions in the set-up of a gateway without a thermostat | 2026-12-25 10:02 – 12:12 UTC |
 | ay | b245b78f | code ax + the fix of O17: control restored while the other controller still holds its value steps aside again (`control.py`, `core/guards.py`, `core/loop.py`). The pack is code ax's | 2026-12-25 12:10 – 14:29 UTC; Z8 at 18:50 |
 | az | 77b993d1 | the plugin of code ay, unchanged; four new scenarios, D9, D10, R20 and V12, and R4 from a fresh control memory (L76, L77) | 2026-12-25 14:51 – 16:03 UTC; Z7 at 18:58 |
+| ba | 5f5e1cc2 | the plugin of code az with VT 13.0.2 as the tests' release: only the version it names changed (`vtherm_link.py`, translations) | 2026-12-25 19:33 – 19:53 UTC |
 
 dd7acad0, one commit after code aw, changes D4 and its test only (L73). It was not deployed.
 
@@ -33,7 +34,7 @@ dd7acad0, one commit after code aw, changes D4 and its test only (L73). It was n
 | Part | Version |
 |---|---|
 | Home Assistant | 2026.12.1 |
-| Versatile Thermostat | 13.0.1, the newest release and the tests' pin that day (`deployed.txt`) |
+| Versatile Thermostat | 13.0.1 on codes av to az, the newest release and the tests' pin then; 13.0.2, released on 2026-12-25 at 18:00 UTC, on code ba (`deployed.txt`) |
 | SmartPI | 1.2.0, the newest release and the tests' pin that day (`deployed.txt`) |
 | VTherm Dashboard | 0.5.2 |
 | `vtherm_api` | 0.15.0 |
@@ -54,6 +55,8 @@ pictures.
 thermostat. **Code ay** went onto 1, 2, 4, 7 and 8 in place and onto 5 set up afresh the same way.
 The ignition counts of 7 and 8 showed no new rise after it. **Code az** went onto 1 to 4 in
 place and onto 5 set up afresh once more. 6 stays on code av.
+**Code ba** went onto 4 and 7 in place, for V2, V4, V5, S1 and S2 on VT 13.0.2, whose changes are
+in power shedding with thermostats over a climate entity. Then 7 took its entity role back.
 
 **Code aw** went onto 2, 4, 5, 8, 1 and 3 in place, each once its scenarios of code av were over,
 and onto 7 set up afresh as the stand-alone role. 5 was the gateway role for Q2 and is the entity
@@ -70,7 +73,8 @@ Code aw: the full set passed (workflow run 51662835481): the core tests 6553; th
 passed and 2 skipped, on both versions alike; the page's unit tests 2324; its browser tests passed.
 The early warnings on newer releases were skipped in both.
 
-Codes ax, ay and az: the full set passed (workflow runs 51765468300, 51781352688 and 51800966474).
+Codes ax, ay, az and ba: the full set passed (workflow runs 51765468300, 51781352688, 51800966474
+and 51835674933).
 
 ## 4. J4 in the test Home Assistant
 
@@ -266,8 +270,10 @@ them. "Not run" rows: the runner refused, nothing was tested.
 | R20 | 3 (relay) | az | 15:02–15:28 | pass | written back off 10 s after: [False]; stepped aside 20 s after the second; the rest state written once: [False]; the relay left alone after the step aside; the automation's value kept |
 | S1 | 7 (stand-alone) | aw | 23:09–23:14 | pass | the switch says: heating_stops; the boiler heats under control (230 s); heating stops after the hand-back (0 s) |
 | S1 | 5 (stand-alone) | ax | 10:09–10:10 | pass | the switch says: heating_stops; the boiler heats under control (0 s); heating stops after the hand-back (0 s) |
+| S1 | 7 (stand-alone) | ba | 19:35–19:39 | pass | the switch says: heating_stops; the boiler heats under control (204 s); heating stops after the hand-back (0 s) |
 | S2 | 7 (stand-alone) | aw | 23:14–23:28 | pass | heating off: idle, CH [('ch', False)]; no hand-back: [('setpoint', 39.9), ('setpoint', 39.9), ('setpoint', 39.9)] |
 | S2 | 5 (stand-alone) | ax | 10:10–10:24 | pass | heating off: idle, CH [('ch', False)]; no hand-back: [('setpoint', 39.9), ('setpoint', 39.9), ('setpoint', 39.9)] |
+| S2 | 7 (stand-alone) | ba | 19:39–19:53 | pass | heating off: idle, CH [('ch', False)]; no hand-back: [('setpoint', 39.9), ('setpoint', 39.9), ('setpoint', 39.9)] |
 | S3 | 7 (stand-alone) | aw | 23:28–23:31 | pass | the boiler heats under control (0 s); the override held at every poll through 90 s after the save (90 of 90 polls) |
 | S3 | 5 (stand-alone) | ax | 10:24–10:27 | pass | the boiler heats under control (0 s); the override held at every poll through 90 s after the save (90 of 90 polls) |
 | S4 | 7 (stand-alone) | aw | 23:31–23:33 | pass | the boiler heats under control (0 s); the floor's valve held first: …; the save handed back (setpoint 0 sent): [('ch', True), ('setpoint', 0), ('setpoint', 40.3), ('ch', True), ('setpoint', 40.3), ('ch', True)] |
@@ -280,9 +286,12 @@ them. "Not run" rows: the runner refused, nothing was tested.
 | U1 | 7 (entity) | av | 20:06–21:48 | pass | the curve's outdoor mean at the scenario's -5.0 °C: -5.0; setpoints within the maximum: max 40.0; the maximum said so: True; measured flow at most 45: max 40.1; too-hot alarm off, judged: off, limit 45.0, reason None |
 | U2 | 5 (entity) | av | 20:26–22:08 | pass | the curve's outdoor mean at the scenario's 5.0 °C: 5.0; setpoints within the maximum: max 38.0; the maximum said so: False; measured flow at most 45: max 38.0; too-hot alarm off, judged: off, limit 45.0, reason None |
 | V2 | 4 (gateway) | aw | 00:15–00:16 | pass | no room calls: gives no heat off (off); the rooms call below VT's threshold: on vt_not_calling; VT's helper off: off; VT calls again: gives no heat off (off) |
+| V2 | 4 (gateway) | ba | 19:33–19:34 | pass | no room calls: gives no heat off (off); the rooms call below VT's threshold: on vt_not_calling; VT's helper off: off; VT calls again: gives no heat off (off) |
 | V3 | 4 (gateway) | aw | 00:16–00:21 | pass | the plugin not heating first: idle; VT's delay shown: ['outdoor_sensor', 'no_demand', 'activation_delay']; no 'gives no heat' for VT's delay: off None; VT's helper off while its delay runs |
 | V4 | 4 (gateway) | aw | 00:21–00:23 | pass | the bath not counted: the issue (10 s); counted again: the issue gone (10 s); VT's command elsewhere: ['vt_command_not_helper']; VT's command on the helper again: [] |
+| V4 | 4 (gateway) | ba | 19:34–19:37 | pass | the bath not counted: the issue (10 s); counted again: the issue gone (10 s); VT's command elsewhere: ['vt_command_not_helper']; VT's command on the helper again: [] |
 | V5 | 4 (gateway) | aw | 00:23–00:25 | pass | VT's decision unknown: handed_back ['vt_decision_unknown']; the rooms known; the helper back: control takes the boiler (5 s) |
+| V5 | 4 (gateway) | ba | 19:37–19:38 | pass | VT's decision unknown: handed_back ['vt_decision_unknown']; the rooms known; the helper back: control takes the boiler (5 s) |
 | V6 | 4 (gateway) | aw | 00:25–00:34 | pass | heating on VT's call: heating; the burner burning on VT's call, no hot water (I26.1): flame on, hot water off, heating; VT's helper off at once: VT's 'off' |
 | V7 | 4 (gateway) | aw | 00:34–00:38 | pass | VT not calling, the plugin idle, the gateway's CH enable off, no flame, no hot water: helper off, idle, CH off, flame off, hot water off; a hot-water run of 30 s, over without a flame: ran True, over True, flame off |
 | V8 | 4 (gateway) | aw | 00:38–00:42 | pass | heating on VT's call: heating; the burner burning on VT's call, no hot water (I26.1): flame on, hot water off, heating; VT's helper off at once: VT's 'off' |
