@@ -2,7 +2,7 @@
 
 Status: history — in English only; added to with each test run until this version is released, then kept as it is. The current documents: [the documentation map](../../README.md).
 
-**Tests of W32, "the water follows the rooms that call", in real Home Assistant installations with a simulated boiler, gateway and house, 24 and 25 December 2026, on its own branch at commits 8fc8b3ee, 33c0bf1a, 31e4058c, b245b78f, 77b993d1 and 5f5e1cc2, on Home Assistant 2026.12.1, Versatile Thermostat 13.0.1 (the last commit on 13.0.2), SmartPI 1.2.0 and the VTherm Dashboard 0.5.2**
+**Tests of W32, "the water follows the rooms that call", in real Home Assistant installations with a simulated boiler, gateway and house, 24 and 25 December 2026, on its own branch at commits 8fc8b3ee, 33c0bf1a, 31e4058c, b245b78f, 77b993d1, 5f5e1cc2 and cf9de06c, and at 877895b9, which adds the measured building values, on Home Assistant 2026.12.1, Versatile Thermostat 13.0.1 (the last three commits on 13.0.2), SmartPI 1.2.0 and the VTherm Dashboard 0.5.2**
 
 This is the plain-language report of the version after 0.2.8, one for the whole version. The
 detailed technical report is [`unreleased.md`](unreleased.md). The report of the tests before it is
@@ -23,12 +23,17 @@ detailed technical report is [`unreleased.md`](unreleased.md). The report of the
   about six and a half minutes.
 - **What worked before still works.** We ran the whole set of tests, not a sample. Five tests failed
   once and passed when repeated: four because of the moment or the state they started in,
-  one because of a burn of a tenth of a second missing from the plugin's own copy of the history.
+  one because of a burn of a tenth of a second missing from the plugin's own copy of the history. That copy is
+  now fixed, and the test passes.
 - **The update from 0.2.8 went through on all eight installations.** Where two circuits are fed
   straight from the boiler, control waits until you answer which water each needs. That is meant.
 - **Versatile Thermostat 13.0.2, out on 25 December, works too.** We repeated five short tests on it:
   VT's threshold, its settings, its decision missing for a while, and heating with a gateway without a
   thermostat.
+
+- **The last two versions got a short check only, and it passed.** The update from 0.2.8, the
+  history's copy, a floor with water of its own, a second circuit out of reach, the page's data, and
+  undoing a reset of the measured heat loss after a restart.
 
 ## What we tested
 
@@ -57,6 +62,8 @@ detailed technical report is [`unreleased.md`](unreleased.md). The report of the
 | A boiler controlled through entities, EMS-ESP over MQTT among them | works |
 | A gateway without a thermostat, and the hot-water request | work |
 | VT's central boiler, rooms that drop out, windows, the outdoor cut-off, °F | work |
+| A second circuit whose devices drop out: told after three minutes, the first heats on, and it comes back by itself | works |
+| The measured heat loss reset, Home Assistant restarted, the reset undone: the value returns, and the journal has both | works, on simulated heating days |
 | Counting the boiler's failed starts and lost flames | works after the fix, the week's warning too |
 
 ## Good to know
@@ -77,7 +84,10 @@ detailed technical report is [`unreleased.md`](unreleased.md). The report of the
 - The comfort correction: this version does not offer it.
 - How often the boiler starts over several days: left out, as W32 does not change when it starts.
 
+- A radiator whose valve Versatile Thermostat regulates itself: our simulator has none, so that
+  change has automated tests only.
+
 ## What is left
 
-- For the coding session: tests of its own for each new part of W32 (this time we tested them by hand; the button has its
-  tests already, and they pass), and a deploy that can take a named branch.
+- Twelve of the fifteen new scenarios for W32 have not run yet. Most of what they test was tested by
+  hand.
