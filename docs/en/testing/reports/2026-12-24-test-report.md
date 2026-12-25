@@ -2,7 +2,7 @@
 
 Status: history — in English only; added to with each test run until this version is released, then kept as it is. The current documents: [the documentation map](../../README.md).
 
-**Tests of W32, "the water follows the rooms that call", in real Home Assistant installations with a simulated boiler, gateway and house, 24 and 25 December 2026, on its own branch at commits 8fc8b3ee, 33c0bf1a, 31e4058c and b245b78f, on Home Assistant 2026.12.1, Versatile Thermostat 13.0.1, SmartPI 1.2.0 and the VTherm Dashboard 0.5.2**
+**Tests of W32, "the water follows the rooms that call", in real Home Assistant installations with a simulated boiler, gateway and house, 24 and 25 December 2026, on its own branch at commits 8fc8b3ee, 33c0bf1a, 31e4058c, b245b78f and 77b993d1, on Home Assistant 2026.12.1, Versatile Thermostat 13.0.1, SmartPI 1.2.0 and the VTherm Dashboard 0.5.2**
 
 This is the plain-language report of the version after 0.2.8, one for the whole version. The
 detailed technical report is [`unreleased.md`](unreleased.md). The report of the tests before it is
@@ -21,8 +21,8 @@ detailed technical report is [`unreleased.md`](unreleased.md). The report of the
   itself. We found that with the other controller still holding its value, the plugin stayed in
   control on paper while the boiler ran at the other's temperature. Now it steps aside again after
   about six and a half minutes.
-- **What worked before still works.** We ran the whole set of tests, not a sample. Four tests failed
-  the first time and passed when repeated: three because of the moment or the state they started in,
+- **What worked before still works.** We ran the whole set of tests, not a sample. Five tests failed
+  once and passed when repeated: four because of the moment or the state they started in,
   one because of a burn of a tenth of a second missing from the plugin's own copy of the history.
 - **The update from 0.2.8 went through on all eight installations.** Where two circuits are fed
   straight from the boiler, control waits until you answer which water each needs. That is meant.
@@ -76,5 +76,5 @@ detailed technical report is [`unreleased.md`](unreleased.md). The report of the
 
 ## What is left
 
-- For the coding session: tests of its own for each new part of W32, the button's among them (this time we tested them by
-  hand), and a deploy that can take a named branch.
+- For the coding session: tests of its own for each new part of W32 (this time we tested them by hand; the button has its
+  tests already, and they pass), and a deploy that can take a named branch.
