@@ -11,6 +11,7 @@ Status: current.
 
 | Code | What | State | Waits for | Plan |
 |---|---|---|---|---|
+| W32 | The water follows the emitters that call, in any layout | Built on its own branch, not merged: the rules, the choice of water, several circuits fed straight, the excess, the circuit the boiler mixes, the probe and what the page and the dashboard show (plan steps 1 to 10; the simulator and the trial of the hold done) | The owner's word for the pull request, J4 on the test Home Assistant (step 11), then the release | [`plan-w32-water-by-callers.md`](plans/plan-w32-water-by-callers.md) |
 | W51 | The tests that use neither Home Assistant nor the plugin run once in the full set, not once on each Home Assistant version | Planned and approved, then held (the owner, 2026-12-22): after W52 its gain is about half a minute to a minute, so it is decided again on W52's measured runs | W52's measure after ten green runs, then the owner's word | [`plan-w51-tests-without-home-assistant.md`](plans/plan-w51-tests-without-home-assistant.md) |
 
 ## To do
@@ -37,8 +38,7 @@ changes what is written to a boiler.
 | 0.4 | W8 | The zones' pulses known ahead: counted in 0.4, acting only later, as W2 | in `plan-0.3.md` |
 | 0.4 | — | Before 0.4, beside 0.3: the simulator learns VT's power criterion, a bypass and a floor zone on a long cycle | in `plan-0.3.md` |
 | 0.4 | — | The power-limit issue's "Ignore" held across burns, not within one burn only (from `plan-i24-repair-issues.md`); proposed | in `plan-0.3.md` |
-| Later | CH2 | A second circuit through the boiler: OpenTherm CH2, EMS-ESP HC2–HC4, two circuits fed straight from the boiler | in `plan-0.3.md` |
-| Later | W32 | The water follows the emitters that call, in any layout | in `plan-0.3.md` |
+| Later | CH2 | What W32 leaves of a second circuit through the boiler: OpenTherm CH2 on the gateway (its firmware sends 8 °C), the boiler's own module or a picked entity, DIYLess, and more than one such circuit | in `plan-0.3.md` and `plan-w32-water-by-callers.md` |
 | Later | W14 | The rest of a circuit behind a mixing valve: a three-point actuator on two switches, the circuit's pump (its main part went out as I28) | in `plan-0.3.md` |
 | Later | W9 | Valves kept open through the boiler pump's overrun; opt-in; after 0.4 | in `plan-0.3.md` |
 | Later | W11 | What replaces the comfort correction, if anything; after its analysis | in `plan-0.3.md` |
@@ -167,7 +167,8 @@ weather, forecast snapshots, circuits, zones). The same code is fed by:
 Assessment, monitor and control are one code base, not three projects. The circuit model
 (boiler → circuits → zones) is part of the core from 0.1; in 0.2 one curve serves the one written
 circuit, a circuit behind a mixing valve the plugin runs has its own target from I28, and
-per-circuit curves through the boiler come with CH2 (`docs/en/specification/scope.md` §5).
+W32 gives circuits fed straight, and one circuit the boiler mixes (ESPHome, EMS-ESP), water of
+their own; what W32 refuses stays in CH2 (`docs/en/specification/scope.md` §5).
 
 ## Tracks
 
@@ -199,7 +200,8 @@ Control is tested only against the simulator: acceptance scenarios run first in-
 the test HA. Details: `docs/en/development/plans/plan-0.2.md`, phase J.
 
 The tests run on the newest released versions of VT, SmartPI and `vtherm_api` (the owner's rule,
-2026-12-07): today VT 13.0.0, SmartPI 1.2.0 and `vtherm_api` 0.14.1 (VT 12.1.1 and SmartPI 1.1.3 until
+2026-12-07): today VT 13.0.2, SmartPI 1.2.0 and `vtherm_api` 0.15.0 (VT 13.0.1 until 2026-12-25, 13.0.0 and
+`vtherm_api` 0.14.1 until 2026-12-24, VT 12.1.1 and SmartPI 1.1.3 until
 2026-12-22, VT 12.0.0 and SmartPI 1.0.2 until 2026-12-15). CI fetches VT and SmartPI on
 GitHub's servers by the commits of their releases, so the real-VT tests run on every change
 (`docs/en/development/plans/plan-0.2.2.md`, decision 14). The early warnings run the newest
@@ -215,7 +217,8 @@ confirms that code instead of testing it again, where the code and its packages 
 A pull request into `qas` that changes documents alone runs only the documents' tests, in about
 two minutes, and leaves no marker, so a pull request into `main` right after it runs the full set
 itself (`CONTRIBUTING.md`, "Checks").
-The test HA takes the newest `qas` from GitHub, never a local copy, on the owner's word.
+The test HA takes the newest `qas` from GitHub, never a local copy, on the owner's word. Another
+branch only where the owner names it (`--owner-branch`).
 
 Every place data enters the plugin has negative tests (the owner, 2026-12-05/06;
 `docs/en/development/plans/plan-i19-wrong-input.md`). The places are the device files, the forms,

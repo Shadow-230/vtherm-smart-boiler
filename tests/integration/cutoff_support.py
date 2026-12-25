@@ -38,8 +38,9 @@ HINT_PLACEHOLDER = "cutoff_hint"
 JOURNAL_START, JOURNAL_END = "cutoff_start", "cutoff_end"
 REASON = "outdoor_cutoff"
 
-# The minor version of the migration that raises the notice (W33.5b).
-MINOR = 35
+# The entry's current minor version, where the migration that raises the notice (35, W33.5b) has
+# run and the later ones (36, W32: the return options dropped) with it.
+MINOR = 36
 
 
 def issue(hass: HomeAssistant, entry: MockConfigEntry, key: str) -> ir.IssueEntry | None:

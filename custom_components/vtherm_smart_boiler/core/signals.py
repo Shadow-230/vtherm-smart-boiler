@@ -160,7 +160,8 @@ SIGNAL_SPECS: dict[Signal, SignalSpec] = {
     # u16 counters (OpenTherm IDs 113/114). Their 0 is a reading, from a gateway too: many a
     # boiler's count is a true 0, which as unknown would leave the signal unavailable for good.
     # A gateway's 0 after its reset, then the count again, is told apart where it is judged
-    # (``core.alarms.counter_rises``: only what lies above the count before the fall counts).
+    # (``core.alarms.counter_rises``: only what lies above the count before the fall counts; a
+    # count that starts again at the boiler counts whole).
     # Diagnostic: the alarm reads their rises from the history, never their age.
     Signal.FAILED_IGNITIONS: SignalSpec(SignalKind.COUNTER, low=0.0, high=65535.0, diagnostic=True),
     Signal.FLAME_LOSSES: SignalSpec(SignalKind.COUNTER, low=0.0, high=65535.0, diagnostic=True),

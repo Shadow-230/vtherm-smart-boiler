@@ -11,6 +11,7 @@ Status: aktualny.
 
 | Kod | Co | Stan | Czeka na | Plan |
 |---|---|---|---|---|
+| W32 | Woda dopasowana do odbiorników, które wołają, w każdym układzie | Zbudowane na własnej gałęzi, niescalone: reguły, wybór wody, kilka obiegów zasilanych prosto z kotła, zapas, obieg mieszany przez kocioł, próba oraz to, co pokazują strona i panel (kroki planu od 1 do 10; symulator i próba trzymania wody zrobione) | Słowo właściciela o pull requeście, J4 na testowym Home Assistancie (krok 11), potem wydanie | [`plan-w32-water-by-callers.md`](../../en/development/plans/plan-w32-water-by-callers.md) |
 | W51 | Testy, które nie używają ani Home Assistanta, ani wtyczki, idą w pełnym zestawie raz, a nie raz na każdej wersji Home Assistanta | Zaplanowane i zatwierdzone, potem wstrzymane (właściciel, 2026-12-22): po W52 zysk to około pół minuty do minuty, więc decyzja zapadnie ponownie na zmierzonych przebiegach W52 | Pomiar W52 po dziesięciu zielonych przebiegach, potem słowo właściciela | [`plan-w51-tests-without-home-assistant.md`](../../en/development/plans/plan-w51-tests-without-home-assistant.md) |
 
 ## Do zrobienia
@@ -37,8 +38,7 @@ liczą; nic w nich nie zmienia tego, co trafia do kotła.
 | 0.4 | W8 | Impulsy stref znane z wyprzedzeniem: liczone w 0.4, działanie dopiero później, jak W2 | w `plan-0.3.md` |
 | 0.4 | — | Przed 0.4, obok 0.3: symulator uczy się kryterium mocy VT, bypassu i podłogówki na długim cyklu | w `plan-0.3.md` |
 | 0.4 | — | „Ignoruj” w zgłoszeniu o limicie mocy trzymane przez kolejne palenia, nie tylko w jednym (z `plan-i24-repair-issues.md`); propozycja | w `plan-0.3.md` |
-| Później | CH2 | Drugi obieg przez kocioł: OpenTherm CH2, EMS-ESP HC2–HC4, dwa obiegi zasilane prosto z kotła | w `plan-0.3.md` |
-| Później | W32 | Woda dopasowana do odbiorników, które wołają, w każdym układzie | w `plan-0.3.md` |
+| Później | CH2 | To, co po W32 zostaje z drugiego obiegu przez kocioł: OpenTherm CH2 na bramce (jej firmware wysyła 8 °C), własny moduł kotła albo wybrana encja, DIYLess i więcej niż jeden taki obieg | w `plan-0.3.md` i `plan-w32-water-by-callers.md` |
 | Później | W14 | Reszta obiegu za zaworem mieszającym: siłownik trójpunktowy na dwóch przełącznikach, pompa obiegu (główna część weszła jako I28) | w `plan-0.3.md` |
 | Później | W9 | Zawory otwarte w czasie wybiegu pompy kotła; z wyboru; po 0.4 | w `plan-0.3.md` |
 | Później | W11 | Co zastąpi korektę komfortu, jeśli cokolwiek; po jej analizie | w `plan-0.3.md` |
@@ -167,8 +167,9 @@ modulacja, c.w.u., pogoda, migawki prognozy, obiegi, strefy). Ten sam kod dostaj
 
 Ocena, monitor i sterowanie to jedna baza kodu, a nie trzy projekty. Model obiegów
 (kocioł → obiegi → strefy) jest częścią jądra od 0.1; w 0.2 jedna krzywa obsługuje jeden zapisywany
-obieg, obieg za zaworem mieszającym prowadzonym przez wtyczkę ma od I28 własny cel, a krzywe dla
-obiegów prowadzonych przez kocioł przychodzą z CH2 (`docs/pl/specification/scope.md` §5).
+obieg, obieg za zaworem mieszającym prowadzonym przez wtyczkę ma od I28 własny cel, a
+W32 daje obiegom zasilanym prosto i jednemu obiegowi mieszanemu przez kocioł (ESPHome, EMS-ESP)
+własną wodę; to, co W32 odrzuca, zostaje w CH2 (`docs/pl/specification/scope.md` §5).
 
 ## Ścieżki
 
@@ -202,7 +203,8 @@ Sterowanie jest testowane tylko na symulatorze: scenariusze akceptacyjne działa
 procesie, potem w testowym HA. Szczegóły: `docs/en/development/plans/plan-0.2.md`, faza J.
 
 Testy działają na najnowszych wydanych wersjach VT, SmartPI i `vtherm_api` (reguła właściciela,
-2026-12-07): dziś VT 13.0.0, SmartPI 1.2.0 i `vtherm_api` 0.14.1 (VT 12.1.1 i SmartPI 1.1.3 do 2026-12-22,
+2026-12-07): dziś VT 13.0.2, SmartPI 1.2.0 i `vtherm_api` 0.15.0 (VT 13.0.1 do 2026-12-25, 13.0.0 i
+`vtherm_api` 0.14.1 do 2026-12-24, VT 12.1.1 i SmartPI 1.1.3 do 2026-12-22,
 VT 12.0.0 i SmartPI 1.0.2 do 2026-12-15). CI pobiera VT i SmartPI na
 serwerach GitHub po commitach ich wydań, więc testy z prawdziwym VT działają przy każdej zmianie
 (`docs/en/development/plans/plan-0.2.2.md`, decyzja 14). Wczesne ostrzeżenia sprawdzają najnowsze
@@ -218,7 +220,8 @@ potwierdza ten kod zamiast testować go jeszcze raz, gdy kod i jego pakiety są 
 request do `qas`, który zmienia same dokumenty, uruchamia tylko testy dokumentów, w około dwie
 minuty, i nie zostawia znacznika, więc pull request do `main` zaraz po nim uruchamia pełny zestaw
 sam (`CONTRIBUTING.md`, „Checks”). Testowy
-HA bierze najnowszy `qas` z GitHuba, nigdy lokalną kopię, na słowo właściciela.
+HA bierze najnowszy `qas` z GitHuba, nigdy lokalną kopię, na słowo właściciela. Inną gałąź tylko
+wtedy, gdy właściciel ją wskaże (`--owner-branch`).
 
 Każde miejsce, którym dane wchodzą do wtyczki, ma testy negatywne (właściciel, 2026-12-05/06;
 `docs/en/development/plans/plan-i19-wrong-input.md`). Te miejsca to pliki urządzeń, formularze,

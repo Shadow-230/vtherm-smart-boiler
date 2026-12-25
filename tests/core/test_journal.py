@@ -887,3 +887,47 @@ def test_a_stored_cutoff_entry_with_a_wrong_value_never_crashes(value: object) -
         entry = entry_from_stored({"at": 1.0, "kind": kind, "value": value})
         if entry is not None:
             assert entry.value is None or math.isfinite(entry.value)
+
+
+# --- W32 (Q2): what a probe of the setpoint found --------------------------------------------
+
+PROBE_KINDS = (Kind.LOWEST_WATER_FOUND, Kind.PROBE_NOT_FOLLOWED)
+
+
+def test_the_probes_two_findings_are_kinds_of_their_own() -> None:
+    assert {kind.value for kind in PROBE_KINDS} == {"lowest_water_found", "probe_not_followed"}
+
+
+@pytest.mark.parametrize("kind", PROBE_KINDS, ids=lambda kind: kind.value)
+def test_a_probes_entry_survives_the_store_with_both_its_values(kind: Kind) -> None:
+    entry = Entry(100.0, kind, value=43.3, previous=37.5)
+    assert entry_from_stored(entry_to_stored(entry)) == entry
+    stored = entry_to_stored(entry)
+    assert (stored["kind"], stored["value"], stored["previous"]) == (kind.value, 43.3, 37.5)
+
+
+@pytest.mark.parametrize("kind", PROBE_KINDS, ids=lambda kind: kind.value)
+def test_a_probes_entry_without_a_value_is_kept_as_it_is(kind: Kind) -> None:
+    """The value may be unknown (the read-back was gone when the verdict came): the entry stays,
+    with none."""
+    entry = Entry(100.0, kind, value=None, previous=None)
+    assert entry_from_stored(entry_to_stored(entry)) == entry
+
+
+@pytest.mark.parametrize("kind", PROBE_KINDS, ids=lambda kind: kind.value)
+@pytest.mark.parametrize("key", ["value", "previous"])
+@pytest.mark.parametrize("bad", ["warm", math.nan, math.inf, -math.inf, True, [], {}], ids=repr)
+def test_a_stored_probe_entry_with_a_wrong_value_never_crashes_nor_keeps_it(
+    kind: Kind, key: str, bad: object
+) -> None:
+    """Negative: read back as an entry without the value, or left out — never a crash and never a
+    non-finite number, a flag or a text kept."""
+    entry = entry_from_stored({"at": 1.0, "kind": kind.value, key: bad})
+    if entry is not None:
+        assert getattr(entry, key) is None
+
+
+def test_a_probes_entries_are_pruned_like_any_other() -> None:
+    old = Entry(1.0, Kind.LOWEST_WATER_FOUND, value=43.3, previous=37.5)
+    kept = Entry(JOURNAL_DAYS * 86400.0 + 100.0, Kind.PROBE_NOT_FOLLOWED, value=43.3, previous=45.5)
+    assert prune([old, kept], kept.at) == [kept]

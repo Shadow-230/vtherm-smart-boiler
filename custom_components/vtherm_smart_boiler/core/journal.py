@@ -126,6 +126,12 @@ class Kind(StrEnum):
     # Nothing inside the band.
     CUTOFF_START = "cutoff_start"
     CUTOFF_END = "cutoff_end"
+    # W32 (Q2): what a probe of the setpoint found, °C (``core.probe``). The boiler's own lowest
+    # water — ``value`` it, ``previous`` what the plugin asks for; or a boiler that did not
+    # follow, after which control steps aside — ``value`` what it showed, ``previous`` the
+    # warmer value asked for.
+    LOWEST_WATER_FOUND = "lowest_water_found"
+    PROBE_NOT_FOLLOWED = "probe_not_followed"
 
 
 class Cause(StrEnum):
@@ -689,6 +695,18 @@ def off_hold_moved(at: float, hold_s: float, previous_s: float, source: str) -> 
     """I26.2: the hold of VT's "off" moved at ``at`` to ``hold_s`` from ``previous_s``, in
     seconds, following ``source`` (``core.off_hold.HoldSource``: default, learned, minimum)."""
     return Entry(at, Kind.VT_OFF_HOLD, (source,), value=hold_s, previous=previous_s)
+
+
+def lowest_water_found(at: float, lowest: float | None, asked: float | None) -> Entry:
+    """W32 (Q2): the boiler holds a lowest water of its own, ``lowest``, while the plugin asks for
+    ``asked`` (°C; ``None``: not known)."""
+    return Entry(at, Kind.LOWEST_WATER_FOUND, value=lowest, previous=asked)
+
+
+def probe_not_followed(at: float, shown: float | None, asked: float | None) -> Entry:
+    """W32 (Q2): the boiler showed ``shown`` and did not follow the warmer value ``asked`` for once
+    (°C; ``None``: not known)."""
+    return Entry(at, Kind.PROBE_NOT_FOLLOWED, value=shown, previous=asked)
 
 
 def prune(entries: Iterable[Entry], now: float) -> list[Entry]:

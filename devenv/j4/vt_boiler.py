@@ -62,11 +62,16 @@ from run import (
     E5_CH_READ_BACK,
     FLAME,
     SCENARIOS,
+    TRACE,
     ZONES,
     NotRun,
     Run,
     _flows_or_not_shown,
+    _handed_back,
+    _latch_issue,
     _no_heat_since,
+    _restore_control,
+    forget_control_memory,
     heat_flows,
     main,
 )
@@ -905,6 +910,67 @@ async def V4(r: Run):
         await r.zones()
 
 
+async def V12(r: Run):
+    """the repair's "Restore control" refused while something else keeps control from the boiler:
+    after a step aside, VT's "on" command on another entity (the blocker V4 brings about) — the
+    dialog says so, the latch and the repair stay, nothing is written; VT's command put back, the
+    same button restores control"""
+    central, _zones = await vt_entries(r)
+    on_command = f"{VT_HELPER}/input_boolean.turn_on"
+
+    async def blocked(present: bool) -> bool:
+        found = await r.attr("control", "blockers") or []
+        return ("vt_command_not_helper" in found) is present
+
+    await forget_control_memory(r)
+    try:
+        await r.switch(True)
+        await r.ha.wait(TRACE)
+        await r.sim("force_setpoint", value=62)
+        got = await r.ha.until(lambda: _handed_back(r), 300, 10)
+        r.check(got is not None, f"stepped aside after {got and round(got)} s")
+        await r.sim("force_setpoint")
+        await set_vt_fields(
+            r.ha.rest, central["entry_id"], "central_boiler", {ON_COMMAND: ELSEWHERE}
+        )
+        got = await r.ha.until(lambda: blocked(True), 300, 10)
+        r.check(got is not None, f"VT's command elsewhere: {await r.attr('control', 'blockers')}")
+        t = time.time()
+        answer = await _restore_control(r, await _latch_issue(r))
+        r.check(answer == "abort blocked", f"the button refused: {answer}")
+        await r.ha.wait(60)
+        st = await r.st("control_state")
+        r.check(
+            st["state"] == "handed_back"
+            and st["attributes"].get("latched_by") == ["outside_change"],
+            f"still aside: {st['state']} {st['attributes'].get('latched_by')}",
+        )
+        r.check(await _latch_issue(r) is not None, "the repair stays")
+        r.check(r.cmds(t) == [], f"nothing written: {r.cmds(t)}")
+        await set_vt_fields(
+            r.ha.rest, central["entry_id"], "central_boiler", {ON_COMMAND: on_command}
+        )
+        gone = await r.ha.until(lambda: blocked(False), 300, 10)
+        r.check(gone is not None, "VT's command on the helper again: nothing blocks")
+        answer = await _restore_control(r, await _latch_issue(r))
+        r.check(answer == "create_entry", f"the same button restores control: {answer}")
+        got = await r.ha.until(r.override, 120, 10)
+        st = await r.st("control_state")
+        r.check(
+            got is not None and st["attributes"].get("latched_by") == [],
+            f"a new session: {st['state']}, override after {got and round(got)} s",
+        )
+        r.check(await _latch_issue(r) is None, "the repair is gone")
+    finally:
+        await r.sim("force_setpoint")
+        with contextlib.suppress(Exception):
+            await set_vt_fields(
+                r.ha.rest, central["entry_id"], "central_boiler", {ON_COMMAND: on_command}
+            )
+        await r.ha.wait(60)
+        await r.switch(False)
+
+
 async def V5(r: Run):
     """VT's decision unknown (I12, decision 3): VT's helper made unavailable in Home Assistant's
     state machine with the rooms known — the reason ``vt_decision_unknown``, the boiler handed
@@ -1433,7 +1499,7 @@ async def V11(r: Run):
         await r.zones()
 
 
-SCENARIOS.update({f.__name__: f for f in (V2, V3, V4, V5, V6, V7, V8, V9, V10, V11)})
+SCENARIOS.update({f.__name__: f for f in (V2, V3, V4, V5, V6, V7, V8, V9, V10, V11, V12)})
 
 
 if __name__ == "__main__":

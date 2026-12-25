@@ -42,7 +42,7 @@ import { DEFAULT_RANGE, JOURNAL_DAYS, JOURNAL_PRESETS, sameRange, windowOf, type
 import "./range-picker";
 import { Reconnect } from "./reconnect";
 import { circuitTitle } from "./schematic";
-import { DOMAIN, entityText, type Localize } from "./status";
+import { DOMAIN, circuitsFound, entityText, type Localize } from "./status";
 import { homeZone, profileZone, userLocale } from "./time";
 import { barStyle, clock } from "./timeline";
 import type { HomeAssistant, Installation } from "./types";
@@ -231,10 +231,12 @@ export class SmartBoilerJournal extends LitElement {
   }
 
   /** What an alarm found, in words: the page's text for it, else the alarm's own text for that
-   * state (the outdoor sensor's check); `null` without a finding. */
-  private finding(subject: string | undefined, code: string | undefined): string | null {
-    if (!code) return null;
+   * state (the outdoor sensor's check); W32: the circuits too hot by their names; `null` without a
+   * finding, or with one that is no text. */
+  private finding(subject: string | undefined, code: unknown): string | null {
+    if (typeof code !== "string" || !code) return null;
     return (
+      circuitsFound(this.texts, subject ?? "", code) ??
       this.known(`why.finding_${code}`) ??
       (entityText(this.texts, "binary_sensor", subject ?? "", `state_attributes.status.state.${code}`, "") || code)
     );
@@ -285,7 +287,12 @@ export class SmartBoilerJournal extends LitElement {
       const text = texts(`component.${DOMAIN}.options.step.${step}.data.${key}`);
       if (text) return text;
     }
-    return "";
+    // Set on this page alone, so with its own words: a curve's slope and shift, the pace. W32: a
+    // circuit's, or its floor rooms', after the form's words for that water.
+    const own = /^(water|mixing|floor)_(slope|shift)$/.exec(key);
+    if (!own) return this.known(`curve.param.${key}`) ?? "";
+    const name = this.optionLabel(own[1] === "floor" ? "floor_choice" : "water_choice");
+    return name ? this.t("curve.param_mixing", { name, param: this.t(`curve.param.${own[2]}`) }) : "";
   }
 
   /** I22.19: one change of a settings save: "field: before → after", or "field: changed" for a
@@ -346,9 +353,10 @@ export class SmartBoilerJournal extends LitElement {
         if (entry.was_level !== entry.level) {
           parts.push(this.t("journal.changed", { from: level(entry.was_level), to: level(entry.level) }));
         }
-        const before = entry.was_reason, after = entry.reasons?.[0];
+        const code = (value: unknown) => (typeof value === "string" ? value : null);
+        const before = code(entry.was_reason), after = code(entry.reasons?.[0]);
         if (before !== after) {
-          const text = (code: string | undefined) => this.finding(entry.subject, code) ?? this.t("journal.no_finding");
+          const text = (found: string | null) => this.finding(entry.subject, found) ?? this.t("journal.no_finding");
           parts.push(this.t("journal.changed", { from: text(before), to: text(after) }));
         }
         return { title: this.alarmName(entry.subject), detail: parts.join(" · ") || this.t("journal.changed_plain") };
@@ -484,6 +492,20 @@ export class SmartBoilerJournal extends LitElement {
           ? entityText(this.texts, "sensor", "control_state", `state_attributes.outdoor_source.state.${source}`, "")
           : "";
         return { title: this.t(`journal.${entry.kind}`), detail: [cause ?? "", figures, from].filter(Boolean).join(" · ") };
+      }
+      case "lowest_water_found":
+      case "probe_not_followed": {
+        // W32: what the boiler showed, beside what was asked for; a value that is no temperature
+        // is not said.
+        const shown = this.temperature(entry.value);
+        const asked = this.temperature(entry.previous);
+        const detail =
+          shown == null
+            ? ""
+            : asked == null
+              ? this.t("journal.boiler_shows", { value: this.water(shown) })
+              : this.t("journal.boiler_shows_asked", { value: this.water(shown), asked: this.water(asked) });
+        return { title: this.t(`journal.${entry.kind}`), detail };
       }
       default:
         return { title: this.t(`journal.${entry.kind}`), detail: this.reasons(entry.reasons) };

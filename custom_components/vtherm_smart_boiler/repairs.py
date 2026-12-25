@@ -4,7 +4,8 @@ from __future__ import annotations
 
 import logging
 import math
-from collections.abc import Collection, Mapping, Sequence
+from collections.abc import Callable, Collection, Mapping, Sequence
+from functools import partial
 from typing import Any, Protocol
 
 # Home Assistant validates with probatio, voluptuous's successor, and types its flows with it
@@ -16,7 +17,14 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers import issue_registry as ir
 
 from .advice import ROOM_CANNOT_CALL
-from .const import CONTROL_STORE_MARKER, CONTROL_STORE_VERSION, DOMAIN, UNREADABLE_ISSUE
+from .const import (
+    CONTROL_STORE_MARKER,
+    CONTROL_STORE_VERSION,
+    DOMAIN,
+    LATCHED_ISSUE,
+    UNREADABLE_ISSUE,
+    owes_hand_back,
+)
 from .core.advice import Advice
 from .core.zone_call import CannotCallRoom, VtThresholds
 
@@ -26,10 +34,14 @@ _LOGGER = logging.getLogger(__name__)
 class ReturnedByHandFlow(RepairsFlow):
     """A hand-back is owed that cannot get through — its target replaced or gone for good. The
     user confirms that the boiler runs on its own control again; the plugin then forgets what
-    it owed, stops retrying, and lets the options change the target."""
+    it owed, stops retrying, and lets the options change the target. ``second`` (W32): the notice
+    this dialog was opened from spoke of the circuit the boiler mixes itself, set through these
+    setpoints' entities; ``None``: of the boiler. Only that is settled: whatever else is owed by
+    the time the user confirms is told next."""
 
-    def __init__(self, entry_id: str) -> None:
+    def __init__(self, entry_id: str, second: Collection[str] | None = None) -> None:
         self._entry_id = entry_id
+        self._second = second
 
     async def async_step_init(self, user_input: dict[str, str] | None = None) -> RepairsFlowResult:
         return await self.async_step_confirm()
@@ -42,9 +54,57 @@ class ReturnedByHandFlow(RepairsFlow):
                 # PB-56: the stores written now would be overwritten by the unload's or the
                 # setup's own save, and the debt would come back: the user is asked to retry.
                 return self.async_abort(reason="entry_busy")
-            await async_release(self.hass, self._entry_id)
+            tell_left = await async_release(self.hass, self._entry_id, self._second)
+            if tell_left is not None:
+                # Home Assistant removes the notice right after this step, whatever it says by
+                # then: what is still owed is told at the next turn of the event loop.
+                self.hass.loop.call_soon(tell_left)
             return self.async_create_entry(data={})
         return self.async_show_form(step_id="confirm", data_schema=vol.Schema({}))
+
+
+class ResumeControlFlow(RepairsFlow):
+    """Control stepped aside or stopped, and stays so until the user has seen to the cause (the
+    entry's one latch issue). Confirming restores it (the owner, 2026-12-25): what switching
+    control off and on does (``ControlUnit.async_resume``) — never a command to heat: every
+    condition of control judges the step that follows. Nothing changes while the entry starts,
+    stops or reloads, where no control runs, nor while something else keeps control from the
+    boiler: the notice stays. Where control was switched off meanwhile, or the latch is gone, it
+    just closes."""
+
+    def __init__(self, entry_id: str) -> None:
+        self._entry_id = entry_id
+        self._shown: dict[str, str] = {}  # the notice's own values, as the dialog names them
+
+    async def async_step_init(self, user_input: dict[str, str] | None = None) -> RepairsFlowResult:
+        return await self.async_step_confirm()
+
+    async def async_step_confirm(
+        self, user_input: dict[str, str] | None = None
+    ) -> RepairsFlowResult:
+        if user_input is not None:
+            if entry_busy(self.hass, self._entry_id):
+                return self.async_abort(reason="entry_busy")
+            entry = self.hass.config_entries.async_get_entry(self._entry_id)
+            loaded = entry is not None and entry.state is ConfigEntryState.LOADED
+            unit = getattr(getattr(entry, "runtime_data", None), "control", None)
+            if not loaded or unit is None or unit.hand_back_only:
+                return self.async_abort(reason="not_running")
+            refused = await unit.async_resume()
+            if refused is not None:  # "entry_busy" or "blocked": nothing changed, the notice stays
+                return self.async_abort(reason=refused)
+            # Home Assistant removes the notice right after this step, whatever it says by then:
+            # a latch set again by the resume's own step is told at the next turn of the event
+            # loop.
+            self.hass.loop.call_soon(unit.tell_latch_again)
+            return self.async_create_entry(data={})
+        issue_id = f"{LATCHED_ISSUE}_{self._entry_id}"
+        issue = ir.async_get(self.hass).async_get_issue(DOMAIN, issue_id)
+        if issue is not None and issue.translation_placeholders:
+            self._shown = dict(issue.translation_placeholders)
+        return self.async_show_form(
+            step_id="confirm", data_schema=vol.Schema({}), description_placeholders=self._shown
+        )
 
 
 class ReloadVtFlow(RepairsFlow):
@@ -298,6 +358,371 @@ def technology_errors(options: Mapping[str, Any]) -> dict[str, str]:
     return {} if found is None else {"hard_min": found}
 
 
+# W32 (the owner, 2026-12-24): a house whose circuits must say which water they get — two or more
+# fed straight from the boiler, for which control stays refused until each is answered, or one run
+# by other automation, which works as before until then. One issue per entry.
+CIRCUIT_WATER_ISSUE = "circuit_water_needed"
+# The steps of its form: a circuit fed straight from the boiler, and one run by other automation.
+STRAIGHT_STEP = "straight"
+OTHER_STEP = "other"
+# What a highest water entered, or one that caps the boiler from now on, may not bring about.
+_HIGHEST_WATER_PROBLEMS = ("hard_min_above_max", "hand_back_value_above_max")
+
+
+def circuits_to_answer(options: Mapping[str, Any]) -> dict[str, str]:
+    """W32: the circuits whose water the repair asks about, by their internal IDs in the
+    settings' order, each with its form's step; none where control does not set the water."""
+    from .config_flow import (
+        _circuit_list,
+        circuit_kind,
+        floor_unanswered,
+        mixer_answer,
+        section_shown,
+        water_choice,
+    )
+    from .core.installation import CircuitControl
+
+    if not section_shown(options, "control_curve"):
+        return {}
+    circuits = [
+        circuit
+        for circuit in _circuit_list(options)
+        if isinstance(circuit, Mapping) and circuit.get("id") not in (None, "")
+    ]
+    kinds = [circuit_kind(circuit) for circuit in circuits]
+    several = kinds.count(CircuitControl.UNMIXED_SHARED) > 1
+    waiting: dict[str, str] = {}
+    for circuit, kind in zip(circuits, kinds, strict=True):
+        if kind is CircuitControl.UNMIXED_SHARED and several and water_choice(circuit) is None:
+            waiting[str(circuit["id"])] = STRAIGHT_STEP
+        if kind is CircuitControl.SEPARATE and (
+            mixer_answer(circuit) is None
+            or water_choice(circuit) is None
+            or floor_unanswered(circuit)
+        ):  # answered only with both, as control takes it, and without a mixer with its floor
+            waiting[str(circuit["id"])] = OTHER_STEP
+    return waiting
+
+
+def water_questions(
+    options: Mapping[str, Any],
+    stored: Mapping[str, Any],
+    answers: Mapping[str, Any],
+    fed: Collection[str],
+) -> set[str]:
+    """W32: what the repair asks of a circuit, as answered so far: whether it has a mixer (one run
+    by other automation), its water and a fixed one's temperature, as its form asks them; whether
+    it feeds underfloor loops, of a straight one where the settings do not say it yet, of one run
+    by other automation without a mixer where no room of it is marked; and the highest water,
+    of the latter always, as it caps the boiler's, else of a floor that gets the boiler's water as
+    it is, where missing — also one stored above what makers allow a floor, to be confirmed.
+    ``fed``: the rooms it feeds."""
+    from .config import HAS_MIXER, UNMIXED_UNDERFLOOR, WATER_CHOICE, WATER_TEMPERATURE
+    from .config_flow import (
+        _feeds_unmixed_floor,
+        _has_floor,
+        circuit_fields,
+        circuit_kind,
+        hot_floor_to_confirm,
+        mixer_answer,
+    )
+    from .core.installation import CircuitControl
+
+    given = {**stored, **answers}
+    asked = circuit_fields(options, given, fed=fed) & {HAS_MIXER, WATER_CHOICE, WATER_TEMPERATURE}
+    straight = circuit_kind(stored) is CircuitControl.UNMIXED_SHARED
+    if straight and not _has_floor(stored) and stored.get(UNMIXED_UNDERFLOOR) not in ("yes", "no"):
+        asked.add(UNMIXED_UNDERFLOOR)
+    if mixer_answer(given) is False:
+        # Also where a value stands: it caps the boiler's water for the whole house from now on,
+        # and until now only told when its alarm rises.
+        asked.add("max_flow")
+        if not _has_floor(stored):
+            # So too for an answer: one from another kind of circuit was never shown here.
+            asked.add(UNMIXED_UNDERFLOOR)
+    entered = {**given, "max_flow": stored.get("max_flow")}
+    if _feeds_unmixed_floor(entered) and (
+        entered["max_flow"] is None or hot_floor_to_confirm(entered)
+    ):
+        asked.add("max_flow")
+    return asked
+
+
+def circuit_water_schema(questions: Collection[str], circuit: Mapping[str, Any]) -> vol.Schema:
+    """W32: the repair's form for one circuit — ``questions``, with ``circuit``'s answers so far
+    suggested, none taken for an answer. A floor run by other automation is not offered the main
+    curve, which is the radiators'."""
+    from .config import (
+        CIRCUIT_BOUNDS,
+        HAS_MIXER,
+        HAS_MIXER_ANSWERS,
+        UNMIXED_UNDERFLOOR,
+        WATER_CHOICE,
+        WATER_TEMPERATURE,
+        water_temperature_bounds,
+    )
+    from .config_flow import (
+        FLOOR_ANSWERS,
+        WATER_ANSWERS,
+        _number,
+        _select,
+        circuit_kind,
+        mixer_answer,
+        other_floor,
+        with_need_as_water,
+    )
+    from .core.water import WaterChoice
+
+    given = with_need_as_water(circuit)
+    own_only = mixer_answer(circuit) is not None and other_floor(circuit)
+    choices = [c for c in WATER_ANSWERS if not (own_only and c == WaterChoice.MAIN)]
+
+    def required(key: str, answers: Collection[str]) -> vol.Required:
+        answer = given.get(key)
+        return vol.Required(
+            key, description={"suggested_value": answer} if answer in answers else None
+        )
+
+    def number(key: str) -> vol.Optional:
+        value = given.get(key)
+        return vol.Optional(key, description=None if value is None else {"suggested_value": value})
+
+    fields: dict[Any, Any] = {}
+    floor = {}
+    if UNMIXED_UNDERFLOOR in questions:
+        floor[required(UNMIXED_UNDERFLOOR, FLOOR_ANSWERS)] = _select(
+            UNMIXED_UNDERFLOOR, list(FLOOR_ANSWERS)
+        )
+    if HAS_MIXER in questions:  # the floor's question right after the mixer's, which reveals it
+        fields[required(HAS_MIXER, HAS_MIXER_ANSWERS)] = _select(HAS_MIXER, list(HAS_MIXER_ANSWERS))
+        fields |= floor
+    if WATER_CHOICE in questions:
+        fields[required(WATER_CHOICE, choices)] = _select(WATER_CHOICE, choices)
+    if WATER_TEMPERATURE in questions:
+        bounds = water_temperature_bounds(circuit_kind(circuit))
+        fields[number(WATER_TEMPERATURE)] = _number(*bounds, 0.5, "°C")
+    if HAS_MIXER not in questions:
+        fields |= floor
+    if "max_flow" in questions:
+        fields[number("max_flow")] = _number(*CIRCUIT_BOUNDS["max_flow"], 1, "°C")
+    return vol.Schema(fields)
+
+
+class CircuitWaterFlow(RepairsFlow):
+    """W32: which water the circuits get, asked of one circuit after another
+    (``circuits_to_answer``), each on its own form, which shows again with the fields an answer
+    reveals. Each circuit's answer is stored as soon as it is whole, by the options' save, which
+    sets the entry up again; the issue stays while a circuit is left. Every answer is judged on
+    the options as they are then: a circuit answered, removed or changed meanwhile is asked no
+    more, and the next one is. What the settings' form refuses or warns of once is refused and
+    warned of here; the answers go into the circuit's own fields, changed in the settings
+    later."""
+
+    def __init__(self, entry_id: str) -> None:
+        self._entry_id = entry_id
+        self._circuit: str | None = None  # the circuit asked about now
+        self._answers: dict[str, Any] = {}  # its answers so far, in the plugin's own units
+        self._questions: set[str] = set()  # what its form shows
+        self._shown: Mapping[str, Any] = {}  # I14.13: the numbers shown in °F
+        self._told: dict[str, Any] = {}  # each warning given, with what it was for
+
+    async def async_step_init(self, user_input: dict[str, Any] | None = None) -> RepairsFlowResult:
+        return self._next()
+
+    async def async_step_straight(
+        self, user_input: dict[str, Any] | None = None
+    ) -> RepairsFlowResult:
+        return self._answered(STRAIGHT_STEP, user_input)
+
+    async def async_step_other(self, user_input: dict[str, Any] | None = None) -> RepairsFlowResult:
+        return self._answered(OTHER_STEP, user_input)
+
+    def _next(self) -> RepairsFlowResult:
+        """The form of the first circuit still to answer; the end where none is left."""
+        entry = self.hass.config_entries.async_get_entry(self._entry_id)
+        if entry is None:
+            return self.async_abort(reason="not_running")
+        waiting = circuits_to_answer(entry.options)
+        self._circuit = next(iter(waiting), None)
+        self._answers = {}
+        self._told = {}
+        if self._circuit is None:
+            return self.async_create_entry(data={})
+        return self._form(entry.options, waiting[self._circuit])
+
+    def _stored(self, options: Mapping[str, Any]) -> tuple[int, dict[str, Any], list[str]]:
+        """The circuit asked about as stored now: its place in the list, itself, and the rooms it
+        feeds."""
+        from .config_flow import _circuit_list, circuit_rooms
+        from .vtherm_link import rooms
+
+        circuits = _circuit_list(options)
+        index = next(
+            k
+            for k, circuit in enumerate(circuits)
+            if isinstance(circuit, Mapping) and str(circuit.get("id")) == self._circuit
+        )
+        circuit = dict(circuits[index])
+        fed = circuit_rooms(circuit, circuit, {}, rooms(self.hass), every_room=len(circuits) == 1)
+        return index, circuit, fed
+
+    def _form(
+        self, options: Mapping[str, Any], step: str, errors: dict[str, str] | None = None
+    ) -> RepairsFlowResult:
+        from .config import NEEDED_TEMPERATURE, circuit_label, text_placeholders
+        from .config_flow import (
+            _degrees,
+            hot_floor_placeholders,
+            in_system_unit,
+            lowest_water_text,
+        )
+        from .units import system_unit
+
+        index, stored, fed = self._stored(options)
+        self._questions = water_questions(options, stored, self._answers, fed)
+        system = system_unit(self.hass.config.units.temperature_unit)
+        schema, self._shown = in_system_unit(
+            circuit_water_schema(self._questions, {**stored, **self._answers}), system
+        )
+        return self.async_show_form(
+            step_id=step,
+            data_schema=schema,
+            errors=errors or {},
+            description_placeholders={
+                **text_placeholders(system),
+                **hot_floor_placeholders(system),
+                "name": circuit_label(stored, index),
+                "needed": _degrees(stored.get(NEEDED_TEMPERATURE), system),
+                "lowest_water": lowest_water_text(options, system),
+            },
+        )
+
+    def _answered(self, step: str, user_input: dict[str, Any] | None) -> RepairsFlowResult:
+        from .config_flow import answers_in_own_units
+        from .const import CIRCUITS
+        from .units import system_unit
+
+        entry = self.hass.config_entries.async_get_entry(self._entry_id)
+        if entry is None:
+            return self.async_abort(reason="not_running")
+        options = entry.options
+        if (
+            user_input is None
+            or self._circuit is None
+            or circuits_to_answer(options).get(self._circuit) != step
+        ):
+            return self._next()  # answered elsewhere, removed or of another kind meanwhile
+        system = system_unit(self.hass.config.units.temperature_unit)
+        self._answers |= dict.fromkeys(self._questions)  # one emptied is no answer
+        self._answers |= answers_in_own_units(user_input, self._shown, system)
+        index, stored, fed = self._stored(options)
+        if water_questions(options, stored, self._answers, fed) - self._questions:
+            return self._form(options, step)  # an answer revealed a question
+        circuit = with_water_answers(options, stored, self._answers, fed)
+        circuits = list(options[CIRCUITS])
+        circuits[index] = circuit
+        changed = {**options, CIRCUITS: circuits}
+        if errors := self._errors(options, changed, circuit, stored, fed):
+            return self._form(options, step, errors)
+        if entry_busy(self.hass, self._entry_id):
+            # The entry is being set up again, after the circuit before: a save now would be
+            # stored and not followed. Asked again, the answers kept.
+            return self._form(options, step, {"base": "entry_busy"})
+        circuits[index] = with_hot_floor_kept(circuit)
+        self.hass.config_entries.async_update_entry(entry, options={**options, CIRCUITS: circuits})
+        return self._next()
+
+    def _errors(
+        self,
+        options: Mapping[str, Any],
+        changed: Mapping[str, Any],
+        circuit: dict[str, Any],
+        stored: Mapping[str, Any],
+        fed: Collection[str],
+    ) -> dict[str, str]:
+        """What the settings' form would refuse in the circuit as answered, then its warnings,
+        each given once for the same answers."""
+        from .config_flow import (
+            FLOOR_OWN_WATER,
+            HOT_FLOOR,
+            _feeds_unmixed_floor,
+            circuit_water_error,
+            floor_water,
+            floor_water_new,
+            hot_floor_to_confirm,
+            options_blockers,
+        )
+
+        if error := circuit_water_error(options, circuit, fed):
+            return error
+        if _feeds_unmixed_floor(circuit) and circuit.get("max_flow") is None:
+            return {"max_flow": "max_flow_needed_for_underfloor"}
+        before = options_blockers(options) or ()
+        after = options_blockers(changed) or ()
+        for problem in _HIGHEST_WATER_PROBLEMS:
+            if problem in after and problem not in before:
+                return {"max_flow" if "max_flow" in self._questions else "base": problem}
+        for warning, field, due, about in (
+            (FLOOR_OWN_WATER, "base", floor_water_new(circuit, stored), floor_water(circuit)),
+            (HOT_FLOOR, "max_flow", hot_floor_to_confirm(circuit), dict(circuit)),
+        ):
+            if due and self._told.get(warning) != about:
+                self._told[warning] = about
+                return {field: warning}
+        return {}
+
+
+def with_water_answers(
+    options: Mapping[str, Any],
+    stored: Mapping[str, Any],
+    answers: Mapping[str, Any],
+    fed: Collection[str],
+) -> dict[str, Any]:
+    """W32: the circuit ``stored`` with the repair's answers as its form would store them: only
+    what was asked, a curve of its own with the slope it starts from, a highest water entered
+    with its too-hot alarm, one emptied without; an excess left from another kind of mixer goes,
+    as does an answer the form asks no more with this mixer (``without_other_kinds_answers``)."""
+    from .config import WATER_EXCESS
+    from .config_flow import (
+        MAX_FLOW_ALARM,
+        MAX_FLOW_ALARM_MIN,
+        circuit_alarm_error,
+        circuit_fields,
+        mixer_kind,
+        with_own_slopes,
+        without_other_kinds_answers,
+    )
+    from .core.alarms import CIRCUIT_ALARM_MIN, CIRCUIT_ALARM_RISE_K
+
+    asked = water_questions(options, stored, answers, fed)
+    given = {key: answers[key] for key in asked if answers.get(key) not in (None, "")}
+    answered = {**stored, **given}
+    shown = asked | circuit_fields(options, answered, fed=fed)
+    kept = without_other_kinds_answers(stored, answered, shown)
+    circuit = {key: value for key, value in kept.items() if key not in asked} | given
+    if mixer_kind(circuit) != mixer_kind(stored):
+        circuit.pop(WATER_EXCESS, None)
+    if "max_flow" in given:
+        if circuit.get(MAX_FLOW_ALARM) is None or circuit_alarm_error(circuit):
+            circuit[MAX_FLOW_ALARM] = given["max_flow"] + CIRCUIT_ALARM_RISE_K
+        circuit.setdefault(MAX_FLOW_ALARM_MIN, CIRCUIT_ALARM_MIN)
+    elif "max_flow" in asked:  # emptied: no maximum, no alarm above it
+        circuit.pop(MAX_FLOW_ALARM, None)
+        circuit.pop(MAX_FLOW_ALARM_MIN, None)
+    return with_own_slopes(circuit, fed)
+
+
+def with_hot_floor_kept(circuit: Mapping[str, Any]) -> dict[str, Any]:
+    """W32: the circuit as stored: a floor's highest water confirmed above what makers allow is
+    kept with the value confirmed, one confirmed for another value goes (I22.18)."""
+    from .config_flow import MAX_FLOW_CONFIRMED, hot_floor
+
+    found = {key: value for key, value in circuit.items() if key != MAX_FLOW_CONFIRMED}
+    if hot_floor(found):
+        found[MAX_FLOW_CONFIRMED] = found["max_flow"]
+    return found
+
+
 def entry_busy(hass: HomeAssistant, entry_id: str) -> bool:
     """The entry is being set up, unloaded or reloaded — Home Assistant holds its setup lock
     for all of these — so its stores are about to be written by the entry itself."""
@@ -310,35 +735,65 @@ def entry_busy(hass: HomeAssistant, entry_id: str) -> bool:
     return lock is not None and lock.locked()
 
 
-async def async_release(hass: HomeAssistant, entry_id: str) -> None:
-    """Forget an owed hand-back: in the running unit, or in the stores the last run left."""
+async def async_release(
+    hass: HomeAssistant, entry_id: str, second: Collection[str] | None = None
+) -> Callable[[], None] | None:
+    """Forget an owed hand-back: in the running unit, or in the stores the last run left — the
+    boiler's, or, with ``second``, that of the circuit it mixes itself through these setpoints'
+    entities (W32); never the one beside it. What tells of anything still owed then, for the
+    caller to run once the notice confirmed is gone."""
     entry = hass.config_entries.async_get_entry(entry_id)
     if entry is None:
-        return
-    # The user stated that the boiler runs on its own: the notice of a lost memory is settled.
-    ir.async_delete_issue(hass, DOMAIN, f"{UNREADABLE_ISSUE}_{entry_id}")
+        return None
+    if second is None:
+        # The user stated that the boiler runs on its own: the notice of a lost memory is settled.
+        ir.async_delete_issue(hass, DOMAIN, f"{UNREADABLE_ISSUE}_{entry_id}")
     if entry.state is not ConfigEntryState.LOADED:
-        await _async_release_stored(hass, entry_id)  # disabled, or its options unreadable
-        return
+        # Disabled, or its options unreadable.
+        return await _async_release_stored(hass, entry_id, second)
     coordinator = entry.runtime_data
     unit = coordinator.control or coordinator.hand_back_unit
     if unit is not None:
-        await unit.async_release_owed_hand_back()  # after an attempt on its way (P-51)
-        return
+        await unit.async_release_owed_hand_back(second)  # after an attempt on its way (P-51)
+        tell_again: Callable[[], None] = unit.tell_owed_again
+        return tell_again
     # No unit: the options that took the boiler are gone; the store keeps what was owed.
     _LOGGER.warning("The owed hand-back is settled by hand, as the user confirmed")
-    coordinator.stored_control = {
-        **coordinator.stored_control,
-        "controlling": False,
-        "hand_back_pending": False,
-    }
+    state = _settled(coordinator.stored_control, second)
+    coordinator.stored_control = state
     await coordinator.async_save_control_now()
+    return partial(_report_stored, hass, entry_id, state)
 
 
-async def _async_release_stored(hass: HomeAssistant, entry_id: str) -> None:
-    """The control store and the entry store's copy say nothing is owed any more. A control
-    store that cannot be read is written afresh from what could be read, as the user stated
-    that the boiler was returned."""
+def _settled(state: Mapping[str, Any], second: Collection[str] | None) -> dict[str, Any]:
+    """A stored control state once the user confirmed: nothing of the boiler's owed, or — with
+    ``second`` — nothing of the circuit it mixes itself through these entities, nor what names
+    none (W32). The rest of what is owed stays, and so does that circuit's fault."""
+    from .second_drive import without_holds
+
+    if second is None:
+        return {**state, "controlling": False, "hand_back_pending": False}
+    return {**state, **without_holds(state, second)}
+
+
+def _report_stored(hass: HomeAssistant, entry_id: str, state: Mapping[str, Any]) -> None:
+    """The notice of what a stored control state still owes, the boiler's first; none without."""
+    from .control import report_owed_hand_back
+    from .second_drive import stored_debts, stored_hold
+
+    if owes_hand_back(state):
+        report_owed_hand_back(hass, entry_id, persistent=True)
+    elif stored_hold(state):
+        report_owed_hand_back(hass, entry_id, persistent=True, second=stored_debts(state))
+
+
+async def _async_release_stored(
+    hass: HomeAssistant, entry_id: str, second: Collection[str] | None
+) -> Callable[[], None]:
+    """The control store and the entry store's copy say nothing is owed any more of what the user
+    spoke of (``_settled``). A control store that cannot be read is written afresh from what could
+    be read, as the user stated that the boiler was returned. What else is owed stays stored: the
+    next start hands it back (W32)."""
     from homeassistant.helpers.importlib import async_import_module
 
     await async_import_module(hass, f"{__package__}.coordinator")
@@ -350,12 +805,14 @@ async def _async_release_stored(hass: HomeAssistant, entry_id: str) -> None:
     control = control_store(hass, entry_id)
     read = await async_read_control_state(hass, entry_id, options, main=main, control=control)
     _LOGGER.warning("The owed hand-back is settled by hand, as the user confirmed")
-    state = {**read.state, "controlling": False, "hand_back_pending": False}
-    await control.async_save(state)
-    if isinstance(read.main, dict):
-        await main.async_save(
-            {**read.main, "control": state, CONTROL_STORE_MARKER: CONTROL_STORE_VERSION}
-        )
+    state = _settled(read.state, second)
+    if second is None or state != read.state:
+        await control.async_save(state)
+        if isinstance(read.main, dict):
+            await main.async_save(
+                {**read.main, "control": state, CONTROL_STORE_MARKER: CONTROL_STORE_VERSION}
+            )
+    return partial(_report_stored, hass, entry_id, state)
 
 
 # I22.17 (the owner, 2026-12-08): the rooms VT's central boiler can never call for on their own,
@@ -451,17 +908,25 @@ def _count(value: object) -> str:
 async def async_create_fix_flow(
     hass: HomeAssistant, issue_id: str, data: dict[str, Any] | None
 ) -> RepairsFlow:
-    entry_id = (data or {}).get("entry_id")
+    data = data if isinstance(data, dict) else {}
+    entry_id = data.get("entry_id")
     if issue_id.startswith("hand_back_owed_") and isinstance(entry_id, str):
-        return ReturnedByHandFlow(entry_id)
+        # W32: as the notice stands at this moment, which is what the dialog shows.
+        second = data.get("second")
+        named = tuple(second.split(",")) if isinstance(second, str) else None
+        return ReturnedByHandFlow(entry_id, named)
+    if issue_id.startswith(f"{LATCHED_ISSUE}_") and isinstance(entry_id, str):
+        return ResumeControlFlow(entry_id)
     if issue_id.startswith("vt_reload_once_"):
         return ReloadVtFlow()
     if issue_id.startswith("vt_thermostats_not_counted_") and isinstance(entry_id, str):
-        subject = (data or {}).get("subject")
+        subject = data.get("subject")
         return OutsideBoilerFlow(entry_id, subject if isinstance(subject, str) else None)
     if issue_id.startswith(f"{TECHNOLOGY_ISSUE}_") and isinstance(entry_id, str):
         return BoilerTechnologyFlow(entry_id)
-    review = (data or {}).get("review")
+    if issue_id.startswith(f"{CIRCUIT_WATER_ISSUE}_") and isinstance(entry_id, str):
+        return CircuitWaterFlow(entry_id)
+    review = data.get("review")
     if issue_id.startswith("changed_default_") and isinstance(entry_id, str) and review:
         return ChangedDefaultFlow(entry_id, str(review))
     return ConfirmRepairFlow()

@@ -104,7 +104,6 @@ BASE_GATEWAY: dict[str, object] = {
     # No frost protection of the plugin's since I12.10: VT's frost preset and central mode.
     # When the boiler does not listen or another controller drives it.
     "write_ignored": "info",
-    "return_after_outside_change": False,
 }
 
 # Instances 2 to 5: the starts criterion's house (docs/en/testing/test-environment.md §5) — the

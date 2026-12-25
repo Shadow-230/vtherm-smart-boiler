@@ -10,11 +10,11 @@ that drive's fault.
 
 - MV1: both circuits calling — the boiler's water at the radiators' curve, the floor's mixed water
   at its own curve's target.
-- MV2: only the floor calling — the boiler's water at the floor's target plus the 5-K margin
+- MV2: only the floor calling — the boiler's water at the floor's target plus the 5-K excess
   (``mixing_only``), below the radiators' curve; the mixed water at its target.
-- MV3: the claim — a radiator room calling briefly raises the water to the radiators' curve at
-  once, and the water stays there for the claim's 30 minutes after its last call, then falls back
-  to the floor's need.
+- MV3: the hold — a radiator room calling briefly raises the water to the radiators' curve at
+  once, and the water stays there for the hold's 15 minutes after its last call (W32), then falls
+  back to the floor's need.
 - MV4: the mixed water too hot — the controller's target ignored at its highest (A) or the valve
   stuck open (B), the boiler's water hot (the outdoor temperature at −15 °C): the valve closed
   about 60 s after the water passes the maximum by 2 K, with its alarm and journal entry; still
@@ -68,15 +68,15 @@ ALARM_LOST = "alarm_mixed_sensor_lost"
 ALARM_NOT_CLOSING = "alarm_mixing_valve_not_closing"
 # The circuit's menu item: the second circuit, after the radiators'.
 CIRCUIT_ITEM = "circuit_2"
-# The plugin's numbers (``core.mixing``, ``core.controller``; the in-process test,
-# tests/integration/test_j4_mixing.py, holds them equal): the margin above a mixed circuit's
-# target, the too-hot trip and its time, the second stage after the close, the claim's hold after
-# a circuit's last call.
-MARGIN_K = 5.0
+# The plugin's numbers (``core.mixing``, ``core.water``; the in-process test,
+# tests/integration/test_j4_mixing.py, holds them equal): the first value of the excess above a
+# mixed circuit's target, the too-hot trip and its time, the second stage after the close, the
+# hold after a group's last call (one cycle of VT where that is longer; the instances' are shorter).
+EXCESS_K = 5.0
 OVERHEAT_K = 2.0
 OVERHEAT_S = 60.0
 STUCK_S = 180.0
-CLAIM_HOLD_S = 1800.0
+HOLD_S = 900.0
 # How the scenarios judge: a control step and the entity's report, at most; the shown values'
 # rounding (0.1 K); the mixed water at its target within this, held this long; a write on the
 # entity's step (0.5 K) or the gateway's display.
@@ -286,7 +286,7 @@ async def full_duty(r: Run, zones: Iterable[str]) -> float | None:
 async def start_heating(r: Run, zones: Iterable[str]) -> float:
     """``zones`` calling, control on, until it heats past the ramp with the valve regulating.
     Control goes on only once no other room calls: a room calling at its first step would claim
-    the boiler's water for the radiators' curve for the claim's 30 minutes."""
+    the boiler's water for the radiators' curve for the hold's 15 minutes."""
     wanted = list(zones)
     await rooms(r, wanted)
     others = [zone for zone, _t in ZONES if zone not in wanted]
@@ -416,8 +416,8 @@ async def MV1(r: Run):
             "mixing_only" not in reasons
             and floor is not None
             and target is not None
-            and floor + MARGIN_K < target,
-            f"above the floor's need: the floor's target {floor} + {MARGIN_K:g} K",
+            and floor + EXCESS_K < target,
+            f"above the floor's need: the floor's target {floor} + {EXCESS_K:g} K",
         )
         await mixed_at_target(r, "the floor")
         await check_drive(r, drive)
@@ -428,7 +428,7 @@ async def MV1(r: Run):
 
 async def MV2(r: Run):
     """I28.6: only the floor calling — the boiler's water at the floor's target plus the 5-K
-    margin (reason mixing_only), cooler than the radiators' curve, written so; the mixed water at
+    excess (reason mixing_only), cooler than the radiators' curve, written so; the mixed water at
     its target"""
     await need_circuit(r)
     try:
@@ -445,14 +445,14 @@ async def floor_only_water(r: Run, since: float) -> None:
     target, reasons = await water(r)
     floor = _number((await circuit(r)).get("target"))
     curve = await curve_now(r)
-    need = None if floor is None else floor + MARGIN_K
+    need = None if floor is None else floor + EXCESS_K
     r.check(
         "mixing_only" in reasons
         and target is not None
         and need is not None
         and abs(target - need) <= ROUNDING_K,
         f"the boiler's water at the floor's need: {target}, the floor's target {floor} + "
-        f"{MARGIN_K:g} K {reasons}",
+        f"{EXCESS_K:g} K {reasons}",
     )
     r.check(
         target is not None and curve is not None and target < curve,
@@ -466,10 +466,10 @@ async def floor_only_water(r: Run, since: float) -> None:
 
 
 async def MV3(r: Run):
-    """I28.3: the claim — the floor alone calling (mixing_only), a radiator room calls briefly:
-    the water rises to the radiators' curve at once and stays there, never mixing_only, for 20 of
-    the claim's 30 minutes after the room's last call; then it falls back to the floor's need,
-    not before the 30 minutes"""
+    """W32: the hold — the floor alone calling (mixing_only), a radiator room calls briefly:
+    the water rises to the radiators' curve at once and stays there, never mixing_only, for 10 of
+    the hold's 15 minutes after the room's last call; then it falls back to the floor's need,
+    not before the 15 minutes"""
     await need_circuit(r)
     bedroom = "zone_bedroom"
     target = dict(ZONES)[bedroom]
@@ -515,20 +515,20 @@ async def MV3(r: Run):
         ended = time.time()
         r.note(f"the bedroom's last call ended; calling {await calling(r)}")
         dropped: list[str] = []
-        while time.time() - ended < CLAIM_HOLD_S - 600:
+        while time.time() - ended < HOLD_S - 300:
             await r.ha.wait(60)
             if not await at_curve():
                 dropped.append(f"{round(time.time() - ended)} s: {await water(r)}")
         r.check(
             dropped == [],
-            f"held at the radiators' curve for {(CLAIM_HOLD_S - 600) / 60:g} min: {dropped[:3]}",
+            f"held at the radiators' curve for {(HOLD_S - 300) / 60:g} min: {dropped[:3]}",
         )
         fell = await until(r, floor_only, 1200 + 600, 30.0)
         after = time.time() - ended
         r.check(
-            fell is not None and after >= CLAIM_HOLD_S - STEP_S,
-            f"back to the floor's need once the claim expired: {round(after)} s after the "
-            f"bedroom's last call (the hold {CLAIM_HOLD_S:g} s): {await water(r)}",
+            fell is not None and after >= HOLD_S - STEP_S,
+            f"back to the floor's need once the hold ended: {round(after)} s after the "
+            f"bedroom's last call (the hold {HOLD_S:g} s): {await water(r)}",
         )
     finally:
         await switch_off(r)
@@ -819,10 +819,10 @@ async def MV7(r: Run):
         r.check(floor == FIXED, f"the circuit's target fixed: {floor}")
         target, reasons = await water(r)
         curve = await curve_now(r)
-        need = None if curve is None else max(curve, FIXED + MARGIN_K)
+        need = None if curve is None else max(curve, FIXED + EXCESS_K)
         r.check(
             target is not None and need is not None and abs(target - need) <= ROUNDING_K,
-            f"the boiler's water the higher of the curve {curve} and {FIXED + MARGIN_K:g}: "
+            f"the boiler's water the higher of the curve {curve} and {FIXED + EXCESS_K:g}: "
             f"{target} {reasons}",
         )
         await mixed_at_target(r, "the fixed target")

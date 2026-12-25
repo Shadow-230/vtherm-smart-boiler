@@ -62,7 +62,11 @@ p.79); the rests and short gaps — the rooms' control ended the call (BRE, 2017
 with the most breaks leads; a tie, or no break of any, names none — the plugin's choice: no
 publication sets how many breaks a cause needs. Each cycling break with the rooms at their
 setpoint is placed by its own reading against the crossover. Hot water, restarts — Home
-Assistant's and the interface's — and unknown take no part.
+Assistant's and the interface's — and unknown take no part. In a house with more than one water
+(W32) "too warm" and "too cold" are said only of one: of the main curve's, by its rooms, or of the
+device's while control did not hold the boiler — where most of the breaks that lead so ended a
+burn on that water, and lead among its own; elsewhere nothing leads. The counts shown are the
+boiler's, whoever's the water.
 
 Information only: nothing here decides heating, which stays VT's (principle 12). No Home
 Assistant imports.
@@ -72,7 +76,7 @@ from __future__ import annotations
 
 import math
 from collections.abc import Iterable, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from enum import StrEnum
 from itertools import pairwise
 from typing import Any
@@ -85,6 +89,7 @@ from .season import BAND_K, band_of
 from .series import Series
 from .signals import SIGNAL_SPECS, Signal
 from .stops import REST_MIN_S, Call, history_call, pause_in, room_short
+from .water_source import DEVICE_WATER, MAIN_GROUP, ONE_WATER, HouseWaters
 
 HOUR = 3600.0
 
@@ -107,6 +112,9 @@ class Lead(StrEnum):
     WARM_WATER = "warm_water"  # ... at or below it: the water warmer than the rooms need
     COLD_WATER = "cold_water"  # the boiler cycling with a room short: the water too cold
     ROOMS = "rooms"  # the rests and short gaps: the rooms' control
+    # W32: the water's two in a house with more than one water, by the main curve's water alone.
+    WARM_WATER_MAIN_CURVE = "warm_water_main_curve"
+    COLD_WATER_MAIN_CURVE = "cold_water_main_curve"
 
 
 @dataclass(frozen=True, slots=True)
@@ -397,26 +405,62 @@ def look_at_breaks(
     *,
     outdoor: Series[float] | None = None,
     down: Sequence[tuple[float, float]] = (),
+    waters: HouseWaters = ONE_WATER,
 ) -> BreakBands | None:
     """The breaks of the history kept within ``[start, end)``, by band: the call as I20.1 reads
     it (``core.stops.history_call``), the outdoor (the history's, or ``outdoor``: the analysis's,
     a stuck sensor left out), the hot-water signal, the plugin's downtimes, the rooms kept,
-    the interface's restarts (I22.19). ``None`` without a flame signal mapped (S-43)."""
+    the interface's restarts (I22.19), the house's ``waters`` (W32). ``None`` without a flame
+    signal mapped (S-43)."""
     if not history.is_mapped(Signal.FLAME):
         return None
     flame = history.signal(Signal.FLAME)
     weather = history.outdoor() if outdoor is None else outdoor
-    found = classify_breaks(
-        flame,
-        burns,
-        history_call(history),
-        weather,
-        start,
-        end,
-        rest_s,
-        dhw=history.signals.get(Signal.DHW_ACTIVE),
-        down=down,
-        rooms=tuple(history.zones.values()),
-        restarts=history.interface_restarts,
-    )
-    return break_bands(found, flame, weather, start, end, crossover)
+    call = history_call(history)
+
+    def bands(rooms: Iterable[ZoneSeries], holder: str | None) -> BreakBands:
+        found = classify_breaks(
+            flame,
+            burns,
+            call,
+            weather,
+            start,
+            end,
+            rest_s,
+            dhw=history.signals.get(Signal.DHW_ACTIVE),
+            down=down,
+            rooms=tuple(rooms),
+            restarts=history.interface_restarts,
+        )
+        if holder is not None:
+            found = tuple(
+                b for b in found if waters.given(history.water, holder, b.start - 1.0, b.start)
+            )
+        return break_bands(found, flame, weather, start, end, crossover)
+
+    every = tuple(history.zones.values())
+    shown = bands(every, None)
+    if shown.lead not in _BY_MAIN_CURVE or not (waters.several or len(history.water)):
+        return shown
+    main = [z for z in every if not waters.several or waters.has(MAIN_GROUP, z.zone_id)]
+    if _leads_too(shown, bands(main, MAIN_GROUP)):
+        return replace(shown, lead=_BY_MAIN_CURVE[shown.lead]) if waters.several else shown
+    if waters.several and _leads_too(shown, bands(every, DEVICE_WATER)):
+        return shown
+    return replace(shown, lead=None)
+
+
+_BY_MAIN_CURVE = {
+    Lead.WARM_WATER: Lead.WARM_WATER_MAIN_CURVE,
+    Lead.COLD_WATER: Lead.COLD_WATER_MAIN_CURVE,
+}
+
+
+def _leads_too(shown: BreakBands, own: BreakBands) -> bool:
+    """Whether what leads in all the breaks leads among one water's ``own`` too, most of the
+    breaks that say so being its."""
+    if shown.lead is Lead.WARM_WATER:
+        count, total = own.cycling_below, shown.cycling_below
+    else:
+        count, total = own.cycling_rooms_short, shown.cycling_rooms_short
+    return own.lead is shown.lead and 2 * count > total

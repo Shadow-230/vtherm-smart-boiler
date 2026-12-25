@@ -384,21 +384,27 @@ def test_ignored_from_the_start_keeps_the_other_target() -> None:
     assert out.setpoint is not None  # tried again
 
 
-def test_a_gateway_reset_loses_both_overrides_as_one_lost_command() -> None:
+@pytest.mark.parametrize(
+    ("before", "fallbacks"), [(20.0, (410.0,)), (0.0, ())], ids=["at_20", "at_0"]
+)
+def test_a_gateway_reset_loses_both_overrides_as_one_lost_command(
+    before: float, fallbacks: tuple[float, ...]
+) -> None:
     """M1: the setpoint and heating on/off back at their values from before the plugin in the
     same step, with no other trace: both sent again at once, one loss for the warning, each
-    guard's first fall-back without a trace, no event."""
+    guard's first fall-back without a trace, no event. A setpoint of 0 is answered and counted
+    alike, but is no fall-back yet (W32, R6.4)."""
     echoed = GuardConfig(write_type=WriteType.EXPIRING, two_valued=True)
     config = replace(CONFIG, switch_guard=echoed)
-    state, out = loop_step(LoopState(), inputs(0.0), 0.0, config, False)
+    state, out = loop_step(LoopState(), inputs(0.0), before, config, False)
     value = out.setpoint.value
     state, _ = run(state, config, 10.0, 400.0, value, True)
-    state, out = loop_step(state, inputs(410.0), 0.0, config, False)
+    state, out = loop_step(state, inputs(410.0), before, config, False)
     assert out.setpoint == WriteAction(value, WriteKind.RESEND)
     assert out.heating == WriteAction(1.0, WriteKind.RESEND)
     assert out.events == ()
     assert len(state.losses) == 1
-    assert state.setpoint.fallbacks == (410.0,)
+    assert state.setpoint.fallbacks == fallbacks
     assert state.switch.fallbacks == (410.0,)
 
 

@@ -1,5 +1,6 @@
-"""Heating on/off, the external-control switch, one valve per zone for VT's thermostats, and
-the relay of an on/off boiler."""
+"""Heating on/off, the external-control switch, one valve per zone for VT's thermostats, the
+relay of an on/off boiler, and with ``second_circuit`` (L74) the switch of the circuit the boiler
+mixes itself."""
 
 from __future__ import annotations
 
@@ -10,7 +11,7 @@ from homeassistant.core import Context, HomeAssistant, callback
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from . import DOMAIN, SimHub
-from .entity import SimEntity
+from .entity import SecondEntity, SimEntity
 
 
 async def async_setup_platform(
@@ -26,7 +27,35 @@ async def async_setup_platform(
     entities += [ZoneValve(hub, zone.zone_id) for zone in hub.sim.zones]
     if hub.sim.relay is not None:
         entities.append(RelaySwitch(hub))
+    if hub.sim.config.second_circuit:
+        entities.append(SecondHeating(hub))
     async_add_entities(entities)
+
+
+class SecondHeating(SecondEntity, SwitchEntity):
+    """The enable of the circuit the boiler mixes itself, or its mixer module's pump (L74)."""
+
+    platform_domain = "switch"
+
+    def __init__(self, hub: SimHub) -> None:
+        super().__init__(hub, "second_heating", "second circuit heating")
+
+    @property
+    def is_on(self) -> bool:
+        return self.second.on
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        writes = [w for w in self.hub.sim.second_writes if w[1] == "heating"]
+        return {"writes": len(writes)}
+
+    async def async_turn_on(self, **kwargs: Any) -> None:
+        self.hub.sim.second_heating_write(self.hub.now(), True)
+        self.hub.refresh()
+
+    async def async_turn_off(self, **kwargs: Any) -> None:
+        self.hub.sim.second_heating_write(self.hub.now(), False)
+        self.hub.refresh()
 
 
 class HeatingSwitch(SimEntity, SwitchEntity):

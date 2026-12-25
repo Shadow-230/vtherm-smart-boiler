@@ -261,7 +261,8 @@ def _compare_runner(commit: str) -> dict[str, str]:
     if kind.returncode != 0 or kind.stdout.strip() != b"commit":
         _refuse(
             f"test instance {N} runs commit {commit}, which this checkout does not hold as a"
-            f" commit ({short}): fetch qas and stand on it, or deploy again"
+            f" commit ({short}): fetch the branch it was deployed from and stand on it, or"
+            " deploy again"
         )
     listed = _git(
         "ls-tree", "-r", "-z", "--full-tree", commit, "--", _RUNNER_FOLDER, *BROWSER_FILES

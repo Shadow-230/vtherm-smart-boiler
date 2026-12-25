@@ -308,7 +308,8 @@ def test_safety_ticks_and_hints(connection: str) -> None:
 KNOWN_LIMITS = {
     "otgw": ("read_back_is_gateway_echo",),
     "esphome_opentherm": ("low_setpoint_leaves_ch_enabled",),
-    "ems_esp": ("setpoint_only_below_panel_setting",),
+    # W32 (R6.5): and the one to check on one's own boiler before control is switched on
+    "ems_esp": ("setpoint_only_below_panel_setting", "may_keep_setpoint_or_ignore_off"),
 }
 
 

@@ -140,6 +140,17 @@ Proxmox host, so the firewall there is out of its reach.
   exists only locally is refused. The script itself must be `qas`'s, byte for byte: a checkout
   whose script differs from `qas`'s in any byte (ahead, behind or edited) is refused. Bring the
   script up to `qas` first.
+- Another branch is sent only on the owner's word for that branch (the owner, 2026-12-25), so a
+  change can be tested before it is merged: `--owner-branch NAME` takes the branch `NAME` of the
+  same repository on GitHub instead of `qas`. With it, `--commit HASH` (the full hash of 40
+  digits) takes an earlier commit of that branch instead of its newest, so a branch that moved
+  on during a test can be deployed again as it was. The script itself must then be that
+  commit's, byte for byte, as it must be `qas`'s otherwise. Without these arguments the newest
+  `qas` is sent, and nothing not merged into `qas` can reach the test host. Wrong arguments end
+  with exit code 2: a name that is not a plain branch name, `--owner-branch` given twice,
+  `--commit` without `--owner-branch`, or a hash that is not a full one. A branch GitHub does
+  not hold, or a commit that is not in the branch's history on GitHub, is refused (`Refused:`,
+  exit code 6). Wherever this section says `qas`, the branch named stands for it.
 - VT and SmartPI are the one exception: they are not this project's code and still come from
   `vendor/`. Before each deploy two checks are made (the owner's condition, 2026-12-20):
   1. Each link in `vendor/custom_components/` must point to the folder the tests' pin names (the
@@ -179,18 +190,20 @@ Proxmox host, so the firewall there is out of its reach.
   file) is a `Refused:` line with "the files could not be packed" and tar's own words, exit code
   6, and the host is not contacted.
 - What the deploy prints (standard output), in this order: a dry run first prints `Would deploy
-  to …`; then `Source: qas on GitHub (<address>), commit
-  <commit>.`; one line for each of VT and SmartPI, saying it is the tests' pin and the newest
+  to …`; then `Source: <branch> on GitHub (<address>), commit
+  <commit>.` (`qas`, or the branch given with `--owner-branch`), and with that argument the line
+  `Sent on the owner's word (--owner-branch).`; one line for each of VT and SmartPI, saying it is the tests' pin and the newest
   release, or that a newer release is out and left out on the owner's word
   (`--owner-declined`); with `--own-vt` the one line `VT and SmartPI: the instance's own
   (--own-vt).`; the Home Assistant line; for a real deploy, after the host's steps, `Deployed to
   <host> (container …, port …); Home Assistant is restarting.`; and then the record in one line:
-  `Record: SOURCE=github COMMIT=<commit> TREE=<tree> VT=<version> SMARTPI=<version>
+  `Record: SOURCE=github BRANCH=<branch> COMMIT=<commit> TREE=<tree> VT=<version> SMARTPI=<version>
   VT_NEWEST=<tag> SMARTPI_NEWEST=<tag>`. A dry run prints the record after the Home Assistant
   line, and the list of the files it would send after the record.
 - A real deploy keeps the record in `deployed.txt` in the instance's directory on the test
-  machine (`TEST_HA_DIR`, or `TEST_HA_DIR_N`), eight lines: `DEPLOYED_AT=` (UTC time, or
-  `unknown` where the machine's clock gave no answer), `SOURCE=github`, `COMMIT=`, `TREE=`,
+  machine (`TEST_HA_DIR`, or `TEST_HA_DIR_N`), nine lines: `DEPLOYED_AT=` (UTC time, or
+  `unknown` where the machine's clock gave no answer), `SOURCE=github`, `BRANCH=` (`qas`, or the
+  branch sent on the owner's word), `COMMIT=`, `TREE=`,
   `VT=`, `SMARTPI=`, `VT_NEWEST=`, `SMARTPI_NEWEST=` (the last four are `own` with `--own-vt`).
   Every instance has its own. There is no `CHANGES` line and no `unknown` commit: where the
   commit cannot be read, the deploy is refused. The earlier record is removed as the first file
@@ -199,8 +212,9 @@ Proxmox host, so the firewall there is out of its reach.
   leaves no record, never one that names files no longer there.
 - A report and the pull request from `qas` into `main` name the tested commit from this record,
   and say whether its tree is the tree going to `main`.
-- J4 checks the record when it starts. A test session deploys (the newest `qas`), stands on the
-  commit the deploy printed (fetch `qas` from `origin`, then check out that commit) and runs the
+- J4 checks the record when it starts. A test session deploys (the newest `qas`, or the branch the owner named), stands on the
+  commit the deploy printed (fetch `qas`, or that branch, from `origin`, then check out that
+  commit; the runner compares the commit, not the branch name) and runs the
   scenarios. Before anything connects to Home Assistant the runner makes these checks, in this
   order. At the first one that fails it ends with one line, `J4 refused: …`, and exit code 1.
   1. None of `PYTHONPATH`, `NODE_OPTIONS` and `PYTHONPYCACHEPREFIX` is set (an empty value counts
@@ -243,7 +257,8 @@ Proxmox host, so the firewall there is out of its reach.
   the configuration `--config NAME` names (`devenv/config/NAME.yaml`; by default
   `devenv/config/configuration.yaml`) and, unless `--own-vt` is given, the vendored VT and
   SmartPI as files — links into `vendor/` followed — in one tar stream over SSH. It sends only
-  `qas`'s files as GitHub holds them, so a local edit reaches no instance. The machine that runs
+  the files of `qas` (or of the branch the owner named) as GitHub holds them, so a local edit
+  reaches no instance. The machine that runs
   the script needs `git`, `curl`, `tar` and `ssh`, and `python3` unless `--own-vt` is given (it
   reads GitHub's answer; where `python3` is missing, the deploy ends with 1 before any network).
   On the test host the stream itself needs only `tar`. Each integration replaces its old copy
@@ -259,6 +274,15 @@ Proxmox host, so the firewall there is out of its reach.
 The configurations have no `default_config`, so nothing scans the local network. Only the chosen
 configuration is copied into `config/`, as `configuration.yaml`; the instance's own files there
 are left alone.
+
+The simulator can fit other heating circuits, by its settings or while it runs. `circuits` (or the
+service `boiler_sim.set_circuits`) lists circuits fed straight by a pump of their own, behind a
+fixed thermostatic valve, or mixed by the boiler or by a mixer module; without a list the
+configured ones come back. `second_circuit` makes the entities of the circuit the boiler mixes
+itself, and `boiler_sim.set_second_circuit` sets its faults. `lowest_water` (or
+`boiler_sim.set_lowest_water`) sets the lowest water the boiler works to, whoever asks. The
+services' fields are described in `sim/custom_components/boiler_sim/services.yaml`. They are for
+tests only and are not kept through a restart.
 
 ## 4. The test installation
 
@@ -688,7 +712,7 @@ state's `mixing_circuits` and brings its situation about in that drive's way. Wi
 it is not run, and says why. Each judges the simulator's entities and the plugin's own attributes:
 Control state's water and reasons, the circuit's target, state and safety, the alarms, the journal
 and the writes to the drive's entity. Control goes on only once no room outside the scenario's
-calls: a room calling at the first step would claim the radiators' water for 30 minutes. It also
+calls: a room calling at the first step would claim the radiators' water for 15 minutes. It also
 waits until VT runs every calling room at full duty through a cycle start — VT's `on_percent` at
 least 0.99 and the room's valve on for 70 s in a row, within 20 minutes (L52, J4 on `qas` bdc1a78):
 VT applies a room's new duty only at its next cycle, and the cycle running keeps its short on-part,
@@ -705,8 +729,8 @@ burner's own the boiler's water falls), at least three.
   reason `mixing_only`, below the radiators' curve, and the last setpoint written is that. The
   mixed water reaches its target.
 - MV3: the claim. From MV2's state the bedroom calls for a few minutes: the water rises to the
-  radiators' curve. Then the bedroom stops calling: for 20 minutes the water stays at the curve,
-  never `mixing_only`. It falls back to the floor's need no earlier than 30 minutes after the
+  radiators' curve. Then the bedroom stops calling: for 10 minutes the water stays at the curve,
+  never `mixing_only`. It falls back to the floor's need no earlier than 15 minutes (the hold) after the
   bedroom's last call.
 - MV4: the mixed water too hot. Outdoors at −15 °C, every room calls, the boiler's water at about
   55 °C. The trip is timed from the start of the last unbroken stretch above 45 + 2 °C before the
@@ -751,6 +775,53 @@ minute (MV3), a valve never closed for heat (MV4), a lost sensor taken for its l
 instance the living room belongs to the floor's circuit, so U1 and U2 mark as underfloor only the
 rooms the first circuit feeds there, the bedroom and the bath. The same tests run U1, U2, N1 and
 S1 on these two instances and see them pass beside the floor.
+
+The water by the circuits that call (W32) has scenarios of its own. Each fits the circuits it needs
+in the simulator (`boiler_sim.set_circuits`), starts the plugin on a changed copy of the instance's
+own options (`j4_faults.restart_with_stores`), and puts both back at its end, also where it failed.
+They need this commit's simulator, with its configuration; an older one makes them NOT RUN, with
+the reason. The minutes are estimates.
+
+`devenv/j4/water.py`, on the gateway instance:
+
+- WC1 (15 min): the update from 0.2.8 with one circuit. Control runs on by itself at the main curve
+  and no repair is new.
+- WC2 (20 min): the update from 0.2.8 with two circuits. Control stands and writes nothing until
+  the repair has an answer for both; a fixed water of 500 °C is refused.
+- WC3 (90 min): one circuit at a fixed 30 °C, one on the main curve. The warmer of those that call
+  wins, the hold lasts 15 minutes, and with nobody calling the water waits at the curve.
+- WC4 (25 min): highest waters of 60 and 45 °C at −15 °C outdoors. The boiler's water never passes
+  45 °C.
+- WC5 (40 min): a floor room on the radiators' circuit with a water of its own.
+- WC6 (25 min): a circuit behind a fixed thermostatic valve. The boiler's water is that circuit's
+  need plus the excess. No entity shows the water after the valve, so it is not checked here.
+
+`devenv/j4/second.py`, on the entity instance, for the circuit the boiler or its module mixes:
+
+- WD1 (75 min): over ESPHome, both circuits, then the floor alone, then the radiators alone. The
+  water is written before the switch, each circuit goes off after its hold, and control off gives
+  both back.
+- WD2 (30 min): over ESPHome, the circuit keeps an old value. It alone is given back, and control
+  switched off and on takes it again.
+- WD3 (25 min): the boiler says it has no second circuit, then that it has; then it never runs it.
+- WD4 (75 min): EMS-ESP's module, as WD1. With the floor alone the boiler makes the floor's water
+  plus 5 °C.
+- WD5 (45 min): the module keeps an old value. Its circuit is given back, and the boiler's water
+  stays at or below the floor's highest.
+
+`devenv/j4/lowest_water.py`:
+
+- WE1 (45 min, the entity instance): a boiler that goes no lower than 45 °C. One probe, then control
+  goes on; a move of 1.5 °C is accepted, one of 4.5 °C probed again.
+- WE2 (35 min, the entity instance): another controller holds 50 °C. One probe, then control is
+  given back.
+- WE3 (55 min, the stand-alone instance): the setpoint reads 0 for a moment while heating on/off
+  stays. Three times within an hour change nothing, the fourth takes the day's one rewrite, and the
+  next gives control back. A gateway that loses heating on/off too is judged by the older rule, at
+  its third loss within an hour (D5).
+
+Their in-process tests are `tests/integration/test_j4_water.py`, `test_j4_second.py` and
+`test_j4_lowest_water.py`.
 
 The hold of VT's "off" (I26; `devenv/j4/options.py`, `run.py`, `vt_boiler.py`). The plugin holds
 VT's "off" only while the flame burns without hot water. It works the hold's length out from the
@@ -861,6 +932,22 @@ control off and puts VT's threshold back. The tests in `tests/integration/test_j
 V8, V7, V6 and E5 on a small stand-in instance. They pass on a plugin that follows I26 and fail on the rule
 before it, where the hold kept heating on whatever the flame. They also show in the simulator
 itself that the call ends before ignition, and that heating held on after it lights the burner.
+
+Restoring control after a step aside (W32; `devenv/j4/run.py`, `paths.py`, `vt_boiler.py`). Each
+can run again on the same day: all but D4, which does not need it, start from a fresh control
+memory, and so does R4.
+
+- D4 (gateway): the other controller stops; nothing returns by itself in 70 minutes; the
+  repair's button restores control; the controller writes again and control steps aside again.
+- D9 (gateway and stand-alone): the other controller holds 62 °C throughout. Control is restored
+  by the button, then by off and on; each time it steps aside again within 8 minutes, with the
+  repair back and no second rewrite. About 40 minutes.
+- D10 (gateway and stand-alone): 62 °C held since before control is first switched on. The plugin
+  says that the boiler ignores a command and does not step aside. About 25 minutes.
+- R20 (relay): R4's step aside, then the button; the automation again, then the button again and
+  the rooms' call. About 40 minutes.
+- V12 (gateway): the button refused while VT's "on" command is on another entity, and taken once
+  it is put back. About 20 minutes.
 
 ### The starts criterion on four instances
 

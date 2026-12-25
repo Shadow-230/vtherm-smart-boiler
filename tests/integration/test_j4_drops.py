@@ -73,11 +73,11 @@ async def test_d5_after_d4_and_c6_counts_its_own_drops(
     hass_admin_user: Any,
     hass_admin_credential: Any,
 ) -> None:
-    """O2 fixed in the pack: D4 steps aside from its other controller and comes back after a
-    quiet hour, C6 holds the outdoor reading and stands in for it, and D5 passes — resent, then
-    rewritten, and only the third drop within the hour steps aside. After the first drop the two
-    overrides' repeats fall 10 s apart (the heating sent with the recovered setpoint, outside
-    its own guard's clock): each still goes every 30 s, so neither lapses."""
+    """O2 fixed in the pack: D4 steps aside from its other controller, comes back by its repair's
+    button and steps aside again, C6 holds the outdoor reading and stands in for it, and D5
+    passes — resent, then rewritten, and only the third drop within the hour steps aside. After
+    the first drop the two overrides' repeats fall 10 s apart (the heating sent with the recovered
+    setpoint, outside its own guard's clock): each still goes every 30 s, so neither lapses."""
     ha, done = await _in_sequence(
         ("D4", "C6", "D5"),
         rig,
@@ -390,6 +390,41 @@ async def test_d1_and_d2_by_night_with_the_wall_thermostat_calling(
     )
     for sid in ("D1", "D2"):
         passed(done, sid)
+    wall = rig.sim.wall
+    assert wall is not None
+    assert (wall.manual, wall.held) == (None, False)
+
+
+QUIET_HOURS = {  # D4's quiet time, about 10 minutes after its start, runs over the switch
+    "over_the_evening_switch": START.replace(hour=21, minute=20),
+    "over_the_morning_switch": START.replace(hour=5, minute=20),
+}
+
+
+@pytest.mark.parametrize("at", QUIET_HOURS.values(), ids=list(QUIET_HOURS))
+async def test_d4_restores_control_whatever_the_wall_thermostats_program_does(
+    at: datetime,
+    rig: Rig,
+    runner: Any,
+    monkeypatch: pytest.MonkeyPatch,
+    hass_client_no_auth: Any,
+    hass_ws_client: Any,
+    hass_admin_user: Any,
+    hass_admin_credential: Any,
+) -> None:
+    """The wall thermostat on its program throughout, its request changed in the quiet time (J4 of
+    2026-12-24, where control never returned by itself): the repair's button restores control all
+    the same, and the controller still writing makes it step aside with no second rewrite."""
+    done = await _with_the_wall(
+        at,
+        rig,
+        runner,
+        monkeypatch,
+        (hass_client_no_auth, hass_ws_client),
+        (hass_admin_user, hass_admin_credential),
+        ("D4",),
+    )
+    passed(done, "D4")
     wall = rig.sim.wall
     assert wall is not None
     assert (wall.manual, wall.held) == (None, False)

@@ -190,15 +190,13 @@ class Run:
             if k.startswith("alarm_") and st.get(e, {}).get("state") == "on"
         )
 
-    async def options(
-        self, control=None, curve=None, behaviour=None, alarms=None, gateway="sim", strict=True
-    ):
+    async def options(self, control=None, curve=None, behaviour=None, gateway="sim", strict=True):
         """Instance 1's options saved again: its base (options.py), with the given changes, each
         through whichever menu item asks it now (I8) — the groups are only the scenarios' names
         for them. A change no form asks, or a form that refuses one, saves nothing: with
         ``strict`` it raises, otherwise the refusal comes back with its ``errors``."""
         entry = await self.ha.entry("vtherm_smart_boiler")
-        given = {**(control or {}), **(curve or {}), **(behaviour or {}), **(alarms or {})}
+        given = {**(control or {}), **(curve or {}), **(behaviour or {})}
         changes = {**BASE_GATEWAY, "gateway_id": gateway, **given}
         required = [k for k, v in given.items() if v is not None] if strict else []
         d = await save_options(
@@ -529,7 +527,15 @@ async def B7(r: Run):
             "climate", "set_temperature", entity_id=f"climate.{zone}", temperature=target
         )
     await r.switch(True)
-    await r.ha.wait(60)
+    # A whole cycle of VT: the one it was in as the rooms were cooled may still have its off part
+    # ahead, and the save would meet a boiler with nobody calling.
+    await r.ha.wait(TRACE)
+
+    async def heating() -> bool:
+        return await r.s("control_state") == "heating"
+
+    got = await r.ha.until(heating, 120, 5)
+    r.check(got is not None, f"control heats before the save: {await r.s('control_state')}")
     r.check(await r.override(), "override held before the save")
     heats = r.cmds(time.time() - 60, "ch")
     r.note(f"the heating bit sent in the last minute: {heats[-3:]}")
@@ -1713,9 +1719,12 @@ async def run_batch(ha: HA, ids: list[str]) -> None:
 
 
 async def D4(r: Run):
-    """another controller, with "return by itself": stepped aside, back once quiet for an hour"""
+    """another controller: stepped aside, and control stays aside once it is quiet — nothing brings
+    it back by itself; the repair issue's "Restore control" does, whatever the wall thermostat's
+    program asks for then. The controller still writing makes it step aside again, with the
+    issue back and nothing fought: the day's one rewrite is spent"""
     try:
-        d = await r.options(alarms={"return_after_outside_change": True})
+        d = await r.options()
         r.note(f"options {d.get('type')}")
         await r.switch(True)
         await r.ha.wait(TRACE)
@@ -1729,25 +1738,73 @@ async def D4(r: Run):
         r.check(r.cmds(0)[-3:] == SAFE, f"last three: {r.cmds(0)[-3:]}")
         await r.sim("force_setpoint")
         t = time.time()
-        await r.ha.wait(3000)
+        await r.ha.wait(4200)
         r.check(
-            r.cmds(t) == [] and not await r.override(),
-            f"quiet under an hour: no return yet ({r.cmds(t)})",
+            r.cmds(t) == [] and not await r.override() and await _handed_back(r),
+            f"quiet for 70 min: no return by itself ({r.cmds(t)})",
         )
-        await r.ha.wait(900)
+        issue = await _latch_issue(r)
+        r.check(issue is not None and issue["is_fixable"], f"a repair with its button: {issue}")
+        answer = await _restore_control(r, issue)
+        r.check(answer == "create_entry", f"control restored from the repair: {answer}")
+        got = await r.ha.until(r.override, 120, 10)
         st = await r.st("control_state")
         r.check(
-            await r.override()
+            got is not None
             and st["state"] in ("heating", "idle")
             and st["attributes"].get("latched_by") == [],
-            f"a new session: {st['state']}, override {await r.override()}",
+            f"a new session: {st['state']}, override after {got and round(got)} s",
+        )
+        r.check(await _latch_issue(r) is None, "the repair is gone")
+        spent = await _setpoint_rewrite(r)
+        await r.ha.wait(TRACE)
+        await r.sim("force_setpoint", value=62)
+        got = await r.ha.until(lambda: _handed_back(r), 300, 10)
+        r.check(
+            got is not None, f"the controller still writing: aside after {got and round(got)} s"
+        )
+        r.check(r.cmds(0)[-3:] == SAFE, f"last three: {r.cmds(0)[-3:]}")
+        r.check(await _latch_issue(r) is not None, "the repair is back")
+        after = await _setpoint_rewrite(r)
+        r.check(
+            spent is not None and after == spent, f"no second rewrite that day: {spent}, {after}"
         )
     finally:
-        # The base back even after a failure: the base check does not see an alarm's
-        # return setting (J4 of 2026-11-18).
+        await r.sim("force_setpoint")
         await r.switch(False)
         await r.ha.wait(10)
         await r.options()
+
+
+async def _latch_issue(r: Run) -> dict | None:
+    """The repair issue of a control that stepped aside and stays so, or None."""
+    found = await r.ha.issues()
+    return next((i for i in found if i["issue_id"].startswith("control_latched_")), None)
+
+
+async def _setpoint_rewrite(r: Run) -> str | None:
+    """When the setpoint's one rewrite of the day was made, as the diagnostics tell it."""
+    entry = await r.ha.entry("vtherm_smart_boiler")
+    path = f"/api/diagnostics/config_entry/{entry['entry_id']}"
+    status, found = await r.ha.rest("GET", path)
+    if status != 200:
+        return None
+    return (found["data"]["control"]["rewrites"].get("setpoint") or {}).get("used_at")
+
+
+async def _restore_control(r: Run, issue: dict | None) -> str:
+    """The repair's dialog opened and confirmed, as a person does it; how it ended."""
+    if issue is None:
+        return "no repair to confirm"
+    fix = "/api/repairs/issues/fix"
+    body = {"handler": "vtherm_smart_boiler", "issue_id": issue["issue_id"]}
+    status, form = await r.ha.rest("POST", fix, body)
+    if status != 200 or form.get("type") != "form":
+        return f"no dialog: {status} {form}"
+    status, done = await r.ha.rest("POST", f"{fix}/{form['flow_id']}", {})
+    if status != 200:
+        return f"{status} {done}"
+    return done["type"] if done["type"] != "abort" else f"abort {done.get('reason')}"
 
 
 async def _handed_back(r: Run) -> bool:

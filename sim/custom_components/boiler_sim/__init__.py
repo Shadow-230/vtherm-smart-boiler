@@ -22,13 +22,19 @@ With a circuit behind a mixing valve (``mixing:``, I28.6), its rooms heated from
 water, the mixed water and the circuit's return, the valve's position, and either the valve's
 writable position (drive B, ``position``) or a built-in controller's writable target (drive A,
 ``target``); services stick the valve and make the controller ignore its target.
+With circuits of their own water (``circuits:``, L74): fed straight by a pump, behind a fixed
+thermostatic valve, or — with ``second_circuit: true``, which makes its entities — mixed by the
+boiler itself or its mixer module. ``set_circuits`` replaces every circuit in place, the mixing
+one included, and without a list puts the YAML's back; ``set_second_circuit`` sets the faults of
+the one the boiler mixes. The boiler's own lowest water: ``lowest_water:``, or
+``set_lowest_water``.
 Set up from YAML (``boiler_sim:``).
 """
 
 from __future__ import annotations
 
 import logging
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from dataclasses import replace
 from datetime import datetime, timedelta
 from typing import Any
@@ -44,6 +50,7 @@ from homeassistant.helpers.storage import Store
 from homeassistant.helpers.typing import ConfigType
 from homeassistant.util import dt as dt_util
 
+from .circuits import BoilerMixedSetup, FixedValveSetup, PumpedSetup, SecondKind, Setup
 from .device import DeviceFileError, read_device
 from .mixing import MixingDrive, MixingSetup
 from .profiles import BOILERS
@@ -163,6 +170,50 @@ _MIXING = vol.Schema(
     }
 )
 
+# L74: a circuit with water of its own, in the YAML's ``circuits`` and in ``set_circuits`` alike;
+# what is left out takes the setup's own default (``circuits.py``).
+_CIRCUIT = {
+    vol.Required("kind"): cv.string,
+    vol.Required("id"): cv.string,
+    vol.Required("zones"): vol.All(cv.ensure_list, [cv.string], vol.Length(min=1)),
+    vol.Optional("flow_kw_per_k"): vol.All(vol.Coerce(float), vol.Range(min=0.1, max=1.0)),
+    vol.Optional("water_l"): vol.All(vol.Coerce(float), vol.Range(min=5, max=500)),
+}
+_CIRCUITS = vol.Schema(
+    vol.All(
+        cv.ensure_list,
+        [
+            cv.key_value_schemas(
+                "kind",
+                {
+                    "straight": vol.Schema(_CIRCUIT),
+                    "fixed_valve": vol.Schema(
+                        {
+                            **_CIRCUIT,
+                            vol.Required("setting"): vol.All(
+                                vol.Coerce(float), vol.Range(min=5, max=90)
+                            ),
+                            vol.Optional("max_share"): vol.All(
+                                vol.Coerce(float), vol.Range(min=0.01, max=1.0)
+                            ),
+                            vol.Optional("tau_s"): vol.All(
+                                vol.Coerce(float), vol.Range(min=1, max=3600)
+                            ),
+                        }
+                    ),
+                    "boiler_mixed": vol.Schema(
+                        {
+                            **_CIRCUIT,
+                            vol.Required("device"): vol.In([d.value for d in SecondKind]),
+                        }
+                    ),
+                },
+            )
+        ],
+    )
+)
+_LOWEST_WATER = vol.All(vol.Coerce(float), vol.Range(min=20, max=70))
+
 CONFIG_SCHEMA = vol.Schema(
     {
         DOMAIN: vol.Schema(
@@ -199,6 +250,9 @@ CONFIG_SCHEMA = vol.Schema(
                 vol.Optional("device"): cv.string,
                 vol.Optional("initial_setpoint"): _SETPOINT,
                 vol.Optional("mixing"): _MIXING,
+                vol.Optional("circuits"): _CIRCUITS,
+                vol.Optional("second_circuit", default=False): cv.boolean,
+                vol.Optional("lowest_water"): _LOWEST_WATER,
             }
         )
     },
@@ -251,7 +305,27 @@ def sim_config(conf: dict[str, Any], device: DeviceBehaviour | None = None) -> S
         device=device,
         initial_setpoint=conf.get("initial_setpoint"),
         mixing=mixing_setup(conf.get("mixing")),
+        circuits=circuit_setups(conf.get("circuits", ())),
+        second_circuit=conf.get("second_circuit", False),
+        lowest_water=conf.get("lowest_water"),
     )
+
+
+def circuit_setups(circuits: Iterable[dict[str, Any]]) -> tuple[Setup, ...]:
+    """The circuits of a list that passed ``_CIRCUITS``; ``ValueError`` where a circuit's values
+    contradict each other (a room named twice)."""
+    setups: list[Setup] = []
+    for conf in circuits:
+        values = {key: value for key, value in conf.items() if key not in ("kind", "id", "zones")}
+        name, zones = conf["id"], tuple(conf["zones"])
+        if conf["kind"] == "straight":
+            setups.append(PumpedSetup(name, zones, **values))
+        elif conf["kind"] == "fixed_valve":
+            setups.append(FixedValveSetup(name, zones, **values))
+        else:
+            device = SecondKind(values.pop("device"))
+            setups.append(BoilerMixedSetup(name, zones, device, **values))
+    return tuple(setups)
 
 
 def mixing_setup(conf: dict[str, Any] | None) -> MixingSetup | None:
@@ -318,7 +392,7 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
             return False
     try:
         simulation = Simulation(sim_config(conf, device), dt_util.utcnow().timestamp())
-    except ValueError as err:  # a mixing circuit whose values contradict the rest
+    except ValueError as err:  # a circuit whose values contradict the rest
         _LOGGER.error("The simulator's configuration: %s", err)
         return False
     hub = SimHub(hass, simulation, conf)
@@ -524,8 +598,9 @@ def _register_scenario_services(hass: HomeAssistant, hub: SimHub) -> None:
         hub.refresh()
 
     async def set_boiler(call: ServiceCall) -> None:
-        """Another boiler fitted in place (J4: the short-cycling boiler on a running instance)."""
-        sim.plant.boiler = BOILERS[call.data["profile"]]
+        """Another boiler fitted in place (J4: the short-cycling boiler on a running instance);
+        the lowest water set stays."""
+        sim.set_boiler(call.data["profile"])
         hub.refresh()
 
     async def set_lockout(call: ServiceCall) -> None:
@@ -550,8 +625,8 @@ def _register_scenario_services(hass: HomeAssistant, hub: SimHub) -> None:
         hub.refresh()
 
     def where_fitted(change: Callable[[], None]) -> None:
-        """A change of the tank or the mixing circuit, refused where there is none, or where the
-        mixing valve is driven otherwise (as the relay's services are)."""
+        """A change of the tank or a circuit, refused where there is none, where the mixing valve
+        is driven otherwise, or where new circuits contradict (as the relay's services are)."""
         try:
             change()
         except ValueError as err:
@@ -608,6 +683,28 @@ def _register_scenario_services(hass: HomeAssistant, hub: SimHub) -> None:
         ignored = bool(call.data.get("enabled", True))
         read_back = bool(call.data.get("read_back", False))
         where_fitted(lambda: sim.ignore_mixing_target(ignored, read_back))
+        hub.refresh()
+
+    async def set_circuits(call: ServiceCall) -> None:
+        """L74: every circuit replaced in place, or without any the YAML's own put back. The list
+        is checked here, not in the service's schema, so that a wrong one is refused as any
+        other contradiction is."""
+        try:
+            circuits = _CIRCUITS(call.data.get("circuits"))
+        except vol.Invalid as err:
+            raise ServiceValidationError(f"circuits: {err}") from err
+        where_fitted(lambda: sim.set_circuits(hub.now(), circuit_setups(circuits)))
+        hub.refresh()
+
+    async def set_second_circuit(call: ServiceCall) -> None:
+        """L74: the faults of the circuit the boiler mixes itself; what is left out stays."""
+        where_fitted(lambda: sim.set_second(hub.now(), **call.data))
+        hub.refresh()
+
+    async def set_lowest_water(call: ServiceCall) -> None:
+        """L74: the boiler's own lowest water; without a temperature, none."""
+        shown = bool(call.data.get("shown", True))
+        sim.set_lowest_water(hub.now(), call.data.get("temperature"), shown)
         hub.refresh()
 
     zone_ids = [zone.zone_id for zone in sim.zones]
@@ -751,6 +848,23 @@ def _register_scenario_services(hass: HomeAssistant, hub: SimHub) -> None:
         "ignore_mixing_target": (
             ignore_mixing_target,
             {vol.Optional("enabled"): cv.boolean, vol.Optional("read_back"): cv.boolean},
+        ),
+        "set_circuits": (set_circuits, {vol.Optional("circuits"): object}),
+        "set_second_circuit": (
+            set_second_circuit,
+            {
+                vol.Optional("present"): cv.boolean,
+                vol.Optional("runs"): cv.boolean,
+                vol.Optional("ignores_writes"): cv.boolean,
+                vol.Optional("available"): cv.boolean,
+            },
+        ),
+        "set_lowest_water": (
+            set_lowest_water,
+            {
+                vol.Optional("temperature"): vol.Any(None, _LOWEST_WATER),
+                vol.Optional("shown"): cv.boolean,
+            },
         ),
     }
     for name, (handler, schema) in services.items():

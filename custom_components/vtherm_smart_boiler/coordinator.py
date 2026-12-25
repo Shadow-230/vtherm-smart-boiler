@@ -90,6 +90,7 @@ from .advice import (
     ESPHOME_REPEATS,
     FLOW_RETURN_SWAPPED,
     LOWEST_WATER,
+    LOWEST_WATER_MAIN_CURVE,
     NOT_COUNTED,
     OUTDOOR_INDOOR,
     OUTDOOR_INDOOR_WEATHER,
@@ -137,6 +138,7 @@ from .control_config import (
     Topology,
     WritePath,
     comfort_correction_offered,
+    floor_group,
     readings_for,
     wall_thermostat_applies,
     with_rooms_curve,
@@ -168,7 +170,14 @@ from .core.alarms import (
 )
 from .core.analysis import Analysis, analyse
 from .core.comfort_rules import heating_starts
-from .core.controller import OutageWindow, follow_outage, is_short
+from .core.controller import (
+    OutageWindow,
+    circuit_group,
+    follow_outage,
+    house_waters,
+    is_short,
+    water_given,
+)
 from .core.critical_zone import (
     CriticalZone,
     RoomReadings,
@@ -198,6 +207,8 @@ from .core.history import (
     ZoneSeries,
     rooms_from_stored,
     rooms_to_stored,
+    water_from_stored,
+    water_to_stored,
     with_downtime,
 )
 from .core.history_store import FORMAT as HISTORY_FORMAT
@@ -213,7 +224,7 @@ from .core.history_store import (
     recorder_covers,
     seeded_history,
 )
-from .core.installation import CircuitControl, EmitterType, Installation, IssueCode, Severity
+from .core.installation import EmitterType, Installation, IssueCode, Severity
 from .core.interface_restart import kept as kept_restarts  # I22.19
 from .core.interface_restart import moments_from_stored  # I22.19
 from .core.long_run import (
@@ -289,7 +300,9 @@ from .core.stops import StopsLook, keep_calling_why, look_at_stops, rest_period_
 from .core.stuck_draw import STUCK_DRAW_S, DrawHistory, DrawSeen, judge_draw, still_warned
 from .core.stuck_request import STUCK_REQUEST_S, request_stuck
 from .core.supply import circuit_return, circuit_supply
-from .core.why import Why
+from .core.water import direct_cap
+from .core.water_source import DEVICE_WATER, MAIN_GROUP, ONE_WATER, HouseWaters
+from .core.why import MAIN_CURVE, Why
 from .core.zone_call import (
     CannotCallRoom,
     VtThresholds,
@@ -300,7 +313,7 @@ from .core.zone_call import (
     zone_call,
 )
 from .core.zone_call import zones_call as judge_zones
-from .core.zone_watch import every_zone_unknown_since, issue_due
+from .core.zone_watch import ZoneWatch, follow_zones, no_zone_issue_due, silent_rooms
 from .forecasts import ForecastRecorder
 from .transport.entities import (
     EntityTransport,
@@ -343,6 +356,9 @@ DAY = 86400.0
 # ``no_zone_known_off``, ``_handed_back``, ``_monitor``). I24.2, live state: what control does
 # while no zone answers now.
 NO_ZONE_KNOWN_ISSUE = "no_zone_known"
+# W32, Q1: rooms VT counts but gives nothing of for ten minutes while another room is known: one
+# warning naming them, for information only. I24.2, live state.
+ROOMS_SILENT_ISSUE = "rooms_silent"
 # X6: the wall thermostat on a gateway would keep the house cool after a hand-back (``_unknown``:
 # it reports no setpoint); the lowest water temperature's suggestion (``_boiler``: worded for the
 # device that sets the water). Warnings, not fixable. I24.2, live state: the wall thermostat's
@@ -790,10 +806,11 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
         # last command to restore (decision 3, answer K).
         self.control_readable = True
         self._control_provider: Callable[[], dict[str, Any]] | None = None
-        # Decision 3's repair issue: every zone unknown since, for the monitor only; the kind
-        # raised now.
-        self._zones_unknown_since: float | None = None
+        # The zones as the monitor follows them, for the repairs where no control unit runs — every
+        # zone unknown (decision 3), silent rooms (W32, Q1); the kind of the first raised now.
+        self._zone_watch = ZoneWatch()
         self._no_zone_issue: str | None = None
+        self._silent_rooms_issue: tuple[str, ...] = ()  # the rooms the raised issue names
         # X6: the suggestion the last analysis gave; the wall thermostat's warning since, and
         # the issues raised now (their translation key and placeholders).
         self.lowest_water: LowestWaterSuggestion | None = None
@@ -991,6 +1008,7 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
         # issues stay, written to their store (I24.1).
         for key in (
             NO_ZONE_KNOWN_ISSUE,
+            ROOMS_SILENT_ISSUE,
             WALL_ISSUE,
             DHW_STUCK_ISSUE,
             HEATING_STUCK_ISSUE,
@@ -998,6 +1016,7 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
         ):
             ir.async_delete_issue(self.hass, DOMAIN, f"{key}_{self.config_entry.entry_id}")
         self._no_zone_issue = None
+        self._silent_rooms_issue = ()
         self._wall_issue = None
         await self.advice.async_stop()
         await self.async_shutdown()
@@ -1875,8 +1894,9 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
     async def _async_save_history(self, *, at_stop: bool = False) -> None:
         """The history's copy written — once the history is whole, never a part of it: hourly,
         after a full read, at an unload (``at_stop``: after the stop began) and at Home
-        Assistant's stop. Cut at the last whole second, copied on the event loop (lists sliced),
-        turned into text off it and written as JSON off it too. Too many samples, or a value that
+        Assistant's stop. Cut half a second before the last whole second, copied on the event
+        loop (lists sliced), turned into text off it and written as JSON off it too (the samples
+        to the millisecond). Too many samples, or a value that
         does not fit, write nothing: the copy left is still a valid one, read with a longer gap.
         A write that fails is logged; it costs a longer read at the next start."""
         if not self._history_whole or (self._stopped and not at_stop):
@@ -1884,8 +1904,9 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
         try:
             self._recorded_entities()
             fingerprint = self._store_fingerprint()
-            # Half a second off the whole seconds the samples are kept in: a row exactly at the
-            # gap's start is one the recorder's read gives neither before nor after it.
+            # Half a second off the whole second: a row exactly at the gap's start is one the
+            # recorder's read gives neither before nor after it. The samples are kept to the
+            # millisecond, so none can reach the cut.
             cut = math.floor(dt_util.utcnow().timestamp()) - 0.5
             since = cut - HISTORY_DAYS * DAY
             named = {
@@ -1926,6 +1947,27 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
                 self._live.append((CUTOFF_KEY, holds, now))
             _append(self.history.control_state, now, mode)
             _append(self.history.outdoor_cutoff, now, holds)
+            self._record_water(water_given(status.mode, status.water_source), now)
+
+    def _record_water(self, given: tuple[str, ...] | None, now: float) -> None:
+        """W32: whose water it is, into the rooms' history — only where the house has more than
+        one; in a house that no longer has, what was kept says nothing of the hours from now on."""
+        water = self.history.water
+        before = water.last
+        if self.waters.several:
+            _append(water, now, given)
+        elif before is not None:
+            _append(water, now, None)
+        if water.last != before:
+            self._schedule_rooms_save()
+
+    @property
+    def waters(self) -> HouseWaters:
+        """W32: whose water the house has by its settings — one without control."""
+        control = self.config.control
+        if self.control is None or not control.configured:
+            return ONE_WATER
+        return house_waters(control.loop.control)
 
     @callback
     def _handle_state_event(self, event: Event[EventStateChangedData]) -> None:
@@ -1961,6 +2003,12 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
             for zone_id in rooms:
                 self.history.zones.setdefault(zone_id, ZoneSeries(zone_id))
             older = History(zones=rooms)
+            if "water" in raw:  # W32: kept only where the house has more than one water
+                water = water_from_stored(raw["water"], now - HISTORY_DAYS * DAY, saved_at)
+                if water is None:
+                    _LOGGER.warning("Ignoring whose water it was in the rooms' history: unreadable")
+                else:
+                    older.water = water
             self.history.prepend(older)
             # The rooms the last run knew are expected until VT hands them over (decision 3).
             self.link.expect(rooms)
@@ -1995,6 +2043,30 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
             journal.off_hold_moved(at, hold.hold_s, previous_s, hold.source.value)
         except Exception:  # the journal never disturbs what it watches
             _LOGGER.exception("The journal could not note the hold of VT's off")
+
+    def journal_lowest_water(self, at: float, lowest: float | None, asked: float | None) -> None:
+        """W32: the journal's entry for the boiler's own ``lowest`` water, found while control
+        asks for ``asked`` (°C). A failure in the journal is logged and changes nothing else."""
+        journal = self.journal
+        if journal is None:
+            return
+        try:
+            journal.lowest_water_found(at, lowest, asked)
+        except Exception:  # the journal never disturbs what it watches
+            _LOGGER.exception("The journal could not note the boiler's own lowest water")
+
+    def journal_probe_not_followed(
+        self, at: float, shown: float | None, asked: float | None
+    ) -> None:
+        """W32: the journal's entry for a boiler that showed ``shown`` and did not follow the
+        warmer ``asked`` (°C). A failure in the journal is logged and changes nothing else."""
+        journal = self.journal
+        if journal is None:
+            return
+        try:
+            journal.probe_not_followed(at, shown, asked)
+        except Exception:  # the journal never disturbs what it watches
+            _LOGGER.exception("The journal could not note a probe the boiler did not follow")
 
     def journal_interface_restart(self, at: float, duration: float | None) -> None:
         """The journal's entry for the interface's restart at ``at``: ``duration`` the seconds
@@ -2042,12 +2114,13 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
     def _stored_rooms(self) -> dict[str, Any]:
         self._rooms_save_pending = False
         now = dt_util.utcnow().timestamp()
-        return {
+        since = now - HISTORY_DAYS * DAY
+        stored: dict[str, Any] = {
             "saved_at": now,
-            "zones": rooms_to_stored(
-                self.history.zones, now - HISTORY_DAYS * DAY, ROOMS_MAX_POINTS
-            ),
+            "zones": rooms_to_stored(self.history.zones, since, ROOMS_MAX_POINTS),
         }
+        water = water_to_stored(self.history.water, since, ROOMS_MAX_POINTS)
+        return stored if water is None else stored | {"water": water}
 
     def _registry_source(self, entity_id: str) -> str:
         """PB-17: what an entity is — its registry entry, which stays when its ID is renamed;
@@ -2247,6 +2320,34 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
                 weather.changed_at,
             )
 
+    def _judged_water(self) -> str | None:
+        """W32: whose water a long burn is judged by now, by the history's last word: ``None`` in a
+        house with one water; nobody's (an empty ID) where nobody calls or it is not known. Where
+        several groups set the water, the one judged so far, else the main curve's."""
+        if not self.waters.several:
+            return None
+        last = self.history.water.last
+        given = None if last is None else last.value
+        if not given:
+            return ""
+        return next((g for g in (self.long_run.group, MAIN_GROUP) if g in given), given[0])
+
+    def water_name(self, group: str | None) -> str | None:
+        """W32: a group of water as an entity and an event's evidence name it: ``MAIN_CURVE``, a
+        circuit's name, "<circuit>: underfloor" for the floor rooms of a straight circuit with
+        water of their own; ``None`` for the device's water, or nobody's."""
+        if not group or group == DEVICE_WATER:
+            return None
+        if group == MAIN_GROUP:
+            return MAIN_CURVE
+        path = f"component.{DOMAIN}.entity.binary_sensor.long_burn.state_attributes.water_of.state"
+        for circuit_id, name in self.config.circuit_names.items():
+            if group == circuit_group(circuit_id):
+                return name
+            if group == floor_group(circuit_id):
+                return f"{name}: {self.texts.get(f'{path}.underfloor', 'underfloor')}"
+        return group
+
     def _follow_long_run(
         self,
         snapshot: BoilerSnapshot,
@@ -2264,7 +2365,13 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
         lists it; whether anything asks for heat — VT's call as its helper shows it, the setpoint —
         and whether the tank charges. I16.2: as a class comes on, its evidence is taken for the
         journal — I20.3: one class per run, changed only once another has held; I20.7: with the
-        rooms whose thermometer is quiet."""
+        rooms whose thermometer is quiet. W32: with more than one water, only the rooms whose
+        water the boiler gives now are judged, and the burn is of that water."""
+        waters, group = self.waters, self._judged_water()
+
+        def hers(zone_id: str) -> bool:
+            return group is None or group == DEVICE_WATER or waters.has(group, zone_id)
+
         underfloor = {z.zone_id for z in installation.zones if z.emitter is EmitterType.UNDERFLOOR}
         # A room whose window hold runs is kept watched, though VT has not turned it back on yet.
         holding = {zone for zone, watch in self.long_run.watch if watch.window}
@@ -2277,7 +2384,9 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
                 window_open=zone.window_open,
                 window_since=zone.window_since,
                 underfloor=zone.zone_id in underfloor,
-                judged=zone.heating_enabled is True and not zone.room_sensor_lost,
+                judged=zone.heating_enabled is True
+                and not zone.room_sensor_lost
+                and hers(zone.zone_id),
                 demand=zone.demand,
                 humidity=zone.humidity,  # I20.4: for the why only
             )
@@ -2303,6 +2412,7 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
             rooms,
             asking,
             self.dhw_now(snapshot),
+            group,
         )
         step = 0.0 if self._long_run_at is None else min(max(0.0, now - self._long_run_at), 600.0)
         self._long_run_at = now
@@ -2330,15 +2440,19 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
             else:
                 self._show_power_limit(found is LongRunClass.POWER_LIMIT)
             run = self.long_run
+            # Of another water's rooms, only those whose window plays a part are told.
+            windows = {zone for zone, watch in run.watch if watch.window}
+            told = [room for room in rooms if hers(room.zone_id) or room.zone_id in windows]
             self._keep_why(
                 "long_burn",
                 lambda: long_run_why(
                     run,
-                    rooms,
-                    {room.zone_id: self.link.zone_name(room.zone_id) for room in rooms},
+                    told,
+                    {room.zone_id: self.link.zone_name(room.zone_id) for room in told},
                     _emitters(installation),
                     self._outdoor_now(snapshot),
                     quiet_rooms(zones.values(), now),
+                    self.water_name(group),
                 ),
             )
         if self._power_limit_carried and found is None and flame is False:
@@ -2407,7 +2521,15 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
             return None
         load = self._boiler_load(snapshot)
         short = self.config.monitor.monitor.short_burn_s
-        return look_at_starts(analysed.starts, now, window, load.minimum_above_load, short)
+        return look_at_starts(
+            analysed.starts,
+            now,
+            window,
+            load.minimum_above_load,
+            short,
+            self.history.water,
+            self.waters,
+        )
 
     def _follow_starts(self, before: Alarm | None, snapshot: BoilerSnapshot, now: float) -> None:
         """I16.4: as frequent starts come on or change their level, the evidence and the likely
@@ -2449,6 +2571,7 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
             names={zone: self.link.zone_name(zone) for zone in sorted(zones)},
             link_s=options.start_link_s,
             short_s=options.short_burn_s,
+            cause=look.cause,
         )
 
     def _follow_windows(self, zones: Mapping[str, ZoneState], now: float) -> set[str]:
@@ -2610,17 +2733,20 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
         self._alarms = self._current_alarms(snapshot, now, list(zone_states.values()))
         self._follow_starts(raised_before, snapshot, now)
         # No zone known while Home Assistant starts is VT not started yet (PB-53).
-        self._zones_unknown_since = (
-            every_zone_unknown_since(
-                self._zones_unknown_since, list(zone_states.values()), now, ZONE_MAX_AGE_S
-            )
-            if self.hass.state is CoreState.running
-            else None
+        self._zone_watch = follow_zones(
+            self._zone_watch,
+            list(zone_states.values()),
+            now,
+            ZONE_MAX_AGE_S,
+            starting=self.hass.state is not CoreState.running,
+            outside=config.installation.outside_zones,
         )
         if self.control is None:
-            # No control unit (monitor only, or one that only hands back): the monitor tells.
-            due = issue_due(self._zones_unknown_since, now)
+            # No control unit (monitor only, or one that only hands back): the monitor tells, with
+            # the waits the control unit has.
+            due = no_zone_issue_due(self._zone_watch, now)
             self.report_no_zone_known("monitor" if due else None)
+            self.report_silent_rooms(silent_rooms(self._zone_watch, now))
         alarms = dict(self._alarms)
         alarms.update(self.trends(now))
         self._follow_notices(snapshot, alarms, now)
@@ -2734,8 +2860,7 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
             comfort_offered=comfort_correction_offered(),
             circuit_maximum=any(c.max_flow is not None for c in circuits),
             circuit_flow=bool(config.circuit_flow_entities),
-            circuit_maximum_unmixed=not capped
-            or any(c.control is CircuitControl.UNMIXED_SHARED for c in capped),
+            circuit_maximum_unmixed=not capped or any(c.unmixed for c in capped),
             circuit_maximum_flow=any(c.circuit_id in config.circuit_flow_entities for c in capped),
             wall_thermostat=wall_thermostat_applies(control),
             read_back=config.setpoint_read_back is not None if read_back is None else read_back,
@@ -3312,6 +3437,17 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
         measured = [alarm for alarm in found if alarm.reason != CIRCUIT_NOT_MEASURED]
         return (active or judged or measured or found)[0]
 
+    @property
+    def circuits_too_hot(self) -> list[str] | None:
+        """W32: the names of the circuits whose water is too hot now — all of them where it is
+        more than one; ``None`` in a house with one circuit, which needs no name."""
+        circuits = self.config.installation.circuits
+        if len(circuits) < 2:
+            return None
+        names = self.config.circuit_names
+        found = (c.circuit_id for c in circuits if c.circuit_id in self._circuit_alarms)
+        return [names.get(cid, cid) for cid in found if self._circuit_alarms[cid].active]
+
     # --- analysis -------------------------------------------------------------------------
 
     async def _async_analysis_tick(self, _now: datetime) -> None:
@@ -3589,6 +3725,36 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
             translation_placeholders=placeholders,
         )
 
+    def report_silent_rooms(self, rooms: Sequence[str]) -> None:
+        """W32, Q1: one warning naming the rooms VT counts for its central boiler but gives
+        nothing of, while another room is known (``core.zone_watch.silent_rooms``); an empty
+        list deletes it. Raised anew, with the new names, when the list changes. For
+        information only: control treats such a room as one that has stopped calling."""
+        silent = tuple(rooms)
+        if silent == self._silent_rooms_issue:
+            return
+        issue_id = f"{ROOMS_SILENT_ISSUE}_{self.config_entry.entry_id}"
+        self._silent_rooms_issue = silent
+        if not silent:
+            ir.async_delete_issue(self.hass, DOMAIN, issue_id)
+            return
+        names = ", ".join(self.link.zone_names(silent))
+        _LOGGER.warning(
+            "Versatile Thermostat has given nothing for ten minutes of the rooms %s: they count "
+            "as rooms that do not call for heat",
+            names,
+        )
+        ir.async_create_issue(
+            self.hass,
+            DOMAIN,
+            issue_id,
+            is_fixable=False,
+            is_persistent=False,
+            severity=ir.IssueSeverity.WARNING,
+            translation_key=ROOMS_SILENT_ISSUE,
+            translation_placeholders={"rooms": names},
+        )
+
     def check_rooms(self) -> None:
         """I12.11: an information issue for each thermostat VT hands over that its central
         boiler does not count — no room of the plugin's, nor counted by VT's decision whether to
@@ -3744,6 +3910,7 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
                 since,
                 # I20.2: the plugin's downtimes, the breaks' restarts.
                 tuple(self.down),
+                self.waters,
             )
             if self._stopped:
                 return  # a reload came meanwhile: the new installation analyses for itself
@@ -3908,7 +4075,13 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
         else:
             source = None
         limits = self.control_now().loop.control
-        caps = [circuit.max_flow for circuit in config.installation.circuits if circuit.max_flow]
+        waters = self.waters
+        if plugin and waters.several:
+            # W32: of the circuits with water of their own, only one fed straight from the boiler
+            # caps the main curve's water; behind a mixer it does not.
+            caps = [direct_cap(limits.own_water)]
+        else:
+            caps = [c.max_flow for c in config.installation.circuits if c.max_flow]
         if control.configured:
             # The curve's own cap, and the circuit's — its default where it gives none (I8, F2).
             caps.append(limits.limits.hard_max)
@@ -3930,6 +4103,7 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
             caps=tuple(float(cap) for cap in caps if cap is not None),
             nothing_heats=control.topology is Topology.GATEWAY_STANDALONE and not plugin,
             estimate=estimate,
+            waters=waters,
         )
         return source, context
 
@@ -3960,6 +4134,8 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
         key = LOWEST_WATER_ISSUE
         if suggestion.set_by is WaterSetBy.DEVICE:
             key = f"{LOWEST_WATER_ISSUE}_boiler"
+        elif suggestion.group is not None:
+            key = LOWEST_WATER_MAIN_CURVE
         self.advice.show(
             Advice(
                 LOWEST_WATER_ISSUE,

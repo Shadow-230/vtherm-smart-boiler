@@ -6,12 +6,14 @@
 // confirming; nothing else changes here.
 import { LitElement, css, html, nothing, type TemplateResult } from "lit";
 import { shortfallText } from "./alarms";
+import { boilerSetpoint, boilerSetpointText } from "./boiler-setpoint";
 import { errorText } from "./errors";
 import { formatDifference, formatNumber, formatTemperature, numberOf } from "./format";
 import { circuitName } from "./circuit-name";
 import { localize } from "./localize";
 import { mixingSignals, type MixingSignal } from "./mixing";
 import {
+  SAYS_STATUS,
   alarmList,
   breakBand,
   breaksOther,
@@ -42,6 +44,8 @@ import {
 import { profileZone, userLocale } from "./time";
 import type { HassEntity, HomeAssistant, Installation } from "./types";
 import { attributeCelsius, entityCelsius } from "./units";
+import { secondAlone, secondAloneText } from "./second-circuit";
+import { waterSource, waterSourceNames, waterSourceText } from "./water-source";
 import { momentLabel } from "./why";
 
 export const STATUS_TAG = "vtherm-smart-boiler-status";
@@ -332,7 +336,7 @@ export class SmartBoilerStatus extends LitElement {
   private alarmReason(alarm: AlarmInfo): string {
     if (!alarm.reason) return "";
     const path =
-      alarm.key === "outdoor_sensor_problem"
+      SAYS_STATUS.has(alarm.key)
         ? `state_attributes.status.state.${alarm.reason}`
         : `state_attributes.reason.state.${alarm.reason}`;
     return entityText(this.texts, "binary_sensor", alarm.key, path, "");
@@ -353,7 +357,24 @@ export class SmartBoilerStatus extends LitElement {
       alarm.shortfall && alarm.severity !== "clear"
         ? shortfallText((k, v) => this.t(k, v), alarm.key, alarm.shortfall)
         : "";
-    const detail = [reason, short, limit, cause].filter(Boolean).join(" · ");
+    // W32: which circuits, and whose water it was, where the house has more than one.
+    const named = (attribute: string, value: string) =>
+      `${entityText(this.texts, "binary_sensor", alarm.key, `state_attributes.${attribute}.name`, attribute)}: ${value}`;
+    const circuits = alarm.circuits && alarm.severity !== "clear" ? named("circuits", alarm.circuits.join(", ")) : "";
+    const waterOf =
+      alarm.waterOf && alarm.severity !== "clear"
+        ? named(
+            "water_of",
+            entityText(
+              this.texts,
+              "binary_sensor",
+              alarm.key,
+              `state_attributes.water_of.state.${alarm.waterOf}`,
+              alarm.waterOf,
+            ),
+          )
+        : "";
+    const detail = [circuits, waterOf, reason, short, limit, cause].filter(Boolean).join(" · ");
     return html`<li>
       <button class="row action" @click=${() => this.moreInfo(alarm.entityId)}>
         <span class="mark ${alarm.severity}" aria-hidden="true">${ICONS[alarm.severity]}</span>
@@ -484,6 +505,38 @@ export class SmartBoilerStatus extends LitElement {
     </section>`;
   }
 
+  // ----------------------------------------------------------------- whose water the boiler gives
+
+  /** W32 (R8): the circuits whose need sets the boiler's water now, with their rooms, and each
+   * room of which VT gives nothing. Nothing where Control state does not say: no mixing valve the
+   * plugin runs, or control not setting the water. */
+  private waterSourceCard(): TemplateResult | typeof nothing {
+    const control = this.entity("control_state");
+    const source = waterSource(control);
+    if (!source || !this.installation) return nothing;
+    const words = (key: string, values?: Record<string, string>) => this.t(key, values);
+    const names = waterSourceNames(this.installation, words);
+    // The circuit the boiler mixes itself heats alone (R6.3): its sentence, not "nobody calls".
+    const alone = secondAlone(control, names);
+    const aloneText = alone == null ? null : secondAloneText(words, alone, this.language);
+    return html`<section class="card" data-card="water-source">
+      <div class="head"><h3>${this.t("water_source.title")}</h3></div>
+      <p>${waterSourceText(words, source, names, aloneText)}</p>
+    </section>`;
+  }
+
+  /** W32 (Q2): a check of the boiler's water temperature that runs, or the boiler's own lowest
+   * water while it holds it. Nothing where Control state says neither. */
+  private boilerSetpointCard(): TemplateResult | typeof nothing {
+    const found = boilerSetpoint(this.entity("control_state"));
+    if (!found) return nothing;
+    const words = (key: string, values?: Record<string, string>) => this.t(key, values);
+    return html`<section class="card" data-card="boiler-setpoint">
+      <div class="head"><h3>${this.t("boiler_setpoint.title")}</h3></div>
+      <p>${boilerSetpointText(words, found, this.language)}</p>
+    </section>`;
+  }
+
   // ----------------------------------------------------------------------- the building values
 
   private buildingRow([key, button, digits]: (typeof BUILDING)[number]): TemplateResult | typeof nothing {
@@ -576,6 +629,8 @@ export class SmartBoilerStatus extends LitElement {
     const label = (name: string) => entityText(this.texts, "sensor", key, `state_attributes.${name}.name`, name);
     const facts: string[] = [];
     const add = (name: string, shown: string | null) => shown && facts.push(`${label(name)}: ${shown}`);
+    // W32: whose water the evidence is of, where the house has more than one.
+    if (typeof a.water_of === "string") add("water_of", attr("water_of", a.water_of));
     add("counted_burns", typeof a.counted_burns === "number" ? this.number(a.counted_burns, 0) : null);
     add("short_share", typeof a.short_share === "number" ? `${this.number(a.short_share, 0)} %` : null);
     add("reference", degrees(a.reference, 1));
@@ -607,8 +662,9 @@ export class SmartBoilerStatus extends LitElement {
     const confirming = this.confirming;
     return html`
       <div class="grid">
-        ${this.diagnosisCard()} ${this.alarmsCard()} ${this.signalsCard()} ${this.cutoffCard()} ${this.buildingCard()}
-        ${this.lowestWaterCard()}
+        ${this.diagnosisCard()} ${this.alarmsCard()} ${this.signalsCard()} ${this.waterSourceCard()} ${this.boilerSetpointCard()}
+        ${this.cutoffCard()}
+        ${this.buildingCard()} ${this.lowestWaterCard()}
       </div>
       ${confirming
         ? html`<dialog aria-labelledby="reset-title" @cancel=${() => (this.confirming = "")}>
