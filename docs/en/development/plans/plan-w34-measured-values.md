@@ -14,8 +14,9 @@ written to a boiler.
 
 ## Start here
 
-Not approved yet: 🔒 W34.A is the owner's approval of this plan, with the two open choices W34-D1
-and W34-D2. No code before it. It is built **after W32 is in `qas`**: W32 (branch
+✅ W34.A: the owner approved this plan on 2026-12-25, with the recommended choices: W34-D1 (a), the
+early values are shown only, and W34-D2 (a), administrators and automations reset and undo.
+It is built **after W32 is in `qas`**: W32 (branch
 `claude/project-thread-97yo7l`) changes `core/lowest_water.py`, `coordinator.py` and the page, and
 is read again before the first step. W34 and W53 are two pull requests, W34 first.
 
@@ -157,7 +158,7 @@ threshold, `early` (°C, the middle), `accuracy` (±°C, the wider side) and `li
 each analysis stays out of the recorder. The early values are not stored: the first analysis after a
 start works them out from the kept days.
 
-### 🔒 W34-D1 May the early value decide anything? (B)
+### ✅ W34-D1 May the early value decide anything? (B) — (a), shown only
 
 - **The problem:** the diagnosis, the degree-days, the estimate from power and the cut-off's hint
   wait for a value that counts. The early one could serve them sooner.
@@ -199,7 +200,7 @@ windows, an extension."
 and who, a person or an automation. The entry keeps the user's ID, not a name; the page's command
 gives the name to administrators only; the assistants and the diagnostics download get no ID.
 
-### 🔒 W34-D2 Who may reset and undo
+### ✅ W34-D2 Who may reset and undo — (a), administrators and automations
 
 - **The problem:** any user of Home Assistant can press the reset entities today, and one press
   costs weeks. The page already asks an administrator only.
