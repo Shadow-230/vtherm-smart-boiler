@@ -176,6 +176,44 @@ CONTROL_STORE: dict[str, Any] = {
 }
 
 
+# 0.2.8 (options minor version 35), J4's WC1 and WC2 (``water.py``): the two options of the return by
+# itself after another controller, which its control form stored and minor version 36 removes (the
+# plugin's ``control_config.RETURN_REMOVED``), and what a circuit stores only since W32
+# (``tests/integration/test_j4_water.py`` holds both against the plugin's).
+RELEASE_028_MINOR = 35
+RETURN_REMOVED = ("return_after_outside_change", "return_after_switch_hand_back")
+CIRCUIT_SINCE_028 = (
+    "boiler_controls_circuit",
+    "floor_choice",
+    "floor_shift",
+    "floor_slope",
+    "floor_temperature",
+    "has_mixer",
+    "second_active",
+    "second_present",
+    "second_pump_with_setpoint",
+    "second_read_back",
+    "second_setpoint",
+    "second_switch",
+    "water_choice",
+    "water_excess",
+    "water_shift",
+    "water_slope",
+    "water_temperature",
+)
+
+
+def release_028_options(options: Mapping[str, Any]) -> dict[str, Any]:
+    """``options``, as this version stores them, as 0.2.8 stored them: the return by itself after
+    another controller switched on, and no circuit saying which water it gets."""
+    circuits = [
+        {key: value for key, value in circuit.items() if key not in CIRCUIT_SINCE_028}
+        for circuit in options.get("circuits") or [{"id": "main"}]
+    ]
+    control = {**(options.get("control") or {}), **dict.fromkeys(RETURN_REMOVED, True)}
+    return {**options, "circuits": circuits, "control": control}
+
+
 def _main(now: float, control: Mapping[str, Any]) -> dict[str, Any]:
     """The entry store, the plugin's monitor running two days."""
     since = now - 2 * DAY_S
