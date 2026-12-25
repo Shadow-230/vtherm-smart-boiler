@@ -115,8 +115,9 @@ class ZoneState:
     central mode the thermostat cannot follow), which VT clears once the zone heats again — only
     to follow VT's "off" at once (the owner's decision of 2026-12-07). ``valve_regulated``: VT
     regulates the room's valve directly, beside its climate entity, whose head may report "idle"
-    while the valve stands open; ``calling`` then tells more than ``device_active`` — only for
-    the choice of the boiler's water (W32, R1; ``core.water``), never for the boiler's call.
+    while the valve stands open; ``calling`` then tells more than ``device_active`` — for the
+    choice of the boiler's water (W32, R1; ``core.water``) and the rooms shown as calling
+    (``core.demand.zone_calls``), never for the boiler's call.
     """
 
     zone_id: str
