@@ -1449,7 +1449,10 @@ def test_one_byte_more_in_any_runner_file_is_refused(bench: Bench, rel: str) -> 
 @pytest.mark.parametrize("what", ["lib", "run"])
 def test_one_byte_changed_in_place_is_refused(bench: Bench, rel: str, what: str) -> None:
     data = bytearray(bench.path(rel).read_bytes())
-    data[len(data) // 2] ^= 0x01
+    # In a Python file inside its docstring: elsewhere the byte may break the syntax, and Python
+    # refuses the file before the runner's own check can.
+    at = data.index(b'"""') + 4 if rel.endswith(".py") else len(data) // 2
+    data[at] ^= 0x01
     bench.path(rel).write_bytes(bytes(data))
     out = bench.run(what)
     assert_differs(out, bench, rel)

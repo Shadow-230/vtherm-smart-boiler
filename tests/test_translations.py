@@ -167,7 +167,17 @@ def test_every_form_field_and_select_option_is_translated() -> None:
         "interface": _interface_schemas(flow),
         "control_curve": flow.control_curve_schema(options),
         "control_behaviour": flow.control_behaviour_schema(options),
-        "control_alarms": flow.control_alarms_schema(options),
+        # Asked only where a hand-back returns the boiler to a thermostat or its own control.
+        "control_alarms": flow.control_alarms_schema(
+            options
+            | {
+                "control": {
+                    "write_path": "opentherm_gw",
+                    "topology": "gateway_with_thermostat",
+                    "thermostat_kind": "opentherm",
+                }
+            }
+        ),
         "confirm_blocking": flow.confirm_blocking_schema(),  # X5.12
         # X8: the relay path's steps.
         "control_relay": flow.control_relay_schema(options),

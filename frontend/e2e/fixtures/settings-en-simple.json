@@ -1421,7 +1421,7 @@
                 "required": true,
                 "default": "info",
                 "label": "Boiler ignores a value",
-                "helper": "Hand back: after an ignored write, control steps aside until you switch it off and on. Information (default): it keeps trying and tells you. An ignored “heating off” always hands back."
+                "helper": "Hand back: after an ignored write, control steps aside until you restore it in its repair notice. Information (default): it keeps trying and tells you. An ignored “heating off” always hands back."
               }
             ],
             "values": {

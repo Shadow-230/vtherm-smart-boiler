@@ -10318,6 +10318,8 @@ async def test_a_latch_never_returns_by_itself_however_long_it_is_quiet(
     rig.gateway.forced = None  # the other controller is gone
     if case == "unknown":
         rig.gateway.read_back_shown = "unknown"
+    # A hand-back whose release was still to be seen as the read-back went is sent again first.
+    await rig.advance(120)
     calls = len(rig.gateway.calls)
     await rig.advance(3 * 3600, step=60.0)
     state = rig.state("sensor", "control_state")
@@ -10505,6 +10507,8 @@ async def test_no_path_returns_by_itself_whatever_its_hand_back_state_shows(
             external.publish()
         else:
             number.publish(38.0)
+    # A hand-back whose release was still to be seen as the read-back went is sent again first.
+    await rig.advance(120)
     gateway_calls = len(rig.gateway.calls)
     number_writes = len(number.writes)
     switch_writes = len(external.writes)

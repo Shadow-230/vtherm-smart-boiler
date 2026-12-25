@@ -2216,26 +2216,15 @@
                 "required": true,
                 "default": "info",
                 "label": "Boiler ignores a value",
-                "helper": "Hand back: after an ignored write, control steps aside until you switch it off and on. Information (default): it keeps trying and tells you. An ignored “heating off” always hands back."
-              },
-              {
-                "selector": {
-                  "boolean": {}
-                },
-                "name": "return_after_outside_change",
-                "required": true,
-                "default": false,
-                "label": "Return by itself after another controller",
-                "helper": "Off (default): after another controller changed the boiler twice, control steps aside until you switch it off and on. On: it returns after an hour of quiet — if the other only paused, they take turns."
+                "helper": "Hand back: after an ignored write, control steps aside until you restore it in its repair notice. Information (default): it keeps trying and tells you. An ignored “heating off” always hands back."
               }
             ],
             "values": {
-              "write_ignored": "info",
-              "return_after_outside_change": false
+              "write_ignored": "info"
             },
             "errors": {},
             "error_texts": {},
-            "token": "a6035713f3730e04"
+            "token": "f0930d41860655e4"
           }
         ]
       }

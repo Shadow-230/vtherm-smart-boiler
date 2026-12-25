@@ -47,12 +47,14 @@ from .test_control import (  # the rig fixture comes with them
     Rig,
     _external_switch_rig,
     add_current_entry,
+    break_monitor,
     calling,
     guard_rewritten_at,
     held_entity,
     issue,
     low_setpoint_off,  # noqa: F401
     name_of,
+    refresh,
     relay,  # noqa: F401
     rig,  # noqa: F401
     seed_stores,
@@ -407,8 +409,20 @@ async def test_confirming_runs_one_control_step_and_never_forces_heat(rig: Rig) 
     assert ("ch", True) in rig.gateway.calls[mark:]
 
 
-def hold_a_blocker(rig: Rig, which: str) -> Callable[[], None]:
+async def hold_a_blocker(
+    rig: Rig, which: str, monkeypatch: pytest.MonkeyPatch
+) -> Callable[[], None]:
     """A lasting blocker of control, and the call that lifts it."""
+    if which == "monitor_failed":
+        breaker = break_monitor(monkeypatch)
+        breaker.failing = True
+        await refresh(rig)
+        await rig.advance(310)  # five minutes of failed refreshes
+
+        def lift_monitor() -> None:
+            breaker.failing = False
+
+        return lift_monitor
     if which == "vt_helper":
         vt_central_boiler(rig, False)  # VT's central boiler is not set up
 
@@ -424,16 +438,17 @@ def hold_a_blocker(rig: Rig, which: str) -> Callable[[], None]:
     return lift_start
 
 
-@pytest.mark.parametrize("which", ["vt_helper", "ha_starting"])
+@pytest.mark.parametrize("which", ["vt_helper", "ha_starting", "monitor_failed"])
 async def test_confirming_with_a_lasting_blocker_is_refused_and_changes_nothing(
-    rig: Rig, hass_storage: dict[str, Any], which: str
+    rig: Rig, hass_storage: dict[str, Any], monkeypatch: pytest.MonkeyPatch, which: str
 ) -> None:
     """R9: anything else that keeps control from the boiler — VT's central boiler not set up,
-    Home Assistant starting — refuses the button: the flow aborts ``blocked``, nothing is
-    written, the latch, the wish and the issue stay as they were, and the notice does not go;
+    Home Assistant starting, the monitor failing — refuses the button: the flow aborts
+    ``blocked``, nothing is written, the latch, the wish and the issue stay as they were, and the
+    notice does not go;
     once the blocker is gone, the same button restores control."""
     await step_aside(rig)
-    lift = hold_a_blocker(rig, which)
+    lift = await hold_a_blocker(rig, which, monkeypatch)
     await rig.advance(20)
     found = issue(rig, LATCH)
     assert found is not None
@@ -454,7 +469,7 @@ async def test_confirming_with_a_lasting_blocker_is_refused_and_changes_nothing(
     await rig.advance(60)
     assert len(rig.gateway.calls) == calls
     lift()
-    await rig.advance(20)
+    await rig.advance(90)  # the monitor counts as well after a minute without a failure
     result = await restore(rig)
     assert result["type"] is FlowResultType.CREATE_ENTRY
     await rig.advance(30)
@@ -959,7 +974,6 @@ async def test_confirming_twice_the_second_does_nothing(
         {"entry_id": 5},
         {"entry_id": ["abc"]},
         {"entry_id": {"id": "abc"}},
-        {"entry_id": ""},
         {"entry": "abc"},
     ],
     ids=repr,

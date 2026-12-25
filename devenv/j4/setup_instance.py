@@ -521,8 +521,8 @@ def sb_gateway(role: str, wall_setpoint: bool) -> list[Step]:
         ("form", "control_curve", CURVE),
         ("menu", "control_behaviour"),
         ("form", "control_behaviour", BEHAVIOUR),
-        ("menu", "control_alarms"),
-        ("form", "control_alarms", {}),
+        # Asked only where a hand-back leaves the boiler to a thermostat: stand-alone it asks nothing.
+        *(() if standalone else (("menu", "control_alarms"), ("form", "control_alarms", {}))),
         ("menu", "finish"),
     ]
 

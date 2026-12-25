@@ -1092,7 +1092,7 @@ async def test_vts_helper_and_heating_on_off_are_refused_both_ways(
         {"vt_boiler_helper": READ_BACK_CLASH},
     )
     result = await options_step(hass, result, {"vt_boiler_helper": VT_HELPER})
-    assert result["step_id"] != "control_behaviour"
+    assert result["type"] is FlowResultType.CREATE_ENTRY  # nothing more to ask stand-alone
 
 
 async def test_the_setup_refuses_the_read_back_as_a_circuits_flow_sensor(
@@ -1804,7 +1804,7 @@ async def test_control_at_the_advanced_level_and_back(
     # The gateway switches heating off: "off" is never a setpoint, and not asked (I8, H3).
     assert "off_setpoint" not in control
     assert "daily_cap" not in control  # nothing is written to the boiler's memory
-    assert control["alarm_reactions"] == {}
+    assert not control.get("alarm_reactions")
     assert entry.runtime_data.config.control.loop.control.ramp_k_per_min == 0.5
 
     # Back to simple with defaults restored: only the simple control fields remain.
@@ -3165,14 +3165,15 @@ async def test_each_control_item_checks_the_write_path_first(
     assert entry is not None
     signals = {k: v for k, v in entry.options["signals"].items() if k != "ch_setpoint"}
     control = {k: v for k, v in entry.options["control"].items() if k != "confirmed_entity"}
+    # With a thermostat, where the alarm item is offered too (R1 of the restore button, W32).
+    control |= {"topology": "gateway_with_thermostat", "thermostat_kind": "opentherm"}
     hass.config_entries.async_update_entry(
         entry, options={**entry.options, "signals": signals, "control": control}
     )
     await hass.async_block_till_done()
-    for item in ("control_curve", "control_behaviour"):  # stand-alone: no alarm item (W32)
+    for item in ("control_curve", "control_behaviour", "control_alarms"):
         menu = await hass.config_entries.options.async_init(entry_id)
         assert item in menu["menu_options"]
-        assert "control_alarms" not in menu["menu_options"]
         shown = await hass.config_entries.options.async_configure(
             menu["flow_id"], {"next_step_id": item}
         )
@@ -3193,7 +3194,6 @@ async def test_restoring_defaults_keeps_the_helper(
     result = await options_step(hass, result, CURVE_ANSWERS)
     assert result["step_id"] == "control_behaviour"
     result = await options_step(hass, result, {"vt_boiler_helper": other})
-    result = await options_step(hass, result, {})
     assert result["type"] is FlowResultType.CREATE_ENTRY
     await hass.async_block_till_done()
     menu = await hass.config_entries.options.async_init(entry_id)

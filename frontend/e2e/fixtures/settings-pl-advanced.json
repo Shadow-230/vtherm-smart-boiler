@@ -2216,26 +2216,15 @@
                 "required": true,
                 "default": "info",
                 "label": "Kocioł ignoruje wartość",
-                "helper": "Oddaj: po zignorowanym zapisie sterowanie ustępuje, aż je wyłączysz i włączysz. Informacja (domyślnie): próbuje dalej i daje znać. Zignorowane „wyłącz grzanie” zawsze oddaje kocioł."
-              },
-              {
-                "selector": {
-                  "boolean": {}
-                },
-                "name": "return_after_outside_change",
-                "required": true,
-                "default": false,
-                "label": "Powrót po innym sterowniku bez udziału użytkownika",
-                "helper": "Wyłączone (domyślnie): gdy inny sterownik dwa razy zmienił kocioł, sterowanie ustępuje, aż je wyłączysz i włączysz. Włączone: wraca po godzinie spokoju — jeśli tamten tylko przerwał, sterują na zmianę."
+                "helper": "Oddaj: po zignorowanym zapisie sterowanie ustępuje, aż je przywrócisz w zgłoszeniu w Naprawach. Informacja (domyślnie): próbuje dalej i daje znać. Zignorowane „wyłącz grzanie” zawsze oddaje kocioł."
               }
             ],
             "values": {
-              "write_ignored": "info",
-              "return_after_outside_change": false
+              "write_ignored": "info"
             },
             "errors": {},
             "error_texts": {},
-            "token": "a6035713f3730e04"
+            "token": "f0930d41860655e4"
           }
         ]
       }

@@ -1421,7 +1421,7 @@
                 "required": true,
                 "default": "info",
                 "label": "Kocioł ignoruje wartość",
-                "helper": "Oddaj: po zignorowanym zapisie sterowanie ustępuje, aż je wyłączysz i włączysz. Informacja (domyślnie): próbuje dalej i daje znać. Zignorowane „wyłącz grzanie” zawsze oddaje kocioł."
+                "helper": "Oddaj: po zignorowanym zapisie sterowanie ustępuje, aż je przywrócisz w zgłoszeniu w Naprawach. Informacja (domyślnie): próbuje dalej i daje znać. Zignorowane „wyłącz grzanie” zawsze oddaje kocioł."
               }
             ],
             "values": {

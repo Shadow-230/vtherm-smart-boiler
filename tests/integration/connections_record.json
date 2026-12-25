@@ -72,7 +72,6 @@
           "mode",
           "control_curve",
           "control_behaviour",
-          "control_alarms",
           "save"
         ],
         "mode": {
@@ -141,7 +140,6 @@
           "mode",
           "control_curve",
           "control_behaviour",
-          "control_alarms",
           "save"
         ],
         "mode": {
@@ -211,7 +209,6 @@
           "mode",
           "control_curve",
           "control_behaviour",
-          "control_alarms",
           "save"
         ],
         "mode": {
@@ -2004,7 +2001,6 @@
         "mode",
         "control_curve",
         "control_behaviour",
-        "control_alarms",
         "save"
       ]
     },
@@ -2056,7 +2052,6 @@
         "mode",
         "control_curve",
         "control_behaviour",
-        "control_alarms",
         "save"
       ]
     },
@@ -2103,7 +2098,6 @@
         "mode",
         "control_curve",
         "control_behaviour",
-        "control_alarms",
         "save"
       ]
     }
@@ -2179,8 +2173,6 @@
           "timer_min": null
         },
         "restart_entity": null,
-        "return_after_outside_change": false,
-        "return_after_switch_hand_back": false,
         "second": null,
         "setpoint_entity": "number.boiler_setpoint",
         "thermostat_kind": "none",
@@ -2383,11 +2375,8 @@
           "step": "control_behaviour"
         },
         {
-          "answer": {"return_after_outside_change": false, "write_ignored": "info"},
-          "fields": [
-            ["write_ignored", "required", "info", null, "select alarm_reaction: info|hand_back"],
-            ["return_after_outside_change", "required", false, null, "boolean"]
-          ],
+          "answer": {"write_ignored": "info"},
+          "fields": [["write_ignored", "required", "info", null, "select alarm_reaction: info|hand_back"]],
           "step": "control_alarms"
         }
       ],
@@ -2406,7 +2395,6 @@
         "mode",
         "control_curve",
         "control_behaviour",
-        "control_alarms",
         "save"
       ],
       "readings": {"gateway_signals": [], "listen": {}},
@@ -2570,8 +2558,6 @@
           "timer_min": null
         },
         "restart_entity": null,
-        "return_after_outside_change": false,
-        "return_after_switch_hand_back": false,
         "second": null,
         "setpoint_entity": "number.boiler_setpoint",
         "thermostat_kind": "opentherm",
@@ -2800,11 +2786,8 @@
           "step": "control_behaviour"
         },
         {
-          "answer": {"return_after_outside_change": false, "write_ignored": "info"},
-          "fields": [
-            ["write_ignored", "required", "info", null, "select alarm_reaction: info|hand_back"],
-            ["return_after_outside_change", "required", false, null, "boolean"]
-          ],
+          "answer": {"write_ignored": "info"},
+          "fields": [["write_ignored", "required", "info", null, "select alarm_reaction: info|hand_back"]],
           "step": "control_alarms"
         }
       ],
@@ -2823,7 +2806,6 @@
         "mode",
         "control_curve",
         "control_behaviour",
-        "control_alarms",
         "save"
       ],
       "readings": {"gateway_signals": [], "listen": {}},
@@ -3133,8 +3115,6 @@
           "timer_min": null
         },
         "restart_entity": null,
-        "return_after_outside_change": false,
-        "return_after_switch_hand_back": false,
         "second": null,
         "setpoint_entity": "number.boiler_setpoint",
         "thermostat_kind": null,
@@ -3351,11 +3331,8 @@
           "step": "control_behaviour"
         },
         {
-          "answer": {"return_after_outside_change": false, "write_ignored": "info"},
-          "fields": [
-            ["write_ignored", "required", "info", null, "select alarm_reaction: info|hand_back"],
-            ["return_after_outside_change", "required", false, null, "boolean"]
-          ],
+          "answer": {"write_ignored": "info"},
+          "fields": [["write_ignored", "required", "info", null, "select alarm_reaction: info|hand_back"]],
           "step": "control_alarms"
         }
       ],
@@ -3374,7 +3351,6 @@
         "mode",
         "control_curve",
         "control_behaviour",
-        "control_alarms",
         "save"
       ],
       "readings": {"gateway_signals": [], "listen": {}},
@@ -3538,8 +3514,6 @@
           "timer_min": null
         },
         "restart_entity": null,
-        "return_after_outside_change": false,
-        "return_after_switch_hand_back": false,
         "second": null,
         "setpoint_entity": "number.boiler_setpoint",
         "thermostat_kind": null,
@@ -3719,11 +3693,6 @@
             ["vt_power_threshold_entity", "optional", null, null, "entity number@versatile_thermostat"]
           ],
           "step": "control_behaviour"
-        },
-        {
-          "answer": {"return_after_outside_change": false},
-          "fields": [["return_after_outside_change", "required", false, null, "boolean"]],
-          "step": "control_alarms"
         }
       ],
       "menu": [
@@ -3741,7 +3710,6 @@
         "mode",
         "control_curve",
         "control_behaviour",
-        "control_alarms",
         "save"
       ],
       "readings": {"gateway_signals": [], "listen": {}},
@@ -3760,7 +3728,6 @@
           "type": "combi"
         },
         "control": {
-          "alarm_reactions": {},
           "curve": {"shift": 0.0, "slope": 1.2},
           "hand_back": "timeout",
           "hand_back_timeout_min": 1.0,
@@ -4045,8 +4012,6 @@
           "timer_min": null
         },
         "restart_entity": null,
-        "return_after_outside_change": false,
-        "return_after_switch_hand_back": false,
         "second": null,
         "setpoint_entity": "number.boiler_setpoint",
         "thermostat_kind": null,
@@ -4235,11 +4200,6 @@
             ["vt_power_threshold_entity", "optional", null, null, "entity number@versatile_thermostat"]
           ],
           "step": "control_behaviour"
-        },
-        {
-          "answer": {"return_after_outside_change": false},
-          "fields": [["return_after_outside_change", "required", false, null, "boolean"]],
-          "step": "control_alarms"
         }
       ],
       "menu": [
@@ -4257,7 +4217,6 @@
         "mode",
         "control_curve",
         "control_behaviour",
-        "control_alarms",
         "save"
       ],
       "readings": {"gateway_signals": [], "listen": {}},
@@ -4275,7 +4234,6 @@
           "type": "combi"
         },
         "control": {
-          "alarm_reactions": {},
           "ch_entity": "switch.boiler_heating",
           "ch_write_type": "held",
           "curve": {"shift": 0.0, "slope": 1.2},
@@ -4568,8 +4526,6 @@
           "timer_min": null
         },
         "restart_entity": null,
-        "return_after_outside_change": false,
-        "return_after_switch_hand_back": false,
         "second": null,
         "setpoint_entity": null,
         "thermostat_kind": "none",
@@ -4830,11 +4786,6 @@
             ["vt_power_threshold_entity", "optional", null, null, "entity number@versatile_thermostat"]
           ],
           "step": "control_behaviour"
-        },
-        {
-          "answer": {"return_after_outside_change": false},
-          "fields": [["return_after_outside_change", "required", false, null, "boolean"]],
-          "step": "control_alarms"
         }
       ],
       "menu": [
@@ -4851,7 +4802,6 @@
         "mode",
         "control_curve",
         "control_behaviour",
-        "control_alarms",
         "save"
       ],
       "readings": {
@@ -4887,7 +4837,6 @@
           "type": "combi"
         },
         "control": {
-          "alarm_reactions": {},
           "curve": {"shift": 0.0, "slope": 1.2},
           "gateway_id": "gateway_1",
           "hard_min": 20.0,
@@ -5050,8 +4999,6 @@
           "timer_min": null
         },
         "restart_entity": null,
-        "return_after_outside_change": false,
-        "return_after_switch_hand_back": false,
         "second": null,
         "setpoint_entity": null,
         "thermostat_kind": "opentherm",
@@ -5340,11 +5287,8 @@
           "step": "control_behaviour"
         },
         {
-          "answer": {"return_after_outside_change": false, "write_ignored": "info"},
-          "fields": [
-            ["write_ignored", "required", "info", null, "select alarm_reaction: info|hand_back"],
-            ["return_after_outside_change", "required", false, null, "boolean"]
-          ],
+          "answer": {"write_ignored": "info"},
+          "fields": [["write_ignored", "required", "info", null, "select alarm_reaction: info|hand_back"]],
           "step": "control_alarms"
         }
       ],
@@ -5362,7 +5306,6 @@
         "mode",
         "control_curve",
         "control_behaviour",
-        "control_alarms",
         "save"
       ],
       "readings": {
@@ -5824,8 +5767,6 @@
           "timer_min": null
         },
         "restart_entity": null,
-        "return_after_outside_change": false,
-        "return_after_switch_hand_back": false,
         "second": null,
         "setpoint_entity": null,
         "thermostat_kind": "none",
@@ -6068,11 +6009,6 @@
             ["vt_power_threshold_entity", "optional", null, null, "entity number@versatile_thermostat"]
           ],
           "step": "control_behaviour"
-        },
-        {
-          "answer": {"return_after_outside_change": false},
-          "fields": [["return_after_outside_change", "required", false, null, "boolean"]],
-          "step": "control_alarms"
         }
       ],
       "menu": [
@@ -6089,7 +6025,6 @@
         "mode",
         "control_curve",
         "control_behaviour",
-        "control_alarms",
         "save"
       ],
       "readings": {
@@ -6148,7 +6083,6 @@
           "type": "combi"
         },
         "control": {
-          "alarm_reactions": {},
           "curve": {"shift": 0.0, "slope": 1.2},
           "hard_min": 20.0,
           "hard_min_for": "condensing",
@@ -6313,8 +6247,6 @@
           "timer_min": null
         },
         "restart_entity": null,
-        "return_after_outside_change": false,
-        "return_after_switch_hand_back": false,
         "second": null,
         "setpoint_entity": null,
         "thermostat_kind": "opentherm",
@@ -6597,11 +6529,8 @@
           "step": "control_behaviour"
         },
         {
-          "answer": {"return_after_outside_change": false, "write_ignored": "info"},
-          "fields": [
-            ["write_ignored", "required", "info", null, "select alarm_reaction: info|hand_back"],
-            ["return_after_outside_change", "required", false, null, "boolean"]
-          ],
+          "answer": {"write_ignored": "info"},
+          "fields": [["write_ignored", "required", "info", null, "select alarm_reaction: info|hand_back"]],
           "step": "control_alarms"
         }
       ],
@@ -6619,7 +6548,6 @@
         "mode",
         "control_curve",
         "control_behaviour",
-        "control_alarms",
         "save"
       ],
       "readings": {
@@ -7133,8 +7061,6 @@
           "timer_min": null
         },
         "restart_entity": null,
-        "return_after_outside_change": false,
-        "return_after_switch_hand_back": false,
         "second": null,
         "setpoint_entity": "number.boiler_setpoint",
         "thermostat_kind": "none",
@@ -7337,11 +7263,8 @@
           "step": "control_behaviour"
         },
         {
-          "answer": {"return_after_outside_change": false, "write_ignored": "info"},
-          "fields": [
-            ["write_ignored", "required", "info", null, "select alarm_reaction: info|hand_back"],
-            ["return_after_outside_change", "required", false, null, "boolean"]
-          ],
+          "answer": {"write_ignored": "info"},
+          "fields": [["write_ignored", "required", "info", null, "select alarm_reaction: info|hand_back"]],
           "step": "control_alarms"
         }
       ],
@@ -7360,7 +7283,6 @@
         "mode",
         "control_curve",
         "control_behaviour",
-        "control_alarms",
         "save"
       ],
       "readings": {"gateway_signals": [], "listen": {}},
@@ -7524,8 +7446,6 @@
           "timer_min": null
         },
         "restart_entity": null,
-        "return_after_outside_change": false,
-        "return_after_switch_hand_back": false,
         "second": null,
         "setpoint_entity": "number.boiler_setpoint",
         "thermostat_kind": "opentherm",
@@ -7754,11 +7674,8 @@
           "step": "control_behaviour"
         },
         {
-          "answer": {"return_after_outside_change": false, "write_ignored": "info"},
-          "fields": [
-            ["write_ignored", "required", "info", null, "select alarm_reaction: info|hand_back"],
-            ["return_after_outside_change", "required", false, null, "boolean"]
-          ],
+          "answer": {"write_ignored": "info"},
+          "fields": [["write_ignored", "required", "info", null, "select alarm_reaction: info|hand_back"]],
           "step": "control_alarms"
         }
       ],
@@ -7777,7 +7694,6 @@
         "mode",
         "control_curve",
         "control_behaviour",
-        "control_alarms",
         "save"
       ],
       "readings": {"gateway_signals": [], "listen": {}},
@@ -8087,8 +8003,6 @@
           "timer_min": null
         },
         "restart_entity": null,
-        "return_after_outside_change": false,
-        "return_after_switch_hand_back": false,
         "second": null,
         "setpoint_entity": "number.boiler_setpoint",
         "thermostat_kind": null,
@@ -8305,11 +8219,8 @@
           "step": "control_behaviour"
         },
         {
-          "answer": {"return_after_outside_change": false, "write_ignored": "info"},
-          "fields": [
-            ["write_ignored", "required", "info", null, "select alarm_reaction: info|hand_back"],
-            ["return_after_outside_change", "required", false, null, "boolean"]
-          ],
+          "answer": {"write_ignored": "info"},
+          "fields": [["write_ignored", "required", "info", null, "select alarm_reaction: info|hand_back"]],
           "step": "control_alarms"
         }
       ],
@@ -8328,7 +8239,6 @@
         "mode",
         "control_curve",
         "control_behaviour",
-        "control_alarms",
         "save"
       ],
       "readings": {"gateway_signals": [], "listen": {}},
@@ -8735,8 +8645,6 @@
           "timer_min": null
         },
         "restart_entity": null,
-        "return_after_outside_change": false,
-        "return_after_switch_hand_back": false,
         "second": null,
         "setpoint_entity": null,
         "thermostat_kind": null,
