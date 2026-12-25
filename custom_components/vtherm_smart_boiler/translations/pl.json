@@ -3793,6 +3793,7 @@
         },
         "abort": {
           "entry_busy": "Wtyczka właśnie się uruchamia albo przeładowuje, więc nic nie zmieniono. Odczekaj chwilę i potwierdź ponownie.",
+          "blocked": "Coś jeszcze nie pozwala wtyczce sterować kotłem, więc nic nie zmieniono. Zobacz w encji „Sterowanie”, czego brakuje, napraw to albo odczekaj i potwierdź ponownie.",
           "not_running": "Sterowanie wtyczki teraz nie działa, więc nic nie zmieniono. Gdy zacznie działać, potwierdź ponownie."
         }
       }
@@ -3808,6 +3809,7 @@
         },
         "abort": {
           "entry_busy": "Wtyczka właśnie się uruchamia albo przeładowuje, więc nic nie zmieniono. Odczekaj chwilę i potwierdź ponownie.",
+          "blocked": "Coś jeszcze nie pozwala wtyczce sterować kotłem, więc nic nie zmieniono. Zobacz w encji „Sterowanie”, czego brakuje, napraw to albo odczekaj i potwierdź ponownie.",
           "not_running": "Sterowanie wtyczki teraz nie działa, więc nic nie zmieniono. Gdy zacznie działać, potwierdź ponownie."
         }
       }
@@ -3823,6 +3825,7 @@
         },
         "abort": {
           "entry_busy": "Wtyczka właśnie się uruchamia albo przeładowuje, więc nic nie zmieniono. Odczekaj chwilę i potwierdź ponownie.",
+          "blocked": "Coś jeszcze nie pozwala wtyczce sterować kotłem, więc nic nie zmieniono. Zobacz w encji „Sterowanie”, czego brakuje, napraw to albo odczekaj i potwierdź ponownie.",
           "not_running": "Sterowanie wtyczki teraz nie działa, więc nic nie zmieniono. Gdy zacznie działać, potwierdź ponownie."
         }
       }
@@ -3838,6 +3841,7 @@
         },
         "abort": {
           "entry_busy": "Wtyczka właśnie się uruchamia albo przeładowuje, więc nic nie zmieniono. Odczekaj chwilę i potwierdź ponownie.",
+          "blocked": "Coś jeszcze nie pozwala wtyczce sterować kotłem, więc nic nie zmieniono. Zobacz w encji „Sterowanie”, czego brakuje, napraw to albo odczekaj i potwierdź ponownie.",
           "not_running": "Sterowanie wtyczki teraz nie działa, więc nic nie zmieniono. Gdy zacznie działać, potwierdź ponownie."
         }
       }
@@ -3853,6 +3857,7 @@
         },
         "abort": {
           "entry_busy": "Wtyczka właśnie się uruchamia albo przeładowuje, więc nic nie zmieniono. Odczekaj chwilę i potwierdź ponownie.",
+          "blocked": "Coś jeszcze nie pozwala wtyczce sterować kotłem, więc nic nie zmieniono. Zobacz w encji „Sterowanie”, czego brakuje, napraw to albo odczekaj i potwierdź ponownie.",
           "not_running": "Sterowanie wtyczki teraz nie działa, więc nic nie zmieniono. Gdy zacznie działać, potwierdź ponownie."
         }
       }
@@ -3868,6 +3873,7 @@
         },
         "abort": {
           "entry_busy": "Wtyczka właśnie się uruchamia albo przeładowuje, więc nic nie zmieniono. Odczekaj chwilę i potwierdź ponownie.",
+          "blocked": "Coś jeszcze nie pozwala wtyczce sterować kotłem, więc nic nie zmieniono. Zobacz w encji „Sterowanie”, czego brakuje, napraw to albo odczekaj i potwierdź ponownie.",
           "not_running": "Sterowanie wtyczki teraz nie działa, więc nic nie zmieniono. Gdy zacznie działać, potwierdź ponownie."
         }
       }
@@ -3883,6 +3889,7 @@
         },
         "abort": {
           "entry_busy": "Wtyczka właśnie się uruchamia albo przeładowuje, więc nic nie zmieniono. Odczekaj chwilę i potwierdź ponownie.",
+          "blocked": "Coś jeszcze nie pozwala wtyczce sterować kotłem, więc nic nie zmieniono. Zobacz w encji „Sterowanie”, czego brakuje, napraw to albo odczekaj i potwierdź ponownie.",
           "not_running": "Sterowanie wtyczki teraz nie działa, więc nic nie zmieniono. Gdy zacznie działać, potwierdź ponownie."
         }
       }
@@ -4055,11 +4062,11 @@
     },
     "relay_ignored": {
       "title": "Przekaźnik nie przyjmuje polecenia",
-      "description": "{relay} nie przyjął polecenia wtyczki po trzech próbach, więc sterowanie stanęło, a kotłem nic innego teraz nie steruje. Sprawdź przekaźnik i encję wybraną w ustawieniach, potem wyłącz i włącz sterowanie."
+      "description": "{relay} nie przyjął polecenia wtyczki po trzech próbach, więc sterowanie stanęło, a kotłem nic innego teraz nie steruje. Sprawdź przekaźnik i encję wybraną w ustawieniach, potem przywróć sterowanie w jego osobnym zgłoszeniu w Naprawach albo je wyłącz i włącz."
     },
     "relay_ignored_off": {
       "title": "Przekaźnik nie przyjmuje polecenia",
-      "description": "{relay} nie przyjął polecenia wtyczki po trzech próbach, więc sterowanie stanęło; kocioł może dalej grzać, bo przekaźnik się nie wyłącza. Sprawdź przekaźnik i encję wybraną w ustawieniach, potem wyłącz i włącz sterowanie."
+      "description": "{relay} nie przyjął polecenia wtyczki po trzech próbach, więc sterowanie stanęło; kocioł może dalej grzać, bo przekaźnik się nie wyłącza. Sprawdź przekaźnik i encję wybraną w ustawieniach, potem przywróć sterowanie w jego osobnym zgłoszeniu w Naprawach albo je wyłącz i włącz."
     },
     "relay_not_taking": {
       "title": "Przekaźnik przestał przyjmować polecenia: dom nie jest ogrzewany",
@@ -4067,7 +4074,7 @@
     },
     "relay_not_taking_off": {
       "title": "Przekaźnik przestał przyjmować polecenia: kocioł może dalej grzać",
-      "description": "Od około 15 minut — trzech sprawdzeń — {relay} nie pokazał żadnego polecenia wtyczki i nie jest wyłączony: kocioł może dalej grzać, bo przekaźnik się nie wyłącza, a sterowanie stanęło. Sprawdź przekaźnik, jego łącze i encję, potem wyłącz i włącz sterowanie."
+      "description": "Od około 15 minut — trzech sprawdzeń — {relay} nie pokazał żadnego polecenia wtyczki i nie jest wyłączony: kocioł może dalej grzać, bo przekaźnik się nie wyłącza, a sterowanie stanęło. Sprawdź przekaźnik, jego łącze i encję, potem przywróć sterowanie w jego osobnym zgłoszeniu w Naprawach albo je wyłącz i włącz."
     },
     "relay_rests_off": {
       "title": "Kocioł nie grzeje, gdy sterowanie jest wyłączone",
@@ -4088,6 +4095,7 @@
         },
         "abort": {
           "entry_busy": "Wtyczka właśnie się uruchamia albo przeładowuje, więc nic nie zmieniono. Odczekaj chwilę i potwierdź ponownie.",
+          "blocked": "Coś jeszcze nie pozwala wtyczce sterować kotłem, więc nic nie zmieniono. Zobacz w encji „Sterowanie”, czego brakuje, napraw to albo odczekaj i potwierdź ponownie.",
           "not_running": "Sterowanie wtyczki teraz nie działa, więc nic nie zmieniono. Gdy zacznie działać, potwierdź ponownie."
         }
       }
@@ -4103,6 +4111,7 @@
         },
         "abort": {
           "entry_busy": "Wtyczka właśnie się uruchamia albo przeładowuje, więc nic nie zmieniono. Odczekaj chwilę i potwierdź ponownie.",
+          "blocked": "Coś jeszcze nie pozwala wtyczce sterować kotłem, więc nic nie zmieniono. Zobacz w encji „Sterowanie”, czego brakuje, napraw to albo odczekaj i potwierdź ponownie.",
           "not_running": "Sterowanie wtyczki teraz nie działa, więc nic nie zmieniono. Gdy zacznie działać, potwierdź ponownie."
         }
       }
@@ -4118,6 +4127,7 @@
         },
         "abort": {
           "entry_busy": "Wtyczka właśnie się uruchamia albo przeładowuje, więc nic nie zmieniono. Odczekaj chwilę i potwierdź ponownie.",
+          "blocked": "Coś jeszcze nie pozwala wtyczce sterować kotłem, więc nic nie zmieniono. Zobacz w encji „Sterowanie”, czego brakuje, napraw to albo odczekaj i potwierdź ponownie.",
           "not_running": "Sterowanie wtyczki teraz nie działa, więc nic nie zmieniono. Gdy zacznie działać, potwierdź ponownie."
         }
       }
@@ -4133,6 +4143,7 @@
         },
         "abort": {
           "entry_busy": "Wtyczka właśnie się uruchamia albo przeładowuje, więc nic nie zmieniono. Odczekaj chwilę i potwierdź ponownie.",
+          "blocked": "Coś jeszcze nie pozwala wtyczce sterować kotłem, więc nic nie zmieniono. Zobacz w encji „Sterowanie”, czego brakuje, napraw to albo odczekaj i potwierdź ponownie.",
           "not_running": "Sterowanie wtyczki teraz nie działa, więc nic nie zmieniono. Gdy zacznie działać, potwierdź ponownie."
         }
       }
@@ -4148,6 +4159,7 @@
         },
         "abort": {
           "entry_busy": "Wtyczka właśnie się uruchamia albo przeładowuje, więc nic nie zmieniono. Odczekaj chwilę i potwierdź ponownie.",
+          "blocked": "Coś jeszcze nie pozwala wtyczce sterować kotłem, więc nic nie zmieniono. Zobacz w encji „Sterowanie”, czego brakuje, napraw to albo odczekaj i potwierdź ponownie.",
           "not_running": "Sterowanie wtyczki teraz nie działa, więc nic nie zmieniono. Gdy zacznie działać, potwierdź ponownie."
         }
       }
@@ -4163,6 +4175,7 @@
         },
         "abort": {
           "entry_busy": "Wtyczka właśnie się uruchamia albo przeładowuje, więc nic nie zmieniono. Odczekaj chwilę i potwierdź ponownie.",
+          "blocked": "Coś jeszcze nie pozwala wtyczce sterować kotłem, więc nic nie zmieniono. Zobacz w encji „Sterowanie”, czego brakuje, napraw to albo odczekaj i potwierdź ponownie.",
           "not_running": "Sterowanie wtyczki teraz nie działa, więc nic nie zmieniono. Gdy zacznie działać, potwierdź ponownie."
         }
       }
@@ -4178,6 +4191,7 @@
         },
         "abort": {
           "entry_busy": "Wtyczka właśnie się uruchamia albo przeładowuje, więc nic nie zmieniono. Odczekaj chwilę i potwierdź ponownie.",
+          "blocked": "Coś jeszcze nie pozwala wtyczce sterować kotłem, więc nic nie zmieniono. Zobacz w encji „Sterowanie”, czego brakuje, napraw to albo odczekaj i potwierdź ponownie.",
           "not_running": "Sterowanie wtyczki teraz nie działa, więc nic nie zmieniono. Gdy zacznie działać, potwierdź ponownie."
         }
       }

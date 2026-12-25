@@ -85,14 +85,16 @@ from .relay import (
 DEFAULT_OFF_SETPOINT = 10.0
 ON, OFF = 1.0, 0.0  # heating on/off as the guard sees it
 # The latch's cause when heating on/off was ignored from the start with "off" among what it did
-# not take (answer O): blocked until the user switches control off and on.
+# not take (answer O): blocked until the user restores control in the latch's repair issue, or
+# switches it off and on.
 HEATING_OFF_IGNORED = "heating_off_ignored"
 # The latch's cause when heating on/off was ignored from the start with "on", not "off", among what
 # it did not take (decision 4 of 0.2.3, SB-03): the plugin cannot make the boiler heat — blocked
-# until the user switches control off and on, as answer O.
+# until the user restores control, or switches it off and on, as answer O.
 HEATING_ON_IGNORED = "heating_on_ignored"
 # The latch's cause when a relay that had taken commands stopped taking "off" in the session
-# (decision 6 of 0.2.3, SB-06): blocked until the user switches control off and on, as answer O.
+# (decision 6 of 0.2.3, SB-06): blocked until the user restores control, or switches it off and
+# on, as answer O.
 RELAY_OFF_NOT_TAKEN = "relay_off_not_taken"
 SETPOINT, HEATING, RELAY = "setpoint", "heating", "relay"  # the targets, as the alarms name them
 # A setpoint written this far from the last command stored is stored at once; a smaller step

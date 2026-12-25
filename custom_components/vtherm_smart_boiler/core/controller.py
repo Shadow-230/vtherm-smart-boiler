@@ -5,9 +5,9 @@ Order of precedence, checked on every tick:
 1. Control switched off → no command; hand back once if we were controlling. It does not clear
    a latch.
 2. A latch, or an alarm set to hand back → hand back, latched — with the alarms that caused it —
-   until a new session: the user switching control off and on again (the control unit starts
-   it). An alarm latches whatever blockers show at the same step (P-48); the status still lists
-   them.
+   until a new session: the user restoring control in the latch's repair issue, or switching it
+   off and on again (the control unit starts it). An alarm latches whatever blockers show at the
+   same step (P-48); the status still lists them.
 3. A precondition missing (a blocker) → no command; hand back once if we were controlling. Home
    Assistant starting (``HA_STARTING``) does not stop a command kept or restored in the
    recognition period (point 5), but nothing new is decided before it runs.
