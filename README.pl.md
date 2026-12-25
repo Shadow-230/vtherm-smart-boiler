@@ -251,10 +251,9 @@ Jeśli Smart Boiler for Versatile Thermostat Ci się przydaje, możesz wesprzeć
 
 # Licencja
 
-[GNU Affero General Public License v3.0][license] (AGPL-3.0-only), od wersji po 0.2.3: każdy może
-ją używać, zmieniać i udostępniać za darmo, a kto wbuduje ją we własne oprogramowanie albo
-udostępni przez sieć, udostępnia swój kod na tej samej licencji. Wersje do 0.2.3 włącznie
-zostały wydane na Apache License 2.0 i na niej zostają.
+[GNU Affero General Public License v3.0][license] (AGPL-3.0-only): każdy może używać wtyczki,
+zmieniać ją i udostępniać za darmo, a kto wbuduje ją we własne oprogramowanie albo udostępni
+przez sieć, udostępnia swój kod na tej samej licencji.
 
 [vt]: https://github.com/jmcollin78/versatile_thermostat
 [qas]: https://github.com/Shadow-230/vtherm-smart-boiler/tree/qas

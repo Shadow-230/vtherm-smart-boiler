@@ -2235,10 +2235,9 @@ było ogrzewanie.
 
 **Postanowione**
 
-- Licencja: **AGPL-3.0-only** od wersji po 0.2.3 (właściciel, 2026-12-14): darmowa dla każdego,
-  a kto wbuduje wtyczkę we własne oprogramowanie albo udostępni ją przez sieć, udostępnia swój kod
-  na tej samej licencji. 0.2.3 i wcześniejsze: **Apache-2.0** (2026-09-24), która przy nich
-  zostaje. Cała logika i kod są pisane od zera; żaden kod nie jest kopiowany z żadnego projektu,
+- Licencja: **AGPL-3.0-only** (właściciel, 2026-12-14): darmowa dla każdego, a kto wbuduje
+  wtyczkę we własne oprogramowanie albo udostępni ją przez sieć, udostępnia swój kod na tej samej
+  licencji. Cała logika i kod są pisane od zera; żaden kod nie jest kopiowany z żadnego projektu,
   inne projekty są tylko źródłem pomysłów.
 - Pasmo dostrajania: Niskie / Średnie / Wysokie = 3 / 8 / 15 % różnicy między zasilaniem a pokojem
   przy bieżącej temperaturze zewnętrznej, nigdy poniżej 1 K; Własne dla zaawansowanych
@@ -2423,5 +2422,5 @@ wydanie wstępne. Jak powstaje wydanie: `CONTRIBUTING.md`.
 Wtyczka wymaga Home Assistanta 2026.11.0 lub nowszego (wymaga go najnowszy VT, 13.0.2,
 a wtyczka jest na nim testowana), Versatile Thermostat 10.6.5 lub nowszego oraz
 `vtherm_api` 0.9.0 lub nowszego, instalowanego razem z VT i wtyczką. Licencja to
-AGPL-3.0-only od wersji po 0.2.3; 0.2.3 i wcześniejsze zostają na Apache-2.0.
+AGPL-3.0-only.
 Domyślna lista Marketplace jest później.

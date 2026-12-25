@@ -105,7 +105,7 @@ items went out again in each release after it.
 | 0.2.5 | W22 | Every release titled "Smart Boiler v<version>" | in `plan-0.3.md` |
 | 0.2.5 | — | Example automations "heat hot water now" in the user guide, for the OpenTherm Gateway, EMS-ESP and ESPHome OpenTherm | in `plan-0.2.5.md` |
 | 0.2.5 | — | Tested on VT 12.1.1 and SmartPI 1.1.3; Home Assistant 2026.11.0 or later; the user guide on SmartPI 1.1 | in `plan-0.2.5.md` |
-| 0.2.4 | — | 0.2.3's code under the AGPL-3.0, free only for open-source projects | no plan |
+| 0.2.4 | — | 0.2.3's code, with no change in what the plugin does | no plan |
 | 0.2.3 | K7 | The first regular release; its notes describe the whole plugin | in `plan-0.2.md` |
 | 0.2.3-rc.1 | I31 | Before the release candidate: the Burner tab's fixes, the alarms' summary, I22.16 at the owner's word, F37, F38 | [`plan-i31-before-rc.md`](plans/plan-i31-before-rc.md) |
 | 0.2.3-beta.8 | I26 | The hold of VT's "off": never a start, its length from the installation's own data | [`plan-i26-off-hold.md`](plans/plan-i26-off-hold.md) |
@@ -260,8 +260,8 @@ steps: every release collects data for the next one.
 | 0.2.3-beta.7 | 2026-12-09 | "Heat hot water now" as a request, repairs that last, heating held through VT's activation delay |
 | 0.2.3-beta.8 | 2026-12-11 | A circuit behind a mixing valve run by the plugin, every circuit's flow and return, the hold of VT's "off" put right |
 | 0.2.3-rc.1 | 2026-12-12 | The release candidate: the code meant for 0.2.3, meant to run a week on a real boiler |
-| 0.2.3 | 2026-12-14 | The plugin's first regular release, under the Apache License 2.0 |
-| 0.2.4 | 2026-12-14 | 0.2.3's code under the AGPL-3.0 |
+| 0.2.3 | 2026-12-14 | The plugin's first regular release |
+| 0.2.4 | 2026-12-14 | 0.2.3's code, with no change in what the plugin does |
 | 0.2.5 | 2026-12-16 | The fixes before 0.3: "Boiler now" as the boiler is, the curve's usual axes, no hand-back at a settings save, Home Assistant 2026.11.0 |
 | 0.2.6 | 2026-12-16 | "Boiler now": the water drawn moving while the burner burns |
 | 0.2.7-rc.1 | 2026-12-17 | A pre-release, the first made the new way: from `main` with no file changed, the zip carrying the version (W36) |

@@ -55,7 +55,7 @@ named the Marketplace. A repository that is not on its list can still be added f
   2026.10, the Marketplace from 2026.11 (done for the beta). HACS on 2026.10 only for 0.2.4 and
   earlier: the minimum follows VT 12.1.1 to 2026.11.0 (the owner, 2026-12-15).
 - The Marketplace's default list (`hacs/default`) needs a release, passing checks and an
-  open-source licence (AGPL-3.0 passes, as Apache-2.0 did); its queue takes months. VT's list of
+  open-source licence (AGPL-3.0 passes); its queue takes months. VT's list of
   plugins is a form on VT's website.
 
 **Versions.** The tests move to the newest versions; the plugin's code must work with them (the
@@ -173,8 +173,7 @@ becomes a step. The first ones are in `docs/en/development/plans/plan-i22-heat-n
    next release on, the notes take the format of Changed / Fixed / Diagnostics the owner gave
    (CLAUDE.md, "How a release is made"). Released as 0.2.3 on 2026-12-13. Then 0.2.4, 0.2.3's code
    under the AGPL-3.0, free only for open-source projects (the owner, 2026-12-14); 0.2.3 and the
-   pre-releases before it, under the Apache License 2.0, removed from the releases page by the
-   owner. Then 0.2.5, prepared on 2026-12-16 from `qas` 46eb16c2, its J4 codes am and an.
+   pre-releases before it, removed from the releases page by the owner. Then 0.2.5, prepared on 2026-12-16 from `qas` 46eb16c2, its J4 codes am and an.
    Then 0.2.6, prepared on 2026-12-16 from `main` ee92986d: "Boiler now" alone, no J4 (the owner,
    2026-12-16). From W36 on (2026-12-17), a release is made from `main` with no file changed:
    the owner's tag, the workflow's draft, and the bookkeeping in `dev` after a regular release

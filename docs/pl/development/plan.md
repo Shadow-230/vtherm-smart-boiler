@@ -105,7 +105,7 @@ w wydanie wstępne, weszło też w każde wydanie po nim.
 | 0.2.5 | W22 | Każde wydanie z tytułem „Smart Boiler v<wersja>” | w `plan-0.3.md` |
 | 0.2.5 | — | Przykładowe automatyzacje „Podgrzej ciepłą wodę teraz” w przewodniku użytkownika, dla OpenTherm Gateway, EMS-ESP i ESPHome OpenTherm | w `plan-0.2.5.md` |
 | 0.2.5 | — | Testy na VT 12.1.1 i SmartPI 1.1.3; Home Assistant 2026.11.0 lub nowszy; przewodnik użytkownika o SmartPI 1.1 | w `plan-0.2.5.md` |
-| 0.2.4 | — | Kod 0.2.3 na licencji AGPL-3.0, darmowy tylko dla projektów open source | brak planu |
+| 0.2.4 | — | Kod 0.2.3, bez zmian w działaniu wtyczki | brak planu |
 | 0.2.3 | K7 | Pierwsze zwykłe wydanie; jego notatki opisują całą wtyczkę | w `plan-0.2.md` |
 | 0.2.3-rc.1 | I31 | Przed kandydatem do wydania: poprawki zakładki Palnik, podsumowanie alarmów, I22.16 na słowo właściciela, F37, F38 | [`plan-i31-before-rc.md`](../../en/development/plans/plan-i31-before-rc.md) |
 | 0.2.3-beta.8 | I26 | Przytrzymanie „wyłącz” z VT: nigdy start, jego długość z danych instalacji | [`plan-i26-off-hold.md`](../../en/development/plans/plan-i26-off-hold.md) |
@@ -263,8 +263,8 @@ i małymi krokami: każde wydanie zbiera dane dla następnego.
 | 0.2.3-beta.7 | 2026-12-09 | „Podgrzej ciepłą wodę teraz” jako prośba, trwałe zgłoszenia naprawy, grzanie podtrzymane w czasie opóźnienia VT |
 | 0.2.3-beta.8 | 2026-12-11 | Obieg za zaworem mieszającym prowadzony przez wtyczkę, zasilanie i powrót każdego obiegu, poprawione przytrzymanie „wyłącz” z VT |
 | 0.2.3-rc.1 | 2026-12-12 | Kandydat do wydania: kod przeznaczony na 0.2.3, który miał przez tydzień działać na prawdziwym kotle |
-| 0.2.3 | 2026-12-14 | Pierwsze zwykłe wydanie wtyczki, na licencji Apache License 2.0 |
-| 0.2.4 | 2026-12-14 | Kod 0.2.3 na licencji AGPL-3.0 |
+| 0.2.3 | 2026-12-14 | Pierwsze zwykłe wydanie wtyczki |
+| 0.2.4 | 2026-12-14 | Kod 0.2.3, bez zmian w działaniu wtyczki |
 | 0.2.5 | 2026-12-16 | Poprawki przed 0.3: „Kocioł teraz” zgodny z prawdą, zwykłe osie krzywej, bez oddawania kotła przy zapisie ustawień, Home Assistant 2026.11.0 |
 | 0.2.6 | 2026-12-16 | „Kocioł teraz”: płynąca woda rysowana, gdy pali się palnik |
 | 0.2.7-rc.1 | 2026-12-17 | Wydanie wstępne, pierwsze zrobione nowym sposobem: z `main` bez zmiany plików, zip ma w sobie wersję (W36) |
