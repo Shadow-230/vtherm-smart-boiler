@@ -330,6 +330,7 @@ def test_own_vt_compares_nothing_and_reads_nothing(tmp_path: Path) -> None:
     assert any(call.subcommand == "clone" for call in d.git_calls())
     expected = {
         "SOURCE": "github",
+        "BRANCH": "qas",
         "COMMIT": d.project.head(),
         "TREE": d.project.tree(),
         "VT": "own",
@@ -340,6 +341,30 @@ def test_own_vt_compares_nothing_and_reads_nothing(tmp_path: Path) -> None:
     assert _record(dry.stdout) == _record(real.stdout) == expected
     kept = _kept(d.instance)
     assert {key: kept[key] for key in expected} == expected
+
+
+@pytest.mark.parametrize("mode", MODES)
+def test_an_owner_branch_with_own_vt_reads_nothing_of_vt_or_smartpi(
+    tmp_path: Path, mode: str
+) -> None:
+    """L75: the branch's commit is sent, VT and SmartPI stay the instance's own: the four fields
+    ``own``, ``curl`` never called, the record naming the branch."""
+    d = _own_vt_world(tmp_path)
+    branch = "claude/topic"
+    d.project.branch(branch)
+    on_branch = d.project.commit(files={"custom_components/x.txt": "x\n"}, branch=branch)
+    for name in COMPONENT_NAMES:
+        d.forget_answer(name)  # a call of curl would leave the mark
+    result = (_dry if mode == "dry" else _go)(d, "--owner-branch", branch, "--own-vt")
+    assert result.returncode == 0, result.stderr
+    assert d.curl_calls() == []
+    record = _record(result.stdout)
+    assert (record["BRANCH"], record["COMMIT"]) == (branch, on_branch)
+    assert (record["VT"], record["SMARTPI"]) == ("own", "own")
+    assert (record["VT_NEWEST"], record["SMARTPI_NEWEST"]) == ("own", "own")
+    if mode == "deploy":
+        kept = _kept(d.instance)
+        assert (kept["BRANCH"], kept["VT"], kept["SMARTPI"]) == (branch, "own", "own")
 
 
 @pytest.mark.parametrize("mode", MODES)
@@ -392,6 +417,35 @@ def test_a_newer_release_the_owner_names_goes_on_and_the_record_says_what_was_se
                 f"is {newest[name]}, left out on the owner's word (--owner-declined)."
             )
     assert _tmp_entries(d) == []
+
+
+@pytest.mark.parametrize("mode", MODES)
+def test_the_owners_word_on_a_newer_release_goes_with_an_owner_branch_as_without(
+    tmp_path: Path, mode: str
+) -> None:
+    """L75: a branch the owner names and a newer VT release: refused, naming the release, without
+    ``--owner-declined``; with it, goes on, the record naming the branch and its commit. The word
+    for the branch is not the word for a release."""
+    d = _deploy_root(tmp_path)
+    branch = "claude/topic"
+    d.project.branch(branch)
+    on_branch = d.project.commit(files={"custom_components/x.txt": "x\n"}, branch=branch)
+    _newer(d, VT, "v13.0.0")
+    _refused(
+        d,
+        "--owner-branch",
+        branch,
+        mode=mode,
+        contains=(VT, "a newer release", "v13.0.0", f"--owner-declined {VT}=v13.0.0"),
+    )
+    result = _run(d, mode, "--owner-branch", branch, *_declined(VT, "v13.0.0"))
+    assert result.returncode == 0, result.stderr
+    record = _record(result.stdout)
+    assert (record["BRANCH"], record["COMMIT"]) == (branch, on_branch)
+    assert record["VT_NEWEST"] == "v13.0.0"
+    assert record["VT"] == d.pins[VT].version
+    if mode == "deploy":
+        assert _kept(d.instance)["BRANCH"] == branch
 
 
 @pytest.mark.parametrize("mode", MODES)

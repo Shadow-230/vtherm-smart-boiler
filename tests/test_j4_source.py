@@ -221,6 +221,7 @@ class Facts:
 GOOD = (
     "DEPLOYED_AT=2026-12-20T10:00:00Z\n"
     "SOURCE=github\n"
+    "BRANCH=qas\n"
     "COMMIT={A}\n"
     "TREE={tree}\n"
     "VT=1.2.3\n"
@@ -698,6 +699,40 @@ def test_changes_outside_the_runner_files_do_not_matter(bench: Bench) -> None:
     assert out.data["code"] == bench.commit[:8]  # no "+changes", whatever the tree holds
 
 
+@pytest.mark.parametrize(
+    "branch",
+    ["claude/w32-l75-code", "claude/topic", "feature_x-1", "main", "a.b/c"],
+)
+def test_a_record_naming_another_branch_loads_where_the_checkout_holds_its_commit(
+    bench: Bench, branch: str
+) -> None:
+    """L75: a deploy of a branch the owner named (``BRANCH=<name>``, the branch's own commit):
+    the runner judges the commit and the files, not the branch's name — the checkout stands on
+    another branch of its own and holds the recorded commit."""
+    bench.git("switch", "-q", "-c", "another-local-branch")
+    bench.path("notes.txt").write_text("a later note\n")
+    bench.commit_all("a later commit on another branch")
+    record = GOOD.replace("BRANCH=qas", f"BRANCH={branch}")
+    assert f"BRANCH={branch}\n" in record
+    bench.serve_record(record)
+    out = bench.run("run")
+    assert_loaded(out, bench, what="run")
+
+
+def test_a_record_naming_another_branch_still_needs_its_commit_in_the_checkout(
+    bench: Bench,
+) -> None:
+    """The branch's name is no help where the commit is not held: refused, one line, and the
+    words say to fetch the branch the instance was deployed from, not ``qas`` alone."""
+    bench.serve_record(
+        GOOD.replace("BRANCH=qas", "BRANCH=claude/w32-l75-code").replace("{A}", "{X}")
+    )
+    out = bench.run("run")
+    assert_refused(out, calls=1, all_of=(ABSENT[:8], MSG_NO_COMMIT_HELD))
+    assert "fetch the branch it was deployed from" in out.message
+    assert "fetch qas" not in out.message
+
+
 def test_the_record_may_name_a_commit_held_only_as_an_object(bench: Bench) -> None:
     """In the objects is enough: no branch needs to reach it."""
     tree = bench.git("write-tree")
@@ -1029,6 +1064,7 @@ def test_a_copy_that_is_no_git_repository_is_refused_with_one_line(bench: Bench)
     shutil.rmtree(bench.path(".git"))
     out = bench.run("run")
     assert_refused(out, calls=1, all_of=(bench.commit[:8], MSG_NO_COMMIT_HELD))
+    assert "fetch the branch it was deployed from" in out.message
     assert "devenv/j4" not in out.message  # the files were never compared
 
 
