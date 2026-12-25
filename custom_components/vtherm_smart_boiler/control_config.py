@@ -282,6 +282,9 @@ FROST_REMOVED = ("frost_limit", "frost_release", "frost_zone")
 # cap an earlier version may have left; W18 removed that release, and the key stays in the stored
 # options, read by nothing (W18-D1 a).
 MODULATION_CAP_REMOVED = ("modulation_cap", "modulation_cap_pct")
+# Minor version 36 (the owner, 2026-12-25): control no longer returns by itself after another
+# controller — the user restores it in the repair issue —, and both its options go.
+RETURN_REMOVED = ("return_after_outside_change", "return_after_switch_hand_back")
 
 
 class WritePath(StrEnum):
@@ -1575,13 +1578,6 @@ class ControlOptions:
     thermostat_kind: ThermostatKind | None = None
     loop: LoopConfig = field(default_factory=lambda: LoopConfig(ControlConfig(HeatingCurve())))
     alarm_reactions: Mapping[str, AlarmReaction] = field(default_factory=dict)
-    # After stepping aside from another controller, take the boiler back by itself once nothing
-    # else wrote for an hour (decision 6; off by default, confirmed twice; not for relays).
-    return_after_outside_change: bool = False
-    # After a hand-back through the external-control switch, the return by itself needs this
-    # option too: the switch also reads "off" when a person turned external control off on
-    # purpose (SB-36, decision 10 of 0.2.3; off by default, an entry without it included).
-    return_after_switch_hand_back: bool = False
     # With an OpenTherm thermostat on a gateway: the thermostat's own requested water setpoint,
     # which a fall-back after an outage shows (a lost command, not another controller).
     thermostat_setpoint_entity: str | None = None
@@ -2012,7 +2008,8 @@ def with_boiler_inputs(section: Any, boiler: Any, signals: Any) -> Any:
 def section_as_migrated(section: Any, exponent: float = EXPONENT_BEFORE_DEFAULT) -> Any:
     """A control section as this version's entry migrations leave one (G11 B and D, I8 B6, F2,
     I12's demand settings, learning pauses and frost settings gone, I14.3's modulation cap gone,
-    I14.11's curve as its slope and shift, ``exponent`` the one ``exponent_before`` gives).
+    I14.11's curve as its slope and shift, ``exponent`` the one ``exponent_before`` gives, the
+    return by itself gone).
     The entry migration writes each into the options; the options a stored session took the
     boiler with (``taken_with``), which no migration reaches, are read through them, so a
     restart after the update compares like with like. The highest water temperature left the
@@ -2020,6 +2017,7 @@ def section_as_migrated(section: Any, exponent: float = EXPONENT_BEFORE_DEFAULT)
     section = without_correction_range(with_room_mode(with_correction_answer(section)))
     section = without_frost(without_learning_pauses(without_vt_settings(section)))
     section = with_slope_curve(without_modulation_cap(section), exponent=exponent)
+    section = without_return(section)
     if isinstance(section, Mapping) and HARD_MAX_FROM_BEFORE in section:
         return {key: value for key, value in section.items() if key != HARD_MAX_FROM_BEFORE}
     return section
@@ -2032,6 +2030,14 @@ def without_modulation_cap(section: Any) -> Any:
     if not isinstance(section, Mapping):
         return section
     return {key: value for key, value in section.items() if key not in MODULATION_CAP_REMOVED}
+
+
+def without_return(section: Any) -> Any:
+    """Minor version 36 (the owner, 2026-12-25): a control section without the two options of the
+    return by itself after another controller; one of another shape is left as it is."""
+    if isinstance(section, Mapping) and any(key in section for key in RETURN_REMOVED):
+        return {key: value for key, value in section.items() if key not in RETURN_REMOVED}
+    return section
 
 
 def exponent_before(circuits: Sequence[Circuit], zones: Sequence[Zone]) -> float:
@@ -2833,9 +2839,6 @@ def parse_control(
         thermostat_kind=parse_thermostat_kind(data.get("thermostat_kind")),
         loop=loop,
         alarm_reactions=reactions,
-        # Decision 6: the return by itself is not offered for relays.
-        return_after_outside_change=data.get("return_after_outside_change") is True and not on_off,
-        return_after_switch_hand_back=data.get("return_after_switch_hand_back") is True,
         thermostat_setpoint_entity=data.get("thermostat_setpoint_entity") or None,
         restart_entity=data.get("restart_entity") or None,
         own_room_controller=data.get("own_room_controller") is True,

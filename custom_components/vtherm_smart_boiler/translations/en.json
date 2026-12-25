@@ -424,24 +424,10 @@
         "title": "When the boiler does not listen or another controller drives it",
         "description": "What control does when the boiler ignores a value, or another controller writes to it. Control never fights another controller but steps aside; other alarms only inform, and only the boiler's own fault stops heating.",
         "data": {
-          "write_ignored": "Boiler ignores a value",
-          "return_after_outside_change": "Return by itself after another controller",
-          "return_after_switch_hand_back": "Also after the external-control switch's hand-back"
+          "write_ignored": "Boiler ignores a value"
         },
         "data_description": {
-          "write_ignored": "Hand back: after an ignored write, control steps aside until you switch it off and on. Information (default): it keeps trying and tells you. An ignored “heating off” always hands back.",
-          "return_after_outside_change": "Off (default): after another controller changed the boiler twice, control steps aside until you switch it off and on. On: it returns after an hour of quiet — if the other only paused, they take turns.",
-          "return_after_switch_hand_back": "Only with the return above on. On: control also returns once the external-control switch has read off for an hour — even if a person turned it off on purpose."
-        }
-      },
-      "control_return_confirm": {
-        "title": "Confirm the return by itself",
-        "description": "The plugin will take the boiler back an hour after another controller last wrote to it; if that controller is still there, both will drive the boiler in turns.",
-        "data": {
-          "understood": "I understand"
-        },
-        "data_description": {
-          "understood": "Tick to switch the return by itself on; without the tick it stays off."
+          "write_ignored": "Hand back: after an ignored write, control steps aside until you restore it in its repair notice. Information (default): it keeps trying and tells you. An ignored “heating off” always hands back."
         }
       }
     },
@@ -506,7 +492,6 @@
       "outdoor_cutoff_below_floor": "Heating would come back only below {cutoff_floor}: raise the threshold or narrow the band.",
       "thermostat_setpoint_same_as_read_back": "The thermostat's own setpoint and the setpoint the boiler received are one entity: pick the thermostat's own in Boiler interface, or the boiler's in Heating.",
       "read_back_in_another_role": "One entity cannot be both a read-back — the setpoint or heating on/off the boiler received, under Heating — and another entity of the settings: a circuit's, the weather, VT's helper or threshold, or one control writes. Control would judge its writes by the wrong value. Pick a separate entity for each.",
-      "return_needs_confirmation": "Tick the box to switch this on, or go back.",
       "setpoint_step_too_coarse": "This entity takes values in steps above {step_limit}: a rounded value would read back as ignored. Pick an entity with a finer step.",
       "hand_back_switch_is_heating_switch": "The external control switch must not be the heating switch or the setpoint entity: handing back would switch it on and off for ever.",
       "gateway_not_set_up": "This gateway's OpenTherm Gateway integration is not set up, not running or disabled.",
@@ -962,24 +947,10 @@
         "title": "When the boiler does not listen or another controller drives it",
         "description": "{now}What control does when the boiler ignores a value, or another controller writes to it. Control never fights another controller but steps aside; other alarms only inform, and only the boiler's own fault stops heating.",
         "data": {
-          "write_ignored": "Boiler ignores a value",
-          "return_after_outside_change": "Return by itself after another controller",
-          "return_after_switch_hand_back": "Also after the external-control switch's hand-back"
+          "write_ignored": "Boiler ignores a value"
         },
         "data_description": {
-          "write_ignored": "Hand back: after an ignored write, control steps aside until you switch it off and on. Information (default): it keeps trying and tells you. An ignored “heating off” always hands back.",
-          "return_after_outside_change": "Off (default): after another controller changed the boiler twice, control steps aside until you switch it off and on. On: it returns after an hour of quiet — if the other only paused, they take turns.",
-          "return_after_switch_hand_back": "Only with the return above on. On: control also returns once the external-control switch has read off for an hour — even if a person turned it off on purpose."
-        }
-      },
-      "control_return_confirm": {
-        "title": "Confirm the return by itself",
-        "description": "The plugin will take the boiler back an hour after another controller last wrote to it; if that controller is still there, both will drive the boiler in turns.",
-        "data": {
-          "understood": "I understand"
-        },
-        "data_description": {
-          "understood": "Tick to switch the return by itself on; without the tick it stays off."
+          "write_ignored": "Hand back: after an ignored write, control steps aside until you restore it in its repair notice. Information (default): it keeps trying and tells you. An ignored “heating off” always hands back."
         }
       },
       "confirm_blocking": {
@@ -1073,7 +1044,6 @@
       "outdoor_cutoff_below_floor": "Heating would come back only below {cutoff_floor}: raise the threshold or narrow the band.",
       "thermostat_setpoint_same_as_read_back": "The thermostat's own setpoint and the setpoint the boiler received are one entity: pick the thermostat's own in Boiler interface, or the boiler's in Heating.",
       "read_back_in_another_role": "One entity cannot be both a read-back — the setpoint or heating on/off the boiler received, under Heating — and another entity of the settings: a circuit's, the weather, VT's helper or threshold, or one control writes. Control would judge its writes by the wrong value. Pick a separate entity for each.",
-      "return_needs_confirmation": "Tick the box to switch this on, or go back.",
       "setpoint_step_too_coarse": "This entity takes values in steps above {step_limit}: a rounded value would read back as ignored. Pick an entity with a finer step.",
       "max_flow_alarm_not_above_max": "The circuit's too-hot alarm, in “Faults and safety”, must be above the circuit's maximum.",
       "entity_not_suitable": "This entity is not of a kind this field takes.",
@@ -3814,31 +3784,108 @@
     },
     "control_latched": {
       "title": "Another controller writes to the boiler: control stepped aside",
-      "description": "Something else wrote {value} to {target} again, so the plugin handed the boiler back: a thermostat, its own control or that controller now heats, if any. Stop the other controller, then switch control off and on."
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Restore control",
+            "description": "Something else wrote {value} to {target} again, so the plugin handed the boiler back: a thermostat, its own control or that controller now heats, if any. Stop the other controller. Then confirm here to restore control; if the other one still writes, control steps aside again."
+          }
+        },
+        "abort": {
+          "entry_busy": "The plugin is starting or reloading just now, so nothing was changed. Wait a moment and confirm again.",
+          "not_running": "The plugin's control does not run now, so nothing was changed. Once it runs, confirm again."
+        }
+      }
     },
     "control_latched_switch": {
       "title": "Another controller switches the boiler: control stepped aside",
-      "description": "Something else switched {target}, so the plugin handed the boiler back: a thermostat, its own control or that controller now heats, if any. Stop the other controller, then switch control off and on."
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Restore control",
+            "description": "Something else switched {target}, so the plugin handed the boiler back: a thermostat, its own control or that controller now heats, if any. Stop the other controller. Then confirm here to restore control; if the other one still switches it, control steps aside again."
+          }
+        },
+        "abort": {
+          "entry_busy": "The plugin is starting or reloading just now, so nothing was changed. Wait a moment and confirm again.",
+          "not_running": "The plugin's control does not run now, so nothing was changed. Once it runs, confirm again."
+        }
+      }
     },
     "control_latched_probe": {
       "title": "The boiler does not take the plugin's water temperature: control stepped aside",
-      "description": "{target} holds {value} and did not follow a warmer value the plugin asked for once, so the plugin handed the boiler back: a thermostat, its own control or another controller now heats, if any. The causes to check: another controller that writes to the boiler; the boiler's own heating curve; a boiler that takes no water temperature from outside, as some do with their own curve switched off. Then switch control off and on."
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Restore control",
+            "description": "{target} holds {value} and did not follow a warmer value the plugin asked for once, so the plugin handed the boiler back: a thermostat, its own control or another controller now heats, if any. The causes to check: another controller that writes to the boiler; the boiler's own heating curve; a boiler that takes no water temperature from outside, as some do with their own curve switched off. Then confirm here to restore control; if the cause is still there, control steps aside again."
+          }
+        },
+        "abort": {
+          "entry_busy": "The plugin is starting or reloading just now, so nothing was changed. Wait a moment and confirm again.",
+          "not_running": "The plugin's control does not run now, so nothing was changed. Once it runs, confirm again."
+        }
+      }
     },
     "control_latched_heating_off_ignored": {
       "title": "Control stopped: the boiler does not take “heating off”",
-      "description": "The plugin handed the boiler back; where a hand-back stops heating, the boiler does not heat until control resumes. Check the heating switch picked in the settings and the boiler's own settings, then switch control off and on."
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Restore control",
+            "description": "The plugin handed the boiler back; where a hand-back stops heating, the boiler does not heat until control resumes. Check the heating switch picked in the settings and the boiler's own settings. Then confirm here to restore control."
+          }
+        },
+        "abort": {
+          "entry_busy": "The plugin is starting or reloading just now, so nothing was changed. Wait a moment and confirm again.",
+          "not_running": "The plugin's control does not run now, so nothing was changed. Once it runs, confirm again."
+        }
+      }
     },
     "control_latched_heating_on_ignored": {
       "title": "Control stopped: the boiler does not take “heating on”",
-      "description": "The plugin handed the boiler back, and it does not heat the house until control resumes, frost protection included. Check the heating switch, the entity that confirms it and the boiler's own settings, then switch control off and on."
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Restore control",
+            "description": "The plugin handed the boiler back, and it does not heat the house until control resumes, frost protection included. Check the heating switch, the entity that confirms it and the boiler's own settings. Then confirm here to restore control."
+          }
+        },
+        "abort": {
+          "entry_busy": "The plugin is starting or reloading just now, so nothing was changed. Wait a moment and confirm again.",
+          "not_running": "The plugin's control does not run now, so nothing was changed. Once it runs, confirm again."
+        }
+      }
     },
     "control_latched_write_ignored": {
       "title": "The boiler ignores a value: control handed it back",
-      "description": "As your settings say, the plugin handed the boiler back: a thermostat or its own control heats now. Check the entity named by the alarm “Control: the boiler ignores a command” and the boiler's settings, then switch control off and on."
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Restore control",
+            "description": "As your settings say, the plugin handed the boiler back: a thermostat or its own control heats now. Check the entity named by the alarm “Control: the boiler ignores a command” and the boiler's settings. Then confirm here to restore control."
+          }
+        },
+        "abort": {
+          "entry_busy": "The plugin is starting or reloading just now, so nothing was changed. Wait a moment and confirm again.",
+          "not_running": "The plugin's control does not run now, so nothing was changed. Once it runs, confirm again."
+        }
+      }
     },
     "control_latched_other": {
       "title": "Control stays handed back after an earlier alarm",
-      "description": "An earlier version handed the boiler back for an alarm that now only informs ({alarm}); where a hand-back stops heating, the boiler does not heat meanwhile. Switch control off and on."
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Restore control",
+            "description": "An earlier version handed the boiler back for an alarm that now only informs ({alarm}); where a hand-back stops heating, the boiler does not heat meanwhile. Check what the alarm says. Then confirm here to restore control."
+          }
+        },
+        "abort": {
+          "entry_busy": "The plugin is starting or reloading just now, so nothing was changed. Wait a moment and confirm again.",
+          "not_running": "The plugin's control does not run now, so nothing was changed. Once it runs, confirm again."
+        }
+      }
     },
     "hand_back_boiler_link_lost": {
       "title": "The boiler's data is lost: control handed it back",
@@ -4032,31 +4079,108 @@
     },
     "control_latched_relay_off": {
       "title": "Something else switches the relay: control stepped aside",
-      "description": "Something else keeps switching {relay} (an automation, its button, a person), so the plugin switched it off once and leaves it alone; without a thermostat wired to the boiler, heating stops. Declare the relay's state after a power cut and its timer under “Relay”, then switch control off and on."
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Restore control",
+            "description": "Something else keeps switching {relay} (an automation, its button, a person), so the plugin switched it off once and leaves it alone; without a thermostat wired to the boiler, heating stops. Stop what switches it, and declare the relay's state after a power cut and its timer under “Relay”. Then confirm here to restore control; if something still switches it, control steps aside again."
+          }
+        },
+        "abort": {
+          "entry_busy": "The plugin is starting or reloading just now, so nothing was changed. Wait a moment and confirm again.",
+          "not_running": "The plugin's control does not run now, so nothing was changed. Once it runs, confirm again."
+        }
+      }
     },
     "control_latched_relay_on": {
       "title": "Something else switches the relay: control stepped aside",
-      "description": "Something else keeps switching {relay} (an automation, its button, a person), so the plugin switched it on once and leaves it alone: the boiler heats by its own setting, without room control. Declare the relay's state after a power cut and its timer under “Relay”, then switch control off and on."
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Restore control",
+            "description": "Something else keeps switching {relay} (an automation, its button, a person), so the plugin switched it on once and leaves it alone: the boiler heats by its own setting, without room control. Stop what switches it, and declare the relay's state after a power cut and its timer under “Relay”. Then confirm here to restore control; if something still switches it, control steps aside again."
+          }
+        },
+        "abort": {
+          "entry_busy": "The plugin is starting or reloading just now, so nothing was changed. Wait a moment and confirm again.",
+          "not_running": "The plugin's control does not run now, so nothing was changed. Once it runs, confirm again."
+        }
+      }
     },
     "control_latched_relay_short_timer_off": {
       "title": "The relay switches itself off every few minutes: control stepped aside",
-      "description": "{relay} switched itself off about every {minutes} min after “on”, so the plugin left it off; without a thermostat wired to the boiler, heating stops. Set the relay's timer to at least 30 min, or switch the timer off, and declare it (or change the automation); then switch control off and on."
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Restore control",
+            "description": "{relay} switched itself off about every {minutes} min after “on”, so the plugin left it off; without a thermostat wired to the boiler, heating stops. Set the relay's timer to at least 30 min, or switch the timer off, and declare it (or change the automation). Then confirm here to restore control; if it still switches itself off, control steps aside again."
+          }
+        },
+        "abort": {
+          "entry_busy": "The plugin is starting or reloading just now, so nothing was changed. Wait a moment and confirm again.",
+          "not_running": "The plugin's control does not run now, so nothing was changed. Once it runs, confirm again."
+        }
+      }
     },
     "control_latched_relay_short_timer_on": {
       "title": "The relay switches itself off every few minutes: control stepped aside",
-      "description": "{relay} switched itself off about every {minutes} min after “on”; the plugin switched it on and left it, but its timer switches it off again within minutes, so the boiler may not heat at all. Set the relay's timer to at least 30 min, or switch the timer off, and declare it (or change the automation); then switch control off and on."
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Restore control",
+            "description": "{relay} switched itself off about every {minutes} min after “on”; the plugin switched it on and left it, but its timer switches it off again within minutes, so the boiler may not heat at all. Set the relay's timer to at least 30 min, or switch the timer off, and declare it (or change the automation). Then confirm here to restore control; if it still switches itself off, control steps aside again."
+          }
+        },
+        "abort": {
+          "entry_busy": "The plugin is starting or reloading just now, so nothing was changed. Wait a moment and confirm again.",
+          "not_running": "The plugin's control does not run now, so nothing was changed. Once it runs, confirm again."
+        }
+      }
     },
     "control_latched_relay_heating_off_ignored": {
       "title": "Control stopped: the relay does not take “off”",
-      "description": "{relay} did not take the plugin's “off”, so the boiler may keep heating, as the relay does not switch off. Check the relay and the entity picked in the settings, then switch control off and on."
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Restore control",
+            "description": "{relay} did not take the plugin's “off”, so the boiler may keep heating, as the relay does not switch off. Check the relay and the entity picked in the settings. Then confirm here to restore control."
+          }
+        },
+        "abort": {
+          "entry_busy": "The plugin is starting or reloading just now, so nothing was changed. Wait a moment and confirm again.",
+          "not_running": "The plugin's control does not run now, so nothing was changed. Once it runs, confirm again."
+        }
+      }
     },
     "control_latched_relay_heating_on_ignored": {
       "title": "Control stopped: the relay does not take “on”",
-      "description": "{relay} did not take the plugin's “on”, so the boiler gets no call for heat and the house is not heated, frost protection included. Check the relay and the entity picked in the settings, then switch control off and on."
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Restore control",
+            "description": "{relay} did not take the plugin's “on”, so the boiler gets no call for heat and the house is not heated, frost protection included. Check the relay and the entity picked in the settings. Then confirm here to restore control."
+          }
+        },
+        "abort": {
+          "entry_busy": "The plugin is starting or reloading just now, so nothing was changed. Wait a moment and confirm again.",
+          "not_running": "The plugin's control does not run now, so nothing was changed. Once it runs, confirm again."
+        }
+      }
     },
     "control_latched_relay_off_not_taken": {
       "title": "Control stopped: the relay stopped taking “off”",
-      "description": "{relay} took the plugin's commands earlier, then did not show “off” for about 15 minutes, so the boiler may keep heating, as the relay does not switch off. Check the relay, its link and the entity picked in the settings, then switch control off and on."
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Restore control",
+            "description": "{relay} took the plugin's commands earlier, then did not show “off” for about 15 minutes, so the boiler may keep heating, as the relay does not switch off. Check the relay, its link and the entity picked in the settings. Then confirm here to restore control."
+          }
+        },
+        "abort": {
+          "entry_busy": "The plugin is starting or reloading just now, so nothing was changed. Wait a moment and confirm again.",
+          "not_running": "The plugin's control does not run now, so nothing was changed. Once it runs, confirm again."
+        }
+      }
     },
     "add_water": {
       "title": "Heating water pressure is low: add water",

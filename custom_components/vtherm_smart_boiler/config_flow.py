@@ -3079,8 +3079,6 @@ CONTROL_ADVANCED_KEYS = (
     "decision_interval_min",
     "off_setpoint",
     "alarm_reactions",
-    "return_after_outside_change",
-    "return_after_switch_hand_back",
 )
 # I14.11: the curve as boiler makers set it, at both levels.
 CURVE_KEYS = ("slope", "shift")
@@ -4010,16 +4008,6 @@ def control_behaviour_schema(
     return vol.Schema({**vt_helper_field(control), **vt_threshold_fields(control, suggested)})
 
 
-RETURN_KEY = "return_after_outside_change"
-# SB-36 (decision 10 of 0.2.3): after the external-control switch's hand-back, its own opt-in.
-RETURN_SWITCH_KEY = "return_after_switch_hand_back"
-
-
-def _relay_path(options: Mapping[str, Any]) -> bool:
-    """Control runs through a relay: the connection's path, else the one stored."""
-    return control_path(options) == WritePath.RELAY
-
-
 def reaction_alarms(options: Mapping[str, Any]) -> tuple[str, ...]:
     """The alarms whose reaction the form offers (decision 7): an ignored write, only where a
     hand-back returns the boiler to a thermostat or its own control — never stand-alone, with an
@@ -4030,37 +4018,23 @@ def reaction_alarms(options: Mapping[str, Any]) -> tuple[str, ...]:
 
 def control_alarms_schema(options: dict[str, Any]) -> vol.Schema:
     """The alarm step: the reaction to an ignored write where it is offered, at both levels —
-    a reaction stored earlier is never hidden (Y1); and, at the advanced level, the return by
-    itself after another controller (not for relays), and where the hand-back turns off the
-    external-control switch, its own opt-in for that method (SB-36), off by default."""
+    a reaction stored earlier is never hidden (Y1)."""
     control = options.get(CONTROL, {})
     reactions = control.get("alarm_reactions", {})
     choices = [r.value for r in AlarmReaction]
-    fields: dict[Any, Any] = {
-        vol.Required(alarm, default=reactions.get(alarm, AlarmReaction.INFO.value)): _select(
-            "alarm_reaction", choices
-        )
-        for alarm in reaction_alarms(options)
-    }
-    if _advanced(options) and not _relay_path(options):
-        # Off by default, confirmed twice (decision 6); not offered for relays.
-        fields[vol.Required(RETURN_KEY, default=control.get(RETURN_KEY) is True)] = (
-            selector.BooleanSelector()
-        )
-        if control.get("hand_back") == HandBack.SWITCH:
-            fields[
-                vol.Required(RETURN_SWITCH_KEY, default=control.get(RETURN_SWITCH_KEY) is True)
-            ] = selector.BooleanSelector()
-    return vol.Schema(fields)
+    return vol.Schema(
+        {
+            vol.Required(alarm, default=reactions.get(alarm, AlarmReaction.INFO.value)): _select(
+                "alarm_reaction", choices
+            )
+            for alarm in reaction_alarms(options)
+        }
+    )
 
 
 def alarm_step_offered(options: Mapping[str, Any]) -> bool:
-    """Whether the alarm step has anything to ask at the options' level."""
-    return bool(control_alarms_schema(dict(options)).schema)
-
-
-def control_return_confirm_schema() -> vol.Schema:
-    return vol.Schema({vol.Required("understood", default=False): selector.BooleanSelector()})
+    """Whether the alarm step has anything to ask."""
+    return bool(reaction_alarms(options))
 
 
 def confirm_blocking_schema() -> vol.Schema:
@@ -4224,19 +4198,10 @@ def apply_control_behaviour(options: dict[str, Any], user_input: dict[str, Any])
 
 def apply_control_alarms(options: dict[str, Any], user_input: dict[str, Any]) -> None:
     """The alarm step's answers: only the fields it showed are changed (Y1)."""
-    shown = {str(marker) for marker in control_alarms_schema(options).schema}
     control = dict(options.get(CONTROL, {}))
     control["alarm_reactions"] = {
         alarm: user_input[alarm] for alarm in reaction_alarms(options) if alarm in user_input
     }
-    if RETURN_KEY in shown:
-        # The switch's own opt-in is dropped where it is not shown: a method changed away from
-        # the switch and back does not bring an old tick back unseen (SB-36).
-        for key in (RETURN_KEY, RETURN_SWITCH_KEY):
-            if key in shown and user_input.get(key) is True:
-                control[key] = True
-            else:
-                control.pop(key, None)  # off: the default
     options[CONTROL] = control
 
 
@@ -4715,13 +4680,11 @@ def has_hidden_advanced(options: dict[str, Any]) -> bool:
     control = options.get(CONTROL, {})
     monitor = options.get(MONITOR, {})
     curve_defaults = _schema_defaults(control_curve_schema(advanced))
-    alarm_defaults = _schema_defaults(control_alarms_schema(advanced))
     control_defaults = (
         curve_defaults
         | {OFF_SETPOINT: CONTROL_DEFAULTS[OFF_SETPOINT]}
         # I14.12: the ramp and the interval, the Boiler page's at the advanced level.
         | {key: CONTROL_DEFAULTS[key] for key in PACE_KEYS}
-        | {RETURN_KEY: alarm_defaults[RETURN_KEY], RETURN_SWITCH_KEY: False}
     )
     return bool(
         any(key in options.get(SIGNALS, {}) for key in ADVANCED_SIGNALS)
@@ -4863,12 +4826,10 @@ SECTIONS = (
     "connection", INTERFACE, *PANELS, "circuit",
     "control", "mode", "control_curve", "control_behaviour", "control_alarms",
 )  # fmt: skip
-# The forms an item opens after its first: the device's, by the write path; the alarms' second
-# confirmation.
+# The forms an item opens after its first: the device's, by the write path.
 _CONTROL_ITEM_OF_STEP = {
     "control_entity": "control",
     "control_relay": "control",
-    "control_return_confirm": "control_alarms",
 }
 
 
@@ -5736,7 +5697,6 @@ class _ControlSteps(_Steps):
 
     hass: HomeAssistant  # the flow's, from Home Assistant's flow classes
     _contact_asked_for: str | None = None  # the new relay whose tick was asked again (PB-45)
-    _alarms_answer: dict[str, Any] | None = None  # awaiting the return's confirmation
 
     async def async_step_interface(
         self, user_input: dict[str, Any] | None = None
@@ -6076,36 +6036,10 @@ class _ControlSteps(_Steps):
         if (elsewhere := await self._control_path()) is not None:
             return elsewhere
         if user_input is not None:
-            stored = self.options.get(CONTROL, {})
-            if any(
-                user_input.get(key) is True and stored.get(key) is not True
-                for key in (RETURN_KEY, RETURN_SWITCH_KEY)
-            ):
-                # Switched on: confirmed a second time before it is saved (decision 6; the
-                # switch's own opt-in too, SB-36).
-                self._alarms_answer = user_input
-                return await self.async_step_control_return_confirm()
             apply_control_alarms(self.options, user_input)
             return await self._after("control_alarms")
         return await self._async_form(
             step_id="control_alarms", data_schema=control_alarms_schema(self.options)
-        )
-
-    async def async_step_control_return_confirm(
-        self, user_input: dict[str, Any] | None = None
-    ) -> ConfigFlowResult:
-        """The second confirmation of the return by itself after another controller."""
-        errors: dict[str, str] = {}
-        if user_input is not None:
-            if user_input.get("understood") is True and self._alarms_answer is not None:
-                apply_control_alarms(self.options, self._alarms_answer)
-                self._alarms_answer = None
-                return await self._after("control_alarms")
-            errors = {"understood": "return_needs_confirmation"}
-        return await self._async_form(
-            step_id="control_return_confirm",
-            data_schema=control_return_confirm_schema(),
-            errors=errors,
         )
 
 
@@ -6137,7 +6071,9 @@ class SmartBoilerConfigFlow(_ControlSteps, ConfigFlow, domain=DOMAIN):
     # 34: the comfort correction, not offered in this version, is stored off (I22, agent G).
     # 35: the outdoor cut-off, on by default — nothing written; an entry with control set up is
     # told once by a repair issue (W33-D2).
-    MINOR_VERSION = 35
+    # 36: the return by itself after another controller goes, with both its options: the latch's
+    # repair issue restores control (the owner, 2026-12-25).
+    MINOR_VERSION = 36
 
     def __init__(self) -> None:
         self.options: dict[str, Any] = {}
@@ -6311,7 +6247,6 @@ class SmartBoilerOptionsFlow(_ControlSteps, OptionsFlow):
         self._options: dict[str, Any] | None = None
         self._first: dict[str, Any] = {}  # the options as this flow first made them
         self._opened_with: dict[str, Any] = {}  # the stored options it made them from (I19.7)
-        self._alarms_answer: dict[str, Any] | None = None  # awaiting the return's confirmation
         # Blockers the edit would add to control, awaiting confirmation; confirmed: saved anyway.
         self._blocking: list[str] = []
         self._blocking_confirmed = False
@@ -6980,8 +6915,6 @@ SETTINGS: tuple[Setting, ...] = (
         )
         for alarm in REACTION_ALARMS
     ),
-    Setting(f"{CONTROL}.{RETURN_KEY}", "control_alarms", "control_alarms", default=False),
-    Setting(f"{CONTROL}.{RETURN_SWITCH_KEY}", "control_alarms", "control_alarms", default=False),
     Setting(f"{CONTROL}.curve.slope", "control_curve", PAGE_STEP),
     Setting(f"{CONTROL}.curve.shift", "control_curve", PAGE_STEP, "K", CURVE_DEFAULTS["shift"]),
     Setting(

@@ -59,8 +59,8 @@ MENU = "init"
 SAVE = "save"
 # The menu's "General" under its other label, where hidden advanced settings are active.
 ALIASES = {"level_hidden": "level"}
-# Forms that confirm: answered only as the user confirmed them (I7, open after R6 #3; decision 6).
-CONFIRMATIONS = ("confirm_blocking", "control_return_confirm")
+# Forms that confirm: answered only as the user confirmed them (I7, open after R6 #3).
+CONFIRMATIONS = ("confirm_blocking",)
 # Forms that refuse the save, by the item they concern: shown, never answered (I11.1: control
 # not switched on — the wish is answered in "Control mode").
 REFUSALS = {"control_blocked": "mode"}
