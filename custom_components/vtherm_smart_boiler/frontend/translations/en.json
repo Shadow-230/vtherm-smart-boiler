@@ -816,7 +816,8 @@
     "building_was": "was {value}",
     "building_was_none": "had no value",
     "building_by": "by {user}",
-    "building_by_automation": "by an automation"
+    "building_by_automation": "by an automation",
+    "building_by_removed": "by a user since removed"
   },
   "analyses": {
     "signature": "Energy signature",

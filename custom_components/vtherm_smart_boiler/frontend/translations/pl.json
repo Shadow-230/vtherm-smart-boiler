@@ -816,7 +816,8 @@
     "building_was": "była {value}",
     "building_was_none": "bez wartości",
     "building_by": "przez {user}",
-    "building_by_automation": "przez automatyzację"
+    "building_by_automation": "przez automatyzację",
+    "building_by_removed": "przez usuniętego już użytkownika"
   },
   "analyses": {
     "signature": "Sygnatura energetyczna",

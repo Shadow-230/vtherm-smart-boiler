@@ -533,7 +533,9 @@ export class SmartBoilerJournal extends LitElement {
           ? ""
           : name
             ? this.t("journal.building_by", { user: name })
-            : this.t("journal.building_by_automation");
+            : typeof entry.user_name === "string"
+              ? this.t("journal.building_by_removed") // the user's ID is known, the user is not any more
+              : this.t("journal.building_by_automation");
         return { title: this.t(`journal.${entry.kind}`, { value }), detail: [was, who].filter(Boolean).join(" · ") };
       }
       default:
