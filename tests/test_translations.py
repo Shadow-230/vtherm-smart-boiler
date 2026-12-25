@@ -686,9 +686,28 @@ def test_y3_texts_are_translated() -> None:
         # I14.11: measured only — no value entered beside it, no mismatch.
         for attribute in ("source", "confidence", "measured", "measured_confidence"):
             assert threshold["state_attributes"][attribute]["name"], (language, attribute)
-        sources = {s.value for s in Source}
+        sources = {s.value for s in Source} | {"early"}  # W34: an early value, shown only
         assert _values(threshold, "source") == sources, language
         assert _values(sensors["loss_coefficient"], "source") == sources, language
+        # W34: the early value's attributes, the two undo buttons and the refusal of an undo.
+        for sensor in (threshold, sensors["loss_coefficient"]):
+            for attribute in (
+                "heating_days",
+                "heating_days_needed",
+                "outdoor_spread",
+                "outdoor_spread_needed",
+                "waits_for",
+                "accuracy",
+                "likely_range",
+                "reset_at",
+                "reset_days_before",
+                "reset_days_since",
+            ):
+                assert sensor["state_attributes"][attribute]["name"], (language, attribute)
+            assert _values(sensor, "waits_for") == {"days", "spread", "accuracy"}, language
+        for key in ("restore_heating_threshold", "restore_loss_coefficient"):
+            assert texts["entity"]["button"][key]["name"], (language, key)
+        assert texts["exceptions"]["building_nothing_to_restore"]["message"], language
         diagnosis = sensors["verdict"]  # I15.3: the verdict's entity, the boiler diagnosis now
         assert set(diagnosis["state"]) == {d.value for d in Diagnosis}, language
         codes = {ReasonCode.CHECKS_MADE.value, ReasonCode.NO_BURNER_SIGNAL.value}

@@ -12934,26 +12934,49 @@ async def test_no_wall_thermostat_is_shown_without_an_opentherm_one(
 SUGGESTION_ISSUE = "lowest_water_suggestion"
 
 
+# W53: the 2 K band the lowest water set is in (bands start at even degrees).
+LOWEST_BAND = float(int(LOWEST) // 2 * 2)
+
+
 def short_burns(
-    coordinator: Any, now: float, setpoint: float, *, read_back: bool, length_s: float = 180.0
+    coordinator: Any,
+    now: float,
+    setpoint: float,
+    *,
+    read_back: bool,
+    length_s: float = 180.0,
+    then: tuple[float, float, int] | None = None,
 ) -> None:
     """Thirty heating burns at ``setpoint`` over the last hours — 3 minutes each, or
     ``length_s`` —, each ended because the water was warm enough while the room still called —
-    put into the coordinator's history."""
+    put into the coordinator's history. W53: ``then`` = (setpoint, length in seconds, count) adds
+    burns at a warmer setpoint after them — long ones: a warmer band that is not mostly short
+    gives the suggestion its one step; a lone mostly short band is "short everywhere"."""
     from custom_components.vtherm_smart_boiler.core.series import Series
 
     history = coordinator.history
-    step = max(600.0, length_s + 420.0)
-    t = now - 30 * step - 3600.0
-    flame: Series[bool] = Series([(t - 3600.0, False)])
-    flow: Series[float] = Series([(t - 3600.0, setpoint - 8.0)])
-    setpoints: Series[float] = Series([(t - 3600.0, setpoint)])
-    for _ in range(30):
-        flame.append(t, True)
-        flow.append(t + length_s - 10.0, setpoint + 0.5)
-        flame.append(t + length_s, False)
-        flow.append(t + length_s + 60.0, setpoint - 8.0)
-        t += step
+    runs = [(setpoint, length_s, 30)] + ([then] if then is not None else [])
+
+    def step_of(length: float) -> float:
+        # With a second run the burns come closer, so both fit in the hours of the same day.
+        return max(240.0, length + 60.0) if then is not None else max(600.0, length + 420.0)
+
+    span = sum(count * step_of(length) for _, length, count in runs)
+    t = now - span - 3600.0
+    first = t - 3600.0
+    flame: Series[bool] = Series([(first, False)])
+    flow: Series[float] = Series([(first, setpoint - 8.0)])
+    setpoints: Series[float] = Series([(first, setpoint)])
+    for at, length, count in runs:
+        step = step_of(length)
+        if at != setpoint:
+            setpoints.append(t - 60.0, at)
+        for _ in range(count):
+            flame.append(t, True)
+            flow.append(t + length - 10.0, at + 0.5)
+            flame.append(t + length, False)
+            flow.append(t + length + 60.0, at - 8.0)
+            t += step
     history.signals[Signal.FLAME] = flame
     history.signals[Signal.FLOW] = flow
     if read_back:
@@ -12961,8 +12984,8 @@ def short_burns(
     else:
         history.signals[Signal.CH_SETPOINT] = setpoints
     zone = next(iter(history.zones.values()))
-    zone.calling = Series([(now - 30 * step - 7200.0, True)])
-    zone.valve_open = Series([(now - 30 * step - 7200.0, 1.0)])
+    zone.calling = Series([(first - 3600.0, True)])
+    zone.valve_open = Series([(first - 3600.0, 1.0)])
 
 
 def suggestion_sensor(rig: Rig) -> State:
@@ -12991,17 +13014,25 @@ async def test_under_control_the_suggestion_is_the_settings_own(rig: Rig, own: b
     assert EXPECTED in [s.value for s in series]  # the read-back, recorded live
     written = list(rig.gateway.calls)
     now = dt_util.utcnow().timestamp()
-    short_burns(coordinator, now, LOWEST, read_back=own)
+    # W53: thirty short burns at the lowest water, and twenty long ones 10 K warmer — the band
+    # judged is the lowest one; a lone mostly short band would be "short everywhere".
+    short_burns(coordinator, now, LOWEST, read_back=own, then=(LOWEST + 10.0, 620.0, 20))
     await analyse_now(coordinator)
     state = suggestion_sensor(rig)
-    assert float(state.state) == LOWEST + 2.0
+    assert float(state.state) == LOWEST_BAND + 2.0  # the band's upper edge
     attributes = state.attributes
     assert attributes["state"] == "suggestion"
     assert attributes["source"] == ("read_back" if own else "ch_setpoint")
-    assert attributes["reference"] == LOWEST
+    assert attributes["reference"] == LOWEST_BAND  # the judged band's lower edge
+    assert attributes["reference_to"] == LOWEST_BAND + 2.0
     assert attributes["counted_burns"] == 30
     assert attributes["short_share"] == 100.0
-    assert attributes["window_days"] == 7
+    assert attributes["band_burns_needed"] == 20
+    assert [(b["from"], b["counted"], b["short"]) for b in attributes["bands"]] == [
+        (LOWEST_BAND, 30, 30),
+        (LOWEST_BAND + 10.0, 20, 0),
+    ]
+    assert attributes["window_days"] == 2  # the days used: the complete day, and the one begun
     assert attributes["missing"] == []
     found = issue(rig, SUGGESTION_ISSUE)
     assert found is not None
@@ -13009,12 +13040,13 @@ async def test_under_control_the_suggestion_is_the_settings_own(rig: Rig, own: b
     assert found.severity is ir.IssueSeverity.WARNING
     assert not found.is_fixable
     assert found.translation_placeholders == {
-        "days": "7",
+        "days": "2",
         "short": "30",
         "burns": "30",
-        "reference": f"{LOWEST:g} °C",  # I14.13: in Home Assistant's unit
+        # W53: the band, in Home Assistant's unit
+        "reference": f"{LOWEST_BAND:g}–{LOWEST_BAND + 2.0:g} °C",
         "limit": "10",
-        "value": f"{LOWEST + 2.0:g} °C",
+        "value": f"{LOWEST_BAND + 2.0:g} °C",
     }
     assert rig.gateway.calls == written  # the suggestion writes nothing
     assert rig.entry.options["control"]["hard_min"] == LOWEST  # nor changes the setting
@@ -13047,7 +13079,13 @@ async def test_with_control_off_the_suggestion_is_worded_for_the_device(rig: Rig
     await set_up(rig, add_entry(rig, entry_options))
     assert rig.entry is not None
     coordinator = rig.entry.runtime_data
-    short_burns(coordinator, dt_util.utcnow().timestamp(), 30.0, read_back=False)
+    short_burns(
+        coordinator,
+        dt_util.utcnow().timestamp(),
+        30.0,
+        read_back=False,
+        then=(40.0, 620.0, 20),  # W53: a warmer band not mostly short, else "short everywhere"
+    )
     await analyse_now(coordinator)
     state = suggestion_sensor(rig)
     assert float(state.state) == 32.0
@@ -13058,6 +13096,7 @@ async def test_with_control_off_the_suggestion_is_worded_for_the_device(rig: Rig
     assert found.translation_key == "lowest_water_suggestion_boiler"
     assert found.translation_placeholders is not None
     assert found.translation_placeholders["value"] == "32 °C"
+    assert found.translation_placeholders["reference"] == "30–32 °C"
 
 
 async def test_no_suggestion_while_a_standalone_gateway_is_handed_back(rig: Rig) -> None:
@@ -13127,7 +13166,13 @@ async def suggested_and_ignored(rig: Rig, own: bool, **control: Any) -> Any:
     await rig.advance(20)
     assert rig.entry is not None
     coordinator = rig.entry.runtime_data
-    short_burns(coordinator, dt_util.utcnow().timestamp(), LOWEST, read_back=own)
+    short_burns(
+        coordinator,
+        dt_util.utcnow().timestamp(),
+        LOWEST,
+        read_back=own,
+        then=(LOWEST + 10.0, 620.0, 20),
+    )
     await analyse_now(coordinator)
     found = issue(rig, SUGGESTION_ISSUE)
     assert found is not None
@@ -13139,7 +13184,12 @@ async def suggested_and_ignored(rig: Rig, own: bool, **control: Any) -> Any:
 async def analysed(rig: Rig, coordinator: Any, own: bool, length_s: float = 180.0) -> Any:
     """The same evidence as the history kept it, judged again: the suggestion's issue."""
     now = dt_util.utcnow().timestamp()
-    short_burns(coordinator, now, LOWEST, read_back=own, length_s=length_s)
+    # W53: short burns need a warmer band that is not mostly short beside them, else it is "short
+    # everywhere" and there is nothing to suggest; long burns are good at the lowest already.
+    warmer = (LOWEST + 10.0, 620.0, 20) if length_s <= 600.0 else None
+    # A day once kept keeps the bands it was kept with: the new burns are the same day's again.
+    coordinator.daily.clear()
+    short_burns(coordinator, now, LOWEST, read_back=own, length_s=length_s, then=warmer)
     await analyse_now(coordinator)
     return issue(rig, SUGGESTION_ISSUE)
 

@@ -41,6 +41,7 @@ from custom_components.vtherm_smart_boiler.journal import observed
 from .harness import analyse_now
 from .test_control import (
     LOWEST,
+    LOWEST_BAND,
     Rig,
     add_entry,
     options,
@@ -55,6 +56,7 @@ pytestmark = pytest.mark.usefixtures("enable_custom_integrations")
 
 DAY = 86400.0
 FLOOR = "floor"
+WARMER = (LOWEST + 10.0, 620.0, 20)  # twenty long burns, a band that is not mostly short
 
 
 def rooms_key(rig: Rig) -> str:
@@ -103,7 +105,8 @@ async def test_a_house_with_one_water_tells_none_of_it_in_its_sensors(rig: Rig) 
     await rig.advance(60)
     assert rig.entry is not None
     coordinator = rig.entry.runtime_data
-    short_burns(coordinator, dt_util.utcnow().timestamp(), LOWEST, read_back=False)
+    # W53: with a warmer band that is not mostly short beside it (a lone one is "short everywhere").
+    short_burns(coordinator, dt_util.utcnow().timestamp(), LOWEST, read_back=False, then=WARMER)
     await analyse_now(coordinator)
     state = rig.state("sensor", "lowest_water_suggestion")
     assert state.attributes["state"] == "suggestion"
@@ -291,13 +294,13 @@ def label(coordinator: Any, *spells: tuple[float, tuple[str, ...] | None]) -> No
 async def test_the_suggestion_of_a_house_with_two_waters_speaks_of_the_main_curve(rig: Rig) -> None:
     coordinator = await two_water_house(rig)
     now = dt_util.utcnow().timestamp()
-    short_burns(coordinator, now, LOWEST, read_back=False)
+    short_burns(coordinator, now, LOWEST, read_back=False, then=WARMER)
     label(coordinator, (now - DAY, (MAIN_GROUP,)))
     await analyse_now(coordinator)
     state = rig.state("sensor", "lowest_water_suggestion")
     assert state.attributes["state"] == "suggestion"
     assert state.attributes["water_of"] == "main_curve"
-    assert float(state.state) == LOWEST + 2.0
+    assert float(state.state) == LOWEST_BAND + 2.0  # the judged band's upper edge
     assert state.attributes["counted_burns"] == 30
     assert rig.entry is not None
     found = ir.async_get(rig.hass).async_get_issue(
@@ -306,7 +309,7 @@ async def test_the_suggestion_of_a_house_with_two_waters_speaks_of_the_main_curv
     assert found is not None
     assert found.translation_key == "lowest_water_suggestion_main_curve"
     assert found.translation_placeholders is not None
-    assert found.translation_placeholders["value"] == f"{LOWEST + 2.0:g} °C"
+    assert found.translation_placeholders["value"] == f"{LOWEST_BAND + 2.0:g} °C"
 
 
 async def test_burns_on_the_floor_s_water_make_no_suggestion_for_the_main_curve(rig: Rig) -> None:
