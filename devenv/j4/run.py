@@ -1724,6 +1724,8 @@ async def D4(r: Run):
     program asks for then. The controller still writing makes it step aside again, with the
     issue back and nothing fought: the day's one rewrite is spent"""
     try:
+        d = await r.options()
+        r.note(f"options {d.get('type')}")
         await r.switch(True)
         await r.ha.wait(TRACE)
         await r.sim("force_setpoint", value=62)

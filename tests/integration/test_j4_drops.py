@@ -73,11 +73,11 @@ async def test_d5_after_d4_and_c6_counts_its_own_drops(
     hass_admin_user: Any,
     hass_admin_credential: Any,
 ) -> None:
-    """O2 fixed in the pack: D4 steps aside from its other controller and comes back after a
-    quiet hour, C6 holds the outdoor reading and stands in for it, and D5 passes — resent, then
-    rewritten, and only the third drop within the hour steps aside. After the first drop the two
-    overrides' repeats fall 10 s apart (the heating sent with the recovered setpoint, outside
-    its own guard's clock): each still goes every 30 s, so neither lapses."""
+    """O2 fixed in the pack: D4 steps aside from its other controller, comes back by its repair's
+    button and steps aside again, C6 holds the outdoor reading and stands in for it, and D5
+    passes — resent, then rewritten, and only the third drop within the hour steps aside. After
+    the first drop the two overrides' repeats fall 10 s apart (the heating sent with the recovered
+    setpoint, outside its own guard's clock): each still goes every 30 s, so neither lapses."""
     ha, done = await _in_sequence(
         ("D4", "C6", "D5"),
         rig,
@@ -395,14 +395,14 @@ async def test_d1_and_d2_by_night_with_the_wall_thermostat_calling(
     assert (wall.manual, wall.held) == (None, False)
 
 
-QUIET_HOURS = {  # D4's quiet hour, about 10 minutes after its start, runs over the switch
+QUIET_HOURS = {  # D4's quiet time, about 10 minutes after its start, runs over the switch
     "over_the_evening_switch": START.replace(hour=21, minute=20),
     "over_the_morning_switch": START.replace(hour=5, minute=20),
 }
 
 
 @pytest.mark.parametrize("at", QUIET_HOURS.values(), ids=list(QUIET_HOURS))
-async def test_d4_returns_whatever_the_wall_thermostats_program_does(
+async def test_d4_restores_control_whatever_the_wall_thermostats_program_does(
     at: datetime,
     rig: Rig,
     runner: Any,
@@ -412,9 +412,9 @@ async def test_d4_returns_whatever_the_wall_thermostats_program_does(
     hass_admin_user: Any,
     hass_admin_credential: Any,
 ) -> None:
-    """J4 of 2026-12-24: D4 sets the wall thermostat to call, held through its program's
-    switches, so its request stays what it was before the session and control returns after the
-    quiet hour; the thermostat is back on its program after."""
+    """The wall thermostat on its program throughout, its request changed in the quiet time (J4 of
+    2026-12-24, where control never returned by itself): the repair's button restores control all
+    the same, and the controller still writing makes it step aside with no second rewrite."""
     done = await _with_the_wall(
         at,
         rig,
@@ -428,39 +428,6 @@ async def test_d4_returns_whatever_the_wall_thermostats_program_does(
     wall = rig.sim.wall
     assert wall is not None
     assert (wall.manual, wall.held) == (None, False)
-
-
-async def test_d4_over_the_evening_switch_on_the_program_does_not_return(
-    rig: Rig,
-    runner: Any,
-    monkeypatch: pytest.MonkeyPatch,
-    hass_client_no_auth: Any,
-    hass_ws_client: Any,
-    hass_admin_user: Any,
-    hass_admin_credential: Any,
-) -> None:
-    """What the bench showed, and why: the wall thermostat called before the session and is let
-    onto its program in the quiet hour. Its request falls to the idle water; with its own
-    setpoint not picked that is no hand-back state the plugin knows, so control stays aside."""
-    runner("run")
-    run = sys.modules["run"]
-
-    async def day_program(r: Any) -> None:
-        await r.sim("set_wall_setpoint", temperature=run.WALL_CALLING)  # until the next switch
-
-    monkeypatch.setattr(run, "wall_calling", day_program)
-    done = await _with_the_wall(
-        QUIET_HOURS["over_the_evening_switch"],
-        rig,
-        runner,
-        monkeypatch,
-        (hass_client_no_auth, hass_ws_client),
-        (hass_admin_user, hass_admin_credential),
-        ("D4",),
-    )
-    failed = [n for n in done["D4"][1].notes if n.startswith("FAIL")]
-    assert len(failed) == 1, failed
-    assert failed[0].startswith("FAIL a new session: handed_back"), failed
 
 
 async def test_d1_and_d2_by_night_on_the_program_hand_back(
