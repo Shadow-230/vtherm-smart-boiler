@@ -210,7 +210,7 @@ describe("the heat loss while it does not count (F)", () => {
     expect(row).not.toContain("not measured yet");
     expect(row).not.toMatch(NEVER);
     const polish = (await mount(entities, { language: "pl" })).rows()[0];
-    expect(polish).toContain("1 z 3 dni grzania na pierwszą wartość; liczy się od 21");
+    expect(polish).toContain("1 z 3 dni grzania na pierwszą wartość; wtyczka używa jej od 21 dni");
     expect(polish).not.toMatch(NEVER);
   });
 
@@ -475,7 +475,7 @@ describe("a reset in force, and its undo (C)", () => {
     const text = page.dialog() ?? "";
     expect(text).toContain("The measured heat loss is set aside, and only days from now on are used.");
     expect(text).toContain("A first, rough value comes back after 3 heating days at the earliest");
-    expect(text).toContain("one that counts after 3 weeks of heating at the earliest, often later");
+    expect(text).toContain("one the plugin uses after 3 weeks of heating at the earliest, often later");
     expect(text).toContain("Until then the diagnosis cannot check the mild days.");
     expect(text).toContain("nothing changes in control or in the settings");
     expect(text).toContain("You can undo this for a year.");
@@ -529,7 +529,7 @@ describe("a reset in force, and its undo (C)", () => {
     expect(page.calls).toEqual([]);
     const polish = await mount(early(), { language: "pl" });
     await polish.click(polish.buttons(0)[1]);
-    expect(polish.dialog()).toMatch(/Dni grzania sprzed resetu znów się liczą: 40, oraz 6 od .*20.*2026\./);
+    expect(polish.dialog()).toMatch(/Dni grzania sprzed resetu będą znów brane pod uwagę: 40, oraz 6 od .*20.*2026\./);
     expect(polish.dialog()).toContain("Nie cofaj, jeśli dom się od tego czasu zmienił: ocieplenie, okna, rozbudowa.");
   });
 
