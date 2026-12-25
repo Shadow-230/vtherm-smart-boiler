@@ -1493,7 +1493,8 @@ The four classes of a change seen in the read-back:
   between — or by switching control off and on. The one rewrite and the day's probes are kept, so
   a controller that still writes makes control step aside again at its first judged change. All
   blockers, freshness, limits and VT's decision judge the first step after it: the button never
-  forces heat. The button is on the one latch issue for every cause. The reaction "information" for
+  forces heat. The button is on the one latch issue for every cause: wherever this
+  document has switching control off and on end a latch, the button does too. The reaction "information" for
   another controller no longer exists.
 
 The plugin's previous value is exempt from judgement — a late echo, or the device holding it —
@@ -1592,7 +1593,7 @@ How control resumes after it stopped:
 
 | Cause | Control resumes |
 |---|---|
-| An alarm set to hand back (decision 7) | when the user switches control off and on — a latch: it survives a restart, shows its cause in one repair issue and never expires on its own |
+| An alarm set to hand back (decision 7) | when the user confirms "Restore control" in the repair issue, or switches control off and on — a latch: it survives a restart, shows its cause in one repair issue and never expires on its own |
 | Another controller (a step aside) | when the user confirms "Restore control" in the repair issue, or switches control off and on; never by itself |
 | A relay found in its declared power-cut state (or, with "last" or "I don't know", changed while available) | the command again (answer D); the fourth within 24 h is another controller: the step-aside latch until off and on (answer N) |
 | An internal error | at any change of the user's wish (control off or on); the latch outlives a restart |

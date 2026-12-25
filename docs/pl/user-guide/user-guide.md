@@ -3119,8 +3119,9 @@ inny sterownik” (encja urządzenia Kocioł), na wzór przykładów w
 [13](#13-przykłady-automatyzacji).
 
 Jeśli kocioł od początku sesji ignoruje **„wyłącz grzanie” albo „włącz grzanie”** wtyczki,
-sterowanie jest blokowane, a kocioł oddawany, z alarmem. Pozostaje zablokowane, dopóki nie
-usuniesz przyczyny i nie wyłączysz i nie włączysz sterowania.
+sterowanie jest blokowane, a kocioł oddawany, z alarmem. Usuń przyczynę
+i przywróć sterowanie: przyciskiem w naprawie albo wyłącz je i włącz. Do tego czasu pozostaje
+zablokowane.
 
 Jeśli odczyt zwrotny przez 5 minut pokazuje inną nastawę, pojawiają się alarm „brak
 potwierdzenia z kotła” i zgłoszenie w Naprawach. Samo to nigdy nie oddaje kotła. Najniższa woda
@@ -3183,7 +3184,7 @@ Oba znikają przy pierwszej oznace ciepła albo gdy wyłączysz sterowanie.
 
 | Dlaczego sterowanie stanęło | Sterowanie wraca |
 |---|---|
-| Alarm ustawiony na oddanie kotła | gdy wyłączysz i włączysz sterowanie (zatrzask) |
+| Alarm ustawiony na oddanie kotła (zatrzask) | gdy potwierdzisz **Przywróć sterowanie** w naprawie albo wyłączysz i włączysz sterowanie |
 | Inny sterownik (wtyczka ustąpiła) | gdy potwierdzisz **Przywróć sterowanie** w naprawie albo wyłączysz i włączysz sterowanie |
 | Zignorowane „wyłącz grzanie” albo „włącz grzanie”; przekaźnik przestaje przyjmować „wyłącz” | tak samo, po usunięciu przyczyny |
 | Błąd wewnętrzny | gdy wyłączysz i włączysz sterowanie |
@@ -4537,8 +4538,8 @@ automatyzacją na prośbę, której akcją jest `script.turn_on` z Twoim skrypte
   **Sterowanie** (`blockers_text`, `blocked_by_text`) mówią, czego brakuje; zgłoszenie w Naprawach zwykle mówi,
   co zrobić.
 - **Stan sterowania zostaje „Oddane kotłu”.** Wtyczka się wycofała — inny sterownik, kocioł
-  ignorujący „grzanie wył.”, alarm ustawiony na oddanie. Usuń przyczynę, potem wyłącz i włącz
-  sterowanie.
+  ignorujący „grzanie wył.”, alarm ustawiony na oddanie. Usuń przyczynę, potem potwierdź
+  **Przywróć sterowanie** w naprawie albo wyłącz i włącz sterowanie.
 - **Wtyczka nie zna żadnego pokoju albo któregoś brakuje.** VT przekazuje termostat dopiero
   wtedy, gdy go uruchamia: po pierwszej instalacji uruchom ponownie Home Assistanta albo raz
   przeładuj wpisy VT. Pokój liczy się tylko z zaznaczonym **Używane przez kocioł centralny**

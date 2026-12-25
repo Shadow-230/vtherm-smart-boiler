@@ -1583,8 +1583,9 @@ Cztery klasy zmiany widocznej w odczycie zwrotnym:
   sterowanie. Jedyny ponowny zapis i dzienne próby zostają, więc sterownik, który nadal pisze,
   sprawia, że sterowanie znów ustępuje przy pierwszej ocenianej zmianie. Wszystkie blokady,
   świeżość, limity i decyzja VT oceniają pierwszy krok po nim: przycisk nigdy nie wymusza grzania.
-  Przycisk jest przy jedynym problemie zatrzasku, dla każdej przyczyny. Reakcja „informacja” dla innego sterownika już nie
-  istnieje.
+  Przycisk jest przy jedynym problemie zatrzasku, dla każdej przyczyny: wszędzie, gdzie ten
+  dokument mówi, że zatrzask kończy wyłączenie i włączenie sterowania, kończy go też przycisk.
+  Reakcja „informacja” dla innego sterownika już nie istnieje.
 
 Poprzednia wartość wtyczki jest wyłączona z oceny — późne echo albo urządzenie, które ją trzyma —
 dopóki nowa wartość wtyczki nie zostanie odczytana zwrotnie przez jej własne echo: raport co
@@ -1686,7 +1687,7 @@ Jak sterowanie wznawia się po zatrzymaniu:
 
 | Przyczyna | Sterowanie wraca |
 |---|---|
-| Alarm ustawiony na oddanie sterowania (decyzja 7) | gdy użytkownik wyłączy i włączy sterowanie — zatrzask: przetrwa restart, pokazuje swoją przyczynę w jednym zgłoszeniu naprawy i sam nigdy nie wygasa |
+| Alarm ustawiony na oddanie sterowania (decyzja 7) | gdy użytkownik potwierdzi „Przywróć sterowanie” w problemie albo wyłączy i włączy sterowanie — zatrzask: przetrwa restart, pokazuje swoją przyczynę w jednym zgłoszeniu naprawy i sam nigdy nie wygasa |
 | Inny sterownik (ustąpienie) | gdy użytkownik potwierdzi „Przywróć sterowanie” w problemie albo wyłączy i włączy sterowanie; nigdy samo |
 | Przekaźnik znaleziony w zadeklarowanym stanie po zaniku zasilania (albo, przy „ostatni” lub „nie wiem”, zmieniony, gdy był dostępny) | ponowne wysłanie polecenia (odpowiedź D); czwarty taki przypadek w ciągu 24 h to inny sterownik: zatrzask ustąpienia do wyłączenia i włączenia (odpowiedź N) |
 | Błąd wewnętrzny | przy każdej zmianie życzenia użytkownika (wyłączenie albo włączenie sterowania); zatrzask przetrwa restart |

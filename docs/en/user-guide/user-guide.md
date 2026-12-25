@@ -3017,7 +3017,7 @@ controller" (an entity of the Boiler device), in the way of the examples in
 
 If the boiler ignores the plugin's **"heating off" or "heating on"** from the start of a session,
 control is blocked and the boiler handed back, with an alarm. It stays blocked until you fix the
-cause and switch control off and on.
+cause and restore control: the button in the repair, or control switched off and on.
 
 If the read-back shows another setpoint for 5 minutes, the alarm "the boiler's confirmation is
 missing" and a repair issue appear. This alone never hands the boiler back. A lowest water the
@@ -3076,7 +3076,7 @@ clear at the first sign of heat, or when you switch control off.
 
 | Why control stopped | Control resumes |
 |---|---|
-| An alarm set to hand back | when you switch control off and on (a latch) |
+| An alarm set to hand back (a latch) | when you confirm **Restore control** in the repair, or switch control off and on |
 | Another controller (stepped aside) | when you confirm **Restore control** in the repair, or switch control off and on |
 | "Heating off" or "on" ignored; a relay stops taking "off" | the same, after fixing it |
 | An internal error | when you switch control off and on |
@@ -4392,8 +4392,8 @@ automation on the request whose action is `script.turn_on` with your script.
   **Control** (`blockers_text`, `blocked_by_text`) say what is missing; a repair issue usually says
   what to do.
 - **The control state stays "Handed back".** The plugin stepped aside — another controller, the
-  boiler ignoring "heating off", an alarm set to hand back. Fix the cause, then switch control off
-  and on.
+  boiler ignoring "heating off", an alarm set to hand back. Fix the cause, then confirm **Restore
+  control** in the repair, or switch control off and on.
 - **The plugin knows no room, or misses one.** VT hands a thermostat over only when it starts it:
   after a first installation, restart Home Assistant or reload VT's entries once. A room counts
   only with **Used by central boiler** ticked in its thermostat in VT; repair issues name the
