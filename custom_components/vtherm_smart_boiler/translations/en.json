@@ -1324,7 +1324,7 @@
     "mode_note": {
       "options": {
         "waits_for_device_file": "Control waits for the device file: no checked device file of the plugin describes your connection, so control does not run. Your mode stays saved: once a plugin update fixes the file, control comes back as you left it.",
-        "outdoor_cutoff_hint": "Hint: the monitor measured that your house needs heating below about {measured}. A cut-off threshold closer to it holds heating off on more mild days; one below it may leave cool days unheated. The plugin never sets it for you."
+        "outdoor_cutoff_hint": "Hint: the monitor measured, from enough heating days to count, that your house needs heating below about {measured}. A cut-off threshold closer to it holds heating off on more mild days; one below it may leave cool days unheated. The plugin never sets it for you."
       }
     },
     "menu_state": {
@@ -1568,7 +1568,8 @@
               "suggested": "Suggested, not confirmed",
               "entered": "Entered by you",
               "measured": "Measured",
-              "learned": "Learned"
+              "learned": "Learned",
+              "early": "Early value: shown only, nothing uses it yet"
             }
           },
           "confidence": {
@@ -1582,6 +1583,41 @@
           },
           "measured_range": {
             "name": "Measured, likely range (±20 %)"
+          },
+          "heating_days": {
+            "name": "Heating days counted"
+          },
+          "heating_days_needed": {
+            "name": "Heating days a value that counts needs"
+          },
+          "outdoor_spread": {
+            "name": "Spread of the days' outdoor temperatures"
+          },
+          "outdoor_spread_needed": {
+            "name": "Spread a value that counts needs"
+          },
+          "waits_for": {
+            "name": "A value that counts waits for",
+            "state": {
+              "days": "More heating days",
+              "spread": "Colder and milder days: the weather has been too even",
+              "accuracy": "Days that scatter less: the range is still too wide"
+            }
+          },
+          "accuracy": {
+            "name": "Early value, accuracy (±%)"
+          },
+          "likely_range": {
+            "name": "Early value, likely range"
+          },
+          "reset_at": {
+            "name": "Reset on"
+          },
+          "reset_days_before": {
+            "name": "Earlier heating days that would count again"
+          },
+          "reset_days_since": {
+            "name": "Heating days since the reset"
           }
         }
       },
@@ -1595,7 +1631,8 @@
               "suggested": "Suggested, not confirmed",
               "entered": "Entered by you",
               "measured": "Measured",
-              "learned": "Learned"
+              "learned": "Learned",
+              "early": "Early value: shown only, nothing uses it yet"
             }
           },
           "confidence": {
@@ -1606,6 +1643,44 @@
           },
           "measured_confidence": {
             "name": "Measured confidence"
+          },
+          "heating_days": {
+            "name": "Heating days counted"
+          },
+          "heating_days_needed": {
+            "name": "Heating days a value that counts needs"
+          },
+          "outdoor_spread": {
+            "name": "Spread of the days' outdoor temperatures"
+          },
+          "outdoor_spread_needed": {
+            "name": "Spread a value that counts needs"
+          },
+          "waits_for": {
+            "name": "A value that counts waits for",
+            "state": {
+              "days": "More heating days",
+              "spread": "Colder and milder days: the weather has been too even",
+              "accuracy": "Days that scatter less: the range is still too wide"
+            }
+          },
+          "early": {
+            "name": "Where the days point so far (shown only, the degree-days still use the value in use)"
+          },
+          "accuracy": {
+            "name": "Where the days point, accuracy (± temperature difference)"
+          },
+          "likely_range": {
+            "name": "Where the days point, likely range"
+          },
+          "reset_at": {
+            "name": "Reset on"
+          },
+          "reset_days_before": {
+            "name": "Earlier heating days that would count again"
+          },
+          "reset_days_since": {
+            "name": "Heating days since the reset"
           }
         }
       },
@@ -1617,7 +1692,8 @@
             "state": {
               "suggestion": "The boiler keeps stopping: a value to consider",
               "good_enough": "Good enough: most burns are long enough",
-              "no_data": "Not enough burns yet",
+              "short_everywhere": "No value to propose: the boiler stops early at every water temperature seen often enough",
+              "no_data": "Not enough burns yet in any band of the water temperature",
               "inactive": "A signal it needs is missing",
               "not_applicable": "Nothing to suggest now"
             }
@@ -1633,23 +1709,32 @@
             "name": "No estimate from power because",
             "state": {
               "boiler_min_power": "the boiler's minimum power is not entered",
-              "design_load": "no design load is entered or measured with confidence",
+              "design_load": "the house's heat loss and heating threshold do not both count yet (entered, or measured with confidence)",
               "curve": "no heating curve is entered",
-              "min_power_not_below_load": "the minimum power is not below the design load",
+              "min_power_not_below_load": "the minimum power is not below the house's load on the curve's design day, so the curve has no point where the boiler's lowest power covers the house",
               "not_condensing": "the boiler does not condense: take the value from its manual"
             }
           },
           "counted_burns": {
-            "name": "Burns counted"
+            "name": "Burns counted in the judged band"
           },
           "short_share": {
-            "name": "Short burns (%)"
+            "name": "Short burns in the judged band (%)"
           },
           "reference": {
-            "name": "Reference"
+            "name": "Judged band of the water's setpoint: from"
+          },
+          "reference_to": {
+            "name": "Judged band of the water's setpoint: to"
+          },
+          "bands": {
+            "name": "Bands of the water's setpoint: burns counted and short"
+          },
+          "band_burns_needed": {
+            "name": "Burns a band needs to be judged"
           },
           "window_days": {
-            "name": "Window (days)"
+            "name": "Days used"
           },
           "missing": {
             "name": "Missing inputs",
@@ -1663,7 +1748,10 @@
             "name": "Missing inputs (text)"
           },
           "estimate_from_power": {
-            "name": "Estimate from minimum power"
+            "name": "About, from minimum power (if the curve just keeps the rooms warm there, with the valves open)"
+          },
+          "estimate_outdoor": {
+            "name": "Outdoor temperature the estimate is read at"
           },
           "water_of": {
             "name": "Judged by the water of",
@@ -3362,6 +3450,12 @@
       "reset_heating_threshold": {
         "name": "Reset measured heating threshold"
       },
+      "restore_loss_coefficient": {
+        "name": "Undo the reset of the measured heat loss"
+      },
+      "restore_heating_threshold": {
+        "name": "Undo the reset of the measured heating threshold"
+      },
       "heat_hot_water_now": {
         "name": "Heat hot water now"
       }
@@ -3640,6 +3734,9 @@
     },
     "hot_water_request_charging": {
       "message": "The boiler is already heating hot water."
+    },
+    "building_nothing_to_restore": {
+      "message": "There is no reset to undo: none is in force, it is over a year old, or no earlier heating day is kept under the settings in force."
     },
     "blocked_mixing_incomplete": {
       "message": "A circuit behind a mixing valve the plugin runs lacks a setting — its highest water temperature, its target, the mixed water's sensor or the valve's entity: complete it in the circuit's settings. Other reasons: {count}; see Control state."
@@ -4014,15 +4111,15 @@
     },
     "lowest_water_suggestion": {
       "title": "The boiler keeps stopping at the lowest water temperature",
-      "description": "Over the last days ({days}), heating burns at about {reference} that stopped within {limit} min because the water got warm enough, while rooms still wanted heat: {short} of {burns}. Consider raising the lowest water temperature to about {value} under “Lowest water temperature”; nothing changes until you do."
+      "description": "Over the last days ({days}), heating burns with the water set at {reference} that stopped within {limit} min because the water got warm enough, while rooms still wanted heat: {short} of {burns}. A warmer water temperature did not stop early so often. Consider raising the lowest water temperature to about {value} under “Lowest water temperature”; nothing changes until you do."
     },
     "lowest_water_suggestion_main_curve": {
       "title": "On the main curve's water the boiler keeps stopping at the lowest temperature",
-      "description": "Over the last days ({days}), the boiler kept stopping early on the main curve's water at about {reference}: the water got warm enough within {limit} min, while the rooms on that curve still wanted heat. Burns that ended so: {short} of {burns}. Burns for circuits with water of their own do not count here. Consider raising “Lowest water temperature” to about {value}; nothing changes until you do."
+      "description": "Over the last days ({days}), the boiler kept stopping early on the main curve's water set at {reference}: the water got warm enough within {limit} min, while the rooms on that curve still wanted heat. Burns that ended so: {short} of {burns}. Burns for circuits with water of their own do not count here. Consider raising “Lowest water temperature” to about {value}; nothing changes until you do."
     },
     "lowest_water_suggestion_boiler": {
       "title": "The boiler keeps stopping at its lowest water temperature",
-      "description": "Over the last days ({days}), heating burns at about {reference} that stopped within {limit} min because the water got warm enough, while rooms still wanted heat: {short} of {burns}. Raise the lowest flow temperature (or the curve's foot point) to about {value} on the device that sets the water; the plugin changes nothing there."
+      "description": "Over the last days ({days}), heating burns with the water set at {reference} that stopped within {limit} min because the water got warm enough, while rooms still wanted heat: {short} of {burns}. A warmer water temperature did not stop early so often. Raise the lowest flow temperature (or the curve's foot point) to about {value} on the device that sets the water; the plugin changes nothing there."
     },
     "read_back_waiting": {
       "title": "Control waits for the gateway's confirmation",

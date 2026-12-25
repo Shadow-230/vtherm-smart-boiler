@@ -221,6 +221,7 @@ from .core.alarms import (
     CIRCUIT_ALARM_RISE_K,
     FLUE_GAS_CONDENSING_BAND,
 )
+from .core.building import trusted
 from .core.curve import DEFAULT_SLOPE_UNDERFLOOR, HeatingCurve, curve_of, default_slope
 from .core.device_template import (
     BY_TOPIC,
@@ -6401,15 +6402,19 @@ class SmartBoilerOptionsFlow(_ControlSteps, OptionsFlow):
         return await async_state_line(self.hass, coordinator, step_id, self._circuit_index)
 
     async def _async_cutoff_hint(self) -> str:
-        """W33-D2: the heating threshold the running monitor measured, where it has one; nothing
-        while the plugin does not run."""
+        """W33-D2: the heating threshold the running monitor measured, where it has one that
+        counts (W34: confidence asked, as everywhere the building values decide anything — a
+        fit that does not count, and the early value beside it, never reach the user here);
+        nothing while the plugin does not run."""
         coordinator = getattr(self.config_entry, "runtime_data", None)
         data = getattr(coordinator, "data", None)
         parameters = getattr(data, "parameters", None)
         if not isinstance(parameters, ParameterSet):
             return ""
         measured = parameters.get(ParameterKey.HEATING_THRESHOLD).estimate(Source.MEASURED)
-        return await self._async_cutoff_hint_text(None if measured is None else measured.value)
+        if measured is None or not trusted(measured):
+            return await self._async_cutoff_hint_text(None)
+        return await self._async_cutoff_hint_text(measured.value)
 
     async def async_step_page(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         """I14.12: the numbers the Boiler page changes — no menu offers this form; the page's

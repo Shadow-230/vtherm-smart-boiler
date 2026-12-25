@@ -833,34 +833,68 @@ async def ws_hot_water_request_start(
 @websocket_command(
     {vol.Required("type"): f"{DOMAIN}/journal", vol.Optional("since"): vol.Coerce(float)}
 )
-@callback
-def ws_journal(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]) -> None:
+@async_response
+async def ws_journal(
+    hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]
+) -> None:
     """The journal, oldest first — from ``since`` on where it is given — with how long and how
-    many entries it keeps (I10.6)."""
+    many entries it keeps (I10.6). W34: a reset of a measured building value, and its undo, carry
+    who pressed as ``user_name`` for an administrator only — the user's name, the empty text
+    where the user no longer exists, the key absent for an automation; any other reader gets no
+    name, and no reader gets a user ID."""
     coordinator = running_coordinator(hass)
-    found = None if coordinator is None else journal_view(coordinator, msg.get("since"))
+    found = None
+    if coordinator is not None:
+        names = None
+        journal = coordinator.journal
+        if journal is not None and connection.user is not None and connection.user.is_admin:
+            names = await _user_names(hass, journal.entries)
+        found = journal_view(coordinator, msg.get("since"), names)
     if found is None:
         _not_running(connection, msg)
         return
     connection.send_result(msg["id"], found)
 
 
-def journal_view(coordinator: SmartBoilerCoordinator, since: float | None) -> dict[str, Any] | None:
+async def _user_names(hass: HomeAssistant, entries: Iterable[Any]) -> dict[str, str]:
+    """The names of the users the journal's entries name, by their IDs; the empty text for a user
+    that no longer exists."""
+    names: dict[str, str] = {}
+    for entry in entries:
+        user_id = getattr(entry, "user", None)
+        if user_id is None or user_id in names:
+            continue
+        user = await hass.auth.async_get_user(user_id)
+        names[user_id] = "" if user is None or not user.name else user.name
+    return names
+
+
+def journal_view(
+    coordinator: SmartBoilerCoordinator,
+    since: float | None,
+    names: Mapping[str, str] | None = None,
+) -> dict[str, Any] | None:
     """The journal's entries in their stored form, oldest first — from ``since`` on where it is
     given —, with how long and how many entries it keeps; ``None`` before the journal is set
-    up. The page's command and the AI assistants' journal tool read it (``plan-m-mcp.md``)."""
+    up. The page's command and the AI assistants' journal tool read it (``plan-m-mcp.md``).
+    W34: no user ID is ever given; an entry that has a user — a person pressed — has
+    ``by_person``, and ``user_name`` where ``names`` (the users' names by ID) is given, which
+    only the page's command does, for an administrator."""
     journal = coordinator.journal
     if journal is None:
         return None
-    return {
-        "entries": [
-            entry_to_stored(entry)
-            for entry in journal.entries
-            if since is None or entry.at >= since
-        ],
-        "days": JOURNAL_DAYS,
-        "max": JOURNAL_MAX,
-    }
+    entries = []
+    for entry in journal.entries:
+        if since is not None and entry.at < since:
+            continue
+        stored = entry_to_stored(entry)
+        user_id = stored.pop("user", None)
+        if user_id is not None:
+            stored["by_person"] = True
+            if names is not None:
+                stored["user_name"] = names.get(user_id, "")
+        entries.append(stored)
+    return {"entries": entries, "days": JOURNAL_DAYS, "max": JOURNAL_MAX}
 
 
 # VD5: a room's window as the thermostat widget tells it.

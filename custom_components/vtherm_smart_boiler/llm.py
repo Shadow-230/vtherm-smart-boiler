@@ -93,6 +93,7 @@ from .control_config import (
     comfort_correction_offered,
     floor_group,
 )
+from .core.building import MIN_KNOWN_DAYS
 from .core.controller import circuit_group, fallback_setpoint
 from .core.curve import CURVE_BEND, slope_of
 from .core.installation import CircuitControl, DhwType, MixingDrive, MixingTarget
@@ -115,6 +116,7 @@ from .sensor import (
     curve_drives,
     curve_water_attributes,
     curve_water_now,
+    shown_attributes,
     verdict_attributes,
 )
 from .units import shown_kind, shown_unit, system_unit, to_shown
@@ -316,9 +318,7 @@ def _monitor(ask: Ask, key: str) -> tuple[Any, dict[str, Any]]:
     if data is None:
         return None, {}
     attributes = {} if description.attributes_fn is None else description.attributes_fn(data)
-    if description.attribute_units is not None:
-        attributes = in_system_units(attributes, description.attribute_units, ask.system)
-    return description.value_fn(data), attributes
+    return description.value_fn(data), shown_attributes(description, attributes, ask.system)
 
 
 def _why(ask: Ask, stored: Mapping[str, Any] | None) -> dict[str, Any] | None:
@@ -887,6 +887,8 @@ class JournalTool(ReadTool):
 
 _ALARM_KINDS = frozenset({"alarm_on", "alarm_changed", "alarm_off"})
 _CUTOFF_KINDS = frozenset({"cutoff_start", "cutoff_end"})
+# W34: a measured building value reset, and the reset undone (``core.journal.Kind``).
+_BUILDING_KINDS = frozenset({"building_reset", "building_restored"})
 # The journal's kinds whose value and the one before are a temperature (°C as kept) — the water,
 # or the outdoor value the cut-off acted on (W33, its threshold too) —, and the one whose are
 # seconds — the hold of VT's "off" (I26.2): never a temperature, whatever Home Assistant's unit.
@@ -911,8 +913,14 @@ def _entry(ask: Ask, stored: Mapping[str, Any]) -> dict[str, Any]:
     kind: str = stored["kind"]
     subject, level, cause = stored.get("subject"), stored.get("level"), stored.get("cause")
     seconds = kind in JOURNAL_SECONDS_KINDS
+    # W34: a reset's value is the heat loss's, kW per degree, or the heating threshold's, a
+    # temperature: only the second follows Home Assistant's temperature unit as a temperature.
+    loss = kind in _BUILDING_KINDS and subject == ParameterKey.LOSS_COEFFICIENT.value
     if seconds:
         value, previous = _seconds(stored.get("value")), _seconds(stored.get("previous"))
+    elif loss:
+        value = _value_told(ask, stored.get("value"), "kW/K")
+        previous = None
     else:
         value = ask.temperature(stored.get("value"))
         previous = ask.temperature(stored.get("previous"))
@@ -924,6 +932,8 @@ def _entry(ask: Ask, stored: Mapping[str, Any]) -> dict[str, Any]:
         if seconds:
             text = ask.page_text("why.duration_s") or "{s} s"
             return text.replace("{s}", f"{found:g}")
+        if loss:
+            return f"{found:g} {shown_unit('kW/K', ask.system)}"
         return f"{found:g} {ask.system}"
 
     if seconds:
@@ -977,6 +987,11 @@ def _entry(ask: Ask, stored: Mapping[str, Any]) -> dict[str, Any]:
         if kind in _ALARM_KINDS:
             told["subject_name"] = ask.name("binary_sensor", subject)
             told["about"] = ask.page_text(f"journal.about_{subject}")
+        elif kind in _BUILDING_KINDS:
+            told["subject_name"] = ask.name("sensor", subject)
+    if kind in _BUILDING_KINDS:
+        # W34: whether a person pressed or an automation — never who: no user ID leaves here.
+        told["by"] = "person" if stored.get("by_person") else "automation"
     if level is not None:
         told["level"] = level
         told["level_text"] = ask.page_text(f"journal.level_{level}", level)
@@ -1416,6 +1431,7 @@ BUILDING_KEYS = (
     ParameterKey.WATER_VOLUME,
     ParameterKey.CH_HYSTERESIS,
 )
+EARLY_KEYS = (ParameterKey.LOSS_COEFFICIENT, ParameterKey.HEATING_THRESHOLD)
 _SOURCES = {
     Source.ENTERED: "yours",
     Source.DEFAULT: "default",
@@ -1706,8 +1722,44 @@ def _setting_groups(ask: Ask, options: Mapping[str, Any]) -> list[dict[str, Any]
     ]
 
 
+def _early(ask: Ask, key: ParameterKey) -> dict[str, Any] | None:
+    """W34: the early value of the heat loss or the heating threshold — what the days found so
+    far, with its accuracy (the loss's a whole per cent, the threshold's a temperature
+    difference), its range, the heating days it rests on and what a value that counts still
+    waits for. ``used: false``, said in words: it is shown only, nothing decides by it until a
+    value counts. ``None`` before the first analysis, or where a value counts."""
+    data = ask.data
+    early = None if data is None else data.early.get(key)
+    effective = ask.coordinator.parameters.get(key).effective()
+    if early is None or (effective is not None and effective.source is not Source.DEFAULT):
+        return None
+    unit = PARAMETER_DEFS[key].unit
+    relative = key is ParameterKey.LOSS_COEFFICIENT
+    accuracy = early.accuracy
+    return {
+        "value": _value_told(ask, early.value, unit),
+        "accuracy": None
+        if accuracy is None
+        else round(accuracy * 100.0)
+        if relative
+        else ask.difference(accuracy, 1),
+        "accuracy_unit": "%" if relative else shown_unit("K", ask.system),
+        "likely_range": None
+        if early.low is None or early.high is None
+        else _value_told(ask, [early.low, early.high], unit),
+        "heating_days": early.days,
+        "heating_days_needed": MIN_KNOWN_DAYS,
+        "waits_for": early.waits_for.value,
+        "used": False,
+        "used_text": ask.text("sensor", key.value, "source", "early"),
+    }
+
+
 def _building(ask: Ask) -> list[dict[str, Any]]:
-    """The building's values in force, each with its source — yours, measured or default."""
+    """The building's values in force, each with its source — yours, measured or default. W34:
+    the heat loss, with no value that counts, is told as its early value with the source
+    ``early``, and both values carry what the days found so far (``_early``); the early value is
+    shown only, and the settings' own values are never changed by it."""
     told = []
     for key in BUILDING_KEYS:
         definition = PARAMETER_DEFS[key]
@@ -1717,16 +1769,22 @@ def _building(ask: Ask) -> list[dict[str, Any]]:
         source = None if effective is None else _SOURCES.get(effective.source, "measured")
         if value is None and definition.default is not None:
             value, source = definition.default, "default"
-        told.append(
-            {
-                "key": key.value,
-                "value": _value_told(ask, value, unit),
-                "unit": _unit_told(ask, unit),
-                "default": _value_told(ask, definition.default, unit),
-                "differs": None if value is None else _differs(value, definition.default),
-                "source": source,
-            }
-        )
+        early = _early(ask, key) if key in EARLY_KEYS else None
+        item: dict[str, Any] = {
+            "key": key.value,
+            "value": _value_told(ask, value, unit),
+            "unit": _unit_told(ask, unit),
+            "default": _value_told(ask, definition.default, unit),
+            "differs": None if value is None else _differs(value, definition.default),
+            "source": source,
+        }
+        if early is not None:
+            item["early"] = early
+            if key is ParameterKey.LOSS_COEFFICIENT and early["value"] is not None:
+                # The loss has no default: an early value takes the place of nothing.
+                item["value"], item["source"] = early["value"], "early"
+                item["used"] = False
+        told.append(item)
     return told
 
 

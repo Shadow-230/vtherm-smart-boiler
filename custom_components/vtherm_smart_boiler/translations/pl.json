@@ -1324,7 +1324,7 @@
     "mode_note": {
       "options": {
         "waits_for_device_file": "Sterowanie czeka na plik urządzenia: żaden sprawdzony plik urządzenia wtyczki nie opisuje Twojego połączenia, więc sterowanie nie działa. Twój tryb zostaje zapisany: gdy aktualizacja wtyczki naprawi plik, sterowanie wróci tak, jak je zostawiono.",
-        "outdoor_cutoff_hint": "Podpowiedź: monitor zmierzył, że dom potrzebuje grzania poniżej około {measured}. Próg odcięcia bliżej tej wartości wyłącza grzanie w większej liczbie łagodnych dni; próg poniżej niej może zostawić chłodne dni bez grzania. Wtyczka nigdy nie ustawia go za Ciebie."
+        "outdoor_cutoff_hint": "Podpowiedź: monitor zmierzył, z dość wielu dni grzania, by się liczyło, że dom potrzebuje grzania poniżej około {measured}. Próg odcięcia bliżej tej wartości wyłącza grzanie w większej liczbie łagodnych dni; próg poniżej niej może zostawić chłodne dni bez grzania. Wtyczka nigdy nie ustawia go za Ciebie."
       }
     },
     "menu_state": {
@@ -1568,7 +1568,8 @@
               "suggested": "Proponowana, niepotwierdzona",
               "entered": "Wpisana przez Ciebie",
               "measured": "Zmierzona",
-              "learned": "Wyuczona"
+              "learned": "Wyuczona",
+              "early": "Wartość wstępna: tylko do wglądu, nic jej jeszcze nie używa"
             }
           },
           "confidence": {
@@ -1582,6 +1583,41 @@
           },
           "measured_range": {
             "name": "Zmierzona, prawdopodobny zakres (±20 %)"
+          },
+          "heating_days": {
+            "name": "Policzone dni grzania"
+          },
+          "heating_days_needed": {
+            "name": "Dni grzania potrzebne do wartości, która się liczy"
+          },
+          "outdoor_spread": {
+            "name": "Rozrzut temperatur zewnętrznych tych dni"
+          },
+          "outdoor_spread_needed": {
+            "name": "Rozrzut potrzebny do wartości, która się liczy"
+          },
+          "waits_for": {
+            "name": "Wartość, która się liczy, czeka na",
+            "state": {
+              "days": "Więcej dni grzania",
+              "spread": "Dni zimniejsze i cieplejsze: pogoda była zbyt wyrównana",
+              "accuracy": "Dni mniej rozrzucone: zakres jest jeszcze za szeroki"
+            }
+          },
+          "accuracy": {
+            "name": "Wartość wstępna, dokładność (±%)"
+          },
+          "likely_range": {
+            "name": "Wartość wstępna, prawdopodobny zakres"
+          },
+          "reset_at": {
+            "name": "Wyzerowano"
+          },
+          "reset_days_before": {
+            "name": "Wcześniejsze dni grzania, które znów by się liczyły"
+          },
+          "reset_days_since": {
+            "name": "Dni grzania od wyzerowania"
           }
         }
       },
@@ -1595,7 +1631,8 @@
               "suggested": "Proponowana, niepotwierdzona",
               "entered": "Wpisana przez Ciebie",
               "measured": "Zmierzona",
-              "learned": "Wyuczona"
+              "learned": "Wyuczona",
+              "early": "Wartość wstępna: tylko do wglądu, nic jej jeszcze nie używa"
             }
           },
           "confidence": {
@@ -1606,6 +1643,44 @@
           },
           "measured_confidence": {
             "name": "Pewność pomiaru"
+          },
+          "heating_days": {
+            "name": "Policzone dni grzania"
+          },
+          "heating_days_needed": {
+            "name": "Dni grzania potrzebne do wartości, która się liczy"
+          },
+          "outdoor_spread": {
+            "name": "Rozrzut temperatur zewnętrznych tych dni"
+          },
+          "outdoor_spread_needed": {
+            "name": "Rozrzut potrzebny do wartości, która się liczy"
+          },
+          "waits_for": {
+            "name": "Wartość, która się liczy, czeka na",
+            "state": {
+              "days": "Więcej dni grzania",
+              "spread": "Dni zimniejsze i cieplejsze: pogoda była zbyt wyrównana",
+              "accuracy": "Dni mniej rozrzucone: zakres jest jeszcze za szeroki"
+            }
+          },
+          "early": {
+            "name": "Dokąd dotąd wskazują dni (tylko do wglądu, stopniodni nadal używają wartości w użyciu)"
+          },
+          "accuracy": {
+            "name": "Dokąd wskazują dni, dokładność (± różnica temperatur)"
+          },
+          "likely_range": {
+            "name": "Dokąd wskazują dni, prawdopodobny zakres"
+          },
+          "reset_at": {
+            "name": "Wyzerowano"
+          },
+          "reset_days_before": {
+            "name": "Wcześniejsze dni grzania, które znów by się liczyły"
+          },
+          "reset_days_since": {
+            "name": "Dni grzania od wyzerowania"
           }
         }
       },
@@ -1617,7 +1692,8 @@
             "state": {
               "suggestion": "Kocioł wciąż się wyłącza: wartość do rozważenia",
               "good_enough": "Wystarczy: większość cykli jest dość długa",
-              "no_data": "Jeszcze za mało cykli",
+              "short_everywhere": "Nie ma czego proponować: kocioł wyłącza się za wcześnie przy każdej dość często widzianej temperaturze wody",
+              "no_data": "Jeszcze za mało cykli w którymkolwiek przedziale temperatury wody",
               "inactive": "Brak potrzebnego sygnału",
               "not_applicable": "Teraz nie ma czego proponować"
             }
@@ -1633,23 +1709,32 @@
             "name": "Brak oszacowania z mocy, bo",
             "state": {
               "boiler_min_power": "nie wpisano minimalnej mocy kotła",
-              "design_load": "nie wpisano ani pewnie nie zmierzono obciążenia projektowego",
+              "design_load": "strata ciepła i próg grzania budynku nie liczą się jeszcze obie (wpisane albo zmierzone z pewnością)",
               "curve": "nie wpisano krzywej grzewczej",
-              "min_power_not_below_load": "minimalna moc nie jest niższa od obciążenia projektowego",
+              "min_power_not_below_load": "minimalna moc nie jest niższa od obciążenia domu w dniu projektowym krzywej, więc na krzywej nie ma punktu, w którym najniższa moc kotła pokrywa dom",
               "not_condensing": "kocioł nie jest kondensacyjny: weź wartość z jego instrukcji"
             }
           },
           "counted_burns": {
-            "name": "Policzone cykle pracy palnika"
+            "name": "Policzone cykle pracy palnika w ocenianym przedziale"
           },
           "short_share": {
-            "name": "Krótkie cykle pracy palnika (%)"
+            "name": "Krótkie cykle pracy palnika w ocenianym przedziale (%)"
           },
           "reference": {
-            "name": "Odniesienie"
+            "name": "Oceniany przedział nastawy wody: od"
+          },
+          "reference_to": {
+            "name": "Oceniany przedział nastawy wody: do"
+          },
+          "bands": {
+            "name": "Przedziały nastawy wody: cykle policzone i krótkie"
+          },
+          "band_burns_needed": {
+            "name": "Cykle potrzebne, by przedział ocenić"
           },
           "window_days": {
-            "name": "Okno (dni)"
+            "name": "Użyte dni"
           },
           "missing": {
             "name": "Brakujące dane",
@@ -1663,7 +1748,10 @@
             "name": "Brakujące dane (tekst)"
           },
           "estimate_from_power": {
-            "name": "Szacunek z minimalnej mocy"
+            "name": "Mniej więcej, z minimalnej mocy (jeśli krzywa po prostu utrzymuje ciepło w pokojach, przy otwartych zaworach)"
+          },
+          "estimate_outdoor": {
+            "name": "Temperatura zewnętrzna, przy której odczytano szacunek"
           },
           "water_of": {
             "name": "Oceniane po wodzie",
@@ -3362,6 +3450,12 @@
       "reset_heating_threshold": {
         "name": "Wyzeruj zmierzony próg grzania"
       },
+      "restore_loss_coefficient": {
+        "name": "Cofnij wyzerowanie zmierzonej straty ciepła"
+      },
+      "restore_heating_threshold": {
+        "name": "Cofnij wyzerowanie zmierzonego progu grzania"
+      },
       "heat_hot_water_now": {
         "name": "Grzej wodę teraz"
       }
@@ -3640,6 +3734,9 @@
     },
     "hot_water_request_charging": {
       "message": "Kocioł już grzeje ciepłą wodę."
+    },
+    "building_nothing_to_restore": {
+      "message": "Nie ma wyzerowania do cofnięcia: żadnego nie ma w mocy, minął ponad rok albo przy obecnych ustawieniach nie zachował się żaden wcześniejszy dzień grzania."
     },
     "blocked_mixing_incomplete": {
       "message": "Obiegowi za zaworem mieszającym prowadzonym przez wtyczkę brakuje ustawienia — najwyższej temperatury wody, jego wody, czujnika wody zmieszanej albo encji zaworu: uzupełnij je w ustawieniach obiegu. Inne powody: {count}; zobacz Stan sterowania."
@@ -4014,15 +4111,15 @@
     },
     "lowest_water_suggestion": {
       "title": "Kocioł wciąż się wyłącza przy najniższej temperaturze wody",
-      "description": "W ostatnich dniach ({days}) palenia na ogrzewanie przy około {reference}, które skończyły się w {limit} min, bo woda była już dość ciepła, choć pokoje wciąż chciały ciepła: {short} z {burns}. Rozważ podniesienie najniższej temperatury wody do około {value} w „Najniższa temperatura wody”; dopóki tego nie zrobisz, nic się nie zmienia."
+      "description": "W ostatnich dniach ({days}) palenia na ogrzewanie przy nastawie wody {reference}, które skończyły się w {limit} min, bo woda była już dość ciepła, choć pokoje wciąż chciały ciepła: {short} z {burns}. Cieplejsza woda tak często nie kończyła się za wcześnie. Rozważ podniesienie najniższej temperatury wody do około {value} w „Najniższa temperatura wody”; dopóki tego nie zrobisz, nic się nie zmienia."
     },
     "lowest_water_suggestion_main_curve": {
       "title": "Na wodzie krzywej głównej kocioł wciąż się wyłącza przy najniższej temperaturze",
-      "description": "W ostatnich dniach ({days}) {short} z {burns} palen na wodzie krzywej głównej przy około {reference} skończyło się w ciągu {limit} min, bo woda była już dość ciepła, choć jej pokoje wciąż chciały ciepła. Palenia dla obiegów z własną wodą się tu nie liczą. Rozważ podniesienie najniższej temperatury wody do około {value} w „Najniższa temperatura wody”; dopóki tego nie zrobisz, nic się nie zmienia."
+      "description": "W ostatnich dniach ({days}) {short} z {burns} palen na wodzie krzywej głównej przy nastawie wody {reference} skończyło się w ciągu {limit} min, bo woda była już dość ciepła, choć jej pokoje wciąż chciały ciepła. Palenia dla obiegów z własną wodą się tu nie liczą. Rozważ podniesienie najniższej temperatury wody do około {value} w „Najniższa temperatura wody”; dopóki tego nie zrobisz, nic się nie zmienia."
     },
     "lowest_water_suggestion_boiler": {
       "title": "Kocioł wciąż się wyłącza przy swojej najniższej temperaturze wody",
-      "description": "W ostatnich dniach ({days}) palenia na ogrzewanie przy około {reference}, które skończyły się w {limit} min, bo woda była już dość ciepła, choć pokoje wciąż chciały ciepła: {short} z {burns}. Podnieś najniższą temperaturę zasilania (albo punkt początkowy krzywej) do około {value} w urządzeniu, które ustawia wodę; wtyczka nic tam nie zmienia."
+      "description": "W ostatnich dniach ({days}) palenia na ogrzewanie przy nastawie wody {reference}, które skończyły się w {limit} min, bo woda była już dość ciepła, choć pokoje wciąż chciały ciepła: {short} z {burns}. Cieplejsza woda tak często nie kończyła się za wcześnie. Podnieś najniższą temperaturę zasilania (albo punkt początkowy krzywej) do około {value} w urządzeniu, które ustawia wodę; wtyczka nic tam nie zmienia."
     },
     "read_back_waiting": {
       "title": "Sterowanie czeka na potwierdzenie z bramki",
