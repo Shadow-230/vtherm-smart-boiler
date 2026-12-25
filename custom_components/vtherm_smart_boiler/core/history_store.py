@@ -13,18 +13,20 @@ downtime across the copy's end).
 
 What is written (``history_to_stored``), version ``FORMAT``::
 
-    {"format": 1, "cut": <seconds>, "fingerprint": {...},
-     "series": {name: "<seconds>:<value>,..."}, "codes": {name: [text, ...]}}
+    {"format": 2, "cut": <seconds>, "fingerprint": {...},
+     "series": {name: "<milliseconds>:<value>,..."}, "codes": {name: [text, ...]}}
 
 ``cut``: every sample is before it — the recorder is read from it on (the caller puts it half a
-second off the whole seconds the samples are kept in). ``fingerprint``: the
+second off the whole second it is made in). ``fingerprint``: the
 caller's description of what each series is read from and how (``source``, ``unit``, ``kind``,
 ``band``, ``read``) and of the rules (the plugin's version, the unit taken for a unitless
 temperature); a copy is used only under the same one. Each series as one line, as the rooms'
-store writes its own: the first moment in whole seconds since the epoch, each later one as the
-seconds since the one before — fractions dropped (two samples in one second merge, the later
-kept) —, a flag as ``1`` or ``0``, a number exactly as kept, a text as its index in ``codes``,
-nothing where unknown.
+store writes its own, but in milliseconds: the first moment in whole milliseconds since the
+epoch, each later one as the milliseconds since the one before — a time floored to the
+millisecond, never rounded up, so no sample reaches ``cut`` and a burn of a tenth of a second is
+kept (two samples in one millisecond merge, the later kept); read back as seconds. A copy of
+format 1 (whole seconds) is not used: its numbers would read as milliseconds. A flag as ``1``
+or ``0``, a number exactly as kept, a text as its index in ``codes``, nothing where unknown.
 
 The series by name (``named_series``): ``signal.<signal>``, ``weather``, ``vt_called``,
 ``circuit.<request entity>``, ``setpoint_read_back``, ``control_state`` and ``outdoor_cutoff``
@@ -46,7 +48,7 @@ from .history import History
 from .series import Series
 from .signals import Signal
 
-FORMAT = 1
+FORMAT = 2
 SIGNAL = "signal."
 CIRCUIT = "circuit."
 WEATHER = "weather"
@@ -255,7 +257,8 @@ def _fingerprint_change(stored: object, expected: Mapping[str, Any]) -> str | No
 
 
 def _series_text(series: Series[Any], kind: Kind, cut: float, codes: list[str]) -> str | None:
-    """One series as one line; ``None`` where a sample is at or after ``cut`` or a value does
+    """One series as one line, times in whole milliseconds (the steps taken between the floored
+    values, so nothing drifts); ``None`` where a sample is at or after ``cut`` or a value does
     not fit ``kind``. ``codes``: a text series' values, filled in order of first use."""
     parts: list[str] = []
     previous: int | None = None
@@ -265,7 +268,9 @@ def _series_text(series: Series[Any], kind: Kind, cut: float, codes: list[str]) 
         value = _value_text(sample.value, kind, codes)
         if value is None:
             return None
-        t = math.floor(sample.t)
+        t = math.floor(sample.t * 1000)
+        if t / 1000 > sample.t:  # the product rounded up across a whole millisecond
+            t -= 1
         parts.append(f"{t if previous is None else t - previous}:{value}")
         previous = t
     return ",".join(parts)
@@ -296,20 +301,20 @@ def _series_from_text(text: object, kind: Kind, codes: object, cut: float) -> Se
     series: Series[Any] = Series()
     if not text:
         return series
-    t = 0
+    t = 0  # whole milliseconds, summed as integers
     for index, part in enumerate(text.split(",")):
         step, colon, raw = part.partition(":")
         try:
-            seconds = int(step)
+            millis = int(step)
         except ValueError:
             return None
         value = _value_from_text(raw, kind, codes)
-        if not colon or (seconds < 0 and index > 0) or value is _DAMAGED:
+        if not colon or (millis < 0 and index > 0) or value is _DAMAGED:
             return None
-        t = seconds if index == 0 else t + seconds
-        if not t < cut:
+        t = millis if index == 0 else t + millis
+        if not t / 1000 < cut:
             return None
-        series.append(float(t), value)
+        series.append(t / 1000, value)
     return series
 
 
