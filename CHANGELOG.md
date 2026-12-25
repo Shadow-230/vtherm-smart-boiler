@@ -10,6 +10,16 @@ are GitHub pre-releases.
 
 ### Changed
 
+- **Restoring control after a step aside**: the repair issue of a latched control (another
+  controller, a command the boiler ignores, a switch, a relay, and the rest) has a button. It
+  opens the dialog "Restore control"; confirming does what switching control off and on does, in
+  one step, and switching off and on still works. Control never comes back by itself now, and the
+  two options "Return by itself" are gone; the update removes them from the settings. If the other
+  controller still writes, control steps aside again. Before, those options could return control
+  after 60 minutes without a foreign value. Where you had one on, confirm the repair yourself
+  after a step aside; until you do, a wired thermostat heats by itself, but with a stand-alone
+  gateway nobody asks the boiler for heat. A notification on the alarm "Control: changed by
+  another controller" tells you.
 - **Whose water the boiler gives**: the boiler gives the water of the group that needs the
   warmest. A group is a circuit, or the floor rooms that share a circuit with radiators. Each has
   the main curve, a curve of its own or a fixed temperature, and the highest wins. Before, the

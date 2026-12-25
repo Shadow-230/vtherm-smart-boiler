@@ -3105,9 +3105,18 @@ jest brana za ciepłą wodę ([4.8](#48-ciepła-woda)), więc zawieszony sygnał
 innego sterownika.
 
 **Wtyczka nigdy nie walczy z innym sterownikiem.** Gdy ustępuje, wykonuje pełne bezpieczne
-oddanie sterowania i pozostaje wyłączona („zatrzask”), dopóki nie wyłączysz i nie włączysz
-sterowania — w opcjach: odznacz **Sterowanie włączone** i zapisz, potem zaznacz i zapisz znowu. Opcjonalny „samodzielny powrót” (domyślnie wyłączony, nie dla przekaźników) przejmuje
-kocioł z powrotem po 60 minutach bez obcej wartości.
+oddanie sterowania i pozostaje wyłączona („zatrzask”). Nigdy nie wraca sama, choćby inny
+sterownik milczał bardzo długo. Pojawia się problem w Naprawach; jego przycisk otwiera okno
+**Przywróć sterowanie**. Potwierdzenie robi to samo co wyłączenie i włączenie sterowania, które
+też działa (w opcjach: odznacz **Sterowanie włączone** i zapisz, potem zaznacz i zapisz znowu).
+Ten sam przycisk jest przy każdym problemie zatrzaśniętego sterowania, z jakiejkolwiek
+przyczyny. Jeśli inny sterownik nadal pisze, sterowanie znów się wycofa.
+
+Dopóki nikt nie potwierdzi, kocioł nie jest pod sterowaniem wtyczki. Termostat podłączony
+przewodem grzeje wtedy dom sam, ale przy samodzielnej bramce nikt nie prosi kotła o ciepło.
+Aby się o tym dowiedzieć, zbuduj powiadomienie na alarmie wtyczki „Sterowanie: zmiana przez
+inny sterownik” (encja urządzenia Kocioł), na wzór przykładów w
+[13](#13-przykłady-automatyzacji).
 
 Jeśli kocioł od początku sesji ignoruje **„wyłącz grzanie” albo „włącz grzanie”** wtyczki,
 sterowanie jest blokowane, a kocioł oddawany, z alarmem. Pozostaje zablokowane, dopóki nie
@@ -3175,8 +3184,8 @@ Oba znikają przy pierwszej oznace ciepła albo gdy wyłączysz sterowanie.
 | Dlaczego sterowanie stanęło | Sterowanie wraca |
 |---|---|
 | Alarm ustawiony na oddanie kotła | gdy wyłączysz i włączysz sterowanie (zatrzask) |
-| Inny sterownik (wtyczka ustąpiła) | po wyłączeniu i włączeniu albo samo, gdzie „samodzielny powrót” jest włączony |
-| Zignorowane „wyłącz grzanie” albo „włącz grzanie”; przekaźnik przestaje przyjmować „wyłącz” | po wyłączeniu i włączeniu, po usunięciu przyczyny |
+| Inny sterownik (wtyczka ustąpiła) | gdy potwierdzisz **Przywróć sterowanie** w naprawie albo wyłączysz i włączysz sterowanie |
+| Zignorowane „wyłącz grzanie” albo „włącz grzanie”; przekaźnik przestaje przyjmować „wyłącz” | tak samo, po usunięciu przyczyny |
 | Błąd wewnętrzny | gdy wyłączysz i włączysz sterowanie |
 | Inna wartość ignorowana od początku | w następnej sesji |
 | Utracona łączność z kotłem | samo, po 60 sekundach świeżych danych (po 10 minutach po drugiej utracie w ciągu godziny) |
@@ -3406,12 +3415,12 @@ Zgłoszenia w Naprawach dotyczące sterowania:
 |---|---|
 | Nie udało się jeszcze oddać kotła | encja nastawy, przełącznik grzania albo bramka nie przyjmuje oddania. Wtyczka ponawia co minutę; w tym czasie kocioł może trzymać ostatnią temperaturę wody. Sprawdź, czy urządzenie jest dostępne. Opis w całości pod tabelą. |
 | Po oddaniu kotłem steruje inny sterownik | automatyzacja, program urządzenia albo inna integracja trzyma to, co ustawiła wtyczka. Oddanie liczy się jako zrobione, a wtyczka już tam nie zapisuje. Tam, gdzie oddanie zatrzymuje grzanie, kocioł grzeje tylko pod tamtym sterownikiem |
-| Do kotła pisze inny sterownik: sterowanie się wycofało | znów zmienił wartość wtyczki po tym, jak wtyczka raz ją przywróciła. Zatrzymaj go, potem wyłącz i włącz sterowanie; przy włączonym **Powrót po innym sterowniku bez udziału użytkownika** sterowanie wraca też po godzinie bez innych zapisów |
+| Do kotła pisze inny sterownik: sterowanie się wycofało | znów zmienił wartość wtyczki po tym, jak wtyczka raz ją przywróciła. Zatrzymaj go, potem potwierdź **Przywróć sterowanie** w naprawie (albo wyłącz i włącz sterowanie). Jeśli nadal pisze, sterowanie znów się wycofa |
 | Kocioł przełącza inny sterownik: sterowanie się wycofało | to samo dla przełącznika, którego wtyczka nie przełączała |
-| Sterowanie zatrzymane: kocioł nie przyjmuje „wyłącz grzanie” | od początku sesji. Tam, gdzie oddanie zatrzymuje grzanie, kocioł nie grzeje, dopóki sterowanie nie wróci. Sprawdź przełącznik grzania i ustawienia kotła, potem wyłącz i włącz sterowanie |
+| Sterowanie zatrzymane: kocioł nie przyjmuje „wyłącz grzanie” | od początku sesji. Tam, gdzie oddanie zatrzymuje grzanie, kocioł nie grzeje, dopóki sterowanie nie wróci. Sprawdź przełącznik grzania i ustawienia kotła, potem potwierdź **Przywróć sterowanie** w naprawie (albo wyłącz i włącz sterowanie) |
 | Sterowanie zatrzymane: kocioł nie przyjmuje „włącz grzanie” | od początku sesji albo encja, która potwierdza przełącznik, nigdy tego nie pokazała — ta encja potwierdza przełącznik, nie mówi, czy kocioł teraz grzeje. Dom nie jest ogrzewany, dopóki sterowanie nie wróci, także przeciw mrozowi |
-| Kocioł ignoruje wartość: sterowanie go oddało | twoje ustawienie **Kocioł ignoruje wartość** każe oddać kocioł; alarm „Sterowanie: kocioł ignoruje polecenie” podaje encję. Sprawdź ją i ustawienia kotła, potem wyłącz i włącz sterowanie |
-| Sterowanie pozostaje oddane po wcześniejszym alarmie | wcześniejsza wersja oddała kocioł z powodu alarmu, który teraz tylko informuje; wyłącz i włącz sterowanie |
+| Kocioł ignoruje wartość: sterowanie go oddało | twoje ustawienie **Kocioł ignoruje wartość** każe oddać kocioł; alarm „Sterowanie: kocioł ignoruje polecenie” podaje encję. Sprawdź ją i ustawienia kotła, potem potwierdź **Przywróć sterowanie** w naprawie (albo wyłącz i włącz sterowanie) |
+| Sterowanie pozostaje oddane po wcześniejszym alarmie | wcześniejsza wersja oddała kocioł z powodu alarmu, który teraz tylko informuje; potwierdź **Przywróć sterowanie** w naprawie (albo wyłącz i włącz sterowanie) |
 | Sterowanie zatrzymane po błędzie we wtyczce | zobacz dziennik; wyłącz i włącz sterowanie, a jeśli błąd wróci, zgłoś go razem z dziennikiem |
 | Sterowanie stanęło, a kocioł nie grzeje | coś blokuje sterowanie (**Stan sterowania** podaje co), a tutaj oddanie zatrzymuje grzanie. Kocioł grzeje znowu, gdy sterowanie wróci po usunięciu blokady albo gdy przywrócisz kotłu jego własne sterowanie. Ochrona przed mrozem zależy od własnej ochrony kotła, jeśli ją ma |
 | Kocioł nie przyjmuje polecenia: dom nie jest ogrzewany | temperatura wody zapisywana przez wtyczkę nie jest przyjmowana od początku sesji, a nic innego nie grzeje, także przeciw mrozowi. Wtyczka zostaje przy sterowaniu i próbuje znowu w następnej sesji — gdy wyłączysz i włączysz sterowanie albo po restarcie. Sprawdź ustawienia kotła i wybrane encje |
@@ -3550,9 +3559,9 @@ Gdy „Sygnały” są wyłączone, ich atrybuty wskazują sygnał, z którym je
 | Przekaźnik jest nieosiągalny (4 warianty) | poza zasięgiem od 5 minut. Wtyczka wyśle polecenie ponownie, gdy wróci; w tym czasie możesz go przełączyć w jego własnej aplikacji albo stronie. Do tego czasu zostaje, jak był, albo robi to, co mówią jego własne ustawienia po zaniku zasilania. Każdy wariant podaje, co zadeklarowałeś: wyłączony (kocioł czeka wyłączony), włączony albo ostatni stan (kocioł może grzać bez sterowania) albo nieznane |
 | Przekaźnik nie przyjmuje polecenia | trzy próby w tej sesji się nie udały: sterowanie stoi, dopóki go nie wyłączysz i nie włączysz, a wtyczka spróbuje znowu, gdy sterowanie następnym razem przejmie kocioł. W wariancie „wyłącz” kocioł może dalej grzać |
 | Przekaźnik przestał przyjmować polecenia (dwa warianty) | od około 15 minut — trzech sprawdzeń — nie pokazał żadnego polecenia wtyczki. Nie jest „włączony”: dom nie jest ogrzewany, także przeciw mrozowi; wtyczka wysyła „włącz” ponownie przy każdym sprawdzeniu. Nie jest „wyłączony”: kocioł może dalej grzać, a sterowanie staje; przekaźnik ustawiono raz w jego stan po oddaniu sterowania, na którym też nie można polegać |
-| Coś innego przełącza przekaźnik: sterowanie się wycofało | automatyzacja, jego przycisk, człowiek albo restarty, których nie zgłasza. Wtyczka raz ustawiła go w stan po oddaniu sterowania i zostawia w spokoju. Podaj jego stan po zaniku zasilania i wyłącznik czasowy, potem wyłącz i włącz sterowanie |
+| Coś innego przełącza przekaźnik: sterowanie się wycofało | automatyzacja, jego przycisk, człowiek albo restarty, których nie zgłasza. Wtyczka raz ustawiła go w stan po oddaniu sterowania i zostawia w spokoju. Podaj jego stan po zaniku zasilania i wyłącznik czasowy, potem potwierdź **Przywróć sterowanie** w naprawie (albo wyłącz i włącz sterowanie) |
 | Przekaźnik sam wyłącza się co kilka minut: sterowanie się wycofało | jego własny wyłącznik czasowy (auto-off, „inching”) albo automatyzacja; tak krótki czas za każdym razem uruchamia kocioł, więc przy czwartym razie w ciągu doby wtyczka się wycofuje. Ustaw wyłącznik na co najmniej 30 min albo go wyłącz i podaj to |
-| Sterowanie zatrzymane: przekaźnik nie przyjmuje „wyłącz”, Sterowanie zatrzymane: przekaźnik nie przyjmuje „włącz” | od początku sesji; przekaźnik ustawiono raz w jego stan po oddaniu sterowania, na którym też nie można polegać, a monitor działa dalej. Sprawdź go, potem wyłącz i włącz sterowanie |
+| Sterowanie zatrzymane: przekaźnik nie przyjmuje „wyłącz”, Sterowanie zatrzymane: przekaźnik nie przyjmuje „włącz” | od początku sesji; przekaźnik ustawiono raz w jego stan po oddaniu sterowania, na którym też nie można polegać, a monitor działa dalej. Sprawdź go, potem potwierdź **Przywróć sterowanie** w naprawie (albo wyłącz i włącz sterowanie) |
 | Sterowanie zatrzymane: przekaźnik przestał przyjmować „wyłącz” | to samo, gdy wcześniej w tej sesji przyjmował polecenia |
 | Przekaźnik raz po raz wyłącza się po stałym czasie od „włącz” | gdy jego wyłącznik czasowy to „Nie wiem”: jego własny wyłącznik albo automatyzacja, na przykład „maksymalny czas pracy”, które wyglądają tak samo. Wtyczka od razu włącza go znowu, przestaje to liczyć i powtarza „włącz” co najmniej co połowę tego czasu. Odczytaj długość wyłącznika we własnych ustawieniach przekaźnika i podaj ją albo zmień automatyzację |
 | Kocioł nie grzeje, gdy sterowanie jest wyłączone | przekaźnik spoczywa wyłączony, gdy pomieszczenia proszą o ciepło albo grozi im mróz: włącz sterowanie, zmień stan przekaźnika po oddaniu sterowania albo przełącz przekaźnik w jego własnej aplikacji |
@@ -3634,7 +3643,7 @@ stateDiagram-v2
     HandedBack --> Controlling: przyczyna zniknęła
     Controlling --> Latched: inny sterownik, zignorowane wyłącz albo włącz grzanie
     Controlling --> Latched: alarm ustawiony na oddanie kotła, błąd wewnętrzny
-    Latched --> Controlling: samodzielny powrót po 60 min, gdzie ta opcja jest włączona
+    Latched --> Controlling: potwierdzasz Przywróć sterowanie w naprawie
     Controlling --> Monitoring: wyłączasz sterowanie, oddanie kotła
     HandedBack --> Monitoring: wyłączasz sterowanie
     Latched --> Monitoring: wyłączasz sterowanie, potem włączasz, by wróciło
@@ -3661,7 +3670,9 @@ Uwagi do diagramu:
   oddania kotła i bez zatrzasku, dopóki usterka nie zniknie.
 - **Przekaźnik poza zasięgiem** też nie jest narysowany: nie ma oddania sterowania, a polecenie
   jest wysyłane ponownie, gdy przekaźnik wróci.
-- **„Samodzielny powrót”** dotyczy tylko ustąpienia innemu sterownikowi i nigdy przekaźnika.
+- Nic nie przywraca zatrzasku samo. Przycisk **Przywróć sterowanie** w jego problemie robi to
+  samo co wyłączenie i włączenie sterowania, w jednym kroku. Nigdy nie wymusza grzania: każda
+  blokada i każdy limit oceniają następny krok.
 - Wartość, którą kocioł ignoruje od początku (inna niż wyłączenie albo włączenie grzania), jest
   pomijana do końca sesji i zapisywana ponownie w następnej.
 
@@ -3772,8 +3783,8 @@ bramki nic nie ma, a moc elektryczna kotła tylko przy przekaźniku.
   widzisz, nigdy działanie wtyczki; sama zmiana poziomu niczego nie przeładowuje przy **Zapisz i
   zakończ**.
 - **Przywróć domyślne ustawienia zaawansowane** — pokazane przy przejściu na prosty. Przywraca
-  progi spalin, nastawę „wyłączone”, reakcje na alarmy, oba wybory „powrót bez udziału
-  użytkownika” oraz rampę i odstęp decyzji ze strony Smart Boiler, a przy zapisie przeładowuje
+  progi spalin, nastawę „wyłączone”, reakcje na alarmy
+  oraz rampę i odstęp decyzji ze strony Smart Boiler, a przy zapisie przeładowuje
   integrację. To, co powiedziałeś o instalacji, zostaje: sygnały, kocioł, obiegi, progi
   ciśnienia. Bez zaznaczenia ustawienia zaawansowane działają dalej, ukryte; menu pokazuje wtedy
   „Ogólne (aktywne są ukryte ustawienia zaawansowane)”.
@@ -4147,10 +4158,10 @@ wody jako „Minimalną temperaturę zasilania na łagodne dni”; sama nigdy je
 
 - **Kocioł ignoruje wartość** — pokazane tam, gdzie oddanie zwraca kocioł termostatowi albo jego
   własnemu sterowaniu.
-- **Powrót po innym sterowniku bez udziału użytkownika** — tylko na poziomie zaawansowanym i
-  nigdy dla przekaźnika. Jego włączenie prosi o potwierdzenie.
-- **Także po oddaniu kotła przełącznikiem sterowania zewnętrznego** — tylko na poziomie
-  zaawansowanym.
+- Sterowanie nigdy nie wraca samo, więc nie ma na to ustawienia. Po ustąpieniu potwierdź
+  **Przywróć sterowanie** w problemie w Naprawach ([6.2](#62-zmiany-z-zewnątrz)). Dwa wybory
+  „powrót bez udziału użytkownika” z wcześniejszych wersji są przy aktualizacji usuwane z
+  ustawień.
 
 ### 12.15 Na stronie Smart Boiler
 

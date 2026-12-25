@@ -452,8 +452,8 @@ What the plugin can do depends on what the integration can write:
   - At hand-back the relay goes to the rest state the user chooses: "off" by default, "on" only
     when the user chose it, with its risk text; a notification rises when "off" leaves the house
     without heating while a zone calls. Stepping aside sets the
-    relay once to its rest state, then leaves it alone (answer L); there is no return by itself
-    for relays. The hand-back never switches a relay on otherwise.
+    relay once to its rest state, then leaves it alone (answer L); nothing returns control by
+    itself, for relays or otherwise. The hand-back never switches a relay on otherwise.
   - A planned restart of Home Assistant: the rest state at the stop, then the last command
     restored at once at the start.
   - Optional proof that the boiler heats — a flow-pipe temperature, the boiler's electric power,
@@ -1410,9 +1410,9 @@ the thermostat-like mode's values (later) and a relay:
   reload from Home Assistant's integrations page, a disable, a removal, and Home Assistant's own
   restart. The checks
   that let control resume by itself keep running where an exit allows it: the plugin's own
-  monitor (answer I), the lost boiler link, the return by itself after a step aside.
+  monitor (answer I) and the lost boiler link.
 - **A session** is one stretch of control, from switching control on to switching it off; the
-  return by itself starts a new one. A restart or a reload starts a new session too, a settings
+  "Restore control" button of a repair starts a new one. A restart or a reload starts a new session too, a settings
   save that keeps control included: what a session holds begins afresh, while the control state —
   the wish, the latches, an owed hand-back, the last command restored in the recognition period — is kept (`docs/en/development/plans/plan-0.2.2.md`, Terms).
 - A hand-back write is not a control decision: no guard holds it back — not freshness or the
@@ -1485,12 +1485,15 @@ The four classes of a change seen in the read-back:
   second change within 24 h, or the rewrite not read back within 120 s, makes the plugin step aside
   — the full safe hand-back of every target, a relay set once to its rest state and then left alone
   (answers H, L) — with a notification and a latch, stored through reloads and restarts, until the
-  user switches control off and on. An optional return by itself (off by default, described,
-  confirmed twice; not for relays) starts a new session once no foreign value has been seen for 60
-  min. After a hand-back through the external-control switch it needs its own option, off by
-  default, whose text says the risk: the switch also reads "off" when a person switched external
-  control off on purpose, or while another controller writes the setpoint, and the return takes
-  the boiler back from them (decision 10 of `docs/en/development/plans/plan-0.2.3.md`). The reaction "information" for
+  user restores control. Nothing returns control by itself, however long the other controller is
+  quiet (the owner, 2026-12-25; it replaces the optional return by itself of decisions 6 and 10 of
+  `docs/en/development/plans/plan-0.2.3.md`, and the options are removed at the update). The user restores
+  control with the button of the repair issue — the dialog "Restore control", which does what
+  switching control off and on does, in one step under the unit's lock, with no "off" stored in
+  between — or by switching control off and on. The one rewrite and the day's probes are kept, so
+  a controller that still writes makes control step aside again at its first judged change. All
+  blockers, freshness, limits and VT's decision judge the first step after it: the button never
+  forces heat. The button is on the one latch issue for every cause. The reaction "information" for
   another controller no longer exists.
 
 The plugin's previous value is exempt from judgement — a late echo, or the device holding it —
@@ -1590,10 +1593,10 @@ How control resumes after it stopped:
 | Cause | Control resumes |
 |---|---|
 | An alarm set to hand back (decision 7) | when the user switches control off and on — a latch: it survives a restart, shows its cause in one repair issue and never expires on its own |
-| Another controller (a step aside) | when the user switches control off and on, or by itself after 60 min without a foreign value where that option is on — not for relays, nor after an external-control switch's hand-back without its own option |
+| Another controller (a step aside) | when the user confirms "Restore control" in the repair issue, or switches control off and on; never by itself |
 | A relay found in its declared power-cut state (or, with "last" or "I don't know", changed while available) | the command again (answer D); the fourth within 24 h is another controller: the step-aside latch until off and on (answer N) |
 | An internal error | at any change of the user's wish (control off or on); the latch outlives a restart |
-| The heating switch's "off" or "on" ignored from the start, or a relay that stops taking "off" | blocked until the user switches control off and on (answer O; decisions 4 and 6 of 0.2.3) |
+| The heating switch's "off" or "on" ignored from the start, or a relay that stops taking "off" | blocked until the user restores control (the repair's button, or off and on; answer O; decisions 4 and 6 of 0.2.3) |
 | Any other command ignored from the start | at the next session |
 | A lost boiler link | on its own, once the data has been fresh for 60 s (10 min where the loss began within 1 h of the one before) |
 | A relay out of reach | the command again when it returns |
@@ -1672,8 +1675,6 @@ in K, as stored; shown in Home Assistant's unit, I14.13):
 - The reactions decision 7 allows.
 - The two boiler-fault signals, the gateway's "Fault indication", the "add water" threshold and
   the high-pressure warning and alarm (none by default).
-- The return by itself after another controller (off by default, confirmed twice; not on the
-  relay path; after an external-control switch's hand-back a separate option, off by default).
 - What is wired to a gateway's thermostat terminals (decision 1).
 - "The boiler has its own room controller" (off by default), on the entity and relay paths only;
   on the relay path it counts only with the rest state "on" (answers F, M).
@@ -1716,8 +1717,7 @@ Defaults of the safety options and why (each is checked again on real boilers' d
 | Relay settings | "I don't know" — its state report treated as "no" | the cautious reading of each unknown: blind repeats, "maybe on" after a power cut, "may have a timer" |
 | Relay repeat interval | 300 s (10–300 s) | renews a relay that may switch itself off, without flooding it |
 | Relay "separate contact" tick | not ticked — control does not start without it | a setting stored in the boiler's memory would be worn by every switching (answer G) |
-| Return by itself after another controller | off | the other controller may still be there; the user checks first |
-| Return by itself after an external-control switch's hand-back | off — its own option | the switch reads "off" also when a person turned external control off on purpose (decision 10 of `docs/en/development/plans/plan-0.2.3.md`) |
+| Restoring control after a step aside | only by the user (the repair's button, or off and on) | the other controller may still be there; the user checks first. Until then a wired thermostat heats by itself, and with a stand-alone gateway nobody asks the boiler for heat |
 | Freshness age limit | automatic: none until the source repeats an unchanged value four times, then 5 × its rhythm and at least 2 × its second-largest gap (I13.2), 10–30 min (a signal only shown, such as the boiler's ignition counts, 10 min–12 h; weather 3–12 h) (provisional) | many sources report only on change; an assumed limit on such a source would stop control in steady weather |
 
 Fixed values (S-37) — not options. Each row is either decided (its decision or date named) or
@@ -1808,7 +1808,6 @@ own, not found in any publication: the claim's hold (30 minutes then, 15 minutes
 | Recognition period at most 10 min; grace 10 min | `core/zone_watch.py` | decided (decision 3) |
 | Relay out of reach 5 min | control | decided |
 | Untraced fall-back window 60 min; a send explains a fall-back within 120 s of a new value, the one rewrite never | guards | decided (answer E; the rewrite, 2026-10-13) |
-| Return by itself after 60 min without a foreign value | `control.py` | decided |
 | A relay in its declared power-cut state: warning at 3 within 24 h, the fourth steps aside | control | decided (answers D, N) |
 | The plugin's own monitor failing: hand-back after 5 min | control | decided (answer I) |
 | "Off" at least 1 K below the lowest water temperature; refused within 0.5 K of an "own control" hand-back value | limits | decided (P-43, S-49) |
