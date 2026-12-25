@@ -266,6 +266,21 @@ async def test_a_circuit_that_ignores_writes_keeps_what_it_had(
     assert number(hass, READ_BACK) == 36.0
 
 
+async def test_a_module_that_ignores_writes_shows_the_setpoint_it_keeps(
+    hass: HomeAssistant, freezer: Any
+) -> None:
+    """As over EMS-ESP: its setpoint entity is the module's own report, not what was written."""
+    await start_second(hass, freezer, "module")
+    assert number(hass, SETPOINT) == 32.0
+    await scenario(hass, "set_second_circuit", ignores_writes=True)
+    await write(hass, SETPOINT, 40.0)
+    assert number(hass, SETPOINT) == 32.0
+    assert number(hass, READ_BACK) == 32.0
+    await scenario(hass, "set_second_circuit", ignores_writes=False)
+    await write(hass, SETPOINT, 36.0)
+    assert number(hass, SETPOINT) == 36.0
+
+
 async def test_an_unavailable_circuit_shows_all_its_entities_unavailable_and_comes_back(
     hass: HomeAssistant, freezer: Any
 ) -> None:

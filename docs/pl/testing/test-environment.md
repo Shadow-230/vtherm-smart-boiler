@@ -795,6 +795,52 @@ otwarty (MV6). Na instancji encji salon należy do obiegu podłogi, więc U1 i U
 podłogówkę tylko pokoje, które zasila tam pierwszy obieg: sypialnię i łazienkę. Te same testy
 uruchamiają U1, U2, N1 i S1 na tych dwóch instancjach i sprawdzają, że przechodzą obok podłogi.
 
+Woda według obiegów, które wzywają (W32), ma własne scenariusze. Każdy zakłada w symulatorze obiegi,
+których potrzebuje (`boiler_sim.set_circuits`), uruchamia wtyczkę na zmienionej kopii własnych
+ustawień instancji (`j4_faults.restart_with_stores`), a na końcu przywraca jedno i drugie, także po
+niepowodzeniu. Potrzebują symulatora z tego commita, z jego konfiguracją; przy starszym dają NOT
+RUN z powodem. Minuty są szacunkiem.
+
+`devenv/j4/water.py`, na instancji z bramką:
+
+- WC1 (15 min): aktualizacja z 0.2.8 z jednym obiegiem. Sterowanie samo działa dalej na głównej
+  krzywej i nie ma żadnej nowej naprawy.
+- WC2 (20 min): aktualizacja z 0.2.8 z dwoma obiegami. Sterowanie stoi i nic nie zapisuje, dopóki
+  naprawa nie ma odpowiedzi dla obu; stała woda 500 °C jest odrzucana.
+- WC3 (90 min): jeden obieg ze stałymi 30 °C, drugi na głównej krzywej. Wygrywa cieplejsza woda z
+  tych, które wzywają, podtrzymanie trwa 15 minut, a gdy nikt nie wzywa, woda czeka na krzywej.
+- WC4 (25 min): najwyższa woda 60 i 45 °C przy −15 °C na zewnątrz. Woda z kotła nigdy nie
+  przekracza 45 °C.
+- WC5 (40 min): pokój z podłogówką na obiegu grzejników, z własną wodą.
+- WC6 (25 min): obieg za stałym zaworem termostatycznym. Woda z kotła to potrzeba tego obiegu plus
+  nadwyżka. Żadna encja nie pokazuje wody za zaworem, więc tu nie jest ona sprawdzana.
+
+`devenv/j4/second.py`, na instancji przez encje, dla obiegu, który miesza kocioł albo jego moduł:
+
+- WD1 (75 min): przez ESPHome, oba obiegi, potem sama podłoga, potem same grzejniki. Woda jest
+  zapisywana przed włącznikiem, każdy obieg wyłącza się po swoim podtrzymaniu, a wyłączenie
+  sterowania oddaje oba.
+- WD2 (30 min): przez ESPHome, obieg trzyma starą wartość. Tylko on jest oddawany, a wyłączenie i
+  włączenie sterowania przejmuje go znowu.
+- WD3 (25 min): kocioł mówi, że nie ma drugiego obiegu, potem że ma; potem nigdy go nie uruchamia.
+- WD4 (75 min): moduł EMS-ESP, jak WD1. Przy samej podłodze kocioł robi wodę podłogi plus 5 °C.
+- WD5 (45 min): moduł trzyma starą wartość. Jego obieg jest oddawany, a woda z kotła nie przekracza
+  najwyższej wody podłogi.
+
+`devenv/j4/lowest_water.py`:
+
+- WE1 (45 min, instancja przez encje): kocioł, który nie schodzi poniżej 45 °C. Jedna próba i
+  sterowanie działa dalej; zmiana o 1,5 °C jest przyjmowana, o 4,5 °C próbowana jeszcze raz.
+- WE2 (35 min, instancja przez encje): inny sterownik trzyma 50 °C. Jedna próba i sterowanie jest
+  oddawane.
+- WE3 (55 min, instancja samodzielna): nastawa przez chwilę pokazuje 0, a włącznik ogrzewania
+  zostaje. Trzy razy w godzinie nic nie zmieniają, czwarty zużywa jedyny w dobie ponowny zapis, a
+  następny oddaje sterowanie. Bramka, która gubi też włącznik ogrzewania, jest oceniana starszą
+  regułą, przy trzeciej utracie w godzinie (D5).
+
+Ich testy w procesie to `tests/integration/test_j4_water.py`, `test_j4_second.py` i
+`test_j4_lowest_water.py`.
+
 Podtrzymanie „wyłącz” VT (I26; `devenv/j4/options.py`, `run.py`, `vt_boiler.py`). Wtyczka
 podtrzymuje „wyłącz” VT tylko wtedy, gdy płomień pali się bez ciepłej wody. Długość podtrzymania
 wylicza z danych samej instalacji. Stan sterowania pokazuje podtrzymanie w mocy (`vt_off_hold_s`)

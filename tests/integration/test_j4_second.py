@@ -48,7 +48,7 @@ async def bench(
     return Bench(rig, ha, "entity")
 
 
-@pytest.mark.parametrize("sid", ["WD1", "WD2", "WD3", "WD4"])
+@pytest.mark.parametrize("sid", ["WD1", "WD2", "WD3", "WD4", "WD5"])
 async def test_the_scenario_passes_and_puts_everything_back(bench: Bench, sid: str) -> None:
     assert bench.rig.entry is not None
     before = dict(bench.rig.entry.options)
@@ -62,29 +62,14 @@ async def test_the_scenario_passes_and_puts_everything_back(bench: Bench, sid: s
     assert {i["issue_id"] for i in await bench.ha.issues()} == issues
 
 
-def module_shows(monkeypatch: pytest.MonkeyPatch, field: str) -> None:
-    """The setpoint entity of circuit 2 shows ``field`` of the simulator's circuit: ``held``, the
-    module's own report, as EMS-ESP shows it; or ``written``, what was sent."""
-    from custom_components.boiler_sim.number import SecondSetpoint
-
-    monkeypatch.setattr(
-        SecondSetpoint, "native_value", property(lambda self: getattr(self.second, field))
-    )
-
-
-async def test_wd5_passes_where_the_entity_shows_the_modules_own_report(
-    bench: Bench, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    module_shows(monkeypatch, "held")
-    passed(await bench.scenario("WD5"))
-    assert bench.rig.sim.second is None
-
-
 async def test_wd5_is_not_run_where_the_old_value_cannot_be_seen(
     bench: Bench, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """It says why, and puts everything back."""
-    module_shows(monkeypatch, "written")
+    """An older simulator, whose setpoint entity shows what was sent: it says why, and puts
+    everything back."""
+    from custom_components.boiler_sim.number import SecondSetpoint
+
+    monkeypatch.setattr(SecondSetpoint, "native_value", property(lambda self: self.second.written))
     r = await bench.scenario("WD5")
     assert not r.ok
     assert r.notes[-1].startswith("NOT RUN — the simulator's module keeps 40 °C")
@@ -95,7 +80,6 @@ async def test_wd5_fails_where_the_boilers_water_is_not_capped(
     bench: Bench, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """A plugin that gives the module back and forgets that it may hold too warm a water."""
-    module_shows(monkeypatch, "held")
     monkeypatch.setattr(second_drive.SecondDrive, "capped", property(lambda _self: {}))
     assert "never above it since" in failed(await bench.scenario("WD5"))
 

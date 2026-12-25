@@ -13,7 +13,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from . import DOMAIN, SimHub
-from .circuits import SECOND_MAX, SECOND_MIN
+from .circuits import SECOND_MAX, SECOND_MIN, SecondKind
 from .entity import MixingEntity, SecondEntity, SimEntity
 from .mixing import MixingCircuit, MixingDrive
 
@@ -147,9 +147,9 @@ def _circuit(hub: SimHub) -> MixingCircuit:
 
 
 class SecondSetpoint(SecondEntity, NumberEntity):
-    """The setpoint of the circuit the boiler, or its mixer module, mixes itself (L74): it shows
-    what was written, unknown before the first write; what the device holds is the read-back
-    sensor's."""
+    """The setpoint of the circuit the boiler, or its mixer module, mixes itself (L74), unknown
+    before the first write. The boiler's shows what was written (ESPHome; what it holds is the
+    read-back sensor's); a module's shows what the module holds, its own report (EMS-ESP)."""
 
     platform_domain = "number"
     _attr_device_class = NumberDeviceClass.TEMPERATURE
@@ -164,7 +164,10 @@ class SecondSetpoint(SecondEntity, NumberEntity):
 
     @property
     def native_value(self) -> float | None:
-        return self.second.written
+        second = self.second
+        if second.written is None or second.device is SecondKind.BOILER:
+            return second.written
+        return second.held
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:

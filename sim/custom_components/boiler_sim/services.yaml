@@ -704,8 +704,9 @@ set_second_circuit:
     ignores_writes:
       name: Ignores writes
       description: >-
-        On, the setpoints written are ignored - the setpoint entity shows what was written, the
-        read-back the setpoint kept. Off, the next one written is taken.
+        On, the setpoints written are ignored - the read-back shows the setpoint kept, and so does
+        a module's setpoint entity; the boiler's shows what was written. Off, the next one written
+        is taken.
       selector:
         boolean:
     available:

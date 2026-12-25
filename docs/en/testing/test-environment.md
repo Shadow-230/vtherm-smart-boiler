@@ -776,6 +776,53 @@ instance the living room belongs to the floor's circuit, so U1 and U2 mark as un
 rooms the first circuit feeds there, the bedroom and the bath. The same tests run U1, U2, N1 and
 S1 on these two instances and see them pass beside the floor.
 
+The water by the circuits that call (W32) has scenarios of its own. Each fits the circuits it needs
+in the simulator (`boiler_sim.set_circuits`), starts the plugin on a changed copy of the instance's
+own options (`j4_faults.restart_with_stores`), and puts both back at its end, also where it failed.
+They need this commit's simulator, with its configuration; an older one makes them NOT RUN, with
+the reason. The minutes are estimates.
+
+`devenv/j4/water.py`, on the gateway instance:
+
+- WC1 (15 min): the update from 0.2.8 with one circuit. Control runs on by itself at the main curve
+  and no repair is new.
+- WC2 (20 min): the update from 0.2.8 with two circuits. Control stands and writes nothing until
+  the repair has an answer for both; a fixed water of 500 °C is refused.
+- WC3 (90 min): one circuit at a fixed 30 °C, one on the main curve. The warmer of those that call
+  wins, the hold lasts 15 minutes, and with nobody calling the water waits at the curve.
+- WC4 (25 min): highest waters of 60 and 45 °C at −15 °C outdoors. The boiler's water never passes
+  45 °C.
+- WC5 (40 min): a floor room on the radiators' circuit with a water of its own.
+- WC6 (25 min): a circuit behind a fixed thermostatic valve. The boiler's water is that circuit's
+  need plus the excess. No entity shows the water after the valve, so it is not checked here.
+
+`devenv/j4/second.py`, on the entity instance, for the circuit the boiler or its module mixes:
+
+- WD1 (75 min): over ESPHome, both circuits, then the floor alone, then the radiators alone. The
+  water is written before the switch, each circuit goes off after its hold, and control off gives
+  both back.
+- WD2 (30 min): over ESPHome, the circuit keeps an old value. It alone is given back, and control
+  switched off and on takes it again.
+- WD3 (25 min): the boiler says it has no second circuit, then that it has; then it never runs it.
+- WD4 (75 min): EMS-ESP's module, as WD1. With the floor alone the boiler makes the floor's water
+  plus 5 °C.
+- WD5 (45 min): the module keeps an old value. Its circuit is given back, and the boiler's water
+  stays at or below the floor's highest.
+
+`devenv/j4/lowest_water.py`:
+
+- WE1 (45 min, the entity instance): a boiler that goes no lower than 45 °C. One probe, then control
+  goes on; a move of 1.5 °C is accepted, one of 4.5 °C probed again.
+- WE2 (35 min, the entity instance): another controller holds 50 °C. One probe, then control is
+  given back.
+- WE3 (55 min, the stand-alone instance): the setpoint reads 0 for a moment while heating on/off
+  stays. Three times within an hour change nothing, the fourth takes the day's one rewrite, and the
+  next gives control back. A gateway that loses heating on/off too is judged by the older rule, at
+  its third loss within an hour (D5).
+
+Their in-process tests are `tests/integration/test_j4_water.py`, `test_j4_second.py` and
+`test_j4_lowest_water.py`.
+
 The hold of VT's "off" (I26; `devenv/j4/options.py`, `run.py`, `vt_boiler.py`). The plugin holds
 VT's "off" only while the flame burns without hot water. It works the hold's length out from the
 installation's own data. Control state shows the hold in force (`vt_off_hold_s`) and where it
