@@ -4149,7 +4149,7 @@ def _assert_sent_from(
     assert result.stderr == ""
     lines = result.stdout.splitlines()
     assert f"Source: {name} on GitHub ({d.repository}), commit {commit}." in lines
-    said = f"Not qas's newest: {name} on the owner's word (--owner-branch)."
+    said = f"Sent on the owner's word (--owner-branch)."
     assert (said in lines) is owner_word
     record = _record(result.stdout)
     assert record["BRANCH"] == name

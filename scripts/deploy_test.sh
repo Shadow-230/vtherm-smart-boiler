@@ -746,7 +746,7 @@ fi
 say_source() {
     echo "Source: $BRANCH on GitHub ($REPOSITORY), commit $COMMIT."
     if [ -n "$OWNER_BRANCH" ]; then
-        echo "Not qas's newest: $BRANCH on the owner's word (--owner-branch)."
+        echo "Sent on the owner's word (--owner-branch)."
     fi
     if [ "$OWN_VT" = true ]; then
         echo "VT and SmartPI: the instance's own (--own-vt)."
