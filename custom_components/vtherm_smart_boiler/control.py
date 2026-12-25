@@ -2794,8 +2794,8 @@ class ControlUnit:
             if control.latched and cause in control.latched_by:
                 # The boiler did not take "heating off" (answer O) or "heating on" (decision 4 of
                 # 0.2.3) from the start of the session, or the relay stopped taking "off" in it
-                # (decision 6 of 0.2.3): blocked until the user switches control off and on after
-                # fixing it (X5.21).
+                # (decision 6 of 0.2.3): blocked until the user, after fixing it, restores control
+                # in the latch's repair issue or switches it off and on (X5.21).
                 found.append(cause)
         return found
 
@@ -3021,21 +3021,25 @@ class ControlUnit:
         self._notify()
         return enabled or self._attempts_failed == failed_before or not self._hand_back_pending
 
-    async def async_resume(self) -> bool:
+    async def async_resume(self) -> str | None:
         """The user restores control in the latch's repair issue (the owner, 2026-12-25): what
         switching control off and then on does, in one go, the wish "off" never stored in between.
         The latch goes with its session and what switching off settles; each guard's one rewrite
         and the day's probes stay for their day, so control steps aside again at the first change
         judged another controller's; an owed hand-back stays owed, folded into the first write or
         followed on. Then one step, judged as ever: it heats only where control may and VT asks.
-        ``False``, with nothing changed, while this run is ending or a settings save has not
-        reloaded the entry yet. ``True`` otherwise, also where there was nothing to do: control
-        switched off meanwhile, or the latch it was asked for gone — another window's
-        confirmation, or off and on."""
+        Returns why it was refused, with nothing changed — the repair dialog's abort reason:
+        ``"entry_busy"`` while this run is ending or a settings save has not reloaded the entry
+        yet; ``"blocked"`` while anything off and on would not clear keeps control from the
+        boiler, one that passes on its own too: the latch and its issue stay, so the house is
+        never left unheated without a word. ``None`` where done, or with nothing to do: control
+        switched off meanwhile, or no latch any more — another window's confirmation, or off and
+        on. A dialog left open restores control from the latch that holds when it is confirmed,
+        also a newer one than it was opened for."""
         asked = self._session
         async with self._lock:
             if self._stopped or self._stopping or self._options_replaced():
-                return False
+                return "entry_busy"
             if (
                 self.hand_back_only
                 or not self.enabled
@@ -3043,21 +3047,32 @@ class ControlUnit:
                 or self._session is not asked
                 or not asked.loop.control.latched
             ):
-                return True
+                return None
+            now = dt_util.utcnow().timestamp()
+            cleared = CLEARED_BY_OFF_AND_ON | CLEARED_BY_SWITCHING
+            keeping = [
+                blocker
+                for blocker in self._on_now(self.blockers(now), self.options, now)
+                if blocker not in cleared
+            ]
+            if keeping:
+                _LOGGER.info(
+                    "Control is not restored yet: something else keeps it from the boiler (%s)",
+                    ", ".join(keeping),
+                )
+                return "blocked"
             _LOGGER.info(
                 "The user restores control after it stepped aside or stopped (%s)",
                 ", ".join(asked.loop.control.latched_by) or "-",
             )
-            now = dt_util.utcnow().timestamp()
             self._clear_error()
             self._settle_seen()
             self._end_settled_session()
             # Stored before anything else can fail, as the wish is (P-11): the latch is gone.
             await self._coordinator.async_save_control_now()
             await self._async_run_step(now)
-            self._note_still_blocked()
         self._notify()
-        return True
+        return None
 
     def tell_latch_again(self) -> None:
         """The latch's repair issue was confirmed, and Home Assistant removed it: a latch set again
@@ -3093,20 +3108,6 @@ class ControlUnit:
         (answer I)."""
         self._end_session()
         self._delete_monitor_issue()
-
-    def _note_still_blocked(self) -> None:
-        """Control restored in the latch's repair issue, but a blocker still keeps it from the
-        boiler where a hand-back stops heating. Switching on refuses that with a message; here
-        nothing else would say the house is not heated, the latch's issue gone: S-10's repair
-        issue follows as for a session a blocker ended."""
-        control = self._session.loop.control
-        if (
-            not (control.controlling or control.latched)
-            and any(blocker not in _QUIET_BLOCKERS for blocker in self._status.blockers)
-            and self._stops_heating()
-        ):
-            self._stopped_by_blocker = True
-            self._coordinator.schedule_control_save()
 
     def _end_session(self) -> None:
         """A new session starts fresh (a pending hand-back and its alarm belong to the unit, not
@@ -4185,9 +4186,9 @@ class ControlUnit:
     def _blocked_by(self) -> tuple[str, ...]:
         """Decision 7 (Y1): an allow-listed alarm active while control is switched on and does not
         hold the boiler keeps it from writing — after the allow-list only the lost boiler link
-        can (a latch and an internal error are cleared by switching off and on; the monitor
-        failing is a blocker). Control resumes by itself once the link has been fresh for a
-        minute."""
+        can (a latch and an internal error are cleared by switching off and on, a latch also in
+        its repair issue; the monitor failing is a blocker). Control resumes by itself once the
+        link has been fresh for a minute."""
         if (
             self.enabled
             and not self._session.loop.control.controlling
@@ -6532,7 +6533,8 @@ class ControlUnit:
         # Decision 6 of 0.2.3 (SB-06): a relay that took commands and then did not show one over
         # three checks — "on": the house is not heated, "on" still sent at every check, the
         # issue gone once the relay shows the command; "off": the boiler may keep heating,
-        # control blocked and the relay handed back until control is switched off and on.
+        # control blocked and the relay handed back until the user restores control in the
+        # latch's repair issue, or switches it off and on.
         not_taking = None
         if state.off_not_taken:
             not_taking = f"{RELAY_NOT_TAKING_ISSUE}_off"

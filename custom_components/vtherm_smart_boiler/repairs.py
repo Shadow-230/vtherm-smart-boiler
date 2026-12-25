@@ -68,8 +68,9 @@ class ResumeControlFlow(RepairsFlow):
     entry's one latch issue). Confirming restores it (the owner, 2026-12-25): what switching
     control off and on does (``ControlUnit.async_resume``) — never a command to heat: every
     condition of control judges the step that follows. Nothing changes while the entry starts,
-    stops or reloads, nor where no control runs; where control was switched off meanwhile, or the
-    latch is gone, the notice just closes."""
+    stops or reloads, where no control runs, nor while something else keeps control from the
+    boiler: the notice stays. Where control was switched off meanwhile, or the latch is gone, it
+    just closes."""
 
     def __init__(self, entry_id: str) -> None:
         self._entry_id = entry_id
@@ -89,8 +90,9 @@ class ResumeControlFlow(RepairsFlow):
             unit = getattr(getattr(entry, "runtime_data", None), "control", None)
             if not loaded or unit is None or unit.hand_back_only:
                 return self.async_abort(reason="not_running")
-            if not await unit.async_resume():
-                return self.async_abort(reason="entry_busy")  # its stop began, or a save is due
+            refused = await unit.async_resume()
+            if refused is not None:  # "entry_busy" or "blocked": nothing changed, the notice stays
+                return self.async_abort(reason=refused)
             # Home Assistant removes the notice right after this step, whatever it says by then:
             # a latch set again by the resume's own step is told at the next turn of the event
             # loop.
