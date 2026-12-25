@@ -331,13 +331,13 @@ def test_after_a_raise_the_burns_from_before_it_are_not_the_new_waters() -> None
     assert suggest(fresh, context).counted == 20
 
 
-def test_a_lowest_water_inside_a_band_holds_that_band() -> None:
-    """31 °C set lies in 30–32 °C: that band counts only the days begun since the setting was
-    last changed; another band counts them all."""
+def test_after_a_change_every_band_counts_only_the_days_since() -> None:
+    """31 °C set lies in 30–32 °C, which is judged; that band and every other count only the days
+    begun since the setting was last changed: older burns came in other weather."""
     context = replace(PLUGIN, lowest=31.0, lowest_since=NOW - 3 * DAY)
     days = [
         day(0, (band(30, 20, 20), band(34, 20, 0))),
-        day(10, (band(30, 20, 0), band(34, 5, 0))),
+        day(10, (band(30, 20, 0), band(34, 60, 60))),
     ]
     found = suggest(days, context)
     assert found.state is SuggestionState.SUGGESTION
@@ -346,17 +346,16 @@ def test_a_lowest_water_inside_a_band_holds_that_band() -> None:
     unknown_since = suggest(days, replace(context, lowest_since=None))
     assert unknown_since.counted == 40  # nothing says when it was set: every day counts
     other = suggest([day(10, (band(34, 30, 0),)), day(0, (band(34, 5, 0),))], context)
-    assert (other.state, other.counted) == (SuggestionState.GOOD_ENOUGH, 35)
+    assert (other.state, other.counted) == (SuggestionState.NO_DATA, 5)
 
 
 @pytest.mark.parametrize("since", [NOW + 5 * DAY, math.nan, math.inf, -math.inf])
 def test_a_moment_the_setting_was_changed_that_cannot_be_true_does_not_crash(since: float) -> None:
-    """The clock set back, or a stored value not a number: no crash, and a band that does not
-    hold the setting is judged as ever."""
+    """The clock set back, or a value not a number, past the coordinator's own reading of it: no
+    crash and never a value to propose."""
     context = replace(PLUGIN, lowest=32.0, lowest_since=since)
     found = suggest([day(0, (band(34, 30, 0),))], context)
-    assert found.state is SuggestionState.GOOD_ENOUGH
-    assert found.reference == 34.0
+    assert found.value is None
     held = suggest([day(0, (band(32, 30, 0),))], context)
     assert held.state in set(SuggestionState)
     assert held.value is None

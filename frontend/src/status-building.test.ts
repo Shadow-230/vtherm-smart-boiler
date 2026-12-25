@@ -711,7 +711,7 @@ describe("temperatures and differences in Fahrenheit", () => {
     ).rows()[1];
     expect(row).toContain("59.0 °F");
     expect(row).toMatch(/so far the days point to about 60\.8 °F, ±7\.2 °F/);
-    expect(row).toContain("outdoors 11 of 14 °F apart");
+    expect(row).toContain("outdoors 10.8 of 14.4 °F apart");
     expect(row).not.toContain("°C");
     expect(row).not.toContain("°K");
   });
@@ -738,7 +738,7 @@ describe("temperatures and differences in Fahrenheit", () => {
     ).rows()[0];
     expect(row).toContain("0.139 kW/°F");
     expect(row).toMatch(/likely 0\.056–0\.222 \(±60 %\)/);
-    expect(row).toContain("outdoors 11 of 14 °F apart");
+    expect(row).toContain("outdoors 10.8 of 14.4 °F apart");
     expect(row).not.toContain("°C");
   });
 
