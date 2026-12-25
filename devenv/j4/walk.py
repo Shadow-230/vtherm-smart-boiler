@@ -35,7 +35,6 @@ PAGE_TRIES = 30
 PAGE_WAIT_S = 2.0
 # The forms that only ask to confirm, and their answer.
 CONFIRMATIONS = {
-    "control_return_confirm": {"understood": True},
     "confirm_blocking": {"save_anyway": True},
 }
 # A form shown more often than this in one item is going round in circles.
