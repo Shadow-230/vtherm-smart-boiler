@@ -1229,9 +1229,9 @@ Jak sterowanie podejmuje decyzje (zasada 12):
   za wysoka — woda cieplejsza, niż potrzebują pokoje. Wtyczka tylko podpowiada: monitor
   ocenia palenia według przedziałów 2 K nastawy wody na ich początku, z ostatnich 28 dni (do 180,
   gdy wodę ustawia wtyczka, a przedziałowi brakuje paleń; po zmianie najniższej wody liczą się
-  tylko dni rozpoczęte od zmiany, w każdym przedziale, więc dowody zbierają się od nowa), i pokazuje dowody oraz podpowiedzianą
-  wartość — jeden krok 2 K, górną granicę ocenianego przedziału, trzymaną poniżej górnych limitów
-  i nigdy powyżej 50 °C (tymczasowo) — którą wpisuje użytkownik. Gdy każdy przedział widziany
+  tylko dni rozpoczęte od zmiany, w każdym przedziale, więc dowody zbierają się od nowa), i
+  pokazuje dowody oraz podpowiedzianą wartość — jeden krok 2 K, górną granicę ocenianego
+  przedziału, trzymaną poniżej górnych limitów i nigdy powyżej 50 °C (tymczasowo) — którą wpisuje użytkownik. Gdy każdy przedział widziany
   dość często jest w większości krótki, nie proponuje nic (`short_everywhere`): nic z widzianego
   nie mówi, że cieplejsza woda by pomogła. Szacunek „około” z minimalnej mocy kotła — własna woda
   krzywej, z jej przesunięciem, przy temperaturze zewnętrznej, przy której dom potrzebuje tej mocy

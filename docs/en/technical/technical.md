@@ -365,8 +365,8 @@ next save. The journal has the kinds `building_reset` and `building_restored`, w
 (none for an automation); the page's command gives the user's name to an administrator only, and
 the assistants' tools and the diagnostics download get no ID.
 
-Each day summary also keeps its
-burns under 3 minutes (`very_short_burns`), the gas of its hot-water burns (`dhw_gas`) and the
+Beside the early values, each day summary
+also keeps its burns under 3 minutes (`very_short_burns`), the gas of its hot-water burns (`dhw_gas`) and the
 median of its hysteresis samples (`hysteresis_median`, from 5 pauses), its heating burn time
 at the boiler's full rate (`full_rate_s`, from the modulation and both outputs) and the return's
 time integral over its condensing basis (`return_degree_s`); days kept before have none and
@@ -428,9 +428,8 @@ Also in the monitor:
   up to 180 where the plugin sets the water and a band is short of its 20 burns: the coldest
   band with 20 burns, at most half of them short, is good enough. After the lowest water setting
   changes, only the days begun since the change count (`SuggestionContext.lowest_since`), in
-  every band; more than half short with a
-  warmer band that is not gives one 2 K step (never above 50 °C, never closer than 2 K below the
-  lowest cap); every band mostly short gives `short_everywhere`. The settings key is unchanged
+  every band. More than half short with a warmer band that is not gives one 2 K step (never
+  above 50 °C, never closer than 2 K below the lowest cap); every band mostly short gives `short_everywhere`. The settings key is unchanged
   (a new one would take the kept days from the heat loss); bands that cannot be true are read as
   none and the day is kept. The estimate from power is the curve's own water at the outdoor
   temperature where the house needs the boiler's lowest power

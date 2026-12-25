@@ -59,11 +59,12 @@ are GitHub pre-releases.
   the house has changed.
 - **Minimum flow temperature for mild weather**: burns are judged in 2 K bands of the water
   setpoint over 28 days (up to 180 where the plugin sets the water). The suggestion is one 2 K
-  step up from the coldest band that has 20 burns, most of them short, where a warmer band does
-  better; where every band is mostly short, there is none (`short_everywhere`). Its estimate from
+  step up from the coldest band with 20 burns, most of them short, if a warmer band does
+  better; if every band is mostly short, there is none (`short_everywhere`). Its estimate from
   the boiler's power now reads the curve at the diagnosis's own crossover, and holds only if the
-  curve just keeps the rooms warm with the valves open. Before, the reference was the lowest
-  water set, and the estimate used another crossover.
+  curve just keeps the rooms warm with the valves open. After you change the lowest water
+  temperature, the evidence starts anew from that day. Before, the reference was the lowest
+  water set.
 - **Tested versions**: the plugin is now tested on Versatile Thermostat 13.0.2 and `vtherm_api`
   0.15.0. Before, the tests ran on 13.0.0 and 0.14.1. The plugin needed no change, and the oldest
   versions it works with stay the same. The repair issue "Versatile Thermostat is too old for the
@@ -76,8 +77,9 @@ are GitHub pre-releases.
   the water the boiler really gave. Where another device sets the water, it no longer proposes a
   value that would warm every milder day after one cold week. After the update the evidence
   builds up from the days kept.
-- **A fit that does not count**: the page no longer shows it as measured, also where its
-  threshold sits at a bound.
+- **Early fit**: a fit of the heat loss or the heating threshold that does not count yet (for
+  example a threshold held at its 22 °C bound) is no longer shown on the page as a measured
+  value. Before, it looked measured.
 - **Short burns kept across a reload**: a burn shorter than a second is no longer lost from the
   history when the plugin is reloaded or Home Assistant restarts. Before, the history's copy
   kept whole seconds, so such a burn vanished from the burns. After the update the history is

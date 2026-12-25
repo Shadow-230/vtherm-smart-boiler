@@ -420,7 +420,7 @@ Co znaczy każde sprawdzenie i wartości budynku (źródła są tutaj; ekran ich
   - **Pierwsza wartość po 3 dniach grzania.** Od trzeciego dnia grzania czujnik pokazuje
     wartość wstępną ze źródłem `early`, z tym, jak bardzo może się mylić (na przykład ±60 %),
     jej prawdopodobnym zakresem i liczbą dni z 21. Przy 1–2 dniach zostaje `unknown`. Zostaje
-    nim też wtedy, gdy dni mówią za mało: zakres ±100 % lub szerszy, jak w łagodnym albo bardzo
+    `unknown` także wtedy, gdy dni mówią za mało: zakres ±100 % lub szerszy, jak w łagodnym albo bardzo
     wyrównanym tygodniu. Mówi, na co czeka: na więcej dni, na dni chłodniejsze lub cieplejsze
     albo na dni mniej rozrzucone.
   - **Tylko do wglądu.** Wartość wstępna o niczym nie decyduje: diagnoza, stopniodni, szacunek
@@ -449,7 +449,7 @@ Co znaczy każde sprawdzenie i wartości budynku (źródła są tutaj; ekran ich
   Sterowanie i ustawienia się nie zmieniają.
   - **Cofnięcie.** Wyzerowanie można cofnąć przez rok, dopóki wtyczka trzyma dzień grzania sprzed
     niego. Przyciski **Cofnij wyzerowanie zmierzonej straty ciepła** i **Cofnij wyzerowanie
-    zmierzonego progu grzania** sprawiają, że dni sprzed znów się liczą, razem z dniami od
+    zmierzonego progu grzania** sprawiają, że dni sprzed będą znów brane pod uwagę, razem z dniami od
     wyzerowania; atrybuty czujnika mówią, ile ich jest. Zapomniana wartość nie jest
     przechowywana: liczy się ją znów z dni, w kilka sekund. Nie cofaj wyzerowania, gdy dom się
     zmienił (ocieplenie, okna, rozbudowa): stare i nowe dni zostałyby pomieszane.
@@ -2086,7 +2086,7 @@ diagnostyce.
   temperatur zewnętrznych tych dni wobec 8 K.
   - Straty ciepła od 3 dni grzania pokazują wartość wstępną z plakietką „Wczesna”, jej
     prawdopodobnym zakresem i dokładnością, z dopiskiem, że nic jej jeszcze nie używa. Wcześniej
-    pokazują „—” i „1 z 3 dni grzania na pierwszą wartość; liczy się od 21”. Gdy tydzień był za łagodny albo za równy na zakres poniżej ±100 %, strona to mówi.
+    pokazują „—” i „1 z 3 dni grzania na pierwszą wartość; wtyczka używa jej od 21 dni”. Gdy tydzień był za łagodny albo za równy na zakres poniżej ±100 %, strona to mówi.
   - Próg grzania pokazuje 15 °C z plakietką „Założony”. Od 3 dni pokazuje obok
     niego, dokąd wskazują dni („na razie około 16 °C, ±4 °C”). Gdy zakres jest szeroki, mówi, że
     opiera się to głównie na tym, co zwykłe w domach.

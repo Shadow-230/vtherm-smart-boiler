@@ -427,7 +427,7 @@ What each check and the building values mean (the sources are here; the screen s
   degree-days. Nothing changes in control or in the settings.
   - **Undo.** A reset can be undone for up to a year, as long as the plugin keeps a heating day
     from before it. The buttons **Undo the reset of the measured heat loss** and **Undo the reset
-    of the measured heating threshold** make those days count again, with the days since, and
+    of the measured heating threshold** make those days be used again, with the days since, and
     the sensor's attributes say how many they are. The forgotten value itself is not kept: it is
     worked out again from the days, within seconds. Do not undo a reset after the house has
     changed (insulation, windows, an extension): old and new days would be mixed.
@@ -2012,7 +2012,7 @@ evidence is kept at the event only, on the newest 100 entries, and is in the dia
   spread of those days against 8 K.
   - The heat loss, from 3 heating days, shows an early value with the chip "Early", its likely
     range and accuracy, and says that nothing uses it yet. Before that it shows "—" and
-    "1 of 3 heating days for a first value; it counts from 21". Where the week was too mild or
+    "1 of 3 heating days for a first value; the plugin uses it from 21 days". Where the week was too mild or
     too even for a range under ±100 %, it says so.
   - The heating threshold shows 15 °C with the chip "Assumed". From 3 days it
     shows beside it where the days point ("so far about 16 °C, ±4 °C"). While the range is wide,
