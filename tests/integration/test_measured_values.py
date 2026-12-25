@@ -315,7 +315,8 @@ async def test_a_wrong_day_leaves_the_early_value_without_a_crash_or_a_nan(
     for name in ("loss_coefficient", "heating_threshold"):
         shown = sensor(hass, entry, name)
         text = json.dumps([shown.state, dict(shown.attributes)], default=str)
-        assert "NaN" not in text and "Infinity" not in text, (name, text)
+        assert "NaN" not in text, (name, text)
+        assert "Infinity" not in text, (name, text)
     assert float(sensor(hass, entry, "heating_threshold").state) == 15.0
     assert coordinator.parameters.get(LOSS).effective() is None
 
@@ -448,9 +449,11 @@ async def test_a_reset_then_its_undo_brings_back_the_days_and_changes_nothing_in
         reset_at, abs=1
     )
     restore = rig.hass.states.get(entity_id(hass, entry, "button", "restore_loss_coefficient"))
-    assert restore is not None and restore.state != "unavailable"
+    assert restore is not None
+    assert restore.state != "unavailable"
     other = rig.hass.states.get(entity_id(hass, entry, "button", "restore_heating_threshold"))
-    assert other is not None and other.state == "unavailable"  # that value was never reset
+    assert other is not None
+    assert other.state == "unavailable"
     await refresh(hass, coordinator)
     assert measured_value(entry, LOSS) is None  # the days before are set aside
 
@@ -523,7 +526,8 @@ async def test_an_undo_where_every_earlier_day_is_of_other_settings_is_refused(
     state = hass.states.get(entity_id(hass, entry, "button", "restore_loss_coefficient"))
     await coordinator.async_refresh()
     state = hass.states.get(entity_id(hass, entry, "button", "restore_loss_coefficient"))
-    assert state is not None and state.state == "unavailable"
+    assert state is not None
+    assert state.state == "unavailable"
     kept = len(building_entries(coordinator))
     moment = dict(coordinator.fit_since)
     with pytest.raises(ServiceValidationError) as raised:
@@ -593,7 +597,8 @@ async def test_an_undo_with_nothing_to_undo_is_refused_and_changes_nothing(
     for button, _key, restore in BUTTONS:
         if restore:
             state = hass.states.get(entity_id(hass, entry, "button", button))
-            assert state is not None and state.state == "unavailable", button
+            assert state is not None, button
+            assert state.state == "unavailable", button
     journal_before = len(coordinator.journal.entries)
     for key in (LOSS, THRESHOLD):
         with pytest.raises(ServiceValidationError) as raised:
@@ -603,9 +608,9 @@ async def test_an_undo_with_nothing_to_undo_is_refused_and_changes_nothing(
     assert coordinator.fit_since == {}
     assert coordinator.fit_undo == {}
     assert len(coordinator.journal.entries) == journal_before
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match=ParameterKey.BOILER_MIN_POWER.value):
         await coordinator.async_restore_measured(ParameterKey.BOILER_MIN_POWER)
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match=ParameterKey.BOILER_MIN_POWER.value):
         await coordinator.async_reset_measured(ParameterKey.BOILER_MIN_POWER)
 
 
@@ -639,7 +644,8 @@ async def test_a_reset_over_a_year_old_cannot_be_undone(
     coordinator.daily = days_at(at - 40 * DAY, 0.25, 15.0, coordinator.settings_key, spread(10))
     await coordinator.async_refresh()
     state = hass.states.get(entity_id(hass, entry, "button", "restore_loss_coefficient"))
-    assert state is not None and state.state == "unavailable"
+    assert state is not None
+    assert state.state == "unavailable"
     assert "reset_at" not in sensor(hass, entry, "loss_coefficient").attributes
     with pytest.raises(ServiceValidationError):
         await coordinator.async_restore_measured(LOSS)
@@ -721,7 +727,7 @@ async def test_a_stored_undo_record_of_a_wrong_shape_is_ignored_and_the_reset_st
     """The record is read defensively: whatever is wrong with it, it is left out with a log line,
     ``fit_since`` is as stored, and the reset can still be undone as an earlier version's."""
     with caplog.at_level(logging.WARNING):
-        entry, coordinator = await running(
+        _entry, coordinator = await running(
             hass, hass_storage, freezer, fit_since={"loss_coefficient": AT}, fit_undo=bad
         )
     assert coordinator.fit_since == {LOSS: AT}
@@ -736,7 +742,7 @@ async def test_a_good_undo_record_goes_back_to_the_reset_before(
     hass: HomeAssistant, hass_storage: dict[str, Any], freezer
 ) -> None:
     before = AT - 5 * DAY
-    entry, coordinator = await running(
+    _entry, coordinator = await running(
         hass,
         hass_storage,
         freezer,
@@ -776,7 +782,8 @@ async def test_a_store_of_0_2_8_loads_whole_and_this_one_keeps_fit_since_in_the_
     assert set(saved["fit_since"]) == {"heating_threshold", "loss_coefficient"}
     assert all(isinstance(at, float) for at in saved["fit_since"].values())  # the old form
     assert saved["fit_undo"]["loss_coefficient"]["at"] == saved["fit_since"]["loss_coefficient"]
-    assert "measured" in saved and "daily" in saved
+    assert "measured" in saved
+    assert "daily" in saved
     # What 0.2.8 reads: ``fit_since`` by moments; the rest it does not know it drops.
     assert json.dumps(saved["fit_since"])
 
@@ -790,7 +797,7 @@ async def test_a_store_of_0_2_8_loads_whole_and_this_one_keeps_fit_since_in_the_
 async def test_a_stored_lowest_since_of_a_wrong_shape_is_left_out(
     hass: HomeAssistant, hass_storage: dict[str, Any], freezer, bad: Any
 ) -> None:
-    entry, coordinator = await running(hass, hass_storage, freezer, lowest_since=bad)
+    _entry, coordinator = await running(hass, hass_storage, freezer, lowest_since=bad)
     assert coordinator._lowest_since is None
     assert coordinator.data is not None  # no crash
 
@@ -881,14 +888,14 @@ async def test_the_page_names_the_user_to_administrators_only_and_no_id_leaves(
     """The journal command: ``user_name`` for an administrator — the name, the empty text for a user
     removed since, absent for an automation —, ``by_person`` for everyone; never a user ID, to the
     page, to the assistants or in the diagnostics download."""
+    # The clock stays where the access tokens were made: a token is valid only from its own time.
+    from homeassistant.util import dt as dt_util
+
     from custom_components.vtherm_smart_boiler.diagnostics import (
         async_get_config_entry_diagnostics,
     )
 
-    from .test_llm import answer, exposure, expose
-
-    # The clock stays where the access tokens were made: a token is valid only from its own time.
-    from homeassistant.util import dt as dt_util
+    from .test_llm import answer, expose, exposure
 
     entry, coordinator = await seeded(hass, hass_storage, freezer, dt_util.utcnow())
     admin_group = await hass.auth.async_get_group(GROUP_ID_ADMIN)
@@ -915,15 +922,19 @@ async def test_the_page_names_the_user_to_administrators_only_and_no_id_leaves(
     everything = json.dumps(
         [mine(await admin.ask("journal")), mine(await plain.ask("journal"))], default=str
     )
-    assert hass_admin_user.id not in everything and gone.id not in everything
+    assert hass_admin_user.id not in everything
+    assert gone.id not in everything
     assert '"user"' not in everything
     await exposure(hass)
     expose(hass, entity_id(hass, entry, "sensor", "loss_coefficient"))
     told = json.dumps(await answer(hass, "journal"), default=str)
-    assert hass_admin_user.id not in told and gone.id not in told
-    assert "Admin Person" not in told and "Leaver" not in told
+    assert hass_admin_user.id not in told
+    assert gone.id not in told
+    assert "Admin Person" not in told
+    assert "Leaver" not in told
     diagnostics = json.dumps(await async_get_config_entry_diagnostics(hass, entry), default=str)
-    assert hass_admin_user.id not in diagnostics and gone.id not in diagnostics
+    assert hass_admin_user.id not in diagnostics
+    assert gone.id not in diagnostics
     assert "Admin Person" not in diagnostics
     assert '"by_person": true' in diagnostics
 
@@ -1001,7 +1012,7 @@ async def test_a_reset_or_an_undo_after_the_stop_changes_nothing(
 ) -> None:
     """A stop during either: once the coordinator is stopped, neither moves ``fit_since``, saves
     or journals — no crash, no entry."""
-    entry, coordinator = await running(hass, hass_storage, freezer)
+    _entry, coordinator = await running(hass, hass_storage, freezer)
     coordinator.daily = house_days(
         NOW.timestamp() - 30 * DAY, 0.25, 16.0, coordinator.settings_key, count=12
     )

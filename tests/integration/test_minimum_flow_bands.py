@@ -202,7 +202,8 @@ async def test_the_bands_edges_are_in_home_assistants_unit(hass: HomeAssistant, 
     assert first["to"] == pytest.approx(89.6, abs=0.1)
     assert (first["counted"], first["short"]) == (30, 25)
     raised = issue(hass, entry)
-    assert raised is not None and raised.translation_placeholders is not None
+    assert raised is not None
+    assert raised.translation_placeholders is not None
     assert raised.translation_placeholders["reference"] == "86–90 °F"
 
 
@@ -381,7 +382,8 @@ async def test_the_lowest_water_set_and_its_moment_are_stored_and_move_with_the_
     assert coordinator._lowest_since is not None
     assert coordinator._lowest_since[0] == 26.0
     moment = coordinator._lowest_since[1]
-    assert moment is not None and moment == pytest.approx(dt_util.utcnow().timestamp(), abs=5)
+    assert moment is not None
+    assert moment == pytest.approx(dt_util.utcnow().timestamp(), abs=5)
     await stop_and_start(rig)
     coordinator = entry.runtime_data
     await analyse_now(coordinator)
@@ -439,7 +441,8 @@ async def test_a_suggestion_keeps_its_issue_and_the_users_ignore_through_a_new_j
     ir.async_ignore_issue(rig.hass, DOMAIN, found.issue_id, True)
     await judged((30, 30, 24), (34, 25, 5))  # judged again, same band, other counts
     again = ir.async_get(rig.hass).async_get_issue(DOMAIN, found.issue_id)
-    assert again is not None and again.dismissed_version is not None
+    assert again is not None
+    assert again.dismissed_version is not None
     await judged((30, 30, 29))
     assert rig.state("sensor", SUGGESTION).attributes["state"] == "short_everywhere"
     assert ir.async_get(rig.hass).async_get_issue(DOMAIN, found.issue_id) is None

@@ -852,12 +852,13 @@ async def test_every_journal_kind_is_told_with_its_words_and_its_unit(
             assert kind.value in water | seconds | building, (kind, named)
         if kind.value in building:
             assert told["by"] == "automation", kind  # no user: an automation, never an ID
-            assert "user" not in told and "by_person" not in told, kind
+            assert not {"user", "by_person"} & told.keys(), kind
             if kind.value == "building_reset":
                 # kW per degree: per °F the Celsius figure over 1.8 (no offset), to three decimals.
                 assert told["value"] == 0.104, kind
-                assert "0.104" in text, (kind, text)
-            assert "°C" not in text, (kind, text)
+            # The text names the value, as the page does; the figure stands in ``value``.
+            assert texts["journal.building_of.loss_coefficient"] in text, (kind, text)
+            assert not re.search(r"[{}?]|°C|kW", text), (kind, text)
         elif kind.value in water:
             assert told["value"] == 104.0, kind  # 40 °C in Home Assistant's °F
             assert "°F" in text or f"journal.{kind.value}" not in named, (kind, text)

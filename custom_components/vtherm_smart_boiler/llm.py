@@ -935,8 +935,6 @@ def _entry(ask: Ask, stored: Mapping[str, Any]) -> dict[str, Any]:
         if seconds:
             text = ask.page_text("why.duration_s") or "{s} s"
             return text.replace("{s}", f"{found:g}")
-        if loss:
-            return f"{found:g} {shown_unit('kW/K', ask.system)}"
         return f"{found:g} {ask.system}"
 
     if seconds:
@@ -960,6 +958,13 @@ def _entry(ask: Ask, stored: Mapping[str, Any]) -> dict[str, Any]:
     else:
         key = f"journal.{kind}"
     text = ask.page_text(key) or kind
+    if kind in _BUILDING_KINDS:
+        # W34: these texts name the value reset or restored, as on the page; what it was is told
+        # beside them, in ``value``.
+        about = ask.page_text(f"journal.building_of.{subject}") or ask.page_text(
+            "journal.building_unknown"
+        )
+        text = text.replace("{value}", about or str(subject))
     # W33: the cut-off's threshold, °C as kept (its page text may name it as {threshold}).
     threshold = ask.temperature(stored.get("threshold"))
     told["text"] = (
