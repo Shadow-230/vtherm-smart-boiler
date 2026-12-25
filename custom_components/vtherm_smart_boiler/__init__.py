@@ -554,7 +554,22 @@ async def async_migrate_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         _migrate_correction_not_offered(hass, entry)
     if entry.minor_version < 35:
         _migrate_outdoor_cutoff(hass, entry)
+    if entry.minor_version < 36:
+        _migrate_return_by_itself(hass, entry)
     return True
+
+
+def _migrate_return_by_itself(hass: HomeAssistant, entry: ConfigEntry) -> None:
+    """Minor version 36 (the owner, 2026-12-25): control no longer returns by itself after another
+    controller — the latch's repair issue restores it instead —, so both options go from the
+    control section, whatever they held; every other stored value stays. A control section of
+    another shape is left for the reader, which names it."""
+    from .control_config import without_return
+
+    options = dict(entry.options)
+    if CONTROL in options:
+        options[CONTROL] = without_return(options[CONTROL])
+    hass.config_entries.async_update_entry(entry, options=options, minor_version=36)
 
 
 def _migrate_outdoor_cutoff(hass: HomeAssistant, entry: ConfigEntry) -> None:

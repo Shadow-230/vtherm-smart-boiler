@@ -47,12 +47,11 @@ How control resumes after it stopped (``docs/en/specification/scope.md`` §7):
 - another controller — an outside change always makes the plugin step aside, whatever reaction
   an earlier version stored: the whole safe hand-back, the target the other controller holds
   included (the user's answer H) — or an ignored write set to hand back: a latch, shown with its
-  cause, until the user switches control off and on; it survives a restart and never expires on
-  its own. Every latch raises the entry's one latch issue, again at each start while it holds.
-  Where the option is on, control also returns by itself — a new session — after an hour in
-  which the read-backs showed only the hand-back state;
+  cause, until the user restores control in its repair issue (``async_resume``) or switches it
+  off and on; it survives a restart and never expires on its own, however long nothing else
+  writes. Every latch raises the entry's one latch issue, again at each start while it holds;
 - heating off ignored from the start of a session (answer O): a latch and a blocker naming it,
-  until the user switches control off and on;
+  until the user restores control the same way;
 - an internal error: at any change of the control switch;
 - a lost boiler link — stale for five minutes within ten, a flapping one included: on its own,
   once the data has been fresh for a minute without a break (X2); switched on while the link is
@@ -171,6 +170,7 @@ from .const import (
     CONTROL_RESTARTING,
     CONTROL_TICK_SECONDS,
     DOMAIN,
+    LATCHED_ISSUE,
     MQTT_DOMAIN,
     OPENTHERM_GW_DOMAIN,
     reloaded_options,
@@ -232,7 +232,6 @@ from .core.curve import (
 from .core.demand import zone_wants_heat
 from .core.guards import (
     PREVIOUS_EXEMPT_S,
-    TOLERANCE_K,
     Confirmation,
     GuardConfig,
     GuardContext,
@@ -422,10 +421,6 @@ TAKEN_ISSUE = "hand_back_taken_by_other"  # after the hand-back another controll
 # Held value targets whose steady third value is watched at the retry checks: one held at the
 # hand-back value (another controller's), one handed to its own control (its own, F27).
 _WATCHED_KINDS = frozenset({CheckKind.VALUE, CheckKind.LEAVES_VALUE})
-# The entry's one latch issue (V7; decision 7, Y1): every latch, whatever its cause — another
-# controller (naming the target and the value seen), an ignored write set to hand back, heating
-# off ignored from the start — its text naming the cause.
-LATCHED_ISSUE = "control_latched"
 _SWITCHED = "switched"  # the step aside was seen on a switch whose state is not known (PB-76)
 # Decision 7 (Y1): a hand-back an allowed alarm causes without a latch raises its own issue — the
 # lost boiler link, an internal error — deleted when control resumes or the user switches control
@@ -510,12 +505,9 @@ _QUIET_BLOCKERS = frozenset(
 # The latches of a heating switch or relay that does not take a command: the plugin can no
 # longer switch heating off — "off" ignored from the start (answer O), or a relay's "off" no
 # longer taken in the session (decision 6 of 0.2.3) — or cannot make the boiler heat — "on"
-# ignored from the start (decision 4 of 0.2.3): blocked until the user switches control off and
-# on.
+# ignored from the start (decision 4 of 0.2.3): blocked until the user restores control in the
+# latch's repair issue, or switches it off and on.
 _NOT_TAKEN = (HEATING_OFF_IGNORED, HEATING_ON_IGNORED, RELAY_OFF_NOT_TAKEN)
-# After stepping aside from another controller, where the option is on: control returns by
-# itself once the read-backs have shown only the hand-back state this long (decided).
-RETURN_QUIET_S = 3600.0
 # The monitor failing handed the boiler back: a repair issue, which becomes an information note
 # under the same id once control has resumed (the user's answer I).
 MONITOR_ISSUE = "monitor_failed"
@@ -1408,8 +1400,7 @@ class ControlUnit:
         # ``None``: it cannot be judged, its hour's hold over (S-16, Y1).
         self._frost_alarm: bool | None = False
         # X1: the restart indicator's last restart seen (a trace of an outage), which targets
-        # were unavailable at the last step, the external-control switch's watch, and the quiet
-        # hour before control returns by itself.
+        # were unavailable at the last step, and the external-control switch's watch.
         self._restart_at: float | None = None
         self._restart_value: float | None = None
         # I22.19: the interface's restarts the indicator showed — the last one, and those
@@ -1419,7 +1410,6 @@ class ControlUnit:
         self._external_seen_on = False
         self._external_renew = False
         self._external_returned = False
-        self._quiet_since: float | None = None
         # Decision 3: the last command given again at once after a restart, pending until a
         # write of it goes through or the owed hand-back takes its place; the options the boiler
         # was taken with, as the last run stored them; and whether the boiler link has reported
@@ -3019,27 +3009,104 @@ class ControlUnit:
             now = dt_util.utcnow().timestamp() if now is None else now
             self.enabled = enabled
             # Any change of the switch by the user clears an internal error (a latch needs off,
-            # then on).
-            self._session.failed = False
-            self._session.alarms.discard(ControlAlarm.CONTROL_ERROR)
-            self._delete_hand_back_issue(HAND_BACK_ERROR)  # the error's issue goes with it (Y1)
+            # then on, or the button of its repair issue).
+            self._clear_error()
             if not enabled:
-                self._clear_stopped_heating()  # the user has seen to it (S-10)
-                self._delete_hand_back_issue(HAND_BACK_LINK)  # and to a lost link's (Y1)
-                self._read_back_wait_since = None  # nothing waits (Z4-10)
-                self._delete_read_back_issue()
-                self._delete_ignored_issue()  # it goes with the session (Z4-11)
-                self._delete_not_shown_issue()  # and so does this one (Z4R2-03)
-                self._end_heat_sign()  # and "no sign the boiler heats" (decision 2 of 0.2.3)
+                self._settle_seen()
             # The wish is stored before anything else can fail (P-11).
             await self._coordinator.async_save_control_now()
             await self._async_run_step(now)
             if not enabled:
-                self._end_session()
-                # The user has seen to it: the monitor's issue, or its note, goes (answer I).
-                self._delete_monitor_issue()
+                self._end_settled_session()
         self._notify()
         return enabled or self._attempts_failed == failed_before or not self._hand_back_pending
+
+    async def async_resume(self) -> bool:
+        """The user restores control in the latch's repair issue (the owner, 2026-12-25): what
+        switching control off and then on does, in one go, the wish "off" never stored in between.
+        The latch goes with its session and what switching off settles; each guard's one rewrite
+        and the day's probes stay for their day, so control steps aside again at the first change
+        judged another controller's; an owed hand-back stays owed, folded into the first write or
+        followed on. Then one step, judged as ever: it heats only where control may and VT asks.
+        ``False``, with nothing changed, while this run is ending or a settings save has not
+        reloaded the entry yet. ``True`` otherwise, also where there was nothing to do: control
+        switched off meanwhile, or the latch it was asked for gone — another window's
+        confirmation, or off and on."""
+        asked = self._session
+        async with self._lock:
+            if self._stopped or self._stopping or self._options_replaced():
+                return False
+            if (
+                self.hand_back_only
+                or not self.enabled
+                or self._next_wish is False  # switched off by a save, for the run it starts
+                or self._session is not asked
+                or not asked.loop.control.latched
+            ):
+                return True
+            _LOGGER.info(
+                "The user restores control after it stepped aside or stopped (%s)",
+                ", ".join(asked.loop.control.latched_by) or "-",
+            )
+            now = dt_util.utcnow().timestamp()
+            self._clear_error()
+            self._settle_seen()
+            self._end_settled_session()
+            # Stored before anything else can fail, as the wish is (P-11): the latch is gone.
+            await self._coordinator.async_save_control_now()
+            await self._async_run_step(now)
+            self._note_still_blocked()
+        self._notify()
+        return True
+
+    def tell_latch_again(self) -> None:
+        """The latch's repair issue was confirmed, and Home Assistant removed it: a latch set again
+        by the step that followed is told."""
+        if not (self._stopped or self._stopping):
+            self._report_latched(anew=False)
+
+    def _options_replaced(self) -> bool:
+        """A settings save has stored other options than this run runs with: the reload that
+        follows starts a new run with them."""
+        stored = reloaded_options(self._coordinator.config_entry.options)
+        return stored != reloaded_options(self._coordinator.options)
+
+    def _clear_error(self) -> None:
+        """The user has seen to an internal error: its issue goes with it (Y1)."""
+        self._session.failed = False
+        self._session.alarms.discard(ControlAlarm.CONTROL_ERROR)
+        self._delete_hand_back_issue(HAND_BACK_ERROR)
+
+    def _settle_seen(self) -> None:
+        """What the user has seen to by ending the session — switching control off, or restoring it
+        in the latch's repair issue —, but what goes with the session itself."""
+        self._clear_stopped_heating()  # S-10
+        self._delete_hand_back_issue(HAND_BACK_LINK)  # a lost link's (Y1)
+        self._read_back_wait_since = None  # nothing waits (Z4-10)
+        self._delete_read_back_issue()
+        self._delete_ignored_issue()  # it goes with the session (Z4-11)
+        self._delete_not_shown_issue()  # and so does this one (Z4R2-03)
+        self._end_heat_sign()  # and "no sign the boiler heats" (decision 2 of 0.2.3)
+
+    def _end_settled_session(self) -> None:
+        """The session ends by the user's hand: the monitor's issue, or its note, goes with it
+        (answer I)."""
+        self._end_session()
+        self._delete_monitor_issue()
+
+    def _note_still_blocked(self) -> None:
+        """Control restored in the latch's repair issue, but a blocker still keeps it from the
+        boiler where a hand-back stops heating. Switching on refuses that with a message; here
+        nothing else would say the house is not heated, the latch's issue gone: S-10's repair
+        issue follows as for a session a blocker ended."""
+        control = self._session.loop.control
+        if (
+            not (control.controlling or control.latched)
+            and any(blocker not in _QUIET_BLOCKERS for blocker in self._status.blockers)
+            and self._stops_heating()
+        ):
+            self._stopped_by_blocker = True
+            self._coordinator.schedule_control_save()
 
     def _end_session(self) -> None:
         """A new session starts fresh (a pending hand-back and its alarm belong to the unit, not
@@ -3054,7 +3121,6 @@ class ControlUnit:
         self._writer = None
         self._setpoint_through = None  # I23.5: a carry rests on this session's writes only
         self._baseline = None
-        self._quiet_since = None
         self._external_seen_on = False
         self._external_renew = False
         self._external_unseen_since = None
@@ -3426,8 +3492,6 @@ class ControlUnit:
             _LOGGER.info("The control switch did not restore its state: control is off")
             self._restored = True
             self._coordinator.schedule_control_save()
-        if self._follow_return(now):
-            await self._coordinator.async_save_control_now()  # the latch is gone
         return True
 
     async def _async_carry_lapsed(self, now: float) -> bool:
@@ -4492,33 +4556,38 @@ class ControlUnit:
                 "The boiler holds another water temperature than the plugin asks for and did not "
                 "follow a warmer one asked for once: another controller, the boiler's own heating "
                 "curve, or a boiler that takes no setpoint from outside; control steps aside with "
-                "the safe hand-back and stays off until control is switched off and on"
+                "the safe hand-back and stays off until it is restored in its repair issue, or "
+                "switched off and on"
             )
         elif ControlAlarm.OUTSIDE_CHANGE.value in latched_by:
             _LOGGER.warning(
                 "Another controller writes to the boiler: control steps aside with the safe "
-                "hand-back and stays off until control is switched off and on"
+                "hand-back and stays off until it is restored in its repair issue, or switched "
+                "off and on"
             )
         if HEATING_OFF_IGNORED in latched_by:
             _LOGGER.warning(
                 'The boiler did not take "heating off" from the start of the session: control '
-                "hands the boiler back and stays blocked until control is switched off and on"
+                "hands the boiler back and stays blocked until it is restored in its repair "
+                "issue, or switched off and on"
             )
         if HEATING_ON_IGNORED in latched_by:
             _LOGGER.warning(
                 'The boiler did not take "heating on" from the start of the session: control '
-                "hands the boiler back and stays blocked until control is switched off and on"
+                "hands the boiler back and stays blocked until it is restored in its repair "
+                "issue, or switched off and on"
             )
         if RELAY_OFF_NOT_TAKEN in latched_by:
             _LOGGER.warning(
                 'The relay has stopped taking the plugin\'s commands and does not take "off": '
                 "the boiler may keep heating; control hands the relay back and stays blocked "
-                "until control is switched off and on"
+                "until it is restored in its repair issue, or switched off and on"
             )
         if ControlAlarm.WRITE_IGNORED.value in latched_by:
             _LOGGER.warning(
                 "The boiler ignores a value control writes, and its alarm is set to hand back: "
-                "control hands the boiler back and stays off until control is switched off and on"
+                "control hands the boiler back and stays off until it is restored in its repair "
+                "issue, or switched off and on"
             )
         self._report_latched(anew=True)
 
@@ -4589,8 +4658,9 @@ class ControlUnit:
         for an ignored write the user set to hand back; its text naming the cause and what heats
         now; deleted otherwise. ``anew``: the latch was just set — raised anew, so an earlier one
         the user dismissed does not hide it; at a start the issue a stored latch keeps is raised
-        as it was left. An error where the hand-back stops heating, else a warning; not fixable:
-        switching control off and on clears the latch."""
+        as it was left. An error where the hand-back stops heating, else a warning. Fixable,
+        whatever the cause: its button restores control (``repairs.ResumeControlFlow``), as
+        switching control off and on does."""
         issue_id = f"{LATCHED_ISSUE}_{self._coordinator.config_entry.entry_id}"
         cause = self._latch_cause()
         if cause is None:
@@ -4643,7 +4713,8 @@ class ControlUnit:
             self._hass,
             DOMAIN,
             issue_id,
-            is_fixable=False,
+            data={"entry_id": self._coordinator.config_entry.entry_id},
+            is_fixable=True,
             is_persistent=False,
             severity=ir.IssueSeverity.ERROR if stops else ir.IssueSeverity.WARNING,
             translation_key=key,
@@ -5907,75 +5978,6 @@ class ControlUnit:
             return False
         on_at = writer.external_on_at
         return on_at is not None and now - on_at > 2 * KEEPALIVE_S
-
-    def _follow_return(self, now: float) -> bool:
-        """The optional return by itself (off by default; not for relays): after the plugin
-        stepped aside from another controller, control comes back — a new session, which clears
-        the latch and its issue and keeps the one rewrite — once the read-backs have shown only
-        the hand-back state for an hour without a break; an unknown read-back breaks it. After a
-        hand-back through the external-control switch only with that method's own option too
-        (SB-36): the switch reads "off" also when a person turned external control off. Whether
-        it returned now."""
-        control = self._session.loop.control
-        options = self.options
-        if not (
-            options.return_after_outside_change
-            and (options.hand_back is not HandBack.SWITCH or options.return_after_switch_hand_back)
-            and self.enabled
-            and control.latched
-            and ControlAlarm.OUTSIDE_CHANGE.value in control.latched_by
-        ):
-            self._quiet_since = None
-            return False
-        if not self._hand_back_state_shown():
-            self._quiet_since = None
-            return False
-        self._quiet_since = clock_start(self._quiet_since, now)  # a clock set back (C9)
-        if now - self._quiet_since < RETURN_QUIET_S:
-            return False
-        _LOGGER.info(
-            "Nothing else has written to the boiler for an hour: control returns by itself"
-        )
-        self._end_session()
-        return True
-
-    def _hand_back_state_shown(self) -> bool:
-        """Whether the read-backs show only the hand-back state: the gateway's released override
-        (0), the hand-back value, the value from before the session (a timeout), or the external
-        switch off — with an OpenTherm thermostat also its own request, where that field is
-        mapped, else the value from before the session. Without a known value to compare,
-        never: the return does not come."""
-        options = self.options
-        read_back = self._confirmed()
-        if read_back is None:
-            return False  # an unknown read-back breaks the hour
-        thermostat = self._thermostat_value()
-        if thermostat is not None and abs(read_back - thermostat) <= TOLERANCE_K:
-            return True
-        expected: float | None = None
-        if gateway_release_hands_back(options):
-            baseline = self._session.loop.setpoint.baseline
-            if (
-                options.topology is Topology.GATEWAY_WITH_THERMOSTAT
-                and not options.thermostat_setpoint_entity
-                and baseline is not None
-                and abs(read_back - baseline) <= TOLERANCE_K
-            ):
-                # PB-33: the gateway passes the thermostat's request on, not 0; its field not
-                # mapped, its request from before the session stands in (as for a timeout).
-                return True
-            expected = 0.0
-        elif options.hand_back is HandBack.VALUE and options.hand_back_value is not None:
-            grid = self._grid()
-            value = float(options.hand_back_value)
-            placed = None if grid is None else grid.put(value, None, None)
-            expected = value if placed is None else placed
-        elif options.hand_back is HandBack.TIMEOUT:
-            expected = self._session.loop.setpoint.baseline
-        elif options.hand_back is HandBack.SWITCH and options.hand_back_entity:
-            state = self._hass.states.get(options.hand_back_entity)
-            return state is not None and state.state == "off"
-        return expected is not None and abs(read_back - expected) <= TOLERANCE_K
 
     def _shown_now(self) -> str | None:
         """Where the hand-back stands, as ``hand_back_confirmation`` shows it."""

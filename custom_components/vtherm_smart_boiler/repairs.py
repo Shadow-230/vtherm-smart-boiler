@@ -21,6 +21,7 @@ from .const import (
     CONTROL_STORE_MARKER,
     CONTROL_STORE_VERSION,
     DOMAIN,
+    LATCHED_ISSUE,
     UNREADABLE_ISSUE,
     owes_hand_back,
 )
@@ -60,6 +61,48 @@ class ReturnedByHandFlow(RepairsFlow):
                 self.hass.loop.call_soon(tell_left)
             return self.async_create_entry(data={})
         return self.async_show_form(step_id="confirm", data_schema=vol.Schema({}))
+
+
+class ResumeControlFlow(RepairsFlow):
+    """Control stepped aside or stopped, and stays so until the user has seen to the cause (the
+    entry's one latch issue). Confirming restores it (the owner, 2026-12-25): what switching
+    control off and on does (``ControlUnit.async_resume``) — never a command to heat: every
+    condition of control judges the step that follows. Nothing changes while the entry starts,
+    stops or reloads, nor where no control runs; where control was switched off meanwhile, or the
+    latch is gone, the notice just closes."""
+
+    def __init__(self, entry_id: str) -> None:
+        self._entry_id = entry_id
+        self._shown: dict[str, str] = {}  # the notice's own values, as the dialog names them
+
+    async def async_step_init(self, user_input: dict[str, str] | None = None) -> RepairsFlowResult:
+        return await self.async_step_confirm()
+
+    async def async_step_confirm(
+        self, user_input: dict[str, str] | None = None
+    ) -> RepairsFlowResult:
+        if user_input is not None:
+            if entry_busy(self.hass, self._entry_id):
+                return self.async_abort(reason="entry_busy")
+            entry = self.hass.config_entries.async_get_entry(self._entry_id)
+            loaded = entry is not None and entry.state is ConfigEntryState.LOADED
+            unit = getattr(getattr(entry, "runtime_data", None), "control", None)
+            if not loaded or unit is None or unit.hand_back_only:
+                return self.async_abort(reason="not_running")
+            if not await unit.async_resume():
+                return self.async_abort(reason="entry_busy")  # its stop began, or a save is due
+            # Home Assistant removes the notice right after this step, whatever it says by then:
+            # a latch set again by the resume's own step is told at the next turn of the event
+            # loop.
+            self.hass.loop.call_soon(unit.tell_latch_again)
+            return self.async_create_entry(data={})
+        issue_id = f"{LATCHED_ISSUE}_{self._entry_id}"
+        issue = ir.async_get(self.hass).async_get_issue(DOMAIN, issue_id)
+        if issue is not None and issue.translation_placeholders:
+            self._shown = dict(issue.translation_placeholders)
+        return self.async_show_form(
+            step_id="confirm", data_schema=vol.Schema({}), description_placeholders=self._shown
+        )
 
 
 class ReloadVtFlow(RepairsFlow):
@@ -863,22 +906,25 @@ def _count(value: object) -> str:
 async def async_create_fix_flow(
     hass: HomeAssistant, issue_id: str, data: dict[str, Any] | None
 ) -> RepairsFlow:
-    entry_id = (data or {}).get("entry_id")
+    data = data if isinstance(data, dict) else {}
+    entry_id = data.get("entry_id")
     if issue_id.startswith("hand_back_owed_") and isinstance(entry_id, str):
         # W32: as the notice stands at this moment, which is what the dialog shows.
-        second = (data or {}).get("second")
+        second = data.get("second")
         named = tuple(second.split(",")) if isinstance(second, str) else None
         return ReturnedByHandFlow(entry_id, named)
+    if issue_id.startswith(f"{LATCHED_ISSUE}_") and isinstance(entry_id, str):
+        return ResumeControlFlow(entry_id)
     if issue_id.startswith("vt_reload_once_"):
         return ReloadVtFlow()
     if issue_id.startswith("vt_thermostats_not_counted_") and isinstance(entry_id, str):
-        subject = (data or {}).get("subject")
+        subject = data.get("subject")
         return OutsideBoilerFlow(entry_id, subject if isinstance(subject, str) else None)
     if issue_id.startswith(f"{TECHNOLOGY_ISSUE}_") and isinstance(entry_id, str):
         return BoilerTechnologyFlow(entry_id)
     if issue_id.startswith(f"{CIRCUIT_WATER_ISSUE}_") and isinstance(entry_id, str):
         return CircuitWaterFlow(entry_id)
-    review = (data or {}).get("review")
+    review = data.get("review")
     if issue_id.startswith("changed_default_") and isinstance(entry_id, str) and review:
         return ChangedDefaultFlow(entry_id, str(review))
     return ConfirmRepairFlow()

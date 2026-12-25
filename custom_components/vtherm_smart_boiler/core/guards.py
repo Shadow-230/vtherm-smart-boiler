@@ -636,7 +636,7 @@ def after_hand_back(state: GuardState) -> GuardState:
 
 
 def for_new_session(state: GuardState, now: float) -> GuardState:
-    """A new session (control switched off and on, the return by itself): everything starts
+    """A new session (control switched off and on, or restored by the user): everything starts
     afresh but the one rewrite and the probes, remembered for their day (provisional, K4) — and a
     probe's value the boiler may still hold, for a day at most: it would become the new session's
     value from before the plugin."""

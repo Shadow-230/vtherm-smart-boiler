@@ -424,24 +424,10 @@
         "title": "Gdy kocioł nie słucha albo steruje nim inny sterownik",
         "description": "Co robi sterowanie, gdy kocioł ignoruje wartość albo pisze do niego inny sterownik. Sterowanie nigdy nie walczy z innym sterownikiem, tylko ustępuje; pozostałe alarmy tylko informują, a grzanie zatrzymuje wyłącznie usterka samego kotła.",
         "data": {
-          "write_ignored": "Kocioł ignoruje wartość",
-          "return_after_outside_change": "Powrót po innym sterowniku bez udziału użytkownika",
-          "return_after_switch_hand_back": "Także po oddaniu kotła przełącznikiem sterowania zewnętrznego"
+          "write_ignored": "Kocioł ignoruje wartość"
         },
         "data_description": {
-          "write_ignored": "Oddaj: po zignorowanym zapisie sterowanie ustępuje, aż je wyłączysz i włączysz. Informacja (domyślnie): próbuje dalej i daje znać. Zignorowane „wyłącz grzanie” zawsze oddaje kocioł.",
-          "return_after_outside_change": "Wyłączone (domyślnie): gdy inny sterownik dwa razy zmienił kocioł, sterowanie ustępuje, aż je wyłączysz i włączysz. Włączone: wraca po godzinie spokoju — jeśli tamten tylko przerwał, sterują na zmianę.",
-          "return_after_switch_hand_back": "Tylko przy włączonym powrocie wyżej. Włączone: sterowanie wraca też, gdy przełącznik sterowania zewnętrznego jest wyłączony od godziny — nawet jeśli ktoś wyłączył go celowo."
-        }
-      },
-      "control_return_confirm": {
-        "title": "Potwierdź samodzielny powrót",
-        "description": "Wtyczka sama przejmie kocioł godzinę po ostatnim zapisie innego sterownika; jeśli ten sterownik nadal działa, oba będą sterować kotłem na zmianę.",
-        "data": {
-          "understood": "Rozumiem"
-        },
-        "data_description": {
-          "understood": "Zaznacz, aby włączyć samodzielny powrót; bez zaznaczenia pozostaje wyłączony."
+          "write_ignored": "Oddaj: po zignorowanym zapisie sterowanie ustępuje, aż je przywrócisz w zgłoszeniu w Naprawach. Informacja (domyślnie): próbuje dalej i daje znać. Zignorowane „wyłącz grzanie” zawsze oddaje kocioł."
         }
       }
     },
@@ -506,7 +492,6 @@
       "outdoor_cutoff_below_floor": "Grzanie wróciłoby dopiero poniżej {cutoff_floor}: podnieś próg albo zmniejsz pasmo.",
       "thermostat_setpoint_same_as_read_back": "Nastawa termostatu i nastawa odebrana przez kocioł to jedna encja: wybierz nastawę termostatu w Interfejsie kotła albo nastawę kotła w sekcji Ogrzewanie.",
       "read_back_in_another_role": "Jedna encja nie może być jednocześnie odczytem zwrotnym — nastawą albo włączeniem grzania odebranym przez kocioł, w sekcji Ogrzewanie — i inną encją ustawień: encją obiegu, pogody, pomocnikiem albo progiem VT, albo encją, którą sterowanie zapisuje. Sterowanie oceniałoby swoje zapisy po złej wartości. Wybierz osobną encję dla każdej roli.",
-      "return_needs_confirmation": "Zaznacz pole, aby to włączyć, albo wróć.",
       "setpoint_step_too_coarse": "Ta encja przyjmuje wartości co ponad {step_limit}: zaokrąglona wartość wyglądałaby na zignorowaną. Wybierz encję o drobniejszym kroku.",
       "hand_back_switch_is_heating_switch": "Przełącznik sterowania zewnętrznego nie może być przełącznikiem ogrzewania ani encją nastawy: oddawanie sterowania przełączałoby go bez końca.",
       "gateway_not_set_up": "Integracja OpenTherm Gateway tej bramki nie jest skonfigurowana, nie działa albo jest wyłączona.",
@@ -962,24 +947,10 @@
         "title": "Gdy kocioł nie słucha albo steruje nim inny sterownik",
         "description": "{now}Co robi sterowanie, gdy kocioł ignoruje wartość albo pisze do niego inny sterownik. Sterowanie nigdy nie walczy z innym sterownikiem, tylko ustępuje; pozostałe alarmy tylko informują, a grzanie zatrzymuje wyłącznie usterka samego kotła.",
         "data": {
-          "write_ignored": "Kocioł ignoruje wartość",
-          "return_after_outside_change": "Powrót po innym sterowniku bez udziału użytkownika",
-          "return_after_switch_hand_back": "Także po oddaniu kotła przełącznikiem sterowania zewnętrznego"
+          "write_ignored": "Kocioł ignoruje wartość"
         },
         "data_description": {
-          "write_ignored": "Oddaj: po zignorowanym zapisie sterowanie ustępuje, aż je wyłączysz i włączysz. Informacja (domyślnie): próbuje dalej i daje znać. Zignorowane „wyłącz grzanie” zawsze oddaje kocioł.",
-          "return_after_outside_change": "Wyłączone (domyślnie): gdy inny sterownik dwa razy zmienił kocioł, sterowanie ustępuje, aż je wyłączysz i włączysz. Włączone: wraca po godzinie spokoju — jeśli tamten tylko przerwał, sterują na zmianę.",
-          "return_after_switch_hand_back": "Tylko przy włączonym powrocie wyżej. Włączone: sterowanie wraca też, gdy przełącznik sterowania zewnętrznego jest wyłączony od godziny — nawet jeśli ktoś wyłączył go celowo."
-        }
-      },
-      "control_return_confirm": {
-        "title": "Potwierdź samodzielny powrót",
-        "description": "Wtyczka sama przejmie kocioł godzinę po ostatnim zapisie innego sterownika; jeśli ten sterownik nadal działa, oba będą sterować kotłem na zmianę.",
-        "data": {
-          "understood": "Rozumiem"
-        },
-        "data_description": {
-          "understood": "Zaznacz, aby włączyć samodzielny powrót; bez zaznaczenia pozostaje wyłączony."
+          "write_ignored": "Oddaj: po zignorowanym zapisie sterowanie ustępuje, aż je przywrócisz w zgłoszeniu w Naprawach. Informacja (domyślnie): próbuje dalej i daje znać. Zignorowane „wyłącz grzanie” zawsze oddaje kocioł."
         }
       },
       "confirm_blocking": {
@@ -1073,7 +1044,6 @@
       "outdoor_cutoff_below_floor": "Grzanie wróciłoby dopiero poniżej {cutoff_floor}: podnieś próg albo zmniejsz pasmo.",
       "thermostat_setpoint_same_as_read_back": "Nastawa termostatu i nastawa odebrana przez kocioł to jedna encja: wybierz nastawę termostatu w Interfejsie kotła albo nastawę kotła w sekcji Ogrzewanie.",
       "read_back_in_another_role": "Jedna encja nie może być jednocześnie odczytem zwrotnym — nastawą albo włączeniem grzania odebranym przez kocioł, w sekcji Ogrzewanie — i inną encją ustawień: encją obiegu, pogody, pomocnikiem albo progiem VT, albo encją, którą sterowanie zapisuje. Sterowanie oceniałoby swoje zapisy po złej wartości. Wybierz osobną encję dla każdej roli.",
-      "return_needs_confirmation": "Zaznacz pole, aby to włączyć, albo wróć.",
       "setpoint_step_too_coarse": "Ta encja przyjmuje wartości co ponad {step_limit}: zaokrąglona wartość wyglądałaby na zignorowaną. Wybierz encję o drobniejszym kroku.",
       "max_flow_alarm_not_above_max": "Alarm za gorącej wody obiegu, w „Usterki i bezpieczeństwo”, musi być wyższy niż maksimum obiegu.",
       "entity_not_suitable": "Ta encja nie jest rodzaju, który przyjmuje to pole.",
@@ -3814,31 +3784,108 @@
     },
     "control_latched": {
       "title": "Do kotła pisze inny sterownik: sterowanie się wycofało",
-      "description": "Coś innego znów zapisało {value} do {target}, więc wtyczka oddała kocioł: grzeje teraz termostat, jego własne sterowanie albo tamten sterownik, jeśli są. Zatrzymaj tamten sterownik, potem wyłącz i włącz sterowanie."
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Przywróć sterowanie",
+            "description": "Coś innego znów zapisało {value} do {target}, więc wtyczka oddała kocioł: grzeje teraz termostat, jego własne sterowanie albo tamten sterownik, jeśli są. Zatrzymaj tamten sterownik. Potem potwierdź tutaj, aby przywrócić sterowanie; jeśli tamten nadal pisze, sterowanie znów się wycofa."
+          }
+        },
+        "abort": {
+          "entry_busy": "Wtyczka właśnie się uruchamia albo przeładowuje, więc nic nie zmieniono. Odczekaj chwilę i potwierdź ponownie.",
+          "not_running": "Sterowanie wtyczki teraz nie działa, więc nic nie zmieniono. Gdy zacznie działać, potwierdź ponownie."
+        }
+      }
     },
     "control_latched_switch": {
       "title": "Kocioł przełącza inny sterownik: sterowanie się wycofało",
-      "description": "Coś innego przełączyło {target}, więc wtyczka oddała kocioł: grzeje teraz termostat, jego własne sterowanie albo tamten sterownik, jeśli są. Zatrzymaj tamten sterownik, potem wyłącz i włącz sterowanie."
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Przywróć sterowanie",
+            "description": "Coś innego przełączyło {target}, więc wtyczka oddała kocioł: grzeje teraz termostat, jego własne sterowanie albo tamten sterownik, jeśli są. Zatrzymaj tamten sterownik. Potem potwierdź tutaj, aby przywrócić sterowanie; jeśli tamten nadal przełącza, sterowanie znów się wycofa."
+          }
+        },
+        "abort": {
+          "entry_busy": "Wtyczka właśnie się uruchamia albo przeładowuje, więc nic nie zmieniono. Odczekaj chwilę i potwierdź ponownie.",
+          "not_running": "Sterowanie wtyczki teraz nie działa, więc nic nie zmieniono. Gdy zacznie działać, potwierdź ponownie."
+        }
+      }
     },
     "control_latched_probe": {
       "title": "Kocioł nie przyjmuje temperatury wody z wtyczki: sterowanie się wycofało",
-      "description": "{target} trzyma {value} i nie poszło za cieplejszą wartością, o którą wtyczka raz poprosiła, więc wtyczka oddała kocioł: grzeje teraz termostat, jego własne sterowanie albo inny sterownik, jeśli są. Przyczyny do sprawdzenia: inny sterownik, który pisze do kotła; własna krzywa grzewcza kotła; kocioł, który nie przyjmuje temperatury wody z zewnątrz, jak niektóre z wyłączoną własną krzywą. Potem wyłącz i włącz sterowanie."
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Przywróć sterowanie",
+            "description": "{target} trzyma {value} i nie poszło za cieplejszą wartością, o którą wtyczka raz poprosiła, więc wtyczka oddała kocioł: grzeje teraz termostat, jego własne sterowanie albo inny sterownik, jeśli są. Przyczyny do sprawdzenia: inny sterownik, który pisze do kotła; własna krzywa grzewcza kotła; kocioł, który nie przyjmuje temperatury wody z zewnątrz, jak niektóre z wyłączoną własną krzywą. Potem potwierdź tutaj, aby przywrócić sterowanie; jeśli przyczyna została, sterowanie znów się wycofa."
+          }
+        },
+        "abort": {
+          "entry_busy": "Wtyczka właśnie się uruchamia albo przeładowuje, więc nic nie zmieniono. Odczekaj chwilę i potwierdź ponownie.",
+          "not_running": "Sterowanie wtyczki teraz nie działa, więc nic nie zmieniono. Gdy zacznie działać, potwierdź ponownie."
+        }
+      }
     },
     "control_latched_heating_off_ignored": {
       "title": "Sterowanie zatrzymane: kocioł nie przyjmuje „wyłącz grzanie”",
-      "description": "Wtyczka oddała kocioł; tam, gdzie oddanie zatrzymuje grzanie, kocioł nie grzeje, dopóki sterowanie nie wróci. Sprawdź przełącznik grzania wybrany w ustawieniach i ustawienia samego kotła, potem wyłącz i włącz sterowanie."
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Przywróć sterowanie",
+            "description": "Wtyczka oddała kocioł; tam, gdzie oddanie zatrzymuje grzanie, kocioł nie grzeje, dopóki sterowanie nie wróci. Sprawdź przełącznik grzania wybrany w ustawieniach i ustawienia samego kotła. Potem potwierdź tutaj, aby przywrócić sterowanie."
+          }
+        },
+        "abort": {
+          "entry_busy": "Wtyczka właśnie się uruchamia albo przeładowuje, więc nic nie zmieniono. Odczekaj chwilę i potwierdź ponownie.",
+          "not_running": "Sterowanie wtyczki teraz nie działa, więc nic nie zmieniono. Gdy zacznie działać, potwierdź ponownie."
+        }
+      }
     },
     "control_latched_heating_on_ignored": {
       "title": "Sterowanie zatrzymane: kocioł nie przyjmuje „włącz grzanie”",
-      "description": "Wtyczka oddała kocioł, a on nie ogrzewa domu, dopóki sterowanie nie wróci, także przeciw mrozowi. Sprawdź przełącznik grzania, encję, która go potwierdza, i ustawienia samego kotła, potem wyłącz i włącz sterowanie."
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Przywróć sterowanie",
+            "description": "Wtyczka oddała kocioł, a on nie ogrzewa domu, dopóki sterowanie nie wróci, także przeciw mrozowi. Sprawdź przełącznik grzania, encję, która go potwierdza, i ustawienia samego kotła. Potem potwierdź tutaj, aby przywrócić sterowanie."
+          }
+        },
+        "abort": {
+          "entry_busy": "Wtyczka właśnie się uruchamia albo przeładowuje, więc nic nie zmieniono. Odczekaj chwilę i potwierdź ponownie.",
+          "not_running": "Sterowanie wtyczki teraz nie działa, więc nic nie zmieniono. Gdy zacznie działać, potwierdź ponownie."
+        }
+      }
     },
     "control_latched_write_ignored": {
       "title": "Kocioł ignoruje wartość: sterowanie go oddało",
-      "description": "Tak jak mówią ustawienia, wtyczka oddała kocioł: grzeje teraz termostat albo jego własne sterowanie. Sprawdź encję podaną przez alarm „Sterowanie: kocioł ignoruje polecenie” i ustawienia kotła, potem wyłącz i włącz sterowanie."
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Przywróć sterowanie",
+            "description": "Tak jak mówią ustawienia, wtyczka oddała kocioł: grzeje teraz termostat albo jego własne sterowanie. Sprawdź encję podaną przez alarm „Sterowanie: kocioł ignoruje polecenie” i ustawienia kotła. Potem potwierdź tutaj, aby przywrócić sterowanie."
+          }
+        },
+        "abort": {
+          "entry_busy": "Wtyczka właśnie się uruchamia albo przeładowuje, więc nic nie zmieniono. Odczekaj chwilę i potwierdź ponownie.",
+          "not_running": "Sterowanie wtyczki teraz nie działa, więc nic nie zmieniono. Gdy zacznie działać, potwierdź ponownie."
+        }
+      }
     },
     "control_latched_other": {
       "title": "Sterowanie pozostaje oddane po wcześniejszym alarmie",
-      "description": "Wcześniejsza wersja oddała kocioł z powodu alarmu, który teraz tylko informuje ({alarm}); tam, gdzie oddanie zatrzymuje grzanie, kocioł w tym czasie nie grzeje. Wyłącz i włącz sterowanie."
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Przywróć sterowanie",
+            "description": "Wcześniejsza wersja oddała kocioł z powodu alarmu, który teraz tylko informuje ({alarm}); tam, gdzie oddanie zatrzymuje grzanie, kocioł w tym czasie nie grzeje. Sprawdź, o czym mówi alarm. Potem potwierdź tutaj, aby przywrócić sterowanie."
+          }
+        },
+        "abort": {
+          "entry_busy": "Wtyczka właśnie się uruchamia albo przeładowuje, więc nic nie zmieniono. Odczekaj chwilę i potwierdź ponownie.",
+          "not_running": "Sterowanie wtyczki teraz nie działa, więc nic nie zmieniono. Gdy zacznie działać, potwierdź ponownie."
+        }
+      }
     },
     "hand_back_boiler_link_lost": {
       "title": "Utracono dane kotła: sterowanie go oddało",
@@ -4032,31 +4079,108 @@
     },
     "control_latched_relay_off": {
       "title": "Coś innego przełącza przekaźnik: sterowanie się wycofało",
-      "description": "Coś innego raz po raz przełącza {relay} (automatyzacja, jego przycisk, człowiek), więc wtyczka raz go wyłączyła i zostawia w spokoju; bez termostatu podłączonego do kotła grzanie staje. Podaj stan przekaźnika po zaniku zasilania i jego wyłącznik czasowy w „Przekaźnik”, potem wyłącz i włącz sterowanie."
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Przywróć sterowanie",
+            "description": "Coś innego raz po raz przełącza {relay} (automatyzacja, jego przycisk, człowiek), więc wtyczka raz go wyłączyła i zostawia w spokoju; bez termostatu podłączonego do kotła grzanie staje. Zatrzymaj to, co go przełącza, i podaj stan przekaźnika po zaniku zasilania oraz jego wyłącznik czasowy w „Przekaźnik”. Potem potwierdź tutaj, aby przywrócić sterowanie; jeśli coś nadal go przełącza, sterowanie znów się wycofa."
+          }
+        },
+        "abort": {
+          "entry_busy": "Wtyczka właśnie się uruchamia albo przeładowuje, więc nic nie zmieniono. Odczekaj chwilę i potwierdź ponownie.",
+          "not_running": "Sterowanie wtyczki teraz nie działa, więc nic nie zmieniono. Gdy zacznie działać, potwierdź ponownie."
+        }
+      }
     },
     "control_latched_relay_on": {
       "title": "Coś innego przełącza przekaźnik: sterowanie się wycofało",
-      "description": "Coś innego raz po raz przełącza {relay} (automatyzacja, jego przycisk, człowiek), więc wtyczka raz go włączyła i zostawia w spokoju: kocioł grzeje według własnego ustawienia, bez sterowania pokojami. Podaj stan przekaźnika po zaniku zasilania i jego wyłącznik czasowy w „Przekaźnik”, potem wyłącz i włącz sterowanie."
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Przywróć sterowanie",
+            "description": "Coś innego raz po raz przełącza {relay} (automatyzacja, jego przycisk, człowiek), więc wtyczka raz go włączyła i zostawia w spokoju: kocioł grzeje według własnego ustawienia, bez sterowania pokojami. Zatrzymaj to, co go przełącza, i podaj stan przekaźnika po zaniku zasilania oraz jego wyłącznik czasowy w „Przekaźnik”. Potem potwierdź tutaj, aby przywrócić sterowanie; jeśli coś nadal go przełącza, sterowanie znów się wycofa."
+          }
+        },
+        "abort": {
+          "entry_busy": "Wtyczka właśnie się uruchamia albo przeładowuje, więc nic nie zmieniono. Odczekaj chwilę i potwierdź ponownie.",
+          "not_running": "Sterowanie wtyczki teraz nie działa, więc nic nie zmieniono. Gdy zacznie działać, potwierdź ponownie."
+        }
+      }
     },
     "control_latched_relay_short_timer_off": {
       "title": "Przekaźnik sam wyłącza się co kilka minut: sterowanie się wycofało",
-      "description": "{relay} sam wyłączał się mniej więcej co {minutes} min po „włącz”, więc wtyczka zostawiła go wyłączonego; bez termostatu podłączonego do kotła grzanie staje. Ustaw wyłącznik czasowy przekaźnika na co najmniej 30 min albo go wyłącz i podaj to (albo zmień automatyzację); potem wyłącz i włącz sterowanie."
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Przywróć sterowanie",
+            "description": "{relay} sam wyłączał się mniej więcej co {minutes} min po „włącz”, więc wtyczka zostawiła go wyłączonego; bez termostatu podłączonego do kotła grzanie staje. Ustaw wyłącznik czasowy przekaźnika na co najmniej 30 min albo go wyłącz i podaj to (albo zmień automatyzację). Potem potwierdź tutaj, aby przywrócić sterowanie; jeśli przekaźnik nadal sam się wyłącza, sterowanie znów się wycofa."
+          }
+        },
+        "abort": {
+          "entry_busy": "Wtyczka właśnie się uruchamia albo przeładowuje, więc nic nie zmieniono. Odczekaj chwilę i potwierdź ponownie.",
+          "not_running": "Sterowanie wtyczki teraz nie działa, więc nic nie zmieniono. Gdy zacznie działać, potwierdź ponownie."
+        }
+      }
     },
     "control_latched_relay_short_timer_on": {
       "title": "Przekaźnik sam wyłącza się co kilka minut: sterowanie się wycofało",
-      "description": "{relay} sam wyłączał się mniej więcej co {minutes} min po „włącz”; wtyczka go włączyła i zostawiła, ale jego wyłącznik czasowy znów go wyłącza po kilku minutach, więc kocioł może wcale nie grzać. Ustaw wyłącznik czasowy przekaźnika na co najmniej 30 min albo go wyłącz i podaj to (albo zmień automatyzację); potem wyłącz i włącz sterowanie."
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Przywróć sterowanie",
+            "description": "{relay} sam wyłączał się mniej więcej co {minutes} min po „włącz”; wtyczka go włączyła i zostawiła, ale jego wyłącznik czasowy znów go wyłącza po kilku minutach, więc kocioł może wcale nie grzać. Ustaw wyłącznik czasowy przekaźnika na co najmniej 30 min albo go wyłącz i podaj to (albo zmień automatyzację). Potem potwierdź tutaj, aby przywrócić sterowanie; jeśli przekaźnik nadal sam się wyłącza, sterowanie znów się wycofa."
+          }
+        },
+        "abort": {
+          "entry_busy": "Wtyczka właśnie się uruchamia albo przeładowuje, więc nic nie zmieniono. Odczekaj chwilę i potwierdź ponownie.",
+          "not_running": "Sterowanie wtyczki teraz nie działa, więc nic nie zmieniono. Gdy zacznie działać, potwierdź ponownie."
+        }
+      }
     },
     "control_latched_relay_heating_off_ignored": {
       "title": "Sterowanie zatrzymane: przekaźnik nie przyjmuje „wyłącz”",
-      "description": "{relay} nie przyjął „wyłącz” od wtyczki, więc kocioł może dalej grzać, bo przekaźnik się nie wyłącza. Sprawdź przekaźnik i encję wybraną w ustawieniach, potem wyłącz i włącz sterowanie."
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Przywróć sterowanie",
+            "description": "{relay} nie przyjął „wyłącz” od wtyczki, więc kocioł może dalej grzać, bo przekaźnik się nie wyłącza. Sprawdź przekaźnik i encję wybraną w ustawieniach. Potem potwierdź tutaj, aby przywrócić sterowanie."
+          }
+        },
+        "abort": {
+          "entry_busy": "Wtyczka właśnie się uruchamia albo przeładowuje, więc nic nie zmieniono. Odczekaj chwilę i potwierdź ponownie.",
+          "not_running": "Sterowanie wtyczki teraz nie działa, więc nic nie zmieniono. Gdy zacznie działać, potwierdź ponownie."
+        }
+      }
     },
     "control_latched_relay_heating_on_ignored": {
       "title": "Sterowanie zatrzymane: przekaźnik nie przyjmuje „włącz”",
-      "description": "{relay} nie przyjął „włącz” od wtyczki, więc kocioł nie dostaje wezwania do grzania, a dom nie jest ogrzewany, także przeciw mrozowi. Sprawdź przekaźnik i encję wybraną w ustawieniach, potem wyłącz i włącz sterowanie."
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Przywróć sterowanie",
+            "description": "{relay} nie przyjął „włącz” od wtyczki, więc kocioł nie dostaje wezwania do grzania, a dom nie jest ogrzewany, także przeciw mrozowi. Sprawdź przekaźnik i encję wybraną w ustawieniach. Potem potwierdź tutaj, aby przywrócić sterowanie."
+          }
+        },
+        "abort": {
+          "entry_busy": "Wtyczka właśnie się uruchamia albo przeładowuje, więc nic nie zmieniono. Odczekaj chwilę i potwierdź ponownie.",
+          "not_running": "Sterowanie wtyczki teraz nie działa, więc nic nie zmieniono. Gdy zacznie działać, potwierdź ponownie."
+        }
+      }
     },
     "control_latched_relay_off_not_taken": {
       "title": "Sterowanie zatrzymane: przekaźnik przestał przyjmować „wyłącz”",
-      "description": "{relay} wcześniej przyjmował polecenia wtyczki, potem przez około 15 minut nie pokazał „wyłącz”, więc kocioł może dalej grzać, bo przekaźnik się nie wyłącza. Sprawdź przekaźnik, jego łącze i encję wybraną w ustawieniach, potem wyłącz i włącz sterowanie."
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Przywróć sterowanie",
+            "description": "{relay} wcześniej przyjmował polecenia wtyczki, potem przez około 15 minut nie pokazał „wyłącz”, więc kocioł może dalej grzać, bo przekaźnik się nie wyłącza. Sprawdź przekaźnik, jego łącze i encję wybraną w ustawieniach. Potem potwierdź tutaj, aby przywrócić sterowanie."
+          }
+        },
+        "abort": {
+          "entry_busy": "Wtyczka właśnie się uruchamia albo przeładowuje, więc nic nie zmieniono. Odczekaj chwilę i potwierdź ponownie.",
+          "not_running": "Sterowanie wtyczki teraz nie działa, więc nic nie zmieniono. Gdy zacznie działać, potwierdź ponownie."
+        }
+      }
     },
     "add_water": {
       "title": "Niskie ciśnienie wody w instalacji: uzupełnij wodę",
