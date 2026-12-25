@@ -653,47 +653,142 @@ export function signalList(entity: HassEntity | undefined): SignalInfo[] {
 
 // ------------------------------------------------------------------------- the building values
 
+/** W34: the heating days after which the days give a first, early value (`EARLY_MIN_DAYS` in
+ * `core/building.py`): a sentence of "N of 3 heating days" counts towards it. */
+export const EARLY_MIN_DAYS = 3;
+
+/** W34: the width, in kelvin, of a threshold's likely range from which the page says it rests
+ * mostly on what is usual for houses (the plan's "8 K"). */
+export const THRESHOLD_VAGUE_K = 8;
+
+/** What a value still waits for before it counts (`core/building.py`, `WaitsFor`). */
+export type WaitsFor = "days" | "spread" | "accuracy";
+const WAITS_FOR: readonly string[] = ["days", "spread", "accuracy"];
+
+/** W34: how far the measuring of a value has got, while it does not count; each figure `null`
+ * where the plugin gave none, or none that is a finite number. */
+export interface BuildingProgress {
+  /** `null` where the plugin named no known reason. */
+  waitsFor: WaitsFor | null;
+  days: number | null;
+  daysNeeded: number | null;
+  /** The outdoor spread of the days and what is needed, a difference in Home Assistant's unit. */
+  spread: number | null;
+  spreadNeeded: number | null;
+  /** The early value's accuracy: a whole percent for the loss, a difference in Home Assistant's
+   * unit for the threshold. */
+  accuracy: number | null;
+  likelyRange: [number, number] | null;
+  /** The threshold's own early temperature, in Home Assistant's unit. */
+  early: number | null;
+}
+
+/** W34: a reset that can be undone, as the plugin tells it. */
+export interface BuildingReset {
+  /** Milliseconds since the epoch. */
+  at: number;
+  daysBefore: number | null;
+  daysSince: number | null;
+}
+
 export interface BuildingValue {
   value: number | null;
   unit: string;
-  /** default, suggested, entered, measured or learned. */
+  /** default, suggested, entered, measured, learned or early. */
   source: string | null;
   confidence: number | null;
   entered: number | null;
+  /** The fit, only where it counts: one that does not is never told as measured (W34). */
   measured: number | null;
   measuredConfidence: number | null;
   measuredRange: [number, number] | null;
   mismatch: boolean;
+  /** The value shown is an early one (the loss's state), which nothing uses yet. */
+  early: boolean;
+  /** `null` where the value counts, or the plugin does not say how far it has got (an older
+   * one). */
+  progress: BuildingProgress | null;
+  /** `null` where no reset can be undone. */
+  reset: BuildingReset | null;
 }
 
-const numberAttribute = (value: unknown): number | null => (typeof value === "number" ? value : null);
+/** A number an attribute holds, only where it is finite: a missing or wrong-typed one — a text, a
+ * NaN, an infinity — is `null`, never shown as a figure. */
+const numberAttribute = (value: unknown): number | null =>
+  typeof value === "number" && Number.isFinite(value) ? value : null;
+
+/** A pair of finite numbers, lower first; anything else `null`. */
+function pairAttribute(value: unknown): [number, number] | null {
+  if (!Array.isArray(value) || value.length !== 2) return null;
+  const [low, high] = value as unknown[];
+  const a = numberAttribute(low);
+  const b = numberAttribute(high);
+  return a == null || b == null ? null : a <= b ? [a, b] : [b, a];
+}
+
+/** A whole number of days, 0 or more; else `null`. */
+const countAttribute = (value: unknown): number | null => {
+  const found = numberAttribute(value);
+  return found != null && found >= 0 ? found : null;
+};
 
 /** A building value's sensor read: the value in use with its source, and the entered and
- * measured values beside it. */
+ * measured values beside it. W34: a measured value that does not count (the plugin says what it
+ * waits for) is not given as measured; how far the measuring has got, and a reset that can be
+ * undone, come beside. */
 export function buildingValue(entity: HassEntity | undefined): BuildingValue | null {
   if (!entity) return null;
   const a = entity.attributes;
-  const range = a.measured_range;
+  const source = typeof a.source === "string" ? a.source : null;
+  const waits = typeof a.waits_for === "string" ? a.waits_for : null;
+  const counts = waits == null;
+  const progress: BuildingProgress | null =
+    waits == null
+      ? null
+      : {
+          waitsFor: WAITS_FOR.includes(waits) ? (waits as WaitsFor) : null,
+          days: countAttribute(a.heating_days),
+          daysNeeded: countAttribute(a.heating_days_needed),
+          spread: countAttribute(a.outdoor_spread),
+          spreadNeeded: countAttribute(a.outdoor_spread_needed),
+          accuracy: countAttribute(a.accuracy),
+          likelyRange: pairAttribute(a.likely_range),
+          early: numberAttribute(a.early),
+        };
+  const resetAt = typeof a.reset_at === "string" ? Date.parse(a.reset_at) : Number.NaN;
   return {
     value: numberOf(entity.state),
     unit: typeof a.unit_of_measurement === "string" ? a.unit_of_measurement : "",
-    source: typeof a.source === "string" ? a.source : null,
+    source,
     confidence: numberAttribute(a.confidence),
     entered: numberAttribute(a.entered),
-    measured: numberAttribute(a.measured),
-    measuredConfidence: numberAttribute(a.measured_confidence),
-    measuredRange:
-      Array.isArray(range) && range.length === 2 && range.every((v) => typeof v === "number")
-        ? [range[0] as number, range[1] as number]
-        : null,
+    measured: counts ? numberAttribute(a.measured) : null,
+    measuredConfidence: counts ? numberAttribute(a.measured_confidence) : null,
+    measuredRange: counts ? pairAttribute(a.measured_range) : null,
     mismatch: a.mismatch === true,
+    early: source === "early",
+    progress,
+    reset: Number.isFinite(resetAt)
+      ? { at: resetAt, daysBefore: countAttribute(a.reset_days_before), daysSince: countAttribute(a.reset_days_since) }
+      : null,
   };
+}
+
+/** W34: whether a building value has anything to forget — a fit, an early value, or heating days
+ * counted since its last reset — so the reset works while only an early value is shown. */
+export function hasSomethingToReset(value: BuildingValue): boolean {
+  const progress = value.progress;
+  return (
+    value.measured != null ||
+    value.early ||
+    (progress != null && ((progress.days ?? 0) > 0 || progress.early != null))
+  );
 }
 
 // ------------------------------------------------- the minimum flow temperature for mild weather
 
 /** The evidence's states in which nothing is proposed (`core/lowest_water.py`, SuggestionState). */
-const NOTHING_PROPOSED = ["no_data", "inactive", "good_enough", "not_applicable"];
+const NOTHING_PROPOSED = ["no_data", "inactive", "good_enough", "not_applicable", "short_everywhere"];
 
 /** I20.6: the page text that says why the minimum flow temperature for mild weather proposes
  * nothing now, by its evidence's state; `null` while it proposes a value, or its state is not
@@ -701,6 +796,53 @@ const NOTHING_PROPOSED = ["no_data", "inactive", "good_enough", "not_applicable"
 export function lowestWaterWhy(entity: HassEntity | undefined): string | null {
   const state = entity?.attributes.state;
   return typeof state === "string" && NOTHING_PROPOSED.includes(state) ? `checks.lowest_water_why.${state}` : null;
+}
+
+/** W53: the words that stand in the value's place while the sensor has none (a temperature
+ * sensor takes no text), by the evidence's state; `null` for a state with no words of its own,
+ * where the page shows "—". */
+const LOWEST_WATER_WORDS: Record<string, string> = {
+  good_enough: "checks.lowest_water_no_change",
+  no_data: "checks.lowest_water_counting",
+  short_everywhere: "checks.lowest_water_no_value",
+  inactive: "checks.lowest_water_none",
+  not_applicable: "checks.lowest_water_none",
+};
+
+export function lowestWaterWords(entity: HassEntity | undefined): string | null {
+  const state = entity?.attributes.state;
+  return typeof state === "string" ? (LOWEST_WATER_WORDS[state] ?? null) : null;
+}
+
+/** W53: the water band the evidence judges, with its burns, where the plugin tells it; every
+ * figure `null` where it is missing or no finite number. The band and the outdoor temperature
+ * are in Home Assistant's unit. */
+export interface LowestWaterLook {
+  /** The judged band, as its two edges (a 2 K band: 30 and 32). */
+  band: [number, number] | null;
+  /** The burns counted in that band, and the burns a band needs. */
+  counted: number | null;
+  needed: number | null;
+  /** The outdoor temperature of the estimate from the boiler's power. */
+  outdoor: number | null;
+}
+
+export function lowestWaterLook(entity: HassEntity | undefined): LowestWaterLook {
+  const a = entity?.attributes ?? {};
+  const from = numberAttribute(a.reference);
+  const to = numberAttribute(a.reference_to);
+  const band: [number, number] | null = from != null && to != null && to > from ? [from, to] : null;
+  const bands: unknown[] = Array.isArray(a.bands) ? a.bands : [];
+  const found = bands.find(
+    (b): b is Record<string, unknown> =>
+      typeof b === "object" && b !== null && !Array.isArray(b) && (b as Record<string, unknown>).from === from,
+  );
+  return {
+    band,
+    counted: countAttribute(found?.counted),
+    needed: countAttribute(a.band_burns_needed),
+    outdoor: numberAttribute(a.estimate_outdoor),
+  };
 }
 
 // ---------------------------------------------------------------------------- the outdoor cut-off

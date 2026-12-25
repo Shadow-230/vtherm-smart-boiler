@@ -24,7 +24,12 @@ import {
   diagnosisReasons,
   diagnosisSizing,
   entityText,
+  EARLY_MIN_DAYS,
+  THRESHOLD_VAGUE_K,
+  hasSomethingToReset,
+  lowestWaterLook,
   lowestWaterWhy,
+  lowestWaterWords,
   outdoorCutoff,
   reasonCause,
   reasonFigures,
@@ -33,6 +38,7 @@ import {
   windowDays,
   type AlarmInfo,
   type BreakRow,
+  type BuildingValue,
   type DiagnosisBasis,
   type Localize,
   type ReasonFormat,
@@ -43,18 +49,25 @@ import {
 } from "./status";
 import { profileZone, userLocale } from "./time";
 import type { HassEntity, HomeAssistant, Installation } from "./types";
-import { attributeCelsius, entityCelsius } from "./units";
+import { attributeCelsius, differenceFromShown, entityCelsius, temperatureUnit } from "./units";
 import { secondAlone, secondAloneText } from "./second-circuit";
 import { waterSource, waterSourceNames, waterSourceText } from "./water-source";
 import { momentLabel } from "./why";
 
 export const STATUS_TAG = "vtherm-smart-boiler-status";
 
-/** The building values: the sensor, its reset button, the digits shown. */
-const BUILDING: [sensor: string, button: string, digits: number][] = [
-  ["loss_coefficient", "reset_loss_coefficient", 3],
-  ["heating_threshold", "reset_heating_threshold", 1],
+/** The building values: the sensor, its reset button, the button that undoes the reset (W34), the
+ * digits shown. */
+const BUILDING: [sensor: string, button: string, restore: string, digits: number][] = [
+  ["loss_coefficient", "reset_loss_coefficient", "restore_loss_coefficient", 3],
+  ["heating_threshold", "reset_heating_threshold", "restore_heating_threshold", 1],
 ];
+
+/** The confirmation each button asks for: what a reset costs (W34), or what its undo brings back. */
+const CONFIRM_TEXT: Record<string, string> = {
+  reset_loss_coefficient: "checks.reset_confirm_loss",
+  reset_heating_threshold: "checks.reset_confirm_threshold",
+};
 
 const ICONS: Record<Severity | SignalStatus | ReasonInfo["kind"], string> = {
   alarm: "!",
@@ -539,7 +552,110 @@ export class SmartBoilerStatus extends LitElement {
 
   // ----------------------------------------------------------------------- the building values
 
-  private buildingRow([key, button, digits]: (typeof BUILDING)[number]): TemplateResult | typeof nothing {
+  /** W34: a date as the user's language writes it, in the zone the profile asks for. */
+  private dateText(ms: number): string {
+    try {
+      return new Intl.DateTimeFormat(this.language, {
+        day: "numeric",
+        month: "short",
+        year: "numeric",
+        timeZone: profileZone(this.hass),
+      }).format(ms);
+    } catch {
+      return new Date(ms).toISOString().slice(0, 10);
+    }
+  }
+
+  /** W34: how far the measuring of a building value has got, in words — the early threshold on
+   * its own (it stands under the value in use), the rest in lines of the muted text under it.
+   * Nothing where the value counts, or the plugin (an older one) does not say. */
+  private progressText(key: string, value: BuildingValue, digits: number): { early: string; lines: string[] } {
+    const progress = value.progress;
+    if (!progress) return { early: "", lines: [] };
+    const isLoss = key === "loss_coefficient";
+    const degrees = temperatureUnit();
+    const lines: string[] = [];
+    let early = "";
+    const days = progress.days;
+    const needed = progress.daysNeeded;
+    const daysLine =
+      days == null || needed == null
+        ? ""
+        : this.t("checks.progress_days", { days: this.number(days, 0), needed: this.number(needed, 0) });
+    const first = this.number(EARLY_MIN_DAYS, 0);
+    const spreadLine =
+      progress.spread == null || progress.spreadNeeded == null
+        ? ""
+        : this.t("checks.progress_spread", {
+            spread: this.number(progress.spread, 0),
+            needed: this.number(progress.spreadNeeded, 0),
+            unit: degrees,
+          });
+    if (isLoss) {
+      if (value.early && value.value != null) {
+        // The early value is in the state: its range and accuracy, then how far the days have got.
+        const range = progress.likelyRange;
+        const accuracy = progress.accuracy == null ? null : this.number(progress.accuracy, 0);
+        if (range && accuracy != null) {
+          lines.push(
+            this.t("checks.early_range_accuracy", {
+              from: this.number(range[0], digits),
+              to: this.number(range[1], digits),
+              accuracy,
+            }),
+          );
+        } else if (range) {
+          lines.push(this.t("checks.early_range", { from: this.number(range[0], digits), to: this.number(range[1], digits) }));
+        } else if (accuracy != null) {
+          lines.push(this.t("checks.early_accuracy", { accuracy }));
+        }
+        if (daysLine) lines.push(daysLine);
+        if (spreadLine) lines.push(spreadLine);
+        lines.push(this.t("checks.early_shown_only"));
+      } else if (value.value == null && days != null) {
+        // No value at all yet: too few days, or days that cannot tell it.
+        const counts = needed == null ? "" : this.number(needed, 0);
+        lines.push(
+          days < EARLY_MIN_DAYS
+            ? this.t(counts ? "checks.progress_first_value" : "checks.progress_first_value_plain", {
+                days: this.number(days, 0),
+                first,
+                needed: counts,
+              })
+            : this.t("checks.progress_too_mild", { days: this.number(days, 0) }),
+        );
+      } else {
+        if (daysLine) lines.push(daysLine);
+        if (spreadLine) lines.push(spreadLine);
+      }
+    } else {
+      // The threshold: the days' own estimate beside the one in use, which stays in use.
+      const unit = degrees;
+      if (progress.early != null) {
+        const at = `${this.number(progress.early, digits)} ${unit}`;
+        early =
+          progress.accuracy == null
+            ? this.t("checks.early_threshold_plain", { value: at })
+            : this.t("checks.early_threshold", { value: at, accuracy: `${this.number(progress.accuracy, digits)} ${unit}` });
+        const range = progress.likelyRange;
+        if (range && differenceFromShown(range[1] - range[0]) >= THRESHOLD_VAGUE_K) {
+          early = `${early} ${this.t("checks.early_threshold_usual")}`;
+        }
+      }
+      if (days != null && days < EARLY_MIN_DAYS) {
+        lines.push(this.t("checks.progress_first_threshold", { days: this.number(days, 0), first }));
+      } else if (daysLine) {
+        lines.push(daysLine);
+      }
+      if (spreadLine) lines.push(spreadLine);
+      if (progress.early != null) lines.push(this.t("checks.early_shown_only"));
+    }
+    if (progress.waitsFor === "spread") lines.push(this.t("checks.progress_waits_spread"));
+    if (progress.waitsFor === "accuracy") lines.push(this.t("checks.progress_waits_accuracy"));
+    return { early, lines };
+  }
+
+  private buildingRow([key, button, restore, digits]: (typeof BUILDING)[number]): TemplateResult | typeof nothing {
     const sensor = this.entity(key);
     const value = buildingValue(sensor);
     if (!sensor || !value) return nothing;
@@ -561,18 +677,31 @@ export class SmartBoilerStatus extends LitElement {
             })
           : this.t("checks.measured", { value: `${this.number(value.measured, digits)}${unit}`, confidence }),
       );
-    } else {
+    } else if (!value.progress) {
       parts.push(this.t("checks.not_measured"));
     }
+    // W34: a fit that does not count is not given as measured; how far the measuring has got is.
+    const { early, lines } = this.progressText(key, value, digits);
+    if (value.early && !value.progress) lines.push(this.t("checks.early_shown_only"));
+    parts.push(...lines);
     const resetId = this.installation?.entities[button];
-    const canReset = this.isAdmin && resetId != null && value.measured != null;
+    const canReset = this.isAdmin && resetId != null && hasSomethingToReset(value);
+    // The undo stands beside the reset only while the plugin has a reset to undo: its button is
+    // then available.
+    const restoreId = this.installation?.entities[restore];
+    const restoreState = this.entity(restore)?.state;
+    const canRestore = restoreId != null && restoreState != null && restoreState !== "unavailable";
     return html`<div class="building">
       <div class="head">
         <span class="label">${this.nameOf("sensor", key)}</span>
         ${source ? html`<span class="chip source">${source}</span>` : nothing}
       </div>
       <div class="big">${value.value == null ? "—" : `${this.number(value.value, digits)}${unit}`}</div>
-      <p class="muted small">${parts.join(" · ")}</p>
+      ${early ? html`<p class="small">${early}</p>` : nothing}
+      ${parts.length ? html`<p class="muted small">${parts.join(" · ")}</p>` : nothing}
+      ${value.reset
+        ? html`<p class="muted small">${this.t("checks.reset_on", { date: this.dateText(value.reset.at) })}</p>`
+        : nothing}
       ${value.mismatch
         ? html`<p class="small warn-text">
             <span class="mark warning" aria-hidden="true">!</span>${entityText(this.texts, "sensor", key, "state_attributes.mismatch.name", this.t("checks.mismatch"))}
@@ -583,7 +712,27 @@ export class SmartBoilerStatus extends LitElement {
             ${this.nameOf("button", button)}
           </button>`
         : nothing}
+      ${canRestore
+        ? html`<button class="outline" ?disabled=${!this.isAdmin} @click=${() => this.ask(restore)}>
+            ${this.t("checks.restore")}
+          </button>`
+        : nothing}
     </div>`;
+  }
+
+  /** W34: what a button's confirmation says — what a reset costs, or what its undo brings back,
+   * with the days before the reset and since it, and the date. */
+  private confirmText(button: string): string {
+    const known = CONFIRM_TEXT[button];
+    if (known) return this.t(known);
+    const row = BUILDING.find(([, , restore]) => restore === button);
+    const reset = row ? buildingValue(this.entity(row[0]))?.reset : null;
+    if (!reset || reset.daysBefore == null || reset.daysSince == null) return this.t("checks.restore_confirm_plain");
+    return this.t("checks.restore_confirm", {
+      before: this.number(reset.daysBefore, 0),
+      since: this.number(reset.daysSince, 0),
+      date: this.dateText(reset.at),
+    });
   }
 
   private buildingCard(): TemplateResult {
@@ -609,7 +758,9 @@ export class SmartBoilerStatus extends LitElement {
     try {
       await this.hass.callService("button", "press", { entity_id: entityId });
     } catch (err) {
-      this.error = this.t("checks.reset_failed", { message: errorText(err, this.hass?.language) });
+      this.error = this.t(button in CONFIRM_TEXT ? "checks.reset_failed" : "checks.restore_failed", {
+        message: errorText(err, this.hass?.language),
+      });
     }
   }
 
@@ -633,20 +784,49 @@ export class SmartBoilerStatus extends LitElement {
     if (typeof a.water_of === "string") add("water_of", attr("water_of", a.water_of));
     add("counted_burns", typeof a.counted_burns === "number" ? this.number(a.counted_burns, 0) : null);
     add("short_share", typeof a.short_share === "number" ? `${this.number(a.short_share, 0)} %` : null);
-    add("reference", degrees(a.reference, 1));
+    // W53: the judged water band, as "30–32 °C"; the old single reference where there is no band.
+    const look = lowestWaterLook(sensor);
+    const band = look.band ? `${this.number(look.band[0], 0)}–${this.number(look.band[1], 0)} ${temperatureUnit()}` : null;
+    add("reference", band ?? degrees(a.reference, 1));
     add("window_days", typeof a.window_days === "number" ? this.number(a.window_days, 0) : null);
     if (typeof a.source === "string") add("source", attr("source", a.source));
     const estimate = degrees(a.estimate_from_power, 0);
     const missing = Array.isArray(a.missing) ? a.missing.filter((m): m is string => typeof m === "string") : [];
     // I20.6: why nothing is proposed now, where nothing is; the evidence's state otherwise.
+    // W53: where there is no value, words stand in its place (a temperature sensor takes no text),
+    // and the band's own burns are told.
     const why = lowestWaterWhy(sensor);
+    const words = value == null ? lowestWaterWords(sensor) : null;
+    const state = typeof a.state === "string" ? a.state : null;
+    const bandWhy =
+      band == null
+        ? null
+        : state === "good_enough"
+          ? this.t("checks.lowest_water_good_band", { band })
+          : state === "no_data" && look.counted != null && look.needed != null
+            ? this.t("checks.lowest_water_counting_band", {
+                counted: this.number(look.counted, 0),
+                needed: this.number(look.needed, 0),
+                band,
+              })
+            : null;
+    const outdoor = look.outdoor == null ? null : `${this.number(look.outdoor, 0)} ${temperatureUnit()}`;
     return html`<section class="card">
       <div class="head"><h3>${this.nameOf("sensor", key)}</h3></div>
-      <div class="big">${formatTemperature(value, this.language, 0)}</div>
-      ${why ? html`<p>${this.t(why)}</p>` : typeof a.state === "string" ? html`<p>${attr("state", a.state)}</p>` : nothing}
+      <div class="big">${words ? this.t(words) : formatTemperature(value, this.language, 0)}</div>
+      ${bandWhy
+        ? html`<p>${bandWhy}</p>`
+        : why
+          ? html`<p>${this.t(why)}</p>`
+          : typeof a.state === "string"
+            ? html`<p>${attr("state", a.state)}</p>`
+            : nothing}
       ${facts.length ? html`<p class="muted small">${facts.join(" · ")}</p>` : nothing}
       ${estimate
-        ? html`<p class="muted small">${label("estimate_from_power")}: ${estimate}</p>`
+        ? html`<p class="muted small">
+            ${label("estimate_from_power")}: ${estimate}
+            ${this.t(outdoor ? "checks.lowest_water_estimate_at" : "checks.lowest_water_estimate_if", { outdoor: outdoor ?? "" })}
+          </p>`
         : typeof a.estimate_gap === "string"
           ? html`<p class="muted small">${label("estimate_gap")} ${attr("estimate_gap", a.estimate_gap)}</p>`
           : nothing}
@@ -668,11 +848,15 @@ export class SmartBoilerStatus extends LitElement {
       </div>
       ${confirming
         ? html`<dialog aria-labelledby="reset-title" @cancel=${() => (this.confirming = "")}>
-            <h2 id="reset-title">${this.nameOf("button", confirming)}</h2>
-            <p>${this.t("checks.reset_body")}</p>
+            <h2 id="reset-title">
+              ${confirming in CONFIRM_TEXT ? this.nameOf("button", confirming) : this.t("checks.restore")}
+            </h2>
+            <p>${this.confirmText(confirming)}</p>
             <div class="actions">
               <button class="text" @click=${() => void this.decide(false)}>${this.t("checks.cancel")}</button>
-              <button class="primary" @click=${() => void this.decide(true)}>${this.t("checks.reset")}</button>
+              <button class="primary" @click=${() => void this.decide(true)}>
+                ${this.t(confirming in CONFIRM_TEXT ? "checks.reset" : "checks.restore")}
+              </button>
             </div>
           </dialog>`
         : nothing}

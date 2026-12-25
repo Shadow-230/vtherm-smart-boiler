@@ -192,6 +192,11 @@ export class SmartBoilerJournal extends LitElement {
     return userLocale(this.hass);
   }
 
+  /** W34: who reset a building value is told to administrators only. */
+  private get isAdmin(): boolean {
+    return this.hass?.user?.is_admin === true;
+  }
+
   /** The time shown: the part zoomed into, else the range's window as of the last read. */
   private shownWindow(): [number, number] {
     if (this.zoom) return this.zoom;
@@ -506,6 +511,30 @@ export class SmartBoilerJournal extends LitElement {
               ? this.t("journal.boiler_shows", { value: this.water(shown) })
               : this.t("journal.boiler_shows_asked", { value: this.water(shown), asked: this.water(asked) });
         return { title: this.t(`journal.${entry.kind}`), detail };
+      }
+      case "building_reset":
+      case "building_restored": {
+        // W34: which measured building value, what it was (a reset only; none where it had none),
+        // and — to an administrator, the only one the plugin names it to — who: a person by name,
+        // else an automation. A value the page does not know is called a measured building value.
+        const subject = entry.subject === "loss_coefficient" || entry.subject === "heating_threshold" ? entry.subject : "";
+        const value = subject ? this.t(`journal.building_of.${subject}`) : this.t("journal.building_unknown");
+        const words = { t: (key: string) => this.t(key), language: this.language };
+        const was =
+          entry.kind !== "building_reset"
+            ? ""
+            : typeof entry.value === "number" && Number.isFinite(entry.value)
+              ? this.t("journal.building_was", {
+                  value: changeValue(entry.value, subject === "heating_threshold" ? "°C" : "kW/K", words),
+                })
+              : this.t("journal.building_was_none");
+        const name = typeof entry.user_name === "string" ? entry.user_name.trim() : "";
+        const who = !this.isAdmin
+          ? ""
+          : name
+            ? this.t("journal.building_by", { user: name })
+            : this.t("journal.building_by_automation");
+        return { title: this.t(`journal.${entry.kind}`, { value }), detail: [was, who].filter(Boolean).join(" · ") };
       }
       default:
         return { title: this.t(`journal.${entry.kind}`), detail: this.reasons(entry.reasons) };
