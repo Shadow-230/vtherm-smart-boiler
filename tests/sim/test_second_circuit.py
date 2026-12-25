@@ -47,6 +47,10 @@ def state_of(hass: HomeAssistant, entity_id: str) -> str:
 
 # --- its entities -------------------------------------------------------------------------------
 
+# Rooms start at 14 °C. In the half hour watched, the house's own gains and the rooms that are
+# heated bring one without water to 14.10 °C, and its own water brings a slow one to 14.20 °C.
+UNHEATED = HEATED = 14.15
+
 
 async def test_without_the_yaml_key_no_second_circuit_is_made_or_fitted(
     hass: HomeAssistant, freezer: Any
@@ -107,10 +111,10 @@ async def test_every_write_to_the_second_circuit_is_recorded_with_its_time(
 ) -> None:
     assert await setup(hass, freezer, second_circuit=True, circuits=[MIXED2])
     sim = hass.data["boiler_sim"].sim
-    count = len(sim.mixing_writes)
+    count = len(sim.second_writes)
     await write(hass, SETPOINT, 33.0)
-    assert len(sim.mixing_writes) == count + 1
-    when, *_kind, value = sim.mixing_writes[-1]
+    assert len(sim.second_writes) == count + 1
+    when, *_kind, value = sim.second_writes[-1]
     assert value == 33.0
     assert when == pytest.approx(hass.data["boiler_sim"].now(), abs=1.0)
 
@@ -146,7 +150,7 @@ async def test_the_second_circuit_mixes_its_setpoint_from_hotter_water(
     assert number(hass, WATER) == pytest.approx(32.0, abs=1.0)
     assert number(hass, READ_BACK) == 32.0
     assert state_of(hass, ACTIVE) == "on"
-    assert room(hass, LIVING) > 14.0  # its rooms get the heat
+    assert room(hass, LIVING) > HEATED  # its rooms get the heat
 
 
 @pytest.mark.parametrize("device", ["boiler", "module"])
@@ -158,8 +162,8 @@ async def test_a_switch_off_gives_its_rooms_no_heat_and_the_water_stands(
     await run_heating(hass, freezer, 1800)
     assert state_of(hass, ACTIVE) == "off"
     assert number(hass, WATER) < 28.0  # no flow: it stands at its start, far from 32
-    assert room(hass, LIVING) < 14.0  # cooling, no heat
-    assert room(hass, BEDROOM) > 14.0 or room(hass, BATH) > 14.0  # circuit 1 heats its own
+    assert room(hass, LIVING) < UNHEATED  # cooling, no heat
+    assert room(hass, BEDROOM) > HEATED or room(hass, BATH) > HEATED  # circuit 1 heats its own
 
 
 async def test_the_boiler_heats_for_the_second_circuit_while_circuit_1_is_off(
@@ -179,9 +183,9 @@ async def test_the_boiler_heats_for_the_second_circuit_while_circuit_1_is_off(
     assert burned
     assert peak >= 36.0
     assert number(hass, WATER) == pytest.approx(32.0, abs=1.0)
-    assert room(hass, LIVING) > 14.0
-    assert room(hass, BEDROOM) < 14.0  # no water for the rooms of circuit 1
-    assert room(hass, BATH) < 14.0
+    assert room(hass, LIVING) > HEATED
+    assert room(hass, BEDROOM) < UNHEATED  # no water for the rooms of circuit 1
+    assert room(hass, BATH) < UNHEATED
     assert state_of(hass, ACTIVE) == "on"
 
 
@@ -193,7 +197,7 @@ async def test_a_mixer_module_does_not_make_the_boiler_heat_for_its_circuit_alon
     await start_second(hass, freezer, "module", setpoint=60.0, topology="standalone")
     assert not await run_heating(hass, freezer, 1800)
     assert state_of(hass, ACTIVE) == "off"
-    assert room(hass, LIVING) < 14.0
+    assert room(hass, LIVING) < UNHEATED
 
 
 @pytest.mark.parametrize(("device", "raised"), [("boiler", True), ("module", False)])
@@ -244,7 +248,7 @@ async def test_a_circuit_that_never_runs_is_never_active(hass: HomeAssistant, fr
         await advance(hass, freezer, 10)
         assert state_of(hass, ACTIVE) == "off"
     assert state_of(hass, SWITCH) == "on"
-    assert room(hass, LIVING) < 14.0
+    assert room(hass, LIVING) < UNHEATED
 
 
 async def test_a_circuit_that_ignores_writes_keeps_what_it_had(

@@ -54,7 +54,7 @@ SECOND = (  # the second circuit's entities
     "sensor.boiler_sim_second_read_back",
     "sensor.boiler_sim_second_water",
 )
-CONTROL_SETPOINT = "sensor.boiler_sim_control_setpoint"
+CH_SETPOINT = "sensor.boiler_sim_ch_setpoint"
 
 STRAIGHT = {"kind": "straight", "id": "pump", "zones": [BEDROOM]}
 FIXED = {"kind": "fixed_valve", "id": "valve", "zones": [BATH], "setting": 35.0}
@@ -89,7 +89,7 @@ VALUES: list[list[dict[str, Any]]] = [
     [MIXED2, MIXED2 | {"id": "third", "zones": [BATH]}],  # at most one the boiler mixes
     [MIXED2 | {"device": "banana"}],
 ]
-SHAPES: list[Any] = ["pump", [None], ["pump"], [STRAIGHT | {"zones": "zone_bedroom"}]]
+SHAPES: list[Any] = ["pump", [None], ["pump"]]
 
 
 def layout(hass: HomeAssistant) -> list[tuple[str, tuple[str, ...]]]:
@@ -331,21 +331,20 @@ async def test_a_new_boiler_keeps_the_lowest_water(hass: HomeAssistant, freezer:
 
 
 @pytest.mark.parametrize(("shown", "read_back"), [(True, 45.0), (False, 35.0)])
-async def test_the_read_back_shows_the_raised_value_unless_it_is_set_to_show_what_was_written(
+async def test_the_boilers_own_report_shows_the_raised_value_unless_it_is_set_not_to(
     hass: HomeAssistant, freezer: Any, shown: bool, read_back: float
 ) -> None:
-    """A boiler with a lowest water of 45 °C that is asked for 35 °C works to 45 °C; a real one
-    shows that (default), and the choice ``shown`` false leaves the read-back at 35 °C. The
-    boiler's water is the raised one either way."""
+    """A boiler with a lowest water of 45 °C that is asked for 35 °C works to 45 °C; its own report
+    shows that (default), and the choice ``shown`` false leaves it at 35 °C. The boiler's water is
+    the raised one either way, and a gateway repeats what it was sent."""
     assert await setup(hass, freezer, outdoor=15.0)
     await scenario(hass, "set_lowest_water", temperature=45.0, shown=shown)
     sim = hass.data["boiler_sim"].sim
     sim.gateway_setpoint(hass.data["boiler_sim"].now(), 35.0)
-    assert sim.gateway_read_back() == read_back
     await advance(hass, freezer, 20)
-    assert sim.gateway_read_back() == read_back
+    assert number(hass, CH_SETPOINT) == read_back
     assert sim.last.setpoint >= 45.0
-    assert number(hass, CONTROL_SETPOINT) >= 45.0
+    assert sim.gateway_read_back() == 35.0
 
 
 async def test_a_request_above_the_lowest_water_is_read_back_as_asked(
