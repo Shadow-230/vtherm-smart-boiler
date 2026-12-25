@@ -203,6 +203,40 @@ async def test_a_reload_reads_the_recorder_only_since_the_copy(
     assert _read_from(recorder) > now  # older days apart: other settings summarise them again
 
 
+async def test_a_burn_of_a_tenth_of_a_second_is_there_after_a_reload(
+    hass: HomeAssistant, hass_storage: dict[str, Any], freezer: Any, recorder: Recorder
+) -> None:
+    """O14: the copy kept whole seconds, so a burn shorter than one was gone after a reload (the
+    recorder and the live history had it). Two such burns, well before the copy's cut: both
+    edges of both are in the history after the reload, to the millisecond, read from the copy."""
+    entry = await _start(hass, recorder, freezer)
+    base = dt_util.utcnow().timestamp()
+    expected: list[tuple[float, bool]] = []
+    for on, off in ((0.2, 0.3), (0.6, 0.7)):
+        for offset, flame in ((on, True), (off, False)):
+            freezer.move_to(datetime.fromtimestamp(base + offset, UTC))
+            recorder.set({Signal.FLAME: flame})
+            await hass.async_block_till_done()
+            expected += [(base + offset, flame)]
+    freezer.tick(timedelta(minutes=5))
+
+    def burns() -> list[tuple[float, Any]]:
+        flame = entry.runtime_data.history.signals[Signal.FLAME]
+        return [(s.t, s.value) for s in flame if base <= s.t < base + 1]
+
+    def same(found: list[tuple[float, Any]]) -> bool:  # to the millisecond, floored
+        return len(found) == len(expected) and all(
+            value == flame and -1e-6 <= wanted - t < 0.0011
+            for (t, value), (wanted, flame) in zip(found, expected, strict=True)
+        )
+
+    assert same(burns())  # the live history has them
+    await _reload(hass, entry)
+    assert hass_storage[_key(entry)]["data"]["format"] == 2
+    assert entry.runtime_data.start_read["copy_used"] is True
+    assert same(burns()), burns()
+
+
 def _unit(hass: HomeAssistant, recorder: Recorder) -> None:
     entity = recorder.boiler.entity(Signal.FLOW)
     state = hass.states.get(entity)
@@ -222,6 +256,15 @@ def _newer_store(hass_storage: dict[str, Any], key: str) -> None:
     hass_storage[key]["version"] = 99
 
 
+def _format_one(hass_storage: dict[str, Any], key: str) -> None:
+    """The copy as the plugin wrote it before the milliseconds (O14): format 1, times in seconds."""
+    data = hass_storage[key]["data"]
+    data["format"] = 1
+    for name, text in data["series"].items():
+        steps = [part.partition(":") for part in text.split(",")] if text else []
+        data["series"][name] = ",".join(f"{int(step) // 1000}:{value}" for step, _c, value in steps)
+
+
 @pytest.mark.parametrize(
     ("case", "reason"),
     [
@@ -230,6 +273,7 @@ def _newer_store(hass_storage: dict[str, Any], key: str) -> None:
         ("version", "plugin"),
         ("garbled", "signal.flame cannot be read"),
         ("newer_store", "the copy cannot be read"),
+        ("format_one", "another format (1)"),
         ("too_old", "before the window"),
         ("purged", "no longer reaches"),
         ("gap_fails", "could not be read since"),
@@ -259,10 +303,13 @@ async def test_a_copy_in_doubt_is_not_used(
         hass.config_entries.async_update_entry(entry, options={**entry.options, "signals": signals})
     elif case == "unit":
         _unit(hass, recorder)
-    elif case in ("version", "garbled", "newer_store"):
-        {"version": _version, "garbled": _garbled, "newer_store": _newer_store}[case](
-            hass_storage, key
-        )
+    elif case in ("version", "garbled", "newer_store", "format_one"):
+        {
+            "version": _version,
+            "garbled": _garbled,
+            "newer_store": _newer_store,
+            "format_one": _format_one,
+        }[case](hass_storage, key)
     elif case == "too_old":
         freezer.tick(timedelta(days=HISTORY_DAYS + 1))
     elif case == "purged":

@@ -117,7 +117,8 @@ def test_a_fingerprint_without_its_series_writes_nothing() -> None:
 
 
 def test_what_is_written_reads_back_the_same() -> None:
-    """Whole seconds and numbers exactly as kept: what is read back equals what was written."""
+    """Times (whole seconds here, so exact) and numbers as kept: what is read back equals what was
+    written."""
     stored = _stored()
     assert stored["format"] == FORMAT
     assert stored["cut"] == CUT
@@ -136,15 +137,117 @@ def test_what_is_written_reads_back_the_same() -> None:
     assert _samples(again.series["signal.flow"]) == _samples(history.signals[Signal.FLOW])
 
 
-def test_fractions_of_a_second_are_dropped_and_two_samples_in_one_second_merge() -> None:
-    history = History(
-        signals={Signal.FLOW: Series([(1000.2, 30.0), (1000.7, 31.0), (1002.9, 32.0)])}
-    )
-    fingerprint = {**FINGERPRINT, "series": {"signal.flow": FINGERPRINT["series"]["signal.flow"]}}
+def _only(name: str) -> dict[str, Any]:
+    return {**FINGERPRINT, "series": {name: FINGERPRINT["series"][name]}}
+
+
+def _round_trip(name: str, samples: list[tuple[float, Any]], cut: float = CUT) -> Series[Any]:
+    """The series as the store writes it, through a JSON round trip, and read back."""
+    import json
+
+    fingerprint = _only(name)
+    stored = history_to_stored({name: Series(samples)}, fingerprint, cut, 1_000_000)
+    assert stored is not None
+    read = history_from_stored(json.loads(json.dumps(stored)), fingerprint, NOW, NOW - 8 * DAY)
+    assert read.reason is None
+    assert read.series is not None
+    return read.series[name]
+
+
+def _kept_to_the_millisecond(read: float, original: float) -> bool:
+    """Floored to the millisecond, never rounded up: not after the original, less than a
+    millisecond before it (a hair of float noise allowed)."""
+    return -1e-6 <= original - read < 0.001 + 1e-6
+
+
+def test_the_times_are_written_as_whole_milliseconds_each_after_the_one_before() -> None:
+    """O14: the first moment in milliseconds since the epoch, each later one in milliseconds since
+    the one before, as integers in the text."""
+    samples = [(1000.25, 30.0), (1000.5, 31.0), (1003.0, 32.0)]
+    history = History(signals={Signal.FLOW: Series(samples)})
+    fingerprint = _only("signal.flow")
     stored = history_to_stored(named_series(history), fingerprint, 2000, 100)
     assert stored is not None
+    assert stored["series"] == {"signal.flow": "1000250:30.0,250:31.0,2500:32.0"}
     read = history_from_stored(stored, fingerprint, 2500.0, 0.0)
-    assert _samples(read.series["signal.flow"]) == [(1000.0, 31.0), (1002.0, 32.0)]
+    assert _samples(read.series["signal.flow"]) == samples
+
+
+@pytest.mark.parametrize(
+    "burns",
+    [[(0.2, 0.3)], [(0.1, 0.2), (0.5, 0.6)]],
+    ids=["one_burn", "two_burns_in_one_second"],
+)
+def test_a_flame_on_and_off_within_one_second_survives_to_the_millisecond(
+    burns: list[tuple[float, float]],
+) -> None:
+    """O14: a burn shorter than a second (on at 100.2, off at 100.3) was gone after a reload —
+    two samples in one second merged. Both edges are there now, each within a millisecond."""
+    base = float(CUT - 3600)
+    samples: list[tuple[float, Any]] = [(base, False)]
+    for on, off in burns:
+        samples += [(base + on, True), (base + off, False)]
+    read = _samples(_round_trip("signal.flame", samples))
+    assert [value for _t, value in read] == [value for _t, value in samples]
+    for (got, _v), (wanted, _w) in zip(read, samples, strict=True):
+        assert _kept_to_the_millisecond(got, wanted), (got, wanted)
+    for (on_t, _a), (off_t, _b) in zip(read[1::2], read[2::2], strict=True):
+        assert 0 < off_t - on_t < 0.2
+
+
+def test_two_samples_in_one_millisecond_may_merge_the_later_kept() -> None:
+    base = float(CUT - 3600)
+    read = _round_trip("signal.flow", [(base, 29.0), (base + 0.2001, 30.0), (base + 0.2009, 31.0)])
+    samples = _samples(read)
+    assert samples[0] == (base, 29.0)
+    assert samples[-1][1] == 31.0  # the later of the two
+    assert _kept_to_the_millisecond(samples[-1][0], base + 0.2009)
+    assert [t for t, _v in samples] == sorted(t for t, _v in samples)
+
+
+def test_fractions_of_a_long_series_do_not_drift() -> None:
+    """O14: each time is floored once, as an absolute number of milliseconds, and the steps are
+    taken between those — so thousands of samples at odd fractions stay each within a
+    millisecond, the last as the first."""
+    base = 1_799_000_000.123
+    samples = [(base + i * 1.0173, 20.0 + (i % 2)) for i in range(5000)]
+    read = _samples(_round_trip("signal.flow", samples))
+    assert len(read) == len(samples)
+    for (got, value), (wanted, expected) in zip(read, samples, strict=True):
+        assert value == expected
+        assert _kept_to_the_millisecond(got, wanted), (got, wanted)
+
+
+@pytest.mark.parametrize("cut", [float(CUT), CUT - 0.5], ids=["whole_second", "half_second"])
+def test_a_sample_a_hair_before_the_cut_is_kept_and_stays_before_it(cut: float) -> None:
+    """An epoch-size time (1.8e9 s) with a fraction reads back within a millisecond — and, being
+    floored, never at or after the cut, whose own moment the recorder is read from."""
+    samples = [(cut - 600.1234567, 4.0), (cut - 0.0004, 5.0)]
+    got = _samples(_round_trip("signal.flow", samples, cut))
+    assert [value for _t, value in got] == [4.0, 5.0]
+    for (t, _v), (wanted, _w) in zip(got, samples, strict=True):
+        assert _kept_to_the_millisecond(t, wanted)
+        assert t < cut
+
+
+@pytest.mark.parametrize("after", [0.0, 0.0004], ids=["at_the_cut", "a_hair_after_it"])
+def test_a_sample_at_or_after_the_cut_writes_nothing(after: float) -> None:
+    named = {"signal.flow": Series([(CUT - 5.0, 4.0), (CUT + after, 5.0)])}
+    assert history_to_stored(named, _only("signal.flow"), CUT, 1_000) is None
+
+
+def test_a_copy_of_format_one_is_refused_and_nothing_of_it_is_used() -> None:
+    """O14: format 1 wrote whole seconds, which format 2 would read as milliseconds: not used,
+    for its format — the recorder is read in full."""
+    assert FORMAT == 2
+    stored = _stored()
+    stored["format"] = 1
+    stored["series"]["signal.flow"] = f"{CUT - 7200}:35.25,600:45.125,6600:0.1"  # seconds
+    read = history_from_stored(stored, FINGERPRINT, NOW, NOW - 8 * DAY)
+    assert read.series is None
+    assert read.cut is None
+    assert read.reason is not None
+    assert "another format (1)" in read.reason
 
 
 @pytest.mark.parametrize(
@@ -203,6 +306,7 @@ _DELETE = object()
     ("path", "value", "reason"),
     [
         (("format",), 0, "format"),
+        (("format",), 1, "format"),  # O14: the copy that kept whole seconds
         (("format",), _DELETE, "format"),
         (("fingerprint", "plugin"), "0.2.2", "plugin"),
         (("fingerprint", "unitless"), "°F", "unitless"),
@@ -222,7 +326,17 @@ _DELETE = object()
         (("series", "signal.flow"), "1:2,x:3", "signal.flow"),
         (("series", "signal.flow"), "100:2,-5:3", "signal.flow"),
         (("series", "signal.flow"), "100:2,5", "signal.flow"),
-        (("series", "signal.flow"), f"{CUT}:2.0", "signal.flow"),  # at the cut: not before it
+        # O14: the steps are whole milliseconds: a fraction, NaN or nothing is damage.
+        (("series", "signal.flow"), "1.5:1", "signal.flow"),
+        (("series", "signal.flow"), "100000:2,1.5:3", "signal.flow"),
+        (("series", "signal.flow"), "nan:1", "signal.flow"),
+        (("series", "signal.flow"), ":1", "signal.flow"),
+        (("series", "signal.flow"), "100000:2,:3", "signal.flow"),
+        (("series", "signal.flow"), "100000:2,-1:3", "signal.flow"),  # one millisecond back
+        (("series", "signal.flame"), "100000:1,1.5:0", "signal.flame"),
+        # At the cut, in milliseconds: not before it; and one millisecond after it.
+        (("series", "signal.flow"), f"{CUT * 1000}:2.0", "signal.flow"),
+        (("series", "signal.flow"), f"{CUT * 1000 - 999}:2.0,1000:3.0", "signal.flow"),
         (("series", "signal.flame"), "100:2", "signal.flame"),
         (("series", "signal.flow"), "100:nan", "signal.flow"),
         (("series", "signal.flow"), "100:warm", "signal.flow"),
@@ -241,7 +355,7 @@ _DELETE = object()
         (("series", "outdoor_cutoff"), "100:nan", "outdoor_cutoff"),
         (("series", "outdoor_cutoff"), "x:1", "outdoor_cutoff"),
         (("series", "outdoor_cutoff"), 17, "outdoor_cutoff"),
-        (("series", "outdoor_cutoff"), f"{CUT}:1", "outdoor_cutoff"),  # at the cut
+        (("series", "outdoor_cutoff"), f"{CUT * 1000}:1", "outdoor_cutoff"),  # at the cut
         (("fingerprint", "series", "outdoor_cutoff"), _DELETE, "series"),  # a store from before
         (("series",), [], "series"),
     ],
