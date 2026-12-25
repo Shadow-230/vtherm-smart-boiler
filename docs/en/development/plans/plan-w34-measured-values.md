@@ -16,9 +16,9 @@ written to a boiler.
 
 ✅ W34.A: the owner approved this plan on 2026-12-25, with the recommended choices: W34-D1 (a), the
 early values are shown only, and W34-D2 (a), administrators and automations reset and undo.
-It is built **after W32 is in `qas`**: W32 (branch
-`claude/project-thread-97yo7l`) changes `core/lowest_water.py`, `coordinator.py` and the page, and
-is read again before the first step. W34 and W53 are two pull requests, W34 first.
+The same day the owner put it into the release W32 goes out in ("the last changes of the new
+version", with many agents): both items are built at once, on a branch that stands on W32's
+(`claude/project-thread-97yo7l`), and go into `qas` with it or after it.
 
 ## Where this comes from
 
@@ -231,9 +231,9 @@ the same.
   or too large a boiler. Today's +2 K would be a guess. The page points to the diagnosis's breaks.
 - No band with 20 burns: `no_data`, with the fullest band's count.
 - With control on, bands that lie whole below the lowest water set are left out: that water cannot
-  come again. The band that holds the setting counts only the days begun since the setting was last
-  changed (its moment is stored): the same water before came in colder weather, and would call a
-  raise good that nothing has tried yet.
+  come again. After a change of that setting (its moment is stored) only the days begun since count,
+  in every band: older burns at that water came in other weather, and would call a raise good that
+  nothing has tried yet, or ask for the next step at once.
 
 **W53-3 How long.** The last 28 days, the diagnosis's window. Where the **plugin** sets the water, a
 band short of 20 burns may take days up to 180 back (a winter half-year), so autumn's mild weather

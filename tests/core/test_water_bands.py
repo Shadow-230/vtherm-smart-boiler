@@ -632,7 +632,7 @@ def test_a_band_twice_in_a_list_is_read_as_none(where: str) -> None:
         [1, 2, 3],
         ["a", "b"],
         {"main": 1},
-        object(),
+        pytest.param(object(), id="object"),
     ],
     ids=repr,
 )
