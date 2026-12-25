@@ -19,6 +19,10 @@ W33: the outdoor cut-off beginning to hold heating off, and ending, are journale
 (``core.journal``) from control's status while control holds the boiler; while it does not, the
 cut-off only "would hold" and the journal says nothing of it.
 
+W34: a reset of a measured building value, and its undo, are journaled (``building_reset``,
+``building_restored``) with who pressed — the Home Assistant user's ID, none for an automation —
+by the coordinator's reset and undo.
+
 I22.19: a settings save — from the settings or the Boiler page, whose save goes through the
 settings' own form — lists each field it changed, before → after with its unit, from the options
 this run started with to those just stored; the MQTT top topic and node only as changed.
@@ -47,6 +51,8 @@ from .core.journal import (
     JournalState,
     Kind,
     Observed,
+    building_reset,
+    building_restored,
     entry_from_stored,
     entry_to_stored,
     follow,
@@ -362,6 +368,23 @@ class Journal:
         if self._state.stopped:
             return
         self._add([probe_not_followed(at, shown, asked)])
+
+    def building_reset(
+        self, at: float, parameter: str, value: float | None, user: str | None
+    ) -> None:
+        """W34: the measured building value ``parameter`` was set aside — ``value`` what it was,
+        ``None`` where none was measured —, by the Home Assistant user ``user``, or by an
+        automation (``None``); nothing once the stop is journaled."""
+        if self._state.stopped:
+            return
+        self._add([building_reset(at, parameter, value, user)])
+
+    def building_restored(self, at: float, parameter: str, user: str | None) -> None:
+        """W34: the reset of ``parameter`` was undone, by ``user`` (``None``: an automation);
+        nothing once the stop is journaled."""
+        if self._state.stopped:
+            return
+        self._add([building_restored(at, parameter, user)])
 
     async def async_stop(self, *, disabled: bool = False) -> None:
         """The entry unloads: the stop is journaled with its cause — Home Assistant stopping, the

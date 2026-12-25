@@ -38,7 +38,7 @@ from .control_config import (
     highest_water_temperature,
 )
 from .coordinator import MonitorData, SmartBoilerConfigEntry, SmartBoilerCoordinator
-from .core.building import measured_range
+from .core.building import MIN_KNOWN_DAYS, MIN_OUTDOOR_SPREAD_K, EarlyValue, measured_range
 from .core.controller import ControlMode
 from .core.curve import slope_of
 from .core.curve_view import curve_water
@@ -353,41 +353,114 @@ def _report_attributes(data: MonitorData) -> dict[str, Any]:
     }
 
 
+EARLY = "early"  # W34: the source of a state that is an early value, nothing uses yet
+
+
+def _counts(data: MonitorData, key: ParameterKey) -> bool:
+    """The value in use is one the days gave and the plugin counts (measured with confidence) —
+    not the class default. Nothing is entered since I14.11."""
+    effective = data.parameters.get(key).effective()
+    return effective is not None and effective.source is not Source.DEFAULT
+
+
+def _early_state(data: MonitorData, key: ParameterKey) -> EarlyValue | None:
+    """W34: the early value that is the sensor's state — the heat loss's only, and only while
+    no value counts: the threshold's state stays the one in use (it is the degree-days' base)."""
+    if key is not ParameterKey.LOSS_COEFFICIENT or _counts(data, key):
+        return None
+    early = data.early.get(key)
+    return early if early is not None and early.value is not None else None
+
+
 def _parameter_value(key: ParameterKey, digits: int) -> Callable[[MonitorData], Value]:
     """The building value in use: the measured one with the confidence the plugin counts, else
-    the class default — its source shown beside it."""
+    the class default — its source shown beside it. W34: the heat loss, with none counting,
+    shows its early value (source ``early``) in place of nothing — or of a default."""
 
     def value(data: MonitorData) -> Value:
+        early = _early_state(data, key)
+        if early is not None and early.value is not None:
+            return round(early.value, digits)
         effective = data.parameters.get(key).effective()
         return None if effective is None else round(effective.value, digits)
 
     return value
 
 
+def _progress(early: EarlyValue) -> dict[str, Any]:
+    """W34: how far the measuring has got, while the value does not count: the heating days with
+    those a value that counts needs, the spread of their outdoor means (K) with the spread it
+    needs, and what it waits for first."""
+    return {
+        "heating_days": early.days,
+        "heating_days_needed": MIN_KNOWN_DAYS,
+        "outdoor_spread": round(early.spread, 1),
+        "outdoor_spread_needed": MIN_OUTDOOR_SPREAD_K,
+        "waits_for": early.waits_for.value,
+    }
+
+
+def _reset_attributes(data: MonitorData, key: ParameterKey) -> dict[str, Any]:
+    """W34: while the reset in force can be undone: when it was made, and the heating days that
+    would count again and those since."""
+    look = data.resets.get(key)
+    if look is None:
+        return {}
+    return {
+        "reset_at": _time(look.at),
+        "reset_days_before": look.days_before,
+        "reset_days_since": look.days_since,
+    }
+
+
 def _parameter_attributes(
     key: ParameterKey, digits: int
 ) -> Callable[[MonitorData], dict[str, Any]]:
     """Where the value comes from, and the value measured (P-90). Nothing here is entered since
-    I14.11: the building's values are measured only (the owner's note 8)."""
+    I14.11: the building's values are measured only (the owner's note 8). W34: while the value
+    does not count, how far the measuring has got and, once there is one, the early value with
+    its accuracy and range — the heat loss's accuracy a whole per cent, its range in kW/K; the
+    threshold's the days' own value, its accuracy a temperature difference, its range
+    temperatures; and, while a reset can be undone, when it was made and the days it concerns."""
 
     def attributes(data: MonitorData) -> dict[str, Any]:
         parameter = data.parameters.get(key)
         effective = parameter.effective()
-        if effective is None:
-            return {}
         measured = parameter.estimate(Source.MEASURED)
-        result: dict[str, Any] = {
-            "source": effective.source.value,
-            "confidence": round(effective.confidence, 2),
-            "measured": None if measured is None else round(measured.value, digits),
-            "measured_confidence": None if measured is None else round(measured.confidence, 2),
-        }
-        if key is ParameterKey.LOSS_COEFFICIENT:  # I13.4: a measured loss with its likely range
-            found = None if measured is None else measured_range(measured)
-            result["measured_range"] = (
-                None if found is None else [round(found[0], digits), round(found[1], digits)]
+        shown = _early_state(data, key)
+        result: dict[str, Any] = {}
+        if shown is not None:
+            result["source"] = EARLY
+        elif effective is not None:
+            result["source"] = effective.source.value
+        if effective is not None:
+            result["confidence"] = round(effective.confidence, 2)
+        if effective is not None or shown is not None:
+            result["measured"] = None if measured is None else round(measured.value, digits)
+            result["measured_confidence"] = (
+                None if measured is None else round(measured.confidence, 2)
             )
-        return result
+            if key is ParameterKey.LOSS_COEFFICIENT:  # I13.4: a measured loss with its likely range
+                found = None if measured is None else measured_range(measured)
+                result["measured_range"] = (
+                    None if found is None else [round(found[0], digits), round(found[1], digits)]
+                )
+        early = data.early.get(key)
+        if early is not None and not _counts(data, key):
+            result.update(_progress(early))
+            low, high, accuracy = early.low, early.high, early.accuracy
+            if key is ParameterKey.LOSS_COEFFICIENT:
+                result["accuracy"] = None if accuracy is None else round(accuracy * 100.0)
+                result["likely_range"] = (
+                    None if low is None or high is None else [round(low, 3), round(high, 3)]
+                )
+            else:
+                result["early"] = None if early.value is None else round(early.value, digits)
+                result["accuracy"] = None if accuracy is None else round(accuracy, 1)
+                result["likely_range"] = (
+                    None if low is None or high is None else [round(low, 1), round(high, 1)]
+                )
+        return result | _reset_attributes(data, key)
 
     return attributes
 
@@ -403,10 +476,13 @@ def _lowest_water(data: MonitorData) -> Value:
 
 
 def _lowest_water_attributes(data: MonitorData) -> dict[str, Any]:
-    """The evidence behind it: its state, the burns counted and the share of them short (%),
-    the reference, where the setpoint came from, the window, what is missing, and the "about"
-    estimate from the boiler's minimum power with the input it lacks; whose water it speaks of
-    (``water_of``), only where the house has more than one (W32)."""
+    """The evidence behind it: its state, the burns counted and the share of them short (%) in
+    the judged band, that band's edges (``reference`` its lower, ``reference_to`` its upper),
+    every band that holds burns with its burns and the burns a band needs to be judged (W53),
+    where the setpoint came from, the days used, what is missing, and the "about" estimate from
+    the boiler's minimum power with the input it lacks and the outdoor temperature it was read
+    at; whose water it speaks of (``water_of``), only where the house has more than one (W32).
+    The bands' edges are °C here, as kept (``shown_attributes`` gives them in the system's)."""
     suggestion = data.lowest_water
     if suggestion is None:
         return {}
@@ -417,12 +493,36 @@ def _lowest_water_attributes(data: MonitorData) -> dict[str, Any]:
         "counted_burns": suggestion.counted,
         "short_share": _percent(suggestion.short_share),
         "reference": _round(suggestion.reference, 1),
+        "reference_to": _round(suggestion.reference_to, 1),
+        "bands": [
+            {"from": band.low, "to": band.high, "counted": band.counted, "short": band.short}
+            for band in suggestion.bands
+        ],
+        "band_burns_needed": suggestion.band_burns_needed,
         "source": None if suggestion.source is None else suggestion.source.value,
         "window_days": suggestion.window_days,
         "missing": list(suggestion.missing),
         "estimate_from_power": None if estimate is None else estimate.value,
+        "estimate_outdoor": None if estimate is None else _round(estimate.outdoor, 1),
         "estimate_gap": None if estimate is None or estimate.gap is None else estimate.gap.value,
     }
+
+
+# W53: a band's edges inside ``bands``, °C as kept.
+BAND_UNITS: dict[str, tuple[str, int]] = {"from": ("°C", 1), "to": ("°C", 1)}
+
+
+def shown_attributes(
+    description: BoilerSensorDescription, attributes: dict[str, Any], system: str
+) -> dict[str, Any]:
+    """A monitor sensor's attributes in Home Assistant's unit ``system`` (I14.13): those its
+    description names, and W53's list of bands, each band's edges. In °C as they are."""
+    units = description.attribute_units
+    shown = attributes if units is None else in_system_units(attributes, units, system)
+    bands = shown.get("bands")
+    if isinstance(bands, list):
+        shown = {**shown, "bands": [in_system_units(band, BAND_UNITS, system) for band in bands]}
+    return shown
 
 
 def _forecast_snapshots(data: MonitorData) -> Value:
@@ -562,7 +662,13 @@ BOILER_SENSORS: tuple[BoilerSensorDescription, ...] = (
         entity_registry_visible_default=False,
         value_fn=_parameter_value(ParameterKey.LOSS_COEFFICIENT, 3),
         attributes_fn=_parameter_attributes(ParameterKey.LOSS_COEFFICIENT, 3),
-        attribute_units={"measured": ("kW/K", 3), "measured_range": ("kW/K", 3)},
+        attribute_units={
+            "measured": ("kW/K", 3),
+            "measured_range": ("kW/K", 3),
+            "likely_range": ("kW/K", 3),
+            "outdoor_spread": ("K", 1),
+            "outdoor_spread_needed": ("K", 1),
+        },
         digits=3,
     ),
     BoilerSensorDescription(
@@ -574,7 +680,14 @@ BOILER_SENSORS: tuple[BoilerSensorDescription, ...] = (
         entity_registry_visible_default=False,
         value_fn=_parameter_value(ParameterKey.HEATING_THRESHOLD, 1),
         attributes_fn=_parameter_attributes(ParameterKey.HEATING_THRESHOLD, 1),
-        attribute_units={"measured": ("°C", 1)},
+        attribute_units={
+            "measured": ("°C", 1),
+            "early": ("°C", 1),
+            "accuracy": ("K", 1),  # a temperature difference, not a temperature
+            "likely_range": ("°C", 1),
+            "outdoor_spread": ("K", 1),
+            "outdoor_spread_needed": ("K", 1),
+        },
     ),
     BoilerSensorDescription(
         key="lowest_water_suggestion",
@@ -582,7 +695,12 @@ BOILER_SENSORS: tuple[BoilerSensorDescription, ...] = (
         native_unit_of_measurement=UnitOfTemperature.CELSIUS,
         value_fn=_lowest_water,
         attributes_fn=_lowest_water_attributes,
-        attribute_units={"reference": ("°C", 1), "estimate_from_power": ("°C", 1)},
+        attribute_units={
+            "reference": ("°C", 1),
+            "reference_to": ("°C", 1),
+            "estimate_from_power": ("°C", 1),
+            "estimate_outdoor": ("°C", 1),
+        },
     ),
     BoilerSensorDescription(
         key="forecast_snapshots",
@@ -653,10 +771,24 @@ class BoilerSensor(SmartBoilerEntity, SensorEntity):
             "counted_burns",
             "short_share",
             "reference",
+            "reference_to",
+            "bands",
+            "band_burns_needed",
             "missing",
             "missing_text",
             "estimate_from_power",
+            "estimate_outdoor",
             "estimate_gap",
+            # W34: how far the measuring of the building values has got, and the early value
+            # with its accuracy and range: they move with every analysis.
+            "heating_days",
+            "outdoor_spread",
+            "waits_for",
+            "early",
+            "accuracy",
+            "likely_range",
+            "reset_days_before",
+            "reset_days_since",
             # The week's gas without the burner, recomputed with every analysis (S-31).
             "other_gas",
         }
@@ -707,10 +839,9 @@ class BoilerSensor(SmartBoilerEntity, SensorEntity):
             return None
         if self.entity_description.key == "verdict":
             return verdict_attributes(self.coordinator, self.coordinator.data, self.system)
-        attributes = attributes_fn(self.coordinator.data)
-        units = self.entity_description.attribute_units
-        if units is not None:
-            attributes = in_system_units(attributes, units, self.system)
+        attributes = shown_attributes(
+            self.entity_description, attributes_fn(self.coordinator.data), self.system
+        )
         if "missing" in attributes and self.entity_description.key == "lowest_water_suggestion":
             # PB-77: the missing inputs' texts, as the other coded lists have.
             attributes["missing_text"] = coded_text(

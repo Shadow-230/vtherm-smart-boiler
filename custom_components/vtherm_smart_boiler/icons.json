@@ -62,6 +62,8 @@
       "reset_comfort_correction": { "default": "mdi:restore" },
       "reset_loss_coefficient": { "default": "mdi:restore" },
       "reset_heating_threshold": { "default": "mdi:restore" },
+      "restore_loss_coefficient": { "default": "mdi:undo-variant" },
+      "restore_heating_threshold": { "default": "mdi:undo-variant" },
       "heat_hot_water_now": { "default": "mdi:water-boiler" }
     }
   }
