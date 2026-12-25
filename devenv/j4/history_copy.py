@@ -2,8 +2,7 @@
 left it to a reader of ``docker logs``. What the start read comes from the plugin's diagnostics
 (``history_start``, the same as its one log line "The history at the start"); the Boiler page's
 days and burns are read before the stop and after the start, and must be the same where both
-cover them — the bench found them identical by hand —, a burn's ends within a second: the copy
-keeps whole seconds (F28).
+cover them — the bench found them identical by hand —, a burn's ends within a second (F28).
 
 The checks are pure, so the in-process test (``tests/integration/test_j4_history.py``) holds them
 against the plugin's real diagnostics and commands across a real reload; the readers take the
@@ -32,9 +31,8 @@ DAY_S = 86400.0
 WINDOW_SLACK_S = 15 * 60.0
 STOP_SLACK_S = 120.0
 # A burn's two ends compared within a second (F28, the owner's decision of 2026-11-30): the copy
-# keeps each sample's time in whole seconds (``core/history_store.py``, ``math.floor``), the
-# live analysis its fractions, so a burn read from the copy may start and end up to a second
-# earlier than before the stop.
+# kept each sample's time in whole seconds then. Since O14 (2026-12-25) it keeps milliseconds
+# (``core/history_store.py``), so the ends differ by a millisecond at most; the second stays.
 BURN_SLACK_S = 1.0
 # The plugin's log line at each start (``coordinator._log_start_read``), and its words for a
 # start that used the copy.

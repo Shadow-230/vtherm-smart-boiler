@@ -5,13 +5,21 @@
 #
 # Usage: scripts/deploy_test.sh [--dry-run] [--instance 1-8] [--config NAME] [--own-vt]
 #                               [--ha VERSION] [--owner-declined NAME=TAG]
+#                               [--owner-branch NAME [--commit HASH]]
 #
 # The test Home Assistant gets its code from GitHub, never from a local copy (the owner,
 # 2026-12-20). So no file of this checkout's plugin, simulator or devenv/ is sent: each deploy
 # takes a fresh copy of the newest qas from GitHub into .tmp/, sends that commit's files, and
-# removes the copy when it ends. A change that is not merged into qas cannot reach the test
-# Home Assistant. This script itself must be qas's too, byte for byte: a checkout whose script is
-# behind brings it up to qas first.
+# removes the copy when it ends. This script itself must be that commit's too, byte for byte: a
+# checkout whose script differs stands on that commit first.
+#
+# --owner-branch NAME takes another branch of the same repository on GitHub instead of qas, only on
+# the owner's word for that branch (the owner, 2026-12-25): a change is then tested before it is
+# merged. --commit HASH, with it, takes an earlier commit of that branch instead of its newest one,
+# by its full hash — a branch that moved on during a test can be deployed again as it was; a commit
+# that is not in the branch's history on GitHub is refused. Without them qas's newest is sent, and
+# a change that is not merged into qas cannot reach the test Home Assistant. Wherever "qas" stands
+# below, the branch named stands for it.
 #
 # VT and SmartPI are the one exception: they are not this project's code and come from vendor/,
 # as before. Before each deploy two things are checked (the owner's condition, 2026-12-20):
@@ -44,8 +52,8 @@
 # config/custom_components; without them there, the deploy stops before anything changes. With
 # --own-vt neither of the two checks above is made, and the record says "own".
 #
-# Every deploy leaves a record of what it put there: where the files came from (SOURCE=github),
-# qas's commit and its tree, the VT and SmartPI releases sent and the newest ones seen. It is
+# Every deploy leaves a record of what it put there: where the files came from (SOURCE=github,
+# BRANCH), the commit and its tree, the VT and SmartPI releases sent and the newest ones seen. It is
 # printed and kept beside the instance as deployed.txt; --dry-run prints it and keeps nothing.
 # J4's runner reads it and runs only where it names a commit from GitHub (devenv/j4/lib.py).
 #
@@ -63,7 +71,7 @@ BRANCH='qas'
 GIT_PROTOCOLS='https'
 UPSTREAM_GIT='https://github.com'
 UPSTREAM_API='https://api.github.com'
-readonly REPOSITORY BRANCH GIT_PROTOCOLS UPSTREAM_GIT UPSTREAM_API
+readonly REPOSITORY GIT_PROTOCOLS UPSTREAM_GIT UPSTREAM_API
 
 # Two variables of the caller would change what is packed or where this script looks: tar puts
 # TAR_OPTIONS before its own options (a list of further files, a renaming), and cd follows
@@ -81,6 +89,9 @@ SSH_DIR="$ROOT/devenv/ssh"
 HASH='^[0-9a-f]{40}$'
 VERSION='^[0-9][0-9A-Za-z.+-]*$'
 TAG='^v?[0-9][0-9A-Za-z.+-]*$'
+# A branch's name in plain characters, each part beginning with a letter or a digit: no option, no
+# "..", no "//", nothing the shell or git reads as more than a name.
+BRANCH_NAME='^[0-9A-Za-z][0-9A-Za-z_-]*([./][0-9A-Za-z][0-9A-Za-z_-]*)*$'
 matches() {
     local LC_ALL=C
     [[ "$1" =~ $2 ]]
@@ -93,9 +104,11 @@ OWN_VT=false
 HA_VERSION_ASKED=
 DECLINED_VT=
 DECLINED_SMARTPI=
+OWNER_BRANCH=
+COMMIT_ASKED=
 usage() {
     echo "usage: scripts/deploy_test.sh [--dry-run] [--instance 1-8] [--config NAME] [--own-vt]" \
-        "[--ha VERSION] [--owner-declined NAME=TAG]" >&2
+        "[--ha VERSION] [--owner-declined NAME=TAG] [--owner-branch NAME [--commit HASH]]" >&2
     exit 2
 }
 while [ "$#" -gt 0 ]; do
@@ -149,10 +162,32 @@ while [ "$#" -gt 0 ]; do
             esac
             shift
             ;;
+        --owner-branch)
+            # The owner's word for one branch, once.
+            if [ -n "$OWNER_BRANCH" ] || ! matches "${2:-}" "$BRANCH_NAME"; then
+                usage
+            fi
+            OWNER_BRANCH="$2"
+            shift
+            ;;
+        --commit)
+            if [ -n "$COMMIT_ASKED" ] || ! matches "${2:-}" "$HASH"; then
+                usage
+            fi
+            COMMIT_ASKED="$2"
+            shift
+            ;;
         *) usage ;;
     esac
     shift
 done
+if [ -n "$COMMIT_ASKED" ] && [ -z "$OWNER_BRANCH" ]; then
+    usage
+fi
+if [ -n "$OWNER_BRANCH" ]; then
+    BRANCH="$OWNER_BRANCH"
+fi
+readonly BRANCH COMMIT_ASKED
 if [ "$OWN_VT" = true ] && [ -n "$DECLINED_VT$DECLINED_SMARTPI" ]; then
     usage
 fi
@@ -346,17 +381,22 @@ fi
 CLONE="$WORK/repo.git"
 SOURCE="$WORK/tree"
 
+# Git's own words name the cause of a failure: its first "fatal:" line, else its last line. They
+# are made plain before anything reads them: bytes that are no text would make grep say nothing.
+git_said() {
+    local said
+    LC_ALL=C tr -c '[:print:]\n' '?' < "$WORK/clone.err" > "$WORK/clone.said" 2> /dev/null || true
+    said="$(grep -m 1 '^fatal:' "$WORK/clone.said" 2> /dev/null)" \
+        || said="$(tail -n 1 "$WORK/clone.said" 2> /dev/null)" || said=
+    plain "$said"
+}
+
 # The newest qas, and nothing else of the repository: one commit, one branch, no tags.
 status=0
 waited "${GIT_GH[@]}" clone --bare --depth 1 --single-branch --branch "$BRANCH" --no-tags \
     "$REPOSITORY" "$CLONE" > /dev/null 2> "$WORK/clone.err" || status=$?
 if [ "$status" -ne 0 ]; then
-    # Git's own words name the cause: its first "fatal:" line, else its last line. They are made
-    # plain before anything reads them: bytes that are no text would make grep say nothing.
-    LC_ALL=C tr -c '[:print:]\n' '?' < "$WORK/clone.err" > "$WORK/clone.said" 2> /dev/null || true
-    said="$(grep -m 1 '^fatal:' "$WORK/clone.said" 2> /dev/null)" \
-        || said="$(tail -n 1 "$WORK/clone.said" 2> /dev/null)" || said=
-    said="$(plain "$said")"
+    said="$(git_said)"
     refuse "$BRANCH could not be copied from $REPOSITORY" \
         "(git clone: exit $status${said:+, \"$said\"})."
 fi
@@ -368,6 +408,23 @@ COMMIT="$(git_gh --git-dir="$CLONE" rev-parse --verify --quiet "refs/heads/$BRAN
 if ! matches "$COMMIT" "$HASH"; then
     refuse "the commit of $BRANCH, as the copy from $REPOSITORY gives it, is not a full hash" \
         "of 40 digits."
+fi
+# An earlier commit of the branch (--commit): the branch's whole history is read, and the commit
+# must be in it. GitHub hands out any commit it holds by its hash, one of a stranger's fork too,
+# so the commit itself is never asked for.
+if [ -n "$COMMIT_ASKED" ] && [ "$COMMIT_ASKED" != "$COMMIT" ]; then
+    waited "${GIT_GH[@]}" --git-dir="$CLONE" fetch --depth 2147483647 --no-tags "$REPOSITORY" \
+        "+refs/heads/$BRANCH:refs/heads/$BRANCH" > /dev/null 2> "$WORK/clone.err" || status=$?
+    if [ "$status" -ne 0 ]; then
+        said="$(git_said)"
+        refuse "the history of $BRANCH could not be read from $REPOSITORY" \
+            "(git fetch: exit $status${said:+, \"$said\"})."
+    fi
+    if ! git_gh --git-dir="$CLONE" merge-base --is-ancestor "$COMMIT_ASKED" \
+        "refs/heads/$BRANCH" 2> /dev/null; then
+        refuse "commit $COMMIT_ASKED is not in the history of $BRANCH on GitHub."
+    fi
+    COMMIT="$COMMIT_ASKED"
 fi
 TREE="$(git_gh --git-dir="$CLONE" rev-parse --verify --quiet "$COMMIT^{tree}" 2> /dev/null)" \
     || TREE=
@@ -671,6 +728,7 @@ pack() {
 # The record. Each value is checked against its form once more, here, just before it is
 # printed and built into the host's command.
 if ! matches "$COMMIT" "$HASH" || ! matches "$TREE" "$HASH" \
+    || ! matches "$BRANCH" "$BRANCH_NAME" \
     || ! matches "$RECORD_VT" "$VERSION|^own\$" || ! matches "$RECORD_SMARTPI" "$VERSION|^own\$" \
     || ! matches "$RECORD_VT_NEWEST" "$TAG|^own\$" \
     || ! matches "$RECORD_SMARTPI_NEWEST" "$TAG|^own\$"; then
@@ -687,6 +745,9 @@ if ! pack > "$STREAM" 2> "$WORK/pack.err"; then
 fi
 say_source() {
     echo "Source: $BRANCH on GitHub ($REPOSITORY), commit $COMMIT."
+    if [ -n "$OWNER_BRANCH" ]; then
+        echo "Not qas's newest: $BRANCH on the owner's word (--owner-branch)."
+    fi
     if [ "$OWN_VT" = true ]; then
         echo "VT and SmartPI: the instance's own (--own-vt)."
     else
@@ -695,7 +756,7 @@ say_source() {
     echo "Home Assistant: ${HA_VERSION_ASKED:-the version the instance runs}."
 }
 say_record() {
-    echo "Record: SOURCE=github COMMIT=$COMMIT TREE=$TREE VT=$RECORD_VT SMARTPI=$RECORD_SMARTPI" \
+    echo "Record: SOURCE=github BRANCH=$BRANCH COMMIT=$COMMIT TREE=$TREE VT=$RECORD_VT SMARTPI=$RECORD_SMARTPI" \
         "VT_NEWEST=$RECORD_VT_NEWEST SMARTPI_NEWEST=$RECORD_SMARTPI_NEWEST"
 }
 
@@ -769,7 +830,7 @@ for component in ${COMPONENTS[*]}; do
 done
 rm -rf .incoming
 printf 'HA_CONTAINER=%s\nHA_PORT=%s\nTZ=%s\nHA_VERSION=%s\nCOMPOSE_FILE=%s\n' '$CONTAINER' '$PORT' '${TZ:-UTC}' \"\$version\" '$COMPOSE_FILES' > .env
-printf 'DEPLOYED_AT=%s\nSOURCE=github\nCOMMIT=%s\nTREE=%s\nVT=%s\nSMARTPI=%s\nVT_NEWEST=%s\nSMARTPI_NEWEST=%s\n' '$RECORD_AT' '$COMMIT' '$TREE' '$RECORD_VT' '$RECORD_SMARTPI' '$RECORD_VT_NEWEST' '$RECORD_SMARTPI_NEWEST' > deployed.txt
+printf 'DEPLOYED_AT=%s\nSOURCE=github\nBRANCH=%s\nCOMMIT=%s\nTREE=%s\nVT=%s\nSMARTPI=%s\nVT_NEWEST=%s\nSMARTPI_NEWEST=%s\n' '$RECORD_AT' '$BRANCH' '$COMMIT' '$TREE' '$RECORD_VT' '$RECORD_SMARTPI' '$RECORD_VT_NEWEST' '$RECORD_SMARTPI_NEWEST' > deployed.txt
 docker compose up -d
 docker compose restart homeassistant" < "$STREAM"
 echo "Deployed to $TEST_HA_HOST (container $CONTAINER, port $PORT); Home Assistant is restarting."

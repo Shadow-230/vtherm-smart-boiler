@@ -379,7 +379,11 @@ Each topic lives only in its file; do not copy it here.
   `plan-w39-deploy-from-github.md`, W39). `scripts/deploy_test.sh` sends only the files of the
   newest `qas` as GitHub holds it — a fresh copy at each deploy, and the script itself must be
   `qas`'s —, so nothing that is not merged can reach an instance; it writes `SOURCE=github`
-  and that commit into the instance's `deployed.txt`. J4's runner reads that record as it
+  and that commit into the instance's `deployed.txt`. One exception (the owner, 2026-12-25, L75):
+  `--owner-branch <name>` sends another branch of this repository as GitHub holds it, its newest
+  commit or, with `--commit <hash>`, an earlier one of its history — only on the owner's word for
+  that branch, never Claude's own choice; the script must then be that commit's, and the record
+  names the branch. J4's runner reads that record as it
   starts and refuses to run unless the instance was deployed so and the runner's own files
   (`devenv/j4/`, and the three `frontend/e2e/` modules DB1 loads) are that commit's, byte for
   byte: the session stands on the deployed commit (`git fetch origin qas` first) and stays on
@@ -391,7 +395,7 @@ Each topic lives only in its file; do not copy it here.
   pins are updated first ("Always the newest", above), or that deploy goes on with
   `--owner-declined <name>=<tag>` — the owner's word for that one release, never Claude's own
   choice. A refusal of the deploy or of the runner is never worked round: not by a changed
-  script or runner, another branch, or a record written by hand.
+  script or runner, a branch the owner has not named, or a record written by hand.
 - Use the Explore subagent for repository searches.
 - Read large files in parts (offset and limit, `sed -n`): the harness saves oversized tool
   output outside the project.
