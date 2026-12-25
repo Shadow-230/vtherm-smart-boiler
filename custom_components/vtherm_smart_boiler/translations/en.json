@@ -1569,7 +1569,7 @@
               "entered": "Entered by you",
               "measured": "Measured",
               "learned": "Learned",
-              "early": "Early value: shown only, nothing uses it yet"
+              "early": "Early"
             }
           },
           "confidence": {
@@ -1627,12 +1627,12 @@
           "source": {
             "name": "Source",
             "state": {
-              "default": "Default (rule of thumb)",
+              "default": "Assumed",
               "suggested": "Suggested, not confirmed",
               "entered": "Entered by you",
               "measured": "Measured",
               "learned": "Learned",
-              "early": "Early value: shown only, nothing uses it yet"
+              "early": "Early"
             }
           },
           "confidence": {
