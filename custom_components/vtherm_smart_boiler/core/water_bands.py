@@ -122,8 +122,12 @@ def _read_list(raw: Any) -> tuple[WaterBand, ...] | None:
 
 def band_low(setpoint: float) -> int | None:
     """The lower edge of the band a setpoint is in; ``None`` for one that is not a number or lies
-    outside ``BAND_LOW`` to ``BAND_HIGH``."""
-    if not math.isfinite(setpoint) or not BAND_LOW <= setpoint < BAND_HIGH:
+    outside ``BAND_LOW`` to ``BAND_HIGH``. The setpoint is taken to 0.1 °C first, so 31.99999 (a
+    conversion from °F) is in 32–34."""
+    if not math.isfinite(setpoint):
+        return None
+    setpoint = round(setpoint, 1)
+    if not BAND_LOW <= setpoint < BAND_HIGH:
         return None
     return BAND_LOW + BAND_WIDTH * math.floor((setpoint - BAND_LOW) / BAND_WIDTH)
 
