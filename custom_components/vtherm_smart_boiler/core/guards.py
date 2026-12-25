@@ -33,7 +33,10 @@ setpoint (S-40, answer E):
   target is not written again this session, keep-alives included; the other target goes on; tried
   again at the next session. Where it is the heating switch and "off" is among the values it did
   not take, the loop blocks control and hands back (answer O), and so where "on" is (decision 4
-  of 0.2.3);
+  of 0.2.3). In the session the user starts after a step aside found on the setpoint's own
+  read-back (``after_outside``), a setpoint so ignored is another controller, still holding it —
+  unless the read-back is below every value sent and is not the one that controller showed: that
+  may be the boiler's own limit;
 - **clipped** — one lower value whatever the plugin sends, across at least two sent values 1 K
   apart: the boiler's own limit, shown, never learned as a limit;
 - **another controller** — a second fall-back without a trace within an hour that no send
@@ -104,7 +107,8 @@ The guard's memory — the baseline, the block, its counters, the class "ignored
 the clip — lasts the session, across hand-backs inside it (``after_hand_back``); the one rewrite is
 remembered for its day, across sessions too (``for_new_session``), and so are the day's probes; a
 probe's value is remembered across both until the read-back shows another, as the plugin's own;
-the lowest water accepted lasts the session. Heating on/off follows what the
+the lowest water accepted lasts the session, and so does the setpoint another controller showed
+before it (``after_outside``). Heating on/off follows what the
 controller asks at once: nothing counted or timed holds it against VT
 (``docs/en/specification/scope.md`` principle 12) beyond the one-step write-rate guard.
 
@@ -473,6 +477,9 @@ class GuardState:
     # Kept for their day, across sessions too.
     probes: tuple[float, ...] = ()
     probes_ended: tuple[float, ...] = ()
+    # W32: the setpoint another controller showed when control stepped aside, where the user ended
+    # that session and this is the next one: a setpoint ignored from the start is its doing then.
+    after_outside: float | None = None
 
     @property
     def probe_held(self) -> float | None:
@@ -601,7 +608,8 @@ def value_not_shown(state: GuardState, now: float) -> bool:
 def after_hand_back(state: GuardState) -> GuardState:
     """A hand-back inside the session: the per-send fields go; the session's memory — the
     baseline, the block, the counters, the class "ignored from the start", the clip — and the
-    one rewrite stay (P-06); so do the lowest water accepted and the day's probes. A probe running
+    one rewrite stay (P-06); so do the lowest water accepted, the day's probes and the setpoint
+    another controller showed before the session (``after_outside``). A probe running
     ends here without a verdict; its value stays known (``probe_held``) until the read-back shows
     another: the hand-back's release must leave it too, and it is never the value from before."""
     memory = {
@@ -630,16 +638,20 @@ def after_hand_back(state: GuardState) -> GuardState:
             "asked_most",
             "not_lowest",
             "probes",
+            "after_outside",
         )
     }
     return GuardState(**memory, probed=_probed_last(state), probes_ended=_ended_with(state))
 
 
-def for_new_session(state: GuardState, now: float) -> GuardState:
+def for_new_session(
+    state: GuardState, now: float, *, after_outside: float | None = None
+) -> GuardState:
     """A new session (control switched off and on, or restored by the user): everything starts
     afresh but the one rewrite and the probes, remembered for their day (provisional, K4) — and a
     probe's value the boiler may still hold, for a day at most: it would become the new session's
-    value from before the plugin."""
+    value from before the plugin. ``after_outside``: the setpoint another controller showed when
+    the session ending now stepped aside, for the new session alone (W32)."""
     rewritten = state.rewritten_at
     keep = rewritten is not None and now - rewritten < REWRITE_WINDOW_S
     probed = _probed_last(state)
@@ -648,6 +660,7 @@ def for_new_session(state: GuardState, now: float) -> GuardState:
         probed=probed if probed is not None and now - probed[0] < DAY else None,
         probes=day_of(state.probes, now),
         probes_ended=day_of(_ended_with(state), now),
+        after_outside=after_outside,
     )
 
 
@@ -737,7 +750,7 @@ def plan_write(
             return lowest
     judged = classify(state, read_back, seen, now, config)
     if judged is ChangeClass.NOT_JUDGED and _replaced_unread(state, desired, seen, now, config):
-        judged = _start_phase(state, seen, now, config)  # it failed before the change
+        judged = _start_phase(state, read_back, seen, now, config)  # it failed before the change
     if config.probe and _probe_replaces(state, judged, seen, now):
         value = _probe_now(state, desired, read_back, seen, now, config, context)
         if value is not None and read_back is not None:
@@ -806,7 +819,7 @@ def classify(
             return ChangeClass.NOT_JUDGED  # the rewrite may still take
     if seen.kind is ReadKind.FALL_BACK:
         if not state.start_done:
-            return _start_phase(state, seen, now, config)
+            return _start_phase(state, read_back, seen, now, config)
         return _fall_back(state, seen, now, config)
     if seen.kind is ReadKind.PREVIOUS:
         return ChangeClass.NOT_JUDGED
@@ -827,20 +840,40 @@ def classify(
 
 
 def _start_phase(
-    state: GuardState, seen: Observation, now: float, config: GuardConfig
+    state: GuardState,
+    read_back: float | None,
+    seen: Observation,
+    now: float,
+    config: GuardConfig,
 ) -> ChangeClass:
     """The start phase: an attempt fails once the read-back fell back, or has not shown the
     plugin's value its timeout after the send — shown another value then, at a change that
     replaces it (``_replaced_unread``); the third counted failure is "ignored from the start".
-    An attempt with a trace of an outage in it does not count. Never another controller."""
+    An attempt with a trace of an outage in it does not count. Another controller only in the
+    session after a step aside from one (``_outside_holds``)."""
     at = state.attempt_at
     overdue = at is not None and now - at >= config.confirm_timeout_s
     if not (seen.fell or overdue):
         return ChangeClass.NOT_JUDGED  # the send may still take
     counted = not (state.attempt_trace or seen.trace)
     if counted and state.failed_attempts + 1 >= START_ATTEMPTS:
+        if _outside_holds(state, read_back, config):
+            return ChangeClass.ANOTHER_CONTROLLER
         return ChangeClass.IGNORED_FROM_START
     return ChangeClass.FAILED_ATTEMPT
+
+
+def _outside_holds(state: GuardState, read_back: float | None, config: GuardConfig) -> bool:
+    """A setpoint never taken in the session after a step aside (W32): the other controller holds
+    it still, at the value it showed then or at another. Not where the read-back is below every
+    value the attempts sent and is not the one it showed: that may be the boiler's own limit, and
+    a hand-back for it would cost a stand-alone house its heating."""
+    if state.after_outside is None or read_back is None:
+        return False
+    if _near(read_back, state.after_outside, config.tolerance):
+        return True
+    sent = _union(state.failed_values, state.attempt_values)
+    return any(read_back >= value - config.tolerance for value in sent)
 
 
 def _replaced_unread(
@@ -1976,6 +2009,7 @@ def _clock(state: GuardState, now: float, config: GuardConfig) -> GuardState:
             "lowest_water",
             "asked_most",
             "not_lowest",
+            "after_outside",
         ):
             continue  # values and lengths, not moments
         if item.name == "foreign":

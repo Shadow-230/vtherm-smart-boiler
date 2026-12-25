@@ -169,7 +169,7 @@ def after_hand_back_loop(state: LoopState, control: ControlState) -> LoopState:
     )
 
 
-def new_session(state: LoopState, now: float) -> LoopState:
+def new_session(state: LoopState, now: float, *, after_outside: float | None = None) -> LoopState:
     """A new session: everything afresh but each guard's one rewrite, kept for its day, a probe's
     value the boiler may still hold (W32), the boiler link's window and the zones' watch — facts
     about the link and the zones, not the session: switching control off and on does not make a
@@ -180,7 +180,9 @@ def new_session(state: LoopState, now: float) -> LoopState:
     hours before the last one began until it has stayed at 0 for the window — and the curve's
     outdoor mean (I12.22), the weather's, not the session's — and the outdoor cut-off's state
     (W33, rule 8): it starts "not holding" only at a restart or a reload, so switching control
-    on with the outdoor inside the band after it held keeps heating held off."""
+    on with the outdoor inside the band after it held keeps heating held off. ``after_outside``:
+    the setpoint another controller showed when the session ending now stepped aside, for the
+    setpoint's guard alone (W32)."""
     control = state.control
     return LoopState(
         control=ControlState(
@@ -192,7 +194,7 @@ def new_session(state: LoopState, now: float) -> LoopState:
             outdoor=control.outdoor,
             cutoff=control.cutoff,
         ),
-        setpoint=for_new_session(state.setpoint, now),
+        setpoint=for_new_session(state.setpoint, now, after_outside=after_outside),
         switch=for_new_session(state.switch, now),
         # The relay's one rewrite and its restarts, each for its day (answers C, N).
         relay=relay_for_new_session(state.relay, now),

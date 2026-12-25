@@ -3113,9 +3113,11 @@ class ControlUnit:
         """A new session starts fresh (a pending hand-back and its alarm belong to the unit, not
         the session), but for each guard's one rewrite, kept for its day (provisional, K4). A
         latch goes with the session, and its repair issue with it; so does a target ignored from
-        the start, which the new session tries again."""
+        the start, which the new session tries again. The setpoint another controller showed at
+        that latch goes to the new session alone: still held, control steps aside again (W32)."""
         now = dt_util.utcnow().timestamp()
-        self._session = _Session(loop=new_session(self._session.loop, now))
+        outside = self._outside_setpoint()
+        self._session = _Session(loop=new_session(self._session.loop, now, after_outside=outside))
         self._second.new_session()  # W32: a circuit given back alone is tried again
         self._probe_noted = None
         self._delete_lowest_water_issue()  # what the last session found went with it (W32)
@@ -3128,6 +3130,27 @@ class ControlUnit:
         self._forget_last_command()
         self._report_latched(anew=False)
         self._coordinator.schedule_control_save()
+
+    def _outside_setpoint(self) -> float | None:
+        """The setpoint, in °C, another controller showed when control stepped aside from it, as
+        the latch keeps it (``_note_step_aside``). ``None`` without such a latch, for one found on
+        another target — heating on/off, the relay, the external-control switch —, and where the
+        value kept is no temperature."""
+        control = self._session.loop.control
+        if not control.latched or ControlAlarm.OUTSIDE_CHANGE.value not in control.latched_by:
+            return None
+        seen = self._step_aside_seen or {}
+        entity = self.options.confirmed_entity
+        if not entity or seen.get("target") != entity:
+            return None
+        number, _, unit = seen.get("value", "").partition(" ")
+        if unit not in TemperatureConverter.VALID_UNITS:
+            return None
+        try:
+            value = float(number)
+        except ValueError:
+            return None
+        return TemperatureConverter.convert(value, unit, "°C") if math.isfinite(value) else None
 
     def _forget_last_command(self) -> bool:
         """A session ended for a reason other than a stop's own hand-back: its last command is
