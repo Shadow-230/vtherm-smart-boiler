@@ -2,7 +2,7 @@
 
 Status: history — in English only; added to with each test run until this version is released, then kept as it is. The current documents: [the documentation map](../../README.md).
 
-**Tests of W32, "the water follows the rooms that call", in real Home Assistant installations with a simulated boiler, gateway and house, 24 and 25 December 2026, on its own branch at commits 8fc8b3ee and 33c0bf1a, on Home Assistant 2026.12.1, Versatile Thermostat 13.0.1, SmartPI 1.2.0 and the VTherm Dashboard 0.5.2**
+**Tests of W32, "the water follows the rooms that call", in real Home Assistant installations with a simulated boiler, gateway and house, 24 and 25 December 2026, on its own branch at commits 8fc8b3ee, 33c0bf1a, 31e4058c and b245b78f, on Home Assistant 2026.12.1, Versatile Thermostat 13.0.1, SmartPI 1.2.0 and the VTherm Dashboard 0.5.2**
 
 This is the plain-language report of the version after 0.2.8, one for the whole version. The
 detailed technical report is [`unreleased.md`](unreleased.md). The report of the tests before it is
@@ -12,17 +12,20 @@ detailed technical report is [`unreleased.md`](unreleased.md). The report of the
 
 - **Everything new in W32 works on the test installations.** The water follows the warmest circuit
   that calls, each circuit can have its own water, and the boiler can mix a second circuit itself.
-- **We found two faults in the plugin. Both are fixed and seen fixed.** Failed starts of the boiler
+- **We found three faults in the plugin. All are fixed and seen fixed.** Failed starts of the boiler
   could be counted twice after two resets, which could raise a false alarm; 0.2.8 has this fault
   too. And with only the circuit that the boiler mixes itself heating, the page and the dashboard said that
-  nobody was calling for heat; the heating itself was right.
+  nobody was calling for heat; the heating itself was right. The third is the next point.
+- **Control now comes back only when you say so.** After the plugin has stepped aside for another
+  controller, its notice in Repairs has a button, "Restore control"; it no longer comes back by
+  itself. We found that with the other controller still holding its value, the plugin stayed in
+  control on paper while the boiler ran at the other's temperature. Now it steps aside again after
+  about six and a half minutes.
 - **What worked before still works.** We ran the whole set of tests, not a sample. Four tests failed
   the first time and passed when repeated: three because of the moment or the state they started in,
   one because of a burn of a tenth of a second missing from the plugin's own copy of the history.
 - **The update from 0.2.8 went through on all eight installations.** Where two circuits are fed
   straight from the boiler, control waits until you answer which water each needs. That is meant.
-- **One question for the owner:** should "return by itself" also cope with the wall thermostat's
-  night program? See "What is left".
 
 ## What we tested
 
@@ -38,6 +41,10 @@ detailed technical report is [`unreleased.md`](unreleased.md). The report of the
 | A thermostatic valve on the floor, the boiler's water 10 °C over the floor's | works |
 | A boiler that cannot go below 45 °C: one test 2 °C warmer, then control goes on, with a notice | works |
 | Another controller that holds its own value: control steps aside | works |
+| Seventy quiet minutes after that: control stays away until you press the button | works |
+| "Restore control" on a gateway with and without a thermostat, and with a relay. While something else is in the way it refuses and says so | works |
+| The button, or control switched off and on, while the other controller still holds its value: control steps aside again | works after the fix |
+| Starting control for the first time while such a value already stands: a warning only | works |
 | A setpoint that reads 0 for a moment: three times in an hour nothing happens, the fourth time control steps aside | works |
 | The page and the dashboard, in Polish and English | work; one wrong sentence, fixed |
 | The mixing valve that the plugin drives, as before W32: normal work, too hot, the sensor lost, handed back | works |
@@ -57,6 +64,9 @@ detailed technical report is [`unreleased.md`](unreleased.md). The report of the
 - After the boiler's own reset, one failed start can go uncounted: the one that brings the count
   exactly back to where it stood.
 
+- After a step aside, a boiler that by itself keeps its water warmer than the plugin asks looks like
+  another controller, and the plugin steps aside again. The guide says so.
+
 ## What these tests could not show
 
 - Whether a real boiler with EMS-ESP's mixing module, or one with ESPHome, takes the second
@@ -66,10 +76,5 @@ detailed technical report is [`unreleased.md`](unreleased.md). The report of the
 
 ## What is left
 
-- **For the owner:** "return by itself" brings control back an hour after another controller has
-  gone quiet. With an OpenTherm wall thermostat, and without its own water setpoint chosen in the
-  settings, the thermostat's night program breaks that hour, and control may stay away until the
-  thermostat asks for its old water again. The option is off unless you switch it on. 0.2.8 behaves
-  the same.
-- For the coding session: tests of its own for each new part of W32 (this time we tested them by
+- For the coding session: tests of its own for each new part of W32, the button's among them (this time we tested them by
   hand), and a deploy that can take a named branch.

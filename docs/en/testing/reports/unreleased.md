@@ -7,14 +7,14 @@ The runs since the release 0.2.8. Its report, with the runs between 0.2.7 and it
 0.2.5's, with the runs between 0.2.4 and it, is [`0.2.5.md`](0.2.5.md); 0.2.4 holds 0.2.3's code,
 whose report, with every run before it, is [`0.2.3.md`](0.2.3.md), and 0.2.4's own is
 [`0.2.4.md`](0.2.4.md). The plain-language report of the runs below is
-[`2026-12-24-test-report.md`](2026-12-24-test-report.md). The next J4 code is `ax`; findings go on
-from O16 and L75.
+[`2026-12-24-test-report.md`](2026-12-24-test-report.md). The next J4 code is `az`; findings go on
+from O17 and L77.
 
 | | |
 |---|---|
-| Version | not named yet. W32 (the water follows the rooms that call) on its own branch `claude/project-thread-97yo7l`, not merged into `qas`: commits 8fc8b3ee (code av) and 33c0bf1a (code aw) |
-| Automated tests | the full set passed on both commits (section 3) |
-| J4 | the whole pack but 7 scenarios for parts the plugin no longer has or does not offer, and W32's own parts by hand (section 4). 124 of 124 scenarios started have passed, 137 of 141 runs; the four that failed once were explained and passed when repeated. Two faults of the plugin found by hand, O12 and O13, fixed in code aw and seen fixed |
+| Version | not named yet. W32 (the water follows the rooms that call) on its own branch `claude/project-thread-97yo7l`, not merged into `qas`: commits 8fc8b3ee (code av), 33c0bf1a (aw), 31e4058c (ax) and b245b78f (ay) |
+| Automated tests | the full set passed on all four commits (section 3) |
+| J4 | the whole pack but 7 scenarios for parts the plugin no longer has or does not offer, and W32's own parts by hand (section 4). 124 of 124 scenarios started have passed, 149 of 154 runs; the five runs that failed were explained: four scenarios passed when repeated, and R4 had passed before, on code av. Three faults of the plugin found by hand: O12 and O13, fixed in code aw, and O17, fixed in code ay, all seen fixed |
 
 ## 1. Version and code
 
@@ -22,6 +22,8 @@ from O16 and L75.
 |---|---|---|---|
 | av | 8fc8b3ee | 0.2.8's code + W32 (`plan-w32-water-by-callers.md`), 235 commits ahead of `qas` and none behind: the water by the circuits that call, several circuits fed straight, a circuit's own water, the lowest limit, a circuit the boiler mixes (ESPHome, EMS-ESP's module), the excess of a thermostatic valve, the probe 2 °C warmer, short zeros, the page and the dashboard | 2026-12-24 17:36 – 2026-12-25 01:22 UTC |
 | aw | 33c0bf1a | code av + the fixes of O12 (the page, the dashboard, the assistant's text) and O13 (`core/alarms.py`), Z7 and B7 of the pack (L71, L72). No file that decides what is written to the boiler changed | 2026-12-24 22:03 – 2026-12-25 06:00 UTC; Z8, and Z7 from a count that is not 0, are due that evening |
+| ax | 31e4058c | code aw + the return by itself after a step aside removed; the repair issue of every latched control has the button "Restore control"; settings version 36; D4 rewritten; no question about alarm reactions in the set-up of a gateway without a thermostat | 2026-12-25 10:02 – 12:12 UTC |
+| ay | b245b78f | code ax + the fix of O17: control restored while the other controller still holds its value steps aside again (`control.py`, `core/guards.py`, `core/loop.py`). The pack is code ax's | from 2026-12-25 12:10 UTC |
 
 dd7acad0, one commit after code aw, changes D4 and its test only (L73). It was not deployed.
 
@@ -47,6 +49,10 @@ a real update from 0.2.8, with the stored settings of a running installation. St
 were copied before (`config/.pre-8fc8b3e-2026-12-24`). 6 was only updated: it holds the README's
 pictures.
 
+**Code ax** went onto 1, 2, 3 and 4 in place and onto 5 set up afresh as a gateway without a
+thermostat. **Code ay** went onto 1, 2, 4, 7 and 8 in place and onto 5 set up afresh the same way.
+The ignition counts of 7 and 8 showed no new rise after it. 3 stays on code ax, 6 on code av.
+
 **Code aw** went onto 2, 4, 5, 8, 1 and 3 in place, each once its scenarios of code av were over,
 and onto 7 set up afresh as the stand-alone role. 5 was the gateway role for Q2 and is the entity
 role again. R2 to R19, U1, U2, N1 to N10, N12, K, G, H, L1, most of C and D, E1, E2, E7, F, MV1 to
@@ -61,6 +67,8 @@ and 2 skipped. The page's unit tests: 2298 passed; its browser tests passed.
 Code aw: the full set passed (workflow run 51662835481): the core tests 6553; the others 17709
 passed and 2 skipped, on both versions alike; the page's unit tests 2324; its browser tests passed.
 The early warnings on newer releases were skipped in both.
+
+Codes ax and ay: the full set passed (workflow runs 51765468300 and 51781352688).
 
 ## 4. J4 in the test Home Assistant
 
@@ -100,6 +108,24 @@ plugin wrote its water, an automation answered for the boiler and the module.
 | The ignition counts after two resets | 8, av, 18:33–18:38 | **fail** | the third failed start raised the alarm; then the gateway's reset counted 2 more, 3 shown as 5: O13 |
 | The same | 7, aw, 22:28–22:35 | pass | the boiler's reset, a failed start, the gateway's reset, twice: each failed start counted once. A first try (22:07–22:18) had the count come back to its value before the reset: O16 |
 
+**"Restore control" after a step aside (codes ax and ay).** The pack's D4 presses the button on a
+gateway with a thermostat, once the other controller has stopped. The rest was done by hand. "Held"
+means that the other controller keeps the gateway at 62 °C without a break, while the plugin asks
+for 39.9 °C.
+
+| Part | Instance, code, UTC | Result | Evidence |
+|---|---|---|---|
+| The stored option of the return by itself, on before the update | 4, ax, 10:05 | pass | `true` before, gone after; settings version 36 |
+| Set-up from nothing, a gateway without a thermostat | 5, ax, 10:09; ay, 12:14 | pass | no step about alarm reactions; S1 to S4 passed on it (ax) |
+| The button with a relay | 3, ax, 10:39–10:59 | pass | refused with its reason (`blocked`) while VT's helper was missing, nothing sent; then restored, the relay on with the rooms calling; the automation again: aside after 20 s, "off" written once. Two tries before it failed on the script: one began within 5 min of a restart, where a change of the relay reads as a lost command, as documented |
+| Held, the button, no thermostat | 5, ax, 10:34 and 10:53 | **fail** | no step aside, 25 min watched the second time; control on "heating"; the alarm "write ignored" and its repair after 370 s; aside only once the other had stopped: O17 |
+| Held, the button, with a thermostat | 2, ax, 11:27–12:12 | **fail** | the same for 25 min, and no step aside after the other stopped either: O17 |
+| Held, control switched off and on, no thermostat | 5, ax, 11:27–11:58 | **fail** | as with the button: O17. The script had no check for it and said "pass" |
+| Held, the button; held, off and on; with a thermostat | 2, ay, 12:40–13:30 | pass | aside again after 380 s in both, the repair back; the other stopped: restored, control still on 10 min later |
+| The same, no thermostat, the rooms not calling | 5, ay, 12:38–13:30 | pass | aside again after 380 and 381 s. The script said "fail" for "idle" at the end: a fresh set-up leaves the rooms off |
+| The same, no thermostat, the rooms calling | 5, ay, 13:40–14:29 | pass | aside again after 381 s in both, the repair back; the other stopped: restored, control still on 10 min later |
+| A first start while 62 °C already stands | 2 and 5, ay, 12:14–12:40 | pass | told after 370 s, no step aside in 20 min |
+
 The page and the dashboard were also looked at, in Polish and English, with both circuits of the
 boiler (8, 19:15), with two circuits fed straight (2, 20:01) and with the floor's own water (2,
 21:20): whose water it is, the circuits' states and the calling rooms were those of **Control
@@ -132,10 +158,16 @@ them. "Not run" rows: the runner refused, nothing was tested.
 | D1 | 4 (gateway) | av | 20:16–20:35 | pass | no alarm before the counted sends (4 min); write ignored alarm after them (by 12.7 min); never another controller; not handed back (heating); nothing handed back; not sent again this session |
 | D2 | 4 (gateway) | av | 20:35–20:51 | pass | setpoints sent; no alarm; not handed back |
 | D3 | 1 (gateway) | av | 17:36–17:44 | pass | outside change alarm on; state handed_back, latched ['outside_change']; last three: [('setpoint', 20.0), ('ch', True), ('setpoint', 0)]; no fight |
+| D3 | 2 (gateway) | ax | 10:51–10:58 | pass | outside change alarm on; state handed_back, latched ['outside_change']; last three: [('setpoint', 20.0), ('ch', True), ('setpoint', 0)]; no fight |
+| D3 | 4 (gateway) | ay | 12:12–12:19 | pass | outside change alarm on; state handed_back, latched ['outside_change']; last three: [('setpoint', 20.0), ('ch', True), ('setpoint', 0)]; no fight |
 | D4 | 4 (gateway) | av | 21:26–22:38 | **fail** | no return within the time: the wall thermostat's night program at 22:00 changed its request from 42 to 10 °C, which breaks the quiet hour: L73, O15 |
 | D4 | 4 (gateway) | aw | 22:54–00:06 | pass | stepped aside after 20 s: ['outside_change']; last three: [('setpoint', 20.0), ('ch', True), ('setpoint', 0)]; quiet under an hour: no return yet ([]); a new session: heating, override True |
+| D4 | 1 (gateway) | ax | 10:02–11:26 | pass | stepped aside after 150 s: ['outside_change']; last three: [('setpoint', 20.0), ('ch', True), ('setpoint', 0)]; quiet for 70 min: no return by itself ([]); a repair with its button: … |
+| D4 | 1 (gateway) | ay | 12:10–13:33 | pass | stepped aside after 30 s: ['outside_change']; last three: [('setpoint', 20.0), ('ch', True), ('setpoint', 0)]; quiet for 70 min: no return by itself ([]); a repair with its button: …; control restored from the repair: create_entry |
 | D5 | 1 (gateway) | av | 18:06–18:54 | pass | resent within 12 s: [('ch', False), ('setpoint', 39.9), ('ch', False)]; state idle; no outside change yet; resent within 12 s: [('setpoint', 39.9), ('ch', True)]; state heating; no outside change yet |
+| D5 | 2 (gateway) | ax | 10:04–10:51 | pass | resent within 12 s: [('setpoint', 39.9), ('ch', True)]; state heating; no outside change yet; resent within 12 s: [('setpoint', 39.9), ('ch', True)]; state heating; no outside change yet |
 | D6 | 4 (gateway) | av | 20:51–21:02 | pass | handed_back ['outside_change']; last three: [('setpoint', 20.0), ('ch', True), ('setpoint', 0)] |
+| D6 | 4 (gateway) | ax | 10:05–10:17 | pass | handed_back ['outside_change']; last three: [('setpoint', 20.0), ('ch', True), ('setpoint', 0)] |
 | D7 | 4 (gateway) | av | 21:02–21:26 | pass | dropped; write ignored alarm; not another controller: heating; not sent again this session |
 | D8 | 2 (gateway) | aw | 23:51–00:48 | pass | the draw runs; gives no heat for hot water: on hot_water; the page sees the draw running: …; heat again: off; the page sees the draw ended, about 10 min: …; nothing of SmartPI called: []; alarms []; state heating |
 | D8b | 4 (gateway) | av | 22:38–22:52 | pass | confirmed first: confirmed_by_gateway; not confirmed while the writes are dropped: ['confirmed_by_gateway', 'not_confirmed']; confirmed again (35 s after); never another controller: []; not handed back, nothing latched: idle |
@@ -208,6 +240,7 @@ them. "Not run" rows: the runner refused, nothing was tested.
 | R2 | 3 (relay) | av | 17:46–18:11 | pass | on again 20 s after the restart; sent again: [True]; alarms []; state heating |
 | R3 | 3 (relay) | av | 18:11–18:25 | pass | on again 9 s after: [True]; state heating |
 | R4 | 3 (relay) | av | 18:25–18:31 | pass | written back off 10 s after: [False]; stepped aside 20 s after the second; the rest state written once: [False]; the relay left alone after the step aside; the automation's value kept |
+| R4 | 3 (relay) | ax | 10:30–10:36 | **fail** | the day's one rewrite was spent by the by-hand check just before, so the plugin stepped aside at the first change, as it must: L77 |
 | R5 | 3 (relay) | av | 18:31–18:41 | pass | no alarm in 4 min: []; an alarm after 5 min: ['alarm_relay_unreachable']; not handed back: idle; back: the command (off) at once — [False] |
 | R7 | 3 (relay) | av | 18:41–18:54 | pass | VT calling and the relay on before the reload: VT on, relay True; off at the stop, then on again: [False, True]; on |
 | R8 | 3 (relay) | av | 18:54–18:56 | pass | refused, nothing to the relay; …, 'description_placeholders': …, 'last_step': None, 'preview': None, 'step_id': 'control_blocked'}, blockers … |
@@ -223,9 +256,13 @@ them. "Not run" rows: the runner refused, nothing was tested.
 | R18 | 3 (relay) | av | 00:16–00:21 | pass | the plugin not heating first: idle; VT's delay shown: ['no_demand', 'activation_delay']; no 'gives no heat' for VT's delay: off None; VT's helper off while its delay runs |
 | R19 | 3 (relay) | av | 00:21–00:32 | pass | heating on VT's call: heating; the burner burning on VT's call, no hot water (I26.1): flame on, hot water off, heating; VT's helper off at once: VT's 'off' |
 | S1 | 7 (stand-alone) | aw | 23:09–23:14 | pass | the switch says: heating_stops; the boiler heats under control (230 s); heating stops after the hand-back (0 s) |
+| S1 | 5 (stand-alone) | ax | 10:09–10:10 | pass | the switch says: heating_stops; the boiler heats under control (0 s); heating stops after the hand-back (0 s) |
 | S2 | 7 (stand-alone) | aw | 23:14–23:28 | pass | heating off: idle, CH [('ch', False)]; no hand-back: [('setpoint', 39.9), ('setpoint', 39.9), ('setpoint', 39.9)] |
+| S2 | 5 (stand-alone) | ax | 10:10–10:24 | pass | heating off: idle, CH [('ch', False)]; no hand-back: [('setpoint', 39.9), ('setpoint', 39.9), ('setpoint', 39.9)] |
 | S3 | 7 (stand-alone) | aw | 23:28–23:31 | pass | the boiler heats under control (0 s); the override held at every poll through 90 s after the save (90 of 90 polls) |
+| S3 | 5 (stand-alone) | ax | 10:24–10:27 | pass | the boiler heats under control (0 s); the override held at every poll through 90 s after the save (90 of 90 polls) |
 | S4 | 7 (stand-alone) | aw | 23:31–23:33 | pass | the boiler heats under control (0 s); the floor's valve held first: …; the save handed back (setpoint 0 sent): [('ch', True), ('setpoint', 0), ('setpoint', 40.3), ('ch', True), ('setpoint', 40.3), ('ch', True)] |
+| S4 | 5 (stand-alone) | ax | 10:27–10:29 | pass | the boiler heats under control (0 s); the floor's valve held first: …; the save handed back (setpoint 0 sent): [('ch', True), ('setpoint', 0), ('setpoint', 40.3), ('ch', True), ('setpoint', 40.3), ('ch', True)] |
 | T1 | 1 (gateway) | aw | 02:16–02:59 | pass | the plugin's temperature sensors in °F: []; 'Control mode''s cut-off texts in °F: []; 70 °F saved: create_entry; 70 °F journaled as 21.11 °C: []; 68 °F saved: create_entry; 68 °F journaled as 20 °C: []; the flow in °F: 93.2 |
 | T2 | 4 (gateway) | aw | 00:57–00:59 | pass | the bedroom alone untrusted after 5 s: ['climate.zone_bedroom']; control goes on: heating; no alarm for the other rooms; the bedroom trusted again (10 s) |
 | T3 | 4 (gateway) | aw | 00:59–01:12 | pass | no safety mode first: off; the bedroom calls at VT's safety minimum or above before the freeze, at 17.5 °C: duty 0.52, minimum 0.5 (0 s); VT's safety mode after 10 min; the thermometer available: 17.5 |
@@ -248,7 +285,9 @@ them. "Not run" rows: the runner refused, nothing was tested.
 | W2 | 2 (gateway) | aw | 02:17–02:54 | pass | the bath, set 24.0 °C, critical: climate.zone_bath; window open: the bath not critical after 5 s (climate.zone_living); VT sees the window: …; still not critical while open: climate.zone_living |
 | X1 | 2 (gateway) | aw | 01:09–01:16 | pass | control holds the boiler before; the gateway's file broken, 'max_c: 90' added: broken; the repair issue names the file and its problem: {'file': 'otgw.yaml', 'problem': "not a valid option at 'behaviour.setpoint.max_c'"} |
 | Y1 | 2 (gateway) | aw | 01:03–01:07 | pass | no cap warning left from an earlier run before the start: None; the flue-gas sensor's state written: 201; the entry runs again (0 s); migrated to minor 35: 35; the options as the migrations leave them: yes |
+| Y1 | 4 (gateway) | ax | 10:17–10:21 | pass | no cap warning left from an earlier run before the start: None; the flue-gas sensor's state written: 201; the entry runs again (0 s); migrated to minor 36: 36; the options as the migrations leave them: yes |
 | Y2 | 2 (gateway) | aw | 01:07–01:09 | pass | the flue-gas sensor's state written: 201; the entry runs again (0 s); migrated to minor 35: 35; the options as the migrations leave them: yes |
+| Y2 | 4 (gateway) | ax | 10:21–10:23 | pass | the flue-gas sensor's state written: 201; the entry runs again (0 s); migrated to minor 36: 36; the options as the migrations leave them: yes |
 | Z1 | 7 (stand-alone) | aw | 22:44–22:48 | pass | no request at the start, a press taken: …; the button made the request at once: None, …, the sensor on; a second press refused: call_service: …; the automation raised the setpoint to 56.0 °C, the request still on |
 | Z2 | 7 (stand-alone) | aw | 22:48–22:55 | pass | no request at the start, a press taken: …; an old automation's call with the entry's ID refused, nothing asked: call_service: …; the action made the request at once: None, …, the sensor on |
 | Z3 | 7 (stand-alone) | aw | 22:55–22:57 | pass | no request at the start, a press taken: …; the button made the request at once: None, …, the sensor on; the automation raised the setpoint to 56.0 °C, the charge held, the request on |
@@ -270,7 +309,10 @@ them. "Not run" rows: the runner refused, nothing was tested.
 - Z8, the week's warning of the ignition counts: it needs a day without failed starts after Z7, and
   is due on 8 on 2026-12-25 in the evening. It is not in the table yet.
 - The scenarios section 2 names ran on code av only. Code aw changes no file that decides what is
-  written to the boiler.
+  written to the boiler. Codes ax and ay change what follows a step aside: D3 to D6, Y1 and Y2 ran
+  again on ax, D3 and D4 on ay, the others did not.
+- Documented limits, not tested: a boiler that itself holds warmer water after an earlier step
+  aside reads as another controller; a restart between off and on forgets the step aside.
 
 ## 6. Findings
 
@@ -279,10 +321,13 @@ them. "Not run" rows: the runner refused, nothing was tested.
 | O12 | With only the boiler-mixed circuit calling and circuit 1 off, the page and the dashboard said that no call sets the boiler's water and that it waits, and showed the main curve's 40 °C, while the boiler heated that circuit at 32 °C. New in W32; the heating itself was right | medium, the words | fixed in 33c0bf1a, seen fixed (4.1) |
 | O13 | Failed starts counted twice: after a reset of the boiler's count and then one of the gateway, the count read back was added again (3 shown as 5). It can raise the unstable-ignition alarm falsely; it takes both resets within a day. 0.2.8 has it too | medium, an alarm | fixed in 33c0bf1a, seen fixed (4.1) |
 | O14 | The history copied at a reload keeps whole seconds, so a burn of 0.1 s is lost (B1's first run, 4). The simulator's restart made that burn. 0.2.8 has it too | low | for the coding session |
-| O15 | "Return by itself" can wait without end: with an OpenTherm wall thermostat on the gateway and "Thermostat's own water setpoint" not set, the quiet hour takes only 0 or the thermostat's request from before control. A program that changes that request, as at night, breaks the hour until the old request comes back. The option is off by default. 0.2.8 has the same code | medium, for those who use the option | the owner decides |
+| O15 | "Return by itself" can wait without end: with an OpenTherm wall thermostat on the gateway and "Thermostat's own water setpoint" not set, the quiet hour takes only 0 or the thermostat's request from before control. A program that changes that request, as at night, breaks the hour until the old request comes back. The option is off by default. 0.2.8 has the same code | medium, for those who use the option | the option is removed in 31e4058c |
 | O16 | A failed start that brings the count exactly back to its value before the boiler's own reset (1, 0, 1) is not counted: it reads as the gateway's moment of 0. By design in `_rises` | low, a known limit | none asked |
+| O17 | Control restored after a step aside, by the button or by off and on, while the other controller still holds its value: no step aside, against the guide's words. Control showed "heating" while the other's 62 °C stood; only "write ignored" told of it. 0.2.8 has the same rule for a value that stands at the start (not run there) | medium | fixed in b245b78f, seen fixed (4.1) |
 | L71 | Z7 failed where the count already stood at 2 | low, the runner | fixed in 33c0bf1a; passed on 7 from a count of 0; the repeat from a higher count, which the fix is for, is due on 2026-12-25 in the evening |
 | L72 | B7 saved while VT's boiler was off between two cycles | low, the runner | fixed in 33c0bf1a, passed |
-| L73 | D4 fails when its hour holds 06:00 or 22:00 UTC, the simulated thermostat's program | low, the runner | changed in dd7acad0; D4 passed on code aw outside those hours, the change itself has not run |
+| L73 | D4 fails when its hour holds 06:00 or 22:00 UTC, the simulated thermostat's program | low, the runner | D4 rewritten in 31e4058c without that condition; passed on codes ax and ay, outside those hours |
 | L74 | The pack has no scenario for: two circuits fed straight, the circuit the boiler mixes, a thermostatic valve with its excess, floor rooms' own water on a shared circuit, a boiler with its own lowest water, an update from 0.2.8, short zeros on a gateway without a thermostat. The simulator has these layouts in its code, but neither its settings nor a service switches them on | medium, the pack | for the coding session |
 | L75 | `scripts/deploy_test.sh` cannot be told another branch or commit than `qas`'s newest, so a branch under test needs a changed copy, and one that moves on during a run cannot be deployed again | low, the tools | for the coding session |
+| L76 | The pack has no scenario for: the button with a relay, the button refused while something else blocks, a value the other controller holds through the restore, a first start on such a value | medium, the pack | for the coding session |
+| L77 | R4 needs the relay's one rewrite of the day unspent and does not say so: run twice within a day it fails | low, the runner | for the coding session |
