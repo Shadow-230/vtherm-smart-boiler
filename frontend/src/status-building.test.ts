@@ -206,7 +206,7 @@ describe("the heat loss while it does not count (F)", () => {
     const english = await mount(entities);
     const [row] = english.rows();
     expect(row).toContain("—");
-    expect(row).toContain("1 of 3 heating days for a first value; it counts from 21");
+    expect(row).toContain("1 of 3 heating days for a first value; the plugin uses it from 21 days");
     expect(row).not.toContain("not measured yet");
     expect(row).not.toMatch(NEVER);
     const polish = (await mount(entities, { language: "pl" })).rows()[0];
@@ -473,7 +473,7 @@ describe("a reset in force, and its undo (C)", () => {
     const page = await mount(early());
     await page.click(page.buttons(0)[0]);
     const text = page.dialog() ?? "";
-    expect(text).toContain("The measured heat loss is set aside, and only days from now on count.");
+    expect(text).toContain("The measured heat loss is set aside, and only days from now on are used.");
     expect(text).toContain("A first, rough value comes back after 3 heating days at the earliest");
     expect(text).toContain("one that counts after 3 weeks of heating at the earliest, often later");
     expect(text).toContain("Until then the diagnosis cannot check the mild days.");
@@ -521,7 +521,7 @@ describe("a reset in force, and its undo (C)", () => {
     const page = await mount(early());
     await page.click(page.buttons(0)[1]);
     const text = page.dialog() ?? "";
-    expect(text).toMatch(/The heating days from before the reset count again: 40, and 6 since .*20.*2026\./);
+    expect(text).toMatch(/The heating days from before the reset will be used again: 40, and 6 since .*20.*2026\./);
     expect(text).toContain("Do not undo it if the house has changed since: insulation, windows, an extension.");
     expect(page.root.querySelector("dialog h2")?.textContent?.trim()).toBe("Undo the reset");
     expect(page.root.querySelector("dialog button.primary")?.textContent?.trim()).toBe("Undo the reset");
@@ -540,7 +540,7 @@ describe("a reset in force, and its undo (C)", () => {
       ...BUTTONS,
     ]);
     await page.click(page.buttons(1)[1]);
-    expect(page.dialog()).toMatch(/count again: 55, and 2 since/);
+    expect(page.dialog()).toMatch(/will be used again: 55, and 2 since/);
     await page.click(page.root.querySelector("dialog button.primary") as HTMLButtonElement);
     expect(page.calls).toEqual([["button", "press", { entity_id: IDS.restore_heating_threshold }]]);
   });
@@ -550,7 +550,7 @@ describe("a reset in force, and its undo (C)", () => {
       const page = await mount([loss("0.250", { source: "early", ...WAITING, heating_days: 6, reset_at: RESET.reset_at, ...days }), ...BUTTONS]);
       await page.click(page.buttons(0)[1]);
       const text = page.dialog() ?? "";
-      expect(text, JSON.stringify(days)).toContain("The heating days from before the reset count again, with those since.");
+      expect(text, JSON.stringify(days)).toContain("The heating days from before the reset will be used again, with those since.");
       expect(text, JSON.stringify(days)).not.toMatch(NEVER);
       expect(text).not.toContain("40");
     }
