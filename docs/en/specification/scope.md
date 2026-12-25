@@ -1463,7 +1463,8 @@ The four classes of a change seen in the read-back:
 - **Ignored from the start** — the boiler never takes the value: never read back as the plugin's for
   longer than 120 s after each of the session's first 3 sends (provisional). The plugin stops
   sending it for the session and says "the boiler does not accept the command — check the settings";
-  the other target goes on; no block, no latch but for the exception below; tried again at the
+  the other target goes on; no block, no latch but for the exceptions below (answer O; the session
+  after a step aside, under "Another controller"); tried again at the
   next session.
   Where a hand-back stops heating — stand-alone, a value declared "heating stops" — the house is
   then not heated, and an error-level repair issue says so; it is tried again at the next session (Z4-11). A fall-back to the baseline
@@ -1492,10 +1493,11 @@ The four classes of a change seen in the read-back:
   switching control off and on does, in one step under the unit's lock, with no "off" stored in
   between — or by switching control off and on. The one rewrite and the day's probes are kept, so
   a controller that still writes makes control step aside again at its first judged change. One
-  that only holds its value (the setpoint read back as at the step aside, three sends in a row)
-  does too, after the button or off and on; a read-back below every value sent and not the held
-  one is taken as the boiler's own limit and only informs; a restart or reload between off and on
-  starts an ordinary session. All
+  that only holds a value does too: where the step aside was found on the setpoint's own read-back,
+  the session the button or off and on starts takes a setpoint "ignored from the start" for another
+  controller — a boiler's own warmer lowest water included, which cannot be told from one. Not so a
+  read-back below every value sent and not the one held at the step aside: it may be the boiler's
+  own limit and only informs. A restart or a reload starts an ordinary session. All
   blockers, freshness, limits and VT's decision judge the first step after it: the button never
   forces heat. While any other blocker holds, the button changes nothing and says so, and the
   issue stays. The button is on the one latch issue for every cause: wherever this
@@ -1565,7 +1567,7 @@ Two cases of a setpoint's read-back are judged by their own rules (W32, R6.2 and
 | Held values refreshed | not required | — | sent every 5 min, with no echo required; not a rewrite |
 | A single fall-back without a trace | back at the baseline | lost command | as after an outage |
 | A second untraced fall-back within 60 min that no send explains | back at the baseline | another controller | the day's one rewrite; the next change within 24 h → step aside |
-| Refused from the start | never the plugin's value for more than 120 s after each of the first 3 sends | ignored from the start | not sent again this session; information; the heating switch's "off" or "on", and "off" written as the setpoint itself (EMS-ESP's 0): blocked and handed back (answer O; decision 4 of 0.2.3) |
+| Refused from the start | never the plugin's value for more than 120 s after each of the first 3 sends | ignored from the start | not sent again this session; information; the setpoint in the session restored after a step aside from another controller: that controller still (below); the heating switch's "off" or "on", and "off" written as the setpoint itself (EMS-ESP's 0): blocked and handed back (answer O; decision 4 of 0.2.3) |
 | The same lower value whatever is sent | a clip | clipped | information; the plugin keeps its own value |
 | A foreign value, also while the plugin's value keeps changing or after an unknown read-back at the send | another steady value for 2 steps | another controller | rewritten once; a second change within 24 h → step aside |
 | A setpoint read back as 0 | 0 for less than 2 minutes | — | not judged; the setpoint and the enable sent again at the second step; 0 for 2 minutes, or a fourth separate 0 within an hour, judged as a fall-back above |

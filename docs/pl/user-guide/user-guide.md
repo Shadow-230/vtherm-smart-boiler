@@ -3112,13 +3112,15 @@ sterownik milczał bardzo długo. Pojawia się problem w Naprawach; jego przycis
 **Przywróć sterowanie**. Potwierdzenie robi to samo co wyłączenie i włączenie sterowania, które
 też działa (w opcjach: odznacz **Sterowanie włączone** i zapisz, potem zaznacz i zapisz znowu).
 Ten sam przycisk jest przy każdym problemie zatrzaśniętego sterowania, z jakiejkolwiek
-przyczyny. Jeśli inny sterownik nadal trzyma swoją wartość, sterowanie znów się wycofa po trzech wysłaniach
-bez odczytu zwrotnego, po około 6 minutach (o około 2 minuty później, gdy dzienny jedyny ponowny
-zapis nie jest zużyty). Wartość niższa niż żądana, inna niż ta z chwili wycofania, może być
-własnym limitem kotła: to tylko informuje. Restart lub przeładowanie między wyłączeniem a
-włączeniem zaczyna zwykłą sesję. Gdy sterowanie
-wstrzymuje coś jeszcze, okno to mówi i niczego nie zmienia: czego brakuje, podaje encja
-**Sterowanie**.
+przyczyny. Gdy sterowanie wstrzymuje coś jeszcze, okno to mówi i niczego nie zmienia: czego
+brakuje, podaje encja **Sterowanie**.
+
+Jeśli inny sterownik nadal trzyma swoją wartość, sterowanie znów się wycofa, około 6 do 8 minut
+po przywróceniu. Jeśli to się powtarza, a innego sterownika nie ma, może to sam kocioł trzyma
+cieplejszą najniższą wodę, niż prosi wtyczka: sprawdź jego ustawienia. Wartość niższa niż żądana,
+inna niż ta trzymana wcześniej, może być własnym limitem kotła: to tylko informuje. Po restarcie
+albo przeładowaniu wtyczka nie pamięta już wycofania się i wartość, której kocioł nie przyjmuje,
+też tylko informuje.
 
 Dopóki nikt nie potwierdzi, kocioł nie jest pod sterowaniem wtyczki. Termostat podłączony
 przewodem grzeje wtedy dom sam, ale przy samodzielnej bramce nikt nie prosi kotła o ciepło.

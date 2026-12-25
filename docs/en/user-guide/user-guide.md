@@ -3008,12 +3008,15 @@ hand-back and stays off (a "latch"). It never comes back by itself, however long
 controller is quiet. A repair issue appears; its button opens the dialog **Restore control**.
 Confirming it does the same as switching control off and on, which works too (in the options:
 untick **Control on** and save, then tick it and save again). The same button is on the repair
-of every latched control, whatever the cause. If the other controller still holds its value, control
-steps aside again after three sends that are not read back, about 6 minutes (about 2 minutes more
-where the day's one rewrite is not spent). A value lower than asked, other than the one held at
-the step aside, may be the boiler's own limit: that only informs. A restart or reload between
-off and on starts an ordinary session. While something else keeps control from the boiler, the dialog says so and
-changes nothing: the entity **Control** tells what is missing.
+of every latched control, whatever the cause. While something else keeps control from the boiler,
+the dialog says so and changes nothing: the entity **Control** tells what is missing.
+
+If the other controller still holds its value, control steps aside again, about 6 to 8 minutes
+after you restored it. If this repeats with no other controller there, the boiler itself may be
+holding a warmer lowest water than the plugin asks for: check its settings. A value lower than
+asked, and not the one held before, may be the boiler's own limit: that only informs. After a
+restart or a reload the plugin no longer remembers the step aside, and a value the boiler does
+not take only informs too.
 
 Until somebody confirms, the boiler is not under the plugin's control. A wired thermostat
 heats the house by itself then, but with a stand-alone gateway nobody asks the boiler for

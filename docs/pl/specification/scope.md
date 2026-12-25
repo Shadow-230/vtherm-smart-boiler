@@ -1549,7 +1549,8 @@ Cztery klasy zmiany widocznej w odczycie zwrotnym:
   użytkownika z 2026-10-13).
 - **Ignorowane od początku** — kocioł nigdy nie przyjmuje wartości: nigdy nie odczytano jej zwrotnie
   jako wartości wtyczki przez dłużej niż 120 s po każdym z pierwszych 3 wysłań w sesji (tymczasowo). Wtyczka przestaje ją wysyłać do końca sesji i zgłasza alarm „Sterowanie: kocioł ignoruje
-  polecenie”; drugi cel działa dalej; bez blokady i zatrzasku, poza wyjątkiem poniżej; próba jest
+  polecenie”; drugi cel działa dalej; bez blokady i zatrzasku, poza wyjątkami poniżej
+  (odpowiedź O; sesja po ustąpieniu, w „Inny sterownik”); próba jest
   ponawiana w następnej sesji. Tam, gdzie oddanie sterowania zatrzymuje grzanie — przy pracy
   samodzielnej wartość zadeklarowana jako „grzanie się zatrzymuje” — dom nie jest wtedy ogrzewany i
   mówi o tym zgłoszenie naprawy na poziomie błędu; próba jest ponawiana w następnej sesji (Z4-11).
@@ -1582,10 +1583,12 @@ Cztery klasy zmiany widocznej w odczycie zwrotnym:
   pod blokadą jednostki, bez zapisywania „wyłączone” po drodze — albo wyłączając i włączając
   sterowanie. Jedyny ponowny zapis i dzienne próby zostają, więc sterownik, który nadal pisze,
   sprawia, że sterowanie znów ustępuje przy pierwszej ocenianej zmianie. Także ten, który tylko
-  trzyma swoją wartość (nastawa odczytana tak jak przy wycofaniu, trzy wysłania z rzędu), po
-  przycisku albo wyłączeniu i włączeniu; odczyt niższy niż każda wysłana wartość i inny niż
-  trzymana to własny limit kotła i tylko informuje; restart lub przeładowanie między wyłączeniem a
-  włączeniem zaczyna zwykłą sesję. Wszystkie blokady,
+  trzyma jakąś wartość: gdy ustąpienie wykryto na własnym odczycie zwrotnym nastawy, sesja
+  zaczęta przyciskiem albo wyłączeniem i włączeniem bierze nastawę „ignorowaną od początku” za
+  inny sterownik — także własną cieplejszą najniższą wodę kotła, której nie da się od niego
+  odróżnić. Nie dotyczy to odczytu niższego niż każda wysłana wartość i innego niż trzymana przy
+  ustąpieniu: może to być własny limit kotła i tylko informuje. Restart albo przeładowanie
+  zaczyna zwykłą sesję. Wszystkie blokady,
   świeżość, limity i decyzja VT oceniają pierwszy krok po nim: przycisk nigdy nie wymusza grzania.
   Dopóki trwa jakakolwiek inna blokada, przycisk niczego nie zmienia i mówi o tym, a problem zostaje.
   Przycisk jest przy jedynym problemie zatrzasku, dla każdej przyczyny: wszędzie, gdzie ten
@@ -1659,7 +1662,7 @@ właściciel, 2026-12-24):
 | Odświeżanie trzymanych wartości | niewymagane | — | wysyłane co 5 min, bez wymagania echa; to nie jest ponowny zapis |
 | Pojedynczy powrót bez śladu | z powrotem w stanie wyjściowym | utracone polecenie | jak po awarii |
 | Drugi powrót bez śladu w ciągu 60 min, którego żadne wysłanie nie tłumaczy | z powrotem w stanie wyjściowym | inny sterownik | jedyny ponowny zapis dnia; następna zmiana w ciągu 24 h → ustąpienie |
-| Odrzucane od początku | nigdy wartość wtyczki przez dłużej niż 120 s po każdym z pierwszych 3 wysłań | ignorowane od początku | nie wysyłane ponownie w tej sesji; informacja; „wyłączone” lub „włączone” z włącznika grzania oraz „wyłączone” zapisane jako sama nastawa (0 w EMS-ESP): zablokowane i oddane (odpowiedź O; decyzja 4 z 0.2.3) |
+| Odrzucane od początku | nigdy wartość wtyczki przez dłużej niż 120 s po każdym z pierwszych 3 wysłań | ignorowane od początku | nie wysyłane ponownie w tej sesji; informacja; nastawa w sesji przywróconej po ustąpieniu innemu sterownikowi: nadal ten sterownik (niżej); „wyłączone” lub „włączone” z włącznika grzania oraz „wyłączone” zapisane jako sama nastawa (0 w EMS-ESP): zablokowane i oddane (odpowiedź O; decyzja 4 z 0.2.3) |
 | Ta sama niższa wartość, cokolwiek zostanie wysłane | przycięcie | przycięte | informacja; wtyczka zostaje przy własnej wartości |
 | Obca wartość, także gdy wartość wtyczki ciągle się zmienia albo po nieznanym odczycie zwrotnym w chwili wysłania | inna stała wartość przez 2 kroki | inny sterownik | jeden ponowny zapis; druga zmiana w ciągu 24 h → ustąpienie |
 | Nastawa odczytana jako 0 | 0 krócej niż 2 minuty | — | nie jest oceniana; nastawa i włączenie wysłane jeszcze raz w drugim kroku; 0 przez 2 minuty albo czwarte osobne 0 w ciągu godziny jest oceniane jak powrót wyżej |
