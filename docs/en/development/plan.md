@@ -199,7 +199,7 @@ Control is tested only against the simulator: acceptance scenarios run first in-
 the test HA. Details: `docs/en/development/plans/plan-0.2.md`, phase J.
 
 The tests run on the newest released versions of VT, SmartPI and `vtherm_api` (the owner's rule,
-2026-12-07): today VT 13.0.1, SmartPI 1.2.0 and `vtherm_api` 0.15.0 (VT 13.0.0 and
+2026-12-07): today VT 13.0.2, SmartPI 1.2.0 and `vtherm_api` 0.15.0 (VT 13.0.1 until 2026-12-25, 13.0.0 and
 `vtherm_api` 0.14.1 until 2026-12-24, VT 12.1.1 and SmartPI 1.1.3 until
 2026-12-22, VT 12.0.0 and SmartPI 1.0.2 until 2026-12-15). CI fetches VT and SmartPI on
 GitHub's servers by the commits of their releases, so the real-VT tests run on every change

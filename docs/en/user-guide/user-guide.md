@@ -43,7 +43,7 @@ How the plugin is built is described in the [technical documentation](../technic
 
 ## 1. Prerequisites
 
-- **Home Assistant 2026.11.0 or later** — the newest Versatile Thermostat (13.0.1) needs it, and
+- **Home Assistant 2026.11.0 or later** — the newest Versatile Thermostat (13.0.2) needs it, and
   the plugin is tested on it.
 - **Versatile Thermostat 10.6.5 or later**, with its thermostats (the plugin calls them zones
   or rooms) set up for the rooms this boiler heats, and **Used by central boiler** ticked in

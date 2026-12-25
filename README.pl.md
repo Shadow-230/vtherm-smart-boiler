@@ -50,8 +50,8 @@ o tym sygnał pompy.
 
 | Wymaganie | Wersja |
 |---|---|
-| Home Assistant | 2026.11.0 lub nowszy — wymaga go najnowszy VT (13.0.1) |
-| Versatile Thermostat | 10.6.5 lub nowszy (w Home Assistancie przedstawia się jako 10.6.4); ze starszym VT wtyczka nie steruje kotłem. Wtyczka jest testowana na najnowszym VT, teraz 13.0.1, który wymaga Home Assistanta 2026.11.0 i `vtherm_api` 0.14.1 |
+| Home Assistant | 2026.11.0 lub nowszy — wymaga go najnowszy VT (13.0.2) |
+| Versatile Thermostat | 10.6.5 lub nowszy (w Home Assistancie przedstawia się jako 10.6.4); ze starszym VT wtyczka nie steruje kotłem. Wtyczka jest testowana na najnowszym VT, teraz 13.0.2, który wymaga Home Assistanta 2026.11.0 i `vtherm_api` 0.14.1 |
 | `vtherm_api` | 0.9.0 lub nowsza, instalowana z VT i wtyczką |
 | SmartPI, Auto-TPI | opcjonalne; działa każdy algorytm stref VT; testy działają na SmartPI 1.2.0 |
 | VTherm Dashboard | opcjonalny; 0.3.0 lub nowszy, przed 1.0 (testy automatyczne uruchamiają wtyczkę w 0.5.2); panel 0.5 jest dla VT 13, więc z VT 12 lub starszym zostań przy panelu 0.4 |

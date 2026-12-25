@@ -46,10 +46,10 @@ are GitHub pre-releases.
 - **The page and the VTherm Dashboard** say whose water the boiler gives now, each circuit's
   choice, the circuit the boiler mixes (also where it heats alone), and each room's water. The
   heating curve card draws every group's curve.
-- **Tested versions**: the plugin is now tested on Versatile Thermostat 13.0.1 and `vtherm_api`
+- **Tested versions**: the plugin is now tested on Versatile Thermostat 13.0.2 and `vtherm_api`
   0.15.0. Before, the tests ran on 13.0.0 and 0.14.1. The plugin needed no change, and the oldest
   versions it works with stay the same. The repair issue "Versatile Thermostat is too old for the
-  plugin" now names VT 13.0.1.
+  plugin" now names VT 13.0.2.
 
 ### Fixed
 

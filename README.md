@@ -49,8 +49,8 @@ signal says so.
 
 | Requirement | Version |
 |---|---|
-| Home Assistant | 2026.11.0 or later — the newest VT (13.0.1) needs it |
-| Versatile Thermostat | 10.6.5 or later (it shows itself as 10.6.4 in Home Assistant); with an older VT the plugin does not control the boiler. The plugin is tested on the newest VT, now 13.0.1, which needs Home Assistant 2026.11.0 and `vtherm_api` 0.14.1 |
+| Home Assistant | 2026.11.0 or later — the newest VT (13.0.2) needs it |
+| Versatile Thermostat | 10.6.5 or later (it shows itself as 10.6.4 in Home Assistant); with an older VT the plugin does not control the boiler. The plugin is tested on the newest VT, now 13.0.2, which needs Home Assistant 2026.11.0 and `vtherm_api` 0.14.1 |
 | `vtherm_api` | 0.9.0 or later, installed with VT and the plugin |
 | SmartPI, Auto-TPI | optional; any VT zone algorithm works; the tests run on SmartPI 1.2.0 |
 | VTherm Dashboard | optional; 0.3.0 or later, before 1.0 (the automated tests run the plugin in 0.5.2); the dashboard 0.5 is for VT 13, so keep the dashboard 0.4 with VT 12 or older |

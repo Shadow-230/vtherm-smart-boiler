@@ -202,7 +202,7 @@ Sterowanie jest testowane tylko na symulatorze: scenariusze akceptacyjne działa
 procesie, potem w testowym HA. Szczegóły: `docs/en/development/plans/plan-0.2.md`, faza J.
 
 Testy działają na najnowszych wydanych wersjach VT, SmartPI i `vtherm_api` (reguła właściciela,
-2026-12-07): dziś VT 13.0.1, SmartPI 1.2.0 i `vtherm_api` 0.15.0 (VT 13.0.0 i
+2026-12-07): dziś VT 13.0.2, SmartPI 1.2.0 i `vtherm_api` 0.15.0 (VT 13.0.1 do 2026-12-25, 13.0.0 i
 `vtherm_api` 0.14.1 do 2026-12-24, VT 12.1.1 i SmartPI 1.1.3 do 2026-12-22,
 VT 12.0.0 i SmartPI 1.0.2 do 2026-12-15). CI pobiera VT i SmartPI na
 serwerach GitHub po commitach ich wydań, więc testy z prawdziwym VT działają przy każdej zmianie

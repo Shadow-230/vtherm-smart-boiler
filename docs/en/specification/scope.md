@@ -1885,7 +1885,7 @@ own, not found in any publication: the claim's hold (30 minutes then, 15 minutes
 | The wish's restore waited for 60 s (given back by the setup since I11) | control (V3) | provisional (reason to confirm) |
 | A write's timeout 10 s; a control step counts 60 s at most | control | provisional (reason to confirm) |
 | The "add water" threshold accepted within 0.1–2.0 bar | options (Y1) | provisional (reason to confirm) |
-| The oldest VT 10.6.5, compared as 10.6.4 — what its manifest says (the newest, 13.0.1, is tested) | `vtherm_link.py` | decided 2026-11-25 (I12.6); raised when a VT change is needed |
+| The oldest VT 10.6.5, compared as 10.6.4 — what its manifest says (the newest, 13.0.2, is tested) | `vtherm_link.py` | decided 2026-11-25 (I12.6); raised when a VT change is needed |
 | A started thermostat that VT has not handed over within 15 min: the "reload VT" repair issue | `feature_manager.py` | provisional (reason to confirm) |
 | A day counts when 90 % of it is known; its degree-days need 80 % | monitor (Y2) | provisional (reason to confirm) |
 | The lowest-water-temperature suggestion never above 50 °C | monitor (X6) | provisional (reason to confirm) |
@@ -2204,8 +2204,8 @@ Starts per hour count the hours with heating.
   12. A deviating outdoor sensor: the colder of the sensor and the weather entity.
   13. Class 3 comes into 0.2.2 without minimum times or a switching cap; anti-cycling, later, is to
       be decided against principle 12.
-  14. CI fetches the newest VT and SmartPI, 13.0.1 and 1.2.0 (the owner's rule of 2026-12-07:
-      always the newest; VT 13.0.0 until 2026-12-24, VT 12.1.1 and SmartPI 1.1.3 until 2026-12-22, VT 12.0.0 and SmartPI 1.0.2 until 2026-12-15, VT 10.6.5 until 2026-12-07,
+  14. CI fetches the newest VT and SmartPI, 13.0.2 and 1.2.0 (the owner's rule of 2026-12-07:
+      always the newest; VT 13.0.1 until 2026-12-25, 13.0.0 until 2026-12-24, VT 12.1.1 and SmartPI 1.1.3 until 2026-12-22, VT 12.0.0 and SmartPI 1.0.2 until 2026-12-15, VT 10.6.5 until 2026-12-07,
       10.5.1 until 2026-11-25, 10.4.0 until 2026-10-13; SmartPI 0.4.0 until 2026-12-07), by their
       release commits on GitHub's servers.
   15. J4 provokes an unclean restart and a lost link in the test container only.
@@ -2279,7 +2279,7 @@ Release then drafts the release with its notes from the changelog and one file,
 `filename`), and the version it shows is the one written in the zip. A beta or a release
 candidate is a pre-release. How a release is made: `CONTRIBUTING.md`.
 
-The plugin needs Home Assistant 2026.11.0 or later (the newest VT, 13.0.1, needs it, and
+The plugin needs Home Assistant 2026.11.0 or later (the newest VT, 13.0.2, needs it, and
 the plugin is tested on it), Versatile Thermostat 10.6.5 or later, and `vtherm_api` 0.9.0
 or later, installed with VT and the plugin. The license is AGPL-3.0-only from the version
 after 0.2.3; 0.2.3 and earlier stay under Apache-2.0. The Marketplace's default list comes

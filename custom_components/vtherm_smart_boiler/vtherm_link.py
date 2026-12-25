@@ -121,9 +121,10 @@ HELPER_OFF = frozenset({("input_boolean", "turn_off"), ("homeassistant", "turn_o
 VT_OLDEST = "10.6.4"
 VT_OLDEST_SHOWN = "10.6.5"
 # The VT version the plugin is tested with: the newest release (the owner's rule of 2026-12-07;
-# 13.0.0 until 2026-12-24, 12.1.1 until 2026-12-22, 12.0.0 until 2026-12-15, 10.6.5 until
-# 2026-12-07, 10.5.1 until 2026-11-25). The oldest supported stays 10.6.5 (the owner, 2026-12-07).
-VT_TESTED = "13.0.1"
+# 13.0.1 until 2026-12-25, 13.0.0 until 2026-12-24, 12.1.1 until 2026-12-22, 12.0.0 until
+# 2026-12-15, 10.6.5 until 2026-12-07, 10.5.1 until 2026-11-25). The oldest supported stays
+# 10.6.5 (the owner, 2026-12-07).
+VT_TESTED = "13.0.2"
 # From this major version VT keeps the fractional part of its power threshold (VT 13.0.0
 # ``feature_central_boiler_manager.py`` 531–534: ``float(...)``); older VT truncates it with
 # ``int()`` (12.1.1).

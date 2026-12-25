@@ -1991,7 +1991,7 @@ trzymanie roszczenia (wtedy 30 minut, od W32 15 minut albo jeden cykl), granice 
 | Czekanie 60 s na odtworzenie życzenia (od I11 przywraca je start wtyczki) | sterowanie (V3) | tymczasowe (powód do potwierdzenia) |
 | Limit czasu zapisu 10 s; krok sterowania liczy najwyżej 60 s | sterowanie | tymczasowe (powód do potwierdzenia) |
 | Próg „dolej wody” przyjmowany w granicach 0.1–2.0 bar | opcje (Y1) | tymczasowe (powód do potwierdzenia) |
-| Najstarszy VT 10.6.5, porównywany jako 10.6.4 — tak podaje jego manifest (testowany jest najnowszy, 13.0.1) | `vtherm_link.py` | postanowione 2026-11-25 (I12.6); podnoszone, gdy potrzebna jest zmiana w VT |
+| Najstarszy VT 10.6.5, porównywany jako 10.6.4 — tak podaje jego manifest (testowany jest najnowszy, 13.0.2) | `vtherm_link.py` | postanowione 2026-11-25 (I12.6); podnoszone, gdy potrzebna jest zmiana w VT |
 | Uruchomiony termostat, którego VT nie przekazał w ciągu 15 min: zgłoszenie naprawy „przeładuj VT” | `feature_manager.py` | tymczasowe (powód do potwierdzenia) |
 | Dzień się liczy, gdy 90 % jest znane; jego stopniodni wymagają 80 % | monitor (Y2) | tymczasowe (powód do potwierdzenia) |
 | Sugestia najniższej temperatury wody nigdy powyżej 50 °C | monitor (X6) | tymczasowe (powód do potwierdzenia) |
@@ -2323,8 +2323,8 @@ było ogrzewanie.
       encji pogody.
   13. Klasa 3 wchodzi do 0.2.2 bez minimalnych czasów i bez limitu przełączeń; przeciwdziałanie
       cyklowaniu, później, do rozstrzygnięcia wobec zasady 12.
-  14. CI pobiera najnowsze VT i SmartPI, 13.0.1 i 1.2.0 (reguła właściciela z 2026-12-07: zawsze
-      najnowsze; VT 13.0.0 do 2026-12-24, VT 12.1.1 i SmartPI 1.1.3 do 2026-12-22, VT 12.0.0 i SmartPI 1.0.2 do 2026-12-15, VT 10.6.5 do 2026-12-07, 10.5.1 do
+  14. CI pobiera najnowsze VT i SmartPI, 13.0.2 i 1.2.0 (reguła właściciela z 2026-12-07: zawsze
+      najnowsze; VT 13.0.1 do 2026-12-25, 13.0.0 do 2026-12-24, VT 12.1.1 i SmartPI 1.1.3 do 2026-12-22, VT 12.0.0 i SmartPI 1.0.2 do 2026-12-15, VT 10.6.5 do 2026-12-07, 10.5.1 do
       2026-11-25, 10.4.0 do 2026-10-13; SmartPI 0.4.0 do 2026-12-07), po commitach ich wydań na
       serwerach GitHuba.
   15. J4 wywołuje nagły restart i utratę łączności tylko w kontenerze testowym.
@@ -2405,7 +2405,7 @@ Release przygotowuje wtedy wydanie z notatkami z dziennika zmian i jednym plikie
 i `filename`), a pokazywana wersja to ta zapisana w nim. Beta albo kandydat na wydanie to
 wydanie wstępne. Jak powstaje wydanie: `CONTRIBUTING.md`.
 
-Wtyczka wymaga Home Assistanta 2026.11.0 lub nowszego (wymaga go najnowszy VT, 13.0.1,
+Wtyczka wymaga Home Assistanta 2026.11.0 lub nowszego (wymaga go najnowszy VT, 13.0.2,
 a wtyczka jest na nim testowana), Versatile Thermostat 10.6.5 lub nowszego oraz
 `vtherm_api` 0.9.0 lub nowszego, instalowanego razem z VT i wtyczką. Licencja to
 AGPL-3.0-only od wersji po 0.2.3; 0.2.3 i wcześniejsze zostają na Apache-2.0.
