@@ -1493,7 +1493,8 @@ The four classes of a change seen in the read-back:
   between — or by switching control off and on. The one rewrite and the day's probes are kept, so
   a controller that still writes makes control step aside again at its first judged change. All
   blockers, freshness, limits and VT's decision judge the first step after it: the button never
-  forces heat. The button is on the one latch issue for every cause: wherever this
+  forces heat. While any other blocker holds, the button changes nothing and says so, and the
+  issue stays. The button is on the one latch issue for every cause: wherever this
   document has switching control off and on end a latch, the button does too. The reaction "information" for
   another controller no longer exists.
 

@@ -3007,7 +3007,8 @@ controller is quiet. A repair issue appears; its button opens the dialog **Resto
 Confirming it does the same as switching control off and on, which works too (in the options:
 untick **Control on** and save, then tick it and save again). The same button is on the repair
 of every latched control, whatever the cause. If the other controller still writes, control
-steps aside again.
+steps aside again. While something else keeps control from the boiler, the dialog says so and
+changes nothing: the entity **Control** tells what is missing.
 
 Until somebody confirms, the boiler is not under the plugin's control. A wired thermostat
 heats the house by itself then, but with a stand-alone gateway nobody asks the boiler for

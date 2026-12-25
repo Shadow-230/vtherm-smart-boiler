@@ -3110,7 +3110,9 @@ sterownik milczał bardzo długo. Pojawia się problem w Naprawach; jego przycis
 **Przywróć sterowanie**. Potwierdzenie robi to samo co wyłączenie i włączenie sterowania, które
 też działa (w opcjach: odznacz **Sterowanie włączone** i zapisz, potem zaznacz i zapisz znowu).
 Ten sam przycisk jest przy każdym problemie zatrzaśniętego sterowania, z jakiejkolwiek
-przyczyny. Jeśli inny sterownik nadal pisze, sterowanie znów się wycofa.
+przyczyny. Jeśli inny sterownik nadal pisze, sterowanie znów się wycofa. Gdy sterowanie
+wstrzymuje coś jeszcze, okno to mówi i niczego nie zmienia: czego brakuje, podaje encja
+**Sterowanie**.
 
 Dopóki nikt nie potwierdzi, kocioł nie jest pod sterowaniem wtyczki. Termostat podłączony
 przewodem grzeje wtedy dom sam, ale przy samodzielnej bramce nikt nie prosi kotła o ciepło.

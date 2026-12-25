@@ -1583,6 +1583,7 @@ Cztery klasy zmiany widocznej w odczycie zwrotnym:
   sterowanie. Jedyny ponowny zapis i dzienne próby zostają, więc sterownik, który nadal pisze,
   sprawia, że sterowanie znów ustępuje przy pierwszej ocenianej zmianie. Wszystkie blokady,
   świeżość, limity i decyzja VT oceniają pierwszy krok po nim: przycisk nigdy nie wymusza grzania.
+  Dopóki trwa jakakolwiek inna blokada, przycisk niczego nie zmienia i mówi o tym, a problem zostaje.
   Przycisk jest przy jedynym problemie zatrzasku, dla każdej przyczyny: wszędzie, gdzie ten
   dokument mówi, że zatrzask kończy wyłączenie i włączenie sterowania, kończy go też przycisk.
   Reakcja „informacja” dla innego sterownika już nie istnieje.

@@ -1754,6 +1754,7 @@ async def D4(r: Run):
             f"a new session: {st['state']}, override after {got and round(got)} s",
         )
         r.check(await _latch_issue(r) is None, "the repair is gone")
+        spent = await _setpoint_rewrite(r)
         await r.ha.wait(TRACE)
         await r.sim("force_setpoint", value=62)
         got = await r.ha.until(lambda: _handed_back(r), 300, 10)
@@ -1762,6 +1763,10 @@ async def D4(r: Run):
         )
         r.check(r.cmds(0)[-3:] == SAFE, f"last three: {r.cmds(0)[-3:]}")
         r.check(await _latch_issue(r) is not None, "the repair is back")
+        after = await _setpoint_rewrite(r)
+        r.check(
+            spent is not None and after == spent, f"no second rewrite that day: {spent}, {after}"
+        )
     finally:
         await r.sim("force_setpoint")
         await r.switch(False)
@@ -1773,6 +1778,16 @@ async def _latch_issue(r: Run) -> dict | None:
     """The repair issue of a control that stepped aside and stays so, or None."""
     found = await r.ha.issues()
     return next((i for i in found if i["issue_id"].startswith("control_latched_")), None)
+
+
+async def _setpoint_rewrite(r: Run) -> str | None:
+    """When the setpoint's one rewrite of the day was made, as the diagnostics tell it."""
+    entry = await r.ha.entry("vtherm_smart_boiler")
+    path = f"/api/diagnostics/config_entry/{entry['entry_id']}"
+    status, found = await r.ha.rest("GET", path)
+    if status != 200:
+        return None
+    return (found["data"]["control"]["rewrites"].get("setpoint") or {}).get("used_at")
 
 
 async def _restore_control(r: Run, issue: dict | None) -> str:
