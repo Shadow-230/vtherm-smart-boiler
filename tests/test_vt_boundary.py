@@ -164,7 +164,6 @@ READS: dict[tuple[str, str], str] = {
     ("control.py", "ControlUnit._returned"): _WRITE,
     ("control.py", "ControlUnit._changed_at"): _WRITE,
     ("control.py", "ControlUnit._watch_external"): _WRITE,
-    ("control.py", "ControlUnit._hand_back_state_shown"): _WRITE,
     ("control.py", "ControlUnit._track_outages"): _WRITE + ", the signals and the restart one",
     ("control.py", "ControlUnit._relay_name"): _RELAY,
     ("control.py", "ControlUnit._relay_seen"): _RELAY,
@@ -210,6 +209,8 @@ READS: dict[tuple[str, str], str] = {
     ("repairs.py", "entry_busy"): _OWN_ENTRY,
     ("repairs.py", "async_release"): _OWN_ENTRY,
     ("repairs.py", "_async_release_stored"): _OWN_ENTRY,
+    # W32: the "Restore control" repair finds the control unit of its own entry by its ID.
+    ("repairs.py", "ResumeControlFlow.async_step_confirm"): _OWN_ENTRY,
     # I14.8: the repair's choice is written to the circuits of its own entry.
     ("repairs.py", "OutsideBoilerFlow.async_step_choose"): _OWN_ENTRY,
     # 2026-11-30: a changed default's review is written to the options of its own entry.

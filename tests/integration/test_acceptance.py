@@ -2828,12 +2828,17 @@ async def test_a_lost_or_truncated_control_store_hands_back_first(rig: Rig, stor
     assert rig.sim.plant.override_active(rig.now())
 
 
-async def test_after_another_controller_control_returns_by_itself_once_quiet(rig: Rig) -> None:
-    """TB-14 (decision 6, the optional return by itself): another controller's value held after
+async def test_after_another_controller_control_stays_aside_until_the_user_restores_it(
+    rig: Rig,
+) -> None:
+    """W32 (R1, R4; replaces TB-14's return by itself): another controller's value held after
     the one rewrite — the plugin steps aside with the full safe hand-back and the latch. The
-    other controller gone, the read-back shows the hand-back state for an hour: a new session
-    takes the boiler by itself, the latch gone. Not before the hour."""
-    await start(rig, return_after_outside_change=True)
+    other controller gone, the read-back shows the hand-back state for hours: nothing is written,
+    the latch and its issue stay. The user confirms the issue's repair: a new session takes the
+    boiler, the latch and the issue gone."""
+    from homeassistant.components.repairs import DOMAIN as REPAIRS
+
+    await start(rig)
     await rig.switch(True)
     await rig.advance(START_TRACE_S)
     await rig.scenario("force_setpoint", value=62)
@@ -2845,14 +2850,26 @@ async def test_after_another_controller_control_returns_by_itself_once_quiet(rig
     assert recent_gateway(rig, 3) == SAFE_HAND_BACK
     await rig.scenario("force_setpoint", value=None)  # the other controller is gone
     count = len(rig.gateway())
-    await rig.advance(3000, step=30.0)
-    assert len(rig.gateway()) == count  # quiet for less than an hour: no return yet
+    await rig.advance(5 * 3600, step=60.0)
+    assert len(rig.gateway()) == count  # quiet for hours: no return by itself
     assert not rig.sim.plant.override_active(rig.now())
-    await rig.advance(900, step=30.0)
+    assert rig.state("sensor", "control_state").attributes["latched_by"] == ["outside_change"]
+    latch = repair(rig, "control_latched")
+    assert latch is not None
+    assert latch.is_fixable
+    assert await async_setup_component(rig.hass, REPAIRS, {})
+    repairs = rig.hass.data[REPAIRS]  # a dict up to 2026.11, a RepairsData from 2026.12
+    manager = getattr(repairs, "flow_manager", None) or repairs["flow_manager"]
+    flow = await manager.async_init(DOMAIN, data={"issue_id": latch.issue_id})
+    assert flow["step_id"] == "confirm"
+    flow = await manager.async_configure(flow["flow_id"], {})
+    assert flow["type"] == "create_entry"
+    await rig.advance(60, step=30.0)
     assert rig.sim.plant.override_active(rig.now())  # a new session
     state = rig.state("sensor", "control_state")
     assert state.state in ("heating", "idle")
     assert state.attributes["latched_by"] == []
+    assert repair(rig, "control_latched") is None
 
 
 # --- J4 in the test Home Assistant: the test-only fault injector (sim/custom_components/j4_faults)

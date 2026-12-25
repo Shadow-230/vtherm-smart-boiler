@@ -1790,13 +1790,9 @@ async def test_control_at_the_advanced_level_and_back(
     # I14.12: the ramp and the decision interval are the Boiler page's, even at this level.
     assert not {"ramp_k_per_min", "decision_interval_min"} & shown
     result = await options_step(hass, result, {"off_setpoint": 12})
-    assert result["step_id"] == "control_alarms"
     # Another controller always makes the plugin step aside: no reaction to choose (S-11); and
-    # stand-alone an ignored write only informs (decision 7): the return by itself alone.
-    assert {str(marker) for marker in result["data_schema"].schema} == {
-        "return_after_outside_change"
-    }
-    result = await options_step(hass, result, {"return_after_outside_change": False})
+    # stand-alone an ignored write only informs (decision 7). W32 (R1): the return by itself is
+    # gone, so the alarm step has nothing to ask — it is not offered, and the flow saves.
     assert result["type"] is FlowResultType.CREATE_ENTRY
     await hass.async_block_till_done()
     page = {"slope": 1.0, "shift": 1.0, "ramp_k_per_min": 0.5}
@@ -1863,7 +1859,7 @@ async def test_the_form_no_longer_offers_a_reaction_to_outside_changes(
     }
     schema = flow.control_alarms_schema(options)
     shown_fields = {str(marker) for marker in schema.schema}
-    assert shown_fields == {"write_ignored", "return_after_outside_change"}
+    assert shown_fields == {"write_ignored"}  # W32 (R1): no return by itself to offer
     shown = schema({})
     assert shown["write_ignored"] == "hand_back"  # the user's choice, shown
     flow.apply_control_alarms(options, shown)
@@ -1888,11 +1884,7 @@ async def test_the_form_no_longer_offers_a_reaction_to_outside_changes(
     ):
         texts = json.loads((translations / f"{language}.json").read_text(encoding="utf-8"))
         step = texts["options"]["step"]["control_alarms"]
-        assert set(step["data"]) == {
-            "write_ignored",
-            "return_after_outside_change",
-            "return_after_switch_hand_back",  # SB-36: the switch method's own opt-in
-        }
+        assert set(step["data"]) == {"write_ignored"}  # W32 (R1): the return fields are gone
         assert set(step["data_description"]) == set(step["data"])
         for sentence in sentences:
             assert sentence in step["description"]
@@ -2011,41 +2003,32 @@ async def open_item(hass: HomeAssistant, entry_id: str, item: str) -> dict[str, 
     )
 
 
-async def test_the_return_option_needs_a_second_confirmation(
+async def test_the_return_by_itself_and_its_confirmation_are_gone_from_the_flow(
     hass: HomeAssistant, entities: dict[str, str]
 ) -> None:
-    """Decision 6: the return by itself after another controller is off by default and switched
-    on only with a second confirmation — without the tick, an error; with it, saved. Switching
-    it off again needs none."""
+    """W32 (R1): the return by itself after another controller, with its second confirmation, is
+    gone. At the advanced level, stand-alone — where an ignored write only informs — the alarm
+    step has nothing to ask and is not offered: the flow goes from the link with VT straight to
+    saving, the menu holds no such item, and nothing of the return is stored."""
+    from custom_components.vtherm_smart_boiler import config_flow as flow
+
+    assert not hasattr(flow, "control_return_confirm_schema")
+    assert not hasattr(flow._ControlSteps, "async_step_control_return_confirm")
     entry_id = await create_entry(hass, entities, "advanced", ("living",))
     result = await to_control_behaviour(hass, entry_id)
     result = await options_step(hass, result, {"off_setpoint": 10})
-    assert result["step_id"] == "control_alarms"
-    shown = result["data_schema"]({})
-    assert shown["return_after_outside_change"] is False  # off by default
-    result = await options_step(hass, result, {"return_after_outside_change": True})
-    assert result["step_id"] == "control_return_confirm"
-    result = await options_step(hass, result, {"understood": False})
-    assert result["errors"] == {"understood": "return_needs_confirmation"}
-    result = await options_step(hass, result, {"understood": True})
-    assert result["type"] is FlowResultType.CREATE_ENTRY
-    await hass.async_block_till_done()
-    entry = hass.config_entries.async_get_entry(entry_id)
-    assert entry.options["control"]["return_after_outside_change"] is True
-    assert entry.runtime_data.config.control.return_after_outside_change
-
-    result = await to_control_behaviour(hass, entry_id)
-    result = await options_step(hass, result, {"off_setpoint": 10})
-    result = await options_step(hass, result, {"return_after_outside_change": False})
-    assert result["type"] is FlowResultType.CREATE_ENTRY  # off: no confirmation
+    assert result["type"] is FlowResultType.CREATE_ENTRY  # no alarm step, no confirmation
     await hass.async_block_till_done()
     control = hass.config_entries.async_get_entry(entry_id).options["control"]
-    assert "return_after_outside_change" not in control
+    assert not {"return_after_outside_change", "return_after_switch_hand_back"} & set(control)
+    menu = await hass.config_entries.options.async_init(entry_id)
+    assert "control_alarms" not in menu["menu_options"]
+    hass.config_entries.options.async_abort(menu["flow_id"])
 
 
 async def to_switch_alarms(hass: HomeAssistant, entry_id: str) -> dict[str, Any]:
     """The advanced control flow through an entity with the external-control switch's
-    hand-back, up to the alarm step."""
+    hand-back, up to the link with VT (its last step)."""
     result = await to_control_entity(hass, entry_id)
     hass.states.async_set("switch.external_control", "off")
     details = {
@@ -2059,60 +2042,23 @@ async def to_switch_alarms(hass: HomeAssistant, entry_id: str) -> dict[str, Any]
     assert result["step_id"] == "control_curve"
     result = await options_step(hass, result, ADVANCED_CURVE)
     assert result["step_id"] == "control_behaviour"
-    result = await options_step(hass, result, {"off_setpoint": 10})
-    assert result["step_id"] == "control_alarms"
     return result
 
 
-async def test_the_switch_hand_backs_return_is_its_own_opt_in(
+async def test_the_switch_hand_back_offers_no_return_option_either(
     hass: HomeAssistant, entities: dict[str, str]
 ) -> None:
-    """SB-36 (decision 10): with the external-control switch's hand-back the alarm step offers
-    the return by itself after it as its own option, off by default; switched on, it is
-    confirmed a second time like the general one, and saved; switched off, dropped. Negatives:
-    a hand-back value offers no such option, and an earlier tick left from the switch is
-    dropped once the method is no longer the switch."""
+    """W32 (R1; replaces SB-36's own opt-in): with the external-control switch's hand-back the
+    flow no longer offers a return by itself after it, nor asks a confirmation: the link with VT
+    is the last step, the switch's hand-back is stored, and neither return key is."""
     entry_id = await create_entry(hass, entities, "advanced", ("living",))
     result = await to_switch_alarms(hass, entry_id)
-    shown = result["data_schema"]({})
-    assert shown["return_after_switch_hand_back"] is False  # off by default
-    assert shown["return_after_outside_change"] is False
-    answers = {"return_after_outside_change": True, "return_after_switch_hand_back": True}
-    result = await options_step(hass, result, answers)
-    assert result["step_id"] == "control_return_confirm"
-    result = await options_step(hass, result, {"understood": True})
-    assert result["type"] is FlowResultType.CREATE_ENTRY
-    await hass.async_block_till_done()
-    entry = hass.config_entries.async_get_entry(entry_id)
-    assert entry.options["control"]["return_after_switch_hand_back"] is True
-    assert entry.runtime_data.config.control.return_after_switch_hand_back
-
-    # The general return already on: the switch's own opt-in still asks for the confirmation.
-    result = await to_switch_alarms(hass, entry_id)
-    off = {"return_after_outside_change": True, "return_after_switch_hand_back": False}
-    result = await options_step(hass, result, off)
-    assert result["type"] is FlowResultType.CREATE_ENTRY  # off: no confirmation
-    await hass.async_block_till_done()
-    control = hass.config_entries.async_get_entry(entry_id).options["control"]
-    assert "return_after_switch_hand_back" not in control
-    result = await to_switch_alarms(hass, entry_id)
-    result = await options_step(hass, result, answers)
-    assert result["step_id"] == "control_return_confirm"
-    result = await options_step(hass, result, {"understood": True})
-    assert result["type"] is FlowResultType.CREATE_ENTRY
-    await hass.async_block_till_done()
-
-    # Away from the switch: no such option, and the old tick goes.
-    result = await to_control_behaviour(hass, entry_id)
     result = await options_step(hass, result, {"off_setpoint": 10})
-    assert result["step_id"] == "control_alarms"
-    assert "return_after_switch_hand_back" not in result["data_schema"]({})
-    result = await options_step(hass, result, {"return_after_outside_change": True})
     assert result["type"] is FlowResultType.CREATE_ENTRY
     await hass.async_block_till_done()
     control = hass.config_entries.async_get_entry(entry_id).options["control"]
-    assert control["return_after_outside_change"] is True
-    assert "return_after_switch_hand_back" not in control
+    assert control["hand_back"] == "switch"
+    assert not {"return_after_outside_change", "return_after_switch_hand_back"} & set(control)
 
 
 async def test_the_thermostats_own_setpoint_is_not_the_read_back(
@@ -3144,11 +3090,8 @@ async def test_the_helper_is_asked_at_the_simple_level_and_checked(
     ("connection", "level", "items"),
     [
         ("opentherm_gw", "simple", ["control_curve", "control_behaviour"]),
-        (
-            "opentherm_gw",
-            "advanced",
-            ["control_curve", "control_behaviour", "control_alarms"],
-        ),
+        # W32 (R1): with no reaction to offer, the alarm step is not offered at the advanced level.
+        ("opentherm_gw", "advanced", ["control_curve", "control_behaviour"]),
         ("other_entity", "simple", ["control", "control_curve", "control_behaviour"]),
         ("relay", "advanced", ["control", "control_behaviour"]),
         (None, "advanced", ["control"]),
@@ -3168,6 +3111,40 @@ def test_the_control_items_follow_the_path_and_the_level(
     boiler = {} if connection is None else {"connection": connection, "control_mode": mode}
     options = {"level": level, "boiler": boiler}
     assert [item for item in CONTROL_ITEMS if section_shown(options, item)] == items
+
+
+@pytest.mark.parametrize("level", ["simple", "advanced"])
+@pytest.mark.parametrize(
+    ("control", "offered"),
+    [
+        ({"topology": "gateway_with_thermostat", "thermostat_kind": "opentherm"}, True),
+        ({"topology": "gateway_standalone", "thermostat_kind": "none"}, False),
+        (
+            {"topology": "gateway_with_thermostat", "thermostat_kind": "opentherm", "hand_back": 7},
+            False,
+        ),
+        ("garbage", False),
+        (None, False),
+    ],
+    ids=["thermostat", "stand_alone", "unreadable_hand_back", "not_a_section", "no_section"],
+)
+def test_the_alarm_item_is_on_the_menu_only_where_a_reaction_is_offered(
+    level: str, control: Any, offered: bool
+) -> None:
+    """W32 (R1): "Alarm reactions" is on the menu — at both levels alike — only where the
+    ignored-write reaction is offered; a stored section that cannot be read, or none, offers
+    nothing, and the menu does not crash."""
+    from custom_components.vtherm_smart_boiler.config_flow import alarm_step_offered, section_shown
+
+    stored = {"write_path": "opentherm_gw"} | control if isinstance(control, dict) else control
+    options: dict[str, Any] = {
+        "level": level,
+        "boiler": {"connection": "opentherm_gw", "control_mode": "full"},
+    }
+    if control is not None:
+        options["control"] = stored
+    assert alarm_step_offered(options) is offered
+    assert section_shown(options, "control_alarms") is offered
 
 
 @pytest.mark.usefixtures("gateway")
@@ -3192,9 +3169,10 @@ async def test_each_control_item_checks_the_write_path_first(
         entry, options={**entry.options, "signals": signals, "control": control}
     )
     await hass.async_block_till_done()
-    for item in ("control_curve", "control_behaviour", "control_alarms"):
+    for item in ("control_curve", "control_behaviour"):  # stand-alone: no alarm item (W32)
         menu = await hass.config_entries.options.async_init(entry_id)
         assert item in menu["menu_options"]
+        assert "control_alarms" not in menu["menu_options"]
         shown = await hass.config_entries.options.async_configure(
             menu["flow_id"], {"next_step_id": item}
         )
@@ -4013,8 +3991,7 @@ async def test_curve_cross_field_checks(
     result = await options_step(hass, result, ADVANCED_CURVE | {"hard_min": 30})
     assert result["step_id"] == "control_behaviour"  # no curve entered yet: nothing to check
     result = await options_step(hass, result, {})
-    result = await options_step(hass, result, {"return_after_outside_change": False})
-    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert result["type"] is FlowResultType.CREATE_ENTRY  # W32: no alarm step stand-alone
     await hass.async_block_till_done()
     result = await page_save(hass, entry_id, page)
     if errors is not None:
@@ -5385,7 +5362,8 @@ async def test_the_reaction_is_offered_only_where_allowed_at_both_levels(
 ) -> None:
     """Decision 7: the reaction to an ignored write — the one left to choose — is offered where
     a thermostat takes over, at both levels (a reaction stored earlier is never hidden); stand-
-    alone it is not. The return by itself stays advanced."""
+    alone it is not. W32 (R1): the return by itself is gone, so where the reaction is not offered
+    the alarm step is not offered at either level — the flow saves."""
     loaded_gateway(hass, "living_room_gw")
     hass.states.async_set("sensor.gw_control_setpoint", "40", {"unit_of_measurement": "°C"})
     entry_id = await create_entry(hass, entities, level, ("living",))
@@ -5397,14 +5375,12 @@ async def test_the_reaction_is_offered_only_where_allowed_at_both_levels(
     result = await options_step(hass, result, curve)
     if level == "advanced":
         result = await options_step(hass, result, {"off_setpoint": 10})
-    if not offered and level == "simple":
-        assert result["type"] is FlowResultType.CREATE_ENTRY  # nothing to ask
+    if not offered:
+        assert result["type"] is FlowResultType.CREATE_ENTRY  # nothing to ask, at either level
         return
     assert result["step_id"] == "control_alarms"
     fields = {str(marker) for marker in result["data_schema"].schema}
-    assert ("write_ignored" in fields) is offered
-    assert ("return_after_outside_change" in fields) is (level == "advanced")
-    assert not {"pressure_low", "pressure_high", "flue_gas_high", "write_failed"} & fields
+    assert fields == {"write_ignored"}  # nothing else, the return by itself least of all
 
 
 async def test_restoring_defaults_resets_the_reaction(
@@ -5683,10 +5659,10 @@ async def test_the_lowest_water_temperature_must_suit_the_setpoint_entity(
 async def test_the_behaviour_step_follows_the_allow_list_to_the_save(
     hass: HomeAssistant, entities: dict[str, str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """The behaviour step (advanced level) goes where the alarm step's content says: to the
-    alarm step today, as the return by itself is offered at the advanced level on every path
-    but the relay's; straight to the save should nothing be offered there — the routing reads
-    the allow-list, not the level."""
+    """The behaviour step (advanced level) goes where the alarm step's content says: stand-alone
+    nothing is offered there (W32, R1: the return by itself is gone), so straight to the save;
+    to the alarm step should the allow-list offer something — the routing reads the allow-list,
+    not the level."""
     from custom_components.vtherm_smart_boiler import config_flow as flow_module
 
     entry_id = await create_entry(hass, entities, "advanced", ("living",))
@@ -5694,16 +5670,17 @@ async def test_the_behaviour_step_follows_the_allow_list_to_the_save(
     result = await options_step(hass, result, ADVANCED_CURVE)
     assert result["step_id"] == "control_behaviour"
     behaviour = {"vt_boiler_helper": VT_HELPER}  # I14.12: the ramp is the Boiler page's
-    shown = await options_step(hass, result, behaviour)
-    assert shown["step_id"] == "control_alarms"
-    monkeypatch.setattr(flow_module, "alarm_step_offered", lambda _options: False)
-    result = await to_control_curve(hass, entry_id)
-    result = await options_step(hass, result, ADVANCED_CURVE)
     result = await options_step(hass, result, behaviour)
     assert result["type"] is FlowResultType.CREATE_ENTRY
     await hass.async_block_till_done()
     control = hass.config_entries.async_get_entry(entry_id).options["control"]
     assert (control["topology"], control["vt_boiler_helper"]) == ("gateway_standalone", VT_HELPER)
+    monkeypatch.setattr(flow_module, "alarm_step_offered", lambda _options: True)
+    result = await to_control_curve(hass, entry_id)
+    result = await options_step(hass, result, ADVANCED_CURVE)
+    shown = await options_step(hass, result, behaviour)
+    assert shown["step_id"] == "control_alarms"
+    hass.config_entries.options.async_abort(shown["flow_id"])
 
 
 # --- I6.1: the setup opens with how the boiler is connected -----------------------------------
@@ -8029,8 +8006,9 @@ async def test_the_setup_menu_follows_the_mode_and_keeps_the_answers(
     assert form_default(result, "name") == "My boiler"
     assert form_default(result, "level") == "simple"
     result = await configure(hass, result, {"name": "My boiler", "level": "advanced"})
-    advanced = [*items, "control_alarms"]
-    assert result["menu_options"][-6:] == [*advanced, "incomplete"]  # no building (I14.11)
+    # No building (I14.11); W32 (R1): no alarm item either, with no reaction to offer.
+    assert result["menu_options"][-5:] == [*items, "incomplete"]
+    assert "control_alarms" not in result["menu_options"]
     # I14.4: the entry needs its interface first; the sections that may wait come after.
     assert result["description_placeholders"]["state"] == (
         "Still to confirm: Boiler interface, Heating, Faults and safety, Gas and power, "

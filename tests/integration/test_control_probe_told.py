@@ -101,15 +101,18 @@ def test_the_lowest_water_repair_and_the_probes_hand_back_have_their_texts(langu
     assert "{value}" in lowest["description"]
     assert lowest["title"]
     latched = issues["control_latched_probe"]
-    assert "{target}" in latched["description"]
-    assert "{value}" in latched["description"]
+    text = latched["fix_flow"]["step"]["confirm"]["description"]  # W32: fixable, no description
+    assert "description" not in latched
+    assert "{target}" in text
+    assert "{value}" in text
     assert latched["title"]
 
 
 def test_the_probes_hand_back_names_each_cause_in_english() -> None:
     """The message names every cause (the owner, 2026-12-24): another controller; the boiler's own
     heating curve; a boiler that takes no setpoint from outside."""
-    description = texts("en")["issues"]["control_latched_probe"]["description"].lower()
+    issue = texts("en")["issues"]["control_latched_probe"]
+    description = issue["fix_flow"]["step"]["confirm"]["description"].lower()
     assert "another controller" in description
     assert "heating curve" in description
     assert "from outside" in description

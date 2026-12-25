@@ -1097,7 +1097,8 @@ async def test_heating_ignored_from_the_start_stand_alone_latches_with_an_error(
     assert latched is not None
     assert latched.translation_key == f"control_latched_{cause}"
     assert latched.severity is ir.IssueSeverity.ERROR  # a hand-back stops heating
-    assert not latched.is_fixable
+    assert latched.is_fixable  # W32: restored by the user's confirmation
+    assert latched.data == {"entry_id": rig.entry.entry_id}
 
 
 async def test_a_dropped_override_is_sent_again_not_fought(rig: Rig) -> None:
@@ -1180,7 +1181,8 @@ async def test_an_outside_change_always_steps_aside(
     assert found is not None
     assert found.translation_key == "control_latched"
     assert found.severity is severity
-    assert not found.is_fixable
+    assert found.is_fixable  # W32: its repair restores control
+    assert found.data == {"entry_id": rig.entry.entry_id}
     assert not found.is_persistent
     assert _logged(caplog, logging.WARNING, "control steps aside") == 1
     stored = stored_control(hass_storage, rig)
@@ -9474,6 +9476,9 @@ async def test_a_stored_step_aside_raises_its_issue_at_start(
         assert found.severity is ir.IssueSeverity.ERROR
     else:
         assert found is None
+    if found is not None:  # W32 (R3): raised again at the start as fixable, whatever the cause
+        assert found.is_fixable
+        assert found.data == {"entry_id": entry.entry_id}
 
 
 async def test_removing_control_from_the_options_deletes_the_latch_issue(
@@ -10290,20 +10295,18 @@ async def test_an_expiring_external_switch_lapsing_in_the_plugins_silence_is_tur
     assert issue(rig, "control_latched") is None
 
 
-@pytest.mark.parametrize("case", ["returns", "option_off", "unknown"])
-async def test_the_return_by_itself_after_an_hour_without_a_foreign_value(
+@pytest.mark.parametrize("case", ["quiet", "unknown"])
+async def test_a_latch_never_returns_by_itself_however_long_it_is_quiet(
     rig: Rig, case: str
 ) -> None:
-    """Decision 6's optional return: the plugin stepped aside from another controller; the
-    read-back then shows only the hand-back state (stand-alone: the released override, 0) for an
-    hour — control resumes as a new session, the latch and its issue go, the one rewrite stays.
-    With the option off it stays aside after two hours. Negative: the read-back unknown for the
-    hour — no return."""
+    """W32 (R1): the optional return by itself is gone. The plugin stepped aside from another
+    controller; the read-back then shows only the hand-back state (stand-alone: the released
+    override, 0), or nothing known, for hours — control stays aside, the latch and its issue
+    stay, nothing is written to the boiler. Only the user's confirmation or off and on brings
+    it back (``test_control_resume.py``)."""
     rig.gateway.thermostat = 0.0  # stand-alone: without the override the gateway reads 0
     rig.gateway.publish()
-    await start(
-        rig, topology="gateway_standalone", return_after_outside_change=case != "option_off"
-    )
+    await start(rig, topology="gateway_standalone")
     await rig.switch(True)
     await rig.advance(30)
     rig.gateway.forced = 60.0
@@ -10311,26 +10314,17 @@ async def test_the_return_by_itself_after_an_hour_without_a_foreign_value(
         await rig.advance(10)
         if rig.state("sensor", "control_state").state == "handed_back":
             break
-    rewritten = unit_of(rig)._session.loop.setpoint.rewritten_at
-    assert rewritten is not None
     assert issue(rig, "control_latched") is not None
     rig.gateway.forced = None  # the other controller is gone
     if case == "unknown":
         rig.gateway.read_back_shown = "unknown"
-    await rig.advance(3540, step=60.0)
-    assert rig.state("sensor", "control_state").attributes["latched_by"] == ["outside_change"]
-    await rig.advance(120, step=60.0)
-    if case == "returns":
-        state = rig.state("sensor", "control_state")
-        assert state.attributes["latched_by"] == []
-        assert state.state == "heating"
-        assert issue(rig, "control_latched") is None
-        assert unit_of(rig)._session.loop.setpoint.rewritten_at == rewritten
-        assert rig.gateway.setpoints()[-1] == EXPECTED  # control takes the boiler again
-        return
-    await rig.advance(3600, step=60.0)
-    assert rig.state("sensor", "control_state").attributes["latched_by"] == ["outside_change"]
+    calls = len(rig.gateway.calls)
+    await rig.advance(3 * 3600, step=60.0)
+    state = rig.state("sensor", "control_state")
+    assert state.state == "handed_back"
+    assert state.attributes["latched_by"] == ["outside_change"]
     assert issue(rig, "control_latched") is not None
+    assert len(rig.gateway.calls) == calls  # nothing written, not once in three hours
 
 
 @pytest.mark.usefixtures("low_setpoint_off")
@@ -10441,31 +10435,27 @@ async def test_frequent_lost_commands_raise_commands_lost_never_a_hold(rig: Rig)
 THERMOSTAT_REQUEST = "sensor.fake_thermostat_control_setpoint"
 
 
-@pytest.mark.parametrize("case", ["returns", "unknown", "third_value"])
+@pytest.mark.parametrize("case", ["quiet", "unknown", "third_value"])
 @pytest.mark.parametrize(
     "path", ["value", "thermostat", "thermostat_unmapped", "timeout", "switch"]
 )
 @pytest.mark.usefixtures("low_setpoint_off")
-async def test_the_return_by_itself_comes_only_while_each_paths_hand_back_state_shows(
+async def test_no_path_returns_by_itself_whatever_its_hand_back_state_shows(
     rig: Rig, path: str, case: str
 ) -> None:
-    """TB-13, decision 6's return by itself on each path, after the plugin stepped aside from
-    another controller: quiet for an hour while the read-back shows only the hand-back state — a
-    held setpoint entity its hand-back value; a gateway with an OpenTherm thermostat the
-    thermostat's own request, where the optional field is mapped; the timeout hand-back the value
-    from before the session (45 °C); the external-control switch off — then a new session starts
-    and the latch issue goes. Negative: the read-back unknown, or a third value (the switch on),
-    within the hour — no return. PB-33: the thermostat's field not mapped, the value from before
-    the session (its request then, 40 °C) counts as the hand-back state."""
+    """W32 (R1; replaces TB-13's and SB-36's return by itself): after the plugin stepped aside
+    from another controller, on each path — a held setpoint entity, a gateway with an OpenTherm
+    thermostat (its field mapped or not), the timeout hand-back, the external-control switch —
+    hours pass with the read-back showing the hand-back state, nothing known, or a third value:
+    control stays aside, the latch and its issue stay, and nothing is written, the switch
+    never turned on again."""
     number = FakeNumber(rig.hass, value=45.0)
     external = FakeSwitch(rig.hass, entity_id="input_boolean.fake_external", on=False)
     if path == "thermostat":
         rig.hass.states.async_set(THERMOSTAT_REQUEST, "40.0", {"unit_of_measurement": "°C"})
-        await start(
-            rig, thermostat_setpoint_entity=THERMOSTAT_REQUEST, return_after_outside_change=True
-        )
+        await start(rig, thermostat_setpoint_entity=THERMOSTAT_REQUEST)
     elif path == "thermostat_unmapped":
-        await start(rig, return_after_outside_change=True)
+        await start(rig)
     else:
         number.register()
         control = {
@@ -10475,8 +10465,7 @@ async def test_the_return_by_itself_comes_only_while_each_paths_hand_back_state_
         }[path]
         if path == "switch":
             external.register()
-            control["return_after_switch_hand_back"] = True  # SB-36: its own option
-        await start(rig, **control, return_after_outside_change=True)
+        await start(rig, **control)
     await rig.switch(True)
     await rig.advance(30)
     if path.startswith("thermostat"):
@@ -10499,7 +10488,6 @@ async def test_the_return_by_itself_comes_only_while_each_paths_hand_back_state_
         number.publish(number.value)
     if path == "switch":
         assert not external.on  # handed back at the step aside
-    await rig.advance(1800, step=60.0)
     if case == "unknown":
         if path.startswith("thermostat"):
             rig.gateway.read_back_shown = "unknown"
@@ -10517,58 +10505,17 @@ async def test_the_return_by_itself_comes_only_while_each_paths_hand_back_state_
             external.publish()
         else:
             number.publish(38.0)
-    await rig.advance(60, step=60.0)
-    if case != "returns":  # the hour broken: it starts again once the hand-back state is back
-        if path.startswith("thermostat"):
-            rig.gateway.read_back_shown = None
-            rig.gateway.forced = None
-            rig.gateway.publish()
-        elif path == "switch":
-            external.on = False
-            external.publish()
-        else:
-            number.publish(number.value)
-    await rig.advance(1800, step=60.0)
-    returned = rig.state("sensor", "control_state").attributes["latched_by"] == []
-    assert returned is (case == "returns")
-    assert (issue(rig, "control_latched") is None) is (case == "returns")
-
-
-@pytest.mark.parametrize("own_option", [False, None, "yes"])
-@pytest.mark.usefixtures("low_setpoint_off")
-async def test_the_switch_hand_back_returns_by_itself_only_with_its_own_option(
-    rig: Rig, own_option: bool | str | None
-) -> None:
-    """SB-36 (decision 10): after a hand-back through the external-control switch, the return by
-    itself needs its own option, off by default — the switch also reads "off" when a person
-    switched external control off on purpose. With only the general return on (its own option
-    off, missing or not a clear true) control stays aside for hours of a quiet hand-back state,
-    as with relays; with it on, it returns (the test above)."""
-    number = FakeNumber(rig.hass, value=45.0)
-    external = FakeSwitch(rig.hass, entity_id="input_boolean.fake_external", on=False)
-    number.register()
-    external.register()
-    control = switch_method(number, external.entity_id, "held")
-    if own_option is not None:
-        control["return_after_switch_hand_back"] = own_option
-    await start(rig, **control, return_after_outside_change=True)
-    await rig.switch(True)
-    await rig.advance(30)
-    number.forced = number.value = 60.0
-    number.publish(60.0)
-    for _ in range(30):
-        await rig.advance(10)
-        if rig.state("sensor", "control_state").state == "handed_back":
-            break
-    assert rig.state("sensor", "control_state").attributes["latched_by"] == ["outside_change"]
-    number.forced = None
-    number.value = 47.0
-    number.publish(number.value)
-    assert not external.on
-    await rig.advance(3 * 3600, step=60.0)
-    assert rig.state("sensor", "control_state").attributes["latched_by"] == ["outside_change"]
+    gateway_calls = len(rig.gateway.calls)
+    number_writes = len(number.writes)
+    switch_writes = len(external.writes)
+    await rig.advance(4 * 3600, step=60.0)
+    state = rig.state("sensor", "control_state")
+    assert state.state == "handed_back"
+    assert state.attributes["latched_by"] == ["outside_change"]
     assert issue(rig, "control_latched") is not None
-    assert not external.on  # never taken back
+    assert len(rig.gateway.calls) == gateway_calls
+    assert len(number.writes) == number_writes
+    assert len(external.writes) == switch_writes  # never taken back
 
 
 # --- X2: the boiler link and freshness (P-08, P-41; T-03; Open after R6 #8) --------------------
