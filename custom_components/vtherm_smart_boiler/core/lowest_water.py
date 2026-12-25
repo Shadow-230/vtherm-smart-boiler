@@ -6,29 +6,38 @@ The lowest water temperature (decision 2, S-02, S-56) is one setting the user en
 point of the curve; 0.2.2 only suggests. The suggestion is shown as the "minimum flow temperature
 for mild weather" (I20.6, the makers' term: Vaillant's "minimum flow temperature"): the flow below
 which the radiators cannot take the boiler's minimum output, so in mild weather the boiler must
-cycle. The evidence, over the last ``WINDOW_DAYS`` of the
-history: a heating burn counts when it is complete, heat was called throughout it and at its end
-— VT's call where its helper's state is known, else the rooms (I12.7b); a moment not known does
-not count, a burn with it is left out —, no hot water ran
-during it, its setpoint at its start lay within ``BAND_K`` of the reference, it ended on
-temperature (the flow at its end at least its setpoint − ``ENDED_ON_TEMPERATURE_K``), and —
-valves as an input — where a zone calling during it reports its opening, one such zone was at
-least ``OPEN_ENOUGH`` open throughout it (zones that report no opening exclude nothing). The
-reference: where the plugin sets the water, the lowest water temperature set; where the boiler's
-own curve, a thermostat or another device sets it, the lowest setpoint the source showed at the
-start of the burns that count otherwise. With at least the diagnosis's number of counted burns
-(20) and more than ``SHORT_SHARE`` (0.5, the former verdict's share until it judged the fuel the
-starts cost instead) of them shorter than the monitor's short burn (10 min), the suggestion is the
-reference + ``RAISE_K``, rounded up to 0.5 °C, never above the lowest of the caps −
-``UNDER_CAPS_K`` nor above ``SUGGESTION_CEILING``. Nothing heats while a stand-alone gateway is
-handed back: no suggestion then. In a house with more than one water (W32) a burn counts only
-where the main curve's water — or, where another device sets it, the device's — was given
-throughout it (``HouseWaters.given``), and only the main curve's rooms tell their opening.
+cycle.
 
-Beside it, as information only, an "about" estimate from the boiler's minimum power (Q3.4): the
-curve's flow where the emitters give off that power, ``room + (design flow − room) ·
-(P_min / P_design)^(1/n)`` — only with the minimum power entered, a design load entered or
-measured with confidence and an entered curve, never for a boiler that does not condense. The
+The evidence (W53) is the days' water bands (``core.water_bands``): per day and per band of 2 K of
+the setpoint a burn started at, the heating burns counted and those shorter than the monitor's
+short burn (10 min). Which burns count is told there. The days are the last ``WINDOW_DAYS`` (28,
+the diagnosis's window); where the plugin sets the water, a band short of the diagnosis's number of
+burns (20) takes older days back, up to ``PLUGIN_REACH_DAYS`` (180, a winter half-year), so
+autumn's mild weather still speaks in January — where a device sets the water, never: the plugin
+cannot know that the user raised it there. Where the plugin sets the water, a band that lies whole
+below the lowest water set is left out (that water cannot come again), and the band that holds the
+setting counts only the days begun since it was last changed (``SuggestionContext.lowest_since``):
+the same water before came in colder weather and would call a raise good that nothing has tried.
+In a house with more than one water (W32) the plugin's list is the main curve's, a device's list is
+that of the hours the boiler was held by another device.
+
+What is judged: the coldest band with at least 20 burns. With at most half of them short
+(``SHORT_SHARE``) it is good enough. With more than half short and a warmer band with at least 20
+burns that is not mostly short, the suggestion is one step, the judged band's upper edge — never
+above ``SUGGESTION_CEILING`` nor closer than ``UNDER_CAPS_K`` below the lowest cap, and none when
+that is not above the band's lower edge or the lowest water set —; the good band's own temperature
+is no floor: warm bands come from cold weather, when burns are long anyway, and the next step needs
+new evidence. Every band with enough burns mostly short, one band alone too, is
+``short_everywhere``: nothing seen says warmer water would help, the cause may be the rooms'
+control or a boiler too large. No band with 20 burns is ``no_data``, with the fullest band's
+count. Nothing heats while a stand-alone gateway is handed back: no suggestion then.
+
+Beside it, as information only, an "about" estimate from the boiler's minimum power (W53, Q3.4):
+the curve's own water, its parallel shift included, at the outdoor temperature where the house
+needs that power — ``curve.flow(model.outdoor_at_load(P_min))``, the model being the diagnosis's
+own (both building values must count) — only with the minimum power entered, a model and an
+entered curve, never for a boiler that does not condense. It assumes the curve just keeps the rooms
+warm there with the valves open, so it is no bound either way and never the suggestion. The
 boiler's reported bounds for its maximum CH setpoint (OpenTherm ID 49) are not its minimum flow
 temperature and are never used as one (Q3.2).
 
@@ -48,25 +57,21 @@ from collections.abc import Sequence
 from dataclasses import dataclass, replace
 from enum import StrEnum
 
+from .building import LoadModel
 from .curve import HeatingCurve
-from .cycles import classify_burn, find_burns
-from .history import History
-from .metrics import CH_KINDS
-from .monitor import MonitorOptions, dhw_inputs
+from .daily import DaySummary
+from .monitor import MonitorOptions
 from .parameters import ParameterKey, ParameterSet, Source
-from .series import Series, duration_where, known_duration
 from .signals import Signal
-from .water_source import DEVICE_WATER, MAIN_GROUP, ONE_WATER, HouseWaters
+from .water_bands import BAND_WIDTH, WaterBand
+from .water_source import MAIN_GROUP, ONE_WATER, HouseWaters
 
 DAY = 86400.0
 # Provisional, K4 (S-37) — the suggestion's evidence:
-WINDOW_DAYS = 7  # the history the evidence is taken from
-BAND_K = 1.0  # a burn's setpoint at its start this close to the reference
-SHORT_SHARE = 0.5  # more than this share of the counted burns short: a suggestion
-ENDED_ON_TEMPERATURE_K = 1.0  # the flow at a burn's end at least its setpoint minus this
-OPEN_ENOUGH = 0.5  # a calling zone that reports its opening: at least this open throughout
-RAISE_K = 2.0  # the suggestion: the reference plus this
-UNDER_CAPS_K = 2.0  # ... never closer than this below the lowest cap
+WINDOW_DAYS = 28  # the days the evidence is taken from, the diagnosis's window
+PLUGIN_REACH_DAYS = 180  # a band short of burns takes days this far back, where the plugin sets it
+SHORT_SHARE = 0.5  # more than this share of a band's burns short: it is mostly short
+UNDER_CAPS_K = 2.0  # the suggestion never closer than this below the lowest cap
 # ... nor above 50 °C, the setting's upper end until 2026-11-30: a condensing boiler's return
 # then stays under its dew point (55 °C), and a boiler that does not condense takes its
 # manual's value, which the suggestion never replaces.
@@ -81,11 +86,13 @@ WALL_THERMOSTAT_ISSUE_S = 30 * 60.0
 
 
 class SuggestionState(StrEnum):
-    SUGGESTION = "suggestion"  # the boiler keeps stopping at the reference: a value to consider
-    GOOD_ENOUGH = "good_enough"  # enough burns counted, not mostly short
-    NO_DATA = "no_data"  # too few burns counted
+    SUGGESTION = "suggestion"  # the judged band is mostly short, a warmer one is not: a value
+    GOOD_ENOUGH = "good_enough"  # the coldest band with enough burns is not mostly short
+    # Every band with enough burns is mostly short: nothing seen says warmer water would help.
+    SHORT_EVERYWHERE = "short_everywhere"
+    NO_DATA = "no_data"  # no band with enough burns
     INACTIVE = "inactive"  # a signal it needs is missing: named in ``missing``
-    # Nothing heats (a stand-alone gateway with control off), or no raise fits under the caps.
+    # Nothing heats (a stand-alone gateway with control off), or no step fits under the caps.
     NOT_APPLICABLE = "not_applicable"
 
 
@@ -105,27 +112,31 @@ class EstimateGap(StrEnum):
     """Why there is no estimate from the boiler's minimum power (the input named)."""
 
     MIN_POWER = "boiler_min_power"  # the boiler's minimum power not entered
-    DESIGN_LOAD = "design_load"  # no design load entered or measured with confidence
+    DESIGN_LOAD = "design_load"  # the house's load model not trusted: both building values
     CURVE = "curve"  # no curve entered
-    MIN_POWER_NOT_BELOW_LOAD = "min_power_not_below_load"  # the rule has no solution
+    MIN_POWER_NOT_BELOW_LOAD = "min_power_not_below_load"  # the crossover is not in the curve
     NOT_CONDENSING = "not_condensing"  # its manual's minimum governs, far higher
 
 
 @dataclass(frozen=True, slots=True)
 class PowerEstimate:
-    """The "about" estimate from the boiler's minimum power, °C; ``None`` with its gap."""
+    """The "about" estimate from the boiler's minimum power, °C; ``None`` with its gap.
+    ``outdoor``: the outdoor temperature, °C, the curve was read at (the crossover)."""
 
     value: float | None = None
     gap: EstimateGap | None = None
+    outdoor: float | None = None
 
 
 @dataclass(frozen=True, slots=True)
 class SuggestionContext:
     """What the evidence is judged against: who sets the water now; the lowest water
-    temperature set (needed where the plugin sets it); the caps known — the highest water
-    temperature, the circuit's and the boiler's maximum; whether nothing heats (a stand-alone
-    gateway with control off); the estimate carried beside the suggestion; whose water the house
-    has (W32)."""
+    temperature set (needed where the plugin sets it) and since when it has been set; the caps
+    known — the highest water temperature, the circuit's and the boiler's maximum; whether
+    nothing heats (a stand-alone gateway with control off); the estimate carried beside the
+    suggestion; whose water the house has (W32). ``lowest_since``: the moment the lowest water
+    set was last changed, ``None`` where not known — then every day counts for the band that
+    holds it."""
 
     set_by: WaterSetBy = WaterSetBy.DEVICE
     lowest: float | None = None
@@ -133,6 +144,7 @@ class SuggestionContext:
     nothing_heats: bool = False
     estimate: PowerEstimate | None = None
     waters: HouseWaters = ONE_WATER
+    lowest_since: float | None = None
 
     def __post_init__(self) -> None:
         if self.set_by is WaterSetBy.PLUGIN and self.lowest is None:
@@ -141,13 +153,17 @@ class SuggestionContext:
 
 @dataclass(frozen=True, slots=True)
 class LowestWaterSuggestion:
-    """The suggestion and its evidence. ``value``: °C, only in the state ``suggestion``."""
+    """The suggestion and its evidence. ``value``: °C, only in the state ``suggestion``.
+    ``reference`` and ``reference_to``: the judged band's edges — the fullest band's for
+    ``no_data``; ``counted`` and ``short``: its burns. ``bands``: every band that holds burns, by
+    its lower edge. ``window_days``: how far back the days of the reference band reach."""
 
     state: SuggestionState
     value: float | None = None
     counted: int = 0
     short: int = 0
     reference: float | None = None
+    reference_to: float | None = None
     source: SetpointSource | None = None
     set_by: WaterSetBy = WaterSetBy.DEVICE
     missing: tuple[str, ...] = ()
@@ -157,6 +173,8 @@ class LowestWaterSuggestion:
     # W32: the group whose water it speaks of — the main curve's, where the plugin sets the water
     # and the house has more than one; ``None``: the house's one, or the device's.
     group: str | None = None
+    bands: tuple[WaterBand, ...] = ()
+    band_burns_needed: int = 20
 
     @property
     def short_share(self) -> float | None:
@@ -164,137 +182,129 @@ class LowestWaterSuggestion:
         return None if self.counted == 0 else self.short / self.counted
 
 
-def _round_up(value: float) -> float:
-    return math.ceil(value / STEP_K - 1e-9) * STEP_K
-
-
 def _round_down(value: float) -> float:
     return math.floor(value / STEP_K + 1e-9) * STEP_K
 
 
-def _setpoints(history: History, source: SetpointSource | None) -> Series[float] | None:
-    if source is SetpointSource.CH_SETPOINT:
-        return history.signals.get(Signal.CH_SETPOINT)
-    if source is SetpointSource.READ_BACK:
-        return history.setpoint_read_back
-    return None
+@dataclass(slots=True)
+class _Tally:
+    """One band's burns summed over the days used, and the oldest of those days."""
+
+    counted: int = 0
+    short: int = 0
+    oldest: float | None = None
+
+    def add(self, day_start: float, band: WaterBand) -> None:
+        self.counted += band.counted
+        self.short += band.short
+        self.oldest = day_start if self.oldest is None else min(self.oldest, day_start)
 
 
-def _asked_throughout(demand: Series[bool] | None, start: float, end: float) -> bool:
-    """Heat was called at every moment of the burn and at its end — VT's call where its
-    helper's state is known, else the rooms (I12.7b) —, each moment known: an unknown one
-    leaves the burn out (the evidence's side of the missing-data rule)."""
-    if demand is None or demand.value_at(end) is not True:
-        return False
-    return all(part.value is True for part in demand.segments(start, end) if part.duration > 0)
-
-
-def _open_enough(
-    history: History, start: float, end: float, waters: HouseWaters, group: str | None
-) -> bool:
-    """Valves as an input: where a zone calling during the burn reports its opening, one such
-    zone was at least ``OPEN_ENOUGH`` open at every known moment of it; zones that report no
-    opening exclude nothing. ``group``: its rooms alone (W32), ``None``: every room."""
-    reporting = [
-        zone
-        for zone in history.zones.values()
-        if (group is None or waters.has(group, zone.zone_id))
-        and duration_where(zone.calling_between(start, end), start, end, bool) > 0
-        and known_duration(zone.valve_open, start, end) > 0
-    ]
-    if not reporting:
-        return True
-    return any(
-        duration_where(zone.valve_open, start, end, lambda opening: opening < OPEN_ENOUGH) == 0
-        for zone in reporting
-    )
+def _tally_bands(
+    days: Sequence[DaySummary],
+    now: float,
+    context: SuggestionContext,
+    needed: int,
+) -> dict[int, _Tally]:
+    """Each band's burns over the days the evidence takes (see the module's text). Days without
+    bands say nothing here; the plugin's list is the main curve's, a device's the device's."""
+    plugin = context.set_by is WaterSetBy.PLUGIN
+    reach = PLUGIN_REACH_DAYS if plugin else WINDOW_DAYS
+    per_band: dict[int, list[tuple[float, WaterBand]]] = {}
+    for day in sorted(days, key=lambda d: d.start, reverse=True):  # the newest first
+        if day.water_bands is None or day.start < now - reach * DAY:
+            continue
+        for band in day.water_bands.main if plugin else day.water_bands.device:
+            if band.counted > 0:
+                per_band.setdefault(band.low, []).append((day.start, band))
+    lowest, since = context.lowest, context.lowest_since
+    tallies: dict[int, _Tally] = {}
+    for low, entries in per_band.items():
+        if plugin and lowest is not None:
+            if low + BAND_WIDTH <= lowest:
+                continue  # lies whole below the lowest water set: that water cannot come again
+            if low <= lowest and since is not None:
+                entries = [entry for entry in entries if entry[0] >= since]
+        tally = _Tally()
+        for day_start, band in entries:
+            recent = day_start >= now - WINDOW_DAYS * DAY
+            if not recent and not (plugin and tally.counted < needed):
+                break  # older days help a band short of burns, only where the plugin sets it
+            tally.add(day_start, band)
+        if tally.counted > 0:
+            tallies[low] = tally
+    return tallies
 
 
 def suggest_lowest_water(
-    history: History,
+    days: Sequence[DaySummary],
     source: SetpointSource | None,
+    missing: tuple[str, ...],
     now: float,
-    parameters: ParameterSet,
     options: MonitorOptions,
     context: SuggestionContext,
 ) -> LowestWaterSuggestion:
-    """The evidence of the last ``WINDOW_DAYS`` and what it suggests (see the module's text).
-    ``source``: where the setpoint comes from (``None``: nowhere — inactive, naming
-    ``ch_setpoint``)."""
-    setpoints = _setpoints(history, source)
-    # W32: with more than one water, the lowest water set is judged by the main curve's hours and
-    # rooms; what another device sets, by the hours control did not hold the boiler.
-    plugin, waters = context.set_by is WaterSetBy.PLUGIN, context.waters
-    group = MAIN_GROUP if plugin and waters.several else None
+    """What the days' water bands suggest (see the module's text). ``days``: the complete days
+    kept, already filtered by the settings key. ``source``: where the setpoint comes from
+    (``None``: nowhere — inactive); ``missing``: the signals the evidence needs that are not
+    mapped, by name."""
+    plugin = context.set_by is WaterSetBy.PLUGIN
+    needed = options.diagnosis.min_heating_burns
     base = LowestWaterSuggestion(
         SuggestionState.NOT_APPLICABLE,
-        source=source if setpoints is not None else None,
+        source=source,
         set_by=context.set_by,
         short_burn_s=options.short_burn_s,
         estimate=context.estimate,
-        group=group,
+        # W32: with more than one water, the lowest water set is judged by the main curve's hours
+        # and rooms; what another device sets, by the hours control did not hold the boiler.
+        group=MAIN_GROUP if plugin and context.waters.several else None,
+        band_burns_needed=needed,
     )
     if context.nothing_heats:
         return base  # nothing heats: nothing to suggest, whatever is missing
-    missing = tuple(
-        name
-        for name, present in (
-            (Signal.FLAME.value, history.is_mapped(Signal.FLAME)),
-            (Signal.FLOW.value, history.is_mapped(Signal.FLOW)),
-            (Signal.CH_SETPOINT.value, setpoints is not None),
+    if missing or source is None:
+        return _with(
+            base, state=SuggestionState.INACTIVE, missing=missing or (Signal.CH_SETPOINT.value,)
         )
-        if not present
-    )
-    if missing or setpoints is None:
-        return _with(base, state=SuggestionState.INACTIVE, missing=missing)
-    start = now - WINDOW_DAYS * DAY
-    flame, flow = history.signal(Signal.FLAME), history.signal(Signal.FLOW)
-    demand = history.zone_calling(start, now)
-    hot_water = history.signals.get(Signal.DHW_ACTIVE)
-    inputs = dhw_inputs(history, parameters, start, now, options)
-    candidates: list[tuple[float, float]] = []  # (duration, setpoint at the start)
-    for burn in find_burns(flame, start, now):
-        if not burn.complete or classify_burn(burn, inputs).kind not in CH_KINDS:
-            continue
-        holder = MAIN_GROUP if plugin else DEVICE_WATER
-        if not waters.given(history.water, holder, burn.start, burn.end):
-            continue  # another circuit's water, or not known whose
-        if hot_water is not None and (
-            duration_where(hot_water, burn.start, burn.end, bool) > 0
-            or hot_water.value_at(burn.end) is True
-        ):
-            continue  # hot water ran: the burn may have ended for it
-        if not _asked_throughout(demand, burn.start, burn.end):
-            continue  # ended by the zones' demand, or the demand not known
-        at_start, at_end = setpoints.value_at(burn.start), _at_end(setpoints, burn.end)
-        end_flow = _flow_at_end(flow, burn.end)
-        if at_start is None or at_end is None or end_flow is None:
-            continue
-        if end_flow < at_end - ENDED_ON_TEMPERATURE_K:
-            continue  # not ended on temperature: a flame lost, or stopped by something else
-        if not _open_enough(history, burn.start, burn.end, waters, group):
-            continue  # throttled emitters, not the water's floor
-        candidates.append((burn.duration, at_start))
-    if plugin:
-        reference = context.lowest
-    else:
-        reference = min((setpoint for _duration, setpoint in candidates), default=None)
-    counted = [
-        duration
-        for duration, setpoint in candidates
-        if reference is not None and abs(setpoint - reference) <= BAND_K
-    ]
-    short = sum(1 for duration in counted if duration < options.short_burn_s)
-    found = _with(base, counted=len(counted), short=short, reference=reference)
-    diagnosis = options.diagnosis
-    if reference is None or len(counted) < diagnosis.min_heating_burns:
-        return _with(found, state=SuggestionState.NO_DATA)
-    if short / len(counted) <= SHORT_SHARE:
-        return _with(found, state=SuggestionState.GOOD_ENOUGH)
-    value = _suggested(reference, context.caps)
+    tallies = _tally_bands(days, now, context, needed)
+    bands = tuple(WaterBand(low, t.counted, t.short) for low, t in sorted(tallies.items()))
+    found = _with(base, bands=bands)
+    enough = [band for band in bands if band.counted >= needed]
+    if not enough:
+        fullest = max(bands, key=lambda band: (band.counted, -band.low), default=None)
+        if fullest is None:
+            return _with(found, state=SuggestionState.NO_DATA)
+        return _with(_judged(found, fullest, tallies, now), state=SuggestionState.NO_DATA)
+    judged = _judged(found, enough[0], tallies, now)
+    if not _mostly_short(enough[0]):
+        return _with(judged, state=SuggestionState.GOOD_ENOUGH)
+    if all(_mostly_short(band) for band in enough[1:]):
+        return _with(judged, state=SuggestionState.SHORT_EVERYWHERE)
+    value = _suggested(enough[0], context)
     if value is None:
-        return found  # no raise fits under the caps
-    return _with(found, state=SuggestionState.SUGGESTION, value=value)
+        return judged  # no step fits under the caps, or none above what is set
+    return _with(judged, state=SuggestionState.SUGGESTION, value=value)
+
+
+def _mostly_short(band: WaterBand) -> bool:
+    return band.short / band.counted > SHORT_SHARE
+
+
+def _judged(
+    found: LowestWaterSuggestion, band: WaterBand, tallies: dict[int, _Tally], now: float
+) -> LowestWaterSuggestion:
+    """``found`` with ``band`` as its reference: its edges, its burns and the days they reach."""
+    oldest = tallies[band.low].oldest
+    days = WINDOW_DAYS if oldest is None else max(1, math.ceil((now - oldest) / DAY))
+    return _with(
+        found,
+        counted=band.counted,
+        short=band.short,
+        reference=float(band.low),
+        reference_to=float(band.high),
+        window_days=days,
+    )
 
 
 class IssueOutcome(StrEnum):
@@ -313,8 +323,9 @@ def issue_outcome(
     a value. Left as it is while nothing can be judged: nothing heats (a stand-alone gateway
     with control off), or the setpoint's only source is away for now (``source_away``: the
     control's own read-back, which counts only while control sets the water, with control
-    switched off). Dropped for a lasting reason: enough burns not mostly short, too few burns at
-    the reference, no raise under the caps, a flame or flow not mapped, no setpoint source."""
+    switched off). Dropped for a lasting reason: good enough, short at every water temperature
+    seen, too few burns in any band, no step under the caps, a flame or flow not mapped, no
+    setpoint source."""
     state = suggestion.state
     if (
         state is SuggestionState.SUGGESTION
@@ -333,73 +344,48 @@ def issue_outcome(
     return IssueOutcome.DROP
 
 
-def _at_end(series: Series[float], end: float) -> float | None:
-    """The value in force as a burn ended: the one holding just before its end, else one
-    reported at it."""
-    before = series.value_before(end)
-    return before if before is not None else series.value_at(end)
-
-
-def _flow_at_end(flow: Series[float], end: float) -> float | None:
-    """The flow as a burn ended: the higher of the value holding just before its end and one
-    reported with the flame going out — a reading and the flame's report may share a moment."""
-    known = [value for value in (flow.value_before(end), flow.value_at(end)) if value is not None]
-    return max(known) if known else None
-
-
-def _suggested(reference: float, caps: Sequence[float]) -> float | None:
-    """The reference + ``RAISE_K`` rounded up, under the caps; ``None`` when that is no raise."""
-    ceiling = min((*(cap - UNDER_CAPS_K for cap in caps), SUGGESTION_CEILING))
-    value = min(_round_up(reference + RAISE_K), _round_down(ceiling))
-    return value if value > reference else None
+def _suggested(band: WaterBand, context: SuggestionContext) -> float | None:
+    """The judged band's upper edge, under the caps; ``None`` when that is not above the band's
+    lower edge or, where the plugin sets the water, not above the lowest water set."""
+    ceiling = min((*(cap - UNDER_CAPS_K for cap in context.caps), SUGGESTION_CEILING))
+    value = min(float(band.high), _round_down(ceiling))
+    if value <= band.low or (context.lowest is not None and value <= context.lowest):
+        return None
+    return value
 
 
 def _with(result: LowestWaterSuggestion, **changes: object) -> LowestWaterSuggestion:
     return replace(result, **changes)  # type: ignore[arg-type]
 
 
-# --- the estimate from the boiler's minimum power (Q3.4) -----------------------------------------
-
-# A heat loss that counts: the user's own (entered, or given as a design load), or one measured
-# or learned with the confidence the plugin counts — never a coarse estimate.
-_CONFIDENT_SOURCES = frozenset({Source.ENTERED, Source.MEASURED, Source.LEARNED})
-
-
-def design_load_kw(parameters: ParameterSet, curve: HeatingCurve) -> float | None:
-    """The house's design load at the curve's design point, kW: the heat loss entered, or
-    measured or learned with confidence (``parameters.MIN_CONFIDENCE``), times the curve's room
-    minus its design outdoor temperature — the curve's own law. ``None`` from a coarse estimate
-    (floor area, annual energy) or without one."""
-    loss = parameters.get(ParameterKey.LOSS_COEFFICIENT).effective()
-    if loss is None or loss.source not in _CONFIDENT_SOURCES:
-        return None
-    return loss.value * (curve.room - curve.design_outdoor)
+# --- the estimate from the boiler's minimum power (W53, Q3.4) -------------------------------------
 
 
 def estimate_from_power(
     min_power_kw: float | None,
-    design_load: float | None,
+    model: LoadModel | None,
     curve: HeatingCurve | None,
     *,
     condensing: bool,
 ) -> PowerEstimate:
-    """``room + (design flow − room) · (P_min / P_design)^(1/n)``, rounded to 0.5 °C — the curve's
-    flow at the crossover outdoor temperature (without its parallel shift). Never for a boiler
-    that does not condense; ``None`` with the first gap: the minimum power not entered, no design
-    load, no curve, the minimum at or above the load."""
+    """``curve.flow(model.outdoor_at_load(min_power_kw))``, rounded to 0.5 °C — the curve's own
+    water, its shift included, where the house needs the boiler's lowest power. ``model``: the
+    diagnosis's own (``building.trusted_load_model``). Never for a boiler that does not condense;
+    ``None`` with the first gap: the minimum power not entered, no curve, no trusted model, the
+    crossover not above the curve's design outdoor temperature (the minimum at or above the
+    design load: there is no point of the curve to read)."""
     if not condensing:
         return PowerEstimate(gap=EstimateGap.NOT_CONDENSING)
-    if min_power_kw is None:
+    if min_power_kw is None or not math.isfinite(min_power_kw) or min_power_kw <= 0:
         return PowerEstimate(gap=EstimateGap.MIN_POWER)
     if curve is None:
         return PowerEstimate(gap=EstimateGap.CURVE)
-    if design_load is None:
+    if model is None or model.loss_coefficient <= 0:
         return PowerEstimate(gap=EstimateGap.DESIGN_LOAD)
-    if min_power_kw >= design_load:
+    outdoor = model.outdoor_at_load(min_power_kw)
+    if not math.isfinite(outdoor) or outdoor <= curve.design_outdoor:
         return PowerEstimate(gap=EstimateGap.MIN_POWER_NOT_BELOW_LOAD)
-    ratio = min_power_kw / design_load
-    value = curve.room + (curve.design_flow - curve.room) * math.pow(ratio, 1.0 / curve.exponent)
-    return PowerEstimate(round(value / STEP_K) * STEP_K)
+    return PowerEstimate(round(curve.flow(outdoor) / STEP_K) * STEP_K, outdoor=round(outdoor, 1))
 
 
 def entered_min_power(parameters: ParameterSet) -> float | None:
