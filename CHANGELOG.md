@@ -53,6 +53,11 @@ are GitHub pre-releases.
 
 ### Fixed
 
+- **Rooms with a valve VT regulates**: such a room counts as calling for heat while its valve is
+  open, also where its head reports idle. This shows in the page, **Calling for heat** and **Gives
+  no heat**, which may be on with `vt_not_calling`. Before, only the water counted such a room and
+  the rest showed it as not calling. Whether the boiler heats, the choice of the water and every
+  other thermostat keep their rules.
 - **Short burns kept across a reload**: a burn shorter than a second is no longer lost from the
   history when the plugin is reloaded or Home Assistant restarts. Before, the history's copy
   kept whole seconds, so such a burn vanished from the burns. After the update the history is

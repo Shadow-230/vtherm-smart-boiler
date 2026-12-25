@@ -100,7 +100,8 @@ where the setpoint lapses by itself and control stays on.
   setup's last step says the same where it applies.
 - **"Gives no heat"** (`binary_sensor`, key `no_heat`; `core/boiler_call.py`): one house-wide
   signal, on while a room VT counts calls for heat and the boiler gives none (off while no room
-  calls, I13.1), with its reason — VT's central boiler not calling, hot water, a boiler fault, the
+  calls, I13.1; a regulated-valve room counts by `core.demand.zone_calls`, as for the water, other
+  rooms by `zone_wants_heat`), with its reason — VT's central boiler not calling, hot water, a boiler fault, the
   outdoor cut-off, or the plugin unable to vouch for heat; off during VT's activation delay
   (I21.3). Mapped from control's decision at each step; unavailable while control is off; its last
   value kept while a start's blockers alone stand, whatever control decides, but for a hand-back
@@ -742,7 +743,7 @@ Home Assistant's frontend running nothing is registered.
 
 The page reads nothing of VT and shows no rooms
 ([`plan-i12-vtherm-api.md`](../development/plans/plan-i12-vtherm-api.md), decision 6): the tile of
-the rooms shows the plugin's own count, **Calling for heat** (`demand_count`), with a link to VT's
+the rooms shows the plugin's own count, **Calling for heat** (`demand_count`, by `core.demand.zone_calls`), with a link to VT's
 page in the settings for an administrator; the schematic, the status with its flame and the
 circuits' words all take one pure function, `boiler-now.ts`, which reads the states once.
 

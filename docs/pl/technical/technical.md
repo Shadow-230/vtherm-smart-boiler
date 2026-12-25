@@ -101,7 +101,8 @@ wygasa i sterowanie zostaje włączone.
   krok konfiguracji mówi to samo tam, gdzie to potrzebne.
 - **„Nie daje ciepła”** (`binary_sensor`, klucz `no_heat`; `core/boiler_call.py`): jeden sygnał
   dla całego domu, włączony, gdy pokój liczony przez VT woła o ciepło, a kocioł go nie daje
-  (wyłączony, gdy żaden pokój nie woła, I13.1), z powodem — kocioł centralny VT nie wzywa ciepła,
+  (wyłączony, gdy żaden pokój nie woła, I13.1; pokój z zaworem regulowanym liczy się przez
+  `core.demand.zone_calls`, jak przy wodzie, inne pokoje przez `zone_wants_heat`), z powodem — kocioł centralny VT nie wzywa ciepła,
   ciepła woda, usterka kotła, odcięcie zewnętrzne albo wtyczka nie może ręczyć za ciepło;
   wyłączony w czasie opóźnienia włączenia VT (I21.3). Wyliczany z decyzji sterowania w każdym
   kroku; niedostępny, gdy sterowanie jest wyłączone; trzyma ostatnią wartość, dopóki stoją tylko
@@ -765,7 +766,7 @@ frontend Home Assistanta nie działa, nic nie jest rejestrowane.
 
 Strona nie czyta niczego z VT i nie pokazuje pokoi
 ([`plan-i12-vtherm-api.md`](../../en/development/plans/plan-i12-vtherm-api.md), decyzja 6): kafelek
-pokoi pokazuje własną liczbę wtyczki, **Wołające o ciepło** (`demand_count`), z odnośnikiem do
+pokoi pokazuje własną liczbę wtyczki, **Wołające o ciepło** (`demand_count`, przez `core.demand.zone_calls`), z odnośnikiem do
 strony VT w ustawieniach dla administratora; schemat, stan z płomieniem i słowa o obiegach biorą
 wszystko z jednej czystej funkcji, `boiler-now.ts`, która czyta stany raz.
 

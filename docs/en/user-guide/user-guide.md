@@ -576,7 +576,8 @@ boiler stays with its own control or its thermostat.
       tell yet.
     - It stays on while heating is held through VT's activation delay.
     - Its attributes show the rooms calling and when VT's activation delay ends.
-  - **Calling for heat** — the rooms calling now, which they are, and the circuits they are on.
+  - **Calling for heat** — the rooms calling now, which they are, and the circuits they are on. A
+    room whose valve VT regulates counts while the valve is open, also where its head says idle.
   - The event `vtherm_smart_boiler_boiler_call`, fired when the call changes and when VT's
     central boiler begins to wait its activation delay, for your automations (`entry_id`,
     `boiler_called`, `call_reason`, `activation_at`).
@@ -767,8 +768,9 @@ Boiler controllers do the same (Siemens, Buderus, Wolf, Viessmann, Kromschröder
 | Only the radiators | 45 °C | — | 45 °C |
 
 **Who calls.** A room calls while VT says one of its devices is active, as for the boiler's start.
-Some cases differ, and only for the water, never for whether the boiler heats, which stays VT's
-decision:
+Some cases differ for the water, never for whether the boiler heats, which stays VT's decision.
+The open-valve case below also counts in what the plugin shows (**Calling for heat**, **Gives no
+heat** and the page):
 
 - A room under VT's direct valve control also calls while its valve stands open and its head says
   "idle": VT's own action says "heating". Without this its radiator would get the floor's water. It
@@ -1707,7 +1709,8 @@ option needs Home Assistant 2026.11 or later.
 
 With control set up, the binary sensor **Gives no heat** (`binary_sensor.boiler_gives_no_heat`
 for an entry named "Boiler") is on while a room VT counts calls for heat and the boiler gives
-none. It is off while the boiler does give heat, as far as the plugin drives it. While no room
+none. A room whose valve VT regulates counts while the valve is open, also where its head says
+idle, so the sensor may be on with `vt_not_calling`. It is off while the boiler does give heat, as far as the plugin drives it. While no room
 calls, it is off: no room misses heat, and a zone algorithm can learn from the rest. Its attribute
 `reason` says why it is on:
 
@@ -2378,7 +2381,8 @@ as on the page, after confirming.
 
 **On each VT thermostat's overview**, the widget **This room and the boiler** shows:
 
-- whether the room calls for heat now;
+- whether the room calls for heat now (for a room whose valve VT regulates, an open valve counts,
+  also where its head says idle);
 - that VT's central boiler counts it;
 - its circuit;
 - whether it needs heat most in its circuit;
