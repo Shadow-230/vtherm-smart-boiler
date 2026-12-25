@@ -1894,8 +1894,9 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
     async def _async_save_history(self, *, at_stop: bool = False) -> None:
         """The history's copy written — once the history is whole, never a part of it: hourly,
         after a full read, at an unload (``at_stop``: after the stop began) and at Home
-        Assistant's stop. Cut at the last whole second, copied on the event loop (lists sliced),
-        turned into text off it and written as JSON off it too. Too many samples, or a value that
+        Assistant's stop. Cut half a second before the last whole second, copied on the event
+        loop (lists sliced), turned into text off it and written as JSON off it too (the samples
+        to the millisecond). Too many samples, or a value that
         does not fit, write nothing: the copy left is still a valid one, read with a longer gap.
         A write that fails is logged; it costs a longer read at the next start."""
         if not self._history_whole or (self._stopped and not at_stop):
@@ -1903,8 +1904,9 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
         try:
             self._recorded_entities()
             fingerprint = self._store_fingerprint()
-            # Half a second off the whole seconds the samples are kept in: a row exactly at the
-            # gap's start is one the recorder's read gives neither before nor after it.
+            # Half a second off the whole second: a row exactly at the gap's start is one the
+            # recorder's read gives neither before nor after it. The samples are kept to the
+            # millisecond, so none can reach the cut.
             cut = math.floor(dt_util.utcnow().timestamp()) - 0.5
             since = cut - HISTORY_DAYS * DAY
             named = {
