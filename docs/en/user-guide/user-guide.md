@@ -3002,10 +3002,18 @@ shows can change for that. Hot water read for over 2 hours without a break is no
 water ([4.8](#48-hot-water)), so a stuck signal cannot hide another controller for good.
 
 **The plugin never fights another controller.** When it steps aside, it makes the full safe
-hand-back and stays off (a "latch") until you switch control off and on — in the options:
-untick **Control on** and save, then tick it and save again. An optional "return
-by itself" (off by default, not for relays) takes the boiler back after 60 minutes without a
-foreign value.
+hand-back and stays off (a "latch"). It never comes back by itself, however long the other
+controller is quiet. A repair issue appears; its button opens the dialog **Restore control**.
+Confirming it does the same as switching control off and on, which works too (in the options:
+untick **Control on** and save, then tick it and save again). The same button is on the repair
+of every latched control, whatever the cause. If the other controller still writes, control
+steps aside again.
+
+Until somebody confirms, the boiler is not under the plugin's control. A wired thermostat
+heats the house by itself then, but with a stand-alone gateway nobody asks the boiler for
+heat. To be told, build a notification on the plugin's alarm "Control: changed by another
+controller" (an entity of the Boiler device), in the way of the examples in
+[13](#13-automation-examples).
 
 If the boiler ignores the plugin's **"heating off" or "heating on"** from the start of a session,
 control is blocked and the boiler handed back, with an alarm. It stays blocked until you fix the
@@ -3069,8 +3077,8 @@ clear at the first sign of heat, or when you switch control off.
 | Why control stopped | Control resumes |
 |---|---|
 | An alarm set to hand back | when you switch control off and on (a latch) |
-| Another controller (stepped aside) | off and on, or by itself where "return by itself" is on |
-| "Heating off" or "on" ignored; a relay stops taking "off" | off and on, after fixing it |
+| Another controller (stepped aside) | when you confirm **Restore control** in the repair, or switch control off and on |
+| "Heating off" or "on" ignored; a relay stops taking "off" | the same, after fixing it |
 | An internal error | when you switch control off and on |
 | Any other value ignored from the start | at the next session |
 | Boiler link lost | by itself, after 60 seconds of fresh data (10 minutes after a second loss within an hour) |
@@ -3289,12 +3297,12 @@ Repair issues about control:
 |---|---|
 | The boiler could not be handed back yet | its setpoint entity, heating switch or gateway does not take the hand-back. It is retried every minute; meanwhile the boiler may keep the last water temperature. Check that the device is available. Told in full below the table. |
 | Another controller took the boiler after the hand-back | an automation, a device's program or another integration holds what the plugin had set. The hand-back counts as done, and the plugin does not write there again. Where a hand-back stops heating, the boiler heats only under that controller |
-| Another controller writes to the boiler: control stepped aside | it changed the plugin's value again after the plugin wrote it back once. Stop it, then switch control off and on; with **Return by itself after another controller** on, control also returns after an hour without other writes |
+| Another controller writes to the boiler: control stepped aside | it changed the plugin's value again after the plugin wrote it back once. Stop it, then confirm **Restore control** in the repair (or switch control off and on). If it still writes, control steps aside again |
 | Another controller switches the boiler: control stepped aside | the same, for a switch the plugin had not switched |
-| Control stopped: the boiler does not take "heating off" | from the start of the session. Where a hand-back stops heating, the boiler does not heat until control resumes. Check the heating switch and the boiler's settings, then switch control off and on |
+| Control stopped: the boiler does not take "heating off" | from the start of the session. Where a hand-back stops heating, the boiler does not heat until control resumes. Check the heating switch and the boiler's settings, then confirm **Restore control** in the repair (or switch control off and on) |
 | Control stopped: the boiler does not take "heating on" | from the start of the session, or the entity that confirms the switch never showed it — that entity confirms the switch; it is not a status of whether the boiler heats now. The house is not heated until control resumes, frost protection included |
-| The boiler ignores a value: control handed it back | your setting **Boiler ignores a value** says to hand back; the alarm "Control: the boiler ignores a command" names the entity. Check it and the boiler's settings, then switch control off and on |
-| Control stays handed back after an earlier alarm | an earlier version handed back for an alarm that now only informs; switch control off and on |
+| The boiler ignores a value: control handed it back | your setting **Boiler ignores a value** says to hand back; the alarm "Control: the boiler ignores a command" names the entity. Check it and the boiler's settings, then confirm **Restore control** in the repair (or switch control off and on) |
+| Control stays handed back after an earlier alarm | an earlier version handed back for an alarm that now only informs; confirm **Restore control** in the repair (or switch control off and on) |
 | Control stopped after an error in the plugin | see the log; switch control off and on, and report it with the log if it comes back |
 | Control stopped and the boiler does not heat | something blocks control (**Control state** lists it), and here a hand-back stops heating. It heats again when control resumes once the blocker is gone, or when you return the boiler to its own control. Frost protection rests on the boiler's own, if it has one |
 | The boiler does not accept the command: the house is not heated | the water temperature the plugin writes has not been taken since the start of the session, and nothing else heats, frost protection included. The plugin keeps control and tries again at the next session — when you switch control off and on, or after a restart. Check the boiler's settings and the entities picked |
@@ -3429,9 +3437,9 @@ When "Signals" is off, its attributes name the signal with the problem.
 | The relay cannot be reached (4 variants) | out of reach for 5 minutes. The plugin sends its command again once it is back; meanwhile you can switch it in its own app or page. Until then it stays as it was, or does what its own settings say after a power cut. Each variant names what you declared: off (the boiler waits off), on or its last state (the boiler may heat without control), or not known |
 | The relay does not take the command | three tries this session failed: control stops until you switch it off and on, and the plugin tries again when control next takes the boiler. In the "off" variant the boiler may keep heating |
 | The relay has stopped taking commands (two variants) | for about 15 minutes — three checks — it showed none of the plugin's commands. Not "on": the house is not heated, frost protection included; the plugin sends "on" again at every check. Not "off": the boiler may keep heating and control stops; the relay was set once to its state after hand-back, which cannot be relied on either |
-| Something else switches the relay: control stepped aside | an automation, its button, a person, or restarts it does not report. The plugin switched it once to its state after hand-back and leaves it alone. Declare its state after a power cut and its timer, then switch control off and on |
+| Something else switches the relay: control stepped aside | an automation, its button, a person, or restarts it does not report. The plugin switched it once to its state after hand-back and leaves it alone. Declare its state after a power cut and its timer, then confirm **Restore control** in the repair (or switch control off and on) |
 | The relay switches itself off every few minutes: control stepped aside | its own timer (auto-off, "inching") or an automation; a timer that short starts the boiler each time, so at the fourth within a day the plugin steps aside. Set the timer to at least 30 min, or switch it off, and declare it |
-| Control stopped: the relay does not take "off", Control stopped: the relay does not take "on" | from the start of the session; the relay was set once to its state after hand-back, which cannot be relied on either, and the monitor keeps running. Check it, then switch control off and on |
+| Control stopped: the relay does not take "off", Control stopped: the relay does not take "on" | from the start of the session; the relay was set once to its state after hand-back, which cannot be relied on either, and the monitor keeps running. Check it, then confirm **Restore control** in the repair (or switch control off and on) |
 | Control stopped: the relay stopped taking "off" | the same, after it took commands earlier in the session |
 | The relay keeps switching off a fixed time after "on" | while its timer is "I don't know": its own timer or an automation such as a "maximum run time", which look the same. The plugin switches it on again at once, no longer counts these, and repeats "on" at least every half of that time. Read the timer's length in the relay's own settings and declare it, or change the automation |
 | The boiler does not heat while control is off | the relay rests off while rooms call or are near freezing: switch control on, change the relay's state after hand-back, or switch the relay in its own app |
@@ -3512,7 +3520,7 @@ stateDiagram-v2
     HandedBack --> Controlling: the cause is gone
     Controlling --> Latched: another controller, heating off or on ignored
     Controlling --> Latched: an alarm set to hand back, an internal error
-    Latched --> Controlling: return by itself after 60 min, where that option is on
+    Latched --> Controlling: you confirm Restore control in the repair
     Controlling --> Monitoring: you switch control off, hand-back
     HandedBack --> Monitoring: you switch control off
     Latched --> Monitoring: you switch control off, then on again to resume
@@ -3538,8 +3546,9 @@ Notes on the diagram:
   hand-back and no latch, until the fault clears.
 - **A relay out of reach** is not drawn either: there is no hand-back, and the command is sent
   again when the relay returns.
-- **"Return by itself"** applies only to stepping aside from another controller, and never to
-  a relay.
+- Nothing brings a latch back by itself. The button **Restore control** in its repair issue
+  does what switching control off and on does, in one step. It never forces heat: every
+  blocker and every limit still judge the next step.
 - A value the boiler ignores from the start (other than heating off or on) is left out for the
   session and written again at the next one.
 
@@ -3648,7 +3657,7 @@ terminals hold nothing, the boiler's electric power only for a relay.
 - **Level of detail** — simple (default) or advanced. It changes only which fields you see, never
   what the plugin does; changing only the level reloads nothing at **Save and finish**.
 - **Restore advanced settings to their defaults** — offered when you switch to simple. It resets
-  the flue-gas limits, the "off" setpoint, the alarm reactions, both "return by itself" choices,
+  the flue-gas limits, the "off" setpoint, the alarm reactions,
   and the Smart Boiler page's ramp and decision interval, then reloads the integration at the save.
   What you said about the installation stays: the signals, the boiler, the circuits, the pressure
   limits. Unticked, the advanced values stay active, hidden; the menu then reads "General (some
@@ -4007,9 +4016,9 @@ temperature, as the "Minimum flow temperature for mild weather"; it never change
 
 - **Boiler ignores a value** — offered where a hand-back returns the boiler to a thermostat or to
   its own control.
-- **Return by itself after another controller** — at the advanced level only, and never offered
-  for a relay. Switching it on asks a confirmation.
-- **Also after the external-control switch's hand-back** — at the advanced level only.
+- Control never returns by itself, so there is no setting for it. After a step aside, confirm
+  **Restore control** in the repair issue ([6.2](#62-changes-seen-from-outside)). The two
+  "return by itself" options of earlier versions are removed from the settings at the update.
 
 ### 12.15 On the Smart Boiler page
 
