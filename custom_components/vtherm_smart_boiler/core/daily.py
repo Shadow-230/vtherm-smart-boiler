@@ -18,7 +18,9 @@ its hysteresis samples (the drift over weeks). The evidence of 2026-11-30 adds t
 heating burn time at full rate (the fuel each start costs) and the return's time integral over
 the condensing share's basis (the mean return); and its heating per 5 K outdoor band, so the
 diagnosis can weigh each band to a reference season (``core.season``). I16.4 adds its heating
-starts split by their trigger (``core.starts``), shown beside the diagnosis's starts. I18.1:
+starts split by their trigger (``core.starts``), shown beside the diagnosis's starts. W53 adds
+the counted heating burns by band of their water temperature (``core.water_bands``), the
+evidence of the minimum flow temperature for mild weather. I18.1:
 the Boiler page's own windows find their burns the same way (``summarize_window``).
 """
 
@@ -59,6 +61,8 @@ from .series import Series, duration_where, time_weighted_mean
 from .signal_check import OutdoorStatus, check_outdoor
 from .signals import Signal
 from .starts import StartSplit, classify_starts, split_starts
+from .water_bands import SEARCH_MARGIN_S, WaterBands, count_water_bands
+from .water_source import ONE_WATER, HouseWaters
 
 HOUR = 3600.0
 DAY = 86400.0
@@ -71,7 +75,7 @@ FIT_COVERAGE = 0.9  # a day the fit uses is known for this much of it
 # P-83: burns are found this far on each side of a day, so one across midnight is whole; and a
 # day is summarised once no burn that started in it still runs, or this long after its end
 # (provisional, K4).
-DAY_MARGIN_S = 12 * HOUR
+DAY_MARGIN_S = SEARCH_MARGIN_S  # 12 hours; defined in ``water_bands``, which this imports
 DAY_SETTLE_S = 6 * HOUR
 # P-96 (A12): the control states in which the plugin controls the boiler, and the time under
 # control from which a day counts as under control — in the diagnosis's count (I15.3) and the
@@ -152,6 +156,11 @@ class DaySummary:
     # out whole (``DayPoint.cutoff_held``). ``False`` where stored before it was kept: no release
     # before had the cut-off.
     cutoff_held: bool = False
+    # W53: the heating burns counted by band of the water temperature they were set to, the main
+    # curve's and those of the hours a device held the boiler (``core.water_bands``); ``None``:
+    # not known — stored before they were kept, a setpoint or the flame or flow not mapped, or
+    # the bands stored could not be true (the day is kept all the same: the heat loss rests on it).
+    water_bands: WaterBands | None = None
 
     @classmethod
     def empty(cls, start: float, end: float) -> DaySummary:
@@ -192,6 +201,7 @@ class DaySummary:
             data["hourly_starts"] = list(self.hourly_starts)
         if self.bands is not None:
             data["bands"] = [[band, figures.to_dict()] for band, figures in self.bands]
+        data["water_bands"] = None if self.water_bands is None else self.water_bands.to_stored()
         return data
 
     @classmethod
@@ -222,6 +232,11 @@ class DaySummary:
             if raw is None:
                 return None
             return tuple((int(band), BandFigures.from_dict(figures)) for band, figures in raw)
+
+        def water() -> WaterBands | None:
+            # Bands that cannot be true read as none: the day itself stays (W53).
+            raw = data.get("water_bands")
+            return None if raw is None else WaterBands.from_stored(raw)
 
         def split() -> StartSplit | None:
             raw = data.get("start_split")
@@ -258,6 +273,7 @@ class DaySummary:
                 # W33-D14: only ``True`` holds — missing (stored before it was kept) or anything
                 # else reads as not held, the day counted as before the cut-off.
                 cutoff_held=data.get("cutoff_held") is True,
+                water_bands=water(),
             )
         except OverflowError as err:  # a count of infinity, or a number beyond a float (I19.9)
             raise ValueError(str(err)) from err
@@ -282,6 +298,7 @@ _APART = frozenset(
         "bands",
         "start_split",
         "cutoff_held",
+        "water_bands",  # judged where it is read: bands that cannot be true are none (W53)
     }
 )
 
@@ -385,8 +402,10 @@ def summarize_day(
     options: MonitorOptions | None = None,
     settings: str = "",
     known_until: float | None = None,
+    waters: HouseWaters = ONE_WATER,
 ) -> DaySummary:
-    """One day of history, reduced to what adds up; ``settings``: the key of the settings.
+    """One day of history, reduced to what adds up; ``settings``: the key of the settings;
+    ``waters`` (W32): whose water the house has, for the day's water bands (W53).
 
     Burns are found ``DAY_MARGIN_S`` on each side of the day, up to ``known_until`` — the moment
     the history reaches (the analysis' now): a burn still running then is not followed into the
@@ -439,7 +458,18 @@ def summarize_day(
             opts.short_burn_s,
         ),
         cutoff_held=history.cutoff_held_while_called(start, end),
+        water_bands=count_water_bands(
+            history, parameters, start, end, opts, waters, known_until=known_until
+        ),
     )
+
+
+def with_water_bands(kept: DaySummary, fresh: WaterBands | None) -> DaySummary:
+    """W53: a kept day that has no water bands, given those counted from its raw history now,
+    nothing else of it changed; a day that has bands, or ``fresh`` of none, is returned as it is."""
+    if kept.water_bands is not None or fresh is None:
+        return kept
+    return replace(kept, water_bands=fresh)
 
 
 def day_bands(
@@ -776,6 +806,7 @@ __all__ = [
     "fit_building",
     "outdoor_distribution",
     "summarize_day",
+    "with_water_bands",
 ]
 
 

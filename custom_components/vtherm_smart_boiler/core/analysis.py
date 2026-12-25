@@ -52,6 +52,7 @@ from .series import Series, duration_where, time_weighted_mean
 from .signal_check import OutdoorCheck, OutdoorStatus, check_outdoor
 from .signals import Signal
 from .starts import Cause, Start, classify_starts
+from .water_bands import WaterBands, count_water_bands
 from .water_source import ONE_WATER, HouseWaters
 
 HOUR = 3600.0
@@ -86,6 +87,10 @@ class Analysis:
     # W34: the early loss and heating threshold over the kept days, each from its own reset on
     # (``fit_since``) — shown only, never a parameter: nothing that decides reads them.
     early: Mapping[ParameterKey, EarlyValue] = field(default_factory=dict)
+    # W53: the water bands of the history's kept days that have none (summarised before they were
+    # kept), by the day's start, counted from the raw history, which is whole for those days
+    # only; the caller adds them to its kept days (``daily.with_water_bands``).
+    water_bands: Mapping[float, WaterBands] = field(default_factory=dict)
 
 
 def analyse(
@@ -122,19 +127,31 @@ def analyse(
     earlier = {day.start: day for day in kept}
     kept = [day for day in kept if day.settings == settings]
     known = {day.start for day in kept}
+    without_bands = {day.start for day in kept if day.water_bands is None}
     settled: list[DaySummary] = []
     waiting: list[DaySummary] = []
+    late_bands: dict[float, WaterBands] = {}
     for start, end in days:
         if start in known:
+            if start in without_bands and (
+                fresh := count_water_bands(
+                    history, parameters, start, end, options, waters, known_until=now
+                )
+            ):
+                late_bands[start] = fresh
             continue
         summary = keep_known_control(
-            summarize_day(history, parameters, start, end, options, settings, known_until=now),
+            summarize_day(
+                history, parameters, start, end, options, settings, known_until=now, waters=waters
+            ),
             earlier.get(start),
         )
         (settled if day_settled(history, start, end, now) else waiting).append(summary)
     new_days = tuple(settled)
     today_start = max((end for _start, end in days), default=now - DAY)
-    today = summarize_day(history, parameters, today_start, now, options, settings, known_until=now)
+    today = summarize_day(
+        history, parameters, today_start, now, options, settings, known_until=now, waters=waters
+    )
     week = summarize(history, parameters, now - 7 * DAY, now, options, outdoor=outdoor)
     day = summarize(history, parameters, now - DAY, now, options, outdoor=outdoor)
     threshold = parameters.get(ParameterKey.HEATING_THRESHOLD).effective()
@@ -208,6 +225,7 @@ def analyse(
         ),
         swap=_swap(history, day.burns, now),
         indoor=_indoor(history, now),
+        water_bands=late_bands,
     )
 
 
