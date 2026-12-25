@@ -219,7 +219,8 @@ potwierdza ten kod zamiast testować go jeszcze raz, gdy kod i jego pakiety są 
 request do `qas`, który zmienia same dokumenty, uruchamia tylko testy dokumentów, w około dwie
 minuty, i nie zostawia znacznika, więc pull request do `main` zaraz po nim uruchamia pełny zestaw
 sam (`CONTRIBUTING.md`, „Checks”). Testowy
-HA bierze najnowszy `qas` z GitHuba, nigdy lokalną kopię, na słowo właściciela.
+HA bierze najnowszy `qas` z GitHuba, nigdy lokalną kopię, na słowo właściciela. Inną gałąź tylko
+wtedy, gdy właściciel ją wskaże (`--owner-branch`).
 
 Każde miejsce, którym dane wchodzą do wtyczki, ma testy negatywne (właściciel, 2026-12-05/06;
 `docs/en/development/plans/plan-i19-wrong-input.md`). Te miejsca to pliki urządzeń, formularze,
