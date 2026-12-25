@@ -923,6 +923,10 @@ describe("a building value", () => {
       measuredConfidence: 0.71,
       measuredRange: [0.171, 0.257],
       mismatch: true,
+      // W34: a plugin that says nothing of waiting, of an early value or of a reset gives none.
+      early: false,
+      progress: null,
+      reset: null,
     });
   });
 
@@ -937,6 +941,9 @@ describe("a building value", () => {
       measuredConfidence: null,
       measuredRange: null,
       mismatch: false,
+      early: false,
+      progress: null,
+      reset: null,
     });
     expect(buildingValue(undefined)).toBeNull();
   });
@@ -947,7 +954,8 @@ describe("the minimum flow temperature for mild weather (I20.6)", () => {
     entity("sensor.minimum_flow", "unknown", state === undefined ? {} : { state });
 
   it("says why it proposes nothing now, for each state", () => {
-    for (const state of ["no_data", "inactive", "good_enough", "not_applicable"]) {
+    // W53: a boiler that stops early at every water seen often enough has its own reason.
+    for (const state of ["no_data", "inactive", "good_enough", "not_applicable", "short_everywhere"]) {
       expect(lowestWaterWhy(sensor(state))).toBe(`checks.lowest_water_why.${state}`);
     }
   });
@@ -979,6 +987,12 @@ describe("the minimum flow temperature for mild weather (I20.6)", () => {
     );
     expect(localize("pl", "checks.lowest_water_why.not_applicable")).toBe(
       "Teraz bez propozycji: nic nie grzeje albo wyższa wartość nie mieści się pod maksimum wody.",
+    );
+    expect(localize("en", "checks.lowest_water_why.short_everywhere")).toBe(
+      "The boiler stops early at every water temperature seen often enough. See the breaks in the diagnosis.",
+    );
+    expect(localize("pl", "checks.lowest_water_why.short_everywhere")).toBe(
+      "Kocioł wyłącza się za wcześnie przy każdej temperaturze wody widzianej dość często. Zobacz przerwy w diagnozie.",
     );
     expect(localize("en", "checks.lowest_water_hint")).toBe(
       "The flow temperature below which the radiators cannot take the boiler's minimum output, so on mild days the boiler must keep stopping and starting. A value to consider for the curve's lowest water temperature in the settings; the plugin never sets it.",
