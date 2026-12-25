@@ -862,6 +862,22 @@ V8, V7, V6 and E5 on a small stand-in instance. They pass on a plugin that follo
 before it, where the hold kept heating on whatever the flame. They also show in the simulator
 itself that the call ends before ignition, and that heating held on after it lights the burner.
 
+Restoring control after a step aside (W32; `devenv/j4/run.py`, `paths.py`, `vt_boiler.py`). Each
+can run again on the same day: all but D4, which does not need it, start from a fresh control
+memory, and so does R4.
+
+- D4 (gateway): the other controller stops; nothing returns by itself in 70 minutes; the
+  repair's button restores control; the controller writes again and control steps aside again.
+- D9 (gateway and stand-alone): the other controller holds 62 °C throughout. Control is restored
+  by the button, then by off and on; each time it steps aside again within 8 minutes, with the
+  repair back and no second rewrite. About 40 minutes.
+- D10 (gateway and stand-alone): 62 °C held since before control is first switched on. The plugin
+  says that the boiler ignores a command and does not step aside. About 25 minutes.
+- R20 (relay): R4's step aside, then the button; the automation again, then the button again and
+  the rooms' call. About 40 minutes.
+- V12 (gateway): the button refused while VT's "on" command is on another entity, and taken once
+  it is put back. About 20 minutes.
+
 ### The starts criterion on four instances
 
 The criterion's four runs go side by side on instances 2 to 5, each deployed with

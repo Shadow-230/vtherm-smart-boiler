@@ -891,6 +891,22 @@ Przechodzą na wtyczce zgodnej z I26 i nie przechodzą na regule sprzed niego, g
 trzymało grzanie bez względu na płomień. Pokazują też w samym symulatorze, że wezwanie kończy się
 przed zapłonem, a grzanie podtrzymane po nim zapala palnik.
 
+Przywracanie sterowania po ustąpieniu (W32; `devenv/j4/run.py`, `paths.py`, `vt_boiler.py`). Każdy
+można powtórzyć tego samego dnia: wszystkie poza D4, który tego nie potrzebuje, zaczynają od
+czystej pamięci sterowania, tak samo R4.
+
+- D4 (bramka): inny sterownik przestaje pisać; przez 70 minut nic nie wraca samo; przycisk w
+  Naprawach przywraca sterowanie; sterownik pisze znowu i sterowanie znów ustępuje.
+- D9 (bramka i bramka samodzielna): inny sterownik cały czas trzyma 62 °C. Sterowanie przywraca
+  przycisk, a potem wyłączenie i włączenie; za każdym razem ustępuje znowu w ciągu 8 minut, problem
+  wraca, a drugiego ponownego zapisu nie ma. Około 40 minut.
+- D10 (bramka i bramka samodzielna): 62 °C trzymane, zanim sterowanie włączono pierwszy raz.
+  Wtyczka mówi, że kocioł ignoruje polecenie, i nie ustępuje. Około 25 minut.
+- R20 (przekaźnik): ustąpienie jak w R4, potem przycisk; znowu automatyzacja, znowu przycisk i
+  wezwanie pokojów. Około 40 minut.
+- V12 (bramka): przycisk odmawia, gdy polecenie „włącz” z VT wskazuje inną encję, i działa, gdy
+  wróci na miejsce. Około 20 minut.
+
 ### Kryterium startów na czterech instancjach
 
 Cztery przebiegi kryterium idą obok siebie na instancjach od 2 do 5, każda wdrożona poleceniem
