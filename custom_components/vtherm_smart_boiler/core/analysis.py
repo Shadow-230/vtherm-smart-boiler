@@ -48,7 +48,7 @@ from .monitor import MonitorOptions, MonitorSummary, summarize
 from .parameters import ParameterKey, ParameterSet
 from .plausibility import IndoorCheck, SwapCheck, check_indoor, check_swap
 from .report import ChangeReport, PeriodSummary, explain_change
-from .series import Series, duration_where, time_weighted_mean
+from .series import Series, duration_where, known_duration, time_weighted_mean
 from .signal_check import OutdoorCheck, OutdoorStatus, check_outdoor
 from .signals import Signal
 from .starts import Cause, Start, classify_starts
@@ -58,6 +58,9 @@ from .water_source import ONE_WATER, HouseWaters
 HOUR = 3600.0
 DAY = 86400.0
 HISTORY_DAYS = 8.0
+FLAME_KNOWN_SHARE = (
+    0.9  # a kept day gets bands only where its flame is known this much of what it was
+)
 
 
 class ReportUnit(StrEnum):
@@ -127,18 +130,18 @@ def analyse(
     earlier = {day.start: day for day in kept}
     kept = [day for day in kept if day.settings == settings]
     known = {day.start for day in kept}
-    without_bands = {day.start for day in kept if day.water_bands is None}
+    without_bands = {day.start: day for day in kept if day.water_bands is None}
     settled: list[DaySummary] = []
     waiting: list[DaySummary] = []
     late_bands: dict[float, WaterBands] = {}
     for start, end in days:
         if start in known:
-            if start in without_bands and (
-                fresh := count_water_bands(
+            if start in without_bands and _knows_the_day(history, without_bands[start]):
+                fresh = count_water_bands(
                     history, parameters, start, end, options, waters, known_until=now
                 )
-            ):
-                late_bands[start] = fresh
+                if fresh is not None:
+                    late_bands[start] = fresh
             continue
         summary = keep_known_control(
             summarize_day(
@@ -227,6 +230,15 @@ def analyse(
         indoor=_indoor(history, now),
         water_bands=late_bands,
     )
+
+
+def _knows_the_day(history: History, day: DaySummary) -> bool:
+    """W53: whether the raw flame history knows a kept day about as well as its summary did — its
+    known flame time above zero and at least ``FLAME_KNOWN_SHARE`` of the summary's. With a
+    recorder that failed the series are mapped but empty, and bands counted from them would be
+    empty and stored for good."""
+    known = known_duration(history.signal(Signal.FLAME), day.start, day.end)
+    return known > 0 and known >= FLAME_KNOWN_SHARE * day.observed_s
 
 
 def _swap(history: History, burns: Sequence[ClassifiedBurn], now: float) -> SwapCheck | None:

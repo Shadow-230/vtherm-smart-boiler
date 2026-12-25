@@ -46,6 +46,25 @@ are GitHub pre-releases.
 - **The page and the VTherm Dashboard** say whose water the boiler gives now, each circuit's
   choice, the circuit the boiler mixes (also where it heats alone), and each room's water. The
   heating curve card draws every group's curve.
+- **The building's heat loss and heating threshold, early**: from the third heating day the heat
+  loss sensor shows a first value with the source `early`, its accuracy (for example ±60 %) and
+  how many of the 21 days it has; the threshold stays at 15 °C and shows beside it where the
+  days point. They are shown only: nothing decides by them, and control never reads them. Before,
+  the loss was `unknown` for weeks. An automation that reads the loss sensor must check
+  `source`: `early` is not a value that counts.
+- **Resetting a building value**: **Undo the reset of the measured heat loss** and **of the
+  measured heating threshold** bring back the days from before a reset, for up to a year. Both
+  resets and both undos ask for an administrator or an automation, and the journal records them
+  with who pressed. Before, any user could reset, and nothing could be undone. Do not undo after
+  the house has changed.
+- **Minimum flow temperature for mild weather**: burns are judged in 2 K bands of the water
+  setpoint over 28 days (up to 180 where the plugin sets the water). The suggestion is one 2 K
+  step up from the coldest band with 20 burns, most of them short, if a warmer band does
+  better; if every band is mostly short, there is none (`short_everywhere`). Its estimate from
+  the boiler's power now reads the curve at the diagnosis's own crossover, and holds only if the
+  curve just keeps the rooms warm with the valves open. After you change the lowest water
+  temperature, the evidence starts anew from that day. Before, the reference was the lowest
+  water set.
 - **Tested versions**: the plugin is now tested on Versatile Thermostat 13.0.2 and `vtherm_api`
   0.15.0. Before, the tests ran on 13.0.0 and 0.14.1. The plugin needed no change, and the oldest
   versions it works with stay the same. The repair issue "Versatile Thermostat is too old for the
@@ -53,6 +72,19 @@ are GitHub pre-releases.
 
 ### Fixed
 
+- **Minimum flow temperature with control on**: its sensor never had a value, as the lowest
+  water set (20 °C by default) lies below any usual curve, so no burn counted. It now judges by
+  the water the boiler really gave. Where another device sets the water, it no longer proposes a
+  value that would warm every milder day after one cold week. After the update the evidence
+  builds up from the days kept.
+- **Early fit**: a fit of the heat loss or the heating threshold that does not count yet (for
+  example a threshold held at its 22 °C bound) is no longer shown on the page as a measured
+  value. Before, it looked measured.
+- **Rooms with a valve VT regulates**: such a room counts as calling for heat while its valve is
+  open, also where its head reports idle. This shows in the page, **Calling for heat** and **Gives
+  no heat**, which may be on with `vt_not_calling`. Before, only the water counted such a room and
+  the rest showed it as not calling. Whether the boiler heats, the choice of the water and every
+  other thermostat keep their rules.
 - **Short burns kept across a reload**: a burn shorter than a second is no longer lost from the
   history when the plugin is reloaded or Home Assistant restarts. Before, the history's copy
   kept whole seconds, so such a burn vanished from the burns. After the update the history is
@@ -64,6 +96,15 @@ are GitHub pre-releases.
 
 ### Diagnostics
 
+- **Building values**: while a value does not count, both sensors have `heating_days`,
+  `heating_days_needed` (21), `outdoor_spread`, `outdoor_spread_needed` (8 K), `waits_for`
+  (`days`, `spread` or `accuracy`), `accuracy` and `likely_range`; the threshold also `early`;
+  while a reset can be undone, `reset_at`, `reset_days_before` and `reset_days_since`. The
+  journal has `building_reset` and `building_restored`; no user ID is given to the AI assistants
+  or the diagnostics download.
+- **Minimum flow temperature**: new attributes `reference_to`, `bands`, `band_burns_needed` and
+  `estimate_outdoor`, and the state `short_everywhere`; `reference` is the judged band's lower
+  edge.
 - **Control state**: new attributes `water_basis` (`calling`, `held` or `nobody`), `water_groups`,
   `water_rooms`, `water_unknown_rooms`, `setpoint_probe` (`raised` or `returning`),
   `setpoint_probe_value`, `boiler_lowest_water` and `second_circuit`.

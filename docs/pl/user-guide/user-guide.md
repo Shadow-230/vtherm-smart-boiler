@@ -416,14 +416,51 @@ Co znaczy każde sprawdzenie i wartości budynku (źródła są tutaj; ekran ich
   pomiędzy to informacja. Obok średni powrót w czasie paleń na c.o.: im niższy, tym więcej kocioł
   zyskuje (według niego SAP 10.2 ocenia kocioł).
 - **Straty ciepła budynku**, mierzone ze zużycia kotła i pogody, liczą się dopiero po około
-  **3 tygodniach grzania** (21 dni grzewczych); wcześniej są pokazywane, ale nieużywane. Są
-  pokazywane z prawdopodobnym zakresem, wziętym z tego, jak blisko linii leżą dni. Dni po sobie
-  są do siebie podobne (fala mrozu, masa budynku), więc liczą się mniej, a zakres jest szerszy.
-  Nigdy nie jest węższy niż ±15 % — tyle osiągają najlepsze opublikowane metody. Straty z zakresem
-  szerszym niż ±50 % są pokazywane, ale nieużywane. Gdy po obu stronach progu grzania leży co
-  najmniej tydzień dni, próg wyznaczają same dni. O budynku niczego się nie wpisuje: straty
-  ciepła i próg grzania są mierzone, a dopóki się nie liczą, diagnoza mówi, że łagodnych dni nie
-  dało się jeszcze sprawdzić.
+  **3 tygodniach grzania** (21 dni grzewczych). Wcześniej są pokazywane, ale nieużywane.
+  - **Pierwsza wartość po 3 dniach grzania.** Od trzeciego dnia grzania czujnik pokazuje
+    wartość wstępną ze źródłem `early`, z tym, jak bardzo może się mylić (na przykład ±60 %),
+    jej prawdopodobnym zakresem i liczbą dni z 21. Przy 1–2 dniach zostaje `unknown`. Zostaje
+    `unknown` także wtedy, gdy dni mówią za mało: zakres ±100 % lub szerszy, jak w łagodnym albo bardzo
+    wyrównanym tygodniu. Mówi, na co czeka: na więcej dni, na dni chłodniejsze lub cieplejsze
+    albo na dni mniej rozrzucone.
+  - **Tylko do wglądu.** Wartość wstępna o niczym nie decyduje: diagnoza, stopniodni, szacunek
+    z mocy kotła i podpowiedź odcięcia zewnętrznego czekają na wartość, która się liczy.
+    Sterowanie jej nigdy nie czyta. Z początku opiera się częściowo na tym, co zwykłe w domach,
+    a zakres jest szeroki; zwęża się, gdy przybywa dni.
+  - **Wartość, która się liczy**, ma zakres co najwyżej ±50 %. Jest pokazywana z prawdopodobnym
+    zakresem, wziętym z tego, jak blisko linii leżą dni. Dni po sobie są do siebie podobne (fala
+    mrozu, masa budynku), więc liczą się mniej, a zakres jest szerszy. Nigdy nie jest węższy niż
+    ±15 % — tyle osiągają najlepsze opublikowane metody.
+  - **Próg grzania.** Jego czujnik nadal pokazuje 15 °C, z wartości domyślnej, dopóki próg
+    nie zostanie zmierzony: stopniodni liczą od niego, więc musi być prawdziwy. Od trzeciego
+    dnia jego atrybuty mówią, dokąd wskazują dni, na przykład „około 16 °C, ±4 °C”; gdy ten
+    zakres ma 8 K lub więcej, opiera się głównie na tym, co zwykłe w domach. Gdy po obu stronach
+    progu leży co najmniej tydzień dni, próg wyznaczają same dni.
+  - **W automatyzacji.** Automatyzacja czytająca czujnik strat ciepła musi sprawdzić jego
+    atrybut `source`: `early` oznacza pierwszą, przybliżoną wartość, a nie pomiar, który się
+    liczy. Przykład jest w [13](#13-przykłady-automatyzacji).
+
+  O budynku niczego się nie wpisuje: straty ciepła i próg grzania są mierzone, a dopóki się nie
+  liczą, diagnoza mówi, że łagodnych dni nie dało się jeszcze sprawdzić.
+- **Wyzerowanie wartości budynku i jego cofnięcie.** Przyciski zerowania zapominają zmierzone
+  straty ciepła albo próg grzania: dni sprzed nie liczą się już, a pierwsza wartość wraca po 3
+  dniach grzania, ta, która się liczy — najwcześniej po 3 tygodniach grzania, często później. Do
+  tego czasu diagnoza nie sprawdzi łagodnych dni, a próg zostaje na 15 °C, także w stopniodniach.
+  Sterowanie i ustawienia się nie zmieniają.
+  - **Cofnięcie.** Wyzerowanie można cofnąć przez rok, dopóki wtyczka trzyma dzień grzania sprzed
+    niego. Przyciski **Cofnij wyzerowanie zmierzonej straty ciepła** i **Cofnij wyzerowanie
+    zmierzonego progu grzania** sprawiają, że dni sprzed będą znów brane pod uwagę, razem z dniami od
+    wyzerowania; atrybuty czujnika mówią, ile ich jest. Zapomniana wartość nie jest
+    przechowywana: liczy się ją znów z dni, w kilka sekund. Nie cofaj wyzerowania, gdy dom się
+    zmienił (ocieplenie, okna, rozbudowa): stare i nowe dni zostałyby pomieszane.
+  - **Drugie wyzerowanie** przed tym, nim wartość się policzyła, przesuwa moment i zachowuje
+    zapis pierwszego, więc podwójne naciśnięcie niczego nie traci.
+  - **Kto może nacisnąć.** Te cztery przyciski naciska tylko administrator albo automatyzacja;
+    każdy inny użytkownik zostanie odrzucony.
+  - **Dziennik** zapisuje każde wyzerowanie i każde cofnięcie, z wartością, którą miało (straty
+    ciepła z trzema miejscami po przecinku), i z tym, czy nacisnęła osoba, czy automatyzacja.
+  - **Liczby dni.** `reset_days_before` i `reset_days_since` liczą tylko dni grzania, nie
+    wszystkie dni.
 - **Gaz na stopniodzień z tygodnia** jest pokazywany dopiero od 14 stopniodni w tygodniu
   (średnio dni 2 °C poniżej progu grzania). W łagodniejszym tygodniu sama niepewność progu
   grzania, około 2 °C, mogłaby zmienić stopniodni o tyle, ile ich jest, więc wynik mówiłby mało
@@ -609,7 +646,9 @@ przy własnym sterowaniu albo przy swoim termostacie.
       jeszcze nie wie.
     - Zostaje włączone, gdy grzanie trwa przez opóźnienie włączenia VT.
     - Jego atrybuty pokazują wołające pokoje i to, kiedy kończy się opóźnienie włączenia VT.
-  - **Wołające o ciepło** — pokoje wołające teraz, które to są i na jakich obiegach.
+  - **Wołające o ciepło** — pokoje wołające teraz, które to są i na jakich obiegach. Pokój z
+    zaworem regulowanym przez VT liczy się, gdy zawór jest otwarty, także gdy jego głowica mówi
+    „bezczynna”.
   - Zdarzenie `vtherm_smart_boiler_boiler_call`, wysyłane przy zmianie wezwania i gdy kocioł
     centralny VT zaczyna czekać na opóźnienie włączenia, do twoich automatyzacji (`entry_id`,
     `boiler_called`, `call_reason`, `activation_at`).
@@ -806,8 +845,9 @@ zewnątrz, z zapasem 5 °C:
 | Tylko grzejniki | 45 °C | — | 45 °C |
 
 **Kto wzywa.** Pokój wzywa, gdy VT mówi, że któreś z jego urządzeń jest czynne, jak przy starcie
-kotła. Niektóre przypadki różnią się, i to tylko dla wody, nigdy dla tego, czy kocioł grzeje, o
-czym nadal decyduje VT:
+kotła. Niektóre przypadki różnią się dla wody, nigdy dla tego, czy kocioł grzeje, o czym nadal decyduje
+VT. Przypadek otwartego zaworu niżej liczy się też w tym, co wtyczka pokazuje (**Wołające o
+ciepło**, **Nie daje ciepła** i strona):
 
 - Pokój pod bezpośrednim sterowaniem zaworem przez VT wzywa także wtedy, gdy jego zawór stoi
   otwarty, a głowica mówi „bezczynna”: własne działanie VT mówi wtedy „grzeje”. Bez tego jego
@@ -1777,7 +1817,8 @@ Home Assistanta 2026.11 lub nowszego.
 
 Przy ustawionym sterowaniu czujnik binarny **Nie daje ciepła** (`binary_sensor.boiler_gives_no_heat`
 dla wpisu o nazwie „Boiler”) jest włączony, gdy pokój liczony przez VT woła o ciepło, a kocioł go
-nie daje. Jest wyłączony, gdy kocioł daje ciepło — na tyle, na ile wtyczka nim steruje. Gdy żaden
+nie daje. Pokój z zaworem regulowanym przez VT liczy się, gdy zawór jest otwarty, także gdy jego
+głowica mówi „bezczynna”, więc czujnik może być włączony z `vt_not_calling`. Jest wyłączony, gdy kocioł daje ciepło — na tyle, na ile wtyczka nim steruje. Gdy żaden
 pokój nie woła, jest wyłączony: żadnemu pokojowi nie brakuje ciepła, a algorytm strefy może uczyć
 się z postoju. Jego atrybut `reason` mówi, dlaczego jest włączony:
 
@@ -1995,6 +2036,8 @@ Dziennik pokazuje:
 - przytrzymanie „wyłącz” z VT, gdy zmienia się jego długość;
 - alarmy;
 - każdą prośbę **Grzej wodę teraz** i to, jak się skończyła;
+- każde wyzerowanie zmierzonej wartości budynku i każde cofnięcie, z wartością, którą miała, i z
+  tym, czy nacisnęła osoba, czy automatyzacja; administrator widzi imię osoby;
 - restart interfejsu kotła z czasem, po którym sterowanie znów wysłało swoje polecenia;
 - zapisane ustawienia, każde zmienione pole z wartością przed i po (temat główny i węzeł MQTT
   tylko jako „zmienione”).
@@ -2042,9 +2085,27 @@ diagnostyce.
   obieg nie ma własnego pomiaru — jest osobno w grupie **Nie dotyczy**, z powodem.
 - Stan sygnałów.
 - Wartości budynku z ich źródłem: wartość wpisana przez Ciebie zawsze wygrywa, zmierzoną wtyczka
-  dopasowuje z obserwowanych dni.
+  dopasowuje z obserwowanych dni. Gdy wartość jeszcze się nie liczy, strona pokazuje, jak daleko
+  jest pomiar: dni grzania wobec 21 potrzebnych do wartości, która się liczy, i rozrzut
+  temperatur zewnętrznych tych dni wobec 8 K.
+  - Straty ciepła od 3 dni grzania pokazują wartość wstępną z plakietką „Wczesna”, jej
+    prawdopodobnym zakresem i dokładnością, z dopiskiem, że nic jej jeszcze nie używa. Wcześniej
+    pokazują „—” i „1 z 3 dni grzania na pierwszą wartość; wtyczka używa jej od 21 dni”. Gdy tydzień był za łagodny albo za równy na zakres poniżej ±100 %, strona to mówi.
+  - Próg grzania pokazuje 15 °C z plakietką „Założony”. Od 3 dni pokazuje obok
+    niego, dokąd wskazują dni („na razie około 16 °C, ±4 °C”). Gdy zakres jest szeroki, mówi, że
+    opiera się to głównie na tym, co zwykłe w domach.
+  - Gdy wyzerowanie można cofnąć, strona pokazuje „Reset: {data}” i przycisk **Cofnij reset**
+    obok **Zresetuj**. Oba przyciski pytają o potwierdzenie i mówią, ile kosztują; działają tylko
+    dla administratora.
 - Minimalna temperatura zasilania na łagodne dni z uzasadnieniem albo z powodem, dla którego teraz
-  nic nie proponuje.
+  nic nie proponuje ([12.12](#1212-najniższa-temperatura-wody)):
+  - „Bez zmian” tam, gdzie przy najzimniejszej wodzie widzianej dość często cykle są w
+    większości dość długie;
+  - „Liczenie”, z tym, ile z 20 cykli ma przedział;
+  - „Brak wartości do zaproponowania”, gdy kocioł wyłącza się za wcześnie przy każdej dość często
+    widzianej temperaturze wody;
+  - jej szacunek z mocy kotła, z dopiskiem „jeśli krzywa po prostu utrzymuje ciepło w pokojach
+    przy otwartych zaworach” i z temperaturą zewnętrzną, przy której go odczytano.
 - Porada o „krzywej”, najniższej wodzie i długich paleniach mówi, o czyjej wodzie jest
   (**Oceniane po wodzie**, **Czyja woda**) i liczy tylko godziny, w których dawano wodę tej
   grupy, tak jak zapamiętała je historia. Historia sprzed jej zapisywania liczy się jako krzywa
@@ -2340,8 +2401,10 @@ wstecz. Karta Przegląd czyta recorder Home Assistanta, który domyślnie trzyma
   (potwierdzenie, inna sekcja), strona nie robi: dokończ go w ustawieniach;
 - zmienia dwa progi VT własnym `number.set_value` Home Assistanta, tak jak karta na pulpicie;
   wtyczka nic tam nie zapisuje;
-- zapomina zmierzoną wartość budynku własnymi przyciskami wtyczki: jest dopasowywana od nowa
-  z dni, które zaczną się potem, a wartość wpisana przez Ciebie zostaje i wygrywa;
+- zapomina zmierzoną wartość budynku własnymi przyciskami wtyczki i to cofa
+  ([4.1](#41-monitorowanie-i-diagnoza-kotła)): jest dopasowywana od nowa z dni, które zaczną się
+  potem, a wartość wpisana przez Ciebie zostaje i wygrywa. Jedno i drugie może zrobić tylko
+  administrator; strona najpierw pyta i mówi, ile to kosztuje;
 - używa Twoich własnych encji ciepłej wody na kafelku **Ciepła woda** — zadanej i włączania —
   akcjami samego Home Assistanta oraz składa prośbę **Grzej wodę teraz**, która niczego nie
   zapisuje do kotła ([4.8](#grzej-wodę-teraz)).
@@ -2458,7 +2521,8 @@ zapomina wartość budynku tak jak na stronie, po potwierdzeniu.
 
 **Na przeglądzie każdego termostatu VT** widżet **Ten pokój i kocioł** pokazuje:
 
-- czy pokój woła teraz o ciepło;
+- czy pokój woła teraz o ciepło (dla pokoju z zaworem regulowanym przez VT liczy się otwarty zawór,
+  także gdy jego głowica mówi „bezczynna”);
 - że kocioł centralny VT go liczy;
 - jego obieg;
 - czy najbardziej potrzebuje ciepła w swoim obiegu;
@@ -3383,7 +3447,7 @@ Zgłoszenia w Naprawach:
 | Za gorące spaliny | powyżej twojego limitu alarmu; grzanie trwa, ale własne zabezpieczenie spalin kotła może zmniejszyć jego moc albo go zablokować. Umów serwis: wymiennik ciepła, przewód spalinowy, odprowadzenie kondensatu, krążenie wody |
 | Sprawdź ostrzeżenie spalin: zmieniła się wartość domyślna | po aktualizacji, gdy ustawiłeś własne ostrzeżenie spalin: domyślnie jest teraz 90 °C, bo spaliny sprawnego kotła kondensacyjnego dochodzą przy pełnej mocy do 77–86 °C. Sprawdź swoją wartość z danymi technicznymi kotła — temperatura spalin przy pełnej mocy i wodzie 80/60 °C, plus 5 °C — i wybierz **Zostaw moją wartość** (pytanie już nie wróci) albo **Użyj nowej wartości domyślnej**. Znika też, gdy zmienisz tę wartość w ustawieniach (**Usterki i bezpieczeństwo**) |
 | Kocioł zgłasza usterkę, która go zatrzymuje | wtyczka trzyma grzanie wyłączone, dopóki kocioł ją zgłasza, i włącza je znowu, gdy usterka zniknie. Odczytaj usterkę na kotle i postępuj według jego instrukcji |
-| Kocioł wciąż się wyłącza przy najniższej temperaturze wody | wiele paleń na ogrzewanie przy podobnej wodzie skończyło się po kilku minutach, bo woda była już dość ciepła, choć pokoje wciąż chciały ciepła. Podaje wyższą najniższą temperaturę wody do ustawienia w **Najniższa temperatura wody**: dłuższe palenia są prawdopodobne, mniej startów nie jest pewne. Nic się nie zmienia, dopóki jej nie zmienisz |
+| Kocioł wciąż się wyłącza przy najniższej temperaturze wody | w najzimniejszym przedziale 2 K nastawy wody widzianym w co najmniej 20 paleniach z ostatnich tygodni ponad połowa paleń na ogrzewanie skończyła się po kilku minutach. Woda była już dość ciepła, choć pokoje wciąż chciały ciepła, a cieplejszy przedział radził sobie lepiej. Podaje najniższą temperaturę wody o jeden krok 2 K wyższą, do ustawienia w **Najniższa temperatura wody**: dłuższe palenia są prawdopodobne, mniej startów nie jest pewne. Nic się nie zmienia, dopóki jej nie zmienisz ([12.12](#1212-najniższa-temperatura-wody)) |
 | Na wodzie krzywej głównej kocioł wciąż się wyłącza przy najniższej temperaturze | to samo, liczone tylko z godzin, gdy dawano wodę krzywej głównej, tam gdzie część obiegów ma własną wodę. Palenia dla tych obiegów się nie liczą. Rozważ najniższą temperaturę wody, którą podaje; nic nie zmienia się, dopóki tego nie zrobisz |
 | Kocioł ma własną najniższą temperaturę wody | kocioł nie schodzi poniżej wartości, którą podaje, choć wtyczka prosi o chłodniejszą wodę: pokazał ją po próbie cieplejszej wartości ([6.2](#62-zmiany-z-zewnątrz)). Sterowanie działa dalej; w łagodną pogodę kocioł może częściej stawać i ruszać. Podnieś **Najniższą temperaturę wody** do tej wartości albo obniż własną krzywą grzewczą kotła, gdy to ona ją ustala. Zgłoszenie znika, gdy odczyt znów pokazuje prośbę wtyczki |
 | Kocioł wciąż się wyłącza przy swojej najniższej temperaturze wody | to samo, gdy wodę ustawia samo urządzenie: podnieś jego najniższą temperaturę zasilania albo punkt początkowy jego krzywej; wtyczka nic tam nie zmienia |
@@ -3711,8 +3775,8 @@ domyślnie wyłączone.
 | Diagnoza | w porządku, warto się przyjrzeć albo jeszcze za mało danych — z uzasadnieniem, liczbami obok niego i dniami, które każda obejmuje, liczbą dni pod sterowaniem, informacją, czy jest jeszcze wstępna i dlaczego, metodą, którą oceniono starty (`plain` albo `season`), oraz liczbą dni odczytanych sprzed początku monitorowania |
 | Problemy z sygnałami | ile wskazanych sygnałów ma problem; stan każdego w atrybutach |
 | Funkcje | ile funkcji jest teraz nieaktywnych i dlaczego |
-| Współczynnik strat budynku, Próg grzania budynku *ukryte* | używane wartości budynku — zmierzone albo domyślne — ze źródłem; zmierzone straty z prawdopodobnym zakresem |
-| Minimalna temperatura zasilania na łagodne dni | temperatura zasilania, poniżej której grzejniki nie odbiorą minimalnej mocy kotła, więc w łagodne dni kocioł raz za razem się wyłącza i włącza; wartość do rozważenia jako najniższa temperatura wody krzywej, nigdy nie ustawiana przez wtyczkę. Jej karta mówi, dlaczego teraz nic nie proponuje: policzono za mało pełnych cykli grzania, brakuje sygnału, cykle są dość długie albo nie ma czego proponować |
+| Współczynnik strat budynku, Próg grzania budynku *ukryte* | używane wartości budynku — zmierzone albo domyślne — ze źródłem; zmierzone straty z prawdopodobnym zakresem. Wartość liczy się od 21 dni grzania i zakresu ±50 % lub węższego. Do tego czasu straty pokazują wartość wstępną ze źródłem `early` albo są `unknown`, dopóki jej nie ma. W automatyzacji sprawdzaj `source`: nic nie używa wartości wstępnej. Próg zostaje na 15 °C, z własną wartością dni w `early`. Atrybuty: `heating_days`, `heating_days_needed`, `outdoor_spread`, `outdoor_spread_needed`, `waits_for` (`days`, `spread` lub `accuracy`), `accuracy` (strat w %, progu w K), `likely_range`; a gdy wyzerowanie można cofnąć, `reset_at`, `reset_days_before` i `reset_days_since` |
+| Minimalna temperatura zasilania na łagodne dni | temperatura zasilania, poniżej której grzejniki nie odbiorą minimalnej mocy kotła, więc w łagodne dni kocioł raz za razem się wyłącza i włącza; wartość do rozważenia jako najniższa temperatura wody krzywej, nigdy nie ustawiana przez wtyczkę. Jej karta mówi, dlaczego teraz nic nie proponuje: policzono za mało pełnych cykli grzania, brakuje sygnału, cykle są dość długie, są za krótkie przy każdej temperaturze wody (`short_everywhere`) albo nie ma czego proponować. Ocenia ją według przedziałów nastawy wody po 2 K ([12.12](#1212-najniższa-temperatura-wody)); atrybuty `reference` i `reference_to` (oceniany przedział), `bands` (każdy z liczbą cykli i krótkich cykli), `band_burns_needed` (20) oraz `estimate_from_power` z temperaturą zewnętrzną, przy której go odczytano, `estimate_outdoor` |
 | Migawki prognozy *wyłączona* | ile zapisanych prognoz jest przechowywanych, na przyszłe wydania |
 | Strefa krytyczna, obieg … | w każdym obiegu strefa, której własny regulator pracuje teraz najciężej; nigdy pokój, którego temperaturze wtyczka nie ufa, ani pokój z otwartym oknem — według jego czujnika, automatycznego wykrywania VT albo wyłączenia przez VT — ani pokój, który po zamknięciu okna jeszcze się nagrzewa, dopóki nie będzie mniej niż 0,3 °C pod nastawą (przy równo 0,3 °C pod nią nadal jej brakuje) albo nie urośnie o mniej niż 0,2 °C w 30 minut |
 | Sygnały | włączony, gdy płomień i zasilanie (oraz przekaźnik) są znane i świeże |
@@ -3738,7 +3802,8 @@ domyślnie wyłączone.
 | Nie daje ciepła | włączone, gdy pokój woła o ciepło, a kocioł go nie daje, z powodem; niedostępne, gdy sterowanie jest wyłączone — dla algorytmów stref ([Nie daje ciepła](#nie-daje-ciepła)) |
 | Wołające o ciepło | pokoje wołające teraz, które to są i na jakich obiegach |
 | Sterowanie: … (czujniki binarne) | alarmy sterowania: zapis nieudany lub zignorowany, inny sterownik, oddanie nieudane, utrata łączności z kotłem, oddane, a w pomieszczeniu grozi mróz, i pozostałe. Alarmy zaworu mieszającego i obiegu mieszanego przez kocioł są tylko wtedy, gdy taki obieg jest ustawiony |
-| Wyzeruj zmierzone straty ciepła, Wyzeruj zmierzony próg grzania | zapominają zmierzone wartości budynku |
+| Wyzeruj zmierzone straty ciepła, Wyzeruj zmierzony próg grzania | zapominają zmierzone wartości budynku; dni sprzed nie liczą się już. Tylko administratorzy i automatyzacje |
+| Cofnij wyzerowanie zmierzonej straty ciepła, Cofnij wyzerowanie zmierzonego progu grzania | sprawiają, że dni sprzed wyzerowania znów się liczą, przez najwyżej rok; niedostępne, gdy nie ma czego cofać. Tylko administratorzy i automatyzacje ([4.1](#41-monitorowanie-i-diagnoza-kotła)) |
 
 **Ciepła woda** (tylko gdy typ kotła grzeje ciepłą wodę)
 
@@ -4155,6 +4220,45 @@ Wodę ogranicza niższa z dwóch wartości: najwyższa temperatura wody obiegów
 nie wpisano) i maksymalna nastawa c.o. kotła. Wtyczka może podpowiedzieć najniższą temperaturę
 wody jako „Minimalną temperaturę zasilania na łagodne dni”; sama nigdy jej nie zmienia.
 
+**Jak podpowiedź jest oceniana.**
+
+- **Przedziały wody.** Każdy pełny cykl grzania trafia do przedziału 2 K nastawy wody na jego
+  początku (30–32 °C, 32–34 °C i tak dalej, od 10 do 90 °C). Liczy się, gdy przez cały czas
+  wołano o ciepło, nie robiono ciepłej wody, skończył się na temperaturze, a zawór wołającego
+  pokoju był otwarty co najmniej do połowy. Cykl jest krótki, gdy skończył się w ciągu 10 minut,
+  choć pokój wciąż chciał ciepła. Gdy daje się kilka wód, liczą się tylko cykle danej wody.
+- **Co jest oceniane.** Najzimniejszy przedział z co najmniej 20 cyklami. Jeśli najwyżej połowa
+  jego cykli jest krótka, jest **dość dobry**, a karta mówi „Bez zmian”. Jeśli więcej niż połowa
+  jest krótka, a cieplejszy przedział z 20 cyklami nie jest, podpowiedź to jeden krok o 2 K w
+  górę. To górna granica ocenianego przedziału (30–32 °C krótkie: 32 °C), nigdy powyżej 50 °C i
+  nigdy bliżej niż 2 K poniżej najniższego ograniczenia. Tylko jeden krok: ciepłe przedziały
+  biorą się z zimnej pogody, gdy cykle i tak są długie. Następny krok wymaga nowych dowodów, więc
+  kolejna podpowiedź może przyjść po kilku dniach od tego, jak zastosujesz pierwszą.
+- **Krótkie przy każdej temperaturze wody.** Gdy każdy przedział z dość liczną próbą jest w
+  większości krótki, nie ma wartości do zaproponowania (stan `short_everywhere`). Nic z
+  widzianego nie mówi, że cieplejsza woda by pomogła; przyczyną może być sterowanie pokojów albo
+  za duży kocioł. Zobacz przerwy w diagnozie.
+- **Za mało cykli.** Gdy żaden przedział nie ma 20 cykli, karta mówi, że liczy, z liczbą cykli
+  najpełniejszego przedziału („12 z 20 cykli przy 30–32 °C”).
+- **Jak długo.** Ostatnie 28 dni. Gdy wodę ustawia wtyczka, przedział, któremu brakuje cykli,
+  może wziąć dni do 180 wstecz, więc łagodna jesienna pogoda wciąż mówi w styczniu. Gdy wodę
+  ustawia urządzenie, tylko 28 dni, bo wtyczka nie może wiedzieć, że podniosłeś ją tam sam;
+  podpowiedź, którą już zastosowałeś, może zostać do 28 dni. Przy włączonym sterowaniu
+  przedziały całkiem poniżej ustawionej najniższej wody są pomijane. Po zmianie ustawienia
+  najniższej wody liczą się tylko dni rozpoczęte od zmiany, w każdym przedziale. Czujnik liczy
+  więc na nowo i przez pewien czas pokazuje „Liczenie”, aż znów zbierze 20 cykli.
+- **Czego nie wie.** Najzimniejsze przedziały przypadają na łagodną pogodę, gdy woła mniej
+  pokoi. Zamknięte zawory i skończone wezwania są odfiltrowane. Dłuższe cykle po podniesieniu są
+  prawdopodobne; mniej startów nie jest pewne.
+- **Szacunek z mocy kotła.** Obok czujnik może podać wartość „około”: własną wodę krzywej, z jej
+  przesunięciem, przy temperaturze zewnętrznej, przy której dom potrzebuje najniższej mocy
+  kotła. To własny punkt przecięcia diagnozy, a czujnik go podaje (`estimate_outdoor`).
+  Potrzebuje obu wartości budynku, które się liczą. Obowiązuje tylko wtedy, gdy krzywa po prostu
+  utrzymuje ciepło w pokojach przy otwartych zaworach. Gdy krzywa jest cieplejsza, niż trzeba,
+  prawdziwa wartość jest niższa. Gdy za zimna albo zawory są zamknięte, jest wyższa, o 10 K lub
+  więcej przy połowie zamkniętych. Nie jest więc granicą w żadną stronę i nigdy nie staje się
+  podpowiedzią.
+
 ### 12.13 Połączenie z Versatile Thermostat
 
 - **Pomocnik przełączany przez kocioł centralny VT** — bez wartości domyślnej. Utwórz go i daj
@@ -4220,6 +4324,26 @@ automation:
       - action: notify.notify
         data:
           message: "Diagnoza kotła: {{ state_attr('sensor.boiler_diagnosis', 'reasons_text') }}"
+```
+
+Czytaj straty ciepła budynku dopiero, gdy się liczą. Do tego czasu czujnik może pokazywać
+pierwszą, przybliżoną wartość ze źródłem `early`, której nic we wtyczce nie używa. Czujnik jest
+domyślnie ukryty. Ten czujnik szablonowy przekazuje swój stan tylko wtedy, gdy `source` nie jest
+`early` ani `default`:
+
+```yaml
+template:
+  - sensor:
+      - name: "Straty ciepła, które się liczą"
+        unit_of_measurement: "kW/K"
+        state: >
+          {% set s = 'sensor.boiler_building_loss_coefficient' %}
+          {% if state_attr(s, 'source') not in ['early', 'default', none]
+             and states(s) not in ['unknown', 'unavailable'] %}
+            {{ states(s) }}
+          {% else %}
+            unknown
+          {% endif %}
 ```
 
 Oddaj kocioł przed wizytą serwisu — robi to wyłączenie sterowania. Odznacz **Sterowanie

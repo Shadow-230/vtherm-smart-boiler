@@ -229,7 +229,7 @@ from .core.curve import (
     day_mean_readings,
     last_known_at,
 )
-from .core.demand import zone_wants_heat
+from .core.demand import zone_calls, zone_wants_heat
 from .core.guards import (
     PREVIOUS_EXEMPT_S,
     Confirmation,
@@ -734,12 +734,12 @@ def _kept_alarms(raw: Any) -> set[ControlAlarm]:
 
 
 def _rooms_calling(decision: ControlDecision) -> bool | None:
-    """I13.1: whether any room VT counts calls for heat now, as the step judged them; ``None``
-    where no room is known."""
+    """I13.1: whether any room calls for heat now, as the count shows them (``zone_calls``: an open
+    valve VT regulates counts whatever its head reports); ``None`` where no room is known."""
     demand = decision.demand
     if demand is None or demand.fresh_zones == 0:
         return None
-    return demand.zones_wanting > 0
+    return demand.zones_calling > 0
 
 
 # W33: the modes of control's heating decision — where the outdoor cut-off acts (R3).
@@ -6396,7 +6396,7 @@ class ControlUnit:
         Boiler page draws those taking water, and reads no room)."""
         demand = decision.demand
         max_age = self.options.loop.control.zone_max_age_s
-        calling = [z for z in zones if z.is_known(now, max_age) and zone_wants_heat(z)]
+        calling = [z for z in zones if z.is_known(now, max_age) and zone_calls(z)]
         call = boiler_call(decision.mode, decision.reasons, 0 if demand is None else len(calling))
         known = demand is not None and demand.fresh_zones > 0
         wanting = {z.zone_id for z in calling}
@@ -6409,7 +6409,7 @@ class ControlUnit:
         return {
             "boiler_called": call.called,
             "call_reason": None if call.reason is None else call.reason.value,
-            "demand_count": demand.zones_wanting if demand is not None and known else None,
+            "demand_count": demand.zones_calling if demand is not None and known else None,
             "calling_zones": tuple(z.zone_id for z in calling),
             "calling_circuits": circuits,
             "calling_emitters": _calling_emitters(installation, circuits, wanting),

@@ -524,7 +524,8 @@ To, co wtyczka może zrobić, zależy od tego, co integracja potrafi zapisać:
   dostają obiegi grzewcze”): dopóki jej nie ma, sterowanie zostaje wyłączone przy pierwszych, a
   przy drugim działa jak dotąd.
 - **Kto wzywa** (W32, R1): pokój wzywa, gdy VT mówi, że wzywa o ciepło. Pokój z zaworem
-  regulowanym i akcją „grzanie” liczy się tylko dla wody, a chłodzenie nigdy. Pokój, o którym VT
+  regulowanym i akcją „grzanie” też się liczy, dla wody i w tym, co pokazane, nie dla startu
+  kotła; chłodzenie nigdy. Pokój, o którym VT
   nic nie podaje, nie liczy się; po 10 minutach nazywa go zgłoszenie. Niedostępna głowica nie
   wzywa. Pokój zostawiony na zewnątrz kotła celowo nigdy nie wzywa. Pokój na dwóch obiegach wzywa
   dla obu.
@@ -853,6 +854,12 @@ wpis, który wcześniej wybrał „tylko temperaturę pokojową”, jest odczyty
   projektowe, projektowa temperatura zewnętrzna i wpisywany próg zniknęły razem z sekcją Budynek w
   I14.11; powierzchnia podłogi, izolacja i masa cieplna w I8 B5. Szacunek z rachunków za gaz
   przyjdzie później.
+- Od trzeciego dnia grzania monitor pokazuje też wstępne straty ciepła i to, dokąd wskazują dni dla
+  progu, każde z dokładnością i z postępem pomiaru (źródło `early`). Są pokazywane tylko:
+  sterowanie nie czyta żadnej wartości budynku, a diagnoza, stopniodni, szacunek z mocy i
+  podpowiedź odcięcia zewnętrznego czekają na wartość, która się liczy. Wyzerowanie zmierzonej
+  wartości można cofnąć przez rok; zerować i cofać mogą tylko administratorzy i automatyzacje, a
+  dziennik zapisuje każde z tych działań.
 - Model budynku to cały dom w kW — obciążenie kotła. Nie powiela modeli pokoju z algorytmów stref.
 - Sygnały kotła wybiera się w jednym kroku (I8 D3–D7), w tym odczyty zwrotne sterowania: nastawa,
   którą otrzymał kocioł, to sygnał „nastawa c.o.”, wymagany do sterowania temperaturą wody, a
@@ -1220,12 +1227,19 @@ Jak sterowanie podejmuje decyzje (zasada 12):
   naprawa). Jej tekst
   wymienia oba ryzyka: za niska — kocioł w łagodną pogodę raz po raz sam się wyłącza, a w kotle
   niekondensacyjnym spaliny skraplają się w przewodzie spalinowym (wartość weź z jego instrukcji);
-  za wysoka — woda cieplejsza, niż potrzebują pokoje. Wersja 0.2.2 tylko podpowiada: monitor
-  pokazuje swoje dowody krótkiego palenia przy tej temperaturze oraz podpowiedzianą wartość —
-  odniesienie + 2 K, zaokrąglone w górę do 0.5 °C i trzymane poniżej górnych limitów (tymczasowo) — którą wpisuje użytkownik; szacunek „około” z minimalnej mocy kotła — temperatura zasilania
-  z krzywej tam, gdzie odbiorniki ciepła oddają tę moc — jest pokazany obok niej tylko wtedy, gdy
-  istnieją minimalna moc, wpisane lub z dużą pewnością zmierzone obciążenie projektowe i wpisana
-  krzywa, nigdy dla kotła niekondensacyjnego (Q3.4; tymczasowo). Nic nie zmienia się samo;
+  za wysoka — woda cieplejsza, niż potrzebują pokoje. Wtyczka tylko podpowiada: monitor
+  ocenia palenia według przedziałów 2 K nastawy wody na ich początku, z ostatnich 28 dni (do 180,
+  gdy wodę ustawia wtyczka, a przedziałowi brakuje paleń; po zmianie najniższej wody liczą się
+  tylko dni rozpoczęte od zmiany, w każdym przedziale, więc dowody zbierają się od nowa), i
+  pokazuje dowody oraz podpowiedzianą wartość — jeden krok 2 K, górną granicę ocenianego
+  przedziału, trzymaną poniżej górnych limitów i nigdy powyżej 50 °C (tymczasowo) — którą wpisuje użytkownik. Gdy każdy przedział widziany
+  dość często jest w większości krótki, nie proponuje nic (`short_everywhere`): nic z widzianego
+  nie mówi, że cieplejsza woda by pomogła. Szacunek „około” z minimalnej mocy kotła — własna woda
+  krzywej, z jej przesunięciem, przy temperaturze zewnętrznej, przy której dom potrzebuje tej mocy
+  (przecięcie z diagnozy) — jest pokazany obok tylko wtedy, gdy istnieją minimalna moc, obie
+  wartości budynku, które się liczą, i krzywa, nigdy dla kotła niekondensacyjnego (Q3.4;
+  tymczasowo). Obowiązuje tylko wtedy, gdy krzywa po prostu utrzymuje ciepło w pokojach przy
+  otwartych zaworach, więc tak jest opisany i nigdy nie staje się podpowiedzią. Nic nie zmienia się samo;
   „zastosuj” pojawi się w późniejszym wydaniu. Tam, gdzie temperaturę wody ustala własna krzywa kotła, wtyczka tylko
   podpowiada, w słowach dobranych do urządzenia, które ją ustala, nigdy jako równoległe przesunięcie
   tej krzywej; brak podpowiedzi, gdy sterowanie w samodzielnej instalacji jest oddane.
@@ -1942,7 +1956,7 @@ trzymanie roszczenia (wtedy 30 minut, od W32 15 minut albo jeden cykl), granice 
 | „Brak oznak, że kocioł grzeje” na ścieżkach temperatury wody: 30 min trwania poleconego grzania, gdy strefa woła, a płomień jest znany jako zgaszony (albo, gdy nieznany, bez wzrostu zasilania o 5 K) | sterowanie (decyzja 2 z 0.2.3) | dłuższe niż częsta 20-minutowa blokada ponownego startu, jak okno przekaźnika; tymczasowe |
 | „W porządku” tylko przy co najmniej 3 z 4 zrobionych sprawdzeniach (2 z 3 dla kotła niekondensacyjnego) | diagnoza kotła | tymczasowe (S-32): wybór wtyczki — żadna publikacja tego nie podaje (szukano: ASHRAE Guideline 14, IPMVP, TEST, przewodnik SMETER, Landry i inni 2016, Annex 71) |
 | „Oddane przy mrozie” poniżej 5 °C, kasowane przy 7 °C — wartości, które opcje mrozu miały domyślnie, stałe od I12.10 | `core/limits.py` | tymczasowe (S-57) |
-| Sugestia najniższej temperatury wody: odniesienie + 2 K, zaokrąglone w górę do 0.5 °C, poniżej górnych limitów | monitor | tymczasowe |
+| Sugestia najniższej temperatury wody: jeden krok 2 K, górna granica ocenianego przedziału, poniżej górnych limitów | monitor | tymczasowe |
 | Kryterium startów J4: w ciągu 24 h przy +8 °C i przy −5 °C, każde z dobowym wahaniem temperatury zewnętrznej ±3 K, co najwyżej tyle startów na godzinę, ile daje własna regulacja kotła, × 1.10, albo co najwyżej 6 startów na godzinę przy medianie palenia co najmniej 10 min, przy czym średnia temperatura każdego pokoju jest co najwyżej o 0.3 K niższa od jego średniej przy tej regulacji (równy komfort); przy domyślnym 5-minutowym cyklu TPI w VT test z wahaniem zostaje ścisłym xfail, przy cyklu 15 min przechodzi | akceptacja | postanowione w K4 (użytkownik, 2026-11-17): badania mierzą taktowanie wprost — 6 cykli na godzinę dla kotłów gazowych, palenia krótsze niż 10 min (S-15; decyzja 8 z `docs/en/development/plans/plan-0.2.3.md`) |
 | Strefy VT włączane i wyłączane (over_switch) w cyklach krótszych niż 10 min dla gazu (i każdego innego albo niepodanego źródła), 20 min dla oleju, wymieniane w ostrzeżeniu, gdy sterowanie jest skonfigurowane (`zone_cycle_short`), które podsuwa minimalny czas włączenia w VT co najmniej 60 s dla gazu, 240 s dla oleju | `core/metrics.py`, `coordinator.py` | postanowione w K4 (użytkownik, 2026-11-17): każda przerwa między ich impulsami zatrzymuje palnik; według paliwa od decyzji właściciela z 2026-11-30: Honeywell DT90 (s. 6) daje kotłom gazowym 6 cykli na godzinę z minimum 1 min pracy i postoju, olejowym 3 na godzinę z 4 min; BRE 2017 przyjmuje 6 na godzinę dla gazu; własne blokady ponownego startu kotłów to domyślnie 7 min (Wolf), 10 (Bosch, Buderus) i 20 (Vaillant) ([literatura](literature.md)) |
 | Czekanie na spóźniony raport: 60 s przy starcie; przy zatrzymaniu całe oddanie sterowania w 15 s, każdy zapis ograniczony do 3 s, czekanie na odczyt zwrotny min(10 s, pozostały czas) | oddanie sterowania | Home Assistant daje wszystkim zadaniom zamknięcia razem 20 s (Q3.3); OTGW przez MQTT swojego firmware'u pokazało oddanie 3,1–5,2 s od początku zatrzymania, więc 5 s nie wystarczyło przy 3 z 7 zatrzymań Home Assistanta (2026-12-13); urządzenie ESPHome raportuje w około 60 s od startu, do około 74 s bez mDNS — 90 s to alternatywa (Q3.5); tymczasowe |
@@ -1954,7 +1968,8 @@ trzymanie roszczenia (wtedy 30 minut, od W32 15 minut albo jeden cykl), granice 
 | Wspólne cofnięcie obu celów w ciągu 20 s liczone jako jedno zgubienie; próba ze śladem nie jest liczona do „zignorowane od początku” | strażnik zapisu (X1) | tymczasowe (powód do potwierdzenia) |
 | Histereza alarmu obiegu 1 K; jego czas 1–120 min | sterowanie (X4) | tymczasowe (powód do potwierdzenia) |
 | Projektowa temperatura zasilania co najmniej temperatura pokoju + 5 K; projektowa temperatura zewnętrzna co najwyżej temperatura pokoju − 10 K | formularz (X5) | tymczasowe (powód do potwierdzenia) |
-| Dowody dla sugestii: 7 dni, 20 paleń, udział 0.5, pasma 1 K, otwarcie 50 %, +2 K, 2 K poniżej górnych limitów; zgłoszenie dotyczące termostatu ściennego po 30 min; dolny próg migracji 25 °C | monitor (X6) | tymczasowe (powód do potwierdzenia) |
+| Dowody dla sugestii: 28 dni, a do 180, gdy wodę ustawia wtyczka, a przedziałowi brakuje paleń, przy czym w każdym przedziale liczą się tylko dni rozpoczęte od ostatniej zmiany najniższej wody; 20 paleń na przedział; udział 0.5; przedziały 2 K od 10 do 90 °C; otwarcie 50 %; jeden krok 2 K; 2 K poniżej górnych limitów; zgłoszenie dotyczące termostatu ściennego po 30 min; dolny próg migracji 25 °C | monitor (X6, W53) | tymczasowe (powód do potwierdzenia) |
+| Wstępne wartości budynku: od 3 dni grzania, próg ważony wokół 15 °C z 2,5 K (2 K wokół progu, który się liczy), rozrzut zaczynający jako 4 dni po 15 %, korelacja 0,5, dopóki 10 dni nie pozwoli jej ocenić, zakres nigdy poniżej ±15 %, żadnej wartości przy ±100 % lub szerzej; wyzerowanie do cofnięcia przez rok | `core/building.py` (W34) | właściciel, 2026-12-25: wartości mają się pokazywać znacznie wcześniej, z dokładnością. Loga (2004) dla 15 ± 2,5 K (granice ogrzewania od 10 do 18,3 °C), Smertinas i in. (2025) dla ważenia tego, co wiadomo z góry; sprawdzone na `sim/house_days.py`. Tymczasowe |
 | Tolerancja zegara przekaźnika 60 s; wzrost zasilania o 5 K jako dowód grzania; 20 zapamiętanych kontekstów | sterowanie (X8) | tymczasowe (powód do potwierdzenia) |
 | Utrzymanie alarmów 5 min; nieznane wejście trzymane 1 h; 50 % znanego płomienia; limit − 2; 2 K; rozpiętość nachylenia 10 K; 0.05 bar/K; 40 °C; 0.1 bar; próbka ciśnienia co 10 min, pobierana po 10 min bez płomienia | `core/alarms.py` (Y1) | tymczasowe (powód do potwierdzenia) |
 | Wnioskowanie o c.w.u. 0.35–0.65; 12 h; 6 h; 10 min; 1 h | monitor (Y2) | tymczasowe (powód do potwierdzenia) |

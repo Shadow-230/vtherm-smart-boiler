@@ -30,7 +30,7 @@ from dataclasses import dataclass, field, replace
 from enum import StrEnum
 
 from .curve import HeatingCurve
-from .demand import zone_wants_heat
+from .demand import zone_calls
 from .readings import ZoneState
 from .water_source import WaterBasis, WaterSource
 
@@ -124,22 +124,10 @@ def group_rooms(
 # --- who heats, and for how long ---------------------------------------------------------------
 
 
-def _calls_for_water(zone: ZoneState) -> bool:
-    """R1, for a known room. Under VT's direct valve control: VT's action "heating", which looks
-    at the valve, or VT's own view of the device where the mode is not automatic (there it may be
-    cooling); never the share or the opening last applied, which stays above 0 when the head is
-    lost. Any other room as for the boiler's call."""
-    if not zone.valve_regulated:
-        return zone_wants_heat(zone)
-    if zone.heating_enabled is not True:
-        return False
-    return zone.calling is True or (not zone.auto_mode and zone.device_active is True)
-
-
 def water_callers(zones: Sequence[ZoneState], now: float, max_age: float | None) -> frozenset[str]:
     """R1: the rooms that call, for the choice of the water alone; whether the boiler heats is
     decided elsewhere (``core.demand``). A room not known now never calls."""
-    return frozenset(z.zone_id for z in zones if z.is_known(now, max_age) and _calls_for_water(z))
+    return frozenset(z.zone_id for z in zones if z.is_known(now, max_age) and zone_calls(z))
 
 
 def hold_s(cycles: Iterable[float | None]) -> float:

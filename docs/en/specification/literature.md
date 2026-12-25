@@ -132,7 +132,8 @@ name it stay as the sources of its design.
   [doi:10.3390/en17194884](https://doi.org/10.3390/en17194884). Gas per degree-day and its
   scatter.
 - Smertinas, Nielsen, Van Hove, Bacher, Madsen (2025). A Bayesian energy signature of 2,788
-  Danish homes (subject, not the title). arXiv:2503.22321, preprint.
+  Danish homes (subject, not the title). arXiv:2503.22321, preprint. Weighing what is known about
+  houses beforehand together with the days: the early heat loss and heating threshold (W34).
 - Department for Energy Security and Net Zero (2026). *Smart Meter Enabled Thermal Efficiency
   Ratings (SMETER)*: strategic guide, case studies and evidence base.
   [GOV.UK](https://www.gov.uk/government/publications/smart-meter-enabled-thermal-efficiency-ratings-smeter-strategic-guide).
@@ -474,7 +475,8 @@ Read for step I20 ([plan](../development/plans/plan-i20-monitor.md)), the owner'
   longer than one period is a rest; 10 minutes at the least (I20.1, I20.2).
 - Liu, S. T. (2002), NISTIR 6913, above, p. 19: ASHRAE 103's balance point temperature, above which
   the boiler at its minimum input covers the load — the crossover marked among the outdoor bands
-  (I20.2).
+  (I20.2), and the outdoor temperature at which the minimum flow temperature's estimate from the
+  boiler's power reads the curve (W53).
 - Landry et al. (2016), above, Table 4: burner on-time and cycles per hour by outdoor bin — the
   breaks counted by outdoor band (I20.2).
 - Siemens (2021), *Alarm management* white paper, above, p. 14: alarm statistics need the time in
@@ -696,7 +698,10 @@ what the plugin takes from each source is on its line.
   (SFOE) (2022). *Operational optimisation – heating: Set the heating curve*, p. 3: the heating
   limit of a building, by its standard. It differs from house to house, so no single default
   fits all; the plugin shows what the monitor measured and never applies the building's own
-  heating limit as a threshold. The cut-off itself is on by default at 20 °C.
+  heating limit as a threshold. The cut-off itself is on by default at 20 °C. The limits run from
+  10 °C (a passive house) to 18.3 °C (heating all year), which is why the early heating
+  threshold starts from 15 °C with a spread of 2.5 K, 10 to 20 °C at 95 % — the plugin's own
+  choice (W34).
 
 ## The water by the callers
 

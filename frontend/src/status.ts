@@ -665,6 +665,10 @@ export const THRESHOLD_VAGUE_K = 8;
 export type WaitsFor = "days" | "spread" | "accuracy";
 const WAITS_FOR: readonly string[] = ["days", "spread", "accuracy"];
 
+/** The sources of a value in use that rest on a value that counts, or on one the user entered
+ * (`default`, `suggested` and `early` do not). */
+const COUNTING_SOURCES: readonly string[] = ["measured", "learned", "entered"];
+
 /** W34: how far the measuring of a value has got, while it does not count; each figure `null`
  * where the plugin gave none, or none that is a finite number. */
 export interface BuildingProgress {
@@ -741,7 +745,10 @@ export function buildingValue(entity: HassEntity | undefined): BuildingValue | n
   const a = entity.attributes;
   const source = typeof a.source === "string" ? a.source : null;
   const waits = typeof a.waits_for === "string" ? a.waits_for : null;
-  const counts = waits == null;
+  // A fit counts only where the plugin names no wait AND the value in use rests on a value that
+  // counts or was entered: before the first analysis after a start `waits_for` is not there yet,
+  // and a stored fit that does not count must not be shown as measured then.
+  const counts = waits == null && (source == null || COUNTING_SOURCES.includes(source));
   const progress: BuildingProgress | null =
     waits == null
       ? null

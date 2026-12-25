@@ -134,7 +134,8 @@ nazywają, zostają jako źródła jej projektu.
   for domestic heating using daily data. *Energies* 17, 4884.
   [doi:10.3390/en17194884](https://doi.org/10.3390/en17194884). Gaz na stopniodzień i jego rozrzut.
 - Smertinas, Nielsen, Van Hove, Bacher, Madsen (2025). Bayesowska sygnatura energetyczna 2788
-  duńskich domów (temat, nie tytuł). arXiv:2503.22321, preprint.
+  duńskich domów (temat, nie tytuł). arXiv:2503.22321, preprint. Ważenie tego, co o domach wiadomo
+  z góry, razem z dniami: wstępne straty ciepła i próg grzania (W34).
 - Department for Energy Security and Net Zero (2026). *Smart Meter Enabled Thermal Efficiency
   Ratings (SMETER)*: przewodnik, studia przypadków i podstawy.
   [GOV.UK](https://www.gov.uk/government/publications/smart-meter-enabled-thermal-efficiency-ratings-smeter-strategic-guide).
@@ -490,7 +491,8 @@ właściciela z 2026-12-06: tak, jak mówią publikacje.
   wołaniu dłuższa niż jeden okres to postój; co najmniej 10 minut (I20.1, I20.2).
 - Liu, S. T. (2002), NISTIR 6913, wyżej, s. 19: temperatura punktu równowagi z ASHRAE 103, powyżej
   której kocioł na mocy minimalnej pokrywa zapotrzebowanie — granica zaznaczona wśród przedziałów
-  temperatury zewnętrznej (I20.2).
+  temperatury zewnętrznej (I20.2), oraz temperatura zewnętrzna, przy której szacunek minimalnej
+  temperatury zasilania z mocy kotła odczytuje krzywą (W53).
 - Landry i in. (2016), wyżej, tabela 4: czas palenia i cykle na godzinę według przedziałów
   temperatury zewnętrznej — przerwy liczone według przedziałów (I20.2).
 - Siemens (2021), white paper *Alarm management*, wyżej, s. 14: statystyki alarmów wymagają czasu
@@ -723,6 +725,9 @@ temperatury na zewnątrz; przy każdej pozycji: co wtyczka z niej bierze.
   ogrzewania budynku, zależnie od jego standardu. Różni się między domami, więc jedna wartość
   domyślna nie pasuje do wszystkich; wtyczka pokazuje to, co zmierzył monitor, i nigdy nie stosuje
   własnej granicy ogrzewania budynku jako progu. Samo odcięcie jest domyślnie włączone przy 20 °C.
+  Granice leżą od 10 °C (dom pasywny) do 18,3 °C (grzanie przez cały rok), dlatego wstępny próg
+  grzania zaczyna od 15 °C z rozrzutem 2,5 K, przy 95 % od 10 do 20 °C — to własny wybór wtyczki
+  (W34).
 
 ## Woda według wzywających
 

@@ -15,9 +15,10 @@ the diagnosis's window); where the plugin sets the water, a band short of the di
 burns (20) takes older days back, up to ``PLUGIN_REACH_DAYS`` (180, a winter half-year), so
 autumn's mild weather still speaks in January — where a device sets the water, never: the plugin
 cannot know that the user raised it there. Where the plugin sets the water, a band that lies whole
-below the lowest water set is left out (that water cannot come again), and the band that holds the
-setting counts only the days begun since it was last changed (``SuggestionContext.lowest_since``):
-the same water before came in colder weather and would call a raise good that nothing has tried.
+below the lowest water set is left out (that water cannot come again), and every band counts only
+the days begun since the setting was last changed (``SuggestionContext.lowest_since``; unknown:
+every day of the window): older burns came in other weather and would call a raise good that
+nothing has tried yet, or ask for the next step at once.
 In a house with more than one water (W32) the plugin's list is the main curve's, a device's list is
 that of the hours the boiler was held by another device.
 
@@ -135,8 +136,7 @@ class SuggestionContext:
     known — the highest water temperature, the circuit's and the boiler's maximum; whether
     nothing heats (a stand-alone gateway with control off); the estimate carried beside the
     suggestion; whose water the house has (W32). ``lowest_since``: the moment the lowest water
-    set was last changed, ``None`` where not known — then every day counts for the band that
-    holds it."""
+    set was last changed, ``None`` where not known — then every day of the window counts."""
 
     set_by: WaterSetBy = WaterSetBy.DEVICE
     lowest: float | None = None
@@ -220,11 +220,11 @@ def _tally_bands(
     lowest, since = context.lowest, context.lowest_since
     tallies: dict[int, _Tally] = {}
     for low, entries in per_band.items():
-        if plugin and lowest is not None:
-            if low + BAND_WIDTH <= lowest:
-                continue  # lies whole below the lowest water set: that water cannot come again
-            if low <= lowest and since is not None:
-                entries = [entry for entry in entries if entry[0] >= since]
+        if plugin and lowest is not None and low + BAND_WIDTH <= lowest:
+            continue  # lies whole below the lowest water set: that water cannot come again
+        if plugin and since is not None:
+            # After a change of the setting, every band counts only the days begun since.
+            entries = [entry for entry in entries if entry[0] >= since]
         tally = _Tally()
         for day_start, band in entries:
             recent = day_start >= now - WINDOW_DAYS * DAY

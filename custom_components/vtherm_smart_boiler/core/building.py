@@ -451,13 +451,11 @@ def _early_withheld(days: int, spread: float, relative: bool) -> EarlyValue:
     return EarlyValue(None, None, None, days, spread, _waits_for(days, spread), relative)
 
 
-def _early_days(
-    days: Sequence[DayPoint], threshold: float
-) -> tuple[list[DayPoint], list[bool] | None]:
-    """The heating days an early value rests on, in time order: complete, finite and possible,
-    colder than ``threshold``, with heat, and not held by the outdoor cut-off (the fit's own
-    days); which follow each other, as ``_in_time_order`` says."""
-    usable = [
+def heating_days(days: Sequence[DayPoint], threshold: float) -> list[DayPoint]:
+    """The heating days an early value rests on: finite and possible, colder than ``threshold``,
+    with heat, and not held by the outdoor cut-off (the fit's own days). One filter for the
+    early values and for the counts shown beside a reset, so they agree."""
+    return [
         d
         for d in days
         if not d.cutoff_held
@@ -467,6 +465,14 @@ def _early_days(
         and 0 < d.energy_kwh <= EARLY_MAX_ENERGY_KWH
         and d.outdoor_mean < threshold
     ]
+
+
+def _early_days(
+    days: Sequence[DayPoint], threshold: float
+) -> tuple[list[DayPoint], list[bool] | None]:
+    """The heating days an early value rests on (``heating_days``), in time order; which follow
+    each other, as ``_in_time_order`` says."""
+    usable = heating_days(days, threshold)
     if any(d.start is None or not math.isfinite(d.start) for d in usable):
         return usable, None  # no start known for one: each the day after the one before
     return _in_time_order(usable)

@@ -566,6 +566,16 @@ export class SmartBoilerStatus extends LitElement {
     }
   }
 
+  /** W34: an outdoor spread to one decimal, rounded DOWN — 7.96 of 8 must not read as 8 of 8. */
+  private spreadNumber(value: number): string {
+    const down = Math.floor(value * 10 + 1e-9) / 10;
+    try {
+      return new Intl.NumberFormat(this.language, { maximumFractionDigits: 1 }).format(down);
+    } catch {
+      return String(down);
+    }
+  }
+
   /** W34: how far the measuring of a building value has got, in words — the early threshold on
    * its own (it stands under the value in use), the rest in lines of the muted text under it.
    * Nothing where the value counts, or the plugin (an older one) does not say. */
@@ -587,8 +597,8 @@ export class SmartBoilerStatus extends LitElement {
       progress.spread == null || progress.spreadNeeded == null
         ? ""
         : this.t("checks.progress_spread", {
-            spread: this.number(progress.spread, 0),
-            needed: this.number(progress.spreadNeeded, 0),
+            spread: this.spreadNumber(progress.spread),
+            needed: this.spreadNumber(progress.spreadNeeded),
             unit: degrees,
           });
     if (isLoss) {

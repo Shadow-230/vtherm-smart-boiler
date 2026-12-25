@@ -173,7 +173,7 @@ from .core.alarms import (
     unstable_ignition,
 )
 from .core.analysis import Analysis, analyse
-from .core.building import EarlyValue, trusted, trusted_load_model
+from .core.building import EarlyValue, heating_days, trusted, trusted_load_model
 from .core.comfort_rules import heating_starts
 from .core.controller import (
     OutageWindow,
@@ -508,9 +508,9 @@ ALIVE_SAVE_S = 10 * 60
 ROOMS_SAVE_DELAY_S = 30 * 60
 ROOMS_MAX_POINTS = 10_000
 # The history's copy (a cache of what the recorder holds): written every hour once the history is
-# whole — about 1 MB for 90,000 samples, so some 24 MB a day (SD cards, eMMC) — and at a clean
+# whole — about 1.3 MB for 90,000 samples, so some 30 MB a day (SD cards, eMMC) — and at a clean
 # stop, an unload and Home Assistant's; a crash costs a longer read of the recorder at the next
-# start, nothing else. A copy with more samples than this in all — some 3.6 MB — is not written:
+# start, nothing else. A copy with more samples than this in all — some 5 MB — is not written:
 # an entity flapping on every report must not grow it without end (the recorder is read instead).
 HISTORY_SAVE_S = 60 * 60
 HISTORY_STORE_MAX_SAMPLES = 400_000
@@ -3904,10 +3904,18 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
             return None
         undo = self._valid_undo(key)
         earlier = -math.inf if undo is None or undo.before is None else undo.before
-        heating = [
-            day.start
+        threshold = self.parameters.value(ParameterKey.HEATING_THRESHOLD)
+        if threshold is None:
+            return None
+        # The days the early value and the fit count, by the one filter (``heating_days``): the
+        # numbers shown beside a reset agree with the page's "heating days".
+        points = [
+            point
             for day in self.daily.values()
-            if day.settings == self.settings_key and day.fit_point is not None
+            if day.settings == self.settings_key and (point := day.fit_point) is not None
+        ]
+        heating = [
+            point.start for point in heating_days(points, threshold) if point.start is not None
         ]
         before = sum(1 for start in heating if earlier <= start < at)
         if before == 0:

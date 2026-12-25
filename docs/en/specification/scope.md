@@ -496,7 +496,8 @@ What the plugin can do depends on what the integration can write:
   one's water first (the repair "Say which water the heating circuits get"): until it is given,
   control stays off for the first, and works as before for the second.
 - **Who calls** (W32, R1): a room calls where VT says it calls for heat. A regulated-valve room
-  with the "heating" action counts for the water only, and cooling never does. A room VT gives
+  with the "heating" action counts too, for the water and in what is shown, not for the boiler's
+  start; cooling never counts. A room VT gives
   nothing for does not count; after 10 minutes a repair names it. A head that is unavailable
   does not call. A room left outside the boiler on purpose never calls. A room on two circuits
   calls for both.
@@ -814,6 +815,12 @@ entry that chose "room temperature only" before reads as monitoring only (I8.4a,
   design outdoor temperature and the threshold entered went with the Building section in
   I14.11; floor area, insulation and thermal mass in I8 B5. An estimate from gas bills comes
   later.
+- From the third heating day the monitor also shows an early heat loss, and where the days point
+  for the threshold, each with its accuracy and how far the measuring has got (the source
+  `early`). They are shown only: control reads neither building value, and the diagnosis, the
+  degree-days, the estimate from power and the outdoor cut-off's hint wait for a value that
+  counts. A reset of a measured value can be undone for up to a year; administrators and
+  automations only may reset or undo, and the journal records each.
 - The building model is the whole house in kW — the boiler's load. It does not duplicate the
   zone algorithms' room models.
 - The boiler's signals are picked on one step (I8 D3–D7), control's read-backs among them: the
@@ -1165,12 +1172,18 @@ How control decides (principle 12):
   text names
   both risks: too low — the boiler stops by itself again and again in mild weather, and a
   non-condensing boiler condenses in its flue (take the value from its manual); too high — warmer
-  water than the rooms need. 0.2.2 only suggests: the monitor shows its evidence of short burns
-  at that temperature and a suggested value — the reference + 2 K, rounded up to 0.5 °C and kept
-  below the caps (provisional) — which the user enters; an "about" estimate from the boiler's
-  minimum power — the curve's flow where the emitters give off that power — is shown beside it
-  only where the minimum power, an entered or confidently measured design load and an entered
-  curve exist, never for a non-condensing boiler (Q3.4; provisional). Nothing changes by
+  water than the rooms need. The plugin only suggests: the monitor judges the burns by 2 K bands
+  of the water setpoint at their start, over the last 28 days (up to 180 where the plugin sets
+  the water and a band is short of burns; after the lowest water is changed, only the days begun
+  since the change count, in every band, so the evidence builds anew), and shows the evidence and
+  a suggested value — one 2 K step, the judged band's upper edge, kept below the caps and never above 50 °C
+  (provisional) — which the user enters. Where every band seen often enough is mostly short, it
+  proposes nothing (`short_everywhere`): nothing seen says warmer water would help. An "about"
+  estimate from the boiler's minimum power — the curve's own water, its shift included, at the
+  outdoor temperature where the house needs that power (the diagnosis's crossover) — is shown
+  beside it only where the minimum power, both building values counting and a curve exist, never
+  for a non-condensing boiler (Q3.4; provisional). It holds only if the curve just keeps the
+  rooms warm with the valves open, so it is worded so and never becomes the suggestion. Nothing changes by
   itself; "apply" comes in a later release. Where the boiler's own curve sets the water temperature, the
   plugin only suggests, worded for the device that sets it, never a parallel shift of that curve;
   no suggestion while a stand-alone installation is handed back.
@@ -1836,7 +1849,7 @@ own, not found in any publication: the claim's hold (30 minutes then, 15 minutes
 | "No sign the boiler heats" on the water-temperature paths: 30 min running of heating commanded while a zone calls, the flame known off (or, with it unknown, no 5-K rise of the flow) | control (decision 2 of 0.2.3) | longer than a common 20-min restart lockout, as the relay's window; provisional |
 | "Fine" only with at least 3 of 4 checks made (2 of 3 for a non-condensing boiler) | boiler diagnosis | provisional (S-32): the plugin's choice — no publication sets one (searched: ASHRAE Guideline 14, IPMVP, TEST, the SMETER guide, Landry et al. 2016, Annex 71) |
 | "Handed back in frost" below 5 °C, cleared at 7 °C — the values the frost options had by default, fixed since I12.10 | `core/limits.py` | provisional (S-57) |
-| The lowest-water-temperature suggestion: the reference + 2 K, rounded up to 0.5 °C, below the caps | monitor | provisional |
+| The lowest-water-temperature suggestion: one 2 K step, the judged band's upper edge, below the caps | monitor | provisional |
 | J4's starts criterion: over 24 h at +8 °C and at −5 °C, each with a ±3 K daily outdoor swing, at most the boiler's own regulation's starts per hour × 1.10, or at most 6 starts an hour with a median burn of at least 10 min, with each room's mean temperature at most 0.3 K below its mean under that regulation (comfort parity); with VT's default 5-min TPI cycle the test carrying the swing stays a strict xfail, with a 15-min cycle it passes | acceptance | decided at K4 (the user, 2026-11-17): the literature measures cycling in absolute terms — 6 cycles an hour for gas boilers, burns under 10 min (S-15; decision 8 of `docs/en/development/plans/plan-0.2.3.md`) |
 | VT zones switched on and off (over_switch) in cycles under 10 min for gas (and any other or unsaid source), 20 min for oil, named in a warning while control is configured (`zone_cycle_short`), which suggests VT's minimal activation of at least 60 s for gas, 240 s for oil | `core/metrics.py`, `coordinator.py` | decided at K4 (the user, 2026-11-17): each gap between their pulses stops the burner; by the fuel since the owner's decision of 2026-11-30: Honeywell DT90 (p. 6) gives gas boilers 6 cycles an hour with 1 min minimum on and off, oil boilers 3 an hour with 4 min; BRE 2017 takes 6 an hour for gas; the boilers' own restart locks are 7 min (Wolf), 10 (Bosch, Buderus) and 20 (Vaillant) by default ([literature](literature.md)) |
 | The wait for a late report: 60 s at the start; at the stop the whole hand-back within 15 s, each write capped at 3 s, the read-back wait min(10 s, the time left) | hand-back | Home Assistant gives all shutdown jobs 20 s together (Q3.3); an OTGW over its firmware's MQTT showed the hand-back 3.1–5.2 s after the stop began, so 5 s missed it at 3 of 7 Home Assistant stops (2026-12-13); an ESPHome device reports within about 60 s of a start, up to about 74 s without mDNS — 90 s the alternative (Q3.5); provisional |
@@ -1848,7 +1861,8 @@ own, not found in any publication: the claim's hold (30 minutes then, 15 minutes
 | A joint fall-back of both targets within 20 s counted as one loss; an attempt with a trace not counted toward "ignored from the start" | guards (X1) | provisional (reason to confirm) |
 | Circuit-alarm hysteresis 1 K; its time 1–120 min | control (X4) | provisional (reason to confirm) |
 | Design flow at least the room + 5 K; design outdoor at most the room − 10 K | form (X5) | provisional (reason to confirm) |
-| The suggestion's evidence: 7 days, 20 burns, a share of 0.5, 1 K bands, 50 % opening, +2 K, 2 K under the caps; the wall-thermostat issue after 30 min; the 25 °C migration floor | monitor (X6) | provisional (reason to confirm) |
+| The suggestion's evidence: 28 days, and up to 180 where the plugin sets the water and a band is short of burns, only the days begun since the lowest water was last changed counting, in every band; 20 burns a band; a share of 0.5; 2 K bands from 10 to 90 °C; 50 % opening; one 2 K step; 2 K under the caps; the wall-thermostat issue after 30 min; the 25 °C migration floor | monitor (X6, W53) | provisional (reason to confirm) |
+| The early building values: from 3 heating days, a threshold weighed around 15 °C with 2.5 K (2 K around one that counts), a scatter starting as 4 days of 15 %, a correlation of 0.5 until 10 days can tell it, a range never under ±15 %, none at ±100 % or wider; a reset undone for up to a year | `core/building.py` (W34) | the owner, 2026-12-25: the values should show much sooner, with their accuracy. Loga (2004) for 15 ± 2.5 K (heating limits of 10 to 18.3 °C), Smertinas et al. (2025) for weighing what is known beforehand; checked on `sim/house_days.py`. Provisional |
 | Relay timer tolerance 60 s; a flow rise of 5 K as proof of heat; 20 remembered contexts | control (X8) | provisional (reason to confirm) |
 | Alarm holds 5 min; an unknown input held 1 h; 50 % known flame; the limit − 2; 2 K; a 10-K slope span; 0.05 bar/K; 40 °C; 0.1 bar; a pressure sample every 10 min, taken after 10 min without a flame | `core/alarms.py` (Y1) | provisional (reason to confirm) |
 | Hot-water inference 0.35–0.65; 12 h; 6 h; 10 min; 1 h | monitor (Y2) | provisional (reason to confirm) |

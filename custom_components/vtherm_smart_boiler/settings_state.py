@@ -18,6 +18,7 @@ from homeassistant.helpers.translation import async_get_translations
 from homeassistant.util import dt as dt_util
 
 from .const import DOMAIN
+from .core.demand import zone_calls
 from .core.installation import HeatSource
 from .core.signal_check import SignalStatus
 from .core.signals import Signal
@@ -158,7 +159,10 @@ def _circuit(
         return None
     circuit_id = circuits[index].circuit_id
     zones = [zone for zone in data.zones.values() if circuit_id in zone.circuit_ids]
-    calling = sum(1 for zone in zones if zone.state.calling)
+    # As the sensor "Calling for heat" counts them.
+    calling = sum(
+        1 for zone in zones if zone.state.is_known(data.now, None) and zone_calls(zone.state)
+    )
     water = data.snapshot.number(Signal.FLOW)
     own = coordinator.config.circuit_flow_entities.get(circuit_id)
     if own:

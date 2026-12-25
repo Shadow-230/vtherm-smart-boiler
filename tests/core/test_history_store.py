@@ -328,6 +328,9 @@ _DELETE = object()
         (("series", "signal.flow"), "100:2,5", "signal.flow"),
         # O14: the steps are whole milliseconds: a fraction, NaN or nothing is damage.
         (("series", "signal.flow"), "1.5:1", "signal.flow"),
+        # Digits beyond any float: refused, not an error that ends the start's reading.
+        (("series", "signal.flow"), "9" * 400 + ":1", "signal.flow"),
+        (("series", "signal.flow"), "-" + "9" * 400 + ":1", "signal.flow"),
         (("series", "signal.flow"), "100000:2,1.5:3", "signal.flow"),
         (("series", "signal.flow"), "nan:1", "signal.flow"),
         (("series", "signal.flow"), ":1", "signal.flow"),

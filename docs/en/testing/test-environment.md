@@ -808,6 +808,8 @@ the reason. The minutes are estimates.
   plus 5 °C.
 - WD5 (45 min): the module keeps an old value. Its circuit is given back, and the boiler's water
   stays at or below the floor's highest.
+- WD6 (30 min): over ESPHome, the circuit's entities out of reach. It is told, the first circuit
+  heats on, and the circuit is taken again by itself once they are back.
 
 `devenv/j4/lowest_water.py`:
 

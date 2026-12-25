@@ -9,6 +9,7 @@ import pytest
 from custom_components.vtherm_smart_boiler.core.demand import (
     Demand,
     boiler_demand,
+    zone_calls,
     zone_wants_heat,
 )
 from custom_components.vtherm_smart_boiler.core.readings import ZoneState
@@ -57,7 +58,7 @@ def test_vts_decision_is_the_demand_and_the_zones_are_counted(vt: bool | None) -
     a room calling with VT off is "rooms call, VT does not"; the calling rooms are counted for
     the display and the call's reason."""
     zones = [zone("a", valve_open=0.5), zone("b", valve_open=0.0), zone("c", on_percent=0.2)]
-    assert boiler_demand(zones, NOW, AGE, vt) == Demand(vt, 2, 3, ())
+    assert boiler_demand(zones, NOW, AGE, vt) == Demand(vt, 2, 3, (), 2)
 
 
 def test_vt_asking_with_no_zone_calling_is_still_demand() -> None:
@@ -131,7 +132,7 @@ def test_a_remembered_zone_keeps_its_last_answer() -> None:
     gone = ZoneState("a")  # unavailable now
     other = zone("b", valve_open=0.0)
     result = boiler_demand([gone, other], NOW, AGE, True, memory={"a": last})
-    assert result == Demand(True, 1, 2, ())
+    assert result == Demand(True, 1, 2, (), 1)
     assert boiler_demand([gone], NOW, AGE, True, memory={"a": last}).wanted is True
     assert boiler_demand([gone], NOW, AGE, True) == Demand(None, unknown=("a",))  # no memory
 
@@ -157,7 +158,7 @@ def test_an_open_window_switching_a_zone_off_leaves_it_known() -> None:
     heating = zone("a", valve_open=0.7, calling=True)
     window_off = replace(heating, heating_enabled=False, valve_open=0.0, calling=False)
     assert boiler_demand([window_off], NOW, AGE, False) == Demand(False, 0, 1, ())
-    assert boiler_demand([heating], NOW, AGE, True) == Demand(True, 1, 1, ())
+    assert boiler_demand([heating], NOW, AGE, True) == Demand(True, 1, 1, (), 1)
 
 
 def test_a_vt_restart_off_and_not_ready_then_started() -> None:
@@ -189,3 +190,107 @@ def test_a_zone_neither_open_nor_cycling_does_not_want_heat(state: ZoneState) ->
     without a valve its duty cycle above 0 — VT's rule (2026-10-14); closed, at 0, or with
     nothing to judge by, it does not, in "auto" alike."""
     assert zone_wants_heat(state) is False
+
+
+# --- W32 (VT issue 2322): the rooms shown as calling, ``zone_calls`` and ``zones_calling`` -------
+
+
+def idle_head(zid: str = "head", **kw) -> ZoneState:
+    """A room whose valve VT regulates directly, its head reporting "idle" with the valve open:
+    VT's action says "heating", its device is not active."""
+    kw.setdefault("valve_regulated", True)
+    kw.setdefault("calling", True)
+    kw.setdefault("device_active", False)
+    kw.setdefault("valve_open", 0.6)
+    kw.setdefault("on_percent", 0.6)
+    return zone(zid, **kw)
+
+
+def test_an_idle_head_with_an_open_valve_is_shown_as_calling_not_as_wanting_heat() -> None:
+    head = idle_head()
+    assert zone_calls(head) is True
+    assert zone_wants_heat(head) is False  # the boiler's call is not changed
+    assert boiler_demand([head], NOW, AGE, False) == Demand(False, 0, 1, (), 1)
+    assert boiler_demand([head], NOW, AGE, True) == Demand(True, 0, 1, (), 1)
+
+
+def test_an_idle_head_calls_in_an_auto_mode_by_the_action_alone() -> None:
+    assert zone_calls(idle_head(auto_mode=True)) is True
+    # In "auto" the device's own view does not count, only the action.
+    assert zone_calls(idle_head(auto_mode=True, calling=False, device_active=True)) is False
+    assert zone_calls(idle_head(auto_mode=True, calling=None, device_active=True)) is False
+
+
+def test_the_head_lost_does_not_call_whatever_share_was_last_applied() -> None:
+    """The action is not "heating"; the opening and the duty VT applied last stay above 0."""
+    for calling in (False, None):
+        lost = idle_head(calling=calling, valve_open=0.6, on_percent=0.9)
+        assert zone_calls(lost) is False
+        assert boiler_demand([lost], NOW, AGE, False).zones_calling == 0
+
+
+@pytest.mark.parametrize("enabled", [False, None])
+def test_a_mode_that_does_not_heat_does_not_call_also_with_the_action_heating(enabled) -> None:
+    """Off, cooling or a mode not read — a mode not read makes the room unknown, so it is not
+    counted either."""
+    head = idle_head(heating_enabled=enabled)
+    assert zone_calls(head) is False
+    assert boiler_demand([head], NOW, AGE, True).zones_calling == 0
+
+
+def test_a_room_not_regulated_by_its_valve_is_judged_as_before() -> None:
+    plain = idle_head(valve_regulated=False)
+    assert zone_calls(plain) is zone_wants_heat(plain) is False
+    assert boiler_demand([plain], NOW, AGE, False).zones_calling == 0
+    active = idle_head(valve_regulated=False, device_active=True)
+    assert zone_calls(active) is zone_wants_heat(active) is True
+
+
+def test_a_regulated_room_with_its_device_active_calls_also_without_the_action() -> None:
+    """Not in an automatic mode, VT's own view of the device counts (there the action may say
+    cooling); a device not active and no action: no call."""
+    assert zone_calls(idle_head(calling=None, device_active=True)) is True
+    assert zone_calls(idle_head(calling=False, device_active=True)) is True
+    assert zone_calls(idle_head(calling=None, device_active=False)) is False
+    assert zone_calls(idle_head(calling=None, device_active=None)) is False
+
+
+def test_a_regulated_room_with_a_closed_valve_and_no_action_does_not_call() -> None:
+    closed = idle_head(calling=None, device_active=None, valve_open=0.0, on_percent=0.0)
+    assert zone_calls(closed) is False
+
+
+def test_a_room_that_is_not_known_is_not_counted_as_calling() -> None:
+    stale = idle_head("a", reported_at=NOW - 2 * AGE)
+    assert boiler_demand([stale], NOW, AGE, True) == Demand(None, unknown=("a",))
+    not_started = idle_head("a", started=False)
+    assert boiler_demand([not_started], NOW, AGE, True) == Demand(None, unknown=("a",))
+    mixed = boiler_demand([stale, zone("b", valve_open=0.0), idle_head("c")], NOW, AGE, False)
+    assert mixed == Demand(False, 0, 2, ("a",), 1)
+
+
+def test_the_count_adds_the_rooms_wanting_heat_and_the_regulated_ones_calling() -> None:
+    """A room that wants heat and is also regulated counts once; an idle head adds one;
+    ``zones_wanting`` follows the boiler's rule alone."""
+    plain = zone("plain", valve_open=0.5)
+    both = idle_head("both", device_active=True)
+    head = idle_head("head")
+    shut = zone("shut", valve_open=0.0)
+    result = boiler_demand([plain, both, head, shut], NOW, AGE, True)
+    assert (result.zones_wanting, result.zones_calling, result.fresh_zones) == (2, 3, 4)
+
+
+def test_a_remembered_regulated_room_counts_by_its_last_known_state() -> None:
+    """The grace period: the room shows nothing now, its last known state stands in the count."""
+    last = idle_head("a")
+    gone = ZoneState("a")
+    other = zone("b", valve_open=0.0)
+    result = boiler_demand([gone, other], NOW, AGE, False, memory={"a": last})
+    assert result == Demand(False, 0, 2, (), 1)
+    lost = idle_head("a", calling=False)  # what it showed last was a head lost: not counted
+    assert boiler_demand([gone], NOW, AGE, False, memory={"a": lost}).zones_calling == 0
+    assert boiler_demand([gone], NOW, AGE, False) == Demand(None, unknown=("a",))  # no memory
+
+
+def test_no_room_known_has_no_rooms_calling() -> None:
+    assert boiler_demand([], NOW, AGE, True).zones_calling == 0

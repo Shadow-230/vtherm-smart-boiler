@@ -312,9 +312,13 @@ def _series_from_text(text: object, kind: Kind, codes: object, cut: float) -> Se
         if not colon or (millis < 0 and index > 0) or value is _DAMAGED:
             return None
         t = millis if index == 0 else t + millis
-        if not t / 1000 < cut:
+        try:
+            at = t / 1000
+        except OverflowError:  # a damaged step of hundreds of digits
             return None
-        series.append(t / 1000, value)
+        if not at < cut:
+            return None
+        series.append(at, value)
     return series
 
 

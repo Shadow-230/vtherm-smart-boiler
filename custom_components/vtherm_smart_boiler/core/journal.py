@@ -759,7 +759,8 @@ def entry_to_stored(entry: Entry) -> dict[str, Any]:
     if entry.reasons:
         stored["reasons"] = list(entry.reasons)
     if entry.value is not None:
-        stored["value"] = round(entry.value, 2)
+        # W34: a reset's value may be a heat loss in kW/K, which three decimals tell (0.187).
+        stored["value"] = round(entry.value, 3 if entry.kind is Kind.BUILDING_RESET else 2)
     if entry.previous is not None:
         stored["previous"] = round(entry.previous, 2)
     if entry.subject is not None:
