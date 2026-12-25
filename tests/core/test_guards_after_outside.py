@@ -28,6 +28,7 @@ from custom_components.vtherm_smart_boiler.core.guards import (
     GuardState,
     WriteAction,
     WriteKind,
+    WriteType,
     after_hand_back,
     for_new_session,
 )
@@ -51,13 +52,17 @@ def drive(
     **context: object,
 ) -> list[tuple[float, GuardResult]]:
     """The first send at 0 (the read-back already at ``read_back``), then a step every 10 s up to
-    ``until``; each step's result, in time order."""
-    first = result_of(state, desired, read_back, 0.0, config, **context)
+    ``until``; each step's result, in time order. A context value may be a function of the time."""
+
+    def known(t: float) -> dict[str, object]:
+        return {name: v(t) if callable(v) else v for name, v in context.items()}
+
+    first = result_of(state, desired, read_back, 0.0, config, **known(0.0))
     assert first.action == WriteAction(desired, WriteKind.CHANGE)
     rows = [(0.0, first)]
     state = first.state
     for t in range(10, int(until) + 1, 10):
-        result = result_of(state, desired, read_back, float(t), config, **context)
+        result = result_of(state, desired, read_back, float(t), config, **known(float(t)))
         rows.append((float(t), result))
         state = result.state
     return rows
@@ -257,6 +262,88 @@ def test_s7_a_boiler_limit_is_clipped_not_another_controller_with_the_value() ->
         assert result.action is None or result.action.kind is not WriteKind.REWRITE
     assert state.clip == 40.0
     assert state.blocked is None
+
+
+PROBING = GuardConfig(write_type=WriteType.EXPIRING, probe=True)
+WARMING = {"heating": True, "highest": 80.0}  # heating asked for, room for a probe above 62
+
+
+def test_s7_a_probing_guard_probes_at_the_third_attempt_and_blocks_when_not_followed() -> None:
+    """S7: where the connection has a probe and heating is asked for, the third failed attempt of
+    a restored session starts the probe instead of a block (its verdict stands): nothing is
+    blocked or ignored at the third attempt, a value above the request goes out; the boiler not
+    following it, the probe is "not followed" and another controller follows at once."""
+    state = GuardState(after_outside=OTHER, rewritten_at=SPENT)
+    rows = drive(state, PROBING, 1500.0, **WARMING)
+    probe_at = next(t for t, r in rows if r.state.probe is not None)
+    assert probe_at >= 360.0
+    assert not [e for t, e in events_of(rows) if t <= probe_at]  # a probe, not a block, there
+    sent = [r.action.value for _t, r in rows if r.action is not None and r.action.value != WANTED]
+    assert sent  # the probe's water, above the request
+    assert all(value > WANTED for value in sent)
+    events = [event for _t, event in events_of(rows)]
+    assert events == [GuardEvent.PROBE_NOT_FOLLOWED, GuardEvent.OUTSIDE_CHANGE]
+    assert rows[-1][1].state.blocked is GuardEvent.OUTSIDE_CHANGE
+    assert not rows[-1][1].state.ignored
+
+
+def test_s7_the_days_probes_spent_the_third_attempt_is_another_controller_at_once() -> None:
+    """S7: the day's probes used up (three within a day), the probe is not made: the block comes
+    at the third attempt, as for a guard without a probe. Negative: with one probe left it is
+    made."""
+    spent = GuardState(after_outside=OTHER, rewritten_at=SPENT, probes=(-3600.0, -1800.0, -900.0))
+    rows = drive(spent, PROBING, 900.0, **WARMING)
+    assert events_of(rows) == [(360.0, GuardEvent.OUTSIDE_CHANGE)]
+    assert all(r.state.probe is None for _t, r in rows)
+    one_left = replace(spent, probes=(-3600.0, -1800.0))
+    rows = drive(one_left, PROBING, 900.0, **WARMING)
+    assert any(r.state.probe is not None for _t, r in rows)
+    assert (360.0, GuardEvent.OUTSIDE_CHANGE) not in events_of(rows)
+
+
+def test_s7_without_heating_asked_for_there_is_no_probe_and_the_block_stands() -> None:
+    """S7, boundary (missing): heating not asked for, or not known — no probe is made, the third
+    attempt is another controller."""
+    for heating in (False, None):
+        state = GuardState(after_outside=OTHER, rewritten_at=SPENT)
+        rows = drive(state, PROBING, 900.0, heating=heating, highest=80.0)
+        assert events_of(rows) == [(360.0, GuardEvent.OUTSIDE_CHANGE)]
+
+
+# --- hot water during the attempts -------------------------------------------------------------
+
+
+@BOTH
+def test_a_draw_during_the_attempts_judges_nothing_and_the_attempts_count_after_it(
+    config: GuardConfig,
+) -> None:
+    """A hot-water draw from 100 to 150 s and the 120 s after it (until 270 s): nothing is judged
+    in it — no event, no block — and a failed attempt before it does not count for the block: the
+    three that count come after the draw, so the block comes later than without it."""
+
+    def draw(t: float) -> bool:
+        return 100.0 <= t <= 150.0
+
+    state = GuardState(after_outside=OTHER, rewritten_at=SPENT)
+    rows = drive(state, config, 1200.0, dhw=draw)
+    [(blocked_at, event)] = events_of(rows)
+    assert event is GuardEvent.OUTSIDE_CHANGE
+    assert blocked_at > 360.0
+    assert blocked_at >= 270.0 + 2 * 120.0  # three attempts counted after the draw's quiet time
+    during = [r for t, r in rows if 100.0 <= t <= 270.0]
+    assert all(r.judged is ChangeClass.NOT_JUDGED and not r.events for r in during)
+    assert not rows[-1][1].state.ignored
+
+
+@BOTH
+def test_a_draw_that_lasts_judges_nothing_at_all(config: GuardConfig) -> None:
+    """Hot water drawn from 100 s to the end: no event, no block and no ignored write, however
+    long the other controller holds; nothing is sent beyond the first attempts' resends."""
+    state = GuardState(after_outside=OTHER, rewritten_at=SPENT)
+    rows = drive(state, config, 1500.0, dhw=lambda t: t >= 100.0)
+    assert events_of(rows) == []
+    assert rows[-1][1].state.blocked is None
+    assert not rows[-1][1].state.ignored
 
 
 # --- S3: only the setpoint guard ----------------------------------------------------------------
