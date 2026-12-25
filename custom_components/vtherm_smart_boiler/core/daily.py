@@ -34,7 +34,7 @@ from typing import Any
 
 from .alarms import day_median, hysteresis_samples
 from .breaks import BreakBands
-from .building import DayPoint, LoadFit, fit_daily_load
+from .building import DayPoint, EarlyValue, LoadFit, early_building, fit_daily_load
 from .controller import ControlMode
 from .cycles import ClassifiedBurn, find_burns
 from .diagnosis import (
@@ -612,6 +612,25 @@ def fit_building(
     return LoadFit(loss, fitted, basis.days, basis.quality)
 
 
+def early_values(
+    days: Sequence[DaySummary],
+    threshold: Estimate,
+    since: Mapping[ParameterKey, float] | None = None,
+) -> dict[ParameterKey, EarlyValue]:
+    """W34: the early loss and the early heating threshold (``early_building``) over the kept
+    days, ``threshold`` the one in use. Each value by its own ``since``, as ``fit_building``'s:
+    the days that start from the moment the user reset that value on only — so a reset of one
+    leaves the other's days as they were. For showing only: never an ``Estimate`` of the
+    parameter set."""
+    since = since or {}
+    loss_from = since.get(ParameterKey.LOSS_COEFFICIENT, -math.inf)
+    threshold_from = since.get(ParameterKey.HEATING_THRESHOLD, -math.inf)
+    loss, where = early_building(_points_since(days, loss_from), threshold)
+    if threshold_from != loss_from:
+        _, where = early_building(_points_since(days, threshold_from), threshold)
+    return {ParameterKey.LOSS_COEFFICIENT: loss, ParameterKey.HEATING_THRESHOLD: where}
+
+
 def _points_since(days: Sequence[DaySummary], since: float) -> list[DayPoint]:
     return fit_points([day for day in days if day.start >= since])
 
@@ -753,6 +772,7 @@ __all__ = [
     "KEEP_DAYS",
     "DaySummary",
     "diagnosis_over_days",
+    "early_values",
     "fit_building",
     "outdoor_distribution",
     "summarize_day",

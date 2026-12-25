@@ -50,6 +50,11 @@ heating off (``CUTOFF_START``; the first look after a start too) and one where i
 (``CUTOFF_END``, with the status it ended into), each with the outdoor value, its source and the
 threshold; nothing inside the band. A look that does not tell it leaves it as it was. Entries kept
 before W33 have no threshold: they read as they were.
+
+W34: a reset of a measured building value (``BUILDING_RESET``) and its undo
+(``BUILDING_RESTORED``) are entries of their own: the value (``subject``), what it was
+(``value``, none where it had none) and who pressed — ``user``, the Home Assistant user's ID,
+never a name (none: an automation). Entries kept before W34 have no user: they read as they were.
 """
 
 from __future__ import annotations
@@ -132,6 +137,11 @@ class Kind(StrEnum):
     # warmer value asked for.
     LOWEST_WATER_FOUND = "lowest_water_found"
     PROBE_NOT_FOLLOWED = "probe_not_followed"
+    # W34: a measured building value was reset — ``subject`` the parameter
+    # (``core.parameters.ParameterKey``), ``value`` what it was, none where it had none — and the
+    # reset undone — ``subject`` the parameter. ``user``: who pressed (``Entry.user``).
+    BUILDING_RESET = "building_reset"
+    BUILDING_RESTORED = "building_restored"
 
 
 class Cause(StrEnum):
@@ -205,6 +215,10 @@ class Entry:
     was_reason: str | None = None  # I20.5: an alarm changed: what it found before
     changes: tuple[Change, ...] = ()  # I22.19: a settings save's fields, before → after
     threshold: float | None = None  # W33: the outdoor cut-off's threshold, °C
+    # W34: the Home Assistant user who pressed a reset or its undo, by ID; none: an automation,
+    # and an entry of another kind. Never a name here, never in the assistants' answers or the
+    # diagnostics download.
+    user: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -709,6 +723,27 @@ def probe_not_followed(at: float, shown: float | None, asked: float | None) -> E
     return Entry(at, Kind.PROBE_NOT_FOLLOWED, value=shown, previous=asked)
 
 
+def building_reset(at: float, parameter: str, value: float | None, user: str | None) -> Entry:
+    """W34: a measured building value, ``parameter``, was reset at ``at``; ``value`` what it was
+    (none where it had none; a number that is not finite is told as none), ``user`` who pressed
+    (none: an automation)."""
+    kept = None if value is None or not math.isfinite(value) else float(value)
+    return Entry(at, Kind.BUILDING_RESET, value=kept, subject=parameter, user=_user(user))
+
+
+def building_restored(at: float, parameter: str, user: str | None) -> Entry:
+    """W34: the reset of ``parameter`` was undone at ``at`` by ``user`` (none: an automation)."""
+    return Entry(at, Kind.BUILDING_RESTORED, subject=parameter, user=_user(user))
+
+
+def _user(raw: object) -> str | None:
+    """A user ID as kept: a non-empty text of at most ``TEXT_MAX`` characters; anything else —
+    a wrong type, an empty or an overlong text — is none, and the entry stays."""
+    if isinstance(raw, str) and 0 < len(raw) <= TEXT_MAX:
+        return raw
+    return None
+
+
 def prune(entries: Iterable[Entry], now: float) -> list[Entry]:
     """The entries of the last ``JOURNAL_DAYS`` days, ``JOURNAL_MAX`` at most, oldest first; the
     evidence on the newest ``WHY_MAX`` of them that carry one."""
@@ -747,6 +782,8 @@ def entry_to_stored(entry: Entry) -> dict[str, Any]:
         stored["changes"] = [change_to_stored(change) for change in entry.changes]
     if entry.threshold is not None:
         stored["threshold"] = round(entry.threshold, 2)
+    if entry.user is not None:
+        stored["user"] = entry.user
     return stored
 
 
@@ -835,6 +872,8 @@ def entry_from_stored(raw: object) -> Entry | None:
         was_reason=was_reason,
         changes=changes,
         threshold=threshold,
+        # W34: a user that cannot be read is none; the entry stays.
+        user=_user(raw.get("user")),
     )
 
 

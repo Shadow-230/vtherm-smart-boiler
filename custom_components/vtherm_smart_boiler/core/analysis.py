@@ -1,4 +1,5 @@
-"""The periodic analysis: summaries, diagnosis, trend warnings, report, outdoor check, building fit.
+"""The periodic analysis: summaries, diagnosis, trend warnings, report, outdoor check, building fit
+and its early values (W34, shown only).
 
 It runs every few minutes on a copy of the rolling history, off the event loop. Local day
 boundaries come from the caller: the core knows no time zones.
@@ -7,7 +8,7 @@ boundaries come from the caller: the core knows no time zones.
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from enum import StrEnum
 
 from .alarms import (
@@ -30,12 +31,13 @@ from .alarms import (
     trend_warning,
 )
 from .breaks import look_at_breaks
-from .building import LoadFit
+from .building import EarlyValue, LoadFit
 from .cycles import ClassifiedBurn
 from .daily import (
     DaySummary,
     day_settled,
     diagnosis_over_days,
+    early_values,
     fit_building,
     keep_known_control,
     summarize_day,
@@ -81,6 +83,9 @@ class Analysis:
     # where their signals are not mapped (``core.plausibility``).
     swap: SwapCheck | None = None
     indoor: IndoorCheck | None = None
+    # W34: the early loss and heating threshold over the kept days, each from its own reset on
+    # (``fit_since``) — shown only, never a parameter: nothing that decides reads them.
+    early: Mapping[ParameterKey, EarlyValue] = field(default_factory=dict)
 
 
 def analyse(
@@ -136,6 +141,9 @@ def analyse(
     fit = (  # every day kept, not only the rolling few
         None if threshold is None else fit_building([*kept, *new_days], threshold, now, fit_since)
     )
+    early = (  # W34: shown only, over the same days as the fit
+        {} if threshold is None else early_values([*kept, *new_days], threshold, fit_since)
+    )
     report, unit = _report(
         history, parameters, options, now, None if threshold is None else threshold.value, outdoor
     )
@@ -188,6 +196,7 @@ def analyse(
         report_unit=unit,
         outdoor=check,
         fit=fit,
+        early=early,
         new_days=tuple(day for day in new_days if day.has_data),
         starts=classify_starts(
             history,
