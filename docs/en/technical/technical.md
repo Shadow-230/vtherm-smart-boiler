@@ -125,7 +125,7 @@ tools/                                    recorder history importer for offline 
 devenv/                                   the test HA (Docker compose) for acceptance scenarios
 scripts/                                  helper scripts
 ├── env.sh                                runs a command with its tools and caches inside the project
-├── deploy_test.sh                        deploys the newest `qas` from GitHub, with the vendored VT and SmartPI, to the test HA
+├── deploy_test.sh                        deploys the newest `qas` (or a branch the owner names) from GitHub, with the vendored VT and SmartPI, to the test HA
 ├── bootstrap_node.sh                     puts Node.js into .tools/ to build the page
 ├── bootstrap_browser.sh                  puts a headless Chromium into .tools/ for the page's screenshots
 ├── bootstrap_dashboard.sh                puts the VTherm Dashboard's released frontend into .tools/
@@ -1209,9 +1209,10 @@ it was read. It goes with the entry's other stores when the entry is removed.
 `core/history_store.py`) is a cache of what the recorder holds: the rolling history's recorded
 series — the signals, the weather, VT's helper, the circuits' requests, the setpoint read-back
 and the control state — as the plugin held them, in `<domain>.<entry_id>.history` (version 1,
-format 1). Each series is one line of text: moments in whole seconds, numbers exactly as kept, a
-text by its code. Every sample is before the copy's cut, half a second off the whole seconds, so
-no row sits on the gap's start (the recorder's read skips a row there). A fingerprint says what
+format 2). Each series is one line of text: moments in whole milliseconds, numbers exactly as
+kept, a text by its code. A moment is cut down to the millisecond, never rounded up, so a burn of
+a tenth of a second is kept and no sample reaches the copy's cut (the recorder's read skips a row
+on the gap's start). A copy of format 1 (whole seconds) is not used. A fingerprint says what
 each series is read from (its registry entry, unit, kind, band and gateway reading), with the
 plugin's version and the unit taken for a unitless temperature. The copy is not used, and the
 recorder is read in full, on any doubt: another format, store or plugin version, other entities,

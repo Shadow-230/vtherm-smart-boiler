@@ -53,6 +53,10 @@ are GitHub pre-releases.
 
 ### Fixed
 
+- **Short burns kept across a reload**: a burn shorter than a second is no longer lost from the
+  history when the plugin is reloaded or Home Assistant restarts. Before, the history's copy
+  kept whole seconds, so such a burn vanished from the burns. After the update the history is
+  read once in full from Home Assistant's recorder, as at every update.
 - **Unstable ignition**: with the boiler's own counts of failed starts or lost flames picked, each
   is now counted once, also after a count started again from 0 at the boiler. Before, a restart of
   the gateway later that day could count the same ones twice, which could raise a false alarm, and

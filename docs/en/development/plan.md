@@ -216,7 +216,8 @@ confirms that code instead of testing it again, where the code and its packages 
 A pull request into `qas` that changes documents alone runs only the documents' tests, in about
 two minutes, and leaves no marker, so a pull request into `main` right after it runs the full set
 itself (`CONTRIBUTING.md`, "Checks").
-The test HA takes the newest `qas` from GitHub, never a local copy, on the owner's word.
+The test HA takes the newest `qas` from GitHub, never a local copy, on the owner's word. Another
+branch only where the owner names it (`--owner-branch`).
 
 Every place data enters the plugin has negative tests (the owner, 2026-12-05/06;
 `docs/en/development/plans/plan-i19-wrong-input.md`). The places are the device files, the forms,

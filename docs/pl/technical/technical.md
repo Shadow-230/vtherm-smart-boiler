@@ -127,7 +127,7 @@ tools/                                    import historii z recordera do analizy
 devenv/                                   testowy HA (Docker compose) do scenariuszy odbiorczych
 scripts/                                  skrypty pomocnicze
 ├── env.sh                                uruchamia polecenie z narzędziami i pamięcią podręczną w projekcie
-├── deploy_test.sh                        wdraża najnowszy `qas` z GitHuba, z dołączonymi VT i SmartPI, do testowego HA
+├── deploy_test.sh                        wdraża najnowszy `qas` (albo gałąź wskazaną przez właściciela) z GitHuba, z dołączonymi VT i SmartPI, do testowego HA
 ├── bootstrap_node.sh                     wkłada Node.js do .tools/, by zbudować stronę
 ├── bootstrap_browser.sh                  wkłada bezgłowy Chromium do .tools/ dla zrzutów ekranu strony
 ├── bootstrap_dashboard.sh                wkłada wydany frontend VTherm Dashboard do .tools/
@@ -1258,11 +1258,11 @@ zapisywane, zanim go odczytano. Znika razem z innymi magazynami wpisu, gdy wpis 
 **Kopia historii** (`history_store` w `coordinator.py`, jej format i sprawdzenia w
 `core/history_store.py`) to pamięć podręczna tego, co trzyma rejestrator: zapisane serie historii
 kroczącej — sygnały, pogoda, pomocnik VT, żądania obiegów, odczyt zwrotny nastawy i stan
-sterowania — tak, jak trzymała je wtyczka, w `<domain>.<entry_id>.history` (wersja 1, format 1).
-Każda seria to jeden wiersz tekstu: chwile w pełnych sekundach, liczby dokładnie tak, jak
-zapisane, tekst przez swój kod. Każda próbka jest przed cięciem kopii, pół sekundy od pełnych
-sekund, więc żaden wiersz nie wypada na początku luki (odczyt rejestratora pomija wiersz w tym
-miejscu). Odcisk mówi, z czego czytana jest każda seria (jej wpis w rejestrze, jednostka, rodzaj,
+sterowania — tak, jak trzymała je wtyczka, w `<domain>.<entry_id>.history` (wersja 1, format 2).
+Każda seria to jeden wiersz tekstu: chwile w pełnych milisekundach, liczby dokładnie tak, jak
+zapisane, tekst przez swój kod. Chwila jest obcinana do milisekundy, nigdy zaokrąglana w górę,
+więc spalanie trwające ułamek sekundy zostaje, a żadna próbka nie sięga cięcia kopii (odczyt
+rejestratora pomija wiersz na początku luki). Kopia w formacie 1 (pełne sekundy) nie jest używana. Odcisk mówi, z czego czytana jest każda seria (jej wpis w rejestrze, jednostka, rodzaj,
 próg i odczyt bramki), z wersją wtyczki i jednostką przyjmowaną dla temperatury bez jednostki.
 Kopia nie jest używana, a rejestrator jest czytany w całości, przy każdej wątpliwości: inny
 format, wersja magazynu albo wtyczki, inne encje, inna jednostka albo reguła odczytu, cięcie przed

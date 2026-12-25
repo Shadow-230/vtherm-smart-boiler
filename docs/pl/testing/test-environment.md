@@ -139,6 +139,17 @@ hosta Proxmox, więc zapora na nim jest poza jego zasięgiem.
   istnieje tylko lokalnie, jest odrzucany. Sam skrypt musi być skryptem z `qas`, bajt w bajt:
   kopia, w której skrypt różni się od skryptu z `qas` choćby jednym bajtem (nowszy, starszy albo
   edytowany), jest odrzucana. Najpierw trzeba podciągnąć skrypt do `qas`.
+- Inna gałąź jest wysyłana tylko na słowo właściciela dla tej gałęzi (właściciel, 2026-12-25), by
+  zmianę dało się przetestować, zanim zostanie scalona: `--owner-branch NAME` bierze gałąź `NAME`
+  tego samego repozytorium na GitHubie zamiast `qas`. Razem z nim `--commit HASH` (pełny skrót
+  z 40 cyfr) bierze wcześniejszy commit tej gałęzi zamiast najnowszego, więc gałąź, która poszła
+  dalej w trakcie testu, można wdrożyć jeszcze raz taką, jaka była. Sam skrypt musi być wtedy
+  skryptem tego commita, bajt w bajt, tak jak w innym razie musi być skryptem z `qas`. Bez tych
+  argumentów wysyłany jest najnowszy `qas` i nic niescalonego do `qas` nie trafi na host
+  testowy. Błędne argumenty kończą się kodem 2: nazwa, która nie jest zwykłą nazwą gałęzi,
+  `--owner-branch` podane dwa razy, `--commit` bez `--owner-branch` albo skrót, który nie jest
+  pełny. Gałąź, której GitHub nie ma, albo commit spoza historii gałęzi na GitHubie jest
+  odrzucany (`Refused:`, kod 6). Gdzie ta część mówi `qas`, tam podana gałąź go zastępuje.
 - VT i SmartPI są jedynym wyjątkiem: to nie jest kod tego projektu i nadal pochodzą z `vendor/`.
   Przed każdym wdrożeniem robione są dwa sprawdzenia (warunek właściciela, 2026-12-20):
   1. Każde dowiązanie w `vendor/custom_components/` musi wskazywać folder, który podaje przypięcie
@@ -181,18 +192,20 @@ hosta Proxmox, więc zapora na nim jest poza jego zasięgiem.
   prowadzi, albo nieczytelny plik), daje linię `Refused:` z „the files could not be packed” i
   słowami samego `tar`, kod wyjścia 6; z hostem nie ma połączenia.
 - Co wypisuje wdrożenie (standardowe wyjście), w tej kolejności: próbny przebieg najpierw
-  wypisuje `Would deploy to …`; potem `Source: qas on GitHub (<adres>), commit
-  <commit>.`; po jednej linii dla VT i SmartPI — że to przypięcie z testów i najnowsze wydanie,
+  wypisuje `Would deploy to …`; potem `Source: <gałąź> on GitHub (<adres>), commit
+  <commit>.` (`qas` albo gałąź podana w `--owner-branch`), a z tym argumentem linię `Sent on the
+  owner's word (--owner-branch).`; po jednej linii dla VT i SmartPI — że to przypięcie z testów i najnowsze wydanie,
   albo że wyszło nowsze, pominięte na słowo właściciela (`--owner-declined`); z `--own-vt` jedna
   linia `VT and SmartPI: the instance's own (--own-vt).`; linię o Home Assistancie; przy
   prawdziwym wdrożeniu, po krokach na hoście, `Deployed to <host> (container …, port …); Home
   Assistant is restarting.`; i potem zapis w jednej linii: `Record: SOURCE=github
-  COMMIT=<commit> TREE=<tree> VT=<wersja> SMARTPI=<wersja> VT_NEWEST=<tag>
+  BRANCH=<gałąź> COMMIT=<commit> TREE=<tree> VT=<wersja> SMARTPI=<wersja> VT_NEWEST=<tag>
   SMARTPI_NEWEST=<tag>`. Próbny przebieg wypisuje zapis po linii o Home Assistancie, a po zapisie
   listę plików, które by wysłał.
 - Prawdziwe wdrożenie trzyma zapis w pliku `deployed.txt` w katalogu instancji na maszynie
-  testowej (`TEST_HA_DIR` albo `TEST_HA_DIR_N`), osiem linii: `DEPLOYED_AT=` (czas UTC albo
-  `unknown`, gdy zegar maszyny nie dał odpowiedzi), `SOURCE=github`, `COMMIT=`, `TREE=`, `VT=`,
+  testowej (`TEST_HA_DIR` albo `TEST_HA_DIR_N`), dziewięć linii: `DEPLOYED_AT=` (czas UTC albo
+  `unknown`, gdy zegar maszyny nie dał odpowiedzi), `SOURCE=github`, `BRANCH=` (`qas` albo gałąź
+  wysłana na słowo właściciela), `COMMIT=`, `TREE=`, `VT=`,
   `SMARTPI=`, `VT_NEWEST=`, `SMARTPI_NEWEST=` (cztery ostatnie to `own` z `--own-vt`). Każda
   instancja ma własny. Nie ma linii `CHANGES` ani commita `unknown`: gdy commita nie da się
   odczytać, wdrożenie jest odrzucane. Poprzedni zapis jest usuwany, gdy wymieniany jest pierwszy
@@ -201,8 +214,9 @@ hosta Proxmox, więc zapora na nim jest poza jego zasięgiem.
   takiego, który podaje pliki, których już nie ma.
 - Raport i pull request z `qas` do `main` podają przetestowany commit z tego zapisu i mówią, czy
   jego drzewo jest drzewem idącym do `main`.
-- J4 sprawdza zapis na starcie. Sesja testowa wdraża (najnowszy `qas`), staje na commicie, który
-  wypisało wdrożenie (pobiera `qas` z `origin`, potem przechodzi na ten commit) i uruchamia
+- J4 sprawdza zapis na starcie. Sesja testowa wdraża (najnowszy `qas` albo gałąź wskazana przez właściciela), staje na commicie, który
+  wypisało wdrożenie (pobiera `qas` albo tę gałąź z `origin`, potem przechodzi na ten commit;
+  program porównuje commit, nie nazwę gałęzi) i uruchamia
   scenariusze. Zanim cokolwiek połączy się z Home Assistantem, program robi te sprawdzenia, w tej
   kolejności. Przy pierwszym, które nie przejdzie, kończy jedną linią, `J4 refused: …`, i kodem
   wyjścia 1.
@@ -247,8 +261,8 @@ hosta Proxmox, więc zapora na nim jest poza jego zasięgiem.
   `compose.vendored.yaml`, konfigurację, którą nazywa `--config NAME` (`devenv/config/NAME.yaml`;
   domyślnie `devenv/config/configuration.yaml`) oraz — chyba że podano `--own-vt` — dołączone VT i
   SmartPI jako pliki — dowiązania do `vendor/` są zamieniane na pliki — jednym strumieniem tar
-  przez SSH. Wysyła tylko pliki `qas` w stanie, jaki trzyma GitHub, więc lokalna zmiana nie trafia
-  do żadnej instancji. Maszyna,
+  przez SSH. Wysyła tylko pliki `qas` (albo gałęzi wskazanej przez właściciela) w stanie, jaki trzyma
+  GitHub, więc lokalna zmiana nie trafia do żadnej instancji. Maszyna,
   która uruchamia skrypt, potrzebuje `git`, `curl`, `tar` i `ssh`, a także `python3`, chyba że
   podano
   `--own-vt` (czyta odpowiedź GitHuba; gdy brakuje `python3`, wdrożenie kończy się kodem 1 przed
@@ -267,6 +281,15 @@ hosta Proxmox, więc zapora na nim jest poza jego zasięgiem.
 W konfiguracjach nie ma `default_config`, więc nic nie skanuje sieci lokalnej. Do `config/`
 kopiowana jest tylko wybrana konfiguracja, jako `configuration.yaml`; własne pliki instancji w tym
 katalogu zostają nietknięte.
+
+Symulator potrafi dołożyć inne obiegi grzewcze, w ustawieniach albo w czasie pracy. `circuits`
+(albo usługa `boiler_sim.set_circuits`) wymienia obiegi zasilane wprost pompą własną, za stałym
+zaworem termostatycznym albo mieszane przez kocioł lub moduł mieszający; bez listy wracają
+skonfigurowane. `second_circuit` tworzy encje obiegu, który kocioł miesza sam, a
+`boiler_sim.set_second_circuit` ustawia jego usterki. `lowest_water` (albo
+`boiler_sim.set_lowest_water`) ustawia najniższą wodę, do jakiej pracuje kocioł, kto by o nią nie
+prosił. Pola usług opisuje `sim/custom_components/boiler_sim/services.yaml`. Służą tylko do testów
+i nie przechodzą przez restart.
 
 ## 4. Instalacja testowa
 

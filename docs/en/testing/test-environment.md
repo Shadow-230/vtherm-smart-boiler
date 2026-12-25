@@ -140,6 +140,17 @@ Proxmox host, so the firewall there is out of its reach.
   exists only locally is refused. The script itself must be `qas`'s, byte for byte: a checkout
   whose script differs from `qas`'s in any byte (ahead, behind or edited) is refused. Bring the
   script up to `qas` first.
+- Another branch is sent only on the owner's word for that branch (the owner, 2026-12-25), so a
+  change can be tested before it is merged: `--owner-branch NAME` takes the branch `NAME` of the
+  same repository on GitHub instead of `qas`. With it, `--commit HASH` (the full hash of 40
+  digits) takes an earlier commit of that branch instead of its newest, so a branch that moved
+  on during a test can be deployed again as it was. The script itself must then be that
+  commit's, byte for byte, as it must be `qas`'s otherwise. Without these arguments the newest
+  `qas` is sent, and nothing not merged into `qas` can reach the test host. Wrong arguments end
+  with exit code 2: a name that is not a plain branch name, `--owner-branch` given twice,
+  `--commit` without `--owner-branch`, or a hash that is not a full one. A branch GitHub does
+  not hold, or a commit that is not in the branch's history on GitHub, is refused (`Refused:`,
+  exit code 6). Wherever this section says `qas`, the branch named stands for it.
 - VT and SmartPI are the one exception: they are not this project's code and still come from
   `vendor/`. Before each deploy two checks are made (the owner's condition, 2026-12-20):
   1. Each link in `vendor/custom_components/` must point to the folder the tests' pin names (the
@@ -179,18 +190,20 @@ Proxmox host, so the firewall there is out of its reach.
   file) is a `Refused:` line with "the files could not be packed" and tar's own words, exit code
   6, and the host is not contacted.
 - What the deploy prints (standard output), in this order: a dry run first prints `Would deploy
-  to …`; then `Source: qas on GitHub (<address>), commit
-  <commit>.`; one line for each of VT and SmartPI, saying it is the tests' pin and the newest
+  to …`; then `Source: <branch> on GitHub (<address>), commit
+  <commit>.` (`qas`, or the branch given with `--owner-branch`), and with that argument the line
+  `Sent on the owner's word (--owner-branch).`; one line for each of VT and SmartPI, saying it is the tests' pin and the newest
   release, or that a newer release is out and left out on the owner's word
   (`--owner-declined`); with `--own-vt` the one line `VT and SmartPI: the instance's own
   (--own-vt).`; the Home Assistant line; for a real deploy, after the host's steps, `Deployed to
   <host> (container …, port …); Home Assistant is restarting.`; and then the record in one line:
-  `Record: SOURCE=github COMMIT=<commit> TREE=<tree> VT=<version> SMARTPI=<version>
+  `Record: SOURCE=github BRANCH=<branch> COMMIT=<commit> TREE=<tree> VT=<version> SMARTPI=<version>
   VT_NEWEST=<tag> SMARTPI_NEWEST=<tag>`. A dry run prints the record after the Home Assistant
   line, and the list of the files it would send after the record.
 - A real deploy keeps the record in `deployed.txt` in the instance's directory on the test
-  machine (`TEST_HA_DIR`, or `TEST_HA_DIR_N`), eight lines: `DEPLOYED_AT=` (UTC time, or
-  `unknown` where the machine's clock gave no answer), `SOURCE=github`, `COMMIT=`, `TREE=`,
+  machine (`TEST_HA_DIR`, or `TEST_HA_DIR_N`), nine lines: `DEPLOYED_AT=` (UTC time, or
+  `unknown` where the machine's clock gave no answer), `SOURCE=github`, `BRANCH=` (`qas`, or the
+  branch sent on the owner's word), `COMMIT=`, `TREE=`,
   `VT=`, `SMARTPI=`, `VT_NEWEST=`, `SMARTPI_NEWEST=` (the last four are `own` with `--own-vt`).
   Every instance has its own. There is no `CHANGES` line and no `unknown` commit: where the
   commit cannot be read, the deploy is refused. The earlier record is removed as the first file
@@ -199,8 +212,9 @@ Proxmox host, so the firewall there is out of its reach.
   leaves no record, never one that names files no longer there.
 - A report and the pull request from `qas` into `main` name the tested commit from this record,
   and say whether its tree is the tree going to `main`.
-- J4 checks the record when it starts. A test session deploys (the newest `qas`), stands on the
-  commit the deploy printed (fetch `qas` from `origin`, then check out that commit) and runs the
+- J4 checks the record when it starts. A test session deploys (the newest `qas`, or the branch the owner named), stands on the
+  commit the deploy printed (fetch `qas`, or that branch, from `origin`, then check out that
+  commit; the runner compares the commit, not the branch name) and runs the
   scenarios. Before anything connects to Home Assistant the runner makes these checks, in this
   order. At the first one that fails it ends with one line, `J4 refused: …`, and exit code 1.
   1. None of `PYTHONPATH`, `NODE_OPTIONS` and `PYTHONPYCACHEPREFIX` is set (an empty value counts
@@ -243,7 +257,8 @@ Proxmox host, so the firewall there is out of its reach.
   the configuration `--config NAME` names (`devenv/config/NAME.yaml`; by default
   `devenv/config/configuration.yaml`) and, unless `--own-vt` is given, the vendored VT and
   SmartPI as files — links into `vendor/` followed — in one tar stream over SSH. It sends only
-  `qas`'s files as GitHub holds them, so a local edit reaches no instance. The machine that runs
+  the files of `qas` (or of the branch the owner named) as GitHub holds them, so a local edit
+  reaches no instance. The machine that runs
   the script needs `git`, `curl`, `tar` and `ssh`, and `python3` unless `--own-vt` is given (it
   reads GitHub's answer; where `python3` is missing, the deploy ends with 1 before any network).
   On the test host the stream itself needs only `tar`. Each integration replaces its old copy
@@ -259,6 +274,15 @@ Proxmox host, so the firewall there is out of its reach.
 The configurations have no `default_config`, so nothing scans the local network. Only the chosen
 configuration is copied into `config/`, as `configuration.yaml`; the instance's own files there
 are left alone.
+
+The simulator can fit other heating circuits, by its settings or while it runs. `circuits` (or the
+service `boiler_sim.set_circuits`) lists circuits fed straight by a pump of their own, behind a
+fixed thermostatic valve, or mixed by the boiler or by a mixer module; without a list the
+configured ones come back. `second_circuit` makes the entities of the circuit the boiler mixes
+itself, and `boiler_sim.set_second_circuit` sets its faults. `lowest_water` (or
+`boiler_sim.set_lowest_water`) sets the lowest water the boiler works to, whoever asks. The
+services' fields are described in `sim/custom_components/boiler_sim/services.yaml`. They are for
+tests only and are not kept through a restart.
 
 ## 4. The test installation
 
