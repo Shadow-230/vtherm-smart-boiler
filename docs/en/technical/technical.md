@@ -260,8 +260,11 @@ Also in the setup:
   the gateway's identifiers are hidden, while service names and versions stay readable. An entry
   whose setup failed still gives its options, its state and the control state read from its store.
 - `button.py` — the buttons: reset the comfort correction, reset the building model's measured heat
-  loss or heating threshold, and "Heat hot water now", which makes a hot-water request (the user's
-  automation acts on it; nothing is written to the boiler).
+  loss or heating threshold, undo each of those two resets (`restore_loss_coefficient`,
+  `restore_heating_threshold`, unavailable while there is nothing to undo), and "Heat hot water
+  now", which makes a hot-water request (the user's automation acts on it; nothing is written to
+  the boiler). The two resets and the two undos are pressed by an administrator or an automation
+  only, as "Heat hot water now" is (`pressed_by`): any other user is refused.
 
 **Coordinator (`coordinator.py`, `SmartBoilerCoordinator`).** Follows the mapped entities,
 keeps a rolling history and computes what the entities publish. A quick path runs on state
@@ -337,7 +340,32 @@ each side of the threshold in use, else below that threshold; the loss carries i
 widened by the lag-1 autocorrelation of the residuals in time order (`core/regression.py`:
 effective sample size, Student's t), held within ±15 % and ±100 %; above ±50 % the loss is
 shown, never used. The fit is checked on `sim/house_days.py`, a house by the day with a known
-loss and correlated errors (`tests/sim/test_building_range.py`). Each day summary also keeps its
+loss and correlated errors (`tests/sim/test_building_range.py`).
+
+**The early building values.** `early_building` (`core/building.py`), a pure function, gives the
+heat loss and the heating threshold a first value from the third heating day, while the fit does
+not count. It tries every threshold from 5 to 22 °C (0.25 K apart), each with the loss that fits
+the days best through it, and weighs each by how likely it is beforehand (a normal curve of
+15 °C with 2.5 K, or 2 K around a threshold that counts) and by how well the days fit it. The
+scatter of a day's heat starts as 4 imagined days of 15 % and gives way to the real ones; days
+that follow each other count for less (a correlation of 0.5 until 10 days can tell it, then
+measured, 0.3 to 0.8). The value is the middle of what is left, its range the 2.5–97.5 % part,
+never narrower than ±15 %; none is given under 3 days or where the loss's range is ±100 % or
+wider. The fit's rule that a merely assumed threshold is never fitted through is kept for the
+value that counts; here that error is in the range. The early values travel apart
+(`Analysis.early`, `MonitorData.early`), never in `ParameterSet`, so nothing that asks for a
+parameter can get one: only the coordinator, the sensors and the assistants' tool read them.
+Control reads neither building value, and the early one decides nothing in the monitor either
+(the diagnosis, the degree-days, the estimate from power and the outdoor cut-off's hint ask for
+a value that counts). They are not stored; the first analysis after a start works them out from
+the kept days. `async_reset_measured` keeps, beside `fit_since`, the earlier reset's moment (the
+store's `fit_undo`, a year at most); `async_restore_measured` puts it back and starts an analysis.
+A record whose moment is not `fit_since`'s own is ignored, and an earlier version drops it at its
+next save. The journal has the kinds `building_reset` and `building_restored`, with the user's ID
+(none for an automation); the page's command gives the user's name to an administrator only, and
+the assistants' tools and the diagnostics download get no ID.
+
+Each day summary also keeps its
 burns under 3 minutes (`very_short_burns`), the gas of its hot-water burns (`dhw_gas`) and the
 median of its hysteresis samples (`hysteresis_median`, from 5 pauses), its heating burn time
 at the boiler's full rate (`full_rate_s`, from the modulation and both outputs) and the return's
@@ -393,6 +421,20 @@ Also in the monitor:
   never control.
 - `core/lowest_water.py` — what the monitor shows about the lowest water temperature and about the
   wall thermostat on a gateway: evidence and a suggestion; it changes no setting and writes nothing.
+  The evidence is counted by water band (`core/water_bands.py`): each complete heating burn goes
+  into a 2 K band (10 to 90 °C) of its setpoint at its start, and each day keeps per band the
+  burns counted and those short (`DaySummary.water_bands`), in two lists: the main curve's burns
+  and those of the hours another device held the boiler. The judgement takes the last 28 days, and
+  up to 180 where the plugin sets the water and a band is short of its 20 burns: the coldest
+  band with 20 burns, at most half of them short, is good enough; more than half short with a
+  warmer band that is not gives one 2 K step (never above 50 °C, never closer than 2 K below the
+  lowest cap); every band mostly short gives `short_everywhere`. The settings key is unchanged
+  (a new one would take the kept days from the heat loss); bands that cannot be true are read as
+  none and the day is kept. The estimate from power is the curve's own water at the outdoor
+  temperature where the house needs the boiler's lowest power
+  (`curve.flow(model.outdoor_at_load(lowest power))`, the diagnosis's own model, so both building
+  values must count); it assumes the curve just keeps the rooms warm with the valves open, so it
+  is never a suggestion.
 - `core/heat.py` — whether the boiler's heat is reaching a zone's emitters now, shown in the
   diagnostics.
 - `core/heat_sign.py` — the information alarm "no sign the boiler heats": heating is commanded
@@ -1282,7 +1324,7 @@ control or of a signal keeps its own rule, as before.
 | `room_cannot_call` (one per room) | advice | the look at each room's wait against VT's thresholds (I22.17) |
 | `zone_cycle_short` (one per room) | advice | a check of VT's settings for each room (K4) |
 | `vt_thermostats_not_counted` (one per thermostat) | advice | a check of VT's settings; fixable: its fix flow marks that thermostat outside the boiler on purpose |
-| `lowest_water_suggestion` (one issue; texts `lowest_water_suggestion`, `…_boiler`) | advice | the week's analysis (X6): its wording follows who sets the water — control set up and switched on, not whether it holds the boiler this moment — and changes in place; left as it is while nothing can be judged (a stand-alone gateway with control off, the control's own read-back away while control is off); dropped once enough burns are not mostly short, too few are left, no raise fits under the caps, or a signal it reads is unmapped |
+| `lowest_water_suggestion` (one issue; texts `lowest_water_suggestion`, `…_boiler`) | advice | the week's analysis (X6): its wording follows who sets the water — control set up and switched on, not whether it holds the boiler this moment — and changes in place; left as it is while nothing can be judged (a stand-alone gateway with control off, the control's own read-back away while control is off); dropped once enough burns are not mostly short, too few are left, every band is mostly short (`short_everywhere`), no raise fits under the caps, or a signal it reads is unmapped; its reference reads as the judged band |
 | `boiler_power_limit` | advice | the long-burn analysis; goes when the flame is known off, as one found in the run; an unknown flame changes nothing (G11 E) |
 | `dhw_split_suspect` | advice | the kept days' analysis (I13.5) |
 | `flow_return_swapped`, `outdoor_sensor_indoor`, `…_weather` | advice | the last day's plausibility analysis (I19.11) |

@@ -267,8 +267,12 @@ Także w konfiguracji wpisu:
   Wpis, którego konfiguracja się nie udała, nadal podaje swoje opcje, swój stan i stan sterowania
   odczytany z jego magazynu.
 - `button.py` — przyciski: zerowanie korekty komfortu, zerowanie zmierzonej straty ciepła albo
-  progu grzania z modelu budynku oraz „Ciepła woda teraz”, które składa prośbę o ciepłą wodę
-  (działa na niej automatyka użytkownika; do kotła nic nie jest zapisywane).
+  progu grzania z modelu budynku, cofnięcie każdego z tych dwóch wyzerowań
+  (`restore_loss_coefficient`, `restore_heating_threshold`, niedostępne, gdy nie ma czego
+  cofać) oraz „Ciepła woda teraz”, które składa prośbę o ciepłą wodę (działa na niej automatyka
+  użytkownika; do kotła nic nie jest zapisywane). Dwa wyzerowania i dwa cofnięcia naciska tylko
+  administrator albo automatyzacja, tak jak „Ciepła woda teraz” (`pressed_by`): każdy inny
+  użytkownik zostaje odrzucony.
 
 **Koordynator (`coordinator.py`, `SmartBoilerCoordinator`).** Śledzi wskazane encje, trzyma
 historię kroczącą i wylicza to, co publikują encje. Szybka ścieżka działa przy zmianach stanu i
@@ -345,7 +349,33 @@ magazynie), z błędu nachylenia poszerzonego o autokorelację reszt z dnia na d
 (`core/regression.py`: efektywna liczba dni, rozkład t Studenta), trzymany między ±15 % a
 ±100 %; powyżej ±50 % straty są pokazywane, ale nieużywane. Dopasowanie jest sprawdzane na
 `sim/house_days.py`, domu liczonym dzień po dniu ze znanymi stratami i powiązanymi błędami
-(`tests/sim/test_building_range.py`). Każde podsumowanie dnia trzyma też swoje palenia krótsze
+(`tests/sim/test_building_range.py`).
+
+**Wstępne wartości budynku.** `early_building` (`core/building.py`), czysta funkcja, daje
+stratom ciepła i progowi grzania pierwszą wartość od trzeciego dnia grzania, gdy dopasowanie się
+jeszcze nie liczy. Próbuje każdego progu od 5 do 22 °C (co 0,25 K), każdego ze stratą, która
+przez niego najlepiej pasuje do dni, i waży każdy tym, jak jest prawdopodobny z góry (krzywa
+normalna wokół 15 °C z 2,5 K albo z 2 K wokół progu, który się liczy), i tym, jak dobrze pasują
+do niego dni. Rozrzut ciepła dnia zaczyna jako 4 wyobrażone dni po 15 % i ustępuje prawdziwym;
+dni następujące po sobie liczą się mniej (korelacja 0,5, dopóki 10 dni nie pozwoli jej ocenić,
+potem zmierzona, od 0,3 do 0,8). Wartość to środek tego, co zostało, zakres to jego część
+2,5–97,5 %, nigdy węższy niż ±15 %; przy mniej niż 3 dniach albo przy zakresie strat ±100 % lub
+szerszym nie ma żadnej. Reguła dopasowania, że nigdy nie przechodzi ono przez próg tylko
+przyjęty, zostaje dla wartości, która się liczy; tu ten błąd jest w zakresie. Wartości wstępne
+wędrują osobno (`Analysis.early`, `MonitorData.early`), nigdy w `ParameterSet`, więc nic, co
+prosi o parametr, nie może ich dostać: czytają je tylko koordynator, czujniki i narzędzie
+asystentów. Sterowanie nie czyta żadnej wartości budynku, a wstępna niczego nie rozstrzyga też w
+monitorze (diagnoza, stopniodni, szacunek z mocy i podpowiedź odcięcia zewnętrznego proszą o
+wartość, która się liczy). Nie są zapisywane; pierwsza analiza po starcie liczy je z
+przechowanych dni. `async_reset_measured` trzyma obok `fit_since` moment wcześniejszego
+wyzerowania (`fit_undo` w magazynie, najwyżej rok); `async_restore_measured` go przywraca i
+uruchamia analizę. Zapis, którego moment nie jest własnym momentem `fit_since`, jest ignorowany,
+a wcześniejsza wersja porzuca go przy następnym zapisie. Dziennik ma rodzaje `building_reset` i
+`building_restored`, z identyfikatorem użytkownika (brak dla automatyzacji); polecenie strony
+podaje imię użytkownika tylko administratorowi, a narzędzia asystentów i plik diagnostyczny nie
+dostają żadnego identyfikatora.
+
+Każde podsumowanie dnia trzyma też swoje palenia krótsze
 niż 3 minuty (`very_short_burns`), gaz paleń ciepłej wody (`dhw_gas`) i medianę swoich próbek
 histerezy (`hysteresis_median`, od 5 przerw), czas paleń na c.o. przy pełnej mocy kotła
 (`full_rate_s`, z modulacji i obu mocy) i całkę temperatury powrotu po czasie, na którym opiera
@@ -402,6 +432,20 @@ Także w monitorze:
   sterowanie.
 - `core/lowest_water.py` — to, co monitor pokazuje o najniższej temperaturze wody i o termostacie
   ściennym na bramce: dowody i podpowiedź; niczego nie zmienia w ustawieniach ani nie zapisuje.
+  Dowody liczy się według przedziałów wody (`core/water_bands.py`): każde pełne palenie na
+  ogrzewanie trafia do przedziału 2 K (od 10 do 90 °C) swojej nastawy na początku, a każdy dzień
+  trzyma na przedział liczbę paleń policzonych i krótkich (`DaySummary.water_bands`), w dwóch
+  listach: palenia krzywej głównej i palenia godzin, gdy kocioł trzymało inne urządzenie. Ocena
+  bierze ostatnie 28 dni, a do 180, gdy wodę ustawia wtyczka, a przedziałowi brakuje 20 paleń:
+  najzimniejszy przedział z 20 paleniami, z najwyżej połową krótkich, jest dość dobry; więcej niż
+  połowa krótkich przy cieplejszym przedziale, który taki nie jest, daje jeden krok 2 K (nigdy
+  powyżej 50 °C, nigdy bliżej niż 2 K poniżej najniższego ograniczenia); każdy przedział w
+  większości krótki daje `short_everywhere`. Klucz ustawień się nie zmienia (nowy zabrałby
+  przechowane dni stratom ciepła); przedziały, które nie mogą być prawdziwe, są czytane jako
+  brak, a dzień zostaje. Szacunek z mocy to własna woda krzywej przy temperaturze zewnętrznej, przy
+  której dom potrzebuje najniższej mocy kotła (`curve.flow(model.outdoor_at_load(najniższa
+  moc))`, własny model diagnozy, więc obie wartości budynku muszą się liczyć); zakłada, że krzywa
+  po prostu utrzymuje ciepło w pokojach przy otwartych zaworach, więc nigdy nie jest podpowiedzią.
 - `core/heat.py` — czy ciepło kotła dociera teraz do grzejników strefy; pokazywane w diagnostyce.
 - `core/heat_sign.py` — alarm informacyjny „brak oznak, że kocioł grzeje”: grzanie jest zlecone,
   gdy strefa woła, a płomień jest znany jako wyłączony (albo przepływ nie rośnie) przez ustalony
@@ -1334,7 +1378,7 @@ termostat. **Stan bieżący** sterowania albo sygnału ma, jak dotąd, własną 
 | `room_cannot_call` (jedno na pokój) | rada | spojrzenie na czekanie każdego pokoju wobec progów VT (I22.17) |
 | `zone_cycle_short` (jedno na pokój) | rada | sprawdzenie ustawień VT dla każdego pokoju (K4) |
 | `vt_thermostats_not_counted` (jedno na termostat) | rada | sprawdzenie ustawień VT; z naprawą: jej przepływ oznacza ten termostat jako celowo poza kotłem |
-| `lowest_water_suggestion` (jedno zgłoszenie; teksty `lowest_water_suggestion`, `…_boiler`) | rada | analiza tygodnia (X6): jego brzmienie idzie za tym, kto ustawia wodę — sterowanie ustawione i włączone, a nie to, czy trzyma kocioł w tej chwili — i zmienia się na miejscu; zostaje bez zmian, gdy nie da się nic ocenić (samodzielna bramka z wyłączonym sterowaniem, własny odczyt zwrotny sterowania niedostępny przy wyłączonym sterowaniu); znika, gdy dość spaleń nie jest w większości krótkich, gdy zostało ich za mało, gdy żadne podniesienie nie mieści się pod limitami albo gdy sygnał, który czyta, nie jest przypisany |
+| `lowest_water_suggestion` (jedno zgłoszenie; teksty `lowest_water_suggestion`, `…_boiler`) | rada | analiza tygodnia (X6): jego brzmienie idzie za tym, kto ustawia wodę — sterowanie ustawione i włączone, a nie to, czy trzyma kocioł w tej chwili — i zmienia się na miejscu; zostaje bez zmian, gdy nie da się nic ocenić (samodzielna bramka z wyłączonym sterowaniem, własny odczyt zwrotny sterowania niedostępny przy wyłączonym sterowaniu); znika, gdy dość spaleń nie jest w większości krótkich, gdy zostało ich za mało, gdy każdy przedział jest w większości krótki (`short_everywhere`), gdy żadne podniesienie nie mieści się pod limitami albo gdy sygnał, który czyta, nie jest przypisany; jego odniesienie czyta się jako oceniany przedział |
 | `boiler_power_limit` | rada | analiza długiego spalania; znika, gdy płomień jest znany jako zgaszony, jak znalezione w trakcie spalania; nieznany płomień niczego nie zmienia (G11 E) |
 | `dhw_split_suspect` | rada | analiza zachowanych dni (I13.5) |
 | `flow_return_swapped`, `outdoor_sensor_indoor`, `…_weather` | rada | analiza wiarygodności ostatniej doby (I19.11) |
