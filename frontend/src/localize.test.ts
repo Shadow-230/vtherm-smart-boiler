@@ -23,8 +23,8 @@ describe("localize", () => {
     // text has one form, so a count goes after its words, after a colon or in brackets. Allowed:
     // a number that is never 1 nor 2 to 4 — a constant (the days kept, the journal's days and
     // entries, the request's 5 minutes), a minimum (3 charges, the days a line needs), a limit of
-    // the diagnosis's, the heating days a building value needs (3 and 21), the burns a band needs (20), or a decimal (starts an
-    // hour).
+    // the diagnosis's, the heating days a building value needs (3 and 21), the burns a band needs (20), or a
+    // decimal (starts an hour).
     const nouns: Record<string, RegExp> = {
       pl: /\{\w+\} (dni|dniach|dniami|godzin|godziny|minut|minuty|minutach|sekund|paleń|pokoi|sygnałów|startów|wpisów|ładowań)\b/u,
       en: /\{\w+\} (days|hours|minutes|seconds|entries|alarms|starts|burns|rooms|charges|reasons|signals|heating burns|heat calls)\b/,

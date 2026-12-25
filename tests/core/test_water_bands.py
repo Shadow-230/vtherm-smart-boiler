@@ -193,7 +193,16 @@ def test_burns_are_counted_in_two_kelvin_bands_of_their_setpoint() -> None:
 
 @pytest.mark.parametrize(
     ("setpoint", "low"),
-    [(30.0, 30), (31.9, 30), (32.0, 32), (29.9, 28), (31.99999, 32), (33.5, 32), (10.0, 10), (88.0, 88)],
+    [
+        (30.0, 30),
+        (31.9, 30),
+        (32.0, 32),
+        (29.9, 28),
+        (31.99999, 32),
+        (33.5, 32),
+        (10.0, 10),
+        (88.0, 88),
+    ],
 )
 def test_a_setpoint_on_an_edge_goes_up(setpoint: float, low: int) -> None:
     """32.0 °C is the band 32–34, not 30–32: a band holds its low edge and not its high one."""
