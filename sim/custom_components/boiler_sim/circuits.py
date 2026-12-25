@@ -27,6 +27,14 @@ mixing circuit (``mixing.py``), whose mixing law they share.
   of its rooms' valves is open (opening above 0). Otherwise its emitters take nothing, it draws
   nothing, and its water stands (the mixed-water probe drifts to it, ``STANDING_TAU_S``).
   A motor-driven circuit keeps its own rule: it circulates with the boiler's pump.
+- **The circuit the boiler mixes itself** (``BoilerMixedSetup``, L74): the motor-driven circuit of
+  ``mixing.py`` with its built-in controller, whose target is the setpoint the device holds. Its
+  pump runs only while its switch is on. ``boiler`` — a boiler with a second circuit of its own
+  (OpenTherm's CH2): switched on, it makes the boiler heat, whether or not the first circuit
+  does, to at least its setpoint and ``MIXER_NEED_K``. ``module`` — a mixer module (EMS-ESP): it
+  mixes from the water the boiler makes for the first circuit, and asks for none. Its faults: the
+  boiler has no such circuit, it never runs, it ignores the setpoints written, or its entities are
+  out of reach.
 
 All values are test-only; no particular device is modelled.
 """
@@ -34,9 +42,18 @@ All values are test-only; no particular device is modelled.
 from __future__ import annotations
 
 import math
+from collections.abc import Sequence
 from dataclasses import dataclass
+from enum import StrEnum
 
-from .mixing import HOUR, STANDING_TAU_S, START_WATER
+from .mixing import HOUR, STANDING_TAU_S, START_WATER, MixingCircuit, MixingSetup
+
+# What a boiler that mixes its second circuit itself makes above that circuit's setpoint, so that
+# its mixer has something to mix (test-only value).
+MIXER_NEED_K = 5.0
+# The setpoints the second circuit takes, °C (test-only values).
+SECOND_MIN = 5.0
+SECOND_MAX = 90.0
 
 
 def _check_circuit(
@@ -91,11 +108,88 @@ class FixedValveSetup:
             raise ValueError("the valve's time constant must be a finite number above 0")
 
 
+class SecondKind(StrEnum):
+    """What mixes the second circuit."""
+
+    BOILER = "boiler"  # the boiler itself: it heats for this circuit too
+    MODULE = "module"  # a mixer module, from the water made for the first circuit
+
+
+@dataclass(frozen=True, slots=True)
+class BoilerMixedSetup:
+    """The second circuit the boiler, or its mixer module, mixes (at most one)."""
+
+    circuit_id: str
+    zones: tuple[str, ...]
+    device: SecondKind
+    flow_kw_per_k: float = 0.6
+    water_l: float = 50.0
+
+    def __post_init__(self) -> None:
+        _check_circuit(self.circuit_id, self.zones, self.flow_kw_per_k, self.water_l)
+
+
+class BoilerMixedCircuit(MixingCircuit):
+    """The circuit the boiler, or its module, mixes (``BoilerMixedSetup``): a mixing circuit
+    driven by a target, the setpoint its device holds, with its switch and its faults."""
+
+    def __init__(self, setup: BoilerMixedSetup, indices: tuple[int, ...], capacity: float) -> None:
+        mixing = MixingSetup(
+            zones=setup.zones,
+            target_min=SECOND_MIN,
+            target_max=SECOND_MAX,
+            flow_kw_per_k=setup.flow_kw_per_k,
+            water_l=setup.water_l,
+        )
+        super().__init__(mixing, indices, capacity)
+        self.device = setup.device
+        self.written: float | None = None  # the setpoint last written, taken or not
+        self.on = False  # its enable, or the module's pump
+        self.present = True  # the boiler has the circuit
+        self.runs = True  # False: switched on, it never becomes active (a fault)
+        self.available = True  # its entities are in reach
+
+    @property
+    def held(self) -> float:
+        """The setpoint the boiler or the module holds."""
+        assert self.controller is not None
+        return self.controller.target
+
+    @property
+    def ignores_writes(self) -> bool:
+        assert self.controller is not None
+        return self.controller.ignored
+
+    @ignores_writes.setter
+    def ignores_writes(self, ignored: bool) -> None:
+        assert self.controller is not None
+        self.controller.ignored = ignored
+
+    def write(self, value: float) -> None:
+        """A setpoint written: held from now on, unless the device ignores it."""
+        assert self.controller is not None
+        self.written = value
+        self.controller.write(value)
+
+    @property
+    def running(self) -> bool:
+        """Its pump's own part: switched on, there, and not failed."""
+        return self.on and self.present and self.runs
+
+    @property
+    def need(self) -> float | None:
+        """The water it makes the boiler heat to; ``None``: it asks the boiler for nothing."""
+        if self.device is SecondKind.BOILER and self.running:
+            return self.held + MIXER_NEED_K
+        return None
+
+    def circulates(self, opened: Sequence[float]) -> bool:
+        return self.running
+
+
 class PumpedCircuit:
     """A circuit with a pump of its own, stepped by the plant; the interface of
     ``mixing.MixingCircuit``. Its share is always 1."""
-
-    own_pump = True
 
     def __init__(
         self,
@@ -114,6 +208,11 @@ class PumpedCircuit:
         self.flowing = False
         self.drawn_kw = 0.0  # from the boiler's water
         self.taken_kw = 0.0  # by the circuit's emitters
+
+    def circulates(self, opened: Sequence[float]) -> bool:
+        """Whether it circulates while the boiler's pump runs: only with a valve of its rooms
+        open."""
+        return any(opened[i] > 0.0 for i in self.indices)
 
     def regulate(self, dt: float) -> None:
         """Before the plant's step: nothing to regulate."""
@@ -172,11 +271,13 @@ class FixedValveCircuit(PumpedCircuit):
         self._seen = (flow, self.return_)
 
 
-type Setup = PumpedSetup | FixedValveSetup
+type Setup = PumpedSetup | FixedValveSetup | BoilerMixedSetup
 
 
-def build(setup: Setup, indices: tuple[int, ...], capacity: float) -> PumpedCircuit:
-    """The runtime circuit of a setup."""
+def build(
+    setup: PumpedSetup | FixedValveSetup, indices: tuple[int, ...], capacity: float
+) -> PumpedCircuit:
+    """The runtime circuit of a setup with a pump of its own."""
     if isinstance(setup, FixedValveSetup):
         return FixedValveCircuit(setup, indices, capacity)
     return PumpedCircuit(setup, indices, capacity)

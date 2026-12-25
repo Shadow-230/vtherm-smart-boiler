@@ -1,5 +1,6 @@
-"""Flame, hot water, heating demand, pump, the DHW-enable bit, the boiler's own faults, and a
-window sensor per room."""
+"""Flame, hot water, heating demand, pump, the DHW-enable bit, the boiler's own faults, a window
+sensor per room, and with ``second_circuit`` (L74) whether the boiler has the circuit it mixes
+itself and whether it runs."""
 
 from __future__ import annotations
 
@@ -11,7 +12,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from . import DOMAIN, SimHub
-from .entity import SimEntity
+from .entity import SecondEntity, SimEntity
 from .simulation import Simulation
 
 FLAGS: dict[str, tuple[str, Callable[[Simulation], bool]]] = {
@@ -25,6 +26,13 @@ FLAGS: dict[str, tuple[str, Callable[[Simulation], bool]]] = {
     "low_pressure_fault": ("low water pressure fault", lambda s: "low_pressure_fault" in s.faults),
     "boiler_lockout": ("lockout", lambda s: "boiler_lockout" in s.faults),
     "fault_indication": ("fault indication", lambda s: bool(s.faults)),
+}
+SECOND_FLAGS: dict[str, tuple[str, Callable[[Simulation], bool]]] = {
+    "second_present": (
+        "second circuit present",
+        lambda s: s.second is not None and s.second.present,
+    ),
+    "second_active": ("second circuit active", lambda s: s.second_active()),
 }
 
 
@@ -41,6 +49,10 @@ async def async_setup_platform(
         Flag(hub, key, name, value) for key, (name, value) in FLAGS.items()
     ]
     entities += [WindowSensor(hub, zone.zone_id) for zone in hub.sim.zones]
+    if hub.sim.config.second_circuit:
+        entities += [
+            SecondFlag(hub, key, name, value) for key, (name, value) in SECOND_FLAGS.items()
+        ]
     async_add_entities(entities)
 
 
@@ -56,6 +68,10 @@ class Flag(SimEntity, BinarySensorEntity):
     @property
     def is_on(self) -> bool:
         return self._value(self.hub.sim)
+
+
+class SecondFlag(SecondEntity, Flag):
+    """What the boiler says of the circuit it mixes itself (L74)."""
 
 
 class WindowSensor(SimEntity, BinarySensorEntity):

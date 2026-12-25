@@ -35,7 +35,7 @@ circuit alone never needs it while its flow is at most the boiler pump's.
 from __future__ import annotations
 
 import math
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from enum import StrEnum
 
@@ -165,8 +165,10 @@ class MixingCircuit:
         self.drawn_kw = 0.0  # from the boiler's water
         self.taken_kw = 0.0  # by the circuit's emitters
 
-    # It circulates with the boiler's pump (a circuit with a pump of its own: ``circuits.py``).
-    own_pump = False
+    def circulates(self, opened: Sequence[float]) -> bool:
+        """Whether it circulates while the boiler's pump runs, by the rooms' valve openings:
+        always (a circuit with a pump of its own: ``circuits.py``)."""
+        return True
 
     @property
     def drive(self) -> MixingDrive:
