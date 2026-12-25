@@ -302,19 +302,19 @@ works also while only an early value is shown. With a value that counts, the pag
 
 Tests are written beside the code, from this plan; no writer runs a set of checks.
 
-1. **W34.1** `core/building.py`, `core/analysis.py`: `early_building` with its range, days, spread
+1. ✅ **W34.1** `core/building.py`, `core/analysis.py`: `early_building` with its range, days, spread
    and `waits_for`; `Analysis.early`, by each value's own `fit_since`.
-2. **W34.2** `coordinator.py`, `button.py`, both `journal.py`, `diagnostics.py`: the reset's record,
+2. ✅ **W34.2** `coordinator.py`, `button.py`, both `journal.py`, `diagnostics.py`: the reset's record,
    the undo, the buttons' rule, the journal's kinds. An analysis' early value is taken only where
    `fit_since` is still the one it started with, as the fit's is; a reset clears the shown one.
-3. **W34.3** `sensor.py`, `llm.py`, `websocket_api.py`, `config_flow.py` (the hint): states,
+3. ✅ **W34.3** `sensor.py`, `llm.py`, `websocket_api.py`, `config_flow.py` (the hint): states,
    attributes, translation keys; the assistants' tool tells the early loss apart, "not used yet".
-4. **W34.4** The page: `status.ts`, `status-view.ts`, `journal.ts`; built.
-5. **W53.1** `core/lowest_water.py`, `core/daily.py`, `core/analysis.py`: the bands per day, the
+4. ✅ **W34.4** The page: `status.ts`, `status-view.ts`, `journal.ts`; built.
+5. ✅ **W53.1** `core/lowest_water.py`, `core/daily.py`, `core/analysis.py`: the bands per day, the
    judgement over days, the estimate from the load model.
-6. **W53.2** `coordinator.py`, `sensor.py`, `llm.py`: both lists with W32's waters, the bands added
+6. ✅ **W53.2** `coordinator.py`, `sensor.py`, `llm.py`: both lists with W32's waters, the bands added
    to the history's kept days (once the history is read back whole), the issue's placeholders.
-7. **W53.3** The page's card.
+7. ✅ **W53.3** The page's card.
 
 After step 4, and again after 7: the code critic, the docs with their critic, the small local tests
 once, the pull request.
