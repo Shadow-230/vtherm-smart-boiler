@@ -40,7 +40,11 @@ from custom_components.vtherm_smart_boiler.core.signals import Signal
 from custom_components.vtherm_smart_boiler.repairs import async_create_fix_flow
 
 from .test_control import (  # the rig fixture comes with them
+    CH_ECHO,
+    CONFIRMED,
     EXPECTED,
+    HAND_BACK,
+    START,
     START_TRACE_S,
     FakeNumber,
     FakeRelay,
@@ -1093,3 +1097,353 @@ async def test_an_old_stored_session_with_the_option_gives_no_needless_hand_back
     assert ("setpoint", 0.0) not in rig.gateway.calls  # never handed back first
     assert not unit_of(rig).hand_back_owed
     assert control_on(rig)
+
+
+# --- W32: the restored session finds another controller that never lets go ----------------------
+#
+# ``research/2026-12-25-w32-restored-still-held-spec.md`` (S1–S8, the two amendments): the other
+# controller keeps its value across the button — the gateway fake's ``forced`` stays set — and
+# across off and on; the plugin asks for its own, reads the other's, and within about six minutes
+# (S8) steps aside again: latched by ``outside_change``, the whole safe hand-back, the repair back,
+# nothing written after. Where the step aside was not on the setpoint's own read-back, or nothing
+# says what the other controller showed, the session is an ordinary one: "ignored from the start".
+
+TOPOLOGIES = ["gateway_standalone", "gateway_with_thermostat"]
+HOW = ["resume", "off_on"]
+SEEN = {
+    "target": CONFIRMED,
+    "value": "62.0 °C",
+}  # what the latch's issue stores (``_note_step_aside``)
+
+
+def hold(rig: Rig, value: float | None) -> None:
+    """The other controller holds ``value`` on the gateway, over every write, until told else."""
+    rig.gateway.forced = value
+    rig.gateway.publish()
+
+
+async def end_session(rig: Rig, how: str) -> None:
+    """The user ends the session: the button, or switching control off and on."""
+    if how == "resume":
+        result = await restore(rig)
+        assert result["type"] is FlowResultType.CREATE_ENTRY
+    else:
+        await rig.switch(False)
+        await rig.switch(True)
+
+
+async def until_latched_again(rig: Rig, limit_s: float) -> float:
+    """Seconds until control has stepped aside again — latched by ``outside_change`` anew."""
+    elapsed = 0.0
+    while elapsed < limit_s:
+        await rig.advance(10)
+        elapsed += 10.0
+        if "outside_change" in aside(rig):
+            return elapsed
+    raise AssertionError(f"control did not step aside again within {limit_s:.0f} s")
+
+
+async def assert_aside_for_good(rig: Rig) -> None:
+    """Stepped aside the way another controller makes it: the whole safe hand-back was the last
+    thing written, the latch's repair is back and fixable, the alarm names another controller and
+    no ignored write; and nothing more is written however long the other one holds."""
+    assert rig.state("sensor", "control_state").state == "handed_back"
+    found = issue(rig, LATCH)
+    assert found is not None
+    assert found.is_fixable
+    assert rig.state("binary_sensor", "alarm_outside_change").state == "on"
+    assert rig.state("binary_sensor", "alarm_write_ignored").state == "off"
+    calls = list(rig.gateway.calls)
+    await rig.advance(600)
+    assert rig.gateway.calls == calls
+    assert rig.gateway.calls[-3:] == HAND_BACK
+
+
+async def assert_ordinary_ignored(rig: Rig, seconds: float = 900.0) -> None:
+    """An ordinary session whose setpoint is never taken: "ignored from the start" — information
+    only, no step aside, no latch, no outside-change alarm; heating goes on through on/off."""
+    await rig.advance(seconds)
+    assert "outside_change" not in aside(rig)
+    assert aside(rig) == []
+    assert rig.state("binary_sensor", "alarm_outside_change").state == "off"
+    assert rig.state("binary_sensor", "alarm_write_ignored").state == "on"
+    assert rig.state("sensor", "control_state").state == "heating"
+    assert issue(rig, LATCH) is None
+    assert control_on(rig)
+    count = len(rig.gateway.setpoints())
+    await rig.advance(300)
+    assert len(rig.gateway.setpoints()) == count  # the setpoint is not written again
+
+
+@pytest.mark.parametrize("held", [60.0, 62.0], ids=["same_value", "another_value"])
+@pytest.mark.parametrize("how", HOW)
+@pytest.mark.parametrize("topology", TOPOLOGIES)
+async def test_s2_s6_s8_a_restored_session_steps_aside_again_while_the_other_holds(
+    rig: Rig, topology: str, how: str, held: float
+) -> None:
+    """S2, S4', S6, S8: the other controller holds its value across the button — or across off and
+    on — whether the very value it showed at the latch or another: control asks for its own, reads
+    the other's, and in about six minutes (not at once, not later than eight) steps aside again:
+    latched by ``outside_change``, the safe hand-back last, the repair back, nothing written
+    after. Where the other holds the value it had at the latch, S6 does not matter; where
+    another, it must not."""
+    await step_aside(rig, topology)
+    hold(rig, held)
+    mark = len(rig.gateway.calls)
+    await end_session(rig, how)
+    elapsed = await until_latched_again(rig, 480.0)
+    assert elapsed >= 300.0  # three attempts of 120 s, not a step aside at the first sight
+    assert aside(rig) == ["outside_change"]
+    assert rig.gateway.setpoints()[mark:].count(EXPECTED) >= 3  # it did ask, three times
+    await assert_aside_for_good(rig)
+
+
+@pytest.mark.parametrize("topology", TOPOLOGIES)
+async def test_s2_pressing_the_button_again_repeats_it(rig: Rig, topology: str) -> None:
+    """S2: the other controller never lets go: each press of "Restore control" is followed by the
+    same step aside, again and again — nothing is left worse by the second or third."""
+    await step_aside(rig, topology)
+    for held in (62.0, 60.0, 70.0):
+        hold(rig, held)
+        await end_session(rig, "resume")
+        assert await until_latched_again(rig, 480.0) >= 300.0
+        await assert_aside_for_good(rig)
+
+
+@pytest.mark.parametrize("how", HOW)
+async def test_s2_a_day_later_one_rewrite_goes_out_before_the_step_aside(
+    rig: Rig, how: str
+) -> None:
+    """S2 (the one rewrite not spent — restored more than a day after it): a fourth send, the
+    rewrite, comes after the three attempts, and only when it too is not read back within 120 s
+    control steps aside: within 12 minutes, the same hand-back and repair."""
+    await step_aside(rig, "gateway_standalone")
+    await rig.advance(25 * 3600, step=300.0)
+    hold(rig, 62.0)
+    mark = len(rig.gateway.calls)
+    await end_session(rig, how)
+    elapsed = await until_latched_again(rig, 720.0)
+    assert elapsed >= 420.0  # later than the spent rewrite's six minutes
+    assert rig.gateway.setpoints()[mark:].count(EXPECTED) >= 4  # three attempts and the rewrite
+    await assert_aside_for_good(rig)
+
+
+@pytest.mark.parametrize("how", HOW)
+@pytest.mark.parametrize("topology", TOPOLOGIES)
+async def test_s2_the_other_controller_gone_control_heats_on_for_an_hour(
+    rig: Rig, topology: str, how: str
+) -> None:
+    """S2, S7, negative: the other controller let go before the button: the plugin's value is read
+    back, control heats as in any restored session, and an hour later still — no step aside, no
+    ignored write, no hand-back written."""
+    await step_aside(rig, topology)  # the other controller is gone
+    mark = len(rig.gateway.calls)
+    await end_session(rig, how)
+    await rig.advance(3600, step=30.0)
+    assert aside(rig) == []
+    assert issue(rig, LATCH) is None
+    assert rig.state("sensor", "control_state").state == "heating"
+    assert rig.state("binary_sensor", "alarm_outside_change").state == "off"
+    assert rig.state("binary_sensor", "alarm_write_ignored").state == "off"
+    assert rig.gateway.setpoints()[-1] == EXPECTED
+    assert ("setpoint", 0.0) not in rig.gateway.calls[mark:]
+    assert control_on(rig)
+
+
+async def start_with_a_stored_latch(
+    rig: Rig,
+    hass_storage: dict[str, Any],
+    latched_by: list[str],
+    seen: Any,
+    topology: str,
+    held: float = 62.0,
+) -> None:
+    """A run restarted over a latch an earlier run stored, the other controller holding ``held``
+    from before it started; past the five minutes the unit's own start counts as a trace."""
+    if topology == "gateway_standalone":
+        rig.gateway.thermostat = 0.0
+    hold(rig, held)
+    control: dict[str, Any] = {
+        "enabled": True,
+        "latched": True,
+        "latched_by": latched_by,
+        "rewritten_at": START.timestamp() - 3600.0,  # the day's rewrite is spent
+    }
+    if seen is not None:
+        control["step_aside_seen"] = seen
+    await start_with_stored(rig, hass_storage, control, topology=topology)
+    await rig.advance(310)
+    assert set(aside(rig)) == set(latched_by)
+    assert issue(rig, LATCH) is not None
+
+
+@pytest.mark.parametrize("how", HOW)
+@pytest.mark.parametrize("topology", TOPOLOGIES)
+@pytest.mark.parametrize(
+    "latched_by",
+    [["outside_change"], ["pressure_low", "outside_change"]],
+    ids=["outside_change", "outside_change_among_others"],
+)
+async def test_s4_a_latch_stored_before_a_restart_steps_aside_again_too(
+    rig: Rig,
+    hass_storage: dict[str, Any],
+    topology: str,
+    how: str,
+    latched_by: list[str],
+) -> None:
+    """S4', S4'': the latch of another controller on the setpoint's read-back — with its value —
+    comes back from the store after a restart: the button or off and on, the other still
+    holding another value — the same step aside, whether ``outside_change`` is the latch's only
+    cause or one of several."""
+    await start_with_a_stored_latch(rig, hass_storage, latched_by, SEEN, topology, held=64.0)
+    await end_session(rig, how)
+    await until_latched_again(rig, 480.0)
+    assert "outside_change" in aside(rig)
+    assert rig.state("binary_sensor", "alarm_outside_change").state == "on"
+    assert rig.state("sensor", "control_state").state == "handed_back"
+    calls = list(rig.gateway.calls)
+    await rig.advance(600)
+    assert rig.gateway.calls == calls  # nothing written after
+
+
+NOT_A_SETPOINT_LATCH = [
+    pytest.param(["write_ignored"], SEEN, id="write_ignored_latch"),
+    pytest.param(["outside_change"], None, id="no_value_stored"),
+    pytest.param(["outside_change"], {}, id="empty_value_stored"),
+    pytest.param(["outside_change"], {"target": CONFIRMED}, id="no_value"),
+    pytest.param(["outside_change"], {"value": "62.0 °C"}, id="no_target"),
+    pytest.param(["outside_change"], {"target": CONFIRMED, "value": "-"}, id="value_dash"),
+    pytest.param(["outside_change"], {"target": CONFIRMED, "value": "unknown"}, id="value_word"),
+    pytest.param(["outside_change"], {"target": CONFIRMED, "value": ""}, id="value_empty"),
+    pytest.param(["outside_change"], {"target": CONFIRMED, "value": "nan °C"}, id="value_nan"),
+    pytest.param(["outside_change"], {"target": CONFIRMED, "value": "inf °C"}, id="value_inf"),
+    pytest.param(["outside_change"], {"target": CONFIRMED, "value": 62.0}, id="value_a_number"),
+    pytest.param(["outside_change"], {"target": CONFIRMED, "value": ["62.0"]}, id="value_a_list"),
+    pytest.param(["outside_change"], {"target": 7, "value": "62.0 °C"}, id="target_a_number"),
+    pytest.param(["outside_change"], "62.0 °C", id="seen_a_string"),
+    pytest.param(["outside_change"], ["62.0 °C"], id="seen_a_list"),
+    pytest.param(["outside_change"], {"target": CH_ECHO, "value": "off"}, id="heating_switch"),
+    pytest.param(
+        ["outside_change"], {"target": "switch.some_external", "value": "on"}, id="other_switch"
+    ),
+    pytest.param(
+        ["outside_change"],
+        {"target": "sensor.not_the_read_back", "value": "62.0 °C"},
+        id="other_target",
+    ),
+]
+
+
+@pytest.mark.parametrize("how", HOW)
+@pytest.mark.parametrize(("latched_by", "seen"), NOT_A_SETPOINT_LATCH)
+async def test_s4_a_latch_not_found_on_the_setpoints_read_back_is_an_ordinary_session(
+    rig: Rig, hass_storage: dict[str, Any], latched_by: list[str], seen: Any, how: str
+) -> None:
+    """S4'' (and the owner's open question kept): a stored latch of the setpoint's ignored write,
+    one from the heating switch or another switch, from an unknown target, with a value missing
+    or that is no number (a string, nan, inf, a list), or a seen record of the wrong shape: the
+    button, or off and on, starts an ordinary session — the setpoint ignored from the start,
+    information only, heating goes on; no step aside, however long the other one holds."""
+    await start_with_a_stored_latch(rig, hass_storage, latched_by, seen, "gateway_standalone")
+    mark = len(rig.gateway.calls)
+    await end_session(rig, how)
+    await assert_ordinary_ignored(rig, 1200.0)
+    assert ("ch", True) in rig.gateway.calls[mark:]  # heating goes on through on/off
+    assert ("setpoint", 0.0) not in rig.gateway.calls[mark:]  # no hand-back
+
+
+@pytest.mark.parametrize(
+    ("seen_value", "held", "again"),
+    [
+        ("62.0 °C", 30.0, False),  # lower than asked and not the latch's: the boiler's limit
+        ("30.0 °C", 30.0, True),  # lower than asked but the very value of the latch
+        ("62.0 °C", 62.0, True),  # the latch's value, above what is asked
+        ("62.0 °C", 50.0, True),  # above what is asked, not the latch's
+    ],
+    ids=["limit_like", "lower_equal_latch", "latch_value", "above_asked"],
+)
+@pytest.mark.parametrize("how", HOW)
+async def test_s2_a_lower_read_back_is_the_boilers_limit_unless_it_is_the_latchs_value(
+    rig: Rig,
+    hass_storage: dict[str, Any],
+    seen_value: str,
+    held: float,
+    again: bool,
+    how: str,
+) -> None:
+    """S2'': the read-back below every value control asked and another than the latch's may be the
+    boiler's own limit, which must not cost a stand-alone house its heating: "ignored from the
+    start" as today. Equal to the latch's value, or not below what was asked, it is another
+    controller."""
+    seen = {"target": CONFIRMED, "value": seen_value}
+    await start_with_a_stored_latch(
+        rig, hass_storage, ["outside_change"], seen, "gateway_standalone", held=held
+    )
+    await end_session(rig, how)
+    if again:
+        await until_latched_again(rig, 480.0)
+        await assert_aside_for_good(rig)
+    else:
+        await assert_ordinary_ignored(rig, 1200.0)
+
+
+# --- S5': what stays as it was ---------------------------------------------------------------
+
+
+async def ordinary_session(rig: Rig, hass_storage: dict[str, Any], how: str, topology: str) -> None:
+    """A session that follows no step aside — the other controller holding its value from before
+    the plugin — brought about as ``how`` says."""
+    standalone = topology == "gateway_standalone"
+    if how == "restart":
+        if standalone:
+            rig.gateway.thermostat = 0.0
+        hold(rig, 62.0)
+        await start_with_stored(
+            rig,
+            hass_storage,
+            {"enabled": True, "rewritten_at": START.timestamp() - 3600.0},
+            topology=topology,
+        )
+        await rig.advance(310)
+        return
+    if how == "first_start":
+        if standalone:
+            rig.gateway.thermostat = 0.0
+        hold(rig, 62.0)
+        await start(rig, topology=topology)
+        await rig.advance(310)
+        await rig.switch(True)
+        return
+    if how == "off_on_with_no_latch":
+        if standalone:
+            rig.gateway.thermostat = 0.0
+            rig.gateway.publish()
+        await start(rig, topology=topology)
+        await rig.advance(310)
+        await rig.switch(True)
+        await rig.advance(60)
+    else:  # twice: a flagged session, ended by hand again, with nothing latched in it
+        await step_aside(rig, topology)
+        await end_session(rig, "resume" if how == "after_resume" else "off_on")
+        await rig.advance(60)
+        assert aside(rig) == []
+    await rig.switch(False)
+    hold(rig, 62.0)
+    await rig.switch(True)
+
+
+@pytest.mark.parametrize(
+    "how",
+    ["first_start", "restart", "off_on_with_no_latch", "after_resume", "after_off_on"],
+)
+@pytest.mark.parametrize("topology", TOPOLOGIES)
+async def test_s5_the_other_starts_stay_ignored_from_the_start(
+    rig: Rig, hass_storage: dict[str, Any], topology: str, how: str
+) -> None:
+    """S5', the flag serves one session (S4'): a first start, a restart, off and on with no
+    ``outside_change`` latch before, and off and on once more after a restored session in which
+    nothing latched — the other controller holding its value from before the plugin — end in
+    "ignored from the start", as today: information only, no step aside, heating goes on; and the
+    setpoint is not written again. (Unchanged behaviour: these pass without the new code.)"""
+    await ordinary_session(rig, hass_storage, how, topology)
+    await assert_ordinary_ignored(rig, 1200.0)
