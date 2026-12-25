@@ -173,7 +173,7 @@ from .core.alarms import (
     unstable_ignition,
 )
 from .core.analysis import Analysis, analyse
-from .core.building import EarlyValue, trusted, trusted_load_model
+from .core.building import EarlyValue, heating_days, trusted, trusted_load_model
 from .core.comfort_rules import heating_starts
 from .core.controller import (
     OutageWindow,
@@ -3904,10 +3904,18 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
             return None
         undo = self._valid_undo(key)
         earlier = -math.inf if undo is None or undo.before is None else undo.before
-        heating = [
-            day.start
+        threshold = self.parameters.value(ParameterKey.HEATING_THRESHOLD)
+        if threshold is None:
+            return None
+        # The days the early value and the fit count, by the one filter (``heating_days``): the
+        # numbers shown beside a reset agree with the page's "heating days".
+        points = [
+            point
             for day in self.daily.values()
-            if day.settings == self.settings_key and day.fit_point is not None
+            if day.settings == self.settings_key and (point := day.fit_point) is not None
+        ]
+        heating = [
+            point.start for point in heating_days(points, threshold) if point.start is not None
         ]
         before = sum(1 for start in heating if earlier <= start < at)
         if before == 0:

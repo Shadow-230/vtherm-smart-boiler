@@ -481,16 +481,19 @@ def _entity_told(ask: Ask, value: str, hidden: str = NOT_EXPOSED) -> str:
     return value if _exposed(ask.hass, ask.assistant, value) else hidden
 
 
-def _value_told(ask: Ask, value: Any, unit: str | None, hidden: str = NOT_EXPOSED) -> Any:
-    """A stored value told: a temperature or a difference in Home Assistant's unit; anything
-    that looks like an entity's ID named only where exposed (a list item by item)."""
+def _value_told(
+    ask: Ask, value: Any, unit: str | None, hidden: str = NOT_EXPOSED, digits: int = 2
+) -> Any:
+    """A stored value told: a temperature or a difference in Home Assistant's unit, to
+    ``digits`` decimals; anything that looks like an entity's ID named only where exposed (a
+    list item by item)."""
     if isinstance(value, list | tuple):
-        return [_value_told(ask, item, unit, hidden) for item in value]
+        return [_value_told(ask, item, unit, hidden, digits) for item in value]
     if isinstance(value, str) and ENTITY_ID.match(value):
         return _entity_told(ask, value, hidden)
     number = isinstance(value, int | float) and not isinstance(value, bool)
     if number and unit is not None and shown_kind(unit):
-        return round(to_shown(float(value), unit, ask.system), 2)
+        return round(to_shown(float(value), unit, ask.system), digits)
     return value
 
 
@@ -919,7 +922,7 @@ def _entry(ask: Ask, stored: Mapping[str, Any]) -> dict[str, Any]:
     if seconds:
         value, previous = _seconds(stored.get("value")), _seconds(stored.get("previous"))
     elif loss:
-        value = _value_told(ask, stored.get("value"), "kW/K")
+        value = _value_told(ask, stored.get("value"), "kW/K", digits=3)
         previous = None
     else:
         value = ask.temperature(stored.get("value"))
