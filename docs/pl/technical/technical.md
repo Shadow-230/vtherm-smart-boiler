@@ -437,7 +437,9 @@ Także w monitorze:
   trzyma na przedział liczbę paleń policzonych i krótkich (`DaySummary.water_bands`), w dwóch
   listach: palenia krzywej głównej i palenia godzin, gdy kocioł trzymało inne urządzenie. Ocena
   bierze ostatnie 28 dni, a do 180, gdy wodę ustawia wtyczka, a przedziałowi brakuje 20 paleń:
-  najzimniejszy przedział z 20 paleniami, z najwyżej połową krótkich, jest dość dobry; więcej niż
+  najzimniejszy przedział z 20 paleniami, z najwyżej połową krótkich, jest dość dobry. Po
+  zmianie ustawienia najniższej wody liczą się tylko dni rozpoczęte od zmiany
+  (`SuggestionContext.lowest_since`), w każdym przedziale; więcej niż
   połowa krótkich przy cieplejszym przedziale, który taki nie jest, daje jeden krok 2 K (nigdy
   powyżej 50 °C, nigdy bliżej niż 2 K poniżej najniższego ograniczenia); każdy przedział w
   większości krótki daje `short_everywhere`. Klucz ustawień się nie zmienia (nowy zabrałby

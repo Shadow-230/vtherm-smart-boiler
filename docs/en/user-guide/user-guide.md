@@ -435,8 +435,10 @@ What each check and the building values mean (the sources are here; the screen s
     so a double press loses nothing.
   - **Who may press.** Only an administrator, or an automation, may press these four buttons;
     any other user is refused.
-  - **The journal** has each reset and each undo, with the value it had and whether a person or
-    an automation pressed.
+  - **The journal** has each reset and each undo, with the value it had (the heat loss to three
+    decimals) and whether a person or an automation pressed.
+  - **The day counts.** `reset_days_before` and `reset_days_since` count heating days only, not
+    all days.
 - **Gas per degree-day over a week** is shown only from 14 degree-days in the week (on average,
   days 2 °C below the heating threshold). In a milder week the heating threshold's own
   uncertainty, about 2 °C, could change the degree-days as much as they are, so the figure would
@@ -2008,11 +2010,11 @@ evidence is kept at the event only, on the newest 100 entries, and is in the dia
   fitted from the monitored days. While a value does not count yet, the page shows how far the
   measuring has got: the heating days against the 21 a value that counts needs, and the outdoor
   spread of those days against 8 K.
-  - The heat loss, from 3 heating days, shows an early value with the source "Early value: shown
-    only, nothing uses it yet", its likely range and accuracy. Before that it shows "—" and
+  - The heat loss, from 3 heating days, shows an early value with the chip "Early", its likely
+    range and accuracy, and says that nothing uses it yet. Before that it shows "—" and
     "1 of 3 heating days for a first value; it counts from 21". Where the week was too mild or
     too even for a range under ±100 %, it says so.
-  - The heating threshold shows 15 °C with the source "Default (rule of thumb)". From 3 days it
+  - The heating threshold shows 15 °C with the chip "Assumed". From 3 days it
     shows beside it where the days point ("so far about 16 °C, ±4 °C"). While the range is wide,
     it says that this rests mostly on what is usual for houses.
   - While a reset can be undone, the page shows "Reset: {date}" and the button **Undo the reset**
@@ -4095,8 +4097,9 @@ temperature, as the "Minimum flow temperature for mild weather"; it never change
   take days up to 180 back, so autumn's mild weather still speaks in January. Where a device
   sets the water, 28 days only, as the plugin cannot know that you raised it there; a suggestion
   you have already acted on may stay up to 28 days. With control on, bands wholly below the
-  lowest water set are left out, and the band that holds the setting counts only the days since
-  the setting was last changed.
+  lowest water set are left out. After you change the lowest water setting, only the days begun
+  since the change count, in every band. So the sensor counts anew for a while, and shows
+  "Counting" until 20 burns are in again.
 - **What it cannot tell.** The coldest bands come in mild weather, when fewer rooms call. Closed
   valves and calls that ended are filtered out. Longer burns are likely after a raise; fewer
   starts are not certain.

@@ -1228,7 +1228,8 @@ Jak sterowanie podejmuje decyzje (zasada 12):
   niekondensacyjnym spaliny skraplają się w przewodzie spalinowym (wartość weź z jego instrukcji);
   za wysoka — woda cieplejsza, niż potrzebują pokoje. Wtyczka tylko podpowiada: monitor
   ocenia palenia według przedziałów 2 K nastawy wody na ich początku, z ostatnich 28 dni (do 180,
-  gdy wodę ustawia wtyczka, a przedziałowi brakuje paleń), i pokazuje dowody oraz podpowiedzianą
+  gdy wodę ustawia wtyczka, a przedziałowi brakuje paleń; po zmianie najniższej wody liczą się
+  tylko dni rozpoczęte od zmiany, w każdym przedziale, więc dowody zbierają się od nowa), i pokazuje dowody oraz podpowiedzianą
   wartość — jeden krok 2 K, górną granicę ocenianego przedziału, trzymaną poniżej górnych limitów
   i nigdy powyżej 50 °C (tymczasowo) — którą wpisuje użytkownik. Gdy każdy przedział widziany
   dość często jest w większości krótki, nie proponuje nic (`short_everywhere`): nic z widzianego
@@ -1966,7 +1967,7 @@ trzymanie roszczenia (wtedy 30 minut, od W32 15 minut albo jeden cykl), granice 
 | Wspólne cofnięcie obu celów w ciągu 20 s liczone jako jedno zgubienie; próba ze śladem nie jest liczona do „zignorowane od początku” | strażnik zapisu (X1) | tymczasowe (powód do potwierdzenia) |
 | Histereza alarmu obiegu 1 K; jego czas 1–120 min | sterowanie (X4) | tymczasowe (powód do potwierdzenia) |
 | Projektowa temperatura zasilania co najmniej temperatura pokoju + 5 K; projektowa temperatura zewnętrzna co najwyżej temperatura pokoju − 10 K | formularz (X5) | tymczasowe (powód do potwierdzenia) |
-| Dowody dla sugestii: 28 dni, a do 180, gdy wodę ustawia wtyczka, a przedziałowi brakuje paleń; 20 paleń na przedział; udział 0.5; przedziały 2 K od 10 do 90 °C; otwarcie 50 %; jeden krok 2 K; 2 K poniżej górnych limitów; zgłoszenie dotyczące termostatu ściennego po 30 min; dolny próg migracji 25 °C | monitor (X6, W53) | tymczasowe (powód do potwierdzenia) |
+| Dowody dla sugestii: 28 dni, a do 180, gdy wodę ustawia wtyczka, a przedziałowi brakuje paleń, przy czym w każdym przedziale liczą się tylko dni rozpoczęte od ostatniej zmiany najniższej wody; 20 paleń na przedział; udział 0.5; przedziały 2 K od 10 do 90 °C; otwarcie 50 %; jeden krok 2 K; 2 K poniżej górnych limitów; zgłoszenie dotyczące termostatu ściennego po 30 min; dolny próg migracji 25 °C | monitor (X6, W53) | tymczasowe (powód do potwierdzenia) |
 | Wstępne wartości budynku: od 3 dni grzania, próg ważony wokół 15 °C z 2,5 K (2 K wokół progu, który się liczy), rozrzut zaczynający jako 4 dni po 15 %, korelacja 0,5, dopóki 10 dni nie pozwoli jej ocenić, zakres nigdy poniżej ±15 %, żadnej wartości przy ±100 % lub szerzej; wyzerowanie do cofnięcia przez rok | `core/building.py` (W34) | właściciel, 2026-12-25: wartości mają się pokazywać znacznie wcześniej, z dokładnością. Loga (2004) dla 15 ± 2,5 K (granice ogrzewania od 10 do 18,3 °C), Smertinas i in. (2025) dla ważenia tego, co wiadomo z góry; sprawdzone na `sim/house_days.py`. Tymczasowe |
 | Tolerancja zegara przekaźnika 60 s; wzrost zasilania o 5 K jako dowód grzania; 20 zapamiętanych kontekstów | sterowanie (X8) | tymczasowe (powód do potwierdzenia) |
 | Utrzymanie alarmów 5 min; nieznane wejście trzymane 1 h; 50 % znanego płomienia; limit − 2; 2 K; rozpiętość nachylenia 10 K; 0.05 bar/K; 40 °C; 0.1 bar; próbka ciśnienia co 10 min, pobierana po 10 min bez płomienia | `core/alarms.py` (Y1) | tymczasowe (powód do potwierdzenia) |

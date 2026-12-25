@@ -1324,7 +1324,7 @@
     "mode_note": {
       "options": {
         "waits_for_device_file": "Sterowanie czeka na plik urządzenia: żaden sprawdzony plik urządzenia wtyczki nie opisuje Twojego połączenia, więc sterowanie nie działa. Twój tryb zostaje zapisany: gdy aktualizacja wtyczki naprawi plik, sterowanie wróci tak, jak je zostawiono.",
-        "outdoor_cutoff_hint": "Podpowiedź: monitor zmierzył, z dość wielu dni grzania, by się liczyło, że dom potrzebuje grzania poniżej około {measured}. Próg odcięcia bliżej tej wartości wyłącza grzanie w większej liczbie łagodnych dni; próg poniżej niej może zostawić chłodne dni bez grzania. Wtyczka nigdy nie ustawia go za Ciebie."
+        "outdoor_cutoff_hint": "Podpowiedź: monitor zmierzył, z dość wielu dni grzania, by wtyczka mogła z tego korzystać, że dom potrzebuje grzania poniżej około {measured}. Próg odcięcia bliżej tej wartości wyłącza grzanie w większej liczbie łagodnych dni; próg poniżej niej może zostawić chłodne dni bez grzania. Wtyczka nigdy nie ustawia go za Ciebie."
       }
     },
     "menu_state": {
@@ -1588,16 +1588,16 @@
             "name": "Policzone dni grzania"
           },
           "heating_days_needed": {
-            "name": "Dni grzania potrzebne do wartości, która się liczy"
+            "name": "Dni grzania potrzebne do wartości używanej przez wtyczkę"
           },
           "outdoor_spread": {
             "name": "Rozrzut temperatur zewnętrznych tych dni"
           },
           "outdoor_spread_needed": {
-            "name": "Rozrzut potrzebny do wartości, która się liczy"
+            "name": "Rozrzut potrzebny do wartości używanej przez wtyczkę"
           },
           "waits_for": {
-            "name": "Wartość, która się liczy, czeka na",
+            "name": "Wartość używana przez wtyczkę czeka na",
             "state": {
               "days": "Więcej dni grzania",
               "spread": "Dni zimniejsze i cieplejsze: pogoda była zbyt wyrównana",
@@ -1648,16 +1648,16 @@
             "name": "Policzone dni grzania"
           },
           "heating_days_needed": {
-            "name": "Dni grzania potrzebne do wartości, która się liczy"
+            "name": "Dni grzania potrzebne do wartości używanej przez wtyczkę"
           },
           "outdoor_spread": {
             "name": "Rozrzut temperatur zewnętrznych tych dni"
           },
           "outdoor_spread_needed": {
-            "name": "Rozrzut potrzebny do wartości, która się liczy"
+            "name": "Rozrzut potrzebny do wartości używanej przez wtyczkę"
           },
           "waits_for": {
-            "name": "Wartość, która się liczy, czeka na",
+            "name": "Wartość używana przez wtyczkę czeka na",
             "state": {
               "days": "Więcej dni grzania",
               "spread": "Dni zimniejsze i cieplejsze: pogoda była zbyt wyrównana",
@@ -1709,7 +1709,7 @@
             "name": "Brak oszacowania z mocy, bo",
             "state": {
               "boiler_min_power": "nie wpisano minimalnej mocy kotła",
-              "design_load": "strata ciepła i próg grzania budynku nie liczą się jeszcze obie (wpisane albo zmierzone z pewnością)",
+              "design_load": "strata ciepła i próg grzania budynku nie są jeszcze obie gotowe do użycia (zmierzone z pewnością)",
               "curve": "nie wpisano krzywej grzewczej",
               "min_power_not_below_load": "minimalna moc nie jest niższa od obciążenia domu w dniu projektowym krzywej, więc na krzywej nie ma punktu, w którym najniższa moc kotła pokrywa dom",
               "not_condensing": "kocioł nie jest kondensacyjny: weź wartość z jego instrukcji"

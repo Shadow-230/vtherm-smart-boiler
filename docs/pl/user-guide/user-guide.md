@@ -457,8 +457,10 @@ Co znaczy każde sprawdzenie i wartości budynku (źródła są tutaj; ekran ich
     zapis pierwszego, więc podwójne naciśnięcie niczego nie traci.
   - **Kto może nacisnąć.** Te cztery przyciski naciska tylko administrator albo automatyzacja;
     każdy inny użytkownik zostanie odrzucony.
-  - **Dziennik** zapisuje każde wyzerowanie i każde cofnięcie, z wartością, którą miało, i z tym,
-    czy nacisnęła osoba, czy automatyzacja.
+  - **Dziennik** zapisuje każde wyzerowanie i każde cofnięcie, z wartością, którą miało (straty
+    ciepła z trzema miejscami po przecinku), i z tym, czy nacisnęła osoba, czy automatyzacja.
+  - **Liczby dni.** `reset_days_before` i `reset_days_since` liczą tylko dni grzania, nie
+    wszystkie dni.
 - **Gaz na stopniodzień z tygodnia** jest pokazywany dopiero od 14 stopniodni w tygodniu
   (średnio dni 2 °C poniżej progu grzania). W łagodniejszym tygodniu sama niepewność progu
   grzania, około 2 °C, mogłaby zmienić stopniodni o tyle, ile ich jest, więc wynik mówiłby mało
@@ -2082,10 +2084,10 @@ diagnostyce.
   dopasowuje z obserwowanych dni. Gdy wartość jeszcze się nie liczy, strona pokazuje, jak daleko
   jest pomiar: dni grzania wobec 21 potrzebnych do wartości, która się liczy, i rozrzut
   temperatur zewnętrznych tych dni wobec 8 K.
-  - Straty ciepła od 3 dni grzania pokazują wartość wstępną ze źródłem „Wartość wstępna: tylko
-    do wglądu, nic jej jeszcze nie używa”, jej prawdopodobnym zakresem i dokładnością. Wcześniej
+  - Straty ciepła od 3 dni grzania pokazują wartość wstępną z plakietką „Wczesna”, jej
+    prawdopodobnym zakresem i dokładnością, z dopiskiem, że nic jej jeszcze nie używa. Wcześniej
     pokazują „—” i „1 z 3 dni grzania na pierwszą wartość; liczy się od 21”. Gdy tydzień był za łagodny albo za równy na zakres poniżej ±100 %, strona to mówi.
-  - Próg grzania pokazuje 15 °C ze źródłem „Domyślna (reguła kciuka)”. Od 3 dni pokazuje obok
+  - Próg grzania pokazuje 15 °C z plakietką „Założony”. Od 3 dni pokazuje obok
     niego, dokąd wskazują dni („na razie około 16 °C, ±4 °C”). Gdy zakres jest szeroki, mówi, że
     opiera się to głównie na tym, co zwykłe w domach.
   - Gdy wyzerowanie można cofnąć, strona pokazuje „Reset: {data}” i przycisk **Cofnij reset**
@@ -4237,8 +4239,9 @@ wody jako „Minimalną temperaturę zasilania na łagodne dni”; sama nigdy je
   może wziąć dni do 180 wstecz, więc łagodna jesienna pogoda wciąż mówi w styczniu. Gdy wodę
   ustawia urządzenie, tylko 28 dni, bo wtyczka nie może wiedzieć, że podniosłeś ją tam sam;
   podpowiedź, którą już zastosowałeś, może zostać do 28 dni. Przy włączonym sterowaniu
-  przedziały całkiem poniżej ustawionej najniższej wody są pomijane, a przedział z nastawą liczy
-  tylko dni od ostatniej jej zmiany.
+  przedziały całkiem poniżej ustawionej najniższej wody są pomijane. Po zmianie ustawienia
+  najniższej wody liczą się tylko dni rozpoczęte od zmiany, w każdym przedziale. Czujnik liczy
+  więc na nowo i przez pewien czas pokazuje „Liczenie”, aż znów zbierze 20 cykli.
 - **Czego nie wie.** Najzimniejsze przedziały przypadają na łagodną pogodę, gdy woła mniej
   pokoi. Zamknięte zawory i skończone wezwania są odfiltrowane. Dłuższe cykle po podniesieniu są
   prawdopodobne; mniej startów nie jest pewne.

@@ -1172,8 +1172,7 @@ How control decides (principle 12):
   both risks: too low — the boiler stops by itself again and again in mild weather, and a
   non-condensing boiler condenses in its flue (take the value from its manual); too high — warmer
   water than the rooms need. The plugin only suggests: the monitor judges the burns by 2 K bands
-  of the water setpoint at their start, over the last 28 days (up to 180 where the plugin sets
-  the water and a band is short of burns), and shows the evidence and a suggested value — one
+  of the water setpoint at their start, over the last 28 days (up to 180 where the plugin sets the water and a band is short of burns; after the lowest water is changed, only the days begun since the change count, in every band, so the evidence builds anew), and shows the evidence and a suggested value — one
   2 K step, the judged band's upper edge, kept below the caps and never above 50 °C
   (provisional) — which the user enters. Where every band seen often enough is mostly short, it
   proposes nothing (`short_everywhere`): nothing seen says warmer water would help. An "about"
@@ -1859,7 +1858,7 @@ own, not found in any publication: the claim's hold (30 minutes then, 15 minutes
 | A joint fall-back of both targets within 20 s counted as one loss; an attempt with a trace not counted toward "ignored from the start" | guards (X1) | provisional (reason to confirm) |
 | Circuit-alarm hysteresis 1 K; its time 1–120 min | control (X4) | provisional (reason to confirm) |
 | Design flow at least the room + 5 K; design outdoor at most the room − 10 K | form (X5) | provisional (reason to confirm) |
-| The suggestion's evidence: 28 days, and up to 180 where the plugin sets the water and a band is short of burns; 20 burns a band; a share of 0.5; 2 K bands from 10 to 90 °C; 50 % opening; one 2 K step; 2 K under the caps; the wall-thermostat issue after 30 min; the 25 °C migration floor | monitor (X6, W53) | provisional (reason to confirm) |
+| The suggestion's evidence: 28 days, and up to 180 where the plugin sets the water and a band is short of burns, only the days begun since the lowest water was last changed counting, in every band; 20 burns a band; a share of 0.5; 2 K bands from 10 to 90 °C; 50 % opening; one 2 K step; 2 K under the caps; the wall-thermostat issue after 30 min; the 25 °C migration floor | monitor (X6, W53) | provisional (reason to confirm) |
 | The early building values: from 3 heating days, a threshold weighed around 15 °C with 2.5 K (2 K around one that counts), a scatter starting as 4 days of 15 %, a correlation of 0.5 until 10 days can tell it, a range never under ±15 %, none at ±100 % or wider; a reset undone for up to a year | `core/building.py` (W34) | the owner, 2026-12-25: the values should show much sooner, with their accuracy. Loga (2004) for 15 ± 2.5 K (heating limits of 10 to 18.3 °C), Smertinas et al. (2025) for weighing what is known beforehand; checked on `sim/house_days.py`. Provisional |
 | Relay timer tolerance 60 s; a flow rise of 5 K as proof of heat; 20 remembered contexts | control (X8) | provisional (reason to confirm) |
 | Alarm holds 5 min; an unknown input held 1 h; 50 % known flame; the limit − 2; 2 K; a 10-K slope span; 0.05 bar/K; 40 °C; 0.1 bar; a pressure sample every 10 min, taken after 10 min without a flame | `core/alarms.py` (Y1) | provisional (reason to confirm) |
