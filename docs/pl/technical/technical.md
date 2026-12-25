@@ -1348,7 +1348,7 @@ termostat. **Stan bieżący** sterowania albo sygnału ma, jak dotąd, własną 
 | `hot_water_signal_stuck`, `heating_signal_stuck_off` | stan bieżący | sygnał, który teraz utknął; sterowanie nie bierze go wtedy za pobór |
 | `circuit_request_stuck` | stan bieżący | sygnał, który teraz utknął; znika, gdy tylko odczyta wyłączenie, po restarcie oceniany znów z zachowanej historii |
 | `add_water`, `pressure_high`, `flue_gas_high`, `pressure_falling`, `boiler_fault` | stan bieżący | sygnały kotła teraz; przetrwają przeładowanie, jak dotąd (Y1) |
-| `control_state_unreadable`, `hand_back_owed`, `hand_back_owed_after_removal`, `hand_back_taken_by_other`, `hand_back_…`, `control_latched…` | stan bieżący | zaległe oddanie sterowania albo zatrzask |
+| `control_state_unreadable`, `hand_back_owed`, `hand_back_owed_after_removal`, `hand_back_taken_by_other`, `hand_back_…`, `control_latched…` | stan bieżący | zaległe oddanie sterowania albo zatrzask (naprawialny: jego przycisk przywraca sterowanie) |
 | `control_stopped_heating`, `control_state_not_saved`, `monitor_failed`, `read_back_waiting`, `outdoor_lost_…`, `write_ignored_no_heat`, `setpoint_not_shown`, `no_sign_boiler_heats`, `relay_…`, `vt_command_not_helper` | stan bieżący | co sterowanie robi albo widzi w tej sesji; następne uruchomienie powie znowu |
 | `curve_too_low`, `room_short_at_limit` | stan bieżący | korekta sterowania trzymana teraz na granicy; znika z wyłączeniem sterowania |
 | `mixing_margin_short_…` (jedno na obieg mieszany) | stan bieżący | sprawdzenie ustawień przy starcie jednostki sterowania (I28): maksimum obiegu mieszanego plus jego zapas wyższe niż granica wody kotła; usuwane przy zatrzymaniu |

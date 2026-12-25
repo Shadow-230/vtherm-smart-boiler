@@ -1295,7 +1295,7 @@ control or of a signal keeps its own rule, as before.
 | `hot_water_signal_stuck`, `heating_signal_stuck_off` | live state | a signal stuck now; control does not take it for a draw meanwhile |
 | `circuit_request_stuck` | live state | a signal stuck now; gone the moment it reads off, judged again from the kept history after a restart |
 | `add_water`, `pressure_high`, `flue_gas_high`, `pressure_falling`, `boiler_fault` | live state | the boiler's signals now; kept through a reload, as before (Y1) |
-| `control_state_unreadable`, `hand_back_owed`, `hand_back_owed_after_removal`, `hand_back_taken_by_other`, `hand_back_…`, `control_latched…` | live state | a hand-back owed, or a latch |
+| `control_state_unreadable`, `hand_back_owed`, `hand_back_owed_after_removal`, `hand_back_taken_by_other`, `hand_back_…`, `control_latched…` | live state | a hand-back owed, or a latch (fixable: its button restores control) |
 | `control_stopped_heating`, `control_state_not_saved`, `monitor_failed`, `read_back_waiting`, `outdoor_lost_…`, `write_ignored_no_heat`, `setpoint_not_shown`, `no_sign_boiler_heats`, `relay_…`, `vt_command_not_helper` | live state | what control does or sees in this session; told again by the next run |
 | `curve_too_low`, `room_short_at_limit` | live state | control's correction held at its limit now; goes with control switched off |
 | `mixing_margin_short_…` (one per mixed circuit) | live state | a check of the settings at the control unit's start (I28): a mixed circuit's maximum plus its excess above the cap of the boiler's water; deleted at the stop |
