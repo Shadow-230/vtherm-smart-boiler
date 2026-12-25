@@ -1,16 +1,22 @@
-"""W32, step 1b (R8, point 3): the lowest water's suggestion speaks of the main curve and judges it
-only by the hours when the main curve's water was given, and by its rooms.
+"""W32, step 1b (R8, point 3) and W53: the water bands speak of the main curve and are counted only
+over the hours when the main curve's water was given, and by its rooms; where another device sets
+the water, its own list counts the hours control did not hold the boiler.
 
-A house with one water: every value and text as before. A house with more: a burn counts only
-where the history says the main curve's water (or, where another device sets the water, the
-device's own) was given throughout it; a room of another circuit does not throttle it; nothing is
-said with too few such hours. Whose water it was is the history's ``water``.
+A house with one water: both lists hold the same burns, whatever the water's history says. A house
+with more: a burn counts in the main list only where the history says the main curve's water was
+given throughout it — in the device list, the device's — and a room of another circuit does not
+throttle it; a burn of another circuit's water, or of no known water, is counted in neither.
+Whose water it was is the history's ``water``. The judgement of the two lists over days is
+``suggest_lowest_water``'s.
 """
 
 from __future__ import annotations
 
+from dataclasses import replace
+
 import pytest
 
+from custom_components.vtherm_smart_boiler.core.daily import DaySummary
 from custom_components.vtherm_smart_boiler.core.history import History, ZoneSeries
 from custom_components.vtherm_smart_boiler.core.lowest_water import (
     LowestWaterSuggestion,
@@ -22,6 +28,11 @@ from custom_components.vtherm_smart_boiler.core.lowest_water import (
 )
 from custom_components.vtherm_smart_boiler.core.parameters import ParameterSet
 from custom_components.vtherm_smart_boiler.core.series import Series
+from custom_components.vtherm_smart_boiler.core.water_bands import (
+    WaterBand,
+    WaterBands,
+    count_water_bands,
+)
 from custom_components.vtherm_smart_boiler.core.water_source import (
     DEVICE_WATER,
     MAIN_GROUP,
@@ -29,12 +40,14 @@ from custom_components.vtherm_smart_boiler.core.water_source import (
     HouseWaters,
 )
 
-from .test_lowest_water import NOW, OPTIONS, Plant
+from .test_water_bands import NOW, OPTIONS, WINDOW_END, WINDOW_START, Plant
 
+DAY = 86400.0
 BATH = "climate.bath"
 FLOOR = "floor"
 TWO = HouseWaters((MAIN_GROUP, FLOOR), (frozenset(), frozenset({BATH})), MAIN_GROUP)
 MAIN = (MAIN_GROUP,)
+DEVICE_ONLY = (DEVICE_WATER,)
 PLUGIN = SuggestionContext(set_by=WaterSetBy.PLUGIN, lowest=20.0, caps=(70.0,), waters=TWO)
 PLUGIN_ONE = SuggestionContext(set_by=WaterSetBy.PLUGIN, lowest=20.0, caps=(70.0,))
 DEVICE = SuggestionContext(set_by=WaterSetBy.DEVICE, caps=(70.0,), waters=TWO)
@@ -70,46 +83,44 @@ class Past:
         return history
 
 
-def suggest(
+def bands_of(
     past: Past,
-    context: SuggestionContext = PLUGIN,
+    waters: HouseWaters = TWO,
     *,
     drop_water: bool = False,
-    **history: bool,
-) -> LowestWaterSuggestion:
-    found = past.history(**history)
+    history: History | None = None,
+    **kw: bool,
+) -> WaterBands:
+    found = history or past.history(**kw)
     if drop_water:
         found.water = Series()
-    return suggest_lowest_water(
-        found, SetpointSource.CH_SETPOINT, NOW, ParameterSet(), OPTIONS, context
-    )
+    result = count_water_bands(found, ParameterSet(), WINDOW_START, WINDOW_END, OPTIONS, waters)
+    assert result is not None
+    return result
 
 
 # --- a house with one water: as before ------------------------------------------------------------
 
 
-def test_a_house_with_one_water_gives_the_same_suggestion_whatever_the_history_says() -> None:
+def test_a_house_with_one_water_gives_the_same_bands_whatever_the_history_says() -> None:
     """Value for value: the same burns, with the water's history absent, present as the main
-    curve's, or present as nobody's / unknown, give the one answer — the group not named."""
+    curve's, or present as nobody's / unknown, give the one answer — in both lists."""
     past = Past()
-    past.burns(21, 3, MAIN)
-    past.burns(9, 25, None)  # not known whose: a house with one water counts them
-    with_water = suggest(past, PLUGIN_ONE)
-    assert with_water == suggest(past, PLUGIN_ONE, drop_water=True)
-    assert with_water.state is SuggestionState.SUGGESTION
-    assert (with_water.value, with_water.counted, with_water.short) == (22.0, 30, 21)
-    assert with_water.group is None
-    assert with_water.set_by is WaterSetBy.PLUGIN
+    past.burns(21, 3, MAIN, setpoint=30.0)
+    past.burns(9, 25, None, setpoint=30.0)  # not known whose: a house with one water counts them
+    with_water = bands_of(past, ONE_WATER)
+    assert with_water == bands_of(past, ONE_WATER, drop_water=True)
+    assert with_water.main == (WaterBand(30, 30, 21),)
+    assert with_water.device == with_water.main
 
 
 def test_a_house_with_one_water_leaves_out_the_hours_of_a_circuit_since_removed() -> None:
     """A history that names a circuit the settings no longer have: those hours are not the main
     curve's; the rest count."""
     past = Past()
-    past.burns(20, 3, MAIN)
-    past.burns(10, 3, ("removed",))
-    found = suggest(past, PLUGIN_ONE)
-    assert found.counted == 20
+    past.burns(20, 3, MAIN, setpoint=30.0)
+    past.burns(10, 3, ("removed",), setpoint=30.0)
+    assert bands_of(past, ONE_WATER).main == (WaterBand(30, 20, 20),)
 
 
 def test_without_a_house_the_context_means_one_water() -> None:
@@ -119,100 +130,99 @@ def test_without_a_house_the_context_means_one_water() -> None:
 # --- the main curve's hours: a house with several ------------------------------------------------
 
 
-def test_with_several_waters_the_suggestion_is_of_the_main_curves_hours_and_says_so() -> None:
+def test_with_several_waters_the_main_list_is_of_the_main_curves_hours() -> None:
     past = Past()
-    past.burns(21, 3, MAIN)
-    past.burns(9, 25, MAIN)
-    found = suggest(past)
-    assert found.state is SuggestionState.SUGGESTION
-    assert (found.value, found.counted, found.short) == (22.0, 30, 21)
-    assert found.group == MAIN_GROUP
-    assert found.set_by is WaterSetBy.PLUGIN
+    past.burns(21, 3, MAIN, setpoint=30.0)
+    past.burns(9, 25, MAIN, setpoint=30.0)
+    found = bands_of(past)
+    assert found.main == (WaterBand(30, 30, 21),)
+    assert found.device == ()
 
 
-def test_burns_on_another_circuits_water_do_not_count() -> None:
-    """Short burns on the floor's own water say nothing of the main curve: 15 short burns on the
-    main curve and 15 on the floor's water are 15 counted (too few), not 30."""
+def test_burns_on_another_circuits_water_are_in_no_list() -> None:
+    """Short burns on the floor's own water say nothing of the main curve, nor of the device's:
+    15 short burns on the main curve and 15 on the floor's water are 15 counted, not 30."""
     past = Past()
-    past.burns(15, 3, MAIN)
-    past.burns(15, 3, (FLOOR,))
-    found = suggest(past)
-    assert found.counted == 15
-    assert found.state is SuggestionState.NO_DATA
-    assert found.value is None
+    past.burns(15, 3, MAIN, setpoint=30.0)
+    past.burns(15, 3, (FLOOR,), setpoint=30.0)
+    found = bands_of(past)
+    assert found.main == (WaterBand(30, 15, 15),)
+    assert found.device == ()
 
 
-def test_with_too_few_hours_of_the_main_curve_nothing_is_said() -> None:
-    """Negative: 19 burns on the main curve — one short of the diagnosis's number — however many
-    burns the floor's water made: no data, no value."""
+def test_the_device_list_holds_the_hours_control_did_not_hold_the_boiler() -> None:
+    """Where a device sets the water, its own hours are the device list's and only those; a burn
+    on the plugin's water is the main list's alone."""
     past = Past()
-    past.burns(19, 3, MAIN)
-    past.burns(40, 3, (FLOOR,))
-    found = suggest(past)
-    assert found.state is SuggestionState.NO_DATA
-    assert (found.counted, found.value) == (19, None)
+    past.burns(20, 3, DEVICE_ONLY, setpoint=36.0)
+    past.burns(20, 3, MAIN, setpoint=30.0)
+    found = bands_of(past)
+    assert found.device == (WaterBand(36, 20, 20),)
+    assert found.main == (WaterBand(30, 20, 20),)
 
 
-def test_the_twentieth_burn_of_the_main_curve_is_enough() -> None:
+def test_a_burn_on_the_plugins_water_is_not_the_devices() -> None:
     past = Past()
-    past.burns(20, 3, MAIN)
-    past.burns(40, 3, (FLOOR,))
-    found = suggest(past)
-    assert found.state is SuggestionState.SUGGESTION
-    assert found.counted == 20
+    past.burns(20, 3, MAIN, setpoint=30.0)
+    past.burns(5, 3, (FLOOR,), setpoint=30.0)
+    assert bands_of(past).device == ()
 
 
 def test_a_burn_where_both_circuits_call_is_the_main_curves_too() -> None:
     past = Past()
-    past.burns(20, 3, (MAIN_GROUP, FLOOR))
-    assert suggest(past).counted == 20
+    past.burns(20, 3, (MAIN_GROUP, FLOOR), setpoint=30.0)
+    assert bands_of(past).main == (WaterBand(30, 20, 20),)
 
 
 def test_a_burn_whose_water_changes_midway_is_left_out() -> None:
     """Negative: the main curve's water at its start and the floor's from a minute into it: the
     burn is not of one water, so it is no evidence for either. The same the other way round."""
     past = Past()
-    past.burns(25, 3, MAIN)
-    past.burns(10, 3, MAIN, changes_to=(FLOOR,))
-    past.burns(10, 3, (FLOOR,), changes_to=MAIN)
-    assert suggest(past).counted == 25
+    past.burns(25, 3, MAIN, setpoint=30.0)
+    past.burns(10, 3, MAIN, changes_to=(FLOOR,), setpoint=30.0)
+    past.burns(10, 3, (FLOOR,), changes_to=MAIN, setpoint=30.0)
+    assert bands_of(past).main == (WaterBand(30, 25, 25),)
 
 
 def test_a_burn_whose_water_becomes_unknown_midway_is_left_out() -> None:
     past = Past()
-    past.burns(25, 3, MAIN)
-    past.burns(10, 3, MAIN, changes_to=None)
-    assert suggest(past).counted == 25
+    past.burns(25, 3, MAIN, setpoint=30.0)
+    past.burns(10, 3, MAIN, changes_to=None, setpoint=30.0)
+    assert bands_of(past).main == (WaterBand(30, 25, 25),)
 
 
-def test_a_burn_where_nobody_called_or_nothing_is_known_is_not_the_main_curves() -> None:
-    """Negative: an empty set of groups (nobody) and an unknown water hold no burn for the main
-    curve."""
+def test_a_burn_where_nobody_called_or_nothing_is_known_is_in_no_list() -> None:
+    """Negative: an empty set of groups (nobody) and an unknown water hold no burn — not for the
+    main curve and not for the device."""
     past = Past()
-    past.burns(25, 3, MAIN)
-    past.burns(10, 3, ())
-    past.burns(10, 3, None)
-    assert suggest(past).counted == 25
+    past.burns(25, 3, MAIN, setpoint=30.0)
+    past.burns(10, 3, (), setpoint=30.0)
+    past.burns(10, 3, None, setpoint=30.0)
+    found = bands_of(past)
+    assert found.main == (WaterBand(30, 25, 25),)
+    assert found.device == ()
 
 
-def test_an_older_history_without_the_water_leaves_the_hours_out() -> None:
+def test_an_older_history_without_the_water_counts_no_burn_in_a_house_with_several() -> None:
     """Negative: a history from before the water was kept, in a house that has several now: no
-    hour is the main curve's — no suggestion, not a guess."""
+    hour is anyone's — no bands, not a guess."""
     past = Past()
-    past.burns(30, 3, MAIN)
-    found = suggest(past, drop_water=True)
-    assert found.counted == 0
-    assert found.state is SuggestionState.NO_DATA
-    assert found.value is None
+    past.burns(30, 3, MAIN, setpoint=30.0)
+    past.burns(30, 3, DEVICE_ONLY, setpoint=34.0)
+    found = bands_of(past, drop_water=True)
+    assert found.main == ()
+    assert found.device == ()
 
 
 def test_a_water_known_only_from_later_leaves_the_earlier_burns_out() -> None:
     past = Past()
-    past.burns(20, 3, MAIN)
+    past.burns(20, 3, MAIN, setpoint=30.0)
     late = Past()
     late.plant = past.plant
     late.water = Series([(past.plant.t - 10.0, MAIN)])  # the first twenty are before it
-    assert suggest(late).counted == 0
+    found = bands_of(late)
+    assert found.main == ()
+    assert found.device == ()
 
 
 # --- the rooms: only the main curve's ------------------------------------------------------------
@@ -228,77 +238,87 @@ def _with_a_throttled_bath(past: Past, valve: float = 0.1) -> History:
     return history
 
 
-def _suggest(history: History, context: SuggestionContext) -> LowestWaterSuggestion:
-    return suggest_lowest_water(
-        history, SetpointSource.CH_SETPOINT, NOW, ParameterSet(), OPTIONS, context
-    )
-
-
-def test_a_throttled_room_of_another_circuit_does_not_throttle_the_main_curve_s_burn() -> None:
+def test_a_throttled_room_of_another_circuit_does_not_throttle_the_main_curves_burn() -> None:
     """The floor's own valve being nearly shut says nothing of the radiators' water: a room of
     the main curve that calls and is open is the evidence."""
     past = Past()
-    past.burns(30, 3, MAIN)
+    past.burns(30, 3, MAIN, setpoint=30.0)
     history = _with_a_throttled_bath(past)
-    assert _suggest(history, PLUGIN).counted == 30
+    assert bands_of(past, history=history).main == (WaterBand(30, 30, 30),)
 
 
-def test_the_main_curve_s_own_throttled_rooms_still_leave_the_burn_out() -> None:
+def test_the_main_curves_own_throttled_rooms_still_leave_the_burn_out() -> None:
     """Negative: every room of the main curve throttled (and the floor's too): throttled
     emitters, not the water's floor — nothing counted."""
     past = Past()
-    past.burns(30, 3, MAIN, valve=0.1)
+    past.burns(30, 3, MAIN, valve=0.1, setpoint=30.0)
     history = _with_a_throttled_bath(past)
-    assert _suggest(history, PLUGIN).counted == 0
-    assert _suggest(history, PLUGIN_ONE).counted == 0
+    assert bands_of(past, history=history).main == ()
+    assert bands_of(past, ONE_WATER, history=history).main == ()
 
 
 def test_a_room_the_main_curve_does_not_hold_cannot_open_its_burn_either() -> None:
     """Negative: the bath open does not rescue a burn of the main curve whose own rooms are
-    throttled."""
+    throttled; with one water every room counts."""
     past = Past()
-    past.burns(30, 3, MAIN, valve=0.1)
+    past.burns(30, 3, MAIN, valve=0.1, setpoint=30.0)
     history = _with_a_throttled_bath(past, valve=1.0)
-    assert _suggest(history, PLUGIN).counted == 0
-    assert _suggest(history, PLUGIN_ONE).counted == 30  # one water: every room counts
+    assert bands_of(past, history=history).main == ()
+    assert bands_of(past, ONE_WATER, history=history).main == (WaterBand(30, 30, 30),)
 
 
-# --- where another device sets the water ---------------------------------------------------------
+# --- the judgement over days, in a house with several --------------------------------------------
 
 
-def test_where_a_device_sets_the_water_its_own_hours_count() -> None:
-    """The suggestion for a boiler's own curve: burns while control did not hold the boiler
-    (the device's water) and only those; it names no group."""
-    past = Past()
-    past.burns(20, 3, (DEVICE_WATER,))
-    past.burns(20, 3, MAIN)
-    found = suggest(past, DEVICE)
+def _day(days_ago: int, main: tuple[WaterBand, ...], device: tuple[WaterBand, ...]) -> DaySummary:
+    start = NOW - (days_ago + 1) * DAY
+    return replace(
+        DaySummary.empty(start, start + DAY),
+        observed_s=DAY,
+        water_bands=WaterBands(main, device),
+    )
+
+
+def _suggest(days: list[DaySummary], context: SuggestionContext) -> LowestWaterSuggestion:
+    return suggest_lowest_water(days, SetpointSource.CH_SETPOINT, (), NOW, OPTIONS, context)
+
+
+def test_with_several_waters_the_plugins_suggestion_judges_the_main_list_and_says_so() -> None:
+    days = [
+        _day(0, (WaterBand(30, 30, 25), WaterBand(34, 30, 5)), (WaterBand(30, 30, 3),)),
+    ]
+    found = _suggest(days, PLUGIN)
+    assert found.state is SuggestionState.SUGGESTION
+    assert found.value == 32.0
+    assert found.group == MAIN_GROUP
+    assert found.set_by is WaterSetBy.PLUGIN
+    assert (found.counted, found.short) == (30, 25)
+
+
+def test_where_a_device_sets_the_water_its_own_list_is_judged_and_no_group_is_named() -> None:
+    days = [_day(0, (WaterBand(30, 30, 25), WaterBand(34, 30, 5)), (WaterBand(40, 30, 28),))]
+    found = _suggest(days, DEVICE)
+    assert found.group is None
     assert found.set_by is WaterSetBy.DEVICE
+    assert found.state is SuggestionState.SHORT_EVERYWHERE  # 40 °C alone, short
+    assert found.value is None
+
+
+def test_a_main_list_does_not_lend_burns_to_the_device_nor_the_other_way() -> None:
+    """Negative: the device's burns are not the main curve's: where the plugin sets the water the
+    device list says nothing, and where a device sets it the main list says nothing."""
+    only_device = [_day(0, (), (WaterBand(30, 40, 40),))]
+    assert _suggest(only_device, PLUGIN).state is SuggestionState.NO_DATA
+    only_main = [_day(0, (WaterBand(30, 40, 40),), ())]
+    assert _suggest(only_main, DEVICE).state is SuggestionState.NO_DATA
+    assert _suggest(only_main, DEVICE).counted == 0
+
+
+def test_a_house_with_one_water_names_no_group() -> None:
+    days = [_day(0, (WaterBand(30, 30, 25), WaterBand(34, 30, 5)), ())]
+    found = _suggest(days, PLUGIN_ONE)
     assert found.group is None
-    assert found.counted == 20
-
-
-def test_where_a_device_sets_the_water_a_burn_on_the_plugin_s_water_does_not_count() -> None:
-    past = Past()
-    past.burns(20, 3, MAIN)
-    past.burns(5, 3, (FLOOR,))
-    assert suggest(past, DEVICE).counted == 0
-
-
-def test_where_a_device_sets_the_water_an_unknown_history_leaves_the_hours_out() -> None:
-    past = Past()
-    past.burns(30, 3, (DEVICE_WATER,))
-    assert suggest(past, DEVICE, drop_water=True).counted == 0
-
-
-def test_where_a_device_sets_the_water_in_a_house_with_one_water_nothing_changes() -> None:
-    """The device's reference is the lowest setpoint among its burns, as before."""
-    context = SuggestionContext(set_by=WaterSetBy.DEVICE, caps=(70.0,))
-    past = Past()
-    past.burns(30, 3, None)
-    found = suggest(past, context)
-    assert found.counted == 30
-    assert found.group is None
+    assert found.value == 32.0
 
 
 @pytest.mark.parametrize("context", [PLUGIN, DEVICE], ids=["plugin", "device"])
@@ -306,10 +326,7 @@ def test_nothing_heating_is_still_not_applicable_whatever_the_water(
     context: SuggestionContext,
 ) -> None:
     """Negative: a stand-alone gateway handed back: no suggestion, whose water ever."""
-    from dataclasses import replace
-
-    past = Past()
-    past.burns(30, 3, MAIN)
-    found = suggest(past, replace(context, nothing_heats=True))
+    days = [_day(0, (WaterBand(30, 30, 30),), (WaterBand(30, 30, 30),))]
+    found = _suggest(days, replace(context, nothing_heats=True))
     assert found.state is SuggestionState.NOT_APPLICABLE
     assert found.value is None

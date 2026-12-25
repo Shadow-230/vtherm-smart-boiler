@@ -760,3 +760,44 @@ def test_a_range_is_held_between_its_floor_and_its_cap(fitted: float, share: flo
     zero times infinite) is the widest."""
     assert building._share(fitted) == share
     assert building._share(math.nan) == MAX_RANGE_SHARE
+
+
+# --- W34: the early values stay apart from the fit and the parameters --------------------------
+
+
+def test_the_fit_and_the_parameters_have_no_place_for_an_early_value() -> None:
+    """The early values are shown only (W34-D1): they travel apart, so nothing that asks for a
+    parameter, an estimate or a fit can get one."""
+    from dataclasses import fields
+
+    from custom_components.vtherm_smart_boiler.core.parameters import Mismatch, Parameter
+
+    assert {f.name for f in fields(building.LoadFit)} == {"loss", "threshold", "days", "quality"}
+    for cls in (Estimate, Parameter, Mismatch, LoadModel, DayPoint):
+        assert not [f.name for f in fields(cls) if "early" in f.name.lower()], cls
+    assert not any("early" in member.value for member in ParameterKey)
+
+
+def test_asking_for_the_early_values_changes_neither_the_fit_nor_the_model() -> None:
+    """Whether the early values are worked out or not, the fit of the same days, the model from
+    the parameters and what is trusted are the same — a house whose values count shows no other
+    figure than before."""
+    days = _dated(_days(0.25, 15.0, _band(-3.0, 12.0, 24)))
+    parameters = (
+        ParameterSet()
+        .with_estimate(ParameterKey.LOSS_COEFFICIENT, Estimate(0.25, Source.MEASURED, 0.6))
+        .with_estimate(ParameterKey.HEATING_THRESHOLD, Estimate(15.0, Source.MEASURED, 0.7))
+    )
+    before = (
+        fit_daily_load(days, DEFAULT_15),
+        trusted_load_model(parameters),
+        {key: parameters.get(key) for key in ParameterKey},
+    )
+    building.early_building(days, DEFAULT_15)
+    after = (
+        fit_daily_load(days, DEFAULT_15),
+        trusted_load_model(parameters),
+        {key: parameters.get(key) for key in ParameterKey},
+    )
+    assert before == after
+    assert before[1] == LoadModel(0.25, 15.0)
