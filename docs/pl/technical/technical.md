@@ -375,8 +375,8 @@ a wcześniejsza wersja porzuca go przy następnym zapisie. Dziennik ma rodzaje `
 podaje imię użytkownika tylko administratorowi, a narzędzia asystentów i plik diagnostyczny nie
 dostają żadnego identyfikatora.
 
-Każde podsumowanie dnia trzyma też swoje palenia krótsze
-niż 3 minuty (`very_short_burns`), gaz paleń ciepłej wody (`dhw_gas`) i medianę swoich próbek
+Oprócz wartości wstępnych każde podsumowanie dnia trzyma
+też swoje palenia krótsze niż 3 minuty (`very_short_burns`), gaz paleń ciepłej wody (`dhw_gas`) i medianę swoich próbek
 histerezy (`hysteresis_median`, od 5 przerw), czas paleń na c.o. przy pełnej mocy kotła
 (`full_rate_s`, z modulacji i obu mocy) i całkę temperatury powrotu po czasie, na którym opiera
 się udział kondensacji (`return_degree_s`); dni zapisane wcześniej ich nie mają i nadal się
@@ -439,9 +439,9 @@ Także w monitorze:
   bierze ostatnie 28 dni, a do 180, gdy wodę ustawia wtyczka, a przedziałowi brakuje 20 paleń:
   najzimniejszy przedział z 20 paleniami, z najwyżej połową krótkich, jest dość dobry. Po
   zmianie ustawienia najniższej wody liczą się tylko dni rozpoczęte od zmiany
-  (`SuggestionContext.lowest_since`), w każdym przedziale; więcej niż
-  połowa krótkich przy cieplejszym przedziale, który taki nie jest, daje jeden krok 2 K (nigdy
-  powyżej 50 °C, nigdy bliżej niż 2 K poniżej najniższego ograniczenia); każdy przedział w
+  (`SuggestionContext.lowest_since`), w każdym przedziale. Więcej niż połowa krótkich przy
+  cieplejszym przedziale, który taki nie jest, daje jeden krok 2 K (nigdy powyżej 50 °C, nigdy
+  bliżej niż 2 K poniżej najniższego ograniczenia); każdy przedział w
   większości krótki daje `short_everywhere`. Klucz ustawień się nie zmienia (nowy zabrałby
   przechowane dni stratom ciepła); przedziały, które nie mogą być prawdziwe, są czytane jako
   brak, a dzień zostaje. Szacunek z mocy to własna woda krzywej przy temperaturze zewnętrznej, przy

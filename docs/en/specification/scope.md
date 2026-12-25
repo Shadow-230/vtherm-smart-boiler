@@ -1172,8 +1172,10 @@ How control decides (principle 12):
   both risks: too low — the boiler stops by itself again and again in mild weather, and a
   non-condensing boiler condenses in its flue (take the value from its manual); too high — warmer
   water than the rooms need. The plugin only suggests: the monitor judges the burns by 2 K bands
-  of the water setpoint at their start, over the last 28 days (up to 180 where the plugin sets the water and a band is short of burns; after the lowest water is changed, only the days begun since the change count, in every band, so the evidence builds anew), and shows the evidence and a suggested value — one
-  2 K step, the judged band's upper edge, kept below the caps and never above 50 °C
+  of the water setpoint at their start, over the last 28 days (up to 180 where the plugin sets
+  the water and a band is short of burns; after the lowest water is changed, only the days begun
+  since the change count, in every band, so the evidence builds anew), and shows the evidence and
+  a suggested value — one 2 K step, the judged band's upper edge, kept below the caps and never above 50 °C
   (provisional) — which the user enters. Where every band seen often enough is mostly short, it
   proposes nothing (`short_everywhere`): nothing seen says warmer water would help. An "about"
   estimate from the boiler's minimum power — the curve's own water, its shift included, at the
