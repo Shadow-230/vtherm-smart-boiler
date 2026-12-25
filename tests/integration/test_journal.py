@@ -127,6 +127,30 @@ async def test_what_a_probe_found_is_journaled_until_the_stop_and_never_after_it
     assert list(journal.entries) == before
 
 
+async def test_a_building_value_reset_or_restored_after_the_stop_is_not_journaled(
+    rig: Rig,
+) -> None:
+    """W34: both are journaled while the run lasts, the value and who pressed with them; one that
+    comes late adds nothing behind the stop."""
+    from custom_components.vtherm_smart_boiler.core.journal import Kind
+
+    await start(rig)
+    assert rig.entry is not None
+    journal = rig.entry.runtime_data.journal
+    now = rig.freezer.time_to_freeze.timestamp()
+    journal.building_reset(now, "loss_coefficient", 0.2, "a-user")
+    journal.building_restored(now, "loss_coefficient", None)
+    reset, restored = list(journal.entries)[-2:]
+    assert (reset.kind, reset.value, reset.user) == (Kind.BUILDING_RESET, 0.2, "a-user")
+    assert (restored.kind, restored.user) == (Kind.BUILDING_RESTORED, None)
+    assert await rig.hass.config_entries.async_unload(rig.entry.entry_id)
+    before = list(journal.entries)
+    assert before[-1].kind == Kind.STOPPED
+    journal.building_reset(now + 1.0, "loss_coefficient", 0.3, "a-user")
+    journal.building_restored(now + 1.0, "loss_coefficient", "a-user")
+    assert list(journal.entries) == before
+
+
 async def pressure_low(rig: Rig) -> None:
     """The pressure below the "add water" level: its alarm on after five minutes."""
     from custom_components.vtherm_smart_boiler.core.signals import Signal
