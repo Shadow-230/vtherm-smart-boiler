@@ -14,17 +14,17 @@ from O17 and L77.
 |---|---|
 | Version | not named yet. W32 (the water follows the rooms that call) on its own branch `claude/project-thread-97yo7l`, not merged into `qas`: commits 8fc8b3ee (code av), 33c0bf1a (aw), 31e4058c (ax), b245b78f (ay) and 77b993d1 (az) |
 | Automated tests | the full set passed on all five commits (section 3) |
-| J4 | the whole pack but 7 scenarios for parts the plugin no longer has or does not offer, and W32's own parts by hand (section 4). 128 of 128 scenarios started have passed, 157 of 162 runs; the five runs that failed were explained: all five scenarios passed when repeated. Three faults of the plugin found by hand: O12 and O13, fixed in code aw, and O17, fixed in code ay, all seen fixed |
+| J4 | the whole pack but 7 scenarios for parts the plugin no longer has or does not offer, and W32's own parts by hand (section 4). 129 of 129 scenarios started have passed, 159 of 164 runs; the five runs that failed were explained: all five scenarios passed when repeated. Three faults of the plugin found by hand: O12 and O13, fixed in code aw, and O17, fixed in code ay, all seen fixed |
 
 ## 1. Version and code
 
 | Code | Commit | What it is | Tested |
 |---|---|---|---|
 | av | 8fc8b3ee | 0.2.8's code + W32 (`plan-w32-water-by-callers.md`), 235 commits ahead of `qas` and none behind: the water by the circuits that call, several circuits fed straight, a circuit's own water, the lowest limit, a circuit the boiler mixes (ESPHome, EMS-ESP's module), the excess of a thermostatic valve, the probe 2 °C warmer, short zeros, the page and the dashboard | 2026-12-24 17:36 – 2026-12-25 01:22 UTC |
-| aw | 33c0bf1a | code av + the fixes of O12 (the page, the dashboard, the assistant's text) and O13 (`core/alarms.py`), Z7 and B7 of the pack (L71, L72). No file that decides what is written to the boiler changed | 2026-12-24 22:03 – 2026-12-25 06:00 UTC; Z8, and Z7 from a count that is not 0, are due that evening |
+| aw | 33c0bf1a | code av + the fixes of O12 (the page, the dashboard, the assistant's text) and O13 (`core/alarms.py`), Z7 and B7 of the pack (L71, L72). No file that decides what is written to the boiler changed | 2026-12-24 22:03 – 2026-12-25 06:00 UTC |
 | ax | 31e4058c | code aw + the return by itself after a step aside removed; the repair issue of every latched control has the button "Restore control"; settings version 36; D4 rewritten; no question about alarm reactions in the set-up of a gateway without a thermostat | 2026-12-25 10:02 – 12:12 UTC |
-| ay | b245b78f | code ax + the fix of O17: control restored while the other controller still holds its value steps aside again (`control.py`, `core/guards.py`, `core/loop.py`). The pack is code ax's | 2026-12-25 12:10 – 14:29 UTC; Z8 and Z7 that evening |
-| az | 77b993d1 | the plugin of code ay, unchanged; four new scenarios, D9, D10, R20 and V12, and R4 from a fresh control memory (L76, L77) | 2026-12-25 14:51 – 16:03 UTC |
+| ay | b245b78f | code ax + the fix of O17: control restored while the other controller still holds its value steps aside again (`control.py`, `core/guards.py`, `core/loop.py`). The pack is code ax's | 2026-12-25 12:10 – 14:29 UTC; Z8 at 18:50 |
+| az | 77b993d1 | the plugin of code ay, unchanged; four new scenarios, D9, D10, R20 and V12, and R4 from a fresh control memory (L76, L77) | 2026-12-25 14:51 – 16:03 UTC; Z7 at 18:58 |
 
 dd7acad0, one commit after code aw, changes D4 and its test only (L73). It was not deployed.
 
@@ -306,6 +306,8 @@ them. "Not run" rows: the runner refused, nothing was tested.
 | Z6 | 7 (stand-alone) | aw | 23:03–23:09 | pass | the setpoint at the old run's raise, 56.0 °C, confirmed; the start wrote 50.0 °C back; the repair names the value to set by hand: heat_now_return_owed_…, … |
 | Z7 | 8 (stand-alone) | av | 17:38–17:48 | **fail** | the count stood at 2 from earlier days, so 0 to 2 read as a gateway's reset, as designed: L71 |
 | Z7 | 7 (stand-alone) | aw | 22:03–22:07 | pass | a true 0 read as 0 from the gateway (#301): 0, 0, ok, ok; 2 failed starts and a flame loss: no alarm: {'state': 'off', 'level': None, 'basis': 'last_day', 'value': 2.0} |
+| Z7 | 5 (stand-alone) | az | 18:58–19:02 | pass | a true 0 read as 0 from the gateway (#301): 0, 0, ok, ok; 2 failed starts and a flame loss: no alarm: {'state': 'off', 'level': None, 'basis': 'last_day', 'value': 2.0} |
+| Z8 | 8 (stand-alone) | ay | 18:50–18:50 | pass | nothing on before: {'state': 'off', 'level': None, 'basis': 'last_day', 'value': 0.0}; rises on 2 of the last 7 days: the warning: {'state': 'on', 'level': 'warning', 'basis': 'week', 'value': 2.0} |
 
 ## 5. Not covered here
 
@@ -316,8 +318,6 @@ them. "Not run" rows: the runner refused, nothing was tested.
 - The starts criterion over several days was left out on the owner's word: W32 changes the water's
   temperature, VT still decides when the boiler starts. E6 and L1 ran.
 - 6 ran no scenario.
-- Z8, the week's warning of the ignition counts: it needs a day without failed starts after Z7, and
-  is due on 8 on 2026-12-25 in the evening. It is not in the table yet.
 - The scenarios section 2 names ran on code av only. Code aw changes no file that decides what is
   written to the boiler. Codes ax and ay change what follows a step aside: D3 to D6, Y1 and Y2 ran
   again on ax, D3 and D4 on ay, the others did not.
@@ -334,7 +334,7 @@ them. "Not run" rows: the runner refused, nothing was tested.
 | O15 | "Return by itself" can wait without end: with an OpenTherm wall thermostat on the gateway and "Thermostat's own water setpoint" not set, the quiet hour takes only 0 or the thermostat's request from before control. A program that changes that request, as at night, breaks the hour until the old request comes back. The option is off by default. 0.2.8 has the same code | medium, for those who use the option | the option is removed in 31e4058c |
 | O16 | A failed start that brings the count exactly back to its value before the boiler's own reset (1, 0, 1) is not counted: it reads as the gateway's moment of 0. By design in `_rises` | low, a known limit | none asked |
 | O17 | Control restored after a step aside, by the button or by off and on, while the other controller still holds its value: no step aside, against the guide's words. Control showed "heating" while the other's 62 °C stood; only "write ignored" told of it. 0.2.8 has the same rule for a value that stands at the start (not run there) | medium | fixed in b245b78f, seen fixed (4.1) |
-| L71 | Z7 failed where the count already stood at 2 | low, the runner | fixed in 33c0bf1a; passed on 7 from a count of 0; the repeat from a higher count, which the fix is for, is due on 2026-12-25 in the evening |
+| L71 | Z7 failed where the count already stood at 2 | low, the runner | fixed in 33c0bf1a; passed on 7 from a count of 0; passed from a count of 2, which the fix is for, on 5 on code az. For that the simulator's count was raised to 2, then the recorder's database and the plugin's own stores were set aside, so no rise stood in the last day |
 | L72 | B7 saved while VT's boiler was off between two cycles | low, the runner | fixed in 33c0bf1a, passed |
 | L73 | D4 fails when its hour holds 06:00 or 22:00 UTC, the simulated thermostat's program | low, the runner | D4 rewritten in 31e4058c without that condition; passed on codes ax and ay, outside those hours |
 | L74 | The pack has no scenario for: two circuits fed straight, the circuit the boiler mixes, a thermostatic valve with its excess, floor rooms' own water on a shared circuit, a boiler with its own lowest water, an update from 0.2.8, short zeros on a gateway without a thermostat. The simulator has these layouts in its code, but neither its settings nor a service switches them on | medium, the pack | for the coding session |

@@ -54,7 +54,7 @@ detailed technical report is [`unreleased.md`](unreleased.md). The report of the
 | A boiler controlled through entities, EMS-ESP over MQTT among them | works |
 | A gateway without a thermostat, and the hot-water request | work |
 | VT's central boiler, rooms that drop out, windows, the outdoor cut-off, °F | work |
-| Counting the boiler's failed starts and lost flames | works after the fix; the week's warning is tested on the evening of 25 December |
+| Counting the boiler's failed starts and lost flames | works after the fix, the week's warning too |
 
 ## Good to know
 
