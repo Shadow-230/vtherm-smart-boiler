@@ -1,5 +1,5 @@
 """L74: J4's scenarios for the circuit the boiler, or its mixer module, mixes itself
-(``devenv/j4/second.py``, WD1 to WD5), as written, on the entity instance in-process: the bench of
+(``devenv/j4/second.py``, WD1 to WD6), as written, on the entity instance in-process: the bench of
 ``test_j4_mixing.py`` — the simulator from the role's own configuration, the plugin set up through
 its real flow. Nothing connects anywhere. Each passes on the plugin, and fails where the plugin
 goes wrong."""
@@ -48,7 +48,7 @@ async def bench(
     return Bench(rig, ha, "entity")
 
 
-@pytest.mark.parametrize("sid", ["WD1", "WD2", "WD3", "WD4", "WD5"])
+@pytest.mark.parametrize("sid", ["WD1", "WD2", "WD3", "WD4", "WD5", "WD6"])
 async def test_the_scenario_passes_and_puts_everything_back(bench: Bench, sid: str) -> None:
     assert bench.rig.entry is not None
     before = dict(bench.rig.entry.options)
@@ -96,5 +96,5 @@ async def test_wd1_fails_where_the_hold_is_too_short(
 
 def test_each_is_the_entity_instances_scenario(runner: Any) -> None:
     runner("second")
-    for sid in ("WD1", "WD2", "WD3", "WD4", "WD5"):
+    for sid in ("WD1", "WD2", "WD3", "WD4", "WD5", "WD6"):
         assert sys.modules["run"].scenario_roles(sid) == frozenset({"entity"})

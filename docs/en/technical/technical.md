@@ -1221,7 +1221,7 @@ another unit or reading rule, a cut before the window or after now, a series tha
 a gap the recorder's purge has passed (its oldest state is after the gap's start), or a gap that
 cannot be read. A downtime across the cut moves the gap's start to the downtime's beginning; the
 gap's rows carry each series' band and the gateway's zero rule on from the copy. Written only
-once the history is whole: after a full read, every hour (about 1 MB for 90,000 samples), at an
+once the history is whole: after a full read, every hour (about 1.3 MB for 90,000 samples), at an
 unload and at HA's stop; never over 400,000 samples (told once in the log). It goes with the
 entry's other stores when the entry is removed.
 

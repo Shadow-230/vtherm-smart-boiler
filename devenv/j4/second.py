@@ -15,6 +15,7 @@ that circuit and connection (``j4_faults.restart_with_stores``); both are put ba
   and its excess while the floor alone calls.
 - WD5, EMS-ESP's module keeps an old value: circuit 2 alone is given back, and circuit 1 is
   written nothing above the floor's highest from then on.
+- WD6, over ESPHome: circuit 2's entities out of reach — told, circuit 1 heats on —, then back.
 
 Usage: HA_INSTANCE=N scripts/env.sh python devenv/j4/second.py WD1... (N: the entity instance)
 """
@@ -92,6 +93,8 @@ OUT_OF_REACH = "second_circuit_out_of_reach"  # the same repair's text for one n
 # the circuit is given back; a word of the boiler's is judged after the same two minutes.
 CONFIRM_S = 120.0
 FAULT_WITHIN_S = 2 * CONFIRM_S + 2 * STEP_S
+CAP_WITHIN_S = 15.0  # a control step: circuit 1's cap after the module is given back
+OWED_S = 180.0  # a circuit out of reach is told after so long
 QUIET_S = 300.0  # watched this long for writes that must not come
 
 
@@ -577,7 +580,7 @@ async def WD5(r: Run):
         try:
             await r.sim("set_outdoor", temperature=COLD)
             t = await start(r, ALL)
-            at = await given_back_alone(r, t, "not_shown") + STEP_S / 2
+            at = await given_back_alone(r, t, "not_shown") + CAP_WITHIN_S
             watched = await r.ha.until(lambda: _capped(r, at), SETTLE_S, 10)
             await r.ha.wait(QUIET_S)
             sent = values(r, at, SETPOINT)
@@ -600,6 +603,44 @@ async def WD5(r: Run):
             await r.sim("set_outdoor", temperature=3.0)
 
 
+async def WD6(r: Run):
+    """over ESPHome, circuit 2's entities out of reach while both heat: told after three minutes
+    by its alarm and repair, circuit 1 heats on; in reach again: taken by itself with its water,
+    and nothing told any more"""
+    async with second_circuit(r, ESPHOME):
+        t = await start(r, ALL)
+        await runs(r, "both call")
+        await at_curve(r, "both call")
+        lost = time.time()
+        await r.sim("set_second_circuit", available=False)
+
+        async def said() -> bool:
+            return (await told(r))[1] is not None
+
+        await r.ha.until(said, OWED_S + 2 * STEP_S, 5)
+        after = time.time() - lost
+        await r.ha.wait(STEP_S)
+        alarm, text = await told(r)
+        r.check(
+            alarm and text == OUT_OF_REACH and after >= OWED_S - STEP_S,
+            f"told after {round(after)} s that it is out of reach: the alarm {alarm}, {text}",
+        )
+        await at_curve(r, "circuit 2 out of reach")
+        r.check(
+            False not in values(r, t, CH_SWITCH), f"circuit 1 never off: {values(r, t, CH_SWITCH)}"
+        )
+        t = time.time()
+        await r.sim("set_second_circuit", available=True)
+        await runs(r, "in reach again")
+        r.check(
+            values(r, t, WATER2)[-1:] == [FLOOR_WATER],
+            f"its water written again: {values(r, t, WATER2, SWITCH2)}",
+        )
+        await r.ha.wait(STEP_S)
+        await nothing_told(r)
+        await floor_water(r, "in reach again")
+
+
 async def _last_written(r: Run, value: float) -> bool:
     return values(r, 0, SETPOINT)[-1:] == [value]
 
@@ -609,7 +650,7 @@ async def _capped(r: Run, since: float) -> bool:
 
 
 def _register() -> None:
-    new = {f.__name__: f for f in (WD1, WD2, WD3, WD4, WD5)}
+    new = {f.__name__: f for f in (WD1, WD2, WD3, WD4, WD5, WD6)}
     taken = sorted(set(new) & set(SCENARIOS))
     if taken:  # another module's scenario of the same name would be replaced without a word
         raise RuntimeError(f"scenario names taken twice: {taken}")

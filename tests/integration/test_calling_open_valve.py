@@ -159,6 +159,25 @@ async def test_the_page_shows_the_room_as_calling(rig: Rig) -> None:
     assert count(rig).state == "0"
 
 
+async def test_the_circuits_form_counts_the_rooms_as_the_sensor_does(rig: Rig) -> None:
+    """Its first line: the open valve counts, and a room switched off does not, whatever its
+    action says."""
+    from custom_components.vtherm_smart_boiler import settings_state
+
+    async def line() -> str:
+        assert rig.entry is not None
+        return await settings_state.async_state_line(rig.hass, rig.entry.runtime_data, "circuit", 0)
+
+    regulate(rig)
+    idle_head(rig)
+    await run(rig)
+    assert "rooms calling for heat 1 of 1" in await line()
+    idle_head(rig, "off")
+    await rig.advance(30)
+    assert count(rig).state == "0"
+    assert "rooms calling for heat 0 of 1" in await line()
+
+
 async def test_the_preheating_action_calls_too(rig: Rig) -> None:
     regulate(rig)
     rig.zones.set_helper("off")

@@ -12,7 +12,7 @@ A zone calls when it is in a mode that may heat and VT says one of its devices i
 that, by VT's own rule — its valve open at all, or without a valve its duty cycle above 0 — else
 when VT says it is heating. A zone in "auto" or heat_cool calls only while its action says so
 (its devices may be cooling). VT's power shedding turns the devices off, so a zone it holds off
-does not call. That is the count the boiler's demand is judged with (``zone_wants_heat``).
+does not call (``zone_wants_heat``: a circuit run by other automation asks through its rooms so).
 
 Shown to the user, and for the choice of the water (W32, R1), a room whose valve VT regulates
 directly calls while that valve is open, also where its own head reports "idle" (VT's issue 2322:

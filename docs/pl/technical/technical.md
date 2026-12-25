@@ -1271,7 +1271,7 @@ oknem albo po teraz, seria, której nie da się odczytać, luka, którą minęł
 rejestratora (jego najstarszy stan jest po początku luki), albo luka, której nie da się
 przeczytać. Przestój przez cięcie przesuwa początek luki na początek przestoju; wiersze luki
 przejmują od kopii próg każdej serii i regułę zera bramki. Zapisywana tylko wtedy, gdy historia
-jest pełna: po pełnym odczycie, co godzinę (około 1 MB na 90 000 próbek), przy wyładowaniu i przy
+jest pełna: po pełnym odczycie, co godzinę (około 1,3 MB na 90 000 próbek), przy wyładowaniu i przy
 zatrzymaniu HA; nigdy ponad 400 000 próbek (raz w logu). Znika razem z innymi magazynami wpisu, gdy
 wpis jest usuwany.
 

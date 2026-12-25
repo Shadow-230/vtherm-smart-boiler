@@ -480,7 +480,7 @@ if ! git_gh --git-dir="$CLONE" cat-file blob "$COMMIT:scripts/deploy_test.sh" \
 fi
 if ! cmp -s "$WORK/deploy_test.sh" "$SELF"; then
     refuse "this checkout's scripts/deploy_test.sh differs from the one in $BRANCH's commit" \
-        "$COMMIT: bring the script up to $BRANCH first."
+        "$COMMIT: stand on that commit first."
 fi
 
 # VT and SmartPI (the owner's condition, 2026-12-20; not with --own-vt, which sends neither).

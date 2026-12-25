@@ -312,6 +312,9 @@ class Run:
         await self.sim("force_setpoint")
         for fault in ("low_pressure_fault", "boiler_lockout"):
             await self.sim("set_fault", fault=fault, on=False)
+        # L74: the simulator's own circuits and boiler, whatever a scenario that broke off left.
+        await self.sim("set_circuits")
+        await self.sim("set_lowest_water")
         await self.sim("set_outdoor", temperature=3.0)
         # A room a scenario left cold (E5) or warm warms or cools for hours: back to its target.
         for zone, target in ZONES:
@@ -1411,6 +1414,7 @@ def flat_options(options: dict) -> dict[str, object]:
     connection = (options.get("boiler") or {}).get("connection")
     if connection is not None:
         flat["boiler.connection"] = connection
+    flat["circuits"] = len(circuits)
     return flat
 
 
@@ -1484,6 +1488,19 @@ def floor_drift(control: dict[str, object], role: str | None) -> list[str]:
     return []
 
 
+def water_drift(control: dict[str, object], role: str | None) -> list[str]:
+    """The gateway instance's one circuit, all of it on the main curve: a W32 scenario that broke
+    off (WC2 to WC6) may leave a second one, or a water of its own, stored."""
+    if role != "gateway":
+        return []
+    found = [] if control.get("circuits", 1) == 1 else [f"circuits: {control['circuits']}, not 1"]
+    return found + [
+        f"circuit.{key}: {control[f'circuit.{key}']!r}, the base has the main curve's water"
+        for key in ("water_choice", "floor_choice")
+        if control.get(f"circuit.{key}") not in (None, "main_curve")
+    ]
+
+
 def topology_drift(
     control: dict[str, object], sid: str | None, role: str | None = None
 ) -> list[str]:
@@ -1523,6 +1540,7 @@ async def base_problem(r: Run, sid: str | None = None) -> str | None:
             else base_drift(control)
             + topology_drift(control, sid, role)
             + floor_drift(control, role)
+            + water_drift(control, role)
         )
         if not drift or attempt == BASE_READ_TRIES - 1:
             break

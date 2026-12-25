@@ -1791,6 +1791,27 @@ def test_the_floor_is_read_from_a_stored_mixing_circuit(j4: tuple[Any, Any]) -> 
     assert len(run.floor_drift(other, "standalone")) == 1
 
 
+@pytest.mark.parametrize(
+    ("circuits", "clean"),
+    [
+        ([{"id": "main"}], True),
+        ([{"id": "main", "water_choice": "main_curve", "floor_choice": "main_curve"}], True),
+        ([{"id": "main"}, {"id": "circuit_2", "control": "unmixed_shared"}], False),  # WC2 to WC6
+        ([{"id": "main", "water_choice": "fixed", "water_temperature": 30.0}], False),
+        ([{"id": "main", "floor_choice": "fixed", "floor_temperature": 30.0}], False),  # WC5
+        ([{"id": "main", "water_choice": "own_curve"}], False),
+    ],
+)
+def test_a_gateway_left_with_other_circuits_or_water_is_not_in_its_base(
+    j4: tuple[Any, Any], circuits: list[dict[str, Any]], clean: bool
+) -> None:
+    """L74: a W32 scenario that broke off before it put its circuits back."""
+    run, _paths = j4
+    flat = run.flat_options({"control": {}, "circuits": circuits})
+    assert (run.water_drift(flat, "gateway") == []) is clean
+    assert run.water_drift(flat, "standalone") == []  # its floor's circuit is judged on its own
+
+
 class _Role:
     def __init__(self, role: object) -> None:
         self.role = role
