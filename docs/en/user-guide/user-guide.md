@@ -394,14 +394,49 @@ What each check and the building values mean (the sources are here; the screen s
   study (Butcher 2004); in between it is information. Beside it, the mean return during heating
   burns: the lower it is, the more the boiler gains (SAP 10.2 rates a boiler by it).
 - **The building's heat loss**, measured from the boiler's use and the weather, counts only after
-  about **3 weeks of heating** (21 heating days); before that it is shown, never used. It is
-  shown with its likely range, from how closely the days follow the line. Days that follow each
-  other are alike (a cold spell, the building's mass), so they count for less, and the range is
-  wider. It is never narrower than ±15 %, the best published methods reach. A loss whose range
-  is wider than ±50 % is shown, never used. Once at least a week of days lies on each side of the
-  heating threshold, the threshold is found from the days themselves. Nothing about the building
-  is entered: the heat loss and the heating threshold are measured, and until they count the
-  diagnosis says the mild days could not be checked yet.
+  about **3 weeks of heating** (21 heating days). Before that it is shown, never used.
+  - **A first value after 3 heating days.** From the third heating day the sensor shows an early
+    value, with its source `early`. It gives how far off the value may be (for example ±60 %), its
+    likely range and how many of the 21 days it has. With 1 or 2 days it stays `unknown`. It
+    stays `unknown` too where the days say too little, a range of ±100 % or wider, as in a mild
+    or very even week. It says what it waits for: more days, colder or milder days, or days that
+    scatter less.
+  - **It is shown only.** The early value decides nothing: the diagnosis, the degree-days, the
+    estimate from the boiler's power and the outdoor cut-off's hint wait for a value that counts.
+    Control never reads it. Early on, the value rests partly on what is usual for houses and the
+    range is wide; it narrows as days come.
+  - **A value that counts** has a range of at most ±50 %. It is shown with its likely range, from
+    how closely the days follow the line. Days that follow each other are alike (a cold spell,
+    the building's mass), so they count for less, and the range is wider. It is never narrower
+    than ±15 %, the best published methods reach.
+  - **The heating threshold.** Its sensor keeps showing 15 °C, from the default, until it is
+    measured: the degree-days use it, so it must be true. From the third day its attributes say
+    where the days point, for example "about 16 °C, ±4 °C"; while that range is 8 K wide or more,
+    it rests mostly on what is usual for houses. Once at least a week of days lies on each side
+    of the threshold, it is found from the days themselves.
+  - **For an automation.** An automation that reads the heat-loss sensor must look at its
+    attribute `source`: `early` means a first, rough value, not a measurement that counts. An
+    example is in [13](#automation-examples).
+
+  Nothing about the building is entered: the heat loss and the heating threshold are measured,
+  and until they count the diagnosis says the mild days could not be checked yet.
+- **Resetting a building value, and undoing it.** The reset buttons forget the measured heat loss
+  or the heating threshold. Days from before no longer count. A first value comes back after 3
+  heating days, and one that counts after 3 weeks of heating at the earliest, often later. Until
+  then the diagnosis cannot check the mild days, and the threshold stays at 15 °C, also for the
+  degree-days. Nothing changes in control or in the settings.
+  - **Undo.** A reset can be undone for up to a year, as long as the plugin keeps a heating day
+    from before it. The buttons **Undo the reset of the measured heat loss** and **Undo the reset
+    of the measured heating threshold** make those days count again, with the days since, and
+    the sensor's attributes say how many they are. The forgotten value itself is not kept: it is
+    worked out again from the days, within seconds. Do not undo a reset after the house has
+    changed (insulation, windows, an extension): old and new days would be mixed.
+  - **A second reset** before a value counted moves the moment and keeps the first one's record,
+    so a double press loses nothing.
+  - **Who may press.** Only an administrator, or an automation, may press these four buttons;
+    any other user is refused.
+  - **The journal** has each reset and each undo, with the value it had and whether a person or
+    an automation pressed.
 - **Gas per degree-day over a week** is shown only from 14 degree-days in the week (on average,
   days 2 °C below the heating threshold). In a milder week the heating threshold's own
   uncertainty, about 2 °C, could change the degree-days as much as they are, so the figure would
@@ -1923,6 +1958,8 @@ The Journal shows:
 - the hold of VT's "off" when its length changes;
 - the alarms;
 - each **Heat hot water now** request and how it ended;
+- each reset of a measured building value and each undo, with the value it had and whether a
+  person or an automation pressed; an administrator sees the person's name;
 - a restart of the boiler's interface with how long control took to send its commands again;
 - the settings saved, each field changed with its value before and after (the MQTT top topic and
   node only as "changed").
@@ -1968,8 +2005,27 @@ evidence is kept at the event only, on the newest 100 entries, and is in the dia
   circuit's own flow is measured — is folded apart as **not applicable**, with why.
 - The signals' health.
 - The building values with where they come from: a value you entered always wins, a measured one is
-  fitted from the monitored days.
-- The minimum flow temperature for mild weather with its evidence, or why it proposes nothing now.
+  fitted from the monitored days. While a value does not count yet, the page shows how far the
+  measuring has got: the heating days against the 21 a value that counts needs, and the outdoor
+  spread of those days against 8 K.
+  - The heat loss, from 3 heating days, shows an early value with the source "Early value: shown
+    only, nothing uses it yet", its likely range and accuracy. Before that it shows "—" and
+    "1 of 3 heating days for a first value; it counts from 21". Where the week was too mild or
+    too even for a range under ±100 %, it says so.
+  - The heating threshold shows 15 °C with the source "Default (rule of thumb)". From 3 days it
+    shows beside it where the days point ("so far about 16 °C, ±4 °C"). While the range is wide,
+    it says that this rests mostly on what is usual for houses.
+  - While a reset can be undone, the page shows "Reset: {date}" and the button **Undo the reset**
+    beside **Reset**. Both buttons ask for confirmation and say what they cost; they work for an
+    administrator only.
+- The minimum flow temperature for mild weather with its evidence, or why it proposes nothing
+  now ([12.12](#1212-lowest-water-temperature)):
+  - "No change needed" where the coldest water seen often enough mostly gives long burns;
+  - "Counting", with how many of the 20 burns a band has;
+  - "No value to propose" where the boiler stops early at every water temperature seen often
+    enough;
+  - its estimate from the boiler's power, worded "if the curve just keeps the rooms warm with
+    the valves open", with the outdoor temperature it was read at.
 - Advice about "the curve", the lowest water and the long burns names whose water it speaks of
   (**Judged by the water of**, **Water of**) and uses only the hours when that group's water
   was given, as the history keeps it. History from before it was kept counts for the main curve
@@ -2259,8 +2315,10 @@ last 24 h** and **Boiler: burner modulation** always show the last 24 h.
   page: finish it in the settings;
 - changes VT's two thresholds with Home Assistant's own `number.set_value`, as a dashboard card
   would; the plugin writes nothing there;
-- forgets a measured building value with the plugin's own reset buttons: it is fitted again
-  from the days that start after that, while a value you entered stays and wins;
+- forgets a measured building value with the plugin's own reset buttons, and undoes that
+  ([4.1](#41-monitoring-and-the-boiler-diagnosis)): it is fitted again from the days that start
+  after that, while a value you entered stays and wins. Only an administrator may do either;
+  the page asks first, and says what it costs;
 - uses your own hot-water entities on the **Hot water** tile — the setpoint and the on/off —
   through Home Assistant's own actions, and makes a **Heat hot water now** request, which writes
   nothing to the boiler ([4.8](#heat-now)).
@@ -3264,7 +3322,7 @@ Repair issues:
 | Flue gas too hot | above your alarm limit; heating goes on, but the boiler's own flue protection may turn it down or lock it out. Book a service: heat exchanger, flue, condensate pipe, water circulation |
 | Check your flue-gas warning: its default changed | after the update, where you had set your own flue-gas warning: the default is now 90 °C, as a healthy condensing boiler's flue gas reaches 77–86 °C at full power. Check your value against the boiler's technical data — the flue-gas temperature at full power with 80/60 °C water, plus 5 °C — then pick **Keep my value** (it is not asked again) or **Use the new default**. It also goes once you change the value in the settings (**Faults and safety**) |
 | The boiler reports a fault that stops it | the plugin keeps heating off while the boiler reports it, and switches it on again once the fault clears. Read the fault on the boiler and follow its manual |
-| The boiler keeps stopping at the lowest water temperature | many heating burns at about the same water stopped within minutes because the water was warm enough, while rooms still asked for heat. It names a higher lowest water temperature to set under **Lowest water temperature**: longer burns are likely, fewer starts are not guaranteed. Nothing changes until you change it |
+| The boiler keeps stopping at the lowest water temperature | in the coldest 2 K band of water setpoint seen in at least 20 burns over the last weeks, more than half of the heating burns stopped within minutes. The water was warm enough, yet rooms still asked for heat, and a warmer band did better. It names a lowest water temperature one 2 K step higher to set under **Lowest water temperature**: longer burns are likely, fewer starts are not guaranteed. Nothing changes until you change it ([12.12](#1212-lowest-water-temperature)) |
 | The boiler keeps stopping at its lowest water temperature | the same, where the device sets the water itself: raise its lowest flow temperature, or its curve's foot point; the plugin changes nothing there |
 | On the main curve's water the boiler keeps stopping at the lowest temperature | the same, counted only on the hours when the main curve's water was given, where some circuits have water of their own. Burns for those circuits do not count. Consider the lowest water temperature it names; nothing changes until you do |
 | The boiler has a lowest water temperature of its own | the boiler does not go below the value it names, though the plugin asks for cooler water: it showed it after the test of a warmer value ([6.2](#62-changes-seen-from-outside)). Control goes on; in mild weather the boiler may stop and start more often. Raise **Lowest water temperature** to that value, or lower the boiler's own heating curve where that sets it. It goes when the read-back shows the plugin's request again |
@@ -3585,8 +3643,8 @@ disabled by default.
 | Diagnosis | fine, worth a look, or not enough data yet — with its reasons, the figures beside them and the days each covers, the days under control it covers, whether it is still provisional and why, the method the starts were judged by (`plain` or `season`), and the days read back from before monitoring began |
 | Signal problems | how many mapped signals have a problem; each one's health in the attributes |
 | Features | how many features are inactive now, and why |
-| Building loss coefficient, Building heating threshold *hidden* | the building values in use — measured, or the default — with their source; a measured loss with its likely range |
-| Minimum flow temperature for mild weather | the flow temperature below which the radiators cannot take the boiler's minimum output, so on mild days the boiler keeps stopping and starting; a value to consider for the curve's lowest water temperature, never set by the plugin. Its card says why it proposes nothing now: too few complete heating burns counted, a signal missing, burns long enough, or nothing to suggest |
+| Building loss coefficient, Building heating threshold *hidden* | the building values in use — measured, or the default — with their source; a measured loss with its likely range. A value counts from 21 heating days and a range of ±50 % or less. Until then the heat loss shows an early value with the source `early`, or is `unknown` until there is one. Check `source` in an automation: nothing uses an early value. The threshold stays at 15 °C, with the days' own value in `early`. Attributes: `heating_days`, `heating_days_needed`, `outdoor_spread`, `outdoor_spread_needed`, `waits_for` (`days`, `spread` or `accuracy`), `accuracy` (the loss's in %, the threshold's in K), `likely_range`; and, while a reset can be undone, `reset_at`, `reset_days_before` and `reset_days_since` |
+| Minimum flow temperature for mild weather | the flow temperature below which the radiators cannot take the boiler's minimum output, so on mild days the boiler keeps stopping and starting; a value to consider for the curve's lowest water temperature, never set by the plugin. Its card says why it proposes nothing now: too few complete heating burns counted, a signal missing, burns long enough, short at every water temperature (`short_everywhere`), or nothing to suggest. It is judged by 2 K bands of the water setpoint ([12.12](#1212-lowest-water-temperature)); attributes `reference` and `reference_to` (the judged band), `bands` (each with its burns and short burns), `band_burns_needed` (20), and `estimate_from_power` with the outdoor temperature it was read at, `estimate_outdoor` |
 | Forecast snapshots *disabled* | how many recorded forecasts are kept, for later releases |
 | Critical zone, circuit … | per circuit, the zone whose own controller works hardest now; never a room whose temperature is not trusted, nor one with its window open — by its sensor, VT's automatic detection or VT holding it off — nor one still warming back after the window closes, until it is less than 0.3 °C under its target (exactly 0.3 °C under is still short) or has risen less than 0.2 °C in 30 minutes |
 | Signals | on while flame and flow (and a relay) are known and fresh |
@@ -3612,7 +3670,8 @@ disabled by default.
 | Gives no heat | on while a room calls for heat and the boiler gives none, with the reason; unavailable while control is off — for zone algorithms ([Gives no heat](#gives-no-heat)) |
 | Calling for heat | the rooms calling now, which they are, and the circuits they are on |
 | Control: … (binary sensors) | the control alarms: write failed or ignored, another controller, hand-back failed, boiler link lost, handed back while a room is near freezing and the others. Those of a mixing valve, and of a circuit the boiler mixes, show only where one is set |
-| Reset measured heat loss, Reset measured heating threshold | forget the measured building values |
+| Reset measured heat loss, Reset measured heating threshold | forget the measured building values; days from before no longer count. Administrators and automations only |
+| Undo the reset of the measured heat loss, Undo the reset of the measured heating threshold | make the days from before the reset count again, for up to a year; unavailable while there is nothing to undo. Administrators and automations only ([4.1](#41-monitoring-and-the-boiler-diagnosis)) |
 
 **Hot water** (only where the boiler type heats hot water)
 
@@ -4012,6 +4071,44 @@ water is capped by the lower of the circuits' highest water temperature (70 °C 
 entered) and the boiler's maximum heating setpoint. The plugin may suggest a lowest water
 temperature, as the "Minimum flow temperature for mild weather"; it never changes it itself.
 
+**How the suggestion is judged.**
+
+- **Water bands.** Each complete heating burn goes into a 2 K band of the water setpoint at its
+  start (30–32 °C, 32–34 °C and so on, from 10 to 90 °C). It counts when heat was called
+  throughout, no hot water was made, it ended on temperature and a calling room's valve was at
+  least half open. A burn is short when it ended within 10 minutes while a room still wanted
+  heat. Where several waters are given, only the burns of the water in question count.
+- **What is judged.** The coldest band with at least 20 burns. If at most half of its burns are
+  short, it is **good enough**, and the card says "No change needed". If more than half are short
+  and a warmer band with 20 burns is not, the suggestion is one 2 K step up. That is the judged
+  band's upper edge (30–32 °C short: 32 °C), never above 50 °C and never closer than 2 K below
+  the lowest cap. It is one step only: warm bands come from cold weather, when burns are long
+  anyway. The next step needs new evidence, so a second suggestion may follow some days after
+  you act on the first.
+- **Short at every water temperature.** If every band with enough burns is mostly short, there
+  is no value to propose (the state `short_everywhere`). Nothing seen says that warmer water
+  would help; the cause may be the rooms' control or a boiler too large. See the breaks in the
+  diagnosis.
+- **Too few burns.** With no band of 20 burns, the card says it is counting, with the fullest
+  band's count ("12 of 20 burns at 30–32 °C").
+- **How long.** The last 28 days. Where the plugin sets the water, a band short of burns may
+  take days up to 180 back, so autumn's mild weather still speaks in January. Where a device
+  sets the water, 28 days only, as the plugin cannot know that you raised it there; a suggestion
+  you have already acted on may stay up to 28 days. With control on, bands wholly below the
+  lowest water set are left out, and the band that holds the setting counts only the days since
+  the setting was last changed.
+- **What it cannot tell.** The coldest bands come in mild weather, when fewer rooms call. Closed
+  valves and calls that ended are filtered out. Longer burns are likely after a raise; fewer
+  starts are not certain.
+- **The estimate from the boiler's power.** Beside it, the sensor may give an "about" value: the
+  curve's own water, its shift included, at the outdoor temperature where the house needs the
+  boiler's lowest power. That temperature is the diagnosis's own crossover, and the sensor names
+  it (`estimate_outdoor`). It needs both building values to count. It holds only if the curve
+  just keeps the rooms warm there with the valves open. Where the curve is warmer than needed,
+  the true value is lower. Where it is too cold, or valves are closed, the true value is higher,
+  by 10 K or more with half of them closed. So it is no limit either way, and it never becomes
+  the suggestion.
+
 ### 12.13 Link with Versatile Thermostat
 
 - **Helper switched by VT's central boiler** — no default. Create it and give VT's central boiler
@@ -4074,6 +4171,25 @@ automation:
       - action: notify.notify
         data:
           message: "Boiler diagnosis: {{ state_attr('sensor.boiler_diagnosis', 'reasons_text') }}"
+```
+
+Read the building's heat loss only once it counts. Until then the sensor may show a first, rough
+value with the source `early`, which nothing in the plugin uses. The sensor is hidden by default.
+This template sensor passes its state on only where `source` is not `early` and not `default`:
+
+```yaml
+template:
+  - sensor:
+      - name: "Heat loss that counts"
+        unit_of_measurement: "kW/K"
+        state: >
+          {% set s = 'sensor.boiler_building_loss_coefficient' %}
+          {% if state_attr(s, 'source') not in ['early', 'default', none]
+             and states(s) not in ['unknown', 'unavailable'] %}
+            {{ states(s) }}
+          {% else %}
+            unknown
+          {% endif %}
 ```
 
 Hand the boiler back before a service visit — switching control off does it. Untick **Control
