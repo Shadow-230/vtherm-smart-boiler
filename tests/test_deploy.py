@@ -4622,7 +4622,7 @@ def test_no_history_is_read_where_the_newest_commit_is_named(tmp_path: Path) -> 
 BRANCH_FAULTS = {
     "script_differs": (
         lambda d: {"files": {SCRIPT_PATH: d.script_text + "# one more\n"}},
-        ("differs from the one in", "bring the script up to"),
+        ("differs from the one in", "stand on that commit first"),
     ),
     "no_vt_pin": (
         lambda d: {"files": {ACTION_PATH: action_text(None, d.pins[SMARTPI])}},

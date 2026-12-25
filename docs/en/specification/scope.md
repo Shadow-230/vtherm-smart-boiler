@@ -496,7 +496,8 @@ What the plugin can do depends on what the integration can write:
   one's water first (the repair "Say which water the heating circuits get"): until it is given,
   control stays off for the first, and works as before for the second.
 - **Who calls** (W32, R1): a room calls where VT says it calls for heat. A regulated-valve room
-  with the "heating" action counts for the water only, and cooling never does. A room VT gives
+  with the "heating" action counts too, for the water and in what is shown, not for the boiler's
+  start; cooling never counts. A room VT gives
   nothing for does not count; after 10 minutes a repair names it. A head that is unavailable
   does not call. A room left outside the boiler on purpose never calls. A room on two circuits
   calls for both.

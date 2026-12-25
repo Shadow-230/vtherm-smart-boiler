@@ -826,6 +826,8 @@ RUN z powodem. Minuty są szacunkiem.
 - WD4 (75 min): moduł EMS-ESP, jak WD1. Przy samej podłodze kocioł robi wodę podłogi plus 5 °C.
 - WD5 (45 min): moduł trzyma starą wartość. Jego obieg jest oddawany, a woda z kotła nie przekracza
   najwyższej wody podłogi.
+- WD6 (30 min): przez ESPHome, encje obiegu poza zasięgiem. Wtyczka to mówi, pierwszy obieg grzeje
+  dalej, a obieg jest przejmowany znowu sam, gdy encje wrócą.
 
 `devenv/j4/lowest_water.py`:
 

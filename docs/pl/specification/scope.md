@@ -524,7 +524,8 @@ To, co wtyczka może zrobić, zależy od tego, co integracja potrafi zapisać:
   dostają obiegi grzewcze”): dopóki jej nie ma, sterowanie zostaje wyłączone przy pierwszych, a
   przy drugim działa jak dotąd.
 - **Kto wzywa** (W32, R1): pokój wzywa, gdy VT mówi, że wzywa o ciepło. Pokój z zaworem
-  regulowanym i akcją „grzanie” liczy się tylko dla wody, a chłodzenie nigdy. Pokój, o którym VT
+  regulowanym i akcją „grzanie” też się liczy, dla wody i w tym, co pokazane, nie dla startu
+  kotła; chłodzenie nigdy. Pokój, o którym VT
   nic nie podaje, nie liczy się; po 10 minutach nazywa go zgłoszenie. Niedostępna głowica nie
   wzywa. Pokój zostawiony na zewnątrz kotła celowo nigdy nie wzywa. Pokój na dwóch obiegach wzywa
   dla obu.

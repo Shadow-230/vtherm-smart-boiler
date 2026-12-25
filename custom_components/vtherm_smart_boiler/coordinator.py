@@ -508,9 +508,9 @@ ALIVE_SAVE_S = 10 * 60
 ROOMS_SAVE_DELAY_S = 30 * 60
 ROOMS_MAX_POINTS = 10_000
 # The history's copy (a cache of what the recorder holds): written every hour once the history is
-# whole — about 1 MB for 90,000 samples, so some 24 MB a day (SD cards, eMMC) — and at a clean
+# whole — about 1.3 MB for 90,000 samples, so some 30 MB a day (SD cards, eMMC) — and at a clean
 # stop, an unload and Home Assistant's; a crash costs a longer read of the recorder at the next
-# start, nothing else. A copy with more samples than this in all — some 3.6 MB — is not written:
+# start, nothing else. A copy with more samples than this in all — some 5 MB — is not written:
 # an entity flapping on every report must not grow it without end (the recorder is read instead).
 HISTORY_SAVE_S = 60 * 60
 HISTORY_STORE_MAX_SAMPLES = 400_000

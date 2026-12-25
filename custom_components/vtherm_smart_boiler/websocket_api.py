@@ -73,7 +73,7 @@ from .core.curve import curve_of, default_slope, slope_of
 from .core.curve_view import curve_points
 from .core.cycles import ClassifiedBurn
 from .core.daily import DAY, burn_search, summarize_window
-from .core.demand import zone_wants_heat
+from .core.demand import zone_calls
 from .core.diagnosis import Diagnosis, ReasonKind
 from .core.hot_water import (
     MIN_CHARGES,
@@ -1001,7 +1001,7 @@ def thermostat_view(coordinator: SmartBoilerCoordinator, entity_id: str | None) 
         return view
     state = seen.state
     if state.is_known(data.now, ZONE_MAX_AGE_S):
-        view["calling"] = zone_wants_heat(state)
+        view["calling"] = zone_calls(state)
     if not state.room_sensor_lost and state.deficit is not None:
         view["deficit"] = round(state.deficit, 2)
     if state.reported_at is not None:

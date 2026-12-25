@@ -646,7 +646,9 @@ przy własnym sterowaniu albo przy swoim termostacie.
       jeszcze nie wie.
     - Zostaje włączone, gdy grzanie trwa przez opóźnienie włączenia VT.
     - Jego atrybuty pokazują wołające pokoje i to, kiedy kończy się opóźnienie włączenia VT.
-  - **Wołające o ciepło** — pokoje wołające teraz, które to są i na jakich obiegach.
+  - **Wołające o ciepło** — pokoje wołające teraz, które to są i na jakich obiegach. Pokój z
+    zaworem regulowanym przez VT liczy się, gdy zawór jest otwarty, także gdy jego głowica mówi
+    „bezczynna”.
   - Zdarzenie `vtherm_smart_boiler_boiler_call`, wysyłane przy zmianie wezwania i gdy kocioł
     centralny VT zaczyna czekać na opóźnienie włączenia, do twoich automatyzacji (`entry_id`,
     `boiler_called`, `call_reason`, `activation_at`).
@@ -843,8 +845,9 @@ zewnątrz, z zapasem 5 °C:
 | Tylko grzejniki | 45 °C | — | 45 °C |
 
 **Kto wzywa.** Pokój wzywa, gdy VT mówi, że któreś z jego urządzeń jest czynne, jak przy starcie
-kotła. Niektóre przypadki różnią się, i to tylko dla wody, nigdy dla tego, czy kocioł grzeje, o
-czym nadal decyduje VT:
+kotła. Niektóre przypadki różnią się dla wody, nigdy dla tego, czy kocioł grzeje, o czym nadal decyduje
+VT. Przypadek otwartego zaworu niżej liczy się też w tym, co wtyczka pokazuje (**Wołające o
+ciepło**, **Nie daje ciepła** i strona):
 
 - Pokój pod bezpośrednim sterowaniem zaworem przez VT wzywa także wtedy, gdy jego zawór stoi
   otwarty, a głowica mówi „bezczynna”: własne działanie VT mówi wtedy „grzeje”. Bez tego jego
@@ -1814,7 +1817,8 @@ Home Assistanta 2026.11 lub nowszego.
 
 Przy ustawionym sterowaniu czujnik binarny **Nie daje ciepła** (`binary_sensor.boiler_gives_no_heat`
 dla wpisu o nazwie „Boiler”) jest włączony, gdy pokój liczony przez VT woła o ciepło, a kocioł go
-nie daje. Jest wyłączony, gdy kocioł daje ciepło — na tyle, na ile wtyczka nim steruje. Gdy żaden
+nie daje. Pokój z zaworem regulowanym przez VT liczy się, gdy zawór jest otwarty, także gdy jego
+głowica mówi „bezczynna”, więc czujnik może być włączony z `vt_not_calling`. Jest wyłączony, gdy kocioł daje ciepło — na tyle, na ile wtyczka nim steruje. Gdy żaden
 pokój nie woła, jest wyłączony: żadnemu pokojowi nie brakuje ciepła, a algorytm strefy może uczyć
 się z postoju. Jego atrybut `reason` mówi, dlaczego jest włączony:
 
@@ -2517,7 +2521,8 @@ zapomina wartość budynku tak jak na stronie, po potwierdzeniu.
 
 **Na przeglądzie każdego termostatu VT** widżet **Ten pokój i kocioł** pokazuje:
 
-- czy pokój woła teraz o ciepło;
+- czy pokój woła teraz o ciepło (dla pokoju z zaworem regulowanym przez VT liczy się otwarty zawór,
+  także gdy jego głowica mówi „bezczynna”);
 - że kocioł centralny VT go liczy;
 - jego obieg;
 - czy najbardziej potrzebuje ciepła w swoim obiegu;
