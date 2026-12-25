@@ -1581,7 +1581,11 @@ Cztery klasy zmiany widocznej w odczycie zwrotnym:
   „Przywróć sterowanie”, które robi to samo co wyłączenie i włączenie sterowania, w jednym kroku
   pod blokadą jednostki, bez zapisywania „wyłączone” po drodze — albo wyłączając i włączając
   sterowanie. Jedyny ponowny zapis i dzienne próby zostają, więc sterownik, który nadal pisze,
-  sprawia, że sterowanie znów ustępuje przy pierwszej ocenianej zmianie. Wszystkie blokady,
+  sprawia, że sterowanie znów ustępuje przy pierwszej ocenianej zmianie. Także ten, który tylko
+  trzyma swoją wartość (nastawa odczytana tak jak przy wycofaniu, trzy wysłania z rzędu), po
+  przycisku albo wyłączeniu i włączeniu; odczyt niższy niż każda wysłana wartość i inny niż
+  trzymana to własny limit kotła i tylko informuje; restart lub przeładowanie między wyłączeniem a
+  włączeniem zaczyna zwykłą sesję. Wszystkie blokady,
   świeżość, limity i decyzja VT oceniają pierwszy krok po nim: przycisk nigdy nie wymusza grzania.
   Dopóki trwa jakakolwiek inna blokada, przycisk niczego nie zmienia i mówi o tym, a problem zostaje.
   Przycisk jest przy jedynym problemie zatrzasku, dla każdej przyczyny: wszędzie, gdzie ten

@@ -2944,7 +2944,9 @@ into one of four kinds:
 - **Lost command** — the boiler is back at its value from before, after an outage or a restart.
   The plugin sends the command again. After 3 within 24 hours, an information alarm.
 - **Ignored from the start** — the boiler never takes the value in the first 3 tries of a
-  session. The plugin stops sending that value for this session and tells you (see below).
+  session. The plugin stops sending that value for this session and tells you (see below). One
+  case differs: after a step aside, control restored with the button (or off and on) while the
+  other controller still holds its value steps aside again (see below).
 - **Clipped** — always the same lower value, whatever is sent. The plugin accepts it as the
   boiler's own limit; information only.
 - **Another controller** — a steady value the plugin did not write. The plugin writes its value
@@ -3006,8 +3008,11 @@ hand-back and stays off (a "latch"). It never comes back by itself, however long
 controller is quiet. A repair issue appears; its button opens the dialog **Restore control**.
 Confirming it does the same as switching control off and on, which works too (in the options:
 untick **Control on** and save, then tick it and save again). The same button is on the repair
-of every latched control, whatever the cause. If the other controller still writes, control
-steps aside again. While something else keeps control from the boiler, the dialog says so and
+of every latched control, whatever the cause. If the other controller still holds its value, control
+steps aside again after three sends that are not read back, about 6 minutes (about 2 minutes more
+where the day's one rewrite is not spent). A value lower than asked, other than the one held at
+the step aside, may be the boiler's own limit: that only informs. A restart or reload between
+off and on starts an ordinary session. While something else keeps control from the boiler, the dialog says so and
 changes nothing: the entity **Control** tells what is missing.
 
 Until somebody confirms, the boiler is not under the plugin's control. A wired thermostat

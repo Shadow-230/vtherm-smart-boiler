@@ -3045,7 +3045,9 @@ zapisała, przypisuje to do jednego z czterech rodzajów:
   ponownym uruchomieniu. Wtyczka wysyła polecenie jeszcze raz. Po 3 takich w ciągu 24 godzin —
   alarm informacyjny.
 - **Ignorowane od początku** — kocioł nie przyjmuje wartości w pierwszych 3 próbach sesji.
-  Wtyczka przestaje wysyłać tę wartość do końca sesji i informuje cię (zobacz niżej).
+  Wtyczka przestaje wysyłać tę wartość do końca sesji i informuje cię (zobacz niżej). Jeden
+  przypadek jest inny: po wycofaniu się, gdy sterowanie przywrócono przyciskiem (albo wyłączeniem
+  i włączeniem), a inny sterownik nadal trzyma swoją wartość, sterowanie znów się wycofa (zobacz niżej).
 - **Przycięte** — zawsze ta sama niższa wartość, cokolwiek zostanie wysłane. Wtyczka przyjmuje
   ją jako własny limit kotła; tylko informacja.
 - **Inny sterownik** — stała wartość, której wtyczka nie zapisała. Wtyczka raz zapisuje swoją
@@ -3110,7 +3112,11 @@ sterownik milczał bardzo długo. Pojawia się problem w Naprawach; jego przycis
 **Przywróć sterowanie**. Potwierdzenie robi to samo co wyłączenie i włączenie sterowania, które
 też działa (w opcjach: odznacz **Sterowanie włączone** i zapisz, potem zaznacz i zapisz znowu).
 Ten sam przycisk jest przy każdym problemie zatrzaśniętego sterowania, z jakiejkolwiek
-przyczyny. Jeśli inny sterownik nadal pisze, sterowanie znów się wycofa. Gdy sterowanie
+przyczyny. Jeśli inny sterownik nadal trzyma swoją wartość, sterowanie znów się wycofa po trzech wysłaniach
+bez odczytu zwrotnego, po około 6 minutach (o około 2 minuty później, gdy dzienny jedyny ponowny
+zapis nie jest zużyty). Wartość niższa niż żądana, inna niż ta z chwili wycofania, może być
+własnym limitem kotła: to tylko informuje. Restart lub przeładowanie między wyłączeniem a
+włączeniem zaczyna zwykłą sesję. Gdy sterowanie
 wstrzymuje coś jeszcze, okno to mówi i niczego nie zmienia: czego brakuje, podaje encja
 **Sterowanie**.
 

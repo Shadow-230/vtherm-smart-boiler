@@ -1491,7 +1491,11 @@ The four classes of a change seen in the read-back:
   control with the button of the repair issue — the dialog "Restore control", which does what
   switching control off and on does, in one step under the unit's lock, with no "off" stored in
   between — or by switching control off and on. The one rewrite and the day's probes are kept, so
-  a controller that still writes makes control step aside again at its first judged change. All
+  a controller that still writes makes control step aside again at its first judged change. One
+  that only holds its value (the setpoint read back as at the step aside, three sends in a row)
+  does too, after the button or off and on; a read-back below every value sent and not the held
+  one is taken as the boiler's own limit and only informs; a restart or reload between off and on
+  starts an ordinary session. All
   blockers, freshness, limits and VT's decision judge the first step after it: the button never
   forces heat. While any other blocker holds, the button changes nothing and says so, and the
   issue stays. The button is on the one latch issue for every cause: wherever this

@@ -13,7 +13,10 @@ are GitHub pre-releases.
 - **Restoring control after a step aside**: when another controller, or a command the boiler
   ignores, has made control step aside or stop, its repair issue now has a button. Its dialog
   "Restore control" does what switching control off and on does, which works too. If the other
-  controller still writes, control steps aside again. Before, there was no button, and an option,
+  controller still holds its value, control steps aside again after three sends that are not read
+  back, about 6 minutes (about 2 minutes more where the day's one rewrite is not spent); a lower
+  value than asked, other than the one held at the step aside, may be the boiler's own limit and
+  only informs; a restart or reload between off and on starts an ordinary session. Before, there was no button, and an option,
   off by default, could return control after a quiet hour. The option is gone: where you had it
   on, confirm the repair yourself. Until then a wired thermostat heats the house, but with a
   stand-alone gateway nothing asks the boiler for heat.
