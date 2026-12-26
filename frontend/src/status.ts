@@ -795,7 +795,7 @@ export function hasSomethingToReset(value: BuildingValue): boolean {
 // ------------------------------------------------- the minimum flow temperature for mild weather
 
 /** The evidence's states in which nothing is proposed (`core/lowest_water.py`, SuggestionState). */
-const NOTHING_PROPOSED = ["no_data", "inactive", "good_enough", "not_applicable", "short_everywhere"];
+const NOTHING_PROPOSED = ["no_data", "inactive", "good_enough", "not_applicable", "short_everywhere", "undecided"];
 
 /** I20.6: the page text that says why the minimum flow temperature for mild weather proposes
  * nothing now, by its evidence's state; `null` while it proposes a value, or its state is not
@@ -812,6 +812,7 @@ const LOWEST_WATER_WORDS: Record<string, string> = {
   good_enough: "checks.lowest_water_no_change",
   no_data: "checks.lowest_water_counting",
   short_everywhere: "checks.lowest_water_no_value",
+  undecided: "checks.lowest_water_cannot_tell",
   inactive: "checks.lowest_water_none",
   not_applicable: "checks.lowest_water_none",
 };
@@ -827,9 +828,11 @@ export function lowestWaterWords(entity: HassEntity | undefined): string | null 
 export interface LowestWaterLook {
   /** The judged band, as its two edges (a 2 K band: 30 and 32). */
   band: [number, number] | null;
-  /** The burns counted in that band, and the burns a band needs. */
+  /** The burns counted in that band (every kind), and the burns a band needs. */
   counted: number | null;
   needed: number | null;
+  /** W54: the burns of that band that could not be judged. */
+  undecided: number | null;
   /** The outdoor temperature of the estimate from the boiler's power. */
   outdoor: number | null;
 }
@@ -848,6 +851,7 @@ export function lowestWaterLook(entity: HassEntity | undefined): LowestWaterLook
     band,
     counted: countAttribute(found?.counted),
     needed: countAttribute(a.band_burns_needed),
+    undecided: countAttribute(a.undecided_burns),
     outdoor: numberAttribute(a.estimate_outdoor),
   };
 }
