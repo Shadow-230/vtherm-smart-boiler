@@ -15,6 +15,8 @@ fails is retried at the next step and shown (``drive_failed``); it never stops t
 W41: where the valve cannot be closed — a controller whose lowest is above the circuit's maximum, a
 position valve the close does not reach while the sensor is lost —, the boiler's water is held at
 the circuit's maximum (``core.mixing.WaterHold``) as where the valve does not close.
+W60: a position valve's safety close is always sent, and again while it lasts; the water is held so
+too where the valve still reports open minutes after it, the sensor lost.
 W58: before the decision, ``MixingDrives.ready`` tells which valves can follow the boiler's setpoint
 going up at once; the step that does so hands it here, and drive B takes its valve to X.
 """
@@ -447,12 +449,14 @@ class MixingDrives:
     def _follow_hold(self, c: _Circuit, now: float) -> None:
         """W41: whether the boiler's water is held at the circuit's maximum from the next step on,
         control holding the boiler: A by the controller's range and the target it showed as the
-        step began, B by its close gone out or not."""
+        step began, B by its close gone out or not and the position it reported then — of a valve
+        the drive holds: another was given no close."""
         if not c.safety.closes:
             c.unsent = False
         limits = self._limits(c)
         if limits is None:
-            c.hold = follow_valve_hold(c.hold, c.safety, unsent=c.unsent, now=now)
+            shown = c.read_back if c.valve.holding else None
+            c.hold = follow_valve_hold(c.hold, c.safety, unsent=c.unsent, shown=shown, now=now)
             return
         c.hold = follow_target_hold(
             c.hold,
