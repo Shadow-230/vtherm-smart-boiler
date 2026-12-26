@@ -471,12 +471,14 @@ class WaterHold:
     """W41: whether the boiler's water is held at the circuit's maximum because its valve could
     not be closed, beside ``Safety.stuck``. ``hot``: too hot water was among its reasons.
     ``shown``: A, the last target the controller showed, °C. ``unsent_since``: B, since when a
-    safety close has not gone out, or the valve has reported open in spite of it."""
+    safety close has not gone out, or the valve has counted as open in spite of it. ``seen_open``:
+    B, whether the last position the valve reported during this close was open."""
 
     held: bool = False
     hot: bool = False
     shown: float | None = None
     unsent_since: float | None = None
+    seen_open: bool = False
 
 
 def follow_target_hold(
@@ -521,18 +523,22 @@ def follow_valve_hold(
 ) -> WaterHold:
     """B's hold after this step. ``unsent``: a safety close was tried and has not gone out;
     ``shown``: the position the valve reports as the step begins, %, ``None`` where it reports none
-    or no close was given. Held once the close has not gone out, or the valve has reported more than
-    ``VALVE_OPEN_READ_PCT`` while the sensor is lost (W60), for ``STUCK_S`` together — a valve that
-    only travels is closed by then — and the sensor is lost: with a reading ``Safety.stuck``
-    protects. Until the close is out and the valve no longer reports open — no usable position is
-    no "open" —, or the sensor is back."""
+    or no close was given. Held once the close has not gone out, or the valve has been open while
+    the sensor is lost (W60), for ``STUCK_S`` together — a valve that only travels is closed by
+    then — and the sensor is lost: with a reading ``Safety.stuck`` protects. Until the close is out
+    and the valve is not open, or the sensor is back. Open is a valve that reports more than
+    ``VALVE_OPEN_READ_PCT``, and one that did so last during this close and reports nothing usable
+    now; one that has reported nothing since the close began is not."""
     position = usable(shown)
-    reported = position is not None and position > VALVE_OPEN_READ_PCT + _EPSILON
-    if not unsent and not (safety.lost and reported):
-        return WaterHold()
+    if position is None:
+        seen_open = safety.closes and hold.seen_open
+    else:
+        seen_open = safety.closes and position > VALVE_OPEN_READ_PCT + _EPSILON
+    if not unsent and not (safety.lost and seen_open):
+        return WaterHold(seen_open=seen_open)
     since = _since(hold.unsent_since, now)
     held = safety.lost and (hold.held or now - since >= STUCK_S)
-    return WaterHold(held, unsent_since=since)
+    return WaterHold(held, unsent_since=since, seen_open=seen_open)
 
 
 # --- B: a valve that takes a position ----------------------------------------------------------
