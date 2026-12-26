@@ -1460,6 +1460,7 @@ FALL_HIDDEN = {
 
 
 def curve_form(circuits: list[dict[str, Any]], **control: Any) -> Any:
+    control = {"write_path": "opentherm_gw"} | control  # with none the part has only its caps
     options = {"level": "advanced", "circuits": circuits, "control": control}
     return flow.control_curve_schema(options)
 

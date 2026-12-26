@@ -254,7 +254,7 @@ def test_a_rise_keeps_the_ramp_for_its_last_two_degrees(fall: float) -> None:
     seen = values(decisions)
     assert seen[:10] == pytest.approx([FLOOR_WATER] * 10)
     assert 33.0 <= seen[10] <= 34.0
-    assert all(-1e-9 <= b - a <= 1.0 + 1e-9 for a, b in itertools.pairwise(seen))
+    assert all(-1e-9 <= b - a <= 1.0 + 1e-9 for a, b in itertools.pairwise(seen[10:]))
     assert seen[13:] == pytest.approx([35.0] * 7)
 
 

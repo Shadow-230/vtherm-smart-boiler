@@ -122,9 +122,10 @@ The last row is new: [`scope.md`](../../specification/scope.md) says that no mak
 6. **A need that comes late:** a circuit of other automation with a need entity is remembered only once that entity has given a number
    since the circuit began to ask. Until then its group's own water counts; its first number still takes the step, later ones do not.
 7. The start after a pause (R5.3), up and down, stays as it is.
-8. **Not beside a valve the plugin runs** (added 2026-12-26: the gate failed). While another circuit behind a mixing valve the plugin drives (`config.mixing`) calls or is held, a joining
-   group rises by the ramp, as today. In the gate's worst case, the valve wide open, a 16 K leap kept the mixed water above the circuit's highest + 2 K for up to 120 s, and the safety would close it.
-   The joining group is remembered (rule 5): its step does not come later either. A joining mixed circuit steps where no other such valve is open. Fixed valves, circuits of other automation and EMS-ESP's module are not concerned.
+8. **Not beside a valve the plugin runs** (added 2026-12-26: the gate failed). In a house with another circuit behind a mixing valve the plugin drives (`config.mixing`), a joining
+   group rises by the ramp, as today, whether that circuit calls, is held or neither (widened by the code's critic: a valve run through its controller's target stays open after the hold, and one run
+   by position takes up to 120 s to close). In the gate's worst case, the valve wide open, a 16 K leap kept the mixed water above the circuit's highest + 2 K for up to 120 s, and the safety would close it.
+   The joining group is remembered (rule 5): its step does not come later either. A joining mixed circuit steps where it is the only such circuit. Fixed valves, circuits of other automation and EMS-ESP's module are not concerned.
 
 **Why 2 K below (fact 9).** The ramp then sends the values the guard needs: 44, 45, 46. With only 1 K left the last write may go out half a
 degree early and the rest stay in the 0.5 K deadband: less than 1 K apart. With 2 K left at 1 K a minute, 1 K is reached after a minute, in time
@@ -214,8 +215,8 @@ the key. So the form must decide what it shows without that value, or nobody cou
   PL: "Nic innego nie spada w tym tempie: gdy krzywa prosi o chłodniejszą wodę, nastawa idzie w tempie rampy. Szybszy spadek to też większy następny wzrost."
 - **What is known.** Too low: the setpoint staying high is certain by the rule; the simulation shows it with a slow ramp both ways (0.5 K a minute, calls 45 minutes apart: at 20–25 K it never came back down), with a floor that has
   no mixer. Too high: that a boiler goes out above its setpoint is a maker's rule (fact 13); that the fall leads to cycling is **assumed**, so "may": no run over days looked at a faster fall.
-- One sentence more in `water_choice` of the circuit's form (then in `LONGER` too): "How fast the water falls after a warmer circuit is set under “Boiler water temperature”." / "Jak szybko woda spada po cieplejszym
-  obiegu, ustawiasz w „Temperatura wody z kotła”."
+- One sentence more in `water_choice` of the circuit's form (then in `LONGER` too): "How fast the water falls after a warmer circuit is set by “Floor curve ramp” under “Boiler water temperature”." / "Jak szybko woda spada po cieplejszym
+  obiegu, ustawiasz polem „Rampa krzywej podłogówki” w „Temperatura wody z kotła”."
 
 **The part's new name** (menu item and step title, setup and options): "Boiler water temperature" / "Temperatura wody z kotła". No item, entity or attribute has it; the nearest, which stay, are "Excess of the boiler's water"
 and "Check of the boiler's water temperature". Its text begins "The water the boiler gives; the heating curve itself…" / "Woda, którą daje kocioł; samą krzywą grzewczą…". `hard_min` keeps its name.

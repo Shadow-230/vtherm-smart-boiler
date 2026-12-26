@@ -90,7 +90,8 @@ async def test_a_wrong_stored_fall_rate_where_the_setting_is_hidden_changes_noth
     assert rig.entry.runtime_data.config.control.configured
     assert loop_of(rig).fall_k_per_min is None
     assert issue(rig, "control_options_invalid") is None
-    assert rig.entry.options["control"]["fall_k_per_min"] == wrong  # kept, not touched
+    kept = rig.entry.options["control"]["fall_k_per_min"]
+    assert kept == wrong or (kept != kept and wrong != wrong)  # not touched, NaN neither
 
 
 async def test_the_page_and_the_diagnostics_tell_the_value_in_force(

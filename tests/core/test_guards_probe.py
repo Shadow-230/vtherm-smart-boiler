@@ -113,7 +113,8 @@ class House:
         self.given_back: float | None = None
         self.probes: list[Probe] = []
         self.raised = False  # the last write was the probe's water
-        self.asked: set[float | None] = set()  # every request made, a request that moved too
+        self.moves = False  # the request moves during the probe: the command is one made before
+        self.asked: set[float | None] = set()  # every request made
 
     def run(
         self,
@@ -152,7 +153,8 @@ class House:
                 self.writes.append(Write(self.t, value, result.action.kind, asked))
                 self._follow(self.writes[-1])
                 if self.raised:
-                    assert result.state.written in self.asked  # never stored as the command
+                    # The probe's water is never stored as the command.
+                    assert result.state.written in (self.asked if self.moves else {asked})
                 self.boiler.give(value, self.t)
             if controller is not None:
                 written = controller(self)
@@ -624,9 +626,10 @@ def test_w55_a_group_joining_during_a_probe_ends_it_only_where_the_request_reach
 ) -> None:
     """A group joins in the middle of the probe and the request jumps (W55): below what the boiler
     showed — its lowest water, 38 — the probe goes on to its verdict; at or above it, within the
-    0.5 K tolerance too, it ends without a verdict and the request goes out at once. Never an
+    0.5 K tolerance too, it ends without a verdict and the request goes out at once. Never a
     warning, never a hand-back."""
     house = warm_house()
+    house.moves = True
     house.run(HOUR, lambda h: joined if h.since_probe() >= 50.0 else REQUEST)
     first = house.probes[0]
     assert house.given_back is None

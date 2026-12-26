@@ -1008,7 +1008,10 @@ def _flow_fields() -> tuple[dict[str, set[str]], dict[str, set[str]]]:
         ]
     }
     fields.setdefault("control_curve", set()).update(
-        str(m) for m in flow.control_curve_schema(advanced | own_water).schema
+        str(m)
+        for m in flow.control_curve_schema(
+            advanced | own_water | {"control": {"write_path": "opentherm_gw"}}
+        ).schema
     )
     # Step 10: a circuit the boiler mixes itself, by what sets it — on EMS-ESP once the user says
     # that no control unit of the boiler runs it.
@@ -1469,7 +1472,7 @@ def test_the_circuit_form_points_to_the_part_that_sets_the_fall(language: str) -
     part = {"en.json": "Boiler water temperature", "pl.json": "Temperatura wody z kotła"}[language]
     for section in ("config", "options"):
         text = _texts(language)[section]["step"]["circuit"]["data_description"]["water_choice"]
-        assert f"“{part}”" in text, (language, section)
+        assert f"{part}”" in text, (language, section)  # opened by “ or „
 
 
 def test_the_unknown_relay_timer_says_what_it_costs() -> None:

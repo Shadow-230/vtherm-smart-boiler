@@ -63,7 +63,8 @@ def test_the_water_choice_pointer_to_the_fall_is_the_one_long_text(flow: str) ->
     and without the pointer it is within the limit."""
     text = SOURCE[flow]["step"]["circuit"]["data_description"]["water_choice"]
     pointer = (
-        "How fast the water falls after a warmer circuit is set under “Boiler water temperature”."
+        "How fast the water falls after a warmer circuit is set by “Floor curve ramp” under "
+        "“Boiler water temperature”."
     )
     assert pointer in text
     assert len(text.replace(pointer, "").strip()) <= FIELD_TEXT_MAX
@@ -77,7 +78,7 @@ def test_a_too_long_field_description_is_found() -> None:
         field
         for step in texts["options"]["step"].values()
         for field, text in step.get("data_description", {}).items()
-        if len(text) > FIELD_TEXT_MAX
+        if len(text) > FIELD_TEXT_MAX and field not in LONGER
     ]
     assert found == ["flame"]
 
