@@ -362,42 +362,39 @@ This replaces the first bench of the same day (288 hard cases), which left out t
 
 ### First part, the quick fix for the next release candidate
 
-"Now a quick fix that goes into the RC" (the owner, 2026-12-26). It replaces rule 8 where the valve can follow; no setting, nothing stored, no text on the page. The rules below are those after the critic; 🔒 the owner's yes comes before the code.
+"Now a quick fix that goes into the RC" (the owner, 2026-12-26), then: the boiler's water counts "at a step, not in normal running", and "if the step is larger than that, the valve sets itself to X for 2–3 minutes". It replaces rule 8 where the valve can follow; no setting, nothing stored, no text on the page. 🔒 The owner's yes comes before the code.
 
-1. **The valve follows the boiler's water.** `drive_valve` also gets the boiler's measured flow. While the valve regulates, the flow is compared with the one last corrected for (`ref`): **2 K or more warmer**, at every control step (10 s), or **more than 4 K cooler**, at the loop's
-   own 30 s step, the position is multiplied by (`ref` − g) / (flow − g). Then the loop on the mixed water goes on as today. g is the circuit's target − 5 K, an assumed return; neither flow counts as less than the target + 1 K. Smaller changes are the loop's.
-2. **Closing at once, opening slowly.** The correction may close by any amount in one step. The correction and the loop together open by 5 % in 30 s at most; where that cut the opening short, `ref` moves only as far as the valve did: `ref` = g + (`ref` − g) · before / after.
-3. **`ref` is taken anew**, with no correction, at the first fresh flow after: the valve closed, taken or handed back; hot water; a gap in the flow; a time the boiler did not heat. In all of these nothing is corrected.
-4. **The step of rules 1 to 7** is given beside a circuit behind a valve the plugin runs only where that valve **follows**: it is run by position; its entity is there and its last write did not fail; it is not closed for safety; no hot water is being made; the flow is fresh and not
-   more than 1 K cooler than the mixed water (a return taken for the flow is). A circuit that claims no water needs only its valve written closed for 120 s (`VALVE_RUN_S`) or more, counted from the first closed step of this session. Every such circuit must follow. Else rule 8's ramp, as today.
-5. One control step without it means the ramp for that claim: a "follows" that comes and goes never gives a second step. A step once given is not taken back: a flow lost later leaves the loop and the safety, which stay as they are (the highest + 2 K for 60 s).
+1. **When.** Only where the boiler's setpoint goes up at once by 3 K or more: the step of rules 1 to 7, and the start after a pause (R5.3) that finds the circuit's valve still open. Never at the ramp, at the measured water rising or falling, at a cold start (the valve starts from closed), or as the burner goes out.
+2. **What.** In that control step the valve goes to X = its position × (flow − g) / (new setpoint − g), written at once. The flow is the boiler's measured water at that moment; g is the circuit's target − 5 K, an assumed return; neither water counts as less than the target + 1 K. X is never wider than the position the valve has.
+3. **For 2 minutes** the loop on the mixed water moves nothing. Then it goes on from X, as today. All else ends the 2 minutes at once, as today: the safety (the highest + 2 K for 60 s, a lost reading), the circuit no longer claiming, the hand-back, the boiler no longer commanded to heat, hot water. A second step inside them works X out again from the position and the flow before the first.
+4. **The step of rules 1 to 7** is given beside a circuit behind a valve the plugin runs only where that valve can take X: it is run by position; its entity is there and its last write did not fail; it is not closed for safety; no hot water is being made; the flow is fresh and not more than 1 K cooler than the mixed water
+   (a return taken for the flow is). A circuit that claims no water needs only its valve written closed for 120 s (`VALVE_RUN_S`) or more, counted from the first closed step of this session. Every such circuit must. Else rule 8's ramp for that claim, as today. A start after a pause keeps its step either way, as today.
 
-Tried (800 houses, `research/2026-12-26-valve-trials-results/quick-fix-2.md`, `quick-fix-3.md`), all but rule 4's hot water:
+Tried (800 houses, `research/2026-12-26-valve-trials-results/quick-fix-4.md`, `quick-fix-5.md`), the start after a pause and hot water during the 2 minutes apart:
 
-| | Today | The step, the valve as today | The first part |
-|---|---|---|---|
-| Closed for safety | 4.0 % | 11.4 % | **0.2 %** |
-| The same, the circuit's highest equal to its target | 74.2 % | 83.5 % | 14.0 % |
-| Radiators' water after, median | 13.2 min | 3.1 min | **2.8 min** |
-| Mixed water above the target, 95 % of houses | 6.3 K | 8.8 K | 5.6 K |
-| More than 2 K too cool in the hour, 95 % of houses | 16.1 min | 17.0 min | 15.8 min |
-| The valve's moves in six hours of the circuit alone | 150 | 149 | 160 |
-| Its travel in those hours | 330 % | 332 % | 590 % |
+| | Today | The step, the valve as today | The valve by the measured water at a step | **X for 2 minutes** | X for 3 minutes |
+|---|---|---|---|---|---|
+| Closed for safety | 4.0 % | 11.4 % | 0.1 % | **0.1 %** | 0.4 % |
+| The same, the flow frozen at the step | 4.5 % | 12.2 % | 12.2 % | **0.0 %** | 0.2 % |
+| The same, a boiler that goes out easily | 12.2 % | 21.5 % | 1.5 % | **0.8 %** | 0.8 % |
+| Radiators' water after, median | 13.2 min | 3.1 min | 2.7 min | **2.5 min** | 2.5 min |
+| Mixed water above the target, 95 % of houses | 6.3 K | 8.8 K | 5.4 K | **4.6 K** | 4.8 K |
+| More than 2 K too cool in the hour, median and 95 % | 0 and 16 min | 0 and 17 min | 0 and 20 min | **2 and 18 min** | 2 and 19 min |
 
-- **Why 2 and 4 K**: 0.5 and 1 K kept the water closer (4.5 K) but moved the valve 2.7 times as far as today, and left more houses too cool; 3 and 5 K closed oftener at a highest equal to the target.
-- **The price**: the valve travels some 1.8 times as far as today in ordinary running, in about as many moves.
-- **The weak point:** a flow that freezes just as the radiators call, still counted fresh (a sensor that reports only changes may be, for 10 to 30 minutes or longer): about 13 % closed against 4.5 % today, tried with 0.5 and 1 K.
-- **Hard cases that still close**: the valve wide open, the water leaping 16 K or more in 30 s, a drive of 240 s and a highest 2.5 K above the target; at a leap of 25 K also a highest 5 K above it. The safety closes the valve there, as it should.
-- Hot water made in between is a fault of its own, there today: the loop opens the valve wide while no heat comes, and hot leftover water then meets it. Closed 20.8 % today and 22.5 % with the fix where it ended as the radiators called; 33.5 and 37.5 % (tried with 0.5 and 1 K) where it began
-  5 minutes after. For the rest of W58.
+- In ordinary running the valve moves as today. The rule before this one, the valve following the measured water all the time, made it travel some 1.8 times as far; dropped at the owner's word.
+- A boiler slower than the 2 minutes, with little power to spare: none closed (today 1.8 %). A boiler that does not light: none closed; the valve opens again by itself.
+- 5 minutes closed 0.8 %, 10 minutes 2.0 %. Acting only from 10 K up closed 0.9 % (3 minutes).
+- **The price**: the mixed water is more than 2 K too cool for some 2 minutes, before the hot water comes.
+- **Hard cases that still close**: the valve wide open, the water leaping 25 K in 30 s and a drive of 240 s, with a highest 2.5 or 5 K above the target. The safety closes the valve there, as it should. At 16 K, or a drive up to 120 s, none.
+- Hot water made in between is a fault of its own, there today: the loop opens the valve wide while no heat comes, and hot leftover water then meets it. For the rest of W58.
 
-Code: `core/mixing.py` (`ValveDrive`, `drive_valve`), `mixing_drive.py` (the flow passed, who follows), `control.py` (the flow, hot water; `ControlInputs`), `core/controller.py` (`_choose_water`'s `valves`). Nothing else.
+Code: `core/mixing.py` (`ValveDrive`, `drive_valve`), `mixing_drive.py` (the step and the flow passed, who can take X), `control.py` (the flow, hot water; `ControlInputs`), `core/controller.py` (`_choose_water`'s `valves`; the step told). Nothing else.
 
-Tests, on what is written to the valve and the boiler: the gate of rule 8 again, the flow 16 and 25 K up within 30 s, drives of 30 to 240 s: never above the highest + 2 K for 60 s but for the hard cases named above, where the valve must be closed and not reported stuck; the flow falling: 5 % in 30 s at most;
-the flow down and up again brings the position back; from closed, held, after a safety close, after the hand-back; positions 0 and 100 %; a highest equal to the target; two valves, one by target: the ramp; a restart beside an idle closed valve.
-Negative: the flow NaN, missing at the first step, stale, in °F, frozen, flickering, cooler than the mixed water, equal to it, lost and back after the loop moved; the clock back and an hour forward; a write that failed; the valve unavailable with no write due; hot water running, ending or called during the step; one control step without "follows": each the ramp or today's loop, never a wider valve. Rule 8's tests keep for a valve run by its target; those by position change.
+Tests, on what is written to the valve and the boiler: the gate of rule 8 again, the flow 16 and 25 K up within 30 s, drives of 60 to 240 s: never above the highest + 2 K for 60 s but for the hard cases above, where the valve must be closed and not reported stuck; X in the very step of the setpoint; nothing moved for 2 minutes, then the loop without a leap; a step of 2.9 and of 3 K;
+a cold start, the ramp, the burner out and the water swinging by itself: the same writes as today; a start after a pause with the valve open and closed; a second step inside the 2 minutes; the safety, the claim's end, hot water, the hand-back and the heating off inside them; positions 0 and 100 %; a highest equal to the target; two valves, one by target: the ramp; a restart beside an idle closed valve.
+Negative: the flow NaN, missing, stale, in °F, frozen, flickering, cooler than the mixed water, equal to it, lost inside the 2 minutes; the clock back and an hour forward inside them; X's write that failed; the valve unavailable with no write due: each the ramp or today's loop, never a wider valve, never a valve held longer than 2 minutes. Rule 8's tests keep for a valve run by its target; those by position change.
 
-J4 on the instance whose valve takes a position: MV1 to MV8 again, as they run this loop; MV3 shows the step itself (the radiators' call raises the water by some 3 K) and needs one check more, there alone: the setpoint near the curve within two minutes of the call, as WC3 checks it, and the mixed water near its target.
+J4 on the instance whose valve takes a position: MV1 to MV8 again, as they run this loop; MV3 shows the step itself (the radiators' call raises the water by some 3 K; to be checked that it reaches rule 1's 3 K, else colder weather as in MV4) and needs one check more, there alone: the setpoint near the curve within two minutes of the call, as WC3 checks it, the valve closed to X in that step, and the mixed water near its target after.
 On the instance whose controller takes a target the ramp stays, and nothing is to be repeated for it.
 
 Docs, English and Polish: the guide's and the scope's sentences on the ramp beside a mixing valve, saying the quick rise needs a sensor of the boiler's water and a valve run by position; the technical document and MV3 in the test environment's; the changelog's sentence on the ramp inside the item there, no second item.
@@ -406,8 +403,7 @@ Docs, English and Polish: the guide's and the scope's sentences on the ramp besi
 
 What the rest of W58 holds, for 0.3.1 or later, planned on its own first:
 
-- **The valve ahead** (the owner's idea): it moves at once to the position worked out for the water to come, by a plain formula, and goes back where the
-  boiler does not light. Its price: the mixed water more than 2 K too cool for some 3 to 4 minutes.
+- **The valve ahead, finer** than the first part's fixed 2 minutes: held until the hot water is seen to come, then corrected by the measured water.
 - **A field for the circuit's return sensor** (the owner's decision), optional: the circuit's own return is recommended; the boiler's may be used, with a larger error. Used as it is, the boiler's return
   did **worse than no sensor**: once radiators warm it, the valve closes too far, for some 19 minutes in the median. So it is left out while too warm.
 - **The mixed water and the valve's position kept.** The plugin keeps neither today.
