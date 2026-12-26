@@ -122,6 +122,9 @@ The last row is new: [`scope.md`](../../specification/scope.md) says that no mak
 6. **A need that comes late:** a circuit of other automation with a need entity is remembered only once that entity has given a number
    since the circuit began to ask. Until then its group's own water counts; its first number still takes the step, later ones do not.
 7. The start after a pause (R5.3), up and down, stays as it is.
+8. **Not beside a valve the plugin runs** (added 2026-12-26: the gate failed). While another circuit behind a mixing valve the plugin drives (`config.mixing`) calls or is held, a joining
+   group rises by the ramp, as today. In the gate's worst case, the valve wide open, a 16 K leap kept the mixed water above the circuit's highest + 2 K for up to 120 s, and the safety would close it.
+   The joining group is remembered (rule 5): its step does not come later either. A joining mixed circuit steps where no other such valve is open. Fixed valves, circuits of other automation and EMS-ESP's module are not concerned.
 
 **Why 2 K below (fact 9).** The ramp then sends the values the guard needs: 44, 45, 46. With only 1 K left the last write may go out half a
 degree early and the rest stay in the 0.5 K deadband: less than 1 K apart. With 2 K left at 1 K a minute, 1 K is reached after a minute, in time
@@ -157,7 +160,7 @@ What else changes with it:
 - **A boiler that shows a new setpoint late** (over a minute) may be told as "holds its own limit" until it shows it: information only.
 - **A probe** running when a group joins ends without a verdict where the new request reaches what the boiler showed, as today.
 - **A mixing valve the plugin runs** meets something **new**: after a pause it starts closed, here it is wide open and regulating as the water leaps. It checks
-  every 30 s and closes by 20 % a step at most; its safety closes it after 60 s above the highest + 2 K. The test below is a **gate**: if that happens there, b goes back to the owner.
+  every 30 s and closes by 20 % a step at most; its safety closes it after 60 s above the highest + 2 K. The test below is a **gate**: it did happen there, so rule 8 leaves such a house as it is today.
 
 ## 🔒 The owner's decisions
 
@@ -187,7 +190,7 @@ It keeps its name, its 1 K a minute, its bounds (0.1 to 10) and every stored val
 ## The fall's own rate
 
 The owner's word (2026-12-26): the ramp governs other things too, so this fall gets a setting of its own, well described, also on cycling. Fixed: `fall_k_per_min`,
-"Water fall after a warmer circuit" / "Spadek wody po cieplejszym obiegu", 0.1 to 10 K a minute, one value for all circuits, both levels, no default. **Empty: as Setpoint ramp**, so an update changes nothing.
+"Floor curve ramp" / "Rampa krzywej podłogówki", 0.1 to 10 K a minute, one value for all circuits, both levels, no default. **Empty: as Setpoint ramp**, so an update changes nothing.
 
 **The rule** (`core/controller.py`; `ControlConfig.fall_k_per_min: float | None = None`, `None`: the ramp's rate)
 
@@ -203,15 +206,11 @@ other automation answered for. Not on a relay, not for ESPHome's second circuit 
 shown, a wrong stored one (text, NaN, 0, negative, above 10) is treated as the ramp's: `_checked` refuses it, control stays off, the repair "The control settings cannot be used" comes and the log names
 the key. So the form must decide what it shows without that value, or nobody could mend it.
 
-**Its description** (`data_description`, setup and options; `{ramp_default}` is new in `TEXT_VALUES`: "1 °C", "1.8 °F"). It is longer than 240 characters: an entry in `LONGER` of `test_settings_texts.py`, the owner's word its reason.
+**Its description** (`data_description`, setup and options), short and for any layout, no floor, radiators or mixing valve named (the owner, 2026-12-26). Under 240 characters: no exception and no placeholder.
 
-- EN: "How fast the setpoint falls to the water of the circuits left, once a circuit that needed warmer water has not called for 15 minutes or longer. Too high: the setpoint may drop below the water, the burner
-  goes out and the boiler may cycle: short, frequent burns. Too low: the boiler goes on giving the mixing valve much warmer water than needed; without a mixing valve that water goes straight to the cooler circuit, such as a floor.
-  Empty: as Setpoint ramp; the usual value is {ramp_default} a minute, the plugin's default."
-- PL: "Jak szybko nastawa spada do wody pozostałych obiegów, gdy obieg, który potrzebował cieplejszej, nie woła od 15 minut lub dłużej. Za dużo: nastawa może spaść poniżej temperatury wody, palnik
-  gaśnie, a kocioł może taktować: palić krótko i często. Za mało: kocioł nadal podaje do zaworu mieszającego dużo cieplejszą wodę, niż trzeba; bez zaworu mieszającego ta woda idzie prosto do chłodniejszego obiegu, np. podłogi.
-  Puste: jak „Rampa nastawy”; zwykła wartość to {ramp_default} na minutę, domyślna we wtyczce."
-- **The guide** takes the same sentences, "1 °C" for the placeholder, and adds. EN: "Nothing else falls at this pace: when the curve asks for cooler water, the setpoint follows Setpoint ramp. A faster fall also makes the next rise larger."
+- EN: "How fast the water temperature is lowered once a warmer circuit stops calling. Too high: the boiler may cycle. Too low: the boiler gives too warm water for longer. Empty: as “Setpoint ramp”."
+- PL: "Tempo obniżania temperatury wody, gdy cieplejszy obieg przestanie wołać. Za wysokie: kocioł może taktować. Za niskie: kocioł dłużej podaje zbyt ciepłą wodę. Puste: jak „Rampa nastawy”."
+- **The guide** says it at more length: it is for the way down only, 1 °C a minute is usually enough, and adds. EN: "Nothing else falls at this pace: when the curve asks for cooler water, the setpoint follows Setpoint ramp. A faster fall also makes the next rise larger."
   PL: "Nic innego nie spada w tym tempie: gdy krzywa prosi o chłodniejszą wodę, nastawa idzie w tempie rampy. Szybszy spadek to też większy następny wzrost."
 - **What is known.** Too low: the setpoint staying high is certain by the rule; the simulation shows it with a slow ramp both ways (0.5 K a minute, calls 45 minutes apart: at 20–25 K it never came back down), with a floor that has
   no mixer. Too high: that a boiler goes out above its setpoint is a maker's rule (fact 13); that the fall leads to cycling is **assumed**, so "may": no run over days looked at a faster fall.
@@ -233,7 +232,7 @@ and "Check of the boiler's water temperature". Its text begins "The water the bo
 
 - `core/controller.py`: `ControlConfig` (the field, its check above 0), `ControlState` (the needs, whether the fall runs), `_heating_decision` (rules 1 to 4, the rate given to `_ramp`), `_follow_water` and `_release` (both cleared
   at a fault and a hand-back). `_ramp` and the rise do not change.
-- `control_config.py`: `CONTROL_BOUNDS`, `parse_control` (read only where it applies, else `None`). `config.py`: `TEXT_VALUES`. `config_flow.py`: a helper "the fall applies" over the stored circuits, `control_curve_schema` (optional, step 0.1, `K/min`),
+- `control_config.py`: `CONTROL_BOUNDS`, `parse_control` (read only where it applies, else `None`). `config_flow.py`: a helper "the fall applies" over the stored circuits, `control_curve_schema` (optional, step 0.1, `K/min`),
   `apply_control_curve` (only where shown), `SETTINGS` (the journal's name and unit come from it). Not in `CONTROL_ADVANCED_KEYS`. °F needs nothing: `shown_kind` knows `K/min`.
 - `llm.py` `_applies` and `_setting_groups`: not told where hidden. `diagnostics.py` `_control` and `websocket_api.py` `_curve_settings`: the value in force. `frontend/src/types.ts` and `sent-setpoint.ts` `sentWhyText`: "at most {rate} a
   minute" names the ramp's rate and would be false; with a value set and the setpoint above its target it takes `sent_setpoint.ramp_plain`, which names none. The translations; the page built.
@@ -309,7 +308,7 @@ other controller; a failed write is sent again; a hand-back right after the step
 **A fall at 10 K a minute**: a read-back up to 120 s late is no other controller, no rewrite, no hand-back. `test_journal.py` names the new unit; `sent-setpoint.test.ts`: no rate named in such a fall, the ramp's in any other.
 
 **The gate** (`test_mixing.py`): the valve wide open and regulating, sampled every 30 s, moving with a real drive's lag (`VALVE_RUN_S`), the boiler's water 16 K warmer
-within half a minute: the mixed water never above the circuit's highest + 2 K for 60 s. The tests in fact 10 change on purpose; no other existing test may.
+within half a minute: it failed, so rule 8. The tests now hold that beside an open valve the plugin runs the setpoint goes by the ramp, and that at that pace the mixed water never stays above the circuit's highest + 2 K for 60 s. The tests in fact 10 change on purpose; no other existing test may.
 
 ## J4 impact
 
@@ -331,7 +330,7 @@ Judged by the code in `devenv/j4/`:
 - `technical/technical.md`: the water's order of work; `testing/test-environment.md`: WC3's new check.
 - `CHANGELOG.md`, `[Unreleased]`, **Fixed**: "**Water for a warmer circuit**: when radiators start to call while a floor heats, the setpoint goes almost to their water at once. Before, it rose by
   1 °C a minute, and the boiler could light and go out again. If you raised Setpoint ramp because of this, you can set it back."
-  **New**: "**Water fall after a warmer circuit**: you can set how fast the setpoint falls once that circuit no longer calls. Empty, it falls as before." **Changed**: "The settings item Lowest water temperature is now **Boiler water temperature**."
+  **New**: "**Floor curve ramp**: you can set how fast the setpoint falls once that circuit no longer calls. Empty, it falls as before." **Changed**: "The settings item Lowest water temperature is now **Boiler water temperature**."
 - The board's row, by the main session.
 
 ## Out of scope
