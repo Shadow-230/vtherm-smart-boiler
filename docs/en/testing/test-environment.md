@@ -736,6 +736,16 @@ burner's own the boiler's water falls), at least three.
   radiators' curve. Then the bedroom stops calling: for 10 minutes the water stays at the curve,
   never `mixing_only`. It falls back to the floor's need no earlier than 15 minutes (the hold) after the
   bedroom's last call.
+  B only (W58), about an hour in all (an estimate): the bedroom calls only once the mixed water has
+  stayed within 1 K of its target for a minute and the boiler's flow is under 36 °C, waited for up
+  to 45 minutes. Within two minutes of the call reaching control the setpoint written is near the
+  curve (2 K below it). In that same step the valve is closed to the position for the new water,
+  worked out from the readings just before the step, within 3 percentage points. Nothing moves the
+  valve for its two minutes. Then the mixed water comes to its target and stays near it, as in MV1,
+  with no mixing alarm. NOT RUN where the call would raise the water by less than 3 K. NOT RUN too
+  where, before the call reached control, the boiler's water had already risen past the new
+  setpoint − 1 K, or was more than 1 K cooler than the mixed water: the plugin then rightly takes
+  the ramp. On A the ramp stays, and nothing of this is checked.
 - MV4: the mixed water too hot. Outdoors at −15 °C, every room calls, the boiler's water at about
   55 °C. The trip is timed from the start of the last unbroken stretch above 45 + 2 °C before the
   alarm, not from the first pass (L52). A: the runner writes the controller's highest target and makes it ignore every target
@@ -774,7 +784,7 @@ Their in-process tests (`tests/integration/test_j4_mixing.py`) make each role's 
 the plugin's real config flow with the setup script's own steps, on the role's simulator, and run
 the scenarios there. Each scenario passes on the plugin on both drives. Each fails where the
 plugin goes wrong: the floor alone given the radiators' curve (MV2), a claim that ends after a
-minute (MV3), a valve never closed for heat (MV4), a lost sensor taken for its last reading
+minute, or on B a rise by the ramp or a valve not closed in its step (MV3), a valve never closed for heat (MV4), a lost sensor taken for its last reading
 (MV5), a found target put back above the maximum, or a valve left open (MV6). On the entity
 instance the living room belongs to the floor's circuit, so U1 and U2 mark as underfloor only the
 rooms the first circuit feeds there, the bedroom and the bath. The same tests run U1, U2, N1 and

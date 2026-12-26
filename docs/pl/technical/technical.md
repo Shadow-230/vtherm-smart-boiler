@@ -527,7 +527,9 @@ Potem `_heating_decision` w `core/controller.py` ustala nastawę, w tej kolejno�
   najpierw w celu. Obieg innej automatyki z encją potrzeby jest zapamiętywany dopiero, gdy encja
   podała liczbę od chwili, gdy obieg zaczął prosić. Obok innego obiegu za zaworem mieszającym,
   który prowadzi wtyczka, czy woła, czy nie (po trzymaniu jego zawór może być jeszcze otwarty),
-  dołączająca grupa rośnie w tempie rampy; tak samo
+  dołączająca grupa idzie od razu w górę tylko wtedy, gdy każdy taki zawór może nadążyć, a
+  zmierzona woda kotła zostawia mu coś do zrobienia (`_step_up`, W58, niżej); inaczej rośnie w
+  tempie rampy. Tak samo
   zawór, który otwiera się znów po zamknięciu dla bezpieczeństwa, obok innego roszczenia. Usterka,
   oddanie, zapis ustawień i nowa sesja zapominają każdą grupę. `core/guards.py` pozwala, by
   ostatnia wartość kroku różniła się od dokładnej o 0,05 K (`EXACT_K`), więc własny limit kotła
@@ -630,6 +632,40 @@ z jego własnego czujnika: zasilanie kotła nic o niej nie mówi. Diagnostyka tr
 `complete`, `limiter_missing`, `maximum`, `target_mode`, `fixed`, `slope`, `shift`, `excess_k` —,
 `mixing` stanu tak, jak pokazuje go Stan sterowania, i `mixing` magazynu ([Stan
 trwały](#6-stan-trwały)).
+
+**Zawór, gdy nastawa idzie od razu w górę (W58; tylko napęd B).** Skok wody kotła obok zaworów
+mieszających jest dawany tylko wtedy, gdy każdy z nich może nadążyć w tym samym kroku.
+
+- **Kiedy skok jest dawany.** `MixingDrives.ready` podaje obiegi, których zawór może nadążyć
+  (`ControlInputs.mixing_ready`): prowadzony przez położenie, z dostępną encją, z udanym ostatnim
+  zapisem, niezamknięty dla bezpieczeństwa, bez c.w.u. teraz ani w ciągu `HOT_WATER_TAIL_S` (120 s)
+  wcześniej, bez względu na jej priorytet; nieznane liczy się jako brak. `can_take` dodaje:
+  sterowanie trzyma zawór i nie stoi on już w X. Gdy obieg rości do wody, znane są woda zmieszana
+  i świeży odczyt wody kotła, a woda kotła jest najwyżej o `X_FLOW_MARGIN_K` (1 K) chłodniejsza. Gdy nie
+  rości, zawór jest zapisany jako zamknięty od `IDLE_CLOSED_S` (240 s) w tej sesji. `_step_up` w
+  `core/controller.py` wymaga wtedy, by każdy taki obieg był gotowy, a odczyt
+  (`ControlInputs.flow`) leżał o ponad `X_FLOW_MARGIN_K` poniżej nowej nastawy. Inaczej to
+  roszczenie idzie w tempie rampy. `ControlDecision.step` (`WaterStep`: nastawa sprzed kroku i nowa)
+  przekazuje skok zaworom.
+- **Położenie X** (`position_for`): X = położenie × (zasilanie − g) / (nowa nastawa − g), gdzie g to
+  woda obiegu − `X_RETURN_BELOW_K` (5 K), przyjęty powrót. Zasilanie liczy się najwyżej jako
+  `X_FLOW_RISE_K` (3 K) powyżej poprzedniej nastawy, więc odczyt, który utknął wysoko, i tak
+  przymyka zawór. Żadna z tych wód nie liczy się jako niższa niż woda obiegu + `X_WATER_ABOVE_K`
+  (1 K). X nigdy nie jest szersze niż obecne położenie zaworu. Do X zawór idzie tylko przy wzroście
+  o `X_MIN_RISE_K` (3 K) lub więcej i tylko wtedy, gdy już reguluje; inaczej pętla pracuje dalej.
+- **Przez `X_HOLD_S`** (120 s) pętla niczego nie rusza. Czas liczy się tylko wtedy, gdy kocioł ma
+  polecenie grzać, najwyżej 60 s na krok; cofnięty zegar go kończy. X jest zapisywane od razu, bez
+  30 s pętli, także gdy kocioł ma polecenie nie grzać. Nieudany zapis jest ponawiany w każdym
+  kroku, dopóki X trwa (`unwritten_valve`), potem porzucany. Bezpieczeństwo, koniec roszczenia i
+  oddanie kończą X od razu.
+- **Po X** pętlę zmieniają dwie reguły. Przez `REOPEN_S` (10 min) jej czas całkowania to
+  `REOPEN_TI_S` (48 s zamiast 240 s), dopóki woda zmieszana jest o ponad `REOPEN_SHORT_K` (1 K)
+  poniżej celu, a świeże zasilanie ma co najmniej nową nastawę − 1 K; nadal najwyżej 5 % na krok.
+  Przez `HOT_WATER_AFTER_X_S` (60 min, liczone od skoku) zawór nie otwiera się w czasie c.w.u. ani
+  przez `HOT_WATER_TAIL_S` po niej, a przymyka się tylko wtedy, gdy woda zmieszana jest powyżej
+  strefy nieczułości. Działa to tylko tam, gdzie c.w.u. ma priorytet (`dhw_priority`). Zamknięcie dla
+  bezpieczeństwa, koniec roszczenia, oddanie, restart i zegar cofnięty przed ich początek kończą
+  obie reguły; X, którego nigdy nie udało się zapisać, żadnej nie zaczyna.
 
 **Obieg mieszany przez kocioł (`core/second_circuit.py`, `second_drive.py`; W32).** Obieg
 rodzaju `through_boiler` (`CircuitControl.THROUGH_BOILER`, najwyżej jeden) ma własną wodę
