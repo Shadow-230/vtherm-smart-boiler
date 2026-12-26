@@ -688,29 +688,41 @@ def test_a_burn_whose_setpoint_moved_in_its_judged_time_is_no_evidence_for_its_b
 
 def test_hot_water_unknown_or_known_at_any_time_of_the_burn() -> None:
     """Hot water not known for a while inside the judged time: undecided, short or long. Not known
-    only after it: long. Known on after it (the burn's last minutes): left out, as before."""
+    only after it: long. Known on after it (the burn's last minutes): left out, as before. W54: a
+    house set as having no hot water is not asked: the same unknowns leave its burns short or
+    long (this test used ``has_dhw=False`` and expected undecided before the plan said so)."""
     cases = {
-        "unknown_in_a_short_burn": (3, (60.0, None, 120.0), (0, 0, 1)),
-        "unknown_in_the_judged_time": (15, (300.0, None, 360.0), (0, 0, 1)),
-        "unknown_after_it": (15, (700.0, None, 760.0), (1, 0, 0)),
-        "on_after_it": (15, (700.0, True, 720.0), (0, 0, 0)),
+        "unknown_in_a_short_burn": (3, (60.0, None, 120.0), (0, 0, 1), (0, 1, 0)),
+        "unknown_in_the_judged_time": (15, (300.0, None, 360.0), (0, 0, 1), (1, 0, 0)),
+        "unknown_after_it": (15, (700.0, None, 760.0), (1, 0, 0), (1, 0, 0)),
+        "on_after_it": (15, (700.0, True, 720.0), (0, 0, 0), (0, 0, 0)),
     }
-    for name, (minutes, (at, value, back), expected) in cases.items():
+    with_hot_water = MonitorOptions(has_dhw=True)
+    for name, (minutes, (at, value, back), asked, not_asked) in cases.items():
         plant = Plant()
         start, _end = _burn_at(plant, minutes)
         plant.dhw.append(start + at, value)
         plant.dhw.append(start + back, False)
-        assert kinds(plant) == expected, name
+        assert kinds(plant, options=with_hot_water) == asked, name
+        assert kinds(plant, options=OPTIONS) == not_asked, name
 
 
-def _heating_only(plant: Plant, active: Series[bool]) -> WaterBands:
-    """The plant with no "hot water active" signal, only "heating active"."""
+HOT_WATER_HOUSE = MonitorOptions(has_dhw=True)  # the default: the boiler heats hot water too
+
+
+def _heating_only(
+    plant: Plant, active: Series[bool], options: MonitorOptions = HOT_WATER_HOUSE
+) -> tuple[int, int, int]:
+    """The plant with no "hot water active" signal, only "heating active"; what the main list
+    holds as (long, short, undecided)."""
     history = plant.history()
     del history.signals[Signal.DHW_ACTIVE]
     history.signals[Signal.CH_ACTIVE] = active
-    found = count_water_bands(history, ParameterSet(), WINDOW_START, WINDOW_END, OPTIONS, ONE_WATER)
+    found = count_water_bands(history, ParameterSet(), WINDOW_START, WINDOW_END, options, ONE_WATER)
     assert found is not None
-    return found
+    short = sum(band.short for band in found.main)
+    undecided = sum(band.undecided for band in found.main)
+    return sum(band.counted for band in found.main) - short - undecided, short, undecided
 
 
 @pytest.mark.parametrize(
@@ -731,16 +743,79 @@ def test_where_only_heating_active_is_mapped_it_must_have_held_throughout_the_ju
 ) -> None:
     """With no "hot water active" signal, "heating active" stands for it: on throughout the judged
     time, the burn can be short or long; off or unknown for a part of it, undecided; off only
-    after the 10 minutes, long. Results as (long, short, undecided)."""
+    after the 10 minutes, long. Results as (long, short, undecided). The house heats hot water
+    (``has_dhw``, the default): this test used ``has_dhw=False`` before W54 said such a house is
+    not asked."""
     plant = Plant()
     start, _end = _burn_at(plant, minutes)
     active: Series[bool] = Series([(START, True)])
     if off is not None:
         active.append(start + off[0], off[1])
         active.append(start + off[0] + 60.0, True)
-    found = _heating_only(plant, active)
-    band = found.main[0] if found.main else WaterBand(20, 0, 0)
-    assert (band.counted - band.short - band.undecided, band.short, band.undecided) == expected
+    assert _heating_only(plant, active) == expected
+
+
+@pytest.mark.parametrize(
+    ("minutes", "delay", "expected"),
+    [
+        (3, 1.0, (0, 1, 0)),  # heating active reported a second after the flame
+        (3, CALL_TOLERANCE_S, (0, 1, 0)),  # exactly 60 s after it: still in time
+        (3, CALL_TOLERANCE_S + 1.0, (0, 0, 1)),  # 61 s: not
+        (15, 1.0, (1, 0, 0)),
+        (15, CALL_TOLERANCE_S, (1, 0, 0)),
+        (15, CALL_TOLERANCE_S + 1.0, (0, 0, 1)),
+    ],
+)
+def test_heating_active_may_come_up_to_a_minute_after_the_flame(
+    minutes: float, delay: float, expected: tuple[int, int, int]
+) -> None:
+    """Reports come in any order: with only "heating active" mapped, the first 60 seconds of the
+    burn are not asked for — on at 60 s then on is as good as on throughout (long, or short where
+    all else holds); on at 61 s the burn is undecided."""
+    plant = Plant()
+    start, _end = _burn_at(plant, minutes)
+    active: Series[bool] = Series([(START, False), (start + delay, True)])
+    assert _heating_only(plant, active) == expected
+
+
+def test_a_burn_shorter_than_a_minute_is_not_undecided_for_heating_coming_on_late() -> None:
+    """A burn of 45 seconds whose heating active comes on 40 s in (before the end): not undecided
+    for that reason — it is short where all else holds. Negative: the same burn with heating
+    active never on (not known throughout) is undecided."""
+    plant = Plant()
+    start, _end = _burn_at(plant, 0.75)
+    active: Series[bool] = Series([(START, None), (start + 40.0, True)])
+    assert _heating_only(plant, active) == (0, 1, 0)
+    never = Plant()
+    _burn_at(never, 0.75)
+    assert _heating_only(never, Series([(START, None)])) == (0, 0, 1)
+
+
+@pytest.mark.parametrize("minutes", [3, 15])
+def test_heating_active_never_on_or_never_known_leaves_the_burn_undecided(minutes: float) -> None:
+    """Negative: only "heating active" mapped and no report that it was ever on."""
+    plant = Plant()
+    _burn_at(plant, minutes)
+    assert _heating_only(plant, Series([(START, None)])) == (0, 0, 1)
+
+
+@pytest.mark.parametrize("minutes", [3, 15])
+def test_a_house_without_hot_water_is_not_asked_for_heating_active(minutes: float) -> None:
+    """A house set as having no hot water (``has_dhw=False``): heating active off or unknown for a
+    part, or not known at all, does not make its burns undecided — they are short or long as the
+    rest says; the house that heats hot water (the default) is asked, the same history undecided."""
+    expected = (0, 1, 0) if minutes == 3 else (1, 0, 0)
+    for name, build in {
+        "unknown": lambda start: Series([(START, None)]),
+        "off_for_a_part": lambda start: Series(
+            [(START, True), (start + 60.0, False), (start + 120.0, True)]
+        ),
+    }.items():
+        plant = Plant()
+        start, _end = _burn_at(plant, minutes)
+        active = build(start)
+        assert _heating_only(plant, active, OPTIONS) == expected, name
+        assert _heating_only(plant, active, HOT_WATER_HOUSE) == (0, 0, 1), name
 
 
 @pytest.mark.parametrize(
@@ -816,6 +891,43 @@ def test_the_valve_rule_over_several_rooms_with_a_room_that_went_silent(
     for index, name in enumerate(zones):
         history.zones[f"climate.z{index}"] = ZoneSeries(
             f"climate.z{index}", calling=Series([(START, True)]), valve_open=openings[name]
+        )
+    found = count_water_bands(history, ParameterSet(), WINDOW_START, WINDOW_END, OPTIONS, ONE_WATER)
+    assert found is not None
+    [band] = found.main
+    assert (band.counted - band.short - band.undecided, band.short, band.undecided) == expected
+
+
+@pytest.mark.parametrize(
+    ("later", "second", "expected"),
+    [
+        (None, None, (0, 0, 1)),  # open, then not known for the rest: not known at every moment
+        (0.6, None, (0, 1, 0)),  # known at least half open throughout
+        (0.5, None, (0, 1, 0)),  # exactly half is enough
+        (0.4, None, (0, 0, 1)),  # known, but under half for the rest
+        (None, "open", (0, 1, 0)),  # a second calling room known open throughout rescues it
+        (None, "partly", (0, 0, 1)),  # a second room that is not known throughout does not
+        (None, "throttled", (0, 0, 1)),
+    ],
+)
+def test_a_valve_must_be_known_half_open_at_every_moment_of_a_short_burn(
+    later: float | None, second: str | None, expected: tuple[int, int, int]
+) -> None:
+    """W54: the calling room reports its valve fully open for the first minute of a short burn and
+    ``later`` for the rest: not known (``None``) is not half open — the burn is undecided unless a
+    second calling room (``second``) was known at least half open throughout."""
+    plant = Plant()
+    start, _end = _burn_at(plant, 3, valve=1.0)
+    plant.valve.append(start + 60.0, later)
+    history = plant.history()
+    openings = {
+        "open": Series([(START, 1.0)]),
+        "partly": Series([(START, 1.0), (start + 90.0, None)]),
+        "throttled": Series([(START, 0.2)]),
+    }
+    if second is not None:
+        history.zones["climate.z2"] = ZoneSeries(
+            "climate.z2", calling=Series([(START, True)]), valve_open=openings[second]
         )
     found = count_water_bands(history, ParameterSet(), WINDOW_START, WINDOW_END, OPTIONS, ONE_WATER)
     assert found is not None
