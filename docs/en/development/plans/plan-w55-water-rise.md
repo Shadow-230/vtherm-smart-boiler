@@ -180,9 +180,63 @@ It keeps its name, its 1 K a minute, its bounds (0.1 to 10) and every stored val
 (`custom_components/vtherm_smart_boiler/frontend/translations`, en and pl) changes, about so: *"How fast the setpoint follows the curve, up and down, in
 {unit} per minute. When a circuit that needs warmer water starts to call, the setpoint goes almost there at once. Too fast makes the burner's power jump; too slow warms the rooms late."*
 
-- Who set it **faster** because of this fault gets faster falls with it, and may go back to 1. The changelog says so.
+- Who set it **faster** because of this fault gets faster falls with it, and may go back to 1, or give the fall its own rate (below). The changelog says so.
 - Who set it **slower**, against noise in the pipes, no longer slows a circuit that joins. The guide says so, and what helps: water for the
   two circuits that lies closer together. No option brings the slow rise back.
+
+## The fall's own rate
+
+The owner's word (2026-12-26): the ramp governs other things too, so this fall gets a setting of its own, well described, also on cycling. Fixed: `fall_k_per_min`,
+"Water fall after a warmer circuit" / "Spadek wody po cieplejszym obiegu", 0.1 to 10 K a minute, one value for all circuits, both levels, no default. **Empty: as Setpoint ramp**, so an update changes nothing.
+
+**The rule** (`core/controller.py`; `ControlConfig.fall_k_per_min: float | None = None`, `None`: the ramp's rate)
+
+1. **What is remembered**, in memory only: at each step that commands a setpoint, the need of every group that calls or is held (`GroupNeed.boiler`), its valve closed or not.
+2. **It begins** at such a step when a remembered group neither calls nor is held any more, its last need was above the target now, and the setpoint is above the target.
+3. **It runs** at its own rate towards the target of the moment, whatever moves that: the curve, another group leaving, a cooler group or a circuit without a group asking. No fall is split in two.
+4. **It ends** when the target is reached or is no longer below the setpoint; at a pause's start, a cap that applies at once, a fault, a hand-back, a new session. After it, the ramp.
+5. **All else keeps the ramp:** falls of the curve, the correction or a need; a circuit without a group that stops asking; a valve closed for safety while its hold runs; the last 2 K of a
+   rise. A fall already running by the ramp stays so when a **cooler** group leaves (rule 2: its need is not above the target).
+
+**The setting.** In the part `control_curve`. Shown where control has a group beside the main curve's: a circuit or its floor rooms with water of their own, a mixing valve the plugin runs, a circuit of
+other automation answered for. Not on a relay, not for ESPHome's second circuit alone (its water is not the boiler's). Where it is hidden, the stored value is kept, not read and not judged. Where it is
+shown, a wrong stored one (text, NaN, 0, negative, above 10) is treated as the ramp's: `_checked` refuses it, control stays off, the repair "The control settings cannot be used" comes and the log names
+the key. So the form must decide what it shows without that value, or nobody could mend it.
+
+**Its description** (`data_description`, setup and options; `{ramp_default}` is new in `TEXT_VALUES`: "1 °C", "1.8 °F"). It is longer than 240 characters: an entry in `LONGER` of `test_settings_texts.py`, the owner's word its reason.
+
+- EN: "How fast the setpoint falls to the water of the circuits left, once a circuit that needed warmer water has not called for 15 minutes or longer. Too high: the setpoint may drop below the water, the burner
+  goes out and the boiler may cycle: short, frequent burns. Too low: the boiler goes on giving the mixing valve much warmer water than needed; without a mixing valve that water goes straight to the cooler circuit, such as a floor.
+  Empty: as Setpoint ramp; the usual value is {ramp_default} a minute, the plugin's default."
+- PL: "Jak szybko nastawa spada do wody pozostałych obiegów, gdy obieg, który potrzebował cieplejszej, nie woła od 15 minut lub dłużej. Za dużo: nastawa może spaść poniżej temperatury wody, palnik
+  gaśnie, a kocioł może taktować: palić krótko i często. Za mało: kocioł nadal podaje do zaworu mieszającego dużo cieplejszą wodę, niż trzeba; bez zaworu mieszającego ta woda idzie prosto do chłodniejszego obiegu, np. podłogi.
+  Puste: jak „Rampa nastawy”; zwykła wartość to {ramp_default} na minutę, domyślna we wtyczce."
+- **The guide** takes the same sentences, "1 °C" for the placeholder, and adds. EN: "Nothing else falls at this pace: when the curve asks for cooler water, the setpoint follows Setpoint ramp. A faster fall also makes the next rise larger."
+  PL: "Nic innego nie spada w tym tempie: gdy krzywa prosi o chłodniejszą wodę, nastawa idzie w tempie rampy. Szybszy spadek to też większy następny wzrost."
+- **What is known.** Too low: the setpoint staying high is certain by the rule; the simulation shows it with a slow ramp both ways (0.5 K a minute, calls 45 minutes apart: at 20–25 K it never came back down), with a floor that has
+  no mixer. Too high: that a boiler goes out above its setpoint is a maker's rule (fact 13); that the fall leads to cycling is **assumed**, so "may": no run over days looked at a faster fall.
+- One sentence more in `water_choice` of the circuit's form (then in `LONGER` too): "How fast the water falls after a warmer circuit is set under “Boiler water temperature”." / "Jak szybko woda spada po cieplejszym
+  obiegu, ustawiasz w „Temperatura wody z kotła”."
+
+**The part's new name** (menu item and step title, setup and options): "Boiler water temperature" / "Temperatura wody z kotła". No item, entity or attribute has it; the nearest, which stay, are "Excess of the boiler's water"
+and "Check of the boiler's water temperature". Its text begins "The water the boiler gives; the heating curve itself…" / "Woda, którą daje kocioł; samą krzywą grzewczą…". `hard_min` keeps its name.
+
+| | The old name points to the part: changed | It means the value: stays |
+|---|---|---|
+| `translations`, en and pl | `menu_options.control_curve` and `step.control_curve.title` (both flows); `blocked_hard_min_above_max`, `blocked_lowest_water_from_manual`; `lowest_water_suggestion`; in Polish alone also the suggestion for the main curve's water (line 4155) | `data.hard_min`; `floor_own_water` and `hard_min_above_max` (forms, repairs); `boiler_lowest_water`; Control state's reasons and attributes; the English line 4155 |
+| `frontend/translations`, `repairs.py`, `devenv/j4/` | none: J4 walks by the step's id | `lowest_water_hint`, `lowest_water_found` |
+| Tests | `test_translations.py`: `named` (1563) and the fields of the step (1394); the four `frontend/e2e/fixtures/settings-*.json`, written anew | `test_translations.py` 490, `test_llm.py` 1046, `test_control_probe_told.py` 124 |
+| `user-guide.md` | EN 150, 726, 749, 3352, heading 12.12 with its links (2036, 3352, 3675, 3781); PL 162, 763, 787, 3472, heading 12.12 with its links (2111, 3472, 3802, 3910) | EN 737, 3063, 3083, 3355; PL 775, 3166, 3186, 3474 |
+| Other docs | `technical.md` EN 699, PL 723; `scope.md`, the Wizard row, EN 216, PL 225 | `scope.md` EN 1157, 1569, 1670, PL 1211, 1665, 1772; the changelog's old item |
+
+**What the second coding step touches**
+
+- `core/controller.py`: `ControlConfig` (the field, its check above 0), `ControlState` (the needs, whether the fall runs), `_heating_decision` (rules 1 to 4, the rate given to `_ramp`), `_follow_water` and `_release` (both cleared
+  at a fault and a hand-back). `_ramp` and the rise do not change.
+- `control_config.py`: `CONTROL_BOUNDS`, `parse_control` (read only where it applies, else `None`). `config.py`: `TEXT_VALUES`. `config_flow.py`: a helper "the fall applies" over the stored circuits, `control_curve_schema` (optional, step 0.1, `K/min`),
+  `apply_control_curve` (only where shown), `SETTINGS` (the journal's name and unit come from it). Not in `CONTROL_ADVANCED_KEYS`. °F needs nothing: `shown_kind` knows `K/min`.
+- `llm.py` `_applies` and `_setting_groups`: not told where hidden. `diagnostics.py` `_control` and `websocket_api.py` `_curve_settings`: the value in force. `frontend/src/types.ts` and `sent-setpoint.ts` `sentWhyText`: "at most {rate} a
+  minute" names the ramp's rate and would be false; with a value set and the setpoint above its target it takes `sent_setpoint.ramp_plain`, which names none. The translations; the page built.
 
 ## Simulation
 
@@ -219,6 +273,7 @@ One transition, 16 runs each, minutes from the radiators' call; "short" is a bur
 3. The code. `core/water.py`: a group's need (`GroupNeed`) also tells whether its hold runs, valve closed or not. `core/controller.py`:
    the memory of rules 5 and 6, apart from `water_followed`; the ramp's starting point by rule 2. `core/guards.py`: `_clipped`'s 0.05 K, nothing
    else. The texts of the modules and of `_choose_water` are corrected. The page's one text, en and pl, and the page built.
+   **3b**, after it: the fall's own rate and the part's new name, by the list in "The fall's own rate".
 4. The tests, beside step 3, from this plan.
 5. A critic of both; the docs; their critic; the small local tests; one pull request.
 6. 🔒 J4 on the owner's word, with 0.3.0.
@@ -243,11 +298,15 @@ Step 3 is on the control path. Before it starts, the main session checks that no
 | Safety close | a mixed circuit begins to call behind a closed valve, a floor calling: nothing; the memory holds between two decisions too | the valve opens again: the ramp, ten times in a row too, **the floor calling throughout**; with no other claim: the start after a pause |
 | Ends of claims | a fault: the start after a pause; a settings save, control off and on, a restart: the first setpoint is the target; "Stopped" with a circuit of other automation asking: rooms that call later join at once | none of them starts the boiler |
 | One water only | — | a house without water of its own: every setpoint as before, step by step, over a day |
+| **The fall's rate** | the ramp at 1, the fall at 0.1, 4 and 10: from the step the hold ends, at that rate to the floor's water and to the waiting water; the curve moves, another group leaves, a circuit without a group asks meanwhile: the same rate to the new target; the hold ends while the link is gone: from the next setpoint decided | **empty: every setpoint of every row above as without the setting, the ramp at 0.1, 1 and 10**; the curve, the correction, a need, a lifted cap, a circuit without a group, a closed valve, the last 2 K of a rise: the ramp; a cooler group leaves during a ramp's fall: the ramp |
+| Its end | the target reached, then the curve falls: the ramp | the warmer group calls again half-way: the step up, then its next fall at the rate; a fault, a pause, control off and on half-way: as without the setting |
+| Its field | stored and read back at 0.1 and 10, also in °F (0.2 to 18); emptied: the key goes; both levels, setup and options, every kind of house of `test_settings_every_field.py`: form and control agree where it applies; the journal, `llm.py`, the diagnostics, the page's data | text, NaN, 0, −1, 10.1 in the form: refused, nothing saved; stored: control off, its repair, nothing written to the boiler, the form still shows the field; stored but hidden, or on a relay: control runs, the value kept |
 
 **The boiler's own limit** (`test_loop.py`, `test_guards.py`), the ramp at 1 and 10: 30 confirmed, a step towards 46, 40 shown and held for 10 minutes: "clipped",
 no rewrite, no block, no hand-back; the same with steps of 29.98 and 30.02 s, on a grid of 0.5 and 1 K, with an exact target and one that is not. Negative:
 two values 0.9 K apart are no clip; a foreign value above the last value sent is another controller still. Also: the old value read back for up to 120 s is no
 other controller; a failed write is sent again; a hand-back right after the step; a probe running as a group joins, the request below, at and above what the boiler showed.
+**A fall at 10 K a minute**: a read-back up to 120 s late is no other controller, no rewrite, no hand-back. `test_journal.py` names the new unit; `sent-setpoint.test.ts`: no rate named in such a fall, the ramp's in any other.
 
 **The gate** (`test_mixing.py`): the valve wide open and regulating, sampled every 30 s, moving with a real drive's lag (`VALVE_RUN_S`), the boiler's water 16 K warmer
 within half a minute: the mixed water never above the circuit's highest + 2 K for 60 s. The tests in fact 10 change on purpose; no other existing test may.
@@ -259,7 +318,7 @@ Judged by the code in `devenv/j4/`:
 - **WC3** (`water.py`): one circuit at a fixed 30 °C calls, then all rooms: this very case. Its check waits up to 30 minutes for the water, so it passes with or without
   this change. It needs one check more: within two steps of the call the setpoint is at most 2 K below the curve's.
 - **WC5**, **WC6** (`water.py`), **MV3** (`mixing.py`, also the hold) and **WD4** (`second.py`) bring a rise by a joining group about too. Their checks stay.
-- **E7** and **C6** (`run.py`) must pass unchanged: a circuit without a group, and a slow fall.
+- **E7** and **C6** (`run.py`) must pass unchanged: a circuit without a group, and a slow fall. The fall's own rate: no scenario sets the field; the tests cover it. MV3 and WD4 show its fall with the field empty.
 - The short burn itself is **not** J4's to show: the test bench's boiler (`sim/custom_components/boiler_sim/profiles.py`) has no fixed power at its start, so its water does
   not leap as a real one's. The simulation with that addition, and the boiler of the house where it was seen, show it.
 
@@ -268,10 +327,11 @@ Judged by the code in `devenv/j4/`:
 - `specification/scope.md`: §5, "The hold" and the ramp's paragraph; §7, "The water temperature follows the curve", the setting's line and the
   tables of values (Ramp, with the Siemens QAA73.110 default; "The ramp works both ways"; "A group's claim held"). The reasons stay for what the ramp still does.
 - `specification/literature.md`: Siemens QAA73.110; "none of them sets a domestic default" is corrected.
-- `user-guide/user-guide.md`: "The hold" ("Both go at the ramp's pace"), the ramp's paragraph, the table of values.
+- `user-guide/user-guide.md`: "The hold" ("Both go at the ramp's pace"), the ramp's paragraph, the table of values; section 12.12 under the part's new name, with the fall's sentences. The fall's setting also in `scope.md` §5 and §7.
 - `technical/technical.md`: the water's order of work; `testing/test-environment.md`: WC3's new check.
 - `CHANGELOG.md`, `[Unreleased]`, **Fixed**: "**Water for a warmer circuit**: when radiators start to call while a floor heats, the setpoint goes almost to their water at once. Before, it rose by
   1 °C a minute, and the boiler could light and go out again. If you raised Setpoint ramp because of this, you can set it back."
+  **New**: "**Water fall after a warmer circuit**: you can set how fast the setpoint falls once that circuit no longer calls. Empty, it falls as before." **Changed**: "The settings item Lowest water temperature is now **Boiler water temperature**."
 - The board's row, by the main session.
 
 ## Out of scope
