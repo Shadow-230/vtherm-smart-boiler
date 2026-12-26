@@ -930,7 +930,8 @@ Co daje każdy etap:
   nigdy ich nie czyta. Sterowanie przełącza się w ustawieniach, dokąd strona prowadzi administratora
   (I11). Tam, gdzie jest zainstalowany własny panel VT, VTherm Dashboard, wtyczka pokazuje się też w
   nim, bez żadnych ustawień (`docs/en/development/plans/plan-vd-vtherm-dashboard.md`): alarmy i
-  ostrzeżenia, kocioł teraz obok rysunku instalacji oraz ostatnie 24 h na jego Overview, widoki
+  ostrzeżenia, kocioł teraz obok rysunku instalacji, krzywa grzewcza (tylko tam, gdzie
+  sterowanie ustawia wodę) oraz ostatnie 24 h na jego Overview, widoki
   strony i ustawienia we własnej zakładce oraz widżet na każdym termostacie VT. Widżety tylko
   pokazują; strony i ustawienia zapisują tak jak strona i okno ustawień, przez te same sprawdzenia.
 - **Asystenci AI (MCP)** (`docs/en/development/plans/plan-m-mcp.md`): osiem narzędzi w zestawie

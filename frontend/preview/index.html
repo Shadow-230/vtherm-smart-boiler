@@ -112,6 +112,9 @@
     boiler_fault: ["kocioł zgłasza usterkę", "the boiler reports a fault"],
     no_demand: ["żaden pokój nie woła", "no room calls"],
   }[reason] ?? ["", ""];
+  // ?ramp=1: the setpoint sent is still on its way to the curve's water, step by step.
+  const ramp = !off && !cutoff && !reason && Boolean(query.get("ramp"));
+  const curveWater = ramp ? 45.6 : 41.1;
   const vtHelper = query.get("vt") ?? (off || reason || query.get("calling") === "none" ? "off" : "on");
   const states = Object.fromEntries([
     off
@@ -142,7 +145,8 @@
                   : "Outdoor temperature from the boiler's sensor, VT's central boiler stopped asking for heat: heating goes on for the hold of its \"off\"",
               }
             : { reasons_text: lang === "pl" ? "pokoje wołają o ciepło, woda według krzywej" : "rooms call for heat, water from the curve" }),
-          target: T(41.1), curve_outdoor: T(3.8), curve_outdoor_now: T(3.8), curve_room: 21, unknown_zones: unknownZones,
+          ...(ramp ? { reasons: ["outdoor_sensor", "demand", "ramp"], heating_on: true } : {}),
+          target: T(curveWater), curve_outdoor: T(3.8), curve_outdoor_now: T(3.8), curve_room: 21, unknown_zones: unknownZones,
           ...(plugmix
             ? { mixing_circuits: [{ circuit: "floor", drive: "target", target: T(29.6), mixed_water: T(29.1), command: mixState === "off" ? null : T(29.6), read_back: T(29.6), state: mixState, safety: null, valve_not_closing: false, drive_failed: false }] }
             : {}),
@@ -164,7 +168,8 @@
     entity("number.vt_power", "4.0", { min: 0, max: 10000, step: 0.1, unit_of_measurement: "kW" }),
     off
       ? entity("sensor.control_setpoint", "unknown", { unit_of_measurement: U, requested: null, read_back: T(42.0) })
-      : entity("sensor.control_setpoint", String(T(41.0)), { unit_of_measurement: U, requested: T(41.0), read_back: T(41.0) }),
+      : entity("sensor.control_setpoint", String(T(ramp ? 33.5 : 41.0)), { unit_of_measurement: U, requested: T(ramp ? 33.5 : 41.0), read_back: T(ramp ? 33.5 : 41.0) }),
+    entity("sensor.curve_water_now", String(T(curveWater)), { unit_of_measurement: U, device_class: "temperature" }),
     entity("binary_sensor.boiler_called", cutoff || reason ? "off" : "on", cutoff ? { call_reason: "outdoor_cutoff" } : reason ? { call_reason: reason } : undefined),
     // W45: the helper VT's central boiler switches; the page reads it now, not only in its history.
     entity("input_boolean.vt_boiler", vtHelper),
@@ -362,7 +367,7 @@
     entities: {
       hot_water_request: "binary_sensor.hot_water_request",
       control: "switch.control", control_state: "sensor.control_state",
-      control_setpoint: "sensor.control_setpoint", demand_count: "sensor.calling",
+      control_setpoint: "sensor.control_setpoint", curve_water_now: "sensor.curve_water_now", demand_count: "sensor.calling",
       boiler_called: "binary_sensor.boiler_called",
       starts_per_hour: "sensor.starts_per_hour", median_burn: "sensor.median_burn",
       short_burn_share: "sensor.short_burn_share", burner_hours: "sensor.burner_hours",

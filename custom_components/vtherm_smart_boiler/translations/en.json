@@ -256,8 +256,8 @@
           "has_mixer": "The circuit has its own mixer",
           "water_choice": "This circuit's water",
           "water_temperature": "This circuit's fixed temperature",
-          "floor_choice": "Water for the underfloor rooms",
-          "floor_temperature": "Fixed temperature for the underfloor rooms",
+          "floor_choice": "Water temperature for underfloor heating",
+          "floor_temperature": "Fixed water temperature for underfloor heating",
           "zones": "Rooms it feeds",
           "area": "Add an area's rooms",
           "devices": "Single devices of a room",
@@ -807,8 +807,8 @@
           "has_mixer": "The circuit has its own mixer",
           "water_choice": "This circuit's water",
           "water_temperature": "This circuit's fixed temperature",
-          "floor_choice": "Water for the underfloor rooms",
-          "floor_temperature": "Fixed temperature for the underfloor rooms",
+          "floor_choice": "Water temperature for underfloor heating",
+          "floor_temperature": "Fixed water temperature for underfloor heating",
           "zones": "Rooms it feeds",
           "area": "Add an area's rooms",
           "devices": "Single devices of a room",
@@ -4093,6 +4093,39 @@
           "water_choice_missing": "Choose this circuit's water.",
           "underfloor_answer_missing": "Say whether this circuit feeds underfloor loops: without a mixer the boiler's water reaches them as it is.",
           "floor_needs_own_water": "Underfloor heating on this circuit needs a curve of its own or a fixed temperature: the main curve is for the radiators.",
+          "max_flow_needed_for_underfloor": "A floor that gets the boiler's water unmixed needs the highest water temperature: the floor's limit from its installer or manual.",
+          "max_flow_hot_floor": "Above {hot_floor} a floor without a mixer risks a cracked screed, warped flooring and harmed pipes. Enter the floor's limit from its installer or manual, or submit again to keep this value — the floor is yours to judge.",
+          "floor_own_water": "The floor gets water of its own. Check first that a safety limiter protects it, one that works without this control and without power. “Lowest water temperature” is {lowest_water} now: the floor gets no cooler water than that. Under a sensitive covering, such as wood, keep its curve close to the main one, so that its water does not swing. Submit again to keep it.",
+          "hard_min_above_max": "This highest water temperature is below “Lowest water temperature” ({lowest_water}), so control could not run: raise it, or lower the lowest one in the settings first.",
+          "hand_back_value_above_max": "The value control hands the boiler back with is above this highest water temperature: raise it, or lower that value in the settings first.",
+          "entry_busy": "The plugin is still taking the last answer. Wait a few seconds and submit again."
+        },
+        "abort": {
+          "not_running": "The plugin's entry is gone, so nothing was changed."
+        }
+      }
+    },
+    "floor_water_choice": {
+      "title": "Choose the water for underfloor heating",
+      "fix_flow": {
+        "step": {
+          "floor": {
+            "title": "Which water does the underfloor heating of circuit {name} get?",
+            "description": "This floor shares the circuit with radiators, and its water was never chosen: it follows the radiators' curve, also while it heats alone. Choose what it gets then. Control goes on as before until you answer; after any answer, the main curve too, this question does not come back.",
+            "data": {
+              "floor_choice": "Water temperature for underfloor heating",
+              "floor_temperature": "Fixed water temperature for underfloor heating",
+              "max_flow": "Highest water temperature"
+            },
+            "data_description": {
+              "floor_choice": "Counts while only the floor rooms heat; with radiators on, the floor gets their water. A curve of its own is then set on the Smart Boiler page. Take the main curve where the loops have a return limiter, a mixer set by hand, or run on the radiators' return: else the floor may stay cold.",
+              "floor_temperature": "The water while only the underfloor rooms heat, whatever the weather. Too high: a hot floor and more gas; too low: rooms stay cold.",
+              "max_flow": "The floor's limit from its installer or manual: at most {screed_max}, {asphalt_max} in mastic asphalt. It caps the boiler's water for the whole house; too low: rooms stay cold. After a hand-back the boiler's own maximum is the only one."
+            }
+          }
+        },
+        "error": {
+          "water_temperature_missing": "A fixed temperature needs its value: enter the water the floor gets.",
           "max_flow_needed_for_underfloor": "A floor that gets the boiler's water unmixed needs the highest water temperature: the floor's limit from its installer or manual.",
           "max_flow_hot_floor": "Above {hot_floor} a floor without a mixer risks a cracked screed, warped flooring and harmed pipes. Enter the floor's limit from its installer or manual, or submit again to keep this value — the floor is yours to judge.",
           "floor_own_water": "The floor gets water of its own. Check first that a safety limiter protects it, one that works without this control and without power. “Lowest water temperature” is {lowest_water} now: the floor gets no cooler water than that. Under a sensitive covering, such as wood, keep its curve close to the main one, so that its water does not swing. Submit again to keep it.",

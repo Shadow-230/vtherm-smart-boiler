@@ -1,6 +1,7 @@
 // The plugin's widgets on the VTherm Dashboard's Overview (docs/en/development/plans/
 // plan-vd-vtherm-dashboard.md, "The screens", VD3): the boiler's alarms and warnings, Boiler now
-// with the installation's drawing (plan-b-dashboard-boiler-now.md) and the last 24 h. They live in the page's module, as the dashboard's views
+// with the installation's drawing (plan-b-dashboard-boiler-now.md), the heating curve
+// (plan-w57-dashboard-curve.md, the page's own curve card, view-only) and the last 24 h. They live in the page's module, as the dashboard's views
 // do (`dashboard-views.ts`), each defined once behind `customElements.get`. The dashboard draws
 // the card around each and hands it its props — `hass`, `narrow`, `language` … (T1,
 // `dashboard/mount.test.ts`), each of which an element must accept: a widget reads what it needs
@@ -23,7 +24,7 @@ import {
 } from "./alarms";
 import { circuitSettings } from "./circuit-groups";
 import { DashboardView } from "./dashboard-views";
-import { ALARMS_WIDGET_TAG, BOILER_NOW_WIDGET_TAG, DAY_WIDGET_TAG, PLUGIN_ID } from "./dashboard/tags";
+import { ALARMS_WIDGET_TAG, BOILER_NOW_WIDGET_TAG, CURVE_WIDGET_TAG, DAY_WIDGET_TAG, PLUGIN_ID } from "./dashboard/tags";
 import { errorInfo, errorText } from "./errors";
 import { formatDifference, formatNumber, formatTemperature, numberOf, pickedId } from "./format";
 import { hotWaterShown } from "./hot-water";
@@ -35,6 +36,7 @@ import "./overview";
 import { Reconnect } from "./reconnect";
 import { circuitFed, circuitWords, schematicView, viewBoxOf, type WaterNow } from "./schematic";
 import { drawingSize, WIDGET_SCALE } from "./schematic-card";
+import { sentSetpoint, sentWhyText, type SentSetpoint } from "./sent-setpoint";
 import { DOMAIN, circuitsFound, entityText, type Localize } from "./status";
 import { profileZone, userLocale } from "./time";
 import type { HassEntity, HomeAssistant, Installation } from "./types";
@@ -767,7 +769,11 @@ export class DashboardBoilerNow extends WidgetView {
   }
 
   /** The values shown, by key, each only where its entity is picked; "—" where it is not known. */
-  private values(installation: Installation, tiles: ReturnType<typeof liveView>["tiles"]): Map<string, [string, string]> {
+  private values(
+    installation: Installation,
+    tiles: ReturnType<typeof liveView>["tiles"],
+    sent: SentSetpoint | null,
+  ): Map<string, [string, string]> {
     const t = (key: string, values?: Record<string, string>) => this.t(key, values);
     const lang = this.userLanguage;
     const tile = (key: string) => tiles.find((found) => found.key === key)?.value;
@@ -781,6 +787,7 @@ export class DashboardBoilerNow extends WidgetView {
     if (curve) {
       rows.push(["curve", t("dashboard.widget.boiler_now.curve"), formatTemperature(entityCelsius(this.entity(curve)), lang)]);
     }
+    if (sent) rows.push(["sent", t("dashboard.widget.boiler_now.sent"), formatTemperature(sent.value, lang)]);
     rows.push(["flow", t("tiles.flow"), tile("flow")], ["return", t("tiles.return"), tile("return")]);
     if (signals.pressure) rows.push(["pressure", t("dashboard.widget.boiler_now.pressure"), this.pressure(signals.pressure)]);
     if (signals.dhw_active && hotWaterShown(installation)) {
@@ -923,7 +930,19 @@ export class DashboardBoilerNow extends WidgetView {
         entityText(this.texts, "binary_sensor", "boiler_called", `state_attributes.call_reason.state.${code}`, ""),
     };
     const { status, tiles } = liveView(inputs);
-    const values = this.values(installation, tiles);
+    // The setpoint the boiler was sent, side by side with the curve's water, and why they differ.
+    const own = installation.entities;
+    const sent = sentSetpoint(
+      this.entity(own.control_setpoint),
+      this.entity(own.control_state),
+      entityCelsius(this.entity(own.curve_water_now)),
+    );
+    const why = sent
+      ? sentWhyText(inputs.t, sent, installation.curve, this.userLanguage, (code) =>
+          entityText(this.texts, "sensor", "control_state", `state_attributes.reasons.state.${code}`, ""),
+        )
+      : "";
+    const values = this.values(installation, tiles, sent);
     // The drawing's column: at least as wide as the schematic needs to name its circuits on the
     // drawing (above its 480-px narrow card), else its size in the widget, at most the widest.
     const drawn = Math.ceil(drawingSize(viewBoxOf(installation), WIDGET_SCALE).width);
@@ -955,7 +974,9 @@ export class DashboardBoilerNow extends WidgetView {
                 ${status.water ? html`<span class="muted small" data-water-source>${status.water}</span>` : nothing}
               </span>
             </div>
-            ${this.pairs(values, ["modulation", "curve"])} ${this.alarmsLine()}
+            ${this.pairs(values, sent ? ["curve", "sent"] : ["modulation", "curve"])}
+            ${why ? html`<p class="muted small sent-why" data-sent-why>${why}</p>` : nothing}
+            ${sent ? this.pairs(values, ["modulation"]) : nothing} ${this.alarmsLine()}
           </section>
           <section class="group" data-group="water">
             <h4>${this.t("dashboard.widget.boiler_now.group_water")}</h4>
@@ -1062,6 +1083,13 @@ export class DashboardBoilerNow extends WidgetView {
     }
     .pair {
       min-width: 0;
+    }
+    .pairs + .pairs,
+    .sent-why + .pairs {
+      margin-top: 10px;
+    }
+    .sent-why {
+      margin: 4px 0 0;
     }
     dd {
       margin: 0;
@@ -1189,6 +1217,24 @@ export class DashboardBoilerNow extends WidgetView {
   `;
 }
 
+/** W57: the heating curve, the whole width: the page's own curve card — where we are, each
+ * circuit's water, the chart and the curve's settings — without its box, and only showing: no
+ * Preview, sliders, handle, save or link to the settings. */
+export class DashboardCurve extends WidgetView {
+  protected waitingHeading(): string {
+    return this.t("curve.title");
+  }
+
+  protected content(installation: Installation) {
+    return html`<vtherm-smart-boiler-curve
+      plain
+      view-only
+      .hass=${this.hass}
+      .installation=${installation}
+    ></vtherm-smart-boiler-curve>`;
+  }
+}
+
 /** The last 24 h, the whole width: the page's own day, read from the recorder as the overview
  * reads it, without its box. W38: where a modulation signal is picked (`pickedId`), the burner's
  * modulation card sits at its bottom, under the day's charts and their scrubber, and follows the
@@ -1214,6 +1260,7 @@ export class DashboardDay extends WidgetView {
 const ELEMENTS: [string, CustomElementConstructor][] = [
   [ALARMS_WIDGET_TAG, DashboardAlarms],
   [BOILER_NOW_WIDGET_TAG, DashboardBoilerNow],
+  [CURVE_WIDGET_TAG, DashboardCurve],
   [DAY_WIDGET_TAG, DashboardDay],
 ];
 for (const [tag, element] of ELEMENTS) {

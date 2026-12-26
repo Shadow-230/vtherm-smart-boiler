@@ -76,7 +76,7 @@ WATCH_S = 600.0
 CAPPED = "limit_circuit_max"
 # WC5: a highest water that leaves the radiators their curve; above 55 °C a floor's is confirmed.
 FLOOR_HIGHEST = 60.0
-FLOOR_WARNINGS = [{"base": "floor_own_water"}, {"max_flow": "max_flow_hot_floor"}]
+FLOOR_WARNINGS = [{"floor_choice": "floor_own_water", "max_flow": "max_flow_hot_floor"}]
 # WC6: the valve's setting, its rooms' curve and the excess before it: 10 K is the form's first
 # value, 8 K the user's own; at +3 °C outdoors both together stay below the radiators' curve.
 VALVE = 35.0
@@ -494,8 +494,8 @@ async def WC4(r: Run):
 
 async def WC5(r: Run):
     """W32: the living room marked underfloor on the radiators' circuit and given a fixed 30 °C of
-    its own, a highest water of 60 °C: the form warns once of the floor's protection and once of
-    the hot floor, then saves, and warns no more of the same; only the floor calls: 30 °C; a
+    its own, a highest water of 60 °C: the form warns once, of the floor's protection and of
+    the hot floor together, then saves, and warns no more of the same; only the floor calls: 30 °C; a
     radiator room too: the main curve's water"""
     changes = {
         "underfloor": [f"climate.{LIVING}"],
@@ -506,7 +506,7 @@ async def WC5(r: Run):
     try:
         await start_with(r)  # the instance's own options, which ``put_back`` puts back
         told = await _circuit_saved(r, changes)
-        r.check(told == FLOOR_WARNINGS, f"each warning once, then saved: {told}")
+        r.check(told == FLOOR_WARNINGS, f"both warnings at once, then saved: {told}")
         again = await _circuit_saved(r, changes)
         r.check(again == [], f"saved again without a warning: {again}")
         await heat(r, [LIVING])

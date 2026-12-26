@@ -180,8 +180,10 @@ docs/                                     dokumentacja, osobny katalog na każdy
   `vtherm-smart-boiler-dashboard.js`) zawiera SDK panelu (`@vtherm/dashboard-sdk`) i definicję
   wtyczki (`frontend/src/dashboard/`), ale nie Lit ani nic ze strony: importuje moduł strony pod
   adresem, z którego wczytują go karty, więc każdy element jest definiowany raz, potem wywołuje
-  `registerUiPlugin` z SDK. Jego wkład: trzy widżety na Overview panelu (`global_widget`: alarmy
-  i ostrzeżenia, Kocioł teraz z rysunkiem instalacji, ostatnie 24 h z modulacją palnika na dole,
+  `registerUiPlugin` z SDK. Jego wkład: cztery widżety na Overview panelu (`global_widget`: alarmy
+  i ostrzeżenia, Kocioł teraz z rysunkiem instalacji, krzywa grzewcza (karta krzywej ze strony,
+  tylko do oglądania, pokazana tylko tam, gdzie jest czujnik wody z krzywej),
+  ostatnie 24 h z modulacją palnika na dole,
   gdy wybrano sygnał modulacji, każdy pokazany, gdy któraś z encji
   wtyczki ma stan inny niż `unavailable`), zakładka „Smart Boiler” (`top_tab`) z sześcioma widokami
   strony i ustawieniami jako jej stronami (`tab_page`), widżet na każdym termostacie VT
@@ -1406,6 +1408,7 @@ termostat. **Stan bieżący** sterowania albo sygnału ma, jak dotąd, własną 
 | `curve_too_low`, `room_short_at_limit` | stan bieżący | korekta sterowania trzymana teraz na granicy; znika z wyłączeniem sterowania |
 | `mixing_margin_short_…` (jedno na obieg mieszany) | stan bieżący | sprawdzenie ustawień przy starcie jednostki sterowania (I28): maksimum obiegu mieszanego plus jego zapas wyższe niż granica wody kotła; usuwane przy zatrzymaniu |
 | `circuit_water_needed` | trwałe, do naprawy | obiegi, które nie powiedziały, jaką wodę dostają (W32): dwa lub więcej zasilanych prosto z kotła albo jeden sterowany przez inną automatykę; znika, gdy każdy ma odpowiedź albo zostanie usunięty |
+| `floor_water_choice` | trwałe, do naprawy | podłogówka, która dzieli z grzejnikami obieg prosto z kotła, a jej wody nikt nie wybrał; oceniane przy każdym odświeżeniu, bez zmian, dopóki pokoje VT nie są znane, znika z każdą odpowiedzią |
 | `rooms_silent` | stan bieżący | pokoje, o których VT nic nie podaje, gdy znany jest inny pokój, 10 minut (W32, Q1, `core/zone_watch.py`); informacyjnie |
 | `boiler_lowest_water`, `lowest_water_suggestion_main_curve` | stan bieżący; porada | własna najniższa woda kotła znaleziona próbą (W32, Q2); sugestia najniższej wody oceniona z godzin krzywej głównej |
 | `control_latched_probe` | stan bieżący | sterowanie zakończone, bo kocioł nie poszedł za próbą i trzyma własną krzywą przy „wyłącz” (W32) |

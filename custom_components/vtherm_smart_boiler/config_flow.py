@@ -1994,12 +1994,10 @@ def circuit_schema(
         fields[vol.Optional(key, default=picked)] = selector.EntitySelector(
             selector.EntitySelectorConfig(include_entities=zones, multiple=True)
         )
-    if FLOOR_CHOICE in shown:  # W32: the floor rooms' own water, right under the list of them
-        fields.update(_answer_field(FLOOR_CHOICE, given, WATER_ANSWERS, WATER_CHOICE))
-    if FLOOR_TEMPERATURE in shown:
-        fields[_optional(FLOOR_TEMPERATURE, given)] = _number(
-            *CIRCUIT_BOUNDS[FLOOR_TEMPERATURE], 0.5, "°C"
-        )
+        if key == EMITTER_LISTS[0]:  # W32: the floor's own water, right under the list of its rooms
+            fields.update(_floor_water_fields(shown, given))
+    if not zones:  # no room known now: an answer stored is asked all the same
+        fields.update(_floor_water_fields(shown, given))
     if outside:  # I14.8: left out of VT's boiler on purpose — a bypass, say
         picked = [str(z) for z in _listed(given.get(OUTSIDE_BOILER)) if z in outside]
         fields[vol.Optional(OUTSIDE_BOILER, default=picked)] = selector.EntitySelector(
@@ -2284,6 +2282,7 @@ OWN_TEMPERATURES: Mapping[str, str] = {
 }
 WATER_QUESTIONS = (HAS_MIXER, BOILER_CONTROLS_CIRCUIT, *OWN_TEMPERATURES)
 FLOOR_OWN_WATER = "floor_own_water"
+NEED_ON_UNDERFLOOR = "need_on_underfloor"
 
 
 def circuit_fields(
@@ -2394,6 +2393,19 @@ def _answer_field(
     return {
         _optional(key, {key: answer if answer in answers else None}): _select(texts, list(answers))
     }
+
+
+def _floor_water_fields(shown: Collection[str], given: dict[str, Any]) -> dict[Any, Any]:
+    """W32: the water of the rooms marked underfloor where they share a straight circuit, with a
+    fixed one's temperature, as ``shown`` (``circuit_fields``)."""
+    fields: dict[Any, Any] = {}
+    if FLOOR_CHOICE in shown:
+        fields.update(_answer_field(FLOOR_CHOICE, given, WATER_ANSWERS, WATER_CHOICE))
+    if FLOOR_TEMPERATURE in shown:
+        fields[_optional(FLOOR_TEMPERATURE, given)] = _number(
+            *CIRCUIT_BOUNDS[FLOOR_TEMPERATURE], 0.5, "°C"
+        )
+    return fields
 
 
 def _water_fields(shown: Collection[str], given: Mapping[str, Any]) -> dict[Any, Any]:
@@ -2728,7 +2740,8 @@ def reload_hint_due(hass: HomeAssistant) -> bool:
 def circuit_need_warning(circuit: Mapping[str, Any]) -> dict[str, str]:
     """The user's decision of 2026-10-14: a circuit run by other automation with a water need and
     underfloor zones raises the boiler to that need at every call of those zones, while a floor
-    behind a mixer needs none — the curve is enough. A warning the form shows once."""
+    behind a mixer needs none — the curve is enough. A warning the form shows once, by the field
+    of the need: the temperature entered, else its entity."""
     if circuit.get("control") != CircuitControl.SEPARATE:
         return {}
     # W32: the need entered counts only until the mixer's question is answered.
@@ -2737,7 +2750,14 @@ def circuit_need_warning(circuit: Mapping[str, Any]) -> dict[str, str]:
         return {}
     if not other_floor(circuit):  # its zones with underfloor heating, or a floor it feeds (W32)
         return {}
-    return {"base": "need_on_underfloor"}
+    return {NEEDED_TEMPERATURE if entered else NEEDED_ENTITY: NEED_ON_UNDERFLOOR}
+
+
+def _need_on_floor(circuit: Mapping[str, Any]) -> tuple[Any, ...] | None:
+    """The need ``circuit_need_warning`` warns of; ``None`` where it does not."""
+    if not circuit_need_warning(circuit):
+        return None
+    return (circuit.get(NEEDED_TEMPERATURE), circuit.get(NEEDED_ENTITY), mixer_answer(circuit))
 
 
 def circuit_underfloor_error(circuit: Mapping[str, Any]) -> dict[str, str]:
@@ -2810,6 +2830,44 @@ def hot_floor_to_confirm(circuit: Mapping[str, Any]) -> bool:
     return hot_floor(circuit) and _plain_number(circuit.get(MAX_FLOW_CONFIRMED)) != _plain_number(
         circuit.get("max_flow")
     )
+
+
+# What a circuit's form warns of, not refuses: the same answers given again are saved. The settings
+# page offers to keep them (``settings_ws.WARNINGS``).
+CIRCUIT_WARNINGS = (NEED_ON_UNDERFLOOR, FLOOR_OWN_WATER, HOT_FLOOR)
+
+
+def circuit_warnings(
+    options: Mapping[str, Any],
+    circuit: Mapping[str, Any],
+    stored: Mapping[str, Any],
+    shown: Collection[str],
+) -> tuple[dict[str, str], dict[str, Any]]:
+    """Every warning ``circuit`` calls for, all at once, so that one confirmation keeps the
+    answers (the owner, 2026-12-26): each by the field it is about — the form's top where
+    ``shown`` has not got it —, and what each was given for, warned of again only once that
+    changes: a need on a floor (only where ``shown`` has the need) for that need, a floor's own
+    water (W32, R4.3) for that water, a hot floor (I22.18) for its highest water."""
+    errors = circuit_need_warning(circuit)
+    if not errors.keys() <= set(shown) or _need_on_floor(circuit) == _need_on_floor(stored):
+        errors = {}  # no question of this form, or kept before and nothing of it changed
+    if water_asked(options) and floor_water_new(circuit, stored):
+        water = floor_water(circuit) or (WATER_CHOICE,)
+        errors[str(water[0])] = FLOOR_OWN_WATER
+    if hot_floor_to_confirm(circuit):
+        errors["max_flow"] = HOT_FLOOR
+    given = {
+        NEED_ON_UNDERFLOOR: _need_on_floor(circuit),
+        FLOOR_OWN_WATER: floor_water(circuit),
+        HOT_FLOOR: circuit.get("max_flow"),
+    }
+    about = {code: given[code] for code in errors.values()}
+    return {key if key in shown else "base": code for key, code in errors.items()}, about
+
+
+def warnings_new(about: Mapping[str, Any], told: Mapping[str, Any]) -> bool:
+    """Whether a warning has not been given yet for these very answers (``circuit_warnings``)."""
+    return any(code not in told or told[code] != what for code, what in about.items())
 
 
 def hot_floor_placeholders(system: str) -> dict[str, str]:
@@ -4912,12 +4970,8 @@ class _Steps:
     _panel_drafts: dict[str, dict[str, Any]]  # each panel's answers so far (A2, I15.4)
     _shared_with: str | None = None  # I14.6: the other field of a pair sharing an entity
     _circuit_draft: dict[str, Any] | None = None  # the circuit form's answers so far (A2)
-    _circuit_warned: dict[str, Any] | None = None  # the circuit last warned of, as answered
-    # I22.18: the circuit last asked to confirm its hot floor, as answered.
-    _hot_floor_asked: dict[str, Any] | None = None
-    # W32: the floor's water last told what must protect the floor (``floor_water``): another
-    # answer changed beside it tells nothing new.
-    _floor_water_asked: tuple[Any, ...] | None = None
+    # Each warning of the circuit's form given, with what it was given for (``circuit_warnings``).
+    _circuit_told: Mapping[str, Any] = MappingProxyType({})
     _entity_draft: dict[str, Any] | None = None  # the writable entity's answers so far (A2)
     _relay_draft: dict[str, Any] | None = None  # the relay's answers so far (A2)
     # I14.13: the temperatures and differences the form last shown had in °F, by key.
@@ -5389,8 +5443,8 @@ class _Steps:
     async def _open_circuit(self, index: int) -> ConfigFlowResult:
         """A circuit's menu item (I8, decision F1): its form, the circuit kept in the flow."""
         self._circuit_index = index
-        self._circuit_draft = self._circuit_warned = self._hot_floor_asked = None
-        self._floor_water_asked = None
+        self._circuit_draft = None
+        self._circuit_told = {}
         return await self.async_step_circuit()
 
     async def async_step_circuit(
@@ -5559,23 +5613,13 @@ class _Steps:
                 errors = return_error
             elif alarm_error := circuit_alarm_error(circuit):
                 errors = alarm_error
-            elif (warning := circuit_need_warning(circuit)) and self._circuit_warned != circuit:
-                # A warning, not a refusal: the same answer submitted again is saved.
-                self._circuit_warned = circuit
-                errors = warning
-            elif (
-                water_asked(self.options)
-                and floor_water_new(circuit, current)
-                and self._floor_water_asked != floor_water(circuit)
-            ):
-                # W32 (R4.3): said once, as the floor gets water of its own: what must protect it.
-                self._floor_water_asked = floor_water(circuit)
-                errors = {"base": FLOOR_OWN_WATER}
-            elif hot_floor_to_confirm(circuit) and self._hot_floor_asked != circuit:
-                # I22.18: asked once, naming the risk; the same answer again confirms it.
-                self._hot_floor_asked = dict(circuit)
-                errors = {"max_flow": HOT_FLOOR}
             else:
+                warnings, about = circuit_warnings(self.options, circuit, current, shown)
+                if warnings_new(about, self._circuit_told):
+                    # Warnings, not refusals: the same answers submitted again are saved.
+                    self._circuit_told = {**self._circuit_told, **about}
+                    errors = warnings
+            if not errors:
                 if hot_floor_to_confirm(circuit):  # confirmed: kept, with the value confirmed
                     circuit[MAX_FLOW_CONFIRMED] = circuit["max_flow"]
                 if new:
@@ -5585,8 +5629,8 @@ class _Steps:
                 else:
                     circuits[index] = circuit
                 self.options[CIRCUITS] = circuits
-                self._circuit_index = self._circuit_draft = self._hot_floor_asked = None
-                self._floor_water_asked = None
+                self._circuit_index = self._circuit_draft = None
+                self._circuit_told = {}
                 return await self._after("circuit")
         return await self._async_form(
             step_id="circuit",

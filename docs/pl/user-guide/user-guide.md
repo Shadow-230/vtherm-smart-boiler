@@ -1406,9 +1406,9 @@ Obieg to część instalacji zasilana w jeden sposób, wybrany jako jego **Typ o
   - **Najwyższa temperatura wody obiegu bez mieszacza ogranicza wodę kotła dla całego domu**, kto
     by nie wzywał. Grzejniki na innym obiegu nigdy więc nie dostaną więcej, niż może mieć
     podłoga. Dom, w którym grzejniki potrzebują więcej, potrzebuje mieszacza na obiegu podłogi.
-  - **Woda dla pokoi z podłogówką** — gdy pokoje z podłogą dzielą obieg z grzejnikami i nic ich
-    nie rozdziela, mogą dostać własną wodę: **Krzywa główna** (pierwsza), **Własna krzywa** albo
-    **Stała temperatura**. Liczy się tylko wtedy, gdy grzeją same pokoje z podłogą; gdy wzywają
+  - **Temperatura wody dla podłogówki**, zaraz pod listą pokoi z podłogą — gdy dzielą one obieg z
+    grzejnikami i nic ich nie rozdziela, mogą dostać własną wodę: **Krzywa główna** (pierwsza),
+    **Własna krzywa** albo **Stała temperatura**. Przy pustym polu podłoga idzie za krzywą grzejników. Liczy się tylko wtedy, gdy grzeją same pokoje z podłogą; gdy wzywają
     też grzejniki, podłoga dostaje ich wodę. Wybierz krzywą główną, gdy pętle mają ogranicznik
     powrotu, mieszacz ustawiony ręcznie albo są na powrocie grzejników: podłoga na powrocie
     grzejników ma wodę tylko wtedy, gdy mają ją grzejniki, a za mieszaczem ustawionym ręcznie
@@ -1452,8 +1452,18 @@ Obieg to część instalacji zasilana w jeden sposób, wybrany jako jego **Typ o
 grzewcze**, pyta domy, które potrzebują odpowiedzi. Są to dwa lub więcej obiegów zasilanych prosto
 z kotła (sterowanie jest wyłączone, dopóki nie odpowiesz) i obieg sterowany przez inną automatykę
 (do czasu odpowiedzi działa jak dotąd). Dla każdego obiegu pyta o jego wodę, a tam, gdzie
-podłodze jej brakuje, o najwyższą wodę. Każdy inny dom nie jest o nic pytany. Odpowiedź częściowa
-zostawia zgłoszenie z resztą.
+podłodze jej brakuje, o najwyższą wodę. Odpowiedź częściowa zostawia
+zgłoszenie z resztą.
+
+Drugie, **Wybierz wodę dla podłogówki**, pyta tam, gdzie podłogówka dzieli z grzejnikami obieg
+prosto z kotła, a jej wody nikt jeszcze nie wybrał. Do czasu odpowiedzi sterowanie działa jak
+dotąd. Każda odpowiedź kończy pytanie na stałe, także **Krzywa główna**. Każdy inny dom nie jest o
+nic pytany.
+
+**Ostrzeżenia formularza obiegu** stoją przy polach, których dotyczą, wszystkie naraz. Wystarczy
+jedno potwierdzenie: na stronie ustawień przycisk **Zostaw moją odpowiedź i zapisz**, a w
+formularzu Home Assistanta te same odpowiedzi wysłane ponownie. Zatwierdzona odpowiedź nie
+ostrzega znowu, dopóki jej nie zmienisz.
 
 Pokoje są z VT: to termostaty, które VT przekazuje wtyczce i liczy dla kotła centralnego (w VT
 zaznaczone **Używane przez kocioł centralny**). Wtyczka nie prowadzi listy pokoi. Przy jednym
@@ -2486,7 +2496,13 @@ nie zależą.
     polecenie, a nie znak, że kocioł grzeje. Gdy pokoje wołają, ale kocioł nie jest wezwany, a
     palnik nie pali albo go nie widać, pierwszy wiersz grupy mówi, dlaczego kocioł stoi: kocioł
     centralny VT nie woła, czeka na opóźnienie włączenia albo kocioł zgłasza usterkę. Przegląd mówi
-    to samo w szczegółach płomienia;
+    to samo w szczegółach płomienia.
+    - Gdy sterowanie działa, obok **Wody z krzywej teraz** stoi **Nastawa wysłana do kotła**:
+      wartość, którą sterowanie wysłało ostatnio.
+    - Gdy różnią się o pół stopnia Celsjusza lub więcej, linia pod nimi mówi dlaczego, jeśli
+      wtyczka to wie. Nastawa może dochodzić do celu stopniowo; linia podaje wtedy cel i tempo
+      rampy. Albo ogrzewanie jest teraz wyłączone, obieg potrzebuje innej wody lub nastawę trzyma
+      maksimum obiegu;
   - **Woda**: zasilanie i powrót, ciśnienie wody, ciepła woda;
   - **Na zewnątrz i pokoje**: temperatura na zewnątrz i ile pokoi woła z ilu (każdy pokój raz);
   - **Obiegi**: każdy obieg po nazwie, a bez nazwy po numerze. Każdy obieg pokazuje, skąd bierze
@@ -2506,6 +2522,12 @@ nie zależą.
   Na telefonie grupy są pod rysunkiem.
 
   ![VTherm Dashboard: kocioł teraz, z rysunkiem i każdym obiegiem](../../images/dashboard-boiler-now-pl.png)
+- **Krzywa grzewcza**, na całą szerokość, po **Kocioł teraz**: to samo co karta **Kocioł: krzywa
+  grzewcza**. Pokazuje, gdzie kocioł jest na krzywej, wodę każdego obiegu, wykres i ustawienia
+  krzywej. Tylko pokazuje: nie ma **Podglądu zmian**, suwaka ani odnośnika do ustawień. Krzywą
+  zmieniasz na stronie Smart Boiler, w zakładce **Smart Boiler** panelu albo w karcie. Widżet jest
+  tylko tam, gdzie sterowanie ustawia temperaturę wody. Znika też, gdy wyłączysz encję **Woda z
+  krzywej teraz**.
 - **Ostatnie 24 h**, na całą szerokość: te same wykresy co na Przeglądzie strony Smart Boiler,
   z jej suwakiem i odtwarzaniem. Na dole, pod wykresami doby, jest karta **Modulacja palnika**.
   Podąża za chwilą, którą wybierzesz lub odtworzysz na wykresach, jak na stronie. Jest tylko tam,
@@ -3501,6 +3523,7 @@ Zgłoszenia w Naprawach dotyczące sterowania:
 | Kocioł nie przyjmuje polecenia: dom nie jest ogrzewany | temperatura wody zapisywana przez wtyczkę nie jest przyjmowana od początku sesji, a nic innego nie grzeje, także przeciw mrozowi. Wtyczka zostaje przy sterowaniu i próbuje znowu w następnej sesji — gdy wyłączysz i włączysz sterowanie albo po restarcie. Sprawdź ustawienia kotła i wybrane encje |
 | Kocioł nie pokazuje temperatury wody ustawionej przez wtyczkę | od 5 minut odczyt zwrotny pokazuje inną wartość: kocioł może trzymać własną (limit, blokada) albo odczyt może się spóźniać lub mylić. Sterowanie działa dalej, bez oddania. Sprawdź maksimum kotła i nastawę c.o. wybraną w **Ogrzewanie** |
 | Kocioł nie przyjmuje temperatury wody z wtyczki: sterowanie się wycofało | kocioł trzymał cieplejszą wartość i nie poszedł za cieplejszą, o którą wtyczka raz poprosiła ([6.2](#62-zmiany-z-zewnątrz)), więc wtyczka oddała kocioł: grzeje teraz termostat, jego własne sterowanie albo inny sterownik, jeśli są. Zgłoszenie wymienia encję i wartość. Przyczyny do sprawdzenia: inny sterownik, który pisze do kotła; własna krzywa grzewcza kotła; kocioł, który nie przyjmuje temperatury wody z zewnątrz, jak niektóre z wyłączoną własną krzywą. Potem wyłącz i włącz sterowanie |
+| Wybierz wodę dla podłogówki | formularz dla podłogówki, która dzieli z grzejnikami obieg prosto z kotła, a jej wody nikt jeszcze nie wybrał: idzie za krzywą grzejników, także gdy grzeje sama. Sterowanie działa jak dotąd. Pyta, jaką wodę podłoga ma wtedy dostawać: krzywą główną, własną krzywą albo stałą temperaturę. Każda odpowiedź je kończy ([4.10](#410-obiegi-i-strefy)) |
 | Podaj, jaką wodę dostają obiegi grzewcze | formularz, jeden na cały wpis: przy dwóch lub więcej obiegach zasilanych prosto z kotła (sterowanie jest wyłączone, dopóki nie odpowiesz) albo przy obiegu sterowanym przez inną automatykę (do czasu odpowiedzi działa jak dotąd). Dla każdego obiegu pyta o jego wodę — krzywą główną, własną krzywą albo stałą temperaturę —, o najwyższą wodę, gdy podłodze jej brakuje, a dla innej automatyki o to, czy obieg ma mieszacz. Wpisana dotąd „Potrzebna temperatura wody” jest pokazana i po Twoim „tak” staje się stałą temperaturą. Odpowiedź częściowa zostawia zgłoszenie z resztą; obieg usunięty w międzyczasie jest pomijany. Znika, gdy wszystkie odpowiedzi są ([4.10](#410-obiegi-i-strefy)) |
 | Obieg mieszany przez kocioł został oddany | sam obieg 2, z powodem, który podaje (jego urządzenie nie przyjęło wody, inny sterownik do niego pisze, nie jest pokazany jako czynny i tak dalej). Obieg prowadzi teraz sam kocioł ze swoim interfejsem; pozostałe obiegi działają jak dotąd. Sprawdź encje obiegu i kocioł. Aby spróbować ponownie, wyłącz i włącz sterowanie albo zapisz ustawienia ([4.10](#obieg-mieszany-przez-kocioł)) |
 | Teraz nie można ustawiać obiegu mieszanego przez kocioł | encje obiegu 2 są niedostępne albo kocioł nie potwierdził, że ma drugi obieg. Zapisywane jest tylko jego „wyłącz”, a obieg 1 działa dalej. Zgłaszane po 3 minutach. Wtyczka sama zacznie ustawiać obieg, gdy encje wrócą, a kocioł potwierdzi, że go ma ([4.10](#obieg-mieszany-przez-kocioł)) |
@@ -4090,7 +4113,7 @@ bezpieczeństwa podłogi, z ryzykiem każdego — w [4.10](#obieg-za-zaworem-mie
 - **Stała temperatura tego obiegu** — woda, którą obieg dostaje, gdy grzeje, bez względu na
   pogodę. Za wysoka: za ciepło w pokojach i więcej gazu; za niska: pokoje marzną. Za sprzęgłem
   hydraulicznym może dopływać chłodniejsza.
-- **Woda dla pokoi z podłogówką**, **Stała temperatura dla pokoi z podłogówką** — dla pokoi z
+- **Temperatura wody dla podłogówki**, **Stała temperatura wody dla podłogówki** — dla pokoi z
   podłogą, które dzielą obieg prosto z kotła z grzejnikami: liczą się, gdy grzeją tylko one
   ([4.10](#410-obiegi-i-strefy)).
 - **Obieg ma własny mieszacz** — dla obiegu prowadzonego przez inną automatykę. Mieszacz

@@ -178,8 +178,10 @@ docs/                                     the documentation, one folder per lang
   `vtherm-smart-boiler-dashboard.js`) bundles the dashboard's SDK (`@vtherm/dashboard-sdk`) and
   the plugin's definition (`frontend/src/dashboard/`), but no Lit and nothing of the page: it
   imports the page's module by the address the cards load, so each element is defined once, then
-  calls the SDK's `registerUiPlugin`. Its contributions: three widgets on the dashboard's Overview
-  (`global_widget`: alarms and warnings, Boiler now with the installation's drawing, the last
+  calls the SDK's `registerUiPlugin`. Its contributions: four widgets on the dashboard's Overview
+  (`global_widget`: alarms and warnings, Boiler now with the installation's drawing, the heating
+  curve (the page's curve card, view only, shown only where the plugin's sensor of the curve's
+  water exists), the last
   24 h with the burner's modulation at its bottom where a modulation signal is picked, each shown
   while one of the plugin's entities has a state other than `unavailable`), the
   tab "Smart Boiler" (`top_tab`) with the page's six views and the settings as its pages (`tab_page`), a
@@ -1351,6 +1353,7 @@ control or of a signal keeps its own rule, as before.
 | `curve_too_low`, `room_short_at_limit` | live state | control's correction held at its limit now; goes with control switched off |
 | `mixing_margin_short_…` (one per mixed circuit) | live state | a check of the settings at the control unit's start (I28): a mixed circuit's maximum plus its excess above the cap of the boiler's water; deleted at the stop |
 | `circuit_water_needed` | persistent, fixable | circuits that have not said which water they get (W32): two or more fed straight from the boiler, or one run by other automation; gone once each is answered or removed |
+| `floor_water_choice` | persistent, fixable | a floor that shares a straight circuit with radiators and whose water was never chosen; judged at each refresh, kept as it is until VT's rooms are known, gone with any answer |
 | `rooms_silent` | live state | rooms VT gives nothing of while another room is known, 10 minutes (W32, Q1, `core/zone_watch.py`); for information |
 | `boiler_lowest_water`, `lowest_water_suggestion_main_curve` | live state; advice | the boiler's own lowest water found by the probe (W32, Q2); the suggestion of a lowest water judged from the hours of the main curve |
 | `control_latched_probe` | live state | control ended because the boiler did not follow the probe and keeps its own curve while "off" (W32) |
