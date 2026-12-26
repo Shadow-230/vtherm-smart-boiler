@@ -162,6 +162,14 @@ the water temperature after them).
   Boiler may hold the burner against VT's call (principle 12; the owner, 2026-12-15: later,
   ideally after that plugin), on 0.4's counts and the simulator; W21's second part, with VT's
   author.
+- **W60, a safety close always goes out** (the test bench found it at MV4; the owner's yes, 2026-12-26: before
+  the next release candidate). A mixing valve run by position was told to close only where the last position
+  written was above 0 %, so one opened by hand, by another automation or by its controller's restart
+  after that was not closed when its water ran too hot, nor when its sensor was lost; the alarm came, and with a
+  reading the boiler's water was capped some 3 minutes later. In every release since 0.2.3. Now 0 % is
+  sent at every safety close and repeated each minute while it lasts, and with the sensor lost the boiler's
+  water is held at the circuit's highest where the valve still reports more than 5 % open after 3 minutes.
+  A valve opened by somebody while its circuit calls for nothing and the water is not too hot stays as it is.
 - **W59, a room calls when VT says it heats** (the owner, 2026-12-26: on the list for later, not for the
   release in the making): one rule for every house, whatever the thermostat's type and the circuit.
   W32 brought it to the rooms shown as calling and to the choice of the water (`zone_calls`), for
