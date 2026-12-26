@@ -302,7 +302,7 @@ from .core.loop import (
     parse_last_command,
     remember_command,
 )
-from .core.mixing import SafetyCause
+from .core.mixing import HOT_WATER_TAIL_S, SafetyCause
 from .core.off_hold import DAY, OffHold, due, evidence, follow
 from .core.outdoor_cutoff import CutoffState
 from .core.probe import day_of
@@ -3281,7 +3281,7 @@ class ControlUnit:
             await self._async_hand_back_writes(now)
         else:
             await self._async_writes(out, now)
-        await self._async_follow_mixing(now, out)
+        await self._async_follow_mixing(now, out, self._flow(snapshot))
         await self._async_follow_second(now, out, dhw)
         self._show_second_lost(self._second.lost if self.enabled else None)
         await self._follow_restore(now, blockers, out.hand_back)
@@ -3371,13 +3371,16 @@ class ControlUnit:
             cutoff_holds=_holds_by_cutoff(out),
         )
 
-    async def _async_follow_mixing(self, now: float, out: LoopOutput) -> None:
+    async def _async_follow_mixing(self, now: float, out: LoopOutput, flow: float | None) -> None:
         """I28.4: the mixing valves after the boiler's command — driven while control holds the
         boiler, nothing new in the recognition period or a step without a command, handed back
-        once control lets go; a drive taking its entity stores A's target found at once."""
+        once control lets go; a drive taking its entity stores A's target found at once. W58:
+        ``flow``, the boiler's measured water; hot water counts for the valves only where it takes
+        the heat from the rooms ("Hot water has priority")."""
         if not self._mixing.configured:
             return
         decision = out.decision
+        takes_heat = self._coordinator.config.panel.dhw_priority
         controlling = self._session.loop.control.controlling and not out.hand_back
         command = decision.command
         await self._mixing.async_step(
@@ -3387,6 +3390,9 @@ class ControlUnit:
             deciding=command is not None,
             recognition=Reason.ZONES_RECOGNITION in decision.reasons,
             heating=command is not None and command.ch_enable,
+            flow=flow,
+            step=decision.step,
+            hot_water=takes_heat and self._hot_water_lately(now),
         )
         alarms = self._session.alarms
         raised = self._mixing.safety_alarms() if controlling else set()
@@ -4878,6 +4884,17 @@ class ControlUnit:
         flow = snapshot.number(Signal.FLOW, freshness.get(Signal.FLOW))
         return flame is not None and flow is not None
 
+    def _flow(self, snapshot: BoilerSnapshot) -> float | None:
+        """The boiler's measured water, °C, by the one age limit it is judged by everywhere."""
+        return snapshot.number(Signal.FLOW, self._coordinator.max_age(Signal.FLOW))
+
+    def _hot_water_lately(self, now: float) -> bool:
+        """W58: hot water made at this step — noted before the step decides — or within
+        ``HOT_WATER_TAIL_S`` before: its heat still comes through the pipes. Unknown counts as
+        none. A small step back of the clock hides none; a larger one ends the tail."""
+        seen = self._dhw_seen_at
+        return seen is not None and abs(now - seen) <= HOT_WATER_TAIL_S
+
     def _inputs(
         self,
         now: float,
@@ -4927,6 +4944,7 @@ class ControlUnit:
         self._link_seen = self._link_seen or link
         restoring = self._restore_pending
         wait_since = self._vt_wait_since(now)
+        flow = self._flow(snapshot)
         return ControlInputs(
             now=now,
             enabled=self._enabled_now(),
@@ -4973,6 +4991,9 @@ class ControlUnit:
             # reports the lowest water, the boiler's stays at or below that circuit's highest.
             mixing_closed=self._mixing.closed | self._second.closed,
             mixing_capped={**self._mixing.capped, **self._second.capped},
+            # W58: the valves that can follow the setpoint going up at once at this step.
+            mixing_ready=self._mixing.ready(now, flow=flow, hot_water=self._hot_water_lately(now)),
+            flow=flow,
         )
 
     def _follow_outdoor_rejection(
