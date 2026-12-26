@@ -1,4 +1,4 @@
-"""J4's scenarios for the water by the circuits that call (W32, ``devenv/j4/water.py``, WC1 to WC6),
+"""J4's scenarios for the water by the circuits that call (W32, ``devenv/j4/water.py``, WC1 to WC7),
 as written, on the runner's ``HA`` in-process (``j4_inprocess.py``) with the gateway instance's own
 simulator — nothing connects anywhere. VT's three rooms are stood in for under the bench's names,
 each room's setpoint the simulated room's target. Each scenario passes on the plugin, puts back what
@@ -33,7 +33,7 @@ pytestmark = pytest.mark.usefixtures("enable_custom_integrations")
 
 CONFIG = Path(__file__).resolve().parents[2] / "devenv" / "config" / "configuration.yaml"
 BOILER = {"class": "flow_setpoint", "dhw": "combi", "control_mode": "full"}
-SCENARIOS = ("WC1", "WC2", "WC3", "WC4", "WC5", "WC6")
+SCENARIOS = ("WC1", "WC2", "WC3", "WC4", "WC5", "WC6", "WC7")
 
 
 class _Loader(yaml.SafeLoader):
@@ -218,6 +218,111 @@ async def test_wc6_fails_without_the_excess(bench: Any, monkeypatch: pytest.Monk
     assert "only the valve's circuit" in failed(done, "WC6")
 
 
+THE_FALL = "the setpoints written fall at 3 K a minute, not at 1 nor at once"
+
+
+async def test_wc7_fails_where_the_water_falls_by_the_ramp(
+    bench: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The fall's own rate stored and not followed: a kelvin a minute."""
+    monkeypatch.setattr(controller, "_falls", lambda *_args: False)
+    done = await bench("WC7")
+    assert failed(done, "WC7") == [THE_FALL]
+
+
+async def test_wc7_fails_where_the_water_falls_at_once(
+    bench: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    ramp = controller._ramp
+
+    def at_once(
+        previous: Any, target: float, cap: float, step_s: float, rate: Any, *rest: Any
+    ) -> tuple[float, bool]:
+        return ramp(previous, target, cap, step_s, None if rate == 3.0 else rate, *rest)
+
+    monkeypatch.setattr(controller, "_ramp", at_once)
+    done = await bench("WC7")
+    assert failed(done, "WC7") == [THE_FALL]
+
+
+async def test_wc7_puts_the_settings_back_where_it_breaks_off(
+    rig: Rig, bench: Any, runner: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A scenario stopped half-way leaves neither the fall's rate nor the second circuit."""
+    runner("run")
+    seen: list[dict[str, Any]] = []
+
+    async def broken(_r: Any) -> None:
+        (entry,) = rig.hass.config_entries.async_entries(DOMAIN)
+        seen.append(copy.deepcopy(dict(entry.options)))
+        raise RuntimeError("broken off")
+
+    monkeypatch.setattr(runner("water"), "_held_then_falls", broken)
+    with pytest.raises(RuntimeError, match="broken off"):
+        await bench("WC7")
+    assert seen[0]["control"]["fall_k_per_min"] == 3.0
+    assert len(seen[0]["circuits"]) == 2
+    (entry,) = rig.hass.config_entries.async_entries(DOMAIN)
+    assert "fall_k_per_min" not in entry.options["control"]
+    assert len(entry.options["circuits"]) == 1
+    assert rig.sim.plant.circuits == ()
+
+
+def _steps(start: float, end: float, by: float, every: float) -> list[tuple[float, float]]:
+    count = round((start - end) / by)
+    return [(1000.0 + i * every, start - by * (i + 1)) for i in range(count)]
+
+
+@pytest.mark.parametrize(
+    ("sent", "pace"),
+    [
+        (_steps(40.0, 30.0, 1.0, 20.0), 3.0),
+        (_steps(40.0, 30.0, 1.0, 60.0), 1.0),
+        ([(1000.0, 30.0), (1030.0, 30.0)], None),  # at once, then sent again
+        ([(1000.0, 40.0), (1030.0, 40.0)], None),  # no fall at all
+        ([], None),
+    ],
+)
+def test_the_falls_pace_is_read_from_the_writes(
+    runner: Any, sent: list[tuple[float, float]], pace: float | None
+) -> None:
+    """Values sent again before, in and after the fall change nothing of its pace."""
+    runner("run")
+    water = runner("water")
+    again = [(t + 5.0, value) for t, value in sent]
+    found, values = water.fall_of([(0.0, 40.0), (30.0, 40.0), *sorted(sent + again)])
+    assert found == (None if pace is None else pytest.approx(pace))
+    assert values[:1] == ([] if not sent or sent[-1][1] == 40.0 else [40.0])
+
+
+@pytest.mark.parametrize(
+    ("sent", "wrong"),
+    [
+        (_steps(40.0, 30.0, 1.0, 20.0), []),
+        (_steps(40.0, 29.0, 1.0, 20.0), ["never written below 30"]),
+        ([(500.0, 39.0), *_steps(39.0, 30.0, 1.0, 20.0)], ["nothing else written during the hold"]),
+        ([], [THE_FALL, "never written below 30"]),
+    ],
+)
+def test_wc7_judges_the_writes(
+    runner: Any, sent: list[tuple[float, float]], wrong: list[str]
+) -> None:
+    runner("run")
+    water = runner("water")
+
+    class Ha:
+        def since(self, t: float, _kind: str) -> list[tuple[float, str, object]]:
+            return [(at, "setpoint", value) for at, value in sent if at >= t]
+
+    r = sys.modules["run"].Run(Ha(), {})
+    water._judge_fall(r, 100.0, 1010.0, 40.0)
+    told = [n.removeprefix("FAIL ") for n in r.notes if n.startswith("FAIL")]
+    if sent and sent[0][0] == 500.0:
+        told = [n for n in told if not n.startswith(THE_FALL)]  # its start is the early write
+    assert len(told) == len(wrong), r.notes
+    assert all(n.startswith(w) for n, w in zip(told, wrong, strict=True)), r.notes
+
+
 # --- the runner's own numbers and names, held against the plugin ---------------------------------
 
 
@@ -241,6 +346,10 @@ def test_the_names_are_the_plugins(runner: Any) -> None:
     assert control_config.floor_group("main") == water.FLOOR
     assert controller.Reason.LIMIT_CIRCUIT_MAX.value == water.CAPPED
     assert core_water.HOLD_S == water.HOLD_S
+    assert controller.JOIN_BELOW_K == water.JOIN_BELOW_K
+    lowest, highest = control_config.CONTROL_BOUNDS[control_config.FALL_RATE]
+    assert control_config.FALL_RATE == "fall_k_per_min"  # as WC7 stores it
+    assert lowest <= water.FALL_RATE <= highest
     warnings = [
         {config_flow.FLOOR_CHOICE: config_flow.FLOOR_OWN_WATER, "max_flow": config_flow.HOT_FLOOR}
     ]

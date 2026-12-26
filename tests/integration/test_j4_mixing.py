@@ -410,6 +410,77 @@ async def test_mv3_fails_where_the_hold_is_too_short(
     assert "held at the radiators' curve for 10 min" in failed(r)
 
 
+AT_ONCE, CLOSED = "the setpoint rises at once", "the valve closed in the setpoint's step"
+
+
+@pytest.mark.parametrize("bench", ["entity"], indirect=True)
+async def test_mv3_fails_where_the_water_rises_by_the_ramp(
+    bench: Bench, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """W58: a plugin that takes the ramp beside a valve that could follow the step."""
+    from custom_components.vtherm_smart_boiler.core import controller
+
+    monkeypatch.setattr(controller, "_joins", lambda *_args: False)
+    r = await bench.scenario("MV3")
+    assert failed(r) == [AT_ONCE, CLOSED], r.notes
+
+
+@pytest.mark.parametrize("bench", ["entity"], indirect=True)
+@pytest.mark.parametrize("wrong", ["left_as_today", "closed_too_far"])
+async def test_mv3_fails_where_the_valve_is_not_closed_to_its_place(
+    bench: Bench, monkeypatch: pytest.MonkeyPatch, wrong: str
+) -> None:
+    """W58: a plugin that takes the step and leaves the valve to its loop, or closes it to half
+    the position it worked out."""
+    from custom_components.vtherm_smart_boiler import mixing_drive
+
+    drive_valve = mixing_drive.drive_valve
+
+    def driven(drive: Any, *, step: Any = None, **given: Any) -> tuple[Any, float | None]:
+        if wrong == "left_as_today" or step is None:
+            return drive_valve(drive, **given)
+        after, position = drive_valve(drive, step=step, **given)
+        if position is None:
+            return after, None
+        return dataclasses.replace(after, position=position / 2), position / 2
+
+    monkeypatch.setattr(mixing_drive, "drive_valve", driven)
+    r = await bench.scenario("MV3")
+    assert failed(r) == [CLOSED], r.notes
+
+
+@pytest.mark.parametrize("bench", ["entity"], indirect=True)
+async def test_mv3_says_why_the_bedroom_never_called(
+    bench: Bench, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The boiler's flow never cool enough within the wait: the scenario ends with what it saw,
+    the bedroom not called and control off."""
+    mixing = sys.modules["mixing"]
+    monkeypatch.setattr(mixing, "STEP_FLOW_C", 20.0)
+    calls = bench.ha.calls
+    with pytest.raises(AssertionError, match=r"never called: within 45 min .* the valve \d"):
+        await bench.scenario("MV3")
+    called = [
+        data["temperature"]
+        for _t, domain, service, data in calls
+        if (domain, service) == ("climate", "set_temperature")
+        and data["entity_id"] == "climate.zone_bedroom"
+    ]
+    assert called[-1] == mixing.SATISFIED
+    r = bench.run.Run(bench.ha, await bench.ha.entities())
+    assert await r.s("control") == "off"
+
+
+@pytest.mark.parametrize("bench", ["entity"], indirect=True)
+async def test_mv3_is_not_run_where_the_step_is_too_small(
+    bench: Bench, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Under 3 K the plugin does not close the valve: nothing to judge, and said so at once."""
+    monkeypatch.setattr(sys.modules["mixing"], "X_MIN_RISE_K", 4.0)
+    r = await bench.scenario("MV3")
+    assert r.notes[-1].startswith("NOT RUN — the bedroom's call would step the water from 34.6")
+
+
 @pytest.mark.parametrize("bench", ROLES, indirect=True)
 async def test_mv4_fails_where_the_valve_is_never_closed_for_heat(
     bench: Bench, monkeypatch: pytest.MonkeyPatch
@@ -499,6 +570,36 @@ def test_the_runner_judges_by_the_plugin_s_numbers(runner: Any) -> None:
     assert module.HOT_ENOUGH > setup.MIXING_MAX + mixing.OVERHEAT_K
 
 
+def test_the_runner_works_the_valves_place_out_as_the_plugin(runner: Any) -> None:
+    """W58: X by the runner is the plugin's (``core.mixing.position_for``), with a flow cooler than
+    the circuit's water, between, and stuck above the new setpoint; its numbers are the plugin's."""
+    from custom_components.vtherm_smart_boiler.core import controller, mixing
+
+    module = runner("mixing")
+    for name in ("X_MIN_RISE_K", "X_RETURN_BELOW_K", "X_WATER_ABOVE_K", "X_FLOW_RISE_K"):
+        assert getattr(module, name) == getattr(mixing, name), name
+    assert module.JOIN_BELOW_K == controller.JOIN_BELOW_K
+    step = mixing.WaterStep(34.6, 37.9)
+    for position in (0.0, 47.7, 100.0):
+        for flow in (20.0, 30.6, 34.5, 36.0, 37.6, 50.0):
+            assert module.x_position(
+                position, flow, target=29.6, previous=step.previous, new=step.setpoint
+            ) == pytest.approx(mixing.position_for(position, target=29.6, flow=flow, step=step))
+
+
+@pytest.mark.parametrize(
+    ("flow", "wanted"),
+    [
+        (34.5, 37.2),  # 50 · (34.5 − 24.6) / (37.9 − 24.6)
+        (50.0, 48.9),  # stuck high: counted 3 K above the setpoint before
+        (20.0, 22.6),  # cooler than the circuit's water: its target + 1 K
+    ],
+)
+def test_the_valves_place_by_hand(runner: Any, flow: float, wanted: float) -> None:
+    place = runner("mixing").x_position(50.0, flow, target=29.6, previous=34.6, new=37.9)
+    assert place == pytest.approx(wanted, abs=0.05)
+
+
 def test_the_runner_reads_only_finite_numbers_and_its_own_writes(runner: Any) -> None:
     """What the scenarios read of a state or an attribute, and of the actions seen: a value that
     is unknown, unavailable, a truth value, not finite or of another shape is no number; a write
@@ -533,6 +634,7 @@ def test_the_runner_reads_only_finite_numbers_and_its_own_writes(runner: Any) ->
     ]
     r = SimpleNamespace(ha=SimpleNamespace(calls=calls))
     assert mixing.writes(r, 10.0, target) == [29.5, 30.0]
+    assert mixing.timed_writes(r, 10.0, target) == [(10.0, 29.5), (15.0, 30.0)]
 
 
 def test_the_mixing_scenarios_run_on_the_two_mixing_roles(runner: Any) -> None:
