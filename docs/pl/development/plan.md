@@ -30,7 +30,8 @@ liczą; nic w nich nie zmienia tego, co trafia do kotła.
 | 0.3 | W21 | Ostrzeżenie o milczącym czujniku zewnętrznym, przed trybem bezpiecznym VT. Drugi pomysł z W21, jeden sygnał „ta strefa dostaje teraz ciepło” dla każdego algorytmu strefy, przyjdzie później, najpierw omówiony z autorami VT i SmartPI | [`plan-w21-vt-safety-warning.md`](../../en/development/plans/plan-w21-vt-safety-warning.md) |
 | 0.3 | W23 | Bieżące zapotrzebowanie wobec progów VT, na Przeglądzie; czy wejdzie do 0.3, to otwarte pytanie (🔒) | w planie W21 |
 | 0.3 | — | Przy bramce OpenTherm wtyczka sama pyta o liczniki nieudanych zapłonów i zaników płomienia (ID 113, 114), na końcu; otwarte pytanie (🔒) | w planie W29 |
-| 0.3.1 lub później | W58 | Szybki wzrost wody także obok zaworu mieszającego, którym steruje wtyczka: w trzech krokach, a zawór rusza z wyprzedzeniem według zmierzonej wody z kotła; wypróbowane na stanowisku, do zaplanowania | w planie W55 |
+| 0.3 | W58 | Część pierwsza: szybki wzrost wody także obok zaworu mieszającego, któremu wtyczka ustawia pozycję; zawór podąża za zmierzoną wodą z kotła (właściciel, 2026-12-26: do najbliższego RC) | w planie W55 |
+| 0.3.1 lub później | W58 | Reszta: zawór rusza od razu z nastawą, zanim dopłynie gorąca woda, i wraca, gdy kocioł nie zapali; nieobowiązkowe pole czujnika powrotu obiegu; zapisywanie wody za zaworem i pozycji zaworu, a w dalszej części nauka właściwej pozycji z tych danych. Wypróbowane w symulacji 1500 domów (`research/2026-12-26-valve-trials.md`); do zaplanowania | w planie W55 |
 | 0.4 | W10 | Diagnostyka przepływu: wybieg pompy i jej praca przy mrozie | w `plan-0.3.md` |
 | 0.4 | W7 | Koszt przytrzymań w statystykach palnika | w `plan-0.3.md` |
 | 0.4 | W2 | Najkrótsze palenie: 0.4 liczy, ile by oszczędziło; działanie dopiero później, z wyboru, gdy właściciel zdecyduje | w `plan-0.3.md` |
