@@ -638,8 +638,8 @@ def _without_x(drive: ValveDrive) -> ValveDrive:
 
 def _follow_x(drive: ValveDrive, now: float) -> ValveDrive:
     """X's time and its marks at this step, before the loop's. The time counts from a step that
-    commanded heating, ``VALVE_MAX_DT_S`` a step at most; a clock set back ends it. An X that
-    never went out leaves no marks."""
+    commanded heating, ``VALVE_MAX_DT_S`` a step at most; a clock set back ends it, and no mark
+    outlives that. An X that never went out leaves none either."""
     x_at = _running(drive.x_at, now, HOT_WATER_AFTER_X_S)
     if not drive.at_x:
         return replace(drive, x_at=x_at, x_over_at=_running(drive.x_over_at, now, REOPEN_S))
@@ -648,7 +648,7 @@ def _follow_x(drive: ValveDrive, now: float) -> ValveDrive:
     left = drive.x_left_s - heated
     if passed >= 0 and left > _EPSILON:
         return replace(drive, x_left_s=left, x_seen_at=now)
-    out = _x_went_out(drive)
+    out = passed >= 0 and _x_went_out(drive)
     return replace(_without_x(drive), x_at=x_at if out else None, x_over_at=now if out else None)
 
 
