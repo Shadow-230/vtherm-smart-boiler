@@ -9,14 +9,15 @@ to the day it started in and to the band of ``BAND_WIDTH`` K its setpoint at the
 
 What is asked over its judged time — from its start to its end or to the monitor's short burn,
 whichever is sooner — is that the setpoint is known and never more than ``SETPOINT_MOVED_K`` from
-the start's, and that no hot water ran (where "hot water active" is mapped it is known throughout;
-else, where "heating active" is, heating was active throughout). A burn of the short burn's time or
-more that holds both is long, whatever ended it. A shorter one is short where it holds both, heat
-was called throughout it and at its end, the flow at its end reached its setpoint −
-``ENDED_ON_TEMPERATURE_K``, the flow at its start was below the setpoint, and a calling room that
-reports its opening was at least ``OPEN_ENOUGH`` open throughout (rooms that never report an
-opening exclude nothing; in a house with more than one water the main curve's rooms alone tell
-it). Every other burn looked at is undecided: it says nothing for or against its band.
+the start's, and that no hot water ran (not asked where the house has none; where "hot water active"
+is mapped it is known throughout; else, where "heating active" is, heating was active from
+``CALL_TOLERANCE_S`` after the start on, or at the end for a burn no longer than that). A burn of
+the short burn's time or more that holds both is long, whatever ended it. A shorter one is short
+where it holds both, heat was called throughout it and at its end, the flow at its end reached its
+setpoint − ``ENDED_ON_TEMPERATURE_K``, the flow at its start was below the setpoint, and a calling
+room that reports its opening had it known and at least ``OPEN_ENOUGH`` at every moment (rooms that
+never report an opening exclude nothing; in a house with more than one water the main curve's rooms
+alone tell it). Every other burn looked at is undecided: it says nothing for or against its band.
 
 A day keeps, per band, the burns counted (all three kinds), those short and those undecided, in two
 lists: the main curve's burns (the CH setpoint signal, else the control's read-back) and those of
@@ -40,7 +41,7 @@ from .history import History
 from .metrics import CH_KINDS
 from .monitor import MonitorOptions, dhw_inputs
 from .parameters import ParameterSet
-from .series import Series, duration_where, known_duration
+from .series import Series, duration_where
 from .signals import Signal
 from .water_source import DEVICE_WATER, MAIN_GROUP, HouseWaters
 
@@ -202,15 +203,25 @@ def _known_throughout[T](
 
 
 def _no_hot_water(
-    hot_water: Series[bool] | None, heating: Series[bool] | None, start: float, end: float
+    hot_water: Series[bool] | None,
+    heating: Series[bool] | None,
+    start: float,
+    end: float,
+    has_dhw: bool,
 ) -> bool:
-    """No hot water over ``[start, end)``, known: where "hot water active" is mapped it is known
-    and off throughout; where it is not and "heating active" is, heating was active throughout.
-    With neither signal mapped nothing is known to the contrary (as before W54)."""
+    """No hot water over ``[start, end)``, known. A house set as having no hot water is not asked.
+    Where "hot water active" is mapped it is known and off throughout; where it is not and
+    "heating active" is, heating was active from ``CALL_TOLERANCE_S`` after the start on (its
+    report may follow the flame's) — for a burn no longer than that, true at its end (just
+    before it). With neither signal mapped nothing is known to the contrary (as before W54)."""
+    if has_dhw is False:
+        return True
     if hot_water is not None:
         return _known_throughout(hot_water, start, end, lambda on: not on)
     if heating is not None:
-        return _known_throughout(heating, start, end, bool)
+        if end - start <= CALL_TOLERANCE_S:
+            return _at_end(heating, end) is True
+        return _known_throughout(heating, start + CALL_TOLERANCE_S, end, bool)
     return True
 
 
@@ -231,10 +242,10 @@ def _open_enough(
     ever_reporting: frozenset[str],
 ) -> bool:
     """Valves as an input: where a zone calling during the burn has ever reported its opening
-    (``ever_reporting``: its history holds one), one such zone reported at least ``OPEN_ENOUGH``
-    open at every known moment of it — a zone that reported none during the burn does not pass
-    as one without a valve signal. Zones that never report an opening exclude nothing. ``group``:
-    its rooms alone (W32), ``None``: every room."""
+    (``ever_reporting``: its history holds one), one such zone had its opening known and at least
+    ``OPEN_ENOUGH`` at every moment of the burn — a part not known fails, and a zone that
+    reported none during the burn does not pass as one without a valve signal. Zones that never
+    report an opening exclude nothing. ``group``: its rooms alone (W32), ``None``: every room."""
     reporting = [
         zone
         for zone in history.zones.values()
@@ -245,8 +256,7 @@ def _open_enough(
     if not reporting:
         return True
     return any(
-        known_duration(zone.valve_open, start, end) > 0
-        and duration_where(zone.valve_open, start, end, lambda opening: opening < OPEN_ENOUGH) == 0
+        _known_throughout(zone.valve_open, start, end, lambda opening: opening >= OPEN_ENOUGH)
         for zone in reporting
     )
 
@@ -351,7 +361,7 @@ def count_water_bands(
         if not _called_early(demand, burn.start, burn.end):
             continue  # no heat called at its start: a frost burn that a call joins later
         judged_end = min(burn.end, burn.start + short_burn_s)
-        clear = _no_hot_water(hot_water, heating, burn.start, judged_end)
+        clear = _no_hot_water(hot_water, heating, burn.start, judged_end, options.has_dhw)
         for name, setpoints, holder, group in (
             ("main", main_setpoints, MAIN_GROUP, main_group),
             ("device", device_setpoints, DEVICE_WATER, None),

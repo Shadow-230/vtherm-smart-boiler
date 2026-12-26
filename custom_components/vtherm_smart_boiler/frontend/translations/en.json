@@ -647,7 +647,7 @@
     "lowest_water_counting": "Counting",
     "lowest_water_no_value": "No value to propose",
     "lowest_water_cannot_tell": "Cannot tell",
-    "lowest_water_undecided_band": "At {band}, {undecided} of {counted} burns could not be judged: they ended early because VT ended its call, or with throttled valves, or the water's setpoint moved.",
+    "lowest_water_undecided_band": "At {band}, {undecided} of {counted} burns could not be judged: most often they ended early because VT ended its call, or with throttled valves, or the water's setpoint moved.",
     "lowest_water_none": "Nothing to propose",
     "lowest_water_good_band": "At the coldest water seen often enough, {band}, most burns are long enough.",
     "lowest_water_counting_band": "{counted} of {needed} burns at {band}.",

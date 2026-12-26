@@ -647,7 +647,7 @@
     "lowest_water_counting": "Liczenie",
     "lowest_water_no_value": "Brak wartości do zaproponowania",
     "lowest_water_cannot_tell": "Nie da się ocenić",
-    "lowest_water_undecided_band": "Przy {band} nie da się ocenić {undecided} z {counted} cykli: skończyły się wcześnie, bo VT zakończył wezwanie, albo przy przymkniętych zaworach, albo nastawa wody się zmieniła.",
+    "lowest_water_undecided_band": "Przy {band} nie da się ocenić {undecided} z {counted} cykli: najczęściej skończyły się wcześnie, bo VT zakończył wezwanie, albo przy przymkniętych zaworach, albo nastawa wody się zmieniła.",
     "lowest_water_none": "Nic do zaproponowania",
     "lowest_water_good_band": "Przy najzimniejszej wodzie widzianej dość często, {band}, większość cykli trwa dość długo.",
     "lowest_water_counting_band": "{counted} z {needed} cykli przy {band}.",

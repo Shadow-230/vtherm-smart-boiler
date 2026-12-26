@@ -1693,7 +1693,7 @@
               "suggestion": "Kocioł wciąż się wyłącza: wartość do rozważenia",
               "good_enough": "Wystarczy: większość cykli jest dość długa",
               "short_everywhere": "Nie ma czego proponować: kocioł wyłącza się za wcześnie przy każdej dość często widzianej temperaturze wody",
-              "undecided": "Nie da się ocenić: za wiele cykli nie da się rozstrzygnąć",
+              "undecided": "Nie wiadomo: zbyt wielu cykli nie da się ocenić",
               "no_data": "Jeszcze za mało cykli w którymkolwiek przedziale temperatury wody",
               "inactive": "Brak potrzebnego sygnału",
               "not_applicable": "Teraz nie ma czego proponować"
