@@ -28,6 +28,7 @@ from custom_components.vtherm_smart_boiler.core.controller import (
     ControlState,
     Reason,
 )
+from custom_components.vtherm_smart_boiler.core.mixing import MixingCircuit
 from custom_components.vtherm_smart_boiler.core.outdoor_cutoff import CutoffConfig
 from custom_components.vtherm_smart_boiler.core.readings import ZoneState
 from custom_components.vtherm_smart_boiler.core.water import Mixer
@@ -772,3 +773,94 @@ def test_a_house_without_water_of_its_own_goes_step_by_step_as_before_over_a_day
     assert max(rises(series)) > 0.1  # it does rise
     assert min(rises(series)) < -0.1  # and fall
     assert {d.water_source for d in decisions} == {None}
+
+
+# --- rule 8: beside a valve the plugin runs the water rises by the ramp -------------------------
+
+PLUGIN_FLOOR = MixingCircuit("floor", maximum=60.0, fixed=30.0, zones=frozenset({"bath"}))  # 35
+PLUGIN_HALL = MixingCircuit("hall", maximum=60.0, fixed=40.0, zones=frozenset({"hall"}))  # 45
+TUB = straight_floor(group_id="tub", zones=frozenset({"hall"}), fixed=44.0, highest=70.0)
+
+
+def ramp_from(last: float, need: float, rate: float, count: int) -> list[float]:
+    return [min(need, last + rate * (k + 1)) for k in range(count)]
+
+
+@pytest.mark.parametrize("floor", ["calls", "only_held", "held_and_closed_for_safety"])
+def test_r8_a_group_joining_a_plugin_mixed_floor_that_calls_or_is_held_goes_by_the_ramp(
+    floor: str,
+) -> None:
+    """The floor's mixed circuit calls, or only its hold runs, or its valve is closed for safety
+    while held: the tub's 44 °C comes at 1 K a minute from 35, and its step does not come later —
+    not when the floor's hold ends either."""
+    house = replace(config(TUB), mixing=(PLUGIN_FLOOR,), ramp_k_per_min=1.0)
+    calls = range(40) if floor == "calls" else range(3)
+    steps = by_minute(40, bath=calls, hall=range(JOIN, 40))
+    if floor == "held_and_closed_for_safety":
+        steps = [replace(s, mixing_closed=frozenset({"floor"})) if i >= 3 else s
+                 for i, s in enumerate(steps)]  # fmt: skip
+    series = values(run(steps, house)[1])
+    assert series[:JOIN] == pytest.approx([MAIN_AT_5] * JOIN)
+    assert series[JOIN : JOIN + 9] == pytest.approx(ramp_from(MAIN_AT_5, 44.0, 1.0, 9))
+    assert max(rises(series)) <= 1.0 + EPS  # no step, not later either
+    assert series[-1] == pytest.approx(44.0)
+
+
+def test_r8_a_plugin_mixed_circuit_joining_an_unmixed_or_curve_group_steps() -> None:
+    mixed = replace(PLUGIN_FLOOR, fixed=45.0)  # 50 with its excess
+    tub = replace(TUB, fixed=38.0)
+    both = replace(config(tub), mixing=(mixed,), ramp_k_per_min=1.0)
+    series = values(run(by_minute(25, hall=range(25), bath=range(JOIN, 25)), both)[1])
+    assert series[:JOIN] == [38.0] * JOIN  # an unmixed group alone
+    assert series[JOIN:] == pytest.approx(joined(38.0, 50.0, 1.0, 15))
+    on_curve = replace(both, own_water=())
+    series = values(run(by_minute(25, living=range(25), bath=range(JOIN, 25)), on_curve)[1])
+    assert series[:JOIN] == pytest.approx([MAIN_AT_5] * JOIN)  # the curve group alone
+    assert series[JOIN:] == pytest.approx(joined(MAIN_AT_5, 50.0, 1.0, 15))
+
+
+@pytest.mark.parametrize("joins", ["hall", "floor"])
+def test_r8_two_plugin_mixed_circuits_go_by_the_ramp(joins: str) -> None:
+    house = replace(config(), mixing=(PLUGIN_FLOOR, PLUGIN_HALL), ramp_k_per_min=1.0)
+    first, last = ("bath", "hall") if joins == "hall" else ("hall", "bath")
+    series = values(run(by_minute(25, **{first: range(25), last: range(JOIN, 25)}), house)[1])
+    alone, need = (35.0, 45.0) if joins == "hall" else (45.0, 45.0)
+    assert series[:JOIN] == pytest.approx([alone] * JOIN)
+    if joins == "hall":
+        assert series[JOIN:] == pytest.approx(ramp_from(alone, need, 1.0, 15))
+    else:
+        assert series[JOIN:] == pytest.approx([need] * 15)  # needs no more than is there
+
+
+@pytest.mark.parametrize("kind", ["fixed_valve", "other_automation"])
+def test_r8_a_fixed_valve_and_other_automation_step_beside_a_plugin_mixed_floor(kind: str) -> None:
+    if kind == "fixed_valve":
+        house = replace(config(valve(zones=frozenset({"hall"}), fixed=40.0, highest=60.0)))
+        steps = by_minute(25, bath=range(25), hall=range(JOIN, 25))
+    else:
+        house = fan_config(fan_group(fixed=45.0))
+        steps = [
+            replace(s, **ask(circuit_requests={"fan": i >= JOIN}))
+            for i, s in enumerate(by_minute(25, bath=range(25)))
+        ]
+    series = values(run(steps, replace(house, mixing=(PLUGIN_FLOOR,), ramp_k_per_min=1.0))[1])
+    assert series[:JOIN] == pytest.approx([35.0] * JOIN)
+    assert series[JOIN:] == pytest.approx(joined(35.0, 50.0, 1.0, 15))  # 50 with the excess
+
+
+# --- the outdoor cut-off: rooms that call later join at once ------------------------------------
+
+
+def test_at_the_outdoor_cutoff_the_rooms_calling_later_join_at_once_when_it_ends() -> None:
+    """Held off by the warm outdoors, the rooms' claims are gone while the circuit that asks keeps
+    its own water; once the cut-off ends, the floor that calls is a group beginning to call."""
+    cut = CutoffConfig(on=True, threshold=20.0, band=1.0)
+    floor = straight_floor(fixed=44.0, highest=70.0)
+    house = replace(fan_config(NEEDING, floor), ramp_k_per_min=1.0, outdoor_cutoff=cut)
+    steps = [
+        replace(step(i * MIN, calls={"bath"}, outdoor_sensor=25.0 if i < JOIN else 12.0), **ask())
+        for i in range(25)
+    ]
+    series = values(run(steps, house)[1])
+    assert series[:JOIN] == [JOIN_OWN] * JOIN  # the cut-off: the circuit's own water only
+    assert series[JOIN:] == pytest.approx(joined(JOIN_OWN, 44.0, 1.0, 15))
