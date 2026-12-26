@@ -612,7 +612,7 @@ check_pin() {
             is="a link to \"$(plain "$target")\""
         fi
         refuse "vendor/custom_components/$name is not the tests' release: it is $is, and the" \
-            "tests use $name $PIN_VERSION ($wanted). vendor/ moves only on the owner's word."
+            "tests use $name $PIN_VERSION ($wanted). scripts/vendor_pins.py brings it in line."
     fi
 }
 # One component's second check: the newest release against its pin, and the owner's word where

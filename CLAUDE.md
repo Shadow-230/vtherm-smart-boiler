@@ -126,8 +126,12 @@ Each topic lives only in its file; do not copy it here.
   `frontend/e2e/server.mjs`, the page built again and the browser tests run on it; what the
   plugin must change for it is reported first. `vendor/` is
   shared with the main checkout, and every deploy of the test bench takes VT and SmartPI from
-  it: its links move to a new release only on the owner's word, as they change what the next
-  deploy installs. The deploy refuses links that are not the releases the tests pin (the rule
+  it: its links move only to a release `qas` pins. That move needs no question (the owner,
+  2026-12-26): the yes that let the pin into `qas` covers this machine too. Claude runs
+  `scripts/env.sh python scripts/vendor_pins.py --apply` at a session's start and before the
+  local tests; it sets `vendor/` and `.venv/`'s `vtherm_api` to what `qas` on GitHub pins, fetches a
+  release that is missing by its pinned commit, and changes nothing while tests run in the
+  project. A release `qas` does not pin still needs the owner's yes. The deploy refuses links that are not the releases the tests pin (the rule
   on the test Home Assistant's code, below).
 - Nothing is created without the user's consent: no files or directories (temporary ones
   included), repositories, installs, environments, issues or pull requests.
@@ -419,7 +423,7 @@ Each topic lives only in its file; do not copy it here.
   finished and before its pull request — not after each piece, not before each commit (the
   owner, 2026-12-21): run through `scripts/env.sh` what the changed files can reach
   (`git diff --name-only origin/qas...HEAD`, and what is not committed yet) — each of these
-  that applies:
+  that applies, once `scripts/vendor_pins.py --apply` has run ("Always the newest", above):
   - Always, whatever changed, documents alone too — the repository's guards (W48, the owner,
     2026-12-22, who widened "only the touched modules" for this one list): tests that read the
     whole tree, so a change in a file they neither import nor name can fail them. About 12

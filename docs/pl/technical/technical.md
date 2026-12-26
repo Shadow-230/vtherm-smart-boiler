@@ -133,7 +133,8 @@ scripts/                                  skrypty pomocnicze
 ├── bootstrap_browser.sh                  wkłada bezgłowy Chromium do .tools/ dla zrzutów ekranu strony
 ├── bootstrap_dashboard.sh                wkłada wydany frontend VTherm Dashboard do .tools/
 ├── ci_select.py                          decyduje, co uruchamia przepływ testów
-└── release.py                            sprawdza tag wydania i przygotowuje jego wydanie na GitHubie
+├── release.py                            sprawdza tag wydania i przygotowuje jego wydanie na GitHubie
+└── vendor_pins.py                        ustawia na tej maszynie VT, SmartPI i vtherm_api na wydania przypięte w `qas`
 .github/                                  ustawienia repozytorium na GitHubie
 ├── workflows/                            tests.yml, validate.yml, release.yml
 ├── actions/test-env/                     środowisko testowe, od którego startuje każde zadanie testów

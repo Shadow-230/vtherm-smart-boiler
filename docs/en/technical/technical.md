@@ -131,7 +131,8 @@ scripts/                                  helper scripts
 ├── bootstrap_browser.sh                  puts a headless Chromium into .tools/ for the page's screenshots
 ├── bootstrap_dashboard.sh                puts the VTherm Dashboard's released frontend into .tools/
 ├── ci_select.py                          decides what the test workflow runs
-└── release.py                            checks a release tag and prepares its GitHub release
+├── release.py                            checks a release tag and prepares its GitHub release
+└── vendor_pins.py                        brings this machine's VT, SmartPI and vtherm_api to the releases `qas` pins
 .github/                                  the repository's settings on GitHub
 ├── workflows/                            tests.yml, validate.yml, release.yml
 ├── actions/test-env/                     the test environment every test job starts from

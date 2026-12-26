@@ -166,8 +166,11 @@ Proxmox host, so the firewall there is out of its reach.
      same way. So does a newest release that has the pin's version but stands on another commit
      (a tag moved): the owner decides, as for a newer release.
 
-  A `vendor/` link that is not the tests' pin stops the deploy: `vendor/` moves only on the
-  owner's word, so ask the owner and do not relink `vendor/` yourself.
+  A `vendor/` link that is not the tests' pin stops the deploy: run
+  `scripts/env.sh python scripts/vendor_pins.py --apply`. It sets VT, SmartPI and `vtherm_api` to
+  the releases `qas` on GitHub pins, never to others: a new release needs the owner's word and a
+  pull request first (the owner, 2026-12-26). Without `--apply` it only says what differs. It
+  changes nothing while tests run in the project.
 
   `--own-vt` makes neither check and sends neither VT nor SmartPI (see below); the record then
   says `own`.

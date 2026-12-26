@@ -166,9 +166,11 @@ hosta Proxmox, więc zapora na nim jest poza jego zasięgiem.
      najnowsze wydanie, które ma wersję przypięcia, ale stoi na innym commicie (przesunięty tag):
      decyduje właściciel, jak przy nowszym wydaniu.
 
-  Dowiązanie w `vendor/`, które nie jest przypięciem z testów, zatrzymuje wdrożenie: `vendor/`
-  zmienia się tylko na słowo właściciela, więc zapytaj właściciela i sam nie przestawiaj
-  `vendor/`.
+  Dowiązanie w `vendor/`, które nie jest przypięciem z testów, zatrzymuje wdrożenie:
+  uruchom `scripts/env.sh python scripts/vendor_pins.py --apply`. Ustawia VT, SmartPI i
+  `vtherm_api` na wydania przypięte w `qas` na GitHubie, nigdy na inne: nowe wydanie wymaga
+  najpierw słowa właściciela i pull requestu (właściciel, 2026-12-26). Bez `--apply` mówi tylko,
+  co się różni. Nic nie zmienia, gdy w projekcie działają testy.
 
   `--own-vt` nie robi żadnego z tych sprawdzeń i nie wysyła ani VT, ani SmartPI (zob. niżej);
   zapis ma wtedy `own`.
