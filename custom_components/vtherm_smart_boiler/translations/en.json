@@ -116,7 +116,7 @@
           "dhw_enabled": "On while the thermostat or gateway lets the boiler heat hot water. The Smart Boiler page says plainly when hot water is off.",
           "dhw_enable_control": "Your own switch that turns the boiler's hot water on or off; an administrator can use it on the Smart Boiler page. Left off, there is no hot water until someone notices.",
           "dhw_hysteresis": "How far below the setpoint the boiler starts heating hot water: a boiler setting OpenTherm does not carry. Shown on the Smart Boiler page beside the hot water; only read.",
-          "dhw_priority": "On (default): while hot water heats, the rooms get none — a combi, or a tank on a three-way valve. A wrong answer makes the “gives no heat” sensor wrong during hot water."
+          "dhw_priority": "On (default): while hot water heats, the rooms get none — a combi, or a tank on a three-way valve. For an hour after a fast water rise, a mixing valve then only closes. A wrong answer makes the “gives no heat” sensor wrong during hot water."
         }
       },
       "faults": {
@@ -696,7 +696,7 @@
           "dhw_enabled": "On while the thermostat or gateway lets the boiler heat hot water. The Smart Boiler page says plainly when hot water is off.",
           "dhw_enable_control": "Your own switch that turns the boiler's hot water on or off; an administrator can use it on the Smart Boiler page. Left off, there is no hot water until someone notices.",
           "dhw_hysteresis": "How far below the setpoint the boiler starts heating hot water: a boiler setting OpenTherm does not carry. Shown on the Smart Boiler page beside the hot water; only read.",
-          "dhw_priority": "On (default): while hot water heats, the rooms get none — a combi, or a tank on a three-way valve. A wrong answer makes the “gives no heat” sensor wrong during hot water."
+          "dhw_priority": "On (default): while hot water heats, the rooms get none — a combi, or a tank on a three-way valve. For an hour after a fast water rise, a mixing valve then only closes. A wrong answer makes the “gives no heat” sensor wrong during hot water."
         }
       },
       "faults": {
