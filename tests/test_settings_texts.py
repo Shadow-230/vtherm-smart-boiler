@@ -20,7 +20,11 @@ FLOWS = ("config", "options")
 
 # A field's description in English, at most; a longer one is named here with why it needs more.
 FIELD_TEXT_MAX = 240
-LONGER: dict[str, str] = {}
+LONGER: dict[str, str] = {
+    # W55 (the owner's word, 2026-12-26): the circuit's water says in one more sentence where the
+    # fall's own rate is set; the fall's own field needs no entry — its text is within the limit.
+    "water_choice": "the pointer to the fall's rate, set under “Boiler water temperature”",
+}
 # A form's own text after its state line: at most two sentences (the menus, which also say what
 # their save does and link the guide, are left out).
 MENUS = {("config", "menu"), ("options", "init")}
@@ -40,6 +44,29 @@ def test_every_field_description_is_short() -> None:
         if len(text) > FIELD_TEXT_MAX and field not in LONGER
     )
     assert found == []
+
+
+@pytest.mark.parametrize("flow", FLOWS)
+def test_the_fall_rate_description_is_within_the_limit_with_no_entry_of_its_own(flow: str) -> None:
+    """W55: the field's text is short enough that no ``LONGER`` entry excuses it; it names the
+    risk both ways (too high, too low) and says that empty is the ramp's rate."""
+    assert "fall_k_per_min" not in LONGER
+    text = SOURCE[flow]["step"]["control_curve"]["data_description"]["fall_k_per_min"]
+    assert 0 < len(text) <= FIELD_TEXT_MAX
+    assert "{" not in text  # no placeholder: the plugin's usual value is not told in it
+    assert "ramp" in text.lower()  # empty: as Setpoint ramp
+
+
+@pytest.mark.parametrize("flow", FLOWS)
+def test_the_water_choice_pointer_to_the_fall_is_the_one_long_text(flow: str) -> None:
+    """The circuit's water text is the one the pointer made longer: it is excused in ``LONGER``,
+    and without the pointer it is within the limit."""
+    text = SOURCE[flow]["step"]["circuit"]["data_description"]["water_choice"]
+    pointer = (
+        "How fast the water falls after a warmer circuit is set under “Boiler water temperature”."
+    )
+    assert pointer in text
+    assert len(text.replace(pointer, "").strip()) <= FIELD_TEXT_MAX
 
 
 def test_a_too_long_field_description_is_found() -> None:

@@ -245,6 +245,22 @@ def test_each_kind_is_converted_by_its_own_rule(
     assert "K" not in shown_unit(unit, "°C").replace("kW", "")
 
 
+def test_the_fall_rate_in_fahrenheit_takes_tenths_from_0_2_to_18_and_back_inside_its_bounds() -> (
+    None
+):
+    """W55: the fall's rate (0.1 to 10 K a minute, step 0.1) shown in °F a minute: 0.2 to 18, every
+    value shown stored back inside 0.1 to 10; in °C as it is; the journal names it in K/min."""
+    from custom_components.vtherm_smart_boiler.units import shown_bounds, shown_step, stored_value
+
+    assert shown_step(0.1, "K/min", "°F") == 0.1
+    assert shown_bounds(0.1, 10.0, "K/min", "°F", 0.1) == (0.2, 18.0)
+    assert shown_bounds(0.1, 10.0, "K/min", "°C", 0.1) == (0.1, 10.0)
+    for shown in (0.2, 1.8, 18.0):
+        stored = stored_value(shown, "K/min", "°F", (0.1, 10.0))
+        assert 0.1 <= stored <= 10.0
+    assert stored_value(18.0, "K/min", "°F", (0.1, 10.0)) == pytest.approx(10.0)
+
+
 def test_a_form_in_fahrenheit_takes_whole_degrees_inside_its_bounds() -> None:
     """Bounds inside the plugin's own on the step; a value shown on it and inside them; one
     entered stored to two decimals and kept inside the plugin's bounds. In °C, and for any other
