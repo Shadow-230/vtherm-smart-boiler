@@ -19,10 +19,19 @@ import pytest
 from custom_components.vtherm_smart_boiler.core.controller import (
     ControlConfig,
     ControlDecision,
+    ControlState,
     Reason,
+    decide,
 )
 from custom_components.vtherm_smart_boiler.core.installation import MixingDrive
-from custom_components.vtherm_smart_boiler.core.mixing import MixingCircuit, WaterStep
+from custom_components.vtherm_smart_boiler.core.mixing import (
+    DriveState,
+    MixingCircuit,
+    ValveDrive,
+    WaterStep,
+    can_take,
+    drive_valve,
+)
 
 from .test_controller_own_water import (
     FLOOR_WATER,
@@ -31,6 +40,7 @@ from .test_controller_own_water import (
     heating,
     run,
     setpoint,
+    step,
     straight_floor,
 )
 
@@ -82,12 +92,21 @@ def assert_ramp(found: Sequence[ControlDecision], start: float = 35.0, need: flo
 
 
 def assert_step(
-    found: Sequence[ControlDecision], new: float = 48.0, start: float = 35.0, need: float = 50.0
+    found: Sequence[ControlDecision],
+    new: float = 48.0,
+    start: float = 35.0,
+    need: float = 50.0,
+    *,
+    beside_a_valve: bool = True,
 ) -> None:
-    """Up at once to ``new``, the rest by the ramp; the step told in that one step only."""
+    """Up at once to ``new``, the rest by the ramp; the step told in that one step only, and only
+    where the claim stands beside another circuit's valve the plugin runs."""
     assert series(found)[JOIN - 1] == pytest.approx(start)
     assert series(found)[JOIN:] == pytest.approx([new, *ramped(new, need, TOTAL - JOIN - 1)])
     told = steps_told(found)
+    if not beside_a_valve:
+        assert told == {}
+        return
     assert list(told) == [JOIN]
     assert told[JOIN].previous == pytest.approx(start)
     assert told[JOIN].setpoint == pytest.approx(new)
@@ -231,14 +250,16 @@ def test_a_mixed_circuit_that_joins_needs_only_the_others_ready(
 
 
 @pytest.mark.parametrize("flow", [None, 35.0, 70.0])
+@pytest.mark.parametrize("ready", [(), ("floor",)])
 def test_the_only_mixed_circuit_joining_steps_as_before_whatever_the_water_reads(
-    flow: float | None,
+    flow: float | None, ready: Collection[str]
 ) -> None:
+    """No other valve is there to follow: nothing is told."""
     house = replace(HOUSE, mixing=(replace(FLOOR, fixed=40.0),))  # 45 with its excess
     found = decisions(
-        house, ready=(), flow=flow, outdoor=5.0, living=range(TOTAL), bath=range(JOIN, TOTAL)
+        house, ready=ready, flow=flow, outdoor=5.0, living=range(TOTAL), bath=range(JOIN, TOTAL)
     )
-    assert_step(found, new=43.0, need=45.0)
+    assert_step(found, new=43.0, need=45.0, beside_a_valve=False)
 
 
 @pytest.mark.parametrize("flow", [None, math.nan, 35.0, 70.0])
@@ -247,7 +268,8 @@ def test_a_house_without_such_a_valve_steps_as_before_whatever_the_water_reads(
     flow: float | None, ready: Collection[str]
 ) -> None:
     house = replace(config(straight_floor(highest=70.0)), ramp_k_per_min=1.0)
-    assert_step(decisions(house, ready=ready, flow=flow), start=FLOOR_WATER)
+    found = decisions(house, ready=ready, flow=flow)
+    assert_step(found, start=FLOOR_WATER, beside_a_valve=False)
 
 
 @pytest.mark.parametrize(("ready", "steps"), [(("hall",), True), ((), False)])
@@ -291,3 +313,175 @@ def test_no_step_is_told_and_no_setpoint_moves_otherwise(what: str) -> None:
     assert len({value for value in series(found) if value is not None}) > (
         0 if what in ("first_setpoint", "call_within_the_hold") else 1
     )
+
+
+# --- the decision and the valve together ---------------------------------------------------------
+
+
+class Together:
+    """The controller and the floor's valve step by step, as control runs them: the valve of the
+    last step says whether it can take X, the decision moves the setpoint, the valve follows.
+    ``today``: a valve beside it that is told of no step, no water and no hot water."""
+
+    def __init__(self, house: ControlConfig, valve: ValveDrive, outdoor: float = COLD) -> None:
+        self.house, self.outdoor = house, outdoor
+        [self.circuit] = house.mixing
+        self.state = ControlState()
+        self.valve = self.today = valve
+        self.claims = valve.error is not None
+        self.writes: list[tuple[float, float]] = []
+        self.todays: list[tuple[float, float]] = []
+
+    @property
+    def position(self) -> float:
+        assert self.valve.position is not None
+        return self.valve.position
+
+    def at(
+        self,
+        now: float,
+        calls: Collection[str],
+        *,
+        mixed: float = 30.0,
+        flow: float = 35.0,
+        hot: bool = False,
+        link: bool = True,
+    ) -> ControlDecision:
+        able = not hot and can_take(
+            self.valve,
+            target=self.circuit.target(None),
+            mixed=mixed,
+            flow=flow,
+            claims=self.claims,
+            now=now,
+        )
+        inputs = step(
+            now,
+            calls,
+            outdoor_sensor=self.outdoor,
+            mixing_ready=frozenset({self.circuit.circuit_id} if able else ()),
+            flow=flow,
+            boiler_link=link,
+        )
+        self.state, decision = decide(self.state, inputs, self.house)
+        if decision.command is None:
+            return decision  # nothing is written without fresh data
+        [need] = decision.mixing
+        self.claims = need.claims
+        given = {
+            "target": need.target,
+            "maximum": self.circuit.maximum,
+            "mixed": mixed,
+            "claims": need.claims,
+            "closed": False,
+            "heating": decision.command.ch_enable,
+            "now": now,
+        }
+        self.valve, written = drive_valve(
+            self.valve, **given, step=decision.step, flow=flow, hot_water=hot
+        )
+        if written is not None:
+            self.writes.append((now, written))
+        self.today, written = drive_valve(self.today, **given)
+        if written is not None:
+            self.todays.append((now, written))
+        return decision
+
+
+def open_valve(position: float) -> ValveDrive:
+    return ValveDrive(True, position, 0.0, 0.0, position, 0.0, DriveState.REGULATING)
+
+
+def test_the_only_mixed_circuit_joining_with_its_valve_open_moves_the_setpoint_alone() -> None:
+    """Its call came and went while the boiler's data was missing, as after a restart: only its hold
+    runs, and its valve regulates. When it calls again it joins: the setpoint goes up at once, and
+    its own valve goes on as today, with no X — the water is for it."""
+    warm = replace(FLOOR, fixed=45.0, maximum=60.0)  # 50 with its excess
+    both = Together(replace(HOUSE, mixing=(warm,)), ValveDrive(), outdoor=5.0)
+    found = {}
+    for now in range(0, 900, 30):
+        gone = now in (120, 150)
+        calls = {"living", "bath"} if gone or now >= 420 else {"living"}
+        found[now] = both.at(float(now), calls, mixed=36.0, flow=40.0, link=not gone)
+    before = setpoint(found[390])
+    assert before is not None
+    assert 35.0 < before < 42.0  # the hold's ramp
+    assert both.today.position is not None
+    assert both.today.position > 10.0
+    assert setpoint(found[420]) == pytest.approx(48.0)
+    assert {now for now, d in found.items() if d.step is not None} == set()
+    assert both.writes == both.todays
+
+
+def test_a_second_group_joining_inside_x_s_two_minutes_goes_by_the_ramp() -> None:
+    """The radiators take the water to 48 °C at 10 minutes; a tub that needs 62 °C begins 40 s
+    later. The valve stands at X and takes no second one, so the tub's water comes by the ramp, not
+    at once later either; the valve does not move."""
+    tub = straight_floor(group_id="tub", zones=frozenset({"hall"}), fixed=62.0, highest=70.0)
+    house = replace(config(tub), mixing=(FLOOR,), ramp_k_per_min=1.0)
+    both = Together(house, open_valve(46.0))
+    last, told = 35.0, []
+    for now in range(0, 1500, 10):
+        calls = (
+            {"bath"} | ({"living"} if now >= 600 else set()) | ({"hall"} if now >= 640 else set())
+        )
+        decision = both.at(float(now), calls, flow=35.0 if now <= 600 else 46.0)
+        value = setpoint(decision)
+        assert value is not None
+        if decision.step is not None:
+            told.append((now, decision.step))
+        elif now:
+            assert value - last <= 10 / 60 + 1e-6, now
+        if 600 <= now < 720:
+            assert both.position == pytest.approx(20.0), now  # 46 x (35 - 25) / (48 - 25)
+        last = value
+    assert told == [(600, WaterStep(35.0, 48.0))]
+    assert last == pytest.approx(62.0)
+
+
+def test_a_second_group_joining_after_them_steps_and_takes_the_valve_to_a_new_x() -> None:
+    tub = straight_floor(group_id="tub", zones=frozenset({"hall"}), fixed=62.0, highest=70.0)
+    house = replace(config(tub), mixing=(FLOOR,), ramp_k_per_min=1.0)
+    both = Together(house, open_valve(46.0))
+    for now in range(0, 900, 10):
+        calls = {"bath"} | ({"living"} if now >= 600 else set())
+        both.at(float(now), calls, flow=35.0 if now <= 600 else 48.0)
+    assert both.position == pytest.approx(20.0)
+    decision = both.at(900.0, {"bath", "living", "hall"}, flow=48.0)
+    assert decision.step == WaterStep(50.0, 60.0)
+    assert both.position == pytest.approx(20.0 * 23 / 35)  # (48 - 25) / (60 - 25)
+
+
+def test_burns_told_as_hot_water_never_open_the_valve_and_each_new_step_starts_another_hour() -> (
+    None
+):
+    """The signal "heating active" is stuck off: every burn reads as hot water, 4 minutes in 10, and
+    2 minutes after each still count. The radiators call for 5 minutes at 10 minutes and at 1 hour.
+    While hot water is told the valve never opens, to an hour after the second step; then it does
+    again."""
+    both = Together(HOUSE, open_valve(46.0))
+    told, opened, opened_hot = [], False, []
+    for now in range(0, 3 * 3600, 10):
+        living = 600 <= now < 900 or 3600 <= now < 3900
+        hot = 60 <= now % 600 < 420 and now >= 600
+        before = both.position
+        # 2 K short all along, but at its target at 60 % and wider: the valve is never wide open
+        # before the end, where nothing could open it any more.
+        mixed = 28.0 if both.position < 60.0 or now >= 7000 else 30.0
+        decision = both.at(
+            float(now),
+            {"bath", "living"} if living else {"bath"},
+            mixed=30.0 if now < 600 else mixed,
+            flow=35.0 if now in (600, 3600) else 48.0,
+            hot=hot,
+        )
+        if decision.step is not None:
+            told.append(now)
+        if both.position > before + 1e-9:
+            opened = True
+            if hot:
+                opened_hot.append(now)
+    assert told == [600, 3600]
+    assert opened
+    assert opened_hot
+    assert min(opened_hot) >= 7200  # an hour after the second step, 6600 s after the first

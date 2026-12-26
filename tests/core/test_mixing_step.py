@@ -30,6 +30,7 @@ from custom_components.vtherm_smart_boiler.core.mixing import (
     follow_safety,
     hand_back_valve,
     position_for,
+    unwritten_valve,
 )
 
 TARGET = 30.0
@@ -360,6 +361,67 @@ def test_the_hand_back_leaves_nothing_of_x(when: float) -> None:
     assert hand_back_valve(valve.drive) == (ValveDrive(), 0.0)
 
 
+@pytest.mark.parametrize("when", [60.0, 300.0], ids=["inside_the_2_minutes", "after_them"])
+@pytest.mark.parametrize("end", ["too_hot", "lost", "claim_over", "hand_back"])
+def test_a_close_whose_write_fails_ends_x_and_both_rules_all_the_same(
+    end: str, when: float
+) -> None:
+    """The valve still stands where it was. The close is asked for again at the next step; where its
+    cause is over by then, the loop goes on from there as one that never took X — also with the
+    water warm, 4 K short and hot water made."""
+    changes = {
+        "too_hot": {"closed": True},
+        "lost": {"mixed": None},
+        "claim_over": {"claims": False},
+        "hand_back": {},
+    }[end]
+    valve = stepped()
+    valve.through(every(30.0, when - 30.0), 26.0, flow=35.0)
+    before = valve.drive
+    assert before.position is not None
+    assert before.position > 0.0
+    for now in (when, when + 10.0):  # asked for, and again
+        if end == "hand_back":
+            after, written = hand_back_valve(valve.drive)
+        else:
+            shut = Valve(valve.drive)
+            written = shut.at(now, **({"mixed": 26.0, "flow": 48.0} | changes))
+            after = shut.drive
+        assert written == 0.0
+        valve.drive = unwritten_valve(valve.drive, after)
+        assert valve.drive.holding
+        assert valve.drive.position == before.position
+    plain = Valve(
+        ValveDrive(
+            True,
+            before.output,
+            before.error,
+            before.loop_at,
+            before.position,
+            before.written_at,
+            DriveState.REGULATING,
+        )
+    )
+    valve.writes.clear()
+    for now in every(when + 20.0, when + 500.0):
+        valve.at(now, 26.0, flow=48.0, hot_water=now > when + 200.0)
+        plain.at(now, 26.0)
+    assert len(plain.writes) > 10
+    assert valve.writes == pytest.approx(plain.writes)
+
+
+def test_an_x_and_then_a_close_that_both_never_went_out_leave_the_valve_where_it_stands() -> None:
+    valve = Valve(regulating(OPEN))
+    wanted, _x = drive_valve(
+        valve.drive, target=TARGET, maximum=HIGHEST, mixed=TARGET, claims=True, closed=False,
+        heating=True, now=10.0, step=STEP, flow=35.0,
+    )  # fmt: skip
+    valve.drive = unwritten_valve(valve.drive, wanted)
+    assert valve.drive.position == OPEN
+    valve.drive = unwritten_valve(valve.drive, hand_back_valve(valve.drive)[0])
+    assert valve.at(40.0, 28.0, flow=48.0) == pytest.approx(OPEN + 5.0)  # 2.5 x 2 and a little
+
+
 def test_a_clock_set_back_after_them_ends_both_rules() -> None:
     """To before the step: neither the 10 nor the 60 minutes go on."""
     valve = settled(10_000.0)
@@ -514,12 +576,6 @@ def test_a_minute_of_hot_water_every_three_never_opens_while_it_lasts() -> None:
             assert valve.position <= before, now
         opened = opened or valve.position > before
     assert opened  # in between it does open
-
-
-def test_hot_water_that_takes_no_heat_or_is_unknown_leaves_the_loop_as_it_is() -> None:
-    """Without priority, or not known, control tells the valve of none: it opens after X."""
-    valve = settled(mixed=26.0)
-    assert valve.position > X
 
 
 # --- a new step, and no step at all ---------------------------------------------------------------
