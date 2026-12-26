@@ -4,6 +4,8 @@ need, the recognition period, a write that fails, a hand-back that fails, the st
 
 from __future__ import annotations
 
+import math
+from collections.abc import Iterable
 from typing import Any
 
 import pytest
@@ -1025,3 +1027,281 @@ async def test_w41_a_reading_past_its_age_limit_is_a_lost_sensor_for_the_hold(
     await step(unit, now + 120.0, (need(),))
     assert unit.status()[0]["safety"] == "sensor_lost"
     assert unit.capped == {"floor": _W41_MAX}
+
+
+# --- W60: a safety close of a valve run by position always goes out ---
+# 0 % at the close's first step, whatever was written last, and again every minute while it lasts;
+# with the sensor lost, a valve that still reports open 3 minutes on holds the boiler's water.
+
+_W60_VALVES = [pytest.param(VALVE, id="valve"), pytest.param(_W41_NUMBER_VALVE, id="number")]
+_W60_HELD = {"floor": _W41_MAX}
+
+
+def _w60_shows(hass: HomeAssistant, entity: str, position: object) -> None:
+    """The valve's reported position from now on; ``None``: a ``valve`` that names none."""
+    state = hass.states.get(entity)
+    assert state is not None
+    if entity.startswith("valve."):
+        told = {k: v for k, v in state.attributes.items() if k != "current_position"}
+        if position is not None:
+            told["current_position"] = position
+        hass.states.async_set(entity, "open", told)
+    else:
+        hass.states.async_set(entity, "unknown" if position is None else str(position), {
+            "unit_of_measurement": "%", "min": 0, "max": 100, "step": 1
+        })  # fmt: skip
+
+
+async def _w60_run(
+    unit: MixingDrives,
+    writes: list[tuple[str, Any]],
+    times: Iterable[float],
+    *,
+    claims: bool = False,
+    **kw: Any,
+) -> list[tuple[float, float]]:
+    """Control's steps at ``times``: each write the valve took, with the step it went out at."""
+    found = []
+    for now in times:
+        before = len(writes)
+        await step(unit, float(now), (need(claims=claims),), **kw)
+        found += [(float(now), float(value)) for _, value in writes[before:]]
+    return found
+
+
+async def _w60_opened_by_somebody(
+    hass: HomeAssistant, unit: MixingDrives, writes: list[tuple[str, Any]], entity: str
+) -> None:
+    """The circuit calls for nothing: the valve written closed at 0 s, then opened by hand."""
+    sensor(hass, "25.0")
+    assert await _w60_run(unit, writes, (0.0,)) == [(0.0, 0.0)]
+    _w60_shows(hass, entity, 60)
+
+
+async def _w60_stays_open(
+    hass: HomeAssistant, entity: str = VALVE, shown: object = 60
+) -> tuple[MixingDrives, list[tuple[str, Any]]]:
+    """A valve that takes every write and moves no more: it reports ``shown`` all along. The loop
+    runs it at 0 s, then the sensor is lost: its first close goes out at 10 s."""
+    writes = writes_of(hass)
+    _w41_valve(hass, entity)
+    unit = drives(hass, MixingDrive.POSITION, entity)
+    sensor(hass, "25.0")
+    [(_, opened)] = await _w60_run(unit, writes, (0.0,), claims=True)
+    assert opened > 0
+    _w60_shows(hass, entity, shown)
+    hass.states.async_set(MIXED, "unavailable")
+    return unit, writes
+
+
+@pytest.mark.parametrize("entity", _W60_VALVES)
+@pytest.mark.parametrize("reads", ["43.0", "unavailable", "unknown", "nan", "warm"])
+async def test_w60_a_valve_opened_by_somebody_is_closed_for_safety(
+    hass: HomeAssistant, entity: str, reads: str
+) -> None:
+    """0 % was the last position written. Too hot trips after its minute; a lost sensor at once.
+    The close repeats each minute and ends with the fault."""
+    log = _w41_services(hass)
+    _w41_valve(hass, entity)
+    unit = drives(hass, MixingDrive.POSITION, entity)
+    await _w60_opened_by_somebody(hass, unit, log.writes, entity)
+    assert await _w60_run(unit, log.writes, range(10, 300, 10)) == []  # no fault: left as it is
+    sensor(hass, reads)
+    first = 360 if reads == "43.0" else 300
+    assert await _w60_run(unit, log.writes, range(300, first + 10, 10)) == [(first, 0.0)]
+    assert valve_read(hass, entity) == 0.0
+    _w60_shows(hass, entity, 100)  # opened again while the close lasts
+    found = await _w60_run(unit, log.writes, range(first + 10, first + 130, 10))
+    assert found == [(first + 60, 0.0), (first + 120, 0.0)]
+    assert valve_read(hass, entity) == 0.0
+    assert unit.capped == {}
+    sensor(hass, "25.0")
+    assert await _w60_run(unit, log.writes, range(first + 130, first + 900, 10)) == []
+    assert unit.safety_alarms() == set()
+    assert log.rejected == []
+
+
+async def test_w60_a_valve_opened_by_somebody_is_closed_once_the_reading_is_stale(
+    hass: HomeAssistant,
+) -> None:
+    from homeassistant.util import dt as dt_util
+
+    log = _w41_services(hass)
+    _w41_valve(hass)
+    unit = MixingDrives(
+        hass, (options(MixingDrive.POSITION, VALVE),), (floor(MixingDrive.POSITION),), lambda: 60.0
+    )
+    sensor(hass, "25.0")
+    now = dt_util.utcnow().timestamp()
+    assert await _w60_run(unit, log.writes, (now,)) == [(now, 0.0)]
+    _w60_shows(hass, VALVE, 60)
+    found = await _w60_run(unit, log.writes, [now + 120.0 + 10.0 * k for k in range(13)])
+    assert found == [(now + 120.0, 0.0), (now + 180.0, 0.0), (now + 240.0, 0.0)]
+
+
+@pytest.mark.parametrize("entity", _W60_VALVES)
+async def test_w60_an_idle_valve_opened_by_somebody_is_left_without_a_fault(
+    hass: HomeAssistant, entity: str
+) -> None:
+    """Out of W60's scope, on purpose: its circuit calls for nothing, the water is not too hot."""
+    log = _w41_services(hass)
+    _w41_valve(hass, entity)
+    unit = drives(hass, MixingDrive.POSITION, entity)
+    await _w60_opened_by_somebody(hass, unit, log.writes, entity)
+    assert await _w60_run(unit, log.writes, range(10, 3600, 10)) == []
+    assert unit.status()[0]["state"] == DriveState.IDLE.value
+    assert unit.capped == {}
+
+
+@pytest.mark.parametrize("written", [0.0, 40.0, None], ids=["closed", "open", "not_stored"])
+@pytest.mark.parametrize(("reads", "first"), [("unavailable", 0.0), ("43.0", 60.0)])
+async def test_w60_after_a_restart_the_close_goes_out_whatever_was_stored(
+    hass: HomeAssistant, reads: str, first: float, written: float | None
+) -> None:
+    """In the recognition period too, in which control moves no valve otherwise."""
+    log = _w41_services(hass)
+    _w41_valve(hass)
+    _w60_shows(hass, VALVE, 60)
+    sensor(hass, reads)
+    unit = drives(hass, MixingDrive.POSITION, VALVE)
+    unit.restore({"floor": {"entity": VALVE, "drive": "position", "written": written}})
+    found = await _w60_run(unit, log.writes, range(0, 130, 10), recognition=True)
+    assert found == [(at, 0.0) for at in (first, first + 60.0, first + 120.0) if at < 130.0]
+
+
+async def test_w60_a_close_of_a_valve_opened_by_somebody_that_fails_is_tried_each_step(
+    hass: HomeAssistant,
+) -> None:
+    log = _w41_services(hass)
+    _w41_valve(hass)
+    unit = drives(hass, MixingDrive.POSITION, VALVE)
+    await _w60_opened_by_somebody(hass, unit, log.writes, VALVE)
+    told = hass.states.get(VALVE)
+    assert told is not None
+    hass.states.async_set(MIXED, "unavailable")
+    hass.states.async_set(VALVE, "unavailable")
+    assert await _w60_run(unit, log.writes, (10.0, 20.0, 30.0)) == []
+    assert unit.status()[0]["drive_failed"] is True
+    hass.states.async_set(VALVE, told.state, told.attributes)
+    found = await _w60_run(unit, log.writes, range(40, 170, 10))
+    assert found == [(40.0, 0.0), (100.0, 0.0), (160.0, 0.0)]
+    assert unit.status()[0]["drive_failed"] is False
+
+
+@pytest.mark.parametrize(
+    ("entity", "shown"),
+    [(VALVE, 6), (VALVE, 100), (_W41_NUMBER_VALVE, 5.1), (_W41_NUMBER_VALVE, 60)],
+)
+async def test_w60_a_valve_that_reports_open_180_s_after_its_close_holds_the_boiler_s_water(
+    hass: HomeAssistant, entity: str, shown: object
+) -> None:
+    unit, writes = await _w60_stays_open(hass, entity, shown)
+    found = await _w60_run(unit, writes, range(10, 190, 10))
+    assert found == [(10.0, 0.0), (70.0, 0.0), (130.0, 0.0)]
+    assert unit.capped == {}
+    assert "valve_not_closing" not in _w41_alarms(unit)
+    await _w60_run(unit, writes, (190.0,))  # 180 s
+    assert unit.capped == _W60_HELD
+    assert _w41_alarms(unit) == {"sensor_lost", "valve_not_closing"}
+    assert unit.status()[0]["valve_not_closing"] is True
+    assert unit.status()[0]["drive_failed"] is False  # each write went out
+    found = await _w60_run(unit, writes, range(200, 400, 10))
+    assert found == [(250.0, 0.0), (310.0, 0.0), (370.0, 0.0)]  # and goes on
+    assert unit.capped == _W60_HELD
+
+
+@pytest.mark.parametrize(
+    ("entity", "shown"),
+    [
+        (VALVE, 5),
+        (VALVE, 0),
+        (VALVE, None),
+        (VALVE, math.nan),
+        (VALVE, "open"),
+        (_W41_NUMBER_VALVE, 5),
+        (_W41_NUMBER_VALVE, None),
+        (_W41_NUMBER_VALVE, "nan"),
+        (_W41_NUMBER_VALVE, "open"),
+    ],
+)
+async def test_w60_a_position_that_is_closed_or_no_number_holds_nothing(
+    hass: HomeAssistant, entity: str, shown: object
+) -> None:
+    unit, writes = await _w60_stays_open(hass, entity, shown)
+    for now in range(10, 1000, 10):
+        await _w60_run(unit, writes, (now,))
+        assert unit.capped == {}
+    assert _w41_alarms(unit) == {"sensor_lost"}
+
+
+async def test_w60_a_valve_two_minutes_on_its_way_holds_nothing(hass: HomeAssistant) -> None:
+    unit, writes = await _w60_stays_open(hass, shown=100)
+    for now in range(10, 1000, 10):
+        _w60_shows(hass, VALVE, max(0, round(100 - (now - 10) * 100 / 120)))
+        await _w60_run(unit, writes, (now,))
+        assert unit.capped == {}
+
+
+async def test_w60_a_close_that_fails_and_then_a_valve_that_stays_open_are_one_wait(
+    hass: HomeAssistant,
+) -> None:
+    unit, writes = await _w60_stays_open(hass)
+    hass.states.async_set(VALVE, "unavailable")
+    assert await _w60_run(unit, writes, range(10, 100, 10)) == []
+    hass.states.async_set(VALVE, "open", {"current_position": 60, "supported_features": 15})
+    await _w60_run(unit, writes, range(100, 190, 10))
+    assert unit.capped == {}
+    await _w60_run(unit, writes, (190.0,))
+    assert unit.capped == _W60_HELD
+
+
+@pytest.mark.parametrize("gone", [None, math.nan, "unavailable"])
+async def test_w60_a_valve_seen_open_whose_position_is_then_not_known_counts_as_open(
+    hass: HomeAssistant, gone: object
+) -> None:
+    """Open for 170 s, then not known: held at 180 s, and held on, until it reports closed."""
+    unit, writes = await _w60_stays_open(hass)
+    await _w60_run(unit, writes, range(10, 181, 10))
+    if gone == "unavailable":
+        hass.states.async_set(VALVE, "unavailable")
+    else:
+        _w60_shows(hass, VALVE, gone)
+    assert unit.capped == {}
+    await _w60_run(unit, writes, (190.0,))
+    assert unit.capped == _W60_HELD
+    await _w60_run(unit, writes, range(200, 500, 10))
+    assert unit.capped == _W60_HELD
+    hass.states.async_set(VALVE, "closed", {"current_position": 0, "supported_features": 15})
+    await _w60_run(unit, writes, (500.0, 510.0))
+    assert unit.capped == {}
+    assert _w41_alarms(unit) == {"sensor_lost"}
+
+
+@pytest.mark.parametrize("ends", ["closed", "sensor_back", "handed_back"])
+async def test_w60_the_hold_ends_with_the_valve_closed_the_sensor_back_or_control_off(
+    hass: HomeAssistant, ends: str
+) -> None:
+    unit, writes = await _w60_stays_open(hass)
+    await _w60_run(unit, writes, range(10, 200, 10))
+    assert unit.capped == _W60_HELD
+    if ends == "closed":
+        _w60_shows(hass, VALVE, 5)
+    elif ends == "sensor_back":
+        sensor(hass, "25.0")
+    await _w60_run(unit, writes, (200.0,), controlling=ends != "handed_back")
+    assert unit.capped == {}
+    assert "valve_not_closing" not in _w41_alarms(unit)
+
+
+async def test_w60_a_controller_s_close_is_written_as_before(hass: HomeAssistant) -> None:
+    """Drive A has no minute's repeat: its lowest at once, and again every 5 minutes as any
+    target it holds."""
+    log = _w41_services(hass)
+    sensor(hass, "29.0")
+    _w41_target(hass, low=10.0, high=60.0, shown=35.0)
+    unit = drives(hass, MixingDrive.TARGET, TARGET)
+    await _w60_run(unit, log.writes, (0.0,), claims=True)
+    hass.states.async_set(MIXED, "unavailable")
+    found = await _w60_run(unit, log.writes, range(10, 600, 10), claims=True)
+    assert found == [(10.0, 10.0), (310.0, 10.0)]
+    assert unit.capped == {}
