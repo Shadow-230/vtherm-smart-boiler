@@ -261,7 +261,7 @@ def _open_enough(
     )
 
 
-def _at_end(series: Series[float], end: float) -> float | None:
+def _at_end[T](series: Series[T], end: float) -> T | None:
     """The value in force as a burn ended: the one holding just before its end, else one
     reported at it."""
     before = series.value_before(end)
