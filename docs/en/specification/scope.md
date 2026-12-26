@@ -620,8 +620,8 @@ What the plugin can do depends on what the integration can write:
     back, also where its circuit claims nothing by then. While the sensor is lost, the water is
     held the same way once, for 180 s, the close has not gone out or the valve's last reported
     position has been above 5 %. An unavailable valve keeps its last known position; one that never
-    reported any does not count as open, and a failed repeat of a close that did go out starts no
-    hold. The hold ends once the close is out and the valve reports 5 % or less, or the sensor is
+    reported any does not count as open, and where the last position written was 0 %, a close that
+    fails starts no hold by itself. The hold ends once the close is out and the valve reports 5 % or less, or the sensor is
     back. A valve somebody opens while its circuit claims nothing stays as it is until the mixed
     water is too hot or its sensor is lost.
   - **The floor's own safety limiter is required:** EN 1264-4 asks every water-heated floor for a

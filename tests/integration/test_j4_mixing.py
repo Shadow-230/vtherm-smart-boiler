@@ -542,9 +542,7 @@ def _closes_as(monkeypatch: pytest.MonkeyPatch, *, when_it_begins: bool) -> None
 
     real = mixing._closed
 
-    def closed(
-        drive: Any, now: float, state: Any, owed: bool = False
-    ) -> tuple[Any, float | None]:
+    def closed(drive: Any, now: float, state: Any, owed: bool = False) -> tuple[Any, float | None]:
         write = not drive.holding or drive.position is None or drive.position > 0
         safety = mixing.DriveState.SAFETY
         if when_it_begins and state is safety and drive.state is not safety:
@@ -604,9 +602,7 @@ async def test_mv5_fails_where_the_close_was_written_only_before_the_loss(
 
     real = mixing._closed
 
-    def silent(
-        drive: Any, now: float, state: Any, owed: bool = False
-    ) -> tuple[Any, float | None]:
+    def silent(drive: Any, now: float, state: Any, owed: bool = False) -> tuple[Any, float | None]:
         after, value = real(drive, now, state, owed)
         return after, None if state is mixing.DriveState.SAFETY else value
 

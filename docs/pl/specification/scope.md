@@ -647,12 +647,12 @@ To, co wtyczka może zrobić, zależy od tego, co integracja potrafi zapisać:
     kończy się, gdy sterownik pokaże taki cel albo gdy czujnik wróci, a woda jest na maksimum
     lub niżej. B (W60): zamknięcie dla bezpieczeństwa wysyła 0 %,
     cokolwiek zapisano ostatnio, i ponawia je co 60 s, dopóki trwa; nieudane idzie, gdy zawór
-    wróci, także wtedy, gdy jego obieg o nic już nie rości. Przy utraconym czujniku woda jest
+    wróci, także wtedy, gdy jego obieg niczego już nie rości. Przy utraconym czujniku woda jest
     trzymana tak samo, gdy przez 180 s zamknięcia nie udało się wysłać albo ostatnie podane
     położenie zaworu było powyżej 5 %. Zawór niedostępny zachowuje ostatnie znane położenie; ten,
-    który nigdy żadnego nie podał, nie liczy się jako otwarty, a nieudane ponowienie zamknięcia,
-    które już poszło, nie zaczyna trzymania. Trzymanie kończy się, gdy zamknięcie poszło, a zawór
-    podaje 5 % lub mniej, albo gdy czujnik wróci. Zawór, który ktoś otworzy, gdy jego obieg o nic
+    który nigdy żadnego nie podał, nie liczy się jako otwarty, a gdy ostatnio zapisano
+    0 %, nieudane zamknięcie samo nie zaczyna trzymania. Trzymanie kończy się, gdy zamknięcie poszło, a zawór
+    podaje 5 % lub mniej, albo gdy czujnik wróci. Zawór, który ktoś otworzy, gdy jego obieg niczego
     nie rości, zostaje tak, dopóki woda zmieszana nie będzie za gorąca albo nie zniknie jej czujnik.
   - **Własny ogranicznik bezpieczeństwa podłogi jest wymagany:** EN 1264-4 wymaga przy każdej
     podłodze grzanej wodą urządzenia bezpieczeństwa niezależnego od sterowania, działającego też

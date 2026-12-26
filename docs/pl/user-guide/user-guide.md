@@ -1653,8 +1653,8 @@ Formularz pyta, oprócz pokoi i tego, które z nich mają podłogówkę:
   wysyła 0 % ponownie co minutę, dopóki zamknięcie trwa. Zawór na baterie dostaje w czasie takiej
   usterki więcej poleceń, więc baterie zużywają się szybciej.
   - Przy utraconym czujniku wody zmieszanej także woda kotła może być trzymana na najwyższej
-    temperaturze wody obiegu, z tym samym alarmem. Dzieje się tak, gdy zamknięcia nie udało się
-    wysłać przez 3 minuty. Dzieje się tak też, gdy ostatnie położenie podane przez zawór po
+    temperaturze wody obiegu, z tym samym alarmem. Dzieje się tak, gdy ostatnie
+    polecenie zostawiło zawór otwarty, a zamknięcia nie udało się wysłać przez 3 minuty. Dzieje się tak też, gdy ostatnie położenie podane przez zawór po
     3 minutach wciąż jest powyżej 5 %. Trzymanie kończy się, gdy zamknięcie zostało wysłane, a zawór podaje 5 % lub mniej, albo gdy
     czujnik wróci.
   - Nieudane zamknięcie jest wysyłane, gdy zawór znów jest dostępny, także wtedy, gdy jego obieg o
@@ -3575,7 +3575,7 @@ Alarmy sterowania mają nazwy „Sterowanie: …”.
 | Sterowanie: woda zmieszana za gorąca | obieg za zaworem mieszającym prowadzonym przez wtyczkę: jego woda zmieszana przez minutę o 2 °C powyżej najwyższej temperatury wody obiegu. Sterowanie zamyka zawór, na ile może, aż woda wróci do niej lub niżej ([4.10](#obieg-za-zaworem-mieszającym)) |
 | Sterowanie: utracony czujnik wody zmieszanej | wody zmieszanej tego obiegu nie da się odczytać: niedostępna, nieznana albo zbyt długo bez odczytu. Sterowanie zamyka zawór, na ile może, aż odczyt wróci; sprawdź czujnik |
 | Sterowanie: oddany obieg mieszany przez kocioł | wtyczka nie ustawia już wody obiegu mieszanego przez kocioł i mówi dlaczego. Urządzenie nie odesłało wody ustawionej przez wtyczkę. Inny sterownik zmienia jego wodę albo przełącznik. Przełącznik nie przyjął polecenia. Został włączony, a kocioł go nie prowadzi. Kocioł zgłasza, że nie ma drugiego obiegu. Encja nie przyjmuje wody do najwyższej temperatury obiegu. Jego encje są niedostępne albo kocioł nie potwierdził, że ma ten obieg (`out_of_reach`). Albo jest błąd we wtyczce. Pozostałe obiegi działają dalej. Zgłoszenie w Naprawach wymienia obieg ([4.10](#obieg-mieszany-przez-kocioł)) |
-| Sterowanie: zawór mieszający się nie zamyka, woda kotła ograniczona | woda zmieszana wciąż za gorąca 3 minuty po zamknięciu albo zawór nie może dostać polecenia zamknięcia: sterownik, którego najniższa temperatura jest powyżej najwyższej obiegu. Przy zaworze prowadzonym położeniem i utraconym czujniku także zamknięcie, którego nie udało się wysłać przez 3 minuty, albo ostatnie podane położenie wciąż powyżej 5 % po 3 minutach. Woda kotła jest ograniczona do najwyższej temperatury wody tego obiegu, aż to minie; sprawdź zawór i jego siłownik, zakres sterownika oraz to, czy działa ogranicznik bezpieczeństwa podłogi |
+| Sterowanie: zawór mieszający się nie zamyka, woda kotła ograniczona | woda zmieszana wciąż za gorąca 3 minuty po zamknięciu albo zawór nie może dostać polecenia zamknięcia: sterownik, którego najniższa temperatura jest powyżej najwyższej obiegu. Przy zaworze prowadzonym położeniem i utraconym czujniku także zamknięcie, którego nie udało się wysłać przez 3 minuty, gdy ostatnie polecenie zostawiło zawór otwarty, albo ostatnie podane położenie wciąż powyżej 5 % po 3 minutach. Woda kotła jest ograniczona do najwyższej temperatury wody tego obiegu, aż to minie; sprawdź zawór i jego siłownik, zakres sterownika oraz to, czy działa ogranicznik bezpieczeństwa podłogi |
 
 Zgłoszenia w Naprawach dotyczące sterowania:
 
