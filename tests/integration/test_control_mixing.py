@@ -1170,6 +1170,102 @@ async def test_w60_too_hot_water_closes_the_idle_valve_somebody_opened(rig: Rig)
     assert _w41_alarm(rig, "mixed_water_too_hot") == "off"
 
 
+@pytest.mark.parametrize("last_known", [0, 60], ids=["closed", "opened_by_hand"])
+async def test_w60_ten_minutes_with_sensor_and_valve_offline_beside_the_radiators(
+    rig: Rig, last_known: int
+) -> None:
+    """The bath calls for nothing, its valve written closed. Last known closed: the radiators'
+    water goes on above the floor's maximum. Last known open: held at it after 180 s. Both back:
+    the close that failed goes out, once, and the water is free."""
+    log = await _w41_start(rig, "position", mixed_water="25.0")
+    rig.zones.set("bath", hvac_action="idle", valve_open_percent=0, on_percent=0.0)
+    await rig.switch(True)
+    await rig.advance(900)
+    assert rig.gateway.setpoints()[-1] > FLOOR_MAX
+    there = {"current_position": last_known, "supported_features": 15}
+    rig.hass.states.async_set(VALVE, "open" if last_known else "closed", there)
+    await rig.advance(20)
+    writes, sent = len(log.writes), len(rig.gateway.setpoints())
+    mixed(rig, "unavailable")
+    rig.hass.states.async_set(VALVE, "unavailable")
+    await rig.advance(150)
+    assert min(rig.gateway.setpoints()[sent:]) > FLOOR_MAX
+    await rig.advance(50)
+    sent = len(rig.gateway.setpoints())
+    await rig.advance(400)
+    found = set(rig.gateway.setpoints()[sent:])
+    assert found
+    if last_known:
+        assert found == {FLOOR_MAX}
+        assert _w41_held(rig)
+    else:
+        assert min(found) > FLOOR_MAX
+        assert not _w41_held(rig)
+    assert len(log.writes) == writes
+    assert mixing_state(rig)["drive_failed"] is True
+    mixed(rig, "25.0")
+    rig.hass.states.async_set(VALVE, "open" if last_known else "closed", there)
+    await rig.advance(600)
+    assert log.writes[writes:] == [(VALVE, VALVE_CLOSED)]
+    assert mixing_state(rig)["drive_failed"] is False
+    assert not _w41_held(rig)
+    assert rig.gateway.setpoints()[-1] > FLOOR_MAX
+
+
+@pytest.mark.parametrize("valve", ["closes", "stays_open", "offline"])
+async def test_w60_the_repeats_of_a_close_leave_the_journal_and_the_store_quiet(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch, valve: str
+) -> None:
+    """Ten minutes of one close: one entry in the journal, and no save of control's state after
+    its first minutes; a second close, its own entry."""
+    from custom_components.vtherm_smart_boiler.core.journal import Kind
+
+    log = await _w41_start(rig, "position", mixed_water="25.0")
+    await rig.switch(True)
+    await rig.advance(900)
+    coordinator = rig.entry.runtime_data
+    saves: list[str] = []
+    for name in ("async_save_control_now", "schedule_control_save"):
+        plain = getattr(coordinator, name)
+
+        def counted(*args: Any, _plain: Any = plain, _name: str = name, **kw: Any) -> Any:
+            saves.append(_name)
+            return _plain(*args, **kw)
+
+        monkeypatch.setattr(coordinator, name, counted)
+
+    def closes() -> list[str | None]:
+        entries = coordinator.journal.entries
+        return [e.cause for e in entries if e.kind is Kind.MIXING_CLOSED]
+
+    if valve == "stays_open":
+
+        async def takes(call: ServiceCall) -> None:
+            log.writes.append((call.data["entity_id"], call.data["position"]))
+
+        rig.hass.services.async_register("valve", "set_valve_position", takes)
+        rig.hass.states.async_set(VALVE, "open", {"current_position": 60, "supported_features": 15})
+        await rig.advance(20)
+    elif valve == "offline":
+        rig.hass.states.async_set(VALVE, "unavailable")
+    before = len(log.writes)
+    mixed(rig, "unavailable")
+    await rig.advance(240)  # the close, and the hold where there is one
+    assert closes() == ["sensor_lost"]
+    entries = len(coordinator.journal.entries)
+    saves.clear()
+    await rig.advance(600)
+    assert closes() == ["sensor_lost"]
+    assert len(coordinator.journal.entries) == entries
+    assert saves == []
+    assert len(log.writes) - before == (0 if valve == "offline" else 14)  # at 10, 70 … 790 s
+    mixed(rig, "25.0")
+    await rig.advance(60)
+    mixed(rig, "unavailable")
+    await rig.advance(120)
+    assert closes() == ["sensor_lost", "sensor_lost"]
+
+
 # The wrong range alone: the issue, and nothing else.
 
 
