@@ -203,14 +203,11 @@ other automation answered for. Not on a relay, not for ESPHome's second circuit 
 shown, a wrong stored one (text, NaN, 0, negative, above 10) is treated as the ramp's: `_checked` refuses it, control stays off, the repair "The control settings cannot be used" comes and the log names
 the key. So the form must decide what it shows without that value, or nobody could mend it.
 
-**Its description** (`data_description`, setup and options; `{ramp_default}` is new in `TEXT_VALUES`: "1 °C", "1.8 °F"). It is longer than 240 characters: an entry in `LONGER` of `test_settings_texts.py`, the owner's word its reason.
+**Its description** (`data_description`, setup and options), short and for any layout, no floor, radiators or mixing valve named (the owner, 2026-12-26). Under 240 characters: no exception and no placeholder.
 
-- The owner (2026-12-26) gave the name; the text holds for any layout, so it names no floor, radiators or mixing valve.
-- EN: "Only for the way down: how fast the boiler's water temperature is lowered once a warmer circuit stops calling. Too high a value may make the boiler cycle. Too low a value makes the boiler give
-  much warmer water than needed for longer. {ramp_default} a minute is usually enough. Empty: the pace of “Setpoint ramp”."
-- PL: "Dotyczy tylko schodzenia w dół: jak szybko kocioł obniża temperaturę wody, gdy cieplejszy obieg przestanie wołać. Za wysoka wartość może powodować taktowanie kotła. Za niska sprawia, że kocioł dłużej podaje
-  wodę dużo cieplejszą, niż potrzeba. Zwykle wystarcza {ramp_default} na minutę. Puste pole: tempo z ustawienia „Rampa nastawy”."
-- **The guide** takes the same sentences, "1 °C" for the placeholder, and adds. EN: "Nothing else falls at this pace: when the curve asks for cooler water, the setpoint follows Setpoint ramp. A faster fall also makes the next rise larger."
+- EN: "How fast the water temperature is lowered once a warmer circuit stops calling. Too high: the boiler may cycle. Too low: the boiler gives too warm water for longer. Empty: as “Setpoint ramp”."
+- PL: "Tempo obniżania temperatury wody, gdy cieplejszy obieg przestanie wołać. Za wysokie: kocioł może taktować. Za niskie: kocioł dłużej podaje zbyt ciepłą wodę. Puste: jak „Rampa nastawy”."
+- **The guide** says it at more length: it is for the way down only, 1 °C a minute is usually enough, and adds. EN: "Nothing else falls at this pace: when the curve asks for cooler water, the setpoint follows Setpoint ramp. A faster fall also makes the next rise larger."
   PL: "Nic innego nie spada w tym tempie: gdy krzywa prosi o chłodniejszą wodę, nastawa idzie w tempie rampy. Szybszy spadek to też większy następny wzrost."
 - **What is known.** Too low: the setpoint staying high is certain by the rule; the simulation shows it with a slow ramp both ways (0.5 K a minute, calls 45 minutes apart: at 20–25 K it never came back down), with a floor that has
   no mixer. Too high: that a boiler goes out above its setpoint is a maker's rule (fact 13); that the fall leads to cycling is **assumed**, so "may": no run over days looked at a faster fall.
@@ -232,7 +229,7 @@ and "Check of the boiler's water temperature". Its text begins "The water the bo
 
 - `core/controller.py`: `ControlConfig` (the field, its check above 0), `ControlState` (the needs, whether the fall runs), `_heating_decision` (rules 1 to 4, the rate given to `_ramp`), `_follow_water` and `_release` (both cleared
   at a fault and a hand-back). `_ramp` and the rise do not change.
-- `control_config.py`: `CONTROL_BOUNDS`, `parse_control` (read only where it applies, else `None`). `config.py`: `TEXT_VALUES`. `config_flow.py`: a helper "the fall applies" over the stored circuits, `control_curve_schema` (optional, step 0.1, `K/min`),
+- `control_config.py`: `CONTROL_BOUNDS`, `parse_control` (read only where it applies, else `None`). `config_flow.py`: a helper "the fall applies" over the stored circuits, `control_curve_schema` (optional, step 0.1, `K/min`),
   `apply_control_curve` (only where shown), `SETTINGS` (the journal's name and unit come from it). Not in `CONTROL_ADVANCED_KEYS`. °F needs nothing: `shown_kind` knows `K/min`.
 - `llm.py` `_applies` and `_setting_groups`: not told where hidden. `diagnostics.py` `_control` and `websocket_api.py` `_curve_settings`: the value in force. `frontend/src/types.ts` and `sent-setpoint.ts` `sentWhyText`: "at most {rate} a
   minute" names the ramp's rate and would be false; with a value set and the setpoint above its target it takes `sent_setpoint.ramp_plain`, which names none. The translations; the page built.
