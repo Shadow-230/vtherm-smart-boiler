@@ -275,7 +275,7 @@ One transition, 16 runs each, minutes from the radiators' call; "short" is a bur
    else. The texts of the modules and of `_choose_water` are corrected. The page's one text, en and pl, and the page built.
    **3b**, after it: the fall's own rate and the part's new name, by the list in "The fall's own rate".
 4. ✅ The tests, beside step 3, from this plan.
-5. A critic of both; the docs; their critic; the small local tests; one pull request.
+5. ✅ A critic of both; the docs; their critic; the small local tests; one pull request.
 6. 🔒 J4 on the owner's word, with 0.3.0.
 
 Step 3 is on the control path. Before it starts, the main session checks that no other thread has these three modules open.

@@ -460,7 +460,8 @@ Each topic lives only in its file; do not copy it here.
     `UPDATE_E2E_FIXTURES=1` writes them anew).
   - A workflow, a ruleset or `scripts/ci_select.py` — `tests/test_release.py` and
     `tests/test_ci_select.py`; the deploy script — `tests/test_deploy.py` and
-    `tests/test_deploy_releases.py`; the J4 runner's `lib.py` or `run.py` —
+    `tests/test_deploy_releases.py`; `scripts/vendor_pins.py` —
+    `tests/test_vendor_pins.py`; the J4 runner's `lib.py` or `run.py` —
     `tests/test_j4_source.py`.
   - A test, a script, the simulator, the J4 runner or the page's sources made to name a
     document or a picture of the repository it did not name before — the lane guard's test

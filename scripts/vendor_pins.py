@@ -28,6 +28,7 @@ import tarfile
 import tempfile
 import tomllib
 import urllib.request
+import zlib
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
@@ -121,7 +122,7 @@ def fetch(vendor: Path, pin: Pin, get: Callable[[str, str], bytes]) -> None:
             packed = get(COMPONENTS[pin.name], pin.commit)
             with tarfile.open(fileobj=io.BytesIO(packed), mode="r:gz") as archive:
                 archive.extractall(work, filter="data")
-        except (OSError, tarfile.TarError) as error:
+        except (OSError, EOFError, zlib.error, tarfile.TarError) as error:
             raise Refused(f"{pin.folder} could not be fetched: {error}.") from error
         tops = list(work.iterdir())
         if len(tops) != 1 or manifest_version(tops[0], pin.name) != pin.version:
@@ -160,7 +161,7 @@ def tests_running() -> bool:
             place = (process / "cwd").readlink()
         except OSError:
             continue  # ended meanwhile, or another user's
-        named = any(Path(w.decode(errors="replace")).name == "pytest" for w in words[:4] if w)
+        named = any(Path(w.decode(errors="replace")).name == "pytest" for w in words if w)
         if named and place.is_relative_to(home):
             return True
     return False
