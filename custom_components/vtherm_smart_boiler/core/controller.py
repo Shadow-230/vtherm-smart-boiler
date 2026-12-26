@@ -5,9 +5,9 @@ Order of precedence, checked on every tick:
 1. Control switched off → no command; hand back once if we were controlling. It does not clear
    a latch.
 2. A latch, or an alarm set to hand back → hand back, latched — with the alarms that caused it —
-   until a new session: the user switching control off and on again (the control unit starts
-   it). An alarm latches whatever blockers show at the same step (P-48); the status still lists
-   them.
+   until a new session: the user restoring control in the latch's repair issue, or switching it
+   off and on again (the control unit starts it). An alarm latches whatever blockers show at the
+   same step (P-48); the status still lists them.
 3. A precondition missing (a blocker) → no command; hand back once if we were controlling. Home
    Assistant starting (``HA_STARTING``) does not stop a command kept or restored in the
    recognition period (point 5), but nothing new is decided before it runs.
@@ -64,9 +64,8 @@ Order of precedence, checked on every tick:
    end at once, as at "Stopped"; when it ends, VT's "on" applies at the same step. Its reason,
    ``outdoor_cutoff``, shows only where VT's helper is on (VT calls); with VT's helper off the
    reasons are as without it, ``activation_delay`` included. A circuit run by other automation
-   asking still heats on top of it, as on top of VT (it may feed a tank). The circuits' claims on
-   the boiler's water are cleared as at "Stopped", and the comfort correction is frozen while it
-   holds.
+   asking still heats on top of it, as on top of VT (it may feed a tank). The circuits' holds on
+   the boiler's water end as at "Stopped", and the comfort correction is frozen while it holds.
 
 VT's activation delay is VT's own (I12): while VT's central boiler waits it out — its event said
 so and the helper is still off (``ControlInputs.vt_delay``) — "off" carries the reason
@@ -100,24 +99,33 @@ again — the last step no longer heated. The flame not known — no signal pick
 past its age limit — leaves the holds to time, as before I26; the recognition period's kept command
 after a start is held alike.
 
-I28 (the owner's decisions of 2026-12-09): circuits behind a mixing valve the plugin runs
-(``config.mixing``, ``core.mixing``). Each has its own target — a fixed temperature, or a curve of
-its own on the house's one effective outdoor temperature (I28.2: ``state.outdoor``, the same value
-every curve reads; its time constant the house's, ``core.curve.outdoor_time_constant``). The
-boiler's water is the highest need among the circuits that claim it: the straight circuit's curve
-(with its correction), each mixed circuit's target plus ``core.mixing.MIXING_MARGIN_K``, a circuit
-run by other automation's need as before; capped as before — and at the maximum of a mixed circuit
-whose valve does not close (``ControlInputs.mixing_capped``). A circuit claims the water while one
-of its
-rooms calls and for ``CLAIM_HOLD_S`` after its last call (I28.3, the owner's decision of
-2026-12-09): radiators' TPI opens and closes the valves often, and the water must not swing between
-the radiators' curve and the floor's target with every cycle — it rises at once when a circuit with
-a higher need calls, and falls only once that circuit has not called for that long. The curve's
-claim is its rooms' — every room on no mixed circuit, or not known now (the warmer side); with no
-mixed circuit claiming, the curve applies as before. "Stopped", the boiler's fault, control
-switched off and a hand-back clear the claims. A mixed circuit its valve closed for safety
-(``ControlInputs.mixing_closed``) claims nothing. Only the boiler's water is held so: each valve
-follows its own target.
+W32 (the owner's decisions of 2026-12-24; ``core.water``): where anyone has water other than the
+main curve's, the boiler's water follows the groups that heat (``water_groups``): the rooms of the
+main curve, with its correction; each circuit behind a mixing valve the plugin runs (I28:
+``config.mixing``, ``core.mixing``); and those the user gave water of their own
+(``config.own_water``): a circuit fed straight from the boiler, the floor rooms on one they share, a
+circuit behind a fixed valve or of other automation. Their water is a fixed temperature, or a curve
+of their own on the house's one effective outdoor temperature (I28.2), plus the excess where there
+is a mixer. Without any of them the main curve applies alone.
+
+- A group heats while one of its rooms calls (``core.water.water_callers``) and for a hold after its
+  last call, so the water does not swing with every TPI cycle. The highest need wins: it rises at
+  once, and falls once the hold is over. A room not known now holds nothing. While nobody calls the
+  water waits at the main curve, or — nobody taking it — at the highest of their own waters.
+- A circuit run by other automation that asks (``core.circuit_requests``): once the user said what
+  its water is, a group like the others, its entity's need exact; before, it keeps the water at its
+  need at least, and where it alone asks, the main curve applies too. Whether the boiler heats for
+  it is decided as ever (``_want_heat``).
+- The highest water of whoever gets the boiler's water unmixed caps it at every moment (R4.1).
+- "Stopped", the boiler's fault, the outdoor cut-off, control switched off and a hand-back end every
+  hold; at "Stopped" and the cut-off a circuit of other automation that asks keeps its water, as the
+  boiler goes on heating for it. A mixed circuit its valve closed for safety
+  (``ControlInputs.mixing_closed``) sets no water; one whose valve does not close caps it at its
+  maximum (``ControlInputs.mixing_capped``).
+- The first setpoint after a pause — no group called or was held, and no circuit of other automation
+  without a group asked — starts at the target, without the ramp (R5.3). Only the boiler's water is
+  held so: each valve follows its own target.
+- Whose water it is, is told with each decision (``ControlDecision.water_source``, R8).
 
 Zone signals only correct the curve (weather is counted once). A room's temperature judges it only
 while trusted (I12, decision 8; ``core.zones.room_trusted``): not in VT's safety mode, its
@@ -173,7 +181,7 @@ at the fall's rate. A clip is never learned as a limit.
 from __future__ import annotations
 
 import math
-from collections.abc import Iterable, Iterator, Mapping, Sequence
+from collections.abc import Collection, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from enum import StrEnum
 
@@ -206,11 +214,33 @@ from .curve import (
 from .demand import Demand, boiler_demand, zone_wants_heat
 from .installation import MixingTarget
 from .limits import FlowLimits, LimitCode, install_cap, limit_flow
-from .mixing import MixingCircuit, boiler_need
+from .mixing import MixingCircuit
 from .off_hold import DEFAULT_HOLD_S as OFF_HOLD_DEFAULT_S
 from .off_hold import VT_DELAY_MAX_S, hold_in_force
 from .outdoor_cutoff import CutoffConfig, CutoffState, follow_cutoff
 from .readings import READING_TOLERANCE_K, ZONE_OPEN, ZoneState
+from .water import (
+    GroupNeed,
+    Mixer,
+    WaterChoice,
+    WaterDecision,
+    WaterGroup,
+    WaterState,
+    choose,
+    direct_cap,
+    follow,
+    group_rooms,
+    started,
+    water_callers,
+)
+from .water_source import (
+    DEVICE_WATER,
+    MAIN_GROUP,
+    ONE_WATER,
+    HouseWaters,
+    WaterBasis,
+    WaterSource,
+)
 from .zone_watch import (
     ZoneWatch,
     follow_zones,
@@ -273,15 +303,10 @@ VT_OFF_HOLD_S = OFF_HOLD_DEFAULT_S
 # begins a fresh delay, announced anew, which the hold counts from —; half the minute the control
 # unit keeps showing a wait past its announced end (``control.VT_DELAY_SLACK_S``).
 VT_DELAY_MARGIN_S = 30.0
-# I28.3 (the owner's decisions of 2026-12-09, with the literature): a circuit that called keeps
-# its claim on the boiler's water this long after its last call — and at least ``CLAIM_CYCLES`` of
-# its slowest room's cycle (VT's TPI cycle, from what VT hands over) where that is longer. Makers'
-# circuits ask for heat continuously; the plugin takes a circuit's call from VT's TPI rooms, whose
-# valves open for part of each cycle, so the hold must outlast a cycle's off part (ASHRAE
-# Guideline 36, Addendum y, §5.21.2 and §5.21.4.1: an off-delay before a request is dropped, and
-# trim-and-respond). 30 minutes spans two common 10–15-minute cycles.
-CLAIM_HOLD_S = 1800.0
-CLAIM_CYCLES = 2
+# W32: a circuit's group in ``core.water`` is named by its id — but the settings name the first
+# circuit "main" too, the main curve's group. Behind a mixing valve, or run by other automation,
+# such a circuit is a group of its own, named so: never the main curve's.
+CIRCUIT_NAMED_MAIN = f"circuit:{MAIN_GROUP}"
 # The blocker "Home Assistant is starting": it does not stop a command kept or restored in the
 # recognition period, which it keeps from ending (decision 3).
 HA_STARTING = "ha_starting"
@@ -342,8 +367,9 @@ class Reason(StrEnum):
     CIRCUIT_ASKS = "circuit_asks"
     CIRCUIT_REQUEST_UNKNOWN = "circuit_request_unknown"
     LIMIT_CIRCUIT_NEED = "limit_circuit_need"
-    # I28.3: only circuits behind a mixing valve claim the boiler's water: the highest of their
-    # targets plus the mixing margin, not the curve.
+    # Only circuits with water of their own set the boiler's: the highest of it, each with the
+    # excess before its mixer, not the main curve (I28.3, W32). The code is from when only
+    # circuits behind a mixing valve had any.
     MIXING_ONLY = "mixing_only"
     # W33: VT calls (its helper on) and the outdoor cut-off holds heating off. Never with VT's
     # helper off: there the reasons are as without the cut-off.
@@ -385,9 +411,9 @@ class ControlConfig:
     circuit_max: float | None = None
     boiler_max: float | None = None
     # I8 (decisions F3, F6): circuits run by other automation — they ask for heat, and while
-    # asking hold the water at their need at least; and the zones of the circuit the curve serves
-    # (the one fed straight from the boiler), which its comfort correction, room and short
-    # rooms read — ``None``: every zone.
+    # asking hold the water at their need at least; and the zones of the circuits the curve serves
+    # (those fed straight from the boiler that take it), which its comfort correction, room and
+    # short rooms read — ``None``: every zone; with ``own_water`` the main curve's group's.
     other_automation: tuple[OtherAutomation, ...] = ()
     curve_zones: frozenset[str] | None = None
     ramp_k_per_min: float | None = 1.0  # None: no ramp
@@ -409,10 +435,17 @@ class ControlConfig:
     # the last value is its own (``DEFAULT_HOLD_S``).
     outdoor_time_constant_s: float = DEFAULT_TIME_CONSTANT_S
     outdoor_hold_s: float = DEFAULT_HOLD_S
-    # I28: the circuits behind a mixing valve the plugin runs, and the rooms listed on any other
-    # circuit — a room there calls for the curve too (``_mixing_only``).
+    # W32: the circuits, or the floor rooms on one, whose water the user chose — and the circuits
+    # of other automation he answered for, also where they take the main curve.
+    own_water: tuple[WaterGroup, ...] = ()
+    # I28: the circuits behind a mixing valve the plugin runs, and the rooms listed on any circuit
+    # that takes the main curve — a room there calls for it too (``water_groups``).
     mixing: tuple[MixingCircuit, ...] = ()
     elsewhere_zones: frozenset[str] = frozenset()
+    # W32 (R1): the rooms marked outside the boiler on purpose, which VT may count all the same:
+    # they never call for a group's water, nor are they told as silent. Whether the boiler heats
+    # takes no notice of the mark.
+    outside_zones: frozenset[str] = frozenset()
     # Decision 3: with every zone unknown, a working thermostat is handed the boiler — a gateway
     # with an OpenTherm thermostat, or the boiler's own room controller where the user ticked
     # it (answers F, M); without one, the usual "off".
@@ -490,7 +523,7 @@ class ControlInputs:
     circuit_requests: Mapping[str, bool | None] = field(default_factory=dict)
     circuit_needs: Mapping[str, float | None] = field(default_factory=dict)
     # I28.4: the mixed circuits whose valve is closed for safety now — the mixed water too hot,
-    # or its sensor lost (``core.mixing.Safety``): they claim nothing of the boiler's water. And
+    # or its sensor lost (``core.mixing.Safety``): they set none of the boiler's water. And
     # those whose valve does not close (``Safety.stuck``), with their maximum: the boiler's water
     # is capped at it — at once, unramped — until their mixed water is back at or below it.
     mixing_closed: frozenset[str] = frozenset()
@@ -513,6 +546,9 @@ class ControlInputs:
 class BoilerCommand:
     ch_enable: bool
     setpoint: float | None  # None: on/off control through a relay sets no water temperature
+
+
+type WaterFollowed = tuple[tuple[str, ...], tuple[str, ...], tuple[tuple[str, float], ...]]
 
 
 @dataclass(frozen=True, slots=True)
@@ -574,23 +610,42 @@ class ControlState:
     # W46: whether this step's "on" is the hold of VT's "off" (I12.23) — for its reason; never
     # stored: after a restart no hold runs.
     vt_off_held: bool = False
-    # I28.3: when the curve's rooms and each mixed circuit last called — the claims on the
-    # boiler's water (``CLAIM_HOLD_S``); and which claims the last water decision followed: the
-    # curve's, and the mixed circuits', a change of which is decided at once.
-    curve_called_at: float | None = None
-    mixing_called_at: Mapping[str, float] = field(default_factory=dict)
-    water_basis: tuple[bool, tuple[str, ...], tuple[tuple[str, float], ...]] = (True, (), ())
+    # W32: when each group that shares a water last called, and its hold (``core.water``); followed
+    # only where the main curve is not the only water, and in memory only: a restart is a pause
+    # (R7).
+    water: WaterState = field(default_factory=WaterState)
+    # What the last water decision followed — the groups that claimed the water, those that set it,
+    # and the caps of valves that do not close: a change is decided at once.
+    water_followed: WaterFollowed = ((), (), ())
     # W33: the outdoor cut-off, followed at every step — control on or off — and never stored:
     # after a restart it starts "not holding" (W33-D7).
     cutoff: CutoffState = field(default_factory=CutoffState)
+    # W32 (R6.3): beside a second circuit whose water is a value of its own, whether the first one
+    # is among those enabled last: it stays so while the boiler is wanted and no known room calls.
+    # In memory only; after a start, or a hand-back, both are.
+    first_enabled: bool = True
+
+
+@dataclass(frozen=True, slots=True)
+class SecondNeed:
+    """W32 (R6.3): the circuit the boiler mixes itself at this step — its water (°C, before its
+    highest is met on the entity's own steps), whether one of its rooms calls, whether it is to
+    heat (``None``: nothing claims any water, so the circuits enabled last stay), whether the
+    boiler heats now, and the most its water may be where the boiler has a limit of its own."""
+
+    water: float
+    calling: bool
+    claims: bool | None
+    boiler: bool
+    boiler_max: float | None = None
 
 
 @dataclass(frozen=True, slots=True)
 class MixingNeed:
     """I28: a mixed circuit at this step — its target (°C, never above its maximum), whether one
-    of its rooms calls, whether it claims the boiler's water (calling, or within ``CLAIM_HOLD_S``
-    of its last call), the water it needs of the boiler while it claims it and its valve is not
-    closed for safety (its target plus the margin; ``None`` otherwise), and the effective outdoor
+    of its rooms calls, whether it counts as heating (calling, or held after its last call,
+    ``core.water``), the water it needs of the boiler while it does and its valve is not closed for
+    safety (its target plus its excess; ``None`` otherwise), and the effective outdoor
     temperature its curve reads — the house's one (``None`` for a fixed target, or none known)."""
 
     circuit_id: str
@@ -644,6 +699,12 @@ class ControlDecision:
     demand: Demand | None = None
     # I28: each mixed circuit at this step, at every step.
     mixing: tuple[MixingNeed, ...] = ()
+    # W32 (R6.3): the circuit the boiler mixes itself; ``None`` without one, and at every step that
+    # decides nothing new.
+    second: SecondNeed | None = None
+    # W32 (R8): whose water the boiler gives now, told to the user only. ``None`` where the main
+    # curve is the only water, with on/off control, and while control decides no water.
+    water_source: WaterSource | None = None
     # W33: the outdoor cut-off at this step, at every step — "would hold" while control is off,
     # handed back or latched.
     cutoff: CutoffState = field(default_factory=CutoffState)
@@ -745,9 +806,8 @@ def _release(
         correction_limit_s=0.0,
         correction_at_top=False,
         rooms={zone_id: replace(pace, short_since=None) for zone_id, pace in state.rooms.items()},
-        # I28.3: control switched off or handed back clears the claims on the boiler's water.
-        curve_called_at=None,
-        mixing_called_at={},
+        water=WaterState(),  # W32: control switched off or handed back ends every group's hold
+        first_enabled=True,
     )
     return new_state, ControlDecision(mode, None, hand_back=state.controlling, reasons=(reason,))
 
@@ -826,6 +886,7 @@ def decide(
         now,
         config.zone_max_age_s,
         starting=HA_STARTING in inputs.blockers,
+        outside=config.outside_zones,
     )
     kept_heat_ends = start_period_ends(state.zones, watch) and _kept_heat(state)
     state = replace(
@@ -838,13 +899,14 @@ def decide(
         zones=watch,
         rooms=rooms,
     )
-    state = _follow_claims(state, inputs, config)
+    stopped = stopped_by_central_mode(inputs.zones) or cutoff.holding
+    state = _follow_water(state, inputs, config, stopped=stopped)
     recognition = in_recognition(watch)
     # I23: the "heat" the start's recognition period kept counts, as it ends, as VT's "on"
     # applied: VT's "off" then is held from now.
     vt_from = replace(state, vt_heat_applied=True, vt_off_since=None) if kept_heat_ends else state
     # "Stopped", and the outdoor cut-off holding (W33), end VT's holds at once.
-    vt = follow_vt(vt_from, inputs, stopped_by_central_mode(inputs.zones) or cutoff.holding)
+    vt = follow_vt(vt_from, inputs, stopped)
     state = replace(
         state,
         vt_heat_applied=vt.heat,
@@ -1059,10 +1121,6 @@ def _heating_decision(
     if config.on_off:
         return _on_off_decision(state, inputs, config, demand, fault=fault)
     cutoff = state.cutoff.holding
-    if fault or stopped_by_central_mode(inputs.zones) or cutoff:
-        # I28.3: "Stopped" and the boiler's own fault clear the claims on the boiler's water; so
-        # does the outdoor cut-off holding (W33): a mixed circuit's valve closes as at "Stopped".
-        state = replace(state, curve_called_at=None, mixing_called_at={})
     now = inputs.now
     outdoor = state.outdoor
     # Only time under a command of the plugin's counts.
@@ -1075,6 +1133,7 @@ def _heating_decision(
     # heat flow or of fall, which would move the comfort correction past its rate at once.
     counted_s = min(MAX_STEP_S, step_s)
     asks = _circuits(inputs, config)
+    for_water = _circuits_for_water(inputs, config)  # but for the rooms marked outside (R1)
     want_heat, heat_reason = _want_heat(
         demand, fault, bool(asks.asking), state.vt_delay_held, state.vt_off_held, cutoff=cutoff
     )
@@ -1094,43 +1153,50 @@ def _heating_decision(
     )
 
     prior_target, prior_upper = state.target, state.upper
-    # I28.3: which circuits claim the boiler's water now — the curve's rooms, the mixed circuits.
-    curve_applies, claiming, mixed_need = _claims(state, inputs, config)
-    capped = tuple(sorted(inputs.mixing_capped.items()))
-    basis = (curve_applies, claiming, capped)
-    # I28.4's second stage: a valve that does not close caps the boiler's water at its maximum.
-    circuit_max = _lowest(config.circuit_max, *(maximum for _cid, maximum in capped))
-    # A circuit's need changing — one starting or ending to ask — is decided at once (I8, F3);
-    # so is a claim on the boiler's water starting or ending (I28.3).
-    need_changed = asks.floor != state.circuit_need or basis != state.water_basis
     lowest_now = nobody_asks and outdoor.effective is None
-    if need_changed or _water_due(state, now, config, lowest_now):
+    if outdoor.effective is not None:
+        curve_value = config.curve.flow(outdoor.effective)
+    elif nobody_asks:
+        curve_value = config.limits.hard_min  # the fallback serves only with zones known
+    else:
+        curve_value = fallback_setpoint(config)
+    # W32: whose water it is now — the main curve's rooms, the groups with their own.
+    chosen = _choose_water(
+        state, inputs, config, for_water, curve_value + state.correction, waits_at_main=lowest_now
+    )
+    capped = tuple(sorted(inputs.mixing_capped.items()))
+    followed = (chosen.claiming, chosen.groups, capped)
+    # I28.4's second stage: a valve that does not close caps the boiler's water at its maximum. R4.1
+    # and R4.5 of W32: so does the highest water of whoever gets the boiler's water unmixed,
+    # whoever calls — the settings' own cap holds it already, and here again for a floor's sake.
+    circuit_max = _lowest(
+        config.circuit_max,
+        direct_cap(config.own_water),
+        *(maximum for _cid, maximum in capped),
+    )
+    # A circuit's need changing — one starting or ending to ask — is decided at once (I8, F3);
+    # so is a group starting or ending to claim the water, or another one setting it, and the
+    # start after a pause (W32).
+    circuit_need = _highest(for_water.floor, chosen.exact)
+    changed = circuit_need != state.circuit_need or followed != state.water_followed
+    if changed or chosen.after_pause or _water_due(state, now, config, lowest_now):
         water: list[Reason] = [_OUTDOOR_REASON[outdoor.source]]
-        if outdoor.effective is not None:
-            curve_value = config.curve.flow(outdoor.effective)
-        elif nobody_asks:
-            curve_value = config.limits.hard_min  # the fallback serves only with zones known
-        else:
-            curve_value = fallback_setpoint(config)
         upper = limit_flow(1e6, config.limits, circuit_max, config.boiler_max).value
-        state = replace(state, circuit_need=asks.floor, water_basis=basis)
-        # I28.3: the circuits' needs together — those run by other automation and asking, the
-        # mixed circuits claiming the water.
-        floor = _highest(asks.floor, mixed_need)
+        # The circuits' needs together — those run by other automation and asking, the groups with
+        # water of their own that claim it.
+        floor = _highest(for_water.floor, chosen.need)
         # An upper cap — the hard maximum, the circuit's, the boiler's — or a clip holds the
-        # setpoint: a rise could not show, so it is not learned (S-25). With only mixed circuits
-        # claiming the water, the curve sets nothing: the correction neither rises nor trims.
+        # setpoint: a rise could not show, so it is not learned (S-25). With only such groups
+        # setting the water, the curve sets nothing: the correction neither rises nor trims.
         held = (
-            inputs.clipped
-            or curve_value + state.correction >= upper - _EPSILON
-            or not curve_applies
+            inputs.clipped or curve_value + state.correction >= upper - _EPSILON or not chosen.main
         )
         # I13.3: a lower limit — the lowest water temperature, a circuit's need — already holds
         # the setpoint: a deeper trim could not show either.
         lower = config.limits.hard_min
         if floor is not None:
             lower = max(lower, floor)
-        floored = curve_value + state.correction <= lower + _EPSILON or not curve_applies
+        floored = curve_value + state.correction <= lower + _EPSILON or not chosen.main
         correction, rises, trims, baseline = _correction(state, inputs, config, held, floored)
         top = correction >= config.correction_max_k or (
             config.comfort_correction and _day_spent(rises) and bool(_short_zones(inputs, config))
@@ -1142,14 +1208,21 @@ def _heating_decision(
             rises=rises,
             trims=trims,
             starts_baseline=baseline,
-            correction_limit_s=_limit_time(state, top, held),
+            # W32: "the curve is too low" counts the hours of the main curve's water alone.
+            correction_limit_s=_limit_time(state, top, held or not _main_gave(state, config)),
             correction_at_top=top,
         )
         requested = curve_value + correction
-        if not curve_applies:
-            assert mixed_need is not None  # a mixed circuit claims it, or the curve applies
+        # Told, and followed until the next decision, with the correction as it is now.
+        chosen = _choose_water(
+            state, inputs, config, for_water, requested, waits_at_main=lowest_now
+        )
+        followed = (chosen.claiming, chosen.groups, capped)
+        state = replace(state, circuit_need=circuit_need, water_followed=followed)
+        if not chosen.main:
+            assert chosen.need is not None  # the groups' own, where the main curve is out
             water.append(Reason.MIXING_ONLY)
-            requested = mixed_need  # I28.3: their target plus the margin, no correction
+            requested = chosen.need  # their water plus their excess, no correction
         elif correction != 0.0:
             water.append(Reason.COMFORT_CORRECTION)
         limited = limit_flow(requested, config.limits, circuit_max, config.boiler_max, floor)
@@ -1163,6 +1236,14 @@ def _heating_decision(
         target, upper, correction = prior_target, prior_upper, state.correction
         water_reasons, decided_at = state.water_reasons, state.decided_at
     previous = state.command.setpoint if state.command is not None else None
+    if chosen.after_pause:
+        previous = None  # R5.3: the first setpoint after a pause starts at the target
+    if chosen.calling and not fault:
+        # Only where a group that claims the water calls now, or the boiler heats for a circuit
+        # run by other automation without a group: with neither the house still pauses, and beside
+        # a mere hold — of a call in the recognition period, when nothing was decided — the start
+        # is still to come: the next call is it.
+        state = replace(state, water=started(state.water))
     cap = install_cap(config.limits, circuit_max, config.boiler_max)
     # A step counts a minute at most here too: a clock jumping forward is no hour of ramp (PB-28).
     setpoint, ramping = _ramp(previous, target, cap, counted_s, config.ramp_k_per_min)
@@ -1175,7 +1256,8 @@ def _heating_decision(
         reasons = (*reasons, Reason.ACTIVATION_DELAY)
     if ramping:
         reasons = (*reasons, Reason.RAMP)
-    command = BoilerCommand(want_heat, setpoint)
+    state, first_heats, second = _second_circuit(state, config, chosen, asks, want_heat)
+    command = BoilerCommand(first_heats, setpoint)
     new_state = replace(
         state,
         mode=mode,
@@ -1197,6 +1279,8 @@ def _heating_decision(
         correction_at_limit=new_state.correction_limit_s >= CORRECTION_LIMIT_S,
         short_zones=_short_zones(inputs, config),
         most_short=_most_short(inputs, config),
+        water_source=chosen.source,
+        second=second,
     )
 
 
@@ -1215,9 +1299,6 @@ def _on_off_decision(
     fault (Y1); never FALLBACK, as no outdoor temperature is needed."""
     now = inputs.now
     cutoff = state.cutoff.holding
-    if cutoff:
-        # W33: the outdoor cut-off clears the claims on the boiler's water, as on the water path.
-        state = replace(state, curve_called_at=None, mixing_called_at={})
     asks = _circuits(inputs, config)
     want_heat, heat_reason = _want_heat(
         demand, fault, bool(asks.asking), state.vt_delay_held, state.vt_off_held, cutoff=cutoff
@@ -1389,14 +1470,23 @@ def _circuits(inputs: ControlInputs, config: ControlConfig) -> CircuitsAsking:
     or one of their known zones wanting heat. A zone split between circuits by its devices asks
     through each of them (I8.8b): ``vtherm_api`` does not tell which of its devices VT has on
     (I12.7), so the warmer side stands."""
-    now = inputs.now
-    wanting = {
-        z.zone_id
-        for z in inputs.zones
-        if z.is_known(now, config.zone_max_age_s) and zone_wants_heat(z)
-    }
     return circuits_asking(
-        config.other_automation, inputs.circuit_requests, inputs.circuit_needs, wanting
+        config.other_automation,
+        inputs.circuit_requests,
+        inputs.circuit_needs,
+        _wanting(inputs, config),
+    )
+
+
+def _circuits_for_water(inputs: ControlInputs, config: ControlConfig) -> CircuitsAsking:
+    """R1: those of them whose need the boiler's water counts now. One asking only through a room
+    marked outside the boiler on purpose is not among them: the boiler heats (``_circuits``), with
+    the water the others get."""
+    return circuits_asking(
+        config.other_automation,
+        inputs.circuit_requests,
+        inputs.circuit_needs,
+        _wanting(inputs, config) - config.outside_zones,
     )
 
 
@@ -1412,14 +1502,6 @@ def _highest(*values: float | None) -> float | None:
     return max(known) if known else None
 
 
-def _mixing_only(zone_id: str, config: ControlConfig) -> bool:
-    """I28.3: a room fed only through mixing valves the plugin runs — on a mixed circuit and on
-    no other circuit. Any other room calls for the curve: on the straight circuit, on a circuit
-    run by other automation or a fixed valve, or on none (the warmer side)."""
-    on_mixed = any(c.every_room or zone_id in c.zones for c in config.mixing)
-    return on_mixed and zone_id not in config.elsewhere_zones
-
-
 def _wanting(inputs: ControlInputs, config: ControlConfig) -> set[str]:
     """The known rooms that call now (VT's decision per room)."""
     now = inputs.now
@@ -1430,102 +1512,328 @@ def _wanting(inputs: ControlInputs, config: ControlConfig) -> set[str]:
     }
 
 
-def _follow_claims(
-    state: ControlState, inputs: ControlInputs, config: ControlConfig
+# --- W32: whose water the boiler gives, where anyone has water of their own --------------------
+
+
+def circuit_group(circuit_id: str) -> str:
+    """The group of a circuit with water of its own, or run by other automation: its id, but for
+    one the settings named as the main curve's group (``CIRCUIT_NAMED_MAIN``)."""
+    return CIRCUIT_NAMED_MAIN if circuit_id == MAIN_GROUP else circuit_id
+
+
+def water_groups(config: ControlConfig) -> tuple[WaterGroup, ...]:
+    """Those who share a water: the main curve's rooms — on any circuit without a group of its own,
+    or on none —, then each mixed circuit, whose highest water is its maximum, then those the
+    settings give water of their own (``ControlConfig.own_water``). A house whose only circuit is
+    a group — every room its — has no main curve's group, but for its floor rooms the user left on
+    the main curve: those alone are it."""
+    mixed = tuple(
+        WaterGroup(
+            circuit_group(circuit.circuit_id),
+            circuit.zones,
+            WaterChoice.FIXED if circuit.target_mode is MixingTarget.FIXED else WaterChoice.CURVE,
+            circuit.fixed,
+            circuit.curve,
+            Mixer.MOTOR,
+            circuit.excess,
+            circuit.maximum,
+            rest=circuit.every_room,
+        )
+        for circuit in config.mixing
+    )
+    own = (*mixed, *config.own_water)
+    rest = not any(group.rest for group in own)
+    if not rest and not config.elsewhere_zones:
+        return own
+    return (WaterGroup(MAIN_GROUP, config.elsewhere_zones, rest=rest), *own)
+
+
+def house_waters(config: ControlConfig) -> HouseWaters:
+    """Whose water the house has, for what is judged from the past (``core.water_source``): its
+    groups, or one water where no group has its own — on/off control sets no water at all."""
+    if config.on_off or not _grouped(config):
+        return ONE_WATER
+    groups = water_groups(config)
+    return HouseWaters(
+        tuple(group.group_id for group in groups),
+        tuple(group.zones for group in groups),
+        next((group.group_id for group in groups if group.rest), None),
+    )
+
+
+def water_given(mode: ControlMode, source: WaterSource | None) -> tuple[str, ...] | None:
+    """Whose water it is now, as the history keeps it (``History.water``): the groups that set it,
+    the device's own while control does not hold the boiler, ``None`` where control does not say."""
+    if mode in (ControlMode.DISABLED, ControlMode.NOT_ALLOWED, ControlMode.HANDED_BACK):
+        return (DEVICE_WATER,)
+    return None if source is None else source.groups
+
+
+def _main_gave(state: ControlState, config: ControlConfig) -> bool:
+    """Whether the water since the last decision was the main curve's; always in a house with one
+    water."""
+    return not house_waters(config).several or MAIN_GROUP in state.water_followed[1]
+
+
+def _grouped(config: ControlConfig) -> bool:
+    """Whether anyone has water other than the main curve's: only then do the groups choose."""
+    return bool(config.mixing or config.own_water)
+
+
+def _water_rooms(inputs: ControlInputs, config: ControlConfig) -> list[ZoneState]:
+    """R1: the rooms the choice of the water looks at. One marked outside the boiler on purpose
+    gets the water the others get and changes nothing of it, also where VT counts it."""
+    return [zone for zone in inputs.zones if zone.zone_id not in config.outside_zones]
+
+
+def _asking_groups(inputs: ControlInputs, config: ControlConfig) -> frozenset[str]:
+    """The groups of the circuits run by other automation that ask for water now
+    (``_circuits_for_water``): the boiler heats for them, so their water counts."""
+    asking = _circuits_for_water(inputs, config).asking
+    return frozenset(
+        circuit_group(other.circuit_id)
+        for other in config.other_automation
+        if other.grouped and other.circuit_id in asking
+    )
+
+
+def _exact_needs(inputs: ControlInputs, config: ControlConfig) -> dict[str, float]:
+    """The water each such circuit's own entity asks the boiler for, by group: exact, and only
+    where it reads a number."""
+    found: dict[str, float] = {}
+    for other in config.other_automation:
+        read = inputs.circuit_needs.get(other.circuit_id) if other.grouped else None
+        if read is not None and math.isfinite(read):
+            found[circuit_group(other.circuit_id)] = read
+    return found
+
+
+def _follow_water(
+    state: ControlState,
+    inputs: ControlInputs,
+    config: ControlConfig,
+    *,
+    stopped: bool,
 ) -> ControlState:
-    """I28.3: when the curve's rooms and each mixed circuit last called, after this step. The
-    curve's claim is renewed by a room on no mixed circuit that calls or is not known now — the
-    warmer side; a mixed circuit's by one of its rooms calling. Nothing without mixed circuits:
-    the curve then always applies."""
-    if not config.mixing:
+    """When each group last called, after this step. The boiler's fault ends every hold, whoever
+    calls. "Stopped" and the outdoor cut-off (``stopped``) end those of VT's rooms; a circuit run by
+    other automation that asks then goes on having its water, as the boiler goes on heating for it
+    (``_want_heat``), but holds nothing once it stops asking. Nothing where the main curve is the
+    only water."""
+    if not _grouped(config):
         return state
-    now = inputs.now
-    wanting = _wanting(inputs, config)
-    curve_calls = any(
-        not _mixing_only(z.zone_id, config)
-        and (z.zone_id in wanting or not z.is_known(now, config.zone_max_age_s))
-        for z in inputs.zones
+    if inputs.boiler_fault:
+        return replace(state, water=WaterState())
+    before = state.water
+    rooms = _water_rooms(inputs, config)
+    callers = water_callers(rooms, inputs.now, config.zone_max_age_s)
+    if stopped:
+        before = WaterState(start_pending=before.start_pending)
+        callers = frozenset()
+    water = follow(
+        before,
+        water_groups(config),
+        rooms,
+        callers,
+        inputs.now,
+        asking=_asking_groups(inputs, config),
+        closed={circuit_group(circuit_id) for circuit_id in inputs.mixing_closed},
     )
-    called = dict(state.mixing_called_at)
-    for circuit in config.mixing:
-        if circuit.calls(wanting):
-            called[circuit.circuit_id] = now
-    known = {circuit.circuit_id for circuit in config.mixing}
-    return replace(
-        state,
-        curve_called_at=now if curve_calls else state.curve_called_at,
-        mixing_called_at={key: at for key, at in called.items() if key in known},
+    return replace(state, water=water)
+
+
+def _choose(
+    state: ControlState,
+    inputs: ControlInputs,
+    config: ControlConfig,
+    main_water: float,
+    closed: Collection[str],
+) -> WaterDecision:
+    """The groups' water now (``core.water.choose``). ``main_water``: the main curve's, with its
+    correction; ``closed``: the mixed circuits whose valve is closed for safety."""
+    rooms = _water_rooms(inputs, config)
+    return choose(
+        state.water,
+        water_groups(config),
+        rooms,
+        water_callers(rooms, inputs.now, config.zone_max_age_s),
+        main_water=main_water,
+        outdoor=state.outdoor.effective,  # I28.2: the house's one, for every curve
+        now=inputs.now,
+        max_age=config.zone_max_age_s,
+        needs=_exact_needs(inputs, config),
+        asking=_asking_groups(inputs, config),
+        closed={circuit_group(circuit_id) for circuit_id in closed},
     )
 
 
-def claim_hold_s(cycles: Iterable[float | None]) -> float:
-    """I28.3: how long a circuit's claim holds after its last call — ``CLAIM_HOLD_S``, or
-    ``CLAIM_CYCLES`` of its slowest room's cycle (seconds; ``None`` where VT tells none) where that
-    is longer. A cycle that is no positive finite number counts for nothing."""
-    known = [c for c in cycles if c is not None and math.isfinite(c) and c > 0]
-    return max([CLAIM_HOLD_S, *(CLAIM_CYCLES * c for c in known)])
+@dataclass(frozen=True, slots=True)
+class _Chosen:
+    """Whose water it is at this step. ``main``: the main curve is part of it — always where it is
+    the only water; ``need``: the water the groups with their own need of the boiler, ``None``
+    where they set none; ``exact``: the highest a claiming circuit's entity asks for, whose change
+    is decided at once; ``claiming``: the groups that call or are held; ``calling``: one of them
+    calls now, or a circuit run by other automation without a group asks; ``groups``: those told to
+    set the water; ``after_pause``: the setpoint starts at its target (R5.3); ``second``: the
+    circuit the boiler mixes itself — among ``claiming`` only where it needs of this water."""
+
+    main: bool = True
+    need: float | None = None
+    exact: float | None = None
+    claiming: tuple[str, ...] = ()
+    calling: bool = False
+    after_pause: bool = False
+    source: WaterSource | None = None
+    second: GroupNeed | None = None
+
+    @property
+    def groups(self) -> tuple[str, ...]:
+        return () if self.source is None else self.source.groups
 
 
-def _claim_holds(called_at: float | None, now: float, hold_s: float) -> bool:
-    """A claim called within ``hold_s``; one called "later than now" — the clock set back —
-    still holds (the warmer side)."""
-    return called_at is not None and now - called_at < hold_s
+def _choose_water(
+    state: ControlState,
+    inputs: ControlInputs,
+    config: ControlConfig,
+    asks: CircuitsAsking,
+    main_water: float,
+    *,
+    waits_at_main: bool,
+) -> _Chosen:
+    """Whose water the boiler gives now, and what the groups with their own need of it; no limit
+    applied. A circuit that chose the main curve takes it as the main curve's rooms do; what its
+    entity asks for beyond it is a need. While no group claims the water, the main curve applies
+    also where a circuit run by other automation without a group asks, as it did before W32, and
+    where ``waits_at_main``: nothing can ask for heat and no outdoor temperature is known, so
+    ``main_water`` is the lowest water, never a circuit's design point (decision 3). While such a
+    circuit without a group asks, the house does not pause: a group that begins to call beside it
+    changes the water by the ramp."""
+    if not _grouped(config):
+        return _Chosen()
+    decided = _choose(state, inputs, config, main_water, inputs.mixing_closed)
+    claiming = {
+        need.group_id: need.boiler
+        for need in decided.needs
+        if need.claims and not need.own_setpoint
+    }
+    mixed = {g.group_id for g in config.own_water if g.mixer is Mixer.BOILER}
+    second = next((need for need in decided.needs if need.group_id in mixed), None)
+    source = _with_other_circuits(decided, inputs, config, asks, main_water)
+    exact = max((v for k, v in _exact_needs(inputs, config).items() if k in claiming), default=None)
+    others = any(o.circuit_id in asks.asking for o in config.other_automation if not o.grouped)
+    if claiming:
+        on_main = {g.group_id for g in water_groups(config) if g.choice is WaterChoice.MAIN}
+        main = not on_main.isdisjoint(claiming)
+        own = (
+            boiler
+            for key, boiler in claiming.items()
+            if key not in on_main or boiler > main_water + _EPSILON
+        )
+        need = max(own, default=None)
+    else:
+        main = waits_at_main or others or decided.value == main_water
+        need = None if main else decided.value
+    calling = others or any(
+        group.claims and group.calling and not group.own_setpoint for group in decided.needs
+    )
+    after_pause = decided.after_pause and not others
+    return _Chosen(main, need, exact, tuple(claiming), calling, after_pause, source, second)
 
 
-def _curve_hold_s(inputs: ControlInputs, config: ControlConfig) -> float:
-    """How long the curve's claim holds: by the cycles of its rooms — those on no mixed circuit."""
-    return claim_hold_s(z.cycle_s for z in inputs.zones if not _mixing_only(z.zone_id, config))
+def _second_circuit(
+    state: ControlState,
+    config: ControlConfig,
+    chosen: _Chosen,
+    asks: CircuitsAsking,
+    want_heat: bool,
+) -> tuple[ControlState, bool, SecondNeed | None]:
+    """R6.3: whether the first circuit heats, and what the second one — the one the boiler mixes
+    itself — is to do. Whether the boiler heats is decided as ever (``want_heat``); the rooms only
+    choose which circuit is enabled: whoever claims the water, and while nobody does the circuits
+    enabled last. Where the second one's water is made of the first one's (EMS-ESP), the first
+    always heats with the boiler."""
+    need = chosen.second
+    if need is None:
+        return state, want_heat, None
+    first = bool(chosen.claiming or asks.asking)
+    known = first or need.claims
+    if want_heat and known and need.own_setpoint:
+        state = replace(state, first_enabled=first)
+    claims = need.claims if known else None
+    second = SecondNeed(need.water, need.calling, claims, want_heat, config.boiler_max)
+    return state, want_heat and (state.first_enabled or not need.own_setpoint), second
 
 
-def _mixing_hold_s(inputs: ControlInputs, circuit: MixingCircuit) -> float:
-    """How long a mixed circuit's claim holds: by the cycles of its rooms."""
-    return claim_hold_s(z.cycle_s for z in inputs.zones if circuit.calls({z.zone_id}))
-
-
-def _mixing_target(state: ControlState, circuit: MixingCircuit) -> tuple[float, float | None]:
-    """A mixed circuit's target now and the effective outdoor temperature its curve reads."""
-    if circuit.target_mode is MixingTarget.FIXED:
-        return circuit.target(None), None
-    outdoor = state.outdoor.effective  # I28.2: the house's one, for every curve
-    return circuit.target(outdoor), outdoor
+def _with_other_circuits(
+    decided: WaterDecision,
+    inputs: ControlInputs,
+    config: ControlConfig,
+    asks: CircuitsAsking,
+    main_water: float,
+) -> WaterSource:
+    """R8: whose water it is with the circuits run by other automation that ask and are no group of
+    ``core.water`` (I8; the user has not answered what their water is): one is named where its
+    need is the highest, or where nothing else claims the water. Then the main curve applies too
+    (``_choose_water``): where no need of theirs is above ``main_water``, or none is known, the
+    water is the main curve's and its group is named with them. Only told: their need holds the
+    water as before (``CircuitsAsking.floor``)."""
+    source = decided.source
+    needs: dict[OtherAutomation, float] = {}
+    for other in config.other_automation:
+        if other.circuit_id in asks.asking and not other.grouped:
+            read = inputs.circuit_needs.get(other.circuit_id)
+            need = other.needed if read is None else read
+            needs[other] = -math.inf if need is None else need
+    highest = max(needs.values(), default=-math.inf)
+    nobody = source.basis is WaterBasis.NOBODY
+    if not needs or (not nobody and highest < decided.value - _EPSILON):
+        return source
+    first = [other for other, need in needs.items() if need >= highest - _EPSILON]
+    groups = tuple(circuit_group(other.circuit_id) for other in first)
+    wanting = _wanting(inputs, config) - config.outside_zones  # never named (R1)
+    rooms = {z for other in first for z in wanting if other.every_room or z in other.zones}
+    if nobody:
+        if highest <= main_water + _EPSILON:
+            groups = (MAIN_GROUP, *groups)
+    elif highest <= decided.value + _EPSILON:  # the same need: both are named
+        groups = (*source.groups, *groups)
+        if source.basis is WaterBasis.CALLING:
+            rooms |= set(source.rooms)
+    return WaterSource(
+        WaterBasis.CALLING,
+        groups,
+        tuple(z.zone_id for z in inputs.zones if z.zone_id in rooms),
+        source.unknown_rooms,
+    )
 
 
 def _mixing_needs(
     state: ControlState, inputs: ControlInputs, config: ControlConfig
 ) -> tuple[MixingNeed, ...]:
-    """I28: each mixed circuit at this step — its target, its call and claim, its need."""
-    now = inputs.now
-    wanting = _wanting(inputs, config) if config.mixing else set()
+    """I28: each mixed circuit at this step — its target, whether it calls and counts as heating,
+    its need. One closed for safety is told as heating too, its need left out."""
+    if not config.mixing:
+        return ()
+    # The main curve's water plays no part in what the mixed circuits need.
+    decided = _choose(state, inputs, config, main_water=0.0, closed=())
+    found = {need.group_id: need for need in decided.needs}
     needs: list[MixingNeed] = []
     for circuit in config.mixing:
-        target, outdoor = _mixing_target(state, circuit)
-        called_at = state.mixing_called_at.get(circuit.circuit_id)
-        claims = _claim_holds(called_at, now, _mixing_hold_s(inputs, circuit))
-        valve_open = circuit.circuit_id not in inputs.mixing_closed
-        need = boiler_need(target) if claims and valve_open else None
+        own = found[circuit_group(circuit.circuit_id)]
+        follows_outdoor = circuit.target_mode is MixingTarget.CURVE
+        outdoor = state.outdoor.effective if follows_outdoor else None
+        sets_water = own.claims and circuit.circuit_id not in inputs.mixing_closed
         needs.append(
-            MixingNeed(circuit.circuit_id, target, circuit.calls(wanting), claims, need, outdoor)
+            MixingNeed(
+                circuit.circuit_id,
+                circuit.target(outdoor),
+                own.calling,
+                own.claims,
+                own.boiler if sets_water else None,
+                outdoor,
+            )
         )
     return tuple(needs)
-
-
-def _claims(
-    state: ControlState, inputs: ControlInputs, config: ControlConfig
-) -> tuple[bool, tuple[str, ...], float | None]:
-    """I28.3: whether the curve applies — its claim holds, or no mixed circuit claims the water —,
-    the mixed circuits that claim it (their valve not closed for safety), and the highest need
-    among them."""
-    if not config.mixing:
-        return True, (), None
-    needs = {
-        m.circuit_id: m.need for m in _mixing_needs(state, inputs, config) if m.need is not None
-    }
-    claiming = tuple(sorted(needs))
-    curve = (
-        _claim_holds(state.curve_called_at, inputs.now, _curve_hold_s(inputs, config))
-        or not claiming
-    )
-    return curve, claiming, max(needs.values(), default=None)
 
 
 SATISFIED = 0.7  # every zone below this opening is clearly satisfied
@@ -1537,11 +1845,25 @@ def _saturated(zone: ZoneState) -> bool:
     return zone.fully_open  # one meaning, shared with the critical zone
 
 
+def _on_main_curve(inputs: ControlInputs, config: ControlConfig) -> frozenset[str] | None:
+    """The rooms that judge the main curve: those on the circuits it serves
+    (``ControlConfig.curve_zones``, I8, F6; ``None``: every room) and, where the settings give
+    anyone water of their own (W32), of them only the main curve's group's."""
+    if not config.own_water:
+        return config.curve_zones
+    groups = water_groups(config)
+    main = next((group for group in groups if group.group_id == MAIN_GROUP), None)
+    if main is None:
+        return frozenset()
+    rooms = frozenset(zone.zone_id for zone in group_rooms(main, groups, inputs.zones))
+    return rooms if config.curve_zones is None else rooms & config.curve_zones
+
+
 def _counted(inputs: ControlInputs, config: ControlConfig) -> list[ZoneState]:
     """The zones the correction judges: heating enabled, and known. A window is VT's to act on
     (I8.1b): a zone it holds off or lowers for one no longer asks, nor looks short."""
     now = inputs.now
-    curve = config.curve_zones  # the curve's circuit's zones (I8, F6); None: every zone
+    curve = _on_main_curve(inputs, config)
     return [
         z
         for z in inputs.zones

@@ -18,6 +18,7 @@ numbers and to wrong, missing and mixed-up input."""
 
 from __future__ import annotations
 
+import dataclasses
 import sys
 from dataclasses import dataclass
 from pathlib import Path
@@ -386,28 +387,27 @@ async def test_mv2_fails_where_the_floor_alone_gets_the_radiators_curve(
     """A plugin that keeps the radiators' curve while only the floor calls."""
     from custom_components.vtherm_smart_boiler.core import controller
 
-    claims = controller._claims
+    choose = controller._choose_water
 
-    def curve_always(*args: Any) -> tuple[bool, tuple[str, ...], float | None]:
-        _curve, claiming, need = claims(*args)
-        return True, claiming, need
+    def curve_always(*args: Any, **kwargs: Any) -> Any:
+        return dataclasses.replace(choose(*args, **kwargs), main=True)
 
-    monkeypatch.setattr(controller, "_claims", curve_always)
+    monkeypatch.setattr(controller, "_choose_water", curve_always)
     r = await bench.scenario("MV2")
     assert "the boiler's water at the floor's need" in failed(r)
     assert "cooler than the radiators' curve" in failed(r)
 
 
 @pytest.mark.parametrize("bench", ["standalone"], indirect=True)
-async def test_mv3_fails_where_the_claim_does_not_hold(
+async def test_mv3_fails_where_the_hold_is_too_short(
     bench: Bench, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """A plugin whose radiators' claim ends a minute after the room's last call."""
-    from custom_components.vtherm_smart_boiler.core import controller
+    """A plugin whose radiators hold the water for a minute only after the room's last call."""
+    from custom_components.vtherm_smart_boiler.core import water
 
-    monkeypatch.setattr(controller, "CLAIM_HOLD_S", 60.0)
+    monkeypatch.setattr(water, "hold_s", lambda _cycles: 60.0)
     r = await bench.scenario("MV3")
-    assert "held at the radiators' curve for 20 min" in failed(r)
+    assert "held at the radiators' curve for 10 min" in failed(r)
 
 
 @pytest.mark.parametrize("bench", ROLES, indirect=True)
@@ -483,16 +483,17 @@ async def test_mv6_fails_where_the_valve_is_left_open(
 
 
 def test_the_runner_judges_by_the_plugin_s_numbers(runner: Any) -> None:
-    """The runner's numbers are the plugin's (``core.mixing``, ``core.controller``) and the
+    """The runner's numbers are the plugin's (``core.mixing``, ``core.water``) and the
     setup script's circuit (the 45 °C a floor behind a valve the plugin runs is offered)."""
     from custom_components.vtherm_smart_boiler.config_flow import MIXING_FLOOR_MAX_C
-    from custom_components.vtherm_smart_boiler.core import controller, mixing
+    from custom_components.vtherm_smart_boiler.core import mixing, water
+    from custom_components.vtherm_smart_boiler.core.installation import CircuitControl
 
     module = runner("mixing")
-    assert module.MARGIN_K == mixing.MIXING_MARGIN_K
+    assert module.EXCESS_K == mixing.EXCESS_FIRST_K[CircuitControl.MIXING_VALVE]
     assert (module.OVERHEAT_K, module.OVERHEAT_S) == (mixing.OVERHEAT_K, mixing.OVERHEAT_S)
     assert module.STUCK_S == mixing.STUCK_S
-    assert module.CLAIM_HOLD_S == controller.CLAIM_HOLD_S
+    assert module.HOLD_S == water.HOLD_S
     setup = sys.modules["setup_instance"]
     assert setup.MIXING_MAX == MIXING_FLOOR_MAX_C
     assert module.HOT_ENOUGH > setup.MIXING_MAX + mixing.OVERHEAT_K

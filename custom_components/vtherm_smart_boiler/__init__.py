@@ -219,6 +219,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: SmartBoilerConfigEntry) 
         _report_outdoor_cutoff(hass, entry, config)
         _report_thermostat_kind(hass, entry, config)
         _report_technology(hass, entry, config)
+        _report_circuit_water(hass, entry, config)
         _report_changed_defaults(hass, entry)
         await coordinator.async_start()
         await coordinator.async_config_entry_first_refresh()
@@ -301,6 +302,7 @@ def _register_set_control(hass: HomeAssistant, entry: SmartBoilerConfigEntry) ->
     from homeassistant.helpers import config_validation as cv
 
     from .config import text_placeholders
+    from .control import entry_config_of
     from .units import system_unit
 
     async def set_control(call: ServiceCall) -> None:
@@ -310,7 +312,7 @@ def _register_set_control(hass: HomeAssistant, entry: SmartBoilerConfigEntry) ->
             )
         coordinator = getattr(entry, "runtime_data", None)
         unit = None if coordinator is None else coordinator.control
-        if unit is None or unit.hand_back_only:
+        if coordinator is None or unit is None or unit.hand_back_only:
             raise ServiceValidationError(
                 translation_domain=DOMAIN, translation_key="control_not_running"
             )
@@ -319,6 +321,7 @@ def _register_set_control(hass: HomeAssistant, entry: SmartBoilerConfigEntry) ->
             # runs with where this run does not.
             refused = await unit.async_switch_on(entry.options)
             if refused:
+                config = entry_config_of(entry.options) or coordinator.config
                 raise ServiceValidationError(
                     translation_domain=DOMAIN,
                     translation_key=f"blocked_{refused[0]}",
@@ -326,6 +329,8 @@ def _register_set_control(hass: HomeAssistant, entry: SmartBoilerConfigEntry) ->
                     translation_placeholders={
                         **text_placeholders(system_unit(hass.config.units.temperature_unit)),
                         "count": str(len(refused) - 1),
+                        # W32: the circuits the reason concerns, where its text names them.
+                        "circuits": config.blocker_circuits(refused[0]),
                     },
                 )
         elif not await unit.async_set_enabled(False):
@@ -403,6 +408,7 @@ async def _async_setup_failed(
     notice would come and go with every one."""
     from . import feature_manager
     from .control import report_owed_hand_back
+    from .second_drive import stored_debts, stored_hold
 
     logger = logging.getLogger(__name__)
     try:
@@ -428,6 +434,10 @@ async def _async_setup_failed(
         if not _units(coordinator) and owes_hand_back(coordinator.stored_control):
             # Owed with nothing to make it (the options that took the boiler are gone).
             report_owed_hand_back(hass, entry.entry_id, persistent=True)
+        elif not _units(coordinator) and stored_hold(coordinator.stored_control):
+            # The same, of the circuit the boiler mixes itself alone (W32).
+            debts = stored_debts(coordinator.stored_control)
+            report_owed_hand_back(hass, entry.entry_id, persistent=True, second=debts)
         _report_not_heated(hass, entry, coordinator.stored_control)
         if not retried:
             _tell_held_valves(coordinator)
@@ -544,7 +554,22 @@ async def async_migrate_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         _migrate_correction_not_offered(hass, entry)
     if entry.minor_version < 35:
         _migrate_outdoor_cutoff(hass, entry)
+    if entry.minor_version < 36:
+        _migrate_return_by_itself(hass, entry)
     return True
+
+
+def _migrate_return_by_itself(hass: HomeAssistant, entry: ConfigEntry) -> None:
+    """Minor version 36 (the owner, 2026-12-25): control no longer returns by itself after another
+    controller — the latch's repair issue restores it instead —, so both options go from the
+    control section, whatever they held; every other stored value stays. A control section of
+    another shape is left for the reader, which names it."""
+    from .control_config import without_return
+
+    options = dict(entry.options)
+    if CONTROL in options:
+        options[CONTROL] = without_return(options[CONTROL])
+    hass.config_entries.async_update_entry(entry, options=options, minor_version=36)
 
 
 def _migrate_outdoor_cutoff(hass: HomeAssistant, entry: ConfigEntry) -> None:
@@ -1510,8 +1535,10 @@ async def async_remove_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
         "control_state_not_saved",  # the control store cannot be written (PB-16)
         "control_latched",  # the entry's one latch issue (V7)
         "no_zone_known",  # every zone unknown (decision 3, X3)
+        "rooms_silent",  # rooms VT gives nothing of, another known (W32, Q1)
         KIND_ISSUE,  # the thermostat-terminals question not answered (X6)
         "boiler_technology_missing",  # stored as "not condensing" before the question (2026-11-30)
+        "circuit_water_needed",  # circuits that have not said which water they get (W32)
         "wall_thermostat_fallback",  # the wall thermostat on a gateway set low (X6)
         "lowest_water_suggestion",  # the lowest water temperature's suggestion (X6)
         "control_options_invalid",
@@ -1687,6 +1714,36 @@ def _report_technology(hass: HomeAssistant, entry: ConfigEntry, config: EntryCon
     )
 
 
+def _report_circuit_water(hass: HomeAssistant, entry: ConfigEntry, config: EntryConfig) -> None:
+    """W32 (the owner, 2026-12-24): where control sets the water and circuits have not said which
+    water they get, one fixable repair issue asks for all of them (``repairs.CircuitWaterFlow``).
+    An error where control stays refused until then — two or more circuits fed straight from the
+    boiler, or one of other automation without a mixer that has not said whether it feeds a floor
+    —, a warning where all goes on as before. It goes at the setup after the last answer, from the
+    repair or the settings."""
+    from homeassistant.helpers import issue_registry as ir
+
+    from .control_config import circuit_blockers
+    from .repairs import CIRCUIT_WATER_ISSUE, STRAIGHT_STEP, circuits_to_answer
+
+    issue_id = f"{CIRCUIT_WATER_ISSUE}_{entry.entry_id}"
+    waiting = circuits_to_answer(entry.options) if config.control.configured else {}
+    if not waiting:
+        ir.async_delete_issue(hass, DOMAIN, issue_id)
+        return
+    unanswered = circuit_blockers(config.installation).get("underfloor_not_answered", ())
+    refused = STRAIGHT_STEP in waiting.values() or not waiting.keys().isdisjoint(unanswered)
+    ir.async_create_issue(
+        hass,
+        DOMAIN,
+        issue_id,
+        is_fixable=True,
+        severity=ir.IssueSeverity.ERROR if refused else ir.IssueSeverity.WARNING,
+        translation_key=CIRCUIT_WATER_ISSUE,
+        data={"entry_id": entry.entry_id},
+    )
+
+
 def _report_changed_defaults(hass: HomeAssistant, entry: ConfigEntry) -> None:
     """The owner's decision of 2026-11-30: a value the user chose for an option whose default
     the evidence changed is reviewed — a repair issue for each review still waiting
@@ -1741,6 +1798,7 @@ async def _async_report_owed_stored(
     mixing valves it holds (W42). The state as read; ``None`` where it could not be."""
     from .control import report_owed_hand_back
     from .coordinator import async_read_control_state
+    from .second_drive import stored_debts, stored_hold
 
     state: Mapping[str, Any] | None = None
     try:
@@ -1752,6 +1810,9 @@ async def _async_report_owed_stored(
         owed, state = read.owed, read.state
     if owed:
         report_owed_hand_back(hass, entry.entry_id, persistent=True)
+    elif state is not None and stored_hold(state):  # W32: the circuit the boiler mixes itself alone
+        debts = stored_debts(state)
+        report_owed_hand_back(hass, entry.entry_id, persistent=True, second=debts)
     if state is not None:
         # W42: the holds stay stored; the next setup that reads the settings decides.
         _tell_stored_valves(hass, state)
@@ -1816,12 +1877,12 @@ def _hand_back_unit(
     the connection's file writes through it (``options_taken_with``) — and does nothing else;
     whole, where the last run's stop skipped it at a settings save and the carry is fresh
     (I23.5, R3.5)."""
-    from homeassistant.helpers import issue_registry as ir
-
-    from .control import ControlUnit
+    from .control import ControlUnit, report_owed_hand_back
     from .control_config import options_taken_with
+    from .second_drive import stored_debts, stored_hold
 
-    if not owes_hand_back(stored):
+    # W32: the circuit the boiler mixes itself too, where that hold alone was left.
+    if not owes_hand_back(stored) and not stored_hold(stored):
         return None
     taken_with = stored.get("taken_with")
     # Whatever cannot be read: the user is asked to hand back by hand.
@@ -1831,16 +1892,8 @@ def _hand_back_unit(
             "A hand-back is owed, but the options that took the boiler are gone: return the "
             "boiler to its own control by hand"
         )
-        entry_id = coordinator.config_entry.entry_id
-        ir.async_create_issue(
-            hass,
-            DOMAIN,
-            f"hand_back_owed_{entry_id}",
-            is_fixable=True,
-            severity=ir.IssueSeverity.ERROR,
-            translation_key="hand_back_owed",
-            data={"entry_id": entry_id},
-        )
+        debts = None if owes_hand_back(stored) else stored_debts(stored)
+        report_owed_hand_back(hass, coordinator.config_entry.entry_id, second=debts)
         return None
     unit = ControlUnit(hass, coordinator, options, raw=taken_with, hand_back_only=True)
     unit.restore(stored, carry)

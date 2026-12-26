@@ -329,8 +329,7 @@ def test_a_circuit_not_asking_is_held_off_and_an_unreadable_request_asks_nothing
 
 def test_with_no_mixing_circuit_and_the_claims_cleared_there_is_no_crash() -> None:
     state, decisions = run([inputs(t) for t in (0.0, 10.0)], CUT_FLOOR)
-    assert state.curve_called_at is None
-    assert state.mixing_called_at == {}
+    assert state.water.called_at == {}
     assert len(decisions) == 2
 
 
@@ -467,16 +466,14 @@ def test_the_claims_are_cleared_at_the_step_the_cutoff_starts() -> None:
     # Warm from the first step: the cut-off compares the curve's slow mean too (hours), so a
     # jump from a cold reading would not hold at once. The option is off in this first run.
     state, [decision] = run([inputs(0.0, outdoor_sensor=25.0, zones=rooms(0.0))], mixed)
-    assert state.curve_called_at is not None
-    assert "floor" in state.mixing_called_at
+    assert set(state.water.called_at) == {"main", "floor"}
     assert decision.mixing[0].claims is True
     cutoff = replace(mixed, outdoor_cutoff=CUT)
     step = inputs(10.0, outdoor_sensor=25.0, zones=rooms(10.0))
     state, [started] = run([step], cutoff, state)
     assert started.mode is ControlMode.IDLE
     assert holds(state)
-    assert state.curve_called_at is None
-    assert state.mixing_called_at == {}
+    assert state.water.called_at == {}
     assert started.mixing[0].claims is False
 
 

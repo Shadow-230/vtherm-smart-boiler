@@ -23,18 +23,19 @@ from custom_components.vtherm_smart_boiler.control import (
     ControlAlarm,
     control_alarms_for,
 )
-from custom_components.vtherm_smart_boiler.core.curve import DEFAULT_SLOPE
+from custom_components.vtherm_smart_boiler.core.curve import DEFAULT_SLOPE, curve_of
 from custom_components.vtherm_smart_boiler.core.mixing import (
-    MIXING_MARGIN_K,
     OVERHEAT_S,
     STUCK_S,
 )
+from custom_components.vtherm_smart_boiler.core.water import EXCESS_DEFAULT_K
 from custom_components.vtherm_smart_boiler.websocket_api import installation_view
 
 from .test_control import (  # the rig fixture comes with them
     STRAIGHT_CIRCUIT,
     Rig,
     add_entry,
+    heating_on,
     options,
     rig,  # noqa: F401
     set_up,
@@ -145,20 +146,20 @@ async def test_the_valve_regulates_and_the_boiler_gives_the_highest_need(rig: Ri
     assert state["drive_failed"] is False
     # both circuits call: the radiators' curve or the floor's need, the higher
     setpoint = rig.gateway.setpoints()[-1]
-    assert setpoint >= FLOOR_TARGET + MIXING_MARGIN_K - 0.05
+    assert setpoint >= FLOOR_TARGET + EXCESS_DEFAULT_K - 0.05
     services = rig.entry.runtime_data.control.allowed_services
     assert ("valve", "set_valve_position") in services
     assert rig.plugin_calls() <= services | {("weather", "get_forecasts")}
 
 
-async def test_only_the_floor_calling_runs_the_boiler_at_its_target_plus_the_margin(
+async def test_only_the_floor_calling_runs_the_boiler_at_its_target_plus_the_excess(
     rig: Rig,
 ) -> None:
     await start_mixing(rig)
     rig.zones.set("living", hvac_action="idle", valve_open_percent=0, on_percent=0.0)
     await rig.switch(True)
     await rig.advance(60)
-    assert rig.gateway.setpoints()[-1] == FLOOR_TARGET + MIXING_MARGIN_K
+    assert rig.gateway.setpoints()[-1] == FLOOR_TARGET + EXCESS_DEFAULT_K
     assert "mixing_only" in rig.state("sensor", "control_state").attributes["reasons"]
 
 
@@ -398,7 +399,7 @@ async def test_without_a_mixing_valve_its_alarms_are_left_out(rig: Rig) -> None:
 
 async def test_the_ai_tools_and_the_diagnostics_tell_each_mixing_circuit(rig: Rig) -> None:
     """I28.5: the boiler's status names each mixing valve now — its target, the mixed water,
-    what the valve was told —, the curve tool its own water and the margin; the diagnostics its
+    what the valve was told —, the curve tool its own water and the excess; the diagnostics its
     settings and the status its state."""
     from custom_components.vtherm_smart_boiler.diagnostics import (
         async_get_config_entry_diagnostics,
@@ -422,7 +423,7 @@ async def test_the_ai_tools_and_the_diagnostics_tell_each_mixing_circuit(rig: Ri
     [floor] = curve["mixing_circuits"]
     assert (floor["follows"], floor["slope"], floor["shift"]) == ("curve", 0.4, 1.0)
     assert floor["highest_water"] == FLOOR_MAX
-    assert floor["margin"] == MIXING_MARGIN_K
+    assert floor["excess"] == EXCESS_DEFAULT_K
     assert floor["fixed_water"] is None
     assert rig.entry is not None
     found = await async_get_config_entry_diagnostics(rig.hass, rig.entry)
@@ -439,7 +440,7 @@ async def test_the_ai_tools_and_the_diagnostics_tell_each_mixing_circuit(rig: Ri
         "fixed": None,
         "slope": 0.4,
         "shift": 1.0,
-        "margin_k": MIXING_MARGIN_K,
+        "excess_k": EXCESS_DEFAULT_K,
     }
     assert mixing["sensor"].startswith("entity_")  # redacted
     assert found["control"]["status"]["mixing"][0]["circuit"] == "floor"
@@ -751,7 +752,7 @@ async def test_w41_a_close_the_controller_cannot_make_holds_the_boiler_at_the_ma
     assert log.writes[-1] == (TARGET, FLOOR_TARGET)  # held at 30
     assert not _w41_held(rig)
     if only_floor:
-        assert rig.gateway.setpoints()[-1] == FLOOR_TARGET + MIXING_MARGIN_K
+        assert rig.gateway.setpoints()[-1] == FLOOR_TARGET + EXCESS_DEFAULT_K
     else:
         assert rig.gateway.setpoints()[-1] > FLOOR_MAX
     _w41_range(rig.hass, TARGET, 45.0, 80.0)  # the controller's range changed
@@ -1277,3 +1278,143 @@ def test_w41_the_repair_issue_has_its_text_and_leaves_no_placeholder_open(langua
     found = set(re.findall(r"\{(\w+)\}", issue["description"]))
     assert found <= {"circuit", "entity", "lowest", "maximum"}
     assert {"entity", "lowest", "maximum"} <= found
+
+
+# --- W32, step 5a: the excess, a field of the circuit, and a room whose own valve regulates it ---
+
+
+async def _only_the_floor(rig: Rig, drive: str = "position", **circuit: Any) -> list:
+    """Only the floor calls, control on for a minute."""
+    writes = await start_mixing(rig, drive, **circuit)
+    rig.zones.set("living", hvac_action="idle", valve_open_percent=0, on_percent=0.0)
+    await rig.switch(True)
+    await rig.advance(60)
+    return writes
+
+
+@pytest.mark.parametrize("excess", [0, 5, 12.5, 20])
+async def test_the_boiler_gives_the_floor_s_water_plus_its_own_excess(
+    rig: Rig, excess: float
+) -> None:
+    await _only_the_floor(rig, water_excess=excess)
+    assert rig.gateway.setpoints()[-1] == FLOOR_TARGET + excess
+    assert mixing_state(rig)["target"] == FLOOR_TARGET  # the boiler's water only
+
+
+async def test_the_excess_is_never_written_to_the_controller(rig: Rig) -> None:
+    """Drive A gets the water the floor needs, not the boiler's."""
+    writes = await _only_the_floor(rig, "target", water_excess=20)
+    assert rig.gateway.setpoints()[-1] == FLOOR_TARGET + 20
+    assert writes == [(TARGET, FLOOR_TARGET)]
+
+
+@pytest.mark.parametrize(
+    "raw",
+    [None, "", "warm", "nan", float("nan"), float("inf"), -1, 20.5, 500, True, [10], {"k": 10}],
+    ids=str,
+)
+async def test_an_excess_missing_or_not_usable_is_5_k_and_control_runs(rig: Rig, raw: Any) -> None:
+    """A stored value nobody can read never stops the heating, nor makes the water wrong."""
+    await _only_the_floor(rig, water_excess=raw)
+    assert rig.gateway.setpoints()[-1] == FLOOR_TARGET + 5.0
+    assert rig.state("binary_sensor", "control").attributes["blockers"] == []
+
+
+async def test_the_excess_is_told_as_it_is_set(rig: Rig) -> None:
+    from custom_components.vtherm_smart_boiler.diagnostics import (
+        async_get_config_entry_diagnostics,
+    )
+
+    from .test_llm import answer, expose, exposure
+
+    await _only_the_floor(rig, water_excess=8.5)
+    await exposure(rig.hass)
+    expose(rig.hass, rig.entity("sensor", "control_state"))
+    [floor] = (await answer(rig.hass, "heating_curve"))["mixing_circuits"]
+    assert floor["excess"] == 8.5
+    assert "margin" not in floor
+    [mixing] = (await async_get_config_entry_diagnostics(rig.hass, rig.entry))["control"]["mixing"]
+    assert mixing["excess_k"] == 8.5
+    assert "margin_k" not in mixing
+
+
+@pytest.mark.parametrize(("excess", "needed"), [(0, None), (2, None), (10, "50 °C")])
+async def test_the_warning_takes_the_circuit_s_own_excess(
+    rig: Rig, excess: float, needed: str | None
+) -> None:
+    """The straight circuit holds the boiler to 42 °C, the floor's maximum is 40 °C: the warning
+    comes only where 40 plus the excess is above 42."""
+    rig.zones.add("bath", hvac_action="heating", valve_open_percent=60, on_percent=0.6)
+    devices(rig.hass)
+    entry_options = mixing_options(rig, water_excess=excess)
+    entry_options["circuits"][0] |= {"max_flow": 42.0}
+    await set_up(rig, add_entry(rig, entry_options))
+    issue = ir.async_get(rig.hass).async_get_issue(
+        DOMAIN, f"{MIXING_MARGIN_ISSUE}_{rig.entry.entry_id}_floor"
+    )
+    if needed is None:
+        assert issue is None
+    else:
+        assert issue is not None
+        assert (issue.translation_placeholders or {})["needed"] == needed
+
+
+VALVE_CONTROL = {
+    "thermostat_type": "thermostat_over_climate",
+    "auto_regulation_mode": "auto_regulation_valve",
+}
+
+
+async def _idle_head(rig: Rig, settings: dict[str, Any], *, bath: bool = True) -> None:
+    """The radiators' room asks for heat and its valve is open, but its head reports no device
+    active, as an idle radiator head does; the floor calls or not."""
+    await start_mixing(rig)
+    rig.zones.configure("living", **settings)
+    rig.zones.set(
+        "living",
+        hvac_action="heating",
+        valve_open_percent=60,
+        on_percent=0.6,
+        specific_states={"is_device_active": False},
+    )
+    if not bath:
+        rig.zones.set("bath", hvac_action="idle", valve_open_percent=0, on_percent=0.0)
+    await rig.switch(True)
+    await rig.advance(60)
+
+
+async def test_a_room_under_valve_control_with_an_idle_head_gets_its_water(rig: Rig) -> None:
+    """R2: VT regulates that room's valve itself, so an asking room with an open valve holds its
+    group's water whatever the head reports: the curve, above the floor's 35 °C."""
+    rig.outdoor = 0.0
+    await _idle_head(rig, VALVE_CONTROL)
+    await rig.advance(600)  # the water is next decided for the 0 °C read after the start
+    assert rig.gateway.setpoints()[-1] == pytest.approx(curve_of(1.0, 0.0).flow(0.0), abs=0.06)
+
+
+async def test_an_idle_head_does_not_start_the_boiler_by_itself(rig: Rig) -> None:
+    """R2: the rule is for the water alone — what starts the boiler is VT's helper."""
+    rig.zones.set_helper("off")
+    await _idle_head(rig, VALVE_CONTROL, bath=False)
+    await rig.advance(300)
+    assert not heating_on(rig)
+
+
+@pytest.mark.parametrize(
+    ("kind", "mode"),
+    [
+        (None, None),
+        ("thermostat_over_climate", None),
+        ("thermostat_over_climate", "auto_regulation_strong"),
+        ("thermostat_over_climate", ["auto_regulation_valve"]),
+        ("thermostat_over_climate", True),
+        ("thermostat_over_switch", "auto_regulation_valve"),  # the mode left over
+        (7, "auto_regulation_valve"),
+    ],
+)
+async def test_an_idle_head_of_any_other_thermostat_holds_no_water(
+    rig: Rig, kind: Any, mode: Any
+) -> None:
+    rig.outdoor = 0.0
+    await _idle_head(rig, {"thermostat_type": kind, "auto_regulation_mode": mode})
+    assert rig.gateway.setpoints()[-1] == FLOOR_TARGET + 5.0

@@ -139,6 +139,17 @@ hosta Proxmox, więc zapora na nim jest poza jego zasięgiem.
   istnieje tylko lokalnie, jest odrzucany. Sam skrypt musi być skryptem z `qas`, bajt w bajt:
   kopia, w której skrypt różni się od skryptu z `qas` choćby jednym bajtem (nowszy, starszy albo
   edytowany), jest odrzucana. Najpierw trzeba podciągnąć skrypt do `qas`.
+- Inna gałąź jest wysyłana tylko na słowo właściciela dla tej gałęzi (właściciel, 2026-12-25), by
+  zmianę dało się przetestować, zanim zostanie scalona: `--owner-branch NAME` bierze gałąź `NAME`
+  tego samego repozytorium na GitHubie zamiast `qas`. Razem z nim `--commit HASH` (pełny skrót
+  z 40 cyfr) bierze wcześniejszy commit tej gałęzi zamiast najnowszego, więc gałąź, która poszła
+  dalej w trakcie testu, można wdrożyć jeszcze raz taką, jaka była. Sam skrypt musi być wtedy
+  skryptem tego commita, bajt w bajt, tak jak w innym razie musi być skryptem z `qas`. Bez tych
+  argumentów wysyłany jest najnowszy `qas` i nic niescalonego do `qas` nie trafi na host
+  testowy. Błędne argumenty kończą się kodem 2: nazwa, która nie jest zwykłą nazwą gałęzi,
+  `--owner-branch` podane dwa razy, `--commit` bez `--owner-branch` albo skrót, który nie jest
+  pełny. Gałąź, której GitHub nie ma, albo commit spoza historii gałęzi na GitHubie jest
+  odrzucany (`Refused:`, kod 6). Gdzie ta część mówi `qas`, tam podana gałąź go zastępuje.
 - VT i SmartPI są jedynym wyjątkiem: to nie jest kod tego projektu i nadal pochodzą z `vendor/`.
   Przed każdym wdrożeniem robione są dwa sprawdzenia (warunek właściciela, 2026-12-20):
   1. Każde dowiązanie w `vendor/custom_components/` musi wskazywać folder, który podaje przypięcie
@@ -181,18 +192,20 @@ hosta Proxmox, więc zapora na nim jest poza jego zasięgiem.
   prowadzi, albo nieczytelny plik), daje linię `Refused:` z „the files could not be packed” i
   słowami samego `tar`, kod wyjścia 6; z hostem nie ma połączenia.
 - Co wypisuje wdrożenie (standardowe wyjście), w tej kolejności: próbny przebieg najpierw
-  wypisuje `Would deploy to …`; potem `Source: qas on GitHub (<adres>), commit
-  <commit>.`; po jednej linii dla VT i SmartPI — że to przypięcie z testów i najnowsze wydanie,
+  wypisuje `Would deploy to …`; potem `Source: <gałąź> on GitHub (<adres>), commit
+  <commit>.` (`qas` albo gałąź podana w `--owner-branch`), a z tym argumentem linię `Sent on the
+  owner's word (--owner-branch).`; po jednej linii dla VT i SmartPI — że to przypięcie z testów i najnowsze wydanie,
   albo że wyszło nowsze, pominięte na słowo właściciela (`--owner-declined`); z `--own-vt` jedna
   linia `VT and SmartPI: the instance's own (--own-vt).`; linię o Home Assistancie; przy
   prawdziwym wdrożeniu, po krokach na hoście, `Deployed to <host> (container …, port …); Home
   Assistant is restarting.`; i potem zapis w jednej linii: `Record: SOURCE=github
-  COMMIT=<commit> TREE=<tree> VT=<wersja> SMARTPI=<wersja> VT_NEWEST=<tag>
+  BRANCH=<gałąź> COMMIT=<commit> TREE=<tree> VT=<wersja> SMARTPI=<wersja> VT_NEWEST=<tag>
   SMARTPI_NEWEST=<tag>`. Próbny przebieg wypisuje zapis po linii o Home Assistancie, a po zapisie
   listę plików, które by wysłał.
 - Prawdziwe wdrożenie trzyma zapis w pliku `deployed.txt` w katalogu instancji na maszynie
-  testowej (`TEST_HA_DIR` albo `TEST_HA_DIR_N`), osiem linii: `DEPLOYED_AT=` (czas UTC albo
-  `unknown`, gdy zegar maszyny nie dał odpowiedzi), `SOURCE=github`, `COMMIT=`, `TREE=`, `VT=`,
+  testowej (`TEST_HA_DIR` albo `TEST_HA_DIR_N`), dziewięć linii: `DEPLOYED_AT=` (czas UTC albo
+  `unknown`, gdy zegar maszyny nie dał odpowiedzi), `SOURCE=github`, `BRANCH=` (`qas` albo gałąź
+  wysłana na słowo właściciela), `COMMIT=`, `TREE=`, `VT=`,
   `SMARTPI=`, `VT_NEWEST=`, `SMARTPI_NEWEST=` (cztery ostatnie to `own` z `--own-vt`). Każda
   instancja ma własny. Nie ma linii `CHANGES` ani commita `unknown`: gdy commita nie da się
   odczytać, wdrożenie jest odrzucane. Poprzedni zapis jest usuwany, gdy wymieniany jest pierwszy
@@ -201,8 +214,9 @@ hosta Proxmox, więc zapora na nim jest poza jego zasięgiem.
   takiego, który podaje pliki, których już nie ma.
 - Raport i pull request z `qas` do `main` podają przetestowany commit z tego zapisu i mówią, czy
   jego drzewo jest drzewem idącym do `main`.
-- J4 sprawdza zapis na starcie. Sesja testowa wdraża (najnowszy `qas`), staje na commicie, który
-  wypisało wdrożenie (pobiera `qas` z `origin`, potem przechodzi na ten commit) i uruchamia
+- J4 sprawdza zapis na starcie. Sesja testowa wdraża (najnowszy `qas` albo gałąź wskazana przez właściciela), staje na commicie, który
+  wypisało wdrożenie (pobiera `qas` albo tę gałąź z `origin`, potem przechodzi na ten commit;
+  program porównuje commit, nie nazwę gałęzi) i uruchamia
   scenariusze. Zanim cokolwiek połączy się z Home Assistantem, program robi te sprawdzenia, w tej
   kolejności. Przy pierwszym, które nie przejdzie, kończy jedną linią, `J4 refused: …`, i kodem
   wyjścia 1.
@@ -247,8 +261,8 @@ hosta Proxmox, więc zapora na nim jest poza jego zasięgiem.
   `compose.vendored.yaml`, konfigurację, którą nazywa `--config NAME` (`devenv/config/NAME.yaml`;
   domyślnie `devenv/config/configuration.yaml`) oraz — chyba że podano `--own-vt` — dołączone VT i
   SmartPI jako pliki — dowiązania do `vendor/` są zamieniane na pliki — jednym strumieniem tar
-  przez SSH. Wysyła tylko pliki `qas` w stanie, jaki trzyma GitHub, więc lokalna zmiana nie trafia
-  do żadnej instancji. Maszyna,
+  przez SSH. Wysyła tylko pliki `qas` (albo gałęzi wskazanej przez właściciela) w stanie, jaki trzyma
+  GitHub, więc lokalna zmiana nie trafia do żadnej instancji. Maszyna,
   która uruchamia skrypt, potrzebuje `git`, `curl`, `tar` i `ssh`, a także `python3`, chyba że
   podano
   `--own-vt` (czyta odpowiedź GitHuba; gdy brakuje `python3`, wdrożenie kończy się kodem 1 przed
@@ -267,6 +281,15 @@ hosta Proxmox, więc zapora na nim jest poza jego zasięgiem.
 W konfiguracjach nie ma `default_config`, więc nic nie skanuje sieci lokalnej. Do `config/`
 kopiowana jest tylko wybrana konfiguracja, jako `configuration.yaml`; własne pliki instancji w tym
 katalogu zostają nietknięte.
+
+Symulator potrafi dołożyć inne obiegi grzewcze, w ustawieniach albo w czasie pracy. `circuits`
+(albo usługa `boiler_sim.set_circuits`) wymienia obiegi zasilane wprost pompą własną, za stałym
+zaworem termostatycznym albo mieszane przez kocioł lub moduł mieszający; bez listy wracają
+skonfigurowane. `second_circuit` tworzy encje obiegu, który kocioł miesza sam, a
+`boiler_sim.set_second_circuit` ustawia jego usterki. `lowest_water` (albo
+`boiler_sim.set_lowest_water`) ustawia najniższą wodę, do jakiej pracuje kocioł, kto by o nią nie
+prosił. Pola usług opisuje `sim/custom_components/boiler_sim/services.yaml`. Służą tylko do testów
+i nie przechodzą przez restart.
 
 ## 4. Instalacja testowa
 
@@ -708,7 +731,7 @@ takiego obiegu się nie uruchamia i mówi dlaczego. Każdy ocenia encje symulato
 wtyczki: wodę i powody w stanie sterowania, temperaturę docelową obiegu, jego stan i
 bezpieczeństwo, alarmy, dziennik i zapisy do encji napędu. Sterowanie włącza się dopiero wtedy,
 gdy nie wzywa żaden pokój spoza scenariusza: pokój, który wzywa w pierwszym kroku, zajmuje wodę
-dla grzejników na 30 minut. Czeka też, aż VT prowadzi każdy wzywający pokój pełną mocą od początku
+dla grzejników na 15 minut. Czeka też, aż VT prowadzi każdy wzywający pokój pełną mocą od początku
 cyklu — `on_percent` VT co najmniej 0,99 i zawór pokoju włączony 70 s bez przerwy, w ciągu 20 minut
 (L52, J4 na `qas` bdc1a78): VT stosuje nową moc pokoju dopiero od następnego cyklu, a trwający cykl
 zachowuje swoją krótką część „wł.”, po której pomocnik VT się wyłącza, a sterowanie puszcza kocioł.
@@ -724,8 +747,8 @@ a kocioł musi grzać w 80 % z nich; z nich liczą się tylko odczyty, gdy pali 
 - MV2: wzywa tylko salon. Woda z kotła to cel podłogi plus 5 K, z powodem `mixing_only`, niżej niż
   krzywa grzejników, i taka jest ostatnio zapisana nastawa. Woda zmieszana dochodzi do celu.
 - MV3: zajęcie wody. Ze stanu MV2 sypialnia wzywa przez kilka minut: woda rośnie do krzywej
-  grzejników. Potem sypialnia przestaje wzywać: przez 20 minut woda zostaje na krzywej, nigdy z
-  `mixing_only`. Wraca do potrzeby podłogi nie wcześniej niż 30 minut po ostatnim wezwaniu
+  grzejników. Potem sypialnia przestaje wzywać: przez 10 minut woda zostaje na krzywej, nigdy z
+  `mixing_only`. Wraca do potrzeby podłogi nie wcześniej niż 15 minut (czas podtrzymania) po ostatnim wezwaniu
   sypialni.
 - MV4: za gorąca woda zmieszana. Na zewnątrz −15 °C, wzywają wszystkie pokoje, woda z kotła ma
   około 55 °C. Czas do zamknięcia liczy się od początku ostatniego nieprzerwanego odcinka powyżej
@@ -771,6 +794,54 @@ czujnik jest brany za ostatni odczyt (MV5), przejęty cel wraca powyżej maksimu
 otwarty (MV6). Na instancji encji salon należy do obiegu podłogi, więc U1 i U2 oznaczają jako
 podłogówkę tylko pokoje, które zasila tam pierwszy obieg: sypialnię i łazienkę. Te same testy
 uruchamiają U1, U2, N1 i S1 na tych dwóch instancjach i sprawdzają, że przechodzą obok podłogi.
+
+Woda według obiegów, które wzywają (W32), ma własne scenariusze. Każdy zakłada w symulatorze obiegi,
+których potrzebuje (`boiler_sim.set_circuits`), uruchamia wtyczkę na zmienionej kopii własnych
+ustawień instancji (`j4_faults.restart_with_stores`), a na końcu przywraca jedno i drugie, także po
+niepowodzeniu. Potrzebują symulatora z tego commita, z jego konfiguracją; przy starszym dają NOT
+RUN z powodem. Minuty są szacunkiem.
+
+`devenv/j4/water.py`, na instancji z bramką:
+
+- WC1 (15 min): aktualizacja z 0.2.8 z jednym obiegiem. Sterowanie samo działa dalej na głównej
+  krzywej i nie ma żadnej nowej naprawy.
+- WC2 (20 min): aktualizacja z 0.2.8 z dwoma obiegami. Sterowanie stoi i nic nie zapisuje, dopóki
+  naprawa nie ma odpowiedzi dla obu; stała woda 500 °C jest odrzucana.
+- WC3 (90 min): jeden obieg ze stałymi 30 °C, drugi na głównej krzywej. Wygrywa cieplejsza woda z
+  tych, które wzywają, podtrzymanie trwa 15 minut, a gdy nikt nie wzywa, woda czeka na krzywej.
+- WC4 (25 min): najwyższa woda 60 i 45 °C przy −15 °C na zewnątrz. Woda z kotła nigdy nie
+  przekracza 45 °C.
+- WC5 (40 min): pokój z podłogówką na obiegu grzejników, z własną wodą.
+- WC6 (25 min): obieg za stałym zaworem termostatycznym. Woda z kotła to potrzeba tego obiegu plus
+  nadwyżka. Żadna encja nie pokazuje wody za zaworem, więc tu nie jest ona sprawdzana.
+
+`devenv/j4/second.py`, na instancji przez encje, dla obiegu, który miesza kocioł albo jego moduł:
+
+- WD1 (75 min): przez ESPHome, oba obiegi, potem sama podłoga, potem same grzejniki. Woda jest
+  zapisywana przed włącznikiem, każdy obieg wyłącza się po swoim podtrzymaniu, a wyłączenie
+  sterowania oddaje oba.
+- WD2 (30 min): przez ESPHome, obieg trzyma starą wartość. Tylko on jest oddawany, a wyłączenie i
+  włączenie sterowania przejmuje go znowu.
+- WD3 (25 min): kocioł mówi, że nie ma drugiego obiegu, potem że ma; potem nigdy go nie uruchamia.
+- WD4 (75 min): moduł EMS-ESP, jak WD1. Przy samej podłodze kocioł robi wodę podłogi plus 5 °C.
+- WD5 (45 min): moduł trzyma starą wartość. Jego obieg jest oddawany, a woda z kotła nie przekracza
+  najwyższej wody podłogi.
+- WD6 (30 min): przez ESPHome, encje obiegu poza zasięgiem. Wtyczka to mówi, pierwszy obieg grzeje
+  dalej, a obieg jest przejmowany znowu sam, gdy encje wrócą.
+
+`devenv/j4/lowest_water.py`:
+
+- WE1 (45 min, instancja przez encje): kocioł, który nie schodzi poniżej 45 °C. Jedna próba i
+  sterowanie działa dalej; zmiana o 1,5 °C jest przyjmowana, o 4,5 °C próbowana jeszcze raz.
+- WE2 (35 min, instancja przez encje): inny sterownik trzyma 50 °C. Jedna próba i sterowanie jest
+  oddawane.
+- WE3 (55 min, instancja samodzielna): nastawa przez chwilę pokazuje 0, a włącznik ogrzewania
+  zostaje. Trzy razy w godzinie nic nie zmieniają, czwarty zużywa jedyny w dobie ponowny zapis, a
+  następny oddaje sterowanie. Bramka, która gubi też włącznik ogrzewania, jest oceniana starszą
+  regułą, przy trzeciej utracie w godzinie (D5).
+
+Ich testy w procesie to `tests/integration/test_j4_water.py`, `test_j4_second.py` i
+`test_j4_lowest_water.py`.
 
 Podtrzymanie „wyłącz” VT (I26; `devenv/j4/options.py`, `run.py`, `vt_boiler.py`). Wtyczka
 podtrzymuje „wyłącz” VT tylko wtedy, gdy płomień pali się bez ciepłej wody. Długość podtrzymania
@@ -890,6 +961,22 @@ przywraca kotłowi jego własną blokadę (3 minuty), wyłącza sterowanie i prz
 Przechodzą na wtyczce zgodnej z I26 i nie przechodzą na regule sprzed niego, gdy podtrzymanie
 trzymało grzanie bez względu na płomień. Pokazują też w samym symulatorze, że wezwanie kończy się
 przed zapłonem, a grzanie podtrzymane po nim zapala palnik.
+
+Przywracanie sterowania po ustąpieniu (W32; `devenv/j4/run.py`, `paths.py`, `vt_boiler.py`). Każdy
+można powtórzyć tego samego dnia: wszystkie poza D4, który tego nie potrzebuje, zaczynają od
+czystej pamięci sterowania, tak samo R4.
+
+- D4 (bramka): inny sterownik przestaje pisać; przez 70 minut nic nie wraca samo; przycisk w
+  Naprawach przywraca sterowanie; sterownik pisze znowu i sterowanie znów ustępuje.
+- D9 (bramka i bramka samodzielna): inny sterownik cały czas trzyma 62 °C. Sterowanie przywraca
+  przycisk, a potem wyłączenie i włączenie; za każdym razem ustępuje znowu w ciągu 8 minut, problem
+  wraca, a drugiego ponownego zapisu nie ma. Około 40 minut.
+- D10 (bramka i bramka samodzielna): 62 °C trzymane, zanim sterowanie włączono pierwszy raz.
+  Wtyczka mówi, że kocioł ignoruje polecenie, i nie ustępuje. Około 25 minut.
+- R20 (przekaźnik): ustąpienie jak w R4, potem przycisk; znowu automatyzacja, znowu przycisk i
+  wezwanie pokojów. Około 40 minut.
+- V12 (bramka): przycisk odmawia, gdy polecenie „włącz” z VT wskazuje inną encję, i działa, gdy
+  wróci na miejsce. Około 20 minut.
 
 ### Kryterium startów na czterech instancjach
 

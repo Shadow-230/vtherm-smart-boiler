@@ -21,6 +21,7 @@ import {
   type CheckPoint,
   type Summary,
 } from "./alarms";
+import { circuitSettings } from "./circuit-groups";
 import { DashboardView } from "./dashboard-views";
 import { ALARMS_WIDGET_TAG, BOILER_NOW_WIDGET_TAG, DAY_WIDGET_TAG, PLUGIN_ID } from "./dashboard/tags";
 import { errorInfo, errorText } from "./errors";
@@ -29,12 +30,12 @@ import { hotWaterShown } from "./hot-water";
 import type { CircuitState } from "./boiler-now";
 import { controlStateText, heatWords, liveView, type LiveInputs } from "./live";
 import { localize } from "./localize";
-import { isMixing, mixingFor, mixingNow, mixingSettings, mixingValues, ownWater, settingWords, waterReading } from "./mixing";
+import { isMixing, mixingFor, mixingNow, mixingValues, ownWater, waterReading } from "./mixing";
 import "./overview";
 import { Reconnect } from "./reconnect";
-import { circuitFed, circuitWords, schematicView, viewBoxOf } from "./schematic";
+import { circuitFed, circuitWords, schematicView, viewBoxOf, type WaterNow } from "./schematic";
 import { drawingSize, WIDGET_SCALE } from "./schematic-card";
-import { DOMAIN, entityText, type Localize } from "./status";
+import { DOMAIN, circuitsFound, entityText, type Localize } from "./status";
 import { profileZone, userLocale } from "./time";
 import type { HassEntity, HomeAssistant, Installation } from "./types";
 import { entityCelsius, followUnit } from "./units";
@@ -375,7 +376,8 @@ export class DashboardAlarms extends LitElement {
       this.known(`journal.about_${key}`),
       alarm.reason ? entityText(this.texts, "binary_sensor", key, `state_attributes.reason.state.${alarm.reason}`, "") : "",
       alarm.finding
-        ? (this.known(`why.finding_${alarm.finding}`) ??
+        ? (circuitsFound(this.texts, key, alarm.finding) ??
+          this.known(`why.finding_${alarm.finding}`) ??
           entityText(this.texts, "binary_sensor", key, `state_attributes.status.state.${alarm.finding}`, alarm.finding))
         : "",
       this.limitLine(alarm),
@@ -628,9 +630,15 @@ export interface CircuitNow {
    * valve the plugin runs: its mixed water — and its return, and that valve's setpoint; only where
    * they are its own — a straight circuit's otherwise are the boiler's, in the water group. */
   figures?: { key: "mixed" | "supply" | "return" | "setpoint"; value: string }[];
-  /** I29.4: the curve the circuit's water follows, in words — a mixing circuit's own curve or
-   * fixed water; the straight circuit's the main curve, where a mixing circuit is beside it. */
+  /** I29.4, W32: what the circuit's water follows, in words, where the house has any water beyond
+   * the main curve's: the main curve, a curve of its own or fixed water, as the user answered;
+   * absent where that is not known (`circuit-groups.ts`). */
   setting?: string;
+  /** W32: the same of the floor rooms sharing the circuit, where their water is another. */
+  floorSetting?: string;
+  /** W32 (R8): the boiler's water is set for this circuit, or its floor rooms, now, or held for
+   * it after the last call; absent otherwise. */
+  waterNow?: WaterNow;
 }
 
 /** The circuits now, in the settings' order: the drawing's own (`schematicView`) — its names,
@@ -643,7 +651,6 @@ export function circuitsNow(inputs: LiveInputs): CircuitNow[] {
   const callingZones = Array.isArray(calling) ? new Set(calling.filter((z): z is string => typeof z === "string")) : null;
   const names = installation.room_names ?? {};
   const drives = mixingNow(states[installation.entities.control_state ?? ""]);
-  const anyMixing = installation.circuits.some(isMixing);
   const main = mainCurveWords(inputs);
   return schematicView(inputs).circuits.map((drawn) => {
     const circuit = installation.circuits.find((c) => c.id === drawn.id);
@@ -655,12 +662,14 @@ export function circuitsNow(inputs: LiveInputs): CircuitNow[] {
       const before = rooms.get(name);
       rooms.set(name, before === true || calls === true ? true : (calls ?? before ?? null));
     }
-    const warning = drawn.mixing?.warning;
+    const warning = drawn.mixing?.warning ?? drawn.second?.warning;
     // I29.4: a mixing circuit — its kind and its valve's state in words, its mixed water and
-    // setpoint as figures, its own curve or fixed water; the straight circuit's main curve.
+    // setpoint as figures. W32: what every circuit's water follows, and its floor rooms'.
     let fed = circuitFed(drawn, language, t);
     let figures: CircuitNow["figures"];
-    let setting: string | null = null;
+    const setting = circuit
+      ? circuitSettings(circuit, installation, main, language, t)
+      : { water: null, floor: null };
     const back = circuit?.return_sensor ? formatTemperature(waterReading(states, circuit.return_sensor), language) : null;
     if (circuit && isMixing(circuit)) {
       const values = mixingValues(circuit, states, mixingFor(drives, circuit.id));
@@ -670,7 +679,6 @@ export function circuitsNow(inputs: LiveInputs): CircuitNow[] {
         ...(back == null ? [] : [{ key: "return" as const, value: back }]),
         { key: "setpoint", value: formatTemperature(values.setpoint, language) },
       ];
-      setting = settingWords(mixingSettings(circuit), language, t);
     } else if (circuit && (circuit.supply_sensor || circuit.return_sensor) && ownWater(circuit)) {
       // I30: a circuit's own flow and return; a straight one without its own shows none — they
       // are the boiler's, in the water group beside (the owner, 2026-12-11: no duplicates).
@@ -680,7 +688,6 @@ export function circuitsNow(inputs: LiveInputs): CircuitNow[] {
         ...(back == null ? [] : [{ key: "return" as const, value: back }]),
       ];
     }
-    if (anyMixing && drawn.kind === "direct") setting = main;
     return {
       id: drawn.id,
       name: drawn.name,
@@ -690,7 +697,9 @@ export function circuitsNow(inputs: LiveInputs): CircuitNow[] {
       rooms: [...rooms].map(([name, calls]) => ({ name, calls })),
       ...(warning ? { warning } : {}),
       ...(figures ? { figures } : {}),
-      ...(setting ? { setting } : {}),
+      ...(setting.water ? { setting: setting.water } : {}),
+      ...(setting.floor ? { floorSetting: setting.floor } : {}),
+      ...(drawn.waterNow ? { waterNow: drawn.waterNow } : {}),
     };
   });
 }
@@ -873,6 +882,12 @@ export class DashboardBoilerNow extends WidgetView {
                 </dl>`
               : nothing}
             ${circuit.setting ? html`<div class="muted small setting">${circuit.setting}</div>` : nothing}
+            ${circuit.floorSetting
+              ? html`<div class="muted small setting" data-floor-setting>${circuit.floorSetting}</div>`
+              : nothing}
+            ${circuit.waterNow
+              ? html`<div class="small water-now" data-water-now=${circuit.waterNow.basis}>${circuit.waterNow.text}</div>`
+              : nothing}
             ${circuit.warning
               ? html`<p class="mixing-warning small" role="status">
                   <span class="mark" aria-hidden="true">!</span><span>${circuit.warning}</span>
@@ -937,6 +952,7 @@ export class DashboardBoilerNow extends WidgetView {
               <span class="words">
                 <strong>${heatWords(status, (key) => this.t(key))}</strong>
                 <span class="muted small">${this.t("dashboard.widget.boiler_now.control")}: ${status.title}</span>
+                ${status.water ? html`<span class="muted small" data-water-source>${status.water}</span>` : nothing}
               </span>
             </div>
             ${this.pairs(values, ["modulation", "curve"])} ${this.alarmsLine()}
@@ -1108,6 +1124,17 @@ export class DashboardBoilerNow extends WidgetView {
     }
     .setting {
       margin-bottom: 2px;
+    }
+    /* W32: whose water the boiler gives now: a bar beside the words, broken where it is only held. */
+    .water-now {
+      margin: 4px 0 2px;
+      padding-inline-start: 8px;
+      border-inline-start: 3px solid var(--primary-color, #03a9f4);
+      color: var(--primary-text-color);
+      font-weight: 600;
+    }
+    .water-now[data-water-now="held"] {
+      border-inline-start-style: dashed;
     }
     .circuit-head {
       display: flex;

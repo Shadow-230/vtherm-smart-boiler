@@ -38,7 +38,14 @@ from homeassistant.util import dt as dt_util
 
 from .binary_sensor import ALARM_LIMIT_UNITS
 from .config import (
+    BOILER_CONTROLS_CIRCUIT,
+    FLOOR_CHOICE,
     FLOOR_LIMITER,
+    FLOOR_SHIFT,
+    FLOOR_SLOPE,
+    FLOOR_TEMPERATURE,
+    HAS_MIXER,
+    HAS_MIXER_ANSWERS,
     MIXING_DRIVE,
     MIXING_SHIFT,
     MIXING_SLOPE,
@@ -46,6 +53,16 @@ from .config import (
     MIXING_TARGET_ENTITY,
     MIXING_TEMPERATURE,
     MIXING_VALVE_ENTITY,
+    NEEDED_TEMPERATURE,
+    SECOND_ENTITIES,
+    SECOND_PUMP_WITH_SETPOINT,
+    SECOND_SETPOINT,
+    SECOND_SWITCH,
+    WATER_CHOICE,
+    WATER_EXCESS,
+    WATER_SHIFT,
+    WATER_SLOPE,
+    WATER_TEMPERATURE,
 )
 from .config_flow import (
     INTERFACE,
@@ -74,14 +91,17 @@ from .control_config import (
     MQTT_TOPIC_KEYS,
     WritePath,
     comfort_correction_offered,
+    floor_group,
 )
-from .core.controller import fallback_setpoint
+from .core.building import MIN_KNOWN_DAYS
+from .core.controller import circuit_group, fallback_setpoint
 from .core.curve import CURVE_BEND, slope_of
 from .core.installation import CircuitControl, DhwType, MixingDrive, MixingTarget
 from .core.journal import option_fields
-from .core.mixing import MIXING_MARGIN_K
 from .core.parameters import PARAMETER_DEFS, ParameterKey, Source
 from .core.signals import Signal
+from .core.water import WaterChoice
+from .core.water_source import MAIN_GROUP, WaterSource
 from .entity import (
     code_text,
     cutoff_attributes,
@@ -96,6 +116,7 @@ from .sensor import (
     curve_drives,
     curve_water_attributes,
     curve_water_now,
+    shown_attributes,
     verdict_attributes,
 )
 from .units import shown_kind, shown_unit, system_unit, to_shown
@@ -297,9 +318,7 @@ def _monitor(ask: Ask, key: str) -> tuple[Any, dict[str, Any]]:
     if data is None:
         return None, {}
     attributes = {} if description.attributes_fn is None else description.attributes_fn(data)
-    if description.attribute_units is not None:
-        attributes = in_system_units(attributes, description.attribute_units, ask.system)
-    return description.value_fn(data), attributes
+    return description.value_fn(data), shown_attributes(description, attributes, ask.system)
 
 
 def _why(ask: Ask, stored: Mapping[str, Any] | None) -> dict[str, Any] | None:
@@ -462,16 +481,19 @@ def _entity_told(ask: Ask, value: str, hidden: str = NOT_EXPOSED) -> str:
     return value if _exposed(ask.hass, ask.assistant, value) else hidden
 
 
-def _value_told(ask: Ask, value: Any, unit: str | None, hidden: str = NOT_EXPOSED) -> Any:
-    """A stored value told: a temperature or a difference in Home Assistant's unit; anything
-    that looks like an entity's ID named only where exposed (a list item by item)."""
+def _value_told(
+    ask: Ask, value: Any, unit: str | None, hidden: str = NOT_EXPOSED, digits: int = 2
+) -> Any:
+    """A stored value told: a temperature or a difference in Home Assistant's unit, to
+    ``digits`` decimals; anything that looks like an entity's ID named only where exposed (a
+    list item by item)."""
     if isinstance(value, list | tuple):
-        return [_value_told(ask, item, unit, hidden) for item in value]
+        return [_value_told(ask, item, unit, hidden, digits) for item in value]
     if isinstance(value, str) and ENTITY_ID.match(value):
         return _entity_told(ask, value, hidden)
     number = isinstance(value, int | float) and not isinstance(value, bool)
     if number and unit is not None and shown_kind(unit):
-        return round(to_shown(float(value), unit, ask.system), 2)
+        return round(to_shown(float(value), unit, ask.system), digits)
     return value
 
 
@@ -510,7 +532,12 @@ class BoilerStatusTool(ReadTool):
         "status, the threshold, the outdoor value read), the water it asks and the boiler "
         "confirmed, the water the heating curve gives now, "
         "and each circuit behind a mixing valve it runs (its target, the mixed water, what the "
-        "valve was told, whether the valve is closed for safety). "
+        "valve was told, whether the valve is closed for safety) and, with one, whose water the "
+        "boiler gives (which circuit or the main curve, for which rooms, and whether they call "
+        "now, called last, or nobody calls for the first circuit's water); second_circuit, only "
+        "with a circuit the boiler mixes itself, which may heat alone while nobody calls for the "
+        "first circuit (its phase says so): its phase, its water, what its device reports back, "
+        "and why it was given back. "
         "Use it for 'is the boiler heating?', 'how hot is the water?', 'what is the pressure?'. "
         "null means not known now (not linked, or not reported lately); control null: the "
         "plugin only watches the boiler. Temperatures in temperature_unit."
@@ -568,6 +595,65 @@ def _control(ask: Ask) -> dict[str, Any] | None:
         ),
         # I28.5: each circuit behind a mixing valve the plugin runs, as Control state shows it.
         "mixing_circuits": [_mixing_now(ask, item) for item in status.mixing],
+        **_second_now(ask, status.second_circuit),
+        # W32 (R8): whose water the boiler gives now.
+        "water_source": _water_source(ask, status.water_source),
+        # W32 (Q2): a warmer setpoint asked for once, to see whether the boiler follows, and the
+        # boiler's own lowest water while it holds that above the setpoint asked for.
+        "setpoint_probe": None
+        if status.setpoint_probe is None
+        else {
+            "state": status.setpoint_probe,
+            "text": ask.text("sensor", "control_state", "setpoint_probe", status.setpoint_probe),
+            "value": ask.temperature(status.setpoint_probe_value),
+        },
+        "boiler_lowest_water": ask.temperature(status.boiler_lowest_water),
+    }
+
+
+def _water_source(ask: Ask, source: WaterSource | None) -> dict[str, Any] | None:
+    """W32 (R8): whose water the boiler gives now, by names — why, the circuits (the main curve
+    named as such, a circuit's floor rooms with water of their own as its underfloor), their
+    rooms, and the rooms of which VT gives nothing; ``None`` where control does not say (no
+    circuit has water of its own, or no water decided now)."""
+    if source is None:
+        return None
+    circuits = _group_names(ask)
+    link = ask.coordinator.link
+    return {
+        "basis": source.basis.value,
+        "basis_text": ask.text("sensor", "control_state", "water_basis", source.basis.value),
+        "circuits": [circuits.get(group, group) for group in source.groups],
+        "rooms": link.zone_names(source.rooms),
+        "rooms_without_data_from_vt": link.zone_names(source.unknown_rooms),
+    }
+
+
+def _group_names(ask: Ask) -> dict[str, str | None]:
+    """W32: the name of each group of water by its ID — the main curve named as such, a circuit's
+    own, and "<circuit>: underfloor" for the floor rooms of a straight one with water of their
+    own."""
+    names = ask.coordinator.config.circuit_names
+    underfloor = ask.page_text("emitter_underfloor", "underfloor")
+    return (
+        {circuit_group(circuit_id): name for circuit_id, name in names.items()}
+        | {floor_group(circuit_id): f"{name}: {underfloor}" for circuit_id, name in names.items()}
+        | {MAIN_GROUP: ask.page_text("water_source.main", "main curve")}
+    )
+
+
+def _room_water(ask: Ask, view: Mapping[str, Any]) -> dict[str, Any]:
+    """W32 (R8): what a room's water follows, by the names the status tool's ``water_source``
+    uses; no key where everyone in the house shares the main curve (``room_water_view``)."""
+    waters = view.get("room_waters")
+    if waters is None:
+        return {}
+    names = _group_names(ask)
+    return {
+        "water": [
+            {"circuit": names.get(water["group"], water["group"]), "follows": water["choice"]}
+            for water in waters
+        ]
     }
 
 
@@ -614,6 +700,25 @@ def _cutoff_now(ask: Ask, control: Any) -> dict[str, Any]:
             if cutoff.source is None
             else ask.text("sensor", "control_state", "outdoor_source", cutoff.source.value)
         ),
+    }
+
+
+def _second_now(ask: Ask, item: Mapping[str, Any] | None) -> dict[str, Any]:
+    """W32 (R6.3): the circuit the boiler mixes itself now, as Control state shows it, with the
+    phase and the reason it was given back in words; nothing without one."""
+    if item is None:
+        return {}
+    phase, fault = str(item["phase"]), item["fault"]
+    return {
+        "second_circuit": {
+            "circuit": ask.coordinator.config.circuit_names.get(item["circuit"], item["circuit"]),
+            "phase": phase,
+            "phase_text": ask.page_text(f"second_circuit.phase_{phase}", phase),
+            "target": ask.temperature(item["target"]),
+            "read_back": ask.temperature(item["read_back"]),
+            "given_back_for": fault,
+            "given_back_for_text": _finding_text(ask, "alarm_second_circuit_lost", fault),
+        }
     }
 
 
@@ -785,6 +890,8 @@ class JournalTool(ReadTool):
 
 _ALARM_KINDS = frozenset({"alarm_on", "alarm_changed", "alarm_off"})
 _CUTOFF_KINDS = frozenset({"cutoff_start", "cutoff_end"})
+# W34: a measured building value reset, and the reset undone (``core.journal.Kind``).
+_BUILDING_KINDS = frozenset({"building_reset", "building_restored"})
 # The journal's kinds whose value and the one before are a temperature (°C as kept) — the water,
 # or the outdoor value the cut-off acted on (W33, its threshold too) —, and the one whose are
 # seconds — the hold of VT's "off" (I26.2): never a temperature, whatever Home Assistant's unit.
@@ -809,8 +916,14 @@ def _entry(ask: Ask, stored: Mapping[str, Any]) -> dict[str, Any]:
     kind: str = stored["kind"]
     subject, level, cause = stored.get("subject"), stored.get("level"), stored.get("cause")
     seconds = kind in JOURNAL_SECONDS_KINDS
+    # W34: a reset's value is the heat loss's, kW per degree, or the heating threshold's, a
+    # temperature: only the second follows Home Assistant's temperature unit as a temperature.
+    loss = kind in _BUILDING_KINDS and subject == ParameterKey.LOSS_COEFFICIENT.value
     if seconds:
         value, previous = _seconds(stored.get("value")), _seconds(stored.get("previous"))
+    elif loss:
+        value = _value_told(ask, stored.get("value"), "kW/K", digits=3)
+        previous = None
     else:
         value = ask.temperature(stored.get("value"))
         previous = ask.temperature(stored.get("previous"))
@@ -845,6 +958,13 @@ def _entry(ask: Ask, stored: Mapping[str, Any]) -> dict[str, Any]:
     else:
         key = f"journal.{kind}"
     text = ask.page_text(key) or kind
+    if kind in _BUILDING_KINDS:
+        # W34: these texts name the value reset or restored, as on the page; what it was is told
+        # beside them, in ``value``.
+        about = ask.page_text(f"journal.building_of.{subject}") or ask.page_text(
+            "journal.building_unknown"
+        )
+        text = text.replace("{value}", about or str(subject))
     # W33: the cut-off's threshold, °C as kept (its page text may name it as {threshold}).
     threshold = ask.temperature(stored.get("threshold"))
     told["text"] = (
@@ -875,6 +995,11 @@ def _entry(ask: Ask, stored: Mapping[str, Any]) -> dict[str, Any]:
         if kind in _ALARM_KINDS:
             told["subject_name"] = ask.name("binary_sensor", subject)
             told["about"] = ask.page_text(f"journal.about_{subject}")
+        elif kind in _BUILDING_KINDS:
+            told["subject_name"] = ask.name("sensor", subject)
+    if kind in _BUILDING_KINDS:
+        # W34: whether a person pressed or an automation — never who: no user ID leaves here.
+        told["by"] = "person" if stored.get("by_person") else "automation"
     if level is not None:
         told["level"] = level
         told["level_text"] = ask.page_text(f"journal.level_{level}", level)
@@ -990,7 +1115,10 @@ class HeatingCurveTool(ReadTool):
         "and the outdoor temperature used, the lowest and highest water, whether it drives the "
         "boiler now, and the suggested minimum flow temperature for mild days with its evidence; "
         "and each circuit behind a mixing valve the plugin runs: its own fixed water or curve, its "
-        "highest water and its water now — the boiler then gives at least that plus a margin. "
+        "highest water, its water now and its excess — the boiler gives at least that water plus "
+        "the excess while the circuit heats; and own_water: each other circuit, or a circuit's "
+        "floor rooms, whose water the user chose by itself (the main curve, a curve of its own or "
+        "a fixed temperature), told the same way. "
         "Use it for 'how is the heating curve set?'. set false: control sets no water here "
         "(not set up, or a relay switching the boiler). Temperatures and the shift in "
         "temperature_unit."
@@ -1030,13 +1158,33 @@ class HeatingCurveTool(ReadTool):
             )
         told["mild_days_lowest_water"] = _suggestion(ask)
         told["mixing_circuits"] = [] if control is None else _mixing_curves(ask, control)
+        told["own_water"] = [] if control is None else _own_water(ask, control)
         return told
+
+
+def _own_water(ask: Ask, control: Any) -> list[dict[str, Any]]:
+    """W32: each other circuit, or a circuit's floor rooms, with an answer of its own about its
+    water — what it follows, its fixed water or its curve's slope and shift, its highest water,
+    and the excess before its mixer (``None`` without one)."""
+    names = _group_names(ask)
+    return [
+        {
+            "circuit": names.get(group.group_id, group.group_id),
+            "follows": group.choice.value,
+            "fixed_water": ask.temperature(group.fixed),
+            "slope": None if group.curve is None else round(slope_of(group.curve), 2),
+            "shift": None if group.curve is None else ask.difference(group.curve.offset),
+            "highest_water": ask.temperature(group.highest),
+            "excess": ask.difference(group.excess if group.takes_excess else None),
+        }
+        for group in control.options.loop.control.own_water
+    ]
 
 
 def _mixing_curves(ask: Ask, control: Any) -> list[dict[str, Any]]:
     """I28.5: each circuit behind a mixing valve the plugin runs — what its water follows, its
     fixed temperature or its curve's slope and shift, its highest water, its water now, and the
-    margin the boiler's water keeps above it while it calls."""
+    excess: how much warmer the boiler's water is kept while the circuit counts as heating."""
     now = {item["circuit"]: item for item in control.status.mixing}
     found: list[dict[str, Any]] = []
     for circuit in control.options.loop.control.mixing:
@@ -1052,7 +1200,7 @@ def _mixing_curves(ask: Ask, control: Any) -> list[dict[str, Any]]:
                 "shift": None if curve is None else ask.difference(curve.offset),
                 "highest_water": ask.temperature(circuit.maximum),
                 "water_now": ask.temperature(now.get(circuit.circuit_id, {}).get("target")),
-                "margin": ask.difference(MIXING_MARGIN_K),
+                "excess": ask.difference(circuit.excess),
             }
         )
     return found
@@ -1084,8 +1232,10 @@ class RoomsTool(ReadTool):
         "Versatile Thermostat sees it for the boiler: its role (room: counted by VT's central "
         "boiler; parent: over other thermostats; outside: not counted), whether it calls for "
         "heat now, its heating circuits and whether it is the room that needs heat most there, "
-        "its shortfall below its setpoint (negative above it), and its window. Use it for "
-        "'which room keeps the boiler on?'. Temperatures in temperature_unit."
+        "its shortfall below its setpoint (negative above it), and its window; water, only where "
+        "a circuit has water of its own: what the room's water follows (main_curve, own_curve or "
+        "fixed) — whose water the boiler gives now is the boiler status tool's water_source. Use "
+        "it for 'which room keeps the boiler on?'. Temperatures in temperature_unit."
     )
 
     def answer(self, ask: Ask, args: dict[str, Any]) -> dict[str, Any]:
@@ -1108,6 +1258,7 @@ class RoomsTool(ReadTool):
                         for circuit in view["circuits"]
                     ],
                     "needs_heat_most": view["critical"],
+                    **_room_water(ask, view),
                     "shortfall": ask.difference(view["deficit"]),
                     "window": window,
                     "window_text": None
@@ -1229,9 +1380,9 @@ class SettingsTool(ReadTool):
         "settings' menu: connection and boiler type, the boiler interface, the boiler's signals "
         "(each role with its entity and the signal's state), hot water, faults and safety, gas "
         "and power, the heating circuits, the control mode and whether control is on, the "
-        "control device and its hand-back, the return by itself and the alarm reactions, the "
-        "heating curve, lowest water, ramp and decision interval, the link with Versatile "
-        "Thermostat. Each value with its unit, its default and whether it differs; source: "
+        "control device and its hand-back, the alarm reactions, the heating curve, lowest water, "
+        "ramp and decision interval, the link with Versatile Thermostat. Each value with its "
+        "unit, its default and whether it differs; source: "
         "yours (stored), default, or measured (the building's values). worked_out: values the "
         "plugin reads or works out, each with where it comes from (vt: Versatile Thermostat's "
         "own settings; vt_off_hold_default, _learned, _minimum or _none: how long control holds "
@@ -1288,6 +1439,7 @@ BUILDING_KEYS = (
     ParameterKey.WATER_VOLUME,
     ParameterKey.CH_HYSTERESIS,
 )
+EARLY_KEYS = (ParameterKey.LOSS_COEFFICIENT, ParameterKey.HEATING_THRESHOLD)
 _SOURCES = {
     Source.ENTERED: "yours",
     Source.DEFAULT: "default",
@@ -1329,16 +1481,94 @@ _MIXING_USES: dict[str, tuple[str, str, str]] = {
 def _circuit_field_in_force(key: str, circuit: Mapping[str, Any]) -> bool:
     """F35: whether a circuit's field is in force for ``circuit`` — a mixing valve's only behind
     one the plugin runs, and only where its target or its drive uses it (each choice its form's
-    default where none is stored); every other field is."""
+    default where none is stored); a field of a circuit's own water as ``_own_water_in_force``
+    says (W32); every other field is."""
+    mixing = circuit.get("control") == CircuitControl.MIXING_VALVE.value
+    if key in _OWN_WATER_FIELDS and not (mixing and key == WATER_EXCESS):
+        return _own_water_in_force(key, circuit)
+    if key in _SECOND_FIELDS:
+        return _second_in_force(key, circuit)
     if key not in _MIXING_FIELDS:
         return True
-    if circuit.get("control") != CircuitControl.MIXING_VALVE.value:
+    if not mixing:
         return False
     uses = _MIXING_USES.get(key)
     if uses is None:
         return True
     choice, default, wanted = uses
     return bool(circuit.get(choice, default) == wanted)
+
+
+# W32: the fields of a circuit's own water, of its floor rooms' and of its mixer, and the need
+# they take the place of.
+_OWN_WATER_FIELDS = frozenset(
+    {
+        WATER_EXCESS,
+        WATER_CHOICE,
+        WATER_SLOPE,
+        WATER_SHIFT,
+        WATER_TEMPERATURE,
+        FLOOR_CHOICE,
+        FLOOR_SLOPE,
+        FLOOR_SHIFT,
+        FLOOR_TEMPERATURE,
+        HAS_MIXER,
+        NEEDED_TEMPERATURE,
+    }
+)
+
+
+# W32 (R6.3): the fields of a circuit the boiler mixes itself, beside its water's.
+_SECOND_FIELDS = frozenset({BOILER_CONTROLS_CIRCUIT, SECOND_PUMP_WITH_SETPOINT, *SECOND_ENTITIES})
+
+
+def _second_in_force(key: str, circuit: Mapping[str, Any]) -> bool:
+    """W32 (R6.3): whether a field of ``_SECOND_FIELDS`` is in force: for a circuit the boiler
+    mixes alone, by whether EMS-ESP's question of a control unit is answered — the module's pump
+    only once no unit runs the circuit, what ESPHome alone reads only without that answer."""
+    if circuit.get("control") != CircuitControl.THROUGH_BOILER.value:
+        return False
+    answer = circuit.get(BOILER_CONTROLS_CIRCUIT)
+    if key == BOILER_CONTROLS_CIRCUIT:
+        return True
+    if key == SECOND_PUMP_WITH_SETPOINT:
+        return bool(answer == "no")
+    if key in (SECOND_SETPOINT, SECOND_SWITCH):
+        return bool(answer != "yes")
+    return answer in (None, "")
+
+
+def _own_water_in_force(key: str, circuit: Mapping[str, Any]) -> bool:
+    """W32: whether a field of ``_OWN_WATER_FIELDS`` is in force for a circuit without a mixing
+    valve the plugin runs: the choice for the kinds that have it, each value only for the choice
+    that uses it, the excess only before a mixer with water of its own — before the boiler's own
+    only through EMS-ESP, whose question is answered then —; the mixer's question for
+    other automation alone, and the need entered there only until both are answered."""
+    kind = circuit.get("control", CircuitControl.UNMIXED_SHARED.value)
+    straight = kind == CircuitControl.UNMIXED_SHARED.value
+    other = bool(kind == CircuitControl.SEPARATE.value)
+    fixed_valve = kind == CircuitControl.PASSIVE_FIXED.value
+    through = kind == CircuitControl.THROUGH_BOILER.value
+    mixer = circuit.get(HAS_MIXER)
+    # Compared one by one: a stored value may be anything, a list too.
+    answered = mixer in tuple(HAS_MIXER_ANSWERS) and circuit.get(WATER_CHOICE) in tuple(WaterChoice)
+    if key == HAS_MIXER:
+        return other
+    if key == NEEDED_TEMPERATURE:
+        return not (other and answered)
+    floor = key in (FLOOR_CHOICE, FLOOR_SLOPE, FLOOR_SHIFT, FLOOR_TEMPERATURE)
+    if not (straight or (not floor and (other or fixed_valve or through))):
+        return False
+    choice = circuit.get(FLOOR_CHOICE if floor else WATER_CHOICE)
+    if key in (WATER_SLOPE, WATER_SHIFT, FLOOR_SLOPE, FLOOR_SHIFT):
+        return bool(choice == WaterChoice.CURVE)
+    if key in (WATER_TEMPERATURE, FLOOR_TEMPERATURE):
+        return bool(choice == WaterChoice.FIXED)
+    if key == WATER_EXCESS:
+        module = through and circuit.get(BOILER_CONTROLS_CIRCUIT) == "no"
+        mixed = fixed_valve or module or (other and mixer == "yes")
+        return bool(mixed and choice in (WaterChoice.CURVE, WaterChoice.FIXED))
+    return True
 
 
 def _key_of(name: str) -> str:
@@ -1500,8 +1730,44 @@ def _setting_groups(ask: Ask, options: Mapping[str, Any]) -> list[dict[str, Any]
     ]
 
 
+def _early(ask: Ask, key: ParameterKey) -> dict[str, Any] | None:
+    """W34: the early value of the heat loss or the heating threshold — what the days found so
+    far, with its accuracy (the loss's a whole per cent, the threshold's a temperature
+    difference), its range, the heating days it rests on and what a value that counts still
+    waits for. ``used: false``, said in words: it is shown only, nothing decides by it until a
+    value counts. ``None`` before the first analysis, or where a value counts."""
+    data = ask.data
+    early = None if data is None else data.early.get(key)
+    effective = ask.coordinator.parameters.get(key).effective()
+    if early is None or (effective is not None and effective.source is not Source.DEFAULT):
+        return None
+    unit = PARAMETER_DEFS[key].unit
+    relative = key is ParameterKey.LOSS_COEFFICIENT
+    accuracy = early.accuracy
+    return {
+        "value": _value_told(ask, early.value, unit),
+        "accuracy": None
+        if accuracy is None
+        else round(accuracy * 100.0)
+        if relative
+        else ask.difference(accuracy, 1),
+        "accuracy_unit": "%" if relative else shown_unit("K", ask.system),
+        "likely_range": None
+        if early.low is None or early.high is None
+        else _value_told(ask, [early.low, early.high], unit),
+        "heating_days": early.days,
+        "heating_days_needed": MIN_KNOWN_DAYS,
+        "waits_for": early.waits_for.value,
+        "used": False,
+        "used_text": ask.text("sensor", key.value, "source", "early"),
+    }
+
+
 def _building(ask: Ask) -> list[dict[str, Any]]:
-    """The building's values in force, each with its source — yours, measured or default."""
+    """The building's values in force, each with its source — yours, measured or default. W34:
+    the heat loss, with no value that counts, is told as its early value with the source
+    ``early``, and both values carry what the days found so far (``_early``); the early value is
+    shown only, and the settings' own values are never changed by it."""
     told = []
     for key in BUILDING_KEYS:
         definition = PARAMETER_DEFS[key]
@@ -1511,16 +1777,22 @@ def _building(ask: Ask) -> list[dict[str, Any]]:
         source = None if effective is None else _SOURCES.get(effective.source, "measured")
         if value is None and definition.default is not None:
             value, source = definition.default, "default"
-        told.append(
-            {
-                "key": key.value,
-                "value": _value_told(ask, value, unit),
-                "unit": _unit_told(ask, unit),
-                "default": _value_told(ask, definition.default, unit),
-                "differs": None if value is None else _differs(value, definition.default),
-                "source": source,
-            }
-        )
+        early = _early(ask, key) if key in EARLY_KEYS else None
+        item: dict[str, Any] = {
+            "key": key.value,
+            "value": _value_told(ask, value, unit),
+            "unit": _unit_told(ask, unit),
+            "default": _value_told(ask, definition.default, unit),
+            "differs": None if value is None else _differs(value, definition.default),
+            "source": source,
+        }
+        if early is not None:
+            item["early"] = early
+            if key is ParameterKey.LOSS_COEFFICIENT and early["value"] is not None:
+                # The loss has no default: an early value takes the place of nothing.
+                item["value"], item["source"] = early["value"], "early"
+                item["used"] = False
+        told.append(item)
     return told
 
 

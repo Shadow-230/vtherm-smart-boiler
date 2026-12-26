@@ -1,4 +1,5 @@
-"""The periodic analysis: summaries, diagnosis, trend warnings, report, outdoor check, building fit.
+"""The periodic analysis: summaries, diagnosis, trend warnings, report, outdoor check, building fit
+and its early values (W34, shown only).
 
 It runs every few minutes on a copy of the rolling history, off the event loop. Local day
 boundaries come from the caller: the core knows no time zones.
@@ -7,7 +8,7 @@ boundaries come from the caller: the core knows no time zones.
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from enum import StrEnum
 
 from .alarms import (
@@ -30,12 +31,13 @@ from .alarms import (
     trend_warning,
 )
 from .breaks import look_at_breaks
-from .building import LoadFit
+from .building import EarlyValue, LoadFit
 from .cycles import ClassifiedBurn
 from .daily import (
     DaySummary,
     day_settled,
     diagnosis_over_days,
+    early_values,
     fit_building,
     keep_known_control,
     summarize_day,
@@ -46,14 +48,19 @@ from .monitor import MonitorOptions, MonitorSummary, summarize
 from .parameters import ParameterKey, ParameterSet
 from .plausibility import IndoorCheck, SwapCheck, check_indoor, check_swap
 from .report import ChangeReport, PeriodSummary, explain_change
-from .series import Series, duration_where, time_weighted_mean
+from .series import Series, duration_where, known_duration, time_weighted_mean
 from .signal_check import OutdoorCheck, OutdoorStatus, check_outdoor
 from .signals import Signal
-from .starts import Start, classify_starts
+from .starts import Cause, Start, classify_starts
+from .water_bands import WaterBands, count_water_bands
+from .water_source import ONE_WATER, HouseWaters
 
 HOUR = 3600.0
 DAY = 86400.0
 HISTORY_DAYS = 8.0
+FLAME_KNOWN_SHARE = (
+    0.9  # a kept day gets bands only where its flame is known this much of what it was
+)
 
 
 class ReportUnit(StrEnum):
@@ -80,6 +87,13 @@ class Analysis:
     # where their signals are not mapped (``core.plausibility``).
     swap: SwapCheck | None = None
     indoor: IndoorCheck | None = None
+    # W34: the early loss and heating threshold over the kept days, each from its own reset on
+    # (``fit_since``) — shown only, never a parameter: nothing that decides reads them.
+    early: Mapping[ParameterKey, EarlyValue] = field(default_factory=dict)
+    # W53: the water bands of the history's kept days that have none (summarised before they were
+    # kept), by the day's start, counted from the raw history, which is whole for those days
+    # only; the caller adds them to its kept days (``daily.with_water_bands``).
+    water_bands: Mapping[float, WaterBands] = field(default_factory=dict)
 
 
 def analyse(
@@ -93,6 +107,7 @@ def analyse(
     previous: Mapping[AlarmKind, Alarm] | None = None,
     fit_since: Mapping[ParameterKey, float] | None = None,
     down: Sequence[tuple[float, float]] = (),
+    waters: HouseWaters = ONE_WATER,
 ) -> Analysis:
     """``days``: the complete local days of the history; ``kept``: the day summaries kept from
     earlier. The diagnosis covers the kept days, the history's days not kept yet and today. Only
@@ -106,31 +121,48 @@ def analyse(
     only (P-90). A sensor the outdoor check finds stuck is left out of every summary and
     per-degree-day figure of the analysis, the weather alone in its place (PB-20). I20.2: the
     burner's breaks of the history kept by cause and outdoor band go with the diagnosis — their
-    rests as ``options.rest_s`` makes them, ``down`` the plugin's downtimes (the restarts)."""
+    rests as ``options.rest_s`` makes them, ``down`` the plugin's downtimes (the restarts).
+    ``waters`` (W32): whose water the house has. The starts kept by day do not say whose water it
+    was, so with more than one the diagnosis never blames the curve for them."""
     check = _outdoor(history, now)
     outdoor = _analysis_outdoor(history, check)
     full = summarize(history, parameters, now - HISTORY_DAYS * DAY, now, options, outdoor=outdoor)
     earlier = {day.start: day for day in kept}
     kept = [day for day in kept if day.settings == settings]
     known = {day.start for day in kept}
+    without_bands = {day.start: day for day in kept if day.water_bands is None}
     settled: list[DaySummary] = []
     waiting: list[DaySummary] = []
+    late_bands: dict[float, WaterBands] = {}
     for start, end in days:
         if start in known:
+            if start in without_bands and _knows_the_day(history, without_bands[start]):
+                fresh = count_water_bands(
+                    history, parameters, start, end, options, waters, known_until=now
+                )
+                if fresh is not None:
+                    late_bands[start] = fresh
             continue
         summary = keep_known_control(
-            summarize_day(history, parameters, start, end, options, settings, known_until=now),
+            summarize_day(
+                history, parameters, start, end, options, settings, known_until=now, waters=waters
+            ),
             earlier.get(start),
         )
         (settled if day_settled(history, start, end, now) else waiting).append(summary)
     new_days = tuple(settled)
     today_start = max((end for _start, end in days), default=now - DAY)
-    today = summarize_day(history, parameters, today_start, now, options, settings, known_until=now)
+    today = summarize_day(
+        history, parameters, today_start, now, options, settings, known_until=now, waters=waters
+    )
     week = summarize(history, parameters, now - 7 * DAY, now, options, outdoor=outdoor)
     day = summarize(history, parameters, now - DAY, now, options, outdoor=outdoor)
     threshold = parameters.get(ParameterKey.HEATING_THRESHOLD).effective()
     fit = (  # every day kept, not only the rolling few
         None if threshold is None else fit_building([*kept, *new_days], threshold, now, fit_since)
+    )
+    early = (  # W34: shown only, over the same days as the fit
+        {} if threshold is None else early_values([*kept, *new_days], threshold, fit_since)
     )
     report, unit = _report(
         history, parameters, options, now, None if threshold is None else threshold.value, outdoor
@@ -145,22 +177,30 @@ def analyse(
         load.crossover,
         outdoor=outdoor,
         down=down,
+        waters=waters,
     )
+    diagnosis = diagnosis_over_days(
+        [*kept, *new_days, *waiting],
+        options.diagnosis,
+        options.diagnosis_window_days,
+        today,
+        load=load,
+        burner_signal=history.is_mapped(Signal.FLAME),
+        condensing_return=options.condensing_return,
+        breaks=breaks,
+    )
+    reasons = diagnosis.reasons
+    if waters.several:
+        reasons = tuple(
+            replace(r, cause=Cause.WATER_OTHER) if r.cause is Cause.WATER else r for r in reasons
+        )
     return Analysis(
         at=now,
         day=day,
         week=week,
         diagnosis=replace(
-            diagnosis_over_days(
-                [*kept, *new_days, *waiting],
-                options.diagnosis,
-                options.diagnosis_window_days,
-                today,
-                load=load,
-                burner_signal=history.is_mapped(Signal.FLAME),
-                condensing_return=options.condensing_return,
-                breaks=breaks,
-            ),
+            diagnosis,
+            reasons=reasons,
             sizing=Sizing.from_parameters(parameters, options.diagnosis.large_min_power),
             burn_split_guessed=burn_split_guessed(history, options),
         ),
@@ -176,6 +216,7 @@ def analyse(
         report_unit=unit,
         outdoor=check,
         fit=fit,
+        early=early,
         new_days=tuple(day for day in new_days if day.has_data),
         starts=classify_starts(
             history,
@@ -187,7 +228,17 @@ def analyse(
         ),
         swap=_swap(history, day.burns, now),
         indoor=_indoor(history, now),
+        water_bands=late_bands,
     )
+
+
+def _knows_the_day(history: History, day: DaySummary) -> bool:
+    """W53: whether the raw flame history knows a kept day about as well as its summary did — its
+    known flame time above zero and at least ``FLAME_KNOWN_SHARE`` of the summary's. With a
+    recorder that failed the series are mapped but empty, and bands counted from them would be
+    empty and stored for good."""
+    known = known_duration(history.signal(Signal.FLAME), day.start, day.end)
+    return known > 0 and known >= FLAME_KNOWN_SHARE * day.observed_s
 
 
 def _swap(history: History, burns: Sequence[ClassifiedBurn], now: float) -> SwapCheck | None:

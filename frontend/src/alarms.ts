@@ -66,9 +66,12 @@ export function shortfallOf(value: unknown): Shortfall | null {
   return { window, samples, needed, hours: length };
 }
 
+/** What an alarm says of itself: a text; `null` for anything else, so its line is left out. */
+const said = (value: unknown): string | null => (typeof value === "string" ? value : null);
+
 /** The plugin's answer, with every part the widgets read; any other is incomplete. The
  * shortfalls are a help, not a part: a plugin from before has none, and a wrong one is left
- * out. */
+ * out; so is an alarm's reason or finding that is no text. */
 export function alarmsOf(answer: unknown): AlarmsView {
   const alarms = listIn<AlarmNow>(answer, "alarms");
   const unknown = listIn<string>(answer, "unknown");
@@ -87,7 +90,7 @@ export function alarmsOf(answer: unknown): AlarmsView {
       if (short) shortfalls[key] = short;
     }
   }
-  return { alarms, unknown, shortfalls, checks };
+  return { alarms: alarms.map((a) => ({ ...a, reason: said(a.reason), finding: said(a.finding) })), unknown, shortfalls, checks };
 }
 
 /** I31.10: the words for what a trend lacks — still readings for the pressure, the burner's

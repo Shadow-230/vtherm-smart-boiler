@@ -23,11 +23,17 @@ from run import (
     _NO_PLUGIN_DELAY,
     DIAGNOSIS_LINES,
     LOWEST,
+    SCENARIO_ROLES,
     SCENARIOS,
+    TRACE,
     ZONES,
     NotRun,
     Run,
     _circuit_options,
+    _handed_back,
+    _latch_issue,
+    _restore_control,
+    _setpoint_rewrite,
     diagnosis_log,
     forget_control_memory,
     kept_through_save,
@@ -224,11 +230,22 @@ async def R3(r: Run):
 
 
 async def R4(r: Run):
-    """the relay switched by an automation while available: written back once, then the plugin steps aside"""
+    """the relay switched by an automation while available: written back once, then the plugin
+    steps aside — from a fresh control memory, as the day's one answer an earlier run spent would
+    leave none to make"""
+    await _relay_aside(r)
+
+
+async def _relay_aside(r: Run) -> None:
+    """R4's steps, which R20 begins with: the relay switched twice, written back once, then left
+    alone, the automation's "on" on it."""
+    await fresh_control(r)
     await rooms_call(r, False)
     await r.switch(True)
     await r.ha.until(lambda: relay_is(r, False), 400, 1)
-    await r.ha.wait(30)
+    # The start on the fresh memory counts as a trace of an outage for five minutes: a change in
+    # it is a lost command, not another controller's.
+    await r.ha.wait(TRACE)
     t = time.time()
     await r.sim("relay_switch", on=True)
     back = await r.ha.until(lambda: relay_is(r, False), 60, 1)
@@ -249,6 +266,37 @@ async def R4(r: Run):
     await r.ha.wait(120)
     r.check(relay_cmds(r, t2) == [False], "the relay left alone after the step aside")
     r.check(await relay_is(r, True), "the automation's value kept")
+
+
+async def R20(r: Run):
+    """the relay's step aside ended by the repair's button: the relay off again, the repair gone;
+    the automation again: aside at once, no second answer that day, the repair back; the button
+    once more, and the rooms' call switches the relay on"""
+    await _relay_aside(r)
+    t = time.time()
+    answer = await _restore_control(r, await _latch_issue(r))
+    r.check(answer == "create_entry", f"control restored from the repair: {answer}")
+    off = await r.ha.until(lambda: relay_is(r, False), 60, 1)
+    r.check(off is not None, f"no room calls: the relay off again: {relay_cmds(r, t)}")
+    r.check(await _latch_issue(r) is None, "the repair is gone")
+    st = await r.st("control_state")
+    r.check(
+        st["state"] != "handed_back" and st["attributes"].get("latched_by") == [],
+        f"a new session: {st['state']}",
+    )
+    await r.ha.wait(PAST_CONFIRM_S)
+    t = time.time()
+    await r.sim("relay_switch", on=True)
+    aside = await r.ha.until(lambda: _control_state(r, "handed_back"), 60, 1)
+    r.check(aside is not None, f"the automation again: aside {aside and round(aside)} s after")
+    await r.ha.wait(60)
+    r.check(relay_cmds(r, t) == [False], f"the rest state alone written: {relay_cmds(r, t)}")
+    r.check(await _latch_issue(r) is not None, "the repair is back")
+    t = time.time()
+    answer = await _restore_control(r, await _latch_issue(r))
+    r.check(answer == "create_entry", f"control restored once more: {answer}")
+    await relay_on_under_control(r)
+    r.check(True in relay_cmds(r, t), f"the rooms call: the relay on: {relay_cmds(r, t)}")
 
 
 async def _control_state(r: Run, state: str) -> bool:
@@ -1584,6 +1632,108 @@ async def S2(r: Run):
     await _zones_back(r, entries)
 
 
+# --- another controller that never lets go (a gateway of either kind) --------------------------
+
+HELD = 62.0  # what the other controller holds: above anything the curve asks for in the base
+# Three sends of 120 s, each a control step late at most, and the look of 10 s.
+ASIDE_AGAIN_S = 480
+# A release the read-back does not show yet is sent once more: past it, nothing is written.
+RELEASED_S = 120
+
+
+async def D9(r: Run):
+    """another controller that holds its value throughout: control restored — by the repair's
+    button, then by off and on — steps aside again: in about 6 minutes where the plugin's value
+    never shows, sooner where it shows and is written over; with the repair back and nothing fought; the other gone, it heats again"""
+    await forget_control_memory(r)
+    try:
+        await rooms_call(r, True)
+        await r.switch(True)
+        await r.ha.wait(TRACE)
+        await r.sim("force_setpoint", value=HELD)
+        got = await r.ha.until(lambda: _handed_back(r), 300, 10)
+        r.check(got is not None, f"stepped aside after {got and round(got)} s")
+        spent = await _setpoint_rewrite(r)
+        for how in ("the button", "off and on"):
+            t = time.time()
+            if how == "the button":
+                answer = await _restore_control(r, await _latch_issue(r))
+                r.check(answer == "create_entry", f"control restored from the repair: {answer}")
+            else:
+                await r.switch(False)
+                await r.switch(True)
+            r.check(not await _handed_back(r), f"{how}: a new session")
+            got = await r.ha.until(lambda: _handed_back(r), ASIDE_AGAIN_S, 10)
+            st = await r.st("control_state")
+            r.check(
+                got is not None and st["attributes"].get("latched_by") == ["outside_change"],
+                f"{how}, the value still held: aside again after {got and round(got)} s: "
+                f"{st['state']} {st['attributes'].get('latched_by')}",
+            )
+            r.check(
+                r.cmds(t)[-2:] == [("ch", True), ("setpoint", 0)],
+                f"{how}: the whole hand-back last: {r.cmds(t)[-3:]}",
+            )
+            r.check(await _latch_issue(r) is not None, f"{how}: the repair is back")
+            await r.ha.wait(RELEASED_S)
+            t = time.time()
+            await r.ha.wait(300)
+            r.check(r.cmds(t) == [], f"{how}: no fight: {r.cmds(t)}")
+        after = await _setpoint_rewrite(r)
+        r.check(spent is not None and after == spent, f"one rewrite that day: {spent}, {after}")
+        await r.sim("force_setpoint")
+        await r.ha.wait(30)
+        answer = await _restore_control(r, await _latch_issue(r))
+        await r.ha.wait(ASIDE_AGAIN_S)
+        st = await r.st("control_state")
+        r.check(
+            answer == "create_entry"
+            and await r.override()
+            and st["state"] in ("heating", "idle")
+            and st["attributes"].get("latched_by") == [],
+            f"the other controller gone: {answer}, {st['state']}, the override held",
+        )
+        r.check(await _latch_issue(r) is None, "and the repair gone")
+    finally:
+        await r.sim("force_setpoint")
+
+
+async def D10(r: Run):
+    """a value another controller holds since before control's first start: "the boiler ignores a
+    command" and nothing more — no step aside, no latch, the setpoint not sent again (an ordinary
+    start; D9 is the start after a step aside)"""
+    await forget_control_memory(r)
+    try:
+        await r.sim("force_setpoint", value=HELD)
+        await rooms_call(r, True)
+        await r.ha.wait(TRACE)  # the plugin's own start is a trace: no send in it counts
+        t = time.time()
+        await r.switch(True)
+        got = await r.ha.until(lambda: _alarm_on(r, "alarm_write_ignored"), ASIDE_AGAIN_S, 10)
+        r.check(got is not None, f"told as ignored after {got and round(got)} s")
+        sent = len(r.cmds(t, "setpoint"))
+        await r.ha.wait(ASIDE_AGAIN_S)
+        st = await r.st("control_state")
+        r.check(
+            st["state"] != "handed_back" and st["attributes"].get("latched_by") == [],
+            f"no step aside: {st['state']} {st['attributes'].get('latched_by')}",
+        )
+        r.check(await r.s("alarm_outside_change") == "off", "not told as another controller")
+        r.check(await _latch_issue(r) is None, "no repair to restore control")
+        r.check(
+            len(r.cmds(t, "setpoint")) == sent, f"the setpoint not sent again: {r.cmds(t)[-3:]}"
+        )
+    finally:
+        await r.sim("force_setpoint")
+
+
+async def _alarm_on(r: Run, key: str) -> bool:
+    return await r.s(key) == "on"
+
+
+# Both run on a gateway with a thermostat and on a stand-alone one, whose step aside stops heating.
+SCENARIO_ROLES.update({sid: frozenset({"gateway", "standalone"}) for sid in ("D9", "D10")})
+
 # A failed S3 or S4 keeps the plugin's reason for a save that handed back.
 DIAGNOSIS_LINES.update({"S3": SAVE_HANDS_BACK, "S4": SAVE_HANDS_BACK})
 
@@ -1591,9 +1741,31 @@ SCENARIOS.update(
     {
         f.__name__: f
         for f in (
-            *(R1, R2, R3, R4, R5, R6, R7, R8, R9, R10, R11, R12, R13, R14, R15, R16, R17, R18, R19),
+            *(
+                R1,
+                R2,
+                R3,
+                R4,
+                R5,
+                R6,
+                R7,
+                R8,
+                R9,
+                R10,
+                R11,
+                R12,
+                R13,
+                R14,
+                R15,
+                R16,
+                R17,
+                R18,
+                R19,
+                R20,
+            ),
             *(N1, N2, N3, N4, N5, N6, N7, N8, N9, N10, N12, U1, U2),
             *(S1, S2, S3, S4),
+            *(D9, D10),
         )
     }
 )

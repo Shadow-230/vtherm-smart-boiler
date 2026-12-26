@@ -12,6 +12,15 @@ import { chartView } from "./chart.mjs";
 import { SCHEMATIC_DRAWING_MAX_PX, SCHEMATIC_MAX_HEIGHT_PX } from "./checks.mjs";
 import { overviewOrderProblems } from "./dashboard.mjs";
 import { boilerBodyProblems, deepText, drawnWater, NOW_CASES, statusReasonProblems, waterProblems, wordProblems } from "./now.mjs";
+import {
+  WATER_CIRCUITS,
+  WATER_VIEWS,
+  curveRowProblems,
+  waterMarkProblems,
+  waterMarks,
+  waterSentence,
+  waterSentenceProblems,
+} from "./waters.mjs";
 
 /** The page's views (src/panel.ts, `TABS`), each with what shows it has drawn its data, as
  * scripts/screenshots.mjs waits for them. */
@@ -93,6 +102,43 @@ export async function runPage(browser, origin) {
         // W45: the boiler's words stay inside its body, not cut.
         problems.push(...((await page.evaluate(boilerBodyProblems, "vtherm-smart-boiler-overview")) ?? []));
         const shot = await screenshot(page, "page", `${nowCase.name}-${width}${tag.replaceAll(" ", "-")}`);
+        problems.push(...errors);
+        report(label, problems, shot);
+      } catch (error) {
+        problems.push(...errors, `the view did not open: ${error.message.split("\n")[0]}`);
+        report(label, problems);
+      }
+      if (problems.length) failed += 1;
+      await page.close();
+    }
+  }
+  // W32 step 11: the house with water by callers (harness/waters.js) — radiators on the main
+  // curve, a hall on a curve of its own, a ground floor whose floor room has a fixed water, a
+  // second circuit the boiler mixes — each case of whose water the boiler gives, at both widths
+  // (the phone in Polish), the calling one dark too: the marks of whose water it is, set or held
+  // in different words, the sentence of it, no mark elsewhere, and the layout checks at four circuits.
+  for (const { width, lang, time, tag } of WIDTHS) {
+    for (const view of WATER_VIEWS) {
+      const label = `T3 ${view.name} at ${width} px${tag}`;
+      const { page, errors } = await open(browser, width);
+      const problems = [];
+      try {
+        await page.goto(`${origin}/index.html?${localeQuery({ lang, time })}${view.query}#overview`);
+        await page.locator(TABS.overview).waitFor({ timeout: 15000 });
+        await page.waitForTimeout(600);
+        await fit(page, width);
+        problems.push(
+          ...(await checkLayout(page, width, {
+            circuits: WATER_CIRCUITS,
+            schematicMax: SCHEMATIC_MAX_HEIGHT_PX[4],
+            drawingMax: SCHEMATIC_DRAWING_MAX_PX,
+          })),
+        );
+        problems.push(...((await page.evaluate(curveRowProblems, "vtherm-smart-boiler-overview")) ?? ["the curve's settings are not on the page"]));
+        problems.push(...waterMarkProblems(view.case, await page.evaluate(waterMarks, "vtherm-smart-boiler-overview"), lang));
+        problems.push(...waterSentenceProblems(view.case, await page.evaluate(waterSentence, "vtherm-smart-boiler-overview"), lang));
+        problems.push(...((await page.evaluate(boilerBodyProblems, "vtherm-smart-boiler-overview")) ?? []));
+        const shot = await screenshot(page, "page", `${view.name}-${width}${tag.replaceAll(" ", "-")}`);
         problems.push(...errors);
         report(label, problems, shot);
       } catch (error) {

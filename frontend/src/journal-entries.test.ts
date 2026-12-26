@@ -667,3 +667,54 @@ describe("a changed value in Home Assistant's unit (O9)", () => {
     expect(changeValue(20, "°C", EN)).toBe("20 °C");
   });
 });
+
+describe("what a probe of the boiler's setpoint found (W32, Q2)", () => {
+  const found = (extra: Record<string, unknown> = {}) =>
+    ({ at: AT, kind: "lowest_water_found", value: 43.3, previous: 37.5, ...extra }) as unknown as JournalEntry;
+  const refused = (extra: Record<string, unknown> = {}) =>
+    ({ at: AT, kind: "probe_not_followed", value: 43.3, previous: 45.5, ...extra }) as unknown as JournalEntry;
+  const LEAKS = /undefined|null|NaN|Infinity|\{\w+\}|journal\./;
+
+  it("tells the boiler's own lowest water beside the request, and a boiler that did not follow", () => {
+    const journal = tab();
+    const lowest = journal.entryText(found());
+    const not = journal.entryText(refused());
+    expect(lowest.title).not.toBe("");
+    expect(not.title).not.toBe("");
+    expect(lowest.title).not.toBe(not.title);
+    expect(lowest.detail).toContain("43.3");
+    expect(lowest.detail).toContain("37.5");
+    expect(not.detail).toContain("43.3");
+    expect(not.detail).toContain("45.5");
+    for (const text of [lowest, not]) expect(`${text.title} ${text.detail}`).not.toMatch(LEAKS);
+  });
+
+  it("tells it in Polish and in Fahrenheit", () => {
+    expect(tab("pl").entryText(found()).detail).toContain("43,3");
+    followUnit({ config: { unit_system: { temperature: "°F" } } });
+    expect(tab().entryText(found()).detail).toContain("109.9");
+    followUnit(undefined);
+  });
+
+  it("tells what it can where a value is missing, and never a wrong one", () => {
+    const journal = tab();
+    for (const make of [found, refused]) {
+      for (const value of [undefined, null, "warm", Number.NaN, Number.POSITIVE_INFINITY, true, [], {}]) {
+        for (const key of ["value", "previous"]) {
+          const text = journal.entryText(make({ [key]: value }));
+          expect(text.title).not.toBe("");
+          expect(`${text.title} ${text.detail}`).not.toMatch(LEAKS);
+        }
+      }
+    }
+    // no value shown: no detail, not a half sentence; only the request missing: the value alone
+    expect(journal.entryText(found({ value: null })).detail).toBe("");
+    expect(journal.entryText(found({ previous: null })).detail).toContain("43.3");
+    expect(journal.entryText(found({ previous: null })).detail).not.toContain("37.5");
+  });
+
+  it("files the lowest water with the water, a boiler that did not follow with control's own acts", () => {
+    expect(groupOf(found())).toBe("water");
+    expect(groupOf(refused())).toBe("control");
+  });
+});

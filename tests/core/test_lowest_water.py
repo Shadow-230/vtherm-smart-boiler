@@ -1,29 +1,38 @@
-"""The lowest water temperature's evidence and suggestion, the estimate from the boiler's minimum
-power, and the wall thermostat's fallback (X6; decision 2, S-02, S-56; Q3.4)."""
+"""The minimum flow temperature's judgement by water bands, the estimate from the boiler's minimum
+power, and the wall thermostat's fallback (X6; decision 2, S-02, S-56; Q3.4; W53).
+
+W53 (``plan-w34-measured-values.md``): the evidence is each day's burns counted per 2 K band of the
+setpoint at their start (``core.water_bands``, tested in ``test_water_bands.py``); here they are
+judged over days — the coldest band with at least 20 burns, at most half of them short: good enough;
+more than half short and a warmer band that is not: one step, the judged band's upper edge; every
+band with enough burns mostly short: no value (``short_everywhere``); none with 20 burns: no data.
+Written from the plan and the contract (``suggest_lowest_water(days, source, missing, now,
+options, context)``), not from the code.
+"""
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field, replace
+import math
+from dataclasses import replace
 from typing import Any
 
 import pytest
 
-from custom_components.vtherm_smart_boiler.core.building import (
-    loss_from_annual_energy,
-)
-from custom_components.vtherm_smart_boiler.core.curve import HeatingCurve
-from custom_components.vtherm_smart_boiler.core.history import History, ZoneSeries
+from custom_components.vtherm_smart_boiler.core import lowest_water
+from custom_components.vtherm_smart_boiler.core.building import LoadModel, trusted_load_model
+from custom_components.vtherm_smart_boiler.core.curve import HeatingCurve, curve_of
+from custom_components.vtherm_smart_boiler.core.daily import DaySummary
 from custom_components.vtherm_smart_boiler.core.lowest_water import (
     WALL_THERMOSTAT_ISSUE_S,
     EstimateGap,
     IssueOutcome,
     LowestWaterSuggestion,
+    PowerEstimate,
     SetpointSource,
     SuggestionContext,
     SuggestionState,
     WallWarning,
     WaterSetBy,
-    design_load_kw,
     entered_min_power,
     estimate_from_power,
     issue_outcome,
@@ -39,454 +48,607 @@ from custom_components.vtherm_smart_boiler.core.parameters import (
     ParameterSet,
     Source,
 )
-from custom_components.vtherm_smart_boiler.core.series import Series
 from custom_components.vtherm_smart_boiler.core.signals import Signal
+from custom_components.vtherm_smart_boiler.core.water_bands import WaterBand, WaterBands
 
 DAY = 86400.0
 NOW = 100 * DAY
-START = NOW - 6 * DAY  # inside the 7-day window
-OPTIONS = MonitorOptions(has_dhw=False)  # declared without hot water: every burn heats
+OPTIONS = MonitorOptions(has_dhw=False)
 PLUGIN = SuggestionContext(set_by=WaterSetBy.PLUGIN, lowest=20.0, caps=(70.0,))
 DEVICE = SuggestionContext(set_by=WaterSetBy.DEVICE, caps=(70.0,))
-ZONE = "climate.a"
 
 
-@dataclass
-class Plant:
-    """A boiler's burns as the history records them: the flame, the flow, the setpoint in force,
-    one VT zone calling with its valve, hot water — from ``begin`` on."""
+def band(low: int, counted: int, short: int) -> WaterBand:
+    return WaterBand(low, counted, short)
 
-    begin: float = START
-    t: float = 0.0
-    flame: Series[bool] = field(default_factory=Series)
-    flow: Series[float] = field(default_factory=Series)
-    setpoint: Series[float] = field(default_factory=Series)
-    calling: Series[bool] = field(default_factory=Series)
-    valve: Series[float] = field(default_factory=Series)
-    dhw: Series[bool] = field(default_factory=Series)
 
-    def __post_init__(self) -> None:
-        self.flame.append(self.begin, False)
-        self.flow.append(self.begin, 15.0)
-        self.calling.append(self.begin, True)
-        self.dhw.append(self.begin, False)
-        self.t = self.begin + 600.0
-
-    def burn(
-        self,
-        minutes: float,
-        *,
-        setpoint: float = 20.0,
-        end_flow: float | None = None,
-        demand_ends: bool = False,
-        calling: bool | None = True,
-        dhw: bool = False,
-        valve: float | None = 1.0,
-        pause_min: float = 10.0,
-        midway: bool | str | None = "calling",
-    ) -> None:
-        """One heating burn; by default it ends because the water reached its setpoint while
-        the zone still calls, its valve fully open. ``midway``: what the zone shows for a minute
-        in the middle of the burn (by default, still calling)."""
-        start = self.t
-        end = start + minutes * 60.0
-        self.setpoint.append(start - 1.0, setpoint)
-        self.calling.append(start - 1.0, calling)
-        self.valve.append(start - 1.0, valve)
-        self.flame.append(start, True)
-        self.flow.append(start + 1.0, setpoint - 8.0)
-        if midway != "calling":
-            self.calling.append(start + 30.0, midway if isinstance(midway, bool) else None)
-            self.calling.append(start + 90.0, calling)
-        if dhw:
-            self.dhw.append(start + 5.0, True)
-        self.flow.append(end - 5.0, setpoint + 0.5 if end_flow is None else end_flow)
-        if demand_ends:
-            self.calling.append(end, False)
-        self.flame.append(end, False)
-        if dhw:
-            self.dhw.append(end + 5.0, False)
-        self.flow.append(end + 60.0, setpoint - 8.0)
-        self.t = end + pause_min * 60.0
-
-    def burns(self, count: int, minutes: float, **kw) -> None:
-        for _ in range(count):
-            self.burn(minutes, **kw)
-
-    def history(
-        self,
-        *,
-        flame: bool = True,
-        flow: bool = True,
-        setpoint: bool = True,
-        read_back: bool = False,
-        valve: bool = True,
-    ) -> History:
-        signals: dict[Signal, Series] = {Signal.DHW_ACTIVE: self.dhw}
-        if flame:
-            signals[Signal.FLAME] = self.flame
-        if flow:
-            signals[Signal.FLOW] = self.flow
-        if setpoint and not read_back:
-            signals[Signal.CH_SETPOINT] = self.setpoint
-        zone = ZoneSeries(ZONE, calling=self.calling)
-        if valve:
-            zone.valve_open = self.valve
-        history = History(signals=signals, zones={ZONE: zone})
-        if read_back:
-            history.setpoint_read_back = self.setpoint
-        return history
+def day(
+    days_ago: int,
+    main: tuple[WaterBand, ...] = (),
+    device: tuple[WaterBand, ...] | None = None,
+) -> DaySummary:
+    """The complete day that ended ``days_ago`` days before the last complete one: day 0 is the
+    one before now. ``device`` defaults to the main list (a house with one water)."""
+    start = NOW - (days_ago + 1) * DAY
+    bands = WaterBands(main, main if device is None else device)
+    return replace(DaySummary.empty(start, start + DAY), observed_s=DAY, water_bands=bands)
 
 
 def suggest(
-    plant: Plant,
+    days: list[DaySummary],
     context: SuggestionContext = PLUGIN,
+    *,
     source: SetpointSource | None = SetpointSource.CH_SETPOINT,
+    missing: tuple[str, ...] = (),
     options: MonitorOptions = OPTIONS,
-    **history,
-):
-    return suggest_lowest_water(
-        plant.history(**history), source, NOW, ParameterSet(), options, context
+) -> LowestWaterSuggestion:
+    return suggest_lowest_water(days, source, missing, NOW, options, context)
+
+
+def one(*rows: tuple[int, int, int], context: SuggestionContext = PLUGIN) -> LowestWaterSuggestion:
+    """The judgement of one day holding the bands ``(low, counted, short)``."""
+    return suggest([day(0, tuple(band(*row) for row in rows))], context)
+
+
+def with_caps(*caps: float) -> SuggestionContext:
+    return replace(PLUGIN, caps=caps)
+
+
+# --- the judgement -------------------------------------------------------------------------------
+
+
+def test_the_states_include_short_everywhere() -> None:
+    assert SuggestionState.SHORT_EVERYWHERE.value == "short_everywhere"
+    assert SuggestionState.SHORT_EVERYWHERE not in (
+        SuggestionState.SUGGESTION,
+        SuggestionState.GOOD_ENOUGH,
+        SuggestionState.NO_DATA,
     )
 
 
-# --- the suggestion ------------------------------------------------------------------------------
+def test_short_burns_at_the_coldest_band_suggest_one_step_not_the_good_bands_water() -> None:
+    """25 short of 30 at 30–32 °C and 5 short of 30 at 34–36 °C: the suggestion is 32 °C — the
+    judged band's upper edge — not 34. The judged band is the reference, as its two edges."""
+    found = one((30, 30, 25), (34, 30, 5))
+    assert found.state is SuggestionState.SUGGESTION
+    assert found.value == 32.0
+    assert (found.reference, found.reference_to) == (30.0, 32.0)
+    assert (found.counted, found.short) == (30, 25)
+    assert found.short_share == pytest.approx(25 / 30)
+    assert found.band_burns_needed == 20
+    assert found.set_by is WaterSetBy.PLUGIN
+    assert found.source is SetpointSource.CH_SETPOINT
+    assert found.short_burn_s == 600.0
+    assert found.window_days <= 28
+    assert {(b.low, b.counted, b.short) for b in found.bands} >= {(30, 30, 25), (34, 30, 5)}
 
 
-@pytest.mark.parametrize(("count", "state"), [(19, "no_data"), (20, "suggestion")])
-def test_no_suggestion_without_enough_burns(count: int, state: str) -> None:
-    """Fewer than 20 counted burns (the diagnosis's minimum): "no data", no value. Negative: 20
-    short burns at the floor qualify."""
-    plant = Plant()
-    plant.burns(count, 3)
-    result = suggest(plant)
-    assert result.state.value == state
-    assert result.counted == count
-    assert (result.value is None) is (count < 20)
+def test_a_good_band_far_above_still_gives_one_step() -> None:
+    """Good only at 44–46 °C: the suggestion is 32 °C too — warm bands come from cold weather,
+    when burns are long anyway, so their water is no floor for a mild day. The next step needs
+    new evidence."""
+    assert one((30, 30, 25), (44, 30, 2)).value == 32.0
+    stacked = one((30, 30, 25), (34, 30, 20), (38, 30, 18), (44, 30, 2))
+    assert stacked.state is SuggestionState.SUGGESTION
+    assert stacked.value == 32.0  # not 36, not 40: the coldest judged band's one step
 
 
-def test_short_burns_at_the_floor_suggest_two_kelvin_more() -> None:
-    """Under control: 30 counted burns at the lowest water temperature (20 °C), 70 % shorter
-    than 10 min, each ended because the water was warm enough while the room still called — the
-    suggestion is the reference + 2 K. Rounded up to 0.5 °C; a half short or fewer is good
-    enough (a share of 0.5 does not qualify)."""
-    plant = Plant()
-    plant.burns(21, 3)
-    plant.burns(9, 25)
-    result = suggest(plant)
-    assert result.state is SuggestionState.SUGGESTION
-    assert result.value == 22.0
-    assert (result.counted, result.short) == (30, 21)
-    assert result.short_share == pytest.approx(0.7)
-    assert result.reference == 20.0
-    assert result.source is SetpointSource.CH_SETPOINT
-    assert result.set_by is WaterSetBy.PLUGIN
-    assert result.window_days == 7
-    rounded = Plant()
-    rounded.burns(30, 3, setpoint=20.3)
-    context = SuggestionContext(set_by=WaterSetBy.PLUGIN, lowest=20.3, caps=(70.0,))
-    assert suggest(rounded, context).value == 22.5  # 22.3 rounded up
-    half = Plant()
-    half.burns(15, 3)
-    half.burns(15, 25)
-    good = suggest(half)
-    assert good.state is SuggestionState.GOOD_ENOUGH
-    assert good.value is None
-
-
-def test_burns_at_another_setpoint_do_not_count_under_control() -> None:
-    """Under control only burns whose setpoint at their start was within 1 K of the lowest
-    water temperature count: warmer water was the curve's, not the floor's."""
-    plant = Plant()
-    plant.burns(30, 3, setpoint=21.0)  # within 1 K
-    assert suggest(plant).counted == 30
-    warmer = Plant()
-    warmer.burns(30, 3, setpoint=21.5)
-    result = suggest(warmer)
-    assert result.counted == 0
-    assert result.state is SuggestionState.NO_DATA
+def test_a_warmer_band_with_too_few_burns_does_not_make_the_coldest_good() -> None:
+    """A warmer band that is not short but has 19 burns is no evidence: every band with enough
+    burns is mostly short. With 20 it is."""
+    assert one((30, 30, 25), (34, 19, 0)).state is SuggestionState.SHORT_EVERYWHERE
+    assert one((30, 30, 25), (34, 20, 0)).state is SuggestionState.SUGGESTION
 
 
 @pytest.mark.parametrize(
-    "case",
+    ("counted", "state"),
     [
-        "demand_ends",
-        "demand_unknown",
-        "demand_unknown_midway",
-        "demand_paused_midway",
-        "hot_water",
-        "hot_water_kind",
-        "flame_lost",
-        "valve_half_closed",
-        "no_zone_data",
+        (19, SuggestionState.NO_DATA),
+        (20, SuggestionState.SHORT_EVERYWHERE),
+        (21, SuggestionState.SHORT_EVERYWHERE),
     ],
 )
-def test_burns_ended_by_demand_or_hot_water_do_not_count(case: str) -> None:
-    """Burns that end because the rooms stopped asking (a TPI pulse), with hot water during
-    them, of the hot-water kind, with the flame lost below the setpoint, with the calling zones'
-    valves less than half open, or while the demand is not known, are no evidence: none of
-    30 counts. Negative: a zone that reports no opening does not exclude a burn."""
-    plant = Plant()
-    options = OPTIONS
-    kw: dict = {
-        "demand_ends": {"demand_ends": True},
-        "demand_unknown": {"calling": None, "valve": None},  # neither flag nor opening known
-        "demand_unknown_midway": {"midway": None, "valve": None},  # known at the end only
-        "demand_paused_midway": {"midway": False},  # a TPI pause inside the burn
-        "hot_water": {"dhw": True},
-        "flame_lost": {"end_flow": 18.5},  # more than 1 K under the setpoint
-        "valve_half_closed": {"valve": 0.3},
-    }.get(case, {})
-    if case == "hot_water_kind":
-        options = MonitorOptions(has_dhw=True)
-        kw = {"dhw": True, "minutes": 3}
-    minutes = kw.pop("minutes", 3)
-    plant.burns(30, minutes, **kw)
-    if case == "no_zone_data":
-        history = plant.history()
-        history.zones = {}
-        result = suggest_lowest_water(
-            history, SetpointSource.CH_SETPOINT, NOW, ParameterSet(), options, PLUGIN
-        )
-    else:
-        result = suggest(plant, options=options)
-    assert result.counted == 0, case
-    assert result.state is SuggestionState.NO_DATA
-    assert result.value is None
-    unreported = Plant()
-    unreported.burns(30, 3)
-    assert suggest(unreported, valve=False).state is SuggestionState.SUGGESTION
+def test_nineteen_burns_are_not_enough_and_twenty_are(counted: int, state: SuggestionState) -> None:
+    """The diagnosis's number: 20 burns in a band to judge it. Negative: 19 short ones are no
+    data, with the band's count shown."""
+    found = one((30, counted, counted))
+    assert found.state is state
+    assert found.value is None
+    if state is SuggestionState.NO_DATA:
+        assert found.counted == 19
+        assert found.reference == 30.0
 
 
-@pytest.mark.parametrize(("dropped_at", "counted"), [(0.0, 30), (1.0, 30), (-60.0, 0)])
-def test_the_flow_as_the_burn_ends_is_the_one_just_before_the_flame_went_out(
-    dropped_at: float, counted: int
-) -> None:
-    """A flow reading that shares its moment with the flame going out, or comes after it, does
-    not hide the flow the burn ended at; one that fell a minute before the end (a flame lost
-    below the setpoint) does."""
-    plant = Plant()
-    for _ in range(30):
-        end = plant.t + 180.0
-        plant.burn(3)
-        # The flow falls back at (or around) the flame's going out.
-        plant.flow = Series((s.t, s.value) for s in plant.flow if s.t < end + dropped_at)
-        plant.flow.append(end + dropped_at, 12.0)
-        plant.flow.append(end + 60.0, 12.0)
-    assert suggest(plant).counted == counted
-
-
-def test_a_burn_cut_by_the_window_does_not_count() -> None:
-    """A burn whose start or end is not seen (it began before the window, or runs on now) is
-    not complete: not counted. Burns older than seven days are out of the window."""
-    plant = Plant(begin=NOW - 9 * DAY)
-    plant.burns(30, 3)  # nine days ago
-    result = suggest(plant)
-    assert result.counted == 0
-    running = Plant()
-    running.flame.append(NOW - 60.0, True)
-    running.setpoint.append(NOW - 120.0, 20.0)
-    assert suggest(running).counted == 0
+def test_the_coldest_band_with_enough_burns_is_the_one_judged() -> None:
+    """19 short burns at 30–32 °C leave that band unjudged; 34–36 °C, with 20 good ones, is the
+    coldest that can be: good enough there."""
+    found = one((30, 19, 19), (34, 20, 2))
+    assert found.state is SuggestionState.GOOD_ENOUGH
+    assert (found.reference, found.counted, found.short) == (34.0, 20, 2)
+    assert found.value is None
+    twenty = one((30, 20, 20), (34, 20, 2))
+    assert twenty.state is SuggestionState.SUGGESTION
+    assert twenty.value == 32.0
 
 
 @pytest.mark.parametrize(
-    ("absent", "missing"),
-    [
-        ({"flame": False}, ("flame",)),
-        ({"flow": False}, ("flow",)),
-        ({"source": None}, ("ch_setpoint",)),
-        ({"flame": False, "flow": False, "source": None}, ("flame", "flow", "ch_setpoint")),
-    ],
+    ("counted", "short", "good"),
+    [(30, 15, True), (30, 16, False), (20, 10, True), (20, 11, False), (21, 10, True)],
 )
-def test_missing_flame_flow_or_setpoint_names_what_is_missing(
-    absent: dict, missing: tuple[str, ...]
+def test_a_share_of_exactly_one_half_short_is_good_enough(
+    counted: int, short: int, good: bool
 ) -> None:
-    """The missing-data rule: without the flame, the flow (an end on temperature cannot be told)
-    or a setpoint source the suggestion is inactive, naming what is missing — never a guess."""
-    plant = Plant()
-    plant.burns(30, 3)
-    absent = dict(absent)  # the parameter itself stays whole for a later run in the same process
-    source = absent.pop("source", SetpointSource.CH_SETPOINT)
-    result = suggest(plant, source=source, **absent)
-    assert result.state is SuggestionState.INACTIVE
-    assert result.missing == missing
-    assert result.value is None
+    """At most half of the burns short is good enough; more than half is not."""
+    found = one((30, counted, short))
+    assert (found.state is SuggestionState.GOOD_ENOUGH) is good
+    assert found.value is None
+    assert (found.state is SuggestionState.SHORT_EVERYWHERE) is (not good)
 
 
-def test_a_source_that_is_not_recorded_is_missing() -> None:
-    """A source named, its series absent (a setpoint signal not mapped): inactive, naming it."""
-    plant = Plant()
-    plant.burns(30, 3)
-    result = suggest(plant, setpoint=False)
-    assert result.state is SuggestionState.INACTIVE
-    assert result.missing == ("ch_setpoint",)
+def test_every_band_mostly_short_gives_no_value() -> None:
+    """Nothing seen says warmer water would help: the cause may be the rooms' control or a boiler
+    too large for the house. Also where there is only one band; no value, never the old +2 K."""
+    for rows in (
+        [(30, 30, 28)],
+        [(30, 30, 28), (34, 30, 20), (38, 30, 16)],
+        [(38, 30, 27)],
+    ):
+        found = one(*rows)
+        assert found.state is SuggestionState.SHORT_EVERYWHERE, rows
+        assert found.value is None
+        assert issue_outcome(found, PLUGIN) is IssueOutcome.DROP
 
 
-def test_the_read_back_is_a_source_of_its_own() -> None:
-    """Under control without the setpoint signal, the control's setpoint read-back recorded into
-    the history is the source; named so."""
-    plant = Plant()
-    plant.burns(30, 3)
-    result = suggest(plant, source=SetpointSource.READ_BACK, read_back=True)
-    assert result.state is SuggestionState.SUGGESTION
-    assert result.source is SetpointSource.READ_BACK
-    empty = suggest(plant, source=SetpointSource.READ_BACK)  # nothing recorded yet
-    assert empty.state is SuggestionState.NO_DATA
+def test_a_cold_week_on_a_device_short_at_one_water_gives_no_value_not_two_kelvin_more() -> None:
+    """A device sets the water; the week's burns are short at 38–40 °C alone: no value — the old
+    suggestion would have been 40 °C and warmed every milder day."""
+    found = one((38, 30, 27), context=DEVICE)
+    assert found.state is SuggestionState.SHORT_EVERYWHERE
+    assert found.value is None
+    assert found.set_by is WaterSetBy.DEVICE
+
+
+def test_no_band_with_enough_burns_is_no_data_with_the_fullest_bands_count() -> None:
+    found = one((30, 12, 12), (34, 15, 1), (38, 3, 0))
+    assert found.state is SuggestionState.NO_DATA
+    assert found.value is None
+    assert found.counted == 15
+    assert found.reference == 34.0
+    for empty in ([], [day(0)], [replace(day(0), water_bands=None)]):
+        found = suggest(empty)
+        assert found.state is SuggestionState.NO_DATA
+        assert (found.counted, found.value, found.reference) == (0, None, None)
+
+
+def test_a_day_stored_without_bands_says_nothing() -> None:
+    """Negative: days from before the bands, or whose bands were unreadable, hold none: they add
+    no burn, whatever else the list has."""
+    old = replace(day(3), water_bands=None)
+    assert suggest([old, day(0, (band(30, 30, 25), band(34, 30, 5)))]).value == 32.0
+    assert suggest([old, old]).state is SuggestionState.NO_DATA
+
+
+def test_the_judgement_does_not_depend_on_the_order_of_days_nor_how_the_burns_are_split() -> None:
+    rows = (band(30, 12, 11), band(34, 14, 1))
+    split = [day(1, (band(30, 5, 5), band(34, 6, 0))), day(5, (band(30, 7, 6), band(34, 8, 1)))]
+    whole = [day(1, rows)]
+    assert suggest(split) == suggest(list(reversed(split)))
+    assert suggest(split).counted == suggest(whole).counted == 14
+    big = [day(2, (band(30, 15, 14), band(34, 30, 3))), day(8, (band(30, 15, 14),))]
+    assert suggest(big).state is SuggestionState.SUGGESTION
+    assert suggest(big) == suggest(list(reversed(big)))
+
+
+# --- the caps and the ceiling --------------------------------------------------------------------
 
 
 @pytest.mark.parametrize(
-    ("lowest", "caps", "value"),
+    ("caps", "state", "value"),
     [
-        (36.0, (70.0, 40.0), 38.0),  # the circuit's maximum 40 − 2 K
-        (36.0, (39.3,), 37.0),  # 37.3 rounded down to 0.5 °C, still above the reference
-        (49.5, (70.0,), 50.0),  # never above 50 °C
-        (20.0, (), 22.0),  # no cap known: the setting's own ceiling only
+        ((70.0,), SuggestionState.SUGGESTION, 32.0),
+        ((40.0, 70.0), SuggestionState.SUGGESTION, 32.0),
+        ((34.0,), SuggestionState.SUGGESTION, 32.0),  # exactly 2 K under the cap: allowed
+        ((31.0,), SuggestionState.NOT_APPLICABLE, None),  # 2 K under it is below the band
+        ((32.0,), SuggestionState.NOT_APPLICABLE, None),
+        ((70.0, 31.0), SuggestionState.NOT_APPLICABLE, None),
+        ((), SuggestionState.SUGGESTION, 32.0),  # no cap known: the setting's own ceiling only
     ],
 )
 def test_the_suggestion_stays_under_the_caps(
-    lowest: float, caps: tuple[float, ...], value: float
+    caps: tuple[float, ...], state: SuggestionState, value: float | None
 ) -> None:
-    """Never above min(highest water temperature, circuit maximum, boiler maximum) − 2 K, nor
-    above 50 °C."""
-    plant = Plant()
-    plant.burns(30, 3, setpoint=lowest)
-    context = SuggestionContext(set_by=WaterSetBy.PLUGIN, lowest=lowest, caps=caps)
-    result = suggest(plant, context)
-    assert result.state is SuggestionState.SUGGESTION
-    assert result.value == value
+    """Never above min(highest water temperature, circuit maximum, boiler maximum) − 2 K. Where
+    that leaves nothing above the judged band, nothing is proposed — shown as not applicable
+    with its evidence, never a value at or below the band."""
+    found = one((30, 30, 25), (44, 30, 2), context=with_caps(*caps))
+    assert found.state is state
+    assert found.value == value
+    assert found.counted == 30
 
 
-def test_no_raise_that_fits_under_the_caps_is_no_suggestion() -> None:
-    """The evidence holds, but the caps leave no room above the reference: nothing to suggest
-    — shown as not applicable with its evidence, never a value at or below the reference."""
-    plant = Plant()
-    plant.burns(30, 3, setpoint=38.5)
-    context = SuggestionContext(set_by=WaterSetBy.PLUGIN, lowest=38.5, caps=(40.0,))
-    result = suggest(plant, context)
-    assert result.state is SuggestionState.NOT_APPLICABLE
-    assert result.value is None
-    assert result.counted == 30
+@pytest.mark.parametrize(
+    ("rows", "value"), [([(48, 30, 25), (54, 30, 2)], 50.0), ([(46, 30, 25), (54, 30, 2)], 48.0)]
+)
+def test_the_suggestion_is_never_above_fifty_degrees(
+    rows: list[tuple[int, int, int]], value: float
+) -> None:
+    found = one(*rows)
+    assert found.state is SuggestionState.SUGGESTION
+    assert found.value == value
+    assert found.value is not None
+    assert found.value <= 50.0
+
+
+# --- where the plugin sets the water: the lowest set, and since when ----------------------------
+
+
+def test_the_default_lowest_water_with_a_usual_curve_now_counts_burns() -> None:
+    """The fault of W53: with 20 °C set and a usual curve (23.5 °C at 15 °C outdoors) no burn lay
+    within 1 K of the setting, 'not enough burns' for ever. Now the burns at 22–24 °C are judged
+    in their own band."""
+    found = one((22, 30, 24))
+    assert found.state is SuggestionState.SHORT_EVERYWHERE
+    assert found.counted == 30
+    suggested = one((22, 30, 24), (26, 30, 3))
+    assert suggested.state is SuggestionState.SUGGESTION
+    assert suggested.value == 24.0
+    assert suggested.reference == 22.0
+
+
+def test_bands_whole_below_the_lowest_water_set_are_left_out() -> None:
+    """That water cannot come again: 30 short burns at 18–20 °C with 20 °C set count for nothing;
+    the band that holds the setting, 20–22 °C, does count."""
+    found = one((18, 30, 30), (22, 25, 3))
+    assert found.state is SuggestionState.GOOD_ENOUGH
+    assert found.reference == 22.0
+    holds = one((18, 30, 30), (20, 25, 3))
+    assert holds.state is SuggestionState.GOOD_ENOUGH
+    assert holds.reference == 20.0
+    only_below = one((18, 30, 30))
+    assert only_below.state is SuggestionState.NO_DATA
+
+
+def test_where_a_device_sets_the_water_no_band_is_left_out() -> None:
+    found = one((18, 30, 30), (22, 25, 3), context=DEVICE)
+    assert found.state is SuggestionState.SUGGESTION
+    assert found.value == 20.0
+    assert found.reference == 18.0
+
+
+def test_after_a_raise_the_burns_from_before_it_are_not_the_new_waters() -> None:
+    """After the raise to 32 °C: 30 long burns at 32–34 °C from before it give no data, not good
+    enough — the same water came before in colder weather, and nothing has tried the raise yet.
+    30 short ones at 30–32 °C are below the setting: left out."""
+    context = replace(PLUGIN, lowest=32.0, lowest_since=NOW - 3 * DAY)
+    old = [day(5, (band(30, 30, 30), band(32, 30, 0)))]
+    found = suggest(old, context)
+    assert found.state is SuggestionState.NO_DATA
+    assert found.value is None
+    earlier_setting = replace(context, lowest_since=NOW - 10 * DAY)
+    assert suggest(old, earlier_setting).state is SuggestionState.GOOD_ENOUGH
+    fresh = [day(0, (band(32, 20, 0),)), *old]
+    assert suggest(fresh, context).state is SuggestionState.GOOD_ENOUGH
+    assert suggest(fresh, context).counted == 20
+
+
+def test_after_a_change_every_band_counts_only_the_days_since() -> None:
+    """31 °C set lies in 30–32 °C, which is judged; that band and every other count only the days
+    begun since the setting was last changed: older burns came in other weather."""
+    context = replace(PLUGIN, lowest=31.0, lowest_since=NOW - 3 * DAY)
+    days = [
+        day(0, (band(30, 20, 20), band(34, 20, 0))),
+        day(10, (band(30, 20, 0), band(34, 60, 60))),
+    ]
+    found = suggest(days, context)
+    assert found.state is SuggestionState.SUGGESTION
+    assert (found.reference, found.counted, found.short) == (30.0, 20, 20)
+    assert found.value == 32.0
+    unknown_since = suggest(days, replace(context, lowest_since=None))
+    assert unknown_since.counted == 40  # nothing says when it was set: every day counts
+    other = suggest([day(10, (band(34, 30, 0),)), day(0, (band(34, 5, 0),))], context)
+    assert (other.state, other.counted) == (SuggestionState.NO_DATA, 5)
+
+
+@pytest.mark.parametrize("since", [NOW + 5 * DAY, math.nan, math.inf, -math.inf])
+def test_a_moment_the_setting_was_changed_that_cannot_be_true_does_not_crash(since: float) -> None:
+    """The clock set back, or a value not a number, past the coordinator's own reading of it: no
+    crash and never a value to propose."""
+    context = replace(PLUGIN, lowest=32.0, lowest_since=since)
+    found = suggest([day(0, (band(34, 30, 0),))], context)
+    assert found.value is None
+    held = suggest([day(0, (band(32, 30, 0),))], context)
+    assert held.state in set(SuggestionState)
+    assert held.value is None
+
+
+def test_the_lowest_water_is_still_needed_where_the_plugin_sets_it() -> None:
+    with pytest.raises(ValueError, match="lowest temperature is needed"):
+        SuggestionContext(set_by=WaterSetBy.PLUGIN)
+    assert SuggestionContext().lowest_since is None
+
+
+# --- how long: 28 days, up to 180 where the plugin sets the water -------------------------------
+
+
+def test_the_evidence_is_the_last_twenty_eight_days() -> None:
+    """Where a device sets the water only the diagnosis's 28 days count: the plugin cannot know
+    the user raised it there. Burns on day 26 count; on day 29 they do not."""
+    inside = suggest([day(26, (band(30, 25, 25),))], DEVICE)
+    assert inside.state is SuggestionState.SHORT_EVERYWHERE
+    outside = suggest([day(29, (band(30, 25, 25),))], DEVICE)
+    assert outside.state is SuggestionState.NO_DATA
+    assert outside.counted == 0
+    assert suggest([day(120, (band(30, 25, 25),))], DEVICE).counted == 0
+
+
+def test_twelve_burns_in_28_days_and_fifteen_before_them() -> None:
+    """Where the plugin sets the water a band short of 20 burns takes days up to 180 back, so
+    autumn's mild weather still speaks in January; a device's, never."""
+    days = [day(1, (band(30, 12, 0),)), day(100, (band(30, 15, 0),))]
+    plugin = suggest(days, PLUGIN)
+    assert plugin.state is SuggestionState.GOOD_ENOUGH
+    assert plugin.counted == 27
+    assert 1 <= plugin.window_days <= 180
+    device = suggest(days, DEVICE)
+    assert device.state is SuggestionState.NO_DATA
+    assert device.counted == 12
+
+
+def test_days_older_than_180_never_count() -> None:
+    days = [day(1, (band(30, 12, 0),)), day(185, (band(30, 15, 0),))]
+    found = suggest(days, PLUGIN)
+    assert found.state is SuggestionState.NO_DATA
+    assert found.counted == 12
+    edge = [day(1, (band(30, 12, 0),)), day(170, (band(30, 15, 0),))]
+    assert suggest(edge, PLUGIN).counted == 27
+
+
+def test_a_band_with_enough_burns_in_28_days_does_not_take_older_ones() -> None:
+    """Only a band short of 20 burns reaches back: 20 long burns in the last 28 days are good
+    enough whatever 40 short ones said in the summer."""
+    days = [day(2, (band(30, 20, 0),)), day(100, (band(30, 40, 40),))]
+    found = suggest(days, PLUGIN)
+    assert found.state is SuggestionState.GOOD_ENOUGH
+    assert (found.counted, found.short) == (20, 0)
+
+
+def test_the_longer_look_is_for_the_band_short_of_burns_alone() -> None:
+    """Another band's old burns are not borrowed for a band that has its 20: here the coldest band
+    has them in 28 days and is judged on those; the warmer one, short, takes the older days."""
+    days = [
+        day(3, (band(30, 20, 18), band(34, 8, 0))),
+        day(90, (band(30, 40, 0), band(34, 14, 0))),
+    ]
+    found = suggest(days, PLUGIN)
+    assert found.state is SuggestionState.SUGGESTION
+    assert (found.counted, found.short) == (20, 18)
+    assert found.value == 32.0
+
+
+# --- missing signals, a stand-alone gateway handed back -----------------------------------------
+
+
+@pytest.mark.parametrize(
+    "missing",
+    [("flame",), ("flow",), ("ch_setpoint",), ("flame", "flow", "ch_setpoint")],
+)
+def test_missing_flame_flow_or_setpoint_names_what_is_missing(missing: tuple[str, ...]) -> None:
+    """The missing-data rule: without the flame, the flow (an end on temperature cannot be told)
+    or a setpoint source the suggestion is inactive, naming what is missing — never a guess, even
+    with days that would suggest."""
+    found = suggest([day(0, (band(30, 30, 25), band(34, 30, 5)))], missing=missing)
+    assert found.state is SuggestionState.INACTIVE
+    assert found.missing == missing
+    assert found.value is None
 
 
 @pytest.mark.parametrize("nothing_heats", [True, False])
 def test_no_suggestion_while_standalone_is_handed_back(nothing_heats: bool) -> None:
     """A stand-alone gateway handed back: nothing heats, so there is nothing to suggest (not
-    applicable), whatever the history holds — a missing source included. Negative: the same
-    evidence otherwise suggests."""
-    plant = Plant()
-    plant.burns(30, 3)
+    applicable), whatever the days hold — a missing source included. Negative: the same evidence
+    otherwise suggests."""
+    days = [day(0, (band(30, 30, 25), band(34, 30, 5)))]
     context = SuggestionContext(set_by=WaterSetBy.DEVICE, nothing_heats=nothing_heats)
-    result = suggest(plant, context)
-    assert (result.state is SuggestionState.NOT_APPLICABLE) is nothing_heats
-    assert (result.value is None) is nothing_heats
+    found = suggest(days, context)
+    assert (found.state is SuggestionState.NOT_APPLICABLE) is nothing_heats
+    assert (found.value is None) is nothing_heats
     if nothing_heats:
-        without = suggest(plant, context, source=None)
+        without = suggest(days, context, source=None, missing=("ch_setpoint",))
         assert without.state is SuggestionState.NOT_APPLICABLE
         assert without.missing == ()
 
 
-def test_the_boilers_own_curve_is_judged_from_its_reported_setpoint() -> None:
-    """Where the boiler's own curve (or a thermostat) sets the water: the reference is the
-    lowest setpoint the source showed at the start of the burns that count otherwise; burns
-    within 1 K of it count, warmer ones do not; the suggestion is worded for that device."""
-    plant = Plant()
-    plant.burns(12, 3, setpoint=30.0)
-    plant.burns(10, 3, setpoint=31.0)
-    plant.burns(15, 20, setpoint=36.0)  # milder burns at warmer water: another band
-    result = suggest(plant, DEVICE)
-    assert result.set_by is WaterSetBy.DEVICE
-    assert result.reference == 30.0
-    assert result.counted == 22
-    assert result.state is SuggestionState.SUGGESTION
-    assert result.value == 32.0
-    lower = Plant()
-    lower.burns(30, 3, setpoint=31.0)
-    lower.burn(3, setpoint=28.0, end_flow=20.0)  # a flame loss: not counted, not the reference
-    assert suggest(lower, DEVICE).reference == 31.0
+def test_the_read_back_is_a_source_of_its_own_and_with_control_off_no_device_hours_come_of_it() -> (
+    None
+):
+    """Under control without the setpoint signal the read-back is the source, named so, judged
+    from the main list. With control off and the read-back the only source, a device's hours have
+    no setpoint: their list is empty — no data, never a verdict from the plugin's own water."""
+    days = [day(0, (band(30, 30, 25), band(34, 30, 5)), ())]
+    found = suggest(days, PLUGIN, source=SetpointSource.READ_BACK)
+    assert found.state is SuggestionState.SUGGESTION
+    assert found.source is SetpointSource.READ_BACK
+    off = suggest(days, DEVICE, source=SetpointSource.READ_BACK)
+    assert off.state is SuggestionState.NO_DATA
+    assert off.counted == 0
 
 
-def test_under_control_the_lowest_water_temperature_is_needed() -> None:
-    with pytest.raises(ValueError, match="lowest temperature is needed"):
-        SuggestionContext(set_by=WaterSetBy.PLUGIN)
+def test_the_short_burn_is_the_monitors_own_and_shown() -> None:
+    found = suggest(
+        [day(0, (band(30, 30, 25),))], options=MonitorOptions(has_dhw=False, short_burn_s=300.0)
+    )
+    assert found.short_burn_s == 300.0
 
 
-# --- the estimate from the boiler's minimum power ------------------------------------------------
+# --- the estimate from the boiler's minimum power (W53-4) ---------------------------------------
 
-CURVE = HeatingCurve(design_outdoor=-15.0, design_flow=55.0, room=20.0, exponent=1.3)
+HOUSE = LoadModel(loss_coefficient=0.25, heating_threshold=15.0)
 
 
-def test_the_estimate_from_power_is_the_curves_flow_at_the_crossover() -> None:
-    """Q3.4: T ≈ room + (design flow − room)·(P_min/P_design)^(1/n) — the curve's flow at the
-    outdoor temperature where the house needs the boiler's minimum power; rounded to 0.5 °C.
-    The research's example: 3 kW of 10 kW, radiators 55/20, n 1.3 → about 34 °C."""
-    estimate = estimate_from_power(3.0, 10.0, CURVE, condensing=True)
+def _estimate(min_power: float | None, model: LoadModel | None, curve: HeatingCurve | None) -> Any:
+    return estimate_from_power(min_power, model, curve, condensing=True)
+
+
+def test_design_load_kw_is_gone() -> None:
+    """One estimate, one house: the old one read the loss and the curve's design point apart from
+    the diagnosis's model."""
+    assert not hasattr(lowest_water, "design_load_kw")
+
+
+@pytest.mark.parametrize("shift", [-5.0, 0.0, 10.0])
+def test_the_estimate_is_the_curves_own_water_at_the_diagnosis_s_crossover(shift: float) -> None:
+    """The curve's flow, its parallel shift included, at the outdoor temperature where the house
+    needs the boiler's lowest power: threshold 15 °C less 3 kW over 0.25 kW/K is 3 °C outdoors."""
+    curve = curve_of(1.0, shift)
+    estimate = _estimate(3.0, HOUSE, curve)
     assert estimate.gap is None
-    assert estimate.value == 34.0
-    crossover = CURVE.room - (CURVE.room - CURVE.design_outdoor) * 0.3
-    assert CURVE.flow(crossover) == pytest.approx(33.87, abs=0.01)
+    assert estimate.outdoor == pytest.approx(HOUSE.outdoor_at_load(3.0))
+    assert estimate.outdoor == pytest.approx(3.0)
+    assert estimate.value == pytest.approx(curve.flow(3.0), abs=0.26)
+
+
+def test_the_estimates_example_water_with_a_shift() -> None:
+    """The plan's example: slope 1.0, shift +5, 3 kW, 0.25 kW/K, a threshold of 15 °C — about
+    44.2 °C at 3 °C outdoors (34.3 °C by the old formula)."""
+    estimate = _estimate(3.0, HOUSE, curve_of(1.0, 5.0))
+    assert estimate.value == pytest.approx(44.2, abs=0.5)
+    assert estimate.outdoor == pytest.approx(3.0)
+
+
+def test_the_shift_moves_the_estimate_by_the_shift() -> None:
+    base = _estimate(3.0, HOUSE, curve_of(1.0, 0.0)).value
+    for shift in (-5.0, 10.0):
+        assert _estimate(3.0, HOUSE, curve_of(1.0, shift)).value - base == pytest.approx(
+            shift, abs=0.5
+        )
+
+
+def test_a_colder_threshold_moves_the_crossover_and_the_estimate() -> None:
+    """The crossover is the diagnosis's: the measured threshold, not an assumed one."""
+    curve = curve_of(1.0, 0.0)
+    warm = _estimate(3.0, LoadModel(0.25, 15.0), curve)
+    cold = _estimate(3.0, LoadModel(0.25, 12.0), curve)
+    assert cold.outdoor == pytest.approx(0.0)
+    assert warm.outdoor == pytest.approx(3.0)
+    assert cold.value > warm.value
 
 
 @pytest.mark.parametrize(
-    ("min_power", "load", "curve", "condensing", "gap"),
+    ("min_power", "model", "curve", "condensing", "gap"),
     [
-        (None, 10.0, CURVE, True, EstimateGap.MIN_POWER),
-        (3.0, None, CURVE, True, EstimateGap.DESIGN_LOAD),
-        (3.0, 10.0, None, True, EstimateGap.CURVE),
-        (10.0, 10.0, CURVE, True, EstimateGap.MIN_POWER_NOT_BELOW_LOAD),
-        (12.0, 10.0, CURVE, True, EstimateGap.MIN_POWER_NOT_BELOW_LOAD),
-        (3.0, 10.0, CURVE, False, EstimateGap.NOT_CONDENSING),
+        (None, HOUSE, curve_of(1.0, 0.0), True, EstimateGap.MIN_POWER),
+        (3.0, None, curve_of(1.0, 0.0), True, EstimateGap.DESIGN_LOAD),
+        (3.0, HOUSE, None, True, EstimateGap.CURVE),
+        (3.0, HOUSE, curve_of(1.0, 0.0), False, EstimateGap.NOT_CONDENSING),
         (None, None, None, False, EstimateGap.NOT_CONDENSING),  # never, whatever else
+        (7.5, HOUSE, curve_of(1.0, 0.0), True, EstimateGap.MIN_POWER_NOT_BELOW_LOAD),
+        (9.0, HOUSE, curve_of(1.0, 0.0), True, EstimateGap.MIN_POWER_NOT_BELOW_LOAD),
+        (40.0, HOUSE, curve_of(1.0, 0.0), True, EstimateGap.MIN_POWER_NOT_BELOW_LOAD),
     ],
 )
 def test_no_estimate_without_its_inputs(
     min_power: float | None,
-    load: float | None,
+    model: LoadModel | None,
     curve: HeatingCurve | None,
     condensing: bool,
     gap: EstimateGap,
 ) -> None:
-    """Shown only with the minimum power entered, a design load entered or measured with
-    confidence, an entered curve and the minimum below the load — never for a boiler that does
-    not condense (its manual's minimum governs, and a low figure could read as safe)."""
-    estimate = estimate_from_power(min_power, load, curve, condensing=condensing)
+    """Shown only with the minimum power entered, a load model whose two values count, a curve,
+    and the minimum above the design outdoor temperature's crossover — never for a boiler that
+    does not condense. 'Not below the design load' is a crossover at or below the curve's design
+    outdoor temperature (here −15 °C: 7.5 kW is exactly there)."""
+    estimate = estimate_from_power(min_power, model, curve, condensing=condensing)
     assert estimate.value is None
+    assert estimate.outdoor is None
     assert estimate.gap is gap
 
 
-def _with_loss(estimate: Estimate) -> ParameterSet:
-    return ParameterSet().with_estimate(ParameterKey.LOSS_COEFFICIENT, estimate)
+def test_a_crossover_just_above_the_design_outdoor_temperature_has_an_estimate() -> None:
+    estimate = _estimate(7.0, HOUSE, curve_of(1.0, 0.0))
+    assert estimate.gap is None
+    assert estimate.value is not None
+    assert estimate.outdoor == pytest.approx(HOUSE.outdoor_at_load(7.0))
+    other = HeatingCurve(design_outdoor=-10.0, design_flow=55.0, room=20.0, exponent=1.3)
+    assert _estimate(6.0, HOUSE, other).value is not None  # crossover −9 °C
+    assert _estimate(7.0, HOUSE, other).gap is EstimateGap.MIN_POWER_NOT_BELOW_LOAD  # −13 °C
 
 
-def test_only_an_entered_or_confidently_measured_load_counts() -> None:
-    """The design load at the curve's design point: the loss entered (or given as a design
-    load), or measured with the confidence the plugin counts (0.5) — never a rough default
-    (the annual-energy estimate; the floor area's up to I8), which moves the result by several
-    kelvin."""
-    entered = _with_loss(Estimate(10.0 / 35.0, Source.ENTERED))  # by hand: none since I14.11
-    assert design_load_kw(entered, CURVE) == pytest.approx(10.0)
-    measured = _with_loss(Estimate(0.3, Source.MEASURED, 0.6))
-    assert design_load_kw(measured, CURVE) == pytest.approx(0.3 * 35.0)
-    unsure = _with_loss(Estimate(0.3, Source.MEASURED, 0.4))
-    assert design_load_kw(unsure, CURVE) is None
-    coarse = _with_loss(Estimate(120 * 80 / 1000 / 35, Source.DEFAULT, 0.3))
-    assert design_load_kw(coarse, CURVE) is None
-    annual = _with_loss(loss_from_annual_energy(12000.0, 3000.0))
-    assert design_load_kw(annual, CURVE) is None
-    assert design_load_kw(ParameterSet(), CURVE) is None
+@pytest.mark.parametrize("power", [math.nan, math.inf, -math.inf, 0.0, -3.0, 1e9])
+def test_a_minimum_power_that_cannot_be_true_gives_a_gap_or_a_finite_water(power: float) -> None:
+    """Negative: NaN, endless, zero, negative or huge: no crash, never a NaN water — a named gap
+    or a number."""
+    estimate = _estimate(power, HOUSE, curve_of(1.0, 0.0))
+    if estimate.value is None:
+        assert estimate.gap is not None
+    else:
+        assert math.isfinite(estimate.value)
+        assert estimate.outdoor is not None
+        assert math.isfinite(estimate.outdoor)
+
+
+def test_a_crossover_above_the_rooms_temperature_is_a_gap_or_the_curves_water() -> None:
+    """A threshold near the room's and a small power put the crossover above the room: no crash,
+    never a NaN."""
+    estimate = _estimate(0.3, LoadModel(0.25, 22.0), curve_of(1.0, 0.0))
+    assert estimate.value is None or math.isfinite(estimate.value)
+    assert (estimate.value is None) is (estimate.gap is not None)
+
+
+def test_the_model_must_count_both_its_values() -> None:
+    """The estimate takes the diagnosis's own model: with the loss measured and the threshold only
+    the default — or the loss too uncertain — there is no model, so a named gap, never a guess."""
+    sure = Estimate(0.25, Source.MEASURED, 0.6)
+    threshold = Estimate(15.0, Source.MEASURED, 0.7)
+    both = (
+        ParameterSet()
+        .with_estimate(ParameterKey.LOSS_COEFFICIENT, sure)
+        .with_estimate(ParameterKey.HEATING_THRESHOLD, threshold)
+    )
+    model = trusted_load_model(both)
+    assert model == HOUSE
+    assert _estimate(3.0, model, curve_of(1.0, 0.0)).value is not None
+    default_threshold = ParameterSet().with_estimate(ParameterKey.LOSS_COEFFICIENT, sure)
+    unsure = (
+        ParameterSet()
+        .with_estimate(ParameterKey.LOSS_COEFFICIENT, Estimate(0.25, Source.MEASURED, 0.4))
+        .with_estimate(ParameterKey.HEATING_THRESHOLD, threshold)
+    )
+    for parameters in (default_threshold, unsure, ParameterSet()):
+        assert trusted_load_model(parameters) is None
+        assert _estimate(3.0, trusted_load_model(parameters), curve_of(1.0, 0.0)).gap is (
+            EstimateGap.DESIGN_LOAD
+        )
 
 
 def test_the_estimate_is_carried_beside_the_suggestion_and_never_applied() -> None:
     """The estimate travels with the suggestion only as information: the suggested value is the
-    evidence's, whatever the estimate says."""
-    plant = Plant()
-    plant.burns(30, 3)
-    estimate = estimate_from_power(3.0, 10.0, CURVE, condensing=True)
-    context = SuggestionContext(
-        set_by=WaterSetBy.PLUGIN, lowest=20.0, caps=(70.0,), estimate=estimate
-    )
-    result = suggest(plant, context)
-    assert result.value == 22.0
-    assert result.estimate == estimate
+    evidence's, whatever the estimate says — even where the estimate is warmer than the evidence."""
+    estimate = _estimate(3.0, HOUSE, curve_of(1.0, 10.0))
+    assert estimate.value is not None
+    assert estimate.value > 40.0
+    context = replace(PLUGIN, estimate=estimate)
+    found = suggest([day(0, (band(30, 30, 25), band(34, 30, 5)))], context)
+    assert found.value == 32.0
+    assert found.estimate == estimate
+    good = suggest([day(0, (band(30, 30, 3),))], context)
+    assert good.state is SuggestionState.GOOD_ENOUGH
+    assert good.estimate == estimate
+    assert PowerEstimate().outdoor is None
+
+
+@pytest.mark.parametrize(
+    ("source", "expected"),
+    [(Source.ENTERED, 3.0), (Source.SUGGESTED, None), (Source.MEASURED, None), (None, None)],
+)
+def test_only_the_entered_minimum_power_is_used(
+    source: Source | None, expected: float | None
+) -> None:
+    """The estimate's minimum power is the one the user entered. Negative: one suggested by the
+    integration or measured, or none at all, gives none."""
+    parameters = ParameterSet()
+    if source is not None:
+        parameters = parameters.with_estimate(ParameterKey.BOILER_MIN_POWER, Estimate(3.0, source))
+    assert entered_min_power(parameters) == expected
 
 
 # --- the wall thermostat's fallback -------------------------------------------------------------
@@ -533,196 +695,6 @@ def test_the_wall_thermostat_issue_waits_30_minutes() -> None:
     assert wall_warning_since(None, wall_thermostat_fallback(False, None), 0.0) is None
     assert wall_warning_since(5000.0, low, 100.0) == 100.0
     assert not wall_issue_due(None, 1e9)
-
-
-# --- Mutation testing (2026-10-12): bounds, single exclusions, unknown data, the inputs ---
-
-OTHER = "climate.b"
-
-
-def _burn_at(plant: Plant, minutes: float = 3, **kw) -> tuple[float, float]:
-    """One burn as ``Plant.burn`` makes it; returns its start and end."""
-    start = plant.t
-    plant.burn(minutes, **kw)
-    return start, start + minutes * 60.0
-
-
-def _left_out(plant: Plant, case: str) -> None:
-    """One burn the evidence leaves out, for the reason ``case`` names."""
-    kw = {
-        "cut_by_the_window": {"minutes": 20},  # the plant begins before the window
-        "hot_water": {"dhw": True},
-        "demand_ends": {"demand_ends": True},
-        "flame_lost": {"end_flow": 18.5},
-        "valve_throttled": {"valve": 0.3},
-    }.get(case, {})
-    start, end = _burn_at(plant, **kw)
-    if case == "hot_water_before_the_end":
-        plant.dhw.append(start + 5.0, True)
-        plant.dhw.append(start + 60.0, False)
-    elif case == "hot_water_at_the_end":
-        plant.dhw.append(end, True)
-        plant.dhw.append(end + 60.0, False)
-    elif case == "hot_water_one_second":
-        plant.dhw.append(start + 60.0, True)
-        plant.dhw.append(start + 61.0, False)
-    elif case == "demand_paused_one_second":
-        plant.calling.append(start + 60.0, False)
-        plant.calling.append(start + 61.0, True)
-    elif case == "setpoint_unknown_at_the_start":
-        plant.setpoint = Series([(start - 1.0, None), (start + 90.0, 20.0)])
-    elif case == "setpoint_unknown_at_the_end":
-        plant.setpoint = Series([(start - 1.0, 20.0), (start + 90.0, None)])
-    elif case == "flow_unknown_at_the_end":
-        plant.flow = Series((s.t, None if s.t == end - 5.0 else s.value) for s in plant.flow)
-
-
-@pytest.mark.parametrize(
-    "case",
-    [
-        "cut_by_the_window",
-        "hot_water",
-        "hot_water_before_the_end",
-        "hot_water_at_the_end",
-        "hot_water_one_second",
-        "demand_ends",
-        "demand_paused_one_second",
-        "setpoint_unknown_at_the_start",
-        "setpoint_unknown_at_the_end",
-        "flow_unknown_at_the_end",
-        "flame_lost",
-        "valve_throttled",
-    ],
-)
-def test_a_burn_left_out_is_left_out_alone(case: str) -> None:
-    """Negative: a burn cut by the window, with hot water during it, at its end or for a single
-    second, its demand ending or paused for a second, its setpoint unknown at its start or end,
-    its flow unknown at its end, not ended on temperature, or its valve throttled is left out —
-    and only it: the 30 qualifying burns after it still count."""
-    plant = Plant(begin=NOW - 7 * DAY - 1200.0) if case == "cut_by_the_window" else Plant()
-    _left_out(plant, case)
-    plant.burns(30, 3)
-    result = suggest(plant)
-    assert result.counted == 30, case
-    assert result.state is SuggestionState.SUGGESTION
-
-
-@pytest.mark.parametrize("case", ["changed_at_the_end", "reported_at_the_end"])
-def test_the_setpoint_a_burn_ended_at_is_the_one_just_before_its_end(case: str) -> None:
-    """The setpoint a burn ended at is the one holding just before the flame went out — a new
-    one reported as it goes out does not judge the burn — else, unknown just before, the one
-    reported at that moment."""
-    plant = Plant()
-    for _ in range(3):
-        start, end = _burn_at(plant)
-        if case == "changed_at_the_end":
-            plant.setpoint.append(end, 30.0)
-        else:
-            plant.setpoint.append(start + 90.0, None)
-            plant.setpoint.append(end, 20.0)
-    assert suggest(plant).counted == 3
-
-
-@pytest.mark.parametrize(
-    "case",
-    [
-        "other_not_calling_open",
-        "other_calling_unreported",
-        "called_one_second",
-        "reported_one_second",
-    ],
-)
-def test_a_calling_zone_reporting_a_throttled_valve_leaves_the_burn_out(case: str) -> None:
-    """Negative: a zone that calls during a burn and reports its valve under half open leaves
-    the burn out, however briefly it called or reported; a second zone that does not call, or
-    reports no opening, does not let the burn count."""
-    plant = Plant()
-    own_throttled = case.startswith("other_")  # else the plant's own zone reports no opening
-    calling = Series([(START, case in ("other_calling_unreported", "reported_one_second"))])
-    valve: Series[float] = Series()
-    if case == "other_not_calling_open":
-        valve.append(START, 1.0)
-    elif case == "called_one_second":
-        valve.append(START, 0.3)
-    for _ in range(3):
-        start, end = _burn_at(plant, valve=0.3)
-        if case == "called_one_second":
-            calling.append(start + 60.0, True)
-            calling.append(start + 61.0, False)
-        elif case == "reported_one_second":
-            valve.append(end - 1.0, 0.3)
-            valve.append(end, None)
-    history = plant.history(valve=own_throttled)
-    history.zones[OTHER] = ZoneSeries(OTHER, calling=calling, valve_open=valve)
-    result = suggest_lowest_water(
-        history, SetpointSource.CH_SETPOINT, NOW, ParameterSet(), OPTIONS, PLUGIN
-    )
-    assert result.counted == 0, case
-
-
-@pytest.mark.parametrize("kw", [{"end_flow": 19.0}, {"valve": 0.5}], ids=["end_flow", "valve"])
-def test_the_evidences_bounds_count(kw: dict) -> None:
-    """A burn whose flow ended exactly 1 K under its setpoint ended on temperature; a valve
-    exactly half open is open enough: both count."""
-    plant = Plant()
-    plant.burns(30, 3, **kw)
-    assert suggest(plant).counted == 30
-
-
-def test_the_short_burn_is_the_monitors_own_and_a_burn_that_long_is_not_short() -> None:
-    """The short burn is the monitor's option, shown with the result. Negative: a burn exactly
-    that long is not short — 30 burns of exactly 5 minutes with a 5-minute short burn are good
-    enough."""
-    plant = Plant()
-    plant.burns(30, 5)
-    result = suggest(plant, options=MonitorOptions(has_dhw=False, short_burn_s=300.0))
-    assert result.short_burn_s == 300.0
-    assert (result.counted, result.short) == (30, 0)
-    assert result.state is SuggestionState.GOOD_ENOUGH
-
-
-def test_a_source_that_is_not_recorded_is_not_named_as_the_source() -> None:
-    """Negative: a setpoint source named whose series is absent is not shown as where the
-    setpoint came from."""
-    plant = Plant()
-    plant.burns(30, 3)
-    assert suggest(plant, setpoint=False).source is None
-
-
-def test_without_a_qualifying_burn_a_device_gives_no_reference() -> None:
-    """Negative: where a device sets the water and no burn qualifies, there is no reference to
-    judge against: no data, never an error."""
-    plant = Plant()
-    plant.burns(30, 3, demand_ends=True)
-    result = suggest(plant, DEVICE)
-    assert result.state is SuggestionState.NO_DATA
-    assert (result.reference, result.counted) == (None, 0)
-
-
-def test_caps_that_leave_only_the_reference_are_no_raise() -> None:
-    """Negative: a cap 2 K above the reference leaves exactly the reference (40 − 2 K = 38 °C):
-    no raise, so no suggestion — never the reference itself as a value."""
-    plant = Plant()
-    plant.burns(30, 3, setpoint=38.0)
-    context = SuggestionContext(set_by=WaterSetBy.PLUGIN, lowest=38.0, caps=(40.0,))
-    result = suggest(plant, context)
-    assert result.state is SuggestionState.NOT_APPLICABLE
-    assert result.value is None
-
-
-@pytest.mark.parametrize(
-    ("source", "expected"),
-    [(Source.ENTERED, 3.0), (Source.SUGGESTED, None), (Source.MEASURED, None), (None, None)],
-)
-def test_only_the_entered_minimum_power_is_used(
-    source: Source | None, expected: float | None
-) -> None:
-    """The estimate's minimum power is the one the user entered. Negative: one suggested by the
-    integration or measured, or none at all, gives none."""
-    parameters = ParameterSet()
-    if source is not None:
-        parameters = parameters.with_estimate(ParameterKey.BOILER_MIN_POWER, Estimate(3.0, source))
-    assert entered_min_power(parameters) == expected
 
 
 def test_the_wall_thermostat_issue_counts_from_when_the_warning_began() -> None:
@@ -774,9 +746,13 @@ def test_the_setpoint_source_away_while_control_is_off_judges_nothing() -> None:
 
 
 def test_the_evidence_judging_it_gone_drops_it() -> None:
-    """Enough burns, not mostly short; too few burns; a suggestion without its value (mixed up):
-    dropped."""
-    for state in (SuggestionState.GOOD_ENOUGH, SuggestionState.NO_DATA):
+    """Enough burns, not mostly short; too few burns; every band mostly short (no value to
+    propose); a suggestion without its value (mixed up): dropped."""
+    for state in (
+        SuggestionState.GOOD_ENOUGH,
+        SuggestionState.NO_DATA,
+        SuggestionState.SHORT_EVERYWHERE,
+    ):
         assert issue_outcome(suggestion(state), SuggestionContext()) is IssueOutcome.DROP
     broken = suggestion(SuggestionState.SUGGESTION, value=None)
     assert issue_outcome(broken, SuggestionContext()) is IssueOutcome.DROP

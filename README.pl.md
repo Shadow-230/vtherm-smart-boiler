@@ -50,8 +50,8 @@ o tym sygnał pompy.
 
 | Wymaganie | Wersja |
 |---|---|
-| Home Assistant | 2026.11.0 lub nowszy — wymaga go najnowszy VT (13.0.0) |
-| Versatile Thermostat | 10.6.5 lub nowszy (w Home Assistancie przedstawia się jako 10.6.4); ze starszym VT wtyczka nie steruje kotłem. Wtyczka jest testowana na najnowszym VT, teraz 13.0.0, który wymaga Home Assistanta 2026.11.0 i `vtherm_api` 0.14.1 |
+| Home Assistant | 2026.11.0 lub nowszy — wymaga go najnowszy VT (13.0.2) |
+| Versatile Thermostat | 10.6.5 lub nowszy (w Home Assistancie przedstawia się jako 10.6.4); ze starszym VT wtyczka nie steruje kotłem. Wtyczka jest testowana na najnowszym VT, teraz 13.0.2, który wymaga Home Assistanta 2026.11.0 i `vtherm_api` 0.14.1 |
 | `vtherm_api` | 0.9.0 lub nowsza, instalowana z VT i wtyczką |
 | SmartPI, Auto-TPI | opcjonalne; działa każdy algorytm stref VT; testy działają na SmartPI 1.2.0 |
 | VTherm Dashboard | opcjonalny; 0.3.0 lub nowszy, przed 1.0 (testy automatyczne uruchamiają wtyczkę w 0.5.2); panel 0.5 jest dla VT 13, więc z VT 12 lub starszym zostań przy panelu 0.4 |
@@ -227,7 +227,7 @@ Z prawdziwym kotłem: instalacja autora od 2026-12-08, przez OTGW po MQTT; potem
 | 0.2.8 Poprawione usterki (wydane) | czujnik zewnętrzny uznany za zacięty albo za ciepły zostaje poza krzywą grzewczą, woda z kotła trzymana na maksimum obiegu z zaworem mieszającym, zgłoszenie, gdy zaworu nie udało się oddać, „Kocioł teraz”, gdy pokoje przestają wołać, modulacja palnika w VTherm Dashboard; testy na Versatile Thermostat 13 i SmartPI 1.2 |
 | 0.3 Własne dane kotła | każdy sygnał, który podaje kocioł, pokazany i oceniony; tylko odczyt i pokazywanie |
 | 0.4 Skąd biorą się starty | każdy start i minuta palnika w dobie z przyczyną oraz policzone, ile zaoszczędziłaby ochrona przed częstymi startami; tylko obserwuje |
-| Później, w kolejności ustalanej przy planowaniu | dowolny układ obiegów (drugi obieg przez kocioł, więcej zaworów mieszających i pomp), temperatura wody, tryb jak termostat, lepsza znajomość kotła, podpowiedzi i uczenie po stronie wody, potem wyprzedzanie dla wolnych grzejników z zapisanych prognoz; domyślna lista Marketplace, więcej urządzeń |
+| Później, w kolejności ustalanej przy planowaniu | reszta układów obiegów (drugi obieg przez kocioł przy innych połączeniach, siłownik trójpunktowy mieszacza i pompa obiegu), temperatura wody, tryb jak termostat, lepsza znajomość kotła, podpowiedzi i uczenie po stronie wody, potem wyprzedzanie dla wolnych grzejników z zapisanych prognoz; domyślna lista Marketplace, więcej urządzeń |
 
 Cele są zamierzeniami, nie zobowiązaniami; każde wydanie zbiera dane dla następnego. Co jest
 zrobione, w toku i do zrobienia, pozycja po pozycji: [plan rozwoju][plan].
@@ -251,10 +251,9 @@ Jeśli Smart Boiler for Versatile Thermostat Ci się przydaje, możesz wesprzeć
 
 # Licencja
 
-[GNU Affero General Public License v3.0][license] (AGPL-3.0-only), od wersji po 0.2.3: każdy może
-ją używać, zmieniać i udostępniać za darmo, a kto wbuduje ją we własne oprogramowanie albo
-udostępni przez sieć, udostępnia swój kod na tej samej licencji. Wersje do 0.2.3 włącznie
-zostały wydane na Apache License 2.0 i na niej zostają.
+[GNU Affero General Public License v3.0][license] (AGPL-3.0-only): każdy może używać wtyczki,
+zmieniać ją i udostępniać za darmo, a kto wbuduje ją we własne oprogramowanie albo udostępni
+przez sieć, udostępnia swój kod na tej samej licencji.
 
 [vt]: https://github.com/jmcollin78/versatile_thermostat
 [qas]: https://github.com/Shadow-230/vtherm-smart-boiler/tree/qas

@@ -15,7 +15,7 @@ from homeassistant.util.unit_system import US_CUSTOMARY_SYSTEM
 from custom_components.vtherm_smart_boiler import settings_state
 from custom_components.vtherm_smart_boiler.core.alarms import Alarm, AlarmKind
 from custom_components.vtherm_smart_boiler.core.installation import HeatSource
-from custom_components.vtherm_smart_boiler.core.readings import BoilerSnapshot, Reading
+from custom_components.vtherm_smart_boiler.core.readings import BoilerSnapshot, Reading, ZoneState
 from custom_components.vtherm_smart_boiler.core.signal_check import SignalHealth, SignalStatus
 from custom_components.vtherm_smart_boiler.core.signals import Signal
 
@@ -69,7 +69,7 @@ def _line(coordinator: Any, step: str, index: int | None = None) -> tuple[str, d
 
 
 def test_a_form_that_only_confirms_has_no_line() -> None:
-    assert settings_state.state_line(_coordinator(), "control_return_confirm") is None
+    assert settings_state.state_line(_coordinator(), "confirm_blocking") is None
     assert settings_state.state_line(_coordinator(data=None), "heating") is None
 
 
@@ -166,10 +166,12 @@ def test_general_says_since_when_the_plugin_watches() -> None:
 
 async def test_a_circuit_reads_its_rooms_and_its_water(hass: HomeAssistant) -> None:
     def zone(circuits: tuple[str, ...], calling: bool | None) -> SimpleNamespace:
-        return SimpleNamespace(circuit_ids=circuits, state=SimpleNamespace(calling=calling))
+        state = ZoneState("z", heating_enabled=True, calling=calling, reported_at=1000.0)
+        return SimpleNamespace(circuit_ids=circuits, state=state)
 
     zones = {"a": zone(("main",), True), "b": zone(("main",), False), "c": zone(("x",), True)}
     data = _data(zones=zones, snapshot=_snapshot(flow=50.0))
+    data.now = 1000.0
     coordinator = _coordinator(hass, data=data)
     assert _line(coordinator, "circuit", 0) == (
         "circuit",

@@ -1,7 +1,7 @@
 """The writable flow setpoint (its write type set in the configuration, or by one of the plugin's
 device files — T9), zone targets, with a hot-water tank its writable setpoint and, with a mixing
 circuit (I28.6), its valve's writable position (drive B) or its controller's writable target
-(drive A)."""
+(drive A); with ``second_circuit`` (L74) the setpoint of the circuit the boiler mixes itself."""
 
 from __future__ import annotations
 
@@ -13,7 +13,8 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from . import DOMAIN, SimHub
-from .entity import SimEntity
+from .circuits import SECOND_MAX, SECOND_MIN, SecondKind
+from .entity import MixingEntity, SecondEntity, SimEntity
 from .mixing import MixingCircuit, MixingDrive
 
 
@@ -34,6 +35,8 @@ async def async_setup_platform(
     if mixing is not None:
         drive = mixing.drive
         entities.append(MixingPosition(hub) if drive is MixingDrive.POSITION else MixingTarget(hub))
+    if hub.sim.config.second_circuit:
+        entities.append(SecondSetpoint(hub))
     async_add_entities(entities)
 
 
@@ -143,7 +146,40 @@ def _circuit(hub: SimHub) -> MixingCircuit:
     return circuit
 
 
-class MixingPosition(SimEntity, NumberEntity):
+class SecondSetpoint(SecondEntity, NumberEntity):
+    """The setpoint of the circuit the boiler, or its mixer module, mixes itself (L74), unknown
+    before the first write. The boiler's shows what was written (ESPHome; what it holds is the
+    read-back sensor's); a module's shows what the module holds, its own report (EMS-ESP)."""
+
+    platform_domain = "number"
+    _attr_device_class = NumberDeviceClass.TEMPERATURE
+    _attr_native_unit_of_measurement = UnitOfTemperature.CELSIUS
+    _attr_native_min_value = SECOND_MIN
+    _attr_native_max_value = SECOND_MAX
+    _attr_native_step = 0.5
+    _attr_mode = NumberMode.BOX
+
+    def __init__(self, hub: SimHub) -> None:
+        super().__init__(hub, "second_setpoint", "second circuit setpoint")
+
+    @property
+    def native_value(self) -> float | None:
+        second = self.second
+        if second.written is None or second.device is SecondKind.BOILER:
+            return second.written
+        return second.held
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        writes = [w for w in self.hub.sim.second_writes if w[1] == "setpoint"]
+        return {"writes": len(writes)}
+
+    async def async_set_native_value(self, value: float) -> None:
+        self.hub.sim.second_setpoint_write(self.hub.now(), value)
+        self.hub.refresh()
+
+
+class MixingPosition(MixingEntity, NumberEntity):
     """Drive B (I28.6): the mixing valve's position, 0–100 % (0 all the circuit's return, 100 all
     the boiler's flow), as the plugin writes it. It shows the command; the valve reaches it at its
     own speed — where it is now: ``position`` here, and the valve's position sensor. The actuator
@@ -180,7 +216,7 @@ class MixingPosition(SimEntity, NumberEntity):
         await self.hub.async_remember()
 
 
-class MixingTarget(SimEntity, NumberEntity):
+class MixingTarget(MixingEntity, NumberEntity):
     """Drive A (I28.6): the target of the built-in controller that moves the mixing valve, °C,
     within the controller's own limits. It shows what was written; while the controller ignores
     its target (``ignore_mixing_target``) with ``read_back``, the target the controller keeps.

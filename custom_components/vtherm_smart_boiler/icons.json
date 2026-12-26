@@ -55,12 +55,15 @@
       "alarm_mixed_water_too_hot": { "default": "mdi:thermometer-alert", "state": { "off": "mdi:check-circle-outline" } },
       "alarm_mixed_sensor_lost": { "default": "mdi:thermometer-off", "state": { "off": "mdi:check-circle-outline" } },
       "alarm_mixing_valve_not_closing": { "default": "mdi:valve-open", "state": { "off": "mdi:check-circle-outline" } },
+      "alarm_second_circuit_lost": { "default": "mdi:radiator-off", "state": { "off": "mdi:check-circle-outline" } },
       "hot_water_request": { "default": "mdi:water-boiler-alert", "state": { "off": "mdi:water-boiler" } }
     },
     "button": {
       "reset_comfort_correction": { "default": "mdi:restore" },
       "reset_loss_coefficient": { "default": "mdi:restore" },
       "reset_heating_threshold": { "default": "mdi:restore" },
+      "restore_loss_coefficient": { "default": "mdi:undo-variant" },
+      "restore_heating_threshold": { "default": "mdi:undo-variant" },
       "heat_hot_water_now": { "default": "mdi:water-boiler" }
     }
   }

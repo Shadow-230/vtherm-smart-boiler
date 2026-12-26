@@ -46,6 +46,10 @@ boiler_sim:
   mixing:
     zones: [zone_living]
     drive: position
+  # W32 (L74): the entities of a circuit the boiler or its mixer module mixes itself
+  # (number.boiler_sim_second_setpoint and the others), unavailable until a scenario fits one with
+  # boiler_sim.set_circuits (devenv/j4/second.py).
+  second_circuit: true
 
 # I12.8: the helper VT's central boiler switches, as in configuration.yaml — VT decides whether the
 # boiler heats; the instance's VT central boiler points its two commands at it. Without it,

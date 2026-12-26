@@ -103,10 +103,14 @@ export class SmartBoilerSchematic extends LitElement {
           class="drawing"
           style=${`--sb-vbw: ${b.width}; --sb-vbh: ${b.height}; max-width: ${size.width}px`}
           role="img"
-          aria-label=${this.t("schematic.aria", {
-            status,
-            circuits: taking.length ? taking.join(", ") : this.t("schematic.nobody"),
-          })}
+          aria-label=${[
+            this.t("schematic.aria", {
+              status,
+              circuits: taking.length ? taking.join(", ") : this.t("schematic.nobody"),
+            }),
+            // W32: whose water the boiler gives now, as written under those circuits.
+            ...view.circuits.flatMap((c) => (c.waterNow ? [`${c.name}: ${c.waterNow.text}.`] : [])),
+          ].join(" ")}
         >
           <svg viewBox=${box} aria-hidden="true">
             <defs>
@@ -166,11 +170,14 @@ export class SmartBoilerSchematic extends LitElement {
             if (label.detail != null) {
               // A circuit's name and how it is fed; a value keeps its unit on its line.
               const detail = label.detail.replace(/ (?=°)/g, " ");
+              const { waterNow } = label;
               return html`<span
-                class="text named${label.minor ? " minor" : ""}${label.small ? " small" : ""}"
+                class="text named${label.minor ? " minor" : ""}${label.small ? " small" : ""}${waterNow ? " marked" : ""}"
                 style=${style}
-                title=${`${label.text}\n${label.full ?? label.detail}`}
-                ><span class="name">${label.text}</span><span class="fed">${detail}</span></span
+                title=${[label.text, label.full ?? label.detail, ...(waterNow ? [waterNow.text] : [])].join("\n")}
+                ><span class="name">${label.text}</span><span class="fed">${detail}</span>${waterNow
+                  ? html`<span class="water-now" data-water-now=${waterNow.basis}>${waterNow.brief}</span>`
+                  : nothing}</span
               >`;
             }
             return label.caption
@@ -187,7 +194,9 @@ export class SmartBoilerSchematic extends LitElement {
         ${view.circuits.length && !this.bare
           ? html`<ul class="circuits">
               ${view.circuits.map(
-                (circuit) => html`<li class="${circuit.active ? "on" : ""}${circuit.mixing ? " mixing" : ""}">
+                (circuit) => html`<li
+                  class="${circuit.active ? "on" : ""}${circuit.mixing ? " mixing" : ""}${circuit.waterNow ? " marked" : ""}"
+                >
                   <span class="strong">${circuit.name}</span>
                   <span class=${circuit.active ? "takes" : "muted"}>${this.t(circuitWords(circuit.state))}</span>
                   ${circuit.mixing || circuit.water
@@ -196,6 +205,11 @@ export class SmartBoilerSchematic extends LitElement {
                           ...(circuit.mixing ? [circuit.mixing.fed, ...circuit.mixing.parts] : []),
                           ...(circuit.water ? [circuit.water] : []),
                         ].join(" · ")}</span
+                      >`
+                    : nothing}
+                  ${circuit.waterNow
+                    ? html`<span class="detail water-now" data-water-now=${circuit.waterNow.basis}
+                        >${circuit.waterNow.text}</span
                       >`
                     : nothing}
                 </li>`,
@@ -484,6 +498,16 @@ export class SmartBoilerSchematic extends LitElement {
     .named.small > .fed {
       -webkit-line-clamp: 4;
     }
+    /* W32: whose water the boiler gives now, one line under how the circuit is fed; the name then
+       keeps to one, so the block still ends above the drawing's bottom. */
+    .named.marked > .name,
+    .named > .water-now {
+      -webkit-line-clamp: 1;
+    }
+    .water-now {
+      color: var(--primary-text-color);
+      font-weight: 600;
+    }
     /* A value with its name above it, as one block. */
     .captioned {
       display: flex;
@@ -536,7 +560,8 @@ export class SmartBoilerSchematic extends LitElement {
       border-color: var(--sb-mix);
     }
     /* I28.5: a mixing valve the plugin runs: what its drive does, on a line of its own. */
-    .circuits li.mixing {
+    .circuits li.mixing,
+    .circuits li.marked {
       flex-wrap: wrap;
     }
     .circuits .detail {

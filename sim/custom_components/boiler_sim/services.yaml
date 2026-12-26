@@ -664,3 +664,77 @@ ignore_mixing_target:
       default: false
       selector:
         boolean:
+set_circuits:
+  name: Fit other heating circuits
+  description: >-
+    Replaces every heating circuit in place, the configured mixing circuit included; the rooms, the
+    boiler's water and the overrides stay as they are. Without circuits, or with an empty list, the
+    configured ones come back as they stood. A list that contradicts itself changes nothing. Not
+    kept through a restart.
+  fields:
+    circuits:
+      name: Circuits
+      description: >-
+        A list. Each item has a kind, an id and its zones (the zone IDs of the simulator's layout),
+        and optionally flow_kw_per_k (0.1–1) and water_l (5–500). Kinds - "straight", fed from the
+        boiler by a pump of its own; "fixed_valve", behind a fixed thermostatic valve, with its
+        setting (5–90 °C) and optionally max_share (0.01–1) and tau_s (1–3600); "boiler_mixed", at
+        most one, with its device - "boiler" (the boiler mixes it and heats for it too) or "module"
+        (a mixer module, from the water made for the first circuit) - and only where the
+        configuration has second_circuit.
+      example: '[{"kind": "fixed_valve", "id": "floor", "zones": ["zone_living"], "setting": 35}]'
+      selector:
+        object:
+set_second_circuit:
+  name: Set the circuit the boiler mixes itself
+  description: >-
+    What the boiler, or its mixer module, does with the circuit it mixes itself. Fields left out keep
+    their value. Only while a "boiler_mixed" circuit is fitted.
+  fields:
+    present:
+      name: Present
+      description: Off, the boiler says it has no such circuit, and it never runs.
+      selector:
+        boolean:
+    runs:
+      name: Runs
+      description: Off, the circuit never becomes active, though it is switched on.
+      selector:
+        boolean:
+    ignores_writes:
+      name: Ignores writes
+      description: >-
+        On, the setpoints written are ignored - the read-back shows the setpoint kept, and so does
+        a module's setpoint entity; the boiler's shows what was written. Off, the next one written
+        is taken.
+      selector:
+        boolean:
+    available:
+      name: Available
+      description: Off, the circuit's entities are unavailable; the circuit itself goes on.
+      selector:
+        boolean:
+set_lowest_water:
+  name: Set the boiler's lowest water
+  description: >-
+    The boiler's own lowest heating water - it never works to a cooler setpoint, whoever asks. It
+    stays when another boiler is fitted.
+  fields:
+    temperature:
+      name: Temperature
+      description: The lowest water in °C; empty, the boiler has none.
+      example: 40
+      selector:
+        number:
+          min: 20
+          max: 70
+          step: 0.5
+          unit_of_measurement: "°C"
+    shown:
+      name: Shown
+      description: >-
+        On (default) the boiler's control setpoint sensor shows the setpoint raised to it; off, what
+        was asked for. An OpenTherm Gateway's read-back always shows what the gateway sends.
+      default: true
+      selector:
+        boolean:

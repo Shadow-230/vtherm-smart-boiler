@@ -368,6 +368,18 @@ tylko tam, gdzie żadna inna encja nie czyta tego tematu. Na drodze MQTT encje n
 w YAML nie mają urządzenia w Home Assistancie: liczą się jako encje bramki, gdy jej nastawa też go
 nie ma.
 
+To, co bramka pokazuje jako nastawę, jest tym, co wysyła, a nie tym, co kocioł przyjął. Dlatego
+wtyczka nie robi tu próby cieplejszej wartości. Nastawa odczytana jako 0 jest oceniana tak jak na
+każdej drodze, która ją odczytuje.
+
+**Drugi obieg** nie jest ustawiany przez bramkę, ani usługą, ani przez MQTT. Wydany dotąd firmware
+wstawia numer wiadomości, 8, w miejsce pełnych stopni wartości obiegu 2, więc 35 °C wychodzi jako
+8 °C. Autor poprawił to w wersji testowej. Także z poprawionym firmware bramka bez termostatu albo z
+takim, który nie wysyła temperatury obiegu 2, wysyła tę wartość dopiero wtedy, gdy jej właściciel
+wpisze w nią `AA=8`, a tam, gdzie nic nie pyta kotła, czy ma drugi obieg, także `AA=3`. Wtyczka nie
+zapisuje żadnej z tych komend. Obieg zostaje odrzucony, z podaniem powodu, dopóki nie wyjdzie
+poprawiony firmware i wtyczka go nie obsłuży.
+
 ### ESPHome OpenTherm
 
 ```yaml
@@ -411,6 +423,15 @@ wyłącza jego przełącznik. Przed sterowaniem użytkownik potwierdza, że wart
 bezpieczne. Czujnik, który w pierwszych sześciu godzinach nie powtarza niezmienionej wartości,
 jest wskazywany.
 
+Odczyt powtarza własną wartość wtyczki, kto by jeszcze nie pisał, więc nie robi się tu próby
+cieplejszej wartości.
+
+**Drugi obieg** działa tam, gdzie kocioł mówi, że go ma. Wtyczka zapisuje jego liczbę
+(`t_set_ch2`) i jego przełącznik (`ch2_active`), a odczytuje czujniki `ch2_present` i
+`ch2_active`. ESPHome wysyła wartość tylko wtedy, gdy własna opcja huba `ch2_active` jest włączona,
+a nastawa jest powyżej 0. Wartość jest trzymana do restartu ESP, tak jak wartość obiegu 1. Gdy
+kocioł nie pokaże obiegu jako czynnego w porę, wtyczka oddaje sam obieg 2; obieg 1 działa dalej.
+
 ### EMS-ESP
 
 ```yaml
@@ -426,7 +447,7 @@ behaviour:
   on_ha_stop: {effect: setpoint_lapses, within_s: 60}
   safety:
     must_confirm: []
-    known_limits: [setpoint_only_below_panel_setting]
+    known_limits: [setpoint_only_below_panel_setting, may_keep_setpoint_or_ignore_off]
   dhw:
     write: none
     active_source: entity
@@ -471,6 +492,20 @@ nadaje własnej wartości kotła i publikuje na wierzchu danych kotła (jego źr
 wody są zagnieżdżone pod `dhw`, a dokumenty nie mówią, gdzie leżą w formacie jednego tematu. Dlatego
 nie mają pola, tak jak nastawa wysyłana do kotła (`selflowtemp` albo `setflowtemp`, dokumenty nie
 mówią która). Ich wiek pochodzi tylko z Home Assistanta.
+
+Znane ograniczenie `may_keep_setpoint_or_ignore_off` każe użytkownikowi sprawdzić na własnym
+kotle dwie rzeczy, zanim włączy sterowanie. Dokumenty EMS-ESP wymieniają Buderus GB172i z własną
+krzywą grzewczą, który nie pozwala wygasnąć ostatniej nastawie, a pewien użytkownik opisuje kocioł,
+który ignoruje „wyłącz”. Nastawa 0 musi więc zatrzymać grzanie, a wartość musi zniknąć w ciągu
+kilku minut, gdy nic jej już nie powtarza. Odczyt tej drogi to własny raport kotła, więc wtyczka
+może tu zrobić próbę cieplejszej wartości.
+
+**Drugi obieg** działa tylko tam, gdzie żadna jednostka sterująca kotła go nie prowadzi, przez moduł
+mieszający, do którego wtyczka może pisać (MM10, IPM i podobne). Wtyczka zapisuje zadaną
+temperaturę zasilania modułu, którą odczytuje z jego własnego raportu, a pompę (`pumpstatus`)
+dopiero wtedy, gdy moduł pokaże wartość wtyczki. Nikt nie potwierdził tego jeszcze na prawdziwym
+module. Gdy obiegiem steruje jednostka sterująca, zostaje on jej własny, jako „Sterowany przez inną
+automatykę”.
 
 ### Przekaźnik przy kotle włącz/wyłącz
 
@@ -564,7 +599,8 @@ zapisywane. Przez chmurę zostaje sam monitoring. Od T11 to także droga dla mod
 integracji producenta, i jej nazwa w formularzu to mówi. Jej klasa zostaje `flow_setpoint` w obu
 trybach. Przy samym monitorowaniu klasa na nic nie wpływa: sterowanie jest wyłączone przez tryb.
 Temperaturę wody wtyczka ustawia tylko tam, gdzie użytkownik celowo wybierze pełne sterowanie, jak
-na każdej drodze.
+na każdej drodze. Własny odczyt umożliwia tu próbę cieplejszej wartości, jak przy EMS-ESP. Drugi
+obieg nie jest przez nią ustawiany, podobnie jak przez własny moduł kotła, DIYLess czy przekaźnik.
 
 ### Inna integracja, tylko odczyt
 

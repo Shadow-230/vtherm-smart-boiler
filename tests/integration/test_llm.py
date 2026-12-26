@@ -826,13 +826,18 @@ async def test_every_journal_kind_is_told_with_its_words_and_its_unit(
     texts = page_texts(language)
     ask = plugin_llm.Ask(rig.hass, coordinator, texts, "°F", ASSISTANT)
     water, seconds = plugin_llm.JOURNAL_WATER_KINDS, plugin_llm.JOURNAL_SECONDS_KINDS
+    building = plugin_llm._BUILDING_KINDS
     assert not water & seconds
+    assert not building & (water | seconds)
     for kind in Kind:
         stored: dict[str, Any] = {"at": 1.0, "kind": kind.value, "subject": "long_burn"}
         if kind.value in water:
             stored |= {"value": 40.0, "previous": 35.0}
         elif kind.value in seconds:
             stored |= {"value": 60.0, "previous": 90.0}
+        elif kind.value in building:
+            # W34: a heat loss, kW per degree — not a temperature, whatever Home Assistant's unit.
+            stored |= {"subject": "loss_coefficient", "value": 0.187}
         told = plugin_llm._entry(ask, stored)
         text = told["text"]
         assert text, kind
@@ -844,8 +849,17 @@ async def test_every_journal_kind_is_told_with_its_words_and_its_unit(
             if key.startswith(f"journal.{kind.value}") and re.search(r"\{(value|previous)\}", words)
         ]
         if named:
-            assert kind.value in water | seconds, (kind, named)
-        if kind.value in water:
+            assert kind.value in water | seconds | building, (kind, named)
+        if kind.value in building:
+            assert told["by"] == "automation", kind  # no user: an automation, never an ID
+            assert not {"user", "by_person"} & told.keys(), kind
+            if kind.value == "building_reset":
+                # kW per degree: per °F the Celsius figure over 1.8 (no offset), to three decimals.
+                assert told["value"] == 0.104, kind
+            # The text names the value, as the page does; the figure stands in ``value``.
+            assert texts["journal.building_of.loss_coefficient"] in text, (kind, text)
+            assert not re.search(r"[{}?]|°C|kW", text), (kind, text)
+        elif kind.value in water:
             assert told["value"] == 104.0, kind  # 40 °C in Home Assistant's °F
             assert "°F" in text or f"journal.{kind.value}" not in named, (kind, text)
         elif kind.value in seconds:

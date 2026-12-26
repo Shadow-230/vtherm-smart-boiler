@@ -130,6 +130,9 @@ class ReasonCode(StrEnum):
     LOAD_BELOW_MIN_ROOM_CONTROL = "load_below_min_room_control"
     LOAD_BELOW_MIN_WARM_WATER = "load_below_min_warm_water"
     LOAD_BELOW_MIN_COLD_WATER = "load_below_min_cold_water"
+    # W32: the same two in a house with more than one water, of the main curve's.
+    LOAD_BELOW_MIN_WARM_WATER_MAIN_CURVE = "load_below_min_warm_water_main_curve"
+    LOAD_BELOW_MIN_COLD_WATER_MAIN_CURVE = "load_below_min_cold_water_main_curve"
     LOAD_BELOW_MIN_CAUSE_UNKNOWN = "load_below_min_cause_unknown"
     LOAD_SOMETIMES_BELOW_MIN_POWER = "load_sometimes_below_min_power"  # between rarely and often
     LOAD_RARELY_BELOW_MIN_POWER = "load_rarely_below_min_power"
@@ -727,6 +730,10 @@ def _often(fast_cycles: bool, breaks: BreakBands | None) -> tuple[ReasonCode, Re
         return ReasonCode.LOAD_BELOW_MIN_WARM_WATER, problem
     if lead is Lead.COLD_WATER:
         return ReasonCode.LOAD_BELOW_MIN_COLD_WATER, problem
+    if lead is Lead.WARM_WATER_MAIN_CURVE:
+        return ReasonCode.LOAD_BELOW_MIN_WARM_WATER_MAIN_CURVE, problem
+    if lead is Lead.COLD_WATER_MAIN_CURVE:
+        return ReasonCode.LOAD_BELOW_MIN_COLD_WATER_MAIN_CURVE, problem
     if lead is Lead.ROOMS:
         return ReasonCode.LOAD_BELOW_MIN_ROOM_CONTROL, ReasonKind.INFO
     return ReasonCode.LOAD_BELOW_MIN_CAUSE_UNKNOWN, ReasonKind.INFO

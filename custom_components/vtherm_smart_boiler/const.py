@@ -43,6 +43,10 @@ CONTROL_STORE_MARKER = "control_store"
 # The repair issue of a control state that could not be read (a notice, not fixable). I24.2, live
 # state: a hand-back owed.
 UNREADABLE_ISSUE = "control_state_unreadable"
+# The entry's one latch issue (V7; decision 7, Y1): every latch, whatever its cause — another
+# controller (naming the target and the value seen), an ignored write set to hand back, heating
+# off ignored from the start — its text naming the cause. Fixable: its button restores control.
+LATCHED_ISSUE = "control_latched"
 # W18 (W18-D2 b): the control store says a modulation cap 0.2.3-beta.1 set may still be in force,
 # which this version no longer removes — a persistent warning, ``<this>_<entry>``, raised once at
 # the start that reads it. Its text by the route that may hold the cap: the gateway's (this key),

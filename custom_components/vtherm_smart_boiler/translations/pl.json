@@ -253,6 +253,11 @@
           "name": "Nazwa",
           "control": "Typ obiegu",
           "unmixed_underfloor": "Pętle podłogówki bez własnego mieszacza",
+          "has_mixer": "Obieg ma własny mieszacz",
+          "water_choice": "Woda tego obiegu",
+          "water_temperature": "Stała temperatura tego obiegu",
+          "floor_choice": "Woda dla pokoi z podłogówką",
+          "floor_temperature": "Stała temperatura dla pokoi z podłogówką",
           "zones": "Zasilane pokoje",
           "area": "Dodaj pokoje z obszaru",
           "devices": "Pojedyncze urządzenia pokoju",
@@ -272,23 +277,36 @@
           "mixing_drive": "Jak sterowany jest zawór",
           "mixing_target_entity": "Temperatura zadana regulatora",
           "mixing_valve_entity": "Położenie zaworu",
-          "floor_limiter": "Ogranicznik bezpieczeństwa podłogi jest zamontowany"
+          "floor_limiter": "Ogranicznik bezpieczeństwa podłogi jest zamontowany",
+          "water_excess": "Zapas temperatury wody z kotła",
+          "boiler_controls_circuit": "Ten obieg prowadzi regulator kotła",
+          "second_setpoint": "Zadana temperatura wody tego obiegu",
+          "second_switch": "Włącznik tego obiegu",
+          "second_present": "Kocioł ma drugi obieg",
+          "second_active": "Drugi obieg jest włączony",
+          "second_read_back": "Odczyt zadanej temperatury wody",
+          "second_pump_with_setpoint": "Polecenie pompy niesie zadaną temperaturę"
         },
         "data_description": {
           "name": "Pokazywana w menu: obszar, nazwa pokoju albo dowolna nazwa. Pusta: numer obiegu.",
-          "control": "Skąd bierze się jego woda: prosto z kotła, mieszana przez kocioł, przez inną automatykę, stałym zaworem mieszającym albo zaworem mieszającym prowadzonym przez wtyczkę. Sterowanie pozwala na najwyżej jeden obieg prosto z kotła i żaden mieszany przez kocioł.",
-          "unmixed_underfloor": "Czy zasila pętle podłogówki bez własnego mieszacza? Dopóki nie odpowiesz, sterowanie jest wyłączone: za gorąca woda może uszkodzić podłogę. „Tak” wymaga najwyższej temperatury wody dla podłogi.",
+          "control": "Gdzie miesza się jego woda, jeśli w ogóle. Pętla podłogówki z zaworem RTL (na powrocie) nie ma zaworu mieszającego: wybierz obieg prosto z kotła. Takich obiegów może być kilka; mieszany przez kocioł działa tylko przez ESPHome i EMS-ESP.",
+          "unmixed_underfloor": "Czy zasila podłogówkę bez własnego mieszacza (mieszacz kotła się nie liczy)? Bez odpowiedzi nie ma sterowania: za gorąca woda szkodzi podłodze. „Tak” wymaga jej najwyższej wody, a poza obiegiem prosto z kotła także własnej wody.",
+          "has_mixer": "Mieszacz schładza wodę z kotła dla tego obiegu; sama pompa tego nie robi. Błędne „Tak” może wpuścić w podłogę za gorącą wodę. Przy „Nie” jego „Najwyższa temperatura wody” ogranicza wodę z kotła dla całego domu. Dopóki nie odpowiesz, wszystko działa jak dotąd.",
+          "water_choice": "Krzywa główna, własna krzywa (ustawiana na stronie Smart Boiler) albo stała temperatura. Wygrywa najcieplejsza woda, jakiej potrzebuje grzejący obieg. Za chłodna: pokoje marzną. Przy dwóch obiegach prosto z kotła sterowanie czeka na odpowiedź.",
+          "water_temperature": "Woda, którą dostaje ten obieg, gdy grzeje, bez względu na pogodę. Za wysoka: za ciepło w pokojach i więcej gazu; za niska: pokoje marzną. Za sprzęgłem hydraulicznym może dopływać chłodniejsza.",
+          "floor_choice": "Liczy się, gdy grzeją tylko pokoje z podłogówką; gdy grzeją też grzejniki, podłoga dostaje ich wodę. Wybierz krzywą główną, gdy pętle mają ogranicznik powrotu, mieszacz ustawiony ręcznie albo są na powrocie grzejników: inaczej podłoga może być zimna.",
+          "floor_temperature": "Woda, gdy grzeją tylko pokoje z podłogówką, bez względu na pogodę. Za wysoka: gorąca podłoga i więcej gazu; za niska: pokoje marzną.",
           "zones": "Pokoje, które ogrzewa ten obieg, spośród termostatów liczonych przez VT dla kotła centralnego. Pokój bez obiegu nadal liczy się jako wołający, ale nie ustala wody żadnego obiegu.",
           "area": "Skrót: pokoje z tego obszaru zostaną dodane do listy przy zapisie.",
           "devices": "Dla pokoju, który ten obieg zasila tylko w części: jego urządzenia zamiast całego pokoju.",
           "underfloor": "Pokoje tu z ogrzewaniem podłogowym; pozostałe to grzejniki, chyba że konwektory. Podłoga reaguje wolno, więc gdy gdziekolwiek w domu jest podłogówka, każda krzywa idzie za 12-godzinną średnią temperatury zewnętrznej.",
           "convectors": "Pokoje tu z konwektorami (klimakonwektorami); pozostałe to grzejniki, chyba że podłogówka.",
           "outside_boiler": "Termostaty VT, które jego kocioł centralny celowo pomija, np. grzejnik otwarty jako bypass: dostają wodę obiegu, ale nigdy nie proszą o ciepło i nie są wskazywane jako zapomniane.",
-          "max_flow": "{max_flow_default}, gdy puste; za niska: pokoje marzną. Podłoga: najwyżej {screed_max} na jastrychu cementowym albo anhydrytowym, {asphalt_max} na asfalcie lanym (EN 1264-4). Po oddaniu obowiązuje tylko maksimum kotła.",
+          "max_flow": "Bez mieszacza ogranicza wodę z kotła dla całego domu; za niska: pokoje marzną. Podłoga: najwyżej {screed_max}, w asfalcie lanym {asphalt_max}; za wymiennikiem ciepła dodaj jego różnicę i załóż za nim ogranicznik. Po oddaniu obowiązuje tylko maksimum kotła.",
           "fixed_temperature": "Nastawa termostatycznego zaworu mieszającego; wymagana dla tego typu. Mówi pokojom, jaką wodę dostają: niższą z wody kotła i tej nastawy.",
           "request_entity": "Encja włączona, gdy własny sterownik obiegu chce ciepła; kocioł grzeje wtedy dla niego jak dla pokoju. Gdy nie da się jej odczytać, nie prosi o nic.",
-          "needed_temperature": "Tylko dla obiegu, który zawsze potrzebuje wody cieplejszej niż z krzywej, np. nagrzewnica albo zasobnik: gdy prosi, woda ma co najmniej tyle. Zostaw puste dla podłogi za mieszaczem.",
-          "needed_entity": "Encja podająca wodę, której obieg potrzebuje teraz; ma pierwszeństwo przed wartością wyżej, która ją zastępuje, gdy nie da się jej odczytać.",
+          "needed_temperature": "Tylko dla obiegu, który zawsze potrzebuje wody cieplejszej niż z krzywej, np. nagrzewnica albo zasobnik: gdy prosi, woda ma co najmniej tyle. Przy podłodze zostaw puste i podaj wyżej, czy obieg ma mieszacz.",
+          "needed_entity": "Encja podająca wodę, której obieg potrzebuje teraz, bez dodatku. Gdy wybierzesz wodę tego obiegu, liczy się wyższa z tych dwóch. Gdy nie da się jej odczytać, zastępuje ją inna woda tego obiegu.",
           "flow_entity": "Własne zasilanie obiegu: za jego zaworem albo za buforem lub sprzęgłem. Puste: obieg prosto z kotła używa zasilania kotła. Zawór mieszający wtyczki go wymaga: za gorąco przez minutę albo brak odczytu i zawór się zamyka.",
           "return_entity": "Własny powrót obiegu, z jego pomieszczeń. Puste: obieg prosto z kotła używa powrotu kotła. Pokazywany na stronie Smart Boiler obok zasilania; sterowanie go nie używa. Nigdy powrót kotła.",
           "remove_circuit": "Usuwa ten obieg i jego listę pokoi przy zapisie. Ostatni pozostały obieg dostaje wszystkie pokoje.",
@@ -297,7 +315,15 @@
           "mixing_drive": "Regulator, który prowadzi zawór i przyjmuje temperaturę zadaną, albo zawór, który przyjmuje położenie od 0 do 100 %, a jego pętlę prowadzi wtyczka według wody zmieszanej. Pompa obiegu zostaje po stronie instalacji.",
           "mixing_target_entity": "Encja, której temperatura ustala wodę regulatora. Wtyczka zapisuje w niej wodę obiegu i przywraca zastaną wartość, gdy sterowanie ją oddaje. Musi przyjmować wartości do najwyższej temperatury wody.",
           "mixing_valve_entity": "Encja, która ustala położenie zaworu, od 0 do 100 %. Wtyczka otwiera go małymi krokami, zamyka, gdy żaden pokój obiegu od pewnego czasu nie prosił, i zostawia zamknięty, gdy sterowanie go oddaje.",
-          "floor_limiter": "EN 1264-4 wymaga przy każdej podłodze grzanej wodą ogranicznika niezależnego od sterowania, działającego też bez prądu, który zatrzymuje jej pompę. Sterowanie czeka, aż potwierdzisz, że jest zamontowany."
+          "floor_limiter": "EN 1264-4 wymaga przy każdej podłodze grzanej wodą ogranicznika niezależnego od sterowania, działającego też bez prądu, który zatrzymuje jej pompę. Sterowanie czeka, aż potwierdzisz, że jest zamontowany.",
+          "water_excess": "O ile cieplejsza ma być woda z kotła niż woda za mieszaczem: zwykle od {excess_motor_low} do {excess_motor_high} dla mieszacza z siłownikiem, od {excess_fixed_low} do {excess_fixed_high} dla stałego zaworu termostatycznego.",
+          "boiler_controls_circuit": "Czy ten obieg prowadzi regulator kotła, pokojowy albo pogodowy? Nadpisywałby wodę wtyczki. Dopóki nie odpowiesz, sterowanie jest wyłączone. Nikt jeszcze nie potwierdził takiego sterowania modułem na prawdziwym kotle.",
+          "second_setpoint": "Encja, która ustala wodę obiegu. ESPHome: liczba drugiego obiegu (t_set_ch2). EMS-ESP: zadana temperatura zasilania modułu mieszacza, tam też odczytywana. Zła encja może wpuścić w podłogę za gorącą wodę.",
+          "second_switch": "Co włącza ten obieg. ESPHome: przełącznik drugiego obiegu (ch2_active). EMS-ESP: pompa modułu (pumpstatus), włączana dopiero, gdy moduł pokaże wodę wtyczki. Zła encja: pokoje marzną.",
+          "second_present": "Czujnik ESPHome, który mówi, czy kocioł ma drugi obieg (ch2_present). Gdy mówi „nie” albo nic, sterowanie nie ruszy.",
+          "second_active": "Czujnik ESPHome, który mówi, czy kocioł prowadzi drugi obieg (ch2_active). Gdy nie włączy się na czas, wtyczka oddaje sam ten obieg; pozostałe działają dalej.",
+          "second_read_back": "Gdzie widać zadaną temperaturę wody drugiego obiegu, tak jak zgłasza ją sam kocioł. Zostaw puste, jeśli pokazuje ją encja nastawy. Gdy trzyma inną wartość niż wtyczka, oddawany jest sam ten obieg.",
+          "second_pump_with_setpoint": "„Tak” dla MM10 albo gdy nie wiesz: pompa czeka wtedy, aż moduł pokaże wodę wtyczki. „Nie”: gdy moduł nie pokazuje wody przy wyłączonej pompie, wtyczka raz spróbuje ją włączyć."
         }
       },
       "control": {
@@ -398,24 +424,10 @@
         "title": "Gdy kocioł nie słucha albo steruje nim inny sterownik",
         "description": "Co robi sterowanie, gdy kocioł ignoruje wartość albo pisze do niego inny sterownik. Sterowanie nigdy nie walczy z innym sterownikiem, tylko ustępuje; pozostałe alarmy tylko informują, a grzanie zatrzymuje wyłącznie usterka samego kotła.",
         "data": {
-          "write_ignored": "Kocioł ignoruje wartość",
-          "return_after_outside_change": "Powrót po innym sterowniku bez udziału użytkownika",
-          "return_after_switch_hand_back": "Także po oddaniu kotła przełącznikiem sterowania zewnętrznego"
+          "write_ignored": "Kocioł ignoruje wartość"
         },
         "data_description": {
-          "write_ignored": "Oddaj: po zignorowanym zapisie sterowanie ustępuje, aż je wyłączysz i włączysz. Informacja (domyślnie): próbuje dalej i daje znać. Zignorowane „wyłącz grzanie” zawsze oddaje kocioł.",
-          "return_after_outside_change": "Wyłączone (domyślnie): gdy inny sterownik dwa razy zmienił kocioł, sterowanie ustępuje, aż je wyłączysz i włączysz. Włączone: wraca po godzinie spokoju — jeśli tamten tylko przerwał, sterują na zmianę.",
-          "return_after_switch_hand_back": "Tylko przy włączonym powrocie wyżej. Włączone: sterowanie wraca też, gdy przełącznik sterowania zewnętrznego jest wyłączony od godziny — nawet jeśli ktoś wyłączył go celowo."
-        }
-      },
-      "control_return_confirm": {
-        "title": "Potwierdź samodzielny powrót",
-        "description": "Wtyczka sama przejmie kocioł godzinę po ostatnim zapisie innego sterownika; jeśli ten sterownik nadal działa, oba będą sterować kotłem na zmianę.",
-        "data": {
-          "understood": "Rozumiem"
-        },
-        "data_description": {
-          "understood": "Zaznacz, aby włączyć samodzielny powrót; bez zaznaczenia pozostaje wyłączony."
+          "write_ignored": "Oddaj: po zignorowanym zapisie sterowanie ustępuje, aż je przywrócisz w zgłoszeniu w Naprawach. Informacja (domyślnie): próbuje dalej i daje znać. Zignorowane „wyłącz grzanie” zawsze oddaje kocioł."
         }
       }
     },
@@ -424,8 +436,13 @@
       "gas_meter_in_another_role": "Ta encja zasila już inny sygnał kotła: wybierz sam licznik gazu.",
       "fixed_temperature_missing": "Termostatyczny zawór mieszający (stały) wymaga swojej nastawy temperatury.",
       "max_flow_needed_for_underfloor": "Pętle podłogówki bez własnego mieszacza wymagają najwyższej temperatury wody: granicy podłogi od instalatora albo z instrukcji.",
-      "need_on_underfloor": "Ogrzewanie podłogowe z potrzebą wody: przy każdym wołaniu kocioł idzie do tej temperatury. Podłoga za mieszaczem jej nie potrzebuje — zostaw puste. Wyślij ponownie, by ją zachować.",
-      "max_flow_hot_floor": "Powyżej {hot_floor} pętle podłogówki bez własnego mieszacza albo za zaworem mieszającym prowadzonym przez wtyczkę grożą pękniętym jastrychem, wypaczoną podłogą i uszkodzonymi rurami: typowa podłoga przekracza na powierzchni {floor_surface} z EN 1264 dla pomieszczeń mieszkalnych przy zasilaniu powyżej około {floor_supply}. Wpisz granicę podłogi od instalatora albo z instrukcji albo wyślij ponownie, by zachować tę wartość — podłogę oceniasz Ty.",
+      "need_on_underfloor": "Ogrzewanie podłogowe z potrzebą wody: przy każdym wołaniu kocioł idzie co najmniej do tej temperatury. Lepiej zostaw puste i podaj, czy obieg ma mieszacz: wtyczka sama wtedy wyliczy wodę. Wyślij ponownie, by ją zachować.",
+      "water_temperature_missing": "Stała temperatura wymaga wartości: wpisz, jaką wodę mają dostawać te pokoje.",
+      "water_choice_missing": "Wybierz wodę tego obiegu: po odpowiedzi o mieszaczu wpisana wcześniej „Potrzebna temperatura wody” już się nie liczy.",
+      "underfloor_answer_missing": "Podaj, czy ten obieg zasila pętle podłogówki: bez mieszacza woda z kotła trafia do nich taka, jaka jest. Jeśli nie wiesz, zostaw pytanie o mieszacz bez odpowiedzi: wszystko działa jak dotąd.",
+      "floor_needs_own_water": "Podłogówka w tym obiegu wymaga własnej krzywej albo stałej temperatury: krzywa główna jest dla grzejników i może być za gorąca dla podłogi.",
+      "floor_own_water": "Podłoga dostaje własną wodę. Najpierw sprawdź, czy chroni ją ogranicznik bezpieczeństwa, który działa bez tego sterowania i bez prądu. „Najniższa temperatura wody” to teraz {lowest_water}: chłodniejszej wody podłoga nie dostanie. Pod wrażliwą okładziną, np. drewnem, trzymaj jej krzywą blisko głównej, żeby woda się nie wahała. Wyślij ponownie, by to zachować.",
+      "max_flow_hot_floor": "Powyżej {hot_floor} pętle podłogówki bez własnego mieszacza albo takie, których zmieszaną wodę ustala wtyczka, grożą pękniętym jastrychem, wypaczoną podłogą i uszkodzonymi rurami: typowa podłoga przekracza na powierzchni {floor_surface} z EN 1264 dla pomieszczeń mieszkalnych przy zasilaniu powyżej około {floor_supply}. Wpisz granicę podłogi od instalatora albo z instrukcji albo wyślij ponownie, by zachować tę wartość — podłogę oceniasz Ty.",
       "missing_signal": "Brakuje wymaganego sygnału.",
       "implausible_parameter": "Parametr jest poza wiarygodnym zakresem.",
       "duplicate_circuit": "Dwa obiegi mają ten sam wewnętrzny identyfikator. Zdarza się to tylko po ręcznej zmianie zapisanych ustawień. Usuń jeden z nich.",
@@ -475,7 +492,6 @@
       "outdoor_cutoff_below_floor": "Grzanie wróciłoby dopiero poniżej {cutoff_floor}: podnieś próg albo zmniejsz pasmo.",
       "thermostat_setpoint_same_as_read_back": "Nastawa termostatu i nastawa odebrana przez kocioł to jedna encja: wybierz nastawę termostatu w Interfejsie kotła albo nastawę kotła w sekcji Ogrzewanie.",
       "read_back_in_another_role": "Jedna encja nie może być jednocześnie odczytem zwrotnym — nastawą albo włączeniem grzania odebranym przez kocioł, w sekcji Ogrzewanie — i inną encją ustawień: encją obiegu, pogody, pomocnikiem albo progiem VT, albo encją, którą sterowanie zapisuje. Sterowanie oceniałoby swoje zapisy po złej wartości. Wybierz osobną encję dla każdej roli.",
-      "return_needs_confirmation": "Zaznacz pole, aby to włączyć, albo wróć.",
       "setpoint_step_too_coarse": "Ta encja przyjmuje wartości co ponad {step_limit}: zaokrąglona wartość wyglądałaby na zignorowaną. Wybierz encję o drobniejszym kroku.",
       "hand_back_switch_is_heating_switch": "Przełącznik sterowania zewnętrznego nie może być przełącznikiem ogrzewania ani encją nastawy: oddawanie sterowania przełączałoby go bez końca.",
       "gateway_not_set_up": "Integracja OpenTherm Gateway tej bramki nie jest skonfigurowana, nie działa albo jest wyłączona.",
@@ -518,6 +534,11 @@
       "mixing_entity_twice": "Ta encja ma już inną rolę: drugie pole, inny obieg, sygnał kotła albo pokój.",
       "mixing_target_cannot_take": "Ta encja nie przyjmie wody obiegu: nie przyjmuje temperatury albo niczego nie wyższego niż najwyższa temperatura wody.",
       "mixing_valve_cannot_take": "Ta encja nie przyjmie położenia od 0 do 100 %.",
+      "second_water_missing": "Wybierz wodę tego obiegu: wtyczka ustawia ją osobno od wody kotła.",
+      "second_floor_answer_missing": "Podaj, czy ten obieg zasila pętle podłogówki, także w pokojach, których VT nie zna: ich wodę ustawia wtyczka. Jeśli nie wiesz, najpierw to sprawdź: za gorąca woda może uszkodzić podłogę.",
+      "max_flow_needed_for_second": "Podłoga w obiegu mieszanym przez kocioł wymaga najwyższej temperatury wody: granicy podłogi od instalatora albo z instrukcji. Wtyczka nigdy nie prosi o więcej.",
+      "second_entity_needed": "Wybierz tę encję: bez niej wtyczka nie ustawi obiegu mieszanego przez kocioł.",
+      "second_entity_twice": "Ta encja ma już inną rolę: inne pole tutaj, inny obieg, sterowanie, sygnał kotła albo pokój.",
       "circuit_return_is_flow": "Czujnik powrotu to czujnik zasilania tego obiegu: wybierz czujnik na jego rurze powrotnej.",
       "circuit_return_is_boiler": "To jeden z sygnałów samego kotła: obieg z własnym mieszaniem ma własny powrót — wybierz czujnik na jego rurze powrotnej.",
       "circuit_return_twice": "Ta encja pełni już inną rolę: czujnik lub encja innego obiegu, zawór tego obiegu albo pomieszczenie.",
@@ -783,6 +804,11 @@
           "name": "Nazwa",
           "control": "Typ obiegu",
           "unmixed_underfloor": "Pętle podłogówki bez własnego mieszacza",
+          "has_mixer": "Obieg ma własny mieszacz",
+          "water_choice": "Woda tego obiegu",
+          "water_temperature": "Stała temperatura tego obiegu",
+          "floor_choice": "Woda dla pokoi z podłogówką",
+          "floor_temperature": "Stała temperatura dla pokoi z podłogówką",
           "zones": "Zasilane pokoje",
           "area": "Dodaj pokoje z obszaru",
           "devices": "Pojedyncze urządzenia pokoju",
@@ -802,23 +828,36 @@
           "mixing_drive": "Jak sterowany jest zawór",
           "mixing_target_entity": "Temperatura zadana regulatora",
           "mixing_valve_entity": "Położenie zaworu",
-          "floor_limiter": "Ogranicznik bezpieczeństwa podłogi jest zamontowany"
+          "floor_limiter": "Ogranicznik bezpieczeństwa podłogi jest zamontowany",
+          "water_excess": "Zapas temperatury wody z kotła",
+          "boiler_controls_circuit": "Ten obieg prowadzi regulator kotła",
+          "second_setpoint": "Zadana temperatura wody tego obiegu",
+          "second_switch": "Włącznik tego obiegu",
+          "second_present": "Kocioł ma drugi obieg",
+          "second_active": "Drugi obieg jest włączony",
+          "second_read_back": "Odczyt zadanej temperatury wody",
+          "second_pump_with_setpoint": "Polecenie pompy niesie zadaną temperaturę"
         },
         "data_description": {
           "name": "Pokazywana w menu: obszar, nazwa pokoju albo dowolna nazwa. Pusta: numer obiegu.",
-          "control": "Skąd bierze się jego woda: prosto z kotła, mieszana przez kocioł, przez inną automatykę, stałym zaworem mieszającym albo zaworem mieszającym prowadzonym przez wtyczkę. Sterowanie pozwala na najwyżej jeden obieg prosto z kotła i żaden mieszany przez kocioł.",
-          "unmixed_underfloor": "Czy zasila pętle podłogówki bez własnego mieszacza? Dopóki nie odpowiesz, sterowanie jest wyłączone: za gorąca woda może uszkodzić podłogę. „Tak” wymaga najwyższej temperatury wody dla podłogi.",
+          "control": "Gdzie miesza się jego woda, jeśli w ogóle. Pętla podłogówki z zaworem RTL (na powrocie) nie ma zaworu mieszającego: wybierz obieg prosto z kotła. Takich obiegów może być kilka; mieszany przez kocioł działa tylko przez ESPHome i EMS-ESP.",
+          "unmixed_underfloor": "Czy zasila podłogówkę bez własnego mieszacza (mieszacz kotła się nie liczy)? Bez odpowiedzi nie ma sterowania: za gorąca woda szkodzi podłodze. „Tak” wymaga jej najwyższej wody, a poza obiegiem prosto z kotła także własnej wody.",
+          "has_mixer": "Mieszacz schładza wodę z kotła dla tego obiegu; sama pompa tego nie robi. Błędne „Tak” może wpuścić w podłogę za gorącą wodę. Przy „Nie” jego „Najwyższa temperatura wody” ogranicza wodę z kotła dla całego domu. Dopóki nie odpowiesz, wszystko działa jak dotąd.",
+          "water_choice": "Krzywa główna, własna krzywa (ustawiana na stronie Smart Boiler) albo stała temperatura. Wygrywa najcieplejsza woda, jakiej potrzebuje grzejący obieg. Za chłodna: pokoje marzną. Przy dwóch obiegach prosto z kotła sterowanie czeka na odpowiedź.",
+          "water_temperature": "Woda, którą dostaje ten obieg, gdy grzeje, bez względu na pogodę. Za wysoka: za ciepło w pokojach i więcej gazu; za niska: pokoje marzną. Za sprzęgłem hydraulicznym może dopływać chłodniejsza.",
+          "floor_choice": "Liczy się, gdy grzeją tylko pokoje z podłogówką; gdy grzeją też grzejniki, podłoga dostaje ich wodę. Wybierz krzywą główną, gdy pętle mają ogranicznik powrotu, mieszacz ustawiony ręcznie albo są na powrocie grzejników: inaczej podłoga może być zimna.",
+          "floor_temperature": "Woda, gdy grzeją tylko pokoje z podłogówką, bez względu na pogodę. Za wysoka: gorąca podłoga i więcej gazu; za niska: pokoje marzną.",
           "zones": "Pokoje, które ogrzewa ten obieg, spośród termostatów liczonych przez VT dla kotła centralnego. Pokój bez obiegu nadal liczy się jako wołający, ale nie ustala wody żadnego obiegu.",
           "area": "Skrót: pokoje z tego obszaru zostaną dodane do listy przy zapisie.",
           "devices": "Dla pokoju, który ten obieg zasila tylko w części: jego urządzenia zamiast całego pokoju.",
           "underfloor": "Pokoje tu z ogrzewaniem podłogowym; pozostałe to grzejniki, chyba że konwektory. Podłoga reaguje wolno, więc gdy gdziekolwiek w domu jest podłogówka, każda krzywa idzie za 12-godzinną średnią temperatury zewnętrznej.",
           "convectors": "Pokoje tu z konwektorami (klimakonwektorami); pozostałe to grzejniki, chyba że podłogówka.",
           "outside_boiler": "Termostaty VT, które jego kocioł centralny celowo pomija, np. grzejnik otwarty jako bypass: dostają wodę obiegu, ale nigdy nie proszą o ciepło i nie są wskazywane jako zapomniane.",
-          "max_flow": "{max_flow_default}, gdy puste; za niska: pokoje marzną. Podłoga: najwyżej {screed_max} na jastrychu cementowym albo anhydrytowym, {asphalt_max} na asfalcie lanym (EN 1264-4). Po oddaniu obowiązuje tylko maksimum kotła.",
+          "max_flow": "Bez mieszacza ogranicza wodę z kotła dla całego domu; za niska: pokoje marzną. Podłoga: najwyżej {screed_max}, w asfalcie lanym {asphalt_max}; za wymiennikiem ciepła dodaj jego różnicę i załóż za nim ogranicznik. Po oddaniu obowiązuje tylko maksimum kotła.",
           "fixed_temperature": "Nastawa termostatycznego zaworu mieszającego; wymagana dla tego typu. Mówi pokojom, jaką wodę dostają: niższą z wody kotła i tej nastawy.",
           "request_entity": "Encja włączona, gdy własny sterownik obiegu chce ciepła; kocioł grzeje wtedy dla niego jak dla pokoju. Gdy nie da się jej odczytać, nie prosi o nic.",
-          "needed_temperature": "Tylko dla obiegu, który zawsze potrzebuje wody cieplejszej niż z krzywej, np. nagrzewnica albo zasobnik: gdy prosi, woda ma co najmniej tyle. Zostaw puste dla podłogi za mieszaczem.",
-          "needed_entity": "Encja podająca wodę, której obieg potrzebuje teraz; ma pierwszeństwo przed wartością wyżej, która ją zastępuje, gdy nie da się jej odczytać.",
+          "needed_temperature": "Tylko dla obiegu, który zawsze potrzebuje wody cieplejszej niż z krzywej, np. nagrzewnica albo zasobnik: gdy prosi, woda ma co najmniej tyle. Przy podłodze zostaw puste i podaj wyżej, czy obieg ma mieszacz.",
+          "needed_entity": "Encja podająca wodę, której obieg potrzebuje teraz, bez dodatku. Gdy wybierzesz wodę tego obiegu, liczy się wyższa z tych dwóch. Gdy nie da się jej odczytać, zastępuje ją inna woda tego obiegu.",
           "flow_entity": "Własne zasilanie obiegu: za jego zaworem albo za buforem lub sprzęgłem. Puste: obieg prosto z kotła używa zasilania kotła. Zawór mieszający wtyczki go wymaga: za gorąco przez minutę albo brak odczytu i zawór się zamyka.",
           "return_entity": "Własny powrót obiegu, z jego pomieszczeń. Puste: obieg prosto z kotła używa powrotu kotła. Pokazywany na stronie Smart Boiler obok zasilania; sterowanie go nie używa. Nigdy powrót kotła.",
           "remove_circuit": "Usuwa ten obieg i jego listę pokoi przy zapisie. Ostatni pozostały obieg dostaje wszystkie pokoje.",
@@ -827,7 +866,15 @@
           "mixing_drive": "Regulator, który prowadzi zawór i przyjmuje temperaturę zadaną, albo zawór, który przyjmuje położenie od 0 do 100 %, a jego pętlę prowadzi wtyczka według wody zmieszanej. Pompa obiegu zostaje po stronie instalacji.",
           "mixing_target_entity": "Encja, której temperatura ustala wodę regulatora. Wtyczka zapisuje w niej wodę obiegu i przywraca zastaną wartość, gdy sterowanie ją oddaje. Musi przyjmować wartości do najwyższej temperatury wody.",
           "mixing_valve_entity": "Encja, która ustala położenie zaworu, od 0 do 100 %. Wtyczka otwiera go małymi krokami, zamyka, gdy żaden pokój obiegu od pewnego czasu nie prosił, i zostawia zamknięty, gdy sterowanie go oddaje.",
-          "floor_limiter": "EN 1264-4 wymaga przy każdej podłodze grzanej wodą ogranicznika niezależnego od sterowania, działającego też bez prądu, który zatrzymuje jej pompę. Sterowanie czeka, aż potwierdzisz, że jest zamontowany."
+          "floor_limiter": "EN 1264-4 wymaga przy każdej podłodze grzanej wodą ogranicznika niezależnego od sterowania, działającego też bez prądu, który zatrzymuje jej pompę. Sterowanie czeka, aż potwierdzisz, że jest zamontowany.",
+          "water_excess": "O ile cieplejsza ma być woda z kotła niż woda za mieszaczem: zwykle od {excess_motor_low} do {excess_motor_high} dla mieszacza z siłownikiem, od {excess_fixed_low} do {excess_fixed_high} dla stałego zaworu termostatycznego.",
+          "boiler_controls_circuit": "Czy ten obieg prowadzi regulator kotła, pokojowy albo pogodowy? Nadpisywałby wodę wtyczki. Dopóki nie odpowiesz, sterowanie jest wyłączone. Nikt jeszcze nie potwierdził takiego sterowania modułem na prawdziwym kotle.",
+          "second_setpoint": "Encja, która ustala wodę obiegu. ESPHome: liczba drugiego obiegu (t_set_ch2). EMS-ESP: zadana temperatura zasilania modułu mieszacza, tam też odczytywana. Zła encja może wpuścić w podłogę za gorącą wodę.",
+          "second_switch": "Co włącza ten obieg. ESPHome: przełącznik drugiego obiegu (ch2_active). EMS-ESP: pompa modułu (pumpstatus), włączana dopiero, gdy moduł pokaże wodę wtyczki. Zła encja: pokoje marzną.",
+          "second_present": "Czujnik ESPHome, który mówi, czy kocioł ma drugi obieg (ch2_present). Gdy mówi „nie” albo nic, sterowanie nie ruszy.",
+          "second_active": "Czujnik ESPHome, który mówi, czy kocioł prowadzi drugi obieg (ch2_active). Gdy nie włączy się na czas, wtyczka oddaje sam ten obieg; pozostałe działają dalej.",
+          "second_read_back": "Gdzie widać zadaną temperaturę wody drugiego obiegu, tak jak zgłasza ją sam kocioł. Zostaw puste, jeśli pokazuje ją encja nastawy. Gdy trzyma inną wartość niż wtyczka, oddawany jest sam ten obieg.",
+          "second_pump_with_setpoint": "„Tak” dla MM10 albo gdy nie wiesz: pompa czeka wtedy, aż moduł pokaże wodę wtyczki. „Nie”: gdy moduł nie pokazuje wody przy wyłączonej pompie, wtyczka raz spróbuje ją włączyć."
         }
       },
       "control": {
@@ -900,24 +947,10 @@
         "title": "Gdy kocioł nie słucha albo steruje nim inny sterownik",
         "description": "{now}Co robi sterowanie, gdy kocioł ignoruje wartość albo pisze do niego inny sterownik. Sterowanie nigdy nie walczy z innym sterownikiem, tylko ustępuje; pozostałe alarmy tylko informują, a grzanie zatrzymuje wyłącznie usterka samego kotła.",
         "data": {
-          "write_ignored": "Kocioł ignoruje wartość",
-          "return_after_outside_change": "Powrót po innym sterowniku bez udziału użytkownika",
-          "return_after_switch_hand_back": "Także po oddaniu kotła przełącznikiem sterowania zewnętrznego"
+          "write_ignored": "Kocioł ignoruje wartość"
         },
         "data_description": {
-          "write_ignored": "Oddaj: po zignorowanym zapisie sterowanie ustępuje, aż je wyłączysz i włączysz. Informacja (domyślnie): próbuje dalej i daje znać. Zignorowane „wyłącz grzanie” zawsze oddaje kocioł.",
-          "return_after_outside_change": "Wyłączone (domyślnie): gdy inny sterownik dwa razy zmienił kocioł, sterowanie ustępuje, aż je wyłączysz i włączysz. Włączone: wraca po godzinie spokoju — jeśli tamten tylko przerwał, sterują na zmianę.",
-          "return_after_switch_hand_back": "Tylko przy włączonym powrocie wyżej. Włączone: sterowanie wraca też, gdy przełącznik sterowania zewnętrznego jest wyłączony od godziny — nawet jeśli ktoś wyłączył go celowo."
-        }
-      },
-      "control_return_confirm": {
-        "title": "Potwierdź samodzielny powrót",
-        "description": "Wtyczka sama przejmie kocioł godzinę po ostatnim zapisie innego sterownika; jeśli ten sterownik nadal działa, oba będą sterować kotłem na zmianę.",
-        "data": {
-          "understood": "Rozumiem"
-        },
-        "data_description": {
-          "understood": "Zaznacz, aby włączyć samodzielny powrót; bez zaznaczenia pozostaje wyłączony."
+          "write_ignored": "Oddaj: po zignorowanym zapisie sterowanie ustępuje, aż je przywrócisz w zgłoszeniu w Naprawach. Informacja (domyślnie): próbuje dalej i daje znać. Zignorowane „wyłącz grzanie” zawsze oddaje kocioł."
         }
       },
       "confirm_blocking": {
@@ -968,8 +1001,13 @@
       "gas_meter_in_another_role": "Ta encja zasila już inny sygnał kotła: wybierz sam licznik gazu.",
       "fixed_temperature_missing": "Termostatyczny zawór mieszający (stały) wymaga swojej nastawy temperatury.",
       "max_flow_needed_for_underfloor": "Pętle podłogówki bez własnego mieszacza wymagają najwyższej temperatury wody: granicy podłogi od instalatora albo z instrukcji.",
-      "need_on_underfloor": "Ogrzewanie podłogowe z potrzebą wody: przy każdym wołaniu kocioł idzie do tej temperatury. Podłoga za mieszaczem jej nie potrzebuje — zostaw puste. Wyślij ponownie, by ją zachować.",
-      "max_flow_hot_floor": "Powyżej {hot_floor} pętle podłogówki bez własnego mieszacza albo za zaworem mieszającym prowadzonym przez wtyczkę grożą pękniętym jastrychem, wypaczoną podłogą i uszkodzonymi rurami: typowa podłoga przekracza na powierzchni {floor_surface} z EN 1264 dla pomieszczeń mieszkalnych przy zasilaniu powyżej około {floor_supply}. Wpisz granicę podłogi od instalatora albo z instrukcji albo wyślij ponownie, by zachować tę wartość — podłogę oceniasz Ty.",
+      "need_on_underfloor": "Ogrzewanie podłogowe z potrzebą wody: przy każdym wołaniu kocioł idzie co najmniej do tej temperatury. Lepiej zostaw puste i podaj, czy obieg ma mieszacz: wtyczka sama wtedy wyliczy wodę. Wyślij ponownie, by ją zachować.",
+      "water_temperature_missing": "Stała temperatura wymaga wartości: wpisz, jaką wodę mają dostawać te pokoje.",
+      "water_choice_missing": "Wybierz wodę tego obiegu: po odpowiedzi o mieszaczu wpisana wcześniej „Potrzebna temperatura wody” już się nie liczy.",
+      "underfloor_answer_missing": "Podaj, czy ten obieg zasila pętle podłogówki: bez mieszacza woda z kotła trafia do nich taka, jaka jest. Jeśli nie wiesz, zostaw pytanie o mieszacz bez odpowiedzi: wszystko działa jak dotąd.",
+      "floor_needs_own_water": "Podłogówka w tym obiegu wymaga własnej krzywej albo stałej temperatury: krzywa główna jest dla grzejników i może być za gorąca dla podłogi.",
+      "floor_own_water": "Podłoga dostaje własną wodę. Najpierw sprawdź, czy chroni ją ogranicznik bezpieczeństwa, który działa bez tego sterowania i bez prądu. „Najniższa temperatura wody” to teraz {lowest_water}: chłodniejszej wody podłoga nie dostanie. Pod wrażliwą okładziną, np. drewnem, trzymaj jej krzywą blisko głównej, żeby woda się nie wahała. Wyślij ponownie, by to zachować.",
+      "max_flow_hot_floor": "Powyżej {hot_floor} pętle podłogówki bez własnego mieszacza albo takie, których zmieszaną wodę ustala wtyczka, grożą pękniętym jastrychem, wypaczoną podłogą i uszkodzonymi rurami: typowa podłoga przekracza na powierzchni {floor_surface} z EN 1264 dla pomieszczeń mieszkalnych przy zasilaniu powyżej około {floor_supply}. Wpisz granicę podłogi od instalatora albo z instrukcji albo wyślij ponownie, by zachować tę wartość — podłogę oceniasz Ty.",
       "hand_back_value_missing": "Sposób „wartość” wymaga wartości oddania.",
       "hand_back_entity_missing": "Sposób „przełącznik” wymaga przełącznika sterowania zewnętrznego.",
       "hand_back_timeout_not_expiring": "Limit czasu urządzenia oddaje sterowanie tylko przy zapisach wygasających; wybierz wartość albo przełącznik.",
@@ -1006,7 +1044,6 @@
       "outdoor_cutoff_below_floor": "Grzanie wróciłoby dopiero poniżej {cutoff_floor}: podnieś próg albo zmniejsz pasmo.",
       "thermostat_setpoint_same_as_read_back": "Nastawa termostatu i nastawa odebrana przez kocioł to jedna encja: wybierz nastawę termostatu w Interfejsie kotła albo nastawę kotła w sekcji Ogrzewanie.",
       "read_back_in_another_role": "Jedna encja nie może być jednocześnie odczytem zwrotnym — nastawą albo włączeniem grzania odebranym przez kocioł, w sekcji Ogrzewanie — i inną encją ustawień: encją obiegu, pogody, pomocnikiem albo progiem VT, albo encją, którą sterowanie zapisuje. Sterowanie oceniałoby swoje zapisy po złej wartości. Wybierz osobną encję dla każdej roli.",
-      "return_needs_confirmation": "Zaznacz pole, aby to włączyć, albo wróć.",
       "setpoint_step_too_coarse": "Ta encja przyjmuje wartości co ponad {step_limit}: zaokrąglona wartość wyglądałaby na zignorowaną. Wybierz encję o drobniejszym kroku.",
       "max_flow_alarm_not_above_max": "Alarm za gorącej wody obiegu, w „Usterki i bezpieczeństwo”, musi być wyższy niż maksimum obiegu.",
       "entity_not_suitable": "Ta encja nie jest rodzaju, który przyjmuje to pole.",
@@ -1063,6 +1100,11 @@
       "mixing_entity_twice": "Ta encja ma już inną rolę: drugie pole, inny obieg, sygnał kotła albo pokój.",
       "mixing_target_cannot_take": "Ta encja nie przyjmie wody obiegu: nie przyjmuje temperatury albo niczego nie wyższego niż najwyższa temperatura wody.",
       "mixing_valve_cannot_take": "Ta encja nie przyjmie położenia od 0 do 100 %.",
+      "second_water_missing": "Wybierz wodę tego obiegu: wtyczka ustawia ją osobno od wody kotła.",
+      "second_floor_answer_missing": "Podaj, czy ten obieg zasila pętle podłogówki, także w pokojach, których VT nie zna: ich wodę ustawia wtyczka. Jeśli nie wiesz, najpierw to sprawdź: za gorąca woda może uszkodzić podłogę.",
+      "max_flow_needed_for_second": "Podłoga w obiegu mieszanym przez kocioł wymaga najwyższej temperatury wody: granicy podłogi od instalatora albo z instrukcji. Wtyczka nigdy nie prosi o więcej.",
+      "second_entity_needed": "Wybierz tę encję: bez niej wtyczka nie ustawi obiegu mieszanego przez kocioł.",
+      "second_entity_twice": "Ta encja ma już inną rolę: inne pole tutaj, inny obieg, sterowanie, sygnał kotła albo pokój.",
       "circuit_return_is_flow": "Czujnik powrotu to czujnik zasilania tego obiegu: wybierz czujnik na jego rurze powrotnej.",
       "circuit_return_is_boiler": "To jeden z sygnałów samego kotła: obieg z własnym mieszaniem ma własny powrót — wybierz czujnik na jego rurze powrotnej.",
       "circuit_return_twice": "Ta encja pełni już inną rolę: czujnik lub encja innego obiegu, zawór tego obiegu albo pomieszczenie.",
@@ -1107,6 +1149,31 @@
         "yes": "Tak",
         "no": "Nie",
         "dont_know": "Nie wiem"
+      }
+    },
+    "has_mixer": {
+      "options": {
+        "yes": "Tak, ma mieszacz",
+        "no": "Nie, jest tylko pompa albo zawory"
+      }
+    },
+    "boiler_controls_circuit": {
+      "options": {
+        "yes": "Tak, prowadzi go regulator",
+        "no": "Nie, nic innego go nie ustawia"
+      }
+    },
+    "second_pump_with_setpoint": {
+      "options": {
+        "yes": "Tak albo nie wiem",
+        "no": "Nie"
+      }
+    },
+    "water_choice": {
+      "options": {
+        "main_curve": "Krzywa główna",
+        "own_curve": "Własna krzywa",
+        "fixed": "Stała temperatura"
       }
     },
     "write_path": {
@@ -1250,13 +1317,14 @@
       "options": {
         "read_back_is_gateway_echo": "Bramka pokazuje nastawę, którą wysyła do kotła, a nie to, czy kocioł ją przyjął.",
         "low_setpoint_leaves_ch_enabled": "Na ESP niska nastawa zostawia grzanie włączone: grzanie wyłącza jego przełącznik grzania.",
-        "setpoint_only_below_panel_setting": "Kocioł przyjmuje nastawę z EMS-ESP tylko poniżej temperatury zasilania ustawionej na jego własnym panelu. Ustaw ją na panelu co najmniej tak wysoko, jak najcieplejsza woda, o którą może prosić sterowanie."
+        "setpoint_only_below_panel_setting": "Kocioł przyjmuje nastawę z EMS-ESP tylko poniżej temperatury zasilania ustawionej na jego własnym panelu. Ustaw ją na panelu co najmniej tak wysoko, jak najcieplejsza woda, o którą może prosić sterowanie.",
+        "may_keep_setpoint_or_ignore_off": "W dokumentacji EMS-ESP opisano kocioł (Buderus GB172i z włączoną własną krzywą grzewczą), w którym ostatnia nastawa nie wygasa, a jeden z użytkowników zgłosił kocioł, który ignoruje „wyłącz”. Zanim włączysz sterowanie, sprawdź na swoim kotle, że nastawa 0 zatrzymuje grzanie i że nastawa znika w ciągu kilku minut, gdy nic jej nie powtarza."
       }
     },
     "mode_note": {
       "options": {
         "waits_for_device_file": "Sterowanie czeka na plik urządzenia: żaden sprawdzony plik urządzenia wtyczki nie opisuje Twojego połączenia, więc sterowanie nie działa. Twój tryb zostaje zapisany: gdy aktualizacja wtyczki naprawi plik, sterowanie wróci tak, jak je zostawiono.",
-        "outdoor_cutoff_hint": "Podpowiedź: monitor zmierzył, że dom potrzebuje grzania poniżej około {measured}. Próg odcięcia bliżej tej wartości wyłącza grzanie w większej liczbie łagodnych dni; próg poniżej niej może zostawić chłodne dni bez grzania. Wtyczka nigdy nie ustawia go za Ciebie."
+        "outdoor_cutoff_hint": "Podpowiedź: monitor zmierzył, z dość wielu dni grzania, by wtyczka mogła z tego korzystać, że dom potrzebuje grzania poniżej około {measured}. Próg odcięcia bliżej tej wartości wyłącza grzanie w większej liczbie łagodnych dni; próg poniżej niej może zostawić chłodne dni bez grzania. Wtyczka nigdy nie ustawia go za Ciebie."
       }
     },
     "menu_state": {
@@ -1410,6 +1478,8 @@
               "load_below_min_room_control": "Przerwy: głównie sterowanie w pomieszczeniach",
               "load_below_min_warm_water": "Przerwy: woda za ciepła dla pomieszczeń",
               "load_below_min_cold_water": "Przerwy: woda za zimna dla niedogrzanych pomieszczeń",
+              "load_below_min_warm_water_main_curve": "Przerwy: woda krzywej głównej za ciepła dla jej pomieszczeń",
+              "load_below_min_cold_water_main_curve": "Przerwy: woda krzywej głównej za zimna dla jej niedogrzanych pomieszczeń",
               "load_below_min_cause_unknown": "Przerwy: przyczyna nieznana",
               "load_sometimes_below_min_power": "Łagodne dni: czasem z przerwami",
               "load_rarely_below_min_power": "Łagodne dni: rzadko z przerwami",
@@ -1443,6 +1513,8 @@
               "vt_calls": "prawdopodobnie częste wezwania VT",
               "boiler_minimum": "prawdopodobnie najmniejszy płomień kotła ponad potrzeby domu",
               "water": "prawdopodobnie woda cieplejsza, niż pomieszczenia odbierają",
+              "water_main_curve": "prawdopodobnie woda krzywej głównej cieplejsza, niż jej pomieszczenia odbierają",
+              "water_other": "prawdopodobnie woda cieplejsza, niż pomieszczenia odbierają, i nie wiadomo, czy krzywej głównej",
               "restarts": "prawdopodobnie samodzielne starty kotła",
               "hot_water": "głównie zaraz po ciepłej wodzie",
               "unknown": "przyczyna nieznana",
@@ -1496,7 +1568,8 @@
               "suggested": "Proponowana, niepotwierdzona",
               "entered": "Wpisana przez Ciebie",
               "measured": "Zmierzona",
-              "learned": "Wyuczona"
+              "learned": "Wyuczona",
+              "early": "Wczesna"
             }
           },
           "confidence": {
@@ -1510,6 +1583,41 @@
           },
           "measured_range": {
             "name": "Zmierzona, prawdopodobny zakres (±20 %)"
+          },
+          "heating_days": {
+            "name": "Policzone dni grzania"
+          },
+          "heating_days_needed": {
+            "name": "Dni grzania potrzebne do wartości używanej przez wtyczkę"
+          },
+          "outdoor_spread": {
+            "name": "Rozrzut temperatur zewnętrznych tych dni"
+          },
+          "outdoor_spread_needed": {
+            "name": "Rozrzut potrzebny do wartości używanej przez wtyczkę"
+          },
+          "waits_for": {
+            "name": "Wartość używana przez wtyczkę czeka na",
+            "state": {
+              "days": "Więcej dni grzania",
+              "spread": "Dni zimniejsze i cieplejsze: pogoda była zbyt wyrównana",
+              "accuracy": "Dni mniej rozrzucone: zakres jest jeszcze za szeroki"
+            }
+          },
+          "accuracy": {
+            "name": "Wartość wstępna, dokładność (±%)"
+          },
+          "likely_range": {
+            "name": "Wartość wstępna, prawdopodobny zakres"
+          },
+          "reset_at": {
+            "name": "Wyzerowano"
+          },
+          "reset_days_before": {
+            "name": "Wcześniejsze dni grzania, które znów by się liczyły"
+          },
+          "reset_days_since": {
+            "name": "Dni grzania od wyzerowania"
           }
         }
       },
@@ -1519,11 +1627,12 @@
           "source": {
             "name": "Źródło",
             "state": {
-              "default": "Domyślna (reguła kciuka)",
+              "default": "Założony",
               "suggested": "Proponowana, niepotwierdzona",
               "entered": "Wpisana przez Ciebie",
               "measured": "Zmierzona",
-              "learned": "Wyuczona"
+              "learned": "Wyuczona",
+              "early": "Wczesna"
             }
           },
           "confidence": {
@@ -1534,6 +1643,44 @@
           },
           "measured_confidence": {
             "name": "Pewność pomiaru"
+          },
+          "heating_days": {
+            "name": "Policzone dni grzania"
+          },
+          "heating_days_needed": {
+            "name": "Dni grzania potrzebne do wartości używanej przez wtyczkę"
+          },
+          "outdoor_spread": {
+            "name": "Rozrzut temperatur zewnętrznych tych dni"
+          },
+          "outdoor_spread_needed": {
+            "name": "Rozrzut potrzebny do wartości używanej przez wtyczkę"
+          },
+          "waits_for": {
+            "name": "Wartość używana przez wtyczkę czeka na",
+            "state": {
+              "days": "Więcej dni grzania",
+              "spread": "Dni zimniejsze i cieplejsze: pogoda była zbyt wyrównana",
+              "accuracy": "Dni mniej rozrzucone: zakres jest jeszcze za szeroki"
+            }
+          },
+          "early": {
+            "name": "Dokąd dotąd wskazują dni (tylko do wglądu, stopniodni nadal używają wartości w użyciu)"
+          },
+          "accuracy": {
+            "name": "Dokąd wskazują dni, dokładność (± różnica temperatur)"
+          },
+          "likely_range": {
+            "name": "Dokąd wskazują dni, prawdopodobny zakres"
+          },
+          "reset_at": {
+            "name": "Wyzerowano"
+          },
+          "reset_days_before": {
+            "name": "Wcześniejsze dni grzania, które znów by się liczyły"
+          },
+          "reset_days_since": {
+            "name": "Dni grzania od wyzerowania"
           }
         }
       },
@@ -1545,7 +1692,8 @@
             "state": {
               "suggestion": "Kocioł wciąż się wyłącza: wartość do rozważenia",
               "good_enough": "Wystarczy: większość cykli jest dość długa",
-              "no_data": "Jeszcze za mało cykli",
+              "short_everywhere": "Nie ma czego proponować: kocioł wyłącza się za wcześnie przy każdej dość często widzianej temperaturze wody",
+              "no_data": "Jeszcze za mało cykli w którymkolwiek przedziale temperatury wody",
               "inactive": "Brak potrzebnego sygnału",
               "not_applicable": "Teraz nie ma czego proponować"
             }
@@ -1561,23 +1709,32 @@
             "name": "Brak oszacowania z mocy, bo",
             "state": {
               "boiler_min_power": "nie wpisano minimalnej mocy kotła",
-              "design_load": "nie wpisano ani pewnie nie zmierzono obciążenia projektowego",
+              "design_load": "strata ciepła i próg grzania budynku nie są jeszcze obie gotowe do użycia (zmierzone z pewnością)",
               "curve": "nie wpisano krzywej grzewczej",
-              "min_power_not_below_load": "minimalna moc nie jest niższa od obciążenia projektowego",
+              "min_power_not_below_load": "minimalna moc nie jest niższa od obciążenia domu w dniu projektowym krzywej, więc na krzywej nie ma punktu, w którym najniższa moc kotła pokrywa dom",
               "not_condensing": "kocioł nie jest kondensacyjny: weź wartość z jego instrukcji"
             }
           },
           "counted_burns": {
-            "name": "Policzone cykle pracy palnika"
+            "name": "Policzone cykle pracy palnika w ocenianym przedziale"
           },
           "short_share": {
-            "name": "Krótkie cykle pracy palnika (%)"
+            "name": "Krótkie cykle pracy palnika w ocenianym przedziale (%)"
           },
           "reference": {
-            "name": "Odniesienie"
+            "name": "Oceniany przedział nastawy wody: od"
+          },
+          "reference_to": {
+            "name": "Oceniany przedział nastawy wody: do"
+          },
+          "bands": {
+            "name": "Przedziały nastawy wody: cykle policzone i krótkie"
+          },
+          "band_burns_needed": {
+            "name": "Cykle potrzebne, by przedział ocenić"
           },
           "window_days": {
-            "name": "Okno (dni)"
+            "name": "Użyte dni"
           },
           "missing": {
             "name": "Brakujące dane",
@@ -1591,7 +1748,16 @@
             "name": "Brakujące dane (tekst)"
           },
           "estimate_from_power": {
-            "name": "Szacunek z minimalnej mocy"
+            "name": "Mniej więcej, z minimalnej mocy (jeśli krzywa po prostu utrzymuje ciepło w pokojach, przy otwartych zaworach)"
+          },
+          "estimate_outdoor": {
+            "name": "Temperatura zewnętrzna, przy której odczytano szacunek"
+          },
+          "water_of": {
+            "name": "Oceniane po wodzie",
+            "state": {
+              "main_curve": "Krzywa główna"
+            }
           }
         }
       },
@@ -1728,8 +1894,8 @@
               "boiler_fault": "Kocioł zgłasza własną usterkę: grzanie wyłączone",
               "circuit_asks": "Obieg sterowany przez inną automatykę prosi o ciepło",
               "circuit_request_unknown": "Prośby obiegu nie da się odczytać: nie prosi",
-              "limit_circuit_need": "Podniesiona dla potrzeby obiegu: innej automatyki albo wody zaworu mieszającego plus zapas",
-              "mixing_only": "Proszą tylko obiegi mieszane: ich woda plus zapas",
+              "limit_circuit_need": "Podniesiona dla potrzeby obiegu: innej automatyki albo własnej wody obiegu (z zapasem przy mieszaniu)",
+              "mixing_only": "Wodę z kotła ustalają tylko obiegi z własną wodą: ich woda (z zapasem przy mieszaniu)",
               "outdoor_cutoff": "Ogrzewanie wstrzymane przez odcięcie zewnętrzne: VT woła i na zewnątrz jest cieplej niż próg odcięcia"
             }
           },
@@ -1753,9 +1919,11 @@
               "thermostat_setpoint_same_as_read_back": "Własna nastawa termostatu to odczyt zwrotny nastawy",
               "read_back_in_another_role": "Odczyt zwrotny jest też inną encją ustawień",
               "no_topology": "Nie zadeklarowano podłączenia bramki",
-              "one_direct_circuit_only": "Najwyżej jeden obieg wprost z kotła i żaden mieszany przez kocioł",
+              "one_direct_circuit_only": "Nie ustawiono żadnego obiegu grzewczego",
+              "circuits_water_not_answered": "Kilka obiegów wprost z kotła: nie podano wody każdego z nich",
+              "circuit_water_incomplete": "Własna woda obiegu nie jest w pełni ustawiona",
               "underfloor_without_max_flow": "Ogrzewanie podłogowe na obiegu bez mieszania nie ma ustawionego maksimum",
-              "underfloor_not_answered": "Brak odpowiedzi o podłogówce na obiegu wprost z kotła",
+              "underfloor_not_answered": "Brak odpowiedzi o podłogówce na obiegu bez mieszacza",
               "no_vt_boiler_helper": "Nie wybrano pomocnika kotła centralnego VT",
               "lowest_water_from_manual": "Brak najniższej temperatury wody z instrukcji kotła",
               "boiler_technology_not_answered": "Brak odpowiedzi: kocioł niskotemperaturowy czy standardowy",
@@ -1813,7 +1981,15 @@
               "mixing_incomplete": "Zaworowi mieszającemu prowadzonemu przez wtyczkę brakuje ustawienia",
               "mixing_entity_in_two_roles": "Encja zaworu mieszającego ma inną rolę",
               "mixing_on_relay": "Zawór mieszający prowadzony przez wtyczkę na ścieżce przekaźnika",
-              "mixing_floor_limiter_not_confirmed": "Podłoga za zaworem mieszającym bez potwierdzonego ogranicznika bezpieczeństwa"
+              "mixing_floor_limiter_not_confirmed": "Podłoga za zaworem mieszającym bez potwierdzonego ogranicznika bezpieczeństwa",
+              "second_circuit_gateway_faulty": "Bramka OpenTherm nie potrafi jeszcze ustawiać drugiego obiegu",
+              "second_circuit_not_settable": "To połączenie nie potrafi ustawiać obiegu mieszanego przez kocioł",
+              "second_circuit_control_unit_not_answered": "Brak odpowiedzi czy obieg mieszany przez kocioł prowadzi regulator kotła",
+              "second_circuit_control_unit": "Obieg mieszany przez kocioł prowadzi regulator kotła",
+              "second_circuit_two": "Więcej niż jeden obieg jest mieszany przez kocioł",
+              "second_circuit_entities": "Brakuje encji obiegu mieszanego przez kocioł albo któraś nie pasuje",
+              "second_circuit_floor_not_answered": "Brak odpowiedzi czy obieg mieszany przez kocioł zasila podłogę",
+              "second_circuit_without_max_flow": "Podłoga na obiegu mieszanym przez kocioł bez najwyższej temperatury wody"
             }
           },
           "blockers_text": {
@@ -1920,6 +2096,39 @@
           },
           "mixing_circuits": {
             "name": "Obiegi za zaworem mieszającym"
+          },
+          "water_basis": {
+            "name": "Woda z kotła teraz",
+            "state": {
+              "calling": "Według pokoi, które teraz wołają",
+              "held": "Trzymana po ostatnim wołaniu",
+              "nobody": "Bez wołania: woda czeka"
+            }
+          },
+          "water_groups": {
+            "name": "Dla kogo jest woda z kotła"
+          },
+          "water_rooms": {
+            "name": "Pokoje, dla których jest woda z kotła"
+          },
+          "water_unknown_rooms": {
+            "name": "Pokoje bez danych z VT"
+          },
+          "setpoint_probe": {
+            "name": "Sprawdzanie temperatury wody kotła",
+            "state": {
+              "raised": "Prosi raz o cieplejszą wodę, żeby zobaczyć, czy kocioł za nią idzie",
+              "returning": "Kocioł poszedł za nią: znów temperatura wody wtyczki, żeby zobaczyć, co kocioł trzyma"
+            }
+          },
+          "setpoint_probe_value": {
+            "name": "Cieplejsza woda, o którą prosi sprawdzanie"
+          },
+          "boiler_lowest_water": {
+            "name": "Własna najniższa temperatura wody kotła"
+          },
+          "second_circuit": {
+            "name": "Obieg mieszany przez kocioł"
           }
         }
       },
@@ -2529,9 +2738,11 @@
               "thermostat_setpoint_same_as_read_back": "Własna nastawa termostatu to odczyt zwrotny nastawy",
               "read_back_in_another_role": "Odczyt zwrotny jest też inną encją ustawień",
               "no_topology": "Nie zadeklarowano podłączenia bramki",
-              "one_direct_circuit_only": "Najwyżej jeden obieg wprost z kotła i żaden mieszany przez kocioł",
+              "one_direct_circuit_only": "Nie ustawiono żadnego obiegu grzewczego",
+              "circuits_water_not_answered": "Kilka obiegów wprost z kotła: nie podano wody każdego z nich",
+              "circuit_water_incomplete": "Własna woda obiegu nie jest w pełni ustawiona",
               "underfloor_without_max_flow": "Ogrzewanie podłogowe na obiegu bez mieszania nie ma ustawionego maksimum",
-              "underfloor_not_answered": "Brak odpowiedzi o podłogówce na obiegu wprost z kotła",
+              "underfloor_not_answered": "Brak odpowiedzi o podłogówce na obiegu bez mieszacza",
               "no_vt_boiler_helper": "Nie wybrano pomocnika kotła centralnego VT",
               "lowest_water_from_manual": "Brak najniższej temperatury wody z instrukcji kotła",
               "boiler_technology_not_answered": "Brak odpowiedzi: kocioł niskotemperaturowy czy standardowy",
@@ -2589,7 +2800,15 @@
               "mixing_incomplete": "Zaworowi mieszającemu prowadzonemu przez wtyczkę brakuje ustawienia",
               "mixing_entity_in_two_roles": "Encja zaworu mieszającego ma inną rolę",
               "mixing_on_relay": "Zawór mieszający prowadzony przez wtyczkę na ścieżce przekaźnika",
-              "mixing_floor_limiter_not_confirmed": "Podłoga za zaworem mieszającym bez potwierdzonego ogranicznika bezpieczeństwa"
+              "mixing_floor_limiter_not_confirmed": "Podłoga za zaworem mieszającym bez potwierdzonego ogranicznika bezpieczeństwa",
+              "second_circuit_gateway_faulty": "Bramka OpenTherm nie potrafi jeszcze ustawiać drugiego obiegu",
+              "second_circuit_not_settable": "To połączenie nie potrafi ustawiać obiegu mieszanego przez kocioł",
+              "second_circuit_control_unit_not_answered": "Brak odpowiedzi czy obieg mieszany przez kocioł prowadzi regulator kotła",
+              "second_circuit_control_unit": "Obieg mieszany przez kocioł prowadzi regulator kotła",
+              "second_circuit_two": "Więcej niż jeden obieg jest mieszany przez kocioł",
+              "second_circuit_entities": "Brakuje encji obiegu mieszanego przez kocioł albo któraś nie pasuje",
+              "second_circuit_floor_not_answered": "Brak odpowiedzi czy obieg mieszany przez kocioł zasila podłogę",
+              "second_circuit_without_max_flow": "Podłoga na obiegu mieszanym przez kocioł bez najwyższej temperatury wody"
             }
           },
           "blockers_text": {
@@ -2752,6 +2971,8 @@
               "vt_calls": "Wezwania VT: VT często uruchamia kocioł, z większą liczbą pomieszczeń albo na dłużej. Ustaw w VT opóźnienie załączenia albo wydłuż cykl pomieszczeń (kafelek „Progi VT” na stronie Smart Boiler)",
               "boiler_minimum": "Kocioł sam startuje ponownie: jego najmniejszy płomień daje więcej, niż dom teraz potrzebuje, więc może tylko włączać się i wyłączać. W VT nie ma czego zmieniać",
               "water": "Kocioł sam startuje ponownie: woda robi się cieplejsza, niż pomieszczenia odbierają, i palnik sam gaśnie. Krzywa grzewcza może być ustawiona za wysoko",
+              "water_main_curve": "Kocioł sam startuje ponownie: woda krzywej głównej robi się cieplejsza, niż jej pomieszczenia odbierają, i palnik sam gaśnie. Krzywa główna może być ustawiona za wysoko",
+              "water_other": "Kocioł sam startuje ponownie: woda robi się cieplejsza, niż pomieszczenia odbierają, i palnik sam gaśnie. Nie wiadomo, czy większość tych startów była na wodzie krzywej głównej: najpierw sprawdź obiegi z własną wodą",
               "restarts": "Kocioł sam startuje ponownie: jego najmniejszy płomień przewyższa potrzeby domu albo woda jest cieplejsza, niż pomieszczenia odbierają. Rozstrzygną to straty ciepła domu, gdy będą znane",
               "hot_water": "Ciepła woda: starty przychodzą zaraz po ładowaniu zasobnika albo poborze wody. Dla ogrzewania nie ma czego zmieniać",
               "unknown": "Nie wiadomo: przy większości startów nie było widać wezwania VT ani ciepłej wody",
@@ -3030,6 +3251,9 @@
           },
           "limit": {
             "name": "Próg"
+          },
+          "circuits": {
+            "name": "Za gorące obiegi"
           }
         }
       },
@@ -3135,6 +3359,13 @@
           },
           "kept": {
             "name": "Zapisane do strojenia"
+          },
+          "water_of": {
+            "name": "Czyja woda",
+            "state": {
+              "main_curve": "Krzywa główna",
+              "underfloor": "podłogówka"
+            }
           }
         }
       },
@@ -3189,6 +3420,24 @@
       },
       "alarm_mixing_valve_not_closing": {
         "name": "Sterowanie: zawór mieszający się nie zamyka, woda kotła ograniczona"
+      },
+      "alarm_second_circuit_lost": {
+        "name": "Sterowanie: oddany obieg mieszany przez kocioł",
+        "state_attributes": {
+          "status": {
+            "name": "Dlaczego został oddany",
+            "state": {
+              "not_shown": "Jego urządzenie nie odesłało temperatury wody ustawionej przez wtyczkę",
+              "another_controller": "Inny sterownik zmienia temperaturę jego wody albo jego przełącznik",
+              "switch_not_taken": "Jego przełącznik nie przyjął polecenia wtyczki",
+              "not_active": "Został włączony, a kocioł go nie prowadzi",
+              "not_present": "Kocioł zgłasza, że nie ma drugiego obiegu",
+              "no_value": "Jego encja nie przyjmuje żadnej temperatury wody do najwyższej temperatury obiegu",
+              "internal_error": "Błąd we wtyczce; szczegóły są w dzienniku Home Assistanta",
+              "out_of_reach": "Jego encje są niedostępne albo kocioł nie potwierdził, że ma drugi obieg"
+            }
+          }
+        }
       }
     },
     "button": {
@@ -3200,6 +3449,12 @@
       },
       "reset_heating_threshold": {
         "name": "Wyzeruj zmierzony próg grzania"
+      },
+      "restore_loss_coefficient": {
+        "name": "Cofnij wyzerowanie zmierzonej straty ciepła"
+      },
+      "restore_heating_threshold": {
+        "name": "Cofnij wyzerowanie zmierzonego progu grzania"
       },
       "heat_hot_water_now": {
         "name": "Grzej wodę teraz"
@@ -3244,13 +3499,43 @@
       "message": "Podaj, jak podłączona jest bramka, w „Interfejs kotła”. Inne powody: {count}; zobacz Stan sterowania."
     },
     "blocked_one_direct_circuit_only": {
-      "message": "Sterowanie obsługuje najwyżej jeden obieg zasilany wprost z kotła i żadnego mieszanego przez sam kocioł: zmień ustawienia obiegów. Inne powody: {count}; zobacz Stan sterowania."
+      "message": "Nie ustawiono żadnego obiegu grzewczego: dodaj go w ustawieniach obiegów. Inne powody: {count}; zobacz Stan sterowania."
+    },
+    "blocked_second_circuit_gateway_faulty": {
+      "message": "Przez bramkę OpenTherm wtyczka nie może ustawiać wody obiegu mieszanego przez kocioł ({circuits}): potrzebne są naprawione oprogramowanie bramki i późniejsza wersja wtyczki. Do tego czasu wybierz inny typ obiegu albo sam podgląd. Inne powody: {count}; zobacz Stan sterowania."
+    },
+    "blocked_second_circuit_not_settable": {
+      "message": "Obieg mieszany przez kocioł ({circuits}) wtyczka ustawia tylko przez ESPHome albo EMS-ESP: przy tym połączeniu wybierz inny typ obiegu. Jeśli prowadzi go kocioł albo inny sterownik, wpisz go jako „Sterowany przez inną automatykę”. Inne powody: {count}; zobacz Stan sterowania."
+    },
+    "blocked_second_circuit_control_unit_not_answered": {
+      "message": "Odpowiedz w ustawieniach obiegu, czy prowadzi go regulator kotła ({circuits}): nadpisywałby wodę ustawioną przez wtyczkę. Inne powody: {count}; zobacz Stan sterowania."
+    },
+    "blocked_second_circuit_control_unit": {
+      "message": "Ten obieg prowadzi regulator kotła ({circuits}) i nadpisywałby wodę ustawioną przez wtyczkę: wpisz go jako „Sterowany przez inną automatykę”. Inne powody: {count}; zobacz Stan sterowania."
+    },
+    "blocked_second_circuit_two": {
+      "message": "Wtyczka ustawia jeden obieg mieszany przez kocioł, nie więcej ({circuits}): wybierz inny typ dla pozostałych. Inne powody: {count}; zobacz Stan sterowania."
+    },
+    "blocked_second_circuit_entities": {
+      "message": "Encja obiegu mieszanego przez kocioł ({circuits}) nie jest wybrana, jest złego rodzaju albo służy już do czegoś innego: wybierz encje w ustawieniach obiegu. Inne powody: {count}; zobacz Stan sterowania."
+    },
+    "blocked_second_circuit_floor_not_answered": {
+      "message": "Odpowiedz w ustawieniach obiegu, czy obieg mieszany przez kocioł ({circuits}) zasila pętle podłogówki: za gorąca woda może uszkodzić podłogę. Inne powody: {count}; zobacz Stan sterowania."
+    },
+    "blocked_second_circuit_without_max_flow": {
+      "message": "Podłoga na obiegu mieszanym przez kocioł ({circuits}) potrzebuje najwyższej temperatury wody: wpisz ją w ustawieniach obiegu. Inne powody: {count}; zobacz Stan sterowania."
+    },
+    "blocked_circuits_water_not_answered": {
+      "message": "Więcej niż jeden obieg jest zasilany wprost z kotła: podaj w ustawieniach, jakiej wody potrzebuje każdy z nich (brak odpowiedzi: {circuits}). Inne powody: {count}; zobacz Stan sterowania."
+    },
+    "blocked_circuit_water_incomplete": {
+      "message": "Własna woda obiegu nie jest w pełni ustawiona ({circuits}): wybierz ją w ustawieniach obiegu i wpisz jej krzywą albo temperaturę. Inne powody: {count}; zobacz Stan sterowania."
     },
     "blocked_underfloor_without_max_flow": {
-      "message": "Podłogówka zasilana wprost z kotła potrzebuje swojej najwyższej temperatury wody: wpisz ją w ustawieniach obiegu. Inne powody: {count}; zobacz Stan sterowania."
+      "message": "Podłogówka, która dostaje wodę z kotła bez mieszania, potrzebuje swojej najwyższej temperatury wody ({circuits}): wpisz ją w ustawieniach obiegu. Inne powody: {count}; zobacz Stan sterowania."
     },
     "blocked_underfloor_not_answered": {
-      "message": "Za gorąca woda może zniszczyć podłogę: podaj w ustawieniach obiegu, czy zasila pętle podłogowe bez własnego mieszacza. Inne powody: {count}; zobacz Stan sterowania."
+      "message": "Za gorąca woda może zniszczyć podłogę: podaj w ustawieniach obiegu, czy zasila pętle podłogowe bez własnego mieszacza ({circuits}). Inne powody: {count}; zobacz Stan sterowania."
     },
     "blocked_ha_starting": {
       "message": "Home Assistant jeszcze się uruchamia: odczekaj chwilę. Inne powody: {count}; zobacz Stan sterowania."
@@ -3450,6 +3735,9 @@
     "hot_water_request_charging": {
       "message": "Kocioł już grzeje ciepłą wodę."
     },
+    "building_nothing_to_restore": {
+      "message": "Nie ma wyzerowania do cofnięcia: żadnego nie ma w mocy, minął ponad rok albo przy obecnych ustawieniach nie zachował się żaden wcześniejszy dzień grzania."
+    },
     "blocked_mixing_incomplete": {
       "message": "Obiegowi za zaworem mieszającym prowadzonym przez wtyczkę brakuje ustawienia — najwyższej temperatury wody, jego wody, czujnika wody zmieszanej albo encji zaworu: uzupełnij je w ustawieniach obiegu. Inne powody: {count}; zobacz Stan sterowania."
     },
@@ -3471,6 +3759,20 @@
           "confirm": {
             "title": "Nie udało się jeszcze oddać kotła",
             "description": "Dopóki się nie uda, kocioł może trzymać ostatnią temperaturę wody ustawioną przez wtyczkę. Wtyczka ponawia co minutę: sprawdź, czy urządzenie kotła jest dostępne.\n\nJeśli przywróciłeś kotłu własne sterowanie ręcznie albo urządzenia nie ma już na dobre, potwierdź tutaj, a wtyczka przestanie ponawiać. Potwierdź dopiero, gdy kocioł naprawdę działa sam."
+          }
+        },
+        "abort": {
+          "entry_busy": "Wtyczka właśnie się uruchamia albo przeładowuje, więc nic nie zmieniono. Odczekaj chwilę i potwierdź ponownie."
+        }
+      }
+    },
+    "hand_back_owed_second": {
+      "title": "Nie udało się jeszcze oddać obiegu mieszanego przez kocioł",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Nie udało się jeszcze oddać obiegu mieszanego przez kocioł",
+            "description": "Obieg mieszany przez kocioł może trzymać ostatnią temperaturę wody ustawioną przez wtyczkę albo pompa jego modułu mieszacza może być wyłączona. Wtyczka sama próbuje ponownie; do modułu mieszacza zapisuje najniższą temperaturę wody najwyżej trzy razy, potem przestaje. Sprawdź, czy urządzenie i jego encje są dostępne.\n\nJeśli to zgłoszenie nie znika, ustaw obieg na urządzeniu samodzielnie: najniższą temperaturę wody, a w module mieszacza włączoną pompę. Potem potwierdź tutaj, także gdy urządzenia nie ma już na dobre, a wtyczka przestanie próbować."
           }
         },
         "abort": {
@@ -3512,7 +3814,7 @@
     },
     "vt_feature_manager_unsupported": {
       "title": "Versatile Thermostat jest za stary dla wtyczki",
-      "description": "Wtyczka nie może od niego dostać pokoi, więc sterowanie zostaje wyłączone. Zaktualizuj Versatile Thermostat do {version} lub nowszego (wtyczka jest testowana z VT 13.0.0)."
+      "description": "Wtyczka nie może od niego dostać pokoi, więc sterowanie zostaje wyłączone. Zaktualizuj Versatile Thermostat do {version} lub nowszego (wtyczka jest testowana z VT 13.0.2)."
     },
     "vt_reload_once": {
       "title": "Przeładuj raz Versatile Thermostat",
@@ -3579,27 +3881,115 @@
     },
     "control_latched": {
       "title": "Do kotła pisze inny sterownik: sterowanie się wycofało",
-      "description": "Coś innego znów zapisało {value} do {target}, więc wtyczka oddała kocioł: grzeje teraz termostat, jego własne sterowanie albo tamten sterownik, jeśli są. Zatrzymaj tamten sterownik, potem wyłącz i włącz sterowanie."
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Przywróć sterowanie",
+            "description": "Coś innego znów zapisało {value} do {target}, więc wtyczka oddała kocioł: grzeje teraz termostat, jego własne sterowanie albo tamten sterownik, jeśli są. Zatrzymaj tamten sterownik. Potem potwierdź tutaj, aby przywrócić sterowanie; jeśli tamten nadal pisze, sterowanie znów się wycofa."
+          }
+        },
+        "abort": {
+          "entry_busy": "Wtyczka właśnie się uruchamia albo przeładowuje, więc nic nie zmieniono. Odczekaj chwilę i potwierdź ponownie.",
+          "blocked": "Coś jeszcze nie pozwala wtyczce sterować kotłem, więc nic nie zmieniono. Zobacz w encji „Sterowanie”, czego brakuje, napraw to albo odczekaj i potwierdź ponownie.",
+          "not_running": "Sterowanie wtyczki teraz nie działa, więc nic nie zmieniono. Gdy zacznie działać, potwierdź ponownie."
+        }
+      }
     },
     "control_latched_switch": {
       "title": "Kocioł przełącza inny sterownik: sterowanie się wycofało",
-      "description": "Coś innego przełączyło {target}, więc wtyczka oddała kocioł: grzeje teraz termostat, jego własne sterowanie albo tamten sterownik, jeśli są. Zatrzymaj tamten sterownik, potem wyłącz i włącz sterowanie."
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Przywróć sterowanie",
+            "description": "Coś innego przełączyło {target}, więc wtyczka oddała kocioł: grzeje teraz termostat, jego własne sterowanie albo tamten sterownik, jeśli są. Zatrzymaj tamten sterownik. Potem potwierdź tutaj, aby przywrócić sterowanie; jeśli tamten nadal przełącza, sterowanie znów się wycofa."
+          }
+        },
+        "abort": {
+          "entry_busy": "Wtyczka właśnie się uruchamia albo przeładowuje, więc nic nie zmieniono. Odczekaj chwilę i potwierdź ponownie.",
+          "blocked": "Coś jeszcze nie pozwala wtyczce sterować kotłem, więc nic nie zmieniono. Zobacz w encji „Sterowanie”, czego brakuje, napraw to albo odczekaj i potwierdź ponownie.",
+          "not_running": "Sterowanie wtyczki teraz nie działa, więc nic nie zmieniono. Gdy zacznie działać, potwierdź ponownie."
+        }
+      }
+    },
+    "control_latched_probe": {
+      "title": "Kocioł nie przyjmuje temperatury wody z wtyczki: sterowanie się wycofało",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Przywróć sterowanie",
+            "description": "{target} trzyma {value} i nie poszło za cieplejszą wartością, o którą wtyczka raz poprosiła, więc wtyczka oddała kocioł: grzeje teraz termostat, jego własne sterowanie albo inny sterownik, jeśli są. Przyczyny do sprawdzenia: inny sterownik, który pisze do kotła; własna krzywa grzewcza kotła; kocioł, który nie przyjmuje temperatury wody z zewnątrz, jak niektóre z wyłączoną własną krzywą. Potem potwierdź tutaj, aby przywrócić sterowanie; jeśli przyczyna została, sterowanie znów się wycofa."
+          }
+        },
+        "abort": {
+          "entry_busy": "Wtyczka właśnie się uruchamia albo przeładowuje, więc nic nie zmieniono. Odczekaj chwilę i potwierdź ponownie.",
+          "blocked": "Coś jeszcze nie pozwala wtyczce sterować kotłem, więc nic nie zmieniono. Zobacz w encji „Sterowanie”, czego brakuje, napraw to albo odczekaj i potwierdź ponownie.",
+          "not_running": "Sterowanie wtyczki teraz nie działa, więc nic nie zmieniono. Gdy zacznie działać, potwierdź ponownie."
+        }
+      }
     },
     "control_latched_heating_off_ignored": {
       "title": "Sterowanie zatrzymane: kocioł nie przyjmuje „wyłącz grzanie”",
-      "description": "Wtyczka oddała kocioł; tam, gdzie oddanie zatrzymuje grzanie, kocioł nie grzeje, dopóki sterowanie nie wróci. Sprawdź przełącznik grzania wybrany w ustawieniach i ustawienia samego kotła, potem wyłącz i włącz sterowanie."
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Przywróć sterowanie",
+            "description": "Wtyczka oddała kocioł; tam, gdzie oddanie zatrzymuje grzanie, kocioł nie grzeje, dopóki sterowanie nie wróci. Sprawdź przełącznik grzania wybrany w ustawieniach i ustawienia samego kotła. Potem potwierdź tutaj, aby przywrócić sterowanie."
+          }
+        },
+        "abort": {
+          "entry_busy": "Wtyczka właśnie się uruchamia albo przeładowuje, więc nic nie zmieniono. Odczekaj chwilę i potwierdź ponownie.",
+          "blocked": "Coś jeszcze nie pozwala wtyczce sterować kotłem, więc nic nie zmieniono. Zobacz w encji „Sterowanie”, czego brakuje, napraw to albo odczekaj i potwierdź ponownie.",
+          "not_running": "Sterowanie wtyczki teraz nie działa, więc nic nie zmieniono. Gdy zacznie działać, potwierdź ponownie."
+        }
+      }
     },
     "control_latched_heating_on_ignored": {
       "title": "Sterowanie zatrzymane: kocioł nie przyjmuje „włącz grzanie”",
-      "description": "Wtyczka oddała kocioł, a on nie ogrzewa domu, dopóki sterowanie nie wróci, także przeciw mrozowi. Sprawdź przełącznik grzania, encję, która go potwierdza, i ustawienia samego kotła, potem wyłącz i włącz sterowanie."
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Przywróć sterowanie",
+            "description": "Wtyczka oddała kocioł, a on nie ogrzewa domu, dopóki sterowanie nie wróci, także przeciw mrozowi. Sprawdź przełącznik grzania, encję, która go potwierdza, i ustawienia samego kotła. Potem potwierdź tutaj, aby przywrócić sterowanie."
+          }
+        },
+        "abort": {
+          "entry_busy": "Wtyczka właśnie się uruchamia albo przeładowuje, więc nic nie zmieniono. Odczekaj chwilę i potwierdź ponownie.",
+          "blocked": "Coś jeszcze nie pozwala wtyczce sterować kotłem, więc nic nie zmieniono. Zobacz w encji „Sterowanie”, czego brakuje, napraw to albo odczekaj i potwierdź ponownie.",
+          "not_running": "Sterowanie wtyczki teraz nie działa, więc nic nie zmieniono. Gdy zacznie działać, potwierdź ponownie."
+        }
+      }
     },
     "control_latched_write_ignored": {
       "title": "Kocioł ignoruje wartość: sterowanie go oddało",
-      "description": "Tak jak mówią ustawienia, wtyczka oddała kocioł: grzeje teraz termostat albo jego własne sterowanie. Sprawdź encję podaną przez alarm „Sterowanie: kocioł ignoruje polecenie” i ustawienia kotła, potem wyłącz i włącz sterowanie."
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Przywróć sterowanie",
+            "description": "Tak jak mówią ustawienia, wtyczka oddała kocioł: grzeje teraz termostat albo jego własne sterowanie. Sprawdź encję podaną przez alarm „Sterowanie: kocioł ignoruje polecenie” i ustawienia kotła. Potem potwierdź tutaj, aby przywrócić sterowanie."
+          }
+        },
+        "abort": {
+          "entry_busy": "Wtyczka właśnie się uruchamia albo przeładowuje, więc nic nie zmieniono. Odczekaj chwilę i potwierdź ponownie.",
+          "blocked": "Coś jeszcze nie pozwala wtyczce sterować kotłem, więc nic nie zmieniono. Zobacz w encji „Sterowanie”, czego brakuje, napraw to albo odczekaj i potwierdź ponownie.",
+          "not_running": "Sterowanie wtyczki teraz nie działa, więc nic nie zmieniono. Gdy zacznie działać, potwierdź ponownie."
+        }
+      }
     },
     "control_latched_other": {
       "title": "Sterowanie pozostaje oddane po wcześniejszym alarmie",
-      "description": "Wcześniejsza wersja oddała kocioł z powodu alarmu, który teraz tylko informuje ({alarm}); tam, gdzie oddanie zatrzymuje grzanie, kocioł w tym czasie nie grzeje. Wyłącz i włącz sterowanie."
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Przywróć sterowanie",
+            "description": "Wcześniejsza wersja oddała kocioł z powodu alarmu, który teraz tylko informuje ({alarm}); tam, gdzie oddanie zatrzymuje grzanie, kocioł w tym czasie nie grzeje. Sprawdź, o czym mówi alarm. Potem potwierdź tutaj, aby przywrócić sterowanie."
+          }
+        },
+        "abort": {
+          "entry_busy": "Wtyczka właśnie się uruchamia albo przeładowuje, więc nic nie zmieniono. Odczekaj chwilę i potwierdź ponownie.",
+          "blocked": "Coś jeszcze nie pozwala wtyczce sterować kotłem, więc nic nie zmieniono. Zobacz w encji „Sterowanie”, czego brakuje, napraw to albo odczekaj i potwierdź ponownie.",
+          "not_running": "Sterowanie wtyczki teraz nie działa, więc nic nie zmieniono. Gdy zacznie działać, potwierdź ponownie."
+        }
+      }
     },
     "hand_back_boiler_link_lost": {
       "title": "Utracono dane kotła: sterowanie go oddało",
@@ -3620,6 +4010,10 @@
     "no_zone_known_monitor": {
       "title": "Versatile Thermostat nie odpowiada",
       "description": "Żaden pokój nie odpowiada ({zones}), więc monitor nie może ich ocenić; grzanie zostaje bez zmian. Sprawdź, czy Versatile Thermostat jest załadowany, jego termostaty włączone i czy to te z ustawień wtyczki."
+    },
+    "rooms_silent": {
+      "title": "Versatile Thermostat nic nie podaje o niektórych pokojach",
+      "description": "Od dziesięciu minut Versatile Thermostat nic nie podaje o: {rooms}. Dopóki milczą, wtyczka traktuje je jak pokoje, które nie proszą o ciepło, więc woda może być ustawiana tylko pod pozostałe pokoje; tam, gdzie grzeje samo podłogowe, może być chłodniejsza, niż potrzebują grzejniki. To powiadomienie niczego nie zmienia w kotle. Sprawdź, czy te termostaty są załadowane i włączone; gdy odpowiedzą, powiadomienie zniknie samo. Jeśli to celowe, odznacz „Używany przez kocioł centralny” przy tym termostacie w Versatile Thermostat, a potem oznacz go „Celowo poza kotłem” w jego obiegu (pole podaje tylko termostaty, których Versatile Thermostat nie liczy)."
     },
     "thermostat_kind_missing": {
       "title": "Podaj, co jest podłączone do zacisków termostatu bramki",
@@ -3651,6 +4045,62 @@
         }
       }
     },
+    "circuit_water_needed": {
+      "title": "Podaj, jaką wodę dostają obiegi grzewcze",
+      "fix_flow": {
+        "step": {
+          "straight": {
+            "title": "Jaką wodę dostaje obieg {name}?",
+            "description": "Więcej niż jeden obieg jest zasilany prosto z kotła, więc sterowanie czeka, aż będzie znana woda każdego z nich. Kocioł daje najcieplejszą wodę, jakiej potrzebuje grzejący obieg, i nigdy więcej niż najmniejsza z ich „Najwyższych temperatur wody”.",
+            "data": {
+              "water_choice": "Woda tego obiegu",
+              "water_temperature": "Stała temperatura tego obiegu",
+              "unmixed_underfloor": "Pętle podłogówki bez własnego mieszacza",
+              "max_flow": "Najwyższa temperatura wody"
+            },
+            "data_description": {
+              "water_choice": "Krzywa główna, własna krzywa (potem ustawiana na stronie Smart Boiler) albo jedna stała temperatura. Za chłodna: pokoje marzną.",
+              "water_temperature": "Woda, którą dostaje ten obieg, gdy grzeje, bez względu na pogodę. Za wysoka: za ciepło w pokojach i więcej gazu; za niska: pokoje marzną.",
+              "unmixed_underfloor": "Czy zasila pętle podłogówki bez własnego mieszacza? Za gorąca woda może uszkodzić podłogę.",
+              "max_flow": "Granica podłogi od instalatora albo z instrukcji: najwyżej {screed_max}, w asfalcie lanym {asphalt_max}. Ogranicza wodę z kotła dla całego domu; za niska: pokoje marzną. Po oddaniu obowiązuje tylko maksimum kotła."
+            }
+          },
+          "other": {
+            "title": "Jaką wodę dostaje obieg {name}?",
+            "description": "Ten obieg prowadzi inna automatyka i do czasu odpowiedzi działa jak dotąd. Wpisana dotąd „Potrzebna temperatura wody” to {needed}; zastąpi ją woda wybrana tutaj.",
+            "data": {
+              "has_mixer": "Obieg ma własny mieszacz",
+              "unmixed_underfloor": "Pętle podłogówki bez własnego mieszacza",
+              "water_choice": "Woda tego obiegu",
+              "water_temperature": "Stała temperatura tego obiegu",
+              "max_flow": "Najwyższa temperatura wody"
+            },
+            "data_description": {
+              "has_mixer": "Mieszacz schładza wodę z kotła dla tego obiegu; sama pompa tego nie robi. Błędne „Tak” może wpuścić w podłogę za gorącą wodę. Przy „Nie” najwyższa temperatura wody tego obiegu ogranicza wodę z kotła dla całego domu.",
+              "unmixed_underfloor": "Czy zasila pętle podłogówki, także w pokojach, których VT nie zna? Bez mieszacza woda z kotła trafia do nich taka, jaka jest, a za gorąca może uszkodzić podłogę. „Tak” wymaga najwyższej temperatury wody dla podłogi i własnej wody obiegu.",
+              "water_choice": "Krzywa główna, własna krzywa (potem ustawiana na stronie Smart Boiler) albo jedna stała temperatura. Podłoga wymaga jednej z dwóch ostatnich. Za chłodna: pokoje marzną.",
+              "water_temperature": "Woda, którą dostaje ten obieg, gdy prosi, bez względu na pogodę; wpisana jest potrzebna dotąd temperatura. Za wysoka: więcej gazu; za niska: pokoje marzną.",
+              "max_flow": "Ogranicza wodę z kotła dla całego domu, bez względu na to, kto grzeje; za niska: pokoje marzną. Wartość wpisana wcześniej służyła tylko alarmowi tego obiegu, więc ją sprawdź. Podłoga jej wymaga, od instalatora albo z instrukcji: najwyżej {screed_max}, w asfalcie lanym {asphalt_max}. Bez podłogi puste pole niczego nie ogranicza. Po oddaniu obowiązuje tylko maksimum kotła."
+            }
+          }
+        },
+        "error": {
+          "water_temperature_missing": "Stała temperatura wymaga wartości: wpisz, jaką wodę ma dostawać ten obieg.",
+          "water_choice_missing": "Wybierz wodę tego obiegu.",
+          "underfloor_answer_missing": "Podaj, czy ten obieg zasila pętle podłogówki: bez mieszacza woda z kotła trafia do nich taka, jaka jest.",
+          "floor_needs_own_water": "Podłogówka w tym obiegu wymaga własnej krzywej albo stałej temperatury: krzywa główna jest dla grzejników.",
+          "max_flow_needed_for_underfloor": "Podłoga, która dostaje wodę z kotła bez mieszania, wymaga najwyższej temperatury wody: granicy podłogi od instalatora albo z instrukcji.",
+          "max_flow_hot_floor": "Powyżej {hot_floor} podłodze bez mieszacza grożą pęknięty jastrych, wypaczona podłoga i uszkodzone rury. Wpisz granicę podłogi od instalatora albo z instrukcji albo wyślij ponownie, by zachować tę wartość — podłogę oceniasz Ty.",
+          "floor_own_water": "Podłoga dostaje własną wodę. Najpierw sprawdź, czy chroni ją ogranicznik bezpieczeństwa, który działa bez tego sterowania i bez prądu. „Najniższa temperatura wody” to teraz {lowest_water}: chłodniejszej wody podłoga nie dostanie. Pod wrażliwą okładziną, np. drewnem, trzymaj jej krzywą blisko głównej, żeby woda się nie wahała. Wyślij ponownie, by to zachować.",
+          "hard_min_above_max": "Ta najwyższa temperatura wody jest niższa niż „Najniższa temperatura wody” ({lowest_water}), więc sterowanie nie mogłoby działać: podnieś ją albo najpierw obniż najniższą w ustawieniach.",
+          "hand_back_value_above_max": "Wartość, z którą sterowanie oddaje kocioł, jest wyższa niż ta najwyższa temperatura wody: podnieś ją albo najpierw obniż tamtą wartość w ustawieniach.",
+          "entry_busy": "Wtyczka jeszcze przyjmuje poprzednią odpowiedź. Odczekaj kilka sekund i wyślij ponownie."
+        },
+        "abort": {
+          "not_running": "Wpisu wtyczki już nie ma, więc nic nie zmieniono."
+        }
+      }
+    },
     "wall_thermostat_fallback": {
       "title": "Termostat ścienny utrzymałby w domu chłód po oddaniu sterowania",
       "description": "Po oddaniu sterowania albo gdy Home Assistant nie działa, grzeje dom do swojego ustawienia, teraz {value}: poniżej {limit}, najniższej temperatury zalecanej w domu zimą. Ustaw go na to, co dom powinien dostać."
@@ -3661,11 +4111,15 @@
     },
     "lowest_water_suggestion": {
       "title": "Kocioł wciąż się wyłącza przy najniższej temperaturze wody",
-      "description": "W ostatnich dniach ({days}) palenia na ogrzewanie przy około {reference}, które skończyły się w {limit} min, bo woda była już dość ciepła, choć pokoje wciąż chciały ciepła: {short} z {burns}. Rozważ podniesienie najniższej temperatury wody do około {value} w „Najniższa temperatura wody”; dopóki tego nie zrobisz, nic się nie zmienia."
+      "description": "W ostatnich dniach ({days}) palenia na ogrzewanie przy nastawie wody {reference}, które skończyły się w {limit} min, bo woda była już dość ciepła, choć pokoje wciąż chciały ciepła: {short} z {burns}. Cieplejsza woda tak często nie kończyła się za wcześnie. Rozważ podniesienie najniższej temperatury wody do około {value} w „Najniższa temperatura wody”; dopóki tego nie zrobisz, nic się nie zmienia."
+    },
+    "lowest_water_suggestion_main_curve": {
+      "title": "Na wodzie krzywej głównej kocioł wciąż się wyłącza przy najniższej temperaturze",
+      "description": "W ostatnich dniach ({days}) {short} z {burns} palen na wodzie krzywej głównej przy nastawie wody {reference} skończyło się w ciągu {limit} min, bo woda była już dość ciepła, choć jej pokoje wciąż chciały ciepła. Palenia dla obiegów z własną wodą się tu nie liczą. Rozważ podniesienie najniższej temperatury wody do około {value} w „Najniższa temperatura wody”; dopóki tego nie zrobisz, nic się nie zmienia."
     },
     "lowest_water_suggestion_boiler": {
       "title": "Kocioł wciąż się wyłącza przy swojej najniższej temperaturze wody",
-      "description": "W ostatnich dniach ({days}) palenia na ogrzewanie przy około {reference}, które skończyły się w {limit} min, bo woda była już dość ciepła, choć pokoje wciąż chciały ciepła: {short} z {burns}. Podnieś najniższą temperaturę zasilania (albo punkt początkowy krzywej) do około {value} w urządzeniu, które ustawia wodę; wtyczka nic tam nie zmienia."
+      "description": "W ostatnich dniach ({days}) palenia na ogrzewanie przy nastawie wody {reference}, które skończyły się w {limit} min, bo woda była już dość ciepła, choć pokoje wciąż chciały ciepła: {short} z {burns}. Cieplejsza woda tak często nie kończyła się za wcześnie. Podnieś najniższą temperaturę zasilania (albo punkt początkowy krzywej) do około {value} w urządzeniu, które ustawia wodę; wtyczka nic tam nie zmienia."
     },
     "read_back_waiting": {
       "title": "Sterowanie czeka na potwierdzenie z bramki",
@@ -3678,6 +4132,10 @@
     "setpoint_not_shown": {
       "title": "Kocioł nie pokazuje temperatury wody ustawionej przez wtyczkę",
       "description": "Kocioł pokazuje inną temperaturę wody niż wtyczka; sterowanie działa dalej i nie oddaje z tego powodu kotła. Sprawdź najwyższą temperaturę wody kotła (limit albo blokadę) i nastawę c.o. wybraną w „Ogrzewanie”."
+    },
+    "boiler_lowest_water": {
+      "title": "Kocioł ma własną najniższą temperaturę wody",
+      "description": "Kocioł nie schodzi poniżej {value}, choć wtyczka prosi o chłodniejszą wodę. Sterowanie działa dalej; przy łagodnej pogodzie kocioł może częściej stawać i ruszać. Podnieś ustawienie „Najniższa temperatura wody” do {value} albo, jeśli ustala ją własna krzywa grzewcza kotła, obniż tę krzywą na kotle."
     },
     "no_sign_boiler_heats": {
       "title": "Brak oznak, że kocioł grzeje",
@@ -3701,11 +4159,11 @@
     },
     "relay_ignored": {
       "title": "Przekaźnik nie przyjmuje polecenia",
-      "description": "{relay} nie przyjął polecenia wtyczki po trzech próbach, więc sterowanie stanęło, a kotłem nic innego teraz nie steruje. Sprawdź przekaźnik i encję wybraną w ustawieniach, potem wyłącz i włącz sterowanie."
+      "description": "{relay} nie przyjął polecenia wtyczki po trzech próbach, więc sterowanie stanęło, a kotłem nic innego teraz nie steruje. Sprawdź przekaźnik i encję wybraną w ustawieniach, potem przywróć sterowanie w jego osobnym zgłoszeniu w Naprawach albo je wyłącz i włącz."
     },
     "relay_ignored_off": {
       "title": "Przekaźnik nie przyjmuje polecenia",
-      "description": "{relay} nie przyjął polecenia wtyczki po trzech próbach, więc sterowanie stanęło; kocioł może dalej grzać, bo przekaźnik się nie wyłącza. Sprawdź przekaźnik i encję wybraną w ustawieniach, potem wyłącz i włącz sterowanie."
+      "description": "{relay} nie przyjął polecenia wtyczki po trzech próbach, więc sterowanie stanęło; kocioł może dalej grzać, bo przekaźnik się nie wyłącza. Sprawdź przekaźnik i encję wybraną w ustawieniach, potem przywróć sterowanie w jego osobnym zgłoszeniu w Naprawach albo je wyłącz i włącz."
     },
     "relay_not_taking": {
       "title": "Przekaźnik przestał przyjmować polecenia: dom nie jest ogrzewany",
@@ -3713,7 +4171,7 @@
     },
     "relay_not_taking_off": {
       "title": "Przekaźnik przestał przyjmować polecenia: kocioł może dalej grzać",
-      "description": "Od około 15 minut — trzech sprawdzeń — {relay} nie pokazał żadnego polecenia wtyczki i nie jest wyłączony: kocioł może dalej grzać, bo przekaźnik się nie wyłącza, a sterowanie stanęło. Sprawdź przekaźnik, jego łącze i encję, potem wyłącz i włącz sterowanie."
+      "description": "Od około 15 minut — trzech sprawdzeń — {relay} nie pokazał żadnego polecenia wtyczki i nie jest wyłączony: kocioł może dalej grzać, bo przekaźnik się nie wyłącza, a sterowanie stanęło. Sprawdź przekaźnik, jego łącze i encję, potem przywróć sterowanie w jego osobnym zgłoszeniu w Naprawach albo je wyłącz i włącz."
     },
     "relay_rests_off": {
       "title": "Kocioł nie grzeje, gdy sterowanie jest wyłączone",
@@ -3725,31 +4183,115 @@
     },
     "control_latched_relay_off": {
       "title": "Coś innego przełącza przekaźnik: sterowanie się wycofało",
-      "description": "Coś innego raz po raz przełącza {relay} (automatyzacja, jego przycisk, człowiek), więc wtyczka raz go wyłączyła i zostawia w spokoju; bez termostatu podłączonego do kotła grzanie staje. Podaj stan przekaźnika po zaniku zasilania i jego wyłącznik czasowy w „Przekaźnik”, potem wyłącz i włącz sterowanie."
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Przywróć sterowanie",
+            "description": "Coś innego raz po raz przełącza {relay} (automatyzacja, jego przycisk, człowiek), więc wtyczka raz go wyłączyła i zostawia w spokoju; bez termostatu podłączonego do kotła grzanie staje. Zatrzymaj to, co go przełącza, i podaj stan przekaźnika po zaniku zasilania oraz jego wyłącznik czasowy w „Przekaźnik”. Potem potwierdź tutaj, aby przywrócić sterowanie; jeśli coś nadal go przełącza, sterowanie znów się wycofa."
+          }
+        },
+        "abort": {
+          "entry_busy": "Wtyczka właśnie się uruchamia albo przeładowuje, więc nic nie zmieniono. Odczekaj chwilę i potwierdź ponownie.",
+          "blocked": "Coś jeszcze nie pozwala wtyczce sterować kotłem, więc nic nie zmieniono. Zobacz w encji „Sterowanie”, czego brakuje, napraw to albo odczekaj i potwierdź ponownie.",
+          "not_running": "Sterowanie wtyczki teraz nie działa, więc nic nie zmieniono. Gdy zacznie działać, potwierdź ponownie."
+        }
+      }
     },
     "control_latched_relay_on": {
       "title": "Coś innego przełącza przekaźnik: sterowanie się wycofało",
-      "description": "Coś innego raz po raz przełącza {relay} (automatyzacja, jego przycisk, człowiek), więc wtyczka raz go włączyła i zostawia w spokoju: kocioł grzeje według własnego ustawienia, bez sterowania pokojami. Podaj stan przekaźnika po zaniku zasilania i jego wyłącznik czasowy w „Przekaźnik”, potem wyłącz i włącz sterowanie."
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Przywróć sterowanie",
+            "description": "Coś innego raz po raz przełącza {relay} (automatyzacja, jego przycisk, człowiek), więc wtyczka raz go włączyła i zostawia w spokoju: kocioł grzeje według własnego ustawienia, bez sterowania pokojami. Zatrzymaj to, co go przełącza, i podaj stan przekaźnika po zaniku zasilania oraz jego wyłącznik czasowy w „Przekaźnik”. Potem potwierdź tutaj, aby przywrócić sterowanie; jeśli coś nadal go przełącza, sterowanie znów się wycofa."
+          }
+        },
+        "abort": {
+          "entry_busy": "Wtyczka właśnie się uruchamia albo przeładowuje, więc nic nie zmieniono. Odczekaj chwilę i potwierdź ponownie.",
+          "blocked": "Coś jeszcze nie pozwala wtyczce sterować kotłem, więc nic nie zmieniono. Zobacz w encji „Sterowanie”, czego brakuje, napraw to albo odczekaj i potwierdź ponownie.",
+          "not_running": "Sterowanie wtyczki teraz nie działa, więc nic nie zmieniono. Gdy zacznie działać, potwierdź ponownie."
+        }
+      }
     },
     "control_latched_relay_short_timer_off": {
       "title": "Przekaźnik sam wyłącza się co kilka minut: sterowanie się wycofało",
-      "description": "{relay} sam wyłączał się mniej więcej co {minutes} min po „włącz”, więc wtyczka zostawiła go wyłączonego; bez termostatu podłączonego do kotła grzanie staje. Ustaw wyłącznik czasowy przekaźnika na co najmniej 30 min albo go wyłącz i podaj to (albo zmień automatyzację); potem wyłącz i włącz sterowanie."
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Przywróć sterowanie",
+            "description": "{relay} sam wyłączał się mniej więcej co {minutes} min po „włącz”, więc wtyczka zostawiła go wyłączonego; bez termostatu podłączonego do kotła grzanie staje. Ustaw wyłącznik czasowy przekaźnika na co najmniej 30 min albo go wyłącz i podaj to (albo zmień automatyzację). Potem potwierdź tutaj, aby przywrócić sterowanie; jeśli przekaźnik nadal sam się wyłącza, sterowanie znów się wycofa."
+          }
+        },
+        "abort": {
+          "entry_busy": "Wtyczka właśnie się uruchamia albo przeładowuje, więc nic nie zmieniono. Odczekaj chwilę i potwierdź ponownie.",
+          "blocked": "Coś jeszcze nie pozwala wtyczce sterować kotłem, więc nic nie zmieniono. Zobacz w encji „Sterowanie”, czego brakuje, napraw to albo odczekaj i potwierdź ponownie.",
+          "not_running": "Sterowanie wtyczki teraz nie działa, więc nic nie zmieniono. Gdy zacznie działać, potwierdź ponownie."
+        }
+      }
     },
     "control_latched_relay_short_timer_on": {
       "title": "Przekaźnik sam wyłącza się co kilka minut: sterowanie się wycofało",
-      "description": "{relay} sam wyłączał się mniej więcej co {minutes} min po „włącz”; wtyczka go włączyła i zostawiła, ale jego wyłącznik czasowy znów go wyłącza po kilku minutach, więc kocioł może wcale nie grzać. Ustaw wyłącznik czasowy przekaźnika na co najmniej 30 min albo go wyłącz i podaj to (albo zmień automatyzację); potem wyłącz i włącz sterowanie."
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Przywróć sterowanie",
+            "description": "{relay} sam wyłączał się mniej więcej co {minutes} min po „włącz”; wtyczka go włączyła i zostawiła, ale jego wyłącznik czasowy znów go wyłącza po kilku minutach, więc kocioł może wcale nie grzać. Ustaw wyłącznik czasowy przekaźnika na co najmniej 30 min albo go wyłącz i podaj to (albo zmień automatyzację). Potem potwierdź tutaj, aby przywrócić sterowanie; jeśli przekaźnik nadal sam się wyłącza, sterowanie znów się wycofa."
+          }
+        },
+        "abort": {
+          "entry_busy": "Wtyczka właśnie się uruchamia albo przeładowuje, więc nic nie zmieniono. Odczekaj chwilę i potwierdź ponownie.",
+          "blocked": "Coś jeszcze nie pozwala wtyczce sterować kotłem, więc nic nie zmieniono. Zobacz w encji „Sterowanie”, czego brakuje, napraw to albo odczekaj i potwierdź ponownie.",
+          "not_running": "Sterowanie wtyczki teraz nie działa, więc nic nie zmieniono. Gdy zacznie działać, potwierdź ponownie."
+        }
+      }
     },
     "control_latched_relay_heating_off_ignored": {
       "title": "Sterowanie zatrzymane: przekaźnik nie przyjmuje „wyłącz”",
-      "description": "{relay} nie przyjął „wyłącz” od wtyczki, więc kocioł może dalej grzać, bo przekaźnik się nie wyłącza. Sprawdź przekaźnik i encję wybraną w ustawieniach, potem wyłącz i włącz sterowanie."
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Przywróć sterowanie",
+            "description": "{relay} nie przyjął „wyłącz” od wtyczki, więc kocioł może dalej grzać, bo przekaźnik się nie wyłącza. Sprawdź przekaźnik i encję wybraną w ustawieniach. Potem potwierdź tutaj, aby przywrócić sterowanie."
+          }
+        },
+        "abort": {
+          "entry_busy": "Wtyczka właśnie się uruchamia albo przeładowuje, więc nic nie zmieniono. Odczekaj chwilę i potwierdź ponownie.",
+          "blocked": "Coś jeszcze nie pozwala wtyczce sterować kotłem, więc nic nie zmieniono. Zobacz w encji „Sterowanie”, czego brakuje, napraw to albo odczekaj i potwierdź ponownie.",
+          "not_running": "Sterowanie wtyczki teraz nie działa, więc nic nie zmieniono. Gdy zacznie działać, potwierdź ponownie."
+        }
+      }
     },
     "control_latched_relay_heating_on_ignored": {
       "title": "Sterowanie zatrzymane: przekaźnik nie przyjmuje „włącz”",
-      "description": "{relay} nie przyjął „włącz” od wtyczki, więc kocioł nie dostaje wezwania do grzania, a dom nie jest ogrzewany, także przeciw mrozowi. Sprawdź przekaźnik i encję wybraną w ustawieniach, potem wyłącz i włącz sterowanie."
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Przywróć sterowanie",
+            "description": "{relay} nie przyjął „włącz” od wtyczki, więc kocioł nie dostaje wezwania do grzania, a dom nie jest ogrzewany, także przeciw mrozowi. Sprawdź przekaźnik i encję wybraną w ustawieniach. Potem potwierdź tutaj, aby przywrócić sterowanie."
+          }
+        },
+        "abort": {
+          "entry_busy": "Wtyczka właśnie się uruchamia albo przeładowuje, więc nic nie zmieniono. Odczekaj chwilę i potwierdź ponownie.",
+          "blocked": "Coś jeszcze nie pozwala wtyczce sterować kotłem, więc nic nie zmieniono. Zobacz w encji „Sterowanie”, czego brakuje, napraw to albo odczekaj i potwierdź ponownie.",
+          "not_running": "Sterowanie wtyczki teraz nie działa, więc nic nie zmieniono. Gdy zacznie działać, potwierdź ponownie."
+        }
+      }
     },
     "control_latched_relay_off_not_taken": {
       "title": "Sterowanie zatrzymane: przekaźnik przestał przyjmować „wyłącz”",
-      "description": "{relay} wcześniej przyjmował polecenia wtyczki, potem przez około 15 minut nie pokazał „wyłącz”, więc kocioł może dalej grzać, bo przekaźnik się nie wyłącza. Sprawdź przekaźnik, jego łącze i encję wybraną w ustawieniach, potem wyłącz i włącz sterowanie."
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Przywróć sterowanie",
+            "description": "{relay} wcześniej przyjmował polecenia wtyczki, potem przez około 15 minut nie pokazał „wyłącz”, więc kocioł może dalej grzać, bo przekaźnik się nie wyłącza. Sprawdź przekaźnik, jego łącze i encję wybraną w ustawieniach. Potem potwierdź tutaj, aby przywrócić sterowanie."
+          }
+        },
+        "abort": {
+          "entry_busy": "Wtyczka właśnie się uruchamia albo przeładowuje, więc nic nie zmieniono. Odczekaj chwilę i potwierdź ponownie.",
+          "blocked": "Coś jeszcze nie pozwala wtyczce sterować kotłem, więc nic nie zmieniono. Zobacz w encji „Sterowanie”, czego brakuje, napraw to albo odczekaj i potwierdź ponownie.",
+          "not_running": "Sterowanie wtyczki teraz nie działa, więc nic nie zmieniono. Gdy zacznie działać, potwierdź ponownie."
+        }
+      }
     },
     "add_water": {
       "title": "Niskie ciśnienie wody w instalacji: uzupełnij wodę",
@@ -3935,7 +4477,31 @@
     },
     "mixing_margin_short": {
       "title": "Woda kotła za niska dla zaworu mieszającego",
-      "description": "Obieg {circuit} może prosić o wodę do {maximum} za swoim zaworem mieszającym, a zawór potrzebuje wody kotła o kilka stopni wyższej — {needed}. Najwyższa temperatura wody kotła albo obiegu prosto z kotła trzyma ją na {highest}: w najzimniejsze dni ten obieg może nie dostać dość. Podnieś to maksimum, jeśli instalacja na to pozwala, albo obniż maksimum obiegu mieszanego."
+      "description": "Obieg {circuit} może prosić o wodę do {maximum} za swoim zaworem mieszającym, a z zapasem ustawionym dla obiegu woda kotła musi być cieplejsza — {needed}. Najwyższa temperatura wody kotła albo obiegu prosto z kotła trzyma ją na {highest}: w najzimniejsze dni ten obieg może nie dostać dość. Podnieś to maksimum, jeśli instalacja na to pozwala, albo obniż maksimum obiegu mieszanego."
+    },
+    "second_circuit_lost": {
+      "title": "Obieg mieszany przez kocioł został oddany",
+      "description": "Wtyczka nie ustawia już wody obiegu {circuit}. Powód: {reason}. Teraz prowadzi go sam kocioł ze swoim interfejsem; pozostałe obiegi działają jak dotąd.\n\nSprawdź encje tego obiegu i kocioł. Aby spróbować ponownie, wyłącz i włącz sterowanie albo zmień i zapisz ustawienia."
+    },
+    "second_circuit_out_of_reach": {
+      "title": "Teraz nie można ustawiać obiegu mieszanego przez kocioł",
+      "description": "Wtyczka nie może ustawiać wody obiegu {circuit}. Powód: {reason}. Pozostałe obiegi działają jak dotąd.\n\nSprawdź encje tego obiegu, kocioł oraz to, czy w ustawieniach ten obieg słusznie jest obiegiem mieszanym przez kocioł. Gdy jego encje będą dostępne, a kocioł potwierdzi, że ma ten obieg, wtyczka sama zacznie go ustawiać i to zgłoszenie zniknie."
+    },
+    "second_circuit_lost_module": {
+      "title": "Obieg mieszany przez kocioł nie jest grzany",
+      "description": "Wtyczka nie ustawia już wody obiegu {circuit}. Powód: {reason}. Nic nie przejmuje tego obiegu: jego moduł mieszacza zgłasza najniższą temperaturę wody i włączoną pompę, i na tym zostaje, więc jego podłoga albo grzejniki nie są grzane. Pozostałe obiegi działają dalej.\n\nSprawdź moduł mieszacza i jego encje. Aby spróbować ponownie, wyłącz i włącz sterowanie albo zmień i zapisz ustawienia."
+    },
+    "second_circuit_lost_module_unconfirmed": {
+      "title": "Obieg mieszany przez kocioł nie jest grzany",
+      "description": "Wtyczka nie ustawia już wody obiegu {circuit}. Powód: {reason}. Nic nie przejmuje tego obiegu. Wtyczka nie mogła potwierdzić, że jego moduł mieszacza został przy najniższej temperaturze wody z włączoną pompą: moduł nie zgłasza obu tych rzeczy. Dopóki nie zgłosi tej temperatury, woda kotła nie przekracza najwyższej temperatury tego obiegu. Pozostałe obiegi działają dalej.\n\nJeśli to zgłoszenie nie znika, ustaw moduł samodzielnie: najniższą temperaturę wody i włączoną pompę. Sprawdź moduł i jego encje. Aby spróbować ponownie, wyłącz i włącz sterowanie albo zmień i zapisz ustawienia."
+    },
+    "second_circuit_lost_module_zero": {
+      "title": "Obieg mieszany przez kocioł nie jest grzany",
+      "description": "Wtyczka nie ustawia już wody obiegu {circuit}. Powód: {reason}. Nic nie przejmuje tego obiegu: jego moduł mieszacza zgłasza najniższą temperaturę wody i włączoną pompę, i na tym zostaje, więc jego podłoga albo grzejniki nie są grzane. Pozostałe obiegi działają dalej.\n\nModuł zgłaszał 0 zamiast swojej wody. Jeśli przy wyłączonej pompie nie pokazuje on wody, w ustawieniach obiegu na pytanie, czy polecenie pompy niesie zadaną temperaturę, odpowiedz „Nie”; po zapisaniu wtyczka spróbuje ponownie. W innym razie sprawdź moduł mieszacza i jego encje, a potem wyłącz i włącz sterowanie."
+    },
+    "second_circuit_lost_module_zero_unconfirmed": {
+      "title": "Obieg mieszany przez kocioł nie jest grzany",
+      "description": "Wtyczka nie ustawia już wody obiegu {circuit}. Powód: {reason}. Nic nie przejmuje tego obiegu. Wtyczka nie mogła potwierdzić, że jego moduł mieszacza został przy najniższej temperaturze wody z włączoną pompą: moduł nie zgłasza obu tych rzeczy. Dopóki nie zgłosi tej temperatury, woda kotła nie przekracza najwyższej temperatury tego obiegu. Pozostałe obiegi działają dalej.\n\nModuł zgłaszał 0 zamiast swojej wody. Jeśli przy wyłączonej pompie nie pokazuje on wody, w ustawieniach obiegu na pytanie, czy polecenie pompy niesie zadaną temperaturę, odpowiedz „Nie”; po zapisaniu wtyczka spróbuje ponownie. Jeśli to zgłoszenie nie znika, ustaw moduł samodzielnie: najniższą temperaturę wody i włączoną pompę."
     },
     "mixing_controller_range": {
       "title": "Sterownik zaworu mieszającego nie zejdzie dość nisko",

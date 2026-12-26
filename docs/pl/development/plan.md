@@ -37,8 +37,7 @@ liczą; nic w nich nie zmienia tego, co trafia do kotła.
 | 0.4 | W8 | Impulsy stref znane z wyprzedzeniem: liczone w 0.4, działanie dopiero później, jak W2 | w `plan-0.3.md` |
 | 0.4 | — | Przed 0.4, obok 0.3: symulator uczy się kryterium mocy VT, bypassu i podłogówki na długim cyklu | w `plan-0.3.md` |
 | 0.4 | — | „Ignoruj” w zgłoszeniu o limicie mocy trzymane przez kolejne palenia, nie tylko w jednym (z `plan-i24-repair-issues.md`); propozycja | w `plan-0.3.md` |
-| Później | CH2 | Drugi obieg przez kocioł: OpenTherm CH2, EMS-ESP HC2–HC4, dwa obiegi zasilane prosto z kotła | w `plan-0.3.md` |
-| Później | W32 | Woda dopasowana do odbiorników, które wołają, w każdym układzie | w `plan-0.3.md` |
+| Później | CH2 | To, co po W32 zostaje z drugiego obiegu przez kocioł: OpenTherm CH2 na bramce (jej firmware wysyła 8 °C), własny moduł kotła albo wybrana encja, DIYLess i więcej niż jeden taki obieg | w `plan-0.3.md` i `plan-w32-water-by-callers.md` |
 | Później | W14 | Reszta obiegu za zaworem mieszającym: siłownik trójpunktowy na dwóch przełącznikach, pompa obiegu (główna część weszła jako I28) | w `plan-0.3.md` |
 | Później | W9 | Zawory otwarte w czasie wybiegu pompy kotła; z wyboru; po 0.4 | w `plan-0.3.md` |
 | Później | W11 | Co zastąpi korektę komfortu, jeśli cokolwiek; po jej analizie | w `plan-0.3.md` |
@@ -51,7 +50,6 @@ liczą; nic w nich nie zmienia tego, co trafia do kotła.
 | Później | — | Doradca: podpowiedzi ze zmierzonym skutkiem, próg grzania z regresji, czas nagrzewania po obniżeniu | w `plan-0.3.md` |
 | Później | — | Nauka po stronie wody (najpierw przesunięcie krzywej, potem jej nachylenie), potem prognoza dla wolnych obiegów | w `plan-0.3.md` |
 | Później | — | Bez trybu monitorowania dla całej wtyczki: wyłączenie albo same podpowiedzi osobno dla każdej funkcji automatycznej | w `plan-0.3.md` |
-| Później | W34 | Kasowanie zmierzonej wartości budynku: cofnięcie, potwierdzenie mówiące, ile to kosztuje, wpis w dzienniku; bez przypisanego wydania; dwie otwarte decyzje (🔒) | w `plan-0.3.md` |
 | Później | — | Po wydaniu VTherm Fine-Grained Demand: Smart Boiler dostosowany do niej (bez ostrzeżenia, że pokoje nie mogą wezwać kotła, teksty o progach VT) | w `plan-0.3.md` |
 | Później | B0 | Stanowisko porównujące wersje sterowania na symulatorze, pewnie we własnym repozytorium; nic nie zbudowano; czeka na decyzje właściciela (B0); niczego nie wstrzymuje | [`plan-b0-bench.md`](../../en/development/plans/plan-b0-bench.md) |
 | Później | — | Inne przełączniki (encja zaworu jako włącznik grzania, polecenia przekaźnika poza włącznikiem), jeśli ktoś poprosi | w `plan-0.3.md` |
@@ -70,6 +68,9 @@ w wydanie wstępne, weszło też w każde wydanie po nim.
 
 | Wydanie | Kod | Co | Plan |
 |---|---|---|---|
+| Następne wydanie | W32 | Woda dopasowana do odbiorników, które wołają, w każdym układzie: kocioł daje wodę najcieplejszego obiegu, który woła; kilka obiegów zasilanych prosto z kotła; zapas przed mieszaczem; obieg mieszany przez kocioł; jedna próba, gdy kocioł trzyma własną najniższą wodę; „Przywróć sterowanie” | [`plan-w32-water-by-callers.md`](../../en/development/plans/plan-w32-water-by-callers.md) |
+| Następne wydanie | W34 | Zmierzone wartości budynku: straty ciepła pokazane już od 3 dni grzania, z dokładnością i postępem, a obok progu grzania równie wcześnie to, na co wskazują dni; kasowanie, które można cofnąć, które mówi, ile kosztuje, i trafia do dziennika; tylko do pokazania, nic dla sterowania | [`plan-w34-measured-values.md`](../../en/development/plans/plan-w34-measured-values.md) |
+| Następne wydanie | W53 | Minimalna temperatura zasilania na łagodną pogodę oceniana według przedziałów prawdziwej temperatury wody z kotła, z kilku tygodni; dotąd przy włączonym sterowaniu nigdy nie miała wartości; jej szacunek z mocy kotła liczony od tej samej granicy co w diagnozie | w planie W34 |
 | 0.2.8 | — | Testy na VT 13.0.0 i SmartPI 1.2.0, strona zbudowana z SDK VTherm Dashboard 0.5.2 i testowana w panelu 0.5.2; Home Assistant 2026.11.0 lub nowszy; próg mocy VT czytany w poradach i analizach tak, jak czyta go działający VT (wartość dziesiętna w kW zachowuje ułamek od VT 13); panel 0.5 jest dla VT 13 | brak planu |
 | 0.2.8 | W38 | Wykres modulacji palnika na dole „Ostatnich 24 h” w VTherm Dashboard, gdy wybrano sygnał modulacji; podąża za wybraną lub odtwarzaną chwilą; tylko strona | [`plan-w38-dashboard-modulation.md`](../../en/development/plans/plan-w38-dashboard-modulation.md) |
 | 0.2.8 | W46 | Gdy „wyłącz” z VT jest przytrzymane, Stan sterowania podaje dla przytrzymania własny powód, `vt_off_held`, zamiast „kocioł centralny VT prosi o ciepło”; to, co trafia do kotła, się nie zmienia. Nowy scenariusz J4, V11, sprawdza powód i odczyty, z których korzysta rysunek, w trzech stanach | [`plan-w46-vt-off-hold-reason.md`](../../en/development/plans/plan-w46-vt-off-hold-reason.md) |
@@ -104,7 +105,7 @@ w wydanie wstępne, weszło też w każde wydanie po nim.
 | 0.2.5 | W22 | Każde wydanie z tytułem „Smart Boiler v<wersja>” | w `plan-0.3.md` |
 | 0.2.5 | — | Przykładowe automatyzacje „Podgrzej ciepłą wodę teraz” w przewodniku użytkownika, dla OpenTherm Gateway, EMS-ESP i ESPHome OpenTherm | w `plan-0.2.5.md` |
 | 0.2.5 | — | Testy na VT 12.1.1 i SmartPI 1.1.3; Home Assistant 2026.11.0 lub nowszy; przewodnik użytkownika o SmartPI 1.1 | w `plan-0.2.5.md` |
-| 0.2.4 | — | Kod 0.2.3 na licencji AGPL-3.0, darmowy tylko dla projektów open source | brak planu |
+| 0.2.4 | — | Kod 0.2.3, bez zmian w działaniu wtyczki | brak planu |
 | 0.2.3 | K7 | Pierwsze zwykłe wydanie; jego notatki opisują całą wtyczkę | w `plan-0.2.md` |
 | 0.2.3-rc.1 | I31 | Przed kandydatem do wydania: poprawki zakładki Palnik, podsumowanie alarmów, I22.16 na słowo właściciela, F37, F38 | [`plan-i31-before-rc.md`](../../en/development/plans/plan-i31-before-rc.md) |
 | 0.2.3-beta.8 | I26 | Przytrzymanie „wyłącz” z VT: nigdy start, jego długość z danych instalacji | [`plan-i26-off-hold.md`](../../en/development/plans/plan-i26-off-hold.md) |
@@ -166,8 +167,9 @@ modulacja, c.w.u., pogoda, migawki prognozy, obiegi, strefy). Ten sam kod dostaj
 
 Ocena, monitor i sterowanie to jedna baza kodu, a nie trzy projekty. Model obiegów
 (kocioł → obiegi → strefy) jest częścią jądra od 0.1; w 0.2 jedna krzywa obsługuje jeden zapisywany
-obieg, obieg za zaworem mieszającym prowadzonym przez wtyczkę ma od I28 własny cel, a krzywe dla
-obiegów prowadzonych przez kocioł przychodzą z CH2 (`docs/pl/specification/scope.md` §5).
+obieg, obieg za zaworem mieszającym prowadzonym przez wtyczkę ma od I28 własny cel, a
+W32 daje obiegom zasilanym prosto i jednemu obiegowi mieszanemu przez kocioł (ESPHome, EMS-ESP)
+własną wodę; to, co W32 odrzuca, zostaje w CH2 (`docs/pl/specification/scope.md` §5).
 
 ## Ścieżki
 
@@ -201,7 +203,8 @@ Sterowanie jest testowane tylko na symulatorze: scenariusze akceptacyjne działa
 procesie, potem w testowym HA. Szczegóły: `docs/en/development/plans/plan-0.2.md`, faza J.
 
 Testy działają na najnowszych wydanych wersjach VT, SmartPI i `vtherm_api` (reguła właściciela,
-2026-12-07): dziś VT 13.0.0, SmartPI 1.2.0 i `vtherm_api` 0.14.1 (VT 12.1.1 i SmartPI 1.1.3 do 2026-12-22,
+2026-12-07): dziś VT 13.0.2, SmartPI 1.2.0 i `vtherm_api` 0.15.0 (VT 13.0.1 do 2026-12-25, 13.0.0 i
+`vtherm_api` 0.14.1 do 2026-12-24, VT 12.1.1 i SmartPI 1.1.3 do 2026-12-22,
 VT 12.0.0 i SmartPI 1.0.2 do 2026-12-15). CI pobiera VT i SmartPI na
 serwerach GitHub po commitach ich wydań, więc testy z prawdziwym VT działają przy każdej zmianie
 (`docs/en/development/plans/plan-0.2.2.md`, decyzja 14). Wczesne ostrzeżenia sprawdzają najnowsze
@@ -217,7 +220,8 @@ potwierdza ten kod zamiast testować go jeszcze raz, gdy kod i jego pakiety są 
 request do `qas`, który zmienia same dokumenty, uruchamia tylko testy dokumentów, w około dwie
 minuty, i nie zostawia znacznika, więc pull request do `main` zaraz po nim uruchamia pełny zestaw
 sam (`CONTRIBUTING.md`, „Checks”). Testowy
-HA bierze najnowszy `qas` z GitHuba, nigdy lokalną kopię, na słowo właściciela.
+HA bierze najnowszy `qas` z GitHuba, nigdy lokalną kopię, na słowo właściciela. Inną gałąź tylko
+wtedy, gdy właściciel ją wskaże (`--owner-branch`).
 
 Każde miejsce, którym dane wchodzą do wtyczki, ma testy negatywne (właściciel, 2026-12-05/06;
 `docs/en/development/plans/plan-i19-wrong-input.md`). Te miejsca to pliki urządzeń, formularze,
@@ -259,8 +263,8 @@ i małymi krokami: każde wydanie zbiera dane dla następnego.
 | 0.2.3-beta.7 | 2026-12-09 | „Podgrzej ciepłą wodę teraz” jako prośba, trwałe zgłoszenia naprawy, grzanie podtrzymane w czasie opóźnienia VT |
 | 0.2.3-beta.8 | 2026-12-11 | Obieg za zaworem mieszającym prowadzony przez wtyczkę, zasilanie i powrót każdego obiegu, poprawione przytrzymanie „wyłącz” z VT |
 | 0.2.3-rc.1 | 2026-12-12 | Kandydat do wydania: kod przeznaczony na 0.2.3, który miał przez tydzień działać na prawdziwym kotle |
-| 0.2.3 | 2026-12-14 | Pierwsze zwykłe wydanie wtyczki, na licencji Apache License 2.0 |
-| 0.2.4 | 2026-12-14 | Kod 0.2.3 na licencji AGPL-3.0 |
+| 0.2.3 | 2026-12-14 | Pierwsze zwykłe wydanie wtyczki |
+| 0.2.4 | 2026-12-14 | Kod 0.2.3, bez zmian w działaniu wtyczki |
 | 0.2.5 | 2026-12-16 | Poprawki przed 0.3: „Kocioł teraz” zgodny z prawdą, zwykłe osie krzywej, bez oddawania kotła przy zapisie ustawień, Home Assistant 2026.11.0 |
 | 0.2.6 | 2026-12-16 | „Kocioł teraz”: płynąca woda rysowana, gdy pali się palnik |
 | 0.2.7-rc.1 | 2026-12-17 | Wydanie wstępne, pierwsze zrobione nowym sposobem: z `main` bez zmiany plików, zip ma w sobie wersję (W36) |

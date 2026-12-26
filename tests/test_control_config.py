@@ -61,6 +61,7 @@ from custom_components.vtherm_smart_boiler.core.installation import (
 )
 from custom_components.vtherm_smart_boiler.core.limits import LowestWaterRule
 from custom_components.vtherm_smart_boiler.core.signals import Signal
+from custom_components.vtherm_smart_boiler.core.water import WaterChoice
 
 # The circuit straight from the boiler, feeding no underfloor without a mixer (I14.1).
 MAIN = Circuit("main", unmixed_underfloor=False)
@@ -238,18 +239,39 @@ def test_blockers(changes: dict, blocker: str) -> None:
 
 
 def test_one_direct_circuit_only_and_underfloor_needs_a_cap() -> None:
-    """I8 (decision F6): at most one circuit fed straight from the boiler, any behind a fixed
-    valve or run by other automation, none the boiler mixes (CH2, later)."""
+    """I8 (decision F6): any number fed straight from the boiler, behind a fixed valve or run by
+    other automation. W32 (steps 7 to 9): two or more straight circuits are no longer refused as
+    such — only until each says what its water is (``circuits_water_not_answered``,
+    tests/test_own_water_config.py). Step 10: a circuit the boiler mixes has reasons of its own by
+    connection (tests/test_second_circuit_config.py), the gateway's here;
+    ``one_direct_circuit_only`` stays for a house without a circuit."""
     blocked = [
-        (Circuit("a"), Circuit("b")),  # two straight circuits
         (Circuit("a"), Circuit("b", CircuitControl.THROUGH_BOILER)),  # one the boiler mixes
         (Circuit("a", CircuitControl.THROUGH_BOILER),),
+        (Circuit("a"), Circuit("b"), Circuit("c", CircuitControl.THROUGH_BOILER)),
     ]
     for circuits in blocked:
         layout = Installation(Boiler(BoilerClass.FLOW_SETPOINT), circuits)
-        assert "one_direct_circuit_only" in config_blockers(
-            parse_control(OTGW, layout, None), layout
-        )
+        found = config_blockers(parse_control(OTGW, layout, None), layout)
+        assert "second_circuit_gateway_faulty" in found
+        assert "one_direct_circuit_only" not in found
+    none = Installation(Boiler(BoilerClass.FLOW_SETPOINT), ())
+    assert "one_direct_circuit_only" in config_blockers(parse_control(OTGW, none, None), none)
+    # Two straight circuits: refused, with the reason of the question, until both answer.
+    two = Installation(Boiler(BoilerClass.FLOW_SETPOINT), (Circuit("a"), Circuit("b")))
+    found = config_blockers(parse_control(OTGW, two, None), two)
+    assert "circuits_water_not_answered" in found
+    assert "one_direct_circuit_only" not in found
+    answered = Installation(
+        Boiler(BoilerClass.FLOW_SETPOINT),
+        (
+            Circuit("a", water_choice=WaterChoice.MAIN, unmixed_underfloor=False),
+            Circuit("b", water_choice=WaterChoice.MAIN, unmixed_underfloor=False),
+        ),
+    )
+    found = config_blockers(parse_control(OTGW, answered, None), answered)
+    assert "circuits_water_not_answered" not in found
+    assert "one_direct_circuit_only" not in found
     allowed = [
         (Circuit("a"), Circuit("b", CircuitControl.SEPARATE)),
         (Circuit("a", CircuitControl.SEPARATE),),
@@ -308,6 +330,19 @@ def test_every_blocker_is_listed() -> None:
         ),
     ]
     two = Installation(Boiler(BoilerClass.READ_ONLY), (Circuit("a"), Circuit("b")))
+    # W32: two straight circuits unanswered; an own curve without its slope; no circuit at all; a
+    # circuit the boiler mixes has its reasons by connection, below.
+    no_circuit = Installation(Boiler(BoilerClass.FLOW_SETPOINT), ())
+    mixed_by_boiler = Installation(
+        Boiler(BoilerClass.FLOW_SETPOINT),
+        (Circuit("a"), Circuit("b", CircuitControl.THROUGH_BOILER)),
+        (Zone("climate.b", "b", EmitterType.UNDERFLOOR),),
+    )
+    incomplete = Installation(
+        Boiler(BoilerClass.FLOW_SETPOINT),
+        (Circuit("a", water_choice=WaterChoice.CURVE, unmixed_underfloor=False),),
+        (Zone("climate.a", "a"),),
+    )
     floor = Installation(
         Boiler(BoilerClass.FLOW_SETPOINT),
         (Circuit("main"),),
@@ -316,6 +351,9 @@ def test_every_blocker_is_listed() -> None:
     no_zones = Installation(Boiler(BoilerClass.FLOW_SETPOINT), (Circuit("main"),))
     cases += [
         (OTGW, two),
+        (OTGW, no_circuit),
+        (OTGW, mixed_by_boiler),
+        (OTGW, incomplete),
         (OTGW, floor),
         (OTGW, no_zones),
         (OTGW | {"vt_boiler_helper": None}, RADIATORS),
@@ -385,6 +423,18 @@ def test_every_blocker_is_listed() -> None:
     for rule in (LowestWaterRule(BoilerTechnology.STANDARD), LowestWaterRule(None)):
         control = parse_control(OTGW, RADIATORS, None, lowest_water=rule)
         found |= set(config_blockers(control, RADIATORS))
+    # W32, step 10: a circuit the boiler mixes — on a connection that cannot set it; on EMS-ESP two
+    # of them at once, one not saying of a control unit, without entities and with a floor without
+    # its highest water, the other run by a control unit.
+    found |= set(config_blockers(parse_control(ENTITY, mixed_by_boiler, None), mixed_by_boiler))
+    unit = Circuit("c", CircuitControl.THROUGH_BOILER, boiler_controls=True)
+    two_mixed = replace(mixed_by_boiler, circuits=(*mixed_by_boiler.circuits, unit))
+    control = parse_control(ENTITY, two_mixed, None, connection=Connection.EMS_ESP)
+    found |= set(config_blockers(control, two_mixed))
+    # Its "fix 10": one with no room marked underfloor, not said whether it feeds a floor.
+    not_said = replace(mixed_by_boiler, zones=(Zone("climate.b", "b"),))
+    control = parse_control(ENTITY, not_said, None, connection=Connection.ESPHOME)
+    found |= set(config_blockers(control, not_said))
     # T4: no checked device file gives the connection (each test starts with the shipped ones).
     use_device_files({})
     control = parse_control(OTGW, RADIATORS, None, connection=Connection.OPENTHERM_GW)
@@ -809,28 +859,18 @@ def test_off_must_be_at_least_1k_below_the_hard_minimum(off: float, blocked: boo
 
 
 def test_the_new_options_are_read_with_cautious_defaults() -> None:
-    """X1: the return by itself is off unless stored as a clear true; the thermostat's own
-    request and the restart indicator are read (both none by default) and belong to what control
-    reads."""
+    """X1: the thermostat's own request and the restart indicator are read (both none by
+    default) and belong to what control reads. W32 (R1, R7): the return by itself is gone from
+    the options, and ``thermostat_setpoint_entity`` stays."""
     options = parse_control(ENTITY, RADIATORS, None)
-    assert not options.return_after_outside_change
     assert options.thermostat_setpoint_entity is None
     assert options.restart_entity is None
-    assert not options.return_after_switch_hand_back  # SB-36: its own option, off by default
-    for stored in ("yes", 1, None):
-        parsed = parse_control(ENTITY | {"return_after_outside_change": stored}, RADIATORS, None)
-        assert not parsed.return_after_outside_change
-        parsed = parse_control(ENTITY | {"return_after_switch_hand_back": stored}, RADIATORS, None)
-        assert not parsed.return_after_switch_hand_back
-    switch = {"return_after_switch_hand_back": True}
-    assert parse_control(ENTITY | switch, RADIATORS, None).return_after_switch_hand_back
     extra = {
-        "return_after_outside_change": True,
         "thermostat_setpoint_entity": "sensor.thermostat_setpoint",
         "restart_entity": "sensor.uptime",
     }
     options = parse_control(ENTITY | extra, RADIATORS, None)
-    assert options.return_after_outside_change
+    assert options.thermostat_setpoint_entity == "sensor.thermostat_setpoint"
     assert {"sensor.thermostat_setpoint", "sensor.uptime"} <= set(options.entities)
     assert options.reaction("heating_off_ignored").value == "hand_back"  # fixed (answer O)
 
@@ -1977,7 +2017,6 @@ def test_relay_settings_have_cautious_defaults() -> None:
     assert control.on_off
     assert control.stale_hand_back_s is None  # the link is the relay (R6)
     assert not control.comfort_correction
-    assert not options.return_after_outside_change
 
 
 @pytest.mark.parametrize("length", [None, "", 0, 121, "soon"])
@@ -2152,16 +2191,14 @@ def test_the_relay_in_another_role_is_a_blocker() -> None:
     assert config_blockers(options, ON_OFF, signals=mapped) == ["relay_in_another_role"]
 
 
-def test_no_return_by_itself_and_no_hand_back_for_an_ignored_write_on_the_relay_path() -> None:
-    """Decision 6: the return by itself is not offered for relays; decision 7: the reaction to an
-    ignored write is never offered on the relay path — stored ones are neutralised."""
+def test_no_hand_back_for_an_ignored_write_on_the_relay_path() -> None:
+    """Decision 7: the reaction to an ignored write is never offered on the relay path — stored
+    ones are neutralised."""
     data = {
         **RELAY,
-        "return_after_outside_change": True,
         "alarm_reactions": {"write_ignored": "hand_back", "pressure_low": "hand_back"},
     }
     options = parse_control(data, ON_OFF, None)
-    assert not options.return_after_outside_change
     assert options.reaction("write_ignored") is AlarmReaction.INFO
     assert options.reaction("pressure_low") is AlarmReaction.INFO  # Y1: not on the allow-list
 
@@ -2425,12 +2462,26 @@ BLOCKER_PRECEDENCE = [
         ["hard_min_not_below_design_flow"],
     ),
     (
-        "two circuits before the underfloor rule",
+        # W32: two straight circuits are refused for want of their answer, no longer as such.
+        "two circuits unanswered before the underfloor rule",
         OTGW,
         _TWO_CIRCUITS,
         None,
         _ALL_SIGNALS,
-        ["one_direct_circuit_only"],
+        ["circuits_water_not_answered"],
+    ),
+    (
+        # W32, step 10: the gateway's own reason; the other circuits' lacks are told beside it.
+        "a circuit the boiler mixes on the gateway beside the underfloor rule",
+        OTGW,
+        Installation(
+            Boiler(BoilerClass.FLOW_SETPOINT),
+            (Circuit("a"), Circuit("b", CircuitControl.THROUGH_BOILER)),
+            (Zone("climate.a", "a"),),
+        ),
+        None,
+        _ALL_SIGNALS,
+        ["second_circuit_gateway_faulty", "underfloor_not_answered"],
     ),
     (
         "underfloor without its maximum",
@@ -3221,7 +3272,8 @@ def test_the_forms_take_their_answers_from_the_device_files() -> None:
             hand_back=HandBack.TIMEOUT,
             hand_back_timeout_s=60.0,
             hint=f"{hint}ems_esp",
-            known_limits=("setpoint_only_below_panel_setting",),
+            # W32 (R6.5): and the one to check on one's own boiler before control is switched on
+            known_limits=("setpoint_only_below_panel_setting", "may_keep_setpoint_or_ignore_off"),
         ),
         Connection.RELAY: ConnectionForm(hint=f"{hint}relay"),
         Connection.OTHER_ENTITY: ConnectionForm(hint=f"{hint}other_entity"),
@@ -3695,3 +3747,90 @@ def test_the_options_taken_with_hand_back_through_their_own_route() -> None:
     unreadable = ("not options", {}, {"write_path": "no such path"}, ENTITY | {"hard_min": ""})
     for section in unreadable:
         assert options_taken_with(section, RADIATORS, other) is None, section
+
+
+# --- W32 (R2): the two options of the return by itself are dropped -----------------------------
+
+RETURN_KEYS = ("return_after_outside_change", "return_after_switch_hand_back")
+# What a hand edit, an import or an older version may have stored under them: a clear true,
+# a clear false, and every kind of wrong value — none of it is ever read as anything.
+STORED_RETURN_VALUES = [True, False, "yes", "true", 1, 0, None, "", [True], {"on": True}, 2.5]
+
+
+@pytest.mark.parametrize("value", STORED_RETURN_VALUES, ids=repr)
+@pytest.mark.parametrize("key", RETURN_KEYS)
+def test_the_migrated_section_drops_a_return_option_of_any_stored_value(
+    key: str, value: object
+) -> None:
+    """W32 (minor version 36): the section as the migration leaves it holds neither key, whatever
+    was stored under it — a True is never kept to be read as anything — and every other stored
+    value stays as it was."""
+    from custom_components.vtherm_smart_boiler.control_config import section_as_migrated
+
+    stored = OTGW | {key: value}
+    migrated = section_as_migrated(stored)
+    assert key not in migrated
+    assert migrated == section_as_migrated(OTGW)
+    assert all(migrated[other] == OTGW[other] for other in OTGW if other in migrated)
+    assert stored[key] is value  # the stored section itself is not changed
+
+
+def test_the_migrated_section_drops_both_return_options_and_keeps_the_rest() -> None:
+    from custom_components.vtherm_smart_boiler.control_config import section_as_migrated
+
+    both = {"return_after_outside_change": True, "return_after_switch_hand_back": True}
+    other = {"alarm_reactions": {"write_ignored": "hand_back"}, "hard_min": 31.0}
+    assert section_as_migrated(OTGW | other | both) == section_as_migrated(OTGW | other)
+    assert section_as_migrated(OTGW | other | both)["alarm_reactions"] == other["alarm_reactions"]
+    # Idempotent: a section already migrated is read the same.
+    once = section_as_migrated(OTGW | both)
+    assert section_as_migrated(once) == once
+
+
+@pytest.mark.parametrize(
+    "section",
+    [None, "gateway", ["return_after_outside_change"], 5, True, ("return_after_switch_hand_back",)],
+    ids=repr,
+)
+def test_a_section_of_another_shape_is_left_as_it_is_by_the_return_drop(section: Any) -> None:
+    """Wrong or missing input: nothing to drop from what is no mapping — it is returned as it
+    came, for the reader to name; no crash."""
+    from custom_components.vtherm_smart_boiler.control_config import section_as_migrated
+
+    assert section_as_migrated(section) == section
+
+
+def test_an_empty_section_stays_empty_under_the_return_drop() -> None:
+    from custom_components.vtherm_smart_boiler.control_config import section_as_migrated
+
+    assert section_as_migrated({}) == {}
+
+
+@pytest.mark.parametrize("value", [True, False, "yes", 1, None], ids=repr)
+@pytest.mark.parametrize("key", RETURN_KEYS)
+@pytest.mark.parametrize("section", [OTGW, ENTITY, RELAY], ids=["gateway", "entity", "relay"])
+def test_a_stored_return_option_is_read_as_nothing(
+    section: dict[str, Any], key: str, value: object
+) -> None:
+    """R1/R2: the parser no longer has the options — a stored value, a True above all, changes
+    nothing control is told — on every write path."""
+    installation = ON_OFF if section is RELAY else RADIATORS
+    options = parse_control(section | {key: value}, installation, None)
+    assert not hasattr(options, key)
+    assert options == parse_control(section, installation, None)
+
+
+@pytest.mark.parametrize("key", RETURN_KEYS)
+def test_the_options_a_session_took_the_boiler_with_are_read_without_the_return_keys(
+    key: str,
+) -> None:
+    """R2: the control section stored with the control state (``taken_with``) is read as the
+    migration leaves the options, so an update alone never makes the stored section differ from
+    the options — the hand-back route and everything control reads are the same."""
+    gateway = {"boiler": {"connection": "opentherm_gw"}}
+    plain = options_taken_with(OTGW, RADIATORS, gateway)
+    stored = options_taken_with(OTGW | {key: True}, RADIATORS, gateway)
+    assert plain is not None
+    assert stored is not None
+    assert stored == plain
+    assert hand_back_route(stored) == hand_back_route(plain)

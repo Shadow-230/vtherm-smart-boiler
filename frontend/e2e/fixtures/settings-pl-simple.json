@@ -87,7 +87,7 @@
             },
             "errors": {},
             "error_texts": {},
-            "token": "4367d120454acb07"
+            "token": "26321c4596c861c3"
           }
         ]
       },
@@ -202,7 +202,7 @@
             },
             "errors": {},
             "error_texts": {},
-            "token": "5ea21abe2278c14f"
+            "token": "fa294ea7ccbbab37"
           }
         ]
       },
@@ -312,7 +312,7 @@
             },
             "errors": {},
             "error_texts": {},
-            "token": "f8eb7a453c9027e0"
+            "token": "3d6703e1df2b4e90"
           }
         ]
       },
@@ -521,7 +521,7 @@
             },
             "errors": {},
             "error_texts": {},
-            "token": "8f9fa1b49bc72501"
+            "token": "7d4bc63db5733321"
           }
         ]
       },
@@ -665,7 +665,7 @@
             },
             "errors": {},
             "error_texts": {},
-            "token": "da3d3cc51592a9ab"
+            "token": "e7e3aa40f85b39ad"
           }
         ]
       },
@@ -816,7 +816,7 @@
             },
             "errors": {},
             "error_texts": {},
-            "token": "937789cc037169f7"
+            "token": "82e3c8fac968f1bc"
           }
         ]
       },
@@ -851,7 +851,7 @@
             "values": {},
             "errors": {},
             "error_texts": {},
-            "token": "707c808d849122bc"
+            "token": "63d04c0a83b48a96"
           }
         ]
       },
@@ -909,7 +909,7 @@
                 "required": true,
                 "default": "unmixed_shared",
                 "label": "Typ obiegu",
-                "helper": "Skąd bierze się jego woda: prosto z kotła, mieszana przez kocioł, przez inną automatykę, stałym zaworem mieszającym albo zaworem mieszającym prowadzonym przez wtyczkę. Sterowanie pozwala na najwyżej jeden obieg prosto z kotła i żaden mieszany przez kocioł."
+                "helper": "Gdzie miesza się jego woda, jeśli w ogóle. Pętla podłogówki z zaworem RTL (na powrocie) nie ma zaworu mieszającego: wybierz obieg prosto z kotła. Takich obiegów może być kilka; mieszany przez kocioł działa tylko przez ESPHome i EMS-ESP."
               },
               {
                 "selector": {
@@ -933,7 +933,28 @@
                 "required": false,
                 "optional": true,
                 "label": "Pętle podłogówki bez własnego mieszacza",
-                "helper": "Czy zasila pętle podłogówki bez własnego mieszacza? Dopóki nie odpowiesz, sterowanie jest wyłączone: za gorąca woda może uszkodzić podłogę. „Tak” wymaga najwyższej temperatury wody dla podłogi."
+                "helper": "Czy zasila podłogówkę bez własnego mieszacza (mieszacz kotła się nie liczy)? Bez odpowiedzi nie ma sterowania: za gorąca woda szkodzi podłodze. „Tak” wymaga jej najwyższej wody, a poza obiegiem prosto z kotła także własnej wody."
+              },
+              {
+                "selector": {
+                  "select": {
+                    "options": [
+                      "main_curve",
+                      "own_curve",
+                      "fixed"
+                    ],
+                    "translation_key": "water_choice",
+                    "mode": "dropdown",
+                    "multiple": false,
+                    "custom_value": false,
+                    "sort": false
+                  }
+                },
+                "name": "water_choice",
+                "required": false,
+                "optional": true,
+                "label": "Woda tego obiegu",
+                "helper": "Krzywa główna, własna krzywa (ustawiana na stronie Smart Boiler) albo stała temperatura. Wygrywa najcieplejsza woda, jakiej potrzebuje grzejący obieg. Za chłodna: pokoje marzną. Przy dwóch obiegach prosto z kotła sterowanie czeka na odpowiedź."
               },
               {
                 "selector": {
@@ -949,7 +970,7 @@
                 "required": false,
                 "optional": true,
                 "label": "Najwyższa temperatura wody",
-                "helper": "70 °C, gdy puste; za niska: pokoje marzną. Podłoga: najwyżej 55 °C na jastrychu cementowym albo anhydrytowym, 45 °C na asfalcie lanym (EN 1264-4). Po oddaniu obowiązuje tylko maksimum kotła."
+                "helper": "Bez mieszacza ogranicza wodę z kotła dla całego domu; za niska: pokoje marzną. Podłoga: najwyżej 55 °C, w asfalcie lanym 45 °C; za wymiennikiem ciepła dodaj jego różnicę i załóż za nim ogranicznik. Po oddaniu obowiązuje tylko maksimum kotła."
               },
               {
                 "selector": {
@@ -1106,7 +1127,7 @@
             },
             "errors": {},
             "error_texts": {},
-            "token": "f8e665e7cb177a93"
+            "token": "e29c445fc5697dc6"
           }
         ]
       },
@@ -1149,7 +1170,7 @@
             },
             "errors": {},
             "error_texts": {},
-            "token": "963c7f1f8902d26c"
+            "token": "10813b4f8e4ee538"
           }
         ]
       },
@@ -1247,7 +1268,7 @@
             },
             "errors": {},
             "error_texts": {},
-            "token": "af289101925feb16"
+            "token": "499a7d03e3b75c96"
           }
         ]
       },
@@ -1284,7 +1305,7 @@
             },
             "errors": {},
             "error_texts": {},
-            "token": "212c6ac617c16e55"
+            "token": "c17bcd862cc4d924"
           }
         ]
       },
@@ -1367,7 +1388,7 @@
             },
             "errors": {},
             "error_texts": {},
-            "token": "515b2cce3c86f043"
+            "token": "e9d7356be84172c6"
           }
         ]
       },
@@ -1400,7 +1421,7 @@
                 "required": true,
                 "default": "info",
                 "label": "Kocioł ignoruje wartość",
-                "helper": "Oddaj: po zignorowanym zapisie sterowanie ustępuje, aż je wyłączysz i włączysz. Informacja (domyślnie): próbuje dalej i daje znać. Zignorowane „wyłącz grzanie” zawsze oddaje kocioł."
+                "helper": "Oddaj: po zignorowanym zapisie sterowanie ustępuje, aż je przywrócisz w zgłoszeniu w Naprawach. Informacja (domyślnie): próbuje dalej i daje znać. Zignorowane „wyłącz grzanie” zawsze oddaje kocioł."
               }
             ],
             "values": {
@@ -1408,7 +1429,7 @@
             },
             "errors": {},
             "error_texts": {},
-            "token": "648329709c037d85"
+            "token": "f0930d41860655e4"
           }
         ]
       }
@@ -1427,6 +1448,9 @@
       "unmixed_underfloor.options.yes": "Tak",
       "unmixed_underfloor.options.no": "Nie",
       "unmixed_underfloor.options.dont_know": "Nie wiem",
+      "water_choice.options.main_curve": "Krzywa główna",
+      "water_choice.options.own_curve": "Własna krzywa",
+      "water_choice.options.fixed": "Stała temperatura",
       "write_path.options.none": "Bez sterowania",
       "write_path.options.entity": "Encja do zapisu",
       "write_path.options.opentherm_gw": "OpenTherm Gateway (integracja OpenTherm Gateway)",

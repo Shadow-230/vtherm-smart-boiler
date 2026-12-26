@@ -32,12 +32,27 @@ import {
 } from "./checks.mjs";
 import { boilerBodyProblems, deepText, drawnWater, NOW_CASES, pageText, waterProblems, wordProblems } from "./now.mjs";
 import { DASHBOARD_DIR, DASHBOARD_VERSION, pluginDeclaration } from "./server.mjs";
+import {
+  WATER_CIRCUITS,
+  WATER_ROOM_CASES,
+  WATER_VIEWS,
+  circuitLineProblems,
+  circuitLines,
+  roomLineProblems,
+  roomLines,
+  waterMarkProblems,
+  waterMarks,
+  waterSentence,
+  waterSentenceProblems,
+} from "./waters.mjs";
 
 /** The plugin's tab and its pages (src/dashboard/tab.ts, settings.ts), the dashboard's own tabs
  * and the thermostat overview's page (its bundle: `core.top.*`, `core.page.thermostat_overview`). */
 const TAB = "vtherm_smart_boiler.tab";
 /** Boiler now's element (src/dashboard/tags.ts). */
 const BOILER_NOW = "vtherm-smart-boiler-dashboard-boiler-now";
+/** The room card's element (src/dashboard/tags.ts, `ROOM_WIDGET_TAG`). */
+const ROOM_WIDGET = "vtherm-smart-boiler-dashboard-room";
 const ADD_ONS = "core_complements.top.complements";
 const PAGES = ["overview", "burner", "use", "analyses", "journal", "status", "settings"];
 /** The sample's circuits (frontend/preview/index.html): radiators and underfloor. */
@@ -413,6 +428,73 @@ export async function runDashboard(browser, origin) {
       }
       if (problems.length) failed += 1;
       await page.close();
+    }
+  }
+  // W32 step 11: the house with water by callers (harness/waters.js) in Boiler now on the
+  // dashboard's Overview — the circuits' lines of water, the marks of whose water is set or held,
+  // the sentence of it — each case, at both widths, the calling one dark too.
+  for (const { width, lang, time, tag } of WIDTHS) {
+    for (const view of WATER_VIEWS) {
+      const label = `T2 boiler-${view.name} at ${width} px${tag}`;
+      const { page, errors } = await open(browser, width);
+      const problems = [];
+      try {
+        await page.goto(`${origin}/vtherm?dashboard=1&${localeQuery({ lang, time })}${view.query}`);
+        await quiet(page);
+        await fit(page, width);
+        problems.push(...(await page.evaluate(dashboardProblems, id)));
+        problems.push(
+          ...(await checkLayout(page, width, {
+            circuits: WATER_CIRCUITS,
+            schematicMax: SCHEMATIC_WIDGET_MAX_HEIGHT_PX,
+            drawingMax: SCHEMATIC_WIDGET_DRAWING_MAX_PX,
+          })),
+        );
+        problems.push(...waterMarkProblems(view.case, await page.evaluate(waterMarks, BOILER_NOW), lang));
+        problems.push(...circuitLineProblems(await page.evaluate(circuitLines, BOILER_NOW), lang));
+        problems.push(...waterSentenceProblems(view.case, await page.evaluate(waterSentence, BOILER_NOW), lang));
+        problems.push(...((await page.evaluate(boilerBodyProblems, BOILER_NOW)) ?? []));
+        const shot = await screenshot(page, "dashboard", `boiler-${view.name}-${width}${tag.replaceAll(" ", "-")}`);
+        problems.push(...errors);
+        report(label, problems, shot);
+      } catch (error) {
+        problems.push(...errors, `the view did not open: ${error.message.split("\n")[0]}`);
+        report(label, problems);
+      }
+      if (problems.length) failed += 1;
+      await page.close();
+    }
+  }
+  // The room card ("This room and the boiler") of each of the house's two thermostats: the living
+  // room on the hall's curve of its own, the bedroom on the main curve — the water of its own, the
+  // boiler's water now for it or for others, and, where VT gives none for the bedroom, that said.
+  // The answers are the `zone` command's own (fixtures zone-waters_<case>-<thermostat>.json).
+  for (const { width, lang, time, tag } of WIDTHS) {
+    for (const thermostat of ["vt_living_room", "vt_bedroom"]) {
+      for (const water of WATER_ROOM_CASES) {
+        const label = `T2 room-waters-${water}-${thermostat} at ${width} px${tag}`;
+        const { page, errors } = await open(browser, width);
+        const problems = [];
+        try {
+          await page.goto(
+            `${origin}/vtherm/core.top.thermostats/${thermostat}/core.page.thermostat_overview?dashboard=1&${localeQuery({ lang, time })}&waters=${water}`,
+          );
+          await quiet(page);
+          await page.locator(ROOM_WIDGET).first().waitFor({ timeout: 15000 });
+          await fit(page, width);
+          problems.push(...(await page.evaluate(dashboardProblems, id)));
+          problems.push(...(await checkLayout(page, width, { circuits: WATER_CIRCUITS })));
+          problems.push(...roomLineProblems(thermostat, water, await page.evaluate(roomLines, ROOM_WIDGET), lang));
+          const shot = await screenshot(page, "dashboard", `room-waters-${water}-${thermostat}-${width}${tag.replaceAll(" ", "-")}`);
+          problems.push(...errors);
+          report(label, problems, shot);
+        } catch (error) {
+          problems.push(...errors, `the view did not open: ${error.message.split("\n")[0]}`);
+          report(label, problems);
+        }
+        if (problems.length) failed += 1;
+        await page.close();
+      }
     }
   }
   for (const { width, lang, time, tag } of WIDTHS) {

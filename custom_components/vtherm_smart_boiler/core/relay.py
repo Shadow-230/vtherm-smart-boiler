@@ -303,7 +303,8 @@ class RelayState:
     ignored_values: tuple[bool, ...] = ()  # the commands it did not take
     blocked: bool = False  # another controller: the plugin steps aside, nothing more written
     # It stopped taking "off" in the session (decision 6 of 0.2.3): the plugin can no longer
-    # switch heating off — nothing more written, control blocked until off and on.
+    # switch heating off — nothing more written, control blocked until the user restores it, or
+    # switches it off and on.
     off_not_taken: bool = False
     # Stepped aside at answer N's fourth after regular switch-offs too short to be the relay's
     # own timer: their length, for the latch issue to name (K4.2; a length, not a moment).
@@ -885,10 +886,10 @@ def after_hand_back_relay(state: RelayState) -> RelayState:
 
 
 def relay_for_new_session(state: RelayState, now: float) -> RelayState:
-    """A new session (control switched off and on): everything afresh but the one rewrite and the
-    restarts, each kept for its day — so no relay is answered more than three untraced restarts a
-    day (answer N) — with the switch-offs counted among them, and the facts about the relay: when
-    it went out of reach, and its own timer seen (Z4R-02)."""
+    """A new session (control switched off and on, or restored by the user): everything afresh but
+    the one rewrite and the restarts, each kept for its day — so no relay is answered more than
+    three untraced restarts a day (answer N) — with the switch-offs counted among them, and the
+    facts about the relay: when it went out of reach, and its own timer seen (Z4R-02)."""
     rewritten = state.rewritten_at
     keep = rewritten is not None and now - rewritten < REWRITE_WINDOW_S
     return RelayState(

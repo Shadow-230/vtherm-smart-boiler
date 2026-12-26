@@ -120,3 +120,42 @@ def test_a_lower_need_listed_after_a_higher_one_does_not_lower_the_floor() -> No
     found = circuits_asking((hot, cool), {"pool": True, "floor": True}, {}, frozenset())
     assert found.asking == ("pool", "floor")
     assert found.floor == 55.0
+
+
+# --- W32, steps 7 to 9: a circuit that answered is a group of core.water ------------------------
+
+
+def test_a_circuit_that_answered_asks_but_sets_no_floor_of_its_own_here() -> None:
+    """Its water is a group's now: the need entered, and the one its entity reads, set no floor in
+    this module — the controller takes them to the group (``core.water.choose``)."""
+    grouped = OtherAutomation("floor", requests=True, needed=50.0, grouped=True)
+    found = circuits_asking((grouped,), {"floor": True}, {"floor": 47.5}, frozenset())
+    assert found.asking == ("floor",)
+    assert found.floor is None
+
+
+def test_a_circuit_that_answered_still_asks_through_its_rooms_and_cannot_say_where_unreadable() -> (
+    None
+):
+    grouped = OtherAutomation(
+        "floor", frozenset({"climate.bath"}), requests=True, needed=50.0, grouped=True
+    )
+    assert circuits_asking(
+        (grouped,), {"floor": False}, {}, frozenset({"climate.bath"})
+    ).asking == ("floor",)
+    found = circuits_asking((grouped,), {"floor": None}, {}, frozenset())
+    assert (found.asking, found.unknown, found.floor) == ((), ("floor",), None)
+
+
+def test_a_circuit_that_answered_beside_one_that_did_not_leaves_the_other_s_need_standing() -> None:
+    grouped = OtherAutomation("floor", requests=True, needed=60.0, grouped=True)
+    old = OtherAutomation("fan", requests=True, needed=45.0)
+    found = circuits_asking((grouped, old), {"floor": True, "fan": True}, {}, frozenset())
+    assert found.asking == ("floor", "fan")
+    assert found.floor == 45.0
+
+
+def test_a_circuit_not_answered_is_as_before() -> None:
+    plain = OtherAutomation("floor", requests=True, needed=50.0)
+    assert plain.grouped is False
+    assert circuits_asking((plain,), {"floor": True}, {"floor": 47.5}, frozenset()).floor == 47.5

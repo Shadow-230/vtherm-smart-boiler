@@ -164,7 +164,6 @@ READS: dict[tuple[str, str], str] = {
     ("control.py", "ControlUnit._returned"): _WRITE,
     ("control.py", "ControlUnit._changed_at"): _WRITE,
     ("control.py", "ControlUnit._watch_external"): _WRITE,
-    ("control.py", "ControlUnit._hand_back_state_shown"): _WRITE,
     ("control.py", "ControlUnit._track_outages"): _WRITE + ", the signals and the restart one",
     ("control.py", "ControlUnit._relay_name"): _RELAY,
     ("control.py", "ControlUnit._relay_seen"): _RELAY,
@@ -210,12 +209,17 @@ READS: dict[tuple[str, str], str] = {
     ("repairs.py", "entry_busy"): _OWN_ENTRY,
     ("repairs.py", "async_release"): _OWN_ENTRY,
     ("repairs.py", "_async_release_stored"): _OWN_ENTRY,
+    # W32: the "Restore control" repair finds the control unit of its own entry by its ID.
+    ("repairs.py", "ResumeControlFlow.async_step_confirm"): _OWN_ENTRY,
     # I14.8: the repair's choice is written to the circuits of its own entry.
     ("repairs.py", "OutsideBoilerFlow.async_step_choose"): _OWN_ENTRY,
     # 2026-11-30: a changed default's review is written to the options of its own entry.
     ("repairs.py", "ChangedDefaultFlow.async_step_init"): _OWN_ENTRY,
     ("repairs.py", "ChangedDefaultFlow._store"): _OWN_ENTRY,
     ("repairs.py", "BoilerTechnologyFlow.async_step_answer"): _OWN_ENTRY,
+    # W32: the repair that asks each circuit's water reads and writes the options of its own entry.
+    ("repairs.py", "CircuitWaterFlow._next"): _OWN_ENTRY,
+    ("repairs.py", "CircuitWaterFlow._answered"): _OWN_ENTRY,
     ("sensor.py", "_gas_unit"): "the gas meter the user picks",
     # I15.4: the settings' line of what the plugin sees now.
     ("settings_state.py", "_gas_power"): "the gas meter the user picks",
@@ -236,6 +240,10 @@ READS: dict[tuple[str, str], str] = {
     ("mixing_drive.py", "valve_read"): _MIXING,
     ("mixing_drive.py", "MixingDrives._out_of_reach"): _MIXING + ", whether it exists",
     ("mixing_drive.py", "MixingDrives._own"): _MIXING,
+    # W32 (R6.3): the circuit the boiler mixes itself; the form refuses a room there too.
+    ("second_drive.py", "SecondDrive._entity"): (
+        "the second circuit's setpoint, its read-back or its switch, which the user picks"
+    ),
     ("transport/writers.py", "_ServiceWriter._check_target"): _WRITE,
     ("transport/writers.py", "EntityWriter.hand_back"): _WRITE,
     ("transport/writers.py", "EntityWriter._source"): _WRITE,

@@ -23,14 +23,16 @@ describe("localize", () => {
     // text has one form, so a count goes after its words, after a colon or in brackets. Allowed:
     // a number that is never 1 nor 2 to 4 — a constant (the days kept, the journal's days and
     // entries, the request's 5 minutes), a minimum (3 charges, the days a line needs), a limit of
-    // the diagnosis's, or a decimal (starts an hour).
+    // the diagnosis's, the heating days a building value needs (3 and 21), the burns a band needs (20), or a
+    // decimal (starts an hour).
     const nouns: Record<string, RegExp> = {
       pl: /\{\w+\} (dni|dniach|dniami|godzin|godziny|minut|minuty|minutach|sekund|paleń|pokoi|sygnałów|startów|wpisów|ładowań)\b/u,
       en: /\{\w+\} (days|hours|minutes|seconds|entries|alarms|starts|burns|rooms|charges|reasons|signals|heating burns|heat calls)\b/,
     };
     const allowed = new Set([
       "analyses.line", "analyses.no_line_too_few_days", "checks.why_few_starts", "checks.why_frequent_starts",
-      "checks.why_heating_burns", "checks.why_monitored_days", "checks.why_some_starts", "hot_water.request_hint",
+      "checks.lowest_water_counting_band", "checks.progress_days", "checks.progress_first_threshold", "checks.progress_first_value",
+      "checks.progress_first_value_plain", "checks.why_heating_burns", "checks.why_monitored_days", "checks.why_some_starts", "hot_water.request_hint",
       "hot_water.request_state.asked", "hot_water.request_state.no_charge", "hot_water.request_state.unknown",
       "hot_water.seen_detail", "hot_water.seen_none", "journal.hint", "range.own_hint",
       "range.refused.window_outside", "range.refused.window_too_long",
