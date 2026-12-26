@@ -57,7 +57,11 @@ name it stay as the sources of its design.
   up after a setback, against load peaks, off by default. Weil-McLain (2023). *NURO boiler
   controller, advanced manual*, SVF-725-3000, p. 26: the setpoint change limit, off or
   0.1–2 °F/s, against the burner's firing rate overreacting. The ramp's reasons and its 1 K a
-  minute; none of them sets a domestic default. They limit only the rise and give no reason a
+  minute; none of these three sets a domestic default. Siemens (2002). *QAA73.110 room unit for
+  OpenTherm boilers*, pp. 16 and 49: the one default found, a limit on the rise of the flow
+  setpoint that is on as delivered, 5 K a minute (settable from 0 to 15 K a minute, the rise
+  only). Where the plugin lets the water rise at once for a circuit that starts to call, it
+  stands near that default. The makers limit only the rise and give no reason a
   fall must be immediate: the plugin slows the fall too, its own choice from its simulation
   (1.27 times the boiler's own starts with the ramp both ways against 1.46 upward only, the
   comfort correction on, a daily swing at −5 °C; measured on 2026-11-30 with a 30-s hold on VT's

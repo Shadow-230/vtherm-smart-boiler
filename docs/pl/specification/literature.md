@@ -57,7 +57,11 @@ nazywają, zostają jako źródła jej projektu.
   stopniowo po obniżeniu nocnym, przeciw szczytom obciążenia, domyślnie wyłączone. Weil-McLain
   (2023). *NURO boiler controller, advanced manual*, SVF-725-3000, s. 26: ograniczenie zmiany
   nastawy, wyłączone albo 0,1–2 °F/s, przeciw nadmiernej reakcji mocy palnika. Powody rampy i
-  jej 1 K na minutę; żaden z nich nie ma domyślnej wartości dla domów. Ograniczają tylko wzrost i
+  jej 1 K na minutę; żaden z tych trzech nie ma domyślnej wartości dla domów. Siemens (2002).
+  *QAA73.110 room unit for OpenTherm boilers*, s. 16 i 49: jedyna znaleziona wartość domyślna,
+  ograniczenie wzrostu nastawy zasilania włączone fabrycznie, 5 K na minutę (do ustawienia od 0
+  do 15 K na minutę, tylko wzrost). Gdy wtyczka podnosi wodę od razu dla obiegu, który zaczyna
+  wołać, mieści się blisko tej wartości. Producenci ograniczają tylko wzrost i
   nie podają powodu, by spadek był natychmiastowy: wtyczka spowalnia też spadek, to jej własny
   wybór z symulacji (1,27 razy więcej startów niż własna regulacja kotła z rampą w obie strony
   wobec 1,46 razy tylko przy wzroście, korekta komfortu włączona, dobowe wahanie przy −5 °C;

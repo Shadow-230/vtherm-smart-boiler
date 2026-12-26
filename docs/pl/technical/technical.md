@@ -516,6 +516,28 @@ stała temperatura), jej mieszacz (`Mixer`) i jej zapas. Każdy krok wykonuje po
   mieszanego, którego zawór się nie zamyka (`ControlInputs.mixing_capped`);
 - `started` — nowy start grzania po przerwie wysyła własną wodę wzywającej grupy bez rampy.
 
+`GroupNeed` mówi też, czy trzymanie grupy trwa, z zaworem zamkniętym dla bezpieczeństwa albo bez.
+Potem `_heating_decision` w `core/controller.py` ustala nastawę, w tej kolejności:
+
+- **Wzrost.** `ControlState` pamięta, tylko w pamięci, potrzebę każdej grupy, która woła albo jest
+  trzymana, przy każdym kroku, który zleca nastawę. Grupa, która woła i nie jest zapamiętana, jest
+  nowa: nastawa zaczyna krok od wyższej z ostatniej nastawy i wartości 2 K poniżej jej potrzeby
+  (z zapasem; od celu, gdy ten jest niższy), a resztę robi rampa. Nigdy w dół; każdy limit jest
+  najpierw w celu. Obieg innej automatyki z encją potrzeby jest zapamiętywany dopiero, gdy encja
+  podała liczbę od chwili, gdy obieg zaczął prosić. Gdy inny obieg za zaworem mieszającym, który
+  prowadzi wtyczka, woła albo jest trzymany, dołączająca grupa rośnie w tempie rampy; tak samo
+  zawór, który otwiera się znów po zamknięciu dla bezpieczeństwa, obok innego roszczenia. Usterka,
+  oddanie, zapis ustawień i nowa sesja zapominają każdą grupę. `core/guards.py` pozwala, by
+  ostatnia wartość kroku różniła się od dokładnej o 0,05 K (`EXACT_K`), więc własny limit kotła
+  nie jest brany za innego sterownika.
+- **Spadek.** Gdy ustawiono `fall_k_per_min` (`ControlConfig`, czytane tylko tam, gdzie
+  `water_fall_applies` w `control_config.py` mówi, że grupa obok głównej krzywej ma własną wodę;
+  inaczej `None`), spadek zaczyna się w kroku, w którym zapamiętana grupa już nie woła i nie jest
+  trzymana, jej ostatnia potrzeba była powyżej celu, a nastawa jest powyżej celu. Idzie w tym
+  tempie do celu chwili i kończy się, gdy cel jest osiągnięty albo nie jest już poniżej nastawy,
+  na początku przerwy, przy limicie działającym od razu, przy usterce, oddaniu albo nowej sesji.
+  Każdy inny spadek idzie w tempie rampy, tak jak ostatnie 2 K wzrostu.
+
 „Zatrzymane”, usterka kotła, odcięcie zewnętrzne, wyłączone sterowanie i oddanie wstawiają nowe
 `WaterState()`: każde trzymanie się kończy. Decyzja niesie każdy obieg mieszany
 (`ControlDecision.mixing`) do napędów. `core/water_source.py` mówi użytkownikowi, czyją wodę daje
@@ -720,7 +742,7 @@ kotła jest w `transport/entities.py`, który niczego nie zapisuje.
 **Konfiguracja (`config_flow.py`, `config.py`, `control_config.py`).** Formularze konfiguracji
 i opcji oraz opcje sterowania jako obiekty rdzenia, z blokadami, które nie pozwalają ruszyć
 sterowaniu. Oba przepływy to jedno menu sekcji; sterowanie to cztery jego pozycje, każda jako
-jeden formularz — urządzenie sterujące, najniższa temperatura wody, połączenie z
+jeden formularz — urządzenie sterujące, temperatura wody z kotła (mieści też tempo spadku, `fall_k_per_min`, gdy `config_flow.fall_applies` tak mówi), połączenie z
 Versatile Thermostat, ustawienia na kocioł, który nie słucha (`CONTROL_ITEMS`) —, każda pokazana tam, gdzie ma zastosowanie, i otwierana
 po sprawdzeniu ścieżki zapisu (`_control_path`). Formularz pokazuje się ponownie z polami, które
 odsłoniła odpowiedź (`entity_form_fields`, `relay_form_fields`); wartość ukrytego pola zostaje. Sterowanie czyta swoją sekcję z dołożonymi tematami MQTT połączenia i odczytami
