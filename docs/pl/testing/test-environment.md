@@ -753,6 +753,16 @@ a kocioł musi grzać w 80 % z nich; z nich liczą się tylko odczyty, gdy pali 
   grzejników. Potem sypialnia przestaje wzywać: przez 10 minut woda zostaje na krzywej, nigdy z
   `mixing_only`. Wraca do potrzeby podłogi nie wcześniej niż 15 minut (czas podtrzymania) po ostatnim wezwaniu
   sypialni.
+  Tylko B (W58), w sumie około godziny (szacunek): sypialnia wzywa dopiero wtedy, gdy woda
+  zmieszana przez minutę jest najwyżej 1 K od swojego celu, a zasilanie kotła ma poniżej 36 °C;
+  skrypt czeka na to do 45 minut. W ciągu dwóch minut od dojścia wezwania do sterowania zapisana
+  nastawa jest blisko krzywej (2 K poniżej). W tym samym kroku zawór jest przymknięty do położenia
+  dla nowej wody, wyliczonego z odczytów tuż przed krokiem, z dokładnością do 3 punktów
+  procentowych. Przez jego dwie minuty nic zaworu nie rusza. Potem woda zmieszana dochodzi do celu i
+  trzyma się blisko niego, jak w MV1, bez alarmu mieszania. NOT RUN, gdy wezwanie podniosłoby wodę o
+  mniej niż 3 K. NOT RUN także wtedy, gdy zanim wezwanie doszło do sterowania, woda kotła już
+  przekroczyła nową nastawę − 1 K albo była o ponad 1 K chłodniejsza niż woda zmieszana: wtyczka
+  słusznie wybiera wtedy rampę. Na A zostaje rampa i nic z tego nie jest sprawdzane.
 - MV4: za gorąca woda zmieszana. Na zewnątrz −15 °C, wzywają wszystkie pokoje, woda z kotła ma
   około 55 °C. Czas do zamknięcia liczy się od początku ostatniego nieprzerwanego odcinka powyżej
   45 + 2 °C przed alarmem, nie od pierwszego przekroczenia (L52). A: skrypt zapisuje najwyższy cel sterownika i każe mu pomijać każdy następny
@@ -792,7 +802,7 @@ Ich testy w procesie
 konfiguracji wtyczki, krokami samego skryptu konfiguracji, na symulatorze tej roli, i tam
 uruchamiają scenariusze. Każdy scenariusz przechodzi na wtyczce przy obu napędach. Każdy nie
 przechodzi, gdy wtyczka się myli: podłoga sama dostaje krzywą grzejników (MV2), zajęcie wody
-kończy się po minucie (MV3), zawór nigdy nie jest zamykany z powodu temperatury (MV4), utracony
+kończy się po minucie albo na B woda rośnie w tempie rampy lub zawór nie przymyka się w jej kroku (MV3), zawór nigdy nie jest zamykany z powodu temperatury (MV4), utracony
 czujnik jest brany za ostatni odczyt (MV5), przejęty cel wraca powyżej maksimum albo zawór zostaje
 otwarty (MV6). Na instancji encji salon należy do obiegu podłogi, więc U1 i U2 oznaczają jako
 podłogówkę tylko pokoje, które zasila tam pierwszy obieg: sypialnię i łazienkę. Te same testy
@@ -818,6 +828,11 @@ RUN z powodem. Minuty są szacunkiem.
 - WC5 (40 min): pokój z podłogówką na obiegu grzejników, z własną wodą.
 - WC6 (25 min): obieg za stałym zaworem termostatycznym. Woda z kotła to potrzeba tego obiegu plus
   nadwyżka. Żadna encja nie pokazuje wody za zaworem, więc tu nie jest ona sprawdzana.
+- WC7 (45 min): „Rampa krzywej podłogówki” z wpisaną wartością 3 °C na minutę, a „Rampa nastawy”
+  zostaje na 1. Obiegi jak w WC3: wzywają wszystkie pokoje, potem wszystkie poza sypialnią
+  przestają. Przez 15 minut podtrzymania woda zostaje na krzywej. Potem zapisywane nastawy
+  schodzą do 30 °C sypialni w tempie około 3 °C na minutę, ani 1, ani od razu, i nigdy poniżej
+  30 °C.
 
 `devenv/j4/second.py`, na instancji przez encje, dla obiegu, który miesza kocioł albo jego moduł:
 

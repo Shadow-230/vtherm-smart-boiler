@@ -341,24 +341,127 @@ Judged by the code in `devenv/j4/`:
 - A boiler's own limits on its rise, and a floor's protection from hot water's leftover.
 - The gap of fact 9 at a session's start, at the start after a pause and with a slower ramp: a separate item, proposed for the board.
 
-## Afterwards: W58, beside a valve the plugin runs
+## W58, beside a valve the plugin runs
 
-Rule 8 leaves such a house with the ramp. The owner (2026-12-26) keeps it for this release and puts a faster way off to 0.3.1 or so. It gets a plan of its own first.
+Rule 8 leaves such a house with the ramp. The owner (2026-12-26) chose what W58 is to be, in two parts, after a look through the literature and a simulation
+(`research/2026-12-26-valve-literature-summary.md`, `research/2026-12-26-valve-trials.md`, git-ignored).
 
-A bench with the plugin's own valve loop and safety, the valve wide open at the start; 288 hard cases (leaps of 16 and 25 K, strokes of 120 to 480 s). How often the safety
-closed the circuit, and when the radiators had their water after a 16 K leap:
+1500 random houses (rises of 5 to 25 K, drives of 30 to 240 s, many boilers), the plugin's own valve loop and safety. How often the safety closed the
+circuit, how warm the mixed water got, and when the radiators had their water:
 
-| The way | Closed | Water after |
-|---|---|---|
-| The ramp, 1 K a minute (today) | 28 | 13.5 min |
-| At once | 162 | 2–3 min |
-| Two steps, 2 minutes apart | 156 | 3 min |
-| Three steps, 2 or 4 minutes apart | 120, 72 | 4–5, 8–9 min |
-| At once, the valve moved at once by the setpoint | 9 | 2–3 min |
-| At once, the valve moved by the boiler's measured water | 36 | 2–3 min |
-| **Three steps, the valve by the measured water**, the next step after 2 minutes at least and with the mixed water at most 1 K above its target | **0** | **5 min** (7 at worst) |
+| The way | Closed | Above the target, 95 % of houses | Water after, median |
+|---|---|---|---|
+| The ramp, 1 K a minute (today) | 3.7 % | 6.0 K | 13.3 min |
+| The full step, the valve as today | 14.6 % | 8.8 K | 2.9 min |
+| Three steps, the valve by the boiler's measured water | 0.1 % | 4.6 K | 5.4 min |
+| The full step, the valve by the measured water | 0.2 % | 5.5 K | 2.6 min |
+| **The full step, the valve at once by the setpoint, then by the measured water** | **0.1 %** | **4.0 K** | **2.4 min** |
+| The valve first, the boiler waiting for it | 0.1 % | 3.9 K | 3.3 min |
 
-- **Recommended:** the last one. It needs a sensor of the boiler's water and a valve that takes a position; a controller that takes a target keeps the ramp.
-- Moved by the setpoint alone, the valve cools the floor by 5 to 6.5 K for over 20 minutes where the boiler does not light.
-- **To try too** (the owner's idea): the valve starts by the setpoint and goes back when the boiler does not light soon.
-- Not known: a whole house, the real return (assumed), a boiler's own overshoot at each step. `drive_valve` uses neither the setpoint nor the boiler's water today.
+This replaces the first bench of the same day (288 hard cases), which left out the burner going out and spoke for the three steps.
+
+### First part, the quick fix for the next release candidate
+
+"Now a quick fix that goes into the RC" (the owner, 2026-12-26), then: the boiler's water counts "at a step, not in normal running", and "if the step is larger than that, the valve sets itself to X for 2–3 minutes". After a look at eight situations of the valve the owner took one into it:
+**the radiators joining a boiler that heats the circuit**, with guards, tried first. It replaces rule 8 where the valve can follow; no new setting, nothing stored; the one text changed is the description of "Hot water has priority", as it now also tells the valve. The owner's yes to the code: 2026-12-26. ✅ Built the same day; J4 is the owner's to start.
+
+1. **When.** Only at the step of rules 1 to 7 (a group joining), where it lifts the setpoint by 3 K or more; a smaller step is given too, by the same rule 5, and the valve runs on as today. Never at the ramp, at the measured water rising or falling, at a start after a pause, or as the burner goes out.
+2. **What.** In that control step the valve goes to X = its position × (flow − g) / (new setpoint − g), whether or not the loop's 30 s are due and also while the boiler is off. The new setpoint is what this step commands, 2 K under the need, as tried. The flow is the boiler's measured water at that moment, **counted as no more than the setpoint before this step + 3 K**, so that a reading stuck high still closes the valve; the guards of rule 5 take it as read. That setpoint is the one commanded in the step before (`previous`, its caps in it), neither the last one written nor the read-back; the decision hands both the old and the new one on to the valve. g is the circuit's target − 5 K, an assumed return; neither water counts as less than the target + 1 K. X is never wider than the position the valve has.
+   X and its 2 minutes are kept also where its write fails: it is tried again at every step until they are over, then dropped, and today's loop goes on.
+3. **For 2 minutes** the loop on the mixed water moves nothing, keeping its last error and time up to date; then it goes on from X, as today. **Guard: the 2 minutes count only while the boiler is commanded to heat**, as VT may switch it on up to 10 minutes after the step. A step counts 60 s at most (`VALVE_MAX_DT_S`); a clock set back ends them. Hot water does not.
+   The safety (the highest + 2 K for 60 s, a lost reading), the circuit no longer claiming and the hand-back end them at once, as today.
+4. **After X, two rules of its own for the loop**, else as today:
+   - **It reopens more quickly**: for 10 minutes after the 2 minutes have ended, its integral time is 48 s in place of 240 s in every step where the mixed water is more than 1 K under its target and the flow is fresh and at least the new setpoint − 1 K. The 5 % a step at most stays. X is worked out for a valve that opens evenly, so it often closes a little too far.
+   - **In hot water it only closes**, where hot water takes the heat from the rooms ("Hot water has priority", on by default; a tank charged beside the heating keeps the loop as today): while hot water is being made or was in the last 2 minutes, and X was taken less than 60 minutes ago, the loop's move is 0 unless the mixed water is above the target's neutral zone, where it may close. Its last error and time are kept up to date. Today the loop opens the valve wide while no heat comes, and the hot water left in the pipes then meets it. The same for all hot water, with no such step before it, is the next part's first item.
+
+   The 60 minutes run from the step that took X, the 10 from the end of the 2 minutes, both by the clock; a start later than now (the clock set back) ends them. Closing for safety, the claim's end, a hand-back and a restart end both rules; where X never went out, neither applies; a new X starts both again.
+5. **The step beside such a valve** is given only where the valve can take X, else rule 8's ramp for that claim, as today:
+   - it is run by position, its entity is there, its last write did not fail, it is not closed for safety and stands at no X already;
+   - no hot water is being made, nor was any in the last 2 minutes, whose heat still comes through the pipes; unknown counts as none, as elsewhere in control;
+   - **guard: the boiler's reading, fresh, leaves X something to do**: it is lower than the new setpoint − 1 K, else X would be nearly the position the valve already has, held for 2 minutes. So it reads after hot water, or where it is stuck at the radiators' water. The new setpoint is the one commanded, its caps applied: where a cap brings it within 1 K of the reading, the ramp. And it is not more than 1 K cooler than the mixed water, which cannot be warmer than what feeds it. The boiler's water, the mixed water and the position are those read in this step.
+   A circuit that claims no water needs only its valve written closed for 240 s, counted from the first closed step of this session (kept in the drive: a restart leaves no time of the last write). Every such circuit must be able to.
+
+Two guards tried and dropped. "The mixed water near its target" within 1.5 to 3 K sent 14 to 28 % of ordinary houses to the ramp and closed oftener than none, as the water swings with the burner. "The mixed water fits the position" (a share of at least half the position squared) was in this plan first; an independent check of the simulation found that it refused 10 % of
+ordinary houses and half of those where the burner had just rested, and that the plain comparison above did better. Tried again on 800 new houses, that held. The 2 minutes after hot water came last, from the plan's critic, with hot water made at 50 to 75 °C (600 houses, `quick-fix-11.md`): where it ended just as the radiators called, 25.5 % closed today, 30.2 % without them, 25.5 % with; 10 or 20 minutes only bring the ramp back where X does better (`quick-fix-10.md`).
+
+The first form of this rule was worse than today in three places. The owner (2026-12-26) had them looked into before deciding; the flow counted at most 3 K over the old setpoint, the quicker reopening and the closing only in hot water came of it, one for each. Before and after, the three together on 400 houses drawn anew
+(`research/2026-12-26-valve-trials-results/quick-fix-13.md`; each alone, with what was tried and dropped, in `quick-fix-12-cool.md`, `-dhw.md`, `-stuck.md`), closed for safety:
+
+| | Today | The step, the valve as today | The rule before | **The rule now** |
+|---|---|---|---|---|
+| Ordinary houses | 3.0 % | 12.8 % | 0.8 % | **0.8 %** |
+| The circuit's highest equal to its target | 74.2 % | 86.0 % | 11.8 % | **10.2 %** |
+| VT releases the boiler 1 to 10 minutes late | 7.8 % | 10.5 % | 1.5 % | **1.2 %** |
+| The boiler lights 1 to 15 minutes late | 19.0 % | 20.5 % | 7.5 % | **7.5 %** |
+| The burner out for 5 minutes before | 5.5 % | 12.2 % | 1.8 % | **1.8 %** |
+| The circuit began cold 8 to 20 minutes before | 2.0 % | 2.5 % | 1.2 % | **1.2 %** |
+| The boiler's reading stuck at the radiators' water | 3.0 % | 12.8 % | 3.0 % | **3.0 %** |
+| The reading stuck 1.5 to 5 K under the new setpoint | 3.0 % | 12.8 % | 11.2 % | **1.2 %** |
+| Hot water ending as the radiators call | 25.5 % | 29.5 % | 25.5 % | **25.5 %** |
+| Hot water beginning 0 to 2 minutes after the call | 26.5 % | 28.0 % | 28.2 % | **2.0 %** |
+| Hot water beginning 2 to 10 minutes after | 29.8 % | 31.8 % | 32.5 % | **2.2 %** |
+| Hot water beginning 10 to 30 minutes after | 33.0 % | 33.8 % | 33.8 % | **1.8 %** |
+| Hot water beginning 30 to 60 minutes after | 35.8 % | 36.0 % | 35.0 % | **16.5 %** |
+| A minute of hot water every 3 minutes, for 50 minutes | 4.0 % | 10.2 % | 0.0 % | **0.5 %** |
+
+And the minutes in the first hour with the mixed water more than 2 K too cool, median and slowest tenth:
+
+| | Today | The rule before | **The rule now** |
+|---|---|---|---|
+| Ordinary houses | 0 / 5.2 | 2.0 / 13.1 | **2.0 / 7.2** |
+| The burner out for 5 minutes before | 3.0 / 16.5 | 10.4 / 18.0 | **5.9 / 16.7** |
+| The circuit began cold 8 to 20 minutes before | 4.4 / 11.8 | 10.7 / 16.7 | **5.2 / 13.5** |
+| VT releases the boiler 1 to 10 minutes late | 9.1 / 19.5 | 15.3 / 23.4 | **11.8 / 19.1** |
+| Hot water beginning 2 to 10 minutes after | 25.6 / 39.5 | 27.8 / 40.6 | **29.3 / 40.0** |
+
+Radiators' water after, median: 13.4 minutes today, **2.4** with the rule; the slowest tenth 20.3 and 7.7. Mixed water above the target, 95 % of ordinary houses: 6.3 and 4.4 K. The guards send about 2 ordinary houses in 100 to the ramp.
+
+- **After a rest of the burner no rule at all, or X only once the water warms** (the owner's question, 2026-12-26; `quick-fix-14.md`, 400 other houses, the burner out for 5 minutes before): with no X there, the floor is too cool for 3.9 minutes as today (3.6), but 10.2 % close, today 4.2 % and with X 0.5 %: the water does pass the limit. With X once the measured water had risen by 2 K, or after 2 minutes, 0.5 % close and the
+  floor is as cool as with X at once (6.5 against 6.2 minutes): the cause is X worked out from cooled water, not its moment. In ordinary houses the waiting saves 1.7 minutes (0.3 against 2.0) and where the boiler lights late it closes less often (1.5 against 5.5 %), but oftener where the highest equals the target (19.5 against 8.8 %) or the tank is charged beside the heating (3.2 against 1.0 %). Left out: one more state for a small gain.
+- **2 minutes, not 3, 5 or 10**: closed 0.1, 0.4, 0.8 and 2.0 % (`quick-fix-5.md`). In ordinary running the valve moves as today.
+- **Nowhere closed for safety oftener than today** in the 29 cases tried (`quick-fix-13-taps.md` holds four of them). The step alone, the valve as today, is worse than the ramp in nearly all of them.
+- **The price**: some 1 to 3 minutes more too cool in the median with no hot water, as X must close before the hot water comes. The floor's heat in the hour is some 10 % less in ordinary houses, partly because today's water overshoots; against water at its target all hour it lacks 1.5 %, and 10 % where VT releases late, some 0.4 kWh, by our own estimate 0.15 K of a slab's temperature (65 mm of screed, 80 m²).
+- **The price in hot water**: 4 to 5 minutes more too cool in the median, the floor's heat in the hour some 15 % less (2.93 against 3.45 kWh), the mixed water back 6 to 7.5 minutes later than today. Part of today's quick return is the overheating itself. Where hot water runs across the end of the 60 minutes the rule ends in the middle of it.
+- **A setpoint write that fails**: the 2 minutes count by the command to heat, not by the setpoint reaching the boiler. Where the write fails for longer than them, today's loop has the valve again when the warmer water comes, as where the boiler lights late.
+- **A hot-water signal that lies** (stuck on, or every burn told as hot water, where "heating active" is stuck off): the plugin takes a draw for none only after 2 hours, so the valve may not open again until the 60 minutes are over; one house in ten was too cool for some 70 minutes, half of them for 3. Never too hot. With burns told as draws, each new step starts another hour.
+- **A reading that freezes at a random moment** lands in the band just under the new setpoint in some 5 % of cases, on assumed days of calls; over all such readings the rule closes 2.5 %, today 4.8 %.
+- **Hard cases that still close** (a bench of single cases, not in those files): the valve wide open, the water leaping 25 K in 30 s and a drive of 240 s, with a highest 2.5 or 5 K above the target. The safety closes the valve there, as it should.
+
+Code: `core/controller.py` (`ControlInputs` gets the circuits that can take X, none by default, and the fresh flow, none by default; `_choose_water` takes them out of `valves`; the flow is held against the new setpoint in `_ramp`, the one place that knows it with its caps and the setpoint before, and refused there the joining is dropped and the ramp goes on; the step told in the decision), `core/mixing.py` (`ValveDrive`: X, the time of heating still to stand, when X was taken and when it ended, the new setpoint, closed since when; `drive_valve`; who can take X, a pure function), `mixing_drive.py` (the step, the flow and hot water passed; X tried again), `control.py` (the wiring). Nothing else.
+The inputs hold the valve's state of the step before: X is worked out from the readings of its own step.
+
+Tests, on what is written to the valve and the boiler: the gate of rule 8 again, the flow 16 and 25 K up within 30 s, drives of 60 to 240 s: never above the highest + 2 K for 60 s but for the hard cases above, where the valve must be closed and not reported stuck; X in the very step of the setpoint; nothing moved for 2 minutes, then the loop without a leap; a step of 2.9 and of 3 K, each also beside a valve that cannot take X: the ramp; X 10 s after a move of the loop, and with the boiler off;
+VT's delay of 0 and 600 s; the ramp, a start after a pause, a cold start, the burner out and the water swinging by itself: the same writes as today; the safety, the claim's end and the hand-back inside the 2 minutes; hot water beginning inside them; positions 0 and 100 %; a highest equal to the target; a second group joining inside them: the ramp; two valves, one by target: the ramp; a restart beside an idle closed valve; the reading just under the new setpoint − 1 K (X), at it and above it (the ramp); 1 K cooler than the mixed water (X) and just over (the ramp); the flow at g and just under it (the ramp beside mixed water at its target; X only where the mixed water is as cold); hot water ended just under and just over 2 minutes ago, and the reading low after it; a cap that brings the new setpoint within 1 K of the flow: the ramp.
+After X: the quicker reopening at its edges (1 K under the target, the flow 1 K under the new setpoint, 10 minutes), never above 5 % a step, never with the flow stale or missing; hot water beginning inside the 2 minutes, just after, and 59 and 61 minutes after X: never a wider valve while it lasts nor for 2 minutes after, closing where the mixed water is too warm, then open again; hot water unknown, one stuck on from just after X (free again after 60 minutes), every burn told as hot water, a draw every 3 minutes for an hour; "Hot water has priority" off: the loop as today; each end of the two rules (closed for safety, the claim's end, a hand-back, a restart, the clock set back inside the 10 and the 60 minutes, X never written); a new step within the 10 minutes; no step before: the same writes as today, in hot water too.
+Negative: the flow NaN, missing, stale, in °F, stuck at the radiators' water (the ramp) and a little under the new setpoint (X from the old setpoint + 3 K), cooler than the mixed water, lost inside the 2 minutes; the mixed water lost at the step; the clock back and an hour forward inside them; X's write failing once (X goes out at the next step) and always (dropped after the 2 minutes, today's loop); hot water unknown; the setpoint's write failing; the valve unavailable with no write due: each the ramp, or, where the step is already given, X or today's loop; never a wider valve. The tests of rule 8 drive a valve by its target and stay; those by position are new.
+
+J4 on the instance whose valve takes a position: MV1 to MV7 again, as they run this loop (MV8 runs with control off). MV3 alone has radiators joining a circuit that heats: its step is just above rule 1's 3 K (34.6 to about 37.9 °C) and needs a change and checks there alone. The change: the bedroom calls only once the circuit's mixed water is at its target and the flow is under 36 °C, about 1 K more than the guard needs (the simulator lets the water swing up to 5 K above its setpoint) (today it calls while the valve has hardly opened, so its position would tell nothing yet). The checks: the setpoint near the curve within two minutes of the call, as WC3 checks it, the valve closed to X in that step, and the mixed water near its target after.
+The guards, VT's delay and a failed write have no scenario: the tests above cover them. On the instance whose controller takes a target the ramp stays, and nothing is to be repeated for it.
+With them, at the owner's word (2026-12-26), one new scenario on the gateway instance for the setting of PR 609 that no scenario sets, **WC7** (`devenv/j4/water.py`, described in the test environment's document): "Floor curve ramp" at 3 K a minute beside a setpoint ramp of 1, the warmer rooms stop calling, and the
+setpoints written fall at the field's pace after the hold. Its code comes with this part's; it changes nothing in the plugin.
+
+Docs, English and Polish: the guide's and the scope's sentences on the ramp beside a mixing valve (with the scope's table row): the quick rise needs a valve run by position, and what "Hot water has priority" tells it (with the option's description, in both languages); the technical document and MV3 in the test environment's; the changelog's sentence on the ramp inside the item there, no second item.
+
+### The rest
+
+What the rest of W58 holds, for 0.3.1 or later, planned on its own first. The owner (2026-12-26) put it in this order, after a look at eight situations of the valve
+(`research/2026-12-26-valve-situations-summary.md`, git-ignored, and the four reports beside it):
+
+1. **Hot water made while the circuit calls** (first), with no step in the hour before it; the first part covers the hour after one. Today the loop opens the valve while no heat comes, and hot leftover water then meets it: closed for safety in 27.4 % of the simulated houses where hot water
+   began 5 minutes after the radiators' call, 24.5 % where it ended at it. Idea: during hot water the valve may close, never open; then a position by the boiler's measured water, held while that water is well above
+   its level before. Makers close or restrict the mixer then.
+2. **A ceiling while the boiler's water is too cold**, for three situations: the start after a long pause, the burner out and lit again while rooms call, a boiler that does not light. The valve does not open beyond
+   the position worked out for water at the setpoint while the boiler's water is clearly short of it; let go after some 15 minutes without a rise. Our own inference, untried: no source has it as such. The owner's
+   question behind it: at a cold start the mixer should be open, but at the position right for the water still to come.
+3. **What was listed before:**
+   - The valve waiting for the hot water in place of the first part's fixed 2 minutes, then corrected by the measured water.
+   - A field for the circuit's return sensor, optional: the circuit's own return is recommended; the boiler's may be used, with a larger error. Used as it is, the boiler's return did **worse than no sensor**:
+     once radiators warm it, the valve closes too far, for some 19 minutes in the median. So it is left out while too warm.
+   - The mixed water and the valve's position kept. The plugin keeps neither today.
+   - Later, as a part of its own: the position learnt from them. Learning shortened the cool spell to about a minute, from some ten steady moments; the plain formula was as safe.
+
+Left as they are, decided: the radiators' end (the setpoint falling) and a missing boiler sensor (control hands back as today). Struck out: the start after a short pause (within the hold the valve stands and the
+setpoint does not jump; after it the valve is closed).
+
+It needs a sensor of the boiler's water and a valve that takes a position; elsewhere the ramp stays. The drive's run time need not be known. Not known: a real house (all ranges are assumed), a controller that takes
+a target, two mixed circuits.

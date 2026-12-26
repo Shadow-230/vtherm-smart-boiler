@@ -21,8 +21,10 @@ are GitHub pre-releases.
 - **Water for the circuits that call**: the boiler gives the water of the calling circuit that
   needs the warmest. Before, the water came from one curve. When a circuit that needs warmer water
   starts to call, the setpoint goes at once to 2 °C below its water and the ramp does the rest,
-  so the radiators do not wait a quarter of an hour. Beside a mixing valve the plugin runs, the
-  water still rises by the ramp. If you raised Setpoint ramp for slow rises, you can set it back.
+  so the radiators do not wait a quarter of an hour. Beside a mixing valve the plugin runs by
+  position, the valve partly closes in the same step; where it cannot follow, and beside a valve run by
+  its controller's target, the water still rises by the ramp. Where the water now rises at once, a
+  Setpoint ramp raised for slow rises can be set back.
 - **Floor curve ramp**: you can set how fast the water falls once a warmer circuit stops calling,
   0.1 to 10 °C a minute, in the item Boiler water temperature. It shows only where a circuit has
   water of its own. Too high may make the boiler cycle; too low keeps the water too warm for

@@ -883,14 +883,45 @@ Do wody niższej grupy opada dopiero wtedy, gdy trzymanie wody cieplejszej grupy
 Opada w tempie rampy albo w tempie **Rampy krzywej podłogówki**, jeśli ją ustawisz
 ([12.12](#1212-temperatura-wody-z-kotła)).
 
-Obok obiegu za zaworem mieszającym, który prowadzi wtyczka, woda nadal rośnie w tempie rampy. Taki
-zawór po dołączeniu grupy startuje szeroko otwarty, a skok wody kotła mógłby na minutę lub dwie
-zostawić wodę zmieszaną powyżej najwyższej obiegu, więc zawór zamknąłby się dla bezpieczeństwa.
-Rampa trzyma wodę zmieszaną w zakresie.
+**Obok zaworu mieszającego, który prowadzi wtyczka.** Tu skok wody kotła jest bezpieczny tylko
+wtedy, gdy zawór zdąży się przymknąć. Inaczej woda zmieszana mogłaby przez minutę lub dwie być
+powyżej najwyższej wody obiegu, a zawór zamknąłby się dla bezpieczeństwa.
 
-Krótkie wezwanie daje podłodze więcej ciepła niż dawniej, ale nigdy wodę wyższą od jej
-najwyższej. Jeśli podniosłeś **Rampę nastawy** z powodu wolnego wzrostu, możesz ją cofnąć. Jeśli
-obniżyłeś ją, by uciszyć rury, nie spowalnia już dołączającej grupy; pomaga woda dla dwóch
+- **Zawór, który przyjmuje położenie**, nadąża. Woda kotła rośnie od razu, a w tym samym kroku
+  wtyczka przymyka zawór do położenia wyliczonego dla cieplejszej wody. Wzrost poniżej 3 °C nie
+  wymaga takiego ruchu. Zawór stoi tak około dwóch minut, liczonych wtedy, gdy kocioł ma polecenie
+  grzać. Potem wtyczka znów prowadzi go według wody zmieszanej. W symulacji, nie w domu z
+  pomiarami, grzejniki miały swoją wodę po 2–3 minutach zamiast po około 13.
+- **Zaworu prowadzonego przez temperaturę zadaną sterownika** nie da się tak przymknąć, więc woda
+  nadal rośnie w tempie rampy.
+
+Obok zaworu, który przyjmuje położenie, woda też rośnie w tempie rampy, gdy:
+
+- kocioł grzeje ciepłą wodę albo grzał ją w ostatnich dwóch minutach;
+- wtyczka nie ma świeżego odczytu wody kotła;
+- ten odczyt jest już najwyżej 1 °C poniżej nowej nastawy albo wyżej, albo jest o ponad 1 °C
+  chłodniejszy niż woda zmieszana;
+- zawór jest niedostępny, nie przyjął ostatniego polecenia albo jest zamknięty dla bezpieczeństwa;
+- trwają jeszcze dwie minuty zaworu po wcześniejszym wzroście;
+- trzymanie wody jego obiegu właśnie się skończyło albo sterowanie dopiero ruszyło, a zawór jest
+  zamknięty krócej niż 4 minuty.
+
+Przy kilku zaworach mieszających wystarczy jeden, który nie może nadążyć, by została rampa.
+
+Co możesz zauważyć: woda podłogi może być przez kilka minut trochę za chłodna, bo zawór często
+przymyka się odrobinę za mocno. Wtyczka otwiera go potem szybciej niż zwykle. Tam, gdzie **Ciepła
+woda ma priorytet** jest włączone ([4.8](#48-ciepła-woda)), przez godzinę po takim wzroście
+działa jeszcze jedna zasada: gdy grzeje się ciepła woda, i przez dwie minuty po niej, zawór może
+się przymykać, ale nie otwierać. Ciepło wtedy nie dopływa, a gorąca woda, która zostaje w rurach,
+trafiłaby na szeroko otwarty zawór. Podłoga może czekać na swoją wodę kilka minut dłużej. Nic z
+tego nie zastępuje własnego ogranicznika bezpieczeństwa podłogi
+([4.10](#obieg-za-zaworem-mieszającym)).
+
+Krótkie wezwanie daje podłodze więcej ciepła niż dawniej, ale cel jej wody nigdy nie jest
+powyżej jej najwyższej. Tam, gdzie woda rośnie teraz od razu, **Rampę nastawy** podniesioną z powodu
+wolnego wzrostu możesz cofnąć; obok zaworu prowadzonego przez temperaturę zadaną sterownika o
+wzroście nadal decyduje rampa. Jeśli obniżyłeś ją, by uciszyć rury, nie spowalnia już grupy, której
+woda rośnie od razu; pomaga woda dla dwóch
 obiegów leżąca bliżej siebie.
 
 Gdy grzanie rusza po przerwie, woda zaczyna od własnej temperatury wzywającej grupy, bez rampy.
@@ -1232,6 +1263,13 @@ Przy złej odpowiedzi **Nie daje ciepła** myli się podczas ciepłej wody: algo
 czyta, wstrzymuje naukę bez potrzeby albo uczy się z poborów, które zabrały pomieszczeniom ciepło.
 Rozróżnianie, czy kocioł grzał dom, czy wodę, od niej nie zależy.
 
+Odpowiedź dotyczy też zaworu mieszającego, który wtyczka prowadzi przez położenie. Z priorytetem,
+przez godzinę po szybkim wzroście temperatury wody grzewczej, zawór może się przymykać, ale nie
+otwierać, gdy grzeje się ciepła woda ([4.4](#44-temperatura-wody)). Błędnie ustawiony priorytet
+może w tej godzinie zostawić podłogę chłodniejszą, niż trzeba. Przy błędnym braku priorytetu zawór
+może się szeroko otworzyć, gdy ciepło nie dopływa, i zamknąć się dla bezpieczeństwa, gdy dojdzie
+do niego gorąca woda, która została w rurach.
+
 **Kocioł sam prowadzi ciepłą wodę.** Grzeje ją według własnej zadanej i własnej histerezy
 załączania: zasobnik jest ładowany, gdy spadnie tyle poniżej zadanej, aż do niej dojdzie. Wtyczka
 pokazuje, jak zachowuje się kocioł. Sama nigdy nie zapisuje niczego do ciepłej wody: ani zadanej,
@@ -1568,7 +1606,8 @@ Formularz pyta, oprócz pokoi i tego, które z nich mają podłogówkę:
     sekund trochę go otwiera (najwyżej o 5 %) albo zamyka (najwyżej o 20 %), aż woda zmieszana
     będzie w granicach 0,5 °C od wody obiegu. Zawór pracuje, dopóki obieg rości do wody kotła, i
     zamyka się, gdy to roszczenie wygaśnie. Gdy kocioł ma polecenie nie grzać, zawór stoi w
-    miejscu.
+    miejscu. Gdy zaczyna wołać cieplejsza grupa i woda kotła rośnie od razu, wtyczka przymyka
+    zawór w tym samym kroku ([4.4](#44-temperatura-wody)).
   - Siłownik trójpunktowy na dwóch przełącznikach (otwórz, zamknij) nie jest obsługiwany.
 - **Ogranicznik bezpieczeństwa podłogi jest zamontowany** — pytanie, gdy któryś pokój obiegu ma
   podłogówkę. Norma europejska EN 1264-4 wymaga przy każdej podłodze grzanej wodą ogranicznika

@@ -1490,7 +1490,7 @@ def floor_drift(control: dict[str, object], role: str | None) -> list[str]:
 
 def water_drift(control: dict[str, object], role: str | None) -> list[str]:
     """The gateway instance's one circuit, all of it on the main curve: a W32 scenario that broke
-    off (WC2 to WC6) may leave a second one, or a water of its own, stored."""
+    off (WC2 to WC7) may leave a second one, or a water of its own, stored."""
     if role != "gateway":
         return []
     found = [] if control.get("circuits", 1) == 1 else [f"circuits: {control['circuits']}, not 1"]

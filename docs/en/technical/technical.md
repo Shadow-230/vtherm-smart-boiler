@@ -514,7 +514,9 @@ of its own, a fixed temperature), its mixer (`Mixer`) and its excess. Each step 
   cap is in the target first. A circuit of other automation with a need entity is remembered only
   once the entity has given a number since the circuit began to ask. Beside another
   circuit behind a mixing valve the plugin runs, whether it calls or not (its valve may still be
-  open after its hold), a joining group rises by the ramp; so does a
+  open after its hold), a joining group goes up at once only where every such valve can follow and
+  the boiler's measured water leaves it something to do (`_step_up`, W58, below); else it rises by
+  the ramp. So does a
   valve that opens again after a safety close, beside another claim. A fault, a hand-back, a
   settings save and a new session forget every group. `core/guards.py` lets the step's last value
   stand for 0.05 K off an exact one (`EXACT_K`), so the boiler's own limit is not taken for
@@ -614,6 +616,40 @@ from its own sensor only: the boiler's flow says nothing of it. The diagnostics 
 `entity`, `complete`, `limiter_missing`, `maximum`, `target_mode`, `fixed`, `slope`, `shift`,
 `excess_k` —, the status's `mixing` as Control state shows it, and the store's `mixing`
 ([Persistent state](#6-persistent-state)).
+
+**A valve as the setpoint goes up at once (W58; drive B only).** A leap of the boiler's water is
+given beside mixing valves only where each can follow it in the same step.
+
+- **When the step is given.** `MixingDrives.ready` names the circuits whose valve can follow
+  (`ControlInputs.mixing_ready`): driven by position, its entity there, its last write good, not
+  closed for safety, no hot water now or within `HOT_WATER_TAIL_S` (120 s), whatever its priority;
+  unknown counts as none. `can_take` adds: control holds the valve, and it stands at no X. Where its
+  circuit claims water, the mixed water and the boiler's fresh reading are known, the boiler's at
+  most `X_FLOW_MARGIN_K` (1 K) the cooler. Where it claims none, the valve has been written closed
+  for `IDLE_CLOSED_S` (240 s) in this session. `_step_up` in `core/controller.py` then needs every
+  such circuit ready and the reading (`ControlInputs.flow`) more than `X_FLOW_MARGIN_K` below the
+  new setpoint. Else that claim follows the ramp. `ControlDecision.step` (`WaterStep`: the setpoint
+  before and the new one) tells the step to the valves.
+- **The position, X** (`position_for`): X = position × (flow − g) / (new setpoint − g), where g is
+  the circuit's target − `X_RETURN_BELOW_K` (5 K), an assumed return. The flow counts as at most
+  `X_FLOW_RISE_K` (3 K) above the setpoint before, so a reading stuck high still partly
+  closes the valve.
+  Neither water counts as less than the target + `X_WATER_ABOVE_K` (1 K). X is never wider than the
+  valve stands. Only a rise of `X_MIN_RISE_K` (3 K) or more takes a valve to X, and only a valve that
+  already regulates; else the loop runs on.
+- **For `X_HOLD_S`** (120 s) the loop moves nothing. The time counts only while the boiler is
+  commanded to heat, 60 s a step at most; a clock set back ends it. X is written at once, without
+  the loop's 30 s, also with the boiler commanded off. A failed write is tried again at each step
+  while X stands (`unwritten_valve`), then dropped. The safety, the claim's end and a hand-back end
+  X at once.
+- **After X** two rules change the loop. For `REOPEN_S` (10 min) its integral time is `REOPEN_TI_S`
+  (48 s, not 240 s) while the mixed water is more than `REOPEN_SHORT_K` (1 K) under its target and
+  the fresh flow is at least the new setpoint − 1 K; 5 % a step stays the most. For
+  `HOT_WATER_AFTER_X_S` (60 min, counted from the step) the valve does not open during hot water nor
+  for `HOT_WATER_TAIL_S` after it, and closes only where the mixed water is above the neutral zone.
+  This holds only where hot water has priority (`dhw_priority`). A safety close, the claim's end, a
+  hand-back, a restart and a clock set back to before their start end both rules; an X that never
+  went out starts neither.
 
 **The circuit the boiler mixes (`core/second_circuit.py`, `second_drive.py`; W32).** A circuit of
 the kind `through_boiler` (`CircuitControl.THROUGH_BOILER`, at most one) has its own water written
