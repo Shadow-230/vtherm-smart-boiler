@@ -41,7 +41,8 @@ FLOOR_ON_IT = {"unmixed_underfloor": "yes"}  # the user said so, as the floor ro
 FIXED_VALVE = {"control": "passive_fixed", "fixed_temperature": 40}
 OTHER = {"control": "separate"}
 NO_FLOOR = {"has_mixer": "no", "unmixed_underfloor": "no"}  # no mixer, no underfloor loops
-FLOOR_OWN_WATER = {"base": "floor_own_water"}
+FLOOR_OWN_WATER = {"water_choice": "floor_own_water"}  # each by the field it is about
+FLOOR_ROOMS_WATER = {"floor_choice": "floor_own_water"}
 HOT_FLOOR = {"max_flow": "max_flow_hot_floor"}
 
 
@@ -213,6 +214,14 @@ def test_the_floor_rooms_beside_others_are_asked_their_own_water(entities: dict[
     form = peek(entities, options, 1, marked | {"floor_choice": "fixed"})
     assert "floor_temperature" in shown(form)
     assert "water_excess" not in shown(form)
+    order = [str(marker) for marker in form["data_schema"].schema]
+    start = order.index("underfloor")  # the floor's rooms, their water, then the convectors
+    assert order[start : start + 4] == [
+        "underfloor",
+        "floor_choice",
+        "floor_temperature",
+        "convectors",
+    ]
     form = peek(entities, options, 1, {"zones": both, "underfloor": both, "floor_choice": "fixed"})
     assert not FLOOR & shown(form)  # every room is the floor: the circuit's own water
     assert "water_choice" in shown(form)
@@ -715,13 +724,13 @@ async def test_a_floor_given_water_of_its_own_is_told_once_what_must_protect_it(
     floor = STRAIGHT | FLOOR_ON_IT | {"zones": both, "underfloor": [both[0]], "max_flow": 45}
     answers = floor | {"floor_choice": "own_curve"}
     result = await walk(hass, await open_circuit(hass, entry_id), answers)
-    assert result["errors"] == FLOOR_OWN_WATER
+    assert result["errors"] == FLOOR_ROOMS_WATER
     assert result["description_placeholders"]["lowest_water"] == "35 °C"
     assert "floor_choice" not in circuit_of(hass, entry_id)  # nothing stored by the warning
     fixed = floor | {"floor_choice": "fixed", "floor_temperature": 32}
     result = await answer(hass, result, fixed)  # another answer: reveals its temperature
     result = await answer(hass, result, fixed)
-    assert result["errors"] == FLOOR_OWN_WATER  # and is said again for it
+    assert result["errors"] == FLOOR_ROOMS_WATER  # and is said again for it
     await saved(hass, await answer(hass, result, fixed))
     stored = circuit_of(hass, entry_id)
     assert (stored["floor_choice"], stored["floor_temperature"]) == ("fixed", 32)
@@ -742,7 +751,7 @@ async def test_the_warning_names_the_lowest_water_in_fahrenheit(
     result = await walk(
         hass, await open_circuit(hass, entry_id), floor | {"floor_choice": "own_curve"}
     )
-    assert result["errors"] == FLOOR_OWN_WATER
+    assert result["errors"] == FLOOR_ROOMS_WATER
     assert result["description_placeholders"]["lowest_water"] == "95 °F"  # 35 °C
 
 
@@ -759,7 +768,7 @@ async def test_the_warning_names_the_lowest_water_in_force_where_none_is_stored(
     result = await walk(
         hass, await open_circuit(hass, entry_id), floor | {"floor_choice": "own_curve"}
     )
-    assert result["errors"] == FLOOR_OWN_WATER
+    assert result["errors"] == FLOOR_ROOMS_WATER
     assert result["description_placeholders"]["lowest_water"] != "—"
     assert "°C" in result["description_placeholders"]["lowest_water"]
 
@@ -774,10 +783,7 @@ async def test_an_unmixed_floors_highest_water_above_55_is_warned_of_once_and_co
     answers = floor | {"has_mixer": "no", "water_choice": "own_curve", "max_flow": 60}
     entry_id = await entry_with(hass, house(entities, STRAIGHT, OTHER))
     result = await walk(hass, await open_circuit(hass, entry_id, 2), answers)
-    assert result["errors"] == FLOOR_OWN_WATER
-    assert "max_flow" not in circuit_of(hass, entry_id, 2)  # nothing stored by a warning
-    result = await answer(hass, result, answers)
-    assert result["errors"] == HOT_FLOOR
+    assert result["errors"] == FLOOR_OWN_WATER | HOT_FLOOR  # both at once: one confirmation
     assert result["description_placeholders"]["hot_floor"] == "55 °C"
     assert "max_flow" not in circuit_of(hass, entry_id, 2)
     lowered = answers | {"max_flow": 54}  # no heat warning; the floor's water was told already
@@ -790,6 +796,29 @@ async def test_an_unmixed_floors_highest_water_above_55_is_warned_of_once_and_co
     assert result["errors"] == HOT_FLOOR
     await saved(hass, await answer(hass, result, again))
     assert circuit_of(hass, entry_id, 2)["max_flow"] == 58
+
+
+async def test_a_shared_floors_own_curve_and_70_degrees_are_kept_with_one_confirmation(
+    hass: HomeAssistant, entities: dict[str, str]
+) -> None:
+    """The owner, 2026-12-26: both warnings at once, each by its field; the same answers again are
+    saved, and saved again without a word — until a value changes."""
+    both = [entities["living"], entities["bedroom"]]
+    entry_id = await entry_with(hass, house(entities, STRAIGHT | {"zones": both}))
+    answers = STRAIGHT | FLOOR_ON_IT | {"underfloor": [both[0]], "max_flow": 70}
+    answers |= {"floor_choice": "own_curve"}
+    before = circuit_of(hass, entry_id)
+    result = await walk(hass, await open_circuit(hass, entry_id), answers)
+    assert result["errors"] == FLOOR_ROOMS_WATER | HOT_FLOOR
+    assert circuit_of(hass, entry_id) == before
+    await saved(hass, await answer(hass, result, answers))
+    stored = circuit_of(hass, entry_id)
+    assert (stored["max_flow"], stored["floor_choice"]) == (70, "own_curve")
+    await saved(hass, await walk(hass, await open_circuit(hass, entry_id), answers))
+    hotter = answers | {"max_flow": 72}
+    result = await walk(hass, await open_circuit(hass, entry_id), hotter)
+    assert result["errors"] == HOT_FLOOR  # the new value alone
+    await saved(hass, await answer(hass, result, hotter))
 
 
 async def test_a_mixer_behind_the_floor_has_no_heat_warning(
@@ -910,7 +939,7 @@ async def test_the_floor_rooms_curve_starts_from_the_plugins_usual_slope_for_flo
     floor = STRAIGHT | FLOOR_ON_IT | {"zones": both, "underfloor": [both[0]], "max_flow": 45}
     answers = floor | {"floor_choice": "own_curve"}
     result = await walk(hass, await open_circuit(hass, entry_id), answers)
-    await saved(hass, await confirmed(hass, result, answers, FLOOR_OWN_WATER))
+    await saved(hass, await confirmed(hass, result, answers, FLOOR_ROOMS_WATER))
     stored = circuit_of(hass, entry_id)
     assert stored["floor_slope"] == DEFAULT_SLOPE_UNDERFLOOR
     assert "water_slope" not in stored  # the circuit itself keeps the main curve
@@ -1287,7 +1316,7 @@ async def test_the_floors_warning_is_not_said_again_when_only_another_field_chan
     floor = STRAIGHT | FLOOR_ON_IT | {"zones": both, "underfloor": [both[0]], "max_flow": 45}
     answers = floor | {"floor_choice": "own_curve"}
     result = await walk(hass, await open_circuit(hass, entry_id), answers)
-    assert result["errors"] == FLOOR_OWN_WATER
+    assert result["errors"] == FLOOR_ROOMS_WATER
     assert result["description_placeholders"]["lowest_water"] == "35 °C"  # the lowest in force
     await saved(hass, await answer(hass, result, answers | {"max_flow": 50}))
     assert circuit_of(hass, entry_id)["max_flow"] == 50
@@ -1326,7 +1355,7 @@ async def test_a_floors_fixed_temperature_is_in_the_users_unit_too(
     floor = STRAIGHT | FLOOR_ON_IT | {"zones": both, "underfloor": [both[0]], "max_flow": 113}
     answers = floor | {"floor_choice": "fixed", "floor_temperature": 86}
     result = await walk(hass, await open_circuit(hass, entry_id), answers)
-    await saved(hass, await confirmed(hass, result, answers, FLOOR_OWN_WATER))
+    await saved(hass, await confirmed(hass, result, answers, FLOOR_ROOMS_WATER))
     stored = circuit_of(hass, entry_id)
     assert stored["floor_temperature"] == pytest.approx(30.0)
     assert stored["max_flow"] == pytest.approx(45.0)

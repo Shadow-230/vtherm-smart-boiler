@@ -232,7 +232,9 @@ def test_the_names_are_the_plugins(runner: Any) -> None:
     assert control_config.floor_group("main") == water.FLOOR
     assert controller.Reason.LIMIT_CIRCUIT_MAX.value == water.CAPPED
     assert core_water.HOLD_S == water.HOLD_S
-    warnings = [{"base": config_flow.FLOOR_OWN_WATER}, {"max_flow": config_flow.HOT_FLOOR}]
+    warnings = [
+        {config_flow.FLOOR_CHOICE: config_flow.FLOOR_OWN_WATER, "max_flow": config_flow.HOT_FLOOR}
+    ]
     assert warnings == water.FLOOR_WARNINGS
     assert water.FLOOR_HIGHEST > config_flow.HOT_FLOOR_ABOVE_C
 
