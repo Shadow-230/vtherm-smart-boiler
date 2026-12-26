@@ -1253,7 +1253,7 @@
                 "required": false,
                 "optional": true,
                 "label": "Woda tego obiegu",
-                "helper": "Krzywa główna, własna krzywa (ustawiana na stronie Smart Boiler) albo stała temperatura. Wygrywa najcieplejsza woda, jakiej potrzebuje grzejący obieg. Za chłodna: pokoje marzną. Przy dwóch obiegach prosto z kotła sterowanie czeka na odpowiedź."
+                "helper": "Krzywa główna, własna krzywa (ustawiana na stronie Smart Boiler) albo stała temperatura. Wygrywa najcieplejsza woda, jakiej potrzebuje grzejący obieg. Za chłodna: pokoje marzną. Przy dwóch obiegach prosto z kotła sterowanie czeka na odpowiedź. Jak szybko woda spada po cieplejszym obiegu, ustawiasz polem „Rampa krzywej podłogówki” w „Temperatura wody z kotła”."
               },
               {
                 "selector": {
@@ -1505,7 +1505,7 @@
                 "required": false,
                 "optional": true,
                 "label": "Woda tego obiegu",
-                "helper": "Krzywa główna, własna krzywa (ustawiana na stronie Smart Boiler) albo stała temperatura. Wygrywa najcieplejsza woda, jakiej potrzebuje grzejący obieg. Za chłodna: pokoje marzną. Przy dwóch obiegach prosto z kotła sterowanie czeka na odpowiedź."
+                "helper": "Krzywa główna, własna krzywa (ustawiana na stronie Smart Boiler) albo stała temperatura. Wygrywa najcieplejsza woda, jakiej potrzebuje grzejący obieg. Za chłodna: pokoje marzną. Przy dwóch obiegach prosto z kotła sterowanie czeka na odpowiedź. Jak szybko woda spada po cieplejszym obiegu, ustawiasz polem „Rampa krzywej podłogówki” w „Temperatura wody z kotła”."
               },
               {
                 "selector": {
@@ -1802,7 +1802,7 @@
                 "required": false,
                 "optional": true,
                 "label": "Woda tego obiegu",
-                "helper": "Krzywa główna, własna krzywa (ustawiana na stronie Smart Boiler) albo stała temperatura. Wygrywa najcieplejsza woda, jakiej potrzebuje grzejący obieg. Za chłodna: pokoje marzną. Przy dwóch obiegach prosto z kotła sterowanie czeka na odpowiedź."
+                "helper": "Krzywa główna, własna krzywa (ustawiana na stronie Smart Boiler) albo stała temperatura. Wygrywa najcieplejsza woda, jakiej potrzebuje grzejący obieg. Za chłodna: pokoje marzną. Przy dwóch obiegach prosto z kotła sterowanie czeka na odpowiedź. Jak szybko woda spada po cieplejszym obiegu, ustawiasz polem „Rampa krzywej podłogówki” w „Temperatura wody z kotła”."
               },
               {
                 "selector": {
@@ -2069,14 +2069,14 @@
       },
       {
         "item": "control_curve",
-        "label": "Najniższa temperatura wody",
+        "label": "Temperatura wody z kotła",
         "state": "ok",
         "missing": 0,
         "forms": [
           {
             "step_id": "control_curve",
-            "title": "Najniższa temperatura wody",
-            "description": "Now: control on.\n\nNajniższa temperatura wody; samą krzywą grzewczą ustawiasz na stronie Smart Boiler, a woda nie przekracza maksimum obiegów (—; 70 °C, gdy brak) ani maksimum kotła (—).",
+            "title": "Temperatura wody z kotła",
+            "description": "Now: control on.\n\nWoda, którą daje kocioł; samą krzywą grzewczą ustawiasz na stronie Smart Boiler, a woda nie przekracza maksimum obiegów (—; 70 °C, gdy brak) ani maksimum kotła (—).",
             "fields": [
               {
                 "selector": {

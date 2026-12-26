@@ -842,7 +842,7 @@ var Pe = {
 			help: {
 				slope: "How much warmer the water gets for each degree colder outside. Too steep wastes gas; too flat leaves rooms cold in frost.",
 				shift: "Moves the whole curve up or down by the same amount at every outdoor temperature. Too high wastes gas; too low leaves rooms cold.",
-				ramp_k_per_min: "How fast the water setpoint may change, in {unit} per minute. Too fast makes the burner's power jump; too slow warms the rooms late.",
+				ramp_k_per_min: "How fast the setpoint follows the curve, up and down, in {unit} per minute. When a circuit that needs warmer water starts to call, the setpoint goes almost there at once. Too fast makes the burner's power jump; too slow warms the rooms late.",
 				decision_interval_min: "How often the plugin sets the water temperature again, in minutes. Too short moves the water often; too long follows the weather late."
 			},
 			which: "Curve to change",
@@ -1871,7 +1871,7 @@ var Pe = {
 			help: {
 				slope: "O ile cieplejsza jest woda na każdy stopień chłodniej na zewnątrz. Za strome marnuje gaz; za płaskie zostawia pokoje zimne w mrozy.",
 				shift: "Przesuwa całą krzywą w górę albo w dół o tyle samo przy każdej temperaturze na zewnątrz. Za wysoko marnuje gaz; za nisko zostawia pokoje zimne.",
-				ramp_k_per_min: "Jak szybko może się zmieniać nastawa wody, w {unit} na minutę. Za szybko daje skoki mocy palnika; za wolno pokoje nagrzewają się późno.",
+				ramp_k_per_min: "Jak szybko nastawa idzie za krzywą, w górę i w dół, w {unit} na minutę. Gdy zaczyna wołać obieg, który potrzebuje cieplejszej wody, nastawa od razu dochodzi prawie do niej. Za szybko daje skoki mocy palnika; za wolno pokoje nagrzewają się późno.",
 				decision_interval_min: "Jak często wtyczka od nowa ustala temperaturę wody, w minutach. Za krótko często zmienia wodę; za długo późno idzie za pogodą."
 			},
 			which: "Zmieniana krzywa",
@@ -15732,17 +15732,17 @@ function Bf(e, t, n) {
 }
 function Vf(e, t, n, r, i) {
 	let a = n?.ramp_k_per_min;
-	return t.why.map((t) => {
-		if (t.kind === "off") return e("sent_setpoint.off");
-		if (t.kind === "reason") {
-			let e = i(t.code);
+	return t.why.map((o) => {
+		if (o.kind === "off") return e("sent_setpoint.off");
+		if (o.kind === "reason") {
+			let e = i(o.code);
 			return e && `${e}.`;
 		}
-		let n = K(t.target, r);
-		return typeof a == "number" && Number.isFinite(a) && a > 0 ? e("sent_setpoint.ramp", {
-			target: n,
+		let s = K(o.target, r), c = n?.fall_k_per_min;
+		return !(typeof c == "number" && Number.isFinite(c) && c > 0 && t.value > o.target) && typeof a == "number" && Number.isFinite(a) && a > 0 ? e("sent_setpoint.ramp", {
+			target: s,
 			rate: Bt(a, r)
-		}) : e("sent_setpoint.ramp_plain", { target: n });
+		}) : e("sent_setpoint.ramp_plain", { target: s });
 	}).filter(Boolean).join(" ");
 }
 // src/dashboard-widgets.ts

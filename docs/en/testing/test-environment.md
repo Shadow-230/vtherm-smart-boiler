@@ -790,7 +790,8 @@ the reason. The minutes are estimates.
 - WC2 (20 min): the update from 0.2.8 with two circuits. Control stands and writes nothing until
   the repair has an answer for both; a fixed water of 500 °C is refused.
 - WC3 (90 min): one circuit at a fixed 30 °C, one on the main curve. The warmer of those that call
-  wins, the hold lasts 15 minutes, and with nobody calling the water waits at the curve.
+  wins, and the setpoint rises at once to 2 °C below it. The hold lasts 15 minutes, and with nobody
+  calling the water waits at the curve.
 - WC4 (25 min): highest waters of 60 and 45 °C at −15 °C outdoors. The boiler's water never passes
   45 °C.
 - WC5 (40 min): a floor room on the radiators' circuit with a water of its own.

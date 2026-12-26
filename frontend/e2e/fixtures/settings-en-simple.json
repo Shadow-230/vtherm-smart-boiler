@@ -954,7 +954,7 @@
                 "required": false,
                 "optional": true,
                 "label": "This circuit's water",
-                "helper": "The main curve, a curve of its own (set on the Smart Boiler page) or a fixed temperature. The warmest water any heating circuit needs wins. Too cool: rooms stay cold. With two straight circuits, control waits for an answer."
+                "helper": "The main curve, a curve of its own (set on the Smart Boiler page) or a fixed temperature. The warmest water any heating circuit needs wins. Too cool: rooms stay cold. With two straight circuits, control waits for an answer. How fast the water falls after a warmer circuit is set by “Floor curve ramp” under “Boiler water temperature”."
               },
               {
                 "selector": {
@@ -1274,14 +1274,14 @@
       },
       {
         "item": "control_curve",
-        "label": "Lowest water temperature",
+        "label": "Boiler water temperature",
         "state": "ok",
         "missing": 0,
         "forms": [
           {
             "step_id": "control_curve",
-            "title": "Lowest water temperature",
-            "description": "Now: control on.\n\nThe lowest water temperature; the heating curve itself is set on the Smart Boiler page, and the water stays under the circuits' maximum (—; 70 °C if none) and the boiler's (—).",
+            "title": "Boiler water temperature",
+            "description": "Now: control on.\n\nThe water the boiler gives; the heating curve itself is set on the Smart Boiler page, and the water stays under the circuits' maximum (—; 70 °C if none) and the boiler's (—).",
             "fields": [
               {
                 "selector": {

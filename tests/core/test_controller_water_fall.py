@@ -189,7 +189,7 @@ def test_the_curve_s_own_fall_keeps_the_ramp(fall: float) -> None:
 
 
 def ask_steps(count: int, need, asks) -> list[ControlInputs]:
-    """The floor calls throughout; the circuit without a group asks by ``asks(i)``, needs ``need(i)``."""
+    """The floor calls throughout; the one without a group by ``asks(i)``, needing ``need(i)``."""
     return [
         replace(s, circuit_requests={"fan": asks(i)}, circuit_needs={"fan": need(i)})
         for i, s in enumerate(by_minute(count, bath=range(count)))

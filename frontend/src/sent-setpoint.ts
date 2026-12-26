@@ -96,7 +96,8 @@ export function sentWhyText(
       }
       const target = formatTemperature(part.target, language);
       // W55: on its way down with a rate of its own set, the pace may be that one or the ramp's.
-      const ownFall = typeof curve?.fall_k_per_min === "number" && sent.value > part.target;
+      const fall = curve?.fall_k_per_min;
+      const ownFall = typeof fall === "number" && Number.isFinite(fall) && fall > 0 && sent.value > part.target;
       return !ownFall && typeof rate === "number" && Number.isFinite(rate) && rate > 0
         ? t("sent_setpoint.ramp", { target, rate: formatDifference(rate, language) })
         : t("sent_setpoint.ramp_plain", { target });

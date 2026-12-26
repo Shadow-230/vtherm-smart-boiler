@@ -179,6 +179,15 @@ async def test_wc3_fails_without_the_hold(bench: Any, monkeypatch: pytest.Monkey
     assert what.startswith("the hold of 900 s over after")
 
 
+async def test_wc3_fails_where_the_water_rises_by_the_ramp(
+    bench: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """W55: the warmer rooms' water reached a kelvin a minute."""
+    monkeypatch.setattr(controller, "_joins", lambda *_args: False)
+    done = await bench("WC3")
+    assert failed(done, "WC3") == ["the setpoint rises at once"]
+
+
 async def test_wc4_fails_where_only_the_calling_circuits_limit_counts(
     bench: Any, monkeypatch: pytest.MonkeyPatch
 ) -> None:

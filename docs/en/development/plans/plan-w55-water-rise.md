@@ -269,11 +269,11 @@ One transition, 16 runs each, minutes from the radiators' call; "short" is a bur
 
 1. ✅ The facts and this plan.
 2. ✅ A critic of the plan; the simulation filled in; the owner's answer (2026-12-26): W55-Q1 b, a step up at once, over a wait of 3 minutes; W55-Q2 by the plan's recommendation, a.
-3. The code. `core/water.py`: a group's need (`GroupNeed`) also tells whether its hold runs, valve closed or not. `core/controller.py`:
+3. ✅ The code. `core/water.py`: a group's need (`GroupNeed`) also tells whether its hold runs, valve closed or not. `core/controller.py`:
    the memory of rules 5 and 6, apart from `water_followed`; the ramp's starting point by rule 2. `core/guards.py`: `_clipped`'s 0.05 K, nothing
    else. The texts of the modules and of `_choose_water` are corrected. The page's one text, en and pl, and the page built.
    **3b**, after it: the fall's own rate and the part's new name, by the list in "The fall's own rate".
-4. The tests, beside step 3, from this plan.
+4. ✅ The tests, beside step 3, from this plan.
 5. A critic of both; the docs; their critic; the small local tests; one pull request.
 6. 🔒 J4 on the owner's word, with 0.3.0.
 
@@ -314,8 +314,8 @@ within half a minute: it failed, so rule 8. The tests now hold that beside an op
 
 Judged by the code in `devenv/j4/`:
 
-- **WC3** (`water.py`): one circuit at a fixed 30 °C calls, then all rooms: this very case. Its check waits up to 30 minutes for the water, so it passes with or without
-  this change. It needs one check more: within two steps of the call the setpoint is at most 2 K below the curve's.
+- **WC3** (`water.py`): one circuit at a fixed 30 °C calls, then all rooms: this very case. Its old check waits up to 30 minutes for the water, so it passes with or without
+  this change. Its new check: within two steps of the call the setpoint written is at most 2 K below the curve's.
 - **WC5**, **WC6** (`water.py`), **MV3** (`mixing.py`, also the hold) and **WD4** (`second.py`) bring a rise by a joining group about too. Their checks stay.
 - **E7** and **C6** (`run.py`) must pass unchanged: a circuit without a group, and a slow fall. The fall's own rate: no scenario sets the field; the tests cover it. MV3 and WD4 show its fall with the field empty.
 - The short burn itself is **not** J4's to show: the test bench's boiler (`sim/custom_components/boiler_sim/profiles.py`) has no fixed power at its start, so its water does

@@ -809,7 +809,8 @@ RUN z powodem. Minuty są szacunkiem.
 - WC2 (20 min): aktualizacja z 0.2.8 z dwoma obiegami. Sterowanie stoi i nic nie zapisuje, dopóki
   naprawa nie ma odpowiedzi dla obu; stała woda 500 °C jest odrzucana.
 - WC3 (90 min): jeden obieg ze stałymi 30 °C, drugi na głównej krzywej. Wygrywa cieplejsza woda z
-  tych, które wzywają, podtrzymanie trwa 15 minut, a gdy nikt nie wzywa, woda czeka na krzywej.
+  tych, które wzywają, a nastawa od razu rośnie do 2 °C poniżej niej. Podtrzymanie trwa 15 minut,
+  a gdy nikt nie wzywa, woda czeka na krzywej.
 - WC4 (25 min): najwyższa woda 60 i 45 °C przy −15 °C na zewnątrz. Woda z kotła nigdy nie
   przekracza 45 °C.
 - WC5 (40 min): pokój z podłogówką na obiegu grzejników, z własną wodą.

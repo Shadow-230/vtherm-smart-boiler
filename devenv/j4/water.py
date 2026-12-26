@@ -66,6 +66,9 @@ WATER_ISSUE = "circuit_water_needed_"
 # Whose water it is, as Control state's ``water_groups`` names them: the main curve's rooms, the
 # second circuit, the floor rooms of the first.
 MAIN, SECOND, FLOOR = "main", "circuit_2", "main:floor"
+JOIN_BELOW_K = (
+    2.0  # W55: a warmer circuit's water is reached this far at once, the rest by the ramp
+)
 FIXED = 30.0  # the second circuit's (WC2, WC3) and the floor's (WC5) fixed water, °C
 TOO_HOT = 500.0  # no water at all: the form must refuse it
 QUIET_S = 120.0  # WC2: nothing is written this long
@@ -365,9 +368,9 @@ async def _answer(r: Run, answers: list[dict[str, Any]]) -> tuple[int, dict[str,
 
 async def WC3(r: Run):
     """W32: two circuits fed straight, the bedroom's with a fixed 30 °C, the others on the main
-    curve: the bedroom alone calls: 30 °C; all: the warmer, the curve's; the others stop: the
-    curve's water held for 15 minutes after their last call, then the fall to 30 °C; nobody calls:
-    idle, water_basis nobody, the water waiting at the curve"""
+    curve: the bedroom alone calls: 30 °C; all: the warmer, the curve's, to 2 K below it at once
+    (W55); the others stop: the curve's water held for 15 minutes after their last call, then the
+    fall to 30 °C; nobody calls: idle, water_basis nobody, the water waiting at the curve"""
     circuits = [
         straight(MAIN, DOWNSTAIRS, water_choice="main_curve"),
         straight(SECOND, [BEDROOM], water_choice="fixed", water_temperature=FIXED),
@@ -377,7 +380,9 @@ async def WC3(r: Run):
         await start_with(r, circuits)
         await heat(r, [BEDROOM])
         await given(r, SECOND, fixed_water, "only the bedroom")
+        called = time.time()
         await rooms(r, ALL)
+        await _rises_at_once(r, called)
         await given(r, MAIN, lambda: curve_now(r), "all the rooms")
 
         await rooms(r, [BEDROOM])
@@ -399,6 +404,32 @@ async def WC3(r: Run):
         )
     finally:
         await put_back(r)
+
+
+async def _rises_at_once(r: Run, called: float) -> None:
+    """W55: the warmer rooms begin to call beside the bedroom: the setpoint written is at most 2 K
+    below the curve's water within two steps, where the ramp would take a kelvin a minute. The
+    control state's water is the target, there at once either way: only what is written tells."""
+
+    async def joined() -> bool:
+        return await whose(r) == ("calling", [MAIN])
+
+    async def risen() -> bool:
+        written, curve = r.cmds(called, "setpoint"), await curve_now(r)
+        return (
+            bool(written)
+            and curve is not None
+            and written[-1][1] >= curve - JOIN_BELOW_K - ROUNDING_K
+        )
+
+    if await until(r, joined, SETTLE_S, 2.0) is None:
+        raise AssertionError(f"the main curve's water was never asked for: {await whose(r)}")
+    took = await until(r, risen, 2 * STEP_S, 5.0)
+    r.check(
+        took is not None,
+        f"the setpoint rises at once: written {r.cmds(called, 'setpoint')}, the curve "
+        f"{await curve_now(r)} ({took and round(took)} s)",
+    )
 
 
 async def _held_then_falls(r: Run) -> None:
