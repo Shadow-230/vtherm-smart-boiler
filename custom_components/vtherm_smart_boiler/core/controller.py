@@ -123,7 +123,7 @@ is a mixer. Without any of them the main curve applies alone.
   calls, is held or neither, a joining group does so only where every such valve can follow at that
   step (``ControlInputs.mixing_ready``) and the boiler's measured water is still more than
   ``core.mixing.X_FLOW_MARGIN_K`` below the setpoint it would go to. Else it follows the ramp; it is
-  remembered all the same. The step is told to the valves (``ControlDecision.step``).
+  remembered all the same. Only such a step is told to the valves (``ControlDecision.step``).
 - W55, "The fall's own rate" (``ControlConfig.fall_k_per_min``; ``None``: the ramp's): once a group
   whose need was above the target neither calls nor is held, the setpoint falls at this rate to the
   target of the moment, whatever moves it (``_falls``). Every other fall is the ramp's.
@@ -743,8 +743,9 @@ class ControlDecision:
     # W33: the outdoor cut-off at this step, at every step — "would hold" while control is off,
     # handed back or latched.
     cutoff: CutoffState = field(default_factory=CutoffState)
-    # W58: the setpoint going up at once at this step, a group joining (W55), for the valves the
-    # plugin runs; ``None`` at every other step.
+    # W58: the setpoint going up at once at this step, a group joining beside mixing valves the
+    # plugin runs that can all follow, for those valves. ``None`` at every other step, also where a
+    # group with no other such valve in the house joins and lifts the setpoint at once (W55).
     step: WaterStep | None = None
 
 
@@ -1299,9 +1300,11 @@ def _heating_decision(
     rate = config.fall_k_per_min if own_rate else config.ramp_k_per_min
     # A step counts a minute at most here too: a clock jumping forward is no hour of ramp (PB-28).
     setpoint, ramping = _ramp(previous, target, cap, counted_s, rate)
-    step = None if rate is None else _step_up(previous, target, cap, chosen, inputs.flow)
-    if step is not None:
-        setpoint, ramping = step.setpoint, True
+    step: WaterStep | None = None
+    if rate is not None:
+        at_once, step = _step_up(previous, target, cap, chosen, inputs.flow)
+        if at_once is not None:
+            setpoint, ramping = at_once, True
     state = replace(state, water_needs=chosen.held, water_falling=falling and setpoint > target)
 
     mode = _heating_mode(fault, want_heat, outdoor.effective is None)
@@ -2277,26 +2280,31 @@ JOIN_BELOW_K = 2.0
 
 def _step_up(
     previous: float | None, target: float, cap: float, chosen: _Chosen, flow: float | None
-) -> WaterStep | None:
+) -> tuple[float | None, WaterStep | None]:
     """W55: the setpoint going up at once at this step, in place of the ramp's: to
     ``JOIN_BELOW_K`` below the need of a group that joins, or below the target where that is lower,
     however short the step; the ramp goes on from the next one. ``None`` where nobody joins, the
     setpoint is there already, or it starts at the target or falls to a cap (``_ramp``). W58: beside
     a mixing valve the plugin runs only where the boiler's measured water (``flow``) is known and
     more than ``X_FLOW_MARGIN_K`` below that setpoint: else the valve could not tell how much warmer
-    its water will be. That claim is then left out; another that needs no valve still counts."""
+    its water will be. That claim is then left out; another that needs no valve still counts. With
+    it the step as the valves are told it (``ControlDecision.step``): with the setpoint commanded,
+    and only where a claim beside them goes up — the others were asked of no valve."""
     if previous is None or previous > cap:
-        return None
-    starts = []
+        return None, None
+    alone = beside = previous
     if chosen.joining is not None:
-        starts.append(min(chosen.joining, target) - JOIN_BELOW_K)
+        alone = min(chosen.joining, target) - JOIN_BELOW_K
     if chosen.joining_valves is not None:
         start = min(chosen.joining_valves, target) - JOIN_BELOW_K
         water = usable(flow)
         if water is not None and water < start - X_FLOW_MARGIN_K - _EPSILON:
-            starts.append(start)
-    setpoint = max(starts, default=previous)
-    return WaterStep(previous, setpoint) if setpoint > previous + _EPSILON else None
+            beside = start
+    setpoint = max(alone, beside)
+    if setpoint <= previous + _EPSILON:
+        return None, None
+    told = beside > previous + _EPSILON
+    return setpoint, WaterStep(previous, setpoint) if told else None
 
 
 def _ramp(
