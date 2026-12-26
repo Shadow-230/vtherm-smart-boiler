@@ -805,6 +805,89 @@ describe("the minimum flow card, judged by water band (F)", () => {
     }
   });
 
+  // W54: the burns that cannot be judged.
+  const UNDECIDED = {
+    state: "undecided",
+    ...BAND,
+    counted_burns: 30,
+    short_share: 40,
+    undecided_burns: 7,
+    bands: [{ from: 30, to: 32, counted: 30, short: 12, undecided: 7 }],
+  };
+
+  it("undecided: Cannot tell in the value's place, and how many of the band's burns could not be judged", async () => {
+    const card = (await mount([sensor("unknown", UNDECIDED)])).lowestCard();
+    expect(card.big).toBe("Cannot tell");
+    expect(card.text).toMatch(/\b7\b/);
+    expect(card.text).toMatch(/\b30\b/);
+    expect(card.text).toContain("30–32 °C");
+    expect(card.text).not.toMatch(NEVER);
+    expect(card.text).not.toContain("undecided_burns");
+    const polish = (await mount([sensor("unknown", UNDECIDED)], { language: "pl" })).lowestCard();
+    expect(polish.big).not.toBe("Cannot tell");
+    expect(polish.big).not.toBe("");
+    expect(polish.big).not.toMatch(NEVER);
+    expect(polish.text).toMatch(/\b7\b/);
+    expect(polish.text).toContain("30–32 °C");
+    expect(polish.text).not.toMatch(NEVER);
+  });
+
+  it("undecided with no band or count told: Cannot tell with the plain reason, and no figure made up", async () => {
+    const card = (await mount([sensor("unknown", { state: "undecided" })])).lowestCard();
+    expect(card.big).toBe("Cannot tell");
+    expect(card.text).not.toMatch(NEVER);
+    expect(card.text).not.toMatch(/\d+ of \d+/);
+    expect(card.text.trim()).not.toBe("");
+  });
+
+  it("undecided tells the band in °F as Home Assistant gives it", async () => {
+    const entities = [state(MIN_FLOW, "unknown", { unit_of_measurement: "°F", ...UNDECIDED, reference: 86, reference_to: 89.6, bands: [{ from: 86, to: 89.6, counted: 30, short: 12, undecided: 7 }] })];
+    const card = (await mount(entities, { unit: "°F" })).lowestCard();
+    expect(card.big).toBe("Cannot tell");
+    expect(card.text).toContain("86–90 °F");
+    expect(card.text).not.toContain("°C");
+  });
+
+  it("undecided tells no count that is missing or wrong, and shows no junk", async () => {
+    for (const wrong of [undefined, Number.NaN, Number.POSITIVE_INFINITY, "7", null, -4, [], {}, true]) {
+      const attributes = {
+        ...UNDECIDED,
+        undecided_burns: wrong,
+        bands: [{ from: 30, to: 32, counted: 30, short: 12, undecided: wrong }],
+      };
+      const card = (await mount([sensor("unknown", attributes)])).lowestCard();
+      expect(card.big, JSON.stringify(wrong)).toBe("Cannot tell");
+      expect(card.text, JSON.stringify(wrong)).not.toMatch(NEVER);
+      expect(card.text).not.toContain("-4");
+      expect(card.text).not.toContain("true");
+      expect(card.text).not.toMatch(/\b7\b/);
+    }
+  });
+
+  it("the count of undecided burns stands beside the other facts wherever it is above zero, and only there", async () => {
+    for (const stateName of ["suggestion", "good_enough", "no_data", "short_everywhere"]) {
+      const value = stateName === "suggestion" ? "32" : "unknown";
+      const base = { state: stateName, ...BAND, counted_burns: 25, short_share: 20, bands: [{ from: 30, to: 32, counted: 25, short: 5 }] };
+      const above = (await mount([sensor(value, { ...base, undecided_burns: 7 })])).lowestCard();
+      expect(above.text, stateName).toMatch(/\b7\b/);
+      expect(above.text).not.toMatch(NEVER);
+      expect(above.text).not.toContain("undecided_burns");
+      const zero = (await mount([sensor(value, { ...base, undecided_burns: 0 })])).lowestCard();
+      const absent = (await mount([sensor(value, base)])).lowestCard();
+      expect(zero.text, stateName).toBe(absent.text);
+      expect(zero.big).toBe(absent.big);
+    }
+  });
+
+  it("the count of undecided burns that is wrong stands nowhere", async () => {
+    const base = { state: "good_enough", ...BAND, counted_burns: 25, bands: [{ from: 30, to: 32, counted: 25, short: 5 }] };
+    const absent = (await mount([sensor("unknown", base)])).lowestCard();
+    for (const wrong of [Number.NaN, Number.POSITIVE_INFINITY, "7", null, -4, [], {}, true]) {
+      const card = (await mount([sensor("unknown", { ...base, undecided_burns: wrong })])).lowestCard();
+      expect(card.text, JSON.stringify(wrong)).toBe(absent.text);
+    }
+  });
+
   it("good enough with no band told: No change needed with the plain reason", async () => {
     const card = (await mount([sensor("unknown", { state: "good_enough" })])).lowestCard();
     expect(card.big).toBe("No change needed");
@@ -951,6 +1034,9 @@ describe("the page's new words, in both languages", () => {
     "checks.progress_waits_spread",
     "checks.progress_waits_accuracy",
     "checks.lowest_water_why.short_everywhere",
+    "checks.lowest_water_why.undecided",
+    "checks.lowest_water_cannot_tell",
+    "checks.lowest_water_undecided_band",
     "checks.lowest_water_no_change",
     "checks.lowest_water_counting",
     "checks.lowest_water_no_value",
@@ -982,6 +1068,22 @@ describe("the page's new words, in both languages", () => {
       expect(localize("en", key).trim(), key).not.toBe("");
       expect(localize("pl", key).trim(), key).not.toBe("");
     }
+  });
+
+  it("fills the undecided band's text with the count, the band's burns and the band, in both languages", () => {
+    for (const language of ["en", "pl"] as const) {
+      const text = localize(language, "checks.lowest_water_undecided_band", { undecided: "7", counted: "30", band: "30–32 °C" });
+      expect(text, language).toContain("7");
+      expect(text, language).toContain("30");
+      expect(text, language).toContain("30–32 °C");
+      expect(text, language).not.toMatch(/\{\w+\}/);
+    }
+    expect(holes(localize("en", "checks.lowest_water_undecided_band"))).toEqual(["band", "counted", "undecided"]);
+    // The undecided count may be 1 or 2 to 4: no noun that must agree with it comes right after it
+    // (the `counted` figure is 20 or more, and may stand before its noun).
+    expect(localize("en", "checks.lowest_water_undecided_band")).not.toMatch(/\{undecided\} (burns|heating burns)\b/);
+    expect(localize("pl", "checks.lowest_water_undecided_band")).not.toMatch(/\{undecided\} (paleń|cykli|cykle|cykl|pale|palenia)\b/u);
+    expect(localize("en", "checks.lowest_water_cannot_tell")).toBe("Cannot tell");
   });
 
   it("leaves no English in the Polish words, except where the words are alike", () => {

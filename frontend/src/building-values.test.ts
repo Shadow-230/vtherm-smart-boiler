@@ -260,7 +260,7 @@ describe("the minimum flow temperature, judged by water band (W53)", () => {
   const sensor = (attributes: Record<string, unknown>, state = "unknown") => entity(state, attributes);
 
   it("says why nothing is proposed in each of its states, the new one too", () => {
-    for (const state of ["good_enough", "no_data", "short_everywhere"]) {
+    for (const state of ["good_enough", "no_data", "short_everywhere", "undecided"]) {
       expect(lowestWaterWhy(sensor({ state }))).toBe(`checks.lowest_water_why.${state}`);
     }
   });
@@ -269,6 +269,7 @@ describe("the minimum flow temperature, judged by water band (W53)", () => {
     expect(lowestWaterWords(sensor({ state: "good_enough" }))).toBe("checks.lowest_water_no_change");
     expect(lowestWaterWords(sensor({ state: "no_data" }))).toBe("checks.lowest_water_counting");
     expect(lowestWaterWords(sensor({ state: "short_everywhere" }))).toBe("checks.lowest_water_no_value");
+    expect(lowestWaterWords(sensor({ state: "undecided" }))).toBe("checks.lowest_water_cannot_tell");
     expect(lowestWaterWords(sensor({ state: "inactive" }))).toBe("checks.lowest_water_none");
     expect(lowestWaterWords(sensor({ state: "not_applicable" }))).toBe("checks.lowest_water_none");
   });
@@ -290,20 +291,62 @@ describe("the minimum flow temperature, judged by water band (W53)", () => {
         reference: 30,
         reference_to: 32,
         band_burns_needed: 20,
+        undecided_burns: 5,
         bands: [
-          { from: 28, to: 30, counted: 3, short: 1 },
-          { from: 30, to: 32, counted: 12, short: 4 },
+          { from: 28, to: 30, counted: 3, short: 1, undecided: 0 },
+          { from: 30, to: 32, counted: 12, short: 4, undecided: 5 },
         ],
         estimate_outdoor: 3,
       }),
     );
-    expect(look).toEqual({ band: [30, 32], counted: 12, needed: 20, outdoor: 3 });
+    expect(look).toEqual({ band: [30, 32], counted: 12, needed: 20, outdoor: 3, undecided: 5 });
+  });
+
+  it("reads no undecided burns from a plugin that does not tell them, and a zero as zero", () => {
+    // A house on a plugin before W54: the bands have only `counted` and `short`.
+    const older = lowestWaterLook(
+      sensor({ reference: 30, reference_to: 32, band_burns_needed: 20, bands: [{ from: 30, to: 32, counted: 12, short: 4 }] }),
+    );
+    expect(older.undecided).toBeNull();
+    expect(older.counted).toBe(12);
+    const none = lowestWaterLook(
+      sensor({
+        reference: 30,
+        reference_to: 32,
+        undecided_burns: 0,
+        bands: [{ from: 30, to: 32, counted: 12, short: 4, undecided: 0 }],
+      }),
+    );
+    expect(none.undecided).toBe(0);
+  });
+
+  it("reads no undecided count that is no finite number or is below zero, and keeps the others", () => {
+    for (const wrong of [...NOT_A_NUMBER, -4]) {
+      const look = lowestWaterLook(
+        sensor({
+          reference: 30,
+          reference_to: 32,
+          band_burns_needed: 20,
+          undecided_burns: wrong,
+          bands: [{ from: 30, to: 32, counted: 12, short: 4, undecided: wrong }],
+        }),
+      );
+      expect(look.undecided, JSON.stringify(wrong)).toBeNull();
+      expect(look.counted, JSON.stringify(wrong)).toBe(12);
+      expect(look.band).toEqual([30, 32]);
+    }
+  });
+
+  it("reads no undecided burns where there is no band to read them from", () => {
+    expect(lowestWaterLook(sensor({ state: "undecided" })).undecided).toBeNull();
+    expect(lowestWaterLook(undefined).undecided).toBeNull();
   });
 
   it("reads no band where the plugin names none (a house on an older plugin)", () => {
-    expect(lowestWaterLook(sensor({ reference: 30 }))).toEqual({ band: null, counted: null, needed: null, outdoor: null });
-    expect(lowestWaterLook(sensor({}))).toEqual({ band: null, counted: null, needed: null, outdoor: null });
-    expect(lowestWaterLook(undefined)).toEqual({ band: null, counted: null, needed: null, outdoor: null });
+    const nothing = { band: null, counted: null, needed: null, outdoor: null, undecided: null };
+    expect(lowestWaterLook(sensor({ reference: 30 }))).toEqual(nothing);
+    expect(lowestWaterLook(sensor({}))).toEqual(nothing);
+    expect(lowestWaterLook(undefined)).toEqual(nothing);
   });
 
   it("reads no band from edges that are no finite numbers, equal, or the wrong way round", () => {

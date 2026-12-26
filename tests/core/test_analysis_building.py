@@ -217,6 +217,59 @@ def test_a_kept_day_still_in_the_history_gets_its_bands_added() -> None:
     assert result.new_days == ()  # nothing else of the day is made again
 
 
+RC1_BANDS = {"main": [[30, 30, 21]], "device": [[30, 30, 21]]}  # as 0.3.0-rc.1 stored them
+
+
+def stored_by_the_release_candidate(start: float = W0, **changes: object) -> DaySummary:
+    """A kept day as it is read from what 0.3.0-rc.1 stored: bands of three numbers and no
+    counting rule read as none (``water_bands`` is ``None``), the rest of the day kept."""
+    stored = kept_day(start, water_bands=EXPECTED, settings="", **changes).to_dict()
+    read = DaySummary.from_dict(stored | {"water_bands": RC1_BANDS})
+    assert read.water_bands is None
+    return read
+
+
+def test_a_kept_day_of_the_release_candidate_still_in_the_history_is_counted_again() -> None:
+    """W54: its bands were read as none; the raw history still holds the day, so the analysis
+    counts it again by the rule now in force and offers the bands to the caller — nothing else of
+    the day is made again."""
+    plant = bands_plant()
+    kept = stored_by_the_release_candidate(outdoor_mean=3.0, heat_kwh=40.0)
+    result = run(plant.history(), [kept])
+    assert result.water_bands == {W0: EXPECTED}
+    assert result.new_days == ()
+
+
+def test_the_day_counted_again_has_its_burns_the_new_way() -> None:
+    """The same day, counted again, holds what the old rule left out: 21 short burns the valves
+    throttled are 21 undecided ones now, counted with the 9 long ones."""
+    plant = Plant(begin=W0 + HOUR)
+    plant.burns(21, 3, setpoint=30.0, valve=0.3)
+    plant.burns(9, 25, setpoint=30.0)
+    result = run(plant.history(), [stored_by_the_release_candidate()])
+    again = WaterBands((WaterBand(30, 30, 0, 21),), (WaterBand(30, 30, 0, 21),))
+    assert result.water_bands == {W0: again}
+
+
+def test_a_day_of_the_release_candidate_beyond_the_history_is_left_without_bands() -> None:
+    """Older days cannot be counted again and say nothing: no bands to add, and the day is kept
+    as it was."""
+    plant = bands_plant()
+    old_start = NOW_B - (HISTORY_DAYS + 4) * DAY
+    kept = stored_by_the_release_candidate(old_start)
+    result = run(plant.history(), [kept])
+    assert result.water_bands == {}
+    assert result.new_days == ()
+    assert kept.water_bands is None
+
+
+def test_a_day_of_the_release_candidate_without_a_setpoint_is_not_counted_again() -> None:
+    """Negative: the signals to count it are not mapped now — nothing is added, no crash."""
+    plant = bands_plant()
+    result = run(plant.history(setpoint=False), [stored_by_the_release_candidate()])
+    assert result.water_bands == {}
+
+
 def test_a_kept_day_that_has_its_bands_is_not_counted_again() -> None:
     plant = bands_plant()
     kept = kept_day(water_bands=WaterBands((WaterBand(40, 25, 0),), ()))

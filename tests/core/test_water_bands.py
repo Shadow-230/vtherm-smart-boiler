@@ -1,10 +1,14 @@
-"""W53 (plan-w34-measured-values.md, "The evidence by water bands"): a day's heating burns counted
-by the water they were asked for, in 2 K bands of the setpoint at their start.
+"""W53 and W54 (plan-w34-measured-values.md, "The evidence by water bands";
+plan-w54-undecided-burns.md): a day's heating burns counted by the water they were asked for, in
+2 K bands of the setpoint at their start.
 
-Which burns count stays as it was for the minimum flow temperature's evidence — complete, heating,
-heat called throughout, no hot water, ended on temperature, a calling room's valve at least half
-open, and whose water it was (W32). New is where a burn goes: its band, with the burns counted and
-those short, in two lists (the main curve's, and the hours another device held the boiler).
+W54: a burn is looked at where it is complete, a heating burn, with no hot water known during it or
+at its end, its setpoint at the start known and in a band, the water the list's holder's throughout,
+and heat known to be called at its start or within 60 s after it. Then it is one of three kinds:
+long (10 min or more, with the setpoint within 2 K of the start's and no hot water over the judged
+time — whatever ended it, however open the valves), short (shorter, with all of that and everything
+W53 asked, and the flow at the start known and below the setpoint) or undecided. A band holds the
+three kinds: ``counted`` is all of them, ``short`` and ``undecided`` the two of them.
 
 Written from the plan and the contract (``count_water_bands``, ``WaterBand``, ``WaterBands``,
 ``DaySummary.water_bands``), not from the code.
@@ -36,6 +40,9 @@ from custom_components.vtherm_smart_boiler.core.water_bands import (
     BAND_HIGH,
     BAND_LOW,
     BAND_WIDTH,
+    CALL_TOLERANCE_S,
+    COUNTING_RULE,
+    SETPOINT_MOVED_K,
     WaterBand,
     WaterBands,
     count_water_bands,
@@ -86,15 +93,22 @@ class Plant:
         valve: float | None = 1.0,
         pause_min: float = 10.0,
         midway: bool | str | None = "calling",
+        start_flow: float | str | None = "default",
+        at_flow: float | str | None = "same",
     ) -> None:
         """One heating burn; by default it ends because the water reached its setpoint while
-        the zone still calls, its valve fully open. ``midway``: what the zone shows for a minute
-        in the middle of the burn (by default, still calling)."""
+        the zone still calls, its valve fully open, the flow well under the setpoint at its start.
+        ``midway``: what the zone shows for a minute in the middle of the burn (by default,
+        still calling). ``start_flow``: the flow just before the start (by default 8 K under the
+        setpoint, ``None``: unknown); ``at_flow``: a flow reported at the start itself."""
         start = self.t
         end = start + minutes * 60.0
         self.setpoint.append(start - 1.0, setpoint)
         self.calling.append(start - 1.0, calling)
         self.valve.append(start - 1.0, valve)
+        self.flow.append(start - 2.0, setpoint - 8.0 if start_flow == "default" else start_flow)  # type: ignore[arg-type]
+        if at_flow != "same":
+            self.flow.append(start, at_flow)  # type: ignore[arg-type]
         self.flame.append(start, True)
         self.flow.append(start + 1.0, setpoint - 8.0)
         if midway != "calling":
@@ -171,9 +185,44 @@ def _burn_at(plant: Plant, minutes: float = 3, **kw: Any) -> tuple[float, float]
 # --- the bands -----------------------------------------------------------------------------------
 
 
+def kinds(plant: Plant, **kw: Any) -> tuple[int, int, int]:
+    """What the main list holds of ``plant``'s burns, as (long, short, undecided)."""
+    bands = main_of(plant, **kw)
+    short = sum(band.short for band in bands)
+    undecided = sum(band.undecided for band in bands)
+    return sum(band.counted for band in bands) - short - undecided, short, undecided
+
+
 def test_the_band_constants_are_the_plans() -> None:
     assert (BAND_WIDTH, BAND_LOW, BAND_HIGH) == (2, 10, 90)
+    assert (COUNTING_RULE, CALL_TOLERANCE_S, SETPOINT_MOVED_K) == (2, 60.0, 2.0)
     assert WaterBand(30, 5, 1).high == 32
+    assert WaterBand(30, 5, 1).undecided == 0
+
+
+@pytest.mark.parametrize(
+    ("band", "least", "most"),
+    [
+        (WaterBand(30, 10, 3), 0.3, 0.3),
+        (WaterBand(30, 10, 3, 2), 0.3, 0.5),
+        (WaterBand(30, 10, 0, 10), 0.0, 1.0),
+        (WaterBand(30, 10, 10, 0), 1.0, 1.0),
+        (WaterBand(30, 4, 1, 1), 0.25, 0.5),
+    ],
+)
+def test_a_band_has_a_least_and_a_most_share_short(
+    band: WaterBand, least: float, most: float
+) -> None:
+    """The least is short / all, the most (short + undecided) / all; all is the three kinds."""
+    assert band.least_short_share == pytest.approx(least)
+    assert band.most_short_share == pytest.approx(most)
+
+
+def test_a_band_without_burns_has_no_share() -> None:
+    """Negative: nothing counted is no share, not zero and not a division by zero."""
+    empty = WaterBand(30, 0, 0)
+    assert empty.least_short_share is None
+    assert empty.most_short_share is None
 
 
 def test_burns_are_counted_in_two_kelvin_bands_of_their_setpoint() -> None:
@@ -239,57 +288,72 @@ def test_a_day_without_burns_is_empty_bands_not_none() -> None:
     assert count(plant) == WaterBands((), ())
 
 
-# --- which burns count: as before ----------------------------------------------------------------
+# --- which burns are looked at, and which are no evidence at all ---------------------------------
+
+
+@pytest.mark.parametrize(
+    "case",
+    ["demand_unknown", "hot_water", "hot_water_kind", "no_zone_data"],
+)
+def test_burns_with_no_call_known_or_with_hot_water_are_in_no_band(case: str) -> None:
+    """W54: a burn with no call known at its start (nor within 60 s), with hot water during it, or
+    of the hot-water kind is left out, short or long: none of 30 counts, whatever else holds.
+    Negative: a zone that reports no opening does not exclude a burn."""
+    options = OPTIONS
+    kw: dict = {
+        "demand_unknown": {"calling": None, "valve": None},
+        "hot_water": {"dhw": True},
+    }.get(case, {})
+    if case == "hot_water_kind":
+        options = MonitorOptions(has_dhw=True)
+        kw = {"dhw": True}
+    for minutes in (3, 25):
+        plant = Plant()
+        plant.burns(30, minutes, **kw)
+        if case == "no_zone_data":
+            history = plant.history()
+            history.zones = {}
+            found = count_water_bands(
+                history, ParameterSet(), WINDOW_START, WINDOW_END, options, ONE_WATER
+            )
+        else:
+            found = count(plant, options=options)
+        assert found is not None
+        assert found.main == (), (case, minutes)
+        assert found.device == (), (case, minutes)
+    unreported = Plant()
+    unreported.burns(30, 3, setpoint=30.0)
+    assert main_of(unreported, valve=False) == (WaterBand(30, 30, 30),)
 
 
 @pytest.mark.parametrize(
     "case",
     [
         "demand_ends",
-        "demand_unknown",
         "demand_unknown_midway",
         "demand_paused_midway",
-        "hot_water",
-        "hot_water_kind",
         "flame_lost",
         "valve_half_closed",
-        "no_zone_data",
+        "start_flow_not_below",
     ],
 )
-def test_burns_ended_by_demand_or_hot_water_are_in_no_band(case: str) -> None:
-    """Burns that end because the rooms stopped asking (a TPI pulse), with hot water during them,
-    of the hot-water kind, with the flame lost below the setpoint, with the calling zones' valves
-    less than half open, or while the demand is not known, are no evidence: none of 30 counts.
-    Negative: a zone that reports no opening does not exclude a burn."""
-    plant = Plant()
-    options = OPTIONS
+def test_a_short_burn_that_fails_a_condition_is_counted_as_undecided(case: str) -> None:
+    """W54: what W53 left out — the call ended with the burn, not kept throughout, the flame lost
+    below the setpoint, the calling zones' valves less than half open, a flow already at the
+    setpoint at the start — is counted, as undecided: not one of 30 is short, all 30 are
+    counted."""
     kw: dict = {
         "demand_ends": {"demand_ends": True},
-        "demand_unknown": {"calling": None, "valve": None},
         "demand_unknown_midway": {"midway": None, "valve": None},
         "demand_paused_midway": {"midway": False},
-        "hot_water": {"dhw": True},
         "flame_lost": {"end_flow": 18.5},  # more than 1 K under the setpoint
         "valve_half_closed": {"valve": 0.3},
-    }.get(case, {})
-    if case == "hot_water_kind":
-        options = MonitorOptions(has_dhw=True)
-        kw = {"dhw": True}
+        "start_flow_not_below": {"start_flow": 20.0},
+    }[case]
+    plant = Plant()
     plant.burns(30, 3, **kw)
-    if case == "no_zone_data":
-        history = plant.history()
-        history.zones = {}
-        found = count_water_bands(
-            history, ParameterSet(), WINDOW_START, WINDOW_END, options, ONE_WATER
-        )
-    else:
-        found = count(plant, options=options)
-    assert found is not None
-    assert found.main == (), case
-    assert found.device == (), case
-    unreported = Plant()
-    unreported.burns(30, 3, setpoint=30.0)
-    assert main_of(unreported, valve=False) == (WaterBand(30, 30, 30),)
+    assert main_of(plant) == (WaterBand(20, 30, 0, 30),), case
+    assert count(plant) == WaterBands(main_of(plant), main_of(plant))
 
 
 def _left_out(plant: Plant, case: str) -> None:
@@ -332,27 +396,40 @@ def _left_out(plant: Plant, case: str) -> None:
         "hot_water_before_the_end",
         "hot_water_at_the_end",
         "hot_water_one_second",
-        "demand_ends",
-        "demand_paused_one_second",
         "setpoint_unknown_at_the_start",
         "setpoint_nan_at_the_start",
         "setpoint_infinite_at_the_start",
+    ],
+)
+def test_a_burn_left_out_is_left_out_alone(case: str) -> None:
+    """Negative: a burn with hot water during it, at its end or for a single second, or with its
+    setpoint unknown, not a number or endless at its start is left out — and only it: the 30
+    qualifying burns after it still count, all short. No crash on a setpoint that is NaN."""
+    plant = Plant()
+    _left_out(plant, case)
+    plant.burns(30, 3, setpoint=20.0)
+    assert main_of(plant) == (WaterBand(20, 30, 30),), case
+
+
+@pytest.mark.parametrize(
+    "case",
+    [
+        "demand_ends",
+        "demand_paused_one_second",
         "setpoint_unknown_at_the_end",
         "flow_unknown_at_the_end",
         "flame_lost",
         "valve_throttled",
     ],
 )
-def test_a_burn_left_out_is_left_out_alone(case: str) -> None:
-    """Negative: a burn with hot water during it, at its end or for a single second, its demand
-    ending or paused for a second, its setpoint unknown, not a number or endless at its start,
-    unknown at its end, its flow unknown at its end, not ended on temperature, or its valve
-    throttled is left out — and only it: the 30 qualifying burns after it still count. No crash
-    on a setpoint that is NaN."""
+def test_a_burn_that_fails_one_condition_alone_is_one_undecided_burn(case: str) -> None:
+    """W54: its demand ending or paused for a second, its setpoint unknown from a minute in, its
+    flow unknown at its end, not ended on temperature or its valve throttled: the burn is no
+    longer left out, it is one undecided burn — and the 30 short ones after it stay short."""
     plant = Plant()
     _left_out(plant, case)
     plant.burns(30, 3, setpoint=20.0)
-    assert main_of(plant) == (WaterBand(20, 30, 30),), case
+    assert main_of(plant) == (WaterBand(20, 31, 30, 1),), case
 
 
 def test_a_burn_that_starts_before_the_window_is_the_days_before() -> None:
@@ -400,8 +477,8 @@ def test_the_flow_as_the_burn_ends_is_the_one_just_before_the_flame_went_out(
 ) -> None:
     """A flow reading that shares its moment with the flame going out, or comes after it, does
     not hide the flow the burn ended at. Negative: one that fell a minute before the end (a flame
-    lost below the setpoint) does."""
-    for early, counted in ((dropped_at, 30), (-60.0, 0)):
+    lost below the setpoint) does — W54: the burn is then undecided, not left out."""
+    for early, kinds_expected in ((dropped_at, (0, 30, 0)), (-60.0, (0, 0, 30))):
         plant = Plant()
         for _ in range(30):
             end = plant.t + 180.0
@@ -409,16 +486,14 @@ def test_the_flow_as_the_burn_ends_is_the_one_just_before_the_flame_went_out(
             plant.flow = Series((s.t, s.value) for s in plant.flow if s.t < end + early)
             plant.flow.append(end + early, 12.0)
             plant.flow.append(end + 60.0, 12.0)
-        found = count(plant)
-        assert found is not None
-        assert sum(band.counted for band in found.main) == counted
+        assert kinds(plant) == kinds_expected
 
 
 @pytest.mark.parametrize("case", ["changed_at_the_end", "reported_at_the_end"])
 def test_the_setpoint_a_burn_ended_at_is_the_one_just_before_its_end(case: str) -> None:
-    """The setpoint a burn ended at is the one holding just before the flame went out — a new one
-    reported as it goes out does not judge the burn — else, unknown just before, the one reported
-    at that moment."""
+    """A new setpoint reported as the flame goes out does not judge the burn: it stays short.
+    W54: a setpoint unknown from a minute and a half in, known again only at the end, is not known
+    throughout the judged time: the burn is undecided, not short."""
     plant = Plant()
     for _ in range(3):
         start, end = _burn_at(plant, setpoint=20.0)
@@ -427,9 +502,7 @@ def test_the_setpoint_a_burn_ended_at_is_the_one_just_before_its_end(case: str) 
         else:
             plant.setpoint.append(start + 90.0, None)
             plant.setpoint.append(end, 20.0)
-    found = count(plant)
-    assert found is not None
-    assert sum(band.counted for band in found.main) == 3
+    assert kinds(plant) == ((0, 3, 0) if case == "changed_at_the_end" else (0, 0, 3))
 
 
 @pytest.mark.parametrize(
@@ -441,10 +514,11 @@ def test_the_setpoint_a_burn_ended_at_is_the_one_just_before_its_end(case: str) 
         "reported_one_second",
     ],
 )
-def test_a_calling_zone_reporting_a_throttled_valve_leaves_the_burn_out(case: str) -> None:
-    """Negative: a zone that calls during a burn and reports its valve under half open leaves the
-    burn out, however briefly it called or reported; a second zone that does not call, or reports
-    no opening, does not let the burn count."""
+def test_a_calling_zone_reporting_a_throttled_valve_makes_the_burn_undecided(case: str) -> None:
+    """Negative: a zone that calls during a burn and reports its valve under half open keeps the
+    burn from being short, however briefly it called or reported; a second zone that does not
+    call, or reports no opening, does not make it short. W54: such a burn is undecided (it was
+    left out in W53)."""
     plant = Plant()
     own_throttled = case.startswith("other_")  # else the plant's own zone reports no opening
     calling = Series([(START, case in ("other_calling_unreported", "reported_one_second"))])
@@ -465,7 +539,7 @@ def test_a_calling_zone_reporting_a_throttled_valve_leaves_the_burn_out(case: st
     history.zones[OTHER] = ZoneSeries(OTHER, calling=calling, valve_open=valve)
     found = count_water_bands(history, ParameterSet(), WINDOW_START, WINDOW_END, OPTIONS, ONE_WATER)
     assert found is not None
-    assert found.main == (), case
+    assert found.main == (WaterBand(20, 3, 0, 3),), case
 
 
 @pytest.mark.parametrize("kw", [{"end_flow": 29.5}, {"valve": 0.5}], ids=["end_flow", "valve"])
@@ -475,6 +549,296 @@ def test_the_evidences_bounds_count(kw: dict) -> None:
     plant = Plant()
     plant.burns(30, 3, setpoint=30.0, **kw)
     assert main_of(plant) == (WaterBand(30, 30, 30),)
+
+
+# --- W54: the three kinds of burn ----------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "kw",
+    [
+        {},
+        {"demand_ends": True},
+        {"valve": 0.3},
+        {"end_flow": 15.0},
+        {"midway": False},
+        {"start_flow": 25.0},
+        {"demand_ends": True, "valve": 0.1, "end_flow": 15.0, "midway": False, "start_flow": 25.0},
+    ],
+    ids=["plain", "call_ended", "throttled", "flow_below", "call_paused", "hot_start", "all"],
+)
+def test_a_burn_of_ten_minutes_or_more_is_long_whatever_ended_it(kw: dict) -> None:
+    """W54: a long burn is counted as long — not short, not undecided — with VT's call ended at its
+    end, with throttled valves, with the flow below the setpoint at its end, with the call paused,
+    with the flow already warm at its start, or all at once. Its band is its setpoint's."""
+    plant = Plant()
+    plant.burns(30, 15, **kw)
+    assert main_of(plant) == (WaterBand(20, 30, 0, 0),)
+
+
+@pytest.mark.parametrize(
+    ("seconds", "plain", "ended_by_call"),
+    [
+        (599.0, (0, 1, 0), (0, 0, 1)),
+        (600.0, (1, 0, 0), (1, 0, 0)),
+        (601.0, (1, 0, 0), (1, 0, 0)),
+    ],
+)
+def test_ten_minutes_exactly_is_long_and_a_second_less_is_not(
+    seconds: float, plain: tuple[int, int, int], ended_by_call: tuple[int, int, int]
+) -> None:
+    """Short means shorter than the short burn: 600 s is long even where the call ended it; 599 s
+    is short where all holds, undecided where the call ended it. Results as (long, short,
+    undecided)."""
+    for kw, expected in (({}, plain), ({"demand_ends": True}, ended_by_call)):
+        plant = Plant()
+        plant.burn(seconds / 60.0, **kw)
+        assert kinds(plant) == expected, (seconds, kw)
+
+
+def test_the_judged_time_follows_the_monitors_short_burn() -> None:
+    """With a short burn of 5 minutes, a burn of 5 minutes is long (its valves throttled), one of
+    4 minutes is undecided; a setpoint that moves after the 5 minutes cannot make a burn of 8
+    minutes undecided, one that moves inside them does."""
+    options = MonitorOptions(has_dhw=False, short_burn_s=300.0)
+    for minutes, expected in ((5, (1, 0, 0)), (4, (0, 0, 1))):
+        plant = Plant()
+        plant.burn(minutes, valve=0.3)
+        assert kinds(plant, options=options) == expected, minutes
+    for at, expected in ((400.0, (1, 0, 0)), (200.0, (0, 0, 1))):
+        plant = Plant()
+        start, _end = _burn_at(plant, 8)
+        plant.setpoint.append(start + at, 30.0)
+        assert kinds(plant, options=options) == expected, at
+
+
+@pytest.mark.parametrize(
+    ("delay", "minutes", "expected"),
+    [
+        (0.0, 3, (0, 1, 0)),
+        (CALL_TOLERANCE_S, 15, (1, 0, 0)),
+        (CALL_TOLERANCE_S + 1.0, 15, (0, 0, 0)),
+        (CALL_TOLERANCE_S, 3, (0, 0, 1)),
+        (CALL_TOLERANCE_S + 1.0, 3, (0, 0, 0)),
+    ],
+)
+def test_a_call_that_comes_within_a_minute_of_the_start_is_in_time(
+    delay: float, minutes: float, expected: tuple[int, int, int]
+) -> None:
+    """Reports come in any order: heat called 60 s after the start counts as called at it — the
+    burn is looked at (long where it lasts, undecided where short, as the call was not there
+    throughout), at 61 s it is left out, as a frost burn a call joins later says nothing."""
+    plant = Plant()
+    start, _end = _burn_at(plant, minutes, calling=False)
+    plant.calling.append(start + delay, True)
+    assert kinds(plant) == expected
+
+
+def test_a_call_unknown_at_the_start_and_never_known_leaves_the_burn_out() -> None:
+    """Negative: heat not known to be called at the start nor within 60 s: left out, long or not;
+    the same plant with the call known counts."""
+    plant = Plant()
+    plant.burn(15, calling=None, valve=None)
+    assert kinds(plant) == (0, 0, 0)
+    called = Plant()
+    called.burn(15)
+    assert kinds(called) == (1, 0, 0)
+
+
+def _moved(minutes: float, at: float, to: float | None, end_flow: float = 30.0) -> Plant:
+    """One burn at 20 °C whose setpoint becomes ``to`` ``at`` seconds into it."""
+    plant = Plant()
+    start, _end = _burn_at(plant, minutes, end_flow=end_flow)
+    plant.setpoint.append(start + at, to)
+    return plant
+
+
+@pytest.mark.parametrize(
+    ("minutes", "at", "to", "expected"),
+    [
+        (15, 300.0, 25.0, (0, 0, 1)),  # raised inside the first 10 minutes
+        (15, 300.0, 15.0, (0, 0, 1)),  # lowered
+        (15, 300.0, None, (0, 0, 1)),  # not known
+        (15, 300.0, math.nan, (0, 0, 1)),
+        (15, 700.0, 25.0, (1, 0, 0)),  # after them: long
+        (15, 700.0, 15.0, (1, 0, 0)),
+        (15, 700.0, None, (1, 0, 0)),
+        (3, 60.0, 25.0, (0, 0, 1)),
+        (3, 60.0, 15.0, (0, 0, 1)),
+        (3, 60.0, None, (0, 0, 1)),
+        (3, 60.0, 20.0 + SETPOINT_MOVED_K, (0, 1, 0)),  # exactly 2 K: not moved
+        (3, 60.0, 20.0 + SETPOINT_MOVED_K + 0.5, (0, 0, 1)),
+        (3, 60.0, 20.0 - SETPOINT_MOVED_K, (0, 1, 0)),
+        (3, 60.0, 20.0 - SETPOINT_MOVED_K - 0.5, (0, 0, 1)),
+        (15, 300.0, 20.0 + SETPOINT_MOVED_K, (1, 0, 0)),
+        (15, 300.0, 20.0 + SETPOINT_MOVED_K + 0.5, (0, 0, 1)),
+    ],
+)
+def test_a_burn_whose_setpoint_moved_in_its_judged_time_is_no_evidence_for_its_band(
+    minutes: float, at: float, to: float | None, expected: tuple[int, int, int]
+) -> None:
+    """A setpoint more than 2 K from the start's (or not known) over the first 10 minutes, or the
+    burn if shorter: the burn is undecided, in the band of its start; a move after the 10 minutes
+    cannot change a long burn. Results as (long, short, undecided). No crash on NaN."""
+    plant = _moved(minutes, at, to)
+    expected_band = WaterBand(20, 1, expected[1], expected[2])
+    assert main_of(plant) == (expected_band,)
+    assert kinds(plant) == expected
+
+
+def test_hot_water_unknown_or_known_at_any_time_of_the_burn() -> None:
+    """Hot water not known for a while inside the judged time: undecided, short or long. Not known
+    only after it: long. Known on after it (the burn's last minutes): left out, as before."""
+    cases = {
+        "unknown_in_a_short_burn": (3, (60.0, None, 120.0), (0, 0, 1)),
+        "unknown_in_the_judged_time": (15, (300.0, None, 360.0), (0, 0, 1)),
+        "unknown_after_it": (15, (700.0, None, 760.0), (1, 0, 0)),
+        "on_after_it": (15, (700.0, True, 720.0), (0, 0, 0)),
+    }
+    for name, (minutes, (at, value, back), expected) in cases.items():
+        plant = Plant()
+        start, _end = _burn_at(plant, minutes)
+        plant.dhw.append(start + at, value)
+        plant.dhw.append(start + back, False)
+        assert kinds(plant) == expected, name
+
+
+def _heating_only(plant: Plant, active: Series[bool]) -> WaterBands:
+    """The plant with no "hot water active" signal, only "heating active"."""
+    history = plant.history()
+    del history.signals[Signal.DHW_ACTIVE]
+    history.signals[Signal.CH_ACTIVE] = active
+    found = count_water_bands(history, ParameterSet(), WINDOW_START, WINDOW_END, OPTIONS, ONE_WATER)
+    assert found is not None
+    return found
+
+
+@pytest.mark.parametrize(
+    ("minutes", "off", "expected"),
+    [
+        (3, None, (0, 1, 0)),
+        (3, (60.0, False), (0, 0, 1)),
+        (3, (60.0, None), (0, 0, 1)),
+        (15, None, (1, 0, 0)),
+        (15, (300.0, False), (0, 0, 1)),
+        (15, (300.0, None), (0, 0, 1)),
+        (15, (700.0, False), (1, 0, 0)),
+        (15, (700.0, None), (1, 0, 0)),
+    ],
+)
+def test_where_only_heating_active_is_mapped_it_must_have_held_throughout_the_judged_time(
+    minutes: float, off: tuple[float, bool | None] | None, expected: tuple[int, int, int]
+) -> None:
+    """With no "hot water active" signal, "heating active" stands for it: on throughout the judged
+    time, the burn can be short or long; off or unknown for a part of it, undecided; off only
+    after the 10 minutes, long. Results as (long, short, undecided)."""
+    plant = Plant()
+    start, _end = _burn_at(plant, minutes)
+    active: Series[bool] = Series([(START, True)])
+    if off is not None:
+        active.append(start + off[0], off[1])
+        active.append(start + off[0] + 60.0, True)
+    found = _heating_only(plant, active)
+    band = found.main[0] if found.main else WaterBand(20, 0, 0)
+    assert (band.counted - band.short - band.undecided, band.short, band.undecided) == expected
+
+
+@pytest.mark.parametrize(
+    ("start_flow", "at_flow", "expected"),
+    [
+        (12.0, "same", (0, 1, 0)),  # well below the setpoint
+        (19.9, "same", (0, 1, 0)),
+        (20.0, "same", (0, 0, 1)),  # at it: tells nothing of the setpoint
+        (25.0, "same", (0, 0, 1)),  # above it
+        (None, "same", (0, 0, 1)),  # not known
+        (12.0, 25.0, (0, 1, 0)),  # the lower of the value before and the one at the start
+        (25.0, 12.0, (0, 1, 0)),
+        (25.0, 25.0, (0, 0, 1)),
+        (20.0, 20.0, (0, 0, 1)),
+    ],
+)
+def test_a_short_burn_needs_the_flow_at_its_start_known_and_below_the_setpoint(
+    start_flow: float | None, at_flow: float | str, expected: tuple[int, int, int]
+) -> None:
+    """A burn that starts in water already as hot as its setpoint tells nothing of the setpoint:
+    undecided, as one whose flow at the start is not known. The flow at the start is the lower
+    of the value just before and one reported at the start itself."""
+    plant = Plant()
+    plant.burn(3, start_flow=start_flow, at_flow=at_flow)
+    assert kinds(plant) == expected
+
+
+def test_a_long_burn_does_not_need_the_flow_at_its_start() -> None:
+    for start_flow in (25.0, None):
+        plant = Plant()
+        plant.burn(15, start_flow=start_flow)
+        assert kinds(plant) == (1, 0, 0), start_flow
+
+
+def test_a_room_that_went_silent_does_not_pass_as_one_that_never_reports() -> None:
+    """W54: where a calling room reported an opening in the history but none during this burn, the
+    burn is not short — it is undecided — whereas a room that never reports an opening excludes
+    nothing."""
+    reporting = Plant()
+    reporting.burn(3, valve=1.0)
+    reporting.burn(3, valve=None)  # the room's opening is not reported during this burn
+    assert main_of(reporting) == (WaterBand(20, 2, 1, 1),)
+    never = Plant()
+    never.burns(2, 3)
+    assert main_of(never, valve=False) == (WaterBand(20, 2, 2, 0),)
+
+
+@pytest.mark.parametrize(
+    ("zones", "expected"),
+    [
+        (("open", "silent"), (0, 1, 0)),  # one room was open throughout: enough
+        (("silent",), (0, 0, 1)),  # the only room that reports is not reporting now
+        (("silent", "never"), (0, 0, 1)),  # a room that never reports does not help it
+        (("never",), (0, 1, 0)),  # no room reports: nothing is excluded
+        (("open", "throttled"), (0, 1, 0)),
+        (("throttled", "silent"), (0, 0, 1)),
+    ],
+)
+def test_the_valve_rule_over_several_rooms_with_a_room_that_went_silent(
+    zones: tuple[str, ...], expected: tuple[int, int, int]
+) -> None:
+    """Every room calls throughout. 'open': reports an opening of 1 all the time; 'throttled':
+    0.2; 'silent': reported 1 once, before the burn, then nothing; 'never': no opening at all."""
+    plant = Plant()
+    plant.burn(3)
+    history = plant.history(valve=False)
+    openings = {
+        "open": Series([(START, 1.0)]),
+        "throttled": Series([(START, 0.2)]),
+        "silent": Series([(START, 1.0), (START + 60.0, None)]),
+        "never": Series(),
+    }
+    for index, name in enumerate(zones):
+        history.zones[f"climate.z{index}"] = ZoneSeries(
+            f"climate.z{index}", calling=Series([(START, True)]), valve_open=openings[name]
+        )
+    found = count_water_bands(history, ParameterSet(), WINDOW_START, WINDOW_END, OPTIONS, ONE_WATER)
+    assert found is not None
+    [band] = found.main
+    assert (band.counted - band.short - band.undecided, band.short, band.undecided) == expected
+
+
+def test_a_band_holds_the_three_kinds_and_counts_all_of_them() -> None:
+    """Five long, seven short and four undecided burns at 30–32 °C: 16 counted, 7 short, 4
+    undecided — in both lists, a setpoint that moved on keeping its burn in the band of its
+    start."""
+    plant = Plant()
+    plant.burns(5, 15, setpoint=30.0)
+    plant.burns(7, 3, setpoint=30.0)
+    plant.burns(4, 3, setpoint=30.0, valve=0.3)
+    found = count(plant)
+    assert found is not None
+    assert found.main == (WaterBand(30, 16, 7, 4),)
+    assert found.device == found.main
+    moved = Plant()
+    start, _end = _burn_at(moved, 15, setpoint=30.0, end_flow=40.0)
+    moved.setpoint.append(start + 120.0, 45.0)
+    assert main_of(moved) == (WaterBand(30, 1, 0, 1),)
 
 
 # --- the setpoint's source -----------------------------------------------------------------------
@@ -564,9 +928,19 @@ def test_nothing_changes_for_the_one_water_whatever_the_water_history_says() -> 
 # --- the bands as stored -------------------------------------------------------------------------
 
 SAMPLE = WaterBands(
-    main=(WaterBand(30, 25, 10), WaterBand(34, 22, 3)),
-    device=(WaterBand(32, 21, 1),),
+    main=(WaterBand(30, 25, 10, 4), WaterBand(34, 22, 3)),
+    device=(WaterBand(32, 21, 1, 2),),
 )
+
+
+def test_the_stored_form_is_the_counting_rule_and_four_numbers_a_band() -> None:
+    """W54: ``[low, counted, short, undecided]`` per band and the number of the counting rule."""
+    assert SAMPLE.to_stored() == {
+        "rule": COUNTING_RULE,
+        "main": [[30, 25, 10, 4], [34, 22, 3, 0]],
+        "device": [[32, 21, 1, 2]],
+    }
+    assert WaterBands((), ()).to_stored() == {"rule": 2, "main": [], "device": []}
 
 
 def test_bands_round_trip_through_their_stored_form_and_json() -> None:
@@ -585,11 +959,14 @@ def test_bands_round_trip_through_their_stored_form_and_json() -> None:
         WaterBand(88, 1440, 1440),
         WaterBand(30, 1440, 0),
         WaterBand(30, 5, 5),
+        WaterBand(30, 1440, 0, 1440),
+        WaterBand(30, 10, 4, 6),  # short + undecided exactly counted
+        WaterBand(30, 5, 0, 5),
     ],
 )
 def test_bands_at_the_limits_of_what_can_be_true_are_kept(band: WaterBand) -> None:
-    """Even edges 10 to 90, whole numbers, 0 ≤ short ≤ counted ≤ 1,440: the limits themselves are
-    allowed."""
+    """Even edges 10 to 90, whole numbers, 0 ≤ short + undecided ≤ counted ≤ 1,440: the limits
+    themselves are allowed."""
     found = WaterBands((band,), (band,))
     assert WaterBands.from_stored(found.to_stored()) == found
 
@@ -607,8 +984,13 @@ def test_bands_at_the_limits_of_what_can_be_true_are_kept(band: WaterBand) -> No
         WaterBand(30, -1, 0),  # a negative count
         WaterBand(30, 5, -1),
         WaterBand(30, 1441, 0),  # more than a day's minutes
+        WaterBand(30, 5, 3, 3),  # short + undecided above counted
+        WaterBand(30, 5, 0, 6),  # undecided above counted
+        WaterBand(30, 5, 5, 1),
+        WaterBand(30, 5, 0, -1),  # a negative count of undecided
+        WaterBand(30, 1440, 0, 1441),
     ],
-    ids=lambda band: f"{band.low}-{band.counted}-{band.short}",
+    ids=lambda band: f"{band.low}-{band.counted}-{band.short}-{band.undecided}",
 )
 @pytest.mark.parametrize("where", ["main", "device"])
 def test_bands_that_cannot_be_true_are_read_as_none(band: WaterBand, where: str) -> None:
@@ -649,7 +1031,7 @@ def test_stored_bands_of_no_shape_at_all_are_read_as_none(raw: Any) -> None:
     assert WaterBands.from_stored(raw) is None
 
 
-_WRONG_LEAVES = [math.nan, math.inf, -1, "x", None, 1.5, 10**9, []]
+_WRONG_LEAVES = [math.nan, math.inf, -1, "x", None, 1.5, 10**9, [], True, "2", {}]
 
 
 def _leaf_paths(node: Any, path: tuple[Any, ...] = ()) -> Iterator[tuple[Any, ...]]:
@@ -716,6 +1098,67 @@ def test_every_wrong_value_inside_stored_bands_reads_as_none() -> None:
     assert seen >= 20
 
 
+RC1 = {"main": [[30, 25, 10], [34, 22, 3]], "device": [[32, 21, 1]]}  # 0.3.0-rc.1's form
+
+
+@pytest.mark.parametrize(
+    "raw",
+    [
+        RC1,  # three numbers a band, no rule
+        {"main": [], "device": []},  # rc.1's empty lists: no rule is none too
+        {"rule": 2, "main": RC1["main"], "device": RC1["device"]},  # the rule with rc.1's bands
+        {"rule": 2, "main": [[30, 25, 10, 4, 1]], "device": []},  # five numbers
+        {"main": [[30, 25, 10, 4]], "device": []},  # four numbers, no rule
+        {"rule": 1, "main": [[30, 25, 10, 4]], "device": []},
+        {"rule": 3, "main": [[30, 25, 10, 4]], "device": []},
+        {"rule": 0, "main": [], "device": []},
+        {"rule": -2, "main": [], "device": []},
+        {"rule": True, "main": [], "device": []},  # a bool is no 2 nor 1
+        {"rule": "2", "main": [], "device": []},
+        {"rule": [2], "main": [], "device": []},
+        {"rule": None, "main": [], "device": []},
+        {"rule": math.nan, "main": [], "device": []},
+        {"rule": 2, "main": [[30, 25, 10, 4]]},  # a list missing
+        {"rule": 2, "device": []},
+    ],
+    ids=repr,
+)
+def test_bands_without_the_exact_counting_rule_are_read_as_none(raw: Any) -> None:
+    """W54: what 0.3.0-rc.1 stored has no rule number and three numbers a band: it reads as none,
+    and so does a rule that is missing, wrong, a bool or a text, and a band of the wrong length —
+    never a half-read set, and the input is left as it was."""
+    before = copy.deepcopy(raw)
+    assert WaterBands.from_stored(raw) is None
+    assert raw == before
+
+
+@pytest.mark.parametrize(
+    "band",
+    [
+        [30, 5, 3, 3],  # short + undecided above counted
+        [30, 5, 0, 6],
+        [30, 5, 0, -1],
+        [30, 5, 0, 1.5],
+        [30, 5, 0, True],
+        [30, 5, 0, "1"],
+        [30, 5, 0, None],
+        [30, 5, 0, math.nan],
+        [30, 5, 0, math.inf],
+        [30, 5, 0, 10**9],
+        [30, 5, 0],  # short of one
+    ],
+    ids=repr,
+)
+@pytest.mark.parametrize("where", ["main", "device"])
+def test_a_stored_band_whose_undecided_count_cannot_be_true_is_none(
+    band: list[Any], where: str
+) -> None:
+    good = [36, 22, 3, 1]
+    raw = {"rule": COUNTING_RULE, "main": [good], "device": [good]}
+    raw[where] = [good, band]
+    assert WaterBands.from_stored(raw) is None
+
+
 def test_reading_stored_bands_leaves_the_input_alone() -> None:
     stored = json.loads(json.dumps(SAMPLE.to_stored()))
     before = copy.deepcopy(stored)
@@ -751,6 +1194,19 @@ def test_a_day_stored_before_the_bands_reads_without_them() -> None:
     assert DaySummary.from_dict(stored) == replace(day, water_bands=None)
 
 
+def test_a_day_stored_by_the_release_candidate_reads_without_bands_and_keeps_the_rest() -> None:
+    """W54: what 0.3.0-rc.1 stored (three numbers a band, no rule) reads as none — the days still
+    in the history are counted again by the analysis — and nothing else of the day is lost. The
+    day this version stores carries the rule."""
+    day = _day(water_bands=SAMPLE, outdoor_mean=3.0, heat_kwh=40.0, settings="abc")
+    assert day.to_dict()["water_bands"]["rule"] == COUNTING_RULE
+    for old in (RC1, {"main": [], "device": []}, {"rule": 1, "main": [], "device": []}):
+        read = DaySummary.from_dict(day.to_dict() | {"water_bands": old})
+        assert read == replace(day, water_bands=None), old
+        assert read.fit_point == day.fit_point
+    assert DaySummary.from_dict(json.loads(json.dumps(day.to_dict()))) == day
+
+
 def test_a_day_with_bands_can_be_true() -> None:
     """Bands are not a figure the day's validity looks at: a day with them is not impossible."""
     assert impossible(_day(water_bands=SAMPLE), NOW) is None
@@ -782,7 +1238,12 @@ def test_a_day_whose_stored_bands_hold_a_wrong_value_keeps_everything_else() -> 
         read = DaySummary.from_dict(day.to_dict() | {"water_bands": broken})
         assert read == expected, broken
     assert seen > 0
-    for band in (WaterBand(31, 5, 1), WaterBand(30, 5, 6), WaterBand(30, -1, 0)):
+    for band in (
+        WaterBand(31, 5, 1),
+        WaterBand(30, 5, 6),
+        WaterBand(30, -1, 0),
+        WaterBand(30, 5, 3, 3),
+    ):
         bad = WaterBands((band,), ())
         read = DaySummary.from_dict(day.to_dict() | {"water_bands": bad.to_stored()})
         assert read == expected

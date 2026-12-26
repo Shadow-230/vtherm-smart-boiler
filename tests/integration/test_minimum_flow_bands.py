@@ -1,7 +1,8 @@
-"""W53 through Home Assistant: the minimum flow temperature for mild weather judged on the days'
-water bands — one step, "short everywhere", the attributes and their units, the stored bands of
-every wrong shape, the lowest water's moment that is stored, and that nothing is written to the
-boiler through any of it.
+"""W53 and W54 through Home Assistant: the minimum flow temperature for mild weather judged on the
+days' water bands — one step, "short everywhere", "undecided" (the burns that cannot be judged),
+the attributes and their units, the stored bands of every wrong shape (the counting rule 2
+included), the lowest water's moment that is stored, and that nothing is written to the boiler
+through any of it.
 
 Written from the plan (``plan-w34-measured-values.md``, W53) and the contract, not from the code.
 The judgement itself is the core tests' (``tests/core/test_lowest_water.py``); here the days'
@@ -52,9 +53,10 @@ NOW = datetime(2026, 2, 1, tzinfo=UTC)
 SUGGESTION = "lowest_water_suggestion"
 
 
-def bands_of(*bands: tuple[int, int, int]) -> WaterBands:
-    """One list of bands, as the main curve's and as the device's."""
-    listed = tuple(WaterBand(low, counted, short) for low, counted, short in bands)
+def bands_of(*bands: tuple[int, ...]) -> WaterBands:
+    """One list of bands ``(low, counted, short[, undecided])``, as the main curve's and as the
+    device's."""
+    listed = tuple(WaterBand(*band) for band in bands)
     return WaterBands(main=listed, device=listed)
 
 
@@ -121,9 +123,10 @@ async def test_one_step_is_the_judged_bands_upper_edge_never_the_warm_bands(
     )
     assert attributes["band_burns_needed"] == 20
     assert attributes["bands"] == [
-        {"from": 30.0, "to": 32.0, "counted": 30, "short": 25},
-        {"from": 34.0, "to": 36.0, "counted": 30, "short": 5},
+        {"from": 30.0, "to": 32.0, "counted": 30, "short": 25, "undecided": 0},
+        {"from": 34.0, "to": 36.0, "counted": 30, "short": 5, "undecided": 0},
     ]
+    assert attributes["undecided_burns"] == 0
     raised = issue(hass, entry)
     assert raised is not None
     assert raised.translation_placeholders is not None
@@ -192,7 +195,7 @@ async def test_the_bands_edges_are_in_home_assistants_unit(hass: HomeAssistant, 
     always told them; the counts are numbers."""
     entry, coordinator, _boiler = await device_house(hass, freezer)
     hass.config.units = US_CUSTOMARY_SYSTEM
-    await judge(coordinator, bands_of((30, 30, 25), (34, 30, 5)))
+    await judge(coordinator, bands_of((30, 30, 25, 3), (34, 30, 5)))
     found = state(hass, entry)
     assert float(found.state) == pytest.approx(89.6, abs=0.1)
     assert found.attributes["reference"] == pytest.approx(86.0, abs=0.1)
@@ -200,7 +203,8 @@ async def test_the_bands_edges_are_in_home_assistants_unit(hass: HomeAssistant, 
     first = found.attributes["bands"][0]
     assert first["from"] == pytest.approx(86.0, abs=0.1)
     assert first["to"] == pytest.approx(89.6, abs=0.1)
-    assert (first["counted"], first["short"]) == (30, 25)
+    assert (first["counted"], first["short"], first["undecided"]) == (30, 25, 3)
+    assert found.attributes["undecided_burns"] == 3  # a count, never converted
     raised = issue(hass, entry)
     assert raised is not None
     assert raised.translation_placeholders is not None
@@ -224,8 +228,133 @@ async def test_days_without_bands_say_nothing_and_the_bands_only_move_with_each_
     }
     await analyse_now(coordinator)
     assert state(hass, entry).attributes["state"] == "no_data"
-    for name in ("bands", "reference_to", "band_burns_needed", "estimate_outdoor"):
+    for name in (
+        "bands",
+        "reference_to",
+        "band_burns_needed",
+        "estimate_outdoor",
+        "undecided_burns",
+    ):
         assert name in BoilerSensor._unrecorded_attributes, name
+
+
+# --- W54: the burns that cannot be judged ---------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("bands", "expected", "undecided"),
+    [
+        ([(30, 20, 10, 0)], "good_enough", 0),
+        ([(30, 20, 5, 5)], "good_enough", 5),  # the most exactly a half
+        ([(30, 20, 5, 6)], "undecided", 6),
+        ([(30, 20, 10, 1)], "undecided", 1),  # the least exactly a half
+        ([(30, 20, 0, 20)], "undecided", 20),
+        ([(30, 19, 0, 19)], "no_data", 19),  # 19 burns of any kind are too few
+        ([(30, 20, 11, 9)], "short_everywhere", 9),
+        ([(30, 20, 11, 0), (34, 20, 10, 0)], "suggestion", 0),
+        ([(30, 20, 11, 0), (34, 20, 10, 1)], "undecided", 1),  # the warmer band is not known
+        ([(30, 20, 11, 0), (34, 20, 10, 1), (38, 20, 2)], "suggestion", 0),
+    ],
+    ids=[
+        "half", "most_half", "most_over", "least_half", "all_undecided", "nineteen", "short",
+        "warmer_good", "warmer_not_known", "good_further_up",
+    ],
+)  # fmt: skip
+async def test_the_edges_with_undecided_burns(
+    hass: HomeAssistant, freezer, bands: list[tuple[int, ...]], expected: str, undecided: int
+) -> None:
+    """The verdict as the sensor tells it: the state, no value but for a suggestion, the repair
+    issue only for a suggestion, and the judged band's undecided burns — the band named, which is
+    the warmer one where that is the band not known."""
+    entry, coordinator, _boiler = await device_house(hass, freezer)
+    await judge(coordinator, bands_of(*bands))
+    found = state(hass, entry)
+    assert found.attributes["state"] == expected
+    assert (found.state != "unknown") is (expected == "suggestion")
+    assert (issue(hass, entry) is not None) is (expected == "suggestion")
+    assert found.attributes["undecided_burns"] == undecided
+
+
+async def test_undecided_has_no_value_no_issue_and_drops_the_one_shown_before(
+    hass: HomeAssistant, freezer
+) -> None:
+    """A band not known: the sensor is ``unknown`` (it takes no text) and its attributes tell the
+    state, the burns counted, the least share short (a percentage) and the undecided burns; the
+    repair issue a suggestion raised is gone — its figures no longer hold; no option changed."""
+    entry, coordinator, _boiler = await device_house(hass, freezer)
+    before = dict(entry.options)
+    await judge(coordinator, bands_of((30, 30, 25), (34, 30, 5)))
+    assert issue(hass, entry) is not None
+    await judge(coordinator, bands_of((30, 30, 12, 6), (34, 30, 5)))
+    found = state(hass, entry)
+    assert found.state == "unknown"
+    attributes = found.attributes
+    assert attributes["state"] == "undecided"
+    assert (attributes["reference"], attributes["reference_to"]) == (30.0, 32.0)
+    assert attributes["counted_burns"] == 30
+    assert attributes["undecided_burns"] == 6
+    assert attributes["short_share"] == pytest.approx(40.0)  # the least: 12 of 30
+    assert attributes["bands"][0] == {
+        "from": 30.0, "to": 32.0, "counted": 30, "short": 12, "undecided": 6,
+    }  # fmt: skip
+    assert issue(hass, entry) is None
+    assert dict(entry.options) == before
+
+
+async def test_a_good_band_with_undecided_burns_still_has_no_number(
+    hass: HomeAssistant, freezer
+) -> None:
+    """``good_enough`` stays without a value, as before; the undecided burns are told beside."""
+    entry, coordinator, _boiler = await device_house(hass, freezer)
+    await judge(coordinator, bands_of((30, 30, 3, 10)))
+    found = state(hass, entry)
+    assert found.state == "unknown"
+    assert found.attributes["state"] == "good_enough"
+    assert found.attributes["undecided_burns"] == 10
+    assert issue(hass, entry) is None
+
+
+async def test_days_of_undecided_burns_are_summed_by_the_sensor(
+    hass: HomeAssistant, freezer
+) -> None:
+    """Three kept days of one band: the burns, the short and the undecided are summed over them."""
+    entry, coordinator, _boiler = await device_house(hass, freezer)
+    day = bands_of((30, 10, 2, 4))
+    await judge(coordinator, day, day, day)
+    found = state(hass, entry)
+    assert found.attributes["state"] == "undecided"
+    assert found.attributes["counted_burns"] == 30
+    assert found.attributes["undecided_burns"] == 12
+    assert found.attributes["bands"][0]["undecided"] == 12
+
+
+async def test_days_stored_with_the_counting_rule_read_back_the_same(
+    hass: HomeAssistant, hass_storage: dict[str, Any], freezer
+) -> None:
+    """The store holds ``rule`` 2 and four numbers a band, and a restart reads the days back as
+    they were — the undecided burns included; the kept day is otherwise unchanged."""
+    from dataclasses import replace
+
+    entry, coordinator, _boiler = await device_house(hass, freezer)
+    key = coordinator.settings_key
+    days = house_days(NOW.timestamp() - 30 * DAY, 0.25, 16.0, key, count=21)
+    bands = bands_of((30, 30, 12, 6), (34, 30, 5))
+    coordinator.daily = {s: replace(d, water_bands=bands) for s, d in days.items()}
+    await coordinator.async_save_now()
+    assert await hass.config_entries.async_unload(entry.entry_id)
+    await hass.async_block_till_done()
+    saved = hass_storage[f"{DOMAIN}.{entry.entry_id}"]["data"]["daily"]
+    assert len(saved) == 21
+    for stored_day in saved.values():
+        assert stored_day["water_bands"] == {
+            "rule": 2,
+            "main": [[30, 30, 12, 6], [34, 30, 5, 0]],
+            "device": [[30, 30, 12, 6], [34, 30, 5, 0]],
+        }
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert all(day.water_bands == bands for day in entry.runtime_data.daily.values())
+    assert len(entry.runtime_data.daily) == 21
 
 
 # --- the stored bands ----------------------------------------------------------------------------
@@ -239,25 +368,38 @@ async def test_days_without_bands_say_nothing_and_the_bands_only_move_with_each_
         7,
         [],
         {},
-        {"main": "x", "device": []},
-        {"main": [], "device": 5},
-        {"main": [[31, 5, 1]], "device": []},  # an odd edge
-        {"main": [[8, 5, 1]], "device": []},  # out of range
-        {"main": [[92, 5, 1]], "device": []},
-        {"main": [[30, 5, 1], [30, 6, 2]], "device": []},  # twice
-        {"main": [[30, 5, 6]], "device": []},  # short above counted
-        {"main": [[30, -1, 0]], "device": []},
-        {"main": [[30, 5000, 1]], "device": []},
-        {"main": [[30, math.inf, 1]], "device": []},
-        {"main": [[30, 5.5, 1]], "device": []},
-        {"main": [[30, "5", 1]], "device": []},
-        {"main": [[30, 5]], "device": []},
-        {"main": [[True, 5, 1]], "device": []},
+        {"rule": 2, "main": "x", "device": []},
+        {"rule": 2, "main": [], "device": 5},
+        {"rule": 2, "main": [[31, 5, 1, 0]], "device": []},  # an odd edge
+        {"rule": 2, "main": [[8, 5, 1, 0]], "device": []},  # out of range
+        {"rule": 2, "main": [[92, 5, 1, 0]], "device": []},
+        {"rule": 2, "main": [[30, 5, 1, 0], [30, 6, 2, 0]], "device": []},  # twice
+        {"rule": 2, "main": [[30, 5, 6, 0]], "device": []},  # short above counted
+        {"rule": 2, "main": [[30, -1, 0, 0]], "device": []},
+        {"rule": 2, "main": [[30, 5000, 1, 0]], "device": []},
+        {"rule": 2, "main": [[30, math.inf, 1, 0]], "device": []},
+        {"rule": 2, "main": [[30, 5.5, 1, 0]], "device": []},
+        {"rule": 2, "main": [[30, "5", 1, 0]], "device": []},
+        {"rule": 2, "main": [[30, 5]], "device": []},
+        {"rule": 2, "main": [[True, 5, 1, 0]], "device": []},
+        # W54: the counting rule and the undecided burns.
+        {"main": [[30, 25, 10]], "device": [[32, 21, 1]]},  # as 0.3.0-rc.1 stored them
+        {"main": [], "device": []},  # no rule
+        {"rule": 1, "main": [], "device": []},
+        {"rule": True, "main": [], "device": []},
+        {"rule": "2", "main": [], "device": []},
+        {"rule": 2, "main": [[30, 25, 10]], "device": []},  # the rule, three numbers
+        {"rule": 2, "main": [[30, 5, 3, 3]], "device": []},  # short + undecided above counted
+        {"rule": 2, "main": [[30, 5, 0, -1]], "device": []},
+        {"rule": 2, "main": [[30, 5, 0, 1.5]], "device": []},
+        {"rule": 2, "main": [[30, 5, 0, math.nan]], "device": []},
     ],
     ids=[
         "none", "text", "number", "list", "empty", "main_text", "device_number", "odd_edge",
         "edge_low", "edge_high", "twice", "short_above", "negative", "huge", "infinite",
-        "fraction", "count_text", "two_numbers", "boolean_edge",
+        "fraction", "count_text", "two_numbers", "boolean_edge", "release_candidate", "no_rule",
+        "rule_one", "rule_bool", "rule_text", "rule_three_numbers", "undecided_over",
+        "undecided_negative", "undecided_fraction", "undecided_nan",
     ],
 )  # fmt: skip
 async def test_stored_bands_of_a_wrong_shape_are_none_and_the_day_and_the_loss_stay(
@@ -414,7 +556,47 @@ async def test_after_a_change_of_the_setting_every_band_counts_only_the_days_sin
     await analyse_now(coordinator)
     found = rig.state("sensor", SUGGESTION)
     assert found.attributes["state"] == "good_enough"  # the 30 burns since the change count
-    assert found.attributes["bands"] == [{"from": 32.0, "to": 34.0, "counted": 30, "short": 0}]
+    assert found.attributes["bands"] == [
+        {"from": 32.0, "to": 34.0, "counted": 30, "short": 0, "undecided": 0}
+    ]
+
+
+async def test_a_band_not_known_where_the_plugin_sets_the_water_writes_nothing_and_drops_the_issue(
+    rig: Rig,
+) -> None:
+    """W54: the verdict ``undecided`` is only advice: the boiler gets no command, the settings are
+    not changed, the repair issue a suggestion raised before is gone, and the sensor has no
+    value."""
+    await start(rig, hard_min=30.0)
+    await rig.switch(True)
+    await rig.advance(20)
+    assert rig.entry is not None
+    coordinator = rig.entry.runtime_data
+    key = coordinator.settings_key
+    now = dt_util.utcnow().timestamp()
+    coordinator._lowest_since = (30.0, None)
+    written = list(rig.gateway.calls)
+    before = dict(rig.entry.options)
+
+    async def judged(*bands: tuple[int, ...]) -> None:
+        coordinator.daily = {now - 3 * DAY: day_with(now - 3 * DAY, key, bands_of(*bands))}
+        await analyse_now(coordinator)
+
+    await judged((30, 30, 25), (34, 30, 5))
+    assert issue_of(rig) is not None
+    await judged((30, 30, 12, 6), (34, 30, 5))
+    found = rig.state("sensor", SUGGESTION)
+    assert found.attributes["state"] == "undecided"
+    assert found.state == "unknown"
+    assert found.attributes["undecided_burns"] == 6
+    assert issue_of(rig) is None
+    assert rig.gateway.calls == written
+    assert dict(rig.entry.options) == before
+
+
+def issue_of(rig: Rig) -> ir.IssueEntry | None:
+    assert rig.entry is not None
+    return ir.async_get(rig.hass).async_get_issue(DOMAIN, f"{SUGGESTION}_{rig.entry.entry_id}")
 
 
 async def test_a_suggestion_keeps_its_issue_and_the_users_ignore_through_a_new_judgement(
