@@ -30,6 +30,7 @@ changes what is written to a boiler.
 | 0.3 | W21 | A warning about a silent outdoor sensor, before VT's safety mode. W21's second idea, one "this zone gets heat now" signal for every zone algorithm, comes later, talked over with VT's and SmartPI's authors first | [`plan-w21-vt-safety-warning.md`](plans/plan-w21-vt-safety-warning.md) |
 | 0.3 | W23 | The demand now against VT's thresholds, on the Overview; whether it goes into 0.3 is an open question (🔒) | in W21's plan |
 | 0.3 | — | On an OpenTherm gateway, the plugin asking itself for the failed-ignition and flame-loss counts (IDs 113, 114), last; an open question (🔒) | in W29's plan |
+| 0.3.1 or later | W58 | The water rising quickly also beside a mixing valve the plugin runs: in three steps, the valve moved ahead by the boiler's measured water; tried on a bench, to be planned | in W55's plan |
 | 0.4 | W10 | The flow diagnostics: the pump's overrun and its running on in frost | in `plan-0.3.md` |
 | 0.4 | W7 | The hold's cost in the burner statistics | in `plan-0.3.md` |
 | 0.4 | W2 | A minimum burn: 0.4 counts what it would have saved; acting only later, opt-in, once the owner decides | in `plan-0.3.md` |

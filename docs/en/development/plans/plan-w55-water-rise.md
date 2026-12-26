@@ -340,3 +340,25 @@ Judged by the code in `devenv/j4/`:
 - The hold's length (W32, Q3), when the boiler heats (VT's), and holding a burn or delaying a start (W2, W5).
 - A boiler's own limits on its rise, and a floor's protection from hot water's leftover.
 - The gap of fact 9 at a session's start, at the start after a pause and with a slower ramp: a separate item, proposed for the board.
+
+## Afterwards: W58, beside a valve the plugin runs
+
+Rule 8 leaves such a house with the ramp. The owner (2026-12-26) keeps it for this release and puts a faster way off to 0.3.1 or so. It gets a plan of its own first.
+
+A bench with the plugin's own valve loop and safety, the valve wide open at the start; 288 hard cases (leaps of 16 and 25 K, strokes of 120 to 480 s). How often the safety
+closed the circuit, and when the radiators had their water after a 16 K leap:
+
+| The way | Closed | Water after |
+|---|---|---|
+| The ramp, 1 K a minute (today) | 28 | 13.5 min |
+| At once | 162 | 2–3 min |
+| Two steps, 2 minutes apart | 156 | 3 min |
+| Three steps, 2 or 4 minutes apart | 120, 72 | 4–5, 8–9 min |
+| At once, the valve moved at once by the setpoint | 9 | 2–3 min |
+| At once, the valve moved by the boiler's measured water | 36 | 2–3 min |
+| **Three steps, the valve by the measured water**, the next step after 2 minutes at least and with the mixed water at most 1 K above its target | **0** | **5 min** (7 at worst) |
+
+- **Recommended:** the last one. It needs a sensor of the boiler's water and a valve that takes a position; a controller that takes a target keeps the ramp.
+- Moved by the setpoint alone, the valve cools the floor by 5 to 6.5 K for over 20 minutes where the boiler does not light.
+- **To try too** (the owner's idea): the valve starts by the setpoint and goes back when the boiler does not light soon.
+- Not known: a whole house, the real return (assumed), a boiler's own overshoot at each step. `drive_valve` uses neither the setpoint nor the boiler's water today.
