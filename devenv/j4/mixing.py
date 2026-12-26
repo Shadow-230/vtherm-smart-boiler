@@ -14,7 +14,9 @@ that drive's fault.
   (``mixing_only``), below the radiators' curve; the mixed water at its target.
 - MV3: the hold — a radiator room calling briefly raises the water to the radiators' curve at
   once, and the water stays there for the hold's 15 minutes after its last call (W32), then falls
-  back to the floor's need.
+  back to the floor's need. B (W58): the room calls only once the mixed water is at its target and
+  the boiler's flow cool enough; the setpoint is near the curve at once, the valve closes to the
+  position for the new water in the same step, and the mixed water is near its target after.
 - MV4: the mixed water too hot — the controller's target ignored at its highest (A) or the valve
   stuck open (B), the boiler's water hot (the outdoor temperature at −15 °C): the valve closed
   about 60 s after the water passes the maximum by 2 K, with its alarm and journal entry; still
@@ -42,6 +44,7 @@ import math
 import sys
 import time
 from collections.abc import Awaitable, Callable, Iterable
+from dataclasses import dataclass
 from typing import Any
 
 sys.path.insert(0, __file__.rsplit("/", 1)[0])
@@ -62,6 +65,7 @@ PLUGIN = "vtherm_smart_boiler"
 VALVE_POSITION = "sensor.boiler_sim_mixing_valve_position"
 DRIVE_ENTITY = {drive: entity for drive, (_key, entity) in MIXING_ENTITIES.items()}
 BOILER_SETPOINT = "number.boiler_sim_flow_setpoint"  # the entity path's write
+BOILER_FLOW = "sensor.boiler_sim_flow"  # the boiler's measured water, as the plugin reads it
 CURVE_NOW = "curve_water_now"  # the radiators' curve at the outdoor temperature control uses
 ALARM_TOO_HOT = "alarm_mixed_water_too_hot"
 ALARM_LOST = "alarm_mixed_sensor_lost"
@@ -86,6 +90,29 @@ AT_TARGET_K = 1.5
 HELD_K = 2.0
 HELD_S = 300.0
 WRITTEN_K = 0.6
+# W55 (``core.controller.JOIN_BELOW_K``): a warmer circuit's water is reached this far at once, the
+# rest by the ramp.
+JOIN_BELOW_K = 2.0
+# W58 (``core.mixing``): the rise a valve that takes a position is closed for at once, to X; what X
+# is worked out with — the assumed return this far below the circuit's target, no water counted
+# below the target by less than this, the boiler's flow counted at most this far above the setpoint
+# before the step.
+X_MIN_RISE_K = 3.0
+X_RETURN_BELOW_K = 5.0
+X_WATER_ABOVE_K = 1.0
+X_FLOW_RISE_K = 3.0
+# MV3 on B: the bedroom calls once the mixed water has been this near its target for a minute, the
+# boiler's flow below ``STEP_FLOW_C`` — about 1 K less than the plugin asks for (the new setpoint
+# − 1 K), as the simulator lets the flow swing up to 5 K above its setpoint —, within this wait: in
+# the simulator the floor's slow loop needs some 28 minutes, the flow then steady at about 34.5 °C.
+STEP_NEAR_K = 1.0
+STEP_FLOW_C = 36.0
+STEP_STEADY_S = 60.0
+STEP_READY_S = 45 * 60.0
+# The valve's write belongs to the setpoint's step when it comes within this (a control step is
+# 10 s); the position found against the one worked out from the readings just before it.
+SAME_STEP_S = 8.0
+X_TOLERANCE_PCT = 3.0
 SETTLE_S = 30 * 60.0  # control on to the ramp's end and the valve regulating
 REACH_S = 30 * 60.0  # the mixed water to its target, the floor's slow loop
 SATISFIED = 15.0  # a room's setpoint that makes it stop calling
@@ -176,8 +203,13 @@ def _targets(data: dict[str, Any]) -> list[str]:
 
 def writes(r: Run, since: float, entity_id: str) -> list[float]:
     """Every value written to ``entity_id`` since ``since`` (``number.set_value``)."""
+    return [value for _t, value in timed_writes(r, since, entity_id)]
+
+
+def timed_writes(r: Run, since: float, entity_id: str) -> list[tuple[float, float]]:
+    """``writes`` with when each came."""
     return [
-        float(data["value"])
+        (t, float(data["value"]))
         for t, domain, service, data in r.ha.calls
         if t >= since and (domain, service) == ("number", "set_value")
         if entity_id in _targets(data) and _number(data.get("value")) is not None
@@ -465,12 +497,142 @@ async def floor_only_water(r: Run, since: float) -> None:
     )
 
 
+def x_position(
+    position: float, flow: float, *, target: float, previous: float, new: float
+) -> float:
+    """W58: where the plugin closes a valve standing at ``position`` as the boiler's setpoint steps
+    up from ``previous`` to ``new``, %: by how far the boiler's measured ``flow`` and the new
+    setpoint lie above the circuit's assumed return; never wider than it stands."""
+    return_ = target - X_RETURN_BELOW_K
+    least = target + X_WATER_ABOVE_K
+    counted = max(min(flow, previous + X_FLOW_RISE_K), least)
+    return min(position, position * (counted - return_) / (max(new, least) - return_))
+
+
+@dataclass(frozen=True, slots=True)
+class Look:
+    """What the plugin reads of the circuit, as the runner saw it: the valve's position (%), the
+    boiler's flow and the mixed water (°C); ``at``: once all were read, so a look before a write
+    holds nothing of it."""
+
+    at: float
+    position: float | None
+    flow: float | None
+    mixed: float | None
+
+
+async def look(r: Run) -> Look:
+    position = _number(await r.s(DRIVE_ENTITY["position"]))
+    flow, mixed_water = _number(await r.s(BOILER_FLOW)), await mixed(r)
+    return Look(time.time(), position, flow, mixed_water)
+
+
+async def step_ahead(r: Run) -> tuple[float, float]:
+    """The setpoint now and the one a radiator room's call steps to; not run where that is no rise
+    the plugin closes the valve for."""
+    now, curve = (await water(r))[0], await curve_now(r)
+    new = None if curve is None else curve - JOIN_BELOW_K
+    if now is None or new is None or new - now < X_MIN_RISE_K:
+        raise NotRun(
+            f"the bedroom's call would step the water from {now} to {new}, less than the "
+            f"{X_MIN_RISE_K:g} K the valve is closed for: check the outdoor temperature control "
+            "uses (+3 °C) and both curves"
+        )
+    return now, new
+
+
+async def ready_for_step(r: Run) -> None:
+    """W58: the floor alone heats, its mixed water at its target for ``STEP_STEADY_S`` and the
+    boiler's flow below ``STEP_FLOW_C``, warmer than the mixed water: only then does the valve's
+    position tell anything, and has the plugin something to close it for."""
+    steady: float | None = None
+
+    async def ready() -> bool:
+        nonlocal steady
+        seen, target = await look(r), _number((await circuit(r)).get("target"))
+        near = (
+            await regulating(r)
+            and target is not None
+            and seen.mixed is not None
+            and abs(seen.mixed - target) <= STEP_NEAR_K
+        )
+        if not near:
+            steady = None
+            return False
+        steady = seen.at if steady is None else steady
+        return (
+            seen.at - steady >= STEP_STEADY_S
+            and seen.flow is not None
+            and seen.mixed <= seen.flow < STEP_FLOW_C
+        )
+
+    took = await until(r, ready, STEP_READY_S, 10.0)
+    seen, shown = await look(r), await circuit(r)
+    said = (
+        f"the mixed water {seen.mixed}, its target {shown.get('target')}; the boiler's flow "
+        f"{seen.flow}; the valve {seen.position} %, {shown.get('state')}"
+    )
+    if took is None:
+        raise AssertionError(
+            f"the bedroom never called: within {STEP_READY_S / 60:g} min the mixed water was not "
+            f"within {STEP_NEAR_K} K of its target for {STEP_STEADY_S:g} s with the boiler's flow "
+            f"below {STEP_FLOW_C:g} °C: {said}"
+        )
+    r.note(f"ready for the bedroom's call after {round(took)} s: {said}")
+
+
+async def steps_up(r: Run, called: float, previous: float, new: float) -> None:
+    """W58: the bedroom calls beside the floor, whose valve takes a position: the setpoint written
+    is near the curve within two steps of the call, as WC3 checks it, and in that very step the
+    valve is closed to X, worked out from the readings just before it."""
+    target = _number((await circuit(r)).get("target"))
+    looks: list[Look] = [await look(r)]
+
+    async def joined() -> bool:
+        looks.append(await look(r))
+        return "mixing_only" not in (await water(r))[1]
+
+    async def risen() -> bool:
+        looks.append(await look(r))
+        sent = boiler_setpoints(r, called)
+        return bool(sent) and sent[-1] >= new - WRITTEN_K
+
+    if await until(r, joined, SETTLE_S, 2.0) is None:
+        raise AssertionError(f"the radiators' water was never asked for: {await water(r)}")
+    took = await until(r, risen, 2 * STEP_S, 2.0)
+    r.check(
+        took is not None,
+        f"the setpoint rises at once: written {boiler_setpoints(r, called)}, the curve "
+        f"{await curve_now(r)} ({took and round(took)} s after the call reached control)",
+    )
+    sent = timed_writes(r, called, BOILER_SETPOINT)
+    at = next((t for t, value in sent if value > previous + WRITTEN_K), None)
+    moves = timed_writes(r, called, DRIVE_ENTITY["position"])
+    written = [v for t, v in moves if at is not None and 0.0 <= t - at <= SAME_STEP_S]
+    # Only what was seen before the step: the boiler's flow leaps with its new setpoint at once.
+    seen = next((s for s in reversed(looks) if at is not None and s.at < at), None)
+    stood, flow = (None, None) if seen is None else (seen.position, seen.flow)
+    if stood is None or flow is None or target is None:
+        r.check(False, f"the valve closed in the setpoint's step: no step seen: {sent}, {seen}")
+        return
+    wanted = x_position(stood, flow, target=target, previous=previous, new=new)
+    r.check(
+        bool(written) and written[-1] < stood and abs(written[-1] - wanted) <= X_TOLERANCE_PCT,
+        f"the valve closed in the setpoint's step: written {written}, from {stood} % to "
+        f"{wanted:.1f} % ± {X_TOLERANCE_PCT:g} by the boiler's flow {flow}, the step {previous} → "
+        f"{new:.1f} and the circuit's target {target}",
+    )
+
+
 async def MV3(r: Run):
     """W32: the hold — the floor alone calling (mixing_only), a radiator room calls briefly:
     the water rises to the radiators' curve at once and stays there, never mixing_only, for 10 of
     the hold's 15 minutes after the room's last call; then it falls back to the floor's need,
-    not before the 15 minutes"""
-    await need_circuit(r)
+    not before the 15 minutes. W58, a valve that takes a position: the room calls once the mixed
+    water is at its target and the boiler's flow under 36 °C; the setpoint is near the curve
+    within two minutes of the call, the valve closed in that step to the position for the new
+    water, and the mixed water at its target after, with no alarm"""
+    drive = await need_circuit(r)
     bedroom = "zone_bedroom"
     target = dict(ZONES)[bedroom]
     try:
@@ -481,10 +643,18 @@ async def MV3(r: Run):
 
         if await until(r, floor_only, 600, 30.0) is None:
             raise AssertionError(f"the floor alone never set the water: {await water(r)}")
+        by_position = drive == "position"
+        if by_position:
+            await step_ahead(r)
+            await ready_for_step(r)
+            previous, new = await step_ahead(r)
+        called = time.time()
         await r.sim("set_room_temperature", zone=bedroom, temperature=target - 3.0)
         await r.ha.call(
             "climate", "set_temperature", entity_id=f"climate.{bedroom}", temperature=target
         )
+        if by_position:
+            await steps_up(r, called, previous, new)
 
         async def at_curve() -> bool:
             shown, reasons = await water(r)
@@ -503,6 +673,9 @@ async def MV3(r: Run):
             f"the bedroom's call raises the water to the radiators' curve "
             f"({rose and round(rose)} s): {await water(r)}, the curve {await curve_now(r)}",
         )
+        if by_position:
+            await mixed_at_target(r, "the floor beside the bedroom")
+            await no_mixing_alarm(r)
         await r.ha.call(
             "climate", "set_temperature", entity_id=f"climate.{bedroom}", temperature=SATISFIED
         )
