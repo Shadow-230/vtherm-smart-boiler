@@ -433,6 +433,8 @@ def view_problems(seen: Mapping[str, Any], expect: Sequence[str]) -> list[str]:
             wanted = PROPS.get(hook_of(contribution) or "", frozenset())
             if lacking := sorted(wanted - set(one.get("props") or [])):
                 problems.append(f"{contribution}: the host's props lack {lacking}")
+        if CURVE_WIDGET in mounted and CURVE_WIDGET not in expect:
+            problems.append(f"{CURVE_WIDGET} mounted where it is not expected: no curve")
         for contribution, one in mounted.items():
             if one.get("failure"):
                 problems.append(f"{contribution} could not be shown: {one['failure']}")

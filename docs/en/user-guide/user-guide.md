@@ -2430,8 +2430,8 @@ do not depend on this.
   curve**. It shows where the boiler is on the curve, each circuit's water, the chart and the
   curve's settings. It only shows: there is no **Preview changes**, no slider and no link to the
   settings. Change the curve on the Smart Boiler page, in the dashboard's tab **Smart Boiler** or
-  in the card. The widget is there only where control sets the water temperature. Without a curve
-  there is no widget.
+  in the card. The widget is there only where control sets the water temperature. It also hides if
+  you disable the entity **Curve water now**.
 - **The last 24 h**, the whole width: the same charts as on the Overview of the Smart Boiler page,
   with its scrubber and play. At its bottom, under the day's charts, is the **Burner modulation**
   card. It follows the moment you pick or play on the charts, as on the page. It is there only

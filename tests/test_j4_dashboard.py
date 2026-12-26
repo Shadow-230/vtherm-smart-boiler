@@ -683,6 +683,14 @@ def test_a_contribution_that_failed_or_drew_nothing(j4: tuple[Any, Any]) -> None
     ]
 
 
+def test_the_curve_shown_where_there_is_none(j4: tuple[Any, Any]) -> None:
+    _run, module = j4
+    expect = [w for w in module.WIDGETS if w != module.CURVE_WIDGET]
+    assert module.view_problems(_seen(module, list(module.WIDGETS)), expect) == [
+        "vtherm_smart_boiler.widget.curve mounted where it is not expected: no curve"
+    ]
+
+
 def test_a_view_that_did_not_load_the_plugin(j4: tuple[Any, Any]) -> None:
     _run, module = j4
     room = [module.ROOM_WIDGET]

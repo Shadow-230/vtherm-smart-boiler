@@ -371,7 +371,11 @@ describe("wrong, missing and mixed-up input of the curve widget (W57)", () => {
     const { inside } = await shown({ curve: () => answer });
     plain(inside);
     expect(flat(inside)).toContain(localize("en", "curve.where"));
-    expect(flat(inside?.querySelector('[role="alert"]'))).not.toMatch(NEVER);
+    // With no point to draw at all, it says so in the page's words; else there is no alert.
+    const drawn = /one point|wrong way/.test(_name);
+    expect(flat(inside?.querySelector('[role="alert"]'))).toBe(
+      drawn ? "" : localize("en", "curve.loading_error", { message: localize("en", "panel.incomplete_answer") }),
+    );
   });
 
   it("says Smart Boiler is not running where the plugin does not run, and holds no card", async () => {

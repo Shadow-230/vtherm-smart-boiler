@@ -69,7 +69,7 @@ import {
   type Point,
   type Where,
 } from "./curve";
-import { errorText } from "./errors";
+import { IncompleteAnswer, errorText } from "./errors";
 import { formatDifference, formatNumber, formatTemperature } from "./format";
 import { localize } from "./localize";
 import { Reconnect } from "./reconnect";
@@ -253,7 +253,10 @@ export class SmartBoilerCurve extends LitElement {
 
   private async askSaved(): Promise<void> {
     try {
-      this.saved = placeable(await this.curve({}));
+      const points = placeable(await this.curve({}));
+      // An answer with no point to draw is told, not shown as an empty chart.
+      if (!points.length) throw new IncompleteAnswer("points");
+      this.saved = points;
       this.error = "";
       this.retry.done("saved");
     } catch (err) {

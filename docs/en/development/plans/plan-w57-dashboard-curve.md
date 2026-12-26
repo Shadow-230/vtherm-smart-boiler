@@ -41,7 +41,8 @@ measured. It is made beside the drawing, so the curve does not wait for it. The 
 while the widget is open, as on the card; accepted.
 
 **W57-D6 A broken answer.** The main curve's points are checked as the other circuits' already are:
-what is not a pair of finite numbers is left out, on the page and the card too.
+what is not a pair of finite numbers is left out, and an answer with nothing to draw is told in
+words, on the page and the card too.
 
 ## Files
 

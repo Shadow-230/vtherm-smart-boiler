@@ -7034,7 +7034,9 @@ var _c = class extends N {
 	}
 	async askSaved() {
 		try {
-			this.saved = gc(await this.curve({})), this.error = "", this.retry.done("saved");
+			let e = gc(await this.curve({}));
+			if (!e.length) throw new ft("points");
+			this.saved = e, this.error = "", this.retry.done("saved");
 		} catch (e) {
 			if (this.retry.dropped(e, "saved", () => this.askSaved())) return;
 			this.error = this.t("curve.loading_error", { message: z(e, this.hass?.language) });
