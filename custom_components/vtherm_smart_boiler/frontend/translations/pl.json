@@ -331,7 +331,7 @@
     "help": {
       "slope": "O ile cieplejsza jest woda na każdy stopień chłodniej na zewnątrz. Za strome marnuje gaz; za płaskie zostawia pokoje zimne w mrozy.",
       "shift": "Przesuwa całą krzywą w górę albo w dół o tyle samo przy każdej temperaturze na zewnątrz. Za wysoko marnuje gaz; za nisko zostawia pokoje zimne.",
-      "ramp_k_per_min": "Jak szybko może się zmieniać nastawa wody, w {unit} na minutę. Za szybko daje skoki mocy palnika; za wolno pokoje nagrzewają się późno.",
+      "ramp_k_per_min": "Jak szybko nastawa idzie za krzywą, w górę i w dół, w {unit} na minutę. Gdy zaczyna wołać obieg, który potrzebuje cieplejszej wody, nastawa od razu dochodzi prawie do niej. Za szybko daje skoki mocy palnika; za wolno pokoje nagrzewają się późno.",
       "decision_interval_min": "Jak często wtyczka od nowa ustala temperaturę wody, w minutach. Za krótko często zmienia wodę; za długo późno idzie za pogodą."
     },
     "which": "Zmieniana krzywa",
