@@ -450,6 +450,38 @@ async def test_mv3_fails_where_the_valve_is_not_closed_to_its_place(
 
 
 @pytest.mark.parametrize("bench", ["entity"], indirect=True)
+async def test_mv3_fails_where_the_valve_does_not_stand(
+    bench: Bench, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """W58: a plugin that closes the valve to its place and lets its loop move it on too soon."""
+    from custom_components.vtherm_smart_boiler.core import mixing
+
+    monkeypatch.setattr(mixing, "X_HOLD_S", 10.0)
+    r = await bench.scenario("MV3")
+    assert failed(r) == ["the valve stands there for its two minutes"], r.notes
+
+
+@pytest.mark.parametrize("bench", ["entity"], indirect=True)
+async def test_mv3_is_not_run_where_the_flow_swings_up_before_the_call(
+    bench: Bench, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The boiler's water warms between the runner's look and the call's control step: the plugin
+    rightly takes the ramp, and nothing is told as failed."""
+    mixing = sys.modules["mixing"]
+    ready = mixing.ready_for_step
+
+    async def then_warmer(r: Any) -> None:
+        await ready(r)
+        bench.rig.sim.plant.water = 38.0
+
+    monkeypatch.setattr(mixing, "ready_for_step", then_warmer)
+    r = await bench.scenario("MV3")
+    assert failed(r) == [], r.notes
+    assert r.notes[-1].startswith("NOT RUN — the boiler's flow left its place"), r.notes
+    assert "flow=3" in r.notes[-1]
+
+
+@pytest.mark.parametrize("bench", ["entity"], indirect=True)
 async def test_mv3_says_why_the_bedroom_never_called(
     bench: Bench, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -576,7 +608,14 @@ def test_the_runner_works_the_valves_place_out_as_the_plugin(runner: Any) -> Non
     from custom_components.vtherm_smart_boiler.core import controller, mixing
 
     module = runner("mixing")
-    for name in ("X_MIN_RISE_K", "X_RETURN_BELOW_K", "X_WATER_ABOVE_K", "X_FLOW_RISE_K"):
+    for name in (
+        "X_MIN_RISE_K",
+        "X_RETURN_BELOW_K",
+        "X_WATER_ABOVE_K",
+        "X_FLOW_RISE_K",
+        "X_FLOW_MARGIN_K",
+        "X_HOLD_S",
+    ):
         assert getattr(module, name) == getattr(mixing, name), name
     assert module.JOIN_BELOW_K == controller.JOIN_BELOW_K
     step = mixing.WaterStep(34.6, 37.9)
@@ -598,6 +637,26 @@ def test_the_runner_works_the_valves_place_out_as_the_plugin(runner: Any) -> Non
 def test_the_valves_place_by_hand(runner: Any, flow: float, wanted: float) -> None:
     place = runner("mixing").x_position(50.0, flow, target=29.6, previous=34.6, new=37.9)
     assert place == pytest.approx(wanted, abs=0.05)
+
+
+@pytest.mark.parametrize(
+    ("flow", "mixed", "ramp"),
+    [
+        (34.5, 29.0, False),
+        (36.8, 29.0, False),
+        (36.9, 29.0, True),  # 1 K below the new setpoint: the ramp
+        (39.0, 29.0, True),
+        (28.0, 29.0, False),  # 1 K cooler than the mixed water: still a step
+        (27.9, 29.0, True),
+        (34.5, None, False),
+        (None, 29.0, False),  # not known here: judged as a failure, never excused
+    ],
+)
+def test_the_runner_knows_when_the_plugin_takes_the_ramp(
+    runner: Any, flow: float | None, mixed: float | None, ramp: bool
+) -> None:
+    module = runner("mixing")
+    assert module.takes_no_step(module.Look(0.0, 50.0, flow, mixed), 37.9) is ramp
 
 
 def test_the_runner_reads_only_finite_numbers_and_its_own_writes(runner: Any) -> None:
