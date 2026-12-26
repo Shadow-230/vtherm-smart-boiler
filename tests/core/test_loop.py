@@ -1370,7 +1370,7 @@ def join_and_get_clipped(ramp: float, dt: float, grid: Grid | None, outdoor: flo
     shows. Returns the state, the outputs from the join on and the configuration."""
     house = floor_house(ramp, floor_highest=highest)
     config = replace(CONFIG, control=house, setpoint_guard=GuardConfig(write_type=WriteType.HELD))
-    state, shown, held, t = LoopState(), None, False, 0.0
+    state, shown, held, t = LoopState(), 20.0, False, 0.0  # 20: from before the plugin
     outs = []
     while t <= JOIN_AT + HELD_FOR:
         held = held or t >= JOIN_AT

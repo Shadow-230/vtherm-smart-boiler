@@ -12,6 +12,7 @@ that called in minutes 0 to 4 give up their claim at step 19.
 
 from __future__ import annotations
 
+import itertools
 from dataclasses import replace
 
 import pytest
@@ -28,12 +29,10 @@ from custom_components.vtherm_smart_boiler.core.water import Mixer, WaterChoice,
 
 from .test_controller_own_water import (
     FLOOR_WATER,
-    MIN,
     by_minute,
     config,
     run,
     setpoint,
-    step,
     straight_floor,
 )
 
@@ -190,7 +189,7 @@ def test_the_curve_s_own_fall_keeps_the_ramp(fall: float) -> None:
 
 
 def ask_steps(count: int, need, asks) -> list[ControlInputs]:
-    """The floor calls throughout; the circuit without a group asks as ``asks(i)``, with ``need(i)``."""
+    """The floor calls throughout; the circuit without a group asks by ``asks(i)``, needs ``need(i)``."""
     return [
         replace(s, circuit_requests={"fan": asks(i)}, circuit_needs={"fan": need(i)})
         for i, s in enumerate(by_minute(count, bath=range(count)))
@@ -255,7 +254,7 @@ def test_a_rise_keeps_the_ramp_for_its_last_two_degrees(fall: float) -> None:
     seen = values(decisions)
     assert seen[:10] == pytest.approx([FLOOR_WATER] * 10)
     assert 33.0 <= seen[10] <= 34.0
-    assert all(-1e-9 <= b - a <= 1.0 + 1e-9 for a, b in zip(seen[10:12], seen[11:13], strict=False))
+    assert all(-1e-9 <= b - a <= 1.0 + 1e-9 for a, b in itertools.pairwise(seen))
     assert seen[13:] == pytest.approx([35.0] * 7)
 
 
@@ -290,14 +289,14 @@ def test_the_warmer_group_calling_again_half_way_steps_up_and_its_next_fall_is_a
     assert seen[HOLD_END : HOLD_END + 3] == pytest.approx([34.5, 34.0, 33.5])
     back = seen[22:37]
     assert back[0] >= 33.5  # never lower than it was
-    assert all(b >= a - 1e-9 for a, b in zip(back, back[1:], strict=False))
+    assert all(b >= a - 1e-9 for a, b in itertools.pairwise(back))
     assert back[2:] == pytest.approx([35.0] * 13)  # the whole of what fell, in two steps at most
     assert seen[37:] == pytest.approx(falling(35.0, 0.5, FLOOR_WATER, 23))  # 22 + 15: its own hold
 
 
 def test_a_call_after_a_pause_ends_the_fall_and_starts_at_the_target_at_once() -> None:
     """The water falls from 38 °C to the waiting 35 °C; the circuit calls again at step 23 after
-    the pause: the start is the target itself, no ramp, no fall — and its next fall is at the rate."""
+    the pause: the start is the target itself, no ramp, no fall; its next fall is at the rate."""
     steps = held_waiting(by_minute(50, bath={0, 1, 2, 3, 4, 23}))
     _state, decisions = run(steps, with_fall(waiting_house(), 0.5))
     assert values(decisions[HOLD_END:23]) == pytest.approx(falling(38.0, 0.5, 35.0, 4))

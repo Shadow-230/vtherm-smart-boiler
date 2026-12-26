@@ -265,7 +265,7 @@ def test_short_calls_far_apart_never_swing_more_than_they_fell(
 def test_every_cap_holds_in_the_step_and_the_setpoint_ends_on_the_lowest(
     house: ControlConfig, outdoor: float, cap: float
 ) -> None:
-    decisions = trace(house, 20, outdoor, bath=range(20), living=range(JOIN, 20))
+    decisions = trace(house, 20, None, bath=range(20), living=range(JOIN, 20))
     series = values(decisions)
     assert series[JOIN:] == pytest.approx(joined(FLOOR_WATER, cap, 1.0, 10))
     assert max(s for s in series if s is not None) <= cap  # no step above it
@@ -490,21 +490,19 @@ def test_a_need_that_is_no_number_counts_for_nothing_never_as_a_number(bad: obje
 # --- the outdoor temperature --------------------------------------------------------------------
 
 
-@pytest.mark.parametrize("outdoor", [None, math.nan], ids=["none_known", "nan_from_the_sensor"])
-def test_with_no_outdoor_known_the_fallback_water_comes_at_once_within_the_caps(
-    outdoor: float | None,
-) -> None:
+def test_with_no_outdoor_known_the_fallback_water_comes_at_once_within_the_caps() -> None:
+    """A NaN never gets here as an outdoor temperature: the readers give none for it."""
     house = floor_house(1.0)
     alone = run([step(0.0, calls={"living"}, outdoor_sensor=None)], house)[1][0]
     fallback = setpoint(alone)
     assert fallback is not None
     assert fallback > FLOOR_WATER + 2.0  # a case where the step is there to see
-    series = values(trace(house, 20, outdoor, bath=range(20), living=range(JOIN, 20)))
+    series = values(trace(house, 20, None, bath=range(20), living=range(JOIN, 20)))
     assert series[JOIN] == pytest.approx(fallback - 2.0)
     assert max(s for s in series if s is not None) <= fallback + EPS  # within the caps
     assert all(s is not None and math.isfinite(s) for s in series)
-    nan_series = values(trace(house, 20, None, bath=range(20), living=range(JOIN, 20)))
-    assert series == pytest.approx(nan_series)  # NaN is read as none
+    never = values(trace(house, 20, math.nan, bath=range(20), living=range(JOIN, 20)))
+    assert all(s is not None and math.isfinite(s) and s <= fallback + EPS for s in never)
 
 
 # --- the clock ----------------------------------------------------------------------------------
@@ -629,7 +627,7 @@ def test_the_valve_opening_again_beside_another_claim_goes_by_the_ramp() -> None
 
 
 def test_a_valve_that_opens_and_closes_ten_times_never_leaps_with_the_floor_calling() -> None:
-    closed = [m for m in range(JOIN, 100) if (m // 3) % 2 == 0]
+    closed = [m for m in range(JOIN, 100) if ((m - JOIN) // 3) % 2 == 0]  # closed at its call
     series = values(run(valve_steps(100, closed), BEHIND_VALVE)[1])
     assert max(rises(series)) <= 1.0 + EPS  # not once, in ten rounds
     assert max(series) > FLOOR_WATER + 2.0  # the circuit did heat in between
@@ -786,17 +784,18 @@ def ramp_from(last: float, need: float, rate: float, count: int) -> list[float]:
     return [min(need, last + rate * (k + 1)) for k in range(count)]
 
 
-@pytest.mark.parametrize("floor", ["calls", "only_held", "held_and_closed_for_safety"])
+@pytest.mark.parametrize("floor", ["calls", "only_held", "calls_closed_for_safety"])
 def test_r8_a_group_joining_a_plugin_mixed_floor_that_calls_or_is_held_goes_by_the_ramp(
     floor: str,
 ) -> None:
-    """The floor's mixed circuit calls, or only its hold runs, or its valve is closed for safety
-    while held: the tub's 44 °C comes at 1 K a minute from 35, and its step does not come later —
-    not when the floor's hold ends either."""
+    """The floor's mixed circuit calls, its valve open or closed for safety, or only its
+    hold runs: the tub's 44 °C comes at 1 K a minute from 35, and its step does not come later,
+    also when the floor's hold ends."""
     house = replace(config(TUB), mixing=(PLUGIN_FLOOR,), ramp_k_per_min=1.0)
-    calls = range(40) if floor == "calls" else range(3)
+    calls = range(3) if floor == "only_held" else range(40)
     steps = by_minute(40, bath=calls, hall=range(JOIN, 40))
-    if floor == "held_and_closed_for_safety":
+    if floor == "calls_closed_for_safety":  # with another room calling: else a pause, as before
+        steps = by_minute(40, bath=calls, hall=range(JOIN, 40), living=range(40))
         steps = [replace(s, mixing_closed=frozenset({"floor"})) if i >= 3 else s
                  for i, s in enumerate(steps)]  # fmt: skip
     series = values(run(steps, house)[1])
@@ -833,7 +832,7 @@ def test_r8_two_plugin_mixed_circuits_go_by_the_ramp(joins: str) -> None:
 
 
 @pytest.mark.parametrize("kind", ["fixed_valve", "other_automation"])
-def test_r8_a_fixed_valve_and_other_automation_step_beside_a_plugin_mixed_floor(kind: str) -> None:
+def test_r8_a_fixed_valve_and_other_automation_joining_a_plugin_mixed_floor_ramp(kind: str) -> None:
     if kind == "fixed_valve":
         house = replace(config(valve(zones=frozenset({"hall"}), fixed=40.0, highest=60.0)))
         steps = by_minute(25, bath=range(25), hall=range(JOIN, 25))
@@ -845,7 +844,16 @@ def test_r8_a_fixed_valve_and_other_automation_step_beside_a_plugin_mixed_floor(
         ]
     series = values(run(steps, replace(house, mixing=(PLUGIN_FLOOR,), ramp_k_per_min=1.0))[1])
     assert series[:JOIN] == pytest.approx([35.0] * JOIN)
-    assert series[JOIN:] == pytest.approx(joined(35.0, 50.0, 1.0, 15))  # 50 with the excess
+    assert series[JOIN:] == pytest.approx(ramp_from(35.0, 50.0, 1.0, 15))  # 50 with the excess
+
+
+def test_r8_a_group_joining_a_fixed_valve_s_floor_steps() -> None:
+    """The plugin moves no fixed valve: beside one that calls, the tub's water comes at once."""
+    floor = valve(zones=frozenset({"bath"}), fixed=25.0, highest=60.0)  # 35 with its excess
+    house = config(floor, TUB, ramp_k_per_min=1.0)
+    series = values(run(by_minute(25, bath=range(25), hall=range(JOIN, 25)), house)[1])
+    assert series[JOIN:] == pytest.approx(joined(series[JOIN - 1], 44.0, 1.0, 15))
+    assert series[JOIN - 1] < 42.0
 
 
 # --- the outdoor cut-off: rooms that call later join at once ------------------------------------

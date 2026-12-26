@@ -78,7 +78,7 @@ def test_a_fall_at_10_k_a_minute_is_written_in_steps_of_the_rate_and_down_only(
 ) -> None:
     """From the step the hold ends the values only fall, none by more than 10 K a minute's share of
     its step (10 s), and the last is the target."""
-    _state, outs, written = drive(house(10.0, WriteType.EXPIRING), lag_s)
+    _state, _outs, written = drive(house(10.0, WriteType.EXPIRING), lag_s)
     after = [(t, value) for t, value in written if t >= HOLD_END_S]
     assert after, "the fall is written"
     values = [value for _t, value in after]
