@@ -13588,7 +13588,7 @@ var $d = class extends N {
 		};
 		if (e.form && (e.kind === "errors" || e.kind === "warning" || e.kind === "more") && t) {
 			let r = [e, ...e.kind === "warning" ? e.also ?? [] : []].flatMap((e) => {
-				let t = Xd(e, this.items);
+				let t = Zd(e, this.items);
 				return e.form && t ? [{
 					item: t,
 					form: e.form
