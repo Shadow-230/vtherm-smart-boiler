@@ -800,6 +800,10 @@ the reason. The minutes are estimates.
 - WC5 (40 min): a floor room on the radiators' circuit with a water of its own.
 - WC6 (25 min): a circuit behind a fixed thermostatic valve. The boiler's water is that circuit's
   need plus the excess. No entity shows the water after the valve, so it is not checked here.
+- WC7 (45 min): "Floor curve ramp" filled in with 3 °C a minute, "Setpoint ramp" left at 1. WC3's
+  circuits: every room calls, then all but the bedroom stop. The water stays at the curve for the
+  hold's 15 minutes. Then the setpoints written fall to the bedroom's 30 °C at about 3 °C a minute,
+  neither at 1 nor at once, and never below 30 °C.
 
 `devenv/j4/second.py`, on the entity instance, for the circuit the boiler or its module mixes:
 

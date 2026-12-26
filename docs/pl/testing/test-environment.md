@@ -818,6 +818,11 @@ RUN z powodem. Minuty są szacunkiem.
 - WC5 (40 min): pokój z podłogówką na obiegu grzejników, z własną wodą.
 - WC6 (25 min): obieg za stałym zaworem termostatycznym. Woda z kotła to potrzeba tego obiegu plus
   nadwyżka. Żadna encja nie pokazuje wody za zaworem, więc tu nie jest ona sprawdzana.
+- WC7 (45 min): „Rampa krzywej podłogówki” z wpisaną wartością 3 °C na minutę, a „Rampa nastawy”
+  zostaje na 1. Obiegi jak w WC3: wzywają wszystkie pokoje, potem wszystkie poza sypialnią
+  przestają. Przez 15 minut podtrzymania woda zostaje na krzywej. Potem zapisywane nastawy
+  schodzą do 30 °C sypialni w tempie około 3 °C na minutę, ani 1, ani od razu, i nigdy poniżej
+  30 °C.
 
 `devenv/j4/second.py`, na instancji przez encje, dla obiegu, który miesza kocioł albo jego moduł:
 

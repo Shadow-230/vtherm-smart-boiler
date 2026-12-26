@@ -408,6 +408,8 @@ Negative: the flow NaN, missing, stale, in °F, stuck high, cooler than the mixe
 
 J4 on the instance whose valve takes a position: MV1 to MV7 again, as they run this loop (MV8 runs with control off). MV3 alone has radiators joining a circuit that heats: its step is just above rule 1's 3 K (34.6 to about 37.9 °C) and needs a change and checks there alone. The change: the bedroom calls only once the circuit's mixed water is at its target (today it calls while the valve has hardly opened, so nothing would fit). The checks: the setpoint near the curve within two minutes of the call, as WC3 checks it, the valve closed to X in that step, and the mixed water near its target after.
 The guards, VT's delay and a failed write have no scenario: the tests above cover them. On the instance whose controller takes a target the ramp stays, and nothing is to be repeated for it.
+With them, at the owner's word (2026-12-26), one new scenario on the gateway instance for the setting of PR 609 that no scenario sets, **WC7** (`devenv/j4/water.py`, described in the test environment's document): "Floor curve ramp" at 3 K a minute beside a setpoint ramp of 1, the warmer rooms stop calling, and the
+setpoints written fall at the field's pace after the hold. Its code comes with this part's; it changes nothing in the plugin.
 
 Docs, English and Polish: the guide's and the scope's sentences on the ramp beside a mixing valve (with the scope's table row): the quick rise needs a valve run by position; the technical document and MV3 in the test environment's; the changelog's sentence on the ramp inside the item there, no second item.
 
