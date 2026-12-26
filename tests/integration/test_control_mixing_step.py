@@ -196,6 +196,103 @@ async def test_a_valve_closed_for_safety_is_not_ready(hass: HomeAssistant) -> No
     assert not ready(unit, 130.0, 50.0)
 
 
+async def test_a_reading_too_hot_for_its_minute_at_this_very_step_makes_no_valve_ready(
+    hass: HomeAssistant,
+) -> None:
+    """The step of the call is the one that will close the valve: the last step had not yet."""
+    Device(hass)
+    unit = await regulating(hass)
+    sensor(hass, "43.0")  # the highest + 3 K, first seen at 30 s
+    for now in (30.0, 60.0, 80.0):
+        await drive_step(unit, now, (need(),))
+    assert unit.closed == frozenset()
+    assert ready(unit, 85.0, 50.0)  # not yet a minute
+    assert not ready(unit, 90.0, 50.0)
+    sensor(hass, "39.0")
+    assert ready(unit, 90.0, 50.0)  # back in time
+
+
+@pytest.mark.parametrize("reads", ["unavailable", "nan", "43.0"])
+async def test_an_idle_valve_about_to_be_closed_for_safety_is_not_ready(
+    hass: HomeAssistant, reads: str
+) -> None:
+    """Closed for 240 s, its circuit without a claim: the sensor lost at this step, or its minute
+    too hot over at it."""
+    Device(hass, shown=0.0)
+    sensor(hass, "24.0")
+    unit = drives(hass, MixingDrive.POSITION, NUMBER)
+    for k in range(30):
+        await drive_step(unit, 10.0 * k, (need(claims=False),))
+    assert ready(unit, 300.0)
+    sensor(hass, reads)
+    if reads == "43.0":
+        await drive_step(unit, 300.0, (need(claims=False),))
+        assert ready(unit, 350.0)
+        assert not ready(unit, 360.0)
+    else:
+        assert not ready(unit, 300.0)
+
+
+async def test_beside_a_valve_run_through_a_controllers_target_only_the_other_is_ready(
+    hass: HomeAssistant,
+) -> None:
+    """So the boiler's water rises by the ramp there: every such valve must be ready."""
+    Device(hass)
+    sensor(hass, "30.0")
+    hass.states.async_set(
+        TARGET, "30.0", {"min": 10, "max": 60, "step": 0.5, "unit_of_measurement": "°C"}
+    )
+    unit = MixingDrives(
+        hass,
+        (
+            MixingOptions("floor", MIXED, MixingDrive.POSITION, NUMBER, complete=True),
+            MixingOptions("hall", MIXED, MixingDrive.TARGET, TARGET, complete=True),
+        ),
+        (floor(MixingDrive.POSITION), floor(MixingDrive.TARGET, "hall")),
+        lambda: None,
+    )
+    unit.restore({"floor": {"entity": NUMBER, "drive": "position", "written": OPEN}})
+    for now in (0.0, 300.0):
+        await drive_step(unit, now, (need(), need(circuit_id="hall")))
+        assert unit.ready(now + 5.0, flow=35.0, hot_water=False) == frozenset({"floor"})
+
+
+@pytest.mark.parametrize("end", ["sensor_lost", "claim_over", "hand_back"])
+async def test_a_close_that_fails_inside_x_is_tried_again_and_x_is_over_all_the_same(
+    hass: HomeAssistant, end: str
+) -> None:
+    """X went out at 10 s; the close at 40 s does not get through. It is asked for again at 50 s.
+    Once its cause is over the valve opens from X as today, in hot water with X taken a minute ago:
+    neither its two minutes nor its rules go on."""
+    device = Device(hass)
+    unit = await regulating(hass)
+    await drive_step(unit, 10.0, (need(),), flow=35.0, step=STEP)
+    assert device.taken == [pytest.approx(X)]
+    device.broken = True
+    if end == "sensor_lost":
+        sensor(hass, "unavailable")
+    for now in (40.0, 50.0):
+        await drive_step(
+            unit,
+            now,
+            (need(claims=end != "claim_over"),),
+            controlling=end != "hand_back",
+            flow=48.0,
+        )
+    assert device.asked[1:] == [0.0, 0.0]
+    assert device.taken == [pytest.approx(X)]
+    assert unit.status()[0]["drive_failed"] is True
+    assert unit.held == frozenset({"floor"})
+    device.broken = False
+    sensor(hass, "26.0")
+    for now in (60.0, 90.0):
+        await drive_step(unit, now, (need(),), flow=48.0, hot_water=True)
+    assert X < device.taken[-1] <= X + 10.0
+    await drive_step(unit, 100.0, (), controlling=False)
+    assert device.taken[-1] == 0.0
+    assert unit.held == frozenset()
+
+
 async def test_a_circuit_run_through_its_controllers_target_is_never_ready(
     hass: HomeAssistant,
 ) -> None:
@@ -372,7 +469,10 @@ class House:
 
 
 async def heats(
-    rig: Rig, drive: str = "position", boiler: dict[str, Any] | None = None, **circuit: Any
+    rig: Rig,
+    drive: str = "position",
+    boiler: dict[str, Any] | None = None,
+    second: dict[str, Any] | None = None,
 ) -> House:
     """Control on until the floor's valve stands at some 40 % with the mixed water at 30 °C."""
     rig.zones.add("bath", hvac_action="heating", valve_open_percent=60, on_percent=0.6)
@@ -380,8 +480,9 @@ async def heats(
     house = House(rig, writes)
     house.radiators(False)
     rig.outdoor = -10.0
-    options = mixing_options(rig, drive, **circuit)
+    options = mixing_options(rig, drive)
     options["boiler"] |= boiler or {}
+    options["circuits"] += [second] if second else []
     await set_up(rig, add_entry(rig, options))
     _w41_keep_reporting(rig)  # the mixed water's sensor reports at every tick, as the boiler's do
     await rig.switch(True)
@@ -533,6 +634,37 @@ async def test_beside_a_controller_that_takes_a_target_the_ramp_stays(rig: Rig) 
     assert {value for entity, value in house.writes[count:] if entity == TARGET} <= {30.0}
 
 
+async def test_beside_two_valves_one_run_through_its_controllers_target_the_ramp_stays(
+    rig: Rig,
+) -> None:
+    """The second circuit, behind a controller that takes a target, does not even call."""
+    rig.zones.add("hall", hvac_action="idle", valve_open_percent=0, on_percent=0.0)
+    second = {
+        "id": "hall",
+        "control": "mixing_valve",
+        "max_flow": 40.0,
+        "flow_entity": "sensor.hall_mixed",
+        "mixing_target": "fixed",
+        "mixing_temperature": 30.0,
+        "mixing_drive": "target",
+        "mixing_target_entity": TARGET,
+        "zones": [rig.zones.entities["hall"]],
+    }
+    plain = rig.advance
+
+    async def advance(seconds: float, step: float = 10.0) -> None:
+        """Its sensor reports at every tick too."""
+        rig.hass.states.async_set("sensor.hall_mixed", "29.0", {"unit_of_measurement": "°C"})
+        await plain(seconds, step)
+
+    rig.advance = advance  # type: ignore[method-assign]
+    rig.hass.states.async_set("sensor.hall_mixed", "29.0", {"unit_of_measurement": "°C"})
+    house = await heats(rig, second=second)
+    states = rig.state("sensor", "control_state").attributes["mixing_circuits"]
+    assert [(c["drive"], c["safety"]) for c in states] == [("position", None), ("target", None)]
+    await house.ramp()
+
+
 @pytest.mark.parametrize("at_fault", ["the_valve", "the_setpoint"])
 async def test_a_write_that_fails_in_that_step_never_leaves_a_wider_valve(
     rig: Rig, at_fault: str
@@ -601,6 +733,51 @@ async def test_hot_water_not_known_counts_as_none(rig: Rig) -> None:
     house.radiators()
     await rig.advance(10)
     assert house.setpoint > 48.0
+
+
+async def test_hot_water_no_longer_known_after_x_leaves_the_loop_as_it_is(rig: Rig) -> None:
+    """Nobody can tell whether hot water is made: once X's two minutes are over, the valve opens
+    where the floor's water is too cool."""
+    house = await heats(rig)
+    house.radiators()
+    await rig.advance(60)
+    x = house.positions[-1]
+    rig.dhw = None  # type: ignore[assignment]
+    mixed(rig, "24.0")
+    await rig.advance(120)
+    assert house.positions[-1] > x
+
+
+@pytest.mark.parametrize(
+    ("ago", "mixed_water", "at_once"),
+    [
+        (100, "30.0", False),  # inside the two minutes
+        (100, "27.0", False),
+        (140, "30.0", False),  # after them: the reading contradicts the mixed water
+        (140, "27.0", True),  # the mixed water is as cold: X counts it as the target + 1 K
+    ],
+)
+async def test_the_boiler_s_water_reading_low_after_hot_water(
+    rig: Rig, ago: int, mixed_water: str, at_once: bool
+) -> None:
+    house = await heats(rig)
+    rig.dhw = True
+    await rig.advance(60)
+    rig.dhw = False
+    rig.flow = 27.0
+    await rig.advance(ago - 10)
+    mixed(rig, mixed_water)
+    await rig.advance(10)
+    if not at_once:
+        house.radiators()
+        await rig.advance(10)
+        assert house.setpoint < 36.0
+        return
+    before = house.positions[-1]
+    house.radiators()
+    await rig.advance(10)
+    assert house.setpoint > 48.0
+    assert house.positions[-1] == pytest.approx(house.x(before, 31.0), abs=1.0)
 
 
 @pytest.mark.parametrize("priority", [True, False])
