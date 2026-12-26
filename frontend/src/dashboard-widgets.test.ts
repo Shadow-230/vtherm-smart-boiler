@@ -9,7 +9,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import enPlugin from "../../custom_components/vtherm_smart_boiler/translations/en.json";
 import plPlugin from "../../custom_components/vtherm_smart_boiler/translations/pl.json";
 import { alarmsOf, counts, summaryOf, type AlarmsView, type CheckPoint } from "./alarms";
-import { circuitsNow, DashboardAlarms, DashboardBoilerNow, DashboardDay } from "./dashboard-widgets";
+import { circuitsNow, DashboardAlarms, DashboardBoilerNow, DashboardCurve, DashboardDay } from "./dashboard-widgets";
 import { definition } from "./dashboard/definition";
 import { NATIVE_IDS, NATIVE_PLUGINS } from "./dashboard/fake-natives";
 import { ALARMS_WIDGET_TAG, BOILER_NOW_WIDGET_TAG, DAY_WIDGET_TAG, PLUGIN_ID } from "./dashboard/tags";
@@ -866,7 +866,8 @@ describe("the last 24 h", () => {
     const { SmartBoilerSchematic } = await import("./schematic-card");
     const { SmartBoilerTimeline } = await import("./timeline-card");
     const { SmartBoilerModulation } = await import("./modulation-card");
-    for (const element of [SmartBoilerSchematic, SmartBoilerTimeline, SmartBoilerModulation]) {
+    const { SmartBoilerCurve } = await import("./curve-card");
+    for (const element of [SmartBoilerSchematic, SmartBoilerTimeline, SmartBoilerModulation, SmartBoilerCurve]) {
       expect(String(element.styles)).toContain(":host([plain]) .card");
       expect(new element().hasAttribute("plain")).toBe(false);
     }
@@ -874,7 +875,7 @@ describe("the last 24 h", () => {
 });
 
 describe("the widgets' look, as the dashboard's own tiles", () => {
-  const sheets = [DashboardAlarms, DashboardBoilerNow, DashboardDay].map((element) =>
+  const sheets = [DashboardAlarms, DashboardBoilerNow, DashboardCurve, DashboardDay].map((element) =>
     String((element as unknown as { styles: unknown }).styles),
   );
 

@@ -10,7 +10,9 @@
 // use now, the boiler's own water beside it, and with control off the boiler's own setpoints as the
 // last 7 days' dots. I28.9 (the owner's decision of 2026-12-10): a mixing circuit's own curve is
 // changed here too — a choice of the curve above the sliders, its draft drawn in its colour, and
-// saved with the main curve's through the same settings.
+// saved with the main curve's through the same settings. W57: with the attribute "view-only" the
+// card only shows, as the VTherm Dashboard's Overview widget draws it (with "plain": no box of its
+// own) — no Preview, sliders, handle, save or link to the settings.
 import { LitElement, css, html, nothing, svg } from "lit";
 import {
   CIRCUIT_PARAMETERS,
@@ -111,6 +113,7 @@ export class SmartBoilerCurve extends LitElement {
   static properties = {
     hass: { attribute: false },
     installation: { attribute: false },
+    viewOnly: { type: Boolean, attribute: "view-only" },
     saved: { state: true },
     draft: { state: true },
     draftAnswer: { state: true },
@@ -130,6 +133,9 @@ export class SmartBoilerCurve extends LitElement {
 
   declare hass?: HomeAssistant;
   declare installation?: Installation;
+  /** W57: the card only shows — no Preview, no sliders, no handle, no save, no link to the
+   * settings (the VTherm Dashboard's widget; the attribute "view-only"). */
+  declare viewOnly: boolean;
   declare saved: Point[] | null;
   declare draft: Draft | null;
   declare draftAnswer: CurveAnswer | null;
@@ -164,6 +170,7 @@ export class SmartBoilerCurve extends LitElement {
 
   constructor() {
     super();
+    this.viewOnly = false;
     this.saved = null;
     this.draft = null;
     this.draftAnswer = null;
@@ -246,8 +253,7 @@ export class SmartBoilerCurve extends LitElement {
 
   private async askSaved(): Promise<void> {
     try {
-      const answer = await this.curve({});
-      this.saved = answer.points;
+      this.saved = placeable(await this.curve({}));
       this.error = "";
       this.retry.done("saved");
     } catch (err) {
@@ -353,7 +359,9 @@ export class SmartBoilerCurve extends LitElement {
     if (!draft) return;
     this.asking = true;
     try {
-      this.draftAnswer = await this.curve({ slope: draft.slope, shift: draft.shift });
+      const answer = await this.curve({ slope: draft.slope, shift: draft.shift });
+      const problems = Array.isArray(answer?.problems) ? answer.problems.map(String) : [];
+      this.draftAnswer = { points: placeable(answer), problems };
       this.retry.done("draft");
     } catch (err) {
       if (!this.retry.dropped(err, "draft", () => this.askDraft())) {
@@ -377,6 +385,7 @@ export class SmartBoilerCurve extends LitElement {
   }
 
   private togglePreview(): void {
+    if (this.viewOnly) return;
     const settings = this.settings;
     this.chosen = "";
     this.circuitAnswers = {};
@@ -494,7 +503,7 @@ export class SmartBoilerCurve extends LitElement {
     this.confirmSave = false;
     const settings = this.settings;
     const draft = this.draft;
-    if (!go || !settings || !draft || !this.hass) return;
+    if (!go || this.viewOnly || !settings || !draft || !this.hass) return;
     this.saving = true;
     this.saveNote = "";
     // I28.9: the circuits' changes, by circuit — none sent where none changed.
@@ -987,14 +996,16 @@ export class SmartBoilerCurve extends LitElement {
       ${this.saveNote ? html`<p class="note" role="status">${this.saveNote}</p>` : nothing}
       ${this.retry.waiting ? html`<p class="muted small">${this.t("panel.reconnecting")}</p>` : nothing}
       ${this.error ? html`<p class="problem" role="alert">${this.error}</p>` : nothing}
-      <a class="settings" href="/config/integrations/integration/vtherm_smart_boiler">${this.t("curve.open_settings")}</a>
+      ${this.viewOnly
+        ? nothing
+        : html`<a class="settings" href="/config/integrations/integration/vtherm_smart_boiler">${this.t("curve.open_settings")}</a>`}
     </div></div>`);
   }
 
   private frame(body: unknown) {
     const settings = this.settings;
     // The panel opens for anyone to preview; only an administrator saves.
-    const offered = settings != null;
+    const offered = settings != null && !this.viewOnly;
     const label = this.draft ? this.t("curve.preview_close") : this.t("curve.preview");
     return html`<section class="card">
       <div class="head">
@@ -1036,6 +1047,15 @@ export class SmartBoilerCurve extends LitElement {
       padding: 16px;
       box-sizing: border-box;
     }
+    /* W57: inside a widget of the VTherm Dashboard, which draws the card itself — no box of its
+       own (the attribute "plain"), and the title as the other widgets' titles. */
+    :host([plain]) .card {
+      background: none;
+      border: 0;
+      border-radius: 0;
+      box-shadow: none;
+      padding: 0;
+    }
     .head {
       display: flex;
       align-items: center;
@@ -1047,6 +1067,15 @@ export class SmartBoilerCurve extends LitElement {
       margin: 0;
       font-size: 16px;
       font-weight: 600;
+    }
+    :host([plain]) h3 {
+      margin: 0 0 8px;
+      font-size: 1rem;
+      line-height: 1.3;
+      overflow-wrap: anywhere;
+    }
+    :host([plain]) .where {
+      margin-top: 0;
     }
     .muted {
       color: var(--secondary-text-color);

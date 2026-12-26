@@ -9,6 +9,7 @@ import { MAIN_MODULE } from "./start";
 import {
   ALARMS_WIDGET_TAG,
   BOILER_NOW_WIDGET_TAG,
+  CURVE_WIDGET_TAG,
   DAY_WIDGET_TAG,
   OVERVIEW_PAGE_TAG,
   PLUGIN_ID,
@@ -40,6 +41,7 @@ describe("the dashboard's module", () => {
       OVERVIEW_PAGE_TAG,
       ALARMS_WIDGET_TAG,
       BOILER_NOW_WIDGET_TAG,
+      CURVE_WIDGET_TAG,
       DAY_WIDGET_TAG,
       ROOM_WIDGET_TAG,
     ]) {
