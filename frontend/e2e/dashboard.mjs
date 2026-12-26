@@ -415,7 +415,8 @@ export async function runDashboard(browser, origin) {
             drawingMax: SCHEMATIC_WIDGET_DRAWING_MAX_PX,
           })),
         );
-        problems.push(...wordProblems(nowCase, await page.evaluate(deepText, BOILER_NOW), lang));
+        const said = { ...nowCase, words: [...nowCase.words, ...(nowCase.widgetWords ?? [])] };
+        problems.push(...wordProblems(said, await page.evaluate(deepText, BOILER_NOW), lang));
         problems.push(...waterProblems(nowCase, await page.evaluate(drawnWater, BOILER_NOW)));
         // W45: the boiler's words stay inside its body, not cut.
         problems.push(...((await page.evaluate(boilerBodyProblems, BOILER_NOW)) ?? []));

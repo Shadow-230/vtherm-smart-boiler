@@ -264,6 +264,11 @@
     "returning": "The boiler took the warmer water asked for once: control asks for its own water temperature again and watches what the boiler holds.",
     "lowest": "The boiler does not go below its own lowest water, {value}; control asks for cooler water and goes on."
   },
+  "sent_setpoint": {
+    "off": "Heating is off now, so the boiler does not get the curve's setpoint.",
+    "ramp": "The setpoint moves to {target} step by step, at most {rate} a minute.",
+    "ramp_plain": "The setpoint moves to {target} step by step."
+  },
   "curve": {
     "title": "Heating curve",
     "preview": "Preview changes",
@@ -1120,6 +1125,7 @@
         "title": "Boiler now",
         "modulation": "Burner modulation",
         "curve": "Curve water now",
+        "sent": "Setpoint sent to the boiler",
         "pressure": "Water pressure",
         "hot_water": "Hot water",
         "hot_water_on": "Heating hot water",
