@@ -187,7 +187,7 @@ It keeps its name, its 1 K a minute, its bounds (0.1 to 10) and every stored val
 ## The fall's own rate
 
 The owner's word (2026-12-26): the ramp governs other things too, so this fall gets a setting of its own, well described, also on cycling. Fixed: `fall_k_per_min`,
-"Water fall after a warmer circuit" / "Spadek wody po cieplejszym obiegu", 0.1 to 10 K a minute, one value for all circuits, both levels, no default. **Empty: as Setpoint ramp**, so an update changes nothing.
+"Floor curve ramp" / "Rampa krzywej podłogówki", 0.1 to 10 K a minute, one value for all circuits, both levels, no default. **Empty: as Setpoint ramp**, so an update changes nothing.
 
 **The rule** (`core/controller.py`; `ControlConfig.fall_k_per_min: float | None = None`, `None`: the ramp's rate)
 
@@ -205,10 +205,10 @@ the key. So the form must decide what it shows without that value, or nobody cou
 
 **Its description** (`data_description`, setup and options; `{ramp_default}` is new in `TEXT_VALUES`: "1 °C", "1.8 °F"). It is longer than 240 characters: an entry in `LONGER` of `test_settings_texts.py`, the owner's word its reason.
 
-- The owner (2026-12-26): it holds for any layout, so it names no floor, radiators or mixing valve.
-- EN: "How fast the boiler's water temperature is lowered once a warmer circuit stops calling. Too high a value may make the boiler cycle: short, frequent burns. Too low a value makes the boiler give
+- The owner (2026-12-26) gave the name; the text holds for any layout, so it names no floor, radiators or mixing valve.
+- EN: "Only for the way down: how fast the boiler's water temperature is lowered once a warmer circuit stops calling. Too high a value may make the boiler cycle: short, frequent burns. Too low a value makes the boiler give
   much warmer water than needed for longer. {ramp_default} a minute is usually enough. Empty: the pace of “Setpoint ramp” on the Smart Boiler page ({ramp_default} a minute by default)."
-- PL: "Jak szybko kocioł obniża temperaturę wody, gdy cieplejszy obieg przestanie wołać. Za wysoka wartość może powodować taktowanie kotła: krótkie, częste palenie. Za niska sprawia, że kocioł dłużej podaje
+- PL: "Dotyczy tylko schodzenia w dół: jak szybko kocioł obniża temperaturę wody, gdy cieplejszy obieg przestanie wołać. Za wysoka wartość może powodować taktowanie kotła: krótkie, częste palenie. Za niska sprawia, że kocioł dłużej podaje
   wodę dużo cieplejszą, niż potrzeba. Zwykle wystarcza {ramp_default} na minutę. Puste pole: tempo z ustawienia „Rampa nastawy” na stronie Smart Boiler (domyślnie {ramp_default} na minutę)."
 - **The guide** takes the same sentences, "1 °C" for the placeholder, and adds. EN: "Nothing else falls at this pace: when the curve asks for cooler water, the setpoint follows Setpoint ramp. A faster fall also makes the next rise larger."
   PL: "Nic innego nie spada w tym tempie: gdy krzywa prosi o chłodniejszą wodę, nastawa idzie w tempie rampy. Szybszy spadek to też większy następny wzrost."
@@ -330,7 +330,7 @@ Judged by the code in `devenv/j4/`:
 - `technical/technical.md`: the water's order of work; `testing/test-environment.md`: WC3's new check.
 - `CHANGELOG.md`, `[Unreleased]`, **Fixed**: "**Water for a warmer circuit**: when radiators start to call while a floor heats, the setpoint goes almost to their water at once. Before, it rose by
   1 °C a minute, and the boiler could light and go out again. If you raised Setpoint ramp because of this, you can set it back."
-  **New**: "**Water fall after a warmer circuit**: you can set how fast the setpoint falls once that circuit no longer calls. Empty, it falls as before." **Changed**: "The settings item Lowest water temperature is now **Boiler water temperature**."
+  **New**: "**Floor curve ramp**: you can set how fast the setpoint falls once that circuit no longer calls. Empty, it falls as before." **Changed**: "The settings item Lowest water temperature is now **Boiler water temperature**."
 - The board's row, by the main session.
 
 ## Out of scope
