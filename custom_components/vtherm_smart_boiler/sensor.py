@@ -476,9 +476,10 @@ def _lowest_water(data: MonitorData) -> Value:
 
 
 def _lowest_water_attributes(data: MonitorData) -> dict[str, Any]:
-    """The evidence behind it: its state, the burns counted and the share of them short (%) in
-    the judged band, that band's edges (``reference`` its lower, ``reference_to`` its upper),
-    every band that holds burns with its burns and the burns a band needs to be judged (W53),
+    """The evidence behind it: its state, the burns counted (every kind), the share of them known
+    short (%) and the burns undecided (W54) in the judged band, that band's edges (``reference``
+    its lower, ``reference_to`` its upper), every band that holds burns with its burns and the
+    burns a band needs to be judged (W53),
     where the setpoint came from, the days used, what is missing, and the "about" estimate from
     the boiler's minimum power with the input it lacks and the outdoor temperature it was read
     at; whose water it speaks of (``water_of``), only where the house has more than one (W32).
@@ -492,10 +493,17 @@ def _lowest_water_attributes(data: MonitorData) -> dict[str, Any]:
         "state": suggestion.state.value,
         "counted_burns": suggestion.counted,
         "short_share": _percent(suggestion.short_share),
+        "undecided_burns": suggestion.undecided,
         "reference": _round(suggestion.reference, 1),
         "reference_to": _round(suggestion.reference_to, 1),
         "bands": [
-            {"from": band.low, "to": band.high, "counted": band.counted, "short": band.short}
+            {
+                "from": band.low,
+                "to": band.high,
+                "counted": band.counted,
+                "short": band.short,
+                "undecided": band.undecided,
+            }
             for band in suggestion.bands
         ],
         "band_burns_needed": suggestion.band_burns_needed,
@@ -770,6 +778,7 @@ class BoilerSensor(SmartBoilerEntity, SensorEntity):
             # The lowest water temperature's evidence, recomputed with every analysis.
             "counted_burns",
             "short_share",
+            "undecided_burns",
             "reference",
             "reference_to",
             "bands",
