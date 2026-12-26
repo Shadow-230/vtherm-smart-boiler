@@ -756,7 +756,7 @@
                 "required": true,
                 "default": true,
                 "label": "Hot water has priority",
-                "helper": "On (default): while hot water heats, the rooms get none — a combi, or a tank on a three-way valve. A wrong answer makes the “gives no heat” sensor wrong during hot water."
+                "helper": "On (default): while hot water heats, the rooms get none (a combi, a tank on a three-way valve). Within an hour of a fast rise of the heating water, a mixing valve may then close, not open. A wrong answer makes “gives no heat” wrong."
               }
             ],
             "values": {
