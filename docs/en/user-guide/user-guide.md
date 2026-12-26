@@ -1584,8 +1584,18 @@ The form asks, besides the rooms and which of them have underfloor heating:
     target, never where it shows a lower one. So a close never opens the valve.
   - After a minute with the range wrong, while control is on, a repair issue names the
     controller. Fix its range, so that it takes values below the highest water temperature.
-- A position valve whose close does not go out for 3 minutes while the mixed water's sensor is
-  lost: the boiler's water is held the same way, until the close goes out or the sensor is back.
+- A **valve that takes a position** gets 0 % at every safety close, whatever the plugin wrote last:
+  somebody may have opened it since. The plugin sends 0 % again every minute while the close lasts.
+  A valve on batteries gets more commands during such a fault, so they run down faster.
+  - With the mixed water's sensor lost, the boiler's water may also be held at the circuit's
+    highest water temperature, with the same alarm. This happens when the close has not gone out for
+    3 minutes. It also happens when the last position the valve reported is still above 5 % after
+    3 minutes. The hold ends once the close is out and the valve reports 5 % or less, or once the
+    sensor is back.
+  - A close that failed is sent once the valve is available again, also where its circuit calls for
+    nothing by then.
+  - A valve somebody opens while its circuit calls for nothing stays as it is until the mixed water
+    is too hot or its sensor is lost.
 
 **When control lets go** — switched off, a hand-back for any reason, or Home Assistant stopping:
 a controller gets back the target it had before control took it. It is never above the
@@ -3445,7 +3455,7 @@ Control alarms are named "Control: …".
 | Control: mixed water too hot | a circuit behind a mixing valve the plugin runs: its mixed water above the circuit's highest water temperature by 2 °C for a minute. Control closes the valve, as far as it can, until the water is back at or below it ([4.10](#a-circuit-behind-a-mixing-valve)) |
 | Control: mixed water's sensor lost | that circuit's mixed water cannot be read: unavailable, unknown or not reported for too long. Control closes the valve, as far as it can, until a reading returns; check the sensor |
 | Control: circuit mixed by the boiler given back | the plugin no longer sets the water of the circuit the boiler mixes. It says why. The device did not report the plugin's water back. Another controller changes its water or its switch. The switch did not take the command. The boiler does not run it. The boiler says it has no second circuit. Its entity takes no water up to the circuit's highest. Its entities are not available, or the boiler has not said it has the circuit (`out_of_reach`). Or there is an error in the plugin. The other circuits go on. A repair issue names the circuit ([4.10](#a-circuit-the-boiler-mixes)) |
-| Control: mixing valve does not close, boiler water capped | the mixed water still too hot 3 minutes after the close, or the valve cannot be told to close. That is a controller whose lowest temperature is above the circuit's highest, or a close that has not gone out for 3 minutes with the sensor lost. The boiler's water is capped at that circuit's highest water temperature until it is over; check the valve and its actuator, the controller's range, and that the floor's safety limiter works |
+| Control: mixing valve does not close, boiler water capped | the mixed water still too hot 3 minutes after the close, or the valve cannot be told to close: a controller whose lowest temperature is above the circuit's highest. For a valve run by position with the sensor lost, also a close that has not gone out for 3 minutes, or a last reported position still above 5 % after 3 minutes. The boiler's water is capped at that circuit's highest water temperature until it is over; check the valve and its actuator, the controller's range, and that the floor's safety limiter works |
 
 Repair issues about control:
 

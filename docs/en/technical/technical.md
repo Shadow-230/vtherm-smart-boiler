@@ -577,8 +577,10 @@ both end at or below the maximum); the hold of the boiler's water where the valv
 (`WaterHold`; `follow_target_hold` for A, `follow_valve_hold` for B: A where `cannot_close` — the
 entity's lowest known and above the maximum — held at once on too hot water, or on a lost sensor
 while the target shown is above the maximum or never shown, and on through a lost sensor after
-too hot water — a hold a lost sensor began ends at a target at or below the maximum; B where a safety close has not gone
-out for `STUCK_S` with the sensor lost); drive A (`target_wanted`, `drive_target`,
+too hot water — a hold a lost sensor began ends at a target at or below the maximum; B, with the
+sensor lost, where for `STUCK_S` a safety close has not gone out or the valve counts as open: its
+last reported position above `VALVE_OPEN_READ_PCT` (5 %), kept in `WaterHold.seen_open` while it
+reports none; a failed repeat of a close that did go out starts nothing); drive A (`target_wanted`, `drive_target`,
 `hand_back_target` — the value within the circuit's maximum and the entity's limits and step, a
 change of `TARGET_STEP_K` at most every `TARGET_INTERVAL_S`, the held value again every
 `TARGET_REFRESH_S`, an urgent write at once, the target found put back capped at the maximum and
@@ -587,7 +589,10 @@ above it, so a close never opens the valve);
 drive B (`drive_valve`, `hand_back_valve` — an incremental PI every `VALVE_INTERVAL_S`, its moves
 bounded by `VALVE_OPEN_STEP_PCT` and `VALVE_CLOSE_STEP_PCT`, the position within 0–100 %, a move
 under `VALVE_MIN_CHANGE_PCT` kept; closed at once on safety or once the claim has expired, held
-while the boiler is commanded off, left closed at the hand-back). `mixing_drive.py`'s
+while the boiler is commanded off, left closed at the hand-back; a safety close writes 0 % whatever
+was written last and again every `CLOSE_REPEAT_S`, 60 s, while it lasts; the close of an expired
+claim is written once, and once more, `owed`, where the last write failed and the valve is there
+again, W60). `mixing_drive.py`'s
 `MixingDrives` is their Home Assistant side, one per control unit: it reads each circuit's mixed
 water as every water sensor (`read_temperature`, judged by the boiler flow's age limit), its
 entity's limits, step and unit (`target_limits`; a `climate`'s in Home Assistant's own unit), and

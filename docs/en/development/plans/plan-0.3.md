@@ -168,7 +168,8 @@ the water temperature after them).
   after that was not closed when its water ran too hot, nor when its sensor was lost; the alarm came, and with a
   reading the boiler's water was capped some 3 minutes later. In every release since 0.2.3. Now 0 % is
   sent at every safety close and repeated each minute while it lasts, and with the sensor lost the boiler's
-  water is held at the circuit's highest where the valve still reports more than 5 % open after 3 minutes.
+  water is held at the circuit's highest where the valve's last reported position is above 5 % after 3 minutes.
+  A close that failed is sent once the valve is back, also where its circuit calls for nothing by then.
   A valve opened by somebody while its circuit calls for nothing and the water is not too hot stays as it is.
 - **W59, a room calls when VT says it heats** (the owner, 2026-12-26: on the list for later, not for the
   release in the making): one rule for every house, whatever the thermostat's type and the circuit.

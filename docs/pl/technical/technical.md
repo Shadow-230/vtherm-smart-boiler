@@ -593,8 +593,11 @@ zamknąć (`WaterHold`; `follow_target_hold` dla A, `follow_valve_hold` dla B: A
 `cannot_close` — najniższa wartość encji znana i powyżej maksimum — trzymane od razu przy za
 gorącej wodzie albo przy utraconym czujniku, gdy pokazywany cel jest powyżej maksimum albo nigdy
 go nie pokazano, oraz dalej przy utraconym czujniku po za gorącej wodzie — trzymanie, które zaczął
-utracony czujnik, kończy się przy celu na maksimum lub niżej; B, gdy zamknięcie dla bezpieczeństwa nie poszło przez `STUCK_S` przy utraconym
-czujniku); napęd A (`target_wanted`, `drive_target`,
+utracony czujnik, kończy się przy celu na maksimum lub niżej; B, przy utraconym
+czujniku, gdy przez `STUCK_S` zamknięcie dla bezpieczeństwa nie poszło albo zawór liczy się jako
+otwarty: jego ostatnie podane położenie jest powyżej `VALVE_OPEN_READ_PCT` (5 %), pamiętane w
+`WaterHold.seen_open`, gdy nie podaje żadnego; nieudane ponowienie zamknięcia, które już poszło,
+niczego nie zaczyna); napęd A (`target_wanted`, `drive_target`,
 `hand_back_target` — wartość w granicach maksimum obiegu oraz granic i kroku encji, zmiana o
 `TARGET_STEP_K` najwyżej co `TARGET_INTERVAL_S`, utrzymywana wartość ponownie co
 `TARGET_REFRESH_S`, zapis pilny od razu, zastana temperatura zadana przywracana z ograniczeniem do
@@ -603,7 +606,10 @@ pokazywany cel jest powyżej niej, więc zamknięcie nigdy nie otwiera zaworu); 
 `hand_back_valve` — przyrostowy PI co `VALVE_INTERVAL_S`, ruchy ograniczone przez
 `VALVE_OPEN_STEP_PCT` i `VALVE_CLOSE_STEP_PCT`, położenie w 0–100 %, ruch poniżej
 `VALVE_MIN_CHANGE_PCT` zachowany; zamknięty od razu przy bezpieczeństwie albo po wygaśnięciu
-roszczenia, zatrzymany, gdy kocioł ma polecenie nie grzać, zostawiony zamknięty przy oddaniu).
+roszczenia, zatrzymany, gdy kocioł ma polecenie nie grzać, zostawiony zamknięty przy oddaniu;
+zamknięcie dla bezpieczeństwa zapisuje 0 %, cokolwiek zapisano ostatnio, i ponawia je co
+`CLOSE_REPEAT_S`, 60 s, dopóki trwa; zamknięcie po wygasłym roszczeniu jest zapisywane raz i
+jeszcze raz, `owed`, gdy ostatni zapis się nie udał, a zawór znów jest dostępny, W60).
 `MixingDrives` z `mixing_drive.py` to ich strona Home Assistanta, jedna na jednostkę sterowania:
 czyta wodę zmieszaną każdego obiegu jak każdy czujnik wody (`read_temperature`, oceniana według
 limitu wieku zasilania kotła), granice, krok i jednostkę jego encji (`target_limits`; dla `climate`
