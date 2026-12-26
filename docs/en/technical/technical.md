@@ -178,8 +178,10 @@ docs/                                     the documentation, one folder per lang
   `vtherm-smart-boiler-dashboard.js`) bundles the dashboard's SDK (`@vtherm/dashboard-sdk`) and
   the plugin's definition (`frontend/src/dashboard/`), but no Lit and nothing of the page: it
   imports the page's module by the address the cards load, so each element is defined once, then
-  calls the SDK's `registerUiPlugin`. Its contributions: three widgets on the dashboard's Overview
-  (`global_widget`: alarms and warnings, Boiler now with the installation's drawing, the last
+  calls the SDK's `registerUiPlugin`. Its contributions: four widgets on the dashboard's Overview
+  (`global_widget`: alarms and warnings, Boiler now with the installation's drawing, the heating
+  curve (the page's curve card, view only, shown only where the plugin's sensor of the curve's
+  water exists), the last
   24 h with the burner's modulation at its bottom where a modulation signal is picked, each shown
   while one of the plugin's entities has a state other than `unavailable`), the
   tab "Smart Boiler" (`top_tab`) with the page's six views and the settings as its pages (`tab_page`), a

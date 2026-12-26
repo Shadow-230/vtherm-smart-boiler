@@ -13,9 +13,10 @@ export const OVERVIEW_PAGE_TAG = "vtherm-smart-boiler-dashboard-overview";
  * VD5). */
 export const ROOM_WIDGET_TAG = "vtherm-smart-boiler-dashboard-room";
 /** The Overview's widgets (VD3): the alarms and warnings, the boiler now with the installation's
- * drawing, and the last 24 h (`dashboard-widgets.ts`). */
+ * drawing, the heating curve (W57) and the last 24 h (`dashboard-widgets.ts`). */
 export const ALARMS_WIDGET_TAG = "vtherm-smart-boiler-dashboard-alarms";
 export const BOILER_NOW_WIDGET_TAG = "vtherm-smart-boiler-dashboard-boiler-now";
+export const CURVE_WIDGET_TAG = "vtherm-smart-boiler-dashboard-curve";
 export const DAY_WIDGET_TAG = "vtherm-smart-boiler-dashboard-day";
 /** The page's other views, each a page of the plugin's own tab (`dashboard-views.ts`, VD4). */
 export const BURNER_PAGE_TAG = "vtherm-smart-boiler-dashboard-burner";

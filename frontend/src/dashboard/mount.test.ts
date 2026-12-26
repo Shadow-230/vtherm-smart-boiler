@@ -12,6 +12,7 @@ import "../dashboard-views";
 import "../dashboard-widgets";
 import type { Installation } from "../types";
 import { definition } from "./definition";
+import { CURVE_WIDGET_TAG } from "./tags";
 
 /** What the dashboard 0.3.1 hands every element beside the SDK's props (plan-u-dashboard-ui.md):
  * the user's language and the part of the address below the element's page. */
@@ -27,12 +28,21 @@ type HostProps<H extends ComponentHookName> = Required<HookProps<H>> & HostExtra
 const INSTALLATION = {
   entry_id: "abc",
   title: "Boiler",
-  entities: {},
+  entities: { control_state: "sensor.boiler_control_state" },
   signals: {},
   boiler: { type: null, dhw: "none", condensing: true },
   circuits: [],
   weather: null,
   page_version: "now",
+  // W57: the curve widget draws a real chart, from the plugin's points.
+  curve: {
+    slope: 1.2, shift: 0, room: 20, design_outdoor: -15, design_flow: 62, hard_min: 25, hard_max: 70,
+    circuit_max: 70, boiler_max: 80, advanced: false,
+    page: {
+      slope: { min: 0.2, max: 4, step: 0.05, unit: null, value: 1.2 },
+      shift: { min: -15, max: 15, step: 0.5, unit: "°C", value: 0 },
+    },
+  },
 } as unknown as Installation;
 
 const ALL_WELL = {
@@ -67,6 +77,10 @@ function answer(message: Readonly<Record<string, unknown>>): unknown {
       return ALL_WELL;
     case "vtherm_smart_boiler/zone":
       return ROOM;
+    case "vtherm_smart_boiler/curve":
+      return { points: [[-20, 66], [0, 45], [20, 20]], problems: [] };
+    case "history/history_during_period":
+      return {};
   }
   throw { code: "unknown_command", message: String(message.type) };
 }
@@ -159,4 +173,22 @@ describe("every contribution mounted as the dashboard 0.3.1 mounts it", () => {
       expect(drawn(element)).not.toBe("");
     },
   );
+});
+
+describe("the curve widget mounted with the host's whole props (W57)", () => {
+  it("draws the curve's real chart and only shows, in the first props and in the second", async () => {
+    const element = document.createElement(CURVE_WIDGET_TAG);
+    Object.assign(element, propsOf(0).global_widget);
+    document.body.append(element);
+    shown.push(element);
+    for (const round of [0, 1] as const) {
+      if (round === 1) Object.assign(element, propsOf(1).global_widget);
+      for (let i = 0; i < 6; i += 1) await new Promise((done) => setTimeout(done, 0));
+      const card = element.shadowRoot?.querySelector("vtherm-smart-boiler-curve") as HTMLElement | null;
+      const inside = card?.shadowRoot;
+      expect(inside?.querySelector("path.line")?.getAttribute("d"), `round ${round}`).toMatch(/^M/);
+      expect(inside?.querySelectorAll("button")).toHaveLength(0);
+      expect(drawn(element)).not.toMatch(/NaN|undefined/);
+    }
+  });
 });

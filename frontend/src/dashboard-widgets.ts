@@ -1,6 +1,7 @@
 // The plugin's widgets on the VTherm Dashboard's Overview (docs/en/development/plans/
 // plan-vd-vtherm-dashboard.md, "The screens", VD3): the boiler's alarms and warnings, Boiler now
-// with the installation's drawing (plan-b-dashboard-boiler-now.md) and the last 24 h. They live in the page's module, as the dashboard's views
+// with the installation's drawing (plan-b-dashboard-boiler-now.md), the heating curve
+// (plan-w57-dashboard-curve.md, the page's own curve card, view-only) and the last 24 h. They live in the page's module, as the dashboard's views
 // do (`dashboard-views.ts`), each defined once behind `customElements.get`. The dashboard draws
 // the card around each and hands it its props — `hass`, `narrow`, `language` … (T1,
 // `dashboard/mount.test.ts`), each of which an element must accept: a widget reads what it needs
@@ -23,7 +24,7 @@ import {
 } from "./alarms";
 import { circuitSettings } from "./circuit-groups";
 import { DashboardView } from "./dashboard-views";
-import { ALARMS_WIDGET_TAG, BOILER_NOW_WIDGET_TAG, DAY_WIDGET_TAG, PLUGIN_ID } from "./dashboard/tags";
+import { ALARMS_WIDGET_TAG, BOILER_NOW_WIDGET_TAG, CURVE_WIDGET_TAG, DAY_WIDGET_TAG, PLUGIN_ID } from "./dashboard/tags";
 import { errorInfo, errorText } from "./errors";
 import { formatDifference, formatNumber, formatTemperature, numberOf, pickedId } from "./format";
 import { hotWaterShown } from "./hot-water";
@@ -1216,6 +1217,24 @@ export class DashboardBoilerNow extends WidgetView {
   `;
 }
 
+/** W57: the heating curve, the whole width: the page's own curve card — where we are, each
+ * circuit's water, the chart and the curve's settings — without its box, and only showing: no
+ * Preview, sliders, handle, save or link to the settings. */
+export class DashboardCurve extends WidgetView {
+  protected waitingHeading(): string {
+    return this.t("curve.title");
+  }
+
+  protected content(installation: Installation) {
+    return html`<vtherm-smart-boiler-curve
+      plain
+      view-only
+      .hass=${this.hass}
+      .installation=${installation}
+    ></vtherm-smart-boiler-curve>`;
+  }
+}
+
 /** The last 24 h, the whole width: the page's own day, read from the recorder as the overview
  * reads it, without its box. W38: where a modulation signal is picked (`pickedId`), the burner's
  * modulation card sits at its bottom, under the day's charts and their scrubber, and follows the
@@ -1241,6 +1260,7 @@ export class DashboardDay extends WidgetView {
 const ELEMENTS: [string, CustomElementConstructor][] = [
   [ALARMS_WIDGET_TAG, DashboardAlarms],
   [BOILER_NOW_WIDGET_TAG, DashboardBoilerNow],
+  [CURVE_WIDGET_TAG, DashboardCurve],
   [DAY_WIDGET_TAG, DashboardDay],
 ];
 for (const [tag, element] of ELEMENTS) {

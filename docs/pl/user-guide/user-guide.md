@@ -2522,6 +2522,12 @@ nie zależą.
   Na telefonie grupy są pod rysunkiem.
 
   ![VTherm Dashboard: kocioł teraz, z rysunkiem i każdym obiegiem](../../images/dashboard-boiler-now-pl.png)
+- **Krzywa grzewcza**, na całą szerokość, po **Kocioł teraz**: to samo co karta **Kocioł: krzywa
+  grzewcza**. Pokazuje, gdzie kocioł jest na krzywej, wodę każdego obiegu, wykres i ustawienia
+  krzywej. Tylko pokazuje: nie ma **Podglądu zmian**, suwaka ani odnośnika do ustawień. Krzywą
+  zmieniasz na stronie Smart Boiler, w zakładce **Smart Boiler** panelu albo w karcie. Widżet jest
+  tylko tam, gdzie sterowanie ustawia temperaturę wody. Znika też, gdy wyłączysz encję **Woda z
+  krzywej teraz**.
 - **Ostatnie 24 h**, na całą szerokość: te same wykresy co na Przeglądzie strony Smart Boiler,
   z jej suwakiem i odtwarzaniem. Na dole, pod wykresami doby, jest karta **Modulacja palnika**.
   Podąża za chwilą, którą wybierzesz lub odtworzysz na wykresach, jak na stronie. Jest tylko tam,
