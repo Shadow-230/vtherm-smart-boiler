@@ -147,7 +147,7 @@ Only one entry of the integration can exist: it runs one boiler.
    - **Circuit: <name>** — one item per heating circuit (up to four at the advanced level): its
      type, its rooms, which of them are underfloor or convectors, its highest water temperature.
    - **Control items** — with full control or on/off: the control device, the control mode, the
-     lowest water temperature, the link with VT, and what happens when the boiler does not
+     boiler water temperature, the link with VT, and what happens when the boiler does not
      listen ([4.2](#42-control-is-opt-in)). The heating curve
      itself is set on the Boiler page ([4.4](#44-the-water-temperature)).
 
@@ -723,7 +723,7 @@ While heating is on, the plugin sets the boiler's water (flow) temperature:
    and stop; too low leaves rooms cold. The bend is fixed, with no setting, and the curve no
    longer depends on a room temperature or on your rooms.
 
-   The settings' **Lowest water temperature** item shows the highest water temperature of the
+   The settings' **Boiler water temperature** item shows the highest water temperature of the
    circuits fed straight from the boiler and the boiler's maximum heating setpoint — the lower
    applies: a curve above it is cut there. With several circuits, the curve serves every circuit
    and every room whose water you left on **The main curve**. A circuit may have water of its own: a
@@ -746,7 +746,7 @@ While heating is on, the plugin sets the boiler's water (flow) temperature:
 
    It goes from 10 to 75 °C. A value you stored earlier is never lowered: after an update it
    stays as it was. If you then say the boiler is low-temperature or standard, the plugin asks
-   for the value again (**Lowest water temperature**) and control waits until you save it.
+   for the value again (**Lowest water temperature**, in the **Boiler water temperature** item) and control waits until you save it.
 
    **After an update**, an entry that said the boiler does not condense, before this
    question existed, gets a repair, "Control waits: is the boiler low-temperature or standard?".
@@ -828,8 +828,27 @@ water for 15 minutes after its last call. Where one VT cycle of its slowest room
 claim lasts that long. It holds for every kind of room, and in a house with a mixing valve the
 plugin runs too. A room that leaves out a whole cycle may still let the water fall and rise again.
 
-The water rises at once when a warmer group calls. It falls to a lower one only once that group's
-hold has run out. Both go at the ramp's pace.
+When a warmer group begins to call, the setpoint goes almost to its water at once: to 2 °C below
+it, and the ramp does the rest. With the ramp alone, the radiators would wait a quarter of an
+hour for their water, and the boiler could light and go out again. At once means only a group that starts to call: a rise of the curve, of
+the outdoor temperature or of a circuit's need, and a circuit of other automation you have not
+answered for, still go by the ramp. A group that needs cooler water changes nothing. The
+water is never above the circuits' and the boiler's highest. If the radiators call again within
+their hold, nothing changes; after it, the water goes back up at once by as much as it fell.
+
+The water falls to a lower group's only once the warmer group's hold has run out. It falls at the
+ramp's pace, or at the pace of **Floor curve ramp** where you set one
+([12.12](#1212-boiler-water-temperature)).
+
+Beside a circuit behind a mixing valve the plugin runs, the water still rises by the ramp. Such a
+valve starts wide open when a group joins, and a leap of the boiler's water could leave the mixed
+water above the circuit's highest for a minute or two, so the valve would close for safety. The
+ramp keeps the mixed water in range.
+
+A short call gives a floor more heat than before, but never water above its highest. If you set
+**Setpoint ramp** higher because of the slow rise, you can set it back. If you set it lower, to
+quiet the pipes, it no longer slows a group that joins; water for the two circuits that lies
+closer together helps.
 
 When heating starts after a pause, the water starts at the calling group's own temperature, with
 no ramp. So a floor that calls alone is not first sent the radiators' water. A pause begins only
@@ -883,14 +902,18 @@ short on the coldest days ([7.2](#72-control)).
 - The plugin drives no pump or valve of a circuit fed straight. After a hot-water charge the
   boiler may push its leftover hot water into the circuits. The floor's own limiter protects it.
 
-The water temperature changes slowly, up and down (the ramp, default 1 °C per minute). Boiler
+The water temperature changes slowly, up and down (the ramp, default 1 °C per minute), except
+where a warmer group starts to call and where **Floor curve ramp** sets the fall (above). Boiler
 controllers from Siemens, Danfoss and Weil-McLain limit only the rise. Their manuals give the
 reasons: fewer cracking noises in the pipes, no load peaks after a setback, and no overreaction
-of the burner's firing rate. No maker says why a fall must be immediate. Slowing the fall too is
+of the burner's firing rate. No maker says why a fall must be immediate. The one maker default
+found, Siemens' QAA73.110 room unit, is 5 °C per minute for the rise. Slowing the fall too is
 the plugin's own choice: in its simulation, with a daily outdoor swing at −5 °C, the burner
-started less often with the ramp both ways than with the ramp on a rise only. The water is
-re-decided every 5 minutes by default (the decision interval). At the advanced level an administrator changes both
-on the Smart Boiler page; at the simple level they keep their defaults.
+started less often with the ramp both ways than with the ramp on a rise only.
+
+The water is re-decided every 5 minutes by default (the decision interval). At the advanced level
+an administrator changes both on the Smart Boiler page; at the simple level they keep their
+defaults.
 
 The outdoor temperature the curve reads is the lower of the current one and its mean over the
 last hours: a cold morning raises the water at once, a mild afternoon lowers it only slowly. It
@@ -2033,7 +2056,7 @@ evidence is kept at the event only, on the newest 100 entries, and is in the dia
     beside **Reset**. Both buttons ask for confirmation and say what they cost; they work for an
     administrator only.
 - The minimum flow temperature for mild weather with its evidence, or why it proposes nothing
-  now ([12.12](#1212-lowest-water-temperature)):
+  now ([12.12](#1212-boiler-water-temperature)):
   - "No change needed" where the coldest water seen often enough mostly gives long burns;
   - "Counting", with how many of the 20 burns a band has;
   - "No value to propose" where the boiler stops early at every water temperature seen often
@@ -3349,7 +3372,7 @@ Repair issues:
 | Flue gas too hot | above your alarm limit; heating goes on, but the boiler's own flue protection may turn it down or lock it out. Book a service: heat exchanger, flue, condensate pipe, water circulation |
 | Check your flue-gas warning: its default changed | after the update, where you had set your own flue-gas warning: the default is now 90 °C, as a healthy condensing boiler's flue gas reaches 77–86 °C at full power. Check your value against the boiler's technical data — the flue-gas temperature at full power with 80/60 °C water, plus 5 °C — then pick **Keep my value** (it is not asked again) or **Use the new default**. It also goes once you change the value in the settings (**Faults and safety**) |
 | The boiler reports a fault that stops it | the plugin keeps heating off while the boiler reports it, and switches it on again once the fault clears. Read the fault on the boiler and follow its manual |
-| The boiler keeps stopping at the lowest water temperature | in the coldest 2 K band of water setpoint seen in at least 20 burns over the last weeks, more than half of the heating burns stopped within minutes. The water was warm enough, yet rooms still asked for heat, and a warmer band did better. It names a lowest water temperature one 2 K step higher to set under **Lowest water temperature**: longer burns are likely, fewer starts are not guaranteed. Nothing changes until you change it ([12.12](#1212-lowest-water-temperature)) |
+| The boiler keeps stopping at the lowest water temperature | in the coldest 2 K band of water setpoint seen in at least 20 burns over the last weeks, more than half of the heating burns stopped within minutes. The water was warm enough, yet rooms still asked for heat, and a warmer band did better. It names a lowest water temperature one 2 K step higher to set under **Boiler water temperature**: longer burns are likely, fewer starts are not guaranteed. Nothing changes until you change it ([12.12](#1212-boiler-water-temperature)) |
 | The boiler keeps stopping at its lowest water temperature | the same, where the device sets the water itself: raise its lowest flow temperature, or its curve's foot point; the plugin changes nothing there |
 | On the main curve's water the boiler keeps stopping at the lowest temperature | the same, counted only on the hours when the main curve's water was given, where some circuits have water of their own. Burns for those circuits do not count. Consider the lowest water temperature it names; nothing changes until you do |
 | The boiler has a lowest water temperature of its own | the boiler does not go below the value it names, though the plugin asks for cooler water: it showed it after the test of a warmer value ([6.2](#62-changes-seen-from-outside)). Control goes on; in mild weather the boiler may stop and start more often. Raise **Lowest water temperature** to that value, or lower the boiler's own heating curve where that sets it. It goes when the read-back shows the plugin's request again |
@@ -3672,7 +3695,7 @@ disabled by default.
 | Signal problems | how many mapped signals have a problem; each one's health in the attributes |
 | Features | how many features are inactive now, and why |
 | Building loss coefficient, Building heating threshold *hidden* | the building values in use — measured, or the default — with their source; a measured loss with its likely range. A value counts from 21 heating days and a range of ±50 % or less. Until then the heat loss shows an early value with the source `early`, or is `unknown` until there is one. Check `source` in an automation: nothing uses an early value. The threshold stays at 15 °C, with the days' own value in `early`. Attributes: `heating_days`, `heating_days_needed`, `outdoor_spread`, `outdoor_spread_needed`, `waits_for` (`days`, `spread` or `accuracy`), `accuracy` (the loss's in %, the threshold's in K), `likely_range`; and, while a reset can be undone, `reset_at`, `reset_days_before` and `reset_days_since` |
-| Minimum flow temperature for mild weather | the flow temperature below which the radiators cannot take the boiler's minimum output, so on mild days the boiler keeps stopping and starting; a value to consider for the curve's lowest water temperature, never set by the plugin. Its card says why it proposes nothing now: too few complete heating burns counted, a signal missing, burns long enough, short at every water temperature (`short_everywhere`), or nothing to suggest. It is judged by 2 K bands of the water setpoint ([12.12](#1212-lowest-water-temperature)); attributes `reference` and `reference_to` (the judged band), `bands` (each with its burns and short burns), `band_burns_needed` (20), and `estimate_from_power` with the outdoor temperature it was read at, `estimate_outdoor` |
+| Minimum flow temperature for mild weather | the flow temperature below which the radiators cannot take the boiler's minimum output, so on mild days the boiler keeps stopping and starting; a value to consider for the curve's lowest water temperature, never set by the plugin. Its card says why it proposes nothing now: too few complete heating burns counted, a signal missing, burns long enough, short at every water temperature (`short_everywhere`), or nothing to suggest. It is judged by 2 K bands of the water setpoint ([12.12](#1212-boiler-water-temperature)); attributes `reference` and `reference_to` (the judged band), `bands` (each with its burns and short burns), `band_burns_needed` (20), and `estimate_from_power` with the outdoor temperature it was read at, `estimate_outdoor` |
 | Forecast snapshots *disabled* | how many recorded forecasts are kept, for later releases |
 | Critical zone, circuit … | per circuit, the zone whose own controller works hardest now; never a room whose temperature is not trusted, nor one with its window open — by its sensor, VT's automatic detection or VT holding it off — nor one still warming back after the window closes, until it is less than 0.3 °C under its target (exactly 0.3 °C under is still short) or has risen less than 0.2 °C in 30 minutes |
 | Signals | on while flame and flow (and a relay) are known and fresh |
@@ -3778,7 +3801,7 @@ terminals hold nothing, the boiler's electric power only for a relay.
 - **Boiler technology** — asked for a boiler that burns fuel: condensing (default),
   low-temperature or standard, as EU Directive 92/42 names them. A condensing boiler gets the
   condensing flue-gas limits and is judged on how often it condenses. The answer sets the lowest
-  water temperature's default ([12.12](#1212-lowest-water-temperature)). A wrong answer
+  water temperature's default ([12.12](#1212-boiler-water-temperature)). A wrong answer
   warns late or for nothing, skews the boiler diagnosis, and may let a boiler that does not
   condense run too cool.
 
@@ -4091,13 +4114,31 @@ The relay ([5.4](#54-the-relay-onoff-boiler)):
   VT's self-learning may learn from cycles with no heat: best switch that learning off in warm
   weather.
 
-### 12.12 Lowest water temperature
+### 12.12 Boiler water temperature
 
 The lowest water temperature's default by the boiler's technology — condensing 20 °C,
 low-temperature 40 °C, standard none — is explained in [4.4](#44-the-water-temperature). The
 water is capped by the lower of the circuits' highest water temperature (70 °C where none is
 entered) and the boiler's maximum heating setpoint. The plugin may suggest a lowest water
 temperature, as the "Minimum flow temperature for mild weather"; it never changes it itself.
+
+**Floor curve ramp.** The field is in this item, in the setup and in the options, at both
+levels. It says how fast the water falls once a warmer circuit stops calling. The name is the
+one the field was given for underfloor heating, but it applies after any circuit that needed
+warmer water than the rest.
+
+- It is for the way down only. Nothing else falls at this pace: when the curve asks for cooler
+  water, the setpoint follows **Setpoint ramp**. A faster fall also makes the next rise larger.
+- It goes from 0.1 to 10 °C per minute, one value for all circuits, with no default. Empty,
+  the fall goes at the pace of **Setpoint ramp**, as before.
+- 1 °C a minute is usually enough.
+- Too high: the boiler may cycle (this is assumed, not measured). Too low: the boiler gives
+  too warm water for longer.
+- It shows only where a circuit has water of its own beside the main curve: a circuit or its
+  underfloor rooms, a mixing valve the plugin runs, or a circuit of other automation you have
+  answered for. It does not show on a relay boiler, nor for ESPHome's second circuit alone. Where
+  it is hidden, a value you stored is kept and not used. Where it shows, a value outside the
+  range keeps control off and raises the repair "The control settings cannot be used".
 
 **How the suggestion is judged.**
 
@@ -4173,7 +4214,8 @@ temperature, as the "Minimum flow temperature for mild weather"; it never change
 | Value | Default | What it does, and what it risks |
 |---|---|---|
 | Heating curve | slope 1.2, or 0.5 where every room the curve serves is underfloor; shift 0 — stored once, at the first save of the control settings | too steep or shifted too high wastes gas and makes the burner cycle; too low leaves rooms cold |
-| Setpoint ramp (advanced) | 1 °C per minute, up and down (makers limit the rise: Siemens RVL482, Danfoss ECL, Weil-McLain NURO; the fall too is the plugin's choice, from its simulation) | faster: sudden jumps of the burner's power, noise in the pipes and more starts; slower warms rooms up late |
+| Setpoint ramp (advanced) | 1 °C per minute, up and down (makers limit the rise: Siemens RVL482, Danfoss ECL, Weil-McLain NURO; the fall too is the plugin's choice, from its simulation; a warmer group that starts to call is served at once, to 2 °C below its water) | faster: sudden jumps of the burner's power, noise in the pipes and more starts; slower warms rooms up late |
+| Floor curve ramp | empty: the fall goes at the Setpoint ramp's pace; 0.1 to 10 °C per minute, 1 °C usually enough (in the Boiler water temperature item, only where a circuit has water of its own beside the main curve) | for the way down only, after a warmer circuit stops calling. Too high: the boiler may cycle (assumed). Too low: the boiler gives too warm water for longer |
 | Decision interval (advanced) | 5 min | shorter follows the weather sooner but moves the water more often; heating on and off follows VT at once anyway |
 
 Every default and the reason for it: the defaults table in [`docs/en/specification/scope.md`, §7](../specification/scope.md#7-features-by-stage).
