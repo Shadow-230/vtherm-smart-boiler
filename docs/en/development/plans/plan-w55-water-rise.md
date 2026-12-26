@@ -163,6 +163,7 @@ What else changes with it:
 
 **W55-Q1. How should the water rise when a warmer circuit starts to call?** Today the radiators wait a quarter of an hour, and the boiler may go out again.
 - **a)** As today. **b)** At once for a circuit that starts to call; slowly for everything else. **c)** At once for every rise. **d)** A faster rate.
+  **g)** At once after 3 minutes or more of calling.
 - **Recommendation: b**, with rules 1 to 7. The 15-minute hold and the slow fall stay. The price: a floor gets more heat from short calls (fact 18).
 
 **W55-Q2. A circuit of other automation whose water the user has not answered for yet: also at once?** It has the same fault, but
@@ -185,8 +186,31 @@ It keeps its name, its 1 K a minute, its bounds (0.1 to 10) and every stored val
 
 ## Simulation
 
-To be filled in from `research/2026-12-26-w55-rise-simulation.md`: the variants' burner starts and shortest burns, the time until the radiators
-have their water, the floor's extra heat, radiators calling briefly and in turn with the floor, and a mixing valve the plugin runs.
+`research/2026-12-26-w55-rise-simulation.md`: the plugin's own `decide` against the simulated house and boiler. The short first burn
+appears only with a start at a fixed power added to the simulator (10 kW for 30 s, **assumed**, fitted to the one burn seen).
+One transition, 16 runs each, minutes from the radiators' call; "short" is a burn under 2 minutes before the first of 5 or more:
+
+| | lasting ignition | target water | short burns |
+|---|---|---|---|
+| a, today | 4.2 | 15.3 | 1.00 |
+| **b** | 0 | 5.4 | 0 |
+| d, 5 K a minute | 1.6 | 7.4 | 0.50 |
+| g, 3 minutes, the setpoint standing still meanwhile | 3.5 | 9.0 | 0.31 |
+| g, 5 minutes, standing still | 5.9 | 11.5 | 0.75 |
+| g, 3 or 5 minutes, the ramp meanwhile | 4.2 | 9.6 to 9.8 | 1.00 |
+
+- **The wait (g), the owner's leaning of 2026-12-26, 3 minutes or more:** over days with relay rooms, standing still gave the radiators their
+  water while they called in 58–61 % of the transitions at 3 minutes and 21–29 % at 5: the on part of a TPI cycle is often shorter than the
+  wait. With the ramp meanwhile the days are as today. Its merit: a call shorter than the wait does not heat the floor.
+- **Starts with b** over days: +0.9 (SD 3.2) and +1.8 (SD 4.2) a day, within the noise: too few transitions to test the 1.10 bound.
+  1.5 to 1.8 steps a day, 13–17 K each. Comfort and energy: no measurable change.
+- **The floor with b:** never above its highest by the setpoint; about 1 % more heat over the days. With calls 45 minutes apart +67 % (1 minute long),
+  +8 % (10 minutes); at a difference of 25 K +74 %. Its water rises by 21–25 K in 10 minutes, against 16–17.
+- **Weak point of b:** on a boiler with a 7 kW minimum 4 of 18 transitions had no burn of 5 minutes for most of an hour (today 1 of 18); few runs.
+- **A valve the plugin runs**, a bench and its worst case: a 16 K step closed it for safety in 14 of 135 cases, only where the boiler's water had been
+  0–1 K above the circuit's target; none at the default excess of 5 K, though close; at 25 K 43 of 135; today none. Step 4's gate test decides
+  whether a house with such a valve gets the step.
+- Radiators only: every setpoint the same. Not simulated: circuits of other automation, a whole house with a valve, a valve closed for safety.
 
 ## Steps
 
