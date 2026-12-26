@@ -144,6 +144,30 @@ def test_every_form_field_and_select_option_is_translated() -> None:
         # I6.1: a boiler that burns fuel and heats hot water shows every field of the panels.
         "boiler": {"connection": "opentherm_gw", "heat_source": "gas", "type": "combi"},
     }
+    # W55: the part named "Boiler water temperature" shows the fall's rate where a circuit has
+    # water of its own beside the main curve's: its field is translated like the others.
+    with_own_water = options | {
+        "circuits": [
+            {"id": "main", "control": "unmixed_shared", "water_choice": "main_curve"},
+            {
+                "id": "floor",
+                "control": "unmixed_shared",
+                "unmixed_underfloor": "yes",
+                "max_flow": 40,
+                "water_choice": "fixed",
+                "water_temperature": 30,
+            },
+        ]
+    }
+    fall = flow.control_curve_schema(with_own_water)
+    assert "fall_k_per_min" in {str(marker) for marker in fall.schema}
+    assert "fall_k_per_min" not in {
+        str(marker) for marker in flow.control_curve_schema(options).schema
+    }  # not where no circuit has water of its own
+    for section in ("config", "options"):
+        texts = SOURCE[section]["step"]["control_curve"]
+        assert {"hard_min", "fall_k_per_min"} <= set(texts["data"]), section
+        assert {"hard_min", "fall_k_per_min"} <= set(texts["data_description"]), section
     schemas = {
         "connection": flow.connection_schema(options),
         "mode": flow.mode_schema(options),
@@ -968,6 +992,24 @@ def _flow_fields() -> tuple[dict[str, set[str]], dict[str, set[str]]]:
             config = getattr(validator, "config", {})
             if config.get("translation_key"):
                 selectors.setdefault(config["translation_key"], set()).update(config["options"])
+    # W55: the part "Boiler water temperature" asks the fall's rate where a circuit has water of
+    # its own beside the main curve's (assumed: the schema reads the stored circuits).
+    own_water = {
+        "circuits": [
+            {"id": "main", "control": "unmixed_shared", "water_choice": "main_curve"},
+            {
+                "id": "floor",
+                "control": "unmixed_shared",
+                "unmixed_underfloor": "yes",
+                "max_flow": 40,
+                "water_choice": "fixed",
+                "water_temperature": 30,
+            },
+        ]
+    }
+    fields.setdefault("control_curve", set()).update(
+        str(m) for m in flow.control_curve_schema(advanced | own_water).schema
+    )
     # Step 10: a circuit the boiler mixes itself, by what sets it — on EMS-ESP once the user says
     # that no control unit of the boiler runs it.
     through = {"control": "through_boiler", "boiler_controls_circuit": "no"}
@@ -1384,14 +1426,50 @@ def test_control_has_no_text_for_the_removed_attribute() -> None:
 def test_y4_texts_are_translated() -> None:
     """Y4: the "correction range" is gone from the curve's step (P-66; I8 B6). I22: so are the
     comfort correction's own fields, not offered in this version; its limit's default stays a
-    text value, in Home Assistant's unit, for a later re-enable."""
+    text value, in Home Assistant's unit, for a later re-enable. W55: the part asks the lowest
+    water and the fall's rate, nothing else."""
     from custom_components.vtherm_smart_boiler.core.controller import CORRECTION_MAX_K
 
     assert TEXT_VALUES["correction_default"] == ("K", CORRECTION_MAX_K)
     for section in ("config", "options"):
         curve = SOURCE[section]["step"]["control_curve"]
         for part in ("data", "data_description"):
-            assert set(curve[part]) == {"hard_min"}, (section, part)
+            assert set(curve[part]) == {"hard_min", "fall_k_per_min"}, (section, part)
+
+
+FALL_LABELS = {"en.json": "Floor curve ramp", "pl.json": "Rampa krzywej podłogówki"}
+PART_BEGINS = {
+    "en.json": "The water the boiler gives; the heating curve itself",
+    "pl.json": "Woda, którą daje kocioł; samą krzywą grzewczą",
+}
+OLD_PART_NAMES = {"en.json": "Lowest water temperature", "pl.json": "Najniższa temperatura wody"}
+
+
+@pytest.mark.parametrize("language", ALL_LANGUAGES)
+@pytest.mark.parametrize("section", ["config", "options"])
+def test_the_fall_rate_and_the_renamed_part_are_translated(language: str, section: str) -> None:
+    """W55: the field has its own label and a description with no placeholder (the plugin's usual
+    value is not told in it); the step's text begins with what the part now holds; the old name
+    stays only on the lowest water's own field."""
+    curve = _texts(language)[section]["step"]["control_curve"]
+    assert curve["data"]["fall_k_per_min"] == FALL_LABELS[language]
+    assert curve["data"]["hard_min"] == OLD_PART_NAMES[language]  # the value keeps its name
+    description = curve["data_description"]["fall_k_per_min"]
+    assert description.strip()
+    assert PLACEHOLDER.findall(description) == []
+    assert "ramp_default" not in json.dumps(curve, ensure_ascii=False)
+    assert curve["description"].removeprefix("{now}").startswith(PART_BEGINS[language])
+    assert curve["title"] != OLD_PART_NAMES[language]
+
+
+@pytest.mark.parametrize("language", ALL_LANGUAGES)
+def test_the_circuit_form_points_to_the_part_that_sets_the_fall(language: str) -> None:
+    """W55: one sentence on the circuit's water says where the fall's rate is set, named as the
+    part is named now."""
+    part = {"en.json": "Boiler water temperature", "pl.json": "Temperatura wody z kotła"}[language]
+    for section in ("config", "options"):
+        text = _texts(language)[section]["step"]["circuit"]["data_description"]["water_choice"]
+        assert f"“{part}”" in text, (language, section)
 
 
 def test_the_unknown_relay_timer_says_what_it_costs() -> None:
@@ -1560,7 +1638,7 @@ def test_the_comfort_correction_is_not_described() -> None:
     name, and none says the correction is reworked. The hot-water issue no longer names it. The
     texts of what is not created while it is not offered — its button, its alarm, the "curve too
     low" issues — stay, for a later re-enable."""
-    named = {"en.json": "Lowest water temperature", "pl.json": "Najniższa temperatura wody"}
+    named = {"en.json": "Boiler water temperature", "pl.json": "Temperatura wody z kotła"}
     old = {
         "en.json": "Lowest water and comfort correction",
         "pl.json": "Najniższa woda i korekta komfortu",

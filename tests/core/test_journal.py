@@ -524,6 +524,7 @@ UNITS = {
     "control.hard_min": "°C",
     "control.curve.shift": "K",
     "control.ramp_k_per_min": "K/min",
+    "control.fall_k_per_min": "K/min",
     "circuits.max_flow": "°C",
     "monitor.add_water_below": "bar",
 }
@@ -565,6 +566,31 @@ def test_a_save_lists_each_changed_field_before_and_after_with_its_unit() -> Non
         # A circuit by its place in the list, its unit by its key.
         "circuits.1.max_flow": Change("circuits.1.max_flow", 45.0, 40.0, "°C"),
     }
+
+
+def test_the_fall_rate_is_listed_with_its_unit_set_changed_and_emptied() -> None:
+    """W55: ``control.fall_k_per_min`` is told in K/min (shown in Home Assistant's own unit by the
+    journal's page), beside the ramp's, and apart from it."""
+
+    def fall(value: object) -> dict[str, object]:
+        return {"control": {"hard_min": 25.0, "ramp_k_per_min": 1.0, "fall_k_per_min": value}}
+
+    none: dict[str, object] = {"control": {"hard_min": 25.0, "ramp_k_per_min": 1.0}}
+    key = "control.fall_k_per_min"
+    assert changes_of(none, fall(4.0)) == {key: Change(key, None, 4.0, "K/min")}
+    assert changes_of(fall(4.0), fall(0.5)) == {key: Change(key, 4.0, 0.5, "K/min")}
+    assert changes_of(fall(0.5), none) == {key: Change(key, 0.5, None, "K/min")}  # emptied
+    assert changes_of(fall(4.0), fall(4)) == {}  # the same value
+    ramp_too = {"control": {"hard_min": 25.0, "ramp_k_per_min": 2.0, "fall_k_per_min": 4.0}}
+    assert set(changes_of(fall(4.0), ramp_too)) == {"control.ramp_k_per_min"}  # told apart
+
+
+def test_a_fall_rate_that_is_not_a_number_is_told_readable_never_as_nan() -> None:
+    before = {"control": {"fall_k_per_min": 4.0}}
+    found = changes_of(before, {"control": {"fall_k_per_min": math.nan}})
+    assert found["control.fall_k_per_min"].after == "nan"
+    found = changes_of(before, {"control": {"fall_k_per_min": "fast"}})
+    assert found["control.fall_k_per_min"].after == "fast"
 
 
 def test_a_save_that_changes_nothing_lists_nothing() -> None:

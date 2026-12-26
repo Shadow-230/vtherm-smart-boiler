@@ -111,3 +111,57 @@ describe("the setpoint sent", () => {
     expect(words(sent)).toBe("The setpoint moves to 114.8 °F step by step, at most 1.8 °F a minute.");
   });
 });
+
+// W55, "The fall's own rate": with the fall's rate set, a setpoint above its target is falling at that
+// rate, not the ramp's: the text names no rate then. In any other case the ramp's rate is named.
+describe("the setpoint sent with the fall's own rate", () => {
+  const PLAIN = "The setpoint moves to 45.6 °C step by step.";
+  const NAMED = "The setpoint moves to 45.6 °C step by step, at most 1.0 °C a minute.";
+
+  function wordsWith(sent: ReturnType<typeof sentSetpoint>, fall: unknown, rate: unknown = 1): string {
+    if (!sent) throw new Error("nothing sent");
+    const curve = { ramp_k_per_min: rate, fall_k_per_min: fall } as unknown as Installation["curve"];
+    return sentWhyText((key, values) => localize("en", key, values), sent, curve, "en", (code) => `<${code}>`);
+  }
+  const falling = () => sentSetpoint(setpoint(47), control(RAMP), 45.6); // above its target
+  const rising = () => sentSetpoint(setpoint(33), control(RAMP), 45.6); // below it
+
+  it("names no rate in a fall while the fall's rate is set", () => {
+    for (const fall of [0.1, 1, 4, 10]) expect(wordsWith(falling(), fall)).toBe(PLAIN);
+  });
+
+  it("names the ramp's rate in a rise, whatever the fall's rate is", () => {
+    for (const fall of [0.1, 4, 10, null, undefined]) expect(wordsWith(rising(), fall)).toBe(NAMED);
+  });
+
+  it("names the ramp's rate in a fall where the fall's rate is empty", () => {
+    expect(wordsWith(falling(), null)).toBe(NAMED);
+    expect(wordsWith(falling(), undefined)).toBe(NAMED);
+  });
+
+  it("takes a fall's rate that is no positive number for none", () => {
+    for (const wrong of [0, -1, NaN, Infinity, "4", true, [4], {}]) expect(wordsWith(falling(), wrong)).toBe(NAMED);
+  });
+
+  it("names no rate where the ramp's own is missing or wrong, the fall's rate or not", () => {
+    for (const rate of [null, 0, -1, NaN, "1"]) {
+      expect(wordsWith(falling(), 4, rate)).toBe(PLAIN);
+      expect(wordsWith(falling(), null, rate)).toBe(PLAIN);
+      expect(wordsWith(rising(), 4, rate)).toBe(PLAIN);
+    }
+  });
+
+  it("still gives control's own reason beside it", () => {
+    const need = control({ target: 50, reasons: ["demand", "limit_circuit_need", "ramp"] });
+    const sent = sentSetpoint(setpoint(52), need, 45.6);
+    expect(wordsWith(sent, 4)).toBe("The setpoint moves to 50.0 °C step by step. <limit_circuit_need>.");
+  });
+
+  it("compares in Home Assistant's own unit as it does without the fall", () => {
+    followUnit({ config: { unit_system: { temperature: "°F" } } } as never);
+    const sent = sentSetpoint(setpoint(122), control({ ...RAMP, target: 114.8 }), 46); // 50 °C above 46 °C
+    expect(wordsWith(sent, 4)).toBe("The setpoint moves to 114.8 °F step by step.");
+    const low = sentSetpoint(setpoint(91.4), control({ ...RAMP, target: 114.8 }), 46); // 33 °C below it
+    expect(wordsWith(low, 4)).toBe("The setpoint moves to 114.8 °F step by step, at most 1.8 °F a minute.");
+  });
+});

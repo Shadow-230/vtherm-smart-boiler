@@ -16,6 +16,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+import voluptuous as vol
 from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType, InvalidData
 from homeassistant.util.unit_system import US_CUSTOMARY_SYSTEM
@@ -1425,3 +1426,89 @@ def test_the_options_the_tests_build_are_not_the_ones_the_flow_changes() -> None
     second = copy.deepcopy(first)
     second["circuits"][0]["control"] = "separate"
     assert first["circuits"][0]["control"] == "unmixed_shared"
+
+
+# --- W55, "The fall's own rate": the field of the part "Boiler water temperature" ----------------
+
+FALL = "fall_k_per_min"
+MAIN_CURVE = {"id": "main", "control": "unmixed_shared", "water_choice": "main_curve"}
+OWN_FLOOR = {
+    "id": "floor",
+    "control": "unmixed_shared",
+    "unmixed_underfloor": "yes",
+    "max_flow": 40,
+    "water_choice": "fixed",
+    "water_temperature": 30,
+}
+OWN_VALVE = {"id": "valve", "control": "passive_fixed", "fixed_temperature": 35}
+OWN_OTHER = {
+    "id": "other",
+    "control": "separate",
+    "has_mixer": "yes",
+    "water_choice": "fixed",
+    "water_temperature": 30,
+}
+FALL_SHOWN = {
+    "a floor of its own water": [MAIN_CURVE, OWN_FLOOR],
+    "a fixed valve of its own water": [MAIN_CURVE, OWN_VALVE | {"water_choice": "fixed"}],
+    "other automation answered for": [MAIN_CURVE, OWN_OTHER],
+}
+FALL_HIDDEN = {
+    "one circuit": [{"id": "main"}],
+    "the main curve everywhere": [MAIN_CURVE, MAIN_CURVE | {"id": "second"}],
+}
+
+
+def curve_form(circuits: list[dict[str, Any]], **control: Any) -> Any:
+    options = {"level": "advanced", "circuits": circuits, "control": control}
+    return flow.control_curve_schema(options)
+
+
+def fall_marker(schema: Any) -> Any:
+    return next((m for m in schema.schema if str(m) == FALL), None)
+
+
+@pytest.mark.parametrize("where", list(FALL_SHOWN))
+def test_the_fall_rate_is_asked_where_a_circuit_has_water_of_its_own(where: str) -> None:
+    schema = curve_form(FALL_SHOWN[where])
+    marker = fall_marker(schema)
+    assert marker is not None
+    config = schema.schema[marker].config
+    assert (config["min"], config["max"], config["step"]) == (0.1, 10, 0.1)
+    assert isinstance(marker, vol.Optional)  # empty is allowed: the ramp's rate
+    assert schema({"hard_min": 25}).get(FALL) is None  # nothing entered, nothing stored
+
+
+@pytest.mark.parametrize("where", list(FALL_HIDDEN))
+def test_the_fall_rate_is_not_asked_where_no_circuit_has_water_of_its_own(where: str) -> None:
+    assert fall_marker(curve_form(FALL_HIDDEN[where])) is None
+
+
+def test_the_fall_rate_is_not_asked_on_a_relay_whatever_the_circuits() -> None:
+    relay = curve_form(FALL_SHOWN["a floor of its own water"], write_path="relay")
+    assert fall_marker(relay) is None
+
+
+@pytest.mark.parametrize("value", [0.1, 0.5, 1, 4.5, 10])
+def test_a_fall_rate_in_bounds_is_taken(value: float) -> None:
+    taken = curve_form(FALL_SHOWN["a floor of its own water"])({"hard_min": 25, FALL: value})
+    assert taken[FALL] == value
+
+
+@pytest.mark.parametrize(
+    "wrong",
+    [0, 0.0, -1, -0.1, 0.09, 10.1, 100, "fast", "", "4 K", math.nan, math.inf, -math.inf, [4]],
+)
+def test_a_fall_rate_out_of_bounds_or_no_number_is_refused(wrong: object) -> None:
+    schema = curve_form(FALL_SHOWN["a floor of its own water"])
+    with pytest.raises(vol.Invalid):
+        schema({"hard_min": 25, FALL: wrong})
+
+
+def test_the_fall_rate_is_a_setting_of_the_part_without_a_default_or_a_reset() -> None:
+    """The journal names its unit (K/min) and the part it is set in; restoring the defaults
+    leaves it as it is (the plan: not in ``CONTROL_ADVANCED_KEYS``)."""
+    assert FALL not in flow.CONTROL_ADVANCED_KEYS
+    setting = flow.SETTING_BY_FIELD[f"control.{FALL}"]
+    assert (setting.step, setting.unit, setting.default) == ("control_curve", "K/min", None)
+    assert flow.SETTING_UNITS[f"control.{FALL}"] == "K/min"
