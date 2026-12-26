@@ -273,8 +273,9 @@ def test_the_floor_s_own_water_is_never_above_its_highest_water_either() -> None
 
 
 def test_the_ramp_never_takes_the_water_above_the_floor_s_highest() -> None:
-    """The radiators call in frost from minute 10 while the floor heats: the water rises by the
-    ramp, meets the floor's highest water and stays there."""
+    """The radiators call in frost from minute 10 while the floor heats: the water goes at once
+    to 2 K under the floor's highest water (W55: the target is already capped), then by the ramp,
+    meets that highest water and stays there."""
     ramped = replace(FLOOR_CONFIG, ramp_k_per_min=1.0)
     steps = [
         replace(s, outdoor_sensor=-15.0)
@@ -283,7 +284,10 @@ def test_the_ramp_never_takes_the_water_above_the_floor_s_highest() -> None:
     _state, decisions = run(steps, ramped)
     assert all(setpoint(d) <= FLOOR_HIGHEST for d in decisions)
     assert setpoint(decisions[-1]) == FLOOR_HIGHEST
-    assert Reason.RAMP in decisions[11].reasons  # it was the ramp that took it up, 1 K a minute
+    assert [setpoint(d) for d in decisions[9:13]] == [FLOOR_WATER, 38.0, 39.0, FLOOR_HIGHEST]
+    assert Reason.RAMP in decisions[10].reasons  # the ramp shows for the last 2 K
+    assert Reason.RAMP in decisions[11].reasons
+    assert Reason.RAMP not in decisions[12].reasons  # then the water is there
 
 
 def test_the_first_water_after_a_pause_is_capped_too() -> None:
