@@ -239,7 +239,7 @@
           "add_circuit": "Dodaj obieg",
           "control": "Urządzenie sterujące",
           "mode": "Tryb sterowania",
-          "control_curve": "Najniższa temperatura wody",
+          "control_curve": "Temperatura wody z kotła",
           "control_behaviour": "Połączenie z Versatile Thermostat",
           "control_alarms": "Gdy kocioł nie słucha albo steruje nim inny sterownik",
           "finish": "Utwórz",
@@ -292,7 +292,7 @@
           "control": "Gdzie miesza się jego woda, jeśli w ogóle. Pętla podłogówki z zaworem RTL (na powrocie) nie ma zaworu mieszającego: wybierz obieg prosto z kotła. Takich obiegów może być kilka; mieszany przez kocioł działa tylko przez ESPHome i EMS-ESP.",
           "unmixed_underfloor": "Czy zasila podłogówkę bez własnego mieszacza (mieszacz kotła się nie liczy)? Bez odpowiedzi nie ma sterowania: za gorąca woda szkodzi podłodze. „Tak” wymaga jej najwyższej wody, a poza obiegiem prosto z kotła także własnej wody.",
           "has_mixer": "Mieszacz schładza wodę z kotła dla tego obiegu; sama pompa tego nie robi. Błędne „Tak” może wpuścić w podłogę za gorącą wodę. Przy „Nie” jego „Najwyższa temperatura wody” ogranicza wodę z kotła dla całego domu. Dopóki nie odpowiesz, wszystko działa jak dotąd.",
-          "water_choice": "Krzywa główna, własna krzywa (ustawiana na stronie Smart Boiler) albo stała temperatura. Wygrywa najcieplejsza woda, jakiej potrzebuje grzejący obieg. Za chłodna: pokoje marzną. Przy dwóch obiegach prosto z kotła sterowanie czeka na odpowiedź.",
+          "water_choice": "Krzywa główna, własna krzywa (ustawiana na stronie Smart Boiler) albo stała temperatura. Wygrywa najcieplejsza woda, jakiej potrzebuje grzejący obieg. Za chłodna: pokoje marzną. Przy dwóch obiegach prosto z kotła sterowanie czeka na odpowiedź. Jak szybko woda spada po cieplejszym obiegu, ustawiasz polem „Rampa krzywej podłogówki” w „Temperatura wody z kotła”.",
           "water_temperature": "Woda, którą dostaje ten obieg, gdy grzeje, bez względu na pogodę. Za wysoka: za ciepło w pokojach i więcej gazu; za niska: pokoje marzną. Za sprzęgłem hydraulicznym może dopływać chłodniejsza.",
           "floor_choice": "Liczy się, gdy grzeją tylko pokoje z podłogówką; gdy grzeją też grzejniki, podłoga dostaje ich wodę. Wybierz krzywą główną, gdy pętle mają ogranicznik powrotu, mieszacz ustawiony ręcznie albo są na powrocie grzejników: inaczej podłoga może być zimna.",
           "floor_temperature": "Woda, gdy grzeją tylko pokoje z podłogówką, bez względu na pogodę. Za wysoka: gorąca podłoga i więcej gazu; za niska: pokoje marzną.",
@@ -397,13 +397,15 @@
         }
       },
       "control_curve": {
-        "title": "Najniższa temperatura wody",
-        "description": "Najniższa temperatura wody; samą krzywą grzewczą ustawiasz na stronie Smart Boiler, a woda nie przekracza maksimum obiegów ({circuit_max}; {max_flow_default}, gdy brak) ani maksimum kotła ({boiler_max}).",
+        "title": "Temperatura wody z kotła",
+        "description": "Woda, którą daje kocioł; samą krzywą grzewczą ustawiasz na stronie Smart Boiler, a woda nie przekracza maksimum obiegów ({circuit_max}; {max_flow_default}, gdy brak) ani maksimum kotła ({boiler_max}).",
         "data": {
-          "hard_min": "Najniższa temperatura wody"
+          "hard_min": "Najniższa temperatura wody",
+          "fall_k_per_min": "Rampa krzywej podłogówki"
         },
         "data_description": {
-          "hard_min": "Najzimniejsza woda, jaką ustawia wtyczka; domyślna zależy od technologii kotła ({hard_min_default} dla kondensacyjnego). Za niska: przy łagodnej pogodzie kocioł staje raz za razem, a ten, który nie kondensuje, kondensuje w kominie."
+          "hard_min": "Najzimniejsza woda, jaką ustawia wtyczka; domyślna zależy od technologii kotła ({hard_min_default} dla kondensacyjnego). Za niska: przy łagodnej pogodzie kocioł staje raz za razem, a ten, który nie kondensuje, kondensuje w kominie.",
+          "fall_k_per_min": "Tempo obniżania temperatury wody, gdy cieplejszy obieg przestanie wołać. Za wysokie: kocioł może taktować. Za niskie: kocioł dłużej podaje zbyt ciepłą wodę. Puste: jak „Rampa nastawy”."
         }
       },
       "control_behaviour": {
@@ -571,7 +573,7 @@
           "add_circuit": "Dodaj obieg",
           "control": "Urządzenie sterujące",
           "mode": "Tryb sterowania",
-          "control_curve": "Najniższa temperatura wody",
+          "control_curve": "Temperatura wody z kotła",
           "control_behaviour": "Połączenie z Versatile Thermostat",
           "control_alarms": "Gdy kocioł nie słucha albo steruje nim inny sterownik",
           "save": "Zapisz i zakończ"
@@ -843,7 +845,7 @@
           "control": "Gdzie miesza się jego woda, jeśli w ogóle. Pętla podłogówki z zaworem RTL (na powrocie) nie ma zaworu mieszającego: wybierz obieg prosto z kotła. Takich obiegów może być kilka; mieszany przez kocioł działa tylko przez ESPHome i EMS-ESP.",
           "unmixed_underfloor": "Czy zasila podłogówkę bez własnego mieszacza (mieszacz kotła się nie liczy)? Bez odpowiedzi nie ma sterowania: za gorąca woda szkodzi podłodze. „Tak” wymaga jej najwyższej wody, a poza obiegiem prosto z kotła także własnej wody.",
           "has_mixer": "Mieszacz schładza wodę z kotła dla tego obiegu; sama pompa tego nie robi. Błędne „Tak” może wpuścić w podłogę za gorącą wodę. Przy „Nie” jego „Najwyższa temperatura wody” ogranicza wodę z kotła dla całego domu. Dopóki nie odpowiesz, wszystko działa jak dotąd.",
-          "water_choice": "Krzywa główna, własna krzywa (ustawiana na stronie Smart Boiler) albo stała temperatura. Wygrywa najcieplejsza woda, jakiej potrzebuje grzejący obieg. Za chłodna: pokoje marzną. Przy dwóch obiegach prosto z kotła sterowanie czeka na odpowiedź.",
+          "water_choice": "Krzywa główna, własna krzywa (ustawiana na stronie Smart Boiler) albo stała temperatura. Wygrywa najcieplejsza woda, jakiej potrzebuje grzejący obieg. Za chłodna: pokoje marzną. Przy dwóch obiegach prosto z kotła sterowanie czeka na odpowiedź. Jak szybko woda spada po cieplejszym obiegu, ustawiasz polem „Rampa krzywej podłogówki” w „Temperatura wody z kotła”.",
           "water_temperature": "Woda, którą dostaje ten obieg, gdy grzeje, bez względu na pogodę. Za wysoka: za ciepło w pokojach i więcej gazu; za niska: pokoje marzną. Za sprzęgłem hydraulicznym może dopływać chłodniejsza.",
           "floor_choice": "Liczy się, gdy grzeją tylko pokoje z podłogówką; gdy grzeją też grzejniki, podłoga dostaje ich wodę. Wybierz krzywą główną, gdy pętle mają ogranicznik powrotu, mieszacz ustawiony ręcznie albo są na powrocie grzejników: inaczej podłoga może być zimna.",
           "floor_temperature": "Woda, gdy grzeją tylko pokoje z podłogówką, bez względu na pogodę. Za wysoka: gorąca podłoga i więcej gazu; za niska: pokoje marzną.",
@@ -920,13 +922,15 @@
         }
       },
       "control_curve": {
-        "title": "Najniższa temperatura wody",
-        "description": "{now}Najniższa temperatura wody; samą krzywą grzewczą ustawiasz na stronie Smart Boiler, a woda nie przekracza maksimum obiegów ({circuit_max}; {max_flow_default}, gdy brak) ani maksimum kotła ({boiler_max}).",
+        "title": "Temperatura wody z kotła",
+        "description": "{now}Woda, którą daje kocioł; samą krzywą grzewczą ustawiasz na stronie Smart Boiler, a woda nie przekracza maksimum obiegów ({circuit_max}; {max_flow_default}, gdy brak) ani maksimum kotła ({boiler_max}).",
         "data": {
-          "hard_min": "Najniższa temperatura wody"
+          "hard_min": "Najniższa temperatura wody",
+          "fall_k_per_min": "Rampa krzywej podłogówki"
         },
         "data_description": {
-          "hard_min": "Najzimniejsza woda, jaką ustawia wtyczka; domyślna zależy od technologii kotła ({hard_min_default} dla kondensacyjnego). Za niska: przy łagodnej pogodzie kocioł staje raz za razem, a ten, który nie kondensuje, kondensuje w kominie."
+          "hard_min": "Najzimniejsza woda, jaką ustawia wtyczka; domyślna zależy od technologii kotła ({hard_min_default} dla kondensacyjnego). Za niska: przy łagodnej pogodzie kocioł staje raz za razem, a ten, który nie kondensuje, kondensuje w kominie.",
+          "fall_k_per_min": "Tempo obniżania temperatury wody, gdy cieplejszy obieg przestanie wołać. Za wysokie: kocioł może taktować. Za niskie: kocioł dłużej podaje zbyt ciepłą wodę. Puste: jak „Rampa nastawy”."
         }
       },
       "control_behaviour": {
@@ -3638,7 +3642,7 @@
       "message": "Najniższa temperatura wody musi być niższa niż woda z krzywej w najzimniejszy dzień: obniż ją albo podnieś krzywą. Inne powody: {count}; zobacz Stan sterowania."
     },
     "blocked_hard_min_above_max": {
-      "message": "Najniższa temperatura wody jest wyższa niż maksimum obiegu albo kotła: obniż ją w „Najniższa temperatura wody”. Inne powody: {count}; zobacz Stan sterowania."
+      "message": "Najniższa temperatura wody jest wyższa niż maksimum obiegu albo kotła: obniż ją w „Temperatura wody z kotła”. Inne powody: {count}; zobacz Stan sterowania."
     },
     "blocked_thermostat_on_off": {
       "message": "Sterowanie nie jest dostępne przy styku wł./wył. na zaciskach termostatu bramki: po awarii Home Assistant „wyłącz grzanie” z bramki by go blokowało; monitor działa dalej. Inne powody: {count}; zobacz Stan sterowania."
@@ -3710,7 +3714,7 @@
       "message": "Wtyczka nie steruje teraz kotłem: sterowanie nie jest ustawione albo wtyczka nie działa."
     },
     "blocked_lowest_water_from_manual": {
-      "message": "Wpisz najniższą temperaturę wody kotła z jego instrukcji w „Najniższa temperatura wody”. Inne powody: {count}; zobacz Stan sterowania."
+      "message": "Wpisz najniższą temperaturę wody kotła z jego instrukcji w „Temperatura wody z kotła”. Inne powody: {count}; zobacz Stan sterowania."
     },
     "blocked_boiler_technology_not_answered": {
       "message": "Podaj, czy kocioł jest niskotemperaturowy, czy standardowy, z jego najniższą temperaturą wody z instrukcji, w zgłoszeniu „Czy kocioł jest niskotemperaturowy, czy standardowy?”. Inne powody: {count}; zobacz Stan sterowania."
@@ -4148,11 +4152,11 @@
     },
     "lowest_water_suggestion": {
       "title": "Kocioł wciąż się wyłącza przy najniższej temperaturze wody",
-      "description": "W ostatnich dniach ({days}) palenia na ogrzewanie przy nastawie wody {reference}, które skończyły się w {limit} min, bo woda była już dość ciepła, choć pokoje wciąż chciały ciepła: {short} z {burns}. Cieplejsza woda tak często nie kończyła się za wcześnie. Rozważ podniesienie najniższej temperatury wody do około {value} w „Najniższa temperatura wody”; dopóki tego nie zrobisz, nic się nie zmienia."
+      "description": "W ostatnich dniach ({days}) palenia na ogrzewanie przy nastawie wody {reference}, które skończyły się w {limit} min, bo woda była już dość ciepła, choć pokoje wciąż chciały ciepła: {short} z {burns}. Cieplejsza woda tak często nie kończyła się za wcześnie. Rozważ podniesienie najniższej temperatury wody do około {value} w „Temperatura wody z kotła”; dopóki tego nie zrobisz, nic się nie zmienia."
     },
     "lowest_water_suggestion_main_curve": {
       "title": "Na wodzie krzywej głównej kocioł wciąż się wyłącza przy najniższej temperaturze",
-      "description": "W ostatnich dniach ({days}) {short} z {burns} palen na wodzie krzywej głównej przy nastawie wody {reference} skończyło się w ciągu {limit} min, bo woda była już dość ciepła, choć jej pokoje wciąż chciały ciepła. Palenia dla obiegów z własną wodą się tu nie liczą. Rozważ podniesienie najniższej temperatury wody do około {value} w „Najniższa temperatura wody”; dopóki tego nie zrobisz, nic się nie zmienia."
+      "description": "W ostatnich dniach ({days}) {short} z {burns} palen na wodzie krzywej głównej przy nastawie wody {reference} skończyło się w ciągu {limit} min, bo woda była już dość ciepła, choć jej pokoje wciąż chciały ciepła. Palenia dla obiegów z własną wodą się tu nie liczą. Rozważ podniesienie najniższej temperatury wody do około {value} w „Temperatura wody z kotła”; dopóki tego nie zrobisz, nic się nie zmienia."
     },
     "lowest_water_suggestion_boiler": {
       "title": "Kocioł wciąż się wyłącza przy swojej najniższej temperaturze wody",

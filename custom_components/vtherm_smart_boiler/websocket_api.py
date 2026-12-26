@@ -484,6 +484,8 @@ def _curve_settings(coordinator: SmartBoilerCoordinator) -> dict[str, Any] | Non
         # I14.12: the pace control keeps, and what the page may change, with the settings'
         # bounds.
         "ramp_k_per_min": loop.ramp_k_per_min,
+        # W55: the fall after a warmer circuit; None: the ramp's rate.
+        "fall_k_per_min": loop.fall_k_per_min,
         "decision_interval_min": loop.decision_interval_s / 60.0,
         "page": _page_bounds(
             coordinator.config_entry.options,

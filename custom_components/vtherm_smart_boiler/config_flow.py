@@ -150,6 +150,7 @@ from .control_config import (
     CURVE_DEFAULTS,
     CUTOFF_BOUNDS,
     CUTOFF_DEFAULTS,
+    FALL_RATE,
     GATEWAY_TOPOLOGIES,
     HAND_BACK_TIMEOUT_DEFAULT_MIN,
     HAND_BACK_TIMEOUT_MIN,
@@ -212,6 +213,7 @@ from .control_config import (
     second_device,
     shown_as,
     vt_helper_valid,
+    water_fall_applies,
     with_boiler_inputs,
     write_ignored_offered,
 )
@@ -3746,13 +3748,36 @@ def lowest_water_default(options: Mapping[str, Any]) -> Any:
     return default
 
 
+def fall_applies(options: Mapping[str, Any]) -> bool:
+    """W55: whether the fall's own rate is asked — where control reads it
+    (``water_fall_applies``). Told without the control section's values: a wrong one stored leaves
+    control out, and only this field can mend it."""
+    if not section_shown(options, "control_curve"):
+        return False
+    try:
+        installation = EntryConfig.from_options(options, strict_control=False).installation
+    except AttributeError, ConfigError, KeyError, TypeError, ValueError:
+        return False  # the save's own check names options that cannot be read
+    second = second_device(stored_connection(options), _known(WritePath, control_path(options)))
+    return water_fall_applies(installation, second)
+
+
+def _usable_fall(control: Mapping[str, Any]) -> float | None:
+    """The stored rate where control can use it; a wrong one is offered empty, to be entered
+    again or left as the ramp's."""
+    stored = _plain_number(control.get(FALL_RATE))
+    low, high = CONTROL_BOUNDS[FALL_RATE]
+    return stored if stored is not None and low <= stored <= high else None
+
+
 def control_curve_schema(options: dict[str, Any]) -> vol.Schema:
-    """The "Heating curve" item (I8, decision H2): the lowest water temperature — its default by
-    the boiler's technology (``lowest_water_default``) —, and the comfort correction and its
-    limit together; all at both levels. The curve's slope and shift are the Boiler page's
-    (I14.12, ``page_schema``); no room temperature, bend or fallback setpoint is asked (I14.11,
-    the owner's notes 14, 16, 17). I22 (the owner's decision of 2026-12-08): the comfort
-    correction is not offered in this version — neither it nor its limit is asked, and the
+    """The "Boiler water temperature" item (I8, decision H2; so named by W55): the lowest water
+    temperature — its default by the boiler's technology (``lowest_water_default``) —, the
+    setpoint's fall after a warmer circuit where it applies (W55, ``fall_applies``), and the
+    comfort correction and its limit together; all at both levels. The curve's slope and shift are
+    the Boiler page's (I14.12, ``page_schema``); no room temperature, bend or fallback setpoint is
+    asked (I14.11, the owner's notes 14, 16, 17). I22 (the owner's decision of 2026-12-08): the
+    comfort correction is not offered in this version — neither it nor its limit is asked, and the
     step's description says so."""
     control = options.get(CONTROL, {})
 
@@ -3765,6 +3790,10 @@ def control_curve_schema(options: dict[str, Any]) -> vol.Schema:
         ),
         # I8 (decision F2): the highest water temperature is the circuit's.
     }
+    if fall_applies(options):
+        fields[_optional(FALL_RATE, {FALL_RATE: _usable_fall(control)})] = _number(
+            *CONTROL_BOUNDS[FALL_RATE], 0.1, "K/min"
+        )
     if comfort_correction_offered():
         # G11 B, I8 (H2): with its limit, in one place at both levels.
         fields |= {
@@ -4231,11 +4260,14 @@ def _degrees(value: object, system: str) -> str:
 
 
 def apply_control_curve(options: dict[str, Any], user_input: dict[str, Any]) -> None:
-    """The "Heating curve" item's answers: the lowest water temperature and the comfort
-    correction. The curve's own slope and shift stay as stored — the Boiler page's (I14.12).
-    I22: the comfort correction not offered, what is stored for it stays as stored."""
+    """The "Boiler water temperature" item's answers: the lowest water temperature, the fall's own
+    rate (W55) and the comfort correction. The curve's own slope and shift stay as stored — the
+    Boiler page's (I14.12). What the form did not show stays as stored: the fall's rate where it
+    does not apply, the comfort correction not offered (I22)."""
     control = dict(options.get(CONTROL, {}))
     keys = ("hard_min", *(COMFORT_CORRECTION_KEYS if comfort_correction_offered() else ()))
+    if fall_applies(options):
+        keys = (*keys, FALL_RATE)
     _set_or_drop(control, user_input, keys)
     # The owner's decision of 2026-11-30: the technology the lowest was entered for, so a
     # low-temperature or standard boiler runs only on a value entered for it.
@@ -6974,6 +7006,7 @@ SETTINGS: tuple[Setting, ...] = (
         default_of=_lowest_water_default_of,
     ),
     Setting(f"{CONTROL}.{HARD_MIN_FOR}", "control_curve", "control_curve"),
+    Setting(f"{CONTROL}.{FALL_RATE}", "control_curve", "control_curve", "K/min"),
     Setting(f"{CONTROL}.hard_max", "control_curve", "control_curve", "°C"),
     *(
         Setting(f"{CONTROL}.{key}", "control_curve", PAGE_STEP, unit, CONTROL_DEFAULTS[key])
