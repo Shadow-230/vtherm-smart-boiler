@@ -41,7 +41,7 @@ describe("the setpoint sent", () => {
 
   it("says heating is off, and nothing of the ramp then", () => {
     const sent = sentSetpoint(setpoint(10), control({ ...RAMP, heating_on: false }, "idle"), 45.6);
-    expect(words(sent)).toBe("Heating is off now, so the boiler does not get the curve's setpoint.");
+    expect(words(sent)).toBe("Heating is off now: the boiler is not called to heat.");
   });
 
   it("gives control's own reason where its target is not the curve's water", () => {
@@ -74,6 +74,24 @@ describe("the setpoint sent", () => {
       second_circuit: { circuit: "2", phase: "heating", target: 32 },
     });
     expect(sentSetpoint(setpoint(33), alone, 45.6)).toBeNull();
+    // With no outdoor temperature control says "fallback".
+    expect(sentSetpoint(setpoint(33), entity("fallback", alone.attributes), 45.6)).toBeNull();
+  });
+
+  it("names a circuit's need or maximum only where it moves the water that way", () => {
+    const why = (target: number, code: string) =>
+      sentSetpoint(setpoint(target), control({ target, reasons: [code] }), 45)?.why;
+    expect(why(50, "limit_circuit_need")).toEqual([{ kind: "reason", code: "limit_circuit_need" }]);
+    expect(why(40, "limit_circuit_need")).toEqual([]);
+    expect(why(40, "limit_circuit_max")).toEqual([{ kind: "reason", code: "limit_circuit_max" }]);
+    expect(why(50, "limit_circuit_max")).toEqual([]);
+  });
+
+  it("shows the warmer water a check asks for while it runs, or nothing where it is not told", () => {
+    const probe = (value: unknown, phase = "raised") => control({ ...RAMP, setpoint_probe: phase, setpoint_probe_value: value });
+    expect(sentSetpoint(setpoint(33), probe(37), 45.6)).toEqual({ value: 37, why: [] });
+    for (const wrong of [null, undefined, "37", NaN]) expect(sentSetpoint(setpoint(33), probe(wrong), 45.6)).toBeNull();
+    expect(sentSetpoint(setpoint(33), probe(37, "returning"), 45.6)?.value).toBe(33);
   });
 
   it("tells nothing from a wrong value", () => {

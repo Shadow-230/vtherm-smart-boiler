@@ -2406,10 +2406,12 @@ do not depend on this.
     says why. There are three reasons: VT's
     central boiler does not call, it waits its activation delay, or the boiler reports a fault.
     The Overview says the same in its flame's detail.
-    While control runs, **Setpoint sent to the boiler** stands beside **Curve water now**: the value
-    control last sent. Where the two differ by half a degree Celsius or more, a line below says why
-    if the plugin knows it: the setpoint moves to its target step by step (with the target and the
-    ramp's pace), heating is off now, a circuit needs other water, or a circuit's maximum holds it;
+    - While control runs, **Setpoint sent to the boiler** stands beside **Curve water now**: the
+      value control last sent.
+    - Where the two differ by half a degree Celsius or more, a line below says why, if the plugin
+      knows it. The setpoint may be moving to its target step by step; the line then gives the
+      target and the ramp's pace. Or heating is off now, a circuit needs other water, or a
+      circuit's maximum holds the setpoint;
   - **Water**: the flow and the return, the water pressure, hot water;
   - **Outdoor and rooms**: the outdoor temperature, and how many rooms call of how many there are
     (each room once);

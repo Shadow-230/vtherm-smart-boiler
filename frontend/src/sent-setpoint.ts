@@ -5,7 +5,7 @@
 // told only where those say it; a wrong or missing value tells nothing, never a guess. Now only: the
 // recorder keeps none of them. Pure.
 import { formatDifference, formatTemperature } from "./format";
-import { secondAlone } from "./second-circuit";
+import { secondCircuitNow } from "./second-circuit";
 import type { HassEntity, Installation } from "./types";
 import { attributeCelsius } from "./units";
 
@@ -18,6 +18,20 @@ const SAME_K = 0.5;
 /** Control's reasons that set its target apart from the curve sensor's water: that sensor already
  * holds the lowest and the highest water and the boiler's maximum, so those explain nothing here. */
 const APART = ["limit_circuit_need", "mixing_only", "comfort_correction", "limit_circuit_max"];
+
+/** A need only raises the target and a maximum only lowers it: the curve's sensor may have moved
+ * past the target since control last decided, and then neither explains the difference. */
+function explains(code: string, target: number, curve: number): boolean {
+  if (code === "limit_circuit_need") return target > curve;
+  if (code === "limit_circuit_max") return target < curve;
+  return true;
+}
+
+/** The circuit the boiler mixes heats, the first circuit being off: in any state of control. */
+function secondHeats(control: HassEntity): boolean {
+  const phase = secondCircuitNow(control)?.phase;
+  return control.attributes.heating_on === false && (phase === "waiting" || phase === "heating");
+}
 
 export interface SentSetpoint {
   /** The setpoint last sent to the boiler, °C. */
@@ -44,17 +58,21 @@ export function sentSetpoint(
 ): SentSetpoint | null {
   if (!setpoint || setpoint.state === "unavailable" || !control || !RUNS.includes(control.state)) return null;
   const a = control.attributes;
-  if (a.writes_stopped === true || secondAlone(control, null)) return null;
-  const value = typeof setpoint.attributes.requested === "number" ? attributeCelsius(setpoint.attributes.requested) : null;
+  if (a.writes_stopped === true || secondHeats(control)) return null;
+  // A check of whether the boiler follows asks once for warmer water: that is what was sent, while
+  // `requested` stays control's own. The status line above tells of the check.
+  const probed = a.setpoint_probe === "raised";
+  const written = probed ? a.setpoint_probe_value : setpoint.attributes.requested;
+  const value = typeof written === "number" ? attributeCelsius(written) : null;
   if (value == null) return null;
   const why: SentSetpoint["why"] = [];
-  if (curve == null || !apart(value, curve)) return { value, why };
+  if (probed || curve == null || !apart(value, curve)) return { value, why };
   if (a.heating_on === false) return { value, why: [{ kind: "off" }] };
   const target = typeof a.target === "number" ? attributeCelsius(a.target) : null;
   const reasons: unknown[] = Array.isArray(a.reasons) ? a.reasons : [];
   if (target != null && reasons.includes("ramp")) why.push({ kind: "ramp", target });
   if (target != null && apart(target, curve)) {
-    for (const code of APART) if (reasons.includes(code)) why.push({ kind: "reason", code });
+    for (const code of APART) if (reasons.includes(code) && explains(code, target, curve)) why.push({ kind: "reason", code });
   }
   return { value, why };
 }

@@ -265,7 +265,7 @@
     "lowest": "The boiler does not go below its own lowest water, {value}; control asks for cooler water and goes on."
   },
   "sent_setpoint": {
-    "off": "Heating is off now, so the boiler does not get the curve's setpoint.",
+    "off": "Heating is off now: the boiler is not called to heat.",
     "ramp": "The setpoint moves to {target} step by step, at most {rate} a minute.",
     "ramp_plain": "The setpoint moves to {target} step by step."
   },

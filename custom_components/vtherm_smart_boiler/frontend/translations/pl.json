@@ -265,7 +265,7 @@
     "lowest": "Kocioł nie schodzi poniżej własnej najniższej temperatury wody, {value}; sterowanie prosi o chłodniejszą wodę i działa dalej."
   },
   "sent_setpoint": {
-    "off": "Ogrzewanie jest teraz wyłączone, więc kocioł nie dostaje nastawy z krzywej.",
+    "off": "Ogrzewanie jest teraz wyłączone: kocioł nie jest wezwany do grzania.",
     "ramp": "Nastawa dochodzi do {target} stopniowo, najwyżej o {rate} na minutę.",
     "ramp_plain": "Nastawa dochodzi do {target} stopniowo."
   },
