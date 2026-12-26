@@ -18,7 +18,7 @@ Step by step:
    room of the plugin's installation a room there; ``settings``; and ``settings/save`` with
    "General" left unanswered — refused, asking for its fields, nothing saved, nothing reloaded.
 4. Mounting, at 1280 px in English and at 390 px in Polish: the dashboard's Overview with the
-   plugin's three widgets, the plugin's tab with its seven pages, each room's thermostat overview
+   plugin's four widgets, the plugin's tab with its seven pages, each room's thermostat overview
    with "This room and the boiler", Configuration with the plugin's settings. In each view: the
    dashboard loaded the plugin, which declares every contribution DB1 knows (``CONTRIBUTIONS``) and
    no other; each expected contribution mounted with the host's props, drawn, showing no error;
@@ -63,11 +63,12 @@ DASHBOARD = "vtherm_dashboard"
 # ``panel.DASHBOARD_MODULE``); its address carries its version (``dashboard.async_module_url``).
 MODULE_PATH = f"/{PLUGIN}_frontend/vtherm-smart-boiler-dashboard.js"
 # What the plugin declares to the dashboard (``frontend/src/dashboard/``): its tab and the tab's
-# pages in order, its three widgets on the Overview, the widget on each thermostat's overview and
+# pages in order, its four widgets on the Overview, the widget on each thermostat's overview and
 # the entry in Configuration. ``tests/test_j4_dashboard.py`` holds these against those sources.
 TAB = f"{PLUGIN}.tab"
 PAGES = ("overview", "burner", "use", "analyses", "journal", "status", "settings")
-WIDGETS = tuple(f"{PLUGIN}.widget.{name}" for name in ("alarms", "boiler_now", "last_24h"))
+WIDGETS = tuple(f"{PLUGIN}.widget.{name}" for name in ("alarms", "boiler_now", "curve", "last_24h"))
+CURVE_WIDGET = f"{PLUGIN}.widget.curve"  # only where control sets the water (``widgets.ts``)
 ROOM_WIDGET = f"{PLUGIN}.widget.room"
 SETTINGS = f"{PLUGIN}.settings"
 CONTRIBUTIONS: dict[str, tuple[str, ...]] = {
@@ -432,6 +433,8 @@ def view_problems(seen: Mapping[str, Any], expect: Sequence[str]) -> list[str]:
             wanted = PROPS.get(hook_of(contribution) or "", frozenset())
             if lacking := sorted(wanted - set(one.get("props") or [])):
                 problems.append(f"{contribution}: the host's props lack {lacking}")
+        if CURVE_WIDGET in mounted and CURVE_WIDGET not in expect:
+            problems.append(f"{CURVE_WIDGET} mounted where it is not expected: no curve")
         for contribution, one in mounted.items():
             if one.get("failure"):
                 problems.append(f"{contribution} could not be shown: {one['failure']}")
@@ -444,15 +447,19 @@ def view_problems(seen: Mapping[str, Any], expect: Sequence[str]) -> list[str]:
 
 
 def views_plan(
-    rooms: Sequence[Mapping[str, Any]], windows: Iterable[tuple[int, str]] = WINDOWS
+    rooms: Sequence[Mapping[str, Any]],
+    windows: Iterable[tuple[int, str]] = WINDOWS,
+    curve: bool = True,
 ) -> list[dict[str, Any]]:
     """The views opened, at each window: the Overview with the widgets, the tab's pages, each
     room's thermostat overview, Configuration's entry. ``rooms``: VT's thermostats the plugin
-    knows as rooms, as the dashboard lists them (``id``, ``name``)."""
+    knows as rooms, as the dashboard lists them (``id``, ``name``). ``curve``: whether the
+    installation has a heating curve — without one its widget is not shown (W57)."""
+    overview = [widget for widget in WIDGETS if curve or widget != CURVE_WIDGET]
     views: list[dict[str, Any]] = []
     for width, lang in windows:
         at = {"width": width, "lang": lang}
-        views.append({"name": "the Overview", "path": PANEL, "expect": list(WIDGETS), **at})
+        views.append({"name": "the Overview", "path": PANEL, "expect": list(overview), **at})
         views += [
             {
                 "name": f"the tab's {page}",
@@ -628,6 +635,7 @@ async def DB1(r: Run):
     )
     installation = await _ask(r, f"{PLUGIN}/installation")
     circuits = installation.get("circuits") if isinstance(installation, Mapping) else None
+    curve = isinstance(installation, Mapping) and bool(installation.get("curve"))
     zones = {
         str(zone.get("entity_id"))
         for circuit in circuits or []
@@ -666,7 +674,7 @@ async def DB1(r: Run):
         )
 
     # The contributions mounted by the real dashboard.
-    await _views(r, views_plan(rooms), "mounted")
+    await _views(r, views_plan(rooms, curve=curve), "mounted")
 
     # The plugin's entry reloaded: listed again, its widgets mounted again — only with control
     # off, as a reload hands the boiler back (a starts measurement running beside it).
@@ -691,7 +699,7 @@ async def DB1(r: Run):
     )
     again = [
         view
-        for view in views_plan(rooms[:1], WINDOWS[:1])
+        for view in views_plan(rooms[:1], WINDOWS[:1], curve)
         if view["path"] == PANEL or ROOM_WIDGET in view["expect"]
     ]
     await _views(r, again, "after the reload")

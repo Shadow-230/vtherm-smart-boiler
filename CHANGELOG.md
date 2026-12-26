@@ -33,6 +33,9 @@ are GitHub pre-releases.
   and automations can reset and undo.
 - **Page and VTherm Dashboard**: they show whose water the boiler gives now, each room's water and
   every circuit's curve.
+- **Heating curve in the VTherm Dashboard**: a widget on the Overview, after Boiler now, shows the
+  curve and its water. It only shows: change the curve on the page. It is there only where control
+  sets the water.
 
 ### Changed
 
