@@ -207,9 +207,9 @@ the key. So the form must decide what it shows without that value, or nobody cou
 
 - The owner (2026-12-26): it holds for any layout, so it names no floor, radiators or mixing valve.
 - EN: "How fast the boiler's water temperature is lowered once a warmer circuit stops calling. Too high a value may make the boiler cycle: short, frequent burns. Too low a value makes the boiler give
-  much warmer water than needed for longer. {ramp_default} a minute is usually enough. Empty: as Setpoint ramp."
+  much warmer water than needed for longer. {ramp_default} a minute is usually enough. Empty: the pace of “Setpoint ramp” on the Smart Boiler page ({ramp_default} a minute by default)."
 - PL: "Jak szybko kocioł obniża temperaturę wody, gdy cieplejszy obieg przestanie wołać. Za wysoka wartość może powodować taktowanie kotła: krótkie, częste palenie. Za niska sprawia, że kocioł dłużej podaje
-  wodę dużo cieplejszą, niż potrzeba. Zwykle wystarcza {ramp_default} na minutę. Puste pole: tak jak „Rampa nastawy”."
+  wodę dużo cieplejszą, niż potrzeba. Zwykle wystarcza {ramp_default} na minutę. Puste pole: tempo z ustawienia „Rampa nastawy” na stronie Smart Boiler (domyślnie {ramp_default} na minutę)."
 - **The guide** takes the same sentences, "1 °C" for the placeholder, and adds. EN: "Nothing else falls at this pace: when the curve asks for cooler water, the setpoint follows Setpoint ramp. A faster fall also makes the next rise larger."
   PL: "Nic innego nie spada w tym tempie: gdy krzywa prosi o chłodniejszą wodę, nastawa idzie w tempie rampy. Szybszy spadek to też większy następny wzrost."
 - **What is known.** Too low: the setpoint staying high is certain by the rule; the simulation shows it with a slow ramp both ways (0.5 K a minute, calls 45 minutes apart: at 20–25 K it never came back down), with a floor that has
