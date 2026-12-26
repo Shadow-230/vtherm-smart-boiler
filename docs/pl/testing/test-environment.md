@@ -772,11 +772,19 @@ a kocioł musi grzać w 80 % z nich; z nich liczą się tylko odczyty, gdy pali 
   20 °C; B: 0 %), `alarm_mixed_water_too_hot` włączony, w dzienniku `mixing_closed`. Około 180 s
   po tym zamknięciu, gdy woda nadal jest za gorąca: `alarm_mixing_valve_not_closing` włączony i
   woda z kotła ograniczona do 45 °C. Potem usterka się kończy; woda zmieszana musi wrócić do 45 °C
-  lub niżej, a oba alarmy zgasnąć. Na końcu temperatura zewnętrzna wraca do +3 °C, a pamięć
+  lub niżej, a oba alarmy zgasnąć.
+  Tylko B (W60), w sumie około 20 do 40 minut (szacunek): przed zablokowanym zaworem sprawdzany jest
+  sprawny. Wzywają tylko sypialnia i łazienka, więc zawór podłogi ma ostatnio zapisane 0 %. Skrypt
+  raz otwiera go ręcznie. Alarm musi przyjść około minuty po tym, jak woda przekroczy 45 + 2 °C, i
+  wtedy musi zostać zapisane 0 %. Zawór się zamyka, a woda wraca do 45 °C lub niżej, bez drugiego
+  stopnia. Potem przychodzi zablokowany zawór, jak wyżej. Tam 0 % liczy się dopiero od alarmu i musi
+  być zapisywane ponownie mniej więcej co minutę, aż alarm zgaśnie albo skończy się obserwacja.
+  Na końcu temperatura zewnętrzna wraca do +3 °C, a pamięć
   sterowania jest czyszczona, żeby średnia zewnętrzna krzywej znów zaczynała się od niej.
 - MV5: `fail_signal` `mixed_water`. W ciągu minuty `alarm_mixed_sensor_lost` jest włączony, stan
   napędu `safety`, `sensor_lost`, jego polecenie zamyka zawór (B: zawór zamknięty), w dzienniku
-  `mixing_closed`. Grzejniki nadal grzeją. Czujnik wraca: alarm gaśnie, a napęd znów reguluje.
+  `mixing_closed`. Na obu napędach zamknięcie liczy się tylko wtedy, gdy zostało zapisane po utracie
+  czujnika. Grzejniki nadal grzeją. Czujnik wraca: alarm gaśnie, a napęd znów reguluje.
 - MV6: oddanie sterowania. A: skrypt ustawia cel sterownika na 50 °C, sterowanie go przejmuje, a
   wyłączenie sterowania zapisuje z powrotem 45 °C, maksimum obiegu; potem to samo z własnymi
   30 °C sterownika, które wracają jako 30 °C. B: sterowanie otwiera zawór, a wyłączenie

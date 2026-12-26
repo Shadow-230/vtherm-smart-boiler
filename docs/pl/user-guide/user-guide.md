@@ -1652,10 +1652,10 @@ Formularz pyta, oprócz pokoi i tego, które z nich mają podłogówkę:
   niezależnie od tego, co wtyczka zapisała ostatnio: ktoś mógł go od tamtej pory otworzyć. Wtyczka
   wysyła 0 % ponownie co minutę, dopóki zamknięcie trwa. Zawór na baterie dostaje w czasie takiej
   usterki więcej poleceń, więc baterie zużywają się szybciej.
-  - Przy utraconym czujniku wody zmieszanej woda kotła jest trzymana na najwyższej temperaturze
-    wody obiegu, z tym samym alarmem, w dwóch przypadkach: zamknięcia nie udało się wysłać przez
-    3 minuty albo ostatnie położenie podane przez zawór po 3 minutach wciąż jest powyżej 5 %.
-    Trzymanie kończy się, gdy zamknięcie zostało wysłane, a zawór podaje 5 % lub mniej, albo gdy
+  - Przy utraconym czujniku wody zmieszanej także woda kotła może być trzymana na najwyższej
+    temperaturze wody obiegu, z tym samym alarmem. Dzieje się tak, gdy zamknięcia nie udało się
+    wysłać przez 3 minuty. Dzieje się tak też, gdy ostatnie położenie podane przez zawór po
+    3 minutach wciąż jest powyżej 5 %. Trzymanie kończy się, gdy zamknięcie zostało wysłane, a zawór podaje 5 % lub mniej, albo gdy
     czujnik wróci.
   - Nieudane zamknięcie jest wysyłane, gdy zawór znów jest dostępny, także wtedy, gdy jego obieg o
     nic już nie prosi.

@@ -755,11 +755,17 @@ burner's own the boiler's water falls), at least three.
   20 °C; B: 0 %), `alarm_mixed_water_too_hot` on, the journal's `mixing_closed`. About 180 s after
   that close, still hot: `alarm_mixing_valve_not_closing` on and the boiler's water capped at
   45 °C. Then the fault ends; the mixed water must be back at or below 45 °C with both alarms off.
+  B only (W60), about 20 to 40 minutes in all (an estimate): before the stuck valve a sound one is
+  tried. Only the bedroom and the bath call, so the floor's valve was last written 0 %. The runner
+  opens it once by hand. The alarm must come about a minute after the water passes 45 + 2 °C, and
+  0 % must be written then. The valve shuts and the water is back at or below 45 °C, with no second
+  stage. Then comes the stuck valve, as above. There 0 % counts only from the alarm on, and must be
+  written again about every minute until the alarm ends or the watch is over.
   At the end the outdoor temperature goes back to +3 °C and the control memory is forgotten, so
   the curve's outdoor mean starts there again.
 - MV5: `fail_signal` `mixed_water`. Within a minute `alarm_mixed_sensor_lost` is on, the drive's
   state `safety`, `sensor_lost`, its command closed (B: the valve shut), the journal's
-  `mixing_closed`. The radiators still heat. The sensor back: the alarm off and the drive
+  `mixing_closed`. On both drives the close counts only where it was written after the loss. The radiators still heat. The sensor back: the alarm off and the drive
   regulating again.
 - MV6: the hand-back. A: the runner sets the controller's target to 50 °C, control takes it, and
   control off writes back 45 °C, the circuit's maximum; then the same with the controller's own

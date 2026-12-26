@@ -1587,10 +1587,11 @@ The form asks, besides the rooms and which of them have underfloor heating:
 - A **valve that takes a position** gets 0 % at every safety close, whatever the plugin wrote last:
   somebody may have opened it since. The plugin sends 0 % again every minute while the close lasts.
   A valve on batteries gets more commands during such a fault, so they run down faster.
-  - With the mixed water's sensor lost, the boiler's water is held at the circuit's highest water
-    temperature, with the same alarm, in two cases: the close has not gone out for 3 minutes, or
-    the last position the valve reported is still above 5 % after 3 minutes. The hold ends once the
-    close is out and the valve reports 5 % or less, or once the sensor is back.
+  - With the mixed water's sensor lost, the boiler's water may also be held at the circuit's
+    highest water temperature, with the same alarm. This happens when the close has not gone out for
+    3 minutes. It also happens when the last position the valve reported is still above 5 % after
+    3 minutes. The hold ends once the close is out and the valve reports 5 % or less, or once the
+    sensor is back.
   - A close that failed is sent once the valve is available again, also where its circuit calls for
     nothing by then.
   - A valve somebody opens while its circuit calls for nothing stays as it is until the mixed water
