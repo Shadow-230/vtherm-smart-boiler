@@ -24,8 +24,9 @@ are GitHub pre-releases.
   so the radiators do not wait a quarter of an hour. Beside a mixing valve the plugin runs, the
   water still rises by the ramp. If you raised Setpoint ramp for slow rises, you can set it back.
 - **Floor curve ramp**: you can set how fast the water falls once a warmer circuit stops calling,
-  0.1 to 10 °C a minute, in the item Boiler water temperature. Too high may make the boiler
-  cycle; too low keeps the water too warm for longer. Empty, the fall goes by Setpoint ramp.
+  0.1 to 10 °C a minute, in the item Boiler water temperature. It shows only where a circuit has
+  water of its own. Too high may make the boiler cycle; too low keeps the water too warm for
+  longer. Empty, the fall goes by Setpoint ramp.
 - **Several circuits**: each circuit fed straight from the boiler has its own water and its own
   highest water.
 - **Underfloor heating that shares a circuit with radiators**: right under the list of its rooms

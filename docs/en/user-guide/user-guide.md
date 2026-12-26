@@ -746,7 +746,8 @@ While heating is on, the plugin sets the boiler's water (flow) temperature:
 
    It goes from 10 to 75 °C. A value you stored earlier is never lowered: after an update it
    stays as it was. If you then say the boiler is low-temperature or standard, the plugin asks
-   for the value again (**Lowest water temperature**, in the **Boiler water temperature** item) and control waits until you save it.
+   for the value again (**Lowest water temperature**, in the **Boiler water temperature** item)
+   and control waits until you save it.
 
    **After an update**, an entry that said the boiler does not condense, before this
    question existed, gets a repair, "Control waits: is the boiler low-temperature or standard?".
@@ -828,13 +829,13 @@ water for 15 minutes after its last call. Where one VT cycle of its slowest room
 claim lasts that long. It holds for every kind of room, and in a house with a mixing valve the
 plugin runs too. A room that leaves out a whole cycle may still let the water fall and rise again.
 
-When a warmer group begins to call, the setpoint goes almost to its water at once: to 2 °C below
-it, and the ramp does the rest. With the ramp alone, the radiators would wait a quarter of an
-hour for their water, and the boiler could light and go out again. At once means only a group that starts to call: a rise of the curve, of
-the outdoor temperature or of a circuit's need, and a circuit of other automation you have not
-answered for, still go by the ramp. A group that needs cooler water changes nothing. The
-water is never above the circuits' and the boiler's highest. If the radiators call again within
-their hold, nothing changes; after it, the water goes back up at once by as much as it fell.
+When a warmer group begins to call, the setpoint goes almost to its water at once: to 2 °C below it,
+and the ramp does the rest. With the ramp alone, the radiators would wait a quarter of an hour for
+their water, and the boiler could light and go out again. At once means only a group that starts to
+call: a rise of the curve, of the outdoor temperature or of a circuit's need, and a circuit of other
+automation you have not answered for, still go by the ramp. A group that needs cooler water changes
+nothing. The water is never above the circuits' and the boiler's highest. If the radiators call
+again within their hold, nothing changes; after it, they count as starting again.
 
 The water falls to a lower group's only once the warmer group's hold has run out. It falls at the
 ramp's pace, or at the pace of **Floor curve ramp** where you set one
@@ -4131,7 +4132,7 @@ warmer water than the rest.
   water, the setpoint follows **Setpoint ramp**. A faster fall also makes the next rise larger.
 - It goes from 0.1 to 10 °C per minute, one value for all circuits, with no default. Empty,
   the fall goes at the pace of **Setpoint ramp**, as before.
-- 1 °C a minute is usually enough.
+- The Setpoint ramp's own default is 1 °C a minute.
 - Too high: the boiler may cycle (this is assumed, not measured). Too low: the boiler gives
   too warm water for longer.
 - It shows only where a circuit has water of its own beside the main curve: a circuit or its
@@ -4215,7 +4216,7 @@ warmer water than the rest.
 |---|---|---|
 | Heating curve | slope 1.2, or 0.5 where every room the curve serves is underfloor; shift 0 — stored once, at the first save of the control settings | too steep or shifted too high wastes gas and makes the burner cycle; too low leaves rooms cold |
 | Setpoint ramp (advanced) | 1 °C per minute, up and down (makers limit the rise: Siemens RVL482, Danfoss ECL, Weil-McLain NURO; the fall too is the plugin's choice, from its simulation; a warmer group that starts to call is served at once, to 2 °C below its water) | faster: sudden jumps of the burner's power, noise in the pipes and more starts; slower warms rooms up late |
-| Floor curve ramp | empty: the fall goes at the Setpoint ramp's pace; 0.1 to 10 °C per minute, 1 °C usually enough (in the Boiler water temperature item, only where a circuit has water of its own beside the main curve) | for the way down only, after a warmer circuit stops calling. Too high: the boiler may cycle (assumed). Too low: the boiler gives too warm water for longer |
+| Floor curve ramp | empty: the fall goes at the Setpoint ramp's pace; 0.1 to 10 °C per minute (in the Boiler water temperature item, only where a circuit has water of its own beside the main curve) | for the way down only, after a warmer circuit stops calling. Too high: the boiler may cycle (assumed). Too low: the boiler gives too warm water for longer |
 | Decision interval (advanced) | 5 min | shorter follows the weather sooner but moves the water more often; heating on and off follows VT at once anyway |
 
 Every default and the reason for it: the defaults table in [`docs/en/specification/scope.md`, §7](../specification/scope.md#7-features-by-stage).

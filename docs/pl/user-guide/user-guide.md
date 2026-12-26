@@ -876,8 +876,8 @@ mógłby się zapalić i znów zgasnąć. „Od razu” dotyczy tylko grupy, kt�
 krzywej, temperatury zewnętrznej albo potrzeby obiegu oraz obieg innej automatyki, na którego
 wodę jeszcze nie odpowiedziałeś, idą nadal w tempie rampy. Grupa, która potrzebuje chłodniejszej
 wody, niczego nie zmienia. Woda nigdy nie jest wyższa niż najwyższa obiegów i kotła. Jeśli
-grzejniki zawołają znów w czasie swojego trzymania, nic się nie zmienia; po nim woda wraca w górę
-od razu o tyle, o ile spadła.
+grzejniki zawołają znów w czasie swojego trzymania, nic się nie zmienia; po nim liczą się
+znów jako te, które zaczynają wołać.
 
 Do wody niższej grupy opada dopiero wtedy, gdy trzymanie wody cieplejszej grupy się skończy.
 Opada w tempie rampy albo w tempie **Rampy krzywej podłogówki**, jeśli ją ustawisz
@@ -4274,7 +4274,7 @@ wody niż reszta.
   nastawa idzie w tempie **Rampy nastawy**. Szybszy spadek to też większy następny wzrost.
 - Zakres to 0,1 do 10 °C na minutę, jedna wartość dla wszystkich obiegów, bez wartości
   domyślnej. Puste: spadek idzie w tempie **Rampy nastawy**, jak dawniej.
-- Zwykle wystarczy 1 °C na minutę.
+- Domyślna Rampa nastawy to 1 °C na minutę.
 - Za wysokie: kocioł może taktować (to założenie, nie pomiar). Za niskie: kocioł dłużej podaje
   zbyt ciepłą wodę.
 - Pole jest pokazane tylko tam, gdzie obok głównej krzywej jest obieg z własną wodą: obieg albo
@@ -4363,7 +4363,7 @@ wody niż reszta.
 |---|---|---|
 | Krzywa grzewcza | nachylenie 1,2 albo 0,5, gdy każdy pokój krzywej ma podłogówkę; przesunięcie 0 — zapisane raz, przy pierwszym zapisie ustawień sterowania | za strome albo za wysoko przesunięte marnuje gaz i każe palnikowi taktować; za niskie zostawia pomieszczenia zimne |
 | Rampa nastawy (zaawansowane) | 1 °C na minutę, w górę i w dół (producenci ograniczają wzrost: Siemens RVL482, Danfoss ECL, Weil-McLain NURO; także spadek to wybór wtyczki, z jej symulacji). Cieplejsza grupa, która zaczyna wołać, dostaje wodę od razu, do 2 °C poniżej swojej | szybciej: nagłe skoki mocy palnika, hałas w rurach i więcej startów; wolniej później nagrzewa pokoje |
-| Rampa krzywej podłogówki | puste: spadek w tempie Rampy nastawy; 0,1 do 10 °C na minutę, zwykle wystarcza 1 °C (w pozycji Temperatura wody z kotła, tylko tam, gdzie obok głównej krzywej jest obieg z własną wodą) | tylko dla spadku, gdy cieplejszy obieg przestaje wołać. Za wysokie: kocioł może taktować (założenie). Za niskie: kocioł dłużej podaje zbyt ciepłą wodę |
+| Rampa krzywej podłogówki | puste: spadek w tempie Rampy nastawy; 0,1 do 10 °C na minutę (w pozycji Temperatura wody z kotła, tylko tam, gdzie obok głównej krzywej jest obieg z własną wodą) | tylko dla spadku, gdy cieplejszy obieg przestaje wołać. Za wysokie: kocioł może taktować (założenie). Za niskie: kocioł dłużej podaje zbyt ciepłą wodę |
 | Odstęp decyzji (zaawansowane) | 5 min | krócej szybciej idzie za pogodą, ale częściej zmienia wodę; włączanie grzania i tak idzie od razu za VT |
 
 Każda wartość domyślna i jej powód: tabela wartości domyślnych w [specyfikacji, część 7](../specification/scope.md#7-funkcje-według-etapów).
