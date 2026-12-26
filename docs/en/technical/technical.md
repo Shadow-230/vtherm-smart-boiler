@@ -137,7 +137,6 @@ scripts/                                  helper scripts
 ├── workflows/                            tests.yml, validate.yml, release.yml
 ├── actions/test-env/                     the test environment every test job starts from
 ├── rulesets/                             the branch and tag rules: qas, main, release tags (JSON)
-├── CODEOWNERS                            who must approve a change
 └── FUNDING.yml                           the "Sponsor" button on the repository's page
 docs/                                     the documentation, one folder per language
 ├── en/                                   English, the default
