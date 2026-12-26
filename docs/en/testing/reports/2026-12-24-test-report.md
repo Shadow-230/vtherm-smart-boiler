@@ -31,7 +31,7 @@ detailed technical report is [`unreleased.md`](unreleased.md). The report of the
   VT's threshold, its settings, its decision missing for a while, and heating with a gateway without a
   thermostat.
 
-- **The last two versions got a short check only, and it passed.** The update from 0.2.8, the
+- **The last two versions passed all fifteen new tests for W32 and a short check of the rest.** The update from 0.2.8, the
   history's copy, a floor with water of its own, a second circuit out of reach, the page's data, and
   undoing a reset of the measured heat loss after a restart.
 
@@ -53,7 +53,7 @@ detailed technical report is [`unreleased.md`](unreleased.md). The report of the
 | "Restore control" on a gateway with and without a thermostat, and with a relay. While something else is in the way it refuses and says so | works |
 | The button, or control switched off and on, while the other controller still holds its value: control steps aside again | works after the fix |
 | Starting control for the first time while such a value already stands: a warning only | works |
-| A setpoint that reads 0 for a moment: three times in an hour nothing happens, the fourth time control steps aside | works |
+| A setpoint that reads 0 for a moment: three times in an hour nothing happens, after that control steps aside: at the fourth, or at the fifth where the fourth is very short | works |
 | The page and the dashboard, in Polish and English | work; one wrong sentence, fixed |
 | The mixing valve that the plugin drives, as before W32: normal work, too hot, the sensor lost, handed back | works |
 | The gateway: restarts, lost connections, commands not taken, another controller | works |
@@ -89,5 +89,4 @@ detailed technical report is [`unreleased.md`](unreleased.md). The report of the
 
 ## What is left
 
-- Twelve of the fifteen new scenarios for W32 have not run yet. Most of what they test was tested by
-  hand.
+- Nothing for the coding session from these tests.
