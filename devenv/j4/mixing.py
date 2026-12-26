@@ -16,7 +16,8 @@ that drive's fault.
   once, and the water stays there for the hold's 15 minutes after its last call (W32), then falls
   back to the floor's need. B (W58): the room calls only once the mixed water is at its target and
   the boiler's flow cool enough; the setpoint is near the curve at once, the valve closes to the
-  position for the new water in the same step, and the mixed water is near its target after.
+  position for the new water in the same step and stands there for two minutes, and the mixed
+  water is near its target after.
 - MV4: the mixed water too hot — the controller's target ignored at its highest (A) or the valve
   stuck open (B), the boiler's water hot (the outdoor temperature at −15 °C): the valve closed
   about 60 s after the water passes the maximum by 2 K, with its alarm and journal entry; still
@@ -101,6 +102,10 @@ X_MIN_RISE_K = 3.0
 X_RETURN_BELOW_K = 5.0
 X_WATER_ABOVE_K = 1.0
 X_FLOW_RISE_K = 3.0
+# The step is given only while the boiler's flow is this far below the new setpoint, and at most
+# this far below the mixed water; X then stands for so much heating.
+X_FLOW_MARGIN_K = 1.0
+X_HOLD_S = 120.0
 # MV3 on B: the bedroom calls once the mixed water has been this near its target for a minute, the
 # boiler's flow below ``STEP_FLOW_C`` — about 1 K less than the plugin asks for (the new setpoint
 # − 1 K), as the simulator lets the flow swing up to 5 K above its setpoint —, within this wait: in
@@ -112,6 +117,9 @@ STEP_READY_S = 45 * 60.0
 # The valve's write belongs to the setpoint's step when it comes within this (a control step is
 # 10 s); the position found against the one worked out from the readings just before it.
 SAME_STEP_S = 8.0
+# The valve stands at X from then until this long after the step: a control step less than the
+# plugin's time, which counts only while the boiler is commanded to heat and so never ends sooner.
+STILL_S = X_HOLD_S - 10.0
 X_TOLERANCE_PCT = 3.0
 SETTLE_S = 30 * 60.0  # control on to the ramp's end and the valve regulating
 REACH_S = 30 * 60.0  # the mixed water to its target, the floor's slow loop
@@ -581,10 +589,20 @@ async def ready_for_step(r: Run) -> None:
     r.note(f"ready for the bedroom's call after {round(took)} s: {said}")
 
 
+def takes_no_step(seen: Look, new: float) -> bool:
+    """Whether the plugin rightly follows the ramp to ``new`` with these readings: the boiler's
+    flow too near it, or cooler than the mixed water it should feed."""
+    if seen.flow is None:
+        return False
+    cooler = seen.mixed is not None and seen.flow < seen.mixed - X_FLOW_MARGIN_K
+    return seen.flow >= new - X_FLOW_MARGIN_K or cooler
+
+
 async def steps_up(r: Run, called: float, previous: float, new: float) -> None:
     """W58: the bedroom calls beside the floor, whose valve takes a position: the setpoint written
     is near the curve within two steps of the call, as WC3 checks it, and in that very step the
-    valve is closed to X, worked out from the readings just before it."""
+    valve is closed to X, worked out from the readings just before it, and stands there for its
+    two minutes. Not run where the boiler's flow left its place before the call reached control."""
     target = _number((await circuit(r)).get("target"))
     looks: list[Look] = [await look(r)]
 
@@ -599,29 +617,49 @@ async def steps_up(r: Run, called: float, previous: float, new: float) -> None:
 
     if await until(r, joined, SETTLE_S, 2.0) is None:
         raise AssertionError(f"the radiators' water was never asked for: {await water(r)}")
+    asked = list(looks)  # up to the control step that took the call, or a moment after it
     took = await until(r, risen, 2 * STEP_S, 2.0)
+    sent = timed_writes(r, called, BOILER_SETPOINT)
+    at = next((t for t, value in sent if value > previous + WRITTEN_K), None)
+    # Only what was seen before the step: the boiler's flow leaps with its new setpoint at once.
+    before = [s for s in asked if at is None or s.at < at]
+    # Without a step the readings on both sides of the decision count: nothing leapt.
+    unfit = [s for s in before[-1 if took is not None else -2 :] if takes_no_step(s, new)]
+    if unfit:
+        raise NotRun(
+            f"the boiler's flow left its place before the call reached control: {unfit[-1]}, the "
+            f"new setpoint {new:.1f}: the plugin steps only with the flow more than "
+            f"{X_FLOW_MARGIN_K:g} K below it and at most {X_FLOW_MARGIN_K:g} K below the mixed "
+            f"water; written {[value for _t, value in sent]}"
+        )
     r.check(
         took is not None,
         f"the setpoint rises at once: written {boiler_setpoints(r, called)}, the curve "
         f"{await curve_now(r)} ({took and round(took)} s after the call reached control)",
     )
-    sent = timed_writes(r, called, BOILER_SETPOINT)
-    at = next((t for t, value in sent if value > previous + WRITTEN_K), None)
     moves = timed_writes(r, called, DRIVE_ENTITY["position"])
     written = [v for t, v in moves if at is not None and 0.0 <= t - at <= SAME_STEP_S]
-    # Only what was seen before the step: the boiler's flow leaps with its new setpoint at once.
-    seen = next((s for s in reversed(looks) if at is not None and s.at < at), None)
+    seen = before[-1] if before else None
     stood, flow = (None, None) if seen is None else (seen.position, seen.flow)
-    if stood is None or flow is None or target is None:
+    if at is None or stood is None or flow is None or target is None:
         r.check(False, f"the valve closed in the setpoint's step: no step seen: {sent}, {seen}")
         return
     wanted = x_position(stood, flow, target=target, previous=previous, new=new)
-    r.check(
+    closed = r.check(
         bool(written) and written[-1] < stood and abs(written[-1] - wanted) <= X_TOLERANCE_PCT,
         f"the valve closed in the setpoint's step: written {written}, from {stood} % to "
         f"{wanted:.1f} % ± {X_TOLERANCE_PCT:g} by the boiler's flow {flow}, the step {previous} → "
         f"{new:.1f} and the circuit's target {target}",
     )
+    if not closed:
+        return  # no place to stand at
+    await r.ha.wait(max(0.0, at + STILL_S + 1.0 - time.time()))
+    moved = [
+        (round(t - at), v)
+        for t, v in timed_writes(r, at, DRIVE_ENTITY["position"])
+        if SAME_STEP_S < t - at <= STILL_S
+    ]
+    r.check(moved == [], f"the valve stands there for its two minutes: written after {moved}")
 
 
 async def MV3(r: Run):
@@ -631,7 +669,8 @@ async def MV3(r: Run):
     not before the 15 minutes. W58, a valve that takes a position: the room calls once the mixed
     water is at its target and the boiler's flow under 36 °C; the setpoint is near the curve
     within two minutes of the call, the valve closed in that step to the position for the new
-    water, and the mixed water at its target after, with no alarm"""
+    water and left there for two minutes, and the mixed water at its target after, with no
+    alarm"""
     drive = await need_circuit(r)
     bedroom = "zone_bedroom"
     target = dict(ZONES)[bedroom]
