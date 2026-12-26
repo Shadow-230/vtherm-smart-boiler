@@ -739,7 +739,7 @@ burner's own the boiler's water falls), at least three.
   B only (W58), about an hour in all (an estimate): the bedroom calls only once the mixed water has
   stayed within 1 K of its target for a minute and the boiler's flow is under 36 °C, waited for up
   to 45 minutes. Within two minutes of the call reaching control the setpoint written is near the
-  curve (2 K below it). In that same step the valve is closed to the position for the new water,
+  curve (2 K below it). In that same step the valve is partly closed, to the position for the new water,
   worked out from the readings just before the step, within 3 percentage points. Nothing moves the
   valve for its two minutes. Then the mixed water comes to its target and stays near it, as in MV1,
   with no mixing alarm. NOT RUN where the call would raise the water by less than 3 K. NOT RUN too

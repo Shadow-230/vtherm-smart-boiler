@@ -116,7 +116,7 @@
           "dhw_enabled": "On while the thermostat or gateway lets the boiler heat hot water. The Smart Boiler page says plainly when hot water is off.",
           "dhw_enable_control": "Your own switch that turns the boiler's hot water on or off; an administrator can use it on the Smart Boiler page. Left off, there is no hot water until someone notices.",
           "dhw_hysteresis": "How far below the setpoint the boiler starts heating hot water: a boiler setting OpenTherm does not carry. Shown on the Smart Boiler page beside the hot water; only read.",
-          "dhw_priority": "On (default): while hot water heats, the rooms get none (a combi, a tank on a three-way valve). Within an hour of a fast rise of the heating water, a mixing valve may then close, not open. A wrong answer makes “gives no heat” wrong."
+          "dhw_priority": "On (default): during hot water the rooms get no heat (combi, three-way valve). For an hour after a fast rise of the heating water, a mixing valve run by position may close, not open, during hot water. If wrong, so is “gives no heat”."
         }
       },
       "faults": {
@@ -696,7 +696,7 @@
           "dhw_enabled": "On while the thermostat or gateway lets the boiler heat hot water. The Smart Boiler page says plainly when hot water is off.",
           "dhw_enable_control": "Your own switch that turns the boiler's hot water on or off; an administrator can use it on the Smart Boiler page. Left off, there is no hot water until someone notices.",
           "dhw_hysteresis": "How far below the setpoint the boiler starts heating hot water: a boiler setting OpenTherm does not carry. Shown on the Smart Boiler page beside the hot water; only read.",
-          "dhw_priority": "On (default): while hot water heats, the rooms get none (a combi, a tank on a three-way valve). Within an hour of a fast rise of the heating water, a mixing valve may then close, not open. A wrong answer makes “gives no heat” wrong."
+          "dhw_priority": "On (default): during hot water the rooms get no heat (combi, three-way valve). For an hour after a fast rise of the heating water, a mixing valve run by position may close, not open, during hot water. If wrong, so is “gives no heat”."
         }
       },
       "faults": {

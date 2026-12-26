@@ -632,7 +632,8 @@ given beside mixing valves only where each can follow it in the same step.
   before and the new one) tells the step to the valves.
 - **The position, X** (`position_for`): X = position × (flow − g) / (new setpoint − g), where g is
   the circuit's target − `X_RETURN_BELOW_K` (5 K), an assumed return. The flow counts as at most
-  `X_FLOW_RISE_K` (3 K) above the setpoint before, so a reading stuck high still closes the valve.
+  `X_FLOW_RISE_K` (3 K) above the setpoint before, so a reading stuck high still partly
+  closes the valve.
   Neither water counts as less than the target + `X_WATER_ABOVE_K` (1 K). X is never wider than the
   valve stands. Only a rise of `X_MIN_RISE_K` (3 K) or more takes a valve to X, and only a valve that
   already regulates; else the loop runs on.

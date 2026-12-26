@@ -842,11 +842,11 @@ ramp's pace, or at the pace of **Floor curve ramp** where you set one
 ([12.12](#1212-boiler-water-temperature)).
 
 **Beside a mixing valve the plugin runs.** Here a leap of the boiler's water is safe only if the
-valve closes in time. Otherwise the mixed water could stay above the circuit's highest for a minute
+valve partly closes in time. Otherwise the mixed water could stay above the circuit's highest for a minute
 or two, and the valve would close for safety.
 
 - **A valve that takes a position** follows. The boiler's water rises at once, and in the same step
-  the plugin closes the valve to a position worked out for the warmer water. A rise of less than
+  the plugin partly closes the valve, to a position worked out for the warmer water. A rise of less than
   3 °C needs no such move. The valve stays there for about two minutes, counted while the boiler
   is told to heat. Then the plugin runs it by the mixed water again. In a simulation, not a
   measured house, the radiators had their water after 2 to 3 minutes instead of about 13.
@@ -860,8 +860,11 @@ The water also rises by the ramp beside a valve that takes a position when:
 - that reading is already within 1 °C of the new setpoint or above it, or is more than 1 °C cooler
   than the mixed water;
 - the valve is unavailable, did not take its last command, or is closed for safety;
-- the valve is still in its two minutes after an earlier rise, or its circuit has just stopped
-  asking and the valve has been closed for less than 4 minutes.
+- the valve is still in its two minutes after an earlier rise;
+- its circuit's hold has just ended, or control has just started, and the valve has been closed for
+  less than 4 minutes.
+
+With several mixing valves, one that cannot follow is enough for the ramp.
 
 What you may notice: the floor's water can be a little too cool for a few minutes, because the
 valve often closes slightly too far. The plugin then opens it again faster than usual. Where
@@ -871,9 +874,11 @@ No heat comes then, and the hot water left in the pipes would meet a wide-open v
 wait some minutes longer for its water. None of this replaces the floor's own safety limiter
 ([4.10](#a-circuit-behind-a-mixing-valve)).
 
-A short call gives a floor more heat than before, but never water above its highest. If you set
-**Setpoint ramp** higher because of the slow rise, you can set it back. If you set it lower, to
-quiet the pipes, it no longer slows a group that joins; water for the two circuits that lies
+A short call gives a floor more heat than before, but the target of its water is
+never above its highest. Where the water now rises at once, a **Setpoint ramp** you raised because
+of the slow rise can be set back; beside a valve run through its controller's target the ramp still
+sets the rise. If you set it lower, to quiet the pipes, it no longer slows a group whose water
+rises at once; water for the two circuits that lies
 closer together helps.
 
 When heating starts after a pause, the water starts at the calling group's own temperature, with
@@ -1538,7 +1543,7 @@ The form asks, besides the rooms and which of them have underfloor heating:
     mixed water is within 0.5 °C of the circuit's water. The valve stays in use while the circuit
     claims the boiler's water, and closes once that claim has ended. While the boiler is told not
     to heat, the valve stays where it is. When a warmer group starts to call and the boiler's
-    water rises at once, the plugin closes the valve in the same step
+    water rises at once, the plugin partly closes the valve in the same step
     ([4.4](#44-the-water-temperature)).
   - A three-point actuator on two switches (open, close) is not supported.
 - **The floor's safety limiter is fitted** — asked where a room on the circuit has underfloor

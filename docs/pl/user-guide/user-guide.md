@@ -902,8 +902,11 @@ Obok zaworu, który przyjmuje położenie, woda też rośnie w tempie rampy, gdy
 - ten odczyt jest już najwyżej 1 °C poniżej nowej nastawy albo wyżej, albo jest o ponad 1 °C
   chłodniejszy niż woda zmieszana;
 - zawór jest niedostępny, nie przyjął ostatniego polecenia albo jest zamknięty dla bezpieczeństwa;
-- trwają jeszcze dwie minuty zaworu po wcześniejszym wzroście albo jego obieg właśnie przestał
-  prosić o ciepło, a zawór jest zamknięty krócej niż 4 minuty.
+- trwają jeszcze dwie minuty zaworu po wcześniejszym wzroście;
+- trzymanie wody jego obiegu właśnie się skończyło albo sterowanie dopiero ruszyło, a zawór jest
+  zamknięty krócej niż 4 minuty.
+
+Przy kilku zaworach mieszających wystarczy jeden, który nie może nadążyć, by została rampa.
 
 Co możesz zauważyć: woda podłogi może być przez kilka minut trochę za chłodna, bo zawór często
 przymyka się odrobinę za mocno. Wtyczka otwiera go potem szybciej niż zwykle. Tam, gdzie **Ciepła
@@ -914,9 +917,11 @@ trafiłaby na szeroko otwarty zawór. Podłoga może czekać na swoją wodę kil
 tego nie zastępuje własnego ogranicznika bezpieczeństwa podłogi
 ([4.10](#obieg-za-zaworem-mieszającym)).
 
-Krótkie wezwanie daje podłodze więcej ciepła niż dawniej, ale nigdy wodę wyższą od jej
-najwyższej. Jeśli podniosłeś **Rampę nastawy** z powodu wolnego wzrostu, możesz ją cofnąć. Jeśli
-obniżyłeś ją, by uciszyć rury, nie spowalnia już dołączającej grupy; pomaga woda dla dwóch
+Krótkie wezwanie daje podłodze więcej ciepła niż dawniej, ale cel jej wody nigdy nie jest
+powyżej jej najwyższej. Tam, gdzie woda rośnie teraz od razu, **Rampę nastawy** podniesioną z powodu
+wolnego wzrostu możesz cofnąć; obok zaworu prowadzonego przez temperaturę zadaną sterownika o
+wzroście nadal decyduje rampa. Jeśli obniżyłeś ją, by uciszyć rury, nie spowalnia już grupy, której
+woda rośnie od razu; pomaga woda dla dwóch
 obiegów leżąca bliżej siebie.
 
 Gdy grzanie rusza po przerwie, woda zaczyna od własnej temperatury wzywającej grupy, bez rampy.
