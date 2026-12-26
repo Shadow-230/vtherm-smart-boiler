@@ -756,7 +756,7 @@
                 "required": true,
                 "default": true,
                 "label": "Ciepła woda ma priorytet",
-                "helper": "Włączone (domyślnie): gdy grzeje się ciepła woda, pokoje nie dostają ciepła — kocioł dwufunkcyjny albo zasobnik na zaworze trójdrogowym. Przez godzinę po szybkim wzroście temperatury wody grzewczej zawór mieszający może się wtedy przymykać, ale nie otwierać. Zła odpowiedź myli czujnik „nie daje ciepła”."
+                "helper": "Włączone (domyślnie): gdy grzeje się ciepła woda, pokoje nie dostają ciepła — kocioł dwufunkcyjny albo zasobnik na zaworze trójdrogowym. Przez godzinę po szybkim wzroście temperatury wody grzewczej zawór mieszający sterowany położeniem może się w czasie grzania ciepłej wody przymykać, ale nie otwierać. Zła odpowiedź myli czujnik „nie daje ciepła”."
               }
             ],
             "values": {
