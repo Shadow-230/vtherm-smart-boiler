@@ -50,6 +50,8 @@ are GitHub pre-releases.
 
 - **Highest water above 55 °C with underfloor heating**: the settings page can save it again.
   Warnings stand by their fields, and one confirmation keeps them all.
+- **A boiler switched by a relay**: the relay's own settings can be changed on the settings page.
+  Before, it showed only the first control form.
 - **Minimum flow temperature**: burns are now judged with control on too, and a burn of 10 minutes
   or more counts even if Versatile Thermostat ended it. Before, in many houses hardly any burn
   counted.

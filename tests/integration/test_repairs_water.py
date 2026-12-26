@@ -1101,3 +1101,80 @@ async def test_an_ignored_question_stays_ignored_while_the_rooms_are_not_known(
     again = floor_issue(hass, entry)
     assert again is not None
     assert again.dismissed_version is not None
+
+
+async def test_the_question_goes_once_there_is_nothing_left_to_choose(
+    hass: HomeAssistant, entities: dict[str, str]
+) -> None:
+    """The other room marked underfloor too: the circuit's curve is the floor's own."""
+    entry = entry_of(hass, house(entities, shared_floor(entities)))
+    assert floor_issue(hass, entry) is not None
+    both = [entities["living"], entities["bedroom"]]
+    options = house(entities, shared_floor(entities, underfloor=both))
+    hass.config_entries.async_update_entry(entry, options=options)
+    assert floor_issue(hass, entry) is None
+
+
+async def test_the_floors_question_goes_with_its_entry(
+    hass: HomeAssistant, entities: dict[str, str]
+) -> None:
+    from custom_components.vtherm_smart_boiler import async_remove_entry
+
+    entry = entry_of(hass, house(entities, shared_floor(entities)))
+    assert floor_issue(hass, entry) is not None
+    await async_remove_entry(hass, entry)
+    assert ir.async_get(hass).async_get_issue(DOMAIN, f"{FLOOR_KEY}_{entry.entry_id}") is None
+
+
+async def test_an_answer_is_kept_though_vt_reloads_its_rooms_meanwhile(
+    hass: HomeAssistant, entities: dict[str, str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from custom_components.vtherm_smart_boiler import vtherm_link
+
+    entry = entry_of(hass, house(entities, shared_floor(entities)))
+    flow_, form = await floor_opened(hass, entry)
+    monkeypatch.setattr(vtherm_link, "rooms", lambda _hass: [])
+    answers = {"floor_choice": "own_curve"}
+    told = await flow_.async_step_floor(form["data_schema"](answers))
+    assert told["errors"] == FLOOR_ROOMS_WATER
+    assert (await flow_.async_step_floor(told["data_schema"](answers)))["type"] == "create_entry"
+    stored = circuit_of(entry, 1)
+    assert (stored["floor_choice"], stored["floor_slope"]) == ("own_curve", 0.5)
+    other = entry_of(hass, house(entities, shared_floor(entities)))
+    _flow, form = await floor_opened(hass, other)  # opened without a room known: asked all the same
+    assert form["type"] == "form"
+
+
+async def test_the_circuits_question_does_not_warn_of_a_need_it_does_not_ask(
+    hass: HomeAssistant, entities: dict[str, str]
+) -> None:
+    floor = OTHER | {"zones": [entities["bedroom"]], "underfloor": [entities["bedroom"]]}
+    needing = floor | {"request_entity": "input_boolean.asks", "needed_entity": "sensor.needs"}
+    entry = entry_of(hass, house(entities, STRAIGHT, needing))
+    flow_, form = await opened(hass, entry)
+    form = await mixer_told(flow_, form, "yes")
+    told = await ask(flow_, form, {"has_mixer": "yes", "water_choice": "own_curve"})
+    assert told["errors"] == FLOOR_OWN_WATER
+    done = await ask(flow_, told, {"has_mixer": "yes", "water_choice": "own_curve"})
+    assert done["type"] == "create_entry"
+
+
+async def test_the_floors_question_comes_with_a_real_setup_and_stays_ignored(
+    hass: HomeAssistant, entities: dict[str, str]
+) -> None:
+    """Raised as the entry runs, not only by the check itself; ignored, it stays so through a
+    reload that finds no room yet, and once VT hands them over."""
+    entry = entry_of(hass, house(entities, shared_floor(entities)))
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    registry = ir.async_get(hass)
+    issue_id = f"{FLOOR_KEY}_{entry.entry_id}"
+    assert registry.async_get_issue(DOMAIN, issue_id) is not None
+    ir.async_ignore_issue(hass, DOMAIN, issue_id, True)
+    assert await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done()
+    kept = registry.async_get_issue(DOMAIN, issue_id)
+    assert kept is not None
+    assert kept.dismissed_version is not None
+    assert await hass.config_entries.async_unload(entry.entry_id)
+    await hass.async_block_till_done()

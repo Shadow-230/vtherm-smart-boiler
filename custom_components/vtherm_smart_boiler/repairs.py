@@ -762,9 +762,16 @@ class FloorWaterFlow(CircuitWaterFlow):
     is."""
 
     def _waiting(self, options: Mapping[str, Any]) -> dict[str, str]:
+        """The one asked about stays asked until it is chosen, whatever rooms VT holds meanwhile;
+        with none known — VT reloading — every floor not chosen for counts."""
         from .vtherm_link import rooms
 
-        return floors_to_answer(options, rooms(self.hass))
+        open_now = {str(circuit["id"]): FLOOR_STEP for circuit in _floors_unanswered(options)}
+        known = rooms(self.hass)
+        waiting = floors_to_answer(options, known) if known else open_now
+        if self._circuit in open_now:
+            waiting[self._circuit] = FLOOR_STEP
+        return waiting
 
     def _asked(
         self, options: Mapping[str, Any], stored: Mapping[str, Any], fed: Collection[str]

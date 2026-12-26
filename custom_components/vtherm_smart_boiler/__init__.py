@@ -1542,6 +1542,7 @@ async def async_remove_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
         KIND_ISSUE,  # the thermostat-terminals question not answered (X6)
         "boiler_technology_missing",  # stored as "not condensing" before the question (2026-11-30)
         "circuit_water_needed",  # circuits that have not said which water they get (W32)
+        "floor_water_choice",  # a floor beside radiators whose water was never chosen
         "wall_thermostat_fallback",  # the wall thermostat on a gateway set low (X6)
         "lowest_water_suggestion",  # the lowest water temperature's suggestion (X6)
         "control_options_invalid",
@@ -1751,8 +1752,9 @@ def _report_floor_water(hass: HomeAssistant, entry: ConfigEntry, config: EntryCo
     """The owner, 2026-12-26: a floor that shares a straight circuit with radiators and was given
     no water of its own choice follows the radiators' curve, also while it heats alone: one
     fixable warning asks once which water it gets, control going on meanwhile. Judged at each
-    refresh, as VT hands its rooms over after a start; until they tell, the issue stays as it is,
-    so that one the user ignored is not raised anew. Any answer ends it."""
+    refresh, as VT hands its rooms over after a start, one after another: none known, the issue
+    stays as it is, and one the user ignored stays for as long as no water is chosen, so that it is
+    not raised anew. Any answer ends it, as does a circuit with nothing left to choose."""
     from homeassistant.helpers import issue_registry as ir
 
     from .repairs import FLOOR_WATER_ISSUE, floor_question_open, floors_to_answer
@@ -1771,6 +1773,10 @@ def _report_floor_water(hass: HomeAssistant, entry: ConfigEntry, config: EntryCo
             translation_key=FLOOR_WATER_ISSUE,
             data={"entry_id": entry.entry_id},
         )
+    elif rooms(hass):
+        issue = ir.async_get(hass).async_get_issue(DOMAIN, issue_id)
+        if issue is not None and issue.dismissed_version is None:
+            ir.async_delete_issue(hass, DOMAIN, issue_id)
 
 
 def _report_changed_defaults(hass: HomeAssistant, entry: ConfigEntry) -> None:

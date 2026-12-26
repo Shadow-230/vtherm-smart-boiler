@@ -18,9 +18,12 @@ from homeassistant.core import HomeAssistant
 from custom_components.vtherm_smart_boiler.settings_ws import WARNINGS
 
 from .test_config_flow import (
+    RELAY,
+    RELAY_ANSWERS,
     entities,  # noqa: F401
     loaded_gateway,
 )
+from .test_config_flow_mixing import MIXED, TARGET, _devices
 from .test_settings_ws import (
     answers,
     controlled_entry,
@@ -44,8 +47,14 @@ COMPANIONS: dict[str, Any] = {
     "floor_temperature": 35,
     "control_mode": "monitor",
     "unmixed_underfloor": "no",
+    "mixing_temperature": 35,
+    "relay_off_timer_min": 60,
+    "water_choice": "own_curve",
 }
 NEEDED = {
+    "mixing_temperature_missing",
+    "relay_off_timer_min_missing",
+    "water_choice_missing",
     "fixed_temperature_missing",
     "max_flow_needed_for_underfloor",
     "max_flow_needed_for_mixing",
@@ -53,16 +62,45 @@ NEEDED = {
     "underfloor_answer_missing",
     "invalid_value",
 }
-# True errors, which must stay refused and say so by their field: a contradiction, a room in two
-# places, a device the choice needs.
-REFUSED = {
-    "thermostat_kind_contradicts_topology",
-    "hard_min_not_below_design_flow",
-    "max_flow_alarm_not_above_max",
-    "emitter_twice",
-    "zone_in_another_circuit",
-    "mixing_sensor_needed",
-    "invalid_value",
+# True errors, which must stay refused by the field they are about: item, field, value, code.
+VALVE_UNSET = {
+    (item, "control", "mixing_valve", "mixing_sensor_needed")
+    for item in ("circuit_1", "add_circuit")
+}
+SECOND_UNSET = {("circuit_2", "control", "mixing_valve", "mixing_sensor_needed")}
+CONTRADICTED = VALVE_UNSET | {
+    ("control", "write_path", "entity", "invalid_value"),
+    ("control_curve", "hard_min", 75.0, "hard_min_not_below_design_flow"),
+    ("interface", "topology", "gateway_standalone", "thermostat_kind_contradicts_topology"),
+}
+ROOM_TWICE = {
+    (item, "zones", room, "zone_in_another_circuit")
+    for item, room in (
+        ("add_circuit", "climate.fake_bedroom"),
+        ("add_circuit", "climate.fake_living"),
+        ("circuit_1", "climate.fake_bedroom"),
+        ("circuit_2", "climate.fake_living"),
+    )
+}
+REFUSED: dict[str, set[tuple[str, str, Any, str]]] = {
+    "one circuit": CONTRADICTED,
+    "a floor sharing it": CONTRADICTED
+    | {
+        ("circuit_1", "convectors", "climate.fake_living", "emitter_twice"),
+        ("faults", "circuit_1_alarm", 20.0, "max_flow_alarm_not_above_max"),
+    },
+    "two circuits": CONTRADICTED | ROOM_TWICE | SECOND_UNSET,
+    "a mixing valve": CONTRADICTED
+    | ROOM_TWICE
+    | {
+        ("circuit_2", "mixing_drive", "position", "mixing_entity_needed"),
+        ("faults", "circuit_2_alarm", 20.0, "max_flow_alarm_not_above_max"),
+    },
+    "a need on a floor": CONTRADICTED
+    | ROOM_TWICE
+    | SECOND_UNSET
+    | {("circuit_2", "convectors", "climate.fake_bedroom", "emitter_twice")},
+    "a relay": VALVE_UNSET,
 }
 # No setting that holds what it is given: a button, a shortcut that fills in the rooms, a list
 # without a fixed choice, and VT's own number entities, which this test has not got.
@@ -90,6 +128,17 @@ def circuits(house: str, entities: dict[str, str]) -> list[dict[str, Any]]:
         return [{"id": "main", **straight}]
     if house == "a floor sharing it":
         return [{"id": "main", **straight, **OWN_FLOOR, "underfloor": [living]}]
+    if house == "a mixing valve":
+        valve = {"control": "mixing_valve", "max_flow": 40, "flow_entity": MIXED}
+        valve |= {"mixing_target": "curve", "mixing_drive": "target", "mixing_slope": 0.5}
+        valve |= {"mixing_target_entity": TARGET, "zones": [bedroom]}
+        return [{"id": "main", **straight, "zones": [living]}, {"id": "second", **valve}]
+    if house == "a need on a floor":
+        need = {"control": "separate", "request_entity": "input_boolean.asks"}
+        need |= {"needed_temperature": 40, "zones": [bedroom], "underfloor": [bedroom]}
+        return [{"id": "main", **straight, "zones": [living]}, {"id": "second", **need}]
+    if house == "a relay":
+        return [{"id": "main", **straight}]
     other = {"control": "separate", "has_mixer": "yes", "water_choice": "own_curve"}
     return [
         {"id": "main", **straight, "zones": [living]},
@@ -126,13 +175,13 @@ def other_values(hass: HomeAssistant, field: dict[str, Any], now: Any) -> list[A
 
 
 async def page_saves(
-    client: Client, item: str, form: dict[str, Any], change: dict[str, Any]
+    client: Client, item: str, forms: list[dict[str, Any]], step: str, change: dict[str, Any]
 ) -> tuple[str, int, dict[str, str]]:
     """The page's save, its user answering what it asks: how it ended, how many times a warning
     had to be kept, and the errors it stopped on."""
-    step = form["step_id"]
-    sections = {item: {step: answers(form, **change)}}
-    seen = {item: {step: [f["name"] for f in form["fields"]]}}
+    sections = {item: {form["step_id"]: answers(form) for form in forms}}
+    sections[item][step] |= change
+    seen = {item: {form["step_id"]: [f["name"] for f in form["fields"]] for form in forms}}
     confirm: dict[str, Any] = {}
     kept = 0
     for _ in range(8):
@@ -147,14 +196,14 @@ async def page_saves(
         elif stop["kind"] == "confirm":
             confirm[shown["token"]] = {f["name"]: True for f in shown["fields"]}
         elif stop["kind"] == "more":
-            owner = stop["item"] if shown["step_id"] == step else shown["step_id"]
+            owner = item if shown["step_id"] in sections[item] else shown["step_id"]
             sections.setdefault(owner, {})[shown["step_id"]] = answers(shown)
             names = seen.setdefault(owner, {}).setdefault(shown["step_id"], [])
             names += [f["name"] for f in shown["fields"]]
         elif stop["kind"] == "errors" and all(
             name in COMPANIONS and code in NEEDED for name, code in shown["errors"].items()
         ):
-            owner = item if shown["step_id"] == step else shown["step_id"]
+            owner = item if shown["step_id"] in sections[item] else shown["step_id"]
             for name in shown["errors"]:
                 sections[owner][shown["step_id"]][name] = COMPANIONS[name]
         else:
@@ -162,11 +211,14 @@ async def page_saves(
     return "never", kept, {}
 
 
-@pytest.mark.parametrize("house", ["one circuit", "a floor sharing it", "two circuits"])
+@pytest.mark.parametrize("house", sorted(REFUSED))
 async def test_every_field_changed_on_the_page_is_saved(
     hass: HomeAssistant, hass_ws_client: Any, entities: dict[str, str], house: str
 ) -> None:
     loaded_gateway(hass, GATEWAY)
+    _devices(hass)  # the mixing valve's
+    hass.states.async_set(RELAY, "off")
+    hass.states.async_set("switch.page_relay_entity", "off")
     entry = controlled_entry(hass, entities)
     options = dict(entry.options) | {
         "level": "advanced",
@@ -174,13 +226,18 @@ async def test_every_field_changed_on_the_page_is_saved(
         "boiler": {**entry.options["boiler"], "heat_source": "gas"},
     }
 
+    if house == "a relay":
+        options["boiler"] |= {"class": "on_off"}
+        helper = options["control"]["vt_boiler_helper"]
+        options["control"] = {"write_path": "relay", "vt_boiler_helper": helper} | RELAY_ANSWERS
+
     def as_before() -> None:
         hass.config_entries.async_update_entry(entry, options=copy.deepcopy(options))
 
     as_before()
     client = await settings_client(hass, hass_ws_client)
     wrong: list[Any] = []
-    refused: set[str] = set()
+    refused: set[tuple[str, str, Any, str]] = set()
     swept = 0
     for item in (await read(client, language="en"))["items"]:
         for form, field in [(one, field) for one in item["forms"] for field in one["fields"]]:
@@ -189,26 +246,38 @@ async def test_every_field_changed_on_the_page_is_saved(
                 continue
             for value in other_values(hass, field, form["values"].get(name)):
                 as_before()
-                ended, kept, errors = await page_saves(client, item["item"], form, {name: value})
+                ended, kept, errors = await page_saves(
+                    client, item["item"], item["forms"], form["step_id"], {name: value}
+                )
                 swept += 1
-                if ended == "errors" and errors and set(errors.values()) <= REFUSED:
+                if ended == "errors":
                     assert dict(entry.options) == options
-                    refused.add(name)
+                    shown = value[0] if isinstance(value, list) else value
+                    refused |= {(item["item"], name, shown, code) for code in errors.values()}
                     continue
                 if ended != "saved" or kept > 1:
                     wrong.append((item["item"], name, value, ended, kept, errors))
                     continue
+                about = ("circuit", "add_", "faults", "connection", "level")
+                if not item["item"].startswith(about):
+                    assert entry.options["circuits"] == options["circuits"], name
                 # A circuit added is read back as the one it became.
                 added = f"circuit_{len(options['circuits']) + 1}"
                 where = added if item["item"] == "add_circuit" else item["item"]
                 level = {} if name == "level" else {"level": "advanced"}
                 again = item_of(await read(client, language="en", **level), where)
-                held = again["forms"][0]["values"].get(name)
+                held = next(
+                    (
+                        f["values"].get(name)
+                        for f in again["forms"]
+                        if f["step_id"] == form["step_id"]
+                    ),
+                    None,
+                )
                 if held != value:
                     wrong.append((item["item"], name, value, "held", held))
     assert wrong == []
-    allowed = {"topology", "control", "write_path", "hard_min", "circuit_1_alarm"}
-    assert refused <= allowed | {"convectors", "zones"}  # never a field with a warning alone
+    assert refused == REFUSED[house]
     assert swept > 80
     assert nothing_open(hass)
 
@@ -291,3 +360,36 @@ def test_every_warning_that_can_be_kept_is_one_to_the_page() -> None:
     again = {k for k, text in errors.items() if "submit again" in text.lower()}
     assert again
     assert again <= set(WARNINGS) <= set(errors)
+
+
+async def test_a_kept_contact_of_one_relay_is_not_kept_for_another(
+    hass: HomeAssistant, hass_ws_client: Any, entities: dict[str, str]
+) -> None:
+    """PB-45: the tick is about the relay beside it — a third relay is warned of anew."""
+    for relay in (RELAY, "switch.second", "switch.third"):
+        hass.states.async_set(relay, "off")
+    entry = controlled_entry(hass, entities)
+    helper = entry.options["control"]["vt_boiler_helper"]
+    control = {"write_path": "relay", "vt_boiler_helper": helper} | RELAY_ANSWERS
+    boiler = {**entry.options["boiler"], "class": "on_off", "heat_source": "gas"}
+    hass.config_entries.async_update_entry(
+        entry, options=dict(entry.options) | {"control": control, "boiler": boiler}
+    )
+    client = await settings_client(hass, hass_ws_client)
+    items = (await read(client, language="en"))["items"]
+    forms = item_of({"items": items}, "control")["forms"]
+    assert [form["step_id"] for form in forms] == ["control", "control_relay"]
+
+    async def ask(relay: str, confirm: dict[str, Any]) -> dict[str, Any]:
+        sections = {"control": {form["step_id"]: answers(form) for form in forms}}
+        sections["control"]["control_relay"]["relay_entity"] = relay
+        return await save(client, language="en", sections=sections, confirm=confirm)
+
+    stop = (await ask("switch.second", {}))["stop"]
+    assert stop["form"]["errors"] == {"relay_is_separate_contact": "relay_contact_confirm_again"}
+    kept = {stop["form"]["token"]: {}}
+    assert (await ask("switch.third", kept))["stop"]["kind"] == "warning"
+    assert entry.options["control"]["relay_entity"] == RELAY
+    assert await ask("switch.second", kept) == {"saved": True}
+    await hass.async_block_till_done()
+    assert entry.options["control"]["relay_entity"] == "switch.second"

@@ -2845,20 +2845,23 @@ def circuit_warnings(
 ) -> tuple[dict[str, str], dict[str, Any]]:
     """Every warning ``circuit`` calls for, all at once, so that one confirmation keeps the
     answers (the owner, 2026-12-26): each by the field it is about — the form's top where
-    ``shown`` has not got it —, and what each was given for: a need on a floor and a hot floor
-    (I22.18) for the circuit as answered, a floor's own water (W32, R4.3) for that water."""
+    ``shown`` has not got it —, and what each was given for, warned of again only once that
+    changes: a need on a floor (only where ``shown`` has the need) for that need, a floor's own
+    water (W32, R4.3) for that water, a hot floor (I22.18) for its highest water."""
     errors = circuit_need_warning(circuit)
-    if errors and _need_on_floor(circuit) == _need_on_floor(stored):
-        errors = {}  # kept before, and nothing of it changed
+    if not errors.keys() <= set(shown) or _need_on_floor(circuit) == _need_on_floor(stored):
+        errors = {}  # no question of this form, or kept before and nothing of it changed
     if water_asked(options) and floor_water_new(circuit, stored):
         water = floor_water(circuit) or (WATER_CHOICE,)
         errors[str(water[0])] = FLOOR_OWN_WATER
     if hot_floor_to_confirm(circuit):
         errors["max_flow"] = HOT_FLOOR
-    about = {
-        code: floor_water(circuit) if code == FLOOR_OWN_WATER else dict(circuit)
-        for code in errors.values()
+    given = {
+        NEED_ON_UNDERFLOOR: _need_on_floor(circuit),
+        FLOOR_OWN_WATER: floor_water(circuit),
+        HOT_FLOOR: circuit.get("max_flow"),
     }
+    about = {code: given[code] for code in errors.values()}
     return {key if key in shown else "base": code for key, code in errors.items()}, about
 
 
