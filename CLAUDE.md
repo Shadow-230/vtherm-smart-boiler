@@ -191,11 +191,10 @@ Each topic lives only in its file; do not copy it here.
   rulesets), never force-pushes or deletes them, never makes a tag or a GitHub release (the
   workflow Release drafts one from the owner's tag; the owner publishes it), and never
   merges anyone else's pull request. The owner is never put on a pull request,
-  neither as reviewer nor as assignee (the owner, 2026-12-26): Claude adds nobody, and where
-  GitHub asked for the review by itself (`.github/CODEOWNERS`) it takes the request back right
-  after opening. A pull request from `qas` to `main` is
+  neither as reviewer nor as assignee (the owner, 2026-12-26): Claude adds nobody, and
+  the repository has no `CODEOWNERS` file, by which GitHub asked for the review by itself. A pull request from `qas` to `main` is
   opened only when the user says so; the user approves and merges it and makes releases
-  (`CONTRIBUTING.md`; `.github/CODEOWNERS`; the rulesets in `.github/rulesets/`). An issue or a
+  (`CONTRIBUTING.md`; the rulesets in `.github/rulesets/`). An issue or a
   comment on GitHub is published only with the user's consent.
   Every pull request's description ends with a section "J4 impact": the J4 scenarios to repeat
   once the change is deployed, or "none" (the user's rule, 2026-10-13). A scenario is named only
