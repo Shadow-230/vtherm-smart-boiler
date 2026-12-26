@@ -215,7 +215,7 @@ One transition, 16 runs each, minutes from the radiators' call; "short" is a bur
 ## Steps
 
 1. ✅ The facts and this plan.
-2. A critic of the plan; the simulation filled in; 🔒 the owner's answers.
+2. ✅ A critic of the plan; the simulation filled in; the owner's answer (2026-12-26): W55-Q1 b, a step up at once, over a wait of 3 minutes; W55-Q2 by the plan's recommendation, a.
 3. The code. `core/water.py`: a group's need (`GroupNeed`) also tells whether its hold runs, valve closed or not. `core/controller.py`:
    the memory of rules 5 and 6, apart from `water_followed`; the ramp's starting point by rule 2. `core/guards.py`: `_clipped`'s 0.05 K, nothing
    else. The texts of the modules and of `_choose_water` are corrected. The page's one text, en and pl, and the page built.
