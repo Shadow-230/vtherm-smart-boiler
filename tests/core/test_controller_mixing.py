@@ -636,28 +636,33 @@ def test_a_start_after_a_pause_cuts_a_ramp_in_the_middle_short() -> None:
     assert [setpoint(d) for d in decisions[18:]] == pytest.approx([30.0, 31.0, 32.0, 35.0])
 
 
-def test_without_a_pause_the_water_falls_and_rises_by_the_ramp_as_before() -> None:
-    """The floor calls before the radiators' hold ends: the house never paused."""
+def test_without_a_pause_the_water_falls_by_the_ramp_and_a_group_beginning_rises_at_once() -> None:
+    """The floor calls before the radiators' hold ends: the house never paused. The fall is the
+    ramp's; the radiators beginning to call (W55) go to 2 K under their water in that step, not
+    1 K a minute from the floor's."""
     _state, falling = run(by_minute(range(26), living=range(5), bath=range(10, 26)), RAMPED)
     assert setpoint(falling[18]) == pytest.approx(RADIATORS_AT_5)
     assert [setpoint(d) for d in falling[19:25]] == pytest.approx([34, 33, 32, 31, 30, 30])
     assert Reason.RAMP in falling[19].reasons
     _state, rising = run(by_minute(range(17), living=range(10, 17), bath=range(17)), RAMPED)
-    assert [setpoint(d) for d in rising[9:16]] == pytest.approx([30, 31, 32, 33, 34, 35, 35])
+    assert [setpoint(d) for d in rising[9:16]] == pytest.approx([30, 33, 34, 35, 35, 35, 35])
 
 
 def test_the_start_after_a_pause_is_made_once() -> None:
-    """The radiators call one minute after the floor's start: from there the ramp again."""
+    """The radiators call one minute after the floor's start: they are a group beginning to call,
+    2 K under their water at once (W55) — not a second start at their target, and not the ramp
+    from the floor's water."""
     steps = by_minute(range(28), living={*range(5), 26, 27}, bath=range(25, 28))
     _state, decisions = run(steps, RAMPED)
-    assert [setpoint(d) for d in decisions[25:]] == pytest.approx([30.0, 31.0, 32.0])
+    assert [setpoint(d) for d in decisions[25:]] == pytest.approx([30.0, 33.0, 34.0])
 
 
 def test_a_gap_shorter_than_the_hold_is_no_pause() -> None:
-    """The floor silent for 14 minutes, then the radiators call: held all along, so the ramp."""
+    """The floor silent for 14 minutes, then the radiators call: held all along, so no start at
+    their target — they begin to call, 2 K under their water at once (W55)."""
     _state, decisions = run(by_minute(range(16), living={15}, bath={0, 1}), RAMPED)
     assert setpoint(decisions[14]) == FLOOR_NEED
-    assert setpoint(decisions[15]) == pytest.approx(31.0)
+    assert setpoint(decisions[15]) == pytest.approx(RADIATORS_AT_5 - 2.0)
 
 
 def test_the_start_waits_for_the_first_setpoint_decided() -> None:

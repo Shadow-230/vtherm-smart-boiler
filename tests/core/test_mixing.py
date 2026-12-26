@@ -820,3 +820,69 @@ def test_w41_a_clock_set_back_starts_the_wait_again() -> None:
     # a time in the future while held: the wait starts again, nothing breaks
     back = _valve_hold(WaterHold(True, False, None, 1000.0), LOST, unsent=True, now=500.0)
     assert back.unsent_since == 500.0
+
+
+# --- W55: the gate — a valve wide open as the boiler's water leaps ------------------------------
+
+LEAP_K = 16.0  # the boiler's water gains this within half a minute (W55: 12 K seen, 16 K asked)
+LEAP_S = 30.0
+
+
+def leap_on_a_wide_open_valve(
+    *, target: float, maximum: float, returning: float, excess: float = EXCESS_DEFAULT_K
+) -> tuple[float, float, Safety]:
+    """The valve the plugin runs, wide open and regulating (100 % written, the mixed water at its
+    target) at the boiler's water of the target plus the excess; the boiler's water gains
+    ``LEAP_K`` within ``LEAP_S``. The loop samples every 30 s; the actuator travels a full run
+    time (``VALVE_RUN_S``) from closed to open, so it follows what was written late; the mixed
+    water is the return and the boiler's water mixed by the actuator's real position (the share
+    that gives the target at 100 % before the leap). One second a tick, a quarter of an hour.
+    Returns the highest mixed water, the longest time in a row above the maximum + 2 K and the
+    safety's state at the end."""
+    before = target + excess
+    share = (target - returning) / (before - returning) / 100.0
+    drive = ValveDrive(True, 100.0, 0.0, 0.0, 100.0, 0.0, DriveState.REGULATING)
+    safety = Safety()
+    actual = commanded = 100.0
+    peak = above = longest = 0.0
+    for second in range(1, 15 * 60 + 1):
+        boiler = before + LEAP_K * min(1.0, second / LEAP_S)
+        travel = 100.0 / VALVE_RUN_S
+        actual += max(-travel, min(travel, commanded - actual))
+        mixed = returning + (boiler - returning) * share * actual
+        peak = max(peak, mixed)
+        above = above + 1.0 if mixed > maximum + OVERHEAT_K else 0.0
+        longest = max(longest, above)
+        if second % int(VALVE_INTERVAL_S) == 0:
+            safety = follow_safety(safety, mixed, maximum, float(second))
+            drive, written = drive_valve(
+                drive,
+                target=target,
+                maximum=maximum,
+                mixed=mixed,
+                claims=True,
+                closed=safety.closes,
+                heating=True,
+                now=float(second),
+            )
+            commanded = commanded if written is None else written
+    return peak, longest, safety
+
+
+@pytest.mark.parametrize("returning_below", [5.0, 10.0])
+@pytest.mark.parametrize("highest_above", [0.0, 2.5, 5.0])
+def test_w55_gate_the_mixed_water_is_never_above_the_highest_plus_2_k_for_60_s_in_a_leap(
+    returning_below: float, highest_above: float
+) -> None:
+    """The gate of W55 (the plan's "Tests"): where it fails with realistic values, the step goes
+    back to the owner — the numbers are the report, nothing here is softened. The circuit's target
+    is 30 °C, its highest 30, 32.5 or 35 °C, the return 5 or 10 K under the target, the excess the
+    default 5 K."""
+    target = 30.0
+    peak, longest, safety = leap_on_a_wide_open_valve(
+        target=target, maximum=target + highest_above, returning=target - returning_below
+    )
+    assert EXCESS_DEFAULT_K == 5.0
+    assert longest < OVERHEAT_S, (peak, longest)
+    assert not safety.tripped, (peak, longest)
+    assert not safety.stuck
