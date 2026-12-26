@@ -794,8 +794,10 @@ export class SmartBoilerStatus extends LitElement {
     if (typeof a.water_of === "string") add("water_of", attr("water_of", a.water_of));
     add("counted_burns", typeof a.counted_burns === "number" ? this.number(a.counted_burns, 0) : null);
     add("short_share", typeof a.short_share === "number" ? `${this.number(a.short_share, 0)} %` : null);
-    // W53: the judged water band, as "30–32 °C"; the old single reference where there is no band.
+    // W54: the burns that could not be judged, wherever there are any.
     const look = lowestWaterLook(sensor);
+    add("undecided_burns", look.undecided != null && look.undecided > 0 ? this.number(look.undecided, 0) : null);
+    // W53: the judged water band, as "30–32 °C"; the old single reference where there is no band.
     const band = look.band ? `${this.number(look.band[0], 0)}–${this.number(look.band[1], 0)} ${temperatureUnit()}` : null;
     add("reference", band ?? degrees(a.reference, 1));
     add("window_days", typeof a.window_days === "number" ? this.number(a.window_days, 0) : null);
@@ -813,13 +815,19 @@ export class SmartBoilerStatus extends LitElement {
         ? null
         : state === "good_enough"
           ? this.t("checks.lowest_water_good_band", { band })
-          : state === "no_data" && look.counted != null && look.needed != null
-            ? this.t("checks.lowest_water_counting_band", {
+          : state === "undecided" && look.undecided != null && look.counted != null
+            ? this.t("checks.lowest_water_undecided_band", {
+                undecided: this.number(look.undecided, 0),
                 counted: this.number(look.counted, 0),
-                needed: this.number(look.needed, 0),
                 band,
               })
-            : null;
+            : state === "no_data" && look.counted != null && look.needed != null
+              ? this.t("checks.lowest_water_counting_band", {
+                  counted: this.number(look.counted, 0),
+                  needed: this.number(look.needed, 0),
+                  band,
+                })
+              : null;
     const outdoor = look.outdoor == null ? null : `${this.number(look.outdoor, 0)} ${temperatureUnit()}`;
     return html`<section class="card">
       <div class="head"><h3>${this.nameOf("sensor", key)}</h3></div>

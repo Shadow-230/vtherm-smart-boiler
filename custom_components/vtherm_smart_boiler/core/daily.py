@@ -19,8 +19,8 @@ heating burn time at full rate (the fuel each start costs) and the return's time
 the condensing share's basis (the mean return); and its heating per 5 K outdoor band, so the
 diagnosis can weigh each band to a reference season (``core.season``). I16.4 adds its heating
 starts split by their trigger (``core.starts``), shown beside the diagnosis's starts. W53 adds
-the counted heating burns by band of their water temperature (``core.water_bands``), the
-evidence of the minimum flow temperature for mild weather. I18.1:
+the heating burns by band of their water temperature — long, short and undecided
+(``core.water_bands``, W54) —, the evidence of the minimum flow temperature for mild weather. I18.1:
 the Boiler page's own windows find their burns the same way (``summarize_window``).
 """
 
@@ -158,8 +158,10 @@ class DaySummary:
     cutoff_held: bool = False
     # W53: the heating burns counted by band of the water temperature they were set to, the main
     # curve's and those of the hours a device held the boiler (``core.water_bands``); ``None``:
-    # not known — stored before they were kept, a setpoint or the flame or flow not mapped, or
-    # the bands stored could not be true (the day is kept all the same: the heat loss rests on it).
+    # not known — stored before they were kept or under another counting rule (W54: counted
+    # again from the history while it holds the day), a setpoint or the flame or flow not mapped,
+    # or the bands stored could not be true (the day is kept all the same: the heat loss rests
+    # on it).
     water_bands: WaterBands | None = None
 
     @classmethod

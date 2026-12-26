@@ -8,30 +8,35 @@ for mild weather" (I20.6, the makers' term: Vaillant's "minimum flow temperature
 which the radiators cannot take the boiler's minimum output, so in mild weather the boiler must
 cycle.
 
-The evidence (W53) is the days' water bands (``core.water_bands``): per day and per band of 2 K of
-the setpoint a burn started at, the heating burns counted and those shorter than the monitor's
-short burn (10 min). Which burns count is told there. The days are the last ``WINDOW_DAYS`` (28,
-the diagnosis's window); where the plugin sets the water, a band short of the diagnosis's number of
-burns (20) takes older days back, up to ``PLUGIN_REACH_DAYS`` (180, a winter half-year), so
-autumn's mild weather still speaks in January — where a device sets the water, never: the plugin
-cannot know that the user raised it there. Where the plugin sets the water, a band that lies whole
-below the lowest water set is left out (that water cannot come again), and every band counts only
-the days begun since the setting was last changed (``SuggestionContext.lowest_since``; unknown:
-every day of the window): older burns came in other weather and would call a raise good that
-nothing has tried yet, or ask for the next step at once.
+The evidence (W53, W54) is the days' water bands (``core.water_bands``): per day and per band of
+2 K of the setpoint a burn started at, the heating burns looked at, of them those known short
+(shorter than the monitor's short burn, 10 min, and held to the rest of its rules) and those
+undecided — neither long nor known short. Which is which is told there. The days are the last
+``WINDOW_DAYS`` (28, the diagnosis's window); where the plugin sets the water, a band short of the
+diagnosis's number of burns (20) takes older days back, up to ``PLUGIN_REACH_DAYS`` (180, a winter
+half-year), so autumn's mild weather still speaks in January — where a device sets the water,
+never: the plugin cannot know that the user raised it there. Where the plugin sets the water, a
+band that lies whole below the lowest water set is left out (that water cannot come again), and
+every band counts only the days begun since the setting was last changed
+(``SuggestionContext.lowest_since``; unknown: every day of the window): older burns came in other
+weather and would call a raise good that nothing has tried yet, or ask for the next step at once.
 In a house with more than one water (W32) the plugin's list is the main curve's, a device's list is
 that of the hours the boiler was held by another device.
 
-What is judged: the coldest band with at least 20 burns. With at most half of them short
-(``SHORT_SHARE``) it is good enough. With more than half short and a warmer band with at least 20
-burns that is not mostly short, the suggestion is one step, the judged band's upper edge — never
-above ``SUGGESTION_CEILING`` nor closer than ``UNDER_CAPS_K`` below the lowest cap, and none when
-that is not above the band's lower edge or the lowest water set —; the good band's own temperature
-is no floor: warm bands come from cold weather, when burns are long anyway, and the next step needs
-new evidence. Every band with enough burns mostly short, one band alone too, is
-``short_everywhere``: nothing seen says warmer water would help, the cause may be the rooms'
-control or a boiler too large. No band with 20 burns is ``no_data``, with the fullest band's
-count. Nothing heats while a stand-alone gateway is handed back: no suggestion then.
+What is judged: the coldest band with at least 20 burns (of every kind). Each band has two shares:
+the least, the burns known short over all of them, and the most, those and the undecided over all
+of them. A band is good where its most is at most half (``SHORT_SHARE``), mostly short where its
+least is above half; else it is not known. The coldest band good is good enough. Mostly short, with
+a warmer band with at least 20 burns that is good, the suggestion is one step, the judged band's
+upper edge — never above ``SUGGESTION_CEILING`` nor closer than ``UNDER_CAPS_K`` below the lowest
+cap, and none when that is not above the band's lower edge or the lowest water set —; the good
+band's own temperature is no floor: warm bands come from cold weather, when burns are long anyway,
+and the next step needs new evidence. Mostly short, and every warmer band with enough burns mostly
+short too, or none, is ``short_everywhere``: nothing seen says warmer water would help, the cause
+may be the rooms' control or a boiler too large. Anything else is ``undecided``, with no value: the
+band it names is the one not known — the coldest, or the first warmer one. No band with 20 burns is
+``no_data``, with the fullest band's count. An older day helps only a band short of 20 burns of
+every kind. Nothing heats while a stand-alone gateway is handed back: no suggestion then.
 
 Beside it, as information only, an "about" estimate from the boiler's minimum power (W53, Q3.4):
 the curve's own water, its parallel shift included, at the outdoor temperature where the house
@@ -71,7 +76,9 @@ DAY = 86400.0
 # Provisional, K4 (S-37) — the suggestion's evidence:
 WINDOW_DAYS = 28  # the days the evidence is taken from, the diagnosis's window
 PLUGIN_REACH_DAYS = 180  # a band short of burns takes days this far back, where the plugin sets it
-SHORT_SHARE = 0.5  # more than this share of a band's burns short: it is mostly short
+# At most this share of a band's burns short, undecided ones taken as short: it is good; more than
+# this share known short: it is mostly short.
+SHORT_SHARE = 0.5
 UNDER_CAPS_K = 2.0  # the suggestion never closer than this below the lowest cap
 # ... nor above 50 °C, the setting's upper end until 2026-11-30: a condensing boiler's return
 # then stays under its dew point (55 °C), and a boiler that does not condense takes its
@@ -87,10 +94,12 @@ WALL_THERMOSTAT_ISSUE_S = 30 * 60.0
 
 
 class SuggestionState(StrEnum):
-    SUGGESTION = "suggestion"  # the judged band is mostly short, a warmer one is not: a value
-    GOOD_ENOUGH = "good_enough"  # the coldest band with enough burns is not mostly short
+    SUGGESTION = "suggestion"  # the judged band is mostly short, a warmer one is good: a value
+    GOOD_ENOUGH = "good_enough"  # the coldest band with enough burns is good (not short either way)
     # Every band with enough burns is mostly short: nothing seen says warmer water would help.
     SHORT_EVERYWHERE = "short_everywhere"
+    # The band judged is neither good nor mostly short: too many of its burns cannot be judged.
+    UNDECIDED = "undecided"
     NO_DATA = "no_data"  # no band with enough burns
     INACTIVE = "inactive"  # a signal it needs is missing: named in ``missing``
     # Nothing heats (a stand-alone gateway with control off), or no step fits under the caps.
@@ -155,13 +164,15 @@ class SuggestionContext:
 class LowestWaterSuggestion:
     """The suggestion and its evidence. ``value``: °C, only in the state ``suggestion``.
     ``reference`` and ``reference_to``: the judged band's edges — the fullest band's for
-    ``no_data``; ``counted`` and ``short``: its burns. ``bands``: every band that holds burns, by
-    its lower edge. ``window_days``: how far back the days of the reference band reach."""
+    ``no_data``; ``counted``, ``short`` and ``undecided``: its burns (``counted`` of every kind).
+    ``bands``: every band that holds burns, by its lower edge. ``window_days``: how far back the
+    days of the reference band reach."""
 
     state: SuggestionState
     value: float | None = None
     counted: int = 0
     short: int = 0
+    undecided: int = 0
     reference: float | None = None
     reference_to: float | None = None
     source: SetpointSource | None = None
@@ -178,7 +189,7 @@ class LowestWaterSuggestion:
 
     @property
     def short_share(self) -> float | None:
-        """The share of the counted burns shorter than the short burn; ``None`` without any."""
+        """The share of the counted burns known short (the least share); ``None`` without any."""
         return None if self.counted == 0 else self.short / self.counted
 
 
@@ -192,11 +203,13 @@ class _Tally:
 
     counted: int = 0
     short: int = 0
+    undecided: int = 0
     oldest: float | None = None
 
     def add(self, day_start: float, band: WaterBand) -> None:
         self.counted += band.counted
         self.short += band.short
+        self.undecided += band.undecided
         self.oldest = day_start if self.oldest is None else min(self.oldest, day_start)
 
 
@@ -268,7 +281,9 @@ def suggest_lowest_water(
             base, state=SuggestionState.INACTIVE, missing=missing or (Signal.CH_SETPOINT.value,)
         )
     tallies = _tally_bands(days, now, context, needed)
-    bands = tuple(WaterBand(low, t.counted, t.short) for low, t in sorted(tallies.items()))
+    bands = tuple(
+        WaterBand(low, t.counted, t.short, t.undecided) for low, t in sorted(tallies.items())
+    )
     found = _with(base, bands=bands)
     enough = [band for band in bands if band.counted >= needed]
     if not enough:
@@ -276,19 +291,33 @@ def suggest_lowest_water(
         if fullest is None:
             return _with(found, state=SuggestionState.NO_DATA)
         return _with(_judged(found, fullest, tallies, now), state=SuggestionState.NO_DATA)
-    judged = _judged(found, enough[0], tallies, now)
-    if not _mostly_short(enough[0]):
+    coldest, warmer = enough[0], enough[1:]
+    judged = _judged(found, coldest, tallies, now)
+    if _good(coldest):
         return _with(judged, state=SuggestionState.GOOD_ENOUGH)
-    if all(_mostly_short(band) for band in enough[1:]):
+    if not _mostly_short(coldest):
+        return _with(judged, state=SuggestionState.UNDECIDED)  # the coldest is not known
+    if any(_good(band) for band in warmer):
+        value = _suggested(coldest, context)
+        if value is None:
+            return judged  # no step fits under the caps, or none above what is set
+        return _with(judged, state=SuggestionState.SUGGESTION, value=value)
+    unknown = next((band for band in warmer if not _mostly_short(band)), None)
+    if unknown is None:
         return _with(judged, state=SuggestionState.SHORT_EVERYWHERE)
-    value = _suggested(enough[0], context)
-    if value is None:
-        return judged  # no step fits under the caps, or none above what is set
-    return _with(judged, state=SuggestionState.SUGGESTION, value=value)
+    return _with(_judged(found, unknown, tallies, now), state=SuggestionState.UNDECIDED)
 
 
 def _mostly_short(band: WaterBand) -> bool:
-    return band.short / band.counted > SHORT_SHARE
+    """More than half of the burns known short, the undecided ones not counted."""
+    share = band.least_short_share
+    return share is not None and share > SHORT_SHARE
+
+
+def _good(band: WaterBand) -> bool:
+    """At most half of the burns short, every undecided one taken as short."""
+    share = band.most_short_share
+    return share is not None and share <= SHORT_SHARE
 
 
 def _judged(
@@ -301,6 +330,7 @@ def _judged(
         found,
         counted=band.counted,
         short=band.short,
+        undecided=band.undecided,
         reference=float(band.low),
         reference_to=float(band.high),
         window_days=days,
@@ -324,8 +354,8 @@ def issue_outcome(
     with control off), or the setpoint's only source is away for now (``source_away``: the
     control's own read-back, which counts only while control sets the water, with control
     switched off). Dropped for a lasting reason: good enough, short at every water temperature
-    seen, too few burns in any band, no step under the caps, a flame or flow not mapped, no
-    setpoint source."""
+    seen, burns that cannot be judged (``undecided``), too few burns in any band, no step under
+    the caps, a flame or flow not mapped, no setpoint source."""
     state = suggestion.state
     if (
         state is SuggestionState.SUGGESTION
