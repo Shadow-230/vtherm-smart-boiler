@@ -26,7 +26,6 @@ from O17 and L77.
 | ay | b245b78f | code ax + the fix of O17: control restored while the other controller still holds its value steps aside again (`control.py`, `core/guards.py`, `core/loop.py`). The pack is code ax's | 2026-12-25 12:10 – 14:29 UTC; Z8 at 18:50 |
 | az | 77b993d1 | the plugin of code ay, unchanged; four new scenarios, D9, D10, R20 and V12, and R4 from a fresh control memory (L76, L77) | 2026-12-25 14:51 – 16:03 UTC; Z7 at 18:58 |
 | ba | 5f5e1cc2 | the plugin of code az with VT 13.0.2 as the tests' release: only the version it names changed (`vtherm_link.py`, translations) | 2026-12-25 19:33 – 19:53 UTC |
-
 | bb | cf9de06c | code ba + the history copy keeps parts of a second (O14); a room whose valve VT regulates counts as calling while the valve is open (VT's issue 2322); the simulator's circuits and the scenarios WC1 to WC6, WD1 to WD6 and WE1 to WE3 (L74); `scripts/deploy_test.sh` takes a branch and a commit (L75) | 2026-12-25 21:28 – 21:59 and 22:21 – 2026-12-26 00:30 UTC |
 | bc | 877895b9 | code bb + W34 and W53: the early value of the heat loss and of the heating threshold, the undo of their reset, the journal's entries for both, the lowest water by weather. `control.py`, `core/loop.py`, `core/guards.py`, `core/demand.py` and `core/water.py` are code bb's | 2026-12-25 21:43 – 21:46 and 22:21 – 2026-12-26 00:22 UTC |
 
