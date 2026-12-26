@@ -818,6 +818,50 @@ def test_r8_a_plugin_mixed_circuit_joining_an_unmixed_or_curve_group_steps() -> 
     assert series[JOIN:] == pytest.approx(joined(MAIN_AT_5, 50.0, 1.0, 15))
 
 
+@pytest.mark.parametrize(
+    ("hall_calls", "join"),
+    [((), JOIN), (range(3), 40)],
+    ids=["never_called", "its_hold_has_run_out"],
+)
+def test_r8_a_plugin_mixed_circuit_that_neither_calls_nor_is_held_still_makes_a_joining_group_ramp(
+    hall_calls: Iterable[int], join: int
+) -> None:
+    """A straight floor (30 °C of its own) heats alone; the hall behind a valve the plugin runs
+    never called, or called for three minutes and its 15-minute hold is long over. The radiators
+    (the main curve: 50 °C at -10 °C outdoors) join: 1 K a minute from the floor's water, no step,
+    as in a house with no valve of that kind it would be (the contrast)."""
+    count = join + 25
+    steps = by_minute(count, bath=range(count), hall=hall_calls, living=range(join, count))
+    house = replace(config(straight_floor(highest=70.0)), mixing=(PLUGIN_HALL,), ramp_k_per_min=1.0)
+    series = values(run([replace(s, outdoor_sensor=-10.0) for s in steps], house)[1])
+    assert series[join - 1] == pytest.approx(FLOOR_WATER)  # the hold is out, nobody warmer
+    assert series[join : join + 20] == pytest.approx(ramp_from(FLOOR_WATER, 50.0, 1.0, 20))
+    assert max(rises(series[join - 5 :])) <= 1.0 + EPS
+    plain = replace(house, mixing=())  # the same house with no valve of the plugin's: a step
+    steps = [
+        replace(s, outdoor_sensor=-10.0)
+        for s in by_minute(count, bath=range(count), living=range(join, count))
+    ]
+    contrast = values(run(steps, plain)[1])
+    assert contrast[join] == pytest.approx(48.0)  # 2 K under the radiators' 50 °C, at once
+
+
+@pytest.mark.parametrize("hall_calls", [(), range(3)], ids=["never_called", "hold_run_out"])
+def test_r8_the_ramp_beside_a_valve_the_plugin_runs_is_never_a_leap_for_a_warm_group_either(
+    hall_calls: Iterable[int],
+) -> None:
+    """The floor behind the plugin's valve never called or its hold is long over; the radiators
+    (35 °C) heat alone and the tub (44 °C, a straight group of its own water) joins them: by the
+    ramp from 35 °C, never the 42 °C a step would give."""
+    house = replace(config(TUB), mixing=(PLUGIN_FLOOR,), ramp_k_per_min=1.0)
+    steps = by_minute(60, bath=hall_calls, living=range(60), hall=range(40, 60))
+    series = values(run(steps, house)[1])
+    # the radiators (35 °C) heat alone; a warmer group (the tub, 44 °C) joins them at minute 40
+    assert series[39] == pytest.approx(MAIN_AT_5)
+    assert series[40:49] == pytest.approx(ramp_from(MAIN_AT_5, 44.0, 1.0, 9))
+    assert max(rises(series)) <= 1.0 + EPS
+
+
 @pytest.mark.parametrize("joins", ["hall", "floor"])
 def test_r8_two_plugin_mixed_circuits_go_by_the_ramp(joins: str) -> None:
     house = replace(config(), mixing=(PLUGIN_FLOOR, PLUGIN_HALL), ramp_k_per_min=1.0)

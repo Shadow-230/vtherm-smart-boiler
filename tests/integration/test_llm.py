@@ -1256,6 +1256,32 @@ async def test_the_settings_tell_a_mixing_valve_s_fields_only_where_in_force(
     assert told["circuits.2.max_flow"]["value"] == 45.0
 
 
+@pytest.mark.parametrize("stored", [4.0, "fast", 99.0])
+async def test_the_settings_tell_the_fall_rate_where_its_form_asks_it_and_not_where_hidden(
+    rig: Rig, stored: object
+) -> None:
+    """W55: the fall's own rate is told with the curve's item where control has a circuit beside
+    the main curve's (here one behind a mixing valve the plugin runs), and never where the form
+    hides it — the value stays in the options, unread, whatever it is."""
+    await exposed_rig(rig)
+    coordinator = rig.entry.runtime_data if rig.entry else None
+    assert coordinator is not None
+    ask = plugin_llm.Ask(rig.hass, coordinator, page_texts("en"), "°C", ASSISTANT)
+    control = dict(coordinator.config_entry.options["control"]) | {"fall_k_per_min": stored}
+    radiators = dict(coordinator.config_entry.options["circuits"][0]) | _RADIATORS
+    base = {**coordinator.config_entry.options, "control": control}
+
+    hidden = {**base, "circuits": [radiators]}
+    told = settings_of({"groups": plugin_llm._setting_groups(ask, hidden)})
+    assert "control.fall_k_per_min" not in told
+    assert told["control.hard_min"]["group"] == "control_curve"  # the item itself is told
+
+    shown = {**base, "circuits": [radiators, _FLOOR]}
+    told = settings_of({"groups": plugin_llm._setting_groups(ask, shown)})
+    rate = told["control.fall_k_per_min"]
+    assert (rate["group"], rate["source"], rate["value"]) == ("control_curve", "yours", stored)
+
+
 async def test_the_settings_tell_each_circuit_s_own_return(rig: Rig) -> None:
     """I30: a circuit's own return sensor is told wherever one is picked — a straight circuit's
     behind a buffer too."""

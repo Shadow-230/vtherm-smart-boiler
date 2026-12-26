@@ -1393,6 +1393,13 @@ WHERE_SHOWN = {
         VALVE,
         zones=(LIVING, Zone("climate.bath", "valve", EmitterType.UNDERFLOOR)),
     ),
+    # Another circuit's water: a circuit behind a mixing valve the plugin runs, beside the main
+    # curve's radiators and nothing else of its own water.
+    "a circuit behind a mixing valve the plugin runs": house(
+        straight("rad", water_choice=MAIN),
+        Circuit("mix", CircuitControl.MIXING_VALVE),
+        zones=(LIVING, Zone("climate.bath", "mix", EmitterType.UNDERFLOOR)),
+    ),
 }
 WHERE_HIDDEN = {
     "one water for the house": house(RADIATORS),
@@ -1403,9 +1410,35 @@ WHERE_HIDDEN = {
 }
 
 
-def fall_of(installation: Installation, stored_value: object) -> float | None:
-    data = OTGW | {"fall_k_per_min": stored_value}
-    return parse_control(data, installation, None).loop.control.fall_k_per_min
+ENTITY = {
+    "write_path": "entity",
+    "setpoint_entity": "number.boiler_flow",
+    "write_type": "held",
+    "hand_back": "value",
+    "hand_back_value": 50,
+    "hand_back_value_effect": "own_control",
+    "confirmed_entity": "sensor.boiler_flow_setpoint",
+    "topology": "virtual",
+    "ch_entity": "switch.ch_enable",
+    "ch_write_type": "held",
+    "curve": {"slope": 1.2},
+    "vt_boiler_helper": HELPER,
+}
+SECOND_OVER_ESPHOME = house(
+    straight("main", unmixed_underfloor=False, max_flow=80.0, water_choice=MAIN),
+    Circuit("ch2", CircuitControl.THROUGH_BOILER, water_choice=FIXED, water_temperature=33.0),
+    zones=(LIVING, Zone("climate.bath", "ch2", EmitterType.UNDERFLOOR)),
+)
+
+
+def fall_of(
+    installation: Installation, stored_value: object, connection: str | None = None
+) -> float | None:
+    """The fall's rate control reads from ``installation`` with ``stored_value`` stored; a
+    ``connection`` of the entity path (ESPHome, EMS-ESP) puts the data on that path."""
+    data = (OTGW if connection is None else ENTITY) | {"fall_k_per_min": stored_value}
+    options = parse_control(data, installation, None, connection=connection)
+    return options.loop.control.fall_k_per_min
 
 
 @pytest.mark.parametrize("where", list(WHERE_SHOWN))
@@ -1455,6 +1488,24 @@ def test_a_stored_fall_rate_where_the_setting_is_hidden_is_kept_unread_and_unjud
     where: str, value: object
 ) -> None:
     assert fall_of(WHERE_HIDDEN[where], value) is None  # no error, no value in force
+
+
+@pytest.mark.parametrize("value", [4.0, "fast", math.nan, 0, -1.0, 99.0, True])
+def test_a_stored_fall_rate_with_only_a_second_circuit_the_boiler_mixes_over_esphome_is_unread(
+    value: object,
+) -> None:
+    """Its water is a value of its own, not the boiler's: no claim on the boiler's water to fall
+    from, so the field is hidden and what is stored is neither read nor judged."""
+    assert fall_of(SECOND_OVER_ESPHOME, value, "esphome") is None
+
+
+@pytest.mark.parametrize("value", [0.1, 4.5, 10.0])
+def test_the_same_second_circuit_over_ems_esp_is_a_mixed_circuit_and_reads_the_rate(
+    value: float,
+) -> None:
+    assert fall_of(SECOND_OVER_ESPHOME, value, "ems_esp") == value
+    with pytest.raises(ValueError, match="fall_k_per_min"):
+        fall_of(SECOND_OVER_ESPHOME, 99.0, "ems_esp")
 
 
 @pytest.mark.parametrize("value", [4.0, "fast", math.nan, 0, 99.0])

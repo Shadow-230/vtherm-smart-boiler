@@ -118,8 +118,9 @@ is a mixer. Without any of them the main curve applies alone.
   once per claim: a group is remembered (``ControlState.water_joined``) until it neither calls nor
   is held, also behind a valve closed for safety. The first number a circuit's need entity gives
   after the circuit began to ask is stepped to likewise (``ControlState.water_unread``). A circuit
-  of other automation without a group follows the ramp. So does a group that joins while another
-  circuit behind a mixing valve the plugin runs calls or is held; it is remembered all the same.
+  of other automation without a group follows the ramp. So does a group that joins in a house with
+  another circuit behind a mixing valve the plugin runs, whether that circuit calls, is held or
+  neither; it is remembered all the same.
 - W55, "The fall's own rate" (``ControlConfig.fall_k_per_min``; ``None``: the ramp's): once a group
   whose need was above the target neither calls nor is held, the setpoint falls at this rate to the
   target of the moment, whatever moves it (``_falls``). Every other fall is the ramp's.
@@ -1832,9 +1833,11 @@ def _choose_water(
     after_pause = decided.after_pause and not others
     called = tuple(group.group_id for group in decided.needs if group.holds and group.calling)
     held = {n.group_id: n.boiler for n in decided.needs if n.holds and not n.own_setpoint}
-    # W55, rule 8: beside another circuit whose mixing valve the plugin runs, and which calls or is
-    # held (closed for safety too), the ramp: a leap would keep its mixed water too hot too long.
-    valves = {circuit_group(circuit.circuit_id) for circuit in config.mixing} & held.keys()
+    # W55, rule 8: in a house with another circuit whose mixing valve the plugin runs, the ramp: a
+    # leap would keep its mixed water too hot too long. Whether that circuit calls, is held or
+    # neither: after its hold a valve run through its controller's target stays open, and one run by
+    # position takes up to ``mixing.VALVE_RUN_S`` to close.
+    valves = {circuit_group(circuit.circuit_id) for circuit in config.mixing}
     joining = max(
         (n.boiler for n in decided.needs if _joins(state, n, read) and not valves - {n.group_id}),
         default=None,

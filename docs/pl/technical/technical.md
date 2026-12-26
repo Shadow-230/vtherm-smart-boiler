@@ -524,8 +524,9 @@ Potem `_heating_decision` w `core/controller.py` ustala nastawę, w tej kolejno�
   nowa: nastawa zaczyna krok od wyższej z ostatniej nastawy i wartości 2 K poniżej jej potrzeby
   (z zapasem; od celu, gdy ten jest niższy), a resztę robi rampa. Nigdy w dół; każdy limit jest
   najpierw w celu. Obieg innej automatyki z encją potrzeby jest zapamiętywany dopiero, gdy encja
-  podała liczbę od chwili, gdy obieg zaczął prosić. Gdy inny obieg za zaworem mieszającym, który
-  prowadzi wtyczka, woła albo jest trzymany, dołączająca grupa rośnie w tempie rampy; tak samo
+  podała liczbę od chwili, gdy obieg zaczął prosić. Obok innego obiegu za zaworem mieszającym,
+  który prowadzi wtyczka, czy woła, czy nie (po trzymaniu jego zawór może być jeszcze otwarty),
+  dołączająca grupa rośnie w tempie rampy; tak samo
   zawór, który otwiera się znów po zamknięciu dla bezpieczeństwa, obok innego roszczenia. Usterka,
   oddanie, zapis ustawień i nowa sesja zapominają każdą grupę. `core/guards.py` pozwala, by
   ostatnia wartość kroku różniła się od dokładnej o 0,05 K (`EXACT_K`), więc własny limit kotła

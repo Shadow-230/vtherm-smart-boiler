@@ -1440,7 +1440,13 @@ OWN_FLOOR = {
     "water_choice": "fixed",
     "water_temperature": 30,
 }
-OWN_VALVE = {"id": "valve", "control": "passive_fixed", "fixed_temperature": 35}
+OWN_VALVE = {
+    "id": "valve",
+    "control": "passive_fixed",
+    "fixed_temperature": 35,
+    "water_choice": "fixed",
+    "water_temperature": 30,  # a fixed choice without its temperature builds no group
+}
 OWN_OTHER = {
     "id": "other",
     "control": "separate",
@@ -1450,19 +1456,39 @@ OWN_OTHER = {
 }
 FALL_SHOWN = {
     "a floor of its own water": [MAIN_CURVE, OWN_FLOOR],
-    "a fixed valve of its own water": [MAIN_CURVE, OWN_VALVE | {"water_choice": "fixed"}],
+    "a fixed valve of its own water": [MAIN_CURVE, OWN_VALVE],
     "other automation answered for": [MAIN_CURVE, OWN_OTHER],
+    "a circuit behind a mixing valve the plugin runs": [
+        MAIN_CURVE,
+        {"id": "mix", "control": "mixing_valve"},
+    ],
 }
 FALL_HIDDEN = {
     "one circuit": [{"id": "main"}],
     "the main curve everywhere": [MAIN_CURVE, MAIN_CURVE | {"id": "second"}],
 }
+SECOND_CIRCUIT = {
+    "id": "ch2",
+    "control": "through_boiler",
+    "water_choice": "fixed",
+    "water_temperature": 33,
+}
 
 
-def curve_form(circuits: list[dict[str, Any]], **control: Any) -> Any:
+def curve_options(
+    circuits: list[dict[str, Any]], connection: str | None = None, **control: Any
+) -> dict[str, Any]:
     control = {"write_path": "opentherm_gw"} | control  # with none the part has only its caps
-    options = {"level": "advanced", "circuits": circuits, "control": control}
-    return flow.control_curve_schema(options)
+    options: dict[str, Any] = {"level": "advanced", "circuits": circuits, "control": control}
+    if connection is not None:
+        options["boiler"] = {"connection": connection}
+    return options
+
+
+def curve_form(
+    circuits: list[dict[str, Any]], connection: str | None = None, **control: Any
+) -> Any:
+    return flow.control_curve_schema(curve_options(circuits, connection, **control))
 
 
 def fall_marker(schema: Any) -> Any:
@@ -1488,6 +1514,74 @@ def test_the_fall_rate_is_not_asked_where_no_circuit_has_water_of_its_own(where:
 def test_the_fall_rate_is_not_asked_on_a_relay_whatever_the_circuits() -> None:
     relay = curve_form(FALL_SHOWN["a floor of its own water"], write_path="relay")
     assert fall_marker(relay) is None
+
+
+def test_the_fall_rate_is_not_asked_for_a_second_circuit_the_boiler_mixes_over_esphome_alone() -> (
+    None
+):
+    """Its water is a value of its own, not the boiler's; over EMS-ESP the circuit is a mixed one
+    beside the main curve's and the field is asked."""
+    circuits = [MAIN_CURVE, SECOND_CIRCUIT]
+    assert fall_marker(curve_form(circuits, "esphome")) is None
+    assert fall_marker(curve_form(circuits, "ems_esp")) is not None
+
+
+WRONG_STORED = ["fast", "", "4 K", 0, 0.0, -1, 99, 10.1, math.nan, math.inf, True, [4]]
+
+
+@pytest.mark.parametrize("wrong", WRONG_STORED)
+def test_a_wrong_stored_fall_rate_shows_the_field_offered_empty(wrong: object) -> None:
+    """Control is off for it (its repair), so the form must still ask it: to be entered again or
+    left empty."""
+    marker = fall_marker(curve_form(FALL_SHOWN["a floor of its own water"], **{FALL: wrong}))
+    assert marker is not None
+    assert marker.description is None  # nothing suggested
+
+
+@pytest.mark.parametrize("value", [0.1, 4.5, 10])
+def test_a_good_stored_fall_rate_is_offered_back(value: float) -> None:
+    marker = fall_marker(curve_form(FALL_SHOWN["a floor of its own water"], **{FALL: value}))
+    assert marker.description == {"suggested_value": value}
+
+
+@pytest.mark.parametrize("wrong", [*WRONG_STORED, 4.0])
+def test_saving_the_fall_rate_empty_removes_the_key(wrong: object) -> None:
+    options = curve_options(FALL_SHOWN["a floor of its own water"], **{FALL: wrong})
+    flow.apply_control_curve(options, {"hard_min": 25})
+    assert FALL not in options["control"]
+    assert options["control"]["hard_min"] == 25
+    emptied = curve_options(FALL_SHOWN["a floor of its own water"], **{FALL: 4.0})
+    flow.apply_control_curve(emptied, {"hard_min": 25, FALL: ""})
+    assert FALL not in emptied["control"]
+
+
+@pytest.mark.parametrize("wrong", WRONG_STORED)
+def test_saving_a_new_fall_rate_replaces_a_wrong_stored_one(wrong: object) -> None:
+    options = curve_options(FALL_SHOWN["a floor of its own water"], **{FALL: wrong})
+    flow.apply_control_curve(options, {"hard_min": 25, FALL: 2.5})
+    assert options["control"][FALL] == 2.5
+
+
+@pytest.mark.parametrize("stored", [4.0, "fast", math.nan, 0, 99])
+@pytest.mark.parametrize("where", list(FALL_HIDDEN))
+def test_a_stored_fall_rate_that_is_hidden_survives_a_save_of_the_form(
+    where: str, stored: object
+) -> None:
+    options = curve_options(FALL_HIDDEN[where], **{FALL: stored})
+    assert fall_marker(flow.control_curve_schema(options)) is None
+    flow.apply_control_curve(options, {"hard_min": 25})
+    assert repr(options["control"][FALL]) == repr(stored)  # kept as stored, not read, not judged
+    flow.apply_control_curve(options, {"hard_min": 25, FALL: 7.0})  # a stray answer: not taken
+    assert repr(options["control"][FALL]) == repr(stored)
+
+
+def test_a_stored_fall_rate_on_a_relay_or_over_esphome_alone_survives_a_save() -> None:
+    relay = curve_options(FALL_SHOWN["a floor of its own water"], write_path="relay", **{FALL: 4.0})
+    flow.apply_control_curve(relay, {"hard_min": 25})
+    assert relay["control"][FALL] == 4.0
+    esphome = curve_options([MAIN_CURVE, SECOND_CIRCUIT], "esphome", **{FALL: "fast"})
+    flow.apply_control_curve(esphome, {"hard_min": 25})
+    assert esphome["control"][FALL] == "fast"
 
 
 @pytest.mark.parametrize("value", [0.1, 0.5, 1, 4.5, 10])

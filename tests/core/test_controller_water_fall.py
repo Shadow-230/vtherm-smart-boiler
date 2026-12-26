@@ -357,6 +357,44 @@ def test_a_mixed_circuit_that_stops_calling_falls_at_the_rate_too() -> None:
     assert values(plain[HOLD_END:]) == pytest.approx(falling(38.0, RAMP, FLOOR_WATER, 26))
 
 
+def plugin_mixed_house(fall: float | None, ramp: float = RAMP) -> ControlConfig:
+    """The radiators on the main curve (35 °C at 5 °C outdoors) and a floor behind a mixing valve
+    the plugin runs (35 °C of its own and the excess of 5 K: its need is 40 °C)."""
+    mixed = MixingCircuit("floor", maximum=45.0, fixed=35.0, zones=frozenset({"bath"}))
+    base = ControlConfig(
+        curve=floor_house().curve,
+        mixing=(mixed,),
+        elsewhere_zones=frozenset({"living"}),
+        curve_zones=frozenset({"living"}),
+    )
+    return with_fall(base, fall, ramp)
+
+
+@pytest.mark.parametrize("fall", [0.5, 4.0])
+def test_a_circuit_behind_a_valve_the_plugin_runs_that_stops_calling_falls_at_the_rate(
+    fall: float,
+) -> None:
+    """It is the warmer one (40 °C against the radiators' 35 °C): when its hold ends the water
+    falls at ``fall_k_per_min`` — the ramp is 1 K a minute, so a slower and a faster fall are told
+    from it — and not before."""
+    steps = by_minute(45, living=range(45), bath=range(5))
+    _state, decisions = run(steps, plugin_mixed_house(fall))
+    seen = values(decisions)
+    assert seen[:HOLD_END] == pytest.approx([40.0] * HOLD_END)
+    assert seen[HOLD_END:] == pytest.approx(falling(40.0, fall, 35.0, 45 - HOLD_END))
+
+
+@pytest.mark.parametrize("ramp", [0.5, 1.0, 2.0])
+def test_the_same_fall_with_the_rate_empty_goes_at_the_ramp(ramp: float) -> None:
+    steps = by_minute(45, living=range(45), bath=range(5))
+    _state, decisions = run(steps, plugin_mixed_house(None, ramp))
+    seen = values(decisions)
+    assert seen[:HOLD_END] == pytest.approx([40.0] * HOLD_END)
+    assert seen[HOLD_END:] == pytest.approx(falling(40.0, ramp, 35.0, 45 - HOLD_END))
+    _state, same = run(steps, plugin_mixed_house(ramp, ramp))  # empty is the ramp's own value
+    assert values(same) == pytest.approx(seen)
+
+
 def test_a_circuit_without_a_group_still_asking_sets_the_end_of_a_groups_fall() -> None:
     """A circuit without a group asks all along while the radiators' hold ends: its need (36 °C)
     is the target; the setpoint falls from 40 to it at the fall's rate, and stays."""

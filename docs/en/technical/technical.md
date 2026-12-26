@@ -511,8 +511,9 @@ of its own, a fixed temperature), its mixer (`Mixer`) and its excess. Each step 
   the setpoint starts the step from the higher of the last setpoint and 2 K under its need (the
   excess included; the target where that is lower), and the ramp does the rest. Never down; every
   cap is in the target first. A circuit of other automation with a need entity is remembered only
-  once the entity has given a number since the circuit began to ask. While another circuit behind
-  a mixing valve the plugin runs calls or is held, a joining group rises by the ramp; so does a
+  once the entity has given a number since the circuit began to ask. Beside another
+  circuit behind a mixing valve the plugin runs, whether it calls or not (its valve may still be
+  open after its hold), a joining group rises by the ramp; so does a
   valve that opens again after a safety close, beside another claim. A fault, a hand-back, a
   settings save and a new session forget every group. `core/guards.py` lets the step's last value
   stand for 0.05 K off an exact one (`EXACT_K`), so the boiler's own limit is not taken for
