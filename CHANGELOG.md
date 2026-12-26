@@ -19,7 +19,14 @@ are GitHub pre-releases.
 ### New
 
 - **Water for the circuits that call**: the boiler gives the water of the calling circuit that
-  needs the warmest. Before, the water came from one curve.
+  needs the warmest. Before, the water came from one curve. When a circuit that needs warmer water
+  starts to call, the setpoint goes at once to 2 °C below its water and the ramp does the rest,
+  so the radiators do not wait a quarter of an hour. Beside a mixing valve the plugin runs, the
+  water still rises by the ramp. If you raised Setpoint ramp for slow rises, you can set it back.
+- **Floor curve ramp**: you can set how fast the water falls once a warmer circuit stops calling,
+  0.1 to 10 °C a minute, in the item Boiler water temperature. It shows only where a circuit has
+  water of its own. Too high may make the boiler cycle; too low keeps the water too warm for
+  longer. Empty, the fall goes by Setpoint ramp.
 - **Several circuits**: each circuit fed straight from the boiler has its own water and its own
   highest water.
 - **Underfloor heating that shares a circuit with radiators**: right under the list of its rooms
@@ -42,6 +49,8 @@ are GitHub pre-releases.
 
 ### Changed
 
+- **Settings item**: Lowest water temperature is now **Boiler water temperature**. The field in
+  it keeps its name.
 - **Minimum flow temperature**: the suggestion compares burns by water temperature over several
   weeks and moves one step at a time. Where the burns do not settle it, the card says "Cannot
   tell".

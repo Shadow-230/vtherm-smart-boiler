@@ -159,7 +159,7 @@ Może istnieć tylko jeden wpis integracji: obsługuje jeden kocioł.
      zaawansowanym): jego typ, jego pokoje, które z nich mają podłogówkę albo konwektory, jego
      najwyższa temperatura wody.
    - **Pozycje sterowania** — przy pełnym sterowaniu albo wł./wył.: urządzenie sterujące, tryb
-     sterowania, najniższa temperatura wody, połączenie z VT
+     sterowania, temperatura wody z kotła, połączenie z VT
      oraz to, co się dzieje, gdy kocioł nie słucha ([4.2](#42-sterowanie-włączasz-sam)). Samą krzywą grzewczą ustawiasz na
      stronie Smart Boiler ([4.4](#44-temperatura-wody)).
 
@@ -760,7 +760,7 @@ Gdy grzanie jest włączone, wtyczka ustawia temperaturę wody w kotle (temperat
    marnuje gaz i każe palnikowi często startować; za niskie zostawia pokoje zimne. Wygięcie jest
    stałe, bez ustawienia, a krzywa nie zależy już od temperatury pokojowej ani od pokoi.
 
-   Pozycja ustawień **Najniższa temperatura wody** pokazuje najwyższą temperaturę wody obiegów
+   Pozycja ustawień **Temperatura wody z kotła** pokazuje najwyższą temperaturę wody obiegów
    zasilanych prosto z kotła i
    maksymalną nastawę c.o. kotła — obowiązuje niższa: krzywa powyżej niej jest na niej ucinana.
    Przy kilku obiegach krzywa służy każdemu obiegowi i każdemu pokojowi, któremu zostawiono wodę
@@ -784,7 +784,7 @@ Gdy grzanie jest włączone, wtyczka ustawia temperaturę wody w kotle (temperat
 
    Zakres to 10 do 75 °C. Zapisana wcześniej wartość nigdy nie jest obniżana: po aktualizacji
    zostaje taka, jaka była. Jeśli potem podasz, że kocioł jest niskotemperaturowy albo
-   standardowy, wtyczka pyta o wartość od nowa (**Najniższa temperatura wody**), a
+   standardowy, wtyczka pyta o wartość od nowa (**Najniższa temperatura wody**, w pozycji **Temperatura wody z kotła**), a
    sterowanie czeka, aż ją zapiszesz.
 
    **Po aktualizacji** wpis, który mówił, że kocioł nie kondensuje, zanim to pytanie istniało,
@@ -870,8 +870,28 @@ najwolniejszego pokoju jest dłuższy, roszczenie trwa tyle. Dotyczy to każdego
 także w domu z zaworem mieszającym prowadzonym przez wtyczkę. Pokój, który pomija cały cykl, może
 mimo to pozwolić wodzie opaść i znów wzrosnąć.
 
-Woda rośnie od razu, gdy wzywa cieplejsza grupa. Do niższej opada dopiero wtedy, gdy trzymanie
-wody tej grupy się skończy. W obu kierunkach idzie w tempie rampy.
+Gdy zaczyna wołać cieplejsza grupa, nastawa idzie od razu prawie do jej wody: do 2 °C poniżej
+niej, a resztę robi rampa. Przy samej rampie grzejniki czekałyby kwadrans na swoją wodę, a kocioł
+mógłby się zapalić i znów zgasnąć. „Od razu” dotyczy tylko grupy, która zaczyna wołać: wzrost
+krzywej, temperatury zewnętrznej albo potrzeby obiegu oraz obieg innej automatyki, na którego
+wodę jeszcze nie odpowiedziałeś, idą nadal w tempie rampy. Grupa, która potrzebuje chłodniejszej
+wody, niczego nie zmienia. Woda nigdy nie jest wyższa niż najwyższa obiegów i kotła. Jeśli
+grzejniki zawołają znów w czasie swojego trzymania, nic się nie zmienia; po nim liczą się
+znów jako te, które zaczynają wołać.
+
+Do wody niższej grupy opada dopiero wtedy, gdy trzymanie wody cieplejszej grupy się skończy.
+Opada w tempie rampy albo w tempie **Rampy krzywej podłogówki**, jeśli ją ustawisz
+([12.12](#1212-temperatura-wody-z-kotła)).
+
+Obok obiegu za zaworem mieszającym, który prowadzi wtyczka, woda nadal rośnie w tempie rampy. Taki
+zawór po dołączeniu grupy startuje szeroko otwarty, a skok wody kotła mógłby na minutę lub dwie
+zostawić wodę zmieszaną powyżej najwyższej obiegu, więc zawór zamknąłby się dla bezpieczeństwa.
+Rampa trzyma wodę zmieszaną w zakresie.
+
+Krótkie wezwanie daje podłodze więcej ciepła niż dawniej, ale nigdy wodę wyższą od jej
+najwyższej. Jeśli podniosłeś **Rampę nastawy** z powodu wolnego wzrostu, możesz ją cofnąć. Jeśli
+obniżyłeś ją, by uciszyć rury, nie spowalnia już dołączającej grupy; pomaga woda dla dwóch
+obiegów leżąca bliżej siebie.
 
 Gdy grzanie rusza po przerwie, woda zaczyna od własnej temperatury wzywającej grupy, bez rampy.
 Podłoga, która wzywa sama, nie dostaje więc najpierw wody grzejników. Przerwa zaczyna się dopiero,
@@ -928,11 +948,13 @@ najzimniejsze dni temu obiegowi może zabraknąć ([7.2](#72-sterowanie)).
 - Wtyczka nie steruje pompą ani zaworem obiegu zasilanego prosto. Po ładowaniu ciepłej wody kocioł
   może wepchnąć w obiegi jej resztki. Chroni podłogę jej własny ogranicznik.
 
-Temperatura wody zmienia się powoli, w górę i w dół (rampa, domyślnie 1 °C na minutę).
-Regulatory kotłów Siemensa, Danfossa i Weil-McLain ograniczają tylko wzrost. Ich instrukcje
-podają powody: mniej trzasków w rurach, brak szczytów obciążenia po obniżeniu nocnym i brak
-nadmiernej reakcji mocy palnika. Żaden producent nie podaje, dlaczego spadek miałby być
-natychmiastowy. Spowolnienie także spadku to wybór samej wtyczki: w jej symulacji, przy
+Temperatura wody zmienia się powoli, w górę i w dół (rampa, domyślnie 1 °C na minutę), z
+wyjątkiem chwili, gdy zaczyna wołać cieplejsza grupa, i spadku ustawionego **Rampą krzywej
+podłogówki** (wyżej). Regulatory kotłów Siemensa, Danfossa i Weil-McLain ograniczają tylko wzrost.
+Ich instrukcje podają powody: mniej trzasków w rurach, brak szczytów obciążenia po obniżeniu
+nocnym i brak nadmiernej reakcji mocy palnika. Żaden producent nie podaje, dlaczego spadek miałby
+być natychmiastowy. Jedyna znaleziona wartość domyślna producenta, regulator pokojowy Siemens QAA73.110, to
+5 °C na minutę dla wzrostu. Spowolnienie także spadku to wybór samej wtyczki: w jej symulacji, przy
 dobowym wahaniu temperatury zewnętrznej przy −5 °C, palnik startował rzadziej z rampą w obie
 strony niż z rampą tylko przy wzroście. Domyślnie woda jest ustalana na nowo co 5 minut (odstęp
 decyzji). Na poziomie zaawansowanym administrator zmienia oba na
@@ -2108,7 +2130,7 @@ diagnostyce.
     obok **Zresetuj**. Oba przyciski pytają o potwierdzenie i mówią, ile kosztują; działają tylko
     dla administratora.
 - Minimalna temperatura zasilania na łagodne dni z uzasadnieniem albo z powodem, dla którego teraz
-  nic nie proponuje ([12.12](#1212-najniższa-temperatura-wody)):
+  nic nie proponuje ([12.12](#1212-temperatura-wody-z-kotła)):
   - „Bez zmian” tam, gdzie przy najzimniejszej wodzie widzianej dość często cykle są w
     większości dość długie;
   - „Liczenie”, z tym, ile z 20 cykli ma przedział;
@@ -3469,7 +3491,7 @@ Zgłoszenia w Naprawach:
 | Za gorące spaliny | powyżej twojego limitu alarmu; grzanie trwa, ale własne zabezpieczenie spalin kotła może zmniejszyć jego moc albo go zablokować. Umów serwis: wymiennik ciepła, przewód spalinowy, odprowadzenie kondensatu, krążenie wody |
 | Sprawdź ostrzeżenie spalin: zmieniła się wartość domyślna | po aktualizacji, gdy ustawiłeś własne ostrzeżenie spalin: domyślnie jest teraz 90 °C, bo spaliny sprawnego kotła kondensacyjnego dochodzą przy pełnej mocy do 77–86 °C. Sprawdź swoją wartość z danymi technicznymi kotła — temperatura spalin przy pełnej mocy i wodzie 80/60 °C, plus 5 °C — i wybierz **Zostaw moją wartość** (pytanie już nie wróci) albo **Użyj nowej wartości domyślnej**. Znika też, gdy zmienisz tę wartość w ustawieniach (**Usterki i bezpieczeństwo**) |
 | Kocioł zgłasza usterkę, która go zatrzymuje | wtyczka trzyma grzanie wyłączone, dopóki kocioł ją zgłasza, i włącza je znowu, gdy usterka zniknie. Odczytaj usterkę na kotle i postępuj według jego instrukcji |
-| Kocioł wciąż się wyłącza przy najniższej temperaturze wody | w najzimniejszym przedziale 2 K nastawy wody widzianym w co najmniej 20 paleniach z ostatnich tygodni ponad połowa paleń na ogrzewanie skończyła się po kilku minutach. Woda była już dość ciepła, choć pokoje wciąż chciały ciepła, a cieplejszy przedział radził sobie lepiej. Podaje najniższą temperaturę wody o jeden krok 2 K wyższą, do ustawienia w **Najniższa temperatura wody**: dłuższe palenia są prawdopodobne, mniej startów nie jest pewne. Nic się nie zmienia, dopóki jej nie zmienisz ([12.12](#1212-najniższa-temperatura-wody)) |
+| Kocioł wciąż się wyłącza przy najniższej temperaturze wody | w najzimniejszym przedziale 2 K nastawy wody widzianym w co najmniej 20 paleniach z ostatnich tygodni ponad połowa paleń na ogrzewanie skończyła się po kilku minutach. Woda była już dość ciepła, choć pokoje wciąż chciały ciepła, a cieplejszy przedział radził sobie lepiej. Podaje najniższą temperaturę wody o jeden krok 2 K wyższą, do ustawienia w **Temperatura wody z kotła**: dłuższe palenia są prawdopodobne, mniej startów nie jest pewne. Nic się nie zmienia, dopóki jej nie zmienisz ([12.12](#1212-temperatura-wody-z-kotła)) |
 | Na wodzie krzywej głównej kocioł wciąż się wyłącza przy najniższej temperaturze | to samo, liczone tylko z godzin, gdy dawano wodę krzywej głównej, tam gdzie część obiegów ma własną wodę. Palenia dla tych obiegów się nie liczą. Rozważ najniższą temperaturę wody, którą podaje; nic nie zmienia się, dopóki tego nie zrobisz |
 | Kocioł ma własną najniższą temperaturę wody | kocioł nie schodzi poniżej wartości, którą podaje, choć wtyczka prosi o chłodniejszą wodę: pokazał ją po próbie cieplejszej wartości ([6.2](#62-zmiany-z-zewnątrz)). Sterowanie działa dalej; w łagodną pogodę kocioł może częściej stawać i ruszać. Podnieś **Najniższą temperaturę wody** do tej wartości albo obniż własną krzywą grzewczą kotła, gdy to ona ją ustala. Zgłoszenie znika, gdy odczyt znów pokazuje prośbę wtyczki |
 | Kocioł wciąż się wyłącza przy swojej najniższej temperaturze wody | to samo, gdy wodę ustawia samo urządzenie: podnieś jego najniższą temperaturę zasilania albo punkt początkowy jego krzywej; wtyczka nic tam nie zmienia |
@@ -3799,7 +3821,7 @@ domyślnie wyłączone.
 | Problemy z sygnałami | ile wskazanych sygnałów ma problem; stan każdego w atrybutach |
 | Funkcje | ile funkcji jest teraz nieaktywnych i dlaczego |
 | Współczynnik strat budynku, Próg grzania budynku *ukryte* | używane wartości budynku — zmierzone albo domyślne — ze źródłem; zmierzone straty z prawdopodobnym zakresem. Wartość liczy się od 21 dni grzania i zakresu ±50 % lub węższego. Do tego czasu straty pokazują wartość wstępną ze źródłem `early` albo są `unknown`, dopóki jej nie ma. W automatyzacji sprawdzaj `source`: nic nie używa wartości wstępnej. Próg zostaje na 15 °C, z własną wartością dni w `early`. Atrybuty: `heating_days`, `heating_days_needed`, `outdoor_spread`, `outdoor_spread_needed`, `waits_for` (`days`, `spread` lub `accuracy`), `accuracy` (strat w %, progu w K), `likely_range`; a gdy wyzerowanie można cofnąć, `reset_at`, `reset_days_before` i `reset_days_since` |
-| Minimalna temperatura zasilania na łagodne dni | temperatura zasilania, poniżej której grzejniki nie odbiorą minimalnej mocy kotła, więc w łagodne dni kocioł raz za razem się wyłącza i włącza; wartość do rozważenia jako najniższa temperatura wody krzywej, nigdy nie ustawiana przez wtyczkę. Jej karta mówi, dlaczego teraz nic nie proponuje: policzono za mało pełnych cykli grzania, brakuje sygnału, cykle są dość długie, są za krótkie przy każdej temperaturze wody (`short_everywhere`) albo nie ma czego proponować. Ocenia ją według przedziałów nastawy wody po 2 K ([12.12](#1212-najniższa-temperatura-wody)); atrybuty `reference` i `reference_to` (oceniany przedział), `bands` (każdy z liczbą cykli i krótkich cykli), `band_burns_needed` (20) oraz `estimate_from_power` z temperaturą zewnętrzną, przy której go odczytano, `estimate_outdoor` |
+| Minimalna temperatura zasilania na łagodne dni | temperatura zasilania, poniżej której grzejniki nie odbiorą minimalnej mocy kotła, więc w łagodne dni kocioł raz za razem się wyłącza i włącza; wartość do rozważenia jako najniższa temperatura wody krzywej, nigdy nie ustawiana przez wtyczkę. Jej karta mówi, dlaczego teraz nic nie proponuje: policzono za mało pełnych cykli grzania, brakuje sygnału, cykle są dość długie, są za krótkie przy każdej temperaturze wody (`short_everywhere`) albo nie ma czego proponować. Ocenia ją według przedziałów nastawy wody po 2 K ([12.12](#1212-temperatura-wody-z-kotła)); atrybuty `reference` i `reference_to` (oceniany przedział), `bands` (każdy z liczbą cykli i krótkich cykli), `band_burns_needed` (20) oraz `estimate_from_power` z temperaturą zewnętrzną, przy której go odczytano, `estimate_outdoor` |
 | Migawki prognozy *wyłączona* | ile zapisanych prognoz jest przechowywanych, na przyszłe wydania |
 | Strefa krytyczna, obieg … | w każdym obiegu strefa, której własny regulator pracuje teraz najciężej; nigdy pokój, którego temperaturze wtyczka nie ufa, ani pokój z otwartym oknem — według jego czujnika, automatycznego wykrywania VT albo wyłączenia przez VT — ani pokój, który po zamknięciu okna jeszcze się nagrzewa, dopóki nie będzie mniej niż 0,3 °C pod nastawą (przy równo 0,3 °C pod nią nadal jej brakuje) albo nie urośnie o mniej niż 0,2 °C w 30 minut |
 | Sygnały | włączony, gdy płomień i zasilanie (oraz przekaźnik) są znane i świeże |
@@ -3907,7 +3929,7 @@ bramki nic nie ma, a moc elektryczna kotła tylko przy przekaźniku.
 - **Technologia kotła** — pytana dla kotła spalającego paliwo: kondensacyjny (domyślnie),
   niskotemperaturowy albo standardowy, jak nazywa je dyrektywa UE 92/42. Kocioł kondensacyjny
   dostaje progi spalin dla kondensacji i jest oceniany po tym, jak często kondensuje. Odpowiedź
-  ustala domyślną najniższą temperaturę wody ([12.12](#1212-najniższa-temperatura-wody)).
+  ustala domyślną najniższą temperaturę wody ([12.12](#1212-temperatura-wody-z-kotła)).
   Zła odpowiedź ostrzega za późno albo na darmo, wypacza diagnozę kotła i może pozwolić kotłowi,
   który nie kondensuje, pracować na za zimnej wodzie.
 
@@ -4235,13 +4257,32 @@ Przekaźnik ([5.4](#54-przekaźnik-kocioł-włwył)):
   grzanie, samouczenie VT może uczyć się z cykli bez ciepła: w ciepłe dni lepiej wyłącz to
   uczenie.
 
-### 12.12 Najniższa temperatura wody
+### 12.12 Temperatura wody z kotła
 
 Domyślna najniższa temperatura wody według technologii kotła — kondensacyjny 20 °C,
 niskotemperaturowy 40 °C, standardowy bez wartości — jest opisana w [4.4](#44-temperatura-wody).
 Wodę ogranicza niższa z dwóch wartości: najwyższa temperatura wody obiegów (70 °C, gdy żadnej
 nie wpisano) i maksymalna nastawa c.o. kotła. Wtyczka może podpowiedzieć najniższą temperaturę
 wody jako „Minimalną temperaturę zasilania na łagodne dni”; sama nigdy jej nie zmienia.
+
+**Rampa krzywej podłogówki.** Pole jest w tej pozycji, w konfiguracji i w opcjach, na obu
+poziomach. Mówi, jak szybko woda spada, gdy cieplejszy obieg przestaje wołać. Nazwa to ta, którą
+pole dostało dla ogrzewania podłogowego, ale działa po każdym obiegu, który potrzebował cieplejszej
+wody niż reszta.
+
+- Dotyczy tylko spadku. Nic innego nie spada w tym tempie: gdy krzywa prosi o chłodniejszą wodę,
+  nastawa idzie w tempie **Rampy nastawy**. Szybszy spadek to też większy następny wzrost.
+- Zakres to 0,1 do 10 °C na minutę, jedna wartość dla wszystkich obiegów, bez wartości
+  domyślnej. Puste: spadek idzie w tempie **Rampy nastawy**, jak dawniej.
+- Domyślna Rampa nastawy to 1 °C na minutę.
+- Za wysokie: kocioł może taktować (to założenie, nie pomiar). Za niskie: kocioł dłużej podaje
+  zbyt ciepłą wodę.
+- Pole jest pokazane tylko tam, gdzie obok głównej krzywej jest obieg z własną wodą: obieg albo
+  jego pokoje z podłogówką, zawór mieszający prowadzony przez wtyczkę albo obieg innej automatyki,
+  na którego wodę odpowiedziałeś. Nie ma go przy kotle na przekaźniku ani dla samego drugiego
+  obiegu ESPHome. Gdy jest ukryte, zapisana wartość zostaje i nie jest używana. Gdy jest pokazane,
+  wartość spoza zakresu zostawia sterowanie wyłączone i wywołuje zgłoszenie „Ustawień sterowania
+  nie da się użyć”.
 
 **Jak podpowiedź jest oceniana.**
 
@@ -4321,7 +4362,8 @@ wody jako „Minimalną temperaturę zasilania na łagodne dni”; sama nigdy je
 | Wartość | Domyślnie | Co robi i czym ryzykuje |
 |---|---|---|
 | Krzywa grzewcza | nachylenie 1,2 albo 0,5, gdy każdy pokój krzywej ma podłogówkę; przesunięcie 0 — zapisane raz, przy pierwszym zapisie ustawień sterowania | za strome albo za wysoko przesunięte marnuje gaz i każe palnikowi taktować; za niskie zostawia pomieszczenia zimne |
-| Rampa nastawy (zaawansowane) | 1 °C na minutę, w górę i w dół (producenci ograniczają wzrost: Siemens RVL482, Danfoss ECL, Weil-McLain NURO; także spadek to wybór wtyczki, z jej symulacji) | szybciej: nagłe skoki mocy palnika, hałas w rurach i więcej startów; wolniej później nagrzewa pokoje |
+| Rampa nastawy (zaawansowane) | 1 °C na minutę, w górę i w dół (producenci ograniczają wzrost: Siemens RVL482, Danfoss ECL, Weil-McLain NURO; także spadek to wybór wtyczki, z jej symulacji). Cieplejsza grupa, która zaczyna wołać, dostaje wodę od razu, do 2 °C poniżej swojej | szybciej: nagłe skoki mocy palnika, hałas w rurach i więcej startów; wolniej później nagrzewa pokoje |
+| Rampa krzywej podłogówki | puste: spadek w tempie Rampy nastawy; 0,1 do 10 °C na minutę (w pozycji Temperatura wody z kotła, tylko tam, gdzie obok głównej krzywej jest obieg z własną wodą) | tylko dla spadku, gdy cieplejszy obieg przestaje wołać. Za wysokie: kocioł może taktować (założenie). Za niskie: kocioł dłużej podaje zbyt ciepłą wodę |
 | Odstęp decyzji (zaawansowane) | 5 min | krócej szybciej idzie za pogodą, ale częściej zmienia wodę; włączanie grzania i tak idzie od razu za VT |
 
 Każda wartość domyślna i jej powód: tabela wartości domyślnych w [specyfikacji, część 7](../specification/scope.md#7-funkcje-według-etapów).

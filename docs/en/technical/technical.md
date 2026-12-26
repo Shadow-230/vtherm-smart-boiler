@@ -131,7 +131,8 @@ scripts/                                  helper scripts
 ├── bootstrap_browser.sh                  puts a headless Chromium into .tools/ for the page's screenshots
 ├── bootstrap_dashboard.sh                puts the VTherm Dashboard's released frontend into .tools/
 ├── ci_select.py                          decides what the test workflow runs
-└── release.py                            checks a release tag and prepares its GitHub release
+├── release.py                            checks a release tag and prepares its GitHub release
+└── vendor_pins.py                        brings this machine's VT, SmartPI and vtherm_api to the releases `qas` pins
 .github/                                  the repository's settings on GitHub
 ├── workflows/                            tests.yml, validate.yml, release.yml
 ├── actions/test-env/                     the test environment every test job starts from
@@ -503,6 +504,29 @@ of its own, a fixed temperature), its mixer (`Mixer`) and its excess. Each step 
   the maximum of a mixed circuit whose valve does not close (`ControlInputs.mixing_capped`);
 - `started` — a new heating start puts the calling group's own water out with no ramp.
 
+`GroupNeed` also says whether a group's hold runs, its valve closed for safety or not. Then
+`_heating_decision` in `core/controller.py` sets the setpoint, in this order of work:
+
+- **The rise.** `ControlState` remembers, in memory only, the need of every group that calls or is
+  held, at every step that commands a setpoint. A group that calls and is not remembered is new:
+  the setpoint starts the step from the higher of the last setpoint and 2 K under its need (the
+  excess included; the target where that is lower), and the ramp does the rest. Never down; every
+  cap is in the target first. A circuit of other automation with a need entity is remembered only
+  once the entity has given a number since the circuit began to ask. Beside another
+  circuit behind a mixing valve the plugin runs, whether it calls or not (its valve may still be
+  open after its hold), a joining group rises by the ramp; so does a
+  valve that opens again after a safety close, beside another claim. A fault, a hand-back, a
+  settings save and a new session forget every group. `core/guards.py` lets the step's last value
+  stand for 0.05 K off an exact one (`EXACT_K`), so the boiler's own limit is not taken for
+  another controller.
+- **The fall.** Where `fall_k_per_min` is set (`ControlConfig`, read only where
+  `water_fall_applies` in `control_config.py` says a group beside the main curve has water of its
+  own; else `None`), a fall begins at a step where a remembered group no longer calls and is not
+  held, its last need was above the target, and the setpoint is above the target. It runs at that
+  rate towards the target of the moment, and ends when the target is reached or is no longer below
+  the setpoint, at a pause's start, a cap that applies at once, a fault, a hand-back or a new
+  session. Every other fall goes by the ramp, as does the last 2 K of a rise.
+
 "Stopped", the boiler's fault, the outdoor cut-off, control switched off and a hand-back put in a
 new `WaterState()`: every hold ends. The decision carries each mixed circuit
 (`ControlDecision.mixing`) to the drives. `core/water_source.py` tells the user whose water the
@@ -696,7 +720,7 @@ Reading the boiler is in `transport/entities.py`, which writes nothing.
 **Configuration (`config_flow.py`, `config.py`, `control_config.py`).** The setup and options
 forms, and the control options as core objects with the blockers that keep control from
 starting. Both flows are one menu of sections; control is four of its items, each one form —
-the control device, the lowest water temperature, the link with
+the control device, the boiler water temperature (it also holds the fall's rate, `fall_k_per_min`, where `config_flow.fall_applies` says so), the link with
 Versatile Thermostat, the settings for a boiler that does not listen (`CONTROL_ITEMS`) —, each shown where it applies and opened with the write path's
 own checks (`_control_path`). A form shows itself again with the fields an answer reveals
 (`entity_form_fields`, `relay_form_fields`); a value whose field is hidden is kept. Control reads its section with the connection's MQTT topics and the signals'

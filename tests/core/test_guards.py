@@ -2982,3 +2982,111 @@ def test_an_attempt_with_a_trace_does_not_count_however_late_it_is_judged(case: 
     assert result.events == ()
     assert result.state.failed_attempts == 2
     assert not result.state.ignored
+
+
+# --- W55: a rise towards a limit the boiler holds is clipped, within the clock's 0.05 K -----------
+
+
+def climb(
+    spread: float,
+    shown: float,
+    config: GuardConfig = HELD,
+    *,
+    until: float = 420.0,
+    **context: object,
+) -> tuple[GuardState, list[ChangeClass], list[WriteAction | None], list[GuardEvent]]:
+    """30 °C confirmed; a step towards a higher water: 44 sent at 160 s, 44 + ``spread`` ten
+    seconds on; the boiler shows ``shown`` from the first send on, to ``until``."""
+    state = held(config, value=30.0)
+    judged: list[ChangeClass] = []
+    actions: list[WriteAction | None] = []
+    events: list[GuardEvent] = []
+    for t in range(160, int(until) + 1, 10):
+        wanted = 44.0 if t < 170 else 44.0 + spread
+        result = result_of(state, wanted, 30.0 if t == 160 else shown, float(t), config, **context)
+        state = result.state
+        judged.append(result.judged)
+        actions.append(result.action)
+        events += result.events
+    return state, judged, actions, events
+
+
+@pytest.mark.parametrize("config", [HELD, EXPIRING], ids=["held", "expiring"])
+@pytest.mark.parametrize("exact", [False, True], ids=["a_curve_value", "an_exact_bound"])
+@pytest.mark.parametrize("spread", [0.96, 0.9993, 1.0, 1.04, 2.0])
+def test_w55_a_lower_value_across_sent_values_a_kelvin_apart_within_the_clock_is_clipped(
+    config: GuardConfig, exact: bool, spread: float
+) -> None:
+    """The ramp's steps are 29.98 or 30.02 s apart: two unread values 0.9993 K apart are as good as
+    1 K — clipped, no rewrite, no event, no block."""
+    state, judged, actions, events = climb(spread, 40.0, config, exact=exact)
+    assert ChangeClass.CLIPPED in judged
+    assert ChangeClass.ANOTHER_CONTROLLER not in judged
+    assert events == []
+    assert all(a is None or a.kind is not WriteKind.REWRITE for a in actions)
+    assert state.clip == 40.0
+    assert state.blocked is None
+    assert confirmation(state, config) is Confirmation.CLIPPED
+
+
+@pytest.mark.parametrize("spread", [0.0, 0.5, 0.9, 0.94])
+def test_w55_two_values_less_than_a_kelvin_apart_are_no_clip(spread: float) -> None:
+    """Negative: the clock's 0.05 K is all that is allowed: 0.94 and less is another controller —
+    the one rewrite, then the block — as before."""
+    state, judged, _actions, events = climb(spread, 40.0, exact=True)
+    assert ChangeClass.CLIPPED not in judged
+    assert state.clip is None
+    assert ChangeClass.ANOTHER_CONTROLLER in judged
+    assert events  # the rewrite or the block says so, not a silent clip
+
+
+@pytest.mark.parametrize("shown", [46.0, 47.5, 60.0])
+def test_w55_a_foreign_value_above_the_last_value_sent_is_another_controller_still(
+    shown: float,
+) -> None:
+    """Sent 44 and 45 (a kelvin apart); the boiler shows a value above both, steady: no limit of the
+    boiler holds the water higher than asked."""
+    state, judged, _actions, _events = climb(1.0, shown, exact=False)
+    assert ChangeClass.CLIPPED not in judged
+    assert ChangeClass.ANOTHER_CONTROLLER in judged
+    assert state.clip is None
+
+
+def test_w55_the_old_value_read_back_for_up_to_120_s_is_no_other_controller() -> None:
+    state = held(HELD, value=30.0)
+    state, action, _ = step(state, 44.0, 30.0, 160.0, HELD)
+    assert action == WriteAction(44.0, WriteKind.CHANGE)
+    for t in range(170, 280, 10):  # less than the confirmation timeout since the send
+        result = result_of(state, 44.0, 30.0, float(t), HELD)
+        state = result.state
+        assert result.judged is ChangeClass.NOT_JUDGED, t
+        assert result.events == ()
+        assert result.action is None or result.action.kind is WriteKind.KEEPALIVE
+    assert state.blocked is None
+
+
+def test_w55_a_failed_write_of_the_step_is_sent_again_and_judged_as_nothing() -> None:
+    state = held(HELD, value=30.0)
+    state, action, _ = step(state, 44.0, 30.0, 160.0, HELD)
+    assert action == WriteAction(44.0, WriteKind.CHANGE)
+    state = write_failed(state)
+    state, action, events = step(state, 44.0, 30.0, 170.0, HELD)
+    assert action == WriteAction(44.0, WriteKind.RESEND)
+    assert events == ()
+    state, action, events = step(state, 45.0, 30.0, 180.0, HELD)
+    assert action == WriteAction(45.0, WriteKind.CHANGE)
+    assert events == ()
+    assert state.blocked is None
+
+
+def test_w55_a_hand_back_right_after_the_step_leaves_no_judgement_behind() -> None:
+    state = held(HELD, value=30.0)
+    state, _, _ = step(state, 44.0, 30.0, 160.0, HELD)
+    state, _, _ = step(state, 45.0, 40.0, 170.0, HELD)
+    kept = after_hand_back(state)
+    assert kept.blocked is None
+    assert kept.clip is None
+    result = result_of(kept, 46.0, 40.0, 180.0, HELD)
+    assert result.events == ()
+    assert result.action == WriteAction(46.0, WriteKind.CHANGE)
+    assert result.state.blocked is None

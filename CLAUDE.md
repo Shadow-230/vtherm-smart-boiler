@@ -126,8 +126,12 @@ Each topic lives only in its file; do not copy it here.
   `frontend/e2e/server.mjs`, the page built again and the browser tests run on it; what the
   plugin must change for it is reported first. `vendor/` is
   shared with the main checkout, and every deploy of the test bench takes VT and SmartPI from
-  it: its links move to a new release only on the owner's word, as they change what the next
-  deploy installs. The deploy refuses links that are not the releases the tests pin (the rule
+  it: its links move only to a release `qas` pins. That move needs no question (the owner,
+  2026-12-26): the yes that let the pin into `qas` covers this machine too. Claude runs
+  `scripts/env.sh python scripts/vendor_pins.py --apply` at a session's start and before the
+  local tests; it sets `vendor/` and `.venv/`'s `vtherm_api` to what `qas` on GitHub pins, fetches a
+  release that is missing by its pinned commit, and changes nothing while tests run in the
+  project. A release `qas` does not pin still needs the owner's yes. The deploy refuses links that are not the releases the tests pin (the rule
   on the test Home Assistant's code, below).
 - Nothing is created without the user's consent: no files or directories (temporary ones
   included), repositories, installs, environments, issues or pull requests.
@@ -174,8 +178,9 @@ Each topic lives only in its file; do not copy it here.
   the rest of the tests run. Small fixes that belong together — the same file, or the same fault
   in several places — go into one pull request, not one each: every pull request into `qas` costs
   a full run (the owner, 2026-12-21). So before asking the owner about one, Claude looks for the
-  fault's other places and asks once. What belongs to another work item, or waits for a
-  separate decision of the owner, stays apart. The full run itself is not cut to save time: it
+  fault's other places and asks once. Finished changes of different work items
+  that are related go into one pull request too, each with its own plan and row on the board (the
+  owner, 2026-12-26). What waits for a separate decision of the owner stays apart. The full run itself is not cut to save time: it
   is what keeps a broken change out of `qas` (the owner, 2026-12-21). Auto-merge is off in the
   repository: Claude merges by hand once the checks
   pass. It never pushes to
@@ -418,7 +423,7 @@ Each topic lives only in its file; do not copy it here.
   finished and before its pull request — not after each piece, not before each commit (the
   owner, 2026-12-21): run through `scripts/env.sh` what the changed files can reach
   (`git diff --name-only origin/qas...HEAD`, and what is not committed yet) — each of these
-  that applies:
+  that applies, once `scripts/vendor_pins.py --apply` has run ("Always the newest", above):
   - Always, whatever changed, documents alone too — the repository's guards (W48, the owner,
     2026-12-22, who widened "only the touched modules" for this one list): tests that read the
     whole tree, so a change in a file they neither import nor name can fail them. About 12
@@ -455,7 +460,8 @@ Each topic lives only in its file; do not copy it here.
     `UPDATE_E2E_FIXTURES=1` writes them anew).
   - A workflow, a ruleset or `scripts/ci_select.py` — `tests/test_release.py` and
     `tests/test_ci_select.py`; the deploy script — `tests/test_deploy.py` and
-    `tests/test_deploy_releases.py`; the J4 runner's `lib.py` or `run.py` —
+    `tests/test_deploy_releases.py`; `scripts/vendor_pins.py` —
+    `tests/test_vendor_pins.py`; the J4 runner's `lib.py` or `run.py` —
     `tests/test_j4_source.py`.
   - A test, a script, the simulator, the J4 runner or the page's sources made to name a
     document or a picture of the repository it did not name before — the lane guard's test

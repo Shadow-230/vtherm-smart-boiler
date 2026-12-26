@@ -112,6 +112,18 @@ is a mixer. Without any of them the main curve applies alone.
   last call, so the water does not swing with every TPI cycle. The highest need wins: it rises at
   once, and falls once the hold is over. A room not known now holds nothing. While nobody calls the
   water waits at the main curve, or — nobody taking it — at the highest of their own waters.
+- W55 (the owner's decision of 2026-12-26, ``plan-w55-water-rise.md``): when a group begins to call
+  for the water, the setpoint goes at once to ``JOIN_BELOW_K`` below its need, never past the target
+  — so within every cap — and never down; the ramp does the rest, and every other change. It does so
+  once per claim: a group is remembered (``ControlState.water_joined``) until it neither calls nor
+  is held, also behind a valve closed for safety. The first number a circuit's need entity gives
+  after the circuit began to ask is stepped to likewise (``ControlState.water_unread``). A circuit
+  of other automation without a group follows the ramp. So does a group that joins in a house with
+  another circuit behind a mixing valve the plugin runs, whether that circuit calls, is held or
+  neither; it is remembered all the same.
+- W55, "The fall's own rate" (``ControlConfig.fall_k_per_min``; ``None``: the ramp's): once a group
+  whose need was above the target neither calls nor is held, the setpoint falls at this rate to the
+  target of the moment, whatever moves it (``_falls``). Every other fall is the ramp's.
 - A circuit run by other automation that asks (``core.circuit_requests``): once the user said what
   its water is, a group like the others, its entity's need exact; before, it keeps the water at its
   need at least, and where it alone asks, the main curve applies too. Whether the boiler heats for
@@ -230,6 +242,7 @@ from .water import (
     direct_cap,
     follow,
     group_rooms,
+    held_groups,
     started,
     water_callers,
 )
@@ -417,6 +430,8 @@ class ControlConfig:
     other_automation: tuple[OtherAutomation, ...] = ()
     curve_zones: frozenset[str] | None = None
     ramp_k_per_min: float | None = 1.0  # None: no ramp
+    # W55: the setpoint's fall after a group that needed warmer water. None: the ramp's rate.
+    fall_k_per_min: float | None = None
     decision_interval_s: float = 300.0
     # One freshness rule (O1): a steady reading is not a stale one. VT reports when its room
     # sensor last changed, which a steady room does not do for hours; a zone is unknown by its
@@ -464,6 +479,8 @@ class ControlConfig:
             raise ValueError("the decision interval must be positive")
         if self.ramp_k_per_min is not None and self.ramp_k_per_min <= 0:
             raise ValueError("the ramp must be positive")
+        if self.fall_k_per_min is not None and self.fall_k_per_min <= 0:
+            raise ValueError("the fall's rate must be positive")
 
 
 @dataclass(frozen=True, slots=True)
@@ -617,6 +634,17 @@ class ControlState:
     # What the last water decision followed — the groups that claimed the water, those that set it,
     # and the caps of valves that do not close: a change is decided at once.
     water_followed: WaterFollowed = ((), (), ())
+    # W55: the groups whose claim the setpoint has already met — each from the first step that
+    # commands a setpoint while it calls until it neither calls nor is held, its valve closed for
+    # safety or not; and those of them, circuits of other automation, whose need entity has given
+    # no number since. In memory only, and gone with a hand-back: a new session starts without.
+    water_joined: frozenset[str] = frozenset()
+    water_unread: frozenset[str] = frozenset()
+    # W55, the fall's own rate: what each group that called or was held needed of the boiler's water
+    # at the last step that commanded a setpoint, its valve closed for safety or not; and whether
+    # the fall after such a group runs. In memory only, gone with a fault and a hand-back.
+    water_needs: Mapping[str, float] = field(default_factory=dict)
+    water_falling: bool = False
     # W33: the outdoor cut-off, followed at every step — control on or off — and never stored:
     # after a restart it starts "not holding" (W33-D7).
     cutoff: CutoffState = field(default_factory=CutoffState)
@@ -807,6 +835,10 @@ def _release(
         correction_at_top=False,
         rooms={zone_id: replace(pace, short_since=None) for zone_id, pace in state.rooms.items()},
         water=WaterState(),  # W32: control switched off or handed back ends every group's hold
+        water_joined=frozenset(),
+        water_unread=frozenset(),
+        water_needs={},
+        water_falling=False,
         first_enabled=True,
     )
     return new_state, ControlDecision(mode, None, hand_back=state.controlling, reasons=(reason,))
@@ -1176,9 +1208,13 @@ def _heating_decision(
     )
     # A circuit's need changing — one starting or ending to ask — is decided at once (I8, F3);
     # so is a group starting or ending to claim the water, or another one setting it, and the
-    # start after a pause (W32).
+    # start after a pause (W32); and a group joining, also one whose hold ran already (W55).
     circuit_need = _highest(for_water.floor, chosen.exact)
-    changed = circuit_need != state.circuit_need or followed != state.water_followed
+    changed = (
+        circuit_need != state.circuit_need
+        or followed != state.water_followed
+        or chosen.joining is not None
+    )
     if changed or chosen.after_pause or _water_due(state, now, config, lowest_now):
         water: list[Reason] = [_OUTDOOR_REASON[outdoor.source]]
         upper = limit_flow(1e6, config.limits, circuit_max, config.boiler_max).value
@@ -1244,9 +1280,14 @@ def _heating_decision(
         # a mere hold — of a call in the recognition period, when nothing was decided — the start
         # is still to come: the next call is it.
         state = replace(state, water=started(state.water))
+    state = _remember_joined(state, inputs, config, chosen.called)
     cap = install_cap(config.limits, circuit_max, config.boiler_max)
+    falling = _falls(state, chosen.held, previous, target)
+    own_rate = falling and config.fall_k_per_min is not None
+    rate = config.fall_k_per_min if own_rate else config.ramp_k_per_min
     # A step counts a minute at most here too: a clock jumping forward is no hour of ramp (PB-28).
-    setpoint, ramping = _ramp(previous, target, cap, counted_s, config.ramp_k_per_min)
+    setpoint, ramping = _ramp(previous, target, cap, counted_s, rate, chosen.joining)
+    state = replace(state, water_needs=chosen.held, water_falling=falling and setpoint > target)
 
     mode = _heating_mode(fault, want_heat, outdoor.effective is None)
     reasons = (*water_reasons[:1], heat_reason, *water_reasons[1:])
@@ -1618,12 +1659,20 @@ def _follow_water(
     """When each group last called, after this step. The boiler's fault ends every hold, whoever
     calls. "Stopped" and the outdoor cut-off (``stopped``) end those of VT's rooms; a circuit run by
     other automation that asks then goes on having its water, as the boiler goes on heating for it
-    (``_want_heat``), but holds nothing once it stops asking. Nothing where the main curve is the
-    only water."""
+    (``_want_heat``), but holds nothing once it stops asking. A group that neither calls nor is held
+    is no longer remembered as having joined (W55); its last need stays until the next setpoint
+    (``_falls``), but for a fault. Nothing where the main curve is the only water."""
     if not _grouped(config):
         return state
     if inputs.boiler_fault:
-        return replace(state, water=WaterState())
+        return replace(
+            state,
+            water=WaterState(),
+            water_joined=frozenset(),
+            water_unread=frozenset(),
+            water_needs={},
+            water_falling=False,
+        )
     before = state.water
     rooms = _water_rooms(inputs, config)
     callers = water_callers(rooms, inputs.now, config.zone_max_age_s)
@@ -1639,7 +1688,43 @@ def _follow_water(
         asking=_asking_groups(inputs, config),
         closed={circuit_group(circuit_id) for circuit_id in inputs.mixing_closed},
     )
-    return replace(state, water=water)
+    still = held_groups(water, inputs.now)
+    return replace(
+        state,
+        water=water,
+        water_joined=state.water_joined & still,
+        water_unread=state.water_unread & still,
+    )
+
+
+def _joins(state: ControlState, need: GroupNeed, read: Collection[str]) -> bool:
+    """W55: the group claims the water and calls now, and the setpoint has not met this claim yet —
+    or only without the need its circuit's entity gives now for the first time (``read``: the groups
+    whose need reads a number)."""
+    if not (need.claims and need.calling) or need.own_setpoint:
+        return False
+    key = need.group_id
+    return key not in state.water_joined or (key in state.water_unread and key in read)
+
+
+def _remember_joined(
+    state: ControlState, inputs: ControlInputs, config: ControlConfig, called: Collection[str]
+) -> ControlState:
+    """W55: the memory after a step that commands a setpoint. ``called``: the groups that call now,
+    a valve closed for safety or not — a group only held is not added: its next call joins. The
+    number a need entity gives counts only while its circuit asks: one that came during the hold is
+    stepped to at the next call."""
+    if not called:
+        return state
+    now = frozenset(called)
+    others = {circuit_group(o.circuit_id) for o in config.other_automation if o.grouped}
+    begun = (now - state.water_joined) & others
+    read = now & _exact_needs(inputs, config).keys()
+    return replace(
+        state,
+        water_joined=state.water_joined | now,
+        water_unread=(state.water_unread | begun) - read,
+    )
 
 
 def _choose(
@@ -1675,7 +1760,11 @@ class _Chosen:
     is decided at once; ``claiming``: the groups that call or are held; ``calling``: one of them
     calls now, or a circuit run by other automation without a group asks; ``groups``: those told to
     set the water; ``after_pause``: the setpoint starts at its target (R5.3); ``second``: the
-    circuit the boiler mixes itself — among ``claiming`` only where it needs of this water."""
+    circuit the boiler mixes itself — among ``claiming`` only where it needs of this water;
+    ``called``: the groups that call, a valve closed for safety or not; ``held``: what those that
+    call or are held need of the boiler's water, likewise; ``joining``: the highest need among the
+    groups that join at this step (W55, ``_joins``) and may step up at once — not beside another
+    circuit's mixing valve the plugin runs —, ``None`` without one."""
 
     main: bool = True
     need: float | None = None
@@ -1685,6 +1774,9 @@ class _Chosen:
     after_pause: bool = False
     source: WaterSource | None = None
     second: GroupNeed | None = None
+    called: tuple[str, ...] = ()
+    held: Mapping[str, float] = field(default_factory=dict)
+    joining: float | None = None
 
     @property
     def groups(self) -> tuple[str, ...]:
@@ -1706,8 +1798,9 @@ def _choose_water(
     also where a circuit run by other automation without a group asks, as it did before W32, and
     where ``waits_at_main``: nothing can ask for heat and no outdoor temperature is known, so
     ``main_water`` is the lowest water, never a circuit's design point (decision 3). While such a
-    circuit without a group asks, the house does not pause: a group that begins to call beside it
-    changes the water by the ramp."""
+    circuit without a group asks, the house does not pause: its own need changes the water by the
+    ramp, and a group that begins to call beside it joins as beside any other group without a mixing
+    valve the plugin runs (W55)."""
     if not _grouped(config):
         return _Chosen()
     decided = _choose(state, inputs, config, main_water, inputs.mixing_closed)
@@ -1719,7 +1812,8 @@ def _choose_water(
     mixed = {g.group_id for g in config.own_water if g.mixer is Mixer.BOILER}
     second = next((need for need in decided.needs if need.group_id in mixed), None)
     source = _with_other_circuits(decided, inputs, config, asks, main_water)
-    exact = max((v for k, v in _exact_needs(inputs, config).items() if k in claiming), default=None)
+    read = _exact_needs(inputs, config)
+    exact = max((v for k, v in read.items() if k in claiming), default=None)
     others = any(o.circuit_id in asks.asking for o in config.other_automation if not o.grouped)
     if claiming:
         on_main = {g.group_id for g in water_groups(config) if g.choice is WaterChoice.MAIN}
@@ -1737,7 +1831,30 @@ def _choose_water(
         group.claims and group.calling and not group.own_setpoint for group in decided.needs
     )
     after_pause = decided.after_pause and not others
-    return _Chosen(main, need, exact, tuple(claiming), calling, after_pause, source, second)
+    called = tuple(group.group_id for group in decided.needs if group.holds and group.calling)
+    held = {n.group_id: n.boiler for n in decided.needs if n.holds and not n.own_setpoint}
+    # W55, rule 8: in a house with another circuit whose mixing valve the plugin runs, the ramp: a
+    # leap would keep its mixed water too hot too long. Whether that circuit calls, is held or
+    # neither: after its hold a valve run through its controller's target stays open, and one run by
+    # position takes up to ``mixing.VALVE_RUN_S`` to close.
+    valves = {circuit_group(circuit.circuit_id) for circuit in config.mixing}
+    joining = max(
+        (n.boiler for n in decided.needs if _joins(state, n, read) and not valves - {n.group_id}),
+        default=None,
+    )
+    return _Chosen(
+        main,
+        need,
+        exact,
+        tuple(claiming),
+        calling,
+        after_pause,
+        source,
+        second,
+        called=called,
+        held=held,
+        joining=joining,
+    )
 
 
 def _second_circuit(
@@ -2116,16 +2233,48 @@ def _limit_time(state: ControlState, top: bool, held: bool) -> float:
     return state.correction_limit_s + state.water_s
 
 
+def _falls(
+    state: ControlState, held: Mapping[str, float], previous: float | None, target: float
+) -> bool:
+    """W55: whether the setpoint falls after a group that needed warmer water, so at the fall's own
+    rate: from the step such a group neither calls nor is held any more (``held``: those that do
+    now) with its last need above the target, until the target is reached or no longer below the
+    setpoint, whatever moves it meanwhile. ``previous`` ``None``: the setpoint starts at its
+    target."""
+    if previous is None or previous <= target + _EPSILON:
+        return False
+    return state.water_falling or any(
+        need > target + _EPSILON for key, need in state.water_needs.items() if key not in held
+    )
+
+
+# W55: the step up at once ends this far below the joining group's need. The ramp then sends the
+# boiler a second value at least ``guards.CLIP_SPREAD_K`` from the first, by which the guard tells
+# the boiler's own limit from another controller.
+JOIN_BELOW_K = 2.0
+
+
 def _ramp(
-    previous: float | None, target: float, cap: float, step_s: float, rate: float | None
+    previous: float | None,
+    target: float,
+    cap: float,
+    step_s: float,
+    rate: float | None,
+    joining: float | None = None,
 ) -> tuple[float, bool]:
     """The setpoint for this step: towards ``target`` at ``rate`` K per minute, at every step.
     The first setpoint of a session is the target itself; an installation cap (``cap``: the
     hard maximum, the circuit's, the boiler's) that fell below the last setpoint applies at
-    once, while a falling curve is followed at the ramp's rate (S-23). Whether the ramp held the
-    setpoint back."""
+    once, while a falling curve is followed at the ramp's rate (S-23). ``joining`` (W55): what a
+    group that joins at this step needs. A setpoint lower than ``JOIN_BELOW_K`` below it, or below
+    the target where that is lower, goes up to there in this step, however short; the ramp goes on
+    from the next one. Whether the ramp held the setpoint back."""
     if previous is None or previous > cap or rate is None:
         return target, False
+    if joining is not None:
+        start = min(joining, target) - JOIN_BELOW_K
+        if start > previous + _EPSILON:
+            return start, True
     delta = target - previous
     allowed = rate * step_s / 60.0
     if abs(delta) <= allowed:

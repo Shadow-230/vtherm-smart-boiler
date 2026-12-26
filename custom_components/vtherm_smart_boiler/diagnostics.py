@@ -120,6 +120,9 @@ def _control(coordinator: SmartBoilerCoordinator) -> dict[str, Any] | None:
         # version (not) and whether control runs it — off where not offered, whatever is stored.
         "comfort_correction_offered": comfort_correction_offered(),
         "comfort_correction_on": control.options.loop.control.comfort_correction,
+        # W55: the setpoint's fall after a warmer circuit, K a minute, as control reads it; None:
+        # the ramp's rate, empty or where the setting does not apply.
+        "fall_k_per_min": control.options.loop.control.fall_k_per_min,
         # W33: the outdoor cut-off — the option as control reads it, and its state with the value
         # it read (``status.cutoff`` above has the same state, its times as timestamps).
         "outdoor_cutoff": _cutoff(control.options, status.cutoff, status.cutoff_holds),

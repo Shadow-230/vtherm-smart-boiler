@@ -239,7 +239,7 @@
           "add_circuit": "Add circuit",
           "control": "Control device",
           "mode": "Control mode",
-          "control_curve": "Lowest water temperature",
+          "control_curve": "Boiler water temperature",
           "control_behaviour": "Link with Versatile Thermostat",
           "control_alarms": "When the boiler does not listen or another controller drives it",
           "finish": "Create",
@@ -292,7 +292,7 @@
           "control": "Where its water is mixed, if at all. A floor loop with an RTL (return) valve has no mixing valve: choose straight from the boiler. Several circuits may be straight; one the boiler mixes itself is set only over ESPHome or EMS-ESP.",
           "unmixed_underfloor": "Does it feed floor loops with no mixer of their own (the boiler's is not one)? Until answered, control stays off: too hot water can damage a floor. “Yes” needs the floor's highest water and, if not straight from the boiler, its own water.",
           "has_mixer": "A mixer cools the boiler's water for this circuit; a pump does not. A wrong “Yes” can overheat a floor. With “No” its “Highest water temperature” caps the boiler's water for the whole house. Unanswered: all works as before.",
-          "water_choice": "The main curve, a curve of its own (set on the Smart Boiler page) or a fixed temperature. The warmest water any heating circuit needs wins. Too cool: rooms stay cold. With two straight circuits, control waits for an answer.",
+          "water_choice": "The main curve, a curve of its own (set on the Smart Boiler page) or a fixed temperature. The warmest water any heating circuit needs wins. Too cool: rooms stay cold. With two straight circuits, control waits for an answer. How fast the water falls after a warmer circuit is set by “Floor curve ramp” under “Boiler water temperature”.",
           "water_temperature": "The water this circuit gets while it heats, whatever the weather. Too high: rooms too warm and more gas; too low: rooms stay cold. Behind a hydraulic separator it may arrive cooler.",
           "floor_choice": "Counts while only the floor rooms heat; with radiators on, the floor gets their water. Take the main curve where the loops have a return limiter, a mixer set by hand, or run on the radiators' return: else the floor may stay cold.",
           "floor_temperature": "The water while only the underfloor rooms heat, whatever the weather. Too high: a hot floor and more gas; too low: rooms stay cold.",
@@ -397,13 +397,15 @@
         }
       },
       "control_curve": {
-        "title": "Lowest water temperature",
-        "description": "The lowest water temperature; the heating curve itself is set on the Smart Boiler page, and the water stays under the circuits' maximum ({circuit_max}; {max_flow_default} if none) and the boiler's ({boiler_max}).",
+        "title": "Boiler water temperature",
+        "description": "The water the boiler gives; the heating curve itself is set on the Smart Boiler page, and the water stays under the circuits' maximum ({circuit_max}; {max_flow_default} if none) and the boiler's ({boiler_max}).",
         "data": {
-          "hard_min": "Lowest water temperature"
+          "hard_min": "Lowest water temperature",
+          "fall_k_per_min": "Floor curve ramp"
         },
         "data_description": {
-          "hard_min": "The coldest water the plugin sets; its default follows the boiler technology ({hard_min_default} for condensing). Too low: the boiler stops again and again in mild weather, and one that does not condense condenses in its flue."
+          "hard_min": "The coldest water the plugin sets; its default follows the boiler technology ({hard_min_default} for condensing). Too low: the boiler stops again and again in mild weather, and one that does not condense condenses in its flue.",
+          "fall_k_per_min": "How fast the water temperature is lowered once a warmer circuit stops calling. Too high: the boiler may cycle. Too low: the boiler gives too warm water for longer. Empty: as “Setpoint ramp”."
         }
       },
       "control_behaviour": {
@@ -571,7 +573,7 @@
           "add_circuit": "Add circuit",
           "control": "Control device",
           "mode": "Control mode",
-          "control_curve": "Lowest water temperature",
+          "control_curve": "Boiler water temperature",
           "control_behaviour": "Link with Versatile Thermostat",
           "control_alarms": "When the boiler does not listen or another controller drives it",
           "save": "Save and finish"
@@ -843,7 +845,7 @@
           "control": "Where its water is mixed, if at all. A floor loop with an RTL (return) valve has no mixing valve: choose straight from the boiler. Several circuits may be straight; one the boiler mixes itself is set only over ESPHome or EMS-ESP.",
           "unmixed_underfloor": "Does it feed floor loops with no mixer of their own (the boiler's is not one)? Until answered, control stays off: too hot water can damage a floor. “Yes” needs the floor's highest water and, if not straight from the boiler, its own water.",
           "has_mixer": "A mixer cools the boiler's water for this circuit; a pump does not. A wrong “Yes” can overheat a floor. With “No” its “Highest water temperature” caps the boiler's water for the whole house. Unanswered: all works as before.",
-          "water_choice": "The main curve, a curve of its own (set on the Smart Boiler page) or a fixed temperature. The warmest water any heating circuit needs wins. Too cool: rooms stay cold. With two straight circuits, control waits for an answer.",
+          "water_choice": "The main curve, a curve of its own (set on the Smart Boiler page) or a fixed temperature. The warmest water any heating circuit needs wins. Too cool: rooms stay cold. With two straight circuits, control waits for an answer. How fast the water falls after a warmer circuit is set by “Floor curve ramp” under “Boiler water temperature”.",
           "water_temperature": "The water this circuit gets while it heats, whatever the weather. Too high: rooms too warm and more gas; too low: rooms stay cold. Behind a hydraulic separator it may arrive cooler.",
           "floor_choice": "Counts while only the floor rooms heat; with radiators on, the floor gets their water. Take the main curve where the loops have a return limiter, a mixer set by hand, or run on the radiators' return: else the floor may stay cold.",
           "floor_temperature": "The water while only the underfloor rooms heat, whatever the weather. Too high: a hot floor and more gas; too low: rooms stay cold.",
@@ -920,13 +922,15 @@
         }
       },
       "control_curve": {
-        "title": "Lowest water temperature",
-        "description": "{now}The lowest water temperature; the heating curve itself is set on the Smart Boiler page, and the water stays under the circuits' maximum ({circuit_max}; {max_flow_default} if none) and the boiler's ({boiler_max}).",
+        "title": "Boiler water temperature",
+        "description": "{now}The water the boiler gives; the heating curve itself is set on the Smart Boiler page, and the water stays under the circuits' maximum ({circuit_max}; {max_flow_default} if none) and the boiler's ({boiler_max}).",
         "data": {
-          "hard_min": "Lowest water temperature"
+          "hard_min": "Lowest water temperature",
+          "fall_k_per_min": "Floor curve ramp"
         },
         "data_description": {
-          "hard_min": "The coldest water the plugin sets; its default follows the boiler technology ({hard_min_default} for condensing). Too low: the boiler stops again and again in mild weather, and one that does not condense condenses in its flue."
+          "hard_min": "The coldest water the plugin sets; its default follows the boiler technology ({hard_min_default} for condensing). Too low: the boiler stops again and again in mild weather, and one that does not condense condenses in its flue.",
+          "fall_k_per_min": "How fast the water temperature is lowered once a warmer circuit stops calling. Too high: the boiler may cycle. Too low: the boiler gives too warm water for longer. Empty: as “Setpoint ramp”."
         }
       },
       "control_behaviour": {
@@ -3638,7 +3642,7 @@
       "message": "The lowest water temperature must be below the curve's water on the coldest day: lower it, or raise the curve. Other reasons: {count}; see Control state."
     },
     "blocked_hard_min_above_max": {
-      "message": "The lowest water temperature is above the circuit's or the boiler's maximum: lower it under “Lowest water temperature”. Other reasons: {count}; see Control state."
+      "message": "The lowest water temperature is above the circuit's or the boiler's maximum: lower it under “Boiler water temperature”. Other reasons: {count}; see Control state."
     },
     "blocked_thermostat_on_off": {
       "message": "Control is not offered with an on/off contact on the gateway's thermostat terminals: after a Home Assistant crash the gateway's “heating off” would block it; the monitor keeps running. Other reasons: {count}; see Control state."
@@ -3710,7 +3714,7 @@
       "message": "The plugin does not control a boiler now: control is not set up, or the plugin is not running."
     },
     "blocked_lowest_water_from_manual": {
-      "message": "Enter the boiler's lowest water temperature from its manual, under “Lowest water temperature”. Other reasons: {count}; see Control state."
+      "message": "Enter the boiler's lowest water temperature from its manual, under “Boiler water temperature”. Other reasons: {count}; see Control state."
     },
     "blocked_boiler_technology_not_answered": {
       "message": "Say whether the boiler is low-temperature or standard, with its lowest water temperature from the manual, in the repair “Is the boiler low-temperature or standard?”. Other reasons: {count}; see Control state."
@@ -4148,7 +4152,7 @@
     },
     "lowest_water_suggestion": {
       "title": "The boiler keeps stopping at the lowest water temperature",
-      "description": "Over the last days ({days}), heating burns with the water set at {reference} that stopped within {limit} min because the water got warm enough, while rooms still wanted heat: {short} of {burns}. A warmer water temperature did not stop early so often. Consider raising the lowest water temperature to about {value} under “Lowest water temperature”; nothing changes until you do."
+      "description": "Over the last days ({days}), heating burns with the water set at {reference} that stopped within {limit} min because the water got warm enough, while rooms still wanted heat: {short} of {burns}. A warmer water temperature did not stop early so often. Consider raising the lowest water temperature to about {value} under “Boiler water temperature”; nothing changes until you do."
     },
     "lowest_water_suggestion_main_curve": {
       "title": "On the main curve's water the boiler keeps stopping at the lowest temperature",
