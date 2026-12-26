@@ -424,15 +424,20 @@ Also in the monitor:
   wall thermostat on a gateway: evidence and a suggestion; it changes no setting and writes nothing.
   The evidence is counted by water band (`core/water_bands.py`): each complete heating burn goes
   into a 2 K band (10 to 90 °C) of its setpoint at its start, and each day keeps per band the
-  burns counted and those short (`DaySummary.water_bands`), in two lists: the main curve's burns
-  and those of the hours another device held the boiler. The judgement takes the last 28 days, and
-  up to 180 where the plugin sets the water and a band is short of its 20 burns: the coldest
-  band with 20 burns, at most half of them short, is good enough. After the lowest water setting
-  changes, only the days begun since the change count (`SuggestionContext.lowest_since`), in
-  every band. More than half short with a warmer band that is not gives one 2 K step (never
-  above 50 °C, never closer than 2 K below the lowest cap); every band mostly short gives `short_everywhere`. The settings key is unchanged
-  (a new one would take the kept days from the heat loss); bands that cannot be true are read as
-  none and the day is kept. The estimate from power is the curve's own water at the outdoor
+  burns counted (long, short and undecided together), those short and those undecided
+  (`DaySummary.water_bands`, with the number of the counting rule), in two lists: the main curve's
+  burns and those of the hours another device held the boiler. A burn of 10 minutes or more is
+  long, a shorter one is short only where every condition holds, and any other burn looked at is
+  undecided. Each band has the least share (short / all) and the most ((short + undecided) / all).
+  The judgement takes the last 28 days, and up to 180 where the plugin sets the water and a band
+  is short of its 20 burns: the coldest band with 20 burns, the most at most half, is good enough.
+  After the lowest water setting changes, only the days begun since the change count
+  (`SuggestionContext.lowest_since`), in every band. The least above half with a warmer band that
+  is good gives one 2 K step (never above 50 °C, never closer than 2 K below the lowest cap);
+  every band mostly short gives `short_everywhere`; any other case, `undecided`, with no value and
+  no repair issue. The settings key is unchanged (a new one would take the kept days from the heat
+  loss); bands that cannot be true are read as none and the day is kept; days stored without the
+  current rule are counted again from the 8-day history where it reaches. The estimate from power is the curve's own water at the outdoor
   temperature where the house needs the boiler's lowest power
   (`curve.flow(model.outdoor_at_load(lowest power))`, the diagnosis's own model, so both building
   values must count); it assumes the curve just keeps the rooms warm with the valves open, so it

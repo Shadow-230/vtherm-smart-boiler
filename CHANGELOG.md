@@ -64,7 +64,11 @@ are GitHub pre-releases.
   the boiler's power now reads the curve at the diagnosis's own crossover, and holds only if the
   curve just keeps the rooms warm with the valves open. After you change the lowest water
   temperature, the evidence starts anew from that day. Before, the reference was the lowest
-  water set.
+  water set. A burn of 10 minutes or more now counts as long, whatever ended it and however
+  open the valves were; burns that cannot be judged are counted as undecided, and where they
+  could change the verdict the card says "Cannot tell" and gives no value. Days already counted
+  are counted again as far as the 8-day history reaches. Before, in houses where VT ends most
+  calls early or the valves are seldom half open, a burn hardly ever counted.
 - **Tested versions**: the plugin is now tested on Versatile Thermostat 13.0.2 and `vtherm_api`
   0.15.0. Before, the tests ran on 13.0.0 and 0.14.1. The plugin needed no change, and the oldest
   versions it works with stay the same. The repair issue "Versatile Thermostat is too old for the
