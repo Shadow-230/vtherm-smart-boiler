@@ -1,11 +1,17 @@
 """The minimum flow temperature's judgement by water bands, the estimate from the boiler's minimum
-power, and the wall thermostat's fallback (X6; decision 2, S-02, S-56; Q3.4; W53).
+power, and the wall thermostat's fallback (X6; decision 2, S-02, S-56; Q3.4; W53; W54).
 
 W53 (``plan-w34-measured-values.md``): the evidence is each day's burns counted per 2 K band of the
 setpoint at their start (``core.water_bands``, tested in ``test_water_bands.py``); here they are
 judged over days — the coldest band with at least 20 burns, at most half of them short: good enough;
 more than half short and a warmer band that is not: one step, the judged band's upper edge; every
 band with enough burns mostly short: no value (``short_everywhere``); none with 20 burns: no data.
+
+W54 (``plan-w54-undecided-burns.md``): a band's burns are of three kinds — long, short, undecided —
+and "all" is the three together. A band has two shares: the least, short / all, and the most,
+(short + undecided) / all. It is good where the most is at most a half, mostly short where the least
+is above a half, else not known; the new state ``undecided`` (no value) is where the coldest band
+or, with the coldest mostly short, a warmer one is not known and none is good.
 Written from the plan and the contract (``suggest_lowest_water(days, source, missing, now,
 options, context)``), not from the code.
 """
@@ -58,8 +64,8 @@ PLUGIN = SuggestionContext(set_by=WaterSetBy.PLUGIN, lowest=20.0, caps=(70.0,))
 DEVICE = SuggestionContext(set_by=WaterSetBy.DEVICE, caps=(70.0,))
 
 
-def band(low: int, counted: int, short: int) -> WaterBand:
-    return WaterBand(low, counted, short)
+def band(low: int, counted: int, short: int, undecided: int = 0) -> WaterBand:
+    return WaterBand(low, counted, short, undecided)
 
 
 def day(
@@ -85,8 +91,8 @@ def suggest(
     return suggest_lowest_water(days, source, missing, NOW, options, context)
 
 
-def one(*rows: tuple[int, int, int], context: SuggestionContext = PLUGIN) -> LowestWaterSuggestion:
-    """The judgement of one day holding the bands ``(low, counted, short)``."""
+def one(*rows: tuple[int, ...], context: SuggestionContext = PLUGIN) -> LowestWaterSuggestion:
+    """The judgement of one day holding the bands ``(low, counted, short[, undecided])``."""
     return suggest([day(0, tuple(band(*row) for row in rows))], context)
 
 
@@ -237,6 +243,203 @@ def test_the_judgement_does_not_depend_on_the_order_of_days_nor_how_the_burns_ar
     big = [day(2, (band(30, 15, 14), band(34, 30, 3))), day(8, (band(30, 15, 14),))]
     assert suggest(big).state is SuggestionState.SUGGESTION
     assert suggest(big) == suggest(list(reversed(big)))
+
+
+# --- W54: the burns that cannot be judged --------------------------------------------------------
+
+
+def test_the_undecided_state_is_a_state_of_its_own() -> None:
+    assert SuggestionState.UNDECIDED.value == "undecided"
+    assert SuggestionState.UNDECIDED not in (
+        SuggestionState.SUGGESTION,
+        SuggestionState.GOOD_ENOUGH,
+        SuggestionState.SHORT_EVERYWHERE,
+        SuggestionState.NO_DATA,
+    )
+    assert LowestWaterSuggestion(SuggestionState.NO_DATA).undecided == 0
+
+
+@pytest.mark.parametrize(
+    ("counted", "short", "undecided", "state"),
+    [
+        (20, 10, 0, SuggestionState.GOOD_ENOUGH),  # least = most = exactly a half
+        (20, 5, 5, SuggestionState.GOOD_ENOUGH),  # the most exactly a half
+        (20, 0, 10, SuggestionState.GOOD_ENOUGH),
+        (20, 0, 0, SuggestionState.GOOD_ENOUGH),
+        (20, 5, 6, SuggestionState.UNDECIDED),  # the most just over, the least under
+        (20, 10, 1, SuggestionState.UNDECIDED),  # the least exactly a half is not above it
+        (20, 0, 11, SuggestionState.UNDECIDED),
+        (20, 0, 20, SuggestionState.UNDECIDED),
+        (20, 10, 10, SuggestionState.UNDECIDED),
+        (20, 11, 0, SuggestionState.SHORT_EVERYWHERE),  # the least just over a half
+        (20, 11, 9, SuggestionState.SHORT_EVERYWHERE),
+        (21, 11, 10, SuggestionState.SHORT_EVERYWHERE),
+        (21, 10, 0, SuggestionState.GOOD_ENOUGH),
+        (21, 5, 5, SuggestionState.GOOD_ENOUGH),  # 10 of 21 is under a half
+        (21, 5, 6, SuggestionState.UNDECIDED),  # 11 of 21 is over it: not known
+    ],
+)
+def test_a_band_is_good_where_the_most_is_at_most_a_half_and_short_where_the_least_is_over(
+    counted: int, short: int, undecided: int, state: SuggestionState
+) -> None:
+    """Burns of all three kinds count; the least share is short / all, the most is (short +
+    undecided) / all. Good: the most at most a half. Mostly short: the least above a half. Else
+    the band is not known: ``undecided``, with no value and the band's own figures."""
+    found = one((30, counted, short, undecided))
+    assert found.state is state
+    assert found.value is None
+    assert (found.reference, found.reference_to) == (30.0, 32.0)
+    assert (found.counted, found.short, found.undecided) == (counted, short, undecided)
+    assert issue_outcome(found, PLUGIN) is IssueOutcome.DROP
+
+
+@pytest.mark.parametrize(
+    ("counted", "short", "undecided", "state"),
+    [
+        (19, 0, 19, SuggestionState.NO_DATA),  # 19 burns of any kind are too few
+        (10, 5, 4, SuggestionState.NO_DATA),
+        (20, 0, 20, SuggestionState.UNDECIDED),
+    ],
+)
+def test_the_twenty_burns_a_band_needs_are_of_all_three_kinds(
+    counted: int, short: int, undecided: int, state: SuggestionState
+) -> None:
+    found = one((30, counted, short, undecided))
+    assert found.state is state
+    assert found.value is None
+    assert found.counted == counted
+    if state is SuggestionState.NO_DATA:
+        assert found.reference == 30.0  # the fullest band's, as before
+
+
+def test_the_bands_shown_carry_their_undecided_burns() -> None:
+    found = one((30, 30, 12, 6), (34, 25, 3))
+    assert {(b.low, b.counted, b.short, b.undecided) for b in found.bands} == {
+        (30, 30, 12, 6),
+        (34, 25, 3, 0),
+    }
+    assert found.short_share == pytest.approx(12 / 30)  # the least, known short
+
+
+def test_the_coldest_band_not_known_is_undecided_whatever_is_warmer() -> None:
+    """The coldest band with 20 burns is judged: not known there, nothing is suggested, not good
+    enough either — a good or a mostly short band above does not change that."""
+    for warmer in ((34, 30, 3), (34, 30, 25), (34, 30, 10, 5)):
+        found = one((30, 30, 12, 6), warmer)
+        assert found.state is SuggestionState.UNDECIDED, warmer
+        assert found.value is None
+        assert (found.reference, found.counted, found.undecided) == (30.0, 30, 6)
+
+
+@pytest.mark.parametrize(
+    ("warmer", "state", "value"),
+    [
+        ((34, 30, 3), SuggestionState.SUGGESTION, 32.0),
+        ((34, 30, 10, 5), SuggestionState.SUGGESTION, 32.0),  # the most exactly a half: good
+        ((34, 30, 0, 15), SuggestionState.SUGGESTION, 32.0),
+        ((34, 30, 10, 6), SuggestionState.UNDECIDED, None),  # not known
+        ((34, 20, 0, 20), SuggestionState.UNDECIDED, None),
+        ((34, 19, 0, 19), SuggestionState.SHORT_EVERYWHERE, None),  # too few to speak
+        ((34, 30, 16, 0), SuggestionState.SHORT_EVERYWHERE, None),
+        ((34, 30, 16, 14), SuggestionState.SHORT_EVERYWHERE, None),
+    ],
+)
+def test_a_mostly_short_coldest_band_is_judged_by_the_warmer_ones(
+    warmer: tuple[int, ...], state: SuggestionState, value: float | None
+) -> None:
+    """Coldest mostly short (20 of 30 short, 5 undecided): a warmer band that is good gives the
+    one step; every warmer band mostly short, or none with 20 burns: ``short_everywhere``;
+    otherwise (one not known, none good): ``undecided``."""
+    found = one((30, 30, 20, 5), warmer)
+    assert found.state is state
+    assert found.value == value
+    if state is SuggestionState.UNDECIDED:  # it names the warmer band that is not known
+        assert found.reference == float(warmer[0])
+    else:
+        assert (found.reference, found.counted, found.short, found.undecided) == (30.0, 30, 20, 5)
+
+
+def test_the_band_undecided_names_is_the_one_not_known() -> None:
+    """The coldest mostly short, the warmer one above it not known, none good: the verdict names
+    that warmer band, its edges and its burns."""
+    found = one((30, 30, 20, 5), (34, 30, 10, 6))
+    assert found.state is SuggestionState.UNDECIDED
+    assert (found.reference, found.reference_to) == (34.0, 36.0)
+    assert (found.counted, found.short, found.undecided) == (30, 10, 6)
+    assert found.value is None
+
+
+def test_a_good_band_further_up_is_enough_while_one_between_is_not_known() -> None:
+    found = one((30, 30, 20, 5), (34, 30, 10, 6), (38, 30, 3))
+    assert found.state is SuggestionState.SUGGESTION
+    assert found.value == 32.0
+    assert (found.reference, found.counted, found.short, found.undecided) == (30.0, 30, 20, 5)
+    not_good = one((30, 30, 20, 5), (34, 30, 10, 6), (38, 30, 25))
+    # One band not known and none good: not "short everywhere".
+    assert not_good.state is SuggestionState.UNDECIDED
+    assert not_good.value is None
+
+
+@pytest.mark.parametrize(
+    ("caps", "state"),
+    [
+        ((70.0,), SuggestionState.SUGGESTION),
+        ((31.0,), SuggestionState.NOT_APPLICABLE),  # no step fits under the caps: as before
+        ((32.0,), SuggestionState.NOT_APPLICABLE),
+    ],
+)
+def test_the_step_stays_under_the_caps_where_the_coldest_band_has_undecided_burns(
+    caps: tuple[float, ...], state: SuggestionState
+) -> None:
+    found = one((30, 30, 20, 5), (34, 30, 3), context=with_caps(*caps))
+    assert found.state is state
+    assert (found.value is not None) is (state is SuggestionState.SUGGESTION)
+    assert (found.counted, found.short, found.undecided) == (30, 20, 5)
+
+
+def test_the_burns_of_a_band_are_summed_over_the_days_with_their_undecided_ones() -> None:
+    """Two days of 10 burns, 2 short and 4 undecided each: 20 burns, 4 short, 8 undecided — 12 of
+    20 could be short, over a half: not known. With 3 undecided each, exactly a half: good."""
+    days = [day(1, (band(30, 10, 2, 4),)), day(5, (band(30, 10, 2, 4),))]
+    found = suggest(days)
+    assert found.state is SuggestionState.UNDECIDED
+    assert (found.counted, found.short, found.undecided) == (20, 4, 8)
+    assert suggest(list(reversed(days))) == found
+    fewer = suggest([day(1, (band(30, 10, 2, 3),)), day(5, (band(30, 10, 2, 3),))])
+    assert fewer.state is SuggestionState.GOOD_ENOUGH
+    assert (fewer.counted, fewer.short, fewer.undecided) == (20, 4, 6)
+
+
+def test_an_undecided_band_does_not_reach_further_back() -> None:
+    """Older days help only a band short of 20 burns of all kinds: 20 burns, all undecided, in the
+    last 28 days are judged on those, whatever 40 long ones said in the summer; 19 of them take
+    the older days."""
+    enough = [day(2, (band(30, 20, 0, 20),)), day(100, (band(30, 40, 0, 0),))]
+    found = suggest(enough, PLUGIN)
+    assert found.state is SuggestionState.UNDECIDED
+    assert (found.counted, found.undecided) == (20, 20)
+    short_of = [day(2, (band(30, 19, 0, 19),)), day(100, (band(30, 40, 0, 0),))]
+    taken = suggest(short_of, PLUGIN)
+    assert taken.state is SuggestionState.GOOD_ENOUGH
+    assert (taken.counted, taken.undecided) == (59, 19)
+    assert suggest(short_of, DEVICE).state is SuggestionState.NO_DATA  # a device's: 28 days
+
+
+def test_a_missing_signal_or_nothing_heating_still_comes_before_the_undecided() -> None:
+    days = [day(0, (band(30, 30, 12, 6),))]
+    assert suggest(days, missing=("flame",)).state is SuggestionState.INACTIVE
+    standalone = replace(DEVICE, nothing_heats=True)
+    assert suggest(days, standalone).state is SuggestionState.NOT_APPLICABLE
+    assert suggest(days, standalone).value is None
+
+
+def test_bands_stored_by_the_release_candidate_say_nothing_here() -> None:
+    """Negative: a day whose stored bands were read as none (the rule missing) adds no burn,
+    whatever the other days hold: an undecided band's evidence is never borrowed from it."""
+    old = replace(day(3), water_bands=None)
+    found = suggest([old, day(0, (band(30, 30, 12, 6),))])
+    assert found.state is SuggestionState.UNDECIDED
+    assert found.counted == 30
 
 
 # --- the caps and the ceiling --------------------------------------------------------------------
@@ -752,6 +955,7 @@ def test_the_evidence_judging_it_gone_drops_it() -> None:
         SuggestionState.GOOD_ENOUGH,
         SuggestionState.NO_DATA,
         SuggestionState.SHORT_EVERYWHERE,
+        SuggestionState.UNDECIDED,
     ):
         assert issue_outcome(suggestion(state), SuggestionContext()) is IssueOutcome.DROP
     broken = suggestion(SuggestionState.SUGGESTION, value=None)

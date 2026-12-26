@@ -607,6 +607,34 @@ async def test_heating_curve_with_control_and_its_suggestion(rig: Rig) -> None:
     assert fahrenheit["water_now"] == round(curve["water_now"] * 9 / 5 + 32, 1)
 
 
+async def test_heating_curve_tells_the_burns_that_could_not_be_judged(rig: Rig) -> None:
+    """W54: the assistant's answer follows the sensor's attributes: the state ``undecided`` with
+    its text, no value, the burns counted and the undecided ones — never a number made up."""
+    from homeassistant.util import dt as dt_util
+
+    from .harness import analyse_now
+    from .test_minimum_flow_bands import bands_of, day_with
+
+    await exposed_rig(rig)
+    coordinator = rig.entry.runtime_data if rig.entry is not None else None
+    assert coordinator is not None
+    now = dt_util.utcnow().timestamp()
+    coordinator.daily = {
+        now - 3 * 86400.0: day_with(
+            now - 3 * 86400.0, coordinator.settings_key, bands_of((50, 30, 12, 6))
+        )
+    }
+    await analyse_now(coordinator)
+    sensor = rig.state("sensor", "lowest_water_suggestion").attributes
+    suggestion = (await answer(rig.hass, "heating_curve"))["mild_days_lowest_water"]
+    assert suggestion["state"] == "undecided"
+    assert suggestion["value"] is None
+    assert suggestion["state_text"]
+    assert suggestion["state_text"] != "undecided"
+    assert suggestion["counted_burns"] == 30
+    assert suggestion["undecided_burns"] == sensor["undecided_burns"] == 6
+
+
 async def test_rooms_only_those_whose_thermostat_is_exposed(rig: Rig) -> None:
     """The rooms' tool tells a VT thermostat only while its climate is exposed to the assistant
     — none otherwise, and nothing of the others."""
