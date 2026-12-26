@@ -162,6 +162,17 @@ the water temperature after them).
   Boiler may hold the burner against VT's call (principle 12; the owner, 2026-12-15: later,
   ideally after that plugin), on 0.4's counts and the simulator; W21's second part, with VT's
   author.
+- **W59, a room calls when VT says it heats** (the owner, 2026-12-26: on the list for later, not for the
+  release in the making): one rule for every house, whatever the thermostat's type and the circuit.
+  W32 brought it to the rooms shown as calling and to the choice of the water (`zone_calls`), for
+  VT's direct valve control; VT's older "device active" (`zone_wants_heat`) still decides for a
+  circuit run by other automation, which asks for the boiler through its rooms, and for the notice
+  that the boiler does not heat because its relay stays off while control is off.
+  The risk: with a circuit run by other automation and heads whose valve VT sets itself, the boiler
+  could start more often for a room nearly warm. To check before it is built: the number of starts,
+  and whether VT's minimum opening and flow are enough or Smart Boiler needs a guard of its own.
+  To be tried on different houses: every type of thermostat VT has, with other automation and
+  without, small boilers and large.
 - **Without a number:** other switches (a valve entity as the heating's switch, relay commands
   beyond a switch), if a user asks; the control bench, [`plan-b0-bench.md`](plan-b0-bench.md), a
   repository of its own, holding nothing up.

@@ -54,6 +54,7 @@ liczą; nic w nich nie zmienia tego, co trafia do kotła.
 | Później | — | Bez trybu monitorowania dla całej wtyczki: wyłączenie albo same podpowiedzi osobno dla każdej funkcji automatycznej | w `plan-0.3.md` |
 | Później | — | Po wydaniu VTherm Fine-Grained Demand: Smart Boiler dostosowany do niej (bez ostrzeżenia, że pokoje nie mogą wezwać kotła, teksty o progach VT) | w `plan-0.3.md` |
 | Później | B0 | Stanowisko porównujące wersje sterowania na symulatorze, pewnie we własnym repozytorium; nic nie zbudowano; czeka na decyzje właściciela (B0); niczego nie wstrzymuje | [`plan-b0-bench.md`](../../en/development/plans/plan-b0-bench.md) |
+| Później | W59 | Jedna zasada w każdym domu: pokój woła, gdy VT mówi, że grzeje, niezależnie od typu termostatu i obiegu; w większości miejsc zrobiona z W32, zostały obiegi sterowane inną automatyką i komunikat o kotle, który nie grzeje przy wyłączonym sterowaniu. Najpierw sprawdzić liczbę startów kotła | w `plan-0.3.md` |
 | Później | — | Inne przełączniki (encja zaworu jako włącznik grzania, polecenia przekaźnika poza włącznikiem), jeśli ktoś poprosi | w `plan-0.3.md` |
 | Później | — | Relacje między pokojami jako osobna wtyczka, mniejsza niż Smart Boiler (z `plan-i16-long-burn.md`) | w `plan-0.3.md` |
 | Później, odłożone | T1, T12 | Szablony urządzeń: ankieta testerów (T1) czeka, aż będą testerzy; pełny J4 (T12) czeka, aż uruchomi go właściciel | w `plan-t-device-templates-2.md` |

@@ -54,6 +54,7 @@ changes what is written to a boiler.
 | Later | — | No monitoring mode for the whole plugin: an off or suggest-only choice per automatic feature | in `plan-0.3.md` |
 | Later | — | After VTherm Fine-Grained Demand's release: Smart Boiler brought in line with it (its "rooms cannot call" warning removed, the texts on VT's thresholds) | in `plan-0.3.md` |
 | Later | B0 | A bench that compares versions of the control on the simulator, probably in a repository of its own; nothing built; waits for the owner's decisions (B0); holds nothing up | [`plan-b0-bench.md`](plans/plan-b0-bench.md) |
+| Later | W59 | One rule for every house: a room calls when VT says it heats, whatever the thermostat's type and the circuit; made in most places with W32, left in circuits run by other automation and in the notice of a boiler that does not heat while control is off. The number of boiler starts is checked first | in `plan-0.3.md` |
 | Later | — | Other switches (a valve entity as the heating's switch, relay commands beyond a switch), if a user asks | in `plan-0.3.md` |
 | Later | — | Room relations as a separate plugin, smaller than Smart Boiler (from `plan-i16-long-burn.md`) | in `plan-0.3.md` |
 | Later, parked | T1, T12 | Device templates: the testers' survey (T1) waits until there are testers; the whole J4 (T12) waits for the owner to start it | in `plan-t-device-templates-2.md` |
