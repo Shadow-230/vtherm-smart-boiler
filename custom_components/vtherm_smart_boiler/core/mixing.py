@@ -26,8 +26,8 @@ told to close (``cannot_close``) — held at once when the water is too hot, or 
 while the controller shows a target above the maximum or has never shown one; a hold too hot water
 began goes on through a lost sensor, whatever the target. Its lowest is still written where it
 shows a higher target, never where it shows a lower one or none, so a "close" never opens the
-valve. B, while the sensor is lost: a close that has not gone out for ``STUCK_S``, or a valve that
-still reports open so long after it (W60).
+valve. B, while the sensor is lost: a close that has not gone out for ``STUCK_S``, or a valve whose
+last known position is still open so long after it (W60); a repeat that fails starts nothing.
 
 W58, where the boiler's setpoint goes up at once (``WaterStep``: a group joins the water): a valve
 B already regulates goes in that very step to X, a position narrower by as much as the water will
@@ -472,7 +472,7 @@ class WaterHold:
     not be closed, beside ``Safety.stuck``. ``hot``: too hot water was among its reasons.
     ``shown``: A, the last target the controller showed, °C. ``unsent_since``: B, since when a
     safety close has not gone out, or the valve has counted as open in spite of it. ``seen_open``:
-    B, whether the last position the valve reported during this close was open."""
+    B, whether the last position the valve reported, while the drive holds it, was open."""
 
     held: bool = False
     hot: bool = False
@@ -521,19 +521,19 @@ def follow_valve_hold(
     shown: float | None = None,
     now: float,
 ) -> WaterHold:
-    """B's hold after this step. ``unsent``: a safety close was tried and has not gone out;
+    """B's hold after this step. ``unsent``: a safety close was tried and has not gone out, the
+    last position written still an open one — a failed repeat of a close that did is not meant.
     ``shown``: the position the valve reports as the step begins, %, ``None`` where it reports none
-    or no close was given. Held once the close has not gone out, or the valve has been open while
-    the sensor is lost (W60), for ``STUCK_S`` together — a valve that only travels is closed by
-    then — and the sensor is lost: with a reading ``Safety.stuck`` protects. Until the close is out
-    and the valve is not open, or the sensor is back. Open is a valve that reports more than
-    ``VALVE_OPEN_READ_PCT``, and one that did so last during this close and reports nothing usable
-    now; one that has reported nothing since the close began is not."""
+    or the drive does not hold it. Held once the close has not gone out, or the valve has been open
+    while the sensor is lost (W60), for ``STUCK_S`` together — a valve that only travels is closed
+    by then — and the sensor is lost: with a reading ``Safety.stuck`` protects. Until the close is
+    out and the valve is not open, or the sensor is back. Open is a valve that reports more than
+    ``VALVE_OPEN_READ_PCT``, and one that reports nothing usable now and did so last, before the
+    close or during it; one that has never reported a position is not."""
     position = usable(shown)
-    if position is None:
-        seen_open = safety.closes and hold.seen_open
-    else:
-        seen_open = safety.closes and position > VALVE_OPEN_READ_PCT + _EPSILON
+    seen_open = hold.seen_open
+    if position is not None:
+        seen_open = position > VALVE_OPEN_READ_PCT + _EPSILON
     if not unsent and not (safety.lost and seen_open):
         return WaterHold(seen_open=seen_open)
     since = _since(hold.unsent_since, now)
@@ -593,12 +593,14 @@ def _close_due(written_at: float | None, now: float) -> bool:
     return now - written_at >= CLOSE_REPEAT_S - _EPSILON
 
 
-def _closed(drive: ValveDrive, now: float, state: DriveState) -> tuple[ValveDrive, float | None]:
+def _closed(
+    drive: ValveDrive, now: float, state: DriveState, owed: bool = False
+) -> tuple[ValveDrive, float | None]:
     """The valve closed at once — never delayed — and the loop started afresh from closed, X and
-    its marks gone. Written where the last write was no close; for safety also where the close
-    begins at this step, and every ``CLOSE_REPEAT_S`` while it lasts (W60): the valve may stand
-    open though the last write closed it."""
-    write = not drive.holding or drive.position is None or drive.position > VALVE_CLOSED
+    its marks gone. Written where the last write was no close, or a write is ``owed``; for safety
+    also where the close begins at this step, and every ``CLOSE_REPEAT_S`` while it lasts (W60):
+    the valve may stand open though the last write closed it."""
+    write = owed or not drive.holding or drive.position is None or drive.position > VALVE_CLOSED
     if state is DriveState.SAFETY:
         write = write or drive.state is not DriveState.SAFETY or _close_due(drive.written_at, now)
     written_at = now if write else drive.written_at
@@ -749,6 +751,7 @@ def drive_valve(
     step: WaterStep | None = None,
     flow: float | None = None,
     hot_water: bool = False,
+    owed: bool = False,
 ) -> tuple[ValveDrive, float | None]:
     """What B writes now (a position, %), and its drive after. Closed — at once — while the
     safety holds (``closed``), its reading lost, or once the circuit no longer counts as heating
@@ -763,7 +766,9 @@ def drive_valve(
     0–100 %; a move the bounds cut is lost, so nothing integrates while clamped. A new call starts
     from closed. While the boiler does not heat (``heating`` false) the valve is held. A position
     is written once it differs by ``VALVE_MIN_CHANGE_PCT`` from the last written; a close for safety
-    always, and again while it lasts (``_closed``).
+    always, and again while it lasts (``_closed``). ``owed``: the last write failed and the valve is
+    there again — a circuit that calls for nothing then closes it once more, whatever was written
+    last, for a safety close may be what did not go out (W60).
 
     W58: ``step``, the setpoint going up at once at this step, takes a valve that regulates to X
     (``position_for``), also while the boiler does not heat. While X stands the loop moves nothing,
@@ -775,7 +780,7 @@ def drive_valve(
     if closed or reading is None:
         return _closed(drive, now, DriveState.SAFETY)
     if not claims:
-        return _closed(drive, now, DriveState.IDLE)
+        return _closed(drive, now, DriveState.IDLE, owed)
     supply = usable(flow)
     drive = _take_x(_follow_x(drive, now), min(target, maximum), step, supply, now)
     raw = min(target, maximum) - reading

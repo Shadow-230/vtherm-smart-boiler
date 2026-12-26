@@ -15,8 +15,9 @@ fails is retried at the next step and shown (``drive_failed``); it never stops t
 W41: where the valve cannot be closed — a controller whose lowest is above the circuit's maximum, a
 position valve the close does not reach while the sensor is lost —, the boiler's water is held at
 the circuit's maximum (``core.mixing.WaterHold``) as where the valve does not close.
-W60: a position valve's safety close is always sent, and again while it lasts; the water is held so
-too where the valve still reports open minutes after it, the sensor lost.
+W60: a position valve's safety close is always sent, and again while it lasts; one that failed goes
+out once the valve is there again, its circuit calling for nothing by then too. The water is held
+so too where the valve's last known position is still open minutes after it, the sensor lost.
 W58: before the decision, ``MixingDrives.ready`` tells which valves can follow the boiler's setpoint
 going up at once; the step that does so hands it here, and drive B takes its valve to X.
 """
@@ -260,7 +261,7 @@ class _Circuit:
     failed: bool = False  # the last write failed: retried at the next step
     target_now: float | None = None  # the circuit's target at the last step, °C
     hold: WaterHold = field(default_factory=WaterHold)  # W41: the boiler's water held
-    unsent: bool = False  # B: the safety close was tried and has not gone out
+    unsent: bool = False  # B: the safety close was tried and has not gone out; no failed repeat
 
     @property
     def holding(self) -> bool:
@@ -449,8 +450,8 @@ class MixingDrives:
     def _follow_hold(self, c: _Circuit, now: float) -> None:
         """W41: whether the boiler's water is held at the circuit's maximum from the next step on,
         control holding the boiler: A by the controller's range and the target it showed as the
-        step began, B by its close gone out or not and the position it reported then — of a valve
-        the drive holds: another was given no close."""
+        step began, B by its close gone out or not and the last position it reported while the
+        drive holds it."""
         if not c.safety.closes:
             c.unsent = False
         limits = self._limits(c)
@@ -519,11 +520,13 @@ class MixingDrives:
             step=boiler.step,
             flow=boiler.flow,
             hot_water=boiler.hot_water,
+            owed=c.failed and not self._out_of_reach(entity),
         )
         c.state = valve.state
         took = not c.valve.holding and valve.holding
         sent = position is None or await self._async_write(c, entity, position, None)
-        c.unsent = closed and not sent
+        # W60: a failed repeat of a close that did go out holds no water by itself
+        c.unsent = closed and not sent and c.valve.position != VALVE_CLOSED
         if sent:
             c.valve = valve
             self.took = self.took or took
