@@ -18,9 +18,8 @@ releases after it take the owner's Changed / Fixed / Diagnostics format.
 License v3.0 (AGPL-3.0-only): free only for open-source projects, no commercial offer for now; the
 license's text in the integration's folder too. Released 2026-12-14; then (the owner, same day)
 its title "Smart Boiler v0.2.4", every release's from then on, and its notes the whole plugin's
-description as 0.2.3's, the only release left after the owner removed the older ones. 0.2.3 and the pre-releases before it stay under the Apache License
-2.0, which cannot be taken back from a copy anyone took; the owner removes them from the releases
-page.
+description as 0.2.3's, the only release left after the owner removed the older ones. The owner removes
+0.2.3 and the pre-releases before it from the releases page.
 
 ## Where this comes from
 

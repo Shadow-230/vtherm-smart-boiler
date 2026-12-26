@@ -26,7 +26,10 @@ after a hand-back. Each has its repair issue, raised here.
 The building model's measured values — the heat loss and the heating threshold — feed the
 monitor only; control never reads them (review question 11). Each can be reset by the user: the
 measured value is forgotten and fitted again from the days that start after the reset only,
-without touching the options — no reload, no hand-back (P-90). The installation's warnings (a
+without touching the options — no reload, no hand-back (P-90); the reset can be undone while a
+day from before it is kept, and goes into the journal (W34). Beside each, an early value from
+the third heating day on is shown only — never a parameter, never read by control. The
+installation's warnings (a
 circuit without zones, underfloor heating on an unmixed circuit without a maximum) are shown as
 repair issues (P-94).
 
@@ -74,6 +77,7 @@ from homeassistant.core import (
     State,
     callback,
 )
+from homeassistant.exceptions import ServiceValidationError
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.debounce import Debouncer
@@ -90,6 +94,7 @@ from .advice import (
     ESPHOME_REPEATS,
     FLOW_RETURN_SWAPPED,
     LOWEST_WATER,
+    LOWEST_WATER_MAIN_CURVE,
     NOT_COUNTED,
     OUTDOOR_INDOOR,
     OUTDOOR_INDOOR_WEATHER,
@@ -137,6 +142,7 @@ from .control_config import (
     Topology,
     WritePath,
     comfort_correction_offered,
+    floor_group,
     readings_for,
     wall_thermostat_applies,
     with_rooms_curve,
@@ -167,8 +173,16 @@ from .core.alarms import (
     unstable_ignition,
 )
 from .core.analysis import Analysis, analyse
+from .core.building import EarlyValue, heating_days, trusted, trusted_load_model
 from .core.comfort_rules import heating_starts
-from .core.controller import OutageWindow, follow_outage, is_short
+from .core.controller import (
+    OutageWindow,
+    circuit_group,
+    follow_outage,
+    house_waters,
+    is_short,
+    water_given,
+)
 from .core.critical_zone import (
     CriticalZone,
     RoomReadings,
@@ -187,6 +201,7 @@ from .core.daily import (
     keep_known_control,
     settings_key,
     summarize_day,
+    with_water_bands,
 )
 from .core.dhw_check import check_dhw_split
 from .core.diagnosis import LoadBasis
@@ -198,6 +213,8 @@ from .core.history import (
     ZoneSeries,
     rooms_from_stored,
     rooms_to_stored,
+    water_from_stored,
+    water_to_stored,
     with_downtime,
 )
 from .core.history_store import FORMAT as HISTORY_FORMAT
@@ -213,7 +230,7 @@ from .core.history_store import (
     recorder_covers,
     seeded_history,
 )
-from .core.installation import CircuitControl, EmitterType, Installation, IssueCode, Severity
+from .core.installation import EmitterType, Installation, IssueCode, Severity
 from .core.interface_restart import kept as kept_restarts  # I22.19
 from .core.interface_restart import moments_from_stored  # I22.19
 from .core.long_run import (
@@ -235,7 +252,6 @@ from .core.lowest_water import (
     WallFallback,
     WallWarning,
     WaterSetBy,
-    design_load_kw,
     entered_min_power,
     estimate_from_power,
     issue_outcome,
@@ -289,7 +305,10 @@ from .core.stops import StopsLook, keep_calling_why, look_at_stops, rest_period_
 from .core.stuck_draw import STUCK_DRAW_S, DrawHistory, DrawSeen, judge_draw, still_warned
 from .core.stuck_request import STUCK_REQUEST_S, request_stuck
 from .core.supply import circuit_return, circuit_supply
-from .core.why import Why
+from .core.water import direct_cap
+from .core.water_bands import WaterBands
+from .core.water_source import DEVICE_WATER, MAIN_GROUP, ONE_WATER, HouseWaters
+from .core.why import MAIN_CURVE, Why
 from .core.zone_call import (
     CannotCallRoom,
     VtThresholds,
@@ -300,7 +319,7 @@ from .core.zone_call import (
     zone_call,
 )
 from .core.zone_call import zones_call as judge_zones
-from .core.zone_watch import every_zone_unknown_since, issue_due
+from .core.zone_watch import ZoneWatch, follow_zones, no_zone_issue_due, silent_rooms
 from .forecasts import ForecastRecorder
 from .transport.entities import (
     EntityTransport,
@@ -316,6 +335,7 @@ from .transport.mqtt_reports import MqttReports, mqtt_signals, report_topics
 from .units import (
     format_difference,
     format_temperature,
+    number_text,
     parse_binary,
     system_unit,
     to_shown,
@@ -343,6 +363,9 @@ DAY = 86400.0
 # ``no_zone_known_off``, ``_handed_back``, ``_monitor``). I24.2, live state: what control does
 # while no zone answers now.
 NO_ZONE_KNOWN_ISSUE = "no_zone_known"
+# W32, Q1: rooms VT counts but gives nothing of for ten minutes while another room is known: one
+# warning naming them, for information only. I24.2, live state.
+ROOMS_SILENT_ISSUE = "rooms_silent"
 # X6: the wall thermostat on a gateway would keep the house cool after a hand-back (``_unknown``:
 # it reports no setpoint); the lowest water temperature's suggestion (``_boiler``: worded for the
 # device that sets the water). Warnings, not fixable. I24.2, live state: the wall thermostat's
@@ -485,9 +508,9 @@ ALIVE_SAVE_S = 10 * 60
 ROOMS_SAVE_DELAY_S = 30 * 60
 ROOMS_MAX_POINTS = 10_000
 # The history's copy (a cache of what the recorder holds): written every hour once the history is
-# whole — about 1 MB for 90,000 samples, so some 24 MB a day (SD cards, eMMC) — and at a clean
+# whole — about 1.3 MB for 90,000 samples, so some 30 MB a day (SD cards, eMMC) — and at a clean
 # stop, an unload and Home Assistant's; a crash costs a longer read of the recorder at the next
-# start, nothing else. A copy with more samples than this in all — some 3.6 MB — is not written:
+# start, nothing else. A copy with more samples than this in all — some 5 MB — is not written:
 # an entity flapping on every report must not grow it without end (the recorder is read instead).
 HISTORY_SAVE_S = 60 * 60
 HISTORY_STORE_MAX_SAMPLES = 400_000
@@ -569,6 +592,26 @@ class ZoneView:
 
 
 @dataclass(frozen=True, slots=True)
+class ResetLook:
+    """W34: a reset of a measured building value that can be undone now — when it was made, how
+    many earlier heating days would count again, and how many heating days have come since."""
+
+    at: float
+    days_before: int
+    days_since: int
+
+
+@dataclass(frozen=True, slots=True)
+class FitUndo:
+    """W34: the record that lets a reset be undone: ``at`` the reset's moment (the one in
+    ``fit_since``), ``before`` the moment of the reset in force before it — ``None`` where there
+    was none. The forgotten value itself is never kept."""
+
+    at: float
+    before: float | None
+
+
+@dataclass(frozen=True, slots=True)
 class MonitorData:
     now: float
     snapshot: BoilerSnapshot
@@ -598,6 +641,10 @@ class MonitorData:
     # I16.4: while frequent starts are raised, the starts of their window by trigger, with
     # their likely cause (``core.starts``); ``None`` otherwise.
     starts: StartsLook | None = None
+    # W34: the early values of the heat loss and the heating threshold — shown only, never in
+    # ``parameters`` — and, for each value whose reset can be undone now, that reset.
+    early: dict[ParameterKey, EarlyValue] = field(default_factory=dict)
+    resets: dict[ParameterKey, ResetLook] = field(default_factory=dict)
 
 
 class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
@@ -679,6 +726,16 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
         # P-90: where the user reset a measured value, the moment: it is fitted from the days
         # that start from then on only. Stored with the entry's data.
         self.fit_since: dict[ParameterKey, float] = {}
+        # W34: how each reset in force can be undone (stored beside ``fit_since``, whose form
+        # stays), the early values the last analysis found (shown only; not stored — the first
+        # analysis after a start works them out from the kept days), and a count of the resets
+        # and undos of each value: an analysis that started before one takes neither the fit
+        # nor the early value of that value (a count, not the moment: a reset and its undo
+        # leave the moment as it was).
+        self.fit_undo: dict[ParameterKey, FitUndo] = {}
+        self.early: dict[ParameterKey, EarlyValue] = {}
+        self._fit_epoch: dict[ParameterKey, int] = dict.fromkeys(RESETTABLE, 0)
+        self._analysis_again = False  # a reset or an undo came while an analysis ran
         self._store = main_store(hass, entry.entry_id)
         self._control_store = control_store(hass, entry.entry_id, self._control_written)
         # PB-16: the last write of the control store failed — its outcome is noted by the store
@@ -790,13 +847,18 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
         # last command to restore (decision 3, answer K).
         self.control_readable = True
         self._control_provider: Callable[[], dict[str, Any]] | None = None
-        # Decision 3's repair issue: every zone unknown since, for the monitor only; the kind
-        # raised now.
-        self._zones_unknown_since: float | None = None
+        # The zones as the monitor follows them, for the repairs where no control unit runs — every
+        # zone unknown (decision 3), silent rooms (W32, Q1); the kind of the first raised now.
+        self._zone_watch = ZoneWatch()
         self._no_zone_issue: str | None = None
+        self._silent_rooms_issue: tuple[str, ...] = ()  # the rooms the raised issue names
         # X6: the suggestion the last analysis gave; the wall thermostat's warning since, and
         # the issues raised now (their translation key and placeholders).
         self.lowest_water: LowestWaterSuggestion | None = None
+        # W53: the lowest water temperature the plugin set at the last look, and since when it
+        # has been that (``None``: not known to have changed since monitoring began). Stored: a
+        # band that holds it counts only the days begun after it (``SuggestionContext``).
+        self._lowest_since: tuple[float, float | None] | None = None
         self._wall_since: float | None = None
         self._wall_issue: tuple[str, dict[str, str]] | None = None
         # P-39: the integration's entity texts in Home Assistant's language, loaded once at
@@ -991,6 +1053,7 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
         # issues stay, written to their store (I24.1).
         for key in (
             NO_ZONE_KNOWN_ISSUE,
+            ROOMS_SILENT_ISSUE,
             WALL_ISSUE,
             DHW_STUCK_ISSUE,
             HEATING_STUCK_ISSUE,
@@ -998,6 +1061,7 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
         ):
             ir.async_delete_issue(self.hass, DOMAIN, f"{key}_{self.config_entry.entry_id}")
         self._no_zone_issue = None
+        self._silent_rooms_issue = ()
         self._wall_issue = None
         await self.advice.async_stop()
         await self.async_shutdown()
@@ -1095,6 +1159,10 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
             except KeyError, TypeError, ValueError:
                 _LOGGER.warning("Ignoring an unreadable stored value for %s", key)
         self.fit_since = _fit_since(stored.get("fit_since"), now)
+        self.fit_undo = _fit_undo(
+            stored.get("fit_undo"), stored.get("fit_since"), self.fit_since, now
+        )
+        self._lowest_since = _lowest_since(stored.get("lowest_since"), now)
         self.units_seen, self._units_seen_at = _units_seen(stored.get("units_seen"))
         for entity_id in self._history_entities():
             # I17.2: each entity's unit now against the last one seen, at the same ``now`` the
@@ -1150,6 +1218,18 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
             "interface_restarts": list(self.interface_restarts),
             "measured": measured,
             "fit_since": {key.value: at for key, at in self.fit_since.items()},
+            # W34: how each reset in force is undone. An earlier version ignores it and drops
+            # it at its next save; ``fit_since`` keeps its form, so it still honours the reset.
+            "fit_undo": {
+                key.value: {"at": undo.at, "before": undo.before}
+                for key, undo in self.fit_undo.items()
+                if self.fit_since.get(key) == undo.at
+            },
+            # W53: the lowest water temperature the plugin set, and since when (``None``: not
+            # known to have changed since monitoring began).
+            "lowest_since": None
+            if self._lowest_since is None
+            else {"value": self._lowest_since[0], "at": self._lowest_since[1]},
             "units_seen": self._stored_units_seen(),
             "daily": {str(int(start)): day.to_dict() for start, day in sorted(self.daily.items())},
             # G11 E: long runs without warming and the correction at its limit, for 0.4's tuning.
@@ -1259,9 +1339,27 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
             return
         await self._store.async_save(self._stored_data())
 
+    def _add_water_bands(self, bands: Mapping[float, WaterBands]) -> None:
+        """W53: the water bands of the history's kept days that have none — counted by the
+        analysis from the raw history, which is whole for those days — given to them, nothing
+        else of a day changed. Only days summarised under the settings in force: a day of other
+        settings is summarised again, with its bands, and leaves its old ones out."""
+        added = False
+        for start, fresh in bands.items():
+            kept = self.daily.get(start)
+            if kept is None or kept.settings != self.settings_key:
+                continue
+            with_bands = with_water_bands(kept, fresh)
+            if with_bands is not kept:
+                self.daily[start] = with_bands
+                added = True
+        if added:
+            self.schedule_save(SLOW_SAVE_DELAY_S)
+
     def _keep_days(self, days: Sequence[DaySummary], now: float) -> None:
         """Keep newly summarised days, over one summarised with other settings (keeping the
-        time under control that one found, P-96); drop those older than a year."""
+        time under control that one found, P-96; its water bands are not kept: they were
+        counted under other settings, W53); drop those older than a year."""
         added = [
             keep_known_control(day, kept)
             for day in days
@@ -1454,6 +1552,7 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
         # reads a year back.
         again_from = now - RESUMMARISE_DAYS * DAY
         options = self.monitor_options()  # read here, on the event loop
+        waters = self.waters  # W53: whose water the house has, for each day's water bands
         oldest: float | None = None  # the oldest day with data among the weeks walked
         while windows and flame is not None and not self._stopped:
             chunk, windows = windows[-7:], windows[:-7]
@@ -1490,6 +1589,7 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
                         options,
                         self.settings_key,
                         known_until=end,
+                        waters=waters,
                     )
                     for a, b in days
                 ]
@@ -1875,8 +1975,9 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
     async def _async_save_history(self, *, at_stop: bool = False) -> None:
         """The history's copy written — once the history is whole, never a part of it: hourly,
         after a full read, at an unload (``at_stop``: after the stop began) and at Home
-        Assistant's stop. Cut at the last whole second, copied on the event loop (lists sliced),
-        turned into text off it and written as JSON off it too. Too many samples, or a value that
+        Assistant's stop. Cut half a second before the last whole second, copied on the event
+        loop (lists sliced), turned into text off it and written as JSON off it too (the samples
+        to the millisecond). Too many samples, or a value that
         does not fit, write nothing: the copy left is still a valid one, read with a longer gap.
         A write that fails is logged; it costs a longer read at the next start."""
         if not self._history_whole or (self._stopped and not at_stop):
@@ -1884,8 +1985,9 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
         try:
             self._recorded_entities()
             fingerprint = self._store_fingerprint()
-            # Half a second off the whole seconds the samples are kept in: a row exactly at the
-            # gap's start is one the recorder's read gives neither before nor after it.
+            # Half a second off the whole second: a row exactly at the gap's start is one the
+            # recorder's read gives neither before nor after it. The samples are kept to the
+            # millisecond, so none can reach the cut.
             cut = math.floor(dt_util.utcnow().timestamp()) - 0.5
             since = cut - HISTORY_DAYS * DAY
             named = {
@@ -1926,6 +2028,27 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
                 self._live.append((CUTOFF_KEY, holds, now))
             _append(self.history.control_state, now, mode)
             _append(self.history.outdoor_cutoff, now, holds)
+            self._record_water(water_given(status.mode, status.water_source), now)
+
+    def _record_water(self, given: tuple[str, ...] | None, now: float) -> None:
+        """W32: whose water it is, into the rooms' history — only where the house has more than
+        one; in a house that no longer has, what was kept says nothing of the hours from now on."""
+        water = self.history.water
+        before = water.last
+        if self.waters.several:
+            _append(water, now, given)
+        elif before is not None:
+            _append(water, now, None)
+        if water.last != before:
+            self._schedule_rooms_save()
+
+    @property
+    def waters(self) -> HouseWaters:
+        """W32: whose water the house has by its settings — one without control."""
+        control = self.config.control
+        if self.control is None or not control.configured:
+            return ONE_WATER
+        return house_waters(control.loop.control)
 
     @callback
     def _handle_state_event(self, event: Event[EventStateChangedData]) -> None:
@@ -1961,6 +2084,12 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
             for zone_id in rooms:
                 self.history.zones.setdefault(zone_id, ZoneSeries(zone_id))
             older = History(zones=rooms)
+            if "water" in raw:  # W32: kept only where the house has more than one water
+                water = water_from_stored(raw["water"], now - HISTORY_DAYS * DAY, saved_at)
+                if water is None:
+                    _LOGGER.warning("Ignoring whose water it was in the rooms' history: unreadable")
+                else:
+                    older.water = water
             self.history.prepend(older)
             # The rooms the last run knew are expected until VT hands them over (decision 3).
             self.link.expect(rooms)
@@ -1995,6 +2124,30 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
             journal.off_hold_moved(at, hold.hold_s, previous_s, hold.source.value)
         except Exception:  # the journal never disturbs what it watches
             _LOGGER.exception("The journal could not note the hold of VT's off")
+
+    def journal_lowest_water(self, at: float, lowest: float | None, asked: float | None) -> None:
+        """W32: the journal's entry for the boiler's own ``lowest`` water, found while control
+        asks for ``asked`` (°C). A failure in the journal is logged and changes nothing else."""
+        journal = self.journal
+        if journal is None:
+            return
+        try:
+            journal.lowest_water_found(at, lowest, asked)
+        except Exception:  # the journal never disturbs what it watches
+            _LOGGER.exception("The journal could not note the boiler's own lowest water")
+
+    def journal_probe_not_followed(
+        self, at: float, shown: float | None, asked: float | None
+    ) -> None:
+        """W32: the journal's entry for a boiler that showed ``shown`` and did not follow the
+        warmer ``asked`` (°C). A failure in the journal is logged and changes nothing else."""
+        journal = self.journal
+        if journal is None:
+            return
+        try:
+            journal.probe_not_followed(at, shown, asked)
+        except Exception:  # the journal never disturbs what it watches
+            _LOGGER.exception("The journal could not note a probe the boiler did not follow")
 
     def journal_interface_restart(self, at: float, duration: float | None) -> None:
         """The journal's entry for the interface's restart at ``at``: ``duration`` the seconds
@@ -2042,12 +2195,13 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
     def _stored_rooms(self) -> dict[str, Any]:
         self._rooms_save_pending = False
         now = dt_util.utcnow().timestamp()
-        return {
+        since = now - HISTORY_DAYS * DAY
+        stored: dict[str, Any] = {
             "saved_at": now,
-            "zones": rooms_to_stored(
-                self.history.zones, now - HISTORY_DAYS * DAY, ROOMS_MAX_POINTS
-            ),
+            "zones": rooms_to_stored(self.history.zones, since, ROOMS_MAX_POINTS),
         }
+        water = water_to_stored(self.history.water, since, ROOMS_MAX_POINTS)
+        return stored if water is None else stored | {"water": water}
 
     def _registry_source(self, entity_id: str) -> str:
         """PB-17: what an entity is — its registry entry, which stays when its ID is renamed;
@@ -2247,6 +2401,34 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
                 weather.changed_at,
             )
 
+    def _judged_water(self) -> str | None:
+        """W32: whose water a long burn is judged by now, by the history's last word: ``None`` in a
+        house with one water; nobody's (an empty ID) where nobody calls or it is not known. Where
+        several groups set the water, the one judged so far, else the main curve's."""
+        if not self.waters.several:
+            return None
+        last = self.history.water.last
+        given = None if last is None else last.value
+        if not given:
+            return ""
+        return next((g for g in (self.long_run.group, MAIN_GROUP) if g in given), given[0])
+
+    def water_name(self, group: str | None) -> str | None:
+        """W32: a group of water as an entity and an event's evidence name it: ``MAIN_CURVE``, a
+        circuit's name, "<circuit>: underfloor" for the floor rooms of a straight circuit with
+        water of their own; ``None`` for the device's water, or nobody's."""
+        if not group or group == DEVICE_WATER:
+            return None
+        if group == MAIN_GROUP:
+            return MAIN_CURVE
+        path = f"component.{DOMAIN}.entity.binary_sensor.long_burn.state_attributes.water_of.state"
+        for circuit_id, name in self.config.circuit_names.items():
+            if group == circuit_group(circuit_id):
+                return name
+            if group == floor_group(circuit_id):
+                return f"{name}: {self.texts.get(f'{path}.underfloor', 'underfloor')}"
+        return group
+
     def _follow_long_run(
         self,
         snapshot: BoilerSnapshot,
@@ -2264,7 +2446,13 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
         lists it; whether anything asks for heat — VT's call as its helper shows it, the setpoint —
         and whether the tank charges. I16.2: as a class comes on, its evidence is taken for the
         journal — I20.3: one class per run, changed only once another has held; I20.7: with the
-        rooms whose thermometer is quiet."""
+        rooms whose thermometer is quiet. W32: with more than one water, only the rooms whose
+        water the boiler gives now are judged, and the burn is of that water."""
+        waters, group = self.waters, self._judged_water()
+
+        def hers(zone_id: str) -> bool:
+            return group is None or group == DEVICE_WATER or waters.has(group, zone_id)
+
         underfloor = {z.zone_id for z in installation.zones if z.emitter is EmitterType.UNDERFLOOR}
         # A room whose window hold runs is kept watched, though VT has not turned it back on yet.
         holding = {zone for zone, watch in self.long_run.watch if watch.window}
@@ -2277,7 +2465,9 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
                 window_open=zone.window_open,
                 window_since=zone.window_since,
                 underfloor=zone.zone_id in underfloor,
-                judged=zone.heating_enabled is True and not zone.room_sensor_lost,
+                judged=zone.heating_enabled is True
+                and not zone.room_sensor_lost
+                and hers(zone.zone_id),
                 demand=zone.demand,
                 humidity=zone.humidity,  # I20.4: for the why only
             )
@@ -2303,6 +2493,7 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
             rooms,
             asking,
             self.dhw_now(snapshot),
+            group,
         )
         step = 0.0 if self._long_run_at is None else min(max(0.0, now - self._long_run_at), 600.0)
         self._long_run_at = now
@@ -2330,15 +2521,19 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
             else:
                 self._show_power_limit(found is LongRunClass.POWER_LIMIT)
             run = self.long_run
+            # Of another water's rooms, only those whose window plays a part are told.
+            windows = {zone for zone, watch in run.watch if watch.window}
+            told = [room for room in rooms if hers(room.zone_id) or room.zone_id in windows]
             self._keep_why(
                 "long_burn",
                 lambda: long_run_why(
                     run,
-                    rooms,
-                    {room.zone_id: self.link.zone_name(room.zone_id) for room in rooms},
+                    told,
+                    {room.zone_id: self.link.zone_name(room.zone_id) for room in told},
                     _emitters(installation),
                     self._outdoor_now(snapshot),
                     quiet_rooms(zones.values(), now),
+                    self.water_name(group),
                 ),
             )
         if self._power_limit_carried and found is None and flame is False:
@@ -2407,7 +2602,15 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
             return None
         load = self._boiler_load(snapshot)
         short = self.config.monitor.monitor.short_burn_s
-        return look_at_starts(analysed.starts, now, window, load.minimum_above_load, short)
+        return look_at_starts(
+            analysed.starts,
+            now,
+            window,
+            load.minimum_above_load,
+            short,
+            self.history.water,
+            self.waters,
+        )
 
     def _follow_starts(self, before: Alarm | None, snapshot: BoilerSnapshot, now: float) -> None:
         """I16.4: as frequent starts come on or change their level, the evidence and the likely
@@ -2449,6 +2652,7 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
             names={zone: self.link.zone_name(zone) for zone in sorted(zones)},
             link_s=options.start_link_s,
             short_s=options.short_burn_s,
+            cause=look.cause,
         )
 
     def _follow_windows(self, zones: Mapping[str, ZoneState], now: float) -> set[str]:
@@ -2610,17 +2814,20 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
         self._alarms = self._current_alarms(snapshot, now, list(zone_states.values()))
         self._follow_starts(raised_before, snapshot, now)
         # No zone known while Home Assistant starts is VT not started yet (PB-53).
-        self._zones_unknown_since = (
-            every_zone_unknown_since(
-                self._zones_unknown_since, list(zone_states.values()), now, ZONE_MAX_AGE_S
-            )
-            if self.hass.state is CoreState.running
-            else None
+        self._zone_watch = follow_zones(
+            self._zone_watch,
+            list(zone_states.values()),
+            now,
+            ZONE_MAX_AGE_S,
+            starting=self.hass.state is not CoreState.running,
+            outside=config.installation.outside_zones,
         )
         if self.control is None:
-            # No control unit (monitor only, or one that only hands back): the monitor tells.
-            due = issue_due(self._zones_unknown_since, now)
+            # No control unit (monitor only, or one that only hands back): the monitor tells, with
+            # the waits the control unit has.
+            due = no_zone_issue_due(self._zone_watch, now)
             self.report_no_zone_known("monitor" if due else None)
+            self.report_silent_rooms(silent_rooms(self._zone_watch, now))
         alarms = dict(self._alarms)
         alarms.update(self.trends(now))
         self._follow_notices(snapshot, alarms, now)
@@ -2672,6 +2879,8 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
             features_now=features_now,
             stops=stops,
             starts=self._starts_look,
+            early=dict(self.early),
+            resets=self.reset_looks(now),
         )
 
     def configured_features(self) -> dict[Feature, FeatureState]:
@@ -2734,8 +2943,7 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
             comfort_offered=comfort_correction_offered(),
             circuit_maximum=any(c.max_flow is not None for c in circuits),
             circuit_flow=bool(config.circuit_flow_entities),
-            circuit_maximum_unmixed=not capped
-            or any(c.control is CircuitControl.UNMIXED_SHARED for c in capped),
+            circuit_maximum_unmixed=not capped or any(c.unmixed for c in capped),
             circuit_maximum_flow=any(c.circuit_id in config.circuit_flow_entities for c in capped),
             wall_thermostat=wall_thermostat_applies(control),
             read_back=config.setpoint_read_back is not None if read_back is None else read_back,
@@ -3312,6 +3520,17 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
         measured = [alarm for alarm in found if alarm.reason != CIRCUIT_NOT_MEASURED]
         return (active or judged or measured or found)[0]
 
+    @property
+    def circuits_too_hot(self) -> list[str] | None:
+        """W32: the names of the circuits whose water is too hot now — all of them where it is
+        more than one; ``None`` in a house with one circuit, which needs no name."""
+        circuits = self.config.installation.circuits
+        if len(circuits) < 2:
+            return None
+        names = self.config.circuit_names
+        found = (c.circuit_id for c in circuits if c.circuit_id in self._circuit_alarms)
+        return [names.get(cid, cid) for cid in found if self._circuit_alarms[cid].active]
+
     # --- analysis -------------------------------------------------------------------------
 
     async def _async_analysis_tick(self, _now: datetime) -> None:
@@ -3589,6 +3808,36 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
             translation_placeholders=placeholders,
         )
 
+    def report_silent_rooms(self, rooms: Sequence[str]) -> None:
+        """W32, Q1: one warning naming the rooms VT counts for its central boiler but gives
+        nothing of, while another room is known (``core.zone_watch.silent_rooms``); an empty
+        list deletes it. Raised anew, with the new names, when the list changes. For
+        information only: control treats such a room as one that has stopped calling."""
+        silent = tuple(rooms)
+        if silent == self._silent_rooms_issue:
+            return
+        issue_id = f"{ROOMS_SILENT_ISSUE}_{self.config_entry.entry_id}"
+        self._silent_rooms_issue = silent
+        if not silent:
+            ir.async_delete_issue(self.hass, DOMAIN, issue_id)
+            return
+        names = ", ".join(self.link.zone_names(silent))
+        _LOGGER.warning(
+            "Versatile Thermostat has given nothing for ten minutes of the rooms %s: they count "
+            "as rooms that do not call for heat",
+            names,
+        )
+        ir.async_create_issue(
+            self.hass,
+            DOMAIN,
+            issue_id,
+            is_fixable=False,
+            is_persistent=False,
+            severity=ir.IssueSeverity.WARNING,
+            translation_key=ROOMS_SILENT_ISSUE,
+            translation_placeholders={"rooms": names},
+        )
+
     def check_rooms(self) -> None:
         """I12.11: an information issue for each thermostat VT hands over that its central
         boiler does not count — no room of the plugin's, nor counted by VT's decision whether to
@@ -3623,25 +3872,170 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
         for found in wanted.values():
             self.advice.show(found)
 
-    async def async_reset_measured(self, key: ParameterKey) -> None:
+    def _bring_resets_to_now(self, now: float) -> None:
+        """W34: a reset whose moment lies after ``now`` — the clock was set back — counts from
+        now, its undo record following it: no day could count from a moment that has not come."""
+        for key, at in list(self.fit_since.items()):
+            if at <= now:
+                continue
+            self.fit_since[key] = now
+            undo = self.fit_undo.get(key)
+            if undo is not None and undo.at == at:
+                before = None if undo.before is None else min(undo.before, now)
+                self.fit_undo[key] = FitUndo(now, before)
+
+    def _valid_undo(self, key: ParameterKey) -> FitUndo | None:
+        """The record of the reset in force, where it is that reset's own (its moment is
+        ``fit_since``'s): one that is not is ignored."""
+        undo, at = self.fit_undo.get(key), self.fit_since.get(key)
+        return undo if undo is not None and at is not None and undo.at == at else None
+
+    def _reset_look(self, key: ParameterKey, now: float) -> ResetLook | None:
+        """W34: the reset of ``key`` in force as it can be undone now — ``None`` where there is
+        none, where it is over a year old, or where no earlier heating day is kept under the
+        settings in force (a day under other settings does not count again). ``days_before``:
+        the heating days from the moment before the reset (every one, for a reset an earlier
+        version made) up to it; ``days_since``: those since."""
+        at = self.fit_since.get(key)
+        if at is None or not math.isfinite(at):
+            return None
+        at = min(at, now)
+        if now - at > KEEP_DAYS * DAY:
+            return None
+        undo = self._valid_undo(key)
+        earlier = -math.inf if undo is None or undo.before is None else undo.before
+        threshold = self.parameters.value(ParameterKey.HEATING_THRESHOLD)
+        if threshold is None:
+            return None
+        # The days the early value and the fit count, by the one filter (``heating_days``): the
+        # numbers shown beside a reset agree with the page's "heating days".
+        points = [
+            point
+            for day in self.daily.values()
+            if day.settings == self.settings_key and (point := day.fit_point) is not None
+        ]
+        heating = [
+            point.start for point in heating_days(points, threshold) if point.start is not None
+        ]
+        before = sum(1 for start in heating if earlier <= start < at)
+        if before == 0:
+            return None
+        return ResetLook(at, before, sum(1 for start in heating if start >= at))
+
+    def reset_looks(self, now: float) -> dict[ParameterKey, ResetLook]:
+        """W34: each reset that can be undone now (``MonitorData.resets``)."""
+        looks = {key: self._reset_look(key, now) for key in RESETTABLE}
+        return {key: look for key, look in looks.items() if look is not None}
+
+    def _forget_shown(self, key: ParameterKey) -> None:
+        """A reset or an undo: the early value shown is of days no longer in force, so it goes at
+        once, and an analysis that began before takes neither its fit nor its early value."""
+        self.early.pop(key, None)
+        self._fit_epoch[key] = self._fit_epoch.get(key, 0) + 1
+
+    def _request_analysis(self) -> None:
+        """An analysis now — after a reset or an undo; one that is running meanwhile has the old
+        days in force, so another follows it at once."""
+        if self._stopped:
+            return
+        if self._analysing:
+            self._analysis_again = True
+            return
+        self.config_entry.async_create_background_task(
+            self.hass, self.async_run_analysis(), f"{DOMAIN} analysis after a reset"
+        )
+
+    async def async_reset_measured(self, key: ParameterKey, user_id: str | None = None) -> None:
         """P-90 (review question 11): the user's reset of a measured building value — the heat
         loss or the heating threshold. Its measured estimate is forgotten, and it is fitted
         again from the days that start from now on only; the other value stays. An entered value
         is not touched. Nothing else changes — no option, so no reload and no hand-back:
         control never reads the building model. Saved at once and shown at once; the analysis
-        runs again so the diagnosis follows."""
+        runs again so the diagnosis follows.
+
+        W34: the early value shown goes with it, and the reset can be undone
+        (``async_restore_measured``): beside its moment the record keeps the moment of the reset
+        in force before it. A second reset before a value has counted keeps the first one's
+        record — a double press loses nothing —; after one has counted, it makes a new one. The
+        journal has it, with ``user_id`` — the Home Assistant user, ``None``: an automation."""
         if key not in RESETTABLE:
             raise ValueError(f"{key} is not a measured building value")
+        if self._stopped:
+            return
         now = dt_util.utcnow().timestamp()
+        self._bring_resets_to_now(now)
+        measured = self.parameters.get(key).estimate(Source.MEASURED)
+        record = self._valid_undo(key)
+        # The moment to go back to: the reset in force now — or, where this one follows a reset
+        # that no value has counted since, that one's own.
+        before = self.fit_since.get(key)
+        if record is not None and not trusted(measured):
+            before = record.before
         self.parameters = self.parameters.without(key, Source.MEASURED)
         self.fit_since[key] = now
+        self.fit_undo[key] = FitUndo(now, None if before is None else min(before, now))
+        self._forget_shown(key)
         _LOGGER.info("The measured %s was reset: it is fitted from new days only", key.value)
+        self.journal_building_reset(now, key, None if measured is None else measured.value, user_id)
         await self.async_save_now()
         await self.async_refresh()
-        if not self._stopped:
-            self.config_entry.async_create_background_task(
-                self.hass, self.async_run_analysis(), f"{DOMAIN} analysis after a reset"
+        self._request_analysis()
+
+    async def async_restore_measured(self, key: ParameterKey, user_id: str | None = None) -> None:
+        """W34: undo the reset of a measured building value: the days before it count again —
+        only ``fit_since`` goes back (to the moment of the reset before it, or to none), never
+        the forgotten value, which the analysis that follows at once fits again from the days
+        that count now, under today's settings. Refused (``building_nothing_to_restore``, in
+        the user's language) where no reset can be undone: none in force, over a year old, or
+        no earlier heating day kept under these settings. Nothing is changed or journaled then."""
+        if key not in RESETTABLE:
+            raise ValueError(f"{key} is not a measured building value")
+        if self._stopped:
+            return
+        now = dt_util.utcnow().timestamp()
+        self._bring_resets_to_now(now)
+        if self._reset_look(key, now) is None:
+            raise ServiceValidationError(
+                translation_domain=DOMAIN, translation_key="building_nothing_to_restore"
             )
+        record = self._valid_undo(key)
+        before = None if record is None else record.before
+        if before is None:
+            self.fit_since.pop(key, None)
+        else:
+            self.fit_since[key] = before
+        self.fit_undo.pop(key, None)
+        self._forget_shown(key)
+        _LOGGER.info("The reset of the measured %s was undone", key.value)
+        self.journal_building_restored(now, key, user_id)
+        await self.async_save_now()
+        await self.async_refresh()
+        self._request_analysis()
+
+    def journal_building_reset(
+        self, at: float, key: ParameterKey, value: float | None, user: str | None
+    ) -> None:
+        """W34: the journal's entry for a reset of ``key`` — ``value`` what it was —, by the
+        Home Assistant user ``user`` or an automation. A failure in the journal is logged and
+        changes nothing else."""
+        journal = self.journal
+        if journal is None:
+            return
+        try:
+            journal.building_reset(at, key.value, value, user)
+        except Exception:  # the journal never disturbs what it watches
+            _LOGGER.exception("The journal could not note a reset of a measured value")
+
+    def journal_building_restored(self, at: float, key: ParameterKey, user: str | None) -> None:
+        """W34: the journal's entry for the undo of a reset of ``key``, by ``user``. A failure in
+        the journal is logged and changes nothing else."""
+        journal = self.journal
+        if journal is None:
+            return
+        try:
+            journal.building_restored(at, key.value, user)
+        except Exception:  # the journal never disturbs what it watches
+            _LOGGER.exception("The journal could not note the undo of a reset")
 
     def report_installation(self) -> None:
         """P-94: each warning of the installation — a circuit without zones, underfloor heating
@@ -3729,7 +4123,9 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
                 kept_restarts(self.interface_restarts, now - HISTORY_DAYS * DAY, now)
             )
             days = local_days(now - HISTORY_DAYS * DAY, now)
+            self._bring_resets_to_now(now)
             since = dict(self.fit_since)
+            epochs = dict(self._fit_epoch)  # W34: a reset or an undo meanwhile changes them
             analysis = await self.hass.async_add_executor_job(
                 analyse,
                 copy,
@@ -3744,12 +4140,27 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
                 since,
                 # I20.2: the plugin's downtimes, the breaks' restarts.
                 tuple(self.down),
+                self.waters,
             )
             if self._stopped:
                 return  # a reload came meanwhile: the new installation analyses for itself
             self.analysis = analysis
             if back:
                 self._keep_days(analysis.new_days, now)
+                # W53: the kept days of the history that have no water bands get them, now that
+                # the history is read back whole.
+                self._add_water_bands(analysis.water_bands)
+            # W34: the early values, shown only — a value reset or restored while this analysis
+            # ran keeps what it shows (nothing, after a reset): this analysis' days are not
+            # the ones in force.
+            for key in RESETTABLE:
+                if self._fit_epoch.get(key) != epochs.get(key):
+                    continue
+                found = analysis.early.get(key)
+                if found is None:
+                    self.early.pop(key, None)
+                else:
+                    self.early[key] = found
             fit = self.analysis.fit
             if fit is not None:
                 moved = False
@@ -3757,8 +4168,12 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
                     (ParameterKey.LOSS_COEFFICIENT, fit.loss),
                     (ParameterKey.HEATING_THRESHOLD, fit.threshold),
                 ):
-                    if estimate is None or self.fit_since.get(key) != since.get(key):
-                        continue  # not fitted, or reset while this analysis ran (P-90)
+                    if (
+                        estimate is None
+                        or self.fit_since.get(key) != since.get(key)
+                        or self._fit_epoch.get(key) != epochs.get(key)
+                    ):
+                        continue  # not fitted, or reset or restored while this analysis ran
                     moved |= _moved(self.parameters.get(key).estimate(Source.MEASURED), estimate)
                     self.parameters = self.parameters.with_estimate(key, estimate)
                 if moved:  # a fit that has not moved is not written again every five minutes
@@ -3780,6 +4195,10 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
             self._job_works(ANALYSIS_JOB)
         finally:
             self._analysing = False
+            if self._analysis_again:
+                # A reset or an undo came while this ran: its days were not the ones in force.
+                self._analysis_again = False
+                self._request_analysis()
 
     def _check_dhw_split(self) -> None:
         """I13.5: an information issue while the gas the plugin classes as hot water follows the
@@ -3859,18 +4278,26 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
                 self._show_advice(issue, issue == key, indoor_shown if issue == key else None)
 
     async def _async_suggest_lowest_water(self, history: History, now: float) -> None:
-        """X6 (decision 2): the lowest water temperature's evidence over the history, with the
-        estimate from the boiler's minimum power beside it; shown, and told by a repair issue
-        while it suggests a value — never applied, nothing written. A failure keeps the last
-        result and never holds up the analysis."""
+        """X6 (decision 2), W53: the lowest water temperature judged on the water bands of the
+        complete days kept under the settings in force — a day carries, per band of its setpoint,
+        the burns counted and those short —, with the estimate from the boiler's minimum power
+        beside it; shown, and told by a repair issue while it suggests a value — never applied,
+        nothing written. A failure keeps the last result and never holds up the analysis.
+        ``history``: the copy this analysis read, to see which signals are mapped."""
         try:
-            source, context = self._lowest_water_context()
+            source, context = self._lowest_water_context(now)
+            days = tuple(
+                sorted(
+                    (day for day in self.daily.values() if day.settings == self.settings_key),
+                    key=lambda day: day.start,
+                )
+            )
             suggestion = await self.hass.async_add_executor_job(
                 suggest_lowest_water,
-                history,
+                days,
                 source,
+                self._lowest_water_missing(history, source),
                 now,
-                self.parameters,
                 self.config.monitor.monitor,
                 context,
             )
@@ -3892,7 +4319,42 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
         unit = self.control
         return unit is not None and not unit.hand_back_only and unit.enabled
 
-    def _lowest_water_context(self) -> tuple[SetpointSource | None, SuggestionContext]:
+    @staticmethod
+    def _lowest_water_missing(history: History, source: SetpointSource | None) -> tuple[str, ...]:
+        """The signals the evidence needs that are not mapped, by name: the flame, the flow and
+        a setpoint to read — the CH setpoint signal, or under control the read-back."""
+        setpoint = source is SetpointSource.READ_BACK or (
+            source is SetpointSource.CH_SETPOINT and history.is_mapped(Signal.CH_SETPOINT)
+        )
+        return tuple(
+            name
+            for name, present in (
+                (Signal.FLAME.value, history.is_mapped(Signal.FLAME)),
+                (Signal.FLOW.value, history.is_mapped(Signal.FLOW)),
+                (Signal.CH_SETPOINT.value, setpoint),
+            )
+            if not present
+        )
+
+    def _lowest_set_since(self, lowest: float | None, now: float) -> float | None:
+        """W53: since when the lowest water temperature the plugin sets has been ``lowest``,
+        moved (and stored) when it changes; ``None``: not known to have changed since monitoring
+        began, or the plugin does not set the water. A band that holds it counts only the days
+        begun since — the same water before came in colder weather."""
+        if lowest is None or not math.isfinite(lowest):
+            return None
+        stored = self._lowest_since
+        if stored is None:
+            self._lowest_since = (lowest, None)
+            self.schedule_save(SLOW_SAVE_DELAY_S)
+            return None
+        if abs(stored[0] - lowest) > 1e-9:
+            self._lowest_since = (lowest, now)
+            self.schedule_save(SLOW_SAVE_DELAY_S)
+            return now
+        return None if stored[1] is None else min(stored[1], now)
+
+    def _lowest_water_context(self, now: float) -> tuple[SetpointSource | None, SuggestionContext]:
         """Who sets the water and what the evidence is judged against: with control switched
         on (``_sets_the_water``) the lowest water temperature set, with the CH setpoint signal
         or, without it, the control's read-back as the source; otherwise the boiler's own curve
@@ -3908,7 +4370,13 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
         else:
             source = None
         limits = self.control_now().loop.control
-        caps = [circuit.max_flow for circuit in config.installation.circuits if circuit.max_flow]
+        waters = self.waters
+        if plugin and waters.several:
+            # W32: of the circuits with water of their own, only one fed straight from the boiler
+            # caps the main curve's water; behind a mixer it does not.
+            caps = [direct_cap(limits.own_water)]
+        else:
+            caps = [c.max_flow for c in config.installation.circuits if c.max_flow]
         if control.configured:
             # The curve's own cap, and the circuit's — its default where it gives none (I8, F2).
             caps.append(limits.limits.hard_max)
@@ -3918,20 +4386,32 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
         if boiler_max is not None:
             caps.append(boiler_max)
         curve = limits.curve if control.configured else None
+        # W53: one estimate — the curve's own water, its shift included, where the diagnosis's
+        # own model of the house (both building values counting) needs the boiler's lowest power.
         estimate = estimate_from_power(
             entered_min_power(self.parameters),
-            None if curve is None else design_load_kw(self.parameters, curve),
+            trusted_load_model(self.parameters),
             curve,
             condensing=config.installation.boiler.condensing,
         )
+        lowest = limits.limits.hard_min if plugin else None
         context = SuggestionContext(
             set_by=WaterSetBy.PLUGIN if plugin else WaterSetBy.DEVICE,
-            lowest=limits.limits.hard_min if plugin else None,
+            lowest=lowest,
             caps=tuple(float(cap) for cap in caps if cap is not None),
             nothing_heats=control.topology is Topology.GATEWAY_STANDALONE and not plugin,
             estimate=estimate,
+            waters=waters,
+            lowest_since=self._lowest_set_since(lowest, now),
         )
         return source, context
+
+    def _band_text(self, low: float, high: float | None) -> str:
+        """A band of the water's setpoint as a text in Home Assistant's unit: "30–32 °C"."""
+        if high is None:
+            return format_temperature(low, self.system)
+        edges = (number_text(to_shown(edge, "°C", self.system), 0) for edge in (low, high))
+        return f"{'–'.join(edges)} {self.system}"
 
     def _report_lowest_water(
         self, suggestion: LowestWaterSuggestion, context: SuggestionContext
@@ -3960,6 +4440,8 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
         key = LOWEST_WATER_ISSUE
         if suggestion.set_by is WaterSetBy.DEVICE:
             key = f"{LOWEST_WATER_ISSUE}_boiler"
+        elif suggestion.group is not None:
+            key = LOWEST_WATER_MAIN_CURVE
         self.advice.show(
             Advice(
                 LOWEST_WATER_ISSUE,
@@ -3968,7 +4450,8 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
                     "days": str(suggestion.window_days),
                     "short": str(suggestion.short),
                     "burns": str(suggestion.counted),
-                    "reference": format_temperature(reference, self.system),
+                    # W53: the judged band, "30–32 °C"; the days are the days used.
+                    "reference": self._band_text(reference, suggestion.reference_to),
                     "limit": f"{suggestion.short_burn_s / 60.0:g}",
                     "value": format_temperature(value, self.system),
                 },
@@ -4389,6 +4872,66 @@ def _fit_since(raw: object, now: float) -> dict[ParameterKey, float]:
     return found
 
 
+def _fit_undo(
+    raw: object, raw_since: object, since: Mapping[ParameterKey, float], now: float
+) -> dict[ParameterKey, FitUndo]:
+    """W34: the stored records that let a reset be undone, read defensively. A record counts only
+    where it is a mapping of a value that can be reset, its moment is the stored ``fit_since``'s
+    own, and its earlier moment is none or a finite moment not after it nor after ``now``; any
+    other is left out, each with one log line, and the reset can still be undone as one made by
+    an earlier version (back to every day). ``since`` is ``fit_since`` as read, a moment in the
+    future already brought to ``now``: the record follows it."""
+    found: dict[ParameterKey, FitUndo] = {}
+    if raw is None:
+        return found
+    if not isinstance(raw, dict):
+        _LOGGER.warning("Ignoring the stored undo records of the resets: not a mapping")
+        return found
+    moments = raw_since if isinstance(raw_since, dict) else {}
+    for key, record in raw.items():
+        try:
+            parameter: ParameterKey | None = ParameterKey(key)
+        except ValueError:
+            parameter = None
+        problem = None
+        before: float | None = None
+        if parameter is None or parameter not in RESETTABLE:
+            problem = "of a value that cannot be reset"
+        elif parameter not in since:
+            problem = "no reset of it is in force"
+        elif not isinstance(record, dict):
+            problem = "not a mapping"
+        else:
+            at = _timestamp(record.get("at"))
+            before_raw = record.get("before")
+            before = None if before_raw is None else _timestamp(before_raw)
+            if at is None or at != _timestamp(moments.get(parameter.value)):
+                problem = "its moment is not that of the reset in force"
+            elif before_raw is not None and (before is None or before > min(at, now)):
+                problem = "its earlier moment cannot be true"
+        if problem is not None or parameter is None:
+            _LOGGER.warning("Ignoring a stored undo record of %s: %s", key, problem)
+            continue
+        moved = since[parameter]
+        found[parameter] = FitUndo(moved, None if before is None else min(before, moved))
+    return found
+
+
+def _lowest_since(raw: object, now: float) -> tuple[float, float | None] | None:
+    """W53: the stored lowest water temperature the plugin set and since when (``None``: not
+    known to have changed since monitoring began). A record that cannot be read is left out,
+    with one log line; a moment in the future (a clock set back) counts from ``now``."""
+    if raw is None:
+        return None
+    value = _timestamp(raw.get("value")) if isinstance(raw, dict) else None
+    at_raw = raw.get("at") if isinstance(raw, dict) else None
+    at = None if at_raw is None else _timestamp(at_raw)
+    if value is None or (at_raw is not None and at is None):
+        _LOGGER.warning("Ignoring the stored moment the lowest water temperature was last changed")
+        return None
+    return value, None if at is None else min(at, now)
+
+
 FIT_MOVED = 0.01  # a relative change in a fitted value worth saving
 FIT_CONFIDENCE_MOVED = 0.02
 
@@ -4439,7 +4982,11 @@ def summary_settings(
     it uses as the user entered them — the gas rates only without a gas meter, which decides
     the gas then — and what feeds the signals it reads and the weather. PB-17: an entity
     counts by ``source`` — its registry entry, which a rename keeps — so a rename the plugin
-    follows (P-19) keeps the stored days; the zones shape no stored field and are not here."""
+    follows (P-19) keeps the stored days. The zones are not here, though they shape one stored
+    field, the water bands (W53): which rooms tell their opening, and whose water a burn was
+    (``HouseWaters``). They are left out on purpose: a new key would set every kept day aside,
+    the heat loss's with them (W34's plan, fact 4); a day's bands are counted as the rooms and
+    waters were when it was summarised, and a day without them says nothing there."""
     options = config.monitor.monitor
     named = source if source is not None else str
     parameters = [

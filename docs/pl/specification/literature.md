@@ -134,7 +134,8 @@ nazywają, zostają jako źródła jej projektu.
   for domestic heating using daily data. *Energies* 17, 4884.
   [doi:10.3390/en17194884](https://doi.org/10.3390/en17194884). Gaz na stopniodzień i jego rozrzut.
 - Smertinas, Nielsen, Van Hove, Bacher, Madsen (2025). Bayesowska sygnatura energetyczna 2788
-  duńskich domów (temat, nie tytuł). arXiv:2503.22321, preprint.
+  duńskich domów (temat, nie tytuł). arXiv:2503.22321, preprint. Ważenie tego, co o domach wiadomo
+  z góry, razem z dniami: wstępne straty ciepła i próg grzania (W34).
 - Department for Energy Security and Net Zero (2026). *Smart Meter Enabled Thermal Efficiency
   Ratings (SMETER)*: przewodnik, studia przypadków i podstawy.
   [GOV.UK](https://www.gov.uk/government/publications/smart-meter-enabled-thermal-efficiency-ratings-smeter-strategic-guide).
@@ -490,7 +491,8 @@ właściciela z 2026-12-06: tak, jak mówią publikacje.
   wołaniu dłuższa niż jeden okres to postój; co najmniej 10 minut (I20.1, I20.2).
 - Liu, S. T. (2002), NISTIR 6913, wyżej, s. 19: temperatura punktu równowagi z ASHRAE 103, powyżej
   której kocioł na mocy minimalnej pokrywa zapotrzebowanie — granica zaznaczona wśród przedziałów
-  temperatury zewnętrznej (I20.2).
+  temperatury zewnętrznej (I20.2), oraz temperatura zewnętrzna, przy której szacunek minimalnej
+  temperatury zasilania z mocy kotła odczytuje krzywą (W53).
 - Landry i in. (2016), wyżej, tabela 4: czas palenia i cykle na godzinę według przedziałów
   temperatury zewnętrznej — przerwy liczone według przedziałów (I20.2).
 - Siemens (2021), white paper *Alarm management*, wyżej, s. 14: statystyki alarmów wymagają czasu
@@ -568,8 +570,8 @@ tekście samego źródła.
   mieszacz zamknięty. Zakres zapasu; zawór zamknięty, gdy obieg o nic nie prosi.
 - ASHRAE (2021). *Addendum y to ASHRAE Guideline 36-2018*, wyżej. §5.21.2.2–5.21.2.3, s. 6:
   instalacja włączana po 15 min wyłączenia, wyłączana po 15 min pracy i 3 min przy pomijanej liczbie
-  żądań lub poniżej. Opóźnienie przed porzuceniem roszczenia: roszczenie przez 30 minut, własna
-  wartość wtyczki.
+  żądań lub poniżej. Opóźnienie przed porzuceniem roszczenia: podtrzymanie przez 15 minut albo jeden
+  cykl VT, własna wartość wtyczki.
 
 **Jedna temperatura zewnętrzna dla domu**
 
@@ -723,3 +725,31 @@ temperatury na zewnątrz; przy każdej pozycji: co wtyczka z niej bierze.
   ogrzewania budynku, zależnie od jego standardu. Różni się między domami, więc jedna wartość
   domyślna nie pasuje do wszystkich; wtyczka pokazuje to, co zmierzył monitor, i nigdy nie stosuje
   własnej granicy ogrzewania budynku jako progu. Samo odcięcie jest domyślnie włączone przy 20 °C.
+  Granice leżą od 10 °C (dom pasywny) do 18,3 °C (grzanie przez cały rok), dlatego wstępny próg
+  grzania zaczyna od 15 °C z rozrzutem 2,5 K, przy 95 % od 10 do 20 °C — to własny wybór wtyczki
+  (W34).
+
+## Woda według wzywających
+
+Tylko jako odnośniki (W32, [plan](../../en/development/plans/plan-w32-water-by-callers.md); przeglądy
+są w [`2026-12-24-heating-water`](../../en/development/reviews/2026-12-24-heating-water/README.md)).
+Co wtyczka bierze z każdego źródła, mówi jego wiersz.
+
+- Multibeton (08/2026 na arkuszu). *Festwert-Regelset, Datenblatt*; Rossweiner Armaturen
+  (11/2013). *Festwertregelset F36, Montage- und Betriebsanleitung*, 5395100; Uponor UK (lipiec
+  2013). *UFH installation guide, technical information*: woda przed stałym zaworem
+  termostatycznym powinna być o 10 do 15 K cieplejsza niż woda podłogi (Uponor: co najmniej 15 K),
+  a zbyt chłodna woda przed zaworem to przyczyna podłogi, która się nie nagrzewa. Pierwsza wartość
+  zapasu przed stałym zaworem, 10 K.
+- Fabryczne wartości producentów dla zapasu wody kotła przed mieszaczem z silnikiem, od 0 do
+  20 K, najczęściej 5 do 10 K ([część 13](../../en/development/reviews/2026-12-24-heating-water/13-layouts-boiler-mixed-and-others.md),
+  wiersze 22, 24, 37): pierwsza wartość 5 K i zakres pola.
+- Siemens (LMS14 §6.12.5), Kromschröder (E8), Wolf (MM) i Viessmann: najwyższe żądanie ustala wodę
+  kotła. Reguła, że wodę ustala grupa, która potrzebuje najcieplejszej.
+- Duński handel podłogami, National Wood Flooring Association (2019, *Installation Guidelines:
+  Radiant Heat*) i Superior Flooring (12/2023, *Radiant Heat Compliance Info*): zmiana wody
+  podłogi w ciągu doby, 5 K, około 2,8 K i około 1,1 K, każda podana bez pomiaru. Ostrzeżenie dla
+  okładziny podłogi stojącej obok grzejników
+  ([część 10](../../en/development/reviews/2026-12-24-heating-water/10-floor-and-comfort.md), Q7.1).
+- EN 1264-3:2021 (bezpłatny podgląd, 11 s.): granica temperatury powierzchni podłogi, której służy
+  najwyższa woda podłogi.

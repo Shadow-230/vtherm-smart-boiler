@@ -19,6 +19,10 @@ W33: the outdoor cut-off beginning to hold heating off, and ending, are journale
 (``core.journal``) from control's status while control holds the boiler; while it does not, the
 cut-off only "would hold" and the journal says nothing of it.
 
+W34: a reset of a measured building value, and its undo, are journaled (``building_reset``,
+``building_restored``) with who pressed — the Home Assistant user's ID, none for an automation —
+by the coordinator's reset and undo.
+
 I22.19: a settings save — from the settings or the Boiler page, whose save goes through the
 settings' own form — lists each field it changed, before → after with its unit, from the options
 this run started with to those just stored; the MQTT top topic and node only as changed.
@@ -37,6 +41,7 @@ from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 
 from .const import JOURNAL_STORE_VERSION, journal_store_key
+from .core.alarms import AlarmKind
 from .core.controller import ControlMode
 from .core.hot_water_request import Last
 from .core.journal import (
@@ -46,15 +51,19 @@ from .core.journal import (
     JournalState,
     Kind,
     Observed,
+    building_reset,
+    building_restored,
     entry_from_stored,
     entry_to_stored,
     follow,
     hot_water_request_ended,
     hot_water_requested,
     interface_restarted,
+    lowest_water_found,
     off_hold_moved,
     on_at_stop,
     option_changes,
+    probe_not_followed,
     prune,
     settings_saved,
     start_cause,
@@ -98,6 +107,10 @@ def observed(coordinator: SmartBoilerCoordinator) -> Observed:
             elif alarm.active:
                 level = "alarm" if alarm.level is None else alarm.level.value
                 alarms[f"alarm_{kind.value}"] = level
+        too_hot = f"alarm_{AlarmKind.CIRCUIT_TOO_HOT.value}"
+        circuits = coordinator.circuits_too_hot
+        if circuits and too_hot in alarms:  # W32: which circuits, by name
+            findings[too_hot] = ", ".join(circuits)
         found = coordinator.long_run.found
         if found is not None:
             alarms["long_burn"] = "warning"
@@ -123,6 +136,10 @@ def observed(coordinator: SmartBoilerCoordinator) -> Observed:
     status = control.status
     for raised in status.alarms:
         alarms[f"alarm_{raised.value}"] = "alarm"
+    second = status.second_circuit
+    if second is not None and second.get("fault") and "alarm_second_circuit_lost" in alarms:
+        # W32: why the circuit the boiler mixes itself was given back alone.
+        findings["alarm_second_circuit_lost"] = str(second["fault"])
     for unknown in status.unknown_alarms:
         alarms.setdefault(f"alarm_{unknown.value}", None)
     controlling = status.mode not in NOT_HOLDING
@@ -337,6 +354,37 @@ class Journal:
         if self._state.stopped:
             return
         self._add([off_hold_moved(at, hold_s, previous_s, source)])
+
+    def lowest_water_found(self, at: float, lowest: float | None, asked: float | None) -> None:
+        """W32: a probe found the boiler's own lowest water, ``lowest``, above the ``asked`` one
+        (°C); nothing once the stop is journaled."""
+        if self._state.stopped:
+            return
+        self._add([lowest_water_found(at, lowest, asked)])
+
+    def probe_not_followed(self, at: float, shown: float | None, asked: float | None) -> None:
+        """W32: the boiler showed ``shown`` and did not follow the warmer ``asked`` (°C); nothing
+        once the stop is journaled."""
+        if self._state.stopped:
+            return
+        self._add([probe_not_followed(at, shown, asked)])
+
+    def building_reset(
+        self, at: float, parameter: str, value: float | None, user: str | None
+    ) -> None:
+        """W34: the measured building value ``parameter`` was set aside — ``value`` what it was,
+        ``None`` where none was measured —, by the Home Assistant user ``user``, or by an
+        automation (``None``); nothing once the stop is journaled."""
+        if self._state.stopped:
+            return
+        self._add([building_reset(at, parameter, value, user)])
+
+    def building_restored(self, at: float, parameter: str, user: str | None) -> None:
+        """W34: the reset of ``parameter`` was undone, by ``user`` (``None``: an automation);
+        nothing once the stop is journaled."""
+        if self._state.stopped:
+            return
+        self._add([building_restored(at, parameter, user)])
 
     async def async_stop(self, *, disabled: bool = False) -> None:
         """The entry unloads: the stop is journaled with its cause — Home Assistant stopping, the

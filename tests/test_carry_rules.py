@@ -488,9 +488,9 @@ def test_the_route_is_a_tuple_and_equal_for_equal_options() -> None:
         {"ramp_k_per_min": 2.0},
         {"vt_boiler_helper": "input_boolean.other_helper"},
         {"restart_entity": "sensor.gateway_uptime"},
-        {"return_after_outside_change": True},
+        {"alarm_reactions": {"write_ignored": "hand_back"}},
     ],
-    ids=["curve", "lowest", "highest", "interval", "ramp", "helper", "restart", "return"],
+    ids=["curve", "lowest", "highest", "interval", "ramp", "helper", "restart", "reaction"],
 )
 def test_options_that_differ_only_outside_the_route_keep_the_carry(
     section: dict[str, Any], connection: str, changes: dict[str, Any]

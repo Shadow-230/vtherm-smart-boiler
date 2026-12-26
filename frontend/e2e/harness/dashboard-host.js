@@ -211,7 +211,15 @@ function pluginCommands(harness) {
       for (const alarm of found.answer.alarms) if (typeof alarm.since === "number") alarm.since += shift;
       return found.answer;
     },
-    [`${PLUGIN}/zone`]: async (message) => (await answer(`zone-${message.vt_entry_id}`, message.type)).answer,
+    // W32 step 11: `?waters=<case>` runs the house with water by callers (waters.js); the answers
+    // of the thermostats in it are the fixtures `zone-waters_<case>-<thermostat>.json`, written
+    // from the real command (tests/integration/test_e2e_fixtures_waters.py). A case with none —
+    // one the room card is not run in — is left unanswered, and listed.
+    [`${PLUGIN}/zone`]: async (message) => {
+      const house = new URLSearchParams(location.search).get("waters");
+      const name = house ? `zone-waters_${house}-${message.vt_entry_id}` : `zone-${message.vt_entry_id}`;
+      return (await answer(name, message.type)).answer;
+    },
   };
 }
 

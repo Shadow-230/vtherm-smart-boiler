@@ -127,8 +127,9 @@ SETPOINT = 38.0  # the lowest setpoint the boiler showed; thirty short burns sug
 
 
 async def started_with_burns(rig: Rig, system: UnitSystem) -> None:
-    """Control off, the CH setpoint signal mapped, thirty short burns at ``SETPOINT``: the
-    suggestion is ``SETPOINT`` + 2 K, 40 °C."""
+    """Control off, the CH setpoint signal mapped, thirty short burns at ``SETPOINT`` and twenty
+    long ones 10 K warmer (W53: a mostly short band alone is "short everywhere"): the suggestion
+    is the band's upper edge, ``SETPOINT`` + 2 K, 40 °C."""
     rig.hass.config.units = system
     entry_options = options(rig.zones)
     entry_options["signals"] = entry_options["signals"] | {
@@ -137,7 +138,13 @@ async def started_with_burns(rig: Rig, system: UnitSystem) -> None:
     await set_up(rig, add_entry(rig, entry_options))
     assert rig.entry is not None
     coordinator = rig.entry.runtime_data
-    short_burns(coordinator, dt_util.utcnow().timestamp(), SETPOINT, read_back=False)
+    short_burns(
+        coordinator,
+        dt_util.utcnow().timestamp(),
+        SETPOINT,
+        read_back=False,
+        then=(SETPOINT + 10.0, 620.0, 20),
+    )
     await analyse_now(coordinator)
 
 

@@ -21,7 +21,11 @@ change always hands back (S-11), so the next step latches and steps aside. A han
 on as it is — the guards never hold it back, and it names no target to leave out: the control
 unit makes the whole safe hand-back, over the other controller's value too (the user's answer
 H). The guards keep their memory across it (P-06): a hand-back inside a session resets only
-what was sent.
+what was sent. A probe of the setpoint (Q2 of W32) is written like any setpoint — on the entity's
+grid, within the limits and the entity's own maximum — as ``WriteKind.PROBE``:
+``GuardState.written`` stays the request, the one value to store as the last command, and
+``GuardState.probe_held``, kept through a hand-back and into a new session until the read-back
+shows another value, is the probe's value its release must leave too.
 
 On the relay path (class 3, X8) there is no setpoint and no heating switch: the loop plans no
 guard write and hands heating on/off to the relay rule (``core.relay``), whose lost commands count
@@ -48,6 +52,7 @@ from .controller import (
 )
 from .guards import (
     NO_CONTEXT,
+    ChangeClass,
     GuardConfig,
     GuardContext,
     GuardEvent,
@@ -59,6 +64,7 @@ from .guards import (
     add_loss,
     after_hand_back,
     confirmation_missing,
+    follow_probed,
     for_new_session,
     losses_warning,
     plan_write,
@@ -79,14 +85,16 @@ from .relay import (
 DEFAULT_OFF_SETPOINT = 10.0
 ON, OFF = 1.0, 0.0  # heating on/off as the guard sees it
 # The latch's cause when heating on/off was ignored from the start with "off" among what it did
-# not take (answer O): blocked until the user switches control off and on.
+# not take (answer O): blocked until the user restores control in the latch's repair issue, or
+# switches it off and on.
 HEATING_OFF_IGNORED = "heating_off_ignored"
 # The latch's cause when heating on/off was ignored from the start with "on", not "off", among what
 # it did not take (decision 4 of 0.2.3, SB-03): the plugin cannot make the boiler heat — blocked
-# until the user switches control off and on, as answer O.
+# until the user restores control, or switches it off and on, as answer O.
 HEATING_ON_IGNORED = "heating_on_ignored"
 # The latch's cause when a relay that had taken commands stopped taking "off" in the session
-# (decision 6 of 0.2.3, SB-06): blocked until the user switches control off and on, as answer O.
+# (decision 6 of 0.2.3, SB-06): blocked until the user restores control, or switches it off and
+# on, as answer O.
 RELAY_OFF_NOT_TAKEN = "relay_off_not_taken"
 SETPOINT, HEATING, RELAY = "setpoint", "heating", "relay"  # the targets, as the alarms name them
 # A setpoint written this far from the last command stored is stored at once; a smaller step
@@ -161,17 +169,20 @@ def after_hand_back_loop(state: LoopState, control: ControlState) -> LoopState:
     )
 
 
-def new_session(state: LoopState, now: float) -> LoopState:
-    """A new session: everything afresh but each guard's one rewrite, kept for its day, the
-    boiler link's window and the zones' watch — facts about the link and the zones, not the
-    session: switching control off and on does not make a lost link fresh (X2), nor start the
-    recognition period again or drop a zone's last answer in its grace (decision 3) — and the
+def new_session(state: LoopState, now: float, *, after_outside: float | None = None) -> LoopState:
+    """A new session: everything afresh but each guard's one rewrite, kept for its day, a probe's
+    value the boiler may still hold (W32), the boiler link's window and the zones' watch — facts
+    about the link and the zones, not the session: switching control off and on does not make a
+    lost link fresh (X2), nor start the recognition period again or drop a zone's last answer in
+    its grace (decision 3) — and the
     comfort correction's outdoor readings and starts baseline (rules 3 and 5, decision 11 of
     0.2.3): the weather's last hour stays known, and a new session's rise is judged against the
     hours before the last one began until it has stayed at 0 for the window — and the curve's
     outdoor mean (I12.22), the weather's, not the session's — and the outdoor cut-off's state
     (W33, rule 8): it starts "not holding" only at a restart or a reload, so switching control
-    on with the outdoor inside the band after it held keeps heating held off."""
+    on with the outdoor inside the band after it held keeps heating held off. ``after_outside``:
+    the setpoint another controller showed when the session ending now stepped aside, for the
+    setpoint's guard alone (W32)."""
     control = state.control
     return LoopState(
         control=ControlState(
@@ -183,7 +194,7 @@ def new_session(state: LoopState, now: float) -> LoopState:
             outdoor=control.outdoor,
             cutoff=control.cutoff,
         ),
-        setpoint=for_new_session(state.setpoint, now),
+        setpoint=for_new_session(state.setpoint, now, after_outside=after_outside),
         switch=for_new_session(state.switch, now),
         # The relay's one rewrite and its restarts, each for its day (answers C, N).
         relay=relay_for_new_session(state.relay, now),
@@ -230,6 +241,30 @@ def _gridded(
         return found
     _low, high = write_bounds(control.limits, control.circuit_max, control.boiler_max)
     return grid.put(value, None, high)
+
+
+def _for_probe(
+    context: GuardContext,
+    asked: bool,
+    config: LoopConfig,
+    caps: Collection[float],
+    grid: Grid | None,
+) -> GuardContext:
+    """What the probe goes by (Q2 of W32). Heating as this step commands it: called off, the
+    probe ends in the same step, also where "off" is a setpoint. The highest water as the caller
+    knows it — not known: no probe — and never above what the loop itself would write, the
+    entity's own maximum included; and the grid every setpoint is put on."""
+    highest = context.highest
+    if highest is not None:
+        control = config.control
+        known = (control.circuit_max, *caps)
+        circuit_max = min((v for v in known if v is not None), default=None)
+        highest = min(highest, write_bounds(control.limits, circuit_max, control.boiler_max)[1])
+    if grid is not None:
+        if highest is not None and grid.maximum is not None:
+            highest = min(highest, grid.to_celsius(grid.maximum))
+        context = replace(context, step_k=grid.step_k, step_base=grid.to_celsius(grid.base))
+    return replace(context, heating=asked and context.heating is not False, highest=highest)
 
 
 # F14 (J4 of 2026-10-14): the water held at a bound — the lowest or highest water temperature, a
@@ -282,6 +317,8 @@ def loop_step(
     if config.relay is not None:
         return _relay_step(state, inputs, config, config.relay, relay_seen or RelaySeen())
     now = inputs.now
+    left = follow_probed(state.setpoint, confirmed_setpoint, config.setpoint_guard)
+    state = replace(state, setpoint=left)
     if config.ch_writes:
         # The plugin can no longer switch heating off (answer O), or cannot make the boiler heat
         # (decision 4 of 0.2.3): latched and handed back, whatever alarm reaction is stored.
@@ -348,6 +385,8 @@ def loop_step(
         desired = _gridded(desired, grid, config, False, caps)
     if not off and at_bound(decision, config.control.correction_max_k):
         setpoint_context = replace(setpoint_context, exact=True)  # F14: met exactly
+    if config.setpoint_guard.probe:
+        setpoint_context = _for_probe(setpoint_context, command.ch_enable, config, caps, grid)
     planned = plan_write(
         state.setpoint, desired, confirmed_setpoint, now, config.setpoint_guard, setpoint_context
     )
@@ -376,9 +415,10 @@ def loop_step(
         )
 
     heating = heat.action
-    recovered = planned.action is not None and planned.action.kind in (
-        WriteKind.REWRITE,
-        WriteKind.RESEND,
+    recovered = planned.action is not None and (
+        planned.action.kind in (WriteKind.REWRITE, WriteKind.RESEND)
+        # R6.4 of W32: a 0 not judged yet, answered with a new value.
+        or (planned.judged is ChangeClass.ZERO and planned.action.kind is WriteKind.CHANGE)
     )
     if (
         config.ch_writes

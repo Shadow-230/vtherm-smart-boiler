@@ -18,8 +18,9 @@ For a session that picks 0.3 up:
 1. 0.3 starts after 0.2.5, 0.2.6 and W33's release are out ([`plan-0.2.5.md`](plan-0.2.5.md),
    [`plan-0.2.6.md`](plan-0.2.6.md), the owner's decision of 2026-12-16; 0.2.6 holds W35 alone, W33
    a release of its own after it — 0.2.7, beside W36, the owner, 2026-12-18). All three are out
-   since 2026-12-19, when 0.2.7 was released. Until then only reading, the literature and the
-   simulator work of "Releases after 0.2.5" could go ahead.
+   since 2026-12-19, when 0.2.7 was released, and so is 0.2.8, the faults found since (2026-12-23).
+   Until then only reading, the literature and the simulator work of "Releases after 0.2.5" could go
+   ahead.
 2. Read "Releases after 0.2.5" first: it says which item goes where. Then this plan whole, then
    scope §3 (principles 11–14) in `docs/en/specification/scope.md`: anti-cycling that acts (W2,
    W5, W8) goes against principle 12, "heating follows VT at once", or reverses I12's "VT decides
@@ -75,21 +76,20 @@ the water temperature after them).
   [`plan-0.2.6.md`](plan-0.2.6.md) (W33; the owner's decision of 2026-12-16: Smart Boiler gets
   the function, only central heating, hot water as before, a release of its own). It reverses principle 12's "nothing holds heating against VT" for this one switch, and
   the strike of 2026-10-10 on summer/winter switching; its step plan comes first.
-- **The next release — the faults the documents' check found (the owner, 2026-12-21):** W40, W41,
-  W42, W43 and W44 (group G), and beside them W45 (group H): what "Boiler now" draws and says once
-  the rooms stop calling, a fault the owner saw on the page on 2026-12-21. The owner asked for W45
-  and named no release: it stands with the next release until the owner says otherwise. W46
-  (group I, 2026-12-22) stands with it the same way: the reason Control state gives while VT's
-  "off" is held, found by J4. So does the move of the tests to VT 13.0.0 and the VTherm
-  Dashboard 0.5.2, with the power threshold read as the running VT reads it (the owner's "tak" of
-  2026-12-22; no plan of its own, its row on the board). The owner
-  gave this release no number. The rule of 0.3 and 0.4, "read and count only, nothing changes what
-  is written to a boiler", holds for their own items: these fixes are the next release's, whatever
-  its number. The plans are ready (the owner asked for them on 2026-12-21). Their open decisions
-  were settled from published sources on the same day, by the owner's rule: the literature first, the
-  owner where it is silent. The one left to the owner, W42-D1, was decided on
-  2026-12-21: (a), the notice. The owner gave the word to build the whole plan on the same day, with
-  several agents side by side. The order of work, one pull request open at a time:
+- **0.2.8 — the faults the documents' check found (the owner, 2026-12-21; released 2026-12-23):**
+  W40, W41, W42, W43 and W44 (group G), and beside them W45 (group H): what "Boiler now" draws and
+  says once the rooms stop calling, a fault the owner saw on the page on 2026-12-21. The owner asked
+  for W45 and named no release: it went out with the others. So did W46 (group I, 2026-12-22): the
+  reason Control state gives while VT's "off" is held, found by J4; W47 (group J) and W38, by the
+  table below; and the move of the tests to VT 13.0.0 and the VTherm Dashboard 0.5.2, with the power
+  threshold read as the running VT reads it (the owner's "tak" of 2026-12-22; no plan of its own,
+  its row on the board). The rule of 0.3 and 0.4, "read and count only, nothing changes what is
+  written to a boiler", holds for their own items, not for these fixes. The plans are ready (the
+  owner asked for them on 2026-12-21). Their open decisions were settled from published sources on
+  the same day, by the owner's rule: the literature first, the owner where it is silent. The one
+  left to the owner, W42-D1, was decided on 2026-12-21: (a), the notice. The owner gave the word to
+  build the whole plan on the same day, with several agents side by side. The order of work, one
+  pull request open at a time:
 
   | Pull request | Items | Plan | Decisions |
   |---|---|---|---|
@@ -105,6 +105,16 @@ the water temperature after them).
   W29 (group F); proposed: W21's first part (the warning before VT's safety mode), W23 (the demand
   now against VT's thresholds, after its open decision); the OTGW asking itself for IDs 113 and
   114 last, once the gateway's priority-message command is checked in its documentation.
+  Planned on 2026-12-23, each step plan challenged by a critic of its own and all five against each
+  other; nothing is built before the owner approves (🔒). One pull request each, in this order:
+
+  | Order | What | Plan | Open for the owner (🔒) |
+  |---|---|---|---|
+  | 1 | W26, the boiler's own counters, with what the others stand on: the settings panel and the card "The boiler's own data", and the rule that keeps a signal that is only shown out of control | [`plan-w26-boiler-counters.md`](plan-w26-boiler-counters.md) | W26-Q1, the pumps' counters |
+  | 2 | W25, W27 and W28: the flame's current, the highest heating water, the maker's codes and the last faults | [`plan-w28-boiler-readings.md`](plan-w28-boiler-readings.md) | W28-Q1, how much of the flame current's history |
+  | 3 | W24, the boiler's electricity | [`plan-w24-boiler-electricity.md`](plan-w24-boiler-electricity.md) | W24-Q1, the current |
+  | 4 | W29, the gateway's restarts, and IDs 113 and 114 | [`plan-w29-gateway-health.md`](plan-w29-gateway-health.md) | W29-Q1, who asks the boiler |
+  | 5 | W21's first part, the warning about a silent outdoor sensor | [`plan-w21-vt-safety-warning.md`](plan-w21-vt-safety-warning.md) | W21-Q1, when to warn; W21-Q2, whether W23 goes into 0.3 |
 - **0.4 — where the starts come from** (observes only; aim: every start and burner minute of a day
   with its cause, and what anti-cycling would have saved counted): W10, W7, and the "would have"
   counts of W2, W5 and W8 — W5's from the starts where the burner lit again while VT kept calling
@@ -387,6 +397,7 @@ Fine-Grained Demand on 2026-12-14 and are kept here as the record.
     it is not taken for a measurement.
 
   Monitor only, nothing for control. Proposed with 0.2.6 or right after it; its step plan first.
+  Its step plan, with W53 beside it: [`plan-w34-measured-values.md`](plan-w34-measured-values.md).
 - **W38 The burner's modulation in the VTherm Dashboard** (the owner, 2026-12-19: the dashboard's
   main page shows the burner's modulation chart too, between the plugin's last 24 h and the outdoor
   temperature). Today the plugin puts three widgets on the dashboard's Overview
@@ -642,8 +653,10 @@ owner's decisions, Opus for the coder and negative tests at its input boundaries
    release.
 7. **The order** — 0.3 and 0.4 set (2026-12-15); after them, the circuits or the water temperature
    first: when they are planned.
-8. **Group F** — answered (2026-12-15): all in 0.3; W27 without a new cap.
-9. **0.3's proposals:** W21's first part and W23 in 0.3; W23's way of reading VT's figures.
+8. **Group F** — answered (2026-12-15): all in 0.3; W27 without a new cap. What the step plans of
+   2026-12-23 leave open is in the table under "Releases after 0.2.5", 0.3.
+9. **0.3's proposals:** W21's first part and W23 in 0.3; W23's way of reading VT's figures: W21-Q1
+   and W21-Q2 in [`plan-w21-vt-safety-warning.md`](plan-w21-vt-safety-warning.md).
 10. **W38** — answered (2026-12-22): the next release; the card at the bottom of the last 24 h,
     left out without a modulation signal.
 

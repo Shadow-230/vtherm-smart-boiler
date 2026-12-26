@@ -21,15 +21,15 @@ changes what is written to a boiler.
 | Aimed at | Code | What | Plan |
 |---|---|---|---|
 | 0.3 | 0.3 | The plan of 0.3 and after: the boiler's data (0.3), where the starts come from (0.4), and the releases after them; each item below gets a step plan first | [`plan-0.3.md`](plans/plan-0.3.md) |
-| 0.3 | W24 | The boiler's electrical power and current, from a smart plug or from the boiler | in `plan-0.3.md` |
-| 0.3 | W25 | The flame's ionisation current (OpenTherm ID 36), where an entity has it | in `plan-0.3.md` |
-| 0.3 | W26 | The boiler's own counters of starts and hours, to check the plugin's own count | in `plan-0.3.md` |
-| 0.3 | W27 | The boiler's maximum heating setpoint (ID 57), read as a suggestion; no new cap | in `plan-0.3.md` |
-| 0.3 | W28 | The maker's fault and diagnostic codes, shown as numbers | in `plan-0.3.md` |
-| 0.3 | W29 | The gateway's health: versions, uptime, restarts | in `plan-0.3.md` |
-| 0.3 | W21 | Two ideas from `vtherm_api`: a warning before VT's safety mode (proposed for 0.3); one "this zone gets heat now" signal for every zone algorithm (later, talked over with VT's and SmartPI's authors first) | in `plan-0.3.md` |
-| 0.3 | W23 | The demand now against VT's thresholds, on the Overview; proposed, its open decision first | in `plan-0.3.md` |
-| 0.3 | — | On an OpenTherm gateway, the plugin asking itself for the failed-ignition and flame-loss counts (IDs 113, 114), last | in `plan-0.3.md` |
+| 0.3 | W24 | The boiler's electricity: the power now, the last 24 hours, and what it draws with the burner on and off, from a smart plug; the current is an open question (🔒) | [`plan-w24-boiler-electricity.md`](plans/plan-w24-boiler-electricity.md) |
+| 0.3 | W25 | The flame's ionisation current (OpenTherm ID 36), where an entity has it | in W28's plan |
+| 0.3 | W26 | The boiler's own counters of starts and hours, to check the plugin's own count; first of 0.3, with the settings panel and the card the other readings use | [`plan-w26-boiler-counters.md`](plans/plan-w26-boiler-counters.md) |
+| 0.3 | W27 | The boiler's maximum heating setpoint (ID 57), read as a suggestion; no new cap | in W28's plan |
+| 0.3 | W28 | The maker's fault and diagnostic codes, shown as numbers, and the last faults kept; the plan holds W25 and W27 too | [`plan-w28-boiler-readings.md`](plans/plan-w28-boiler-readings.md) |
+| 0.3 | W29 | The gateway's health: how often it restarted; a sensor that cannot show a restart refused | [`plan-w29-gateway-health.md`](plans/plan-w29-gateway-health.md) |
+| 0.3 | W21 | A warning about a silent outdoor sensor, before VT's safety mode. W21's second idea, one "this zone gets heat now" signal for every zone algorithm, comes later, talked over with VT's and SmartPI's authors first | [`plan-w21-vt-safety-warning.md`](plans/plan-w21-vt-safety-warning.md) |
+| 0.3 | W23 | The demand now against VT's thresholds, on the Overview; whether it goes into 0.3 is an open question (🔒) | in W21's plan |
+| 0.3 | — | On an OpenTherm gateway, the plugin asking itself for the failed-ignition and flame-loss counts (IDs 113, 114), last; an open question (🔒) | in W29's plan |
 | 0.4 | W10 | The flow diagnostics: the pump's overrun and its running on in frost | in `plan-0.3.md` |
 | 0.4 | W7 | The hold's cost in the burner statistics | in `plan-0.3.md` |
 | 0.4 | W2 | A minimum burn: 0.4 counts what it would have saved; acting only later, opt-in, once the owner decides | in `plan-0.3.md` |
@@ -37,8 +37,7 @@ changes what is written to a boiler.
 | 0.4 | W8 | The zones' pulses known ahead: counted in 0.4, acting only later, as W2 | in `plan-0.3.md` |
 | 0.4 | — | Before 0.4, beside 0.3: the simulator learns VT's power criterion, a bypass and a floor zone on a long cycle | in `plan-0.3.md` |
 | 0.4 | — | The power-limit issue's "Ignore" held across burns, not within one burn only (from `plan-i24-repair-issues.md`); proposed | in `plan-0.3.md` |
-| Later | CH2 | A second circuit through the boiler: OpenTherm CH2, EMS-ESP HC2–HC4, two circuits fed straight from the boiler | in `plan-0.3.md` |
-| Later | W32 | The water follows the emitters that call, in any layout | in `plan-0.3.md` |
+| Later | CH2 | What W32 leaves of a second circuit through the boiler: OpenTherm CH2 on the gateway (its firmware sends 8 °C), the boiler's own module or a picked entity, DIYLess, and more than one such circuit | in `plan-0.3.md` and `plan-w32-water-by-callers.md` |
 | Later | W14 | The rest of a circuit behind a mixing valve: a three-point actuator on two switches, the circuit's pump (its main part went out as I28) | in `plan-0.3.md` |
 | Later | W9 | Valves kept open through the boiler pump's overrun; opt-in; after 0.4 | in `plan-0.3.md` |
 | Later | W11 | What replaces the comfort correction, if anything; after its analysis | in `plan-0.3.md` |
@@ -51,7 +50,6 @@ changes what is written to a boiler.
 | Later | — | The advisor: suggestions with their measured effect, the heating threshold by regression, the heat-up time after a setback | in `plan-0.3.md` |
 | Later | — | Water-side learning (the curve's shift first, then its slope), then the forecast for slow circuits | in `plan-0.3.md` |
 | Later | — | No monitoring mode for the whole plugin: an off or suggest-only choice per automatic feature | in `plan-0.3.md` |
-| Later | W34 | Resetting a measured building value: an undo, a confirmation that says what it costs, an entry in the journal; not placed in a release; two open decisions (🔒) | in `plan-0.3.md` |
 | Later | — | After VTherm Fine-Grained Demand's release: Smart Boiler brought in line with it (its "rooms cannot call" warning removed, the texts on VT's thresholds) | in `plan-0.3.md` |
 | Later | B0 | A bench that compares versions of the control on the simulator, probably in a repository of its own; nothing built; waits for the owner's decisions (B0); holds nothing up | [`plan-b0-bench.md`](plans/plan-b0-bench.md) |
 | Later | — | Other switches (a valve entity as the heating's switch, relay commands beyond a switch), if a user asks | in `plan-0.3.md` |
@@ -70,15 +68,18 @@ items went out again in each release after it.
 
 | Release | Code | What | Plan |
 |---|---|---|---|
-| Next release | — | Tested on VT 13.0.0 and SmartPI 1.2.0, the page built with the VTherm Dashboard's SDK 0.5.2 and tested in the dashboard 0.5.2; Home Assistant 2026.11.0 or later; VT's power threshold read in the advice and the analyses as the running VT reads it (a decimal kW value keeps its fraction from VT 13); the dashboard 0.5 is for VT 13 | no plan of its own |
-| Next release | W38 | The burner's modulation chart at the bottom of the VTherm Dashboard's "The last 24 h", where a modulation signal is picked; it follows the moment picked or played; the page only | [`plan-w38-dashboard-modulation.md`](plans/plan-w38-dashboard-modulation.md) |
-| Next release | W46 | While VT's "off" is held, Control state gives the hold a reason of its own, `vt_off_held`, in place of "VT's central boiler asks for heat"; what is written to the boiler does not change. A new J4 scenario, V11, checks the reason and the readings the drawing uses in three states | [`plan-w46-vt-off-hold-reason.md`](plans/plan-w46-vt-off-hold-reason.md) |
-| Next release | W43 | The code's stale comments put right, and the author's own house out of the code and the scope; comments only. The longest wait after a window closes in an underfloor room stays 6 h, now with a public reason | in `plan-0.3.md` |
-| Next release | W44 | The Polish label of the page's day-to-day comparison: "Zużycie wobec wczoraj", as the plugin's sensor says, and the Polish guide's two places that follow it | in `plan-0.3.md` |
-| Next release | W45 | "Boiler now" once the rooms stop calling: moving water is drawn only as far as the last circuit it enters, the boiler says **burning · no room calls** or **idle · the pump runs**, and its status line says why it stands while rooms call; the page only. A fault the owner saw on the page; it stands with the next release until the owner names its release | [`plan-w45-boiler-now-no-call.md`](plans/plan-w45-boiler-now-no-call.md) |
-| Next release | W41 | A mixing valve's controller whose lowest value is above the circuit's maximum: the boiler's water is held at the circuit's maximum at once when the mixed water is too hot, or its sensor is lost while the controller asks for more, and a repair issue names the controller | [`plan-w41-mixing-range.md`](plans/plan-w41-mixing-range.md) |
-| Next release | W42 | A mixing valve the plugin no longer drives after its hand-back failed: a repair issue names the entity and what to set by hand, stays until the user confirms it, and comes back after a restart only where it was lost; a renamed entity is followed in the settings | [`plan-w42-mixing-hand-back.md`](plans/plan-w42-mixing-hand-back.md) |
-| Next release | W40 | An outdoor sensor found stuck, or reading too warm, stays out of the heating curve until there is evidence that it is good again, also after the weather entity is lost and across a restart; the last day's average that stands in is then the weather entity's alone | [`plan-w40-outdoor-day-mean.md`](plans/plan-w40-outdoor-day-mean.md) |
+| Next release | W32 | The water follows the emitters that call, in any layout: the boiler gives the water of the warmest circuit that calls; several circuits fed straight; the excess before a mixer; a circuit the boiler mixes; one test where the boiler keeps a lowest water of its own; "Restore control" | [`plan-w32-water-by-callers.md`](plans/plan-w32-water-by-callers.md) |
+| Next release | W34 | The measured building values: the heat loss shown from 3 heating days with its accuracy and the progress, the threshold with where the days point, as early; a reset that can be undone, says what it costs and goes into the journal; shown only, nothing for control | [`plan-w34-measured-values.md`](plans/plan-w34-measured-values.md) |
+| Next release | W53 | The minimum flow temperature for mild weather judged by bands of the boiler's real water temperature over weeks, where with control on it never had a value; its estimate from the boiler's power on the diagnosis's own crossover | in W34's plan |
+| 0.2.8 | — | Tested on VT 13.0.0 and SmartPI 1.2.0, the page built with the VTherm Dashboard's SDK 0.5.2 and tested in the dashboard 0.5.2; Home Assistant 2026.11.0 or later; VT's power threshold read in the advice and the analyses as the running VT reads it (a decimal kW value keeps its fraction from VT 13); the dashboard 0.5 is for VT 13 | no plan of its own |
+| 0.2.8 | W38 | The burner's modulation chart at the bottom of the VTherm Dashboard's "The last 24 h", where a modulation signal is picked; it follows the moment picked or played; the page only | [`plan-w38-dashboard-modulation.md`](plans/plan-w38-dashboard-modulation.md) |
+| 0.2.8 | W46 | While VT's "off" is held, Control state gives the hold a reason of its own, `vt_off_held`, in place of "VT's central boiler asks for heat"; what is written to the boiler does not change. A new J4 scenario, V11, checks the reason and the readings the drawing uses in three states | [`plan-w46-vt-off-hold-reason.md`](plans/plan-w46-vt-off-hold-reason.md) |
+| 0.2.8 | W43 | The code's stale comments put right, and the author's own house out of the code and the scope; comments only. The longest wait after a window closes in an underfloor room stays 6 h, now with a public reason | in `plan-0.3.md` |
+| 0.2.8 | W44 | The Polish label of the page's day-to-day comparison: "Zużycie wobec wczoraj", as the plugin's sensor says, and the Polish guide's two places that follow it | in `plan-0.3.md` |
+| 0.2.8 | W45 | "Boiler now" once the rooms stop calling: moving water is drawn only as far as the last circuit it enters, the boiler says **burning · no room calls** or **idle · the pump runs**, and its status line says why it stands while rooms call; the page only. A fault the owner saw on the page | [`plan-w45-boiler-now-no-call.md`](plans/plan-w45-boiler-now-no-call.md) |
+| 0.2.8 | W41 | A mixing valve's controller whose lowest value is above the circuit's maximum: the boiler's water is held at the circuit's maximum at once when the mixed water is too hot, or its sensor is lost while the controller asks for more, and a repair issue names the controller | [`plan-w41-mixing-range.md`](plans/plan-w41-mixing-range.md) |
+| 0.2.8 | W42 | A mixing valve the plugin no longer drives after its hand-back failed: a repair issue names the entity and what to set by hand, stays until the user confirms it, and comes back after a restart only where it was lost; a renamed entity is followed in the settings | [`plan-w42-mixing-hand-back.md`](plans/plan-w42-mixing-hand-back.md) |
+| 0.2.8 | W40 | An outdoor sensor found stuck, or reading too warm, stays out of the heating curve until there is evidence that it is good again, also after the weather entity is lost and across a restart; the last day's average that stands in is then the weather entity's alone | [`plan-w40-outdoor-day-mean.md`](plans/plan-w40-outdoor-day-mean.md) |
 | — | W47 | J4's V6 and R19 await VT's fresh activation delays (L69), up to 12 minutes; the user guide says how the hold through VT's delay counts. The plugin does not change. Both scenarios passed on the test Home Assistant with VT 13.0.0 on 2026-12-22 | [`plan-w47-delay-hold-call-end.md`](plans/plan-w47-delay-hold-call-end.md) |
 | — | W39 | The test Home Assistant is deployed, and J4 is run, from the code on GitHub, never from a local copy: the deploy takes `qas` from GitHub and checks VT and SmartPI first, and J4's runner checks the deployed commit. All eight test instances were deployed so on 2026-12-22. Nothing a user installs changes | [`plan-w39-deploy-from-github.md`](plans/plan-w39-deploy-from-github.md) |
 | — | W49 | A pull request into `qas` that changes documents alone (Markdown under `docs/<language>/`, the READMEs, `CONTRIBUTING.md`, `CLAUDE.md`, `devenv/README.md` and `CHANGELOG.md`) runs the documents' tests only, in about two minutes, in place of the full set, and so does the push after its merge; it leaves no marker, so the pull request from `qas` into `main` right after such a merge runs the full set itself. Any other file in the change, another base branch, or a deleted or renamed document runs the full set. Nothing a user installs changes | [`plan-w49-documents-lane.md`](plans/plan-w49-documents-lane.md) |
@@ -104,7 +105,7 @@ items went out again in each release after it.
 | 0.2.5 | W22 | Every release titled "Smart Boiler v<version>" | in `plan-0.3.md` |
 | 0.2.5 | — | Example automations "heat hot water now" in the user guide, for the OpenTherm Gateway, EMS-ESP and ESPHome OpenTherm | in `plan-0.2.5.md` |
 | 0.2.5 | — | Tested on VT 12.1.1 and SmartPI 1.1.3; Home Assistant 2026.11.0 or later; the user guide on SmartPI 1.1 | in `plan-0.2.5.md` |
-| 0.2.4 | — | 0.2.3's code under the AGPL-3.0, free only for open-source projects | no plan |
+| 0.2.4 | — | 0.2.3's code, with no change in what the plugin does | no plan |
 | 0.2.3 | K7 | The first regular release; its notes describe the whole plugin | in `plan-0.2.md` |
 | 0.2.3-rc.1 | I31 | Before the release candidate: the Burner tab's fixes, the alarms' summary, I22.16 at the owner's word, F37, F38 | [`plan-i31-before-rc.md`](plans/plan-i31-before-rc.md) |
 | 0.2.3-beta.8 | I26 | The hold of VT's "off": never a start, its length from the installation's own data | [`plan-i26-off-hold.md`](plans/plan-i26-off-hold.md) |
@@ -166,7 +167,8 @@ weather, forecast snapshots, circuits, zones). The same code is fed by:
 Assessment, monitor and control are one code base, not three projects. The circuit model
 (boiler → circuits → zones) is part of the core from 0.1; in 0.2 one curve serves the one written
 circuit, a circuit behind a mixing valve the plugin runs has its own target from I28, and
-per-circuit curves through the boiler come with CH2 (`docs/en/specification/scope.md` §5).
+W32 gives circuits fed straight, and one circuit the boiler mixes (ESPHome, EMS-ESP), water of
+their own; what W32 refuses stays in CH2 (`docs/en/specification/scope.md` §5).
 
 ## Tracks
 
@@ -198,7 +200,8 @@ Control is tested only against the simulator: acceptance scenarios run first in-
 the test HA. Details: `docs/en/development/plans/plan-0.2.md`, phase J.
 
 The tests run on the newest released versions of VT, SmartPI and `vtherm_api` (the owner's rule,
-2026-12-07): today VT 13.0.0, SmartPI 1.2.0 and `vtherm_api` 0.14.1 (VT 12.1.1 and SmartPI 1.1.3 until
+2026-12-07): today VT 13.0.2, SmartPI 1.2.0 and `vtherm_api` 0.15.0 (VT 13.0.1 until 2026-12-25, 13.0.0 and
+`vtherm_api` 0.14.1 until 2026-12-24, VT 12.1.1 and SmartPI 1.1.3 until
 2026-12-22, VT 12.0.0 and SmartPI 1.0.2 until 2026-12-15). CI fetches VT and SmartPI on
 GitHub's servers by the commits of their releases, so the real-VT tests run on every change
 (`docs/en/development/plans/plan-0.2.2.md`, decision 14). The early warnings run the newest
@@ -214,7 +217,8 @@ confirms that code instead of testing it again, where the code and its packages 
 A pull request into `qas` that changes documents alone runs only the documents' tests, in about
 two minutes, and leaves no marker, so a pull request into `main` right after it runs the full set
 itself (`CONTRIBUTING.md`, "Checks").
-The test HA takes the newest `qas` from GitHub, never a local copy, on the owner's word.
+The test HA takes the newest `qas` from GitHub, never a local copy, on the owner's word. Another
+branch only where the owner names it (`--owner-branch`).
 
 Every place data enters the plugin has negative tests (the owner, 2026-12-05/06;
 `docs/en/development/plans/plan-i19-wrong-input.md`). The places are the device files, the forms,
@@ -256,12 +260,14 @@ steps: every release collects data for the next one.
 | 0.2.3-beta.7 | 2026-12-09 | "Heat hot water now" as a request, repairs that last, heating held through VT's activation delay |
 | 0.2.3-beta.8 | 2026-12-11 | A circuit behind a mixing valve run by the plugin, every circuit's flow and return, the hold of VT's "off" put right |
 | 0.2.3-rc.1 | 2026-12-12 | The release candidate: the code meant for 0.2.3, meant to run a week on a real boiler |
-| 0.2.3 | 2026-12-14 | The plugin's first regular release, under the Apache License 2.0 |
-| 0.2.4 | 2026-12-14 | 0.2.3's code under the AGPL-3.0 |
+| 0.2.3 | 2026-12-14 | The plugin's first regular release |
+| 0.2.4 | 2026-12-14 | 0.2.3's code, with no change in what the plugin does |
 | 0.2.5 | 2026-12-16 | The fixes before 0.3: "Boiler now" as the boiler is, the curve's usual axes, no hand-back at a settings save, Home Assistant 2026.11.0 |
 | 0.2.6 | 2026-12-16 | "Boiler now": the water drawn moving while the burner burns |
 | 0.2.7-rc.1 | 2026-12-17 | A pre-release, the first made the new way: from `main` with no file changed, the zip carrying the version (W36) |
 | 0.2.7 | 2026-12-19 | Central heating off above an outdoor temperature; each release's zip carries its own version |
+| 0.2.8-rc.1 | 2026-12-23 | A pre-release of 0.2.8, on the same commit |
+| 0.2.8 | 2026-12-23 | Faults put right: an outdoor sensor left out stays out, a mixing valve's cap and its failed hand-back's notice, "Boiler now" once the rooms stop calling; the burner's modulation in the VTherm Dashboard; tested on VT 13 and SmartPI 1.2 |
 | 0.3 | aim: January | The boiler's data, read and shown only |
 | 0.4 | aim: January–February | Where the starts come from, observed and counted only |
 | Later | aim: 2027 | The order set when planned: more circuits, the water temperature, the thermostat-like mode, the boiler known better, the advisor, water-side learning, fewer starts once the owner decides |

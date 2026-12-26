@@ -402,6 +402,15 @@ if [ "$sub" = clone ] && [ -f "$BEHAVE/clone" ]; then
             ;;
     esac
 fi
+if [ "$sub" = fetch ] && [ -f "$BEHAVE/fetch" ]; then
+    read -r kind value < "$BEHAVE/fetch"
+    case "$kind" in
+        fail)
+            echo "fatal: unable to access the repository" >&2
+            exit "${value:-128}"
+            ;;
+    esac
+fi
 if [ "$sub" = ls-remote ] && [ -d "$BEHAVE/ls-remote" ]; then
     address=
     for arg in "$@"; do
@@ -557,11 +566,23 @@ class Project:
         self.address = f"file://{git_dir}"
         self._clock = 1_700_000_100
 
-    def head(self) -> str:
-        return _git(f"--git-dir={self.git_dir}", "rev-parse", f"refs/heads/{BRANCH}")
+    def head(self, branch: str = BRANCH) -> str:
+        return _git(f"--git-dir={self.git_dir}", "rev-parse", f"refs/heads/{branch}")
 
-    def tree(self, commit: str | None = None) -> str:
-        return _git(f"--git-dir={self.git_dir}", "rev-parse", f"{commit or self.head()}^{{tree}}")
+    def tree(self, commit: str | None = None, *, branch: str = BRANCH) -> str:
+        return _git(
+            f"--git-dir={self.git_dir}", "rev-parse", f"{commit or self.head(branch)}^{{tree}}"
+        )
+
+    def branch(self, name: str, at: str | None = None) -> str:
+        """A new branch ``name`` at ``at`` (qas's head by default); the commit it points to."""
+        target = at or self.head()
+        _git(f"--git-dir={self.git_dir}", "update-ref", f"refs/heads/{name}", target)
+        return target
+
+    def move(self, name: str, to: str) -> None:
+        """Move a branch to a commit, whatever it was: what it held before is no longer its."""
+        _git(f"--git-dir={self.git_dir}", "update-ref", f"refs/heads/{name}", to)
 
     def commit(
         self,
@@ -572,10 +593,11 @@ class Project:
         links: dict[str, str] | None = None,
         gitlinks: dict[str, str] | None = None,
         message: str = "a change",
+        branch: str = BRANCH,
     ) -> str:
-        """A new commit on ``qas`` on top of the head: files written (``executable``: mode
-        100755), paths removed (a folder whole), links (mode 120000) and gitlinks (mode 160000)
-        made. Returns the new commit's hash."""
+        """A new commit on ``branch`` (``qas``) on top of its head: files written
+        (``executable``: mode 100755), paths removed (a folder whole), links (mode 120000) and
+        gitlinks (mode 160000) made. Returns the new commit's hash."""
         self._clock += 1
         entries: list[tuple[str, str, bytes]] = []
         modes = set(executable)
@@ -588,7 +610,7 @@ class Project:
             entries.append(("160000", path, commit.encode()))
         return _commit_on(
             self.git_dir,
-            BRANCH,
+            branch,
             files=entries,
             deletes=list(remove),
             message=message,
@@ -1099,10 +1121,12 @@ def with_modes(cases: Iterable[object]) -> list[object]:
 
 # --- What a run prints and keeps -----------------------------------------------------------------
 
-RECORD_KEYS = ["SOURCE", "COMMIT", "TREE", "VT", "SMARTPI", "VT_NEWEST", "SMARTPI_NEWEST"]
+RECORD_KEYS = ["SOURCE", "BRANCH", "COMMIT", "TREE", "VT", "SMARTPI", "VT_NEWEST", "SMARTPI_NEWEST"]
 VERSION = r"[0-9][0-9A-Za-z.+-]*|own"
+BRANCH_FORM = r"[0-9A-Za-z][0-9A-Za-z_-]*(?:[./][0-9A-Za-z][0-9A-Za-z_-]*)*"
 RECORD_LINE = re.compile(
-    r"Record: SOURCE=github COMMIT=(?P<COMMIT>[0-9a-f]{40}) TREE=(?P<TREE>[0-9a-f]{40}) "
+    rf"Record: SOURCE=github BRANCH=(?P<BRANCH>{BRANCH_FORM}) "
+    r"COMMIT=(?P<COMMIT>[0-9a-f]{40}) TREE=(?P<TREE>[0-9a-f]{40}) "
     rf"VT=(?P<VT>{VERSION}) SMARTPI=(?P<SMARTPI>{VERSION}) "
     rf"VT_NEWEST=(?P<VT_NEWEST>v?(?:{VERSION})) SMARTPI_NEWEST=(?P<SMARTPI_NEWEST>v?(?:{VERSION}))"
 )
@@ -1118,7 +1142,7 @@ def _record(stdout: str) -> dict[str, str]:
 
 
 def _kept(instance: Path, *, unknown_time: bool = False) -> dict[str, str]:
-    """deployed.txt: exactly eight lines, in this order, each in its form (with
+    """deployed.txt: exactly nine lines, in this order, each in its form (with
     ``unknown_time``, the time says "unknown" instead of a time near now)."""
     text = (instance / "deployed.txt").read_text(encoding="utf-8")
     lines = text.splitlines()
@@ -1131,6 +1155,7 @@ def _kept(instance: Path, *, unknown_time: bool = False) -> dict[str, str]:
         stamp = datetime.strptime(kept["DEPLOYED_AT"], "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=UTC)
         assert abs((datetime.now(UTC) - stamp).total_seconds()) < 120, text
     assert kept["SOURCE"] == "github", text
+    assert re.fullmatch(BRANCH_FORM, kept["BRANCH"]), text
     assert re.fullmatch(r"[0-9a-f]{40}", kept["COMMIT"]), text
     assert re.fullmatch(r"[0-9a-f]{40}", kept["TREE"]), text
     return kept
@@ -1198,7 +1223,7 @@ OLD_COMPOSE = (
     "  # the version the plugin is built on\n"
 )
 OLD_RECORD = (
-    b"DEPLOYED_AT=old\nSOURCE=old\nCOMMIT=old\nTREE=old\nVT=old\nSMARTPI=old\n"
+    b"DEPLOYED_AT=old\nSOURCE=old\nBRANCH=old\nCOMMIT=old\nTREE=old\nVT=old\nSMARTPI=old\n"
     b"VT_NEWEST=old\nSMARTPI_NEWEST=\xff\n"
 )
 
@@ -2110,11 +2135,13 @@ def _assert_the_stream(
     mode: str,
     *,
     config: str = "configuration",
+    commit: str | None = None,
 ) -> None:
     """The dry run's list, or what a real deploy put in the instance, is exactly the stand-in
-    head's files of the deployed paths (and the local ``vendor/`` files), none of the checkout's."""
+    head's files of the deployed paths (``commit``: those of that commit instead; and the local
+    ``vendor/`` files), none of the checkout's."""
     assert result.returncode == 0, result.stderr
-    expected = _expected_stream(d, config=config)
+    expected = _expected_stream(d, config=config, commit=commit)
     assert expected["compose.yaml"]
     if mode == "dry":
         listed = _listing(result.stdout)
@@ -2834,7 +2861,13 @@ def test_the_script_clones_one_branch_one_commit_deep_with_no_tags() -> None:
     assert (
         'clone --bare --depth 1 --single-branch --branch "$BRANCH" --no-tags "$REPOSITORY"' in words
     )
-    assert words.count('"$REPOSITORY"') == 1  # the one call that names the address
+    # the two calls that name the address: the clone, and the fetch of an earlier commit's history
+    # (--commit), which reads the branch only and never asks for a commit by its hash
+    assert words.count('"$REPOSITORY"') == 2
+    assert (
+        '--git-dir="$CLONE" fetch --depth 2147483647 --no-tags "$REPOSITORY"'
+        ' "+refs/heads/$BRANCH:refs/heads/$BRANCH"' in words
+    )
     assert "$UPSTREAM_GIT/" in words
     assert "$UPSTREAM_API/repos/" in words
     assert "/releases/latest" in words
@@ -4062,3 +4095,608 @@ def test_a_replaced_head_commit_in_the_clone_is_not_followed(tmp_path: Path, mod
     if mode == "deploy":
         assert empty_tree not in (d.instance / "deployed.txt").read_text(encoding="utf-8")
     assert _tmp_entries(d) == []
+
+
+# --- L75: a branch the owner names (--owner-branch), an earlier commit of it (--commit) ---------
+
+TOPIC = "claude/w32-topic"
+BRANCH_NAMES = ["claude/w32-topic", "topic", "release-1.2", "a_b", "Feature/X-1/y.z", "7"]
+
+
+def _run_mode(d: Deploy, mode: str, *arguments: str) -> subprocess.CompletedProcess[str]:
+    return (_dry if mode == "dry" else _deploy)(d, *arguments)
+
+
+def _topic(d: Deploy, name: str = TOPIC) -> str:
+    """A branch of the stand-in project that leaves qas where it is: one commit more on it, which
+    adds a file qas does not have. Returns that commit."""
+    d.project.branch(name)
+    return d.project.commit(
+        files={f"{PLUGIN}/on_the_branch.py": "on = 1\n"}, branch=name, message="on the branch"
+    )
+
+
+def _history(d: Deploy, name: str = TOPIC) -> list[str]:
+    """A branch with three commits of its own, each adding a file (the second also takes the
+    first's away) — the branch has moved on past the first two."""
+    d.project.branch(name)
+    one = d.project.commit(files={f"{PLUGIN}/one.py": "1\n"}, branch=name, message="one")
+    two = d.project.commit(
+        files={f"{PLUGIN}/two.py": "2\n"}, remove=[f"{PLUGIN}/one.py"], branch=name, message="two"
+    )
+    three = d.project.commit(files={f"{PLUGIN}/three.py": "3\n"}, branch=name, message="three")
+    return [one, two, three]
+
+
+def _the_calls_naming(d: Deploy, text: str) -> list[list[str]]:
+    return [call.args for call in d.git_calls() if any(text in word for word in call.args)]
+
+
+def _assert_sent_from(
+    d: Deploy,
+    result: subprocess.CompletedProcess[str],
+    mode: str,
+    *,
+    name: str,
+    commit: str,
+    owner_word: bool = True,
+    config: str = "configuration",
+) -> None:
+    """What a deploy of ``commit`` of branch ``name`` says and sends: its files (not any other
+    branch's), the record with ``BRANCH`` and that commit and tree, the two lines of the source
+    (the second only where the owner's word was given), nothing on standard error."""
+    _assert_the_stream(d, result, mode, commit=commit, config=config)
+    assert result.stderr == ""
+    lines = result.stdout.splitlines()
+    assert f"Source: {name} on GitHub ({d.repository}), commit {commit}." in lines
+    said = "Sent on the owner's word (--owner-branch)."
+    assert (said in lines) is owner_word
+    record = _record(result.stdout)
+    assert record["BRANCH"] == name
+    assert (record["COMMIT"], record["TREE"]) == (commit, d.project.tree(commit))
+    record_line = next(line for line in lines if line.startswith("Record:"))
+    assert record_line.startswith(f"Record: SOURCE=github BRANCH={name} COMMIT={commit} TREE=")
+    if mode == "deploy":
+        kept = _kept(d.instance)
+        assert (kept["BRANCH"], kept["COMMIT"], kept["TREE"]) == (
+            name,
+            commit,
+            d.project.tree(commit),
+        )
+    assert _tmp_entries(d) == []
+
+
+# --- Positive: the branch in place of qas ---
+
+
+@pytest.mark.parametrize(("name", "mode"), with_modes(BRANCH_NAMES))
+def test_an_owner_branch_is_sent_in_place_of_qas(tmp_path: Path, name: str, mode: str) -> None:
+    """The branch's newest commit: its files, tree and record; qas, which has moved on with a
+    file of its own, is not sent. One clone of that branch, no fetch."""
+    d = _deploy_root(tmp_path)
+    on_branch = _topic(d, name)
+    d.project.commit(files={f"{PLUGIN}/only_on_qas.py": "qas = 1\n"})
+    assert d.project.head() != on_branch
+    result = _run_mode(d, mode, "--owner-branch", name)
+    _assert_sent_from(d, result, mode, name=name, commit=on_branch)
+    sent = _expected_stream(d, commit=on_branch)
+    assert f"{PLUGIN}/on_the_branch.py" in sent
+    assert f"{PLUGIN}/only_on_qas.py" not in sent
+    if mode == "deploy":
+        assert (d.instance / PLUGIN / "on_the_branch.py").is_file()
+        assert not (d.instance / PLUGIN / "only_on_qas.py").exists()
+    (clone,) = [call for call in d.git_calls() if call.subcommand == "clone"]
+    words = clone.args[2 * len(clone.settings) :]
+    assert words[:8] == [
+        "clone", "--bare", "--depth", "1", "--single-branch", "--branch", name, "--no-tags",
+    ]  # fmt: skip
+    assert words[8] == d.repository
+    assert not [call for call in d.git_calls() if call.subcommand == "fetch"]
+    _assert_calls_are_as_listed(d)
+
+
+@pytest.mark.parametrize("mode", ["dry", "deploy"])
+def test_without_an_owner_branch_qas_is_sent_and_the_record_says_qas(
+    tmp_path: Path, mode: str
+) -> None:
+    """As before, but for the record's ``BRANCH=qas``: no word of the owner's, no fetch, one
+    clone of qas, whatever other branches the repository holds."""
+    d = _deploy_root(tmp_path)
+    _topic(d)
+    result = _run_mode(d, mode)
+    _assert_sent_from(d, result, mode, name=BRANCH, commit=d.project.head(), owner_word=False)
+    assert "--owner-branch" not in result.stdout
+    assert [call.subcommand for call in d.git_calls()].count("fetch") == 0
+    (clone,) = [call for call in d.git_calls() if call.subcommand == "clone"]
+    assert clone.args[clone.args.index("--branch") + 1] == BRANCH
+
+
+@pytest.mark.parametrize("order", ["owner_branch_first", "commit_first"])
+def test_the_two_options_may_come_in_either_order_and_among_the_others(
+    tmp_path: Path, order: str
+) -> None:
+    d = _deploy_root(tmp_path)
+    one, _two, _three = _history(d)
+    own = ["--owner-branch", TOPIC]
+    asked = ["--commit", one]
+    arguments = [*own, *asked] if order == "owner_branch_first" else [*asked, *own]
+    result = _deploy(d, "--instance", "1", *arguments)
+    _assert_sent_from(d, result, "deploy", name=TOPIC, commit=one)
+
+
+# --- Positive: an earlier commit of the branch (--commit) ---
+
+
+@pytest.mark.parametrize("which", ["oldest", "middle", "shared_with_qas", "the_newest"])
+@pytest.mark.parametrize("mode", ["dry", "deploy"])
+def test_an_earlier_commit_of_the_branch_is_sent_as_it_was(
+    tmp_path: Path, which: str, mode: str
+) -> None:
+    """The branch has moved on: the commit named is sent, with its files (the first commit's
+    file there, the later ones' not), its tree and its hash in the record. Its history is read
+    by one fetch of the branch, never by asking GitHub for the commit by its hash; the branch's
+    newest commit, named by its own hash, needs no fetch."""
+    d = _deploy_root(tmp_path)
+    shared = d.project.head()
+    one, two, three = _history(d)
+    asked = {"oldest": one, "middle": two, "shared_with_qas": shared, "the_newest": three}[which]
+    result = _run_mode(d, mode, "--owner-branch", TOPIC, "--commit", asked)
+    _assert_sent_from(d, result, mode, name=TOPIC, commit=asked)
+    sent = _expected_stream(d, commit=asked)
+    assert (f"{PLUGIN}/three.py" in sent) is (which == "the_newest")
+    assert (f"{PLUGIN}/one.py" in sent) is (which == "oldest")
+    if mode == "deploy":
+        assert (d.instance / PLUGIN / "three.py").exists() is (which == "the_newest")
+    fetches = [call for call in d.git_calls() if call.subcommand == "fetch"]
+    if which == "the_newest":
+        assert fetches == []
+    else:
+        (fetch,) = fetches
+        words = fetch.args[2 * len(fetch.settings) :]
+        assert words[0].startswith("--git-dir=")
+        assert words[0].endswith("/repo.git")
+        assert words[1:] == [
+            "fetch", "--depth", "2147483647", "--no-tags", d.repository,
+            f"+refs/heads/{TOPIC}:refs/heads/{TOPIC}",
+        ]  # fmt: skip
+    # GitHub is never asked for the commit by its hash: no call that names the address names it
+    for args in _the_calls_naming(d, d.repository):
+        assert not [word for word in args if asked in word], args
+    _assert_calls_are_as_listed(d)
+
+
+def test_an_earlier_commit_of_qas_itself_is_sent_too(tmp_path: Path) -> None:
+    """``--owner-branch qas --commit <an earlier commit of qas>``: the history of qas is read the
+    same way."""
+    d = _deploy_root(tmp_path)
+    earlier = d.project.commit(files={f"{PLUGIN}/earlier.py": "e = 1\n"})
+    d.project.commit(files={f"{PLUGIN}/later.py": "l = 1\n"}, remove=[f"{PLUGIN}/earlier.py"])
+    result = _deploy(d, "--owner-branch", BRANCH, "--commit", earlier)
+    _assert_the_stream(d, result, "deploy", commit=earlier)
+    kept = _kept(d.instance)
+    assert (kept["BRANCH"], kept["COMMIT"]) == (BRANCH, earlier)
+    assert (d.instance / PLUGIN / "earlier.py").is_file()
+    assert not (d.instance / PLUGIN / "later.py").exists()
+
+
+def test_an_earlier_commit_replaces_what_the_newest_put_there(tmp_path: Path) -> None:
+    """A branch deployed at its newest commit, then again at an earlier one after it moved on:
+    the instance holds the earlier commit's files and record, none of the later ones."""
+    d = _deploy_root(tmp_path)
+    one, two, three = _history(d)
+    first = _deploy(d, "--owner-branch", TOPIC)
+    _assert_sent_from(d, first, "deploy", name=TOPIC, commit=three)
+    assert (d.instance / PLUGIN / "three.py").is_file()
+    d.project.commit(files={f"{PLUGIN}/four.py": "4\n"}, branch=TOPIC, message="four")
+    second = _deploy(d, "--owner-branch", TOPIC, "--commit", two)
+    _assert_sent_from(d, second, "deploy", name=TOPIC, commit=two)
+    assert (d.instance / PLUGIN / "two.py").is_file()
+    for later in ("three.py", "four.py", "one.py"):
+        assert not (d.instance / PLUGIN / later).exists(), later
+    third = _deploy(d, "--owner-branch", TOPIC, "--commit", one)
+    _assert_sent_from(d, third, "deploy", name=TOPIC, commit=one)
+    assert (d.instance / PLUGIN / "one.py").is_file()
+    assert not (d.instance / PLUGIN / "two.py").exists()
+
+
+def test_the_script_and_the_pins_are_those_of_the_commit_asked_for(tmp_path: Path) -> None:
+    """The earlier commit holds the running script and the pins; the branch's newest does not (its
+    script differs): the deploy of the earlier commit goes on, the newest is refused."""
+    d = _deploy_root(tmp_path)
+    d.project.branch(TOPIC)
+    good = d.project.commit(files={f"{PLUGIN}/good.py": "g = 1\n"}, branch=TOPIC)
+    d.project.commit(files={SCRIPT_PATH: d.script_text + "# newer\n"}, branch=TOPIC)
+    _refused(d, "--owner-branch", TOPIC, contains=("differs from the one in", TOPIC))
+    result = _deploy(d, "--owner-branch", TOPIC, "--commit", good)
+    _assert_sent_from(d, result, "deploy", name=TOPIC, commit=good)
+
+
+def test_an_earlier_commit_whose_script_differs_is_refused(tmp_path: Path) -> None:
+    """The branch's newest commit has the running script again, the earlier one a script that
+    differs: asked for by its hash, it is refused for that, naming it."""
+    d = _deploy_root(tmp_path)
+    d.project.branch(TOPIC)
+    old = d.project.commit(files={SCRIPT_PATH: d.script_text + "# older\n"}, branch=TOPIC)
+    d.project.commit(files={SCRIPT_PATH: d.script_text}, branch=TOPIC)
+    result = _refused(
+        d, "--owner-branch", TOPIC, "--commit", old, contains=("differs from the one in", old)
+    )
+    assert TOPIC in result.stderr
+    assert d.curl_calls() == []
+
+
+def test_a_broken_qas_does_not_stop_a_good_branch(tmp_path: Path) -> None:
+    """Everything is read from the branch's commit: qas lost a deployed file after the branch left
+    it, and the branch is sent all the same."""
+    d = _deploy_root(tmp_path)
+    on_branch = _topic(d)
+    d.project.commit(remove=["devenv/compose.yaml"])
+    _refused(d)  # qas itself is refused
+    result = _deploy(d, "--owner-branch", TOPIC)
+    _assert_sent_from(d, result, "deploy", name=TOPIC, commit=on_branch)
+
+
+# --- Positive: with the other options ---
+
+
+@pytest.mark.parametrize("mode", ["dry", "deploy"])
+def test_an_owner_branch_takes_the_configuration_the_branch_holds(
+    tmp_path: Path, mode: str
+) -> None:
+    """``--config`` names a file of the branch's commit: one only the branch has is sent, and qas
+    (without it) is refused for it."""
+    d = _deploy_root(tmp_path)
+    d.project.branch(TOPIC)
+    on_branch = d.project.commit(files={"devenv/config/branch_only.yaml": "{}\n"}, branch=TOPIC)
+    _refused(d, "--config", "branch_only", contains=("branch_only.yaml", "is not in", BRANCH))
+    result = _run_mode(d, mode, "--owner-branch", TOPIC, "--config", "branch_only")
+    _assert_sent_from(d, result, mode, name=TOPIC, commit=on_branch, config="branch_only")
+
+
+def test_an_owner_branch_goes_to_the_instance_asked_for_and_to_no_other(tmp_path: Path) -> None:
+    d = _deploy_root(tmp_path)
+    second = d.add_instance(2)
+    on_branch = _topic(d)
+    result = _deploy(d, "--instance", "2", "--owner-branch", TOPIC)
+    assert result.returncode == 0, result.stderr
+    assert _record(result.stdout)["COMMIT"] == on_branch
+    assert (second / PLUGIN / "on_the_branch.py").is_file()
+    assert not (d.instance / "deployed.txt").exists()
+    assert not (d.instance / PLUGIN).exists()
+    kept = _kept(second)
+    assert (kept["BRANCH"], kept["COMMIT"]) == (TOPIC, on_branch)
+
+
+# --- Negative: wrong arguments end with 2, before anything ---
+
+BAD_NAMES = {
+    "empty": "",
+    "an_option": "-x",
+    "a_long_option": "--dry-run",
+    "a_dash_first": "-a",
+    "a_part_after_a_slash_with_a_dash_first": "a/-b",
+    "dot_dot_inside": "a..b",
+    "dot_dot_alone": "..",
+    "a_dot_alone": ".",
+    "a_parent_part": "a/../b",
+    "double_slash": "a//b",
+    "a_space": "a b",
+    "a_space_at_the_end": "a ",
+    "a_single_quote": "a'b",
+    "a_double_quote": 'a"b',
+    "a_command_substitution": "a$(touch x)b",
+    "backticks": "`touch x`",
+    "a_variable": "$HOME",
+    "a_line_break_inside": "a\nb",
+    "a_line_break_at_the_end": "a\n",
+    "a_tab": "a\tb",
+    "a_leading_slash": "/a",
+    "a_trailing_slash": "a/",
+    "a_leading_dot": ".a",
+    "a_dot_slash": "./a",
+    "a_part_with_a_leading_dot": "a/.b",
+    "a_trailing_dot": "a.",
+    "a_semicolon": "a;b",
+    "a_star": "a*b",
+    "a_colon": "a:b",
+    "a_tilde": "a~b",
+    "a_caret": "a^b",
+    "a_question_mark": "a?b",
+    "a_bracket": "a[b",
+    "a_backslash": "a\\b",
+    "an_at_brace": "a@{b",
+    "a_pipe": "a|b",
+    "an_ampersand": "a&b",
+    "a_non_ascii_letter": "zażółć",
+}
+
+
+def _usage(d: Deploy, *arguments: str, mode: str = "deploy") -> None:
+    """A wrong argument: exit 2 and the usage (which names the new options) on standard error,
+    before any call of the stand-in git or curl; no host call, no container, the instance and
+    ``.tmp/`` as they were."""
+    before = _snapshot(d.instance)
+    tmp_before = _tmp_entries(d)
+    result = (_dry if mode == "dry" else _deploy)(d, *arguments)
+    assert result.returncode == 2, (arguments, result.returncode, result.stdout, result.stderr)
+    assert result.stdout == ""
+    assert "usage" in result.stderr.lower()
+    assert "--owner-branch NAME [--commit HASH]" in result.stderr
+    assert d.network_calls() == 0
+    assert d.ssh_calls() == []
+    assert not d.log.exists()
+    assert _snapshot(d.instance) == before
+    assert _tmp_entries(d) == tmp_before
+
+
+@pytest.mark.parametrize(("case", "mode"), with_modes(BAD_NAMES))
+def test_a_branch_name_that_is_not_a_plain_name_is_a_usage_error(
+    tmp_path: Path, case: str, mode: str
+) -> None:
+    d = _deploy_root(tmp_path)
+    _usage(d, "--owner-branch", BAD_NAMES[case], mode=mode)
+
+
+@pytest.mark.parametrize("name", ["a", "a.b", "a/b", "a-b", "a_b", "A1", "1.2/x-y_z"])
+def test_a_plain_name_that_is_no_branch_is_refused_not_a_usage_error(
+    tmp_path: Path, name: str
+) -> None:
+    """The other side of the boundary: the name passes the form, and the branch not being there
+    is a refusal (6) of the copy, naming it, not a usage error (2); nothing is sent."""
+    d = _deploy_root(tmp_path)
+    result = _refused(d, "--owner-branch", name, contains=("could not be copied", name))
+    assert "usage" not in result.stderr.lower()
+
+
+H = FIXED_HASH
+BAD_ARGUMENTS = {
+    "no_name": ["--owner-branch"],
+    "a_name_that_is_the_next_option": ["--owner-branch", "--commit", H],
+    "a_name_that_is_the_other_option": ["--owner-branch", "--own-vt"],
+    "the_name_twice": ["--owner-branch", TOPIC, "--owner-branch", TOPIC],
+    "two_names": ["--owner-branch", TOPIC, "--owner-branch", "other"],
+    "a_commit_without_a_branch": ["--commit", H],
+    "a_commit_without_a_branch_with_another_option": ["--commit", H, "--own-vt"],
+    "no_hash": ["--owner-branch", TOPIC, "--commit"],
+    "an_empty_hash": ["--owner-branch", TOPIC, "--commit", ""],
+    "a_short_hash": ["--owner-branch", TOPIC, "--commit", H[:7]],
+    "a_hash_of_39_digits": ["--owner-branch", TOPIC, "--commit", H[:39]],
+    "a_hash_of_41_digits": ["--owner-branch", TOPIC, "--commit", H + "0"],
+    "a_hash_in_capitals": ["--owner-branch", TOPIC, "--commit", H.upper()],
+    "a_hash_that_is_not_hex": ["--owner-branch", TOPIC, "--commit", "g" * 40],
+    "a_hash_with_a_prefix": ["--owner-branch", TOPIC, "--commit", "0x" + H[:38]],
+    "a_hash_with_a_space": ["--owner-branch", TOPIC, "--commit", H + " "],
+    "a_hash_with_a_line_break": ["--owner-branch", TOPIC, "--commit", H + "\n"],
+    "a_name_for_a_hash": ["--owner-branch", TOPIC, "--commit", "HEAD"],
+    "a_branch_for_a_hash": ["--owner-branch", TOPIC, "--commit", BRANCH],
+    "a_ref_for_a_hash": ["--owner-branch", TOPIC, "--commit", "refs/heads/qas"],
+    "an_ancestor_expression": ["--owner-branch", TOPIC, "--commit", H + "~1"],
+    "a_command_substitution_for_a_hash": ["--owner-branch", TOPIC, "--commit", "$(touch x)"],
+    "the_hash_twice": ["--owner-branch", TOPIC, "--commit", H, "--commit", H],
+    "two_hashes": ["--owner-branch", TOPIC, "--commit", H, "--commit", "a" * 40],
+}
+
+
+@pytest.mark.parametrize(("case", "mode"), with_modes(BAD_ARGUMENTS))
+def test_wrong_arguments_of_the_two_options_end_with_a_usage_error(
+    tmp_path: Path, case: str, mode: str
+) -> None:
+    d = _deploy_root(tmp_path)
+    _topic(d)
+    _usage(d, *BAD_ARGUMENTS[case], mode=mode)
+
+
+# --- Negative: a refusal (6) sends nothing, and the host is not contacted ---
+
+
+@pytest.mark.parametrize(
+    ("case", "mode"), with_modes(["no_branch", "only_a_tag", "a_hash_as_name"])
+)
+def test_a_branch_that_is_not_there_is_refused(tmp_path: Path, case: str, mode: str) -> None:
+    """No such branch, or a name that is only a tag (a clone of a branch takes a tag too): refused
+    before any check of VT or SmartPI, naming it; qas is not sent in its place."""
+    d = _deploy_root(tmp_path)
+    name = {"no_branch": "no/such-branch", "only_a_tag": "v-only", "a_hash_as_name": H}[case]
+    if case == "only_a_tag":
+        _git(f"--git-dir={d.project.git_dir}", "tag", name, d.project.head())
+    result = _refused(d, "--owner-branch", name, mode=mode, contains=(name,))
+    assert "Source:" not in result.stdout
+    assert d.curl_calls() == []
+    assert not [call for call in d.git_calls() if call.subcommand == "fetch"]
+
+
+@pytest.mark.parametrize("mode", ["dry", "deploy"])
+def test_a_branch_that_is_not_there_is_refused_whatever_the_commit_asked(
+    tmp_path: Path, mode: str
+) -> None:
+    d = _deploy_root(tmp_path)
+    _refused(
+        d, "--owner-branch", "gone", "--commit", d.project.head(), mode=mode, contains=("gone",)
+    )
+    assert d.curl_calls() == []
+
+
+def _other_history(d: Deploy) -> dict[str, str]:
+    """Commits that are in the stand-in project but not in the history of TOPIC."""
+    d.project.branch(TOPIC)
+    on_topic = d.project.commit(files={f"{PLUGIN}/t.py": "t\n"}, branch=TOPIC)
+    d.project.branch("other-branch")
+    on_other = d.project.commit(files={f"{PLUGIN}/o.py": "o\n"}, branch="other-branch")
+    orphan = _commit_on(d.project.git_dir, "orphan-history", files=[("100644", "a.txt", b"a\n")])
+    later = d.project.commit(files={f"{PLUGIN}/later.py": "l\n"}, branch=TOPIC)
+    d.project.move(TOPIC, on_topic)  # the branch no longer holds `later`
+    return {
+        "a_commit_of_another_branch": on_other,
+        "the_head_of_qas_after_the_branch_left_it": d.project.commit(
+            files={f"{PLUGIN}/q.py": "q\n"}
+        ),
+        "an_orphan_commit": orphan,
+        "a_commit_the_branch_no_longer_holds": later,
+        "an_unknown_hash": FIXED_HASH,
+        "the_hash_of_a_tree": d.project.tree(on_topic),
+        "the_hash_of_a_file": _git(
+            f"--git-dir={d.project.git_dir}", "rev-parse", f"{on_topic}:{PLUGIN}/t.py"
+        ),
+    }
+
+
+@pytest.mark.parametrize(
+    "case",
+    [
+        "a_commit_of_another_branch",
+        "the_head_of_qas_after_the_branch_left_it",
+        "an_orphan_commit",
+        "a_commit_the_branch_no_longer_holds",
+        "an_unknown_hash",
+        "the_hash_of_a_tree",
+        "the_hash_of_a_file",
+    ],
+)
+def test_a_commit_that_is_not_in_the_branchs_history_is_refused(tmp_path: Path, case: str) -> None:
+    """Exit 6 and one line that names the commit and the branch; the history was read (a fetch)
+    but nothing of the commit was asked of GitHub by its hash; nothing sent, no VT or SmartPI
+    read after it."""
+    d = _deploy_root(tmp_path)
+    asked = _other_history(d)[case]
+    _refused(
+        d,
+        "--owner-branch",
+        TOPIC,
+        "--commit",
+        asked,
+        contains=(asked, "is not in the history of", TOPIC),
+    )
+    assert d.curl_calls() == []
+    assert len([call for call in d.git_calls() if call.subcommand == "fetch"]) == 1
+    for args in _the_calls_naming(d, d.repository):
+        assert not [word for word in args if asked in word], args
+
+
+def test_a_commit_not_in_the_history_is_refused_in_the_dry_run_too(tmp_path: Path) -> None:
+    d = _deploy_root(tmp_path)
+    asked = _other_history(d)["an_orphan_commit"]
+    _refused(
+        d,
+        "--owner-branch",
+        TOPIC,
+        "--commit",
+        asked,
+        mode="dry",
+        contains=(asked, "is not in the history of", TOPIC),
+    )
+
+
+@pytest.mark.parametrize(("code", "mode"), with_modes([128, 1]))
+def test_a_history_that_cannot_be_read_is_refused(tmp_path: Path, code: int, mode: str) -> None:
+    """The fetch of the branch's history fails (GitHub does not answer): refused with git's exit
+    code and its first ``fatal:`` line quoted, as for the clone; no commit is taken on trust."""
+    d = _deploy_root(tmp_path)
+    one, _two, _three = _history(d)
+    d.behave("fetch", f"fail {code}")
+    result = _refused(
+        d,
+        "--owner-branch",
+        TOPIC,
+        "--commit",
+        one,
+        mode=mode,
+        contains=(
+            f"the history of {TOPIC} could not be read",
+            f"git fetch: exit {code}",
+            '"fatal: unable to access the repository"',
+        ),
+    )
+    assert "fatal" not in result.stdout
+    assert d.curl_calls() == []
+
+
+def test_no_history_is_read_where_the_newest_commit_is_named(tmp_path: Path) -> None:
+    """The branch's own newest hash needs no history: where a fetch would fail, none is made."""
+    d = _deploy_root(tmp_path)
+    _one, _two, three = _history(d)
+    d.behave("fetch", "fail 128")
+    result = _deploy(d, "--owner-branch", TOPIC, "--commit", three)
+    _assert_sent_from(d, result, "deploy", name=TOPIC, commit=three)
+
+
+BRANCH_FAULTS = {
+    "script_differs": (
+        lambda d: {"files": {SCRIPT_PATH: d.script_text + "# one more\n"}},
+        ("differs from the one in", "stand on that commit first"),
+    ),
+    "no_vt_pin": (
+        lambda d: {"files": {ACTION_PATH: action_text(None, d.pins[SMARTPI])}},
+        (VT, "has no pin"),
+    ),
+    "no_smartpi_pin": (
+        lambda d: {"files": {ACTION_PATH: action_text(d.pins[VT], None)}},
+        (SMARTPI, "has no pin"),
+    ),
+    "compose_missing": (lambda d: {"remove": ["devenv/compose.yaml"]}, ("is not in",)),
+    "plugin_missing": (lambda d: {"remove": [PLUGIN]}, ("is not in",)),
+    "a_link_in_the_plugin": (
+        lambda d: {"links": {f"{PLUGIN}/link": "/etc/passwd"}},
+        ("is not a plain file",),
+    ),
+    "a_gitlink_in_the_simulator": (
+        lambda d: {"gitlinks": {f"{SIM}/boiler_sim/sub": FIXED_HASH}},
+        ("is not a plain file",),
+    ),
+}
+
+
+@pytest.mark.parametrize(("case", "mode"), with_modes(BRANCH_FAULTS))
+def test_a_branch_is_judged_by_its_own_commit_not_by_qas(
+    tmp_path: Path, case: str, mode: str
+) -> None:
+    """Every check of the commit — its files, the script byte for byte, the pins — is made on the
+    branch's commit, and its refusal names the branch (qas, which is fine, is not named)."""
+    d = _deploy_root(tmp_path)
+    d.project.branch(TOPIC)
+    make, words = BRANCH_FAULTS[case]
+    commit = d.project.commit(branch=TOPIC, message=case, **make(d))
+    result = _refused(d, "--owner-branch", TOPIC, mode=mode, contains=(TOPIC, commit, *words))
+    assert f"{BRANCH}'s" not in result.stderr
+    assert _deploy(d).returncode == 0  # qas, untouched, goes on
+
+
+@pytest.mark.parametrize("case", ["script_differs", "no_vt_pin", "compose_missing"])
+def test_an_earlier_commit_is_judged_by_its_own_files_too(tmp_path: Path, case: str) -> None:
+    """The earlier commit is faulty and the branch's newest is good: asked for by its hash, the
+    earlier one is refused, naming it."""
+    d = _deploy_root(tmp_path)
+    d.project.branch(TOPIC)
+    make, words = BRANCH_FAULTS[case]
+    bad = d.project.commit(branch=TOPIC, message=case, **make(d))
+    d.project.commit(
+        branch=TOPIC,
+        files={
+            SCRIPT_PATH: d.script_text,
+            ACTION_PATH: action_text(d.pins[VT], d.pins[SMARTPI]),
+            "devenv/compose.yaml": d.project.read("devenv/compose.yaml", d.project.head()).decode(),
+        },
+        message="repaired",
+    )
+    _refused(d, "--owner-branch", TOPIC, "--commit", bad, contains=(bad, *words))
+    assert d.curl_calls() == []
+
+
+# --- The script's text ---
+
+
+def test_the_usage_names_the_two_options() -> None:
+    words = _words(SCRIPT.read_text(encoding="utf-8"))
+    assert words.count("[--owner-branch NAME [--commit HASH]]") >= 2  # the header and usage()
+
+
+def test_nothing_asks_github_for_a_commit_by_its_hash() -> None:
+    """A commit of a stranger's fork is served by its hash too: the hash given is only ever
+    compared with the history of the branch fetched, and no call that reaches the network names
+    it (the clone and the fetch name the branch; the tag reads name tags)."""
+    words = _words(SCRIPT.read_text(encoding="utf-8"))
+    network = re.findall(r'waited "\$\{GIT_GH\[@\]\}"([^>]*)>', words)
+    assert len(network) >= 3  # the clone, the fetch, the tag reads
+    for call in network:
+        assert "COMMIT_ASKED" not in call, call
+        assert "$COMMIT" not in call, call
+    assert 'merge-base --is-ancestor "$COMMIT_ASKED" "refs/heads/$BRANCH"' in words

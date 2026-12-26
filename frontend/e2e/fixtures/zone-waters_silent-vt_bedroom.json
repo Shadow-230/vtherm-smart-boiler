@@ -1,0 +1,44 @@
+{
+  "command": {
+    "type": "vtherm_smart_boiler/zone",
+    "vt_entry_id": "vt_bedroom"
+  },
+  "asked_at": 1768205460.0,
+  "answer": {
+    "role": "room",
+    "entity_id": "climate.fake_bedroom",
+    "calling": null,
+    "circuits": [
+      {
+        "id": "radiators",
+        "name": "Radiators",
+        "control": "unmixed_shared",
+        "critical": null
+      }
+    ],
+    "critical": null,
+    "deficit": null,
+    "window": "closed",
+    "on_purpose": false,
+    "children": [],
+    "room_waters": [
+      {
+        "group": "main",
+        "choice": "main_curve",
+        "own_setpoint": false
+      }
+    ],
+    "water_source": {
+      "water_basis": "calling",
+      "water_groups": [
+        "hall"
+      ],
+      "water_rooms": [
+        "climate.fake_living"
+      ],
+      "water_unknown_rooms": [
+        "climate.fake_bedroom"
+      ]
+    }
+  }
+}

@@ -1,6 +1,11 @@
 """A heating circuit behind a mixing valve (I28.6): test-only physics, no Home Assistant imports.
 
-Off unless configured (``MixingSetup``); the plant (``plant.Plant``) runs it in its step.
+Off unless configured (``MixingSetup``); the plant (``plant.Plant``) runs it in its step. The
+circuits that have a pump of their own, and one behind a fixed thermostatic valve, are in
+``circuits.py`` and use the same mixing law. Where circuits together ask more flow than the
+boiler's pump gives, the plant feeds every running circuit one common supply, the boiler's flow
+mixed with the circuits' mean return (a hydraulic separator, ``circuits.py``). The motor-driven
+circuit alone never needs it while its flow is at most the boiler pump's.
 
 - **The circuit's water** is one mass at its mean temperature ``T_c`` (``water_l`` litres in its
   pipes and manifold). Its rooms' emitters — an underfloor's screed — take their heat from it by
@@ -30,7 +35,7 @@ Off unless configured (``MixingSetup``); the plant (``plant.Plant``) runs it in 
 from __future__ import annotations
 
 import math
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from enum import StrEnum
 
@@ -160,9 +165,19 @@ class MixingCircuit:
         self.drawn_kw = 0.0  # from the boiler's water
         self.taken_kw = 0.0  # by the circuit's emitters
 
+    def circulates(self, opened: Sequence[float]) -> bool:
+        """Whether it circulates while the boiler's pump runs, by the rooms' valve openings:
+        always (a circuit with a pump of its own: ``circuits.py``)."""
+        return True
+
     @property
     def drive(self) -> MixingDrive:
         return self.setup.drive
+
+    @property
+    def share(self) -> float:
+        """The share of the boiler's water the valve lets in, 0–1."""
+        return self.valve.position / 100.0
 
     def regulate(self, dt: float) -> None:
         """Before the plant's step: the controller (drive A) on the mixed water it last saw,
@@ -171,16 +186,20 @@ class MixingCircuit:
             self.valve.command = self.controller.advance(dt, self.mixed)
         self.valve.advance(dt)
 
+    def return_for(self, taken: float) -> float:
+        """The circuit's return while its emitters take ``taken``, °C."""
+        return self.water - taken / (2.0 * self.setup.flow_kw_per_k)
+
     def drawn(self, flow: float, taken: float) -> float:
-        """The heat the circuit draws from the boiler's water at the boiler's flow ``flow``, kW,
-        while its emitters take ``taken``."""
+        """The heat the circuit draws from the boiler's water, kW, fed at ``flow`` (the boiler's
+        flow, or the plant's common supply where a hydraulic separator mixes it), while its
+        emitters take ``taken``."""
         share = self.valve.position / 100.0
-        return_ = self.water - taken / (2.0 * self.setup.flow_kw_per_k)
-        return share * self.setup.flow_kw_per_k * (flow - return_)
+        return share * self.setup.flow_kw_per_k * (flow - self.return_for(taken))
 
     def advance(self, dt: float, flow: float | None, taken: float, drawn: float) -> None:
-        """After the plant's step: ``flow`` the boiler's flow while water circulates, ``None``
-        while nothing flows."""
+        """After the plant's step: ``flow`` the water it was fed at (the boiler's flow or the
+        common supply) while water circulates, ``None`` while nothing flows."""
         self.flowing = flow is not None
         self.taken_kw, self.drawn_kw = taken, drawn
         self.water += (drawn - taken) * (dt / HOUR) / self.capacity
@@ -188,7 +207,7 @@ class MixingCircuit:
             self.return_ = self.water
             self.mixed += (self.water - self.mixed) * min(1.0, dt / STANDING_TAU_S)
             return
-        self.return_ = self.water - taken / (2.0 * self.setup.flow_kw_per_k)
+        self.return_ = self.return_for(taken)
         self.mixed = mixed(self.valve.position, flow, self.return_)
 
     # --- what a restart keeps (the devices keep their own settings) -------------------------

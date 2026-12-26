@@ -12,8 +12,14 @@ A zone calls when it is in a mode that may heat and VT says one of its devices i
 that, by VT's own rule — its valve open at all, or without a valve its duty cycle above 0 — else
 when VT says it is heating. A zone in "auto" or heat_cool calls only while its action says so
 (its devices may be cooling). VT's power shedding turns the devices off, so a zone it holds off
-does not call. Only zones whose state is known count: a zone VT has not handed over, or one VT has
-not started, is unknown; a zone in its grace period keeps its last known answer (``memory``).
+does not call (``zone_wants_heat``: a circuit run by other automation asks through its rooms so).
+
+Shown to the user, and for the choice of the water (W32, R1), a room whose valve VT regulates
+directly calls while that valve is open, also where its own head reports "idle" (VT's issue 2322:
+VT's view of the device follows the head): ``zone_calls``.
+
+Only zones whose state is known count: a zone VT has not handed over, or one VT has not started,
+is unknown; a zone in its grace period keeps its last known answer (``memory``).
 """
 
 from __future__ import annotations
@@ -30,6 +36,7 @@ class Demand:
     zones_wanting: int = 0  # the known zones that call now
     fresh_zones: int = 0  # the zones known now, those in their grace period included
     unknown: tuple[str, ...] = ()  # zones whose state is not known
+    zones_calling: int = 0  # the known zones shown as calling (``zone_calls``)
 
 
 def zone_wants_heat(zone: ZoneState) -> bool:
@@ -44,6 +51,19 @@ def zone_wants_heat(zone: ZoneState) -> bool:
     if zone.valve_open is not None or zone.on_percent is not None:
         return _open(zone)
     return zone.calling is True
+
+
+def zone_calls(zone: ZoneState) -> bool:
+    """Whether a known room calls, as it is shown and as its water is chosen (W32, R1). Under VT's
+    direct valve control: VT's action "heating", which looks at the valve, or VT's own view of the
+    device where the mode is not automatic (there it may be cooling); never the share or the
+    opening last applied, which stays above 0 when the head is lost. Any other room as for the
+    boiler's call (``zone_wants_heat``)."""
+    if not zone.valve_regulated:
+        return zone_wants_heat(zone)
+    if zone.heating_enabled is not True:
+        return False
+    return zone.calling is True or (not zone.auto_mode and zone.device_active is True)
 
 
 def _open(zone: ZoneState) -> bool:
@@ -79,4 +99,5 @@ def boiler_demand(
     if not known:
         return Demand(None, unknown=tuple(unknown))
     wanting = sum(1 for zone in known if zone_wants_heat(zone))
-    return Demand(vt_wants, wanting, len(known), tuple(unknown))
+    calling = sum(1 for zone in known if zone_calls(zone))
+    return Demand(vt_wants, wanting, len(known), tuple(unknown), calling)

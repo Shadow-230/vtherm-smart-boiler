@@ -26,9 +26,9 @@ class Supply:
 
 
 def circuit_return(circuit: Circuit, boiler_return: float | None) -> float | None:
-    """The return of a circuit's emitters: the boiler's return only for a circuit fed straight
-    from the boiler — a mixed circuit's water goes back through its own mixing."""
-    return boiler_return if circuit.control is CircuitControl.UNMIXED_SHARED else None
+    """The return of a circuit's emitters: the boiler's return only for an unmixed circuit
+    (``Circuit.unmixed``) — a mixed circuit's water goes back through its own mixing."""
+    return boiler_return if circuit.unmixed else None
 
 
 def circuit_supply(
@@ -56,11 +56,8 @@ def circuit_supply(
     lost = None
     if own_mapped:
         lost = SupplyReason.FLOW_STALE if own_stale else SupplyReason.FLOW_UNKNOWN
-    if circuit.control in (
-        CircuitControl.THROUGH_BOILER,
-        CircuitControl.SEPARATE,
-        CircuitControl.MIXING_VALVE,  # I28: the boiler's flow says nothing of the mixed water
-    ):
+    # I28: the boiler's flow says nothing of mixed water; other automation may have no mixer (W32).
+    if not circuit.unmixed and circuit.control is not CircuitControl.PASSIVE_FIXED:
         return Supply(None, lost or SupplyReason.CIRCUIT_NOT_MEASURED)
     if boiler_flow is None:
         if not flow_mapped:

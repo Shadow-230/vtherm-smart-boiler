@@ -58,16 +58,22 @@ from .config_flow import (
     pump_signal_offered,
 )
 from .const import DOMAIN, HISTORY_DAYS, LEVEL, LEVEL_ADVANCED
-from .control_config import curve_problems, lowest_above_max
+from .control_config import (
+    ControlOptions,
+    curve_problems,
+    lowest_above_max,
+    second_device,
+    water_answered,
+)
 from .coordinator import ZONE_MAX_AGE_S
 from .core.alarms import AlarmKind
 from .core.building import MIN_FIT_DAYS, MIN_OUTDOOR_SPREAD_K
-from .core.controller import ControlMode
+from .core.controller import ControlMode, water_groups
 from .core.curve import curve_of, default_slope, slope_of
 from .core.curve_view import curve_points
 from .core.cycles import ClassifiedBurn
 from .core.daily import DAY, burn_search, summarize_window
-from .core.demand import zone_wants_heat
+from .core.demand import zone_calls
 from .core.diagnosis import Diagnosis, ReasonKind
 from .core.hot_water import (
     MIN_CHARGES,
@@ -78,13 +84,16 @@ from .core.hot_water import (
     ongoing,
     start_difference,
 )
-from .core.installation import Circuit, CircuitControl, DhwType, Installation
+from .core.installation import Circuit, CircuitControl, DhwType, Installation, SecondDevice
 from .core.journal import JOURNAL_DAYS, JOURNAL_MAX, Observed, entry_to_stored
 from .core.metrics import condensing_return_for
+from .core.mixing import excess_of
 from .core.parameters import ParameterKey
 from .core.signal_check import FAULT_SIGNALS, SignalStatus
 from .core.signals import Signal
 from .core.signature import Signature, SignatureFit, energy_signature
+from .core.water import WaterChoice
+from .core.water_source import ONE_WATER
 from .core.weekly import weekly_use
 from .core.why import why_to_stored
 from .core.zones import SelectionStatus
@@ -92,7 +101,7 @@ from .entity import feature_active, feature_of, in_system_units
 from .feature_manager import reload_needed
 from .journal import observed
 from .panel import served_version
-from .sensor import burner_metrics
+from .sensor import burner_metrics, water_source_attributes
 from .units import system_unit
 from .vtherm_link import ThermostatRole, thermostat_of_entry
 
@@ -161,7 +170,8 @@ def _not_running(connection: ActiveConnection, msg: dict[str, Any]) -> None:
 def mixing_view(circuit: Circuit, installation: Installation) -> dict[str, Any]:
     """I28.5: what the page draws of a circuit behind a mixing valve the plugin runs — its target
     (fixed or a curve), the fixed water, the curve's slope and shift as control uses them (its
-    rooms' default where none is stored, a shift of 0), and its drive; ``None`` for every other
+    rooms' default where none is stored, a shift of 0), its drive and its excess in force (W32, a
+    difference in K); ``None`` for every other
     circuit."""
     if circuit.control is not CircuitControl.MIXING_VALVE:
         return dict.fromkeys(MIXING_VIEW_KEYS)
@@ -175,6 +185,7 @@ def mixing_view(circuit: Circuit, installation: Installation) -> dict[str, Any]:
         ),
         "mixing_shift": 0.0 if circuit.mixing_shift is None else circuit.mixing_shift,
         "mixing_drive": None if circuit.mixing_drive is None else circuit.mixing_drive.value,
+        "water_excess": excess_of(circuit),
     }
 
 
@@ -205,13 +216,13 @@ MIXING_ENTITY_KEYS = ("mixing_sensor", "mixing_setpoint")
 
 def circuit_water_entities(circuit: Circuit, config: Any) -> dict[str, Any]:
     """I30 (the owner, 2026-12-11): the entities whose readings are a circuit's supply and return
-    — its own sensors where picked; a circuit fed straight from the boiler without them shares the
-    boiler's flow and return; any other ``None`` for one not picked. ``own_water``: whether they
-    are the circuit's own — any circuit not fed straight, or one with a sensor of its own (behind
-    a buffer or a separator)."""
+    — its own sensors where picked; a circuit that gets the boiler's water as it is
+    (``Circuit.unmixed``) without them shares the boiler's flow and return; any other ``None`` for
+    one not picked. ``own_water``: whether they are the circuit's own — any mixed circuit, or one
+    with a sensor of its own (behind a buffer or a separator)."""
     own_flow = config.circuit_flow_entities.get(circuit.circuit_id)
     own_return = config.circuit_return_entities.get(circuit.circuit_id)
-    straight = circuit.control is CircuitControl.UNMIXED_SHARED
+    straight = circuit.unmixed
     return {
         "supply_sensor": own_flow or (config.signals.get(Signal.FLOW) if straight else None),
         "return_sensor": own_return or (config.signals.get(Signal.RETURN) if straight else None),
@@ -228,7 +239,61 @@ MIXING_VIEW_KEYS = (
     "mixing_slope",
     "mixing_shift",
     "mixing_drive",
+    "water_excess",
 )
+
+
+def own_water_view(
+    circuit: Circuit, installation: Installation, excess: bool = True
+) -> dict[str, Any]:
+    """W32: what the settings say of a circuit's own water beside the mixing valves the plugin
+    runs (``mixing_view``) — whether other automation's has a mixer, the choice (``None``: not
+    answered, or none asked for its kind) and, only where the choice uses it, its fixed water or
+    its curve's slope and shift, and its excess before a mixer, a difference in K; the same of the
+    floor rooms that share a straight circuit, ``None`` where there are none. ``installation``: as
+    control reads it. ``excess``: whether the boiler's water is asked for with one: not for a
+    circuit the boiler mixes itself where the connection sets that circuit's water alone."""
+    own = circuit.water_choice in (WaterChoice.CURVE, WaterChoice.FIXED)
+    floor = circuit.floor_choice if installation.floor_rooms(circuit) else None
+    view: dict[str, Any] = {
+        "has_mixer": circuit.has_mixer,
+        **_water_settings(
+            "water",
+            circuit.water_choice,
+            circuit.water_slope,
+            circuit.water_shift,
+            circuit.water_temperature,
+        ),
+        **_water_settings(
+            "floor", floor, circuit.floor_slope, circuit.floor_shift, circuit.floor_temperature
+        ),
+    }
+    return view | {"water_excess": excess_of(circuit)} if own and excess else view
+
+
+def asks_excess(circuit: Circuit, control: ControlOptions) -> bool:
+    """W32 (R6.3): whether a circuit's own water is asked of the boiler with an excess: one the
+    boiler mixes itself only through its mixing module (EMS-ESP)."""
+    if circuit.control is not CircuitControl.THROUGH_BOILER:
+        return True
+    return second_device(control.connection, control.write_path) is SecondDevice.EMS_ESP
+
+
+def _water_settings(
+    of: str,
+    choice: WaterChoice | None,
+    slope: float | None,
+    shift: float | None,
+    temperature: float | None,
+) -> dict[str, Any]:
+    """One choice of water told under its keys, each number only where the choice uses it."""
+    curve = choice is WaterChoice.CURVE
+    return {
+        f"{of}_choice": None if choice is None else choice.value,
+        f"{of}_slope": slope if curve else None,
+        f"{of}_shift": (0.0 if shift is None else shift) if curve else None,
+        f"{of}_temperature": temperature if choice is WaterChoice.FIXED else None,
+    }
 
 
 def installation_view(hass: HomeAssistant, coordinator: SmartBoilerCoordinator) -> dict[str, Any]:
@@ -265,8 +330,12 @@ def installation_view(hass: HomeAssistant, coordinator: SmartBoilerCoordinator) 
                 "control": circuit.control.value,
                 "fixed_temperature": circuit.fixed_temperature,
                 "max_flow": circuit.max_flow,
-                "needed": circuit.needed,
+                # W32: the water of its own takes the place of the need entered.
+                "needed": None if water_answered(circuit) else circuit.needed,
                 **mixing_view(circuit, installation),
+                **own_water_view(  # W32
+                    circuit, config.installation, asks_excess(circuit, config.control)
+                ),
                 # I29.2: a mixing circuit's mixed water's sensor (the user's own) and its
                 # setpoint's sensor (I29.1), whose histories the page's chart draws.
                 **mixing_entities(circuit, mixed_sensors, entities),
@@ -764,34 +833,68 @@ async def ws_hot_water_request_start(
 @websocket_command(
     {vol.Required("type"): f"{DOMAIN}/journal", vol.Optional("since"): vol.Coerce(float)}
 )
-@callback
-def ws_journal(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]) -> None:
+@async_response
+async def ws_journal(
+    hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]
+) -> None:
     """The journal, oldest first — from ``since`` on where it is given — with how long and how
-    many entries it keeps (I10.6)."""
+    many entries it keeps (I10.6). W34: a reset of a measured building value, and its undo, carry
+    who pressed as ``user_name`` for an administrator only — the user's name, the empty text
+    where the user no longer exists, the key absent for an automation; any other reader gets no
+    name, and no reader gets a user ID."""
     coordinator = running_coordinator(hass)
-    found = None if coordinator is None else journal_view(coordinator, msg.get("since"))
+    found = None
+    if coordinator is not None:
+        names = None
+        journal = coordinator.journal
+        if journal is not None and connection.user is not None and connection.user.is_admin:
+            names = await _user_names(hass, journal.entries)
+        found = journal_view(coordinator, msg.get("since"), names)
     if found is None:
         _not_running(connection, msg)
         return
     connection.send_result(msg["id"], found)
 
 
-def journal_view(coordinator: SmartBoilerCoordinator, since: float | None) -> dict[str, Any] | None:
+async def _user_names(hass: HomeAssistant, entries: Iterable[Any]) -> dict[str, str]:
+    """The names of the users the journal's entries name, by their IDs; the empty text for a user
+    that no longer exists."""
+    names: dict[str, str] = {}
+    for entry in entries:
+        user_id = getattr(entry, "user", None)
+        if user_id is None or user_id in names:
+            continue
+        user = await hass.auth.async_get_user(user_id)
+        names[user_id] = "" if user is None or not user.name else user.name
+    return names
+
+
+def journal_view(
+    coordinator: SmartBoilerCoordinator,
+    since: float | None,
+    names: Mapping[str, str] | None = None,
+) -> dict[str, Any] | None:
     """The journal's entries in their stored form, oldest first — from ``since`` on where it is
     given —, with how long and how many entries it keeps; ``None`` before the journal is set
-    up. The page's command and the AI assistants' journal tool read it (``plan-m-mcp.md``)."""
+    up. The page's command and the AI assistants' journal tool read it (``plan-m-mcp.md``).
+    W34: no user ID is ever given; an entry that has a user — a person pressed — has
+    ``by_person``, and ``user_name`` where ``names`` (the users' names by ID) is given, which
+    only the page's command does, for an administrator."""
     journal = coordinator.journal
     if journal is None:
         return None
-    return {
-        "entries": [
-            entry_to_stored(entry)
-            for entry in journal.entries
-            if since is None or entry.at >= since
-        ],
-        "days": JOURNAL_DAYS,
-        "max": JOURNAL_MAX,
-    }
+    entries = []
+    for entry in journal.entries:
+        if since is not None and entry.at < since:
+            continue
+        stored = entry_to_stored(entry)
+        user_id = stored.pop("user", None)
+        if user_id is not None:
+            stored["by_person"] = True
+            if names is not None:
+                stored["user_name"] = names.get(user_id, "")
+        entries.append(stored)
+    return {"entries": entries, "days": JOURNAL_DAYS, "max": JOURNAL_MAX}
 
 
 # VD5: a room's window as the thermostat widget tells it.
@@ -813,8 +916,36 @@ def zone_view(
     kelvin — its setpoint minus its temperature, below 0 above it; none while its temperature is
     not trusted — and its window (``WINDOW_STATES``). ``on_purpose``: one VT's central boiler does
     not count that the user left outside the boiler in the plugin's settings (I14.8); ``children``:
-    a parent's thermostats, by name. ``None`` where not known; read only."""
+    a parent's thermostats, by name. ``None`` where not known; read only. In a house where anyone
+    has water other than the main curve's, a room has two keys more (``room_water_view``)."""
     return thermostat_view(coordinator, thermostat_of_entry(hass, vt_entry_id))
+
+
+def room_water_view(coordinator: SmartBoilerCoordinator, entity_id: str) -> dict[str, Any]:
+    """W32 (R8): what a room's water is and whose water the boiler gives now, both as control has
+    them (``core.controller.water_groups``, ``ControlStatus.water_source``). ``room_waters``: the
+    groups the room is of — two where it is on two circuits —, each with its ID, what its water
+    follows (``core.water.WaterChoice``) and whether that water is a value of its own the boiler
+    is given apart (``own_setpoint``). ``water_source``: Control state's attributes, ``None``
+    where control does not say. No keys at all in a house where everyone shares the main curve,
+    nor for a room marked outside the boiler on purpose, whose call sets no water."""
+    control, waters = coordinator.control, coordinator.waters
+    if control is None or waters.groups == ONE_WATER.groups:
+        return {}
+    if entity_id in coordinator.config.installation.outside_zones:
+        return {}
+    return {
+        "room_waters": [
+            {
+                "group": group.group_id,
+                "choice": group.choice.value,
+                "own_setpoint": group.own_setpoint,
+            }
+            for group in water_groups(coordinator.config.control.loop.control)
+            if waters.has(group.group_id, entity_id)
+        ],
+        "water_source": water_source_attributes(control.status.water_source) or None,
+    }
 
 
 def thermostat_view(coordinator: SmartBoilerCoordinator, entity_id: str | None) -> dict[str, Any]:
@@ -864,12 +995,13 @@ def thermostat_view(coordinator: SmartBoilerCoordinator, entity_id: str | None) 
     view["circuits"] = circuits
     lacks = [circuit["critical"] for circuit in circuits]
     view["critical"] = True if True in lacks else (False if lacks and None not in lacks else None)
+    view |= room_water_view(coordinator, entity_id)
     seen = None if data is None else data.zones.get(entity_id)
     if seen is None:
         return view
     state = seen.state
     if state.is_known(data.now, ZONE_MAX_AGE_S):
-        view["calling"] = zone_wants_heat(state)
+        view["calling"] = zone_calls(state)
     if not state.room_sensor_lost and state.deficit is not None:
         view["deficit"] = round(state.deficit, 2)
     if state.reported_at is not None:
@@ -923,8 +1055,8 @@ def _form_values(schema: Any) -> dict[str, Any]:
     {
         vol.Required("type"): f"{DOMAIN}/curve/save",
         **{vol.Optional(key): vol.Coerce(float) for key in SAVE_KEYS},
-        # I28.9: a mixing circuit's own curve, by the circuit's ID — only those the page's form
-        # offers are taken.
+        # I28.9, W32: a circuit's own curve and its floor rooms', by the circuit's ID — only those
+        # the page's form offers are taken.
         vol.Optional("circuits"): vol.Schema(
             {str: {vol.Optional(key): vol.Coerce(float) for key in PAGE_CIRCUIT_KEYS}}
         ),
@@ -1002,8 +1134,8 @@ async def ws_curve_save(
 
 
 def _saved_sections(changes: dict[str, Any]) -> list[str]:
-    """The journal's sections a page save names: the curve — the main one or a mixing circuit's
-    (I28.9) —, control's pace, or both — the curve's where nothing is changed."""
+    """The journal's sections a page save names: the curve — the main one or a circuit's own
+    (I28.9, W32) —, control's pace, or both — the curve's where nothing is changed."""
     circuits = any(key.split(".", 1)[0] in PAGE_CIRCUIT_KEYS for key in changes)
     sections = ["curve"] if circuits or {"slope", "shift"} & set(changes) else []
     if {"ramp_k_per_min", "decision_interval_min"} & set(changes):

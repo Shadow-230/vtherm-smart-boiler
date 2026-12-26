@@ -115,6 +115,22 @@ export function uiPlugins() {
   };
 }
 
+/** The line of the preview (frontend/preview/index.html) after which its sample is complete: the
+ * panel is looked up once `installation`, `states` and `hass` stand. */
+const SAMPLE_DONE = 'const panel = document.querySelector("vtherm-smart-boiler-panel");';
+
+/** The preview as the tests serve it: the sample as it is, and — only where the address says
+ * `?waters=<case>` — the house with water by callers (W32 step 11, harness/waters.js) put into it
+ * before the page or the dashboard takes it. The preview holds no case of it. A preview whose
+ * line changed fails loudly, never serves the plain sample under that address. */
+export function previewPage() {
+  const html = readFileSync(join(here, "../preview/index.html"), "utf8");
+  if (!html.includes(SAMPLE_DONE)) throw new Error(`the preview no longer holds: ${SAMPLE_DONE}`);
+  const house = `${SAMPLE_DONE}
+  if (query.get("waters")) (await import("/e2e/waters.js")).apply({ installation, states, query, lang });`;
+  return html.replace(SAMPLE_DONE, () => house);
+}
+
 /** A file under `base` for the rest of a path; `null` outside it or where there is none. */
 function under(base, rest) {
   const file = resolve(base, `.${sep}${decodeURIComponent(rest)}`);
@@ -143,7 +159,7 @@ export function serve() {
     }
     if (path === "/e2e/ui-plugins.json") return send(200, TYPES[".json"], JSON.stringify(uiPlugins()));
     if (path === "/" || path === "/index.html" || path === "/vtherm" || path.startsWith("/vtherm/")) {
-      return send(200, TYPES[".html"], readFileSync(join(here, "../preview/index.html")));
+      return send(200, TYPES[".html"], previewPage());
     }
     for (const [prefix, base] of routes) {
       if (!path.startsWith(prefix)) continue;

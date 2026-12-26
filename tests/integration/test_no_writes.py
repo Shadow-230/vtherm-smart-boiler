@@ -116,7 +116,9 @@ async def test_the_suggestion_calls_no_service(
     from homeassistant.helpers import entity_registry as er
     from homeassistant.helpers import issue_registry as ir
 
-    freezer.move_to(datetime(2026, 1, 10, 6, tzinfo=UTC))
+    # W53: the evidence is the complete days' water bands: all the burns fall in one local day
+    # (it begins at 08:00 UTC here), judged once that day is over.
+    freezer.move_to(datetime(2026, 1, 9, 8, 30, tzinfo=UTC))
     boiler = FakeBoiler(hass, (Signal.FLAME, Signal.FLOW, Signal.CH_SETPOINT))
     boiler.set_many({Signal.FLAME: False, Signal.FLOW: 22.0, Signal.CH_SETPOINT: 30.0})
     living = zones.add("living", hvac_action="heating", valve_open_percent=100)
@@ -141,7 +143,20 @@ async def test_the_suggestion_calls_no_service(
         boiler.set(Signal.FLAME, False)
         await hass.async_block_till_done()
         boiler.set(Signal.FLOW, 22.0)
+    # W53: twenty long burns at a warmer setpoint: a lone mostly short band is "short everywhere",
+    # no value; with a warmer band that is not, the one step is the lowest band's upper edge.
+    boiler.set(Signal.CH_SETPOINT, 40.0)
+    for _ in range(20):
+        freezer.tick(timedelta(minutes=5))
+        boiler.set(Signal.FLAME, True)
+        freezer.tick(timedelta(minutes=11) - timedelta(seconds=10))
+        boiler.set(Signal.FLOW, 40.5)
+        freezer.tick(timedelta(seconds=10))
+        boiler.set(Signal.FLAME, False)
+        await hass.async_block_till_done()
+        boiler.set(Signal.FLOW, 22.0)
     await hass.async_block_till_done()
+    freezer.move_to(datetime(2026, 1, 10, 10, tzinfo=UTC))  # that day is over
     await analyse_now(entry.runtime_data)
     await hass.async_block_till_done()
     sensor = er.async_get(hass).async_get_entity_id(

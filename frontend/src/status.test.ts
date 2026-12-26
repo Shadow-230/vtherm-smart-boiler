@@ -435,6 +435,9 @@ describe("what each figure means (I15.3)", () => {
       "load_below_min_room_control",
       "load_below_min_warm_water",
       "load_below_min_cold_water",
+      // W32, step 1b: the same two of the main curve's water, where the house has more than one.
+      "load_below_min_warm_water_main_curve",
+      "load_below_min_cold_water_main_curve",
       "load_below_min_cause_unknown",
       "load_sometimes_below_min_power",
       "load_rarely_below_min_power",
@@ -745,6 +748,140 @@ describe("the alarms", () => {
     const [found] = alarmList({ alarm_frequent_starts: "binary_sensor.frequent_starts" }, states);
     expect([found.severity, found.cause]).toEqual(["warning", "vt_setup"]);
   });
+
+  // W32, step 1b: "circuit's water too hot" names its circuits; a long burn says whose water it was.
+  const tooHot = (attributes: Record<string, unknown>, state = "on") => {
+    const states = {
+      "binary_sensor.too_hot": entity("binary_sensor.too_hot", state, { level: "warning", ...attributes }),
+    };
+    return alarmList({ alarm_circuit_too_hot: "binary_sensor.too_hot" }, states)[0];
+  };
+
+  it("names the circuits that are too hot, in the order given", () => {
+    expect(tooHot({ circuits: ["Floor", "Bath"] }).circuits).toEqual(["Floor", "Bath"]);
+    expect(tooHot({ circuits: ["Floor"] }).circuits).toEqual(["Floor"]);
+  });
+
+  it("names no circuits in a house with one (the plugin sends none)", () => {
+    expect(tooHot({}).circuits).toBeUndefined();
+    expect(tooHot({ circuits: [] }).circuits).toBeUndefined();
+  });
+
+  it("leaves out a circuit name that is not text, and a list that is no list", () => {
+    expect(tooHot({ circuits: ["Floor", 7, null, { name: "x" }, ["y"], "Bath"] }).circuits).toEqual([
+      "Floor",
+      "Bath",
+    ]);
+    for (const wrong of ["Floor", 7, null, { Floor: true }, true, [1, 2], [null]]) {
+      expect(tooHot({ circuits: wrong }).circuits, JSON.stringify(wrong)).toBeUndefined();
+    }
+  });
+
+  it("keeps the circuits through a clear alarm for the page to hide, and breaks nothing", () => {
+    const clear = tooHot({ circuits: ["Floor"] }, "off");
+    expect(clear.severity).toBe("clear");
+    const unknown = tooHot({ circuits: ["Floor"] }, "unknown");
+    expect(unknown.severity).toBe("unknown");
+  });
+
+  it("carries whose water a long burn was of, as text only", () => {
+    const burn = (attributes: Record<string, unknown>) =>
+      alarmList(
+        { long_burn: "binary_sensor.long_burn" },
+        { "binary_sensor.long_burn": entity("binary_sensor.long_burn", "on", attributes) },
+      )[0];
+    expect(burn({ reason: "water_too_cool", water_of: "main_curve" }).waterOf).toBe("main_curve");
+    expect(burn({ reason: "water_too_cool", water_of: "Floor" }).waterOf).toBe("Floor");
+    expect(burn({ reason: "water_too_cool" }).waterOf).toBeUndefined(); // a house with one water
+    for (const wrong of [7, null, ["Floor"], { name: "Floor" }, true]) {
+      expect(burn({ reason: "water_too_cool", water_of: wrong }).waterOf, JSON.stringify(wrong)).toBeUndefined();
+    }
+  });
+
+  it("keeps every other alarm as it was where nothing is named", () => {
+    const plain = tooHot({ limit: 5 });
+    expect(plain).not.toHaveProperty("circuits");
+    expect(plain).not.toHaveProperty("waterOf");
+    expect([plain.severity, plain.limit]).toEqual(["warning", 5]);
+  });
+});
+
+describe("whose water the texts speak of (W32, step 1b)", () => {
+  const texts: Record<string, string> = {
+    "component.vtherm_smart_boiler.entity.binary_sensor.long_burn.state_attributes.water_of.state.main_curve":
+      "The main curve",
+  };
+  const localizer = (key: string) => texts[key] ?? "";
+
+  it("words the main curve from the plugin's translations, else gives the name as it is", () => {
+    const water = (name: string) =>
+      entityText(localizer, "binary_sensor", "long_burn", `state_attributes.water_of.state.${name}`, name);
+    expect(water("main_curve")).toBe("The main curve");
+    expect(water("Floor")).toBe("Floor"); // a circuit's name is the user's: never translated
+    expect(water("")).toBe("");
+    expect(
+      entityText(null, "binary_sensor", "long_burn", "state_attributes.water_of.state.main_curve", "main_curve"),
+    ).toBe("main_curve");
+  });
+
+  it("says the main curve's water in the reasons of the breaks, in English and Polish", () => {
+    const warm = { code: "load_below_min_warm_water_main_curve", kind: "problem" as const, value: 0.4, limit: 0.3 };
+    const cold = { code: "load_below_min_cold_water_main_curve", kind: "problem" as const, value: 0.4, limit: 0.3 };
+    const warmEn = reasonSentence(warm, SIZING, EN);
+    expect(warmEn).toContain("main curve's water");
+    expect(warmEn).toContain("warmer than its rooms take");
+    expect(warmEn).not.toContain("the heating curve may be set too high");
+    const coldEn = reasonSentence(cold, SIZING, EN);
+    expect(coldEn).toContain("main curve's water");
+    expect(coldEn).toContain("too cold");
+    expect(coldEn).toContain("Minimum flow temperature for mild weather");
+    expect(coldEn).not.toContain("warmer");
+    expect(reasonSentence(warm, SIZING, PL)).toContain("krzywej głównej");
+    expect(reasonSentence(warm, SIZING, PL)).toContain("cieplejsza");
+    expect(reasonSentence(cold, SIZING, PL)).toContain("krzywej głównej");
+    expect(reasonSentence(cold, SIZING, PL)).toContain("za zimna");
+    expect(reasonSentence(cold, SIZING, PL)).not.toContain("cieplejsza");
+  });
+
+  it("keeps the older reasons' texts word for word (a house with one water)", () => {
+    const water = { code: "load_below_min_warm_water", kind: "problem" as const, value: 0.4, limit: 0.3 };
+    expect(reasonSentence(water, SIZING, EN)).not.toContain("main curve");
+    expect(reasonSentence(water, SIZING, EN)).toContain("the water is warmer than the rooms take");
+    expect(reasonSentence(water, SIZING, PL)).not.toContain("głównej");
+  });
+
+  it("names the likely cause of the starts by whose water it is", () => {
+    const some = (cause: string): ReasonInfo => ({ code: "some_starts", kind: "info", value: 2.4, limit: 1.5, cause });
+    const main = reasonCause(some("water_main_curve"), EN);
+    expect(main).toContain("main curve");
+    expect(main).toContain("may be set too high");
+    const other = reasonCause(some("water_other"), EN);
+    expect(other).toContain("not known to be");
+    expect(other).toContain("circuits with water of their own");
+    expect(other).not.toContain("main curve may be set too high");
+    expect(reasonCause(some("water_main_curve"), PL)).toContain("krzywej głównej");
+    expect(reasonCause(some("water_other"), PL)).not.toContain("{");
+    // The older cause is word for word as it was.
+    const plain = reasonCause(some("water"), EN);
+    expect(plain).toBe(
+      "Likely cause: The water warmer than the rooms take. The burner stops on its own water temperature: the heating curve may be set too high.",
+    );
+  });
+
+  it("has no text left open for a cause it is given, in either language", () => {
+    for (const format of [EN, PL]) {
+      for (const cause of ["water", "water_main_curve", "water_other"]) {
+        const text = reasonCause({ code: "some_starts", kind: "info", value: 1, limit: 1, cause }, format);
+        expect(text, cause).not.toMatch(/\{\w+\}|why\.|checks\./);
+        expect(text.length, cause).toBeGreaterThan(20);
+      }
+    }
+  });
+
+  it("says nothing of a cause that is not there", () => {
+    expect(reasonCause({ code: "some_starts", kind: "info", value: 1, limit: 1 }, EN)).toBe("");
+    expect(reasonCause({ code: "some_starts", kind: "info", value: 1, limit: 1, cause: "" }, EN)).toBe("");
+  });
 });
 
 describe("the signals' health", () => {
@@ -786,6 +923,10 @@ describe("a building value", () => {
       measuredConfidence: 0.71,
       measuredRange: [0.171, 0.257],
       mismatch: true,
+      // W34: a plugin that says nothing of waiting, of an early value or of a reset gives none.
+      early: false,
+      progress: null,
+      reset: null,
     });
   });
 
@@ -800,6 +941,9 @@ describe("a building value", () => {
       measuredConfidence: null,
       measuredRange: null,
       mismatch: false,
+      early: false,
+      progress: null,
+      reset: null,
     });
     expect(buildingValue(undefined)).toBeNull();
   });
@@ -810,7 +954,8 @@ describe("the minimum flow temperature for mild weather (I20.6)", () => {
     entity("sensor.minimum_flow", "unknown", state === undefined ? {} : { state });
 
   it("says why it proposes nothing now, for each state", () => {
-    for (const state of ["no_data", "inactive", "good_enough", "not_applicable"]) {
+    // W53: a boiler that stops early at every water seen often enough has its own reason.
+    for (const state of ["no_data", "inactive", "good_enough", "not_applicable", "short_everywhere"]) {
       expect(lowestWaterWhy(sensor(state))).toBe(`checks.lowest_water_why.${state}`);
     }
   });
@@ -842,6 +987,12 @@ describe("the minimum flow temperature for mild weather (I20.6)", () => {
     );
     expect(localize("pl", "checks.lowest_water_why.not_applicable")).toBe(
       "Teraz bez propozycji: nic nie grzeje albo wyższa wartość nie mieści się pod maksimum wody.",
+    );
+    expect(localize("en", "checks.lowest_water_why.short_everywhere")).toBe(
+      "The boiler stops early at every water temperature seen often enough. See the breaks in the diagnosis.",
+    );
+    expect(localize("pl", "checks.lowest_water_why.short_everywhere")).toBe(
+      "Kocioł wyłącza się za wcześnie przy każdej temperaturze wody widzianej dość często. Zobacz przerwy w diagnozie.",
     );
     expect(localize("en", "checks.lowest_water_hint")).toBe(
       "The flow temperature below which the radiators cannot take the boiler's minimum output, so on mild days the boiler must keep stopping and starting. A value to consider for the curve's lowest water temperature in the settings; the plugin never sets it.",

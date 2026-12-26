@@ -25,7 +25,6 @@ from .core.curve import slope_of
 from .core.guards import REWRITE_WINDOW_S
 from .core.history import history_size
 from .core.journal import Kind, entry_to_stored
-from .core.mixing import MIXING_MARGIN_K
 from .core.off_hold import OffHold
 from .core.outdoor_cutoff import CutoffState
 from .core.parameters import ParameterKey, Source
@@ -126,9 +125,21 @@ def _control(coordinator: SmartBoilerCoordinator) -> dict[str, Any] | None:
         "outdoor_cutoff": _cutoff(control.options, status.cutoff, status.cutoff_holds),
         "stored": stored,
         "rewrites": _rewrites(stored, dt_util.utcnow().timestamp()),
+        # W32 (Q2): whether this connection may probe the boiler's setpoint; the day's probes, a
+        # probe's value the boiler may still hold and what is shown now are in "stored", "status".
+        "setpoint_probe_allowed": control.options.loop.setpoint_guard.probe,
         "vt_off_hold": _off_hold(control.off_hold),
         "mixing": _mixing(control.options),
+        "own_water": _own_water(control.options),
+        **_second(control.options),
     }
+
+
+def _second(options: ControlOptions) -> dict[str, Any]:
+    """W32 (R6.3): the circuit the boiler mixes itself, as control reads it — through what it is
+    set, its entities, its highest water and whether its pump command carries the water; nothing
+    without one. What it does now is the status's ``second_circuit``, its hold in ``stored``."""
+    return {} if options.second is None else {"second_circuit": asdict(options.second)}
 
 
 def _cutoff(options: ControlOptions, state: CutoffState | None, holds: bool) -> dict[str, Any]:
@@ -176,7 +187,7 @@ def _mixing(options: ControlOptions) -> list[dict[str, Any]]:
     """I28.5: each circuit behind a mixing valve the plugin runs, as control reads it — its
     maximum, what its water follows (the fixed temperature, or its curve's slope and shift),
     its drive and entities, whether its settings are complete and its floor's limiter is
-    confirmed; the margin added for the boiler's water. Its state now is the status's
+    confirmed; its excess, added for the boiler's water. Its state now is the status's
     ``mixing``."""
     driven = {m.circuit_id: m for m in options.loop.control.mixing}
     found: list[dict[str, Any]] = []
@@ -196,10 +207,29 @@ def _mixing(options: ControlOptions) -> list[dict[str, Any]]:
                 "fixed": None if circuit is None else circuit.fixed,
                 "slope": None if curve is None else round(slope_of(curve), 2),
                 "shift": None if curve is None else curve.offset,
-                "margin_k": MIXING_MARGIN_K,
+                "excess_k": None if circuit is None else circuit.excess,
             }
         )
     return found
+
+
+def _own_water(options: ControlOptions) -> list[dict[str, Any]]:
+    """W32: each other group with an answer of its own about its water, as control reads it — a
+    circuit's, or the floor rooms' of a straight one (``<circuit>:floor``): what it follows with
+    its values, its mixer, its highest water and the excess added for the boiler's water."""
+    return [
+        {
+            "group": group.group_id,
+            "choice": group.choice.value,
+            "fixed": group.fixed,
+            "slope": None if group.curve is None else round(slope_of(group.curve), 2),
+            "shift": None if group.curve is None else group.curve.offset,
+            "mixer": group.mixer.value,
+            "highest": group.highest,
+            "excess_k": group.excess if group.takes_excess else None,
+        }
+        for group in options.loop.control.own_water
+    ]
 
 
 def _off_hold(hold: OffHold) -> dict[str, Any]:
@@ -290,8 +320,24 @@ def _settings_saves(coordinator: SmartBoilerCoordinator) -> list[dict[str, Any]]
             for side in ("before", "after"):
                 if change[side] is not None:
                     change[side] = "**redacted**"
+        stored.pop("user", None)  # a Home Assistant user's ID never leaves in the download
         saves.append(stored)
     return saves
+
+
+def _building_resets(coordinator: SmartBoilerCoordinator) -> list[dict[str, Any]]:
+    """W34: each reset of a measured building value and each undo the journal keeps, oldest
+    first — when, which value, what it was — with ``by_person`` where a person pressed, never the
+    Home Assistant user's ID or name."""
+    journal = coordinator.journal
+    found: list[dict[str, Any]] = []
+    for entry in journal.entries if journal is not None else ():
+        if entry.kind not in (Kind.BUILDING_RESET, Kind.BUILDING_RESTORED):
+            continue
+        stored = entry_to_stored(entry)
+        stored["by_person"] = stored.pop("user", None) is not None
+        found.append(stored)
+    return found
 
 
 def _changed_entities(saves: list[dict[str, Any]]) -> frozenset[str]:
@@ -434,6 +480,14 @@ async def async_get_config_entry_diagnostics(
             "frequent_starts": _starts(data.starts),
             # P-90: where the user reset a measured building value, the moment it happened.
             "fit_since": {key.value: at for key, at in coordinator.fit_since.items()},
+            # W34: how each reset can be undone (the moment before it), the early values shown
+            # only, and the resets and undos the journal keeps.
+            "fit_undo": {
+                key.value: {"at": undo.at, "before": undo.before}
+                for key, undo in coordinator.fit_undo.items()
+            },
+            "early": {key.value: asdict(early) for key, early in coordinator.early.items()},
+            "building_resets": _building_resets(coordinator),
             "zones": {
                 zone_id: {
                     "circuits": list(view.circuit_ids),

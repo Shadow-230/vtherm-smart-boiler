@@ -13,6 +13,10 @@ from collections import Counter
 from collections.abc import Sequence
 from dataclasses import dataclass, replace
 from enum import StrEnum
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:  # ``core.water`` reads the curve, which reads this module
+    from .water import WaterChoice
 
 
 class BoilerClass(StrEnum):
@@ -120,6 +124,15 @@ class MixingDrive(StrEnum):
     POSITION = "position"
 
 
+class SecondDevice(StrEnum):
+    """W32 (R6.3): what sets the water of a circuit the boiler mixes itself — ESPHome, whose boiler
+    takes that circuit's water as a value of its own and mixes it, or EMS-ESP, which sets the
+    boiler's mixing module: there the boiler's water is the plugin's to ask for, with an excess."""
+
+    ESPHOME = "esphome"
+    EMS_ESP = "ems_esp"
+
+
 class EmitterType(StrEnum):
     RADIATOR = "radiator"
     UNDERFLOOR = "underfloor"
@@ -154,7 +167,8 @@ class Circuit:
     # entered (an entity's reading comes first; the control options hold which).
     needed: float | None = None
     # I14.1: whether a circuit fed straight from the boiler feeds underfloor loops without their
-    # own mixer, as the user answered; ``None``: not answered, or "I don't know".
+    # own mixer, as the user answered; ``None``: not answered, or "I don't know". W32: asked of one
+    # run by other automation without a mixer, and of one the boiler mixes itself, too.
     unmixed_underfloor: bool | None = None
     # I14.8 (N28): the VT thermostats on this circuit that VT's central boiler leaves out on
     # purpose, by the user's choice — a radiator left open as a bypass, say: no rooms, they get
@@ -171,6 +185,51 @@ class Circuit:
     # I28.1 (EN 1264-4 §4.2.2.5.1): the user confirmed the floor's own safety limiter is fitted —
     # a floor behind a mixing valve the plugin runs needs it, or control is blocked.
     floor_limiter: bool = False
+    # W32: how much warmer the boiler's water must be than the water after the circuit's mixer, K;
+    # ``None``: not given — its kind's first value holds — or its kind has none
+    # (``core.mixing.EXCESS_FIRST_K``, ``core.mixing.excess_of``).
+    water_excess: float | None = None
+    # W32: the circuit's water as the user chose it, for every kind but a mixing valve the plugin
+    # runs — the main curve's, a curve of its own (slope and shift) or one temperature. ``None``:
+    # never answered; a slope or a temperature that merely stands then switches nothing on.
+    water_choice: WaterChoice | None = None
+    water_slope: float | None = None
+    water_shift: float | None = None
+    water_temperature: float | None = None
+    # W32: the same for the rooms marked underfloor on a circuit fed straight from the boiler,
+    # where they share it with other rooms.
+    floor_choice: WaterChoice | None = None
+    floor_slope: float | None = None
+    floor_shift: float | None = None
+    floor_temperature: float | None = None
+    # W32: whether a circuit run by other automation has a mixer; ``None``: never answered — it
+    # works as before the question.
+    has_mixer: bool | None = None
+    # W32 (R6.3): a circuit the boiler mixes itself (``CircuitControl.THROUGH_BOILER``) — the
+    # entity that takes its water and the one that switches it (ESPHome: the circuit's enable;
+    # EMS-ESP: the module's pump); on ESPHome also the two that say whether the boiler has it and
+    # whether it runs, and one that reads its water back, where the number does not.
+    second_setpoint: str | None = None
+    second_switch: str | None = None
+    second_present: str | None = None
+    second_active: str | None = None
+    second_read_back: str | None = None
+    # EMS-ESP: whether a control unit of the boiler runs the circuit; ``None``: never answered.
+    boiler_controls: bool | None = None
+    # EMS-ESP: whether the module's pump command carries the water it reported last (an MM10, or
+    # one not known): its pump is then never switched on before it reports the plugin's water.
+    second_pump_with_setpoint: bool = True
+
+    @property
+    def unmixed(self) -> bool:
+        """Whether its emitters get the boiler's water as it is: fed straight from the boiler, or
+        run by other automation without a mixer, as the user answered (W32) — with its water:
+        answered by half, it works as before the questions."""
+        return self.control is CircuitControl.UNMIXED_SHARED or (
+            self.control is CircuitControl.SEPARATE
+            and self.has_mixer is False
+            and self.water_choice is not None
+        )
 
 
 @dataclass(frozen=True, slots=True)
@@ -262,17 +321,32 @@ class Installation:
         return frozenset(z.emitter for z in self.zones_in(circuit_id))
 
     def unmixed_underfloor(self, circuit: Circuit) -> bool | None:
-        """I14.1: whether a circuit fed straight from the boiler feeds underfloor loops without
-        their own mixer — yes where the user said so or a room on it is marked underfloor (the
-        more cautious reading wins), no where the user said no, ``None`` where not answered. A
-        circuit of another type: no — a valve or other automation sets its water."""
-        if circuit.control is not CircuitControl.UNMIXED_SHARED:
+        """I14.1: whether a circuit that gets the boiler's water as it is feeds underfloor loops
+        without their own mixer — yes where the user said so or a room on it is marked underfloor
+        (the more cautious reading wins), no where the user said no, ``None`` where not answered.
+        W32: one of other automation without a mixer is asked too, as its floor may have no room
+        in VT, and so is one the boiler mixes itself: the plugin sets the water of that floor. Any
+        other circuit: no — a valve or other automation sets its water."""
+        if not circuit.unmixed and circuit.control is not CircuitControl.THROUGH_BOILER:
             return False
         if circuit.unmixed_underfloor or EmitterType.UNDERFLOOR in self.emitters_in(
             circuit.circuit_id
         ):
             return True
         return circuit.unmixed_underfloor
+
+    def floor_rooms(self, circuit: Circuit) -> frozenset[str]:
+        """W32: the rooms marked underfloor on a circuit fed straight from the boiler which they
+        share with other rooms — those that may have water of their own there; none on any other
+        circuit, or where every room of it has underfloor heating: the circuit's own water is
+        theirs. With one circuit, the rooms without underfloor heating are known only at run time
+        (``with_rooms``): those marked are taken to share it."""
+        if circuit.control is not CircuitControl.UNMIXED_SHARED:
+            return frozenset()
+        rooms = self.zones_in(circuit.circuit_id)
+        floor = frozenset(z.zone_id for z in rooms if z.emitter is EmitterType.UNDERFLOOR)
+        shared = self.every_room or len(floor) < len(rooms)
+        return floor if shared else frozenset()
 
     def issues(self) -> list[Issue]:
         """Problems with the configuration; any ``ERROR`` makes it unusable."""
@@ -309,6 +383,8 @@ class Installation:
             emitters = self.emitters_in(cid)
             if not emitters and not self.every_room:  # one circuit takes every room (I12.11)
                 found.append(Issue(IssueCode.EMPTY_CIRCUIT, Severity.WARNING, cid))
+            if circuit.control is CircuitControl.THROUGH_BOILER:
+                continue  # asked only where the plugin sets it: control's own blockers say so (W32)
             underfloor = self.unmixed_underfloor(circuit)
             if underfloor is None:
                 found.append(Issue(IssueCode.UNDERFLOOR_NOT_ANSWERED, Severity.WARNING, cid))

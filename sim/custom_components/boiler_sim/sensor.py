@@ -1,6 +1,7 @@
 """Boiler signals, room temperatures and valve openings, command counters, with a hot-water tank
-the boiler's own switch-on difference and, with a mixing circuit (I28.6), the mixed water, the
-circuit's return and the mixing valve's position."""
+the boiler's own switch-on difference, with a mixing circuit (I28.6) the mixed water, the
+circuit's return and the mixing valve's position, and with ``second_circuit`` (L74) the setpoint
+held for the circuit the boiler mixes itself and its mixed water."""
 
 from __future__ import annotations
 
@@ -13,7 +14,8 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from . import DOMAIN, SimHub
-from .entity import SimEntity
+from .circuits import BoilerMixedCircuit
+from .entity import MixingEntity, SecondEntity, SimEntity
 from .mixing import MixingCircuit
 from .simulation import Simulation
 
@@ -22,7 +24,7 @@ _TEMPERATURE = (SensorDeviceClass.TEMPERATURE, UnitOfTemperature.CELSIUS)
 BOILER_SENSORS: dict[str, tuple[str, Any, Callable[[Simulation], float]]] = {
     "flow": ("flow", _TEMPERATURE, lambda s: round(s.last.flow, 1)),
     "return": ("return", _TEMPERATURE, lambda s: round(s.last.return_, 1)),
-    "ch_setpoint": ("control setpoint", _TEMPERATURE, lambda s: round(s.last.setpoint, 1)),
+    "ch_setpoint": ("control setpoint", _TEMPERATURE, lambda s: round(s.setpoint_shown(), 1)),
     "outdoor": ("outdoor", _TEMPERATURE, lambda s: round(s.outdoor, 1)),
     "modulation": ("modulation", (None, PERCENTAGE), lambda s: round(s.last.modulation)),
     "pressure": (
@@ -52,6 +54,23 @@ MIXING_SENSORS: dict[str, tuple[str, Any, Callable[[Simulation], float]]] = {
 }
 
 
+def _second(s: Simulation) -> BoilerMixedCircuit:
+    circuit = s.second
+    assert circuit is not None
+    return circuit
+
+
+# L74, with ``second_circuit``: the setpoint the boiler or its module holds, and the mixed water.
+SECOND_SENSORS: dict[str, tuple[str, Any, Callable[[Simulation], float]]] = {
+    "second_read_back": (
+        "second circuit read-back",
+        _TEMPERATURE,
+        lambda s: round(_second(s).held, 1),
+    ),
+    "second_water": ("second circuit water", _TEMPERATURE, lambda s: round(_second(s).mixed, 1)),
+}
+
+
 async def async_setup_platform(
     hass: HomeAssistant,
     config: dict[str, Any],
@@ -74,6 +93,11 @@ async def async_setup_platform(
         entities += [
             MixingSensor(hub, key, name, kind, value)
             for key, (name, kind, value) in MIXING_SENSORS.items()
+        ]
+    if hub.sim.config.second_circuit:
+        entities += [
+            SecondSensor(hub, key, name, kind, value)
+            for key, (name, kind, value) in SECOND_SENSORS.items()
         ]
     async_add_entities(entities)
 
@@ -98,7 +122,24 @@ class BoilerSensor(SimEntity, SensorEntity):
         return self._value(self.hub.sim)
 
 
-class MixingSensor(BoilerSensor):
+class SecondSensor(SecondEntity, BoilerSensor):
+    """A sensor of the circuit the boiler, or its mixer module, mixes itself (L74), with the
+    circuit's state for J4's checks."""
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        circuit = self.second
+        return {
+            "device": circuit.device.value,
+            "zones": list(circuit.setup.zones),
+            "flowing": circuit.flowing,
+            "circuit_water": round(circuit.water, 1),
+            "drawn_kw": round(circuit.drawn_kw, 2),
+            "taken_kw": round(circuit.taken_kw, 2),
+        }
+
+
+class MixingSensor(MixingEntity, BoilerSensor):
     """A sensor of the mixing circuit (I28.6), with the circuit's state for J4's checks: its
     drive and rooms, whether water flows, and the heat it draws and gives."""
 

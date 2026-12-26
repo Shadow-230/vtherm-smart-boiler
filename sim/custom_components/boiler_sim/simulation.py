@@ -26,23 +26,31 @@ It wraps the plant (``plant``) with what a real installation adds around it:
   gateway shows them 0 after its reset until its poll reads them again;
 - optionally a circuit behind a mixing valve (``mixing``, I28.6), its valve driven by a position
   written from outside (drive B) or by a built-in controller that takes a target (drive A), with
-  its faults: the valve stuck, the controller's target ignored.
+  its faults: the valve stuck, the controller's target ignored;
+- optionally (L74) circuits with water of their own (``circuits``), replaced in place and put back
+  (``set_circuits``); among them the second circuit the boiler, or its mixer module, mixes itself,
+  its setpoint and switch written from outside (``second_writes``), with its faults
+  (``set_second``);
+- the boiler's own lowest water (``set_lowest_water``). A device that shows the boiler's own
+  setpoint reads the raised value back, unless a scenario says not (``setpoint_shown``); an
+  OpenTherm Gateway goes on showing what it sends, as a real one does.
 
 It records every command it receives; only writes of type persistent count as persistent, and
-heating on/off writes have their own counter (P-113); the mixing valve's writes are kept apart
-(``mixing_writes``). What a boiler and its gateway keep through a restart — the tank's setpoint
-and the ignition counts, and the mixing valve's command or its controller's target — is in
-``memory``.
+heating on/off writes have their own counter (P-113); the mixing valve's and the second circuit's
+writes are kept apart (``mixing_writes``, ``second_writes``). What a boiler and its gateway keep
+through a restart — the tank's setpoint and the ignition counts, and the mixing valve's command
+or its controller's target — is in ``memory``; circuits fitted by ``set_circuits`` are not.
 """
 
 from __future__ import annotations
 
 import math
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from enum import StrEnum
 from typing import Any
 
+from .circuits import BoilerMixedCircuit, BoilerMixedSetup, SecondKind, Setup
 from .mixing import MixingCircuit, MixingDrive, MixingSetup
 from .plant import HOUR, Plant, PlantOutput, Request, WithoutOverride, boiler_setpoint
 from .profiles import (
@@ -176,6 +184,11 @@ class SimConfig:
     initial_setpoint: float | None = None
     # I28.6: some rooms on a circuit behind a mixing valve; None: none, as before.
     mixing: MixingSetup | None = None
+    circuits: tuple[Setup, ...] = ()  # L74: circuits with water of their own (``circuits.py``)
+    # L74: the installation has the entities of a circuit the boiler mixes itself; without them
+    # no such circuit is taken.
+    second_circuit: bool = False
+    lowest_water: float | None = None  # the boiler's own lowest heating water, °C
 
 
 def with_device(config: SimConfig) -> SimConfig:
@@ -216,6 +229,9 @@ class Simulation:
         boiler = BOILERS[config.boiler]
         if config.restart_lockout_s is not None:
             boiler = replace(boiler, anti_cycle_s=config.restart_lockout_s)
+        if config.lowest_water is not None:
+            boiler = replace(boiler, lowest_water=config.lowest_water)
+        self._check_second(config.circuits)
         without = (
             WithoutOverride.OFF
             if config.topology is Topology.STANDALONE
@@ -229,6 +245,7 @@ class Simulation:
             override_expires_s=config.override_expires_s,
             without_override=without,
             mixing=config.mixing,
+            circuits=config.circuits,
         )
         self.plant.settle(config.outdoor)
         self.outdoor = config.outdoor
@@ -275,6 +292,10 @@ class Simulation:
         # What the controller's target entity shows while its target is ignored: what was written
         # (False), or the target the controller keeps, the write undone (True).
         self.mixing_read_back = False
+        # The second circuit's writes ("setpoint", or "heating": its switch), with their time.
+        self.second_writes: list[tuple[float, str, float | bool]] = []
+        # The boiler's setpoint reads back raised to its own lowest water, or as it was asked.
+        self.lowest_water_shown = True
         self.t = now
         self._device_started(now)  # the device starts with the installation
         self.last: PlantOutput = self._run(0.0)
@@ -361,6 +382,17 @@ class Simulation:
             curve = boiler_setpoint(plant.boiler, self.outdoor)
             return self.wall.request(curve, plant.boiler.max_setpoint)
         return None
+
+    # --- what a device that shows the boiler's own setpoint reads back ----------------------
+
+    def setpoint_shown(self) -> float:
+        """The first circuit's setpoint as the boiler shows it: raised to its own lowest water,
+        unless a scenario says not (``lowest_water_shown``) or it was asked for none (0). What a
+        second circuit needs is never in it."""
+        asked, lowest = self.last.asked, self.plant.boiler.lowest_water
+        if lowest is None or not self.lowest_water_shown or asked <= 0:
+            return asked
+        return max(asked, lowest)
 
     # --- what the gateway shows (``opentherm_gw``'s boiler device) -------------------------
 
@@ -698,8 +730,9 @@ class Simulation:
             "tank": None if self.tank is None else self.tank.memory(),
             "counters": dict(self.counters),
         }
-        if self.mixing is not None:
-            kept["mixing"] = self.mixing.memory()
+        mixing = self.plant.own_layout.mixing  # the configuration's, also while others are fitted
+        if mixing is not None:
+            kept["mixing"] = mixing.memory()
         return kept
 
     def restore(self, data: object) -> None:
@@ -831,3 +864,81 @@ class Simulation:
         assert circuit.controller is not None
         circuit.controller.ignored = ignored
         self.mixing_read_back = ignored and read_back
+
+    # --- the circuits fitted, the one the boiler mixes itself, its lowest water (L74) --------
+
+    def _check_second(self, circuits: Sequence[Setup]) -> None:
+        if not self.config.second_circuit and any(
+            isinstance(setup, BoilerMixedSetup) for setup in circuits
+        ):
+            raise ValueError(
+                "a circuit the boiler mixes needs second_circuit: true in the configuration"
+            )
+
+    def set_circuits(self, now: float, circuits: Sequence[Setup]) -> None:
+        """Every circuit replaced in place by ``circuits``, or, without any, the configuration's
+        own put back as they stood (``Plant.fit_circuits``); ``ValueError`` changes nothing."""
+        self._check_second(circuits)
+        self._catch_up(now)
+        self.plant.fit_circuits(circuits)
+
+    @property
+    def second(self) -> BoilerMixedCircuit | None:
+        return self.plant.second
+
+    def _second(self) -> BoilerMixedCircuit:
+        if self.plant.second is None:
+            raise ValueError("no circuit the boiler mixes itself in this installation")
+        return self.plant.second
+
+    def second_active(self) -> bool:
+        """The second circuit runs: switched on, there, not failed, and the boiler heating (not
+        during hot water)."""
+        second = self.plant.second
+        if second is None or not second.running or self.last.dhw:
+            return False
+        return second.device is SecondKind.BOILER or self.last.demand
+
+    def second_setpoint_write(self, now: float, value: float) -> None:
+        self._catch_up(now)
+        second = self._second()
+        self.second_writes.append((now, "setpoint", value))
+        second.write(value)
+
+    def second_heating_write(self, now: float, on: bool) -> None:
+        self._catch_up(now)
+        second = self._second()
+        self.second_writes.append((now, "heating", on))
+        second.on = on
+
+    def set_second(
+        self,
+        now: float,
+        present: bool | None = None,
+        runs: bool | None = None,
+        ignores_writes: bool | None = None,
+        available: bool | None = None,
+    ) -> None:
+        """The second circuit's faults; what is ``None`` keeps its value."""
+        self._catch_up(now)
+        second = self._second()
+        if present is not None:
+            second.present = present
+        if runs is not None:
+            second.runs = runs
+        if ignores_writes is not None:
+            second.ignores_writes = ignores_writes
+        if available is not None:
+            second.available = available
+
+    def set_boiler(self, profile: str) -> None:
+        """Another boiler fitted in place; the lowest water set stays."""
+        lowest = self.plant.boiler.lowest_water
+        self.plant.boiler = replace(BOILERS[profile], lowest_water=lowest)
+
+    def set_lowest_water(self, now: float, lowest: float | None, shown: bool = True) -> None:
+        """The boiler's own lowest heating water, or none; ``shown``: its setpoint reads back
+        raised to it."""
+        self._catch_up(now)
+        self.plant.boiler = replace(self.plant.boiler, lowest_water=lowest)
+        self.lowest_water_shown = shown

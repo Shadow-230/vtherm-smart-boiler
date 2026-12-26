@@ -100,7 +100,8 @@ where the setpoint lapses by itself and control stays on.
   setup's last step says the same where it applies.
 - **"Gives no heat"** (`binary_sensor`, key `no_heat`; `core/boiler_call.py`): one house-wide
   signal, on while a room VT counts calls for heat and the boiler gives none (off while no room
-  calls, I13.1), with its reason — VT's central boiler not calling, hot water, a boiler fault, the
+  calls, I13.1; a regulated-valve room counts by `core.demand.zone_calls`, as for the water, other
+  rooms by `zone_wants_heat`), with its reason — VT's central boiler not calling, hot water, a boiler fault, the
   outdoor cut-off, or the plugin unable to vouch for heat; off during VT's activation delay
   (I21.3). Mapped from control's decision at each step; unavailable while control is off; its last
   value kept while a start's blockers alone stand, whatever control decides, but for a hand-back
@@ -125,7 +126,7 @@ tools/                                    recorder history importer for offline 
 devenv/                                   the test HA (Docker compose) for acceptance scenarios
 scripts/                                  helper scripts
 ├── env.sh                                runs a command with its tools and caches inside the project
-├── deploy_test.sh                        deploys the newest `qas` from GitHub, with the vendored VT and SmartPI, to the test HA
+├── deploy_test.sh                        deploys the newest `qas` (or a branch the owner names) from GitHub, with the vendored VT and SmartPI, to the test HA
 ├── bootstrap_node.sh                     puts Node.js into .tools/ to build the page
 ├── bootstrap_browser.sh                  puts a headless Chromium into .tools/ for the page's screenshots
 ├── bootstrap_dashboard.sh                puts the VTherm Dashboard's released frontend into .tools/
@@ -226,7 +227,7 @@ docs/                                     the documentation, one folder per lang
   `mixed_water`, `command` with its `command_unit` — Home Assistant's temperature unit for drive
   A, `%` for B —, `state`, `safety_closed`, `valve_not_closing`), and the curve tool's
   `mixing_circuits` each one's water (`follows`, `fixed_water`, `slope`, `shift`,
-  `highest_water`, `water_now`, `margin`). Both name an entity only where it is exposed to the assistant asking, else "set, not
+  `highest_water`, `water_now`, `excess`). Both name an entity only where it is exposed to the assistant asking, else "set, not
   exposed"; the MQTT top topic and node never by their values — the journal says `redacted`, the
   settings only set or empty. A call finds the running entry each time; it answers
   `ToolResult(data=…)` from the builders the page's commands use — `websocket_api.py`'s
@@ -260,8 +261,11 @@ Also in the setup:
   the gateway's identifiers are hidden, while service names and versions stay readable. An entry
   whose setup failed still gives its options, its state and the control state read from its store.
 - `button.py` — the buttons: reset the comfort correction, reset the building model's measured heat
-  loss or heating threshold, and "Heat hot water now", which makes a hot-water request (the user's
-  automation acts on it; nothing is written to the boiler).
+  loss or heating threshold, undo each of those two resets (`restore_loss_coefficient`,
+  `restore_heating_threshold`, unavailable while there is nothing to undo), and "Heat hot water
+  now", which makes a hot-water request (the user's automation acts on it; nothing is written to
+  the boiler). The two resets and the two undos are pressed by an administrator or an automation
+  only, as "Heat hot water now" is (`pressed_by`): any other user is refused.
 
 **Coordinator (`coordinator.py`, `SmartBoilerCoordinator`).** Follows the mapped entities,
 keeps a rolling history and computes what the entities publish. A quick path runs on state
@@ -337,8 +341,33 @@ each side of the threshold in use, else below that threshold; the loss carries i
 widened by the lag-1 autocorrelation of the residuals in time order (`core/regression.py`:
 effective sample size, Student's t), held within ±15 % and ±100 %; above ±50 % the loss is
 shown, never used. The fit is checked on `sim/house_days.py`, a house by the day with a known
-loss and correlated errors (`tests/sim/test_building_range.py`). Each day summary also keeps its
-burns under 3 minutes (`very_short_burns`), the gas of its hot-water burns (`dhw_gas`) and the
+loss and correlated errors (`tests/sim/test_building_range.py`).
+
+**The early building values.** `early_building` (`core/building.py`), a pure function, gives the
+heat loss and the heating threshold a first value from the third heating day, while the fit does
+not count. It tries every threshold from 5 to 22 °C (0.25 K apart), each with the loss that fits
+the days best through it, and weighs each by how likely it is beforehand (a normal curve of
+15 °C with 2.5 K, or 2 K around a threshold that counts) and by how well the days fit it. The
+scatter of a day's heat starts as 4 imagined days of 15 % and gives way to the real ones; days
+that follow each other count for less (a correlation of 0.5 until 10 days can tell it, then
+measured, 0.3 to 0.8). The value is the middle of what is left, its range the 2.5–97.5 % part,
+never narrower than ±15 %; none is given under 3 days or where the loss's range is ±100 % or
+wider. The fit's rule that a merely assumed threshold is never fitted through is kept for the
+value that counts; here that error is in the range. The early values travel apart
+(`Analysis.early`, `MonitorData.early`), never in `ParameterSet`, so nothing that asks for a
+parameter can get one: only the coordinator, the sensors and the assistants' tool read them.
+Control reads neither building value, and the early one decides nothing in the monitor either
+(the diagnosis, the degree-days, the estimate from power and the outdoor cut-off's hint ask for
+a value that counts). They are not stored; the first analysis after a start works them out from
+the kept days. `async_reset_measured` keeps, beside `fit_since`, the earlier reset's moment (the
+store's `fit_undo`, a year at most); `async_restore_measured` puts it back and starts an analysis.
+A record whose moment is not `fit_since`'s own is ignored, and an earlier version drops it at its
+next save. The journal has the kinds `building_reset` and `building_restored`, with the user's ID
+(none for an automation); the page's command gives the user's name to an administrator only, and
+the assistants' tools and the diagnostics download get no ID.
+
+Beside the early values, each day summary
+also keeps its burns under 3 minutes (`very_short_burns`), the gas of its hot-water burns (`dhw_gas`) and the
 median of its hysteresis samples (`hysteresis_median`, from 5 pauses), its heating burn time
 at the boiler's full rate (`full_rate_s`, from the modulation and both outputs) and the return's
 time integral over its condensing basis (`return_degree_s`); days kept before have none and
@@ -393,6 +422,21 @@ Also in the monitor:
   never control.
 - `core/lowest_water.py` — what the monitor shows about the lowest water temperature and about the
   wall thermostat on a gateway: evidence and a suggestion; it changes no setting and writes nothing.
+  The evidence is counted by water band (`core/water_bands.py`): each complete heating burn goes
+  into a 2 K band (10 to 90 °C) of its setpoint at its start, and each day keeps per band the
+  burns counted and those short (`DaySummary.water_bands`), in two lists: the main curve's burns
+  and those of the hours another device held the boiler. The judgement takes the last 28 days, and
+  up to 180 where the plugin sets the water and a band is short of its 20 burns: the coldest
+  band with 20 burns, at most half of them short, is good enough. After the lowest water setting
+  changes, only the days begun since the change count (`SuggestionContext.lowest_since`), in
+  every band. More than half short with a warmer band that is not gives one 2 K step (never
+  above 50 °C, never closer than 2 K below the lowest cap); every band mostly short gives `short_everywhere`. The settings key is unchanged
+  (a new one would take the kept days from the heat loss); bands that cannot be true are read as
+  none and the day is kept. The estimate from power is the curve's own water at the outdoor
+  temperature where the house needs the boiler's lowest power
+  (`curve.flow(model.outdoor_at_load(lowest power))`, the diagnosis's own model, so both building
+  values must count); it assumes the curve just keeps the rooms warm with the valves open, so it
+  is never a suggestion.
 - `core/heat.py` — whether the boiler's heat is reaching a zone's emitters now, shown in the
   diagnostics.
 - `core/heat_sign.py` — the information alarm "no sign the boiler heats": heating is commanded
@@ -429,21 +473,33 @@ activation delay, `vt_off_held` while VT's "off" is held; `demand` is VT's plain
 helper on, with no reason before it in the order (the boiler's fault, the outdoor cut-off and
 others come first). The two holds never stand together. The reason names the hold; it does not decide the command
 (heating on or off, the setpoint), which is the same whichever reason stands.
-With circuits behind a mixing valve the plugin runs (I28.3, `ControlConfig.mixing`), the water
-is the highest claim. Each step first follows the claims (`_follow_claims`): when the curve's
-rooms — those on no mixed circuit (`_mixing_only`), a room not known counting as calling — and
-each mixed circuit last called. A claim holds `CLAIM_HOLD_S` (30 min) after its last call, or
-`CLAIM_CYCLES` (2) of its slowest room's VT cycle where longer (`claim_hold_s`). The water's
-decision then takes the curve while its claim holds or no mixed circuit claims; each mixed
-circuit's need (`MixingNeed.need`: its target + the margin, while it claims and its valve is not
-closed for safety); a circuit run by other automation's need as before. The highest of the
-needs is a lower bound (`limit_flow`); with only mixed circuits claiming, it is the request
-itself (reason `mixing_only`), and the correction neither rises nor trims. A claim starting or
-ending is decided at once (`ControlState.water_basis`), as a circuit's need is. The caps stay
-the straight circuit's and the boiler's, lowered at once — unramped, as every installation cap —
-to the maximum of a mixed circuit whose valve does not close (`ControlInputs.mixing_capped`).
-"Stopped", the boiler's fault, control switched off and a hand-back clear the claims. The
-decision carries each mixed circuit (`ControlDecision.mixing`) to the drives.
+**Whose water the boiler gives (`core/water.py`, W32).** In a house where anyone has water other
+than the main curve's — beside a mixing valve the plugin runs, or a circuit, or its floor rooms,
+with water of their own — the rules that choose the water are pure functions in `core/water.py`.
+The rooms that share one water are a `WaterGroup`: its choice (`WaterChoice`: main curve, a curve
+of its own, a fixed temperature), its mixer (`Mixer`) and its excess. Each step runs, in order:
+
+- `water_callers` — which rooms call (a room VT gives nothing for never does);
+- `follow` — each group's hold (`WaterState`, `hold_s`: `HOLD_S` 15 min, or `HOLD_CYCLES` (1) of
+  its slowest room's VT cycle where longer) — a group counts as heating while it calls and for
+  the hold after;
+- `group_water` and `excess_now` — a group's water (the main curve's, its own curve on the
+  house's effective outdoor temperature, or its fixed value) plus its excess before a mixer;
+- `choose` (`WaterDecision`, `GroupNeed`) — the highest water among the groups that heat is the
+  request; with none, the water waits at the main curve, or at the highest own water plus the
+  excess where no group takes the main curve (`ControlState.water_basis`: `calling`, `held`,
+  `nobody`); the request is a lower bound (`limit_flow`), the correction neither rises nor trims
+  when only groups with water of their own claim (reason `mixing_only`);
+- `direct_cap` — the lowest highest water among the groups without a mixer caps the boiler's
+  water for the whole house, lowered at once, unramped, as every installation cap, and again to
+  the maximum of a mixed circuit whose valve does not close (`ControlInputs.mixing_capped`);
+- `started` — a new heating start puts the calling group's own water out with no ramp.
+
+"Stopped", the boiler's fault, the outdoor cut-off, control switched off and a hand-back put in a
+new `WaterState()`: every hold ends. The decision carries each mixed circuit
+(`ControlDecision.mixing`) to the drives. `core/water_source.py` tells the user whose water the
+boiler gives (`WaterBasis`, `MAIN_GROUP`, `DEVICE_WATER`, `HouseWaters` for the history); it
+decides nothing.
 
 Also in control:
 
@@ -479,7 +535,8 @@ kind `mixing_valve` (`CircuitControl.MIXING_VALVE`) has its own target (`MixingC
 a fixed temperature, or a curve of its own (`curve_of` with its slope and shift) on the house's
 one effective outdoor temperature (`ControlState.outdoor`), never above its maximum; without an
 outdoor temperature, its curve at the design point. The pure laws are in `core/mixing.py`: the
-mixing margin (`boiler_need`: the target + `MIXING_MARGIN_K`, 5 K); the safety
+excess (`boiler_need`: the target + the circuit's excess, `MixingCircuit.excess`, first value
+`EXCESS_FIRST_K` by the circuit's kind, bounds `EXCESS_BOUNDS_K` 0 to 20 K); the safety
 (`follow_safety`, a `Safety`: too hot once above the maximum + `OVERHEAT_K` for `OVERHEAT_S`,
 `stuck` once still that hot `STUCK_S` after the close, `lost` at once without a usable reading;
 both end at or below the maximum); the hold of the boiler's water where the valve cannot be closed
@@ -523,8 +580,41 @@ gone with it or at control off). `core/supply.py` reads a mixed circuit's water
 from its own sensor only: the boiler's flow says nothing of it. The diagnostics hold, under
 `control`, `mixing` — each such circuit as control reads it: `circuit`, `drive`, `sensor`,
 `entity`, `complete`, `limiter_missing`, `maximum`, `target_mode`, `fixed`, `slope`, `shift`,
-`margin_k` —, the status's `mixing` as Control state shows it, and the store's `mixing`
+`excess_k` —, the status's `mixing` as Control state shows it, and the store's `mixing`
 ([Persistent state](#6-persistent-state)).
+
+**The circuit the boiler mixes (`core/second_circuit.py`, `second_drive.py`; W32).** A circuit of
+the kind `through_boiler` (`CircuitControl.THROUGH_BOILER`, at most one) has its own water written
+beside the first circuit's: over ESPHome the second circuit's setpoint number and its enable
+switch (the sensors `ch2_present` and `ch2_active` read back), on EMS-ESP without a control unit
+the mixing module's set flow temperature, read back as the module reports it, and its pump
+(`pumpstatus`), switched on only once the module shows the plugin's water (`SecondDevice`). The
+pure rules (`core/second_circuit.py`) decide what is written and when the circuit alone is given
+back (`SecondFault`; `CONFIRM_TIMEOUT_S`, `GIVE_BACK_WRITES`); `SecondStep.cap` holds the boiler's
+water at the circuit's highest while a module may still hold a warmer value. `second_drive.py`
+reads the entities and writes. A write that fails is told and made again, the circuit's fault
+never stops the first circuit, and the boiler's request counts the excess the boiler adds itself
+(ESPHome) or the plugin adds (EMS-ESP). Other connections are refused by blockers
+(`second_circuit_*`); `one_direct_circuit_only` now says only that no heating circuit is set up.
+
+**The probe (`core/probe.py`, the setpoint's guard in `core/guards.py`; W32, Q2).** Where the
+read-back is the boiler's own report (EMS-ESP; a picked entity), a read-back above the request
+starts a probe (`Probe`, `ProbePhase`: `raised`, `returning`; `ProbeVerdict`): the request plus
+2 °C once, never above the highest water allowed, judged from 2 to 5 minutes on the reported
+setpoint (`follow_raised`); then the plugin's own request again (`follow_return`). The earlier
+value that shows is the boiler's lowest water (`ControlState.boiler_lowest_water`; an accepted
+value may move by at most 2 °C an hour, `may_move_to`, `move_to`; at most three probes in 24
+hours), the request that shows is another controller. A probe that cannot be written ends at the
+next step with no verdict. A read-back of 0 is judged only after 2 minutes, with the setpoint
+sent again at the second step, and the fourth separate 0 within an hour counts as the guard's
+second change (R6.4). Over ESPHome and on the OTGW no probe is made: their read-back repeats the
+plugin's own value.
+
+Control state's attributes of W32, none of them recorded: `water_basis`, `water_groups`,
+`water_rooms`, `water_unknown_rooms` (`core/water_source.py`, `sensor.water_source_attributes`),
+`setpoint_probe` (`raised` or `returning`) with `setpoint_probe_value`, `boiler_lowest_water`,
+and `second_circuit` (phase, target, read-back, fault). The binary sensor
+`alarm_second_circuit_lost` rises while the circuit the boiler mixes is given back.
 
 **Outdoor cut-off (`core/outdoor_cutoff.py`, `follow_cutoff`).** Central heating held off above
 an outdoor temperature. A pure function, followed at every control step, control on or off, on
@@ -565,7 +655,9 @@ repair issue `outdoor_cutoff_on` (Home Assistant's confirm flow), removed once t
 cut-off differs from its defaults, or the entry is monitoring only.
 
 **Zone watch (`core/zone_watch.py`, `follow_zones`).** The recognition period after a start
-(at most 10 minutes), each zone's grace period, and the case where every zone is unknown.
+(at most 10 minutes), each zone's grace period, and the case where every zone is unknown. Since
+W32 it also notes since when each room VT gives nothing of has been so while another room is
+known (Q1): the repair `rooms_silent` names them after 10 minutes, for information only.
 
 **Guards (`core/guards.py`, `plan_write`, `classify`).** What may actually be written, whatever
 the controller asks for: nothing to the boiler's persistent memory, a write-rate guard, repeats
@@ -623,7 +715,7 @@ maximum, a valve that takes no position from 0 to 100 %); `control_config.mixing
 blocks control on the same for options that reach the plugin without the form
 (`mixing_incomplete`, `mixing_entity_in_two_roles`, `mixing_floor_limiter_not_confirmed`), and
 `mixing_on_relay` on the relay path. `control_config.mixing_margin_short` finds a mixed
-circuit whose maximum plus the margin is above the cap of the boiler's water; the control unit
+circuit whose maximum plus its excess is above the cap of the boiler's water; the control unit
 raises the warning `mixing_margin_short_<entry>_<circuit>` at its start and deletes it at its
 stop. `repairs.py` holds the repair flows (for example confirming a hand-back done by hand),
 and the issue `room_cannot_call` (I22.17, `core/zone_call.rooms_cannot_call`; I24.3: one per
@@ -694,7 +786,7 @@ Home Assistant's frontend running nothing is registered.
 
 The page reads nothing of VT and shows no rooms
 ([`plan-i12-vtherm-api.md`](../development/plans/plan-i12-vtherm-api.md), decision 6): the tile of
-the rooms shows the plugin's own count, **Calling for heat** (`demand_count`), with a link to VT's
+the rooms shows the plugin's own count, **Calling for heat** (`demand_count`, by `core.demand.zone_calls`), with a link to VT's
 page in the settings for an administrator; the schematic, the status with its flame and the
 circuits' words all take one pure function, `boiler-now.ts`, which reads the states once.
 
@@ -794,8 +886,12 @@ WebSocket commands for any signed-in user, each answering from the running entry
   (`room`, `outside`, `parent`, `unknown`); for a room, from the plugin's last look, whether it
   calls for heat, its circuits with whether it is the critical zone there, its shortfall in kelvin
   (none while its temperature is not trusted) and its window (`open`, `closed`, or `warming_back`
-  while the window rule still holds it); for one VT's central boiler does not count, whether the
-  user left it out on purpose (I14.8); for a parent, the thermostats it drives;
+  while the window rule still holds it); in a house where anyone has water of their own, also
+  `room_waters` (one item per group the room is of: `group`, `choice`, `own_setpoint`) and
+  `water_source` (Control state's `water_basis`, `water_groups`, `water_rooms` and
+  `water_unknown_rooms`, `None` where control does not say), none of them for a room left outside
+  on purpose (W32, `websocket_api.room_water_view`); for one VT's central boiler does not count,
+  whether the user left it out on purpose (I14.8); for a parent, the thermostats it drives;
 
 and two writes, for an administrator only:
 
@@ -880,12 +976,13 @@ flowchart TD
 - **Decide:** heating on or off is decided at every step — VT's decision (the helper), or a
   circuit run by other automation asking; the water temperature every decision interval (5 minutes by
   default), and at once after a blocker or fault ends or when a circuit's need or a claim
-  changes. In order: the claims followed (I28.3); the curve on the house's effective outdoor
-  temperature; the highest claim — the curve, an asking circuit's need, a mixed circuit's
-  target + 5 K — as the water, never below a need; the lowest water temperature; the caps of the
-  circuits fed straight from the boiler and of the boiler, and of a mixed circuit whose valve does
-  not close; then the ramp. With several circuits the curve's room reads the zones of the circuit
-  fed straight.
+  changes. In order: the holds followed (`core.water.follow`); the curve on the house's effective
+  outdoor temperature; the highest water among the groups that heat — the main curve, a curve of
+  a group's own, a fixed temperature, an asking circuit's need, a mixed circuit's target + its
+  excess — as the water, never below a need; the lowest water temperature; the caps of the
+  circuits fed straight from the boiler and without a mixer, of the boiler, and of a mixed circuit
+  whose valve does not close; then the ramp, which a new start after a pause skips for the calling
+  group's own water. The main curve reads the rooms of no circuit with water of its own.
 - **Mixing valves** (I28.4) follow the boiler's command in the same step
   (`ControlUnit._async_follow_mixing`, after the boiler's writes): each mixed water read and its
   safety followed; while control holds the boiler, each drive writes what its law decides —
@@ -1076,6 +1173,14 @@ store, which holds the monitor's small data and day summaries.
   controller or valve entity is followed in the settings too, as every other entity they name
   (`_circuit_entities` in `config.py`). The issue names an entity removed from Home Assistant as
   it names the others. A record without an entity's name is dropped with a log line.
+- **W32's data.** `second_circuit` — only while the circuit the boiler mixes is held: its
+  entities, the pump's command, the value it is handed back with and what it owes
+  (`second_drive.py`); at the next start a hold its settings no longer name is handed back
+  through those entities, and one whose entities are gone is dropped. In the setpoint's guard
+  state: `probes` and `probes_ended` (the times of the day's probes of a warmer value, and of the
+  ones that ended, for the limit of three in 24 hours) and `probe_held` (the value of a probe
+  that may still be in the boiler, so that a reload carries no stale request;
+  `core/reload_carry.py`, `PROBE_HELD`).
 - **Written at once:** every change that a crash must not lose — the controlling marker, a
   latch, an owed hand-back — is saved immediately and atomically. The outcome of each write is
   noted; a write that failed raises a repair issue (full disk or read-only storage).
@@ -1148,9 +1253,10 @@ it was read. It goes with the entry's other stores when the entry is removed.
 `core/history_store.py`) is a cache of what the recorder holds: the rolling history's recorded
 series — the signals, the weather, VT's helper, the circuits' requests, the setpoint read-back
 and the control state — as the plugin held them, in `<domain>.<entry_id>.history` (version 1,
-format 1). Each series is one line of text: moments in whole seconds, numbers exactly as kept, a
-text by its code. Every sample is before the copy's cut, half a second off the whole seconds, so
-no row sits on the gap's start (the recorder's read skips a row there). A fingerprint says what
+format 2). Each series is one line of text: moments in whole milliseconds, numbers exactly as
+kept, a text by its code. A moment is cut down to the millisecond, never rounded up, so a burn of
+a tenth of a second is kept and no sample reaches the copy's cut (the recorder's read skips a row
+on the gap's start). A copy of format 1 (whole seconds) is not used. A fingerprint says what
 each series is read from (its registry entry, unit, kind, band and gateway reading), with the
 plugin's version and the unit taken for a unitless temperature. The copy is not used, and the
 recorder is read in full, on any doubt: another format, store or plugin version, other entities,
@@ -1158,7 +1264,7 @@ another unit or reading rule, a cut before the window or after now, a series tha
 a gap the recorder's purge has passed (its oldest state is after the gap's start), or a gap that
 cannot be read. A downtime across the cut moves the gap's start to the downtime's beginning; the
 gap's rows carry each series' band and the gateway's zero rule on from the copy. Written only
-once the history is whole: after a full read, every hour (about 1 MB for 90,000 samples), at an
+once the history is whole: after a full read, every hour (about 1.3 MB for 90,000 samples), at an
 unload and at HA's stop; never over 400,000 samples (told once in the log). It goes with the
 entry's other stores when the entry is removed.
 
@@ -1220,7 +1326,7 @@ control or of a signal keeps its own rule, as before.
 | `room_cannot_call` (one per room) | advice | the look at each room's wait against VT's thresholds (I22.17) |
 | `zone_cycle_short` (one per room) | advice | a check of VT's settings for each room (K4) |
 | `vt_thermostats_not_counted` (one per thermostat) | advice | a check of VT's settings; fixable: its fix flow marks that thermostat outside the boiler on purpose |
-| `lowest_water_suggestion` (one issue; texts `lowest_water_suggestion`, `…_boiler`) | advice | the week's analysis (X6): its wording follows who sets the water — control set up and switched on, not whether it holds the boiler this moment — and changes in place; left as it is while nothing can be judged (a stand-alone gateway with control off, the control's own read-back away while control is off); dropped once enough burns are not mostly short, too few are left, no raise fits under the caps, or a signal it reads is unmapped |
+| `lowest_water_suggestion` (one issue; texts `lowest_water_suggestion`, `…_boiler`) | advice | the week's analysis (X6): its wording follows who sets the water — control set up and switched on, not whether it holds the boiler this moment — and changes in place; left as it is while nothing can be judged (a stand-alone gateway with control off, the control's own read-back away while control is off); dropped once enough burns are not mostly short, too few are left, every band is mostly short (`short_everywhere`), no raise fits under the caps, or a signal it reads is unmapped; its reference reads as the judged band |
 | `boiler_power_limit` | advice | the long-burn analysis; goes when the flame is known off, as one found in the run; an unknown flame changes nothing (G11 E) |
 | `dhw_split_suspect` | advice | the kept days' analysis (I13.5) |
 | `flow_return_swapped`, `outdoor_sensor_indoor`, `…_weather` | advice | the last day's plausibility analysis (I19.11) |
@@ -1234,10 +1340,15 @@ control or of a signal keeps its own rule, as before.
 | `hot_water_signal_stuck`, `heating_signal_stuck_off` | live state | a signal stuck now; control does not take it for a draw meanwhile |
 | `circuit_request_stuck` | live state | a signal stuck now; gone the moment it reads off, judged again from the kept history after a restart |
 | `add_water`, `pressure_high`, `flue_gas_high`, `pressure_falling`, `boiler_fault` | live state | the boiler's signals now; kept through a reload, as before (Y1) |
-| `control_state_unreadable`, `hand_back_owed`, `hand_back_owed_after_removal`, `hand_back_taken_by_other`, `hand_back_…`, `control_latched…` | live state | a hand-back owed, or a latch |
+| `control_state_unreadable`, `hand_back_owed`, `hand_back_owed_after_removal`, `hand_back_taken_by_other`, `hand_back_…`, `control_latched…` | live state | a hand-back owed, or a latch (fixable: its button restores control) |
 | `control_stopped_heating`, `control_state_not_saved`, `monitor_failed`, `read_back_waiting`, `outdoor_lost_…`, `write_ignored_no_heat`, `setpoint_not_shown`, `no_sign_boiler_heats`, `relay_…`, `vt_command_not_helper` | live state | what control does or sees in this session; told again by the next run |
 | `curve_too_low`, `room_short_at_limit` | live state | control's correction held at its limit now; goes with control switched off |
-| `mixing_margin_short_…` (one per mixed circuit) | live state | a check of the settings at the control unit's start (I28): a mixed circuit's maximum plus the margin above the cap of the boiler's water; deleted at the stop |
+| `mixing_margin_short_…` (one per mixed circuit) | live state | a check of the settings at the control unit's start (I28): a mixed circuit's maximum plus its excess above the cap of the boiler's water; deleted at the stop |
+| `circuit_water_needed` | persistent, fixable | circuits that have not said which water they get (W32): two or more fed straight from the boiler, or one run by other automation; gone once each is answered or removed |
+| `rooms_silent` | live state | rooms VT gives nothing of while another room is known, 10 minutes (W32, Q1, `core/zone_watch.py`); for information |
+| `boiler_lowest_water`, `lowest_water_suggestion_main_curve` | live state; advice | the boiler's own lowest water found by the probe (W32, Q2); the suggestion of a lowest water judged from the hours of the main curve |
+| `control_latched_probe` | live state | control ended because the boiler did not follow the probe and keeps its own curve while "off" (W32) |
+| `second_circuit_lost`, `second_circuit_lost_module`, `second_circuit_lost_module_zero`, `hand_back_owed_second` | live state | the circuit the boiler mixes given back alone, and a hand-back of it still owed (W32, `core/second_circuit.py`) |
 | `vt_feature_manager_unsupported`, `vt_reload_once` | live state | VT as it runs now |
 | `entity_removed_…` | live state | an input gone now; persistent already, gone once it is back or no longer named |
 | `device_template_invalid_…`, `device_templates_missing` | live state | the device files as read in this run |
@@ -1255,7 +1366,7 @@ Three layers ([`docs/en/development/plan.md`, "Test environment"](../development
    oldest version supported, `pytest-homeassistant` 2026.11.0 (Home Assistant 2026.11.0; up to
    2026-12-15 its predecessor `pytest-homeassistant-custom-component` 0.13.375, Home Assistant
    2026.10.4). HA runs inside the test process; no instance, no network. Continuous integration
-   (CI) also fetches the newest VT, 13.0.0, by its release commit, so the tests with a real VT run
+   (CI) also fetches the newest VT, 13.0.2, by its release commit, so the tests with a real VT run
    on every change. It fetches the newest SmartPI, 1.2.0, too, only for the test HA's deploy: the
    plugin reads nothing of SmartPI.
 3. **Test HA** — a dedicated container (`devenv/`) running the plugin, VT, SmartPI and the

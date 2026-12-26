@@ -111,7 +111,6 @@ ROWS: list[tuple[str, Any, Any]] = [
     ("relay out of reach 5 min", relay.RELAY_UNREACHABLE_S, 300.0),
     ("untraced fall-back window 60 min", guards.FALL_BACK_WINDOW_S, H),
     ("a send explains a fall-back within 120 s", guards.EXPLAINED_S, 120.0),
-    ("return by itself after 60 min", control.RETURN_QUIET_S, 3600.0),
     ("a relay's power-cut state: warning at 3", relay.RESTARTS_ANSWERED, 3),
     ("a relay's power-cut state: within 24 h", relay.RESTART_WINDOW_S, DAY),
     ("VT's activation delay shown up to 60 s past its end", control.VT_DELAY_SLACK_S, 60.0),

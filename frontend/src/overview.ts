@@ -402,6 +402,7 @@ export class SmartBoilerOverview extends LitElement {
                 : nothing}
             </div>
             ${status.detail ? html`<p>${status.detail}</p>` : nothing}
+            ${status.water ? html`<p data-water-source>${status.water}</p>` : nothing}
           </div>
         </div>
         ${control

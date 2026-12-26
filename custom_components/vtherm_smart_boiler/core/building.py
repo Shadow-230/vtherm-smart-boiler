@@ -12,6 +12,11 @@ The building model feeds the monitor only — the boiler diagnosis's load check,
 lowest water temperature's "about" estimate; control never reads it (review question 11). The
 measured values are shown with their source and confidence — the loss with its likely range from
 the fit (I13.4) — and each can be reset: it is then fitted again from later days only (P-90).
+
+W34: from the third heating day on, ``early_building`` gives a first, rough value of each with
+the range the days leave — shown only: it never becomes an ``Estimate`` of the parameter set,
+and nothing that decides (the diagnosis, the degree-days, the estimate from power, the outdoor
+cut-off's hint) takes it. The value that counts is still the fit's, once its conditions are met.
 """
 
 from __future__ import annotations
@@ -19,6 +24,7 @@ from __future__ import annotations
 import math
 from collections.abc import Sequence
 from dataclasses import dataclass
+from enum import StrEnum
 from itertools import pairwise
 
 from .parameters import (
@@ -365,3 +371,227 @@ def _relative_quality(observed: Sequence[float], predicted: Sequence[float]) -> 
     residual = sum((y - p) ** 2 for y, p in zip(observed, predicted, strict=True))
     rms = math.sqrt(residual / len(observed))
     return max(0.0, 1.0 - rms / mean)
+
+
+# -- W34: the early values ------------------------------------------------------------------------
+# From the third heating day on, a first value of the loss and of the threshold, each with the range
+# the days leave. Every threshold in its plausible range is tried, each with the loss that fits the
+# days best through it, and weighed by how likely it is beforehand (a normal curve around the
+# threshold in use) and by how well the days fit it; the value is the middle of what is left and
+# its range the 2.5 to 97.5 % part. The scatter of a day starts from ``EARLY_SCATTER_DAYS``
+# imagined days of ``EARLY_SCATTER`` of the mean heat and gives way to the real ones; days that
+# follow each other count for less (``core.regression``). Published trials put the bar for a value
+# that counts at three weeks (Loughborough for BEIS, 2022): this one is shown, never used.
+EARLY_MIN_DAYS = 3
+EARLY_THRESHOLD_SD_K = 2.5  # the prior's width around the threshold in use: houses' heating limits
+EARLY_TRUSTED_SD_K = 2.0  # ... around one that counts (entered, or measured with confidence)
+EARLY_SCATTER = 0.15  # a day's heat scatters about this share of the mean (assumed)
+EARLY_SCATTER_DAYS = 4.0  # the days' worth that share is held with
+EARLY_CORRELATION = 0.5  # days follow each other: half carries over, until ...
+EARLY_CORRELATION_DAYS = 10  # ... this many days can tell it, then measured
+EARLY_CORRELATION_LOW = 0.3
+EARLY_CORRELATION_HIGH = 0.8
+EARLY_MIN_INDEPENDENT = 2.0  # never fewer independent days than this
+EARLY_GRID_STEP_K = 0.25  # the thresholds tried, over the parameter's plausible range
+# Days that cannot be a day's weather or a house's heat are left out whole (never a crash, never
+# a NaN): an outdoor mean beyond ±``EARLY_MAX_OUTDOOR`` °C, a day's heat beyond
+# ``EARLY_MAX_ENERGY_KWH``.
+EARLY_MAX_OUTDOOR = 100.0
+EARLY_MAX_ENERGY_KWH = 1e7
+_EARLY_LOW, _EARLY_MEDIAN, _EARLY_HIGH = 0.025, 0.5, 0.975
+_BISECTIONS = 40
+_BISECTION_CEILING = 50.0  # times the days' mean heat
+
+
+class WaitsFor(StrEnum):
+    """What an early value waits for before it counts: more heating days (``MIN_KNOWN_DAYS``), a
+    wider spread of their outdoor means (``MIN_OUTDOOR_SPREAD_K``), or a narrower range."""
+
+    DAYS = "days"
+    SPREAD = "spread"
+    ACCURACY = "accuracy"
+
+
+@dataclass(frozen=True, slots=True)
+class EarlyValue:
+    """An early value of the loss (kW/K, ``relative``) or of the threshold (°C) with the range the
+    days leave. ``value`` is ``None`` under ``EARLY_MIN_DAYS`` heating days, where the days leave
+    no range under ±100 % (nothing to twice the value), or where the loss lies outside what a
+    house can have; ``low`` and ``high`` then too. ``days``: the heating days counted; ``spread``:
+    the span of their outdoor means in K (0.0 with none)."""
+
+    value: float | None
+    low: float | None
+    high: float | None
+    days: int
+    spread: float
+    waits_for: WaitsFor
+    relative: bool = True
+
+    @property
+    def accuracy(self) -> float | None:
+        """The range's wider side: a share of the value where ``relative`` (the loss), else in K (a
+        temperature's difference); ``None`` without a value."""
+        if self.value is None or self.low is None or self.high is None:
+            return None
+        side = max(self.value - self.low, self.high - self.value)
+        if not self.relative:
+            return side
+        return side / self.value if self.value > 0 else None
+
+
+def _waits_for(days: int, spread: float) -> WaitsFor:
+    """What the value that counts waits for first: days, then the outdoor spread, then accuracy."""
+    if days < MIN_KNOWN_DAYS:
+        return WaitsFor.DAYS
+    return WaitsFor.SPREAD if spread < MIN_OUTDOOR_SPREAD_K else WaitsFor.ACCURACY
+
+
+def _early_withheld(days: int, spread: float, relative: bool) -> EarlyValue:
+    return EarlyValue(None, None, None, days, spread, _waits_for(days, spread), relative)
+
+
+def heating_days(days: Sequence[DayPoint], threshold: float) -> list[DayPoint]:
+    """The heating days an early value rests on: finite and possible, colder than ``threshold``,
+    with heat, and not held by the outdoor cut-off (the fit's own days). One filter for the
+    early values and for the counts shown beside a reset, so they agree."""
+    return [
+        d
+        for d in days
+        if not d.cutoff_held
+        and math.isfinite(d.outdoor_mean)
+        and math.isfinite(d.energy_kwh)
+        and abs(d.outdoor_mean) <= EARLY_MAX_OUTDOOR
+        and 0 < d.energy_kwh <= EARLY_MAX_ENERGY_KWH
+        and d.outdoor_mean < threshold
+    ]
+
+
+def _early_days(
+    days: Sequence[DayPoint], threshold: float
+) -> tuple[list[DayPoint], list[bool] | None]:
+    """The heating days an early value rests on (``heating_days``), in time order; which follow
+    each other, as ``_in_time_order`` says."""
+    usable = heating_days(days, threshold)
+    if any(d.start is None or not math.isfinite(d.start) for d in usable):
+        return usable, None  # no start known for one: each the day after the one before
+    return _in_time_order(usable)
+
+
+def _through(days: Sequence[DayPoint], threshold: float) -> tuple[float, float, list[float]] | None:
+    """The loss per day (kWh/K) fitted through ``threshold``, the sum of the squared spans, and
+    the residuals; ``None`` where no day lies below it."""
+    spans = [max(0.0, threshold - d.outdoor_mean) for d in days]
+    squares = sum(s * s for s in spans)
+    if not (squares > 0 and math.isfinite(squares)):
+        return None
+    per_kelvin = sum(s * d.energy_kwh for s, d in zip(spans, days, strict=True)) / squares
+    residuals = [d.energy_kwh - per_kelvin * s for s, d in zip(spans, days, strict=True)]
+    return per_kelvin, squares, residuals
+
+
+def _early_fit(
+    days: Sequence[DayPoint], adjacent: Sequence[bool] | None, centre: float, sd: float
+) -> tuple[tuple[float, float, float], tuple[float, float, float]] | None:
+    """The loss's (low, middle, high) in kW/K and the threshold's in °C, from the days; ``None``
+    where the days give none."""
+    n = len(days)
+    mean = sum(d.energy_kwh for d in days) / n
+    middle = _through(days, centre)
+    if middle is None or not math.isfinite(mean):
+        return None
+    rho = EARLY_CORRELATION
+    if n >= EARLY_CORRELATION_DAYS:
+        rho = lag_one(middle[2], adjacent, max(d.energy_kwh for d in days))
+        rho = max(EARLY_CORRELATION_LOW, min(EARLY_CORRELATION_HIGH, rho))
+    independent = max(EARLY_MIN_INDEPENDENT, effective_n(n, rho) + 1)
+    dof = independent - 1 + EARLY_SCATTER_DAYS
+    prior_sse = EARLY_SCATTER_DAYS * (EARLY_SCATTER * mean) ** 2
+    definition = PARAMETER_DEFS[ParameterKey.HEATING_THRESHOLD]
+    steps = round((definition.high - definition.low) / EARLY_GRID_STEP_K)
+    rows: list[tuple[float, float, float, float]] = []  # (log weight, threshold, loss, error)
+    for step in range(steps + 1):
+        point = definition.low + step * EARLY_GRID_STEP_K
+        fitted = _through(days, point)
+        if fitted is None:
+            continue
+        per_kelvin, squares, residuals = fitted
+        sse = sum(r * r for r in residuals) * independent / n + prior_sse
+        if not (sse > 0 and math.isfinite(sse)):
+            continue
+        error = math.sqrt(sse / dof / squares * n / independent)
+        weight = (
+            -0.5 * ((point - centre) / sd) ** 2 - 0.5 * math.log(squares) - dof / 2 * math.log(sse)
+        )
+        if not all(math.isfinite(x) for x in (weight, per_kelvin, error)) or error <= 0:
+            continue
+        rows.append((weight, point, per_kelvin, error))
+    if not rows:
+        return None
+    top = max(r[0] for r in rows)
+    weights = [(math.exp(w - top), point, h, e) for w, point, h, e in rows]
+    total = sum(r[0] for r in weights)
+
+    def cdf(x: float) -> float:
+        return (
+            sum(w * 0.5 * (1 + math.erf((x - h) / (e * math.sqrt(2)))) for w, _, h, e in weights)
+            / total
+        )
+
+    def quantile(p: float) -> float:
+        low, high = 0.0, _BISECTION_CEILING * mean
+        for _ in range(_BISECTIONS):
+            mid = (low + high) / 2
+            low, high = (mid, high) if cdf(mid) < p else (low, mid)
+        return (low + high) / 2
+
+    reached = 0.0
+    points: dict[float, float] = {}
+    for w, point, _, _ in weights:
+        reached += w / total
+        for p in (_EARLY_LOW, _EARLY_MEDIAN, _EARLY_HIGH):
+            if p not in points and reached >= p:
+                points[p] = point
+    last = weights[-1][1]  # rounding may leave the top quantile unreached
+    loss = tuple(quantile(p) / HOURS_PER_DAY for p in (_EARLY_LOW, _EARLY_MEDIAN, _EARLY_HIGH))
+    where = tuple(points.get(p, last) for p in (_EARLY_LOW, _EARLY_MEDIAN, _EARLY_HIGH))
+    return (loss[0], loss[1], loss[2]), (where[0], where[1], where[2])
+
+
+def early_building(days: Sequence[DayPoint], threshold: Estimate) -> tuple[EarlyValue, EarlyValue]:
+    """W34: the early loss and the early threshold from the heating days, ``threshold`` the one in
+    use. From ``EARLY_MIN_DAYS`` days on; the days are the fit's own — complete, colder than the
+    threshold in use, with heat, not held by the cut-off — and ones that are not finite numbers,
+    or cannot be a day's weather or heat, are left out. The threshold's prior is a normal curve
+    around ``threshold`` with ``EARLY_THRESHOLD_SD_K``, narrower (``EARLY_TRUSTED_SD_K``) where
+    that value counts (``trusted``). A loss whose range is ±100 % or wider, or outside what a house
+    can have, gives no value, and no threshold either: the days then say next to nothing. The
+    range of the loss is never narrower than ``MIN_RANGE_SHARE``.
+
+    Returns ``(loss, threshold)``. Shown only: nothing here is an ``Estimate`` of the parameter
+    set, and control never reads it."""
+    centre = threshold.value
+    usable, adjacent = ([], None) if not math.isfinite(centre) else _early_days(days, centre)
+    n = len(usable)
+    spread = max(d.outdoor_mean for d in usable) - min(d.outdoor_mean for d in usable) if n else 0.0
+    nothing = (_early_withheld(n, spread, True), _early_withheld(n, spread, False))
+    if n < EARLY_MIN_DAYS:
+        return nothing
+    sd = EARLY_TRUSTED_SD_K if trusted(threshold) else EARLY_THRESHOLD_SD_K
+    fit = _early_fit(usable, adjacent, centre, sd)
+    if fit is None:
+        return nothing
+    (loss_low, loss_mid, loss_high), (cold, point, warm) = fit
+    low = min(loss_low, loss_mid * (1 - MIN_RANGE_SHARE))
+    high = max(loss_high, loss_mid * (1 + MIN_RANGE_SHARE))
+    definition = PARAMETER_DEFS[ParameterKey.LOSS_COEFFICIENT]
+    if (
+        not definition.low <= loss_mid <= definition.high
+        or max(loss_mid - low, high - loss_mid) >= MAX_RANGE_SHARE * loss_mid
+    ):
+        return nothing
+    waits = _waits_for(n, spread)
+    return (
+        EarlyValue(loss_mid, max(0.0, low), high, n, spread, waits, True),
+        EarlyValue(point, cold, warm, n, spread, waits, False),
+    )

@@ -1097,7 +1097,8 @@ async def test_heating_ignored_from_the_start_stand_alone_latches_with_an_error(
     assert latched is not None
     assert latched.translation_key == f"control_latched_{cause}"
     assert latched.severity is ir.IssueSeverity.ERROR  # a hand-back stops heating
-    assert not latched.is_fixable
+    assert latched.is_fixable  # W32: restored by the user's confirmation
+    assert latched.data == {"entry_id": rig.entry.entry_id}
 
 
 async def test_a_dropped_override_is_sent_again_not_fought(rig: Rig) -> None:
@@ -1180,7 +1181,8 @@ async def test_an_outside_change_always_steps_aside(
     assert found is not None
     assert found.translation_key == "control_latched"
     assert found.severity is severity
-    assert not found.is_fixable
+    assert found.is_fixable  # W32: its repair restores control
+    assert found.data == {"entry_id": rig.entry.entry_id}
     assert not found.is_persistent
     assert _logged(caplog, logging.WARNING, "control steps aside") == 1
     stored = stored_control(hass_storage, rig)
@@ -5717,6 +5719,11 @@ async def test_a_0_2_1_store_moves_to_the_control_store(
         "heating_baseline": None,
         "fallback_at": None,
         "heating_fallback_at": None,
+        # W32 (Q2): the day's probes of the setpoint, with a verdict and without, and a probe's
+        # value the boiler may still hold: none in a store from before.
+        "probes": [],
+        "probes_ended": [],
+        "probe_held": None,
         # X8: the relay's one rewrite and the restarts it answered (answers C, N).
         "relay_rewritten_at": None,
         "relay_restarts": [],
@@ -8643,8 +8650,9 @@ def control_entities() -> list[tuple[str, str]]:
     """Control (its state, the switch's place since I11.3), control's state and setpoint, the
     "Reset comfort correction" button and
     every control alarm the rig has: the gateway path's — the relay's exist on the relay path
-    only (X8, R15), a mixing valve's only with one (I28.4) — without the outdoor sensor's, whose
-    check needs a weather entity the rig does not have (the missing-data rule, Y4)."""
+    only (X8, R15), a mixing valve's only with one (I28.4), that of a circuit the boiler mixes
+    itself only with one (W32) — without the outdoor sensor's, whose check needs a weather entity
+    the rig does not have (the missing-data rule, Y4)."""
     return [
         ("binary_sensor", "control"),
         ("sensor", "control_state"),
@@ -8654,6 +8662,7 @@ def control_entities() -> list[tuple[str, str]]:
             ("binary_sensor", f"alarm_{kind.value}")
             for kind in control_module.ControlAlarm
             if kind not in control_module.RELAY_ONLY_ALARMS | control_module.MIXING_ALARMS
+            and kind is not control_module.ControlAlarm.SECOND_CIRCUIT_LOST
             and kind is not control_module.ControlAlarm.OUTDOOR_SENSOR_SUSPECT
         ),
     ]
@@ -9467,6 +9476,9 @@ async def test_a_stored_step_aside_raises_its_issue_at_start(
         assert found.severity is ir.IssueSeverity.ERROR
     else:
         assert found is None
+    if found is not None:  # W32 (R3): raised again at the start as fixable, whatever the cause
+        assert found.is_fixable
+        assert found.data == {"entry_id": entry.entry_id}
 
 
 async def test_removing_control_from_the_options_deletes_the_latch_issue(
@@ -10283,20 +10295,18 @@ async def test_an_expiring_external_switch_lapsing_in_the_plugins_silence_is_tur
     assert issue(rig, "control_latched") is None
 
 
-@pytest.mark.parametrize("case", ["returns", "option_off", "unknown"])
-async def test_the_return_by_itself_after_an_hour_without_a_foreign_value(
+@pytest.mark.parametrize("case", ["quiet", "unknown"])
+async def test_a_latch_never_returns_by_itself_however_long_it_is_quiet(
     rig: Rig, case: str
 ) -> None:
-    """Decision 6's optional return: the plugin stepped aside from another controller; the
-    read-back then shows only the hand-back state (stand-alone: the released override, 0) for an
-    hour — control resumes as a new session, the latch and its issue go, the one rewrite stays.
-    With the option off it stays aside after two hours. Negative: the read-back unknown for the
-    hour — no return."""
+    """W32 (R1): the optional return by itself is gone. The plugin stepped aside from another
+    controller; the read-back then shows only the hand-back state (stand-alone: the released
+    override, 0), or nothing known, for hours — control stays aside, the latch and its issue
+    stay, nothing is written to the boiler. Only the user's confirmation or off and on brings
+    it back (``test_control_resume.py``)."""
     rig.gateway.thermostat = 0.0  # stand-alone: without the override the gateway reads 0
     rig.gateway.publish()
-    await start(
-        rig, topology="gateway_standalone", return_after_outside_change=case != "option_off"
-    )
+    await start(rig, topology="gateway_standalone")
     await rig.switch(True)
     await rig.advance(30)
     rig.gateway.forced = 60.0
@@ -10304,26 +10314,19 @@ async def test_the_return_by_itself_after_an_hour_without_a_foreign_value(
         await rig.advance(10)
         if rig.state("sensor", "control_state").state == "handed_back":
             break
-    rewritten = unit_of(rig)._session.loop.setpoint.rewritten_at
-    assert rewritten is not None
     assert issue(rig, "control_latched") is not None
     rig.gateway.forced = None  # the other controller is gone
     if case == "unknown":
         rig.gateway.read_back_shown = "unknown"
-    await rig.advance(3540, step=60.0)
-    assert rig.state("sensor", "control_state").attributes["latched_by"] == ["outside_change"]
-    await rig.advance(120, step=60.0)
-    if case == "returns":
-        state = rig.state("sensor", "control_state")
-        assert state.attributes["latched_by"] == []
-        assert state.state == "heating"
-        assert issue(rig, "control_latched") is None
-        assert unit_of(rig)._session.loop.setpoint.rewritten_at == rewritten
-        assert rig.gateway.setpoints()[-1] == EXPECTED  # control takes the boiler again
-        return
-    await rig.advance(3600, step=60.0)
-    assert rig.state("sensor", "control_state").attributes["latched_by"] == ["outside_change"]
+    # A hand-back whose release was still to be seen as the read-back went is sent again first.
+    await rig.advance(120)
+    calls = len(rig.gateway.calls)
+    await rig.advance(3 * 3600, step=60.0)
+    state = rig.state("sensor", "control_state")
+    assert state.state == "handed_back"
+    assert state.attributes["latched_by"] == ["outside_change"]
     assert issue(rig, "control_latched") is not None
+    assert len(rig.gateway.calls) == calls  # nothing written, not once in three hours
 
 
 @pytest.mark.usefixtures("low_setpoint_off")
@@ -10434,31 +10437,27 @@ async def test_frequent_lost_commands_raise_commands_lost_never_a_hold(rig: Rig)
 THERMOSTAT_REQUEST = "sensor.fake_thermostat_control_setpoint"
 
 
-@pytest.mark.parametrize("case", ["returns", "unknown", "third_value"])
+@pytest.mark.parametrize("case", ["quiet", "unknown", "third_value"])
 @pytest.mark.parametrize(
     "path", ["value", "thermostat", "thermostat_unmapped", "timeout", "switch"]
 )
 @pytest.mark.usefixtures("low_setpoint_off")
-async def test_the_return_by_itself_comes_only_while_each_paths_hand_back_state_shows(
+async def test_no_path_returns_by_itself_whatever_its_hand_back_state_shows(
     rig: Rig, path: str, case: str
 ) -> None:
-    """TB-13, decision 6's return by itself on each path, after the plugin stepped aside from
-    another controller: quiet for an hour while the read-back shows only the hand-back state — a
-    held setpoint entity its hand-back value; a gateway with an OpenTherm thermostat the
-    thermostat's own request, where the optional field is mapped; the timeout hand-back the value
-    from before the session (45 °C); the external-control switch off — then a new session starts
-    and the latch issue goes. Negative: the read-back unknown, or a third value (the switch on),
-    within the hour — no return. PB-33: the thermostat's field not mapped, the value from before
-    the session (its request then, 40 °C) counts as the hand-back state."""
+    """W32 (R1; replaces TB-13's and SB-36's return by itself): after the plugin stepped aside
+    from another controller, on each path — a held setpoint entity, a gateway with an OpenTherm
+    thermostat (its field mapped or not), the timeout hand-back, the external-control switch —
+    hours pass with the read-back showing the hand-back state, nothing known, or a third value:
+    control stays aside, the latch and its issue stay, and nothing is written, the switch
+    never turned on again."""
     number = FakeNumber(rig.hass, value=45.0)
     external = FakeSwitch(rig.hass, entity_id="input_boolean.fake_external", on=False)
     if path == "thermostat":
         rig.hass.states.async_set(THERMOSTAT_REQUEST, "40.0", {"unit_of_measurement": "°C"})
-        await start(
-            rig, thermostat_setpoint_entity=THERMOSTAT_REQUEST, return_after_outside_change=True
-        )
+        await start(rig, thermostat_setpoint_entity=THERMOSTAT_REQUEST)
     elif path == "thermostat_unmapped":
-        await start(rig, return_after_outside_change=True)
+        await start(rig)
     else:
         number.register()
         control = {
@@ -10468,8 +10467,7 @@ async def test_the_return_by_itself_comes_only_while_each_paths_hand_back_state_
         }[path]
         if path == "switch":
             external.register()
-            control["return_after_switch_hand_back"] = True  # SB-36: its own option
-        await start(rig, **control, return_after_outside_change=True)
+        await start(rig, **control)
     await rig.switch(True)
     await rig.advance(30)
     if path.startswith("thermostat"):
@@ -10492,7 +10490,6 @@ async def test_the_return_by_itself_comes_only_while_each_paths_hand_back_state_
         number.publish(number.value)
     if path == "switch":
         assert not external.on  # handed back at the step aside
-    await rig.advance(1800, step=60.0)
     if case == "unknown":
         if path.startswith("thermostat"):
             rig.gateway.read_back_shown = "unknown"
@@ -10510,58 +10507,19 @@ async def test_the_return_by_itself_comes_only_while_each_paths_hand_back_state_
             external.publish()
         else:
             number.publish(38.0)
-    await rig.advance(60, step=60.0)
-    if case != "returns":  # the hour broken: it starts again once the hand-back state is back
-        if path.startswith("thermostat"):
-            rig.gateway.read_back_shown = None
-            rig.gateway.forced = None
-            rig.gateway.publish()
-        elif path == "switch":
-            external.on = False
-            external.publish()
-        else:
-            number.publish(number.value)
-    await rig.advance(1800, step=60.0)
-    returned = rig.state("sensor", "control_state").attributes["latched_by"] == []
-    assert returned is (case == "returns")
-    assert (issue(rig, "control_latched") is None) is (case == "returns")
-
-
-@pytest.mark.parametrize("own_option", [False, None, "yes"])
-@pytest.mark.usefixtures("low_setpoint_off")
-async def test_the_switch_hand_back_returns_by_itself_only_with_its_own_option(
-    rig: Rig, own_option: bool | str | None
-) -> None:
-    """SB-36 (decision 10): after a hand-back through the external-control switch, the return by
-    itself needs its own option, off by default — the switch also reads "off" when a person
-    switched external control off on purpose. With only the general return on (its own option
-    off, missing or not a clear true) control stays aside for hours of a quiet hand-back state,
-    as with relays; with it on, it returns (the test above)."""
-    number = FakeNumber(rig.hass, value=45.0)
-    external = FakeSwitch(rig.hass, entity_id="input_boolean.fake_external", on=False)
-    number.register()
-    external.register()
-    control = switch_method(number, external.entity_id, "held")
-    if own_option is not None:
-        control["return_after_switch_hand_back"] = own_option
-    await start(rig, **control, return_after_outside_change=True)
-    await rig.switch(True)
-    await rig.advance(30)
-    number.forced = number.value = 60.0
-    number.publish(60.0)
-    for _ in range(30):
-        await rig.advance(10)
-        if rig.state("sensor", "control_state").state == "handed_back":
-            break
-    assert rig.state("sensor", "control_state").attributes["latched_by"] == ["outside_change"]
-    number.forced = None
-    number.value = 47.0
-    number.publish(number.value)
-    assert not external.on
-    await rig.advance(3 * 3600, step=60.0)
-    assert rig.state("sensor", "control_state").attributes["latched_by"] == ["outside_change"]
+    # A hand-back whose release was still to be seen as the read-back went is sent again first.
+    await rig.advance(120)
+    gateway_calls = len(rig.gateway.calls)
+    number_writes = len(number.writes)
+    switch_writes = len(external.writes)
+    await rig.advance(4 * 3600, step=60.0)
+    state = rig.state("sensor", "control_state")
+    assert state.state == "handed_back"
+    assert state.attributes["latched_by"] == ["outside_change"]
     assert issue(rig, "control_latched") is not None
-    assert not external.on  # never taken back
+    assert len(rig.gateway.calls) == gateway_calls
+    assert len(number.writes) == number_writes
+    assert len(external.writes) == switch_writes  # never taken back
 
 
 # --- X2: the boiler link and freshness (P-08, P-41; T-03; Open after R6 #8) --------------------
@@ -12976,26 +12934,49 @@ async def test_no_wall_thermostat_is_shown_without_an_opentherm_one(
 SUGGESTION_ISSUE = "lowest_water_suggestion"
 
 
+# W53: the 2 K band the lowest water set is in (bands start at even degrees).
+LOWEST_BAND = float(int(LOWEST) // 2 * 2)
+
+
 def short_burns(
-    coordinator: Any, now: float, setpoint: float, *, read_back: bool, length_s: float = 180.0
+    coordinator: Any,
+    now: float,
+    setpoint: float,
+    *,
+    read_back: bool,
+    length_s: float = 180.0,
+    then: tuple[float, float, int] | None = None,
 ) -> None:
     """Thirty heating burns at ``setpoint`` over the last hours — 3 minutes each, or
     ``length_s`` —, each ended because the water was warm enough while the room still called —
-    put into the coordinator's history."""
+    put into the coordinator's history. W53: ``then`` = (setpoint, length in seconds, count) adds
+    burns at a warmer setpoint after them — long ones: a warmer band that is not mostly short
+    gives the suggestion its one step; a lone mostly short band is "short everywhere"."""
     from custom_components.vtherm_smart_boiler.core.series import Series
 
     history = coordinator.history
-    step = max(600.0, length_s + 420.0)
-    t = now - 30 * step - 3600.0
-    flame: Series[bool] = Series([(t - 3600.0, False)])
-    flow: Series[float] = Series([(t - 3600.0, setpoint - 8.0)])
-    setpoints: Series[float] = Series([(t - 3600.0, setpoint)])
-    for _ in range(30):
-        flame.append(t, True)
-        flow.append(t + length_s - 10.0, setpoint + 0.5)
-        flame.append(t + length_s, False)
-        flow.append(t + length_s + 60.0, setpoint - 8.0)
-        t += step
+    runs = [(setpoint, length_s, 30)] + ([then] if then is not None else [])
+
+    def step_of(length: float) -> float:
+        # With a second run the burns come closer, so both fit in the hours of the same day.
+        return max(240.0, length + 60.0) if then is not None else max(600.0, length + 420.0)
+
+    span = sum(count * step_of(length) for _, length, count in runs)
+    t = now - span - 3600.0
+    first = t - 3600.0
+    flame: Series[bool] = Series([(first, False)])
+    flow: Series[float] = Series([(first, setpoint - 8.0)])
+    setpoints: Series[float] = Series([(first, setpoint)])
+    for at, length, count in runs:
+        step = step_of(length)
+        if at != setpoint:
+            setpoints.append(t - 60.0, at)
+        for _ in range(count):
+            flame.append(t, True)
+            flow.append(t + length - 10.0, at + 0.5)
+            flame.append(t + length, False)
+            flow.append(t + length + 60.0, at - 8.0)
+            t += step
     history.signals[Signal.FLAME] = flame
     history.signals[Signal.FLOW] = flow
     if read_back:
@@ -13003,8 +12984,8 @@ def short_burns(
     else:
         history.signals[Signal.CH_SETPOINT] = setpoints
     zone = next(iter(history.zones.values()))
-    zone.calling = Series([(now - 30 * step - 7200.0, True)])
-    zone.valve_open = Series([(now - 30 * step - 7200.0, 1.0)])
+    zone.calling = Series([(first - 3600.0, True)])
+    zone.valve_open = Series([(first - 3600.0, 1.0)])
 
 
 def suggestion_sensor(rig: Rig) -> State:
@@ -13033,17 +13014,25 @@ async def test_under_control_the_suggestion_is_the_settings_own(rig: Rig, own: b
     assert EXPECTED in [s.value for s in series]  # the read-back, recorded live
     written = list(rig.gateway.calls)
     now = dt_util.utcnow().timestamp()
-    short_burns(coordinator, now, LOWEST, read_back=own)
+    # W53: thirty short burns at the lowest water, and twenty long ones 10 K warmer — the band
+    # judged is the lowest one; a lone mostly short band would be "short everywhere".
+    short_burns(coordinator, now, LOWEST, read_back=own, then=(LOWEST + 10.0, 620.0, 20))
     await analyse_now(coordinator)
     state = suggestion_sensor(rig)
-    assert float(state.state) == LOWEST + 2.0
+    assert float(state.state) == LOWEST_BAND + 2.0  # the band's upper edge
     attributes = state.attributes
     assert attributes["state"] == "suggestion"
     assert attributes["source"] == ("read_back" if own else "ch_setpoint")
-    assert attributes["reference"] == LOWEST
+    assert attributes["reference"] == LOWEST_BAND  # the judged band's lower edge
+    assert attributes["reference_to"] == LOWEST_BAND + 2.0
     assert attributes["counted_burns"] == 30
     assert attributes["short_share"] == 100.0
-    assert attributes["window_days"] == 7
+    assert attributes["band_burns_needed"] == 20
+    assert [(b["from"], b["counted"], b["short"]) for b in attributes["bands"]] == [
+        (LOWEST_BAND, 30, 30),
+        (LOWEST_BAND + 10.0, 20, 0),
+    ]
+    assert attributes["window_days"] == 2  # the days used: the complete day, and the one begun
     assert attributes["missing"] == []
     found = issue(rig, SUGGESTION_ISSUE)
     assert found is not None
@@ -13051,12 +13040,13 @@ async def test_under_control_the_suggestion_is_the_settings_own(rig: Rig, own: b
     assert found.severity is ir.IssueSeverity.WARNING
     assert not found.is_fixable
     assert found.translation_placeholders == {
-        "days": "7",
+        "days": "2",
         "short": "30",
         "burns": "30",
-        "reference": f"{LOWEST:g} °C",  # I14.13: in Home Assistant's unit
+        # W53: the band, in Home Assistant's unit
+        "reference": f"{LOWEST_BAND:g}–{LOWEST_BAND + 2.0:g} °C",
         "limit": "10",
-        "value": f"{LOWEST + 2.0:g} °C",
+        "value": f"{LOWEST_BAND + 2.0:g} °C",
     }
     assert rig.gateway.calls == written  # the suggestion writes nothing
     assert rig.entry.options["control"]["hard_min"] == LOWEST  # nor changes the setting
@@ -13089,7 +13079,13 @@ async def test_with_control_off_the_suggestion_is_worded_for_the_device(rig: Rig
     await set_up(rig, add_entry(rig, entry_options))
     assert rig.entry is not None
     coordinator = rig.entry.runtime_data
-    short_burns(coordinator, dt_util.utcnow().timestamp(), 30.0, read_back=False)
+    short_burns(
+        coordinator,
+        dt_util.utcnow().timestamp(),
+        30.0,
+        read_back=False,
+        then=(40.0, 620.0, 20),  # W53: a warmer band not mostly short, else "short everywhere"
+    )
     await analyse_now(coordinator)
     state = suggestion_sensor(rig)
     assert float(state.state) == 32.0
@@ -13100,6 +13096,7 @@ async def test_with_control_off_the_suggestion_is_worded_for_the_device(rig: Rig
     assert found.translation_key == "lowest_water_suggestion_boiler"
     assert found.translation_placeholders is not None
     assert found.translation_placeholders["value"] == "32 °C"
+    assert found.translation_placeholders["reference"] == "30–32 °C"
 
 
 async def test_no_suggestion_while_a_standalone_gateway_is_handed_back(rig: Rig) -> None:
@@ -13169,7 +13166,13 @@ async def suggested_and_ignored(rig: Rig, own: bool, **control: Any) -> Any:
     await rig.advance(20)
     assert rig.entry is not None
     coordinator = rig.entry.runtime_data
-    short_burns(coordinator, dt_util.utcnow().timestamp(), LOWEST, read_back=own)
+    short_burns(
+        coordinator,
+        dt_util.utcnow().timestamp(),
+        LOWEST,
+        read_back=own,
+        then=(LOWEST + 10.0, 620.0, 20),
+    )
     await analyse_now(coordinator)
     found = issue(rig, SUGGESTION_ISSUE)
     assert found is not None
@@ -13181,7 +13184,12 @@ async def suggested_and_ignored(rig: Rig, own: bool, **control: Any) -> Any:
 async def analysed(rig: Rig, coordinator: Any, own: bool, length_s: float = 180.0) -> Any:
     """The same evidence as the history kept it, judged again: the suggestion's issue."""
     now = dt_util.utcnow().timestamp()
-    short_burns(coordinator, now, LOWEST, read_back=own, length_s=length_s)
+    # W53: short burns need a warmer band that is not mostly short beside them, else it is "short
+    # everywhere" and there is nothing to suggest; long burns are good at the lowest already.
+    warmer = (LOWEST + 10.0, 620.0, 20) if length_s <= 600.0 else None
+    # A day once kept keeps the bands it was kept with: the new burns are the same day's again.
+    coordinator.daily.clear()
+    short_burns(coordinator, now, LOWEST, read_back=own, length_s=length_s, then=warmer)
     await analyse_now(coordinator)
     return issue(rig, SUGGESTION_ISSUE)
 
