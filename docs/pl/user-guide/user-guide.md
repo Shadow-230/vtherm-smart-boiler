@@ -2486,7 +2486,13 @@ nie zależą.
     polecenie, a nie znak, że kocioł grzeje. Gdy pokoje wołają, ale kocioł nie jest wezwany, a
     palnik nie pali albo go nie widać, pierwszy wiersz grupy mówi, dlaczego kocioł stoi: kocioł
     centralny VT nie woła, czeka na opóźnienie włączenia albo kocioł zgłasza usterkę. Przegląd mówi
-    to samo w szczegółach płomienia;
+    to samo w szczegółach płomienia.
+    - Gdy sterowanie działa, obok **Wody z krzywej teraz** stoi **Nastawa wysłana do kotła**:
+      wartość, którą sterowanie wysłało ostatnio.
+    - Gdy różnią się o pół stopnia Celsjusza lub więcej, linia pod nimi mówi dlaczego, jeśli
+      wtyczka to wie. Nastawa może dochodzić do celu stopniowo; linia podaje wtedy cel i tempo
+      rampy. Albo ogrzewanie jest teraz wyłączone, obieg potrzebuje innej wody lub nastawę trzyma
+      maksimum obiegu;
   - **Woda**: zasilanie i powrót, ciśnienie wody, ciepła woda;
   - **Na zewnątrz i pokoje**: temperatura na zewnątrz i ile pokoi woła z ilu (każdy pokój raz);
   - **Obiegi**: każdy obieg po nazwie, a bez nazwy po numerze. Każdy obieg pokazuje, skąd bierze

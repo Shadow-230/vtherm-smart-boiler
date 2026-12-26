@@ -36,6 +36,7 @@ import "./overview";
 import { Reconnect } from "./reconnect";
 import { circuitFed, circuitWords, schematicView, viewBoxOf, type WaterNow } from "./schematic";
 import { drawingSize, WIDGET_SCALE } from "./schematic-card";
+import { sentSetpoint, sentWhyText, type SentSetpoint } from "./sent-setpoint";
 import { DOMAIN, circuitsFound, entityText, type Localize } from "./status";
 import { profileZone, userLocale } from "./time";
 import type { HassEntity, HomeAssistant, Installation } from "./types";
@@ -768,7 +769,11 @@ export class DashboardBoilerNow extends WidgetView {
   }
 
   /** The values shown, by key, each only where its entity is picked; "—" where it is not known. */
-  private values(installation: Installation, tiles: ReturnType<typeof liveView>["tiles"]): Map<string, [string, string]> {
+  private values(
+    installation: Installation,
+    tiles: ReturnType<typeof liveView>["tiles"],
+    sent: SentSetpoint | null,
+  ): Map<string, [string, string]> {
     const t = (key: string, values?: Record<string, string>) => this.t(key, values);
     const lang = this.userLanguage;
     const tile = (key: string) => tiles.find((found) => found.key === key)?.value;
@@ -782,6 +787,7 @@ export class DashboardBoilerNow extends WidgetView {
     if (curve) {
       rows.push(["curve", t("dashboard.widget.boiler_now.curve"), formatTemperature(entityCelsius(this.entity(curve)), lang)]);
     }
+    if (sent) rows.push(["sent", t("dashboard.widget.boiler_now.sent"), formatTemperature(sent.value, lang)]);
     rows.push(["flow", t("tiles.flow"), tile("flow")], ["return", t("tiles.return"), tile("return")]);
     if (signals.pressure) rows.push(["pressure", t("dashboard.widget.boiler_now.pressure"), this.pressure(signals.pressure)]);
     if (signals.dhw_active && hotWaterShown(installation)) {
@@ -924,7 +930,19 @@ export class DashboardBoilerNow extends WidgetView {
         entityText(this.texts, "binary_sensor", "boiler_called", `state_attributes.call_reason.state.${code}`, ""),
     };
     const { status, tiles } = liveView(inputs);
-    const values = this.values(installation, tiles);
+    // The setpoint the boiler was sent, side by side with the curve's water, and why they differ.
+    const own = installation.entities;
+    const sent = sentSetpoint(
+      this.entity(own.control_setpoint),
+      this.entity(own.control_state),
+      entityCelsius(this.entity(own.curve_water_now)),
+    );
+    const why = sent
+      ? sentWhyText(inputs.t, sent, installation.curve, this.userLanguage, (code) =>
+          entityText(this.texts, "sensor", "control_state", `state_attributes.reasons.state.${code}`, ""),
+        )
+      : "";
+    const values = this.values(installation, tiles, sent);
     // The drawing's column: at least as wide as the schematic needs to name its circuits on the
     // drawing (above its 480-px narrow card), else its size in the widget, at most the widest.
     const drawn = Math.ceil(drawingSize(viewBoxOf(installation), WIDGET_SCALE).width);
@@ -956,7 +974,9 @@ export class DashboardBoilerNow extends WidgetView {
                 ${status.water ? html`<span class="muted small" data-water-source>${status.water}</span>` : nothing}
               </span>
             </div>
-            ${this.pairs(values, ["modulation", "curve"])} ${this.alarmsLine()}
+            ${this.pairs(values, sent ? ["curve", "sent"] : ["modulation", "curve"])}
+            ${why ? html`<p class="muted small sent-why" data-sent-why>${why}</p>` : nothing}
+            ${sent ? this.pairs(values, ["modulation"]) : nothing} ${this.alarmsLine()}
           </section>
           <section class="group" data-group="water">
             <h4>${this.t("dashboard.widget.boiler_now.group_water")}</h4>
@@ -1063,6 +1083,13 @@ export class DashboardBoilerNow extends WidgetView {
     }
     .pair {
       min-width: 0;
+    }
+    .pairs + .pairs,
+    .sent-why + .pairs {
+      margin-top: 10px;
+    }
+    .sent-why {
+      margin: 4px 0 0;
     }
     dd {
       margin: 0;

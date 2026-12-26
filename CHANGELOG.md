@@ -44,6 +44,8 @@ are GitHub pre-releases.
   tell".
 - **A boiler with a lowest water of its own**: a warmer value the boiler reports gets one test
   before it counts as another controller.
+- **Boiler now on the VTherm Dashboard**: it shows the setpoint sent to the boiler beside the
+  curve's water, and why they differ. Before, it showed the curve's water alone.
 - **Versatile Thermostat**: tested on 13.0.2. The oldest supported version stays the same.
 
 ### Fixed

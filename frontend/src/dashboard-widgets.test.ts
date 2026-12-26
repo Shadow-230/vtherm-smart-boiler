@@ -467,6 +467,30 @@ describe("the Boiler now widget", () => {
     expect(root.querySelector(".facts > .groups > [data-group=\"boiler\"]")).not.toBeNull();
   });
 
+  it("shows the setpoint sent beside the curve's water, and why they differ", async () => {
+    const entities = { ...ENTITIES, control_setpoint: "sensor.boiler_control_setpoint" };
+    const curve = { ramp_k_per_min: 1 };
+    const { show, host } = overview(answering(ALL_WELL, { ...INSTALLATION, entities, curve } as unknown as Installation), "pl");
+    host.hass.setState(ENTITIES.curve_water_now, "45.6", { unit_of_measurement: "°C" });
+    host.hass.setState(entities.control_setpoint, "unknown", { requested: 33.5, read_back: 33 });
+    host.hass.setState(ENTITIES.control_state, "heating", { heating_on: true, target: 45.6, reasons: ["outdoor_sensor", "demand", "ramp"] });
+    const { root } = await show<DashboardBoilerNow>(BOILER_NOW_WIDGET_TAG);
+    expect(valuesOf(root)).toMatchObject({ curve: "45,6 °C", sent: "33,5 °C" });
+    expect(groupsOf(root).boiler).toEqual(["curve", "sent", "modulation"]);
+    expect(root.querySelector('[data-key="sent"] dt')?.textContent).toBe("Nastawa wysłana do kotła");
+    expect(root.querySelector("[data-sent-why]")?.textContent).toBe("Nastawa dochodzi do 45,6 °C stopniowo, najwyżej o 1,0 °C na minutę.");
+  });
+
+  it("shows no setpoint sent while control does not run", async () => {
+    const entities = { ...ENTITIES, control_setpoint: "sensor.boiler_control_setpoint" };
+    const { show, host } = overview(answering(ALL_WELL, { ...INSTALLATION, entities } as unknown as Installation));
+    host.hass.setState(entities.control_setpoint, "unknown", { requested: 33.5 });
+    host.hass.setState(ENTITIES.control_state, "disabled", { reasons: ["control_off"] });
+    const { root } = await show<DashboardBoilerNow>(BOILER_NOW_WIDGET_TAG);
+    expect("sent" in valuesOf(root)).toBe(false);
+    expect(root.querySelector("[data-sent-why]")).toBeNull();
+  });
+
   it("shows — for a value it cannot read, never 0, and leaves out what is not set up", async () => {
     const { show, host } = overview(answering(ALL_WELL));
     host.hass.setState("sensor.otgw_flow", "unavailable");
