@@ -7,7 +7,7 @@ every minute. Changes are therefore small, tested and reviewed before they reach
 
 | Branch | Holds | How changes arrive |
 |---|---|---|
-| your own branch (`feature/…`, `fix/…`; the maintainer's automation uses `claude/…`) | one change | your commits |
+| your own branch (`feature/…`, `fix/…`, `docs/…`: the name says what it changes; the maintainer's automation names its branches so too) | one change | your commits |
 | `qas` | the next version in the making; the source of the test Home Assistant | pull requests from working branches, merged once `Tests – full set` is green and the branch is up to date |
 | `main` (default) | the code ready for a release, and the documentation; it may be ahead of the newest release | pull requests from `qas` only, approved and merged by the repository owner |
 

@@ -150,7 +150,10 @@ Each topic lives only in its file; do not copy it here.
   GitHub, `Shadow-230/vtherm-smart-boiler` (since 2026-10-07); Claude works there as the
   collaborator account `Shadow-230-bot`. Flow: a working branch → `qas` → `main` (release); the
   branch `dev` is gone (W37.6, the owner's decisions of 2026-12-20, `plan-w37-ci-stages.md`).
-  Claude pushes only to its own working branches (`claude/<topic>`, from `qas`), opens a pull
+  Claude pushes only to its own working branches, from `qas`, whose names say in English what
+  they change — `feature/dashboard-cards`, `fix/…`, `docs/…` —, never a name given by itself
+  (`claude/project-thread-…`), which is renamed before the first push, subagents' branches
+  likewise (the owner, 2026-12-26; `claude/<topic>` before); it opens a pull
   request from it to `qas` and merges it itself once the checks pass, deleting the working branch
   on GitHub and locally as it merges (`gh pr merge --delete-branch`; the user's rule,
   2026-10-08). On a working branch no test starts by itself; the pull request into `qas` runs the
