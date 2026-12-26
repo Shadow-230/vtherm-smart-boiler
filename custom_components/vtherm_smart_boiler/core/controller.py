@@ -118,7 +118,8 @@ is a mixer. Without any of them the main curve applies alone.
   once per claim: a group is remembered (``ControlState.water_joined``) until it neither calls nor
   is held, also behind a valve closed for safety. The first number a circuit's need entity gives
   after the circuit began to ask is stepped to likewise (``ControlState.water_unread``). A circuit
-  of other automation without a group follows the ramp.
+  of other automation without a group follows the ramp. So does a group that joins while another
+  circuit behind a mixing valve the plugin runs calls or is held; it is remembered all the same.
 - W55, "The fall's own rate" (``ControlConfig.fall_k_per_min``; ``None``: the ramp's): once a group
   whose need was above the target neither calls nor is held, the setpoint falls at this rate to the
   target of the moment, whatever moves it (``_falls``). Every other fall is the ramp's.
@@ -1761,7 +1762,8 @@ class _Chosen:
     circuit the boiler mixes itself — among ``claiming`` only where it needs of this water;
     ``called``: the groups that call, a valve closed for safety or not; ``held``: what those that
     call or are held need of the boiler's water, likewise; ``joining``: the highest need among the
-    groups that join at this step (W55, ``_joins``), ``None`` without one."""
+    groups that join at this step (W55, ``_joins``) and may step up at once — not beside another
+    circuit's mixing valve the plugin runs —, ``None`` without one."""
 
     main: bool = True
     need: float | None = None
@@ -1796,7 +1798,8 @@ def _choose_water(
     where ``waits_at_main``: nothing can ask for heat and no outdoor temperature is known, so
     ``main_water`` is the lowest water, never a circuit's design point (decision 3). While such a
     circuit without a group asks, the house does not pause: its own need changes the water by the
-    ramp, and a group that begins to call beside it joins as beside any other (W55)."""
+    ramp, and a group that begins to call beside it joins as beside any other group without a mixing
+    valve the plugin runs (W55)."""
     if not _grouped(config):
         return _Chosen()
     decided = _choose(state, inputs, config, main_water, inputs.mixing_closed)
@@ -1829,7 +1832,13 @@ def _choose_water(
     after_pause = decided.after_pause and not others
     called = tuple(group.group_id for group in decided.needs if group.holds and group.calling)
     held = {n.group_id: n.boiler for n in decided.needs if n.holds and not n.own_setpoint}
-    joining = max((n.boiler for n in decided.needs if _joins(state, n, read)), default=None)
+    # W55, rule 8: beside another circuit whose mixing valve the plugin runs, and which calls or is
+    # held (closed for safety too), the ramp: a leap would keep its mixed water too hot too long.
+    valves = {circuit_group(circuit.circuit_id) for circuit in config.mixing} & held.keys()
+    joining = max(
+        (n.boiler for n in decided.needs if _joins(state, n, read) and not valves - {n.group_id}),
+        default=None,
+    )
     return _Chosen(
         main,
         need,
