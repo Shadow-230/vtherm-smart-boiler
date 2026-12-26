@@ -1452,8 +1452,18 @@ Obieg to część instalacji zasilana w jeden sposób, wybrany jako jego **Typ o
 grzewcze**, pyta domy, które potrzebują odpowiedzi. Są to dwa lub więcej obiegów zasilanych prosto
 z kotła (sterowanie jest wyłączone, dopóki nie odpowiesz) i obieg sterowany przez inną automatykę
 (do czasu odpowiedzi działa jak dotąd). Dla każdego obiegu pyta o jego wodę, a tam, gdzie
-podłodze jej brakuje, o najwyższą wodę. Każdy inny dom nie jest o nic pytany. Odpowiedź częściowa
-zostawia zgłoszenie z resztą.
+podłodze jej brakuje, o najwyższą wodę. Odpowiedź częściowa zostawia
+zgłoszenie z resztą.
+
+Drugie, **Wybierz wodę dla podłogówki**, pyta tam, gdzie podłogówka dzieli z grzejnikami obieg
+prosto z kotła, a jej wody nikt jeszcze nie wybrał. Do czasu odpowiedzi sterowanie działa jak
+dotąd. Każda odpowiedź kończy pytanie na stałe, także **Krzywa główna**. Każdy inny dom nie jest o
+nic pytany.
+
+**Ostrzeżenia formularza obiegu** stoją przy polach, których dotyczą, wszystkie naraz. Wystarczy
+jedno potwierdzenie: na stronie ustawień przycisk **Zostaw moją odpowiedź i zapisz**, a w
+formularzu Home Assistanta te same odpowiedzi wysłane ponownie. Zatwierdzona odpowiedź nie
+ostrzega znowu, dopóki jej nie zmienisz.
 
 Pokoje są z VT: to termostaty, które VT przekazuje wtyczce i liczy dla kotła centralnego (w VT
 zaznaczone **Używane przez kocioł centralny**). Wtyczka nie prowadzi listy pokoi. Przy jednym
@@ -3501,6 +3511,7 @@ Zgłoszenia w Naprawach dotyczące sterowania:
 | Kocioł nie przyjmuje polecenia: dom nie jest ogrzewany | temperatura wody zapisywana przez wtyczkę nie jest przyjmowana od początku sesji, a nic innego nie grzeje, także przeciw mrozowi. Wtyczka zostaje przy sterowaniu i próbuje znowu w następnej sesji — gdy wyłączysz i włączysz sterowanie albo po restarcie. Sprawdź ustawienia kotła i wybrane encje |
 | Kocioł nie pokazuje temperatury wody ustawionej przez wtyczkę | od 5 minut odczyt zwrotny pokazuje inną wartość: kocioł może trzymać własną (limit, blokada) albo odczyt może się spóźniać lub mylić. Sterowanie działa dalej, bez oddania. Sprawdź maksimum kotła i nastawę c.o. wybraną w **Ogrzewanie** |
 | Kocioł nie przyjmuje temperatury wody z wtyczki: sterowanie się wycofało | kocioł trzymał cieplejszą wartość i nie poszedł za cieplejszą, o którą wtyczka raz poprosiła ([6.2](#62-zmiany-z-zewnątrz)), więc wtyczka oddała kocioł: grzeje teraz termostat, jego własne sterowanie albo inny sterownik, jeśli są. Zgłoszenie wymienia encję i wartość. Przyczyny do sprawdzenia: inny sterownik, który pisze do kotła; własna krzywa grzewcza kotła; kocioł, który nie przyjmuje temperatury wody z zewnątrz, jak niektóre z wyłączoną własną krzywą. Potem wyłącz i włącz sterowanie |
+| Wybierz wodę dla podłogówki | formularz dla podłogówki, która dzieli z grzejnikami obieg prosto z kotła, a jej wody nikt jeszcze nie wybrał: idzie za krzywą grzejników, także gdy grzeje sama. Sterowanie działa jak dotąd. Pyta, jaką wodę podłoga ma wtedy dostawać: krzywą główną, własną krzywą albo stałą temperaturę. Każda odpowiedź je kończy ([4.10](#410-obiegi-i-strefy)) |
 | Podaj, jaką wodę dostają obiegi grzewcze | formularz, jeden na cały wpis: przy dwóch lub więcej obiegach zasilanych prosto z kotła (sterowanie jest wyłączone, dopóki nie odpowiesz) albo przy obiegu sterowanym przez inną automatykę (do czasu odpowiedzi działa jak dotąd). Dla każdego obiegu pyta o jego wodę — krzywą główną, własną krzywą albo stałą temperaturę —, o najwyższą wodę, gdy podłodze jej brakuje, a dla innej automatyki o to, czy obieg ma mieszacz. Wpisana dotąd „Potrzebna temperatura wody” jest pokazana i po Twoim „tak” staje się stałą temperaturą. Odpowiedź częściowa zostawia zgłoszenie z resztą; obieg usunięty w międzyczasie jest pomijany. Znika, gdy wszystkie odpowiedzi są ([4.10](#410-obiegi-i-strefy)) |
 | Obieg mieszany przez kocioł został oddany | sam obieg 2, z powodem, który podaje (jego urządzenie nie przyjęło wody, inny sterownik do niego pisze, nie jest pokazany jako czynny i tak dalej). Obieg prowadzi teraz sam kocioł ze swoim interfejsem; pozostałe obiegi działają jak dotąd. Sprawdź encje obiegu i kocioł. Aby spróbować ponownie, wyłącz i włącz sterowanie albo zapisz ustawienia ([4.10](#obieg-mieszany-przez-kocioł)) |
 | Teraz nie można ustawiać obiegu mieszanego przez kocioł | encje obiegu 2 są niedostępne albo kocioł nie potwierdził, że ma drugi obieg. Zapisywane jest tylko jego „wyłącz”, a obieg 1 działa dalej. Zgłaszane po 3 minutach. Wtyczka sama zacznie ustawiać obieg, gdy encje wrócą, a kocioł potwierdzi, że go ma ([4.10](#obieg-mieszany-przez-kocioł)) |

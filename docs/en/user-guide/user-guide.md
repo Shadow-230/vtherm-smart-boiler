@@ -1345,9 +1345,9 @@ A circuit is the part of the heating fed one way, picked as its **Circuit type**
   - **The highest water of a circuit with no mixer caps the boiler's water for the whole
     house**, whoever calls. So radiators on another circuit never get more than the floor may
     have. A house whose radiators need more needs a mixer on the floor's circuit.
-  - **Water temperature for underfloor heating**, right under the list of the floor's rooms — where
-    they share the circuit with radiators and nothing separates them, they may get water of their
-    own: **The main curve** (first), **A curve of its own** or **A fixed temperature**. Left
+  - **Water temperature for underfloor heating**, right under the list of the floor's rooms.
+    Where they share the circuit with radiators and nothing separates them, they may get water of
+    their own: **The main curve** (first), **A curve of its own** or **A fixed temperature**. Left
     empty, the floor follows the radiators' curve. It counts only while only the floor rooms
     heat; when the radiators call too, the floor gets their water. Choose the main curve where
     the loops have a return limiter, a mixer set by hand, or run on the radiators' return. A
@@ -1394,7 +1394,15 @@ A circuit is the part of the heating fed one way, picked as its **Circuit type**
 asks the houses that need an answer. These are two or more circuits fed straight from the boiler
 (control stays off until it is answered), and a circuit controlled by other automation (it works
 as before meanwhile). It asks for each circuit its water, and its highest water where a floor
-lacks it. Every other house is asked nothing. Answered in part, it stays with the rest.
+lacks it. Answered in part, it stays with the rest.
+
+A second one, **Choose the water for underfloor heating**, asks where a floor shares a straight
+circuit with radiators and its water was never chosen. Control goes on as before meanwhile. Any
+answer ends it for good, **The main curve** too. Every other house is asked nothing.
+
+**Warnings of a circuit's form** stand by the field they are about, all at once. One confirmation
+keeps them: on the settings page the button **Keep my answer and save**, in Home Assistant's own
+form the same answers submitted again. An answer kept is not warned of again until you change it.
 
 The rooms are VT's: the thermostats VT hands to the plugin and counts for its central boiler
 (**Used by central boiler** ticked in VT). The plugin keeps no list of rooms. With one circuit
@@ -3382,6 +3390,7 @@ Repair issues about control:
 | The boiler does not accept the command: the house is not heated | the water temperature the plugin writes has not been taken since the start of the session, and nothing else heats, frost protection included. The plugin keeps control and tries again at the next session — when you switch control off and on, or after a restart. Check the boiler's settings and the entities picked |
 | The boiler does not show the plugin's water temperature | for 5 minutes the read-back has shown another value: the boiler may keep its own (a limit, a lock), or the read-back may be late or wrong. Control goes on without a hand-back. Check the boiler's maximum and the heating setpoint picked under **Heating** |
 | The boiler does not take the plugin's water temperature: control stepped aside | the boiler held a warmer value and did not follow the warmer one the plugin asked for once ([6.2](#62-changes-seen-from-outside)), so the plugin handed the boiler back: a thermostat, its own control or another controller heats now, if any. It names the entity and the value. Causes to check: another controller that writes to the boiler; the boiler's own heating curve; a boiler that takes no water temperature from outside, as some do with their own curve switched off. Then switch control off and on |
+| Choose the water for underfloor heating | a form, for a floor that shares a circuit straight from the boiler with radiators and whose water was never chosen: it follows the radiators' curve, also while it heats alone. Control goes on as before. It asks which water the floor gets then: the main curve, a curve of its own or a fixed temperature. Any answer ends it ([4.10](#410-circuits-and-zones)) |
 | Say which water the heating circuits get | a form, one for the whole entry: with two or more circuits fed straight from the boiler (control stays off until it is answered), or a circuit controlled by other automation (it works as before until you answer). For each circuit it asks its water — the main curve, a curve of its own or a fixed temperature —, the highest water where a floor lacks it, and for other automation whether the circuit has a mixer. The "Water temperature needed" entered before is shown and, on your yes, becomes the fixed temperature. Answered in part, it stays with the rest; a circuit removed meanwhile is dropped. It goes when every answer is in ([4.10](#410-circuits-and-zones)) |
 | The circuit mixed by the boiler is given back | circuit 2 alone, for the reason it names (its device did not take the water, another controller writes to it, it is not shown active and so on). The boiler and its interface run that circuit on their own; the other circuits go on as before. Check the circuit's entities and the boiler. To try again, switch control off and on, or save the settings ([4.10](#a-circuit-the-boiler-mixes)) |
 | The circuit mixed by the boiler cannot be set now | circuit 2's entities are not available, or the boiler has not said that it has a second circuit. Nothing but its "off" is written, and circuit 1 goes on. Told after 3 minutes. It sets the circuit by itself once the entities are there and the boiler says it has it ([4.10](#a-circuit-the-boiler-mixes)) |

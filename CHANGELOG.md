@@ -23,8 +23,8 @@ are GitHub pre-releases.
 - **Several circuits**: each circuit fed straight from the boiler has its own water and its own
   highest water.
 - **Underfloor heating that shares a circuit with radiators**: right under the list of its rooms
-  you can choose its own curve or a fixed temperature for when only the floor heats. Left empty,
-  the floor follows the radiators' curve.
+  you can choose its own curve or a fixed temperature for when only the floor heats. Until you
+  choose, it follows the radiators' curve, and Repairs asks once.
 - **A circuit the boiler mixes**: one second circuit can be controlled over ESPHome, or over
   EMS-ESP through a mixing module. It has not been tried on a real module: check that a setpoint
   of 0 stops your boiler.
@@ -48,6 +48,8 @@ are GitHub pre-releases.
 
 ### Fixed
 
+- **Highest water above 55 °C with underfloor heating**: the settings page can save it again.
+  Warnings stand by their fields, and one confirmation keeps them all.
 - **Minimum flow temperature**: burns are now judged with control on too, and a burn of 10 minutes
   or more counts even if Versatile Thermostat ended it. Before, in many houses hardly any burn
   counted.

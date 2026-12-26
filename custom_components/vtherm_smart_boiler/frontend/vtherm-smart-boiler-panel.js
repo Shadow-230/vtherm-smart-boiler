@@ -13547,13 +13547,21 @@ var Qd = class extends N {
 			text: e.text ?? ""
 		};
 		if (e.form && (e.kind === "errors" || e.kind === "warning" || e.kind === "more") && t) {
-			this.place(t, e.form), this.note = {
+			let r = [e, ...e.kind === "warning" ? e.also ?? [] : []].flatMap((e) => {
+				let t = Xd(e, this.items);
+				return e.form && t ? [{
+					item: t,
+					form: e.form
+				}] : [];
+			});
+			for (let e of r) this.place(e.item, e.form);
+			e.kind === "warning" && (n.item = [...new Set(r.map((e) => this.label(e.item)))].join(", ")), this.note = {
 				kind: e.kind === "more" ? "info" : "error",
 				text: this.t(`stop.${e.kind}`, n),
 				item: t,
 				...e.kind === "warning" ? {
 					action: "keep",
-					token: e.form.token
+					tokens: r.map((e) => e.form.token)
 				} : {}
 			};
 			return;
@@ -13603,9 +13611,9 @@ var Qd = class extends N {
 		}, this.read[e] ??= {}, this.shownByStop.add(e), this.opened = /* @__PURE__ */ new Set([...this.opened, e]);
 	}
 	run(e) {
-		e.action === "keep" && e.token ? (this.confirmations = {
+		e.action === "keep" && e.tokens ? (this.confirmations = {
 			...this.confirmations,
-			[e.token]: {}
+			...Object.fromEntries(e.tokens.map((e) => [e, {}]))
 		}, this.save()) : e.action === "discard_item" && e.item ? this.discardItem(e.item) : e.action === "reload" && (this.discard(), this.fetch());
 	}
 	confirm() {
