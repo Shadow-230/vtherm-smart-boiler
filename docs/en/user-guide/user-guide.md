@@ -1345,9 +1345,10 @@ A circuit is the part of the heating fed one way, picked as its **Circuit type**
   - **The highest water of a circuit with no mixer caps the boiler's water for the whole
     house**, whoever calls. So radiators on another circuit never get more than the floor may
     have. A house whose radiators need more needs a mixer on the floor's circuit.
-  - **Water for the underfloor rooms** — where the floor rooms share the circuit with radiators
-    and nothing separates them, they may get water of their own: **The main curve** (first), **A
-    curve of its own** or **A fixed temperature**. It counts only while only the floor rooms
+  - **Water temperature for underfloor heating**, right under the list of the floor's rooms — where
+    they share the circuit with radiators and nothing separates them, they may get water of their
+    own: **The main curve** (first), **A curve of its own** or **A fixed temperature**. Left
+    empty, the floor follows the radiators' curve. It counts only while only the floor rooms
     heat; when the radiators call too, the floor gets their water. Choose the main curve where
     the loops have a return limiter, a mixer set by hand, or run on the radiators' return. A
     floor on the radiators' return has water only while they do. Behind a mixer set by hand
@@ -3955,8 +3956,8 @@ limiter, with what each risks — in [4.10](#a-circuit-behind-a-mixing-valve). B
 - **This circuit's fixed temperature** — the water the circuit gets while it heats, whatever the
   weather. Too high: rooms too warm and more gas; too low: rooms stay cold. Behind a hydraulic
   separator it may arrive cooler.
-- **Water for the underfloor rooms**, **Fixed temperature for the underfloor rooms** — for the floor
-  rooms that share a straight circuit with radiators: counts while only they heat
+- **Water temperature for underfloor heating**, **Fixed water temperature for underfloor heating** — for
+  the floor rooms that share a straight circuit with radiators: counts while only they heat
   ([4.10](#410-circuits-and-zones)).
 - **The circuit has its own mixer** — for a circuit run by other automation. A mixer cools the
   boiler's water; a pump alone does not. A wrong "Yes" can send too hot water into a floor; with

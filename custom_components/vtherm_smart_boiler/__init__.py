@@ -221,6 +221,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: SmartBoilerConfigEntry) 
         _report_technology(hass, entry, config)
         _report_circuit_water(hass, entry, config)
         _report_changed_defaults(hass, entry)
+        entry.async_on_unload(
+            coordinator.async_add_listener(lambda: _report_floor_water(hass, entry, config))
+        )
         await coordinator.async_start()
         await coordinator.async_config_entry_first_refresh()
         for unit in _units(coordinator):
@@ -1742,6 +1745,32 @@ def _report_circuit_water(hass: HomeAssistant, entry: ConfigEntry, config: Entry
         translation_key=CIRCUIT_WATER_ISSUE,
         data={"entry_id": entry.entry_id},
     )
+
+
+def _report_floor_water(hass: HomeAssistant, entry: ConfigEntry, config: EntryConfig) -> None:
+    """The owner, 2026-12-26: a floor that shares a straight circuit with radiators and was given
+    no water of its own choice follows the radiators' curve, also while it heats alone: one
+    fixable warning asks once which water it gets, control going on meanwhile. Judged at each
+    refresh, as VT hands its rooms over after a start; until they tell, the issue stays as it is,
+    so that one the user ignored is not raised anew. Any answer ends it."""
+    from homeassistant.helpers import issue_registry as ir
+
+    from .repairs import FLOOR_WATER_ISSUE, floor_question_open, floors_to_answer
+    from .vtherm_link import rooms
+
+    issue_id = f"{FLOOR_WATER_ISSUE}_{entry.entry_id}"
+    if not (config.control.configured and floor_question_open(entry.options)):
+        ir.async_delete_issue(hass, DOMAIN, issue_id)
+    elif floors_to_answer(entry.options, rooms(hass)):
+        ir.async_create_issue(
+            hass,
+            DOMAIN,
+            issue_id,
+            is_fixable=True,
+            severity=ir.IssueSeverity.WARNING,
+            translation_key=FLOOR_WATER_ISSUE,
+            data={"entry_id": entry.entry_id},
+        )
 
 
 def _report_changed_defaults(hass: HomeAssistant, entry: ConfigEntry) -> None:

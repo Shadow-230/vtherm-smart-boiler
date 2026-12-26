@@ -558,9 +558,7 @@ async def test_a_hot_floor_is_warned_of_once_and_confirmable_here_too(
     form = await mixer_told(flow_, form, "no")
     form = await ask(flow_, form, answers | {"max_flow": 45})  # reveals max_flow; told the floor
     form = await ask(flow_, form, answers)
-    if form["errors"] == FLOOR_OWN_WATER:
-        form = await ask(flow_, form, answers)
-    assert form["errors"] == HOT_FLOOR
+    assert form["errors"] == FLOOR_OWN_WATER | HOT_FLOOR
     assert "max_flow" not in circuit_of(entry, 2)
     done = await ask(flow_, form, answers)
     assert done["type"] == "create_entry"

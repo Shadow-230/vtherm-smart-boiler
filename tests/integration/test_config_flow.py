@@ -4213,12 +4213,19 @@ async def test_a_need_on_a_circuit_with_underfloor_zones_is_warned_of_once(
     result = await options_step(hass, result, answer)  # the type's fields revealed
     answer |= {"needed_temperature": 45, "underfloor": zones[:1]}
     result = await options_step(hass, result, answer)
-    assert result["errors"] == {"base": "need_on_underfloor"}
+    assert result["errors"] == {"needed_temperature": "need_on_underfloor"}  # by its field
     result = await options_step(hass, result, answer)
     assert result["type"] is FlowResultType.CREATE_ENTRY
     await hass.async_block_till_done()
     circuit = circuits_of(hass, entry_id)[0]
     assert (circuit["needed_temperature"], circuit["underfloor"]) == (45, zones[:1])
+    # Kept, it is not said again until the need changes.
+    result = await options_step(hass, await open_circuit(hass, entry_id), answer)
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    await hass.async_block_till_done()
+    warmer = answer | {"needed_temperature": 50}
+    result = await options_step(hass, await open_circuit(hass, entry_id), warmer)
+    assert result["errors"] == {"needed_temperature": "need_on_underfloor"}
 
 
 async def test_the_only_circuit_has_no_tick_to_remove_it(

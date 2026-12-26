@@ -256,8 +256,8 @@
           "has_mixer": "Obieg ma własny mieszacz",
           "water_choice": "Woda tego obiegu",
           "water_temperature": "Stała temperatura tego obiegu",
-          "floor_choice": "Woda dla pokoi z podłogówką",
-          "floor_temperature": "Stała temperatura dla pokoi z podłogówką",
+          "floor_choice": "Temperatura wody dla podłogówki",
+          "floor_temperature": "Stała temperatura wody dla podłogówki",
           "zones": "Zasilane pokoje",
           "area": "Dodaj pokoje z obszaru",
           "devices": "Pojedyncze urządzenia pokoju",
@@ -807,8 +807,8 @@
           "has_mixer": "Obieg ma własny mieszacz",
           "water_choice": "Woda tego obiegu",
           "water_temperature": "Stała temperatura tego obiegu",
-          "floor_choice": "Woda dla pokoi z podłogówką",
-          "floor_temperature": "Stała temperatura dla pokoi z podłogówką",
+          "floor_choice": "Temperatura wody dla podłogówki",
+          "floor_temperature": "Stała temperatura wody dla podłogówki",
           "zones": "Zasilane pokoje",
           "area": "Dodaj pokoje z obszaru",
           "devices": "Pojedyncze urządzenia pokoju",
@@ -4093,6 +4093,39 @@
           "water_choice_missing": "Wybierz wodę tego obiegu.",
           "underfloor_answer_missing": "Podaj, czy ten obieg zasila pętle podłogówki: bez mieszacza woda z kotła trafia do nich taka, jaka jest.",
           "floor_needs_own_water": "Podłogówka w tym obiegu wymaga własnej krzywej albo stałej temperatury: krzywa główna jest dla grzejników.",
+          "max_flow_needed_for_underfloor": "Podłoga, która dostaje wodę z kotła bez mieszania, wymaga najwyższej temperatury wody: granicy podłogi od instalatora albo z instrukcji.",
+          "max_flow_hot_floor": "Powyżej {hot_floor} podłodze bez mieszacza grożą pęknięty jastrych, wypaczona podłoga i uszkodzone rury. Wpisz granicę podłogi od instalatora albo z instrukcji albo wyślij ponownie, by zachować tę wartość — podłogę oceniasz Ty.",
+          "floor_own_water": "Podłoga dostaje własną wodę. Najpierw sprawdź, czy chroni ją ogranicznik bezpieczeństwa, który działa bez tego sterowania i bez prądu. „Najniższa temperatura wody” to teraz {lowest_water}: chłodniejszej wody podłoga nie dostanie. Pod wrażliwą okładziną, np. drewnem, trzymaj jej krzywą blisko głównej, żeby woda się nie wahała. Wyślij ponownie, by to zachować.",
+          "hard_min_above_max": "Ta najwyższa temperatura wody jest niższa niż „Najniższa temperatura wody” ({lowest_water}), więc sterowanie nie mogłoby działać: podnieś ją albo najpierw obniż najniższą w ustawieniach.",
+          "hand_back_value_above_max": "Wartość, z którą sterowanie oddaje kocioł, jest wyższa niż ta najwyższa temperatura wody: podnieś ją albo najpierw obniż tamtą wartość w ustawieniach.",
+          "entry_busy": "Wtyczka jeszcze przyjmuje poprzednią odpowiedź. Odczekaj kilka sekund i wyślij ponownie."
+        },
+        "abort": {
+          "not_running": "Wpisu wtyczki już nie ma, więc nic nie zmieniono."
+        }
+      }
+    },
+    "floor_water_choice": {
+      "title": "Wybierz wodę dla podłogówki",
+      "fix_flow": {
+        "step": {
+          "floor": {
+            "title": "Jaką wodę dostaje podłogówka w obiegu {name}?",
+            "description": "Ta podłogówka dzieli obieg z grzejnikami, a jej wody nikt jeszcze nie wybrał: idzie za krzywą grzejników, także gdy grzeje sama. Wybierz, co ma wtedy dostawać. Do czasu odpowiedzi sterowanie działa jak dotąd; po każdej odpowiedzi, także „Krzywa główna”, pytanie nie wraca.",
+            "data": {
+              "floor_choice": "Temperatura wody dla podłogówki",
+              "floor_temperature": "Stała temperatura wody dla podłogówki",
+              "max_flow": "Najwyższa temperatura wody"
+            },
+            "data_description": {
+              "floor_choice": "Liczy się, gdy grzeją tylko pokoje z podłogówką; gdy grzeją też grzejniki, podłoga dostaje ich wodę. Własną krzywą ustawisz potem na stronie Smart Boiler. Wybierz krzywą główną, gdy pętle mają ogranicznik powrotu, mieszacz ustawiony ręcznie albo są na powrocie grzejników: inaczej podłoga może być zimna.",
+              "floor_temperature": "Woda, gdy grzeją tylko pokoje z podłogówką, bez względu na pogodę. Za wysoka: gorąca podłoga i więcej gazu; za niska: pokoje marzną.",
+              "max_flow": "Granica podłogi od instalatora albo z instrukcji: najwyżej {screed_max}, w asfalcie lanym {asphalt_max}. Ogranicza wodę z kotła dla całego domu; za niska: pokoje marzną. Po oddaniu obowiązuje tylko maksimum kotła."
+            }
+          }
+        },
+        "error": {
+          "water_temperature_missing": "Stała temperatura wymaga wartości: wpisz, jaką wodę ma dostawać podłoga.",
           "max_flow_needed_for_underfloor": "Podłoga, która dostaje wodę z kotła bez mieszania, wymaga najwyższej temperatury wody: granicy podłogi od instalatora albo z instrukcji.",
           "max_flow_hot_floor": "Powyżej {hot_floor} podłodze bez mieszacza grożą pęknięty jastrych, wypaczona podłoga i uszkodzone rury. Wpisz granicę podłogi od instalatora albo z instrukcji albo wyślij ponownie, by zachować tę wartość — podłogę oceniasz Ty.",
           "floor_own_water": "Podłoga dostaje własną wodę. Najpierw sprawdź, czy chroni ją ogranicznik bezpieczeństwa, który działa bez tego sterowania i bez prądu. „Najniższa temperatura wody” to teraz {lowest_water}: chłodniejszej wody podłoga nie dostanie. Pod wrażliwą okładziną, np. drewnem, trzymaj jej krzywą blisko głównej, żeby woda się nie wahała. Wyślij ponownie, by to zachować.",

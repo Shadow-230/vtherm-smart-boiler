@@ -1406,9 +1406,9 @@ Obieg to część instalacji zasilana w jeden sposób, wybrany jako jego **Typ o
   - **Najwyższa temperatura wody obiegu bez mieszacza ogranicza wodę kotła dla całego domu**, kto
     by nie wzywał. Grzejniki na innym obiegu nigdy więc nie dostaną więcej, niż może mieć
     podłoga. Dom, w którym grzejniki potrzebują więcej, potrzebuje mieszacza na obiegu podłogi.
-  - **Woda dla pokoi z podłogówką** — gdy pokoje z podłogą dzielą obieg z grzejnikami i nic ich
-    nie rozdziela, mogą dostać własną wodę: **Krzywa główna** (pierwsza), **Własna krzywa** albo
-    **Stała temperatura**. Liczy się tylko wtedy, gdy grzeją same pokoje z podłogą; gdy wzywają
+  - **Temperatura wody dla podłogówki**, zaraz pod listą pokoi z podłogą — gdy dzielą one obieg z
+    grzejnikami i nic ich nie rozdziela, mogą dostać własną wodę: **Krzywa główna** (pierwsza),
+    **Własna krzywa** albo **Stała temperatura**. Przy pustym polu podłoga idzie za krzywą grzejników. Liczy się tylko wtedy, gdy grzeją same pokoje z podłogą; gdy wzywają
     też grzejniki, podłoga dostaje ich wodę. Wybierz krzywą główną, gdy pętle mają ogranicznik
     powrotu, mieszacz ustawiony ręcznie albo są na powrocie grzejników: podłoga na powrocie
     grzejników ma wodę tylko wtedy, gdy mają ją grzejniki, a za mieszaczem ustawionym ręcznie
@@ -4090,7 +4090,7 @@ bezpieczeństwa podłogi, z ryzykiem każdego — w [4.10](#obieg-za-zaworem-mie
 - **Stała temperatura tego obiegu** — woda, którą obieg dostaje, gdy grzeje, bez względu na
   pogodę. Za wysoka: za ciepło w pokojach i więcej gazu; za niska: pokoje marzną. Za sprzęgłem
   hydraulicznym może dopływać chłodniejsza.
-- **Woda dla pokoi z podłogówką**, **Stała temperatura dla pokoi z podłogówką** — dla pokoi z
+- **Temperatura wody dla podłogówki**, **Stała temperatura wody dla podłogówki** — dla pokoi z
   podłogą, które dzielą obieg prosto z kotła z grzejnikami: liczą się, gdy grzeją tylko one
   ([4.10](#410-obiegi-i-strefy)).
 - **Obieg ma własny mieszacz** — dla obiegu prowadzonego przez inną automatykę. Mieszacz
