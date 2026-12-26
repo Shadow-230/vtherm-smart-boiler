@@ -4223,9 +4223,8 @@ wody jako „Minimalną temperaturę zasilania na łagodne dni”; sama nigdy je
 **Jak podpowiedź jest oceniana.**
 
 - **Przedziały wody.** Każdy pełny cykl grzania trafia do przedziału 2 K nastawy wody na jego
-  początku (30–32 °C, 32–34 °C i tak dalej, od 10 do 90 °C). Cykl się liczy, gdy na jego
-  początku wołano o ciepło, nie robiono ciepłej wody, a nastawa przez pierwsze 10 minut była
-  w granicach 2 K od początkowej. Gdy daje się kilka wód, liczą się tylko cykle danej wody.
+  początku (30–32 °C, 32–34 °C i tak dalej, od 10 do 90 °C). Cykl jest
+  oceniany, gdy na jego początku wołano o ciepło i nie robiono ciepłej wody. Gdy daje się kilka wód, liczą się tylko cykle danej wody.
   Są trzy rodzaje:
   - **Długi**: trwał 10 minut lub dłużej. Liczy się, cokolwiek go zakończyło i jak bardzo były
     otwarte zawory.
@@ -4233,7 +4232,8 @@ wody jako „Minimalną temperaturę zasilania na łagodne dni”; sama nigdy je
     do nastawy, zawór wołającego pokoju był otwarty co najmniej do połowy, a woda na początku
     była poniżej nastawy.
   - **Nierozstrzygnięty**: każdy inny oceniany cykl, na przykład gdy VT szybko zakończył
-    wezwanie albo zawory były przymknięte. Nie mówi niczego pewnego.
+    wezwanie, zawory były przymknięte albo nastawa zmieniła się w pierwszych 10 minutach o ponad
+    2 K. Nie mówi niczego pewnego.
 - **Co jest oceniane.** Najzimniejszy przedział z co najmniej 20 cyklami, wszystkich trzech
   rodzajów. Liczy się dwa udziały: najmniejszy (krótkie z wszystkich) i największy (krótkie plus
   nierozstrzygnięte, z wszystkich). Przedział jest **dość dobry**, gdy nawet największy jest

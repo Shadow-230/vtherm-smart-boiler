@@ -35,10 +35,11 @@ What is asked of a burn is asked over its **judged time**: from its start to its
 burn's time (10 min), whichever is sooner. What comes after 10 minutes cannot make it short. Over
 the judged time:
 
-- the setpoint is known and never more than 2 K from the start's — it moved: the burn is no evidence
-  for that band;
+- the setpoint is known and never more than 2 K from the start's — where it
+  moved, the burn is undecided;
 - no hot water: where "hot water active" is mapped, it is known throughout; where it is not and
-  "heating active" is, heating was active throughout.
+  "heating active" is, heating was active throughout, but for the first 60 seconds (its report may
+  come after the flame's). A house set as having no hot water is not asked.
 
 A burn of 10 minutes or more that holds both is **long**, whatever ended it and however open the
 valves were. A shorter one is **short** where it holds both and everything W53 asks: called
@@ -47,7 +48,7 @@ short one: the flow at its start (the lower of the value just before and the one
 below the setpoint, as a burn that starts in water already that hot tells nothing of the setpoint;
 and in the valve rule, a calling room that has ever reported an opening in the history, but none
 during the burn, does not pass as a room without a valve signal: where no calling room was known to
-be half open throughout, the burn is not short. Rooms that never report an opening still exclude
+be half open at every moment, the burn is not short. Rooms that never report an opening still exclude
 nothing.
 
 Every other burn looked at is **undecided**, whatever its length.

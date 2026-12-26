@@ -447,10 +447,11 @@ Także w monitorze:
   (`SuggestionContext.lowest_since`), w każdym przedziale. Najmniejszy udział ponad połową przy
   cieplejszym przedziale, który jest dość dobry, daje jeden krok 2 K (nigdy powyżej 50 °C, nigdy
   bliżej niż 2 K poniżej najniższego ograniczenia); każdy przedział w większości krótki daje
-  `short_everywhere`; każdy inny przypadek daje `undecided`, bez wartości i bez zgłoszenia
-  naprawy. Klucz ustawień się nie zmienia (nowy zabrałby przechowane dni stratom ciepła);
+  `short_everywhere`; każdy inny przypadek daje `undecided`, bez wartości, i usuwa
+  pokazane wcześniej zgłoszenie naprawy. Klucz ustawień się nie zmienia (nowy zabrałby przechowane dni stratom ciepła);
   przedziały, które nie mogą być prawdziwe, są czytane jako brak, a dzień zostaje; dni
-  zapisane bez obecnej reguły liczy się na nowo z 8-dniowej historii, gdzie sięga. Szacunek z mocy to własna woda krzywej przy temperaturze zewnętrznej, przy
+  zapisane bez obecnej reguły liczy się na nowo z 8-dniowej historii, gdzie sięga.
+  Szacunek z mocy to własna woda krzywej przy temperaturze zewnętrznej, przy
   której dom potrzebuje najniższej mocy kotła (`curve.flow(model.outdoor_at_load(najniższa
   moc))`, własny model diagnozy, więc obie wartości budynku muszą się liczyć); zakłada, że krzywa
   po prostu utrzymuje ciepło w pokojach przy otwartych zaworach, więc nigdy nie jest podpowiedzią.

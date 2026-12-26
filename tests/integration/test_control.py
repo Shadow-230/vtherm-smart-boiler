@@ -12979,6 +12979,8 @@ def short_burns(
             t += step
     history.signals[Signal.FLAME] = flame
     history.signals[Signal.FLOW] = flow
+    if Signal.DHW_ACTIVE in history.signals:  # W54: a burn with hot water not known is undecided
+        history.signals[Signal.DHW_ACTIVE] = Series([(first, False)])
     if read_back:
         history.setpoint_read_back = setpoints
     else:
