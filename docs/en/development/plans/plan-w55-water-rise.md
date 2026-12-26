@@ -122,6 +122,9 @@ The last row is new: [`scope.md`](../../specification/scope.md) says that no mak
 6. **A need that comes late:** a circuit of other automation with a need entity is remembered only once that entity has given a number
    since the circuit began to ask. Until then its group's own water counts; its first number still takes the step, later ones do not.
 7. The start after a pause (R5.3), up and down, stays as it is.
+8. **Not beside a valve the plugin runs** (added 2026-12-26: the gate failed). While another circuit behind a mixing valve the plugin drives (`config.mixing`) calls or is held, a joining
+   group rises by the ramp, as today. In the gate's worst case, the valve wide open, a 16 K leap kept the mixed water above the circuit's highest + 2 K for up to 120 s, and the safety would close it.
+   The joining group is remembered (rule 5): its step does not come later either. A joining mixed circuit steps where no other such valve is open. Fixed valves, circuits of other automation and EMS-ESP's module are not concerned.
 
 **Why 2 K below (fact 9).** The ramp then sends the values the guard needs: 44, 45, 46. With only 1 K left the last write may go out half a
 degree early and the rest stay in the 0.5 K deadband: less than 1 K apart. With 2 K left at 1 K a minute, 1 K is reached after a minute, in time
@@ -157,7 +160,7 @@ What else changes with it:
 - **A boiler that shows a new setpoint late** (over a minute) may be told as "holds its own limit" until it shows it: information only.
 - **A probe** running when a group joins ends without a verdict where the new request reaches what the boiler showed, as today.
 - **A mixing valve the plugin runs** meets something **new**: after a pause it starts closed, here it is wide open and regulating as the water leaps. It checks
-  every 30 s and closes by 20 % a step at most; its safety closes it after 60 s above the highest + 2 K. The test below is a **gate**: if that happens there, b goes back to the owner.
+  every 30 s and closes by 20 % a step at most; its safety closes it after 60 s above the highest + 2 K. The test below is a **gate**: it did happen there, so rule 8 leaves such a house as it is today.
 
 ## 🔒 The owner's decisions
 
@@ -305,7 +308,7 @@ other controller; a failed write is sent again; a hand-back right after the step
 **A fall at 10 K a minute**: a read-back up to 120 s late is no other controller, no rewrite, no hand-back. `test_journal.py` names the new unit; `sent-setpoint.test.ts`: no rate named in such a fall, the ramp's in any other.
 
 **The gate** (`test_mixing.py`): the valve wide open and regulating, sampled every 30 s, moving with a real drive's lag (`VALVE_RUN_S`), the boiler's water 16 K warmer
-within half a minute: the mixed water never above the circuit's highest + 2 K for 60 s. The tests in fact 10 change on purpose; no other existing test may.
+within half a minute: it failed, so rule 8. The tests now hold that beside an open valve the plugin runs the setpoint goes by the ramp, and that at that pace the mixed water never stays above the circuit's highest + 2 K for 60 s. The tests in fact 10 change on purpose; no other existing test may.
 
 ## J4 impact
 
