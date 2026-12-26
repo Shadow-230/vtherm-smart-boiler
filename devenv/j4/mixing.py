@@ -22,7 +22,11 @@ that drive's fault.
   stuck open (B), the boiler's water hot (the outdoor temperature at −15 °C): the valve closed
   about 60 s after the water passes the maximum by 2 K, with its alarm and journal entry; still
   hot 180 s later, the second stage — the boiler's water capped at the circuit's maximum, with its
-  alarm; the fault ended, both alarms end.
+  alarm; the fault ended, both alarms end. B (W60): the 0 % counts only once the water is too hot,
+  and comes again about every minute while it is. Before all this a sound valve, B only: only the
+  bedroom and the bath calling, the valve already written closed and then opened once by hand — it
+  is told to close again, closes and the mixed water is back under the maximum, with no second
+  stage.
 - MV5: the mixed water's sensor lost — the valve closed at once, its alarm and journal entry; the
   sensor back, regulating again.
 - MV6: the hand-back — A: the target found before control put back, capped at the circuit's
@@ -41,6 +45,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import itertools
 import math
 import sys
 import time
@@ -81,6 +86,7 @@ EXCESS_K = 5.0
 OVERHEAT_K = 2.0
 OVERHEAT_S = 60.0
 STUCK_S = 180.0
+CLOSE_REPEAT_S = 60.0  # W60, B: a safety close is written again this often while it lasts
 HOLD_S = 900.0
 # How the scenarios judge: a control step and the entity's report, at most; the shown values'
 # rounding (0.1 K); the mixed water at its target within this, held this long; a write on the
@@ -145,6 +151,16 @@ COLD = -15.0
 HOT_ENOUGH = MIXING_MAX + OVERHEAT_K + 4.0
 OPENED_PCT = 90.0
 FORCE_S = 160.0  # B: the valve held open by hand this long: its full stroke and more
+# MV4 on B (W60). The close belongs to the alarm: written at most ``SAME_STEP_S`` before the look
+# that found it on — looks come every 5 s —, so a 0 % of the step before, the loop's own, never
+# counts. Its repeats are this near ``CLOSE_REPEAT_S`` apart (a control step and a report).
+REPEAT_SLACK_S = 20.0
+VALVE_RUN_S = 120.0  # the simulated valve's full stroke
+# The sound valve: opened by hand to at least this before it closes; in the simulator the water is
+# too hot some 80 s after the valve was opened, the alarm comes a minute later, and the valve is
+# shut again 4 to 5 minutes after it was opened: watched for this long at most.
+SOUND_OPENED_PCT = 50.0
+SOUND_S = 600.0
 # MV6: a target found before control above the circuit's maximum, put back at the maximum.
 FOUND_ABOVE = 50.0
 # MV7: the fixed target, its boiler water at least this plus the margin.
@@ -323,10 +339,10 @@ async def full_duty(r: Run, zones: Iterable[str]) -> float | None:
     return await until(r, ready, FULL_DUTY_WAIT_S, 5.0)
 
 
-async def start_heating(r: Run, zones: Iterable[str]) -> float:
-    """``zones`` calling, control on, until it heats past the ramp with the valve regulating.
-    Control goes on only once no other room calls: a room calling at its first step would claim
-    the boiler's water for the radiators' curve for the hold's 15 minutes."""
+async def control_on(r: Run, zones: Iterable[str]) -> None:
+    """``zones`` calling, then control on. It goes on only once no other room calls: a room calling
+    at its first step would claim the boiler's water for the radiators' curve for the hold's 15
+    minutes."""
     wanted = list(zones)
     await rooms(r, wanted)
     others = [zone for zone, _t in ZONES if zone not in wanted]
@@ -344,6 +360,12 @@ async def start_heating(r: Run, zones: Iterable[str]) -> float:
         )
     r.note(f"VT at full duty, the valves on {VALVE_ON_S:g} s, after {round(took_vt)} s")
     await r.switch(True)
+
+
+async def start_heating(r: Run, zones: Iterable[str]) -> float:
+    """``zones`` calling, control on (``control_on``), until it heats past the ramp with the valve
+    regulating."""
+    await control_on(r, zones)
     took = await until(r, lambda: regulating(r), SETTLE_S, 30.0)
     st = await r.st("control_state")
     if took is None:
@@ -753,13 +775,15 @@ async def _hot(r: Run) -> bool:
 
 class Watch:
     """MV4's look every few seconds: when the mixed water's last unbroken stretch above the
-    circuit's maximum + 2 K began (L52), when each alarm first came on, the drive as the first close found it, and the boiler's
-    water after the second stage."""
+    circuit's maximum + 2 K began (L52), when each alarm first came on, when the too-hot one first
+    went off again, the drive as the first close found it, and the boiler's water after the second
+    stage."""
 
     def __init__(self, r: Run) -> None:
         self.r = r
         self.hot_at: float | None = None
         self.on: dict[str, float] = {}
+        self.cooled_at: float | None = None
         self.at_close: dict[str, Any] = {}
         self.after_cap: list[float | None] = []
 
@@ -776,6 +800,9 @@ class Watch:
         for key in (ALARM_TOO_HOT, ALARM_NOT_CLOSING):
             if key not in self.on and await r.s(key) == "on":
                 self.on[key] = now
+        too_hot_was_on = ALARM_TOO_HOT in self.on and self.cooled_at is None
+        if too_hot_was_on and await r.s(ALARM_TOO_HOT) == "off":
+            self.cooled_at = now
         if ALARM_TOO_HOT in self.on and not self.at_close:
             self.at_close = await circuit(r)
         if ALARM_NOT_CLOSING in self.on:
@@ -825,23 +852,156 @@ def _within(delay: float | None, expected: float, slack: float) -> bool:
     return delay is not None and expected - 15.0 <= delay <= expected + slack
 
 
+def closes_after(r: Run, watch: Watch) -> list[float]:
+    """W60, B: when 0 % was written once the mixed water was too hot — from the control step the
+    too-hot alarm came on in until it first went off."""
+    alarm = watch.on.get(ALARM_TOO_HOT)
+    if alarm is None:
+        return []
+    ended = math.inf if watch.cooled_at is None else watch.cooled_at
+    return [
+        t
+        for t, value in timed_writes(r, alarm - SAME_STEP_S, DRIVE_ENTITY["position"])
+        if value == 0.0 and t <= ended
+    ]
+
+
+def repeat_gaps(closes: list[float], end: float) -> list[float]:
+    """The times between the closes, s, and from the last to ``end`` where that is over a repeat's
+    time: one that never came. None where there was no close."""
+    if not closes:
+        return []
+    gaps = [b - a for a, b in itertools.pairwise(closes)]
+    rest = end - closes[-1]
+    return [*gaps, rest] if rest > CLOSE_REPEAT_S + REPEAT_SLACK_S else gaps
+
+
+def _boiler_hot(r: Run) -> Callable[[], Awaitable[bool]]:
+    async def hot() -> bool:
+        target, reasons = await water(r)
+        return target is not None and target >= HOT_ENOUGH and "ramp" not in reasons
+
+    return hot
+
+
+def _calm(r: Run) -> Callable[[], Awaitable[bool]]:
+    async def calm() -> bool:
+        now = await mixed(r)
+        return (
+            now is not None
+            and now <= MIXING_MAX
+            and await r.s(ALARM_TOO_HOT) == "off"
+            and await r.s(ALARM_NOT_CLOSING) == "off"
+        )
+
+    return calm
+
+
+async def _sound_valve(r: Run) -> None:
+    """MV4's first part, B (W60): a sound valve whose last written position is 0 % — its circuit
+    calls for nothing, the bedroom and the bath heat with hot water — is opened once by hand. The
+    simulator's floor pump turns with the boiler's, so the mixed water runs too hot all the same:
+    closed for safety, and it closes. The valve put back closed whatever happened."""
+    entity = DRIVE_ENTITY["position"]
+    await control_on(r, [zone for zone in ALL if zone != MIXING_ZONE])
+    boiler_hot = _boiler_hot(r)
+
+    async def closed_and_hot() -> bool:
+        found, flow = await circuit(r), _number(await r.s(BOILER_FLOW))
+        return (
+            found.get("state") == "idle"
+            and _number(found.get("command")) == 0.0
+            and await _valve_at(r, 0.0)
+            and flow is not None
+            and flow >= HOT_ENOUGH
+            and await boiler_hot()
+        )
+
+    if await until(r, closed_and_hot, SETTLE_S, 30.0) is None:
+        raise AssertionError(
+            f"never the floor's valve closed beside hot water: {await circuit(r)}, the valve at "
+            f"{await r.s(VALVE_POSITION)} %, the water {await water(r)}, {await r.s(BOILER_FLOW)}"
+        )
+    watch, calm = Watch(r), _calm(r)
+    widest, shut_at = 0.0, None
+    waters: list[float] = []
+    try:
+        began = time.time()
+        await r.ha.call("number", "set_value", entity_id=entity, value=100.0)
+        r.note("the floor's valve, written closed before, opened once by hand")
+        while time.time() - began < SOUND_S:
+            await r.ha.wait(5)
+            await watch.look()
+            position = _number(await r.s(VALVE_POSITION))
+            widest = max(widest, position or 0.0)
+            if ALARM_TOO_HOT not in watch.on:
+                continue
+            target = (await water(r))[0]
+            waters += [] if target is None else [target]
+            if shut_at is None and position is not None and position <= 0.5:
+                shut_at = time.time()
+            if shut_at is not None and await calm():
+                break
+        hot_at, alarm = watch.hot_at, watch.on.get(ALARM_TOO_HOT)
+        r.check(
+            hot_at is not None and widest >= SOUND_OPENED_PCT,
+            f"a sound valve opened by hand to {widest} %, the mixed water past "
+            f"{MIXING_MAX + OVERHEAT_K:g} °C",
+        )
+        trip = None if hot_at is None or alarm is None else alarm - hot_at
+        r.check(
+            _within(trip, OVERHEAT_S, STEP_S),
+            f"a sound valve's alarm about {OVERHEAT_S:g} s after the limit: "
+            f"{trip and round(trip)} s",
+        )
+        closes = closes_after(r, watch)
+        r.check(
+            bool(closes),
+            f"a sound valve told to close once the water was too hot: 0 % written {len(closes)} "
+            f"times, all writes {writes(r, began, entity)[-4:]}",
+        )
+        shut = None if shut_at is None or alarm is None else shut_at - alarm
+        r.check(
+            shut is not None and shut <= VALVE_RUN_S + STEP_S,
+            f"a sound valve shut within its run: {shut and round(shut)} s after the alarm, at "
+            f"{await r.s(VALVE_POSITION)} %",
+        )
+        r.check(
+            await calm(),
+            f"the mixed water back under {MIXING_MAX:g} °C, no alarm: {await mixed(r)} after "
+            f"{round(time.time() - began)} s",
+        )
+        r.check(
+            ALARM_NOT_CLOSING not in watch.on
+            and bool(waters)
+            and min(waters) > MIXING_MAX + ROUNDING_K,
+            f"no second stage for a valve that closes: the boiler's water at least "
+            f"{min(waters, default=None)}",
+        )
+    finally:
+        if not await _valve_at(r, 0.0):
+            await r.ha.call("number", "set_value", entity_id=entity, value=0.0)
+            await until(r, calm, 900, 15.0)
+
+
 async def MV4(r: Run):
-    """I28.4: the mixed water too hot — at −15 °C outdoors both circuits calling, the
+    """I28.4: the mixed water too hot, at −15 °C outdoors. B first (W60), a sound valve: the
+    bedroom and the bath calling, the floor's valve already written closed, then opened once by
+    hand — the alarm about 60 s after the water passes the limit, 0 % written then, the valve shut,
+    the water back under the maximum, no second stage. Then both drives: both circuits calling, the
     controller's target held at its highest (A) or the valve stuck open (B): about 60 s after the
     mixed water passes the circuit's maximum + 2 K the valve is closed (A: the controller's
-    lowest written; B: 0 %), alarm_mixed_water_too_hot on, journaled; still hot 180 s after the
-    close, alarm_mixing_valve_not_closing on and the boiler's water capped at the circuit's
-    maximum; the fault ended, the mixed water back and both alarms off"""
+    lowest written; B: 0 %, written once the water is too hot and again about every minute while
+    it is), alarm_mixed_water_too_hot on, journaled; still hot 180 s after the close,
+    alarm_mixing_valve_not_closing on and the boiler's water capped at the circuit's maximum; the
+    fault ended, the mixed water back and both alarms off"""
     drive = await need_circuit(r)
     try:
         await r.sim("set_outdoor", temperature=COLD)
+        if drive == "position":
+            await _sound_valve(r)
         await start_heating(r, ALL)
-
-        async def boiler_hot() -> bool:
-            target, reasons = await water(r)
-            return target is not None and target >= HOT_ENOUGH and "ramp" not in reasons
-
-        if await until(r, boiler_hot, SETTLE_S, 30.0) is None:
+        if await until(r, _boiler_hot(r), SETTLE_S, 30.0) is None:
             raise AssertionError(f"the boiler's water never hot enough: {await water(r)}")
         watch = Watch(r)
         began = await _force_open(r, drive, watch)
@@ -849,6 +1009,7 @@ async def MV4(r: Run):
         while time.time() < deadline and not watch.capped_long_enough():
             await watch.look()
             await r.ha.wait(5)
+        ended = watch.cooled_at or time.time()
         hot_at, on = watch.hot_at, watch.on
         r.check(hot_at is not None, f"the mixed water past {MIXING_MAX + OVERHEAT_K:g} °C")
         trip = None if hot_at is None or ALARM_TOO_HOT not in on else on[ALARM_TOO_HOT] - hot_at
@@ -862,9 +1023,19 @@ async def MV4(r: Run):
             found.get("state") == "safety" and found.get("safety") == "too_hot",
             f"the drive closed for safety: {found.get('state')} {found.get('safety')}",
         )
-        lowest_value = await lowest(r, drive)
-        sent = writes(r, began, DRIVE_ENTITY[drive])
-        r.check(lowest_value in sent, f"the close written ({lowest_value}): {sent[-4:]}")
+        if drive == "position":
+            closes = closes_after(r, watch)
+            r.check(bool(closes), f"0 % written once the water was too hot: {len(closes)} times")
+            gaps = repeat_gaps(closes, ended)
+            r.check(
+                bool(gaps) and all(abs(g - CLOSE_REPEAT_S) <= REPEAT_SLACK_S for g in gaps),
+                f"0 % written again about every {CLOSE_REPEAT_S:g} s while it was too hot: "
+                f"{[round(g) for g in gaps]} s apart",
+            )
+        else:
+            lowest_value = await lowest(r, drive)
+            sent = writes(r, began, DRIVE_ENTITY[drive])
+            r.check(lowest_value in sent, f"the close written ({lowest_value}): {sent[-4:]}")
         causes = await closed_causes(r, began)
         r.check("too_hot" in causes, f"journaled: {causes}")
         stuck = (
@@ -883,17 +1054,7 @@ async def MV4(r: Run):
             f"{min(capped, default=None)}",
         )
         await _release(r, drive)
-
-        async def calm() -> bool:
-            now = await mixed(r)
-            return (
-                now is not None
-                and now <= MIXING_MAX
-                and await r.s(ALARM_TOO_HOT) == "off"
-                and await r.s(ALARM_NOT_CLOSING) == "off"
-            )
-
-        back = await until(r, calm, 900, 15.0)
+        back = await until(r, _calm(r), 900, 15.0)
         r.check(
             back is not None,
             f"the fault ended: the mixed water {await mixed(r)} and both alarms off "
@@ -910,8 +1071,9 @@ async def MV4(r: Run):
 
 async def MV5(r: Run):
     """I28.4: the mixed water's sensor lost (fail_signal mixed_water) — the valve closed at once
-    (A: the controller's lowest; B: 0 %), alarm_mixed_sensor_lost on, journaled, the radiators
-    still heated; the sensor back, the alarm off and the drive regulating again"""
+    (A: the controller's lowest; B: 0 %; written after the loss, W60), alarm_mixed_sensor_lost on,
+    journaled, the radiators still heated; the sensor back, the alarm off and the drive regulating
+    again"""
     drive = await need_circuit(r)
     try:
         await start_heating(r, ALL)
@@ -931,6 +1093,8 @@ async def MV5(r: Run):
         lowest_value = await lowest(r, drive)
         command = _number(found.get("command"))
         r.check(command == lowest_value, f"closed: its command {command}, {lowest_value} asked")
+        sent = writes(r, t, DRIVE_ENTITY[drive])
+        r.check(lowest_value in sent, f"the close written after the loss: {sent}")
         if drive == "position":
             shut = await until(r, lambda: _valve_at(r, 0.0), 150, 5.0)
             r.check(shut is not None, f"the valve shut: {await r.s(VALVE_POSITION)} %")

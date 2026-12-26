@@ -535,6 +535,83 @@ async def test_mv4_fails_where_the_valve_is_never_closed_for_heat(
         assert check in failed(r), r.notes
 
 
+def _closes_as(monkeypatch: pytest.MonkeyPatch, *, when_it_begins: bool) -> None:
+    """The plugin's position drive with W60 taken away: a close written only where the last value
+    written was above 0 % — or, ``when_it_begins``, also as a safety close begins, never again."""
+    from custom_components.vtherm_smart_boiler.core import mixing
+
+    real = mixing._closed
+
+    def closed(drive: Any, now: float, state: Any) -> tuple[Any, float | None]:
+        write = not drive.holding or drive.position is None or drive.position > 0
+        safety = mixing.DriveState.SAFETY
+        if when_it_begins and state is safety and drive.state is not safety:
+            write = True
+        after, _value = real(drive, now, state)
+        written_at = now if write else drive.written_at
+        return dataclasses.replace(after, written_at=written_at), 0.0 if write else None
+
+    monkeypatch.setattr(mixing, "_closed", closed)
+
+
+@pytest.mark.parametrize("bench", ["entity"], indirect=True)
+async def test_mv4_fails_where_the_valve_is_told_to_close_only_before_the_alarm(
+    bench: Bench, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """W60: a plugin whose 0 % all came before the water was too hot — its loop's own while the
+    valve was forced open, the idle one before a hand opened the valve. The sound valve then
+    stays open and the second stage comes; the scenario closes it before it goes on."""
+    _closes_as(monkeypatch, when_it_begins=False)
+    r = await bench.scenario("MV4")
+    mixing = sys.modules["mixing"]
+    sent = mixing.timed_writes(r, 0.0, "number.boiler_sim_mixing_valve")
+    opened, forced = [t for t, value in sent if value == 100.0][:2]
+    # The sound valve: no close in its whole watch, then the runner's own.
+    put_back = next(t for t, value in sent if t > opened and value == 0.0)
+    assert opened + mixing.SOUND_S <= put_back < forced
+    # The stuck one: the loop's own 0 % while it was forced open, which counts for nothing.
+    assert any(value == 0.0 and forced < t < forced + mixing.FORCE_S for t, value in sent)
+    for check in (
+        "a sound valve told to close once the water was too hot",
+        "a sound valve shut within its run",
+        "no second stage for a valve that closes",
+        "0 % written once the water was too hot",
+        "0 % written again about every 60 s while it was too hot",
+    ):
+        assert check in failed(r), r.notes
+
+
+@pytest.mark.parametrize("bench", ["entity"], indirect=True)
+async def test_mv4_fails_where_the_close_is_never_repeated(
+    bench: Bench, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """W60: a plugin that writes 0 % as the close begins and never again: enough for the sound
+    valve, not for the stuck one."""
+    _closes_as(monkeypatch, when_it_begins=True)
+    r = await bench.scenario("MV4")
+    assert failed(r) == ["0 % written again about every 60 s while it was too hot"], r.notes
+
+
+@pytest.mark.parametrize("bench", ["entity"], indirect=True)
+async def test_mv5_fails_where_the_close_was_written_only_before_the_loss(
+    bench: Bench, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """W60: a plugin that shows the valve's command closed but has written nothing since the
+    sensor was lost."""
+    from custom_components.vtherm_smart_boiler.core import mixing
+
+    real = mixing._closed
+
+    def silent(drive: Any, now: float, state: Any) -> tuple[Any, float | None]:
+        after, value = real(drive, now, state)
+        return after, None if state is mixing.DriveState.SAFETY else value
+
+    monkeypatch.setattr(mixing, "_closed", silent)
+    r = await bench.scenario("MV5")
+    assert "the close written after the loss" in failed(r), r.notes
+    assert "closed" not in failed(r)
+
+
 @pytest.mark.parametrize("bench", ["entity"], indirect=True)
 async def test_mv5_fails_where_a_lost_sensor_leaves_the_valve_open(
     bench: Bench, monkeypatch: pytest.MonkeyPatch
@@ -595,7 +672,8 @@ def test_the_runner_judges_by_the_plugin_s_numbers(runner: Any) -> None:
     module = runner("mixing")
     assert module.EXCESS_K == mixing.EXCESS_FIRST_K[CircuitControl.MIXING_VALVE]
     assert (module.OVERHEAT_K, module.OVERHEAT_S) == (mixing.OVERHEAT_K, mixing.OVERHEAT_S)
-    assert module.STUCK_S == mixing.STUCK_S
+    assert (module.STUCK_S, module.VALVE_RUN_S) == (mixing.STUCK_S, mixing.VALVE_RUN_S)
+    assert module.CLOSE_REPEAT_S == mixing.CLOSE_REPEAT_S  # W60
     assert module.HOLD_S == water.HOLD_S
     setup = sys.modules["setup_instance"]
     assert setup.MIXING_MAX == MIXING_FLOOR_MAX_C
@@ -694,6 +772,38 @@ def test_the_runner_reads_only_finite_numbers_and_its_own_writes(runner: Any) ->
     r = SimpleNamespace(ha=SimpleNamespace(calls=calls))
     assert mixing.writes(r, 10.0, target) == [29.5, 30.0]
     assert mixing.timed_writes(r, 10.0, target) == [(10.0, 29.5), (15.0, 30.0)]
+
+
+def test_the_runner_counts_only_the_closes_of_the_alarm(runner: Any) -> None:
+    """W60: a 0 % of the control step the alarm came on in, or later while it lasts: not the
+    loop's own of the step before, not another value, not another entity's, not one after the
+    alarm; none without an alarm. A repeat that never came is a gap."""
+    from types import SimpleNamespace
+
+    mixing = runner("mixing")
+    valve = "number.boiler_sim_mixing_valve"
+
+    def write(t: float, value: Any, entity: str = valve) -> tuple[float, str, str, dict[str, Any]]:
+        return (t, "number", "set_value", {"entity_id": entity, "value": value})
+
+    calls = [
+        write(985.0, 0),  # the loop's own, a control step before the close
+        write(995.0, 0),  # the close: the look sees the alarm 5 s later
+        write(1001.0, 100),
+        write(1002.0, None),
+        write(1003.0, 0, "number.boiler_sim_mixing_target"),
+        write(1055.0, 0.0),
+        write(1300.0, 0),  # the alarm off since 1200
+    ]
+    watch = mixing.Watch(SimpleNamespace(ha=SimpleNamespace(calls=calls)))
+    assert mixing.closes_after(watch.r, watch) == []
+    watch.on["alarm_mixed_water_too_hot"] = 1000.0
+    watch.cooled_at = 1200.0
+    assert mixing.closes_after(watch.r, watch) == [995.0, 1055.0]
+    assert mixing.repeat_gaps([995.0, 1055.0], 1120.0) == [60.0]
+    assert mixing.repeat_gaps([995.0, 1055.0], 1200.0) == [60.0, 145.0]
+    assert mixing.repeat_gaps([995.0], 1200.0) == [205.0]
+    assert mixing.repeat_gaps([], 1200.0) == []
 
 
 def test_the_mixing_scenarios_run_on_the_two_mixing_roles(runner: Any) -> None:
