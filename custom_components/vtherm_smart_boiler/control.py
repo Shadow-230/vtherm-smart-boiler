@@ -1004,7 +1004,8 @@ class ControlAlarm(StrEnum):
     MIXED_WATER_TOO_HOT = "mixed_water_too_hot"
     MIXED_SENSOR_LOST = "mixed_sensor_lost"
     # The second stage: the mixed water still too hot one valve run time and a minute after the
-    # close — the valve does not close —, or the close cannot be made (W41,
+    # close — the valve does not close —, or the close cannot be made (W41), or a valve run by
+    # position still counts as open so long after it, its mixed water's sensor lost (W60; both
     # ``core.mixing.WaterHold``); the boiler's water is capped at the circuit's maximum.
     MIXING_VALVE_NOT_CLOSING = "mixing_valve_not_closing"
     # W32 (R6.3): the circuit the boiler mixes itself was given back alone

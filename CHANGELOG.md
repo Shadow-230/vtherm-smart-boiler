@@ -71,6 +71,10 @@ are GitHub pre-releases.
 - **Minimum flow temperature**: burns are now judged with control on too, and a burn of 10 minutes
   or more counts even if Versatile Thermostat ended it. Before, in many houses hardly any burn
   counted.
+- **Mixing valve run by position**: when its water is too hot or its sensor is lost, the valve is
+  always told to close, again every minute. With the sensor lost and the valve still open after 3
+  minutes, the boiler's water is held at the circuit's highest. Before, a valve opened by hand or by
+  its own restart after the plugin had closed it was not told to close.
 - **Valves VT regulates**: a room with an open valve counts as calling, even if its head reports
   idle.
 - **Unstable ignition**: a failed start is no longer counted twice after a gateway restart.
