@@ -174,8 +174,9 @@ Each topic lives only in its file; do not copy it here.
   the rest of the tests run. Small fixes that belong together — the same file, or the same fault
   in several places — go into one pull request, not one each: every pull request into `qas` costs
   a full run (the owner, 2026-12-21). So before asking the owner about one, Claude looks for the
-  fault's other places and asks once. What belongs to another work item, or waits for a
-  separate decision of the owner, stays apart. The full run itself is not cut to save time: it
+  fault's other places and asks once. Finished changes of different work items
+  that are related go into one pull request too, each with its own plan and row on the board (the
+  owner, 2026-12-26). What waits for a separate decision of the owner stays apart. The full run itself is not cut to save time: it
   is what keeps a broken change out of `qas` (the owner, 2026-12-21). Auto-merge is off in the
   repository: Claude merges by hand once the checks
   pass. It never pushes to
