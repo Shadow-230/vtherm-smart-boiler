@@ -31,7 +31,7 @@ describe("localize", () => {
     };
     const allowed = new Set([
       "analyses.line", "analyses.no_line_too_few_days", "checks.why_few_starts", "checks.why_frequent_starts",
-      "checks.lowest_water_counting_band", "checks.progress_days", "checks.progress_first_threshold", "checks.progress_first_value",
+      "checks.lowest_water_counting_band", "checks.lowest_water_undecided_band", "checks.progress_days", "checks.progress_first_threshold", "checks.progress_first_value",
       "checks.progress_first_value_plain", "checks.why_heating_burns", "checks.why_monitored_days", "checks.why_some_starts", "hot_water.request_hint",
       "hot_water.request_state.asked", "hot_water.request_state.no_charge", "hot_water.request_state.unknown",
       "hot_water.seen_detail", "hot_water.seen_none", "journal.hint", "range.own_hint",

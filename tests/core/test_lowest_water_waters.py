@@ -247,24 +247,58 @@ def test_a_throttled_room_of_another_circuit_does_not_throttle_the_main_curves_b
     assert bands_of(past, history=history).main == (WaterBand(30, 30, 30),)
 
 
-def test_the_main_curves_own_throttled_rooms_still_leave_the_burn_out() -> None:
+def test_the_main_curves_own_throttled_rooms_still_keep_the_burn_from_being_short() -> None:
     """Negative: every room of the main curve throttled (and the floor's too): throttled
-    emitters, not the water's floor — nothing counted."""
+    emitters, not the water's floor — W54: the 30 burns are counted, as undecided, none short."""
     past = Past()
     past.burns(30, 3, MAIN, valve=0.1, setpoint=30.0)
     history = _with_a_throttled_bath(past)
-    assert bands_of(past, history=history).main == ()
-    assert bands_of(past, ONE_WATER, history=history).main == ()
+    assert bands_of(past, history=history).main == (WaterBand(30, 30, 0, 30),)
+    assert bands_of(past, ONE_WATER, history=history).main == (WaterBand(30, 30, 0, 30),)
 
 
 def test_a_room_the_main_curve_does_not_hold_cannot_open_its_burn_either() -> None:
     """Negative: the bath open does not rescue a burn of the main curve whose own rooms are
-    throttled; with one water every room counts."""
+    throttled (undecided, W54); with one water every room counts."""
     past = Past()
     past.burns(30, 3, MAIN, valve=0.1, setpoint=30.0)
     history = _with_a_throttled_bath(past, valve=1.0)
-    assert bands_of(past, history=history).main == ()
+    assert bands_of(past, history=history).main == (WaterBand(30, 30, 0, 30),)
     assert bands_of(past, ONE_WATER, history=history).main == (WaterBand(30, 30, 30),)
+
+
+def test_a_long_burn_is_counted_in_the_list_of_the_water_it_was_of_alone() -> None:
+    """W54: a long burn of the floor's water is in no list; one of the device's water is the
+    device list's alone; one of the main curve's the main list's, throttled valves or not."""
+    past = Past()
+    past.burns(5, 15, MAIN, setpoint=30.0, valve=0.1)
+    past.burns(6, 15, (FLOOR,), setpoint=30.0)
+    past.burns(7, 15, DEVICE_ONLY, setpoint=36.0, demand_ends=True)
+    found = bands_of(past)
+    assert found.main == (WaterBand(30, 5, 0, 0),)
+    assert found.device == (WaterBand(36, 7, 0, 0),)
+
+
+def test_a_long_burn_whose_water_changes_after_ten_minutes_is_still_left_out() -> None:
+    """Negative: the water must be the list's holder's throughout the burn, not only through the
+    judged time: a burn of 20 minutes whose water becomes the floor's or unknown at minute 15."""
+    past = Past()
+    past.burns(5, 20, MAIN, setpoint=30.0)
+    for changes_to in ((FLOOR,), None, ()):
+        start = past.plant.t
+        past.water.append(start - 5.0, MAIN)
+        past.water.append(start + 900.0, changes_to)
+        past.plant.burn(20, setpoint=30.0)
+    assert bands_of(past).main == (WaterBand(30, 5, 0, 0),)
+
+
+def test_undecided_burns_follow_whose_water_it_was_too() -> None:
+    """Short burns the call ended, of the floor's water, are not the main curve's undecided
+    burns: 10 of each, 10 counted."""
+    past = Past()
+    past.burns(10, 3, MAIN, setpoint=30.0, demand_ends=True)
+    past.burns(10, 3, (FLOOR,), setpoint=30.0, demand_ends=True)
+    assert bands_of(past).main == (WaterBand(30, 10, 0, 10),)
 
 
 # --- the judgement over days, in a house with several --------------------------------------------
@@ -330,3 +364,19 @@ def test_nothing_heating_is_still_not_applicable_whatever_the_water(
     found = _suggest(days, replace(context, nothing_heats=True))
     assert found.state is SuggestionState.NOT_APPLICABLE
     assert found.value is None
+
+
+@pytest.mark.parametrize("context", [PLUGIN, DEVICE], ids=["plugin", "device"])
+def test_a_band_not_known_in_the_list_that_counts_is_undecided_whatever_the_other_list_says(
+    context: SuggestionContext,
+) -> None:
+    """W54: the judged list's band whose burns cannot say is ``undecided``, with the group it
+    speaks of; the other list's good band does not rescue it."""
+    unknown = (WaterBand(30, 30, 12, 6),)
+    good = (WaterBand(30, 30, 3),)
+    own_first = (unknown, good) if context is PLUGIN else (good, unknown)
+    found = _suggest([_day(0, *own_first)], context)
+    assert found.state is SuggestionState.UNDECIDED
+    assert found.value is None
+    assert (found.counted, found.short, found.undecided) == (30, 12, 6)
+    assert found.group == (MAIN_GROUP if context is PLUGIN else None)

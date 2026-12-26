@@ -1693,6 +1693,7 @@
               "suggestion": "Kocioł wciąż się wyłącza: wartość do rozważenia",
               "good_enough": "Wystarczy: większość cykli jest dość długa",
               "short_everywhere": "Nie ma czego proponować: kocioł wyłącza się za wcześnie przy każdej dość często widzianej temperaturze wody",
+              "undecided": "Nie wiadomo: zbyt wielu cykli nie da się ocenić",
               "no_data": "Jeszcze za mało cykli w którymkolwiek przedziale temperatury wody",
               "inactive": "Brak potrzebnego sygnału",
               "not_applicable": "Teraz nie ma czego proponować"
@@ -1719,7 +1720,10 @@
             "name": "Policzone cykle pracy palnika w ocenianym przedziale"
           },
           "short_share": {
-            "name": "Krótkie cykle pracy palnika w ocenianym przedziale (%)"
+            "name": "Na pewno krótkie cykle pracy palnika w ocenianym przedziale (%)"
+          },
+          "undecided_burns": {
+            "name": "Cykle w ocenianym przedziale, których nie da się ocenić"
           },
           "reference": {
             "name": "Oceniany przedział nastawy wody: od"
@@ -1728,7 +1732,7 @@
             "name": "Oceniany przedział nastawy wody: do"
           },
           "bands": {
-            "name": "Przedziały nastawy wody: cykle policzone i krótkie"
+            "name": "Przedziały nastawy wody: cykle policzone, krótkie i nierozstrzygnięte"
           },
           "band_burns_needed": {
             "name": "Cykle potrzebne, by przedział ocenić"

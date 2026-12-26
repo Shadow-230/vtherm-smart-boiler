@@ -4080,17 +4080,28 @@ temperature, as the "Minimum flow temperature for mild weather"; it never change
 **How the suggestion is judged.**
 
 - **Water bands.** Each complete heating burn goes into a 2 K band of the water setpoint at its
-  start (30–32 °C, 32–34 °C and so on, from 10 to 90 °C). It counts when heat was called
-  throughout, no hot water was made, it ended on temperature and a calling room's valve was at
-  least half open. A burn is short when it ended within 10 minutes while a room still wanted
-  heat. Where several waters are given, only the burns of the water in question count.
-- **What is judged.** The coldest band with at least 20 burns. If at most half of its burns are
-  short, it is **good enough**, and the card says "No change needed". If more than half are short
-  and a warmer band with 20 burns is not, the suggestion is one 2 K step up. That is the judged
-  band's upper edge (30–32 °C short: 32 °C), never above 50 °C and never closer than 2 K below
-  the lowest cap. It is one step only: warm bands come from cold weather, when burns are long
-  anyway. The next step needs new evidence, so a second suggestion may follow some days after
-  you act on the first.
+  start (30–32 °C, 32–34 °C and so on, from 10 to 90 °C). It is looked at
+  when heat was called at its start and no hot water was made. Where several waters are given, only the burns of the water in question
+  count. There are three kinds:
+  - **Long**: it lasted 10 minutes or more. It counts whatever ended it and however open the
+    valves were.
+  - **Short**: it ended sooner, heat was called throughout and at its end, the water reached its
+    setpoint, a calling room's valve was at least half open, and the water at the start was
+    below the setpoint.
+  - **Undecided**: any other burn that was looked at, for example where VT ended the call early,
+    the valves were throttled, or the setpoint moved more than 2 K in the first 10 minutes. It
+    says nothing sure.
+- **What is judged.** The coldest band with at least 20 burns, of all three kinds. Two shares are
+  worked out: the least (short burns of all) and the most (short plus undecided, of all). The
+  band is **good enough** where even the most is at most half; the card says "No change needed",
+  with no number. It is mostly short where even the least is above half.
+- **The suggestion.** If the band is mostly short and a warmer band with 20 burns is good
+  enough, the suggestion is one 2 K step up. That is the judged band's upper edge
+  (30–32 °C short: 32 °C), never above 50 °C and never closer than 2 K
+  below the lowest cap. It is one step only: warm bands come from cold weather, when burns are
+  long anyway. The next step needs new evidence, so a second suggestion may follow some days
+  after you act on the first. Where the shares do not settle it, the card says **Cannot tell**,
+  with how many burns could not be judged, and gives no value.
 - **Short at every water temperature.** If every band with enough burns is mostly short, there
   is no value to propose (the state `short_everywhere`). Nothing seen says that warmer water
   would help; the cause may be the rooms' control or a boiler too large. See the breaks in the
@@ -4104,8 +4115,10 @@ temperature, as the "Minimum flow temperature for mild weather"; it never change
   lowest water set are left out. After you change the lowest water setting, only the days begun
   since the change count, in every band. So the sensor counts anew for a while, and shows
   "Counting" until 20 burns are in again.
-- **What it cannot tell.** The coldest bands come in mild weather, when fewer rooms call. Closed
-  valves and calls that ended are filtered out. Longer burns are likely after a raise; fewer
+- **What it cannot tell.** The coldest bands come in mild weather, when fewer rooms call. A burn
+  that VT ended early, or that throttled valves made unclear, is undecided or long, not
+  dropped. Days counted by an earlier version are counted again, as far as the 8-day history
+  reaches; older ones say nothing. Longer burns are likely after a raise; fewer
   starts are not certain.
 - **The estimate from the boiler's power.** Beside it, the sensor may give an "about" value: the
   curve's own water, its shift included, at the outdoor temperature where the house needs the

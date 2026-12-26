@@ -640,11 +640,14 @@
       "inactive": "Bez propozycji: brakuje potrzebnego sygnału.",
       "good_enough": "Bez propozycji: większość cykli grzania trwa dość długo, więc kocioł nie wyłącza się raz za razem.",
       "not_applicable": "Teraz bez propozycji: nic nie grzeje albo wyższa wartość nie mieści się pod maksimum wody.",
-      "short_everywhere": "Kocioł wyłącza się za wcześnie przy każdej temperaturze wody widzianej dość często. Zobacz przerwy w diagnozie."
+      "short_everywhere": "Kocioł wyłącza się za wcześnie przy każdej temperaturze wody widzianej dość często. Zobacz przerwy w diagnozie.",
+      "undecided": "Bez propozycji: za wiele cykli grzania nie da się ocenić, więc nie wiadomo, czy woda jest za zimna."
     },
     "lowest_water_no_change": "Bez zmian",
     "lowest_water_counting": "Liczenie",
     "lowest_water_no_value": "Brak wartości do zaproponowania",
+    "lowest_water_cannot_tell": "Nie da się ocenić",
+    "lowest_water_undecided_band": "Przy {band} nie da się ocenić {undecided} z {counted} cykli: najczęściej skończyły się wcześnie, bo VT zakończył wezwanie, albo przy przymkniętych zaworach, albo nastawa wody się zmieniła.",
     "lowest_water_none": "Nic do zaproponowania",
     "lowest_water_good_band": "Przy najzimniejszej wodzie widzianej dość często, {band}, większość cykli trwa dość długo.",
     "lowest_water_counting_band": "{counted} z {needed} cykli przy {band}.",

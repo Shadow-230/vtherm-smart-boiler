@@ -140,8 +140,24 @@ the water temperature after them).
     nothing to the boiler until a control mode is chosen; "Control on" stays, as the stop that hands
     the boiler back at once, on by default after the setup; the forced cases (a write path through
     a cloud service, no checked device file) stay blockers.
-- **After VTherm Fine-Grained Demand's release:** Smart Boiler brought in line (its "rooms cannot
-  call" warning removed, the texts and analyses on VT's thresholds, W23); **fewer starts** — W5,
+- **After the release of VTherm Fine-Grained Demand (FGD):** Smart Boiler brought in line (its "rooms cannot
+  call" warning removed, the texts and analyses on VT's thresholds, W23). The owner's decision of
+  2026-12-26: this is made after 0.3.0, together with FGD's release. While FGD controls, the
+  section "VT thresholds" stays, with a note that Fine-Grained Demand decides about the boiler
+  and those thresholds act only where it does not work. "Rooms that cannot start the boiler
+  alone" and its repair notice go, as they are worked out from VT's thresholds. Smart Boiler
+  does not repeat what FGD's tiles show: who calls, why, and the sum. Where FGD is absent, waits or
+  does not work, the section stays as it is, told by FGD's entity, not by its installation.
+  To check before coding (FGD as its project told it on 2026-12-26): domain
+  `vtherm_fine_grained_demand`; the main `binary_sensor` with unique id `<entry_id>_heat_call`,
+  found by domain and unique id, never by name; it decides only where its attribute `control` is
+  `active` and its state is on or off (else waiting, unsupported, taken or not_configured; state
+  unknown: VT's thresholds decide); it removes the dashboard tile
+  `core_central_boiler.widget.boiler_power`, by which Smart Boiler's tile is placed, and replaces
+  `...widget.boiler` and `...widget.thermostat`, so the dashboard is viewed with both plugins;
+  Smart Boiler does not register in VT as a decider nor use FGD's WebSocket command; FGD needs a
+  VT with its change 2358, not in VT up to 13.0.2.
+- **After FGD's release too: fewer starts** — W5,
   W2 and W8 acting, opt-in and off by default — only once the owner has decided whether Smart
   Boiler may hold the burner against VT's call (principle 12; the owner, 2026-12-15: later,
   ideally after that plugin), on 0.4's counts and the simulator; W21's second part, with VT's

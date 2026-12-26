@@ -1693,6 +1693,7 @@
               "suggestion": "The boiler keeps stopping: a value to consider",
               "good_enough": "Good enough: most burns are long enough",
               "short_everywhere": "No value to propose: the boiler stops early at every water temperature seen often enough",
+              "undecided": "Cannot tell: too many burns cannot be judged",
               "no_data": "Not enough burns yet in any band of the water temperature",
               "inactive": "A signal it needs is missing",
               "not_applicable": "Nothing to suggest now"
@@ -1719,7 +1720,10 @@
             "name": "Burns counted in the judged band"
           },
           "short_share": {
-            "name": "Short burns in the judged band (%)"
+            "name": "Known short burns in the judged band (%)"
+          },
+          "undecided_burns": {
+            "name": "Burns that cannot be judged in the judged band"
           },
           "reference": {
             "name": "Judged band of the water's setpoint: from"
@@ -1728,7 +1732,7 @@
             "name": "Judged band of the water's setpoint: to"
           },
           "bands": {
-            "name": "Bands of the water's setpoint: burns counted and short"
+            "name": "Bands of the water's setpoint: burns counted, short and undecided"
           },
           "band_burns_needed": {
             "name": "Burns a band needs to be judged"

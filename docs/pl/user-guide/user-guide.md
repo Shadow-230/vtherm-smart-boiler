@@ -4223,17 +4223,30 @@ wody jako „Minimalną temperaturę zasilania na łagodne dni”; sama nigdy je
 **Jak podpowiedź jest oceniana.**
 
 - **Przedziały wody.** Każdy pełny cykl grzania trafia do przedziału 2 K nastawy wody na jego
-  początku (30–32 °C, 32–34 °C i tak dalej, od 10 do 90 °C). Liczy się, gdy przez cały czas
-  wołano o ciepło, nie robiono ciepłej wody, skończył się na temperaturze, a zawór wołającego
-  pokoju był otwarty co najmniej do połowy. Cykl jest krótki, gdy skończył się w ciągu 10 minut,
-  choć pokój wciąż chciał ciepła. Gdy daje się kilka wód, liczą się tylko cykle danej wody.
-- **Co jest oceniane.** Najzimniejszy przedział z co najmniej 20 cyklami. Jeśli najwyżej połowa
-  jego cykli jest krótka, jest **dość dobry**, a karta mówi „Bez zmian”. Jeśli więcej niż połowa
-  jest krótka, a cieplejszy przedział z 20 cyklami nie jest, podpowiedź to jeden krok o 2 K w
+  początku (30–32 °C, 32–34 °C i tak dalej, od 10 do 90 °C). Cykl jest
+  oceniany, gdy na jego początku wołano o ciepło i nie robiono ciepłej wody. Gdy daje się kilka wód, liczą się tylko cykle danej wody.
+  Są trzy rodzaje:
+  - **Długi**: trwał 10 minut lub dłużej. Liczy się, cokolwiek go zakończyło i jak bardzo były
+    otwarte zawory.
+  - **Krótki**: skończył się wcześniej, przez cały czas i na końcu wołano o ciepło, woda doszła
+    do nastawy, zawór wołającego pokoju był otwarty co najmniej do połowy, a woda na początku
+    była poniżej nastawy.
+  - **Nierozstrzygnięty**: każdy inny oceniany cykl, na przykład gdy VT szybko zakończył
+    wezwanie, zawory były przymknięte albo nastawa zmieniła się w pierwszych 10 minutach o ponad
+    2 K. Nie mówi niczego pewnego.
+- **Co jest oceniane.** Najzimniejszy przedział z co najmniej 20 cyklami, wszystkich trzech
+  rodzajów. Liczy się dwa udziały: najmniejszy (krótkie z wszystkich) i największy (krótkie plus
+  nierozstrzygnięte, z wszystkich). Przedział jest **dość dobry**, gdy nawet największy jest
+  najwyżej połową; karta mówi „Bez zmian”, bez liczby. Jest w większości krótki, gdy nawet
+  najmniejszy jest ponad połową.
+- **Podpowiedź.** Jeśli przedział jest w większości krótki, a cieplejszy przedział z 20
+  cyklami jest dość dobry, podpowiedź to jeden krok o 2 K w
   górę. To górna granica ocenianego przedziału (30–32 °C krótkie: 32 °C), nigdy powyżej 50 °C i
   nigdy bliżej niż 2 K poniżej najniższego ograniczenia. Tylko jeden krok: ciepłe przedziały
   biorą się z zimnej pogody, gdy cykle i tak są długie. Następny krok wymaga nowych dowodów, więc
-  kolejna podpowiedź może przyjść po kilku dniach od tego, jak zastosujesz pierwszą.
+  kolejna podpowiedź może przyjść po kilku dniach od tego, jak zastosujesz pierwszą. Gdy udziały
+  nie rozstrzygają, karta mówi **Nie da się ocenić**, z liczbą cykli, których nie dało się
+  ocenić, i nie podaje wartości.
 - **Krótkie przy każdej temperaturze wody.** Gdy każdy przedział z dość liczną próbą jest w
   większości krótki, nie ma wartości do zaproponowania (stan `short_everywhere`). Nic z
   widzianego nie mówi, że cieplejsza woda by pomogła; przyczyną może być sterowanie pokojów albo
@@ -4248,7 +4261,9 @@ wody jako „Minimalną temperaturę zasilania na łagodne dni”; sama nigdy je
   najniższej wody liczą się tylko dni rozpoczęte od zmiany, w każdym przedziale. Czujnik liczy
   więc na nowo i przez pewien czas pokazuje „Liczenie”, aż znów zbierze 20 cykli.
 - **Czego nie wie.** Najzimniejsze przedziały przypadają na łagodną pogodę, gdy woła mniej
-  pokoi. Zamknięte zawory i skończone wezwania są odfiltrowane. Dłuższe cykle po podniesieniu są
+  pokoi. Cykl, który VT szybko zakończył albo który przymknięte zawory zrobiły niejasnym, jest
+  nierozstrzygnięty lub długi, nie jest odrzucany. Dni policzone przez wcześniejszą wersję
+  liczy się na nowo, tak daleko, jak sięga 8-dniowa historia; starsze nic nie mówią. Dłuższe cykle po podniesieniu są
   prawdopodobne; mniej startów nie jest pewne.
 - **Szacunek z mocy kotła.** Obok czujnik może podać wartość „około”: własną wodę krzywej, z jej
   przesunięciem, przy temperaturze zewnętrznej, przy której dom potrzebuje najniższej mocy

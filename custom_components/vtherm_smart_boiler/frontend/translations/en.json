@@ -640,11 +640,14 @@
       "inactive": "Nothing proposed: a signal it needs is missing.",
       "good_enough": "Nothing proposed: most heating burns last long enough, so the boiler does not keep stopping.",
       "not_applicable": "Nothing proposed now: nothing heats, or no higher value fits under the water's maximum.",
-      "short_everywhere": "The boiler stops early at every water temperature seen often enough. See the breaks in the diagnosis."
+      "short_everywhere": "The boiler stops early at every water temperature seen often enough. See the breaks in the diagnosis.",
+      "undecided": "Nothing proposed: too many heating burns cannot be judged, so the evidence does not say whether the water is too cold."
     },
     "lowest_water_no_change": "No change needed",
     "lowest_water_counting": "Counting",
     "lowest_water_no_value": "No value to propose",
+    "lowest_water_cannot_tell": "Cannot tell",
+    "lowest_water_undecided_band": "At {band}, {undecided} of {counted} burns could not be judged: most often they ended early because VT ended its call, or with throttled valves, or the water's setpoint moved.",
     "lowest_water_none": "Nothing to propose",
     "lowest_water_good_band": "At the coldest water seen often enough, {band}, most burns are long enough.",
     "lowest_water_counting_band": "{counted} of {needed} burns at {band}.",

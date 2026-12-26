@@ -435,17 +435,23 @@ Także w monitorze:
   ściennym na bramce: dowody i podpowiedź; niczego nie zmienia w ustawieniach ani nie zapisuje.
   Dowody liczy się według przedziałów wody (`core/water_bands.py`): każde pełne palenie na
   ogrzewanie trafia do przedziału 2 K (od 10 do 90 °C) swojej nastawy na początku, a każdy dzień
-  trzyma na przedział liczbę paleń policzonych i krótkich (`DaySummary.water_bands`), w dwóch
-  listach: palenia krzywej głównej i palenia godzin, gdy kocioł trzymało inne urządzenie. Ocena
-  bierze ostatnie 28 dni, a do 180, gdy wodę ustawia wtyczka, a przedziałowi brakuje 20 paleń:
-  najzimniejszy przedział z 20 paleniami, z najwyżej połową krótkich, jest dość dobry. Po
-  zmianie ustawienia najniższej wody liczą się tylko dni rozpoczęte od zmiany
-  (`SuggestionContext.lowest_since`), w każdym przedziale. Więcej niż połowa krótkich przy
-  cieplejszym przedziale, który taki nie jest, daje jeden krok 2 K (nigdy powyżej 50 °C, nigdy
-  bliżej niż 2 K poniżej najniższego ograniczenia); każdy przedział w
-  większości krótki daje `short_everywhere`. Klucz ustawień się nie zmienia (nowy zabrałby
-  przechowane dni stratom ciepła); przedziały, które nie mogą być prawdziwe, są czytane jako
-  brak, a dzień zostaje. Szacunek z mocy to własna woda krzywej przy temperaturze zewnętrznej, przy
+  trzyma na przedział liczbę paleń policzonych (długich, krótkich i nierozstrzygniętych razem),
+  krótkich i nierozstrzygniętych (`DaySummary.water_bands`, z numerem reguły liczenia), w dwóch
+  listach: palenia krzywej głównej i palenia godzin, gdy kocioł trzymało inne urządzenie.
+  Palenie trwające 10 minut lub dłużej jest długie, krótsze jest krótkie tylko przy spełnieniu
+  wszystkich warunków, a każde inne oceniane jest nierozstrzygnięte. Każdy przedział ma udział
+  najmniejszy (krótkie / wszystkie) i największy ((krótkie + nierozstrzygnięte) / wszystkie).
+  Ocena bierze ostatnie 28 dni, a do 180, gdy wodę ustawia wtyczka, a przedziałowi brakuje 20
+  paleń: najzimniejszy przedział z 20 paleniami, z największym udziałem najwyżej połową, jest
+  dość dobry. Po zmianie ustawienia najniższej wody liczą się tylko dni rozpoczęte od zmiany
+  (`SuggestionContext.lowest_since`), w każdym przedziale. Najmniejszy udział ponad połową przy
+  cieplejszym przedziale, który jest dość dobry, daje jeden krok 2 K (nigdy powyżej 50 °C, nigdy
+  bliżej niż 2 K poniżej najniższego ograniczenia); każdy przedział w większości krótki daje
+  `short_everywhere`; każdy inny przypadek daje `undecided`, bez wartości, i usuwa
+  pokazane wcześniej zgłoszenie naprawy. Klucz ustawień się nie zmienia (nowy zabrałby przechowane dni stratom ciepła);
+  przedziały, które nie mogą być prawdziwe, są czytane jako brak, a dzień zostaje; dni
+  zapisane bez obecnej reguły liczy się na nowo z 8-dniowej historii, gdzie sięga.
+  Szacunek z mocy to własna woda krzywej przy temperaturze zewnętrznej, przy
   której dom potrzebuje najniższej mocy kotła (`curve.flow(model.outdoor_at_load(najniższa
   moc))`, własny model diagnozy, więc obie wartości budynku muszą się liczyć); zakłada, że krzywa
   po prostu utrzymuje ciepło w pokojach przy otwartych zaworach, więc nigdy nie jest podpowiedzią.
