@@ -224,6 +224,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: SmartBoilerConfigEntry) 
         entry.async_on_unload(
             coordinator.async_add_listener(lambda: _report_floor_water(hass, entry, config))
         )
+        entry.async_on_unload(
+            coordinator.async_add_listener(lambda: _report_floor_limit(hass, entry, config))
+        )
         await coordinator.async_start()
         await coordinator.async_config_entry_first_refresh()
         for unit in _units(coordinator):
@@ -1543,6 +1546,7 @@ async def async_remove_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
         "boiler_technology_missing",  # stored as "not condensing" before the question (2026-11-30)
         "circuit_water_needed",  # circuits that have not said which water they get (W32)
         "floor_water_choice",  # a floor beside radiators whose water was never chosen
+        "floor_limit_high",  # a floor's highest water above 55 °C never confirmed
         "wall_thermostat_fallback",  # the wall thermostat on a gateway set low (X6)
         "lowest_water_suggestion",  # the lowest water temperature's suggestion (X6)
         "control_options_invalid",
@@ -1771,6 +1775,45 @@ def _report_floor_water(hass: HomeAssistant, entry: ConfigEntry, config: EntryCo
             is_fixable=True,
             severity=ir.IssueSeverity.WARNING,
             translation_key=FLOOR_WATER_ISSUE,
+            data={"entry_id": entry.entry_id},
+        )
+    elif rooms(hass):
+        issue = ir.async_get(hass).async_get_issue(DOMAIN, issue_id)
+        if issue is not None and issue.dismissed_version is None:
+            ir.async_delete_issue(hass, DOMAIN, issue_id)
+
+
+def _report_floor_limit(hass: HomeAssistant, entry: ConfigEntry, config: EntryConfig) -> None:
+    """The owner, 2026-12-27: a floor's highest water above 55 °C stored before it was asked to be
+    confirmed: one fixable warning asks to keep or change it, control going on meanwhile, also for
+    a floor alone on its circuit. Judged and kept as ``_report_floor_water`` is, whose question,
+    where it is open, asks this too."""
+    from homeassistant.helpers import issue_registry as ir
+
+    from .config_flow import _circuit_list, _degrees
+    from .repairs import FLOOR_LIMIT_ISSUE, floor_limits_open, floor_limits_to_answer
+    from .units import system_unit
+    from .vtherm_link import rooms
+
+    issue_id = f"{FLOOR_LIMIT_ISSUE}_{entry.entry_id}"
+    if not (config.control.configured and floor_limits_open(entry.options)):
+        ir.async_delete_issue(hass, DOMAIN, issue_id)
+    elif waiting := floor_limits_to_answer(entry.options, rooms(hass)):
+        first = next(iter(waiting))
+        maximum = next(
+            circuit.get("max_flow")
+            for circuit in _circuit_list(entry.options)
+            if isinstance(circuit, Mapping) and str(circuit.get("id")) == first
+        )
+        system = system_unit(hass.config.units.temperature_unit)
+        ir.async_create_issue(
+            hass,
+            DOMAIN,
+            issue_id,
+            is_fixable=True,
+            severity=ir.IssueSeverity.WARNING,
+            translation_key=FLOOR_LIMIT_ISSUE,
+            translation_placeholders={"maximum": _degrees(maximum, system)},
             data={"entry_id": entry.entry_id},
         )
     elif rooms(hass):

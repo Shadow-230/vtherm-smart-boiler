@@ -365,6 +365,14 @@ CIRCUIT_WATER_ISSUE = "circuit_water_needed"
 # The steps of its form: a circuit fed straight from the boiler, and one run by other automation.
 STRAIGHT_STEP = "straight"
 OTHER_STEP = "other"
+# What is said once before an answer is stored (the owner, 2026-12-27), a step of its own with
+# "save" and "back": what must protect a floor given water of its own, its highest water above what
+# an ordinary floor takes, or both. Behind a mixer the plugin does not set the floor's water, so
+# that one names no degrees.
+CONFIRM_FLOOR = "confirm_floor"
+CONFIRM_FLOOR_MIXED = "confirm_floor_mixed"
+CONFIRM_LIMIT = "confirm_limit"
+CONFIRM_BOTH = "confirm_both"
 # What a highest water entered, or one that caps the boiler from now on, may not bring about.
 _HIGHEST_WATER_PROBLEMS = ("hard_min_above_max", "hand_back_value_above_max")
 
@@ -410,6 +418,13 @@ def circuits_to_answer(options: Mapping[str, Any]) -> dict[str, str]:
 # never hides the one control waits for.
 FLOOR_WATER_ISSUE = "floor_water_choice"
 FLOOR_STEP = "floor"
+# On a circuit with water of its own the main curve is a change, not what the floor gets today.
+FLOOR_OWN_STEP = "floor_own"
+
+# The owner, 2026-12-27: a floor's highest water above 55 °C stored before it was asked to be
+# confirmed, where neither question above is open, which would ask it too. An issue of its own.
+FLOOR_LIMIT_ISSUE = "floor_limit_high"
+LIMIT_STEP = "change"
 
 
 def _floors_unanswered(options: Mapping[str, Any]) -> list[Mapping[str, Any]]:
@@ -448,10 +463,49 @@ def floors_to_answer(options: Mapping[str, Any], rooms: Sequence[str]) -> dict[s
 
     only = len(_circuit_list(options)) == 1
     return {
-        str(circuit["id"]): FLOOR_STEP
+        str(circuit["id"]): _floor_step(circuit)
         for circuit in _floors_unanswered(options)
         if floor_among_others(circuit, circuit_rooms(circuit, circuit, {}, rooms, every_room=only))
     }
+
+
+def _floor_step(circuit: Mapping[str, Any]) -> str:
+    """The form that asks a floor's water: by whether the main curve leaves it as it is today."""
+    from .config_flow import water_choice
+    from .core.water import WaterChoice
+
+    return FLOOR_STEP if water_choice(circuit) in (None, WaterChoice.MAIN) else FLOOR_OWN_STEP
+
+
+def floor_limits_open(options: Mapping[str, Any]) -> list[str]:
+    """The circuits, by their internal IDs, with a floor's highest water above 55 °C not
+    confirmed, where the plugin sets their water; one whose water is asked first is left to that
+    question, which asks this too."""
+    from .config_flow import _circuit_list, hot_floor_to_confirm, water_asked
+    from .core.installation import CircuitControl
+
+    first = circuits_to_answer(options)
+    sets_boiler = water_asked(options)
+    return [
+        str(circuit["id"])
+        for circuit in _circuit_list(options)
+        if isinstance(circuit, Mapping)
+        and circuit.get("id") not in (None, "")
+        and str(circuit["id"]) not in first
+        and hot_floor_to_confirm(circuit)
+        # A mixing valve is the plugin's to set beside a relay too.
+        and (sets_boiler or circuit.get("control") == CircuitControl.MIXING_VALVE)
+    ]
+
+
+def floor_limits_to_answer(options: Mapping[str, Any], rooms: Sequence[str]) -> dict[str, str]:
+    """Those of ``floor_limits_open`` the repair asks about, each with its form's step: without
+    a floor whose water is asked, or may be once ``rooms``, the house's, are known."""
+    if rooms:
+        asked = set(floors_to_answer(options, rooms))
+    else:
+        asked = {str(circuit["id"]) for circuit in _floors_unanswered(options)}
+    return {cid: LIMIT_STEP for cid in floor_limits_open(options) if cid not in asked}
 
 
 def floor_question_open(options: Mapping[str, Any]) -> bool:
@@ -525,7 +579,8 @@ def water_questions(
 def circuit_water_schema(questions: Collection[str], circuit: Mapping[str, Any]) -> vol.Schema:
     """W32: the repair's form for one circuit — ``questions``, with ``circuit``'s answers so far
     suggested, none taken for an answer. A floor run by other automation is not offered the main
-    curve, which is the radiators'."""
+    curve, which is the radiators'. A floor on the main curve today is offered to stay as it is
+    first, already chosen (the owner, 2026-12-27)."""
     from .config import (
         CIRCUIT_BOUNDS,
         FLOOR_CHOICE,
@@ -580,7 +635,11 @@ def circuit_water_schema(questions: Collection[str], circuit: Mapping[str, Any])
     if HAS_MIXER not in questions:
         fields |= floor
     if FLOOR_CHOICE in questions:
-        fields[required(FLOOR_CHOICE, WATER_ANSWERS)] = _select(WATER_CHOICE, list(WATER_ANSWERS))
+        key = WATER_CHOICE
+        if _floor_step(circuit) == FLOOR_STEP:
+            given.setdefault(FLOOR_CHOICE, WaterChoice.MAIN.value)
+            key = "floor_water_choice"
+        fields[required(FLOOR_CHOICE, WATER_ANSWERS)] = _select(key, list(WATER_ANSWERS))
     if FLOOR_TEMPERATURE in questions:
         fields[number(FLOOR_TEMPERATURE)] = _number(*CIRCUIT_BOUNDS[FLOOR_TEMPERATURE], 0.5, "°C")
     if "max_flow" in questions:
@@ -594,9 +653,9 @@ class CircuitWaterFlow(RepairsFlow):
     reveals. Each circuit's answer is stored as soon as it is whole, by the options' save, which
     sets the entry up again; the issue stays while a circuit is left. Every answer is judged on
     the options as they are then: a circuit answered, removed or changed meanwhile is asked no
-    more, and the next one is. What the settings' form refuses or warns of once is refused and
-    warned of here; the answers go into the circuit's own fields, changed in the settings
-    later."""
+    more, and the next one is. What the settings' form refuses is refused here; what it warns of
+    is confirmed on a step of its own, with "save" and "back", nothing stored before the "save".
+    The answers go into the circuit's own fields, changed in the settings later."""
 
     def __init__(self, entry_id: str) -> None:
         self._entry_id = entry_id
@@ -604,7 +663,8 @@ class CircuitWaterFlow(RepairsFlow):
         self._answers: dict[str, Any] = {}  # its answers so far, in the plugin's own units
         self._questions: set[str] = set()  # what its form shows
         self._shown: Mapping[str, Any] = {}  # I14.13: the numbers shown in °F
-        self._told: dict[str, Any] = {}  # each warning given, with what it was for
+        self._about: dict[str, Any] = {}  # the warnings shown now, with what each is for
+        self._told: dict[str, Any] = {}  # those confirmed
 
     def _waiting(self, options: Mapping[str, Any]) -> dict[str, str]:
         """The circuits still to answer, each with its form's step."""
@@ -635,10 +695,44 @@ class CircuitWaterFlow(RepairsFlow):
         waiting = self._waiting(entry.options)
         self._circuit = next(iter(waiting), None)
         self._answers = {}
+        self._about = {}
         self._told = {}
         if self._circuit is None:
             return self.async_create_entry(data={})
-        return self._form(entry.options, waiting[self._circuit])
+        return self._opened(entry.options, waiting[self._circuit])
+
+    def _opened(self, options: Mapping[str, Any], step: str) -> RepairsFlowResult:
+        """What a circuit's question begins with: its form."""
+        return self._form(options, step)
+
+    def _still_asked(self) -> tuple[Mapping[str, Any], str] | None:
+        """The options as they are now and the form's step of the circuit asked about; ``None``
+        where the entry is gone, or the circuit was answered elsewhere or removed meanwhile."""
+        entry = self.hass.config_entries.async_get_entry(self._entry_id)
+        if entry is None or self._circuit is None:
+            return None
+        step = self._waiting(entry.options).get(self._circuit)
+        return None if step is None else (entry.options, step)
+
+    async def async_step_confirm_floor(
+        self, user_input: dict[str, Any] | None = None
+    ) -> RepairsFlowResult:
+        return self._judged()  # neither button: asked again, or the next circuit
+
+    async_step_confirm_floor_mixed = async_step_confirm_floor
+    async_step_confirm_limit = async_step_confirm_floor
+    async_step_confirm_both = async_step_confirm_floor
+
+    async def async_step_save(self, user_input: dict[str, Any] | None = None) -> RepairsFlowResult:
+        """The warnings shown are confirmed; the answers are judged on the options as they are
+        now, and stored."""
+        self._told |= self._about
+        return self._judged()
+
+    async def async_step_back(self, user_input: dict[str, Any] | None = None) -> RepairsFlowResult:
+        """The form again, its answers kept; nothing is confirmed."""
+        asked = self._still_asked()
+        return self._next() if asked is None else self._form(*asked)
 
     def _stored(self, options: Mapping[str, Any]) -> tuple[int, dict[str, Any], list[str]]:
         """The circuit asked about as stored now: its place in the list, itself, and the rooms it
@@ -659,16 +753,10 @@ class CircuitWaterFlow(RepairsFlow):
     def _form(
         self, options: Mapping[str, Any], step: str, errors: dict[str, str] | None = None
     ) -> RepairsFlowResult:
-        from .config import NEEDED_TEMPERATURE, circuit_label, text_placeholders
-        from .config_flow import (
-            _degrees,
-            hot_floor_placeholders,
-            in_system_unit,
-            lowest_water_text,
-        )
+        from .config_flow import in_system_unit
         from .units import system_unit
 
-        index, stored, fed = self._stored(options)
+        _index, stored, fed = self._stored(options)
         self._questions = self._asked(options, stored, fed)
         system = system_unit(self.hass.config.units.temperature_unit)
         schema, self._shown = in_system_unit(
@@ -678,42 +766,84 @@ class CircuitWaterFlow(RepairsFlow):
             step_id=step,
             data_schema=schema,
             errors=errors or {},
-            description_placeholders={
-                **text_placeholders(system),
-                **hot_floor_placeholders(system),
-                "name": circuit_label(stored, index),
-                "needed": _degrees(stored.get(NEEDED_TEMPERATURE), system),
-                "lowest_water": lowest_water_text(options, system),
-            },
+            description_placeholders=self._names(options, stored.get("max_flow")),
+        )
+
+    def _names(self, options: Mapping[str, Any], maximum: object) -> dict[str, str]:
+        """What the texts name; ``maximum``: the circuit's highest water."""
+        from .config import NEEDED_TEMPERATURE, circuit_label, text_placeholders
+        from .config_flow import (
+            GUIDE_CIRCUITS,
+            _degrees,
+            guide_link,
+            hot_floor_placeholders,
+            lowest_water_text,
+        )
+        from .units import system_unit
+
+        index, stored, _fed = self._stored(options)
+        system = system_unit(self.hass.config.units.temperature_unit)
+        return {
+            **text_placeholders(system),
+            **hot_floor_placeholders(system),
+            "name": circuit_label(stored, index),
+            "needed": _degrees(stored.get(NEEDED_TEMPERATURE), system),
+            "lowest_water": lowest_water_text(options, system),
+            "maximum": _degrees(maximum, system),
+            "guide": guide_link(self.hass.config.language, GUIDE_CIRCUITS),
+        }
+
+    def _confirm(self, options: Mapping[str, Any], circuit: Mapping[str, Any]) -> RepairsFlowResult:
+        """The step that asks to confirm ``_about``, all of it at once."""
+        from .config_flow import FLOOR_OWN_WATER, HOT_FLOOR, _feeds_unmixed_floor
+
+        if FLOOR_OWN_WATER not in self._about:
+            step = CONFIRM_LIMIT
+        elif HOT_FLOOR in self._about:
+            step = CONFIRM_BOTH
+        else:
+            step = CONFIRM_FLOOR if _feeds_unmixed_floor(circuit) else CONFIRM_FLOOR_MIXED
+        return self.async_show_menu(
+            step_id=step,
+            menu_options=["save", "back"],
+            description_placeholders=self._names(options, circuit.get("max_flow")),
         )
 
     def _answered(self, step: str, user_input: dict[str, Any] | None) -> RepairsFlowResult:
         from .config_flow import answers_in_own_units
-        from .const import CIRCUITS
         from .units import system_unit
 
-        entry = self.hass.config_entries.async_get_entry(self._entry_id)
-        if entry is None:
-            return self.async_abort(reason="not_running")
-        options = entry.options
-        if (
-            user_input is None
-            or self._circuit is None
-            or self._waiting(options).get(self._circuit) != step
-        ):
+        asked = self._still_asked()
+        if user_input is None or asked is None or asked[1] != step:
             return self._next()  # answered elsewhere, removed or of another kind meanwhile
         system = system_unit(self.hass.config.units.temperature_unit)
         self._answers |= dict.fromkeys(self._questions)  # one emptied is no answer
         self._answers |= answers_in_own_units(user_input, self._shown, system)
+        return self._judged()
+
+    def _judged(self) -> RepairsFlowResult:
+        """The answers so far on the options as they are now: asked on, refused, to be confirmed,
+        or stored and the next circuit asked."""
+        from .config_flow import circuit_warnings, warnings_new
+        from .const import CIRCUITS
+
+        entry = self.hass.config_entries.async_get_entry(self._entry_id)
+        still = self._still_asked()
+        if entry is None or still is None:
+            return self._next()
+        options, step = still
         index, stored, fed = self._stored(options)
         if (asked := self._asked(options, stored, fed)) - self._questions:
             return self._form(options, step)  # an answer revealed a question
-        circuit = with_water_answers(options, stored, self._answers, fed, asked)
+        circuit = self._as_answered(options, stored, fed, asked)
         circuits = list(options[CIRCUITS])
         circuits[index] = circuit
         changed = {**options, CIRCUITS: circuits}
-        if errors := self._errors(options, changed, circuit, stored, fed):
+        if errors := self._errors(options, changed, circuit, fed):
             return self._form(options, step, errors)
+        _fields, self._about = circuit_warnings(options, circuit, stored, self._questions)
+        if warnings_new(self._about, self._told):
+            return self._confirm(options, circuit)
         if entry_busy(self.hass, self._entry_id):
             # The entry is being set up again, after the circuit before: a save now would be
             # stored and not followed. Asked again, the answers kept.
@@ -722,26 +852,36 @@ class CircuitWaterFlow(RepairsFlow):
         self.hass.config_entries.async_update_entry(entry, options={**options, CIRCUITS: circuits})
         return self._next()
 
+    def _as_answered(
+        self,
+        options: Mapping[str, Any],
+        stored: Mapping[str, Any],
+        fed: Collection[str],
+        asked: Collection[str],
+    ) -> dict[str, Any]:
+        """The circuit with the answers to what was ``asked``."""
+        return with_water_answers(options, stored, self._answers, fed, asked)
+
     def _errors(
         self,
         options: Mapping[str, Any],
         changed: Mapping[str, Any],
         circuit: dict[str, Any],
-        stored: Mapping[str, Any],
         fed: Collection[str],
     ) -> dict[str, str]:
-        """What the settings' form would refuse in the circuit as answered, then its warnings, all
-        at once, given once for the same answers."""
-        from .config_flow import (
-            _feeds_unmixed_floor,
-            circuit_warnings,
-            circuit_water_error,
-            options_blockers,
-            warnings_new,
+        """What the settings' form would refuse in the circuit as answered."""
+        from .config_flow import circuit_water_error
+
+        return circuit_water_error(options, circuit, fed) or self._limit_error(
+            options, changed, circuit
         )
 
-        if error := circuit_water_error(options, circuit, fed):
-            return error
+    def _limit_error(
+        self, options: Mapping[str, Any], changed: Mapping[str, Any], circuit: Mapping[str, Any]
+    ) -> dict[str, str]:
+        """A floor's highest water missing, or one control could not run with."""
+        from .config_flow import _feeds_unmixed_floor, options_blockers
+
         if _feeds_unmixed_floor(circuit) and circuit.get("max_flow") is None:
             return {"max_flow": "max_flow_needed_for_underfloor"}
         before = options_blockers(options) or ()
@@ -749,11 +889,7 @@ class CircuitWaterFlow(RepairsFlow):
         for problem in _HIGHEST_WATER_PROBLEMS:
             if problem in after and problem not in before:
                 return {"max_flow" if "max_flow" in self._questions else "base": problem}
-        warnings, about = circuit_warnings(options, circuit, stored, self._questions)
-        if not warnings_new(about, self._told):
-            return {}
-        self._told |= about
-        return warnings
+        return {}
 
 
 class FloorWaterFlow(CircuitWaterFlow):
@@ -766,11 +902,11 @@ class FloorWaterFlow(CircuitWaterFlow):
         with none known — VT reloading — every floor not chosen for counts."""
         from .vtherm_link import rooms
 
-        open_now = {str(circuit["id"]): FLOOR_STEP for circuit in _floors_unanswered(options)}
+        open_now = {str(c["id"]): _floor_step(c) for c in _floors_unanswered(options)}
         known = rooms(self.hass)
         waiting = floors_to_answer(options, known) if known else open_now
         if self._circuit in open_now:
-            waiting[self._circuit] = FLOOR_STEP
+            waiting[self._circuit] = open_now[self._circuit]
         return waiting
 
     def _asked(
@@ -780,6 +916,108 @@ class FloorWaterFlow(CircuitWaterFlow):
 
     async def async_step_floor(self, user_input: dict[str, Any] | None = None) -> RepairsFlowResult:
         return self._answered(FLOOR_STEP, user_input)
+
+    async def async_step_floor_own(
+        self, user_input: dict[str, Any] | None = None
+    ) -> RepairsFlowResult:
+        return self._answered(FLOOR_OWN_STEP, user_input)
+
+
+class FloorLimitFlow(CircuitWaterFlow):
+    """The owner, 2026-12-27: a floor's highest water above 55 °C that was never confirmed
+    (``floor_limits_to_answer``), circuit after circuit: kept as it is, or changed on a form that
+    asks it alone. Nothing else of the circuit changes but its too-hot alarm, which must lie
+    above."""
+
+    def __init__(self, entry_id: str) -> None:
+        super().__init__(entry_id)
+        self._maximum: Any = None  # the highest water the question named
+
+    def _waiting(self, options: Mapping[str, Any]) -> dict[str, str]:
+        """The one asked about stays asked for as long as it is not confirmed."""
+        from .vtherm_link import rooms
+
+        waiting = floor_limits_to_answer(options, rooms(self.hass))
+        if self._circuit in floor_limits_open(options):
+            waiting[self._circuit] = LIMIT_STEP
+        return waiting
+
+    def _asked(
+        self, options: Mapping[str, Any], stored: Mapping[str, Any], fed: Collection[str]
+    ) -> set[str]:
+        return {"max_flow"}
+
+    def _opened(self, options: Mapping[str, Any], step: str) -> RepairsFlowResult:
+        """The question: the value named, to be kept or changed."""
+        self._maximum = self._stored(options)[1].get("max_flow")
+        return self.async_show_menu(
+            step_id="limit",
+            menu_options=["keep", "change"],
+            description_placeholders=self._names(options, self._maximum),
+        )
+
+    async def async_step_limit(self, user_input: dict[str, Any] | None = None) -> RepairsFlowResult:
+        return self._next()
+
+    async def async_step_keep(self, user_input: dict[str, Any] | None = None) -> RepairsFlowResult:
+        """The value the question named is confirmed; one changed meanwhile is asked anew."""
+        from .const import CIRCUITS
+
+        entry = self.hass.config_entries.async_get_entry(self._entry_id)
+        still = self._still_asked()
+        if entry is None or still is None:
+            return self._next()
+        options, _step = still
+        index, stored, _fed = self._stored(options)
+        if stored.get("max_flow") != self._maximum:
+            return self._next()
+        if entry_busy(self.hass, self._entry_id):
+            return self.async_abort(reason="entry_busy")
+        circuits = list(options[CIRCUITS])
+        circuits[index] = with_hot_floor_kept(stored)
+        self.hass.config_entries.async_update_entry(entry, options={**options, CIRCUITS: circuits})
+        return self._next()
+
+    async def async_step_change(
+        self, user_input: dict[str, Any] | None = None
+    ) -> RepairsFlowResult:
+        if user_input is None:  # chosen in the menu: its form
+            return await self.async_step_back()
+        return self._answered(LIMIT_STEP, user_input)
+
+    def _as_answered(
+        self,
+        options: Mapping[str, Any],
+        stored: Mapping[str, Any],
+        fed: Collection[str],
+        asked: Collection[str],
+    ) -> dict[str, Any]:
+        return with_highest_water(stored, self._answers.get("max_flow"))
+
+    def _errors(
+        self,
+        options: Mapping[str, Any],
+        changed: Mapping[str, Any],
+        circuit: dict[str, Any],
+        fed: Collection[str],
+    ) -> dict[str, str]:
+        return self._limit_error(options, changed, circuit)
+
+
+def with_highest_water(circuit: Mapping[str, Any], maximum: float | None) -> dict[str, Any]:
+    """``circuit`` with its highest water as entered and the too-hot alarm above it; ``None``:
+    without either."""
+    from .config_flow import MAX_FLOW_ALARM, MAX_FLOW_ALARM_MIN, circuit_alarm_error
+    from .core.alarms import CIRCUIT_ALARM_MIN, CIRCUIT_ALARM_RISE_K
+
+    if maximum is None:
+        gone = ("max_flow", MAX_FLOW_ALARM, MAX_FLOW_ALARM_MIN)
+        return {key: value for key, value in circuit.items() if key not in gone}
+    found = {**circuit, "max_flow": maximum}
+    if found.get(MAX_FLOW_ALARM) is None or circuit_alarm_error(found):
+        found[MAX_FLOW_ALARM] = maximum + CIRCUIT_ALARM_RISE_K
+    found.setdefault(MAX_FLOW_ALARM_MIN, CIRCUIT_ALARM_MIN)
+    return found
 
 
 def with_water_answers(
@@ -795,15 +1033,11 @@ def with_water_answers(
     as does an answer the form asks no more with this mixer (``without_other_kinds_answers``)."""
     from .config import WATER_EXCESS
     from .config_flow import (
-        MAX_FLOW_ALARM,
-        MAX_FLOW_ALARM_MIN,
-        circuit_alarm_error,
         circuit_fields,
         mixer_kind,
         with_own_slopes,
         without_other_kinds_answers,
     )
-    from .core.alarms import CIRCUIT_ALARM_MIN, CIRCUIT_ALARM_RISE_K
 
     given = {key: answers[key] for key in asked if answers.get(key) not in (None, "")}
     answered = {**stored, **given}
@@ -812,13 +1046,8 @@ def with_water_answers(
     circuit = {key: value for key, value in kept.items() if key not in asked} | given
     if mixer_kind(circuit) != mixer_kind(stored):
         circuit.pop(WATER_EXCESS, None)
-    if "max_flow" in given:
-        if circuit.get(MAX_FLOW_ALARM) is None or circuit_alarm_error(circuit):
-            circuit[MAX_FLOW_ALARM] = given["max_flow"] + CIRCUIT_ALARM_RISE_K
-        circuit.setdefault(MAX_FLOW_ALARM_MIN, CIRCUIT_ALARM_MIN)
-    elif "max_flow" in asked:  # emptied: no maximum, no alarm above it
-        circuit.pop(MAX_FLOW_ALARM, None)
-        circuit.pop(MAX_FLOW_ALARM_MIN, None)
+    if "max_flow" in asked:
+        circuit = with_highest_water(circuit, given.get("max_flow"))
     return with_own_slopes(circuit, fed)
 
 
@@ -1038,6 +1267,8 @@ async def async_create_fix_flow(
         return CircuitWaterFlow(entry_id)
     if issue_id.startswith(f"{FLOOR_WATER_ISSUE}_") and isinstance(entry_id, str):
         return FloorWaterFlow(entry_id)
+    if issue_id.startswith(f"{FLOOR_LIMIT_ISSUE}_") and isinstance(entry_id, str):
+        return FloorLimitFlow(entry_id)
     review = data.get("review")
     if issue_id.startswith("changed_default_") and isinstance(entry_id, str) and review:
         return ChangedDefaultFlow(entry_id, str(review))

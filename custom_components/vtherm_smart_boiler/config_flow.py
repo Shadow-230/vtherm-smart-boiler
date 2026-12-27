@@ -2074,13 +2074,16 @@ def circuit_placeholders(options: Mapping[str, Any]) -> dict[str, str]:
 # guide has one, else in English. A URL is a placeholder: hassfest refuses one in a text.
 GUIDE = "https://github.com/Shadow-230/vtherm-smart-boiler/blob/main/docs/{}/user-guide/user-guide.md#{}"
 GUIDE_SECTIONS = {"en": "12-options-and-risks", "pl": "12-opcje-i-ryzyko"}
+# The section on the circuits, which the repairs that ask their water link.
+GUIDE_CIRCUITS = {"en": "410-circuits-and-zones", "pl": "410-obiegi-i-strefy"}
 
 
-def guide_link(language: str) -> str:
-    """The user guide's section on the settings, in ``language`` where it has one."""
+def guide_link(language: str, sections: Mapping[str, str] = GUIDE_SECTIONS) -> str:
+    """The user guide's section on the settings, or another one (``sections``: its anchor by
+    language), in ``language`` where the guide has one."""
     code = language.split("-")[0].lower()
-    lang = code if code in GUIDE_SECTIONS else "en"
-    return GUIDE.format(lang, GUIDE_SECTIONS[lang])
+    lang = code if code in sections else "en"
+    return GUIDE.format(lang, sections[lang])
 
 
 def _new_circuit_id(circuits: Sequence[Any]) -> str:
