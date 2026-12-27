@@ -62,6 +62,8 @@ class MonitorOptions:
     # VT's activation delay as last read (``core.starts``): where the rooms' call stands in for
     # VT's helper, a call is "shortly before" this much earlier too; ``None``: not known.
     vt_delay_s: float | None = None
+    # Whether VT's two thresholds decide about the boiler; not where Zone Boiler Demand is set up.
+    vt_thresholds_decide: bool = True
     # I20.2: the rest that makes a stop (``core.stops.rest_period_s``) as last read, from VT's
     # cycles and the boiler's anti-cycling time — the breaks' rests. Not in a day's settings key:
     # it only classes the breaks of the history kept.

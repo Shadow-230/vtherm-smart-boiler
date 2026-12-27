@@ -300,6 +300,7 @@ from .core.starts import (
     alarm_window,
     look_at_starts,
     starts_why,
+    without_thresholds,
 )
 from .core.stops import StopsLook, keep_calling_why, look_at_stops, rest_period_s
 from .core.stuck_draw import STUCK_DRAW_S, DrawHistory, DrawSeen, judge_draw, still_warned
@@ -347,6 +348,7 @@ from .vtherm_link import (
     ZoneAlgorithm,
     holds_thermostats,
     read_vt_thresholds,
+    zone_boiler_demand_set_up,
 )
 
 if TYPE_CHECKING:
@@ -2581,6 +2583,7 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
         return replace(
             self.config.monitor.monitor,
             vt_delay_s=self.link.activation_delay(),
+            vt_thresholds_decide=not zone_boiler_demand_set_up(self.hass),
             rest_s=stops.rest_s,
         )
 
@@ -2602,7 +2605,7 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
             return None
         load = self._boiler_load(snapshot)
         short = self.config.monitor.monitor.short_burn_s
-        return look_at_starts(
+        look = look_at_starts(
             analysed.starts,
             now,
             window,
@@ -2611,6 +2614,9 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
             self.history.water,
             self.waters,
         )
+        if zone_boiler_demand_set_up(self.hass):
+            look = replace(look, cause=without_thresholds(look.cause))
+        return look
 
     def _follow_starts(self, before: Alarm | None, snapshot: BoilerSnapshot, now: float) -> None:
         """I16.4: as frequent starts come on or change their level, the evidence and the likely
@@ -2635,9 +2641,12 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
     def _starts_why(self, look: StartsLook, snapshot: BoilerSnapshot, now: float) -> Why | None:
         """The evidence of frequent starts (``core.starts.starts_why``): VT's two thresholds as
         read from the entities the user picked — the owner's exception, for the analyses and
-        the advice only (I16.3) — its activation delay, each room's load and answer."""
-        picked = picked_vt_thresholds(self.config_entry.options) or {}
-        thresholds = read_vt_thresholds(self.hass, picked.get("devices"), picked.get("power"))
+        the advice only (I16.3) — its activation delay, each room's load and answer. With Zone
+        Boiler Demand set up the thresholds are not read, so no room is judged by them."""
+        thresholds = VtThresholds()
+        if not zone_boiler_demand_set_up(self.hass):
+            picked = picked_vt_thresholds(self.config_entry.options) or {}
+            thresholds = read_vt_thresholds(self.hass, picked.get("devices"), picked.get("power"))
         rooms = {
             load.zone_id: (load, zone_call(load, thresholds)) for load in self.link.zone_loads()
         }
@@ -3080,9 +3089,13 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
         ``VT_THRESHOLD_FIELDS``' names: "devices", "power"), and each room's answer — can it call
         the boiler by itself — with its wait at full demand over the day and the week, from the
         history kept, VT's activation delay left out of each wait (``vt_activation_delay``, 0
-        where not known). Information only, worked out when asked (the page, the diagnostics)."""
+        where not known). Information only, worked out when asked (the page, the diagnostics).
+        No room is judged where Zone Boiler Demand is set up: it, not VT's thresholds, decides
+        which room calls."""
         picked = picked or {}
         thresholds = read_vt_thresholds(self.hass, picked.get("devices"), picked.get("power"))
+        if zone_boiler_demand_set_up(self.hass):
+            return thresholds, ()
         grace = self.link.activation_delay() or 0.0
         return thresholds, judge_zones(self.link.zone_loads(), thresholds, self.history, now, grace)
 
@@ -3549,11 +3562,16 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
         ``CANNOT_CALL_WAIT_S``, gone once it can call, is unticked in VT or removed
         (``core.zone_call.rooms_cannot_call``). While VT's two thresholds are not both known the
         issues are left as they are; a room named that VT has not handed over yet keeps its
-        issue as it is. Information only: the plugin changes nothing in VT, and control does
-        not read it. A failure leaves the issues as they are and never stops the analysis."""
+        issue as it is. Where Zone Boiler Demand is set up nothing is checked and the issues go
+        (the owner, 2026-12-27). Information only: the plugin changes nothing in VT, and control
+        does not read it. A failure leaves the issues as they are and never stops the analysis."""
         from .repairs import room_labels
 
         try:
+            if zone_boiler_demand_set_up(self.hass):
+                self._report_cannot_call((), VtThresholds())
+                self._job_works(CANNOT_CALL_JOB)
+                return
             picked = picked_vt_thresholds(self.config_entry.options) or {}
             thresholds, views = self.zones_call(picked, now)
             loads = self.link.zone_loads()

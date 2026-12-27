@@ -12,6 +12,7 @@ from __future__ import annotations
 import json
 
 import pytest
+from pytest_homeassistant.common import MockConfigEntry
 
 from custom_components.vtherm_smart_boiler.core.journal import Entry, Kind
 from custom_components.vtherm_smart_boiler.diagnostics import async_get_config_entry_diagnostics
@@ -125,6 +126,36 @@ async def test_short_calls_from_one_room_name_vts_set_up(rig: Rig) -> None:
     text = json.dumps(diagnostics)
     assert zones.entities["living"] not in text
     assert "fake living" not in text
+
+
+async def test_with_zone_boiler_demand_short_calls_do_not_blame_vts_thresholds(rig: Rig) -> None:
+    """The same short calls with Zone Boiler Demand set up: VT's thresholds do not decide, so
+    neither the alarm, its evidence nor the diagnosis advises raising them, and no room is judged
+    by them."""
+    MockConfigEntry(domain="vtherm_zone_boiler_demand").add_to_hass(rig.hass)
+    rig.zones.set("living", hvac_action="idle", on_percent=0.0)
+    rig.hass.states.async_set("number.vt_devices", "2")
+    rig.hass.states.async_set("number.vt_power", "800", {"unit_of_measurement": "W"})
+    await start(
+        rig,
+        vt_device_threshold_entity="number.vt_devices",
+        vt_power_threshold_entity="number.vt_power",
+    )
+    await rig.advance(600, step=30)
+    await burns(rig, 15, calls=True)
+    await judged(rig)
+
+    assert rig.state("binary_sensor", KEY).attributes["cause"] == "vt_calls"
+    why = raised(rig).why
+    assert why is not None
+    told = {fact.key: fact.value for fact in why.facts}
+    assert (told["finding"], told["advice"]) == ("vt_calls", "vt_calls")
+    assert (told["vt_devices"], told["vt_power"]) == (None, None)
+    (room,) = why.rows
+    assert {fact.key: fact.value for fact in room.facts}["answer"] == "unknown"
+    assert rig.entry is not None
+    options = rig.entry.runtime_data.monitor_options()
+    assert options.vt_thresholds_decide is False
 
 
 async def test_the_burners_own_restarts_while_vt_keeps_calling(rig: Rig) -> None:

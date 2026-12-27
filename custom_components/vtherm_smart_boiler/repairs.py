@@ -366,10 +366,11 @@ CIRCUIT_WATER_ISSUE = "circuit_water_needed"
 STRAIGHT_STEP = "straight"
 OTHER_STEP = "other"
 # What is said once before an answer is stored (the owner, 2026-12-27), a step of its own with
-# "save" and "back": what must protect a floor given water of its own, its highest water above what
-# an ordinary floor takes, or both. Behind a mixer the plugin does not set the floor's water, so
-# that one names no degrees.
+# "save" and "back": what must protect a floor given water of its own, with its highest water also
+# above what is advised for everyday use, its highest water above the safety limit, or both. Behind
+# a mixer the plugin does not set the floor's water, so that one names no degrees.
 CONFIRM_FLOOR = "confirm_floor"
+CONFIRM_FLOOR_HIGH = "confirm_floor_high"
 CONFIRM_FLOOR_MIXED = "confirm_floor_mixed"
 CONFIRM_LIMIT = "confirm_limit"
 CONFIRM_BOTH = "confirm_both"
@@ -719,6 +720,7 @@ class CircuitWaterFlow(RepairsFlow):
     ) -> RepairsFlowResult:
         return self._judged()  # neither button: asked again, or the next circuit
 
+    async_step_confirm_floor_high = async_step_confirm_floor
     async_step_confirm_floor_mixed = async_step_confirm_floor
     async_step_confirm_limit = async_step_confirm_floor
     async_step_confirm_both = async_step_confirm_floor
@@ -773,6 +775,7 @@ class CircuitWaterFlow(RepairsFlow):
         """What the texts name; ``maximum``: the circuit's highest water."""
         from .config import NEEDED_TEMPERATURE, circuit_label, text_placeholders
         from .config_flow import (
+            FLOOR_ADVISED_MAX_C,
             GUIDE_CIRCUITS,
             _degrees,
             guide_link,
@@ -790,19 +793,30 @@ class CircuitWaterFlow(RepairsFlow):
             "needed": _degrees(stored.get(NEEDED_TEMPERATURE), system),
             "lowest_water": lowest_water_text(options, system),
             "maximum": _degrees(maximum, system),
+            "advised_max": _degrees(FLOOR_ADVISED_MAX_C, system),
             "guide": guide_link(self.hass.config.language, GUIDE_CIRCUITS),
         }
 
     def _confirm(self, options: Mapping[str, Any], circuit: Mapping[str, Any]) -> RepairsFlowResult:
-        """The step that asks to confirm ``_about``, all of it at once."""
-        from .config_flow import FLOOR_OWN_WATER, HOT_FLOOR, _feeds_unmixed_floor
+        """The step that asks to confirm ``_about``, all of it at once; a floor's own water
+        beside a highest water above 55 °C always with its warning, also where that value was
+        confirmed before (the owner, 2026-12-27)."""
+        from .config_flow import (
+            FLOOR_ADVISED_MAX_C,
+            FLOOR_OWN_WATER,
+            _feeds_unmixed_floor,
+            hot_floor,
+        )
 
         if FLOOR_OWN_WATER not in self._about:
             step = CONFIRM_LIMIT
-        elif HOT_FLOOR in self._about:
+        elif hot_floor(circuit):
             step = CONFIRM_BOTH
-        else:
-            step = CONFIRM_FLOOR if _feeds_unmixed_floor(circuit) else CONFIRM_FLOOR_MIXED
+        elif not _feeds_unmixed_floor(circuit):
+            step = CONFIRM_FLOOR_MIXED
+        else:  # its highest water is there: ``_limit_error`` refuses a floor without one
+            high = circuit["max_flow"] > FLOOR_ADVISED_MAX_C
+            step = CONFIRM_FLOOR_HIGH if high else CONFIRM_FLOOR
         return self.async_show_menu(
             step_id=step,
             menu_options=["save", "back"],

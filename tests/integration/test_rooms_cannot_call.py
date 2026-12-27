@@ -18,9 +18,11 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from homeassistant.config_entries import SOURCE_IGNORE, ConfigEntryDisabler
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers import issue_registry as ir
 from homeassistant.util import dt as dt_util
+from pytest_homeassistant.common import MockConfigEntry
 
 from custom_components.vtherm_smart_boiler.advice import room_key
 from custom_components.vtherm_smart_boiler.const import DOMAIN
@@ -35,6 +37,7 @@ from custom_components.vtherm_smart_boiler.repairs import (
     room_label,
     room_labels,
 )
+from custom_components.vtherm_smart_boiler.websocket_api import zones_call_view
 
 from .harness import restart_entry
 from .test_control import Rig, rig, start  # noqa: F401  (the rig fixture comes with them)
@@ -475,6 +478,37 @@ async def test_thresholds_of_zero_name_every_room_that_waited(rig: Rig) -> None:
     assert (shown["threshold"], shown["device_threshold"]) == ("0 W", "0")
     # The 1500 W room at 60 % never waited at full demand: not named, though it cannot call.
     assert list(all_issues(rig)) == [issue_id(rig)]
+
+
+@pytest.mark.parametrize("domain", ["vtherm_zone_boiler_demand", "vtherm_fine_grained_demand"])
+async def test_with_zone_boiler_demand_no_room_is_checked(rig: Rig, domain: str) -> None:
+    """The owner, 2026-12-27: where Zone Boiler Demand is set up, also under its first name, it
+    decides which room calls. The issue there was goes and the page lists no room; the thresholds
+    stay read. Disabled or removed, everything is as before."""
+    await raised(rig)
+    assert rig.entry is not None
+    coordinator = rig.entry.runtime_data
+    now = dt_util.utcnow().timestamp()
+    assert coordinator.zones_call(PICKED_NAMES, now)[1]
+
+    other = MockConfigEntry(domain=domain)
+    other.add_to_hass(rig.hass)
+    await rig.advance(600, step=300)  # the analysis tick looks by itself
+    assert all_issues(rig) == {}
+    assert coordinator.zones_call(PICKED_NAMES, now) == (VtThresholds(2, 800.0), ())
+    view = zones_call_view(coordinator, PICKED_NAMES)
+    assert (view["devices"], view["power_w"], view["zones"]) == (2, 800.0, [])
+
+    await rig.hass.config_entries.async_set_disabled_by(other.entry_id, ConfigEntryDisabler.USER)
+    check(rig)
+    assert issue(rig) is not None
+    assert coordinator.zones_call(PICKED_NAMES, now)[1]
+
+
+async def test_an_ignored_zone_boiler_demand_is_not_set_up(rig: Rig) -> None:
+    """An entry the user only chose to ignore runs nothing: the rooms are checked as before."""
+    MockConfigEntry(domain="vtherm_zone_boiler_demand", source=SOURCE_IGNORE).add_to_hass(rig.hass)
+    await raised(rig)
 
 
 async def test_a_failing_look_leaves_the_issue_and_the_analysis(

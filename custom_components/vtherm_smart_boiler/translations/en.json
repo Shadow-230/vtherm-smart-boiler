@@ -2983,7 +2983,7 @@
             "name": "Likely cause",
             "state": {
               "vt_setup": "VT's set-up: short calls from one or two rooms start the boiler. Raise VT's device or power threshold, set its activation delay, or lengthen the rooms' cycle (the VT thresholds tile on the Smart Boiler page)",
-              "vt_calls": "VT's calls: VT starts the boiler often, with more rooms or for longer. Set VT's activation delay or lengthen the rooms' cycle (the VT thresholds tile on the Smart Boiler page)",
+              "vt_calls": "VT's calls: VT starts the boiler often. Set VT's activation delay or lengthen the rooms' cycle (the VT thresholds tile on the Smart Boiler page)",
               "boiler_minimum": "The boiler restarts on its own: its smallest flame gives more than the house needs now, so it can only switch on and off. Nothing to change in VT",
               "water": "The boiler restarts on its own: the water gets warmer than the rooms take, and the burner stops by itself. The heating curve may be set too high",
               "water_main_curve": "The boiler restarts on its own: the main curve's water gets warmer than its rooms take, and the burner stops by itself. The main curve may be set too high",
@@ -4099,16 +4099,24 @@
             }
           },
           "confirm_floor": {
-            "title": "Is the floor protected?",
-            "description": "The plugin cannot know. Save only if a temperature limiter that works without power protects the floor.\n\nWhile the plugin controls the boiler, the floor's water is {lowest_water} to {maximum}. You can change this in the settings.\n\n[More in the documentation]({guide})",
+            "title": "Is the floor protected against overheating?",
+            "description": "- **Advised maximum for everyday use:** {advised_max}\n- **Safety limit for the screed and the pipes:** {hot_floor}\n- **Your setting:** {lowest_water} to {maximum}\n\nSave only if a separate temperature limiter protects the floor, one that works without power too. The plugin cannot check this.\n\nYou can change the range in the settings. [More in the documentation]({guide})",
+            "menu_options": {
+              "save": "Save",
+              "back": "Back"
+            }
+          },
+          "confirm_floor_high": {
+            "title": "Is the floor protected against overheating?",
+            "description": "- **Advised maximum for everyday use:** {advised_max}\n- **Safety limit for the screed and the pipes:** {hot_floor}\n- **Your setting:** {lowest_water} to {maximum}\n\n⚠ **Your maximum is higher than advised for everyday use.** Check whether the floor needs it.\n\nSave only if a separate temperature limiter protects the floor, one that works without power too. The plugin cannot check this.\n\nYou can change the range in the settings. [More in the documentation]({guide})",
             "menu_options": {
               "save": "Save",
               "back": "Back"
             }
           },
           "confirm_floor_mixed": {
-            "title": "Is the floor protected?",
-            "description": "The plugin cannot know. Save only if a temperature limiter that works without power protects the floor.\n\n[More in the documentation]({guide})",
+            "title": "Is the floor protected against overheating?",
+            "description": "Save only if a separate temperature limiter protects the floor, one that works without power too. The plugin cannot check this.\n\n[More in the documentation]({guide})",
             "menu_options": {
               "save": "Save",
               "back": "Back"
@@ -4116,15 +4124,15 @@
           },
           "confirm_limit": {
             "title": "High water limit for underfloor heating: {maximum}",
-            "description": "An ordinary floor takes {hot_floor} at most; warmer water can damage it. Keep this value only if your installer agrees.\n\nWhile the plugin controls the boiler, the floor's water is {lowest_water} to {maximum}. You can change this in the settings.\n\n[More in the documentation]({guide})",
+            "description": "- **Advised maximum for everyday use:** {advised_max}\n- **Safety limit for the screed and the pipes:** {hot_floor}\n- **Your setting:** {lowest_water} to {maximum}\n\n⚠ **Your maximum is above the safety limit and can damage the screed or the pipes.** Keep it only if your installer agrees.\n\nYou can change the range in the settings. [More in the documentation]({guide})",
             "menu_options": {
               "save": "Save",
               "back": "Back"
             }
           },
           "confirm_both": {
-            "title": "Is the floor protected?",
-            "description": "The plugin cannot know. Save only if a temperature limiter that works without power protects the floor.\n\n**High water limit for underfloor heating: {maximum}**\nAn ordinary floor takes {hot_floor} at most; warmer water can damage it. Keep this value only if your installer agrees.\n\nWhile the plugin controls the boiler, the floor's water is {lowest_water} to {maximum}. You can change this in the settings.\n\n[More in the documentation]({guide})",
+            "title": "Is the floor protected against overheating?",
+            "description": "- **Advised maximum for everyday use:** {advised_max}\n- **Safety limit for the screed and the pipes:** {hot_floor}\n- **Your setting:** {lowest_water} to {maximum}\n\n⚠ **Your maximum is above the safety limit and can damage the screed or the pipes.** Keep it only if your installer agrees.\n\nSave only if a separate temperature limiter protects the floor, one that works without power too. The plugin cannot check this.\n\nYou can change the range in the settings. [More in the documentation]({guide})",
             "menu_options": {
               "save": "Save",
               "back": "Back"
@@ -4177,8 +4185,16 @@
             }
           },
           "confirm_floor": {
-            "title": "Is the floor protected?",
-            "description": "The plugin cannot know. Save only if a temperature limiter that works without power protects the floor.\n\nWhile the plugin controls the boiler, the floor's water is {lowest_water} to {maximum}. You can change this in the settings.\n\n[More in the documentation]({guide})",
+            "title": "Is the floor protected against overheating?",
+            "description": "- **Advised maximum for everyday use:** {advised_max}\n- **Safety limit for the screed and the pipes:** {hot_floor}\n- **Your setting:** {lowest_water} to {maximum}\n\nSave only if a separate temperature limiter protects the floor, one that works without power too. The plugin cannot check this.\n\nYou can change the range in the settings. [More in the documentation]({guide})",
+            "menu_options": {
+              "save": "Save",
+              "back": "Back"
+            }
+          },
+          "confirm_floor_high": {
+            "title": "Is the floor protected against overheating?",
+            "description": "- **Advised maximum for everyday use:** {advised_max}\n- **Safety limit for the screed and the pipes:** {hot_floor}\n- **Your setting:** {lowest_water} to {maximum}\n\n⚠ **Your maximum is higher than advised for everyday use.** Check whether the floor needs it.\n\nSave only if a separate temperature limiter protects the floor, one that works without power too. The plugin cannot check this.\n\nYou can change the range in the settings. [More in the documentation]({guide})",
             "menu_options": {
               "save": "Save",
               "back": "Back"
@@ -4186,15 +4202,15 @@
           },
           "confirm_limit": {
             "title": "High water limit for underfloor heating: {maximum}",
-            "description": "An ordinary floor takes {hot_floor} at most; warmer water can damage it. Keep this value only if your installer agrees.\n\nWhile the plugin controls the boiler, the floor's water is {lowest_water} to {maximum}. You can change this in the settings.\n\n[More in the documentation]({guide})",
+            "description": "- **Advised maximum for everyday use:** {advised_max}\n- **Safety limit for the screed and the pipes:** {hot_floor}\n- **Your setting:** {lowest_water} to {maximum}\n\n⚠ **Your maximum is above the safety limit and can damage the screed or the pipes.** Keep it only if your installer agrees.\n\nYou can change the range in the settings. [More in the documentation]({guide})",
             "menu_options": {
               "save": "Save",
               "back": "Back"
             }
           },
           "confirm_both": {
-            "title": "Is the floor protected?",
-            "description": "The plugin cannot know. Save only if a temperature limiter that works without power protects the floor.\n\n**High water limit for underfloor heating: {maximum}**\nAn ordinary floor takes {hot_floor} at most; warmer water can damage it. Keep this value only if your installer agrees.\n\nWhile the plugin controls the boiler, the floor's water is {lowest_water} to {maximum}. You can change this in the settings.\n\n[More in the documentation]({guide})",
+            "title": "Is the floor protected against overheating?",
+            "description": "- **Advised maximum for everyday use:** {advised_max}\n- **Safety limit for the screed and the pipes:** {hot_floor}\n- **Your setting:** {lowest_water} to {maximum}\n\n⚠ **Your maximum is above the safety limit and can damage the screed or the pipes.** Keep it only if your installer agrees.\n\nSave only if a separate temperature limiter protects the floor, one that works without power too. The plugin cannot check this.\n\nYou can change the range in the settings. [More in the documentation]({guide})",
             "menu_options": {
               "save": "Save",
               "back": "Back"
@@ -4219,7 +4235,7 @@
         "step": {
           "limit": {
             "title": "High water limit for underfloor heating: {maximum}",
-            "description": "An ordinary floor takes {hot_floor} at most; warmer water can damage it. Keep this value only if your installer agrees.\n\n[More in the documentation]({guide})",
+            "description": "- **Advised maximum for everyday use:** {advised_max}\n- **Safety limit for the screed and the pipes:** {hot_floor}\n\n⚠ **Your maximum is above the safety limit and can damage the screed or the pipes.** Keep it only if your installer agrees.\n\n[More in the documentation]({guide})",
             "menu_options": {
               "keep": "Keep",
               "change": "Change the limit"
@@ -4236,7 +4252,7 @@
           },
           "confirm_limit": {
             "title": "High water limit for underfloor heating: {maximum}",
-            "description": "An ordinary floor takes {hot_floor} at most; warmer water can damage it. Keep this value only if your installer agrees.\n\nWhile the plugin controls the boiler, the floor's water is {lowest_water} to {maximum}. You can change this in the settings.\n\n[More in the documentation]({guide})",
+            "description": "- **Advised maximum for everyday use:** {advised_max}\n- **Safety limit for the screed and the pipes:** {hot_floor}\n- **Your setting:** {lowest_water} to {maximum}\n\n⚠ **Your maximum is above the safety limit and can damage the screed or the pipes.** Keep it only if your installer agrees.\n\nYou can change the range in the settings. [More in the documentation]({guide})",
             "menu_options": {
               "save": "Save",
               "back": "Back"

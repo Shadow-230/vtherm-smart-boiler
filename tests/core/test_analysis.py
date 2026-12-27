@@ -60,7 +60,7 @@ from custom_components.vtherm_smart_boiler.core.parameters import (
 from custom_components.vtherm_smart_boiler.core.report import Cause, PeriodSummary
 from custom_components.vtherm_smart_boiler.core.series import Series
 from custom_components.vtherm_smart_boiler.core.signals import Signal
-from custom_components.vtherm_smart_boiler.core.starts import Trigger
+from custom_components.vtherm_smart_boiler.core.starts import StartSplit, Trigger
 
 MIN = 60.0
 HOUR = 3600.0
@@ -731,3 +731,20 @@ def test_the_analysis_classes_the_breaks_with_its_rest_and_downtimes() -> None:
     assert sum(b.short_gap for b in longer.diagnosis.breaks.bands) == 95
     history.signals.pop(Signal.FLAME)
     assert analyse(history, POWER, MonitorOptions(), now).diagnosis.breaks is None
+
+
+@pytest.mark.parametrize(("decide", "cause"), [(True, "vt_setup"), (False, "vt_calls")])
+def test_the_diagnosis_blames_vts_thresholds_only_where_they_decide(
+    decide: bool, cause: str
+) -> None:
+    """With Zone Boiler Demand set up (``vt_thresholds_decide`` false) short calls of one room do
+    not lead to the advice to raise VT's thresholds; nothing else of the diagnosis changes."""
+    history = cycling(3)
+    days = [(k * DAY, (k + 1) * DAY) for k in range(3)]
+    split = StartSplit(call=40, restart=8, short_calls=30)
+    options = MonitorOptions(has_dhw=False, diagnosis=DiagnosisOptions(min_days=1.0))
+    first = analyse(history, PARAMETERS, options, 3 * DAY, days)
+    kept = [replace(day, start_split=split) for day in first.new_days]
+    given = replace(options, vt_thresholds_decide=decide)
+    reasons = analyse(history, PARAMETERS, given, 3 * DAY, days, kept).diagnosis.reasons
+    assert {r.cause.value for r in reasons if r.cause is not None} == {cause}

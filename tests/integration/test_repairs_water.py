@@ -1229,6 +1229,39 @@ async def test_the_main_curve_beside_a_high_limit_is_confirmed_and_keeps_every_o
     assert limit_issue(hass, entry) is None
 
 
+@pytest.mark.parametrize(
+    ("maximum", "step"),
+    [
+        (45, "confirm_floor"),
+        (45.5, "confirm_floor_high"),
+        (55, "confirm_floor_high"),
+        (55.5, "confirm_both"),
+        (70, "confirm_both"),
+    ],
+)
+async def test_a_floors_own_water_names_a_high_limit_though_confirmed_before(
+    hass: HomeAssistant, entities: dict[str, str], maximum: float, step: str
+) -> None:
+    """The limit is not asked for again, but the step says it is high; the main curve, which
+    changes nothing, is saved at once."""
+    circuit = shared_floor(entities, max_flow=maximum, max_flow_confirmed=maximum)
+    entry = entry_of(hass, house(entities, circuit))
+    before = options_of(entry)
+    flow_, form = await floor_opened(hass, entry)
+    assert fields(form) == {"floor_choice"}
+    told = await flow_.async_step_floor(form["data_schema"]({"floor_choice": "own_curve"}))
+    assert confirms(told, step)
+    named = told["description_placeholders"]
+    assert (named["advised_max"], named["hot_floor"]) == ("45 °C", "55 °C")
+    assert options_of(entry) == before
+    assert (await flow_.async_step_save())["type"] == "create_entry"
+    assert circuit_of(entry, 1)["max_flow"] == maximum
+    kept = entry_of(hass, house(entities, circuit))
+    flow_, form = await floor_opened(hass, kept)
+    done = await flow_.async_step_floor(form["data_schema"]({"floor_choice": "main_curve"}))
+    assert done["type"] == "create_entry"
+
+
 async def test_a_floor_on_a_circuit_with_water_of_its_own_is_not_told_the_main_curve_is_no_change(
     hass: HomeAssistant, entities: dict[str, str]
 ) -> None:
