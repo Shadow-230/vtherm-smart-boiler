@@ -1180,6 +1180,13 @@
         "fixed": "A fixed temperature"
       }
     },
+    "floor_water_choice": {
+      "options": {
+        "main_curve": "Leave as it is (the main curve)",
+        "own_curve": "A curve of its own",
+        "fixed": "A fixed temperature"
+      }
+    },
     "write_path": {
       "options": {
         "none": "No control",
@@ -4090,6 +4097,38 @@
               "water_temperature": "The water this circuit gets while it asks, whatever the weather; the temperature needed so far is filled in. Too high: more gas; too low: rooms stay cold.",
               "max_flow": "Caps the boiler's water for the whole house, whoever heats; too low: rooms stay cold. A value entered earlier served this circuit's alarm alone, so check it. A floor needs it, from its installer or manual: at most {screed_max}, {asphalt_max} in mastic asphalt. Without a floor, empty caps nothing. After a hand-back the boiler's own maximum is the only one."
             }
+          },
+          "confirm_floor": {
+            "title": "Is the floor protected?",
+            "description": "The plugin cannot know. Save only if a temperature limiter that works without power protects the floor.\n\nWhile the plugin controls the boiler, the floor's water is {lowest_water} to {maximum}. You can change this in the settings.\n\n[More in the documentation]({guide})",
+            "menu_options": {
+              "save": "Save",
+              "back": "Back"
+            }
+          },
+          "confirm_floor_mixed": {
+            "title": "Is the floor protected?",
+            "description": "The plugin cannot know. Save only if a temperature limiter that works without power protects the floor.\n\n[More in the documentation]({guide})",
+            "menu_options": {
+              "save": "Save",
+              "back": "Back"
+            }
+          },
+          "confirm_limit": {
+            "title": "High water limit for underfloor heating: {maximum}",
+            "description": "An ordinary floor takes {hot_floor} at most; warmer water can damage it. Keep this value only if your installer agrees.\n\nWhile the plugin controls the boiler, the floor's water is {lowest_water} to {maximum}. You can change this in the settings.\n\n[More in the documentation]({guide})",
+            "menu_options": {
+              "save": "Save",
+              "back": "Back"
+            }
+          },
+          "confirm_both": {
+            "title": "Is the floor protected?",
+            "description": "The plugin cannot know. Save only if a temperature limiter that works without power protects the floor.\n\n**High water limit for underfloor heating: {maximum}**\nAn ordinary floor takes {hot_floor} at most; warmer water can damage it. Keep this value only if your installer agrees.\n\nWhile the plugin controls the boiler, the floor's water is {lowest_water} to {maximum}. You can change this in the settings.\n\n[More in the documentation]({guide})",
+            "menu_options": {
+              "save": "Save",
+              "back": "Back"
+            }
           }
         },
         "error": {
@@ -4098,8 +4137,6 @@
           "underfloor_answer_missing": "Say whether this circuit feeds underfloor loops: without a mixer the boiler's water reaches them as it is.",
           "floor_needs_own_water": "Underfloor heating on this circuit needs a curve of its own or a fixed temperature: the main curve is for the radiators.",
           "max_flow_needed_for_underfloor": "A floor that gets the boiler's water unmixed needs the highest water temperature: the floor's limit from its installer or manual.",
-          "max_flow_hot_floor": "Above {hot_floor} a floor without a mixer risks a cracked screed, warped flooring and harmed pipes. Enter the floor's limit from its installer or manual, or submit again to keep this value — the floor is yours to judge.",
-          "floor_own_water": "The floor gets water of its own. Check first that a safety limiter protects it, one that works without this control and without power. “Lowest water temperature” is {lowest_water} now: the floor gets no cooler water than that. Under a sensitive covering, such as wood, keep its curve close to the main one, so that its water does not swing. Submit again to keep it.",
           "hard_min_above_max": "This highest water temperature is below “Lowest water temperature” ({lowest_water}), so control could not run: raise it, or lower the lowest one in the settings first.",
           "hand_back_value_above_max": "The value control hands the boiler back with is above this highest water temperature: raise it, or lower that value in the settings first.",
           "entry_busy": "The plugin is still taking the last answer. Wait a few seconds and submit again."
@@ -4114,31 +4151,107 @@
       "fix_flow": {
         "step": {
           "floor": {
-            "title": "Which water does the underfloor heating of circuit {name} get?",
-            "description": "This floor shares the circuit with radiators, and its water was never chosen: it follows the radiators' curve, also while it heats alone. Choose what it gets then. Control goes on as before until you answer; after any answer, the main curve too, this question does not come back.",
+            "title": "Which water should the underfloor heating of circuit {name} get?",
+            "description": "When it heats alone, it gets the radiators' water today, usually too warm for a floor.\n\n- The main curve: no change.\n- A curve of its own: usually cooler water, by the weather.\n- A fixed temperature: always the same water.\n\n[More in the documentation]({guide})",
             "data": {
               "floor_choice": "Water temperature for underfloor heating",
               "floor_temperature": "Fixed water temperature for underfloor heating",
               "max_flow": "Highest water temperature"
             },
             "data_description": {
-              "floor_choice": "Counts while only the floor rooms heat; with radiators on, the floor gets their water. A curve of its own is then set on the Smart Boiler page. Take the main curve where the loops have a return limiter, a mixer set by hand, or run on the radiators' return: else the floor may stay cold.",
               "floor_temperature": "The water while only the underfloor rooms heat, whatever the weather. Too high: a hot floor and more gas; too low: rooms stay cold.",
               "max_flow": "The floor's limit from its installer or manual: at most {screed_max}, {asphalt_max} in mastic asphalt. It caps the boiler's water for the whole house; too low: rooms stay cold. After a hand-back the boiler's own maximum is the only one."
+            }
+          },
+          "floor_own": {
+            "title": "Which water should the underfloor heating of circuit {name} get?",
+            "description": "When it heats alone, it gets the whole circuit's water today.\n\n- The main curve: the main curve's water, by the weather.\n- A curve of its own: usually cooler water, by the weather.\n- A fixed temperature: always the same water.\n\n[More in the documentation]({guide})",
+            "data": {
+              "floor_choice": "Water temperature for underfloor heating",
+              "floor_temperature": "Fixed water temperature for underfloor heating",
+              "max_flow": "Highest water temperature"
+            },
+            "data_description": {
+              "floor_temperature": "The water while only the underfloor rooms heat, whatever the weather. Too high: a hot floor and more gas; too low: rooms stay cold.",
+              "max_flow": "The floor's limit from its installer or manual: at most {screed_max}, {asphalt_max} in mastic asphalt. It caps the boiler's water for the whole house; too low: rooms stay cold. After a hand-back the boiler's own maximum is the only one."
+            }
+          },
+          "confirm_floor": {
+            "title": "Is the floor protected?",
+            "description": "The plugin cannot know. Save only if a temperature limiter that works without power protects the floor.\n\nWhile the plugin controls the boiler, the floor's water is {lowest_water} to {maximum}. You can change this in the settings.\n\n[More in the documentation]({guide})",
+            "menu_options": {
+              "save": "Save",
+              "back": "Back"
+            }
+          },
+          "confirm_limit": {
+            "title": "High water limit for underfloor heating: {maximum}",
+            "description": "An ordinary floor takes {hot_floor} at most; warmer water can damage it. Keep this value only if your installer agrees.\n\nWhile the plugin controls the boiler, the floor's water is {lowest_water} to {maximum}. You can change this in the settings.\n\n[More in the documentation]({guide})",
+            "menu_options": {
+              "save": "Save",
+              "back": "Back"
+            }
+          },
+          "confirm_both": {
+            "title": "Is the floor protected?",
+            "description": "The plugin cannot know. Save only if a temperature limiter that works without power protects the floor.\n\n**High water limit for underfloor heating: {maximum}**\nAn ordinary floor takes {hot_floor} at most; warmer water can damage it. Keep this value only if your installer agrees.\n\nWhile the plugin controls the boiler, the floor's water is {lowest_water} to {maximum}. You can change this in the settings.\n\n[More in the documentation]({guide})",
+            "menu_options": {
+              "save": "Save",
+              "back": "Back"
             }
           }
         },
         "error": {
           "water_temperature_missing": "A fixed temperature needs its value: enter the water the floor gets.",
           "max_flow_needed_for_underfloor": "A floor that gets the boiler's water unmixed needs the highest water temperature: the floor's limit from its installer or manual.",
-          "max_flow_hot_floor": "Above {hot_floor} a floor without a mixer risks a cracked screed, warped flooring and harmed pipes. Enter the floor's limit from its installer or manual, or submit again to keep this value — the floor is yours to judge.",
-          "floor_own_water": "The floor gets water of its own. Check first that a safety limiter protects it, one that works without this control and without power. “Lowest water temperature” is {lowest_water} now: the floor gets no cooler water than that. Under a sensitive covering, such as wood, keep its curve close to the main one, so that its water does not swing. Submit again to keep it.",
           "hard_min_above_max": "This highest water temperature is below “Lowest water temperature” ({lowest_water}), so control could not run: raise it, or lower the lowest one in the settings first.",
           "hand_back_value_above_max": "The value control hands the boiler back with is above this highest water temperature: raise it, or lower that value in the settings first.",
           "entry_busy": "The plugin is still taking the last answer. Wait a few seconds and submit again."
         },
         "abort": {
           "not_running": "The plugin's entry is gone, so nothing was changed."
+        }
+      }
+    },
+    "floor_limit_high": {
+      "title": "High water limit for underfloor heating: {maximum}",
+      "fix_flow": {
+        "step": {
+          "limit": {
+            "title": "High water limit for underfloor heating: {maximum}",
+            "description": "An ordinary floor takes {hot_floor} at most; warmer water can damage it. Keep this value only if your installer agrees.\n\n[More in the documentation]({guide})",
+            "menu_options": {
+              "keep": "Keep",
+              "change": "Change the limit"
+            }
+          },
+          "change": {
+            "title": "Highest water temperature for the underfloor heating of circuit {name}",
+            "data": {
+              "max_flow": "Highest water temperature"
+            },
+            "data_description": {
+              "max_flow": "The floor's limit from its installer or manual: at most {screed_max}, {asphalt_max} in mastic asphalt. It caps the boiler's water for the whole house; too low: rooms stay cold. After a hand-back the boiler's own maximum is the only one."
+            }
+          },
+          "confirm_limit": {
+            "title": "High water limit for underfloor heating: {maximum}",
+            "description": "An ordinary floor takes {hot_floor} at most; warmer water can damage it. Keep this value only if your installer agrees.\n\nWhile the plugin controls the boiler, the floor's water is {lowest_water} to {maximum}. You can change this in the settings.\n\n[More in the documentation]({guide})",
+            "menu_options": {
+              "save": "Save",
+              "back": "Back"
+            }
+          }
+        },
+        "error": {
+          "max_flow_needed_for_underfloor": "Enter the highest water temperature for the floor, from its installer or manual.",
+          "hard_min_above_max": "This highest water temperature is below “Lowest water temperature” ({lowest_water}), so control could not run: raise it, or lower the lowest one in the settings first.",
+          "hand_back_value_above_max": "The value control hands the boiler back with is above this highest water temperature: raise it, or lower that value in the settings first.",
+          "entry_busy": "The plugin is still taking the last answer. Wait a few seconds and submit again."
+        },
+        "abort": {
+          "not_running": "The plugin's entry is gone, so nothing was changed.",
+          "entry_busy": "The plugin is still taking the last answer, so nothing was changed. Wait a few seconds and open this window again."
         }
       }
     },

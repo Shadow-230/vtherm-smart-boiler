@@ -1474,6 +1474,7 @@ termostat. **Stan bieżący** sterowania albo sygnału ma, jak dotąd, własną 
 | `mixing_margin_short_…` (jedno na obieg mieszany) | stan bieżący | sprawdzenie ustawień przy starcie jednostki sterowania (I28): maksimum obiegu mieszanego plus jego zapas wyższe niż granica wody kotła; usuwane przy zatrzymaniu |
 | `circuit_water_needed` | trwałe, do naprawy | obiegi, które nie powiedziały, jaką wodę dostają (W32): dwa lub więcej zasilanych prosto z kotła albo jeden sterowany przez inną automatykę; znika, gdy każdy ma odpowiedź albo zostanie usunięty |
 | `floor_water_choice` | trwałe, do naprawy | podłogówka, która dzieli z grzejnikami obieg prosto z kotła, a jej wody nikt nie wybrał; oceniane przy każdym odświeżeniu, bez zmian, dopóki pokoje VT nie są znane, znika z każdą odpowiedzią |
+| `floor_limit_high` | trwałe, do naprawy | najwyższa woda podłogi powyżej 55 °C, której nikt nie potwierdził, gdy nie jest otwarte żadne z dwóch pytań wyżej, które też by o nią zapytały; oceniane i trzymane jak `floor_water_choice`, znika po potwierdzeniu albo obniżeniu |
 | `rooms_silent` | stan bieżący | pokoje, o których VT nic nie podaje, gdy znany jest inny pokój, 10 minut (W32, Q1, `core/zone_watch.py`); informacyjnie |
 | `boiler_lowest_water`, `lowest_water_suggestion_main_curve` | stan bieżący; porada | własna najniższa woda kotła znaleziona próbą (W32, Q2); sugestia najniższej wody oceniona z godzin krzywej głównej |
 | `control_latched_probe` | stan bieżący | sterowanie zakończone, bo kocioł nie poszedł za próbą i trzyma własną krzywą przy „wyłącz” (W32) |

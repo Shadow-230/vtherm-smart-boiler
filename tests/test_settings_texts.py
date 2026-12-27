@@ -10,7 +10,11 @@ from pathlib import Path
 
 import pytest
 
-from custom_components.vtherm_smart_boiler.config_flow import GUIDE_SECTIONS, guide_link
+from custom_components.vtherm_smart_boiler.config_flow import (
+    GUIDE_CIRCUITS,
+    GUIDE_SECTIONS,
+    guide_link,
+)
 
 ROOT = Path(__file__).resolve().parents[1]
 TRANSLATIONS = ROOT / "custom_components/vtherm_smart_boiler/translations"
@@ -124,6 +128,16 @@ def test_the_menus_link_the_guides_settings(language: str) -> None:
 
 def test_a_language_without_a_guide_links_the_english_one() -> None:
     assert guide_link("de") == guide_link("en")
+
+
+@pytest.mark.parametrize("language", sorted(GUIDE_CIRCUITS))
+def test_the_waters_repairs_link_the_guides_circuits(language: str) -> None:
+    """The anchor is the guide's own heading, in Home Assistant's language or in English."""
+    guide = (ROOT / "docs" / language / "user-guide/user-guide.md").read_text(encoding="utf-8")
+    headings = {_anchor(line) for line in guide.splitlines() if line.startswith("### ")}
+    assert GUIDE_CIRCUITS[language] in headings
+    assert guide_link(language, GUIDE_CIRCUITS).endswith(f"#{GUIDE_CIRCUITS[language]}")
+    assert guide_link("de", GUIDE_CIRCUITS) == guide_link("en", GUIDE_CIRCUITS)
 
 
 @pytest.mark.parametrize("language", LANGUAGES)

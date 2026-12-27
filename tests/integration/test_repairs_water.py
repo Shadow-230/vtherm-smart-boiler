@@ -18,7 +18,11 @@ from homeassistant.helpers import issue_registry as ir
 from homeassistant.util.unit_system import US_CUSTOMARY_SYSTEM
 from pytest_homeassistant.common import MockConfigEntry
 
-from custom_components.vtherm_smart_boiler import _report_circuit_water, _report_floor_water
+from custom_components.vtherm_smart_boiler import (
+    _report_circuit_water,
+    _report_floor_limit,
+    _report_floor_water,
+)
 from custom_components.vtherm_smart_boiler import config_flow as flow
 from custom_components.vtherm_smart_boiler.config import EntryConfig
 from custom_components.vtherm_smart_boiler.const import DOMAIN
@@ -26,16 +30,15 @@ from custom_components.vtherm_smart_boiler.control_config import circuit_blocker
 from custom_components.vtherm_smart_boiler.core.curve import DEFAULT_SLOPE
 from custom_components.vtherm_smart_boiler.repairs import (
     CircuitWaterFlow,
+    FloorLimitFlow,
     FloorWaterFlow,
     async_create_fix_flow,
+    floor_limits_open,
 )
 
 from .test_config_flow import entities  # noqa: F401
 from .test_config_flow_water import (
     FIXED_VALVE,
-    FLOOR_OWN_WATER,
-    FLOOR_ROOMS_WATER,
-    HOT_FLOOR,
     OTHER,
     STRAIGHT,
     house,
@@ -88,6 +91,12 @@ async def mixer_told(flow_: CircuitWaterFlow, form: dict, mixer: str) -> dict[st
     assert "water_choice" in fields(shown)
     assert ("max_flow" in fields(shown)) is (mixer == "no")
     return shown
+
+
+def confirms(shown: dict, step: str) -> bool:
+    """Whether the step to confirm is ``step``, with its two buttons."""
+    assert (shown["type"], shown["menu_options"]) == ("menu", ["save", "back"]), shown
+    return bool(shown["step_id"] == step)
 
 
 def options_of(entry: MockConfigEntry) -> dict[str, Any]:
@@ -522,9 +531,9 @@ async def test_a_floor_there_is_not_offered_the_main_curve_and_without_a_mixer_a
     assert refused["errors"] == {"max_flow": "max_flow_needed_for_underfloor"}
     assert options_of(entry) == options
     told = await ask(flow_, form, answers | {"max_flow": 45})
-    assert told["errors"] == FLOOR_OWN_WATER  # said once, a warning
+    assert confirms(told, "confirm_floor")  # a step of its own, nothing stored before "save"
     assert options_of(entry) == options
-    done = await ask(flow_, told, answers | {"max_flow": 45})
+    done = await flow_.async_step_save()
     assert done["type"] == "create_entry"
     stored = circuit_of(entry, 2)
     assert (stored["max_flow"], stored["water_choice"]) == (45, "own_curve")
@@ -542,8 +551,8 @@ async def test_a_floor_behind_a_mixer_is_not_asked_its_limit(
     assert "max_flow" not in fields(form)
     answers = {"has_mixer": "yes", "water_choice": "own_curve"}
     told = await ask(flow_, form, answers)  # R4.3: said in every new layout with a floor
-    assert told["errors"] == FLOOR_OWN_WATER
-    done = await ask(flow_, told, answers)
+    assert confirms(told, "confirm_floor_mixed")  # its mixer sets the water: no degrees named
+    done = await flow_.async_step_save()
     assert done["type"] == "create_entry"
     assert "max_flow" not in circuit_of(entry, 2)
 
@@ -551,18 +560,21 @@ async def test_a_floor_behind_a_mixer_is_not_asked_its_limit(
 async def test_a_hot_floor_is_warned_of_once_and_confirmable_here_too(
     hass: HomeAssistant, entities: dict[str, str]
 ) -> None:
-    """R4.6: above 55 °C, a warning and no refusal — the same answer again goes on; the value
+    """R4.6: above 55 °C, a step to confirm and no refusal, one with the floor's own; the value
     confirmed is kept with the circuit, so the settings' form does not ask it again."""
     floor = OTHER | {"zones": [entities["bedroom"]], "underfloor": [entities["bedroom"]]}
     entry = entry_of(hass, house(entities, STRAIGHT, floor))
     flow_, form = await opened(hass, entry)
     answers = {"has_mixer": "no", "water_choice": "own_curve", "max_flow": 60}
     form = await mixer_told(flow_, form, "no")
-    form = await ask(flow_, form, answers | {"max_flow": 45})  # reveals max_flow; told the floor
-    form = await ask(flow_, form, answers)
-    assert form["errors"] == FLOOR_OWN_WATER | HOT_FLOOR
+    told = await ask(flow_, form, answers | {"max_flow": 45})
+    assert confirms(told, "confirm_floor")
+    form = await flow_.async_step_back()
+    told = await ask(flow_, form, answers)
+    assert confirms(told, "confirm_both")
+    assert told["description_placeholders"]["maximum"] == "60 °C"
     assert "max_flow" not in circuit_of(entry, 2)
-    done = await ask(flow_, form, answers)
+    done = await flow_.async_step_save()
     assert done["type"] == "create_entry"
     stored = circuit_of(entry, 2)
     assert (stored["max_flow"], stored["max_flow_confirmed"]) == (60, 60)
@@ -636,9 +648,9 @@ async def test_a_yes_needs_water_of_its_own_and_the_highest_water_and_the_curve_
     assert options_of(entry) == options
     answers = yes | {"water_choice": "own_curve", "max_flow": 45}
     told = await ask(flow_, uncapped, answers)
-    assert told["errors"] == FLOOR_OWN_WATER
+    assert confirms(told, "confirm_floor")
     assert options_of(entry) == options
-    done = await ask(flow_, told, answers)
+    done = await flow_.async_step_save()
     assert done["type"] == "create_entry"
     stored = circuit_of(entry, 2)
     assert (stored["unmixed_underfloor"], stored["water_choice"]) == ("yes", "own_curve")
@@ -700,35 +712,46 @@ async def test_the_stored_mixer_and_water_without_the_floors_answer_are_asked_it
     assert circuit_blockers(EntryConfig.from_options(entry.options).installation) == {}
 
 
-async def test_the_warning_of_the_floors_own_water_names_the_lowest_water_in_force_once_per_choice(
+async def test_the_floors_confirmation_names_the_water_it_gets_and_back_confirms_nothing(
     hass: HomeAssistant, entities: dict[str, str]
 ) -> None:
-    """Said again only for another choice of water — a number or the highest water changed beside
-    it tells nothing new. It names the lowest water in force: the stored one, else the default."""
+    """It names the lowest water in force — the stored one, else the default — and the highest
+    entered. "Back" shows the form with the answers kept, and the next answer is asked to be
+    confirmed again, with its own highest water."""
     entry = entry_of(hass, house(entities, STRAIGHT, OTHER))
     flow_, form = await opened(hass, entry)
     form = await mixer_told(flow_, form, "no")
     yes = {"has_mixer": "no", "unmixed_underfloor": "yes", "max_flow": 45}
     told = await ask(flow_, form, yes | {"water_choice": "own_curve"})
-    assert told["errors"] == FLOOR_OWN_WATER
+    assert confirms(told, "confirm_floor")
+    assert told["description_placeholders"]["maximum"] == "45 °C"
     lowest = told["description_placeholders"]["lowest_water"]
     assert lowest != "—"
     assert lowest.endswith("°C")
     assert float(lowest.removesuffix(" °C")) > 0  # the number in force, not a dash
-    again = await ask(flow_, told, yes | {"water_choice": "own_curve", "max_flow": 44})
-    assert again["type"] == "create_entry"  # the highest water changed: not told again
-    # Another house: the choice changes between the answers: told again.
+    form = await flow_.async_step_back()
+    assert (form["step_id"], form["errors"]) == ("other", {})
+    kept = {key: placeholder_of(form, key) for key in fields(form)}
+    assert kept == yes | {"water_choice": "own_curve"}
+    again = await ask(flow_, form, yes | {"water_choice": "own_curve", "max_flow": 44})
+    assert confirms(again, "confirm_floor")
+    assert again["description_placeholders"]["maximum"] == "44 °C"
+    assert "max_flow" not in circuit_of(entry, 2)
+    assert (await flow_.async_step_save())["type"] == "create_entry"
+    assert circuit_of(entry, 2)["max_flow"] == 44
+    # Another house: another choice of water after "back".
     other = entry_of(hass, house(entities, STRAIGHT, OTHER))
     flow_, form = await opened(hass, other)
     form = await mixer_told(flow_, form, "no")
     told = await ask(flow_, form, yes | {"water_choice": "own_curve"})
-    assert told["errors"] == FLOOR_OWN_WATER
-    changed = await ask(flow_, told, yes | {"water_choice": "fixed"})
+    assert confirms(told, "confirm_floor")
+    form = await flow_.async_step_back()
+    changed = await ask(flow_, form, yes | {"water_choice": "fixed"})
     assert changed["errors"] == {}  # the choice reveals the temperature: asked next
     assert "water_temperature" in fields(changed)
     fixed = await ask(flow_, changed, yes | {"water_choice": "fixed", "water_temperature": 40})
-    assert fixed["errors"] == FLOOR_OWN_WATER  # another choice of water: said once more
-    done = await ask(flow_, fixed, yes | {"water_choice": "fixed", "water_temperature": 40})
+    assert confirms(fixed, "confirm_floor")
+    done = await flow_.async_step_save()
     assert done["type"] == "create_entry"
 
 
@@ -966,17 +989,18 @@ async def test_the_temperatures_are_asked_and_stored_in_the_users_unit(
     answers = {"has_mixer": "no", "water_choice": "fixed"}
     form = await mixer_told(flow_, form, "no")
     form = await ask(flow_, form, answers)
-    form = await ask(flow_, form, answers | {"water_temperature": 104, "max_flow": 113})
-    assert form["errors"] in ({}, FLOOR_OWN_WATER)
+    told = await ask(flow_, form, answers | {"water_temperature": 104, "max_flow": 113})
+    assert confirms(told, "confirm_floor")
+    assert told["description_placeholders"]["maximum"] == "113 °F"
+    form = await flow_.async_step_back()
     number = next(m for m in form["data_schema"].schema if str(m) == "water_temperature")
     config = form["data_schema"].schema[number].config
     # Other automation's fixed water goes to 90 °C, 194 °F (the need's own bound).
     assert (config["min"], config["max"], config["unit_of_measurement"]) == (68, 194, "°F")
     with pytest.raises(vol.Invalid):
         await ask(flow_, form, answers | {"water_temperature": 60, "max_flow": 113})
-    if form["errors"]:
-        form = await ask(flow_, form, answers | {"water_temperature": 104, "max_flow": 113})
-    assert form["type"] == "create_entry"
+    await ask(flow_, form, answers | {"water_temperature": 104, "max_flow": 113})
+    assert (await flow_.async_step_save())["type"] == "create_entry"
     stored = circuit_of(entry, 2)
     assert stored["water_temperature"] == pytest.approx(40.0)
     assert stored["max_flow"] == pytest.approx(45.0)
@@ -1019,7 +1043,11 @@ async def test_a_floors_water_is_asked_once_and_the_main_curve_ends_it_too(
     assert report(hass, entry) is None  # the other question is not this house's
     flow_, form = await floor_opened(hass, entry)
     assert (form["step_id"], fields(form)) == ("floor", {"floor_choice"})
-    assert placeholder_of(form, "floor_choice") is None  # no answer is suggested
+    # "Leave as it is" comes first and is chosen already: one press ends the question.
+    assert placeholder_of(form, "floor_choice") == "main_curve"
+    [choice] = form["data_schema"].schema.values()
+    assert choice.config["options"][0] == "main_curve"
+    assert choice.config["translation_key"] == "floor_water_choice"
     done = await flow_.async_step_floor(form["data_schema"]({"floor_choice": "main_curve"}))
     assert done["type"] == "create_entry"
     assert circuit_of(entry, 1)["floor_choice"] == "main_curve"
@@ -1043,9 +1071,9 @@ async def test_a_floors_fixed_water_is_asked_its_temperature_then_warned_of_once
         form["data_schema"]({"floor_choice": "lukewarm"})
     answers = {"floor_choice": "fixed", "floor_temperature": 32}
     told = await flow_.async_step_floor(form["data_schema"](answers))
-    assert told["errors"] == FLOOR_ROOMS_WATER
+    assert confirms(told, "confirm_floor")
     assert options_of(entry) == before
-    done = await flow_.async_step_floor(told["data_schema"](answers))
+    done = await flow_.async_step_save()
     assert done["type"] == "create_entry"
     stored = circuit_of(entry, 1)
     assert (stored["floor_choice"], stored["floor_temperature"]) == ("fixed", 32)
@@ -1059,8 +1087,8 @@ async def test_a_floors_own_curve_starts_from_the_floors_slope(
     flow_, form = await floor_opened(hass, entry)
     answers = {"floor_choice": "own_curve"}
     told = await flow_.async_step_floor(form["data_schema"](answers))
-    assert told["errors"] == FLOOR_ROOMS_WATER
-    await flow_.async_step_floor(told["data_schema"](answers))
+    assert confirms(told, "confirm_floor")
+    await flow_.async_step_save()
     assert circuit_of(entry, 1)["floor_slope"] == 0.5
 
 
@@ -1136,8 +1164,8 @@ async def test_an_answer_is_kept_though_vt_reloads_its_rooms_meanwhile(
     monkeypatch.setattr(vtherm_link, "rooms", lambda _hass: [])
     answers = {"floor_choice": "own_curve"}
     told = await flow_.async_step_floor(form["data_schema"](answers))
-    assert told["errors"] == FLOOR_ROOMS_WATER
-    assert (await flow_.async_step_floor(told["data_schema"](answers)))["type"] == "create_entry"
+    assert confirms(told, "confirm_floor")
+    assert (await flow_.async_step_save())["type"] == "create_entry"
     stored = circuit_of(entry, 1)
     assert (stored["floor_choice"], stored["floor_slope"]) == ("own_curve", 0.5)
     other = entry_of(hass, house(entities, shared_floor(entities)))
@@ -1154,8 +1182,8 @@ async def test_the_circuits_question_does_not_warn_of_a_need_it_does_not_ask(
     flow_, form = await opened(hass, entry)
     form = await mixer_told(flow_, form, "yes")
     told = await ask(flow_, form, {"has_mixer": "yes", "water_choice": "own_curve"})
-    assert told["errors"] == FLOOR_OWN_WATER
-    done = await ask(flow_, told, {"has_mixer": "yes", "water_choice": "own_curve"})
+    assert confirms(told, "confirm_floor_mixed")
+    done = await flow_.async_step_save()
     assert done["type"] == "create_entry"
 
 
@@ -1176,5 +1204,335 @@ async def test_the_floors_question_comes_with_a_real_setup_and_stays_ignored(
     kept = registry.async_get_issue(DOMAIN, issue_id)
     assert kept is not None
     assert kept.dismissed_version is not None
+    assert await hass.config_entries.async_unload(entry.entry_id)
+    await hass.async_block_till_done()
+
+
+async def test_the_main_curve_beside_a_high_limit_is_confirmed_and_keeps_every_other_value(
+    hass: HomeAssistant, entities: dict[str, str]
+) -> None:
+    entry = entry_of(hass, house(entities, shared_floor(entities, max_flow=60)))
+    before = circuit_of(entry, 1)
+    flow_, form = await floor_opened(hass, entry)
+    assert fields(form) == {"floor_choice", "max_flow"}
+    answers = {"floor_choice": "main_curve", "max_flow": 60}
+    told = await flow_.async_step_floor(form["data_schema"](answers))
+    assert confirms(told, "confirm_limit")
+    assert told["description_placeholders"]["maximum"] == "60 °C"
+    assert told["description_placeholders"]["guide"].endswith("#410-circuits-and-zones")
+    assert circuit_of(entry, 1) == before
+    assert (await flow_.async_step_save())["type"] == "create_entry"
+    added = {"floor_choice": "main_curve", "max_flow_confirmed": 60}
+    stored = circuit_of(entry, 1)
+    assert {key: stored[key] for key in before} == before
+    assert {k: v for k, v in stored.items() if k not in before and "alarm" not in k} == added
+    assert limit_issue(hass, entry) is None
+
+
+async def test_a_floor_on_a_circuit_with_water_of_its_own_is_not_told_the_main_curve_is_no_change(
+    hass: HomeAssistant, entities: dict[str, str]
+) -> None:
+    """There the floor gets its circuit's own water today: the main curve would change it, so it
+    is neither called "leave as it is" nor chosen beforehand."""
+    own = {"water_choice": "own_curve", "water_slope": 0.8}
+    entry = entry_of(hass, house(entities, shared_floor(entities, **own)))
+    assert floor_issue(hass, entry) is not None
+    flow_, form = await floor_opened(hass, entry)
+    assert form["step_id"] == "floor_own"
+    assert placeholder_of(form, "floor_choice") is None
+    [choice] = form["data_schema"].schema.values()
+    assert choice.config["translation_key"] == "water_choice"
+    done = await flow_.async_step_floor_own(form["data_schema"]({"floor_choice": "main_curve"}))
+    assert done["type"] == "create_entry"
+    assert circuit_of(entry, 1)["floor_choice"] == "main_curve"
+
+
+@pytest.mark.parametrize("button", ["save", "back", "again"])
+@pytest.mark.parametrize("meanwhile", ["answered", "removed", "gone"])
+async def test_a_confirmation_come_too_late_writes_nothing(
+    hass: HomeAssistant, entities: dict[str, str], button: str, meanwhile: str
+) -> None:
+    entry = entry_of(hass, house(entities, shared_floor(entities)))
+    flow_, form = await floor_opened(hass, entry)
+    await flow_.async_step_floor(form["data_schema"]({"floor_choice": "own_curve"}))
+    if meanwhile == "gone":
+        await hass.config_entries.async_remove(entry.entry_id)
+    else:
+        circuit = shared_floor(entities, floor_choice="main_curve")
+        now = house(entities, circuit if meanwhile == "answered" else STRAIGHT)
+        hass.config_entries.async_update_entry(entry, options=now)
+    before = options_of(entry)
+    step = {
+        "save": flow_.async_step_save,
+        "back": flow_.async_step_back,
+        "again": flow_.async_step_confirm_floor,
+    }[button]
+    result = await step()
+    assert result["type"] == ("abort" if meanwhile == "gone" else "create_entry")
+    assert options_of(entry) == before
+
+
+async def test_a_confirmation_while_the_entry_is_set_up_again_keeps_the_answers(
+    hass: HomeAssistant, entities: dict[str, str]
+) -> None:
+    """Busy: nothing is stored, the form comes back with a message; sent again, what was
+    confirmed is not asked again."""
+    entry = entry_of(hass, house(entities, shared_floor(entities)))
+    before = options_of(entry)
+    flow_, form = await floor_opened(hass, entry)
+    answers = {"floor_choice": "own_curve"}
+    await flow_.async_step_floor(form["data_schema"](answers))
+    assert confirms(await flow_.async_step_confirm_floor({}), "confirm_floor")  # no button pressed
+    entry.mock_state(hass, ConfigEntryState.SETUP_IN_PROGRESS)
+    busy = await flow_.async_step_save()
+    assert (busy["step_id"], busy["errors"]) == ("floor", {"base": "entry_busy"})
+    assert placeholder_of(busy, "floor_choice") == "own_curve"
+    assert options_of(entry) == before
+    entry.mock_state(hass, ConfigEntryState.LOADED)
+    done = await flow_.async_step_floor(busy["data_schema"](answers))
+    assert done["type"] == "create_entry"
+
+
+# --- a floor's highest water above 55 °C, never confirmed ---------------------------------------
+# (the owner, 2026-12-27: one question about an old limit, for a floor alone too.)
+
+LIMIT_KEY = "floor_limit_high"
+
+
+def lone_floor(entities: dict[str, str], maximum: Any = 60, **more: Any) -> dict[str, Any]:
+    both = [entities["living"], entities["bedroom"]]
+    return shared_floor(entities, underfloor=both, max_flow=maximum) | more
+
+
+def limit_issue(hass: HomeAssistant, entry: MockConfigEntry) -> ir.IssueEntry | None:
+    _report_floor_limit(hass, entry, EntryConfig.from_options(entry.options))
+    return ir.async_get(hass).async_get_issue(DOMAIN, f"{LIMIT_KEY}_{entry.entry_id}")
+
+
+async def limit_opened(hass: HomeAssistant, entry: MockConfigEntry) -> tuple[FloorLimitFlow, dict]:
+    flow_ = await async_create_fix_flow(
+        hass, f"{LIMIT_KEY}_{entry.entry_id}", {"entry_id": entry.entry_id}
+    )
+    assert isinstance(flow_, FloorLimitFlow)
+    flow_.hass = hass
+    return flow_, await flow_.async_step_init()
+
+
+async def test_an_old_high_limit_of_a_floor_alone_is_asked_and_kept(
+    hass: HomeAssistant, entities: dict[str, str]
+) -> None:
+    entry = entry_of(hass, house(entities, lone_floor(entities)))
+    before = circuit_of(entry, 1)
+    issue = limit_issue(hass, entry)
+    assert issue is not None
+    assert (issue.severity, issue.is_fixable) == (ir.IssueSeverity.WARNING, True)
+    assert issue.translation_placeholders == {"maximum": "60 °C"}
+    assert floor_issue(hass, entry) is None
+    assert circuit_blockers(EntryConfig.from_options(entry.options).installation) == {}
+    flow_, asked = await limit_opened(hass, entry)
+    assert (asked["step_id"], asked["menu_options"]) == ("limit", ["keep", "change"])
+    assert asked["description_placeholders"]["maximum"] == "60 °C"
+    assert (await flow_.async_step_limit({}))["step_id"] == "limit"  # no button pressed
+    assert circuit_of(entry, 1) == before
+    assert (await flow_.async_step_keep())["type"] == "create_entry"
+    assert circuit_of(entry, 1) == before | {"max_flow_confirmed": 60}  # nothing else changes
+    assert limit_issue(hass, entry) is None
+
+
+@pytest.mark.parametrize(
+    "circuit",
+    [
+        {"max_flow": 55},
+        {"max_flow_confirmed": 60},
+        {"underfloor": [], "unmixed_underfloor": "no"},  # no floor
+    ],
+)
+async def test_no_limit_is_asked_about_where_none_is_high_or_open(
+    hass: HomeAssistant, entities: dict[str, str], circuit: dict[str, Any]
+) -> None:
+    entry = entry_of(hass, house(entities, lone_floor(entities) | circuit))
+    assert limit_issue(hass, entry) is None
+
+
+@pytest.mark.parametrize("kwargs", [{"mode": "monitor"}, {"path": "relay"}])
+async def test_no_limit_is_asked_about_where_the_plugin_sets_no_water(
+    hass: HomeAssistant, entities: dict[str, str], kwargs: dict[str, str]
+) -> None:
+    entry = entry_of(hass, house(entities, lone_floor(entities), **kwargs))
+    assert limit_issue(hass, entry) is None
+
+
+async def test_the_limit_waits_for_the_question_that_asks_it_too(
+    hass: HomeAssistant, entities: dict[str, str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """One question at a time: a floor sharing its circuit is asked its limit beside its water,
+    and two straight circuits beside theirs. With no room known it may be either: not raised."""
+    from custom_components.vtherm_smart_boiler import vtherm_link
+
+    shared = entry_of(hass, house(entities, shared_floor(entities, max_flow=60)))
+    assert floor_issue(hass, shared) is not None
+    assert limit_issue(hass, shared) is None
+    two = entry_of(hass, house(entities, lone_floor(entities), STRAIGHT))
+    assert report(hass, two) is not None
+    assert limit_issue(hass, two) is None
+    monkeypatch.setattr(vtherm_link, "rooms", lambda _hass: [])
+    assert limit_issue(hass, entry_of(hass, house(entities, lone_floor(entities)))) is None
+
+
+async def test_an_ignored_limit_stays_ignored_and_one_taken_over_goes(
+    hass: HomeAssistant, entities: dict[str, str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from custom_components.vtherm_smart_boiler import vtherm_link
+
+    entry = entry_of(hass, house(entities, lone_floor(entities)))
+    assert limit_issue(hass, entry) is not None
+    ir.async_ignore_issue(hass, DOMAIN, f"{LIMIT_KEY}_{entry.entry_id}", True)
+    with monkeypatch.context() as patched:
+        patched.setattr(vtherm_link, "rooms", lambda _hass: [])
+        assert limit_issue(hass, entry) is not None
+    kept = limit_issue(hass, entry)
+    assert kept is not None
+    assert kept.dismissed_version is not None
+    # Another house: the floor shares its circuit now, whose own question asks the limit too.
+    other = entry_of(hass, house(entities, lone_floor(entities)))
+    assert limit_issue(hass, other) is not None
+    now = house(entities, shared_floor(entities, max_flow=60))
+    hass.config_entries.async_update_entry(other, options=now)
+    assert limit_issue(hass, other) is None
+
+
+async def test_a_limit_is_changed_with_its_alarm_and_nothing_else(
+    hass: HomeAssistant, entities: dict[str, str]
+) -> None:
+    entry = entry_of(hass, house(entities, lone_floor(entities, max_flow_alarm=62)))
+    before = options_of(entry)
+    flow_, _asked = await limit_opened(hass, entry)
+    form = await flow_.async_step_change()
+    assert (form["step_id"], fields(form)) == ("change", {"max_flow"})
+    assert placeholder_of(form, "max_flow") == 60
+    for wrong in (float("nan"), float("inf"), -5, 200, "warm"):
+        with pytest.raises(vol.Invalid):
+            form["data_schema"]({"max_flow": wrong})
+    empty = await flow_.async_step_change({})
+    assert empty["errors"] == {"max_flow": "max_flow_needed_for_underfloor"}
+    form = await flow_.async_step_change(form["data_schema"]({"max_flow": 65}))
+    assert confirms(form, "confirm_limit")
+    assert form["description_placeholders"]["maximum"] == "65 °C"
+    form = await flow_.async_step_back()
+    assert (form["step_id"], placeholder_of(form, "max_flow")) == ("change", 65)
+    assert options_of(entry) == before
+    done = await flow_.async_step_change(form["data_schema"]({"max_flow": 45}))
+    assert done["type"] == "create_entry"
+    circuit = before["circuits"][0]
+    stored = circuit_of(entry, 1)
+    alarm_min = stored["max_flow_alarm_min"]
+    assert stored == circuit | {"max_flow": 45, "max_flow_alarm_min": alarm_min}
+    assert limit_issue(hass, entry) is None
+
+
+async def test_a_limit_control_could_not_run_with_is_refused(
+    hass: HomeAssistant, entities: dict[str, str]
+) -> None:
+    options = house(entities, lone_floor(entities))
+    options["control"] = options["control"] | {"hard_min": 40}
+    entry = entry_of(hass, options)
+    flow_, _asked = await limit_opened(hass, entry)
+    form = await flow_.async_step_change()
+    refused = await flow_.async_step_change(form["data_schema"]({"max_flow": 35}))
+    assert refused["errors"] == {"max_flow": "hard_min_above_max"}
+    assert options_of(entry) == options
+
+
+async def test_a_limit_kept_too_late_or_while_busy_writes_nothing(
+    hass: HomeAssistant, entities: dict[str, str]
+) -> None:
+    options = house(entities, lone_floor(entities))
+    entry = entry_of(hass, options)
+    flow_, _asked = await limit_opened(hass, entry)
+    entry.mock_state(hass, ConfigEntryState.SETUP_IN_PROGRESS)
+    busy = await flow_.async_step_keep()
+    assert (busy["type"], busy["reason"]) == ("abort", "entry_busy")
+    assert options_of(entry) == options
+    entry.mock_state(hass, ConfigEntryState.LOADED)
+    # Raised elsewhere meanwhile: the new value is not the one the question named.
+    higher = house(entities, lone_floor(entities, 65))
+    hass.config_entries.async_update_entry(entry, options=higher)
+    again = await flow_.async_step_keep()
+    assert (again["step_id"], again["description_placeholders"]["maximum"]) == ("limit", "65 °C")
+    assert options_of(entry) == higher
+    lowered = house(entities, lone_floor(entities, 45))
+    hass.config_entries.async_update_entry(entry, options=lowered)
+    assert (await flow_.async_step_keep())["type"] == "create_entry"
+    assert options_of(entry) == lowered
+
+
+async def test_two_high_limits_are_asked_one_after_another_in_the_users_unit(
+    hass: HomeAssistant, entities: dict[str, str]
+) -> None:
+    """A mixing valve the plugin runs as well: its floor gets water up to its highest."""
+    hass.config.units = US_CUSTOMARY_SYSTEM
+    floors = [
+        lone_floor(entities, zones=[entities["living"]], underfloor=[entities["living"]]),
+        {
+            "control": "mixing_valve",
+            "zones": [entities["bedroom"]],
+            "underfloor": [entities["bedroom"]],
+            "max_flow": 65,
+        },
+    ]
+    entry = entry_of(hass, house(entities, *floors))
+    assert floor_limits_open(entry.options) == ["c1", "c2"]
+    issue = limit_issue(hass, entry)
+    assert issue is not None
+    assert issue.translation_placeholders == {"maximum": "140 °F"}
+    flow_, _asked = await limit_opened(hass, entry)
+    second = await flow_.async_step_keep()
+    assert second["description_placeholders"]["maximum"] == "149 °F"
+    assert (await flow_.async_step_keep())["type"] == "create_entry"
+    assert [c["max_flow_confirmed"] for c in entry.options["circuits"]] == [60, 65]
+
+
+async def test_the_limits_question_comes_with_a_real_setup_and_goes_with_its_entry(
+    hass: HomeAssistant, entities: dict[str, str]
+) -> None:
+    from custom_components.vtherm_smart_boiler import async_remove_entry
+
+    entry = entry_of(hass, house(entities, lone_floor(entities)))
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    issue_id = f"{LIMIT_KEY}_{entry.entry_id}"
+    assert ir.async_get(hass).async_get_issue(DOMAIN, issue_id) is not None
+    assert await hass.config_entries.async_unload(entry.entry_id)
+    await hass.async_block_till_done()
+    await async_remove_entry(hass, entry)
+    assert ir.async_get(hass).async_get_issue(DOMAIN, issue_id) is None
+
+
+async def test_every_step_shown_can_be_answered_through_home_assistant(
+    hass: HomeAssistant, entities: dict[str, str]
+) -> None:
+    """The dialog's own path: Home Assistant's flow manager opens the repair, takes the form, then
+    the button of the confirmation, and drops the issue at the end."""
+    from homeassistant.components.repairs.const import DOMAIN as REPAIRS
+    from homeassistant.setup import async_setup_component
+
+    entry = entry_of(hass, house(entities, shared_floor(entities)))
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    assert await async_setup_component(hass, REPAIRS, {})
+    await hass.async_block_till_done()
+    issue_id = f"{FLOOR_KEY}_{entry.entry_id}"
+    manager = hass.data[REPAIRS]["flow_manager"]
+    form = await manager.async_init(DOMAIN, data={"issue_id": issue_id})
+    assert form["step_id"] == "floor"
+    told = await manager.async_configure(form["flow_id"], {"floor_choice": "own_curve"})
+    assert confirms(told, "confirm_floor")
+    form = await manager.async_configure(form["flow_id"], {"next_step_id": "back"})
+    assert form["step_id"] == "floor"
+    await manager.async_configure(form["flow_id"], {"floor_choice": "own_curve"})
+    done = await manager.async_configure(form["flow_id"], {"next_step_id": "save"})
+    assert done["type"] == "create_entry"
+    await hass.async_block_till_done()
+    assert circuit_of(entry, 1)["floor_choice"] == "own_curve"
+    assert ir.async_get(hass).async_get_issue(DOMAIN, issue_id) is None
     assert await hass.config_entries.async_unload(entry.entry_id)
     await hass.async_block_till_done()
