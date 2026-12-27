@@ -1180,6 +1180,13 @@
         "fixed": "Stała temperatura"
       }
     },
+    "floor_water_choice": {
+      "options": {
+        "main_curve": "Zostaw jak jest (krzywa główna)",
+        "own_curve": "Własna krzywa",
+        "fixed": "Stała temperatura"
+      }
+    },
     "write_path": {
       "options": {
         "none": "Bez sterowania",
@@ -4090,6 +4097,38 @@
               "water_temperature": "Woda, którą dostaje ten obieg, gdy prosi, bez względu na pogodę; wpisana jest potrzebna dotąd temperatura. Za wysoka: więcej gazu; za niska: pokoje marzną.",
               "max_flow": "Ogranicza wodę z kotła dla całego domu, bez względu na to, kto grzeje; za niska: pokoje marzną. Wartość wpisana wcześniej służyła tylko alarmowi tego obiegu, więc ją sprawdź. Podłoga jej wymaga, od instalatora albo z instrukcji: najwyżej {screed_max}, w asfalcie lanym {asphalt_max}. Bez podłogi puste pole niczego nie ogranicza. Po oddaniu obowiązuje tylko maksimum kotła."
             }
+          },
+          "confirm_floor": {
+            "title": "Czy podłoga jest zabezpieczona?",
+            "description": "Wtyczka tego nie wie. Zapisz tylko, gdy podłogę chroni ogranicznik temperatury działający bez prądu.\n\nGdy steruje wtyczka, woda dla podłogi ma od {lowest_water} do {maximum}. Zmienisz to w ustawieniach.\n\n[Więcej w dokumentacji]({guide})",
+            "menu_options": {
+              "save": "Zapisz",
+              "back": "Wróć"
+            }
+          },
+          "confirm_floor_mixed": {
+            "title": "Czy podłoga jest zabezpieczona?",
+            "description": "Wtyczka tego nie wie. Zapisz tylko, gdy podłogę chroni ogranicznik temperatury działający bez prądu.\n\n[Więcej w dokumentacji]({guide})",
+            "menu_options": {
+              "save": "Zapisz",
+              "back": "Wróć"
+            }
+          },
+          "confirm_limit": {
+            "title": "Wysoki limit wody dla podłogówki: {maximum}",
+            "description": "Zwykła podłoga znosi najwyżej {hot_floor}, cieplejsza woda może ją uszkodzić. Zostaw tę wartość tylko za zgodą instalatora.\n\nGdy steruje wtyczka, woda dla podłogi ma od {lowest_water} do {maximum}. Zmienisz to w ustawieniach.\n\n[Więcej w dokumentacji]({guide})",
+            "menu_options": {
+              "save": "Zapisz",
+              "back": "Wróć"
+            }
+          },
+          "confirm_both": {
+            "title": "Czy podłoga jest zabezpieczona?",
+            "description": "Wtyczka tego nie wie. Zapisz tylko, gdy podłogę chroni ogranicznik temperatury działający bez prądu.\n\n**Wysoki limit wody dla podłogówki: {maximum}**\nZwykła podłoga znosi najwyżej {hot_floor}, cieplejsza woda może ją uszkodzić. Zostaw tę wartość tylko za zgodą instalatora.\n\nGdy steruje wtyczka, woda dla podłogi ma od {lowest_water} do {maximum}. Zmienisz to w ustawieniach.\n\n[Więcej w dokumentacji]({guide})",
+            "menu_options": {
+              "save": "Zapisz",
+              "back": "Wróć"
+            }
           }
         },
         "error": {
@@ -4098,8 +4137,6 @@
           "underfloor_answer_missing": "Podaj, czy ten obieg zasila pętle podłogówki: bez mieszacza woda z kotła trafia do nich taka, jaka jest.",
           "floor_needs_own_water": "Podłogówka w tym obiegu wymaga własnej krzywej albo stałej temperatury: krzywa główna jest dla grzejników.",
           "max_flow_needed_for_underfloor": "Podłoga, która dostaje wodę z kotła bez mieszania, wymaga najwyższej temperatury wody: granicy podłogi od instalatora albo z instrukcji.",
-          "max_flow_hot_floor": "Powyżej {hot_floor} podłodze bez mieszacza grożą pęknięty jastrych, wypaczona podłoga i uszkodzone rury. Wpisz granicę podłogi od instalatora albo z instrukcji albo wyślij ponownie, by zachować tę wartość — podłogę oceniasz Ty.",
-          "floor_own_water": "Podłoga dostaje własną wodę. Najpierw sprawdź, czy chroni ją ogranicznik bezpieczeństwa, który działa bez tego sterowania i bez prądu. „Najniższa temperatura wody” to teraz {lowest_water}: chłodniejszej wody podłoga nie dostanie. Pod wrażliwą okładziną, np. drewnem, trzymaj jej krzywą blisko głównej, żeby woda się nie wahała. Wyślij ponownie, by to zachować.",
           "hard_min_above_max": "Ta najwyższa temperatura wody jest niższa niż „Najniższa temperatura wody” ({lowest_water}), więc sterowanie nie mogłoby działać: podnieś ją albo najpierw obniż najniższą w ustawieniach.",
           "hand_back_value_above_max": "Wartość, z którą sterowanie oddaje kocioł, jest wyższa niż ta najwyższa temperatura wody: podnieś ją albo najpierw obniż tamtą wartość w ustawieniach.",
           "entry_busy": "Wtyczka jeszcze przyjmuje poprzednią odpowiedź. Odczekaj kilka sekund i wyślij ponownie."
@@ -4114,31 +4151,107 @@
       "fix_flow": {
         "step": {
           "floor": {
-            "title": "Jaką wodę dostaje podłogówka w obiegu {name}?",
-            "description": "Ta podłogówka dzieli obieg z grzejnikami, a jej wody nikt jeszcze nie wybrał: idzie za krzywą grzejników, także gdy grzeje sama. Wybierz, co ma wtedy dostawać. Do czasu odpowiedzi sterowanie działa jak dotąd; po każdej odpowiedzi, także „Krzywa główna”, pytanie nie wraca.",
+            "title": "Jaką wodę ma dostawać podłogówka w obiegu {name}?",
+            "description": "Gdy grzeje sama, dostaje dziś wodę dla grzejników, zwykle za ciepłą dla podłogi.\n\n- Krzywa główna: bez zmian.\n- Własna krzywa: zwykle chłodniejsza woda, zależna od pogody.\n- Stała temperatura: zawsze ta sama woda.\n\n[Więcej w dokumentacji]({guide})",
             "data": {
               "floor_choice": "Temperatura wody dla podłogówki",
               "floor_temperature": "Stała temperatura wody dla podłogówki",
               "max_flow": "Najwyższa temperatura wody"
             },
             "data_description": {
-              "floor_choice": "Liczy się, gdy grzeją tylko pokoje z podłogówką; gdy grzeją też grzejniki, podłoga dostaje ich wodę. Własną krzywą ustawisz potem na stronie Smart Boiler. Wybierz krzywą główną, gdy pętle mają ogranicznik powrotu, mieszacz ustawiony ręcznie albo są na powrocie grzejników: inaczej podłoga może być zimna.",
               "floor_temperature": "Woda, gdy grzeją tylko pokoje z podłogówką, bez względu na pogodę. Za wysoka: gorąca podłoga i więcej gazu; za niska: pokoje marzną.",
               "max_flow": "Granica podłogi od instalatora albo z instrukcji: najwyżej {screed_max}, w asfalcie lanym {asphalt_max}. Ogranicza wodę z kotła dla całego domu; za niska: pokoje marzną. Po oddaniu obowiązuje tylko maksimum kotła."
+            }
+          },
+          "floor_own": {
+            "title": "Jaką wodę ma dostawać podłogówka w obiegu {name}?",
+            "description": "Gdy grzeje sama, dostaje dziś wodę całego obiegu.\n\n- Krzywa główna: woda z głównej krzywej, zależna od pogody.\n- Własna krzywa: zwykle chłodniejsza woda, zależna od pogody.\n- Stała temperatura: zawsze ta sama woda.\n\n[Więcej w dokumentacji]({guide})",
+            "data": {
+              "floor_choice": "Temperatura wody dla podłogówki",
+              "floor_temperature": "Stała temperatura wody dla podłogówki",
+              "max_flow": "Najwyższa temperatura wody"
+            },
+            "data_description": {
+              "floor_temperature": "Woda, gdy grzeją tylko pokoje z podłogówką, bez względu na pogodę. Za wysoka: gorąca podłoga i więcej gazu; za niska: pokoje marzną.",
+              "max_flow": "Granica podłogi od instalatora albo z instrukcji: najwyżej {screed_max}, w asfalcie lanym {asphalt_max}. Ogranicza wodę z kotła dla całego domu; za niska: pokoje marzną. Po oddaniu obowiązuje tylko maksimum kotła."
+            }
+          },
+          "confirm_floor": {
+            "title": "Czy podłoga jest zabezpieczona?",
+            "description": "Wtyczka tego nie wie. Zapisz tylko, gdy podłogę chroni ogranicznik temperatury działający bez prądu.\n\nGdy steruje wtyczka, woda dla podłogi ma od {lowest_water} do {maximum}. Zmienisz to w ustawieniach.\n\n[Więcej w dokumentacji]({guide})",
+            "menu_options": {
+              "save": "Zapisz",
+              "back": "Wróć"
+            }
+          },
+          "confirm_limit": {
+            "title": "Wysoki limit wody dla podłogówki: {maximum}",
+            "description": "Zwykła podłoga znosi najwyżej {hot_floor}, cieplejsza woda może ją uszkodzić. Zostaw tę wartość tylko za zgodą instalatora.\n\nGdy steruje wtyczka, woda dla podłogi ma od {lowest_water} do {maximum}. Zmienisz to w ustawieniach.\n\n[Więcej w dokumentacji]({guide})",
+            "menu_options": {
+              "save": "Zapisz",
+              "back": "Wróć"
+            }
+          },
+          "confirm_both": {
+            "title": "Czy podłoga jest zabezpieczona?",
+            "description": "Wtyczka tego nie wie. Zapisz tylko, gdy podłogę chroni ogranicznik temperatury działający bez prądu.\n\n**Wysoki limit wody dla podłogówki: {maximum}**\nZwykła podłoga znosi najwyżej {hot_floor}, cieplejsza woda może ją uszkodzić. Zostaw tę wartość tylko za zgodą instalatora.\n\nGdy steruje wtyczka, woda dla podłogi ma od {lowest_water} do {maximum}. Zmienisz to w ustawieniach.\n\n[Więcej w dokumentacji]({guide})",
+            "menu_options": {
+              "save": "Zapisz",
+              "back": "Wróć"
             }
           }
         },
         "error": {
           "water_temperature_missing": "Stała temperatura wymaga wartości: wpisz, jaką wodę ma dostawać podłoga.",
           "max_flow_needed_for_underfloor": "Podłoga, która dostaje wodę z kotła bez mieszania, wymaga najwyższej temperatury wody: granicy podłogi od instalatora albo z instrukcji.",
-          "max_flow_hot_floor": "Powyżej {hot_floor} podłodze bez mieszacza grożą pęknięty jastrych, wypaczona podłoga i uszkodzone rury. Wpisz granicę podłogi od instalatora albo z instrukcji albo wyślij ponownie, by zachować tę wartość — podłogę oceniasz Ty.",
-          "floor_own_water": "Podłoga dostaje własną wodę. Najpierw sprawdź, czy chroni ją ogranicznik bezpieczeństwa, który działa bez tego sterowania i bez prądu. „Najniższa temperatura wody” to teraz {lowest_water}: chłodniejszej wody podłoga nie dostanie. Pod wrażliwą okładziną, np. drewnem, trzymaj jej krzywą blisko głównej, żeby woda się nie wahała. Wyślij ponownie, by to zachować.",
           "hard_min_above_max": "Ta najwyższa temperatura wody jest niższa niż „Najniższa temperatura wody” ({lowest_water}), więc sterowanie nie mogłoby działać: podnieś ją albo najpierw obniż najniższą w ustawieniach.",
           "hand_back_value_above_max": "Wartość, z którą sterowanie oddaje kocioł, jest wyższa niż ta najwyższa temperatura wody: podnieś ją albo najpierw obniż tamtą wartość w ustawieniach.",
           "entry_busy": "Wtyczka jeszcze przyjmuje poprzednią odpowiedź. Odczekaj kilka sekund i wyślij ponownie."
         },
         "abort": {
           "not_running": "Wpisu wtyczki już nie ma, więc nic nie zmieniono."
+        }
+      }
+    },
+    "floor_limit_high": {
+      "title": "Wysoki limit wody dla podłogówki: {maximum}",
+      "fix_flow": {
+        "step": {
+          "limit": {
+            "title": "Wysoki limit wody dla podłogówki: {maximum}",
+            "description": "Zwykła podłoga znosi najwyżej {hot_floor}, cieplejsza woda może ją uszkodzić. Zostaw tę wartość tylko za zgodą instalatora.\n\n[Więcej w dokumentacji]({guide})",
+            "menu_options": {
+              "keep": "Zostaw",
+              "change": "Zmień limit"
+            }
+          },
+          "change": {
+            "title": "Najwyższa temperatura wody dla podłogówki w obiegu {name}",
+            "data": {
+              "max_flow": "Najwyższa temperatura wody"
+            },
+            "data_description": {
+              "max_flow": "Granica podłogi od instalatora albo z instrukcji: najwyżej {screed_max}, w asfalcie lanym {asphalt_max}. Ogranicza wodę z kotła dla całego domu; za niska: pokoje marzną. Po oddaniu obowiązuje tylko maksimum kotła."
+            }
+          },
+          "confirm_limit": {
+            "title": "Wysoki limit wody dla podłogówki: {maximum}",
+            "description": "Zwykła podłoga znosi najwyżej {hot_floor}, cieplejsza woda może ją uszkodzić. Zostaw tę wartość tylko za zgodą instalatora.\n\nGdy steruje wtyczka, woda dla podłogi ma od {lowest_water} do {maximum}. Zmienisz to w ustawieniach.\n\n[Więcej w dokumentacji]({guide})",
+            "menu_options": {
+              "save": "Zapisz",
+              "back": "Wróć"
+            }
+          }
+        },
+        "error": {
+          "max_flow_needed_for_underfloor": "Wpisz najwyższą temperaturę wody dla podłogi, od instalatora albo z instrukcji.",
+          "hard_min_above_max": "Ta najwyższa temperatura wody jest niższa niż „Najniższa temperatura wody” ({lowest_water}), więc sterowanie nie mogłoby działać: podnieś ją albo najpierw obniż najniższą w ustawieniach.",
+          "hand_back_value_above_max": "Wartość, z którą sterowanie oddaje kocioł, jest wyższa niż ta najwyższa temperatura wody: podnieś ją albo najpierw obniż tamtą wartość w ustawieniach.",
+          "entry_busy": "Wtyczka jeszcze przyjmuje poprzednią odpowiedź. Odczekaj kilka sekund i wyślij ponownie."
+        },
+        "abort": {
+          "not_running": "Wpisu wtyczki już nie ma, więc nic nie zmieniono.",
+          "entry_busy": "Wtyczka jeszcze przyjmuje poprzednią odpowiedź, więc nic nie zmieniono. Odczekaj kilka sekund i otwórz to okno ponownie."
         }
       }
     },

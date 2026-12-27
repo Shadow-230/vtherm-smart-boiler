@@ -10,6 +10,8 @@ are GitHub pre-releases.
 
 ### Before you update
 
+- **After the update, refresh Home Assistant's page** in the browser (Ctrl+F5): otherwise new
+  notices may show no text.
 - **Two or more circuits fed straight from the boiler**: control stays off until you say in
   Repairs which water each one gets.
 - **Control no longer returns by itself** after another controller took over. Press "Restore
@@ -33,7 +35,11 @@ are GitHub pre-releases.
   highest water.
 - **Underfloor heating that shares a circuit with radiators**: right under the list of its rooms
   you can choose its own curve or a fixed temperature for when only the floor heats. Until you
-  choose, it follows the radiators' curve, and Repairs asks once.
+  choose, it follows the radiators' curve, and Repairs asks once; "Leave as it is" is chosen
+  already.
+- **Confirming a floor's water**: in Repairs, a floor's own water and a limit above 55 °C are
+  confirmed on a separate step, which names the lowest and the highest water. An old limit above
+  55 °C that was never confirmed is asked about once.
 - **A circuit the boiler mixes**: one second circuit can be controlled over ESPHome, or over
   EMS-ESP through a mixing module. It has not been tried on a real module: check that a setpoint
   of 0 stops your boiler.

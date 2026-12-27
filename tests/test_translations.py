@@ -947,6 +947,12 @@ def _flow_fields() -> tuple[dict[str, set[str]], dict[str, set[str]]]:
             config = getattr(validator, "config", {})
             if config.get("translation_key"):
                 selectors.setdefault(config["translation_key"], set()).update(config["options"])
+    # The repair of a floor's water offers to leave it as it is, first (the owner, 2026-12-27).
+    from custom_components.vtherm_smart_boiler.repairs import circuit_water_schema
+
+    for validator in circuit_water_schema({"floor_choice"}, {}).schema.values():
+        config = validator.config
+        selectors.setdefault(config["translation_key"], set()).update(config["options"])
     # I8 (decision F2): the circuit's fields an answer reveals — a fixed valve's temperature, a
     # mixed circuit's own flow sensor and, read by it, the too-hot alarm.
     advanced = {"level": "advanced"}
