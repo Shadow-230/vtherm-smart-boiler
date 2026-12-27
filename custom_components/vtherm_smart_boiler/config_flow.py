@@ -2793,6 +2793,9 @@ HOT_FLOOR = "max_flow_hot_floor"
 # mixing valve the plugin runs is offered, the lower and more cautious one.
 SCREED_MAX_C = 55.0
 MIXING_FLOOR_MAX_C = 45.0
+# What a floor's water is advised not to pass in everyday use (the owner, 2026-12-27); 55 °C above
+# is the safety limit of the screed and the pipes.
+FLOOR_ADVISED_MAX_C = 45.0
 
 
 def _feeds_unmixed_floor(circuit: Mapping[str, Any]) -> bool:

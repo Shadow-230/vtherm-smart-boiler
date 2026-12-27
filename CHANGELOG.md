@@ -38,7 +38,8 @@ are GitHub pre-releases.
   choose, it follows the radiators' curve, and Repairs asks once; "Leave as it is" is chosen
   already.
 - **Confirming a floor's water**: in Repairs, a floor's own water and a limit above 55 °C are
-  confirmed on a separate step, which names the lowest and the highest water. An old limit above
+  confirmed on a separate step. It names your range beside the 45 °C advised for everyday use and
+  the 55 °C safety limit of the screed and the pipes, and warns above either. An old limit above
   55 °C that was never confirmed is asked about once.
 - **A circuit the boiler mixes**: one second circuit can be controlled over ESPHome, or over
   EMS-ESP through a mixing module. It has not been tried on a real module: check that a setpoint

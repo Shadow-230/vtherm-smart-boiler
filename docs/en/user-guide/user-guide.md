@@ -1471,16 +1471,19 @@ answer. Every other house is asked nothing.
 **Before the water is saved**, these repairs ask you to confirm two things on a separate step, with
 **Save** and **Back**. Nothing is saved before **Save**.
 
-- **Is the floor protected?** — when the floor gets water of its own. The plugin cannot know
-  whether a temperature limiter protects the floor. The limiter must work without power and without
-  the plugin. A return limiter (RTL) on the loop limits the water coming back, not the water going
-  in. The step names the lowest and the highest water the floor gets while the plugin controls the
-  boiler: no cooler than **Lowest water temperature**, no warmer than the circuit's **Highest water
-  temperature**. Behind a mixer that other automation runs, the mixer sets the water, so no degrees
-  are named.
-- **High water limit** — when the highest water is above 55 °C, with the main curve too. That is
-  the limit for cement and calcium-sulphate screeds; for mastic asphalt it is 45 °C. Warmer water
-  can crack the screed, warp the flooring and harm the pipes.
+- **Is the floor protected against overheating?** — when the floor gets water of its own. The
+  plugin cannot know whether a temperature limiter protects the floor. The limiter must work
+  without power and without the plugin. A return limiter (RTL) on the loop limits the water coming
+  back, not the water going in. The step names the lowest and the highest water the floor gets
+  while the plugin controls the boiler: no cooler than **Lowest water temperature**, no warmer than
+  the circuit's **Highest water temperature**. Behind a mixer that other automation runs, the mixer
+  sets the water, so no degrees are named.
+- **A high maximum** — in everyday use a floor's water should not pass 45 °C. Above it the step
+  asks you to check whether the floor needs it. 55 °C is the safety limit for the screed and the
+  pipes, not a temperature for everyday use. Mastic asphalt takes 45 °C at most. Water above 55 °C
+  can crack the screed, warp the flooring and harm the pipes. Keep such a value only if your
+  installer agrees. That warning shows each time the floor gets water of its own. With the main
+  curve it shows until the value is confirmed once.
 
 Under a sensitive covering, such as wood, keep the floor's own curve close to the main one, so that
 its water does not swing.
@@ -3500,7 +3503,7 @@ Repair issues about control:
 | The boiler does not show the plugin's water temperature | for 5 minutes the read-back has shown another value: the boiler may keep its own (a limit, a lock), or the read-back may be late or wrong. Control goes on without a hand-back. Check the boiler's maximum and the heating setpoint picked under **Heating** |
 | The boiler does not take the plugin's water temperature: control stepped aside | the boiler held a warmer value and did not follow the warmer one the plugin asked for once ([6.2](#62-changes-seen-from-outside)), so the plugin handed the boiler back: a thermostat, its own control or another controller heats now, if any. It names the entity and the value. Causes to check: another controller that writes to the boiler; the boiler's own heating curve; a boiler that takes no water temperature from outside, as some do with their own curve switched off. Then switch control off and on |
 | Choose the water for underfloor heating | a form, for a floor that shares a circuit straight from the boiler with radiators and whose water was never chosen: it follows the radiators' curve, also while it heats alone. Control goes on as before. It asks which water the floor gets then: leave it as it is (the main curve), a curve of its own or a fixed temperature. A floor's own water, and a limit above 55 °C, are confirmed on a step of their own. Any answer ends it ([4.10](#410-circuits-and-zones)) |
-| High water limit for underfloor heating: … | a floor's highest water is above 55 °C and was never confirmed: an ordinary floor takes 55 °C at most. Control goes on with it. **Keep** it only if your installer agrees, or **Change the limit** ([4.10](#410-circuits-and-zones)) |
+| High water limit for underfloor heating: … | a floor's highest water is above 55 °C and was never confirmed: that is the safety limit for the screed and the pipes, not a temperature for everyday use, for which 45 °C at most is advised. Control goes on with it. **Keep** it only if your installer agrees, or **Change the limit** ([4.10](#410-circuits-and-zones)) |
 | Say which water the heating circuits get | a form, one for the whole entry: with two or more circuits fed straight from the boiler (control stays off until it is answered), or a circuit controlled by other automation (it works as before until you answer). For each circuit it asks its water — the main curve, a curve of its own or a fixed temperature —, the highest water where a floor lacks it, and for other automation whether the circuit has a mixer. The "Water temperature needed" entered before is shown and, on your yes, becomes the fixed temperature. Answered in part, it stays with the rest; a circuit removed meanwhile is dropped. It goes when every answer is in ([4.10](#410-circuits-and-zones)) |
 | The circuit mixed by the boiler is given back | circuit 2 alone, for the reason it names (its device did not take the water, another controller writes to it, it is not shown active and so on). The boiler and its interface run that circuit on their own; the other circuits go on as before. Check the circuit's entities and the boiler. To try again, switch control off and on, or save the settings ([4.10](#a-circuit-the-boiler-mixes)) |
 | The circuit mixed by the boiler cannot be set now | circuit 2's entities are not available, or the boiler has not said that it has a second circuit. Nothing but its "off" is written, and circuit 1 goes on. Told after 3 minutes. It sets the circuit by itself once the entities are there and the boiler says it has it ([4.10](#a-circuit-the-boiler-mixes)) |
