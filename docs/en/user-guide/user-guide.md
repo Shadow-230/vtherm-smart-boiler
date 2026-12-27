@@ -661,6 +661,11 @@ to wait gets its own issue. Renaming the room keeps its issue. The 3 hours are t
 provisional: a lower threshold in VT means more starts, so the notice waits for more than one cold
 morning.
 
+**With Zone Boiler Demand.** Where the plugin Zone Boiler Demand for Versatile Thermostat is
+installed and enabled, it decides which room calls the boiler, not VT's thresholds. Smart Boiler
+then checks none of this: no list and no repair issue, and those there were go within 5 minutes.
+It also does not advise raising VT's thresholds when starts are frequent.
+
 #### Frequent starts, and what started them
 
 When starts come too often, the plugin says what started each one, over the last 3 hours (the
@@ -682,7 +687,7 @@ A trigger with more than half of the starts names the likely cause, with what to
 | Cause | What to look at |
 |---|---|
 | VT's set-up: short calls from one or two rooms (a call under 10 minutes) | raise VT's device or power threshold, set its activation delay, or lengthen the rooms' cycle; see the **VT thresholds** tile |
-| VT's frequent calls (more rooms, or longer) | VT's activation delay and the rooms' cycle |
+| VT's frequent calls (more rooms, or longer; with Zone Boiler Demand, any) | VT's activation delay and the rooms' cycle |
 | The boiler's smallest flame is above the house's need | nothing to change in VT: the boiler can only switch on and off in this weather |
 | The water warmer than the rooms take | the heating curve may be set too high |
 | The boiler's own restarts, the load not known | either of the two above; the house's heat loss, once known, tells which |

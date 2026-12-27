@@ -821,7 +821,10 @@ nigdy sam nie wzywa kotła przy żadnym z jego progów, gdy czekał 3 godziny pr
 zapotrzebowaniu w ostatnim tygodniu, bez opóźnienia aktywacji VT (`CANNOT_CALL_WAIT_S`,
 tymczasowo), z czasem czekania, progami VT oraz mocą i urządzeniami pokoju; zostaje bez zmian, gdy
 któryś próg jest nieznany albo VT nie przekazał jeszcze pokoju, i znika, gdy pokój może wezwać
-kocioł, zostanie odznaczony albo usunięty. Wtyczka niczego nie zmienia w VT.
+kocioł, zostanie odznaczony albo usunięty. Wtyczka niczego nie zmienia w VT. Gdy Zone Boiler Demand
+ma wpis konfiguracji, który nie jest wyłączony (`vtherm_link.zone_boiler_demand_set_up`, także pod
+pierwszą nazwą `vtherm_fine_grained_demand`), żaden pokój nie jest oceniany, zgłoszenia znikają, a
+przyczyna częstych startów `vt_setup` staje się `vt_calls` (`core/starts.without_thresholds`).
 
 Także w konfiguracji:
 

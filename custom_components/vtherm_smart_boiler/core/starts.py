@@ -512,6 +512,12 @@ def starts_cause(split: StartSplit, minimum_above_load: bool | None) -> Cause | 
     return Cause.MIXED
 
 
+def without_thresholds(cause: Cause | None) -> Cause | None:
+    """The cause where VT's thresholds do not decide (Zone Boiler Demand is set up): ``VT_SETUP``,
+    whose advice is to raise them, reads as ``VT_CALLS``; any other as it is."""
+    return Cause.VT_CALLS if cause is Cause.VT_SETUP else cause
+
+
 def whose_water(
     cause: Cause | None,
     starts: Sequence[Start],

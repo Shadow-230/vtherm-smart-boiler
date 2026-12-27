@@ -397,6 +397,21 @@ def thermostat_of_entry(hass: HomeAssistant, vt_entry_id: str) -> str | None:
     )
 
 
+# Zone Boiler Demand for Versatile Thermostat (the owner, 2026-12-27): with it VT's central boiler
+# asks that plugin zone by zone, and VT's two thresholds are only its reserve. Its first beta had
+# the second name.
+ZONE_BOILER_DEMAND_DOMAINS = ("vtherm_zone_boiler_demand", "vtherm_fine_grained_demand")
+
+
+def zone_boiler_demand_set_up(hass: HomeAssistant) -> bool:
+    """Whether Zone Boiler Demand is set up in Home Assistant and not disabled — by its config
+    entry alone, whatever it decides now."""
+    return any(
+        hass.config_entries.async_entries(domain, include_ignore=False, include_disabled=False)
+        for domain in ZONE_BOILER_DEMAND_DOMAINS
+    )
+
+
 def vt_climates_registered(hass: HomeAssistant) -> bool:
     """Whether Home Assistant's entity registry holds a climate entity of VT's that is not
     disabled — Home Assistant's information, no state of VT's: VT has thermostats (I12.11, the

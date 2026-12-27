@@ -2983,7 +2983,7 @@
             "name": "Prawdopodobna przyczyna",
             "state": {
               "vt_setup": "Ustawienia VT: kocioł uruchamiają krótkie wezwania z jednego lub dwóch pomieszczeń. Podnieś w VT próg urządzeń albo mocy, ustaw opóźnienie załączenia albo wydłuż cykl pomieszczeń (kafelek „Progi VT” na stronie Smart Boiler)",
-              "vt_calls": "Wezwania VT: VT często uruchamia kocioł, z większą liczbą pomieszczeń albo na dłużej. Ustaw w VT opóźnienie załączenia albo wydłuż cykl pomieszczeń (kafelek „Progi VT” na stronie Smart Boiler)",
+              "vt_calls": "Wezwania VT: VT często uruchamia kocioł. Ustaw w VT opóźnienie załączenia albo wydłuż cykl pomieszczeń (kafelek „Progi VT” na stronie Smart Boiler)",
               "boiler_minimum": "Kocioł sam startuje ponownie: jego najmniejszy płomień daje więcej, niż dom teraz potrzebuje, więc może tylko włączać się i wyłączać. W VT nie ma czego zmieniać",
               "water": "Kocioł sam startuje ponownie: woda robi się cieplejsza, niż pomieszczenia odbierają, i palnik sam gaśnie. Krzywa grzewcza może być ustawiona za wysoko",
               "water_main_curve": "Kocioł sam startuje ponownie: woda krzywej głównej robi się cieplejsza, niż jej pomieszczenia odbierają, i palnik sam gaśnie. Krzywa główna może być ustawiona za wysoko",

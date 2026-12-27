@@ -795,7 +795,10 @@ room): a room VT's central boiler can never call for alone on both of its thresh
 waited 3 hours at full demand over the last week, VT's activation delay left out
 (`CANNOT_CALL_WAIT_S`, provisional), with its wait, VT's thresholds and its power and devices;
 left as it is while either threshold is not known, or while VT has not handed the room over,
-and gone once it can call, is unticked or removed. The plugin changes nothing in VT.
+and gone once it can call, is unticked or removed. The plugin changes nothing in VT. Where Zone
+Boiler Demand has a config entry that is not disabled (`vtherm_link.zone_boiler_demand_set_up`,
+also under its first name `vtherm_fine_grained_demand`), no room is judged, the issues go, and the
+cause `vt_setup` of frequent starts reads as `vt_calls` (`core/starts.without_thresholds`).
 
 Also in the configuration:
 

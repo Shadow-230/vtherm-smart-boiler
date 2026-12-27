@@ -157,6 +157,10 @@ the water temperature after them).
   `...widget.boiler` and `...widget.thermostat`, so the dashboard is viewed with both plugins;
   Smart Boiler does not register in VT as a decider nor use FGD's WebSocket command; FGD needs a
   VT with its change 2358, not in VT up to 13.0.2.
+  **Changed by the owner on 2026-12-27**, before 0.3.0: FGD is now Zone Boiler Demand (domain
+  `vtherm_zone_boiler_demand`), and where it is set up and not disabled Smart Boiler does not check at
+  all whether a room can call alone: no list, no repair, no advice to raise VT's thresholds, told by
+  its config entry, whatever it decides now. No note is added to the "VT thresholds" section.
 - **After FGD's release too: fewer starts** — W5,
   W2 and W8 acting, opt-in and off by default — only once the owner has decided whether Smart
   Boiler may hold the burner against VT's call (principle 12; the owner, 2026-12-15: later,

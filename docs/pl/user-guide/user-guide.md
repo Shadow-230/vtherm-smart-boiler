@@ -696,6 +696,11 @@ który zacznie czekać, dostanie własne zgłoszenie. Zmiana nazwy pokoju zachow
 godziny to wybór wtyczki, wstępny: niższy próg w VT to więcej startów, więc zgłoszenie czeka na
 więcej niż jeden zimny poranek.
 
+**Z Zone Boiler Demand.** Gdy wtyczka Zone Boiler Demand for Versatile Thermostat jest
+zainstalowana i włączona, to ona, a nie progi VT, decyduje, który pokój wzywa kocioł. Smart Boiler
+niczego z tego wtedy nie sprawdza: nie ma listy ani zgłoszeń, a te, które były, znikają w ciągu
+5 minut. Nie radzi też podnosić progów VT przy częstych startach.
+
 #### Częste starty i co je wywołało
 
 Gdy starty są zbyt częste, wtyczka mówi, co wywołało każdy z nich, w ostatnich 3 godzinach
@@ -717,7 +722,7 @@ Wyzwalacz z ponad połową startów nazywa prawdopodobną przyczynę i mówi, na
 | Przyczyna | Na co spojrzeć |
 |---|---|
 | Ustawienia VT: krótkie wezwania z jednego lub dwóch pokoi (wezwanie poniżej 10 minut) | podnieś próg urządzeń albo mocy w VT, ustaw jego opóźnienie aktywacji albo wydłuż cykl pokoi; zobacz kafelek **Progi VT** |
-| Częste wezwania VT (więcej pokoi albo dłuższe) | opóźnienie aktywacji VT i cykl pokoi |
+| Częste wezwania VT (więcej pokoi albo dłuższe; z Zone Boiler Demand każde) | opóźnienie aktywacji VT i cykl pokoi |
 | Najmniejszy płomień kotła jest ponad potrzebą domu | nic do zmiany w VT: przy takiej pogodzie kocioł może tylko się włączać i wyłączać |
 | Woda cieplejsza, niż biorą pokoje | krzywa grzewcza może być ustawiona za wysoko |
 | Własne restarty kotła, obciążenie nieznane | jedno z dwóch powyższych; rozstrzygnie to strata ciepła domu, gdy będzie znana |
