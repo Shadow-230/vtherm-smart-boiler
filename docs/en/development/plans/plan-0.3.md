@@ -11,6 +11,11 @@ small releases ("Releases after 0.2.5", below): the fixes went to 0.2.5
 ([`plan-0.2.5.md`](plan-0.2.5.md)); 0.3 is the boiler's data, 0.4 where the starts come from; the
 order after that is set when those releases are planned.
 
+**The numbers moved on 2026-12-27.** The version 0.3.0 went out that day with W32, W34, W53 to W55,
+W57, W60 and W58's first part: the water by the circuits that call, and what goes with it. So what
+this plan calls 0.3, the boiler's own data, is aimed at 0.4 on the board, and what it calls 0.4,
+where the starts come from, at 0.5. The text below keeps the numbers it was written with.
+
 ## Start here
 
 For a session that picks 0.3 up:

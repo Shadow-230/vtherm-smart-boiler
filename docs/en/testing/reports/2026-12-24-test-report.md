@@ -1,11 +1,11 @@
 # Smart Boiler for Versatile Thermostat — test report
 
-Status: history — in English only; added to with each test run until this version is released, then kept as it is. The current documents: [the documentation map](../../README.md).
+Status: history — in English only; kept as it is since the release of 0.3.0 on 2026-12-27. The current documents: [the documentation map](../../README.md).
 
-**Tests of W32, "the water follows the rooms that call", in real Home Assistant installations with a simulated boiler, gateway and house, 24 to 26 December 2026, on its own branch at commits 8fc8b3ee, 33c0bf1a, 31e4058c, b245b78f, 77b993d1, 5f5e1cc2 and cf9de06c, at 877895b9, which adds the measured building values, and, once merged, at e756b8fa, d4c4c246 and 7052bb67, on Home Assistant 2026.12.1, Versatile Thermostat 13.0.1 (from 5f5e1cc2 on, 13.0.2), SmartPI 1.2.0 and the VTherm Dashboard 0.5.2**
+**Tests of the version 0.3.0 and its main change, W32, "the water follows the rooms that call", in real Home Assistant installations with a simulated boiler, gateway and house, 24 to 26 December 2026, on its own branch at commits 8fc8b3ee, 33c0bf1a, 31e4058c, b245b78f, 77b993d1, 5f5e1cc2 and cf9de06c, at 877895b9, which adds the measured building values, and, once merged, at e756b8fa, d4c4c246 and 7052bb67, on Home Assistant 2026.12.1, Versatile Thermostat 13.0.1 (from 5f5e1cc2 on, 13.0.2), SmartPI 1.2.0 and the VTherm Dashboard 0.5.2**
 
-This is the plain-language report of the version after 0.2.8, one for the whole version. The
-detailed technical report is [`unreleased.md`](unreleased.md). The report of the tests before it is
+This is the plain-language report of 0.3.0, one for the whole version. The detailed technical
+report is [`0.3.0.md`](0.3.0.md). The report of the tests before it is
 [`2026-12-22-test-report.md`](2026-12-22-test-report.md).
 
 ## In short
