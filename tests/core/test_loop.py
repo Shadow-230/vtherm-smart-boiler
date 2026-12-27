@@ -58,6 +58,10 @@ from custom_components.vtherm_smart_boiler.core.relay import (
 )
 from custom_components.vtherm_smart_boiler.core.zone_watch import graced, in_recognition
 
+from .test_controller_own_water import MAIN_AT_5
+from .test_controller_own_water import step as rooms_step
+from .test_controller_water_rise import floor_house
+
 CONFIG = LoopConfig(
     control=ControlConfig(curve=HeatingCurve(), ramp_k_per_min=None),
     setpoint_guard=GuardConfig(write_type=WriteType.EXPIRING),
@@ -1349,3 +1353,87 @@ def test_a_last_command_round_trips_with_its_setpoint() -> None:
     command = LastCommand(True, 45.5, 12.5)
     assert command.as_dict() == {"heating": True, "setpoint": 45.5, "at": 12.5}
     assert parse_last_command(command.as_dict()) == command
+
+
+# --- W55: the radiators join a floor; the boiler holds its own limit below their water -----------
+
+BOILER_LIMIT = 40.0  # the boiler's own limit: it shows no more, whatever it is asked
+JOIN_AT = 900.0
+HELD_FOR = 600.0
+
+
+def join_and_get_clipped(ramp: float, dt: float, grid: Grid | None, outdoor: float, highest: float):
+    """The floor calls alone at 30 °C, confirmed; at ``JOIN_AT`` the radiators call (46 °C at an
+    outdoor temperature of -6 with a 70 °C highest water; or, in frost, bounded exactly by a
+    lower highest water of the floor); the boiler shows what it is sent up to ``BOILER_LIMIT``
+    and holds it for ten minutes. Steps ``dt`` seconds apart, each reading back what the boiler
+    shows. Returns the state, the outputs from the join on and the configuration."""
+    house = floor_house(ramp, floor_highest=highest)
+    config = replace(CONFIG, control=house, setpoint_guard=GuardConfig(write_type=WriteType.HELD))
+    state, shown, held, t = LoopState(), 20.0, False, 0.0  # 20: from before the plugin
+    outs = []
+    while t <= JOIN_AT + HELD_FOR:
+        held = held or t >= JOIN_AT
+        calls = {"bath", "living"} if held else {"bath"}
+        state, out = loop_step(
+            state, rooms_step(t, calls=calls, outdoor_sensor=outdoor), shown, config, grid=grid
+        )
+        if held:
+            outs.append(out)
+        sent = shown if out.setpoint is None else out.setpoint.value
+        shown = sent if sent is None or not held else min(sent, BOILER_LIMIT)
+        t += dt
+    return state, outs, config
+
+
+@pytest.mark.parametrize("exact", [False, True], ids=["a_curve_value", "an_exact_bound"])
+@pytest.mark.parametrize("grid", [None, Grid(step=0.5, minimum=0.0, maximum=90.0), Grid(step=1.0)])
+@pytest.mark.parametrize("dt", [30.0, 29.98, 30.02])
+@pytest.mark.parametrize("ramp", [1.0, 10.0])
+def test_w55_a_step_towards_a_water_the_boiler_limits_is_clipped_not_another_controller(
+    ramp: float, dt: float, grid: Grid | None, exact: bool
+) -> None:
+    """30 confirmed, a step towards 46, 40 shown and held for ten minutes: "clipped" — no rewrite,
+    no event, no block, no hand-back."""
+    outdoor, highest = (-15.0, 46.0) if exact else (-6.0, 70.0)
+    state, outs, _config = join_and_get_clipped(ramp, dt, grid, outdoor, highest)
+    assert all(out.setpoint is None or out.setpoint.kind is not WriteKind.REWRITE for out in outs)
+    assert all(out.events == () for out in outs)
+    assert not any(out.blocked or out.hand_back for out in outs)
+    assert state.setpoint.blocked is None
+    assert state.setpoint.clip == BOILER_LIMIT
+    assert max(out.setpoint.value for out in outs if out.setpoint is not None) >= 45.5
+
+
+def test_w55_a_boiler_that_shows_the_new_setpoint_late_is_judged_as_nothing() -> None:
+    """The old value read back for 90 s after the step: no other controller, no block."""
+    config = replace(CONFIG, control=floor_house(1.0))
+    state, shown = LoopState(), None
+    for i in range(30):  # the floor alone, 30 confirmed
+        state, out = loop_step(state, rooms_step(i * 30.0, calls={"bath"}), shown, config)
+        shown = shown if out.setpoint is None else out.setpoint.value
+    sent: list[float] = []
+    for i in range(30, 34):  # the radiators join; the boiler still shows 30
+        state, out = loop_step(state, rooms_step(i * 30.0, calls={"bath", "living"}), 30.0, config)
+        assert out.events == ()
+        assert not out.blocked
+        assert not out.hand_back
+        sent += [] if out.setpoint is None else [out.setpoint.value]
+    assert max(sent[:1]) >= MAIN_AT_5 - 2.0  # the step went out in the first step of the join
+    assert state.setpoint.blocked is None
+
+
+def test_w55_the_loop_writes_some_three_values_not_sixteen_for_a_16_k_rise() -> None:
+    """Three writes of the rise, 44, 45 and 46, where the ramp wrote about 16 (the deadband, the
+    120 s and the write-rate guard stay)."""
+    config = replace(CONFIG, control=floor_house(1.0))
+    state, shown, writes = LoopState(), None, []
+    for i in range(60):
+        t = i * 60.0
+        calls = {"bath", "living"} if i >= 20 else {"bath"}
+        inputs_now = rooms_step(t, calls=calls, outdoor_sensor=-6.0)
+        state, out = loop_step(state, inputs_now, shown, config)
+        if out.setpoint is not None:
+            shown = out.setpoint.value
+            writes += [shown] if i >= 20 and out.setpoint.kind is WriteKind.CHANGE else []
+    assert writes == pytest.approx([44.0, 45.0, 46.0])

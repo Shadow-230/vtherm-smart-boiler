@@ -131,12 +131,12 @@ scripts/                                  helper scripts
 ├── bootstrap_browser.sh                  puts a headless Chromium into .tools/ for the page's screenshots
 ├── bootstrap_dashboard.sh                puts the VTherm Dashboard's released frontend into .tools/
 ├── ci_select.py                          decides what the test workflow runs
-└── release.py                            checks a release tag and prepares its GitHub release
+├── release.py                            checks a release tag and prepares its GitHub release
+└── vendor_pins.py                        brings this machine's VT, SmartPI and vtherm_api to the releases `qas` pins
 .github/                                  the repository's settings on GitHub
 ├── workflows/                            tests.yml, validate.yml, release.yml
 ├── actions/test-env/                     the test environment every test job starts from
 ├── rulesets/                             the branch and tag rules: qas, main, release tags (JSON)
-├── CODEOWNERS                            who must approve a change
 └── FUNDING.yml                           the "Sponsor" button on the repository's page
 docs/                                     the documentation, one folder per language
 ├── en/                                   English, the default
@@ -178,8 +178,10 @@ docs/                                     the documentation, one folder per lang
   `vtherm-smart-boiler-dashboard.js`) bundles the dashboard's SDK (`@vtherm/dashboard-sdk`) and
   the plugin's definition (`frontend/src/dashboard/`), but no Lit and nothing of the page: it
   imports the page's module by the address the cards load, so each element is defined once, then
-  calls the SDK's `registerUiPlugin`. Its contributions: three widgets on the dashboard's Overview
-  (`global_widget`: alarms and warnings, Boiler now with the installation's drawing, the last
+  calls the SDK's `registerUiPlugin`. Its contributions: four widgets on the dashboard's Overview
+  (`global_widget`: alarms and warnings, Boiler now with the installation's drawing, the heating
+  curve (the page's curve card, view only, shown only where the plugin's sensor of the curve's
+  water exists), the last
   24 h with the burner's modulation at its bottom where a modulation signal is picked, each shown
   while one of the plugin's entities has a state other than `unavailable`), the
   tab "Smart Boiler" (`top_tab`) with the page's six views and the settings as its pages (`tab_page`), a
@@ -501,6 +503,31 @@ of its own, a fixed temperature), its mixer (`Mixer`) and its excess. Each step 
   the maximum of a mixed circuit whose valve does not close (`ControlInputs.mixing_capped`);
 - `started` — a new heating start puts the calling group's own water out with no ramp.
 
+`GroupNeed` also says whether a group's hold runs, its valve closed for safety or not. Then
+`_heating_decision` in `core/controller.py` sets the setpoint, in this order of work:
+
+- **The rise.** `ControlState` remembers, in memory only, the need of every group that calls or is
+  held, at every step that commands a setpoint. A group that calls and is not remembered is new:
+  the setpoint starts the step from the higher of the last setpoint and 2 K under its need (the
+  excess included; the target where that is lower), and the ramp does the rest. Never down; every
+  cap is in the target first. A circuit of other automation with a need entity is remembered only
+  once the entity has given a number since the circuit began to ask. Beside another
+  circuit behind a mixing valve the plugin runs, whether it calls or not (its valve may still be
+  open after its hold), a joining group goes up at once only where every such valve can follow and
+  the boiler's measured water leaves it something to do (`_step_up`, W58, below); else it rises by
+  the ramp. So does a
+  valve that opens again after a safety close, beside another claim. A fault, a hand-back, a
+  settings save and a new session forget every group. `core/guards.py` lets the step's last value
+  stand for 0.05 K off an exact one (`EXACT_K`), so the boiler's own limit is not taken for
+  another controller.
+- **The fall.** Where `fall_k_per_min` is set (`ControlConfig`, read only where
+  `water_fall_applies` in `control_config.py` says a group beside the main curve has water of its
+  own; else `None`), a fall begins at a step where a remembered group no longer calls and is not
+  held, its last need was above the target, and the setpoint is above the target. It runs at that
+  rate towards the target of the moment, and ends when the target is reached or is no longer below
+  the setpoint, at a pause's start, a cap that applies at once, a fault, a hand-back or a new
+  session. Every other fall goes by the ramp, as does the last 2 K of a rise.
+
 "Stopped", the boiler's fault, the outdoor cut-off, control switched off and a hand-back put in a
 new `WaterState()`: every hold ends. The decision carries each mixed circuit
 (`ControlDecision.mixing`) to the drives. `core/water_source.py` tells the user whose water the
@@ -549,8 +576,10 @@ both end at or below the maximum); the hold of the boiler's water where the valv
 (`WaterHold`; `follow_target_hold` for A, `follow_valve_hold` for B: A where `cannot_close` — the
 entity's lowest known and above the maximum — held at once on too hot water, or on a lost sensor
 while the target shown is above the maximum or never shown, and on through a lost sensor after
-too hot water — a hold a lost sensor began ends at a target at or below the maximum; B where a safety close has not gone
-out for `STUCK_S` with the sensor lost); drive A (`target_wanted`, `drive_target`,
+too hot water — a hold a lost sensor began ends at a target at or below the maximum; B, with the
+sensor lost, where for `STUCK_S` a safety close has not gone out or the valve counts as open: its
+last reported position above `VALVE_OPEN_READ_PCT` (5 %), kept in `WaterHold.seen_open` while it
+reports none; a failed repeat of a close that did go out starts nothing); drive A (`target_wanted`, `drive_target`,
 `hand_back_target` — the value within the circuit's maximum and the entity's limits and step, a
 change of `TARGET_STEP_K` at most every `TARGET_INTERVAL_S`, the held value again every
 `TARGET_REFRESH_S`, an urgent write at once, the target found put back capped at the maximum and
@@ -559,7 +588,10 @@ above it, so a close never opens the valve);
 drive B (`drive_valve`, `hand_back_valve` — an incremental PI every `VALVE_INTERVAL_S`, its moves
 bounded by `VALVE_OPEN_STEP_PCT` and `VALVE_CLOSE_STEP_PCT`, the position within 0–100 %, a move
 under `VALVE_MIN_CHANGE_PCT` kept; closed at once on safety or once the claim has expired, held
-while the boiler is commanded off, left closed at the hand-back). `mixing_drive.py`'s
+while the boiler is commanded off, left closed at the hand-back; a safety close writes 0 % whatever
+was written last and again every `CLOSE_REPEAT_S`, 60 s, while it lasts; the close of an expired
+claim is written once, and once more, `owed`, where the last write failed and the valve is there
+again, W60). `mixing_drive.py`'s
 `MixingDrives` is their Home Assistant side, one per control unit: it reads each circuit's mixed
 water as every water sensor (`read_temperature`, judged by the boiler flow's age limit), its
 entity's limits, step and unit (`target_limits`; a `climate`'s in Home Assistant's own unit), and
@@ -588,6 +620,40 @@ from its own sensor only: the boiler's flow says nothing of it. The diagnostics 
 `entity`, `complete`, `limiter_missing`, `maximum`, `target_mode`, `fixed`, `slope`, `shift`,
 `excess_k` —, the status's `mixing` as Control state shows it, and the store's `mixing`
 ([Persistent state](#6-persistent-state)).
+
+**A valve as the setpoint goes up at once (W58; drive B only).** A leap of the boiler's water is
+given beside mixing valves only where each can follow it in the same step.
+
+- **When the step is given.** `MixingDrives.ready` names the circuits whose valve can follow
+  (`ControlInputs.mixing_ready`): driven by position, its entity there, its last write good, not
+  closed for safety, no hot water now or within `HOT_WATER_TAIL_S` (120 s), whatever its priority;
+  unknown counts as none. `can_take` adds: control holds the valve, and it stands at no X. Where its
+  circuit claims water, the mixed water and the boiler's fresh reading are known, the boiler's at
+  most `X_FLOW_MARGIN_K` (1 K) the cooler. Where it claims none, the valve has been written closed
+  for `IDLE_CLOSED_S` (240 s) in this session. `_step_up` in `core/controller.py` then needs every
+  such circuit ready and the reading (`ControlInputs.flow`) more than `X_FLOW_MARGIN_K` below the
+  new setpoint. Else that claim follows the ramp. `ControlDecision.step` (`WaterStep`: the setpoint
+  before and the new one) tells the step to the valves.
+- **The position, X** (`position_for`): X = position × (flow − g) / (new setpoint − g), where g is
+  the circuit's target − `X_RETURN_BELOW_K` (5 K), an assumed return. The flow counts as at most
+  `X_FLOW_RISE_K` (3 K) above the setpoint before, so a reading stuck high still partly
+  closes the valve.
+  Neither water counts as less than the target + `X_WATER_ABOVE_K` (1 K). X is never wider than the
+  valve stands. Only a rise of `X_MIN_RISE_K` (3 K) or more takes a valve to X, and only a valve that
+  already regulates; else the loop runs on.
+- **For `X_HOLD_S`** (120 s) the loop moves nothing. The time counts only while the boiler is
+  commanded to heat, 60 s a step at most; a clock set back ends it. X is written at once, without
+  the loop's 30 s, also with the boiler commanded off. A failed write is tried again at each step
+  while X stands (`unwritten_valve`), then dropped. The safety, the claim's end and a hand-back end
+  X at once.
+- **After X** two rules change the loop. For `REOPEN_S` (10 min) its integral time is `REOPEN_TI_S`
+  (48 s, not 240 s) while the mixed water is more than `REOPEN_SHORT_K` (1 K) under its target and
+  the fresh flow is at least the new setpoint − 1 K; 5 % a step stays the most. For
+  `HOT_WATER_AFTER_X_S` (60 min, counted from the step) the valve does not open during hot water nor
+  for `HOT_WATER_TAIL_S` after it, and closes only where the mixed water is above the neutral zone.
+  This holds only where hot water has priority (`dhw_priority`). A safety close, the claim's end, a
+  hand-back, a restart and a clock set back to before their start end both rules; an X that never
+  went out starts neither.
 
 **The circuit the boiler mixes (`core/second_circuit.py`, `second_drive.py`; W32).** A circuit of
 the kind `through_boiler` (`CircuitControl.THROUGH_BOILER`, at most one) has its own water written
@@ -694,7 +760,7 @@ Reading the boiler is in `transport/entities.py`, which writes nothing.
 **Configuration (`config_flow.py`, `config.py`, `control_config.py`).** The setup and options
 forms, and the control options as core objects with the blockers that keep control from
 starting. Both flows are one menu of sections; control is four of its items, each one form —
-the control device, the lowest water temperature, the link with
+the control device, the boiler water temperature (it also holds the fall's rate, `fall_k_per_min`, where `config_flow.fall_applies` says so), the link with
 Versatile Thermostat, the settings for a boiler that does not listen (`CONTROL_ITEMS`) —, each shown where it applies and opened with the write path's
 own checks (`_control_path`). A form shows itself again with the fields an answer reveals
 (`entity_form_fields`, `relay_form_fields`); a value whose field is hidden is kept. Control reads its section with the connection's MQTT topics and the signals'
@@ -1351,6 +1417,7 @@ control or of a signal keeps its own rule, as before.
 | `curve_too_low`, `room_short_at_limit` | live state | control's correction held at its limit now; goes with control switched off |
 | `mixing_margin_short_…` (one per mixed circuit) | live state | a check of the settings at the control unit's start (I28): a mixed circuit's maximum plus its excess above the cap of the boiler's water; deleted at the stop |
 | `circuit_water_needed` | persistent, fixable | circuits that have not said which water they get (W32): two or more fed straight from the boiler, or one run by other automation; gone once each is answered or removed |
+| `floor_water_choice` | persistent, fixable | a floor that shares a straight circuit with radiators and whose water was never chosen; judged at each refresh, kept as it is until VT's rooms are known, gone with any answer |
 | `rooms_silent` | live state | rooms VT gives nothing of while another room is known, 10 minutes (W32, Q1, `core/zone_watch.py`); for information |
 | `boiler_lowest_water`, `lowest_water_suggestion_main_curve` | live state; advice | the boiler's own lowest water found by the probe (W32, Q2); the suggestion of a lowest water judged from the hours of the main curve |
 | `control_latched_probe` | live state | control ended because the boiler did not follow the probe and keeps its own curve while "off" (W32) |

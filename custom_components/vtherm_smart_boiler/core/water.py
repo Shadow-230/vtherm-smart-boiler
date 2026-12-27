@@ -7,7 +7,8 @@ the main curve's, a curve of its own or a fixed temperature (R2, ``group_water``
 the boiler's must be warmer by an excess (R3.2, ``excess_now``). Of the groups that heat, the one
 that needs the warmest water sets the boiler's; with none, the water waits (R3.1, R3.4,
 ``choose``). The highest water of a group without a mixer caps the boiler's (R4.1, R4.5,
-``direct_cap``): that cap, the boiler's own limits and the ramp are the caller's to apply.
+``direct_cap``): that cap, the boiler's own limits, the ramp and the step up at once for a group
+that begins to call (W55) are the caller's to apply.
 
 A room of which VT gives nothing never calls (Q1). The hold is its group's, not the room's: a room
 that falls silent is treated as one that has stopped calling, and the hold it began runs on.
@@ -167,6 +168,12 @@ def _holds(state: WaterState, group_id: str, now: float) -> bool:
     return now - min(called_at, now) < state.hold_for.get(group_id, HOLD_S)
 
 
+def held_groups(state: WaterState, now: float) -> frozenset[str]:
+    """The groups that call or are held, a valve closed for safety or not. ``state``: after this
+    step's ``follow``, so a group that calls is held."""
+    return frozenset(key for key in state.called_at if _holds(state, key, now))
+
+
 def follow(
     state: WaterState,
     groups: Sequence[WaterGroup],
@@ -244,15 +251,17 @@ def _boiler_water(group: WaterGroup, water: float, excess: float) -> float:
 @dataclass(frozen=True, slots=True)
 class GroupNeed:
     """One group at this step: its water, the excess, and what it needs of the boiler's.
-    ``claims``: its hold runs — a call begins it in ``follow`` — and its valve is not closed for
-    safety; ``calling`` alone claims nothing. ``own_setpoint``: its water is a value of its own
-    (``WaterGroup``), so its claim sets nothing here."""
+    ``holds``: its hold runs — a call begins it in ``follow`` —, its valve closed for safety or not;
+    ``claims``: it runs and the valve is not closed; ``calling`` alone claims nothing.
+    ``own_setpoint``: its water is a value of its own (``WaterGroup``), so its claim sets nothing
+    here."""
 
     group_id: str
     water: float
     excess: float
     boiler: float
     calling: bool
+    holds: bool
     claims: bool
     own_setpoint: bool = False
 
@@ -300,9 +309,10 @@ def choose(
         if exact is not None:
             boiler = max(boiler, exact)
         calling = key in asking or any(z.zone_id in callers for z in own)
-        claims = _holds(state, key, now) and key not in closed
+        holds = _holds(state, key, now)
+        claims = holds and key not in closed
         apart = group.own_setpoint
-        found.append(GroupNeed(key, water, excess, boiler, calling, claims, apart))
+        found.append(GroupNeed(key, water, excess, boiler, calling, holds, claims, apart))
 
     unknown = tuple(dict.fromkeys(z.zone_id for z in zones if not z.is_known(now, max_age)))
     claiming = [need for need in found if need.claims and not need.own_setpoint]

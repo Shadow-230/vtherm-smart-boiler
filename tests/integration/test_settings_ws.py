@@ -477,7 +477,7 @@ async def test_a_warning_is_kept_only_as_the_user_keeps_it(
     result = await ask(edit)
     stop = result["stop"]
     assert (stop["kind"], stop["item"]) == ("warning", "circuit_1")
-    assert stop["form"]["errors"] == {"base": "need_on_underfloor"}
+    assert stop["form"]["errors"] == {"needed_temperature": "need_on_underfloor"}
     before = copy.deepcopy(dict(entry.options))
     assert (await ask(edit))["stop"]["kind"] == "warning"  # not kept: warned again
     assert dict(entry.options) == before

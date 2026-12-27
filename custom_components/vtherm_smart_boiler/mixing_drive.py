@@ -15,6 +15,11 @@ fails is retried at the next step and shown (``drive_failed``); it never stops t
 W41: where the valve cannot be closed — a controller whose lowest is above the circuit's maximum, a
 position valve the close does not reach while the sensor is lost —, the boiler's water is held at
 the circuit's maximum (``core.mixing.WaterHold``) as where the valve does not close.
+W60: a position valve's safety close is always sent, and again while it lasts; one that failed goes
+out once the valve is there again, its circuit calling for nothing by then too. The water is held
+so too where the valve's last known position is still open minutes after it, the sensor lost.
+W58: before the decision, ``MixingDrives.ready`` tells which valves can follow the boiler's setpoint
+going up at once; the step that does so hands it here, and drive B takes its valve to X.
 """
 
 from __future__ import annotations
@@ -41,6 +46,8 @@ from .core.mixing import (
     TargetDrive,
     ValveDrive,
     WaterHold,
+    WaterStep,
+    can_take,
     cannot_close,
     drive_target,
     drive_valve,
@@ -51,6 +58,7 @@ from .core.mixing import (
     hand_back_valve,
     target_wanted,
     told_temperature,
+    unwritten_valve,
 )
 from .transport.entities import read_temperature, unitless
 from .transport.writers import WRITE_TIMEOUT_S
@@ -225,6 +233,18 @@ def _drive_of(raw: object) -> MixingDrive | None:
         return None
 
 
+@dataclass(frozen=True, slots=True)
+class _BoilerNow:
+    """What the boiler does at this step, for the valves' loops: whether it is commanded to heat,
+    its measured water, its setpoint going up at once, and hot water taking the heat (W58,
+    ``core.mixing.drive_valve``)."""
+
+    heating: bool
+    flow: float | None
+    step: WaterStep | None
+    hot_water: bool
+
+
 @dataclass
 class _Circuit:
     """One circuit's drive at run time."""
@@ -241,7 +261,7 @@ class _Circuit:
     failed: bool = False  # the last write failed: retried at the next step
     target_now: float | None = None  # the circuit's target at the last step, °C
     hold: WaterHold = field(default_factory=WaterHold)  # W41: the boiler's water held
-    unsent: bool = False  # B: the safety close was tried and has not gone out
+    unsent: bool = False  # B: the safety close was tried and has not gone out; no failed repeat
 
     @property
     def holding(self) -> bool:
@@ -300,6 +320,31 @@ class MixingDrives:
         """The circuits whose valve does not close, or cannot be told to, with their maximum: the
         boiler's water is capped at it (``ControlInputs.mixing_capped``, the second stage)."""
         return {cid: c.circuit.maximum for cid, c in self._circuits.items() if c.not_closing}
+
+    def ready(self, now: float, *, flow: float | None, hot_water: bool) -> frozenset[str]:
+        """W58: the circuits whose valve can take X now, so that the boiler's setpoint may go up at
+        once beside them (``ControlInputs.mixing_ready``). ``flow``: the boiler's measured water,
+        fresh; ``hot_water``: made now or just before — its heat still comes, so none can."""
+        if hot_water:
+            return frozenset()
+        return frozenset(cid for cid, c in self._circuits.items() if self._can_take(c, now, flow))
+
+    def _can_take(self, c: _Circuit, now: float, flow: float | None) -> bool:
+        """W58: one circuit's valve, as the last step left it, with the mixed water of now: run by
+        its position, there, its last write good, not closed for safety — nor about to be. Whether
+        its circuit claims water is the last step's: its loop has moved since it was closed."""
+        entity = c.options.entity
+        assert entity is not None  # a complete circuit has one
+        if c.circuit.drive is MixingDrive.TARGET or c.failed or self._out_of_reach(entity):
+            return False
+        mixed = self._mixed(c, now)
+        safety = follow_safety(c.safety, mixed, c.circuit.maximum, now)
+        if c.safety.closes or safety.closes or c.target_now is None:
+            return False
+        claims = c.valve.error is not None
+        return can_take(
+            c.valve, target=c.target_now, mixed=mixed, flow=flow, claims=claims, now=now
+        )
 
     def cannot_close(self) -> dict[str, float]:
         """W41: the circuits whose controller cannot close now — its lowest above the circuit's
@@ -371,11 +416,17 @@ class MixingDrives:
         deciding: bool,
         recognition: bool,
         heating: bool,
+        flow: float | None = None,
+        step: WaterStep | None = None,
+        hot_water: bool = False,
     ) -> None:
         """One step. ``controlling``: control holds the boiler — else each drive hands back;
         ``deciding``: control gave a command this step (a stale step gives none: nothing new);
         ``recognition``: nothing new is written; ``heating``: the boiler is commanded on (B holds
-        its valve otherwise)."""
+        its valve otherwise). W58, for B: ``flow``, the boiler's measured water, fresh; ``step``,
+        its setpoint going up at once at this step; ``hot_water``, taking the heat from the rooms
+        now or just before."""
+        boiler = _BoilerNow(heating, flow, step, hot_water)
         by_id = {need.circuit_id: need for need in needs}
         self.took = False
         for cid, c in self._circuits.items():
@@ -389,22 +440,24 @@ class MixingDrives:
                 await self._async_hand_back(c)
                 continue
             if c.safety.closes and c.holding:
-                await self._async_drive(c, need, now, heating)  # a safety close never waits
+                await self._async_drive(c, need, now, boiler)  # a safety close never waits
             elif recognition or not deciding or need is None:
                 c.state = DriveState.RECOGNITION if recognition else c.state
             else:
-                await self._async_drive(c, need, now, heating)
+                await self._async_drive(c, need, now, boiler)
             self._follow_hold(c, now)
 
     def _follow_hold(self, c: _Circuit, now: float) -> None:
         """W41: whether the boiler's water is held at the circuit's maximum from the next step on,
         control holding the boiler: A by the controller's range and the target it showed as the
-        step began, B by its close gone out or not."""
+        step began, B by its close gone out or not and the last position it reported while the
+        drive holds it."""
         if not c.safety.closes:
             c.unsent = False
         limits = self._limits(c)
         if limits is None:
-            c.hold = follow_valve_hold(c.hold, c.safety, unsent=c.unsent, now=now)
+            shown = c.read_back if c.valve.holding else None
+            c.hold = follow_valve_hold(c.hold, c.safety, unsent=c.unsent, shown=shown, now=now)
             return
         c.hold = follow_target_hold(
             c.hold,
@@ -423,7 +476,7 @@ class MixingDrives:
         return valve_read(self._hass, entity)
 
     async def _async_drive(
-        self, c: _Circuit, need: MixingNeed | None, now: float, heating: bool
+        self, c: _Circuit, need: MixingNeed | None, now: float, boiler: _BoilerNow
     ) -> None:
         target = c.circuit.maximum if need is None else need.target
         closed = c.safety.closes
@@ -462,17 +515,24 @@ class MixingDrives:
             mixed=c.mixed,
             claims=claims,
             closed=closed,
-            heating=heating,
+            heating=boiler.heating,
             now=now,
+            step=boiler.step,
+            flow=boiler.flow,
+            hot_water=boiler.hot_water,
+            owed=c.failed and not self._out_of_reach(entity),
         )
         c.state = valve.state
         took = not c.valve.holding and valve.holding
         sent = position is None or await self._async_write(c, entity, position, None)
-        c.unsent = closed and not sent
+        # W60: a failed repeat of a close that did go out holds no water by itself
+        c.unsent = closed and not sent and c.valve.position != VALVE_CLOSED
         if sent:
             c.valve = valve
             self.took = self.took or took
             c.command = valve.position
+        else:
+            c.valve = unwritten_valve(c.valve, valve)  # W58: X is tried again while it stands
 
     async def _async_hand_back(self, c: _Circuit, timeout_s: float = WRITE_TIMEOUT_S) -> None:
         """Hand one drive back, once: A's target found put back, inside its controller's range,
@@ -503,6 +563,8 @@ class MixingDrives:
             c, entity, position, None, timeout_s=timeout_s
         ):
             c.valve, c.command = valve, None
+        else:
+            c.valve = unwritten_valve(c.valve, valve)  # W58: X is over all the same
 
     async def async_hand_back(self, timeout_s: float = WRITE_TIMEOUT_S) -> None:
         """Every drive handed back (control stopping, or an error), each write within

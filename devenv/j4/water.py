@@ -6,7 +6,8 @@ test-only ``j4_faults.restart_with_stores`` — and puts both back.
 
 WC1 and WC2: the update from 0.2.8, with one circuit and with two; WC3 and WC4: two circuits fed
 straight from the boiler, each with its own water, and their highest water; WC5: a floor room on the
-radiators' circuit; WC6: a circuit behind a fixed thermostatic valve.
+radiators' circuit; WC6: a circuit behind a fixed thermostatic valve; WC7: the fall after a warmer
+circuit at a pace of its own ("Floor curve ramp", W55).
 
 A scenario reads what it expects from the plugin's settings, its curve and Control state.
 
@@ -19,6 +20,7 @@ import asyncio
 import sys
 import time
 from collections.abc import Awaitable, Callable, Iterable
+from itertools import pairwise
 from typing import Any
 
 sys.path.insert(0, __file__.rsplit("/", 1)[0])
@@ -29,6 +31,7 @@ from mixing import (
     COLD,
     FULL_DUTY_WAIT_S,
     HOLD_S,
+    JOIN_BELOW_K,
     REACH_S,
     ROUNDING_K,
     SETTLE_S,
@@ -54,7 +57,7 @@ from run import (
     main,
 )
 from upgrade import _blockers, _restore, _started_as, stored_entry
-from walk import FLOW, MAX_SHOWINGS, OptionsNotSaved, fields, shown
+from walk import FLOW, MAX_SHOWINGS, OptionsNotSaved, fields, page_view, shown
 
 PLUGIN = "vtherm_smart_boiler"
 FIX = "/api/repairs/issues/fix"
@@ -76,12 +79,17 @@ WATCH_S = 600.0
 CAPPED = "limit_circuit_max"
 # WC5: a highest water that leaves the radiators their curve; above 55 °C a floor's is confirmed.
 FLOOR_HIGHEST = 60.0
-FLOOR_WARNINGS = [{"base": "floor_own_water"}, {"max_flow": "max_flow_hot_floor"}]
+FLOOR_WARNINGS = [{"floor_choice": "floor_own_water", "max_flow": "max_flow_hot_floor"}]
 # WC6: the valve's setting, its rooms' curve and the excess before it: 10 K is the form's first
 # value, 8 K the user's own; at +3 °C outdoors both together stay below the radiators' curve.
 VALVE = 35.0
 VALVE_CURVE = {"water_slope": 0.5, "water_shift": 0.0}
 EXCESS = 8.0
+# WC7: the setpoint's fall after a warmer circuit beside the ramp, K a minute; the fall written
+# judged within this share of its pace — far from the ramp's —, and by at least so many values.
+FALL_RATE, RAMP = 3.0, 1.0
+PACE_WITHIN = 0.25
+FALL_VALUES = 5
 
 
 # --- the house a scenario needs ---------------------------------------------------------------
@@ -113,12 +121,17 @@ async def fit(r: Run, circuits: list[dict[str, Any]]) -> None:
         raise NotRun(f"the simulator fits no circuits: deploy this commit's ({answer['error']})")
 
 
-async def start_with(r: Run, circuits: list[dict[str, Any]] | None = None) -> None:
-    """The plugin started on the instance's own options with ``circuits`` in place of its own, its
-    control memory empty: no hold, and the outdoor mean from now."""
+async def start_with(
+    r: Run, circuits: list[dict[str, Any]] | None = None, control: dict[str, Any] | None = None
+) -> None:
+    """The plugin started on the instance's own options with ``circuits`` in place of its own and
+    ``control`` over its control settings, its control memory empty: no hold, and the outdoor mean
+    from now."""
     options = dict((await stored_entry(r)).get("options") or {})
     if circuits is not None:
         options["circuits"] = circuits
+    if control is not None:
+        options["control"] = {**(options.get("control") or {}), **control}
     await _started_as(r, options, stores.CURRENT_MINOR, control={})
 
 
@@ -365,9 +378,9 @@ async def _answer(r: Run, answers: list[dict[str, Any]]) -> tuple[int, dict[str,
 
 async def WC3(r: Run):
     """W32: two circuits fed straight, the bedroom's with a fixed 30 °C, the others on the main
-    curve: the bedroom alone calls: 30 °C; all: the warmer, the curve's; the others stop: the
-    curve's water held for 15 minutes after their last call, then the fall to 30 °C; nobody calls:
-    idle, water_basis nobody, the water waiting at the curve"""
+    curve: the bedroom alone calls: 30 °C; all: the warmer, the curve's, to 2 K below it at once
+    (W55); the others stop: the curve's water held for 15 minutes after their last call, then the
+    fall to 30 °C; nobody calls: idle, water_basis nobody, the water waiting at the curve"""
     circuits = [
         straight(MAIN, DOWNSTAIRS, water_choice="main_curve"),
         straight(SECOND, [BEDROOM], water_choice="fixed", water_temperature=FIXED),
@@ -377,7 +390,9 @@ async def WC3(r: Run):
         await start_with(r, circuits)
         await heat(r, [BEDROOM])
         await given(r, SECOND, fixed_water, "only the bedroom")
+        called = time.time()
         await rooms(r, ALL)
+        await _rises_at_once(r, called)
         await given(r, MAIN, lambda: curve_now(r), "all the rooms")
 
         await rooms(r, [BEDROOM])
@@ -399,6 +414,32 @@ async def WC3(r: Run):
         )
     finally:
         await put_back(r)
+
+
+async def _rises_at_once(r: Run, called: float) -> None:
+    """W55: the warmer rooms begin to call beside the bedroom: the setpoint written is at most 2 K
+    below the curve's water within two steps, where the ramp would take a kelvin a minute. The
+    control state's water is the target, there at once either way: only what is written tells."""
+
+    async def joined() -> bool:
+        return await whose(r) == ("calling", [MAIN])
+
+    async def risen() -> bool:
+        written, curve = r.cmds(called, "setpoint"), await curve_now(r)
+        return (
+            bool(written)
+            and curve is not None
+            and written[-1][1] >= curve - JOIN_BELOW_K - ROUNDING_K
+        )
+
+    if await until(r, joined, SETTLE_S, 2.0) is None:
+        raise AssertionError(f"the main curve's water was never asked for: {await whose(r)}")
+    took = await until(r, risen, 2 * STEP_S, 5.0)
+    r.check(
+        took is not None,
+        f"the setpoint rises at once: written {r.cmds(called, 'setpoint')}, the curve "
+        f"{await curve_now(r)} ({took and round(took)} s)",
+    )
 
 
 async def _held_then_falls(r: Run) -> None:
@@ -494,8 +535,8 @@ async def WC4(r: Run):
 
 async def WC5(r: Run):
     """W32: the living room marked underfloor on the radiators' circuit and given a fixed 30 °C of
-    its own, a highest water of 60 °C: the form warns once of the floor's protection and once of
-    the hot floor, then saves, and warns no more of the same; only the floor calls: 30 °C; a
+    its own, a highest water of 60 °C: the form warns once, of the floor's protection and of
+    the hot floor together, then saves, and warns no more of the same; only the floor calls: 30 °C; a
     radiator room too: the main curve's water"""
     changes = {
         "underfloor": [f"climate.{LIVING}"],
@@ -506,7 +547,7 @@ async def WC5(r: Run):
     try:
         await start_with(r)  # the instance's own options, which ``put_back`` puts back
         told = await _circuit_saved(r, changes)
-        r.check(told == FLOOR_WARNINGS, f"each warning once, then saved: {told}")
+        r.check(told == FLOOR_WARNINGS, f"both warnings at once, then saved: {told}")
         again = await _circuit_saved(r, changes)
         r.check(again == [], f"saved again without a warning: {again}")
         await heat(r, [LIVING])
@@ -588,8 +629,72 @@ async def WC6(r: Run):
         await put_back(r)
 
 
+def fall_of(sent: list[tuple[float, float]]) -> tuple[float | None, list[float]]:
+    """The fall in the setpoints written (``sent``: when, °C; a value sent again changes nothing):
+    its pace, K a minute, from the first lower value to the lowest, and its values from the one it
+    left. ``None`` where it is one write — at once — or none."""
+    falling = [(t, value) for (_t, before), (t, value) in pairwise(sent) if value < before]
+    left = next((before for (_t, before), (_, value) in pairwise(sent) if value < before), None)
+    values = [value for _t, value in falling]
+    told = values if left is None else [left, *values]
+    if len(falling) < 2:
+        return None, told
+    (began, first), (ended, last) = falling[0], falling[-1]
+    return (first - last) / (ended - began) * 60.0, told
+
+
+async def WC7(r: Run):
+    """W55: "Floor curve ramp" at 3 K a minute beside a setpoint ramp of 1: the bedroom on a fixed
+    30 °C, the others on the main curve; all call, then the others stop: nothing lower than the
+    curve's water is written for the hold's 15 minutes, then the setpoints written fall to 30 °C at
+    3 K a minute — neither at the ramp's 1 nor at once —, never below 30 °C"""
+    circuits = [
+        straight(MAIN, DOWNSTAIRS, water_choice="main_curve"),
+        straight(SECOND, [BEDROOM], water_choice="fixed", water_temperature=FIXED),
+    ]
+    try:
+        await fit(r, TWO_PUMPS)
+        await start_with(r, circuits, {"ramp_k_per_min": RAMP, "fall_k_per_min": FALL_RATE})
+        curve = (await page_view(r.ha.ws_cmd)).get("curve") or {}
+        paces = (curve.get("ramp_k_per_min"), curve.get("fall_k_per_min"))
+        r.check(paces == (RAMP, FALL_RATE), f"the paces in force, K a minute: {paces}")
+        await heat(r, ALL)
+        await given(r, MAIN, lambda: curve_now(r), "all the rooms")
+
+        stopped = time.time()
+        held = _number(r.cmds(0.0, "setpoint")[-1][1])
+        await rooms(r, [BEDROOM])
+        await _held_then_falls(r)
+        over = time.time()
+        await given(r, SECOND, fixed_water, "after the fall")
+        _judge_fall(r, stopped, over, held)
+    finally:
+        await put_back(r)
+
+
+def _judge_fall(r: Run, stopped: float, over: float, held: float | None) -> None:
+    """WC7: the setpoints written since the others were told to stop (``stopped``), ``held`` the
+    one before; the hold seen over at ``over``."""
+    since = [(t, float(v)) for t, _k, v in r.ha.since(stopped, "setpoint")]
+    early = [v for t, v in since if t < over - STEP_S and not near(v, held, WRITTEN_K)]
+    r.check(early == [], f"nothing else written during the hold than {held}: {early[:3]}")
+    pace, values = fall_of([(stopped, held or 0.0), *since])
+    r.check(
+        pace is not None
+        and len(values) >= FALL_VALUES
+        and abs(pace - FALL_RATE) <= PACE_WITHIN * FALL_RATE,
+        f"the setpoints written fall at {FALL_RATE:g} K a minute, not at {RAMP:g} nor at once: "
+        f"{pace and round(pace, 2)}, {values}",
+    )
+    sent = [v for _t, v in since]
+    r.check(
+        bool(sent) and min(sent) >= FIXED - 0.05,
+        f"never written below {FIXED:g}: {min(sent, default=None)}",
+    )
+
+
 def _register() -> None:
-    new = {f.__name__: f for f in (WC1, WC2, WC3, WC4, WC5, WC6)}
+    new = {f.__name__: f for f in (WC1, WC2, WC3, WC4, WC5, WC6, WC7)}
     taken = sorted(set(new) & set(SCENARIOS))
     if taken:  # another module's scenario of the same name would be replaced without a word
         raise RuntimeError(f"scenario names taken twice: {taken}")

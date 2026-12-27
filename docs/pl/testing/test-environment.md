@@ -166,9 +166,11 @@ hosta Proxmox, więc zapora na nim jest poza jego zasięgiem.
      najnowsze wydanie, które ma wersję przypięcia, ale stoi na innym commicie (przesunięty tag):
      decyduje właściciel, jak przy nowszym wydaniu.
 
-  Dowiązanie w `vendor/`, które nie jest przypięciem z testów, zatrzymuje wdrożenie: `vendor/`
-  zmienia się tylko na słowo właściciela, więc zapytaj właściciela i sam nie przestawiaj
-  `vendor/`.
+  Dowiązanie w `vendor/`, które nie jest przypięciem z testów, zatrzymuje wdrożenie:
+  uruchom `scripts/env.sh python scripts/vendor_pins.py --apply`. Ustawia VT, SmartPI i
+  `vtherm_api` na wydania przypięte w `qas` na GitHubie, nigdy na inne: nowe wydanie wymaga
+  najpierw słowa właściciela i pull requestu (właściciel, 2026-12-26). Bez `--apply` mówi tylko,
+  co się różni. Nic nie zmienia, gdy w projekcie działają testy.
 
   `--own-vt` nie robi żadnego z tych sprawdzeń i nie wysyła ani VT, ani SmartPI (zob. niżej);
   zapis ma wtedy `own`.
@@ -703,8 +705,9 @@ modułu. Potem polecenia, które wysyłają części dashboardu, odpowiadają w 
 frontend wtyczki: `alarms`; `zone` dla każdego termostatu VT tak, jak wymienia je dashboard, przy
 czym każdy pokój z instalacji wtyczki jest tam pokojem; `settings`; oraz `settings/save` z
 nieuzupełnionym „Ogólne”, które wtyczka odrzuca — nic nie zapisane, nic nie przeładowane. Potem
-przychodzą widoki, przy 1280 px po angielsku i przy 390 px po polsku: Przegląd z trzema widżetami
-wtyczki, karta wtyczki z jej siedmioma stronami, przegląd termostatu każdego pokoju z „Ten pokój i
+przychodzą widoki, przy 1280 px po angielsku i przy 390 px po polsku: Przegląd z czterema widżetami
+wtyczki (krzywej tylko tam, gdzie instalacja ma krzywą),
+karta wtyczki z jej siedmioma stronami, przegląd termostatu każdego pokoju z „Ten pokój i
 kocioł” oraz Konfiguracja z ustawieniami wtyczki. W każdym widoku dashboard załadował wtyczkę,
 wtyczka deklaruje części, które DB1 zna, i żadnych innych, każda część jest zamontowana z
 właściwościami gospodarza, narysowana i nie pokazuje błędu, nigdzie nie ma „could not be shown”, a
@@ -750,6 +753,16 @@ a kocioł musi grzać w 80 % z nich; z nich liczą się tylko odczyty, gdy pali 
   grzejników. Potem sypialnia przestaje wzywać: przez 10 minut woda zostaje na krzywej, nigdy z
   `mixing_only`. Wraca do potrzeby podłogi nie wcześniej niż 15 minut (czas podtrzymania) po ostatnim wezwaniu
   sypialni.
+  Tylko B (W58), w sumie około godziny (szacunek): sypialnia wzywa dopiero wtedy, gdy woda
+  zmieszana przez minutę jest najwyżej 1 K od swojego celu, a zasilanie kotła ma poniżej 36 °C;
+  skrypt czeka na to do 45 minut. W ciągu dwóch minut od dojścia wezwania do sterowania zapisana
+  nastawa jest blisko krzywej (2 K poniżej). W tym samym kroku zawór jest przymknięty do położenia
+  dla nowej wody, wyliczonego z odczytów tuż przed krokiem, z dokładnością do 3 punktów
+  procentowych. Przez jego dwie minuty nic zaworu nie rusza. Potem woda zmieszana dochodzi do celu i
+  trzyma się blisko niego, jak w MV1, bez alarmu mieszania. NOT RUN, gdy wezwanie podniosłoby wodę o
+  mniej niż 3 K. NOT RUN także wtedy, gdy zanim wezwanie doszło do sterowania, woda kotła już
+  przekroczyła nową nastawę − 1 K albo była o ponad 1 K chłodniejsza niż woda zmieszana: wtyczka
+  słusznie wybiera wtedy rampę. Na A zostaje rampa i nic z tego nie jest sprawdzane.
 - MV4: za gorąca woda zmieszana. Na zewnątrz −15 °C, wzywają wszystkie pokoje, woda z kotła ma
   około 55 °C. Czas do zamknięcia liczy się od początku ostatniego nieprzerwanego odcinka powyżej
   45 + 2 °C przed alarmem, nie od pierwszego przekroczenia (L52). A: skrypt zapisuje najwyższy cel sterownika i każe mu pomijać każdy następny
@@ -759,11 +772,19 @@ a kocioł musi grzać w 80 % z nich; z nich liczą się tylko odczyty, gdy pali 
   20 °C; B: 0 %), `alarm_mixed_water_too_hot` włączony, w dzienniku `mixing_closed`. Około 180 s
   po tym zamknięciu, gdy woda nadal jest za gorąca: `alarm_mixing_valve_not_closing` włączony i
   woda z kotła ograniczona do 45 °C. Potem usterka się kończy; woda zmieszana musi wrócić do 45 °C
-  lub niżej, a oba alarmy zgasnąć. Na końcu temperatura zewnętrzna wraca do +3 °C, a pamięć
+  lub niżej, a oba alarmy zgasnąć.
+  Tylko B (W60), w sumie około 20 do 40 minut (szacunek): przed zablokowanym zaworem sprawdzany jest
+  sprawny. Wzywają tylko sypialnia i łazienka, więc zawór podłogi ma ostatnio zapisane 0 %. Skrypt
+  raz otwiera go ręcznie. Alarm musi przyjść około minuty po tym, jak woda przekroczy 45 + 2 °C, i
+  wtedy musi zostać zapisane 0 %. Zawór się zamyka, a woda wraca do 45 °C lub niżej, bez drugiego
+  stopnia. Potem przychodzi zablokowany zawór, jak wyżej. Tam 0 % liczy się dopiero od alarmu i musi
+  być zapisywane ponownie mniej więcej co minutę, aż alarm zgaśnie albo skończy się obserwacja.
+  Na końcu temperatura zewnętrzna wraca do +3 °C, a pamięć
   sterowania jest czyszczona, żeby średnia zewnętrzna krzywej znów zaczynała się od niej.
 - MV5: `fail_signal` `mixed_water`. W ciągu minuty `alarm_mixed_sensor_lost` jest włączony, stan
   napędu `safety`, `sensor_lost`, jego polecenie zamyka zawór (B: zawór zamknięty), w dzienniku
-  `mixing_closed`. Grzejniki nadal grzeją. Czujnik wraca: alarm gaśnie, a napęd znów reguluje.
+  `mixing_closed`. Na obu napędach zamknięcie liczy się tylko wtedy, gdy zostało zapisane po utracie
+  czujnika. Grzejniki nadal grzeją. Czujnik wraca: alarm gaśnie, a napęd znów reguluje.
 - MV6: oddanie sterowania. A: skrypt ustawia cel sterownika na 50 °C, sterowanie go przejmuje, a
   wyłączenie sterowania zapisuje z powrotem 45 °C, maksimum obiegu; potem to samo z własnymi
   30 °C sterownika, które wracają jako 30 °C. B: sterowanie otwiera zawór, a wyłączenie
@@ -789,7 +810,7 @@ Ich testy w procesie
 konfiguracji wtyczki, krokami samego skryptu konfiguracji, na symulatorze tej roli, i tam
 uruchamiają scenariusze. Każdy scenariusz przechodzi na wtyczce przy obu napędach. Każdy nie
 przechodzi, gdy wtyczka się myli: podłoga sama dostaje krzywą grzejników (MV2), zajęcie wody
-kończy się po minucie (MV3), zawór nigdy nie jest zamykany z powodu temperatury (MV4), utracony
+kończy się po minucie albo na B woda rośnie w tempie rampy lub zawór nie przymyka się w jej kroku (MV3), zawór nigdy nie jest zamykany z powodu temperatury (MV4), utracony
 czujnik jest brany za ostatni odczyt (MV5), przejęty cel wraca powyżej maksimum albo zawór zostaje
 otwarty (MV6). Na instancji encji salon należy do obiegu podłogi, więc U1 i U2 oznaczają jako
 podłogówkę tylko pokoje, które zasila tam pierwszy obieg: sypialnię i łazienkę. Te same testy
@@ -808,12 +829,18 @@ RUN z powodem. Minuty są szacunkiem.
 - WC2 (20 min): aktualizacja z 0.2.8 z dwoma obiegami. Sterowanie stoi i nic nie zapisuje, dopóki
   naprawa nie ma odpowiedzi dla obu; stała woda 500 °C jest odrzucana.
 - WC3 (90 min): jeden obieg ze stałymi 30 °C, drugi na głównej krzywej. Wygrywa cieplejsza woda z
-  tych, które wzywają, podtrzymanie trwa 15 minut, a gdy nikt nie wzywa, woda czeka na krzywej.
+  tych, które wzywają, a nastawa od razu rośnie do 2 °C poniżej niej. Podtrzymanie trwa 15 minut,
+  a gdy nikt nie wzywa, woda czeka na krzywej.
 - WC4 (25 min): najwyższa woda 60 i 45 °C przy −15 °C na zewnątrz. Woda z kotła nigdy nie
   przekracza 45 °C.
 - WC5 (40 min): pokój z podłogówką na obiegu grzejników, z własną wodą.
 - WC6 (25 min): obieg za stałym zaworem termostatycznym. Woda z kotła to potrzeba tego obiegu plus
   nadwyżka. Żadna encja nie pokazuje wody za zaworem, więc tu nie jest ona sprawdzana.
+- WC7 (45 min): „Rampa krzywej podłogówki” z wpisaną wartością 3 °C na minutę, a „Rampa nastawy”
+  zostaje na 1. Obiegi jak w WC3: wzywają wszystkie pokoje, potem wszystkie poza sypialnią
+  przestają. Przez 15 minut podtrzymania woda zostaje na krzywej. Potem zapisywane nastawy
+  schodzą do 30 °C sypialni w tempie około 3 °C na minutę, ani 1, ani od razu, i nigdy poniżej
+  30 °C.
 
 `devenv/j4/second.py`, na instancji przez encje, dla obiegu, który miesza kocioł albo jego moduł:
 

@@ -53,8 +53,8 @@ interface Note {
   text: string;
   item?: string | null;
   action?: Action;
-  /** The form whose warning "keep" confirms. */
-  token?: string;
+  /** The forms whose warnings "keep" confirms, all at once. */
+  tokens?: string[];
 }
 
 /** A confirmation the options flow asks, with the answers the user gives it. */
@@ -308,12 +308,18 @@ export class SmartBoilerSettings extends LitElement {
     const at = stopItem(stop, this.items);
     const named = { item: this.label(at), text: stop.text ?? "" };
     if (stop.form && (stop.kind === "errors" || stop.kind === "warning" || stop.kind === "more") && at) {
-      this.place(at, stop.form);
+      const forms = [stop, ...(stop.kind === "warning" ? (stop.also ?? []) : [])];
+      const places = forms.flatMap((one) => {
+        const item = stopItem(one, this.items);
+        return one.form && item ? [{ item, form: one.form }] : [];
+      });
+      for (const place of places) this.place(place.item, place.form);
+      if (stop.kind === "warning") named.item = [...new Set(places.map((place) => this.label(place.item)))].join(", ");
       this.note = {
         kind: stop.kind === "more" ? "info" : "error",
         text: this.t(`stop.${stop.kind}`, named),
         item: at,
-        ...(stop.kind === "warning" ? { action: "keep" as const, token: stop.form.token } : {}),
+        ...(stop.kind === "warning" ? { action: "keep" as const, tokens: places.map((place) => place.form.token) } : {}),
       };
       return;
     }
@@ -349,8 +355,8 @@ export class SmartBoilerSettings extends LitElement {
   }
 
   private run(note: Note): void {
-    if (note.action === "keep" && note.token) {
-      this.confirmations = { ...this.confirmations, [note.token]: {} };
+    if (note.action === "keep" && note.tokens) {
+      this.confirmations = { ...this.confirmations, ...Object.fromEntries(note.tokens.map((token) => [token, {}])) };
       void this.save();
     } else if (note.action === "discard_item" && note.item) {
       this.discardItem(note.item);

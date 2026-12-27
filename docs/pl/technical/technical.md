@@ -133,12 +133,12 @@ scripts/                                  skrypty pomocnicze
 ├── bootstrap_browser.sh                  wkłada bezgłowy Chromium do .tools/ dla zrzutów ekranu strony
 ├── bootstrap_dashboard.sh                wkłada wydany frontend VTherm Dashboard do .tools/
 ├── ci_select.py                          decyduje, co uruchamia przepływ testów
-└── release.py                            sprawdza tag wydania i przygotowuje jego wydanie na GitHubie
+├── release.py                            sprawdza tag wydania i przygotowuje jego wydanie na GitHubie
+└── vendor_pins.py                        ustawia na tej maszynie VT, SmartPI i vtherm_api na wydania przypięte w `qas`
 .github/                                  ustawienia repozytorium na GitHubie
 ├── workflows/                            tests.yml, validate.yml, release.yml
 ├── actions/test-env/                     środowisko testowe, od którego startuje każde zadanie testów
 ├── rulesets/                             reguły gałęzi i tagów: qas, main, tagi wydań (JSON)
-├── CODEOWNERS                            kto musi zatwierdzić zmianę
 └── FUNDING.yml                           przycisk „Sponsor” na stronie repozytorium
 docs/                                     dokumentacja, osobny katalog na każdy język
 ├── en/                                   angielski, wersja podstawowa
@@ -180,8 +180,10 @@ docs/                                     dokumentacja, osobny katalog na każdy
   `vtherm-smart-boiler-dashboard.js`) zawiera SDK panelu (`@vtherm/dashboard-sdk`) i definicję
   wtyczki (`frontend/src/dashboard/`), ale nie Lit ani nic ze strony: importuje moduł strony pod
   adresem, z którego wczytują go karty, więc każdy element jest definiowany raz, potem wywołuje
-  `registerUiPlugin` z SDK. Jego wkład: trzy widżety na Overview panelu (`global_widget`: alarmy
-  i ostrzeżenia, Kocioł teraz z rysunkiem instalacji, ostatnie 24 h z modulacją palnika na dole,
+  `registerUiPlugin` z SDK. Jego wkład: cztery widżety na Overview panelu (`global_widget`: alarmy
+  i ostrzeżenia, Kocioł teraz z rysunkiem instalacji, krzywa grzewcza (karta krzywej ze strony,
+  tylko do oglądania, pokazana tylko tam, gdzie jest czujnik wody z krzywej),
+  ostatnie 24 h z modulacją palnika na dole,
   gdy wybrano sygnał modulacji, każdy pokazany, gdy któraś z encji
   wtyczki ma stan inny niż `unavailable`), zakładka „Smart Boiler” (`top_tab`) z sześcioma widokami
   strony i ustawieniami jako jej stronami (`tab_page`), widżet na każdym termostacie VT
@@ -514,6 +516,31 @@ stała temperatura), jej mieszacz (`Mixer`) i jej zapas. Każdy krok wykonuje po
   mieszanego, którego zawór się nie zamyka (`ControlInputs.mixing_capped`);
 - `started` — nowy start grzania po przerwie wysyła własną wodę wzywającej grupy bez rampy.
 
+`GroupNeed` mówi też, czy trzymanie grupy trwa, z zaworem zamkniętym dla bezpieczeństwa albo bez.
+Potem `_heating_decision` w `core/controller.py` ustala nastawę, w tej kolejności:
+
+- **Wzrost.** `ControlState` pamięta, tylko w pamięci, potrzebę każdej grupy, która woła albo jest
+  trzymana, przy każdym kroku, który zleca nastawę. Grupa, która woła i nie jest zapamiętana, jest
+  nowa: nastawa zaczyna krok od wyższej z ostatniej nastawy i wartości 2 K poniżej jej potrzeby
+  (z zapasem; od celu, gdy ten jest niższy), a resztę robi rampa. Nigdy w dół; każdy limit jest
+  najpierw w celu. Obieg innej automatyki z encją potrzeby jest zapamiętywany dopiero, gdy encja
+  podała liczbę od chwili, gdy obieg zaczął prosić. Obok innego obiegu za zaworem mieszającym,
+  który prowadzi wtyczka, czy woła, czy nie (po trzymaniu jego zawór może być jeszcze otwarty),
+  dołączająca grupa idzie od razu w górę tylko wtedy, gdy każdy taki zawór może nadążyć, a
+  zmierzona woda kotła zostawia mu coś do zrobienia (`_step_up`, W58, niżej); inaczej rośnie w
+  tempie rampy. Tak samo
+  zawór, który otwiera się znów po zamknięciu dla bezpieczeństwa, obok innego roszczenia. Usterka,
+  oddanie, zapis ustawień i nowa sesja zapominają każdą grupę. `core/guards.py` pozwala, by
+  ostatnia wartość kroku różniła się od dokładnej o 0,05 K (`EXACT_K`), więc własny limit kotła
+  nie jest brany za innego sterownika.
+- **Spadek.** Gdy ustawiono `fall_k_per_min` (`ControlConfig`, czytane tylko tam, gdzie
+  `water_fall_applies` w `control_config.py` mówi, że grupa obok głównej krzywej ma własną wodę;
+  inaczej `None`), spadek zaczyna się w kroku, w którym zapamiętana grupa już nie woła i nie jest
+  trzymana, jej ostatnia potrzeba była powyżej celu, a nastawa jest powyżej celu. Idzie w tym
+  tempie do celu chwili i kończy się, gdy cel jest osiągnięty albo nie jest już poniżej nastawy,
+  na początku przerwy, przy limicie działającym od razu, przy usterce, oddaniu albo nowej sesji.
+  Każdy inny spadek idzie w tempie rampy, tak jak ostatnie 2 K wzrostu.
+
 „Zatrzymane”, usterka kotła, odcięcie zewnętrzne, wyłączone sterowanie i oddanie wstawiają nowe
 `WaterState()`: każde trzymanie się kończy. Decyzja niesie każdy obieg mieszany
 (`ControlDecision.mixing`) do napędów. `core/water_source.py` mówi użytkownikowi, czyją wodę daje
@@ -565,8 +592,11 @@ zamknąć (`WaterHold`; `follow_target_hold` dla A, `follow_valve_hold` dla B: A
 `cannot_close` — najniższa wartość encji znana i powyżej maksimum — trzymane od razu przy za
 gorącej wodzie albo przy utraconym czujniku, gdy pokazywany cel jest powyżej maksimum albo nigdy
 go nie pokazano, oraz dalej przy utraconym czujniku po za gorącej wodzie — trzymanie, które zaczął
-utracony czujnik, kończy się przy celu na maksimum lub niżej; B, gdy zamknięcie dla bezpieczeństwa nie poszło przez `STUCK_S` przy utraconym
-czujniku); napęd A (`target_wanted`, `drive_target`,
+utracony czujnik, kończy się przy celu na maksimum lub niżej; B, przy utraconym
+czujniku, gdy przez `STUCK_S` zamknięcie dla bezpieczeństwa nie poszło albo zawór liczy się jako
+otwarty: jego ostatnie podane położenie jest powyżej `VALVE_OPEN_READ_PCT` (5 %), pamiętane w
+`WaterHold.seen_open`, gdy nie podaje żadnego; nieudane ponowienie zamknięcia, które już poszło,
+niczego nie zaczyna); napęd A (`target_wanted`, `drive_target`,
 `hand_back_target` — wartość w granicach maksimum obiegu oraz granic i kroku encji, zmiana o
 `TARGET_STEP_K` najwyżej co `TARGET_INTERVAL_S`, utrzymywana wartość ponownie co
 `TARGET_REFRESH_S`, zapis pilny od razu, zastana temperatura zadana przywracana z ograniczeniem do
@@ -575,7 +605,10 @@ pokazywany cel jest powyżej niej, więc zamknięcie nigdy nie otwiera zaworu); 
 `hand_back_valve` — przyrostowy PI co `VALVE_INTERVAL_S`, ruchy ograniczone przez
 `VALVE_OPEN_STEP_PCT` i `VALVE_CLOSE_STEP_PCT`, położenie w 0–100 %, ruch poniżej
 `VALVE_MIN_CHANGE_PCT` zachowany; zamknięty od razu przy bezpieczeństwie albo po wygaśnięciu
-roszczenia, zatrzymany, gdy kocioł ma polecenie nie grzać, zostawiony zamknięty przy oddaniu).
+roszczenia, zatrzymany, gdy kocioł ma polecenie nie grzać, zostawiony zamknięty przy oddaniu;
+zamknięcie dla bezpieczeństwa zapisuje 0 %, cokolwiek zapisano ostatnio, i ponawia je co
+`CLOSE_REPEAT_S`, 60 s, dopóki trwa; zamknięcie po wygasłym roszczeniu jest zapisywane raz i
+jeszcze raz, `owed`, gdy ostatni zapis się nie udał, a zawór znów jest dostępny, W60).
 `MixingDrives` z `mixing_drive.py` to ich strona Home Assistanta, jedna na jednostkę sterowania:
 czyta wodę zmieszaną każdego obiegu jak każdy czujnik wody (`read_temperature`, oceniana według
 limitu wieku zasilania kotła), granice, krok i jednostkę jego encji (`target_limits`; dla `climate`
@@ -604,6 +637,40 @@ z jego własnego czujnika: zasilanie kotła nic o niej nie mówi. Diagnostyka tr
 `complete`, `limiter_missing`, `maximum`, `target_mode`, `fixed`, `slope`, `shift`, `excess_k` —,
 `mixing` stanu tak, jak pokazuje go Stan sterowania, i `mixing` magazynu ([Stan
 trwały](#6-stan-trwały)).
+
+**Zawór, gdy nastawa idzie od razu w górę (W58; tylko napęd B).** Skok wody kotła obok zaworów
+mieszających jest dawany tylko wtedy, gdy każdy z nich może nadążyć w tym samym kroku.
+
+- **Kiedy skok jest dawany.** `MixingDrives.ready` podaje obiegi, których zawór może nadążyć
+  (`ControlInputs.mixing_ready`): prowadzony przez położenie, z dostępną encją, z udanym ostatnim
+  zapisem, niezamknięty dla bezpieczeństwa, bez c.w.u. teraz ani w ciągu `HOT_WATER_TAIL_S` (120 s)
+  wcześniej, bez względu na jej priorytet; nieznane liczy się jako brak. `can_take` dodaje:
+  sterowanie trzyma zawór i nie stoi on już w X. Gdy obieg rości do wody, znane są woda zmieszana
+  i świeży odczyt wody kotła, a woda kotła jest najwyżej o `X_FLOW_MARGIN_K` (1 K) chłodniejsza. Gdy nie
+  rości, zawór jest zapisany jako zamknięty od `IDLE_CLOSED_S` (240 s) w tej sesji. `_step_up` w
+  `core/controller.py` wymaga wtedy, by każdy taki obieg był gotowy, a odczyt
+  (`ControlInputs.flow`) leżał o ponad `X_FLOW_MARGIN_K` poniżej nowej nastawy. Inaczej to
+  roszczenie idzie w tempie rampy. `ControlDecision.step` (`WaterStep`: nastawa sprzed kroku i nowa)
+  przekazuje skok zaworom.
+- **Położenie X** (`position_for`): X = położenie × (zasilanie − g) / (nowa nastawa − g), gdzie g to
+  woda obiegu − `X_RETURN_BELOW_K` (5 K), przyjęty powrót. Zasilanie liczy się najwyżej jako
+  `X_FLOW_RISE_K` (3 K) powyżej poprzedniej nastawy, więc odczyt, który utknął wysoko, i tak
+  przymyka zawór. Żadna z tych wód nie liczy się jako niższa niż woda obiegu + `X_WATER_ABOVE_K`
+  (1 K). X nigdy nie jest szersze niż obecne położenie zaworu. Do X zawór idzie tylko przy wzroście
+  o `X_MIN_RISE_K` (3 K) lub więcej i tylko wtedy, gdy już reguluje; inaczej pętla pracuje dalej.
+- **Przez `X_HOLD_S`** (120 s) pętla niczego nie rusza. Czas liczy się tylko wtedy, gdy kocioł ma
+  polecenie grzać, najwyżej 60 s na krok; cofnięty zegar go kończy. X jest zapisywane od razu, bez
+  30 s pętli, także gdy kocioł ma polecenie nie grzać. Nieudany zapis jest ponawiany w każdym
+  kroku, dopóki X trwa (`unwritten_valve`), potem porzucany. Bezpieczeństwo, koniec roszczenia i
+  oddanie kończą X od razu.
+- **Po X** pętlę zmieniają dwie reguły. Przez `REOPEN_S` (10 min) jej czas całkowania to
+  `REOPEN_TI_S` (48 s zamiast 240 s), dopóki woda zmieszana jest o ponad `REOPEN_SHORT_K` (1 K)
+  poniżej celu, a świeże zasilanie ma co najmniej nową nastawę − 1 K; nadal najwyżej 5 % na krok.
+  Przez `HOT_WATER_AFTER_X_S` (60 min, liczone od skoku) zawór nie otwiera się w czasie c.w.u. ani
+  przez `HOT_WATER_TAIL_S` po niej, a przymyka się tylko wtedy, gdy woda zmieszana jest powyżej
+  strefy nieczułości. Działa to tylko tam, gdzie c.w.u. ma priorytet (`dhw_priority`). Zamknięcie dla
+  bezpieczeństwa, koniec roszczenia, oddanie, restart i zegar cofnięty przed ich początek kończą
+  obie reguły; X, którego nigdy nie udało się zapisać, żadnej nie zaczyna.
 
 **Obieg mieszany przez kocioł (`core/second_circuit.py`, `second_drive.py`; W32).** Obieg
 rodzaju `through_boiler` (`CircuitControl.THROUGH_BOILER`, najwyżej jeden) ma własną wodę
@@ -718,7 +785,7 @@ kotła jest w `transport/entities.py`, który niczego nie zapisuje.
 **Konfiguracja (`config_flow.py`, `config.py`, `control_config.py`).** Formularze konfiguracji
 i opcji oraz opcje sterowania jako obiekty rdzenia, z blokadami, które nie pozwalają ruszyć
 sterowaniu. Oba przepływy to jedno menu sekcji; sterowanie to cztery jego pozycje, każda jako
-jeden formularz — urządzenie sterujące, najniższa temperatura wody, połączenie z
+jeden formularz — urządzenie sterujące, temperatura wody z kotła (mieści też tempo spadku, `fall_k_per_min`, gdy `config_flow.fall_applies` tak mówi), połączenie z
 Versatile Thermostat, ustawienia na kocioł, który nie słucha (`CONTROL_ITEMS`) —, każda pokazana tam, gdzie ma zastosowanie, i otwierana
 po sprawdzeniu ścieżki zapisu (`_control_path`). Formularz pokazuje się ponownie z polami, które
 odsłoniła odpowiedź (`entity_form_fields`, `relay_form_fields`); wartość ukrytego pola zostaje. Sterowanie czyta swoją sekcję z dołożonymi tematami MQTT połączenia i odczytami
@@ -1406,6 +1473,7 @@ termostat. **Stan bieżący** sterowania albo sygnału ma, jak dotąd, własną 
 | `curve_too_low`, `room_short_at_limit` | stan bieżący | korekta sterowania trzymana teraz na granicy; znika z wyłączeniem sterowania |
 | `mixing_margin_short_…` (jedno na obieg mieszany) | stan bieżący | sprawdzenie ustawień przy starcie jednostki sterowania (I28): maksimum obiegu mieszanego plus jego zapas wyższe niż granica wody kotła; usuwane przy zatrzymaniu |
 | `circuit_water_needed` | trwałe, do naprawy | obiegi, które nie powiedziały, jaką wodę dostają (W32): dwa lub więcej zasilanych prosto z kotła albo jeden sterowany przez inną automatykę; znika, gdy każdy ma odpowiedź albo zostanie usunięty |
+| `floor_water_choice` | trwałe, do naprawy | podłogówka, która dzieli z grzejnikami obieg prosto z kotła, a jej wody nikt nie wybrał; oceniane przy każdym odświeżeniu, bez zmian, dopóki pokoje VT nie są znane, znika z każdą odpowiedzią |
 | `rooms_silent` | stan bieżący | pokoje, o których VT nic nie podaje, gdy znany jest inny pokój, 10 minut (W32, Q1, `core/zone_watch.py`); informacyjnie |
 | `boiler_lowest_water`, `lowest_water_suggestion_main_curve` | stan bieżący; porada | własna najniższa woda kotła znaleziona próbą (W32, Q2); sugestia najniższej wody oceniona z godzin krzywej głównej |
 | `control_latched_probe` | stan bieżący | sterowanie zakończone, bo kocioł nie poszedł za próbą i trzyma własną krzywą przy „wyłącz” (W32) |

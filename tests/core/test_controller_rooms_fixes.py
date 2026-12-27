@@ -208,16 +208,17 @@ def minutes_of_the_floor(asking: bool, config: ControlConfig):
     return run(steps, config)
 
 
-def test_a_circuit_without_a_group_that_asks_is_no_pause_so_a_group_beginning_to_call_ramps() -> (
+def test_a_circuit_without_a_group_that_asks_is_no_pause_so_a_group_beginning_stops_2_k_short() -> (
     None
 ):
-    """The boiler heats for the fan's circuit: the house has not paused, so the floor's water
-    comes by the ramp, a degree a minute, not at once."""
+    """The boiler heats for the fan's circuit: the house has not paused, so the floor's water is
+    no start at its target; the floor is a group beginning to call (W55): 2 K under its water at
+    once, the rest by the ramp, a degree a minute."""
     config = replace(RAMPED, other_automation=(UNGROUPED,))
     _s, decisions = minutes_of_the_floor(True, config)
     waters = [setpoint(d) for d in decisions]
     assert waters[:10] == [MAIN_AT_15] * 10
-    assert waters[10:15] == pytest.approx([26.0, 27.0, 28.0, 29.0, 30.0])
+    assert waters[10:15] == pytest.approx([28.0, 29.0, 30.0, 30.0, 30.0])
     assert Reason.RAMP in decisions[10].reasons
 
 

@@ -96,6 +96,11 @@ function vtStates() {
   return Object.fromEntries(states.map((s) => [s.entity_id, s]));
 }
 
+/** W57: the plugin's sample entity of the curve's water now (its registry entry carries the
+ * translation key `curve_water_now`; the page's sample installation names none), absent with `?nocurve=1`. */
+const CURVE_WATER_NOW = "sensor.sample_curve_water_now";
+const hasCurveSensor = () => !new URLSearchParams(window.location.search).get("nocurve");
+
 /** Home Assistant's registries as the frontend holds them (`hass.entities`, `hass.devices`,
  * `hass.areas`, `hass.floors`): VT's devices named by their config entry, and the plugin's
  * entities under its own platform, on its own device. */
@@ -121,6 +126,9 @@ function registries(pluginEntities) {
     add(t.switch, null, "demo", { area_id: t.area });
   }
   for (const entity_id of pluginEntities) add(entity_id, "device_smart_boiler", PLUGIN);
+  // W57: the plugin's sensor of the curve's water now, by its translation key — the curve's widget
+  // shows only where it is there (`?nocurve=1`: a house where control does not set the water).
+  if (hasCurveSensor()) add(CURVE_WATER_NOW, "device_smart_boiler", PLUGIN, { translation_key: "curve_water_now" });
   const areas = Object.fromEntries(
     THERMOSTATS.map((t) => [t.area, { area_id: t.area, name: t.name, floor_id: "ground_floor", icon: null, picture: null, aliases: [], labels: [] }]),
   );
@@ -262,7 +270,11 @@ export async function mount(given, { lang }) {
   const hass = {
     ...sample,
     ...registries(pluginEntities),
-    states: { ...sample.states, ...vtStates() },
+    states: {
+      ...sample.states,
+      ...vtStates(),
+      ...(hasCurveSensor() ? { [CURVE_WATER_NOW]: state(CURVE_WATER_NOW, "48.5", { unit_of_measurement: "°C", friendly_name: "Curve water now" }) } : {}),
+    },
     language: lang,
     locale: { language: lang, number_format: "language", time_format: "language", first_weekday: "language" },
     selectedLanguage: lang,

@@ -20,6 +20,11 @@
 // as before where none is (`?nomod=1`), each light and dark (`?dark=1`), at the usual widths and at
 // 360 px in Polish (`DAY_WIDTHS`); and the order of the Overview's parts on the dashboard's own tab
 // kept — the range picker, the modulation, the timeline.
+//
+// W57 (docs/en/development/plans/plan-w57-dashboard-curve.md, "Tests"): the widget "Heating curve"
+// between Boiler now and the last 24 h, inside the dashboard's box, no box of its own, no button,
+// nothing cut, light and dark, at the usual widths and at 360 px; and not shown where the plugin
+// has no curve sensor (`?nocurve=1` in the harness).
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { checkLayout, fit, localeQuery, open, report, screenshot, WIDTHS } from "./browser.mjs";
@@ -221,6 +226,153 @@ export function dayWidgetProblems({ tag, modulation, dark, title, darkHeading })
   return problems;
 }
 
+/** W57: the widget "Heating curve" (src/dashboard/tags.ts, `CURVE_WIDGET_TAG`) and its neighbours. */
+const CURVE_WIDGET = "vtherm-smart-boiler-dashboard-curve";
+
+/** W57: the widget on the dashboard's Overview in the light theme and the dark one, and in a house
+ * with no curve sensor (`?nocurve=1`, the harness): the widget is not shown there. */
+const CURVE_VIEWS = [
+  { name: "curve-light", query: "", dark: false, present: true },
+  { name: "curve-dark", query: "&dark=1", dark: true, present: true },
+  { name: "curve-none", query: "&nocurve=1", dark: false, present: false },
+];
+
+/**
+ * W57, in the page (handed to the browser whole): what the plan has for the curve's widget on the
+ * Overview. `options`: `{ tag, present, dark, title, darkHeading, boilerNow, day }` — the widget's
+ * element, whether the widget is to be shown (a house with a curve), whether the dark theme is on, the card's title in the
+ * page's language, the heading's colour the dark theme sets, and the elements of Boiler now and of
+ * the last 24 h. Returns the problems found, each a sentence.
+ *
+ * Shown: one widget, between Boiler now and the last 24 h on the screen, inside the dashboard's box
+ * around it; the page's curve card in it with `plain` and `view-only` and no box of its own (no
+ * border, background, padding or shadow); its heading the plugin's, in the theme's text colour; the
+ * chart drawn; no button, slider, handle, dialog or link anywhere in it; nothing cut — the chart,
+ * the legend and the list of settings inside the box on the sides and at the bottom, no sideways
+ * scroll; no "NaN" or "undefined" in its words. Not shown: none of it, and the neighbours stay.
+ */
+export function curveWidgetProblems({ tag, present, dark, title, darkHeading, boilerNow, day }) {
+  const problems = [];
+  const deep = (node, test, found = []) => {
+    if (node.shadowRoot) deep(node.shadowRoot, test, found);
+    for (const el of node.querySelectorAll("*")) {
+      if (test(el)) found.push(el);
+      if (el.shadowRoot) deep(el.shadowRoot, test, found);
+    }
+    return found;
+  };
+  const named = (name) => (el) => el.localName === name;
+  const themed = (variable) => {
+    const probe = document.createElement("div");
+    probe.style.color = `var(${variable})`;
+    document.body.append(probe);
+    const colour = getComputedStyle(probe).color;
+    probe.remove();
+    return colour;
+  };
+  const inside = (box, el) => {
+    for (let e = el; e; e = e.assignedSlot ?? e.parentElement ?? e.getRootNode().host) if (e === box) return true;
+    return false;
+  };
+  const rect = (el) => el.getBoundingClientRect();
+
+  const widgets = deep(document, named(tag));
+  const neighbours = [boilerNow, day].map((tag) => deep(document, named(tag)));
+  if (neighbours.some((list) => list.length !== 1)) {
+    problems.push(`expected one Boiler now and one last 24 h on the Overview, found ${neighbours.map((list) => list.length).join(" and ")}`);
+  }
+  if (!present) {
+    if (widgets.length) problems.push(`the curve's widget is shown ${widgets.length} time(s) where the plugin has no curve sensor`);
+    return problems;
+  }
+  if (widgets.length !== 1) return [...problems, `expected one ${tag} on the Overview, found ${widgets.length}`];
+  const widget = widgets[0];
+
+  // Between Boiler now and the last 24 h, as the owner's order of the page's Overview.
+  const [[now], [last]] = neighbours;
+  if (now && rect(widget).top < rect(now).bottom - 1) problems.push("the curve's widget is not below Boiler now on the screen");
+  if (last && rect(last).top < rect(widget).bottom - 1) problems.push("the last 24 h is not below the curve's widget on the screen");
+
+  // The dashboard's box around the widget (`ha-card.widget` in the widget grid; the stand-in's).
+  const box = deep(
+    document,
+    (el) =>
+      ["ha-card", "div"].includes(el.localName) &&
+      el.classList.contains("widget") &&
+      el.getRootNode().host?.localName === "vtherm-widgets" &&
+      inside(el, widget),
+  )[0];
+  if (!box) problems.push("the dashboard's box around the curve's widget was not found");
+
+  const cards = deep(widget, named("vtherm-smart-boiler-curve"));
+  if (cards.length !== 1) return [...problems, `expected one curve card in the widget, found ${cards.length}`];
+  const card = cards[0];
+  if (!card.hasAttribute("plain")) problems.push("the curve card has no `plain`, so it draws a box of its own");
+  if (!card.hasAttribute("view-only")) problems.push("the curve card has no `view-only`, so it offers changes");
+  const section = card.shadowRoot?.querySelector("section.card");
+  if (!section) return [...problems, "the curve card draws no card"];
+  const s = getComputedStyle(section);
+  const sides = ["Top", "Right", "Bottom", "Left"];
+  const borders = sides.filter((side) => parseFloat(s[`border${side}Width`]) > 0);
+  if (borders.length) problems.push(`the curve card draws a border (${borders.join(", ")}) inside the widget`);
+  if (!/^(transparent|rgba\(0, 0, 0, 0\))$/.test(s.backgroundColor) || s.backgroundImage !== "none") {
+    problems.push(`the curve card draws a background (${s.backgroundColor}) inside the widget`);
+  }
+  const padded = sides.filter((side) => parseFloat(s[`padding${side}`]) > 0);
+  if (padded.length) problems.push(`the curve card has padding (${padded.join(", ")}) inside the widget`);
+  if (s.boxShadow !== "none") problems.push(`the curve card draws a shadow (${s.boxShadow}) inside the widget`);
+
+  const headings = [...section.querySelectorAll("h3")];
+  if (headings.length !== 1) problems.push(`the curve card has ${headings.length} headings, not one`);
+  else {
+    const said = (headings[0].textContent ?? "").replace(/\s+/g, " ").trim();
+    if (said !== title) problems.push(`the curve card's heading is "${said}", not "${title}"`);
+    const colour = getComputedStyle(headings[0]).color;
+    if (colour !== themed("--primary-text-color")) {
+      problems.push(`the curve card's heading is ${colour}, not the theme's text colour ${themed("--primary-text-color")}`);
+    }
+    if (dark && colour !== darkHeading) problems.push(`in the dark theme the curve card's heading is ${colour}, not ${darkHeading}`);
+  }
+
+  // It only shows: nothing to press, slide, drag, open or follow, anywhere in the widget.
+  for (const [what, test] of [
+    ["button", (el) => el.localName === "button" || el.getAttribute("role") === "button"],
+    ["slider", (el) => el.localName === "input" || el.getAttribute("role") === "slider"],
+    ["handle", (el) => el.classList.contains("handle")],
+    ["dialog", (el) => el.localName === "dialog"],
+    ["link", (el) => el.localName === "a"],
+  ]) {
+    const found = deep(widget, test);
+    if (found.length) problems.push(`the curve's widget holds ${found.length} ${what}(s) where it only shows`);
+  }
+
+  // The chart: its line drawn, the legend and the list of the settings there.
+  const lines = [...section.querySelectorAll("path.line")];
+  if (!lines.some((line) => /\d/.test(line.getAttribute("d") ?? ""))) problems.push("the curve card draws no curve");
+  for (const part of [".plot", ".legend", "dl"]) {
+    if (!section.querySelector(part)) problems.push(`the curve card has no ${part}`);
+  }
+
+  // Nothing cut: every part inside the box on the sides and at the bottom; no sideways scroll.
+  if (box) {
+    const outer = rect(box);
+    for (const part of [...section.querySelectorAll(".plot-wrap, .legend, dl, .where, .limit-label, .xaxis > span")]) {
+      const r = rect(part);
+      if (!r.width && !r.height) continue;
+      if (r.left < outer.left - 1 || r.right > outer.right + 1) {
+        problems.push(`the curve card's ${part.className || part.localName} is cut on a side of the widget's box`);
+      }
+      if (r.bottom > outer.bottom + 1) problems.push(`the curve card's ${part.className || part.localName} reaches past the bottom of the widget's box`);
+    }
+    if (rect(card).bottom > outer.bottom + 1) problems.push("the curve card reaches past the bottom of the widget's box");
+  }
+  if (widget.scrollWidth > widget.clientWidth + 1) problems.push("the curve's widget scrolls sideways");
+  const said = (section.textContent ?? "").replace(/\s+/g, " ");
+  const raw = said.match(/NaN|undefined|\[object|Infinity/);
+  if (raw) problems.push(`the curve card says "${raw[0]}"`);
+  return problems;
+}
+
 /**
  * W38, in the page (handed to the browser whole): the Overview's parts keep their order where the
  * widget is not the one showing them — the range picker, then the modulation, then the timeline,
@@ -398,6 +550,47 @@ export async function runDashboard(browser, origin) {
       await page.close();
     }
   }
+  // W57: the widget "Heating curve" between Boiler now and the last 24 h, light and dark, at the
+  // usual widths and at 360 px in Polish; and not there where the plugin has no curve sensor.
+  for (const { width, lang, time, tag } of DAY_WIDTHS) {
+    for (const view of CURVE_VIEWS) {
+      const label = `T2 ${view.name} at ${width} px${tag}`;
+      const { page, errors } = await open(browser, width);
+      const problems = [];
+      try {
+        await page.goto(`${origin}/vtherm?dashboard=1&${localeQuery({ lang, time })}${view.query}`);
+        await quiet(page);
+        await fit(page, width);
+        problems.push(...(await page.evaluate(dashboardProblems, id)));
+        problems.push(
+          ...(await checkLayout(page, width, {
+            circuits: CIRCUITS,
+            schematicMax: SCHEMATIC_WIDGET_MAX_HEIGHT_PX,
+            drawingMax: SCHEMATIC_WIDGET_DRAWING_MAX_PX,
+          })),
+        );
+        problems.push(
+          ...(await page.evaluate(curveWidgetProblems, {
+            tag: CURVE_WIDGET,
+            present: view.present,
+            dark: view.dark,
+            title: pageText(lang, "curve.title"),
+            darkHeading: DARK_HEADING,
+            boilerNow: BOILER_NOW,
+            day: DAY_WIDGET,
+          })),
+        );
+        const shot = await screenshot(page, "dashboard", `${view.name}-${width}${tag.replaceAll(" ", "-")}`);
+        problems.push(...errors);
+        report(label, problems, shot);
+      } catch (error) {
+        problems.push(...errors, `the view did not open: ${error.message.split("\n")[0]}`);
+        report(label, problems);
+      }
+      if (problems.length) failed += 1;
+      await page.close();
+    }
+  }
   for (const { width, lang, time, tag } of WIDTHS) {
     for (const nowCase of NOW_CASES) {
       const label = `T2 boiler-${nowCase.name} at ${width} px${tag}`;
@@ -415,7 +608,8 @@ export async function runDashboard(browser, origin) {
             drawingMax: SCHEMATIC_WIDGET_DRAWING_MAX_PX,
           })),
         );
-        problems.push(...wordProblems(nowCase, await page.evaluate(deepText, BOILER_NOW), lang));
+        const said = { ...nowCase, words: [...nowCase.words, ...(nowCase.widgetWords ?? [])] };
+        problems.push(...wordProblems(said, await page.evaluate(deepText, BOILER_NOW), lang));
         problems.push(...waterProblems(nowCase, await page.evaluate(drawnWater, BOILER_NOW)));
         // W45: the boiler's words stay inside its body, not cut.
         problems.push(...((await page.evaluate(boilerBodyProblems, BOILER_NOW)) ?? []));

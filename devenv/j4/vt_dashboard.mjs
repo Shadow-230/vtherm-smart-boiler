@@ -60,12 +60,12 @@ function collect({ plugin, failureTexts }) {
       if (failureTexts.some((phrase) => text.includes(phrase))) found.texts.push(text.trim().slice(0, 300));
     }
   };
-  /** The element's error banners (`.error[role=alert]`), through its own shadow roots. */
+  /** The element's error banners (`.error[role=alert]`, the curve's `.problem[role=alert]`), through its own shadow roots. */
   const alertsIn = (root) => {
     const out = [];
     const walk = (at) => {
       for (const el of at.querySelectorAll("*")) {
-        if (el.getAttribute("role") === "alert" && el.classList.contains("error")) {
+        if (el.matches(".error[role=alert], .problem[role=alert]")) {
           out.push((el.textContent ?? "").trim().replace(/\s+/g, " ").slice(0, 300));
         }
         if (el.shadowRoot) walk(el.shadowRoot);

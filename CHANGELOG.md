@@ -19,9 +19,21 @@ are GitHub pre-releases.
 ### New
 
 - **Water for the circuits that call**: the boiler gives the water of the calling circuit that
-  needs the warmest. Before, the water came from one curve.
+  needs the warmest. Before, the water came from one curve. When a circuit that needs warmer water
+  starts to call, the setpoint goes at once to 2 °C below its water and the ramp does the rest,
+  so the radiators do not wait a quarter of an hour. Beside a mixing valve the plugin runs by
+  position, the valve partly closes in the same step; where it cannot follow, and beside a valve run by
+  its controller's target, the water still rises by the ramp. Where the water now rises at once, a
+  Setpoint ramp raised for slow rises can be set back.
+- **Floor curve ramp**: you can set how fast the water falls once a warmer circuit stops calling,
+  0.1 to 10 °C a minute, in the item Boiler water temperature. It shows only where a circuit has
+  water of its own. Too high may make the boiler cycle; too low keeps the water too warm for
+  longer. Empty, the fall goes by Setpoint ramp.
 - **Several circuits**: each circuit fed straight from the boiler has its own water and its own
   highest water.
+- **Underfloor heating that shares a circuit with radiators**: right under the list of its rooms
+  you can choose its own curve or a fixed temperature for when only the floor heats. Until you
+  choose, it follows the radiators' curve, and Repairs asks once.
 - **A circuit the boiler mixes**: one second circuit can be controlled over ESPHome, or over
   EMS-ESP through a mixing module. It has not been tried on a real module: check that a setpoint
   of 0 stops your boiler.
@@ -33,21 +45,36 @@ are GitHub pre-releases.
   and automations can reset and undo.
 - **Page and VTherm Dashboard**: they show whose water the boiler gives now, each room's water and
   every circuit's curve.
+- **Heating curve in the VTherm Dashboard**: a widget on the Overview, after Boiler now, shows the
+  curve and its water. It only shows: change the curve on the page. It is there only where control
+  sets the water.
 
 ### Changed
 
+- **Settings item**: Lowest water temperature is now **Boiler water temperature**. The field in
+  it keeps its name.
 - **Minimum flow temperature**: the suggestion compares burns by water temperature over several
   weeks and moves one step at a time. Where the burns do not settle it, the card says "Cannot
   tell".
 - **A boiler with a lowest water of its own**: a warmer value the boiler reports gets one test
   before it counts as another controller.
+- **Boiler now on the VTherm Dashboard**: it shows the setpoint sent to the boiler beside the
+  curve's water, and why they differ. Before, it showed the curve's water alone.
 - **Versatile Thermostat**: tested on 13.0.2. The oldest supported version stays the same.
 
 ### Fixed
 
+- **Highest water above 55 °C with underfloor heating**: the settings page can save it again.
+  Warnings stand by their fields, and one confirmation keeps them all.
+- **A boiler switched by a relay**: the relay's own settings can be changed on the settings page.
+  Before, it showed only the first control form.
 - **Minimum flow temperature**: burns are now judged with control on too, and a burn of 10 minutes
   or more counts even if Versatile Thermostat ended it. Before, in many houses hardly any burn
   counted.
+- **Mixing valve run by position**: when its water is too hot or its sensor is lost, the valve is
+  always told to close, again every minute. With the sensor lost and the valve still open after 3
+  minutes, the boiler's water is held at the circuit's highest. Before, a valve opened by hand or by
+  its own restart after the plugin had closed it was not told to close.
 - **Valves VT regulates**: a room with an open valve counts as calling, even if its head reports
   idle.
 - **Unstable ignition**: a failed start is no longer counted twice after a gateway restart.

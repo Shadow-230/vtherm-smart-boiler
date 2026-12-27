@@ -192,6 +192,9 @@ def comfort_correction_offered() -> bool:
 # I14.11: the curve as boiler makers set it — a slope, the user's to enter (no default), and a
 # shift, none by default.
 CURVE_DEFAULTS: Mapping[str, float] = MappingProxyType({"shift": 0.0})
+# W55: the setpoint's fall after a circuit that needed warmer water, K a minute. No default: empty,
+# it is the ramp's rate, and it is read only where ``water_fall_applies``.
+FALL_RATE = "fall_k_per_min"
 # The options form's bounds of every control number it takes, in the unit the options store; the
 # form reads them here. A stored one not finite or outside them — a hand edit, an import — is
 # refused, so control is left out: never run on a value the form would not take (PB-24).
@@ -203,6 +206,7 @@ CONTROL_BOUNDS: Mapping[str, tuple[float, float]] = MappingProxyType(
         "hard_max": (30.0, 90.0),
         "comfort_correction_max_k": (0.5, 10.0),
         "ramp_k_per_min": (0.1, 10.0),
+        FALL_RATE: (0.1, 10.0),
         "decision_interval_min": (1.0, 30.0),
         "off_setpoint": (0.0, 30.0),
         "hand_back_value": (0.0, 90.0),
@@ -2473,6 +2477,16 @@ def own_water(
     return tuple(groups), tuple(incomplete)
 
 
+def water_fall_applies(installation: Installation, second: SecondDevice | None) -> bool:
+    """W55: whether the fall's own rate (``FALL_RATE``) means anything: someone beside the main
+    curve's rooms needs of the boiler's water — a circuit behind a mixing valve the plugin runs, or
+    a group of ``own_water`` but one whose water is a value of its own (over ESPHome). The form
+    shows the field and control reads it by this one rule; on the relay neither does."""
+    return any(c.control is CircuitControl.MIXING_VALVE for c in installation.circuits) or any(
+        not group.own_setpoint for group in own_water(installation, second)[0]
+    )
+
+
 # What the entities of a circuit the boiler mixes may be (the form's filters, checked again here).
 SECOND_SETPOINT_DOMAINS = ("number", "input_number")
 SECOND_SWITCH_DOMAINS = ("switch", "input_boolean")
@@ -2715,6 +2729,13 @@ def parse_control(
     )
     mixing_options, mixing = _mixing_of(installation, mixing_sensors or {}, mixing_drives or {})
     ramp = _checked(value, "ramp_k_per_min")
+    # W55: where its field is hidden, what is stored is kept, neither read nor judged.
+    fall_shown = (
+        not on_off
+        and control_mode not in NO_CONTROL_MODES
+        and water_fall_applies(installation, second_device(connection, path))
+    )
+    fall = _checked(data, FALL_RATE) if fall_shown else None
     comfort_offered = comfort_correction_offered()
     lowest_water = LowestWaterRule() if lowest_water is None else lowest_water
     if data.get("hard_min") == "":
@@ -2739,6 +2760,7 @@ def parse_control(
         other_automation=other,
         curve_zones=curve_zones,
         ramp_k_per_min=None if on_off else ramp,
+        fall_k_per_min=fall,
         decision_interval_s=_required(value, "decision_interval_min") * MINUTE,
         # The relay sets no water temperature: nothing to correct (R5). I22: not offered in this
         # version — off whatever is stored, and nothing stored for it is judged.

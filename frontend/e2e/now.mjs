@@ -20,7 +20,8 @@ import { ROOT } from "./server.mjs";
  * translations, must be said) and `reasonsAbsent` (the ones that must not). W46 adds
  * `statusReasons` and `statusReasonsAbsent`: codes of Control state's `reasons` whose texts, from
  * the plugin's translations, the Overview's status must say, and must not (`statusReasonProblems`;
- * Boiler now in the VTherm Dashboard shows no reasons, so only the Overview is asked). */
+ * Boiler now in the VTherm Dashboard shows no reasons, so only the Overview is asked).
+ * `widgetWords`: words only Boiler now in the VTherm Dashboard must say. */
 export const NOW_CASES = [
   {
     // Called and burning for heating, the pump on: the preview's default.
@@ -130,6 +131,15 @@ export const NOW_CASES = [
     words: ["schematic.called", "schematic.circulates_not_heated", "schematic.legend_moving", "status.heat_called"],
     absent: ["schematic.takes_heat", "status.heat_burning"],
     water: { flow: true, valve: true, pump: true },
+  },
+  {
+    // The same while the setpoint is still on its way to the curve's water (`ramp=1`): the widget
+    // shows the setpoint sent beside the curve's water, with its reason.
+    name: "now-called-unlit-ramp",
+    query: "&flame=0&ramp=1",
+    words: ["schematic.called", "status.heat_called"],
+    absent: ["status.heat_burning"],
+    widgetWords: ["dashboard.widget.boiler_now.curve", "dashboard.widget.boiler_now.sent"],
   },
   {
     // Hot water (R4 row 1): no circuit takes heat; the tank's loop moves.

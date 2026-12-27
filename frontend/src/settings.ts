@@ -68,6 +68,8 @@ export interface SettingsStop {
   item: string | null;
   form: SettingsForm | null;
   text?: string;
+  /** The save's other warnings: one "keep" keeps them all. Missing from an older plugin. */
+  also?: SettingsStop[];
 }
 
 /** What `vtherm_smart_boiler/settings/save` answers. */

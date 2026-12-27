@@ -1374,3 +1374,149 @@ def test_the_mixer_answered_without_the_water_works_wholly_as_before_the_cap_inc
     assert circuit_blockers(installation) == {}
     [automation] = control.other_automation
     assert (automation.grouped, automation.needed) == (False, 50.0)
+
+
+# --- W55, "The fall's own rate": the stored ``fall_k_per_min`` -----------------------------------
+
+VALVE = Circuit(
+    "valve",
+    CircuitControl.PASSIVE_FIXED,
+    fixed_temperature=35.0,
+    water_choice=OWN,
+    water_slope=0.5,
+)
+WHERE_SHOWN = {
+    "a floor circuit of its own water": TWO,
+    "floor rooms on the shared circuit": shared(floor_choice=FIXED, floor_temperature=31.0),
+    "a fixed valve of its own water": house(
+        straight("rad", water_choice=MAIN),
+        VALVE,
+        zones=(LIVING, Zone("climate.bath", "valve", EmitterType.UNDERFLOOR)),
+    ),
+    # Another circuit's water: a circuit behind a mixing valve the plugin runs, beside the main
+    # curve's radiators and nothing else of its own water.
+    "a circuit behind a mixing valve the plugin runs": house(
+        straight("rad", water_choice=MAIN),
+        Circuit("mix", CircuitControl.MIXING_VALVE),
+        zones=(LIVING, Zone("climate.bath", "mix", EmitterType.UNDERFLOOR)),
+    ),
+}
+WHERE_HIDDEN = {
+    "one water for the house": house(RADIATORS),
+    "circuits the main curve serves": house(
+        straight("main", unmixed_underfloor=False, max_flow=80.0),
+        straight("rad", water_choice=MAIN, max_flow=80.0),
+    ),
+}
+
+
+ENTITY = {
+    "write_path": "entity",
+    "setpoint_entity": "number.boiler_flow",
+    "write_type": "held",
+    "hand_back": "value",
+    "hand_back_value": 50,
+    "hand_back_value_effect": "own_control",
+    "confirmed_entity": "sensor.boiler_flow_setpoint",
+    "topology": "virtual",
+    "ch_entity": "switch.ch_enable",
+    "ch_write_type": "held",
+    "curve": {"slope": 1.2},
+    "vt_boiler_helper": HELPER,
+}
+SECOND_OVER_ESPHOME = house(
+    straight("main", unmixed_underfloor=False, max_flow=80.0, water_choice=MAIN),
+    Circuit("ch2", CircuitControl.THROUGH_BOILER, water_choice=FIXED, water_temperature=33.0),
+    zones=(LIVING, Zone("climate.bath", "ch2", EmitterType.UNDERFLOOR)),
+)
+
+
+def fall_of(
+    installation: Installation, stored_value: object, connection: str | None = None
+) -> float | None:
+    """The fall's rate control reads from ``installation`` with ``stored_value`` stored; a
+    ``connection`` of the entity path (ESPHome, EMS-ESP) puts the data on that path."""
+    data = (OTGW if connection is None else ENTITY) | {"fall_k_per_min": stored_value}
+    options = parse_control(data, installation, None, connection=connection)
+    return options.loop.control.fall_k_per_min
+
+
+@pytest.mark.parametrize("where", list(WHERE_SHOWN))
+@pytest.mark.parametrize("value", [0.1, 1, 4.5, 10.0])
+def test_a_stored_fall_rate_is_read_where_the_setting_is_shown(where: str, value: float) -> None:
+    assert fall_of(WHERE_SHOWN[where], value) == value
+
+
+@pytest.mark.parametrize("where", list(WHERE_SHOWN))
+@pytest.mark.parametrize("empty", [None, ""])
+def test_an_empty_or_missing_fall_rate_is_none_which_is_the_ramp(where: str, empty: object) -> None:
+    assert fall_of(WHERE_SHOWN[where], empty) is None
+    assert parse_control(OTGW, WHERE_SHOWN[where], None).loop.control.fall_k_per_min is None
+
+
+@pytest.mark.parametrize("where", list(WHERE_SHOWN))
+@pytest.mark.parametrize(
+    "wrong",
+    [
+        "fast",
+        "4 K",
+        True,
+        False,
+        math.nan,
+        math.inf,
+        -math.inf,
+        0,
+        0.0,
+        -1.0,
+        0.09,
+        10.1,
+        60,
+        [4.0],
+    ],
+)
+def test_a_stored_fall_rate_that_is_no_number_in_bounds_is_refused_where_shown(
+    where: str, wrong: object
+) -> None:
+    """The ramp's own bounds, 0.1 to 10: the same refusal as every control number (PB-24)."""
+    with pytest.raises(ValueError, match="fall_k_per_min"):
+        fall_of(WHERE_SHOWN[where], wrong)
+
+
+@pytest.mark.parametrize("where", list(WHERE_HIDDEN))
+@pytest.mark.parametrize("value", [4.0, "fast", math.nan, 0, -1.0, 99.0, True])
+def test_a_stored_fall_rate_where_the_setting_is_hidden_is_kept_unread_and_unjudged(
+    where: str, value: object
+) -> None:
+    assert fall_of(WHERE_HIDDEN[where], value) is None  # no error, no value in force
+
+
+@pytest.mark.parametrize("value", [4.0, "fast", math.nan, 0, -1.0, 99.0, True])
+def test_a_stored_fall_rate_with_only_a_second_circuit_the_boiler_mixes_over_esphome_is_unread(
+    value: object,
+) -> None:
+    """Its water is a value of its own, not the boiler's: no claim on the boiler's water to fall
+    from, so the field is hidden and what is stored is neither read nor judged."""
+    assert fall_of(SECOND_OVER_ESPHOME, value, "esphome") is None
+
+
+@pytest.mark.parametrize("value", [0.1, 4.5, 10.0])
+def test_the_same_second_circuit_over_ems_esp_is_a_mixed_circuit_and_reads_the_rate(
+    value: float,
+) -> None:
+    assert fall_of(SECOND_OVER_ESPHOME, value, "ems_esp") == value
+    with pytest.raises(ValueError, match="fall_k_per_min"):
+        fall_of(SECOND_OVER_ESPHOME, 99.0, "ems_esp")
+
+
+@pytest.mark.parametrize("value", [4.0, "fast", math.nan, 0, 99.0])
+def test_a_stored_fall_rate_on_a_relay_is_kept_unread_and_unjudged(value: object) -> None:
+    relay = {"write_path": "relay", "relay_entity": "switch.relay", "vt_boiler_helper": HELPER}
+    options = parse_control(relay | {"fall_k_per_min": value}, TWO, None)
+    assert options.loop.control.fall_k_per_min is None
+
+
+def test_the_fall_rate_changes_nothing_else_the_control_reads() -> None:
+    plain = parse_control(OTGW, TWO, None).loop.control
+    given = parse_control(OTGW | {"fall_k_per_min": 4.0}, TWO, None).loop.control
+    assert replace(given, fall_k_per_min=None) == plain
+    assert given.ramp_k_per_min == plain.ramp_k_per_min

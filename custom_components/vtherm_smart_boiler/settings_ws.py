@@ -42,6 +42,7 @@ from homeassistant.helpers.translation import async_get_translations
 
 from .config import SECTION_CODES
 from .config_flow import (
+    CIRCUIT_WARNINGS,
     NOW,
     SECTIONS,
     circuit_items,
@@ -65,9 +66,11 @@ CONFIRMATIONS = ("confirm_blocking",)
 # not switched on — the wish is answered in "Control mode").
 REFUSALS = {"control_blocked": "mode"}
 # Answers a form refuses once, as a warning: the same answer given again is saved — a circuit's
-# need on underfloor zones (the user's decision of 2026-10-14), the separate contact of a new
-# relay (PB-45), a floor given water of its own (W32).
-WARNINGS = ("need_on_underfloor", "relay_contact_confirm_again", "floor_own_water")
+# need on underfloor zones (the user's decision of 2026-10-14), a floor given water of its own
+# (W32) and a floor's highest water above 55 °C (I22.18) —, the separate contact of a new relay
+# (PB-45). One left out here could never be saved from the page.
+RELAY_CONTACT = "relay_contact_confirm_again"
+WARNINGS = (*CIRCUIT_WARNINGS, RELAY_CONTACT)
 # How often one form may be answered within one item: a form shows itself again only with the
 # fields an answer revealed (A2), a few times at most.
 MAX_ROUNDS = 6
@@ -152,6 +155,17 @@ def form_token(result: Mapping[str, Any]) -> str:
         "placeholders": placeholders,
     }
     return hashlib.sha256(json.dumps(shown, sort_keys=True).encode()).hexdigest()[:16]
+
+
+def warning_token(item: str, result: Mapping[str, Any], answers: Mapping[str, Any]) -> str:
+    """What names a warning as the user keeps it: its form, whose it is — two circuits have the
+    same one — and the answers it warns of, so that another value is warned of anew. A new
+    relay's separate contact is a tick beside the relay it is about: there every answer counts."""
+    errors = result.get("errors") or {}
+    names = answers if RELAY_CONTACT in errors.values() else errors
+    about = {name: _plain(answers.get(name)) for name in names}
+    text = json.dumps([item, form_token(result), about], sort_keys=True, default=str)
+    return hashlib.sha256(text.encode()).hexdigest()[:16]
 
 
 @dataclass
@@ -267,6 +281,32 @@ def _close(hass: HomeAssistant, flow_id: str) -> None:
         hass.config_entries.options.async_abort(flow_id)
 
 
+async def _item_forms(
+    hass: HomeAssistant, flow_id: str, result: Any, texts: Texts, items: set[str]
+) -> list[dict[str, Any]]:
+    """An item's forms as stored: its first, and those the flow leads to from it — the relay's own
+    settings after the device control writes to —, each reached by the answers stored: only there
+    can they be changed. A form that is a menu item of its own, a confirmation or an error ends
+    them. Nothing is stored: the flow is closed after."""
+    forms: list[dict[str, Any]] = []
+    met: set[str] = set()
+    while result.get("type") is FlowResultType.FORM and not result.get("errors"):
+        step = str(result["step_id"])
+        if step in met or step in CONFIRMATIONS or (forms and step in items):
+            break
+        met.add(step)
+        view = form_view(result, texts)
+        forms.append(view)
+        names = {str(field.get("name")) for field in view["fields"]}
+        try:
+            result = await hass.config_entries.options.async_configure(
+                flow_id, _given(form_values(result.get("data_schema")), names)
+            )
+        except InvalidData:  # a stored value outside its field's bounds: its own form tells
+            break
+    return forms
+
+
 def _item_states(entry: ConfigEntry, items: list[str]) -> dict[str, str]:
     """Each item's state that the stored options tell: "missing" — left since the setup
     (I14.4), stored in another shape (PB-06), or where the settings' last check sends the user
@@ -326,12 +366,10 @@ async def ws_settings(
             result = await hass.config_entries.options.async_configure(
                 flow_id, {"next_step_id": option}
             )
+            forms = await _item_forms(hass, flow_id, result, texts, {_item(o) for o in offered})
         finally:
             _close(hass, flow_id)
-        forms = []
-        if result.get("type") is FlowResultType.FORM:
-            view = form_view(result, texts)
-            forms.append(view)
+        for view in forms:
             keys |= _translation_keys(view["fields"])
         name = _item(option)
         missing = sum(
@@ -379,11 +417,14 @@ class Stop:
     item: str | None = None
     form: dict[str, Any] | None = None
     text: str = ""
+    also: list[Stop] = field(default_factory=list)  # the save's other warnings, kept with it
 
     def answer(self) -> dict[str, Any]:
         stop: dict[str, Any] = {"kind": self.kind, "item": self.item, "form": self.form}
         if self.text:
             stop["text"] = self.text
+        if self.also:
+            stop["also"] = [other.answer()["stop"] for other in self.also]
         return {"saved": False, "stop": stop}
 
 
@@ -407,6 +448,9 @@ class _Drive:
     # sends a field it shows.
     seen: Mapping[str, Mapping[str, list[str]]] = field(default_factory=dict)
     done: set[str] = field(default_factory=set)
+    # The warnings the user has not kept yet: all of the save's are gathered, so that one
+    # confirmation keeps them (the owner, 2026-12-26); with any, nothing is saved.
+    warned: list[Stop] = field(default_factory=list)
 
     async def _configure(self, flow_id: str, data: dict[str, Any]) -> Any:
         return await self.hass.config_entries.options.async_configure(flow_id, data)
@@ -454,6 +498,10 @@ class _Drive:
             return self._end(result, None)
         if left := [item for item in self.sections if item not in self.done]:
             return Stop(NOT_OFFERED, left[0])
+        if self.warned:
+            first, *others = self.warned
+            first.also = others
+            return first
         result = await self._configure(flow_id, {"next_step_id": SAVE})
         return await self._save(flow_id, result)
 
@@ -483,11 +531,15 @@ class _Drive:
                     return Stop(kind, item, self._view(result)), result
                 values = _given(self.confirm[token], names)
             elif step in last and errors:
-                warning = all(code in WARNINGS for code in errors.values())
-                if not (warning and token in self.confirm):
-                    kind = WARNING if warning else ERRORS
-                    return Stop(kind, item, self._view(result, answers)), result
-                values = last[step]  # a warning confirmed: the same answers again
+                view = self._view(result, answers)
+                if not all(code in WARNINGS for code in errors.values()):
+                    return Stop(ERRORS, item, view), result
+                view["token"] = warning_token(item, result, last[step])
+                if view["token"] not in self.confirm:
+                    self.warned.append(Stop(WARNING, item, view))
+                # Confirmed, or gone on with to find the save's other warnings, nothing saved:
+                # the same answers again.
+                values = last[step]
             elif (names - set(answers)) - shown_before.get(step, set()):
                 return Stop(MORE, item, self._view(result, answers)), result
             else:

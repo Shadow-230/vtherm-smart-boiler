@@ -126,8 +126,12 @@ Each topic lives only in its file; do not copy it here.
   `frontend/e2e/server.mjs`, the page built again and the browser tests run on it; what the
   plugin must change for it is reported first. `vendor/` is
   shared with the main checkout, and every deploy of the test bench takes VT and SmartPI from
-  it: its links move to a new release only on the owner's word, as they change what the next
-  deploy installs. The deploy refuses links that are not the releases the tests pin (the rule
+  it: its links move only to a release `qas` pins. That move needs no question (the owner,
+  2026-12-26): the yes that let the pin into `qas` covers this machine too. Claude runs
+  `scripts/env.sh python scripts/vendor_pins.py --apply` at a session's start and before the
+  local tests; it sets `vendor/` and `.venv/`'s `vtherm_api` to what `qas` on GitHub pins, fetches a
+  release that is missing by its pinned commit, and changes nothing while tests run in the
+  project. A release `qas` does not pin still needs the owner's yes. The deploy refuses links that are not the releases the tests pin (the rule
   on the test Home Assistant's code, below).
 - Nothing is created without the user's consent: no files or directories (temporary ones
   included), repositories, installs, environments, issues or pull requests.
@@ -146,7 +150,10 @@ Each topic lives only in its file; do not copy it here.
   GitHub, `Shadow-230/vtherm-smart-boiler` (since 2026-10-07); Claude works there as the
   collaborator account `Shadow-230-bot`. Flow: a working branch → `qas` → `main` (release); the
   branch `dev` is gone (W37.6, the owner's decisions of 2026-12-20, `plan-w37-ci-stages.md`).
-  Claude pushes only to its own working branches (`claude/<topic>`, from `qas`), opens a pull
+  Claude pushes only to its own working branches, from `qas`, whose names say in English what
+  they change — `feature/dashboard-cards`, `fix/…`, `docs/…` —, never a name given by itself
+  (`claude/project-thread-…`), which is renamed before the first push, subagents' branches
+  likewise (the owner, 2026-12-26; `claude/<topic>` before); it opens a pull
   request from it to `qas` and merges it itself once the checks pass, deleting the working branch
   on GitHub and locally as it merges (`gh pr merge --delete-branch`; the user's rule,
   2026-10-08). On a working branch no test starts by itself; the pull request into `qas` runs the
@@ -174,19 +181,20 @@ Each topic lives only in its file; do not copy it here.
   the rest of the tests run. Small fixes that belong together — the same file, or the same fault
   in several places — go into one pull request, not one each: every pull request into `qas` costs
   a full run (the owner, 2026-12-21). So before asking the owner about one, Claude looks for the
-  fault's other places and asks once. What belongs to another work item, or waits for a
-  separate decision of the owner, stays apart. The full run itself is not cut to save time: it
+  fault's other places and asks once. Finished changes of different work items
+  that are related go into one pull request too, each with its own plan and row on the board (the
+  owner, 2026-12-26). What waits for a separate decision of the owner stays apart. The full run itself is not cut to save time: it
   is what keeps a broken change out of `qas` (the owner, 2026-12-21). Auto-merge is off in the
   repository: Claude merges by hand once the checks
   pass. It never pushes to
   `qas` or `main` directly (the one exception: their first creation on 2026-10-07, before the
   rulesets), never force-pushes or deletes them, never makes a tag or a GitHub release (the
   workflow Release drafts one from the owner's tag; the owner publishes it), and never
-  merges anyone else's pull request. The owner's review is never requested, on any pull request
-  (the owner, 2026-12-26): Claude adds no reviewer, and where GitHub asked by itself
-  (`.github/CODEOWNERS`) it takes the request back right after opening. A pull request from `qas` to `main` is
+  merges anyone else's pull request. The owner is never put on a pull request,
+  neither as reviewer nor as assignee (the owner, 2026-12-26): Claude adds nobody, and
+  the repository has no `CODEOWNERS` file, by which GitHub asked for the review by itself. A pull request from `qas` to `main` is
   opened only when the user says so; the user approves and merges it and makes releases
-  (`CONTRIBUTING.md`; `.github/CODEOWNERS`; the rulesets in `.github/rulesets/`). An issue or a
+  (`CONTRIBUTING.md`; the rulesets in `.github/rulesets/`). An issue or a
   comment on GitHub is published only with the user's consent.
   Every pull request's description ends with a section "J4 impact": the J4 scenarios to repeat
   once the change is deployed, or "none" (the user's rule, 2026-10-13). A scenario is named only
@@ -417,7 +425,7 @@ Each topic lives only in its file; do not copy it here.
   finished and before its pull request — not after each piece, not before each commit (the
   owner, 2026-12-21): run through `scripts/env.sh` what the changed files can reach
   (`git diff --name-only origin/qas...HEAD`, and what is not committed yet) — each of these
-  that applies:
+  that applies, once `scripts/vendor_pins.py --apply` has run ("Always the newest", above):
   - Always, whatever changed, documents alone too — the repository's guards (W48, the owner,
     2026-12-22, who widened "only the touched modules" for this one list): tests that read the
     whole tree, so a change in a file they neither import nor name can fail them. About 12
@@ -454,7 +462,8 @@ Each topic lives only in its file; do not copy it here.
     `UPDATE_E2E_FIXTURES=1` writes them anew).
   - A workflow, a ruleset or `scripts/ci_select.py` — `tests/test_release.py` and
     `tests/test_ci_select.py`; the deploy script — `tests/test_deploy.py` and
-    `tests/test_deploy_releases.py`; the J4 runner's `lib.py` or `run.py` —
+    `tests/test_deploy_releases.py`; `scripts/vendor_pins.py` —
+    `tests/test_vendor_pins.py`; the J4 runner's `lib.py` or `run.py` —
     `tests/test_j4_source.py`.
   - A test, a script, the simulator, the J4 runner or the page's sources made to name a
     document or a picture of the repository it did not name before — the lane guard's test

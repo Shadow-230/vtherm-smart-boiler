@@ -302,6 +302,37 @@ describe("the settings element", () => {
     expect(text(root)).toContain("Changed sections: 1");
   });
 
+  it("shows every warning of the save at its field, and one press keeps them all", async () => {
+    const warned = (step: string, name: string, token: string): SettingsForm => ({
+      ...form(step, [field(name, name, { selector: { entity: {} } })], { [name]: 1 }),
+      errors: { [name]: "hot" },
+      error_texts: { [name]: `${name} is hot.` },
+      token,
+    });
+    const { root, element, asked } = await shown((message) => {
+      if (message.type !== "vtherm_smart_boiler/settings/save") return reading(message);
+      const confirm = message.confirm as Record<string, unknown>;
+      if (confirm.one && confirm.two) return { saved: true };
+      const second = { kind: "warning", item: "heating", form: warned("heating", "flow", "two") };
+      return { saved: false, stop: { kind: "warning", item: "gas_power", form: warned("gas_power", "boiler_min_power", "one"), also: [second] } };
+    });
+    open(root, "gas_power");
+    await redraw(element);
+    selector(root, "boiler_min_power").change(5);
+    await redraw(element);
+    button(root, "save").click();
+    await redraw(element);
+    expect(root.querySelector('[data-field="boiler_min_power"] [role=alert]')?.textContent).toContain("boiler_min_power is hot.");
+    expect(root.querySelector('[data-field="flow"] [role=alert]')?.textContent).toContain("flow is hot.");
+    expect(text(root)).toContain("Gas and power, Heating");
+    button(root, "keep").click();
+    await redraw(element);
+    const saves = asked.filter((message) => message.type === "vtherm_smart_boiler/settings/save");
+    expect(saves).toHaveLength(2);
+    expect(saves[1].confirm).toEqual({ one: {}, two: {} });
+    expect(text(root)).toContain("Saved");
+  });
+
   it("shows a form the save led to, and sends it with the next save", async () => {
     const mode: SettingsForm = form("mode", [field("control_mode", "Control mode"), field("control_on", "Control on")], { control_mode: "full" });
     let saves = 0;

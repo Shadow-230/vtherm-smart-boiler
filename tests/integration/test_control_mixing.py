@@ -1077,6 +1077,195 @@ async def test_w41_the_sensor_back_ends_the_hold_of_a_valve_that_cannot_be_reach
     assert not _w41_held(rig)
 
 
+# W60: a safety close of a valve run by position always goes out, and is seen to have worked.
+
+
+@pytest.mark.parametrize("ends", ["closed", "sensor_back"])
+@pytest.mark.parametrize("entity", [VALVE, _W41_NUMBER_VALVE], ids=["valve", "number"])
+async def test_w60_a_valve_that_stays_open_with_the_sensor_lost_holds_the_boiler_after_180_s(
+    rig: Rig, entity: str, ends: str
+) -> None:
+    """It takes every write and moves no more: the boiler's water, above the floor's maximum on
+    this cold day, comes down to it, and is free again once the valve closes or the sensor is
+    back."""
+    await _w41_start(rig, "position", mixed_water="25.0", mixing_valve_entity=entity)
+    await rig.switch(True)
+    await rig.advance(900)
+    assert rig.gateway.setpoints()[-1] > FLOOR_MAX
+    taken: list[float] = []
+
+    async def takes(call: ServiceCall) -> None:
+        taken.append(float(call.data["position" if call.domain == "valve" else "value"]))
+
+    def shows(position: int) -> None:
+        state = rig.hass.states.get(entity)
+        assert state is not None
+        if entity == VALVE:
+            rig.hass.states.async_set(
+                entity, "open", {**state.attributes, "current_position": position}
+            )
+        else:
+            rig.hass.states.async_set(entity, str(position), state.attributes)
+
+    rig.hass.services.async_register("valve", "set_valve_position", takes)
+    rig.hass.services.async_register("number", "set_value", takes)
+    shows(60)
+    mixed(rig, "unavailable")
+    await rig.advance(150)
+    assert not _w41_held(rig)  # short of 180 s from the first close
+    assert rig.gateway.setpoints()[-1] > FLOOR_MAX
+    await rig.advance(50)
+    assert _w41_held(rig)
+    assert rig.gateway.setpoints()[-1] == FLOOR_MAX
+    assert mixing_state(rig)["valve_not_closing"] is True
+    assert mixing_state(rig)["drive_failed"] is False
+    count = len(rig.gateway.setpoints())
+    await rig.advance(300)
+    assert set(rig.gateway.setpoints()[count:]) <= {FLOOR_MAX}
+    assert taken == [VALVE_CLOSED] * len(taken)
+    assert 8 <= len(taken) <= 9  # each minute of the 500 s
+    if ends == "closed":
+        shows(0)
+    else:
+        mixed(rig, "25.0")
+    await rig.advance(90)
+    assert not _w41_held(rig)
+    assert rig.gateway.setpoints()[-1] > FLOOR_MAX
+
+
+async def test_w60_too_hot_water_closes_the_idle_valve_somebody_opened(rig: Rig) -> None:
+    """The bath calls for nothing and its valve was written closed: opened by hand it is left,
+    until the mixed water is too hot — closed then, and again when it is opened again."""
+    log = await _w41_start(rig, "position", mixed_water="25.0")
+    rig.zones.set("bath", hvac_action="idle", valve_open_percent=0, on_percent=0.0)
+    await rig.switch(True)
+    await rig.advance(900)
+    before = list(log.writes)
+    assert before[-1] == (VALVE, VALVE_CLOSED)
+
+    def opened_by_hand() -> None:
+        rig.hass.states.async_set(VALVE, "open", {"current_position": 60, "supported_features": 15})
+
+    def shown() -> float:
+        state = rig.hass.states.get(VALVE)
+        assert state is not None
+        return state.attributes["current_position"]
+
+    opened_by_hand()
+    await rig.advance(300)
+    assert log.writes == before
+    mixed(rig, _W41_HOT)
+    await rig.advance(OVERHEAT_S + 20)
+    assert mixing_state(rig)["safety"] == "too_hot"
+    assert shown() == VALVE_CLOSED
+    opened_by_hand()
+    await rig.advance(70)
+    assert shown() == VALVE_CLOSED
+    assert set(log.writes[len(before) :]) == {(VALVE, VALVE_CLOSED)}
+    mixed(rig, "25.0")
+    await rig.advance(30)
+    count = len(log.writes)
+    await rig.advance(300)
+    assert len(log.writes) == count
+    assert _w41_alarm(rig, "mixed_water_too_hot") == "off"
+
+
+@pytest.mark.parametrize("last_known", [0, 60], ids=["closed", "opened_by_hand"])
+async def test_w60_ten_minutes_with_sensor_and_valve_offline_beside_the_radiators(
+    rig: Rig, last_known: int
+) -> None:
+    """The bath calls for nothing, its valve written closed. Last known closed: the radiators'
+    water goes on above the floor's maximum. Last known open: held at it after 180 s. Both back:
+    the close that failed goes out, once, and the water is free."""
+    log = await _w41_start(rig, "position", mixed_water="25.0")
+    rig.zones.set("bath", hvac_action="idle", valve_open_percent=0, on_percent=0.0)
+    await rig.switch(True)
+    await rig.advance(900)
+    assert rig.gateway.setpoints()[-1] > FLOOR_MAX
+    there = {"current_position": last_known, "supported_features": 15}
+    rig.hass.states.async_set(VALVE, "open" if last_known else "closed", there)
+    await rig.advance(20)
+    writes, sent = len(log.writes), len(rig.gateway.setpoints())
+    mixed(rig, "unavailable")
+    rig.hass.states.async_set(VALVE, "unavailable")
+    await rig.advance(150)
+    assert min(rig.gateway.setpoints()[sent:]) > FLOOR_MAX
+    await rig.advance(50)
+    sent = len(rig.gateway.setpoints())
+    await rig.advance(400)
+    found = set(rig.gateway.setpoints()[sent:])
+    assert found
+    if last_known:
+        assert found == {FLOOR_MAX}
+        assert _w41_held(rig)
+    else:
+        assert min(found) > FLOOR_MAX
+        assert not _w41_held(rig)
+    assert len(log.writes) == writes
+    assert mixing_state(rig)["drive_failed"] is True
+    mixed(rig, "25.0")
+    rig.hass.states.async_set(VALVE, "open" if last_known else "closed", there)
+    await rig.advance(600)
+    assert log.writes[writes:] == [(VALVE, VALVE_CLOSED)]
+    assert mixing_state(rig)["drive_failed"] is False
+    assert not _w41_held(rig)
+    assert rig.gateway.setpoints()[-1] > FLOOR_MAX
+
+
+@pytest.mark.parametrize("valve", ["closes", "stays_open", "offline"])
+async def test_w60_the_repeats_of_a_close_leave_the_journal_and_the_store_quiet(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch, valve: str
+) -> None:
+    """Ten minutes of one close: one entry in the journal, and no save of control's state after
+    its first minutes; a second close, its own entry."""
+    from custom_components.vtherm_smart_boiler.core.journal import Kind
+
+    log = await _w41_start(rig, "position", mixed_water="25.0")
+    await rig.switch(True)
+    await rig.advance(900)
+    coordinator = rig.entry.runtime_data
+    saves: list[str] = []
+    for name in ("async_save_control_now", "schedule_control_save"):
+        plain = getattr(coordinator, name)
+
+        def counted(*args: Any, _plain: Any = plain, _name: str = name, **kw: Any) -> Any:
+            saves.append(_name)
+            return _plain(*args, **kw)
+
+        monkeypatch.setattr(coordinator, name, counted)
+
+    def closes() -> list[str | None]:
+        entries = coordinator.journal.entries
+        return [e.cause for e in entries if e.kind is Kind.MIXING_CLOSED]
+
+    if valve == "stays_open":
+
+        async def takes(call: ServiceCall) -> None:
+            log.writes.append((call.data["entity_id"], call.data["position"]))
+
+        rig.hass.services.async_register("valve", "set_valve_position", takes)
+        rig.hass.states.async_set(VALVE, "open", {"current_position": 60, "supported_features": 15})
+        await rig.advance(20)
+    elif valve == "offline":
+        rig.hass.states.async_set(VALVE, "unavailable")
+    before = len(log.writes)
+    mixed(rig, "unavailable")
+    await rig.advance(240)  # the close, and the hold where there is one
+    assert closes() == ["sensor_lost"]
+    entries = len(coordinator.journal.entries)
+    saves.clear()
+    await rig.advance(600)
+    assert closes() == ["sensor_lost"]
+    assert len(coordinator.journal.entries) == entries
+    assert saves == []
+    assert len(log.writes) - before == (0 if valve == "offline" else 14)  # at 10, 70 … 790 s
+    mixed(rig, "25.0")
+    await rig.advance(60)
+    mixed(rig, "unavailable")
+    await rig.advance(120)
+    assert closes() == ["sensor_lost", "sensor_lost"]
+
+
 # The wrong range alone: the issue, and nothing else.
 
 

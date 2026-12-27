@@ -940,13 +940,15 @@ def _overdue(state: GuardState, now: float, config: GuardConfig) -> bool:
 
 def _clipped(state: GuardState, read_back: float, config: GuardConfig) -> bool:
     """One value, held two steps, lower than every value sent since the first send not read
-    back, across sent values at least ``CLIP_SPREAD_K`` apart: the boiler's own limit."""
+    back, across sent values at least ``CLIP_SPREAD_K`` apart: the boiler's own limit. The spread
+    may fall short by ``EXACT_K``: a ramp of 1 K a minute gives 0.999 K where a step comes a moment
+    early (W55)."""
     low, high = state.sent_low, state.sent_high
     return (
         state.confirmed_at is None
         and low is not None
         and high is not None
-        and high - low >= CLIP_SPREAD_K
+        and high - low >= CLIP_SPREAD_K - EXACT_K
         and read_back < low - config.tolerance
         and state.foreign_steps >= STEADY_STEPS
     )

@@ -147,7 +147,7 @@ Only one entry of the integration can exist: it runs one boiler.
    - **Circuit: <name>** — one item per heating circuit (up to four at the advanced level): its
      type, its rooms, which of them are underfloor or convectors, its highest water temperature.
    - **Control items** — with full control or on/off: the control device, the control mode, the
-     lowest water temperature, the link with VT, and what happens when the boiler does not
+     boiler water temperature, the link with VT, and what happens when the boiler does not
      listen ([4.2](#42-control-is-opt-in)). The heating curve
      itself is set on the Boiler page ([4.4](#44-the-water-temperature)).
 
@@ -723,7 +723,7 @@ While heating is on, the plugin sets the boiler's water (flow) temperature:
    and stop; too low leaves rooms cold. The bend is fixed, with no setting, and the curve no
    longer depends on a room temperature or on your rooms.
 
-   The settings' **Lowest water temperature** item shows the highest water temperature of the
+   The settings' **Boiler water temperature** item shows the highest water temperature of the
    circuits fed straight from the boiler and the boiler's maximum heating setpoint — the lower
    applies: a curve above it is cut there. With several circuits, the curve serves every circuit
    and every room whose water you left on **The main curve**. A circuit may have water of its own: a
@@ -746,7 +746,8 @@ While heating is on, the plugin sets the boiler's water (flow) temperature:
 
    It goes from 10 to 75 °C. A value you stored earlier is never lowered: after an update it
    stays as it was. If you then say the boiler is low-temperature or standard, the plugin asks
-   for the value again (**Lowest water temperature**) and control waits until you save it.
+   for the value again (**Lowest water temperature**, in the **Boiler water temperature** item)
+   and control waits until you save it.
 
    **After an update**, an entry that said the boiler does not condense, before this
    question existed, gets a repair, "Control waits: is the boiler low-temperature or standard?".
@@ -828,8 +829,57 @@ water for 15 minutes after its last call. Where one VT cycle of its slowest room
 claim lasts that long. It holds for every kind of room, and in a house with a mixing valve the
 plugin runs too. A room that leaves out a whole cycle may still let the water fall and rise again.
 
-The water rises at once when a warmer group calls. It falls to a lower one only once that group's
-hold has run out. Both go at the ramp's pace.
+When a warmer group begins to call, the setpoint goes almost to its water at once: to 2 °C below it,
+and the ramp does the rest. With the ramp alone, the radiators would wait a quarter of an hour for
+their water, and the boiler could light and go out again. At once means only a group that starts to
+call: a rise of the curve, of the outdoor temperature or of a circuit's need, and a circuit of other
+automation you have not answered for, still go by the ramp. A group that needs cooler water changes
+nothing. The water is never above the circuits' and the boiler's highest. If the radiators call
+again within their hold, nothing changes; after it, they count as starting again.
+
+The water falls to a lower group's only once the warmer group's hold has run out. It falls at the
+ramp's pace, or at the pace of **Floor curve ramp** where you set one
+([12.12](#1212-boiler-water-temperature)).
+
+**Beside a mixing valve the plugin runs.** Here a leap of the boiler's water is safe only if the
+valve partly closes in time. Otherwise the mixed water could stay above the circuit's highest for a minute
+or two, and the valve would close for safety.
+
+- **A valve that takes a position** follows. The boiler's water rises at once, and in the same step
+  the plugin partly closes the valve, to a position worked out for the warmer water. A rise of less than
+  3 °C needs no such move. The valve stays there for about two minutes, counted while the boiler
+  is told to heat. Then the plugin runs it by the mixed water again. In a simulation, not a
+  measured house, the radiators had their water after 2 to 3 minutes instead of about 13.
+- **A valve run through its controller's target** cannot be closed that way, so the water still
+  rises by the ramp.
+
+The water also rises by the ramp beside a valve that takes a position when:
+
+- hot water is being made, or was in the last two minutes;
+- the plugin has no fresh reading of the boiler's water;
+- that reading is already within 1 °C of the new setpoint or above it, or is more than 1 °C cooler
+  than the mixed water;
+- the valve is unavailable, did not take its last command, or is closed for safety;
+- the valve is still in its two minutes after an earlier rise;
+- its circuit's hold has just ended, or control has just started, and the valve has been closed for
+  less than 4 minutes.
+
+With several mixing valves, one that cannot follow is enough for the ramp.
+
+What you may notice: the floor's water can be a little too cool for a few minutes, because the
+valve often closes slightly too far. The plugin then opens it again faster than usual. Where
+**Hot water has priority** is on ([4.8](#48-hot-water)), one more rule holds for an hour after such
+a rise: while hot water is made, and for two minutes after it, the valve may close but not open.
+No heat comes then, and the hot water left in the pipes would meet a wide-open valve. The floor may
+wait some minutes longer for its water. None of this replaces the floor's own safety limiter
+([4.10](#a-circuit-behind-a-mixing-valve)).
+
+A short call gives a floor more heat than before, but the target of its water is
+never above its highest. Where the water now rises at once, a **Setpoint ramp** you raised because
+of the slow rise can be set back; beside a valve run through its controller's target the ramp still
+sets the rise. If you set it lower, to quiet the pipes, it no longer slows a group whose water
+rises at once; water for the two circuits that lies
+closer together helps.
 
 When heating starts after a pause, the water starts at the calling group's own temperature, with
 no ramp. So a floor that calls alone is not first sent the radiators' water. A pause begins only
@@ -883,14 +933,18 @@ short on the coldest days ([7.2](#72-control)).
 - The plugin drives no pump or valve of a circuit fed straight. After a hot-water charge the
   boiler may push its leftover hot water into the circuits. The floor's own limiter protects it.
 
-The water temperature changes slowly, up and down (the ramp, default 1 °C per minute). Boiler
+The water temperature changes slowly, up and down (the ramp, default 1 °C per minute), except
+where a warmer group starts to call and where **Floor curve ramp** sets the fall (above). Boiler
 controllers from Siemens, Danfoss and Weil-McLain limit only the rise. Their manuals give the
 reasons: fewer cracking noises in the pipes, no load peaks after a setback, and no overreaction
-of the burner's firing rate. No maker says why a fall must be immediate. Slowing the fall too is
+of the burner's firing rate. No maker says why a fall must be immediate. The one maker default
+found, Siemens' QAA73.110 room unit, is 5 °C per minute for the rise. Slowing the fall too is
 the plugin's own choice: in its simulation, with a daily outdoor swing at −5 °C, the burner
-started less often with the ramp both ways than with the ramp on a rise only. The water is
-re-decided every 5 minutes by default (the decision interval). At the advanced level an administrator changes both
-on the Smart Boiler page; at the simple level they keep their defaults.
+started less often with the ramp both ways than with the ramp on a rise only.
+
+The water is re-decided every 5 minutes by default (the decision interval). At the advanced level
+an administrator changes both on the Smart Boiler page; at the simple level they keep their
+defaults.
 
 The outdoor temperature the curve reads is the lower of the current one and its mean over the
 last hours: a cold morning raises the water at once, a mild afternoon lowers it only slowly. It
@@ -1152,6 +1206,12 @@ With the wrong answer, **Gives no heat** is wrong during hot water: a zone algor
 pauses its learning for nothing, or learns from draws that took the rooms' heat. How burns are
 told apart as heating or hot water does not depend on it.
 
+The answer also tells a mixing valve that the plugin runs by position. With priority, for an hour
+after a fast rise of the heating water, the valve may close but not open while hot water is made
+([4.4](#44-the-water-temperature)). Wrongly set to priority, it can leave the floor cooler than
+needed in that hour. Wrongly set to no priority, the valve may open wide while no heat comes, and
+close for safety when the hot water left in the pipes reaches it.
+
 **The boiler runs its hot water itself.** It heats the water by its own setpoint and its own
 switch-on difference: a tank is charged when it falls that far below the setpoint, until it
 reaches it. The plugin shows how the boiler behaves. It never writes to hot water by itself: no
@@ -1345,9 +1405,10 @@ A circuit is the part of the heating fed one way, picked as its **Circuit type**
   - **The highest water of a circuit with no mixer caps the boiler's water for the whole
     house**, whoever calls. So radiators on another circuit never get more than the floor may
     have. A house whose radiators need more needs a mixer on the floor's circuit.
-  - **Water for the underfloor rooms** — where the floor rooms share the circuit with radiators
-    and nothing separates them, they may get water of their own: **The main curve** (first), **A
-    curve of its own** or **A fixed temperature**. It counts only while only the floor rooms
+  - **Water temperature for underfloor heating**, right under the list of the floor's rooms.
+    Where they share the circuit with radiators and nothing separates them, they may get water of
+    their own: **The main curve** (first), **A curve of its own** or **A fixed temperature**. Left
+    empty, the floor follows the radiators' curve. It counts only while only the floor rooms
     heat; when the radiators call too, the floor gets their water. Choose the main curve where
     the loops have a return limiter, a mixer set by hand, or run on the radiators' return. A
     floor on the radiators' return has water only while they do. Behind a mixer set by hand
@@ -1393,7 +1454,15 @@ A circuit is the part of the heating fed one way, picked as its **Circuit type**
 asks the houses that need an answer. These are two or more circuits fed straight from the boiler
 (control stays off until it is answered), and a circuit controlled by other automation (it works
 as before meanwhile). It asks for each circuit its water, and its highest water where a floor
-lacks it. Every other house is asked nothing. Answered in part, it stays with the rest.
+lacks it. Answered in part, it stays with the rest.
+
+A second one, **Choose the water for underfloor heating**, asks where a floor shares a straight
+circuit with radiators and its water was never chosen. Control goes on as before meanwhile. Any
+answer ends it for good, **The main curve** too. Every other house is asked nothing.
+
+**Warnings of a circuit's form** stand by the field they are about, all at once. One confirmation
+keeps them: on the settings page the button **Keep my answer and save**, in Home Assistant's own
+form the same answers submitted again. An answer kept is not warned of again until you change it.
 
 The rooms are VT's: the thermostats VT hands to the plugin and counts for its central boiler
 (**Used by central boiler** ticked in VT). The plugin keeps no list of rooms. With one circuit
@@ -1473,7 +1542,9 @@ The form asks, besides the rooms and which of them have underfloor heating:
     30 seconds it opens the valve a little (5 % at most) or closes it (20 % at most), until the
     mixed water is within 0.5 °C of the circuit's water. The valve stays in use while the circuit
     claims the boiler's water, and closes once that claim has ended. While the boiler is told not
-    to heat, the valve stays where it is.
+    to heat, the valve stays where it is. When a warmer group starts to call and the boiler's
+    water rises at once, the plugin partly closes the valve in the same step
+    ([4.4](#44-the-water-temperature)).
   - A three-point actuator on two switches (open, close) is not supported.
 - **The floor's safety limiter is fitted** — asked where a room on the circuit has underfloor
   heating. The European standard EN 1264-4 requires every water-heated floor to have a safety
@@ -1513,8 +1584,18 @@ The form asks, besides the rooms and which of them have underfloor heating:
     target, never where it shows a lower one. So a close never opens the valve.
   - After a minute with the range wrong, while control is on, a repair issue names the
     controller. Fix its range, so that it takes values below the highest water temperature.
-- A position valve whose close does not go out for 3 minutes while the mixed water's sensor is
-  lost: the boiler's water is held the same way, until the close goes out or the sensor is back.
+- A **valve that takes a position** gets 0 % at every safety close, whatever the plugin wrote last:
+  somebody may have opened it since. The plugin sends 0 % again every minute while the close lasts.
+  A valve on batteries gets more commands during such a fault, so they run down faster.
+  - With the mixed water's sensor lost, the boiler's water may also be held at the circuit's
+    highest water temperature, with the same alarm. This happens when the valve was open by
+    the last command and the close has not gone out for 3 minutes. It also happens when the last position the valve reported is still above 5 % after
+    3 minutes. The hold ends once the close is out and the valve reports 5 % or less, or once the
+    sensor is back.
+  - A close that failed is sent once the valve is available again, also where its circuit calls for
+    nothing by then.
+  - A valve somebody opens while its circuit calls for nothing stays as it is until the mixed water
+    is too hot or its sensor is lost.
 
 **When control lets go** — switched off, a hand-back for any reason, or Home Assistant stopping:
 a controller gets back the target it had before control took it. It is never above the
@@ -2024,7 +2105,7 @@ evidence is kept at the event only, on the newest 100 entries, and is in the dia
     beside **Reset**. Both buttons ask for confirmation and say what they cost; they work for an
     administrator only.
 - The minimum flow temperature for mild weather with its evidence, or why it proposes nothing
-  now ([12.12](#1212-lowest-water-temperature)):
+  now ([12.12](#1212-boiler-water-temperature)):
   - "No change needed" where the coldest water seen often enough mostly gives long burns;
   - "Counting", with how many of the 20 burns a band has;
   - "No value to propose" where the boiler stops early at every water temperature seen often
@@ -2405,7 +2486,13 @@ do not depend on this.
     call, the boiler is not called and the burner does not show a flame, the group's first line
     says why. There are three reasons: VT's
     central boiler does not call, it waits its activation delay, or the boiler reports a fault.
-    The Overview says the same in its flame's detail;
+    The Overview says the same in its flame's detail.
+    - While control runs, **Setpoint sent to the boiler** stands beside **Curve water now**: the
+      value control last sent.
+    - Where the two differ by half a degree Celsius or more, a line below says why, if the plugin
+      knows it. The setpoint may be moving to its target step by step; the line then gives the
+      target and the ramp's pace. Or heating is off now, a circuit needs other water, or a
+      circuit's maximum holds the setpoint;
   - **Water**: the flow and the return, the water pressure, hot water;
   - **Outdoor and rooms**: the outdoor temperature, and how many rooms call of how many there are
     (each room once);
@@ -2426,6 +2513,12 @@ do not depend on this.
   On a phone the groups go under the drawing.
 
   ![The VTherm Dashboard: the boiler now, with its drawing and each circuit](../../images/dashboard-boiler-now-en.png)
+- **Heating curve**, the whole width, after **Boiler now**: the same as the card **Boiler: heating
+  curve**. It shows where the boiler is on the curve, each circuit's water, the chart and the
+  curve's settings. It only shows: there is no **Preview changes**, no slider and no link to the
+  settings. Change the curve on the Smart Boiler page, in the dashboard's tab **Smart Boiler** or
+  in the card. The widget is there only where control sets the water temperature. It also hides if
+  you disable the entity **Curve water now**.
 - **The last 24 h**, the whole width: the same charts as on the Overview of the Smart Boiler page,
   with its scrubber and play. At its bottom, under the day's charts, is the **Burner modulation**
   card. It follows the moment you pick or play on the charts, as on the page. It is there only
@@ -3328,7 +3421,7 @@ Repair issues:
 | Flue gas too hot | above your alarm limit; heating goes on, but the boiler's own flue protection may turn it down or lock it out. Book a service: heat exchanger, flue, condensate pipe, water circulation |
 | Check your flue-gas warning: its default changed | after the update, where you had set your own flue-gas warning: the default is now 90 °C, as a healthy condensing boiler's flue gas reaches 77–86 °C at full power. Check your value against the boiler's technical data — the flue-gas temperature at full power with 80/60 °C water, plus 5 °C — then pick **Keep my value** (it is not asked again) or **Use the new default**. It also goes once you change the value in the settings (**Faults and safety**) |
 | The boiler reports a fault that stops it | the plugin keeps heating off while the boiler reports it, and switches it on again once the fault clears. Read the fault on the boiler and follow its manual |
-| The boiler keeps stopping at the lowest water temperature | in the coldest 2 K band of water setpoint seen in at least 20 burns over the last weeks, more than half of the heating burns stopped within minutes. The water was warm enough, yet rooms still asked for heat, and a warmer band did better. It names a lowest water temperature one 2 K step higher to set under **Lowest water temperature**: longer burns are likely, fewer starts are not guaranteed. Nothing changes until you change it ([12.12](#1212-lowest-water-temperature)) |
+| The boiler keeps stopping at the lowest water temperature | in the coldest 2 K band of water setpoint seen in at least 20 burns over the last weeks, more than half of the heating burns stopped within minutes. The water was warm enough, yet rooms still asked for heat, and a warmer band did better. It names a lowest water temperature one 2 K step higher to set under **Boiler water temperature**: longer burns are likely, fewer starts are not guaranteed. Nothing changes until you change it ([12.12](#1212-boiler-water-temperature)) |
 | The boiler keeps stopping at its lowest water temperature | the same, where the device sets the water itself: raise its lowest flow temperature, or its curve's foot point; the plugin changes nothing there |
 | On the main curve's water the boiler keeps stopping at the lowest temperature | the same, counted only on the hours when the main curve's water was given, where some circuits have water of their own. Burns for those circuits do not count. Consider the lowest water temperature it names; nothing changes until you do |
 | The boiler has a lowest water temperature of its own | the boiler does not go below the value it names, though the plugin asks for cooler water: it showed it after the test of a warmer value ([6.2](#62-changes-seen-from-outside)). Control goes on; in mild weather the boiler may stop and start more often. Raise **Lowest water temperature** to that value, or lower the boiler's own heating curve where that sets it. It goes when the read-back shows the plugin's request again |
@@ -3362,7 +3455,7 @@ Control alarms are named "Control: …".
 | Control: mixed water too hot | a circuit behind a mixing valve the plugin runs: its mixed water above the circuit's highest water temperature by 2 °C for a minute. Control closes the valve, as far as it can, until the water is back at or below it ([4.10](#a-circuit-behind-a-mixing-valve)) |
 | Control: mixed water's sensor lost | that circuit's mixed water cannot be read: unavailable, unknown or not reported for too long. Control closes the valve, as far as it can, until a reading returns; check the sensor |
 | Control: circuit mixed by the boiler given back | the plugin no longer sets the water of the circuit the boiler mixes. It says why. The device did not report the plugin's water back. Another controller changes its water or its switch. The switch did not take the command. The boiler does not run it. The boiler says it has no second circuit. Its entity takes no water up to the circuit's highest. Its entities are not available, or the boiler has not said it has the circuit (`out_of_reach`). Or there is an error in the plugin. The other circuits go on. A repair issue names the circuit ([4.10](#a-circuit-the-boiler-mixes)) |
-| Control: mixing valve does not close, boiler water capped | the mixed water still too hot 3 minutes after the close, or the valve cannot be told to close. That is a controller whose lowest temperature is above the circuit's highest, or a close that has not gone out for 3 minutes with the sensor lost. The boiler's water is capped at that circuit's highest water temperature until it is over; check the valve and its actuator, the controller's range, and that the floor's safety limiter works |
+| Control: mixing valve does not close, boiler water capped | the mixed water still too hot 3 minutes after the close, or the valve cannot be told to close: a controller whose lowest temperature is above the circuit's highest. For a valve run by position with the sensor lost, also a close that has not gone out for 3 minutes where the last command left the valve open, or a last reported position still above 5 % after 3 minutes. The boiler's water is capped at that circuit's highest water temperature until it is over; check the valve and its actuator, the controller's range, and that the floor's safety limiter works |
 
 Repair issues about control:
 
@@ -3381,6 +3474,7 @@ Repair issues about control:
 | The boiler does not accept the command: the house is not heated | the water temperature the plugin writes has not been taken since the start of the session, and nothing else heats, frost protection included. The plugin keeps control and tries again at the next session — when you switch control off and on, or after a restart. Check the boiler's settings and the entities picked |
 | The boiler does not show the plugin's water temperature | for 5 minutes the read-back has shown another value: the boiler may keep its own (a limit, a lock), or the read-back may be late or wrong. Control goes on without a hand-back. Check the boiler's maximum and the heating setpoint picked under **Heating** |
 | The boiler does not take the plugin's water temperature: control stepped aside | the boiler held a warmer value and did not follow the warmer one the plugin asked for once ([6.2](#62-changes-seen-from-outside)), so the plugin handed the boiler back: a thermostat, its own control or another controller heats now, if any. It names the entity and the value. Causes to check: another controller that writes to the boiler; the boiler's own heating curve; a boiler that takes no water temperature from outside, as some do with their own curve switched off. Then switch control off and on |
+| Choose the water for underfloor heating | a form, for a floor that shares a circuit straight from the boiler with radiators and whose water was never chosen: it follows the radiators' curve, also while it heats alone. Control goes on as before. It asks which water the floor gets then: the main curve, a curve of its own or a fixed temperature. Any answer ends it ([4.10](#410-circuits-and-zones)) |
 | Say which water the heating circuits get | a form, one for the whole entry: with two or more circuits fed straight from the boiler (control stays off until it is answered), or a circuit controlled by other automation (it works as before until you answer). For each circuit it asks its water — the main curve, a curve of its own or a fixed temperature —, the highest water where a floor lacks it, and for other automation whether the circuit has a mixer. The "Water temperature needed" entered before is shown and, on your yes, becomes the fixed temperature. Answered in part, it stays with the rest; a circuit removed meanwhile is dropped. It goes when every answer is in ([4.10](#410-circuits-and-zones)) |
 | The circuit mixed by the boiler is given back | circuit 2 alone, for the reason it names (its device did not take the water, another controller writes to it, it is not shown active and so on). The boiler and its interface run that circuit on their own; the other circuits go on as before. Check the circuit's entities and the boiler. To try again, switch control off and on, or save the settings ([4.10](#a-circuit-the-boiler-mixes)) |
 | The circuit mixed by the boiler cannot be set now | circuit 2's entities are not available, or the boiler has not said that it has a second circuit. Nothing but its "off" is written, and circuit 1 goes on. Told after 3 minutes. It sets the circuit by itself once the entities are there and the boiler says it has it ([4.10](#a-circuit-the-boiler-mixes)) |
@@ -3650,7 +3744,7 @@ disabled by default.
 | Signal problems | how many mapped signals have a problem; each one's health in the attributes |
 | Features | how many features are inactive now, and why |
 | Building loss coefficient, Building heating threshold *hidden* | the building values in use — measured, or the default — with their source; a measured loss with its likely range. A value counts from 21 heating days and a range of ±50 % or less. Until then the heat loss shows an early value with the source `early`, or is `unknown` until there is one. Check `source` in an automation: nothing uses an early value. The threshold stays at 15 °C, with the days' own value in `early`. Attributes: `heating_days`, `heating_days_needed`, `outdoor_spread`, `outdoor_spread_needed`, `waits_for` (`days`, `spread` or `accuracy`), `accuracy` (the loss's in %, the threshold's in K), `likely_range`; and, while a reset can be undone, `reset_at`, `reset_days_before` and `reset_days_since` |
-| Minimum flow temperature for mild weather | the flow temperature below which the radiators cannot take the boiler's minimum output, so on mild days the boiler keeps stopping and starting; a value to consider for the curve's lowest water temperature, never set by the plugin. Its card says why it proposes nothing now: too few complete heating burns counted, a signal missing, burns long enough, short at every water temperature (`short_everywhere`), or nothing to suggest. It is judged by 2 K bands of the water setpoint ([12.12](#1212-lowest-water-temperature)); attributes `reference` and `reference_to` (the judged band), `bands` (each with its burns and short burns), `band_burns_needed` (20), and `estimate_from_power` with the outdoor temperature it was read at, `estimate_outdoor` |
+| Minimum flow temperature for mild weather | the flow temperature below which the radiators cannot take the boiler's minimum output, so on mild days the boiler keeps stopping and starting; a value to consider for the curve's lowest water temperature, never set by the plugin. Its card says why it proposes nothing now: too few complete heating burns counted, a signal missing, burns long enough, short at every water temperature (`short_everywhere`), or nothing to suggest. It is judged by 2 K bands of the water setpoint ([12.12](#1212-boiler-water-temperature)); attributes `reference` and `reference_to` (the judged band), `bands` (each with its burns and short burns), `band_burns_needed` (20), and `estimate_from_power` with the outdoor temperature it was read at, `estimate_outdoor` |
 | Forecast snapshots *disabled* | how many recorded forecasts are kept, for later releases |
 | Critical zone, circuit … | per circuit, the zone whose own controller works hardest now; never a room whose temperature is not trusted, nor one with its window open — by its sensor, VT's automatic detection or VT holding it off — nor one still warming back after the window closes, until it is less than 0.3 °C under its target (exactly 0.3 °C under is still short) or has risen less than 0.2 °C in 30 minutes |
 | Signals | on while flame and flow (and a relay) are known and fresh |
@@ -3756,7 +3850,7 @@ terminals hold nothing, the boiler's electric power only for a relay.
 - **Boiler technology** — asked for a boiler that burns fuel: condensing (default),
   low-temperature or standard, as EU Directive 92/42 names them. A condensing boiler gets the
   condensing flue-gas limits and is judged on how often it condenses. The answer sets the lowest
-  water temperature's default ([12.12](#1212-lowest-water-temperature)). A wrong answer
+  water temperature's default ([12.12](#1212-boiler-water-temperature)). A wrong answer
   warns late or for nothing, skews the boiler diagnosis, and may let a boiler that does not
   condense run too cool.
 
@@ -3955,8 +4049,8 @@ limiter, with what each risks — in [4.10](#a-circuit-behind-a-mixing-valve). B
 - **This circuit's fixed temperature** — the water the circuit gets while it heats, whatever the
   weather. Too high: rooms too warm and more gas; too low: rooms stay cold. Behind a hydraulic
   separator it may arrive cooler.
-- **Water for the underfloor rooms**, **Fixed temperature for the underfloor rooms** — for the floor
-  rooms that share a straight circuit with radiators: counts while only they heat
+- **Water temperature for underfloor heating**, **Fixed water temperature for underfloor heating** — for
+  the floor rooms that share a straight circuit with radiators: counts while only they heat
   ([4.10](#410-circuits-and-zones)).
 - **The circuit has its own mixer** — for a circuit run by other automation. A mixer cools the
   boiler's water; a pump alone does not. A wrong "Yes" can send too hot water into a floor; with
@@ -4069,13 +4163,31 @@ The relay ([5.4](#54-the-relay-onoff-boiler)):
   VT's self-learning may learn from cycles with no heat: best switch that learning off in warm
   weather.
 
-### 12.12 Lowest water temperature
+### 12.12 Boiler water temperature
 
 The lowest water temperature's default by the boiler's technology — condensing 20 °C,
 low-temperature 40 °C, standard none — is explained in [4.4](#44-the-water-temperature). The
 water is capped by the lower of the circuits' highest water temperature (70 °C where none is
 entered) and the boiler's maximum heating setpoint. The plugin may suggest a lowest water
 temperature, as the "Minimum flow temperature for mild weather"; it never changes it itself.
+
+**Floor curve ramp.** The field is in this item, in the setup and in the options, at both
+levels. It says how fast the water falls once a warmer circuit stops calling. The name is the
+one the field was given for underfloor heating, but it applies after any circuit that needed
+warmer water than the rest.
+
+- It is for the way down only. Nothing else falls at this pace: when the curve asks for cooler
+  water, the setpoint follows **Setpoint ramp**. A faster fall also makes the next rise larger.
+- It goes from 0.1 to 10 °C per minute, one value for all circuits, with no default. Empty,
+  the fall goes at the pace of **Setpoint ramp**, as before.
+- The Setpoint ramp's own default is 1 °C a minute.
+- Too high: the boiler may cycle (this is assumed, not measured). Too low: the boiler gives
+  too warm water for longer.
+- It shows only where a circuit has water of its own beside the main curve: a circuit or its
+  underfloor rooms, a mixing valve the plugin runs, or a circuit of other automation you have
+  answered for. It does not show on a relay boiler, nor for ESPHome's second circuit alone. Where
+  it is hidden, a value you stored is kept and not used. Where it shows, a value outside the
+  range keeps control off and raises the repair "The control settings cannot be used".
 
 **How the suggestion is judged.**
 
@@ -4151,7 +4263,8 @@ temperature, as the "Minimum flow temperature for mild weather"; it never change
 | Value | Default | What it does, and what it risks |
 |---|---|---|
 | Heating curve | slope 1.2, or 0.5 where every room the curve serves is underfloor; shift 0 — stored once, at the first save of the control settings | too steep or shifted too high wastes gas and makes the burner cycle; too low leaves rooms cold |
-| Setpoint ramp (advanced) | 1 °C per minute, up and down (makers limit the rise: Siemens RVL482, Danfoss ECL, Weil-McLain NURO; the fall too is the plugin's choice, from its simulation) | faster: sudden jumps of the burner's power, noise in the pipes and more starts; slower warms rooms up late |
+| Setpoint ramp (advanced) | 1 °C per minute, up and down (makers limit the rise: Siemens RVL482, Danfoss ECL, Weil-McLain NURO; the fall too is the plugin's choice, from its simulation; a warmer group that starts to call is served at once, to 2 °C below its water) | faster: sudden jumps of the burner's power, noise in the pipes and more starts; slower warms rooms up late |
+| Floor curve ramp | empty: the fall goes at the Setpoint ramp's pace; 0.1 to 10 °C per minute (in the Boiler water temperature item, only where a circuit has water of its own beside the main curve) | for the way down only, after a warmer circuit stops calling. Too high: the boiler may cycle (assumed). Too low: the boiler gives too warm water for longer |
 | Decision interval (advanced) | 5 min | shorter follows the weather sooner but moves the water more often; heating on and off follows VT at once anyway |
 
 Every default and the reason for it: the defaults table in [`docs/en/specification/scope.md`, §7](../specification/scope.md#7-features-by-stage).

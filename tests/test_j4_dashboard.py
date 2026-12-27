@@ -382,7 +382,7 @@ def _ids(file: str, pattern: str) -> list[str]:
 
 def test_the_contributions_are_those_the_frontend_declares(j4: tuple[Any, Any]) -> None:
     """``frontend/src/dashboard/``: the tab's pages in order and the settings as its last, the
-    three widgets, the room's widget, Configuration's entry, the tab."""
+    four widgets, the room's widget, Configuration's entry, the tab."""
     _run, module = j4
     plugin = "vtherm_smart_boiler"
     pages = [
@@ -669,8 +669,8 @@ def test_a_contribution_that_failed_or_drew_nothing(j4: tuple[Any, Any]) -> None
     alarms["rendered"] = False
     seen["texts"] = ["The page vtherm_smart_boiler.widget.alarms could not be shown: Cannot set"]
     seen["mounted"][1]["rendered"] = False
-    seen["mounted"][2]["props"] = ["central", "hass", "narrow"]
-    seen["mounted"][2]["alerts"] = ["Something went wrong: incomplete answer (zone)"]
+    seen["mounted"][3]["props"] = ["central", "hass", "narrow"]
+    seen["mounted"][3]["alerts"] = ["Something went wrong: incomplete answer (zone)"]
     assert module.view_problems(seen, widgets) == [
         "vtherm_smart_boiler.widget.boiler_now drew nothing",
         "vtherm_smart_boiler.widget.last_24h: the host's props lack ['language']",
@@ -680,6 +680,14 @@ def test_a_contribution_that_failed_or_drew_nothing(j4: tuple[Any, Any]) -> None
         "answer (zone)']",
         '"could not be shown": The page vtherm_smart_boiler.widget.alarms could not be shown: '
         "Cannot set",
+    ]
+
+
+def test_the_curve_shown_where_there_is_none(j4: tuple[Any, Any]) -> None:
+    _run, module = j4
+    expect = [w for w in module.WIDGETS if w != module.CURVE_WIDGET]
+    assert module.view_problems(_seen(module, list(module.WIDGETS)), expect) == [
+        "vtherm_smart_boiler.widget.curve mounted where it is not expected: no curve"
     ]
 
 
@@ -707,7 +715,8 @@ def test_the_definition(j4: tuple[Any, Any]) -> None:
     ]
     less = {**known, "global_widget": list(module.WIDGETS[:2])}
     assert module.definition_problems(less) == [
-        "global_widget lacks ['vtherm_smart_boiler.widget.last_24h']"
+        "global_widget lacks ['vtherm_smart_boiler.widget.curve', "
+        "'vtherm_smart_boiler.widget.last_24h']"
     ]
     more = {**known, "global_page": ["vtherm_smart_boiler.page.x"]}
     assert module.definition_problems(more) == [
@@ -729,3 +738,30 @@ def test_the_views_opened(j4: tuple[Any, Any]) -> None:
     assert paths[10] == "/vtherm/core.top.configuration/vtherm_smart_boiler.settings"
     assert views[8]["name"] == "Living room's overview"
     assert views[8]["expect"] == [module.ROOM_WIDGET]
+    # The Overview expects the four widgets, in the page's order, the curve's between.
+    assert [v["expect"] for v in views if v["name"] == "the Overview"] == [list(module.WIDGETS)] * 2
+    assert [w.rsplit(".", 1)[1] for w in module.WIDGETS] == [
+        "alarms",
+        "boiler_now",
+        "curve",
+        "last_24h",
+    ]
+
+
+def test_the_overview_of_an_installation_without_a_curve(j4: tuple[Any, Any]) -> None:
+    """W57: where the plugin has no curve (control sets no water) the curve's widget is not shown,
+    so the Overview expects the other three; every other view is the same."""
+    _run, module = j4
+    rooms = [{"id": "e1", "name": "Living room"}]
+    with_curve = module.views_plan(rooms)
+    without = module.views_plan(rooms, curve=False)
+    assert len(without) == len(with_curve)
+    expected = [w for w in module.WIDGETS if not w.endswith(".widget.curve")]
+    assert len(expected) == 3
+    for seen, full in zip(without, with_curve, strict=True):
+        if seen["name"] == "the Overview":
+            assert seen["expect"] == expected
+        else:
+            assert seen == full
+    # The default is an installation with a curve; the room's and the tab's views never lose one.
+    assert module.views_plan(rooms, curve=True) == with_curve

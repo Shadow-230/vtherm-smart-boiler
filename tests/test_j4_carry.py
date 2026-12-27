@@ -1796,7 +1796,7 @@ def test_the_floor_is_read_from_a_stored_mixing_circuit(j4: tuple[Any, Any]) -> 
     [
         ([{"id": "main"}], True),
         ([{"id": "main", "water_choice": "main_curve", "floor_choice": "main_curve"}], True),
-        ([{"id": "main"}, {"id": "circuit_2", "control": "unmixed_shared"}], False),  # WC2 to WC6
+        ([{"id": "main"}, {"id": "circuit_2", "control": "unmixed_shared"}], False),  # WC2 to WC7
         ([{"id": "main", "water_choice": "fixed", "water_temperature": 30.0}], False),
         ([{"id": "main", "floor_choice": "fixed", "floor_temperature": 30.0}], False),  # WC5
         ([{"id": "main", "water_choice": "own_curve"}], False),

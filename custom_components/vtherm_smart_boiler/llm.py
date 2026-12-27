@@ -77,6 +77,7 @@ from .config_flow import (
     control_alarms_schema,
     control_entity_schema,
     control_path,
+    fall_applies,
     interface_fields,
     off_setpoint_shown,
     page_fields,
@@ -88,6 +89,7 @@ from .config_flow import (
 from .const import BOILER, CIRCUITS, CONTROL, DOMAIN, SIGNALS
 from .control_config import (
     COMFORT_CORRECTION_KEYS,
+    FALL_RATE,
     MQTT_TOPIC_KEYS,
     WritePath,
     comfort_correction_offered,
@@ -1619,8 +1621,11 @@ def _setting_told(
 _CORRECTION_FIELDS = frozenset(f"{CONTROL}.{key}" for key in COMFORT_CORRECTION_KEYS)
 
 
-def _not_offered(name: str) -> bool:
-    """Whether ``name`` is one of the comfort correction's fields while it is not offered."""
+def _not_offered(options: Mapping[str, Any], name: str) -> bool:
+    """Whether ``name`` is one of the comfort correction's fields while it is not offered, or the
+    fall's own rate where its form does not ask it (W55)."""
+    if name == f"{CONTROL}.{FALL_RATE}":
+        return not fall_applies(options)
     return name in _CORRECTION_FIELDS and not comfort_correction_offered()
 
 
@@ -1634,7 +1639,7 @@ def _applies(options: Mapping[str, Any], setting: Setting) -> bool:
             return True
         if not section_shown(options, group):
             return False
-        if _not_offered(setting.field):
+        if _not_offered(options, setting.field):
             return False
         if group in PANELS:
             return key in panel_fields(options, group)
@@ -1685,7 +1690,7 @@ def _setting_groups(ask: Ask, options: Mapping[str, Any]) -> list[dict[str, Any]
         )
 
     for name, value in stored.items():
-        if _not_offered(name):  # I22: kept in the options, never told
+        if _not_offered(options, name):  # I22, W55: kept in the options, never told
             continue
         setting = _setting_of(name)
         place = _place(name)

@@ -7,6 +7,7 @@ from dataclasses import replace
 
 import pytest
 
+from custom_components.vtherm_smart_boiler.core import mixing
 from custom_components.vtherm_smart_boiler.core.curve import curve_of
 from custom_components.vtherm_smart_boiler.core.installation import MixingDrive, MixingTarget
 from custom_components.vtherm_smart_boiler.core.mixing import (
@@ -34,6 +35,7 @@ from custom_components.vtherm_smart_boiler.core.mixing import (
     ValveDrive,
     WaterHold,
     _on_step,
+    can_take,
     cannot_close,
     drive_target,
     drive_valve,
@@ -43,6 +45,7 @@ from custom_components.vtherm_smart_boiler.core.mixing import (
     hand_back_target,
     hand_back_valve,
     target_wanted,
+    unwritten_valve,
     usable,
 )
 from custom_components.vtherm_smart_boiler.core.water import EXCESS_DEFAULT_K
@@ -820,3 +823,337 @@ def test_w41_a_clock_set_back_starts_the_wait_again() -> None:
     # a time in the future while held: the wait starts again, nothing breaks
     back = _valve_hold(WaterHold(True, False, None, 1000.0), LOST, unsent=True, now=500.0)
     assert back.unsent_since == 500.0
+
+
+# --- W60: a safety close of a valve run by position always goes out ----------------------------
+# 0 % at the close's first step, whatever was written last, and again every minute while it lasts;
+# with the sensor lost, a valve that still reports open 3 minutes on holds the boiler's water.
+
+WRITTEN_CLOSED = ValveDrive(True, 0.0, None, None, 0.0, 0.0, DriveState.IDLE, closed_since=0.0)
+RESTORED_CLOSED = ValveDrive(holding=True, position=0.0)  # after a restart: written when, unknown
+OPEN_40 = ValveDrive(True, 40.0, 1.0, 0.0, 40.0, 0.0, DriveState.REGULATING)
+FROM = [
+    pytest.param(WRITTEN_CLOSED, id="written_closed"),
+    pytest.param(RESTORED_CLOSED, id="restart"),
+    pytest.param(OPEN_40, id="open"),
+]
+
+
+def _tens(start: float, end: float) -> list[float]:
+    """Control's steps, 10 s apart, from ``start`` up to and with ``end``."""
+    return [start + 10.0 * k for k in range(round((end - start) / 10.0) + 1)]
+
+
+def _closing(drive: ValveDrive, times: list[float], **kw) -> tuple[ValveDrive, list[float]]:
+    """The valve closed for safety at each of ``times``: the drive after, and when 0 % went out."""
+    found = []
+    for now in times:
+        drive, written = valve(drive, now, closed=True, **kw)
+        assert drive.state is DriveState.SAFETY
+        if written is not None:
+            assert written == 0.0
+            found.append(now)
+    return drive, found
+
+
+def _watched(
+    drive: ValveDrive, readings: list[tuple[float, float | None]], **kw
+) -> list[tuple[float, float]]:
+    """The mixed water's watch and the valve together, step by step: each write with its time."""
+    safety, found = Safety(), []
+    for now, mixed in readings:
+        safety = follow_safety(safety, mixed, MAX, now)
+        drive, written = valve(drive, now, mixed, closed=safety.closes, **kw)
+        if written is not None:
+            found.append((now, written))
+    return found
+
+
+def test_w60_the_two_values() -> None:
+    assert mixing.CLOSE_REPEAT_S == 60.0
+    assert mixing.VALVE_OPEN_READ_PCT == 5.0
+
+
+@pytest.mark.parametrize("drive", [WRITTEN_CLOSED, RESTORED_CLOSED], ids=["idle", "restart"])
+def test_w60_too_hot_water_closes_a_valve_already_written_closed_and_again_each_minute(
+    drive: ValveDrive,
+) -> None:
+    """Somebody opened it: hot from 1000 s, tripped at 1060, back under the maximum at 1200."""
+    readings = [(now, 60.0) for now in _tens(1000.0, 1190.0)]
+    readings += [(now, 39.0) for now in _tens(1200.0, 2000.0)]
+    assert _watched(drive, readings, claims=False) == [(1060.0, 0.0), (1120.0, 0.0), (1180.0, 0.0)]
+
+
+@pytest.mark.parametrize("mixed", [None, math.nan], ids=["lost", "nan"])
+@pytest.mark.parametrize("claims", [False, True], ids=["idle", "claims"])
+@pytest.mark.parametrize("drive", FROM)
+def test_w60_a_lost_sensor_closes_at_once_and_again_each_minute(
+    drive: ValveDrive, claims: bool, mixed: float | None
+) -> None:
+    readings = [(now, mixed) for now in _tens(1000.0, 1190.0)]
+    assert _watched(drive, readings, claims=claims) == [
+        (1000.0, 0.0),
+        (1060.0, 0.0),
+        (1120.0, 0.0),
+        (1180.0, 0.0),
+    ]
+
+
+def test_w60_the_close_is_repeated_at_60_s_not_before() -> None:
+    drive, found = _closing(OPEN_40, [100.0, 159.0, 160.0, 219.9, 220.0])
+    assert found == [100.0, 160.0, 220.0]
+    assert _closing(drive, [310.0, 400.0])[1] == [310.0, 400.0]  # control's steps far apart
+
+
+def test_w60_nothing_more_is_written_once_the_close_has_ended() -> None:
+    drive, _ = _closing(OPEN_40, _tens(0.0, 300.0))
+    for now in _tens(310.0, 3000.0):
+        drive, written = valve(drive, now, claims=False)
+        assert written is None
+        assert drive.state is DriveState.IDLE
+
+
+@pytest.mark.parametrize("mixed", [25.0, 41.9], ids=["cool", "above_the_maximum"])
+def test_w60_an_idle_valve_without_a_fault_is_written_closed_once(mixed: float) -> None:
+    """As before W60: the circuit calls for nothing, and the water is no 2 K above its maximum."""
+    drive, found = OPEN_40, []
+    for now in _tens(10.0, 3600.0):
+        drive, written = valve(drive, now, mixed, claims=False)
+        if written is not None:
+            found.append((now, written))
+    assert found == [(10.0, 0.0)]
+
+
+@pytest.mark.parametrize(
+    ("step", "expected"),
+    [
+        pytest.param(-500.0, [500.0, 560.0, 620.0], id="set_back"),
+        pytest.param(3600.0, [4600.0, 4660.0, 4720.0], id="an_hour_forward"),
+    ],
+)
+def test_w60_a_clock_that_moves_costs_one_write_and_the_minute_starts_again(
+    step: float, expected: list[float]
+) -> None:
+    drive, found = _closing(WRITTEN_CLOSED, [1000.0])
+    assert found == [1000.0]
+    assert _closing(drive, _tens(1000.0 + step, 1130.0 + step))[1] == expected
+
+
+def test_w60_a_close_written_at_an_unknown_time_is_written() -> None:
+    unknown = ValveDrive(True, position=0.0, written_at=None, state=DriveState.SAFETY)
+    assert _closing(unknown, _tens(10.0, 80.0))[1] == [10.0, 70.0]
+
+
+@pytest.mark.parametrize("drive", FROM)
+def test_w60_a_close_that_fails_is_tried_at_the_next_step(drive: ValveDrive) -> None:
+    """The first close and a repeated one: each step until it goes through, then each minute."""
+    tried = []
+    for now in _tens(1000.0, 1200.0):
+        after, written = valve(drive, now, None, closed=True)
+        if written is None:
+            drive = after
+            continue
+        assert written == 0.0
+        tried.append(now)
+        failed = now < 1030.0 or 1080.0 < now < 1110.0
+        drive = unwritten_valve(drive, after) if failed else after
+    assert tried == [1000.0, 1010.0, 1020.0, 1030.0, 1090.0, 1100.0, 1110.0, 1170.0]
+
+
+@pytest.mark.parametrize("claims", [False, True], ids=["idle", "claims"])
+def test_w60_each_loss_of_a_sensor_that_comes_and_goes_closes_at_once(claims: bool) -> None:
+    """Back at the target, so that the loop itself asks for nothing in between."""
+    lost = {1000.0, 1020.0, 1030.0, 1050.0}
+    readings = [(now, None if now in lost else 30.0) for now in _tens(1000.0, 1200.0)]
+    assert _watched(WRITTEN_CLOSED, readings, claims=claims) == [
+        (1000.0, 0.0),
+        (1020.0, 0.0),
+        (1050.0, 0.0),
+    ]
+
+
+def test_w60_a_valve_closed_for_safety_is_taken_for_closed_240_s_after_the_last_close() -> None:
+    drive, found = _closing(WRITTEN_CLOSED, _tens(1000.0, 1300.0))
+    assert found[-1] == 1300.0
+    drive, _ = valve(drive, 1310.0, claims=False)
+    ready = [
+        can_take(drive, target=30.0, mixed=25.0, flow=35.0, claims=False, now=now)
+        for now in (1310.0, 1539.0, 1540.0)
+    ]
+    assert ready == [False, False, True]
+
+
+def _shown_hold(
+    hold: WaterHold, now: float, shown: float | None, safety: Safety = LOST, unsent: bool = False
+) -> WaterHold:
+    return follow_valve_hold(hold, safety, unsent=unsent, shown=shown, now=now)
+
+
+@pytest.mark.parametrize("shown", [5.1, 60.0, 100.0])
+def test_w60_a_valve_reporting_open_for_180_s_with_the_sensor_lost_holds(shown: float) -> None:
+    hold = WaterHold()
+    for now in (1000.0, 1120.0, 1179.0):
+        hold = _shown_hold(hold, now, shown)
+        assert not hold.held
+    hold = _shown_hold(hold, 1180.0, shown)
+    assert hold.held
+    assert _shown_hold(hold, 9000.0, shown).held  # goes on
+
+
+@pytest.mark.parametrize("shown", [5.0, 3.0, 0.0, None, math.nan])
+def test_w60_a_valve_reporting_closed_or_nothing_usable_holds_nothing(shown: float | None) -> None:
+    hold = WaterHold()
+    for now in _tens(0.0, 1000.0):
+        hold = _shown_hold(hold, now, shown)
+        assert not hold.held
+
+
+def test_w60_a_valve_that_travels_for_two_minutes_holds_nothing() -> None:
+    hold = WaterHold()
+    for now in _tens(0.0, 1000.0):
+        hold = _shown_hold(hold, now, max(0.0, 100.0 - now * 100.0 / 120.0))
+        assert not hold.held
+    # opened again later: the three minutes start anew
+    assert not _shown_hold(_shown_hold(hold, 1010.0, 60.0), 1189.0, 60.0).held
+
+
+@pytest.mark.parametrize("first", ["unsent", "open"])
+def test_w60_a_close_not_gone_out_and_a_valve_reporting_open_share_one_clock(first: str) -> None:
+    unsent, reported = {"unsent": True, "shown": None}, {"unsent": False, "shown": 60.0}
+    before, after = (unsent, reported) if first == "unsent" else (reported, unsent)
+    hold = WaterHold()
+    for now in _tens(0.0, 170.0):
+        hold = _shown_hold(hold, now, **(before if now < 100.0 else after))
+        assert not hold.held
+    assert _shown_hold(hold, 180.0, **after).held
+
+
+@pytest.mark.parametrize(
+    ("ends", "goes_on"),
+    [
+        pytest.param({"shown": 5.0}, False, id="closed"),
+        pytest.param({"shown": 60.0, "safety": Safety()}, False, id="sensor_back"),
+        pytest.param({"shown": None, "safety": Safety()}, False, id="sensor_back_valve_unknown"),
+        pytest.param({"shown": 5.1}, True, id="just_open"),
+        pytest.param({"shown": None}, True, id="unknown"),
+        pytest.param({"shown": math.nan}, True, id="nan"),
+        pytest.param({"shown": 0.0, "unsent": True}, True, id="closed_but_the_close_not_out"),
+    ],
+)
+def test_w60_what_ends_the_hold(ends: dict, goes_on: bool) -> None:
+    held = _shown_hold(_shown_hold(WaterHold(), 0.0, 60.0), 180.0, 60.0)
+    assert held.held
+    assert _shown_hold(held, 190.0, **ends).held is goes_on
+
+
+@pytest.mark.parametrize("gone", [None, math.nan], ids=["unknown", "nan"])
+def test_w60_a_valve_once_reported_open_counts_as_open_until_it_reports_closed(
+    gone: float | None,
+) -> None:
+    """Open for 170 s, then its position not known for 60 s: held at 180 s all the same."""
+    hold = WaterHold()
+    for now in _tens(0.0, 230.0):
+        hold = _shown_hold(hold, now, 60.0 if now <= 170.0 else gone)
+        assert hold.held is (now >= 180.0)
+    hold = _shown_hold(hold, 240.0, 0.0)
+    assert not hold.held
+    for now in _tens(250.0, 1000.0):  # closed since: not known is no "open" again
+        hold = _shown_hold(hold, now, gone)
+        assert not hold.held
+
+
+@pytest.mark.parametrize("seen_open", [False, True])
+def test_w60_a_hold_of_an_unsent_close_ends_as_it_goes_out_unless_the_valve_was_seen_open(
+    seen_open: bool,
+) -> None:
+    hold = WaterHold()
+    for now in _tens(0.0, 200.0):
+        shown = 60.0 if seen_open and now == 100.0 else None
+        hold = _shown_hold(hold, now, shown, unsent=True)
+    assert hold.held
+    assert _shown_hold(hold, 210.0, None).held is seen_open
+
+
+def test_w60_too_hot_water_with_the_sensor_there_is_not_this_hold_s() -> None:
+    """``Safety.stuck`` protects there. The sensor lost after it, the hold comes in 180 s."""
+    hold = WaterHold()
+    for now in _tens(0.0, 1000.0):
+        hold = _shown_hold(hold, now, 60.0, TRIPPED)
+        assert not hold.held
+    for now in _tens(1010.0, 1190.0):
+        hold = _shown_hold(hold, now, 60.0, replace(TRIPPED, lost=True))
+    assert hold.held
+
+
+def test_w60_a_clock_set_back_starts_the_reported_open_wait_again() -> None:
+    hold = _shown_hold(WaterHold(), 1000.0, 60.0)
+    hold = _shown_hold(hold, 500.0, 60.0)
+    assert not _shown_hold(hold, 679.0, 60.0).held
+    assert _shown_hold(hold, 680.0, 60.0).held
+
+
+# --- W55: the gate — a valve wide open as the boiler's water rises at the ramp's pace -----------
+
+RISE_K = 16.0  # the boiler's water rises this far, at the ramp's 1 K a minute (rule 8 of W55)
+RISE_K_PER_S = 1.0 / 60.0
+
+
+def rise_on_a_wide_open_valve(
+    *, target: float, maximum: float, returning: float, excess: float = EXCESS_DEFAULT_K
+) -> tuple[float, float, Safety]:
+    """The valve the plugin runs, wide open and regulating (100 % written, the mixed water at its
+    target) at the boiler's water of the target plus the excess; the boiler's water then rises
+    ``RISE_K`` at 1 K a minute. The loop samples every 30 s; the actuator travels a full run
+    time (``VALVE_RUN_S``) from closed to open, so it follows what was written late; the mixed
+    water is the return and the boiler's water mixed by the actuator's real position (the share
+    that gives the target at 100 % before the rise). One second a tick, half an hour. Returns the
+    highest mixed water, the longest time in a row above the maximum + 2 K and the safety's state
+    at the end."""
+    before = target + excess
+    share = (target - returning) / (before - returning) / 100.0
+    drive = ValveDrive(True, 100.0, 0.0, 0.0, 100.0, 0.0, DriveState.REGULATING)
+    safety = Safety()
+    actual = commanded = 100.0
+    peak = above = longest = 0.0
+    for second in range(1, 30 * 60 + 1):
+        boiler = before + min(RISE_K, RISE_K_PER_S * second)
+        travel = 100.0 / VALVE_RUN_S
+        actual += max(-travel, min(travel, commanded - actual))
+        mixed = returning + (boiler - returning) * share * actual
+        peak = max(peak, mixed)
+        above = above + 1.0 if mixed > maximum + OVERHEAT_K else 0.0
+        longest = max(longest, above)
+        if second % int(VALVE_INTERVAL_S) == 0:
+            safety = follow_safety(safety, mixed, maximum, float(second))
+            drive, written = drive_valve(
+                drive,
+                target=target,
+                maximum=maximum,
+                mixed=mixed,
+                claims=True,
+                closed=safety.closes,
+                heating=True,
+                now=float(second),
+            )
+            commanded = commanded if written is None else written
+    return peak, longest, safety
+
+
+@pytest.mark.parametrize("returning_below", [5.0, 10.0])
+@pytest.mark.parametrize("highest_above", [2.5, 5.0])
+def test_w55_gate_at_the_ramps_pace_the_mixed_water_never_stays_above_the_highest_plus_2_k(
+    returning_below: float, highest_above: float
+) -> None:
+    """The gate of W55 (rule 8): beside a valve the plugin runs the setpoint goes by the ramp, and
+    at that pace the mixed water never stays above the circuit's highest + 2 K for 60 s — the same
+    wide-open valve that a 16 K leap in half a minute kept hot for up to 120 s. The circuit's target
+    is 30 °C, its highest 32.5 or 35 °C (at 30, no margin, this model trips at the old pace too),
+    the return 5 or 10 K under the target, the excess the default 5 K."""
+    target = 30.0
+    peak, longest, safety = rise_on_a_wide_open_valve(
+        target=target, maximum=target + highest_above, returning=target - returning_below
+    )
+    assert EXCESS_DEFAULT_K == 5.0
+    assert longest < OVERHEAT_S, (peak, longest)
+    assert not safety.tripped, (peak, longest)
+    assert not safety.stuck

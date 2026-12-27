@@ -113,6 +113,9 @@ export interface CurveSettings {
   /** I14.12: control's pace — the fastest setpoint change (K/min) and how often the water is
    * decided (min). Missing from an older plugin. */
   ramp_k_per_min?: number | null;
+  /** W55: the setpoint's own rate on its way down after a warmer circuit (K/min); `null` where it
+   * follows the ramp. Missing from an older plugin. */
+  fall_k_per_min?: number | null;
   decision_interval_min?: number;
   /** I14.12: what the page may change now, each with the settings' bounds. Missing from an
    * older plugin. */
