@@ -51,7 +51,7 @@ liczą; nic w nich nie zmienia tego, co trafia do kotła.
 | Później | — | Doradca: podpowiedzi ze zmierzonym skutkiem, próg grzania z regresji, czas nagrzewania po obniżeniu | w `plan-0.3.md` |
 | Później | — | Nauka po stronie wody (najpierw przesunięcie krzywej, potem jej nachylenie), potem prognoza dla wolnych obiegów | w `plan-0.3.md` |
 | Później | — | Bez trybu monitorowania dla całej wtyczki: wyłączenie albo same podpowiedzi osobno dla każdej funkcji automatycznej | w `plan-0.3.md` |
-| Później | — | Po wydaniu VTherm Fine-Grained Demand: Smart Boiler dostosowany do niej (bez ostrzeżenia, że pokoje nie mogą wezwać kotła, teksty o progach VT) | w `plan-0.3.md` |
+| Później | — | Po wydaniu Zone Boiler Demand (dawniej VTherm Fine-Grained Demand): Smart Boiler dostosowany do niej (teksty o progach VT; sprawdzanie, czy pokój sam wezwie kocioł, już ustaje, gdy jest ona włączona) | w `plan-0.3.md` |
 | Później | B0 | Stanowisko porównujące wersje sterowania na symulatorze, pewnie we własnym repozytorium; nic nie zbudowano; czeka na decyzje właściciela (B0); niczego nie wstrzymuje | [`plan-b0-bench.md`](../../en/development/plans/plan-b0-bench.md) |
 | Później | W59 | Jedna zasada w każdym domu: pokój woła, gdy VT mówi, że grzeje, niezależnie od typu termostatu i obiegu; w większości miejsc zrobiona z W32, zostały obiegi sterowane inną automatyką i komunikat o kotle, który nie grzeje przy wyłączonym sterowaniu. Najpierw sprawdzić liczbę startów kotła | w `plan-0.3.md` |
 | Później | — | Inne przełączniki (encja zaworu jako włącznik grzania, polecenia przekaźnika poza włącznikiem), jeśli ktoś poprosi | w `plan-0.3.md` |

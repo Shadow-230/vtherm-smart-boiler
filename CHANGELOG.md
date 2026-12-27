@@ -67,6 +67,9 @@ are GitHub pre-releases.
   before it counts as another controller.
 - **Boiler now on the VTherm Dashboard**: it shows the setpoint sent to the boiler beside the
   curve's water, and why they differ. Before, it showed the curve's water alone.
+- **With Zone Boiler Demand**: where that plugin is installed and enabled, Smart Boiler no longer
+  checks which rooms cannot start the boiler alone, and its repair notices for them go. It no longer
+  advises raising VT's thresholds either.
 - **Versatile Thermostat**: tested on 13.0.2. The oldest supported version stays the same.
 
 ### Fixed

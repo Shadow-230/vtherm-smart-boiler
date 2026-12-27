@@ -96,6 +96,10 @@ READS: dict[tuple[str, str], str] = {
         "VT loaded: the state of VT's config entries, nothing in them (gap 19)"
     ),
     ("vtherm_link.py", "VThermLink.start"): "VT's safety and window events (decision 8)",
+    ("vtherm_link.py", "zone_boiler_demand_set_up"): (
+        "another plugin's config entries, Zone Boiler Demand's: only whether one is set up and not "
+        "disabled (the owner, 2026-12-27)"
+    ),
     ("vtherm_link.py", "_threshold"): (
         "VT's two central-boiler thresholds, the number entities the user picks (I14.12): the "
         "owner's exception of 2026-12-01 (plan-i16-long-burn.md decision 6), for the analyses "

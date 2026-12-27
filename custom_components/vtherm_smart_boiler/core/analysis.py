@@ -51,7 +51,7 @@ from .report import ChangeReport, PeriodSummary, explain_change
 from .series import Series, duration_where, known_duration, time_weighted_mean
 from .signal_check import OutdoorCheck, OutdoorStatus, check_outdoor
 from .signals import Signal
-from .starts import Cause, Start, classify_starts
+from .starts import Cause, Start, classify_starts, without_thresholds
 from .water_bands import WaterBands, count_water_bands
 from .water_source import ONE_WATER, HouseWaters
 
@@ -194,6 +194,8 @@ def analyse(
         reasons = tuple(
             replace(r, cause=Cause.WATER_OTHER) if r.cause is Cause.WATER else r for r in reasons
         )
+    if not options.vt_thresholds_decide:
+        reasons = tuple(replace(r, cause=without_thresholds(r.cause)) for r in reasons)
     return Analysis(
         at=now,
         day=day,
