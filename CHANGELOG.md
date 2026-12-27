@@ -8,6 +8,8 @@ are GitHub pre-releases.
 
 ## [Unreleased]
 
+## [0.3.0] — 2026-12-27
+
 ### Before you update
 
 - **After the update, refresh Home Assistant's page** in the browser (Ctrl+F5): otherwise new
