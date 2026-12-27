@@ -4099,16 +4099,24 @@
             }
           },
           "confirm_floor": {
-            "title": "Czy podłoga jest zabezpieczona?",
-            "description": "Wtyczka tego nie wie. Zapisz tylko, gdy podłogę chroni ogranicznik temperatury działający bez prądu.\n\nGdy steruje wtyczka, woda dla podłogi ma od {lowest_water} do {maximum}. Zmienisz to w ustawieniach.\n\n[Więcej w dokumentacji]({guide})",
+            "title": "Czy podłoga ma zabezpieczenie przed przegrzaniem?",
+            "description": "- **Zalecane maksimum do codziennej pracy:** {advised_max}\n- **Granica bezpieczeństwa dla wylewki i rur:** {hot_floor}\n- **Twoje ustawienie:** od {lowest_water} do {maximum}\n\nZapisz tylko wtedy, gdy podłogę chroni osobny ogranicznik temperatury, który działa także bez prądu. Wtyczka nie może tego sprawdzić.\n\nZakres możesz zmienić w ustawieniach. [Więcej w dokumentacji]({guide})",
+            "menu_options": {
+              "save": "Zapisz",
+              "back": "Wróć"
+            }
+          },
+          "confirm_floor_high": {
+            "title": "Czy podłoga ma zabezpieczenie przed przegrzaniem?",
+            "description": "- **Zalecane maksimum do codziennej pracy:** {advised_max}\n- **Granica bezpieczeństwa dla wylewki i rur:** {hot_floor}\n- **Twoje ustawienie:** od {lowest_water} do {maximum}\n\n⚠ **Twoje maksimum jest wyższe niż zalecane do codziennej pracy.** Sprawdź, czy podłoga tego potrzebuje.\n\nZapisz tylko wtedy, gdy podłogę chroni osobny ogranicznik temperatury, który działa także bez prądu. Wtyczka nie może tego sprawdzić.\n\nZakres możesz zmienić w ustawieniach. [Więcej w dokumentacji]({guide})",
             "menu_options": {
               "save": "Zapisz",
               "back": "Wróć"
             }
           },
           "confirm_floor_mixed": {
-            "title": "Czy podłoga jest zabezpieczona?",
-            "description": "Wtyczka tego nie wie. Zapisz tylko, gdy podłogę chroni ogranicznik temperatury działający bez prądu.\n\n[Więcej w dokumentacji]({guide})",
+            "title": "Czy podłoga ma zabezpieczenie przed przegrzaniem?",
+            "description": "Zapisz tylko wtedy, gdy podłogę chroni osobny ogranicznik temperatury, który działa także bez prądu. Wtyczka nie może tego sprawdzić.\n\n[Więcej w dokumentacji]({guide})",
             "menu_options": {
               "save": "Zapisz",
               "back": "Wróć"
@@ -4116,15 +4124,15 @@
           },
           "confirm_limit": {
             "title": "Wysoki limit wody dla podłogówki: {maximum}",
-            "description": "Zwykła podłoga znosi najwyżej {hot_floor}, cieplejsza woda może ją uszkodzić. Zostaw tę wartość tylko za zgodą instalatora.\n\nGdy steruje wtyczka, woda dla podłogi ma od {lowest_water} do {maximum}. Zmienisz to w ustawieniach.\n\n[Więcej w dokumentacji]({guide})",
+            "description": "- **Zalecane maksimum do codziennej pracy:** {advised_max}\n- **Granica bezpieczeństwa dla wylewki i rur:** {hot_floor}\n- **Twoje ustawienie:** od {lowest_water} do {maximum}\n\n⚠ **Twoje maksimum przekracza granicę bezpieczeństwa i może uszkodzić wylewkę lub rury.** Zostaw je tylko za zgodą instalatora.\n\nZakres możesz zmienić w ustawieniach. [Więcej w dokumentacji]({guide})",
             "menu_options": {
               "save": "Zapisz",
               "back": "Wróć"
             }
           },
           "confirm_both": {
-            "title": "Czy podłoga jest zabezpieczona?",
-            "description": "Wtyczka tego nie wie. Zapisz tylko, gdy podłogę chroni ogranicznik temperatury działający bez prądu.\n\n**Wysoki limit wody dla podłogówki: {maximum}**\nZwykła podłoga znosi najwyżej {hot_floor}, cieplejsza woda może ją uszkodzić. Zostaw tę wartość tylko za zgodą instalatora.\n\nGdy steruje wtyczka, woda dla podłogi ma od {lowest_water} do {maximum}. Zmienisz to w ustawieniach.\n\n[Więcej w dokumentacji]({guide})",
+            "title": "Czy podłoga ma zabezpieczenie przed przegrzaniem?",
+            "description": "- **Zalecane maksimum do codziennej pracy:** {advised_max}\n- **Granica bezpieczeństwa dla wylewki i rur:** {hot_floor}\n- **Twoje ustawienie:** od {lowest_water} do {maximum}\n\n⚠ **Twoje maksimum przekracza granicę bezpieczeństwa i może uszkodzić wylewkę lub rury.** Zostaw je tylko za zgodą instalatora.\n\nZapisz tylko wtedy, gdy podłogę chroni osobny ogranicznik temperatury, który działa także bez prądu. Wtyczka nie może tego sprawdzić.\n\nZakres możesz zmienić w ustawieniach. [Więcej w dokumentacji]({guide})",
             "menu_options": {
               "save": "Zapisz",
               "back": "Wróć"
@@ -4177,8 +4185,16 @@
             }
           },
           "confirm_floor": {
-            "title": "Czy podłoga jest zabezpieczona?",
-            "description": "Wtyczka tego nie wie. Zapisz tylko, gdy podłogę chroni ogranicznik temperatury działający bez prądu.\n\nGdy steruje wtyczka, woda dla podłogi ma od {lowest_water} do {maximum}. Zmienisz to w ustawieniach.\n\n[Więcej w dokumentacji]({guide})",
+            "title": "Czy podłoga ma zabezpieczenie przed przegrzaniem?",
+            "description": "- **Zalecane maksimum do codziennej pracy:** {advised_max}\n- **Granica bezpieczeństwa dla wylewki i rur:** {hot_floor}\n- **Twoje ustawienie:** od {lowest_water} do {maximum}\n\nZapisz tylko wtedy, gdy podłogę chroni osobny ogranicznik temperatury, który działa także bez prądu. Wtyczka nie może tego sprawdzić.\n\nZakres możesz zmienić w ustawieniach. [Więcej w dokumentacji]({guide})",
+            "menu_options": {
+              "save": "Zapisz",
+              "back": "Wróć"
+            }
+          },
+          "confirm_floor_high": {
+            "title": "Czy podłoga ma zabezpieczenie przed przegrzaniem?",
+            "description": "- **Zalecane maksimum do codziennej pracy:** {advised_max}\n- **Granica bezpieczeństwa dla wylewki i rur:** {hot_floor}\n- **Twoje ustawienie:** od {lowest_water} do {maximum}\n\n⚠ **Twoje maksimum jest wyższe niż zalecane do codziennej pracy.** Sprawdź, czy podłoga tego potrzebuje.\n\nZapisz tylko wtedy, gdy podłogę chroni osobny ogranicznik temperatury, który działa także bez prądu. Wtyczka nie może tego sprawdzić.\n\nZakres możesz zmienić w ustawieniach. [Więcej w dokumentacji]({guide})",
             "menu_options": {
               "save": "Zapisz",
               "back": "Wróć"
@@ -4186,15 +4202,15 @@
           },
           "confirm_limit": {
             "title": "Wysoki limit wody dla podłogówki: {maximum}",
-            "description": "Zwykła podłoga znosi najwyżej {hot_floor}, cieplejsza woda może ją uszkodzić. Zostaw tę wartość tylko za zgodą instalatora.\n\nGdy steruje wtyczka, woda dla podłogi ma od {lowest_water} do {maximum}. Zmienisz to w ustawieniach.\n\n[Więcej w dokumentacji]({guide})",
+            "description": "- **Zalecane maksimum do codziennej pracy:** {advised_max}\n- **Granica bezpieczeństwa dla wylewki i rur:** {hot_floor}\n- **Twoje ustawienie:** od {lowest_water} do {maximum}\n\n⚠ **Twoje maksimum przekracza granicę bezpieczeństwa i może uszkodzić wylewkę lub rury.** Zostaw je tylko za zgodą instalatora.\n\nZakres możesz zmienić w ustawieniach. [Więcej w dokumentacji]({guide})",
             "menu_options": {
               "save": "Zapisz",
               "back": "Wróć"
             }
           },
           "confirm_both": {
-            "title": "Czy podłoga jest zabezpieczona?",
-            "description": "Wtyczka tego nie wie. Zapisz tylko, gdy podłogę chroni ogranicznik temperatury działający bez prądu.\n\n**Wysoki limit wody dla podłogówki: {maximum}**\nZwykła podłoga znosi najwyżej {hot_floor}, cieplejsza woda może ją uszkodzić. Zostaw tę wartość tylko za zgodą instalatora.\n\nGdy steruje wtyczka, woda dla podłogi ma od {lowest_water} do {maximum}. Zmienisz to w ustawieniach.\n\n[Więcej w dokumentacji]({guide})",
+            "title": "Czy podłoga ma zabezpieczenie przed przegrzaniem?",
+            "description": "- **Zalecane maksimum do codziennej pracy:** {advised_max}\n- **Granica bezpieczeństwa dla wylewki i rur:** {hot_floor}\n- **Twoje ustawienie:** od {lowest_water} do {maximum}\n\n⚠ **Twoje maksimum przekracza granicę bezpieczeństwa i może uszkodzić wylewkę lub rury.** Zostaw je tylko za zgodą instalatora.\n\nZapisz tylko wtedy, gdy podłogę chroni osobny ogranicznik temperatury, który działa także bez prądu. Wtyczka nie może tego sprawdzić.\n\nZakres możesz zmienić w ustawieniach. [Więcej w dokumentacji]({guide})",
             "menu_options": {
               "save": "Zapisz",
               "back": "Wróć"
@@ -4219,7 +4235,7 @@
         "step": {
           "limit": {
             "title": "Wysoki limit wody dla podłogówki: {maximum}",
-            "description": "Zwykła podłoga znosi najwyżej {hot_floor}, cieplejsza woda może ją uszkodzić. Zostaw tę wartość tylko za zgodą instalatora.\n\n[Więcej w dokumentacji]({guide})",
+            "description": "- **Zalecane maksimum do codziennej pracy:** {advised_max}\n- **Granica bezpieczeństwa dla wylewki i rur:** {hot_floor}\n\n⚠ **Twoje maksimum przekracza granicę bezpieczeństwa i może uszkodzić wylewkę lub rury.** Zostaw je tylko za zgodą instalatora.\n\n[Więcej w dokumentacji]({guide})",
             "menu_options": {
               "keep": "Zostaw",
               "change": "Zmień limit"
@@ -4236,7 +4252,7 @@
           },
           "confirm_limit": {
             "title": "Wysoki limit wody dla podłogówki: {maximum}",
-            "description": "Zwykła podłoga znosi najwyżej {hot_floor}, cieplejsza woda może ją uszkodzić. Zostaw tę wartość tylko za zgodą instalatora.\n\nGdy steruje wtyczka, woda dla podłogi ma od {lowest_water} do {maximum}. Zmienisz to w ustawieniach.\n\n[Więcej w dokumentacji]({guide})",
+            "description": "- **Zalecane maksimum do codziennej pracy:** {advised_max}\n- **Granica bezpieczeństwa dla wylewki i rur:** {hot_floor}\n- **Twoje ustawienie:** od {lowest_water} do {maximum}\n\n⚠ **Twoje maksimum przekracza granicę bezpieczeństwa i może uszkodzić wylewkę lub rury.** Zostaw je tylko za zgodą instalatora.\n\nZakres możesz zmienić w ustawieniach. [Więcej w dokumentacji]({guide})",
             "menu_options": {
               "save": "Zapisz",
               "back": "Wróć"
