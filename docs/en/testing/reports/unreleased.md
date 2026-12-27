@@ -7,14 +7,14 @@ The runs since the release 0.2.8. Its report, with the runs between 0.2.7 and it
 0.2.5's, with the runs between 0.2.4 and it, is [`0.2.5.md`](0.2.5.md); 0.2.4 holds 0.2.3's code,
 whose report, with every run before it, is [`0.2.3.md`](0.2.3.md), and 0.2.4's own is
 [`0.2.4.md`](0.2.4.md). The plain-language report of the runs below is
-[`2026-12-24-test-report.md`](2026-12-24-test-report.md). The next J4 code is `bd`; findings go on
-from O17 and L77.
+[`2026-12-24-test-report.md`](2026-12-24-test-report.md). The next J4 code is `bg`; findings go on
+from O18 and L79.
 
 | | |
 |---|---|
-| Version | not named yet. W32 (the water follows the rooms that call) on its own branch `claude/project-thread-97yo7l`, not merged into `qas`: commits 8fc8b3ee (code av), 33c0bf1a (aw), 31e4058c (ax), b245b78f (ay), 77b993d1 (az), 5f5e1cc2 (ba) and cf9de06c (bb); and 877895b9 (bc) on the branch `claude/project-thread-uxprmu`, which holds code bb and the measured building values (W34) |
-| Automated tests | the full set passed on all eight commits (section 3) |
-| J4 | the whole pack but 7 scenarios for parts the plugin no longer has or does not offer, and W32's own parts by hand (section 4). 144 of 144 scenarios started have passed, 181 of 186 runs; the five runs that failed were explained: all five scenarios passed when repeated. Three faults of the plugin found by hand: O12 and O13, fixed in code aw, and O17, fixed in code ay, all seen fixed; O14, found by B1, fixed in code bb and seen fixed. On codes bb and bc only what changed and all fifteen new scenarios for W32 were run, on the owner's word |
+| Version | not named yet. W32 (the water follows the rooms that call) on its own branch `claude/project-thread-97yo7l`, before it was merged into `qas`: commits 8fc8b3ee (code av), 33c0bf1a (aw), 31e4058c (ax), b245b78f (ay), 77b993d1 (az), 5f5e1cc2 (ba) and cf9de06c (bb); and 877895b9 (bc) on the branch `claude/project-thread-uxprmu`, which holds code bb and the measured building values (W34). Since then all is in `qas`: e756b8fa (bd), d4c4c246 (be) and 7052bb67 (bf) |
+| Automated tests | the full set passed on all eleven commits (section 3) |
+| J4 | the whole pack but 7 scenarios for parts the plugin no longer has or does not offer, and W32's own parts by hand (section 4). 145 of 145 scenarios started have passed, 216 of 221 runs; the five runs that failed were explained: all five scenarios passed when repeated. Three faults of the plugin found by hand: O12 and O13, fixed in code aw, and O17, fixed in code ay, all seen fixed; O14, found by B1, fixed in code bb and seen fixed. On codes bb and bc only what changed and all fifteen new scenarios for W32 were run, on the owner's word; on codes bd, be and bf only what changed, 35 runs, all passed. One more fault, O18, was found while reading MV4's passed run on code be; fixed in code bf, seen fixed |
 
 ## 1. Version and code
 
@@ -28,6 +28,9 @@ from O17 and L77.
 | ba | 5f5e1cc2 | the plugin of code az with VT 13.0.2 as the tests' release: only the version it names changed (`vtherm_link.py`, translations) | 2026-12-25 19:33 – 19:53 UTC |
 | bb | cf9de06c | code ba + the history copy keeps parts of a second (O14); a room whose valve VT regulates counts as calling while the valve is open (VT's issue 2322); the simulator's circuits and the scenarios WC1 to WC6, WD1 to WD6 and WE1 to WE3 (L74); `scripts/deploy_test.sh` takes a branch and a commit (L75) | 2026-12-25 21:28 – 21:59 and 22:21 – 2026-12-26 00:30 UTC |
 | bc | 877895b9 | code bb + W34 and W53: the early value of the heat loss and of the heating threshold, the undo of their reset, the journal's entries for both, the lowest water by weather. `control.py`, `core/loop.py`, `core/guards.py`, `core/demand.py` and `core/water.py` are code bb's | 2026-12-25 21:43 – 21:46 and 22:21 – 2026-12-26 00:22 UTC |
+| bd | e756b8fa | `qas`, with W32, W34 and W53 merged, and: the burns VT ends early in the lowest water's verdict (W54), the setpoint sent beside the curve's water, the heating curve in the VTherm Dashboard (W57), every page setting saved, the water at once to 2 K below a warmer circuit's when it joins and "Floor curve ramp" (W55) | 2026-12-26 11:06 – 12:33 UTC |
+| be | d4c4c246 | code bd + the same rise at once beside a mixing valve that takes a position, the valve closed to match in the same step (W58); MV3 rewritten for it, WC7 new | 2026-12-26 18:46 – 20:19 UTC |
+| bf | 7052bb67 | code be + the fix of O18 (W60): a position valve's safety close always sent and repeated every minute, the boiler's water held where the valve still reports open with its sensor lost; MV4 and MV5 check it (L78) | 2026-12-26 21:04 – 2026-12-27 00:05 UTC |
 
 dd7acad0, one commit after code aw, changes D4 and its test only (L73). It was not deployed.
 
@@ -36,7 +39,7 @@ dd7acad0, one commit after code aw, changes D4 and its test only (L73). It was n
 | Part | Version |
 |---|---|
 | Home Assistant | 2026.12.1 |
-| Versatile Thermostat | 13.0.1 on codes av to az, the newest release and the tests' pin then; 13.0.2, released on 2026-12-25 at 18:00 UTC, on codes ba, bb and bc (`deployed.txt`) |
+| Versatile Thermostat | 13.0.1 on codes av to az, the newest release and the tests' pin then; 13.0.2, released on 2026-12-25 at 18:00 UTC, on codes ba to bf (`deployed.txt`) |
 | SmartPI | 1.2.0, the newest release and the tests' pin that day (`deployed.txt`) |
 | VTherm Dashboard | 0.5.2 |
 | `vtherm_api` | 0.15.0 |
@@ -63,6 +66,11 @@ in power shedding with thermostats over a climate entity. Then 7 took its entity
 unchanged, told the branch and the commit. **Code bc** went onto 1 and 7 the same way. 8 went from code ay to code bb before WE3; 3 stays on
 code az.
 
+**Codes bd, be and bf** went on in place with `scripts/deploy_test.sh`, from `qas`: bd onto 1, 2, 4
+and 7, be onto 1, 5 and 7, bf onto 2, 4, 5, 7 and 8. The deploy's record named the commit each time,
+and storage and recorder were copied before. Smart Boiler wrote no warning or error to Home
+Assistant's log in these runs, but C6's two about the outdoor temperature it takes away.
+
 **Code aw** went onto 2, 4, 5, 8, 1 and 3 in place, each once its scenarios of code av were over,
 and onto 7 set up afresh as the stand-alone role. 5 was the gateway role for Q2 and is the entity
 role again. R2 to R19, U1, U2, N1 to N10, N12, K, G, H, L1, most of C and D, E1, E2, E7, F, MV1 to
@@ -80,6 +88,9 @@ The early warnings on newer releases were skipped in both.
 
 Codes ax, ay, az, ba, bb and bc: the full set passed (workflow runs 51765468300, 51781352688,
 51800966474, 51835674933, 51844432498 and 51850522093).
+
+Codes bd, be and bf: the workflow Tests passed on each commit in `qas` (runs 51937703708,
+51990738472 and 52007297795).
 
 ## 4. J4 in the test Home Assistant
 
@@ -177,6 +188,7 @@ them. "Not run" rows: the runner refused, nothing was tested.
 | C4 | 4 (gateway) | av | 19:36–19:45 | pass | hand-back failed alarm on at once; still on after 3 min; retried and taken: [('setpoint', 20.0), ('ch', True), ('setpoint', 0)]; alarm cleared; nothing more sent |
 | C5 | 4 (gateway) | av | 19:45–19:52 | pass | the gateway back 11 s after the reset; sent again 6.4 s after it was read back (one control step: 10 s); override held again; no hand-back; state idle; alarms on: [] |
 | C6 | 2 (gateway) | aw | 22:13–23:27 | pass | held: held ['outdoor_held', 'demand']; repair issue after 15 min: ['zone_cycle_short_…', …; then the stand-in named: average_24h ['outdoor_average', 'demand'] |
+| C6 | 2 (gateway) | bd | 11:08–12:22 | pass | the last reading held, the repair issue after 15 min; then the last day's mean; a reading back ends both. No fall from the cold day to see: the day's mean stood in |
 | C7 | 2 (gateway) | aw | 23:27–23:51 | pass | loss 1: handed back after 305 s; loss 2: handed back after 310 s; first loss: back within 3 min (70 s); second loss within the hour: back after about 10 min (611 s) |
 | D1 | 4 (gateway) | av | 20:16–20:35 | pass | no alarm before the counted sends (4 min); write ignored alarm after them (by 12.7 min); never another controller; not handed back (heating); nothing handed back; not sent again this session |
 | D2 | 4 (gateway) | av | 20:35–20:51 | pass | setpoints sent; no alarm; not handed back |
@@ -201,11 +213,13 @@ them. "Not run" rows: the runner refused, nothing was tested.
 | DB1 | 1 (gateway) | av | 18:54–18:56 | pass | the dashboard's entry loaded: 'loaded'; the dashboard lists the plugin: as the frontend reads it; alarms: as the frontend reads it; VT's thermostats as the dashboard lists them: ['zone_bath', 'zone_bedroom', 'zone_living'] |
 | DB1 | 3 (relay) | aw | 01:30–01:32 | pass | the dashboard's entry loaded: 'loaded'; the dashboard lists the plugin: as the frontend reads it; alarms: as the frontend reads it; VT's thermostats as the dashboard lists them: ['zone_bath', 'zone_bedroom', 'zone_living'] |
 | DB1 | 7 (stand-alone) | aw | 22:42–22:44 | pass | the dashboard's entry loaded: 'loaded'; the dashboard lists the plugin: as the frontend reads it; alarms: as the frontend reads it; VT's thermostats as the dashboard lists them: ['zone_bath', 'zone_bedroom', 'zone_living'] |
+| DB1 | 2 (gateway) | bd | 11:06–11:08 | pass | every contribution mounted at 1280 px in English and 390 px in Polish, no error, and again after a reload; the new curve widget is among them |
 | E1 | 2 (gateway) | av | 20:03–20:34 | pass | max setpoint 48.0; reasons ['outdoor_sensor', 'demand', 'limit_circuit_max'] |
 | E2 | 2 (gateway) | av | 20:34–20:41 | pass | the living room keeps asking and the plugin heats for it (after 225 s); no hand-back |
 | E5 | 4 (gateway) | aw | 00:11–00:15 | pass | heating on before Stopped, the living room calling (L49): heating, ['outdoor_sensor', 'demand']; the burner burning before Stopped, no hot water (I26.1): flame on, hot water off |
 | E6 | 2 (gateway) | aw | 01:16–02:17 | pass | the boiler cycled: 9 starts in the hour; a zone called; heating off only with no zone calling: 123 switchings, wrong at [] s |
 | E7 | 1 (gateway) | av | 17:44–18:01 | pass | no zone calls, the circuit not asking: idle ['outdoor_sensor', 'no_demand']; heating for the circuit alone: heating ['outdoor_sensor', 'circuit_asks', 'limit_circuit_need', 'ramp'] |
+| E7 | 4 (gateway) | bd | 11:29–11:47 | pass | heating for the circuit alone; the water by the ramp to its need exactly, 50.0 °C; idle once it no longer asks |
 | F1 | 2 (gateway) | av | 20:41–20:53 | pass | four minutes: nothing yet ([('setpoint', 43.6), ('ch', True), ('setpoint', 43.6), ('ch', True), ('setpoint', 43.6), ('ch', True), ('setpoint', 43.6), ('ch', True), … |
 | F2 | 2 (gateway) | av | 20:53–21:05 | pass | four minutes: nothing yet ([('setpoint', 43.4), ('ch', True), ('setpoint', 43.4), ('ch', True), ('setpoint', 43.4), ('ch', True), ('setpoint', 43.4), ('ch', True), … |
 | G1 | 2 (gateway) | av | 21:21–21:22 | pass | no confirmed setpoint: refused where it is entered: {'base': 'confirmed_entity_missing'} |
@@ -223,20 +237,43 @@ them. "Not run" rows: the runner refused, nothing was tested.
 | M1 | 2 (gateway) | aw | 00:48–01:01 | pass | four minutes: control goes on; then the safe hand-back: [('setpoint', 20.0), ('ch', True), ('setpoint', 0)]; a blocker, not a latch: not_allowed; blocker monitor_failed; nothing written while it fails |
 | MV1 | 7 (entity) | av | 17:38–18:03 | pass | the boiler's water at the radiators' curve: 39.9, the curve 39.9 ['outdoor_sensor', 'demand']; above the floor's need: the floor's target 29.6 + 5 K; the floor: the mixed water at its target 29.6 within 1.5 K (1050 s): 28.1 |
 | MV1 | 8 (stand-alone) | av | 17:48–17:57 | pass | the boiler's water at the radiators' curve: 39.9, the curve 39.9 ['outdoor_sensor', 'demand']; above the floor's need: the floor's target 29.6 + 5 K; the floor: the mixed water at its target 29.6 within 1.5 K (30 s): 29.2 |
+| MV1 | 5 (entity) | be | 18:46–19:15 | pass | the boiler at the curve, 39.9 °C; the floor's water 28.1–28.8 °C for 300 s, its target 29.6 |
+| MV1 | 8 (stand-alone) | bf | 22:39–22:51 | pass | the boiler at the curve, 39.9 °C; the floor's water 30.8–31.3 °C for 300 s, its target 29.6 |
+| MV1 | 5 (entity) | bf | 22:41–23:08 | pass | the boiler at the curve, 39.9 °C; the floor's water 28.1–28.6 °C for 300 s, its target 29.6 |
 | MV2 | 7 (entity) | av | 18:08–18:42 | pass | the boiler's water at the floor's need: 34.6, the floor's target 29.6 + 5 K ['outdoor_sensor', 'demand', 'mixing_only']; cooler than the radiators' curve: 34.6 < 39.9; written so: the last setpoint [34.5] |
 | MV2 | 8 (stand-alone) | av | 17:57–18:04 | pass | the boiler's water at the floor's need: 34.6, the floor's target 29.6 + 5 K ['outdoor_sensor', 'demand', 'mixing_only']; cooler than the radiators' curve: 34.6 < 39.9; written so: the last setpoint [34.6] |
+| MV2 | 5 (entity) | be | 19:15–19:44 | pass | the boiler at the floor's 29.6 + 5 K, `mixing_only`; the floor's water 28.2–28.7 °C for 300 s |
+| MV2 | 7 (entity) | bf | 22:39–23:13 | pass | the boiler at the floor's 29.6 + 5 K, `mixing_only`; the floor's water 28.2–28.6 °C for 300 s |
+| MV2 | 8 (stand-alone) | bf | 22:51–22:58 | pass | the boiler at the floor's 29.6 + 5 K, `mixing_only`; the floor's water 29.3–29.6 °C for 300 s |
 | MV3 | 7 (entity) | av | 18:42–19:04 | pass | the bedroom's call raises the water to the radiators' curve (330 s): (39.9, ['outdoor_sensor', 'demand']), the curve 39.9; held at the radiators' curve for 10 min: [] |
 | MV3 | 8 (stand-alone) | av | 18:08–18:31 | pass | the bedroom's call raises the water to the radiators' curve (330 s): (39.9, ['outdoor_sensor', 'demand']), the curve 39.9; held at the radiators' curve for 10 min: [] |
+| MV3 | 7 (entity) | bd | 12:05–12:32 | pass | the ramp to the curve in 330 s, as meant beside a valve on this code; held 10 of the 15 minutes; back 900 s after the last call |
+| MV3 | 7 (entity) | be | 18:46–19:38 | pass | the setpoint 38.0 °C at once, the curve 39.9; the valve from 49.9 to 38.3 % in that step (37.9 worked out) and still for two minutes; the floor's water 28.7–29.3 °C, no alarm; the hold as before |
+| MV3 | 8 (stand-alone) | bf | 21:04–21:29 | pass | a controller that takes a target: the ramp to the curve in 330 s, as meant; the hold as before |
+| MV3 | 7 (entity) | bf | 23:13–00:05 | pass | the setpoint 38.0 °C at once, the curve 39.9; the valve from 50.4 to 38.7 % in that step (38.7 worked out) and still for two minutes; the floor's water 28.8–29.4 °C, no alarm; the hold as before |
 | MV4 | 7 (entity) | av | 19:41–19:57 | pass | the valve opened by hand and stuck at 100.0 %; the mixed water past 47 °C; closed about 60 s after it passed the limit: the alarm after 65 s; the drive closed for safety: safety too_hot |
 | MV4 | 7 (stand-alone) | aw | 23:33–23:51 | pass | the mixed water past 47 °C; closed about 60 s after it passed the limit: the alarm after 60 s; the drive closed for safety: safety too_hot; the close written (20.0): [55.0, 37.5, 37.5, 20.0]; journaled: ['too_hot'] |
+| MV4 | 7 (entity) | be | 19:38–20:01 | pass | the alarm 65 s after the limit; the second stage 180 s later, the boiler capped at 45 °C; both alarms off after. **The pass hides O18**: no 0 % was written at the safety close (L78) |
+| MV4 | 7 (entity) | bf | 21:04–21:24 | pass | a sound valve opened by hand after a written 0 %: 0 % written as the alarm came, shut 125 s later, the boiler not capped (55.2 °C at least); the valve stuck: 0 % written 6 times, 60 s apart, the boiler capped at 45 °C; both alarms off after |
+| MV4 | 8 (stand-alone) | bf | 22:58–23:22 | pass | the alarm 65 s after the limit, the controller's lowest, 20 °C, written; the second stage 180 s later, the boiler capped at 45 °C; both alarms off after |
 | MV5 | 7 (entity) | av | 19:57–19:59 | pass | the alarm at once: after 10 s; the drive closed for safety: safety sensor_lost; closed: its command 0.0, 0.0 asked; the valve shut: 0.0 %; journaled: ['sensor_lost']; the radiators still heated: heating |
 | MV5 | 7 (stand-alone) | aw | 23:51–23:53 | pass | the alarm at once: after 10 s; the drive closed for safety: safety sensor_lost; closed: its command 20.0, 20.0 asked; journaled: ['sensor_lost']; the radiators still heated: heating; the sensor back: regulating, the alarm off: … |
+| MV5 | 7 (entity) | be | 20:01–20:03 | pass | the alarm after 10 s, the valve shut, the radiators still heated; regulating once the sensor is back |
+| MV5 | 7 (entity) | bf | 21:24–21:31 | pass | the alarm after 10 s, 0 % written after the loss, the valve shut, the radiators still heated; regulating once the sensor is back |
+| MV5 | 8 (stand-alone) | bf | 21:29–21:36 | pass | the alarm after 6 s, 20 °C written after the loss, the radiators still heated; regulating once the sensor is back |
 | MV6 | 7 (entity) | av | 19:59–20:06 | pass | the valve opened under control; the hand-back wrote 0.0: [0.0]; the drive let go: off; the valve left shut: 0.0 % |
 | MV6 | 7 (stand-alone) | aw | 23:53–23:57 | pass | the hand-back wrote 45.0: [45.0]; the drive let go: off; the hand-back wrote 30.0: [30.0]; the drive let go: off |
+| MV6 | 7 (entity) | be | 20:03–20:06 | pass | the hand-back wrote 0 %, the valve left shut |
+| MV6 | 5 (entity) | bf | 23:08–23:10 | pass | the hand-back wrote 0 %, the valve left shut |
+| MV6 | 8 (stand-alone) | bf | 23:22–23:31 | pass | found at 50 °C: 45 °C put back; found at 30 °C: 30 °C put back |
 | MV7 | 7 (entity) | av | 19:04–19:40 | pass | the circuit's target fixed: 35.0; the boiler's water the higher of the curve 39.9 and 40: 40.0 ['outdoor_sensor', 'demand', 'limit_circuit_need']; the fixed target: the mixed water at its target 35.0 within 1.5 K (1441 s): 33.6 |
 | MV7 | 7 (stand-alone) | aw | 23:57–00:05 | pass | the circuit's target fixed: 35.0; the boiler's water the higher of the curve 39.9 and 40: 40.0 ['outdoor_sensor', 'demand', 'limit_circuit_need']; the fixed target: the mixed water at its target 35.0 within 1.5 K (0 s): 34.5 |
+| MV7 | 5 (entity) | be | 19:44–20:19 | pass | the target 35.0 °C, the boiler 40.0; the floor's water 33.6–34.0 °C for 300 s |
+| MV7 | 5 (entity) | bf | 23:10–23:42 | pass | the target 35.0 °C, the boiler 40.0; the floor's water 33.6–34.2 °C for 300 s |
+| MV7 | 8 (stand-alone) | bf | 23:31–23:38 | pass | the target 35.0 °C, the boiler 40.0; the floor's water 35.3–36.4 °C for 300 s |
 | MV8 | 7 (entity) | av | 19:40–19:41 | pass | refused {'mixing_slope': 4.5}: {'mixing_slope.circuit_2': 'out_of_range'}; refused {'mixing_slope': 0.1}: {'mixing_slope.circuit_2': 'out_of_range'}; refused {'mixing_shift': 20.0}: {'mixing_shift.circuit_2': 'out_of_range'} |
 | MV8 | 8 (stand-alone) | av | 18:31–18:32 | pass | refused {'mixing_slope': 4.5}: {'mixing_slope.circuit_2': 'out_of_range'}; refused {'mixing_slope': 0.1}: {'mixing_slope.circuit_2': 'out_of_range'}; refused {'mixing_shift': 20.0}: {'mixing_shift.circuit_2': 'out_of_range'} |
+| MV8 | 7 (entity) | be | 20:06–20:07 | pass | a slope or a shift out of range refused, nothing stored; 1.2 and +3 K saved: the target 29.6 → 45.0 °C, never above; the curve put back |
 | N1 | 5 (entity) | av | 19:13–19:16 | pass | setpoint and heating switch sent again: [('setpoint', 40.0), ('ch', False), ('setpoint', 40.0), ('ch', False)]; alarms ['alarm_frequent_starts']; state idle |
 | N2 | 5 (entity) | av | 19:16–19:24 | pass | hand-back failed alarm while the device is away; the hand-back made once back: [('setpoint', 20.0), ('ch', True), ('setpoint', 0.0)]; alarm cleared after the retry checks |
 | N3 | 5 (entity) | av | 19:24–19:25 | pass | persistent: refused where it is entered: {'write_type': 'write_type_not_supported'}; unknown: refused where it is entered: {'write_type': 'write_type_not_supported'} |
@@ -324,13 +361,22 @@ them. "Not run" rows: the runner refused, nothing was tested.
 | WC1 | 4 (gateway) | bb | 21:35–21:42 | pass | the flue-gas sensor's state written: 201; the entry runs again (0 s); migrated to minor 36: 36; the options of the return by itself gone: []; control runs by itself: heating ['outdoor_sensor', 'demand'] (0 s); no new repair: [] |
 | WC2 | 4 (gateway) | bb | 22:21–22:32 | pass | the flue-gas sensor's state written: 201; the entry runs again (0 s); migrated to minor 36: 36; the options of the return by itself gone: []; after the update: not_allowed, blocked: ['circuits_water_not_answered'] |
 | WC3 | 1 (gateway) | bc | 22:21–23:44 | pass | the flue-gas sensor's state written: 201; the entry runs again (0 s); only the bedroom: the boiler's water 30.0, expected 30.0, whose ('calling', ['circuit_2']) ['outdoor_sensor', 'demand', 'mixing_only'] (0 s) |
+| WC3 | 1 (gateway) | bd | 11:06–12:28 | pass | the setpoint 37.9 °C in the first write after the radiators' call, their curve 39.9; the curve held 15 minutes; then the fall to 30 °C in 10 minutes |
+| WC3 | 2 (gateway) | bf | 21:04–22:33 | pass | as on code bd: 37.9 °C at once, the curve 39.9; held; the fall to 30 °C in 10 minutes |
 | WC4 | 2 (gateway) | bb | 22:21–22:39 | pass | the flue-gas sensor's state written: 201; the entry runs again (0 s); the boiler's water at the lower limit, 45: (45.0, ['outdoor_sensor', 'demand', 'limit_circuit_max']) (0 s); the curve asks for more throughout: 55.24 |
+| WC4 | 4 (gateway) | bf | 21:04–21:18 | pass | the boiler's water at the lower limit, 45.0 °C, and never above for 600 s, while the curve asks for 55.2 °C |
 | WC5 | 2 (gateway) | bb | 21:28–21:59 | pass | the flue-gas sensor's state written: 201; the entry runs again (0 s); each warning once, then saved: [{'base': 'floor_own_water'}, {'max_flow': 'max_flow_hot_floor'}]; saved again without a warning: [] |
+| WC5 | 4 (gateway) | bd | 11:06–11:29 | pass | both warnings at once, then saved; only the floor: 30.0 °C; a radiator room too: the curve's 39.9 °C |
+| WC5 | 4 (gateway) | bf | 21:18–21:36 | pass | both warnings at once, then saved; only the floor: 30.0 °C; a radiator room too: the curve's 39.9 °C |
 | WC6 | 4 (gateway) | bb | 22:32–22:41 | pass | the flue-gas sensor's state written: 201; the entry runs again (0 s); only the valve's circuit: the boiler's water 37.6, expected 37.58, whose ('calling', ['circuit_2']) ['outdoor_sensor', 'demand', 'mixing_only'] (0 s) |
+| WC6 | 4 (gateway) | bd | 11:47–11:58 | pass | only the valve's circuit: 37.6 °C, its curve + 8 K; the radiators too: 39.9 °C |
+| WC6 | 4 (gateway) | bf | 21:36–21:42 | pass | only the valve's circuit: 37.6 °C, its curve + 8 K; the radiators too: 39.9 °C |
+| WC7 | 1 (gateway) | be | 18:46–19:31 | pass | the paces in force 1 and 3 K a minute; nothing else written during the hold; the setpoints written fall at 3.0 K a minute, never below 30.4 °C |
 | WD1 | 5 (entity) | bb | 22:21–23:16 | pass | nothing blocks control with the circuit set up: []; both call: circuit 2 heats (10 s): {'circuit': 'second', 'phase': 'heating', 'target': 32.0, 'read_back': 32.0, 'fault': None} |
 | WD2 | 5 (entity) | bb | 23:16–23:45 | pass | nothing blocks control with the circuit set up: []; circuit 2 given back after 250 s for: not_shown; told: the alarm True, the repair second_circuit_lost; not before its two times: 250 s |
 | WD3 | 5 (entity) | bb | 23:45–00:07 | pass | nothing blocks control with the circuit set up: []; told that the boiler has none: True second_circuit_out_of_reach, …; nothing written to circuit 2: [] |
 | WD4 | 7 (entity) | bc | 22:21–23:21 | pass | nothing blocks control with the circuit set up: []; both call: circuit 2 heats (10 s): {'circuit': 'second', 'phase': 'heating', 'target': 32.0, 'read_back': 32.0, 'fault': None} |
+| WD4 | 7 (entity) | bd | 11:06–12:05 | pass | circuit 2's 32 °C written before its switch; the floor alone: the boiler at 37 °C after the hold; the pump off 889 s after its last call |
 | WD5 | 7 (entity) | bc | 23:21–23:40 | pass | nothing blocks control with the circuit set up: []; circuit 2 given back after 250 s for: not_shown; told: the alarm True, the repair second_circuit_lost_module_unconfirmed |
 | WD6 | 5 (entity) | bb | 21:38–21:53 | pass | nothing blocks control with the circuit set up: []; both call: circuit 2 heats (10 s): {'circuit': 'second', 'phase': 'heating', 'target': 32.0, 'read_back': 32.0, 'fault': None} |
 | WE1 | 7 (entity) | bc | 23:40–00:22 | pass | known as its lowest water after 610 s, by one test at [47.0]: 45.0; the journal tells it once: ['lowest_water_found']; its repair: {'value': '45 °C'} |
@@ -368,6 +414,16 @@ them. "Not run" rows: the runner refused, nothing was tested.
   WE3, each on one of the two commits as 4.2 shows, P2 on bc and the undo of a reset on bc. The rest
   of the pack was not repeated on them. WC3, WD1 and WD4 were first stopped by hand on bb without a
   result, then run in full.
+- **Codes bd, be and bf: a choice, on the owner's word.** 4.2 shows which scenarios ran on which.
+  MV8 ran on be only; WD4, E7, C6 and DB1 on bd only.
+- W60's second part: the boiler's water held after three minutes where the mixed water's sensor is
+  lost and the valve still reports open. In MV5 the valve closes; no scenario brings this about
+  (L79). Automated tests only, as for a safety close whose write failed and that goes out later.
+- W58 where the valve cannot follow the rise (hot water being made, a failed write, the boiler's
+  water already too warm): MV3 shows the rise at once only. Automated tests only.
+- W55's reason, a burner that goes out half a minute after it lights: the simulated boiler has no
+  fixed power at its start, so its water does not leap.
+- W54 was not run here: automated tests only.
 - VT's issue 2322, a room whose valve VT regulates: the simulator has no such room. Automated tests
   only.
 - The undo of a reset ran on simulated days, for the heat loss only, not for the heating threshold.
@@ -384,6 +440,7 @@ them. "Not run" rows: the runner refused, nothing was tested.
 | O15 | "Return by itself" can wait without end: with an OpenTherm wall thermostat on the gateway and "Thermostat's own water setpoint" not set, the quiet hour takes only 0 or the thermostat's request from before control. A program that changes that request, as at night, breaks the hour until the old request comes back. The option is off by default. 0.2.8 has the same code | medium, for those who use the option | the option is removed in 31e4058c |
 | O16 | A failed start that brings the count exactly back to its value before the boiler's own reset (1, 0, 1) is not counted: it reads as the gateway's moment of 0. By design in `_rises` | low, a known limit | none asked |
 | O17 | Control restored after a step aside, by the button or by off and on, while the other controller still holds its value: no step aside, against the guide's words. Control showed "heating" while the other's 62 °C stood; only "write ignored" told of it. 0.2.8 has the same rule for a value that stands at the start (not run there) | medium | fixed in b245b78f, seen fixed (4.1) |
+| O18 | A mixing valve that takes a position could be left open though its water was too hot: the safety close, 0 %, was written only where the plugin's own last command was above 0 %, whatever the valve showed. MV4 on code be: 0 % written at 19:44:59, the valve then opened by the runner, the alarm "valve closed" at 19:47:09 and no write until control went off at 20:00:15. The second stage still capped the boiler after three minutes. 0.2.8 has the same rule | medium, a floor's protection | fixed in 7052bb67, seen fixed: MV4 with a sound valve and with a stuck one |
 | L71 | Z7 failed where the count already stood at 2 | low, the runner | fixed in 33c0bf1a; passed on 7 from a count of 0; passed from a count of 2, which the fix is for, on 5 on code az. For that the simulator's count was raised to 2, then the recorder's database and the plugin's own stores were set aside, so no rise stood in the last day |
 | L72 | B7 saved while VT's boiler was off between two cycles | low, the runner | fixed in 33c0bf1a, passed |
 | L73 | D4 fails when its hour holds 06:00 or 22:00 UTC, the simulated thermostat's program | low, the runner | D4 rewritten in 31e4058c without that condition; passed on codes ax and ay, outside those hours |
@@ -391,3 +448,5 @@ them. "Not run" rows: the runner refused, nothing was tested.
 | L75 | `scripts/deploy_test.sh` cannot be told another branch or commit than `qas`'s newest, so a branch under test needs a changed copy, and one that moves on during a run cannot be deployed again | low, the tools | fixed in cf9de06c; codes bb and bc were deployed with it |
 | L76 | The pack has no scenario for: the button with a relay, the button refused while something else blocks, a value the other controller holds through the restore, a first start on such a value | medium, the pack | D9, D10, R20 and V12 in 77b993d1; all passed, D9 and D10 on both kinds of gateway |
 | L77 | R4 needs the relay's one rewrite of the day unspent and does not say so: run twice within a day it fails | low, the runner | fixed in 77b993d1; passed twice on 3 within the hour |
+| L78 | MV4 passed over O18: any 0 % written since it began to open the valve counted as the safety close, also one of the control loop's before the alarm | medium, the pack | fixed in 7052bb67: only a 0 % from the alarm on counts, and a sound valve is tried too; passed |
+| L79 | The pack has no scenario for a lost mixed water sensor with a valve that goes on reporting open, where the boiler's water is held after three minutes (W60) | low, the pack | open |

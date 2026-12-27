@@ -2,7 +2,7 @@
 
 Status: history — in English only; added to with each test run until this version is released, then kept as it is. The current documents: [the documentation map](../../README.md).
 
-**Tests of W32, "the water follows the rooms that call", in real Home Assistant installations with a simulated boiler, gateway and house, 24 and 25 December 2026, on its own branch at commits 8fc8b3ee, 33c0bf1a, 31e4058c, b245b78f, 77b993d1, 5f5e1cc2 and cf9de06c, and at 877895b9, which adds the measured building values, on Home Assistant 2026.12.1, Versatile Thermostat 13.0.1 (the last three commits on 13.0.2), SmartPI 1.2.0 and the VTherm Dashboard 0.5.2**
+**Tests of W32, "the water follows the rooms that call", in real Home Assistant installations with a simulated boiler, gateway and house, 24 to 26 December 2026, on its own branch at commits 8fc8b3ee, 33c0bf1a, 31e4058c, b245b78f, 77b993d1, 5f5e1cc2 and cf9de06c, at 877895b9, which adds the measured building values, and, once merged, at e756b8fa, d4c4c246 and 7052bb67, on Home Assistant 2026.12.1, Versatile Thermostat 13.0.1 (from 5f5e1cc2 on, 13.0.2), SmartPI 1.2.0 and the VTherm Dashboard 0.5.2**
 
 This is the plain-language report of the version after 0.2.8, one for the whole version. The
 detailed technical report is [`unreleased.md`](unreleased.md). The report of the tests before it is
@@ -12,16 +12,25 @@ detailed technical report is [`unreleased.md`](unreleased.md). The report of the
 
 - **Everything new in W32 works on the test installations.** The water follows the warmest circuit
   that calls, each circuit can have its own water, and the boiler can mix a second circuit itself.
-- **We found three faults in the plugin. All are fixed and seen fixed.** Failed starts of the boiler
+- **We found four faults in the plugin. All are fixed and seen fixed.** Failed starts of the boiler
   could be counted twice after two resets, which could raise a false alarm; 0.2.8 has this fault
   too. And with only the circuit that the boiler mixes itself heating, the page and the dashboard said that
-  nobody was calling for heat; the heating itself was right. The third is the next point.
+  nobody was calling for heat; the heating itself was right. The other two are the next points.
 - **Control now comes back only when you say so.** After the plugin has stepped aside for another
   controller, its notice in Repairs has a button, "Restore control"; it no longer comes back by
   itself. We found that with the other controller still holding its value, the plugin stayed in
   control on paper while the boiler ran at the other's temperature. Now it steps aside again after
   about six and a half minutes.
-- **What worked before still works.** We ran the whole set of tests, not a sample. Five tests failed
+- **A mixing valve is now always told to close when its water is too hot.** Before, if the plugin
+  had last sent "closed" and something else then opened the valve, it showed the valve as closed but
+  sent nothing. A second protection still held the boiler's water down after three minutes. 0.2.8 has
+  this fault too. Now the plugin sends the close at once and repeats it every minute.
+- **Radiators no longer wait a quarter of an hour for warm water.** When they start to call while a
+  floor heats, the boiler's setpoint goes at once to 2 °C below their water. Beside a mixing valve
+  that the plugin moves by position, the valve closes to match in the same step, and the floor's
+  water stayed within 1 °C of its target.
+- **What worked before still works.** On W32 we ran the whole set of tests, not a
+  sample; after it, only what each change touches. Five tests failed
   once and passed when repeated: four because of the moment or the state they started in,
   one because of a burn of a tenth of a second missing from the plugin's own copy of the history. That copy is
   now fixed, and the test passes.
@@ -31,7 +40,7 @@ detailed technical report is [`unreleased.md`](unreleased.md). The report of the
   VT's threshold, its settings, its decision missing for a while, and heating with a gateway without a
   thermostat.
 
-- **The last two versions passed all fifteen new tests for W32 and a short check of the rest.** The update from 0.2.8, the
+- **Commits cf9de06c and 877895b9 passed all fifteen new tests for W32 and a short check of the rest.** The update from 0.2.8, the
   history's copy, a floor with water of its own, a second circuit out of reach, the page's data, and
   undoing a reset of the measured heat loss after a restart.
 
@@ -46,6 +55,11 @@ detailed technical report is [`unreleased.md`](unreleased.md). The report of the
 | Floor rooms and radiators on one circuit, the floor with water of its own | works |
 | A second circuit that the boiler mixes, over ESPHome and with EMS-ESP's module: both circuits, only the floor, only the radiators | works, played on the simulator |
 | The same circuit in trouble: it keeps an old value, the boiler has none, or does not run it. It alone is given back and the rest heats on | works |
+| Radiators join a floor that heats: the setpoint rises at once, on two circuits straight from the boiler and beside a mixing valve moved by position | works |
+| "Floor curve ramp" set to 3 °C a minute: the water falls at that pace, after the 15 minutes | works |
+| A mixing valve opened by something else while its water is too hot: told to close, and shut two minutes later | works after the fix |
+| A mixing valve that is stuck open: told to close every minute, and the boiler's water held down after three | works |
+| No outdoor temperature at all: the last reading, then the day's mean | works |
 | A thermostatic valve on the floor, the boiler's water 10 °C over the floor's | works |
 | A boiler that cannot go below 45 °C: one test 2 °C warmer, then control goes on, with a notice | works |
 | Another controller that holds its own value: control steps aside | works |
@@ -84,9 +98,16 @@ detailed technical report is [`unreleased.md`](unreleased.md). The report of the
 - The comfort correction: this version does not offer it.
 - How often the boiler starts over several days: left out, as W32 does not change when it starts.
 
+- The boiler's water held down when the mixed water's sensor is lost and the valve still says it is
+  open: no test on the installations brings that about, only automated tests.
+- The setpoint's rise beside a mixing valve that cannot follow, as while hot water is made: automated
+  tests only.
+- A burner that goes out half a minute after it lights, the reason for the faster rise: our simulated
+  boiler does not do that.
 - A radiator whose valve Versatile Thermostat regulates itself: our simulator has none, so that
   change has automated tests only.
 
 ## What is left
 
-- Nothing for the coding session from these tests.
+- One test to add for the coding session: a lost mixed water sensor with a valve that still says it
+  is open (L79).
