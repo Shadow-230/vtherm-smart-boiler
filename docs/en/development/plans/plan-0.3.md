@@ -404,9 +404,12 @@ Fine-Grained Demand on 2026-12-14 and are kept here as the record.
     - **the time to react and the two limits, on real values** (the owner, 2026-12-28): the makers' least
       flow and pump overrun, and how often each time would act in the simulator, in houses on relays, on
       valves and mixed; apart while the burner burns, where no flow is the worse, and in the overrun.
-      The warning's times are no basis: no source for its 15 minutes was found in the project, and the
-      5 are a choice for now. Known so far: the overrun of VT's issue #2367 is about 3 minutes, which
-      neither time would catch alone; the simulator's is 5 minutes, an assumption;
+      The warning's 15 minutes came from one boiler seen running its pump on for so long
+      (`core/alarms.py`, 2026-09-25): an ATAG Q25S, status "pump overrun" for about 15 minutes after
+      heating was switched off, one user's report (GitHub, `diyless/opentherm-thermostat`, issue 74).
+      The 5 minutes are a choice for now. Known so far: overruns differ widely, about 3 minutes in VT's
+      issue #2367 and about 15 on that ATAG, so one fixed time misses the first and warns on the second
+      wherever every valve closes; the simulator's 5 minutes are an assumption;
     - the plugin as VT's decider: until now it was not to register as one ("After the
       release of VTherm Fine-Grained Demand", above); how it gives way to Zone Boiler Demand, and what holds while neither
       answers;
