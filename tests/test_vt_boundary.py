@@ -300,7 +300,7 @@ READS: dict[tuple[str, str], str] = {
     ("heat_now_return.py", "HeatNowReturn._until_back"): (
         "the setpoint entity the user picks and the confirmed setpoint: their changes"
     ),
-    ("websocket_api.py", "_meter_unit"): "the gas meter the user picks",
+    ("websocket_api.py", "gas_meter_unit"): "the gas meter the user picks",
     # VD6: the settings in the VTherm Dashboard open the plugin's own options flow.
     ("settings_ws.py", "_entry"): "the plugin's own config entries",
 }
