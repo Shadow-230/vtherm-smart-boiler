@@ -2500,4 +2500,4 @@ Wtyczka wymaga Home Assistanta 2026.11.0 lub nowszego (wymaga go najnowszy VT, 1
 a wtyczka jest na nim testowana), Versatile Thermostat 10.6.5 lub nowszego oraz
 `vtherm_api` 0.9.0 lub nowszego, instalowanego razem z VT i wtyczką. Licencja to
 AGPL-3.0-only.
-Domyślna lista Marketplace jest później.
+Wtyczka jest na domyślnej liście Marketplace od 2026-12-28.

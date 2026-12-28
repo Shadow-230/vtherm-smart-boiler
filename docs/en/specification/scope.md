@@ -2365,4 +2365,4 @@ candidate is a pre-release. How a release is made: `CONTRIBUTING.md`.
 The plugin needs Home Assistant 2026.11.0 or later (the newest VT, 13.0.2, needs it, and
 the plugin is tested on it), Versatile Thermostat 10.6.5 or later, and `vtherm_api` 0.9.0
 or later, installed with VT and the plugin. The license is AGPL-3.0-only. The
-Marketplace's default list comes later.
+plugin has been in the Marketplace's default list since 2026-12-28.
