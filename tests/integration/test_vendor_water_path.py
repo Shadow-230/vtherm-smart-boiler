@@ -376,7 +376,7 @@ async def test_the_false_warning_of_a_minimum_opening_is_gone(
     hass: HomeAssistant, freezer: Any, kind: str
 ) -> None:
     """A minimum opening of 15 %: VT's share is 2 % while the valve stands at 17 %. Read by the
-    share the warning came after 15 minutes with the pump on and water going through the valve;
+    share the warning came after its wait with the pump on and water going through the valve;
     read by the valve it never does."""
     zone, valve = zone_and_valve(kind)
     thermostat = valve_zone(kind, **settings_of({MIN_OPENING: "15"}))
@@ -397,16 +397,16 @@ async def test_the_missed_warning_of_an_opening_threshold_comes(
 ) -> None:
     """An opening threshold of 10 %: VT's share is 8 % and the valve stands at 0. Read by the
     share the valve counted as open and the warning never came; read by the valve it comes after
-    15 minutes with the pump on, and not before."""
+    5 minutes with the pump on, and not before."""
     zone, valve = zone_and_valve(kind)
     thermostat = valve_zone(kind, **settings_of({THRESHOLD: 10}))
     entry = await house(hass, thermostat, zone, 19.0, 18.8, pump=True)
-    alarm = await raise_time(hass, freezer, entry, 8)
+    alarm = await raise_time(hass, freezer, entry, 3)
     if PINNED:
         assert state_of(hass, valve) == 0.0
     assert entry.runtime_data.link.zone(zone).valve_open > 0.05
     assert alarm.active is False  # waiting
-    alarm = await raise_time(hass, freezer, entry, 9)
+    alarm = await raise_time(hass, freezer, entry, 4)
     assert alarm.active is True
     state = entry.runtime_data.link.zone(zone)
     assert state.water_path == pytest.approx(state_of(hass, valve) / 100.0)
