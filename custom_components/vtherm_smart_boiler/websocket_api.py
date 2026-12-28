@@ -592,12 +592,8 @@ def ws_days(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, An
         return
     since = msg.get("since")
     days = sorted(coordinator.daily.values(), key=lambda day: day.start)
-    data = coordinator.data
-    threshold = (
-        None if data is None else data.parameters.get(ParameterKey.HEATING_THRESHOLD).effective()
-    )
-    level = None if threshold is None else threshold.value
-    signature = energy_signature(days, level, coordinator.gas_key)
+    level = _heating_threshold(coordinator)
+    signature = signature_in_use(coordinator)
     # The weeks keep their band from every day kept, whatever its gas source: unchanged (W63).
     every_day = energy_signature(days, level)
     connection.send_result(
@@ -615,10 +611,27 @@ def ws_days(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, An
                 )
             ],
             "signature": _signature(signature),
-            "gas_unit": _meter_unit(hass, coordinator),
+            "gas_unit": gas_meter_unit(hass, coordinator),
             "gas_source": gas_source(coordinator.config),
             "gas_rates_offered": _gas_rates_offered(coordinator.config_entry.options),
         },
+    )
+
+
+def _heating_threshold(coordinator: SmartBoilerCoordinator) -> float | None:
+    """The heating threshold in use, °C; unknown before the first look at the boiler."""
+    data: MonitorData | None = coordinator.data  # none before the first look at the boiler
+    if data is None:
+        return None
+    threshold = data.parameters.get(ParameterKey.HEATING_THRESHOLD).effective()
+    return None if threshold is None else threshold.value
+
+
+def signature_in_use(coordinator: SmartBoilerCoordinator) -> Signature:
+    """The energy signature over the days kept of the gas source in use, through the heating
+    threshold in use (I10.7, W63): the page's and the AI assistants'."""
+    return energy_signature(
+        coordinator.daily.values(), _heating_threshold(coordinator), coordinator.gas_key
     )
 
 
@@ -632,7 +645,7 @@ def _gas_rates_offered(options: Mapping[str, Any]) -> bool:
     ) and signal_shown(options, Signal.MODULATION.value, True)
 
 
-def _meter_unit(hass: HomeAssistant, coordinator: SmartBoilerCoordinator) -> str | None:
+def gas_meter_unit(hass: HomeAssistant, coordinator: SmartBoilerCoordinator) -> str | None:
     """The gas meter's unit as its entity reports it now; ``None`` without a meter — the days'
     gas is then estimated in the unit of the boiler's gas figures (P-75)."""
     entity = coordinator.config.signals.get(Signal.GAS_METER)

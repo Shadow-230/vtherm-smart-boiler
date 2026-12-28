@@ -122,11 +122,11 @@ Krok po kroku, także ręcznie: [przewodnik, część 2][guide-install]. Potem
   Tam, gdzie jest zainstalowany własny panel VT, VTherm Dashboard, wtyczka pokazuje się też w nim
   — jej alarmy, kocioł teraz, zakładka Kocioł, widżet na każdym termostacie i jej ustawienia — i
   niczego nie trzeba ustawiać.
-- **Zapytaj asystenta AI o kocioł.** Osiem narzędzi tylko do odczytu w zestawie **Assist** Home
-  Assistanta — stan, alarmy, dziennik, palnik i diagnoza, krzywa, pomieszczenia, ciepła woda,
-  ustawienia —
-  dostępnych, gdy któraś encja wtyczki jest udostępniona asystentom głosowym. Żadne niczego nie
-  zmienia; to, co narzędzie odpowie, trafia do wybranego przez ciebie dostawcy AI.
+- **Zapytaj asystenta AI o kocioł.** Dziewięć narzędzi tylko do odczytu w zestawie **Assist** Home
+  Assistanta — stan, alarmy, dziennik, palnik i diagnoza, analizy, krzywa, pomieszczenia, ciepła
+  woda, ustawienia — dostępnych, gdy któraś encja wtyczki jest udostępniona asystentom głosowym.
+  Żadne niczego nie zmienia; to, co narzędzie odpowie, trafia do wybranego przez ciebie dostawcy
+  AI.
 - Każda opcja ma ostrożną wartość domyślną i opis, który mówi, co robi i czym ryzykuje.
 
 # Jak to wygląda

@@ -254,8 +254,8 @@ docs/                                     dokumentacja, osobny katalog na każdy
   odpowiada tylko dla zestawu Assist (`LLM_API_ASSIST`) i tylko wtedy, gdy jedna z jej własnych
   encji — włączona, z jej wpisu, znaleziona w rejestrze encji — jest udostępniona asystentowi
   wskazanemu w kontekście (`llm_context.assistant`), tak jak rozstrzyga to Home Assistant
-  (`exposed_entities.async_should_expose`). Zwraca `LLMTools`: osiem narzędzi (`Tool`) o nazwach
-  `vtherm_smart_boiler__…` (`boiler_status`, `alarms`, `journal`, `burner`, `heating_curve`,
+  (`exposed_entities.async_should_expose`). Zwraca `LLMTools`: dziewięć narzędzi (`Tool`) o nazwach
+  `vtherm_smart_boiler__…` (`boiler_status`, `alarms`, `journal`, `burner`, `analyses`, `heating_curve`,
   `rooms`, `hot_water`, `settings`), każde z ustawionym `integration` i oznaczone jako tylko do
   odczytu, idempotentne, nieniszczące i bez świata zewnętrznego, oraz krótki angielski tekst dla
   modelu: czym jest wtyczka i że jej narzędzia tylko czytają. Argumenty (`probatio`) przyjmuje
@@ -273,7 +273,12 @@ docs/                                     dokumentacja, osobny katalog na każdy
   `mixed_water`, `command` z `command_unit` — jednostką temperatury Home Assistanta dla napędu A,
   `%` dla B —, `state`, `safety_closed`, `valve_not_closing`), a `mixing_circuits` narzędzia
   krzywej — wodę każdego z nich (`follows`, `fixed_water`, `slope`, `shift`, `highest_water`,
-  `water_now`, `excess`). Oba nazywają encję
+  `water_now`, `excess`). Narzędzie analiz podaje liczby z zakładki Analizy: starty z ostatnich 28
+  dni, ich średnie i średnie każdej godziny według reguł strony (`core/day_starts.py`, tak jak
+  `frontend/src/analyses.ts`), i sygnaturę energetyczną z polecenia strony
+  (`websocket_api.signature_in_use`), każdą linię przez jej dwa końce. Pod ostrzeżeniem o czujniku
+  zewnętrznym VT narzędzie alarmów dodaje `outdoor`: `sensors`, `silent_since`, `rooms_cut` i, gdy
+  takie są, `rooms_not_exposed`, liczbę. Odpowiedzi o obiegach mieszanych nazywają encję
   tylko wtedy, gdy jest udostępniona pytającemu asystentowi, inaczej „wskazana, nieudostępniona”;
   temat główny i węzeł MQTT nigdy wartością — dziennik mówi `redacted`, ustawienia tylko, czy są
   ustawione. Każde

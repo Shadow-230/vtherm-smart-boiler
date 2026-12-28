@@ -18,6 +18,9 @@ are GitHub pre-releases.
   the last 24 hours and 7 days. It needs a restart indicator.
 - **Failed ignitions and flame losses**: the same card shows how many the boiler counted in the last
   24 hours and 7 days, and its own count. It needs the boiler's counts picked in Faults and safety.
+- **AI assistants (MCP)**: a ninth tool, Boiler analyses, tells the last four weeks' burner starts
+  and the gas against the weather over all days kept. The alarms' tool names the silent outdoor
+  sensor and the rooms cut, the status tool the restarts, failed ignitions and flame losses.
 - **Boiler data the gateway does not ask for**: the user guide tells how to make the gateway ask
   for failed ignitions, flame losses, the flame's current and the diagnostic code.
 
