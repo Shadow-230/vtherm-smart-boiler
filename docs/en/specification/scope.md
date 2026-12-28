@@ -769,7 +769,10 @@ takes the emitter types of its zones (S-33); the burner is shared.
 ### Zone algorithms — any
 
 - Core uses VT's data only, through `vtherm_api` (I12.7): the duty cycle and valve opening VT's
-  power hook reports, the room temperature against its target, whether a device is on.
+  power hook reports, the room temperature against its target, whether a device is on. One
+  exception: the rooms' valves and relays are the user's own devices, which VT names in
+  `entry_infos`; their state is read from Home Assistant, for the low-flow warning only, never
+  for control.
 - Nothing of SmartPI or Auto-TPI is read, and the plugin pauses no zone's learning (I12.9, the
   user's decision of 2026-11-25: pausing a zone algorithm is the user's). With control set up, one
   binary sensor, **Gives no heat**, is on while a room calls and the boiler gives it no heat —
@@ -895,10 +898,10 @@ This table says in which release each stage stands today; the releases are in th
 
 | Stage | Release |
 |---|---|
-| Monitor | 0.2 (released); 0.3 adds every signal the boiler gives, shown and judged; 0.4 adds where the starts come from |
+| Monitor | 0.2 (released); 0.5 adds every signal the boiler gives, shown and judged; 0.6 adds where the starts come from |
 | Advisor | later, in an order set when planned |
 | Curve (strategy A) | 0.2 (released) |
-| Anti-cycling | 0.4 counts what it would have saved and observes only; acting on it comes after VTherm Fine-Grained Demand's release, once the owner has decided |
+| Anti-cycling | 0.4 adds a least burn and a least pause, fixed numbers the user sets, off by default (the owner, 2026-12-28); 0.6 counts what the rest would have saved and observes only; acting on that comes once the owner has decided |
 | Curve tuning (strategy B) | later, in an order set when planned (learning on the water side) |
 | Forecast | later, after the learning on the water side |
 | DHW | 0.2 (released); example automations for "heat hot water now" came in 0.2.5 |
@@ -1758,9 +1761,12 @@ in K, as stored; shown in Home Assistant's unit, I14.13):
 - The relay's settings (§5 class 3): the "separate contact" tick, its state after a power cut,
   its switch-off timer, whether it reports its state, the repeat interval, the rest state and the
   optional proof that the boiler heats.
-- Low-flow warning when all valves have been closed for 15 minutes while the pump runs (the pump
-  runs on after the burner) — needs a pump-running or CH-active signal; off during hot water and
-  when a bypass or low-loss header is declared.
+- Low-flow warning when every way for the water has been closed for 5 minutes while the pump runs (a
+  pump that runs on longer than that after the burner may raise it too) — needs a pump-running or
+  CH-active signal; off during hot water and when a bypass or low-loss header is declared. A valve
+  counts by its own opening, a room on a relay by its relay. A room that cannot be read does not
+  decide: another one that is open clears the warning, and with none open it keeps its state for an
+  hour. A thermostat head that gives no opening leaves the warning inactive. It only informs.
 
 Defaults of the safety options and why (each is checked again on real boilers' data):
 
@@ -1881,7 +1887,7 @@ own, not found in any publication: the claim's hold (30 minutes then, 15 minutes
 | A zone takes heat above 5 % open, saturated at 95 % — for the learning, the alarms and the history; whether a zone calls follows VT's rule instead (above 0, 2026-10-14) | `core/readings.py` | existing |
 | Heat available: the flow 2 K above the return, or 3 K above the room without a return; 1 K hysteresis | `core/heat.py` | provisional (I8, decision C1) |
 | Plausible room reading −30 to 45 °C, one rule for every room reading | `core/limits.py` | a narrower range would hide a cold room from the alarm "handed back in frost" and the critical zone (S-06; provisional) |
-| Low-flow warning after 15 min | `core/alarms.py` | existing |
+| Low-flow warning after 5 min | `core/alarms.py`, `core/water_path.py` | decided (the owner, 2026-12-28; 15 min before), looked at again with W61; reads each valve's own opening and each relay's state |
 | Recognition period at most 10 min; grace 10 min | `core/zone_watch.py` | decided (decision 3) |
 | Relay out of reach 5 min | control | decided |
 | Untraced fall-back window 60 min; a send explains a fall-back within 120 s of a new value, the one rewrite never | guards | decided (answer E; the rewrite, 2026-10-13) |
@@ -2076,11 +2082,13 @@ valve is run since I28, §5), sending data outside.
 **One narrow exception, built later (the owner, 2026-12-15):** holding the rooms' valves open
 through the boiler pump's overrun after a heating burn, so that the pump does not run on against
 closed valves. Its conditions are set when it is planned (`plan-0.3.md`, W9). It is opt-in and off by
-default, and it holds the valves open only for the length of the overrun after a heating burn. On
+default. It holds only the last open valve: from the moment VT would close it while the burner still
+burns for heating, to the end of the overrun after that burn (the owner, 2026-12-28). With the least sum of openings
+switched on (W61, not built either), it holds as many open valves as that sum needs. On
 any failure — a valve that does not answer, a lost signal, a stop, a hand-back — the valves follow
 VT again. Everything else about the rooms' valves stays excluded: the plugin never opens or closes
 them for heating, never decides a room's heat, and never holds a valve against VT outside that
-overrun. It is not built yet.
+time. It is not built yet.
 
 ## 10. Assess alongside control
 

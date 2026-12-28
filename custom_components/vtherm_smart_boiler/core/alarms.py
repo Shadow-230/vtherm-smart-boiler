@@ -991,8 +991,10 @@ def _steady(series: Series[float], start: float, end: float, max_range: float) -
 
 
 # A pump runs on after the burner, and rooms close their valves as they warm: only a closed
-# circuit that lasts this long is a warning (S28; one boiler seen running on for 15 min, L3).
-LOW_FLOW_HOLD_S = 15 * 60.0
+# circuit that lasts this long is a warning (S28). 5 minutes by the owner's word of 2026-12-28,
+# 15 before: a pump that runs on longer — one boiler was seen to for 15 min (L3) — with every way
+# closed now gives the warning too; W61 looks at it again.
+LOW_FLOW_HOLD_S = 5 * 60.0
 
 
 def low_flow(
@@ -1005,11 +1007,16 @@ def low_flow(
     bypass: bool = False,
     has_dhw: bool = True,
 ) -> Alarm:
-    """Warning while the pump runs and every zone's valve has been closed for a while: no path
-    for the water.
+    """Warning while the pump runs and every zone's way for the water has been closed for a
+    while: no path for the water.
 
-    Only zones with a fresh, known valve opening count; a zone without one (e.g. a relay) could be
-    the open path, so it cannot be judged. ``pump_running`` comes from a pump-running or a
+    A zone's way is ``ZoneState.water_path`` (W62): a valve's own opening or a relay's on or off,
+    never VT's share (``valve_open``). Only fresh zones count. A way known to stand above
+    ``ZONE_OPEN`` in any of them settles it as not low flow, also beside a zone not known (the
+    value is the widest known, ``None`` where none is); so does a pump known to stand still,
+    whatever cannot be read. Only with the pump running and no open way does a zone whose way
+    is not known leave it not judged (``zone_without_valve``), since it could be the open path.
+    ``pump_running`` comes from a pump-running or a
     CH-active signal, each by its own age limit. Not judged during hot water (the pump may serve
     it), nor on a boiler with hot water (``has_dhw``) whose hot water is unknown (P-27: storage
     charging with the valves closed); off with a bypass or a low-loss header (the water always
@@ -1030,15 +1037,24 @@ def low_flow(
         reason = HOT_WATER
     elif not fresh:
         reason = "no_fresh_zone"
-    elif any(z.valve_open is None for z in fresh):
+    known = [z.water_path for z in fresh if z.water_path is not None]
+    widest = max(known, default=None)
+    # W62: a way known to be open, or a pump known to stand still, settles it as not low flow,
+    # whatever cannot be read; only a running pump with no open way and a zone not known leaves
+    # it not judged.
+    if (
+        reason is None
+        and pump_running
+        and len(known) < len(fresh)
+        and not (widest is not None and widest > ZONE_OPEN)
+    ):
         reason = "zone_without_valve"
     if reason is not None:
         held = settle(Alarm(kind, None, reason=reason), previous, now)
         if held.reason == HELD and held.active is True and previous is not None:
             held = replace(held, since=previous.since)
         return held
-    widest = max(z.valve_open for z in fresh if z.valve_open is not None)
-    if not (pump_running and widest <= ZONE_OPEN):
+    if not pump_running or widest is None or widest > ZONE_OPEN:
         return Alarm(kind, False, None, widest, ZONE_OPEN, known_at=now)
     since = now
     if previous is not None and previous.since is not None and previous.since <= now:

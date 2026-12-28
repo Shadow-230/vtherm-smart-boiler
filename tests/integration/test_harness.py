@@ -50,6 +50,54 @@ async def test_fake_zones_are_registered_as_vt(hass: HomeAssistant, zones: FakeZ
     assert state.attributes["valve_open_percent"] == pytest.approx(40)
 
 
+async def test_a_zone_has_no_valve_or_relay_unless_a_test_gives_one(
+    hass: HomeAssistant, zones: FakeZones
+) -> None:
+    """W62: a zone added plainly has no type and no devices in its ``entry_infos``, as before —
+    a type changes other logic — and only ``give_valves`` / ``give_relays`` say them, with the
+    entities' states."""
+    zones.add("living", hvac_action="heating")
+    plain = zones.thermostats["living"].entry_infos
+    assert "thermostat_type" not in plain
+    assert "underlying_entity_ids" not in plain
+    valves = zones.give_valves("living", [17, "unavailable", None], maximum=200)
+    infos = zones.thermostats["living"].entry_infos
+    assert infos["thermostat_type"] == "thermostat_over_valve"
+    assert infos["underlying_entity_ids"] == valves
+    first = hass.states.get(valves[0])
+    assert first is not None
+    assert (first.state, first.attributes["max"]) == ("17", 200)
+    second = hass.states.get(valves[1])
+    assert second is not None
+    assert second.state == "unavailable"
+    assert hass.states.get(valves[2]) is None  # no state at all
+    zones.set_valve("living", 40, 2)
+    assert hass.states.get(valves[2]).state == "40"  # type: ignore[union-attr]
+    regulated = zones.give_valves("living", 5, kind="over_climate_valve", maximum=None)
+    infos = zones.thermostats["living"].entry_infos
+    assert infos["thermostat_type"] == "thermostat_over_climate"
+    assert infos["auto_regulation_mode"] == "auto_regulation_valve"
+    assert infos["opening_degree_entity_ids"] == regulated
+    shown = hass.states.get(regulated[0])
+    assert shown is not None
+    assert "max" not in shown.attributes
+    relays = zones.give_relays("living", ["off", None], inverted=True, device_active=False)
+    infos = zones.thermostats["living"].entry_infos
+    assert infos["thermostat_type"] == "thermostat_over_switch"
+    assert infos["inverse_switch_command"] is True
+    assert infos["underlying_entity_ids"] == relays
+    assert hass.states.get(relays[0]).state == "off"  # type: ignore[union-attr]
+    assert hass.states.get(relays[1]) is None
+    thermostat = zones.thermostats["living"]
+    assert thermostat.members["is_device_active"] is False
+    zones.say_device_active("living", True)
+    assert zones.thermostats["living"].members["is_device_active"] is True
+    zones.say_device_active("living", None)
+    assert "is_device_active" not in zones.thermostats["living"].members
+    with pytest.raises(ValueError, match="nothing"):
+        zones.give_valves("living", 1, kind="nothing")
+
+
 async def test_fake_forecasts_answer_and_record(
     hass: HomeAssistant, forecasts: FakeForecasts
 ) -> None:

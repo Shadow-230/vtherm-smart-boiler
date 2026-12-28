@@ -86,6 +86,20 @@ wygasa i sterowanie zostaje włączone.
   tej wartości w VT — więc 1,5 kW to 1500 W w VT 13 i 1000 W w VT 12, a 0,8 kW to 800 W i 0
   (wyłączone). Prośba do autora VT o oba w API została napisana i nigdy
   nie wysłana; jeśli API VT kiedyś je poda, wyjątek zniknie.
+- **Droga dla wody, tylko dla ostrzeżenia o małym przepływie.** `ZoneState.water_path` (od 0 do 1,
+  `None`, gdy nieznana) mówi, jak otwarta jest droga wody pokoju; `ZoneState.water_path_told` mówi,
+  czy pokój w ogóle potrafi to powiedzieć — po typie termostatu i encjach, które wskazują jego
+  ustawienia, nigdy po chwilowym odczycie. Zawór jest czytany z własnej encji (stan względem jej
+  atrybutu `max`, 100, gdy go nie ma), wskazanej w `entry_infos`: `underlying_entity_ids` dla
+  `over_valve`, `opening_degree_entity_ids` dla `over_climate` z regulowanym zaworem. Przekaźnik
+  jest otwarty, gdy VT mówi, że urządzenie jest aktywne, a zamknięty, gdy VT już wystartował ten
+  termostat, nie zgłasza aktywnego urządzenia i każdy jego przekaźnik jest wyłączony
+  (`inverse_switch_command` oznacza przekaźnik działający odwrotnie). Encja
+  jest własnym urządzeniem użytkownika, czytanym z Home Assistanta tak jak czujnik okna, a nie
+  hakiem zaworu z `vtherm_api`: hak nic nie mówi o `over_valve` ani o przekaźniku, a otwarcie,
+  które VT zapisuje, różni się od udziału, który podaje (minimalne otwarcie, maksymalne
+  zamknięcie, próg otwarcia). Reguły są czyste, w `core/water_path.py`. `valve_open` zostaje
+  udziałem VT: sterowanie, historia pokoi i analizy czytają go jak dotąd.
 - **Moduł funkcji (feature manager) zarejestrowany w VT** (`feature_manager.py`, przez
   `register_feature_manager` z `vtherm_api`) to kanał, którym VT przekazuje każdy termostat.
   Zachowuje to, co mówi mu VT — jego `refresh_state` i hak mocy `async_on_underlying_power` — i nie

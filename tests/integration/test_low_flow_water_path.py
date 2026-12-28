@@ -1,0 +1,386 @@
+"""W62: the low-flow warning reads the valves and relays as they stand (``plan-0.3.md``,
+section B), through Home Assistant: the warning raised after 5 minutes with relays and valves
+together all closed and the pump on, cleared by one relay on or one valve above 5 %, held while a
+valve is lost — its entity still available —, and a boiler under control that gets the very same
+writes whatever the valves read: the warning only informs.
+
+The rig — the gateway, VT's zones and the boiler signals as fakes — is the control tests'.
+"""
+
+# The control tests' ``rig`` fixture is imported by name: each test's parameter of that name is
+# the fixture pytest injects, not a redefinition.
+# ruff: noqa: F811
+
+from __future__ import annotations
+
+from collections.abc import Callable
+from typing import Any
+
+import pytest
+
+from custom_components.vtherm_smart_boiler.core.alarms import (
+    HELD,
+    LOW_FLOW_HOLD_S,
+    UNKNOWN_HOLD_S,
+    Alarm,
+    AlarmKind,
+)
+from custom_components.vtherm_smart_boiler.core.signals import Signal
+
+from .harness import BOILER_ENTITIES
+from .test_control import (  # the rig fixture comes with them
+    EXPECTED,
+    STRAIGHT_CIRCUIT,
+    Rig,
+    add_entry,
+    options,
+    rig,  # noqa: F401
+    set_up,
+)
+
+pytestmark = pytest.mark.usefixtures("enable_custom_integrations")
+
+PUMP = BOILER_ENTITIES[Signal.PUMP_RUNNING]
+MINUTE = 60.0
+
+
+def with_pump(rig: Rig, **control: Any) -> dict[str, Any]:
+    """The rig's entry options with the pump's signal mapped, and the pump reported on — an
+    entity with no state before the set-up would leave the feature inactive for the pump."""
+    rig.hass.states.async_set(PUMP, "on")
+    entry_options = options(rig.zones, **control)
+    entry_options["signals"][Signal.PUMP_RUNNING.value] = PUMP
+    return entry_options
+
+
+async def run(rig: Rig, seconds: float, pump: bool = True) -> None:
+    """The clock on in half-minute steps, the pump's signal reported each time and the
+    coordinator's alarms read each time."""
+    assert rig.entry is not None
+    for _ in range(int(seconds // 30)):
+        rig.hass.states.async_set(PUMP, "on" if pump else "off")
+        await rig.advance(30, step=30)
+        await rig.entry.runtime_data.async_refresh()
+        await rig.hass.async_block_till_done()
+
+
+def low_flow(rig: Rig) -> Alarm:
+    assert rig.entry is not None
+    return rig.entry.runtime_data.data.alarms[AlarmKind.LOW_FLOW]
+
+
+def features(rig: Rig) -> dict[str, Any]:
+    return dict(rig.state("sensor", "features").attributes)
+
+
+def lost(index: int, reading: str | None) -> Callable[[Rig, list[str]], None]:
+    """What happens to one device of the house (0 the relay, 1 the valve, 2 the regulated valve)
+    before the set-up: its entity reads ``reading``, or has no state at all."""
+
+    def change(rig: Rig, entities: list[str]) -> None:
+        if reading is None:
+            rig.hass.states.async_remove(entities[index])
+        else:
+            rig.hass.states.async_set(entities[index], reading, {"min": 0, "max": 100})
+
+    return change
+
+
+async def closed_house(
+    rig: Rig, before: Callable[[Rig, list[str]], None] | None = None
+) -> list[str]:
+    """Three rooms, none taking water: one on a valve at 0, one on a valve VT regulates, held at
+    2 % of its opening (a minimum opening: the share VT tells is of no matter), and one on a
+    relay that is off, VT saying no device is active. The pump runs. Returns the relay's and
+    both valves' entities."""
+    zones = rig.zones
+    zones.set("living", hvac_action="idle", valve_open_percent=0, on_percent=0.0)
+    (valve,) = zones.give_valves("living", 0)
+    zones.add("den", hvac_action="idle", valve_open_percent=0, on_percent=0.0)
+    (regulated,) = zones.give_valves("den", 2, kind="over_climate_valve")
+    zones.add("bath", hvac_action="idle", on_percent=0.0)
+    (relay,) = zones.give_relays("bath", ["off"], device_active=False)
+    entities = [relay, valve, regulated]
+    if before is not None:
+        before(rig, entities)  # a device lost from the start, before the first judgement
+    await set_up(rig, add_entry(rig, with_pump(rig)))
+    return entities
+
+
+async def test_closed_valves_and_relays_together_raise_the_warning_after_five_minutes(
+    rig: Rig,
+) -> None:
+    """Valves and relays are one set: all closed with the pump on, the warning waits the 5
+    minutes (``LOW_FLOW_HOLD_S``) and then comes — an alarm entity on, a warning, with the widest
+    way (here 2 %)."""
+    await closed_house(rig)
+    assert features(rig)["low_flow"] == "available"
+    await run(rig, 4 * MINUTE)
+    waiting = low_flow(rig)
+    assert (waiting.active, waiting.reason) == (False, None)
+    assert waiting.value == pytest.approx(0.02)
+    assert rig.state("binary_sensor", "alarm_low_flow").state == "off"
+    await run(rig, 90)
+    assert LOW_FLOW_HOLD_S == 5 * MINUTE
+    on = low_flow(rig)
+    assert on.active is True
+    assert rig.state("binary_sensor", "alarm_low_flow").state == "on"
+
+
+@pytest.mark.parametrize("how", ["relay_on", "valve_above", "regulated_valve_above"])
+async def test_one_relay_on_or_one_valve_above_five_percent_clears_the_warning(
+    rig: Rig, how: str
+) -> None:
+    relay, valve, regulated = await closed_house(rig)
+    await run(rig, 6 * MINUTE)
+    assert low_flow(rig).active is True
+    if how == "relay_on":
+        rig.hass.states.async_set(relay, "on")
+        rig.zones.say_device_active("bath", True)
+    elif how == "valve_above":
+        rig.hass.states.async_set(valve, "6", {"min": 0, "max": 100})
+    else:
+        rig.hass.states.async_set(regulated, "6", {"min": 0, "max": 100})
+    await run(rig, 30)
+    cleared = low_flow(rig)
+    assert (cleared.active, cleared.since) == (False, None)
+    assert rig.state("binary_sensor", "alarm_low_flow").state == "off"
+
+
+async def test_a_valve_at_exactly_five_percent_is_still_closed(rig: Rig) -> None:
+    """The limit is unchanged: above 5 % is open, 5 % is not."""
+    _, valve, _ = await closed_house(rig)
+    rig.hass.states.async_set(valve, "5", {"min": 0, "max": 100})
+    await run(rig, 6 * MINUTE)
+    assert low_flow(rig).active is True
+
+
+async def test_a_valve_share_that_says_open_over_a_closed_valve_does_not_hide_the_warning(
+    rig: Rig,
+) -> None:
+    """The missed warning of 0.3.0: VT's share (here 60 %, the rig's own) says open while the
+    valve VT really sends stands closed (an opening threshold holds a small share back). The
+    warning reads the valve."""
+    await closed_house(rig)
+    rig.zones.set("living", hvac_action="heating", valve_open_percent=60, on_percent=0.6)
+    await run(rig, 6 * MINUTE)
+    assert low_flow(rig).active is True
+
+
+async def test_a_valve_open_over_a_share_of_zero_clears_the_warning(rig: Rig) -> None:
+    """The false warning of 0.3.0: VT's share 0 over a valve that stands open (a maximum closing
+    keeps a floor under it, a minimum opening lifts it)."""
+    _, valve, _ = await closed_house(rig)
+    await run(rig, 6 * MINUTE)
+    assert low_flow(rig).active is True
+    rig.zones.set("living", hvac_action="idle", valve_open_percent=0, on_percent=0.0)
+    rig.hass.states.async_set(valve, "40", {"min": 0, "max": 100})
+    await run(rig, 30)
+    assert low_flow(rig).active is False
+
+
+async def test_a_valve_lost_holds_the_warning_with_its_entity_still_available(rig: Rig) -> None:
+    """A valve or relay unavailable for a while leaves the feature available and the alarm held
+    as it was — on, with its first ``since`` —, never off and never unavailable; after an hour it
+    is unknown. Back at 0, it is the same warning, not a new wait."""
+    relay, valve, _ = await closed_house(rig)
+    await run(rig, 6 * MINUTE)
+    before = low_flow(rig)
+    assert before.active is True
+    rig.hass.states.async_set(valve, "unavailable")
+    await run(rig, 5 * MINUTE)
+    held = low_flow(rig)
+    assert (held.active, held.reason, held.since) == (True, HELD, before.since)
+    assert features(rig)["low_flow"] == "available"
+    assert rig.state("binary_sensor", "alarm_low_flow").state == "on"
+    rig.hass.states.async_set(valve, "0", {"min": 0, "max": 100})
+    await run(rig, 30)
+    again = low_flow(rig)
+    assert (again.active, again.since) == (True, before.since)
+    rig.hass.states.async_set(relay, "unavailable")
+    await run(rig, UNKNOWN_HOLD_S + 2 * MINUTE)
+    gone = low_flow(rig)
+    assert (gone.active, gone.reason) == (None, "zone_without_valve")
+    assert features(rig)["low_flow"] == "available"
+    assert rig.state("binary_sensor", "alarm_low_flow").state != "unavailable"
+
+
+async def test_a_valve_lost_beside_an_open_one_does_not_hold_the_warning(rig: Rig) -> None:
+    """An open way settles it: the warning clears at once though another valve is lost — until
+    now a lost valve kept its last share and the warning stayed an hour with a valve wide open."""
+    _, valve, regulated = await closed_house(rig)
+    await run(rig, 6 * MINUTE)
+    assert low_flow(rig).active is True
+    rig.hass.states.async_set(valve, "unavailable")
+    rig.hass.states.async_set(regulated, "30", {"min": 0, "max": 100})
+    await run(rig, 30)
+    cleared = low_flow(rig)
+    assert (cleared.active, cleared.reason) == (False, None)
+
+
+@pytest.mark.parametrize("reading", ["unavailable", "unknown", "abc", "nan", "-3", "101", None])
+async def test_a_valve_lost_from_the_start_never_raises_the_warning_from_the_closed_rooms(
+    rig: Rig, reading: str | None
+) -> None:
+    """Negative: the lost valve may be the open one — the others closed, however long, the
+    warning is never raised: not judged, nothing known before, so unknown at once, with its
+    reason."""
+    await closed_house(rig, lost(1, reading))
+    await run(rig, 20 * MINUTE)
+    alarm = low_flow(rig)
+    assert (alarm.active, alarm.reason) == (None, "zone_without_valve")
+    assert features(rig)["low_flow"] == "available"
+
+
+@pytest.mark.parametrize("reading", ["unavailable", "unknown", None])
+async def test_a_relay_lost_never_closes_the_way_and_never_raises_the_warning(
+    rig: Rig, reading: str | None
+) -> None:
+    """Negative: VT says "none active" also of a relay it cannot read — a relay lost, or one on
+    that VT does not see, is a way not known, not a closed one."""
+    relay, _, _ = await closed_house(rig, lost(0, reading))
+    await run(rig, 20 * MINUTE)
+    assert low_flow(rig).active is None
+    rig.hass.states.async_set(relay, "on")  # on while VT says none is active: still not known
+    await run(rig, 20 * MINUTE)
+    assert low_flow(rig).active is None
+
+
+async def outside_house(rig: Rig, device: str) -> list[str]:
+    """One room on a valve at 0, and a thermostat outside the boiler on purpose — a radiator the
+    user left open as the circuit's bypass, marked on its circuit — on a relay (``relay_on`` /
+    ``relay_off``) or on a valve that cannot be read (``valve_lost``). The pump runs."""
+    zones = rig.zones
+    zones.set("living", hvac_action="idle", valve_open_percent=0, on_percent=0.0)
+    zones.give_valves("living", 0)
+    stairs = zones.add("stairs", hvac_action="idle", on_percent=0.0)
+    zones.configure("stairs", used_by_controls_central_boiler=False)
+    if device == "valve_lost":
+        zones.give_valves("stairs", "unavailable")
+    else:
+        zones.give_relays("stairs", ["on" if device == "relay_on" else "off"])
+        zones.say_device_active("stairs", device == "relay_on")
+    entry_options = with_pump(rig)
+    entry_options["circuits"] = [{**STRAIGHT_CIRCUIT, "outside_boiler": [stairs]}]
+    await set_up(rig, add_entry(rig, entry_options))
+    return [stairs]
+
+
+async def test_an_outside_relay_that_is_on_is_a_way_for_the_water(rig: Rig) -> None:
+    """A thermostat outside the boiler on purpose, on a relay that VT says is active, is an open
+    way: with the room's valve closed the warning does not come."""
+    await outside_house(rig, "relay_on")
+    await run(rig, 17 * MINUTE)
+    alarm = low_flow(rig)
+    assert (alarm.active, alarm.reason) == (False, None)
+    assert alarm.value == 1.0
+
+
+async def test_an_outside_relay_that_is_off_is_a_closed_way(rig: Rig) -> None:
+    """The same relay off, VT saying no device is active and the relay reading its own "off":
+    closed with the rest — the warning comes after 5 minutes."""
+    await outside_house(rig, "relay_off")
+    await run(rig, 4 * MINUTE)
+    assert low_flow(rig).active is False
+    await run(rig, 3 * MINUTE)
+    assert low_flow(rig).active is True
+
+
+async def test_an_outside_valve_that_cannot_be_read_leaves_the_warning_unjudged(rig: Rig) -> None:
+    """Negative: the open radiator's valve lost — it may be the open way — and the room's valve
+    closed: not judged, never raised."""
+    await outside_house(rig, "valve_lost")
+    await run(rig, 20 * MINUTE)
+    alarm = low_flow(rig)
+    assert (alarm.active, alarm.reason) == (None, "zone_without_valve")
+
+
+async def test_a_pump_that_is_off_raises_no_warning_over_closed_ways(rig: Rig) -> None:
+    await closed_house(rig)
+    await run(rig, 20 * MINUTE, pump=False)
+    assert low_flow(rig).active is False
+
+
+async def test_a_pump_that_stops_clears_the_warning_even_with_a_valve_lost(rig: Rig) -> None:
+    """A pump known to stand still settles it as no low flow, whatever cannot be read: the
+    raised warning clears at once, not held."""
+    _, valve, _ = await closed_house(rig)
+    await run(rig, 6 * MINUTE)
+    assert low_flow(rig).active is True
+    rig.hass.states.async_set(valve, "unavailable")
+    await run(rig, MINUTE, pump=False)
+    cleared = low_flow(rig)
+    assert (cleared.active, cleared.reason) == (False, None)
+
+
+async def test_a_room_that_cannot_tell_leaves_the_feature_inactive(rig: Rig) -> None:
+    """A plain thermostat head (an ``over_climate`` whose valve VT does not regulate) gives no
+    opening and no relay: the warning is inactive for the house, as before — however the other
+    rooms read."""
+    zones = rig.zones
+    zones.give_valves("living", 0)
+    zones.add("head", hvac_action="idle", on_percent=0.0)
+    zones.configure(
+        "head",
+        thermostat_type="thermostat_over_climate",
+        underlying_entity_ids=["climate.fake_head_trv"],
+    )
+    await set_up(rig, add_entry(rig, with_pump(rig)))
+    attributes = features(rig)
+    assert attributes["low_flow"] == "inactive"
+    assert attributes["low_flow_missing"] == ["valve_openings"]
+    assert rig.state("binary_sensor", "alarm_low_flow").state == "unavailable"
+
+
+async def test_a_valve_lost_at_the_start_leaves_the_feature_available(rig: Rig) -> None:
+    """The feature is judged by the rooms' kinds, never by the reading of the moment: a valve
+    unavailable at the start is a room that can tell."""
+    rig.zones.give_valves("living", "unavailable")
+    await set_up(rig, add_entry(rig, with_pump(rig)))
+    attributes = features(rig)
+    assert attributes["low_flow"] == "available"
+    assert "low_flow_missing" not in attributes or attributes["low_flow_missing"] == []
+
+
+async def test_a_boiler_under_control_gets_the_very_same_writes_whatever_the_valves_read(
+    rig: Rig,
+) -> None:
+    """The warning only informs: the same rooms — the rig's, calling by VT's share — with the
+    pump running and the valve closed past the 5 minutes (the warning is on), then the valve
+    entity open, unavailable, nonsense, gone, or with a ``max`` too large for a float, give the
+    boiler the same writes, minute by minute: the curve's setpoint kept alive, heating on."""
+    rig.zones.give_valves("living", 0)
+    await set_up(rig, add_entry(rig, with_pump(rig)))
+    await rig.switch(True)
+    assert rig.gateway.calls[:2] == [("setpoint", EXPECTED), ("ch", True)]
+    await run(rig, 6 * MINUTE)
+    assert low_flow(rig).active is True  # the warning is on while control heats
+    assert rig.state("sensor", "control_state").state == "heating"
+    phases: list[list[tuple[str, Any]]] = []
+    readings: list[tuple[str | None, object]] = [
+        ("0", 100),
+        ("60", 100),
+        ("unavailable", 100),
+        ("abc", 100),
+        ("-5", 100),
+        ("101", 100),
+        (None, 100),
+        ("40", 10**400),
+        ("0", 100),
+    ]
+    for reading, maximum in readings:
+        if reading is None:
+            rig.hass.states.async_remove("number.fake_living_valve_0")
+        else:
+            rig.zones.valve_maximum["living"] = maximum
+            rig.zones.set_valve("living", reading)
+        mark = len(rig.gateway.calls)
+        await run(rig, MINUTE)
+        phases.append(rig.gateway.calls[mark:])
+        assert rig.state("sensor", "control_state").state == "heating", reading
+    assert phases[0], "control wrote nothing"
+    assert all(call in (("setpoint", EXPECTED), ("ch", True)) for call in phases[0])
+    for phase in phases[1:]:
+        assert phase == phases[0]
+    assert rig.gateway.setpoints()
+    assert set(rig.gateway.setpoints()) == {EXPECTED}

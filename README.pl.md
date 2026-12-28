@@ -225,8 +225,10 @@ Z prawdziwym kotłem: instalacja autora od 2026-12-08, przez OTGW po MQTT; potem
 | 0.2.6 Rysunek (wydane) | „Kocioł teraz” rysuje płynącą wodę, gdy pali się palnik, tam gdzie nie wybrano sygnału pompy |
 | 0.2.7 Wyłączenie przy cieple na zewnątrz (wydane) | centralne ogrzewanie wyłączone powyżej temperatury zewnętrznej, domyślnie włączone przy 20 °C; ciepła woda jak dotąd; Home Assistant instaluje zip każdego wydania |
 | 0.2.8 Poprawione usterki (wydane) | czujnik zewnętrzny uznany za zacięty albo za ciepły zostaje poza krzywą grzewczą, woda z kotła trzymana na maksimum obiegu z zaworem mieszającym, zgłoszenie, gdy zaworu nie udało się oddać, „Kocioł teraz”, gdy pokoje przestają wołać, modulacja palnika w VTherm Dashboard; testy na Versatile Thermostat 13 i SmartPI 1.2 |
-| 0.3 Własne dane kotła | każdy sygnał, który podaje kocioł, pokazany i oceniony; tylko odczyt i pokazywanie |
-| 0.4 Skąd biorą się starty | każdy start i minuta palnika w dobie z przyczyną oraz policzone, ile zaoszczędziłaby ochrona przed częstymi startami; tylko obserwuje |
+| 0.3.0 Woda dla obiegów, które wołają (wydane) | kocioł daje wodę tego wołającego obiegu, który potrzebuje najcieplejszej, a każdy obieg ma własną wodę; drugi obieg, który miesza kocioł; straty ciepła i próg grzania pokazywane wcześnie; krzywa grzewcza w VTherm Dashboard; zawór mieszający zawsze dostaje polecenie zamknięcia, gdy jego woda jest za gorąca |
+| 0.4 Dość przepływu wody, mniej startów | kocioł rusza tylko przy dość otwartych zaworach, zawór trzymany otwarty, aż pompa stanie, najkrótszy czas pracy i najkrótszy postój kotła; każde domyślnie wyłączone; wstrzymywanie kotła według otwarć wymaga Versatile Thermostat 13.1; nigdy zamiast bypassu, którego wymaga producent kotła |
+| 0.5 Własne dane kotła | każdy sygnał, który podaje kocioł, pokazany i oceniony; tylko odczyt i pokazywanie |
+| 0.6 Skąd biorą się starty | każdy start i minuta palnika w dobie z przyczyną oraz policzone, ile zaoszczędziłaby ochrona przed częstymi startami; tylko obserwuje |
 | Później, w kolejności ustalanej przy planowaniu | reszta układów obiegów (drugi obieg przez kocioł przy innych połączeniach, siłownik trójpunktowy mieszacza i pompa obiegu), temperatura wody, tryb jak termostat, lepsza znajomość kotła, podpowiedzi i uczenie po stronie wody, potem wyprzedzanie dla wolnych grzejników z zapisanych prognoz; domyślna lista Marketplace, więcej urządzeń |
 
 Cele są zamierzeniami, nie zobowiązaniami; każde wydanie zbiera dane dla następnego. Co jest

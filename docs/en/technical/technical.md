@@ -85,6 +85,20 @@ where the setpoint lapses by itself and control stays on.
   before — so 1.5 kW is 1500 W on VT 13 and 1000 W on VT 12, and 0.8 kW is 800 W and 0 (off).
   A request to VT's author for both in the API was drafted and never sent; if VT's API ever
   carries them, the exception goes.
+- **The way for the water, for the low-flow warning only.** `ZoneState.water_path` (0 to 1, `None`
+  where not known) says how open a room's way for the water is; `ZoneState.water_path_told` says
+  whether the room can tell at all, by its thermostat's type and the entities its settings name,
+  never by the reading of the moment. A valve is read from its own entity (state over its `max`
+  attribute, 100 where it has none) named in `entry_infos`: `underlying_entity_ids` for an
+  `over_valve`, `opening_degree_entity_ids` for an `over_climate` with a regulated valve. A relay
+  is open while VT says a device is active, and closed once VT has started the thermostat, says
+  none is active and every relay it drives reads off (`inverse_switch_command`: a relay that
+  works the other way round). The entity is the user's own device,
+  read from Home Assistant as the window sensor is, and not `vtherm_api`'s valve hook: that hook
+  tells nothing for an `over_valve` or a relay, and the opening VT writes differs from the share
+  it tells (minimum opening, maximum closing, opening threshold). The rules are pure, in
+  `core/water_path.py`. `valve_open` stays VT's share: control, the rooms' history and the
+  analyses read it as before.
 - **A feature manager registered with VT** (`feature_manager.py`, through `vtherm_api`'s
   `register_feature_manager`) is the channel VT hands each thermostat through. It keeps what VT
   tells it — its `refresh_state` and its power hook `async_on_underlying_power` — and publishes

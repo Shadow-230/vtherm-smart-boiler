@@ -32,6 +32,7 @@ the same place under `docs/pl/`.
 | [Test environment](testing/test-environment.md) | current | [yes](../pl/testing/test-environment.md) |
 | [Test reports: how they are made](testing/reports/README.md) | current | [yes](../pl/testing/reports/README.md) |
 | [Test report in progress](testing/reports/unreleased.md) | current | no |
+| [Test report of 0.3.0](testing/reports/0.3.0.md) | history | no |
 | [Test report of 0.2.8](testing/reports/0.2.8.md) | history | no |
 | [Test report of 0.2.7](testing/reports/0.2.7.md) | history | [yes](../pl/testing/reports/0.2.7.md) |
 | [Test report of 0.2.6](testing/reports/0.2.6.md) | history | [yes](../pl/testing/reports/0.2.6.md) |
@@ -61,7 +62,7 @@ the same place under `docs/pl/`.
 | [Test report of 2026-12-16, code an](testing/reports/2026-12-16-an-test-report.md) | history | no |
 | [Test report of 2026-12-18 and 19, code ao](testing/reports/2026-12-18-ao-test-report.md) | history | no |
 | [Test report of 2026-12-19, code ap](testing/reports/2026-12-19-ap-test-report.md) | history | no |
-| [Test report of the version in work, from 2026-12-24](testing/reports/2026-12-24-test-report.md) | history | no |
+| [Test report of 2026-12-24 to 26, version 0.3.0](testing/reports/2026-12-24-test-report.md) | history | no |
 | [Test report of 2026-12-22, version 0.2.8](testing/reports/2026-12-22-test-report.md) | history | no |
 
 **Current** documents change together with the code, in both languages in the same pull

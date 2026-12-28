@@ -1585,9 +1585,12 @@ pominięte celowo i wtyczka je rozróżnia:
   jako obejście obiegu. Z ustawień VT nie da się jej odróżnić od pominiętego zaznaczenia, więc
   naprawa pyta: **Napraw** oznacza wybrane jako celowo poza kotłem, w ich obiegu. Taka strefa
   dostaje wodę obiegu i nigdy nie prosi o ciepło. Nie jest pokojem, więc nie bierze udziału
-  w „Nie daje ciepła” ani sprawdzeniach pokoi. Jej zawór, gdy VT go podaje, liczy się jako
-  droga dla wody w ostrzeżeniu o małym przepływie. Formularz obiegu (**Celowo poza kotłem**)
-  pokazuje ten wybór i pozwala go cofnąć.
+  w „Nie daje ciepła” ani sprawdzeniach pokoi. Jej zawór lub przekaźnik, gdy wtyczka potrafi go
+  odczytać, liczy się jako droga dla wody w ostrzeżeniu o małym przepływie. Zaznacz więc tylko
+  termostat, przez którego grzejnik naprawdę płynie woda obiegu: zaznaczony tu grzejnik elektryczny
+  mógłby ukryć prawdziwe ostrzeżenie. Termostatu niezaznaczonego wtyczka nie sprawdza: gdy jego
+  grzejnik jest otwarty, a wszystkie pokoje zamknięte, ostrzeżenie byłoby fałszywe. Formularz
+  obiegu (**Celowo poza kotłem**) pokazuje ten wybór i pozwala go cofnąć.
 
 #### Obieg za zaworem mieszającym
 
@@ -2580,7 +2583,7 @@ nie zależą.
     rozwija to, czego alarm pilnuje, dlaczego jest włączony, co znalazł, jego próg, od kiedy trwa i
     dowody, które wtyczka zachowała. Alarmy, których nie da się teraz ocenić, są wymienione pod
     nimi; nie ma wśród nich alarmu, którego funkcja jest wyłączona — np. dlatego, że żaden pokój nie
-    podaje otwarcia zaworu.
+    podaje, czy jego zawór lub przekaźnik jest otwarty.
   - Potem sześć punktów kontrolnych: **Łączność z kotłem**, **Sygnały**, **Usterka kotła**,
     **Ciśnienie wody**, **Sterowanie** i **Diagnoza kotła**. Gdy diagnoza mówi, że warto się
     przyjrzeć kotłowi, wymienia znalezione problemy, np. częste starty. Punkt, którego wtyczka nie
@@ -3521,7 +3524,7 @@ Alarmy monitora. Informują; wtyczka dalej grzeje.
 | Częste starty | alarm: więcej startów w ostatniej godzinie niż limit — 12 albo 60 ÷ (czas blokady taktowania kotła + 2 min), gdy podasz ten czas, nigdy powyżej 12; ostrzeżenie: ponad 6 na godzinę przez ostatnie 3 godziny. Nazywa wyzwalacz startów i prawdopodobną przyczynę ([4.3](#43-kiedy-grzanie-się-włącza-i-wyłącza)) | sprawdź cykl w VT (10–15 min dla gazu, co najmniej 20 dla oleju), progi i opóźnienie aktywacji VT, krzywą i limity — zgodnie z przyczyną |
 | Niestabilny zapłon | 3 lub więcej paleń na ogrzewanie gaśnie w ciągu minuty od zapłonu w jednym wezwaniu do grzania (w ciągu 15 minut, gdy wezwanie nie jest znane), bez poborów ciepłej wody. Dowody dla tej reguły są słabe. Gdy wskazano liczniki kotła nieudanych startów albo za słabego sygnału płomienia (zaawansowane, Sygnały kotła), reguła zamiast tego używa tych liczników. Daje wtedy alarm przy wzroście o 3 lub więcej na którymkolwiek w ciągu doby — albo o liczbę prób zapłonu kotła, gdy ją podasz. Przy tych licznikach ostrzega też przy wzroście w 2 lub więcej z ostatnich 7 dni | zleć sprawdzenie |
 | Dryf histerezy c.o. | pasmo wł./wył. kotła z czasem się przesuwa: o więcej niż 3 °C od ostatniego dnia do dni 4–8 wcześniej (usterka). Albo przesuwa się w ciągu tygodni — mediany dzienne z ostatniego tygodnia wobec tych z 3 tygodni kończących się 3 tygodnie wcześniej, o więcej niż 3 °C albo dwa razy zwykły rozrzut z dnia na dzień. To powolny dryf: widać już około 1 °C na tydzień. Jego atrybut mówi, które. Mierzy się go na przerwach, które palnik robi sam w trakcie wezwania ciepła; gdy palenia kończą się z wezwaniem VT — jak przy sterowaniu wtyczki — takich przerw prawie nie ma i pokazuje „nie dotyczy”, zamiast zostać nieznanym. Dopóki nie da się go ocenić, mówi, ile przerw ma, a ile potrzeba | zleć sprawdzenie |
-| Brak przepływu: zawory zamknięte, pompa pracuje | wszystkie zawory zamknięte przy pracującej pompie przez 15 minut: woda nie ma którędy płynąć | sprawdź zawory albo obejście (bypass) |
+| Brak przepływu: zawory zamknięte, pompa pracuje | pompa pracuje, a droga dla wody w każdym pokoju jest zamknięta (otwarcie 5 % lub mniej) od 5 minut. Tam, gdzie pompa po zgaśnięciu palnika pracuje dłużej, ostrzeżenie może pojawiać się częściej. Zawór liczy się według własnego otwarcia, a pokój na przekaźniku jest zamknięty, gdy przekaźnik jest wyłączony. Gdy któregoś pokoju nie da się odczytać, ostrzeżenie kasuje inny, otwarty pokój albo zatrzymanie pompy; w przeciwnym razie trzyma ono ostatni stan przez godzinę, a potem jest nieznane. Pokój, którego głowica nie podaje otwarcia zaworu, wyłącza to ostrzeżenie dla całego domu | sprawdź zawory albo obejście (bypass); gdzie woda ma inną drogę, zaznacz **Bypass lub sprzęgło hydrauliczne** |
 | Za gorąca woda w obiegu | zasilanie powyżej temperatury alarmowej obiegu przez jego czas (obieg prosto z kotła: nie podczas grzania ciepłej wody). Alarm i jego tekst wymieniają obieg | sprawdź jego maksimum |
 | Długie palenie bez nagrzewania | palnik pracuje 3 h — razem z przerwami do 30 min, więc liczy się też kocioł, który ciągle gaśnie i startuje — a pomieszczenia się nie nagrzewają. Opis w całości pod tabelą. | woda za chłodna: podnieś krzywą; jeden pokój: ten pokój; za ciepła: obniż ją — krzywą, a w kotle wł./wył. jego własną nastawę wody |
 | Pokoje wciąż wołają | pokój woła 6 h, a kocioł ani razu nie ma postoju — te same pokoje przez cały ten czas poniżej nastaw o 0,5 °C lub więcej — więcej niż zwykłe wahanie regulatora pokoju — albo przy pełnym zapotrzebowaniu w VT. Pokoje wołające na zmianę się nie liczą. Kocioł ma postój, gdy nic nie prosi o ciepło dłużej niż jeden okres regulacji pokoi: najdłuższy z najdłuższego cyklu VT, 10 minut (jeden cykl przy 6 na godzinę, BRE 2017) i czasu blokady taktowania Twojego kotła, jeśli go podasz. Przerwa, gdy ciepło jest nadal wołane, to taktowanie kotła, a nie postój. Atrybuty wymieniają pokoje, a wpis w dzienniku pokazuje każdy pokój i od kiedy wołał, a także pokój, którego termometr milczy — ostatni pomiar w VT starszy niż opóźnienie bezpieczeństwa jego termostatu — i od jak dawna (**Dlaczego**) | woda dla nich za chłodna albo ich własne regulatory; zobacz przyczynę długiego palenia |
@@ -4095,8 +4098,9 @@ bramki nic nie ma, a moc elektryczna kotła tylko przy przekaźniku.
 - **Bypass lub sprzęgło hydrauliczne** — tylko na poziomie zaawansowanym, gdy wskazana jest
   pompa albo sygnał aktywnego ogrzewania. Zaznacz przy automatycznym zaworze bypassu albo sprzęgle
   hydraulicznym: zamknięte zawory nie zatrzymają tam przepływu, więc ostrzeżenie o małym
-  przepływie jest wyłączone. Domyślnie niezaznaczone. Zły wybór daje fałszywe ostrzeżenia albo
-  przemilcza prawdziwe.
+  przepływie jest wyłączone. Zaznacz też tam, gdzie woda ma drogę, której wtyczka nie widzi, na
+  przykład grzejnik poza VT: ostrzeżenie liczy tylko zawory i przekaźniki pokoi. Domyślnie
+  niezaznaczone. Zły wybór daje fałszywe ostrzeżenia albo przemilcza prawdziwe.
 - **Czujnik temperatury zewnętrznej** — szablon przechodzący na prognozę ukrywa awarię czujnika,
   a sprawdzenie porównuje wtedy prognozę z prognozą. Prognozę wskaż w encji pogody. Czujnik jest
   sprawdzany z encją pogody: zawieszony, odbiegający albo pokazujący samą prognozę jest wskazywany.
