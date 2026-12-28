@@ -471,15 +471,15 @@ Fine-Grained Demand on 2026-12-14 and are kept here as the record.
     way the plugin does not see — a radiator outside VT, an automatic bypass — it warns falsely until
     **Bypass or low-loss header** is ticked, or the open radiator is marked as outside the boiler on purpose.
     The documents and the changelog say so.
-  - **Tests.** Core: the warning by `water_path`, a zone's share beside it ignored; relays; one not known,
-    alone and beside an open one, with the warning on before.
-    The link, each input wrong, missing and mixed up: text, NaN, infinity, below 0, above `max`, a `max` that is
-    no number or 0, unavailable, missing; no list, an empty one, one of several lost beside a closed and beside
-    an open one; a relay unavailable, on while VT says no device is active (not known), inverted; VT not
-    started. Integration: the warning raised and cleared with relays and valves together, held while a valve is
-    lost; a boiler under control gets the very same writes whatever `water_path` reads. **With VT itself:** the three rows above and a plain valve, for both
-    kinds of valve, the valve opened first, then the demand gone; an `over_valve` never written to; a relay
-    off, on and unavailable; the warning itself on and off by them.
+  - **Tests.** Core: the warning by `water_path`, a zone's share beside it ignored; relays; one not known, alone
+    and beside an open one, with the warning on before. The link, each input wrong, missing and mixed up: text,
+    NaN, infinity, below 0, above `max`, a `max` that is no number or 0, unavailable, missing; no list, an empty
+    one, one of several lost beside a closed and beside an open one; a relay unavailable, on while VT says no
+    device is active (not known), inverted; VT not started. Integration: the warning raised and cleared with relays
+    and valves together, held while a valve is lost; a boiler under control gets the very same writes whatever
+    `water_path` reads. **With VT itself:** the three rows above and a plain valve, for both kinds of valve, the
+    valve opened first, then the demand gone; an `over_valve` never written to; a relay off, on and unavailable;
+    the warning itself on and off by them.
   - **The guards' record:** the new reads in `tests/test_vt_boundary.py`, with whose entities they are; the
     rooms' valves and relays beside the thermometer and the window sensor in `CLAUDE.md`.
   - **Documents:** the changelog; the user guide (the alarm, **Bypass or low-loss header**, a zone outside the
