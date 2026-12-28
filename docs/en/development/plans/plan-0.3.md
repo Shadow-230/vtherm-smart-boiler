@@ -347,6 +347,8 @@ Fine-Grained Demand on 2026-12-14 and are kept here as the record.
       the pump stops; with it off, the last open valve alone, as W9 has it.
     - The plugin gives out, for other plugins, the limit from which it lets the boiler start, with
       whether the boiler may start now, the reason and the sum now.
+    - Offered only from the VT release that asks a decider, 13.1.0, so that Auto-TPI does not learn from
+      cycles the guard left without heat. With an older VT the guard is not there.
   - **The owner's question: can Versatile Thermostat be told "no heat, though you call"?** Read in the
     code on 2026-12-28, not run:
     - **VT 13.0.2: no.** Auto-TPI skips a cycle only where VT's own central boiler was off all through
@@ -370,9 +372,6 @@ Fine-Grained Demand on 2026-12-14 and are kept here as the record.
       wrongly there too; the same answer to VT would cure it.
   - **Proposed, not decided:**
     - Off by default, for any house and boiler; the target group "Later" is a proposal too.
-    - Offered only from the VT release that asks a decider, 13.1.0, so that Auto-TPI never learns from a
-      cycle the guard left without heat. For an older VT, `vtherm_api` and VT would need a new place for
-      "the boiler gives no heat", which their author would have to add.
     - Outside the overrun the plugin never forces a valve open, to warm other zones or for the sum.
     - Smart Boiler works out the sum; Zone Boiler Demand only reads the result, answers VT by it and
       shows the reason. There it is planned after its 0.1, for now as an action of that plugin. The two
