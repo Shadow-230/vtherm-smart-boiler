@@ -1868,13 +1868,13 @@ jak zapisane; pokazywane w jednostce Home Assistanta, I14.13):
 - Ustawienia przekaźnika (§5 klasa 3): zaznaczenie „osobny styk”, jego stan po zaniku zasilania,
   jego zegar wyłączenia, czy zgłasza swój stan, odstęp powtarzania, stan spoczynku i opcjonalny
   dowód, że kocioł grzeje.
-- Ostrzeżenie o małym przepływie, gdy wszystkie drogi dla wody są zamknięte od 15 minut, a pompa
-  pracuje (pompa pracuje jeszcze po wyłączeniu palnika) — wymaga sygnału pracy pompy lub aktywnego
-  c.o.; wyłączone podczas c.w.u. i gdy zadeklarowano obejście lub sprzęgło hydrauliczne. Zawór
-  liczy się według własnego otwarcia, pokój na przekaźniku według przekaźnika. Pokój, którego nie
-  da się odczytać, nie rozstrzyga: ostrzeżenie kasuje inny, otwarty pokój, a gdy żaden nie jest
-  otwarty, trzyma ono swój stan przez godzinę. Głowica, która nie podaje otwarcia, zostawia
-  ostrzeżenie nieaktywne. Tylko informuje.
+- Ostrzeżenie o małym przepływie, gdy wszystkie drogi dla wody są zamknięte od 5 minut, a pompa
+  pracuje (może je wywołać też pompa, która po zgaśnięciu palnika pracuje dłużej) — wymaga sygnału
+  pracy pompy lub aktywnego c.o.; wyłączone podczas c.w.u. i gdy zadeklarowano obejście lub sprzęgło
+  hydrauliczne. Zawór liczy się według własnego otwarcia, pokój na przekaźniku według przekaźnika.
+  Pokój, którego nie da się odczytać, nie rozstrzyga: ostrzeżenie kasuje inny, otwarty pokój, a gdy
+  żaden nie jest otwarty, trzyma ono swój stan przez godzinę. Głowica, która nie podaje otwarcia,
+  zostawia ostrzeżenie nieaktywne. Tylko informuje.
 
 Wartości domyślne opcji bezpieczeństwa i dlaczego (każdą sprawdzamy ponownie na danych
 prawdziwych kotłów):
@@ -1999,7 +1999,7 @@ trzymanie roszczenia (wtedy 30 minut, od W32 15 minut albo jeden cykl), granice 
 | Strefa pobiera ciepło przy otwarciu powyżej 5 %, nasycona przy 95 % — dla nauki, alarmów i historii; to, czy strefa woła, wynika zamiast tego z reguły VT (powyżej 0, 2026-10-14) | `core/readings.py` | istniejące |
 | Ciepło dostępne: zasilanie 2 K powyżej powrotu albo 3 K powyżej temperatury pokoju, gdy nie ma powrotu; histereza 1 K | `core/heat.py` | tymczasowe (I8, decyzja C1) |
 | Wiarygodny odczyt pokoju od −30 do 45 °C, jedna reguła dla każdego odczytu pokoju | `core/limits.py` | węższy zakres ukryłby zimny pokój przed alarmem „oddane przy mrozie” i strefą krytyczną (S-06; tymczasowe) |
-| Ostrzeżenie o małym przepływie po 15 min | `core/alarms.py`, `core/water_path.py` | istniejące; czyta własne otwarcie każdego zaworu i stan każdego przekaźnika |
+| Ostrzeżenie o małym przepływie po 5 min | `core/alarms.py`, `core/water_path.py` | postanowione (właściciel, 2026-12-28; wcześniej 15 min), do ponownego sprawdzenia przy W61; czyta własne otwarcie każdego zaworu i stan każdego przekaźnika |
 | Okres rozpoznania najwyżej 10 min; karencja 10 min | `core/zone_watch.py` | postanowione (decyzja 3) |
 | Przekaźnik poza zasięgiem 5 min | sterowanie | postanowione |
 | Okno cofnięcia bez śladu 60 min; wysłanie wyjaśnia cofnięcie w ciągu 120 s od nowej wartości, jedyny ponowny zapis nigdy | strażnik zapisu | postanowione (odpowiedź E; ponowny zapis, 2026-10-13) |

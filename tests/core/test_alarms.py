@@ -956,8 +956,8 @@ def test_low_flow_is_not_judged_with_hot_water_unknown() -> None:
 
 
 def test_the_low_flow_wait_starts_again_after_a_gap() -> None:
-    """A gap it cannot judge — hot water, say — restarts the fifteen minutes' wait, as a
-    ``None`` restarts the alarm level's count."""
+    """A gap it cannot judge — hot water, say — restarts the wait, as a ``None`` restarts the
+    alarm level's count."""
     from custom_components.vtherm_smart_boiler.core.alarms import LOW_FLOW_HOLD_S, low_flow
     from custom_components.vtherm_smart_boiler.core.readings import ZoneState
 
@@ -965,20 +965,20 @@ def test_the_low_flow_wait_starts_again_after_a_gap() -> None:
         return [ZoneState("z", water_path=0.0, reported_at=t)]
 
     alarm = low_flow(closed(0.0), True, 0.0, None, None, dhw=False)
-    alarm = low_flow(closed(600.0), True, 600.0, None, alarm, dhw=True)  # a draw
-    alarm = low_flow(closed(660.0), True, 660.0, None, alarm, dhw=False)
+    alarm = low_flow(closed(120.0), True, 120.0, None, alarm, dhw=True)  # a draw
+    alarm = low_flow(closed(180.0), True, 180.0, None, alarm, dhw=False)
     assert (
         low_flow(closed(LOW_FLOW_HOLD_S), True, LOW_FLOW_HOLD_S, None, alarm, dhw=False).active
         is False
     )
-    due = 660.0 + LOW_FLOW_HOLD_S
+    due = 180.0 + LOW_FLOW_HOLD_S
     assert low_flow(closed(due), True, due, None, alarm, dhw=False).active
 
 
 def test_an_active_low_flow_warning_stays_on_through_a_held_refresh() -> None:
     """PB-64: an active warning, then one refresh it cannot judge (a draw, then hot water
     unknown), then the same closed circuit again: still on, with its first "since" — no new
-    fifteen minutes' wait. Negative: a warning not active yet still starts its wait again."""
+    wait. Negative: a warning not active yet still starts its wait again."""
     from custom_components.vtherm_smart_boiler.core.alarms import LOW_FLOW_HOLD_S, low_flow
     from custom_components.vtherm_smart_boiler.core.readings import ZoneState
 
@@ -1770,7 +1770,7 @@ def test_a_zone_not_known_beside_closed_ones_is_not_judged_and_held() -> None:
     assert (after_an_hour.active, after_an_hour.reason) == (None, "zone_without_valve")
 
 
-def test_a_lost_zone_starts_the_fifteen_minutes_again() -> None:
+def test_a_lost_zone_starts_the_wait_again() -> None:
     """A gap in what is judged restarts the wait, as every other gap does: closed, a zone lost
     for a moment, closed again — the wait counts from the second closed reading. An active
     warning keeps its first ``since`` through the gap (PB-64)."""
@@ -1781,13 +1781,13 @@ def test_a_lost_zone_starts_the_fifteen_minutes_again() -> None:
         return [share_zone(None, 0.0, t), second]
 
     first = low_flow(both, True, 0.0, None, None, dhw=False)
-    gap = low_flow(at(600.0, True), True, 600.0, None, first, dhw=False)
+    gap = low_flow(at(120.0, True), True, 120.0, None, first, dhw=False)
     assert (gap.active, gap.reason) == (False, HELD)
-    again = low_flow(at(660.0, False), True, 660.0, None, gap, dhw=False)
-    assert (again.active, again.since) == (False, 660.0)
+    again = low_flow(at(180.0, False), True, 180.0, None, gap, dhw=False)
+    assert (again.active, again.since) == (False, 180.0)
     early = low_flow(at(LOW_FLOW_HOLD_S, False), True, LOW_FLOW_HOLD_S, None, again, dhw=False)
-    assert early.active is False  # fifteen minutes from the first reading, not from the gap
-    due = 660.0 + LOW_FLOW_HOLD_S
+    assert early.active is False  # the wait from the first reading, not from the gap
+    due = 180.0 + LOW_FLOW_HOLD_S
     assert low_flow(at(due, False), True, due, None, again, dhw=False).active is True
 
 
@@ -1864,10 +1864,10 @@ def test_a_pump_known_to_stand_still_settles_the_warning_whatever_cannot_be_read
     assert (running.active, running.reason) == (True, HELD)
 
 
-def test_the_limit_and_the_wait_of_the_low_flow_warning_are_unchanged() -> None:
-    """W62 changes what is read, not the rule: 5 % and 15 minutes."""
+def test_the_limit_and_the_wait_of_the_low_flow_warning() -> None:
+    """5 % as before W62, and 5 minutes (the owner, 2026-12-28; 15 before)."""
     assert ZONE_OPEN == 0.05
-    assert LOW_FLOW_HOLD_S == 15 * 60.0
+    assert LOW_FLOW_HOLD_S == 5 * 60.0
 
 
 def test_a_circuit_whose_own_sensor_does_not_read_is_unread_not_unmeasured() -> None:

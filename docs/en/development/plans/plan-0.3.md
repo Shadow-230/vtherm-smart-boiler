@@ -350,7 +350,7 @@ Fine-Grained Demand on 2026-12-14 and are kept here as the record.
 - **W61 The boiler starts only with enough valves open: a least sum of openings** (the owner's idea,
   2026-12-28, after VT's discussion #2369; written down only, nothing built). An installation with no
   bypass has little water flow while one or two valves are barely open. Today the plugin only warns, and
-  only once every valve is at 5 % or less for 15 minutes (`low_flow`).
+  only once every valve is at 5 % or less for 5 minutes (`low_flow`; 15 until 2026-12-28).
   - **Settled by the owner** (2026-12-28):
     - Two settings: the boiler may start above X % and stops below Y %. The two may not be equal; read
       so: Y must be lower than X, and the form refuses anything else.
@@ -416,7 +416,9 @@ Fine-Grained Demand on 2026-12-14 and are kept here as the record.
   power from a smart plug may be picked as the pump's signal (about 20 W for the pump there).
 - **W62 The low-flow warning reads the valves as they stand** (the owner's yes, 2026-12-28: a fix of its
   own, before W61). The warning (`low_flow`) only informs; control does not change, nor do its limit of
-  5 % and its 15 minutes.
+  5 %. Its wait was 15 minutes; after W62 was built the owner made it 5 (2026-12-28), fixed, with no setting:
+  15 is too long. A pump that runs on longer than 5 minutes after the burner with every way closed now raises
+  it too; W61 looks at the warning's behaviour again.
   - **The fault, in 0.3.0** (checked on 2026-12-28 with VT 13.0.2 itself, for an `over_climate` whose valve
     VT regulates and for an `over_valve`): the plugin takes for a valve's opening the share VT's power
     hook tells (`applied_on_percent`). VT turns that share into the opening it writes by the valve's own
@@ -459,7 +461,7 @@ Fine-Grained Demand on 2026-12-14 and are kept here as the record.
     5. **An open way settles it:** one room known to stand above 5 % clears the warning, whatever the others
        give; only without one does a room that is not known leave it not judged. Until now a lost valve kept
        its last share, so without this a warning would stay on for an hour with a valve wide open. A valve
-       that drops out for a moment starts the 15 minutes again, as every gap in what is judged does. A pump
+       that drops out for a moment starts the wait again, as every gap in what is judged does. A pump
        known to stand still settles it too, whatever cannot be read: as in 0.3.0, a lost valve does not keep a
        warning on once the pump has stopped.
     6. The rules are pure, in `core/water_path.py`: `valve_reading(state, maximum)`, `widest_valve(openings)` and
@@ -488,7 +490,7 @@ Fine-Grained Demand on 2026-12-14 and are kept here as the record.
     it is active there for the first time: the scenarios that require no alarm at all now cover it too.
   - **Proposed, not decided, and not changed here:**
     - a plain thermostat head still leaves the warning inactive for the whole house;
-    - the pump's overrun mostly lasts a few minutes, so it never reaches the 15 minutes;
+    - an overrun shorter than the 5 minutes never raises it;
     - one valve at 6 % keeps the warning off, though many valves let no water through there; so does a relay
       on for seconds in each cycle, though a floor's actuator hardly opens then;
     - a J4 scenario that raises and clears the warning;
