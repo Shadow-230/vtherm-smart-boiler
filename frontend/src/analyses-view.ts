@@ -541,6 +541,12 @@ export class SmartBoilerAnalyses extends LitElement {
         outline-offset: -3px;
         border-radius: 4px;
       }
+      /* The browser's forced colours draw a transparent line too. */
+      @media (forced-colors: active) {
+        .section:not([aria-current="page"]) {
+          border-bottom-color: Canvas;
+        }
+      }
       .box {
         display: flex;
         flex-direction: column;
