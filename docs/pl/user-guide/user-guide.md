@@ -2167,18 +2167,19 @@ dane albo nie może ich odczytać, mówi o tym.
 pokazany: dzień pojawia się, gdy się skończy i wtyczka zapisze jego podsumowanie.
 
 - Zdanie u góry podaje średnią liczbę startów na dzień z ostatnich 7 dni i z tygodnia
-  wcześniejszego, z temperaturą na zewnątrz w obu: sama pogoda zmienia liczbę startów.
+  wcześniejszego, a gdy oba mają średnią, także temperatura na zewnątrz w obu: sama pogoda zmienia liczbę
+  startów.
 - Jeden słupek na każdy z ostatnich 28 dni, ostatnie 7 mocniejszym kolorem. Linia przerywana to
-  średnia ze wszystkich narysowanych całych dni.
-- Dzień jest **cały**, gdy wtyczka widziała palnik przez 90 % jego czasu. Średnia bierze tylko
-  całe dni i potrzebuje ich 4; gdy jest mniej, karta mówi, ile ma. Dzień z brakiem części danych to
+  średnia ze wszystkich narysowanych pełnych dni.
+- Dzień jest **pełny**, gdy wtyczka widziała palnik przez 90 % jego czasu. Średnia bierze tylko
+  pełne dni i potrzebuje ich 4; gdy jest mniej, karta mówi, ile ma. Dzień z brakiem części danych to
   słupek zakreskowany, dzień bez podsumowania to zakreskowana, pusta kolumna.
 - Pod dniami średnia liczba startów w każdej godzinie z ostatnich 4 tygodni. Godzina potrzebuje 4
-  dni z danymi. Wiele godzin z rzędu ze startami to taktowanie kotła.
-- **Wskazanie** dnia albo godziny pokazuje jej liczby w wierszu pod dniami; wygrywa to, co
-  wskazujesz najpierw, a potem to, co przytrzymane. Użyj myszy albo klawiatury (Tab, potem
-  strzałki, Home i End). Na telefonie dotknij albo przesuń palec w bok: każdy mijany słupek jest
-  przytrzymywany. Kliknięcie, dotknięcie, Enter albo spacja **przytrzymuje** dzień, a godziny
+  pełnych dni z danymi z tej godziny. Wiele godzin z rzędu ze startami to taktowanie kotła.
+- **Wskazanie** dnia albo godziny pokazuje liczby w wierszu pod dniami. Wiersz
+  pokazuje to, co wskazujesz, a gdy nic nie wskazujesz, to, co przytrzymane. Użyj myszy albo klawiatury (Tab, potem
+  strzałki, Home i End). Na telefonie dotknij albo przesuń palec w bok: przytrzymywany
+  jest kolejno każdy mijany słupek. Kliknięcie, dotknięcie, Enter albo spacja **przytrzymuje** dzień, a godziny
   pokazują wtedy ten dzień zamiast średniej. To samo jeszcze raz albo Escape go puszcza. Godziny
   działają tak samo, osobno.
 
@@ -2186,16 +2187,17 @@ pokazany: dzień pojawia się, gdy się skończy i wtyczka zapisze jego podsumow
 zewnętrznej. Zimniejsze dni biorą więcej gazu. Bez wybranego licznika gazu gaz jest szacowany z
 modulacji i dwóch stawek gazu, w jednostce danych gazu kotła.
 
-- **Wynik jest na początku**: o ile mniej albo więcej gazu dom zużywa pod sterowaniem niż bez
+- **Wynik jest na górze**: o ile mniej albo więcej gazu dom zużywa pod sterowaniem niż bez
   niego przy podobnej temperaturze na zewnątrz, a pod nim prawdopodobny zakres. Różnica pokazuje
   się tylko, gdy oba zakresy na siebie nie zachodzą; inaczej karta mówi, że nie widać jeszcze
   wyraźnej różnicy.
 - Rysunek pokazuje osobno dni tylko obserwowane i dni pod sterowaniem, każdą grupę z jej linią,
   jeśli ją ma. Pusty punkt to dzień w żadnej linii (ciepły albo bez gazu na grzanie). Pod nim
-  mały wiersz przy każdej grupie: o ile więcej gazu dziennie bierze każdy stopień chłodniej.
-- **Brak porównania** ma swój powód. Najczęściej trzeba poczekać: na więcej dni (każda grupa
-  potrzebuje 7 dni grzania; dzień bez sterowania przybywa tylko, gdy sterowanie jest wyłączone albo
-  nieustawione) albo na inną pogodę (dni muszą się różnić o 8 °C, 14,4 °F). Gdy gaz nie idzie za
+  mały wiersz przy każdej grupie: o ile więcej gazu dziennie zużywa dom na każdy stopień chłodniej.
+- **Jeszcze bez porównania** ma swój powód. Najczęściej trzeba poczekać na więcej dni: każda
+  grupa potrzebuje 7 dni grzania. Dzień bez sterowania przybywa tylko, gdy sterowanie jest
+  wyłączone albo nieustawione; dzień pod sterowaniem, gdy wtyczka steruje kotłem godzinę lub
+  dłużej. Albo na inną pogodę: dni muszą się różnić o 8 °C (14,4 °F). Gdy gaz nie idzie za
   pogodą, sprawdź licznik gazu albo modulację i stawki gazu.
 - **Pominięte dni**: dzień jest dopasowywany tylko ze źródłem gazu, którym go zmierzono. Po innym
   liczniku gazu albo innych ustawieniach gazu starsze dni są pomijane, a karta mówi, ile ich jest.

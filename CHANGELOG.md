@@ -26,7 +26,7 @@ are GitHub pre-releases.
 - **Analyses tab**: three sub-tabs (burner activity, energy, diagnostics). The burner's starts show
   as bars for each day of the last 4 weeks and for each hour, with the days that lack data marked,
   and the energy signature gives its result first and says what is missing where it has none. Days
-  measured with another gas source are left out of it. Before, the starts were a grid of hours and
+  measured with another gas source are left out of the signature. Before, the starts were a grid of hours and
   the signature showed figures such as R² and the balance temperature.
 
 ## [0.3.1] — 2026-12-28
