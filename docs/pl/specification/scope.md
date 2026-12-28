@@ -939,10 +939,10 @@ w README i w `docs/en/development/plans/plan-0.3.md`, „Releases after 0.2.5”
 
 | Etap | Wydanie |
 |---|---|
-| Monitor | 0.2 (wydane); 0.4 dodaje każdy sygnał, który daje kocioł, pokazany i oceniony; 0.5 dodaje, skąd biorą się starty |
+| Monitor | 0.2 (wydane); 0.5 dodaje każdy sygnał, który daje kocioł, pokazany i oceniony; 0.6 dodaje, skąd biorą się starty |
 | Doradca | później, w kolejności ustalanej przy planowaniu |
 | Krzywa (strategia A) | 0.2 (wydane) |
-| Ochrona przed częstymi startami | 0.5 liczy, ile by zaoszczędziła, i tylko obserwuje; działanie dopiero po wydaniu VTherm Fine-Grained Demand i po decyzji właściciela |
+| Ochrona przed częstymi startami | 0.4 dodaje najkrótszy czas pracy i najkrótszy postój, stałe liczby ustawiane przez użytkownika, domyślnie wyłączone (właściciel, 2026-12-28); 0.6 liczy, ile zaoszczędziłaby reszta, i tylko obserwuje; działanie tej reszty dopiero po decyzji właściciela |
 | Strojenie krzywej (strategia B) | później, w kolejności ustalanej przy planowaniu (uczenie po stronie wody) |
 | Prognoza | później, po uczeniu po stronie wody |
 | C.w.u. | 0.2 (wydane); przykładowe automatyzacje „grzej wodę teraz” doszły w 0.2.5 |

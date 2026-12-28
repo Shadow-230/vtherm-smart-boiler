@@ -223,8 +223,9 @@ testers' next.
 | 0.2.7 The outdoor cut-off (released) | central heating held off above an outdoor temperature, on by default at 20 °C; hot water as before; Home Assistant installs each release's zip |
 | 0.2.8 Faults put right (released) | an outdoor sensor found stuck or too warm stays out of the heating curve, the boiler's water held at a mixing circuit's maximum, a notice where a mixing valve could not be handed back, "Boiler now" once the rooms stop calling, the burner's modulation in the VTherm Dashboard; tested on Versatile Thermostat 13 and SmartPI 1.2 |
 | 0.3.0 Water for the circuits that call (released) | the boiler gives the water of the calling circuit that needs the warmest, each circuit with its own water; a second circuit the boiler mixes; the heat loss and the heating threshold shown early; the heating curve in the VTherm Dashboard; a mixing valve always told to close when its water is too hot |
-| 0.4 The boiler's own data | every signal the boiler gives shown and judged; reads and shows only |
-| 0.5 Where the starts come from | every start and burner minute of a day with its cause, and what anti-cycling would have saved, counted; observes only |
+| 0.4 Enough water flow, fewer starts | the boiler starts only with enough valves open, a valve held open until the pump stops, a least burn and a least pause of the boiler; each off by default; needs Versatile Thermostat 13.1 where the openings hold the boiler; never in place of a bypass the boiler's maker asks for |
+| 0.5 The boiler's own data | every signal the boiler gives shown and judged; reads and shows only |
+| 0.6 Where the starts come from | every start and burner minute of a day with its cause, and what anti-cycling would have saved, counted; observes only |
 | Later, in an order set when planned | the rest of the circuit layouts (a second circuit through the boiler on other connections, a three-point mixing actuator and the circuit's pump), the water temperature, the thermostat-like mode, the boiler known better, suggestions and learning on the water side, then anticipation for slow emitters from recorded forecasts; the Marketplace's default list, more devices |
 
 Targets are aims, not commitments; each release collects data for the next. What is

@@ -16,6 +16,10 @@ W57, W60 and W58's first part: the water by the circuits that call, and what goe
 this plan calls 0.3, the boiler's own data, is aimed at 0.4 on the board, and what it calls 0.4,
 where the starts come from, at 0.5. The text below keeps the numbers it was written with.
 
+**Moved again on 2026-12-28, by the owner.** 0.4 on the board is now W61 with W9, and W2 with W4: enough
+water flow, and a least burn and a least pause. The boiler's own data goes to 0.5 and where the starts
+come from to 0.6, W5 counted there. W58's rest stays at 0.3.1 or later, everything else under "Later".
+
 ## Start here
 
 For a session that picks 0.3 up:
@@ -129,7 +133,7 @@ the water temperature after them).
 - **Later, the order set when planned:**
   - a second circuit through the boiler — OpenTherm CH2, EMS-ESP HC2–HC4, two circuits fed straight
     from the boiler —, with W32 (the water following the emitters that call, in any layout);
-  - more mixing valves and pumps (W14's rest), with W9 and W61;
+  - more mixing valves and pumps (W14's rest);
   - the water temperature: W11's successor after its analysis, W12, W13;
   - the thermostat-like mode: W16, then W17;
   - the boiler known better: scope's S-60 read-only items (MemberID and supported messages, the
@@ -199,7 +203,7 @@ the water temperature after them).
   (deferred entirely, 2026-12-15); the issues to SmartPI's author (°F) and VT's author (the safety
   state); more devices built in; device templates T1 (testers) and T12 (the owner starts it);
   `DASHBOARD_VERSIONS` (when the dashboard moves into VT).
-- **Dropped (2026-12-15):** W4, W6, W15 (each says why). **Done:** the Marketplace's default list
+- **Dropped (2026-12-15):** W6, W15 (each says why); W4 too, until 2026-12-28 (back with W2). **Done:** the Marketplace's default list
   and VT's plugin list (the owner).
 
 ## Where 0.3 comes from
@@ -269,18 +273,31 @@ Fine-Grained Demand on 2026-12-14 and are kept here as the record.
   "Stopped", a fault or control off (the owner, 2026-12-09). It reverses the user's removal of the
   anti-cycling timers on 2026-09-25 (`plan-0.2.1.md`) and SAT's 3-min minimum burn listed as "not
   taken" (scope §8): the owner's later decision stands; scope §8 and §11 follow it.
+  **Moved by the owner on 2026-12-28** to 0.4 on the board, where W61 is, after VT's discussion #2309, whose point 2 asks for a least time on and a least time off; "for
+  now as a fixed value" (the owner, the same day).
+  - **Settled by the owner** (2026-12-28): a least burn and a least pause, both off by default, each a fixed
+    number the user sets, nothing worked out by itself. W4 comes back with it.
+  - **Put to the owner the same day, with no objection:** the plugin acts, it does not only count; and the
+    safeguards go before the least burn: the boiler stops when the valves close (W61's too small sum of
+    openings) or the water gets too hot. Proposed beside them: a boiler fault, VT's "Stopped", control off.
+  - **To settle in its step plan:** a least burn keeps the burner on after VT stopped calling, when the
+    valves may already be closing, and a least pause keeps a cold room waiting: scope §3, principle 12,
+    rules out both today and changes with the code. How Versatile Thermostat is told of the pause, so that
+    Auto-TPI does not learn from it, as in W61.
 - **W3 → VTherm Fine-Grained Demand (2026-12-14). Hysteresis on the heat call** (K4, 2026-11-17;
   ASHRAE Guideline 36): part of W1.
-- **W4 ✅ Dropped (the owner, 2026-12-15). The restart pause** of 3–5 min after a heating stop (K4,
+- **W4 Back with W2 (the owner, 2026-12-28), dropped on 2026-12-15. The restart pause** of 3–5 min after a heating stop (K4,
   2026-11-17). Tried on the simulator at I13.6 (2026-11-26) and not built: it cut no start; the
-  plugin's advice is a longer VT cycle (10–15 min).
+  plugin's advice is a longer VT cycle (10–15 min). It comes back as a fixed
+  number, off by default (W2, above), for the houses that need it.
   Still open in scope §11: whether a boiler's own timer acts after an OpenTherm "heating off", and
   rooms with fan convectors.
 - **W5 Duty cycling and a starts budget** (decision 13, the user, 2026-09-27): decided with W2 (W4
   dropped). It serves a boiler too strong for the load that lights and stops by itself while VT
   keeps calling (the 32-second burns of 2026-12-15), which a minimum burn of the call does not
   cover; 0.4 counts those starts first (`core/starts.py`, "the burner lit again while VT kept
-  calling").
+  calling"). It stays a count, in 0.6 on
+  the board (2026-12-28).
 - **W6 ✅ Dropped (the owner, 2026-12-15). "Gives no heat" held a few minutes after heat comes,** so
   a zone algorithm learns on real heating periods only (the owner, 2026-12-09, after SmartPI's
   author's view). SmartPI 1.1 does it itself: it holds its integral for its dead time after
@@ -328,8 +345,8 @@ Fine-Grained Demand on 2026-12-14 and are kept here as the record.
   - Never offered as a replacement for a bypass the boiler's maker asks for: on any failure the
     valves follow VT.
   - Kept by the owner on 2026-12-15, with a narrow exception in scope §9 (written by 0.2.5's W19):
-    its aim is the pump (less wear) and the bypass, not gas. After 0.4, whose W10 counts how often
-    the pump runs on against closed valves.
+    its aim is the pump (less wear) and the bypass, not gas. With W61, in 0.4 on the board, since
+    2026-12-28; W10's count of how often the pump runs on against closed valves comes after it.
 - **W61 The boiler starts only with enough valves open: a least sum of openings** (the owner's idea,
   2026-12-28, after VT's discussion #2369; written down only, nothing built). An installation with no
   bypass has little water flow while one or two valves are barely open. Today the plugin only warns, and
@@ -347,6 +364,11 @@ Fine-Grained Demand on 2026-12-14 and are kept here as the record.
       the pump stops; with it off, the last open valve alone, as W9 has it.
     - The plugin gives out, for other plugins, the limit from which it lets the boiler start, with
       whether the boiler may start now, the reason and the sum now.
+    - Offered only from the VT release that asks a decider, 13.1.0, so that Auto-TPI does not learn from
+      cycles the guard left without heat. With an older VT the guard is not there. VT 13.1.0 was still a
+      pre-release on 2026-12-28: W61 cannot go out before it is released, and moving the plugin and its
+      tests to it needs the owner's yes of its own.
+    - It goes out in 0.4 on the board, before the boiler's own data, and W9 with it.
   - **The owner's question: can Versatile Thermostat be told "no heat, though you call"?** Read in the
     code on 2026-12-28, not run:
     - **VT 13.0.2: no.** Auto-TPI skips a cycle only where VT's own central boiler was off all through
@@ -369,10 +391,7 @@ Fine-Grained Demand on 2026-12-14 and are kept here as the record.
     - The outdoor cut-off (W33) holds the boiler while VT calls already today, so Auto-TPI may learn
       wrongly there too; the same answer to VT would cure it.
   - **Proposed, not decided:**
-    - Off by default, for any house and boiler; the target group "Later" is a proposal too.
-    - Offered only from the VT release that asks a decider, 13.1.0, so that Auto-TPI never learns from a
-      cycle the guard left without heat. For an older VT, `vtherm_api` and VT would need a new place for
-      "the boiler gives no heat", which their author would have to add.
+    - Off by default, for any house and boiler.
     - Outside the overrun the plugin never forces a valve open, to warm other zones or for the sum.
     - Smart Boiler works out the sum; Zone Boiler Demand only reads the result, answers VT by it and
       shows the reason. There it is planned after its 0.1, for now as an action of that plugin. The two
@@ -849,7 +868,8 @@ owner's decisions, Opus for the coder and negative tests at its input boundaries
 
 1. **Principle 12 and I12** — answered (2026-12-14/15): the heat call went to a separate plugin
    that decides through VT; Smart Boiler keeps following VT.
-2. **The restart pause (W4)** — answered (2026-12-15): dropped.
+2. **The restart pause (W4)** — answered (2026-12-15): dropped; back with W2 since
+   2026-12-28.
 3. **Duty cycling (W5)** — kept as its own item (proposed, 2026-12-15); whether Smart Boiler may
    hold the burner against VT's call is decided later, ideally after VTherm Fine-Grained Demand.
 4. **Two circuits at once** — answered (2026-12-14): any layout, the owner's second priority,

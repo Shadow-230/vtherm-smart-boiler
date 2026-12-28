@@ -898,10 +898,10 @@ This table says in which release each stage stands today; the releases are in th
 
 | Stage | Release |
 |---|---|
-| Monitor | 0.2 (released); 0.4 adds every signal the boiler gives, shown and judged; 0.5 adds where the starts come from |
+| Monitor | 0.2 (released); 0.5 adds every signal the boiler gives, shown and judged; 0.6 adds where the starts come from |
 | Advisor | later, in an order set when planned |
 | Curve (strategy A) | 0.2 (released) |
-| Anti-cycling | 0.5 counts what it would have saved and observes only; acting on it comes after VTherm Fine-Grained Demand's release, once the owner has decided |
+| Anti-cycling | 0.4 adds a least burn and a least pause, fixed numbers the user sets, off by default (the owner, 2026-12-28); 0.6 counts what the rest would have saved and observes only; acting on that comes once the owner has decided |
 | Curve tuning (strategy B) | later, in an order set when planned (learning on the water side) |
 | Forecast | later, after the learning on the water side |
 | DHW | 0.2 (released); example automations for "heat hot water now" came in 0.2.5 |
