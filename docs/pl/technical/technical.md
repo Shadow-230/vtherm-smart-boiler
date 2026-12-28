@@ -1003,7 +1003,21 @@ tylko do odczytu, dla każdego zalogowanego użytkownika, każde odpowiada z dzi
   licznika żadną: gaz jest wtedy szacowany w jednostce danych gazu kotła); każdy dzień zapisany od
   I10.7 trzyma swoje starty grzania godzina po godzinie od swojego początku (`hourly_starts`, 23
   albo 25 godzin przy zmianie czasu), które strona umieszcza na ich godzinach zegarowych; dni
-  zapisane wcześniej ich nie mają i nadal są czytane;
+  zapisane wcześniej ich nie mają i nadal są czytane.
+  Sygnatura jest dopasowana tylko na dniach źródła gazu w użyciu; pasmo tygodni trzyma każdy dzień,
+  jak zawsze, z własnej sygnatury. Odpowiedź ma też: `gas_source`, skąd jest gaz dni — `meter`
+  (licznik), `modulation` (szacunek z modulacji i obu stawek gazu), `none` (zużycie gazu włączone,
+  a nic go nie zasila), `off` (zużycie gazu wyłączone) albo `not_offered` (kocioł olejowy:
+  ustawienia nie mają pól gazu); tekst jednostki na stronie idzie za nim, więc licznik, którego
+  jednostki teraz nie znamy, nie jest nazywany szacunkiem; `gas_rates_offered`, czy ustawienia w
+  ogóle mogą zaproponować stawki gazu (nie dla kotła elektrycznego ani olejowego, ani dla
+  przekaźnika, który nic innego nie czyta; paliwo, którego nie podano, zostawia je); w `signature`
+  `left_out`, dni, które byłyby pokazane, gdyby nie ich źródło gazu, a dla każdej grupy
+  (`observing`, `control`) `days` i `spread_k`, jej dni grzania i o ile kelwinów różnią się ich
+  temperatury zewnętrzne (`null` bez żadnego dnia), z czego strona mówi, czemu grupa nie ma linii;
+  oraz dla każdego dnia `unseen_hours` (godziny dnia, w których płomień był znany krócej niż w
+  90 %, więc strona odróżnia godzinę bez startów od godziny bez danych; `null` w dniu zapisanym
+  wcześniej) i `gas_key`;
 - `vtherm_smart_boiler/burns` — palenia z ostatniej analizy monitora tak, jak je sklasyfikował
   (ogrzewanie, ciepła woda, nieznane), więc strona rysuje palenia samego monitora; ze `start` i
   `end` (I18.1) zamiast nich palenia z zakresu czasu strony, w obrębie 8 dni historii wtyczki i
@@ -1377,6 +1391,23 @@ odczytać, jest pomijany, a dzień, który nie może być prawdziwy, jest odrzuc
 początkiem, nie trwa od 22 do 26 godzin, kończy się ponad dzień po teraz (do dnia naprzód to
 cofnięty zegar i taki dzień zostaje) albo ma ujemną lub nieskończoną liczbę, czas albo ilość.
 Jedno ostrzeżenie podaje odrzucone dni i powód; pozostałe zostają.
+
+**Dwa zapisane pola dnia (W63).** `unseen_hours` to lista różnych liczb całkowitych od 0 do 25,
+czytana tylko w tej postaci; wszystko inne czyta się jako brak i nigdy nie odrzuca dnia. Dzień
+zapisany wcześniej go nie ma i nie jest potem uzupełniany. `gas_key` to tekst, klucz źródła gazu,
+którym zmierzono dzień: dla licznika jego źródło w rejestrze i to, czy kocioł grzeje ciepłą wodę;
+dla modulacji obie stawki gazu, jej źródło w rejestrze i skala oraz ciepła woda. Zapisana wartość,
+która nie jest tekstem, czyta się jako pustą i nigdy nie odrzuca dnia. Każdy dzień, który wtyczka
+dodaje, dostaje klucz w użyciu. Przy wczytaniu każdy dzień bez klucza dostaje klucz w użyciu,
+jakiekolwiek ma ustawienia, jeśli jakiś jest, i planowany jest zapis. Z tego dwa ograniczenia:
+
+- Źródło gazu zmienione, gdy dni nie miały klucza, zostaje niewidoczne: przed tym pierwszym
+  wczytaniem, gdy żadne źródło nie było w użyciu, albo pod starszą wersją wtyczki, która gubi to
+  pole. Między dniami z kluczem każda zmiana jest rozróżniana.
+- Licznik, którego nie ma w rejestrze encji Home Assistanta, jest znany po identyfikatorze encji,
+  więc jego zmiana nazwy liczy się jako inny licznik, tak samo licznik, który dostaje wpis w rejestrze dopiero później.
+  Licznik, który zachowuje encję i zmienia
+  jednostkę, nie jest zauważany.
 
 **Dziennik** (`journal.py`, jego zasady w `core/journal.py`) też ma własny magazyn,
 `<domain>.<entry_id>.journal`, więc główny magazyn wpisu i jego wersja zostają bez zmian. Trzyma
