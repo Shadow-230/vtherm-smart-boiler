@@ -46,8 +46,8 @@ def _alarm_kinds(coordinator: SmartBoilerCoordinator) -> list[AlarmKind]:
     burns' need the flame (X8, R4), the "add water" one its threshold (Y1), the pressure trend
     the flame and flow too, the flue gas ones a condensing boiler, the hysteresis drift the
     flame, the flow and zones, the low-flow one its inputs (P-99), the circuit's only with a
-    maximum (decision 10). The flue gas trend also needs the return, over which it is computed
-    (P-85)."""
+    maximum (decision 10), the outdoor sensor's silence (W21) always — it needs VT's rooms, not a
+    signal. The flue gas trend also needs the return, over which it is computed (P-85)."""
     trend = Signal.RETURN in coordinator.config.signals
     return [
         kind
@@ -272,6 +272,10 @@ class AlarmSensor(SmartBoilerEntity, BinarySensorEntity):
             circuits = self.coordinator.circuits_too_hot
             if circuits is not None:  # W32: which of the circuits
                 shown["circuits"] = circuits
+        if self.kind is AlarmKind.OUTDOOR_SILENT:
+            # W21: the outdoor sensors, since when VT's clock for them has stood, and the rooms
+            # VT has cut so far.
+            shown |= self.coordinator.outdoor_silent_attributes()
         unit = ALARM_LIMIT_UNITS.get(self.kind)
         return shown if unit is None else in_system_units(shown, {"limit": unit}, self.system)
 

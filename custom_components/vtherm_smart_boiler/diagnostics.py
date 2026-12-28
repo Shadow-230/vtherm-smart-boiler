@@ -100,6 +100,16 @@ def _rewrites(stored: Mapping[str, Any], now: float) -> dict[str, Any]:
     return found
 
 
+def _outdoor_silence(coordinator: SmartBoilerCoordinator) -> dict[str, Any]:
+    """W21: the last finding of the look at the outdoor sensor's silence (``None``: none judged
+    now) and the watch it follows. Read only."""
+    finding = coordinator.outdoor_finding
+    return {
+        "finding": None if finding is None else asdict(finding),
+        "watch": asdict(coordinator.link.safety_watch()),
+    }
+
+
 def _control(coordinator: SmartBoilerCoordinator) -> dict[str, Any] | None:
     control = coordinator.control
     if control is None:
@@ -504,6 +514,10 @@ async def async_get_config_entry_diagnostics(
             "zones_call": _zones_call(coordinator, entry),
             "critical": {cid: asdict(c) for cid, c in data.critical.items()},
             "alarms": {kind.value: asdict(alarm) for kind, alarm in data.alarms.items()},
+            # W21: what the outdoor sensor's alarm judged by — the rooms that count, those VT has
+            # cut, their sensors — and the watch it follows: VT's last "start" for each room and
+            # since when each sensor has been gone.
+            "outdoor_silence": _outdoor_silence(coordinator),
             "analysis": summary,
             "control": _control(coordinator),
             "forecasts": {
