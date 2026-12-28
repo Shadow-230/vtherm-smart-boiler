@@ -40,7 +40,9 @@ filled background, the current one underlined, one line on a phone (`overflow-x:
 **W63-D2 The days' answer inside the first two boxes.** Loading (`panel.loading`), reconnecting
 (`panel.reconnecting`, above what is shown), an error (`role="alert"`), empty: each stands in both.
 A dropped connection keeps what is shown and reads again (`Reconnect`). A broken answer
-(`listIn`) shows the error; the next good read clears it.
+(`listIn`) shows the error; the next good read clears it. The element put back into the page reads
+the days again where its last good read is 30 minutes old or older, or from another day in Home
+Assistant's zone, or where there is none: else days that passed meanwhile would read as "no data".
 
 The signature's `ResizeObserver`: a hidden box gives width 0, which the code ignores, and the true
 width comes as the box is shown. Today only the first `.plot` is ever observed; it now observes
@@ -103,8 +105,9 @@ next save.
 both are known, else only that the weather alone changes the starts — this line only where the week
 before is in the sentence; the hint; the zone's note as it is; the legend; the days (`.days-plot`);
 one line for what is pointed at (`.starts-line`, its height kept while empty); the lower title and
-the hours (`.hours-plot`). A mean is written with no decimals from 9.95 up and for exactly 0, else
-with one. No verdict, in words or colour.
+the hours (`.hours-plot`). A mean is written with no decimals from 9.95 up and for exactly 0, with two
+below 0.05, else with one: a drawn bar never reads as 0. A number that rounds to zero has no minus
+sign (`formatNumber`, the whole page). No verdict, in words or colour.
 
 **W63-D7 The bars.** Plain HTML, no drawing width measured. Each day is `<button class="day-col"
 data-date="YYYY-MM-DD">` over the plot's full height with `<i class="day-bar">` in it; each hour
@@ -112,26 +115,31 @@ data-date="YYYY-MM-DD">` over the plot's full height with `<i class="day-bar">` 
 (the last 7 days), `part`, `none`, `zero`, `held`. `none` has no bar but a faint hatched column;
 `part` a hatched bar; `zero` a 2-px line on the axis. The days' scale starts at 0 with 2 or 3 whole
 ticks; their dates (`shortDayLabel`) stand under every 7th day counted back from the last. The hours
-have two scales from 0, each with its top value on the axis: the average's own, its highest hour (one
-decimal, 1 where every hour is 0), and the shown day's own, its most and at least 1. `.mean-line` is the
+have two scales from 0, each with its top value on the axis: the average's own, its highest hour (written
+as a mean is, 1 where every hour is 0), and the shown day's own, its most and at least 1. `.mean-line` is the
 dashed line of `meansOf(slots).starts`, only where there is one. The legend names only what is
-drawn. Colours: strong `#2a78d6`, dark theme `#5b9cf0`; earlier days `#84b9f3`, dark `#2d5f9c`.
+drawn. Colours: strong `#2a78d6`, dark theme `#5b9cf0`; earlier days `#84b9f3`, dark `#2d5f9c`. In the
+browser's forced colours the bars, the hatching and the legends' marks keep theirs.
 
 **W63-D8 Pointing.** The view keeps dates and hours, never texts or places: `pointedDay`,
 `heldDay`, `pointedHour`, `heldHour`. Shown is the pointed one, else the held one.
 
-- The pointer coming over a bar, but not a finger's (`pointerType` `"touch"`), and focus point at
-  it; leaving and blur end it. A click, a tap, Enter or Space holds the day (`aria-pressed="true"`),
+- The pointer coming over a bar, but not a finger's (`pointerType` `"touch"`), and focus the browser
+  shows (`:focus-visible`) point at it; leaving and blur end it: focus that comes back with the
+  window after a tap shows nothing. A click, a tap, Enter or Space holds the day (`aria-pressed="true"`),
   lets go of another one held, and on the held one lets it go; each ends the pointing too, so a
   second tap leaves nothing. Escape lets go of all, and calls `stopPropagation` only where something
   was held or pointed at. The hours work the same, on their own.
-- One tab stop for each of the two charts (`tabindex` 0 on the shown bar, else the last day or
-  hour 0; −1 on the others); left, right, Home and End move from the bar that has the focus and stop
+- A finger moved sideways over a chart holds the bar under it, one after another, as the bars of a
+  phone are too narrow to hit; moved up or down it scrolls the page (`touch-action: pan-y`). A
+  finger that stays on the bar it came down on is a tap.
+- One tab stop for each of the two charts: `tabindex` 0 on the bar last focused or clicked, else on
+  the last day or hour 0, −1 on the others; neither pointing nor letting go moves it. Left, right, Home and End move from the bar that has the focus and stop
   at the ends.
 - A day's text is `day_starts_*`, then `day_outdoor` where known, then `day_part` on a part day,
   joined with ", "; or `day_none`. `{date}` in this card is `dayLabel`, the weekday and the day.
 - The shown day's hours take the average's place in the lower chart, its title naming the day. The
-  line shows the hour's text, else the day's. Each button's `aria-label` is that same text; the line
+  line shows what is pointed at — the hour, else the day —, else what is held, the hour first. Each button's `aria-label` is that same text; the line
   is not a live region, so a screen reader hears it once.
 - A new answer every 30 minutes draws from the same dates: what is held or focused stays. A held day
   no longer among the slots is let go.
@@ -194,7 +202,8 @@ there are any; the hint, the legend, the drawing, the axis note; the pointed dot
 (`.signature-line`); a small muted slope for each group that has a line. R², the balance
 temperature, the counts and the gas at one temperature leave the text. The slope is per degree of the
 unit shown, by `differenceFromShown(1)` as now. The drawing's `aria-label` is the count of days and
-the result.
+the result. Its axes write every tick with the decimals of their step (2.5: one), never two ticks
+alike.
 
 `verdictOf(signature: Signature): Verdict` in `analyses.ts` picks the sentence, the first that fits:
 
@@ -215,7 +224,7 @@ export type Verdict =
   | { kind: "not_heating" | "too_scattered"; group: Group };
 ```
 
-`{spread}` has one decimal, rounded down in the unit shown, so it never reads as the needed value;
+For "less" the percents end at 100. `{spread}` has one decimal, rounded down in the unit shown, so it never reads as the needed value;
 its `{need}` has a decimal only where it is not whole (8 °C, 14.4 °F).
 
 No day to show: the empty line, its texts in this order, each that applies: `empty_no_flame` alone
