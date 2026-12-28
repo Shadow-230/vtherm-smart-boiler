@@ -2055,7 +2055,7 @@ opóźnienie albo `last_seen` tego unika.
 pokoi. Gdy zamilknie, każdy pokój, który potrzebuje dużo ciepła, spada naraz do niskiego udziału,
 a dom stygnie bez żadnego innego znaku. Dlatego wtyczka pilnuje zegara zewnętrznego VT dla każdego
 pokoju na przełącznikach lub zaworach. Zgłasza alarm **VT nie dostaje nic nowego z czujnika
-zewnętrznego** (ostrzeżenie) i zgłoszenie w Naprawach o tej samej nazwie ([7.3](#73-strefy)). To
+zewnętrznego** (ostrzeżenie) i zgłoszenie w Naprawach ([7.3](#73-strefy)). To
 tylko informacja: sterowanie, woda i kocioł się nie zmieniają.
 
 Alarm przychodzi w dwóch przypadkach:
@@ -2064,16 +2064,17 @@ Alarm przychodzi w dwóch przypadkach:
   połowę opóźnienia bezpieczeństwa VT, czyli domyślnie 30 minut, a któryś pokój nadal prosi o co
   najmniej minimum bezpieczeństwa VT. VT ograniczy ten pokój przy najbliższym sprawdzeniu.
 - **Po tym, jak VT ograniczył pokój.** VT ograniczył pokój, a zegar zewnętrzny jest starszy niż
-  jego opóźnienie. Gdy czujnik nadal się odczytuje, wtyczka czeka 1,5 raza dłużej, żeby sprawny
+  jego opóźnienie. Pokój, który VT już ograniczył, gdy czujnika nie ma od połowy opóźnienia, liczy
+  się od razu i jest wymieniony wśród pokoi ograniczonych przez VT, także zanim zegar przekroczy
+  opóźnienie. Gdy czujnik nadal się odczytuje, wtyczka czeka 1,5 raza dłużej, żeby sprawny
   czujnik za godzinną usługą pogody nie ostrzegał noc po nocy.
 
 Alarm znika najpóźniej wraz z następną nową wartością czujnika. Jego atrybuty podają czujniki,
-od kiedy milczą, i pokoje, które VT dotąd ograniczył. Pokoje na klimatach (termostaty typu
-over_climate) nigdy nie są oceniane,
-bo VT nigdy nie przełącza ich w tryb bezpieczny. Pokój wyłączony albo z otwartym oknem się nie
+od kiedy milczą, i pokoje, które VT dotąd ograniczył. Pokoje na klimatach (termostaty typu over_climate) nigdy nie są oceniane, bo VT nigdy nie
+przełącza ich w tryb bezpieczny. Pokój wyłączony albo z otwartym oknem się nie
 liczy.
 
-Czego to nie ostrzega: czujnik, który trzyma ostatnią wartość, na przykład z wyczerpaną baterią,
+Czego to ostrzeżenie nie wykryje: czujnik, który trzyma ostatnią wartość, na przykład z wyczerpaną baterią,
 jest zgłaszany dopiero po tym, jak VT ograniczył ogrzewanie, czyli po 1,5 raza opóźnienia. Sprawny
 czujnik, który stoi w miejscu dłużej niż to, też ostrzega, gdy VT ograniczy pokój. Przy tempie
 bezpieczeństwa 0 w VT pokój jest wyłączony, gdy jest ograniczony, a alarm zostaje włączony. Po
@@ -3228,18 +3229,19 @@ pamięci bramki.
 
 - **Firmware OTGW przez MQTT:** wszystkie cztery. Encja każdego pojawia się sama przy pierwszej
   poprawnej odpowiedzi.
-- **Integracja OpenTherm Gateway w Home Assistancie:** tylko kod diagnostyczny (115), wysyłany jej
-  akcją `opentherm_gw.send_transparent_command`. Pozostałych nie pokazuje, niezależnie od tego, kto o nie pyta.
+- **Integracja OpenTherm Gateway w Home Assistancie:** tylko kod diagnostyczny (115); pozostałych
+  nie pokazuje, niezależnie od tego, kto o nie pyta. Zobacz pod krokami.
 - **Gdy encja ma już wartość:** nic nie wysyłaj.
 
-**Kroki.** Rób je po jednym ID. W interfejsie WWW bramki wysyłaj polecenia jedno po drugim i
-czekaj na każdą odpowiedź.
+**Kroki** dotyczą interfejsu WWW firmware OTGW. Rób je po jednym ID. Wysyłaj polecenia jedno po
+drugim i czekaj na każdą odpowiedź.
 
-1. **Zanim zaczniesz**, zapisz starty i godziny palnika i sprawdź, że starty rosną po paleniu.
-   Będą ci potrzebne do sprawdzenia dalszych kroków.
+1. **Zanim zaczniesz**, zapisz starty i godziny palnika i sprawdź, że starty rosną po paleniu. To
+   encje bramki w Home Assistancie. Będą ci potrzebne do sprawdzenia dalszych kroków.
 2. **Poproś o jedno ID.** Wyślij `AA=113` i poczekaj na odpowiedź (`AA: 113`). Odpowiedź `NS`
-   znaczy, że lista bramki jest pełna i nic nie dodano. Usuń niepotrzebny wpis poleceniem `DA=`
-   i spróbuj znowu.
+   znaczy, że lista bramki jest pełna i nic nie dodano. Usuń wpis, który dodano wcześniej, poleceniem
+   `DA=` z jego ID i spróbuj znowu. Nigdy nie usuwaj ID od 116 do 123: z nich pochodzą starty i
+   godziny palnika i pomp, a są na liście od fabryki.
 3. **Sprawdź przy kolejnych paleniach**, że starty i godziny nadal rosną i że wartość dla tego ID
    przychodzi w ciągu kilku minut. Dopiero potem zrób następne ID tak samo.
 4. **Jeśli starty przestaną rosnąć albo wartość nie przyjdzie, wyślij `DA=113`** (ID, które
@@ -3250,11 +3252,21 @@ czekaj na każdą odpowiedź.
    zostawia wolnego miejsca. Odpowiedź `NF` mówi wtedy tylko, że wpisu już nie było.
 5. **Każde polecenie wysyłaj raz**, ręcznie, nigdy z automatyzacji ani jako polecenie startowe
    bramki: każdy raz dodaje wpis do trwałej pamięci bramki, a lista ma 32 miejsca. Żeby usunąć
-   wpis dodany dwa razy, wysyłaj `DA=113`, aż odpowiedzią będzie `NF`, poczekaj pół minuty, bo
-   bramka powtarza ten ostatni, i wyślij `AA=113` jeden raz.
-6. **Wskaż nieudane zapłony albo zgasłe płomienie we wtyczce dopiero wtedy, gdy zobaczysz licznik
-   powyżej 0.** Niektóre kotły odpowiadają 0 i nigdy nie liczą. Po wskazaniu licznik zastępuje
-   ostrzeżenie robione z krótkich paleń, więc licznik, który się nie rusza, je wycisza.
+   wpis dodany dwa razy, wysyłaj `DA=113`, aż odpowiedzią będzie `NF`. Bramka może przez jakiś
+   czas powtarzać to ostatnie polecenie, więc poczekaj pół minuty. Potem wyślij `AA=113` raz.
+6. **Wypełnij pola wtyczki dopiero wtedy, gdy zobaczysz licznik powyżej 0.** To **Nieudane starty
+   palnika (licznik)** i **Za słaby sygnał płomienia (licznik)**
+   ([12.6](#126-usterki-i-bezpieczeństwo)). Niektóre kotły odpowiadają 0 i nigdy nie liczą. Po
+   wypełnieniu licznik zastępuje ostrzeżenie robione z krótkich paleń, więc licznik, który się
+   nie rusza, je wycisza.
+
+**Z integracją OpenTherm Gateway w Home Assistancie** nie ma takich kroków, jest tylko kod
+diagnostyczny. Najpierw zapisz starty i godziny palnika. Potem uruchom raz z Narzędzi
+deweloperskich akcję `opentherm_gw.send_transparent_command` („Send transparent command”), z
+twoją bramką jako `gateway_id`, Command `AA` i Argument `115`. Akcja nie pokazuje odpowiedzi
+bramki. W ciągu kilku minut czujnik integracji „Manufacturer-specific diagnostic code” powinien
+mieć wartość, a starty i godziny muszą nadal rosnąć. Jeśli nie, uruchom tę samą akcję z Command
+`DA` i Argument `115`. Nigdy nie uruchamiaj jej z automatyzacji.
 
 **Ryzyko.** Prośba o ID zmienia własną listę pytań bramki, a bramka trzyma ją przez restart.
 Przy dziesięciu ID na liście samodzielna bramka pyta o każde mniej więcej raz na minutę
@@ -4159,9 +4171,9 @@ bramki nic nie ma, a moc elektryczna kotła tylko przy przekaźniku.
   - **Integracja OpenTherm Gateway w Home Assistancie:** żaden. Zostaw pole puste.
 
   Formularz odrzuca czujnik, który nie może pokazać restartu: taki, który nie jest liczbą, taki w
-  innej jednostce niż jednostka czasu (temperatura, procent, dni, godziny) i pomiar bez
-  jednostki. Czas ostatniego uruchomienia, czas pracy w sekundach i licznik bez jednostki są
-  przyjmowane. Czujnik, który nie ma jeszcze wartości, też jest przyjmowany. Zły czujnik zapisany
+  jednostce, która nie jest jednostką czasu (temperatura, procent), i pomiar bez jednostki. Czas
+  ostatniego uruchomienia, czas pracy w sekundach, minutach, godzinach lub dniach i licznik bez
+  jednostki są przyjmowane. Czujnik, który nie ma jeszcze wartości, też jest przyjmowany. Zły czujnik zapisany
   wcześniej zostaje i działa jak dotąd, ale pokazuje restart raz po raz: zmień go. Wtyczka nigdy
   sama nie wypełnia tego pola. Na stronie karta liczy restarty
   ([4.12](#412-strona-smart-boiler-i-karty)).

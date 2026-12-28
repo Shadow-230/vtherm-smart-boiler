@@ -1983,7 +1983,7 @@ avoids it.
 goes silent, every room that wants much heat drops to the low share at once, and the house cools
 with no other sign. So the plugin watches VT's outdoor clock for each room over switches or
 valves. It raises the alarm **VT gets nothing new from the outdoor sensor** (a warning) and a
-repair issue of the same name ([7.3](#73-zones)). It is information only: control, the water and
+repair issue with it ([7.3](#73-zones)). It is information only: control, the water and
 the boiler do not change.
 
 The alarm comes in two cases:
@@ -1991,7 +1991,9 @@ The alarm comes in two cases:
 - **Before VT cuts the heat.** The sensor is gone (unavailable, unknown or missing) for half of
   VT's safety delay, so 30 minutes by default, and a room still asks for at least VT's safety
   minimum. VT will cut that room at its next check.
-- **After VT has cut it.** VT has cut a room, and the outdoor clock is past its delay. Where the
+- **After VT has cut it.** VT has cut a room, and the outdoor clock is past its delay. A room VT
+  has already cut while the sensor has been gone for half the delay counts at once, and is named
+  among the rooms VT has cut, also before its clock passes the delay. Where the
   sensor still reads, the plugin waits 1.5 times the delay instead, so that a healthy sensor behind
   an hourly weather service does not warn night after night.
 
@@ -3134,19 +3136,20 @@ what you type stays in the gateway's permanent memory.
 
 - **The OTGW firmware over MQTT:** all four. An entity for each appears by itself at the first
   valid answer.
-- **Home Assistant's OpenTherm Gateway integration:** the diagnostic code (115) only, sent by its
-  action `opentherm_gw.send_transparent_command`. It shows none of the others, whoever asks for
-  them.
+- **Home Assistant's OpenTherm Gateway integration:** the diagnostic code (115) only; it shows
+  none of the others, whoever asks for them. See below the steps.
 - **Where the entity already has a value:** send nothing.
 
-**The steps.** Do them one ID at a time. In the gateway's web interface, send the commands one by
-one and wait for each answer.
+**The steps** are for the OTGW firmware's web interface. Do them one ID at a time. Send the
+commands one by one and wait for each answer.
 
 1. **Before you begin**, note the burner's starts and hours, and see that the starts rise after
-   a burn. You need them to check the next steps.
+   a burn. They are entities of the gateway in Home Assistant. You need them to check the next
+   steps.
 2. **Ask for one ID.** Send `AA=113` and wait for its answer (`AA: 113`). The answer `NS` means
-   the gateway's list is full and nothing was added. Take away an entry you do not need with
-   `DA=` and try again.
+   the gateway's list is full and nothing was added. Take away an entry you added yourself with
+   `DA=` and its ID, and try again. Never take away IDs 116 to 123: the burner's and the pumps'
+   starts and hours come from them, and they are in the list as shipped.
 3. **Check over the next burns** that the starts and the hours still rise, and that a value for
    the ID comes within some minutes. Then do the next ID in the same way.
 4. **If the starts stop rising, or no value comes, send `DA=113`** (the ID you added) and wait for
@@ -3157,11 +3160,20 @@ one and wait for each answer.
    The answer `NF` then only says that the entry was already gone.
 5. **Send each command once**, by hand, never from an automation and never as a boot command of
    the gateway: each time adds an entry to the gateway's permanent memory, and the list has 32
-   places. To clear an entry that was added twice, send `DA=113` until the answer is `NF`, wait half
-   a minute, since the gateway repeats that last one, then send `AA=113` once.
-6. **Map failed ignitions or flame losses in the plugin only once you have seen the count above
-   0.** Some boilers answer 0 and never count. Mapped, a count replaces the warning made from
-   short burns, so a count that never moves silences that warning.
+   places. To clear an entry added twice, send `DA=113` until the answer is `NF`. The gateway may
+   repeat that last command for a while, so wait half a minute. Then send `AA=113` once.
+6. **Fill in the plugin's fields only once you have seen the count above 0.** They are
+   **Unsuccessful burner starts (count)** and **Flame signal too low (count)** ([12.6](#126-faults-and-safety)).
+   Some boilers answer 0 and never count. Filled in, a count replaces the warning made from short
+   burns, so a count that never moves silences that warning.
+
+**With Home Assistant's OpenTherm Gateway integration** there are no such steps, only the
+diagnostic code. Note the burner's starts and hours first. Then run the action
+`opentherm_gw.send_transparent_command` ("Send transparent command") once from Developer tools,
+with your gateway as `gateway_id`, Command `AA` and Argument `115`. It shows no answer of the
+gateway. Within some minutes the integration's sensor "Manufacturer-specific diagnostic code"
+should have a value, and the starts and hours must still rise. If not, run the same action with
+Command `DA` and Argument `115`. Never run it from an automation.
 
 **What it risks.** Asking for an ID changes the gateway's own list of questions, and it keeps the
 list through a restart. With ten IDs in the list, a stand-alone gateway asks for each about once a
@@ -4030,9 +4042,10 @@ terminals hold nothing, the boiler's electric power only for a relay.
   - **ESPHome:** an uptime sensor you add in its YAML; the OpenTherm component has none.
   - **Home Assistant's OpenTherm Gateway integration:** none. Leave the field empty.
 
-  The form refuses a sensor that cannot show a restart: one that is not a number, one in another
-  unit than a unit of time (a temperature, a percentage, days or hours), and a measurement with no
-  unit. A time of the last start, an uptime in seconds and a counter with no unit are taken. A
+  The form refuses a sensor that cannot show a restart: one that is no number, one in a unit that
+  is not a unit of time (a temperature, a percentage), and a measurement with no unit. A time of
+  the last start, an uptime in seconds, minutes, hours or days, and a counter with no unit are
+  taken. A
   sensor that has no value yet is taken. A wrong sensor you stored earlier stays and works as
   before, but it shows a restart again and again: change it. The plugin never fills this field in
   for you. On the page, a card counts the restarts ([4.12](#412-the-smart-boiler-page-and-cards)).

@@ -96,7 +96,9 @@ where the setpoint lapses by itself and control stays on.
   device). The rule, pure, judges only rooms over switches or valves (never over climates, a
   valve-regulated one included): a room counts once VT has cut it, by VT's safety event `start`
   (`VThermLink._on_safety_start`, a second listener beside the rooms' trust) or by its off reason,
-  and its outdoor clock is past the delay (past 1.5 times it where the sensor still reads); or,
+  and its outdoor clock is past the delay (past 1.5 times it where the sensor still reads; a
+  cut room counts at once, whatever its duty now, once the sensor has been gone for half the
+  delay, also before its clock passes the delay); or,
   with the sensor gone for half the delay, while it asks for at least the safety minimum, before VT
   cuts it. The finding (`OutdoorSilence`) is followed at each refresh inside a `try` that logs
   once per run of failures. The watch it keeps (VT's last `start` by room, since when each sensor

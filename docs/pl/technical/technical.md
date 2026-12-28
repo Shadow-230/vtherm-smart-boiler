@@ -98,7 +98,9 @@ wygasa i sterowanie zostaje włączone.
   klimatach, także regulowanych zaworem): pokój się liczy, gdy VT go ograniczył — według
   zdarzenia bezpieczeństwa VT `start` (`VThermLink._on_safety_start`, drugi nasłuch obok zaufania
   do pokoi) albo według jego powodu wyłączenia — a zegar zewnętrzny jest starszy niż opóźnienie
-  (starszy niż 1,5 raza, gdy czujnik nadal się odczytuje); albo, gdy czujnika nie ma od połowy
+  (starszy niż 1,5 raza, gdy czujnik nadal się odczytuje; ograniczony pokój liczy się od razu,
+  bez względu na jego obecny cykl pracy, gdy czujnika nie ma od połowy opóźnienia, także zanim
+  jego zegar przekroczy opóźnienie); albo, gdy czujnika nie ma od połowy
   opóźnienia, a pokój prosi o co najmniej minimum bezpieczeństwa, zanim VT go ograniczy. Ustalenie
   (`OutdoorSilence`) jest śledzone przy każdym odświeżeniu w `try`, który zapisuje błąd raz na
   serię awarii. Obserwacja, którą trzyma (ostatni `start` VT dla pokoju i od kiedy czujnika nie
