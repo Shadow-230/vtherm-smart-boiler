@@ -1524,8 +1524,8 @@ kinds are left out on purpose, and the plugin tells them apart:
   bypass, say. VT's settings cannot tell it from a forgotten tick, so the repair asks: **Fix**
   marks the ones you pick as outside the boiler on purpose, on their circuit. Such a zone gets
   the circuit's water and never asks for heat. It is no room, so it plays no part in "Gives no
-  heat" or the rooms' checks. Its valve, where VT tells it, counts as a path for the water in
-  the low-flow warning. The circuit's form (**Outside the boiler on purpose**) shows and undoes the
+  heat" or the rooms' checks. Its valve or relay, where the plugin can read it, counts as a
+  way for the water in the low-flow warning. The circuit's form (**Outside the boiler on purpose**) shows and undoes the
   choice.
 
 #### A circuit behind a mixing valve
@@ -2498,7 +2498,7 @@ do not depend on this.
   - Below the summary, the alarms on now, alarms above warnings. **Why?** beside each unfolds what
     the alarm watches, why it is on, what it found, its limit, since when, and the evidence the
     plugin kept. Alarms that cannot be judged now are named under them; one whose feature is off —
-    for example because no room reports its valve opening — is not.
+    for example because no room tells whether its valve or relay is open — is not.
   - Then six check points: **Boiler link**, **Signals**, **Boiler fault**, **Water pressure**,
     **Control** and **Boiler diagnosis**. When the diagnosis says the boiler is worth a look, it
     names the problems it found, such as frequent starts. A check point the plugin cannot judge
@@ -3404,7 +3404,7 @@ Alarms from the monitor. They inform; the plugin keeps heating.
 | Frequent starts | the alarm: more starts in the last hour than the limit — 12, or 60 ÷ (your boiler's anti-cycling time + 2 min) where you give that time, never above 12; a warning: more than 6 an hour over the last 3 hours. It names the trigger of the starts and the likely cause ([4.3](#43-when-heating-goes-on-and-off)) | check VT's cycle (10–15 min for gas, at least 20 for oil), VT's thresholds and activation delay, the curve and the limits — as its cause says |
 | Unstable ignition | 3 or more heating burns lost within a minute of ignition in one call for heat (within 15 minutes where the call is not known), hot-water draws not counted. The evidence for this rule is weak. Where you map the boiler's own counts of failed starts or of a flame signal too low (advanced, Boiler signals), the rule uses those counts instead. It then gives an alarm at a rise of 3 or more on either in a day — or of your boiler's ignition tries, where you give them. With those counts it also warns for a rise on 2 or more of the last 7 days | have it checked |
 | Heating hysteresis drifting | the boiler's on/off band drifts over time: by more than 3 °C from the last day to days 4–8 before (a fault). Or it drifts over weeks — the last week's daily medians against those of the 3 weeks ending 3 weeks before, by more than 3 °C or twice the usual day-to-day scatter. That is a slow drift: about 1 °C a week shows. Its attribute says which. It is measured on the burner's own pauses while heat is asked for; where the burns end with VT's call — as under the plugin's control — such pauses hardly ever come, and it shows "does not apply" instead of staying unknown. While it cannot be judged, it says how many pauses it has and needs | have it checked |
-| Low flow: valves closed, pump running | all valves closed while the pump runs for 15 minutes: no path for the water | check valves or bypass |
+| Low flow: valves closed, pump running | every way for the water closed for 15 minutes while the pump runs. A valve counts by its own opening, as VT sets it; a room on a relay is closed while its relay is off. A valve or relay that cannot be read is judged by the other rooms, or the warning keeps its state for an hour. A plain thermostat head with no opening leaves it inactive | check valves or bypass; where water has another way, tick **Bypass or low-loss header** |
 | Circuit water too hot | flow above the circuit's alarm temperature for its time (a circuit fed straight from the boiler: not while hot water is heated). The alarm and its text name the circuit | check its maximum |
 | Long burn without warming | the burner on for 3 h — gaps of up to 30 min included, so a boiler that keeps stopping and starting counts too — and the rooms not warming. Told in full below the table. | water too cool: raise the curve; one room: that room; too hot: lower it — the curve, or on an on/off boiler its own water setting |
 | Rooms keep calling | a room calling for 6 h without the boiler resting — the same rooms below their setpoints by 0.5 °C or more — more than a room controller's normal swing — or at VT's full demand, all that time. Rooms taking turns do not count. The boiler rests when nothing asks for heat for longer than one room-control period: the longest of VT's longest cycle, 10 minutes (one cycle at 6 an hour, BRE 2017) and your boiler's anti-cycling time where you give it. A pause while heat is still asked for is the boiler cycling, not a rest. Its attributes name the rooms, and its journal entry shows each room and since when it called, and a room whose thermometer is quiet — VT's last measurement older than its thermostat's safety delay — with how long (**Why**) | the water too cool for them, or their own controllers; see the long burn's reason |
@@ -3965,8 +3965,10 @@ terminals hold nothing, the boiler's electric power only for a relay.
   level, once you answer Yes to reading the boiler through another integration.
 - **Bypass or low-loss header** — at the advanced level, once the pump or the central heating
   active signal is mapped. Tick it with an automatic bypass valve or a low-loss header: closed
-  valves cannot stop the flow there, so the low-flow warning is off. Default: not ticked. A wrong
-  tick gives false warnings or misses a real one.
+  valves cannot stop the flow there, so the low-flow warning is off. Tick it also where water has
+  a way the plugin does not see, such as a radiator outside VT: the warning counts the rooms'
+  valves and relays only. Default: not ticked. A wrong tick gives false warnings or misses a
+  real one.
 - **Outdoor temperature sensor** — a template that falls back to a forecast hides the sensor's
   failure, and the check then compares forecast with forecast. The forecast goes in the weather
   entity. The sensor is checked against the weather entity: one stuck, far off or showing the
