@@ -322,6 +322,9 @@ async def _setup(
 ) -> MockConfigEntry:
     MockConfigEntry(domain="opentherm_gw", data={"id": "gw"}).add_to_hass(hass)
     zone = zones.add("living", hvac_action="heating", valve_open_percent=60, on_percent=0.6)
+    # W62: a room that can tell the way of its water — a valve VT drives, its own opening read —
+    # so the low-flow warning is judged here; a zone added plainly cannot (``valve_openings``).
+    zones.give_valves("living", 60)
     set_signals(hass)
     options = copy.deepcopy(water_options(zone) if base == "water" else relay_options(zone))
     change(options)
@@ -567,12 +570,14 @@ async def test_the_texts_follow_home_assistants_language(
     assert attributes["cycles_missing_text"] == missing_text("flame", "en")
 
 
-async def test_a_zone_without_its_valve_makes_the_low_flow_alarm_unavailable(
+async def test_a_zone_that_cannot_tell_its_way_makes_the_low_flow_alarm_unavailable(
     hass: HomeAssistant, zones: FakeZones, forecasts: FakeForecasts
 ) -> None:
-    """While it runs: a zone that stops reporting its valve opening makes the low-flow warning
-    inactive — its entity, created while the valves were known, unavailable; the opening back,
-    it is available again."""
+    """While it runs: a zone whose kind can tell no opening — a plain thermostat head, which VT
+    gives no valve or relay of its own — makes the low-flow warning inactive: its entity,
+    created while the rooms could tell, unavailable; the room back on a valve, it is available
+    again. (W62: before, any zone VT told no share of did; now it is the zone's kind, never the
+    reading of the moment — ``test_a_valve_lost_for_a_while_leaves_the_low_flow_alarm_available``.)"""
     entry = await _setup(hass, zones, "water", lambda options: None)
     registry = er.async_get(hass)
     alarm = registry.async_get_entity_id(
@@ -582,15 +587,11 @@ async def test_a_zone_without_its_valve_makes_the_low_flow_alarm_unavailable(
     state = hass.states.get(alarm)
     assert state is not None
     assert state.state != "unavailable"
-    zones.set("living", hvac_action="heating", valve_open_percent=None, on_percent=0.6)
-    hass.states.async_set(
-        zones.entities["living"],
-        "heat",
-        {
-            k: v
-            for k, v in hass.states.get(zones.entities["living"]).attributes.items()  # type: ignore[union-attr]
-            if k != "valve_open_percent"
-        },
+    zones.configure(
+        "living",
+        thermostat_type="thermostat_over_climate",
+        auto_regulation_mode=None,
+        underlying_entity_ids=["climate.fake_living_trv"],
     )
     await entry.runtime_data.async_refresh()
     await hass.async_block_till_done()
@@ -598,9 +599,34 @@ async def test_a_zone_without_its_valve_makes_the_low_flow_alarm_unavailable(
     state = hass.states.get(alarm)
     assert state is not None
     assert state.state == "unavailable"
-    zones.set("living", hvac_action="heating", valve_open_percent=60, on_percent=0.6)
+    zones.give_valves("living", 60)
     await entry.runtime_data.async_refresh()
     await hass.async_block_till_done()
+    state = hass.states.get(alarm)
+    assert state is not None
+    assert state.state != "unavailable"
+    assert features_state(hass, entry).attributes["low_flow"] == "available"
+
+
+@pytest.mark.parametrize("reading", ["unavailable", "unknown", "abc", None])
+async def test_a_valve_lost_for_a_while_leaves_the_low_flow_alarm_available(
+    hass: HomeAssistant, zones: FakeZones, forecasts: FakeForecasts, reading: str | None
+) -> None:
+    """W62: a valve (or relay) that reads nothing for a while no longer makes the warning
+    inactive — the zone still tells by its kind, so the feature stays available and its entity
+    is not unavailable: the alarm itself is held, then unknown (``settle``)."""
+    entry = await _setup(hass, zones, "water", lambda options: None)
+    registry = er.async_get(hass)
+    alarm = registry.async_get_entity_id(
+        "binary_sensor", DOMAIN, f"{entry.entry_id}_alarm_low_flow"
+    )
+    assert alarm is not None
+    zones.set_valve("living", reading)
+    await entry.runtime_data.async_refresh()
+    await hass.async_block_till_done()
+    attributes = features_state(hass, entry).attributes
+    assert attributes["low_flow"] == "available"
+    assert not attributes.get("low_flow_missing")
     state = hass.states.get(alarm)
     assert state is not None
     assert state.state != "unavailable"
@@ -622,6 +648,7 @@ async def test_a_zone_outside_the_boiler_on_purpose_is_a_path_for_the_water(
 
     stairs = zones.add("stairs", hvac_action="heating", valve_open_percent=60, on_percent=0.6)
     zones.configure("stairs", used_by_controls_central_boiler=False)
+    zones.give_valves("stairs", 60)  # W62: its valve as it stands, a way of 0.6
 
     def outside(options: dict[str, Any]) -> None:
         if marked:
@@ -629,6 +656,7 @@ async def test_a_zone_outside_the_boiler_on_purpose_is_a_path_for_the_water(
 
     entry = await _setup(hass, zones, "water", outside)
     zones.set("living", hvac_action="idle", valve_open_percent=0, on_percent=0.0)
+    zones.set_valve("living", 0)  # the room's valve stands closed, what VT's share says too
     hass.states.async_set(ENTITIES[Signal.PUMP_RUNNING], "on")
     await entry.runtime_data.async_refresh()
     await hass.async_block_till_done()
@@ -639,13 +667,14 @@ async def test_a_zone_outside_the_boiler_on_purpose_is_a_path_for_the_water(
 async def test_a_zone_reporting_late_does_not_keep_an_entity_from_being_created(
     hass: HomeAssistant, zones: FakeZones, forecasts: FakeForecasts, hass_ws_client: Any
 ) -> None:
-    """Negative: at setup the zone does not report its valve opening yet (VT still starting).
-    What only the running zones tell never keeps an entity from being created — nor removes it
-    from the registry: the low-flow alarm is there, unavailable, and available once the valve
-    reports. Inactive so, it is no alarm that "cannot be judged now" on the dashboard's Overview
-    (F37, seen on 2026-12-11: an installation whose rooms report no valve): its feature is off."""
+    """Negative: at setup the zone tells no valve opening (W62: its kind, as VT's settings name
+    it, gives none — a thermostat VT has given no valve or relay yet). What only the running
+    zones tell never keeps an entity from being created — nor removes it from the registry: the
+    low-flow alarm is there, unavailable, and available once the zone is a valve VT drives.
+    Inactive so, it is no alarm that "cannot be judged now" on the dashboard's Overview (F37,
+    seen on 2026-12-11: an installation whose rooms report no valve): its feature is off."""
     MockConfigEntry(domain="opentherm_gw", data={"id": "gw"}).add_to_hass(hass)
-    zone = zones.add("living", hvac_action="heating", on_percent=0.6)  # no valve opening yet
+    zone = zones.add("living", hvac_action="heating", on_percent=0.6)  # no valve told yet
     set_signals(hass)
     entry = MockConfigEntry(domain=DOMAIN, title="Boiler", data={}, options=water_options(zone))
     entry.add_to_hass(hass)
@@ -666,7 +695,7 @@ async def test_a_zone_reporting_late_does_not_keep_an_entity_from_being_created(
     reply = await client.ask("alarms")
     assert reply["success"] is True, reply
     assert "alarm_low_flow" not in reply["result"]["unknown"]
-    zones.set("living", hvac_action="heating", valve_open_percent=60, on_percent=0.6)
+    zones.give_valves("living", 60)  # W62: VT drives it by a valve whose opening is read
     await entry.runtime_data.async_refresh()
     await hass.async_block_till_done()
     state = hass.states.get(alarm)

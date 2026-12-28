@@ -1451,3 +1451,457 @@ def test_a_power_is_turned_into_watts_as_vt_does(
     value: object, unit: object, watts: object
 ) -> None:
     assert power_in_watts(value, unit) == watts
+
+
+# --- W62: the way for the water, read as the valve or the relay stands -------------------------
+#
+# ``ZoneState.water_path`` (0 to 1, ``None`` not known) and ``water_path_told`` (whether the
+# zone can tell at all, by its thermostat's type and the entities its settings name), filled from
+# ``entry_infos`` and the states of the entities it names; ``valve_open`` stays VT's share.
+
+
+def way(link: VThermLink, zone_id: str) -> tuple[float | None, bool]:
+    zone = link.zone(zone_id)
+    return zone.water_path, zone.water_path_told
+
+
+@pytest.mark.parametrize("kind", ["over_valve", "over_climate_valve"])
+async def test_a_valves_own_opening_is_the_way_and_the_share_stays_vts(
+    hass: HomeAssistant, zones: FakeZones, kind: str
+) -> None:
+    """The opening VT really sends — the valve entity's state over its ``max`` — is the way for
+    the water, whatever the share its power hook told: a share of 2 % over a valve at 17 % (a
+    minimum opening), 8 % over one at 0 (an opening threshold), 0 over one at 10 (a maximum
+    closing). ``valve_open`` stays the share control reads."""
+    living = zones.add("living", hvac_action="heating", valve_open_percent=2)
+    zones.give_valves("living", 17, kind=kind)
+    link = VThermLink(hass)
+    zone = link.zone(living)
+    assert (zone.water_path, zone.water_path_told) == (pytest.approx(0.17), True)
+    assert zone.valve_open == pytest.approx(0.02)
+    zones.set("living", hvac_action="heating", valve_open_percent=8)
+    zones.set_valve("living", 0)
+    zone = link.zone(living)
+    assert (zone.water_path, zone.valve_open) == (0.0, pytest.approx(0.08))
+    zones.set("living", hvac_action="heating", valve_open_percent=0)
+    zones.set_valve("living", 10)
+    zone = link.zone(living)
+    assert (zone.water_path, zone.valve_open) == (pytest.approx(0.1), 0.0)
+    zones.set_valve("living", 100)  # read now: no cache between two reads
+    assert link.zone(living).water_path == 1.0
+
+
+@pytest.mark.parametrize("kind", ["over_valve", "over_climate_valve"])
+@pytest.mark.parametrize(
+    ("state", "maximum", "expected"),
+    [
+        ("50", 100, 0.5),
+        ("50", 200, 0.25),
+        ("100", 200, 0.5),
+        ("5", 10, 0.5),
+        ("40", None, 0.4),  # no max: 100
+        ("40", "abc", 0.4),  # a max that is no number: 100
+        ("40", 0, 0.4),  # not above 0: 100
+        ("40", -10, 0.4),
+        ("40", float("nan"), 0.4),
+        ("40", float("inf"), 0.4),
+        ("40", True, 0.4),  # a bool is no max
+        ("40", 10**400, 0.4),  # too large for a float: no finite number, 100 is taken
+        ("0", 100, 0.0),
+    ],
+)
+async def test_a_valves_opening_is_read_over_its_max_attribute(
+    hass: HomeAssistant,
+    zones: FakeZones,
+    kind: str,
+    state: str,
+    maximum: object,
+    expected: float,
+) -> None:
+    living = zones.add("living", hvac_action="heating")
+    zones.give_valves("living", state, kind=kind, maximum=maximum)
+    path, told = way(VThermLink(hass), living)
+    assert told is True
+    assert path == pytest.approx(expected)
+
+
+@pytest.mark.parametrize("kind", ["over_valve", "over_climate_valve"])
+@pytest.mark.parametrize(
+    ("state", "maximum"),
+    [
+        ("unavailable", 100),
+        ("unknown", 100),
+        ("", 100),
+        ("abc", 100),
+        ("open", 100),
+        ("on", 100),
+        ("12 %", 100),
+        ("nan", 100),
+        ("inf", 100),
+        ("-inf", 100),
+        ("-1", 100),  # below 0
+        ("-0.5", 100),
+        ("101", 100),  # above its max
+        ("100.1", 100),
+        ("60", 50),  # above a max of its own
+        ("1", 0.5),
+    ],
+)
+async def test_a_valve_reading_that_is_wrong_is_not_known_and_the_zone_still_tells_by_its_kind(
+    hass: HomeAssistant, zones: FakeZones, kind: str, state: str, maximum: object
+) -> None:
+    """Negative (wrong): unavailable, unknown, text, NaN, infinity, below 0, above its ``max`` —
+    the way is not known, never closed and never open; the zone can still tell by its kind, so
+    the warning's feature stays available and its alarm held."""
+    living = zones.add("living", hvac_action="heating")
+    zones.give_valves("living", state, kind=kind, maximum=maximum)
+    assert way(VThermLink(hass), living) == (None, True)
+
+
+@pytest.mark.parametrize("kind", ["over_valve", "over_climate_valve"])
+async def test_a_valve_entity_that_has_no_state_is_not_known(
+    hass: HomeAssistant, zones: FakeZones, kind: str
+) -> None:
+    """Negative (missing): removed, or not set up yet."""
+    living = zones.add("living", hvac_action="heating")
+    zones.give_valves("living", None, kind=kind)
+    assert way(VThermLink(hass), living) == (None, True)
+    zones.set_valve("living", 30)  # set up now
+    assert way(VThermLink(hass), living) == (pytest.approx(0.3), True)
+    zones.set_valve("living", None)  # and gone again
+    assert way(VThermLink(hass), living) == (None, True)
+
+
+@pytest.mark.parametrize("kind", ["over_valve", "over_climate_valve"])
+@pytest.mark.parametrize(
+    ("openings", "expected"),
+    [
+        ([0, 30], 0.3),
+        ([30, 0], 0.3),
+        ([2, 4], 0.04),
+        ([0, 5], 0.05),  # all known: the widest
+        ([100, 100], 1.0),
+        ([0, "unavailable"], None),  # the lost one may be the open one
+        (["unavailable", 0, 2], None),
+        ([5, "unavailable"], None),  # not above 5 %
+        ([30, "unavailable"], 0.3),  # one lost beside an open one
+        (["abc", 6], 0.06),
+        ([None, 0], None),  # no state at all, beside a closed one
+        ([None, 40], 0.4),
+        (["unavailable", "unknown"], None),
+        ([30, 30], 0.3),
+        ([30, "101"], 0.3),  # above its max: not known, the open one counts
+    ],
+)
+async def test_of_several_valves_the_widest_counts_and_a_lost_one_only_beside_an_open_one(
+    hass: HomeAssistant, zones: FakeZones, kind: str, openings: list, expected: float | None
+) -> None:
+    living = zones.add("living", hvac_action="heating")
+    zones.give_valves("living", openings, kind=kind)
+    path, told = way(VThermLink(hass), living)
+    assert told is True
+    assert path == (pytest.approx(expected) if expected is not None else None)
+
+
+async def test_the_same_valve_twice_in_the_list_reads_the_same(
+    hass: HomeAssistant, zones: FakeZones
+) -> None:
+    """Mixed-up (duplicated): the same entity listed twice is read by its value."""
+    living = zones.add("living", hvac_action="heating")
+    (entity,) = zones.give_valves("living", 30)
+    zones.configure("living", underlying_entity_ids=[entity, entity])
+    assert way(VThermLink(hass), living) == (pytest.approx(0.3), True)
+    hass.states.async_set(entity, "unavailable")
+    assert way(VThermLink(hass), living) == (None, True)
+
+
+@pytest.mark.parametrize("listed", [None, [], "number.fake_living_valve_0", 7, {"a": "number.x"}])
+async def test_an_over_valve_that_names_no_valve_list_has_no_way(
+    hass: HomeAssistant, zones: FakeZones, listed: object
+) -> None:
+    """Negative (missing, wrong type): no list, an empty one, a text, a number or a mapping
+    instead of a list — the way is not known."""
+    living = zones.add("living", hvac_action="heating")
+    zones.give_valves("living", 40)
+    zones.configure("living", underlying_entity_ids=listed)
+    assert way(VThermLink(hass), living)[0] is None
+
+
+async def test_items_of_the_list_that_are_no_entity_ids_do_not_hide_the_valve_beside_them(
+    hass: HomeAssistant, zones: FakeZones
+) -> None:
+    """Negative (wrong type): ``""``, a number, ``None`` among the entity IDs say nothing — the
+    valve named beside them, open, is still read; with nothing else named, no way is known."""
+    living = zones.add("living", hvac_action="heating")
+    (entity,) = zones.give_valves("living", 40)
+    zones.configure("living", underlying_entity_ids=["", 7, None, entity])
+    assert way(VThermLink(hass), living)[0] == pytest.approx(0.4)
+    zones.configure("living", underlying_entity_ids=["", 7, None])
+    assert way(VThermLink(hass), living)[0] is None
+
+
+async def test_an_over_climate_valve_reads_its_opening_not_its_closing_nor_its_head(
+    hass: HomeAssistant, zones: FakeZones
+) -> None:
+    """Mixed-up (swapped): VT's settings name the opening entities, the closing ones and the
+    climate head together. Only the opening is the way: a closing entity at 100 beside an
+    opening at 0 is a closed valve; the climate's own state (``heat``) is no opening."""
+    living = zones.add("living", hvac_action="heating")
+    (opening,) = zones.give_valves("living", 0, kind="over_climate_valve")
+    hass.states.async_set("number.fake_living_closing", "100", {"min": 0, "max": 100})
+    hass.states.async_set("climate.fake_living_head", "heat")
+    zones.configure(
+        "living",
+        closing_degree_entity_ids=["number.fake_living_closing"],
+        underlying_entity_ids=["climate.fake_living_head"],
+    )
+    assert way(VThermLink(hass), living) == (0.0, True)
+    hass.states.async_set(opening, "35", {"min": 0, "max": 100})
+    assert way(VThermLink(hass), living) == (pytest.approx(0.35), True)
+    # The two lists swapped: what the opening list names is what is read.
+    zones.configure(
+        "living",
+        opening_degree_entity_ids=["number.fake_living_closing"],
+        closing_degree_entity_ids=[opening],
+    )
+    assert way(VThermLink(hass), living)[0] == 1.0
+
+
+async def test_a_valve_list_of_the_other_kind_is_not_read(
+    hass: HomeAssistant, zones: FakeZones
+) -> None:
+    """Mixed-up (contradictory): an ``over_valve`` that also carries opening-degree entities
+    (a stale setting) reads its own ``underlying_entity_ids``; an ``over_climate`` whose
+    ``underlying_entity_ids`` name another number reads its opening-degree ones."""
+    living = zones.add("living", hvac_action="heating")
+    zones.give_valves("living", 20)
+    hass.states.async_set("number.fake_stale", "90", {"max": 100})
+    zones.configure("living", opening_degree_entity_ids=["number.fake_stale"])
+    assert way(VThermLink(hass), living) == (pytest.approx(0.2), True)
+    zones.give_valves("living", 60, kind="over_climate_valve")
+    hass.states.async_set("number.fake_other", "10", {"max": 100})
+    zones.configure("living", underlying_entity_ids=["number.fake_other"])
+    assert way(VThermLink(hass), living) == (pytest.approx(0.6), True)
+
+
+@pytest.mark.parametrize("mode", [None, "auto_regulation_none", "auto_regulation_slow", 7, ""])
+async def test_an_over_climate_whose_valve_vt_does_not_regulate_cannot_tell(
+    hass: HomeAssistant, zones: FakeZones, mode: object
+) -> None:
+    """A plain thermostat head — an ``over_climate`` with no valve regulation — has no opening of
+    its own: not told, whatever opening entities its settings still hold."""
+    living = zones.add("living", hvac_action="heating")
+    zones.give_valves("living", 40, kind="over_climate_valve")
+    zones.configure("living", auto_regulation_mode=mode)
+    assert way(VThermLink(hass), living) == (None, False)
+
+
+@pytest.mark.parametrize("listed", [None, [], "number.fake_living_valve_0", 7])
+async def test_an_over_climate_valve_without_its_opening_entities_has_no_way(
+    hass: HomeAssistant, zones: FakeZones, listed: object
+) -> None:
+    """Negative (missing, wrong type): the regulation says valve but no opening entity is
+    named."""
+    living = zones.add("living", hvac_action="heating")
+    zones.give_valves("living", 40, kind="over_climate_valve")
+    zones.configure("living", opening_degree_entity_ids=listed)
+    assert way(VThermLink(hass), living)[0] is None
+
+
+@pytest.mark.parametrize("kind", [None, "", 7, "thermostat_over_nothing", "central_configuration"])
+async def test_a_thermostat_of_no_known_type_cannot_tell(
+    hass: HomeAssistant, zones: FakeZones, kind: object
+) -> None:
+    """Negative (missing, wrong): no type, or one the plugin does not know — not told and no
+    way, even with a valve entity at hand."""
+    living = zones.add("living", hvac_action="heating")
+    zones.give_valves("living", 40)
+    zones.configure("living", thermostat_type=kind)
+    assert way(VThermLink(hass), living) == (None, False)
+
+
+async def test_a_zone_added_without_a_device_cannot_tell_and_shows_no_way(
+    hass: HomeAssistant, zones: FakeZones
+) -> None:
+    """The harness's default zone: no type, no devices — not told, no way — while its share
+    still reads."""
+    living = zones.add("living", hvac_action="heating", valve_open_percent=60)
+    zone = VThermLink(hass).zone(living)
+    assert (zone.water_path, zone.water_path_told) == (None, False)
+    assert zone.valve_open == pytest.approx(0.6)
+
+
+async def test_a_thermostat_vt_has_not_handed_over_has_no_way(
+    hass: HomeAssistant, zones: FakeZones
+) -> None:
+    """Negative: not handed over — not started, no way, not told."""
+    late = zones.add("late", handed_over=False, hvac_action="heating")
+    zones.give_valves("late", 40)
+    zone = VThermLink(hass).zone(late)
+    assert (zone.water_path, zone.water_path_told, zone.started) == (None, False, False)
+    assert VThermLink(hass).zone("climate.never_registered").water_path is None
+
+
+@pytest.mark.parametrize("domain", ["switch", "input_boolean"])
+@pytest.mark.parametrize(
+    ("active", "states", "inverted", "expected"),
+    [
+        (True, ["on"], False, 1.0),
+        (True, ["off"], False, 1.0),  # VT's word that a device is active settles it
+        (True, ["unavailable"], False, 1.0),
+        (True, ["off"], True, 1.0),
+        (False, ["off"], False, 0.0),
+        (False, ["off", "off"], False, 0.0),
+        (False, ["on"], False, None),  # VT cannot read it: its "none active" is not enough
+        (False, ["off", "on"], False, None),
+        (False, ["unavailable"], False, None),
+        (False, ["unknown"], False, None),
+        (False, ["off", "unavailable"], False, None),
+        (False, ["off", None], False, None),  # one with no state at all
+        (False, [None], False, None),
+        (False, ["on"], True, 0.0),  # inverted: "on" is VT's off
+        (False, ["on", "on"], True, 0.0),
+        (False, ["off"], True, None),  # inverted, "off" is the relay driven
+        (False, ["on", "off"], True, None),
+        (False, ["unavailable"], True, None),
+        (None, ["off"], False, None),  # VT says nothing of its devices
+        (None, ["on"], True, None),
+    ],
+)
+async def test_a_relay_zone_is_open_while_vt_says_a_device_is_active_closed_only_when_all_confirm(
+    hass: HomeAssistant,
+    zones: FakeZones,
+    domain: str,
+    active: bool | None,
+    states: list,
+    inverted: bool,
+    expected: float | None,
+) -> None:
+    living = zones.add("living", hvac_action="heating")
+    zones.give_relays("living", states, inverted=inverted, domain=domain, device_active=active)
+    zone = VThermLink(hass).zone(living)
+    assert zone.started is True
+    assert zone.water_path_told is True
+    assert zone.water_path == expected
+
+
+async def test_a_relay_zone_follows_the_relays_and_vt_as_they_change(
+    hass: HomeAssistant, zones: FakeZones
+) -> None:
+    living = zones.add("living", hvac_action="idle")
+    (relay,) = zones.give_relays("living", ["off"], device_active=False)
+    link = VThermLink(hass)
+    assert way(link, living) == (0.0, True)
+    hass.states.async_set(relay, "unavailable")
+    assert way(link, living) == (None, True)
+    hass.states.async_set(relay, "on")  # on, while VT still says none is active
+    assert way(link, living) == (None, True)
+    zones.say_device_active("living", True)
+    assert way(link, living) == (1.0, True)
+    hass.states.async_set(relay, "off")
+    zones.say_device_active("living", False)
+    assert way(link, living) == (0.0, True)
+
+
+@pytest.mark.parametrize("inverse", ["yes", "true", "False", 0, None, [], {}])
+async def test_a_wrong_inverse_setting_is_not_an_inverted_relay(
+    hass: HomeAssistant, zones: FakeZones, inverse: object
+) -> None:
+    """Negative (wrong type): only a true ``inverse_switch_command`` turns the relay round; an
+    odd value leaves it as it is — "off" confirms a closed way, "on" does not."""
+    living = zones.add("living", hvac_action="idle")
+    (relay,) = zones.give_relays("living", ["off"], device_active=False)
+    zones.configure("living", inverse_switch_command=inverse)
+    assert way(VThermLink(hass), living) == (0.0, True)
+    hass.states.async_set(relay, "on")
+    assert way(VThermLink(hass), living) == (None, True)
+
+
+async def test_a_relay_zone_vt_has_not_started_tells_no_closed_way(
+    hass: HomeAssistant, zones: FakeZones
+) -> None:
+    """Negative: VT's "no device active" before it has started the thermostat is no word — the
+    way is not known — while the zone can still tell by its kind."""
+    living = zones.add("living", hvac_action="idle")
+    zones.give_relays("living", ["off"], device_active=False)
+    assert VThermLink(hass).zone(living).water_path == 0.0
+    zones.set(
+        "living", hvac_action="idle", is_ready=False, specific_states={"is_device_active": False}
+    )
+    zone = VThermLink(hass).zone(living)
+    assert (zone.started, zone.water_path, zone.water_path_told) == (False, None, True)
+
+
+@pytest.mark.parametrize(
+    "entities",
+    [
+        ["climate.fake_living_trv"],
+        ["switch.fake_living_relay", "climate.fake_living_trv"],
+        ["light.fake_living"],
+        ["number.fake_living_valve"],
+        ["fake_living_relay"],
+    ],
+)
+async def test_a_relay_zone_whose_devices_are_not_all_switches_cannot_tell(
+    hass: HomeAssistant, zones: FakeZones, entities: list
+) -> None:
+    """Negative (wrong, mixed up): a device that is no ``switch`` or ``input_boolean`` — a
+    climate, a number, a light, a name with no domain — tells nothing, so the zone is not told,
+    whatever its other relays read."""
+    living = zones.add("living", hvac_action="idle")
+    zones.give_relays("living", ["off"], device_active=False)
+    for entity in entities:
+        hass.states.async_set(entity, "off")
+    zones.configure("living", underlying_entity_ids=entities)
+    assert way(VThermLink(hass), living) == (None, False)
+
+
+@pytest.mark.parametrize("listed", [None, [], "switch.fake_living_relay_0", 7])
+async def test_a_relay_zone_without_a_relay_list_closes_no_way(
+    hass: HomeAssistant, zones: FakeZones, listed: object
+) -> None:
+    """Negative (missing, wrong type): no relay named, an empty list, a text or a number
+    instead of a list — never a closed way."""
+    living = zones.add("living", hvac_action="idle")
+    zones.give_relays("living", ["off"], device_active=False)
+    zones.configure("living", underlying_entity_ids=listed)
+    assert way(VThermLink(hass), living)[0] is None
+
+
+async def test_the_same_relay_twice_in_the_list_reads_the_same(
+    hass: HomeAssistant, zones: FakeZones
+) -> None:
+    """Mixed-up (duplicated)."""
+    living = zones.add("living", hvac_action="idle")
+    (relay,) = zones.give_relays("living", ["off"], device_active=False)
+    zones.configure("living", underlying_entity_ids=[relay, relay])
+    assert way(VThermLink(hass), living) == (0.0, True)
+    hass.states.async_set(relay, "on")
+    assert way(VThermLink(hass), living) == (None, True)
+
+
+async def test_a_valve_zone_reads_its_valve_and_not_vts_word_on_its_devices(
+    hass: HomeAssistant, zones: FakeZones
+) -> None:
+    """Mixed-up (contradictory): VT's ``is_device_active`` is the relay's word. A valve zone VT
+    calls active reads its valve alone: closed, it is closed."""
+    living = zones.add("living", hvac_action="heating")
+    zones.give_valves("living", 0)
+    zones.say_device_active("living", True)
+    assert way(VThermLink(hass), living) == (0.0, True)
+    zones.say_device_active("living", False)
+    zones.set_valve("living", 50)
+    assert way(VThermLink(hass), living) == (pytest.approx(0.5), True)
+
+
+async def test_a_plain_over_climate_cannot_tell(hass: HomeAssistant, zones: FakeZones) -> None:
+    """A radiator head's thermostat (an ``over_climate`` VT does not regulate the valve of):
+    VT gives it no opening and no relay — it cannot tell, however it is called to heat."""
+    living = zones.add("living", hvac_action="heating", on_percent=0.6)
+    zones.configure(
+        "living",
+        thermostat_type="thermostat_over_climate",
+        underlying_entity_ids=["climate.fake_living_trv"],
+    )
+    hass.states.async_set("climate.fake_living_trv", "heat")
+    assert way(VThermLink(hass), living) == (None, False)
