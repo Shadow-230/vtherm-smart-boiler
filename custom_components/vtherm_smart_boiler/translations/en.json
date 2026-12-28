@@ -3292,6 +3292,9 @@
               "no_zone_data": "No room's outdoor clock can be read now: VT has not handed its rooms over, or gives no such clock"
             }
           },
+          "limit": {
+            "name": "Limit (this alarm has none)"
+          },
           "sensors": {
             "name": "Outdoor sensors VT gets nothing new from"
           },

@@ -456,10 +456,14 @@ async def test_two_sensors_one_gone_names_its_rooms_only(rig: Rig, bench: Bench)
 async def test_cut_with_the_sensor_gone_counts_one_second_past_the_delay(
     rig: Rig, bench: Bench
 ) -> None:
-    await house(rig, bench, duty=0.1)  # VT's safety rate: below its minimum, no early warning
-    await lose(rig, bench)
+    await house(rig, bench, duty=0.1)  # VT's safety rate
+    await new_value(rig, bench)  # the clock counted from here
     bench.start()
-    await jump(rig, DELAY)
+    # The sensor goes at the delay itself: not gone for long enough for the early warning.
+    rig.freezer.tick(DELAY)
+    rig.live()
+    sensor(rig, "unavailable")
+    await refresh(rig)
     assert shown(rig) == "off"
     await jump(rig, 1.0)
     assert is_on(rig)
@@ -553,9 +557,12 @@ async def test_a_minimum_of_0_with_a_rate_of_0_the_room_off_all_the_time_is_on(
     off = {"state": "off", "duty": 0.0, "action": "off", "reason": SAFETY_OFF}
     await house(rig, bench, minimum=0.0, **off)
     await lose(rig, bench)
-    await jump(rig, DELAY)
+    await jump(rig, DELAY / 2 - 1.0)
     assert shown(rig) == "off"
-    await jump(rig, 1.0)
+    await jump(rig, 1.0)  # the sensor gone for half the delay: a room cut already counts too
+    assert is_on(rig)
+    assert attributes(rig)["rooms_held"] == [LIVING_NAME]
+    await jump(rig, DELAY)
     assert is_on(rig)
     assert attributes(rig)["rooms_held"] == [LIVING_NAME]
 

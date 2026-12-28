@@ -3292,6 +3292,9 @@
               "no_zone_data": "Nie można teraz odczytać zegara zewnętrznego żadnego pokoju: VT nie przekazał pokoi albo takiego zegara nie podaje"
             }
           },
+          "limit": {
+            "name": "Próg (ten alarm go nie ma)"
+          },
           "sensors": {
             "name": "Czujniki zewnętrzne, z których VT nic nowego nie dostaje"
           },

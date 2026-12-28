@@ -262,7 +262,7 @@ def start_then_look(seconds: float, *, gone: bool) -> OutdoorSilence:
     first look, looked at again ``seconds`` after the sensor's last value."""
     low = room(duty=0.1, sensor_gone=gone)
     day = Day()
-    day.look(T0, low)
+    day.look(T0, room(duty=0.1, sensor_gone=False))  # gone only at the look judged: never early
     day.cut(low)
     return day.look(T0 + seconds, low)
 
