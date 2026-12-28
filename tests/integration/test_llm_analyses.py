@@ -18,6 +18,7 @@ from homeassistant.util import dt as dt_util
 from homeassistant.util.unit_system import US_CUSTOMARY_SYSTEM
 
 from custom_components.vtherm_smart_boiler import llm as plugin_llm
+from custom_components.vtherm_smart_boiler import websocket_api
 from custom_components.vtherm_smart_boiler.const import DOMAIN
 from custom_components.vtherm_smart_boiler.core.building import (
     MIN_FIT_DAYS,
@@ -297,7 +298,7 @@ async def test_the_signature_agrees_with_the_pages_command_and_counts_the_days_l
 
 
 async def test_before_the_first_look_the_threshold_is_none_as_the_page_has_it(
-    hass: HomeAssistant, hass_ws_client: Any
+    hass: HomeAssistant, hass_ws_client: Any, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """No look at the boiler yet: every day with gas is a heating day, so the warm days of the
     controlled group stand in its line; the watched line's range reaches zero at the compared
@@ -307,7 +308,17 @@ async def test_before_the_first_look_the_threshold_is_none_as_the_page_has_it(
         *wavy(12, -0.8, 7.0, 2.5, key),
         *wavy(24, -0.2, 4.0, 0.3, key, controlled_s=7200.0, warmer=10.0),
     )
-    coordinator.data = None
+    threshold_of = websocket_api._heating_threshold
+
+    def before_the_first_look(asked: Any) -> float | None:
+        # The monitor's data gone for this read alone: the entities, set up already, need it.
+        looked, asked.data = asked.data, None
+        try:
+            return threshold_of(asked)
+        finally:
+            asked.data = looked
+
+    monkeypatch.setattr(websocket_api, "_heating_threshold", before_the_first_look)
     page = (await client.ask("days"))["result"]["signature"]
     told = (await answer(hass, "analyses"))["energy_signature"]
     assert page["comparison"] is not None

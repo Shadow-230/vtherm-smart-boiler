@@ -10,6 +10,7 @@ from __future__ import annotations
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, time, timedelta, tzinfo
+from math import isfinite
 
 from .daily import DaySummary
 
@@ -91,7 +92,10 @@ def _day(day: date, summary: DaySummary | None) -> StartsDay:
         return StartsDay(day, None, NONE, None)
     length = summary.end - summary.start
     whole = length > 0 and summary.observed_s >= WHOLE_DAY * length
-    return StartsDay(day, summary.starts, WHOLE if whole else PART, summary.outdoor_mean)
+    outdoor = summary.outdoor_mean
+    if outdoor is not None and not isfinite(outdoor):
+        outdoor = None  # no number is no temperature, as on the page
+    return StartsDay(day, summary.starts, WHOLE if whole else PART, outdoor)
 
 
 def _mean(values: Sequence[float]) -> float | None:

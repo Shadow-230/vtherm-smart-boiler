@@ -589,12 +589,21 @@ async def test_before_any_room_is_cut_the_outdoor_alarm_tells_the_sensor_and_no_
 
 
 async def test_with_its_finding_gone_the_outdoor_alarm_tells_nothing_found(
-    rig: Rig, bench: Bench
+    rig: Rig, bench: Bench, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """The alarm held through a look that could not judge: its last finding is gone."""
     await cut_room(rig, bench)
-    assert rig.entry is not None
-    rig.entry.runtime_data.outdoor_finding = None
+    told = plugin_llm._outdoor_silent
+
+    def its_finding_gone(ask: Any) -> dict[str, Any]:
+        # For this read alone: a look of the monitor's under way would find it again.
+        found, ask.coordinator.outdoor_finding = ask.coordinator.outdoor_finding, None
+        try:
+            return told(ask)
+        finally:
+            ask.coordinator.outdoor_finding = found
+
+    monkeypatch.setattr(plugin_llm, "_outdoor_silent", its_finding_gone)
     item, found = await outdoor_alarm(rig, SENSOR, rig.zones.entities["living"])
     assert item["outdoor"] == {"sensors": [], "silent_since": None, "rooms_cut": []}
     assert SENSOR not in json.dumps(found)
