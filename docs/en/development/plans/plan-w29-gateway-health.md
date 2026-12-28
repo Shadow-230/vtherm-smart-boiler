@@ -262,6 +262,12 @@ and "unstable ignition" is judged as before.
   it muted "The boiler's own count: 12"; "Not known now" in any state but `ok` and where a rise is
   `null`. Either part stands without the other. With neither, one muted line says what to pick and
   where, as the part "Diagnostics" would else be empty.
+- **The alarm put right with it** (the owner, 2026-12-28): "unstable ignition" came back for a moment
+  a day after a gateway's reset, as the day then began in the gateway's 0 and the count read back
+  looked new. The count that stood before the window is now known in it; after a fall to a lower
+  count, the 0 comes back to that one; and a 0 shorter than an hour with nothing known before it, as
+  a gateway just added shows, makes the count after it the first one, not a rise.
+- **After a start** the facts are `null` until the recorder's history is read.
 - **Tests:** only the counts, only the indicator, both, neither; a control unit missing or
   switched off; a counter unavailable, stale, a text, negative, NaN, above its range; reset to 0 and
   read back (no rise), started again (counted whole), Home Assistant off while it rose (counted at the

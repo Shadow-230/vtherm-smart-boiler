@@ -451,8 +451,11 @@ and the breaks as they are. Information only: no alarm, no limit. Beside it stan
 boiler's own ignition counts (`ignition_view` in the same module, key `ignition_health`): each
 mapped count's state and value, and its rises over 24 hours and 7 days, counted as the alarm
 "unstable ignition" counts them (`core/alarms.py`, `counter_rises`). There a gateway's reset is no
-rise: the highest value before the window's start is known too, so a count that comes back after a
-moment of 0 adds only what lies above it.
+rise: the count that stood before the window is known in it, so one that comes back after a moment
+of 0 adds only what lies above it. Nor is the first count of a gateway just added, where the 0 before
+it is all that is known and shorter than an hour (`OPENING_ZERO_S`). One case cannot be told apart:
+a count cleared at the boiler that then jumps to its old value in one report adds nothing. Until the
+recorder's history is read after a start, the rises are `null`.
 `core/dhw_check.py` fits the kept days' hot-water gas against their mean outdoor temperature
 and raises the information issue `dhw_split_suspect` while the slope is clear (28 days, an 8 K
 spread, at least 3 widened standard errors and 3 % of the mean per K).

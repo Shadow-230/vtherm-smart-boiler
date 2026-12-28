@@ -465,8 +465,11 @@ dziennika ani przerw. Tylko informacja: bez alarmu i bez limitu. Obok stoi grupa
 zapłonu kotła (`ignition_view` w tym samym module, klucz `ignition_health`): stan i wartość każdego
 wskazanego licznika oraz jego wzrosty z 24 godzin i 7 dni, liczone tak, jak liczy je alarm
 „niestabilny zapłon” (`core/alarms.py`, `counter_rises`). Restart bramki nie jest tam wzrostem:
-znana jest też najwyższa wartość sprzed początku okna, więc licznik, który wraca po chwili 0,
-dodaje tylko to, co leży powyżej niej. `core/dhw_check.py`
+wartość sprzed okna jest w nim znana, więc licznik, który wraca po chwili 0, dodaje tylko to, co leży
+powyżej niej. Nie jest nim też pierwsza wartość z dopiero dodanej bramki, gdy 0 przed nią to
+wszystko, co wiadomo, i trwało krócej niż godzinę (`OPENING_ZERO_S`). Jednego przypadku nie da się
+odróżnić: licznik wyzerowany w kotle, który potem jednym odczytem skacze do dawnej wartości, nic nie
+dodaje. Dopóki po starcie nie wczytano historii z rejestratora, wzrosty są `null`. `core/dhw_check.py`
 dopasowuje gaz ciepłej wody z zapisanych dni do ich średniej temperatury zewnętrznej i zgłasza
 informacyjne `dhw_split_suspect`, gdy nachylenie jest wyraźne (28 dni, rozrzut 8 K, co najmniej
 3 poszerzone błędy standardowe i 3 % średniej na K).

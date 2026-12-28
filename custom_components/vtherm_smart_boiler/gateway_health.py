@@ -102,8 +102,9 @@ def ignition_view(
     ``readings``: each mapped count as the monitor last saw it, its state the Signals card's.
     ``facts``: how much each rose in the last 24 hours and 7 days, as the alarm on unstable
     ignition counts it (``core.alarms.counter_rises``); ``None`` where it is not known — not
-    mapped, not reported now, no value in that time —, never 0. ``state`` says nothing here: each
-    reading has its own. After an error the readings stay. Never raises."""
+    mapped, not reported now, no value in that time, the recorder's history not read yet after a
+    start —, never 0. ``state`` says nothing here: each reading has its own. After an error the
+    readings stay. Never raises."""
     mapped = [signal for signal in IGNITION_SIGNALS if signal in coordinator.config.signals]
     if not mapped:
         return None
@@ -123,12 +124,12 @@ def ignition_view(
         notes = []
         for signal, reading in zip(mapped, readings, strict=True):
             series = coordinator.history.signal(signal)
-            if reading["state"] == OK:
+            if reading["state"] == OK and coordinator.history_back:
                 facts[f"{signal.value}_24h"] = counter_rises(series, now - DAY, now)
                 facts[f"{signal.value}_7d"] = counter_rises(series, now - WEEK, now)
             week = series.segments(now - WEEK, now)
             since = next((part.start for part in week if part.value is not None), None)
-            if since is not None and since - (now - WEEK) > HOUR:
+            if coordinator.history_back and since is not None and since - (now - WEEK) > HOUR:
                 notes.append(_note(COUNTED_SINCE, signal, at=since))
             if reading["value"] == 0:
                 notes.append(_note(ZERO, signal))

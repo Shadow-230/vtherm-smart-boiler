@@ -105,6 +105,8 @@ REQUEST_LOG = "Hot water: heat-now request|heat now is gone|Putting .* back to|i
 COUNTER_LIMIT = 2
 DAY = 24 * 3600.0
 WEEK_DAYS = 7
+KEPT_DAYS = 8  # the days the plugin keeps of the signals
+OPENING_ZERO_S = 3600.0  # a count known for less from a 0 on: what it comes to is no rise
 GATEWAY_BACK_S = 10.0 + 60.0 + 30.0
 JUDGED_S = 120.0  # the plugin's alarms judged again
 
@@ -713,22 +715,46 @@ async def restart_killed(r: Run) -> None:
 def rises(states: Sequence[tuple[float, str]]) -> list[tuple[float, float]]:
     """Each rise of a count over its recorded states, as the plugin counts them
     (``core.alarms``): a step up between known values; a fall counts nothing. ``mark`` is the
-    count reached that still stands: a value read back up to it or above counts only what lies
-    above it; a rise that stays below it is a count started again, which forgets the mark."""
+    count reached that still stands and ``stood`` the last one above 0: a value read back up to
+    either or above counts only what lies above it; a rise that stays below both is a count
+    started again, which forgets the mark."""
+    return _followed(states)[0]
+
+
+def standing(states: Sequence[tuple[float, str]]) -> int:
+    """The count that still stands after those states (``rises``): a value above it rose by what
+    lies above it; 0 where none is known."""
+    return int(_followed(states)[1])
+
+
+def just_begun(states: Sequence[tuple[float, str]], now: float) -> bool:
+    """All that is known of the count is a 0 shorter than ``OPENING_ZERO_S``, or nothing: the
+    plugin takes the count it comes to for its first one, not for a rise."""
+    known = [(when, state) for when, state in states if state.replace(".", "", 1).isdigit()]
+    if any(float(state) > 0 for _when, state in known):
+        return False
+    return not known or now - known[0][0] < OPENING_ZERO_S
+
+
+def _followed(states: Sequence[tuple[float, str]]) -> tuple[list[tuple[float, float]], float]:
     known = []
     for when, state in states:
         with contextlib.suppress(ValueError):
             known.append((when, float(state)))
     found: list[tuple[float, float]] = []
-    mark = known[0][1] if known else 0.0
+    mark = stood = known[0][1] if known else 0.0
     for (_at, before), (at, after) in pairwise(known):
+        if before > 0:
+            stood = before
         if after <= before:
             continue
-        rise = after - mark if before < mark <= after else after - before
+        rise = after - max(count for count in (before, mark, stood) if count <= after)
         if rise > 0:
             found.append((at, rise))
         mark = after
-    return found
+    if known and known[-1][1] > 0:
+        stood = known[-1][1]
+    return found, max(mark, stood)
 
 
 async def count_rises(r: Run, days: float) -> list[tuple[float, float]]:
@@ -740,13 +766,14 @@ async def count_rises(r: Run, days: float) -> list[tuple[float, float]]:
     return sorted(found)
 
 
-async def highest_count(r: Run, entity: str) -> int:
-    """The highest value a count showed in the last day (0 where it showed none)."""
-    known = [0.0]
-    for _at, state in await history(r, entity, time.time() - DAY):
-        with contextlib.suppress(ValueError):
-            known.append(float(state))
-    return int(max(known))
+async def standing_count(r: Run, entity: str) -> int:
+    """The count that still stands for the plugin, which follows it over the days it keeps. NOT
+    RUN where the count is known for too short a time."""
+    now = time.time()
+    states = await history(r, entity, now - KEPT_DAYS * DAY)
+    if just_begun(states, now):
+        raise NotRun(f"{entity} is known for under an hour: its first rise would not count")
+    return standing(states)
 
 
 async def ignition(r: Run) -> dict[str, Any]:
@@ -798,9 +825,9 @@ async def Z7(r: Run):
             f"the counts rose in the last 24 h ({recent}): the day's count would not start at none"
         )
     # A count read back up to where it stood before a reset is no rise (a gateway shows 0 for a
-    # moment), so the first faults are counted from above the day's highest, whatever it was.
-    failed, losses = await highest_count(r, FAILED), await highest_count(r, LOSSES)
-    r.note(f"the day's highest counts before: {failed} failed starts, {losses} flame losses")
+    # moment), so the first faults are counted from above the count that stands, whatever it is.
+    failed, losses = await standing_count(r, FAILED), await standing_count(r, LOSSES)
+    r.note(f"the counts that stand before: {failed} failed starts, {losses} flame losses")
     await r.sim("reset_ignition_counters")
     await r.ha.wait(30)
     signals = (await r.st("signal_problems"))["attributes"].get("signals") or {}

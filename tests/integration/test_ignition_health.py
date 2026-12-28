@@ -376,6 +376,21 @@ async def test_counted_since_is_told_only_where_the_first_value_is_over_an_hour_
     }
 
 
+async def test_until_the_recorders_history_is_read_the_counts_are_not_known(rig: Rig) -> None:
+    """After a start the monitor holds minutes of the counts until the recorder's days are read:
+    neither "none" nor "counted since" just now is said from them; the boiler's own count is."""
+    await counted(rig, {FAILED: "40"})
+    rig.entry.runtime_data._history_back = False
+    found = await view(rig)
+    assert rises(found, FAILED) == (None, None)
+    assert notes_of(found, FAILED) == {}
+    assert [reading["value"] for reading in found["readings"]] == [40]
+    rig.entry.runtime_data._history_back = True
+    found = await view(rig)
+    assert rises(found, FAILED) == (0, 0)
+    assert "counted_since" in notes_of(found, FAILED)
+
+
 async def test_nothing_is_said_of_since_where_the_week_is_known(rig: Rig) -> None:
     await counted(rig, {FAILED: "40"})
     started = now_of()

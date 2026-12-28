@@ -602,8 +602,8 @@ describe("the card's counts of the boiler (W29.8)", () => {
     // The restarts beside are untouched.
     expect(shown.restarts[0]).toContain("Last 24 h: 1");
     // The counts are not known: never a count, never "none".
-    expect(shown.row(FAILED) ?? "Not known now").toContain("Not known now");
-    expect(shown.row(LOSSES) ?? "Not known now").toContain("Not known now");
+    expect(shown.row(FAILED)).toContain("Not known now");
+    expect(shown.row(LOSSES)).toContain("Not known now");
     expect(shown.text).not.toMatch(/Failed ignitions[^R]*(none|Last 24 h: \d)/);
     expect(shown.text).not.toMatch(NEVER);
   });
