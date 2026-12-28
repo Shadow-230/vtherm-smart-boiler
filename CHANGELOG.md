@@ -33,9 +33,8 @@ are GitHub pre-releases.
 
 ### Fixed
 
-- **Unstable ignition**: no false alarm for a moment a day after the gateway restarted, nor for a
-  day after a new gateway is added. Before, the boiler's count read back after the gateway's 0 was
-  taken for new failed ignitions.
+- **Unstable ignition**: no false alarm after the gateway restarts or a new one is added. Before, the
+  gateway's 0 at its start made the boiler's old count look like new failed ignitions.
 
 ## [0.3.1] — 2026-12-28
 

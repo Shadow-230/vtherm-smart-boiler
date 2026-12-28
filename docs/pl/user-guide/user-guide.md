@@ -2053,8 +2053,9 @@ opóźnienie albo `last_seen` tego unika.
 
 **Ostrzeżenie o czujniku zewnętrznym.** Czujnik zewnętrzny jest zwykle jeden dla wszystkich
 pokoi. Gdy zamilknie, każdy pokój, który potrzebuje dużo ciepła, spada naraz do niskiego udziału,
-a dom stygnie bez żadnego innego znaku. Dlatego wtyczka pilnuje zegara zewnętrznego VT dla każdego
-pokoju na przełącznikach lub zaworach. Zgłasza alarm **VT nie dostaje nic nowego z czujnika
+a dom stygnie bez żadnego innego znaku. Dlatego wtyczka pilnuje zegara zewnętrznego VT (czasu od
+ostatniej nowej wartości z czujnika zewnętrznego) dla każdego pokoju na przełącznikach lub
+zaworach. Zgłasza alarm **VT nie dostaje nic nowego z czujnika
 zewnętrznego** (ostrzeżenie) i zgłoszenie w Naprawach ([7.3](#73-strefy)). To
 tylko informacja: sterowanie, woda i kocioł się nie zmieniają.
 
@@ -2074,8 +2075,8 @@ i pokoje dotąd ograniczone przez VT stoją zaraz pod ostrzeżeniem.
 
 Alarm znika najpóźniej wraz z następną nową wartością czujnika. Jego atrybuty podają czujniki,
 od kiedy milczą, i pokoje, które VT dotąd ograniczył. Pokoje na klimatach (termostaty typu
-over_climate) nigdy nie są oceniane, bo VT nigdy nie przełącza ich w tryb bezpieczny. Pokój wyłączony albo z otwartym oknem się nie
-liczy.
+over_climate) nigdy nie są oceniane, bo VT nigdy nie przełącza ich w tryb bezpieczny. Nie liczy się
+pokój wyłączony ani taki, który VT wyłączył z powodu otwartego okna.
 
 Czego to ostrzeżenie nie wykryje: czujnik, który trzyma ostatnią wartość, na przykład z wyczerpaną baterią,
 jest zgłaszany dopiero po tym, jak VT ograniczył ogrzewanie, czyli po 1,5 raza opóźnienia. Sprawny
@@ -2215,7 +2216,8 @@ da się teraz odczytać, także w pierwszych chwilach po starcie, ma napis „Te
 
 - **Restarty**, gdy wybrano **wskaźnik restartu** ([12.3](#123-interfejs-kotła)), a sterowanie jest
   ustawione: „Ostatnie 24 h: 1 · ostatnie 7 dni: 3”, „brak” albo „200 lub więcej”, i **Ostatni
-  restart**, gdy jest znany. „Liczone od {data}” widać, dopóki liczenie trwa krócej niż 7 dni. „Home
+  restart**, gdy jest znany. „Liczone od {data}” widać, dopóki liczenie trwa krócej niż 7 dni albo gdy
+  wskaźnika nie da się teraz odczytać. „Home
   Assistant był w tym czasie wyłączony przez {h} h; restarty z tych godzin nie są policzone” widać,
   gdy był wyłączony łącznie dłużej niż godzinę.
   - **Czego liczba nie obejmuje:** restartu, gdy Home Assistant był wyłączony, restartu samego
@@ -4233,7 +4235,7 @@ bramki nic nie ma, a moc elektryczna kotła tylko przy przekaźniku.
   bez jednostki (nie „restarty”) i bez klasy stanu `measurement`. Czujnik, który nie ma jeszcze
   wartości, też jest przyjmowany. Zły czujnik zapisany wcześniej zostaje i działa jak dotąd, ale
   pokazuje restart raz po raz: zmień go. Wtyczka nigdy sama nie wypełnia tego pola. Na stronie
-  karta liczy restarty ([4.12](#412-strona-smart-boiler-i-karty)).
+  restarty liczy karta w **Analizach**, w podzakładce **Diagnostyka** ([4.12](#412-strona-smart-boiler-i-karty)).
 
 ### 12.4 Ogrzewanie
 

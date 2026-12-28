@@ -1981,10 +1981,10 @@ avoids it.
 
 **The warning about the outdoor sensor.** The outdoor sensor is usually one for all rooms. When it
 goes silent, every room that wants much heat drops to the low share at once, and the house cools
-with no other sign. So the plugin watches VT's outdoor clock for each room over switches or
-valves. It raises the alarm **VT gets nothing new from the outdoor sensor** (a warning) and a
-repair issue with it ([7.3](#73-zones)). It is information only: control, the water and
-the boiler do not change.
+with no other sign. So the plugin watches VT's outdoor clock (the time since VT last got a new
+outdoor value) for each room over switches or valves. It raises the alarm **VT gets nothing new from
+the outdoor sensor** (a warning) and a repair issue with it ([7.3](#73-zones)). It is information
+only: control, the water and the boiler do not change.
 
 The alarm comes in two cases:
 
@@ -2002,8 +2002,8 @@ silent sensor and the rooms VT has cut so far stand right under the warning.
 
 It goes at the latest with the sensor's next new value. Its attributes give the sensors, since
 when they are silent and the rooms VT has cut so far. Rooms over climates are never judged, as VT
-never puts them into safety mode. A room that is switched off, or has its window open, does not
-count.
+never puts them into safety mode. A room that is switched off does not count, nor one VT has turned
+off for an open window.
 
 What goes unwarned: a sensor that keeps its last value, such as one with a flat battery, is
 told only after VT has cut the heat, at 1.5 times the delay. A healthy sensor that stays steady
@@ -2140,9 +2140,9 @@ never as "none".
 
 - **Restarts**, where you picked a **restart indicator** ([12.3](#123-boiler-interface)) and control
   is set up: "Last 24 h: 1 · last 7 days: 3", "none", or "200 or more"; and the **Last restart**,
-  where one is known. "Counted since {date}" shows while the count is under 7 days old. "Home
-  Assistant was off for {h} h in this time; restarts then are not counted" shows where Home
-  Assistant was off for more than an hour in all.
+  where one is known. "Counted since {date}" shows while the count is under 7 days old, or the
+  indicator cannot be read now. "Home Assistant was off for {h} h in this time; restarts then are
+  not counted" shows where Home Assistant was off for more than an hour in all.
   - **What the count leaves out:** a restart while Home Assistant was off, a restart of the
     gateway's PIC chip alone (the indicator does not show it), and the time the plugin's entry was
     switched off while Home Assistant ran. A change that comes within 10 minutes
@@ -4103,8 +4103,8 @@ terminals hold nothing, the boiler's electric power only for a relay.
   taken. A counter you make yourself, in YAML or as a template, must therefore have no unit (not
   "restarts") and no state class `measurement`. A sensor that has no value yet is taken. A wrong
   sensor you stored earlier stays and works as before, but it shows a restart again and again:
-  change it. The plugin never fills this field in for you. On the page, a card counts the restarts
-  ([4.12](#412-the-smart-boiler-page-and-cards)).
+  change it. The plugin never fills this field in for you. On the page, a card in **Analyses**,
+  **Diagnostics**, counts the restarts ([4.12](#412-the-smart-boiler-page-and-cards)).
 
 ### 12.4 Heating
 
