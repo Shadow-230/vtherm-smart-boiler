@@ -931,7 +931,8 @@ What each stage delivers:
   the plugin knows and decides, in every stage, and nothing it does not: the overview (status and
   the Control state with a way to the settings, tiles, the installation's schematic with the
   circuits taking heat, the curve with "where we are", the last 24 h replayable), Burner, Use,
-  Analyses (the energy signature, the starts by hour), Journal (what the plugin decided and why, 14
+  Analyses (in three parts: the burner's starts day by day and by hour, the energy signature, and
+  the interface's restarts), Journal (what the plugin decided and why, 14
   days) and Status and alarms; the overview's parts are also cards. Every law it shows is the
   plugin's own, sent to it — the page keeps no copy. Changes from it (the numbers that tune control
   — the curve's slope and shift, and at the advanced level the ramp and the decision interval, which

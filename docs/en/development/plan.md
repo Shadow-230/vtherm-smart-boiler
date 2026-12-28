@@ -11,6 +11,7 @@ Status: current.
 
 | Code | What | State | Waits for | Plan |
 |---|---|---|---|---|
+| W63 | The page's tab "Analyses" rebuilt: three sub-tabs (burner activity, energy, diagnostics); the burner's starts as bars for each day and each hour in place of the hour grid; the energy signature with its result first and an empty card that says what is missing; days of another gas source left out. It changes nothing in control | Built; the code and the documents wait to be merged | Merge into `qas` | [`plan-w63-analyses-tab.md`](plans/plan-w63-analyses-tab.md) |
 | W51 | The tests that use neither Home Assistant nor the plugin run once in the full set, not once on each Home Assistant version | Planned and approved, then held (the owner, 2026-12-22): after W52 its gain is about half a minute to a minute, so it is decided again on W52's measured runs | W52's measure after ten green runs, then the owner's word | [`plan-w51-tests-without-home-assistant.md`](plans/plan-w51-tests-without-home-assistant.md) |
 
 ## To do
@@ -48,6 +49,7 @@ numbers are the owner's of 2026-12-28.
 | Later | — | The boiler known better (the scope's S-60 items): its own settings read; the gas worked out from its power where no gas rate is given | in `plan-0.3.md` |
 | Later | W20 | I23.6: the analyses' figures kept a year in the daily summaries, with the advisor (its first part, I23.5, went out in 0.2.5) | in `plan-0.3.md` |
 | Later | — | The advisor: suggestions with their measured effect, the heating threshold by regression, the heat-up time after a setback | in `plan-0.3.md` |
+| Later | — | The burner's starts and the gas compared week by week over the year (from W63) | in W63's plan |
 | Later | — | Water-side learning (the curve's shift first, then its slope), then the forecast for slow circuits | in `plan-0.3.md` |
 | Later | W21 | One "this zone gets heat now" signal for every zone algorithm, talked over with VT's and SmartPI's authors first (its first part, the outdoor sensor's warning, is done) | in `plan-0.3.md` |
 | Later | — | No monitoring mode for the whole plugin: an off or suggest-only choice per automatic feature | in `plan-0.3.md` |

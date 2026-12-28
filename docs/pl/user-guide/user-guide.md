@@ -2141,7 +2141,7 @@ Pulpity. Własną stronę wtyczki możesz zabrać z menu bocznego ustawieniem op
 | Przegląd | Od góry: stan, kafelki, instalacja, ciepła woda, krzywa grzewcza, potem zakres czasu z modulacją palnika i wykresami. Opis w całości pod tabelą. |
 | Palnik | Dla pokazanego zakresu czasu (niżej), doba lub mniej: metryki palnika, krótkie palenia z udziałem tych poniżej 3 minut obok i palenia (ogrzewanie, ciepła woda, nieznane). Także jak długo trwały pełne palenia ogrzewania, z wyróżnionymi krótkimi. Opis w całości pod tabelą. |
 | Zużycie | Gaz na stopniodzień i stopniodni, gaz na stopniodzień z ostatnich 12 tygodni i zmiana wobec wczoraj według przyczyn. Przy nieznanej wartości mówi, dlaczego. Opis w całości pod tabelą. |
-| Analizy | Sygnatura energetyczna oraz starty grzania palnika według godzin — te z ostatnich 4 tygodni. Opis w całości pod tabelą. |
+| Analizy | Trzy części: starty grzania palnika, dzień po dniu z ostatnich 4 tygodni i według godzin; sygnatura energetyczna; diagnostyka. Opis w całości pod tabelą. |
 | Dziennik | Co wtyczka zdecydowała i dlaczego w zakresie czasu wybranym na jego górze — ostatnie 24 h, chyba że wybierzesz inny, najwyżej ostatnie 14 dni (poniżej). Opis w całości pod tabelą. |
 | Stan i alarmy | Diagnoza kotła, moce kotła wobec tego, czego potrzebuje dom, karta odcięcia zewnętrznego, wszystkie alarmy, stan sygnałów, wartości budynku i minimalna temperatura zasilania na łagodne dni. Opis w całości pod tabelą. |
 
@@ -2159,16 +2159,65 @@ Pulpity. Własną stronę wtyczki możesz zabrać z menu bocznego ustawieniem op
 
 **Analizy, w całości.**
 
-- Sygnatura energetyczna: gaz na grzanie każdego dnia wobec średniej temperatury zewnętrznej.
-  Zimniejsze dni biorą więcej, a linia mówi, o ile więcej na każdy stopień. Bez wybranego licznika
-  gazu gaz jest oszacowany z modulacji, w jednostce danych gazu kotła.
-- Sygnatura pokazuje osobno dni tylko obserwowane i dni pod sterowaniem, każde z dopasowaną linią,
-  i obie porównane przy tej samej temperaturze, każda z prawdopodobnym zakresem. Gdy oba zakresy
-  na siebie zachodzą, mówi, że różnicy nie widać.
-- Starty grzania palnika według godzin z ostatnich 4 tygodni, ciemniej znaczy więcej, dolny wiersz
-  to średnia każdej godziny. Wiele godzin z rzędu ze startami to taktowanie kotła.
-- Dopóki żaden cały dzień się nie skończył i nie został zapisany, mówi, że nie ma jeszcze żadnego
-  dnia.
+Zakładka ma trzy części, wybierane rzędem przycisków u góry: **Praca palnika**, **Energia** i
+**Diagnostyka**. Strona pamięta twój wybór, dopóki jest otwarta. Część, która czeka na dane albo
+nie może ich odczytać, mówi o tym.
+
+**Praca palnika.** Starty palnika na ogrzewanie, bez ciepłej wody. Dzisiejszy dzień nie jest
+pokazany: dzień pojawia się, gdy się skończy i wtyczka zapisze jego podsumowanie.
+
+- Zdanie u góry podaje średnią liczbę startów na dzień z ostatnich 7 dni oraz z tygodnia
+  wcześniejszego. Pod nim temperatura na zewnątrz w obu tygodniach, bo sama pogoda zmienia liczbę
+  startów.
+- Dni: jeden słupek na każdy z ostatnich 28 dni. Ostatnie 7 dni ma mocniejszy kolor. Linia
+  przerywana oznacza średnią z ostatnich 7 dni.
+- **Dzień** liczy się jako cały, gdy wtyczka widziała palnik przez 90 % jego czasu. Do średniej
+  wchodzą tylko całe dni, a do średniej trzeba ich 4. Gdy jest ich mniej, karta mówi, ile ma.
+- Dzień z brakiem części danych ma słupek zakreskowany i nie wchodzi do średnich. Dzień bez
+  żadnego podsumowania to zakreskowana, pusta kolumna.
+- Godziny: pod dniami średnia liczba startów w każdej godzinie doby z ostatnich 4 tygodni. Godzina
+  bez danych to zakreskowana kolumna. Do średniej trzeba 4 dni z danymi z tej godziny. Wiele godzin
+  z rzędu ze startami to taktowanie kotła.
+- **Wskazanie dnia albo godziny** pokazuje jej liczby w wierszu pod dniami. Myszą przesuń kursor
+  nad słupek. Klawiaturą dojdź klawiszem Tab do wykresu, potem strzałki, Home i End. Na telefonie
+  dotknij. Kliknięcie, dotknięcie, Enter albo spacja **przytrzymuje** dzień: godziny niżej
+  pokazują wtedy ten dzień zamiast średniej i zostaje on, gdy patrzysz gdzie indziej. To samo
+  jeszcze raz albo klawisz Escape go puszcza. Godziny działają tak samo, osobno.
+
+**Energia.** Sygnatura energetyczna: gaz na grzanie każdego dnia wobec średniej temperatury
+zewnętrznej. Zimniejsze dni biorą więcej gazu. Bez wybranego licznika gazu gaz jest szacowany z
+modulacji i dwóch stawek gazu, w jednostce danych gazu kotła.
+
+- **Wynik jest na początku**, w jednym zdaniu: o ile mniej albo więcej gazu dom zużywa pod
+  sterowaniem niż bez niego przy podobnej temperaturze na zewnątrz. Pod nim jest prawdopodobny
+  zakres. Wtyczka pokazuje różnicę tylko wtedy, gdy oba zakresy na siebie nie zachodzą. Gdy
+  zachodzą, mówi, że nie widać jeszcze wyraźnej różnicy.
+- Rysunek pokazuje osobno dni tylko obserwowane i dni pod sterowaniem, każdą grupę z jej linią,
+  jeśli ją ma. Pusty punkt to dzień, którego nie ma w żadnej linii: ciepły albo bez gazu na
+  grzanie. Pod rysunkiem mały wiersz przy każdej grupie mówi, o ile więcej gazu dziennie bierze
+  każdy stopień chłodniej.
+- **Gdy nie ma jeszcze porównania**, karta mówi, czemu:
+  - *Za mało dni grzania*: każda grupa potrzebuje 7. Dzień bez sterowania przybywa tylko, gdy
+    sterowanie jest wyłączone albo nieustawione. Dzień pod sterowaniem przybywa, gdy wtyczka
+    steruje kotłem godzinę lub dłużej. Poczekaj na więcej dni.
+  - *Zbyt podobne*: dni grupy miały podobne temperatury na zewnątrz. Muszą się różnić o 8 °C
+    (14,4 °F). Poczekaj na łagodniejszy albo chłodniejszy okres.
+  - *Kocioł w chłodniejsze dni nie zużył więcej gazu*: gaz nie idzie za pogodą. Sprawdź licznik
+    gazu albo modulację i stawki gazu.
+  - *Za bardzo się różnią*: gaz przy podobnych temperaturach zmienia się za bardzo na linię. Pomaga
+    więcej dni.
+  - *Brak wspólnych temperatur zewnętrznych*: obie grupy nigdy nie miały tej samej pogody.
+- **Pominięte dni**: dzień jest dopasowywany tylko ze źródłem gazu, którym go zmierzono. Gdy
+  wybierzesz inny licznik gazu albo zmienisz ustawienia gazu, starsze dni są pomijane, a karta
+  mówi, ile ich jest. Liczą się znowu, gdy wrócisz do tego samego źródła. Ostatnie 28 dni jest
+  podsumowane od nowa z tego, co rejestrator Home Assistanta ma dla nowego źródła. Zmiany
+  źródła z czasu, gdy dni nie były jeszcze nim oznaczane, nie da się rozpoznać.
+- **Pusta karta** mówi, co ustawić. Prosi o sygnał **Płomień** w **Ogrzewanie**. Prosi o włączone
+  zużycie gazu z **Licznikiem gazu** (albo **Modulacją** z obiema stawkami gazu) w **Gaz i moc**.
+  I prosi o czujnik temperatury zewnętrznej albo encję pogody. Przy kotle olejowym mówi, że nie
+  ma czego porównać.
+
+**Diagnostyka.** Jak często interfejs kotła się restartował.
 
 **Dziennik, w całości.**
 
@@ -2592,8 +2641,8 @@ języku) oraz jasnego albo ciemnego motywu i działa na telefonie.
 
 Godziny idą za ustawieniem strefy czasowej i formatu czasu w twoim profilu — 12 godzin z AM/PM
 („8:00 PM”), 24 godziny („20:00”) albo tak jak w twoim języku lub przeglądarce — tak jak na
-stronach samego Home Assistanta. Dni liczone przez wtyczkę i starty według godzin to dni w strefie
-czasowej Home Assistanta; gdy strefa profilu jest inna, zakładka **Analizy** o tym mówi.
+stronach samego Home Assistanta. Dni liczone przez wtyczkę i starty według dni i godzin to dni w strefie
+czasowej Home Assistanta; gdy strefa profilu jest inna, część **Praca palnika** w **Analizach** o tym mówi.
 
 **Karty.** Części przeglądu są też kartami na twoje własne pulpity: **Kocioł: stan**, **Kocioł:
 schemat**, **Kocioł: krzywa grzewcza**, **Kocioł: ostatnie 24 h** i **Kocioł: modulacja palnika**
