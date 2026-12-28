@@ -274,11 +274,11 @@ def healthy(rig: Rig) -> None:
     assert len(coordinator.data.alarms) > 1
 
 
-async def cut_room(rig: Rig, bench: Bench, **living: Any) -> None:
-    """A room at 10 % (VT's safety rate), the sensor gone, VT's "start" given, two hours on: the
-    alarm is on."""
+async def cut_room(rig: Rig, bench: Bench, gone: str = "unavailable", **living: Any) -> None:
+    """A room at 10 % (VT's safety rate), the sensor gone (``gone``: its state, or "missing"),
+    VT's "start" given, two hours on: the alarm is on."""
     await house(rig, bench, **({"duty": 0.1} | living))
-    await lose(rig, bench)
+    await lose(rig, bench, gone)
     bench.start()
     await jump(rig, 2 * HOUR)
     assert is_on(rig)
@@ -1084,6 +1084,59 @@ async def test_an_error_while_the_alarm_is_on_holds_it_for_an_hour_not_off(
     assert alarm(rig).active is None
 
 
+async def test_a_failure_noting_vts_start_is_logged_once_and_the_rooms_trust_follows_as_before(
+    rig: Rig, bench: Bench, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    """``_safety_room`` raises while VT's "start" is noted for the watch: one line per run of
+    failures, the monitor goes on, the room's trust (``_safety``, which control reads) follows
+    the very same event — the room is left out as with no failure —, no mark is made; the next
+    good event marks the room again and a new run of failures is told again."""
+    await house(rig, bench, duty=0.1)
+    await lose(rig, bench)
+    assert rig.entry is not None
+    link = rig.entry.runtime_data.link
+    living = rig.zones.entities["living"]
+    assert link.zone(living).room_sensor_lost is False
+    original = vtherm_link.VThermLink._safety_room
+    armed = [True]
+
+    def failing(self: Any, entity_id: str) -> Any:
+        if armed[0]:
+            raise RuntimeError("the room could not be read")
+        return original(self, entity_id)
+
+    def lines() -> int:
+        return len(
+            [
+                record
+                for record in caplog.records
+                if record.levelno >= logging.WARNING
+                and "outdoor sensor's watch" in record.getMessage()
+            ]
+        )
+
+    monkeypatch.setattr(vtherm_link.VThermLink, "_safety_room", failing)
+    for _ in range(3):  # one run of failures: VT sends "start" again and again
+        bench.start()
+        await rig.hass.async_block_till_done()
+    assert lines() == 1
+    assert link.zone(living).room_sensor_lost is True  # the trust followed the event
+    assert dict(rig.hass.data[vtherm_link.SAFETY_WATCH_KEY].cuts) == {}  # nothing marked
+    armed[0] = False  # the refresh reads the rooms: the failure was the event's alone
+    await jump(rig, 2 * HOUR)
+    healthy(rig)
+    assert shown(rig) == "off"  # no mark: VT's start was missed
+    bench.start()  # the next good event marks the room again
+    await refresh(rig)
+    assert is_on(rig)
+    assert attributes(rig)["rooms_held"] == [LIVING_NAME]
+    assert lines() == 1
+    armed[0] = True
+    bench.start()  # a new run of failures is told again
+    await rig.hass.async_block_till_done()
+    assert lines() == 2
+
+
 @pytest.mark.parametrize("path", ["relay", "valve"])
 async def test_the_same_day_with_the_alarm_on_off_or_failing_gives_the_same_commands(
     rig: Rig, bench: Bench, monkeypatch: pytest.MonkeyPatch, path: str
@@ -1105,13 +1158,19 @@ async def test_the_same_day_with_the_alarm_on_off_or_failing_gives_the_same_comm
     await rig.switch(True)
     await rig.advance(120, step=30)
 
-    async def window() -> tuple[set[tuple[str, Any]], set[tuple[str, str]]]:
-        first = len(rig.gateway.calls)
+    async def window() -> tuple[list[tuple[str, Any]], list[int], set[tuple[str, str]]]:
+        """What was written in the next five minutes, in order, and the moments of the
+        setpoints counted from the window's start: a write missing, doubled or late differs."""
+        first, first_time = len(rig.gateway.calls), len(rig.gateway.times)
+        began = dt_util.utcnow().timestamp()
         await rig.advance(300, step=30)
-        return set(rig.gateway.calls[first:]), rig.plugin_calls()
+        moments = [round(t - began) for t in rig.gateway.times[first_time:]]
+        return list(rig.gateway.calls[first:]), moments, rig.plugin_calls()
 
-    off_calls, off_services = await window()
+    off_calls, off_moments, off_services = await window()
     assert off_calls
+    assert len(off_calls) >= 10  # a write every 30 s for five minutes
+    assert off_moments == sorted(off_moments)
     assert shown(rig) == "off"
 
     await lose(rig, bench)
@@ -1119,18 +1178,20 @@ async def test_the_same_day_with_the_alarm_on_off_or_failing_gives_the_same_comm
     await rig.advance(DELAY / 2 + 60, step=30)
     await refresh(rig)
     assert is_on(rig)
-    on_calls, on_services = await window()
+    on_calls, on_moments, on_services = await window()
     assert is_on(rig)
     assert on_calls == off_calls
+    assert on_moments == off_moments
     assert on_services == off_services
 
     def failing(self: object, *args: Any, **kwargs: Any) -> Any:
         raise RuntimeError("the rule failed")
 
     monkeypatch.setattr(vtherm_link.VThermLink, "outdoor_silence", failing)
-    broken_calls, broken_services = await window()
+    broken_calls, broken_moments, broken_services = await window()
     assert alarm(rig).reason in (HELD, UNKNOWN_INPUT)
     assert broken_calls == off_calls
+    assert broken_moments == off_moments
     assert broken_services == off_services
     assert ("setpoint", 0.0) not in rig.gateway.calls  # nothing was handed back
     assert rig.state("sensor", "control_state").state == "heating"
@@ -1167,10 +1228,30 @@ async def test_outdoor_lost_comes_and_goes_beside_this_issue_and_thermometer_qui
 # --- what the user is shown -------------------------------------------------------------------
 
 
+@pytest.mark.parametrize("how", ["unavailable", "missing", "room_removed"])
 async def test_the_diagnostics_show_the_finding_and_the_watch_with_no_entity_id(
-    rig: Rig, bench: Bench
+    rig: Rig, bench: Bench, how: str
 ) -> None:
-    await cut_room(rig, bench)
+    """No entity ID anywhere in the document, keys included — the outdoor sensor's, whether it
+    still has a state or none at all, and the rooms': one removed while cut as well (the watch
+    kept its mark; its key must not be the entity ID, nor remain)."""
+    entities = [SENSOR]
+    if how == "room_removed":
+        await house(rig, bench, duty=0.1)
+        sensor(rig)
+        bench.room("den", duty=0.1, clock=stamp(rig, 0.0))
+        await lose(rig, bench)
+        bench.start("living")
+        bench.start("den")
+        await jump(rig, 2 * HOUR)
+        entities += [rig.zones.entities["living"], rig.zones.entities["den"]]
+        rig.zones.stop("den")
+        er.async_get(rig.hass).async_remove(rig.zones.entities["den"])
+        await refresh(rig)
+    else:
+        await cut_room(rig, bench, how)
+        entities.append(rig.zones.entities["living"])
+    assert is_on(rig)
     assert rig.entry is not None
     result = await async_get_config_entry_diagnostics(rig.hass, rig.entry)
     found = _find(result, "outdoor_silence")
@@ -1179,7 +1260,7 @@ async def test_the_diagnostics_show_the_finding_and_the_watch_with_no_entity_id(
     assert found["finding"]["held"]
     assert found["watch"]["cuts"]
     text = json.dumps(result)
-    for entity in (SENSOR, rig.zones.entities["living"]):
+    for entity in entities:
         assert entity not in text, entity
 
 
