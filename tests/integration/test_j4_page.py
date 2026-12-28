@@ -455,6 +455,54 @@ def test_the_restarts_check_finds_no_group(answer: Any) -> None:
     assert any("no group" in problem for problem in checks.restarts_problems(answer, 0))
 
 
+IGNITION = {
+    "state": None,
+    "readings": [
+        {"signal": "failed_ignitions", "state": "ok", "value": 8},
+        {"signal": "flame_losses", "state": "ok", "value": 2},
+    ],
+    "facts": {
+        "failed_ignitions_24h": 3,
+        "failed_ignitions_7d": 5,
+        "flame_losses_24h": 1,
+        "flame_losses_7d": 1,
+    },
+    "lists": {},
+    "notes": [],
+}
+RISES = {"failed_ignitions": 3, "flame_losses": 1}
+COUNTS = {"failed_ignitions": 8, "flame_losses": 2}
+
+
+@pytest.mark.parametrize(
+    ("change", "facts", "found"),
+    [
+        ({"facts": None}, {}, "facts"),
+        ({"readings": None}, {}, "failed_ignitions: {}, not 8"),
+        ({"readings": IGNITION["readings"][:1]}, {}, "flame_losses: {}, not 2"),
+        ({"readings": [{"signal": "failed_ignitions", "state": "stale", "value": 8}]}, {}, "stale"),
+        ({}, {"failed_ignitions_24h": 2}, "failed_ignitions in 24 h: 2, not 3"),
+        ({}, {"flame_losses_24h": True}, "flame_losses in 24 h: True"),
+        ({}, {"failed_ignitions_7d": 2}, "failed_ignitions in 7 days: 2"),
+        ({}, {"flame_losses_7d": None}, "flame_losses in 7 days: None"),
+    ],
+)
+def test_the_ignition_check_finds(
+    change: dict[str, Any], facts: dict[str, Any], found: str
+) -> None:
+    """W29.8: Z7's reading of the card's counts."""
+    assert checks.ignition_problems({"ignition": IGNITION}, RISES, COUNTS) == []
+    group = IGNITION | {"facts": IGNITION["facts"] | facts} | change
+    problems = checks.ignition_problems({"ignition": group}, RISES, COUNTS)
+    assert any(found in problem for problem in problems), problems
+
+
+@pytest.mark.parametrize("answer", [None, {}, {"ignition": None}, "ignition"])
+def test_the_ignition_check_finds_no_group(answer: Any) -> None:
+    """W29.8: no answer, or no count mapped: Z7 says so."""
+    assert any("no group" in p for p in checks.ignition_problems(answer, RISES, COUNTS))
+
+
 DIAGNOSIS = {
     "starts_method": "plain",
     "provisional": True,

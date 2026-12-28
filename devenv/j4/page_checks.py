@@ -225,6 +225,38 @@ def restarts_problems(answer: Any, restarts: int) -> list[str]:
     return problems
 
 
+def ignition_problems(
+    answer: Any, rises: Mapping[str, int], counts: Mapping[str, int]
+) -> list[str]:
+    """W29.8: the page's ``gateway`` answer on the boiler's own counts, by signal
+    (``failed_ignitions``, ``flame_losses``): each read well and at ``counts``, risen by ``rises`` in
+    the last 24 hours, and by no less in the 7 days."""
+    group = answer.get("ignition") if isinstance(answer, Mapping) else None
+    if not isinstance(group, Mapping):
+        return [f"no group: {answer!r}"]
+    facts = group.get("facts")
+    if not isinstance(facts, Mapping):
+        return [f"facts: {facts!r}"]
+    found = group.get("readings")
+    readings = {
+        reading.get("signal"): reading
+        for reading in (found if isinstance(found, list) else [])
+        if isinstance(reading, Mapping)
+    }
+    problems: list[str] = []
+    for signal, count in counts.items():
+        reading = readings.get(signal, {})
+        if (reading.get("state"), reading.get("value")) != ("ok", count):
+            problems.append(f"{signal}: {reading!r}, not {count}")
+    for signal, rise in rises.items():
+        day, week = facts.get(f"{signal}_24h"), facts.get(f"{signal}_7d")
+        if isinstance(day, bool) or day != rise:
+            problems.append(f"{signal} in 24 h: {day!r}, not {rise}")
+        if not _number(week) or week < rise:
+            problems.append(f"{signal} in 7 days: {week!r}, less than {rise}")
+    return problems
+
+
 def _last_request_problems(last: Any) -> list[str]:
     if last is None:
         return []

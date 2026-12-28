@@ -534,7 +534,7 @@ repair naming the value, nothing more, the repair gone once confirmed (Z6). Each
 starts with the request's store and the old store emptied by `restart_with_stores`; a failure's
 diagnosis keeps the plugin's request lines (L29).
 Z7 checks the ignition counts: a true 0 reads as 0, more
-than 2 rises in a day raise the alarm, and a reset counts nothing; Z8, run a day after Z7, checks
+than 2 rises in a day raise the alarm, the page's card has the same counts, and a reset counts nothing; Z8, run a day after Z7, checks
 the week's warning. The runner reads the recorder's history with its end time given: without
 one, Home Assistant answers for one day from the start, and Z8's week came back empty (L31).
 N9 and N10 (T9 of the device templates' plan) run on the entity instance as modes of it, with

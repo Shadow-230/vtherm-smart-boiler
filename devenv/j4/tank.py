@@ -53,6 +53,7 @@ from typing import Any
 sys.path.insert(0, __file__.rsplit("/", 1)[0])
 import lib
 import upgrade_stores as stores
+from page_checks import ignition_problems
 from run import DIAGNOSIS_LINES, SCENARIOS, NotRun, Run, history, main
 
 PLUGIN = "vtherm_smart_boiler"
@@ -787,8 +788,9 @@ async def _judged(r: Run, check) -> dict[str, Any] | None:
 async def Z7(r: Run):
     """the boiler's ignition counts (IDs 113, 114): a true 0 read as 0 from the gateway (#301);
     two failed starts and a flame loss in a day raise nothing; a third failed start raises the
-    alarm (more than 2 on either count in a day); the gateway's 0 after its own reset and a reset
-    at the boiler count nothing; a rise after the reset counts again"""
+    alarm (more than 2 on either count in a day), and the page's card has the same counts
+    (W29.8); the gateway's 0 after its own reset and a reset at the boiler count nothing; a rise
+    after the reset counts again"""
     await counts_mapped(r)
     recent = await count_rises(r, 1)
     if recent:
@@ -827,6 +829,14 @@ async def Z7(r: Run):
         and seen["value"] == COUNTER_LIMIT + 1,
         f"a third failed start: the alarm: {seen}",
     )
+    # W29.8: the same counts as the page's card shows them.
+    answer = await r.ha.ws_cmd({"type": "vtherm_smart_boiler/gateway"})
+    problems = ignition_problems(
+        answer,
+        {"failed_ignitions": 3, "flame_losses": 1},
+        {"failed_ignitions": failed + 3, "flame_losses": losses + 1},
+    )
+    r.check(not problems, f"the card's counts: {problems or 'as set'}")
     await r.sim("reset_gateway")
     await r.ha.wait(GATEWAY_BACK_S)
     seen = await ignition(r)

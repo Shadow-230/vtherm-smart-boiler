@@ -545,7 +545,7 @@ potwierdzeniu kotła zamrożonym na podniesieniu — jeden zapis, potem zgłosze
 nic więcej, zgłoszenie znika po potwierdzeniu (Z6). Każdy scenariusz prośby zaczyna od magazynu
 prośby i starego magazynu opróżnionych przez `restart_with_stores`; po porażce diagnoza zachowuje
 wiersze wtyczki o prośbie (L29). Z7 sprawdza liczniki zapłonów: prawdziwe 0 czyta się jako 0, więcej niż 2 wzrosty w ciągu
-doby dają alarm, a zerowanie niczego nie liczy; Z8, uruchomiony dobę po Z7, sprawdza ostrzeżenie
+doby dają alarm, karta na stronie podaje te same liczby, a zerowanie niczego nie liczy; Z8, uruchomiony dobę po Z7, sprawdza ostrzeżenie
 tygodniowe. Runner czyta historię rejestratora z podanym końcem okresu: bez niego Home
 Assistant odpowiada za jedną dobę od początku, a tydzień Z8 wracał pusty (L31).
 N9 i N10 (krok T9 planu szablonów urządzeń) działają na instancji ścieżki przez encje jako jej
