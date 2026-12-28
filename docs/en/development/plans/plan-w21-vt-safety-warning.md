@@ -8,8 +8,12 @@ outdoor sensor the same way, and the rooms usually share one: when it dies, ever
 much heat drops to 10 %, and the house goes cold. This plan makes the plugin say so, and up to half an
 hour before it happens where the sensor is plainly gone. It covers W21's first part only.
 
-**Start here.** Nothing is built. The two questions (🔒) come first, then the steps, in order, as one
-pull request, the last of the five of 0.3. It comes from [`plan-0.3.md`](plan-0.3.md), group E, W21 and
+**The owner's answer (2026-12-28): W21-Q1 (b),** a warning also before, where the sensor is plainly gone;
+the outdoor sensor VT names joins the devices `CLAUDE.md` lets the plugin read, written there with the
+code. W21's first part goes into 0.3.2, before the boiler's data. W21-Q2 (W23) stays open and holds
+nothing up. The facts were read on VT 13.0.0: to check again on the pinned VT before the code.
+
+**Start here.** Nothing is built. The steps, in order, as one pull request, once the owner says to start. It comes from [`plan-0.3.md`](plan-0.3.md), group E, W21 and
 W23; 0.3 reads and shows only. The owner's decision of 2026-12-06
 ([`plan-i20-monitor.md`](plan-i20-monitor.md), I20.7) stands: a quiet room thermometer gets no warning
 and stays with VT's own event.
