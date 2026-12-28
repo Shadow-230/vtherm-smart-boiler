@@ -199,7 +199,7 @@ the water temperature after them).
   (deferred entirely, 2026-12-15); the issues to SmartPI's author (°F) and VT's author (the safety
   state); more devices built in; device templates T1 (testers) and T12 (the owner starts it);
   `DASHBOARD_VERSIONS` (when the dashboard moves into VT).
-- **Dropped (2026-12-15):** W4, W6, W15 (each says why). **Done:** the Marketplace's default list
+- **Dropped (2026-12-15):** W6, W15 (each says why); W4 too, until 2026-12-28 (back with W2). **Done:** the Marketplace's default list
   and VT's plugin list (the owner).
 
 ## Where 0.3 comes from
@@ -272,22 +272,21 @@ Fine-Grained Demand on 2026-12-14 and are kept here as the record.
   **Moved by the owner on 2026-12-28**, with W5, to before the boiler's own data (0.4 on the board), where
   W61 is, after VT's discussion #2309, whose point 2 asks for a least time on and a least time off; "for
   now as a fixed value" (the owner, the same day).
-  - **Read so, not confirmed by the owner yet:** the plugin acts, it does not only count; the least burn and
-    the least pause are fixed numbers the user enters in the settings, nothing worked out by itself; and,
-    as the point asks for a pause too, W4 comes back, dropped before because it cut no start on the
-    simulator.
-  - **Proposed, not decided:** the safeguards go before the least burn: W61's too small sum of openings, the
-    limits of the water's temperature, a boiler fault, VT's "Stopped", control off. Off by default.
+  - **Settled by the owner** (2026-12-28): a least burn and a least pause, both off by default, each a fixed
+    number the user sets, nothing worked out by itself. W4 comes back with it.
+  - **Put to the owner the same day, with no objection:** the plugin acts, it does not only count; and the
+    safeguards go before the least burn: the boiler stops when the valves close (W61's too small sum of
+    openings) or the water gets too hot. Proposed beside them: a boiler fault, VT's "Stopped", control off.
   - **To settle in its step plan:** a least burn keeps the burner on after VT stopped calling, when the
     valves may already be closing, and a least pause keeps a cold room waiting: scope §3, principle 12,
     rules out both today and changes with the code. How Versatile Thermostat is told of the pause, so that
     Auto-TPI does not learn from it, as in W61.
 - **W3 → VTherm Fine-Grained Demand (2026-12-14). Hysteresis on the heat call** (K4, 2026-11-17;
   ASHRAE Guideline 36): part of W1.
-- **W4 ✅ Dropped (the owner, 2026-12-15). The restart pause** of 3–5 min after a heating stop (K4,
+- **W4 Back with W2 (the owner, 2026-12-28), dropped on 2026-12-15. The restart pause** of 3–5 min after a heating stop (K4,
   2026-11-17). Tried on the simulator at I13.6 (2026-11-26) and not built: it cut no start; the
-  plugin's advice is a longer VT cycle (10–15 min). May come back with W2 (2026-12-28, below W2; not
-  confirmed).
+  plugin's advice is a longer VT cycle (10–15 min). It comes back as a fixed
+  number, off by default (W2, above), for the houses that need it.
   Still open in scope §11: whether a boiler's own timer acts after an OpenTherm "heating off", and
   rooms with fan convectors.
 - **W5 Duty cycling and a starts budget** (decision 13, the user, 2026-09-27): decided with W2 (W4
@@ -785,7 +784,8 @@ owner's decisions, Opus for the coder and negative tests at its input boundaries
 
 1. **Principle 12 and I12** — answered (2026-12-14/15): the heat call went to a separate plugin
    that decides through VT; Smart Boiler keeps following VT.
-2. **The restart pause (W4)** — answered (2026-12-15): dropped.
+2. **The restart pause (W4)** — answered (2026-12-15): dropped; back with W2 since
+   2026-12-28.
 3. **Duty cycling (W5)** — kept as its own item (proposed, 2026-12-15); whether Smart Boiler may
    hold the burner against VT's call is decided later, ideally after VTherm Fine-Grained Demand.
 4. **Two circuits at once** — answered (2026-12-14): any layout, the owner's second priority,

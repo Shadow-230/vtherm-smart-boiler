@@ -21,7 +21,7 @@ changes what is written to a boiler.
 | Aimed at | Code | What | Plan |
 |---|---|---|---|
 | Before 0.4 | W61 | The boiler starts only with enough valves open: a least sum of openings, with one limit to start and a lower one to stop, also through the pump's overrun; the plugin holds the boiler off by itself (the owner, 2026-12-28); off by default (proposed); from VT 13.1.0, a pre-release for now; needs a step plan | in `plan-0.3.md` |
-| Before 0.4 | W2 | A minimum burn (moved by the owner, 2026-12-28); for now a fixed value (the owner); read as acting, with a least pause too (W4, dropped before, would come back): not confirmed yet | in `plan-0.3.md` |
+| Before 0.4 | W2, W4 | A least burn and a least pause of the boiler, each a fixed number the user sets, both off by default (the owner, 2026-12-28); the safeguards go first | in `plan-0.3.md` |
 | Before 0.4 | W5 | Duty cycling and a starts budget (moved with W2, 2026-12-28); open: what of it goes beside W2's fixed values | in `plan-0.3.md` |
 | 0.4 | 0.3 | The plan of 0.4 and after: the boiler's data (0.4), where the starts come from (0.5), and the releases after them; each item below gets a step plan first | [`plan-0.3.md`](plans/plan-0.3.md) |
 | 0.4 | W24 | The boiler's electricity: the power now, the last 24 hours, and what it draws with the burner on and off, from a smart plug; the current is an open question (🔒) | [`plan-w24-boiler-electricity.md`](plans/plan-w24-boiler-electricity.md) |
@@ -156,7 +156,6 @@ items went out again in each release after it.
 | 0.2.3-beta.1 | 0.1 | The monitor, read only; built 2026-09-24, published with 0.2 | [`plan-0.1.md`](plans/plan-0.1.md) |
 | Not released | T | Device templates, the first plan; replaced by the plan of T2–T11 | [`plan-t-device-templates.md`](plans/plan-t-device-templates.md) |
 | Not released | W1, W3 | The heat call and its hysteresis; moved to a separate plugin, VTherm Fine-Grained Demand | in `plan-0.3.md` |
-| Not released | W4 | A restart pause after a heating stop; tried on the simulator, cut no start; dropped | in `plan-0.3.md` |
 | Not released | W6 | "Gives no heat" held a few minutes after heat comes; SmartPI 1.1 does it itself; dropped | in `plan-0.3.md` |
 | Not released | W15 | Room temperature and setpoint sent to the boiler (IDs 24 and 16); dropped, W16 covers the need | in `plan-0.3.md` |
 | Not released | W50 | An early warning that passed not run again at every merge while the same releases are out; analysed and not built (the owner, 2026-12-22): it would save only GitHub's machine time, which nobody waits for; it comes back if a pull request's job waits over 60 s for a machine | [`plan-w50-early-warning-once.md`](plans/plan-w50-early-warning-once.md) |

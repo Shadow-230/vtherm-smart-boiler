@@ -21,7 +21,7 @@ liczą; nic w nich nie zmienia tego, co trafia do kotła.
 | Planowane na | Kod | Co | Plan |
 |---|---|---|---|
 | Przed 0.4 | W61 | Kocioł rusza tylko przy dość otwartych zaworach: najmniejsza suma otwarć, z jednym progiem startu i niższym progiem stopu, także w czasie wybiegu pompy; wtyczka sama wstrzymuje kocioł (właściciel, 2026-12-28); domyślnie wyłączone (propozycja); od VT 13.1.0, na razie wersji wstępnej; potrzebny plan szczegółowy | w `plan-0.3.md` |
-| Przed 0.4 | W2 | Najkrótsze palenie (przeniesione przez właściciela, 2026-12-28); na razie jako sztywna wartość (właściciel); rozumiane jako działanie, także z najkrótszą przerwą (wróciłaby W4, wcześniej odrzucona): jeszcze niepotwierdzone | w `plan-0.3.md` |
+| Przed 0.4 | W2, W4 | Najkrótszy czas pracy i najkrótszy postój kotła, każdy jako stała liczba ustawiana przez użytkownika, oba domyślnie wyłączone (właściciel, 2026-12-28); zabezpieczenia mają pierwszeństwo | w `plan-0.3.md` |
 | Przed 0.4 | W5 | Praca w cyklach i limit startów (przeniesione z W2, 2026-12-28); otwarte: co z tego idzie obok sztywnych wartości z W2 | w `plan-0.3.md` |
 | 0.4 | 0.3 | Plan 0.4 i dalszych: dane z kotła (0.4), skąd biorą się starty (0.5) i wydania po nich; każda rzecz niżej dostaje najpierw własny plan kroku | [`plan-0.3.md`](../../en/development/plans/plan-0.3.md) |
 | 0.4 | W24 | Prąd zużywany przez kocioł: moc teraz, ostatnie 24 godziny oraz pobór przy włączonym i wyłączonym palniku, z gniazdka z pomiarem; natężenie prądu to otwarte pytanie (🔒) | [`plan-w24-boiler-electricity.md`](../../en/development/plans/plan-w24-boiler-electricity.md) |
@@ -156,7 +156,6 @@ w wydanie wstępne, weszło też w każde wydanie po nim.
 | 0.2.3-beta.1 | 0.1 | Monitor, tylko odczyt; zbudowany 2026-09-24, opublikowany z 0.2 | [`plan-0.1.md`](../../en/development/plans/plan-0.1.md) |
 | Niewydane | T | Szablony urządzeń, pierwszy plan; zastąpiony planem T2–T11 | [`plan-t-device-templates.md`](../../en/development/plans/plan-t-device-templates.md) |
 | Niewydane | W1, W3 | Wezwanie ciepła i jego histereza; przeniesione do osobnej wtyczki, VTherm Fine-Grained Demand | w `plan-0.3.md` |
-| Niewydane | W4 | Przerwa przed ponownym startem po zatrzymaniu grzania; sprawdzona na symulatorze, nie zmniejszyła liczby startów; porzucona | w `plan-0.3.md` |
 | Niewydane | W6 | „Nie daje ciepła” trzymane kilka minut po przyjściu ciepła; SmartPI 1.1 robi to sam; porzucone | w `plan-0.3.md` |
 | Niewydane | W15 | Temperatura pokoju i nastawa wysyłane do kotła (ID 24 i 16); porzucone, potrzebę pokrywa W16 | w `plan-0.3.md` |
 | Niewydane | W50 | Wczesne ostrzeżenie, które przeszło, nieuruchamiane od nowa przy każdym scaleniu, dopóki wydania są te same; przeanalizowane i niezbudowane (właściciel, 2026-12-22): oszczędzałoby tylko czas maszyn GitHuba, na który nikt nie czeka; wraca, jeśli zadanie pull requesta poczeka na maszynę ponad 60 s | [`plan-w50-early-warning-once.md`](../../en/development/plans/plan-w50-early-warning-once.md) |
