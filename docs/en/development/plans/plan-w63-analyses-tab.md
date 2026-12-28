@@ -155,8 +155,9 @@ def gas_key(config: EntryConfig, source: Callable[[str], str] | None = None) -> 
 - `_keep_days` stamps each day it adds. At loading, every day whose `gas_key` is empty takes the key
   in force, where there is one, and a save is scheduled (`SLOW_SAVE_DELAY_S`). It does not ask for
   the day's `settings` to match: they also cover entities that have nothing to do with the gas, so
-  days without control would be lost for good. A source changed before that load stays unseen, as
-  today; from it on every change is told apart. A stored value that is no text reads as `""` and
+  days without control would be lost for good. A source changed while the days had no key
+  stays unseen, as today: before that load, while no source was in force, or under an older plugin
+  version, which drops the field; between keyed days every change is told apart. A stored value that is no text reads as `""` and
   never drops the day.
 
 | What happens | The days |

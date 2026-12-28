@@ -1415,8 +1415,10 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
         """W63: every stored day without a gas key takes the key in force, where there is one —
         whatever its ``settings``, which also cover entities that have nothing to do with the gas,
         so days without control would be lost for good if they had to match. A source changed
-        before this load stays unseen; from it on every change is told apart. With no key in
-        force a day stays without. Whether any day changed."""
+        while the days had no key stays unseen — before the first load with this field, while no
+        source was in force, or under an older version, which drops the field —; between keyed
+        days every change is told apart. With no key in force a day stays without. Whether any
+        day changed."""
         if not self.gas_key:
             return False
         stamped = False
