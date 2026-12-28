@@ -769,7 +769,10 @@ takes the emitter types of its zones (S-33); the burner is shared.
 ### Zone algorithms — any
 
 - Core uses VT's data only, through `vtherm_api` (I12.7): the duty cycle and valve opening VT's
-  power hook reports, the room temperature against its target, whether a device is on.
+  power hook reports, the room temperature against its target, whether a device is on. One
+  exception: the rooms' valves and relays are the user's own devices, which VT names in
+  `entry_infos`; their state is read from Home Assistant, for the low-flow warning only, never
+  for control.
 - Nothing of SmartPI or Auto-TPI is read, and the plugin pauses no zone's learning (I12.9, the
   user's decision of 2026-11-25: pausing a zone algorithm is the user's). With control set up, one
   binary sensor, **Gives no heat**, is on while a room calls and the boiler gives it no heat —
@@ -1758,9 +1761,12 @@ in K, as stored; shown in Home Assistant's unit, I14.13):
 - The relay's settings (§5 class 3): the "separate contact" tick, its state after a power cut,
   its switch-off timer, whether it reports its state, the repeat interval, the rest state and the
   optional proof that the boiler heats.
-- Low-flow warning when all valves have been closed for 15 minutes while the pump runs (the pump
-  runs on after the burner) — needs a pump-running or CH-active signal; off during hot water and
-  when a bypass or low-loss header is declared.
+- Low-flow warning when every way for the water has been closed for 15 minutes while the pump
+  runs (the pump runs on after the burner) — needs a pump-running or CH-active signal; off during
+  hot water and when a bypass or low-loss header is declared. A valve counts by its own opening,
+  a room on a relay by its relay. A room that cannot be read does not decide: another one that is
+  open clears the warning, and with none open it keeps its state for an hour. A thermostat head
+  that gives no opening leaves the warning inactive. It only informs.
 
 Defaults of the safety options and why (each is checked again on real boilers' data):
 
@@ -1881,7 +1887,7 @@ own, not found in any publication: the claim's hold (30 minutes then, 15 minutes
 | A zone takes heat above 5 % open, saturated at 95 % — for the learning, the alarms and the history; whether a zone calls follows VT's rule instead (above 0, 2026-10-14) | `core/readings.py` | existing |
 | Heat available: the flow 2 K above the return, or 3 K above the room without a return; 1 K hysteresis | `core/heat.py` | provisional (I8, decision C1) |
 | Plausible room reading −30 to 45 °C, one rule for every room reading | `core/limits.py` | a narrower range would hide a cold room from the alarm "handed back in frost" and the critical zone (S-06; provisional) |
-| Low-flow warning after 15 min | `core/alarms.py` | existing |
+| Low-flow warning after 15 min | `core/alarms.py`, `core/water_path.py` | existing; reads each valve's own opening and each relay's state |
 | Recognition period at most 10 min; grace 10 min | `core/zone_watch.py` | decided (decision 3) |
 | Relay out of reach 5 min | control | decided |
 | Untraced fall-back window 60 min; a send explains a fall-back within 120 s of a new value, the one rewrite never | guards | decided (answer E; the rewrite, 2026-10-13) |

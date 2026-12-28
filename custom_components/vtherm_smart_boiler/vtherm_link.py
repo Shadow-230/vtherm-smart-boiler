@@ -45,6 +45,12 @@ read from Home Assistant —, and VT's ``last_temperature_measure`` for it is ne
 plugin's start (``core.zones.room_trusted``). A room's window is open while VT holds it off for a
 window (``hvac_off_reason``), VT's automatic window detection says so (its event), or the window
 sensor ``entry_infos`` names reads on (the critical zone's window rule, ``core.critical_zone``).
+
+A room's way for the water (W62, for the low-flow warning only, never for control): the user's own
+valves and relays ``entry_infos`` names — an over_valve's, an over_climate's regulated valves',
+an over_switch's relays — read from Home Assistant, a valve's state over its ``max``, a relay's
+state beside VT's own ``is_device_active`` (``_water_path``, ``core.water_path``); VT's share of
+the valve (``valve_open``) stays what control and the analyses read.
 """
 
 from __future__ import annotations
@@ -64,7 +70,7 @@ from homeassistant.const import (
     STATE_UNAVAILABLE,
     STATE_UNKNOWN,
 )
-from homeassistant.core import CALLBACK_TYPE, Event, HomeAssistant, callback
+from homeassistant.core import CALLBACK_TYPE, Event, HomeAssistant, callback, valid_entity_id
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 from homeassistant.loader import async_get_loaded_integration
@@ -73,6 +79,7 @@ from homeassistant.util import dt as dt_util
 from .const import DOMAIN, OPENTHERM_GW_DOMAIN, VT_DOMAIN
 from .core.quiet_thermometer import safety_delay_s
 from .core.readings import ZoneState
+from .core.water_path import relay_path, valve_reading, widest_valve
 from .core.zone_call import VtThresholds, ZoneLoad
 from .core.zones import room_trusted
 from .vtherm_attributes import RUNTIME_MEMBERS, live_zone
@@ -186,6 +193,14 @@ _LOST = frozenset({STATE_UNAVAILABLE, STATE_UNKNOWN, _MISSING})
 # The entities a thermostat drives — switches, valves or climates — in its ``entry_infos`` (VT
 # 10.6.5 ``const.py:63``, ``CONF_UNDERLYING_LIST``).
 UNDERLYING = "underlying_entity_ids"
+# W62: what tells a zone's way for the water (VT 10.4.0 to 13.0.2 ``const.py``): an over_valve's
+# valves are its underlying entities; an over_climate VT regulates by valve names the valves it
+# writes in ``opening_degree_entity_ids``; an over_switch's relays are its underlying entities,
+# which ``inverse_switch_command`` turns round.
+OVER_VALVE = "thermostat_over_valve"
+OPENING_DEGREE = "opening_degree_entity_ids"
+INVERSE_SWITCH = "inverse_switch_command"
+_RELAY_DOMAINS = ("switch.", "input_boolean.")
 
 
 @dataclass(frozen=True, slots=True)
@@ -770,6 +785,30 @@ def vt_activation_delay(hass: HomeAssistant) -> float | None:
     return None
 
 
+def _path_devices(infos: Mapping[str, Any]) -> tuple[bool, tuple[str, ...], bool] | None:
+    """W62: the devices that tell a zone's way for the water, from its ``entry_infos`` —
+    ``(is a valve, their entity IDs, inverted)``; ``None`` where the zone cannot tell it: another
+    type of thermostat, an over_climate VT does not regulate by valve, no list, an empty one,
+    an item that is no entity ID, or relays that are no ``switch`` or ``input_boolean``."""
+    kind = infos.get(THERMOSTAT_TYPE)
+    if kind == OVER_VALVE:
+        key, valve = UNDERLYING, True
+    elif kind == OVER_CLIMATE and infos.get(AUTO_REGULATION_MODE) == AUTO_REGULATION_VALVE:
+        key, valve = OPENING_DEGREE, True
+    elif kind == OVER_SWITCH:
+        key, valve = UNDERLYING, False
+    else:
+        return None
+    raw = infos.get(key)
+    if not isinstance(raw, list | tuple) or not raw:
+        return None
+    if not all(isinstance(item, str) and valid_entity_id(item) for item in raw):
+        return None
+    if not valve and not all(item.startswith(_RELAY_DOMAINS) for item in raw):
+        return None
+    return valve, tuple(raw), infos.get(INVERSE_SWITCH) is True
+
+
 def _entry_infos(thermostat: Any) -> Mapping[str, Any]:
     """A thermostat's ``entry_infos``; empty where it is missing, fails or is not a mapping."""
     infos = runtime_readings(thermostat, ("entry_infos",)).get("entry_infos")
@@ -959,9 +998,14 @@ class VThermLink:
             or self._device_state(infos.get(WINDOW_SENSOR)) == "on"
         )
         cycle = _cycle_min(infos)
+        water_path, water_path_told = self._water_path(
+            infos, values.get("device_active"), kept.started
+        )
         return ZoneState(
             entity_id,
             **values,
+            water_path=water_path,
+            water_path_told=water_path_told,
             on_percent=kept.duty,
             valve_open=kept.valve,
             reported_at=dt_util.utcnow().timestamp(),
@@ -986,6 +1030,32 @@ class VThermLink:
                 and infos.get(AUTO_REGULATION_MODE) == AUTO_REGULATION_VALVE
             ),
         )
+
+    def _water_path(
+        self, infos: Mapping[str, Any], active: object, started: bool
+    ) -> tuple[float | None, bool]:
+        """W62: how far the zone lets water through as it stands, 0 to 1, and whether it can tell
+        that at all — for the low-flow warning only, never for control. A valve by its own
+        entity's opening, a relay by VT's word that a device is active and the relay's own state
+        (``core.water_path``); ``(None, False)`` where its settings name no such device."""
+        found = _path_devices(infos)
+        if found is None:
+            return None, False
+        valve, entity_ids, inverted = found
+        states = [self._path_state(entity_id) for entity_id in entity_ids]
+        if valve:
+            return widest_valve([valve_reading(state, top) for state, top in states]), True
+        active = active if isinstance(active, bool) else None
+        return relay_path(active, started, [state for state, _ in states], inverted), True
+
+    def _path_state(self, entity_id: str) -> tuple[str | None, object]:
+        """The state text and the ``max`` attribute of a valve or relay VT drives — the user's
+        device, named in the thermostat's ``entry_infos`` —, read from Home Assistant; ``None``
+        for the state of one that has none."""
+        state = self._hass.states.get(entity_id)
+        if state is None:
+            return None, None
+        return state.state, state.attributes.get("max")
 
     def _humidity(self, infos: Mapping[str, Any]) -> float | None:
         """The relative humidity, %, of the humidity sensor VT names for a room — the user's
