@@ -3023,6 +3023,101 @@ async def test_days_stored_without_a_gas_source_stay_without_where_none_is_in_fo
     assert [d.gas_key for d in kept] == [""] * 4 + ["an-older-source", ""]
 
 
+@pytest.mark.parametrize(
+    ("gas_in_force", "days", "stamps"),
+    [
+        (True, "keyed", False),  # every stored day has its key: nothing to stamp
+        (True, "none", False),  # no stored day at all
+        (False, "unkeyed", False),  # days without a key, but no key in force to give
+        (False, "keyed", False),
+        (True, "unkeyed", True),  # the positive control: days to stamp, a key to stamp with
+    ],
+    ids=["every_day_keyed", "no_days", "no_key_in_force", "no_key_in_force_keyed", "to_stamp"],
+)
+async def test_a_load_with_nothing_to_stamp_schedules_no_save_of_its_own(
+    hass: HomeAssistant,
+    hass_storage: dict[str, Any],
+    freezer,
+    monkeypatch: pytest.MonkeyPatch,
+    gas_in_force: bool,
+    days: str,
+    stamps: bool,
+) -> None:
+    """The load gives the key in force to the days stored without one and schedules a save only
+    where it did: ``_stamp_gas_key`` says whether any day changed, and nothing else the load
+    does schedules a save (watched from the start of the load to its end, so that the saves the
+    analysis asks for later are not taken for the load's)."""
+    from custom_components.vtherm_smart_boiler.coordinator import (
+        SAVE_DELAY_S,
+        SLOW_SAVE_DELAY_S,
+        SmartBoilerCoordinator,
+    )
+
+    freezer.move_to(datetime(2026, 2, 1, tzinfo=UTC))
+    now = datetime(2026, 2, 1, tzinfo=UTC).timestamp()
+    boiler = FakeBoiler(hass, (Signal.FLAME, Signal.FLOW, Signal.GAS_METER))
+    boiler.set_many({Signal.FLAME: False, Signal.FLOW: 30.0})
+    entry = entry_for(boiler) if gas_in_force else _entry_with_boiler_section(boiler, gas_use=False)
+    stored: dict[str, dict[str, Any]] = {}
+    if days != "none":
+        first = float(int(now - 200 * DAY))
+        for k in range(4):
+            [(label, data)] = _stored_days(first + k * DAY, 1, "settings one").items()
+            data.pop("gas_key", None)
+            if days == "keyed":
+                data["gas_key"] = "an-older-source"
+            stored[label] = data
+    key = f"{DOMAIN}.{entry.entry_id}"
+    hass_storage[key] = {
+        "version": 1,
+        "key": key,
+        "data": {"monitoring_since": now - 300 * DAY, "daily": stored},
+    }
+
+    stamped: list[bool] = []
+    saves: list[float] = []
+    due_after_load: list[float | None] = []
+    due_when_asked: list[float | None] = []
+    inside = False
+    original_stamp = SmartBoilerCoordinator._stamp_gas_key
+    original_save = SmartBoilerCoordinator.schedule_save
+    original_load = SmartBoilerCoordinator._async_load_store
+
+    def stamp(self: SmartBoilerCoordinator) -> bool:
+        stamped.append(original_stamp(self))
+        return stamped[-1]
+
+    def save(self: SmartBoilerCoordinator, *args: Any, **kwargs: Any) -> None:
+        if inside:
+            saves.append(args[0] if args else kwargs.get("delay", SAVE_DELAY_S))
+        original_save(self, *args, **kwargs)
+        if inside:
+            due_when_asked.append(self._save_due)
+
+    async def load(self: SmartBoilerCoordinator, at: float) -> None:
+        nonlocal inside
+        inside = True
+        try:
+            await original_load(self, at)
+        finally:
+            inside = False
+        due_after_load.append(self._save_due)
+
+    monkeypatch.setattr(SmartBoilerCoordinator, "_stamp_gas_key", stamp)
+    monkeypatch.setattr(SmartBoilerCoordinator, "schedule_save", save)
+    monkeypatch.setattr(SmartBoilerCoordinator, "_async_load_store", load)
+    await setup(hass, entry)
+    assert (entry.runtime_data.gas_key != "") is gas_in_force
+    assert stamped == [stamps]
+    if stamps:
+        assert saves == [SLOW_SAVE_DELAY_S]
+        assert due_when_asked == [now + SLOW_SAVE_DELAY_S]  # cleared again later in the load
+    else:
+        assert saves == []
+        assert due_after_load == [None]  # no save pending as the load ends
+    assert len(entry.runtime_data.daily) == len(stored)
+
+
 async def test_a_day_kept_is_stamped_with_the_gas_source_in_force(
     hass: HomeAssistant, freezer
 ) -> None:

@@ -352,6 +352,8 @@ def test_the_empty_key_shows_no_day() -> None:
         assert signature.days == (), (given, held)
         assert signature.observing.line is None
         assert signature.observing.reason is NoLine.TOO_FEW_DAYS
+        # Each of the eight days would have been shown but for its (missing) source: counted.
+        assert signature.left_out == 8, (given, held)
     # Days that have a source, in a signature that asks for a source, are left out and counted.
     assert energy_signature(keyed(unkeyed, ""), 15.0, "a").left_out == 8
 
@@ -414,7 +416,11 @@ def test_a_day_the_cutoff_held_is_fitted_as_any_other() -> None:
     the line nor flagged in the signature."""
     plain = line_days(0, -0.8, 12.0, COLD)
     held = [replace(d, cutoff_held=True) for d in plain]
-    assert energy_signature(held, 15.0, "") == energy_signature(plain, 15.0, "")
+    asked_for_none = energy_signature(held, 15.0)  # no key given: every day, as before
+    assert asked_for_none == energy_signature(plain, 15.0)
+    assert len(asked_for_none.days) == 8
+    assert asked_for_none.observing.line is not None
+    assert asked_for_none.observing.line.days == 8
     kept = energy_signature(keyed(held, "a"), 15.0, "a")
     assert kept == energy_signature(keyed(plain, "a"), 15.0, "a")
     assert kept.observing.line is not None
