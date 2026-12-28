@@ -472,6 +472,7 @@ async def test_cut_with_the_sensor_still_reading_counts_one_second_past_one_and_
     rig: Rig, bench: Bench
 ) -> None:
     await house(rig, bench, duty=0.1)
+    await new_value(rig, bench)  # the clock counted from here
     bench.start()
     await jump(rig, 1.5 * DELAY)
     assert shown(rig) == "off"

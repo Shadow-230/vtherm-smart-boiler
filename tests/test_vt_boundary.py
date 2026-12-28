@@ -50,6 +50,7 @@ HA_ATTRIBUTES = frozenset(
         "max_temp",  # a water heater's or a climate's: the hot-water setpoint entity (I14.21)
         "min",
         "min_temp",  # likewise
+        "state_class",  # W29: whether the restart indicator the user picks is a measurement
         "step",
         "supported_features",
         "target_temp_step",  # likewise
@@ -155,6 +156,9 @@ READS: dict[tuple[str, str], str] = {
     ),
     ("config_flow.py", "relay_entity_error"): (
         "the relay the user picks, its hvac_modes read only after the registry refused VT's (R2)"
+    ),
+    ("config_flow.py", "restart_indicator_error"): (
+        "the restart indicator the user picks: whether it can show a restart (W29)"
     ),
     ("config_flow.py", "gateways_set_up"): "the OpenTherm Gateway integration's entries",
     ("config_flow.py", "gateway_entities"): "the OpenTherm Gateway integration's entries",
@@ -277,6 +281,9 @@ READS: dict[tuple[str, str], str] = {
     ("websocket_api.py", "running_coordinator"): "the plugin's own config entries",
     # plan-m-mcp.md: the AI assistants' tools are offered while one of the plugin's own entities,
     # found by its own config entries, is exposed.
+    ("gateway_health.py", "gateway_view"): (
+        "the restart indicator the user picked: whether it can be read now (W29)"
+    ),
     ("llm.py", "_own_entity_exposed"): "the plugin's own config entries",
     # I22.2: the hot-water request — "hot water active", the signal the user picks: its changes.
     ("hot_water_request.py", "HotWaterRequest._follow"): (
