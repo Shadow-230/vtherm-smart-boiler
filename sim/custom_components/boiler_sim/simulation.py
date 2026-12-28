@@ -24,6 +24,8 @@ It wraps the plant (``plant``) with what a real installation adds around it:
 - the boiler's own ignition counts, OpenTherm IDs 113 (unsuccessful burner starts) and 114 (flame
   signal too low), raised by a scenario and reset as a service technician resets them; the
   gateway shows them 0 after its reset until its poll reads them again;
+- the gateway's own count of its restarts (W29), as the OTGW firmware's reboot count: one higher
+  once the gateway is back from a reset, out of reach with it until then;
 - optionally a circuit behind a mixing valve (``mixing``, I28.6), its valve driven by a position
   written from outside (drive B) or by a built-in controller that takes a target (drive A), with
   its faults: the valve stuck, the controller's target ignored;
@@ -38,8 +40,9 @@ It wraps the plant (``plant``) with what a real installation adds around it:
 It records every command it receives; only writes of type persistent count as persistent, and
 heating on/off writes have their own counter (P-113); the mixing valve's and the second circuit's
 writes are kept apart (``mixing_writes``, ``second_writes``). What a boiler and its gateway keep
-through a restart — the tank's setpoint and the ignition counts, and the mixing valve's command
-or its controller's target — is in ``memory``; circuits fitted by ``set_circuits`` are not.
+through a restart — the tank's setpoint, the ignition counts and the gateway's restarts, and the
+mixing valve's command or its controller's target — is in ``memory``; circuits fitted by
+``set_circuits`` are not.
 """
 
 from __future__ import annotations
@@ -270,6 +273,7 @@ class Simulation:
         self.gateway_ack: float | None = None  # the gateway's acknowledgement, until the exchange
         self.gateway_away_until: float | None = None  # a gateway reset in progress
         self.gateway_pressure_from: float | None = None  # 0.0 bar shown before this, after a reset
+        self.gateway_restarts = 0  # W29: the gateway's own count, one higher once it is back
         self.gateway_fault_flags: set[str] = set()  # the fault flags the gateway last read
         relay = config.relay
         self.relay = (
@@ -333,6 +337,7 @@ class Simulation:
         t = self.t
         if self.gateway_away_until is not None and t >= self.gateway_away_until:
             self.gateway_away_until = None
+            self.gateway_restarts += 1
         if self.device_away_until is not None and t >= self.device_away_until:
             self.device_away_until = None
             self._device_started(t)
@@ -724,11 +729,13 @@ class Simulation:
 
     def memory(self) -> dict[str, Any]:
         """What the boiler and its gateway keep through a restart and a crash: the tank's
-        setpoint and its writes, and the ignition counts — and, with a mixing circuit, its valve's
-        command or its controller's target, as those devices keep them."""
+        setpoint and its writes, the ignition counts and the gateway's restarts — and, with a
+        mixing circuit, its valve's command or its controller's target, as those devices keep
+        them."""
         kept: dict[str, Any] = {
             "tank": None if self.tank is None else self.tank.memory(),
             "counters": dict(self.counters),
+            "gateway_restarts": self.gateway_restarts,
         }
         mixing = self.plant.own_layout.mixing  # the configuration's, also while others are fitted
         if mixing is not None:
@@ -748,6 +755,9 @@ class Simulation:
                 value = counters.get(counter)
                 if isinstance(value, int) and not isinstance(value, bool) and value >= 0:
                     self.counters[counter] = value % COUNTER_WRAP
+        restarts = data.get("gateway_restarts")
+        if isinstance(restarts, int) and not isinstance(restarts, bool) and restarts >= 0:
+            self.gateway_restarts = restarts
         mixing = data.get("mixing")
         if self.mixing is not None and isinstance(mixing, Mapping):
             self.mixing.restore(mixing)

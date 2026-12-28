@@ -303,7 +303,7 @@
                 "required": false,
                 "optional": true,
                 "label": "Wskaźnik restartu",
-                "helper": "Czujnik pokazujący restarty urządzenia, np. licznik restartów firmware OTGW. Bez niego restart może wyglądać jak inny sterownik i sterowanie ustępuje."
+                "helper": "Pokazuje restarty interfejsu. Firmware OTGW: licznik restartów; EMS-ESP: „Uptime (sec)”; ESPHome: czujnik uptime dodany w YAML; integracja OpenTherm Gateway: brak. Bez niego restart może wyglądać jak inny sterownik i sterowanie ustępuje."
               }
             ],
             "values": {

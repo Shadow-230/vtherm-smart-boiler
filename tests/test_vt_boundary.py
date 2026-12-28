@@ -50,6 +50,7 @@ HA_ATTRIBUTES = frozenset(
         "max_temp",  # a water heater's or a climate's: the hot-water setpoint entity (I14.21)
         "min",
         "min_temp",  # likewise
+        "state_class",  # W29: whether the restart indicator the user picks is a measurement
         "step",
         "supported_features",
         "target_temp_step",  # likewise
@@ -86,7 +87,9 @@ READS: dict[tuple[str, str], str] = {
     ("advice.py", "create_lasting_issue"): _OWN_ENTRY,
     # vtherm_link.py: VT's devices of the user's, VT loaded, VT's events (decision 8).
     ("vtherm_link.py", "VThermLink._device_state"): (
-        "the room thermometer and window sensor VT names in entry_infos: the user's devices"
+        "the room thermometer, window sensor and outdoor sensor VT names in entry_infos: the "
+        "user's devices; the outdoor sensor's state only, for the warning about its silence "
+        "(W21), never for control"
     ),
     ("vtherm_link.py", "VThermLink._on_since"): (
         "the window sensor VT names in entry_infos: since when it reads on (I16.1)"
@@ -107,7 +110,10 @@ READS: dict[tuple[str, str], str] = {
     ("vtherm_link.py", "VThermLink.capabilities"): (
         "VT loaded: the state of VT's config entries, nothing in them (gap 19)"
     ),
-    ("vtherm_link.py", "VThermLink.start"): "VT's safety and window events (decision 8)",
+    ("vtherm_link.py", "VThermLink.start"): (
+        "VT's safety and window events (decision 8); the safety event twice: for the rooms' "
+        "trust and, apart, for the watch of the outdoor sensor's silence (W21)"
+    ),
     ("vtherm_link.py", "zone_boiler_demand_set_up"): (
         "another plugin's config entries, Zone Boiler Demand's: only whether one is set up and not "
         "disabled (the owner, 2026-12-27)"
@@ -150,6 +156,9 @@ READS: dict[tuple[str, str], str] = {
     ),
     ("config_flow.py", "relay_entity_error"): (
         "the relay the user picks, its hvac_modes read only after the registry refused VT's (R2)"
+    ),
+    ("config_flow.py", "restart_indicator_error"): (
+        "the restart indicator the user picks: whether it can show a restart (W29)"
     ),
     ("config_flow.py", "gateways_set_up"): "the OpenTherm Gateway integration's entries",
     ("config_flow.py", "gateway_entities"): "the OpenTherm Gateway integration's entries",
@@ -272,6 +281,9 @@ READS: dict[tuple[str, str], str] = {
     ("websocket_api.py", "running_coordinator"): "the plugin's own config entries",
     # plan-m-mcp.md: the AI assistants' tools are offered while one of the plugin's own entities,
     # found by its own config entries, is exposed.
+    ("gateway_health.py", "gateway_view"): (
+        "the restart indicator the user picked: whether it can be read now (W29)"
+    ),
     ("llm.py", "_own_entity_exposed"): "the plugin's own config entries",
     # I22.2: the hot-water request — "hot water active", the signal the user picks: its changes.
     ("hot_water_request.py", "HotWaterRequest._follow"): (
@@ -288,7 +300,7 @@ READS: dict[tuple[str, str], str] = {
     ("heat_now_return.py", "HeatNowReturn._until_back"): (
         "the setpoint entity the user picks and the confirmed setpoint: their changes"
     ),
-    ("websocket_api.py", "_meter_unit"): "the gas meter the user picks",
+    ("websocket_api.py", "gas_meter_unit"): "the gas meter the user picks",
     # VD6: the settings in the VTherm Dashboard open the plugin's own options flow.
     ("settings_ws.py", "_entry"): "the plugin's own config entries",
 }

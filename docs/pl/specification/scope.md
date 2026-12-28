@@ -808,7 +808,8 @@ oraz przyjmuje typy odbiorników ciepła swoich stref (S-33); palnik jest wspól
   podaje hak mocy VT, temperatury pokojowej względem celu i tego, czy urządzenie działa. Jeden
   wyjątek: zawory i przekaźniki pokoi to własne urządzenia użytkownika, które VT wskazuje
   w `entry_infos`; ich stan jest czytany z Home Assistanta, tylko dla ostrzeżenia o małym
-  przepływie, nigdy dla sterowania.
+  przepływie, nigdy dla sterowania. Czujnik zewnętrzny, który wskazuje VT, jest czytany tak samo,
+  tylko dla ostrzeżenia, że VT nic nowego z niego nie dostaje, nigdy dla sterowania.
 - Wtyczka nie czyta niczego ze SmartPI ani z Auto-TPI i nie wstrzymuje nauki żadnej strefy (I12.9,
   decyzja użytkownika z 2026-11-25: wstrzymywanie algorytmu strefy należy do użytkownika). Przy
   ustawionym sterowaniu jeden czujnik binarny, **Nie daje ciepła**, jest włączony, gdy jakiś
@@ -971,8 +972,10 @@ Co daje każdy etap:
 - **Strona „Smart Boiler”** (I10, `docs/en/development/plans/plan-i10-boiler-page.md`) pokazuje, co
   wtyczka wie i decyduje, na każdym etapie, i nic poza tym: przegląd (stan i to, czy sterowanie jest
   włączone, z drogą do ustawień, kafelki, schemat instalacji z obiegami biorącymi ciepło, krzywa z
-  „gdzie jesteśmy”, ostatnie 24 h do odtworzenia), Palnik, Zużycie, Analizy (sygnatura energetyczna,
-  starty według godzin), Dziennik (co wtyczka zdecydowała i dlaczego, 14 dni) oraz Stan i alarmy;
+  „gdzie jesteśmy”, ostatnie 24 h do odtworzenia), Palnik, Zużycie, Analizy (w trzech podzakładkach:
+  starty palnika dzień po dniu i godzina po godzinie, sygnatura energetyczna i restarty interfejsu z
+  nieudanymi zapłonami i zanikami płomienia kotła), Dziennik (co wtyczka zdecydowała i dlaczego, 14
+  dni) oraz Stan i alarmy;
   części przeglądu są też kartami. Każde prawo, które pokazuje, jest własnym prawem wtyczki,
   przysłanym do strony — strona nie trzyma jego kopii. Zmiany z niej (liczby, które stroją
   sterowanie — nachylenie i przesunięcie krzywej, a na poziomie zaawansowanym rampa i odstęp
@@ -989,9 +992,9 @@ Co daje każdy etap:
   sterowanie ustawia wodę) oraz ostatnie 24 h na jego Overview, widoki
   strony i ustawienia we własnej zakładce oraz widżet na każdym termostacie VT. Widżety tylko
   pokazują; strony i ustawienia zapisują tak jak strona i okno ustawień, przez te same sprawdzenia.
-- **Asystenci AI (MCP)** (`docs/en/development/plans/plan-m-mcp.md`): osiem narzędzi w zestawie
-  **Assist** Home Assistanta — stan kotła, alarmy, dziennik, palnik i diagnoza, krzywa grzewcza,
-  pomieszczenia tak, jak widzi je kocioł, ciepła woda oraz obowiązujące ustawienia (I22.20; encja
+- **Asystenci AI (MCP)** (`docs/en/development/plans/plan-m-mcp.md`): dziewięć narzędzi w zestawie
+  **Assist** Home Assistanta — stan kotła, alarmy, dziennik, palnik i diagnoza, liczby z
+  zakładki Analizy, krzywa grzewcza, pomieszczenia tak, jak widzi je kocioł, ciepła woda oraz obowiązujące ustawienia (I22.20; encja
   nazwana tylko wtedy, gdy jest udostępniona, temat główny i węzeł MQTT nigdy wartością) — dla
   serwera MCP Home Assistanta albo
   agenta rozmowy z modelem językowym. Tylko czytają: żadne nie zmienia kotła, sterowania,
@@ -2065,6 +2068,8 @@ trzymanie roszczenia (wtedy 30 minut, od W32 15 minut albo jeden cykl), granice 
 | Woda obiegu mieszanego w dzienniku od pierwszej wartości, potem przy każdej zmianie o 1 K lub więcej | `core/journal.py` (`MIXING_STEP_K`) | jak wpisy nastawy wody (1 K); tymczasowo |
 | Restart interfejsu kotła: zmiany wskaźnika restartu w ciągu 10 min to jeden restart; płomień zgaszony od 5 min przed do 1 min po nim to ten restart; trzymanych 200 chwil | `core/interface_restart.py` | I22.19 (właściciel, 2026-12-08): wybór wtyczki, żeby licznik, który się cofa, albo czujnik, który ciągle się zmienia, był jednym restartem i żeby liczyło się zarówno własne zatrzymanie urządzenia, jak i spóźnione zgłoszenie kotła. Tymczasowe |
 | Kontrola ciepłej wody: 28 dni, rozrzut temperatury zewnętrznej 8 K, nachylenie o 3 poszerzone błędy standardowe i 3 % średniej na K | `core/dhw_check.py` | I13.5: ciepła woda mniej więcej stała przez rok (Phillips i Wilson 2024); zimniejsza woda z sieci tłumaczy 1–1,5 % na K, 3 % to dwa razy tyle. Tymczasowe |
+| Liczba restartów interfejsu kotła, dla użytkownika: zmiana wskaźnika liczy się raz, gdy od ostatniej policzonej minęło 10 min lub więcej; trzymane 8 dni i 200 chwil, pokazywane 24 h i 7 dni | `core/interface_restart.py` | W29: wybór wtyczki, obok 10 min dziennika, które przesuwają się z każdą zmianą, żeby bramka restartująca się co 6 minut nie była jednym restartem. Tylko informacja. Tymczasowe |
+| Ostrzeżenie o czujniku zewnętrznym VT: połowa opóźnienia bezpieczeństwa VT, gdy czujnika nie ma, a pokój prosi o co najmniej minimum bezpieczeństwa VT; po opóźnieniu, gdy VT ograniczył pokój (od razu, gdy czujnika nie ma od połowy opóźnienia); po 1,5 raza opóźnienia, gdy czujnik nadal się odczytuje | `core/vt_safety.py` | W21: żadna publikacja nie podaje udziału. Połowa domyślnych 60 min VT to 30 min, tyle, ile czeka ASHRAE Guideline 36 przed alarmem (§5.21.11); 1,5 raza uspokaja usługę pogody, która odświeża się co 55 do 64 minut. Tymczasowe |
 | Dryf histerezy w ciągu tygodni: mediany dzienne z ostatnich 7 dni wobec dni 21–42 wcześniej; 5 przerw na dzień, 4 i 10 dni; 3 K albo dwa razy odporny rozrzut bazy | `core/alarms.py` | I13.5: środki okien 28 dni od siebie, więc 1 K na tydzień daje 4 K; żadne źródło o kotłach domowych nie podaje granic (ogólna praktyka kart kontrolnych). Tymczasowe |
 | Trend ciśnienia: chwile ze stojącą pompą — według jej sygnału, a bez niego trybu c.o. kotła — przez 10 min wcześniej, tak jak płomień, porównywane osobno od chwil z pracującą pompą; najpierw te ze stojącą, z pracującą, gdy tamtych jest za mało (pompa chodząca cały sezon); okno ostatnie rośnie z 24 h do 48 h, potem 72 h, aż ma 15 próbek, nigdy nie wchodząc w okres bazowy, który ma ich 20 | `core/alarms.py` (`MIN_RECENT_PRESSURE`, `PRESSURE_RECENT_HOURS`) | I31.10 (historia prawdziwego kotła, 2026-12-13): tłoczenie pompy podnosiło odczyt o około 0,45 bar, a zmieszane ze spokojnymi chwilami dawało ujemne nachylenie; na 291 godzinach trend miał ocenę w 288 zamiast 158, bez ostrzeżenia; przy 10 próbkach fałszywie ostrzegał przez 45 godzin. Tymczasowe |
 | Dryf histerezy nie dotyczy, gdy palenia kończą się z wezwaniem: co najmniej 10 paleń zakończonych z nim, a palnik gaśnie sam w trakcie wezwania — wezwanie trwa jeszcze 60 s po zgaśnięciu płomienia — w nie więcej niż 20 % paleń, w których było wezwanie | `core/alarms.py` (`burns_follow_call`) | I31.10 (prawdziwy kocioł pod sterowaniem, 2026-12-13): 1 palenie na 20 kończyło się samo, nigdy 10 przerw na dobę — dryf zostałby nieznany na zawsze. Tymczasowe |

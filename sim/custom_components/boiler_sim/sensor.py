@@ -1,7 +1,8 @@
-"""Boiler signals, room temperatures and valve openings, command counters, with a hot-water tank
-the boiler's own switch-on difference, with a mixing circuit (I28.6) the mixed water, the
-circuit's return and the mixing valve's position, and with ``second_circuit`` (L74) the setpoint
-held for the circuit the boiler mixes itself and its mixed water."""
+"""Boiler signals, room temperatures and valve openings, command counters, the gateway's count of
+its restarts (W29), with a hot-water tank the boiler's own switch-on difference, with a mixing
+circuit (I28.6) the mixed water, the circuit's return and the mixing valve's position, and with
+``second_circuit`` (L74) the setpoint held for the circuit the boiler mixes itself and its mixed
+water."""
 
 from __future__ import annotations
 
@@ -86,7 +87,7 @@ async def async_setup_platform(
     ]
     for zone in hub.sim.zones:
         entities += [RoomSensor(hub, zone.zone_id), OpeningSensor(hub, zone.zone_id)]
-    entities.append(CounterSensor(hub))
+    entities += [CounterSensor(hub), GatewayRestarts(hub)]
     if hub.sim.tank is not None:
         entities.append(DhwHysteresis(hub))
     if hub.sim.mixing is not None:
@@ -225,6 +226,24 @@ class CounterSensor(SimEntity, SensorEntity):
             "dhw_charge_held": tank.held,
             "dhw_setpoint_frozen": tank.frozen_at is not None,
         }
+
+
+class GatewayRestarts(SimEntity, SensorEntity):
+    """The gateway's count of its own restarts (W29), as the OTGW firmware publishes its reboot
+    count: no unit, no device class; out of reach with the gateway."""
+
+    _attr_state_class = SensorStateClass.TOTAL_INCREASING
+
+    def __init__(self, hub: SimHub) -> None:
+        super().__init__(hub, "gateway_restarts", "gateway restarts")
+
+    @property
+    def available(self) -> bool:
+        return super().available and self.hub.sim.gateway_reachable()
+
+    @property
+    def native_value(self) -> int:
+        return self.hub.sim.gateway_restarts
 
 
 class DhwHysteresis(SimEntity, SensorEntity):

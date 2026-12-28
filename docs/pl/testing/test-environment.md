@@ -545,7 +545,7 @@ potwierdzeniu kotła zamrożonym na podniesieniu — jeden zapis, potem zgłosze
 nic więcej, zgłoszenie znika po potwierdzeniu (Z6). Każdy scenariusz prośby zaczyna od magazynu
 prośby i starego magazynu opróżnionych przez `restart_with_stores`; po porażce diagnoza zachowuje
 wiersze wtyczki o prośbie (L29). Z7 sprawdza liczniki zapłonów: prawdziwe 0 czyta się jako 0, więcej niż 2 wzrosty w ciągu
-doby dają alarm, a zerowanie niczego nie liczy; Z8, uruchomiony dobę po Z7, sprawdza ostrzeżenie
+doby dają alarm, karta na stronie podaje te same liczby, a zerowanie niczego nie liczy; Z8, uruchomiony dobę po Z7, sprawdza ostrzeżenie
 tygodniowe. Runner czyta historię rejestratora z podanym końcem okresu: bez niego Home
 Assistant odpowiada za jedną dobę od początku, a tydzień Z8 wracał pusty (L31).
 N9 i N10 (krok T9 planu szablonów urządzeń) działają na instancji ścieżki przez encje jako jej
@@ -670,6 +670,27 @@ zapisane wpisy instancji, w sprawdzeniu stanu bazowego przed każdym scenariusze
 do diagnozy każdego nieudanego scenariusza, dla linii startu wtyczki (B1, B5) i dla powodu, dla
 którego zapis oddał kocioł (S4). Co jest zabijane: kontener instancji (B6 i Z4). Co jest zmieniane:
 plik w katalogu instancji (X1). B3 też czyta log.
+
+T6 (W21, `devenv/j4/rooms.py`) ustawia własne opóźnienie bezpieczeństwa sypialni na 10 minut
+przez formularz VT i ustawia pokój 2 K poniżej jego nastawy; pomocnik od początku porusza
+zewnętrzną wartość, żeby jej zegar nie był stary, gdy VT przeładowuje pokój. Potem gubi czujnik
+zewnętrzny (`fail_signal` `outdoor`) i zamraża termometr sypialni. Mniej więcej pół opóźnienia
+później alarm „VT nie dostaje nic nowego z czujnika zewnętrznego” i jego zgłoszenie w Naprawach
+muszą być włączone, a tryb bezpieczeństwa VT nadal wyłączony i bez wskazanego pokoju. Gdy VT
+ograniczy sypialnię, alarm ją wskazuje i zostaje włączony jeszcze 10 minut. Po powrocie sygnału i
+uwolnieniu termometru oba znikają w ciągu 5 minut. Na końcu wszystko wraca na miejsce. Czysty
+start stanowiska się nie zmienia: opóźnienie jego pokoi to 1440 minut, więc wczesne ostrzeżenie
+wymaga tam czujnika, którego nie ma od 12 godzin. Tempa bezpieczeństwa 0 i zdarzenia VT, którego
+wtyczka nie zdążyła zauważyć, nie da się tam wywołać; pokrywają je testy w jednym procesie.
+
+C8 (W29, `devenv/j4/run.py`) działa na instancji z bramką. Symulator ma czujnik własnej liczby
+restartów bramki, `sensor.boiler_sim_gateway_restarts`: bez jednostki, jak licznik restartów
+firmware OTGW, zachowany przez restart Home Assistanta, niedostępny, gdy bramki nie ma, i o jeden
+wyższy, gdy bramka wróci (nie przy samym resecie). C8 wybiera go jako wskaźnik restartu, a licznik
+ostatnich 24 godzin na stronie pokazuje „brak”. Po jednym `reset_gateway` nastawa jest wysyłana
+ponownie jak w C5, liczba pokazuje 1, dziennik ma restart raz, z jego sekundami, i nie ma ani
+oddania sterowania, ani alarmu. Na końcu, także gdy sprawdzenie się nie udało, zdejmuje wskaźnik,
+żeby C5 działało bez niego.
 
 X1 (I19.12, `devenv/j4/device_files.py`) działa na instancji 1: to scenariusz negatywny dla
 plików urządzeń. Gdy sterowanie trzyma kocioł, wstawia zepsutą kopię pliku urządzenia bramki i

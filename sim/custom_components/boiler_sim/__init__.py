@@ -15,9 +15,10 @@ Assistant (P-114). With a hot-water tank (``tank:``), its writable setpoint and 
 difference, and services that draw hot water, set the tank, hold its charge and freeze the
 setpoint the boiler confirms; the boiler's ignition counts rise and reset by services too. What a
 boiler and its gateway keep through a restart and a crash — the tank's setpoint, the ignition
-counts — is stored at each change (``boiler_sim.memory``). The writable setpoint's device may
-follow one of the plugin's device files (``device:``, T9): a setpoint that lapses at the file's
-time, one held until a restart, "off" as the file's setpoint; ``set_device`` changes it in place.
+counts, the gateway's count of its restarts (W29) — is stored at each change
+(``boiler_sim.memory``). The writable setpoint's device may follow one of the plugin's device
+files (``device:``, T9): a setpoint that lapses at the file's time, one held until a restart,
+"off" as the file's setpoint; ``set_device`` changes it in place.
 With a circuit behind a mixing valve (``mixing:``, I28.6), its rooms heated from the circuit's
 water, the mixed water and the circuit's return, the valve's position, and either the valve's
 writable position (drive B, ``position``) or a built-in controller's writable target (drive A,
@@ -366,7 +367,10 @@ class SimHub:
 
     @callback
     def refresh(self, _now: datetime | None = None) -> None:
+        restarts = self.sim.gateway_restarts
         self.sim.advance(dt_util.utcnow().timestamp())
+        if self.sim.gateway_restarts != restarts:  # W29: kept through a crash, as the rest
+            self.hass.async_create_task(self.async_remember())
         for update in list(self._listeners):
             update()
 

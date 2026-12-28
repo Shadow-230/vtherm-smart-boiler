@@ -139,6 +139,7 @@ import asyncio
 import logging
 import math
 from collections.abc import Awaitable, Callable, Collection, Mapping, Sequence
+from contextlib import suppress
 from dataclasses import dataclass, field, replace
 from datetime import datetime, timedelta
 from enum import StrEnum
@@ -1407,6 +1408,7 @@ class ControlUnit:
         # I22.19: the interface's restarts the indicator showed — the last one, and those
         # waiting for control's commands to go out again, for the journal.
         self._restarts = RestartWatch()
+        self._restart_count_failing = False  # W29: the count failed: logged once, its end once
         self._targets_down: dict[str, bool] = {}
         self._external_seen_on = False
         self._external_renew = False
@@ -2142,6 +2144,7 @@ class ControlUnit:
         self._started_at = dt_util.utcnow().timestamp()
         self._monitor_issue_since = self._monitor_issue_left()
         self._track_outages(self._started_at)
+        self._count_restarts(self._started_at)  # W29: the indicator followed from here
         self._unsubs.append(
             async_track_time_interval(
                 self._hass, self._async_timer, timedelta(seconds=CONTROL_TICK_SECONDS)
@@ -6116,10 +6119,15 @@ class ControlUnit:
             # Q3.7: a restart the device's entities may never show as unavailable.
             value, kind = restart_reading(new)
             if value is not None:
-                if restart_seen(self._restart_value, value, kind):
+                restarted = restart_seen(self._restart_value, value, kind)
+                if restarted:
                     self._restart_at = now
                     self._interface_restarted(now)  # I22.19
                 self._restart_value = value
+                if restarted:
+                    # W29: last, once the value is kept — an error in the count must never make a
+                    # later reading of the same value a restart again, a false trace.
+                    self._count_restarts(now, restarted=True)
 
     # --- I22.19: a restart of the boiler's interface ---------------------------------------
 
@@ -6152,6 +6160,42 @@ class ControlUnit:
     def _journal_restarts(self, done: Sequence[Restarted]) -> None:
         for restarted in done:
             self._coordinator.journal_interface_restart(restarted.at, restarted.duration)
+
+    # --- W29: how often the boiler's interface restarted ------------------------------------
+
+    @property
+    def restart_count_failing(self) -> bool:
+        """The restarts could not be counted the last time: the count is not known, until one is
+        counted again. Told to the user's view only; control reads neither."""
+        return self._restart_count_failing
+
+    def _count_restarts(self, now: float, *, restarted: bool = False) -> None:
+        """How often the interface restarted, for the user (``core.interface_restart``,
+        ``RestartCount``): at this unit's start, which indicator is followed from now — ``None``
+        for none —; then every change that shows a restart. Only the unit that runs control
+        counts. Control reads nothing of it, and an error here changes nothing else: it is
+        logged once per run of failures. The count, short of a restart, is then dropped: it
+        begins anew at the next good moment — the next restart shown, or the next start."""
+        if self._for_another or self.hand_back_only:
+            return
+        try:
+            if not restarted or self._restart_count_failing:
+                self._coordinator.follow_restart_count(self.options.restart_entity, now)
+            if restarted:
+                self._coordinator.count_interface_restart(now)
+        except Exception:  # the count never disturbs what it watches
+            with suppress(Exception):  # its error is told below
+                self._coordinator.drop_restart_count()
+            if not self._restart_count_failing:
+                self._restart_count_failing = True
+                _LOGGER.exception(
+                    "The restarts of the boiler's interface could not be counted; control goes on "
+                    "as before"
+                )
+            return
+        if self._restart_count_failing:
+            self._restart_count_failing = False
+            _LOGGER.info("The restarts of the boiler's interface are counted again")
 
     def _in_start_grace(self, now: float) -> bool:
         """Within a minute of this unit's start, while it still owes what the last run left: a

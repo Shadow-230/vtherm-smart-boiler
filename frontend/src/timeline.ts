@@ -469,8 +469,8 @@ export function dayLabel(t: number, language: string, timeZone?: string): string
   }
 }
 
-/** A day by its day and month ("29.11", "11/29"): where a weekday does not fit — the starts by
- * hour on a narrow screen (U4: never cut). */
+/** A day by its day and month ("29.11", "11/29"): where a weekday does not fit — under the
+ * bars of the burner's starts — or says nothing, as over a year of days. */
 export function shortDayLabel(t: number, language: string, timeZone?: string): string {
   try {
     return new Intl.DateTimeFormat(language, { day: "numeric", month: "numeric", timeZone }).format(t);

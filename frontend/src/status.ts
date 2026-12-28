@@ -526,6 +526,39 @@ export function circuitsFound(localize: Localize | null, key: string, finding: u
   return label ? `${label}: ${finding}` : finding;
 }
 
+const namesIn = (value: unknown[]): string[] =>
+  value.filter((name): name is string => typeof name === "string" && name.trim() !== "");
+
+/** W21: under the warning that VT gets nothing new from its outdoor sensor, which sensor is silent
+ * and which rooms' heat VT has cut so far, as the alarm's own entity says — one line each, no room
+ * so far said as such. Empty for any other alarm and while this one is not on; a part that is
+ * missing or of the wrong type is left out, never guessed. */
+export function outdoorSilenceLines(
+  t: (key: string, values?: Record<string, string>) => string,
+  states: Record<string, HassEntity>,
+  key: string,
+  entityId: string | null | undefined,
+): string[] {
+  const entity = key === "alarm_outdoor_silent" && entityId ? states[entityId] : undefined;
+  if (entity?.state !== "on") return [];
+  const { sensors, rooms_held: held } = entity.attributes;
+  const lines: string[] = [];
+  const silent = Array.isArray(sensors) ? namesIn(sensors) : [];
+  if (silent.length) {
+    const names = silent.map((id) => {
+      const friendly = states[id]?.attributes.friendly_name;
+      return typeof friendly === "string" && friendly.trim() ? friendly : id;
+    });
+    lines.push(t("checks.outdoor_silent_sensors", { names: names.join(", ") }));
+  }
+  if (Array.isArray(held)) {
+    const rooms = namesIn(held);
+    if (rooms.length) lines.push(t("checks.outdoor_silent_rooms", { names: rooms.join(", ") }));
+    else if (!held.length) lines.push(t("checks.outdoor_silent_no_rooms"));
+  }
+  return lines;
+}
+
 /** I31.10: `not_applicable` — off because it cannot apply here, not because all is well (ISA-18.2's
  * "suppressed by design", a state of its own). */
 export type Severity = "alarm" | "warning" | "unknown" | "not_applicable" | "clear";

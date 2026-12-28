@@ -142,16 +142,33 @@ def test_a_gateway_out_of_reach_drops_its_commands_and_shows_nothing() -> None:
     s.reset_gateway(START + 20.0)
     s.advance(START + 20.0)
     assert s.gateway_read_back() is None  # restarting
+    assert s.gateway_restarts == 0  # W29: counted once it is back, not at the reset
     assert not s.plant.override_active(s.t)
     assert not s.plant.gateway_ch_off
     assert s.plant.max_modulation is None
     s.advance(START + 20.0 + 10.0)
     assert s.gateway_read_back() == boiler_setpoint(s.plant.boiler, 0.0)
+    assert s.gateway_restarts == 1
     s.gateway_command(START + 40.0, "CS", "48")
     s.gateway_command(START + 40.0, "MM", "x")  # refused by the gateway: nothing changes
     s.gateway_command(START + 40.0, "GW", "R")
     assert ("command", "CS=48") in [(kind, value) for _t, kind, value in s.commands.gateway]
     assert not s.plant.override_active(START + 40.0)  # the reset came after it
+
+
+def test_the_gateways_count_of_its_restarts_is_kept_and_read_back_safely() -> None:
+    """W29: the count lives through a restart of Home Assistant; one that is no count is left."""
+    s = sim()
+    s.reset_gateway(START + 10.0)
+    s.advance(START + 30.0)
+    kept = s.memory()
+    assert kept["gateway_restarts"] == 1
+    again = sim()
+    again.restore(kept)
+    assert again.gateway_restarts == 1
+    for broken in (True, -1, 2.5, "3", None):
+        again.restore({"gateway_restarts": broken})
+        assert again.gateway_restarts == 1
 
 
 # --- S-05, P-114: the zone valves -----------------------------------------------------------

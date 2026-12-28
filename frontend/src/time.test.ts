@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { dayLabel, timeTicks } from "./journal";
-import { hourRows, type StoredDay } from "./analyses";
+import { dayHours, daySlots, type DaySlot, type StoredDay } from "./analyses";
 import { dateKey, dayOfMonth, homeZone, hourOf, nextMidnight, profileZone, startOfDay, wallClock, zonesDiffer } from "./time";
 import { clock } from "./timeline";
 import type { HomeAssistant } from "./types";
@@ -81,8 +81,14 @@ describe("the profile's time zone (F20)", () => {
     const start = Date.UTC(2026, 0, 9, 15) / 1000; // midnight in Tokyo
     const hourly = Array<number>(24).fill(0);
     hourly[6] = 3;
-    const day = { start, starts: 3, hourly_starts: hourly } as unknown as StoredDay;
-    expect(hourRows([day], 1, "Asia/Tokyo")[0].hours[6]).toBe(3);
-    expect(hourRows([day], 1, "America/New_York")[0].hours[6]).toBe(0);
+    const day = { start, end: start + 86400, starts: 3, observed_s: 86400, hourly_starts: hourly } as unknown as StoredDay;
+    const now = Date.UTC(2026, 0, 11, 12);
+    const kept = (zone: string) => daySlots([day], now, zone).find((slot) => slot.day !== null) as DaySlot;
+    const tokyo = kept("Asia/Tokyo");
+    expect(dayHours(tokyo, "Asia/Tokyo")[6].count).toBe(3);
+    // Counted in New York the same day starts at 10:00 there: the hour at index 6 is 16:00.
+    const york = kept("America/New_York");
+    expect(dayHours(york, "America/New_York")[6].count).toBe(0);
+    expect(dayHours(york, "America/New_York")[16].count).toBe(3);
   });
 });

@@ -76,6 +76,8 @@ BASE_GATEWAY: dict[str, object] = {
     "gateway_id": "sim",
     "topology": "gateway_with_thermostat",
     "thermostat_kind": "opentherm",
+    # W29: no restart indicator, as C5 needs it; C8 picks one and takes it off again.
+    "restart_entity": None,
     # Heating: the read-backs (I8.5b; I15.4).
     "ch_setpoint": "sensor.otgw_sim_boiler_control_setpoint",
     "ch_enabled": "binary_sensor.otgw_sim_boiler_master_ch_enabled",

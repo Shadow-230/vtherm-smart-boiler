@@ -51,9 +51,20 @@ const VIEWS = [
   { name: "phone-pl-use-dark", width: 390, height: 844, query: "?dark=1#use", scale: 1 },
   { name: "desktop-pl-cards", width: 1280, height: 900, query: "?cards=1", scale: 1, cards: true },
   { name: "phone-en-cards-dark", width: 390, height: 844, query: "?lang=en&dark=1&cards=1", scale: 1, cards: true },
-  { name: "desktop-pl-analyses", width: 1280, height: 900, query: "#analyses", scale: 1 },
-  { name: "phone-en-analyses-dark", width: 390, height: 844, query: "?lang=en&dark=1#analyses", scale: 1 },
-  { name: "desktop-en-analyses-user", width: 1280, height: 900, query: "?lang=en&user=1#analyses", scale: 1 },
+  // W63: the Analyses tab's three sub-tabs — the burner's starts (first; a day picked on its bars),
+  // the energy signature with its result, with too few days under control, and without gas figures,
+  // and the interface's restarts.
+  { name: "desktop-pl-analyses", width: 1280, height: 900, query: "#analyses", scale: 2 },
+  { name: "desktop-pl-analyses-day", width: 1280, height: 900, query: "#analyses", scale: 1, analysesDay: true },
+  { name: "phone-pl-analyses", width: 390, height: 844, query: "#analyses", scale: 2 },
+  { name: "phone-en-analyses-dark", width: 390, height: 844, query: "?lang=en&dark=1#analyses", scale: 1, analysesDay: true },
+  { name: "desktop-pl-analyses-energy", width: 1280, height: 900, query: "#analyses", scale: 2, section: "energy" },
+  { name: "phone-pl-analyses-energy", width: 390, height: 844, query: "#analyses", scale: 2, section: "energy" },
+  { name: "desktop-en-analyses-energy-dark", width: 1280, height: 900, query: "?lang=en&dark=1#analyses", scale: 1, section: "energy" },
+  { name: "desktop-en-analyses-user", width: 1280, height: 900, query: "?lang=en&user=1#analyses", scale: 1, section: "energy" },
+  { name: "phone-pl-analyses-no-gas-dark", width: 390, height: 844, query: "?dark=1&gas=off#analyses", scale: 1, section: "energy" },
+  { name: "desktop-pl-analyses-diagnostics", width: 1280, height: 900, query: "#analyses", scale: 2, section: "diagnostics" },
+  { name: "phone-pl-analyses-diagnostics", width: 390, height: 844, query: "#analyses", scale: 2, section: "diagnostics" },
   { name: "desktop-pl-journal", width: 1280, height: 900, query: "#journal", scale: 1, zoom: true },
   { name: "desktop-en-journal-week", width: 1280, height: 900, query: "?lang=en#journal", scale: 1, week: true },
   { name: "phone-pl-journal-dark", width: 390, height: 844, query: "?dark=1#journal", scale: 1 },
@@ -516,7 +527,7 @@ for (const view of VIEWS.filter((v) => !only.length || only.some((name) => v.nam
             : view.query.includes("#journal")
               ? "vtherm-smart-boiler-journal .tracks"
               : view.query.includes("#analyses")
-                ? "vtherm-smart-boiler-analyses .calendar"
+                ? "vtherm-smart-boiler-analyses .days-plot"
                 : view.cards
                   ? "vtherm-smart-boiler-day-card vtherm-smart-boiler-timeline"
                   : "vtherm-smart-boiler-overview .hero",
@@ -526,6 +537,19 @@ for (const view of VIEWS.filter((v) => !only.length || only.some((name) => v.nam
     // I27: the dense day read and drawn.
     await page.waitForFunction(() => (window.e2eChartDay?.served ?? 0) > 0, null, { timeout: 15000 });
     await page.waitForTimeout(600);
+  }
+  if (view.section) {
+    // W63: a sub-tab of Analyses, picked by its button.
+    const box = page.locator(`vtherm-smart-boiler-analyses .box[data-section="${view.section}"]`);
+    await page.locator(`vtherm-smart-boiler-analyses button.section[data-section="${view.section}"]`).click();
+    await box.waitFor();
+    if (view.section === "energy") await box.locator("svg.signature, p.empty").first().waitFor();
+    if (view.section === "diagnostics") await box.locator("vtherm-smart-boiler-gateway-health .card").waitFor();
+  }
+  if (view.analysesDay) {
+    // W63: a day held on the bars: its text, and its hours in place of the average.
+    await page.locator("vtherm-smart-boiler-analyses .day-col").nth(-3).click();
+    console.log(`${view.name}: held`, (await page.locator("vtherm-smart-boiler-analyses .starts-line").textContent()).trim());
   }
   await page.waitForTimeout(300);
   await page.screenshot({ path: join(out, `${view.name}.png`), fullPage: true });

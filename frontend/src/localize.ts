@@ -37,6 +37,22 @@ export function localize(
   return values ? text.replace(/\{(\w+)\}/g, (all, name: string) => values[name] ?? all) : text;
 }
 
+export type PluralForm = "one" | "few" | "many" | "other";
+
+/** The plural form `value` takes in `language`, written with `digits` decimals ("1.0" is no
+ * "one"): the ending of a text's key where a noun changes with the number. "other" for any other
+ * form and for a language this browser does not know. */
+export function pluralOf(value: number, language: string, digits: number): PluralForm {
+  try {
+    if (!Intl.PluralRules.supportedLocalesOf(language).length) return "other";
+    const shown = { minimumFractionDigits: digits, maximumFractionDigits: digits };
+    const form = new Intl.PluralRules(language, shown).select(value);
+    return form === "one" || form === "few" || form === "many" ? form : "other";
+  } catch {
+    return "other"; // no language tag at all
+  }
+}
+
 /** Every key of a text tree, dotted ("panel.title"). */
 export function keysOf(texts: Texts, prefix = ""): string[] {
   return Object.entries(texts).flatMap(([name, value]) =>

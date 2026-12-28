@@ -1,9 +1,9 @@
 // The Status and alarms tab (docs/en/development/plans/plan-i10-boiler-page.md, I10.5): the boiler
 // diagnosis with what each of its figures means (I15.3), the alarms, the signals' health, the
-// building values and the lowest water temperature suggested — all from the plugin's own
-// entities, in its own words (its translations, loaded through Home Assistant). An
-// administrator can forget a measured building value with the plugin's own buttons, after
-// confirming; nothing else changes here.
+// building values and the lowest water temperature suggested — the rest from the plugin's own
+// entities, in its own words (its translations, loaded through Home Assistant). An administrator
+// can forget a measured building value with the plugin's own buttons, after confirming; nothing
+// else changes here.
 import { LitElement, css, html, nothing, type TemplateResult } from "lit";
 import { shortfallText } from "./alarms";
 import { boilerSetpoint, boilerSetpointText } from "./boiler-setpoint";
@@ -31,6 +31,7 @@ import {
   lowestWaterWhy,
   lowestWaterWords,
   outdoorCutoff,
+  outdoorSilenceLines,
   reasonCause,
   reasonFigures,
   reasonSentence,
@@ -387,7 +388,9 @@ export class SmartBoilerStatus extends LitElement {
             ),
           )
         : "";
-    const detail = [circuits, waterOf, reason, short, limit, cause].filter(Boolean).join(" · ");
+    // W21: which outdoor sensor is silent, and the rooms VT has cut so far.
+    const silence = outdoorSilenceLines((k, v) => this.t(k, v), this.hass?.states ?? {}, alarm.key, alarm.entityId);
+    const detail = [circuits, waterOf, ...silence, reason, short, limit, cause].filter(Boolean).join(" · ");
     return html`<li>
       <button class="row action" @click=${() => this.moreInfo(alarm.entityId)}>
         <span class="mark ${alarm.severity}" aria-hidden="true">${ICONS[alarm.severity]}</span>
@@ -860,7 +863,8 @@ export class SmartBoilerStatus extends LitElement {
     const confirming = this.confirming;
     return html`
       <div class="grid">
-        ${this.diagnosisCard()} ${this.alarmsCard()} ${this.signalsCard()} ${this.waterSourceCard()} ${this.boilerSetpointCard()}
+        ${this.diagnosisCard()} ${this.alarmsCard()} ${this.signalsCard()}
+        ${this.waterSourceCard()} ${this.boilerSetpointCard()}
         ${this.cutoffCard()}
         ${this.buildingCard()} ${this.lowestWaterCard()}
       </div>

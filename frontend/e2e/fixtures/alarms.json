@@ -19,6 +19,7 @@
     "unknown": [
       "alarm_frequent_starts",
       "alarm_hysteresis_drift",
+      "alarm_outdoor_silent",
       "alarm_pressure_falling",
       "alarm_unstable_ignition",
       "rooms_keep_calling"

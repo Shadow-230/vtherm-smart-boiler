@@ -8584,3 +8584,276 @@ def test_no_text_of_the_flows_says_experimental(language: str) -> None:
     for flow_name in ("config", "options"):
         found = [text for text in walk(texts[flow_name]) if word.search(text)]
         assert found == [], (language, flow_name)
+
+
+# --- W29.3: the form refuses a sensor that cannot show a restart --------------------------------
+#
+# The plan: plan-w29-gateway-health.md, W29.3. The "Boiler interface" item's restart indicator is
+# judged only where it is another sensor than the stored one and has a value now; a stored one is
+# kept and works as before. The error is on the field, and it is the form's last check.
+
+NO_RESTART = "restart_entity_no_restart"
+INTERFACE_ANSWER = {
+    "mqtt_top": "OTGW",
+    "mqtt_node": "otgw-1",
+    "topology": "gateway_with_thermostat",
+    "thermostat_kind": "opentherm",
+}
+PICKED = "sensor.picked_restart_indicator"
+STORED = "sensor.stored_restart_indicator"
+REBOOT_COUNT = "sensor.gateway_reboot_count"
+
+
+async def interface_entry(
+    hass: HomeAssistant, entities: dict[str, str], stored: str | None = None
+) -> str:
+    """An entry with control through the OTGW firmware, the "Boiler interface" answered once;
+    ``stored``: a restart indicator written into its options as an earlier version, or a hand
+    edit, left it (the form would not take it now)."""
+    entry_id = await create_entry(hass, entities, "simple", ("living",))
+    result = await open_control(hass, entry_id)
+    control = MQTT_CONTROL | {"topology": "gateway_with_thermostat", "thermostat_kind": "opentherm"}
+    result = await options_step(hass, result, control)
+    result = await options_step(hass, result, {"slope": 1.0, "hard_min": 25, "hard_max": 70})
+    if result.get("step_id") == "control_alarms":
+        result = await options_step(hass, result, {"write_ignored": "info"})
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    await hass.async_block_till_done()
+    if stored is not None:
+        entry = hass.config_entries.async_get_entry(entry_id)
+        assert entry is not None
+        section = {**entry.options["control"], "restart_entity": stored}
+        hass.config_entries.async_update_entry(entry, options={**entry.options, "control": section})
+        await hass.async_block_till_done(wait_background_tasks=True)
+    return entry_id
+
+
+async def interface_answered(
+    hass: HomeAssistant, entry_id: str, restart: str | None, **more: Any
+) -> dict[str, Any]:
+    """The interface item opened and answered, with the restart indicator ``restart`` (``None``:
+    the field left out)."""
+    result = await open_interface(hass, entry_id)
+    answer = INTERFACE_ANSWER | more | ({} if restart is None else {"restart_entity": restart})
+    return await options_step(hass, result, answer)
+
+
+def saved_restart(hass: HomeAssistant, entry_id: str) -> object:
+    entry = hass.config_entries.async_get_entry(entry_id)
+    assert entry is not None
+    return entry.options["control"].get("restart_entity")
+
+
+TEMPERATURE = {"device_class": "temperature", "unit_of_measurement": "°C"}
+
+# The rows of the plan's table, as (state, attributes) the form takes or refuses.
+TAKEN = [
+    pytest.param("2026-12-27T10:00:00+00:00", {"device_class": "timestamp"}, id="timestamp"),
+    pytest.param("not a date", {"device_class": "timestamp"}, id="timestamp, its value a text"),
+    pytest.param("86400", {"device_class": "duration", "unit_of_measurement": "s"}, id="duration"),
+    pytest.param("86400", {"device_class": "duration"}, id="duration without a unit"),
+    pytest.param(
+        "7", {"device_class": "duration", "unit_of_measurement": "°C"}, id="duration, odd unit"
+    ),
+    pytest.param("5000", {"unit_of_measurement": "ms"}, id="uptime in ms"),
+    pytest.param("5000", {"unit_of_measurement": "s"}, id="uptime in s"),
+    pytest.param("90", {"unit_of_measurement": "min"}, id="uptime in min"),
+    pytest.param("12.5", {"unit_of_measurement": "h"}, id="uptime in h"),
+    pytest.param("3", {"unit_of_measurement": "d"}, id="uptime in d"),
+    pytest.param("2", {"unit_of_measurement": "w"}, id="uptime in w"),
+    pytest.param("3", {}, id="a counter: no unit, no state class"),
+    pytest.param("3", {"state_class": "total_increasing"}, id="a counter: total_increasing"),
+    pytest.param("3", {"state_class": "total"}, id="a counter: total"),
+    pytest.param("3", {"unit_of_measurement": ""}, id="an empty unit is no unit"),
+    pytest.param("3", {"unit_of_measurement": None}, id="a unit that is None"),
+    pytest.param("unavailable", TEMPERATURE, id="unavailable: no value to judge"),
+    pytest.param("unknown", TEMPERATURE, id="unknown: no value to judge"),
+]
+REFUSED = [
+    pytest.param("21", TEMPERATURE, id="a temperature"),
+    pytest.param("21", {"device_class": "power", "unit_of_measurement": "W"}, id="any other class"),
+    pytest.param("on", {"device_class": "enum"}, id="an enum"),
+    pytest.param("3", {"device_class": "temperature"}, id="a class, no unit"),
+    pytest.param("Uptime 3 days", {}, id="a text (EMS-ESP's Uptime)"),
+    pytest.param("3 days 4 hours", {"unit_of_measurement": "s"}, id="a text in a unit of time"),
+    pytest.param("nan", {"unit_of_measurement": "s"}, id="NaN"),
+    pytest.param("inf", {}, id="infinity"),
+    pytest.param("", {}, id="an empty state"),
+    pytest.param("21", {"unit_of_measurement": "°C"}, id="a unit, °C"),
+    pytest.param("55", {"unit_of_measurement": "%"}, id="a unit, %"),
+    pytest.param("3", {"unit_of_measurement": "days"}, id="a unit, days"),
+    pytest.param("3", {"unit_of_measurement": "hours"}, id="a unit, hours"),
+    pytest.param("3", {"unit_of_measurement": "S"}, id="a unit of time in another case"),
+    pytest.param("3", {"unit_of_measurement": 5}, id="a unit that is a number"),
+    pytest.param("3", {"state_class": "measurement"}, id="no unit, a measurement"),
+    pytest.param(
+        "3", {"unit_of_measurement": "", "state_class": "measurement"}, id="empty unit, measurement"
+    ),
+]
+
+
+@pytest.mark.parametrize(("state", "attributes"), TAKEN)
+async def test_the_form_takes_a_sensor_that_can_show_a_restart(
+    hass: HomeAssistant, entities: dict[str, str], state: str, attributes: dict[str, Any]
+) -> None:
+    """The rows of the plan's table that are taken: a time or a duration by its class; a number
+    in a unit of time the plugin knows; a counter — no unit, a state class that is no
+    measurement; a sensor with no value now (unavailable, unknown) is taken."""
+    hass.states.async_set(PICKED, state, attributes)
+    entry_id = await interface_entry(hass, entities)
+    result = await interface_answered(hass, entry_id, PICKED)
+    assert result["type"] is FlowResultType.CREATE_ENTRY, result.get("errors")
+    await hass.async_block_till_done()
+    assert saved_restart(hass, entry_id) == PICKED
+
+
+@pytest.mark.parametrize(("state", "attributes"), REFUSED)
+async def test_the_form_refuses_a_sensor_that_cannot_show_a_restart(
+    hass: HomeAssistant, entities: dict[str, str], state: str, attributes: dict[str, Any]
+) -> None:
+    """The rows that are refused, with the error on the field and nothing saved: control would
+    take every change of such a sensor for a restart — a trace of an outage."""
+    hass.states.async_set(PICKED, state, attributes)
+    entry_id = await interface_entry(hass, entities)
+    result = await interface_answered(hass, entry_id, PICKED)
+    assert result["type"] is FlowResultType.FORM
+    assert result["errors"] == {"restart_entity": NO_RESTART}
+    assert saved_restart(hass, entry_id) is None  # nothing saved
+    # The same form takes a sensor that can show one: the refusal is only of that answer.
+    hass.states.async_set(REBOOT_COUNT, "3")
+    result = await options_step(hass, result, INTERFACE_ANSWER | {"restart_entity": REBOOT_COUNT})
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+
+
+async def test_the_form_takes_a_sensor_the_states_do_not_hold(
+    hass: HomeAssistant, entities: dict[str, str]
+) -> None:
+    """Missing from the states (Home Assistant starting, its integration still loading): there
+    is no value to judge, so this check takes it."""
+    hass.states.async_set(REBOOT_COUNT, "3")
+    entry_id = await interface_entry(hass, entities)
+    hass.states.async_remove(REBOOT_COUNT)
+    result = await interface_answered(hass, entry_id, REBOOT_COUNT)
+    assert (result.get("errors") or {}).get("restart_entity") != NO_RESTART
+
+
+async def test_an_indicator_already_stored_is_not_refused_when_it_is_saved_unchanged(
+    hass: HomeAssistant, entities: dict[str, str]
+) -> None:
+    """D4: a stored one stays, works as before and is not judged: a temperature picked by mistake
+    in an earlier version is saved unchanged with the form's other answers. Changed to another
+    temperature, it is refused; to a counter, taken; the old one again is then another one."""
+    hass.states.async_set(STORED, "21", TEMPERATURE)
+    hass.states.async_set(PICKED, "22", TEMPERATURE)
+    hass.states.async_set(REBOOT_COUNT, "3")
+    entry_id = await interface_entry(hass, entities, stored=STORED)
+    result = await interface_answered(hass, entry_id, STORED)
+    assert result["type"] is FlowResultType.CREATE_ENTRY, result.get("errors")
+    await hass.async_block_till_done()
+    assert saved_restart(hass, entry_id) == STORED
+    result = await interface_answered(hass, entry_id, PICKED)  # another temperature
+    assert result["type"] is FlowResultType.FORM
+    assert result["errors"] == {"restart_entity": NO_RESTART}
+    result = await options_step(hass, result, INTERFACE_ANSWER | {"restart_entity": REBOOT_COUNT})
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    await hass.async_block_till_done()
+    assert saved_restart(hass, entry_id) == REBOOT_COUNT
+    result = await interface_answered(hass, entry_id, STORED)  # the old one again: another now
+    assert result["type"] is FlowResultType.FORM
+    assert result["errors"] == {"restart_entity": NO_RESTART}
+
+
+async def test_an_empty_restart_field_stays_empty_with_a_reboot_count_in_home_assistant(
+    hass: HomeAssistant, entities: dict[str, str]
+) -> None:
+    """The plugin never fills the indicator in (W29-D3): left empty with the interface's reboot
+    count present, it stays empty, with no error."""
+    hass.states.async_set(REBOOT_COUNT, "3")
+    entry_id = await interface_entry(hass, entities)
+    result = await interface_answered(hass, entry_id, None)
+    assert result["type"] is FlowResultType.CREATE_ENTRY, result.get("errors")
+    await hass.async_block_till_done()
+    assert saved_restart(hass, entry_id) is None
+
+
+async def test_a_stored_temperature_left_out_is_dropped_with_no_error(
+    hass: HomeAssistant, entities: dict[str, str]
+) -> None:
+    hass.states.async_set(STORED, "21", TEMPERATURE)
+    entry_id = await interface_entry(hass, entities, stored=STORED)
+    result = await interface_answered(hass, entry_id, None)
+    assert result["type"] is FlowResultType.CREATE_ENTRY, result.get("errors")
+    await hass.async_block_till_done()
+    assert saved_restart(hass, entry_id) is None
+
+
+async def test_this_check_is_the_last_of_the_form(
+    hass: HomeAssistant, entities: dict[str, str]
+) -> None:
+    """Another refusal of the same answer comes first, and the restart indicator's error shows
+    only once it is put right: the thermostat's own setpoint that is the setpoint read-back; an
+    entity of the wrong domain (the field's own check)."""
+    hass.states.async_set("sensor.thermostat_ch_setpoint", "40", {"device_class": "temperature"})
+    hass.states.async_set(PICKED, "21", TEMPERATURE)
+    hass.states.async_set("binary_sensor.not_a_sensor", "on")
+    entry_id = await interface_entry(hass, entities)
+    entry = hass.config_entries.async_get_entry(entry_id)
+    assert entry is not None
+    read_back = entry.options["signals"]["ch_setpoint"]
+    result = await interface_answered(hass, entry_id, PICKED, thermostat_setpoint_entity=read_back)
+    assert result["errors"] == {
+        "thermostat_setpoint_entity": "thermostat_setpoint_same_as_read_back"
+    }
+    result = await options_step(
+        hass,
+        result,
+        INTERFACE_ANSWER
+        | {"thermostat_setpoint_entity": "sensor.thermostat_ch_setpoint", "restart_entity": PICKED},
+    )
+    assert result["errors"] == {"restart_entity": NO_RESTART}
+    result = await options_step(
+        hass, result, INTERFACE_ANSWER | {"restart_entity": "binary_sensor.not_a_sensor"}
+    )
+    assert result["type"] is FlowResultType.FORM
+    assert result["errors"] == {"restart_entity": "entity_not_suitable"}  # not this one's
+
+
+async def test_a_refused_indicator_changes_nothing_in_the_options(
+    hass: HomeAssistant, entities: dict[str, str]
+) -> None:
+    """Negative: a refused answer saves nothing — the options are what they were."""
+    hass.states.async_set(PICKED, "21", TEMPERATURE)
+    entry_id = await interface_entry(hass, entities)
+    entry = hass.config_entries.async_get_entry(entry_id)
+    assert entry is not None
+    before = copy.deepcopy(dict(entry.options))
+    result = await interface_answered(hass, entry_id, PICKED)
+    assert result["errors"] == {"restart_entity": NO_RESTART}
+    hass.config_entries.options.async_abort(result["flow_id"])
+    await hass.async_block_till_done()
+    assert dict(entry.options) == before
+
+
+@pytest.mark.parametrize("language", ["en", "pl"])
+def test_the_refusal_and_the_field_have_texts_in_both_languages(language: str) -> None:
+    """The error says, in the language, that the sensor cannot show a restart and what to pick;
+    the field's description names the sensor of each interface (the plan's 12.3)."""
+    import json
+
+    from custom_components.vtherm_smart_boiler import config_flow as flow
+
+    folder = Path(flow.__file__).parent / "translations"
+    texts = json.loads((folder / f"{language}.json").read_text(encoding="utf-8"))
+    english = json.loads((folder / "en.json").read_text(encoding="utf-8"))
+    error = texts["options"]["error"][NO_RESTART]
+    assert isinstance(error, str)
+    assert len(error) > 20
+    description = texts["options"]["step"]["interface"]["data_description"]["restart_entity"]
+    assert "Uptime (sec)" in description  # EMS-ESP's, as its entity is named
+    if language == "en":
+        assert "restart" in error.lower()
+        assert "reboot count" in description.lower()
+    else:
+        assert error != english["options"]["error"][NO_RESTART]
+        english_description = english["options"]["step"]["interface"]["data_description"]
+        assert description != english_description["restart_entity"]

@@ -772,7 +772,8 @@ takes the emitter types of its zones (S-33); the burner is shared.
   power hook reports, the room temperature against its target, whether a device is on. One
   exception: the rooms' valves and relays are the user's own devices, which VT names in
   `entry_infos`; their state is read from Home Assistant, for the low-flow warning only, never
-  for control.
+  for control. The outdoor sensor VT names is read the same way, for the warning that VT gets
+  nothing new from it only, never for control.
 - Nothing of SmartPI or Auto-TPI is read, and the plugin pauses no zone's learning (I12.9, the
   user's decision of 2026-11-25: pausing a zone algorithm is the user's). With control set up, one
   binary sensor, **Gives no heat**, is on while a room calls and the boiler gives it no heat —
@@ -930,7 +931,8 @@ What each stage delivers:
   the plugin knows and decides, in every stage, and nothing it does not: the overview (status and
   the Control state with a way to the settings, tiles, the installation's schematic with the
   circuits taking heat, the curve with "where we are", the last 24 h replayable), Burner, Use,
-  Analyses (the energy signature, the starts by hour), Journal (what the plugin decided and why, 14
+  Analyses (in three sub-tabs: the burner's starts day by day and by hour, the energy signature, and
+  the interface's restarts with the boiler's failed ignitions and flame losses), Journal (what the plugin decided and why, 14
   days) and Status and alarms; the overview's parts are also cards. Every law it shows is the
   plugin's own, sent to it — the page keeps no copy. Changes from it (the numbers that tune control
   — the curve's slope and shift, and at the advanced level the ramp and the decision interval, which
@@ -946,10 +948,10 @@ What each stage delivers:
   beside the installation's drawing, the heating curve (only where control sets the water) and the
   last 24 h on its Overview, the page's views and the settings in a tab of its own, and a widget on
   each VT thermostat. The widgets only show; the pages and the settings save as the page and the settings window do, through the same checks.
-- **AI assistants (MCP)** (`docs/en/development/plans/plan-m-mcp.md`): eight tools in Home
+- **AI assistants (MCP)** (`docs/en/development/plans/plan-m-mcp.md`): nine tools in Home
   Assistant's **Assist** set — the boiler's status, the alarms, the journal, the burner and the
-  diagnosis, the heating curve, the rooms as the boiler sees them, hot water, and the settings in
-  force (I22.20; an entity named only where it is exposed, the MQTT top topic and node never by
+  diagnosis, the tab Analyses' figures, the heating curve, the rooms as the boiler sees them, hot
+  water, and the settings in force (I22.20; an entity named only where it is exposed, the MQTT top topic and node never by
   their values) — for Home
   Assistant's MCP server or a conversation agent with a language model. They only read: none
   changes the boiler, control, a setting or hot water. They are offered while one of the plugin's
@@ -1953,6 +1955,8 @@ own, not found in any publication: the claim's hold (30 minutes then, 15 minutes
 | A floor behind a mixing valve the plugin runs: control blocked until its own safety limiter is confirmed | `control_config.py` (`mixing_floor_limiter_not_confirmed`) | EN 1264-4:2021 §4.2.2.5.1 (read in its final draft): a safety device independent of the control, working without power, cuts the floor's heat; Buderus MM100, Viessmann, Wolf MM and ESBE 90C require one |
 | A mixed circuit's target journaled from its first value, then on each change of 1 K or more | `core/journal.py` (`MIXING_STEP_K`) | as the water setpoint's entries (1 K); provisional |
 | A restart of the boiler's interface: changes of the restart indicator within 10 min are one restart; a flame out from 5 min before to 1 min after it is the restart's; 200 moments kept | `core/interface_restart.py` | I22.19 (the owner, 2026-12-08): the plugin's choice, so a counter that goes back or a sensor that keeps changing is one restart, and the device's own stop and the boiler's late report both count. Provisional |
+| The count of the interface's restarts, for the user: a change of the indicator counts once 10 min or more after the last one counted; 8 days and 200 moments kept, 24 h and 7 days shown | `core/interface_restart.py` | W29: the plugin's choice, beside the journal's 10 min that slide with each change, so a gateway that restarts every 6 minutes is not one restart. Information only. Provisional |
+| The warning about VT's outdoor sensor: half VT's safety delay with the sensor gone, while a room asks for at least VT's safety minimum; past the delay after VT has cut a room (at once, with the sensor gone for half the delay), past 1.5 times it where the sensor still reads | `core/vt_safety.py` | W21: no publication gives a share. Half of VT's default 60 min is 30 min, as ASHRAE Guideline 36 waits before an alarm (§5.21.11); 1.5 times keeps a weather service that refreshes every 55 to 64 minutes quiet. Provisional |
 | The hysteresis drift over weeks: the last 7 days' daily medians against days 21–42 before; 5 pauses a day, 4 and 10 days; 3 K or twice the base's robust scatter | `core/alarms.py` | I13.5: the windows' middles 28 days apart, so 1 K a week shows as 4 K; no domestic-boiler source gives limits (general control-chart practice). Provisional |
 | The pressure trend: moments with the pump — its own signal, else the boiler's heating mode — still for the 10 min before, as the flame, compared apart from those with it running; the still ones first, the running ones where those are too few (a pump that runs all season); the recent window grows from 24 h to 48 h, then 72 h, until it has 15 samples, never into the baseline, which keeps 20 | `core/alarms.py` (`MIN_RECENT_PRESSURE`, `PRESSURE_RECENT_HOURS`) | I31.10 (a real boiler's history, 2026-12-13): the pump's push read some 0.45 bar higher, and mixed with still moments it made the slope negative; over 291 hours the trend was judged in 288 instead of 158, with no warning; with 10 samples it warned falsely for 45 hours. Provisional |
 | The hysteresis drift does not apply where the burns end with the call: at least 10 burns ended with it, and the burner stopping by itself while asked — the call still on 60 s after the flame went out — in no more than 20 % of the burns that had a call | `core/alarms.py` (`burns_follow_call`) | I31.10 (a real boiler under control, 2026-12-13): 1 burn in 20 stopped by itself, never 10 pauses a day — the drift would stay unknown for good. Provisional |

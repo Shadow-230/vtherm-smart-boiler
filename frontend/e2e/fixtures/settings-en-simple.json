@@ -303,7 +303,7 @@
                 "required": false,
                 "optional": true,
                 "label": "Restart indicator",
-                "helper": "A sensor that shows the device's restarts, e.g. the OTGW firmware's reboot count. Without it, a restart may look like another controller, and control steps aside."
+                "helper": "Shows the interface's restarts. OTGW firmware: reboot count; EMS-ESP: “Uptime (sec)”; ESPHome: an uptime sensor in YAML; OpenTherm Gateway integration: none. Without it, a restart may look like another controller, and control steps aside."
               }
             ],
             "values": {

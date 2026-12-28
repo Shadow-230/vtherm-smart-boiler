@@ -2534,6 +2534,12 @@ def _follow_renames(
         logging.getLogger(__name__).info("%s is now %s: the plugin follows it", old, new)
         for unit in _units(coordinator):
             kept = unit.rename_entity(old, new) or kept
+        try:  # W29: the same indicator under a new name keeps its count
+            coordinator.rename_interface_watch(old, new)
+        except Exception:  # the count never stops the rename
+            logging.getLogger(__name__).exception(
+                "The count of the interface's restarts could not follow %s to %s", old, new
+            )
         options = rename_entity(options, old, new)
     if kept:
         coordinator.schedule_control_save()

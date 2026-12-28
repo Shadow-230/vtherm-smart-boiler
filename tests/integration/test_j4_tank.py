@@ -441,11 +441,17 @@ async def test_z7_then_z8_a_day_later(bench: Bench) -> None:
     Z7 again within the day."""
     with pytest.raises(bench.run.NotRun, match="run Z7"):
         await bench.scenario("Z8")
+    with pytest.raises(bench.run.NotRun, match="under an hour"):
+        await bench.scenario("Z7")  # the counts' first 0 has only just come
+    await bench.ha.wait(3600)
     _passed(await bench.scenario("Z7"))
     with pytest.raises(bench.run.NotRun, match="last 24 h"):
         await bench.scenario("Z7")
     await bench.ha.wait(25 * 3600)
     _passed(await bench.scenario("Z8"))
+    # Days after the first Z7, whose flame loss was reset to 0 since: it still stands.
+    await bench.ha.wait(25 * 3600)
+    _passed(await bench.scenario("Z7"))
 
 
 @pytest.mark.parametrize(
@@ -458,7 +464,7 @@ async def test_z7_passes_where_the_counts_already_stood_above_0(
     """W32: the boiler's counts stood at some value a day and more before — risen then, nothing
     in the last 24 h — and Z7 still makes its first two failed starts and its flame loss count as
     2 and 1, the day's alarm, the reset and the rise after it as it judges them with the counts
-    at 0: the faults it makes lie above the highest count of the last 24 h."""
+    at 0: the faults it makes lie above the count that stands."""
     await bench.ha.call("boiler_sim", "ignition_faults", failed_starts=failed, flame_losses=losses)
     for entity, count in ((bench.tank.FAILED, failed), (bench.tank.LOSSES, losses)):
         shown = bench.hass.states.get(entity)
@@ -619,6 +625,7 @@ async def test_z7_fails_where_a_gateways_true_0_is_unknown(
     import custom_components.vtherm_smart_boiler.units as units
 
     monkeypatch.setattr(units, "SIGNAL_SPECS", specs)
+    await bench.ha.wait(3600)
     r = await bench.scenario("Z7")
     assert not r.ok
     assert any(n.startswith("FAIL a true 0 read as 0") for n in r.notes), r.notes
@@ -1032,6 +1039,9 @@ def test_the_runners_numbers_are_the_plugins_and_the_simulators(j4: Any) -> None
         ),
         pytest.param([(1, "3"), (2, "0"), (3, "3")], [], id="the_same_count_shown_again"),
         pytest.param([(1, "3"), (2, "3"), (3, "2")], [], id="steady_then_falling"),
+        pytest.param(
+            [(1, "500"), (2, "3"), (3, "0"), (4, "3")], [], id="a_lower_count_then_a_gateways_0"
+        ),
     ],
 )
 def test_the_preconditions_count_rises_as_the_plugin(
@@ -1043,6 +1053,8 @@ def test_the_preconditions_count_rises_as_the_plugin(
     from custom_components.vtherm_smart_boiler.core.history import Series
 
     _run, tank, _setup = j4
+    states = [(at * 3600.0, state) for at, state in states]
+    found = [(at * 3600.0, rise) for at, rise in found]
     assert tank.rises(states) == found
 
     def known(state: str) -> float | None:
@@ -1053,7 +1065,12 @@ def test_the_preconditions_count_rises_as_the_plugin(
 
     if states:
         series = Series([(float(at), known(state)) for at, state in states])
-        assert _rises(series, 0.0, 10.0) == found
+        assert _rises(series, 0.0, 10 * 3600.0) == found
+        # What stands after them: a rise to above it counts what lies above it.
+        top = tank.standing(states) + 2
+        series.append(9 * 3600.0, 0.0)
+        series.append(9.5 * 3600.0, float(top))
+        assert _rises(series, 9 * 3600.0, 10 * 3600.0) == [(9.5 * 3600.0, 2.0)]
 
 
 # --- the fixtures leave the plugin's modules one set (Z6 after any other test, 2026-12-21) -------
