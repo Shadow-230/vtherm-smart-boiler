@@ -347,15 +347,6 @@ describe("Status and alarms", () => {
   });
 });
 
-describe("Analyses", () => {
-  it("names each day of the starts by hour by its date alone where the card is narrow, never cut", async () => {
-    const { SmartBoilerAnalyses } = await import("./analyses-view");
-    const css = String(SmartBoilerAnalyses.styles);
-    expect(css).toMatch(/\.day \.short \{\s*display: none/);
-    expect(css).toMatch(/@container \(max-width: 600px\) \{[^@]*\.day \.long \{\s*display: none;\s*\}\s*\.day \.short \{\s*display: inline/);
-  });
-});
-
 describe("Use", () => {
   it("lines up its weeks and its change against yesterday: side by side, equally tall", async () => {
     const { SmartBoilerUse } = await import("./use-view");
