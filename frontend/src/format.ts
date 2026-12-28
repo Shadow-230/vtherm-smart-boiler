@@ -19,9 +19,11 @@ export function pickedId(value: unknown): value is string {
   return typeof value === "string" && value.trim().length > 0;
 }
 
-/** `value` with `digits` decimals in `language`'s own way; "—" for no value. */
+/** `value` with `digits` decimals in `language`'s own way, one that rounds to zero without a minus
+ * sign; "—" for no value. */
 export function formatNumber(value: number | null | undefined, language: string, digits = 1): string {
   if (value == null || !Number.isFinite(value)) return "—";
+  if (Number(value.toFixed(digits)) === 0) value = 0;
   try {
     return new Intl.NumberFormat(language, {
       minimumFractionDigits: digits,
