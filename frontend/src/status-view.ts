@@ -1,7 +1,9 @@
 // The Status and alarms tab (docs/en/development/plans/plan-i10-boiler-page.md, I10.5): the boiler
-// diagnosis with what each of its figures means (I15.3), the alarms, the signals' health, the
-// building values and the lowest water temperature suggested — all from the plugin's own
-// entities, in its own words (its translations, loaded through Home Assistant). An
+// diagnosis with what each of its figures means (I15.3), the alarms, the signals' health, how
+// often the boiler's interface restarted (W29, a card of its own with a command of its own,
+// gateway-health.ts), the building values and the lowest water temperature suggested — the rest
+// from the plugin's own entities, in its own words (its translations, loaded through Home
+// Assistant). An
 // administrator can forget a measured building value with the plugin's own buttons, after
 // confirming; nothing else changes here.
 import { LitElement, css, html, nothing, type TemplateResult } from "lit";
@@ -10,6 +12,7 @@ import { boilerSetpoint, boilerSetpointText } from "./boiler-setpoint";
 import { errorText } from "./errors";
 import { formatDifference, formatNumber, formatTemperature, numberOf } from "./format";
 import { circuitName } from "./circuit-name";
+import "./gateway-health"; // how often the boiler's interface restarted (W29)
 import { localize } from "./localize";
 import { mixingSignals, type MixingSignal } from "./mixing";
 import {
@@ -860,7 +863,12 @@ export class SmartBoilerStatus extends LitElement {
     const confirming = this.confirming;
     return html`
       <div class="grid">
-        ${this.diagnosisCard()} ${this.alarmsCard()} ${this.signalsCard()} ${this.waterSourceCard()} ${this.boilerSetpointCard()}
+        ${this.diagnosisCard()} ${this.alarmsCard()} ${this.signalsCard()}
+        <vtherm-smart-boiler-gateway-health
+          .hass=${this.hass}
+          .installation=${this.installation}
+        ></vtherm-smart-boiler-gateway-health>
+        ${this.waterSourceCard()} ${this.boilerSetpointCard()}
         ${this.cutoffCard()}
         ${this.buildingCard()} ${this.lowestWaterCard()}
       </div>

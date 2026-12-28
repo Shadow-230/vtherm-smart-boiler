@@ -31,6 +31,7 @@ from .core.parameters import ParameterKey, Source
 from .core.relay import REWRITE_WINDOW_S as RELAY_REWRITE_WINDOW_S
 from .core.starts import StartsLook, split_starts
 from .core.why import why_to_stored, without_names
+from .gateway_health import gateway_view
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -98,6 +99,16 @@ def _rewrites(stored: Mapping[str, Any], now: float) -> dict[str, Any]:
             "spent": now - used < window,
         }
     return found
+
+
+def _outdoor_silence(coordinator: SmartBoilerCoordinator) -> dict[str, Any]:
+    """W21: the last finding of the look at the outdoor sensor's silence (``None``: none judged
+    now) and the watch it follows. Read only."""
+    finding = coordinator.outdoor_finding
+    return {
+        "finding": None if finding is None else asdict(finding),
+        "watch": asdict(coordinator.link.safety_watch()),
+    }
 
 
 def _control(coordinator: SmartBoilerCoordinator) -> dict[str, Any] | None:
@@ -441,6 +452,8 @@ async def async_get_config_entry_diagnostics(
             "monitoring_since": data.monitoring_since,
             # P-95: when the plugin was not running, unknown in what is read back.
             "downtimes": [[since, until] for since, until in coordinator.down],
+            # W29: how often the boiler's interface restarted, as the page's card has it.
+            "gateway_health": gateway_view(hass, coordinator, dt_util.utcnow().timestamp()),
             "history_samples": {
                 signal.value: len(series) for signal, series in coordinator.history.signals.items()
             }
@@ -504,6 +517,10 @@ async def async_get_config_entry_diagnostics(
             "zones_call": _zones_call(coordinator, entry),
             "critical": {cid: asdict(c) for cid, c in data.critical.items()},
             "alarms": {kind.value: asdict(alarm) for kind, alarm in data.alarms.items()},
+            # W21: what the outdoor sensor's alarm judged by — the rooms that count, those VT has
+            # cut, their sensors — and the watch it follows: VT's last "start" for each room and
+            # since when each sensor has been gone.
+            "outdoor_silence": _outdoor_silence(coordinator),
             "analysis": summary,
             "control": _control(coordinator),
             "forecasts": {

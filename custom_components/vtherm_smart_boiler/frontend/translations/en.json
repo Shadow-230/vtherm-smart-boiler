@@ -665,6 +665,18 @@
     "mixing_signal": "{name}: mixed water",
     "mixing_lost": "Lost"
   },
+  "gateway_health": {
+    "title": "The boiler's interface",
+    "restarts": "Restarts",
+    "counts": "Last 24 h: {day} · last 7 days: {week}",
+    "none": "none",
+    "many": "200 or more",
+    "not_known_now": "Not known now",
+    "last_restart": "Last restart",
+    "counted_since": "Counted since {date}",
+    "ha_off": "Home Assistant was off for {hours} h in this time; restarts then are not counted",
+    "error": "The interface's restarts could not be read: {message}"
+  },
   "journal": {
     "title": "Journal",
     "hint": "What the plugin decided and why, over {days} days ({max} entries at most); drag across the lanes to zoom in.",
@@ -734,6 +746,7 @@
     "about_alarm_hysteresis_drift": "The boiler's on/off band drifts over time.",
     "about_alarm_low_flow": "All valves are closed while the pump runs.",
     "about_alarm_circuit_too_hot": "A circuit's water is above its alarm temperature for its time.",
+    "about_alarm_outdoor_silent": "VT gets nothing new from the outdoor sensor: it cuts the heat of rooms that want much, or is about to.",
     "about_alarm_write_failed": "A write to the boiler did not go through; it is sent again every step.",
     "about_alarm_write_ignored": "The boiler never took a value control sent.",
     "about_alarm_outside_change": "Another device or automation wrote to the boiler.",

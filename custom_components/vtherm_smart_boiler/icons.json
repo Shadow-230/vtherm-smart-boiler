@@ -35,6 +35,7 @@
       "alarm_hysteresis_drift": { "default": "mdi:chart-bell-curve", "state": { "off": "mdi:check-circle-outline" } },
       "alarm_low_flow": { "default": "mdi:pump-off", "state": { "off": "mdi:check-circle-outline" } },
       "alarm_circuit_too_hot": { "default": "mdi:thermometer-high", "state": { "off": "mdi:check-circle-outline" } },
+      "alarm_outdoor_silent": { "default": "mdi:thermometer-off", "state": { "off": "mdi:check-circle-outline" } },
       "outdoor_sensor_problem": { "default": "mdi:thermometer-alert", "state": { "off": "mdi:check-circle-outline" } },
       "alarm_write_failed": { "default": "mdi:pencil-off", "state": { "off": "mdi:check-circle-outline" } },
       "alarm_write_ignored": { "default": "mdi:pencil-remove", "state": { "off": "mdi:check-circle-outline" } },

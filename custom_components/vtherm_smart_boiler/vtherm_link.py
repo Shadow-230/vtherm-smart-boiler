@@ -46,6 +46,13 @@ plugin's start (``core.zones.room_trusted``). A room's window is open while VT h
 window (``hvac_off_reason``), VT's automatic window detection says so (its event), or the window
 sensor ``entry_infos`` names reads on (the critical zone's window rule, ``core.critical_zone``).
 
+The outdoor sensor's silence (W21, for the warning only, never for control): the outdoor sensor VT
+names in ``entry_infos`` — the user's device, its state read from Home Assistant — and VT's outdoor
+clock (``last_ext_temperature_measure``), with VT's safety settings, give each room's views for
+``core.vt_safety`` (``safety_rooms``); VT's safety event is also followed, apart from the rooms'
+trust, for a watch kept in ``hass.data`` across the plugin's reloads (``outdoor_silence``).
+``ZoneState`` and ``RUNTIME_MEMBERS`` hold none of it.
+
 A room's way for the water (W62, for the low-flow warning only, never for control): the user's own
 valves and relays ``entry_infos`` names — an over_valve's, an over_climate's regulated valves',
 an over_switch's relays — read from Home Assistant, a valve's state over its ``max``, a relay's
@@ -55,10 +62,12 @@ the valve (``valve_open``) stays what control and the analyses read.
 
 from __future__ import annotations
 
+import itertools
 import logging
 import math
 from collections.abc import Iterable, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
+from datetime import datetime
 from enum import StrEnum
 from importlib import import_module
 from importlib.metadata import PackageNotFoundError, version
@@ -79,6 +88,14 @@ from homeassistant.util import dt as dt_util
 from .const import DOMAIN, OPENTHERM_GW_DOMAIN, VT_DOMAIN
 from .core.quiet_thermometer import safety_delay_s
 from .core.readings import ZoneState
+from .core.vt_safety import (
+    DEFAULT_MINIMUM,
+    OutdoorSilence,
+    SafetyRoom,
+    SafetyWatch,
+    cut_started,
+    follow,
+)
 from .core.water_path import relay_path, valve_reading, widest_valve
 from .core.zone_call import VtThresholds, ZoneLoad
 from .core.zones import room_trusted
@@ -201,6 +218,25 @@ OVER_VALVE = "thermostat_over_valve"
 OPENING_DEGREE = "opening_degree_entity_ids"
 INVERSE_SWITCH = "inverse_switch_command"
 _RELAY_DOMAINS = ("switch.", "input_boolean.")
+# W21 (the warning about the outdoor sensor, never for control; VT 13.0.2 ``const.py``,
+# ``feature_safety_manager.py``): the outdoor sensor VT names in ``entry_infos`` — the user's own
+# device —, its safety minimum, the outdoor clock ``vtherm_api`` declares beside the room's
+# (``last_ext_temperature_measure``), and the reason VT gives a room it switched off in safety
+# mode. Read apart from ``RUNTIME_MEMBERS``: the rooms' ``ZoneState``, the power hook and control
+# see none of it.
+OUTDOOR_SENSOR = "external_temperature_sensor_entity_id"
+SAFETY_MIN_ON = "safety_min_on_percent"
+OUTDOOR_CLOCK = "last_ext_temperature_measure"
+SAFETY_OFF = "hvac_off_safety_detection"
+HVAC_ACTION = "hvac_action"
+HVAC_MODE = "vtherm_hvac_mode"
+SAFETY_MEMBERS = (HVAC_MODE, HVAC_ACTION, HVAC_OFF_REASON, OUTDOOR_CLOCK)
+# The watch (``core.vt_safety``): VT's ``start`` by room and since when each outdoor sensor has
+# been gone, kept for this Home Assistant run across the plugin's reloads, as VT's thermostats are.
+SAFETY_WATCH_KEY = f"{DOMAIN}_vt_safety_watch"
+# What a thermostat's serial counts from: tells a thermostat VT hands over anew from the old one
+# (``_Handed.serial``).
+_SERIALS = itertools.count(1)
 
 
 @dataclass(frozen=True, slots=True)
@@ -574,6 +610,9 @@ class _Handed:
     started: bool = False
     duty: float | None = None
     valve: float | None = None
+    # W21: which handing-over this is, for the watch of VT's safety event (never reused, unlike an
+    # object's ``id``).
+    serial: int = field(default_factory=lambda: next(_SERIALS))
 
 
 def _handed_over(hass: HomeAssistant) -> list[_Handed]:
@@ -766,6 +805,45 @@ def _cycle_min(infos: Mapping[str, Any]) -> float | None:
     return None
 
 
+def _clock(raw: object) -> float | None:
+    """A VT freshness clock as epoch seconds: a time with a time zone, as ``vtherm_api``
+    declares it; ``None`` for anything else — a time without a zone, a text, a missing one."""
+    if not isinstance(raw, datetime) or raw.tzinfo is None:
+        return None
+    try:
+        moment = raw.timestamp()
+    except OverflowError, OSError, ValueError:  # a time outside what a timestamp can hold
+        return None
+    return moment if math.isfinite(moment) else None
+
+
+def _safe_delay(raw: object) -> float | None:
+    """W21: VT's safety delay in seconds, from its setting in minutes; ``None`` where it is
+    missing or no finite number above 0 — VT checks nothing then, and no default is made up (the
+    warning would be a guess)."""
+    if (
+        isinstance(raw, int | float)
+        and not isinstance(raw, bool)
+        and math.isfinite(raw)
+        and raw > 0
+    ):
+        return float(raw) * 60.0
+    return None
+
+
+def _safe_minimum(raw: object) -> float:
+    """W21: VT's safety minimum, a share of the cycle: its own 0.5 where missing or no finite
+    number of 0 or more; one above 1 is kept (the duty never reaches it)."""
+    if (
+        isinstance(raw, int | float)
+        and not isinstance(raw, bool)
+        and math.isfinite(raw)
+        and raw >= 0
+    ):
+        return float(raw)
+    return DEFAULT_MINIMUM
+
+
 def _seconds(raw: object) -> float | None:
     """A number of seconds from a thermostat's settings; ``None`` where missing, not a finite
     number or below 0."""
@@ -921,15 +999,22 @@ class VThermLink:
         # a new one handed over — VT reloaded it — is not taken for the old one.
         self._safety: dict[str, Any] = {}
         self._window_auto: dict[str, Any] = {}
+        # W21: whether the last look at the outdoor sensor failed, so a run of failures is logged
+        # once (the watch itself is kept in ``hass.data``, ``SAFETY_WATCH_KEY``).
+        self._watch_failing = False
 
     def start(self, now: float) -> CALLBACK_TYPE:
         """Start following VT's safety and automatic window events, from ``now`` — the plugin's
-        start, which a room's measurement must be newer than. Returns what stops it."""
+        start, which a room's measurement must be newer than. Returns what stops it. VT's safety
+        event is followed twice: for the rooms' trust (``_safety``, cleared here) and, apart, for
+        the outdoor sensor's watch (W21: ``_on_safety_start``, kept across the plugin's
+        reloads)."""
         self._started_at = now
         self._safety.clear()
         self._window_auto.clear()
         stops = [
             self._hass.bus.async_listen(safety_event(), self._on_safety),
+            self._hass.bus.async_listen(safety_event(), self._on_safety_start),
             self._hass.bus.async_listen(window_auto_event(), self._on_window_auto),
         ]
 
@@ -947,6 +1032,102 @@ class VThermLink:
     @callback
     def _on_window_auto(self, event: Event[dict[str, Any]]) -> None:
         self._follow_event(self._window_auto, event.data)
+
+    @callback
+    def _on_safety_start(self, event: Event[dict[str, Any]]) -> None:
+        """W21: VT cut one of the plugin's rooms — its thermostat and outdoor clock noted in the
+        watch. An event for a room the plugin does not count, without an entity, of another type,
+        or an ``end`` is passed over; a failure is logged once per run and leaves the rest."""
+        data = event.data
+        entity_id = data.get("entity_id")
+        if not isinstance(entity_id, str) or data.get("type") != EVENT_START:
+            return
+        try:
+            if _marked(self._hass).get(entity_id) is not True:
+                return
+            room = self._safety_room(entity_id)
+            self._hass.data[SAFETY_WATCH_KEY] = cut_started(self.safety_watch(), room)
+        except Exception:  # the watch is information only: never a failure of VT's event
+            self._watch_failed("noting VT's safety start")
+        else:
+            self._watch_works("noting VT's safety start")
+
+    def _watch_failed(self, what: str) -> None:
+        if self._watch_failing:
+            _LOGGER.debug("The outdoor sensor's watch failed again (%s)", what, exc_info=True)
+        else:
+            _LOGGER.exception(
+                "The outdoor sensor's watch failed (%s); tried again at its next run", what
+            )
+            self._watch_failing = True
+
+    def _watch_works(self, what: str) -> None:
+        if self._watch_failing:
+            _LOGGER.info("The outdoor sensor's watch works again (%s)", what)
+            self._watch_failing = False
+
+    def safety_watch(self) -> SafetyWatch:
+        """The watch kept for this Home Assistant run; an empty one where none is kept or it is
+        not one."""
+        kept = self._hass.data.get(SAFETY_WATCH_KEY)
+        return kept if isinstance(kept, SafetyWatch) else SafetyWatch()
+
+    def safety_rooms(self) -> list[SafetyRoom]:
+        """W21: each room as the outdoor sensor's rule reads it (``core.vt_safety``), for the
+        warning only — never for control: the room's ``ZoneState`` holds none of it."""
+        return [self._safety_room(entity_id) for entity_id in self.rooms()]
+
+    def outdoor_silence(self, now: float) -> OutdoorSilence:
+        """W21: the rooms VT has cut, or is about to, for the outdoor sensor's silence — one look
+        at the rooms (``safety_rooms``) by the watch kept in ``hass.data``, which it brings up to
+        date. Information only."""
+        watch, found = follow(self.safety_watch(), self.safety_rooms(), now)
+        self._hass.data[SAFETY_WATCH_KEY] = watch
+        return found
+
+    def _safety_room(self, entity_id: str) -> SafetyRoom:
+        """One room's views for the rule. What cannot be read stays not known: no thermostat
+        handed over, no outdoor clock, a delay that is no finite number above 0 (VT checks
+        nothing then; no default is made up) — and the safety minimum is VT's 0.5 where it is
+        missing or no finite number of 0 or more."""
+        kept = _kept(self._hass, entity_id)
+        if kept is None:
+            return SafetyRoom(
+                entity_id,
+                0,
+                False,
+                None,
+                False,
+                None,
+                None,
+                DEFAULT_MINIMUM,
+                None,
+                None,
+                False,
+                False,
+            )
+        thermostat = kept.thermostat
+        raw = runtime_readings(thermostat, SAFETY_MEMBERS)
+        infos = _entry_infos(thermostat)
+        sensor = infos.get(OUTDOOR_SENSOR)
+        sensor = sensor if isinstance(sensor, str) and sensor else None
+        cycle = _cycle_min(infos)
+        mode = live_zone({HVAC_MODE: raw.get(HVAC_MODE)}).get("heating_enabled")
+        off_by_safety = raw.get(HVAC_OFF_REASON) == SAFETY_OFF
+        return SafetyRoom(
+            entity_id,
+            kept.serial,
+            infos.get(THERMOSTAT_TYPE) in (OVER_SWITCH, OVER_VALVE),
+            sensor,
+            sensor is not None and self._device_state(sensor) in _LOST,
+            _clock(raw.get(OUTDOOR_CLOCK)),
+            _safe_delay(infos.get(SAFETY_DELAY)),
+            _safe_minimum(infos.get(SAFETY_MIN_ON)),
+            None if cycle is None else cycle * 60.0,
+            kept.duty,
+            mode is True and raw.get(HVAC_ACTION) != "cooling",
+            off_by_safety,
+        )
 
     def _follow_event(self, held: dict[str, Any], data: Mapping[str, Any]) -> None:
         """A VT event that starts or ends a state of one thermostat; anything else is passed
@@ -1086,7 +1267,8 @@ class VThermLink:
 
     def _device_state(self, entity_id: object) -> str | None:
         """The state of a device of the user's that VT names for a room — its thermometer, its
-        window sensor —, read from Home Assistant: ``"missing"`` for one that has no state;
+        window sensor, the outdoor sensor (W21) —, read from Home Assistant: ``"missing"`` for
+        one that has no state;
         ``None`` where VT names none."""
         if not isinstance(entity_id, str) or not entity_id:
             return None
