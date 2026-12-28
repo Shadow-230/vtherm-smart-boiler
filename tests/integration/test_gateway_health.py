@@ -93,7 +93,8 @@ async def test_an_ordinary_signed_in_user_reads_the_group_in_the_base_form(
     reply = await client.ask("gateway")
     assert reply["success"] is True, reply
     result = reply["result"]
-    assert set(result) == {"at", "gateway"}
+    assert set(result) == {"at", "gateway", "ignition"}  # W29.8: the counts' group beside
+    assert result["ignition"] is None  # no failed ignitions nor flame losses mapped here
     assert result["at"] == pytest.approx(at + 30, abs=5)
     found = result["gateway"]
     assert set(found) == {"state", "readings", "facts", "lists", "notes"}
