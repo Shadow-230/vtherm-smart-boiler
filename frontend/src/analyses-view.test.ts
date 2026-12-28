@@ -743,15 +743,16 @@ describe("the burner's starts card", () => {
         ),
       );
 
-    it("are 28 buttons, oldest first, each by its date with a bar in it", async () => {
+    it("are 28 buttons, oldest first, each by its date with a bar in it, but for a day without data", async () => {
       const view = await showing(MIXED());
       const cols = dayCols(view);
       expect(cols).toHaveLength(28);
       expect(cols.map((c) => c.getAttribute("data-date"))).toEqual(range(1, 28).reverse().map(dateOf));
       for (const col of cols) {
         expect(col.tagName).toBe("BUTTON");
-        expect(col.querySelector("i.day-bar")).not.toBeNull();
+        expect(col.querySelector("i.day-bar") === null, col.getAttribute("data-date") ?? "").toBe(hasClass(col, "none"));
       }
+      expect(cols.filter((col) => hasClass(col, "none"))).toHaveLength(1);
     });
 
     it("mark the last 7 as recent, a part day, a day with no data and a day of 0 starts", async () => {
@@ -1313,16 +1314,16 @@ describe("the energy signature's card", () => {
   const result = (view: Mounted) => textOf(view.root.querySelector(".result"));
   const range_ = (view: Mounted) => textOf(view.root.querySelector(".result-range"));
 
-  it("says its result first, then its range, the days left out, the hint, the drawing and the line", async () => {
+  it("says its result first, then its range, the days left out, the legend, the drawing and the line", async () => {
     const view = await showing(answerOf(daysFor(range(1, 28)), { signature: signatureOf({ left_out: 2 }) }));
     const section = energy(view).querySelector(".signature-card") as HTMLElement;
     expect(section).not.toBeNull();
     const parts = [
       section.querySelector("h3"),
-      section.querySelector(".legend"),
       section.querySelector(".result"),
       section.querySelector(".result-range"),
       section.querySelector(".left-out"),
+      section.querySelector(".legend"),
       section.querySelector("svg.signature"),
       section.querySelector(".signature-line"),
     ];

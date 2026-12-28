@@ -188,9 +188,9 @@ relay that reads nothing else —, with the entry's options; in `signature` `lef
 and `control` `days` and `spread_k`; each day has `unseen_hours` and `gas_key`. `gas_unit` stays:
 the meter's own, `null` with an estimate. The unit's text goes by `gas_source`: a meter whose unit is not known now no longer reads as "estimated".
 
-**W63-D12 The card** (`<section class="card signature-card">`), from the top: the title and legend;
-the result (`.result`), its range small below (`.result-range`); the days left out (`.left-out`),
-where there are any; the hint, the drawing, the axis note; the pointed dot's line
+**W63-D12 The card** (`<section class="card signature-card">`), from the top: the title; the
+result (`.result`), its range small below (`.result-range`); the days left out (`.left-out`), where
+there are any; the hint, the legend, the drawing, the axis note; the pointed dot's line
 (`.signature-line`); a small muted slope for each group that has a line. R², the balance
 temperature, the counts and the gas at one temperature leave the text. The slope is per degree of the
 unit shown, by `differenceFromShown(1)` as now. The drawing's `aria-label` is the count of days and

@@ -374,18 +374,16 @@ export class SmartBoilerAnalyses extends LitElement {
     const range = this.rangeText(verdict);
     const dot = signature.days.find((day) => day.start === this.pointedDot);
     return html`<section class="card signature-card">
-      <div class="head">
-        <h3>${title}</h3>
-        <div class="legend">
-          <span><i class="dot observing"></i>${this.t("analyses.observing")}</span>
-          <span><i class="dot control"></i>${this.t("analyses.control")}</span>
-          <span><i class="dot hollow"></i>${this.t("analyses.not_fitted")}</span>
-        </div>
-      </div>
+      <h3>${title}</h3>
       <p class="result">${result}</p>
       ${range === null ? nothing : html`<p class="result-range muted small">${range}</p>`}
       ${count > 0 ? html`<p class="left-out muted small">${left}</p>` : nothing}
       <p class="muted small">${this.t("analyses.signature_hint")}</p>
+      <div class="legend">
+        <span><i class="dot observing"></i>${this.t("analyses.observing")}</span>
+        <span><i class="dot control"></i>${this.t("analyses.control")}</span>
+        <span><i class="dot hollow"></i>${this.t("analyses.not_fitted")}</span>
+      </div>
       <div class="plot">${this.plot(signature, unit, result)}</div>
       <p class="muted small axis-note">${this.axisNote(answer, unit)}</p>
       <p class="signature-line">${dot ? this.dotText(dot, unit) : " "}</p>
@@ -522,13 +520,6 @@ export class SmartBoilerAnalyses extends LitElement {
         padding: 16px;
         box-sizing: border-box;
         min-width: 0;
-      }
-      .head {
-        display: flex;
-        flex-wrap: wrap;
-        align-items: center;
-        justify-content: space-between;
-        gap: 8px 16px;
       }
       /* The title steps back: the sentence with the result is what is read first. */
       h3 {
