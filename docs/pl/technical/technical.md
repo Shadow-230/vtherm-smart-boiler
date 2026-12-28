@@ -1405,7 +1405,8 @@ jakiekolwiek ma ustawienia, jeśli jakiś jest, i planowany jest zapis. Z tego d
   wczytaniem, gdy żadne źródło nie było w użyciu, albo pod starszą wersją wtyczki, która gubi to
   pole. Między dniami z kluczem każda zmiana jest rozróżniana.
 - Licznik, którego nie ma w rejestrze encji Home Assistanta, jest znany po identyfikatorze encji,
-  więc jego zmiana nazwy liczy się jako inny licznik. Licznik, który zachowuje encję i zmienia
+  więc jego zmiana nazwy liczy się jako inny licznik, tak samo licznik, który dostaje wpis w rejestrze dopiero później.
+  Licznik, który zachowuje encję i zmienia
   jednostkę, nie jest zauważany.
 
 **Dziennik** (`journal.py`, jego zasady w `core/journal.py`) też ma własny magazyn,

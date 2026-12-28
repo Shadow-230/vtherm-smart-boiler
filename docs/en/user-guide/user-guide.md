@@ -2069,7 +2069,7 @@ above.
 | Overview | From the top: the status, the tiles, the installation, hot water, the heating curve, then the time range with the burner's modulation and the charts. Told in full below the table. |
 | Burner | For the time range shown (below), one day or less: the burner's metrics, the short burns with the share under 3 minutes beside them, and the burns (heating, hot water, unknown). Also how long the complete heating burns lasted, the short ones marked. Told in full below the table. |
 | Use | Gas per degree-day and the degree-days, the last 12 weeks' gas per degree-day, and the change against yesterday, cause by cause. A value not known says why. Told in full below the table. |
-| Analyses | Three parts: the burner's heating starts, day by day over the last 4 weeks and by hour; the energy signature; and diagnostics. Told in full below the table. |
+| Analyses | Three sub-tabs: the burner's heating starts, day by day over the last 4 weeks and by hour; the energy signature; and diagnostics. Told in full below the table. |
 | Journal | What the plugin decided and why, over the time range picked at its top — the last 24 h unless you pick another, at most the last 14 days (below). Told in full below the table. |
 | Status and alarms | The boiler diagnosis, the boiler's outputs against what the house needs, the outdoor cut-off card, every alarm, the signals' health, the building values, and the minimum flow temperature for mild weather. Told in full below the table. |
 
@@ -2086,62 +2086,49 @@ above.
 
 **Analyses, in full.**
 
-The tab has three parts, picked in a row of buttons at its top: **Burner activity**, **Energy**
-and **Diagnostics**. The page remembers your pick while it stays open. A part that waits for data,
-or cannot read it, says so.
+The tab has three sub-tabs, picked in a row of buttons at its top: **Burner activity**,
+**Energy** and **Diagnostics**. The page remembers your pick while it stays open. A sub-tab that
+waits for data, or cannot read it, says so.
 
 **Burner activity.** The burner's starts for heating, not for hot water. Today is not shown: a day
 appears once it is over and the plugin has kept its summary.
 
-- The sentence at the top gives the average starts a day over the last 7 days, and the week
-  before. Below it, the outdoor temperature of both weeks, because the weather alone changes the
-  number of starts.
-- The days: one bar for each of the last 28 days. The last 7 days are in a stronger colour. A
-  dashed line marks the average of the last 7 days.
-- A **day** counts as whole when the plugin saw the burner for 90 % of it. Only whole days go into
-  an average, and an average needs 4 of them. With fewer, the card says how many it has.
-- A day with part of its data missing has a hatched bar, and it is left out of the averages. A day
-  with no summary at all is a hatched, empty column.
-- The hours: below the days, the average starts in each hour of the day over the last 4 weeks. An
-  hour with no data is a hatched column. An average needs 4 days with data for that hour. Many
-  hours in a row with starts mean the boiler cycles.
-- **Pointing at a day or an hour** shows its numbers in the line under the days. With a mouse,
-  move over a bar. With the keyboard, Tab to the chart, then the arrow keys, Home and End. On a
-  phone, tap. Clicking, tapping, Enter or Space **holds** a day: the hours below then show that
-  day instead of the average, and it stays while you look elsewhere. Do the same again, or press
-  Escape, to let it go. The hours work the same, on their own.
+- The sentence at the top gives the average starts a day over the last 7 days and the week
+  before, with the outdoor temperature of both: the weather alone changes the number of starts.
+- One bar for each of the last 28 days, the last 7 stronger. The dashed line is the average of all
+  the whole days drawn.
+- A day is **whole** when the plugin saw the burner for 90 % of it. An average takes whole days
+  only and needs 4 of them; with fewer, the card says how many it has. A day with part of its
+  data missing is a hatched bar, a day with no summary a hatched, empty column.
+- Below the days, the average starts in each hour over the last 4 weeks. An hour needs 4 days with
+  data. Many hours in a row with starts mean the boiler cycles.
+- **Pointing** at a day or an hour shows its numbers in the line under the days; what you point at
+  first wins, else what is held. Use the mouse, or the keyboard (Tab, then the arrow keys, Home and
+  End). On a phone, tap, or slide a finger sideways: each bar passed is held. A click, tap, Enter
+  or Space **holds** a day, and the hours then show that day instead of the average. The same
+  again, or Escape, lets it go. The hours work the same, on their own.
 
 **Energy.** The energy signature: each day's heating gas against its mean outdoor temperature.
 Colder days take more gas. Where no gas meter is picked, the gas is estimated from the modulation
 and the two gas rates, in the unit of the boiler's gas figures.
 
-- **The result comes first**, in one sentence: how much less or more gas the house takes under
-  control than without it at similar outdoor temperatures. Below it is the likely range. The
-  plugin shows a difference only where the two ranges do not overlap. Where they do, it says that
-  there is no clear difference yet.
+- **The result comes first**: how much less or more gas the house takes under control than
+  without it at similar outdoor temperatures, with the likely range below. A difference shows only
+  where the two ranges do not overlap; else it says there is no clear difference yet.
 - The drawing shows the days the plugin only watched and the days under control apart, each group
-  with its line where it has one. A hollow dot is a day that is not in a line: a warm day, or one
-  without heating gas. Under the drawing, a small line for each group says how much more gas a day
-  takes for each degree colder.
-- **When there is no comparison yet**, the card says why:
-  - *Not enough heating days*: each group needs 7. A day without control comes only while control
-    is off or not set up. A day under control comes when the plugin controls the boiler for an
-    hour or more. Wait for more days.
-  - *Too alike*: the days of a group were all at similar outdoor temperatures. They must spread
-    over 8 °C (14.4 °F). Wait for a milder or a colder spell.
-  - *The boiler took no more gas on colder days*: the gas does not follow the weather. Check the
-    gas meter, or the modulation and the gas rates.
-  - *Differ too much*: the gas at similar temperatures varies too much for a line. More days help.
-  - *No outdoor temperature in common*: the two groups were never at the same weather.
-- **Days left out**: a day is fitted only with the gas source it was measured with. After you pick
-  another gas meter, or change the gas settings, the older days are left out, and the card says
-  how many. They count again if you go back to the same source. The last 28 days are summarised
-  again from what Home Assistant's recorder holds for the new source. A change made before the
-  plugin marked its days with a source cannot be told apart.
-- **An empty card** says what to set up. It asks for the **Flame** signal under **Heating**. It
-  asks for gas use switched on, with a **Gas meter** (or **Modulation** with both gas rates) under
-  **Gas and power**. And it asks for an outdoor temperature sensor or a weather entity. With an oil
-  boiler it says there is nothing to compare.
+  with its line where it has one. A hollow dot is a day in no line (a warm day, or one without
+  heating gas). Under it, a small line per group: how much more gas a day takes for each degree
+  colder.
+- **No comparison yet** comes with its reason. Mostly wait: for more days (each group needs 7
+  heating days; a day without control comes only while control is off or not set up) or for other
+  weather (the days must spread over 8 °C, 14.4 °F). Where the gas does not follow the weather,
+  check the gas meter, or the modulation and the gas rates.
+- **Days left out**: a day is fitted only with the gas source it was measured with. After another
+  gas meter or other gas settings, the older days are left out and the card says how many. They
+  count again if you go back to the same source. The last 28 days are summarised again for the new
+  source. A change made before the plugin marked its days with a source cannot be told apart.
+- **An empty card** says what to pick and where: the flame signal, the gas source and the outdoor
+  temperature. With an oil boiler there is nothing to compare.
 
 **Diagnostics.** How often the boiler's interface restarted.
 
@@ -2561,7 +2548,7 @@ language) and the light or dark theme, and it works on a phone.
 Times follow your profile's time zone and its time format — 12 hours with AM/PM ("8:00 PM"), 24
 hours ("20:00"), or your language's or your browser's way — as Home Assistant's own pages do. The
 days the plugin counts, and the starts by day and by hour, are days in Home Assistant's time zone;
-where your profile's zone differs, **Burner activity** under **Analyses** says so.
+where your profile's zone differs, the **Burner activity** sub-tab of **Analyses** says so.
 
 **Cards.** The overview's parts are also cards for your own dashboards: **Boiler: status**,
 **Boiler: schematic**, **Boiler: heating curve**, **Boiler: last 24 h** and **Boiler: burner

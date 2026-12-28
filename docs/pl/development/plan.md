@@ -11,7 +11,7 @@ Status: aktualny.
 
 | Kod | Co | Stan | Czeka na | Plan |
 |---|---|---|---|---|
-| W63 | Przebudowana karta „Analizy” na stronie: trzy podkarty (praca palnika, energia, diagnostyka); starty palnika jako słupki dla każdego dnia i każdej godziny zamiast siatki godzin; sygnatura energetyczna z wynikiem na początku i pusta karta, która mówi, czego brakuje; dni z innym źródłem gazu pominięte. Nic nie zmienia w sterowaniu | Zbudowane; kod i dokumenty czekają na włączenie | Włączenie do `qas` | [`plan-w63-analyses-tab.md`](../../en/development/plans/plan-w63-analyses-tab.md) |
+| W63 | Przebudowana zakładka „Analizy” na stronie: trzy podzakładki (praca palnika, energia, diagnostyka); starty palnika jako słupki dla każdego dnia i każdej godziny zamiast siatki godzin; sygnatura energetyczna z wynikiem na początku i pusta karta, która mówi, czego brakuje; dni z innym źródłem gazu pominięte. Nic nie zmienia w sterowaniu | Zbudowane; kod i dokumenty czekają na włączenie | Włączenie do `qas` | [`plan-w63-analyses-tab.md`](../../en/development/plans/plan-w63-analyses-tab.md) |
 | W51 | Testy, które nie używają ani Home Assistanta, ani wtyczki, idą w pełnym zestawie raz, a nie raz na każdej wersji Home Assistanta | Zaplanowane i zatwierdzone, potem wstrzymane (właściciel, 2026-12-22): po W52 zysk to około pół minuty do minuty, więc decyzja zapadnie ponownie na zmierzonych przebiegach W52 | Pomiar W52 po dziesięciu zielonych przebiegach, potem słowo właściciela | [`plan-w51-tests-without-home-assistant.md`](../../en/development/plans/plan-w51-tests-without-home-assistant.md) |
 
 ## Do zrobienia

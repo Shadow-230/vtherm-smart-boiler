@@ -1354,7 +1354,7 @@ one, and a save is scheduled. Two limits follow:
   source was in force, or under an older plugin version, which drops the field. Between keyed
   days every change is told apart.
 - A meter that is not in Home Assistant's entity registry is known by its entity ID, so renaming it
-  counts as another meter. A meter that keeps its entity and changes its unit is not noticed.
+  counts as another meter, as does a meter that gets a registry entry later. A meter that keeps its entity and changes its unit is not noticed.
 
 **The journal** (`journal.py`, its rules in `core/journal.py`) has a store of its own too,
 `<domain>.<entry_id>.journal`, so the entry's main store and its version stay as they are. It
