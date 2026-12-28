@@ -665,6 +665,18 @@
     "mixing_signal": "{name}: woda zmieszana",
     "mixing_lost": "Utracony"
   },
+  "gateway_health": {
+    "title": "Interfejs kotła",
+    "restarts": "Restarty",
+    "counts": "Ostatnie 24 h: {day} · ostatnie 7 dni: {week}",
+    "none": "brak",
+    "many": "200 lub więcej",
+    "not_known_now": "Teraz nieznane",
+    "last_restart": "Ostatni restart",
+    "counted_since": "Liczone od {date}",
+    "ha_off": "Home Assistant był w tym czasie wyłączony przez {hours} h; restarty z tych godzin nie są policzone",
+    "error": "Nie udało się odczytać restartów interfejsu: {message}"
+  },
   "journal": {
     "title": "Dziennik",
     "hint": "Co wtyczka zdecydowała i dlaczego, z {days} dni (najwyżej {max} wpisów); przeciągnij po pasach, by przybliżyć.",

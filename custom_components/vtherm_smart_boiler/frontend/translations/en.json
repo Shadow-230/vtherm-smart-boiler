@@ -665,6 +665,18 @@
     "mixing_signal": "{name}: mixed water",
     "mixing_lost": "Lost"
   },
+  "gateway_health": {
+    "title": "The boiler's interface",
+    "restarts": "Restarts",
+    "counts": "Last 24 h: {day} · last 7 days: {week}",
+    "none": "none",
+    "many": "200 or more",
+    "not_known_now": "Not known now",
+    "last_restart": "Last restart",
+    "counted_since": "Counted since {date}",
+    "ha_off": "Home Assistant was off for {hours} h in this time; restarts then are not counted",
+    "error": "The interface's restarts could not be read: {message}"
+  },
   "journal": {
     "title": "Journal",
     "hint": "What the plugin decided and why, over {days} days ({max} entries at most); drag across the lanes to zoom in.",

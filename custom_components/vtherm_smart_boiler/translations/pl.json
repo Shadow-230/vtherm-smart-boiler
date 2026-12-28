@@ -56,7 +56,7 @@
           "topology": "Jak bramka jest podłączona między termostatem a kotłem. Po oddaniu przejmuje termostat; bez niego grzanie staje. Wtedy obowiązuje maksimum kotła, nie wtyczki.",
           "thermostat_kind": "Co jest na zaciskach termostatu bramki. Przy styku wł./wył. albo „Nie wiem” sterowanie nie jest proponowane: po awarii „wyłącz grzanie” wtyczki mogłoby zablokować ten termostat.",
           "thermostat_setpoint_entity": "Temperatura wody, o którą prosi termostat OpenTherm (jego „Control setpoint 1”). Odróżnia termostat od innego sterownika; przez MQTT bez niej żadne oddanie nie jest potwierdzone.",
-          "restart_entity": "Czujnik pokazujący restarty urządzenia, np. licznik restartów firmware OTGW. Bez niego restart może wyglądać jak inny sterownik i sterowanie ustępuje."
+          "restart_entity": "Pokazuje restarty interfejsu. Firmware OTGW: licznik restartów; EMS-ESP: „Uptime (sec)”; ESPHome: czujnik uptime dodany w YAML; integracja OpenTherm Gateway: brak. Bez niego restart może wyglądać jak inny sterownik i sterowanie ustępuje."
         }
       },
       "heating": {
@@ -456,6 +456,7 @@
       "temperature_without_unit": "Home Assistant działa w °F, a ten czujnik nie podaje jednostki, więc jego wartość może być w °C albo °F. Nadaj encji jednostkę albo wybierz taką, która ją ma.",
       "max_flow_alarm_not_above_max": "Alarm za gorącej wody obiegu, w „Usterki i bezpieczeństwo”, musi być wyższy niż maksimum obiegu.",
       "entity_not_suitable": "Ta encja nie jest rodzaju, który przyjmuje to pole.",
+      "restart_entity_no_restart": "Ten czujnik nie może pokazać restartu. Wybierz czas pracy, licznik restartów albo czas ostatniego uruchomienia.",
       "entity_not_in_home_assistant": "Home Assistant nie ma encji o tym ID. Wybierz ją z listy.",
       "zone_not_room": "{zone}: to nie pokój. Pokoje to termostaty VT z zaznaczonym „Używane przez kocioł centralny”.",
       "entity_for_two_signals": "Ta encja zasila już „{other_signal}”: jedna encja może zasilać tylko jeden sygnał. Wybierz tu inną encję albo wyczyść „{other_signal}”.",
@@ -636,7 +637,7 @@
           "topology": "Jak bramka jest podłączona między termostatem a kotłem. Po oddaniu przejmuje termostat; bez niego grzanie staje. Wtedy obowiązuje maksimum kotła, nie wtyczki.",
           "thermostat_kind": "Co jest na zaciskach termostatu bramki. Przy styku wł./wył. albo „Nie wiem” sterowanie nie jest proponowane: po awarii „wyłącz grzanie” wtyczki mogłoby zablokować ten termostat.",
           "thermostat_setpoint_entity": "Temperatura wody, o którą prosi termostat OpenTherm (jego „Control setpoint 1”). Odróżnia termostat od innego sterownika; przez MQTT bez niej żadne oddanie nie jest potwierdzone.",
-          "restart_entity": "Czujnik pokazujący restarty urządzenia, np. licznik restartów firmware OTGW. Bez niego restart może wyglądać jak inny sterownik i sterowanie ustępuje."
+          "restart_entity": "Pokazuje restarty interfejsu. Firmware OTGW: licznik restartów; EMS-ESP: „Uptime (sec)”; ESPHome: czujnik uptime dodany w YAML; integracja OpenTherm Gateway: brak. Bez niego restart może wyglądać jak inny sterownik i sterowanie ustępuje."
         }
       },
       "heating": {
@@ -1051,6 +1052,7 @@
       "setpoint_step_too_coarse": "Ta encja przyjmuje wartości co ponad {step_limit}: zaokrąglona wartość wyglądałaby na zignorowaną. Wybierz encję o drobniejszym kroku.",
       "max_flow_alarm_not_above_max": "Alarm za gorącej wody obiegu, w „Usterki i bezpieczeństwo”, musi być wyższy niż maksimum obiegu.",
       "entity_not_suitable": "Ta encja nie jest rodzaju, który przyjmuje to pole.",
+      "restart_entity_no_restart": "Ten czujnik nie może pokazać restartu. Wybierz czas pracy, licznik restartów albo czas ostatniego uruchomienia.",
       "entity_not_in_home_assistant": "Home Assistant nie ma encji o tym ID. Wybierz ją z listy.",
       "zone_not_room": "{zone}: to nie pokój. Pokoje to termostaty VT z zaznaczonym „Używane przez kocioł centralny”.",
       "entity_for_two_signals": "Ta encja zasila już „{other_signal}”: jedna encja może zasilać tylko jeden sygnał. Wybierz tu inną encję albo wyczyść „{other_signal}”.",

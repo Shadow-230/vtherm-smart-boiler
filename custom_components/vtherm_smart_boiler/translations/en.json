@@ -56,7 +56,7 @@
           "topology": "How the gateway is wired between thermostat and boiler. On hand-back a thermostat takes over; stand-alone, heating stops. Then the boiler's own maximum, not the plugin's, applies.",
           "thermostat_kind": "What is on the gateway's thermostat terminals. With an on/off contact or “I don't know”, control is not offered: after a crash the plugin's “heating off” could block that thermostat.",
           "thermostat_setpoint_entity": "The water temperature your OpenTherm thermostat asks for (its “Control setpoint 1”). It tells the thermostat from another controller; over MQTT, without it no hand-back is confirmed.",
-          "restart_entity": "A sensor that shows the device's restarts, e.g. the OTGW firmware's reboot count. Without it, a restart may look like another controller, and control steps aside."
+          "restart_entity": "Shows the interface's restarts. OTGW firmware: reboot count; EMS-ESP: “Uptime (sec)”; ESPHome: an uptime sensor in YAML; OpenTherm Gateway integration: none. Without it, a restart may look like another controller, and control steps aside."
         }
       },
       "heating": {
@@ -456,6 +456,7 @@
       "temperature_without_unit": "Home Assistant runs in °F and this sensor states no unit, so its value could be °C or °F. Give the entity its unit, or pick one that has it.",
       "max_flow_alarm_not_above_max": "The circuit's too-hot alarm, in “Faults and safety”, must be above the circuit's maximum.",
       "entity_not_suitable": "This entity is not of a kind this field takes.",
+      "restart_entity_no_restart": "This sensor cannot show a restart. Pick an uptime, a restart counter or the time of the last start.",
       "entity_not_in_home_assistant": "Home Assistant has no entity with this ID. Pick one from the list.",
       "zone_not_room": "{zone}: not a room. Rooms are VT's thermostats with “Used by central boiler” ticked.",
       "entity_for_two_signals": "This entity already feeds “{other_signal}”: one entity can feed only one signal. Pick another entity here, or clear “{other_signal}”.",
@@ -636,7 +637,7 @@
           "topology": "How the gateway is wired between thermostat and boiler. On hand-back a thermostat takes over; stand-alone, heating stops. Then the boiler's own maximum, not the plugin's, applies.",
           "thermostat_kind": "What is on the gateway's thermostat terminals. With an on/off contact or “I don't know”, control is not offered: after a crash the plugin's “heating off” could block that thermostat.",
           "thermostat_setpoint_entity": "The water temperature your OpenTherm thermostat asks for (its “Control setpoint 1”). It tells the thermostat from another controller; over MQTT, without it no hand-back is confirmed.",
-          "restart_entity": "A sensor that shows the device's restarts, e.g. the OTGW firmware's reboot count. Without it, a restart may look like another controller, and control steps aside."
+          "restart_entity": "Shows the interface's restarts. OTGW firmware: reboot count; EMS-ESP: “Uptime (sec)”; ESPHome: an uptime sensor in YAML; OpenTherm Gateway integration: none. Without it, a restart may look like another controller, and control steps aside."
         }
       },
       "heating": {
@@ -1051,6 +1052,7 @@
       "setpoint_step_too_coarse": "This entity takes values in steps above {step_limit}: a rounded value would read back as ignored. Pick an entity with a finer step.",
       "max_flow_alarm_not_above_max": "The circuit's too-hot alarm, in “Faults and safety”, must be above the circuit's maximum.",
       "entity_not_suitable": "This entity is not of a kind this field takes.",
+      "restart_entity_no_restart": "This sensor cannot show a restart. Pick an uptime, a restart counter or the time of the last start.",
       "entity_not_in_home_assistant": "Home Assistant has no entity with this ID. Pick one from the list.",
       "zone_not_room": "{zone}: not a room. Rooms are VT's thermostats with “Used by central boiler” ticked.",
       "entity_for_two_signals": "This entity already feeds “{other_signal}”: one entity can feed only one signal. Pick another entity here, or clear “{other_signal}”.",
