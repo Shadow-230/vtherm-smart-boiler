@@ -512,7 +512,8 @@ Each topic lives only in its file; do not copy it here.
 - VT integration goes only through `vtherm_api`, with no fallback for what the API has (the
   user's rule, 2026-11-24/25). Read from Home Assistant, as none of VT's data: VT's version and
   whether it is loaded, the user's own devices VT names through `entry_infos` (the room
-  thermometer, the window sensor), the helper VT's central boiler commands, and Home Assistant's
+  thermometer, the window sensor; the rooms' valves and relays, for the low-flow warning only,
+  never for control, W62), the helper VT's central boiler commands, and Home Assistant's
   registries (an entity's area, a relay's platform); and VT's two central-boiler thresholds from
   the number entities the user picks (I14.12), for the analyses and the advice only, never for
   control (the owner's exception of 2026-12-01, `plan-i16-long-burn.md`). What the API lacks is asked of VT's author,
