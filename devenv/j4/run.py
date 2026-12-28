@@ -651,7 +651,7 @@ async def C8(r: Run):
     async def counted() -> object:
         return await r.ha.ws_cmd({"type": "vtherm_smart_boiler/gateway"})
 
-    await r.options()  # an indicator a broken run left goes: the count begins anew with the next
+    await r.options()  # the base: no indicator, so the count begins with the one picked next
     try:
         await r.options(control={"restart_entity": RESTART_INDICATOR})
         await r.switch(True)

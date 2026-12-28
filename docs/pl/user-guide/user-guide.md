@@ -4173,10 +4173,11 @@ bramki nic nie ma, a moc elektryczna kotła tylko przy przekaźniku.
   Formularz odrzuca czujnik, który nie może pokazać restartu: taki, który nie jest liczbą, taki w
   jednostce, która nie jest jednostką czasu (temperatura, procent), i pomiar bez jednostki. Czas
   ostatniego uruchomienia, czas pracy w sekundach, minutach, godzinach lub dniach i licznik bez
-  jednostki są przyjmowane. Czujnik, który nie ma jeszcze wartości, też jest przyjmowany. Zły czujnik zapisany
-  wcześniej zostaje i działa jak dotąd, ale pokazuje restart raz po raz: zmień go. Wtyczka nigdy
-  sama nie wypełnia tego pola. Na stronie karta liczy restarty
-  ([4.12](#412-strona-smart-boiler-i-karty)).
+  jednostki są przyjmowane. Licznik zrobiony samodzielnie, w YAML albo jako szablon, musi więc być
+  bez jednostki (nie „restarty”) i bez klasy stanu `measurement`. Czujnik, który nie ma jeszcze
+  wartości, też jest przyjmowany. Zły czujnik zapisany wcześniej zostaje i działa jak dotąd, ale
+  pokazuje restart raz po raz: zmień go. Wtyczka nigdy sama nie wypełnia tego pola. Na stronie
+  karta liczy restarty ([4.12](#412-strona-smart-boiler-i-karty)).
 
 ### 12.4 Ogrzewanie
 

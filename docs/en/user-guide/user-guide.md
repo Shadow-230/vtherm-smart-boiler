@@ -4045,10 +4045,11 @@ terminals hold nothing, the boiler's electric power only for a relay.
   The form refuses a sensor that cannot show a restart: one that is no number, one in a unit that
   is not a unit of time (a temperature, a percentage), and a measurement with no unit. A time of
   the last start, an uptime in seconds, minutes, hours or days, and a counter with no unit are
-  taken. A
-  sensor that has no value yet is taken. A wrong sensor you stored earlier stays and works as
-  before, but it shows a restart again and again: change it. The plugin never fills this field in
-  for you. On the page, a card counts the restarts ([4.12](#412-the-smart-boiler-page-and-cards)).
+  taken. A counter you make yourself, in YAML or as a template, must therefore have no unit (not
+  "restarts") and no state class `measurement`. A sensor that has no value yet is taken. A wrong
+  sensor you stored earlier stays and works as before, but it shows a restart again and again:
+  change it. The plugin never fills this field in for you. On the page, a card counts the restarts
+  ([4.12](#412-the-smart-boiler-page-and-cards)).
 
 ### 12.4 Heating
 

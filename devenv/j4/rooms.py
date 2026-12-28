@@ -31,6 +31,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import sys
+from collections.abc import Awaitable, Callable
 
 sys.path.insert(0, __file__.rsplit("/", 1)[0])
 from run import SCENARIOS, ZONES, NotRun, Run, main
@@ -186,6 +187,34 @@ async def nudge_outdoor(r: Run) -> None:
         await asyncio.sleep(60)
 
 
+async def put_safety_back(r: Run, entry_id: str) -> None:
+    """What T3 and T6 change of VT's safety rule put back, each step whatever became of the one
+    before: the outdoor sensor, the bedroom's thermometer, its safety delay from VT's central
+    settings again, the outdoor temperature. A step that fails is a failed check: the bench's
+    base check reads none of VT's settings, and a bedroom left at 10 minutes would go into VT's
+    safety mode in the scenarios after."""
+    central = {"use_advanced_central_config": True}
+
+    async def delay_back() -> None:
+        if not await set_vt_fields(r.ha.rest, entry_id, "advanced", central):
+            raise RuntimeError("VT's form took no answer")
+
+    steps: tuple[tuple[str, Callable[[], Awaitable[object]]], ...] = (
+        ("the outdoor sensor", lambda: r.sim("fail_signal", signal="outdoor", failed=False)),
+        (
+            "the bedroom's thermometer",
+            lambda: r.sim("freeze_room_sensor", zone=BEDROOM, frozen=False),
+        ),
+        ("the bedroom's safety delay", delay_back),
+        ("the outdoor temperature", lambda: r.sim("set_outdoor", temperature=OUTDOOR)),
+    )
+    for what, step in steps:
+        try:
+            await step()
+        except Exception as err:
+            r.check(False, f"{what} NOT put back, do it by hand before the next run: {err!r}")
+
+
 async def T3(r: Run):
     """VT's safety mode (I12.10, L25): the bedroom 2 K under its target until VT's duty there
     reaches its safety minimum (L47), then its thermometer frozen — still available, no longer
@@ -266,12 +295,7 @@ async def T3(r: Run):
             nudger.cancel()
             with contextlib.suppress(asyncio.CancelledError):
                 await nudger
-        await r.sim("freeze_room_sensor", zone=BEDROOM, frozen=False)
-        with contextlib.suppress(Exception):
-            await set_vt_fields(
-                r.ha.rest, entry["entry_id"], "advanced", {"use_advanced_central_config": True}
-            )
-        await r.sim("set_outdoor", temperature=OUTDOOR)
+        await put_safety_back(r, entry["entry_id"])
         await r.switch(False)
         await r.zones()
 
@@ -351,13 +375,7 @@ async def T6(r: Run):
         r.check(gone is not None, f"the sensor back: both gone after {gone and round(gone)} s")
     finally:
         await stop_nudging()
-        await r.sim("fail_signal", signal="outdoor", failed=False)
-        await r.sim("freeze_room_sensor", zone=BEDROOM, frozen=False)
-        with contextlib.suppress(Exception):
-            await set_vt_fields(
-                r.ha.rest, entry["entry_id"], "advanced", {"use_advanced_central_config": True}
-            )
-        await r.sim("set_outdoor", temperature=OUTDOOR)
+        await put_safety_back(r, entry["entry_id"])
         await r.zones()
 
 
