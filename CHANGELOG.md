@@ -8,6 +8,8 @@ are GitHub pre-releases.
 
 ## [Unreleased]
 
+## [0.3.1] — 2026-12-28
+
 ### Fixed
 
 - **Low-flow warning**: it reads each valve's own opening and each relay's state. Before, it took
