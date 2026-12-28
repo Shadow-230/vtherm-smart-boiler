@@ -21,6 +21,8 @@ changes what is written to a boiler.
 | Aimed at | Code | What | Plan |
 |---|---|---|---|
 | Before 0.4 | W61 | The boiler starts only with enough valves open: a least sum of openings, with one limit to start and a lower one to stop, also through the pump's overrun; the plugin holds the boiler off by itself (the owner, 2026-12-28); off by default (proposed); from VT 13.1.0, a pre-release for now; needs a step plan | in `plan-0.3.md` |
+| Before 0.4 | W2 | A minimum burn (moved by the owner, 2026-12-28); for now a fixed value (the owner); read as acting, with a least pause too (W4, dropped before, would come back): not confirmed yet | in `plan-0.3.md` |
+| Before 0.4 | W5 | Duty cycling and a starts budget (moved with W2, 2026-12-28); open: what of it goes beside W2's fixed values | in `plan-0.3.md` |
 | 0.4 | 0.3 | The plan of 0.4 and after: the boiler's data (0.4), where the starts come from (0.5), and the releases after them; each item below gets a step plan first | [`plan-0.3.md`](plans/plan-0.3.md) |
 | 0.4 | W24 | The boiler's electricity: the power now, the last 24 hours, and what it draws with the burner on and off, from a smart plug; the current is an open question (🔒) | [`plan-w24-boiler-electricity.md`](plans/plan-w24-boiler-electricity.md) |
 | 0.4 | W25 | The flame's ionisation current (OpenTherm ID 36), where an entity has it | in W28's plan |
@@ -34,8 +36,6 @@ changes what is written to a boiler.
 | 0.3.1 or later | W58 | The rest, in this order: hot water made while the circuit calls (the valve may only close during it); a ceiling on the valve while the boiler's water is too cold (a start after a long pause, the burner lit again, a boiler that does not light); then the valve waiting for the hot water in place of the fixed 2 minutes; an optional field for the circuit's return sensor; the mixed water and the valve's position kept, and the valve's right position learnt from them as a later part. Tried in a simulation of 1500 houses (`research/2026-12-26-valve-trials.md`); to be planned | in W55's plan |
 | 0.5 | W10 | The flow diagnostics: the pump's overrun and its running on in frost | in `plan-0.3.md` |
 | 0.5 | W7 | The hold's cost in the burner statistics | in `plan-0.3.md` |
-| 0.5 | W2 | A minimum burn: 0.5 counts what it would have saved; acting only later, opt-in, once the owner decides | in `plan-0.3.md` |
-| 0.5 | W5 | Duty cycling and a starts budget: counted in 0.5, acting only later, as W2 | in `plan-0.3.md` |
 | 0.5 | W8 | The zones' pulses known ahead: counted in 0.5, acting only later, as W2 | in `plan-0.3.md` |
 | 0.5 | — | Before 0.5, beside 0.4: the simulator learns VT's power criterion, a bypass and a floor zone on a long cycle | in `plan-0.3.md` |
 | 0.5 | — | The power-limit issue's "Ignore" held across burns, not within one burn only (from `plan-i24-repair-issues.md`); proposed | in `plan-0.3.md` |

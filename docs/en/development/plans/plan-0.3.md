@@ -269,18 +269,32 @@ Fine-Grained Demand on 2026-12-14 and are kept here as the record.
   "Stopped", a fault or control off (the owner, 2026-12-09). It reverses the user's removal of the
   anti-cycling timers on 2026-09-25 (`plan-0.2.1.md`) and SAT's 3-min minimum burn listed as "not
   taken" (scope §8): the owner's later decision stands; scope §8 and §11 follow it.
+  **Moved by the owner on 2026-12-28**, with W5, to before the boiler's own data (0.4 on the board), where
+  W61 is, after VT's discussion #2309, whose point 2 asks for a least time on and a least time off; "for
+  now as a fixed value" (the owner, the same day).
+  - **Read so, not confirmed by the owner yet:** the plugin acts, it does not only count; the least burn and
+    the least pause are fixed numbers the user enters in the settings, nothing worked out by itself; and,
+    as the point asks for a pause too, W4 comes back, dropped before because it cut no start on the
+    simulator.
+  - **Proposed, not decided:** the safeguards go before the least burn: W61's too small sum of openings, the
+    limits of the water's temperature, a boiler fault, VT's "Stopped", control off. Off by default.
+  - **To settle in its step plan:** a least burn keeps the burner on after VT stopped calling, when the
+    valves may already be closing, and a least pause keeps a cold room waiting: scope §3, principle 12,
+    rules out both today and changes with the code. How Versatile Thermostat is told of the pause, so that
+    Auto-TPI does not learn from it, as in W61.
 - **W3 → VTherm Fine-Grained Demand (2026-12-14). Hysteresis on the heat call** (K4, 2026-11-17;
   ASHRAE Guideline 36): part of W1.
 - **W4 ✅ Dropped (the owner, 2026-12-15). The restart pause** of 3–5 min after a heating stop (K4,
   2026-11-17). Tried on the simulator at I13.6 (2026-11-26) and not built: it cut no start; the
-  plugin's advice is a longer VT cycle (10–15 min).
+  plugin's advice is a longer VT cycle (10–15 min). May come back with W2 (2026-12-28, below W2; not
+  confirmed).
   Still open in scope §11: whether a boiler's own timer acts after an OpenTherm "heating off", and
   rooms with fan convectors.
 - **W5 Duty cycling and a starts budget** (decision 13, the user, 2026-09-27): decided with W2 (W4
   dropped). It serves a boiler too strong for the load that lights and stops by itself while VT
   keeps calling (the 32-second burns of 2026-12-15), which a minimum burn of the call does not
   cover; 0.4 counts those starts first (`core/starts.py`, "the burner lit again while VT kept
-  calling").
+  calling"). Moved with W2 on 2026-12-28.
 - **W6 ✅ Dropped (the owner, 2026-12-15). "Gives no heat" held a few minutes after heat comes,** so
   a zone algorithm learns on real heating periods only (the owner, 2026-12-09, after SmartPI's
   author's view). SmartPI 1.1 does it itself: it holds its integral for its dead time after

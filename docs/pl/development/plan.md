@@ -21,6 +21,8 @@ liczą; nic w nich nie zmienia tego, co trafia do kotła.
 | Planowane na | Kod | Co | Plan |
 |---|---|---|---|
 | Przed 0.4 | W61 | Kocioł rusza tylko przy dość otwartych zaworach: najmniejsza suma otwarć, z jednym progiem startu i niższym progiem stopu, także w czasie wybiegu pompy; wtyczka sama wstrzymuje kocioł (właściciel, 2026-12-28); domyślnie wyłączone (propozycja); od VT 13.1.0, na razie wersji wstępnej; potrzebny plan szczegółowy | w `plan-0.3.md` |
+| Przed 0.4 | W2 | Najkrótsze palenie (przeniesione przez właściciela, 2026-12-28); na razie jako sztywna wartość (właściciel); rozumiane jako działanie, także z najkrótszą przerwą (wróciłaby W4, wcześniej odrzucona): jeszcze niepotwierdzone | w `plan-0.3.md` |
+| Przed 0.4 | W5 | Praca w cyklach i limit startów (przeniesione z W2, 2026-12-28); otwarte: co z tego idzie obok sztywnych wartości z W2 | w `plan-0.3.md` |
 | 0.4 | 0.3 | Plan 0.4 i dalszych: dane z kotła (0.4), skąd biorą się starty (0.5) i wydania po nich; każda rzecz niżej dostaje najpierw własny plan kroku | [`plan-0.3.md`](../../en/development/plans/plan-0.3.md) |
 | 0.4 | W24 | Prąd zużywany przez kocioł: moc teraz, ostatnie 24 godziny oraz pobór przy włączonym i wyłączonym palniku, z gniazdka z pomiarem; natężenie prądu to otwarte pytanie (🔒) | [`plan-w24-boiler-electricity.md`](../../en/development/plans/plan-w24-boiler-electricity.md) |
 | 0.4 | W25 | Prąd jonizacji płomienia (OpenTherm ID 36), tam gdzie ma go jakaś encja | w planie W28 |
@@ -34,8 +36,6 @@ liczą; nic w nich nie zmienia tego, co trafia do kotła.
 | 0.3.1 lub później | W58 | Reszta, w tej kolejności: ciepła woda użytkowa robiona, gdy obieg wzywa ciepła (zawór może wtedy tylko zamykać); pułap dla zaworu, gdy woda w kotle jest za zimna (start po długiej przerwie, palnik zapalony ponownie, kocioł, który nie zapala); potem zawór czekający na gorącą wodę zamiast stałych 2 minut; nieobowiązkowe pole czujnika powrotu obiegu; zapisywanie wody za zaworem i pozycji zaworu, a w dalszej części nauka właściwej pozycji z tych danych. Wypróbowane w symulacji 1500 domów (`research/2026-12-26-valve-trials.md`); do zaplanowania | w planie W55 |
 | 0.5 | W10 | Diagnostyka przepływu: wybieg pompy i jej praca przy mrozie | w `plan-0.3.md` |
 | 0.5 | W7 | Koszt przytrzymań w statystykach palnika | w `plan-0.3.md` |
-| 0.5 | W2 | Najkrótsze palenie: 0.5 liczy, ile by oszczędziło; działanie dopiero później, z wyboru, gdy właściciel zdecyduje | w `plan-0.3.md` |
-| 0.5 | W5 | Praca w cyklach i limit startów: liczone w 0.5, działanie dopiero później, jak W2 | w `plan-0.3.md` |
 | 0.5 | W8 | Impulsy stref znane z wyprzedzeniem: liczone w 0.5, działanie dopiero później, jak W2 | w `plan-0.3.md` |
 | 0.5 | — | Przed 0.5, obok 0.4: symulator uczy się kryterium mocy VT, bypassu i podłogówki na długim cyklu | w `plan-0.3.md` |
 | 0.5 | — | „Ignoruj” w zgłoszeniu o limicie mocy trzymane przez kolejne palenia, nie tylko w jednym (z `plan-i24-repair-issues.md`); propozycja | w `plan-0.3.md` |
