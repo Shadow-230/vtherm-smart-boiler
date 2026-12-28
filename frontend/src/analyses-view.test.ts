@@ -282,6 +282,42 @@ function pressFocused(view: Mounted, key: string): KeyboardEvent {
   return press(view.root.activeElement as HTMLElement, key);
 }
 
+/** A finger's (or a mouse's) pointer event at `x` on the page, as a browser sends it to a bar it is captured by. */
+function finger(type: "pointerdown" | "pointermove" | "pointerup" | "pointercancel", target: HTMLElement, x: number, pointerType = "touch"): void {
+  target.dispatchEvent(
+    new PointerEvent(type, { pointerType, pointerId: 1, isPrimary: true, clientX: x, clientY: 50, bubbles: true, composed: true, cancelable: true }),
+  );
+}
+
+/** The bars' places: happy-dom lays nothing out, so each bar of a chart is 10 px wide, side by side from 0. */
+function layBars(): void {
+  const real = HTMLElement.prototype.getBoundingClientRect;
+  const rect = (left: number, width: number) =>
+    ({ left, right: left + width, x: left, y: 0, top: 0, bottom: 100, width, height: 100, toJSON: () => ({}) }) as DOMRect;
+  vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
+    if (this.classList.contains("cols")) return rect(0, 10 * this.querySelectorAll("button").length);
+    const chart = this.closest(".cols");
+    if (!chart || !(this.dataset.date || this.dataset.hour)) return real.call(this);
+    return rect(10 * [...chart.querySelectorAll("button")].indexOf(this as HTMLButtonElement), 10);
+  });
+}
+
+/** The middle of day `k`'s bar (the days run oldest first: 28 days ago at 0) and of hour `h`'s. */
+const dayX = (k: number) => 10 * (28 - k) + 5;
+const hourX = (h: number) => 10 * h + 5;
+
+/** What `matches(":focus-visible")` answers: the browser shows a focus ring for keys, not for a tap. */
+function focusRing(answer: "yes" | "no" | "throws"): void {
+  const real = Element.prototype.matches;
+  vi.spyOn(Element.prototype, "matches").mockImplementation(function (this: Element, selector: string) {
+    if (selector.includes(":focus-visible")) {
+      if (answer === "throws") throw new SyntaxError(`'${selector}' is not a valid selector`);
+      return answer === "yes";
+    }
+    return real.call(this, selector);
+  });
+}
+
 // ================================================================================= the sub-tabs
 
 describe("the sub-tabs", () => {
@@ -340,12 +376,30 @@ describe("the sub-tabs", () => {
     expect(all(view.root, "button.section").map((b) => b.getAttribute("aria-current"))).toEqual(["page", "false", "false"]);
   });
 
-  it("are plain buttons, reached by Tab and used with Enter and Space", async () => {
+  it("are plain buttons, left in the tab order", async () => {
     const view = await showing(FULL());
     for (const button of all<HTMLButtonElement>(view.root, "button.section")) {
       expect(button.tagName).toBe("BUTTON");
       expect(button.getAttribute("tabindex")).not.toBe("-1");
+      expect(button.hasAttribute("disabled")).toBe(false);
     }
+  });
+
+  it("are used with Enter and with Space as a click, the keys left to the button", async () => {
+    const view = await showing(FULL());
+    const button = (section: string) => view.root.querySelector<HTMLElement>(`button.section[data-section="${section}"]`) as HTMLElement;
+    const shown = () => all(view.root, "div.box").map((b) => !b.hasAttribute("hidden"));
+    button("energy").focus();
+    let event!: KeyboardEvent;
+    await act(view, () => (event = press(button("energy"), "Enter")));
+    expect(event.defaultPrevented).toBe(false);
+    expect(shown()).toEqual([false, true, false]);
+    button("diagnostics").focus();
+    await act(view, () => (event = press(button("diagnostics"), " ")));
+    expect(event.defaultPrevented).toBe(false);
+    expect(shown()).toEqual([false, false, true]);
+    await act(view, () => void press(button("burner"), "Enter"));
+    expect(shown()).toEqual([true, false, false]);
   });
 
   describe("in every state of the days' answer", () => {
@@ -509,6 +563,154 @@ describe("the days' answer, in the burner's box and the energy's alike", () => {
     for (const one of both(view)) expect(one.querySelector(".empty")).not.toBeNull();
     expect(card(view)).toBeNull();
     expect(box(view, "energy").querySelector(".signature-card")).toBeNull();
+  });
+});
+
+// ===================================================== the element taken out and put back (W63-D2)
+
+describe("the element taken out of the page and put back", () => {
+  const MIN_S = 60 * 1000;
+  const DAYS = "vtherm_smart_boiler/days";
+  const reads = (view: Mounted) => view.asked.filter((type) => type === DAYS).length;
+  const at = (ms: number) => vi.mocked(Date.now).mockReturnValue(ms);
+
+  async function putBack(view: Mounted): Promise<void> {
+    view.element.remove();
+    document.body.append(view.element);
+    await settle(view.element);
+  }
+
+  it("is read once at its first mount", async () => {
+    const view = await showing(FULL());
+    expect(reads(view)).toBe(1);
+  });
+
+  it("does not read again after 5 minutes on the same day", async () => {
+    const view = await showing(FULL());
+    at(NOW + 5 * MIN_S);
+    await putBack(view);
+    expect(reads(view)).toBe(1);
+    expect(dayCols(view)).toHaveLength(28);
+  });
+
+  it("does not read again a minute short of 30 minutes", async () => {
+    const view = await showing(FULL());
+    at(NOW + 29 * MIN_S + 59 * 1000);
+    await putBack(view);
+    expect(reads(view)).toBe(1);
+  });
+
+  it("reads again once its last read is 30 minutes old", async () => {
+    const view = await showing(FULL());
+    at(NOW + 30 * MIN_S);
+    await putBack(view);
+    expect(reads(view)).toBe(2);
+  });
+
+  it("reads again after 31 minutes", async () => {
+    const view = await showing(FULL());
+    at(NOW + 31 * MIN_S);
+    await putBack(view);
+    expect(reads(view)).toBe(2);
+  });
+
+  it("reads again after 3 days, and draws the days that passed meanwhile instead of 'no data'", async () => {
+    let next: unknown = FULL();
+    const view = await mount(() => next);
+    at(NOW + 3 * DAY_S * 1000);
+    next = answerOf(daysFor(range(-2, 25)));
+    await putBack(view);
+    expect(reads(view)).toBe(2);
+    expect(dayCols(view)).toHaveLength(28);
+    expect(dayCols(view).at(-1)?.getAttribute("data-date")).toBe("2026-12-07");
+    expect(dayCols(view).some((c) => hasClass(c, "none"))).toBe(false);
+  });
+
+  it("counts its last read from the new one, so a second putting back soon after reads no more", async () => {
+    const view = await showing(FULL());
+    at(NOW + 31 * MIN_S);
+    await putBack(view);
+    at(NOW + 36 * MIN_S);
+    await putBack(view);
+    expect(reads(view)).toBe(2);
+    at(NOW + 62 * MIN_S);
+    await putBack(view);
+    expect(reads(view)).toBe(3);
+  });
+
+  it("reads again where a midnight has passed, though the last read is only minutes old", async () => {
+    at(Date.UTC(2026, 11, 5, 23, 50));
+    const view = await showing(FULL());
+    expect(reads(view)).toBe(1);
+    at(Date.UTC(2026, 11, 5, 23, 59));
+    await putBack(view);
+    expect(reads(view)).toBe(1);
+    at(Date.UTC(2026, 11, 6, 0, 5));
+    await putBack(view);
+    expect(reads(view)).toBe(2);
+  });
+
+  it("counts the midnight in Home Assistant's zone: it is past in Tokyo while it is not in UTC", async () => {
+    at(Date.UTC(2026, 11, 5, 14, 50)); // 23:50 in Tokyo
+    const tokyo = await showing(FULL(), { zone: "Asia/Tokyo" });
+    const utc = await showing(FULL(), { zone: "UTC" });
+    at(Date.UTC(2026, 11, 5, 15, 5)); // 00:05 in Tokyo, 15:05 in UTC
+    await putBack(tokyo);
+    await putBack(utc);
+    expect(reads(tokyo)).toBe(2);
+    expect(reads(utc)).toBe(1);
+  });
+
+  it.each([
+    [
+      "a failed read",
+      () => {
+        throw new Error("boom");
+      },
+    ],
+    [
+      "a dropped connection",
+      () => {
+        throw LOST;
+      },
+    ],
+    ["a broken answer", () => ({})],
+    ["an answer that is nothing", () => null],
+  ])("reads again after %s, however soon it is put back", async (_name, bad) => {
+    let next: () => unknown = bad;
+    const view = await mount(() => next());
+    expect(reads(view)).toBe(1);
+    next = FULL;
+    at(NOW + MIN_S);
+    await putBack(view);
+    expect(reads(view)).toBe(2);
+    expect(card(view)).not.toBeNull();
+    expect(box(view, "burner").querySelector('[role="alert"]')).toBeNull();
+  });
+
+  it("reads again after a failed read that came later than a good one, the alert still standing", async () => {
+    let fail = false;
+    const view = await mount(() => {
+      if (fail) throw new Error("boom");
+      return FULL();
+    });
+    fail = true;
+    at(NOW + 10 * MIN_S);
+    await reread(view);
+    expect(box(view, "burner").querySelector('[role="alert"]')).not.toBeNull();
+    fail = false;
+    at(NOW + 11 * MIN_S);
+    await putBack(view);
+    expect(reads(view)).toBe(3);
+    expect(box(view, "burner").querySelector('[role="alert"]')).toBeNull();
+  });
+
+  it("keeps what it shows, held and all, where it does not read again", async () => {
+    const view = await showing(FULL());
+    await act(view, () => dayCol(view, 3).click());
+    at(NOW + 2 * MIN_S);
+    await putBack(view);
+    expect(dayCol(view, 3).getAttribute("aria-pressed")).toBe("true");
   });
 });
 
@@ -810,6 +1012,17 @@ describe("the burner's starts card", () => {
       expect(dayCol(view, 7).getAttribute("aria-label")).toBe(`${labelOf(7, "pl")}: brak danych`);
     });
 
+    it("write an outdoor mean that rounds to zero with no minus sign, in both languages", async () => {
+      const answer = answerOf(daysFor(range(1, 28), (k) => ({ outdoor_mean: k === 1 ? -0.02 : k === 2 ? -0.06 : 4.5 })));
+      const english = await showing(answer);
+      expect(dayCol(english, 1).getAttribute("aria-label")).toBe(`${labelOf(1)}: 3 starts, outdoors 0.0 °C on average`);
+      expect(dayCol(english, 2).getAttribute("aria-label")?.replace("−", "-")).toBe(`${labelOf(2)}: 3 starts, outdoors -0.1 °C on average`);
+      const polish = await showing(answer, { language: "pl" });
+      expect(dayCol(polish, 1).getAttribute("aria-label")).toBe(`${labelOf(1, "pl")}: 3 starty, na zewnątrz średnio 0,0 °C`);
+      await act(english, () => over(dayCol(english, 1)));
+      expect(line(english)).toBe(`${labelOf(1)}: 3 starts, outdoors 0.0 °C on average`);
+    });
+
     it("name the label of the days' chart", async () => {
       const view = await showing(MIXED());
       const label = view.root.querySelector(".days-plot")?.getAttribute("aria-label") ?? textOf(view.root.querySelector(".days-plot"));
@@ -849,6 +1062,16 @@ describe("the burner's starts card", () => {
     it("keeps the line for what is pointed at tall while it is empty", () => {
       const css = String(SmartBoilerAnalyses.styles).replace(/\s+/g, " ");
       expect(css).toMatch(/\.starts-line[^{]*\{[^}]*(min-)?height:/);
+    });
+
+    it("keeps the bars' and the legends' colours in the browser's forced colours", () => {
+      const css = String(SmartBoilerAnalyses.styles).replace(/\s+/g, " ");
+      const at = css.search(/@media \(forced-colors: ?active\)/);
+      expect(at, "a rule for forced colours").toBeGreaterThanOrEqual(0);
+      const rule = css.slice(at);
+      expect(rule).toMatch(/forced-color-adjust: ?none/);
+      expect(rule).toContain(".day-bar");
+      expect(rule).toContain(".hour-bar");
     });
 
     it("keeps the zone's note where the profile's zone is not Home Assistant's", async () => {
@@ -940,6 +1163,41 @@ describe("the burner's starts card", () => {
       const polish = await showing(answer, { language: "pl" });
       expect(hourCol(polish, 3).getAttribute("aria-label")).toBe("03:00 — starty, średnio: 2,0");
       expect(hourCol(polish, 4).getAttribute("aria-label")).toBe("04:00 — za mało dni z danymi, by podać średnią");
+    });
+
+    describe("one start in 28 days", () => {
+      /** One start, at 05:00 yesterday, and none on the other 27 days: 1/28 = 0.036 an hour and a day. */
+      const ONE = () =>
+        answerOf(daysFor(range(1, 28), (k) => ({ starts: k === 1 ? 1 : 0, hourly_starts: hoursWith({ 5: k === 1 ? 1 : 0 }) })));
+
+      it.each([
+        ["en", "05:00 — starts on average: 0.04", "00:00 — starts on average: 0", /^0\.04$/, "Average: 0.04"],
+        ["pl", "05:00 — starty, średnio: 0,04", "00:00 — starty, średnio: 0", /^0,04$/, "Średnia: 0,04"],
+      ])("reads 0.04 in the hour's text, on the scale's top and in the legend, never 0.0, in %s", async (language, hour, zero, top, legend) => {
+        const view = await showing(ONE(), { language });
+        expect(hourCol(view, 5).getAttribute("aria-label")).toBe(hour);
+        expect(hourCol(view, 0).getAttribute("aria-label")).toBe(zero);
+        const plot = view.root.querySelector(".hours-plot") as HTMLElement;
+        expect(hasLeaf(plot, top)).toBe(true);
+        expect(hasLeaf(plot, /^0[.,]0$/)).toBe(false);
+        expect(textOf(card(view))).toContain(legend);
+        expect(textOf(card(view))).not.toMatch(/\b0[.,]0\b(?!\d)/);
+        await act(view, () => over(hourCol(view, 5)));
+        expect(line(view)).toBe(hour);
+      });
+    });
+
+    it.each([
+      [278, "9.9"], // 9.93
+      [279, "10"], // 9.96: from 9.95 up, no decimals
+      [280, "10"],
+      [5, "0.2"], // 0.18
+      [2, "0.1"], // 0.071: from 0.05 up, one decimal
+      [1, "0.04"], // 0.036
+    ])("write 28 days' %s starts in an hour as %s", async (sum, written) => {
+      const spread = (k: number) => ({ hourly_starts: hoursWith({ 5: Math.floor(sum / 28) + (k <= sum % 28 ? 1 : 0) }) });
+      const view = await showing(answerOf(daysFor(range(1, 28), spread)));
+      expect(hourCol(view, 5).getAttribute("aria-label")).toBe(`05:00 — starts on average: ${written}`);
     });
 
     it("show no average on fewer than 4 whole days", async () => {
@@ -1134,6 +1392,297 @@ describe("pointing at a day and at an hour", () => {
     expect(spare).not.toHaveBeenCalled();
   });
 
+  describe("by focus the browser shows (:focus-visible)", () => {
+    it("is asked of the browser's own `matches`, which the test's stand-ins answer as they say", () => {
+      const button = document.createElement("button");
+      document.body.append(button);
+      button.focus();
+      focusRing("no");
+      expect(button.matches(":focus-visible")).toBe(false);
+      expect(button.matches(":focus")).toBe(true); // other selectors are the browser's own
+      vi.restoreAllMocks();
+      focusRing("throws");
+      expect(() => button.matches(":focus-visible")).toThrow();
+      expect(button.matches("button")).toBe(true);
+    });
+
+    it("points at a day whose focus the browser shows, and at an hour likewise", async () => {
+      focusRing("yes");
+      const view = await showing(POINTS());
+      await act(view, () => dayCol(view, 3).focus());
+      expect(line(view)).toBe(text3());
+      await act(view, () => dayCol(view, 3).blur());
+      await act(view, () => hourCol(view, 5).focus());
+      expect(line(view)).toBe("05:00 — starts on average: 2.0");
+    });
+
+    it("shows nothing for a focus the browser does not show, as the focus that comes back with the window after a tap", async () => {
+      focusRing("no");
+      const view = await showing(POINTS());
+      await act(view, () => dayCol(view, 3).focus());
+      expect(line(view)).toBe("");
+      expect(textOf(card(view))).toContain(MEAN_TITLE);
+      await act(view, () => dayCol(view, 3).blur());
+      await act(view, () => hourCol(view, 5).focus());
+      expect(line(view)).toBe("");
+      expect(textOf(card(view))).toContain(MEAN_TITLE);
+    });
+
+    it("keeps the day held by the tap, where the focus that follows is not shown", async () => {
+      focusRing("no");
+      const view = await showing(POINTS());
+      await act(view, () => dayCol(view, 1).click());
+      await act(view, () => dayCol(view, 3).focus());
+      expect(line(view)).toBe(text1());
+      expect(dayCol(view, 1).getAttribute("aria-pressed")).toBe("true");
+      await act(view, () => dayCol(view, 3).blur());
+      expect(line(view)).toBe(text1());
+    });
+
+    it("counts a `matches` that throws as shown, so the keyboard user is never left without", async () => {
+      focusRing("throws");
+      const view = await showing(POINTS());
+      await act(view, () => dayCol(view, 3).focus());
+      expect(line(view)).toBe(text3());
+      await act(view, () => dayCol(view, 3).blur());
+      expect(line(view)).toBe("");
+      await act(view, () => hourCol(view, 5).focus());
+      expect(line(view)).toBe("05:00 — starts on average: 2.0");
+    });
+
+    it("does not stop the keys from moving the focus where it is not shown", async () => {
+      focusRing("no");
+      const view = await showing(POINTS());
+      await act(view, () => dayCol(view, 1).focus());
+      await act(view, () => void pressFocused(view, "ArrowLeft"));
+      expect((view.root.activeElement as HTMLElement | null)?.getAttribute("data-date")).toBe(dateOf(2));
+    });
+  });
+
+  describe("a finger sliding sideways over a chart", () => {
+    const held = (view: Mounted) => dayCols(view).filter((c) => c.getAttribute("aria-pressed") === "true");
+    const heldHours = (view: Mounted) => hourCols(view).filter((c) => c.getAttribute("aria-pressed") === "true");
+
+    it("is measured on the bars' places: the test's own layout and events carry the places they say", async () => {
+      layBars();
+      const view = await showing(POINTS());
+      expect(dayCol(view, 28).getBoundingClientRect().left).toBe(0);
+      expect(dayCol(view, 1).getBoundingClientRect().right).toBe(280);
+      expect(hourCol(view, 5).getBoundingClientRect().left).toBe(50);
+      let seen = -1;
+      dayCol(view, 5).addEventListener("pointermove", (e) => (seen = (e as PointerEvent).clientX), { once: true });
+      finger("pointermove", dayCol(view, 5), 123);
+      expect(seen).toBe(123);
+    });
+
+    it("holds the bar under it, one after another, and lets the one before go", async () => {
+      layBars();
+      const view = await showing(POINTS());
+      const origin = dayCol(view, 5);
+      finger("pointerdown", origin, dayX(5));
+      await settle(view.element);
+      finger("pointermove", origin, dayX(4));
+      await settle(view.element);
+      expect(held(view)).toEqual([dayCol(view, 4)]);
+      expect(line(view)).toBe(`${labelOf(4)}: 2 starts, outdoors 4.5 °C on average`);
+      finger("pointermove", origin, dayX(3));
+      await settle(view.element);
+      expect(held(view)).toEqual([dayCol(view, 3)]);
+      expect(line(view)).toBe(text3());
+      expect(textOf(card(view))).toContain(`Starts by hour, ${labelOf(3)}`);
+      finger("pointerup", origin, dayX(3));
+      await settle(view.element);
+      expect(held(view)).toEqual([dayCol(view, 3)]);
+    });
+
+    it("stays at the end it is slid beyond, either end", async () => {
+      layBars();
+      const view = await showing(POINTS());
+      const origin = dayCol(view, 5);
+      finger("pointerdown", origin, dayX(5));
+      finger("pointermove", origin, 10 * 28 + 400);
+      await settle(view.element);
+      expect(held(view)).toEqual([dayCol(view, 1)]);
+      finger("pointermove", origin, 10 * 28 + 4000);
+      await settle(view.element);
+      expect(held(view)).toEqual([dayCol(view, 1)]);
+      finger("pointermove", origin, -400);
+      await settle(view.element);
+      expect(held(view)).toEqual([dayCol(view, 28)]);
+      finger("pointermove", origin, -40000);
+      await settle(view.element);
+      expect(held(view)).toEqual([dayCol(view, 28)]);
+    });
+
+    it("holds nothing within the bar it came down on, until the click", async () => {
+      layBars();
+      const view = await showing(POINTS());
+      const origin = dayCol(view, 5);
+      finger("pointerdown", origin, dayX(5));
+      await settle(view.element);
+      expect(held(view)).toEqual([]);
+      finger("pointermove", origin, dayX(5) + 3);
+      finger("pointermove", origin, dayX(5) - 4);
+      await settle(view.element);
+      expect(held(view)).toEqual([]);
+      expect(line(view)).toBe("");
+      finger("pointerup", origin, dayX(5));
+      await settle(view.element);
+      expect(held(view)).toEqual([]);
+      await act(view, () => origin.click());
+      expect(held(view)).toEqual([origin]);
+    });
+
+    it("is not undone by the click that follows it, on the bar it ended on or the one it began on", async () => {
+      layBars();
+      const view = await showing(POINTS());
+      const origin = dayCol(view, 5);
+      for (const clicked of [3, 5]) {
+        finger("pointerdown", origin, dayX(5));
+        finger("pointermove", origin, dayX(3));
+        finger("pointerup", origin, dayX(3));
+        await settle(view.element);
+        expect(held(view)).toEqual([dayCol(view, 3)]);
+        await act(view, () => dayCol(view, clicked).click());
+        expect(held(view), `click on ${clicked}`).toEqual([dayCol(view, 3)]);
+        await act(view, () => dayCol(view, 3).click()); // a later, plain click is an ordinary one again
+        expect(held(view), `a later click on 3`).toEqual([]);
+      }
+    });
+
+    it("keeps what is held where the touch is cancelled", async () => {
+      layBars();
+      const view = await showing(POINTS());
+      const origin = dayCol(view, 5);
+      finger("pointerdown", origin, dayX(5));
+      finger("pointermove", origin, dayX(2));
+      finger("pointercancel", origin, dayX(2));
+      await settle(view.element);
+      expect(held(view)).toEqual([dayCol(view, 2)]);
+      finger("pointermove", origin, dayX(8)); // no touch any more: nothing follows
+      await settle(view.element);
+      expect(held(view)).toEqual([dayCol(view, 2)]);
+    });
+
+    it("does nothing more once the finger is up", async () => {
+      layBars();
+      const view = await showing(POINTS());
+      const origin = dayCol(view, 5);
+      finger("pointerdown", origin, dayX(5));
+      finger("pointermove", origin, dayX(4));
+      finger("pointerup", origin, dayX(4));
+      finger("pointermove", origin, dayX(9));
+      await settle(view.element);
+      expect(held(view)).toEqual([dayCol(view, 4)]);
+    });
+
+    it("does nothing where a finger only moves, with no touch down on a bar", async () => {
+      layBars();
+      const view = await showing(POINTS());
+      finger("pointermove", dayCol(view, 5), dayX(4));
+      await settle(view.element);
+      expect(held(view)).toEqual([]);
+      expect(line(view)).toBe("");
+    });
+
+    it("is no slide for a mouse: its move holds nothing", async () => {
+      layBars();
+      const view = await showing(POINTS());
+      const origin = dayCol(view, 5);
+      finger("pointerdown", origin, dayX(5), "mouse");
+      finger("pointermove", origin, dayX(2), "mouse");
+      await settle(view.element);
+      expect(held(view)).toEqual([]);
+      finger("pointerup", origin, dayX(2), "mouse");
+      await settle(view.element);
+      expect(held(view)).toEqual([]);
+    });
+
+    it("is a pen's no slide either, as long as the pen is no touch", async () => {
+      layBars();
+      const view = await showing(POINTS());
+      const origin = dayCol(view, 5);
+      finger("pointerdown", origin, dayX(5), "pen");
+      finger("pointermove", origin, dayX(2), "pen");
+      await settle(view.element);
+      expect(held(view)).toEqual([]);
+    });
+
+    it("holds the hour under it in the hours' chart, on its own, the day held beside it", async () => {
+      layBars();
+      const view = await showing(POINTS());
+      await act(view, () => dayCol(view, 1).click());
+      const origin = hourCol(view, 5);
+      finger("pointerdown", origin, hourX(5));
+      finger("pointermove", origin, hourX(7));
+      await settle(view.element);
+      expect(heldHours(view)).toEqual([hourCol(view, 7)]);
+      finger("pointermove", origin, hourX(18));
+      await settle(view.element);
+      expect(heldHours(view)).toEqual([hourCol(view, 18)]);
+      expect(line(view)).toBe(`${labelOf(1)} 18:00 — starts: 1`);
+      finger("pointermove", origin, 10 * 24 + 300);
+      await settle(view.element);
+      expect(heldHours(view)).toEqual([hourCol(view, 23)]);
+      finger("pointermove", origin, -300);
+      await settle(view.element);
+      expect(heldHours(view)).toEqual([hourCol(view, 0)]);
+      expect(held(view)).toEqual([dayCol(view, 1)]);
+    });
+
+    it("leaves a slide in the hours' chart to the hours, holding no day", async () => {
+      layBars();
+      const view = await showing(POINTS());
+      const origin = hourCol(view, 5);
+      finger("pointerdown", origin, hourX(5));
+      finger("pointermove", origin, hourX(9));
+      await settle(view.element);
+      expect(held(view)).toEqual([]);
+    });
+
+    it("lets the page scroll up and down: the columns say touch-action pan-y", () => {
+      const css = String(SmartBoilerAnalyses.styles).replace(/\s+/g, " ");
+      expect(css).toMatch(/\.cols[^{]*\{[^}]*touch-action: ?pan-y/);
+    });
+
+    it("is let go with Escape as any held bar", async () => {
+      layBars();
+      const view = await showing(POINTS());
+      const origin = dayCol(view, 5);
+      finger("pointerdown", origin, dayX(5));
+      finger("pointermove", origin, dayX(3));
+      finger("pointerup", origin, dayX(3));
+      await settle(view.element);
+      await act(view, () => void press(dayCol(view, 3), "Escape"));
+      expect(held(view)).toEqual([]);
+    });
+  });
+
+  describe("the line with an hour held", () => {
+    it("shows the pointed day's text over the held hour's, and the hour's again once the pointer leaves", async () => {
+      const view = await showing(POINTS());
+      await act(view, () => dayCol(view, 1).click());
+      await act(view, () => hourCol(view, 5).click());
+      const hour = `${labelOf(1)} 05:00 — starts: 2`;
+      expect(line(view)).toBe(hour);
+      await act(view, () => over(dayCol(view, 3)));
+      expect(line(view)).toBe(text3());
+      await act(view, () => over(dayCol(view, 4)));
+      expect(line(view)).toBe(`${labelOf(4)}: 2 starts, outdoors 4.5 °C on average`);
+      await act(view, () => out(dayCol(view, 4)));
+      expect(line(view)).toBe(hour);
+    });
+
+    it("shows the pointed hour over the pointed day", async () => {
+      const view = await showing(POINTS());
+      await act(view, () => dayCol(view, 1).click());
+      await act(view, () => hourCol(view, 5).click());
+      await act(view, () => over(dayCol(view, 3)));
+      await act(view, () => over(hourCol(view, 18)));
+      expect(line(view)).toBe(`${labelOf(3)} 18:00 — starts: 3`);
+    });
+  });
+
   describe("by keys", () => {
     it("has one tab stop in the days, at the last day, and one in the hours, at hour 0", async () => {
       const view = await showing(POINTS());
@@ -1143,12 +1692,107 @@ describe("pointing at a day and at an hour", () => {
       expect(hourCols(view).filter((c) => c.getAttribute("tabindex") === "-1")).toHaveLength(23);
     });
 
-    it("moves the tab stop to the bar shown", async () => {
+    const dayStop = (view: Mounted) => dayCols(view).filter((c) => c.getAttribute("tabindex") === "0");
+    const hourStop = (view: Mounted) => hourCols(view).filter((c) => c.getAttribute("tabindex") === "0");
+
+    it("moves the tab stop to the bar last clicked", async () => {
       const view = await showing(POINTS());
       await act(view, () => dayCol(view, 10).click());
-      expect(dayCols(view).filter((c) => c.getAttribute("tabindex") === "0")).toEqual([dayCol(view, 10)]);
+      expect(dayStop(view)).toEqual([dayCol(view, 10)]);
       await act(view, () => hourCol(view, 7).click());
-      expect(hourCols(view).filter((c) => c.getAttribute("tabindex") === "0")).toEqual([hourCol(view, 7)]);
+      expect(hourStop(view)).toEqual([hourCol(view, 7)]);
+    });
+
+    it("moves the tab stop to the bar last focused, and on with the arrows", async () => {
+      const view = await showing(POINTS());
+      await act(view, () => dayCol(view, 10).focus());
+      expect(dayStop(view)).toEqual([dayCol(view, 10)]);
+      await act(view, () => void pressFocused(view, "ArrowRight"));
+      expect(dayStop(view)).toEqual([dayCol(view, 9)]);
+      await act(view, () => hourCol(view, 12).focus());
+      expect(hourStop(view)).toEqual([hourCol(view, 12)]);
+      expect(dayStop(view)).toEqual([dayCol(view, 9)]); // each chart has its own
+    });
+
+    it("keeps the tab stop on the bar focused, after Escape lets go of the pointing", async () => {
+      const view = await showing(POINTS());
+      await act(view, () => dayCol(view, 10).focus());
+      await act(view, () => void pressFocused(view, "Escape"));
+      expect(line(view)).toBe("");
+      expect(dayStop(view)).toEqual([dayCol(view, 10)]);
+      await act(view, () => hourCol(view, 7).focus());
+      await act(view, () => void pressFocused(view, "Escape"));
+      expect(hourStop(view)).toEqual([hourCol(view, 7)]);
+    });
+
+    it("keeps the tab stop on the bar clicked, at a second click that lets it go", async () => {
+      const view = await showing(POINTS());
+      await act(view, () => dayCol(view, 10).click());
+      await act(view, () => dayCol(view, 10).click());
+      expect(dayCol(view, 10).getAttribute("aria-pressed")).not.toBe("true");
+      expect(dayStop(view)).toEqual([dayCol(view, 10)]);
+      await act(view, () => hourCol(view, 7).click());
+      await act(view, () => hourCol(view, 7).click());
+      expect(hourStop(view)).toEqual([hourCol(view, 7)]);
+    });
+
+    it("keeps the tab stop where it is while the pointer goes over other bars", async () => {
+      const view = await showing(POINTS());
+      await act(view, () => dayCol(view, 10).click());
+      await act(view, () => over(dayCol(view, 3)));
+      expect(line(view)).toBe(text3());
+      expect(dayStop(view)).toEqual([dayCol(view, 10)]);
+      await act(view, () => out(dayCol(view, 3)));
+      expect(dayStop(view)).toEqual([dayCol(view, 10)]);
+      await act(view, () => hourCol(view, 7).click());
+      await act(view, () => over(hourCol(view, 5)));
+      expect(hourStop(view)).toEqual([hourCol(view, 7)]);
+    });
+
+    it("keeps the tab stop where it is when a day is held by clicking another, and one is let go", async () => {
+      const view = await showing(POINTS());
+      await act(view, () => dayCol(view, 10).click());
+      await act(view, () => dayCol(view, 3).click());
+      expect(dayStop(view)).toEqual([dayCol(view, 3)]);
+      await act(view, () => dayCol(view, 3).click());
+      expect(dayStop(view)).toEqual([dayCol(view, 3)]);
+    });
+
+    it("keeps the tab stop over a new answer, and falls back to the last day where its day is gone", async () => {
+      let next: unknown = POINTS();
+      const view = await mount(() => next);
+      await act(view, () => dayCol(view, 10).click());
+      await reread(view);
+      expect(dayStop(view)).toEqual([dayCol(view, 10)]);
+      await act(view, () => dayCol(view, 28).click());
+      expect(dayStop(view)).toEqual([dayCol(view, 28)]);
+      // The next day: the oldest day is out of the 28.
+      vi.mocked(Date.now).mockReturnValue(NOW + DAY_S * 1000);
+      next = answerOf(daysFor(range(0, 27)));
+      await reread(view);
+      expect(view.root.querySelector(`.days-plot .day-col[data-date="${dateOf(28)}"]`)).toBeNull();
+      expect(dayStop(view)).toEqual([dayCol(view, 0)]); // the last day, yesterday of the new today
+      expect(dayCols(view).filter((c) => c.getAttribute("tabindex") === "-1")).toHaveLength(27);
+    });
+
+    it("keeps the hour's tab stop over a new answer", async () => {
+      const view = await showing(POINTS());
+      await act(view, () => hourCol(view, 7).click());
+      await reread(view);
+      expect(hourStop(view)).toEqual([hourCol(view, 7)]);
+    });
+
+    it("has one tab stop in each chart, whatever was done", async () => {
+      const view = await showing(POINTS());
+      await act(view, () => dayCol(view, 10).click());
+      await act(view, () => over(dayCol(view, 2)));
+      await act(view, () => void press(dayCol(view, 10), "Escape"));
+      await act(view, () => hourCol(view, 4).focus());
+      await act(view, () => over(hourCol(view, 9)));
+      expect(dayStop(view)).toHaveLength(1);
+      expect(hourStop(view)).toHaveLength(1);
+      expect(dayCols(view).filter((c) => c.getAttribute("tabindex") === "-1")).toHaveLength(27);
+      expect(hourCols(view).filter((c) => c.getAttribute("tabindex") === "-1")).toHaveLength(23);
     });
 
     it("moves by the arrows, Home and End, and stops at the ends", async () => {
@@ -1457,6 +2101,30 @@ describe("the energy signature's card", () => {
       }
     });
 
+    it("ends a less at 100 %, in the sentence and in its range, where the range passes 100 %", async () => {
+      const answer = answerOf(daysFor(range(1, 28)), {
+        signature: signatureOf({ comparison: { ...COMPARED, change: -0.6, change_low: -1.3, change_high: -0.1 } }),
+      });
+      const view = await showing(answer);
+      expect(result(view)).toBe("Under control the house takes about 60 % less gas than without it at similar outdoor temperatures.");
+      expect(range_(view)).toBe("Likely 10–100 % less.");
+      expect(range_(await showing(answer, { language: "pl" }))).toBe("Prawdopodobnie o 10–100 % mniej.");
+      const beyond = answerOf(daysFor(range(1, 28)), {
+        signature: signatureOf({ comparison: { ...COMPARED, change: -1.2, change_low: -1.5, change_high: -0.9 } }),
+      });
+      expect(result(await showing(beyond))).toContain("about 100 % less gas");
+      expect(range_(await showing(beyond))).toBe("Likely 90–100 % less.");
+    });
+
+    it("does not cap a more", async () => {
+      const answer = answerOf(daysFor(range(1, 28)), {
+        signature: signatureOf({ comparison: { ...COMPARED, change: 1.5, change_low: 0.8, change_high: 2.4 } }),
+      });
+      const view = await showing(answer);
+      expect(result(view)).toContain("about 150 % more gas");
+      expect(range_(view)).toBe("Likely 80–240 % more.");
+    });
+
     it("says the spread rounded down, so it never reads as the needed value", async () => {
       const answer = answerOf(daysFor(range(1, 28)), {
         signature: signatureOf({ comparison: null, observing: lacking("too_little_spread", { spread_k: 7.96 }) }),
@@ -1582,6 +2250,82 @@ describe("the energy signature's card", () => {
       expect(all(view.root, "svg.signature circle.day.observing")).toHaveLength(2);
       expect(all(view.root, "svg.signature circle.day.control")).toHaveLength(2);
       expect(all(view.root, "svg.signature circle.day.hollow")).toHaveLength(1);
+    });
+
+    describe("its axes", () => {
+      const fit = (slope: number, intercept: number, low: number, high: number) => ({
+        line: { slope, intercept, low, high, days: 8, r_squared: 0.9, balance: 15 },
+        reason: null,
+        days: 8,
+        spread_k: high - low,
+      });
+      /** A signature with a day at each outdoor temperature and gas, and a line over the whole spread. */
+      const over = (outdoors: number[], gases: number[], line: [number, number]) => {
+        const days = outdoors.map((outdoor, i) => ({ start: TODAY_S - (i + 1) * DAY_S, outdoor, gas: gases[i], controlled: i % 2 === 1, fitted: true }));
+        const [low, high] = [Math.min(...outdoors), Math.max(...outdoors)];
+        return answerOf(daysFor(range(1, 28)), {
+          signature: signatureOf({ days, observing: fit(line[0], line[1], low, high), control: fit(line[0], line[1], low, high) }),
+        });
+      };
+
+      /** The written ticks of each axis, in the drawing's order, with the sign and the unit made plain. */
+      async function ticksOf(answer: unknown, width: number, language = "en") {
+        const view = await showing(answer, { language });
+        const plot = view.root.querySelector(".plot") as HTMLElement;
+        const observer = FakeObserver.all.find((o) => !o.disconnected && o.observed.has(plot)) as FakeObserver;
+        await act(view, () => observer.fire(plot, width));
+        const ticks = all(view.root, "svg.signature text.tick");
+        const left = Math.min(...ticks.map((t) => Number(t.getAttribute("x"))));
+        const written = (t: globalThis.Element) => textOf(t).replace("−", "-").replace(/\s*°[CF]$/, "");
+        return {
+          y: ticks.filter((t) => Number(t.getAttribute("x")) === left).map(written),
+          x: ticks.filter((t) => Number(t.getAttribute("x")) !== left).map(written),
+        };
+      }
+
+      const alike = (labels: string[]) => new Set(labels).size !== labels.length;
+
+      it("write every tick of a step of 2.5 with a decimal, so no two ticks of an axis read alike", async () => {
+        // Days from -3.4 to 9 °C: the axis runs -5 to 10 in steps of 2.5, on a wide card.
+        const answer = over([-3.4, 0, 4, 9], [14.8, 11, 6, 2.4], [-0.8, 12]);
+        const { x, y } = await ticksOf(answer, 600);
+        expect(x).toEqual(["-5.0", "-2.5", "0.0", "2.5", "5.0", "7.5", "10.0"]);
+        expect(alike(x)).toBe(false);
+        expect(alike(y)).toBe(false);
+      });
+
+      it("writes the same ticks in Polish with the comma", async () => {
+        const { x } = await ticksOf(over([-3.4, 0, 4, 9], [14.8, 11, 6, 2.4], [-0.8, 12]), 600, "pl");
+        expect(x).toEqual(["-5,0", "-2,5", "0,0", "2,5", "5,0", "7,5", "10,0"]);
+      });
+
+      it("writes whole steps with no decimals", async () => {
+        const { x, y } = await ticksOf(over([-3.4, 0, 4, 9], [14.8, 11, 6, 2.4], [-0.8, 12]), 600);
+        expect(y).toEqual(["0", "5", "10", "15"]);
+        expect(x.every((t) => /^-?\d+\.\d$/.test(t))).toBe(true); // the 2.5 step of this axis
+        const whole = await ticksOf(over([-9, 0, 4, 18], [14.8, 11, 6, 2.4], [-0.8, 12]), 600);
+        expect(whole.x.every((t) => /^-?\d+$/.test(t)), whole.x.join(" ")).toBe(true);
+        expect(alike(whole.x)).toBe(false);
+      });
+
+      it("writes a small gas scale of step 0.1 with a decimal, 0 as 0.0", async () => {
+        const { y } = await ticksOf(over([-3, 2, 5, 8], [0.1, 0.2, 0.42, 0.3], [-0.01, 0.3]), 600);
+        expect(y).toEqual(["0.0", "0.1", "0.2", "0.3", "0.4", "0.5"]);
+        expect(alike(y)).toBe(false);
+      });
+
+      it("writes a gas scale of step 0.25 with two decimals", async () => {
+        const { y } = await ticksOf(over([-3, 2, 5, 8], [0.4, 0.8, 1.2, 1], [-0.02, 0.9]), 600);
+        expect(y).toEqual(["0.00", "0.25", "0.50", "0.75", "1.00", "1.25"]);
+        expect(alike(y)).toBe(false);
+      });
+
+      it("keeps ticks of one axis apart on a narrow card too", async () => {
+        const { x, y } = await ticksOf(over([-3.4, 0, 4, 9], [14.8, 11, 6, 2.4], [-0.8, 12]), 300);
+        expect(alike(x), x.join(" ")).toBe(false);
+        expect(alike(y), y.join(" ")).toBe(false);
+        expect(x.length).toBeGreaterThan(1);
+      });
     });
 
     it("leaves out a dot without a finite temperature or gas", async () => {

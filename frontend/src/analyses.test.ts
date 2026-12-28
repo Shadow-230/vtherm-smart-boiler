@@ -14,9 +14,11 @@ import {
   daySlots,
   hourProfile,
   lastWeek,
+  meanDigits,
   meansOf,
   niceAxis,
   signatureRanges,
+  tickDigits,
   verdictOf,
   weekBefore,
   type Comparison,
@@ -48,6 +50,59 @@ describe("the axes", () => {
     expect(signatureRanges(signature)).toEqual({ x: [-10, 10], y: [0, 20] });
     const bare = { ...signature, days: [], observing: { line: null, reason: "too_few_days" } } as unknown as Signature;
     expect(signatureRanges(bare)).toEqual({ x: [-10, 20], y: [0, 10] });
+  });
+});
+
+describe("the decimals of an axis (W63-D12)", () => {
+  it.each([
+    [10, 0],
+    [5, 0],
+    [2, 0],
+    [1, 0],
+    [2.5, 1],
+    [0.5, 1],
+    [0.2, 1],
+    [0.1, 1],
+    [0.25, 2],
+    [0.05, 2],
+  ])("writes a step of %s with %s decimals", (step, digits) => {
+    expect(tickDigits(step)).toBe(digits);
+  });
+
+  it("gives every tick of a step its own text, whatever the step", () => {
+    for (const [low, high] of [
+      [-4.4, 10],
+      [0, 1.2],
+      [0, 0.42],
+      [0, 14.8],
+      [-7.2, 9.1],
+    ]) {
+      const { step } = niceAxis(low, high, 6);
+      const digits = tickDigits(step);
+      const ticks = axisTicks(low, high, 6).map((v) => v.toFixed(digits));
+      expect(new Set(ticks).size, ticks.join(" ")).toBe(ticks.length);
+    }
+  });
+});
+
+describe("the decimals of a mean (W63-D6)", () => {
+  it.each([
+    [0, 0],
+    [0.036, 2],
+    [0.049, 2],
+    [0.05, 1],
+    [1, 1],
+    [9.94, 1],
+    [9.95, 0],
+    [46, 0],
+  ])("writes a mean of %s with %s decimals", (mean, digits) => {
+    expect(meanDigits(mean)).toBe(digits);
+  });
+
+  it("never lets a drawn bar read as 0: one start in 28 days is 0.04", () => {
+    const mean = 1 / 28;
+    expect(mean.toFixed(meanDigits(mean))).toBe("0.04");
+    expect(mean.toFixed(meanDigits(mean))).not.toBe("0.0");
   });
 });
 
@@ -619,6 +674,32 @@ describe("the verdict of the energy signature (W63-D12)", () => {
       expect(verdict.percent).toBeCloseTo(20, 6);
       expect(verdict.from).toBeCloseTo(5, 6);
       expect(verdict.to).toBeCloseTo(40, 6);
+    });
+
+    it("ends the percents of a less at 100, where the range passes 100 %", () => {
+      const verdict = verdictOf(signature(fitted(), fitted(), compared(-0.6, -1.3, -0.1, true)));
+      expect(verdict.kind).toBe("less");
+      if (verdict.kind !== "less") return;
+      expect(verdict.percent).toBeCloseTo(60, 6);
+      expect(verdict.from).toBeCloseTo(10, 6);
+      expect(verdict.to).toBe(100);
+    });
+
+    it("ends the change itself at 100 too, where it passes 100 %", () => {
+      const verdict = verdictOf(signature(fitted(), fitted(), compared(-1.2, -1.5, -0.9, true)));
+      expect(verdict.kind).toBe("less");
+      if (verdict.kind !== "less") return;
+      expect(verdict.percent).toBe(100);
+      expect(verdict.from).toBeCloseTo(90, 6);
+      expect(verdict.to).toBe(100);
+    });
+
+    it("does not cap a more, which can pass 100 %", () => {
+      const verdict = verdictOf(signature(fitted(), fitted(), compared(1.5, 0.8, 2.4, true)));
+      expect(verdict.kind).toBe("more");
+      if (verdict.kind !== "more") return;
+      expect(verdict.percent).toBeCloseTo(150, 6);
+      expect(verdict.to).toBeCloseTo(240, 6);
     });
 
     it("says no clear difference for a change that rounds to 0 %", () => {
