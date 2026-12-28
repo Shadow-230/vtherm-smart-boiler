@@ -480,21 +480,22 @@ def _rises(series: Series[float], start: float, end: float) -> list[tuple[float,
     whole. A step up from below the mark to the mark or above it is the count read back after a
     moment of 0: only what lies above the mark counts. A step up that stays below the mark means
     the boiler's count started again: it counts whole, and the count from before is forgotten.
-    ``None`` without any known value in the window."""
-    known = [
-        (segment.start, value)
-        for segment in series.segments(start, end)
-        if (value := segment.value) is not None
-    ]
-    if not known:
+
+    The mark is followed from the series' first sample on, before ``start`` too: a window that
+    begins while a gateway still shows its 0 would else take the count read back for a rise, a day
+    after each of its resets. Only a step from a value known in the window counts in it. ``None``
+    without any known value in the window."""
+    first = next((s.start for s in series.segments(start, end) if s.value is not None), None)
+    if first is None:
         return None
+    known = [(s.t, s.value) for s in series if s.value is not None and s.t < end]
     rises: list[tuple[float, float]] = []
     mark = known[0][1]
     for (_before_at, before), (at, after) in pairwise(known):
         if after <= before:
             continue
         rise = after - mark if before < mark <= after else after - before
-        if rise > 0:
+        if rise > 0 and at > first:
             rises.append((at, rise))
         mark = after
     return rises

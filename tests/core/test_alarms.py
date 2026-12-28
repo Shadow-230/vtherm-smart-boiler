@@ -384,14 +384,42 @@ def test_a_count_that_starts_again_at_the_boiler_forgets_the_count_before(
 
 
 def test_the_count_before_the_window_does_not_count_in_it() -> None:
-    """W32: a window that begins after the old count starts its mark at the value then standing:
-    2, 3, 0, 2, 0, 2 over its whole is 3; from the 0 on, only the first 2 rises."""
+    """W32: 2, 3, 0, 2, 0, 2 over its whole is 3; from the 0 on, only the first 2 rises. The
+    count that stood before the window is known in it: a window that begins at a 0 does not take
+    the count read back for a rise."""
     series = hourly([2, 3, 0, 2, 0, 2], first=0.0)
     assert counter_rises(series, 0.0, DAY) == 3
     assert counter_rises(series, 2.5 * HOUR, DAY) == 2  # 0 standing, then 2, 0, 2
     assert counter_rises(series, 1.5 * HOUR, DAY) == 2  # 3 standing, 0, 2 started again, 0, 2
     assert counter_rises(series, 3.5 * HOUR, DAY) == 0  # 2 standing, then 0, 2: the mark again
-    assert counter_rises(series, 4.5 * HOUR, DAY) == 2  # 0 standing, then 2
+    assert counter_rises(series, 4.5 * HOUR, DAY) == 0  # 0 standing, then 2: the count read back
+
+
+def test_a_gateways_0_is_no_rise_a_day_after_it_either() -> None:
+    """A gateway restarted: the count of 12 reads 0 for a minute, then 12 again. A day later, as
+    the day's window begins within that minute, it is no rise and no alarm, as at any other
+    moment; a failed start after the count is back counts, there too."""
+    back = Series([(0.0, 12.0), (HOUR, 0.0), (HOUR + 60, 12.0)])
+    risen = Series([(0.0, 12.0), (HOUR, 0.0), (HOUR + 60, 12.0), (5 * HOUR, 15.0)])
+    for start in (HOUR - 1, HOUR, HOUR + 30, HOUR + 59, HOUR + 60, HOUR + 61):
+        now = start + DAY
+        assert counter_rises(back, start, now) == 0, start
+        assert unstable_ignition([], now, counters=[back]).active is False, start
+        assert counter_rises(risen, start, now) == 3, start
+        alarm = unstable_ignition([], now, counters=[risen])
+        assert (alarm.active, alarm.value, alarm.basis) == (True, 3.0, LAST_DAY), start
+    # A count that did start again at the boiler: what it counted since is a rise, as before.
+    again = Series([(0.0, 12.0), (HOUR, 0.0), (HOUR + 60, 3.0)])
+    assert counter_rises(again, HOUR + 30, HOUR + 30 + DAY) == 3
+
+
+def test_a_count_not_known_as_the_window_begins_starts_at_its_first_known_value() -> None:
+    """What the count did while it was not known, before the window's first known value, is no
+    rise of the window; from that value on every step is."""
+    gap = Series([(0.0, 3.0), (HOUR, None), (30 * HOUR, 5.0), (31 * HOUR, 6.0)])
+    assert counter_rises(gap, 10 * HOUR, 34 * HOUR) == 1
+    assert counter_rises(gap, HOUR / 2, 34 * HOUR) == 3  # known at its start: 3, then 5, then 6
+    assert counter_rises(gap, 10 * HOUR, 20 * HOUR) is None
 
 
 def test_a_count_with_nothing_known_between_its_readings_counts_none() -> None:
