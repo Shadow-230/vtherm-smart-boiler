@@ -184,7 +184,10 @@ def count_for(count: RestartCount | None, entity: str | None, now: float) -> Res
 def count_restart(count: RestartCount, at: float) -> RestartCount:
     """The indicator showed a restart at ``at``: counted where none is counted yet, or
     ``COUNT_QUIET_S`` or more have passed since the last one counted; the latest change either
-    way. What lies after ``at`` (the wall clock set back) is dropped first."""
+    way. What lies after ``at`` (the wall clock set back) is dropped first. A moment that is no
+    finite number counts nothing."""
+    if not math.isfinite(at):
+        return count
     count = tidy_count(count, at)
     moments = count.moments
     if not moments or at - moments[-1] >= COUNT_QUIET_S:

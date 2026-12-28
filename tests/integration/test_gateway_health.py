@@ -116,7 +116,7 @@ async def test_the_command_says_not_running_where_no_entry_runs(
 ) -> None:
     await held(rig)
     client = await connect(rig.hass, hass_ws_client)
-    assert (await group(client)) is not None
+    assert (await group(rig)) is not None
     assert rig.entry is not None
     assert await rig.hass.config_entries.async_unload(rig.entry.entry_id)
     await rig.hass.async_block_till_done()
@@ -125,37 +125,28 @@ async def test_the_command_says_not_running_where_no_entry_runs(
     assert reply["error"]["code"] == "not_running"
 
 
-async def test_the_group_is_none_where_the_entry_has_no_control(
-    rig: Rig, hass_ws_client: Any
-) -> None:
+async def test_the_group_is_none_where_the_entry_has_no_control(rig: Rig) -> None:
     no_control = options(rig.zones)
     del no_control["control"]
     await set_up(rig, add_entry(rig, no_control))
-    client = await connect(rig.hass, hass_ws_client)
-    assert await group(client) is None
+    assert await group(rig) is None
 
 
-async def test_the_group_is_none_where_control_follows_no_indicator(
-    rig: Rig, hass_ws_client: Any
-) -> None:
+async def test_the_group_is_none_where_control_follows_no_indicator(rig: Rig) -> None:
     await start(rig)
     await rig.advance(60)
-    client = await connect(rig.hass, hass_ws_client)
-    assert await group(client) is None
+    assert await group(rig) is None
 
 
-async def test_the_group_is_there_while_control_is_switched_off(
-    rig: Rig, hass_ws_client: Any
-) -> None:
+async def test_the_group_is_there_while_control_is_switched_off(rig: Rig) -> None:
     """The unit that runs control follows the indicator whether it holds the boiler or not: the
     count goes on while control is off. Nothing is written to the boiler."""
     rig.hass.states.async_set(INDICATOR, "3")
     await start(rig, restart_entity=INDICATOR)
     await rig.advance(60)
-    client = await connect(rig.hass, hass_ws_client)
     at = await show(rig, "4")
     await rig.advance(30)
-    found = await group(client)
+    found = await group(rig)
     assert found is not None
     assert found["state"] == "ok"
     assert facts_of(found)["restarts_24h"] == 1
@@ -234,7 +225,6 @@ async def test_an_indicator_not_known_never_reads_nought(rig: Rig, shown: str | 
 async def test_home_assistant_off_for_over_an_hour_is_told(
     rig: Rig,
     hass_storage: dict[str, Any],
-    hass_ws_client: Any,
     alive_at: float,
     since: float,
     hours: float | None,
@@ -247,8 +237,7 @@ async def test_home_assistant_off_for_over_an_hour_is_told(
         hass_storage,
         alive={"alive_at": alive_at, "interface_watch": watch_of(since=since, moments=())},
     )
-    client = await connect(rig.hass, hass_ws_client)
-    found = await group(client)
+    found = await group(rig)
     assert found is not None
     notes = notes_of(found)
     if hours is None:
@@ -261,7 +250,7 @@ async def test_home_assistant_off_for_over_an_hour_is_told(
 
 
 async def test_the_downtimes_are_added_over_an_hour_in_all(
-    rig: Rig, hass_storage: dict[str, Any], hass_ws_client: Any
+    rig: Rig, hass_storage: dict[str, Any]
 ) -> None:
     """Two downtimes, each under an hour, over an hour together: told, with their sum."""
     await seeded(
@@ -273,13 +262,12 @@ async def test_the_downtimes_are_added_over_an_hour_in_all(
             "interface_watch": watch_of(moments=()),
         },
     )
-    client = await connect(rig.hass, hass_ws_client)
-    notes = notes_of(await group(client))
+    notes = notes_of(await group(rig))
     assert notes["ha_off"]["values"] == {"hours": 1.1}
 
 
 async def test_a_downtime_older_than_the_seven_days_is_not_told(
-    rig: Rig, hass_storage: dict[str, Any], hass_ws_client: Any
+    rig: Rig, hass_storage: dict[str, Any]
 ) -> None:
     await seeded(
         rig,
@@ -290,27 +278,25 @@ async def test_a_downtime_older_than_the_seven_days_is_not_told(
             "interface_watch": watch_of(since=NOW - 20 * DAY, moments=()),
         },
     )
-    client = await connect(rig.hass, hass_ws_client)
-    assert "ha_off" not in notes_of(await group(client))
+    assert "ha_off" not in notes_of(await group(rig))
 
 
 # --- an error stays where it is ---
 
 
 async def test_an_error_putting_the_group_together_gives_no_state_and_no_facts_and_logs_once(
-    rig: Rig, hass_ws_client: Any, caplog: pytest.LogCaptureFixture
+    rig: Rig, caplog: pytest.LogCaptureFixture
 ) -> None:
     """B8: the count cannot be read (it is no count): the group's state and facts are ``None``,
     its readings stay (none here), the command still succeeds, and the line in the log is one
     per run of failures, however often it is asked. Control is not touched."""
     caplog.set_level(logging.WARNING)
     await held(rig)
-    client = await connect(rig.hass, hass_ws_client)
     calls = list(rig.gateway.calls)
     assert rig.entry is not None
     rig.entry.runtime_data.interface_watch = object()
     for _ in range(3):
-        found = await group(client)
+        found = await group(rig)
         assert found is not None
         assert (found["state"], found["facts"]) == (None, None)
         assert found["readings"] == []
@@ -328,12 +314,11 @@ async def test_an_error_putting_the_group_together_gives_no_state_and_no_facts_a
 
 
 async def test_the_group_has_no_state_after_an_error_in_the_count_until_it_is_counted_again(
-    rig: Rig, hass_ws_client: Any, monkeypatch: pytest.MonkeyPatch
+    rig: Rig, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     from custom_components.vtherm_smart_boiler.coordinator import SmartBoilerCoordinator
 
     await held(rig)
-    client = await connect(rig.hass, hass_ws_client)
     original = SmartBoilerCoordinator.count_interface_restart
 
     def boom(self: Any, at: float) -> None:
@@ -342,14 +327,14 @@ async def test_the_group_has_no_state_after_an_error_in_the_count_until_it_is_co
     monkeypatch.setattr(SmartBoilerCoordinator, "count_interface_restart", boom)
     await show(rig, "4")
     await rig.advance(30)
-    found = await group(client)
+    found = await group(rig)
     assert found is not None
     assert (found["state"], found["facts"]) == (None, None)
     monkeypatch.setattr(SmartBoilerCoordinator, "count_interface_restart", original)
     await rig.advance(600)
     await show(rig, "5")
     await rig.advance(30)
-    found = await group(client)
+    found = await group(rig)
     assert found is not None
     assert found["state"] == "ok"
     assert facts_of(found)["restarts_24h"] == 1
@@ -451,18 +436,17 @@ async def test_the_status_tool_goes_on_after_an_error_in_the_count(rig: Rig) -> 
     assert data["control"] is not None  # the rest of the answer
 
 
-async def test_the_unloaded_stores_leave_the_group_as_it_was(rig: Rig, hass_ws_client: Any) -> None:
+async def test_the_unloaded_stores_leave_the_group_as_it_was(rig: Rig) -> None:
     """A reload: what the stores kept is what the command says afterwards."""
     await held(rig)
     await show(rig, "4")
     await rig.advance(30)
-    client = await connect(rig.hass, hass_ws_client)
-    before = facts_of(await group(client))
+    before = facts_of(await group(rig))
     await unloaded_records(rig)
     assert rig.entry is not None
     assert await rig.hass.config_entries.async_setup(rig.entry.entry_id)
     await rig.hass.async_block_till_done(wait_background_tasks=True)
-    after = facts_of(await group(client))
+    after = facts_of(await group(rig))
     assert after["restarts_24h"] == before["restarts_24h"] == 1
     assert after["since"] == pytest.approx(before["since"])
     assert after["last_restart"] == pytest.approx(before["last_restart"])

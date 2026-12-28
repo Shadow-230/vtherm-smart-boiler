@@ -27,6 +27,7 @@ from custom_components.vtherm_smart_boiler import coordinator as coordinator_mod
 from custom_components.vtherm_smart_boiler.const import DOMAIN
 from custom_components.vtherm_smart_boiler.core.interface_restart import QUIET_S
 from custom_components.vtherm_smart_boiler.core.journal import Entry, Kind
+from custom_components.vtherm_smart_boiler.gateway_health import gateway_view
 
 from .harness import analyse_now
 from .test_alarms import register
@@ -43,7 +44,6 @@ from .test_control import (  # the rig fixtures come with them
     unit_of,
 )
 from .test_setup import STOPPED, _alive_key, _restart
-from .test_websocket import Client, connect
 
 pytestmark = pytest.mark.usefixtures("enable_custom_integrations")
 
@@ -267,13 +267,12 @@ OTHER = "sensor.other_gateway_counter"
 PLUGIN_LOGGER = "custom_components.vtherm_smart_boiler"
 
 
-async def group(client: Client) -> dict[str, Any] | None:
-    """The page's command: the group "The boiler's interface", or ``None`` where no restart
-    indicator is followed."""
-    reply = await client.ask("gateway")
-    assert reply["success"] is True, reply
-    assert isinstance(reply["result"]["at"], float | int)
-    return reply["result"]["gateway"]
+async def group(rig: Rig) -> dict[str, Any] | None:
+    """The group "The boiler's interface" as the page's command, the diagnostics and the
+    assistants' tool put it together now, or ``None`` where no restart indicator is followed
+    (the command itself: ``test_gateway_health.py``)."""
+    assert rig.entry is not None
+    return gateway_view(rig.hass, rig.entry.runtime_data, dt_util.utcnow().timestamp())
 
 
 def facts_of(found: dict[str, Any] | None) -> dict[str, Any]:
@@ -288,11 +287,13 @@ def count_of(rig: Rig) -> Any:
 
 
 def logged(caplog: pytest.LogCaptureFixture) -> list[logging.LogRecord]:
-    """The plugin's warnings and errors so far."""
+    """The plugin's caught errors so far, each with its trace."""
     return [
         record
         for record in caplog.records
-        if record.name.startswith(PLUGIN_LOGGER) and record.levelno >= logging.WARNING
+        if record.name.startswith(PLUGIN_LOGGER)
+        and record.levelno >= logging.WARNING
+        and record.exc_info
     ]
 
 
@@ -386,14 +387,11 @@ async def reconfigure(rig: Rig, **control: Any) -> None:
 # --- the count follows each restart shown ---
 
 
-async def test_the_count_follows_each_restart_the_indicator_shows(
-    rig: Rig, hass_ws_client: Any
-) -> None:
+async def test_the_count_follows_each_restart_the_indicator_shows(rig: Rig) -> None:
     """The first change is counted; the next once ten minutes have passed since the last one
     counted. The group's facts are the plan's: both counts, the last restart, since when."""
     await held(rig)
-    client = await connect(rig.hass, hass_ws_client)
-    found = await group(client)
+    found = await group(rig)
     assert found is not None
     assert found["state"] == "ok"
     assert (found["readings"], found["lists"]) == ([], {})
@@ -404,31 +402,30 @@ async def test_the_count_follows_each_restart_the_indicator_shows(
     assert facts["since"] == pytest.approx(NOW, abs=120)  # followed from the unit's start
     first = await show(rig, "4")
     await rig.advance(30)
-    facts = facts_of(await group(client))
+    facts = facts_of(await group(rig))
     assert (facts["restarts_24h"], facts["restarts_7d"]) == (1, 1)
     assert facts["last_restart"] == pytest.approx(first, abs=1)
     await rig.advance(QUIET_S)
     second = await show(rig, "5")
     await rig.advance(30)
-    facts = facts_of(await group(client))
+    facts = facts_of(await group(rig))
     assert (facts["restarts_24h"], facts["restarts_7d"]) == (2, 2)
     assert facts["last_restart"] == pytest.approx(second, abs=1)
     assert count_of(rig).moments == pytest.approx((first, second), abs=1)
 
 
 async def test_a_change_every_six_minutes_is_counted_every_second_time_and_journaled_once(
-    rig: Rig, hass_ws_client: Any
+    rig: Rig,
 ) -> None:
     """The journal's quiet slides with each change (one entry, one moment for the analyses);
     the count's runs from the last restart counted: of seven changes, six minutes apart, four
     count. The last restart is the seventh."""
     await held(rig)
-    client = await connect(rig.hass, hass_ws_client)
     moments = []
     for k in range(7):
         moments.append(await show(rig, str(4 + k)))
         await rig.advance(6 * 60)
-    facts = facts_of(await group(client))
+    facts = facts_of(await group(rig))
     assert facts["restarts_24h"] == 4
     assert facts["last_restart"] == pytest.approx(moments[-1], abs=1)
     assert [entry.at for entry in restarts(rig)] == [moments[0]]
@@ -438,19 +435,18 @@ async def test_a_change_every_six_minutes_is_counted_every_second_time_and_journ
 
 @pytest.mark.parametrize("shown", ["unavailable", "unknown", "many", "nan", None])
 async def test_an_indicator_not_known_is_unavailable_never_nought(
-    rig: Rig, hass_ws_client: Any, shown: str | None
+    rig: Rig, shown: str | None
 ) -> None:
     """Unavailable, unknown, a text, NaN or gone: the state is unavailable and the two counts
     are not known — never 0, whatever was counted before. Back with the value it had, the
     count is what it was."""
     await held(rig)
-    client = await connect(rig.hass, hass_ws_client)
     await show(rig, "4")
     await rig.advance(30)
-    assert facts_of(await group(client))["restarts_24h"] == 1
+    assert facts_of(await group(rig))["restarts_24h"] == 1
     await show(rig, shown)
     await rig.advance(30)
-    found = await group(client)
+    found = await group(rig)
     assert found is not None
     assert found["state"] == "unavailable"
     facts = facts_of(found)
@@ -459,7 +455,7 @@ async def test_an_indicator_not_known_is_unavailable_never_nought(
     assert any(note["code"] == "counted_since" for note in found["notes"])  # always, then
     await show(rig, "4")
     await rig.advance(30)
-    found = await group(client)
+    found = await group(rig)
     assert found is not None
     assert found["state"] == "ok"
     assert facts_of(found)["restarts_24h"] == 1
@@ -467,25 +463,22 @@ async def test_an_indicator_not_known_is_unavailable_never_nought(
 
 @pytest.mark.parametrize("shown", [["unavailable", "3"], ["many", "3"], ["nan", "3"], ["99", "3"]])
 async def test_a_wrong_reading_writes_nothing_because_of_the_count(
-    rig: Rig, hass_ws_client: Any, shown: list[str]
+    rig: Rig, shown: list[str]
 ) -> None:
     """The indicator unavailable, a text, NaN, or jumping and going back: control goes on as
     before — only its own setpoint, no hand-back, no step aside —, and the count says what the
     readings showed: a jump is one restart, the rest none."""
     await held(rig)
-    client = await connect(rig.hass, hass_ws_client)
     for value in shown:
         await show(rig, value)
     await rig.advance(120)
     assert set(rig.gateway.setpoints()) == {EXPECTED}
     assert rig.state("sensor", "control_state").state == "heating"
-    facts = facts_of(await group(client))
+    facts = facts_of(await group(rig))
     assert facts["restarts_24h"] == (1 if shown[0] == "99" else 0)
 
 
-async def test_swapping_the_indicator_for_another_begins_the_count_anew(
-    rig: Rig, hass_ws_client: Any
-) -> None:
+async def test_swapping_the_indicator_for_another_begins_the_count_anew(rig: Rig) -> None:
     """Another indicator picked: counted from now, with nothing of the old one's; the old
     one's own changes count no more. Nothing is written because of the swap."""
     await held(rig)
@@ -497,32 +490,30 @@ async def test_swapping_the_indicator_for_another_begins_the_count_anew(
     await reconfigure(rig, restart_entity=OTHER)
     written = len(rig.gateway.calls)  # the reload's own hand-back is before this
     await rig.advance(60)
-    client = await connect(rig.hass, hass_ws_client)
-    facts = facts_of(await group(client))
+    facts = facts_of(await group(rig))
     assert (facts["restarts_24h"], facts["restarts_7d"]) == (0, 0)
     assert facts["since"] > before.since
     assert count_of(rig).entity == OTHER
     await show(rig, "5")  # the old one moves: no restart of the new one
     await rig.advance(30)
-    assert facts_of(await group(client))["restarts_24h"] == 0
+    assert facts_of(await group(rig))["restarts_24h"] == 0
     rig.hass.states.async_set(OTHER, "11")
     await rig.advance(30)
-    assert facts_of(await group(client))["restarts_24h"] == 1
+    assert facts_of(await group(rig))["restarts_24h"] == 1
     # Nothing written because of the swap: control's own setpoint, and no step aside.
     assert {v for kind, v in rig.gateway.calls[written:] if kind == "setpoint"} <= {EXPECTED}
 
 
 async def test_taking_the_indicator_away_empties_the_count_and_it_begins_anew_when_set_again(
-    rig: Rig, hass_ws_client: Any
+    rig: Rig,
 ) -> None:
     await held(rig)
-    client = await connect(rig.hass, hass_ws_client)
     await show(rig, "4")
     await rig.advance(30)
-    assert facts_of(await group(client))["restarts_24h"] == 1
+    assert facts_of(await group(rig))["restarts_24h"] == 1
     await reconfigure(rig, restart_entity=None)
     await rig.advance(60)
-    assert await group(client) is None  # no indicator: no group
+    assert await group(rig) is None  # no indicator: no group
     assert count_of(rig) is None
     alive, main = await unloaded_records(rig)
     assert "interface_watch" in alive
@@ -531,16 +522,14 @@ async def test_taking_the_indicator_away_empties_the_count_and_it_begins_anew_wh
     await reconfigure(rig, restart_entity=INDICATOR)  # the entry is unloaded: set it up
     await set_up_again(rig)
     await rig.advance(60)
-    facts = facts_of(await group(client))
+    facts = facts_of(await group(rig))
     assert (facts["restarts_24h"], facts["restarts_7d"]) == (0, 0)  # the old count is gone
 
 
 # --- the count through a reload, a crash, a rename ---
 
 
-async def test_the_count_is_kept_in_the_last_run_record_and_the_main_store(
-    rig: Rig, hass_ws_client: Any
-) -> None:
+async def test_the_count_is_kept_in_the_last_run_record_and_the_main_store(rig: Rig) -> None:
     """Stored as ``interface_watch`` in the last-run record with a copy in the main store, and
     read back at the next start with its start, its moments and its last restart."""
     await held(rig)
@@ -555,14 +544,13 @@ async def test_the_count_is_kept_in_the_last_run_record_and_the_main_store(
         assert stored["moments"] == pytest.approx([at], abs=1)
         assert stored["last"] == pytest.approx(at, abs=1)
     await set_up_again(rig)
-    client = await connect(rig.hass, hass_ws_client)
-    facts = facts_of(await group(client))
+    facts = facts_of(await group(rig))
     assert facts["restarts_24h"] == 1
     assert facts["last_restart"] == pytest.approx(at, abs=1)
     assert facts["since"] == pytest.approx(before_since)  # not begun again
 
 
-async def test_a_renamed_indicator_keeps_its_count(rig: Rig, hass_ws_client: Any) -> None:
+async def test_a_renamed_indicator_keeps_its_count(rig: Rig) -> None:
     """The user renames the entity: the plugin follows it into its options, and it is the same
     indicator — its count goes on under the new ID."""
     register(rig, INDICATOR, "fake_gateway")
@@ -578,8 +566,7 @@ async def test_a_renamed_indicator_keeps_its_count(rig: Rig, hass_ws_client: Any
     assert rig.entry is not None
     assert rig.entry.options["control"]["restart_entity"] == new
     assert count_of(rig).entity == new
-    client = await connect(rig.hass, hass_ws_client)
-    facts = facts_of(await group(client))
+    facts = facts_of(await group(rig))
     assert facts["restarts_24h"] == 1
     assert facts["last_restart"] == pytest.approx(at, abs=1)
 
@@ -648,7 +635,7 @@ async def test_the_count_read_back_at_a_start(
 
 
 async def test_the_count_loads_as_none_where_the_options_have_no_control(
-    rig: Rig, hass_storage: dict[str, Any], hass_ws_client: Any
+    rig: Rig, hass_storage: dict[str, Any]
 ) -> None:
     """The trap: a record holding a count, but no control in the options (control taken out,
     or an installation that only watches): the count is none — never one followed that nothing
@@ -663,15 +650,14 @@ async def test_the_count_loads_as_none_where_the_options_have_no_control(
         entry_options=no_control,
     )
     assert entry.runtime_data.interface_watch is None
-    client = await connect(rig.hass, hass_ws_client)
-    assert await group(client) is None
+    assert await group(rig) is None
     alive, main = await unloaded_records(rig)
     assert alive["interface_watch"] is None
     assert main["interface_watch"] is None
 
 
 async def test_the_count_is_none_where_control_follows_no_indicator(
-    rig: Rig, hass_storage: dict[str, Any], hass_ws_client: Any
+    rig: Rig, hass_storage: dict[str, Any]
 ) -> None:
     """Control configured but no restart indicator picked: a stored count is not kept, none is
     followed, and the record leaves ``null``."""
@@ -683,8 +669,7 @@ async def test_the_count_is_none_where_control_follows_no_indicator(
         control={},
     )
     assert entry.runtime_data.interface_watch is None
-    client = await connect(rig.hass, hass_ws_client)
-    assert await group(client) is None
+    assert await group(rig) is None
     alive, _main = await unloaded_records(rig)
     assert alive["interface_watch"] is None
 
@@ -775,7 +760,6 @@ async def test_an_error_in_the_count_is_logged_once_and_the_count_is_not_known_m
     rig: Rig,
     monkeypatch: pytest.MonkeyPatch,
     caplog: pytest.LogCaptureFixture,
-    hass_ws_client: Any,
 ) -> None:
     """The count raises at each change: one log line for the run of failures, however many
     changes; the group's state and facts are none (B8) until a restart is counted again —
@@ -784,7 +768,6 @@ async def test_an_error_in_the_count_is_logged_once_and_the_count_is_not_known_m
 
     caplog.set_level(logging.WARNING)
     await held(rig)
-    client = await connect(rig.hass, hass_ws_client)
     original = SmartBoilerCoordinator.count_interface_restart
 
     def boom(self: Any, at: float) -> None:
@@ -797,7 +780,7 @@ async def test_an_error_in_the_count_is_logged_once_and_the_count_is_not_known_m
         await rig.advance(QUIET_S)
     assert len(logged(caplog)) - before == 1  # once per run of failures
     assert unit_of(rig).restart_count_failing is True
-    found = await group(client)
+    found = await group(rig)
     assert found is not None
     assert (found["state"], found["facts"]) == (None, None)
     assert (found["readings"], found["lists"]) == ([], {})
@@ -807,7 +790,7 @@ async def test_an_error_in_the_count_is_logged_once_and_the_count_is_not_known_m
     at = await show(rig, "7")
     await rig.advance(30)
     assert unit_of(rig).restart_count_failing is False
-    found = await group(client)
+    found = await group(rig)
     assert found is not None
     assert found["state"] == "ok"
     facts = facts_of(found)
@@ -825,7 +808,7 @@ async def test_an_error_in_the_count_is_logged_once_and_the_count_is_not_known_m
 
 
 async def test_the_count_is_stored_as_null_after_an_error_and_not_brought_back(
-    rig: Rig, monkeypatch: pytest.MonkeyPatch, hass_ws_client: Any
+    rig: Rig, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """After an error in the count the records say ``null`` — an answer, so the older copy of
     the main store cannot come back over it — and the next start counts anew."""
@@ -849,8 +832,7 @@ async def test_the_count_is_stored_as_null_after_an_error_and_not_brought_back(
     assert alive["alive_at"] > 0
     assert main["down"] == alive["down"]
     await set_up_again(rig)
-    client = await connect(rig.hass, hass_ws_client)
-    facts = facts_of(await group(client))
+    facts = facts_of(await group(rig))
     assert (facts["restarts_24h"], facts["restarts_7d"]) == (0, 0)  # begun anew, no older copy
 
 
@@ -866,19 +848,19 @@ async def test_an_error_storing_the_count_leaves_the_rest_of_the_record_and_logs
     await rig.advance(30)
     assert rig.entry is not None
     rig.entry.runtime_data.interface_watch = object()
-    before = len([r for r in logged(caplog) if r.exc_info])
+    before = len(logged(caplog))
     alive, main = await unloaded_records(rig)
     says_null(alive)
     says_null(main)
     assert alive["alive_at"] > 0
     assert alive["interface_restarts"] == pytest.approx(main["interface_restarts"])
     assert len(alive["interface_restarts"]) == 1
-    assert len([r for r in logged(caplog) if r.exc_info]) - before == 1
+    assert len(logged(caplog)) - before == 1
 
 
 @pytest.mark.parametrize("broken", ["follow", "count_and_follow"])
 async def test_an_error_following_the_indicator_at_the_start_leaves_control_running(
-    rig: Rig, monkeypatch: pytest.MonkeyPatch, hass_ws_client: Any, broken: str
+    rig: Rig, monkeypatch: pytest.MonkeyPatch, broken: str
 ) -> None:
     """The unit's start cannot follow the indicator: control starts and heats all the same,
     and the page's group has no state and no facts."""
@@ -894,8 +876,7 @@ async def test_an_error_following_the_indicator_at_the_start_leaves_control_runn
     assert set(rig.gateway.setpoints()) == {EXPECTED}
     assert rig.state("sensor", "control_state").state == "heating"
     assert unit_of(rig).restart_count_failing is True
-    client = await connect(rig.hass, hass_ws_client)
-    found = await group(client)
+    found = await group(rig)
     assert found is not None
     assert (found["state"], found["facts"]) == (None, None)
     await show(rig, "4")
