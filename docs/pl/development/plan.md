@@ -72,7 +72,7 @@ w wydanie wstępne, weszło też w każde wydanie po nim.
 
 | Wydanie | Kod | Co | Plan |
 |---|---|---|---|
-| Następne wydanie | W62 | Ostrzeżenie o małym przepływie czyta własne otwarcie każdego zaworu i stan każdego przekaźnika, więc nie ostrzega już przy zaworze przytrzymanym w otwarciu ani nie milczy przy zamkniętym; pokój na przekaźniku ani zawór, którego przez chwilę nie da się odczytać, już go nie wyłącza; pojawia się po 5 minutach zamiast 15 | w `plan-0.3.md` |
+| 0.3.1 | W62 | Ostrzeżenie o małym przepływie czyta własne otwarcie każdego zaworu i stan każdego przekaźnika, więc nie ostrzega już przy zaworze przytrzymanym w otwarciu ani nie milczy przy zamkniętym; pokój na przekaźniku ani zawór, którego przez chwilę nie da się odczytać, już go nie wyłącza; pojawia się po 5 minutach zamiast 15 | w `plan-0.3.md` |
 | 0.3.0 | — | „Napraw problem” pyta o wodę dla podłogówki w krótkich oknach, z krokiem potwierdzenia; o dawny limit powyżej 55 °C pyta raz; każde pole da się zapisać na stronie ustawień; „Kocioł teraz” w VTherm Dashboard pokazuje wysłaną nastawę; bez sprawdzania pokojów, które same nie uruchomią kotła, gdy skonfigurowano Zone Boiler Demand; testy na VT 13.0.2 | brak planu |
 | 0.3.0 | W32 | Woda dopasowana do odbiorników, które wołają, w każdym układzie: kocioł daje wodę najcieplejszego obiegu, który woła; kilka obiegów zasilanych prosto z kotła; zapas przed mieszaczem; obieg mieszany przez kocioł; jedna próba, gdy kocioł trzyma własną najniższą wodę; „Przywróć sterowanie” | [`plan-w32-water-by-callers.md`](../../en/development/plans/plan-w32-water-by-callers.md) |
 | 0.3.0 | W34 | Zmierzone wartości budynku: straty ciepła pokazane już od 3 dni grzania, z dokładnością i postępem, a obok progu grzania równie wcześnie to, na co wskazują dni; kasowanie, które można cofnąć, które mówi, ile kosztuje, i trafia do dziennika; tylko do pokazania, nic dla sterowania | [`plan-w34-measured-values.md`](../../en/development/plans/plan-w34-measured-values.md) |
@@ -282,7 +282,7 @@ i małymi krokami: każde wydanie zbiera dane dla następnego.
 | 0.2.8 | 2026-12-23 | Poprawione usterki: pominięty czujnik zewnętrzny zostaje pominięty, granica wody przy zaworze mieszającym i zgłoszenie o nieudanym oddaniu zaworu, „Kocioł teraz”, gdy pokoje przestają wołać; modulacja palnika w VTherm Dashboard; testy na VT 13 i SmartPI 1.2 |
 | 0.3.0-rc.1 do rc.4 | 2026-12-26 i 27 | Wydania wstępne 0.3.0, każde z całą zawartością poprzedniego |
 | 0.3.0 | 2026-12-27 | Woda z kotła dopasowana do obiegów, które wołają, każdy obieg z własną wodą; straty ciepła i próg grzania pokazywane wcześnie; zawór mieszający zawsze dostaje polecenie zamknięcia, gdy jego woda jest za gorąca; krzywa grzewcza w VTherm Dashboard |
-| 0.3.1 | cel: do ustalenia | Ostrzeżenie o małym przepływie czyta zawory takie, jakie są (W62) |
+| 0.3.1 | 2026-12-28 | Ostrzeżenie o małym przepływie czyta zawory i przekaźniki takie, jakie są, i pojawia się po 5 minutach zamiast 15 |
 | 0.3.2 | cel: do ustalenia | Reszta W58: zawór mieszający przy robieniu ciepłej wody i przy wciąż za zimnym kotle; ostrzeżenie o milczącym czujniku zewnętrznym (W21), liczone restarty bramki (W29), opis, jak polecić bramce pytać o nieudane zapłony |
 | 0.4 | cel: do ustalenia; czeka na zwykłe wydanie VT 13.1.0 | Dość przepływu wody i mniej startów: najmniejsza suma otwarć zaworów, zawór trzymany, aż pompa stanie, najkrótszy czas pracy i postój; każde domyślnie wyłączone |
 | 0.5 | cel: do ustalenia | Dane z kotła, tylko odczyt i pokazanie |
