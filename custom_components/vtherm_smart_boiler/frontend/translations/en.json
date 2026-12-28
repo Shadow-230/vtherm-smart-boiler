@@ -854,7 +854,7 @@
     "observing": "Without control",
     "control": "Under control",
     "not_fitted": "Not fitted (warm, or no heating gas)",
-    "signature_hint": "Each day's heating gas against its outdoor temperature, the days under control apart, so the two compare in the same weather.",
+    "signature_hint": "Each day's heating gas against its outdoor temperature, the days under control apart, so the two compare at similar outdoor temperatures.",
     "no_days": "No day yet: a day shows once its gas and outdoor temperature are known.",
     "y_unit": "Up: heating gas per day ({unit}). Across: the day's mean outdoor temperature.",
     "y_estimated": "Up: heating gas per day, estimated from the modulation. Across: the day's mean outdoor temperature.",

@@ -854,7 +854,7 @@
     "observing": "Bez sterowania",
     "control": "Pod sterowaniem",
     "not_fitted": "Poza linią (ciepło albo bez gazu na grzanie)",
-    "signature_hint": "Gaz na grzanie każdego dnia wobec temperatury zewnętrznej, dni pod sterowaniem osobno, więc oba zestawy da się porównać przy tej samej pogodzie.",
+    "signature_hint": "Gaz na grzanie każdego dnia wobec temperatury zewnętrznej, dni pod sterowaniem osobno, więc oba zestawy da się porównać przy podobnej temperaturze.",
     "no_days": "Jeszcze żadnego dnia: dzień pojawia się, gdy znany jest jego gaz i temperatura zewnętrzna.",
     "y_unit": "W górę: gaz na grzanie na dzień ({unit}). W poprzek: średnia temperatura zewnętrzna dnia.",
     "y_estimated": "W górę: gaz na grzanie na dzień, oszacowany z modulacji. W poprzek: średnia temperatura zewnętrzna dnia.",

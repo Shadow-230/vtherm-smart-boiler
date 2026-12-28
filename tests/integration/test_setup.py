@@ -2903,8 +2903,12 @@ async def test_the_coordinator_holds_the_gas_key_from_its_start(hass: HomeAssist
     boiler = FakeBoiler(hass, (Signal.FLAME, Signal.FLOW, Signal.GAS_METER))
     boiler.set_many({Signal.FLAME: False, Signal.FLOW: 30.0})
     metered = entry_for(boiler)
+    meter = er.async_get(hass).async_get_or_create(
+        "sensor", "fake", "gas_meter", suggested_object_id="fake_gas_meter"
+    )
     await setup(hass, metered)
     coordinator = metered.runtime_data
+    assert coordinator.config.signals[Signal.GAS_METER] == meter.entity_id
     assert coordinator.gas_key != ""
     assert coordinator.gas_key == gas_key(coordinator.config, coordinator._registry_source)
     # The registry source stands for the entity, not its ID: the key is not the ID's.
