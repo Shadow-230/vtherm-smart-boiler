@@ -31,6 +31,7 @@ from custom_components.vtherm_smart_boiler.websocket_api import (
 
 from .harness import FakeBoiler
 from .test_control import (  # the rig fixture comes with them
+    EXPECTED,
     STRAIGHT_CIRCUIT,
     Rig,
     add_current_entry,
@@ -198,12 +199,15 @@ async def test_the_days_come_with_their_energy_signature(
     _boiler, entry = await monitoring(hass)
     client = await connect(hass, hass_ws_client)
     temperatures = [-6.0, -4.0, -2.0, 0.0, 2.0, 4.0, 6.0, 8.0, 17.0]
+    # W63-D10: the signature takes the days measured with the gas source in force, by their key.
+    entry.runtime_data.gas_key = "a-source"
     entry.runtime_data.daily = {
         k * DAY: replace(
             DaySummary.empty(k * DAY, (k + 1) * DAY),
             observed_s=DAY,
             outdoor_mean=t,
             gas=max(0.2, 12.0 - 0.8 * t),
+            gas_key="a-source",
         )
         for k, t in enumerate(temperatures)
     }
@@ -212,7 +216,18 @@ async def test_the_days_come_with_their_energy_signature(
     line = signature["observing"]["line"]
     assert (line["slope"], line["intercept"]) == (pytest.approx(-0.8), pytest.approx(12.0))
     assert (line["days"], line["balance"]) == (8, pytest.approx(15.0))
-    assert signature["control"] == {"line": None, "reason": "too_few_days"}
+    # W63-D11: each group says its heating days and the kelvins they spread over.
+    assert (signature["observing"]["days"], signature["observing"]["spread_k"]) == (
+        8,
+        pytest.approx(14.0),
+    )
+    assert signature["control"] == {
+        "line": None,
+        "reason": "too_few_days",
+        "days": 0,
+        "spread_k": None,
+    }
+    assert signature["left_out"] == 0
     assert signature["comparison"] is None
     assert (await client.ask("days"))["result"]["gas_unit"] is None  # no gas meter here
 
@@ -241,6 +256,374 @@ async def test_the_weeks_take_their_band_from_the_signatures_scatter(
     for week in weeks:
         assert week["low"] < week["per_degree_day"] < week["high"]
     assert result["signature"]["comparison"] is None
+
+
+# --- W63-D9 to D11: the gas source, the signature's days left out, the answer's new keys --------
+
+DAYS_KEYS = {"days", "weeks", "signature", "gas_unit", "gas_source", "gas_rates_offered"}
+SIGNATURE_KEYS = {
+    "days",
+    "observing",
+    "control",
+    "comparison",
+    "min_days",
+    "min_spread_k",
+    "left_out",
+}
+RATES = {"gas_at_min_power": 3.0, "gas_at_max_power": 12.0}
+
+
+async def gas_entry(
+    hass: HomeAssistant,
+    *signals: Signal,
+    parameters: dict[str, float] | None = None,
+    **boiler_section: Any,
+):
+    """A monitor-only entry mapping the flame and flow and ``signals``, with ``parameters`` beside
+    the boiler's powers and ``boiler_section`` as its boiler section."""
+    fake = FakeBoiler(hass, (Signal.FLAME, Signal.FLOW, *signals))
+    fake.set_many({Signal.FLAME: False, Signal.FLOW: 30.0})
+    entry = entry_for(fake)
+    stored = dict(entry.options)
+    if boiler_section:
+        stored["boiler"] = boiler_section
+    if parameters is not None:
+        stored["parameters"] = {"boiler_min_power": 4.0, "boiler_max_power": 25.0} | parameters
+    entry = MockConfigEntry(domain=DOMAIN, title="Boiler", data={}, options=stored)
+    await setup(hass, entry)
+    return fake, entry
+
+
+def cold_days(
+    count: int, first: int = 0, gas_key: str = "", offset: float = 0.0
+) -> dict[float, DaySummary]:
+    """Cold days on a line (12 − 0.8 °C each), each of the gas source ``gas_key``."""
+    return {
+        (first + k) * DAY: replace(
+            DaySummary.empty((first + k) * DAY, (first + k + 1) * DAY),
+            observed_s=DAY,
+            outdoor_mean=-6.0 + 2 * (k % 8),
+            gas=12.0 + offset - 0.8 * (-6.0 + 2 * (k % 8)),
+            gas_key=gas_key,
+        )
+        for k in range(count)
+    }
+
+
+async def test_the_answer_keeps_every_key_and_adds_the_new_ones(
+    hass: HomeAssistant, hass_ws_client: Any
+) -> None:
+    _boiler, entry = await monitoring(hass)
+    client = await connect(hass, hass_ws_client)
+    entry.runtime_data.daily = {0.0: DaySummary.empty(0.0, DAY)}
+    result = (await client.ask("days"))["result"]
+    assert set(result) == DAYS_KEYS
+    assert set(result["signature"]) == SIGNATURE_KEYS
+    assert isinstance(result["gas_source"], str)
+    assert isinstance(result["gas_rates_offered"], bool)
+    for fit in ("observing", "control"):
+        assert set(result["signature"][fit]) == {"line", "reason", "days", "spread_k"}
+    assert result["signature"]["left_out"] == 0
+
+
+async def test_each_day_comes_with_its_unseen_hours_and_its_gas_source(
+    hass: HomeAssistant, hass_ws_client: Any
+) -> None:
+    _boiler, entry = await monitoring(hass)
+    client = await connect(hass, hass_ws_client)
+    entry.runtime_data.daily = {
+        0.0: replace(DaySummary.empty(0.0, DAY), unseen_hours=(3, 4), gas_key="a-source"),
+        DAY: replace(DaySummary.empty(DAY, 2 * DAY), unseen_hours=()),
+        2 * DAY: DaySummary.empty(2 * DAY, 3 * DAY),  # kept before both: none known
+    }
+    days = (await client.ask("days"))["result"]["days"]
+    assert [(d["unseen_hours"], d["gas_key"]) for d in days] == [
+        ([3, 4], "a-source"),
+        ([], ""),
+        (None, ""),
+    ]
+    since = (await client.ask("days", since=DAY))["result"]["days"]
+    assert [(d["unseen_hours"], d["gas_key"]) for d in since] == [([], ""), (None, "")]
+
+
+@pytest.mark.parametrize(
+    ("signals", "parameters", "section", "expected"),
+    [
+        ((Signal.GAS_METER,), None, {}, "meter"),
+        ((Signal.GAS_METER,), None, {"gas_use": True}, "meter"),
+        ((Signal.GAS_METER, Signal.MODULATION), RATES, {}, "meter"),
+        ((Signal.MODULATION,), RATES, {}, "modulation"),
+        ((Signal.MODULATION,), RATES, {"gas_use": True}, "modulation"),
+        ((Signal.GAS_METER,), None, {"gas_use": False}, "off"),
+        ((Signal.MODULATION,), RATES, {"gas_use": False}, "off"),
+        ((), None, {"gas_use": False}, "off"),
+        ((), None, {}, "off"),
+        ((), None, {"gas_use": True}, "none"),
+        ((Signal.MODULATION,), {"gas_at_min_power": 3.0}, {"gas_use": True}, "none"),
+        ((Signal.MODULATION,), None, {"gas_use": True}, "none"),
+        ((), None, {"heat_source": "oil"}, "not_offered"),
+        ((), None, {"heat_source": "oil", "gas_use": True}, "not_offered"),
+        ((), None, {"heat_source": "oil", "gas_use": False}, "not_offered"),
+        ((), None, {"heat_source": "electric", "gas_use": True}, "none"),
+    ],
+    ids=[
+        "meter",
+        "meter_switched_on",
+        "meter_before_modulation",
+        "modulation",
+        "modulation_switched_on",
+        "meter_gas_use_off",
+        "modulation_gas_use_off",
+        "nothing_gas_use_off",
+        "nothing",
+        "on_nothing_to_measure_by",
+        "modulation_one_rate",
+        "modulation_no_rates",
+        "oil",
+        "oil_gas_use_on",
+        "oil_gas_use_off",
+        "electric",
+    ],
+)
+async def test_the_days_name_the_gas_source_in_force(
+    hass: HomeAssistant,
+    hass_ws_client: Any,
+    signals: tuple[Signal, ...],
+    parameters: dict[str, float] | None,
+    section: dict[str, Any],
+    expected: str,
+) -> None:
+    _fake, _entry = await gas_entry(hass, *signals, parameters=parameters, **section)
+    client = await connect(hass, hass_ws_client)
+    assert (await client.ask("days"))["result"]["gas_source"] == expected
+
+
+@pytest.mark.parametrize(
+    ("section", "offered"),
+    [
+        ({}, True),  # a fuel not said keeps every field
+        ({"heat_source": "gas"}, True),
+        ({"heat_source": "lpg"}, True),
+        ({"heat_source": "other"}, True),
+        ({"heat_source": "electric"}, False),
+        ({"heat_source": "oil"}, False),
+        ({"heat_source": "gas", "gas_use": False}, True),  # offered whatever the switch says
+        ({"heat_source": "oil", "gas_use": True}, False),
+        ({"heat_source": "electric", "gas_use": True}, False),
+        # A relay that reads nothing else shows no modulation, so no rates to enter.
+        ({"heat_source": "gas", "connection": "relay", "relay_reads_boiler": False}, False),
+        ({"heat_source": "gas", "connection": "relay"}, False),  # flame and flow only mapped
+        ({"heat_source": "gas", "connection": "relay", "relay_reads_boiler": True}, True),
+        ({"connection": "relay", "relay_reads_boiler": False}, False),
+        ({"heat_source": "oil", "connection": "relay", "relay_reads_boiler": True}, False),
+        ({"heat_source": "gas", "connection": "opentherm_gw"}, True),
+        # Answers this version cannot read are no fuel and no relay: the fields stay.
+        ({"heat_source": "steam"}, True),
+        ({"heat_source": 5}, True),
+        ({"heat_source": ["oil"]}, True),
+        ({"heat_source": "gas", "connection": ["relay"]}, True),
+        ({"heat_source": "gas", "connection": "relay", "relay_reads_boiler": "no"}, False),
+    ],
+    ids=[
+        "fuel_not_said",
+        "gas",
+        "lpg",
+        "other",
+        "electric",
+        "oil",
+        "gas_use_off",
+        "oil_gas_use_on",
+        "electric_gas_use_on",
+        "relay_reads_nothing_else",
+        "relay_no_answer",
+        "relay_reads_boiler",
+        "relay_reads_nothing_else_no_fuel",
+        "oil_relay_reads_boiler",
+        "gateway",
+        "fuel_unknown_text",
+        "fuel_a_number",
+        "fuel_a_list",
+        "connection_a_list",
+        "relay_answer_a_text",
+    ],
+)
+async def test_the_days_say_whether_the_settings_offer_the_gas_rates(
+    hass: HomeAssistant, hass_ws_client: Any, section: dict[str, Any], offered: bool
+) -> None:
+    await gas_entry(hass, **section)
+    client = await connect(hass, hass_ws_client)
+    result = (await client.ask("days"))["result"]
+    assert result["gas_rates_offered"] is offered
+
+
+async def test_a_meter_with_a_unit_gives_it_and_an_estimate_gives_none(
+    hass: HomeAssistant, hass_ws_client: Any
+) -> None:
+    fake, _entry = await gas_entry(hass, Signal.GAS_METER)
+    client = await connect(hass, hass_ws_client)
+    meter = fake.entity(Signal.GAS_METER)
+    hass.states.async_set(meter, "1234.5", {"unit_of_measurement": "m³"})
+    result = (await client.ask("days"))["result"]
+    assert (result["gas_source"], result["gas_unit"]) == ("meter", "m³")
+    hass.states.async_set(meter, "1234.5", {"unit_of_measurement": "kWh"})  # it follows
+    assert (await client.ask("days"))["result"]["gas_unit"] == "kWh"
+
+
+@pytest.mark.parametrize(
+    "state",
+    ["unavailable", "unknown", "no_unit", "empty_unit", "gone"],
+)
+async def test_a_meter_whose_unit_is_not_known_now_is_still_a_meter(
+    hass: HomeAssistant, hass_ws_client: Any, state: str
+) -> None:
+    """The source is the settings'; the unit is what the entity says now. A meter that says none
+    is a meter with no unit — never an estimate, which the page words by the source."""
+    fake, _entry = await gas_entry(hass, Signal.GAS_METER)
+    client = await connect(hass, hass_ws_client)
+    meter = fake.entity(Signal.GAS_METER)
+    if state == "gone":
+        hass.states.async_remove(meter)
+    elif state == "no_unit":
+        hass.states.async_set(meter, "1234.5", {})
+    elif state == "empty_unit":
+        hass.states.async_set(meter, "1234.5", {"unit_of_measurement": ""})
+    else:
+        hass.states.async_set(meter, state, {})
+    result = (await client.ask("days"))["result"]
+    assert (result["gas_source"], result["gas_unit"]) == ("meter", None)
+
+
+async def test_an_estimate_from_the_modulation_has_no_unit(
+    hass: HomeAssistant, hass_ws_client: Any
+) -> None:
+    fake, _entry = await gas_entry(hass, Signal.MODULATION, parameters=RATES)
+    client = await connect(hass, hass_ws_client)
+    # A state with a unit on the modulation sensor is not a gas unit.
+    hass.states.async_set(fake.entity(Signal.MODULATION), "40", {"unit_of_measurement": "%"})
+    result = (await client.ask("days"))["result"]
+    assert (result["gas_source"], result["gas_unit"]) == ("modulation", None)
+
+
+async def test_the_signature_takes_only_the_days_of_the_gas_source_in_force(
+    hass: HomeAssistant, hass_ws_client: Any
+) -> None:
+    """D10: two sources never in one line — the days of the other source, and those kept with no
+    source, are left out and counted, and the groups' days and spread are those of the line."""
+    _boiler, entry = await monitoring(hass)
+    client = await connect(hass, hass_ws_client)
+    coordinator = entry.runtime_data
+    coordinator.gas_key = "b"
+    coordinator.daily = (
+        cold_days(8, 0, "a", offset=5.0) | cold_days(8, 20, "b") | cold_days(2, 40, "")
+    )
+    signature = (await client.ask("days"))["result"]["signature"]
+    assert [d["start"] for d in signature["days"]] == [(20 + k) * DAY for k in range(8)]
+    assert signature["left_out"] == 10
+    line = signature["observing"]["line"]
+    assert (line["slope"], line["intercept"]) == (pytest.approx(-0.8), pytest.approx(12.0))
+    assert (signature["observing"]["days"], signature["observing"]["spread_k"]) == (
+        8,
+        pytest.approx(14.0),
+    )
+    # The same days, the other source in force.
+    coordinator.gas_key = "a"
+    signature = (await client.ask("days"))["result"]["signature"]
+    assert [d["start"] for d in signature["days"]] == [k * DAY for k in range(8)]
+    assert signature["left_out"] == 10
+    assert signature["observing"]["line"]["intercept"] == pytest.approx(17.0)
+    # Every day is still in the days the answer carries.
+    assert len((await client.ask("days"))["result"]["days"]) == 18
+
+
+async def test_the_signature_shows_no_day_where_no_gas_source_is_in_force(
+    hass: HomeAssistant, hass_ws_client: Any
+) -> None:
+    _boiler, entry = await monitoring(hass)
+    client = await connect(hass, hass_ws_client)
+    coordinator = entry.runtime_data
+    assert coordinator.gas_key == ""  # no gas source mapped here
+    coordinator.daily = cold_days(8, 0, "") | cold_days(8, 20, "a")
+    result = (await client.ask("days"))["result"]
+    signature = result["signature"]
+    assert signature["days"] == []
+    assert signature["observing"]["line"] is None
+    assert signature["observing"]["reason"] == "too_few_days"
+    assert (signature["observing"]["days"], signature["observing"]["spread_k"]) == (0, None)
+    assert signature["comparison"] is None
+    assert len(result["days"]) == 16  # the days themselves are all there
+
+
+async def test_the_days_of_a_source_that_comes_back_count_again(
+    hass: HomeAssistant, hass_ws_client: Any
+) -> None:
+    """Gas use off and on again with the same source: the key in force is the same, so the older
+    days are shown again as soon as the key is."""
+    _boiler, entry = await monitoring(hass)
+    client = await connect(hass, hass_ws_client)
+    coordinator = entry.runtime_data
+    coordinator.daily = cold_days(8, 0, "a")
+    for key, shown in (("a", 8), ("", 0), ("b", 0), ("a", 8)):
+        coordinator.gas_key = key
+        signature = (await client.ask("days"))["result"]["signature"]
+        assert len(signature["days"]) == shown, key
+
+
+async def test_the_weeks_keep_their_band_from_every_day_whatever_the_source(
+    hass: HomeAssistant, hass_ws_client: Any
+) -> None:
+    """D10: the Use tab's weeks mix every source, as before — a second signature with no key
+    works out their band — so a second source changes nothing there."""
+    _boiler, entry = await monitoring(hass)
+    client = await connect(hass, hass_ws_client)
+    coordinator = entry.runtime_data
+
+    def fourteen(keys: tuple[str, str]) -> dict[float, DaySummary]:
+        return {
+            k * DAY: replace(
+                DaySummary.empty(k * DAY, (k + 1) * DAY),
+                observed_s=DAY,
+                outdoor_mean=-6.0 + k,
+                gas=12.0 - 0.8 * (-6.0 + k) + (0.5 if k % 2 else -0.5),
+                degree_days=15.0 - (-6.0 + k),
+                gas_key=keys[0] if k < 7 else keys[1],
+            )
+            for k in range(14)
+        }
+
+    coordinator.gas_key = "a"
+    coordinator.daily = fourteen(("a", "a"))
+    one_source = (await client.ask("days"))["result"]
+    coordinator.daily = fourteen(("a", "b"))
+    two_sources = (await client.ask("days"))["result"]
+    assert len(one_source["signature"]["days"]) == 14
+    assert len(two_sources["signature"]["days"]) == 7  # the signature shows one source only
+    assert two_sources["signature"]["left_out"] == 7
+    assert len(two_sources["weeks"]) == 2
+    assert two_sources["weeks"] == one_source["weeks"]
+    for week in two_sources["weeks"]:
+        assert week["low"] < week["per_degree_day"] < week["high"]
+
+
+async def test_asking_for_the_days_writes_nothing_to_the_boiler(
+    rig: Rig, hass_ws_client: Any
+) -> None:
+    """Control's level: the days, with sources mixed and a key in force or none, are read only —
+    the setpoint control writes is the curve's, as on any day, and the days command adds nothing
+    to what was written."""
+    await start(rig)
+    client = await connect(rig.hass, hass_ws_client)
+    coordinator = rig.entry.runtime_data
+    await rig.switch(True)
+    await rig.advance(30)
+    written = list(rig.gateway.calls)
+    assert ("setpoint", EXPECTED) in written
+    coordinator.daily = cold_days(8, 0, "a") | cold_days(8, 20, "b") | cold_days(3, 40, "")
+    for key in ("a", "b", ""):
+        coordinator.gas_key = key
+        reply = await client.ask("days")
+        assert reply["success"] is True
+        assert set(reply["result"]) == DAYS_KEYS
+    assert rig.gateway.calls == written
 
 
 async def test_the_curve_as_control_decides_it(rig: Rig, hass_ws_client: Any) -> None:
