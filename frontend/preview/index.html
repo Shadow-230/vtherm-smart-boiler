@@ -818,7 +818,15 @@
   const sampleGateway = () => {
     const now = Date.now() / 1000;
     const facts = { restarts_24h: 0, restarts_7d: 2, more: false, last_restart: now - 30 * 3600, since: now - 20 * 86400 };
-    return { at: now, gateway: { state: "ok", readings: [], facts, lists: {}, notes: [] } };
+    const reading = (signal, value) => ({ signal, state: "ok", value, unit: null, reported_at: now - 40, feeds: null });
+    const ignition = {
+      state: null,
+      readings: [reading("failed_ignitions", 12), reading("flame_losses", 0)],
+      facts: { failed_ignitions_24h: 1, failed_ignitions_7d: 3, flame_losses_24h: 0, flame_losses_7d: 0 },
+      lists: {},
+      notes: [{ code: "zero", signal: "flame_losses", values: {} }],
+    };
+    return { at: now, gateway: { state: "ok", readings: [], facts, lists: {}, notes: [] }, ignition };
   };
   // "Heat hot water now" as a request (I22.3), as the plugin's command answers it — sample
   // values: asked 4 minutes ago, the charge it brought begun a minute later; a press turns one on.
