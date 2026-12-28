@@ -20,14 +20,11 @@ def _number(value: object) -> float | None:
     """A finite number from a number or its text; ``None`` for anything else (a bool included)."""
     if isinstance(value, bool):
         return None
-    if isinstance(value, int | float):
+    if not isinstance(value, int | float | str):
+        return None
+    try:
         number = float(value)
-    elif isinstance(value, str):
-        try:
-            number = float(value)
-        except ValueError:
-            return None
-    else:
+    except ValueError, OverflowError:  # no number, or an integer too large for a float
         return None
     return number if math.isfinite(number) else None
 
