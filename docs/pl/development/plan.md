@@ -46,7 +46,7 @@ wyłączona. Kolejność i numery są decyzją właściciela z 2026-12-28.
 | Później | W11 | Co zastąpi korektę komfortu, jeśli cokolwiek; po jej analizie | w `plan-0.3.md` |
 | Później | W12 | Wolniejsze opadanie temperatury wody przy jej dolnej granicy, sprawdzone w symulatorze | w `plan-0.3.md` |
 | Później | W13 | Tryb „zastosuj” dla najniższej temperatury wody | w `plan-0.3.md` |
-| Później | W16 | Własna encja termostatu kotła: tryb podobny do termostatu | w `plan-0.3.md` |
+| Później | W15, W16 | Drugi tryb pracy: kocioł albo jego własny sterownik dostaje temperaturę i nastawę pokoju i sam ustala wodę; o włączeniu grzania nadal decyduje VT; przez ESPHome, EMS-ESP, własną encję termostatu kotła albo, gdy kocioł na to reaguje, przez bramkę OpenTherm; jeszcze bez wersji (właściciel, 2026-12-28) | w `plan-0.3.md` |
 | Później | W17 | Termostat ścienny jako zapas, gdy Home Assistant zawiedzie | w `plan-0.3.md` |
 | Później | — | Lepsza znajomość kotła (punkty S-60 z zakresu): odczyt jego własnych ustawień; gaz liczony z jego mocy, gdy nie podano zużycia gazu | w `plan-0.3.md` |
 | Później | W20 | I23.6: liczby z analiz trzymane rok w podsumowaniach dziennych, razem z doradcą (pierwsza część, I23.5, weszła w 0.2.5) | w `plan-0.3.md` |
@@ -158,7 +158,6 @@ w wydanie wstępne, weszło też w każde wydanie po nim.
 | Niewydane | T | Szablony urządzeń, pierwszy plan; zastąpiony planem T2–T11 | [`plan-t-device-templates.md`](../../en/development/plans/plan-t-device-templates.md) |
 | Niewydane | W1, W3 | Wezwanie ciepła i jego histereza; przeniesione do osobnej wtyczki, VTherm Fine-Grained Demand | w `plan-0.3.md` |
 | Niewydane | W6 | „Nie daje ciepła” trzymane kilka minut po przyjściu ciepła; SmartPI 1.1 robi to sam; porzucone | w `plan-0.3.md` |
-| Niewydane | W15 | Temperatura pokoju i nastawa wysyłane do kotła (ID 24 i 16); porzucone, potrzebę pokrywa W16 | w `plan-0.3.md` |
 | Niewydane | W50 | Wczesne ostrzeżenie, które przeszło, nieuruchamiane od nowa przy każdym scaleniu, dopóki wydania są te same; przeanalizowane i niezbudowane (właściciel, 2026-12-22): oszczędzałoby tylko czas maszyn GitHuba, na który nikt nie czeka; wraca, jeśli zadanie pull requesta poczeka na maszynę ponad 60 s | [`plan-w50-early-warning-once.md`](../../en/development/plans/plan-w50-early-warning-once.md) |
 
 Zakres: `docs/pl/specification/scope.md`. Własna ocena autora dotycząca jego instalacji:

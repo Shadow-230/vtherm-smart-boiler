@@ -46,7 +46,7 @@ numbers are the owner's of 2026-12-28.
 | Later | W11 | What replaces the comfort correction, if anything; after its analysis | in `plan-0.3.md` |
 | Later | W12 | A slower fall of the water near its floor, tried in the simulator | in `plan-0.3.md` |
 | Later | W13 | The "apply" mode of the lowest water temperature | in `plan-0.3.md` |
-| Later | W16 | A boiler's own thermostat entity: the thermostat-like mode | in `plan-0.3.md` |
+| Later | W15, W16 | The second way of working: the boiler, or its own controller, gets a room's temperature and setpoint and sets the water itself; heating on and off stay VT's; through ESPHome, EMS-ESP, a boiler's own thermostat entity or, for a boiler shown to react, an OpenTherm gateway; no version yet (the owner, 2026-12-28) | in `plan-0.3.md` |
 | Later | W17 | The wall thermostat as a fallback when Home Assistant fails | in `plan-0.3.md` |
 | Later | — | The boiler known better (the scope's S-60 items): its own settings read; the gas worked out from its power where no gas rate is given | in `plan-0.3.md` |
 | Later | W20 | I23.6: the analyses' figures kept a year in the daily summaries, with the advisor (its first part, I23.5, went out in 0.2.5) | in `plan-0.3.md` |
@@ -158,7 +158,6 @@ items went out again in each release after it.
 | Not released | T | Device templates, the first plan; replaced by the plan of T2–T11 | [`plan-t-device-templates.md`](plans/plan-t-device-templates.md) |
 | Not released | W1, W3 | The heat call and its hysteresis; moved to a separate plugin, VTherm Fine-Grained Demand | in `plan-0.3.md` |
 | Not released | W6 | "Gives no heat" held a few minutes after heat comes; SmartPI 1.1 does it itself; dropped | in `plan-0.3.md` |
-| Not released | W15 | Room temperature and setpoint sent to the boiler (IDs 24 and 16); dropped, W16 covers the need | in `plan-0.3.md` |
 | Not released | W50 | An early warning that passed not run again at every merge while the same releases are out; analysed and not built (the owner, 2026-12-22): it would save only GitHub's machine time, which nobody waits for; it comes back if a pull request's job waits over 60 s for a machine | [`plan-w50-early-warning-once.md`](plans/plan-w50-early-warning-once.md) |
 
 Scope: `docs/en/specification/scope.md`. The author's own assessment of their installation:

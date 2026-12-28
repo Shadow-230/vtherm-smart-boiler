@@ -136,7 +136,7 @@ the water temperature after them).
     from the boiler —, with W32 (the water following the emitters that call, in any layout);
   - more mixing valves and pumps (W14's rest);
   - the water temperature: W11's successor after its analysis, W12, W13;
-  - the thermostat-like mode: W16, then W17;
+  - the thermostat-like mode: W15 with W16, then W17;
   - the boiler known better: scope's S-60 read-only items (MemberID and supported messages, the
     condensing indicator, the installer settings read), the gas estimated from the boiler's power
     where no gas rate is given;
@@ -204,7 +204,7 @@ the water temperature after them).
   (deferred entirely, 2026-12-15); the issues to SmartPI's author (°F) and VT's author (the safety
   state); more devices built in; device templates T1 (testers) and T12 (the owner starts it);
   `DASHBOARD_VERSIONS` (when the dashboard moves into VT).
-- **Dropped (2026-12-15):** W6, W15 (each says why); W4 too, until 2026-12-28 (back with W2). **Done:** the Marketplace's default list
+- **Dropped (2026-12-15):** W6 (it says why); W4 and W15 too, until 2026-12-28 (back with W2 and W16). **Done:** the Marketplace's default list
   and VT's plugin list (the owner).
 
 ## Where 0.3 comes from
@@ -448,20 +448,65 @@ Fine-Grained Demand on 2026-12-14 and are kept here as the record.
 
 ### D. The thermostat-like mode
 
-- **W15 ✅ Dropped (the owner, 2026-12-15). IDs 24 and 16** (`plan-i8-boiler-forms.md` G): the boiler gets the room temperature and setpoint, or
-  their difference, of the zone asking for heat that lacks most, and sets its own water — through
-  the OTGW's `RT`/`BS` (with `AA` where there is no thermostat) or entities the user picks. Off by
-  default, only for a boiler shown to react to IDs 16/24; hidden in the options until it works
-  (I8.4a). Checks first (scope §11): an OTGW with and without a thermostat, the firmware that added
-  `RT`/`BS`, what ESPHome OpenTherm and EMS-ESP take. No published evidence was found that real
-  boilers use IDs 16/24. W16 covers the need of a boiler that sets its own water.
-- **W16 A boiler's own thermostat entity** (the owner, 2026-12-06; VT issue #2154): a `climate`
-  entity the user picks gets as its setpoint its own room temperature plus the zone's shortfall;
-  heat and off stay VT's. Off by default, only where the boiler sets its water from that setpoint.
-  To decide in its step plan, then write into scope §5: the zone and its shortfall; the setpoint
-  within the entity's limits and step; sent on a change only and not too often; what the hand-back
-  puts back (first idea: the setpoint from before control); how the user sees whether the boiler
-  acts on it.
+- **The second way of working: the boiler gets the rooms' temperature (W15 with W16; the owner,
+  2026-12-28).** Beside control from end to end as today, the user may choose that the plugin gives the
+  boiler, or its own controller, a room's temperature and setpoint, and that controller sets the water.
+  One way at a time. The description is scope §5, "The thermostat-like mode"; no version is set yet.
+  - **Settled (the owner, 2026-12-28):** heating on and off stay VT's (or Zone Boiler Demand's, through
+    VT); the values do not jump all the time: the choice of the room is held. The largest shortfall or
+    the lowest temperature is still open (below).
+  - **What others do** (VT discussions #450, #2068 and #2100, VT issue #2154, the Zoned Heating
+    integration, Netica's blueprint): all take the room with the largest shortfall, setpoint less
+    temperature; none takes the lowest temperature; the blueprint offers an average too, VTherm Demand
+    Manager a choice of ways. #2068 asks to keep the room on nearly equal shortfalls and to choose again
+    at once when it no longer counts. No source gives a time or a difference.
+  - **The room, proposed; the numbers are the plugin's own and provisional:**
+    1. Rooms that count: calling for heat, a trusted temperature, no open window.
+    2. The one with the largest shortfall is taken; both values are that room's, never mixed.
+    3. It is held for at least 15 minutes. After that another takes its place only with a shortfall
+       larger by 0.3 K or more (the margin of `core/critical_zone.py`).
+    4. The hold ends at once when the room is switched off, its window opens, its temperature is no
+       longer known or trusted, or VT no longer has it. A pause between two pulses of its cycle does not
+       end it: only no call for 15 minutes, or one of its cycles where longer (W32's rule for a claim).
+    5. The held room's own values go on being sent: to 0.1 K, on a change only, at most every 5 minutes; a
+       new setpoint or another room at once.
+    6. With no room that counts, nothing is made up: the values are withdrawn, and heating goes off when
+       VT says so. While a room calls, the shortfall sent is never below a small least one (scope §5).
+  - **W61, W2 and W4 beside it:** they act through heating on and off, so they need a heating switch. A
+    least burn cannot be kept: the boiler's own controller may end a burn.
+  - **W15 The values through an OpenTherm gateway (IDs 24 and 16).** Dropped on 2026-12-15 for want of
+    evidence that boilers use them; back on 2026-12-28 by the owner, who knows that it depends on the
+    boiler. Facts (the gateway's documentation, changelog and source 6.8, read on 2026-12-28):
+    - `BS` (the setpoint) came with firmware 6.5 and `RT` (the temperature) with 6.7, both for the
+      PIC16F1847 only: the older PIC16F88 (5.8) has neither. `RT` was made for a heat pump (Weheat);
+      6.8 corrects its start value, so 6.8 is the least version.
+    - With no thermostat the gateway sends them only once `AA=24` and `AA=16` are in its stored list.
+      The user adds them by hand, as in W29-Q1 (a); a boiler that never answers blocks that list
+      ([`plan-w29-gateway-health.md`](plan-w29-gateway-health.md), fact 10).
+    - With no thermostat and no `CS` the gateway keeps heating off and asks for no warm water. **So the
+      plugin goes on sending `CS` and `CH` every 30 s, as today, and adds the room's values.** The water in
+      `CS` is the curve's, inside its limits: a boiler that ignores the room's values heats as today. The
+      gateway's own watch stays whole: with Home Assistant gone `CS` lapses within about two minutes and
+      heating stops, or a wired thermostat takes over. `CS` below 8 is never used for this: it does not lapse.
+    - **`RT` and `BS` never lapse.** With Home Assistant gone the last values stay until the gateway
+      restarts. So the shortfall sent has a cap, and both are cleared (`RT=0`, `BS=0`) when no room calls
+      and at the hand-back. A boiler that ignores `CS` and heating on/off as well could go on heating
+      by the last values: refused, once a test shows it.
+    - Off by default; offered only after a test on that boiler shows that it reacts to the values and
+      still stops when told. How the test is made is for the step plan.
+  - **W16 The values to a controller that has its own room input** (the owner, 2026-12-06; VT issue
+    #2154), three ways by the device:
+    - *a sensor of the plugin's* with the room's temperature, and the setpoint written to the
+      controller's `climate`: an ESPHome thermostat that sets its water itself reads such a sensor
+      (ESPHome's OpenTherm documentation, "Basic PID thermostat");
+    - *EMS-ESP's remote thermostat* (`remotetemp`): where the boiler's main thermostat allows one and
+      has room influence on; -1 ends it. What it does when the values stop was not found;
+    - *a boiler's own thermostat entity:* a `climate` the user picks gets as its setpoint its own room
+      temperature plus the shortfall. Off by default, only where the boiler sets its water from it.
+    To decide in the step plan, then write into scope §5: the setpoint within the entity's limits and
+    step; what the hand-back puts back (first idea: the setpoint from before control); how the user sees
+    whether the boiler acts on it.
+  - **Open for the owner:** the largest shortfall or the lowest temperature; the version.
 - **W17 The wall thermostat as a fallback for Home Assistant failing** (`plan-i8-boiler-forms.md` I1; "0.3
   at the earliest"): one way, VT to the thermostat, off by default; rounded to its step; never
   stored in its permanent memory; nothing sent in the recognition period.
@@ -795,7 +840,7 @@ owner's decisions, Opus for the coder and negative tests at its input boundaries
    later.
 5. **The comfort correction (W11):** after its analysis.
 6. **The thermostat-like mode** — answered (2026-12-15): W15 dropped; W16, then W17, in their
-   release.
+   release. W15 is back since 2026-12-28, with W16.
 7. **The order** — 0.3 and 0.4 set (2026-12-15); after them, the circuits or the water temperature
    first: when they are planned.
 8. **Group F** — answered (2026-12-15): all in 0.3; W27 without a new cap. What the step plans of
