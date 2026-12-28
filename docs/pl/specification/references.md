@@ -168,11 +168,11 @@ odwołania nadal da się odnaleźć; tego, co opisują, nie ma już we wtyczce.
 
 | Kod | Przykład | Co to jest | Gdzie jest wyjaśniony |
 |---|---|---|---|
-| scenariusz | `C5`, `N2`, `L1` | jeden test, który odgrywa program J4: litera i liczba | program `devenv/j4/run.py` i skrypty obok; wyniki w [raporcie z testów 0.2.3](../../en/testing/reports/0.2.3.md), §4, potem w raportach [0.2.5](../../en/testing/reports/0.2.5.md), [0.2.7](../../en/testing/reports/0.2.7.md), [0.2.8](../../en/testing/reports/0.2.8.md) i [0.3.0](../../en/testing/reports/0.3.0.md), §4 |
+| scenariusz | `C5`, `N2`, `L1` | jeden test, który odgrywa program J4: litera i liczba | program `devenv/j4/run.py` i skrypty obok; wyniki w [raporcie z testów 0.2.3](../../en/testing/reports/0.2.3.md), §4, potem w raportach [0.2.5](../../en/testing/reports/0.2.5.md), [0.2.7](../../en/testing/reports/0.2.7.md), [0.2.8](../../en/testing/reports/0.2.8.md) i [0.3.0](../../en/testing/reports/0.3.0.md), §4, oraz [0.3.1](../../en/testing/reports/0.3.1.md) |
 | `MV1` do `MV8` | `MV3` | scenariusze obiegu za zaworem mieszającym | [plan-i28-mixing-control.md](../../en/development/plans/plan-i28-mixing-control.md), [plan-i29-mixing-views.md](../../en/development/plans/plan-i29-mixing-views.md); `devenv/j4/mixing.py` |
 | `OC1` do `OC6` | `OC2` | scenariusze centralnego ogrzewania wyłączanego powyżej temperatury zewnętrznej; `OC6`, czujnika zewnętrznego pominiętego także po restarcie | [plan-w33-outdoor-cutoff.md](../../en/development/plans/plan-w33-outdoor-cutoff.md); `devenv/j4/cutoff.py` |
 | `DB1` | `DB1` | scenariusz, który montuje wtyczkę w prawdziwym VTherm Dashboard i sprawdza, że się rysuje | [plan-i25-hot-water-setpoint.md](../../en/development/plans/plan-i25-hot-water-setpoint.md), I25.5; `devenv/j4/vt_dashboard.py` |
-| `code a` do `code bf` | `code ad` | jedna sesja J4: jedna wersja kodu, wgrana i przetestowana; kody idą po kolei: `a`, `b` … `z`, `aa` … `ap`, potem `as` do `az` (bez `aq` i `ar`) oraz `ba` do `bf` | lista niżej |
+| `code a` do `code bg` | `code ad` | jedna sesja J4: jedna wersja kodu, wgrana i przetestowana; kody idą po kolei: `a`, `b` … `z`, `aa` … `ap`, potem `as` do `az` (bez `aq` i `ar`) oraz `ba` do `bg` | lista niżej |
 | `F-n` w ustaleniach raportu | `F7` | ustalenie z przebiegu J4 | raport z testów, §7 |
 | `L-n` w ustaleniach raportu | `L6` | znane ograniczenie znalezione w przebiegu J4 | raport z testów, §7 |
 
@@ -190,6 +190,7 @@ Gdzie wymieniony jest kod każdej sesji, według jego litery:
 | `ao`, `ap` | [raport z testów 0.2.7](../../en/testing/reports/0.2.7.md), §4 |
 | `as` do `au` | [raport z testów 0.2.8](../../en/testing/reports/0.2.8.md), §4 |
 | `av` do `bf` | [raport z testów 0.3.0](../../en/testing/reports/0.3.0.md), §4 |
+| `bg` | [raport z testów 0.3.1](../../en/testing/reports/0.3.1.md) |
 
 Obok, w tym samym katalogu, są raporty prostym językiem, `<data>-test-report.md`: do 0.2.7 jeden na
 każdy przebieg, niektóre z kodem w nazwie (`2026-12-18-ao-test-report.md`), a od 0.2.8 jeden na całą
