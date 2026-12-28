@@ -103,10 +103,9 @@ function weather(data: StartsData, words: StartsWords): string | null {
   const { week, before } = data;
   if (week.starts === null || before.starts === null) return null;
   if (week.outdoor === null || before.outdoor === null) return words.t("starts_weather_only");
-  return words.t("starts_weather", {
-    now: formatTemperature(week.outdoor, words.language),
-    before: formatTemperature(before.outdoor, words.language),
-  });
+  // A number and its unit stay on one line.
+  const whole = (celsius: number) => formatTemperature(celsius, words.language).replace(" ", "\u00a0");
+  return words.t("starts_weather", { now: whole(week.outdoor), before: whole(before.outdoor) });
 }
 
 function dateText(slot: DaySlot, words: StartsWords): string {
