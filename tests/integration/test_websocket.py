@@ -550,7 +550,137 @@ async def test_the_signature_shows_no_day_where_no_gas_source_is_in_force(
     assert signature["observing"]["reason"] == "too_few_days"
     assert (signature["observing"]["days"], signature["observing"]["spread_k"]) == (0, None)
     assert signature["comparison"] is None
+    # Each of the 16 days would have been shown but for its source: all are counted as left out.
+    assert signature["left_out"] == 16
     assert len(result["days"]) == 16  # the days themselves are all there
+
+
+async def restart(
+    hass: HomeAssistant,
+    entry: MockConfigEntry,
+    *,
+    meter: str | None = None,
+    gas_use: bool | None = None,
+):
+    """Unload the entry (which writes its store), change its options as the settings would —
+    the gas meter picked, the gas use switched — and set it up again: a new coordinator that
+    reads the days the old one kept. Returns it."""
+    assert await hass.config_entries.async_unload(entry.entry_id)
+    await hass.async_block_till_done()
+    changed = dict(entry.options)
+    if meter is not None:
+        changed["signals"] = {**changed["signals"], "gas_meter": meter}
+    if gas_use is not None:
+        changed["boiler"] = {**changed.get("boiler", {}), "gas_use": gas_use}
+    hass.config_entries.async_update_entry(entry, options=changed)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done(wait_background_tasks=True)
+    return entry.runtime_data
+
+
+async def metered_house(hass: HomeAssistant, hass_ws_client: Any):
+    """A monitor-only entry with a registered gas meter A, a second registered meter B, and a
+    client; the coordinator keeps eight cold days long past, measured with meter A."""
+    from homeassistant.helpers import entity_registry as er
+    from homeassistant.util import dt as dt_util
+
+    registry = er.async_get(hass)
+    fake = FakeBoiler(hass, (Signal.FLAME, Signal.FLOW, Signal.GAS_METER))
+    fake.set_many({Signal.FLAME: False, Signal.FLOW: 30.0})
+    meter_a = registry.async_get_or_create(
+        "sensor", "fake", "gas_meter", suggested_object_id="fake_gas_meter"
+    ).entity_id
+    meter_b = registry.async_get_or_create(
+        "sensor", "fake", "gas_meter_b", suggested_object_id="other_gas_meter"
+    ).entity_id
+    entry = entry_for(fake)
+    assert entry.options["signals"]["gas_meter"] == meter_a
+    await setup(hass, entry)
+    client = await connect(hass, hass_ws_client)
+    now = dt_util.utcnow().timestamp()
+    first = int(now // DAY) - 150
+    coordinator = entry.runtime_data
+    coordinator._keep_days(list(cold_days(8, first).values()), now)
+    return entry, client, (meter_a, meter_b), now, first
+
+
+def shown_and_left_out(result: dict[str, Any]) -> tuple[list[float], int]:
+    signature = result["signature"]
+    return [day["start"] for day in signature["days"]], signature["left_out"]
+
+
+async def test_another_meter_leaves_the_older_days_out_and_the_first_brings_them_back(
+    hass: HomeAssistant, hass_ws_client: Any, hass_storage: dict[str, Any]
+) -> None:
+    """D9's table through the coordinator and the page's answer: the kept days stay as they were
+    stamped; the signature shows those of the meter in force and counts the others as left out.
+    Another meter picked: the old days are left out; back to the first: they show again; the
+    same meter renamed: nothing changes."""
+    from homeassistant.helpers import entity_registry as er
+
+    entry, client, (meter_a, meter_b), now, first = await metered_house(hass, hass_ws_client)
+    key_a = entry.runtime_data.gas_key
+    assert key_a != ""
+    a_days = [(first + k) * DAY for k in range(8)]
+    result = (await client.ask("days"))["result"]
+    assert result["gas_source"] == "meter"
+    assert shown_and_left_out(result) == (a_days, 0)
+
+    # Another meter is picked.
+    coordinator = await restart(hass, entry, meter=meter_b)
+    key_b = coordinator.gas_key
+    assert key_b not in ("", key_a)
+    result = (await client.ask("days"))["result"]
+    assert result["gas_source"] == "meter"
+    assert shown_and_left_out(result) == ([], 8)
+    kept = [day for day in result["days"] if day["start"] in a_days]
+    assert [day["gas_key"] for day in kept] == [key_a] * 8  # the old days keep their key
+    # Days summarised with meter B come in under B's key.
+    b_days = cold_days(3, first + 20)
+    coordinator._keep_days(list(b_days.values()), now)
+    result = (await client.ask("days"))["result"]
+    assert shown_and_left_out(result) == (sorted(b_days), 8)
+
+    # Back to meter A: its days show again, those of B are now the ones left out.
+    coordinator = await restart(hass, entry, meter=meter_a)
+    assert coordinator.gas_key == key_a
+    result = (await client.ask("days"))["result"]
+    assert shown_and_left_out(result) == (a_days, 3)
+    keys = {day["start"]: day["gas_key"] for day in result["days"]}
+    assert {keys[start] for start in a_days} == {key_a}
+    assert {keys[start] for start in b_days} == {key_b}
+
+    # The same meter renamed: its registry source stays, so the key and the days do.
+    renamed = "sensor.renamed_gas_meter"
+    er.async_get(hass).async_update_entity(meter_a, new_entity_id=renamed)
+    coordinator = await restart(hass, entry, meter=renamed)
+    assert coordinator.gas_key == key_a
+    assert shown_and_left_out((await client.ask("days"))["result"]) == (a_days, 3)
+
+
+async def test_gas_use_off_shows_no_day_and_changes_no_key_and_on_again_shows_them(
+    hass: HomeAssistant, hass_ws_client: Any, hass_storage: dict[str, Any]
+) -> None:
+    entry, client, _meters, _now, first = await metered_house(hass, hass_ws_client)
+    key_a = entry.runtime_data.gas_key
+    a_days = [(first + k) * DAY for k in range(8)]
+
+    coordinator = await restart(hass, entry, gas_use=False)
+    assert coordinator.gas_key == ""
+    result = (await client.ask("days"))["result"]
+    assert result["gas_source"] == "off"
+    shown, left_out = shown_and_left_out(result)
+    assert shown == []
+    assert left_out == 8  # each would have been shown but for the source
+    kept = [day for day in result["days"] if day["start"] in a_days]
+    assert [day["gas_key"] for day in kept] == [key_a] * 8  # the days' keys are not touched
+    assert {day.gas_key for day in coordinator.daily.values() if day.start in a_days} == {key_a}
+
+    coordinator = await restart(hass, entry, gas_use=True)
+    assert coordinator.gas_key == key_a  # the same source: the same key
+    result = (await client.ask("days"))["result"]
+    assert result["gas_source"] == "meter"
+    assert shown_and_left_out(result) == (a_days, 0)
 
 
 async def test_the_days_of_a_source_that_comes_back_count_again(
