@@ -273,8 +273,9 @@ docs/                                     the documentation, one folder per lang
   page's command (`websocket_api.signature_in_use`), each line told by its two ends. Under the
   warning about VT's outdoor sensor the alarms tool adds `outdoor`: `sensors`, `silent_since`,
   `rooms_cut` and, where there are any, `rooms_not_exposed`, a number. The mixing circuits' answers
-  name an entity only where it is exposed to the assistant asking, else "set, not exposed"; the MQTT top topic and node never by their values — the journal says `redacted`, the
-  settings only set or empty. A call finds the running entry each time; it answers
+  name an entity only where it is exposed to the assistant asking, else "set, not exposed"; the
+  MQTT top topic and node never by their values — the journal says `redacted`, the settings only
+  set or empty. A call finds the running entry each time; it answers
   `ToolResult(data=…)` from the builders the page's commands use — `websocket_api.py`'s
   `alarms_view`, `journal_view`, `thermostat_view` and `hot_water_view`, `sensor.py`'s
   `burner_metrics`, `verdict_attributes`, `curve_water_attributes` and `curve_water_now`, the

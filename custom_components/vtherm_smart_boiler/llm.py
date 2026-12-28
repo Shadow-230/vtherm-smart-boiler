@@ -151,9 +151,10 @@ PROMPT = (
     "Smart Boiler for Versatile Thermostat watches the home's boiler for Versatile Thermostat "
     "and, where the user switched its control on, sets the boiler's water temperature. Its "
     f"tools ({DOMAIN}__…) tell the boiler's state, its alarms, what the plugin noted and why, "
-    "the burner's starts, the last weeks' starts and gas, the heating curve, the rooms as the "
-    "boiler sees them, hot water and the plugin's settings. They only read: none of them changes "
-    "the boiler, a setting or hot water. Temperatures are in the unit each answer names."
+    "the burner's starts, their last four weeks and the heating gas against the weather, the "
+    "heating curve, the rooms as the boiler sees them, hot water and the plugin's settings. They "
+    "only read: none of them changes the boiler, a setting or hot water. Temperatures are in the "
+    "unit each answer names."
 )
 INVALID_ARGUMENTS = "invalid_arguments"
 FAILED = "failed"
@@ -527,7 +528,7 @@ def _change(ask: Ask, change: Mapping[str, Any]) -> dict[str, Any]:
     }
 
 
-# --- the seven tools ------------------------------------------------------------------------
+# --- the nine tools -------------------------------------------------------------------------
 
 
 class BoilerStatusTool(ReadTool):
@@ -856,7 +857,8 @@ class AlarmsTool(ReadTool):
 def _outdoor_silent(ask: Ask) -> dict[str, Any]:
     """W21: what the warning about VT's outdoor sensor found, as its entity's attributes have it:
     the sensors, an ID only where it is exposed; since when they are silent; the rooms VT has cut
-    so far, by name only where the VT thermostat is exposed, the others counted."""
+    so far, each by its own VT thermostat's name and only where that is exposed, the others
+    counted."""
     finding = ask.coordinator.outdoor_finding
     sensors = () if finding is None else finding.sensors
     held = () if finding is None else finding.held
@@ -865,7 +867,7 @@ def _outdoor_silent(ask: Ask) -> dict[str, Any]:
     return {
         "sensors": [_entity_told(ask, sensor) for sensor in sensors],
         "silent_since": None if finding is None else _time(finding.since),
-        "rooms_cut": ask.coordinator.link.zone_names(told),
+        "rooms_cut": [ask.coordinator.link.thermostat_name(room) for room in told],
         **({"rooms_not_exposed": hidden} if hidden else {}),
     }
 
@@ -1184,22 +1186,25 @@ class AnalysesTool(ReadTool):
     name = f"{DOMAIN}__analyses"
     title = "Boiler analyses"
     description = (
-        "The boiler over the last weeks, as Smart Boiler for Versatile Thermostat's page shows it "
-        "on its tab Analyses. burner_starts: the heating starts (without hot water) of each of "
+        "The boiler over weeks and months, as Smart Boiler for Versatile Thermostat's page shows "
+        "it on its tab Analyses. burner_starts: the heating starts (without hot water) of each of "
         "the last 28 days, today left out — data: whole, part (the flame was not known for part "
         "of the day, so there may have been more starts) or none (no data, never 0 starts) —, "
         "their means over the last 7 days, the 7 before and all days, each with the mean outdoor "
         "temperature, as the weather alone changes the number of starts, and by_hour, the mean "
         "starts of each clock hour from 00 to 23; a mean needs 4 whole days, else null. "
-        "energy_signature: heating gas a day against the outdoor temperature, for the days the "
-        "plugin only watched the boiler (observing) and those it controlled it (control): each "
-        "group's days, its line where there is one, else the reason (too_few_days, "
-        "too_little_spread of outdoor temperatures, not_heating, too_scattered), and comparison: "
-        "the gas of both at one outdoor temperature and the change under control in percent "
-        "(negative: less gas), with its likely range; only with difference_shown true is it a "
-        "difference the days can show. gas_source: meter, modulation (an estimate), none (nothing "
-        "set up), off, not_offered (this boiler has no gas); days_left_out: days of another gas "
-        "source. Use it for 'does the boiler start more often than last week?', 'at what hours "
+        "energy_signature: heating gas a day against the outdoor temperature, over every day kept, "
+        "up to a year, not the last weeks alone: for the days the plugin only watched the boiler "
+        "(observing) and those it controlled it (control). Each group: days, its heating days "
+        "with gas; its line where there is one, else the reason (too_few_days, too_little_spread "
+        "of outdoor temperatures, not_heating, too_scattered). comparison: the gas of both at one "
+        "outdoor temperature and the change under control in percent (negative: less gas), with "
+        "its likely range; only with difference_shown true is it a difference the days can show; "
+        "null: a line is missing, or the two saw no outdoor temperature in common — nothing can "
+        "be said of a saving, which is not the same as none. gas_unit null: the unit is not known, "
+        "do not assume m³. gas_source: meter, modulation (an estimate), none (nothing set up), "
+        "off, not_offered (this boiler has no gas); days_left_out: days of another gas source. "
+        "Use it for 'does the boiler start more often than last week?', 'at what hours "
         "does it start most?', 'does the control save gas?'. Temperatures in temperature_unit."
     )
 
@@ -1243,7 +1248,7 @@ class AnalysesTool(ReadTool):
 def _starts_mean(ask: Ask, mean: StartsMean) -> dict[str, Any]:
     return {
         "whole_days": mean.whole_days,
-        "starts_a_day": _round(mean.starts, 1),
+        "starts_a_day": _round(mean.starts, 2),
         "outdoor": ask.temperature(mean.outdoor),
     }
 
@@ -1271,12 +1276,13 @@ def _signature_group(ask: Ask, group: SignatureFit) -> dict[str, Any]:
 
 
 def _signature_change(ask: Ask, compared: Comparison | None) -> dict[str, Any] | None:
-    """Both groups' gas at one outdoor temperature, and the change under control in percent."""
+    """Both groups' gas at one outdoor temperature, and the change under control in percent: no
+    less than all of it, as the page caps it."""
     if compared is None:
         return None
 
     def percent(share: float | None) -> float | None:
-        return None if share is None else _round(share * 100.0, 1)
+        return None if share is None else _round(max(share, -1.0) * 100.0, 1)
 
     return {
         "outdoor": ask.temperature(compared.outdoor),

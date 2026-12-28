@@ -2795,11 +2795,11 @@ The plugin has no MCP code of its own: Home Assistant serves its tools.
 
 | Tool | Answers |
 |---|---|
-| Boiler status | whether the burner is on and its modulation, flow and return water, the outdoor temperature, the water pressure, hot water, the state of control with its reasons, the restarts of the boiler's interface, and the boiler's failed ignitions and flame losses |
-| Boiler alarms | the alarms and warnings on now, with their reasons, since when and their evidence, and the six check points; under the warning about the outdoor sensor, the silent sensor and the rooms VT has cut |
+| Boiler status | whether the burner is on and its modulation, flow and return water, the outdoor temperature, the water pressure, hot water, the state of control with its reasons. Also the restarts of the boiler's interface, and the boiler's failed ignitions and flame losses |
+| Boiler alarms | the alarms and warnings on now, with their reasons, since when and their evidence, and the six check points. The warning about the outdoor sensor names that sensor and the rooms VT has cut |
 | Boiler journal | what the plugin noted and why, newest first — the last 24 hours by default, at most 7 days |
 | Boiler burner | starts per hour, the median burn, short burns, burner hours, and the boiler diagnosis with its reasons, the days each figure covers, its method and why it is provisional |
-| Boiler analyses | what the tab **Analyses** shows of the last weeks: the burner's starts of each of the last 28 days and by hour, this week against the week before with the outdoor temperature, and the gas against the weather, watched and under control |
+| Boiler analyses | what the tab **Analyses** shows: the burner's starts of the last 28 days, by day and by hour, and this week against the week before. Also the gas against the weather over all days kept, up to a year, watched and under control |
 | Heating curve | the curve's slope and shift, the water it gives now, the lowest and highest water, and the suggested minimum flow temperature for mild weather |
 | Rooms and the boiler | each VT thermostat as the boiler sees it: calling now, its circuit, whether it needs heat most there, how far it is below its setpoint, its window |
 | Hot water | hot water now, the last charges, and the **Heat hot water now** request: whether one is on, why a press would be refused now, and how the last one ended |

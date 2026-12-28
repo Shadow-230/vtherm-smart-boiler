@@ -119,10 +119,11 @@ Step by step, and by hand: [user guide, section 2][guide-install]. Then the
   administrator, and by automations. Where VT's own VTherm Dashboard is installed, the plugin
   shows there too — its alarms, the boiler now, a Boiler tab, a widget on each thermostat and its
   settings — with nothing to set up.
-- **Ask an AI assistant about the boiler.** Eight read-only tools in Home Assistant's **Assist**
-  set — the status, the alarms, the journal, the burner and the diagnosis, the curve, the rooms,
-  hot water, the settings — offered while one of the plugin's entities is exposed to voice assistants. None
-  changes anything; what a tool answers goes to the AI provider you chose.
+- **Ask an AI assistant about the boiler.** Nine read-only tools in Home Assistant's **Assist**
+  set — the status, the alarms, the journal, the burner and the diagnosis, the analyses, the
+  curve, the rooms, hot water, the settings — offered while one of the plugin's entities is
+  exposed to voice assistants. None changes anything; what a tool answers goes to the AI provider
+  you chose.
 - Every option has a cautious default and a text that says what it does and what it risks.
 
 # How it looks

@@ -71,14 +71,14 @@ def recent_starts(days: Iterable[DaySummary], today: date, zone: tzinfo) -> Rece
 
 
 def _by_date(days: Iterable[DaySummary], zone: tzinfo) -> dict[date, DaySummary]:
-    """The summaries by the date they start on; of two of one date the one from its midnight,
-    else the later one."""
+    """The summaries by the date they start on; of two of one date the one from its first moment
+    (01:00 where the clocks skip midnight), else the later one."""
     kept: dict[date, DaySummary] = {}
     for summary in sorted(days, key=lambda found: found.start):
-        begins = _local(summary.start, zone)
-        other = kept.get(begins.date())
-        if other is None or _local(other.start, zone).time() != time.min:
-            kept[begins.date()] = summary
+        day = _local(summary.start, zone).date()
+        other = kept.get(day)
+        if other is None or other.start != datetime.combine(day, time.min, zone).timestamp():
+            kept[day] = summary
     return kept
 
 
