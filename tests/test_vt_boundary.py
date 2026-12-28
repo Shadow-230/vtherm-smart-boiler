@@ -98,8 +98,9 @@ READS: dict[tuple[str, str], str] = {
     # W62: the entities of the rooms' valves and relays, which VT names in entry_infos: the user's
     # own devices.
     ("vtherm_link.py", "VThermLink._path_state"): (
-        "the valve entities (VT's underlying_entity_ids of an over_valve, opening_degree_entity_ids "
-        "of an over_climate whose valve VT regulates) and the relays of an over_switch, which VT "
+        "the valve entities (VT's underlying_entity_ids of an over_valve, "
+        "opening_degree_entity_ids of an over_climate whose valve VT regulates) and the relays "
+        "of an over_switch, which VT "
         "names in entry_infos: the user's own devices, their states and the valve's max, for "
         "the low-flow warning only, never for control (W62)"
     ),

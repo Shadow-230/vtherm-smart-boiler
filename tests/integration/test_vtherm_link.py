@@ -1621,11 +1621,11 @@ async def test_an_over_valve_that_names_no_valve_list_has_no_way(
     hass: HomeAssistant, zones: FakeZones, listed: object
 ) -> None:
     """Negative (missing, wrong type): no list, an empty one, a text, a number or a mapping
-    instead of a list — the way is not known."""
+    instead of a list — a zone with no list cannot tell: not told, no way."""
     living = zones.add("living", hvac_action="heating")
     zones.give_valves("living", 40)
     zones.configure("living", underlying_entity_ids=listed)
-    assert way(VThermLink(hass), living)[0] is None
+    assert way(VThermLink(hass), living) == (None, False)
 
 
 @pytest.mark.parametrize("junk", ["", 7, None, ["x"]])
@@ -1712,7 +1712,7 @@ async def test_an_over_climate_valve_without_its_opening_entities_has_no_way(
     living = zones.add("living", hvac_action="heating")
     zones.give_valves("living", 40, kind="over_climate_valve")
     zones.configure("living", opening_degree_entity_ids=listed)
-    assert way(VThermLink(hass), living)[0] is None
+    assert way(VThermLink(hass), living) == (None, False)
 
 
 @pytest.mark.parametrize("kind", [None, "", 7, "thermostat_over_nothing", "central_configuration"])
@@ -1869,11 +1869,11 @@ async def test_a_relay_zone_without_a_relay_list_closes_no_way(
     hass: HomeAssistant, zones: FakeZones, listed: object
 ) -> None:
     """Negative (missing, wrong type): no relay named, an empty list, a text or a number
-    instead of a list — never a closed way."""
+    instead of a list — never a closed way: a zone with no list cannot tell."""
     living = zones.add("living", hvac_action="idle")
     zones.give_relays("living", ["off"], device_active=False)
     zones.configure("living", underlying_entity_ids=listed)
-    assert way(VThermLink(hass), living)[0] is None
+    assert way(VThermLink(hass), living) == (None, False)
 
 
 async def test_the_same_relay_twice_in_the_list_reads_the_same(

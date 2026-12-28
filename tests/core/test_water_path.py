@@ -124,6 +124,12 @@ def test_a_state_that_is_no_text_is_not_known() -> None:
         assert valve_reading(state, 100) is None, state
 
 
+def test_a_valve_whose_own_minimum_is_above_zero_never_reads_closed_at_its_minimum() -> None:
+    """A valve with ``min`` 10 and ``max`` 100 standing at 10 reads 0.1 — the ``min`` attribute
+    is not subtracted, so it is never read as closed (nor as open past what it is)."""
+    assert valve_reading("10", 100) == pytest.approx(0.1)
+
+
 def test_a_maximum_given_as_text_counts_as_the_number_and_a_bool_gives_a_hundred() -> None:
     assert valve_reading("25", "50") == pytest.approx(0.5)
     assert valve_reading("60", "50") is None  # above the max read from the text
@@ -135,7 +141,8 @@ def test_a_reading_is_always_between_nothing_and_everything() -> None:
     for state in ("0", "0.001", "49.9", "99.99", "100"):
         value = valve_reading(state, 100)
         assert value is not None
-        assert 0.0 <= value <= 1.0 and math.isfinite(value)
+        assert 0.0 <= value <= 1.0
+        assert math.isfinite(value)
 
 
 # --- widest_valve ------------------------------------------------------------------------------

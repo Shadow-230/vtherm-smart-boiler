@@ -30,6 +30,7 @@ from custom_components.vtherm_smart_boiler.core.signals import Signal
 from .harness import BOILER_ENTITIES
 from .test_control import (  # the rig fixture comes with them
     EXPECTED,
+    STRAIGHT_CIRCUIT,
     Rig,
     add_entry,
     options,
@@ -157,8 +158,9 @@ async def test_a_valve_at_exactly_five_percent_is_still_closed(rig: Rig) -> None
 async def test_a_valve_share_that_says_open_over_a_closed_valve_does_not_hide_the_warning(
     rig: Rig,
 ) -> None:
-    """The fault of 0.3.0: VT's share (here 60 %, the rig's own) says open while the valve VT
-    really sends stands closed (a maximum closing). The warning reads the valve."""
+    """The missed warning of 0.3.0: VT's share (here 60 %, the rig's own) says open while the
+    valve VT really sends stands closed (an opening threshold holds a small share back). The
+    warning reads the valve."""
     await closed_house(rig)
     rig.zones.set("living", hvac_action="heating", valve_open_percent=60, on_percent=0.6)
     await run(rig, 16 * MINUTE)
@@ -166,7 +168,8 @@ async def test_a_valve_share_that_says_open_over_a_closed_valve_does_not_hide_th
 
 
 async def test_a_valve_open_over_a_share_of_zero_clears_the_warning(rig: Rig) -> None:
-    """The other fault: VT's share 0 (an opening threshold) over a valve that stands open."""
+    """The false warning of 0.3.0: VT's share 0 over a valve that stands open (a maximum closing
+    keeps a floor under it, a minimum opening lifts it)."""
     _, valve, _ = await closed_house(rig)
     await run(rig, 16 * MINUTE)
     assert low_flow(rig).active is True
@@ -243,6 +246,55 @@ async def test_a_relay_lost_never_closes_the_way_and_never_raises_the_warning(
     assert low_flow(rig).active is None
 
 
+async def outside_house(rig: Rig, device: str) -> list[str]:
+    """One room on a valve at 0, and a thermostat outside the boiler on purpose — a radiator the
+    user left open as the circuit's bypass, marked on its circuit — on a relay (``relay_on`` /
+    ``relay_off``) or on a valve that cannot be read (``valve_lost``). The pump runs."""
+    zones = rig.zones
+    zones.set("living", hvac_action="idle", valve_open_percent=0, on_percent=0.0)
+    zones.give_valves("living", 0)
+    stairs = zones.add("stairs", hvac_action="idle", on_percent=0.0)
+    zones.configure("stairs", used_by_controls_central_boiler=False)
+    if device == "valve_lost":
+        zones.give_valves("stairs", "unavailable")
+    else:
+        zones.give_relays("stairs", ["on" if device == "relay_on" else "off"])
+        zones.say_device_active("stairs", device == "relay_on")
+    entry_options = with_pump(rig)
+    entry_options["circuits"] = [{**STRAIGHT_CIRCUIT, "outside_boiler": [stairs]}]
+    await set_up(rig, add_entry(rig, entry_options))
+    return [stairs]
+
+
+async def test_an_outside_relay_that_is_on_is_a_way_for_the_water(rig: Rig) -> None:
+    """A thermostat outside the boiler on purpose, on a relay that VT says is active, is an open
+    way: with the room's valve closed the warning does not come."""
+    await outside_house(rig, "relay_on")
+    await run(rig, 17 * MINUTE)
+    alarm = low_flow(rig)
+    assert (alarm.active, alarm.reason) == (False, None)
+    assert alarm.value == 1.0
+
+
+async def test_an_outside_relay_that_is_off_is_a_closed_way(rig: Rig) -> None:
+    """The same relay off, VT saying no device is active and the relay reading its own "off":
+    closed with the rest — the warning comes after 15 minutes."""
+    await outside_house(rig, "relay_off")
+    await run(rig, 14 * MINUTE)
+    assert low_flow(rig).active is False
+    await run(rig, 3 * MINUTE)
+    assert low_flow(rig).active is True
+
+
+async def test_an_outside_valve_that_cannot_be_read_leaves_the_warning_unjudged(rig: Rig) -> None:
+    """Negative: the open radiator's valve lost — it may be the open way — and the room's valve
+    closed: not judged, never raised."""
+    await outside_house(rig, "valve_lost")
+    await run(rig, 20 * MINUTE)
+    alarm = low_flow(rig)
+    assert (alarm.active, alarm.reason) == (None, "zone_without_valve")
+
+
 async def test_a_pump_that_is_off_raises_no_warning_over_closed_ways(rig: Rig) -> None:
     await closed_house(rig)
     await run(rig, 20 * MINUTE, pump=False)
@@ -294,25 +346,41 @@ async def test_a_boiler_under_control_gets_the_very_same_writes_whatever_the_val
     rig: Rig,
 ) -> None:
     """The warning only informs: the same rooms — the rig's, calling by VT's share — with the
-    valve entity closed, open, unavailable, nonsense or gone, and the pump running, give the
+    pump running and the valve closed past the 15 minutes (the warning is on), then the valve
+    entity open, unavailable, nonsense, gone, or with a ``max`` too large for a float, give the
     boiler the same writes, minute by minute: the curve's setpoint kept alive, heating on."""
     rig.zones.give_valves("living", 0)
     await set_up(rig, add_entry(rig, with_pump(rig)))
     await rig.switch(True)
     assert rig.gateway.calls[:2] == [("setpoint", EXPECTED), ("ch", True)]
-    await run(rig, 2 * MINUTE)  # past the first writes
+    await run(rig, 16 * MINUTE)
+    assert low_flow(rig).active is True  # the warning is on while control heats
+    assert rig.state("sensor", "control_state").state == "heating"
     phases: list[list[tuple[str, Any]]] = []
-    for reading in ("0", "60", "unavailable", "abc", "-5", "101", None):
+    readings: list[tuple[str | None, object]] = [
+        ("0", 100),
+        ("60", 100),
+        ("unavailable", 100),
+        ("abc", 100),
+        ("-5", 100),
+        ("101", 100),
+        (None, 100),
+        ("40", 10**400),
+        ("0", 100),
+    ]
+    for reading, maximum in readings:
         if reading is None:
             rig.hass.states.async_remove("number.fake_living_valve_0")
         else:
+            rig.zones.valve_maximum["living"] = maximum
             rig.zones.set_valve("living", reading)
         mark = len(rig.gateway.calls)
         await run(rig, MINUTE)
         phases.append(rig.gateway.calls[mark:])
-        assert rig.state("sensor", "control_state").state == "heating"
+        assert rig.state("sensor", "control_state").state == "heating", reading
     assert phases[0], "control wrote nothing"
     assert all(call in (("setpoint", EXPECTED), ("ch", True)) for call in phases[0])
     for phase in phases[1:]:
         assert phase == phases[0]
-    assert rig.gateway.setpoints() and set(rig.gateway.setpoints()) == {EXPECTED}
+    assert rig.gateway.setpoints()
+    assert set(rig.gateway.setpoints()) == {EXPECTED}

@@ -577,7 +577,7 @@ async def test_a_zone_that_cannot_tell_its_way_makes_the_low_flow_alarm_unavaila
     gives no valve or relay of its own — makes the low-flow warning inactive: its entity,
     created while the rooms could tell, unavailable; the room back on a valve, it is available
     again. (W62: before, any zone VT told no share of did; now it is the zone's kind, never the
-    reading of the moment — ``test_a_valve_lost_for_a_while_leaves_the_low_flow_alarm_available``.)"""
+    reading of the moment — see the test of a valve lost for a while, below.)"""
     entry = await _setup(hass, zones, "water", lambda options: None)
     registry = er.async_get(hass)
     alarm = registry.async_get_entity_id(

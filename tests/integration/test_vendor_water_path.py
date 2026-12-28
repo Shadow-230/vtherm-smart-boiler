@@ -28,6 +28,7 @@ from pytest_homeassistant.common import MockConfigEntry
 
 from custom_components.vtherm_smart_boiler.const import DOMAIN
 from custom_components.vtherm_smart_boiler.core.alarms import AlarmKind
+from custom_components.vtherm_smart_boiler.core.readings import ZONE_OPEN
 from custom_components.vtherm_smart_boiler.core.signals import Signal
 
 from .conftest import requires_vendor
@@ -290,17 +291,73 @@ async def test_a_real_over_switch_on_an_input_boolean_is_open_on_closed_off_not_
     assert hass.states.get(relay).state == "off"  # type: ignore[union-attr]
     off = link.zone(LIVING)
     assert off.device_active is False
+    await heat_to(hass, 21.0)  # demand again: VT turns it on by demand
+    await later(hass, freezer, 30.0)
+    assert hass.states.get(relay).state == "on"  # type: ignore[union-attr]
+    assert link.zone(LIVING).device_active is True
     hass.states.async_set(relay, "unavailable")
+    await hass.async_block_till_done()
     lost = link.zone(LIVING)
-    gone_from_ha = hass.states.async_remove(relay)
-    assert gone_from_ha
+    assert lost.device_active is False  # VT says no device is active of a relay it cannot read
+    assert hass.states.async_remove(relay)
+    await hass.async_block_till_done()
     removed = link.zone(LIVING)
-    assert lost.device_active is not True  # VT does not call an unreadable relay active
-    # What the plugin reads of it.
+    # What the plugin reads of it: VT's word alone is not enough for "closed".
     assert (on.water_path, on.water_path_told) == (1.0, True)
     assert (off.water_path, off.water_path_told) == (0.0, True)
     assert (lost.water_path, lost.water_path_told) == (None, True)
     assert (removed.water_path, removed.water_path_told) == (None, True)
+
+
+async def test_a_real_inverted_over_switch_is_read_by_what_vt_calls_active(
+    hass: HomeAssistant, freezer: Any
+) -> None:
+    """``inverse_switch_command``: VT writes "off" to turn the relay on. With demand the relay
+    reads "off" and VT says a device is active — open, 1; with no demand the relay reads "on"
+    and VT says none is — closed, 0, the relay's "on" being its own "off". The relay lost: not
+    known."""
+    from custom_components.versatile_thermostat import const as vt
+
+    relay = "input_boolean.living_valve"
+    thermostat = vt_thermostat(current=True, **{vt.CONF_INVERSE_SWITCH: True})
+    entry = await house(hass, thermostat, LIVING, 19.0, 21.0)
+    await later(hass, freezer, 30.0)
+    link = entry.runtime_data.link
+    assert hass.states.get(relay).state == "off"  # type: ignore[union-attr]
+    demand = link.zone(LIVING)
+    assert demand.device_active is True
+    await heat_to(hass, 15.0)
+    await later(hass, freezer, 30.0)
+    assert hass.states.get(relay).state == "on"  # type: ignore[union-attr]
+    none = link.zone(LIVING)
+    assert none.device_active is False
+    hass.states.async_set(relay, "unavailable")
+    await hass.async_block_till_done()
+    lost = link.zone(LIVING)
+    assert (demand.water_path, demand.water_path_told) == (1.0, True)
+    assert (none.water_path, none.water_path_told) == (0.0, True)
+    assert (lost.water_path, lost.water_path_told) == (None, True)
+
+
+@pytest.mark.parametrize("kind", KINDS)
+async def test_a_thermostat_turned_off_reads_its_valve_as_it_stands(
+    hass: HomeAssistant, freezer: Any, kind: str
+) -> None:
+    """A thermostat turned off (``hvac_mode`` off) with its valve open before: the way is the
+    valve entity's own opening then — whatever VT has sent it, and not VT's share, 0."""
+    zone, valve = zone_and_valve(kind)
+    entry = await house(hass, valve_zone(kind), zone, 19.0, 19.5)
+    await later(hass, freezer, 30.0)
+    assert state_of(hass, valve) > 5.0
+    await hass.services.async_call(
+        "climate", "set_hvac_mode", {"entity_id": zone, "hvac_mode": "off"}, blocking=True
+    )
+    await later(hass, freezer, 30.0)
+    seen = entry.runtime_data.link.zone(zone)
+    assert seen.heating_enabled is False
+    assert seen.valve_open in (None, 0.0)
+    assert seen.water_path_told is True
+    assert seen.water_path == pytest.approx(state_of(hass, valve) / 100.0)
 
 
 async def raise_time(hass: HomeAssistant, freezer: Any, entry: MockConfigEntry, minutes: int):
@@ -331,6 +388,7 @@ async def test_the_false_warning_of_a_minimum_opening_is_gone(
     alarm = await raise_time(hass, freezer, entry, 15)
     assert alarm.active is False
     assert alarm.value == pytest.approx(state_of(hass, valve) / 100.0)
+    assert alarm.value > ZONE_OPEN
 
 
 @pytest.mark.parametrize("kind", KINDS)
@@ -352,6 +410,36 @@ async def test_the_missed_warning_of_an_opening_threshold_comes(
     assert alarm.active is True
     state = entry.runtime_data.link.zone(zone)
     assert state.water_path == pytest.approx(state_of(hass, valve) / 100.0)
+    await heat_to(hass, 19.5, zone)  # demand again: the valve opens, the warning goes off
+    alarm = await raise_time(hass, freezer, entry, 2)
+    assert state_of(hass, valve) > 5.0
+    assert alarm.active is False
+    assert alarm.value > ZONE_OPEN
+
+
+@pytest.mark.parametrize("kind", KINDS)
+async def test_a_maximum_closing_floor_is_no_closed_valve_for_the_warning(
+    hass: HomeAssistant, freezer: Any, kind: str
+) -> None:
+    """A maximum closing of 90 %: the valve opened first, the demand gone — VT's share is 0 and
+    the valve stands at its floor of 10 %. With the pump on for 17 minutes the warning of 0.3.0
+    came (the share said closed); read by the valve it does not, and its value is 0.1."""
+    zone, valve = zone_and_valve(kind)
+    thermostat = valve_zone(kind, **settings_of({MAX_CLOSING: 90}))
+    entry = await house(hass, thermostat, zone, 19.0, 19.5, pump=True)
+    await later(hass, freezer, 30.0)
+    assert state_of(hass, valve) > 10.0  # opened first
+    await heat_to(hass, 15.0, zone)  # the demand gone
+    await later(hass, freezer, 30.0)
+    assert entry.runtime_data.link.zone(zone).valve_open == 0.0  # VT's share
+    if PINNED:
+        assert state_of(hass, valve) == 10.0
+    alarm = await raise_time(hass, freezer, entry, 17)
+    assert alarm.active is False
+    assert alarm.value == pytest.approx(state_of(hass, valve) / 100.0)
+    assert alarm.value > ZONE_OPEN
+    if PINNED:
+        assert alarm.value == pytest.approx(0.1)
 
 
 @pytest.mark.parametrize("kind", KINDS)
@@ -362,3 +450,4 @@ async def test_a_valve_open_by_demand_raises_no_warning(
     entry = await house(hass, valve_zone(kind), zone, 19.0, 19.5, pump=True)
     alarm = await raise_time(hass, freezer, entry, 17)
     assert alarm.active is False
+    assert alarm.value > ZONE_OPEN
