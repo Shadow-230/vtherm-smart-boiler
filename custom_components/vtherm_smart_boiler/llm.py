@@ -110,7 +110,7 @@ from .entity import (
     feature_configured,
     in_system_units,
 )
-from .gateway_health import gateway_view
+from .gateway_health import gateway_view, ignition_view
 from .panel import page_texts
 from .sensor import (
     BOILER_SENSORS,
@@ -544,7 +544,11 @@ class BoilerStatusTool(ReadTool):
         "the restarts of the boiler's interface (the gateway): how many in the last 24 hours and "
         "7 days (more: 200 or more), the last one, since when they are counted and the hours Home "
         "Assistant was off in that time (ha_off), when none is counted; a count of null is not "
-        "known now, never none. It is information only, no fault. "
+        "known now, never none. It is information only, no fault; ignition_health, only where the "
+        "user picked the boiler's own counts of failed ignitions or flame losses: for each the "
+        "boiler's count as it stands (value) and how much it rose in the last 24 hours and 7 "
+        "days, null where not known; the note zero: a 0 may also mean that the boiler does not "
+        "count it. "
         "Use it for 'is the boiler heating?', 'how hot is the water?', 'what is the pressure?'. "
         "null means not known now (not linked, or not reported lately); control null: the "
         "plugin only watches the boiler. Temperatures in temperature_unit."
@@ -569,6 +573,7 @@ class BoilerStatusTool(ReadTool):
             "hours_since_boiler_stopped": since_stopped,
             "control": _control(ask),
             "gateway_health": _gateway_health(ask),
+            "ignition_health": _ignition_health(ask),
         }
 
 
@@ -582,11 +587,28 @@ def _gateway_health(ask: Ask) -> dict[str, Any] | None:
     facts = group["facts"]
     if facts is not None:
         facts = facts | {key: _time(facts[key]) for key in ("last_restart", "since")}
-    notes = [
-        note | {"values": {k: _time(v) if k == "at" else v for k, v in note["values"].items()}}
-        for note in group["notes"]
+    return group | {"facts": facts, "notes": _notes_told(group["notes"])}
+
+
+def _ignition_health(ask: Ask) -> dict[str, Any] | None:
+    """W29.8: the boiler's own counts of failed ignitions and flame losses, as the page's card has
+    them (``gateway_health.ignition_view``), their moments in Home Assistant's time; ``None``
+    where neither is mapped."""
+    group = ignition_view(ask.hass, ask.coordinator, dt_util.utcnow().timestamp())
+    if group is None:
+        return None
+    readings = [
+        reading | {"reported_at": _time(reading["reported_at"])} for reading in group["readings"]
     ]
-    return group | {"facts": facts, "notes": notes}
+    return group | {"readings": readings, "notes": _notes_told(group["notes"])}
+
+
+def _notes_told(notes: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """A group's notes (W29) with their moments (``at``) in Home Assistant's time."""
+    return [
+        note | {"values": {k: _time(v) if k == "at" else v for k, v in note["values"].items()}}
+        for note in notes
+    ]
 
 
 def _control(ask: Ask) -> dict[str, Any] | None:

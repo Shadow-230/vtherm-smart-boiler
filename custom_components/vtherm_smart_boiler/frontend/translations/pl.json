@@ -669,7 +669,7 @@
     "mixing_lost": "Utracony"
   },
   "gateway_health": {
-    "title": "Interfejs kotła",
+    "title": "Kocioł i jego interfejs",
     "restarts": "Restarty",
     "counts": "Ostatnie 24 h: {day} · ostatnie 7 dni: {week}",
     "none": "brak",
@@ -678,7 +678,12 @@
     "last_restart": "Ostatni restart",
     "counted_since": "Liczone od {date}",
     "ha_off": "Home Assistant był w tym czasie wyłączony przez {hours} h; restarty z tych godzin nie są policzone",
-    "error": "Nie udało się odczytać restartów interfejsu: {message}"
+    "failed_ignitions": "Nieudane zapłony",
+    "flame_losses": "Zaniki płomienia",
+    "own_count": "Licznik w kotle: {count}",
+    "count_zero": "0 może też znaczyć, że kocioł tego nie liczy",
+    "nothing_set_up": "Na razie nie ma czego pokazać. W ustawieniach wtyczki wybierz „Wskaźnik restartu” w „Interfejs kotła” (tylko ze sterowaniem) albo liczniki kotła w „Usterki i bezpieczeństwo” (ustawienia zaawansowane).",
+    "error": "Nie udało się odczytać tych danych: {message}"
   },
   "journal": {
     "title": "Dziennik",
