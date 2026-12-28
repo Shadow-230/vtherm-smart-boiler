@@ -173,6 +173,7 @@ undone by `DA=`. The question: **(a), (b) or (c)?**
 | **W29.5** | The simulator's restart counter; the J4 scenario | coder; main session |
 | **W29.6** | By W29-Q1: (a) the guide's recipe; (b) an addendum first; (c) nothing | docs writer |
 | **W29.7** | The docs, English and Polish; the changelog | docs writer |
+| **W29.8** | The boiler's failed ignitions and flame losses on the card; the card moved to the tab Analyses (the owner, 2026-12-28) | coder; main session |
 
 W29.2, a suggestion for the field, is withdrawn (W29-D3). The tests are written beside the code.
 
@@ -234,6 +235,38 @@ hands back does not count.
   `unavailable`; `ha_off`, "Home Assistant was off for {h} h in this time; restarts then are not
   counted", where the last-run record's downtimes in the 7 days and after `since` pass an hour in all.
 - No colour, no warning. The assistants' status tool gives the group; no new tool.
+
+### W29.8 The boiler's failed ignitions and flame losses (added 2026-12-28)
+
+The owner (2026-12-28): the two counts are shown in 0.3.2, on the same card as the restarts, with the
+last 24 hours, the last 7 days and the boiler's own count; the card moves from "Status and alarms" to
+the new part "Diagnostics" of the tab Analyses. Reading and showing only: no write, no alarm, no entity,
+and "unstable ignition" is judged as before.
+
+- **The answer.** The command `gateway` gives a second group beside `gateway`: `ignition`, in the base's
+  form; `null` where neither `failed_ignitions` nor `flame_losses` is mapped. It does not ask for
+  a control unit nor for a restart indicator. The diagnostics and the assistants' status tool get it
+  as `ignition_health`.
+- `readings`: one per mapped signal, failed ignitions first: `signal`, `state` (`ok`, `stale` or
+  `unavailable`, as the Signals card says of it), `value` (a whole number; `null` where unavailable),
+  `unit` null, `reported_at`, `feeds` null.
+- `facts`: `failed_ignitions_24h`, `failed_ignitions_7d`, `flame_losses_24h`, `flame_losses_7d`: the rises
+  as the alarm counts them (`counter_rises`), over the seven days the history keeps. `null` where the
+  signal is not mapped, its state is not `ok`, or no value is known in that time. Never 0 for unknown.
+- `notes`, each with its `signal`: `counted_since` (`at`), where the first known value of the 7 days is
+  more than an hour after their start; `zero`, where the count reads 0: some boilers answer 0 and
+  never count. `state` is `null`; an error leaves `state`, `facts` null and `notes` empty, the
+  readings stay, and is logged once per run of failures.
+- **The card**, "The boiler and its interface": the restarts' rows as before where a restart indicator
+  is set, and a row per mapped count: "Failed ignitions": "Last 24 h: 1 · last 7 days: 3" or "none", below
+  it muted "The boiler's own count: 12"; "Not known now" in any state but `ok` and where a rise is
+  `null`. Either part stands without the other. With neither, one muted line says what to pick and
+  where, as the part "Diagnostics" would else be empty.
+- **Tests:** only the counts, only the indicator, both, neither; a control unit missing or
+  switched off; a counter unavailable, stale, a text, negative, NaN, above its range; reset to 0 and
+  read back (no rise), started again (counted whole), Home Assistant off while it rose (counted at the
+  next value); known for a day only; an error in it with the restarts beside untouched. At control's
+  level: the same commands and the same verdict on unstable ignition as without the card.
 
 ## Tests
 
