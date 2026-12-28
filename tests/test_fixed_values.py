@@ -105,7 +105,7 @@ ROWS: list[tuple[str, Any, Any]] = [
     ("window rule: within 30 min", critical_zone.WARMING_S, 1800.0),
     ("window rule: back within 0.3 K", critical_zone.BACK_K, 0.3),
     ("window rule: a reading a minute", critical_zone.READING_S, 60.0),
-    ("low-flow warning after 15 min", alarms.LOW_FLOW_HOLD_S, 900.0),
+    ("low-flow warning after 5 min", alarms.LOW_FLOW_HOLD_S, 300.0),
     ("recognition period at most 10 min", zone_watch.RECOGNITION_S, 600.0),
     ("recognition grace 10 min", zone_watch.GRACE_S, 600.0),
     ("relay out of reach 5 min", relay.RELAY_UNREACHABLE_S, 300.0),

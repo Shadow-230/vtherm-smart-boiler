@@ -1,5 +1,5 @@
 """W62: the low-flow warning reads the valves and relays as they stand (``plan-0.3.md``,
-section B), through Home Assistant: the warning raised after 15 minutes with relays and valves
+section B), through Home Assistant: the warning raised after 5 minutes with relays and valves
 together all closed and the pump on, cleared by one relay on or one valve above 5 %, held while a
 valve is lost — its entity still available —, and a boiler under control that gets the very same
 writes whatever the valves read: the warning only informs.
@@ -107,21 +107,21 @@ async def closed_house(
     return entities
 
 
-async def test_closed_valves_and_relays_together_raise_the_warning_after_fifteen_minutes(
+async def test_closed_valves_and_relays_together_raise_the_warning_after_five_minutes(
     rig: Rig,
 ) -> None:
-    """Valves and relays are one set: all closed with the pump on, the warning waits the 15
+    """Valves and relays are one set: all closed with the pump on, the warning waits the 5
     minutes (``LOW_FLOW_HOLD_S``) and then comes — an alarm entity on, a warning, with the widest
     way (here 2 %)."""
     await closed_house(rig)
     assert features(rig)["low_flow"] == "available"
-    await run(rig, 14 * MINUTE)
+    await run(rig, 4 * MINUTE)
     waiting = low_flow(rig)
     assert (waiting.active, waiting.reason) == (False, None)
     assert waiting.value == pytest.approx(0.02)
     assert rig.state("binary_sensor", "alarm_low_flow").state == "off"
     await run(rig, 90)
-    assert LOW_FLOW_HOLD_S == 15 * MINUTE
+    assert LOW_FLOW_HOLD_S == 5 * MINUTE
     on = low_flow(rig)
     assert on.active is True
     assert rig.state("binary_sensor", "alarm_low_flow").state == "on"
@@ -132,7 +132,7 @@ async def test_one_relay_on_or_one_valve_above_five_percent_clears_the_warning(
     rig: Rig, how: str
 ) -> None:
     relay, valve, regulated = await closed_house(rig)
-    await run(rig, 16 * MINUTE)
+    await run(rig, 6 * MINUTE)
     assert low_flow(rig).active is True
     if how == "relay_on":
         rig.hass.states.async_set(relay, "on")
@@ -151,7 +151,7 @@ async def test_a_valve_at_exactly_five_percent_is_still_closed(rig: Rig) -> None
     """The limit is unchanged: above 5 % is open, 5 % is not."""
     _, valve, _ = await closed_house(rig)
     rig.hass.states.async_set(valve, "5", {"min": 0, "max": 100})
-    await run(rig, 16 * MINUTE)
+    await run(rig, 6 * MINUTE)
     assert low_flow(rig).active is True
 
 
@@ -163,7 +163,7 @@ async def test_a_valve_share_that_says_open_over_a_closed_valve_does_not_hide_th
     warning reads the valve."""
     await closed_house(rig)
     rig.zones.set("living", hvac_action="heating", valve_open_percent=60, on_percent=0.6)
-    await run(rig, 16 * MINUTE)
+    await run(rig, 6 * MINUTE)
     assert low_flow(rig).active is True
 
 
@@ -171,7 +171,7 @@ async def test_a_valve_open_over_a_share_of_zero_clears_the_warning(rig: Rig) ->
     """The false warning of 0.3.0: VT's share 0 over a valve that stands open (a maximum closing
     keeps a floor under it, a minimum opening lifts it)."""
     _, valve, _ = await closed_house(rig)
-    await run(rig, 16 * MINUTE)
+    await run(rig, 6 * MINUTE)
     assert low_flow(rig).active is True
     rig.zones.set("living", hvac_action="idle", valve_open_percent=0, on_percent=0.0)
     rig.hass.states.async_set(valve, "40", {"min": 0, "max": 100})
@@ -184,7 +184,7 @@ async def test_a_valve_lost_holds_the_warning_with_its_entity_still_available(ri
     as it was — on, with its first ``since`` —, never off and never unavailable; after an hour it
     is unknown. Back at 0, it is the same warning, not a new wait."""
     relay, valve, _ = await closed_house(rig)
-    await run(rig, 16 * MINUTE)
+    await run(rig, 6 * MINUTE)
     before = low_flow(rig)
     assert before.active is True
     rig.hass.states.async_set(valve, "unavailable")
@@ -209,7 +209,7 @@ async def test_a_valve_lost_beside_an_open_one_does_not_hold_the_warning(rig: Ri
     """An open way settles it: the warning clears at once though another valve is lost — until
     now a lost valve kept its last share and the warning stayed an hour with a valve wide open."""
     _, valve, regulated = await closed_house(rig)
-    await run(rig, 16 * MINUTE)
+    await run(rig, 6 * MINUTE)
     assert low_flow(rig).active is True
     rig.hass.states.async_set(valve, "unavailable")
     rig.hass.states.async_set(regulated, "30", {"min": 0, "max": 100})
@@ -278,9 +278,9 @@ async def test_an_outside_relay_that_is_on_is_a_way_for_the_water(rig: Rig) -> N
 
 async def test_an_outside_relay_that_is_off_is_a_closed_way(rig: Rig) -> None:
     """The same relay off, VT saying no device is active and the relay reading its own "off":
-    closed with the rest — the warning comes after 15 minutes."""
+    closed with the rest — the warning comes after 5 minutes."""
     await outside_house(rig, "relay_off")
-    await run(rig, 14 * MINUTE)
+    await run(rig, 4 * MINUTE)
     assert low_flow(rig).active is False
     await run(rig, 3 * MINUTE)
     assert low_flow(rig).active is True
@@ -305,7 +305,7 @@ async def test_a_pump_that_stops_clears_the_warning_even_with_a_valve_lost(rig: 
     """A pump known to stand still settles it as no low flow, whatever cannot be read: the
     raised warning clears at once, not held."""
     _, valve, _ = await closed_house(rig)
-    await run(rig, 16 * MINUTE)
+    await run(rig, 6 * MINUTE)
     assert low_flow(rig).active is True
     rig.hass.states.async_set(valve, "unavailable")
     await run(rig, MINUTE, pump=False)
@@ -346,14 +346,14 @@ async def test_a_boiler_under_control_gets_the_very_same_writes_whatever_the_val
     rig: Rig,
 ) -> None:
     """The warning only informs: the same rooms — the rig's, calling by VT's share — with the
-    pump running and the valve closed past the 15 minutes (the warning is on), then the valve
+    pump running and the valve closed past the 5 minutes (the warning is on), then the valve
     entity open, unavailable, nonsense, gone, or with a ``max`` too large for a float, give the
     boiler the same writes, minute by minute: the curve's setpoint kept alive, heating on."""
     rig.zones.give_valves("living", 0)
     await set_up(rig, add_entry(rig, with_pump(rig)))
     await rig.switch(True)
     assert rig.gateway.calls[:2] == [("setpoint", EXPECTED), ("ch", True)]
-    await run(rig, 16 * MINUTE)
+    await run(rig, 6 * MINUTE)
     assert low_flow(rig).active is True  # the warning is on while control heats
     assert rig.state("sensor", "control_state").state == "heating"
     phases: list[list[tuple[str, Any]]] = []
