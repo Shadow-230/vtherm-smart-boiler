@@ -72,7 +72,8 @@ def feature_configured(coordinator: SmartBoilerCoordinator, key: str) -> bool:
 
 def feature_active(coordinator: SmartBoilerCoordinator, key: str) -> bool:
     """Whether the entity ``key`` is available as far as its feature goes: not inactive by the
-    configuration and the zones' valves as they report."""
+    configuration and whether every zone can tell its way for the water, by its thermostat's
+    kind and settings (W62)."""
     feature = feature_of(key)
     data = coordinator.data
     if feature is None or data is None:
