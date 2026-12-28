@@ -8,6 +8,27 @@ are GitHub pre-releases.
 
 ## [Unreleased]
 
+### New
+
+- **Warning about the outdoor sensor**: the alarm "VT gets nothing new from the outdoor sensor"
+  and a repair issue of the same name come once the sensor has been gone for half of VT's safety
+  delay while a room asks for much heat, so before VT cuts that room's heat, and stay while VT has
+  cut rooms. Before, the first sign was a cold room. It only informs; a sensor that keeps its last
+  value, such as one with a flat battery, is told only after VT has cut the heat.
+- **Restarts of the boiler's interface**: the card "The boiler's interface" on the page's Status
+  and alarms tab counts the restarts of the last 24 hours and 7 days and shows the last one. It
+  shows only where you picked a restart indicator, and only informs; the diagnostics and the
+  assistants' status tool give the same count.
+- **Boiler data the gateway does not ask for**: the user guide has a new section on telling the
+  gateway to ask for failed ignitions, flame losses, the flame's current and the diagnostic code,
+  with the one trap to avoid. The plugin sends nothing itself.
+
+### Changed
+
+- **Restart indicator**: the form refuses a sensor that cannot show a restart, such as a
+  temperature. A sensor you stored earlier stays as it is and works as before; if it shows a
+  restart again and again, pick another. The guide names the right sensor for each interface.
+
 ### Fixed
 
 - **Low-flow warning**: it reads each valve's own opening and each relay's state. Before, it took

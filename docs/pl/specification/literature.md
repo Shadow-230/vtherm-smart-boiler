@@ -415,6 +415,14 @@ i rokiem.
   ścisłe porównanie rzadko jest dobre; przy znanej skali — tolerancja bezwzględna. *Czytane
   w sieci (wyciągi z wyszukiwania).* Zmiana trendu jest porównywana po zaokrągleniu do 6 miejsc po
   przecinku: zmiana równa granicy nigdy jej nie przekracza o resztę (I31.10).
+- Home Assistant, integracja *Zigbee Home Automation*
+  ([home-assistant.io/integrations/zha](https://www.home-assistant.io/integrations/zha/)):
+  urządzenie bateryjne jest uznawane za niedostępne domyślnie po 6 godzinach; oraz Zigbee2MQTT,
+  *Device availability*
+  ([zigbee2mqtt.io](https://www.zigbee2mqtt.io/guide/configuration/device-availability.html)):
+  25 godzin, i tylko gdy włączono jego sprawdzanie dostępności, domyślnie wyłączone. Rozładowana
+  bateria zostawia ostatnią wartość na godziny, więc ostrzeżenie o czujniku zewnętrznym VT nie
+  odróżni jej od stałej, zanim VT ograniczy ogrzewanie (W21).
 
 ## Kocioł i regulatory pokoi
 
