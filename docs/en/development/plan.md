@@ -72,6 +72,7 @@ items went out again in each release after it.
 
 | Release | Code | What | Plan |
 |---|---|---|---|
+| Next release | W62 | The low-flow warning reads each valve's own opening and each relay's state, so it no longer warns with a valve held open or stays silent with one closed; a room on a relay, or a valve that cannot be read for a while, no longer turns it off | in `plan-0.3.md` |
 | 0.3.0 | — | Repairs ask about a floor's water in short windows, with a step to confirm it; an old limit above 55 °C is asked about once; every field can be saved from the settings page; Boiler now on the VTherm Dashboard shows the setpoint sent; no check of the rooms that cannot start the boiler alone where Zone Boiler Demand is set up; tested on VT 13.0.2 | no plan of its own |
 | 0.3.0 | W32 | The water follows the emitters that call, in any layout: the boiler gives the water of the warmest circuit that calls; several circuits fed straight; the excess before a mixer; a circuit the boiler mixes; one test where the boiler keeps a lowest water of its own; "Restore control" | [`plan-w32-water-by-callers.md`](plans/plan-w32-water-by-callers.md) |
 | 0.3.0 | W34 | The measured building values: the heat loss shown from 3 heating days with its accuracy and the progress, the threshold with where the days point, as early; a reset that can be undone, says what it costs and goes into the journal; shown only, nothing for control | [`plan-w34-measured-values.md`](plans/plan-w34-measured-values.md) |

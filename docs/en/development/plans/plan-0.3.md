@@ -417,6 +417,88 @@ Fine-Grained Demand on 2026-12-14 and are kept here as the record.
     stands in for the flow, which depends on the valves, the pipes and the pump.
 - **W10 The flow diagnostics** count the pump's overrun and its running on in frost; the boiler's
   power from a smart plug may be picked as the pump's signal (about 20 W for the pump there).
+- **W62 The low-flow warning reads the valves as they stand** (the owner's yes, 2026-12-28: a fix of its
+  own, before W61). The warning (`low_flow`) only informs; control does not change, nor do its limit of
+  5 % and its 15 minutes.
+  - **The fault, in 0.3.0** (checked on 2026-12-28 with VT 13.0.2 itself, for an `over_climate` whose valve
+    VT regulates and for an `over_valve`): the plugin takes for a valve's opening the share VT's power
+    hook tells (`applied_on_percent`). VT turns that share into the opening it writes by the valve's own
+    settings, after the hook's value is fixed:
+
+    | VT's setting | VT's share | The valve | The plugin saw | So |
+    |---|---|---|---|---|
+    | maximum closing 90 % | 0 % | 10 % | 0 % | a false warning |
+    | minimum opening 15 % | 2 % | 17 % | 2 % | a false warning |
+    | opening threshold 10 % | 8 % | 0 % | 8 % | no warning where one is due |
+
+    And one room that gives no opening — a relay, or one off since Home Assistant started — turned the
+    whole warning off.
+  - **What is built:**
+    1. **A way for the water of its own** in a zone's state (`ZoneState.water_path`, 0 to 1, `None` not known),
+       read in `vtherm_link.py` for the warning only. `valve_open` keeps its meaning, VT's share: control,
+       the choice of the water, the rooms' history and the analyses read it as before.
+    2. **A valve:** the state of the valve's own entity, over its `max` attribute (100 where it gives none) —
+       the number VT writes, named in the thermostat's `entry_infos`: `underlying_entity_ids` for an
+       `over_valve`, `opening_degree_entity_ids` for an `over_climate` with `auto_regulation_mode`
+       `auto_regulation_valve`. A reading that is unavailable, no number, below 0 or above its `max` is not
+       known. Of several valves the widest counts; with one of them not known, only an opening above 5 % on
+       another one is told, else the room is not known.
+       Why the entity and not `vtherm_api`'s `async_after_valve_command`: that hook tells the opening sent for
+       a regulated valve only, never for an `over_valve`, and nothing for a room VT writes nothing to; and with
+       an `over_valve` and a maximum closing of 90 % VT held 10 % for its command while the valve, closed since
+       the start, stood at 0 %: VT sends nothing while its own command does not change. `valve_diagnostics`
+       says only whether a valve is active, with no percent.
+       The entity is the user's own device, read from Home Assistant as the room thermometer, the window sensor
+       and the humidity sensor are.
+    3. **A relay** (`over_switch`): open (1) while VT says a device is active (`is_device_active`, which knows an
+       inverted relay); closed (0) while VT has started the thermostat, says none is active, and every relay it
+       drives reads its own "off" (`inverse_switch_command` in `entry_infos` turns it round); else not known.
+       VT says "none active" also of a relay it cannot read, so its word alone is not enough. A device that is
+       no `switch` or `input_boolean` tells nothing.
+    4. **Which zones can tell at all** (`ZoneState.water_path_told`): by the thermostat's type and the entities its
+       settings name, never by the reading of the moment. A thermostat head with no opening — a plain
+       `over_climate` — cannot, and leaves the warning inactive, as before. A valve or relay lost for a while no
+       longer makes it inactive: the warning holds its state for an hour, then is unknown (`settle`).
+    5. **An open way settles it:** one room known to stand above 5 % clears the warning, whatever the others
+       give; only without one does a room that is not known leave it not judged. Until now a lost valve kept
+       its last share, so without this a warning would stay on for an hour with a valve wide open. A valve
+       that drops out for a moment starts the 15 minutes again, as every gap in what is judged does. A pump
+       known to stand still settles it too, whatever cannot be read: as in 0.3.0, a lost valve does not keep a
+       warning on once the pump has stopped.
+    6. The rules are pure, in `core/water_path.py`: `valve_reading(state, maximum)`, `widest_valve(openings)` and
+       `relay_path(active, started, states, inverted)`, each 0 to 1 or `None`; the link only reads.
+    7. The texts say it in both languages: "Every zone's valve opening or relay state", "A zone whose valve
+       or relay cannot be read now", and the help text of **Bypass or low-loss header**, which names a
+       radiator outside VT too.
+  - **What it changes for a house with relays:** the warning works there for the first time. Where water has a
+    way the plugin does not see — a radiator outside VT, an automatic bypass — it warns falsely until
+    **Bypass or low-loss header** is ticked, or the open radiator is marked as outside the boiler on purpose.
+    The documents and the changelog say so.
+  - **Tests.** Core: the warning by `water_path`, a zone's share beside it ignored; relays; one not known, alone
+    and beside an open one, with the warning on before. The link, each input wrong, missing and mixed up: text,
+    NaN, infinity, below 0, above `max`, a `max` that is no number or 0, unavailable, missing; no list, an empty
+    one, one of several lost beside a closed and beside an open one; a relay unavailable, on while VT says no
+    device is active (not known), inverted; VT not started. Integration: the warning raised and cleared with relays
+    and valves together, held while a valve is lost; a boiler under control gets the very same writes whatever
+    `water_path` reads. **With VT itself:** the three rows above and a plain valve, for both kinds of valve, the
+    valve opened first, then the demand gone; an `over_valve` never written to; a relay off, on and unavailable;
+    the warning itself on and off by them.
+  - **The guards' record:** the new reads in `tests/test_vt_boundary.py`, with whose entities they are; the
+    rooms' valves and relays beside the thermometer and the window sensor in `CLAUDE.md`.
+  - **Documents:** the changelog; the user guide (the alarm, **Bypass or low-loss header**, a zone outside the
+    boiler on purpose), the scope, the technical document, with their Polish twins; the board.
+  - **J4:** no scenario raises this warning. The test instances' rooms are switches with the pump's signal, so
+    it is active there for the first time: the scenarios that require no alarm at all now cover it too.
+  - **Proposed, not decided, and not changed here:**
+    - a plain thermostat head still leaves the warning inactive for the whole house;
+    - the pump's overrun mostly lasts a few minutes, so it never reaches the 15 minutes;
+    - one valve at 6 % keeps the warning off, though many valves let no water through there; so does a relay
+      on for seconds in each cycle, though a floor's actuator hardly opens then;
+    - a J4 scenario that raises and clears the warning;
+    - the rooms' history and the analyses still take VT's share for the opening;
+    - W61's sum needs this reading (`water_path`), not VT's share;
+    - a valve entity whose own `min` is above 5 % never reads closed, so the warning stays off there: its lowest
+      may really let water through.
 
 ### C. The water temperature
 

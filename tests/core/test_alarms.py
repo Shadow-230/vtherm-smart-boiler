@@ -908,7 +908,7 @@ def test_low_flow_warning() -> None:
     from custom_components.vtherm_smart_boiler.core.readings import ZoneState
 
     def z(opening: float | None, t: float = 100.0) -> ZoneState:
-        return ZoneState("z", valve_open=opening, reported_at=t)
+        return ZoneState("z", water_path=opening, reported_at=t)
 
     closed = [z(0.0), z(0.02)]
     later = 100.0 + LOW_FLOW_HOLD_S
@@ -941,7 +941,7 @@ def test_low_flow_is_not_judged_with_hot_water_unknown() -> None:
     from custom_components.vtherm_smart_boiler.core.readings import ZoneState
 
     def closed(t: float) -> list[ZoneState]:
-        return [ZoneState("z", valve_open=0.0, reported_at=t)]
+        return [ZoneState("z", water_path=0.0, reported_at=t)]
 
     judged = low_flow(closed(0.0), True, 0.0, None, None, dhw=False)
     assert judged.active is False
@@ -962,7 +962,7 @@ def test_the_low_flow_wait_starts_again_after_a_gap() -> None:
     from custom_components.vtherm_smart_boiler.core.readings import ZoneState
 
     def closed(t: float) -> list[ZoneState]:
-        return [ZoneState("z", valve_open=0.0, reported_at=t)]
+        return [ZoneState("z", water_path=0.0, reported_at=t)]
 
     alarm = low_flow(closed(0.0), True, 0.0, None, None, dhw=False)
     alarm = low_flow(closed(600.0), True, 600.0, None, alarm, dhw=True)  # a draw
@@ -983,7 +983,7 @@ def test_an_active_low_flow_warning_stays_on_through_a_held_refresh() -> None:
     from custom_components.vtherm_smart_boiler.core.readings import ZoneState
 
     def closed(t: float) -> list[ZoneState]:
-        return [ZoneState("z", valve_open=0.0, reported_at=t)]
+        return [ZoneState("z", water_path=0.0, reported_at=t)]
 
     first = low_flow(closed(0.0), True, 0.0, None, None, dhw=False)
     on = low_flow(closed(LOW_FLOW_HOLD_S), True, LOW_FLOW_HOLD_S, None, first, dhw=False)
@@ -1273,7 +1273,7 @@ def test_a_clock_set_back_starts_the_low_flow_wait_again_now() -> None:
     from custom_components.vtherm_smart_boiler.core.readings import ZoneState
 
     def closed(t: float) -> list[ZoneState]:
-        return [ZoneState("z", valve_open=0.0, reported_at=t)]
+        return [ZoneState("z", water_path=0.0, reported_at=t)]
 
     first = low_flow(closed(10_000.0), True, 10_000.0, None, None, dhw=False)
     back = low_flow(closed(6_400.0), True, 6_400.0, None, first, dhw=False)
@@ -1645,7 +1645,9 @@ def test_a_pause_left_out_does_not_end_the_hysteresis_samples(
 
 
 def valve_zone(opening: float | None, t: float = 100.0) -> ZoneState:
-    return ZoneState("z", valve_open=opening, reported_at=t)
+    """A zone whose way for the water is ``opening`` (W62: ``water_path``, what the valve or
+    relay really is, not VT's share)."""
+    return ZoneState("z", water_path=opening, reported_at=t)
 
 
 def test_every_low_flow_state_carries_its_kind_valve_and_moments() -> None:
@@ -1681,6 +1683,191 @@ def test_a_valve_open_exactly_at_the_zone_threshold_counts_as_closed() -> None:
     edge = low_flow([valve_zone(ZONE_OPEN)], True, 100.0, 600.0, dhw=False)
     at_limit = low_flow([valve_zone(ZONE_OPEN, later)], True, later, 600.0, edge, dhw=False)
     assert at_limit.active is True
+
+
+# --- W62: the warning judges by the way for the water (``water_path``), not VT's share ----------
+
+
+def share_zone(
+    share: float | None, path: float | None, t: float = 100.0, zone_id: str = "z"
+) -> ZoneState:
+    return ZoneState(zone_id, valve_open=share, water_path=path, reported_at=t)
+
+
+def test_a_zones_share_beside_its_water_path_is_ignored() -> None:
+    """The share VT's power hook tells (``valve_open``) is no longer read by the warning: a share
+    of 90 % over a valve that stands closed is a closed way, and a share of 0 over a valve that
+    stands wide open is an open one."""
+    later = 100.0 + LOW_FLOW_HOLD_S
+    closed = [share_zone(0.9, 0.0)]
+    waiting = low_flow(closed, True, 100.0, 600.0, dhw=False)
+    assert (waiting.active, waiting.since, waiting.value) == (False, 100.0, 0.0)
+    on = low_flow([share_zone(0.9, 0.0, later)], True, later, 600.0, waiting, dhw=False)
+    assert on.active is True
+    open_way = low_flow([share_zone(0.0, 0.5)], True, 100.0, 600.0, dhw=False)
+    assert (open_way.active, open_way.value, open_way.since) == (False, 0.5, None)
+    kept_off = low_flow([share_zone(0.0, 0.5, later)], True, later, 600.0, waiting, dhw=False)
+    assert kept_off.active is False  # an open valve ends the wait
+
+
+def test_a_share_alone_is_no_valve_reading() -> None:
+    """Negative: a zone VT gives a share but whose way is not known is not judged by the share —
+    not closed because the share is 0, not open because it is 1."""
+    for share in (0.0, 0.02, 1.0):
+        result = low_flow([share_zone(share, None)], True, 100.0, 600.0, dhw=False)
+        assert (result.active, result.reason) == (None, "zone_without_valve"), share
+
+
+def test_a_zone_with_a_way_and_no_share_is_judged() -> None:
+    """A relay or a valve VT tells no share of: its way alone judges it — closed, the wait begins
+    and the warning comes; open, no warning."""
+    later = 100.0 + LOW_FLOW_HOLD_S
+    waiting = low_flow([share_zone(None, 0.0)], True, 100.0, 600.0, dhw=False)
+    assert (waiting.active, waiting.reason) == (False, None)
+    on = low_flow([share_zone(None, 0.0, later)], True, later, 600.0, waiting, dhw=False)
+    assert on.active is True
+    assert low_flow([share_zone(None, 1.0)], True, 100.0, 600.0, dhw=False).active is False
+
+
+def test_relays_and_valves_together_all_closed_raise_the_warning_and_one_open_way_clears_it() -> (
+    None
+):
+    """Rooms on relays (way 0 or 1) and on valves (0 to 1) are one set: all closed past the wait,
+    with the pump running, is the warning; any one above ``ZONE_OPEN`` clears it."""
+    later = 100.0 + LOW_FLOW_HOLD_S
+
+    def house(relay: float, valve: float, t: float) -> list[ZoneState]:
+        return [share_zone(None, relay, t, "relay"), share_zone(0.0, valve, t, "valve")]
+
+    waiting = low_flow(house(0.0, 0.0, 100.0), True, 100.0, 600.0, dhw=False)
+    on = low_flow(house(0.0, 0.0, later), True, later, 600.0, waiting, dhw=False)
+    assert (on.active, on.level) == (True, Level.WARNING)
+    for relay, valve in ((1.0, 0.0), (0.0, 0.06), (0.0, 1.0)):
+        cleared = low_flow(house(relay, valve, later + 1), True, later + 1, 600.0, on, dhw=False)
+        assert (cleared.active, cleared.since) == (False, None), (relay, valve)
+    at_limit = low_flow(house(0.0, ZONE_OPEN, later + 1), True, later + 1, 600.0, on, dhw=False)
+    assert at_limit.active is True  # exactly at the limit is closed
+
+
+def test_a_zone_not_known_beside_closed_ones_is_not_judged_and_held() -> None:
+    """The lost zone may be the open one: with the others closed the warning is not judged —
+    held as it was, then unknown after the hour (``settle``) — and never raised from the closed
+    ones alone."""
+    later = 100.0 + LOW_FLOW_HOLD_S
+    waiting = low_flow([share_zone(None, 0.0)], True, 100.0, 600.0, dhw=False)
+    on = low_flow([share_zone(None, 0.0, later)], True, later, 600.0, waiting, dhw=False)
+    assert on.active is True
+    lost = [share_zone(None, 0.0, later + 60), share_zone(None, None, later + 60, "lost")]
+    held_on = low_flow(lost, True, later + 60, 600.0, on, dhw=False)
+    assert (held_on.active, held_on.reason, held_on.since) == (True, HELD, 100.0)
+    early = [share_zone(None, 0.0, 160.0), share_zone(None, None, 160.0, "lost")]
+    fresh = low_flow(early, True, 160.0, 600.0, waiting, dhw=False)
+    assert (fresh.active, fresh.reason) == (False, HELD)
+    nothing_before = low_flow(lost, True, later + 60, 600.0, dhw=False)
+    assert (nothing_before.active, nothing_before.reason) == (None, "zone_without_valve")
+    gone = [share_zone(None, 0.0, later + 3700), share_zone(None, None, later + 3700, "lost")]
+    after_an_hour = low_flow(gone, True, later + 3700, 600.0, held_on, dhw=False)
+    assert (after_an_hour.active, after_an_hour.reason) == (None, "zone_without_valve")
+
+
+def test_a_lost_zone_starts_the_fifteen_minutes_again() -> None:
+    """A gap in what is judged restarts the wait, as every other gap does: closed, a zone lost
+    for a moment, closed again — the wait counts from the second closed reading. An active
+    warning keeps its first ``since`` through the gap (PB-64)."""
+    both = [share_zone(None, 0.0, 0.0), share_zone(None, 0.0, 0.0, "b")]
+
+    def at(t: float, lost: bool) -> list[ZoneState]:
+        second = share_zone(None, None if lost else 0.0, t, "b")
+        return [share_zone(None, 0.0, t), second]
+
+    first = low_flow(both, True, 0.0, None, None, dhw=False)
+    gap = low_flow(at(600.0, True), True, 600.0, None, first, dhw=False)
+    assert (gap.active, gap.reason) == (False, HELD)
+    again = low_flow(at(660.0, False), True, 660.0, None, gap, dhw=False)
+    assert (again.active, again.since) == (False, 660.0)
+    early = low_flow(at(LOW_FLOW_HOLD_S, False), True, LOW_FLOW_HOLD_S, None, again, dhw=False)
+    assert early.active is False  # fifteen minutes from the first reading, not from the gap
+    due = 660.0 + LOW_FLOW_HOLD_S
+    assert low_flow(at(due, False), True, due, None, again, dhw=False).active is True
+
+
+def test_a_zone_not_known_beside_an_open_one_does_not_keep_the_warning_off() -> None:
+    """One room known to stand above ``ZONE_OPEN`` settles it as no low flow, whatever the
+    others give — a zone not known beside it does not make it unknown."""
+    zones = [share_zone(None, 0.3), share_zone(None, None, zone_id="lost"), share_zone(0.0, 0.0)]
+    result = low_flow(zones, True, 100.0, 600.0, dhw=False)
+    assert (result.active, result.reason, result.value) == (False, None, 0.3)
+    only_lost_and_open = low_flow(zones[:2], True, 100.0, 600.0, dhw=False)
+    assert only_lost_and_open.active is False
+
+
+def test_a_lost_zone_beside_an_open_one_clears_an_active_warning_at_once() -> None:
+    """Until now a lost valve kept its last share, so a warning stayed on for an hour with a
+    valve wide open; now the open way clears it, with no hold."""
+    later = 100.0 + LOW_FLOW_HOLD_S
+    waiting = low_flow([share_zone(None, 0.0)], True, 100.0, 600.0, dhw=False)
+    on = low_flow([share_zone(None, 0.0, later)], True, later, 600.0, waiting, dhw=False)
+    assert on.active is True
+    opened = [share_zone(None, 0.3, later + 1), share_zone(None, None, later + 1, "lost")]
+    cleared = low_flow(opened, True, later + 1, 600.0, on, dhw=False)
+    assert (cleared.active, cleared.reason, cleared.level, cleared.since) == (
+        False,
+        None,
+        None,
+        None,
+    )
+    # And closed again, the wait begins anew: no warning from the old since.
+    closed = [share_zone(None, 0.0, later + 2), share_zone(None, 0.0, later + 2, "b")]
+    again = low_flow(closed, True, later + 2, 600.0, cleared, dhw=False)
+    assert (again.active, again.since) == (False, later + 2)
+
+
+def test_a_lost_zone_that_is_stale_and_an_open_one_that_is_stale_are_not_counted() -> None:
+    """Only fresh zones count: an open way last read long ago settles nothing, a lost zone last
+    read long ago does not make the warning unjudged."""
+    stale_open = [share_zone(None, 0.5, -5000.0, "old"), share_zone(None, 0.0)]
+    waiting = low_flow(stale_open, True, 100.0, 600.0, dhw=False)
+    assert (waiting.active, waiting.since) == (False, 100.0)
+    stale_lost = [share_zone(None, None, -5000.0, "old"), share_zone(None, 0.0)]
+    judged = low_flow(stale_lost, True, 100.0, 600.0, dhw=False)
+    assert (judged.active, judged.reason, judged.since) == (False, None, 100.0)
+    all_stale = low_flow([share_zone(None, 0.0, -5000.0)], True, 100.0, 600.0, dhw=False)
+    assert (all_stale.active, all_stale.reason) == (None, "no_fresh_zone")
+
+
+def test_a_pump_known_to_stand_still_settles_the_warning_whatever_cannot_be_read() -> None:
+    """A pump known to stand still is no low flow: with a zone's way not known beside it, and
+    nothing known before, the warning is off — no reason, not unknown; with the warning raised
+    before, it clears at once and is not held."""
+    later = 100.0 + LOW_FLOW_HOLD_S
+    lost = [share_zone(None, None), share_zone(None, 0.0, zone_id="b")]
+    nothing_before = low_flow(lost, False, 100.0, 600.0, dhw=False)
+    assert (nothing_before.active, nothing_before.reason) == (False, None)
+    waiting = low_flow([share_zone(None, 0.0)], True, 100.0, 600.0, dhw=False)
+    on = low_flow([share_zone(None, 0.0, later)], True, later, 600.0, waiting, dhw=False)
+    assert on.active is True
+    lost_later = [share_zone(None, None, later + 10), share_zone(None, 0.0, later + 10, "b")]
+    cleared = low_flow(lost_later, False, later + 10, 600.0, on, dhw=False)
+    assert (cleared.active, cleared.reason, cleared.level, cleared.since) == (
+        False,
+        None,
+        None,
+        None,
+    )
+    still_waiting = low_flow(lost, False, 160.0, 600.0, waiting, dhw=False)
+    assert (still_waiting.active, still_waiting.reason) == (False, None)
+    # Negative: a pump not known is no pump standing still — the lost zone leaves it unjudged.
+    unknown = low_flow(lost, None, 100.0, 600.0, dhw=False)
+    assert (unknown.active, unknown.reason) == (None, "no_pump_signal")
+    # And a pump running with the same zone lost is held, as before.
+    running = low_flow(lost_later, True, later + 10, 600.0, on, dhw=False)
+    assert (running.active, running.reason) == (True, HELD)
+
+
+def test_the_limit_and_the_wait_of_the_low_flow_warning_are_unchanged() -> None:
+    """W62 changes what is read, not the rule: 5 % and 15 minutes."""
+    assert ZONE_OPEN == 0.05
+    assert LOW_FLOW_HOLD_S == 15 * 60.0
 
 
 def test_a_circuit_whose_own_sensor_does_not_read_is_unread_not_unmeasured() -> None:

@@ -242,6 +242,7 @@ class FakeZones:
     managers: dict[str, Any] = field(default_factory=dict)  # by zone, while handed over
     started: set[str] = field(default_factory=set)  # zones whose manager had refresh_state
     last: dict[str, tuple[str, dict[str, Any]]] = field(default_factory=dict)  # each zone's set
+    valve_maximum: dict[str, object] = field(default_factory=dict)  # W62: each zone's valve max
 
     def __post_init__(self) -> None:
         from custom_components.vtherm_smart_boiler.vtherm_link import register_thermostat
@@ -311,6 +312,110 @@ class FakeZones:
                 own.pop(key, None)
             else:
                 own[key] = value
+
+    def give_valves(
+        self,
+        zone_id: str,
+        openings: Any,
+        *,
+        kind: str = "over_valve",
+        maximum: object = 100,
+        domain: str = "number",
+    ) -> list[str]:
+        """W62: a zone VT drives by valves, told only where a test asks — its type and its
+        valve entities in ``entry_infos``, as VT's settings carry them, and each entity's state.
+        A zone added by ``add`` has no type, as before: it cannot tell the way of its water, so
+        no test that does not ask changes.
+
+        ``kind``: ``over_valve`` (VT's ``underlying_entity_ids``) or ``over_climate_valve`` (an
+        ``over_climate`` whose ``auto_regulation_mode`` is ``auto_regulation_valve``: its
+        ``opening_degree_entity_ids``). ``openings``: one opening in percent, or a list of them,
+        each a number (its state), a text (the state as it stands: "unavailable", "abc") or
+        ``None`` (the entity has no state at all). ``maximum``: the entities' ``max`` attribute
+        (any value, left out where ``None``). Returns the entities' IDs."""
+        values = list(openings) if isinstance(openings, list | tuple) else [openings]
+        entities = [f"{domain}.fake_{zone_id}_valve_{index}" for index in range(len(values))]
+        if kind == "over_valve":
+            self.configure(
+                zone_id,
+                thermostat_type="thermostat_over_valve",
+                underlying_entity_ids=entities,
+                auto_regulation_mode=None,
+                opening_degree_entity_ids=None,
+                inverse_switch_command=None,
+            )
+        elif kind == "over_climate_valve":
+            self.configure(
+                zone_id,
+                thermostat_type="thermostat_over_climate",
+                auto_regulation_mode="auto_regulation_valve",
+                opening_degree_entity_ids=entities,
+                underlying_entity_ids=[f"climate.fake_{zone_id}_head"],
+                inverse_switch_command=None,
+            )
+        else:
+            raise ValueError(kind)
+        self.valve_maximum[zone_id] = maximum
+        for index, opening in enumerate(values):
+            self.set_valve(zone_id, opening, index)
+        return entities
+
+    def set_valve(self, zone_id: str, opening: Any, index: int = 0) -> None:
+        """One of a zone's valve entities (``give_valves``) reads ``opening`` now (see there)."""
+        infos = self.thermostats[zone_id].settings
+        entities = infos.get("opening_degree_entity_ids") or infos["underlying_entity_ids"]
+        entity = entities[index]
+        if opening is None:
+            self.hass.states.async_remove(entity)
+            return
+        attributes: dict[str, Any] = {"min": 0}
+        maximum = self.valve_maximum.get(zone_id, 100)
+        if maximum is not None:
+            attributes["max"] = maximum
+        self.hass.states.async_set(entity, str(opening), attributes)
+
+    def give_relays(
+        self,
+        zone_id: str,
+        states: list[str | None],
+        *,
+        inverted: bool = False,
+        domain: str = "switch",
+        device_active: bool | None = None,
+    ) -> list[str]:
+        """W62: a zone VT switches by relays (``thermostat_over_switch``, VT's
+        ``underlying_entity_ids``; ``inverse_switch_command`` where ``inverted``) with the state
+        each relay reads (``None``: no state at all) and, where given, VT's own word whether a
+        device is active (``specific_states.is_device_active``) — the zone driven again as it
+        was last set. Returns the entities' IDs."""
+        entities = [f"{domain}.fake_{zone_id}_relay_{index}" for index in range(len(states))]
+        self.configure(
+            zone_id,
+            thermostat_type="thermostat_over_switch",
+            underlying_entity_ids=entities,
+            inverse_switch_command=inverted or None,
+            auto_regulation_mode=None,
+            opening_degree_entity_ids=None,
+        )
+        for entity, state in zip(entities, states, strict=True):
+            if state is None:
+                self.hass.states.async_remove(entity)
+            else:
+                self.hass.states.async_set(entity, state)
+        if device_active is not None:
+            self.say_device_active(zone_id, device_active)
+        return entities
+
+    def say_device_active(self, zone_id: str, active: bool | None) -> None:
+        """VT's word on whether one of the zone's devices is active now, the zone otherwise as
+        last set."""
+        state, values = self.last[zone_id]
+        specific = dict(values.get("specific_states") or {})
+        if active is None:
+            specific.pop("is_device_active", None)
+        else:
+            specific["is_device_active"] = active
+        self.set(zone_id, state, **(values | {"specific_states": specific}))
 
     def power(
         self, zone_id: str, applied: float, kind: str = "switch", *, stop: bool = False
