@@ -2623,7 +2623,7 @@
               "pressure_high_threshold": "A high-pressure limit below the safety valve's rating",
               "condensing_boiler": "A condensing boiler set under “Connection and boiler type”",
               "zone_data": "Versatile Thermostat zones with data",
-              "valve_openings": "Every zone's valve opening",
+              "valve_openings": "Every zone's valve opening or relay",
               "no_bypass": "No bypass or low-loss header (one is declared)",
               "weather_entity": "A weather entity",
               "control": "Control set up in the options",
@@ -3232,7 +3232,7 @@
             "name": "Why not judged",
             "state": {
               "no_pump_signal": "No pump or heating signal",
-              "zone_without_valve": "A zone without a valve opening",
+              "zone_without_valve": "A zone whose valve or relay cannot be read now",
               "no_fresh_zone": "No zone reports",
               "hot_water": "Hot water is heated",
               "bypass": "A bypass keeps water flowing",

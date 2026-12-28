@@ -2623,7 +2623,7 @@
               "pressure_high_threshold": "Limit wysokiego ciśnienia poniżej ciśnienia zaworu bezpieczeństwa",
               "condensing_boiler": "Kocioł kondensacyjny ustawiony w „Połączenie i typ kotła”",
               "zone_data": "Strefy Versatile Thermostat z danymi",
-              "valve_openings": "Otwarcie zaworu każdej strefy",
+              "valve_openings": "Otwarcie zaworu lub przekaźnik każdej strefy",
               "no_bypass": "Brak obejścia lub sprzęgła hydraulicznego (zadeklarowano je)",
               "weather_entity": "Encja pogody",
               "control": "Sterowanie ustawione w opcjach",
@@ -3232,7 +3232,7 @@
             "name": "Dlaczego nie oceniono",
             "state": {
               "no_pump_signal": "Brak sygnału pompy lub c.o.",
-              "zone_without_valve": "Strefa bez otwarcia zaworu",
+              "zone_without_valve": "Strefa, której zaworu lub przekaźnika nie da się teraz odczytać",
               "no_fresh_zone": "Żadna strefa nie raportuje",
               "hot_water": "Grzeje się ciepła woda",
               "bypass": "Bypass utrzymuje przepływ",

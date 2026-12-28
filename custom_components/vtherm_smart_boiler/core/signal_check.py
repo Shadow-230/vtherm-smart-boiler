@@ -126,7 +126,7 @@ PRESSURE_HIGH_THRESHOLD = "pressure_high_threshold"
 CONDENSING_BOILER = "condensing_boiler"  # the boiler declared condensing
 FUEL_BURNER = "fuel_burner"  # a boiler that burns fuel, not an electric one (I6, decision 7)
 ZONE_DATA = "zone_data"  # VT zones configured, and at run time one known
-VALVE_OPENINGS = "valve_openings"  # every zone reports its valve opening
+VALVE_OPENINGS = "valve_openings"  # every zone can tell its way for the water (W62)
 NO_BYPASS = "no_bypass"  # no bypass or low-loss header declared
 WEATHER_ENTITY = "weather_entity"  # the weather entity, and at run time its state
 CONTROL = "control"  # control configured
@@ -210,7 +210,8 @@ def features(
     now. ``has_gas_rates``: gas at min and max power are known. Y1: ``add_water`` — the user
     entered the "add water" threshold; ``pressure_high`` — a high-pressure limit (decision 13
     of 0.2.3); ``bypass`` — a bypass or a low-loss header is declared;
-    ``zone_valves`` — whether every zone reports a valve opening (``None``: not known yet);
+    ``zone_valves`` — whether every zone can tell its way for the water, a valve's opening or a
+    relay (W62; ``None``: not known yet);
     ``zone_data`` — zones are configured (at run time: one is known); ``gateway`` — the mapped
     signals the OpenTherm Gateway reports, whose fault flags need the fault indication (Q3.9);
     ``has_dhw`` — the boiler heats hot water, which the low-flow warning must tell apart.
@@ -385,10 +386,11 @@ def _low_flow_feature(
     zone_data: bool,
     has_dhw: bool,
 ) -> FeatureState:
-    """P-99: the low-flow warning needs a pump-running or CH-active signal and zones that report
-    a valve opening — and, on a boiler with hot water, the hot-water signal: with hot water
-    unknown it is not judged (P-27); with a bypass or a low-loss header it does not apply.
-    Zones whose valves are not known yet (``zone_valves`` ``None``) do not make it inactive."""
+    """P-99: the low-flow warning needs a pump-running or CH-active signal and zones that can tell
+    their way for the water — a valve's opening or a relay (W62) — and, on a boiler with hot
+    water, the hot-water signal: with hot water unknown it is not judged (P-27); with a bypass or
+    a low-loss header it does not apply. Zones not known yet (``zone_valves`` ``None``) do not
+    make it inactive."""
     missing: list[str] = []
     if Signal.PUMP_RUNNING not in mapped and Signal.CH_ACTIVE not in mapped:
         missing += [Signal.PUMP_RUNNING.value, Signal.CH_ACTIVE.value]

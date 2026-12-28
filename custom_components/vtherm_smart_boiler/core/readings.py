@@ -117,7 +117,11 @@ class ZoneState:
     regulates the room's valve directly, beside its climate entity, whose head may report "idle"
     while the valve stands open; ``calling`` then tells more than ``device_active`` — for the
     choice of the boiler's water (W32, R1; ``core.water``) and the rooms shown as calling
-    (``core.demand.zone_calls``), never for the boiler's call.
+    (``core.demand.zone_calls``), never for the boiler's call. ``water_path``: how far the zone
+    lets water through as it stands, 0 to 1 — a valve's own opening, a relay's on or off; ``None``
+    where not known now. ``water_path_told``: the zone can tell it at all, by its thermostat's
+    type and the devices its settings name, not by the reading of the moment (W62). Both are for
+    the low-flow warning only, never for control: ``valve_open`` stays VT's share.
     """
 
     zone_id: str
@@ -140,6 +144,8 @@ class ZoneState:
     humidity: float | None = None
     central_off: bool = False
     valve_regulated: bool = False
+    water_path: float | None = None
+    water_path_told: bool = False
 
     @property
     def deficit(self) -> float | None:

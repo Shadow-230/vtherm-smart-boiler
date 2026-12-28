@@ -2807,7 +2807,10 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
             )
 
         known_zones = [z for z in zone_states.values() if z.is_fresh(now, ZONE_MAX_AGE_S)]
-        zone_valves = all(z.valve_open is not None for z in known_zones) if known_zones else None
+        # W62: whether every zone can tell its way for the water (a valve's opening, a relay) —
+        # by its thermostat's kind and settings, not by what it reads at this moment: a valve
+        # lost for a while does not switch the low-flow warning off.
+        zone_valves = all(z.water_path_told for z in known_zones) if known_zones else None
         # The configuration's view — which entities exist — and what is known now (Y4).
         feature_states = self._features(mapped, config.weather is not None, has_rates, zone_valves)
         healthy = frozenset(s for s in mapped if health[s].status is SignalStatus.OK)
@@ -3262,9 +3265,9 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
             if pump is None:
                 pump = snapshot.flag(Signal.CH_ACTIVE, self._max_age(Signal.CH_ACTIVE))
             # I14.8: a zone outside the boiler on purpose — a radiator left open as the
-            # circuit's bypass, say — is a path for the water: its valve, where VT tells it,
-            # counts as a room's does; one VT tells no valve of leaves the warning unjudged, as a
-            # room on a relay does.
+            # circuit's bypass, say — is a path for the water: its valve or relay, where it can
+            # be read, counts as a room's does (W62: ``water_path``, never VT's share); one that
+            # cannot be read leaves the warning unjudged unless another way stands open.
             outside = [
                 self.link.zone(zone) for zone in sorted(self.config.installation.outside_zones)
             ]
