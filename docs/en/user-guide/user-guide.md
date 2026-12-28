@@ -87,9 +87,11 @@ that pick).
 
 **Home Assistant 2026.11 and later (the Marketplace)**
 
-1. Settings → **Marketplace** → **Add from link** (upper right), enter
-   `Shadow-230/vtherm-smart-boiler` and select **Add**. A repository added from its link needs the
-   GitHub connection; Home Assistant asks for it the first time.
+1. Settings → **Marketplace**, then find the plugin in one of two ways:
+   - **Search**: look for `Smart Boiler`. No GitHub account is needed.
+   - **From its link**: select **Add from link** (upper right), enter
+     `Shadow-230/vtherm-smart-boiler` and select **Add**. A repository added from its link needs
+     the GitHub connection; Home Assistant asks for it the first time.
 2. Open **Smart Boiler for Versatile Thermostat** and install it: it offers the newest release.
 3. Restart Home Assistant.
 
