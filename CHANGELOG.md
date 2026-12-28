@@ -8,6 +8,13 @@ are GitHub pre-releases.
 
 ## [Unreleased]
 
+### Fixed
+
+- **Low-flow warning**: it reads each valve's own opening, with VT's minimum opening and maximum
+  closing in it, and a room on a relay by its relay. Before, it took VT's share of heat, so it
+  could warn with a valve held open, stay silent with one closed, or be off for one relay room.
+  With relays, tick **Bypass or low-loss header** where water has another way.
+
 ## [0.3.0] — 2026-12-27
 
 ### Before you update
