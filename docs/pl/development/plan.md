@@ -30,11 +30,11 @@ wyłączona. Kolejność i numery są decyzją właściciela z 2026-12-28.
 | 0.5 | W26 | Własne liczniki kotła: starty i godziny, do sprawdzenia liczby startów wtyczki; pierwsze w 0.5, razem z panelem ustawień i kartą, z których korzystają pozostałe odczyty | [`plan-w26-boiler-counters.md`](../../en/development/plans/plan-w26-boiler-counters.md) |
 | 0.5 | W27 | Najwyższa nastawa grzania kotła (ID 57) odczytana jako podpowiedź; bez nowego limitu | w planie W28 |
 | 0.5 | W28 | Kody błędów i diagnostyki producenta, pokazane jako liczby, i zapamiętane ostatnie usterki; plan obejmuje też W25 i W27 | [`plan-w28-boiler-readings.md`](../../en/development/plans/plan-w28-boiler-readings.md) |
-| 0.5 | W29 | Stan bramki: jak często się restartowała; czujnik, który nie może pokazać restartu, jest odrzucany | [`plan-w29-gateway-health.md`](../../en/development/plans/plan-w29-gateway-health.md) |
-| 0.5 | W21 | Ostrzeżenie o milczącym czujniku zewnętrznym, przed trybem bezpiecznym VT. Drugi pomysł z W21, jeden sygnał „ta strefa dostaje teraz ciepło” dla każdego algorytmu strefy, przyjdzie później, najpierw omówiony z autorami VT i SmartPI | [`plan-w21-vt-safety-warning.md`](../../en/development/plans/plan-w21-vt-safety-warning.md) |
 | 0.5 | W23 | Bieżące zapotrzebowanie wobec progów VT, na Przeglądzie; czy wejdzie do 0.5, to otwarte pytanie (🔒) | w planie W21 |
-| 0.5 | — | Przy bramce OpenTherm wtyczka sama pyta o liczniki nieudanych zapłonów i zaników płomienia (ID 113, 114), na końcu; otwarte pytanie (🔒) | w planie W29 |
-| 0.3.1 lub później | W58 | Reszta, w tej kolejności: ciepła woda użytkowa robiona, gdy obieg wzywa ciepła (zawór może wtedy tylko zamykać); pułap dla zaworu, gdy woda w kotle jest za zimna (start po długiej przerwie, palnik zapalony ponownie, kocioł, który nie zapala); potem zawór czekający na gorącą wodę zamiast stałych 2 minut; nieobowiązkowe pole czujnika powrotu obiegu; zapisywanie wody za zaworem i pozycji zaworu, a w dalszej części nauka właściwej pozycji z tych danych. Wypróbowane w symulacji 1500 domów (`research/2026-12-26-valve-trials.md`); do zaplanowania | w planie W55 |
+| 0.3.2 | W58 | Reszta, w tej kolejności: ciepła woda użytkowa robiona, gdy obieg wzywa ciepła (zawór może wtedy tylko zamykać); pułap dla zaworu, gdy woda w kotle jest za zimna (start po długiej przerwie, palnik zapalony ponownie, kocioł, który nie zapala); potem zawór czekający na gorącą wodę zamiast stałych 2 minut; nieobowiązkowe pole czujnika powrotu obiegu; zapisywanie wody za zaworem i pozycji zaworu, a w dalszej części nauka właściwej pozycji z tych danych. Wypróbowane w symulacji 1500 domów (`research/2026-12-26-valve-trials.md`); do zaplanowania | w planie W55 |
+| 0.3.2 | W21 | Ostrzeżenie o milczącym czujniku zewnętrznym, przed trybem bezpiecznym VT, gdy czujnik wyraźnie zniknął (właściciel, 2026-12-28). Drugi pomysł z W21, jeden sygnał „ta strefa dostaje teraz ciepło” dla każdego algorytmu strefy, przyjdzie później, najpierw omówiony z autorami VT i SmartPI | [`plan-w21-vt-safety-warning.md`](../../en/development/plans/plan-w21-vt-safety-warning.md) |
+| 0.3.2 | W29 | Stan bramki: jak często się restartowała, w zakładce Stan i alarmy; czujnik, który nie może pokazać restartu, jest odrzucany | [`plan-w29-gateway-health.md`](../../en/development/plans/plan-w29-gateway-health.md) |
+| 0.3.2 | — | Przy bramce OpenTherm liczniki nieudanych zapłonów i zaników płomienia (ID 113, 114): użytkownik poleca bramce o nie pytać, a instrukcja mówi jak; wtyczka nic nie wysyła (właściciel, 2026-12-28) | w planie W29 |
 | 0.6 | W10 | Diagnostyka przepływu: wybieg pompy i jej praca przy mrozie | w `plan-0.3.md` |
 | 0.6 | W7 | Koszt przytrzymań w statystykach palnika | w `plan-0.3.md` |
 | 0.6 | W5 | Praca w cyklach i limit startów: liczone w 0.6, działanie dopiero później, gdy właściciel zdecyduje | w `plan-0.3.md` |
@@ -46,7 +46,7 @@ wyłączona. Kolejność i numery są decyzją właściciela z 2026-12-28.
 | Później | W11 | Co zastąpi korektę komfortu, jeśli cokolwiek; po jej analizie | w `plan-0.3.md` |
 | Później | W12 | Wolniejsze opadanie temperatury wody przy jej dolnej granicy, sprawdzone w symulatorze | w `plan-0.3.md` |
 | Później | W13 | Tryb „zastosuj” dla najniższej temperatury wody | w `plan-0.3.md` |
-| Później | W16 | Własna encja termostatu kotła: tryb podobny do termostatu | w `plan-0.3.md` |
+| Później | W15, W16 | Drugi tryb pracy: kocioł albo jego własny sterownik dostaje temperaturę i nastawę pokoju i sam ustala wodę; o włączeniu grzania nadal decyduje VT; przez ESPHome, EMS-ESP, własną encję termostatu kotła albo, gdy kocioł na to reaguje, przez bramkę OpenTherm; jeszcze bez wersji (właściciel, 2026-12-28) | w `plan-0.3.md` |
 | Później | W17 | Termostat ścienny jako zapas, gdy Home Assistant zawiedzie | w `plan-0.3.md` |
 | Później | — | Lepsza znajomość kotła (punkty S-60 z zakresu): odczyt jego własnych ustawień; gaz liczony z jego mocy, gdy nie podano zużycia gazu | w `plan-0.3.md` |
 | Później | W20 | I23.6: liczby z analiz trzymane rok w podsumowaniach dziennych, razem z doradcą (pierwsza część, I23.5, weszła w 0.2.5) | w `plan-0.3.md` |
@@ -159,7 +159,6 @@ w wydanie wstępne, weszło też w każde wydanie po nim.
 | Niewydane | T | Szablony urządzeń, pierwszy plan; zastąpiony planem T2–T11 | [`plan-t-device-templates.md`](../../en/development/plans/plan-t-device-templates.md) |
 | Niewydane | W1, W3 | Wezwanie ciepła i jego histereza; przeniesione do osobnej wtyczki, VTherm Fine-Grained Demand | w `plan-0.3.md` |
 | Niewydane | W6 | „Nie daje ciepła” trzymane kilka minut po przyjściu ciepła; SmartPI 1.1 robi to sam; porzucone | w `plan-0.3.md` |
-| Niewydane | W15 | Temperatura pokoju i nastawa wysyłane do kotła (ID 24 i 16); porzucone, potrzebę pokrywa W16 | w `plan-0.3.md` |
 | Niewydane | W50 | Wczesne ostrzeżenie, które przeszło, nieuruchamiane od nowa przy każdym scaleniu, dopóki wydania są te same; przeanalizowane i niezbudowane (właściciel, 2026-12-22): oszczędzałoby tylko czas maszyn GitHuba, na który nikt nie czeka; wraca, jeśli zadanie pull requesta poczeka na maszynę ponad 60 s | [`plan-w50-early-warning-once.md`](../../en/development/plans/plan-w50-early-warning-once.md) |
 
 Zakres: `docs/pl/specification/scope.md`. Własna ocena autora dotycząca jego instalacji:
@@ -283,6 +282,8 @@ i małymi krokami: każde wydanie zbiera dane dla następnego.
 | 0.2.8 | 2026-12-23 | Poprawione usterki: pominięty czujnik zewnętrzny zostaje pominięty, granica wody przy zaworze mieszającym i zgłoszenie o nieudanym oddaniu zaworu, „Kocioł teraz”, gdy pokoje przestają wołać; modulacja palnika w VTherm Dashboard; testy na VT 13 i SmartPI 1.2 |
 | 0.3.0-rc.1 do rc.4 | 2026-12-26 i 27 | Wydania wstępne 0.3.0, każde z całą zawartością poprzedniego |
 | 0.3.0 | 2026-12-27 | Woda z kotła dopasowana do obiegów, które wołają, każdy obieg z własną wodą; straty ciepła i próg grzania pokazywane wcześnie; zawór mieszający zawsze dostaje polecenie zamknięcia, gdy jego woda jest za gorąca; krzywa grzewcza w VTherm Dashboard |
+| 0.3.1 | cel: do ustalenia | Ostrzeżenie o małym przepływie czyta zawory takie, jakie są (W62) |
+| 0.3.2 | cel: do ustalenia | Reszta W58: zawór mieszający przy robieniu ciepłej wody i przy wciąż za zimnym kotle; ostrzeżenie o milczącym czujniku zewnętrznym (W21), liczone restarty bramki (W29), opis, jak polecić bramce pytać o nieudane zapłony |
 | 0.4 | cel: do ustalenia; czeka na zwykłe wydanie VT 13.1.0 | Dość przepływu wody i mniej startów: najmniejsza suma otwarć zaworów, zawór trzymany, aż pompa stanie, najkrótszy czas pracy i postój; każde domyślnie wyłączone |
 | 0.5 | cel: do ustalenia | Dane z kotła, tylko odczyt i pokazanie |
 | 0.6 | cel: do ustalenia | Skąd biorą się starty, tylko obserwacja i liczenie |

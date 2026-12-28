@@ -12,8 +12,14 @@ the plugin send messages. Nothing here changes what is written to a boiler, nor 
 
 ## Start here
 
-Nothing is built. W29-Q1 is the owner's (🔒); it holds up only W29.6. The rows (W29.4) wait for 0.3's
-common base ("the base" here), designed in [`plan-w26-boiler-counters.md`](plan-w26-boiler-counters.md).
+Nothing is built; the code starts once the owner says so. **The owner's answers (2026-12-28): W29-Q1 (a),**
+the user tells the gateway and the guide says how; and W29 goes into 0.3.2, before the common base ("the
+base" here) of [`plan-w26-boiler-counters.md`](plan-w26-boiler-counters.md). So one thing changes: **the
+rows of W29.4 do not wait for the base's card.** They stand by themselves on the page's tab "Status and
+alarms", with the same texts, states and rules, read by a small answer of their own; they move into the
+card "The boiler's own data" when W26 builds it. The rest of the plan holds, the count's own guard (B8)
+too. Where the recipe has the user check the burner's starts, it is the gateway's own entity, as W26's row is
+not there yet.
 
 ## Where this comes from
 
