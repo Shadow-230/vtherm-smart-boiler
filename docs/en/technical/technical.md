@@ -249,8 +249,8 @@ docs/                                     the documentation, one folder per lang
   only for the Assist set (`LLM_API_ASSIST`), and only while one of its own entities — enabled,
   of its entry, found in the entity registry — is exposed to the assistant the context names
   (`llm_context.assistant`), as Home Assistant decides it
-  (`exposed_entities.async_should_expose`). It returns `LLMTools`: eight `Tool`s named
-  `vtherm_smart_boiler__…` (`boiler_status`, `alarms`, `journal`, `burner`, `heating_curve`,
+  (`exposed_entities.async_should_expose`). It returns `LLMTools`: nine `Tool`s named
+  `vtherm_smart_boiler__…` (`boiler_status`, `alarms`, `journal`, `burner`, `analyses`, `heating_curve`,
   `rooms`, `hot_water`, `settings`), each with `integration` set and annotated read-only,
   idempotent, not destructive, not open-world, and a short English prompt saying what the plugin
   is and that its tools only read. The journal takes arguments (`probatio`): `hours`, 1 to 168,
@@ -267,8 +267,13 @@ docs/                                     the documentation, one folder per lang
   `mixed_water`, `command` with its `command_unit` — Home Assistant's temperature unit for drive
   A, `%` for B —, `state`, `safety_closed`, `valve_not_closing`), and the curve tool's
   `mixing_circuits` each one's water (`follows`, `fixed_water`, `slope`, `shift`,
-  `highest_water`, `water_now`, `excess`). Both name an entity only where it is exposed to the assistant asking, else "set, not
-  exposed"; the MQTT top topic and node never by their values — the journal says `redacted`, the
+  `highest_water`, `water_now`, `excess`). The analyses tool tells the tab Analyses' figures: the
+  starts of the last 28 days, their means and those of each clock hour by the page's own rules
+  (`core/day_starts.py`, as `frontend/src/analyses.ts` has them), and the energy signature of the
+  page's command (`websocket_api.signature_in_use`), each line told by its two ends. Under the
+  warning about VT's outdoor sensor the alarms tool adds `outdoor`: `sensors`, `silent_since`,
+  `rooms_cut` and, where there are any, `rooms_not_exposed`, a number. The mixing circuits' answers
+  name an entity only where it is exposed to the assistant asking, else "set, not exposed"; the MQTT top topic and node never by their values — the journal says `redacted`, the
   settings only set or empty. A call finds the running entry each time; it answers
   `ToolResult(data=…)` from the builders the page's commands use — `websocket_api.py`'s
   `alarms_view`, `journal_view`, `thermostat_view` and `hot_water_view`, `sensor.py`'s

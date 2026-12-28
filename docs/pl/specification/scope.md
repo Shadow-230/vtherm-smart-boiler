@@ -992,8 +992,8 @@ Co daje każdy etap:
   sterowanie ustawia wodę) oraz ostatnie 24 h na jego Overview, widoki
   strony i ustawienia we własnej zakładce oraz widżet na każdym termostacie VT. Widżety tylko
   pokazują; strony i ustawienia zapisują tak jak strona i okno ustawień, przez te same sprawdzenia.
-- **Asystenci AI (MCP)** (`docs/en/development/plans/plan-m-mcp.md`): osiem narzędzi w zestawie
-  **Assist** Home Assistanta — stan kotła, alarmy, dziennik, palnik i diagnoza, krzywa grzewcza,
+- **Asystenci AI (MCP)** (`docs/en/development/plans/plan-m-mcp.md`): dziewięć narzędzi w zestawie
+  **Assist** Home Assistanta — stan kotła, alarmy, dziennik, palnik i diagnoza, analizy ostatnich tygodni, krzywa grzewcza,
   pomieszczenia tak, jak widzi je kocioł, ciepła woda oraz obowiązujące ustawienia (I22.20; encja
   nazwana tylko wtedy, gdy jest udostępniona, temat główny i węzeł MQTT nigdy wartością) — dla
   serwera MCP Home Assistanta albo

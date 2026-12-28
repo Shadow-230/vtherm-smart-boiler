@@ -948,9 +948,9 @@ What each stage delivers:
   beside the installation's drawing, the heating curve (only where control sets the water) and the
   last 24 h on its Overview, the page's views and the settings in a tab of its own, and a widget on
   each VT thermostat. The widgets only show; the pages and the settings save as the page and the settings window do, through the same checks.
-- **AI assistants (MCP)** (`docs/en/development/plans/plan-m-mcp.md`): eight tools in Home
+- **AI assistants (MCP)** (`docs/en/development/plans/plan-m-mcp.md`): nine tools in Home
   Assistant's **Assist** set — the boiler's status, the alarms, the journal, the burner and the
-  diagnosis, the heating curve, the rooms as the boiler sees them, hot water, and the settings in
+  diagnosis, the analyses of the last weeks, the heating curve, the rooms as the boiler sees them, hot water, and the settings in
   force (I22.20; an entity named only where it is exposed, the MQTT top topic and node never by
   their values) — for Home
   Assistant's MCP server or a conversation agent with a language model. They only read: none

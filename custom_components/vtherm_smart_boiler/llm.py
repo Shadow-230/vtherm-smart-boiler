@@ -2,7 +2,7 @@
 
 Home Assistant's LLM tools platform: Home Assistant gathers ``async_get_tools`` from every loaded
 integration whenever it puts a set of AI tools together — for its MCP server and for a voice
-assistant that uses a language model. The plugin adds eight tools to "Assist" (the owner's
+assistant that uses a language model. The plugin adds nine tools to "Assist" (the owner's
 decision 1), and only while at least one of its own entities is exposed to the assistant asking,
 as Home Assistant decides exposure for Assist; the rooms' tool tells only the rooms whose VT
 thermostat is exposed. The plugin needs no MCP code: Home Assistant serves the tools.
@@ -95,13 +95,17 @@ from .control_config import (
     comfort_correction_offered,
     floor_group,
 )
-from .core.building import MIN_KNOWN_DAYS
+from .coordinator import gas_source
+from .core.alarms import AlarmKind
+from .core.building import MIN_FIT_DAYS, MIN_KNOWN_DAYS, MIN_OUTDOOR_SPREAD_K
 from .core.controller import circuit_group, fallback_setpoint
 from .core.curve import CURVE_BEND, slope_of
+from .core.day_starts import StartsMean, recent_starts
 from .core.installation import CircuitControl, DhwType, MixingDrive, MixingTarget
 from .core.journal import option_fields
 from .core.parameters import PARAMETER_DEFS, ParameterKey, Source
 from .core.signals import Signal
+from .core.signature import Comparison, SignatureFit
 from .core.water import WaterChoice
 from .core.water_source import MAIN_GROUP, WaterSource
 from .entity import (
@@ -128,9 +132,11 @@ from .websocket_api import (
     NOT_RUNNING,
     PRESSURE_ALARMS,
     alarms_view,
+    gas_meter_unit,
     hot_water_view,
     journal_view,
     running_coordinator,
+    signature_in_use,
     thermostat_view,
 )
 
@@ -145,9 +151,9 @@ PROMPT = (
     "Smart Boiler for Versatile Thermostat watches the home's boiler for Versatile Thermostat "
     "and, where the user switched its control on, sets the boiler's water temperature. Its "
     f"tools ({DOMAIN}__…) tell the boiler's state, its alarms, what the plugin noted and why, "
-    "the burner's starts, the heating curve, the rooms as the boiler sees them, hot water and "
-    "the plugin's settings. They only read: none of them changes the boiler, a setting or hot "
-    "water. Temperatures are in the unit each answer names."
+    "the burner's starts, the last weeks' starts and gas, the heating curve, the rooms as the "
+    "boiler sees them, hot water and the plugin's settings. They only read: none of them changes "
+    "the boiler, a setting or hot water. Temperatures are in the unit each answer names."
 )
 INVALID_ARGUMENTS = "invalid_arguments"
 FAILED = "failed"
@@ -162,6 +168,7 @@ JOURNAL_HOURS = 24.0  # the journal's window by default ...
 JOURNAL_HOURS_MAX = 168.0  # ... and at most: seven days of the fourteen it keeps
 JOURNAL_LIMIT = 50  # the entries told by default ...
 JOURNAL_LIMIT_MAX = 200  # ... and at most
+OUTDOOR_SILENT = f"alarm_{AlarmKind.OUTDOOR_SILENT.value}"  # W21
 BURNER_WINDOW_H = 24  # the burner's figures: the last analysis's last 24 h
 
 
@@ -218,7 +225,7 @@ def _own_entity_exposed(hass: HomeAssistant, assistant: str) -> bool:
 def async_get_tools(
     hass: HomeAssistant, llm_context: ha_llm.LLMContext, api_id: str
 ) -> LLMTools | None:
-    """The eight tools and the prompt for Assist, while one of the plugin's entities is exposed
+    """The nine tools and the prompt for Assist, while one of the plugin's entities is exposed
     to the assistant asking; nothing for another set, or where Home Assistant lacks a piece."""
     tools_class = _LLM_TOOLS
     if tools_class is None or not all(
@@ -796,8 +803,10 @@ class AlarmsTool(ReadTool):
         "judges them — each with its name, level, what it means, why it is held or what it "
         "found, its limit, since when, and its evidence where kept —, the alarms that cannot be "
         "judged now, and the check points (boiler link, signals, boiler fault, water pressure, "
-        "control, boiler diagnosis), each fine, a problem, not known, off or not set up. Use it "
-        "for 'is anything wrong with the boiler?'. The monitor's alarms only inform."
+        "control, boiler diagnosis), each fine, a problem, not known, off or not set up; outdoor, "
+        "only under the warning that Versatile Thermostat gets nothing new from its outdoor "
+        "sensor: the silent sensors, since when, and the rooms whose heat it has cut so far. Use "
+        "it for 'is anything wrong with the boiler?'. The monitor's alarms only inform."
     )
 
     def answer(self, ask: Ask, args: dict[str, Any]) -> dict[str, Any]:
@@ -828,6 +837,7 @@ class AlarmsTool(ReadTool):
                     ),
                     "since": _time(alarm["since"]),
                     "why": _why(ask, alarm["why"]),
+                    **({"outdoor": _outdoor_silent(ask)} if key == OUTDOOR_SILENT else {}),
                 }
             )
         return {
@@ -841,6 +851,23 @@ class AlarmsTool(ReadTool):
             ],
             "checks": [_check(ask, check) for check in view["checks"]],
         }
+
+
+def _outdoor_silent(ask: Ask) -> dict[str, Any]:
+    """W21: what the warning about VT's outdoor sensor found, as its entity's attributes have it:
+    the sensors, an ID only where it is exposed; since when they are silent; the rooms VT has cut
+    so far, by name only where the VT thermostat is exposed, the others counted."""
+    finding = ask.coordinator.outdoor_finding
+    sensors = () if finding is None else finding.sensors
+    held = () if finding is None else finding.held
+    told = [room for room in held if _exposed(ask.hass, ask.assistant, room)]
+    hidden = len(held) - len(told)
+    return {
+        "sensors": [_entity_told(ask, sensor) for sensor in sensors],
+        "silent_since": None if finding is None else _time(finding.since),
+        "rooms_cut": ask.coordinator.link.zone_names(told),
+        **({"rooms_not_exposed": hidden} if hidden else {}),
+    }
 
 
 def _check(ask: Ask, check: dict[str, Any]) -> dict[str, Any]:
@@ -1150,6 +1177,115 @@ def _verdict(ask: Ask) -> dict[str, Any]:
         "days_under_control": attributes["days_under_control"],
         "monitoring_since": attributes["monitoring_since"],
         "sizing": attributes["sizing"],
+    }
+
+
+class AnalysesTool(ReadTool):
+    name = f"{DOMAIN}__analyses"
+    title = "Boiler analyses"
+    description = (
+        "The boiler over the last weeks, as Smart Boiler for Versatile Thermostat's page shows it "
+        "on its tab Analyses. burner_starts: the heating starts (without hot water) of each of "
+        "the last 28 days, today left out — data: whole, part (the flame was not known for part "
+        "of the day, so there may have been more starts) or none (no data, never 0 starts) —, "
+        "their means over the last 7 days, the 7 before and all days, each with the mean outdoor "
+        "temperature, as the weather alone changes the number of starts, and by_hour, the mean "
+        "starts of each clock hour from 00 to 23; a mean needs 4 whole days, else null. "
+        "energy_signature: heating gas a day against the outdoor temperature, for the days the "
+        "plugin only watched the boiler (observing) and those it controlled it (control): each "
+        "group's days, its line where there is one, else the reason (too_few_days, "
+        "too_little_spread of outdoor temperatures, not_heating, too_scattered), and comparison: "
+        "the gas of both at one outdoor temperature and the change under control in percent "
+        "(negative: less gas), with its likely range; only with difference_shown true is it a "
+        "difference the days can show. gas_source: meter, modulation (an estimate), none (nothing "
+        "set up), off, not_offered (this boiler has no gas); days_left_out: days of another gas "
+        "source. Use it for 'does the boiler start more often than last week?', 'at what hours "
+        "does it start most?', 'does the control save gas?'. Temperatures in temperature_unit."
+    )
+
+    def answer(self, ask: Ask, args: dict[str, Any]) -> dict[str, Any]:
+        starts = recent_starts(
+            ask.coordinator.daily.values(),
+            dt_util.now().date(),
+            dt_util.get_default_time_zone(),
+        )
+        signature = signature_in_use(ask.coordinator)
+        return {
+            "temperature_unit": ask.system,
+            "burner_starts": {
+                "days": [
+                    {
+                        "date": found.day.isoformat(),
+                        "starts": found.starts,
+                        "data": found.data,
+                        "outdoor": ask.temperature(found.outdoor),
+                    }
+                    for found in starts.days
+                ],
+                "last_7_days": _starts_mean(ask, starts.last_week),
+                "week_before": _starts_mean(ask, starts.week_before),
+                "all_days": _starts_mean(ask, starts.all_days),
+                "by_hour": [_round(mean, 2) for mean in starts.hours],
+            },
+            "energy_signature": {
+                "gas_source": gas_source(ask.coordinator.config),
+                "gas_unit": gas_meter_unit(ask.hass, ask.coordinator),
+                "observing": _signature_group(ask, signature.observing),
+                "control": _signature_group(ask, signature.control),
+                "comparison": _signature_change(ask, signature.comparison),
+                "days_left_out": signature.left_out,
+                "days_needed": MIN_FIT_DAYS,
+                "outdoor_spread_needed": ask.difference(MIN_OUTDOOR_SPREAD_K),
+            },
+        }
+
+
+def _starts_mean(ask: Ask, mean: StartsMean) -> dict[str, Any]:
+    return {
+        "whole_days": mean.whole_days,
+        "starts_a_day": _round(mean.starts, 1),
+        "outdoor": ask.temperature(mean.outdoor),
+    }
+
+
+def _signature_group(ask: Ask, group: SignatureFit) -> dict[str, Any]:
+    """One group of the energy signature: its line told by its two ends, so that no slope per
+    degree has to be turned into another unit."""
+    line = group.line
+    return {
+        "days": group.days,
+        "outdoor_spread": ask.difference(group.spread),
+        "reason": None if group.reason is None else group.reason.value,
+        "line": None
+        if line is None
+        else {
+            "days": line.days,
+            "outdoor_from": ask.temperature(line.low),
+            "outdoor_to": ask.temperature(line.high),
+            "gas_a_day_at_from": _round(line.at(line.low), 2),
+            "gas_a_day_at_to": _round(line.at(line.high), 2),
+            "gas_ends_at": ask.temperature(line.balance),
+            "r_squared": _round(line.r_squared, 2),
+        },
+    }
+
+
+def _signature_change(ask: Ask, compared: Comparison | None) -> dict[str, Any] | None:
+    """Both groups' gas at one outdoor temperature, and the change under control in percent."""
+    if compared is None:
+        return None
+
+    def percent(share: float | None) -> float | None:
+        return None if share is None else _round(share * 100.0, 1)
+
+    return {
+        "outdoor": ask.temperature(compared.outdoor),
+        "observing_gas_a_day": _round(compared.observing, 2),
+        "control_gas_a_day": _round(compared.control, 2),
+        "change_percent": percent(compared.change),
+        "change_percent_low": percent(compared.change_low),
+        "change_percent_high": percent(compared.change_high),
+        "difference_shown": compared.shown,
     }
 
 
@@ -1971,6 +2107,7 @@ TOOLS: tuple[Callable[[Any], ReadTool], ...] = (
     AlarmsTool,
     JournalTool,
     BurnerTool,
+    AnalysesTool,
     HeatingCurveTool,
     RoomsTool,
     HotWaterTool,
