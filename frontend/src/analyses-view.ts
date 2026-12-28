@@ -11,7 +11,9 @@ import {
   drawnSignature,
   emptySignature,
   leftOut,
+  niceAxis,
   signatureRanges,
+  tickDigits,
   verdictOf,
   type DaysAnswer,
   type Group,
@@ -52,6 +54,8 @@ export class SmartBoilerAnalyses extends LitElement {
     heldDay: { state: true },
     pointedHour: { state: true },
     heldHour: { state: true },
+    stopDay: { state: true },
+    stopHour: { state: true },
     pointedDot: { state: true },
   };
 
@@ -68,10 +72,16 @@ export class SmartBoilerAnalyses extends LitElement {
   declare heldDay: string | null;
   declare pointedHour: number | null;
   declare heldHour: number | null;
+  /** The day and the hour last focused or clicked: where Tab enters each chart. */
+  declare stopDay: string | null;
+  declare stopHour: number | null;
   /** The signature's day pointed at: its start, s. */
   declare pointedDot: number | null;
   private timer: number | undefined;
   private readonly retry = new Reconnect(this, () => this.hass?.connection);
+  /** The read going on, and when the last good one ended, ms. */
+  private reading?: Promise<void>;
+  private readAt: number | null = null;
   private resize?: ResizeObserver;
   /** The drawing's box the observer watches. */
   private watched: Element | null = null;
@@ -90,9 +100,12 @@ export class SmartBoilerAnalyses extends LitElement {
     this.heldDay = null;
     this.pointedHour = null;
     this.heldHour = null;
+    this.stopDay = null;
+    this.stopHour = null;
     this.pointedDot = null;
     const view = this;
     this.days = {
+      finger: null,
       get pointed() {
         return view.pointedDay;
       },
@@ -105,8 +118,15 @@ export class SmartBoilerAnalyses extends LitElement {
       set held(date) {
         view.heldDay = date;
       },
+      get stop() {
+        return view.stopDay;
+      },
+      set stop(date) {
+        view.stopDay = date;
+      },
     };
     this.hours = {
+      finger: null,
       get pointed() {
         return view.pointedHour;
       },
@@ -119,13 +139,28 @@ export class SmartBoilerAnalyses extends LitElement {
       set held(hour) {
         view.heldHour = hour;
       },
+      get stop() {
+        return view.stopHour;
+      },
+      set stop(hour) {
+        view.stopHour = hour;
+      },
     };
   }
 
   connectedCallback(): void {
     super.connectedCallback();
     this.timer = window.setInterval(() => void this.fetchDays(), REFRESH_MS);
+    if (!this.hasUpdated) return; // the first mount: `firstUpdated` reads
     this.requestUpdate(); // put back in the page: its drawing is watched again
+    if (this.outdated()) void this.fetchDays();
+  }
+
+  /** Whether the days shown may lack some that passed meanwhile: the last read failed or is old,
+   * or was made on another day of Home Assistant's. */
+  private outdated(): boolean {
+    const [read, now, zone] = [this.readAt, Date.now(), homeZone(this.hass)];
+    return read === null || this.error !== "" || now - read >= REFRESH_MS || dateKey(read, zone) !== dateKey(now, zone);
   }
 
   disconnectedCallback(): void {
@@ -167,12 +202,19 @@ export class SmartBoilerAnalyses extends LitElement {
     this.resize.observe(box);
   }
 
-  private async fetchDays(): Promise<void> {
+  /** Reads the days; asked again while a read goes on, it is that one. */
+  private fetchDays(): Promise<void> {
+    this.reading ??= this.readDays().finally(() => (this.reading = undefined));
+    return this.reading;
+  }
+
+  private async readDays(): Promise<void> {
     if (!this.hass) return;
     try {
       const answer = await this.hass.callWS<DaysAnswer>({ type: "vtherm_smart_boiler/days" });
       listIn(answer, "days"); // I19.10: drawn only whole
       this.answer = answer;
+      this.readAt = Date.now();
       this.error = "";
       this.retry.done("days");
     } catch (err) {
@@ -322,6 +364,11 @@ export class SmartBoilerAnalyses extends LitElement {
         @mouseleave=${() => (this.pointedDot = null)}
       ><title>${this.dotText(day, unit)}</title></circle>`;
     };
+    // Each axis's ticks, written with the decimals of its step.
+    const axis = (low: number, high: number, count?: number) => {
+      const digits = tickDigits(niceAxis(low, high, count).step);
+      return axisTicks(low, high, count).map((v) => ({ v, text: formatNumber(v, this.language, digits) }));
+    };
     return html`<svg
       class="signature"
       width=${width}
@@ -330,13 +377,13 @@ export class SmartBoilerAnalyses extends LitElement {
       role="img"
       aria-label=${this.t("analyses.signature_summary", { count: String(signature.days.length), result })}
     >
-      ${axisTicks(y0, y1).map(
-        (v) => svg`<line class="grid" x1=${PAD.left} x2=${width - PAD.right} y1=${py(v)} y2=${py(v)}></line>
-          <text class="tick" x=${PAD.left - 6} y=${py(v) + 4} text-anchor="end">${formatNumber(v, this.language, v < 1 && v > 0 ? 1 : 0)}</text>`,
+      ${axis(y0, y1).map(
+        ({ v, text }) => svg`<line class="grid" x1=${PAD.left} x2=${width - PAD.right} y1=${py(v)} y2=${py(v)}></line>
+          <text class="tick" x=${PAD.left - 6} y=${py(v) + 4} text-anchor="end">${text}</text>`,
       )}
-      ${axisTicks(x0, x1, width < 420 ? 4 : 6).map(
-        (v) => svg`<line class="grid" x1=${px(v)} x2=${px(v)} y1=${PAD.top} y2=${H - PAD.bottom}></line>
-          <text class="tick" x=${px(v)} y=${H - PAD.bottom + 16} text-anchor=${px(v) > width - PAD.right - 20 ? "end" : "middle"}>${formatNumber(v, this.language, 0)} ${temperatureUnit()}</text>`,
+      ${axis(x0, x1, width < 420 ? 4 : 6).map(
+        ({ v, text }) => svg`<line class="grid" x1=${px(v)} x2=${px(v)} y1=${PAD.top} y2=${H - PAD.bottom}></line>
+          <text class="tick" x=${px(v)} y=${H - PAD.bottom + 16} text-anchor=${px(v) > width - PAD.right - 20 ? "end" : "middle"}>${text} ${temperatureUnit()}</text>`,
       )}
       ${lines}
       ${signature.days.filter((d) => !d.controlled).map(point)}
@@ -450,11 +497,8 @@ export class SmartBoilerAnalyses extends LitElement {
         --sb-control: #eb6834;
         --sb-bar: #2a78d6;
         --sb-bar-earlier: #84b9f3;
-        --sb-no-data: repeating-linear-gradient(
-          45deg,
-          transparent 0 3px,
-          var(--divider-color, rgba(0, 0, 0, 0.12)) 3px 5px
-        );
+        --sb-hatch: var(--divider-color, rgba(0, 0, 0, 0.12));
+        --sb-no-data: repeating-linear-gradient(45deg, transparent 0 3px, var(--sb-hatch) 3px 5px);
       }
       :host([dark]) {
         --sb-observing: #5b9cf0;

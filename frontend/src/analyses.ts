@@ -157,6 +157,13 @@ export function axisTicks(low: number, high: number, count = 5): number[] {
   return out;
 }
 
+/** The decimals an axis's ticks need, by their step: 2.5 one, 0.25 two, 5 none. */
+export function tickDigits(step: number): number {
+  let digits = 0;
+  while (digits < 6 && Math.abs(step * 10 ** digits - Math.round(step * 10 ** digits)) > 1e-6) digits += 1;
+  return digits;
+}
+
 const HALF_STEPS = [1, 1.2, 1.5, 2, 2.5, 3, 4, 5, 6, 8, 10];
 
 /** The ticks of a scale of counts from 0 that holds `most`: whole numbers, 0 and the top, with
@@ -261,9 +268,11 @@ export function weekBefore(slots: DaySlot[]): DaySlot[] {
   return slots.slice(-2 * WEEK_DAYS, -WEEK_DAYS);
 }
 
-/** The decimals a mean is written with: none from 9.95 up and for nothing at all, else one. */
+/** The decimals a mean is written with: none from 9.95 up and for nothing at all, two below 0.05 —
+ * a bar that is drawn never reads as 0 —, else one. */
 export function meanDigits(mean: number): number {
-  return mean >= 9.95 || mean === 0 ? 0 : 1;
+  if (mean >= 9.95 || mean === 0) return 0;
+  return mean < 0.05 ? 2 : 1;
 }
 
 // ------------------------------------------------------------------------------ the hours
@@ -371,7 +380,9 @@ export function verdictOf(signature: Signature): Verdict {
     const percent = Math.round(Math.abs(compared.change) * 100);
     if (!range || !(percent > 0) || !range.every((v) => finite(v) !== null)) return { kind: "none" };
     const [from, to] = range.map((v) => Math.round(v * 100));
-    return { kind: compared.change < 0 ? "less" : "more", percent, from, to };
+    if (compared.change > 0) return { kind: "more", percent, from, to };
+    const whole = (v: number) => Math.min(100, v); // no less than all of it
+    return { kind: "less", percent: whole(percent), from: whole(from), to: whole(to) };
   }
   const lines = { observing: lineOf(signature.observing), control: lineOf(signature.control) };
   if (lines.observing && lines.control) {

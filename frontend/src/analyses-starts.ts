@@ -49,6 +49,22 @@ export function startsData(days: StoredDay[], now: number, zone?: string): Start
 export interface Picked<T> {
   pointed: T | null;
   held: T | null;
+  /** The bar last focused or clicked: where Tab enters the chart. */
+  stop: T | null;
+  /** The finger on the chart, or lifted from it last. */
+  finger: Finger | null;
+}
+
+interface Finger {
+  id: number;
+  /** Where it came down, and on which bar. */
+  x: number;
+  y: number;
+  bar: number;
+  /** It has moved over to another bar: a slide, no more a tap. */
+  slid: boolean;
+  /** When a slide ended, ms; `null` while it goes on. */
+  lifted: number | null;
 }
 
 export interface StartsWords {
@@ -139,6 +155,69 @@ function move(e: KeyboardEvent): void {
   bars[targets[e.key]].focus();
 }
 
+/** Whether the browser shows the focus of `element`; one that does not know of it: yes. */
+function focusShown(element: Element): boolean {
+  try {
+    return element.matches(":focus-visible");
+  } catch {
+    return true;
+  }
+}
+
+/** The widest a column gets, px: with few days the columns end before their box does. */
+const COLUMN_PX = 56;
+/** How long after a slide the browser may still send the click of its finger, ms. */
+const LATE_CLICK_MS = 500;
+
+/** The place of the column at `x` among `count`; -1 beside them. */
+function columnAt(box: DOMRect, x: number, count: number): number {
+  const at = Math.floor((x - box.left) / Math.min(COLUMN_PX, box.width / count));
+  return at >= 0 && at < count ? at : -1;
+}
+
+/** A finger moved sideways over a chart holds the bar under it, one after another: a phone's bars
+ * are too narrow to hit. One that stays on its bar is a tap, which the bar's click takes. */
+function sliding<T>(picked: Picked<T>, values: readonly T[]) {
+  const under = (e: PointerEvent) =>
+    columnAt((e.currentTarget as HTMLElement).getBoundingClientRect(), e.clientX, values.length);
+  const mine = (e: PointerEvent) => (picked.finger?.id === e.pointerId && picked.finger.lifted === null ? picked.finger : null);
+  return {
+    down: (e: PointerEvent) => {
+      picked.finger =
+        e.pointerType === "touch"
+          ? { id: e.pointerId, x: e.clientX, y: e.clientY, bar: under(e), slid: false, lifted: null }
+          : null;
+    },
+    move: (e: PointerEvent) => {
+      const finger = mine(e);
+      if (!finger) return;
+      const at = under(e);
+      if (at < 0) return;
+      if (!finger.slid) {
+        // Up or down it scrolls the page.
+        if (at === finger.bar || Math.abs(e.clientX - finger.x) <= Math.abs(e.clientY - finger.y)) return;
+        finger.slid = true;
+      }
+      picked.held = values[at];
+      picked.pointed = null;
+    },
+    up: (e: PointerEvent) => {
+      const finger = mine(e);
+      if (finger) finger.lifted = Date.now();
+    },
+    cancel: (e: PointerEvent) => {
+      if (mine(e)) picked.finger = null;
+    },
+  };
+}
+
+/** Whether a click is the end of a slide, which holds what it holds already. */
+function endsSlide<T>(picked: Picked<T>): boolean {
+  const finger = picked.finger;
+  picked.finger = null;
+  return finger !== null && finger.slid && Date.now() - (finger.lifted ?? Date.now()) <= LATE_CLICK_MS;
+}
+
 /** One chart's bar: what every bar does, whatever it stands for. */
 function bar<T extends string | number>(o: {
   picked: Picked<T>;
@@ -175,9 +254,14 @@ function bar<T extends string | number>(o: {
       if (e.pointerType !== "touch") picked.pointed = value;
     }}
     @pointerleave=${leave}
-    @focus=${() => (picked.pointed = value)}
+    @focus=${(e: FocusEvent) => {
+      picked.stop = value;
+      if (focusShown(e.currentTarget as Element)) picked.pointed = value;
+    }}
     @blur=${leave}
     @click=${() => {
+      if (endsSlide(picked)) return;
+      picked.stop = value;
       picked.held = picked.held === value ? null : value;
       picked.pointed = null;
     }}
@@ -191,19 +275,33 @@ function rule(value: number, top: number, text: string): TemplateResult {
   return html`<span class="rule" style="bottom: ${((value / top) * 100).toFixed(1)}%" aria-hidden="true"><b>${text}</b></span>`;
 }
 
+const columnsOf = (count: number) => `grid-template-columns: repeat(${count}, minmax(0, ${COLUMN_PX}px))`;
+
 function daysPlot(data: StartsData, words: StartsWords, picked: Picked<string>): TemplateResult {
   const { slots } = data;
   const ticks = countTicks(Math.max(0, ...slots.map((slot) => slot.starts ?? 0)));
   const top = ticks[ticks.length - 1];
   const last = slots.length - 1;
-  const stop = shownOf(picked) ?? slots[last].date;
+  const stop = (slots.find((slot) => slot.date === picked.stop) ?? slots[last]).date;
   const recent = new Set(lastWeek(slots));
   const mean = data.all.starts;
-  const columns = `grid-template-columns: repeat(${slots.length}, minmax(0, 56px))`;
+  const columns = columnsOf(slots.length);
+  const slide = sliding(
+    picked,
+    slots.map((slot) => slot.date),
+  );
   return html`<div class="days-plot" role="group" aria-label=${words.t("days_label")}>
     <div class="area">
       ${ticks.map((v) => rule(v, top, formatNumber(v, words.language, 0)))}
-      <div class="cols" style=${columns} @keydown=${move}>
+      <div
+        class="cols"
+        style=${columns}
+        @keydown=${move}
+        @pointerdown=${slide.down}
+        @pointermove=${slide.move}
+        @pointerup=${slide.up}
+        @pointercancel=${slide.cancel}
+      >
         ${repeat(
           slots,
           (slot) => slot.date,
@@ -231,13 +329,25 @@ function daysPlot(data: StartsData, words: StartsWords, picked: Picked<string>):
 function hoursPlot(bars: HourBar[], date: string | null, title: string, words: StartsWords, picked: Picked<number>): TemplateResult {
   const most = Math.max(0, ...bars.map((item) => item.count ?? 0));
   const top = date === null ? most || 1 : Math.max(1, most);
-  const topText = formatNumber(top, words.language, date === null && most ? 1 : 0);
-  const stop = shownOf(picked) ?? 0;
-  const columns = "grid-template-columns: repeat(24, minmax(0, 56px))";
+  const topText = date === null && most ? meanText(top, words) : formatNumber(top, words.language, 0);
+  const stop = picked.stop ?? 0;
+  const columns = columnsOf(bars.length);
+  const slide = sliding(
+    picked,
+    bars.map((_, hour) => hour),
+  );
   return html`<div class="hours-plot" role="group" aria-label=${title}>
     <div class="area">
       ${rule(0, top, formatNumber(0, words.language, 0))}${rule(top, top, topText)}
-      <div class="cols" style=${columns} @keydown=${move}>
+      <div
+        class="cols"
+        style=${columns}
+        @keydown=${move}
+        @pointerdown=${slide.down}
+        @pointermove=${slide.move}
+        @pointerup=${slide.up}
+        @pointercancel=${slide.cancel}
+      >
         ${bars.map((item, hour) =>
           bar({
             picked,
@@ -280,7 +390,8 @@ export function startsCard(data: StartsData, words: StartsWords, days: Picked<st
   const day = data.slots.find((slot) => slot.date === shownOf(days)) ?? null;
   const date = day && dateText(day, words);
   const bars = day ? dayHours(day, words.zone) : data.profile;
-  const hour = shownOf(hours);
+  // What is pointed at, the hour before the day; else what is held, the hour first too.
+  const hour = hours.pointed ?? (days.pointed === null ? hours.held : null);
   const line = hour !== null ? hourText(bars[hour], hour, date, words) : day ? dayText(day, words) : " ";
   const title = date === null ? words.t("hours_mean") : words.t("hours_day", { date });
   const under = weather(data, words);
@@ -377,6 +488,7 @@ export const startsStyles = css`
     position: absolute;
     inset: 0;
     display: grid;
+    touch-action: pan-y; /* a finger moved sideways picks the bars, up or down it scrolls */
   }
   .cols button {
     --sb-this: var(--sb-bar);
@@ -392,6 +504,8 @@ export const startsStyles = css`
     border: 0;
     background: none;
     cursor: pointer;
+    user-select: none;
+    -webkit-user-select: none;
     -webkit-tap-highlight-color: transparent;
   }
   .cols .day-col {
@@ -503,6 +617,33 @@ export const startsStyles = css`
     /* The last date ends with its column: centred it would leave the chart. */
     .places span:last-child {
       justify-content: flex-end;
+    }
+  }
+  /* The browser's forced colours: the bars and marks keep theirs, which say what they mean; what
+     only outlines them, and the hatching of no data, takes a colour seen on that background. */
+  @media (forced-colors: active) {
+    :host {
+      --sb-hatch: GrayText;
+    }
+    .day-bar,
+    .hour-bar,
+    .cols .none::before,
+    .cols .held::after,
+    .mark,
+    .dot {
+      forced-color-adjust: none;
+    }
+    .shown .day-bar,
+    .shown .hour-bar,
+    .cols .none.shown::before,
+    .cols button:focus-visible {
+      outline-color: Highlight;
+    }
+    .cols .held::after {
+      border-bottom-color: Highlight;
+    }
+    .mark.average {
+      border-top-color: CanvasText;
     }
   }
 `;
