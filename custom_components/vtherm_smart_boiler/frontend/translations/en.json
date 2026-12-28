@@ -669,7 +669,7 @@
     "mixing_lost": "Lost"
   },
   "gateway_health": {
-    "title": "The boiler's interface",
+    "title": "The boiler and its interface",
     "restarts": "Restarts",
     "counts": "Last 24 h: {day} · last 7 days: {week}",
     "none": "none",
@@ -678,7 +678,12 @@
     "last_restart": "Last restart",
     "counted_since": "Counted since {date}",
     "ha_off": "Home Assistant was off for {hours} h in this time; restarts then are not counted",
-    "error": "The interface's restarts could not be read: {message}"
+    "failed_ignitions": "Failed ignitions",
+    "flame_losses": "Flame losses",
+    "own_count": "The boiler's own count: {count}",
+    "count_zero": "A 0 may also mean that the boiler does not count this",
+    "nothing_set_up": "Nothing to show yet. In the plugin's settings pick the “Restart indicator” under “Boiler interface” (only with control), or the boiler's own counts under “Faults and safety” (advanced settings).",
+    "error": "This data could not be read: {message}"
   },
   "journal": {
     "title": "Journal",

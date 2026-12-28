@@ -31,7 +31,7 @@ from .core.parameters import ParameterKey, Source
 from .core.relay import REWRITE_WINDOW_S as RELAY_REWRITE_WINDOW_S
 from .core.starts import StartsLook, split_starts
 from .core.why import why_to_stored, without_names
-from .gateway_health import gateway_view
+from .gateway_health import gateway_view, ignition_view
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -465,6 +465,8 @@ async def async_get_config_entry_diagnostics(
             "downtimes": [[since, until] for since, until in coordinator.down],
             # W29: how often the boiler's interface restarted, as the page's card has it.
             "gateway_health": gateway_view(hass, coordinator, dt_util.utcnow().timestamp()),
+            # W29.8: the boiler's own counts of failed ignitions and flame losses, likewise.
+            "ignition_health": ignition_view(hass, coordinator, dt_util.utcnow().timestamp()),
             "history_samples": {
                 signal.value: len(series) for signal, series in coordinator.history.signals.items()
             }

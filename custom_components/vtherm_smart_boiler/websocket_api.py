@@ -9,7 +9,7 @@ installation, the rooms that cannot call the boiler by themselves (I16.3); for t
 Dashboard's Overview, the alarms and warnings active now with the check points beside them
 (``plan-vd-vtherm-dashboard.md``, VD3, ``alarms``); for its thermostat widget, one of VT's
 thermostats as the plugin sees it (VD5, ``zone``); and how often the boiler's interface restarted
-(W29, ``gateway``).
+and the boiler failed to light or lost its flame (W29, ``gateway``).
 Two writes, for an administrator
 only: the numbers that tune control saved — the curve's slope and shift, and at the advanced
 level the ramp and the decision interval (I14.12) — through the plugin's own settings, so every
@@ -100,7 +100,7 @@ from .core.why import why_to_stored
 from .core.zones import SelectionStatus
 from .entity import feature_active, feature_of, in_system_units
 from .feature_manager import reload_needed
-from .gateway_health import gateway_view
+from .gateway_health import gateway_view, ignition_view
 from .journal import observed
 from .panel import served_version
 from .sensor import burner_metrics, water_source_attributes
@@ -1324,12 +1324,18 @@ def ws_alarms(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, 
 @websocket_command({vol.Required("type"): f"{DOMAIN}/gateway"})
 @callback
 def ws_gateway(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]) -> None:
-    """W29: how often the boiler's interface restarted (``gateway_health``), for the page's tab
-    "Status and alarms"; ``null`` where no restart indicator is followed — read only, for any
-    signed-in user."""
+    """W29, for the page's card "The boiler and its interface" (``gateway_health``): how often the
+    boiler's interface restarted (``gateway``; ``null`` where no restart indicator is followed)
+    and the boiler's own counts of failed ignitions and flame losses (``ignition``, W29.8;
+    ``null`` where neither is mapped) — read only, for any signed-in user."""
     coordinator = running_coordinator(hass)
     if coordinator is None:
         _not_running(connection, msg)
         return
     now = dt_util.utcnow().timestamp()
-    connection.send_result(msg["id"], {"at": now, "gateway": gateway_view(hass, coordinator, now)})
+    answer = {
+        "at": now,
+        "gateway": gateway_view(hass, coordinator, now),
+        "ignition": ignition_view(hass, coordinator, now),
+    }
+    connection.send_result(msg["id"], answer)
