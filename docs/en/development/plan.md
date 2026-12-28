@@ -15,33 +15,34 @@ Status: current.
 
 ## To do
 
-Grouped by the release each item is aimed at. 0.4 and 0.5 only read and count; nothing in them
-changes what is written to a boiler.
+Grouped by the release each item is aimed at. 0.5 and 0.6 only read and count; nothing in them
+changes what is written to a boiler. 0.4 changes control, each part off by default. The order and the
+numbers are the owner's of 2026-12-28.
 
 | Aimed at | Code | What | Plan |
 |---|---|---|---|
-| Before 0.4 | W61 | The boiler starts only with enough valves open: a least sum of openings, with one limit to start and a lower one to stop, also through the pump's overrun; the plugin holds the boiler off by itself (the owner, 2026-12-28); off by default (proposed); from VT 13.1.0, a pre-release for now; needs a step plan | in `plan-0.3.md` |
-| Before 0.4 | W2, W4 | A least burn and a least pause of the boiler, each a fixed number the user sets, both off by default (the owner, 2026-12-28); the safeguards go first | in `plan-0.3.md` |
-| Before 0.4 | W5 | Duty cycling and a starts budget (moved with W2, 2026-12-28); open: what of it goes beside W2's fixed values | in `plan-0.3.md` |
-| 0.4 | 0.3 | The plan of 0.4 and after: the boiler's data (0.4), where the starts come from (0.5), and the releases after them; each item below gets a step plan first | [`plan-0.3.md`](plans/plan-0.3.md) |
-| 0.4 | W24 | The boiler's electricity: the power now, the last 24 hours, and what it draws with the burner on and off, from a smart plug; the current is an open question (🔒) | [`plan-w24-boiler-electricity.md`](plans/plan-w24-boiler-electricity.md) |
-| 0.4 | W25 | The flame's ionisation current (OpenTherm ID 36), where an entity has it | in W28's plan |
-| 0.4 | W26 | The boiler's own counters of starts and hours, to check the plugin's own count; first of 0.4, with the settings panel and the card the other readings use | [`plan-w26-boiler-counters.md`](plans/plan-w26-boiler-counters.md) |
-| 0.4 | W27 | The boiler's maximum heating setpoint (ID 57), read as a suggestion; no new cap | in W28's plan |
-| 0.4 | W28 | The maker's fault and diagnostic codes, shown as numbers, and the last faults kept; the plan holds W25 and W27 too | [`plan-w28-boiler-readings.md`](plans/plan-w28-boiler-readings.md) |
-| 0.4 | W29 | The gateway's health: how often it restarted; a sensor that cannot show a restart refused | [`plan-w29-gateway-health.md`](plans/plan-w29-gateway-health.md) |
-| 0.4 | W21 | A warning about a silent outdoor sensor, before VT's safety mode. W21's second idea, one "this zone gets heat now" signal for every zone algorithm, comes later, talked over with VT's and SmartPI's authors first | [`plan-w21-vt-safety-warning.md`](plans/plan-w21-vt-safety-warning.md) |
-| 0.4 | W23 | The demand now against VT's thresholds, on the Overview; whether it goes into 0.4 is an open question (🔒) | in W21's plan |
-| 0.4 | — | On an OpenTherm gateway, the plugin asking itself for the failed-ignition and flame-loss counts (IDs 113, 114), last; an open question (🔒) | in W29's plan |
+| 0.4 | 0.3 | The plan of 0.4 and after: enough water flow and fewer starts (0.4), the boiler's data (0.5), where the starts come from (0.6), and the releases after them; each item below gets a step plan first | [`plan-0.3.md`](plans/plan-0.3.md) |
+| 0.4 | W61 | The boiler starts only with enough valves open: a least sum of openings, with one limit to start and a lower one to stop, also through the pump's overrun; the plugin holds the boiler off by itself (the owner, 2026-12-28); off by default (proposed); from VT 13.1.0, a pre-release for now; needs a step plan | in `plan-0.3.md` |
+| 0.4 | W9 | The last open valve kept open until the boiler's pump stops; opt-in; with W61, which needs the same | in `plan-0.3.md` |
+| 0.4 | W2, W4 | A least burn and a least pause of the boiler, each a fixed number the user sets, both off by default (the owner, 2026-12-28); the safeguards go first | in `plan-0.3.md` |
+| 0.5 | W24 | The boiler's electricity: the power now, the last 24 hours, and what it draws with the burner on and off, from a smart plug; the current is an open question (🔒) | [`plan-w24-boiler-electricity.md`](plans/plan-w24-boiler-electricity.md) |
+| 0.5 | W25 | The flame's ionisation current (OpenTherm ID 36), where an entity has it | in W28's plan |
+| 0.5 | W26 | The boiler's own counters of starts and hours, to check the plugin's own count; first of 0.5, with the settings panel and the card the other readings use | [`plan-w26-boiler-counters.md`](plans/plan-w26-boiler-counters.md) |
+| 0.5 | W27 | The boiler's maximum heating setpoint (ID 57), read as a suggestion; no new cap | in W28's plan |
+| 0.5 | W28 | The maker's fault and diagnostic codes, shown as numbers, and the last faults kept; the plan holds W25 and W27 too | [`plan-w28-boiler-readings.md`](plans/plan-w28-boiler-readings.md) |
+| 0.5 | W29 | The gateway's health: how often it restarted; a sensor that cannot show a restart refused | [`plan-w29-gateway-health.md`](plans/plan-w29-gateway-health.md) |
+| 0.5 | W21 | A warning about a silent outdoor sensor, before VT's safety mode. W21's second idea, one "this zone gets heat now" signal for every zone algorithm, comes later, talked over with VT's and SmartPI's authors first | [`plan-w21-vt-safety-warning.md`](plans/plan-w21-vt-safety-warning.md) |
+| 0.5 | W23 | The demand now against VT's thresholds, on the Overview; whether it goes into 0.5 is an open question (🔒) | in W21's plan |
+| 0.5 | — | On an OpenTherm gateway, the plugin asking itself for the failed-ignition and flame-loss counts (IDs 113, 114), last; an open question (🔒) | in W29's plan |
 | 0.3.1 or later | W58 | The rest, in this order: hot water made while the circuit calls (the valve may only close during it); a ceiling on the valve while the boiler's water is too cold (a start after a long pause, the burner lit again, a boiler that does not light); then the valve waiting for the hot water in place of the fixed 2 minutes; an optional field for the circuit's return sensor; the mixed water and the valve's position kept, and the valve's right position learnt from them as a later part. Tried in a simulation of 1500 houses (`research/2026-12-26-valve-trials.md`); to be planned | in W55's plan |
-| 0.5 | W10 | The flow diagnostics: the pump's overrun and its running on in frost | in `plan-0.3.md` |
-| 0.5 | W7 | The hold's cost in the burner statistics | in `plan-0.3.md` |
-| 0.5 | W8 | The zones' pulses known ahead: counted in 0.5, acting only later, as W2 | in `plan-0.3.md` |
-| 0.5 | — | Before 0.5, beside 0.4: the simulator learns VT's power criterion, a bypass and a floor zone on a long cycle | in `plan-0.3.md` |
-| 0.5 | — | The power-limit issue's "Ignore" held across burns, not within one burn only (from `plan-i24-repair-issues.md`); proposed | in `plan-0.3.md` |
+| 0.6 | W10 | The flow diagnostics: the pump's overrun and its running on in frost | in `plan-0.3.md` |
+| 0.6 | W7 | The hold's cost in the burner statistics | in `plan-0.3.md` |
+| 0.6 | W5 | Duty cycling and a starts budget: counted in 0.6, acting only later, once the owner decides | in `plan-0.3.md` |
+| 0.6 | W8 | The zones' pulses known ahead: counted in 0.6, acting only later, as W5 | in `plan-0.3.md` |
+| 0.6 | — | Before 0.6, beside 0.5: the simulator learns VT's power criterion, a bypass and a floor zone on a long cycle | in `plan-0.3.md` |
+| 0.6 | — | The power-limit issue's "Ignore" held across burns, not within one burn only (from `plan-i24-repair-issues.md`); proposed | in `plan-0.3.md` |
 | Later | CH2 | What W32 leaves of a second circuit through the boiler: OpenTherm CH2 on the gateway (its firmware sends 8 °C), the boiler's own module or a picked entity, DIYLess, and more than one such circuit | in `plan-0.3.md` and `plan-w32-water-by-callers.md` |
 | Later | W14 | The rest of a circuit behind a mixing valve: a three-point actuator on two switches, the circuit's pump (its main part went out as I28) | in `plan-0.3.md` |
-| Later | W9 | The last open valve kept open until the boiler's pump stops; opt-in; after 0.5 | in `plan-0.3.md` |
 | Later | W11 | What replaces the comfort correction, if anything; after its analysis | in `plan-0.3.md` |
 | Later | W12 | A slower fall of the water near its floor, tried in the simulator | in `plan-0.3.md` |
 | Later | W13 | The "apply" mode of the lowest water temperature | in `plan-0.3.md` |
@@ -278,8 +279,9 @@ steps: every release collects data for the next one.
 | 0.2.8 | 2026-12-23 | Faults put right: an outdoor sensor left out stays out, a mixing valve's cap and its failed hand-back's notice, "Boiler now" once the rooms stop calling; the burner's modulation in the VTherm Dashboard; tested on VT 13 and SmartPI 1.2 |
 | 0.3.0-rc.1 to rc.4 | 2026-12-26 and 27 | Pre-releases of 0.3.0, each with everything of the one before |
 | 0.3.0 | 2026-12-27 | The boiler's water follows the circuits that call, each circuit with water of its own; the heat loss and the heating threshold shown early; a mixing valve always told to close when its water is too hot; the heating curve in the VTherm Dashboard |
-| 0.4 | aim: January | The boiler's data, read and shown only |
-| 0.5 | aim: January–February | Where the starts come from, observed and counted only |
+| 0.4 | aim: to be set; waits for VT 13.1.0's regular release | Enough water flow and fewer starts: a least sum of valve openings, a valve held until the pump stops, a least burn and a least pause; each off by default |
+| 0.5 | aim: to be set | The boiler's data, read and shown only |
+| 0.6 | aim: to be set | Where the starts come from, observed and counted only |
 | Later | aim: 2027 | The order set when planned: more circuits, the water temperature, the thermostat-like mode, the boiler known better, the advisor, water-side learning, fewer starts once the owner decides |
 
 Targets are aims, not commitments. The simulator stays minimal: enough to accept 0.2 before it
