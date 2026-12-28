@@ -20,6 +20,7 @@ liczą; nic w nich nie zmienia tego, co trafia do kotła.
 
 | Planowane na | Kod | Co | Plan |
 |---|---|---|---|
+| Przed 0.4 | W61 | Kocioł rusza tylko przy dość otwartych zaworach: najmniejsza suma otwarć, z jednym progiem startu i niższym progiem stopu, także w czasie wybiegu pompy; wtyczka sama wstrzymuje kocioł (właściciel, 2026-12-28); domyślnie wyłączone (propozycja); od VT 13.1.0, na razie wersji wstępnej; potrzebny plan szczegółowy | w `plan-0.3.md` |
 | 0.4 | 0.3 | Plan 0.4 i dalszych: dane z kotła (0.4), skąd biorą się starty (0.5) i wydania po nich; każda rzecz niżej dostaje najpierw własny plan kroku | [`plan-0.3.md`](../../en/development/plans/plan-0.3.md) |
 | 0.4 | W24 | Prąd zużywany przez kocioł: moc teraz, ostatnie 24 godziny oraz pobór przy włączonym i wyłączonym palniku, z gniazdka z pomiarem; natężenie prądu to otwarte pytanie (🔒) | [`plan-w24-boiler-electricity.md`](../../en/development/plans/plan-w24-boiler-electricity.md) |
 | 0.4 | W25 | Prąd jonizacji płomienia (OpenTherm ID 36), tam gdzie ma go jakaś encja | w planie W28 |
@@ -41,7 +42,6 @@ liczą; nic w nich nie zmienia tego, co trafia do kotła.
 | Później | CH2 | To, co po W32 zostaje z drugiego obiegu przez kocioł: OpenTherm CH2 na bramce (jej firmware wysyła 8 °C), własny moduł kotła albo wybrana encja, DIYLess i więcej niż jeden taki obieg | w `plan-0.3.md` i `plan-w32-water-by-callers.md` |
 | Później | W14 | Reszta obiegu za zaworem mieszającym: siłownik trójpunktowy na dwóch przełącznikach, pompa obiegu (główna część weszła jako I28) | w `plan-0.3.md` |
 | Później | W9 | Ostatni otwarty zawór trzymany otwarty, aż pompa kotła stanie; z wyboru; po 0.5 | w `plan-0.3.md` |
-| Później | W61 | Kocioł rusza tylko przy dość otwartych zaworach: najmniejsza suma otwarć, z jednym progiem startu i niższym progiem stopu, także w czasie wybiegu pompy; wtyczka sama wstrzymuje kocioł (właściciel, 2026-12-28); domyślnie wyłączone (propozycja); potrzebny plan szczegółowy | w `plan-0.3.md` |
 | Później | W11 | Co zastąpi korektę komfortu, jeśli cokolwiek; po jej analizie | w `plan-0.3.md` |
 | Później | W12 | Wolniejsze opadanie temperatury wody przy jej dolnej granicy, sprawdzone w symulatorze | w `plan-0.3.md` |
 | Później | W13 | Tryb „zastosuj” dla najniższej temperatury wody | w `plan-0.3.md` |

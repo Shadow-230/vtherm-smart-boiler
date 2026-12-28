@@ -129,7 +129,7 @@ the water temperature after them).
 - **Later, the order set when planned:**
   - a second circuit through the boiler — OpenTherm CH2, EMS-ESP HC2–HC4, two circuits fed straight
     from the boiler —, with W32 (the water following the emitters that call, in any layout);
-  - more mixing valves and pumps (W14's rest), with W9 and W61;
+  - more mixing valves and pumps (W14's rest), with W9;
   - the water temperature: W11's successor after its analysis, W12, W13;
   - the thermostat-like mode: W16, then W17;
   - the boiler known better: scope's S-60 read-only items (MemberID and supported messages, the
@@ -348,7 +348,10 @@ Fine-Grained Demand on 2026-12-14 and are kept here as the record.
     - The plugin gives out, for other plugins, the limit from which it lets the boiler start, with
       whether the boiler may start now, the reason and the sum now.
     - Offered only from the VT release that asks a decider, 13.1.0, so that Auto-TPI does not learn from
-      cycles the guard left without heat. With an older VT the guard is not there.
+      cycles the guard left without heat. With an older VT the guard is not there. VT 13.1.0 was still a
+      pre-release on 2026-12-28: W61 cannot go out before it is released, and moving the plugin and its
+      tests to it needs the owner's yes of its own.
+    - Built before the boiler's own data (0.4 on the board). Which release it goes out in is not decided.
   - **The owner's question: can Versatile Thermostat be told "no heat, though you call"?** Read in the
     code on 2026-12-28, not run:
     - **VT 13.0.2: no.** Auto-TPI skips a cycle only where VT's own central boiler was off all through
@@ -371,7 +374,7 @@ Fine-Grained Demand on 2026-12-14 and are kept here as the record.
     - The outdoor cut-off (W33) holds the boiler while VT calls already today, so Auto-TPI may learn
       wrongly there too; the same answer to VT would cure it.
   - **Proposed, not decided:**
-    - Off by default, for any house and boiler; the target group "Later" is a proposal too.
+    - Off by default, for any house and boiler.
     - Outside the overrun the plugin never forces a valve open, to warm other zones or for the sum.
     - Smart Boiler works out the sum; Zone Boiler Demand only reads the result, answers VT by it and
       shows the reason. There it is planned after its 0.1, for now as an action of that plugin. The two
@@ -385,6 +388,8 @@ Fine-Grained Demand on 2026-12-14 and are kept here as the record.
       the burner on then;
     - the hold's limits, as in W9: VT's hook is asked only when VT writes a valve, so it can keep a valve
       open but not open a closed one, and only for an `over_climate` whose valve VT regulates directly;
+    - W9 stands under "Later", but the hold through the pump's overrun rests on the same work: whether that
+      part of W9 comes with W61 or W9 moves whole;
     - how the user learns that a room waits for the limit;
     - zones that give no opening in percent: relays, and thermostats VT does not regulate the valve of;
     - an opening not known or out of date;
