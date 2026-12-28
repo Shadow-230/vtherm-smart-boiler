@@ -734,6 +734,7 @@
     "about_alarm_hysteresis_drift": "The boiler's on/off band drifts over time.",
     "about_alarm_low_flow": "All valves are closed while the pump runs.",
     "about_alarm_circuit_too_hot": "A circuit's water is above its alarm temperature for its time.",
+    "about_alarm_outdoor_silent": "VT gets nothing new from the outdoor sensor: it cuts the heat of rooms that want much, or is about to.",
     "about_alarm_write_failed": "A write to the boiler did not go through; it is sent again every step.",
     "about_alarm_write_ignored": "The boiler never took a value control sent.",
     "about_alarm_outside_change": "Another device or automation wrote to the boiler.",
