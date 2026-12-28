@@ -353,7 +353,8 @@ Fine-Grained Demand on 2026-12-14 and are kept here as the record.
 - **W61 The boiler starts only with enough valves open: a least sum of openings** (the owner's idea,
   2026-12-28, after VT's discussion #2369; written down only, nothing built). An installation with no
   bypass has little water flow while one or two valves are barely open. Today the plugin only warns, and
-  only once every valve is at 5 % or less for 15 minutes (`low_flow`).
+  only once every valve is at 5 % or less for 15 minutes (`low_flow`); 5 minutes by the owner's
+  decision of 2026-12-28, for now: W61 is what follows it, and its behaviour is put right here.
   - **Settled by the owner** (2026-12-28):
     - Two settings: the boiler may start above X % and stops below Y %. The two may not be equal; read
       so: Y must be lower than X, and the form refuses anything else.
@@ -400,6 +401,12 @@ Fine-Grained Demand on 2026-12-14 and are kept here as the record.
       shows the reason. There it is planned after its 0.1, for now as an action of that plugin. The two
       projects agree on its form.
   - **To settle in its step plan:**
+    - **the time to react and the two limits, on real values** (the owner, 2026-12-28): the makers' least
+      flow and pump overrun, and how often each time would act in the simulator, in houses on relays, on
+      valves and mixed; apart while the burner burns, where no flow is the worse, and in the overrun.
+      The warning's times are no basis: no source for its 15 minutes was found in the project, and the
+      5 are a choice for now. Known so far: the overrun of VT's issue #2367 is about 3 minutes, which
+      neither time would catch alone; the simulator's is 5 minutes, an assumption;
     - the plugin as VT's decider: until now it was not to register as one ("After the
       release of VTherm Fine-Grained Demand", above); how it gives way to Zone Boiler Demand, and what holds while neither
       answers;
