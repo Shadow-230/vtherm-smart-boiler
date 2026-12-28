@@ -537,14 +537,14 @@ Fine-Grained Demand on 2026-12-14 and are kept here as the record.
   boiler, or its own controller, a room's temperature and setpoint, and that controller sets the water.
   One way at a time. The description is scope §5, "The thermostat-like mode"; no version is set yet.
   - **Settled (the owner, 2026-12-28):** heating on and off stay VT's (or Zone Boiler Demand's, through
-    VT); the values do not jump all the time: the choice of the room is held. The largest shortfall or
-    the lowest temperature is still open (below).
+    VT); the room that counts is the one with the largest shortfall to its setpoint, not the coldest
+    one; the values do not jump all the time: the choice of the room is held.
   - **What others do** (VT discussions #450, #2068 and #2100, VT issue #2154, the Zoned Heating
     integration, Netica's blueprint): all take the room with the largest shortfall, setpoint less
     temperature; none takes the lowest temperature; the blueprint offers an average too, VTherm Demand
     Manager a choice of ways. #2068 asks to keep the room on nearly equal shortfalls and to choose again
     at once when it no longer counts. No source gives a time or a difference.
-  - **The room, proposed; the numbers are the plugin's own and provisional:**
+  - **How the room is held, proposed; the numbers are the plugin's own and provisional:**
     1. Rooms that count: calling for heat, a trusted temperature, no open window.
     2. The one with the largest shortfall is taken; both values are that room's, never mixed.
     3. It is held for at least 15 minutes. After that another takes its place only with a shortfall
@@ -590,7 +590,7 @@ Fine-Grained Demand on 2026-12-14 and are kept here as the record.
     To decide in the step plan, then write into scope §5: the setpoint within the entity's limits and
     step; what the hand-back puts back (first idea: the setpoint from before control); how the user sees
     whether the boiler acts on it.
-  - **Open for the owner:** the largest shortfall or the lowest temperature; the version.
+  - **Open for the owner:** the version.
 - **W17 The wall thermostat as a fallback for Home Assistant failing** (`plan-i8-boiler-forms.md` I1; "0.3
   at the earliest"): one way, VT to the thermostat, off by default; rounded to its step; never
   stored in its permanent memory; nothing sent in the recognition period.
