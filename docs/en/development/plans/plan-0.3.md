@@ -301,11 +301,27 @@ Fine-Grained Demand on 2026-12-14 and are kept here as the record.
   less on its bypass, and the boiler's last heat reaches the rooms; the gain differs from house to
   house. Before it is designed, the literature and the makers' publications on a pump's overrun,
   bypasses and pumps against closed valves are read, as for I13.
-  - Built as a timer from the flame going out after heating only — not after hot water, not while
-    the pump runs on in frost —, ended by a new call; its length from a setting, or measured where
-    the user picks the boiler's power (W10).
-  - Through `vtherm_api` 0.14.1's valve write hook (`async_before_valve_write`, for thermostats with
-    valve regulation; not for switches or `over_valve`); whether VT 12 calls it is checked first.
+  - **Which valve, and from when** (the owner, 2026-12-28, after VT's issue #2367): where VT would
+    close the last open valve on the boiler's water while the burner still burns for heating, that
+    valve is held open already then, until the pump stops; while another valve stands open, nothing
+    is held. In place of a hold from the flame going out: most valves were closed before it where
+    this was measured, and the hook below is asked only when VT writes a valve, so a valve already
+    closed would stay closed.
+  - **Until when:** with a signal of the pump running picked, until the pump stops, with a longest
+    time beside it; without one, a set time from the flame going out, or from the relay's "off"
+    where the flame is not known; with none of the three, no hold. "Heating active" (`ch_active`)
+    does not count as the pump's signal here: it may go off before the pump stops. A new call ends
+    the hold. Heating only — not after hot water, not while the pump runs on in frost. The set time
+    is a setting, or measured where the user picks the boiler's power (W10).
+  - The plugin reads the pump from the entity the user picks, as today. Nothing about the pump goes
+    to VT: neither `vtherm_api` 0.15.0 nor VT 13.0.2 has a place for it, and none is needed.
+  - Through `vtherm_api`'s valve write hook (`async_before_valve_write`, since 0.14.1), only for an
+    `over_climate` whose valve VT regulates directly; not for switches or `over_valve`. VT 13.0.2
+    calls it (read in its code, 2026-12-28).
+  - **To settle in its step plan:** how a held valve is let go at the hold's end, when VT has
+    nothing to write; what counts as open for a valve that lets no water through at a small opening;
+    and the condition below on a room above its setpoint, as the last valve closes mostly because
+    its room is warm — how far above it the hold may go on.
   - Opt-in, off by default; never against an open window, VT off or "Stopped", the boiler heating
     for other rooms, or a room above its setpoint; its effect on a zone algorithm's learning
     measured (SmartPI 1.0's "disturbance" input may hold it).

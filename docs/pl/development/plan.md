@@ -40,7 +40,7 @@ liczą; nic w nich nie zmienia tego, co trafia do kotła.
 | 0.5 | — | „Ignoruj” w zgłoszeniu o limicie mocy trzymane przez kolejne palenia, nie tylko w jednym (z `plan-i24-repair-issues.md`); propozycja | w `plan-0.3.md` |
 | Później | CH2 | To, co po W32 zostaje z drugiego obiegu przez kocioł: OpenTherm CH2 na bramce (jej firmware wysyła 8 °C), własny moduł kotła albo wybrana encja, DIYLess i więcej niż jeden taki obieg | w `plan-0.3.md` i `plan-w32-water-by-callers.md` |
 | Później | W14 | Reszta obiegu za zaworem mieszającym: siłownik trójpunktowy na dwóch przełącznikach, pompa obiegu (główna część weszła jako I28) | w `plan-0.3.md` |
-| Później | W9 | Zawory otwarte w czasie wybiegu pompy kotła; z wyboru; po 0.5 | w `plan-0.3.md` |
+| Później | W9 | Ostatni otwarty zawór trzymany otwarty, aż pompa kotła stanie; z wyboru; po 0.5 | w `plan-0.3.md` |
 | Później | W11 | Co zastąpi korektę komfortu, jeśli cokolwiek; po jej analizie | w `plan-0.3.md` |
 | Później | W12 | Wolniejsze opadanie temperatury wody przy jej dolnej granicy, sprawdzone w symulatorze | w `plan-0.3.md` |
 | Później | W13 | Tryb „zastosuj” dla najniższej temperatury wody | w `plan-0.3.md` |

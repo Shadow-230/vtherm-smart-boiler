@@ -2076,11 +2076,12 @@ valve is run since I28, §5), sending data outside.
 **One narrow exception, built later (the owner, 2026-12-15):** holding the rooms' valves open
 through the boiler pump's overrun after a heating burn, so that the pump does not run on against
 closed valves. Its conditions are set when it is planned (`plan-0.3.md`, W9). It is opt-in and off by
-default, and it holds the valves open only for the length of the overrun after a heating burn. On
+default. It holds only the last open valve: from the moment VT would close it while the burner still
+burns for heating, to the end of the overrun after that burn (the owner, 2026-12-28). On
 any failure — a valve that does not answer, a lost signal, a stop, a hand-back — the valves follow
 VT again. Everything else about the rooms' valves stays excluded: the plugin never opens or closes
 them for heating, never decides a room's heat, and never holds a valve against VT outside that
-overrun. It is not built yet.
+time. It is not built yet.
 
 ## 10. Assess alongside control
 
