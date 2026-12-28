@@ -1317,6 +1317,7 @@ describe("pointing at a day and at an hour", () => {
   });
 
   it("points at the day that has the focus, and lets go as the focus leaves", async () => {
+    focusRing("yes"); // by keys
     const view = await showing(POINTS());
     await act(view, () => dayCol(view, 3).focus());
     expect(line(view)).toBe(text3());
@@ -1832,6 +1833,7 @@ describe("pointing at a day and at an hour", () => {
     });
 
     it("shows the day the focus moved to", async () => {
+      focusRing("yes"); // by keys
       const view = await showing(POINTS());
       await act(view, () => dayCol(view, 1).focus());
       await act(view, () => void pressFocused(view, "ArrowLeft"));
@@ -1898,6 +1900,7 @@ describe("pointing at a day and at an hour", () => {
 
   describe("a new answer", () => {
     it("keeps the day held and the day focused, drawn from the same dates", async () => {
+      focusRing("yes"); // by keys
       const view = await showing(POINTS());
       await act(view, () => dayCol(view, 3).click());
       await act(view, () => dayCol(view, 8).focus());

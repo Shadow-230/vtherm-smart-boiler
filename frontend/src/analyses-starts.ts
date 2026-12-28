@@ -169,10 +169,10 @@ const COLUMN_PX = 56;
 /** How long after a slide the browser may still send the click of its finger, ms. */
 const LATE_CLICK_MS = 500;
 
-/** The place of the column at `x` among `count`; -1 beside them. */
+/** The place of the column at `x` among `count`; beside them, the nearest one's. */
 function columnAt(box: DOMRect, x: number, count: number): number {
   const at = Math.floor((x - box.left) / Math.min(COLUMN_PX, box.width / count));
-  return at >= 0 && at < count ? at : -1;
+  return Math.max(0, Math.min(count - 1, at));
 }
 
 /** A finger moved sideways over a chart holds the bar under it, one after another: a phone's bars
@@ -192,7 +192,6 @@ function sliding<T>(picked: Picked<T>, values: readonly T[]) {
       const finger = mine(e);
       if (!finger) return;
       const at = under(e);
-      if (at < 0) return;
       if (!finger.slid) {
         // Up or down it scrolls the page.
         if (at === finger.bar || Math.abs(e.clientX - finger.x) <= Math.abs(e.clientY - finger.y)) return;

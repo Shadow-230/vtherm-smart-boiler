@@ -130,8 +130,8 @@ browser's forced colours the bars, the hatching and the legends' marks keep thei
   lets go of another one held, and on the held one lets it go; each ends the pointing too, so a
   second tap leaves nothing. Escape lets go of all, and calls `stopPropagation` only where something
   was held or pointed at. The hours work the same, on their own.
-- A finger moved sideways over a chart holds the bar under it, one after another, as the bars of a
-  phone are too narrow to hit; moved up or down it scrolls the page (`touch-action: pan-y`). A
+- A finger moved sideways over a chart holds the bar under it, one after another, and past an end the
+  one at that end, as the bars of a phone are too narrow to hit; moved up or down it scrolls the page (`touch-action: pan-y`). A
   finger that stays on the bar it came down on is a tap.
 - One tab stop for each of the two charts: `tabindex` 0 on the bar last focused or clicked, else on
   the last day or hour 0, −1 on the others; neither pointing nor letting go moves it. Left, right, Home and End move from the bar that has the focus and stop
