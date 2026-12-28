@@ -655,6 +655,26 @@ scenario; the instance's log, for the diagnosis of every failed scenario, for th
 lines (B1, B5) and for why a save handed back (S4). What is killed: the instance's container (B6
 and Z4). What is changed: a file in the instance's directory (X1). B3 also reads the log.
 
+T6 (W21, `devenv/j4/rooms.py`) sets the bedroom's own safety delay to 10 minutes through VT's form
+and puts the room 2 K under its target; a helper keeps the outdoor value moving from the start, so
+that its clock is not old as VT reloads the room. Then it loses the outdoor sensor (`fail_signal`
+`outdoor`) and freezes the bedroom's thermometer. About half the delay later, the alarm "VT gets
+nothing new from the outdoor sensor" and its repair issue must be on, with VT's safety mode still
+off and no room named. Once VT cuts the bedroom, the alarm names it and stays on for 10 minutes
+more. With the signal back and the thermometer free, both go within 5 minutes. Everything is put
+back at its end. The bench's clean start does not change: its rooms' delay is 1440 minutes, so the
+early warning there needs a sensor gone for 12 hours. A safety rate of 0 and a missed event of VT
+cannot be brought about there; the in-process tests cover them.
+
+C8 (W29, `devenv/j4/run.py`) runs on the gateway instance. The simulator has a sensor for the
+gateway's own count of its restarts, `sensor.boiler_sim_gateway_restarts`: no unit, as the OTGW
+firmware's reboot count, kept through Home Assistant's restart, unavailable while the gateway is
+away, and one higher once the gateway is back (not at the reset). C8 picks it as the restart
+indicator, and the page's count of the last 24 hours reads none. After one `reset_gateway` the
+setpoint is sent again as in C5, the count reads 1, the journal holds the restart once with its
+seconds, and there is no hand-back and no alarm. At its end, also where a check failed, it takes the
+indicator off, so that C5 runs without one.
+
 X1 (I19.12, `devenv/j4/device_files.py`) runs on instance 1: a negative scenario for the device
 files. While control holds the boiler, it puts a broken copy of the gateway's device file in
 place and restarts Home Assistant cleanly. A restart, not a reload: the plugin reads its device

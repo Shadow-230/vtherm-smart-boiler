@@ -86,6 +86,30 @@ wygasa i sterowanie zostaje włączone.
   tej wartości w VT — więc 1,5 kW to 1500 W w VT 13 i 1000 W w VT 12, a 0,8 kW to 800 W i 0
   (wyłączone). Prośba do autora VT o oba w API została napisana i nigdy
   nie wysłana; jeśli API VT kiedyś je poda, wyjątek zniknie.
+- **Cisza czujnika zewnętrznego, tylko dla ostrzeżenia** (W21, `core/vt_safety.py`; nigdy
+  sterowanie). Wtyczka czyta, osobno od `ZoneState` pokoi i `RUNTIME_MEMBERS`, które nic z tego nie
+  zawierają: z `entry_infos` każdego termostatu czujnik zewnętrzny, który wskazuje VT
+  (`external_temperature_sensor_entity_id`), jego opóźnienie bezpieczeństwa (`safety_delay_min`,
+  bez wymyślonej wartości dla brakującego) i minimum bezpieczeństwa (`safety_min_on_percent`,
+  0,5 VT, gdy go brak); z termostatu, przez `runtime_readings`, zegar zewnętrzny VT
+  (`last_ext_temperature_measure`), jego tryb i działanie oraz powód wyłączenia
+  `hvac_off_safety_detection`; oraz stan czujnika z Home Assistanta (własne urządzenie
+  użytkownika). Reguła, czysta, ocenia tylko pokoje na przełącznikach lub zaworach (nigdy na
+  klimatach, także regulowanych zaworem): pokój się liczy, gdy VT go ograniczył — według
+  zdarzenia bezpieczeństwa VT `start` (`VThermLink._on_safety_start`, drugi nasłuch obok zaufania
+  do pokoi) albo według jego powodu wyłączenia — a zegar zewnętrzny jest starszy niż opóźnienie
+  (starszy niż 1,5 raza, gdy czujnik nadal się odczytuje); albo, gdy czujnika nie ma od połowy
+  opóźnienia, a pokój prosi o co najmniej minimum bezpieczeństwa, zanim VT go ograniczy. Ustalenie
+  (`OutdoorSilence`) jest śledzone przy każdym odświeżeniu w `try`, który zapisuje błąd raz na
+  serię awarii. Obserwacja, którą trzyma (ostatni `start` VT dla pokoju i od kiedy czujnika nie
+  ma), zostaje w `hass.data` przez przeładowania wtyczki. Czujnik, który trzyma ostatnią wartość,
+  jest zgłaszany dopiero po ograniczeniu przez VT; opóźnienie skrócone przez `set_safety` VT nie
+  jest widoczne.
+- **Czujnik wskaźnika restartu w formularzu** (W29.3, `config_flow.restart_indicator_error`).
+  Gdy użytkownik wybiera inny czujnik niż zapisany i ma on wartość, formularz go odrzuca
+  (`restart_entity_no_restart`), chyba że jego klasa urządzenia to czas albo czas trwania, albo
+  jest liczbą w jednostce czasu, albo liczbą bez jednostki i bez klasy stanu `measurement`.
+  Zapisanego nie ocenia.
 - **Droga dla wody, tylko dla ostrzeżenia o małym przepływie.** `ZoneState.water_path` (od 0 do 1,
   `None`, gdy nieznana) mówi, jak otwarta jest droga wody pokoju; `ZoneState.water_path_told` mówi,
   czy pokój w ogóle potrafi to powiedzieć — po typie termostatu i encjach, które wskazują jego
@@ -358,7 +382,13 @@ zachowuje czujnik werdyktu (klucz `verdict`, jego unikalny identyfikator i histo
 nic o sterowaniu i nie czyta jej żaden kod sterowania; obejmuje każdy dzień, ze sterowaniem i
 bez, i liczy dni pod sterowaniem (`days_under_control`); strona opisuje każdy powód słowami
 (`frontend/src/status.ts`, `reasonSentence`). `core/alarms.py` zawiera alarmy monitora,
-z histerezą, żeby nie migotały. `core/building.py` dopasowuje straty ciepła domu do
+z histerezą, żeby nie migotały. `core/vt_safety.py` (W21) to czysta reguła alarmu `outdoor_silent`,
+„VT nie dostaje nic nowego z czujnika zewnętrznego” (ostrzeżenie; atrybuty `sensors`,
+`silent_since`, `rooms_held`): dla każdego pokoju, według zegara zewnętrznego VT, pokój jest
+ograniczony albo zaraz będzie ograniczony z powodu ciszy czujnika zewnętrznego. Udziały są własne
+wtyczki: połowa opóźnienia bezpieczeństwa dla wczesnego przypadku, 1,5 raza, gdy czujnik nadal się
+odczytuje. Gdy zegara żadnego pokoju nie da się odczytać albo sprawdzenie się nie uda, alarm jest
+zachowany, potem nieznany, nigdy wyłączony. `core/building.py` dopasowuje straty ciepła domu do
 zapisanych dni: dniami grzania są dni poniżej punktu zmiany, który pokazują same dni, gdy po
 obu stronach progu w użyciu leży co najmniej tydzień dni, a inaczej dni poniżej tego progu;
 straty niosą swój zakres 95 % (`range_share`, zapisywany ze zmierzoną wartością w głównym
@@ -420,7 +450,16 @@ do chwili, gdy sterowanie znów wysłało polecenia, a płomień zgaszony od 5 m
 po nim to w przerwach przerwa tego restartu (`core/breaks.py`), a start po niej to w startach
 według wyzwalacza start po restarcie (`core/starts.py`), chyba że wezwanie VT przyszło po tej
 przerwie. Jego chwile są trzymane razem z przestojami wtyczki, najwyżej 200. Sterowanie nie
-wysyła z jego powodu niczego. `core/dhw_check.py`
+wysyła z jego powodu niczego. Własne liczenie, dla użytkownika, stoi obok dziennikowego (W29,
+`RestartCount` w tym samym module): każda zmiana, która pokazuje restart, jest brana pod uwagę, a
+liczy się raz, gdy od ostatniego policzonego minęło 10 minut lub więcej, podczas gdy cisza
+dziennika przesuwa się z każdą zmianą. Policzone chwile są trzymane 8 dni, najwyżej 200, razem z
+ostatnią zmianą i z tym, od kiedy wskaźnik jest śledzony; inny wskaźnik zaczyna liczenie od nowa,
+nowa nazwa tego samego je zachowuje. `gateway_health.py` składa grupę raz, w postaci własnych
+danych kotła (stan, odczyty, fakty, listy, uwagi), dla karty strony, polecenia
+`vtherm_smart_boiler/gateway`, narzędzia stanu dla asystentów i diagnostyki (klucz
+`gateway_health`). Błąd w liczeniu trafia raz do logu na serię i nie zmienia sterowania,
+dziennika ani przerw. Tylko informacja: bez alarmu i bez limitu. `core/dhw_check.py`
 dopasowuje gaz ciepłej wody z zapisanych dni do ich średniej temperatury zewnętrznej i zgłasza
 informacyjne `dhw_split_suspect`, gdy nachylenie jest wyraźne (28 dni, rozrzut 8 K, co najmniej
 3 poszerzone błędy standardowe i 3 % średniej na K).
@@ -932,7 +971,7 @@ Node.js instaluje `scripts/bootstrap_node.sh` do `.tools/node/`.
 
 ### Strona: polecenia WebSocket
 
-`websocket_api.py` to to, co czytają strona, karty i VTherm Dashboard: dziewięć poleceń WebSocket
+`websocket_api.py` to to, co czytają strona, karty i VTherm Dashboard: dziesięć poleceń WebSocket
 tylko do odczytu, dla każdego zalogowanego użytkownika, każde odpowiada z działającego wpisu
 (inaczej błąd `not_running`):
 
@@ -1009,6 +1048,12 @@ tylko do odczytu, dla każdego zalogowanego użytkownika, każde odpowiada z dzi
   nie mówi), żadne z nich dla pokoju celowo zostawionego poza kotłem (W32,
   `websocket_api.room_water_view`); dla takiego, którego kocioł centralny VT nie liczy, czy
   użytkownik celowo zostawił go poza kotłem (I14.8); dla nadrzędnego — termostaty, którymi steruje;
+- `vtherm_smart_boiler/gateway` (W29) — jak często restartował się interfejs kotła: `at` i
+  `gateway`, grupa „Interfejs kotła” w postaci własnych danych kotła (`state`, `readings`,
+  `facts`, `lists`, `notes`; `gateway_health.py`), albo `null`, gdy jednostka prowadząca
+  sterowanie nie śledzi wskaźnika restartu. Fakty: `restarts_24h`, `restarts_7d` (`null`, gdy
+  wskaźnika nie da się odczytać), `more`, `last_restart` i `since`. Karta „Interfejs kotła” na
+  „Stan i alarmy” pyta o to co 60 sekund, dopóki jest otwarta;
 
 oraz dwa zapisy, tylko dla administratora:
 
@@ -1413,8 +1458,10 @@ wpis jest usuwany.
 
 **Zapis ostatniego uruchomienia** (magazyn `alive`, `<domain>.<entry_id>.alive`, wersja 1) trzyma,
 kiedy wtyczka ostatnio na pewno działała (`alive_at`), jej przestoje w obrębie kroczącej historii
-(`down`), restarty interfejsu kotła (`interface_restarts`) i znacznik uruchomienia Home Assistanta
-(`run`). Ma własny magazyn, żeby magazyn wpisu nie był zapisywany często. Zapisywany co 10 minut
+(`down`), restarty interfejsu kotła (`interface_restarts`), ich liczbę dla użytkownika
+(`interface_watch`: identyfikator encji wskaźnika, od kiedy jest śledzony, policzone chwile i
+ostatni restart; z kopią w magazynie wpisu, czytaną z drugiego miejsca, gdy brak jednego albo jest
+uszkodzony) i znacznik uruchomienia Home Assistanta (`run`). Ma własny magazyn, żeby magazyn wpisu nie był zapisywany często. Zapisywany co 10 minut
 (tymczasowo, K4) i przy czystym zatrzymaniu, nigdy przed odczytem magazynów; po awarii przestój
 zaczyna się od jego ostatniego zapisu. Nieudany zapis trafia do dziennika. Znika razem z innymi
 magazynami wpisu, gdy wpis jest usuwany.
@@ -1492,6 +1539,7 @@ termostat. **Stan bieżący** sterowania albo sygnału ma, jak dotąd, własną 
 | `circuit_water_needed` | trwałe, do naprawy | obiegi, które nie powiedziały, jaką wodę dostają (W32): dwa lub więcej zasilanych prosto z kotła albo jeden sterowany przez inną automatykę; znika, gdy każdy ma odpowiedź albo zostanie usunięty |
 | `floor_water_choice` | trwałe, do naprawy | podłogówka, która dzieli z grzejnikami obieg prosto z kotła, a jej wody nikt nie wybrał; oceniane przy każdym odświeżeniu, bez zmian, dopóki pokoje VT nie są znane, znika z każdą odpowiedzią |
 | `floor_limit_high` | trwałe, do naprawy | najwyższa woda podłogi powyżej 55 °C, której nikt nie potwierdził, gdy nie jest otwarte żadne z dwóch pytań wyżej, które też by o nią zapytały; oceniane i trzymane jak `floor_water_choice`, znika po potwierdzeniu albo obniżeniu |
+| `vt_outdoor_silent_<entry_id>` | stan bieżący | VT nie dostaje nic nowego z czujnika zewnętrznego albo zaraz z jego powodu ograniczy pokoje (W21): własne zgłoszenie alarmu, usuwane przy zatrzymaniu i gdy żaden pokój się nie liczy |
 | `rooms_silent` | stan bieżący | pokoje, o których VT nic nie podaje, gdy znany jest inny pokój, 10 minut (W32, Q1, `core/zone_watch.py`); informacyjnie |
 | `boiler_lowest_water`, `lowest_water_suggestion_main_curve` | stan bieżący; porada | własna najniższa woda kotła znaleziona próbą (W32, Q2); sugestia najniższej wody oceniona z godzin krzywej głównej |
 | `control_latched_probe` | stan bieżący | sterowanie zakończone, bo kocioł nie poszedł za próbą i trzyma własną krzywą przy „wyłącz” (W32) |

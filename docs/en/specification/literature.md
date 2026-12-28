@@ -399,6 +399,14 @@ by author and year.
   comparison is rarely right; where the scale is known, an absolute tolerance. *Read online
   (search extracts).* A trend's change is compared rounded to 6 decimals: a change of exactly its
   limit is never past it by a remainder (I31.10).
+- Home Assistant, *Zigbee Home Automation* integration
+  ([home-assistant.io/integrations/zha](https://www.home-assistant.io/integrations/zha/)): a
+  battery device is called unavailable after 6 hours by default; and Zigbee2MQTT, *Device
+  availability*
+  ([zigbee2mqtt.io](https://www.zigbee2mqtt.io/guide/configuration/device-availability.html)):
+  25 hours, and only where its availability check, off by default, is switched on. A flat battery
+  leaves the last value standing for hours, so the warning about VT's outdoor sensor cannot tell
+  it from a steady one before VT has cut the heat (W21).
 
 ## The boiler and the rooms' controllers
 

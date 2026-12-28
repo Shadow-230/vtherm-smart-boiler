@@ -2039,7 +2039,8 @@ tylko zmiany, może milczeć tak długo, gdy temperatura się nie zmienia.
 Jeśli strefa z tego powodu często wchodzi w tryb bezpieczny, ustaw dłuższe opóźnienie
 bezpieczeństwa w ustawieniach zaawansowanych tej strefy w VT albo wskaż VT atrybut `last_seen`
 czujnika, jeśli go ma. Przy dłuższym opóźnieniu czujnik, który naprawdę się zepsuł, zostanie
-zauważony później.
+zauważony później. `last_seen` pomaga tylko przy termometrze pokojowym: VT nie ma takiego pola
+dla czujnika zewnętrznego.
 
 Wtyczka nie zmienia tego ustawienia. Nadal liczy wezwanie strefy na ciepło, nie opiera się na jej
 temperaturze i podaje ją w atrybucie `room_sensor_lost_zones` encji **Stan sterowania**.
@@ -2049,6 +2050,36 @@ tylko do wskazania termometru, który zamilkł: gdy ostatni pomiar w VT jest sta
 długiego palenia wskazuje pokój z wiekiem pomiaru ([4.4](#44-temperatura-wody)), a pokój dalej się
 liczy. Czujnik, który wysyła tylko zmiany, przy stałej temperaturze też jest wskazywany; dłuższe
 opóźnienie albo `last_seen` tego unika.
+
+**Ostrzeżenie o czujniku zewnętrznym.** Czujnik zewnętrzny jest zwykle jeden dla wszystkich
+pokoi. Gdy zamilknie, każdy pokój, który potrzebuje dużo ciepła, spada naraz do niskiego udziału,
+a dom stygnie bez żadnego innego znaku. Dlatego wtyczka pilnuje zegara zewnętrznego VT dla każdego
+pokoju na przełącznikach lub zaworach. Zgłasza alarm **VT nie dostaje nic nowego z czujnika
+zewnętrznego** (ostrzeżenie) i zgłoszenie w Naprawach o tej samej nazwie ([7.3](#73-strefy)). To
+tylko informacja: sterowanie, woda i kocioł się nie zmieniają.
+
+Alarm przychodzi w dwóch przypadkach:
+
+- **Zanim VT ograniczy ogrzewanie.** Czujnika nie ma (niedostępny, nieznany lub brak) przez
+  połowę opóźnienia bezpieczeństwa VT, czyli domyślnie 30 minut, a któryś pokój nadal prosi o co
+  najmniej minimum bezpieczeństwa VT. VT ograniczy ten pokój przy najbliższym sprawdzeniu.
+- **Po tym, jak VT ograniczył pokój.** VT ograniczył pokój, a zegar zewnętrzny jest starszy niż
+  jego opóźnienie. Gdy czujnik nadal się odczytuje, wtyczka czeka 1,5 raza dłużej, żeby sprawny
+  czujnik za godzinną usługą pogody nie ostrzegał noc po nocy.
+
+Alarm znika najpóźniej wraz z następną nową wartością czujnika. Jego atrybuty podają czujniki,
+od kiedy milczą, i pokoje, które VT dotąd ograniczył. Pokoje na klimatach (termostaty typu
+over_climate) nigdy nie są oceniane,
+bo VT nigdy nie przełącza ich w tryb bezpieczny. Pokój wyłączony albo z otwartym oknem się nie
+liczy.
+
+Czego to nie ostrzega: czujnik, który trzyma ostatnią wartość, na przykład z wyczerpaną baterią,
+jest zgłaszany dopiero po tym, jak VT ograniczył ogrzewanie, czyli po 1,5 raza opóźnienia. Sprawny
+czujnik, który stoi w miejscu dłużej niż to, też ostrzega, gdy VT ograniczy pokój. Przy tempie
+bezpieczeństwa 0 w VT pokój jest wyłączony, gdy jest ograniczony, a alarm zostaje włączony. Po
+restarcie VT albo Home Assistant, gdy czujnika nadal nie ma, zgłoszenie znika i wraca po połowie
+opóźnienia. Opóźnienie skrócone usługą VT `set_safety` nie jest widoczne: ostrzeżenie czeka na
+opóźnienie z ustawień.
 
 ### 4.12 Strona „Smart Boiler” i karty
 
@@ -2200,6 +2231,21 @@ diagnostyce.
   histerezy, gdy palenia kończą się z wezwaniem VT, albo zbyt gorąca woda w obiegu, gdy żaden
   obieg nie ma własnego pomiaru — jest osobno w grupie **Nie dotyczy**, z powodem.
 - Stan sygnałów.
+- Karta **Interfejs kotła**, zaraz po sygnałach, tylko gdy wybrano **wskaźnik restartu**
+  ([12.3](#123-interfejs-kotła)), a sterowanie jest ustawione. Pokazuje **Restarty**: „Ostatnie
+  24 h: 1 · ostatnie 7 dni: 3”, „brak” albo „200 lub więcej”, i **Ostatni restart**, gdy jest
+  znany. Pod spodem „Liczone od {data}” widać, dopóki liczenie trwa krócej niż 7 dni. „Home
+  Assistant był w tym czasie wyłączony przez {h} h; restarty z tych godzin nie są policzone” widać,
+  gdy był wyłączony łącznie dłużej niż godzinę. Gdy wskaźnika nie da się odczytać, karta mówi „Teraz
+  nieznane”, nigdy „brak”. Tylko informuje: bez koloru i bez alarmu.
+  - **Czego liczba nie obejmuje:** restartu, gdy Home Assistant był wyłączony, restartu samego
+    układu PIC bramki (wskaźnik go nie pokazuje) i czasu, gdy wpis wtyczki był wyłączony, a Home
+    Assistant działał. Zmiana w ciągu 10 minut od już policzonej to ten sam restart. Narzędzie
+    stanu dla asystentów podaje tę samą liczbę (`gateway_health`), a diagnostyka także.
+  - **Zdrowy interfejs** restartuje się rzadko: raz na tygodnie, po aktualizacji albo zaniku
+    prądu. Nocny restart ustawiony w bramce też się liczy.
+  - **Na co patrzeć**, gdy restartuje się często: na przyczynę restartu, jeśli interfejs ją
+    podaje, na jego zasilanie i na Wi-Fi.
 - Wartości budynku z ich źródłem: wartość wpisana przez Ciebie zawsze wygrywa, zmierzoną wtyczka
   dopasowuje z obserwowanych dni. Gdy wartość jeszcze się nie liczy, strona pokazuje, jak daleko
   jest pomiar: dni grzania wobec 21 potrzebnych do wartości, która się liczy, i rozrzut
@@ -3004,7 +3050,9 @@ nie ma:
 MQTT: główny temat to domyślnie `OTGW`, węzeł `otgw-` i identyfikator układu (np.
 `otgw-AABBCCDDEEFF`). Każda encja MQTT bramki pokazuje oba w swoim temacie, np.
 `OTGW/value/otgw-AABBCCDDEEFF/Tboiler`. Jako **wskaźnik restartu** najlepiej wybrać jej licznik
-restartów (`…/otgw-firmware/reboot_count`), który rośnie przy każdym restarcie bramki.
+restartów (`…/otgw-firmware/reboot_count`), który rośnie przy każdym restarcie bramki. Przy
+integracji OpenTherm Gateway w Home Assistancie takiego czujnika nie ma: zostaw pole puste.
+Formularz mówi, jakie czujniki przyjmuje ([12.3](#123-interfejs-kotła)).
 
 Dlaczego styk wł./wył. blokuje sterowanie: bramka trzyma „grzanie wyłączone” (`CH=0`), które
 zostawił inny sterownik, nawet po końcu nadpisania. Termostat wł./wył. na bramce nie mógłby
@@ -3119,6 +3167,10 @@ powtórzył niezmienionej wartości, dostaje własne zgłoszenie „Czujnik ESPH
 niezmienionych wartości”. Czujniki binarne (płomień) nie mogą powtarzać wartości; liczy się dla
 nich dostępność.
 
+Jako wskaźnik restartu wybierz czujnik czasu pracy, który dodajesz w YAML tego ESP: komponent
+OpenTherm nie ma własnego. Formularz przyjmuje liczbę w sekundach albo w innej jednostce czasu, a
+resztę odrzuca ([12.3](#123-interfejs-kotła)).
+
 Drugi obieg grzewczy kotła jest tu też ustawiany, gdy kocioł mówi, że go ma: jego liczba
 `t_set_ch2` i jego przełącznik `ch2_active` ([4.10](#obieg-mieszany-przez-kocioł)). Odczyt z ESP
 powtarza własną wartość wtyczki, więc wtyczka nie robi tu próby cieplejszej wartości
@@ -3157,6 +3209,59 @@ sterowanie trzyma kocioł, niczego tu nie oddaje: nowe uruchomienie zapisuje nas
   prawdziwym module.
 - Dla świeżości danych wtyczka słucha powtórzeń EMS-ESP w jego temacie bazowym MQTT (zobacz
   [Świeżość danych](#68-świeżość-danych)).
+- Jako wskaźnik restartu wybierz „Uptime (sec)”, nie „Uptime”: drugi to tekst i formularz go
+  odrzuca ([12.3](#123-interfejs-kotła)).
+
+### 5.9 Dane kotła, o które bramka nie pyta
+
+Niektóre własne liczniki kotła istnieją w kotle, ale mało która bramka o nie pyta: **nieudane
+zapłony** (OpenTherm ID 113), **zgasłe płomienie** (ID 114), **prąd płomienia** (ID 36) i **kod
+diagnostyczny** kotła (ID 115). Niestabilny zapłon znacznie lepiej widać po liczniku nieudanych
+zapłonów niż po krótkich paleniach ([12.6](#126-usterki-i-bezpieczeństwo)).
+
+Możesz kazać bramce o nie pytać. **Wtyczka niczego tu nie wysyła.** Polecenia wpisujesz do bramki
+samodzielnie i każde możesz cofnąć. Przeczytaj tę część do końca przed pierwszym poleceniem: jeden zły krok
+może sprawić, że bramka przestanie pytać o inne dane, a część tego, co wpiszesz, zostaje w trwałej
+pamięci bramki.
+
+**Co dostajesz, według interfejsu.**
+
+- **Firmware OTGW przez MQTT:** wszystkie cztery. Encja każdego pojawia się sama przy pierwszej
+  poprawnej odpowiedzi.
+- **Integracja OpenTherm Gateway w Home Assistancie:** tylko kod diagnostyczny (115), wysyłany jej
+  akcją `opentherm_gw.send_transparent_command`. Pozostałych nie pokazuje, niezależnie od tego, kto o nie pyta.
+- **Gdy encja ma już wartość:** nic nie wysyłaj.
+
+**Kroki.** Rób je po jednym ID. W interfejsie WWW bramki wysyłaj polecenia jedno po drugim i
+czekaj na każdą odpowiedź.
+
+1. **Zanim zaczniesz**, zapisz starty i godziny palnika i sprawdź, że starty rosną po paleniu.
+   Będą ci potrzebne do sprawdzenia dalszych kroków.
+2. **Poproś o jedno ID.** Wyślij `AA=113` i poczekaj na odpowiedź (`AA: 113`). Odpowiedź `NS`
+   znaczy, że lista bramki jest pełna i nic nie dodano. Usuń niepotrzebny wpis poleceniem `DA=`
+   i spróbuj znowu.
+3. **Sprawdź przy kolejnych paleniach**, że starty i godziny nadal rosną i że wartość dla tego ID
+   przychodzi w ciągu kilku minut. Dopiero potem zrób następne ID tak samo.
+4. **Jeśli starty przestaną rosnąć albo wartość nie przyjdzie, wyślij `DA=113`** (ID, które
+   dodano) i poczekaj na odpowiedź. Kocioł, który nigdy nie odpowiada na jakieś ID, blokuje
+   listę bramki: inne ID z listy, na przykład te, których potrzebują liczniki wtyczki, nie są
+   wtedy pytane ponownie. Przyczyną może być to, że kocioł nie odpowiada, że nie zna tego ID
+   (firmware OTGW wpisuje je do niewspieranych ID, np. `113R`) albo że termostat OpenTherm nie
+   zostawia wolnego miejsca. Odpowiedź `NF` mówi wtedy tylko, że wpisu już nie było.
+5. **Każde polecenie wysyłaj raz**, ręcznie, nigdy z automatyzacji ani jako polecenie startowe
+   bramki: każdy raz dodaje wpis do trwałej pamięci bramki, a lista ma 32 miejsca. Żeby usunąć
+   wpis dodany dwa razy, wysyłaj `DA=113`, aż odpowiedzią będzie `NF`, poczekaj pół minuty, bo
+   bramka powtarza ten ostatni, i wyślij `AA=113` jeden raz.
+6. **Wskaż nieudane zapłony albo zgasłe płomienie we wtyczce dopiero wtedy, gdy zobaczysz licznik
+   powyżej 0.** Niektóre kotły odpowiadają 0 i nigdy nie liczą. Po wskazaniu licznik zastępuje
+   ostrzeżenie robione z krótkich paleń, więc licznik, który się nie rusza, je wycisza.
+
+**Ryzyko.** Prośba o ID zmienia własną listę pytań bramki, a bramka trzyma ją przez restart.
+Przy dziesięciu ID na liście samodzielna bramka pyta o każde mniej więcej raz na minutę
+(wyliczone, nie zmierzone). Nastawa sterująca nie jest przez to wypierana. Integracja Home
+Assistanta nie dekoduje ID 113, 114 i 36, więc przy niej żadna encja nie pokaże ich odpowiedzi.
+
+**Cofnięcie:** `DA=<ID>` dla każdego dodanego wpisu. Wtedy bramka pyta tak jak przed zmianą.
 
 <a id="safety-and-hand-back"></a>
 
@@ -3722,6 +3827,7 @@ mówi, że ma drugi obieg, też niczego nie blokuje ([4.10](#obieg-mieszany-prze
 | Sterowanie: oddane, a w pomieszczeniu grozi mróz | pokój poniżej 5 °C, a nic nie grzeje: ochrona przed mrozem zależy od własnej ochrony kotła |
 | Sterowanie: żadna strefa nie odpowiada | żadna strefa nie jest znana: nic nie może poprosić o ciepło |
 | Sterowanie: decyzja VT nieznana | pomocnik VT nie jest ani włączony, ani wyłączony: nic nie może poprosić o ciepło |
+| VT nie dostaje nic nowego z czujnika zewnętrznego | ostrzeżenie: zegar zewnętrzny VT dla pokoju na przełącznikach lub zaworach jest stary. Albo czujnika nie ma od połowy opóźnienia bezpieczeństwa VT, a pokój prosi o dużo ciepła, albo VT już ograniczył taki pokój do niskiego udziału. Atrybuty `sensors`, `silent_since` i `rooms_held` podają czujniki, od kiedy milczą i pokoje ograniczone przez VT. Tylko informacja ([4.11](#411-obok-algorytmów-stref-vt)) |
 
 | Zgłoszenie | Znaczenie i co zrobić |
 |---|---|
@@ -3735,6 +3841,7 @@ mówi, że ma drugi obieg, też niczego nie blokuje ([4.10](#obieg-mieszany-prze
 | Obieg grzewczy … nie ma pomieszczeń | jedno zgłoszenie na obieg, przy kilku obiegach: wtyczka nie wie, kiedy potrzebuje ciepła, i nie pokazuje dla niego pomieszczenia krytycznego. Dodaj jego pomieszczenia albo usuń obieg |
 | Ogrzewanie podłogowe bez limitu temperatury wody | podłogówka bez mieszacza bez najwyższej temperatury wody: sterowanie zostaje wyłączone. Wpisz limit podłogi od instalatora albo z jej instrukcji ([4.10](#410-obiegi-i-strefy)); ogranicza on tylko to, co wysyła wtyczka, więc załóż osobny ogranicznik temperatury na zasilaniu podłogi |
 | Podłogówka bez mieszacza: brak odpowiedzi | obieg bez mieszacza — prosto z kotła, prowadzony przez inną automatykę bez mieszacza albo mieszany przez kocioł — którego ustawienia nie mówią, czy zasila pętle podłogowe bez własnego mieszacza: sterowanie zostaje wyłączone. Odpowiedz „Tak” albo „Nie” w ustawieniach każdego obiegu; przy „Tak” wpisz jego najwyższą temperaturę wody |
+| VT nie dostaje nic nowego z czujnika zewnętrznego: pokoje mogą wychłodnąć | alarm wyżej, jako zgłoszenie w Naprawach. Podaje czujnik, od kiedy VT nie ma nowej wartości, i pokoje ograniczone dotąd przez VT. Sprawdź czujnik, jego baterię i łączność. Jeśli działa, a tylko jego wartość stoi w miejscu, ustaw dłuższe opóźnienie bezpieczeństwa w ustawieniach zaawansowanych VT; czujnik, który naprawdę się zepsuł, zostanie wtedy zauważony później. Znika najpóźniej wraz z następną nową wartością czujnika. Zgłoszenie „Brak temperatury zewnętrznej” obok dotyczy wody grzewczej |
 | Versatile Thermostat nic nie podaje o niektórych pokojach | od 10 minut VT nic nie podaje o wymienionych pokojach, gdy znany jest co najmniej jeden inny pokój (gdy nie znany jest żaden, stoi samo zgłoszenie wyżej). Wtyczka traktuje je jak pokoje, które nie wzywają, więc woda jest ustawiana tylko pod pozostałe pokoje: gdy grzeje tylko podłoga, może być chłodniejsza, niż potrzebują grzejniki. Niczego nie zmienia w kotle. Sprawdź, czy te termostaty są załadowane i włączone; zgłoszenie znika samo, gdy odpowiedzą albo znikną. Jeśli to celowe, odznacz **Używany przez kocioł centralny** przy tym termostacie w VT, a potem oznacz go **Celowo poza kotłem** w jego obiegu. Nie pojawia się podczas startu Home Assistanta, w pierwszych minutach wtyczki ani dla pokoju oznaczonego jako celowo poza kotłem |
 | Krótkie cykle w Versatile Thermostat dla …: dużo startów kotła | jedno zgłoszenie na pokój: ustaw w VT cykl pokoju na co najmniej podaną liczbę minut (10 dla gazu, 20 dla oleju), a minimalny czas włączenia w VT na co najmniej podaną liczbę sekund (60, 240) — dlaczego: [4.3](#43-kiedy-grzanie-się-włącza-i-wyłącza). Wtyczka niczego w VT nie zmienia |
 | Versatile Thermostat jest za stary dla wtyczki | starszy niż najstarsza wersja obsługiwana przez wtyczkę albo nie może załadować jej menedżera funkcji: VT nie może przekazać swoich termostatów. Zaktualizuj VT; do tego czasu sterowanie jest zablokowane |
@@ -3915,7 +4022,7 @@ domyślnie wyłączone.
 | Od ostatniego zatrzymania kotła | godziny od ostatniego postoju kotła: płomień zgaszony, gdy nic nie prosiło o ciepło (wezwanie VT wyłączone albo nastawa grzania kotła nie cieplejsza niż nastawy pokoi) dłużej niż jeden okres regulacji pokoi — najdłuższy z najdłuższego cyklu VT, 10 minut i czasu blokady taktowania Twojego kotła, jeśli go podasz. Płomień zgaszony, gdy ciepło jest nadal wołane, to taktowanie kotła, nigdy zatrzymanie. 0, gdy stoi; „co najmniej”, gdy w zachowanej historii nie ma zatrzymania albo wezwanie było nieznane w przerwie, która mogła nim być; nieznane, gdy wezwanie w ogóle nie jest znane. Długi postój płomienia, gdy ciepło jest nadal wołane, nie jest oceniany osobno: przy wodzie dużo za zimnej kocioł czeka, aż jego woda ostygnie, zanim zapali się znowu, więc przerwa jest długa, choć pokoje wciąż biorą ciepło, powoli — sama długość tego nie rozstrzyga |
 | Pokoje aktywne (24 h) | jaką część ostatniej doby co najmniej jeden pokój był aktywny tak, jak pokazuje VT (jego grzałka albo zawór aktywne), i jaką część VT wołał kocioł: VT liczy zawór trzymany częściowo otwarty jako aktywny, więc to pokazuje, czemu kocioł może prawie nie stawać |
 | Pokoje wciąż wołają | te same pokoje niedogrzane przez 6 h, a kocioł nie miał postoju |
-| Alarmy (czujniki binarne, włączony = problem) | po jednym na sprawdzenie: ciśnienie wody, spaliny, starty, zapłon, brak przepływu, za gorąca woda w obiegu i pozostałe — [tabela alarmów](#7-alarmy-i-zgłoszenia-w-naprawach). Trzy wczesne ostrzeżenia (spadające ciśnienie wody, spaliny coraz cieplejsze od powrotu, dryf histerezy c.o.) są *ukryte* |
+| Alarmy (czujniki binarne, włączony = problem) | po jednym na sprawdzenie: ciśnienie wody, spaliny, starty, zapłon, brak przepływu, za gorąca woda w obiegu i pozostałe, i milczący czujnik zewnętrzny VT — [tabela alarmów](#7-alarmy-i-zgłoszenia-w-naprawach). Trzy wczesne ostrzeżenia (spadające ciśnienie wody, spaliny coraz cieplejsze od powrotu, dryf histerezy c.o.) są *ukryte* |
 
 **Sterowanie**
 
@@ -4045,7 +4152,19 @@ bramki nic nie ma, a moc elektryczna kotła tylko przy przekaźniku.
   (`top/value/node/otgw-firmware/reboot_count`), który rośnie przy każdym restarcie ESP bramki;
   czas pracy też działa, ale jest wysyłany tylko co 5 minut. Gdzie indziej czas pracy, licznik
   restartów albo czas startu. Po restarcie powrót kotła do własnej wartości jest wysyłany
-  ponownie, a nie brany za inny sterownik.
+  ponownie, a nie brany za inny sterownik. Jaki czujnik wybrać:
+  - **Firmware OTGW:** jego licznik restartów.
+  - **EMS-ESP:** „Uptime (sec)”, nie „Uptime”: drugi to tekst, nie liczba.
+  - **ESPHome:** czujnik czasu pracy, który dodajesz w jego YAML; komponent OpenTherm go nie ma.
+  - **Integracja OpenTherm Gateway w Home Assistancie:** żaden. Zostaw pole puste.
+
+  Formularz odrzuca czujnik, który nie może pokazać restartu: taki, który nie jest liczbą, taki w
+  innej jednostce niż jednostka czasu (temperatura, procent, dni, godziny) i pomiar bez
+  jednostki. Czas ostatniego uruchomienia, czas pracy w sekundach i licznik bez jednostki są
+  przyjmowane. Czujnik, który nie ma jeszcze wartości, też jest przyjmowany. Zły czujnik zapisany
+  wcześniej zostaje i działa jak dotąd, ale pokazuje restart raz po raz: zmień go. Wtyczka nigdy
+  sama nie wypełnia tego pola. Na stronie karta liczy restarty
+  ([4.12](#412-strona-smart-boiler-i-karty)).
 
 ### 12.4 Ogrzewanie
 
@@ -4160,7 +4279,8 @@ kafelek pokazuje zakres kotła.
   zapłon jest oceniany z liczników kotła zamiast z paleń krótszych niż minuta: wzrost o 3 lub
   więcej w ciągu doby na którymkolwiek to alarm (albo o tyle prób, ile robi twój kocioł, niżej),
   a wzrost w 2 z ostatnich 7 dni to ostrzeżenie. Wyzerowanie albo przekręcenie licznika nic nie
-  liczy.
+  liczy. Wiele bramek nigdy nie pyta kotła o te dwa liczniki; jak kazać bramce pytać i na czym
+  się nie potknąć, jest w [5.9](#59-dane-kotła-o-które-bramka-nie-pyta).
 - **Próby zapłonu przed blokadą** — puste (domyślnie): 3, tyle, ile zwykle przed jedną blokadą.
 - **Czas blokady taktowania** — niektórzy producenci używają 5 do 20 minut; jeśli kocioł skraca
   ten czas przy cieplejszej wodzie, wpisz najkrótszy. Alarm częstych startów pojawia się powyżej
@@ -4490,6 +4610,21 @@ automation:
       - action: notify.notify
         data:
           message: "Diagnoza kotła: {{ state_attr('sensor.boiler_diagnosis', 'reasons_text') }}"
+```
+
+Powiadom, gdy VT nie dostaje nic nowego z czujnika zewnętrznego, zanim pokoje wychłodną:
+
+```yaml
+automation:
+  - alias: "Czujnik zewnętrzny milczy dla VT"
+    triggers:
+      - trigger: state
+        entity_id: binary_sensor.boiler_vt_gets_nothing_new_from_the_outdoor_sensor
+        to: "on"
+    actions:
+      - action: notify.notify
+        data:
+          message: "VT nie dostaje nic nowego z czujnika zewnętrznego: sprawdź baterię i łączność."
 ```
 
 Czytaj straty ciepła budynku dopiero, gdy się liczą. Do tego czasu czujnik może pokazywać
@@ -4849,6 +4984,11 @@ automatyzacją na prośbę, której akcją jest `script.turn_on` z Twoim skrypte
 - **„Sygnały” są wyłączone.** Płomień albo zasilanie jest nieświeże lub nieznane: sprawdź
   integrację kotła albo limit wieku sygnału ([Świeżość danych](#68-świeżość-danych)).
 - **Włączony alarm.** [Tabela alarmów](#7-alarmy-i-zgłoszenia-w-naprawach) mówi, co każdy znaczy i co zrobić.
+- **Wszystkie pokoje grzeją tym samym niskim udziałem, a dom stygnie.** VT mógł przełączyć je w
+  tryb bezpieczny: przez czas swojego opóźnienia bezpieczeństwa nie dostał nowej wartości z
+  czujnika zewnętrznego albo z termometru pokojowego. Alarm „VT nie dostaje nic nowego z czujnika
+  zewnętrznego” i jego zgłoszenie mówią, czy chodzi o zewnętrzny
+  ([4.11](#411-obok-algorytmów-stref-vt)). Sprawdź czujnik, jego baterię i łączność.
 - **Logi.** Szczegółowe logowanie:
 
   ```yaml
