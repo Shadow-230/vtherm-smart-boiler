@@ -1574,3 +1574,253 @@ def test_a_stored_count_of_infinity_is_broken_not_a_crash(key: str, value: objec
     with pytest.raises(ValueError, match=r"infinity|too large") as raised:
         DaySummary.from_dict(stored)
     assert isinstance(raised.value.__cause__, OverflowError)
+
+
+# --- W63: the hours a day's flame was not known (D5) and the gas source it was measured with (D9)
+# Written from the plan: ``unseen_hours`` lists the hours from the day's start (as many as
+# ``hourly_starts`` has) in which the flame was known for less than 90 % of the hour; ``gas_key``
+# is the key of the gas source the day was measured with, "" where not known. Both are stored,
+# both read back leniently, and neither ever drops a day. -------------------------------------
+
+
+def flame_known_but(*gaps: tuple[float, float]) -> Series[bool]:
+    """A flame known (off) from time 0 but for the ``gaps`` (begin, finish), unknown in them."""
+    series = Series[bool]([(0, False)])
+    for begin, finish in gaps:
+        series.append(begin, None)
+        series.append(finish, False)
+    return series
+
+
+def test_a_flame_known_all_day_leaves_no_hour_unseen() -> None:
+    from custom_components.vtherm_smart_boiler.core.daily import unseen_hours
+
+    assert unseen_hours(flame_known_but(), 0, DAY) == ()
+    # A flame that burns now and then is known all the same.
+    burning = Series[bool]([(0, False), (2 * HOUR, True), (3 * HOUR, False), (9 * HOUR, True)])
+    assert unseen_hours(burning, 0, DAY) == ()
+
+
+def test_a_flame_known_nowhere_leaves_every_hour_unseen() -> None:
+    from custom_components.vtherm_smart_boiler.core.daily import unseen_hours
+
+    every_hour = tuple(range(24))
+    assert unseen_hours(Series[bool](), 0, DAY) == every_hour  # no flame signal mapped
+    assert unseen_hours(Series[bool]([(0, None)]), 0, DAY) == every_hour
+    assert unseen_hours(Series[bool]([(DAY + HOUR, False)]), 0, DAY) == every_hour  # only later
+    assert unseen_hours(Series[bool](), 0, 23 * HOUR) == tuple(range(23))
+    assert unseen_hours(Series[bool](), 0, 25 * HOUR) == tuple(range(25))
+
+
+def test_the_hours_before_the_flame_was_first_known_are_unseen() -> None:
+    from custom_components.vtherm_smart_boiler.core.daily import unseen_hours
+
+    # Known from the very start of hour 10: that hour is known whole, the ten before are not.
+    assert unseen_hours(Series[bool]([(10 * HOUR, False)]), 0, DAY) == tuple(range(10))
+
+
+def test_a_gap_names_the_hours_it_takes_most_of() -> None:
+    from custom_components.vtherm_smart_boiler.core.daily import unseen_hours
+
+    assert unseen_hours(flame_known_but((5 * HOUR, 7 * HOUR)), 0, DAY) == (5, 6)
+    # Half in one hour, half in the next: each known only half.
+    assert unseen_hours(flame_known_but((5.5 * HOUR, 6.5 * HOUR)), 0, DAY) == (5, 6)
+    # Two gaps, in order, in the first and the last hour.
+    gaps = ((0, HOUR), (23 * HOUR, DAY))
+    assert unseen_hours(flame_known_but(*gaps), 0, DAY) == (0, 23)
+
+
+@pytest.mark.parametrize(
+    ("unknown_s", "listed"),
+    [(0, False), (1, False), (359, False), (360, False), (361, True), (1800, True), (3600, True)],
+    ids=["none", "1s", "359s", "exactly_90_percent", "just_below_90_percent", "half", "whole"],
+)
+def test_an_hour_known_exactly_90_percent_is_seen_and_just_below_is_not(
+    unknown_s: float, listed: bool
+) -> None:
+    """The boundary: known for 90 % of the hour (3240 s of 3600) is known; less is unseen."""
+    from custom_components.vtherm_smart_boiler.core.daily import unseen_hours
+
+    gap = (3 * HOUR + 60, 3 * HOUR + 60 + unknown_s)
+    flame = flame_known_but(gap) if unknown_s else flame_known_but()
+    found = unseen_hours(flame, 0, DAY)
+    assert (3 in found) is listed
+    assert set(found) <= {3}  # no other hour is touched
+
+
+def test_the_hours_of_a_day_of_23_and_of_25_hours_are_those_it_has() -> None:
+    from custom_components.vtherm_smart_boiler.core.daily import unseen_hours
+
+    assert unseen_hours(flame_known_but((22 * HOUR, 23 * HOUR)), 0, 23 * HOUR) == (22,)
+    assert unseen_hours(flame_known_but((24 * HOUR, 25 * HOUR)), 0, 25 * HOUR) == (24,)
+    assert unseen_hours(flame_known_but(), 0, 23 * HOUR) == ()
+    assert unseen_hours(flame_known_but(), 0, 25 * HOUR) == ()
+    # A gap beyond the day's end is no hour of it.
+    assert unseen_hours(flame_known_but((23 * HOUR, 30 * HOUR)), 0, 23 * HOUR) == ()
+
+
+def test_the_hours_are_counted_from_the_days_start_not_from_the_clock() -> None:
+    from custom_components.vtherm_smart_boiler.core.daily import unseen_hours
+
+    start = 7 * DAY + 1800  # a day that starts at half past midnight
+    flame = Series[bool]([(start - HOUR, False)])
+    flame.append(start + 3 * HOUR, None)
+    flame.append(start + 4 * HOUR, False)
+    assert unseen_hours(flame, start, start + DAY) == (3,)
+
+
+def test_the_hours_come_as_different_whole_numbers_in_order() -> None:
+    from custom_components.vtherm_smart_boiler.core.daily import unseen_hours
+
+    found = unseen_hours(flame_known_but((2 * HOUR, 4 * HOUR), (9 * HOUR, 10 * HOUR)), 0, DAY)
+    assert isinstance(found, tuple)
+    assert found == (2, 3, 9)
+    assert all(type(hour) is int for hour in found)
+
+
+def test_a_summarised_day_keeps_the_hours_its_flame_was_unknown() -> None:
+    [day] = days_of(cycling(1), 1)
+    assert day.unseen_hours == ()
+    # Half a minute unknown at noon is far from a tenth of the hour.
+    [with_gaps] = days_of(cycling(1, gaps=True), 1)
+    assert with_gaps.unseen_hours == ()
+    history = History(
+        signals={Signal.FLAME: flame_known_but((3 * HOUR, 5 * HOUR))},
+        weather=Series([(0, 8.0)]),
+    )
+    unseen = summarize_day(history, PARAMETERS, 0, DAY)
+    assert unseen.unseen_hours == (3, 4)
+    assert unseen.observed_s == pytest.approx(DAY - 2 * HOUR)
+    assert unseen.hourly_starts is not None
+    assert max(unseen.unseen_hours) < len(unseen.hourly_starts)
+
+
+def test_a_summarised_day_without_a_flame_signal_has_every_hour_unseen() -> None:
+    day = summarize_day(History(weather=Series([(0, 8.0)])), PARAMETERS, 0, DAY)
+    assert day.unseen_hours == tuple(range(24))
+    short = summarize_day(History(weather=Series([(0, 8.0)])), PARAMETERS, 0, 23 * HOUR)
+    assert short.unseen_hours == tuple(range(23))
+
+
+def test_a_summarised_day_does_not_stamp_its_gas_source() -> None:
+    """The key is the coordinator's to stamp as it keeps the day; a summary alone has none."""
+    [day] = days_of(cycling(1), 1)
+    assert day.gas_key == ""
+    assert DaySummary.empty(0.0, DAY).gas_key == ""
+    assert DaySummary.empty(0.0, DAY).unseen_hours is None
+
+
+def test_the_two_new_fields_are_stored_in_their_json_form_and_read_back() -> None:
+    day = replace(DaySummary.empty(0.0, DAY), unseen_hours=(3, 4, 25), gas_key="source-key")
+    stored = day.to_dict()
+    assert stored["unseen_hours"] == [3, 4, 25]  # a list, as JSON holds it
+    assert stored["gas_key"] == "source-key"
+    assert stored == json.loads(json.dumps(stored))
+    assert DaySummary.from_dict(json.loads(json.dumps(stored))) == day
+    assert DaySummary.from_dict(day.to_dict()).unseen_hours == (3, 4, 25)
+
+
+def test_a_day_with_no_hour_unseen_is_not_a_day_with_the_hours_not_known() -> None:
+    """An empty list is a day whose flame was known all through; ``None`` is one stored before
+    the field, or whose stored list could not be true."""
+    whole = replace(DaySummary.empty(0.0, DAY), unseen_hours=())
+    stored = whole.to_dict()
+    assert stored["unseen_hours"] == []
+    assert DaySummary.from_dict(stored).unseen_hours == ()
+    assert DaySummary.empty(0.0, DAY).to_dict()["unseen_hours"] is None
+    assert DaySummary.from_dict(DaySummary.empty(0.0, DAY).to_dict()).unseen_hours is None
+
+
+def test_a_day_stored_before_the_two_fields_reads_without_them() -> None:
+    [day] = days_of(cycling(1), 1)
+    stored = day.to_dict()
+    del stored["unseen_hours"]
+    del stored["gas_key"]
+    read = DaySummary.from_dict(stored)
+    assert (read.unseen_hours, read.gas_key) == (None, "")
+    assert replace(read, unseen_hours=day.unseen_hours) == day  # nothing else lost
+
+
+@pytest.mark.parametrize(
+    "valid",
+    [[], [0], [25], [3, 4], list(range(26))],
+    ids=["none_unseen", "first", "last_of_26", "two", "all_26"],
+)
+def test_stored_hours_that_can_be_true_are_read_as_they_are(valid: list[int]) -> None:
+    stored = DaySummary.empty(0.0, DAY).to_dict() | {"unseen_hours": valid}
+    assert DaySummary.from_dict(stored).unseen_hours == tuple(valid)
+
+
+@pytest.mark.parametrize(
+    "wrong",
+    [
+        "3", "abc", "", 5, 5.5, True, False, {"3": 1}, {}, [-1], [26], [100], [10**400], [3, 3],
+        [3, 4, 3], [True], [False], [1, True], [1.5], [math.nan], [math.inf], ["3"], [None],
+        [[3]], [{"hour": 3}], [0, 26],
+    ],
+)  # fmt: skip
+def test_stored_hours_that_cannot_be_true_read_as_not_known_and_never_drop_the_day(
+    wrong: Any,
+) -> None:
+    """A text, a number alone, a mapping, a minus, past 25, the same hour twice, a boolean, a
+    fraction, NaN, infinity: the field reads as ``None`` and the day, with every other figure,
+    is kept — it is not broken, only its hours are not known."""
+    [day] = days_of(cycling(1), 1)
+    read = DaySummary.from_dict(day.to_dict() | {"unseen_hours": wrong})
+    assert read.unseen_hours is None
+    assert read == replace(day, unseen_hours=None)
+
+
+@pytest.mark.parametrize(
+    "wrong",
+    [5, 1.5, True, False, None, ["a"], [], {"a": 1}, {}, (1, 2), b"x", math.nan],
+)
+def test_a_stored_gas_key_that_is_no_text_reads_as_none_known_and_never_drops_the_day(
+    wrong: Any,
+) -> None:
+    [day] = days_of(cycling(1), 1)
+    read = DaySummary.from_dict(day.to_dict() | {"gas_key": wrong})
+    assert read.gas_key == ""
+    assert read == day
+
+
+def test_a_stored_gas_key_that_is_text_is_kept_as_it_is() -> None:
+    [day] = days_of(cycling(1), 1)
+    for key in ("a1b2c3d4e5f60718", "x", ""):
+        assert DaySummary.from_dict(day.to_dict() | {"gas_key": key}).gas_key == key
+
+
+def test_both_new_fields_broken_at_once_keep_the_day_and_every_other_figure() -> None:
+    day = replace(full_day(start=LOADED_AT - 3 * DAY), unseen_hours=(1, 2), gas_key="k")
+    stored = day.to_dict() | {"unseen_hours": ["x", "x"], "gas_key": [1, 2]}
+    read = DaySummary.from_dict(stored)
+    assert read == replace(day, unseen_hours=None, gas_key="")
+    assert impossible(read, LOADED_AT) is None
+
+
+def test_the_load_judges_neither_new_field_as_a_figure_that_cannot_be_true() -> None:
+    """They are a text and a list of hours, apart from the counts and times ``impossible``
+    weighs: a day with both set is as possible as it was."""
+    day = replace(full_day(), unseen_hours=(0, 3, 25), gas_key="a-key")
+    assert impossible(day, LOADED_AT) is None
+    assert impossible(replace(day, unseen_hours=()), LOADED_AT) is None
+    assert impossible(replace(day, gas_key=""), LOADED_AT) is None
+    # A real fault beside them is still named, and only it.
+    assert impossible(replace(day, burn_s=-1.0), LOADED_AT) == "negative or not a number: burn_s"
+
+
+def test_a_day_given_its_water_bands_or_its_control_keeps_the_new_fields_it_has() -> None:
+    from custom_components.vtherm_smart_boiler.core.daily import (
+        keep_known_control,
+        with_water_bands,
+    )
+    from custom_components.vtherm_smart_boiler.core.water_bands import WaterBands
+
+    day = replace(DaySummary.empty(0.0, DAY), unseen_hours=(7,), gas_key="k", controlled_s=HOUR)
+    again = with_water_bands(day, WaterBands())
+    assert (again.unseen_hours, again.gas_key) == ((7,), "k")
+    # A day summarised again takes the time under control of the earlier one, nothing else.
+    fresh = replace(day, controlled_s=0.0, unseen_hours=(), gas_key="")
+    kept = keep_known_control(fresh, day)
+    assert kept.controlled_s == HOUR
+    assert (kept.unseen_hours, kept.gas_key) == ((), "")

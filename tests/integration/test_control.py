@@ -5540,6 +5540,64 @@ async def test_a_damaged_entry_store_keeps_what_it_can_and_control_still_writes(
     assert ("setpoint", 0.0) not in rig.gateway.calls  # nothing to hand back
 
 
+@pytest.mark.parametrize(
+    ("unseen", "gas_key", "unseen_read", "key_read"),
+    [
+        ("3", 5, None, ""),
+        (-1, ["x"], None, ""),
+        ([26], None, None, ""),
+        ([3, 3], True, None, ""),
+        ([True], {"a": 1}, None, ""),
+        ([float("nan")], 1.5, None, ""),
+        ({"hour": 3}, [], None, ""),
+        ([1, 2], 7, (1, 2), ""),  # only the key broken
+        (["x"], "a-source", None, "a-source"),  # only the hours broken
+    ],
+    ids=[
+        "text_and_number",
+        "minus_and_list",
+        "past_25_and_none",
+        "twice_and_boolean",
+        "boolean_hour_and_mapping",
+        "nan_and_float",
+        "mapping_and_empty_list",
+        "key_only",
+        "hours_only",
+    ],
+)
+async def test_days_stored_with_the_new_fields_broken_are_kept_and_control_writes_the_same(
+    rig: Rig,
+    unseen: Any,
+    gas_key: Any,
+    unseen_read: tuple[int, ...] | None,
+    key_read: str,
+) -> None:
+    """W63: a day stored with its unseen hours or its gas source broken — a text, a number, a
+    boolean, a list that cannot be true — is kept, the field read as not known; nothing else of
+    the day or the store is touched, and control writes the curve's setpoint as on any day:
+    nothing wrong goes to the boiler, nothing is handed back."""
+    entry = add_entry(rig, options(rig.zones))
+    first = float(int(START.timestamp() - 5 * 86400))
+    days = {
+        start: day | {"unseen_hours": unseen, "gas_key": gas_key}
+        for start, day in whole_days(first, 3).items()
+    }
+    data = {"monitoring_since": 0.0, "control": {}, "control_store": 1, "daily": days}
+    key = main_key(entry)
+    rig.storage[key] = {"version": 1, "key": key, "data": data}
+    await set_up(rig, entry)
+    assert entry.state is ConfigEntryState.LOADED
+    kept = entry.runtime_data.daily
+    assert set(kept) == {float(start) for start in days}
+    assert {(day.unseen_hours, day.gas_key) for day in kept.values()} == {(unseen_read, key_read)}
+    assert all(day.starts == 12 for day in kept.values())  # the rest of each day as stored
+    await rig.switch(True)
+    await rig.advance(30)
+    assert rig.state("sensor", "control_state").state == "heating"
+    assert rig.gateway.setpoints()[-1] == EXPECTED
+    assert ("setpoint", 0.0) not in rig.gateway.calls  # nothing to hand back
+
+
 @pytest.mark.parametrize("store", ["alive", "journal", "rooms", "heat_now", "history"])
 async def test_a_store_beside_control_that_cannot_be_read_stops_no_control(
     rig: Rig, monkeypatch: pytest.MonkeyPatch, store: str

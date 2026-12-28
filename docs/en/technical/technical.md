@@ -981,7 +981,21 @@ WebSocket commands for any signed-in user, each answering from the running entry
   difference is shown) — and the gas meter's unit (none without a meter: the gas is then estimated
   in the unit of the boiler's gas figures); each day kept since I10.7 holds its heating starts hour
   by hour from its start (`hourly_starts`, 23 or 25 hours at a clock change), which the page places
-  at their clock hours; days kept before have none and still read;
+  at their clock hours; days kept before have none and still read.
+  The signature is fitted over the days of the gas source in use only; the weeks' band keeps every
+  day, as it always did, from a signature of its own. The answer also holds:
+  `gas_source`, where the days' gas comes from — `meter`, `modulation` (an estimate from the
+  modulation and both gas rates), `none` (gas use is on and nothing feeds it), `off` (gas use is
+  switched off) or `not_offered` (an oil boiler: the settings have no gas fields); the unit's text
+  of the page goes by it, so a meter whose unit is not known now is not called an estimate;
+  `gas_rates_offered`, whether the settings can offer the gas rates at all (not for an electric or
+  an oil boiler, nor for a relay that reads nothing else; a fuel that is not said keeps them
+  offered); in `signature`, `left_out`, the days that would be shown but for their gas source,
+  and, for each group (`observing`, `control`), `days` and `spread_k`, its heating days and the
+  kelvins their outdoor temperatures spread over (`null` without a day), which the page uses to
+  say why a group has no line; and, for each day, `unseen_hours` (the hours of the day in which
+  the flame was known for less than 90 %, so the page tells an hour with no starts from an hour
+  with no data; `null` on a day kept before) and `gas_key`;
 - `vtherm_smart_boiler/burns` — the burns of the monitor's last analysis as it classified them
   (heating, hot water, unknown), so the page draws the monitor's own; with `start` and `end`
   (I18.1), those of the page's time range instead, within the plugin's 8 days of history and never
@@ -1339,6 +1353,21 @@ skipped, and a day that cannot be true is dropped (I19.9, `core.daily.impossible
 or end not a number, ending before it starts, not 22 to 26 hours long, ending more than a day
 after now (up to a day ahead is a clock set back, and kept), or holding a negative or endless
 count, time or amount. One warning names the days dropped and why; the others are kept.
+
+**Two stored fields of a day (W63).** `unseen_hours` is a list of different whole numbers from 0 to
+25, read back only so; anything else reads as none and never drops the day. A day kept before has
+none, and it is not filled in later. `gas_key` is a text, the key of the gas source the day was
+measured with: for the meter, its registry source and whether the boiler heats hot water; for the
+modulation, both gas rates, its registry source and scale and the hot water. A stored value that is
+no text reads as empty and never drops the day. Each day the plugin adds takes the key in force.
+At loading, every day without a key takes the key in force, whatever its settings, where there is
+one, and a save is scheduled. Two limits follow:
+
+- A gas source changed while the days had no key stays unseen: before that first load, while no
+  source was in force, or under an older plugin version, which drops the field. Between keyed
+  days every change is told apart.
+- A meter that is not in Home Assistant's entity registry is known by its entity ID, so renaming it
+  counts as another meter, as does a meter that gets a registry entry later. A meter that keeps its entity and changes its unit is not noticed.
 
 **The journal** (`journal.py`, its rules in `core/journal.py`) has a store of its own too,
 `<domain>.<entry_id>.journal`, so the entry's main store and its version stay as they are. It

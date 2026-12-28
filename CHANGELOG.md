@@ -25,6 +25,11 @@ are GitHub pre-releases.
 
 - **Restart indicator**: the form refuses a sensor that cannot show a restart, such as a
   temperature. If you stored such a sensor earlier, change it: it shows a restart again and again.
+- **Analyses tab**: three sub-tabs (burner activity, energy, diagnostics). The burner's starts show
+  as bars for each day of the last 4 weeks and for each hour, with the days that lack data marked,
+  and the energy signature gives its result first and says what is missing where it has none. Days
+  measured with another gas source are left out of the signature. Before, the starts were a grid of hours and
+  the signature showed figures such as R² and the balance temperature.
 
 ### Fixed
 

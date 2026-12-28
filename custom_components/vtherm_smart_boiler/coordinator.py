@@ -231,7 +231,7 @@ from .core.history_store import (
     recorder_covers,
     seeded_history,
 )
-from .core.installation import EmitterType, Installation, IssueCode, Severity
+from .core.installation import EmitterType, HeatSource, Installation, IssueCode, Severity
 from .core.interface_restart import (  # W29
     RestartCount,
     count_for,
@@ -743,6 +743,9 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
         self.parameters = config.parameters
         # Days summarised with other settings no longer count (A4): the key of the current ones.
         self.settings_key = settings_key(summary_settings(config, self._registry_source))
+        # W63: the key of the gas source in use, which the energy signature limits its days to
+        # and each day kept is stamped with (``""``: none in force).
+        self.gas_key = gas_key(config, self._registry_source)
         # Counts from the entry's creation (set when the store is read), so a lost store never
         # starts the monitoring period again.
         self.monitoring_since = dt_util.utcnow().timestamp()
@@ -1186,6 +1189,7 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
                 dropped.append(f"{key} ({why})")
             elif day.start >= now - KEEP_DAYS * DAY:
                 self.daily[day.start] = day
+        stamped = self._stamp_gas_key()
         if dropped:
             _LOGGER.warning(
                 "Dropping %d stored day summaries that cannot be true, the others kept: %s",
@@ -1219,6 +1223,8 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
         self.long_run_totals = _totals(stored.get("long_runs"))
         self._reach = _reach(stored.get("reach"))
         self._loaded = True
+        if stamped:
+            self.schedule_save(SLOW_SAVE_DELAY_S)  # W63: the keys the days just took
         if read.rewrite:
             # Moved from a 0.2.1 store, or taken cautiously after a loss: written at once, so
             # the next start reads it from the control store.
@@ -1405,12 +1411,30 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
         if added:
             self.schedule_save(SLOW_SAVE_DELAY_S)
 
+    def _stamp_gas_key(self) -> bool:
+        """W63: every stored day without a gas key takes the key in force, where there is one —
+        whatever its ``settings``, which also cover entities that have nothing to do with the gas,
+        so days without control would be lost for good if they had to match. A source changed
+        while the days had no key stays unseen — before the first load with this field, while no
+        source was in force, or under an older version, which drops the field —; between keyed
+        days every change is told apart. With no key in force a day stays without. Whether any
+        day changed."""
+        if not self.gas_key:
+            return False
+        stamped = False
+        for start, day in self.daily.items():
+            if not day.gas_key:
+                self.daily[start] = replace(day, gas_key=self.gas_key)
+                stamped = True
+        return stamped
+
     def _keep_days(self, days: Sequence[DaySummary], now: float) -> None:
         """Keep newly summarised days, over one summarised with other settings (keeping the
         time under control that one found, P-96; its water bands are not kept: they were
-        counted under other settings, W53); drop those older than a year."""
+        counted under other settings, W53); drop those older than a year. W63: each day it adds
+        is stamped with the gas key in force."""
         added = [
-            keep_known_control(day, kept)
+            replace(keep_known_control(day, kept), gas_key=self.gas_key)
             for day in days
             if (kept := self.daily.get(day.start)) is None or kept.settings != day.settings
         ]
@@ -5236,6 +5260,58 @@ def summary_settings(
         },
         "weather": named(config.weather) if config.weather else config.weather,
     }
+
+
+def gas_source(config: EntryConfig) -> str:
+    """W63: where the days' gas comes from, in the words the page uses: ``meter`` where a gas
+    meter is mapped; else ``modulation`` where the modulation and both gas rates are (an
+    estimate); else ``not_offered`` for an oil boiler, whose settings have no gas fields; else
+    ``off`` where gas use is switched off, ``none`` where it is on and nothing feeds it."""
+    if Signal.GAS_METER in config.signals:
+        return "meter"
+    rated = all(
+        config.parameters.value(key) is not None
+        for key in (ParameterKey.GAS_AT_MIN_POWER, ParameterKey.GAS_AT_MAX_POWER)
+    )
+    if Signal.MODULATION in config.signals and rated:
+        return "modulation"
+    if config.panel.heat_source is HeatSource.OIL:
+        return "not_offered"
+    return "none" if config.gas_use else "off"
+
+
+def gas_key(config: EntryConfig, source: Callable[[str], str] | None = None) -> str:
+    """W63: a short key for the gas source a day's gas is measured with, so days of two sources
+    are never fitted in one line: for the meter, its registry source (``source``, as in
+    ``summary_settings``: a rename keeps it) and whether the boiler heats hot water; for the
+    modulation, both gas rates, its registry source, its scale and the hot water; ``""`` where
+    there is no source. ``summary_settings`` does not change for it: a new key there would set
+    every kept day aside."""
+    named = source if source is not None else str
+    kind = gas_source(config)
+    options = config.monitor.monitor
+    if kind == "meter":
+        return settings_key(
+            {
+                "source": kind,
+                "meter": named(config.signals[Signal.GAS_METER]),
+                "has_dhw": options.has_dhw,
+            }
+        )
+    if kind == "modulation":
+        return settings_key(
+            {
+                "source": kind,
+                "rates": [
+                    config.parameters.value(ParameterKey.GAS_AT_MIN_POWER),
+                    config.parameters.value(ParameterKey.GAS_AT_MAX_POWER),
+                ],
+                "modulation": named(config.signals[Signal.MODULATION]),
+                "modulation_scale": options.modulation_scale.value,
+                "has_dhw": options.has_dhw,
+            }
+        )
+    return ""
 
 
 def local_days(start: float, end: float) -> list[tuple[float, float]]:
