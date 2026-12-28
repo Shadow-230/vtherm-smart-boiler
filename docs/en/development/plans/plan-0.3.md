@@ -440,7 +440,9 @@ Fine-Grained Demand on 2026-12-14 and are kept here as the record.
     5. **An open way settles it:** one room known to stand above 5 % clears the warning, whatever the others
        give; only without one does a room that is not known leave it not judged. Until now a lost valve kept
        its last share, so without this a warning would stay on for an hour with a valve wide open. A valve
-       that drops out for a moment starts the 15 minutes again, as every gap in what is judged does.
+       that drops out for a moment starts the 15 minutes again, as every gap in what is judged does. A pump
+       known to stand still settles it too, whatever cannot be read: as in 0.3.0, a lost valve does not keep a
+       warning on once the pump has stopped.
     6. The rules are pure, in `core/water_path.py`: `valve_reading(state, maximum)`, `widest_valve(openings)` and
        `relay_path(active, started, states, inverted)`, each 0 to 1 or `None`; the link only reads.
     7. The texts say it in both languages: "Every zone's valve opening or relay state", "A zone whose valve
@@ -472,7 +474,9 @@ Fine-Grained Demand on 2026-12-14 and are kept here as the record.
       on for seconds in each cycle, though a floor's actuator hardly opens then;
     - a J4 scenario that raises and clears the warning;
     - the rooms' history and the analyses still take VT's share for the opening;
-    - W61's sum needs this reading (`water_path`), not VT's share.
+    - W61's sum needs this reading (`water_path`), not VT's share;
+    - a valve entity whose own `min` is above 5 % never reads closed, so the warning stays off there: its lowest
+      may really let water through.
 
 ### C. The water temperature
 
