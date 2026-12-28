@@ -30,11 +30,11 @@ numbers are the owner's of 2026-12-28.
 | 0.5 | W26 | The boiler's own counters of starts and hours, to check the plugin's own count; first of 0.5, with the settings panel and the card the other readings use | [`plan-w26-boiler-counters.md`](plans/plan-w26-boiler-counters.md) |
 | 0.5 | W27 | The boiler's maximum heating setpoint (ID 57), read as a suggestion; no new cap | in W28's plan |
 | 0.5 | W28 | The maker's fault and diagnostic codes, shown as numbers, and the last faults kept; the plan holds W25 and W27 too | [`plan-w28-boiler-readings.md`](plans/plan-w28-boiler-readings.md) |
-| 0.5 | W29 | The gateway's health: how often it restarted; a sensor that cannot show a restart refused | [`plan-w29-gateway-health.md`](plans/plan-w29-gateway-health.md) |
-| 0.5 | W21 | A warning about a silent outdoor sensor, before VT's safety mode. W21's second idea, one "this zone gets heat now" signal for every zone algorithm, comes later, talked over with VT's and SmartPI's authors first | [`plan-w21-vt-safety-warning.md`](plans/plan-w21-vt-safety-warning.md) |
 | 0.5 | W23 | The demand now against VT's thresholds, on the Overview; whether it goes into 0.5 is an open question (🔒) | in W21's plan |
-| 0.5 | — | On an OpenTherm gateway, the plugin asking itself for the failed-ignition and flame-loss counts (IDs 113, 114), last; an open question (🔒) | in W29's plan |
 | 0.3.2 | W58 | The rest, in this order: hot water made while the circuit calls (the valve may only close during it); a ceiling on the valve while the boiler's water is too cold (a start after a long pause, the burner lit again, a boiler that does not light); then the valve waiting for the hot water in place of the fixed 2 minutes; an optional field for the circuit's return sensor; the mixed water and the valve's position kept, and the valve's right position learnt from them as a later part. Tried in a simulation of 1500 houses (`research/2026-12-26-valve-trials.md`); to be planned | in W55's plan |
+| 0.3.2 | W21 | A warning about a silent outdoor sensor, before VT's safety mode where the sensor is plainly gone (the owner, 2026-12-28). W21's second idea, one "this zone gets heat now" signal for every zone algorithm, comes later, talked over with VT's and SmartPI's authors first | [`plan-w21-vt-safety-warning.md`](plans/plan-w21-vt-safety-warning.md) |
+| 0.3.2 | W29 | The gateway's health: how often it restarted, shown on the tab Status and alarms; a sensor that cannot show a restart refused | [`plan-w29-gateway-health.md`](plans/plan-w29-gateway-health.md) |
+| 0.3.2 | — | On an OpenTherm gateway, the counts of failed ignitions and flame losses (IDs 113, 114): the user tells the gateway to ask for them, the guide says how; the plugin sends nothing (the owner, 2026-12-28) | in W29's plan |
 | 0.6 | W10 | The flow diagnostics: the pump's overrun and its running on in frost | in `plan-0.3.md` |
 | 0.6 | W7 | The hold's cost in the burner statistics | in `plan-0.3.md` |
 | 0.6 | W5 | Duty cycling and a starts budget: counted in 0.6, acting only later, once the owner decides | in `plan-0.3.md` |
@@ -279,7 +279,7 @@ steps: every release collects data for the next one.
 | 0.3.0-rc.1 to rc.4 | 2026-12-26 and 27 | Pre-releases of 0.3.0, each with everything of the one before |
 | 0.3.0 | 2026-12-27 | The boiler's water follows the circuits that call, each circuit with water of its own; the heat loss and the heating threshold shown early; a mixing valve always told to close when its water is too hot; the heating curve in the VTherm Dashboard |
 | 0.3.1 | aim: to be set | The low-flow warning reads the valves as they stand (W62) |
-| 0.3.2 | aim: to be set | The rest of W58: a mixing valve beside hot water and beside a boiler still too cold |
+| 0.3.2 | aim: to be set | The rest of W58: a mixing valve beside hot water and beside a boiler still too cold; a warning about a silent outdoor sensor (W21), the gateway's restarts counted (W29), how to have the gateway ask for the failed ignitions |
 | 0.4 | aim: to be set; waits for VT 13.1.0's regular release | Enough water flow and fewer starts: a least sum of valve openings, a valve held until the pump stops, a least burn and a least pause; each off by default |
 | 0.5 | aim: to be set | The boiler's data, read and shown only |
 | 0.6 | aim: to be set | Where the starts come from, observed and counted only |

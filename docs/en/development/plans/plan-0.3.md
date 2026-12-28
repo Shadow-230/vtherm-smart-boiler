@@ -18,8 +18,10 @@ where the starts come from, at 0.5. The text below keeps the numbers it was writ
 
 **Moved again on 2026-12-28, by the owner.** 0.4 on the board is now W61 with W9, and W2 with W4: enough
 water flow, and a least burn and a least pause. The boiler's own data goes to 0.5 and where the starts
-come from to 0.6, W5 counted there. W62, the low-flow warning put
-right, is 0.3.1 and W58's rest 0.3.2 (the owner, the same day); everything else is under "Later".
+come from to 0.6, W5 counted there. W62, the low-flow warning put right,
+is 0.3.1 and W58's rest 0.3.2 (the owner, the same day). 0.3.2 also takes three small things from the
+boiler's data: W21's first part, W29, and the guide's recipe for IDs 113 and 114 (W21-Q1 (b), W29-Q1 (a)).
+Everything else is under "Later".
 
 ## Start here
 
@@ -846,7 +848,7 @@ owner's decisions, Opus for the coder and negative tests at its input boundaries
 8. **Group F** — answered (2026-12-15): all in 0.3; W27 without a new cap. What the step plans of
    2026-12-23 leave open is in the table under "Releases after 0.2.5", 0.3.
 9. **0.3's proposals:** W21's first part and W23 in 0.3; W23's way of reading VT's figures: W21-Q1
-   and W21-Q2 in [`plan-w21-vt-safety-warning.md`](plan-w21-vt-safety-warning.md).
+   (answered (b), 2026-12-28) and W21-Q2 in [`plan-w21-vt-safety-warning.md`](plan-w21-vt-safety-warning.md).
 10. **W38** — answered (2026-12-22): the next release; the card at the bottom of the last 24 h,
     left out without a modulation signal.
 
