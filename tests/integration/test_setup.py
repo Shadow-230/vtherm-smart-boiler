@@ -2679,6 +2679,401 @@ async def test_days_kept_with_other_settings_no_longer_count(
     assert len(coordinator.daily) == 20  # kept all the same
 
 
+# --- W63-D9: the gas source a day was measured with ----------------------------------------------
+# ``gas_source(config)`` names the source in force, ``gas_key(config, source)`` its key ("" where
+# there is no source to compare by); the coordinator holds the key from its start, stamps each day
+# it keeps with it and, at its load, gives it to every day stored without one.
+
+GAS_RATES = {"gas_at_min_power": 3.0, "gas_at_max_power": 12.0}
+
+
+def _gas_options(
+    *,
+    meter: str | None = None,
+    modulation: str | None = None,
+    rates: dict[str, float] | None = None,
+    **boiler: Any,
+) -> dict[str, Any]:
+    """Options with the flame and flow, and what the gas source reads: a meter, a modulation, the
+    gas rates; ``boiler``: the boiler section (``gas_use``, ``heat_source``, ``dhw`` ...)."""
+    signals = {"flame": "binary_sensor.f", "flow": "sensor.w"}
+    if meter is not None:
+        signals["gas_meter"] = meter
+    if modulation is not None:
+        signals["modulation"] = modulation
+    options: dict[str, Any] = {
+        "signals": signals,
+        "parameters": {"boiler_min_power": 4.0, "boiler_max_power": 25.0} | (rates or {}),
+    }
+    if boiler:
+        options["boiler"] = dict(boiler)
+    return options
+
+
+def _gas_config(**kwargs: Any):
+    from custom_components.vtherm_smart_boiler.config import EntryConfig
+
+    return EntryConfig.from_options(_gas_options(**kwargs))
+
+
+SOURCES = {
+    "sensor.meter_a": "registry-a",
+    "sensor.meter_a_renamed": "registry-a",  # the same entity, renamed
+    "sensor.meter_b": "registry-b",
+    "sensor.modulation_a": "registry-m",
+    "sensor.modulation_a_renamed": "registry-m",
+    "sensor.modulation_b": "registry-n",
+}
+
+
+def _registry_of(entity_id: str) -> str:
+    return SOURCES.get(entity_id, entity_id)
+
+
+def _entry_with_boiler_section(boiler: FakeBoiler, **section: Any) -> MockConfigEntry:
+    """``entry_for`` with a boiler section of its own (its first parameter is named ``boiler``)."""
+    options = {**entry_for(boiler).options, "boiler": section}
+    return MockConfigEntry(domain=DOMAIN, title="Boiler", data={}, options=options)
+
+
+@pytest.mark.parametrize(
+    ("options", "expected"),
+    [
+        # The meter, whatever else is mapped: it is first.
+        ({"meter": "sensor.meter_a"}, "meter"),
+        ({"meter": "sensor.meter_a", "gas_use": True}, "meter"),
+        (
+            {"meter": "sensor.meter_a", "modulation": "sensor.modulation_a", "rates": GAS_RATES},
+            "meter",
+        ),
+        # The modulation with both rates.
+        ({"modulation": "sensor.modulation_a", "rates": GAS_RATES, "gas_use": True}, "modulation"),
+        ({"modulation": "sensor.modulation_a", "rates": GAS_RATES}, "modulation"),  # switch implied
+        # Gas use off: whatever is mapped, no source.
+        ({"meter": "sensor.meter_a", "gas_use": False}, "off"),
+        (
+            {"modulation": "sensor.modulation_a", "rates": GAS_RATES, "gas_use": False},
+            "off",
+        ),
+        ({"gas_use": False}, "off"),
+        ({}, "off"),
+        # On, but with nothing to measure by: a modulation alone, one rate, rates alone.
+        ({"gas_use": True}, "none"),
+        ({"modulation": "sensor.modulation_a", "gas_use": True}, "none"),
+        (
+            {
+                "modulation": "sensor.modulation_a",
+                "rates": {"gas_at_min_power": 3.0},
+                "gas_use": True,
+            },
+            "none",
+        ),
+        (
+            {
+                "modulation": "sensor.modulation_a",
+                "rates": {"gas_at_max_power": 12.0},
+                "gas_use": True,
+            },
+            "none",
+        ),
+        ({"rates": GAS_RATES, "gas_use": True}, "none"),
+        ({"meter": "", "gas_use": True}, "none"),  # a field left empty maps nothing
+        # An oil boiler's settings have no gas fields, whatever the switch says.
+        ({"heat_source": "oil", "gas_use": True}, "not_offered"),
+        ({"heat_source": "oil", "gas_use": False}, "not_offered"),
+        ({"heat_source": "oil"}, "not_offered"),
+        # Other fuels: the plain rule.
+        ({"heat_source": "gas", "gas_use": True}, "none"),
+        ({"heat_source": "lpg", "gas_use": True}, "none"),
+        ({"heat_source": "other", "gas_use": True}, "none"),
+        ({"heat_source": "electric", "gas_use": True}, "none"),
+        ({"heat_source": "gas", "meter": "sensor.meter_a"}, "meter"),
+    ],
+)
+def test_the_gas_source_is_the_first_that_fits(options: dict[str, Any], expected: str) -> None:
+    from custom_components.vtherm_smart_boiler.coordinator import gas_source
+
+    assert gas_source(_gas_config(**options)) == expected
+
+
+def test_the_gas_key_is_empty_where_there_is_no_source_to_compare_by() -> None:
+    from custom_components.vtherm_smart_boiler.coordinator import gas_key
+
+    for options in (
+        {},
+        {"gas_use": False},
+        {"meter": "sensor.meter_a", "gas_use": False},
+        {"modulation": "sensor.modulation_a", "rates": GAS_RATES, "gas_use": False},
+        {"gas_use": True},  # on, nothing to measure by
+        {"modulation": "sensor.modulation_a", "rates": {"gas_at_min_power": 3.0}, "gas_use": True},
+        {"heat_source": "oil", "gas_use": True},
+        {"heat_source": "oil"},
+    ):
+        assert gas_key(_gas_config(**options), _registry_of) == "", options
+
+
+def test_the_gas_key_of_a_meter_follows_its_registry_source_and_the_hot_water() -> None:
+    from custom_components.vtherm_smart_boiler.coordinator import gas_key
+
+    def key(meter: str = "sensor.meter_a", **boiler: Any) -> str:
+        return gas_key(_gas_config(meter=meter, **boiler), _registry_of)
+
+    original = key()
+    assert isinstance(original, str)
+    assert original != ""
+    assert key() == original  # the same settings, the same key
+    # A rename keeps the registry source, so the key: the days stay.
+    assert key("sensor.meter_a_renamed") == original
+    # Another meter, another key.
+    assert key("sensor.meter_b") != original
+    # Hot water declared or not changes what the heating gas is.
+    assert key(dhw="none") != key(dhw="combi")
+    # The rates and the modulation's scale do nothing to a metered gas.
+    assert key(modulation_scale="capacity") == key(modulation_scale="range") == original
+    both = _gas_config(meter="sensor.meter_a", modulation="sensor.modulation_a", rates=GAS_RATES)
+    assert gas_key(both, _registry_of) == original
+    # Without a lookup the entity ID stands for the entity.
+    plain = gas_key(_gas_config(meter="sensor.meter_a"))
+    assert plain != ""
+    assert gas_key(_gas_config(meter="sensor.meter_b")) != plain
+
+
+def test_the_gas_key_of_the_modulation_follows_its_source_its_rates_its_scale_and_hot_water() -> (
+    None
+):
+    from custom_components.vtherm_smart_boiler.coordinator import gas_key
+
+    def key(
+        modulation: str = "sensor.modulation_a",
+        rates: dict[str, float] | None = None,
+        **boiler: Any,
+    ) -> str:
+        config = _gas_config(modulation=modulation, rates=rates or GAS_RATES, **boiler)
+        return gas_key(config, _registry_of)
+
+    original = key()
+    assert original != ""
+    assert key() == original
+    assert key("sensor.modulation_a_renamed") == original  # a rename keeps the registry source
+    assert key("sensor.modulation_b") != original
+    assert key(rates=GAS_RATES | {"gas_at_min_power": 3.5}) != original
+    assert key(rates=GAS_RATES | {"gas_at_max_power": 13.0}) != original
+    assert key(modulation_scale="capacity") != key(modulation_scale="range")
+    assert key(dhw="none") != key(dhw="combi")
+    # The meter's key and the modulation's are never the same: a source swapped changes it.
+    meter = gas_key(_gas_config(meter="sensor.meter_a"), _registry_of)
+    assert meter != original
+
+
+def test_the_gas_source_comes_and_goes_with_the_switch_and_the_key_returns_with_it() -> None:
+    """The table: the switch off leaves no key; on again with the same source the key is the
+    one it was, so the older days count again."""
+    from custom_components.vtherm_smart_boiler.coordinator import gas_key
+
+    on = _gas_config(meter="sensor.meter_a", gas_use=True)
+    off = _gas_config(meter="sensor.meter_a", gas_use=False)
+    again = _gas_config(meter="sensor.meter_a_renamed", gas_use=True)
+    assert gas_key(off, _registry_of) == ""
+    assert gas_key(on, _registry_of) != ""
+    assert gas_key(again, _registry_of) == gas_key(on, _registry_of)
+    # The meter gone and the rates used: another key, so the meter's days are left out.
+    rated = _gas_config(modulation="sensor.modulation_a", rates=GAS_RATES, gas_use=True)
+    assert gas_key(rated, _registry_of) not in ("", gas_key(on, _registry_of))
+
+
+def test_the_settings_key_gains_nothing_for_the_gas_source() -> None:
+    """A new key in ``summary_settings`` would set every kept day aside, the heat loss's with
+    them: the gas source lives in each day's own field instead."""
+    from custom_components.vtherm_smart_boiler.coordinator import summary_settings
+
+    settings = summary_settings(_gas_config(meter="sensor.meter_a", gas_use=True))
+    assert set(settings) == {"options", "parameters", "signals", "weather"}
+    assert set(settings["options"]) == {
+        "condensing_return",
+        "short_burn_s",
+        "modulation_scale",
+        "has_dhw",
+        "setpoint_margin",
+    }
+
+
+async def test_the_coordinator_holds_the_gas_key_from_its_start(hass: HomeAssistant) -> None:
+    from custom_components.vtherm_smart_boiler.coordinator import gas_key
+
+    boiler = FakeBoiler(hass, (Signal.FLAME, Signal.FLOW, Signal.GAS_METER))
+    boiler.set_many({Signal.FLAME: False, Signal.FLOW: 30.0})
+    metered = entry_for(boiler)
+    await setup(hass, metered)
+    coordinator = metered.runtime_data
+    assert coordinator.gas_key != ""
+    assert coordinator.gas_key == gas_key(coordinator.config, coordinator._registry_source)
+    # The registry source stands for the entity, not its ID: the key is not the ID's.
+    assert coordinator.gas_key != gas_key(coordinator.config)
+    assert await hass.config_entries.async_unload(metered.entry_id)
+    await hass.async_block_till_done()
+
+    unmetered = _entry_with_boiler_section(boiler, gas_use=False)
+    await setup(hass, unmetered)
+    assert unmetered.runtime_data.gas_key == ""
+
+
+def _days_without_a_gas_key(
+    now: float, entry: MockConfigEntry
+) -> tuple[dict[str, dict[str, Any]], dict[float, str]]:
+    """Six stored days, long past, none summarised under the settings in force but one, each with
+    its own stored ``gas_key``: absent, empty, a number, a list, a text, and absent beside the
+    settings in force. The days' starts with the stored key a load must leave as it is."""
+    first = float(int(now - 200 * DAY))
+    shapes: list[tuple[str, Any]] = [
+        ("settings one", ...),  # absent: stored before the field
+        ("settings two", ""),
+        ("settings three", 7),  # a stored value that is no text
+        ("settings four", ["x"]),
+        ("settings five", "an-older-source"),  # told: stays
+        (_settings_of(entry), ...),  # the settings in force, no key
+    ]
+    stored: dict[str, dict[str, Any]] = {}
+    told: dict[float, str] = {}
+    for k, (settings, key) in enumerate(shapes):
+        [(label, data)] = _stored_days(first + k * DAY, 1, settings).items()
+        data.pop("gas_key", None)
+        if key is not ...:
+            data["gas_key"] = key
+        stored[label] = data
+        if key == "an-older-source":
+            told[first + k * DAY] = key
+    return stored, told
+
+
+async def test_days_stored_without_a_gas_source_take_the_one_in_force_whatever_their_settings(
+    hass: HomeAssistant, hass_storage: dict[str, Any], freezer
+) -> None:
+    """D9 at the first load after an update: every day with no key — absent, empty, or a stored
+    value that is no text — takes the key in force, though its settings are other ones (they also
+    cover entities that have nothing to do with the gas, so days would be lost for good); a day
+    that has a key keeps it; none is dropped; and a save is scheduled."""
+    from custom_components.vtherm_smart_boiler.coordinator import SLOW_SAVE_DELAY_S
+
+    freezer.move_to(datetime(2026, 2, 1, tzinfo=UTC))
+    now = datetime(2026, 2, 1, tzinfo=UTC).timestamp()
+    boiler = FakeBoiler(hass, (Signal.FLAME, Signal.FLOW, Signal.GAS_METER))
+    boiler.set_many({Signal.FLAME: False, Signal.FLOW: 30.0})
+    entry = entry_for(boiler)
+    stored, told = _days_without_a_gas_key(now, entry)
+    key = f"{DOMAIN}.{entry.entry_id}"
+    hass_storage[key] = {
+        "version": 1,
+        "key": key,
+        "data": {"monitoring_since": now - 300 * DAY, "daily": stored},
+    }
+    await setup(hass, entry)
+    coordinator = entry.runtime_data
+    in_force = coordinator.gas_key
+    assert in_force != ""
+    assert len(coordinator.daily) == 6  # none dropped
+    kept = sorted(coordinator.daily.values(), key=lambda d: d.start)
+    assert [d.settings for d in kept] == [
+        "settings one",
+        "settings two",
+        "settings three",
+        "settings four",
+        "settings five",
+        _settings_of(entry),
+    ]  # the settings are not touched
+    assert [d.gas_key for d in kept] == [in_force] * 4 + ["an-older-source", in_force]
+    assert {d.start: d.gas_key for d in kept if d.start in told} == told
+    # A save was scheduled, within the slow delay: the stamps are written, not kept in memory.
+    assert coordinator._save_due is not None
+    assert now <= coordinator._save_due <= now + SLOW_SAVE_DELAY_S
+    assert await hass.config_entries.async_unload(entry.entry_id)
+    await hass.async_block_till_done()
+    saved = hass_storage[key]["data"]["daily"]
+    assert sorted(day["gas_key"] for day in saved.values()) == sorted(
+        [in_force] * 5 + ["an-older-source"]
+    )
+
+
+async def test_days_stored_without_a_gas_source_stay_without_where_none_is_in_force(
+    hass: HomeAssistant, hass_storage: dict[str, Any], freezer
+) -> None:
+    """Negative: gas use switched off — a meter still named in the options — leaves no key in
+    force, so the days take none; a day's own key stays; nothing is dropped or stamped with
+    something else."""
+    freezer.move_to(datetime(2026, 2, 1, tzinfo=UTC))
+    now = datetime(2026, 2, 1, tzinfo=UTC).timestamp()
+    boiler = FakeBoiler(hass, (Signal.FLAME, Signal.FLOW, Signal.GAS_METER))
+    boiler.set_many({Signal.FLAME: False, Signal.FLOW: 30.0})
+    entry = _entry_with_boiler_section(boiler, gas_use=False)
+    stored, _told = _days_without_a_gas_key(now, entry)
+    key = f"{DOMAIN}.{entry.entry_id}"
+    hass_storage[key] = {
+        "version": 1,
+        "key": key,
+        "data": {"monitoring_since": now - 300 * DAY, "daily": stored},
+    }
+    await setup(hass, entry)
+    coordinator = entry.runtime_data
+    assert coordinator.gas_key == ""
+    assert len(coordinator.daily) == 6
+    kept = sorted(coordinator.daily.values(), key=lambda d: d.start)
+    assert [d.gas_key for d in kept] == [""] * 4 + ["an-older-source", ""]
+
+
+async def test_a_day_kept_is_stamped_with_the_gas_source_in_force(
+    hass: HomeAssistant, freezer
+) -> None:
+    """``_keep_days`` stamps each day it adds — a new one, or one summarised again under other
+    settings — with the key in force at that moment; one kept under the same settings is not
+    replaced, so it keeps the key it was measured with."""
+    from dataclasses import replace
+
+    from homeassistant.util import dt as dt_util
+
+    from custom_components.vtherm_smart_boiler.core.daily import DaySummary
+
+    freezer.move_to(datetime(2026, 2, 1, tzinfo=UTC))
+    boiler = FakeBoiler(hass, (Signal.FLAME, Signal.FLOW, Signal.GAS_METER))
+    boiler.set_many({Signal.FLAME: False, Signal.FLOW: 30.0})
+    entry = entry_for(boiler)
+    await setup(hass, entry)
+    coordinator = entry.runtime_data
+    now = dt_util.utcnow().timestamp()
+    first = float(int(now - 150 * DAY))
+
+    def summary(k: int, settings: str) -> DaySummary:
+        return replace(DaySummary.empty(first + k * DAY, first + (k + 1) * DAY), settings=settings)
+
+    coordinator.daily[first] = replace(summary(0, "old"), gas_key="an-older-source")
+    coordinator.daily[first + DAY] = replace(summary(1, "same"), gas_key="an-older-source")
+    coordinator._keep_days([summary(0, "new"), summary(1, "same"), summary(2, "new")], now)
+    assert coordinator.daily[first].settings == "new"
+    assert coordinator.daily[first].gas_key == coordinator.gas_key != ""  # summarised again
+    assert coordinator.daily[first + 2 * DAY].gas_key == coordinator.gas_key  # a new day
+    assert coordinator.daily[first + DAY].gas_key == "an-older-source"  # left as it was
+
+
+async def test_a_day_kept_while_no_gas_source_is_in_force_is_stamped_with_none(
+    hass: HomeAssistant, freezer
+) -> None:
+    from dataclasses import replace
+
+    from homeassistant.util import dt as dt_util
+
+    from custom_components.vtherm_smart_boiler.core.daily import DaySummary
+
+    freezer.move_to(datetime(2026, 2, 1, tzinfo=UTC))
+    boiler = FakeBoiler(hass, (Signal.FLAME, Signal.FLOW, Signal.GAS_METER))
+    boiler.set_many({Signal.FLAME: False, Signal.FLOW: 30.0})
+    entry = _entry_with_boiler_section(boiler, gas_use=False)
+    await setup(hass, entry)
+    coordinator = entry.runtime_data
+    now = dt_util.utcnow().timestamp()
+    start = float(int(now - 150 * DAY))
+    fresh = replace(DaySummary.empty(start, start + DAY), settings="new")
+    coordinator._keep_days([fresh], now)
+    assert coordinator.daily[start].gas_key == ""
+
+
 async def test_days_before_the_history_are_filled_as_far_as_the_recorder_reaches(
     hass: HomeAssistant, freezer, monkeypatch: pytest.MonkeyPatch
 ) -> None:
