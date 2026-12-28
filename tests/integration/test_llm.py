@@ -1,6 +1,6 @@
 """The boiler's data for AI assistants (``docs/en/development/plans/plan-m-mcp.md``, M1, M2).
 
-The plugin adds seven read-only tools to Home Assistant's "Assist" set of AI tools through an
+The plugin adds nine read-only tools to Home Assistant's "Assist" set of AI tools through an
 ``llm.py`` platform — the set Home Assistant's MCP server and a voice assistant with a language
 model use. They are offered only while one of the plugin's own entities is exposed to the
 assistant, as Home Assistant decides exposure for Assist; the rooms' tool tells only the rooms
@@ -15,6 +15,7 @@ pieces gets no tools, never an error."""
 
 from __future__ import annotations
 
+import json
 import logging
 import re
 import sys
@@ -49,6 +50,21 @@ from .test_control import (  # the rig fixture comes with them
     set_up,
     start,
 )
+from .test_vt_safety import (  # the bench fixture comes with them
+    DELAY,
+    HOUR,
+    LIVING_NAME,
+    SENSOR,
+    Bench,
+    attributes,
+    bench,  # noqa: F401
+    cut_room,
+    house,
+    is_on,
+    jump,
+    lose,
+    stamp,
+)
 from .test_websocket import monitoring
 
 pytestmark = pytest.mark.usefixtures("enable_custom_integrations")
@@ -61,6 +77,7 @@ NAMES = [
         "alarms",
         "journal",
         "burner",
+        "analyses",
         "heating_curve",
         "rooms",
         "hot_water",
@@ -123,7 +140,7 @@ async def answer(hass: HomeAssistant, name: str, **args: Any) -> dict[str, Any]:
 
 async def test_tools_for_assist_only_and_only_once_an_entity_is_exposed(rig: Rig) -> None:
     """Decision 1: nothing until one of the plugin's own entities is exposed to the assistant
-    asking; then the seven tools and the prompt — for Assist only, never for another set."""
+    asking; then the nine tools and the prompt — for Assist only, never for another set."""
     await start(rig)
     await exposure(rig.hass)
     hass = rig.hass
@@ -289,7 +306,16 @@ async def test_wrong_arguments_answer_an_error_never_an_exception(rig: Rig) -> N
     range, not a number, true or false — an error result naming the problem."""
     await exposed_rig(rig)
     hass = rig.hass
-    names = ("boiler_status", "alarms", "burner", "heating_curve", "rooms", "hot_water", "settings")
+    names = (
+        "boiler_status",
+        "alarms",
+        "burner",
+        "analyses",
+        "heating_curve",
+        "rooms",
+        "hot_water",
+        "settings",
+    )
     for name in names:
         result = await call(hass, name, anything=1)
         assert result.error is True
@@ -416,6 +442,7 @@ async def test_alarms_with_names_reasons_and_check_points(rig: Rig) -> None:
     found = await answer(rig.hass, "alarms")
     (flue,) = found["alarms"]
     assert flue["key"] == "alarm_flue_gas_high"
+    assert "outdoor" not in flue  # only the outdoor sensor's alarm tells what it found
     assert flue["name"] == "Flue gas too hot"
     assert (flue["level"], flue["level_text"]) == ("warning", "warning")
     assert flue["about"].startswith("The flue gas is hotter")
@@ -439,6 +466,138 @@ async def test_alarms_with_names_reasons_and_check_points(rig: Rig) -> None:
     assert checks["link"]["name"] == "Boiler link"
     assert (checks["control"]["state"], checks["control"]["state_text"]) == ("off", "off")
     assert checks["control"]["codes_text"] == ["Off"]
+
+
+# --- the outdoor sensor's alarm tells what it found (W21) --------------------------------------
+
+OUTDOOR_ALARM = "alarm_outdoor_silent"
+SET_NOT_EXPOSED = "an entity, not exposed"  # how a hidden entity is told, as everywhere
+
+
+async def outdoor_alarm(rig: Rig, *exposed: str) -> tuple[dict[str, Any], dict[str, Any]]:
+    """The alarms tool's answer with the plugin's entity and ``exposed`` exposed to Assist: the
+    outdoor alarm's item and the whole answer. No other alarm's item has the key ``outdoor``."""
+    assert rig.entry is not None
+    await exposure(rig.hass)
+    expose(rig.hass, next(iter(own_entities(rig.hass, rig.entry.runtime_data).values())))
+    for entity in exposed:
+        expose(rig.hass, entity)
+    found = await answer(rig.hass, "alarms")
+    (item,) = [alarm for alarm in found["alarms"] if alarm["key"] == OUTDOOR_ALARM]
+    assert not [a for a in found["alarms"] if a["key"] != OUTDOOR_ALARM and "outdoor" in a]
+    return item, found
+
+
+@pytest.mark.parametrize("sensor_exposed", [True, False], ids=["sensor_exposed", "sensor_hidden"])
+@pytest.mark.parametrize("room_exposed", [True, False], ids=["room_exposed", "room_hidden"])
+async def test_the_outdoor_alarm_tells_its_sensor_since_and_cut_rooms_naming_only_the_exposed(
+    rig: Rig, bench: Bench, sensor_exposed: bool, room_exposed: bool
+) -> None:
+    await cut_room(rig, bench)
+    living = rig.zones.entities["living"]
+    own = attributes(rig)  # the alarm's own entity: the sensors, since when, the rooms by name
+    assert own["rooms_held"] == [LIVING_NAME]
+    item, found = await outdoor_alarm(
+        rig, *([SENSOR] if sensor_exposed else []), *([living] if room_exposed else [])
+    )
+    outdoor = item["outdoor"]
+    assert outdoor["sensors"] == ([SENSOR] if sensor_exposed else [SET_NOT_EXPOSED])
+    assert outdoor["silent_since"] == own["silent_since"]
+    assert outdoor["silent_since"] is not None
+    assert outdoor["rooms_cut"] == ([LIVING_NAME] if room_exposed else [])
+    assert set(outdoor) == {"sensors", "silent_since", "rooms_cut"} | (
+        set() if room_exposed else {"rooms_not_exposed"}
+    )
+    if not room_exposed:
+        assert outdoor["rooms_not_exposed"] == 1
+    text = json.dumps(found)  # nothing that is not exposed is told, anywhere in the answer
+    assert (SENSOR in text) is sensor_exposed
+    assert (LIVING_NAME in text) is room_exposed
+    assert living not in text  # a room is told by its name, never by its thermostat's ID
+
+
+async def test_of_two_cut_rooms_only_the_exposed_one_is_named_and_the_other_counted(
+    rig: Rig, bench: Bench
+) -> None:
+    await house(rig, bench, duty=0.1)
+    bench.room("den", duty=0.1, clock=stamp(rig, 0.0))
+    await lose(rig, bench)
+    bench.start("living")
+    bench.start("den")
+    await jump(rig, 2 * HOUR)
+    assert is_on(rig)
+    names = attributes(rig)["rooms_held"]
+    assert len(names) == 2
+    (den,) = [name for name in names if name != LIVING_NAME]
+    item, found = await outdoor_alarm(rig, SENSOR, rig.zones.entities["living"])
+    assert item["outdoor"]["rooms_cut"] == [LIVING_NAME]
+    assert item["outdoor"]["rooms_not_exposed"] == 1
+    text = json.dumps(found)
+    assert den not in text
+    assert rig.zones.entities["den"] not in text
+
+
+@pytest.mark.parametrize("exposed", ["child", "parent"])
+async def test_a_cut_room_under_a_parent_is_named_by_its_own_thermostat_never_the_parents(
+    rig: Rig, bench: Bench, exposed: str
+) -> None:
+    """A room with two kinds of devices has a thermostat per kind under a parent: the cut one is
+    the child, told by its own name where its own thermostat is exposed — an exposed parent does
+    not expose it, and an unexposed parent's name is never told."""
+    await cut_room(rig, bench)
+    living = rig.zones.entities["living"]
+    parent = rig.zones.add("parent")
+    rig.zones.thermostats["parent"].name = "Parent room"
+    rig.zones.configure(
+        "parent",
+        used_by_controls_central_boiler=False,
+        thermostat_type="thermostat_over_climate",
+        underlying_entity_ids=[living],
+    )
+    item, found = await outdoor_alarm(rig, SENSOR, living if exposed == "child" else parent)
+    outdoor = item["outdoor"]
+    text = json.dumps(found)
+    assert "Parent room" not in text
+    assert parent not in text
+    assert living not in text
+    if exposed == "child":
+        assert outdoor["rooms_cut"] == [LIVING_NAME]
+        assert "rooms_not_exposed" not in outdoor
+    else:
+        assert outdoor["rooms_cut"] == []
+        assert outdoor["rooms_not_exposed"] == 1
+        assert LIVING_NAME not in text
+
+
+async def test_before_any_room_is_cut_the_outdoor_alarm_tells_the_sensor_and_no_room(
+    rig: Rig, bench: Bench
+) -> None:
+    """The early warning: the sensor has been gone for half VT's delay, no room is cut yet."""
+    await house(rig, bench)
+    await lose(rig, bench)
+    await jump(rig, DELAY / 2)
+    assert is_on(rig)
+    own = attributes(rig)
+    assert own["rooms_held"] == []
+    item, _found = await outdoor_alarm(rig, SENSOR, rig.zones.entities["living"])
+    assert item["outdoor"] == {
+        "sensors": [SENSOR],
+        "silent_since": own["silent_since"],
+        "rooms_cut": [],  # and no count of rooms not exposed: there are none cut
+    }
+    assert own["silent_since"] is not None
+
+
+async def test_with_its_finding_gone_the_outdoor_alarm_tells_nothing_found(
+    rig: Rig, bench: Bench
+) -> None:
+    """The alarm held through a look that could not judge: its last finding is gone."""
+    await cut_room(rig, bench)
+    assert rig.entry is not None
+    rig.entry.runtime_data.outdoor_finding = None
+    item, found = await outdoor_alarm(rig, SENSOR, rig.zones.entities["living"])
+    assert item["outdoor"] == {"sensors": [], "silent_since": None, "rooms_cut": []}
+    assert SENSOR not in json.dumps(found)
 
 
 async def test_a_trend_short_of_samples_says_what_it_lacks(
