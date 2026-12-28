@@ -17,8 +17,11 @@ The rule (W21-D1), per room, by its own outdoor clock. The room counts as one of
    night). Not while it is off for another reason than VT's safety.
 2. **Early**, only where the sensor is gone (unavailable, unknown or missing): gone for
    ``EARLY_SHARE`` of the delay, its outdoor clock between that and the delay plus two of the
-   room's cycles, and the room heats with a duty above 0 and at or above its safety minimum — VT
-   will cut it at its next check.
+   room's cycles (the delay itself inside), and the room heats with a duty above 0 and at or
+   above its safety minimum — VT will cut it at its next check. A minimum that is no finite number
+   is never met, so there is no early warning. A room VT has cut already (rule 1's conditions) also
+   counts inside that window, whatever its duty now, and is held: the warning goes on without a
+   break when VT cuts a room for its own thermometer first.
 
 VT's ``end`` is not used (at a rate of 0 it comes every other check), and the room's own
 thermometer plays no part: an old outdoor clock is enough for VT by itself. A clock or a delay that
@@ -148,8 +151,8 @@ def follow(
         return watch, OutdoorSilence(judged=False)
     gone = _gone_since(watch.gone_since, listed, now)
     cuts: dict[str, CutMark] = {}
-    counting: list[str] = []
-    held: list[str] = []
+    counting: set[str] = set()  # a room given twice counts once
+    held: set[str] = set()
     sensors: set[str] = set()
     clocks: list[float] = []
     judged = False
@@ -168,12 +171,13 @@ def follow(
         if not room.judged or delay is None:
             continue
         age = max(0.0, now - at)
-        cut = _is_cut(room, valid, age, delay)
-        if not cut and not _is_early(room, age, delay, now, gone):
+        window = _in_early_window(room, age, delay, now, gone)
+        cut = _is_cut(room, valid, age, delay, window)
+        if not cut and not _is_early(room, window):
             continue
-        counting.append(room.entity_id)
+        counting.add(room.entity_id)
         if cut:
-            held.append(room.entity_id)
+            held.add(room.entity_id)
         if room.sensor is not None:
             sensors.add(room.sensor)
         clocks.append(min(at, now))
@@ -187,35 +191,47 @@ def follow(
     return SafetyWatch(cuts=cuts, gone_since=gone), found
 
 
-def _is_cut(room: SafetyRoom, valid: bool, age: float, delay: float) -> bool:
-    """Rule 1: cut by VT, and the outdoor clock past its delay — past ``STILL_SHARE`` times it
-    where the sensor still reads. A room off for another reason than VT's safety does not count;
-    one off with VT's safety reason is cut, with ``start`` or without (the plugin's reload may
-    have missed it)."""
-    if not (valid or room.off_by_safety):
-        return False
-    if not (room.heating or room.off_by_safety):
-        return False
-    return age > (delay if room.sensor_gone else STILL_SHARE * delay)
-
-
-def _is_early(
+def _in_early_window(
     room: SafetyRoom, age: float, delay: float, now: float, gone: Mapping[str, float]
 ) -> bool:
-    """Rule 2: the sensor is gone for ``EARLY_SHARE`` of the delay, the outdoor clock too old to
-    be fresh yet not so old that VT must have checked, and the room heats with a duty VT cuts —
-    above 0 and at its minimum."""
-    if not (room.sensor_gone and room.heating) or room.off_by_safety or room.sensor is None:
+    """The early window of rule 2: the sensor is gone and has been for ``EARLY_SHARE`` of the
+    delay, and the outdoor clock is between that and the delay plus two of the room's cycles —
+    the delay itself always inside, so the window meets rule 1 without a gap even where no cycle
+    is known."""
+    if not room.sensor_gone or room.sensor is None:
         return False
     since = gone.get(room.sensor)
     if since is None or now - since < EARLY_SHARE * delay:
         return False
     cycle = _finite(room.cycle_s)
     limit = delay + 2.0 * (cycle if cycle is not None and cycle > 0 else 0.0)
-    if not EARLY_SHARE * delay <= age < limit:
+    return EARLY_SHARE * delay <= age and (age <= delay or age < limit)
+
+
+def _is_cut(room: SafetyRoom, valid: bool, age: float, delay: float, early: bool) -> bool:
+    """Rule 1: cut by VT — its ``start`` came since the sensor's last value, or the room is off
+    with VT's safety reason (the plugin's reload may have missed the ``start``) — and the outdoor
+    clock past its delay, past ``STILL_SHARE`` times it where the sensor still reads. Where the
+    sensor is gone and the clock is inside the early window (``early``), a cut room counts
+    whatever its duty is now: VT's rate has taken it below its minimum. A room off for another
+    reason than VT's safety does not count."""
+    if not (valid or room.off_by_safety):
+        return False
+    if not (room.heating or room.off_by_safety):
+        return False
+    return early or age > (delay if room.sensor_gone else STILL_SHARE * delay)
+
+
+def _is_early(room: SafetyRoom, early: bool) -> bool:
+    """Rule 2: inside the early window, the room heats with a duty VT cuts — above 0 and at its
+    safety minimum. A minimum that is no finite number is never met (VT's comparison with it is
+    never true): no warning."""
+    if not early or not room.heating or room.off_by_safety:
         return False
     duty = _finite(room.duty)
     minimum = _finite(room.minimum)
-    if minimum is None or minimum < 0:
+    if minimum is None:
+        return False
+    if minimum < 0:
         minimum = DEFAULT_MINIMUM
     return duty is not None and duty > 0 and duty >= minimum
