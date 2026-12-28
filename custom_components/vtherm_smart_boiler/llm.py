@@ -110,6 +110,7 @@ from .entity import (
     feature_configured,
     in_system_units,
 )
+from .gateway_health import gateway_view
 from .panel import page_texts
 from .sensor import (
     BOILER_SENSORS,
@@ -539,7 +540,11 @@ class BoilerStatusTool(ReadTool):
         "now, called last, or nobody calls for the first circuit's water); second_circuit, only "
         "with a circuit the boiler mixes itself, which may heat alone while nobody calls for the "
         "first circuit (its phase says so): its phase, its water, what its device reports back, "
-        "and why it was given back. "
+        "and why it was given back; gateway_health, only where the user picked a sensor that shows "
+        "the restarts of the boiler's interface (the gateway): how many in the last 24 hours and "
+        "7 days (more: 200 or more), the last one, since when they are counted and the hours Home "
+        "Assistant was off in that time (ha_off), when none is counted; a count of null is not "
+        "known now, never none. It is information only, no fault. "
         "Use it for 'is the boiler heating?', 'how hot is the water?', 'what is the pressure?'. "
         "null means not known now (not linked, or not reported lately); control null: the "
         "plugin only watches the boiler. Temperatures in temperature_unit."
@@ -563,7 +568,25 @@ class BoilerStatusTool(ReadTool):
             "hot_water_temperature": ask.temperature(ask.fresh_number(Signal.DHW_TEMPERATURE)),
             "hours_since_boiler_stopped": since_stopped,
             "control": _control(ask),
+            "gateway_health": _gateway_health(ask),
         }
+
+
+def _gateway_health(ask: Ask) -> dict[str, Any] | None:
+    """W29: how often the boiler's interface restarted, as the page's card has it
+    (``gateway_health.gateway_view``), its moments in Home Assistant's time; ``None`` where no
+    restart indicator is followed."""
+    group = gateway_view(ask.hass, ask.coordinator, dt_util.utcnow().timestamp())
+    if group is None:
+        return None
+    facts = group["facts"]
+    if facts is not None:
+        facts = facts | {key: _time(facts[key]) for key in ("last_restart", "since")}
+    notes = [
+        note | {"values": {k: _time(v) if k == "at" else v for k, v in note["values"].items()}}
+        for note in group["notes"]
+    ]
+    return group | {"facts": facts, "notes": notes}
 
 
 def _control(ask: Ask) -> dict[str, Any] | None:
