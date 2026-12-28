@@ -5,7 +5,10 @@ sensors and select it creates — and VT's config entries. What the plugin may r
 Assistant is none of them (``plan-i12-vtherm-api.md``, second part): entities its own settings name
 (the user picks them for the boiler's side: the signals, the write targets, the relay, the
 weather, the gas meter, the helper VT's central boiler switches), the two devices of the user's
-that VT names in ``entry_infos`` (the room thermometer, the window sensor), and Home Assistant's
+that VT names in ``entry_infos`` (the room thermometer, the window sensor, the humidity sensor),
+the rooms' own valves and relays VT names there too — the opening entity of an ``over_valve`` or
+of an ``over_climate`` whose valve VT regulates, the relays of an ``over_switch`` — read as they
+stand for the low-flow warning only, never for control (W62), and Home Assistant's
 information about integrations and entries (VT loaded or not). One exception reads VT's own
 entities: its central boiler's two thresholds, the ``number`` entities the user picks (I14.12),
 for the analyses and the advice only, never for control (the owner's of 2026-12-01,
@@ -91,6 +94,14 @@ READS: dict[tuple[str, str], str] = {
     ("vtherm_link.py", "VThermLink._humidity"): (
         "the humidity sensor VT names in entry_infos, the user's device: vtherm_api 0.9.0 declares "
         "no humidity; for the long burn's why only (I20.4)"
+    ),
+    # W62: the entities of the rooms' valves and relays, which VT names in entry_infos: the user's
+    # own devices.
+    ("vtherm_link.py", "VThermLink._path_state"): (
+        "the valve entities (VT's underlying_entity_ids of an over_valve, opening_degree_entity_ids "
+        "of an over_climate whose valve VT regulates) and the relays of an over_switch, which VT "
+        "names in entry_infos: the user's own devices, their states and the valve's max, for "
+        "the low-flow warning only, never for control (W62)"
     ),
     ("vtherm_link.py", "VThermLink.capabilities"): (
         "VT loaded: the state of VT's config entries, nothing in them (gap 19)"
