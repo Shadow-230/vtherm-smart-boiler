@@ -66,8 +66,9 @@ tested against a simulated boiler. What each connection writes and what it does 
 
 Install the newest release. In short:
 
-1. Add `Shadow-230/vtherm-smart-boiler` from its link: in the Marketplace (Home Assistant 2026.11
-   and later). This button opens it in your Home Assistant:
+1. In the Marketplace (Home Assistant 2026.11 and later), search for **Smart Boiler** and open
+   **Smart Boiler for Versatile Thermostat**, or add `Shadow-230/vtherm-smart-boiler` from its
+   link. This button opens it in your Home Assistant:
 
    [![Open this repository in your Home Assistant's Marketplace][marketplace-badge]][marketplace-link]
 2. Install it: Home Assistant offers the newest release.

@@ -97,9 +97,11 @@ interfejsie mogą brzmieć inaczej.
 
 **Home Assistant 2026.11 i nowszy (Marketplace)**
 
-1. Settings → **Marketplace** → **Add from link** (w prawym górnym rogu), wpisz
-   `Shadow-230/vtherm-smart-boiler` i wybierz **Add**. Repozytorium dodane z linku wymaga
-   połączenia z GitHubem; Home Assistant poprosi o nie za pierwszym razem.
+1. Settings → **Marketplace**, potem znajdź wtyczkę na jeden z dwóch sposobów:
+   - **Wyszukanie**: wpisz w wyszukiwarkę `Smart Boiler`. Konto GitHub nie jest potrzebne.
+   - **Z linku**: wybierz **Add from link** (w prawym górnym rogu), wpisz
+     `Shadow-230/vtherm-smart-boiler` i wybierz **Add**. Repozytorium dodane z linku wymaga
+     połączenia z GitHubem; Home Assistant poprosi o nie za pierwszym razem.
 2. Otwórz **Smart Boiler for Versatile Thermostat** i zainstaluj: proponuje najnowsze wydanie.
 3. Uruchom ponownie Home Assistant.
 
