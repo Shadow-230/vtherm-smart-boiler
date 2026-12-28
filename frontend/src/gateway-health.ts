@@ -76,6 +76,11 @@ function finite(value: unknown): number | null {
   return typeof value === "number" && Number.isFinite(value) ? value : null;
 }
 
+/** A number that can be a count; `null` for any other. */
+function countIn(value: unknown): number | null {
+  return typeof value === "number" && Number.isInteger(value) && value >= 0 ? value : null;
+}
+
 /** The group in the plugin's answer; `null` where no restart indicator is set. Any other answer is
  * incomplete. */
 export function gatewayOf(answer: unknown): GatewayGroup | null {
@@ -107,7 +112,7 @@ export function ignitionOf(answer: unknown): IgnitionGroup | null {
           {
             signal: reading.signal,
             state: typeof reading.state === "string" ? reading.state : null,
-            value: finite(reading.value),
+            value: countIn(reading.value),
           },
         ]
       : [],
@@ -132,8 +137,8 @@ function notesOf(notes: unknown[]): GatewayNote[] {
 /** A count over the last 24 h and 7 days: both, "none", or — in any state but `ok`, or with one of
  * them missing — "Not known now", never "none". `many`: 200 or more inside the 7 days. */
 function countsText(state: string | null, inDay: unknown, inWeek: unknown, words: GatewayWords, many = false): string {
-  const day = finite(inDay);
-  const week = finite(inWeek);
+  const day = countIn(inDay);
+  const week = countIn(inWeek);
   if (state !== "ok" || day === null || week === null) return words.t("not_known_now");
   if (day === 0 && week === 0) return words.t("none");
   const number = (value: number) => formatNumber(value, words.language, 0);
@@ -233,12 +238,23 @@ export class SmartBoilerGatewayHealth extends LitElement {
     if (!this.hass) return;
     try {
       const answer = await this.hass.callWS<unknown>({ type: "vtherm_smart_boiler/gateway" });
-      this.answer = { gateway: gatewayOf(answer), ignition: ignitionOf(answer) };
-      this.error = "";
+      // Either part stands without the other: one that cannot be read is said so below it.
+      const failures: unknown[] = [];
+      const part = <T>(read: (answer: unknown) => T | null): T | null => {
+        try {
+          return read(answer);
+        } catch (err) {
+          failures.push(err);
+          return null;
+        }
+      };
+      this.answer = { gateway: part(gatewayOf), ignition: part(ignitionOf) };
+      this.error = failures.length ? this.t("error", { message: errorText(failures[0], this.hass?.language) }) : "";
       this.retry.done("gateway");
     } catch (err) {
       // A dropped connection: the card keeps what it shows and reads again once it is back.
       if (this.retry.dropped(err, "gateway", () => this.ask())) return;
+      this.answer = null;
       this.error = this.t("error", { message: errorText(err, this.hass?.language) });
     }
   }
@@ -251,20 +267,21 @@ export class SmartBoilerGatewayHealth extends LitElement {
     if (!this.hass || (!this.answer && !this.error)) return nothing;
     return html`<section class="card">
       <h3>${this.t("title")}</h3>
-      ${this.error
-        ? html`<p class="error" role="alert">${this.error}</p>`
-        : this.parts({
-            t: (key, values) => this.t(key, values),
-            language: userLocale(this.hass),
-            timeZone: profileZone(this.hass),
-          })}
+      ${this.parts({
+        t: (key, values) => this.t(key, values),
+        language: userLocale(this.hass),
+        timeZone: profileZone(this.hass),
+      })}
+      ${this.error ? html`<p class="error" role="alert">${this.error}</p>` : nothing}
     </section>`;
   }
 
   private parts(words: GatewayWords) {
     const { gateway = null, ignition = null } = this.answer ?? {};
     const rows = ignition ? countRows(ignition, words) : [];
-    if (!gateway && !ignition) return html`<p class="muted small" data-empty>${this.t("nothing_set_up")}</p>`;
+    if (!gateway && !ignition) {
+      return this.error ? nothing : html`<p class="muted small" data-empty>${this.t("nothing_set_up")}</p>`;
+    }
     // Set up, and not one count in it the card can read: never "nothing set up".
     if (!gateway && !rows.length) return html`<p class="muted small">${this.t("not_known_now")}</p>`;
     return html`${gateway ? this.restarts(gatewayCard(gateway, words)) : nothing}

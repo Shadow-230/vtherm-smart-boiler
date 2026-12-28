@@ -400,7 +400,7 @@ interface Look {
   row: (signal: string) => string | null;
   /** The muted lines of a count. */
   muted: (signal: string) => string | null;
-  /** Every `data-row` the card drew. */
+  /** Every count's `data-row` the card drew; the restarts' own rows are `restarts`. */
   rowKeys: string[];
   empty: string | null;
   clickable: number;
@@ -425,7 +425,9 @@ async function look(reply: unknown, language = "en"): Promise<Look> {
     restarts: [...root.querySelectorAll("dl > div")].map((row) => clean(row.textContent)).filter((row) => /^(Restarts|Last restart|Restarty|Ostatni)/.test(row)),
     row: (signal) => text(root.querySelector(`[data-row="${signal}"]`)),
     muted: (signal) => text(root.querySelector(`[data-count="${signal}"]`)),
-    rowKeys: [...root.querySelectorAll("[data-row]")].map((row) => row.getAttribute("data-row") ?? ""),
+    rowKeys: [...root.querySelectorAll("[data-row]")]
+      .map((row) => row.getAttribute("data-row") ?? "")
+      .filter((key) => key !== "restarts" && key !== "last_restart"),
     empty: text(root.querySelector("[data-empty]")),
     clickable: root.querySelectorAll("a, button").length,
     asked,

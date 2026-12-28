@@ -119,9 +119,11 @@ async def refresh(rig: Rig) -> None:
 
 
 def peek(rig: Rig, now: float | None = None) -> dict[str, Any] | None:
-    """The group as the command, the diagnostics and the tool put it together, as of ``now``."""
+    """The group as the command, the diagnostics and the tool put it together, as of ``now``: a
+    second after the last report where none is given — the clock stands still here, and a count
+    is known only from the moment after its report on."""
     assert rig.entry is not None
-    return ignition_view(rig.hass, rig.entry.runtime_data, now_of() if now is None else now)
+    return ignition_view(rig.hass, rig.entry.runtime_data, now_of() + 1 if now is None else now)
 
 
 async def view(rig: Rig, now: float | None = None) -> dict[str, Any]:
@@ -445,23 +447,34 @@ async def test_a_counter_not_known_says_not_known_never_0(
     assert [reading["signal"] for reading in found["readings"]] == [FAILED, LOSSES]
 
 
-async def test_a_stale_counter_says_not_known_never_the_rises_it_had(rig: Rig) -> None:
-    """Over its limit (five hours once it is polled that rarely) without a report: stale. The
-    rises it had are no longer said; the other counter, kept fresh, still is."""
+async def test_a_stale_counter_says_not_known_never_the_rises_it_had(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Over the age limit its source has earned, without a report: stale. The rises it had are no
+    longer said, the count it last showed is; the other counter, kept fresh, goes on. Without such
+    a limit a count that stands for hours is no old one: many sources report only a change."""
     await counted(rig, {FAILED: "40", LOSSES: "5"})
     await later(rig, HOUR)
     await put(rig, failed_ignitions="43", flame_losses="6")
-    for _ in range(7):
-        await later(rig, HOUR)
-        await put(rig, flame_losses="6")  # the same, again: reported
-        await refresh(rig)
+    await later(rig, 6 * HOUR)
+    await put(rig, flame_losses="7")
     found = await view(rig)
-    assert reading_of(found, FAILED)["state"] == "stale"
+    assert reading_of(found, FAILED)["state"] == "ok"
+    assert rises(found, FAILED) == (3, 3)
+    assert rig.entry is not None
+    monkeypatch.setattr(rig.entry.runtime_data, "max_age", lambda _signal: 5 * HOUR)
+    found = await view(rig)
+    assert reading_of(found, FAILED) | {"reported_at": 0} == {
+        "signal": FAILED,
+        "state": "stale",
+        "value": 43,
+        "unit": None,
+        "reported_at": 0,
+        "feeds": None,
+    }
     assert rises(found, FAILED) == (None, None)
-    assert notes_of(found, FAILED).get("zero") is None
     assert reading_of(found, LOSSES)["state"] == "ok"
-    assert rises(found, LOSSES) is not None
-    assert None not in rises(found, LOSSES)
+    assert rises(found, LOSSES) == (2, 2)
 
 
 async def test_a_counter_back_after_a_bad_report_counts_what_rose_meanwhile(rig: Rig) -> None:
@@ -604,6 +617,7 @@ async def test_the_command_gives_the_counts_where_no_control_unit_runs(
     rig: Rig, hass_ws_client: Any
 ) -> None:
     await counted(rig, {LOSSES: "5"})
+    await later(rig, 1)  # a count is known from the moment after its report on
     client = await connect(rig.hass, hass_ws_client)
     reply = await client.ask("gateway")
     assert reply["success"] is True, reply
@@ -669,6 +683,7 @@ async def test_the_diagnostics_hold_the_group_under_ignition_health(rig: Rig) ->
     await later(rig, HOUR)
     await put(rig, failed_ignitions="42")
     await refresh(rig)
+    await later(rig, 1)
     assert rig.entry is not None
     result = await async_get_config_entry_diagnostics(rig.hass, rig.entry)
     found = result["ignition_health"]
@@ -711,6 +726,7 @@ async def tool_rig(rig: Rig, values: dict[str, str | None], **kinds: bool) -> No
 async def test_the_status_tool_gives_the_group_under_ignition_health(rig: Rig) -> None:
     await tool_rig(rig, {FAILED: "40", LOSSES: "5"})
     await put(rig, failed_ignitions="43")
+    await later(rig, 1)
     data = await answer(rig.hass, "boiler_status")
     found = data["ignition_health"]
     assert [item["signal"] for item in found["readings"]] == [FAILED, LOSSES]
@@ -753,10 +769,7 @@ async def asked(rig: Rig, client: Client | None) -> None:
 
 @pytest.mark.parametrize("mode", ["quiet", "asked", "raises"])
 async def test_the_commands_to_the_boiler_are_the_same_whether_the_card_is_asked_or_raises(
-    rig: Rig,
-    hass_ws_client: Any,
-    monkeypatch: pytest.MonkeyPatch,
-    mode: str,
+    rig: Rig, monkeypatch: pytest.MonkeyPatch, mode: str
 ) -> None:
     """The restart's case of W29.3 with the counts mapped (a lost command with a trace, later
     one without): the command sent again at once, the fall-back verdict as without the card,
@@ -765,17 +778,16 @@ async def test_the_commands_to_the_boiler_are_the_same_whether_the_card_is_asked
     if mode == "raises":
         break_the_rises_of_the_card(monkeypatch)
     await counted(rig, {FAILED: "40", LOSSES: "5"}, control=True, restart=True)
-    client = await connect(rig.hass, hass_ws_client) if mode != "quiet" else None
     await rig.advance(310)
     await rig.switch(True)
     if mode != "quiet":
-        await asked(rig, client)
+        await asked(rig, None)
     await rig.advance(150)  # held: the start phase is over
     calls = len(rig.gateway.setpoints())
     rig.hass.states.async_set(INDICATOR, "4")
     rig.gateway.override = None
     if mode != "quiet":
-        await asked(rig, client)
+        await asked(rig, None)
     await rig.advance(10)
     assert rig.gateway.setpoints()[calls:] == [EXPECTED]  # sent again at once, with the trace
     guard = unit_of(rig)._session.loop.setpoint
@@ -783,7 +795,7 @@ async def test_the_commands_to_the_boiler_are_the_same_whether_the_card_is_asked
     for _ in range(10):
         await rig.advance(60)
         if mode != "quiet":
-            await asked(rig, client)
+            await asked(rig, None)
     rig.gateway.override = None  # again, now with no trace
     await rig.advance(10)
     assert unit_of(rig)._session.loop.setpoint.rewritten_at is None  # only the first such
