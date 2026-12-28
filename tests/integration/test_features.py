@@ -676,6 +676,7 @@ async def test_a_zone_reporting_late_does_not_keep_an_entity_from_being_created(
     MockConfigEntry(domain="opentherm_gw", data={"id": "gw"}).add_to_hass(hass)
     zone = zones.add("living", hvac_action="heating", on_percent=0.6)  # no valve told yet
     set_signals(hass)
+    hass.states.async_set(ENTITIES[Signal.PUMP_RUNNING], "on")  # a pump known off settles it
     entry = MockConfigEntry(domain=DOMAIN, title="Boiler", data={}, options=water_options(zone))
     entry.add_to_hass(hass)
     await left_control_store(hass, entry)

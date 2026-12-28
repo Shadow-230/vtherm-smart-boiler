@@ -13,6 +13,7 @@ The rig — the gateway, VT's zones and the boiler signals as fakes — is the c
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from typing import Any
 
 import pytest
@@ -43,7 +44,9 @@ MINUTE = 60.0
 
 
 def with_pump(rig: Rig, **control: Any) -> dict[str, Any]:
-    """The rig's entry options with the pump's signal mapped."""
+    """The rig's entry options with the pump's signal mapped, and the pump reported on — an
+    entity with no state before the set-up would leave the feature inactive for the pump."""
+    rig.hass.states.async_set(PUMP, "on")
     entry_options = options(rig.zones, **control)
     entry_options["signals"][Signal.PUMP_RUNNING.value] = PUMP
     return entry_options
@@ -69,7 +72,22 @@ def features(rig: Rig) -> dict[str, Any]:
     return dict(rig.state("sensor", "features").attributes)
 
 
-async def closed_house(rig: Rig) -> list[str]:
+def lost(index: int, reading: str | None) -> Callable[[Rig, list[str]], None]:
+    """What happens to one device of the house (0 the relay, 1 the valve, 2 the regulated valve)
+    before the set-up: its entity reads ``reading``, or has no state at all."""
+
+    def change(rig: Rig, entities: list[str]) -> None:
+        if reading is None:
+            rig.hass.states.async_remove(entities[index])
+        else:
+            rig.hass.states.async_set(entities[index], reading, {"min": 0, "max": 100})
+
+    return change
+
+
+async def closed_house(
+    rig: Rig, before: Callable[[Rig, list[str]], None] | None = None
+) -> list[str]:
     """Three rooms, none taking water: one on a valve at 0, one on a valve VT regulates, held at
     2 % of its opening (a minimum opening: the share VT tells is of no matter), and one on a
     relay that is off, VT saying no device is active. The pump runs. Returns the relay's and
@@ -81,8 +99,11 @@ async def closed_house(rig: Rig) -> list[str]:
     (regulated,) = zones.give_valves("den", 2, kind="over_climate_valve")
     zones.add("bath", hvac_action="idle", on_percent=0.0)
     (relay,) = zones.give_relays("bath", ["off"], device_active=False)
+    entities = [relay, valve, regulated]
+    if before is not None:
+        before(rig, entities)  # a device lost from the start, before the first judgement
     await set_up(rig, add_entry(rig, with_pump(rig)))
-    return [relay, valve, regulated]
+    return entities
 
 
 async def test_closed_valves_and_relays_together_raise_the_warning_after_fifteen_minutes(
@@ -201,11 +222,7 @@ async def test_a_valve_lost_from_the_start_never_raises_the_warning_from_the_clo
     """Negative: the lost valve may be the open one — the others closed, however long, the
     warning is never raised: not judged, nothing known before, so unknown at once, with its
     reason."""
-    _, valve, _ = await closed_house(rig)
-    if reading is None:
-        rig.hass.states.async_remove(valve)
-    else:
-        rig.hass.states.async_set(valve, reading, {"min": 0, "max": 100})
+    await closed_house(rig, lost(1, reading))
     await run(rig, 20 * MINUTE)
     alarm = low_flow(rig)
     assert (alarm.active, alarm.reason) == (None, "zone_without_valve")
@@ -218,11 +235,7 @@ async def test_a_relay_lost_never_closes_the_way_and_never_raises_the_warning(
 ) -> None:
     """Negative: VT says "none active" also of a relay it cannot read — a relay lost, or one on
     that VT does not see, is a way not known, not a closed one."""
-    relay, _, _ = await closed_house(rig)
-    if reading is None:
-        rig.hass.states.async_remove(relay)
-    else:
-        rig.hass.states.async_set(relay, reading)
+    relay, _, _ = await closed_house(rig, lost(0, reading))
     await run(rig, 20 * MINUTE)
     assert low_flow(rig).active is None
     rig.hass.states.async_set(relay, "on")  # on while VT says none is active: still not known

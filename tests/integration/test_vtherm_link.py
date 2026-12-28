@@ -1505,6 +1505,7 @@ async def test_a_valves_own_opening_is_the_way_and_the_share_stays_vts(
         ("40", -10, 0.4),
         ("40", float("nan"), 0.4),
         ("40", float("inf"), 0.4),
+        ("40", "50", 0.8),  # a max given as text counts as the number
         ("40", True, 0.4),  # a bool is no max
         ("40", 10**400, 0.4),  # too large for a float: no finite number, 100 is taken
         ("0", 100, 0.0),
@@ -1627,17 +1628,23 @@ async def test_an_over_valve_that_names_no_valve_list_has_no_way(
     assert way(VThermLink(hass), living)[0] is None
 
 
-async def test_items_of_the_list_that_are_no_entity_ids_do_not_hide_the_valve_beside_them(
-    hass: HomeAssistant, zones: FakeZones
+@pytest.mark.parametrize("junk", ["", 7, None, ["x"]])
+@pytest.mark.parametrize("kind", ["valve", "relay"])
+async def test_a_list_with_an_item_that_is_no_entity_id_leaves_the_zone_not_told(
+    hass: HomeAssistant, zones: FakeZones, kind: str, junk: object
 ) -> None:
-    """Negative (wrong type): ``""``, a number, ``None`` among the entity IDs say nothing — the
-    valve named beside them, open, is still read; with nothing else named, no way is known."""
+    """Negative (wrong type): ``""``, a number, ``None`` or a list among the entity IDs is a
+    device that cannot be read, and it could be the open one — the zone is not told, whatever
+    the valve or relay named beside it reads; with nothing else named, likewise."""
     living = zones.add("living", hvac_action="heating")
-    (entity,) = zones.give_valves("living", 40)
-    zones.configure("living", underlying_entity_ids=["", 7, None, entity])
-    assert way(VThermLink(hass), living)[0] == pytest.approx(0.4)
-    zones.configure("living", underlying_entity_ids=["", 7, None])
-    assert way(VThermLink(hass), living)[0] is None
+    if kind == "valve":
+        (entity,) = zones.give_valves("living", 40)
+    else:
+        (entity,) = zones.give_relays("living", ["on"], device_active=True)
+    zones.configure("living", underlying_entity_ids=[junk, entity])
+    assert way(VThermLink(hass), living) == (None, False)
+    zones.configure("living", underlying_entity_ids=[junk])
+    assert way(VThermLink(hass), living) == (None, False)
 
 
 async def test_an_over_climate_valve_reads_its_opening_not_its_closing_nor_its_head(
@@ -1851,7 +1858,8 @@ async def test_a_relay_zone_whose_devices_are_not_all_switches_cannot_tell(
     living = zones.add("living", hvac_action="idle")
     zones.give_relays("living", ["off"], device_active=False)
     for entity in entities:
-        hass.states.async_set(entity, "off")
+        if "." in entity:  # a state can be set only for an entity ID
+            hass.states.async_set(entity, "off")
     zones.configure("living", underlying_entity_ids=entities)
     assert way(VThermLink(hass), living) == (None, False)
 

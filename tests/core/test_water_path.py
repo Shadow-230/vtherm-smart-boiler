@@ -118,9 +118,17 @@ def test_a_state_above_a_smaller_maximum_is_not_known() -> None:
 
 
 def test_a_state_that_is_no_text_is_not_known() -> None:
-    """Whatever the state's type, a value that is not a reading is not an opening."""
-    for state in (float("nan"), float("inf"), object(), [], {}):
+    """Whatever the state's type, a value that is not a reading is not an opening — a state is
+    text: a bool or a number as such is not one."""
+    for state in (float("nan"), float("inf"), object(), [], {}, True, False, 50, 50.0, 0):
         assert valve_reading(state, 100) is None, state
+
+
+def test_a_maximum_given_as_text_counts_as_the_number_and_a_bool_gives_a_hundred() -> None:
+    assert valve_reading("25", "50") == pytest.approx(0.5)
+    assert valve_reading("60", "50") is None  # above the max read from the text
+    assert valve_reading("25", True) == pytest.approx(0.25)
+    assert valve_reading("25", False) == pytest.approx(0.25)
 
 
 def test_a_reading_is_always_between_nothing_and_everything() -> None:
