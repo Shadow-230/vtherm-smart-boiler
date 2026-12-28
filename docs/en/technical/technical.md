@@ -447,7 +447,12 @@ name of the same keeps it. `gateway_health.py` puts the group together once, in 
 boiler's own data (state, readings, facts, lists, notes), for the page's card, the command
 `vtherm_smart_boiler/gateway`, the assistants' status tool and the diagnostics (key
 `gateway_health`). An error in the count is logged once per run and leaves control, the journal
-and the breaks as they are. Information only: no alarm, no limit.
+and the breaks as they are. Information only: no alarm, no limit. Beside it stands the group of the
+boiler's own ignition counts (`ignition_view` in the same module, key `ignition_health`): each
+mapped count's state and value, and its rises over 24 hours and 7 days, counted as the alarm
+"unstable ignition" counts them (`core/alarms.py`, `counter_rises`). There a gateway's reset is no
+rise: the highest value before the window's start is known too, so a count that comes back after a
+moment of 0 adds only what lies above it.
 `core/dhw_check.py` fits the kept days' hot-water gas against their mean outdoor temperature
 and raises the information issue `dhw_split_suspect` while the slope is clear (28 days, an 8 K
 spread, at least 3 widened standard errors and 3 % of the mean per K).
@@ -1023,8 +1028,13 @@ WebSocket commands for any signed-in user, each answering from the running entry
   `gateway`, the group "The boiler's interface" in the form of the boiler's own data (`state`,
   `readings`, `facts`, `lists`, `notes`; `gateway_health.py`), or `null` where the unit that runs
   control follows no restart indicator. The facts: `restarts_24h`, `restarts_7d` (`null` while the
-  indicator cannot be read), `more`, `last_restart` and `since`. The card "The boiler's interface"
-  on "Status and alarms" asks it every 60 seconds while it is open;
+  indicator cannot be read), `more`, `last_restart` and `since`. Beside it `ignition`, the boiler's
+  own counts in the same form, or `null` where neither unsuccessful burner starts nor a flame signal
+  too low is mapped: a reading for each mapped count (`signal`, `state`, `value`, `reported_at`), the
+  facts `failed_ignitions_24h`, `failed_ignitions_7d`, `flame_losses_24h` and `flame_losses_7d`
+  (`null` while not known, never 0 for it), and the notes `counted_since` and `zero`, each with its
+  `signal`. The card "The boiler and its interface" in the part "Diagnostics" of the tab Analyses
+  asks it every 60 seconds while it is open;
 
 and two writes, for an administrator only:
 

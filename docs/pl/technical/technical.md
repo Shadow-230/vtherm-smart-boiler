@@ -461,7 +461,12 @@ nowa nazwa tego samego je zachowuje. `gateway_health.py` składa grupę raz, w p
 danych kotła (stan, odczyty, fakty, listy, uwagi), dla karty strony, polecenia
 `vtherm_smart_boiler/gateway`, narzędzia stanu dla asystentów i diagnostyki (klucz
 `gateway_health`). Błąd w liczeniu trafia raz do logu na serię i nie zmienia sterowania,
-dziennika ani przerw. Tylko informacja: bez alarmu i bez limitu. `core/dhw_check.py`
+dziennika ani przerw. Tylko informacja: bez alarmu i bez limitu. Obok stoi grupa własnych liczników
+zapłonu kotła (`ignition_view` w tym samym module, klucz `ignition_health`): stan i wartość każdego
+wskazanego licznika oraz jego wzrosty z 24 godzin i 7 dni, liczone tak, jak liczy je alarm
+„niestabilny zapłon” (`core/alarms.py`, `counter_rises`). Restart bramki nie jest tam wzrostem:
+znana jest też najwyższa wartość sprzed początku okna, więc licznik, który wraca po chwili 0,
+dodaje tylko to, co leży powyżej niej. `core/dhw_check.py`
 dopasowuje gaz ciepłej wody z zapisanych dni do ich średniej temperatury zewnętrznej i zgłasza
 informacyjne `dhw_split_suspect`, gdy nachylenie jest wyraźne (28 dni, rozrzut 8 K, co najmniej
 3 poszerzone błędy standardowe i 3 % średniej na K).
@@ -1054,8 +1059,13 @@ tylko do odczytu, dla każdego zalogowanego użytkownika, każde odpowiada z dzi
   `gateway`, grupa „Interfejs kotła” w postaci własnych danych kotła (`state`, `readings`,
   `facts`, `lists`, `notes`; `gateway_health.py`), albo `null`, gdy jednostka prowadząca
   sterowanie nie śledzi wskaźnika restartu. Fakty: `restarts_24h`, `restarts_7d` (`null`, gdy
-  wskaźnika nie da się odczytać), `more`, `last_restart` i `since`. Karta „Interfejs kotła” na
-  „Stan i alarmy” pyta o to co 60 sekund, dopóki jest otwarta;
+  wskaźnika nie da się odczytać), `more`, `last_restart` i `since`. Obok `ignition`, własne
+  liczniki kotła w tej samej postaci, albo `null`, gdy nie wskazano ani nieudanych startów palnika,
+  ani za słabego sygnału płomienia: odczyt każdego wskazanego licznika (`signal`, `state`, `value`,
+  `reported_at`), fakty `failed_ignitions_24h`, `failed_ignitions_7d`, `flame_losses_24h` i
+  `flame_losses_7d` (`null`, gdy nieznane, nigdy 0 w zamian) i uwagi `counted_since` oraz `zero`,
+  każda ze swoim `signal`. Karta „Kocioł i jego interfejs” w części „Diagnostyka” zakładki Analizy
+  pyta o to co 60 sekund, dopóki jest otwarta;
 
 oraz dwa zapisy, tylko dla administratora:
 

@@ -4162,8 +4162,9 @@ shows the boiler's band with it.
   **Flame signal too low** (ID 114; `FlameSignalTooLow`) — with either, unstable ignition is
   judged by the boiler's counts instead of burns under a minute: a rise of 3 or more in a day on
   either is an alarm (or by your boiler's own tries, below), and a rise on 2 of the last 7 days a
-  warning. A reset or a restart of a count counts nothing. Many gateways never ask the boiler for
-  these two counts; how to tell the gateway to, and its one trap, is in
+  warning. A reset or a restart of a count counts nothing. The page shows both counts in Analyses,
+  Diagnostics ([4.12](#412-the-smart-boiler-page-and-cards)). Many gateways never ask the boiler
+  for these two counts; how to tell the gateway to, and its one trap, is in
   [5.9](#59-boiler-data-the-gateway-does-not-ask-for).
 - **Ignition tries before a lockout** — empty (default): 3, one usual lockout's worth.
 - **Anti-cycling time** — some makers use 5 to 20 minutes; where it shortens as the water gets

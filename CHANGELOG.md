@@ -14,8 +14,10 @@ are GitHub pre-releases.
   from its outdoor sensor for half of its safety delay, before VT cuts the heat of rooms that want
   much. The page and the VTherm Dashboard name the sensor and the rooms cut so far. A sensor that
   keeps its last value, such as one with a flat battery, is told only after VT has cut the heat.
-- **Restarts of the boiler's interface**: a card on Status and alarms counts the restarts of the
-  last 24 hours and 7 days. It shows where you picked a restart indicator.
+- **Restarts of the boiler's interface**: a card in Analyses, Diagnostics, counts the restarts of
+  the last 24 hours and 7 days. It needs a restart indicator.
+- **Failed ignitions and flame losses**: the same card shows how many the boiler counted in the last
+  24 hours and 7 days, and its own count. It needs the boiler's counts picked in Faults and safety.
 - **Boiler data the gateway does not ask for**: the user guide tells how to make the gateway ask
   for failed ignitions, flame losses, the flame's current and the diagnostic code.
 
@@ -23,6 +25,12 @@ are GitHub pre-releases.
 
 - **Restart indicator**: the form refuses a sensor that cannot show a restart, such as a
   temperature. If you stored such a sensor earlier, change it: it shows a restart again and again.
+
+### Fixed
+
+- **Unstable ignition**: the alarm no longer comes back for a moment a day after the gateway
+  restarted. Before, the boiler's count read back after the gateway's 0 was taken for new failed
+  ignitions.
 
 ## [0.3.1] — 2026-12-28
 

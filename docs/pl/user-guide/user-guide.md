@@ -3219,7 +3219,7 @@ sterowanie trzyma kocioł, niczego tu nie oddaje: nowe uruchomienie zapisuje nas
 ### 5.9 Dane kotła, o które bramka nie pyta
 
 Niektóre własne liczniki kotła istnieją w kotle, ale mało która bramka o nie pyta: **nieudane
-zapłony** (OpenTherm ID 113), **zgasłe płomienie** (ID 114), **prąd płomienia** (ID 36) i **kod
+zapłony** (OpenTherm ID 113), **zaniki płomienia** (ID 114), **prąd płomienia** (ID 36) i **kod
 diagnostyczny** kotła (ID 115). Niestabilny zapłon znacznie lepiej widać po liczniku nieudanych
 zapłonów niż po krótkich paleniach ([12.6](#126-usterki-i-bezpieczeństwo)).
 
@@ -4295,8 +4295,10 @@ kafelek pokazuje zakres kotła.
   zapłon jest oceniany z liczników kotła zamiast z paleń krótszych niż minuta: wzrost o 3 lub
   więcej w ciągu doby na którymkolwiek to alarm (albo o tyle prób, ile robi twój kocioł, niżej),
   a wzrost w 2 z ostatnich 7 dni to ostrzeżenie. Wyzerowanie albo przekręcenie licznika nic nie
-  liczy. Wiele bramek nigdy nie pyta kotła o te dwa liczniki; jak kazać bramce pytać i na czym
-  się nie potknąć, jest w [5.9](#59-dane-kotła-o-które-bramka-nie-pyta).
+  liczy. Strona pokazuje oba liczniki w Analizy, Diagnostyka
+  ([4.12](#412-strona-smart-boiler-i-karty)). Wiele bramek nigdy nie pyta kotła o te dwa liczniki;
+  jak kazać bramce pytać i na czym się nie potknąć, jest w
+  [5.9](#59-dane-kotła-o-które-bramka-nie-pyta).
 - **Próby zapłonu przed blokadą** — puste (domyślnie): 3, tyle, ile zwykle przed jedną blokadą.
 - **Czas blokady taktowania** — niektórzy producenci używają 5 do 20 minut; jeśli kocioł skraca
   ten czas przy cieplejszej wodzie, wpisz najkrótszy. Alarm częstych startów pojawia się powyżej
