@@ -60,6 +60,13 @@ const BOILER_NOW = "vtherm-smart-boiler-dashboard-boiler-now";
 const ROOM_WIDGET = "vtherm-smart-boiler-dashboard-room";
 const ADD_ONS = "core_complements.top.complements";
 const PAGES = ["overview", "burner", "use", "analyses", "journal", "status", "settings"];
+/** W63: the Analyses page's other two sub-tabs in the dashboard's tab — the button that shows each,
+ * and what shows its box has drawn. */
+const ANALYSES = "vtherm-smart-boiler-analyses";
+const SECTIONS = {
+  energy: `${ANALYSES} svg.signature`,
+  diagnostics: `${ANALYSES} div.box[data-section="diagnostics"]:not([hidden])`,
+};
 /** The sample's circuits (frontend/preview/index.html): radiators and underfloor. */
 const CIRCUITS = 2;
 
@@ -79,6 +86,13 @@ const VIEWS = [
     openSettings: page === "settings",
     // W38: the tab's Overview keeps its order: the range picker, the modulation, the timeline.
     order: page === "overview",
+  })),
+  ...Object.keys(SECTIONS).map((section) => ({
+    name: `boiler-analyses-${section}`,
+    path: `/vtherm/${TAB}/${TAB}.analyses`,
+    schematicMax: 0,
+    drawingMax: 0,
+    section,
   })),
   { name: "thermostat-overview", path: "/vtherm/core.top.thermostats/vt_living_room/core.page.thermostat_overview" },
   { name: "configuration-settings", path: "/vtherm/core.top.configuration/vtherm_smart_boiler.settings", openSettings: true },
@@ -477,6 +491,12 @@ export async function runDashboard(browser, origin) {
           // Every group of the settings opened, its fields and their descriptions shown.
           const heads = page.locator("vtherm-smart-boiler-dashboard-settings div.item > button.head[aria-expanded=false]");
           for (let n = await heads.count(); n > 0; n -= 1) await heads.first().click();
+          await page.waitForTimeout(300);
+        }
+        if (view.section) {
+          // W63: a sub-tab of the Analyses page: its button clicked, then its box shown.
+          await page.locator(`${ANALYSES} button.section[data-section="${view.section}"]`).click();
+          await page.locator(SECTIONS[view.section]).waitFor({ timeout: 15000 });
           await page.waitForTimeout(300);
         }
         await fit(page, width);
