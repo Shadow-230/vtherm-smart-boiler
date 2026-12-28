@@ -86,7 +86,9 @@ READS: dict[tuple[str, str], str] = {
     ("advice.py", "create_lasting_issue"): _OWN_ENTRY,
     # vtherm_link.py: VT's devices of the user's, VT loaded, VT's events (decision 8).
     ("vtherm_link.py", "VThermLink._device_state"): (
-        "the room thermometer and window sensor VT names in entry_infos: the user's devices"
+        "the room thermometer, window sensor and outdoor sensor VT names in entry_infos: the "
+        "user's devices; the outdoor sensor's state only, for the warning about its silence "
+        "(W21), never for control"
     ),
     ("vtherm_link.py", "VThermLink._on_since"): (
         "the window sensor VT names in entry_infos: since when it reads on (I16.1)"
@@ -107,7 +109,10 @@ READS: dict[tuple[str, str], str] = {
     ("vtherm_link.py", "VThermLink.capabilities"): (
         "VT loaded: the state of VT's config entries, nothing in them (gap 19)"
     ),
-    ("vtherm_link.py", "VThermLink.start"): "VT's safety and window events (decision 8)",
+    ("vtherm_link.py", "VThermLink.start"): (
+        "VT's safety and window events (decision 8); the safety event twice: for the rooms' "
+        "trust and, apart, for the watch of the outdoor sensor's silence (W21)"
+    ),
     ("vtherm_link.py", "zone_boiler_demand_set_up"): (
         "another plugin's config entries, Zone Boiler Demand's: only whether one is set up and not "
         "disabled (the owner, 2026-12-27)"

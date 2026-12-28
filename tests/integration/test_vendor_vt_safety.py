@@ -259,12 +259,12 @@ async def test_at_a_safety_rate_of_0_the_warning_stays_on_without_a_break_and_na
     issue written once (its text only changes with its placeholders)."""
     from custom_components.versatile_thermostat import const as vt
 
-    created: list[str] = []
+    created: list[str] = []  # the issue's "rooms" each time it is written
     original = ir.async_create_issue
 
     def spy(hass_: HomeAssistant, domain: str, issue_id: str, **kwargs: Any) -> None:
         if issue_id.startswith(ISSUE_KEY):
-            created.append(issue_id)
+            created.append(kwargs["translation_placeholders"]["rooms"])
         original(hass_, domain, issue_id, **kwargs)
 
     monkeypatch.setattr(ir, "async_create_issue", spy)
@@ -275,9 +275,8 @@ async def test_at_a_safety_rate_of_0_the_warning_stays_on_without_a_break_and_na
     first = watch.first_alarm()
     assert first is not None
     assert first <= DELAY_MIN / 2 + 2
-    assert [state for at, state in watch.alarm if at >= first] == ["on"] * len(
-        [1 for at, _ in watch.alarm if at >= first]
-    ), watch.alarm
+    after = [state for at, state in watch.alarm if at >= first]
+    assert after == ["on"] * len(after), watch.alarm
     attributes = hass.states.get(
         er.async_get(hass).async_get_entity_id(
             "binary_sensor", DOMAIN, f"{entry.entry_id}_{ALARM_KEY}"
@@ -285,4 +284,34 @@ async def test_at_a_safety_rate_of_0_the_warning_stays_on_without_a_break_and_na
     ).attributes
     assert list(attributes["rooms_held"]) == ["Living"]
     assert list(attributes["sensors"]) == [OUTDOOR]
-    assert len(created) == 1, created
+    # Written when the warning came (no room cut yet: "–") and once more when VT's first
+    # "start" named the room; the in and out that follows changes nothing it says.
+    assert created == ["–", "Living"], created
+
+
+def test_vtherm_api_declares_the_outdoor_clock_the_plugin_reads() -> None:
+    """``last_ext_temperature_measure``: declared since ``vtherm_api`` 0.14.1 beside the room's,
+    a time with a time zone or ``None`` (``InterfaceTemperatureTimestampRuntime``)."""
+    from vtherm_api.interfaces import InterfaceTemperatureTimestampRuntime
+
+    assert hasattr(InterfaceTemperatureTimestampRuntime, "last_ext_temperature_measure")
+    assert hasattr(InterfaceTemperatureTimestampRuntime, "last_temperature_measure")
+
+
+async def test_a_real_vt_thermostat_gives_its_outdoor_clock_as_a_time_with_a_zone(
+    hass: HomeAssistant, freezer: Any
+) -> None:
+    from datetime import datetime
+
+    from custom_components.vtherm_smart_boiler.vtherm_link import vt_thermostat as handed_over
+
+    await living_room(hass, freezer)
+    thermostat = handed_over(hass, LIVING)
+    clock = thermostat.last_ext_temperature_measure
+    assert isinstance(clock, datetime)
+    assert clock.tzinfo is not None
+    assert (dt_util.utcnow() - clock).total_seconds() < 3600
+    infos = thermostat.entry_infos
+    assert infos["external_temperature_sensor_entity_id"] == OUTDOOR
+    assert infos["safety_min_on_percent"] == 0.4
+    assert infos["safety_delay_min"] == DELAY_MIN

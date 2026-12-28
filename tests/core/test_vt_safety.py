@@ -17,7 +17,15 @@ from dataclasses import replace
 
 import pytest
 
-from custom_components.vtherm_smart_boiler.core.alarms import AlarmKind, Level
+from custom_components.vtherm_smart_boiler.core.alarms import (
+    HELD,
+    NO_ZONE_DATA,
+    UNKNOWN_HOLD_S,
+    UNKNOWN_INPUT,
+    AlarmKind,
+    Level,
+    outdoor_silent,
+)
 from custom_components.vtherm_smart_boiler.core.vt_safety import (
     EARLY_SHARE,
     STILL_SHARE,
@@ -646,7 +654,7 @@ def test_no_room_at_all_is_not_judged() -> None:
 
 
 def test_rooms_none_of_which_can_be_read_are_not_judged() -> None:
-    unreadable = [room(A, outdoor_at=None), room(B, delay_s=None)]
+    unreadable = [room(A, outdoor_at=None), room(B, outdoor_at=float("nan"))]
     _, found = follow(SafetyWatch(), unreadable, T0 + HOUR)
     assert found.judged is False
     assert found.rooms == ()
@@ -840,3 +848,55 @@ def test_a_now_that_is_no_number_does_not_poison_the_watch(bad: float) -> None:
     day.look(bad, room())  # no crash
     assert counts(day.look(T0 + 100.0, room())) is False
     assert counts(day.look(T0 + DELAY / 2, room())) is True
+
+
+# --- the alarm the finding becomes (core.alarms.outdoor_silent) -------------------------------
+
+NOW = T0 + 5 * HOUR
+
+
+def test_the_alarm_is_on_as_a_warning_while_a_room_counts_with_the_oldest_clock() -> None:
+    finding = OutdoorSilence(True, (A,), (), (SENSOR,), T0)
+    alarm = outdoor_silent(finding, NOW, None)
+    assert (alarm.kind, alarm.active, alarm.level) == (
+        AlarmKind.OUTDOOR_SILENT,
+        True,
+        Level.WARNING,
+    )
+    assert alarm.since == T0
+    assert alarm.known_at == NOW
+
+
+def test_the_alarm_is_off_where_the_rooms_are_judged_and_none_counts() -> None:
+    alarm = outdoor_silent(OutdoorSilence(True), NOW, None)
+    assert (alarm.active, alarm.level, alarm.reason) == (False, None, None)
+    assert alarm.known_at == NOW
+
+
+def test_the_alarm_is_unknown_where_no_room_can_be_read() -> None:
+    alarm = outdoor_silent(OutdoorSilence(False), NOW, None)
+    assert (alarm.active, alarm.reason) == (None, NO_ZONE_DATA)
+
+
+def test_the_alarm_is_unknown_where_the_look_itself_failed() -> None:
+    alarm = outdoor_silent(None, NOW, None)
+    assert (alarm.active, alarm.reason) == (None, UNKNOWN_INPUT)
+
+
+@pytest.mark.parametrize("silence", [None, OutdoorSilence(False)], ids=["failed", "unreadable"])
+def test_a_look_that_cannot_judge_holds_the_last_state_for_an_hour_then_unknown(
+    silence: OutdoorSilence | None,
+) -> None:
+    """S-16, as every alarm: held through the gap, never "OK" for want of data."""
+    on = outdoor_silent(OutdoorSilence(True, (A,), (A,), (SENSOR,), T0), NOW, None)
+    held = outdoor_silent(silence, NOW + UNKNOWN_HOLD_S - 1.0, on)
+    assert (held.active, held.reason) == (True, HELD)
+    over = outdoor_silent(silence, NOW + UNKNOWN_HOLD_S, on)
+    assert over.active is None
+    assert over.reason in (NO_ZONE_DATA, UNKNOWN_INPUT)
+
+
+def test_a_warning_that_was_off_stays_off_while_held_and_is_never_on_for_want_of_data() -> None:
+    off = outdoor_silent(OutdoorSilence(True), NOW, None)
+    held = outdoor_silent(None, NOW + 600.0, off)
+    assert held.active is False
