@@ -10,7 +10,8 @@ critical zone's window rule). W2 needs VT's bath zone to read its window sensor
 (``docs/en/testing/test-environment.md`` §4 item 2); without it, it is not run. T3 brings VT's own
 safety mode about: the bedroom's thermometer frozen — still available — with that zone's safety
 delay shortened through VT's own form for the scenario, and the outdoor sensor kept moving, which
-VT's safety rule watches too.
+VT's safety rule watches too. T6 (W21) loses the outdoor sensor instead: the plugin warns before
+VT cuts the bedroom's heat, and goes on until the sensor gives a new value.
 
 The thermostats VT's central boiler does not count (I14.8; J4 on qas 478f7da did the second by
 hand): T4 makes a room with two devices under a VT parent — a thermostat for the living room's
@@ -49,6 +50,7 @@ OUTDOOR = 3.0  # the simulator's outdoor temperature, nudged by 0.1 K a minute w
 # its target after the clean state, and waits up to CALLING_WITHIN_S for VT's duty to reach the
 # minimum before it freezes the thermometer.
 COLD_K = 2.0
+OUTDOOR_ISSUE = "vt_outdoor_silent"  # W21: the plugin's repair issue, with its entry's ID after
 CALLING_WITHIN_S = 600.0
 
 
@@ -274,7 +276,92 @@ async def T3(r: Run):
         await r.zones()
 
 
-SCENARIOS.update({f.__name__: f for f in (T2, T3, W2)})
+async def outdoor_issue(r: Run) -> bool:
+    """Whether Home Assistant shows the plugin's repair issue about VT's silent outdoor sensor."""
+    return any(
+        str(issue.get("issue_id", "")).startswith(OUTDOOR_ISSUE) for issue in await r.ha.issues()
+    )
+
+
+async def T6(r: Run):
+    """the outdoor sensor VT watches is lost (W21): with the bedroom's safety delay at 10 min and
+    the room 2 K under its target, the plugin's warning and its repair issue come about halfway
+    to the delay, before VT cuts the room's heat; once VT has cut it, the room is named and the
+    warning goes on; the sensor back, both go"""
+    alarm = "alarm_outdoor_silent"
+    entry = await r.ha.entry("versatile_thermostat", BEDROOM)
+    own = {"use_advanced_central_config": False, "safety_delay_min": SAFETY_MIN}
+    nudger: asyncio.Task | None = None
+
+    async def stop_nudging() -> None:
+        nonlocal nudger
+        if nudger is not None:
+            nudger.cancel()
+            with contextlib.suppress(asyncio.CancelledError):
+                await nudger
+            nudger = None
+
+    async def warned() -> bool:
+        return await r.s(alarm) == "on" and await outdoor_issue(r)
+
+    async def quiet() -> bool:
+        return await r.s(alarm) == "off" and not await outdoor_issue(r)
+
+    async def held() -> bool:
+        return bool(await r.attr(alarm, "rooms_held"))
+
+    try:
+        # The bench's outdoor value stands still, so its clock may be old as VT reloads the room:
+        # it moves from before the save.
+        nudger = asyncio.ensure_future(nudge_outdoor(r))
+        if not await set_vt_fields(r.ha.rest, entry["entry_id"], "advanced", own):
+            raise NotRun("VT's bedroom offers no safety delay of its own in its advanced form")
+        await r.ha.wait(60)  # VT reloads the zone
+        await r.zones()
+        cold = dict(ZONES)[BEDROOM] - COLD_K
+        await r.sim("set_room_temperature", zone=BEDROOM, temperature=cold)
+        calling = await r.ha.until(
+            lambda: calls_at_safety_minimum(r, BEDROOM), CALLING_WITHIN_S, 15
+        )
+        if not r.check(calling is not None, f"the bedroom calls at VT's safety minimum: {calling}"):
+            return
+        r.check(await quiet(), f"no warning first: {await r.s(alarm)}")
+        await r.sim("set_room_temperature", zone=BEDROOM, temperature=cold + 0.1)
+        await stop_nudging()
+        await r.sim("fail_signal", signal="outdoor")
+        await r.sim("freeze_room_sensor", zone=BEDROOM)
+        got = await r.ha.until(warned, SAFETY_MIN * 60, 5)
+        state = await vt_safety(r, BEDROOM)
+        r.check(
+            got is not None and got >= SAFETY_MIN * 30 - 60 and state == "off",
+            f"warned after {got and round(got / 60, 1)} min, VT's safety mode {state}",
+        )
+        r.check(not await held(), f"no room cut yet: {await r.attr(alarm, 'rooms_held')}")
+        cut = await r.ha.until(held, (SAFETY_MIN + 10) * 60, 15)
+        r.check(
+            cut is not None and await vt_safety(r, BEDROOM) == "on",
+            f"VT cut the bedroom, which the warning names: {await r.attr(alarm, 'rooms_held')}",
+        )
+        await r.ha.wait(600)
+        r.check(await warned() and await held(), "10 min on, the warning and its issue still there")
+        await r.sim("fail_signal", signal="outdoor", failed=False)
+        nudger = asyncio.ensure_future(nudge_outdoor(r))
+        await r.sim("freeze_room_sensor", zone=BEDROOM, frozen=False)
+        gone = await r.ha.until(quiet, 300, 5)
+        r.check(gone is not None, f"the sensor back: both gone after {gone and round(gone)} s")
+    finally:
+        await stop_nudging()
+        await r.sim("fail_signal", signal="outdoor", failed=False)
+        await r.sim("freeze_room_sensor", zone=BEDROOM, frozen=False)
+        with contextlib.suppress(Exception):
+            await set_vt_fields(
+                r.ha.rest, entry["entry_id"], "advanced", {"use_advanced_central_config": True}
+            )
+        await r.sim("set_outdoor", temperature=OUTDOOR)
+        await r.zones()
+
+
+SCENARIOS.update({f.__name__: f for f in (T2, T3, T6, W2)})
 
 
 # --- I14.8: thermostats VT's central boiler does not count (T4, T5) ---------------------------

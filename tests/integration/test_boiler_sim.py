@@ -21,6 +21,7 @@ from pytest_homeassistant.common import async_fire_time_changed
 pytestmark = pytest.mark.usefixtures("enable_custom_integrations")
 START = datetime(2026, 1, 12, 8, tzinfo=UTC)
 COMPONENTS = Path(__file__).resolve().parents[2] / "sim/custom_components"
+GATEWAY_RESTARTS = "sensor.boiler_sim_gateway_restarts"
 READ_BACK = "sensor.otgw_sim_boiler_control_setpoint"
 CH_ENABLE = "binary_sensor.otgw_sim_boiler_master_ch_enabled"
 ROOM_SETPOINT = "sensor.otgw_sim_thermostat_room_setpoint"
@@ -217,9 +218,12 @@ async def test_the_stub_shows_the_acknowledgement_then_what_the_boiler_gets(
     await gateway(hass, "set_central_heating_ovrd", ch_override=True)  # returns: dropped
     await scenario(hass, "fail_signal", signal="gateway", failed=False)
     assert value(hass, CH_ENABLE) == "off"  # CH=1 never arrived
+    assert value(hass, GATEWAY_RESTARTS) == "0"
     await gateway(hass, "reset_gateway")
     assert value(hass, READ_BACK) == "unavailable"  # restarting
+    assert value(hass, GATEWAY_RESTARTS) == "unavailable"  # W29: with the gateway
     await advance(hass, freezer, 20)
+    assert value(hass, GATEWAY_RESTARTS) == "1"  # counted once it is back
     assert value(hass, CH_ENABLE) == "on"  # the reset cleared CH=0
     await gateway(hass, "set_max_modulation", level=30)
     await gateway(hass, "send_transparent_command", transp_cmd="cs", transp_arg="47")

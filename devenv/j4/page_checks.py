@@ -187,6 +187,44 @@ def request_problems(answer: Mapping[str, Any]) -> list[str]:
     return problems
 
 
+def restarts_problems(answer: Any, restarts: int) -> list[str]:
+    """W29: the page's ``gateway`` answer once the indicator showed ``restarts`` restarts since it
+    was picked: the group's five keys, its state "ok", the counts of a day and of seven days,
+    fewer than kept at most, the last one's moment where there was one, and since when it is
+    followed, not after the last restart."""
+    group = answer.get("gateway") if isinstance(answer, Mapping) else None
+    if not isinstance(group, Mapping):
+        return [f"no group: {answer!r}"]
+    problems = [
+        f"no {key!r}"
+        for key in ("state", "readings", "facts", "lists", "notes")
+        if key not in group
+    ]
+    if group.get("state") != "ok":
+        problems.append(f"state: {group.get('state')!r}")
+    facts = group.get("facts")
+    if not isinstance(facts, Mapping):
+        return [*problems, f"facts: {facts!r}"]
+    problems += [
+        f"{key}: {facts.get(key)!r}, not {restarts}"
+        for key in ("restarts_24h", "restarts_7d")
+        if isinstance(facts.get(key), bool) or facts.get(key) != restarts
+    ]
+    if facts.get("more") is not False:
+        problems.append(f"more: {facts.get('more')!r}")
+    last, since = facts.get("last_restart"), facts.get("since")
+    if not _number(since):
+        problems.append(f"since: {since!r}")
+    if restarts == 0:
+        if last is not None:
+            problems.append(f"no restart, yet the last at {last!r}")
+    elif not _number(last):
+        problems.append(f"last restart: {last!r}")
+    elif _number(since) and last < since:
+        problems.append(f"the last restart {last!r} before the count began {since!r}")
+    return problems
+
+
 def _last_request_problems(last: Any) -> list[str]:
     if last is None:
         return []

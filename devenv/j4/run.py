@@ -53,6 +53,7 @@ from page_checks import (
     installation_problems,
     refusal_problems,
     request_problems,
+    restarts_problems,
     sum_problems,
     window_problems,
 )
@@ -636,6 +637,60 @@ async def C5(r: Run):
         await r.s("control_state") in ("heating", "idle"), f"state {await r.s('control_state')}"
     )
     r.check(await r.alarms_on() == [], f"alarms on: {await r.alarms_on()}")
+
+
+RESTART_INDICATOR = "sensor.boiler_sim_gateway_restarts"
+
+
+async def C8(r: Run):
+    """the gateway's restarts counted (W29): with the simulator's restart counter as the restart
+    indicator, one gateway reset — the page's count of the last 24 h goes from none to 1, the
+    journal has the restart with the seconds until the command went out again, the command is
+    sent again as in C5, no alarm, no hand-back; the indicator taken off after"""
+
+    async def counted() -> object:
+        return await r.ha.ws_cmd({"type": "vtherm_smart_boiler/gateway"})
+
+    await r.options()  # an indicator a broken run left goes: the count begins anew with the next
+    try:
+        await r.options(control={"restart_entity": RESTART_INDICATOR})
+        await r.switch(True)
+        await r.ha.wait(TRACE)
+        problems = restarts_problems(await counted(), 0)
+        r.check(not problems, f"before the reset, none counted: {problems}")
+        t = time.time()
+        await r.sim("reset_gateway")
+        gone, t_back = await _read_back_again(r, 60)
+        await r.ha.wait(25)
+        sp = r.ha.since(gone, "setpoint") if t_back is not None else []
+        r.check(
+            t_back is not None and bool(sp) and sp[0][0] - t_back <= 12,
+            f"the gateway back {t_back and round(t_back - t)} s after the reset, the setpoint sent again: {sp[:1]}",
+        )
+        r.check(await r.override(), "override held again")
+
+        async def one() -> bool:
+            return not restarts_problems(await counted(), 1)
+
+        await r.ha.until(one, 60, 5)
+        answer = await counted()
+        r.check(not restarts_problems(answer, 1), f"one restart counted: {answer}")
+        d = await r.ha.ws_cmd({"type": "vtherm_smart_boiler/journal", "since": t - 5})
+        told = [e for e in (d or {}).get("entries", []) if e.get("kind") == "interface_restart"]
+        r.check(
+            len(told) == 1 and isinstance(told[0].get("duration"), (int, float)),
+            f"the journal has the restart once, with its seconds: {told}",
+        )
+        await r.ha.wait(60)
+        r.check(0 not in [v for _k, v in r.cmds(t, "setpoint")], "no hand-back")
+        r.check(
+            await r.s("control_state") in ("heating", "idle"), f"state {await r.s('control_state')}"
+        )
+        r.check(await r.alarms_on() == [], f"alarms on: {await r.alarms_on()}")
+    finally:
+        await r.switch(False)
+        await r.ha.wait(10)
+        await r.options()
 
 
 async def _read_back_known(r: Run) -> bool:
@@ -1318,6 +1373,7 @@ SCENARIOS = {
         C3,
         C4,
         C5,
+        C8,
         D1,
         D2,
         D3,
@@ -1362,6 +1418,7 @@ BASE_EXPECT: dict[str, dict[str, object]] = {
         # scenario on one of them is not run (J4 of 2026-11-18).
         "curve.shift": 1.3,
         "circuit.max_flow": None,
+        "restart_entity": None,  # W29: C8 picks one and takes it off
         "vt_boiler_helper": "input_boolean.j4_vt_central_boiler",  # I12.8
         "comfort_correction": False,
         "curve.slope": 0.97,

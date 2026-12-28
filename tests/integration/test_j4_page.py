@@ -405,6 +405,56 @@ def test_the_request_check_finds(change: dict[str, Any], found: str) -> None:
     assert any(found in problem for problem in problems), problems
 
 
+RESTARTS = {
+    "state": "ok",
+    "readings": [],
+    "facts": {
+        "restarts_24h": 1,
+        "restarts_7d": 1,
+        "more": False,
+        "last_restart": 500.0,
+        "since": 100.0,
+    },
+    "lists": {},
+    "notes": [],
+}
+
+
+@pytest.mark.parametrize(
+    ("change", "facts", "found"),
+    [
+        ({"state": "unavailable"}, {}, "state"),
+        ({"facts": None}, {}, "facts"),
+        ({}, {"restarts_24h": 2}, "restarts_24h: 2, not 1"),
+        ({}, {"restarts_24h": True}, "restarts_24h: True"),
+        ({}, {"restarts_7d": None}, "restarts_7d: None"),
+        ({}, {"more": True}, "more"),
+        ({}, {"last_restart": None}, "last restart"),
+        ({}, {"since": None}, "since"),
+        ({}, {"since": 600.0}, "before the count began"),
+    ],
+)
+def test_the_restarts_check_finds(
+    change: dict[str, Any], facts: dict[str, Any], found: str
+) -> None:
+    """W29: C8's reading of the page's group after one restart; none yet is well with a count of
+    0 and no last one."""
+    assert checks.restarts_problems({"gateway": RESTARTS}, 1) == []
+    none_yet = RESTARTS["facts"] | {"restarts_24h": 0, "restarts_7d": 0, "last_restart": None}
+    assert checks.restarts_problems({"gateway": RESTARTS | {"facts": none_yet}}, 0) == []
+    late = none_yet | {"last_restart": 500.0}
+    assert checks.restarts_problems({"gateway": RESTARTS | {"facts": late}}, 0)
+    group = RESTARTS | {"facts": RESTARTS["facts"] | facts} | change
+    problems = checks.restarts_problems({"gateway": group}, 1)
+    assert any(found in problem for problem in problems), problems
+
+
+@pytest.mark.parametrize("answer", [None, {}, {"gateway": None}, "gateway"])
+def test_the_restarts_check_finds_no_group(answer: Any) -> None:
+    """W29: no answer, or no indicator picked: C8 says so rather than counting none."""
+    assert any("no group" in problem for problem in checks.restarts_problems(answer, 0))
+
+
 DIAGNOSIS = {
     "starts_method": "plain",
     "provisional": True,

@@ -49,6 +49,7 @@ def test_without_a_tank_the_installation_runs_as_before() -> None:
     assert with_none.memory() == {
         "tank": None,
         "counters": {"failed_ignitions": 0, "flame_losses": 0},
+        "gateway_restarts": 0,  # W29
     }
 
 
