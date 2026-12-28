@@ -991,8 +991,10 @@ def _steady(series: Series[float], start: float, end: float, max_range: float) -
 
 
 # A pump runs on after the burner, and rooms close their valves as they warm: only a closed
-# circuit that lasts this long is a warning (S28; one boiler seen running on for 15 min, L3).
-LOW_FLOW_HOLD_S = 15 * 60.0
+# circuit that lasts this long is a warning (S28). 5 minutes by the owner's word of 2026-12-28,
+# 15 before: a pump that runs on longer — one boiler was seen to for 15 min (L3) — with every way
+# closed now gives the warning too; W61 looks at it again.
+LOW_FLOW_HOLD_S = 5 * 60.0
 
 
 def low_flow(
