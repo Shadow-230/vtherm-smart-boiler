@@ -806,7 +806,7 @@ oraz przyjmuje typy odbiorników ciepła swoich stref (S-33); palnik jest wspól
 
 - Rdzeń używa tylko danych VT, przez `vtherm_api` (I12.7): cyklu pracy i otwarcia zaworu, które
   podaje hak mocy VT, temperatury pokojowej względem celu i tego, czy urządzenie działa. Jeden
-  wyjątek: zawory i przekaźniki pokoi to własne urządzenia użytkownika, które VT nazywa
+  wyjątek: zawory i przekaźniki pokoi to własne urządzenia użytkownika, które VT wskazuje
   w `entry_infos`; ich stan jest czytany z Home Assistanta, tylko dla ostrzeżenia o małym
   przepływie, nigdy dla sterowania.
 - Wtyczka nie czyta niczego ze SmartPI ani z Auto-TPI i nie wstrzymuje nauki żadnej strefy (I12.9,
@@ -1871,9 +1871,10 @@ jak zapisane; pokazywane w jednostce Home Assistanta, I14.13):
 - Ostrzeżenie o małym przepływie, gdy wszystkie drogi dla wody są zamknięte od 15 minut, a pompa
   pracuje (pompa pracuje jeszcze po wyłączeniu palnika) — wymaga sygnału pracy pompy lub aktywnego
   c.o.; wyłączone podczas c.w.u. i gdy zadeklarowano obejście lub sprzęgło hydrauliczne. Zawór
-  liczy się według własnego otwarcia, pokój na przekaźniku według przekaźnika; pokój, którego nie
-  da się odczytać, zostawia się pozostałym, albo ostrzeżenie trzyma swój stan przez godzinę.
-  Zwykła głowica bez otwarcia zostawia je nieaktywne. Tylko informuje.
+  liczy się według własnego otwarcia, pokój na przekaźniku według przekaźnika. Pokój, którego nie
+  da się odczytać, nie rozstrzyga: ostrzeżenie kasuje inny, otwarty pokój, a gdy żaden nie jest
+  otwarty, trzyma ono swój stan przez godzinę. Głowica, która nie podaje otwarcia, zostawia
+  ostrzeżenie nieaktywne. Tylko informuje.
 
 Wartości domyślne opcji bezpieczeństwa i dlaczego (każdą sprawdzamy ponownie na danych
 prawdziwych kotłów):

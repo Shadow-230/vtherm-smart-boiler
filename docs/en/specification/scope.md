@@ -1764,9 +1764,9 @@ in K, as stored; shown in Home Assistant's unit, I14.13):
 - Low-flow warning when every way for the water has been closed for 15 minutes while the pump
   runs (the pump runs on after the burner) — needs a pump-running or CH-active signal; off during
   hot water and when a bypass or low-loss header is declared. A valve counts by its own opening,
-  a room on a relay by its relay; a room that cannot be read is left to the others, or the
-  warning keeps its state for an hour. A plain thermostat head with no opening leaves it
-  inactive. It only informs.
+  a room on a relay by its relay. A room that cannot be read does not decide: another one that is
+  open clears the warning, and with none open it keeps its state for an hour. A thermostat head
+  that gives no opening leaves the warning inactive. It only informs.
 
 Defaults of the safety options and why (each is checked again on real boilers' data):
 

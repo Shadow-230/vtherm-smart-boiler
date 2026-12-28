@@ -443,7 +443,9 @@ Fine-Grained Demand on 2026-12-14 and are kept here as the record.
        that drops out for a moment starts the 15 minutes again, as every gap in what is judged does.
     6. The rules are pure, in `core/water_path.py`: `valve_reading(state, maximum)`, `widest_valve(openings)` and
        `relay_path(active, started, states, inverted)`, each 0 to 1 or `None`; the link only reads.
-    7. The texts "Every zone's valve opening" and "A zone without a valve opening" say it in both languages.
+    7. The texts say it in both languages: "Every zone's valve opening or relay state", "A zone whose valve
+       or relay cannot be read now", and the help text of **Bypass or low-loss header**, which names a
+       radiator outside VT too.
   - **What it changes for a house with relays:** the warning works there for the first time. Where water has a
     way the plugin does not see — a radiator outside VT, an automatic bypass — it warns falsely until
     **Bypass or low-loss header** is ticked, or the open radiator is marked as outside the boiler on purpose.

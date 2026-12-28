@@ -92,7 +92,7 @@
           "outdoor": "A real outdoor sensor, raw — not a template that falls back to a forecast, which hides a failed sensor. For the curve and degree-days; a stuck or far-off reading is left out.",
           "weather": "Its temperature stands in for a missing or suspect outdoor sensor; its forecasts are recorded for later. No data leaves Home Assistant.",
           "max_ch_setpoint": "The highest water temperature in heating; control never writes above it. Too low: heating counts as hot water, and rooms stay cold in hard frost.",
-          "bypass": "Tick with an automatic bypass valve or a low-loss header: closed valves cannot stop the flow, so the low-flow warning is off. A wrong tick gives false warnings or misses a real one."
+          "bypass": "Tick with an automatic bypass valve, a low-loss header or another way for the water the plugin does not see, such as a radiator outside VT: the low-flow warning is then off. A wrong tick gives false warnings or misses a real one."
         }
       },
       "hot_water": {
@@ -672,7 +672,7 @@
           "outdoor": "A real outdoor sensor, raw — not a template that falls back to a forecast, which hides a failed sensor. For the curve and degree-days; a stuck or far-off reading is left out.",
           "weather": "Its temperature stands in for a missing or suspect outdoor sensor; its forecasts are recorded for later. No data leaves Home Assistant.",
           "max_ch_setpoint": "The highest water temperature in heating; control never writes above it. Too low: heating counts as hot water, and rooms stay cold in hard frost.",
-          "bypass": "Tick with an automatic bypass valve or a low-loss header: closed valves cannot stop the flow, so the low-flow warning is off. A wrong tick gives false warnings or misses a real one."
+          "bypass": "Tick with an automatic bypass valve, a low-loss header or another way for the water the plugin does not see, such as a radiator outside VT: the low-flow warning is then off. A wrong tick gives false warnings or misses a real one."
         }
       },
       "hot_water": {
@@ -2623,7 +2623,7 @@
               "pressure_high_threshold": "A high-pressure limit below the safety valve's rating",
               "condensing_boiler": "A condensing boiler set under “Connection and boiler type”",
               "zone_data": "Versatile Thermostat zones with data",
-              "valve_openings": "Every zone's valve opening or relay",
+              "valve_openings": "Every zone's valve opening or relay state",
               "no_bypass": "No bypass or low-loss header (one is declared)",
               "weather_entity": "A weather entity",
               "control": "Control set up in the options",

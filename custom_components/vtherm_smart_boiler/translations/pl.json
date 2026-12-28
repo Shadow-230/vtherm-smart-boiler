@@ -92,7 +92,7 @@
           "outdoor": "Prawdziwy czujnik zewnętrzny, surowy — nie szablon, który przechodzi na prognozę, bo to ukrywa awarię czujnika. Do krzywej i stopniodni; zawieszony albo odbiegający odczyt jest pomijany.",
           "weather": "Jej temperatura zastępuje brakujący albo podejrzany czujnik zewnętrzny; jej prognozy są zapisywane na później. Żadne dane nie opuszczają Home Assistant.",
           "max_ch_setpoint": "Najwyższa temperatura wody przy ogrzewaniu; sterowanie nigdy nie zapisuje więcej. Za niska: ogrzewanie liczy się jako ciepła woda, a pokoje marzną w mrozie.",
-          "bypass": "Zaznacz przy automatycznym zaworze bypassu albo sprzęgle hydraulicznym: zamknięte zawory nie zatrzymają przepływu, więc ostrzeżenie o małym przepływie jest wyłączone. Zły wybór daje fałszywe ostrzeżenia albo przemilcza prawdziwe."
+          "bypass": "Zaznacz przy automatycznym bypassie, sprzęgle hydraulicznym albo innej drodze wody, np. grzejniku poza VT: ostrzeżenie o małym przepływie jest wtedy wyłączone. Zły wybór daje fałszywe ostrzeżenia albo przemilcza prawdziwe."
         }
       },
       "hot_water": {
@@ -672,7 +672,7 @@
           "outdoor": "Prawdziwy czujnik zewnętrzny, surowy — nie szablon, który przechodzi na prognozę, bo to ukrywa awarię czujnika. Do krzywej i stopniodni; zawieszony albo odbiegający odczyt jest pomijany.",
           "weather": "Jej temperatura zastępuje brakujący albo podejrzany czujnik zewnętrzny; jej prognozy są zapisywane na później. Żadne dane nie opuszczają Home Assistant.",
           "max_ch_setpoint": "Najwyższa temperatura wody przy ogrzewaniu; sterowanie nigdy nie zapisuje więcej. Za niska: ogrzewanie liczy się jako ciepła woda, a pokoje marzną w mrozie.",
-          "bypass": "Zaznacz przy automatycznym zaworze bypassu albo sprzęgle hydraulicznym: zamknięte zawory nie zatrzymają przepływu, więc ostrzeżenie o małym przepływie jest wyłączone. Zły wybór daje fałszywe ostrzeżenia albo przemilcza prawdziwe."
+          "bypass": "Zaznacz przy automatycznym bypassie, sprzęgle hydraulicznym albo innej drodze wody, np. grzejniku poza VT: ostrzeżenie o małym przepływie jest wtedy wyłączone. Zły wybór daje fałszywe ostrzeżenia albo przemilcza prawdziwe."
         }
       },
       "hot_water": {
@@ -2623,7 +2623,7 @@
               "pressure_high_threshold": "Limit wysokiego ciśnienia poniżej ciśnienia zaworu bezpieczeństwa",
               "condensing_boiler": "Kocioł kondensacyjny ustawiony w „Połączenie i typ kotła”",
               "zone_data": "Strefy Versatile Thermostat z danymi",
-              "valve_openings": "Otwarcie zaworu lub przekaźnik każdej strefy",
+              "valve_openings": "Otwarcie zaworu lub stan przekaźnika każdej strefy",
               "no_bypass": "Brak obejścia lub sprzęgła hydraulicznego (zadeklarowano je)",
               "weather_entity": "Encja pogody",
               "control": "Sterowanie ustawione w opcjach",

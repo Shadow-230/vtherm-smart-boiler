@@ -91,8 +91,9 @@ where the setpoint lapses by itself and control stays on.
   never by the reading of the moment. A valve is read from its own entity (state over its `max`
   attribute, 100 where it has none) named in `entry_infos`: `underlying_entity_ids` for an
   `over_valve`, `opening_degree_entity_ids` for an `over_climate` with a regulated valve. A relay
-  is open while VT says a device is active and closed while every relay it drives reads off
-  (`inverse_switch_command` turns an inverted relay round). The entity is the user's own device,
+  is open while VT says a device is active, and closed once VT has started the thermostat, says
+  none is active and every relay it drives reads off (`inverse_switch_command`: a relay that
+  works the other way round). The entity is the user's own device,
   read from Home Assistant as the window sensor is, and not `vtherm_api`'s valve hook: that hook
   tells nothing for an `over_valve` or a relay, and the opening VT writes differs from the share
   it tells (minimum opening, maximum closing, opening threshold). The rules are pure, in
