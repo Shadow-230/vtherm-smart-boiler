@@ -129,7 +129,7 @@ the water temperature after them).
 - **Later, the order set when planned:**
   - a second circuit through the boiler — OpenTherm CH2, EMS-ESP HC2–HC4, two circuits fed straight
     from the boiler —, with W32 (the water following the emitters that call, in any layout);
-  - more mixing valves and pumps (W14's rest), with W9;
+  - more mixing valves and pumps (W14's rest), with W9 and W61;
   - the water temperature: W11's successor after its analysis, W12, W13;
   - the thermostat-like mode: W16, then W17;
   - the boiler known better: scope's S-60 read-only items (MemberID and supported messages, the
@@ -330,6 +330,48 @@ Fine-Grained Demand on 2026-12-14 and are kept here as the record.
   - Kept by the owner on 2026-12-15, with a narrow exception in scope §9 (written by 0.2.5's W19):
     its aim is the pump (less wear) and the bypass, not gas. After 0.4, whose W10 counts how often
     the pump runs on against closed valves.
+- **W61 The boiler starts only with enough valves open: a least sum of openings** (the owner's idea,
+  2026-12-28, after VT's discussion #2369; written down only, nothing built). An installation with no
+  bypass has little water flow while one or two valves are barely open. Today the plugin only warns, and
+  only once every valve is at 5 % or less for 15 minutes (`low_flow`).
+  - **Settled by the owner** (2026-12-28):
+    - Two settings: the boiler may start above X % and stops below Y %. The two may not be equal; read
+      so: Y must be lower than X, and the form refuses anything else.
+    - The guard takes the pump's overrun into account.
+  - **Asked by the owner, open:** whether the plugin gives out, through an API, the limit from which it
+    lets the boiler start.
+  - **Proposed, not decided:**
+    - Off by default, for any house and boiler; the target group "Later" is a proposal too.
+    - After a stop the pump still runs, so until it stops the plugin does not let the valves close below
+      the minimum. This goes with W9, which holds one valve, the last open one: which of the two rules
+      holds is to be settled. It meets W9's limits too: VT's hook is asked only when VT writes a valve,
+      so it can keep a valve open but not open a closed one, and only for an `over_climate` whose valve
+      VT regulates directly. Scope §9 allows today the last open valve alone.
+    - Outside the overrun the plugin never forces a valve open, to warm other zones or for the sum.
+    - What is given out: whether the boiler may start, the reason, the limit and the sum now. Smart
+      Boiler works out the sum; Zone Boiler Demand only reads the result and shows the reason. There it
+      is planned after its 0.1, for now as an action of that plugin, as `vtherm_api` 0.15.0 has no place
+      for it. The two projects agree on its form.
+  - **Checked in VT 13.0.2's code** (2026-12-28, read, not run): where the plugin holds the boiler off by
+    itself while VT calls, Auto-TPI may learn from cycles without heat. It skips a cycle only where VT's
+    own central boiler was off all through the zone's heating phase (`_central_boiler_ran`,
+    `was_on_between`), and VT counts the boiler as on from its own command, whatever the plugin does with
+    the boiler. Where the call itself is held back, by the plugin that decides for VT, VT's boiler is off
+    and Auto-TPI skips the cycle.
+  - **To settle in its step plan:**
+    - whether the plugin may hold the burner against VT's call at all (the same open decision as W2, W5
+      and W8; scope §3, principle 12, rules it out today), or only passes its answer on, and then what
+      it does in a house without Zone Boiler Demand;
+    - the cold room: one room calling alone may never reach X, and would stay cold, in frost too. What
+      lets it heat, and what warns the user;
+    - the sum falling below Y while the boiler heats: stop at once or after a wait, so that the guard
+      itself does not make the boiler start more often;
+    - zones that give no opening in percent: relays, and thermostats VT does not regulate the valve of;
+    - an opening not known or out of date;
+    - small openings that let no water through (in #2369 water flows only from 11–22 %): whether they
+      count, and from what opening.
+  - Never offered as a replacement for a bypass the boiler's maker asks for: the sum of openings only
+    stands in for the flow, which depends on the valves, the pipes and the pump.
 - **W10 The flow diagnostics** count the pump's overrun and its running on in frost; the boiler's
   power from a smart plug may be picked as the pump's signal (about 20 W for the pump there).
 
