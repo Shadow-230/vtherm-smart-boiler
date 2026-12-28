@@ -813,6 +813,13 @@
       start_difference: combi ? null : { kelvin: 5.4, charges: 9 },
     };
   };
+  // How often the gateway restarted (W29), as the plugin's command answers it — sample values:
+  // two in the last seven days, the last one 30 hours ago.
+  const sampleGateway = () => {
+    const now = Date.now() / 1000;
+    const facts = { restarts_24h: 0, restarts_7d: 2, more: false, last_restart: now - 30 * 3600, since: now - 20 * 86400 };
+    return { at: now, gateway: { state: "ok", readings: [], facts, lists: {}, notes: [] } };
+  };
   // "Heat hot water now" as a request (I22.3), as the plugin's command answers it — sample
   // values: asked 4 minutes ago, the charge it brought begun a minute later; a press turns one on.
   const sampleRequest = (phase = request) => {
@@ -847,6 +854,7 @@
       : m.type === "vtherm_smart_boiler/curve/save" ? ((window.lastSave = m), { saved: true, errors: {} })
       : m.type === "vtherm_smart_boiler/curve" ? sampleCurve(m)
       : m.type === "vtherm_smart_boiler/hot_water" ? sampleHotWater(m)
+      : m.type === "vtherm_smart_boiler/gateway" ? sampleGateway()
       : m.type === "vtherm_smart_boiler/hot_water_request" ? sampleRequest()
       : m.type === "vtherm_smart_boiler/hot_water_request/start"
         ? ((window.lastStart = m),
