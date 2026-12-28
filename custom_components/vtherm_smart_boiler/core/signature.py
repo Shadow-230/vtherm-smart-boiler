@@ -13,6 +13,10 @@ overlap: how much more or less gas a day under control took there — each line'
 range. Where the two ranges overlap, no difference is shown: daily signatures with correlated
 days give ranges too narrow otherwise (Gondian and Thiery 2026), and the independent evidence of
 control savings is weak (Lomas et al. 2018).
+
+W63: the days can be limited to one gas source (``energy_signature``'s ``gas_key``), so a meter
+and an estimate, or two meters, never stand in one line; each group also tells how many heating
+days it has and the temperatures they spread over, for the page's reason when there is no line.
 """
 
 from __future__ import annotations
@@ -68,6 +72,10 @@ class SignatureFit:
     reason: NoLine | None  # why there is no line
     # The fit behind the line, for its ranges (I13.4); not shown itself.
     fitted: Line | None = None
+    # W63: the heating days of the group and the kelvins their outdoor temperatures spread over
+    # (``None`` without a day), so the page says how far a group is from what a line needs.
+    days: int = 0
+    spread: float | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -94,12 +102,21 @@ class Signature:
     observing: SignatureFit
     control: SignatureFit
     comparison: Comparison | None
+    # W63: the days that would have been shown but for their gas source (``gas_key`` given).
+    left_out: int = 0
 
 
-def energy_signature(days: Iterable[DaySummary], threshold: float | None) -> Signature:
+def energy_signature(
+    days: Iterable[DaySummary], threshold: float | None, gas_key: str | None = None
+) -> Signature:
     """The signature of ``days``; ``threshold``: the heating threshold in use, °C (``None``:
-    every day with heating gas is a heating day)."""
+    every day with heating gas is a heating day). W63, ``gas_key``: the key of the gas source in
+    use (``coordinator.gas_key``) — ``None`` takes every day; a text, only the days measured with
+    that very source, so two sources never stand in one line; ``""`` (no source in use), none.
+    The days left out for it are counted in ``left_out``. A day the outdoor cut-off held is
+    fitted as any other: the gas it saves is part of what control does."""
     shown: list[SignatureDay] = []
+    left_out = 0
     for day in sorted(days, key=lambda d: d.start):
         length = day.end - day.start
         if (
@@ -109,36 +126,42 @@ def energy_signature(days: Iterable[DaySummary], threshold: float | None) -> Sig
             or day.observed_s < FIT_COVERAGE * length
         ):
             continue
+        if gas_key is not None and (gas_key == "" or day.gas_key != gas_key):
+            left_out += 1
+            continue
         gas = day.gas * DAY / length
         heating = gas > 0 and (threshold is None or day.outdoor_mean < threshold)
         shown.append(SignatureDay(day.start, day.outdoor_mean, gas, day.under_control, heating))
     observing = _fit([d for d in shown if d.fitted and not d.controlled])
     control = _fit([d for d in shown if d.fitted and d.controlled])
-    return Signature(tuple(shown), observing, control, _compare(observing, control))
+    return Signature(
+        tuple(shown), observing, control, _compare(observing, control), left_out=left_out
+    )
 
 
 def _fit(days: list[SignatureDay]) -> SignatureFit:
     """The line through ``days`` (in time order), or why there is none."""
-    if len(days) < MIN_FIT_DAYS:
-        return SignatureFit(None, NoLine.TOO_FEW_DAYS)
     xs = [d.outdoor for d in days]
+    spread = max(xs) - min(xs) if xs else None
+    if len(days) < MIN_FIT_DAYS:
+        return SignatureFit(None, NoLine.TOO_FEW_DAYS, days=len(days), spread=spread)
     ys = [d.gas for d in days]
-    if max(xs) - min(xs) < MIN_OUTDOOR_SPREAD_K:
-        return SignatureFit(None, NoLine.TOO_LITTLE_SPREAD)
+    if spread is None or spread < MIN_OUTDOOR_SPREAD_K:
+        return SignatureFit(None, NoLine.TOO_LITTLE_SPREAD, days=len(days), spread=spread)
     adjacent = [after.start - before.start <= NEXT_DAY_S for before, after in pairwise(days)]
     # Seven days over 8 K or more: a spread, so a line.
     fitted = cast(Line, fit_line(xs, ys, adjacent))
     if fitted.slope >= 0:
-        return SignatureFit(None, NoLine.NOT_HEATING)
+        return SignatureFit(None, NoLine.NOT_HEATING, days=len(days), spread=spread)
     mean_y = sum(ys) / len(ys)
     # A falling line means the gas varies: ``total`` is above zero.
     total = sum((y - mean_y) ** 2 for y in ys)
     residual = sum((y - fitted.at(x)) ** 2 for x, y in zip(xs, ys, strict=True))
     r_squared = 1.0 - residual / total
     if r_squared < MIN_QUALITY:
-        return SignatureFit(None, NoLine.TOO_SCATTERED)
+        return SignatureFit(None, NoLine.TOO_SCATTERED, days=len(days), spread=spread)
     line = SignatureLine(fitted.slope, fitted.intercept, min(xs), max(xs), fitted.n, r_squared)
-    return SignatureFit(line, None, fitted)
+    return SignatureFit(line, None, fitted, days=len(days), spread=spread)
 
 
 def _compare(observing: SignatureFit, control: SignatureFit) -> Comparison | None:

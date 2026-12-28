@@ -21,7 +21,11 @@ diagnosis can weigh each band to a reference season (``core.season``). I16.4 add
 starts split by their trigger (``core.starts``), shown beside the diagnosis's starts. W53 adds
 the heating burns by band of their water temperature — long, short and undecided
 (``core.water_bands``, W54) —, the evidence of the minimum flow temperature for mild weather. I18.1:
-the Boiler page's own windows find their burns the same way (``summarize_window``).
+the Boiler page's own windows find their burns the same way (``summarize_window``). W63 adds two
+more: the hours of the day in which the flame was not known for most of the hour
+(``unseen_hours``), so the page tells an hour with no starts from an hour with no data, and the
+key of the gas source the day was measured with (``DaySummary.gas_key``), so the energy signature
+never draws two sources in one line.
 """
 
 from __future__ import annotations
@@ -57,7 +61,7 @@ from .metrics import (
 from .monitor import MonitorOptions, MonitorSummary, full_rate_s, summarize
 from .parameters import Estimate, ParameterKey, ParameterSet
 from .season import BandFigures, band_of, banded_load_share, reference_weights, weigh
-from .series import Series, duration_where, time_weighted_mean
+from .series import Series, duration_where, known_duration, time_weighted_mean
 from .signal_check import OutdoorStatus, check_outdoor
 from .signals import Signal
 from .starts import StartSplit, classify_starts, split_starts
@@ -100,6 +104,12 @@ CONTROLLED_DAY_S = HOUR
 # ones counted at the end (provisional, K4).
 OUTDOOR_LOW = -30
 OUTDOOR_HIGH = 30
+# W63: an hour counts as seen where the flame was known for this much of it (the day's own
+# coverage, ``FIT_COVERAGE``); and the last hour a day can have, 0 to 25 — a day is 23 to 26 hours
+# at most (``DAY_LENGTH_TOLERANCE_S``), and the page reads no more than 26 entries of
+# ``hourly_starts``.
+HOUR_COVERAGE = 0.9
+MAX_UNSEEN_HOUR = 25
 
 type OutdoorSeconds = tuple[tuple[int, float], ...]
 
@@ -163,6 +173,16 @@ class DaySummary:
     # or the bands stored could not be true (the day is kept all the same: the heat loss rests
     # on it).
     water_bands: WaterBands | None = None
+    # W63: the hours from the day's start — as many as ``hourly_starts`` has — in which the flame
+    # was known for less than ``HOUR_COVERAGE`` of the hour, so an hour without starts and an
+    # hour without data are told apart; ``None``: stored before it was kept, and never filled in
+    # later. A stored value that cannot be read as such a list reads as ``None`` and never drops
+    # the day.
+    unseen_hours: tuple[int, ...] | None = None
+    # W63: the key of the gas source the day's gas was measured with (``coordinator.gas_key``),
+    # ``""`` where not known. Apart from ``settings``, which also covers entities that have
+    # nothing to do with the gas. A stored value that is no text reads as ``""``.
+    gas_key: str = ""
 
     @classmethod
     def empty(cls, start: float, end: float) -> DaySummary:
@@ -204,6 +224,8 @@ class DaySummary:
         if self.bands is not None:
             data["bands"] = [[band, figures.to_dict()] for band, figures in self.bands]
         data["water_bands"] = None if self.water_bands is None else self.water_bands.to_stored()
+        if self.unseen_hours is not None:
+            data["unseen_hours"] = list(self.unseen_hours)
         return data
 
     @classmethod
@@ -244,6 +266,27 @@ class DaySummary:
             raw = data.get("start_split")
             return None if raw is None else StartSplit.from_dict(raw)
 
+        def unseen() -> tuple[int, ...] | None:
+            # W63: a list of different whole numbers (no booleans) of 0 to ``MAX_UNSEEN_HOUR``;
+            # anything else reads as not kept, the day itself stays.
+            raw = data.get("unseen_hours")
+            if not isinstance(raw, list):
+                return None
+            hours = [
+                hour
+                for hour in raw
+                if isinstance(hour, int)
+                and not isinstance(hour, bool)
+                and 0 <= hour <= MAX_UNSEEN_HOUR
+            ]
+            if len(hours) != len(raw) or len(set(hours)) != len(hours):
+                return None
+            return tuple(sorted(hours))
+
+        def gas_source_key() -> str:
+            raw = data.get("gas_key")
+            return raw if isinstance(raw, str) else ""
+
         try:
             return cls(
                 start=number("start"),
@@ -276,6 +319,8 @@ class DaySummary:
                 # else reads as not held, the day counted as before the cut-off.
                 cutoff_held=data.get("cutoff_held") is True,
                 water_bands=water(),
+                unseen_hours=unseen(),
+                gas_key=gas_source_key(),
             )
         except OverflowError as err:  # a count of infinity, or a number beyond a float (I19.9)
             raise ValueError(str(err)) from err
@@ -301,6 +346,8 @@ _APART = frozenset(
         "start_split",
         "cutoff_held",
         "water_bands",  # judged where it is read: bands that cannot be true are none (W53)
+        "unseen_hours",  # judged where it is read: anything but a list of hours is none (W63)
+        "gas_key",  # a text, judged where it is read (W63)
     }
 )
 
@@ -445,6 +492,7 @@ def summarize_day(
         controlled_s=duration_where(history.control_state, start, end, _controlled),
         outdoor_s=outdoor_distribution(outdoor_series, start, end),
         hourly_starts=hourly_starts(summary.burns, start, end),
+        unseen_hours=unseen_hours(history.signal(Signal.FLAME), start, end),
         very_short_burns=heating.very_short_burns,
         dhw_gas=summary.dhw_gas,
         hysteresis_median=_hysteresis_median(history, summary.burns, *search),
@@ -539,10 +587,32 @@ def _hysteresis_median(
     return day_median(hysteresis_samples(flow, burns, setpoint, demand=demand))
 
 
+def _hours_of(start: float, end: float) -> int:
+    """How many hours a day ``[start, end)`` is counted in: 24, or 23 or 25 at a clock change."""
+    return max(1, round((end - start) / HOUR))
+
+
+def unseen_hours(flame: Series[bool], start: float, end: float) -> tuple[int, ...]:
+    """W63: the hours from ``start`` — as many as ``hourly_starts`` has, the last one up to
+    ``end`` — in which the flame was known for less than ``HOUR_COVERAGE`` of the hour, in
+    order: an hour with no starts there may be an hour with no data. A flame signal that is not
+    mapped is known nowhere, so every hour is unseen."""
+    count = _hours_of(start, end)
+    unseen = []
+    for hour in range(count):
+        begin = start + hour * HOUR
+        finish = end if hour == count - 1 else begin + HOUR
+        if finish <= begin:
+            continue
+        if known_duration(flame, begin, finish) < HOUR_COVERAGE * (finish - begin):
+            unseen.append(hour)
+    return tuple(unseen)
+
+
 def hourly_starts(burns: Sequence[ClassifiedBurn], start: float, end: float) -> tuple[int, ...]:
     """I10.7: the heating burns whose start was seen in ``[start, end)``, counted in each hour
     from ``start`` — the starts the day counts (``cycle_stats``), hour by hour."""
-    counts = [0] * max(1, round((end - start) / HOUR))
+    counts = [0] * _hours_of(start, end)
     for classified in burns:
         burn = classified.burn
         if classified.kind in CH_KINDS and burn.start_seen and start <= burn.start < end:
@@ -808,6 +878,7 @@ __all__ = [
     "fit_building",
     "outdoor_distribution",
     "summarize_day",
+    "unseen_hours",
     "with_water_bands",
 ]
 
