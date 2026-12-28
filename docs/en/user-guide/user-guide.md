@@ -1997,6 +1997,9 @@ The alarm comes in two cases:
   sensor still reads, the plugin waits 1.5 times the delay instead, so that a healthy sensor behind
   an hourly weather service does not warn night after night.
 
+On the tab **Status and alarms**, and in the widget **Boiler alarms** of the VTherm Dashboard, the
+silent sensor and the rooms VT has cut so far stand right under the warning.
+
 It goes at the latest with the sensor's next new value. Its attributes give the sensors, since
 when they are silent and the rooms VT has cut so far. Rooms over climates are never judged, as VT
 never puts them into safety mode. A room that is switched off, or has its window open, does not
@@ -2741,7 +2744,7 @@ The plugin has no MCP code of its own: Home Assistant serves its tools.
 | Tool | Answers |
 |---|---|
 | Boiler status | whether the burner is on and its modulation, flow and return water, the outdoor temperature, the water pressure, hot water, and the state of control with its reasons |
-| Boiler alarms | the alarms and warnings on now, with their reasons, since when and their evidence, and the six check points |
+| Boiler alarms | the alarms and warnings on now, with their reasons, since when and their evidence, and the six check points; under the warning about the outdoor sensor, the silent sensor and the rooms VT has cut |
 | Boiler journal | what the plugin noted and why, newest first — the last 24 hours by default, at most 7 days |
 | Boiler burner | starts per hour, the median burn, short burns, burner hours, and the boiler diagnosis with its reasons, the days each figure covers, its method and why it is provisional |
 | Heating curve | the curve's slope and shift, the water it gives now, the lowest and highest water, and the suggested minimum flow temperature for mild weather |

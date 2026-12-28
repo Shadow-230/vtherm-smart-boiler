@@ -12,7 +12,9 @@ the plugin send messages. Nothing here changes what is written to a boiler, nor 
 
 ## Start here
 
-Nothing is built; the code starts once the owner says so. **The owner's answers (2026-12-28): W29-Q1 (a),**
+✅ Built, every step but the withdrawn W29.2 (2026-12-28), with W29-Q1 (a). One thing was added to
+W29.1: where a restart could not be counted, the count, short of one, is dropped and begins anew.
+**The owner's answers (2026-12-28): W29-Q1 (a),**
 the user tells the gateway and the guide says how; and W29 goes into 0.3.2, before the common base ("the
 base" here) of [`plan-w26-boiler-counters.md`](plan-w26-boiler-counters.md). So one thing changes: **the
 rows of W29.4 do not wait for the base's card.** They stand by themselves on the page's tab "Status and

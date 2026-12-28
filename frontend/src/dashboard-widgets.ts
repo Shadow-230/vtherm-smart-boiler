@@ -37,7 +37,7 @@ import { Reconnect } from "./reconnect";
 import { circuitFed, circuitWords, schematicView, viewBoxOf, type WaterNow } from "./schematic";
 import { drawingSize, WIDGET_SCALE } from "./schematic-card";
 import { sentSetpoint, sentWhyText, type SentSetpoint } from "./sent-setpoint";
-import { DOMAIN, circuitsFound, entityText, type Localize } from "./status";
+import { DOMAIN, circuitsFound, entityText, outdoorSilenceLines, type Localize } from "./status";
 import { profileZone, userLocale } from "./time";
 import type { HassEntity, HomeAssistant, Installation } from "./types";
 import { entityCelsius, followUnit } from "./units";
@@ -357,6 +357,8 @@ export class DashboardAlarms extends LitElement {
   private alarmRow(alarm: AlarmNow): TemplateResult {
     const open = this.open.has(alarm.key);
     const id = `why-${alarm.key}`;
+    // W21: which outdoor sensor is silent and the rooms VT has cut so far, told without "Why?".
+    const silence = outdoorSilenceLines((k, v) => this.t(k, v), this.hass?.states ?? {}, alarm.key, alarm.entity_id);
     return html`<li class="alarm ${alarm.level}" data-key=${alarm.key}>
       <div class="line">
         <span class="mark ${alarm.level}" aria-hidden="true">!</span>
@@ -366,6 +368,7 @@ export class DashboardAlarms extends LitElement {
           ${this.t("dashboard.widget.alarms.why")}
         </button>
       </div>
+      ${silence.map((line) => html`<p class="found muted small">${line}</p>`)}
       ${open ? this.whyPart(alarm, id) : nothing}
     </li>`;
   }
@@ -535,6 +538,10 @@ export class DashboardAlarms extends LitElement {
       button.why:focus-visible {
         outline: 2px solid var(--primary-color);
         outline-offset: 2px;
+      }
+      .found {
+        margin: 2px 0 2px 30px;
+        overflow-wrap: anywhere;
       }
       .why-part {
         margin: 4px 0 4px 30px;

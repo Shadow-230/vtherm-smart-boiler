@@ -2069,9 +2069,12 @@ Alarm przychodzi w dwóch przypadkach:
   opóźnienie. Gdy czujnik nadal się odczytuje, wtyczka czeka 1,5 raza dłużej, żeby sprawny
   czujnik za godzinną usługą pogody nie ostrzegał noc po nocy.
 
+W zakładce **Stan i alarmy** i w widżecie **Boiler alarms** w VTherm Dashboard milczący czujnik
+i pokoje dotąd ograniczone przez VT stoją zaraz pod ostrzeżeniem.
+
 Alarm znika najpóźniej wraz z następną nową wartością czujnika. Jego atrybuty podają czujniki,
-od kiedy milczą, i pokoje, które VT dotąd ograniczył. Pokoje na klimatach (termostaty typu over_climate) nigdy nie są oceniane, bo VT nigdy nie
-przełącza ich w tryb bezpieczny. Pokój wyłączony albo z otwartym oknem się nie
+od kiedy milczą, i pokoje, które VT dotąd ograniczył. Pokoje na klimatach (termostaty typu
+over_climate) nigdy nie są oceniane, bo VT nigdy nie przełącza ich w tryb bezpieczny. Pokój wyłączony albo z otwartym oknem się nie
 liczy.
 
 Czego to ostrzeżenie nie wykryje: czujnik, który trzyma ostatnią wartość, na przykład z wyczerpaną baterią,
@@ -2823,7 +2826,7 @@ Wtyczka nie ma własnego kodu MCP: jej narzędzia udostępnia Home Assistant.
 | Narzędzie | Odpowiada |
 |---|---|
 | Boiler status | czy palnik się pali i jego modulacja, woda na zasilaniu i powrocie, temperatura na zewnątrz, ciśnienie wody, ciepła woda oraz stan sterowania z powodami |
-| Boiler alarms | alarmy i ostrzeżenia włączone teraz, z powodami, od kiedy trwają i z dowodami, oraz sześć punktów kontroli |
+| Boiler alarms | alarmy i ostrzeżenia włączone teraz, z powodami, od kiedy trwają i z dowodami, oraz sześć punktów kontroli; pod ostrzeżeniem o czujniku zewnętrznym milczący czujnik i pokoje ograniczone przez VT |
 | Boiler journal | co wtyczka zapisała i dlaczego, od najnowszych — domyślnie ostatnie 24 godziny, najwyżej 7 dni |
 | Boiler burner | starty na godzinę, mediana spalania, krótkie spalania, godziny pracy palnika oraz diagnoza kotła z powodami, dniami, które obejmuje każda liczba, metodą i powodem, dla którego jest wstępna |
 | Heating curve | nachylenie i przesunięcie krzywej, woda, którą daje teraz, najniższa i najwyższa woda oraz proponowana minimalna temperatura zasilania na łagodne dni |

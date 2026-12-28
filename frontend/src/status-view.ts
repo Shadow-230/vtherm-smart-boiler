@@ -34,6 +34,7 @@ import {
   lowestWaterWhy,
   lowestWaterWords,
   outdoorCutoff,
+  outdoorSilenceLines,
   reasonCause,
   reasonFigures,
   reasonSentence,
@@ -390,7 +391,9 @@ export class SmartBoilerStatus extends LitElement {
             ),
           )
         : "";
-    const detail = [circuits, waterOf, reason, short, limit, cause].filter(Boolean).join(" · ");
+    // W21: which outdoor sensor is silent, and the rooms VT has cut so far.
+    const silence = outdoorSilenceLines((k, v) => this.t(k, v), this.hass?.states ?? {}, alarm.key, alarm.entityId);
+    const detail = [circuits, waterOf, ...silence, reason, short, limit, cause].filter(Boolean).join(" · ");
     return html`<li>
       <button class="row action" @click=${() => this.moreInfo(alarm.entityId)}>
         <span class="mark ${alarm.severity}" aria-hidden="true">${ICONS[alarm.severity]}</span>
