@@ -38,6 +38,7 @@ from .installation import Circuit
 from .metrics import CH_KINDS
 from .readings import READING_TOLERANCE_K, ZONE_OPEN, ZoneState
 from .series import Series, duration_where
+from .vt_safety import OutdoorSilence
 
 MIN = 60.0
 HOUR = 3600.0
@@ -67,6 +68,7 @@ class AlarmKind(StrEnum):
     HYSTERESIS_DRIFT = "hysteresis_drift"
     LOW_FLOW = "low_flow"
     CIRCUIT_TOO_HOT = "circuit_too_hot"
+    OUTDOOR_SILENT = "outdoor_silent"  # W21: VT gets nothing new from its outdoor sensor
 
 
 class Level(StrEnum):
@@ -1131,6 +1133,25 @@ def circuit_too_hot(
     active = now - since >= hold_s
     level = Level.WARNING if active else None
     return Alarm(kind, active, level, flow, alarm_at, since=since, known_at=now)
+
+
+# --- W21: VT gets nothing new from its outdoor sensor ------------------------------------------
+
+
+def outdoor_silent(silence: OutdoorSilence | None, now: float, previous: Alarm | None) -> Alarm:
+    """W21: a warning while at least one room counts — VT has cut its heat for the outdoor
+    sensor's silence, or is about to (``core.vt_safety``). Information only. Where no room's
+    outdoor clock can be read (``NO_ZONE_DATA``), or the look itself failed (``silence`` is
+    ``None``, ``UNKNOWN_INPUT``), it cannot be judged: held, then unknown (S-16), never "OK".
+    ``since`` is the oldest outdoor clock among the rooms that count."""
+    kind = AlarmKind.OUTDOOR_SILENT
+    if silence is None:
+        return settle(Alarm(kind, None, reason=UNKNOWN_INPUT), previous, now)
+    if not silence.judged:
+        return settle(Alarm(kind, None, reason=NO_ZONE_DATA), previous, now)
+    if not silence.rooms:
+        return Alarm(kind, False, known_at=now)
+    return Alarm(kind, True, Level.WARNING, since=silence.since, known_at=now)
 
 
 # --- notifications (Y1) ------------------------------------------------------------------------
