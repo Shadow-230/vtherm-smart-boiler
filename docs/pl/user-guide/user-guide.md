@@ -2141,7 +2141,7 @@ Pulpity. Własną stronę wtyczki możesz zabrać z menu bocznego ustawieniem op
 | Przegląd | Od góry: stan, kafelki, instalacja, ciepła woda, krzywa grzewcza, potem zakres czasu z modulacją palnika i wykresami. Opis w całości pod tabelą. |
 | Palnik | Dla pokazanego zakresu czasu (niżej), doba lub mniej: metryki palnika, krótkie palenia z udziałem tych poniżej 3 minut obok i palenia (ogrzewanie, ciepła woda, nieznane). Także jak długo trwały pełne palenia ogrzewania, z wyróżnionymi krótkimi. Opis w całości pod tabelą. |
 | Zużycie | Gaz na stopniodzień i stopniodni, gaz na stopniodzień z ostatnich 12 tygodni i zmiana wobec wczoraj według przyczyn. Przy nieznanej wartości mówi, dlaczego. Opis w całości pod tabelą. |
-| Analizy | Trzy podzakładki: starty grzania palnika, dzień po dniu z ostatnich 4 tygodni i według godzin; sygnatura energetyczna; diagnostyka. Opis w całości pod tabelą. |
+| Analizy | Trzy podzakładki: starty grzania palnika, dzień po dniu z ostatnich 4 tygodni i według godzin; sygnatura energetyczna; diagnostyka: restarty interfejsu, nieudane zapłony i zaniki płomienia kotła. Opis w całości pod tabelą. |
 | Dziennik | Co wtyczka zdecydowała i dlaczego w zakresie czasu wybranym na jego górze — ostatnie 24 h, chyba że wybierzesz inny, najwyżej ostatnie 14 dni (poniżej). Opis w całości pod tabelą. |
 | Stan i alarmy | Diagnoza kotła, moce kotła wobec tego, czego potrzebuje dom, karta odcięcia zewnętrznego, wszystkie alarmy, stan sygnałów, wartości budynku i minimalna temperatura zasilania na łagodne dni. Opis w całości pod tabelą. |
 
@@ -2207,7 +2207,36 @@ modulacji i dwóch stawek gazu, w jednostce danych gazu kotła.
 - **Pusta karta** mówi, co wybrać i gdzie: sygnał płomienia, źródło gazu i temperaturę na
   zewnątrz. Przy kotle olejowym nie ma czego porównać.
 
-**Diagnostyka.** Jak często interfejs kotła się restartował.
+**Diagnostyka.** Karta **Kocioł i jego interfejs** pokazuje, jak często restartował się interfejs
+kotła i jak często kocioł nie zapalił albo stracił płomień. Tylko informuje: bez koloru i bez alarmu,
+a sterowanie z niej nie korzysta. Gdy nic dla niej nie wybrano, mówi, co wybrać i gdzie. To, czego nie
+da się teraz odczytać, także w pierwszych chwilach po starcie, ma napis „Teraz nieznane”, nigdy
+„brak”.
+
+- **Restarty**, gdy wybrano **wskaźnik restartu** ([12.3](#123-interfejs-kotła)), a sterowanie jest
+  ustawione: „Ostatnie 24 h: 1 · ostatnie 7 dni: 3”, „brak” albo „200 lub więcej”, i **Ostatni
+  restart**, gdy jest znany. „Liczone od {data}” widać, dopóki liczenie trwa krócej niż 7 dni. „Home
+  Assistant był w tym czasie wyłączony przez {h} h; restarty z tych godzin nie są policzone” widać,
+  gdy był wyłączony łącznie dłużej niż godzinę.
+  - **Czego liczba nie obejmuje:** restartu, gdy Home Assistant był wyłączony, restartu samego
+    układu PIC bramki (wskaźnik go nie pokazuje) i czasu, gdy wpis wtyczki był wyłączony, a Home
+    Assistant działał. Zmiana w ciągu 10 minut od już policzonej to ten sam restart.
+  - **Zdrowy interfejs** restartuje się rzadko: raz na tygodnie, po aktualizacji albo zaniku
+    prądu. Nocny restart ustawiony w bramce też się liczy.
+  - **Na co patrzeć**, gdy restartuje się często: na przyczynę restartu, jeśli interfejs ją
+    podaje, na jego zasilanie i na Wi-Fi.
+- **Nieudane zapłony** i **Zaniki płomienia**, każde, gdy wybrano własny licznik kotła
+  ([12.6](#126-usterki-i-bezpieczeństwo)), ze sterowaniem albo bez: ostatnie 24 godziny i 7 dni, a pod
+  nimi „Licznik w kotle: 12”, czyli suma, którą podaje kocioł.
+  - To te same liczby, według których oceniany jest alarm **Niestabilny zapłon**; od ilu ostrzega,
+    mówi tabela alarmów w [7](#7-alarmy-i-zgłoszenia-w-naprawach).
+  - Restart bramki, która przez chwilę pokazuje 0, niczego nie dodaje.
+  - „0 może też znaczyć, że kocioł tego nie liczy” widać przy zerze: niektóre kotły odpowiadają 0 i
+    nigdy nie liczą.
+  - „Liczone od {data}” widać, gdy licznik nie był jeszcze znany przez całe 7 dni.
+
+Te same liczby podają narzędzie stanu dla asystentów i diagnostyka (`gateway_health`,
+`ignition_health`).
 
 **Dziennik, w całości.**
 
@@ -2274,21 +2303,6 @@ diagnostyce.
   histerezy, gdy palenia kończą się z wezwaniem VT, albo zbyt gorąca woda w obiegu, gdy żaden
   obieg nie ma własnego pomiaru — jest osobno w grupie **Nie dotyczy**, z powodem.
 - Stan sygnałów.
-- Karta **Interfejs kotła**, zaraz po sygnałach, tylko gdy wybrano **wskaźnik restartu**
-  ([12.3](#123-interfejs-kotła)), a sterowanie jest ustawione. Pokazuje **Restarty**: „Ostatnie
-  24 h: 1 · ostatnie 7 dni: 3”, „brak” albo „200 lub więcej”, i **Ostatni restart**, gdy jest
-  znany. Pod spodem „Liczone od {data}” widać, dopóki liczenie trwa krócej niż 7 dni. „Home
-  Assistant był w tym czasie wyłączony przez {h} h; restarty z tych godzin nie są policzone” widać,
-  gdy był wyłączony łącznie dłużej niż godzinę. Gdy wskaźnika nie da się odczytać, karta mówi „Teraz
-  nieznane”, nigdy „brak”. Tylko informuje: bez koloru i bez alarmu.
-  - **Czego liczba nie obejmuje:** restartu, gdy Home Assistant był wyłączony, restartu samego
-    układu PIC bramki (wskaźnik go nie pokazuje) i czasu, gdy wpis wtyczki był wyłączony, a Home
-    Assistant działał. Zmiana w ciągu 10 minut od już policzonej to ten sam restart. Narzędzie
-    stanu dla asystentów podaje tę samą liczbę (`gateway_health`), a diagnostyka także.
-  - **Zdrowy interfejs** restartuje się rzadko: raz na tygodnie, po aktualizacji albo zaniku
-    prądu. Nocny restart ustawiony w bramce też się liczy.
-  - **Na co patrzeć**, gdy restartuje się często: na przyczynę restartu, jeśli interfejs ją
-    podaje, na jego zasilanie i na Wi-Fi.
 - Wartości budynku z ich źródłem: wartość wpisana przez Ciebie zawsze wygrywa, zmierzoną wtyczka
   dopasowuje z obserwowanych dni. Gdy wartość jeszcze się nie liczy, strona pokazuje, jak daleko
   jest pomiar: dni grzania wobec 21 potrzebnych do wartości, która się liczy, i rozrzut

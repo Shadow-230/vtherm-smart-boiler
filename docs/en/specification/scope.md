@@ -932,7 +932,7 @@ What each stage delivers:
   the Control state with a way to the settings, tiles, the installation's schematic with the
   circuits taking heat, the curve with "where we are", the last 24 h replayable), Burner, Use,
   Analyses (in three sub-tabs: the burner's starts day by day and by hour, the energy signature, and
-  the interface's restarts), Journal (what the plugin decided and why, 14
+  the interface's restarts with the boiler's failed ignitions and flame losses), Journal (what the plugin decided and why, 14
   days) and Status and alarms; the overview's parts are also cards. Every law it shows is the
   plugin's own, sent to it — the page keeps no copy. Changes from it (the numbers that tune control
   — the curve's slope and shift, and at the advanced level the ramp and the decision interval, which

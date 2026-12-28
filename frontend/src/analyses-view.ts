@@ -3,7 +3,8 @@
 // (analyses-starts.ts); the energy signature — each day's heating gas against its mean outdoor
 // temperature, the days without control and those under control apart, each with the line the
 // plugin fitted, its result said first —, both from vtherm_smart_boiler/days; and how often the
-// boiler's interface restarted (gateway-health.ts), which reads its own answer.
+// boiler's interface restarted, with the boiler's failed ignitions and flame losses
+// (gateway-health.ts), which reads its own answer.
 import { LitElement, css, html, nothing, svg, type TemplateResult } from "lit";
 import {
   GROUPS,

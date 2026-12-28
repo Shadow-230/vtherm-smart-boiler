@@ -2069,7 +2069,7 @@ above.
 | Overview | From the top: the status, the tiles, the installation, hot water, the heating curve, then the time range with the burner's modulation and the charts. Told in full below the table. |
 | Burner | For the time range shown (below), one day or less: the burner's metrics, the short burns with the share under 3 minutes beside them, and the burns (heating, hot water, unknown). Also how long the complete heating burns lasted, the short ones marked. Told in full below the table. |
 | Use | Gas per degree-day and the degree-days, the last 12 weeks' gas per degree-day, and the change against yesterday, cause by cause. A value not known says why. Told in full below the table. |
-| Analyses | Three sub-tabs: the burner's heating starts, day by day over the last 4 weeks and by hour; the energy signature; and diagnostics. Told in full below the table. |
+| Analyses | Three sub-tabs: the burner's heating starts, day by day over the last 4 weeks and by hour; the energy signature; and diagnostics: the interface's restarts, the boiler's failed ignitions and flame losses. Told in full below the table. |
 | Journal | What the plugin decided and why, over the time range picked at its top — the last 24 h unless you pick another, at most the last 14 days (below). Told in full below the table. |
 | Status and alarms | The boiler diagnosis, the boiler's outputs against what the house needs, the outdoor cut-off card, every alarm, the signals' health, the building values, and the minimum flow temperature for mild weather. Told in full below the table. |
 
@@ -2132,7 +2132,37 @@ and the two gas rates, in the unit of the boiler's gas figures.
 - **An empty card** says what to pick and where: the flame signal, the gas source and the outdoor
   temperature. With an oil boiler there is nothing to compare.
 
-**Diagnostics.** How often the boiler's interface restarted.
+**Diagnostics.** The card **The boiler and its interface** shows how often the boiler's interface
+restarted, and how often the boiler failed to light or lost its flame. It informs only: no colour,
+no alarm, and control does not use it. Where nothing is picked for it, it says what to pick and
+where. What cannot be read now, or in the first moments after a start, shows as "Not known now",
+never as "none".
+
+- **Restarts**, where you picked a **restart indicator** ([12.3](#123-boiler-interface)) and control
+  is set up: "Last 24 h: 1 · last 7 days: 3", "none", or "200 or more"; and the **Last restart**,
+  where one is known. "Counted since {date}" shows while the count is under 7 days old. "Home
+  Assistant was off for {h} h in this time; restarts then are not counted" shows where Home
+  Assistant was off for more than an hour in all.
+  - **What the count leaves out:** a restart while Home Assistant was off, a restart of the
+    gateway's PIC chip alone (the indicator does not show it), and the time the plugin's entry was
+    switched off while Home Assistant ran. A change that comes within 10 minutes
+    of one already counted is the same restart.
+  - **A healthy interface** restarts seldom: once in weeks, after an update or a power cut. A
+    nightly restart that you set in the gateway counts too.
+  - **What to look at** when it restarts often: the reason of the restart if the interface says
+    it, its power supply, and the Wi-Fi.
+- **Failed ignitions** and **Flame losses**, each where you picked the boiler's own count of them
+  ([12.6](#126-faults-and-safety)), with or without control: the last 24 hours and 7 days, and under
+  them "The boiler's own count: 12", the total the boiler reports.
+  - They are the same figures the alarm **Unstable ignition** is judged by; the table of alarms in
+    [7](#7-alarms-and-repair-issues) says from when it warns.
+  - A restart of the gateway, which shows 0 for a moment, adds nothing.
+  - "A 0 may also mean that the boiler does not count this" shows beside a 0: some boilers answer 0
+    and never count.
+  - "Counted since {date}" shows where the count was not yet known for the whole 7 days.
+
+The assistants' status tool and the diagnostics give the same figures (`gateway_health`,
+`ignition_health`).
 
 **Journal, in full.**
 
@@ -2197,22 +2227,6 @@ evidence is kept at the event only, on the newest 100 entries, and is in the dia
   hysteresis drift where the burns end with VT's call, or a circuit's water too hot where no
   circuit's own flow is measured — is folded apart as **not applicable**, with why.
 - The signals' health.
-- The card **The boiler's interface**, right after the signals, only where you picked a **restart
-  indicator** ([12.3](#123-boiler-interface)) and control is set up. It shows **Restarts**: "Last
-  24 h: 1 · last 7 days: 3", "none", or "200 or more"; and the **Last restart**, where one is known.
-  Under it, "Counted since {date}" shows while the count is under 7 days old. "Home Assistant was
-  off for {h} h in this time; restarts then are not counted" shows where Home Assistant was off
-  for more than an hour in all. While the indicator cannot be read, the card says "Not known now", never
-  "none". It informs only: no colour, no alarm.
-  - **What the count leaves out:** a restart while Home Assistant was off, a restart of the
-    gateway's PIC chip alone (the indicator does not show it), and the time the plugin's entry was
-    switched off while Home Assistant ran. A change that comes within 10 minutes
-    of one already counted is the same restart. The assistants' status tool gives the same count
-    (`gateway_health`), and so do the diagnostics.
-  - **A healthy interface** restarts seldom: once in weeks, after an update or a power cut. A
-    nightly restart that you set in the gateway counts too.
-  - **What to look at** when it restarts often: the reason of the restart if the interface says
-    it, its power supply, and the Wi-Fi.
 - The building values with where they come from: a value you entered always wins, a measured one is
   fitted from the monitored days. While a value does not count yet, the page shows how far the
   measuring has got: the heating days against the 21 a value that counts needs, and the outdoor

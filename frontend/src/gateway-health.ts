@@ -1,6 +1,7 @@
 // "The boiler and its interface" (plan-w29-gateway-health.md): how often the boiler's interface
 // restarted (W29.4) and the boiler's own counts of failed ignitions and flame losses (W29.8), in a
-// small card — on the page and in the VTherm Dashboard, which shows the same tab. The plugin's
+// small card in the part "Diagnostics" of the tab Analyses (analyses-view.ts), on the page and in
+// the VTherm Dashboard, which shows the same tab. The plugin's
 // command `gateway` answers in the form of the boiler's own data (plan-w26-boiler-counters.md, B3);
 // nothing is reckoned here. Information only: no colour, no warning. Either part stands without the
 // other; with neither set up, one line says what to pick and where. No card before the first answer.
@@ -321,11 +322,8 @@ export class SmartBoilerGatewayHealth extends LitElement {
   }
 
   static styles = css`
-    /* A card of the tab's columns (status-view.ts), which flow round what draws nothing. */
     :host {
       display: block;
-      break-inside: avoid;
-      margin: 0 0 16px;
     }
     :host([hidden]) {
       display: none;

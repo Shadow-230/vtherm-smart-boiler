@@ -972,8 +972,10 @@ Co daje każdy etap:
 - **Strona „Smart Boiler”** (I10, `docs/en/development/plans/plan-i10-boiler-page.md`) pokazuje, co
   wtyczka wie i decyduje, na każdym etapie, i nic poza tym: przegląd (stan i to, czy sterowanie jest
   włączone, z drogą do ustawień, kafelki, schemat instalacji z obiegami biorącymi ciepło, krzywa z
-  „gdzie jesteśmy”, ostatnie 24 h do odtworzenia), Palnik, Zużycie, Analizy (w trzech podzakładkach: starty
-  palnika dzień po dniu i godzina po godzinie, sygnatura energetyczna i restarty interfejsu), Dziennik (co wtyczka zdecydowała i dlaczego, 14 dni) oraz Stan i alarmy;
+  „gdzie jesteśmy”, ostatnie 24 h do odtworzenia), Palnik, Zużycie, Analizy (w trzech podzakładkach:
+  starty palnika dzień po dniu i godzina po godzinie, sygnatura energetyczna i restarty interfejsu z
+  nieudanymi zapłonami i zanikami płomienia kotła), Dziennik (co wtyczka zdecydowała i dlaczego, 14
+  dni) oraz Stan i alarmy;
   części przeglądu są też kartami. Każde prawo, które pokazuje, jest własnym prawem wtyczki,
   przysłanym do strony — strona nie trzyma jego kopii. Zmiany z niej (liczby, które stroją
   sterowanie — nachylenie i przesunięcie krzywej, a na poziomie zaawansowanym rampa i odstęp
