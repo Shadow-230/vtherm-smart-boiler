@@ -2188,7 +2188,9 @@ mieszający obiegu jest prowadzony od I28, §5), wysyłanie danych na zewnątrz.
 otwartych przez wybieg pompy kotła po grzaniu, żeby pompa nie pracowała na zamknięte zawory. Jego
 warunki ustala się przy jego planowaniu (`plan-0.3.md`, W9). Jest do włączenia przez użytkownika i
 domyślnie wyłączony. Trzyma tylko ostatni otwarty zawór: od chwili, gdy VT chciałby go zamknąć,
-a palnik jeszcze pali na ogrzewanie, do końca wybiegu po tym paleniu (właściciel, 2026-12-28). Przy każdej awarii
+a palnik jeszcze pali na ogrzewanie, do końca wybiegu po tym paleniu (właściciel, 2026-12-28). Gdy
+włączona jest najmniejsza suma otwarć (W61, też jeszcze niezbudowana), trzyma tyle otwartych
+zaworów, ile ta suma potrzebuje. Przy każdej awarii
 — zawór nie odpowiada, utrata sygnału, zatrzymanie, oddanie sterowania — zawory znów idą za VT.
 Wszystko inne o zaworach pomieszczeń zostaje wykluczone: wtyczka nigdy nie otwiera ich ani nie
 zamyka dla ogrzewania, nie decyduje o cieple w pokoju i nie trzyma zaworu wbrew VT poza tym

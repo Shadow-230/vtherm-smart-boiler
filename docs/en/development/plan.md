@@ -41,7 +41,7 @@ changes what is written to a boiler.
 | Later | CH2 | What W32 leaves of a second circuit through the boiler: OpenTherm CH2 on the gateway (its firmware sends 8 °C), the boiler's own module or a picked entity, DIYLess, and more than one such circuit | in `plan-0.3.md` and `plan-w32-water-by-callers.md` |
 | Later | W14 | The rest of a circuit behind a mixing valve: a three-point actuator on two switches, the circuit's pump (its main part went out as I28) | in `plan-0.3.md` |
 | Later | W9 | The last open valve kept open until the boiler's pump stops; opt-in; after 0.5 | in `plan-0.3.md` |
-| Later | W61 | The boiler starts only with enough valves open: a least sum of openings, with one limit to start and a lower one to stop, also through the pump's overrun; off by default (proposed); an idea written down, waits for the owner's decisions | in `plan-0.3.md` |
+| Later | W61 | The boiler starts only with enough valves open: a least sum of openings, with one limit to start and a lower one to stop, also through the pump's overrun; the plugin holds the boiler off by itself (the owner, 2026-12-28); off by default (proposed); needs a step plan | in `plan-0.3.md` |
 | Later | W11 | What replaces the comfort correction, if anything; after its analysis | in `plan-0.3.md` |
 | Later | W12 | A slower fall of the water near its floor, tried in the simulator | in `plan-0.3.md` |
 | Later | W13 | The "apply" mode of the lowest water temperature | in `plan-0.3.md` |
