@@ -3537,6 +3537,7 @@ async def test_home_assistants_downtime_is_unknown_after_a_restart(
         "alive_at": pytest.approx(now + 60),
         "down": [[STOPPED, now]],
         "interface_restarts": [],  # I22.19: none shown
+        "interface_watch": None,  # W29: no restart indicator followed (null is an answer)
         "run": run,
     }
     main = hass_storage[f"{DOMAIN}.{entry.entry_id}"]["data"]
