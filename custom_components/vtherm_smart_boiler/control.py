@@ -139,6 +139,7 @@ import asyncio
 import logging
 import math
 from collections.abc import Awaitable, Callable, Collection, Mapping, Sequence
+from contextlib import suppress
 from dataclasses import dataclass, field, replace
 from datetime import datetime, timedelta
 from enum import StrEnum
@@ -6173,7 +6174,8 @@ class ControlUnit:
         ``RestartCount``): at this unit's start, which indicator is followed from now — ``None``
         for none —; then every change that shows a restart. Only the unit that runs control
         counts. Control reads nothing of it, and an error here changes nothing else: it is
-        logged once per run of failures. After one, the indicator is told again first."""
+        logged once per run of failures. The count, short of a restart, is then dropped: it
+        begins anew at the next good moment — the next restart shown, or the next start."""
         if self._for_another or self.hand_back_only:
             return
         try:
@@ -6182,6 +6184,8 @@ class ControlUnit:
             if restarted:
                 self._coordinator.count_interface_restart(now)
         except Exception:  # the count never disturbs what it watches
+            with suppress(Exception):  # its error is told below
+                self._coordinator.drop_restart_count()
             if not self._restart_count_failing:
                 self._restart_count_failing = True
                 _LOGGER.exception(

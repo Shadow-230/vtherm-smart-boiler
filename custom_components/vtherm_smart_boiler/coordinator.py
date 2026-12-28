@@ -232,8 +232,16 @@ from .core.history_store import (
     seeded_history,
 )
 from .core.installation import EmitterType, Installation, IssueCode, Severity
+from .core.interface_restart import (  # W29
+    RestartCount,
+    count_for,
+    count_from_stored,
+    count_restart,
+    count_to_stored,
+    moments_from_stored,  # I22.19
+    tidy_count,
+)
 from .core.interface_restart import kept as kept_restarts  # I22.19
-from .core.interface_restart import moments_from_stored  # I22.19
 from .core.long_run import (
     HOLDING_K,
     LongRun,
@@ -836,6 +844,10 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
         # it — oldest first, kept like the downtimes (as long as the rolling history, bounded):
         # the breaks and the starts count the stop it made and the start after it as that.
         self.interface_restarts: list[float] = []
+        # W29: how often it restarted, for the user alone — the indicator counted, since when, its
+        # counted restarts; ``None`` where none is followed. Kept in the same two stores.
+        self.interface_watch: RestartCount | None = None
+        self._interface_watch_unsaved = False  # it could not be stored: logged once
         self._alive_store = alive_store(hass, entry.entry_id)
         # P-96: the plugin's own control-state sensor, as the registry names it; its recorded
         # states tell the days under control.
@@ -1140,6 +1152,11 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
             _run_token(self.hass),
         )
         self.interface_restarts = _interface_restarts(record, read.main, now)  # I22.19
+        # W29: with no control in the options nobody follows the indicator — a count kept through
+        # that time would span restarts nobody saw.
+        self.interface_watch = (
+            _interface_watch(record, read.main, now) if self.config.control.configured else None
+        )
         self.stored_control = dict(read.state)
         handed = self.hass.data.get(WISH_HANDOVER_KEY, {}).pop(entry.entry_id, None)
         if handed is not None:
@@ -1247,6 +1264,7 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
             "down": [[since, until] for since, until in self.down],
             # I22.19: a copy of the interface's restarts, the same way.
             "interface_restarts": list(self.interface_restarts),
+            "interface_watch": self._stored_interface_watch(),  # W29: likewise
             "measured": measured,
             "fit_since": {key.value: at for key, at in self.fit_since.items()},
             # W34: how each reset in force is undone. An earlier version ignores it and drops
@@ -2137,6 +2155,46 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
         self.interface_restarts = kept_restarts(
             [*self.interface_restarts, at], at - HISTORY_DAYS * DAY, at
         )
+
+    # --- W29: how often it restarted, for the user alone ------------------------------------
+
+    def follow_restart_count(self, entity: str | None, now: float) -> None:
+        """The control unit follows this restart indicator from ``now`` on: its count goes on,
+        another's begins anew; ``None``: none is followed, and none is kept."""
+        self.interface_watch = count_for(self.interface_watch, entity, now)
+
+    def count_interface_restart(self, at: float) -> None:
+        """The followed indicator showed a restart at ``at``; written with the last-run record."""
+        if self.interface_watch is not None:
+            self.interface_watch = count_restart(self.interface_watch, at)
+
+    def drop_restart_count(self) -> None:
+        """A restart could not be counted: a count that lacks one is not kept, here or after a
+        reload — it begins anew when the indicator is followed again."""
+        self.interface_watch = None
+
+    def rename_interface_watch(self, old: str, new: str) -> None:
+        """The indicator has another entity ID: the same one, its count goes on."""
+        watch = self.interface_watch
+        if watch is not None and watch.entity == old:
+            self.interface_watch = replace(watch, entity=new)
+
+    def _stored_interface_watch(self) -> dict[str, Any] | None:
+        """The count for the stores, as it stands now. After an error — logged once per run of
+        failures — nothing is kept of it, and everything beside it is saved as ever."""
+        try:
+            watch = self.interface_watch
+            if watch is not None:
+                watch = tidy_count(watch, dt_util.utcnow().timestamp())
+            stored = count_to_stored(watch)
+        except Exception:  # the record and the store go on without it
+            if not self._interface_watch_unsaved:
+                self._interface_watch_unsaved = True
+                _LOGGER.exception("The count of the interface's restarts could not be stored")
+            return None
+        self.interface_watch = watch
+        self._interface_watch_unsaved = False
+        return stored
 
     @property
     def history_back(self) -> bool:
@@ -3845,6 +3903,7 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
             "alive_at": now,
             "down": [[since, until] for since, until in self.down],
             "interface_restarts": list(self.interface_restarts),  # I22.19
+            "interface_watch": self._stored_interface_watch(),  # W29
             "run": _run_token(self.hass),
         }
         try:
@@ -4903,6 +4962,27 @@ def _interface_restarts(record: object, main: object, now: float) -> list[float]
             if found is not None:
                 return found
     return []
+
+
+def _interface_watch(record: object, main: object, now: float) -> RestartCount | None:
+    """W29: the count of the interface's restarts as the last-run record keeps it; where that
+    cannot be read (missing, damaged, of another shape), the main store's copy; else none, and it
+    begins anew. A record that says ``null`` — no indicator was followed, or the count was dropped
+    — is an answer: the copy, older, never comes back over it. An error is logged and gives none:
+    the setup goes on."""
+    try:
+        for stored in (record, main):
+            if not isinstance(stored, dict) or "interface_watch" not in stored:
+                continue
+            raw = stored["interface_watch"]
+            if raw is None:
+                return None
+            found = count_from_stored(raw, now)
+            if found is not None:
+                return found
+    except Exception:  # the count never stops the setup
+        _LOGGER.exception("The count of the interface's restarts could not be read")
+    return None
 
 
 def _stated_unit(state: State | None) -> str | None:
