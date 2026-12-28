@@ -304,7 +304,7 @@ Fine-Grained Demand on 2026-12-14 and are kept here as the record.
   - **Which valve, and from when** (the owner, 2026-12-28, after VT's issue #2367): where VT would
     close the last open valve on the boiler's water while the burner still burns for heating, that
     valve is held open already then, until the pump stops; while another valve stands open, nothing
-    is held. In place of a hold from the flame going out: most valves were closed before it where
+    is held. With W61's guard on, as many valves as its least sum needs (the owner, 2026-12-28). In place of a hold from the flame going out: most valves were closed before it where
     this was measured, and the hook below is asked only when VT writes a valve, so a valve already
     closed would stay closed.
   - **Until when:** with a signal of the pump running picked, until the pump stops, with a longest
@@ -337,35 +337,56 @@ Fine-Grained Demand on 2026-12-14 and are kept here as the record.
   - **Settled by the owner** (2026-12-28):
     - Two settings: the boiler may start above X % and stops below Y %. The two may not be equal; read
       so: Y must be lower than X, and the form refuses anything else.
-    - The guard takes the pump's overrun into account.
-  - **Asked by the owner, open:** whether the plugin gives out, through an API, the limit from which it
-    lets the boiler start.
+    - The plugin holds the boiler off by itself, in every house, with Zone Boiler Demand or without it.
+      Scope §3, principle 12, rules that out today; the exception is written there with the code. W2, W5
+      and W8 stay open.
+    - The limit always holds, with no way round it. What follows: a room that calls alone and does not
+      reach X gets no heat until other valves open, and may stay cold, in frost too. The form says so
+      where the guard is switched on.
+    - The pump's overrun: with the guard on, as many open valves are held as the least sum needs, until
+      the pump stops; with it off, the last open valve alone, as W9 has it.
+    - The plugin gives out, for other plugins, the limit from which it lets the boiler start, with
+      whether the boiler may start now, the reason and the sum now.
+  - **The owner's question: can Versatile Thermostat be told "no heat, though you call"?** Read in the
+    code on 2026-12-28, not run:
+    - **VT 13.0.2: no.** Auto-TPI skips a cycle only where VT's own central boiler was off all through
+      the zone's heating phase (`_central_boiler_ran`, `was_on_between`), and VT counts its boiler as on
+      from its own command, not from the boiler. `vtherm_api` has no place for "the boiler gives no
+      heat". Auto-TPI also skips a cycle at a detected heating failure or at power shedding, but those
+      belong to another plugin and to VT; taking their place would report a fault that is not there.
+    - **VT 13.1.0** (a pre-release on 2026-12-28; `vtherm_api` 0.15.0): **yes, through the decision
+      itself.** A plugin registered as the central boiler's decider answers "do not heat" (`False`) while
+      the valves are too little open, and "decide by your thresholds" (`None`) otherwise. VT then turns
+      its boiler off itself, and Auto-TPI skips the cycles without any heat; a cycle in which VT's boiler
+      was on for a part still counts, as today. No change in VT is needed, and it works without Zone
+      Boiler Demand. VT's activation delay begins anew at each return.
+    - **With Zone Boiler Demand:** VT takes one decider, and that plugin is it. It has to read Smart
+      Boiler's result and answer "do not heat" itself: a change on its side. Until it does, Smart Boiler
+      holding the boiler alone leaves Auto-TPI learning from cycles without heat.
+    - **SmartPI: works today,** where the user picks the plugin's sensor "Gives no heat" as its "Heating
+      unavailable entity": SmartPI counts no power delivered and holds its integral. The guard needs
+      a reason of its own there.
+    - The outdoor cut-off (W33) holds the boiler while VT calls already today, so Auto-TPI may learn
+      wrongly there too; the same answer to VT would cure it.
   - **Proposed, not decided:**
     - Off by default, for any house and boiler; the target group "Later" is a proposal too.
-    - After a stop the pump still runs, so until it stops the plugin does not let the valves close below
-      the minimum. This goes with W9, which holds one valve, the last open one: which of the two rules
-      holds is to be settled. It meets W9's limits too: VT's hook is asked only when VT writes a valve,
-      so it can keep a valve open but not open a closed one, and only for an `over_climate` whose valve
-      VT regulates directly. Scope §9 allows today the last open valve alone.
+    - Offered only from the VT release that asks a decider, 13.1.0, so that Auto-TPI never learns from a
+      cycle the guard left without heat. For an older VT, `vtherm_api` and VT would need a new place for
+      "the boiler gives no heat", which their author would have to add.
     - Outside the overrun the plugin never forces a valve open, to warm other zones or for the sum.
-    - What is given out: whether the boiler may start, the reason, the limit and the sum now. Smart
-      Boiler works out the sum; Zone Boiler Demand only reads the result and shows the reason. There it
-      is planned after its 0.1, for now as an action of that plugin, as `vtherm_api` 0.15.0 has no place
-      for it. The two projects agree on its form.
-  - **Checked in VT 13.0.2's code** (2026-12-28, read, not run): where the plugin holds the boiler off by
-    itself while VT calls, Auto-TPI may learn from cycles without heat. It skips a cycle only where VT's
-    own central boiler was off all through the zone's heating phase (`_central_boiler_ran`,
-    `was_on_between`), and VT counts the boiler as on from its own command, whatever the plugin does with
-    the boiler. Where the call itself is held back, by the plugin that decides for VT, VT's boiler is off
-    and Auto-TPI skips the cycle.
+    - Smart Boiler works out the sum; Zone Boiler Demand only reads the result, answers VT by it and
+      shows the reason. There it is planned after its 0.1, for now as an action of that plugin. The two
+      projects agree on its form.
   - **To settle in its step plan:**
-    - whether the plugin may hold the burner against VT's call at all (the same open decision as W2, W5
-      and W8; scope §3, principle 12, rules it out today), or only passes its answer on, and then what
-      it does in a house without Zone Boiler Demand;
-    - the cold room: one room calling alone may never reach X, and would stay cold, in frost too. What
-      lets it heat, and what warns the user;
+    - the plugin as VT's decider: until now it was not to register as one ("After the
+      release of VTherm Fine-Grained Demand", above); how it gives way to Zone Boiler Demand, and what holds while neither
+      answers;
     - the sum falling below Y while the boiler heats: stop at once or after a wait, so that the guard
-      itself does not make the boiler start more often;
+      itself does not make the boiler start more often; the plugin's hold of VT's "off" must not keep
+      the burner on then;
+    - the hold's limits, as in W9: VT's hook is asked only when VT writes a valve, so it can keep a valve
+      open but not open a closed one, and only for an `over_climate` whose valve VT regulates directly;
+    - how the user learns that a room waits for the limit;
     - zones that give no opening in percent: relays, and thermostats VT does not regulate the valve of;
     - an opening not known or out of date;
     - small openings that let no water through (in #2369 water flows only from 11–22 %): whether they
