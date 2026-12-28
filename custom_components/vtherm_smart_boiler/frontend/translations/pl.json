@@ -734,6 +734,7 @@
     "about_alarm_hysteresis_drift": "Próg włączania i wyłączania kotła przesuwa się z czasem.",
     "about_alarm_low_flow": "Wszystkie zawory są zamknięte, a pompa pracuje.",
     "about_alarm_circuit_too_hot": "Woda w obiegu jest powyżej jego temperatury alarmowej przez jego czas.",
+    "about_alarm_outdoor_silent": "VT nie dostaje nic nowego z czujnika zewnętrznego: ogranicza ogrzewanie pokoi, które potrzebują dużo ciepła, albo zaraz to zrobi.",
     "about_alarm_write_failed": "Zapis do kotła nie przeszedł; jest ponawiany co krok.",
     "about_alarm_write_ignored": "Kocioł nie przyjął wartości wysłanej przez sterowanie.",
     "about_alarm_outside_change": "Inne urządzenie lub automatyka zapisała coś do kotła.",
