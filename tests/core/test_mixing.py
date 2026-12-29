@@ -1177,9 +1177,9 @@ def test_w58_drive_valve_takes_the_setpoint_and_the_belief_and_defaults_keep_the
     assert parameters["hot_water_believed"].kind is inspect.Parameter.KEYWORD_ONLY
 
 
-def test_w58_the_hour_after_x_is_gone_from_the_drive_and_the_constants() -> None:
+def test_w58_the_hour_after_x_is_gone_from_the_drive() -> None:
+    """(Its constant is asserted gone in ``test_the_rules_values_are_the_plan_s``.)"""
     assert "x_at" not in {field.name for field in dataclasses.fields(ValveDrive)}
-    assert not hasattr(mixing, "HOT_WATER_AFTER_X_S")
 
 
 @pytest.mark.parametrize(
