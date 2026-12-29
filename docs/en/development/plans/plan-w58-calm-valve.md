@@ -15,31 +15,56 @@ the plugin does not run and a circuit the boiler mixes itself stay as they are.
 - [`plan-w55-water-rise.md`](plan-w55-water-rise.md), "W58, beside a valve the plugin runs": its first part was released in 0.3.0. Its
   last section, "The rest", is this plan.
 - The owner, 2026-12-29: "if the simulations and the literature confirm the approach, start writing the code"; and on R3 "A": with the
-  quicker reopening. So nothing here waits for an answer.
-- Trials in simulation, 2026-12-28/29 (`research/`, git-ignored): `2026-12-28-valve-hot-water.md` (its last section holds),
-  `2026-12-28-valve-ceiling.md` (its section "The literature's form"), and this plan's own rules run on the same houses,
-  `2026-12-29-w58-plan-final.py`. **No real house was measured.**
+  quicker reopening.
+- Trials in simulation, 2026-12-28/29 (`research/`, git-ignored): `2026-12-29-w58-plan-simple.md` with its script, **the rules of this plan**;
+  `2026-12-28-valve-ceiling.md`, "The literature's form" (R5); `2026-12-28-valve-hot-water.md` (the forms tried before). **No real house was measured.**
 - Literature: `research/2026-12-28-valve-literature2-summary.md` with its four reports.
+
+## The rules in short
+
+- **R1** While hot water heats, the valve only closes.
+- **R2** And it stands no wider than a limit worked out from the boiler's measured water.
+- **R3** After hot water it opens again more quickly for 10 minutes.
+- **R4** Hot water is believed for 20 minutes. Then, while the signal lasts, the valve may open, up to 1.5 times that limit. After 2 hours it is free.
+- **R5** With or without hot water: from 3 K too warm, the wider the valve stands, the bigger the step it closes.
 
 ## What is decided
 
-| | Decision | By which trial | By which source |
-|---|---|---|---|
-| **R1** | In hot water the valve only closes, always; today only for an hour after a step of the setpoint | 23 to 34 % of houses closed for safety today, 0 to 2 % with R1 to R3 | Viessmann (sliding priority narrows, never widens), Sorel, TECH, Buderus |
-| **R2** | A new position for hotter water: the ratio of the two waters to the power 0.6, not within 10 minutes after hot water | the plain ratio lost 12 to 29 % more heat in draws in a row, the power none | the mixing law (Shinskey), GRDF Cegibat 2015; the power from one valve's chart (ESBE VRG130) |
-| **R3** | After hot water the valve opens again more quickly for 10 minutes | 5 to 8 min less too cool in the hour after, a floor alone; nobody more closed for safety | **the literature is silent**; the owner decided |
-| **R4** | Hot water is believed for 20 minutes; then the loop runs, but no wider than 1.5 times the place it had | belief for a plain hour: 14 to 16 % closed in a charge of 90 minutes; with the limit: 0 | 20 min Honeywell, 35 Danfoss, 60 Siemens RVL472, Vaillant; **silent on the 1.5** |
-| **R5** | Water over 3 K too warm: closing in proportion, 10 % a step at most, the same power | 15 % closed after a late lighting, 2 with it; 20 % a step goes too deep, a third of the correction closes more at a low highest temperature | gradual first (Danfoss), closing faster than opening is sold; **silent on a step that grows with the position** |
-| **Text** | "Hot water has priority": turn it off by the plumbing, not by the floor | the option left on beside a tank heated in parallel: 18 min too cool, today 19 | Buderus, De Dietrich, Vitodens; Siemens RVP201 asks for priority with a floor |
+| | Decided by which trial | What the sources say |
+|---|---|---|
+| **R1** | today 23 to 34 % of houses close for safety after 5 to 40 minutes of hot water, with the rules 0 | for: Viessmann (sliding priority narrows, never widens), Sorel, TECH, Buderus |
+| **R2** | the simplest of six forms, and as safe as the best ([below](#why-this-form-of-the-limit)) | the mixing law is textbook (Shinskey), and GRDF Cegibat 2015 describes a valve that opens only partly for hotter water. **No maker sets a valve by it**, and SBZ 2009 calls the formula hardly adjustable in practice; here it only limits, the loop regulates |
+| **R3** | 5 to 8 min less too cool in the hour after, a floor alone; nobody more closed for safety (run with the form before) | **silent**: no maker does it. The owner decided |
+| **R4** | belief for a plain hour: 14 to 16 % closed in a charge of 90 minutes; with the limit: 0 | **20 minutes alone would go against every source**: at Honeywell's 20 and Danfoss's 35 minutes, as at the 60 of Siemens, Vaillant and Burnham, the boiler itself goes over to heating and its water cools; ours stays hot. The limit is what makes 20 minutes safe. **Silent on 1.5** |
+| **R5** | the boiler lit 15 to 60 min late: 18.0 → 4.0 % closed; out for 20 to 60 min: 21.3 → 7.3; highest equal to the target: 68.3 → 22.3. The whole correction at 10 % a step, not a third of it: 18 against 36 % at highest equal to the target. The power 0.6 or the plain ratio: the same but there (22.3 against 18.7) | gradual first (Danfoss); closing faster than opening is sold. **Silent on a step that grows with the position**; repeating a correction before the sensor shows the last is warned of |
+| **The power 0.6** | the plain ratio cost 7 to 29 % more missing heat (K × min) than today in draws in a row, the power 0 to 4 % (tried in a form of R2 before this one) | one maker's valve, read off its chart (ESBE VRG130) |
+| **The setting's text** names the plumbing, not the floor | – | Buderus, De Dietrich, Vitodens: heating beside the tank only where the plumbing allows it. Against: Siemens RVP201 asks for priority with a floor |
 
 What stays out, and why:
 
-- **The ceiling while the boiler's water is too cold.** Even its best form hardly helps after a long outage (17 → 13 % closed, R5 1 to 2 %), and it cools the floor of a weak boiler. Makers hold back only for
-  boilers that must not condense.
+- **The ceiling while the boiler's water is too cold.** Even its best form hardly helps after a long outage, and it cools the floor of a weak boiler. Makers hold back only for boilers that must not condense.
 - **Waiting for the hot water instead of the fixed 2 minutes after a step.** Saves 1.7 min, closes for safety oftener where the highest temperature equals the target (19.5 against 8.8 %).
 - **R5 only while the boiler's water is 10 K above the target.** On a steep valve it doubles the safety closings.
-- **A belief that lasts longer while the water is hot; coming back as the water cools; learning the position; guessing hot water without a signal.** More to remember, hardly better, or cooler floors.
-- **A field for the circuit's return; keeping the mixed water's history.** Too little gained; nothing would read it.
+- **Learning the position; guessing hot water without a signal; a field for the circuit's return; keeping the mixed water's history.** Little gained, or cooler floors.
+
+### Why this form of the limit
+
+Before, the valve remembered the position and the water at which hot water began, and worked the new position out from them. That narrowed the valve twice for the same water, after a restart or a second draw, and held a valve nearly shut that
+had just begun to open. Now it **remembers nothing**: the limit is the position of a wide-open valve, worked out anew at each step for the water of that step. Against the form that remembers only the water ("S0" in the script), 160 houses a case (the seed is named; 7171 was not used to choose):
+
+| | S0 | This plan |
+|---|---|---|
+| Closed for safety, 28 cases side by side (seed 7171) | 0 to 13.8 % | the same in 23; more in 4, by one to four houses of 160; fewer in 1, by two |
+| … the most: a tank beside the heating, the option left on | 5.6 % | **8.1 %** (today 27.5) |
+| Tank of 90 min, water rising, usual / steep valve with cold return, radiators (6161) | 1.2 / 1.2 % | 1.2 / 1.2 % |
+| Signal stuck, the circuit starts, alone: too cool of 180 min, median | 33.9 | 33.9 |
+| A draw every 5 min for an hour, alone: too cool of 125 min, median / slowest tenth | 42.7 / 73.3 | **47.1 / 79.4** (today 45.0 / 74.5) |
+| … water above its target in 95 % of houses | 15.8 K | **10.1 K** (today 32.2) |
+
+So it costs 4 to 6 minutes in draws in a row, where the water is calmer, and a few safety closings where today has many more. Everywhere else the time too cool is at most 2 minutes longer, and for the tank beside the heating 5 to 7 minutes shorter.
+
+The limit after the 20 minutes holds at **any** water. Tied to "over 5 K above the setpoint", as tried first, it closed 10 % of houses beside radiators in a charge whose water is near their setpoint; without the condition 0.6 %, at no cost elsewhere.
+In the 20 minutes the condition stays: without it the slowest tenth of floors beside radiators was 22 min too cool under a stuck signal instead of 3.
 
 ## What the plugin does today
 
@@ -48,148 +73,107 @@ Files under `custom_components/vtherm_smart_boiler/`, at `origin/qas` a38b7117.
 1. The loop: every 30 s, 2.5 % per K, integral time 240 s, a neutral zone of ±0.5 K, +5 % and −20 % a step at most, written from 1 % on
    (`core/mixing.py`, l. 100–115, `_loop_move` l. 726, `drive_valve` l. 741).
 2. A step of the setpoint of 3 K or more takes the valve to **X** (`position_for`, l. 619) for 2 minutes of heating; for 10 minutes after,
-   the integral time is 48 s where the water is over 1 K short and the boiler's water has come (`_integral_s`, l. 717).
-3. In hot water, and 2 minutes after, the loop only closes, but only within 60 minutes from X (`HOT_WATER_AFTER_X_S`, l. 138).
-4. "Hot water" for the valves: "Hot water has priority" **and** hot water now or within 120 s (`control.py`, `_async_follow_mixing`
-   l. 3378, `_hot_water_lately` l. 4895). "Now" is `coordinator.draw_now` (l. 3237): the boiler's signal, else the flame without heating;
-   unknown counts as none; a run over 2 h is not believed (`core/stuck_draw.py`).
-5. Read from the flame, hot water is only "yes" or "unknown", never "no" (`judge_draw`, l. 111–134). The run's start comes from the
-   history (`run_start`, l. 68).
-6. The step of the setpoint is refused beside such a valve in hot water and 2 min after (`MixingDrives.ready`, `mixing_drive.py` l. 324). This stays.
-7. The safety: mixed water over the highest + 2 K for 60 s, or its sensor lost, closes the valve at once, again every 60 s.
+   the integral time is 48 s where the water is over 1 K short and the boiler's water has come (`_integral_s`, l. 717; marks `x_over_at`, `x_setpoint`).
+3. In hot water, and 2 minutes after, the loop only closes, but only within 60 minutes from X (`HOT_WATER_AFTER_X_S`, l. 138, mark `x_at`).
+4. "Hot water" for the valves: "Hot water has priority" **and** `_hot_water_lately`: hot water now or within 120 s (`control.py`, l. 3378 and 4895; `_dhw_seen_at` is set at l. 3274 and 5608). "Now" is `coordinator.draw_now`: the boiler's signal, else the
+   flame without heating; unknown counts as none. A run over 2 h is not believed, but `judge_draw` then goes on to the flame (`core/stuck_draw.py`, l. 125–133), and every "off" of a source begins its run anew. **So `stuck_draw` cannot say how long hot water has lasted for a valve; R4 has a mark of its own.**
+5. The step of the setpoint is refused beside such a valve in hot water and 2 min after (`MixingDrives.ready`, `mixing_drive.py` l. 324). This stays.
+6. The safety: mixed water over the highest + 2 K for 60 s, or its sensor lost, closes the valve at once, again every 60 s.
+7. **Without the boiler's measured water the loop does not run at all**: a step without it gives no command (`_boiler_link`, `control.py` l. 4873; `core/controller.py` l. 1042–1061), so the valve stands, but for the safety; after 5 such minutes within 10 control hands back and the valve closes.
 8. The commanded setpoint reaches the valve only with a step. It is `None` only on the relay path, where a mixing valve is refused.
 
 ## What the trials say
 
-The plan's own rules below, written out and run on the hot-water bench: 300 houses down to the row "starts inside it", 160 below; seed 4242,
-not used to choose them (`research/2026-12-29-w58-plan-final.md`, 36 cases). They come out as the bench's recommended set does, medians within a minute; only a minute of hot water every three differs, 40 min against 43.
+The rules as below, 160 houses a case, seed 7171, not used to choose them. "Closed" = closed for safety. Today → this plan.
 
-| | Closed for safety, %: today → plan | Too cool in the hour after, min, median / slowest tenth: today → plan |
+| | Closed, % | Too cool in the hour after, min, median / slowest tenth |
 |---|---|---|
-| A draw of 5 min, alone | 26.3 → 0 | 12.3 / 37.8 → 12.2 / 30.3 |
-| 15 min, alone | 27.3 → 0 | 13.5 / 38.0 → 12.4 / 30.8 |
-| 15 min, radiators | 34.0 → 0 | 5.7 / 19.4 → 5.5 / 14.6 |
-| 40 min, alone | 18.0 → 0 | 12.5 / 35.8 → 13.4 / 30.6 |
-| 40 min, radiators | 29.3 → 0 | 5.6 / 18.3 → 6.5 / 15.8 |
-| A tank for 90 min, alone / radiators | 17.0 / 22.3 → 0 / 0 | 12.9 / 35.7 → 13.8 / 31.8; 6.8 / 18.8 → 8.6 / 17.9 |
-| The circuit starts inside a charge of 60 to 90 min, alone / radiators | 17.0 / 20.7 → 0 / 1.7 | 12.8 / 36.6 → 13.6 / 31.4; 7.2 / 20.1 → 8.8 / 20.3 |
-| The same, water 0 to 5 K above the setpoint, radiators | 9.4 → 3.1 | 2.1 / 11.5 → 2.0 / 9.4 |
-| Highest equal to the target, 15 min, alone / radiators | 83.1 / 95.6 → 0.6 / 1.9 | 24.9 / 46.4 → 14.6 / 38.2; 12.9 / 25.6 → 5.5 / 16.8 |
+| A draw of 5 min, alone | 28.7 → 0 | 15.0 / 38.8 → 13.0 / 32.0 |
+| 15 min, radiators | 28.1 → 0 | 5.6 / 19.6 → 6.2 / 21.2 |
+| 40 min, alone / radiators | 23.8 / 23.8 → 0 / 0 | 15.1 / 38.0 → 12.2 / 36.0; 5.3 / 19.9 → 5.8 / 20.8 |
+| A tank for 90 min, water rising from 60 to 80 °C, alone / radiators | 35.6 / 29.4 → 0 / 0 | 16.5 / 39.1 → 13.0 / 32.4; 9.9 / 21.1 → 8.8 / 22.1 |
+| The same where the slab holds the water, radiators | 51.2 → 1.9 | 10.2 / 20.3 → 6.1 / 20.6 |
+| A charge of 60 to 120 min, water 0 to 5 K above the setpoint, radiators | 14.4 → 0 | 0.3 / 9.8 → 2.5 / 6.2 |
+| The circuit starts inside a charge, alone / radiators | 21.2 / 18.8 → 0 / 0 | 14.4 / 38.2 → 12.2 / 33.4; 8.4 / 21.7 → 9.5 / 22.4 |
+| The same, steep valve, radiators | 26.2 → 0 | 10.3 / 22.3 → 9.7 / 22.6 |
+| Hot water beginning 0 to 2 min after the radiators' call (X) | 2.5 → 0 | 9.2 / 21.2 → 7.5 / 21.5 |
+| Highest equal to the target, 15 min, alone / radiators | 84.4 / 98.1 → 5.6 / 9.4 | 25.7 / 49.0 → 15.2 / 39.1; 14.0 / 28.2 → 6.1 / 23.6 |
+| The same, a tank for 90 min, radiators | 92.5 → 13.8 | 15.2 / 32.1 → 9.2 / 24.4 |
+| A charge told by the flame alone, the burner out for 3 min every 22, radiators (seed 6161) | 23.1 → 1.2 | 5.7 / 15.8 → 7.6 / 11.1 |
 
-| Where the signal lies, or draws come in a row | Too cool in the whole run, min, median / slowest tenth: today → plan |
+| Where the signal lies, or draws come in a row | Too cool in the whole run, min, median / slowest tenth |
 |---|---|
-| Stuck on for 2 h while the floor runs, of 180 | 12.2 / 95.1 → 15.5 / 103.5 |
-| Stuck on, then the circuit starts, alone / radiators, of 180 | 33.3 / 95.5 → 37.9 / 107.7; 14.5 / 21.7 → 20.6 / 29.0 |
-| Every burn told as hot water, alone / radiators, of 180 | 33.5 / 98.9 → 39.3 / 120.9; 14.5 / 21.7 → 26.9 / 40.6 |
-| 1 to 3 min every 5 min for an hour, alone / radiators, of 125 | 44.6 / 73.0 → 43.4 / 70.3; 29.0 / 50.6 → 31.9 / 54.5 |
-| Three draws, 3 to 10 min apart, alone, of 125 | 36.5 / 68.5 → 41.4 / 77.0 |
-
-R5 by itself (`2026-12-28-valve-ceiling.md`): over eight situations 6.4 → 1.2 % closed, on a steep valve 9.8 → 3.2 %; missing heat 257 against
-264 K × min. A falling target is no danger to it: the water is there in 6 minutes instead of 10. With measured small boilers, 3 to 5
-more burner starts in 3 hours in about 1 house of 100.
-
-**Assumed:** the houses, sensors, valves and pauses of the simulation. How often signals lie, charges last over an hour or draws come in rows is not known.
+| Stuck on for 2 h while the floor runs, of 180 | 12.3 / 102.8 → 16.8 / 106.9 |
+| Stuck on, then the circuit starts, alone / radiators, of 180 | 36.2 / 104.5 → 33.9 / 112.6; 14.1 / 18.1 → 20.1 / 29.2 |
+| The circuit starts 0 to 5 min before the signal sticks, alone, of 180 | 34.2 / 108.1 → 41.4 / 116.2 |
+| The same, radiators (6161) | 12.0 / 18.4 → 25.0 / 30.0 |
+| Every burn told as hot water, alone, of 180 | 36.4 / 107.5 → 37.0 / 112.7 |
+| A charge beside the heating, the option left on, for 60 min alone, of 150; the circuit starting before 90 min of it, radiators, of 180 | 20.1 / 56.1 → 16.5 / 54.8; 11.5 / 17.4 → 24.3 / 32.7 |
+| 1 to 3 min every 5 min for an hour, alone / radiators, of 125 | 45.0 / 74.5 → 47.1 / 79.4; 31.0 / 53.8 → 33.6 / 64.5 |
+| Three draws, 3 to 10 min apart, alone, of 125 | 37.7 / 80.5 → 38.6 / 79.0 |
 
 ## The rules
 
-**T** = the circuit's target, never above its highest water. **g** = T − 5 K, the assumed return (`X_RETURN_BELOW_K`).
-**Signal** = "Hot water has priority" and hot water now or within 120 s: today's `hot_water`. **Told** = signal, and believed (R4).
-**Position** = `ValveDrive.output`. **Loop step** = a step at which the loop's 30 s are due. **Setpoint** = the one this step commands.
+**T** = the circuit's target, never above its highest water. **Loop step** = a step at which the loop's 30 s are due. **Setpoint** = the one this step commands. **Position** = `ValveDrive.output`.
+**Hot water** = "Hot water has priority" and `_hot_water_lately`, for at most 2 hours (R4). **Told** = hot water, for at most its first 22 minutes (R4).
 
-**One formula** for R2 and R4, `place_at(position, target, was, now)`: the place that serves the water `now` as `position` served the water `was`.
+`ValveDrive` remembers nothing new for the rules. `x_at` goes, and with it `HOT_WATER_AFTER_X_S`. `position_for`, for X, **stays as released**, without the power: it was not tried there.
 
-    place_at = position × ((max(was, T + 1) − g) / (max(now, T + 1) − g)) ^ 0.6          WATER_SHARE_POWER = 0.6
+**While X stands, nothing of R1, R2, R3 or R5 moves the valve**, as today. They begin with the first loop step after its 2 minutes.
 
-T is this step's, so a target that moved meanwhile brings no division by zero and no negative number. `position_for`, for X, **stays as released**,
-without the power: the power was not tried there.
-
-**What the valve remembers**, new in `ValveDrive`:
-
-- `hot: HotRun | None`: this run of hot water. `HotRun` (frozen) holds `water` (the water the position was set for; `None` once the belief ran
-  out), `place` (the position as the run was taken, `None` where that was 0 %) and `place_water` (the water then).
-- `hot_over_at`: when hot water was last over, for R2's 10 minutes.
-- `rule`, for the diagnostics. `x_at` goes.
+At a loop step, commanded to heat, X not standing, in this order: the loop's move; R1; R5; the bounds −20 to +5 % and 0 to 100 %; last, R2's limit.
 
 ### R1 — In hot water the valve only closes
 
-While told, the loop's move is `min(0, move)` where the mixed water is more than 0.5 K over T, else 0. The last error and the step's time are kept
-up to date. The hour goes, and with it `HOT_WATER_AFTER_X_S` and `x_at`. A circuit that starts while told stays at 0 %.
+While told, the move is `min(0, move)` where the mixed water is more than 0.5 K over T, else 0. The last error and the step's time are kept up to date. A circuit that starts while told stays at 0 %.
+The same after the 22 minutes while hot water lasts and the boiler's water is unknown. Control never gets there (point 7 above); `drive_valve` by itself must not open blindly.
 
-### R2 — A position for the measured water
+### R2 — The limit
 
-1. **Taken** at the first step, a loop step or not, at which all hold: told; commanded to heat; the circuit claims; `error` is not `None`; the
-   boiler's water known; the setpoint a finite number; `hot` is `None`. `water` and `place_water` = `max(setpoint, min(flow, setpoint + X_FLOW_RISE_K))`, `place` as above.
-   Where `hot` is there but its `water` is `None` (believed again), only `water` is taken anew.
-2. **Worked out again** at a loop step, told and heating, the flow more than `HOT_WATER_RISE_K` = 5 K above `water` (strictly, each time), and **not
-   within 10 minutes** (`REOPEN_S`) from `hot_over_at`: the position becomes `min(position, place_at(position, T, water, flow))`, and `water` becomes the flow. No limit a step.
-3. The loop's own closing move (R1, R5) follows from there in the same step. Water that cools again changes nothing.
-4. While X stands R2 works too, making X narrower; its 2 minutes run on.
+    wide_open(T, flow) = 100 × (6 / (max(flow, T + 1) − T + 5)) ^ 0.6
+    position = min(position, wide_open(T, flow))            told, and flow > setpoint + 5 K
+    position = min(position, 1.5 × wide_open(T, flow))      hot water, no longer told
+
+with 6 = `X_RETURN_BELOW_K` + `X_WATER_ABOVE_K`, 5 = `X_RETURN_BELOW_K`: the place at which hotter water gives what a wide-open valve gives with water 1 K above the target.
+
+- **It closes at once and whole**, also by more than 20 %: this holds the valve when the water turns hot. It never opens the valve. Over 100 % it is none.
+- It is worked out from this step's T and water. So a changed target, a second draw, a restart or a failed write need no rule.
+- Water that cools again widens the limit; the valve follows only by the loop's own opening, so not while told.
+- The setpoint not a finite number: no limit while told. The flow unknown: none, and R1 holds.
 
 ### R3 — After hot water the valve opens more quickly
 
-At the first step commanded to heat at which one of these holds: `x_over_at` = now, `x_setpoint` = the setpoint, `hot_over_at` = now.
+At every step, a loop step or not, at which hot water lasts, commanded to heat, X not standing and the setpoint a finite number: `x_over_at` = now, `x_setpoint` = the setpoint. So the first part's quicker reopening
+(48 s where the mixed water is over 1 K short and the boiler's water at least the setpoint − 1 K; 5 % a step at most) holds after the 22 minutes, and for 10 minutes after the last step with hot water. While told R1 lets nothing open. The setpoint missing: the marks stay as they are.
 
-- `hot.water` is there and told is over while the signal goes on: `hot.water` becomes `None`; the rest of `hot` stays.
-- `hot` is there and the signal is over: `hot` becomes `None`. So the 10 minutes start again where the belief had run out before.
+### R4 — How long hot water is believed
 
-Then the first part's quicker reopening holds unchanged: 48 s for 10 minutes, where the mixed water is over 1 K short and the boiler's water is at
-least the setpoint − 1 K; 5 % a step at most. Where X stands, its own end sets the mark again.
+One mark in `control.py`, `_dhw_run_since`, for the whole house. Where `_dhw_seen_at` is set (l. 3274 and 5608, one helper for both): hot water now, and `_hot_water_lately(now)` not true **before** it is set → `_dhw_run_since = now`.
+A gap of up to 120 s is no break, whatever told the hot water: the signal, or the flame after it.
 
-### R4 — How long hot water is believed, and the limit after
-
-**The belief.** A run is believed for `HOT_WATER_BELIEVED_S` = 20 minutes from its start, and 120 s of tail; so told is over at the first step more than 22 minutes after it.
-
-- `core/stuck_draw.py`: `DrawSeen` gets `since: float | None`, the start of the run `dhw` was told from, by `run_start`: the signal's, or the
-  flame's (`burn_without_heating`) where the flame told it. `None` where `dhw` is not true or there is no history. Its other answers do not change.
-  `coordinator.draw_seen_now(snapshot)` gives the whole of it; `draw_now` stays its `dhw`.
-- `control.py`: beside `_dhw_seen_at` (l. 3274 and 5608, one helper for both) a second mark `_dhw_believed_at` = now where `since` is `None` or `now − since ≤ HOT_WATER_BELIEVED_S`.
-  The valves get today's `hot_water` and new `hot_water_believed` = `|now − _dhw_believed_at| ≤ HOT_WATER_TAIL_S`.
-- Only the valves use it. `ready` keeps `_hot_water_lately`, everything else its 2 hours. After 2 hours `draw_now` says no: the signal is over for the valves too.
-
-**The limit.** At a loop step, heating, X not standing, the signal on but not told, **after** the loop's move: `position = min(position, limit)`.
-
-- `hot.place` is there: limit = `HOT_WATER_WIDER` (1.5) × `place_at(hot.place, T, hot.place_water, flow)`; the flow unknown: 1.5 × `hot.place`. Cooler water makes it wider, hotter narrower.
-- Else (the circuit was shut, or started inside the run): only while the flow is more than 5 K above the setpoint, limit = 1.5 × `place_at(100, T, T + 1, flow)`. The flow or the setpoint unknown: no limit.
-
-**A limit below the position closes the valve, at once and whole**, also by more than 20 %: this is what holds the valve when the water turns hot after the 20
-minutes. It never opens the valve. Above 100 % it is none. (The bench: `valve(…)`, `cap_back`, `cap_plain`, `cap_hot`.)
+- The valves get `hot_water` = priority, `_hot_water_lately`, and `now − _dhw_run_since ≤ HOT_WATER_MOST_S` = 2 h; and `hot_water_believed` = `now − _dhw_run_since ≤ HOT_WATER_BELIEVED_S + HOT_WATER_TAIL_S` = 20 min + 120 s. Told = both.
+- A hot water that never pauses for more than 120 s stays one run: after 2 hours the valve is free, until such a pause.
+- `core/stuck_draw.py`, `ready` and everything else stay as they are.
+- **A restart or a reload** begins the run anew. The valve then starts from closed; after an unclean restart it holds where it was written, for 22 minutes at most.
+- **The clock** an hour forward: a new run at the next hot water. Set back by more than 120 s: a new run too; by less: told for that much longer.
 
 ### R5 — Closing in proportion
 
-At a loop step, heating, X not standing. `over` = mixed water − T. Where `over > min(3, max(0, highest − T) + 0.5)` (strictly; `CLOSE_IN_PROPORTION_K` = 3, `VALVE_DEADBAND_K` = 0.5):
+`over` = mixed water − T. Where `over > min(3, max(0, highest − T) + 0.5)` (strictly; `CLOSE_IN_PROPORTION_K` = 3, `VALVE_DEADBAND_K` = 0.5):
 
     place = position × (5 / (5 + over)) ^ 0.6
-    move  = min(the loop's move, max(place − position, −10))                            CLOSE_IN_PROPORTION_STEP_PCT = 10
+    move  = min(move, max(place − position, −10))                            CLOSE_IN_PROPORTION_STEP_PCT = 10
 
-then today's bounds, −20 to +5 %. In hot water and without it. It never closes less than the loop. The position is the one after R2. **One place in the
-code:** a function of its own, `_in_proportion(position, over, room)`, so that another form stays a small change.
+In hot water and without it. It never closes less than the loop. A function of its own, `_in_proportion(position, over, room)`.
 
-### When the memory ends
+### In particular
 
-| | `hot` | `hot_over_at` | R3's mark |
-|---|---|---|---|
-| Closed for safety; the claim over; a hand-back | gone | gone | gone |
-| Then the signal still on | told: taken anew at the second step, `place` `None`; not told: stays gone, so the second limit holds and R3 does not start | – | – |
-| A new X (`ready` allows none in hot water) | gone, taken anew by R2 | stays | gone, set at X's end |
-| The boiler commanded off | stays; nothing taken, worked out, limited or ended | runs on | runs on |
-| A restart, a reload | gone; nothing new is stored. The belief goes on from the recorder's history | gone | gone |
-| The signal unavailable for over 2 minutes | over, R3 starts. Back again: the same run (unknown is no break); believed and taken anew within its 20 minutes, else the second limit | set | set |
-| The boiler's water unknown | not taken, or stays; R2 rests; no quicker reopening | – | – |
-| The clock set back | stays | ends (`_running`) | ends |
+- **Closed for safety, no claim, a hand-back**: 0 % as today, all marks gone. Called again in hot water: 0 % while told, then up to the limit.
+- **The boiler commanded off**: held; no rule moves anything, no mark is set.
+- **A write that fails** (`unwritten_valve`): the drive before goes on, so the limit is worked out again at the next step; X's marks from the new drive, as today, without `x_at`.
+- **Two mixed circuits**: one mark for the house, each its own limit. **"Hot water has priority" off, or no hot water declared**: R1 to R4 do nothing. R5 holds.
 
-- **A write that fails** (`unwritten_valve`): the drive before goes on, so R2 and the limit are worked out again at the next step. `hot` is the drive before's too, unless the new one's is `None` or its `water` is: what ended has ended.
-  `hot_over_at` and R3's marks are the new drive's. Beside X the new, narrower position is kept and tried at every step, as X is.
-- **After an unclean restart** the loop goes on from the position last written; `hot` is taken at the second step.
-- **Two mixed circuits:** one belief for the house, one `hot` each.
-- **"Hot water has priority" off, or no hot water declared:** R1 to R4 do nothing. R5 holds.
-
-### One order of precedence
-
-From the top; what one leaves open goes to the next.
-
-1. Hand-back: 0 %, once. 2. Safety: 0 % at once, again every 60 s. 3. Recognition, or a step that decides nothing: as it is. 4. No claim: 0 %.
-5. A new X, at once. 6. The boiler commanded off: held. 7. R2, also at X. 8. X stands: nothing else moves. 9. R1, and R5 in it. 10. Else the loop, with
-R3's 48 s and R5. 11. Last, R4's limit.
+**One order of precedence**, from the top: hand-back; safety; recognition, or a step that decides nothing; no claim; a new X; the boiler commanded off; X stands; then the loop with R1, R5 and R2's limit last.
 
 ## The texts
 
@@ -198,92 +182,83 @@ The description of "Hot water has priority" stands twice in each file (`translat
 - EN: "On (default): while hot water heats, the rooms get none, and a mixing valve run by position is held back. Turn it off only where the tank has its own pump and the rooms get heat meanwhile. A wrong answer makes “gives no heat” wrong."
 - PL: "Włączone (domyślnie): gdy grzeje się ciepła woda, pokoje nie dostają ciepła, a wtyczka wstrzymuje otwieranie zaworu mieszającego sterowanego położeniem. Wyłącz tylko wtedy, gdy zasobnik ma własną pompę i pokoje dalej dostają ciepło. Zła odpowiedź myli czujnik „nie daje ciepła”."
 
-**Diagnostics:** one new key `rule` in each circuit of Control state's `mixing_circuits` (`MixingDrives.status`; not recorded), and so in the diagnostics file: what the last loop step followed. `ValveRule`, a `StrEnum`; the first that is true:
+**Diagnostics:** one new key `rule` in each circuit of Control state's `mixing_circuits` (`MixingDrives.status`; not recorded), and so in the diagnostics file. `ValveRule`, a `StrEnum`, worked out at **every step at which the drive is decided**, a loop step or not:
+which rule holds the valve there. The first that is true:
 
 | | |
 |---|---|
-| `hot_water_position` | R2 worked out the position at this step |
 | `step` | X stands |
-| `hot_water_limit` | R4's limit cut the position at this step |
-| `proportion` | R5 closed further than the loop |
-| `hot_water` | told: only closing (R1) |
-| `reopening` | the 48 s used, after X or after hot water |
+| `hot_water_limit` | a limit of R2 applies and the position is at it (within 0.01 %) |
+| `hot_water` | told: only closing |
+| `proportion` | the mixed water is so far too warm that R5 applies |
+| `reopening` | the 48 s are in force (`_integral_s` gives them), so the water is over 1 K short |
 | `loop` | the ordinary loop |
 
-`None` where closed, held, handed back, or on a controller's target. No new entity, nothing in the journal or on the page.
+`None` where closed, held, handed back, or on a controller's target. It is a field of `ValveDrive` that does not count when two are compared (`field(default=None, compare=False)`). No new entity, nothing in the journal or on the page.
 
 **The assistants' tools** (`llm.py`):
 
 - Boiler status, `_mixing_now` (l. 780): `"rule": item.get("rule")`. Its description says what the values mean, and: "hot_water or hot_water_limit: the valve is held back because hot water heats; if the rooms get heat meanwhile,
-  the setting 'Hot water has priority' should be off". So an assistant can answer "why does my floor's valve not open?".
+  the setting 'Hot water has priority' should be off".
 - The Settings tool tells the option's name and value, never a setting's description. That stays.
 
 ## Steps
 
 The coder and the test writer work side by side: names, defaults and values are above and here.
 
-- **W58.1 — `core/mixing.py`** (control path): `place_at`, `HotRun`, `ValveRule`, the fields of `ValveDrive`; R1, R2, R3, R4's limit, R5 (`_in_proportion`); `unwritten_valve`. `drive_valve` gets
-  `setpoint: float | None = None` and `hot_water_believed: bool = True`, so that calls without them keep their meaning. Out: `HOT_WATER_AFTER_X_S`, `x_at`. In: `HOT_WATER_RISE_K` 5, `HOT_WATER_BELIEVED_S` 1200, `HOT_WATER_WIDER` 1.5,
-  `WATER_SHARE_POWER` 0.6, `CLOSE_IN_PROPORTION_K` 3, `CLOSE_IN_PROPORTION_STEP_PCT` 10.
-- **W58.2 — `core/stuck_draw.py`**: `DrawSeen.since`.
-- **W58.3 — Home Assistant's side**: `_BoilerNow` and `MixingDrives.async_step` get `setpoint` and `hot_water_believed`; `decision.command.setpoint` in `_async_follow_mixing`; `coordinator.draw_seen_now`; `_dhw_believed_at`; `rule` in `status()` and `llm.py`; the two descriptions in both languages.
-- **W58.4 — the tests**, from this plan. **W58.5 — J4. W58.6 — the documents.** Critics after W58.4 and W58.6.
+- **W58.1 — `core/mixing.py`** (control path): `wide_open`, `_in_proportion`, `ValveRule`, `ValveDrive.rule`; R1, R2, R3, R5; `x_at` and `HOT_WATER_AFTER_X_S` out, also in `unwritten_valve`. `drive_valve` gets `setpoint: float | None = None` and
+  `hot_water_believed: bool = True`, so that calls without them keep their meaning. New: `HOT_WATER_RISE_K` 5, `HOT_WATER_BELIEVED_S` 1200, `HOT_WATER_MOST_S` 7200, `HOT_WATER_WIDER` 1.5, `WATER_SHARE_POWER` 0.6, `CLOSE_IN_PROPORTION_K` 3, `CLOSE_IN_PROPORTION_STEP_PCT` 10.
+- **W58.2 — Home Assistant's side**: `_dhw_run_since` and its helper in `control.py`; `_BoilerNow` and `MixingDrives.async_step` get `setpoint` (`decision.command.setpoint`) and `hot_water_believed`; `rule` in `status()` and `llm.py`; the two descriptions in both languages.
+- **W58.3 — the tests**, from this plan. **W58.4 — J4. W58.5 — the documents.** Critics after W58.3 and W58.5.
 
 ## Tests
 
-Core numbers: T = 30, highest 45, setpoint 35, position 60 %, last error 0, a step every 30 s, unless said otherwise; so g = 25. All worked out by `research/2026-12-29-w58-plan-final.py numbers`. Each test names what is written to the
+Core numbers: T = 30, highest 45, setpoint 35, position 60 %, last error 0, mixed 30, a step every 30 s, unless said otherwise. All worked out by `FORMS=U5 … research/2026-12-29-w58-plan-simple.py numbers`. Each test names what is written to the
 valve; the integration ones also that the boiler's setpoint and heating switch are written as without the rule.
 
-### Core: `tests/core/test_mixing_step.py`, `test_mixing.py`, `test_stuck_draw.py`
+### Core: `tests/core/test_mixing_step.py`, `test_mixing.py`
 
 **R1.** Told with no step before, mixed 24: nothing opens. Mixed 32: closes; 30.5: stands; back from 34 to 24: opens nothing. A circuit that starts while told: 0 %.
 
-**R2** (mixed 30):
-- Flow 36, then 70: 25.8 %. Then 75.0: nothing; 75.1: 24.2 %; 50: nothing.
-- Flow 36, 41.0: nothing; 41.1: 47.7 %; 46.1: nothing; 46.2: 40.5 %.
-- Flow 60 at the first told step, a loop step: 33.1 % in that very step (from 38, not from 60).
-- T changes while told, `water` 36, flow 70: T 30 → 45 (highest 50): 22.8 %; the flow at the new g: nothing, no error. T 30 → 25, mixed 25: 30.3 %.
-- Told, flow 70, mixed 34: 14.5 % (25.8 less the loop's 11.25).
-- X, then hot water inside its 2 minutes, flow 70: X narrowed, its time running on. A new X: `hot` anew.
-- **Draws in a row**: 60 s of hot water every 300 s, flow 70 while told and else 36, mixed 30 and else 27, from mixed 29.5: 28.5 % in the first; 47.6 % stands through the second and 66.6 % through the third. Then a draw longer than 10 minutes from the last end: worked out at the first loop step after them (599 s not, 600 s yes).
+**R2, told:**
+- Flow 36, then 70: 29.9 %; 75: 28.0 %; back to 50 and 70: nothing.
+- Edges: flow 40.0: nothing; 40.1: 57.5 %; 41: 55.5; 46.1: 47.0. Flow 60 at the first told step: 34.7 % in that step, nothing after.
+- From 25 %, flow 70: nothing.
+- Flow 70 and mixed 34: 29.9 %, then R5 from there: 21.0 %.
+- T 30 → 45 (highest 50), flow 70: 38.1 %; the flow at T − 5: nothing, no error. T 30 → 25, mixed 25: 28.0 %.
+- **Never narrowed twice**, flow 70 each time: a second draw 1, 3, 9.5, 10 or 10.5 minutes after the first: back to 29.9 % at its first loop step, and it stands. An unclean restart at 25.8 %: nothing. A minute of hot water every 5 minutes (else flow 36, mixed 27): 29.9 % in each.
+- A step of the setpoint, then hot water inside X's 2 minutes, flow 70: X stands to its end; at the first loop step after it the limit.
 
-**R3.** After told, 48 s for 600 s and no longer, 5 % a step. Not with the flow under the setpoint − 1 K, stale or missing; not where `hot` was never taken. Twice where the belief ran out first: 10 minutes from there, 10 again from the signal's end. The boiler commanded off as hot water ends: from the next command to heat.
+**R2, no longer told** (mixed 24 since the draw began, position 60 %):
+- Flow 36: 65, 70, … 100 %. Flow 40: opens to 86.6 % and stands. 50: 63.7 %. 60: at once 52.1. 70: 44.8. 80: 39.7.
+- From 0 % and from 5 %, flow 70: 5 % a step up to 44.8 %, the same end: **what the valve stood at before does not matter.**
+- The water turning hot: open to 75 % at 36, then flow 70: 44.8 % in one step, by over 20 %.
+- T 27: 43.1 %; T 45 (highest 50): 57.1 %.
+- The flow missing, or not a finite number: nothing opens; mixed 32: closes. The setpoint missing: the limit as with it, no quicker reopening.
+- A property test over random drives, one step each: never wider than the same step without the limit, and equal to it where that step ends below the limit.
 
-**R4, the belief** (`DrawSeen.since`): the signal's run; **the flame's run with no signal mapped: a draw at 07:00, burns for the rooms, a draw at 19:00: `since` is 19:00**; the flame off for one sample between two draws: anew; heating on between: anew; a signal unavailable as hot water ends, then off, then on: anew; unavailable
-in the middle: the same start; no history: `None`; samples later than now: not counted. Every other answer of `judge_draw` as before.
-
-**R4, the limit** (signal on, `hot_water_believed` false; taken at 60 % with flow 36, mixed 24 since):
-- Flow 36: opens to 90.0 % and stands. Flow 50: at once 55.0 %. Flow 70: at once 38.7 %, from 60. Cooler, 31: up to 100 %.
-- R2 before it, flow 70: from 25.8 to 30.8, 35.8, 38.7 % and stands; then flow 36: opens on; then 70 again: 38.7 % in one step.
-- The water turning hot after the 20 minutes, taken at 20 %: open to 30.0 %, then flow 70: 12.9 % in one step.
-- The boiler's water missing: 90 %, no wider.
-- The target changed meanwhile, flow 70: T 27: the limit is 43.0 %; T 45 (highest 50): 34.3 %, no error.
-- **The limit opens nothing by itself**: a property test over random drives, one step each: never wider than the same step without the limit, and equal to it where that step ends below the limit.
-- Shut as the signal began, mixed 24, flow 70: opens from 0 and stands at 44.8 %. Flow 40.0: no limit; 40.1: 86.2 %. Flow or setpoint missing: no limit.
-- The circuit starting inside the 20 minutes: 0 % until told is over, then the second limit, not `1.5 × 0`. Starting after them: the second limit at once. Starting before: the first.
-- The signal ends inside the 20 minutes: no limit ever. After them: none from that step on.
-- Safety, no claim, hand-back in it: 0 % at once, `hot` gone; then the second limit. The boiler commanded off: no write. The limit in X's 2 minutes: none.
+**R3.** After told: 48 s while hot water lasts, then for 600 s and no longer, 5 % a step. Not with the flow under the setpoint − 1 K. A step without hot water at 599 s: yes; 600 s: no. The setpoint missing in hot water: no quicker reopening begins. The boiler commanded off while hot water lasts: no mark set.
 
 **R5** (mixed steady, last error the same):
 - 33.0: today's move. 33.1: 50, 40, 30, 22.5, 16.8, 12.6 %.
-- Where it begins: highest 31: 31.5 as today, 31.6 yes; highest 32.5: 33.0 as today, 33.1 yes; highest equal to or below the target: from just over 0.5 K.
+- Where it begins: highest 31: 31.5 as today, 31.6 yes; highest 32.4: 32.9 as today, 33.0 yes; highest equal to or below the target: from just over 0.5 K.
 - At 0 %: nothing. Not at X; not with the boiler off. Never less closing than today's loop (property test).
 - The target falls by 5 K, the reading unchanged: 45.9, 35.9, 25.9, 17.1 % after 2 minutes; the reading then below T: nothing closes further.
 - A slow valve (240 s), a reading 30 s behind, the mixed water leaping by 6 K: it opens again; how low it went is named in the test.
 
-**Wrong input**, each with what is written. The flow NaN, infinite, missing: R2 rests, R1 holds. In °F or swapped with a hotter reading: never wider. The mixed water NaN or missing: 0 %. The setpoint `None` or NaN: `hot` not taken, R1 holds, no second limit. The target above the highest: the highest counts.
+**Wrong input**, each with what is written: the flow in °F or swapped with a hotter reading: only narrower; with a cooler one: no limit, R1 holds. The mixed water NaN or missing: 0 %. The target above the highest: the highest counts.
 
-**A failed write.** R2's failing once: the same position at the next step, also where `hot` was taken in the failing step (flow 60). The limit's: again. Failing as told ends: the 48 s run all the same. A close: as W60.
+**A failed write**: the limit's failing once: the same position at the next step. Failing as told ends: the 48 s run all the same. A close: as W60. **X's end after a limit that never went out**: from the position last written.
 
-`rule`: each value, and which wins where two are true.
+`rule`: each value, at a loop step and between two; which wins where two are true; two drives alike but for `rule` are equal.
 
 ### Existing tests
 
-Found by running them with the plan's rules in place of `drive_valve` (`research/w58_plan_prototype.py`): 387 core and 411 integration tests, all others hold.
+Run with the plan's rules in place of `drive_valve` (`research/w58_plan_prototype.py`, with the mark in `control.py`): 424 core tests (`test_stuck_draw.py` among them, none of which changes) and 411 integration tests. These fail, 31 and 6 cases; all others hold.
 
 | Test | Why it changes |
 |---|---|
-| `…rules_values_are_the_plan_s` | the constants |
+| `…rules_values_are_the_plan_s` (holds in the prototype) | the constants |
 | `…hot_water_beginning_59_minutes…`, `…61_minutes…`, `…stuck_on_after_x_frees_the_valve_after_the_hour` | the hour goes: one test, the same with and without X before |
 | `…with_no_step_before_the_writes_are_today_s_in_hot_water_too` | its cases with hot water go |
 | `…a_step_of_3_k_takes_x_and_one_of_2_9_k…`, `…closing_ends_x_at_once_and_the_valve_opens_again_as_today`, `…a_close_whose_write_fails_ends_x…`, `…clock_set_back_inside_them…`, `…clock_set_back_after_them…` | they show that X's rules are over by opening in hot water; without hot water in both drives they hold |
@@ -293,17 +268,17 @@ Found by running them with the plan's rules in place of `drive_valve` (`research
 | `test_control_mixing_step.py`: `…hot_water_with_no_step_before_leaves_the_loop_as_today` | turns round: nothing opens |
 | the same file: `…a_close_that_fails_inside_x…`, `…an_x_that_never_goes_out_is_dropped…`, `…a_restart_inside_the_two_minutes…` | they open in hot water: without it, or closed while it runs |
 
-`…a_new_step_within_the_ten_minutes…` passes; only its words name the hour.
-
 ### Integration: `test_control_mixing_step.py`, `test_mixing_drive.py`, `test_control_mixing.py`
 
-- The whole way through the entities: hot water on, the flow at 70: the position written; off: 2 minutes nothing, then opening. The same with the flow, and the mixed water, in °F.
-- **The belief by the clock**: the signal on; at 20 min: nothing opens; at 22 min: nothing; at the next loop step: it opens, no wider than the limit; `ready` still refuses a step. At 2 h and 2 min: no limit.
-- **No hot-water signal mapped: two draws by the flame 12 hours apart; the second holds the valve as the first.**
-- The signal unavailable for a minute: nothing changes; for 3 minutes, inside and after the 20: by the table above. A reload 15 min into a run: 0 %, opening from some 7 min later. A history that begins with the restart: 20 minutes from there.
-- "Hot water has priority" off, or no hot water declared: no R1 to R4. VT not calling: no write. Two valves: each by its own water. Drive A: its writes byte for byte as before.
-- `rule` in Control state, `None` for drive A, and in the diagnostics.
-- **Boiler status** (`test_control_mixing.py`, beside `…mixing_circuits`): `rule` is `hot_water` in hot water, `loop` else, `None` on drive A, and absent from the state without an error.
+- The whole way through the entities: hot water on, the flow at 70, the valve wider than the limit: the limit written; off: 2 minutes nothing, then opening. The same with the flow, and the mixed water, in °F.
+- **The belief by the clock**: at 20 min and at 22 min: nothing opens; at the next loop step: it opens, no wider than 1.5 times the limit; `ready` still refuses a step. At 2 h: free.
+- **A signal that chatters**: on for 4 minutes, off for 100 s, over and over: one run, opening at 22 min, free at 2 h. Off for 119 and 120 s: one run; 121 s and a step: a new one.
+- **No hot-water signal mapped**: "heating active" stuck off, the burner 4 min on and 100 s off: the same. Two draws by the flame 12 hours apart: the second holds the valve as the first.
+- **The signal on for over 2 h with the flame on and "heating active" off**: the run is not begun anew as the plugin turns to the flame.
+- The signal unavailable for a minute: nothing changes; for 3 minutes: over, then a new run. A reload in hot water: 0 %, opening from 22 minutes later. The clock an hour forward, a minute and an hour back.
+- The boiler's water lost in hot water: no write; back again: the limit.
+- "Hot water has priority" off, or no hot water declared: no R1 to R4. VT not calling: no write. Two valves: each by its own target. Drive A: its writes byte for byte as before.
+- `rule` in Control state, `None` for drive A, and in the diagnostics. **Boiler status**: `rule` is `hot_water` in hot water, `loop` else, `None` on drive A, and absent from the state without an error.
 - The texts: `test_translations.py`, `test_settings_texts.py`, `test_e2e_fixtures.py`.
 
 ## J4 impact
@@ -311,14 +286,14 @@ Found by running them with the plan's rules in place of `drive_valve` (`research
 Read in `devenv/j4/mixing.py` and `sim/custom_components/boiler_sim/`. Only the entity instance has a valve run by position.
 
 - **Repeat MV1 to MV7 there.** MV4 brings R5 about: the valve is forced open and the mixed water passes the target + 3 K. One check is added: the plugin's own writes only fall, from the first look over the target + 3 K until the alarm. The runner writes 100 to the same entity, so only values other than 100 count.
-- **New: MV9, hot water made while the floor heats.** The floor alone calls; then `boiler_sim.start_dhw` for 35 minutes. The simulator stops the heating's circulation and shows the flow at 70 °C after a minute (`plant.py`, l. 512). Checked: one write near `place_at`'s value, within 3 points; nothing opens for
-  22 minutes; then it opens, no wider than the limit from the readings then; after the signal's end and 2 minutes no wider than 5 % a step; the mixed water back at its target; no mixing alarm; `rule` reads `hot_water`, `hot_water_limit`, `reopening`. About 85 min, by estimate.
+- **New: MV9, hot water made while the floor heats.** The floor alone calls; then `boiler_sim.start_dhw` for 35 minutes. The simulator stops the heating's circulation and shows the flow at 70 °C after a minute (`plant.py`, l. 512). Checked: no write wider than the limit for that water, within 1 point, and where the valve
+  stood wider one write at it; nothing opens for 22 minutes; then it opens, no wider than 1.5 times the limit; 2 minutes after the signal's end 5 % a step at most; the mixed water back at its target; no mixing alarm; `rule` reads `hot_water` or `hot_water_limit`, then `reopening`. About 85 min, by estimate.
 - **What it cannot show**: hot water left in the pipes meeting the valve. In the simulator hot water does not warm the heating's own water, so no safety close comes with the old code either. The tests and the trials cover that.
-- MV9 and MV4's new check are proven in-process first (`tests/integration/test_j4_mixing.py`), failing on a loop that opens in hot water, on R2 left out and on the limit left out.
+- MV9 and MV4's new check are proven in-process first (`tests/integration/test_j4_mixing.py`), failing on a loop that opens in hot water and on the limit left out. There it also shows whether the simulated floor's valve stands wider than the limit as hot water begins; that was not checked for this plan.
 
 ## Docs to change, English and Polish
 
-- User guide 4.4 (l. 878, "one more rule holds for an hour") and 4.8 (l. 1216): the hour goes; always in hot water; what the limit after 20 minutes does; closing in proportion; when to turn the option off. `rule` in Control state's list (l. 1668) and in 4.15 (the Boiler status tool).
+- User guide 4.4 (l. 878, "one more rule holds for an hour") and 4.8 (l. 1216): the hour goes; always in hot water; what the limit does; closing in proportion; when to turn the option off. `rule` in Control state's list (l. 1668) and in 4.15 (the Boiler status tool).
 - Scope §3: drive B's loop and "Its valve as the boiler's water rises at once" (l. 575–583); the plugin's own values (l. 1953).
 - Technical document: the assistants' tools (l. 265), `mixing_circuits` (l. 669), "A valve as the setpoint goes up at once" (l. 691–720), "Hot water for control" (l. 806).
 - Test environment: MV4's check, MV9. `literature.md`: the sources of the table of decisions.
@@ -328,21 +303,22 @@ Read in `devenv/j4/mixing.py` and `sim/custom_components/boiler_sim/`. Only the 
 
 **Not confirmed, or confirmed by the simulation alone:**
 
-- **The factor 1.5** and the pair "20 minutes, then a limit": tried against 1 and 40 or 60 minutes only; no source names a factor.
+- **R2 as a limit**: no maker sets a valve by the formula. The simulation knows the usual houses, a steep valve, a cold return and a slab that holds its water.
+- **The factor 1.5**: tried against 1 only; no source names a factor.
 - **The power 0.6** is one maker's valve, read off a chart. It also won on other valves in the simulation.
-- **R5 with the power 0.6 away from hot water**: the late lighting and the outages were run with the plain ratio, which closes further. With the power only ordinary running, a falling target and the cases with hot water were run.
 - **R3 after hot water**: no maker does it. The owner decided on the simulation.
-- **R5's step that grows with the position**: ours alone. The literature warns of a correction repeated before the sensor shows the last one; 10 % a step is against that. With a sensor 1 to 2 minutes behind, on a steep valve, the floor misses 5 to 7 % more heat than today.
+- **R5's step that grows with the position**: ours alone. With a sensor 1 to 2 minutes behind, on a steep valve, the floor misses 5 to 7 % more heat than today.
 - **Two mixed circuits at once** were not simulated.
 
 **Where a house may be worse off than today, by the trials:**
 
-- **A signal that lies**: the floor cooler, never too hot. Worst: every burn told as hot water, the slowest tenth 121 min too cool of 180 instead of 99; with radiators 27 instead of 15 in the usual house.
-- **Three draws within half an hour**, a floor alone: 41 min too cool instead of 37, and 8 % less heat.
-- **Draws in a row**: in 5 % of houses the water goes 12 to 21 K over the target for a moment, as R2 rests then (today 25 to 31).
-- **Less heat after hot water**: 2 to 4 points of the need over the run; part of it is today's overheating.
-- **Rare small boilers** start 3 to 5 times more in 3 hours (R5).
-- **Not cured**: a missing hot-water signal (21 % still close, today 24); nothing flowing for over 5 minutes after the draw (9 to 16, today 16 to 19); a circuit that starts inside a charge beside radiators (2 to 3, today 9 to 21).
+- **A signal that lies**: the floor cooler, never too hot. Most where radiators run too and the circuit has just started: 25 min too cool of 180 instead of 12; alone 41 instead of 34.
+- **A tank beside the heating with the option left on**, the circuit just started, radiators: 24 instead of 12. Only the text guards against it.
+- **Draws in a row** for an hour: 2 to 3 min more too cool of 125, in the slowest tenth 5 to 11.
+- **Less heat after hot water**: 1 to 7 points of the need over the run; part of it is today's overheating.
+- **Rare small boilers**: 3 or more extra starts in 3 hours in 26 of 4,000 runs, fewer in 6 (R5).
+- **Every burn told as hot water with pauses over 2 minutes** is a new run each time: the valve opens only in the pauses.
+- **Not cured**: a missing hot-water signal (26 % still close, today 31); nothing flowing for over 5 minutes after the draw (18, today 24); a tank beside the heating with the option left on (8, today 28); highest equal to the target (6 to 14, today 84 to 98).
 
 The safety, the caps and the floor's own limiter stay as they are. The limiter is still needed.
 
