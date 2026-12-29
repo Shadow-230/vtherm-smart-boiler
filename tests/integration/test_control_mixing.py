@@ -446,6 +446,93 @@ async def test_the_ai_tools_and_the_diagnostics_tell_each_mixing_circuit(rig: Ri
     assert found["control"]["status"]["mixing"][0]["circuit"] == "floor"
 
 
+async def _w58_rule_everywhere(rig: Rig) -> tuple[Any, Any, Any]:
+    """The rule of the first mixing circuit as Control state, Boiler status and the diagnostics
+    tell it (W58)."""
+    from custom_components.vtherm_smart_boiler.diagnostics import (
+        async_get_config_entry_diagnostics,
+    )
+
+    from .test_llm import answer, expose, exposure
+
+    await exposure(rig.hass)
+    expose(rig.hass, rig.entity("sensor", "control_state"))
+    status = await answer(rig.hass, "boiler_status")
+    assert rig.entry is not None
+    found = await async_get_config_entry_diagnostics(rig.hass, rig.entry)
+    [state] = rig.state("sensor", "control_state").attributes["mixing_circuits"]
+    [tool] = status["control"]["mixing_circuits"]
+    [diagnosed] = found["control"]["status"]["mixing"]
+    return state, tool, diagnosed
+
+
+async def test_w58_the_rule_is_told_in_control_state_boiler_status_and_the_diagnostics(
+    rig: Rig,
+) -> None:
+    await start_mixing(rig)
+    await rig.switch(True)
+    await rig.advance(90)
+    state, tool, diagnosed = await _w58_rule_everywhere(rig)
+    assert (state["rule"], tool["rule"], diagnosed["rule"]) == ("loop", "loop", "loop")
+    rig.dhw = True  # hot water: the valve is held back
+    rig.flow = 36.0
+    await rig.advance(30)
+    state, tool, diagnosed = await _w58_rule_everywhere(rig)
+    assert (state["rule"], tool["rule"], diagnosed["rule"]) == ("hot_water",) * 3
+    assert tool["state"] == state["state"]
+
+
+async def test_w58_drive_a_has_no_rule_anywhere(rig: Rig) -> None:
+    await start_mixing(rig, "target")
+    await rig.switch(True)
+    await rig.advance(90)
+    rig.dhw = True
+    await rig.advance(30)
+    state, tool, diagnosed = await _w58_rule_everywhere(rig)
+    assert "rule" in state
+    assert (state["rule"], tool["rule"], diagnosed["rule"]) == (None, None, None)
+
+
+async def test_w58_a_state_without_a_rule_is_told_as_none_and_breaks_nothing(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Missing: an entry of Control state that has no ``rule`` (a state from before the key): the
+    status tool says ``None``, the diagnostics and the state leave the key out, nothing fails."""
+    from custom_components.vtherm_smart_boiler.mixing_drive import MixingDrives
+
+    await start_mixing(rig)
+    await rig.switch(True)
+    await rig.advance(90)
+    plain = MixingDrives.status
+
+    def without(self: MixingDrives) -> tuple[dict[str, Any], ...]:
+        return tuple({k: v for k, v in item.items() if k != "rule"} for item in plain(self))
+
+    monkeypatch.setattr(MixingDrives, "status", without)
+    await rig.advance(30)
+    state, tool, diagnosed = await _w58_rule_everywhere(rig)
+    assert "rule" not in state
+    assert "rule" not in diagnosed
+    assert tool["rule"] is None
+    assert tool["circuit"]
+    assert tool["state"] == "regulating"
+
+
+async def test_w58_boiler_status_names_every_rule_and_the_setting_to_turn_off(rig: Rig) -> None:
+    from .test_llm import exposure, tools
+
+    await start_mixing(rig)
+    await exposure(rig.hass)
+    from .test_llm import expose
+
+    expose(rig.hass, rig.entity("sensor", "control_state"))
+    description = tools(rig.hass)[f"{DOMAIN}__boiler_status"].description
+    assert description is not None
+    for name in ("step", "hot_water_limit", "hot_water", "proportion", "reopening", "loop"):
+        assert name in description
+    assert "Hot water has priority" in description
+
+
 async def test_drive_a_is_told_in_the_entity_s_temperature(rig: Rig) -> None:
     from .test_llm import answer, expose, exposure
 
