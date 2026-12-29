@@ -277,6 +277,14 @@ class _Circuit:
         return self.safety.stuck or self.hold.held
 
 
+def _rule_shown(c: _Circuit) -> str | None:
+    """W58: which rule holds B's valve (``core.mixing.ValveRule``), only while its loop runs: a
+    drive kept through another state — not controlled now, the recognition period — still has the
+    rule of its last step."""
+    runs = c.state in (DriveState.REGULATING, DriveState.FULL_OPEN)
+    return c.valve.rule.value if runs and c.valve.rule is not None else None
+
+
 class MixingDrives:
     """The mixing valves one control unit runs. ``max_age``: the boiler's flow's age limit now
     (one freshness rule), by which the mixed water is judged."""
@@ -397,8 +405,7 @@ class MixingDrives:
                 "safety": None if c.safety.cause is None else c.safety.cause.value,
                 "valve_not_closing": c.not_closing,
                 "drive_failed": c.failed,
-                # W58: which rule holds B's valve (``core.mixing.ValveRule``)
-                "rule": None if c.valve.rule is None else c.valve.rule.value,
+                "rule": _rule_shown(c),
             }
             for cid, c in self._circuits.items()
         )

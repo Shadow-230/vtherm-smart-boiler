@@ -765,12 +765,10 @@ def wide_open(target: float, flow: float) -> float:
 @dataclass(frozen=True, slots=True)
 class _HotWater:
     """W58: what hot water asks of the valve at this step. ``only_closes``: it opens nothing.
-    ``limit``: the widest it may stand, %; ``None``: any. ``reopens``: the quicker reopening may
-    hold at this step."""
+    ``limit``: the widest it may stand, %; ``None``: any."""
 
     only_closes: bool
     limit: float | None
-    reopens: bool
 
 
 def _hot_water(
@@ -791,31 +789,29 @@ def _hot_water(
     return _HotWater(
         only_closes=told or (lasts and flow is None),
         limit=None if limit is None or limit > VALVE_OPEN else limit,
-        reopens=not told,  # the one condition of the quicker reopening while hot water lasts
     )
 
 
 def _in_proportion(position: float, over: float, room: float) -> float | None:
     """W58: the least the valve closes, as a move of 0 % or less, with the mixed water ``over`` K
     above its target; ``None`` where that is not too far. ``room``: how far the circuit's maximum
-    is above the target. It aims at the place where this water would be the target again, the
-    circuit's return assumed ``X_RETURN_BELOW_K`` below it, ``CLOSE_IN_PROPORTION_STEP_PCT`` a step
-    at most."""
-    if over <= min(CLOSE_IN_PROPORTION_K, max(0.0, room) + VALVE_DEADBAND_K) + _EPSILON:
+    is above the target, never below 0. It aims at the place where this water would be the target
+    again, the circuit's return assumed ``X_RETURN_BELOW_K`` below it,
+    ``CLOSE_IN_PROPORTION_STEP_PCT`` a step at most."""
+    if over <= min(CLOSE_IN_PROPORTION_K, room + VALVE_DEADBAND_K) + _EPSILON:
         return None
     place = position * math.pow(X_RETURN_BELOW_K / (X_RETURN_BELOW_K + over), WATER_SHARE_POWER)
     return max(place - position, -CLOSE_IN_PROPORTION_STEP_PCT)
 
 
-def _integral_s(drive: ValveDrive, short: float, flow: float | None, hot_water: _HotWater) -> float:
+def _integral_s(drive: ValveDrive, short: float, flow: float | None) -> float:
     """The loop's integral time: ``REOPEN_TI_S`` for ``REOPEN_S`` after X or hot water, while the
     mixed water is more than ``REOPEN_SHORT_K`` below its target (``short``) and the boiler's water
     is there."""
     if drive.x_over_at is None or drive.x_setpoint is None or flow is None:
         return VALVE_TI_S
     there = flow >= drive.x_setpoint - X_FLOW_MARGIN_K - _EPSILON
-    quick = hot_water.reopens and there and short > REOPEN_SHORT_K + _EPSILON
-    return REOPEN_TI_S if quick else VALVE_TI_S
+    return REOPEN_TI_S if there and short > REOPEN_SHORT_K + _EPSILON else VALVE_TI_S
 
 
 def _loop_output(
@@ -833,7 +829,7 @@ def _loop_output(
     limit, at once and whole, past a step's bound too."""
     error = _outside_band(short)
     last = 0.0 if drive.error is None else drive.error  # from closed: the first move is the error's
-    integral_s = _integral_s(drive, short, flow, hot_water)
+    integral_s = _integral_s(drive, short, flow)
     move = VALVE_KP * (error - last) + VALVE_KP / integral_s * error * dt
     if hot_water.only_closes:
         move = min(0.0, move) if error < 0 else 0.0
@@ -860,7 +856,7 @@ def _rule(
         return ValveRule.HOT_WATER
     if _in_proportion(drive.output, -short, room) is not None:
         return ValveRule.PROPORTION
-    if _integral_s(drive, short, flow, hot_water) < VALVE_TI_S:
+    if _integral_s(drive, short, flow) < VALVE_TI_S:
         return ValveRule.REOPENING
     return ValveRule.LOOP
 
