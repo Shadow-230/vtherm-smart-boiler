@@ -1477,3 +1477,42 @@ async def test_w60_a_controller_s_close_is_written_as_before(hass: HomeAssistant
     found = await _w60_run(unit, log.writes, range(10, 600, 10), claims=True)
     assert found == [(10.0, 10.0), (310.0, 10.0)]
     assert unit.capped == {}
+
+
+# --- W58 (the rest): the rule in each circuit's status -----------------------------------------
+
+
+async def test_w58_every_status_has_the_rule_key_and_a_controller_s_is_none(
+    hass: HomeAssistant,
+) -> None:
+    """Hot water, its belief, the setpoint and the boiler's water are handed to every drive, drive
+    A's too: it writes what it wrote, and its status has the key, with no rule."""
+    writes = writes_of(hass)
+    sensor(hass)
+    hass.states.async_set(
+        TARGET, "45", {"min": 10, "max": 60, "step": 0.5, "unit_of_measurement": "°C"}
+    )
+    unit = drives(hass, MixingDrive.TARGET, TARGET)
+    await step(
+        unit,
+        0.0,
+        (need(),),
+        flow=70.0,
+        setpoint=35.0,
+        hot_water=True,
+        hot_water_believed=True,
+    )
+    assert writes == [(TARGET, 30.0)]
+    [status] = unit.status()
+    assert "rule" in status
+    assert status["rule"] is None
+
+
+async def test_w58_a_valve_with_no_step_yet_has_no_rule(hass: HomeAssistant) -> None:
+    sensor(hass)
+    hass.states.async_set(VALVE, "closed", {"current_position": 0, "supported_features": 15})
+    unit = drives(hass, MixingDrive.POSITION, VALVE)
+    [status] = unit.status()
+    assert status["rule"] is None
+    await step(unit, 0.0, (need(claims=False),))  # closed: no claim
+    assert unit.status()[0]["rule"] is None

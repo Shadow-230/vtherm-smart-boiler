@@ -1,4 +1,4 @@
-"""I28.6: J4's mixing scenarios (``devenv/j4/mixing.py``, MV1 to MV7) and the instances that carry
+"""I28.6: J4's mixing scenarios (``devenv/j4/mixing.py``, MV1 to MV9) and the instances that carry
 a mixing circuit, held against the real plugin and the simulator in-process — nothing connects
 anywhere. Each bench is the role's instance as the setup script makes it: the simulator from the
 role's own configuration (``devenv/config/standalone.yaml``, drive A; ``entity.yaml``, drive B),
@@ -9,8 +9,9 @@ own steps (``setup_instance.sb_gateway``, ``sb_entity``), the base's curve enter
 page enters it. VT's own flows are not walked here: they need the real VT under ``vendor/``
 (``test_j4_setup.py`` walks them). The runner's ``HA`` is the in-process one
 (``j4_inprocess.py``), its waits on the rig's clock. Every scenario passes on the plugin on both
-drives, and fails where the plugin goes wrong; the runner's own reading is held to the plugin's
-numbers and to wrong, missing and mixed-up input."""
+drives — MV9 (W58) on drive B, the only one it runs on —, and fails where the plugin goes wrong;
+the runner's own reading is held to the plugin's numbers and to wrong, missing and mixed-up
+input."""
 
 # The fixtures ``rig`` and ``runner`` are imported by name: each test's parameter of that name is
 # the fixture pytest injects, not a redefinition.
@@ -360,6 +361,16 @@ async def test_the_scenario_passes_on_the_plugin(bench: Bench, sid: str) -> None
     passed(await bench.scenario(sid))
 
 
+@pytest.mark.parametrize("bench", ["entity"], indirect=True)
+async def test_mv9_passes_on_the_plugin(bench: Bench) -> None:
+    """W58: hot water while the floor heats, the valve wider than its limit as it begins, the
+    quicker reopening after it judged too; no hot water left running."""
+    r = await bench.scenario("MV9")
+    passed(r)
+    assert any(note.startswith(f"ok   {REOPENED}") for note in r.notes), r.notes
+    assert await r.s(sys.modules["mixing"].DHW_ACTIVE) == "off"
+
+
 @pytest.mark.parametrize(
     ("bench", "sid"),
     [("entity", "U1"), ("entity", "U2"), ("entity", "N1"), ("standalone", "S1")],
@@ -410,6 +421,17 @@ async def test_mv3_fails_where_the_hold_is_too_short(
     assert "held at the radiators' curve for 10 min" in failed(r)
 
 
+# W58: what MV4 and MV9 say, before the colon.
+FALLS = "the plugin's own writes only fall from 3 K over the target until the alarm"
+NOT_MADE = "hot water made for 35 min, the boiler's water shown hot"
+NOT_OPENED = "nothing opens for 22 min of hot water"
+TO_LIMIT = "closed in one write to the limit for that water"
+OPENS_AGAIN = "it opens again after 22 min, hot water still on"
+NOT_WIDER = "never wider than that water allows, 1.5 times as wide after 22 min"
+BY_STEPS = "opened by 5 % a step at most"
+RULE_TOLD = "the rule shown in hot water's first 22 min"
+RULE_OVER = "no rule of hot water's left after it"
+REOPENED = "opened more quickly after hot water"
 AT_ONCE, CLOSED = "the setpoint rises at once", "the valve closed in the setpoint's step"
 
 
@@ -593,6 +615,24 @@ async def test_mv4_fails_where_the_close_is_never_repeated(
 
 
 @pytest.mark.parametrize("bench", ["entity"], indirect=True)
+async def test_mv4_fails_where_the_plugin_opens_with_the_water_too_warm(
+    bench: Bench, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """W58: a plugin whose loop opens with the mixed water over 3 K too warm; its safety is
+    sound."""
+    from custom_components.vtherm_smart_boiler.core import mixing
+
+    real = mixing._loop_output
+
+    def rises(drive: Any, short: float, *given: Any) -> float:
+        return min(100.0, drive.output + 5.0) if short < -3.0 else real(drive, short, *given)
+
+    monkeypatch.setattr(mixing, "_loop_output", rises)
+    r = await bench.scenario("MV4")
+    assert failed(r) == [FALLS], r.notes
+
+
+@pytest.mark.parametrize("bench", ["entity"], indirect=True)
 async def test_mv5_fails_where_the_close_was_written_only_before_the_loss(
     bench: Bench, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -659,6 +699,70 @@ async def test_mv6_fails_where_the_valve_is_left_open(
     assert "the valve left shut" in failed(r)
 
 
+@pytest.mark.parametrize("bench", ["entity"], indirect=True)
+async def test_mv9_fails_where_the_valve_opens_in_hot_water(
+    bench: Bench, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """W58: a plugin whose loop goes on opening in hot water: seen in the minute before the
+    boiler's water is hot; then the limit holds the valve all the same."""
+    from custom_components.vtherm_smart_boiler.core import mixing
+
+    real = mixing._hot_water
+
+    def opens(*args: Any, **given: Any) -> Any:
+        return dataclasses.replace(real(*args, **given), only_closes=False)
+
+    monkeypatch.setattr(mixing, "_hot_water", opens)
+    r = await bench.scenario("MV9")
+    # The last opening may come just before the look that finds the water hot, or just after it.
+    assert failed(r) in ([NOT_OPENED], [NOT_OPENED, TO_LIMIT]), r.notes
+
+
+@pytest.mark.parametrize("bench", ["entity"], indirect=True)
+async def test_mv9_fails_where_hot_water_sets_no_limit(
+    bench: Bench, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """W58: a plugin that opens nothing in hot water but leaves the valve where it stood, and
+    after the 22 minutes opens it as wide as its loop asks."""
+    from custom_components.vtherm_smart_boiler.core import mixing
+
+    monkeypatch.setattr(mixing, "wide_open", lambda _target, _flow: 1000.0)
+    r = await bench.scenario("MV9")
+    assert failed(r) == [TO_LIMIT, NOT_WIDER], r.notes
+
+
+@pytest.mark.parametrize("bench", ["entity"], indirect=True)
+async def test_mv9_broken_off_leaves_no_hot_water(
+    bench: Bench, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A read that fails with the hot water on: it is stopped, and control is off."""
+    mixing = sys.modules["mixing"]
+    r = bench.run.Run(bench.ha, await bench.ha.entities())
+
+    async def broken(_r: Any) -> Any:
+        assert await r.s(mixing.DHW_ACTIVE) == "on"
+        raise OSError("the link")
+
+    monkeypatch.setattr(mixing, "draw_look", broken)
+    with pytest.raises(OSError, match="the link"):
+        await mixing.MV9(r)
+    await bench.rig.advance(30)
+    assert (await r.s(mixing.DHW_ACTIVE), await r.s("control")) == ("off", "off")
+
+
+@pytest.mark.parametrize("bench", ["entity"], indirect=True)
+async def test_mv9_says_why_no_hot_water_was_made(
+    bench: Bench, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The valve never wide enough within the wait: no hot water, what was seen said."""
+    monkeypatch.setattr(sys.modules["mixing"], "DRAW_WIDER_PCT", 80.0)
+    with pytest.raises(AssertionError, match=r"no hot water made: within 45 min .* the valve \d"):
+        await bench.scenario("MV9")
+    # None made: only the end's own stop.
+    asked = [data for _t, _d, service, data in bench.ha.calls if service == "start_dhw"]
+    assert asked == [{"minutes": 0}]
+
+
 # --- the runner's own reading ---------------------------------------------------------------------
 
 
@@ -702,6 +806,160 @@ def test_the_runner_works_the_valves_place_out_as_the_plugin(runner: Any) -> Non
             assert module.x_position(
                 position, flow, target=29.6, previous=step.previous, new=step.setpoint
             ) == pytest.approx(mixing.position_for(position, target=29.6, flow=flow, step=step))
+
+
+def test_the_runner_works_hot_water_s_limit_out_as_the_plugin(runner: Any) -> None:
+    """W58: the limit by the runner is the plugin's (``core.mixing.wide_open``), with water cooler
+    than the circuit's, near it and hot; its numbers are the plugin's, and the hot water's flow it
+    waits for the valve by is its simulator's."""
+    from custom_components.boiler_sim.profiles import BOILERS
+
+    from custom_components.vtherm_smart_boiler.core import mixing
+
+    module = runner("mixing")
+    for name in (
+        "WATER_SHARE_POWER",
+        "HOT_WATER_RISE_K",
+        "HOT_WATER_BELIEVED_S",
+        "HOT_WATER_TAIL_S",
+        "HOT_WATER_WIDER",
+        "VALVE_OPEN_STEP_PCT",
+        "VALVE_MIN_CHANGE_PCT",
+        "REOPEN_S",
+        "REOPEN_SHORT_K",
+        "CLOSE_IN_PROPORTION_K",
+    ):
+        assert getattr(module, name) == getattr(mixing, name), name
+    assert load("entity")["boiler_sim"]["boiler"] == "condensing_small"
+    assert BOILERS["condensing_small"].dhw_flow == module.DRAW_FLOW_C
+    for target in (25.0, 29.6, 45.0):
+        for flow in (20.0, target, target + 1.0, 40.1, 70.0, 80.0):
+            assert module.wide_open(target, flow) == pytest.approx(mixing.wide_open(target, flow))
+    # The plan's figures, by hand: 100 · (6 / 45)^0.6 and 100 · (6 / 30)^0.6.
+    assert module.wide_open(30.0, 70.0) == pytest.approx(29.9, abs=0.05)
+    assert module.wide_open(45.0, 70.0) == pytest.approx(38.1, abs=0.05)
+    assert module.wide_open(30.0, 20.0) == 100.0
+
+
+Written = list[tuple[float, float]]
+# MV9's hot water as the plugin holds it, from its start: the limit at 70 °C, then 5 % a step up to
+# 1.5 times it; the limit gone, on from there.
+GOOD: Written = [
+    (81, 29.7),
+    (1341, 34.7),
+    (1371, 39.7),
+    (1401, 44.5),
+    (2241, 46.0),
+    (2571, 51.0),
+]
+
+
+def _drawn(module: Any, sent: Written, **changed: Any) -> Any:
+    """MV9's checks on a made-up hot water of 35 minutes begun at 1000 s with the valve at 41 %,
+    looked at every 10 s for 47: ``sent`` at so many seconds in; ``changed``, each a function of a
+    look's seconds and its value, in place of what the look read."""
+
+    def value(name: str, t: float, read: Any) -> Any:
+        return changed[name](t, read) if name in changed else read
+
+    looks = []
+    for t in range(10, 2830, 10):
+        hot = 60 < t < 2100
+        rule = "hot_water_limit" if t > 80 else "hot_water"
+        rule = rule if t < 2220 else "reopening"
+        read = {
+            "drawn": t < 2100,
+            "flow": 70.0 if hot else 34.0,
+            "setpoint": 34.6,
+            "target": 29.6,
+            "mixed": 26.0 if t < 2600 else 29.2,
+            "state": "regulating",
+            "rule": rule if t < 2600 else "loop",
+        }
+        looks.append(module.DrawLook(1000.0 + t, **{k: value(k, t, v) for k, v in read.items()}))
+    r = sys.modules["run"].Run(None, {})
+    module.judge_draw(r, looks, [(1000.0 + t, v) for t, v in sent], 41.0, 1000.0)
+    return r
+
+
+@pytest.mark.parametrize(
+    ("sent", "seen"),
+    [
+        (GOOD, []),
+        ([(8, 42.6), *GOOD], []),  # before the plugin could know of the hot water
+        ([(35, 42.6), *GOOD], [NOT_OPENED]),
+        ([GOOD[0], (1310, 30.5), *GOOD[1:]], [NOT_OPENED, TO_LIMIT]),
+        ([(200, 29.7), *GOOD[1:]], [TO_LIMIT]),  # late
+        ([(81, 28.5), *GOOD[1:]], [TO_LIMIT, BY_STEPS]),  # too narrow, then up by 6.2 %
+        ([(81, 35.0), (111, 29.7), *GOOD[1:]], [TO_LIMIT, NOT_WIDER]),  # by steps
+        (GOOD[1:], [TO_LIMIT]),  # the valve left where it stood
+        ([GOOD[0], *GOOD[4:]], [OPENS_AGAIN, BY_STEPS]),  # only after the hot water
+        ([*GOOD[:4], (1431, 46.0)], [NOT_WIDER]),
+        ([*GOOD[:4], (2130, 47.0)], []),  # the hot water over: no limit
+        ([GOOD[0], (1341, 39.7), *GOOD[3:]], [BY_STEPS]),
+        ([*GOOD, (2700, 60.0)], [BY_STEPS]),
+        ([], [TO_LIMIT, OPENS_AGAIN]),
+    ],
+)
+def test_mv9_judges_what_was_written(runner: Any, sent: Written, seen: list[str]) -> None:
+    r = _drawn(runner("mixing"), sent)
+    assert failed(r) == seen, r.notes
+
+
+@pytest.mark.parametrize(
+    ("changed", "seen"),
+    [
+        ({"rule": lambda t, rule: "loop" if t < 1300 else rule}, [RULE_TOLD]),
+        ({"rule": lambda t, rule: None if t < 1300 else rule}, [RULE_TOLD]),
+        ({"rule": lambda t, rule: rule if t < 2220 else "hot_water"}, [RULE_OVER, REOPENED]),
+        ({"rule": lambda t, rule: rule if t < 2220 else "loop"}, [REOPENED]),
+        # The boiler's water never hot, never a number, or the hot water over too soon or never.
+        ({"flow": lambda _t, _flow: 34.0}, [NOT_MADE]),
+        ({"flow": lambda _t, _flow: None}, [NOT_MADE]),
+        ({"target": lambda _t, _target: None}, [NOT_MADE]),
+        ({"drawn": lambda t, _drawn: t < 600}, [NOT_MADE]),
+        ({"drawn": lambda _t, _drawn: True}, [NOT_MADE]),
+        ({"drawn": lambda _t, _drawn: False}, [NOT_MADE]),
+        # Without the setpoint the plugin has no limit in the first 22 minutes: none is judged.
+        ({"setpoint": lambda _t, _setpoint: None}, [NOT_MADE]),
+        # A look lost here and there changes nothing.
+        ({"flow": lambda t, flow: None if t % 300 == 0 else flow}, []),
+    ],
+)
+def test_mv9_judges_what_was_seen(runner: Any, changed: dict[str, Any], seen: list[str]) -> None:
+    r = _drawn(runner("mixing"), GOOD, **changed)
+    assert failed(r) == seen, r.notes
+
+
+@pytest.mark.parametrize(
+    "changed",
+    [
+        {"mixed": lambda t, mixed: 28.5 if t > 2100 else mixed},  # not well short
+        {"flow": lambda t, flow: 33.0 if t > 2100 else flow},  # the boiler's water not back
+        {"mixed": lambda t, mixed: 29.2 if t > 2210 and t % 20 else mixed},  # one look alone
+        {"state": lambda t, state: "held" if t > 2100 else state},
+    ],
+)
+def test_mv9_says_where_the_reopening_was_not_judged(runner: Any, changed: dict[str, Any]) -> None:
+    changed = {"rule": lambda t, rule: rule if t < 2220 else "loop", **changed}
+    r = _drawn(runner("mixing"), GOOD, **changed)
+    assert failed(r) == [], r.notes
+    assert r.notes[-1].strip().startswith("the rule reopening not checked"), r.notes
+
+
+async def test_mv9_is_not_run_on_a_controller_s_target(
+    runner: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    mixing = runner("mixing")
+    run = sys.modules["run"]
+    assert run.scenario_roles("MV9") == {"entity"}
+
+    async def drive_a(_r: Any) -> str:
+        return "target"
+
+    monkeypatch.setattr(mixing, "need_circuit", drive_a)
+    with pytest.raises(run.NotRun, match="run by its position"):
+        await mixing.MV9(run.Run(None, {}))
 
 
 @pytest.mark.parametrize(
@@ -804,6 +1062,32 @@ def test_the_runner_counts_only_the_closes_of_the_alarm(runner: Any) -> None:
     assert mixing.repeat_gaps([995.0, 1055.0], 1200.0) == [60.0, 145.0]
     assert mixing.repeat_gaps([995.0], 1200.0) == [205.0]
     assert mixing.repeat_gaps([], 1200.0) == []
+
+
+def test_the_runner_leaves_its_own_writes_out_of_the_plugin_s(runner: Any) -> None:
+    """W58, MV4: from the last value the plugin wrote before the mixed water was far too warm to
+    the alarm; not the runner's 100 %, nothing after the alarm, nothing where it never was."""
+    from types import SimpleNamespace
+
+    mixing = runner("mixing")
+    sent = [(10, 20.0), (20, 25.0), (30, 100), (40, 100), (41, 10.0), (50, 100), (60, 0), (120, 0)]
+    calls = [
+        (
+            float(t),
+            "number",
+            "set_value",
+            {"entity_id": "number.boiler_sim_mixing_valve", "value": v},
+        )
+        for t, v in sent
+    ]
+    watch = mixing.Watch(SimpleNamespace(ha=SimpleNamespace(calls=calls)))
+    assert mixing.own_writes_over(watch.r, watch) == []
+    watch.over_at = 35.0
+    assert mixing.own_writes_over(watch.r, watch) == [25.0, 10.0, 0.0, 0.0]
+    watch.on["alarm_mixed_water_too_hot"] = 62.0
+    assert mixing.own_writes_over(watch.r, watch) == [25.0, 10.0, 0.0]
+    watch.over_at = 5.0
+    assert mixing.own_writes_over(watch.r, watch) == [20.0, 25.0, 10.0, 0.0]
 
 
 def test_the_mixing_scenarios_run_on_the_two_mixing_roles(runner: Any) -> None:

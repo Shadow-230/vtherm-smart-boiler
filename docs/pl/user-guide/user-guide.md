@@ -916,13 +916,52 @@ Obok zaworu, który przyjmuje położenie, woda też rośnie w tempie rampy, gdy
 Przy kilku zaworach mieszających wystarczy jeden, który nie może nadążyć, by została rampa.
 
 Co możesz zauważyć: woda podłogi może być przez kilka minut trochę za chłodna, bo zawór często
-przymyka się odrobinę za mocno. Wtyczka otwiera go potem szybciej niż zwykle. Tam, gdzie **Ciepła
-woda ma priorytet** jest włączone ([4.8](#48-ciepła-woda)), przez godzinę po takim wzroście
-działa jeszcze jedna zasada: gdy grzeje się ciepła woda, i przez dwie minuty po niej, zawór może
-się przymykać, ale nie otwierać. Ciepło wtedy nie dopływa, a gorąca woda, która zostaje w rurach,
-trafiłaby na szeroko otwarty zawór. Podłoga może czekać na swoją wodę kilka minut dłużej. Nic z
-tego nie zastępuje własnego ogranicznika bezpieczeństwa podłogi
-([4.10](#obieg-za-zaworem-mieszającym)).
+przymyka się odrobinę za mocno. Wtyczka otwiera go potem szybciej niż zwykle, gdy woda zmieszana
+jest o ponad 1 °C za chłodna, a woda kotła już doszła.
+
+**Zawór, gdy grzeje się ciepła woda.** Tam, gdzie **Ciepła woda ma priorytet** jest włączone
+([4.8](#48-ciepła-woda)), zawór, który wtyczka prowadzi przez położenie, jest wstrzymywany za
+każdym razem, gdy grzeje się ciepła woda, po wzroście lub bez niego. Ciepło nie dopływa wtedy do
+pokoi, ale woda kotła jest gorąca i zostaje gorąca w rurach, gdy zasobnik jest już pełny.
+Szeroko otwarty zawór wpuściłby ją do podłogi.
+
+- **Pierwsze 22 minuty ciepłej wody:** zawór może się tylko przymykać. Gdy woda kotła jest o ponad 5
+  °C powyżej swojej nastawy, zawór stoi też nie szerzej niż granica liczona od nowa w każdym kroku z
+  tej wody: im gorętsza woda, tym węższa granica.
+- **Od 22. minuty**, dopóki sygnał trwa, zawór może się znów otwierać, ale nie szerzej niż 1,5
+  raza ta granica. Długie ładowanie dużego zasobnika zostawiłoby inaczej podłogę bez ciepła na
+  długo.
+- **Po 2 godzinach** ciepłej wody bez przerwy 2 minut wtyczka przestaje wierzyć sygnałowi. Zawór
+  jest znów wolny. Włączony na stałe sygnał nie utrzyma podłogi w chłodzie dłużej.
+- **Gdy zawór może się już otwierać,** otwiera się szybciej niż zwykle: czas całkowania 48 s
+  zamiast 240 s, najwyżej 5 % na krok, gdy woda zmieszana jest o ponad 1 °C za chłodna, a woda
+  kotła już doszła. Szybsze otwieranie działa od 22. minuty długiej ciepłej wody i przez 10 minut
+  po każdej ciepłej wodzie.
+- **Woda o wiele za ciepła, z ciepłą wodą lub bez niej:** gdy woda zmieszana jest o ponad 3 °C
+  powyżej celu, zawór zamyka się o część swojego położenia, najwyżej o 10 % na krok. Gdy najwyższa
+  woda obiegu jest blisko celu, zaczyna się to wcześniej. Im szerzej zawór stoi i im cieplejsza
+  woda, tym większy krok. Zawór nigdy nie zamyka się mniej, niż zamknęłaby go zwykła pętla.
+
+Podłoga może więc być przez jakiś czas trochę chłodniejsza: w czasie ciepłej wody i po niej, gdy
+zawór znów się otwiera. W symulacji domów, którą wtyczka sama przeprowadziła (żadnego prawdziwego
+domu nie mierzono), zabezpieczenie zamykało zawór po ciepłej wodzie mniej więcej w co czwartym domu.
+Z tymi zasadami w większości przypadków nie zamknęło go w żadnym, a w najgorszym przypadku w około
+co siódmym. Granica, mnożnik 1,5 i krok 10 % pochodzą tylko z tej symulacji: żaden producent nie
+ustawia zaworu w ten sposób.
+
+**Ciepła woda ma priorytet** wyłącz tylko wtedy, gdy pokoje dalej dostają ciepło, gdy grzeje się
+ciepła woda: zasobnik z własną pompą obok ogrzewania, bufor, kocioł dwufunkcyjny, który dzieli się
+ciepłem. Wtedy żadna zasada ciepłej wody nie wstrzymuje zaworu; działa dalej zamykanie współmiernie
+do nadmiaru i zasady po wzroście. Zostawione tam włączone, wstrzymuje podłogę bez powodu. Wyłączone
+tam, gdzie pokoje ciepła nie dostają, pozwala zaworowi szeroko się otworzyć, a podłoga może się
+przegrzać.
+
+Gdy podłoga zostaje chłodna, sprawdź dwie rzeczy. Po pierwsze, czy sygnał ciepłej wody nie jest
+włączony na stałe (nazywa to zgłoszenie „C.w.u. aktywna jest włączona od godzin”,
+[7.2](#72-sterowanie)); po 2 godzinach zawór i tak jest wolny. Po drugie, `rule` w **Stanie
+sterowania** ([4.10](#obieg-za-zaworem-mieszającym)): `hot_water` albo `hot_water_limit` znaczy,
+że zawór wstrzymuje ciepła woda. Nic z tego nie zastępuje własnego ogranicznika bezpieczeństwa
+podłogi ([4.10](#obieg-za-zaworem-mieszającym)).
 
 Krótkie wezwanie daje podłodze więcej ciepła niż dawniej, ale cel jej wody nigdy nie jest
 powyżej jej najwyższej. Tam, gdzie woda rośnie teraz od razu, **Rampę nastawy** podniesioną z powodu
@@ -1270,12 +1309,16 @@ Przy złej odpowiedzi **Nie daje ciepła** myli się podczas ciepłej wody: algo
 czyta, wstrzymuje naukę bez potrzeby albo uczy się z poborów, które zabrały pomieszczeniom ciepło.
 Rozróżnianie, czy kocioł grzał dom, czy wodę, od niej nie zależy.
 
-Odpowiedź dotyczy też zaworu mieszającego, który wtyczka prowadzi przez położenie. Z priorytetem,
-przez godzinę po szybkim wzroście temperatury wody grzewczej, zawór może się przymykać, ale nie
-otwierać, gdy grzeje się ciepła woda ([4.4](#44-temperatura-wody)). Błędnie ustawiony priorytet
-może w tej godzinie zostawić podłogę chłodniejszą, niż trzeba. Przy błędnym braku priorytetu zawór
-może się szeroko otworzyć, gdy ciepło nie dopływa, i zamknąć się dla bezpieczeństwa, gdy dojdzie
-do niego gorąca woda, która została w rurach.
+Odpowiedź dotyczy też zaworu mieszającego, który wtyczka prowadzi przez położenie. Z priorytetem
+zawór jest wstrzymywany, gdy grzeje się ciepła woda ([4.4](#44-temperatura-wody)): tylko się
+przymyka, stoi nie szerzej, niż pozwala woda kotła, i dopiero po 22 minutach może się trochę
+otworzyć. Błędnie ustawiony priorytet zostawia podłogę chłodniejszą, niż trzeba, w czasie ciepłej
+wody. Przy błędnym braku priorytetu zawór może się szeroko otworzyć, gdy ciepło nie dopływa, i
+zamknąć się dla bezpieczeństwa, gdy dojdzie do niego gorąca woda, która została w rurach.
+Priorytet wyłącz tylko wtedy, gdy pokoje dalej dostają ciepło, gdy grzeje się ciepła woda
+(zasobnik z własną pompą obok ogrzewania, bufor, kocioł dwufunkcyjny, który dzieli się ciepłem).
+Woda kotła jest wtedy bardzo gorąca. Podłoga zależy od swojego zaworu i własnego ogranicznika
+bezpieczeństwa.
 
 **Kocioł sam prowadzi ciepłą wodę.** Grzeje ją według własnej zadanej i własnej histerezy
 załączania: zasobnik jest ładowany, gdy spadnie tyle poniżej zadanej, aż do niej dojdzie. Wtyczka
@@ -1742,7 +1785,19 @@ najwyższa temperatura wody obiegu. Zawór prowadzony położeniem nie ma takiej
 - co pokazuje encja;
 - stan napędu (`regulating`, `idle`, `held`, `full_open`, `safety`, `recognition`, `no_value`
   albo `off`);
-- przyczynę zamknięcia dla bezpieczeństwa (`too_hot`, `sensor_lost`).
+- przyczynę zamknięcia dla bezpieczeństwa (`too_hot`, `sensor_lost`);
+- dla zaworu prowadzonego przez położenie `rule`: co teraz trzyma zawór, pierwsza reguła, która
+  działa:
+  - `step`: nastawa wody kotła poszła od razu w górę, a zawór stoi w nowym miejscu przez 2 minuty;
+  - `hot_water_limit`: trzyma go granica liczona z wody kotła;
+  - `hot_water`: grzeje się ciepła woda, a zawór tylko się przymyka;
+  - `proportion`: woda zmieszana jest o wiele za ciepła, a zawór zamyka się o część swojego
+    położenia;
+  - `reopening`: zawór otwiera się szybciej niż zwykle po wzroście lub ciepłej wodzie;
+  - `loop`: zwykła pętla.
+
+  `rule` pokazuje się tylko, gdy zawór reguluje; inaczej jest puste. `hot_water` i
+  `hot_water_limit` pokazują się też do 2 minut po końcu ciepłej wody.
 
 Wodę teraz każdego obiegu pokazuje też osobny czujnik, **Zadana wody zmieszanej, obieg N**,
 zapisywany w historii Home Assistanta razem ze stanem napędu i przyczyną zamknięcia dla
@@ -2904,8 +2959,9 @@ Wtyczka nie ma własnego kodu MCP: jej narzędzia udostępnia Home Assistant.
 Narzędzie Boiler status podaje też odcięcie zewnętrzne: czy teraz wstrzymuje, czy by wstrzymało, z
 progiem, pasmem, temperaturą zewnętrzną, jej źródłem i od kiedy ([Odcięcie zewnętrzne](#odcięcie-zewnętrzne)).
 Dla każdego obiegu za zaworem mieszającym podaje jego wodę teraz, wodę zmieszaną, co ostatnio
-dostał zawór (°C albo %), stan napędu i to, czy zawór jest zamknięty dla bezpieczeństwa albo się
-nie zamyka.
+dostał zawór (°C albo %) i stan napędu. Podaje też, która z sześciu reguł trzyma zawór prowadzony
+przez położenie (`rule`, jak w Stanie sterowania), i czy zawór jest zamknięty dla bezpieczeństwa
+albo się nie zamyka.
 
 Narzędzie Boiler journal wymienia też początki i końce wstrzymywania przez odcięcie zewnętrzne oraz
 każdy zapis ustawień z każdym zmienionym polem, przed i po, z temperaturą w jednostce Home

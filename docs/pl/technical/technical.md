@@ -272,7 +272,7 @@ docs/                                     dokumentacja, osobny katalog na każdy
   `control.mixing_circuits` narzędzia stanu podaje każdy obieg za zaworem mieszającym
   prowadzonym przez wtyczkę tak, jak Stan sterowania (`circuit`, `drive`, `target`,
   `mixed_water`, `command` z `command_unit` — jednostką temperatury Home Assistanta dla napędu A,
-  `%` dla B —, `state`, `safety_closed`, `valve_not_closing`), a `mixing_circuits` narzędzia
+  `%` dla B —, `state`, `rule`, `safety_closed`, `valve_not_closing`), a `mixing_circuits` narzędzia
   krzywej — wodę każdego z nich (`follows`, `fixed_water`, `slope`, `shift`, `highest_water`,
   `water_now`, `excess`). Narzędzie analiz podaje liczby z zakładki Analizy: starty z ostatnich 28
   dni, ich średnie i średnie każdej godziny według reguł strony (`core/day_starts.py`, tak jak
@@ -688,7 +688,7 @@ sterowania pozwala z samych opcji (`drive_services`). Zapis ma limit czasu zapis
 logowany, pokazywany (`drive_failed`) i ponawiany w następnym kroku i nigdy nie zatrzymuje
 sterowania kotłem. Jej stan (`MixingDrives.status`) daje atrybut `mixing_circuits` Stanu sterowania
 (niezapisywany w historii; nieobecny bez takiego obiegu: `circuit`, `drive`, `target`,
-`mixed_water`, `command`, `read_back`, `state`, `safety`, `valve_not_closing`, `drive_failed`), a od
+`mixed_water`, `command`, `read_back`, `state`, `rule` (W58: `ValveRule`; `None` dla napędu A), `safety`, `valve_not_closing`, `drive_failed`), a od
 I29.1 zapisywany w historii czujnik `mixing_setpoint_<obieg>` dla każdego takiego obiegu
 (`MixingSetpointSensor`: zadana w °C, nieznana, gdy jej nie ma; `drive_state` i `safety` jako
 atrybuty), którego historię, razem z historią czujnika wody zmieszanej, rysuje strona — instalacja,
@@ -732,14 +732,56 @@ mieszających jest dawany tylko wtedy, gdy każdy z nich może nadążyć w tym 
   30 s pętli, także gdy kocioł ma polecenie nie grzać. Nieudany zapis jest ponawiany w każdym
   kroku, dopóki X trwa (`unwritten_valve`), potem porzucany. Bezpieczeństwo, koniec roszczenia i
   oddanie kończą X od razu.
-- **Po X** pętlę zmieniają dwie reguły. Przez `REOPEN_S` (10 min) jej czas całkowania to
+- **Po X** pętla otwiera szybciej. Przez `REOPEN_S` (10 min) jej czas całkowania to
   `REOPEN_TI_S` (48 s zamiast 240 s), dopóki woda zmieszana jest o ponad `REOPEN_SHORT_K` (1 K)
   poniżej celu, a świeże zasilanie ma co najmniej nową nastawę − 1 K; nadal najwyżej 5 % na krok.
-  Przez `HOT_WATER_AFTER_X_S` (60 min, liczone od skoku) zawór nie otwiera się w czasie c.w.u. ani
-  przez `HOT_WATER_TAIL_S` po niej, a przymyka się tylko wtedy, gdy woda zmieszana jest powyżej
-  strefy nieczułości. Działa to tylko tam, gdzie c.w.u. ma priorytet (`dhw_priority`). Zamknięcie dla
-  bezpieczeństwa, koniec roszczenia, oddanie, restart i zegar cofnięty przed ich początek kończą
-  obie reguły; X, którego nigdy nie udało się zapisać, żadnej nie zaczyna.
+  Zamknięcie dla bezpieczeństwa, koniec roszczenia, oddanie, restart i zegar cofnięty przed jego
+  początek kończą je; X, którego nigdy nie udało się zapisać, go nie zaczyna. Ciepła woda ma własne
+  reguły, niżej.
+
+**Zawór, gdy grzeje się ciepła woda, i woda o wiele za ciepła (W58; tylko napęd B).** `drive_valve`
+dostaje `setpoint` (tę, którą wydaje ten krok) i `hot_water_believed`, a wywołanie bez nich
+znaczy to samo co dawniej. Dopóki trwa X, żadna z tych reguł nie rusza zaworu; zaczynają się od
+pierwszego kroku pętli po nim. W kroku pętli, przy poleceniu grzania, w tej kolejności: ruch pętli;
+R1; R5; granice (−20 do +5 %, 0 do 100 %); na końcu granica R2.
+
+- **Ciepła woda dla zaworów** (`Control._valves_draw`): „Ciepła woda ma priorytet”
+  (`dhw_priority`) i ciepła woda teraz albo w ciągu `HOT_WATER_TAIL_S` (`_hot_water_lately`),
+  najwyżej przez `HOT_WATER_MOST_S` (2 h) jednego ciągu. Początek ciągu to znacznik
+  `_dhw_run_since`, jeden na dom, ustawiany tam, gdzie `_dhw_seen_at` (`_note_draw`): przerwa do
+  120 s nie jest przerwaniem, cokolwiek podało ciepłą wodę. Wierzy się jej przez
+  `HOT_WATER_BELIEVED_S` (20 min) i ogon, i jest wtedy **podana**. `core/stuck_draw.py` nie umie
+  powiedzieć, jak długo ciepła woda trwa dla zaworu, więc nie jest używany. Restart albo
+  przeładowanie zaczyna ciąg od nowa; zegar cofnięty o ponad 120 s też.
+- **R1:** gdy podana, ruch to `min(0, ruch)`, jeśli woda zmieszana jest o ponad 0,5 K powyżej celu,
+  inaczej 0. To samo, gdy ciepła woda trwa, a woda kotła jest nieznana.
+- **R2, granica** (`wide_open`): `100 × (6 / (max(przepływ, T + 1) − T + 5)) ^ WATER_SHARE_POWER`
+  (0,6) procent, gdzie 6 to `X_RETURN_BELOW_K` + `X_WATER_ABOVE_K`, a 5 to `X_RETURN_BELOW_K`.
+  `położenie = min(położenie, granica)`, gdy podana, a przepływ jest o ponad `HOT_WATER_RISE_K`
+  (5 K) powyżej nastawy; `min(położenie, HOT_WATER_WIDER × granica)` (1,5), gdy ciepłej wodzie
+  już się nie wierzy. Zamyka od razu i w całości, także o ponad 20 %, i nigdy nie otwiera zaworu.
+  Niczego nie pamięta: liczy się od nowa w każdym kroku z celu i przepływu tego kroku, więc zmiana
+  celu, drugi pobór, restart czy nieudany zapis nie potrzebują własnej reguły.
+- **R3, szybsze otwieranie:** w każdym kroku z ciepłą wodą, przy poleceniu grzania, bez X i z
+  nastawą będącą liczbą skończoną, `x_over_at` dostaje „teraz”, więc 48 s otwierania działa od
+  22. minuty długiej ciepłej wody i przez `REOPEN_S` (10 min) po ostatnim kroku z ciepłą wodą. Gdy
+  podana, R1 niczego nie pozwala otworzyć.
+- **R5, zamykanie współmiernie do nadmiaru** (`_in_proportion`): gdy `over` (woda zmieszana − T)
+  jest większe niż `min(CLOSE_IN_PROPORTION_K (3), max(0, najwyższa − T) + VALVE_DEADBAND_K)`:
+  miejsce to `położenie × (5 / (5 + over)) ^ WATER_SHARE_POWER`, a ruch to `min(ruch, max(miejsce −
+  położenie, −CLOSE_IN_PROPORTION_STEP_PCT))` (10 punktów). Z ciepłą wodą lub bez niej nigdy nie
+  zamyka mniej niż pętla.
+- **`ValveRule`** (`StrEnum`) mówi, która reguła trzyma zawór; liczy się w każdym kroku, w którym
+  napęd jest rozstrzygany, pierwsza prawdziwa: `step` (trwa X), `hot_water_limit` (działa granica
+  R2, a położenie nie jest niższe niż ona − 1 %), `hot_water` (tylko zamykanie), `proportion`
+  (działa R5), `reopening` (czas całkowania to 48 s), `loop`. To `ValveDrive.rule`, które nie liczy
+  się przy porównaniu dwóch napędów, i jest `None`, gdy zawór jest zamknięty, wstrzymany, oddany
+  albo na temperaturze zadanej sterownika.
+- Bez zmierzonej wody kotła krok niczego nie poleca (`_boiler_link`): zawór stoi tam, gdzie jest
+  (rusza nim tylko zabezpieczenie), a po pięciu takich minutach w ciągu dziesięciu sterowanie jest
+  oddawane i zawór się zamyka. Przypadek nieznanej wody w R1 to zapora na wszelki wypadek.
+  Zamknięcie dla bezpieczeństwa, oddanie i wyłączony „Ciepła woda ma priorytet” (wtedy R1 do R4 nic
+  nie robią; R5 działa) zachowują swoje miejsce w kolejności pierwszeństwa.
 
 **Obieg mieszany przez kocioł (`core/second_circuit.py`, `second_drive.py`; W32).** Obieg
 rodzaju `through_boiler` (`CircuitControl.THROUGH_BOILER`, najwyżej jeden) ma własną wodę
@@ -834,7 +876,10 @@ Sterowanie czyta ciepłą wodę przez `draw_now`: jak `dhw_now` monitora —
 „c.w.u. aktywna”, a bez niej płomień przy wyłączonym „c.o. aktywne” —, ale ciąg odczytany jako
 włączony bez przerwy przez ponad 2 h (`STUCK_DRAW_S`; odcinek nieznany nie przerywa, odczyt
 „wyłączone” kończy), z początkiem z historii, nie jest poborem. Ostrzeżenie wskazuje sygnał
-(`hot_water_signal_stuck`, `heating_signal_stuck_off`), dopóki raz nie zrobi odwrotnie.
+(`hot_water_signal_stuck`, `heating_signal_stuck_off`), dopóki raz nie zrobi odwrotnie. Zawór
+mieszający prowadzony przez wtyczkę ocenia ciepłą wodę własnym znacznikiem (`_dhw_run_since`,
+20 minut wiary, najwyżej 2 godziny; zob. wyżej „Zawór, gdy grzeje się ciepła woda”),
+a nie tym modułem.
 
 **Przekaźnik (`core/relay.py`).** Kocioł wł./wył. przełączany przekaźnikiem: co jest do niego
 zapisywane, co znaczy zgłaszany przez niego stan i czy kocioł pokazuje, że grzeje.

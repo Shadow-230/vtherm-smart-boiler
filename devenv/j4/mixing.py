@@ -26,16 +26,23 @@ that drive's fault.
   and comes again about every minute while it is. Before all this a sound valve, B only: only the
   bedroom and the bath calling, the valve already written closed and then opened once by hand — it
   is told to close again, closes and the mixed water is back under the maximum, with no second
-  stage.
+  stage. B (W58): from the mixed water 3 K over its target until the alarm the plugin's own writes
+  only fall; 100 % is the runner's.
 - MV5: the mixed water's sensor lost — the valve closed at once, its alarm and journal entry; the
   sensor back, regulating again.
 - MV6: the hand-back — A: the target found before control put back, capped at the circuit's
   maximum (found above it, then below it); B: the valve left closed.
 - MV7: the fixed target — the circuit's water fixed at 35 °C through its form, the mixed water
   there, the boiler's water at least 40 °C; the curve put back.
+- MV9 (W58, B only): hot water made for 35 minutes while the floor heats. In the simulator the
+  boiler's water shows 70 °C a minute later, though none reaches the floor: the valve, wider than
+  that water allows, closes to its limit in one write, nothing opens for 22 minutes, then it opens
+  again, 5 % a step and 1.5 times the limit at most; after the hot water the mixed water comes to
+  its target, with no mixing alarm, and Control state's ``rule`` tells it all. It cannot show the
+  hot water left in the pipes meeting the valve: the simulator's does not warm the heating's.
 
 Every scenario puts back what it changed: the faults, the outdoor temperature, the controller's
-target, the circuit's form.
+target, the circuit's form, the hot water.
 
 Usage: HA_INSTANCE=N scripts/env.sh python devenv/j4/mixing.py MV1... (N: the stand-alone or the
 entity instance)
@@ -55,6 +62,7 @@ from typing import Any
 
 sys.path.insert(0, __file__.rsplit("/", 1)[0])
 from run import (
+    DHW_ACTIVE,
     SCENARIO_ROLES,
     SCENARIOS,
     ZONES,
@@ -151,10 +159,17 @@ COLD = -15.0
 HOT_ENOUGH = MIXING_MAX + OVERHEAT_K + 4.0
 OPENED_PCT = 90.0
 FORCE_S = 160.0  # B: the valve held open by hand this long: its full stroke and more
+# B (W58): the plugin's own valve this wide before it is forced open, so that its loop has
+# something to close as the water gets too hot: in the simulator some 7 minutes after control began.
+FORCED_FROM_PCT = 25.0
 # MV4 on B (W60). The close belongs to the alarm: written at most ``SAME_STEP_S`` before the look
 # that found it on — looks come every 5 s —, so a 0 % of the step before, the loop's own, never
 # counts. Its repeats are this near ``CLOSE_REPEAT_S`` apart (a control step and a report).
 REPEAT_SLACK_S = 20.0
+# MV4 on B (W58, ``core.mixing``): from this far over its target the mixed water closes the valve
+# in proportion. What the runner writes itself to hold the valve open.
+CLOSE_IN_PROPORTION_K = 3.0
+FORCED_PCT = 100.0
 VALVE_RUN_S = 120.0  # the simulated valve's full stroke
 # The sound valve: opened by hand to at least this before it closes; in the simulator the water is
 # too hot some 80 s after the valve was opened, the alarm comes a minute later, and the valve is
@@ -163,6 +178,36 @@ SOUND_OPENED_PCT = 50.0
 SOUND_S = 600.0
 # MV6: a target found before control above the circuit's maximum, put back at the maximum.
 FOUND_ABOVE = 50.0
+# MV9 (W58, ``core.mixing``): the power a valve's position goes with; hot water's limit holds once
+# the boiler's water is this far above the setpoint; hot water is believed for so long and its
+# tail, and the valve may stand so many times wider after; its largest opening a step, and the
+# least change it writes; the quicker reopening after hot water, while the mixed water is so short.
+WATER_SHARE_POWER = 0.6
+HOT_WATER_RISE_K = 5.0
+HOT_WATER_BELIEVED_S = 1200.0
+HOT_WATER_TAIL_S = 120.0
+HOT_WATER_WIDER = 1.5
+VALVE_OPEN_STEP_PCT = 5.0
+VALVE_MIN_CHANGE_PCT = 1.0
+REOPEN_S = 600.0
+REOPEN_SHORT_K = 1.0
+# The simulator's flow in hot water, which it shows a minute after it began (``plant.py``: the
+# diverter's change-over). Hot water begins as the floor warms up, its valve this much wider than
+# that water allows: the loop still opens it then, so a plugin that opens it in hot water shows it
+# before the limit holds the valve. In the simulator the valve is there after some 13 minutes.
+DRAW_MIN = 35.0
+DRAW_FLOW_C = 70.0
+DRAW_WIDER_PCT = 10.0
+DRAW_READY_S = 45 * 60.0
+DRAW_LOOK_S = 10.0
+# How MV9 judges: the plugin knows of the hot water this long after the look that found it on (a
+# control step and a report); a position against its limit; shown positions' rounding; the readings
+# that make the quicker reopening due, past its own bounds by this much, at two looks in a row.
+DRAW_KNOWN_S = 15.0
+LIMIT_TOLERANCE_PCT = 1.0
+ROUNDING_PCT = 0.1
+DUE_K = 0.2
+IN_HOT_WATER = frozenset({"hot_water", "hot_water_limit"})
 # MV7: the fixed target, its boiler water at least this plus the margin.
 FIXED = 35.0
 # Back to its curve: the slope and shift stored stay through the fixed target (I28.9: the page's).
@@ -777,11 +822,14 @@ class Watch:
     """MV4's look every few seconds: when the mixed water's last unbroken stretch above the
     circuit's maximum + 2 K began (L52), when each alarm first came on, when the too-hot one first
     went off again, the drive as the first close found it, and the boiler's water after the second
-    stage."""
+    stage. W58: when the mixed water was first seen ``CLOSE_IN_PROPORTION_K`` over its target
+    before the alarm, and the rules the drive showed from then until it."""
 
     def __init__(self, r: Run) -> None:
         self.r = r
         self.hot_at: float | None = None
+        self.over_at: float | None = None
+        self.rules: list[str] = []
         self.on: dict[str, float] = {}
         self.cooled_at: float | None = None
         self.at_close: dict[str, Any] = {}
@@ -800,6 +848,8 @@ class Watch:
         for key in (ALARM_TOO_HOT, ALARM_NOT_CLOSING):
             if key not in self.on and await r.s(key) == "on":
                 self.on[key] = now
+        if ALARM_TOO_HOT not in self.on:
+            await self._look_over(now)
         too_hot_was_on = ALARM_TOO_HOT in self.on and self.cooled_at is None
         if too_hot_was_on and await r.s(ALARM_TOO_HOT) == "off":
             self.cooled_at = now
@@ -808,9 +858,33 @@ class Watch:
         if ALARM_NOT_CLOSING in self.on:
             self.after_cap.append((await water(r))[0])
 
+    async def _look_over(self, now: float) -> None:
+        shown, mixed_water = await circuit(self.r), await mixed(self.r)
+        target = _number(shown.get("target"))
+        far = None if target is None else min(target, MIXING_MAX) + CLOSE_IN_PROPORTION_K
+        if self.over_at is None and None not in (far, mixed_water) and mixed_water > far:
+            self.over_at = now
+        if self.over_at is not None and shown.get("rule") not in (None, *self.rules[-1:]):
+            self.rules.append(str(shown.get("rule")))
+
     def capped_long_enough(self) -> bool:
         since = self.on.get(ALARM_NOT_CLOSING)
         return since is not None and time.time() - since > 2 * STEP_S
+
+
+async def _opened_by_the_loop(r: Run) -> None:
+    """W58, B: the plugin's own loop has opened the valve ``FORCED_FROM_PCT`` or more: only then do
+    its writes tell anything once the valve is forced open."""
+
+    async def opened() -> bool:
+        return (_number((await circuit(r)).get("command")) or 0.0) >= FORCED_FROM_PCT
+
+    took = await until(r, opened, REACH_S, 15.0)
+    if took is None:
+        raise AssertionError(
+            f"the plugin never opened its valve to {FORCED_FROM_PCT:g} %: {await circuit(r)}"
+        )
+    r.note(f"the plugin's own valve opened to {FORCED_FROM_PCT:g} % after {round(took)} s more")
 
 
 async def _force_open(r: Run, drive: str, watch: Watch) -> float:
@@ -828,7 +902,7 @@ async def _force_open(r: Run, drive: str, watch: Watch) -> float:
         r.note(f"the controller's target {highest} °C, ignored from now on (in force: {kept})")
         return t
     while time.time() - t < FORCE_S:
-        await r.ha.call("number", "set_value", entity_id=entity, value=100.0)
+        await r.ha.call("number", "set_value", entity_id=entity, value=FORCED_PCT)
         await r.ha.wait(5)
         await watch.look()
     await r.sim("stick_mixing_valve", stuck=True)
@@ -874,6 +948,22 @@ def repeat_gaps(closes: list[float], end: float) -> list[float]:
     gaps = [b - a for a, b in itertools.pairwise(closes)]
     rest = end - closes[-1]
     return [*gaps, rest] if rest > CLOSE_REPEAT_S + REPEAT_SLACK_S else gaps
+
+
+def own_writes_over(r: Run, watch: Watch) -> list[float]:
+    """W58, B: what the plugin wrote from the first look at the mixed water far over its target
+    until the too-hot alarm, after what it had written last before. The runner's own
+    ``FORCED_PCT``, written to the same entity, is left out. None without that look."""
+    if watch.over_at is None:
+        return []
+    end = watch.on.get(ALARM_TOO_HOT, math.inf)
+    own = [
+        (t, value)
+        for t, value in timed_writes(r, 0.0, DRIVE_ENTITY["position"])
+        if value != FORCED_PCT and t <= end
+    ]
+    before = [value for t, value in own if t < watch.over_at]
+    return before[-1:] + [value for t, value in own if t >= watch.over_at]
 
 
 def _boiler_hot(r: Run) -> Callable[[], Awaitable[bool]]:
@@ -927,7 +1017,7 @@ async def _sound_valve(r: Run) -> None:
     waters: list[float] = []
     try:
         began = time.time()
-        await r.ha.call("number", "set_value", entity_id=entity, value=100.0)
+        await r.ha.call("number", "set_value", entity_id=entity, value=FORCED_PCT)
         r.note("the floor's valve, written closed before, opened once by hand")
         while time.time() - began < SOUND_S:
             await r.ha.wait(5)
@@ -992,7 +1082,8 @@ async def MV4(r: Run):
     controller's target held at its highest (A) or the valve stuck open (B): about 60 s after the
     mixed water passes the circuit's maximum + 2 K the valve is closed (A: the controller's
     lowest written; B: 0 %, written once the water is too hot and again about every minute while
-    it is), alarm_mixed_water_too_hot on, journaled; still hot 180 s after the close,
+    it is; W58: from the mixed water 3 K over its target until then the plugin's own writes only
+    fall), alarm_mixed_water_too_hot on, journaled; still hot 180 s after the close,
     alarm_mixing_valve_not_closing on and the boiler's water capped at the circuit's maximum; the
     fault ended, the mixed water back and both alarms off"""
     drive = await need_circuit(r)
@@ -1003,6 +1094,8 @@ async def MV4(r: Run):
         await start_heating(r, ALL)
         if await until(r, _boiler_hot(r), SETTLE_S, 30.0) is None:
             raise AssertionError(f"the boiler's water never hot enough: {await water(r)}")
+        if drive == "position":
+            await _opened_by_the_loop(r)
         watch = Watch(r)
         began = await _force_open(r, drive, watch)
         deadline = time.time() + 900
@@ -1024,6 +1117,15 @@ async def MV4(r: Run):
             f"the drive closed for safety: {found.get('state')} {found.get('safety')}",
         )
         if drive == "position":
+            own = own_writes_over(r, watch)
+            r.check(
+                len(own) > 1
+                and own[-1] < own[0]
+                and all(b <= a for a, b in itertools.pairwise(own))
+                and "proportion" in watch.rules,
+                f"the plugin's own writes only fall from {CLOSE_IN_PROPORTION_K:g} K over the "
+                f"target until the alarm: {[round(v, 1) for v in own]} %, its rule {watch.rules}",
+            )
             closes = closes_after(r, watch)
             r.check(bool(closes), f"0 % written once the water was too hot: {len(closes)} times")
             gaps = repeat_gaps(closes, ended)
@@ -1307,13 +1409,232 @@ async def MV8(r: Run):
     )
 
 
+# --- MV9: hot water while the floor heats (W58) --------------------------------------------------
+
+
+def wide_open(target: float, flow: float) -> float:
+    """W58: the position, %, at which boiler water of ``flow`` gives what a wide-open valve gives
+    with water ``X_WATER_ABOVE_K`` above ``target``: the limit in hot water."""
+    least = X_RETURN_BELOW_K + X_WATER_ABOVE_K
+    above = max(flow, target + X_WATER_ABOVE_K) - target + X_RETURN_BELOW_K
+    return 100.0 * (least / above) ** WATER_SHARE_POWER
+
+
+@dataclass(frozen=True, slots=True)
+class DrawLook:
+    """MV9's look: whether hot water runs (``drawn``), the boiler's flow and the setpoint it is
+    told, the circuit's target and mixed water (°C), its drive's state and ``rule``. ``at``: once
+    all were read; ``None``: a reading that was no number."""
+
+    at: float
+    drawn: bool
+    flow: float | None
+    setpoint: float | None
+    target: float | None
+    mixed: float | None
+    state: str | None
+    rule: str | None
+
+
+async def draw_look(r: Run) -> DrawLook:
+    drawn, flow = await r.s(DHW_ACTIVE) == "on", _number(await r.s(BOILER_FLOW))
+    setpoint, shown, now = (await water(r))[0], await circuit(r), await mixed(r)
+    target = _number(shown.get("target"))
+    return DrawLook(
+        time.time(), drawn, flow, setpoint, target, now, shown.get("state"), shown.get("rule")
+    )
+
+
+def widest_in(seen: DrawLook, began: float) -> float:
+    """The widest the plugin may open the valve with this look's readings, %, hot water running
+    since ``began``: the limit for that water where it is well above the setpoint; after hot
+    water's 22 minutes at any water, ``HOT_WATER_WIDER`` times it. 100 where nothing limits it."""
+    if not seen.drawn or seen.flow is None or seen.target is None:
+        return 100.0
+    if seen.at - began >= HOT_WATER_BELIEVED_S + HOT_WATER_TAIL_S:
+        return min(100.0, HOT_WATER_WIDER * wide_open(seen.target, seen.flow))
+    if seen.setpoint is None or seen.flow <= seen.setpoint + HOT_WATER_RISE_K:
+        return 100.0
+    return wide_open(seen.target, seen.flow)
+
+
+def widest_at(looks: list[DrawLook], t: float, began: float) -> float:
+    """``widest_in`` for a write at ``t``: by the look before it and the one after, whichever
+    allows more, for the plugin read its water between the two."""
+    before = [seen for seen in looks if seen.at < t][-1:]
+    after = [seen for seen in looks if seen.at >= t][:1]
+    return max((widest_in(seen, began) for seen in before + after), default=100.0)
+
+
+def reopening_due(looks: list[DrawLook], ended: float) -> list[DrawLook]:
+    """The looks after hot water at which the plugin must reopen more quickly: its time not over,
+    the mixed water well short of its target and the boiler's water there — ``DUE_K`` past the
+    plugin's own bounds, and at the look before too, for it read them a little earlier."""
+
+    def due(seen: DrawLook) -> bool:
+        return (
+            STEP_S <= seen.at - ended - HOT_WATER_TAIL_S < REOPEN_S - STEP_S
+            and seen.state == "regulating"
+            and None not in (seen.flow, seen.setpoint, seen.target, seen.mixed)
+            and seen.flow >= seen.setpoint - X_FLOW_MARGIN_K + DUE_K
+            and seen.target - seen.mixed > REOPEN_SHORT_K + DUE_K
+        )
+
+    return [seen for last, seen in itertools.pairwise(looks) if due(last) and due(seen)]
+
+
+def judge_draw(
+    r: Run, looks: list[DrawLook], sent: list[tuple[float, float]], stood: float, began: float
+) -> None:
+    """MV9's checks: hot water asked for at ``began`` with the valve at ``stood`` %, ``looks``
+    since then, ``sent`` every position written since then and when."""
+
+    def said(items: Iterable[tuple[float, float]]) -> list[tuple[int, float]]:
+        return [(round(t - began), round(value, 1)) for t, value in items]
+
+    reopens = began + HOT_WATER_BELIEVED_S + HOT_WATER_TAIL_S
+    on = next((seen.at for seen in looks if seen.drawn), None)
+    hot = next((n for n, seen in enumerate(looks) if widest_in(seen, began) < 100.0), None)
+    ended = next((b.at for a, b in itertools.pairwise(looks) if a.drawn and not b.drawn), None)
+    if on is None or hot is None or ended is None or not looks[hot].at < reopens < ended:
+        r.check(
+            False,
+            f"hot water made for {DRAW_MIN:g} min, the boiler's water shown hot: "
+            f"{looks[hot] if hot is not None else looks[-1:]}, ended {ended and ended - began}",
+        )
+        return
+    # Each write with the position it left behind.
+    before = [stood, *(value for _t, value in sent)]
+    moves = [(t, last, value) for (t, value), last in zip(sent, before, strict=False)]
+    opened = [
+        (t, value)
+        for t, last, value in moves
+        if on + DRAW_KNOWN_S <= t and value > last + ROUNDING_PCT
+    ]
+    minutes = (HOT_WATER_BELIEVED_S + HOT_WATER_TAIL_S) / 60
+    early = [(t, value) for t, value in opened if t < reopens]
+    r.check(
+        early == [],
+        f"nothing opens for {minutes:g} min of hot water: from {stood} %, {said(early)}",
+    )
+    first, limit = looks[hot], widest_in(looks[hot], began)
+    since = looks[hot - 1].at if hot else began
+    closed = [(t, value) for t, value in sent if since < t < reopens]
+    r.check(
+        len(closed) == 1
+        and closed[0][0] <= first.at + STEP_S
+        and abs(closed[0][1] - limit) <= LIMIT_TOLERANCE_PCT,
+        f"closed in one write to the limit for that water: {said(closed)}, the limit {limit:.1f} % "
+        f"by the boiler's {first.flow} and the circuit's target {first.target}",
+    )
+    late = [(t, value) for t, value in opened if reopens <= t < ended]
+    r.check(late != [], f"it opens again after {minutes:g} min, hot water still on: {said(late)}")
+    wide = [
+        (t, value)
+        for t, value in sent
+        if t <= ended and value > widest_at(looks, t, began) + LIMIT_TOLERANCE_PCT
+    ]
+    r.check(
+        wide == [],
+        f"never wider than that water allows, {HOT_WATER_WIDER:g} times as wide after "
+        f"{minutes:g} min: {said(wide)}",
+    )
+    # A step may add to one before that was too small to be written.
+    leaps = [
+        (t, value)
+        for t, last, value in moves
+        if value - last > VALVE_OPEN_STEP_PCT + VALVE_MIN_CHANGE_PCT
+    ]
+    r.check(leaps == [], f"opened by {VALVE_OPEN_STEP_PCT:g} % a step at most: {said(leaps)}")
+    told = {
+        str(seen.rule)
+        for seen in looks
+        if on + STEP_S <= seen.at < reopens and seen.state == "regulating"
+    }
+    r.check(
+        bool(told) and told <= IN_HOT_WATER,
+        f"the rule shown in hot water's first {minutes:g} min: {sorted(told)}",
+    )
+    after = [seen for seen in looks if seen.at >= ended + HOT_WATER_TAIL_S + STEP_S]
+    kept = [round(seen.at - began) for seen in after if seen.rule in IN_HOT_WATER]
+    r.check(bool(after) and kept == [], f"no rule of hot water's left after it: {kept[:3]}")
+    due = reopening_due(looks, ended)
+    if due:
+        rules = sorted({str(seen.rule) for seen in due})
+        r.check("reopening" in rules, f"opened more quickly after hot water: the rule {rules}")
+    else:
+        r.note(
+            "the rule reopening not checked: never the mixed water well short with the boiler's "
+            "water back"
+        )
+
+
+async def ready_for_hot_water(r: Run) -> float:
+    """W58: the floor alone heats and its valve stands ``DRAW_WIDER_PCT`` wider than hot water's
+    limit, or more. Where it stands, %."""
+
+    async def wider() -> bool:
+        target = _number((await circuit(r)).get("target"))
+        position = _number(await r.s(DRIVE_ENTITY["position"]))
+        return (
+            await regulating(r)
+            and target is not None
+            and position is not None
+            and position >= wide_open(target, DRAW_FLOW_C) + DRAW_WIDER_PCT
+        )
+
+    took = await until(r, wider, DRAW_READY_S, DRAW_LOOK_S)
+    seen, shown = await look(r), await circuit(r)
+    said = f"the valve {seen.position} %, the mixed water {seen.mixed}, {shown}"
+    if took is None or seen.position is None:
+        raise AssertionError(
+            f"no hot water made: within {DRAW_READY_S / 60:g} min the valve did not stand "
+            f"{DRAW_WIDER_PCT:g} % wider than hot water's limit: {said}"
+        )
+    r.note(f"ready for hot water after {round(took)} s: {said}")
+    return seen.position
+
+
+async def MV9(r: Run):
+    """W58, a valve that takes a position: hot water made for 35 minutes while the floor alone
+    calls and its valve stands wider than the boiler's water then allows (70 °C a minute later):
+    closed in one write to the limit for that water, within 1 %; nothing opens for 22 minutes; then
+    it opens again, hot water still on, no wider than 1.5 times the limit, 5 % a step at most;
+    Control state's rule hot_water or hot_water_limit meanwhile, reopening once the boiler's water
+    is back; the mixed water at its target after, no mixing alarm and nothing closed for safety"""
+    drive = await need_circuit(r)
+    if drive != "position":
+        raise NotRun("MV9 needs a mixing valve run by its position: the entity instance")
+    entity = DRIVE_ENTITY[drive]
+    try:
+        await start_heating(r, FLOOR_ONLY)
+        stood = await ready_for_hot_water(r)
+        looks: list[DrawLook] = []
+        began = time.time()
+        await r.sim("start_dhw", minutes=DRAW_MIN)
+        while time.time() - began < DRAW_MIN * 60 + HOT_WATER_TAIL_S + REOPEN_S:
+            await r.ha.wait(DRAW_LOOK_S)
+            looks.append(await draw_look(r))
+        judge_draw(r, looks, timed_writes(r, began, entity), stood, began)
+        await mixed_at_target(r, "the floor after hot water")
+        await no_mixing_alarm(r)
+        causes = await closed_causes(r, began)
+        r.check(causes == [], f"never closed for safety: {causes}")
+    finally:
+        with contextlib.suppress(Exception):
+            await r.sim("start_dhw", minutes=0)  # none left for the next scenario
+        await switch_off(r)
+
+
 def _register() -> None:
-    new = {f.__name__: f for f in (MV1, MV2, MV3, MV4, MV5, MV6, MV7, MV8)}
+    new = {f.__name__: f for f in (MV1, MV2, MV3, MV4, MV5, MV6, MV7, MV8, MV9)}
     taken = sorted(set(new) & set(SCENARIOS))
     if taken:  # another module's scenario of the same name would be replaced without a word
         raise RuntimeError(f"scenario names taken twice: {taken}")
     SCENARIOS.update(new)
     SCENARIO_ROLES.update(dict.fromkeys(new, frozenset(MIXING_ROLES)))
+    by_position = {role for role, drive in MIXING_ROLES.items() if drive == "position"}
+    SCENARIO_ROLES["MV9"] = frozenset(by_position)
 
 
 _register()

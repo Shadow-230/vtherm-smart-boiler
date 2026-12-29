@@ -266,7 +266,7 @@ docs/                                     the documentation, one folder per lang
   (I22.19). Since I28.5 the status tool's `control.mixing_circuits` tells each circuit behind a
   mixing valve the plugin runs as Control state does (`circuit`, `drive`, `target`,
   `mixed_water`, `command` with its `command_unit` — Home Assistant's temperature unit for drive
-  A, `%` for B —, `state`, `safety_closed`, `valve_not_closing`), and the curve tool's
+  A, `%` for B —, `state`, `rule`, `safety_closed`, `valve_not_closing`), and the curve tool's
   `mixing_circuits` each one's water (`follows`, `fixed_water`, `slope`, `shift`,
   `highest_water`, `water_now`, `excess`). The analyses tool tells the tab Analyses' figures: the
   starts of the last 28 days, their means and those of each clock hour by the page's own rules
@@ -669,7 +669,7 @@ number) or `number.set_value` (%) for B — services the control unit allows fro
 (`drive_failed`) and tried again at the next step, and never stops the boiler's control. Its
 status (`MixingDrives.status`) gives Control state's `mixing_circuits` (not recorded; absent
 without such a circuit: `circuit`, `drive`, `target`, `mixed_water`, `command`, `read_back`,
-`state`, `safety`, `valve_not_closing`, `drive_failed`) and, since I29.1, the recorded sensor
+`state`, `rule` (W58: `ValveRule`; `None` for drive A), `safety`, `valve_not_closing`, `drive_failed`) and, since I29.1, the recorded sensor
 `mixing_setpoint_<circuit>` per such circuit (`MixingSetpointSensor`: the setpoint in °C, unknown
 without one; `drive_state` and `safety` as attributes), whose history and the mixed water's sensor's
 the page draws — the installation the page reads names both per circuit (`mixing_sensor`,
@@ -713,14 +713,54 @@ given beside mixing valves only where each can follow it in the same step.
   the loop's 30 s, also with the boiler commanded off. A failed write is tried again at each step
   while X stands (`unwritten_valve`), then dropped. The safety, the claim's end and a hand-back end
   X at once.
-- **After X** two rules change the loop. For `REOPEN_S` (10 min) its integral time is `REOPEN_TI_S`
-  (48 s, not 240 s) while the mixed water is more than `REOPEN_SHORT_K` (1 K) under its target and
-  the fresh flow is at least the new setpoint − 1 K; 5 % a step stays the most. For
-  `HOT_WATER_AFTER_X_S` (60 min, counted from the step) the valve does not open during hot water nor
-  for `HOT_WATER_TAIL_S` after it, and closes only where the mixed water is above the neutral zone.
-  This holds only where hot water has priority (`dhw_priority`). A safety close, the claim's end, a
-  hand-back, a restart and a clock set back to before their start end both rules; an X that never
-  went out starts neither.
+- **After X** the loop reopens more quickly. For `REOPEN_S` (10 min) its integral time is
+  `REOPEN_TI_S` (48 s, not 240 s) while the mixed water is more than `REOPEN_SHORT_K` (1 K) under
+  its target and the fresh flow is at least the new setpoint − 1 K; 5 % a step stays the most. A
+  safety close, the claim's end, a hand-back, a restart and a clock set back to before its start
+  end it; an X that never went out starts none. Hot water has rules of its own, below.
+
+**A valve while hot water heats, and water far too warm (W58; drive B only).** `drive_valve` takes
+`setpoint` (the one this step commands) and `hot_water_believed`, and keeps its meaning for a call
+without them. While X stands, none of these rules moves the valve; they begin with the first loop
+step after it. At a loop step, commanded to heat, in this order: the loop's move; R1; R5; the
+bounds (−20 to +5 %, 0 to 100 %); last, R2's limit.
+
+- **Hot water for the valves** (`Control._valves_draw`): "Hot water has priority" (`dhw_priority`)
+  and hot water now or within `HOT_WATER_TAIL_S` (`_hot_water_lately`), for `HOT_WATER_MOST_S`
+  (2 h) of one run at most. The run's start is the mark `_dhw_run_since`, one for the house, set
+  where `_dhw_seen_at` is set (`_note_draw`): a gap of up to 120 s is no break, whatever told the
+  hot water. It is **believed** for `HOT_WATER_BELIEVED_S` (20 min) and the tail, and is **told**
+  then. `core/stuck_draw.py` cannot say how long hot water has lasted for a valve, so it is not
+  used. A restart or a reload begins the run anew; a clock set back by more than 120 s does too.
+- **R1:** while told, the move is `min(0, move)` where the mixed water is more than 0.5 K over the
+  target, else 0. The same where hot water lasts and the boiler's water is unknown.
+- **R2, the limit** (`wide_open`): `100 × (6 / (max(flow, T + 1) − T + 5)) ^ WATER_SHARE_POWER`
+  (0.6) per cent, where 6 is `X_RETURN_BELOW_K` + `X_WATER_ABOVE_K` and 5 is `X_RETURN_BELOW_K`.
+  `position = min(position, limit)` while told and the flow is more than `HOT_WATER_RISE_K` (5 K)
+  above the setpoint; `min(position, HOT_WATER_WIDER × limit)` (1.5) once hot water is no longer
+  believed. It closes at once and whole, also by more than 20 %, and never opens the valve. It
+  remembers nothing: it is worked out anew at each step from that step's target and flow, so a
+  changed target, a second draw, a restart or a failed write need no rule of their own.
+- **R3, the quicker reopening:** at every step with hot water, commanded to heat, with X not
+  standing and the setpoint a finite number, `x_over_at` is set to now, so the 48 s of the
+  reopening hold from the 22nd minute of a long hot water and for `REOPEN_S` (10 min) after the
+  last step with hot water. While told, R1 lets nothing open.
+- **R5, closing in proportion** (`_in_proportion`): where `over` (the mixed water − T) is more than
+  `min(CLOSE_IN_PROPORTION_K (3), max(0, highest − T) + VALVE_DEADBAND_K)`: the place is
+  `position × (5 / (5 + over)) ^ WATER_SHARE_POWER`, and the move is `min(move, max(place −
+  position, −CLOSE_IN_PROPORTION_STEP_PCT))` (10 points). With or without hot water, never less
+  closing than the loop.
+- **`ValveRule`** (a `StrEnum`) tells which rule holds the valve, worked out at every step at which
+  the drive is decided, the first that is true: `step` (X stands), `hot_water_limit` (a limit of
+  R2 applies and the position is no lower than it − 1 %), `hot_water` (only closing), `proportion`
+  (R5 applies), `reopening` (the integral time is 48 s), `loop`. It is `ValveDrive.rule`, which
+  does not count where two drives are compared, and is `None` where the valve is closed, held,
+  handed back or on a controller's target.
+- Without the boiler's measured water a step commands nothing (`_boiler_link`): the valve stands
+  where it is, the safety apart, and after five such minutes within ten control hands back and the
+  valve closes. R1's case of an unknown water is a guard for it. A safety close, a hand-back and
+  "Hot water has priority" off (then R1 to R4 do nothing; R5 holds) keep their place in the order of
+  precedence.
 
 **The circuit the boiler mixes (`core/second_circuit.py`, `second_drive.py`; W32).** A circuit of
 the kind `through_boiler` (`CircuitControl.THROUGH_BOILER`, at most one) has its own water written
@@ -808,7 +848,9 @@ the hand-back's watch and "no sign the boiler heats" judge nothing. Control read
 active", else the flame on while "heating active" is off —, but a run read on for over 2 h without
 a break (`STUCK_DRAW_S`; an unknown stretch is no break, a reading off ends it), its start from the
 history, is no draw. A warning names the signal (`hot_water_signal_stuck`,
-`heating_signal_stuck_off`) until it does the other thing once.
+`heating_signal_stuck_off`) until it does the other thing once. A mixing valve the plugin runs
+judges hot water by a mark of its own (`_dhw_run_since`, 20 minutes believed, 2 hours at most; see
+"A valve while hot water heats" above), not by this module.
 
 **Relay (`core/relay.py`).** An on/off boiler switched by a relay: what is written to it, what
 its reported state means, and whether the boiler shows that it heats.

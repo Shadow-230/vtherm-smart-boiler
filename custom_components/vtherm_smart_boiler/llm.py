@@ -543,7 +543,13 @@ class BoilerStatusTool(ReadTool):
         "status, the threshold, the outdoor value read), the water it asks and the boiler "
         "confirmed, the water the heating curve gives now, "
         "and each circuit behind a mixing valve it runs (its target, the mixed water, what the "
-        "valve was told, whether the valve is closed for safety) and, with one, whose water the "
+        "valve was told, whether the valve is closed for safety, and rule: what holds a valve run "
+        "by its position now. step: narrowed as the boiler's water setpoint goes up at once; "
+        "hot_water or hot_water_limit: the valve is held back because hot water heats, or did up "
+        "to 2 minutes ago; if the rooms get heat meanwhile, the setting 'Hot water has priority' "
+        "should be off; proportion: closed faster, its water is far too warm; reopening: opened "
+        "faster after such a step or hot water; loop: the ordinary control; null: closed, held, "
+        "not controlled now, or a controller that takes a target) and, with one, whose water the "
         "boiler gives (which circuit or the main curve, for which rooms, and whether they call "
         "now, called last, or nobody calls for the first circuit's water); second_circuit, only "
         "with a circuit the boiler mixes itself, which may heat alone while nobody calls for the "
@@ -780,7 +786,8 @@ def _second_now(ask: Ask, item: Mapping[str, Any] | None) -> dict[str, Any]:
 def _mixing_now(ask: Ask, item: Mapping[str, Any]) -> dict[str, Any]:
     """I28.5: a mixing valve the plugin runs now — its target and mixed water in Home
     Assistant's unit, what its drive last wrote (a temperature for a controller, a position in %
-    for a valve), the drive's state and a safety close's cause."""
+    for a valve), the drive's state, a safety close's cause and which rule holds the valve
+    (W58, ``core.mixing.ValveRule``)."""
     target = item.get("drive") == "target"
     command = item.get("command")
     return {
@@ -793,6 +800,7 @@ def _mixing_now(ask: Ask, item: Mapping[str, Any]) -> dict[str, Any]:
         "state": item.get("state"),
         "safety_closed": item.get("safety"),
         "valve_not_closing": item.get("valve_not_closing"),
+        "rule": item.get("rule"),
     }
 
 

@@ -35,6 +35,16 @@ are GitHub pre-releases.
   the signature showed figures such as R² and the balance temperature. In the VTherm Dashboard
   the pages stand under the headings Burner, Energy, Diagnostics and
   Configuration.
+- **Mixing valve run by position, hot water**: while hot water heats, the valve only closes, to a
+  limit that follows the boiler's measured water. After 22 minutes it may open a little again, and
+  after 2 hours it is free. Before, it could open while no heat came, and the hot water left in the
+  pipes then made it close for safety. The floor may be a little cooler for a while. Check **Hot
+  water has priority**: turn it off where the rooms still get heat while hot water is made.
+- **Mixing valve run by position, water too warm**: from 3 °C above its target, the valve closes
+  more the warmer the water and the wider it stands, by up to 10 % every 30 seconds. Before, it
+  closed too slowly and the safety had to step in more often.
+- **Control state**: each mixing valve run by position also shows `rule`, what holds it now. The
+  Boiler status tool of AI assistants tells it too.
 
 ### Fixed
 

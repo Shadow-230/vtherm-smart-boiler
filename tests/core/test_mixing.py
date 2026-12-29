@@ -2,8 +2,11 @@
 
 from __future__ import annotations
 
+import dataclasses
+import inspect
 import math
 from dataclasses import replace
+from enum import StrEnum
 
 import pytest
 
@@ -33,6 +36,7 @@ from custom_components.vtherm_smart_boiler.core.mixing import (
     SafetyCause,
     TargetDrive,
     ValveDrive,
+    ValveRule,
     WaterHold,
     _on_step,
     can_take,
@@ -47,6 +51,7 @@ from custom_components.vtherm_smart_boiler.core.mixing import (
     target_wanted,
     unwritten_valve,
     usable,
+    wide_open,
 )
 from custom_components.vtherm_smart_boiler.core.water import EXCESS_DEFAULT_K
 
@@ -1157,3 +1162,92 @@ def test_w55_gate_at_the_ramps_pace_the_mixed_water_never_stays_above_the_highes
     assert longest < OVERHEAT_S, (peak, longest)
     assert not safety.tripped, (peak, longest)
     assert not safety.stuck
+
+
+# --- W58: the calmer valve (plan-w58-calm-valve.md) --------------------------------------------
+
+
+def test_w58_drive_valve_takes_the_setpoint_and_the_belief_and_defaults_keep_the_old_meaning() -> (
+    None
+):
+    parameters = inspect.signature(drive_valve).parameters
+    assert parameters["setpoint"].default is None
+    assert parameters["hot_water_believed"].default is True
+    assert parameters["setpoint"].kind is inspect.Parameter.KEYWORD_ONLY
+    assert parameters["hot_water_believed"].kind is inspect.Parameter.KEYWORD_ONLY
+
+
+def test_w58_the_hour_after_x_is_gone_from_the_drive() -> None:
+    """(Its constant is asserted gone in ``test_the_rules_values_are_the_plan_s``.)"""
+    assert "x_at" not in {field.name for field in dataclasses.fields(ValveDrive)}
+
+
+@pytest.mark.parametrize(
+    ("target", "flow", "expected"),
+    [
+        (30.0, 70.0, 29.9),
+        (30.0, 75.0, 28.0),
+        (30.0, 40.1, 57.5),
+        (30.0, 41.0, 55.5),
+        (30.0, 46.1, 47.0),
+        (30.0, 60.0, 34.7),
+        (45.0, 70.0, 38.1),
+        (25.0, 70.0, 28.0),
+        (27.0, 70.0, 28.7),
+    ],
+)
+def test_w58_wide_open_is_the_position_that_gives_what_a_wide_open_valve_gives_at_1_k_above(
+    target: float, flow: float, expected: float
+) -> None:
+    """100 x (6 / (flow - T + 5)) ^ 0.6: the water 1 K above the target gives 100 %."""
+    assert wide_open(target, flow) == pytest.approx(expected, abs=0.06)
+
+
+@pytest.mark.parametrize("flow", [31.0, 30.9, 30.0, 20.0, -5.0])
+def test_w58_wide_open_is_100_where_the_water_is_no_more_than_1_k_above_the_target(
+    flow: float,
+) -> None:
+    """``max(flow, T + 1)``: a flow at or under the target + 1 K counts as that, no root of a
+    base above 1."""
+    assert wide_open(30.0, flow) == pytest.approx(100.0)
+
+
+def test_w58_wide_open_is_between_0_and_100_and_falls_as_the_water_gets_hotter() -> None:
+    for target in (20.0, 27.0, 30.0, 45.0, 60.0):
+        last = 100.0 + 1e-9
+        for flow in range(0, 131, 5):
+            found = wide_open(target, float(flow))
+            assert 0.0 < found <= 100.0 + 1e-9
+            assert found <= last + 1e-9
+            last = found
+
+
+def test_w58_valve_rule_has_the_plan_s_six_values_and_is_a_string_enum() -> None:
+    assert issubclass(ValveRule, StrEnum)
+    assert {rule.value for rule in ValveRule} == {
+        "step",
+        "hot_water_limit",
+        "hot_water",
+        "proportion",
+        "reopening",
+        "loop",
+    }
+    assert ValveRule("hot_water") == "hot_water"
+
+
+def test_w58_a_drive_nothing_has_decided_has_no_rule_and_the_rule_does_not_compare() -> None:
+    assert ValveDrive().rule is None
+    drive = ValveDrive(True, 40.0, 0.0, 0.0, 40.0, 0.0, DriveState.REGULATING)
+    assert replace(drive, rule=ValveRule("loop")) == replace(drive, rule=ValveRule("step"))
+    [field] = [f for f in dataclasses.fields(ValveDrive) if f.name == "rule"]
+    assert field.compare is False
+    assert field.default is None
+
+
+def test_w58_a_close_for_safety_or_a_lost_claim_clears_the_rule_whatever_it_was() -> None:
+    drive = ValveDrive(True, 40.0, 0.0, 0.0, 40.0, 0.0, DriveState.REGULATING)
+    running, _ = valve(drive, 30.0, 33.5, flow=36.0)
+    assert running.rule == "proportion"
+    for kw in ({"closed": True}, {"claims": False}, {"heating": False}):
+        after, _ = valve(running, 60.0, 33.5, **kw)
+        assert after.rule is None

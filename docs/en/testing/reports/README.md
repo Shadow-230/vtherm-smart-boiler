@@ -75,7 +75,7 @@ same results file.
 - `cutoff.py` — OC1 to OC6, the outdoor cut-off, and an outdoor sensor left out across a restart.
 - `rooms.py` — a room's own devices: a thermometer that fails, a window that opens.
 - `vt_boiler.py` — VT's central boiler deciding whether the boiler heats.
-- `mixing.py` — MV1 to MV8, a circuit behind a mixing valve.
+- `mixing.py` — MV1 to MV9, a circuit behind a mixing valve.
 - `tank.py` — the hot-water request and the boiler's ignition counts, on a stand-alone instance.
 - `upgrade.py` — Y1 and Y2, an upgrade from the stored data of two earlier betas.
 - `upgrade_stores.py` — the stored data those upgrade scenarios start from, and their checks.

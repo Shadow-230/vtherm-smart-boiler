@@ -781,6 +781,11 @@ burner's own the boiler's water falls), at least three.
   0 % must be written then. The valve shuts and the water is back at or below 45 °C, with no second
   stage. Then comes the stuck valve, as above. There 0 % counts only from the alarm on, and must be
   written again about every minute until the alarm ends or the watch is over.
+  B only (W58), about 7 minutes more: the runner forces the valve open only once the plugin's own
+  loop has opened it to 25 %. From the mixed water 3 K over its target until the alarm, what the
+  plugin writes may only fall. Writes of 100 % are the runner's and do not count. This does not
+  tell the closing in proportion from the loop's own: the water warms so fast that the loop alone
+  closes as quickly. The check's text names the rule Control state showed.
   At the end the outdoor temperature goes back to +3 °C and the control memory is forgotten, so
   the curve's outdoor mean starts there again.
 - MV5: `fail_signal` `mixed_water`. Within a minute `alarm_mixed_sensor_lost` is on, the drive's
@@ -798,20 +803,36 @@ burner's own the boiler's water falls), at least three.
   the plugin's `curve/save` with the circuit's slope and shift. A slope of 4.5 or 0.1, a shift of
   +20 or −16 K, is refused and nothing is stored. 1.2 and +3 K are saved: the page shows them and
   the circuit's target rises, never above 45 °C. The curve put back, the target returns.
+- MV9 (W58): hot water made while the floor heats, on the entity instance only, about 70 minutes
+  (an estimate). Only the living room calls. Once the valve stands 10 percentage points wider than
+  the limit for water of 70 °C, which in the simulator takes some 13 minutes, the runner starts
+  35 minutes of hot water (`start_dhw`). The simulator shows the boiler's water at 70 °C a minute
+  later. Within a minute of that the valve must close to the limit for that water, in one write, to
+  1 percentage point. Nothing opens it for 22 minutes. Then it opens again while hot water still
+  runs, 5 % a step at most and no wider than 1.5 times the limit. Control state's `rule` for the
+  circuit reads `hot_water` or `hot_water_limit` for those 22 minutes, and neither from 3 minutes
+  after hot water on. It reads `reopening` then, once the boiler's water is back and while the
+  mixed water is still well short; where that never comes about, the runner says so and does not
+  judge it. The mixed water comes to its target and stays near it, as in MV1, with no mixing alarm
+  and no close for safety. At the end, or where it breaks off, hot water is stopped and control
+  goes off. It cannot show hot water left in the pipes meeting the valve: in the simulator hot
+  water does not warm the heating's own water.
 
 The runner's base check also reads the mixing circuit: its curve, slope, shift, 45 °C and the
 limiter, so an instance MV7 left with a fixed target runs nothing more; `base.py mixing` puts the
 circuit back (below). On the stand-alone and entity instances it also refuses an entry without the
 Floor circuit behind its mixing valve: its keys are compared only where stored, so an entry left
 without it (S3 takes it off and puts it back) would pass unseen; `setup_instance.py` adds it
-again. `scenario_roles` gives MV1 to MV8 both roles, and the stand-alone instance's topology check
-takes its own topology for them.
+again. `scenario_roles` gives MV1 to MV8 both roles and MV9 the entity one, and the stand-alone
+instance's topology check takes its own topology for them.
 Their in-process tests (`tests/integration/test_j4_mixing.py`) make each role's plugin entry through
 the plugin's real config flow with the setup script's own steps, on the role's simulator, and run
-the scenarios there. Each scenario passes on the plugin on both drives. Each fails where the
-plugin goes wrong: the floor alone given the radiators' curve (MV2), a claim that ends after a
-minute, or on B a rise by the ramp or a valve not closed in its step (MV3), a valve never closed for heat (MV4), a lost sensor taken for its last reading
-(MV5), a found target put back above the maximum, or a valve left open (MV6). On the entity
+the scenarios there. Each scenario passes on the plugin on both drives, MV9 on B. Each fails where
+the plugin goes wrong: the floor alone given the radiators' curve (MV2), a claim that ends after a
+minute, or on B a rise by the ramp or a valve not closed in its step (MV3), a valve
+never closed for heat or opened with the water too warm (MV4), a lost sensor taken for its last reading
+(MV5), a found target put back above the maximum, or a valve left open (MV6), a valve opened in hot
+water, or one that knows no limit then (MV9). On the entity
 instance the living room belongs to the floor's circuit, so U1 and U2 mark as underfloor only the
 rooms the first circuit feeds there, the bedroom and the bath. The same tests run U1, U2, N1 and
 S1 on these two instances and see them pass beside the floor.
