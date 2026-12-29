@@ -874,12 +874,49 @@ The water also rises by the ramp beside a valve that takes a position when:
 With several mixing valves, one that cannot follow is enough for the ramp.
 
 What you may notice: the floor's water can be a little too cool for a few minutes, because the
-valve often closes slightly too far. The plugin then opens it again faster than usual. Where
-**Hot water has priority** is on ([4.8](#48-hot-water)), one more rule holds for an hour after such
-a rise: while hot water is made, and for two minutes after it, the valve may close but not open.
-No heat comes then, and the hot water left in the pipes would meet a wide-open valve. The floor may
-wait some minutes longer for its water. None of this replaces the floor's own safety limiter
-([4.10](#a-circuit-behind-a-mixing-valve)).
+valve often closes slightly too far. The plugin then opens it again faster than usual, while the
+mixed water is more than 1 °C too cool and the boiler's water has come.
+
+**The valve while hot water heats.** Where **Hot water has priority** is on
+([4.8](#48-hot-water)), a valve the plugin runs by position is held back whenever hot water is
+made, after a rise or not. No heat reaches the rooms then, but the boiler's water is hot, and it
+stays hot in the pipes after the tank is full. A wide-open valve would let it into the floor.
+
+- **The first 22 minutes of hot water:** the valve may only close. It also stands no wider than a
+  limit worked out anew at each step from the boiler's measured water: the hotter the water, the
+  narrower the limit. Where the plugin has no reading of the boiler's water, it only closes.
+- **From the 22nd minute**, while the signal lasts, the valve may open again, but no wider than
+  1.5 times that limit. A long charge of a big tank would else leave the floor without heat for a
+  long time.
+- **After 2 hours** of hot water without a pause of 2 minutes, the plugin no longer believes the
+  signal. The valve is free again. A signal stuck on cannot hold a floor cold for longer.
+- **Once the valve may open again,** it opens faster than usual: an integral time of 48 s instead
+  of 240 s, 5 % a step at most. This holds while the mixed water is more than 1 °C too cool and
+  the boiler's water has come. The quicker reopening holds from the 22nd minute of a long hot
+  water and for 10 minutes after any hot water.
+- **Water far too warm, with or without hot water:** when the mixed water is more than 3 °C above
+  its target, the valve closes by a share of its position, at most 10 % a step. Where the circuit's
+  highest water is near its target, this starts sooner. The wider the valve stands and the warmer
+  the water, the bigger the step. The ordinary loop never closes less.
+
+So the floor may be a little cooler for a while: during hot water, and after it while the valve
+opens again. It is never made hotter by this. In the plugin's own simulation of houses (no real
+house was measured), the safety closed the valve after hot water in about one house in four;
+with these rules it hardly ever did. The limit, the factor 1.5 and the step of 10 % come from that
+simulation alone: no maker sets a valve this way.
+
+Turn **Hot water has priority** off only where the rooms still get heat while hot water is made:
+a tank with its own pump beside the heating, a buffer, a combi that shares its heat. Then no
+hot-water rule holds the valve; only the closing in proportion does. Left on there, it holds the
+floor back for no reason. Turned off where the rooms get no heat, the valve may open wide and the
+floor may get too hot.
+
+When a floor stays cool, look at two things. First, whether the hot-water signal is stuck on
+(the repair issue "Hot water active has been on for hours" names it, [7.2](#72-control)); after
+2 hours the valve is free all the same. Second,
+`rule` in **Control state** ([4.10](#a-circuit-behind-a-mixing-valve)): `hot_water` or
+`hot_water_limit` means that hot water holds the valve. None of this replaces the floor's own
+safety limiter ([4.10](#a-circuit-behind-a-mixing-valve)).
 
 A short call gives a floor more heat than before, but the target of its water is
 never above its highest. Where the water now rises at once, a **Setpoint ramp** you raised because
@@ -1213,11 +1250,14 @@ With the wrong answer, **Gives no heat** is wrong during hot water: a zone algor
 pauses its learning for nothing, or learns from draws that took the rooms' heat. How burns are
 told apart as heating or hot water does not depend on it.
 
-The answer also tells a mixing valve that the plugin runs by position. With priority, for an hour
-after a fast rise of the heating water, the valve may close but not open while hot water is made
-([4.4](#44-the-water-temperature)). Wrongly set to priority, it can leave the floor cooler than
-needed in that hour. Wrongly set to no priority, the valve may open wide while no heat comes, and
-close for safety when the hot water left in the pipes reaches it.
+The answer also tells a mixing valve that the plugin runs by position. With priority, the valve is
+held back while hot water is made ([4.4](#44-the-water-temperature)): it only closes, stands no
+wider than the boiler's water allows, and may open a little only after 22 minutes. Wrongly set to
+priority, it leaves the floor cooler than needed during hot water. Wrongly set to no priority, the
+valve may open wide while no heat comes, and close for safety when the hot water left in the pipes
+reaches it. Turn priority off only where the rooms still get heat while hot water is made (a tank
+with its own pump beside the heating, a buffer, a combi that shares its heat). The boiler's water
+is then very hot. The floor depends on its valve and its own safety limiter.
 
 **The boiler runs its hot water itself.** It heats the water by its own setpoint and its own
 switch-on difference: a tank is charged when it falls that far below the setpoint, until it
@@ -1673,7 +1713,17 @@ circuit's highest water temperature. A position valve has no such temperature.
 - what the entity shows;
 - the drive's state (`regulating`, `idle`, `held`, `full_open`, `safety`, `recognition`,
   `no_value` or `off`);
-- a safety close's cause (`too_hot`, `sensor_lost`).
+- a safety close's cause (`too_hot`, `sensor_lost`);
+- for a valve run by position, `rule`: what holds the valve now, the first that applies:
+  - `step`: a rise of the boiler's water holds the valve at its new place for 2 minutes;
+  - `hot_water_limit`: the limit worked out from the boiler's water holds it;
+  - `hot_water`: hot water heats, and the valve only closes;
+  - `proportion`: the mixed water is far too warm, and the valve closes by a share of its position;
+  - `reopening`: the valve opens faster than usual after a rise or hot water;
+  - `loop`: the ordinary loop.
+
+  `rule` shows only while the valve regulates; else it is empty. `hot_water` and `hot_water_limit`
+  also show for up to 2 minutes after hot water has ended.
 
 A circuit's water now is also a sensor of its own, **Mixed water setpoint, circuit N**, kept in
 Home Assistant's history with the drive's state and a safety close's cause. The journal notes the
@@ -2819,8 +2869,9 @@ The plugin has no MCP code of its own: Home Assistant serves its tools.
 The Boiler status tool also tells the outdoor cut-off: whether it holds now or would hold, with its
 threshold, band, outdoor value, its source and since when ([The outdoor cut-off](#the-outdoor-cut-off)).
 For each circuit behind a mixing valve, it tells its water now, the mixed water, what the valve
-was last told (°C or %), the drive's state, and whether the valve is closed for safety or does not
-close.
+was last told (°C or %) and the drive's state. It also tells which of the six rules holds a valve
+run by position (`rule`, as in Control state), and whether the valve is closed for safety or does
+not close.
 
 The Boiler journal tool also lists the outdoor cut-off's starts and stops, and each settings save
 with each field it changed, before and after, a temperature in Home Assistant's unit.

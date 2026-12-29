@@ -679,6 +679,64 @@ tekście samego źródła.
 - EN 14597:2012, urządzenia regulacji temperatury i ograniczniki dla źródeł ciepła: klasy TW, STW
   i STB. *Wyciąg.*
 
+**Zawór, gdy grzeje się ciepła woda, i po niej** (W58, [plan](../../en/development/plans/plan-w58-calm-valve.md))
+
+Czytane w grudniu 2026 dla reguł zaworu, który prowadzi wtyczka. Strony to strony pliku PDF;
+pozycja oznaczona *wyciąg* opiera się tylko na wyciągu z wyszukiwania albo ze strony. Żaden
+znaleziony producent nie ustawia zaworu według zmierzonej wody kotła: ta reguła jest własną regułą
+wtyczki.
+
+- Viessmann. *Serviceanleitung*, 5681856, s. 35, 52: przy płynnym priorytecie mieszacz jest
+  zamykany tylko tak, by woda kotła osiągnęła nastawę zasobnika; gdy grzeje się zasobnik, mieszacz
+  jest zamknięty, a pompa pracuje. Zawór tylko się zamyka (R1).
+- Sorel. *LHCC*, niemiecka instrukcja, s. 40, „Brauchwasser Priorität”: nastawa spada do
+  minimum, więc mieszacz jedzie do „zamknięty”. R1.
+- TECH Sterowniki. *i-3 Plus OT*, s. 22–23, i *ST-900*, s. 13 (po polsku): przy c.w.u. zawory
+  zamykają się do 0 %; ochrona powrotu otwiera zawór „do 5%”, gdy zasobnikowi brakuje ciepła. R1
+  i zawór, który podczas priorytetu może się trochę otworzyć (R4).
+- Buderus (2022). *Planungsunterlage Logamatic EMS plus*, 6 720 822 108, s. 165: człony nastawcze
+  obiegów regulowanych są zamknięte, gdy grzeje się ciepła woda, ustawiane osobno dla obiegu. R1 i
+  brzmienie ustawienia: przy zaworze trójdrogowym „parallel heating is not possible”.
+- GRDF Cegibat (2015). *Note 1A*, s. 3
+  ([media.xpair.com](https://media.xpair.com/emailing/grdf_cegibat_1015/Note%201A.pdf)): zawór ma
+  uniknąć fali ciepła do grzejników, gdy kocioł wraca do ogrzewania; po poborze woda kotła ma
+  80 °C, a zawór „se rouvre donc partiellement”, by zmieszać trochę tej wody z dużą ilością wody z
+  powrotu. R2 słowami.
+- Shinskey, F. G. (1967). *Process Control Systems*, McGraw-Hill, rozdz. 8, s. 235: przy zaworze
+  trójdrogowym temperatura jest liniowa względem położenia, T = T1 + m (T2 − T1); położenie dla
+  nowej wody wynika ze stosunku. R2 i R5.
+- *SBZ Monteur* 06/2009, M. Streich, „Mischen gegen Hitzekoller”, s. 28–29: pompa lub zawór, który
+  tylko wyłącza, „kann nicht als geeignete Regelung angesehen werden”; ustawianie mieszacza według
+  wzoru na mieszanie jest „in der Praxis kaum einstellbar”. Przeciw R2 jako regule, która ustawia
+  zawór; tu tylko go ogranicza, a reguluje pętla.
+- Honeywell. *SDC / DHC service handbook*, EN2H-0221GE51, s. 189–190: priorytet z ogrzewaniem
+  pośrednim po 20 minutach c.w.u., potem 10 minut ogrzewania, potem znów c.w.u.; zwykły priorytet z
+  limitem 4 godzin daje tylko komunikat. R4.
+- Danfoss. *ECL Comfort 210/296/310, aplikacja C37/C67*, linia 43 (*wyciąg*, manualslib 757068,
+  s. 58): po 35 minutach pracy równoległej, gdy zasobnik jest powyżej poziomu załączenia, „the
+  controller changes into heating operation”. R4.
+- Vaillant. *VRC 720/3*, wyżej, s. 19: ogrzewanie jest zwalniane po 60 minutach grzania zasobnika
+  (90 dla pompy ciepła) albo nigdy. R4. Burnham. *K2* (*wyciąg*, manualslib 2695936, s. 103):
+  domyślnie 60 minut, do 120, potem cała moc kotła idzie na ogrzewanie. R4.
+- Caleffi. *idronics* 14, wyżej, s. 44: priorytet „such as one hour”, potem inne strefy włączają
+  się znów, by strefa z priorytetem, która zawiedzie w stanie aktywnym, nie zamroziła domu. R4.
+- Danfoss. *ECL Comfort aplikacja A266*, AQ156586461753en-010501, s. 91, linia 11043 „Parallel
+  operation”, domyślnie wyłączona: gdy c.w.u. jest za chłodna, silnik obiegu grzewczego „will
+  gradually close”; s. 95, 159–160: czas zamykania 2 s wobec czasu otwierania 4 s. Najpierw
+  korekta stopniowa i zamykanie szybsze niż otwieranie (R5).
+- ESBE. *VRG130*, z Danfoss VDKIK222 (03/2016), s. 3: wykres zaworu trójdrogowego daje 3 % przy
+  10°, 15 % przy 25°, 52 % przy 45°, 80 % przy 60° i 100 % przy 90°, odczytane z wykresu. Potęga
+  0,6 w ograniczeniu to zawór jednego producenta.
+- Siemens. *RVP201/211 Basic Documentation*, CE1P2464en (2017), s. 26, 34: przy ogrzewaniu
+  podłogowym lub sufitowym absolutny priorytet jest „mandatory”. Przeciw wyłączaniu opcji tylko
+  dlatego, że jest podłoga. Siemens. *RVS61 user manual*, CE1U2355en, s. 145: przy zbiorniku
+  buforowym priorytet „should be set to None”, inaczej obiegi grzewcze są „unnecessarily
+  restricted”. Tekst ustawienia nazywa instalację hydrauliczną, nie podłogę.
+- Buderus. *RC310 Installationsanleitung*, s. 17: „parallel only if hydraulically possible”.
+  De Dietrich. *VM iSystem*, 300028025-001-01 (2012), s. 63: ogrzewanie obok zasobnika „if the
+  hydraulic connection allows. Risk of overheating in the direct circuit”. Viessmann. *Vitodens
+  200-W B2HE*, 6167813, s. 46: nastawiać tylko z rozdzielaczem hydraulicznym (low loss header).
+
 ## Odcięcie zewnętrzne
 
 Wyłącznie jako odnośniki. Odcięcie zewnętrzne wstrzymuje centralne ogrzewanie powyżej pewnej
