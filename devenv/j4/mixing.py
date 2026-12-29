@@ -1121,7 +1121,8 @@ async def MV4(r: Run):
             r.check(
                 len(own) > 1
                 and own[-1] < own[0]
-                and all(b <= a for a, b in itertools.pairwise(own)),
+                and all(b <= a for a, b in itertools.pairwise(own))
+                and "proportion" in watch.rules,
                 f"the plugin's own writes only fall from {CLOSE_IN_PROPORTION_K:g} K over the "
                 f"target until the alarm: {[round(v, 1) for v in own]} %, its rule {watch.rules}",
             )
