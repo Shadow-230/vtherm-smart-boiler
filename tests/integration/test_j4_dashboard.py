@@ -267,11 +267,11 @@ async def test_db1_passes_on_the_plugin(
     for command in ("alarms", "installation", "settings", "settings/save", "journal"):
         assert f"{DOMAIN}/{command}" in asked, command
     assert asked.count(f"{DOMAIN}/zone") == 3
-    # The views: the Overview, the tab's seven pages, three rooms and Configuration, at each
+    # The views: the Overview, the tab's nine pages, three rooms and Configuration, at each
     # window; then the Overview and one room after the reload.
     first, after = plans
-    assert [(v["width"], v["lang"]) for v in first["views"]].count((390, "pl")) == 12
-    assert len(first["views"]) == 24
+    assert [(v["width"], v["lang"]) for v in first["views"]].count((390, "pl")) == 14
+    assert len(first["views"]) == 28
     assert [v["expect"] for v in after["views"]] == [list(module.WIDGETS), [module.ROOM_WIDGET]]
     assert "token" not in str(first).lower()  # the token goes in the script's environment only
     assert registry.calls == [("register", DOMAIN), ("unregister", DOMAIN), ("register", DOMAIN)]
@@ -337,8 +337,8 @@ async def test_db1_fails_where_the_plugin_is_not_listed(
     assert f'the dashboard lists the plugin: ["{unlisted}"]' in lost, lost
     assert f'after the reload, the dashboard lists the plugin again: ["{unlisted}"]' in lost, lost
     assert any(n.startswith("mounted: the plugin declares every contribution") for n in lost), lost
-    # Every view says the dashboard did not load it: 24, and 2 after the reload.
-    assert sum("the dashboard did not load the plugin" in n for n in lost) == 26, lost
+    # Every view says the dashboard did not load it: 28, and 2 after the reload.
+    assert sum("the dashboard did not load the plugin" in n for n in lost) == 30, lost
 
 
 async def test_db1_fails_where_a_command_answers_another_shape(

@@ -1125,10 +1125,18 @@
       "overview": "Overview",
       "burner": "Burner",
       "use": "Use",
-      "analyses": "Analyses",
+      "analyses": "Burner activity",
+      "analyses_energy": "Energy signature",
+      "analyses_diagnostics": "Diagnostics",
       "journal": "Journal",
       "status": "Status and alarms",
       "settings": "Settings"
+    },
+    "tab_group": {
+      "burner": "Burner",
+      "energy": "Energy",
+      "diagnostics": "Diagnostics",
+      "configuration": "Configuration"
     },
     "widget": {
       "room": {

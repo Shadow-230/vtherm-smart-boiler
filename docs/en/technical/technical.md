@@ -222,7 +222,8 @@ docs/                                     the documentation, one folder per lang
   water exists), the last
   24 h with the burner's modulation at its bottom where a modulation signal is picked, each shown
   while one of the plugin's entities has a state other than `unavailable`), the
-  tab "Smart Boiler" (`top_tab`) with the page's six views and the settings as its pages (`tab_page`), a
+  tab "Smart Boiler" (`top_tab`) with the page's views and the settings as its pages (`tab_page`;
+  the Analyses sub-tabs are pages under the menu's headings by subject), a
   widget on each VT thermostat (`thermostat_widget`) and the settings as one entry of the dashboard's
   Configuration (`general_config`). Each element is the page's own (`dashboard-views.ts`,
   `dashboard-widgets.ts`, `dashboard-room.ts`, `settings-view.ts`), with no card of its own; their

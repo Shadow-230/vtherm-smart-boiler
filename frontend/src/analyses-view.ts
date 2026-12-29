@@ -4,7 +4,8 @@
 // temperature, the days without control and those under control apart, each with the line the
 // plugin fitted, its result said first —, both from vtherm_smart_boiler/days; and how often the
 // boiler's interface restarted, with the boiler's failed ignitions and flame losses
-// (gateway-health.ts), which reads its own answer.
+// (gateway-health.ts), which reads its own answer. The VTherm Dashboard shows each sub-tab as a page
+// of its menu (`only`): that part alone, without the row of sub-tabs.
 import { LitElement, css, html, nothing, svg, type TemplateResult } from "lit";
 import {
   GROUPS,
@@ -47,6 +48,7 @@ export class SmartBoilerAnalyses extends LitElement {
   static properties = {
     hass: { attribute: false },
     installation: { attribute: false },
+    only: { attribute: false },
     answer: { state: true },
     error: { state: true },
     width: { state: true },
@@ -62,6 +64,8 @@ export class SmartBoilerAnalyses extends LitElement {
 
   declare hass?: HomeAssistant;
   declare installation?: Installation;
+  /** The one sub-tab drawn, without the row of them; `null` for all three behind the row. */
+  declare only: Section | null;
   declare answer: DaysAnswer | null;
   declare error: string;
   /** The signature's drawing width, px, as its card lays it out. */
@@ -93,6 +97,7 @@ export class SmartBoilerAnalyses extends LitElement {
 
   constructor() {
     super();
+    this.only = null;
     this.answer = null;
     this.error = "";
     this.width = 640;
@@ -203,8 +208,10 @@ export class SmartBoilerAnalyses extends LitElement {
     this.resize.observe(box);
   }
 
-  /** Reads the days; asked again while a read goes on, it is that one. */
+  /** Reads the days; asked again while a read goes on, it is that one. The diagnostics alone need
+   * none: their card reads its own answer. */
   private fetchDays(): Promise<void> {
+    if (this.only === "diagnostics") return Promise.resolve();
     this.reading ??= this.readDays().finally(() => (this.reading = undefined));
     return this.reading;
   }
@@ -469,6 +476,8 @@ export class SmartBoilerAnalyses extends LitElement {
   render() {
     const installation = this.installation;
     if (!this.hass || !installation) return nothing;
+    const only = this.only;
+    if (only) return html`<div class="box" data-section=${only}>${this.box(only, installation)}</div>`;
     return html`<nav class="sections" aria-label=${this.t("analyses.sections.label")}>
         ${SECTIONS.map(
           (section) => html`<button

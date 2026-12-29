@@ -225,8 +225,9 @@ docs/                                     dokumentacja, osobny katalog na każdy
   tylko do oglądania, pokazana tylko tam, gdzie jest czujnik wody z krzywej),
   ostatnie 24 h z modulacją palnika na dole,
   gdy wybrano sygnał modulacji, każdy pokazany, gdy któraś z encji
-  wtyczki ma stan inny niż `unavailable`), zakładka „Smart Boiler” (`top_tab`) z sześcioma widokami
-  strony i ustawieniami jako jej stronami (`tab_page`), widżet na każdym termostacie VT
+  wtyczki ma stan inny niż `unavailable`), zakładka „Smart Boiler” (`top_tab`) z widokami
+  strony i ustawieniami jako jej stronami (`tab_page`; podzakładki Analiz są stronami pod
+  tematycznymi nagłówkami menu), widżet na każdym termostacie VT
   (`thermostat_widget`) i ustawienia jako jedna pozycja w Configuration panelu (`general_config`).
   Każdy element jest własnym elementem strony (`dashboard-views.ts`, `dashboard-widgets.ts`,
   `dashboard-room.ts`, `settings-view.ts`), bez własnej karty; ich nazwy pochodzą z sekcji

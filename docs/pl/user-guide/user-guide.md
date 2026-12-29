@@ -2164,7 +2164,9 @@ Pulpity. Własną stronę wtyczki możesz zabrać z menu bocznego ustawieniem op
 
 Zakładka ma trzy podzakładki, wybierane rzędem przycisków u góry: **Praca palnika**, **Energia**
 i **Diagnostyka**. Strona pamięta twój wybór, dopóki jest otwarta. Podzakładka, która czeka na
-dane albo nie może ich odczytać, mówi o tym.
+dane albo nie może ich odczytać, mówi o tym. W VTherm Dashboard rząd przycisków nie jest
+rysowany: trzy podzakładki są stronami menu zakładki Smart Boiler, każda pod swoim tematem (zob.
+„Zakładka Smart Boiler” niżej).
 
 **Praca palnika.** Starty palnika na ogrzewanie, bez ciepłej wody. Dzisiejszy dzień nie jest
 pokazany: dzień pojawia się, gdy się skończy i wtyczka zapisze jego podsumowanie.
@@ -2747,9 +2749,16 @@ nie zależą.
   gdzie w ustawieniach wtyczki wybrano sygnał modulacji (**Ogrzewanie**, **Modulacja**). Bez tego
   sygnału widżet pokazuje same wykresy.
 
-**Zakładka Smart Boiler** na górnym pasku panelu ma jako swoje strony karty strony Smart Boiler:
-**Przegląd** z zakresem czasu, **Palnik**, **Zużycie**, **Analizy**, **Dziennik**, **Stan i alarmy**
-i na końcu **Ustawienia**. To własne widoki strony, bez jej nagłówka. Przegląd i strona Palnik mają
+**Zakładka Smart Boiler** na górnym pasku panelu ma jako swoje strony karty strony Smart Boiler.
+Stoją w menu po lewej, podzielonym nagłówkami według tematu: **Przegląd** z zakresem czasu, potem
+**Palnik** (**Palnik**, **Praca palnika**), **Energia** (**Zużycie**, **Sygnatura energetyczna**),
+**Diagnostyka** (**Diagnostyka**, **Dziennik**, **Stan i alarmy**) i na końcu
+**Konfiguracja** (**Ustawienia**). Przegląd nie ma nagłówka. Nagłówki są zawsze rozwinięte. Na telefonie menu
+otwiera przycisk u góry. Zakładka strony **Analizy** nie jest tam osobną pozycją: jej trzy
+podzakładki są stronami pod swoimi tematami, a rząd przycisków nie jest rysowany. Na samej
+stronie Smart Boiler nic się nie zmienia.
+
+Strony to własne widoki strony, bez jej nagłówka. Przegląd i strona Palnik mają
 jeden wspólny zakres czasu, jak na stronie; Dziennik ma własny. Dziennik nie ma tam **Pokaż na
 wykresie**. Zakładka stoi przed **VT add-ons** panelu. Administrator zapisuje tam krzywą grzewczą i
 zapomina wartość budynku tak jak na stronie, po potwierdzeniu.
