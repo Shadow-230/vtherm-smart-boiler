@@ -109,8 +109,14 @@ def test_the_rules_values_are_the_plan_s() -> None:
     assert mixing.X_FLOW_RISE_K == 3.0
     assert mixing.X_FLOW_MARGIN_K == 1.0
     assert (mixing.REOPEN_S, mixing.REOPEN_TI_S, mixing.REOPEN_SHORT_K) == (600.0, 48.0, 1.0)
-    assert (mixing.HOT_WATER_AFTER_X_S, mixing.HOT_WATER_TAIL_S) == (HOUR, 120.0)
+    assert mixing.HOT_WATER_TAIL_S == 120.0
+    assert not hasattr(mixing, "HOT_WATER_AFTER_X_S")  # W58: the hour is gone
     assert mixing.IDLE_CLOSED_S == 240.0
+    # W58 (plan-w58-calm-valve.md): the calmer valve
+    assert (mixing.HOT_WATER_RISE_K, mixing.HOT_WATER_BELIEVED_S) == (5.0, 1200.0)
+    assert (mixing.HOT_WATER_MOST_S, mixing.HOT_WATER_WIDER) == (7200.0, 1.5)
+    assert mixing.WATER_SHARE_POWER == 0.6
+    assert (mixing.CLOSE_IN_PROPORTION_K, mixing.CLOSE_IN_PROPORTION_STEP_PCT) == (3.0, 10.0)
 
 
 # --- X itself -----------------------------------------------------------------------------------
@@ -184,7 +190,7 @@ def test_a_step_of_3_k_takes_x_and_one_of_2_9_k_leaves_the_loop_as_it_is() -> No
     less.at(10.0, 28.0, flow=35.0, step=WaterStep(35.0, 37.9))
     plain.at(10.0, 28.0)
     for now in every(30.0, 900.0):
-        less.at(now, 28.0, flow=38.0, hot_water=now > 600.0)  # nor either rule after it
+        less.at(now, 28.0, flow=38.0)  # nor the quicker reopening after it (W58: no hot water)
         plain.at(now, 28.0)
     assert plain.writes
     assert less.writes == plain.writes
@@ -264,15 +270,25 @@ def resumes(valve: Valve, mixed: float, times: Iterable[float], **kw) -> float:
     raise AssertionError("the loop never went on")
 
 
-@pytest.mark.parametrize("mixed", [36.0, 27.0], ids=["too_warm", "too_cool"])
-def test_after_them_the_loop_goes_on_from_x_without_a_leap(mixed: float) -> None:
+@pytest.mark.parametrize(
+    ("mixed", "after"),
+    [
+        (33.0, X + SLOW * -3.0),  # 3 K too warm: not past W58's closing in proportion
+        (27.0, X + SLOW * 3.0),
+        # 6 K too warm: closing in proportion (W58) closes by its own step, 20 x (5/11)^0.6 —
+        # and never by the error's leap (2.5 x 6 + the integral: 20 % at most), which would be 0
+        (36.0, X * (5.0 / 11.0) ** 0.6),
+    ],
+    ids=["too_warm", "too_cool", "far_too_warm"],
+)
+def test_after_them_the_loop_goes_on_from_x_without_a_leap(mixed: float, after: float) -> None:
     """The error came up inside the two minutes and stands: the loop's last error and time were
     kept up to date, so the first move is the integral's of 30 s alone, not the error's leap."""
     valve = stepped()
     assert valve.through((30.0, 60.0, 90.0), mixed, flow=35.0) == pytest.approx([X] * 3)
     at = resumes(valve, mixed, every(120.0, 180.0), flow=35.0)
     assert HOLD_S <= at <= HOLD_S + VALVE_INTERVAL_S
-    assert valve.drive.output == pytest.approx(X + SLOW * (TARGET - mixed))
+    assert valve.drive.output == pytest.approx(after)
 
 
 @pytest.mark.parametrize("delay", [0.0, 600.0])
@@ -308,8 +324,8 @@ def test_an_hour_forward_inside_them_counts_a_minute() -> None:
 def test_a_clock_set_back_inside_them_ends_them_and_both_rules() -> None:
     valve, plain = stepped(10_000.0), Valve(regulating(X, 10_000.0))
     for now in (10_030.0, 9_000.0, *every(9_030.0, 9_300.0)):
-        # the water 4 K short, warm enough for the quicker reopening, hot water after a while
-        kw = {"flow": 48.0, "hot_water": now > 9_100.0 and now != 10_030.0}
+        # the water 4 K short, warm enough for the quicker reopening (W58: no hot water in it)
+        kw = {"flow": 48.0}
         if now == 10_030.0:
             valve.at(now, **kw)
             plain.at(now)
@@ -340,15 +356,15 @@ def test_the_measured_water_lost_inside_them_leaves_x_and_then_today_s_loop() ->
 )
 def test_closing_ends_x_at_once_and_the_valve_opens_again_as_today(end: dict, when: float) -> None:
     """Closed for safety or the claim over: 0 % in that step. When the circuit heats again the
-    valve opens from closed as one that never took X — also with the water warm, 5 K short and hot
-    water made."""
+    valve opens from closed as one that never took X — also with the water warm and 5 K short (W58:
+    in hot water nothing opens either way, which the tests of R1 show)."""
     valve = stepped()
     valve.through(every(30.0, when - 30.0), 29.0, flow=48.0)
     assert valve.at(when, **({"mixed": 29.0, "flow": 48.0} | end)) == 0.0
     plain = Valve(ValveDrive(True, 0.0, None, None, 0.0, when, DriveState.IDLE))
     valve.writes.clear()
     for now in every(when + 10.0, when + 400.0):
-        valve.at(now, 25.0, flow=48.0, hot_water=True)
+        valve.at(now, 25.0, flow=48.0)
         plain.at(now, 25.0)
     assert plain.writes[0] == (when + 10.0, 5.0)
     assert valve.writes == plain.writes
@@ -368,7 +384,7 @@ def test_a_close_whose_write_fails_ends_x_and_both_rules_all_the_same(
 ) -> None:
     """The valve still stands where it was. The close is asked for again at the next step; where its
     cause is over by then, the loop goes on from there as one that never took X — also with the
-    water warm, 4 K short and hot water made."""
+    water warm and 4 K short."""
     changes = {
         "too_hot": {"closed": True},
         "lost": {"mixed": None},
@@ -404,7 +420,7 @@ def test_a_close_whose_write_fails_ends_x_and_both_rules_all_the_same(
     )
     valve.writes.clear()
     for now in every(when + 20.0, when + 500.0):
-        valve.at(now, 26.0, flow=48.0, hot_water=now > when + 200.0)
+        valve.at(now, 26.0, flow=48.0)
         plain.at(now, 26.0)
     assert len(plain.writes) > 10
     assert valve.writes == pytest.approx(plain.writes)
@@ -423,12 +439,12 @@ def test_an_x_and_then_a_close_that_both_never_went_out_leave_the_valve_where_it
 
 
 def test_a_clock_set_back_after_them_ends_both_rules() -> None:
-    """To before the step: neither the 10 nor the 60 minutes go on."""
+    """To before the step: the 10 minutes do not go on (W58: the 60 are gone)."""
     valve = settled(10_000.0)
     plain = Valve(regulating(valve.position, 10_150.0))
     valve.writes.clear()
     for now in every(9_000.0, 9_600.0):
-        valve.at(now, 26.0, flow=48.0, hot_water=now > 9_300.0)
+        valve.at(now, 26.0, flow=48.0)
         plain.at(now, 26.0)
     assert len(plain.writes) > 10
     assert valve.writes == pytest.approx(plain.writes)
@@ -536,33 +552,29 @@ def test_in_hot_water_the_mixed_water_falling_from_too_warm_opens_nothing(falls_
     assert valve.position <= before
 
 
-def test_hot_water_beginning_59_minutes_after_x_is_covered_only_to_the_hour_s_end() -> None:
-    valve = settled()
-    valve.through(every(180.0, 3510.0), flow=48.0)
+@pytest.mark.parametrize("with_x", [True, False], ids=["x_before", "no_x_before"])
+@pytest.mark.parametrize("begins", [3540.0, 3660.0, 10_000.0])
+def test_the_hour_after_x_is_gone_hot_water_only_closes_whenever_it_begins(
+    begins: float, with_x: bool
+) -> None:
+    """W58: hot water begun 59 or 61 minutes after X, or with no X before at all, finds the same
+    valve: told, it never opens, and when hot water is over it opens by 5 % a step at most."""
+    valve = settled() if with_x else Valve(regulating(X))
+    valve.through(every(180.0, begins - 30.0), flow=48.0)
     before = valve.position
-    held = valve.through((3540.0, 3570.0), 26.0, flow=48.0, hot_water=True)
-    assert held == [before, before]
-    later = valve.through(every(3600.0, 3690.0), 26.0, flow=48.0, hot_water=True)
-    assert later[1] > before  # the rule ended in the middle of it
+    during = valve.through(every(begins, begins + 900.0), 26.0, flow=48.0, hot_water=True)
+    assert during == pytest.approx([before] * len(during))
+    after = valve.through(every(begins + 930.0, begins + 1_020.0), 26.0, flow=48.0)
+    assert after[0] > before
+    assert after[0] <= before + VALVE_OPEN_STEP_PCT + 1e-6
+    assert after[-1] > after[0]
 
 
-def test_hot_water_beginning_61_minutes_after_x_finds_today_s_loop() -> None:
-    valve = settled()
-    valve.through(every(180.0, 3630.0), flow=48.0)
-    plain = Valve(regulating(valve.position, 3630.0))
-    valve.writes.clear()
-    for now in every(3660.0, 4200.0):
-        valve.at(now, 27.0, flow=48.0, hot_water=True)
-        plain.at(now, 27.0)
-    assert plain.writes[0][1] == pytest.approx(X + 5.0)
-    assert valve.writes == pytest.approx(plain.writes)
-
-
-def test_a_hot_water_signal_stuck_on_after_x_frees_the_valve_after_the_hour() -> None:
+def test_a_hot_water_signal_stuck_on_never_opens_the_valve_whatever_x_was() -> None:
+    """Told, the core has no hour: the plugin's own mark ends the belief (``hot_water_believed``)."""
     valve = stepped()
-    during = valve.through(every(30.0, 3570.0), 24.0, flow=48.0, hot_water=True)
-    assert during == pytest.approx([X] * len(during))  # never wider, for the whole hour
-    assert valve.through(every(3600.0, 3720.0), 24.0, flow=48.0, hot_water=True)[-1] > X
+    during = valve.through(every(30.0, 7500.0), 24.0, flow=48.0, hot_water=True)
+    assert during == pytest.approx([X] * len(during))
 
 
 def test_a_minute_of_hot_water_every_three_never_opens_while_it_lasts() -> None:
@@ -610,16 +622,16 @@ def trace_swing(now: float) -> float:
     return TARGET + 4.0 * math.sin(now / 200.0)
 
 
-@pytest.mark.parametrize("hot", ["none", "from_10_minutes"])
 @pytest.mark.parametrize("begins", [ValveDrive(), regulating(50.0)], ids=["cold_start", "running"])
 @pytest.mark.parametrize("mixed", [trace_start, trace_burner_out, trace_swing])
-def test_with_no_step_before_the_writes_are_today_s_in_hot_water_too(
-    mixed: Callable[[float], float], begins: ValveDrive, hot: str
+def test_with_no_step_before_the_writes_are_today_s(
+    mixed: Callable[[float], float], begins: ValveDrive
 ) -> None:
+    """W58: the cases with hot water are gone (it only closes now: R1)."""
     valve, plain = Valve(begins), Valve(begins)
     for now in every(10.0, 3600.0, 10.0):
         flow = mixed(now) + 5.0 + now / 300.0  # the boiler's water moving by itself
-        valve.at(now, mixed(now), flow=flow, step=None, hot_water=hot != "none" and now > 600.0)
+        valve.at(now, mixed(now), flow=flow, step=None)
         plain.at(now, mixed(now))
     assert len(plain.writes) > 5
     assert valve.writes == plain.writes
@@ -820,9 +832,15 @@ def test_in_the_hard_case_the_safety_closes_the_valve_and_does_not_call_it_stuck
 
 
 def test_the_bench_tells_a_step_without_x_apart() -> None:
-    """The same leap with the valve as today is what rule 8 kept out."""
-    assert leap(rise=16.0, drive_s=120.0, highest_above=2.5, with_x=False).tripped
-    assert not leap(rise=16.0, drive_s=120.0, highest_above=2.5).tripped
+    """The same leap with the valve as today is what rule 8 kept out. W58: closing in proportion
+    closes the valve further by itself, so the leap that trips the safety without X is one with
+    the highest equal to the target, and for the higher one the peaks are compared."""
+    assert leap(rise=16.0, drive_s=120.0, highest_above=0.0, with_x=False).tripped
+    assert not leap(rise=16.0, drive_s=120.0, highest_above=0.0).tripped
+    without = leap(rise=16.0, drive_s=120.0, highest_above=2.5, with_x=False)
+    with_x = leap(rise=16.0, drive_s=120.0, highest_above=2.5)
+    assert not with_x.tripped
+    assert with_x.longest < without.longest - 10.0
 
 
 @pytest.mark.parametrize("under", [1.5, 3.0, 5.0])
