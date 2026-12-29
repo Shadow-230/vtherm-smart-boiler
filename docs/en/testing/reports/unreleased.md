@@ -43,5 +43,32 @@ Not checked there:
 - **Z8.** It needs the boiler's counts to have risen on exactly one earlier day, and that instance has two.
   By the testing session it can run from about the evening of 2027-01-01 to 2027-01-04.
 - **The sub-tab Energy with data.** No instance has the estimate of the gas used switched on.
-- The dashboard's new menu (#632), merged after this commit. DB1 is to be repeated for it: it opens nine
-  pages there instead of seven.
+- The dashboard's new menu (#632), merged after this commit; DB1 was repeated for it on d8a14176 (below).
+
+## `qas` d8a14176, on 2026-12-29
+
+What it adds to 01e1947f: the HACS badge and both ways to install in the README (#631); the menu of the
+plugin's pages in the VTherm Dashboard, under headings by subject (#632); and the calmer mixing valve
+(W58, #633): held back while hot water heats, and closed in proportion where the mixed water is far too
+warm. Only the last touches control, and only a valve run by its position.
+
+| | |
+|---|---|
+| Automated tests | the full set passed on #633, whose tree is this commit's |
+| Versions on the test Home Assistant | VT 13.0.2, SmartPI 1.2.0 |
+| Result | every scenario that was run passed; no fault of the plugin found |
+
+With a simulated boiler. The figures are the testing session's.
+
+| Check | Where | Result |
+|---|---|---|
+| MV9, hot water while the floor heats | the entity instance | passed; the valve closed in one move from 40.4 % to 29.7 %, nothing opened it for 22 minutes, then it opened by 5 % a step at most |
+| MV1 to MV7 | the entity instance | passed; a first run of MV7 was cut short by the time limit of the test commands, the second, whole, passed |
+| MV4 | the stand-alone instance | passed |
+| DB1, with the new menu | an instance with the dashboard | passed |
+
+Not checked there:
+
+- Z8 and the sub-tab Energy with data, as on 01e1947f.
+- Hot water left in the pipes meeting the valve: the simulated boiler's hot water does not warm the
+  heating's own.
