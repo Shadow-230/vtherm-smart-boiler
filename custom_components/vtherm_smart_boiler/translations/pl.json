@@ -116,7 +116,7 @@
           "dhw_enabled": "Włączone, gdy termostat lub bramka pozwala kotłowi grzać ciepłą wodę. Strona Smart Boiler mówi wprost, gdy ciepła woda jest wyłączona.",
           "dhw_enable_control": "Twój własny przełącznik, który włącza lub wyłącza ciepłą wodę w kotle; administrator może go użyć na stronie Smart Boiler. Zostawiony wyłączony: nie ma ciepłej wody, aż ktoś to zauważy.",
           "dhw_hysteresis": "O ile poniżej zadanej kocioł zaczyna grzać ciepłą wodę: ustawienie kotła, którego OpenTherm nie przenosi. Pokazana na stronie Smart Boiler przy ciepłej wodzie; tylko czytana.",
-          "dhw_priority": "Włączone (domyślnie): gdy grzeje się ciepła woda, pokoje nie dostają ciepła, a zawór mieszający sterowany położeniem jest wstrzymany. Wyłącz, jeśli i tak je dostają (zasobnik z własną pompą, bufor). Pomyłka to podłoga chłodna lub za gorąca."
+          "dhw_priority": "Włączone (domyślnie): gdy grzeje się ciepła woda, pokoje nie dostają ciepła, a zawór mieszający sterowany położeniem jest wstrzymany. Wyłącz, jeśli i tak je dostają (zasobnik z własną pompą, bufor). Pomyłka: podłoga chłodna albo za gorąca."
         }
       },
       "faults": {
@@ -697,7 +697,7 @@
           "dhw_enabled": "Włączone, gdy termostat lub bramka pozwala kotłowi grzać ciepłą wodę. Strona Smart Boiler mówi wprost, gdy ciepła woda jest wyłączona.",
           "dhw_enable_control": "Twój własny przełącznik, który włącza lub wyłącza ciepłą wodę w kotle; administrator może go użyć na stronie Smart Boiler. Zostawiony wyłączony: nie ma ciepłej wody, aż ktoś to zauważy.",
           "dhw_hysteresis": "O ile poniżej zadanej kocioł zaczyna grzać ciepłą wodę: ustawienie kotła, którego OpenTherm nie przenosi. Pokazana na stronie Smart Boiler przy ciepłej wodzie; tylko czytana.",
-          "dhw_priority": "Włączone (domyślnie): gdy grzeje się ciepła woda, pokoje nie dostają ciepła, a zawór mieszający sterowany położeniem jest wstrzymany. Wyłącz, jeśli i tak je dostają (zasobnik z własną pompą, bufor). Pomyłka to podłoga chłodna lub za gorąca."
+          "dhw_priority": "Włączone (domyślnie): gdy grzeje się ciepła woda, pokoje nie dostają ciepła, a zawór mieszający sterowany położeniem jest wstrzymany. Wyłącz, jeśli i tak je dostają (zasobnik z własną pompą, bufor). Pomyłka: podłoga chłodna albo za gorąca."
         }
       },
       "faults": {
