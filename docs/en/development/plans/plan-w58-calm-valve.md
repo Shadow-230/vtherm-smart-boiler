@@ -262,7 +262,7 @@ valve; the integration ones also that the boiler's setpoint and heating switch a
 
 **A failed write**: the limit's failing once: the same position at the next step. Failing as told ends: the 48 s run all the same. A close: as W60. **X's end after a limit that never went out**: from the position last written.
 
-**The setpoint missing while told**, flow 70, once `None` and once NaN: 60 % stands; mixed 32 then closes, to 55.8 %. `rule`: `hot_water`.
+**The setpoint missing while told**, flow 70, once `None` and once NaN: 60 % stands; mixed 32 then closes, to 54.4 %. `rule`: `hot_water`.
 
 `rule`: each value, at a loop step and between two; which wins where two are true; two drives alike but for `rule` are equal. **It is steady**: the valve at the limit for 70 °C, the flow moving between 69.5 and 70.5 from step to step between two loop steps: `hot_water_limit` at every one, told and after.
 The position 1.1 % below the limit: not `hot_water_limit`.
