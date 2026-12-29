@@ -7,8 +7,9 @@ analysis, or of a window of the page's own within the history (I18.1) —, the j
 the boiler's hot-water charges (I14.20) and the hot-water request (I22); with the
 installation, the rooms that cannot call the boiler by themselves (I16.3); for the VTherm
 Dashboard's Overview, the alarms and warnings active now with the check points beside them
-(``plan-vd-vtherm-dashboard.md``, VD3, ``alarms``); and for its thermostat widget, one of VT's
-thermostats as the plugin sees it (VD5, ``zone``).
+(``plan-vd-vtherm-dashboard.md``, VD3, ``alarms``); for its thermostat widget, one of VT's
+thermostats as the plugin sees it (VD5, ``zone``); and how often the boiler's interface restarted
+and the boiler failed to light or lost its flame (W29, ``gateway``).
 Two writes, for an administrator
 only: the numbers that tune control saved — the curve's slope and shift, and at the advanced
 level the ramp and the decision interval (I14.12) — through the plugin's own settings, so every
@@ -56,6 +57,8 @@ from .config_flow import (
     page_schema,
     picked_vt_thresholds,
     pump_signal_offered,
+    signal_shown,
+    stored_heat_source,
 )
 from .const import DOMAIN, HISTORY_DAYS, LEVEL, LEVEL_ADVANCED
 from .control_config import (
@@ -65,7 +68,7 @@ from .control_config import (
     second_device,
     water_answered,
 )
-from .coordinator import ZONE_MAX_AGE_S
+from .coordinator import ZONE_MAX_AGE_S, gas_source
 from .core.alarms import AlarmKind
 from .core.building import MIN_FIT_DAYS, MIN_OUTDOOR_SPREAD_K
 from .core.controller import ControlMode, water_groups
@@ -84,7 +87,14 @@ from .core.hot_water import (
     ongoing,
     start_difference,
 )
-from .core.installation import Circuit, CircuitControl, DhwType, Installation, SecondDevice
+from .core.installation import (
+    Circuit,
+    CircuitControl,
+    DhwType,
+    HeatSource,
+    Installation,
+    SecondDevice,
+)
 from .core.journal import JOURNAL_DAYS, JOURNAL_MAX, Observed, entry_to_stored
 from .core.metrics import condensing_return_for
 from .core.mixing import excess_of
@@ -99,6 +109,7 @@ from .core.why import why_to_stored
 from .core.zones import SelectionStatus
 from .entity import feature_active, feature_of, in_system_units
 from .feature_manager import reload_needed
+from .gateway_health import gateway_view, ignition_view
 from .journal import observed
 from .panel import served_version
 from .sensor import burner_metrics, water_source_attributes
@@ -146,6 +157,7 @@ def async_setup_websocket(hass: HomeAssistant) -> None:
         ws_curve_save,
         ws_zone,
         ws_alarms,
+        ws_gateway,
         *SETTINGS_HANDLERS,  # the settings in the VTherm Dashboard (VD6)
     ):
         async_register_command(hass, handler)
@@ -567,18 +579,23 @@ def ws_days(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, An
     only the days that start at or after it (a Unix time). With them, the last 12 weeks' gas per
     degree-day as ``core.weekly`` reckons it, each with its band from the signature's scatter,
     and the energy signature as ``core.signature``
-    fits it through the heating threshold in use (I10.7), both over every day kept."""
+    fits it through the heating threshold in use (I10.7), both over every day kept.
+
+    W63: the signature is fitted over the days of the gas source in use only
+    (``coordinator.gas_key``), saying how many it left out; the weeks' band keeps every day, as
+    before, from a signature of its own. The answer also names the gas source (``gas_source``)
+    and whether the settings offer gas rates at all (``gas_rates_offered``), so the page says
+    what to set up where there is no day to show."""
     coordinator = running_coordinator(hass)
     if coordinator is None:
         _not_running(connection, msg)
         return
     since = msg.get("since")
     days = sorted(coordinator.daily.values(), key=lambda day: day.start)
-    data = coordinator.data
-    threshold = (
-        None if data is None else data.parameters.get(ParameterKey.HEATING_THRESHOLD).effective()
-    )
-    signature = energy_signature(days, None if threshold is None else threshold.value)
+    level = _heating_threshold(coordinator)
+    signature = signature_in_use(coordinator)
+    # The weeks keep their band from every day kept, whatever its gas source: unchanged (W63).
+    every_day = energy_signature(days, level)
     connection.send_result(
         msg["id"],
         {
@@ -590,16 +607,45 @@ def ws_days(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, An
                     WEEKS_SHOWN,
                     # I13.5: the band from the house's own scatter — the watched days' line,
                     # else the controlled days'.
-                    signature.observing.fitted or signature.control.fitted,
+                    every_day.observing.fitted or every_day.control.fitted,
                 )
             ],
             "signature": _signature(signature),
-            "gas_unit": _meter_unit(hass, coordinator),
+            "gas_unit": gas_meter_unit(hass, coordinator),
+            "gas_source": gas_source(coordinator.config),
+            "gas_rates_offered": _gas_rates_offered(coordinator.config_entry.options),
         },
     )
 
 
-def _meter_unit(hass: HomeAssistant, coordinator: SmartBoilerCoordinator) -> str | None:
+def _heating_threshold(coordinator: SmartBoilerCoordinator) -> float | None:
+    """The heating threshold in use, °C; unknown before the first look at the boiler."""
+    data: MonitorData | None = coordinator.data  # none before the first look at the boiler
+    if data is None:
+        return None
+    threshold = data.parameters.get(ParameterKey.HEATING_THRESHOLD).effective()
+    return None if threshold is None else threshold.value
+
+
+def signature_in_use(coordinator: SmartBoilerCoordinator) -> Signature:
+    """The energy signature over the days kept of the gas source in use, through the heating
+    threshold in use (I10.7, W63): the page's and the AI assistants'."""
+    return energy_signature(
+        coordinator.daily.values(), _heating_threshold(coordinator), coordinator.gas_key
+    )
+
+
+def _gas_rates_offered(options: Mapping[str, Any]) -> bool:
+    """W63: whether the settings can offer the gas rates and the modulation they estimate the
+    gas from — not for an electric or an oil boiler, and not for a relay that reads nothing
+    else, which sees only its own signals; a fuel that is not said keeps them offered."""
+    return stored_heat_source(options) not in (
+        HeatSource.ELECTRIC,
+        HeatSource.OIL,
+    ) and signal_shown(options, Signal.MODULATION.value, True)
+
+
+def gas_meter_unit(hass: HomeAssistant, coordinator: SmartBoilerCoordinator) -> str | None:
     """The gas meter's unit as its entity reports it now; ``None`` without a meter — the days'
     gas is then estimated in the unit of the boiler's gas figures (P-75)."""
     entity = coordinator.config.signals.get(Signal.GAS_METER)
@@ -614,6 +660,9 @@ def _signature(signature: Signature) -> dict[str, Any]:
         return {
             "line": None if line is None else {**asdict(line), "balance": line.balance},
             "reason": None if found.reason is None else found.reason.value,
+            # W63: the heating days of the group and their spread, for the page's reason.
+            "days": found.days,
+            "spread_k": found.spread,
         }
 
     compared = signature.comparison
@@ -622,6 +671,8 @@ def _signature(signature: Signature) -> dict[str, Any]:
         "observing": fit(signature.observing),
         "control": fit(signature.control),
         "comparison": None if compared is None else asdict(compared),
+        # W63: the days left out for their gas source.
+        "left_out": signature.left_out,
         # What a line needs, so the page says why there is none (``core.building``'s rules).
         "min_days": MIN_FIT_DAYS,
         "min_spread_k": MIN_OUTDOOR_SPREAD_K,
@@ -1316,3 +1367,23 @@ def ws_alarms(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, 
         _not_running(connection, msg)
         return
     connection.send_result(msg["id"], alarms_view(hass, coordinator))
+
+
+@websocket_command({vol.Required("type"): f"{DOMAIN}/gateway"})
+@callback
+def ws_gateway(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]) -> None:
+    """W29, for the page's card "The boiler and its interface" (``gateway_health``): how often the
+    boiler's interface restarted (``gateway``; ``null`` where no restart indicator is followed)
+    and the boiler's own counts of failed ignitions and flame losses (``ignition``, W29.8;
+    ``null`` where neither is mapped) — read only, for any signed-in user."""
+    coordinator = running_coordinator(hass)
+    if coordinator is None:
+        _not_running(connection, msg)
+        return
+    now = dt_util.utcnow().timestamp()
+    answer = {
+        "at": now,
+        "gateway": gateway_view(hass, coordinator, now),
+        "ignition": ignition_view(hass, coordinator, now),
+    }
+    connection.send_result(msg["id"], answer)

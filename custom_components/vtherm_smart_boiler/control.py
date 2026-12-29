@@ -139,6 +139,7 @@ import asyncio
 import logging
 import math
 from collections.abc import Awaitable, Callable, Collection, Mapping, Sequence
+from contextlib import suppress
 from dataclasses import dataclass, field, replace
 from datetime import datetime, timedelta
 from enum import StrEnum
@@ -302,7 +303,12 @@ from .core.loop import (
     parse_last_command,
     remember_command,
 )
-from .core.mixing import HOT_WATER_TAIL_S, SafetyCause
+from .core.mixing import (
+    HOT_WATER_BELIEVED_S,
+    HOT_WATER_MOST_S,
+    HOT_WATER_TAIL_S,
+    SafetyCause,
+)
 from .core.off_hold import DAY, OffHold, due, evidence, follow
 from .core.outdoor_cutoff import CutoffState
 from .core.probe import day_of
@@ -1353,6 +1359,7 @@ class ControlUnit:
         self._missing_since: dict[str, float] = {}
         self._running_seen: float | None = None
         self._dhw_seen_at: float | None = None  # when hot water last ran
+        self._dhw_run_since: float | None = None  # W58: since when, short gaps bridged
         self._checks_unsub: CALLBACK_TYPE | None = None
         self._checks_seen: asyncio.Event | None = None  # a stop waits on it for a late report
         # The start grace: the debt the last run left, and when this unit was built.
@@ -1407,6 +1414,7 @@ class ControlUnit:
         # I22.19: the interface's restarts the indicator showed — the last one, and those
         # waiting for control's commands to go out again, for the journal.
         self._restarts = RestartWatch()
+        self._restart_count_failing = False  # W29: the count failed: logged once, its end once
         self._targets_down: dict[str, bool] = {}
         self._external_seen_on = False
         self._external_renew = False
@@ -2142,6 +2150,7 @@ class ControlUnit:
         self._started_at = dt_util.utcnow().timestamp()
         self._monitor_issue_since = self._monitor_issue_left()
         self._track_outages(self._started_at)
+        self._count_restarts(self._started_at)  # W29: the indicator followed from here
         self._unsubs.append(
             async_track_time_interval(
                 self._hass, self._async_timer, timedelta(seconds=CONTROL_TICK_SECONDS)
@@ -3267,8 +3276,7 @@ class ControlUnit:
         snapshot = self._coordinator.transport.snapshot(now)
         # I19.3: hot water as control judges a draw — a run too long to be one is none.
         dhw = self._coordinator.draw_now(snapshot)
-        if dhw:
-            self._dhw_seen_at = now  # a draw keeps a third value from being judged (W6)
+        self._note_draw(now, dhw)  # a draw keeps a third value from being judged (W6)
         self._watch_external(now)  # another controller switching it off steps aside at once
         self._follow_off_hold(now, blockers)  # I26.2: the hold of VT's "off" this step applies
         session = self._session
@@ -3377,11 +3385,11 @@ class ControlUnit:
         boiler, nothing new in the recognition period or a step without a command, handed back
         once control lets go; a drive taking its entity stores A's target found at once. W58:
         ``flow``, the boiler's measured water; hot water counts for the valves only where it takes
-        the heat from the rooms ("Hot water has priority")."""
+        the heat from the rooms ("Hot water has priority"), and not for ever (``_valves_draw``)."""
         if not self._mixing.configured:
             return
         decision = out.decision
-        takes_heat = self._coordinator.config.panel.dhw_priority
+        hot_water, believed = self._valves_draw(now)
         controlling = self._session.loop.control.controlling and not out.hand_back
         command = decision.command
         await self._mixing.async_step(
@@ -3393,7 +3401,9 @@ class ControlUnit:
             heating=command is not None and command.ch_enable,
             flow=flow,
             step=decision.step,
-            hot_water=takes_heat and self._hot_water_lately(now),
+            hot_water=hot_water,
+            setpoint=None if command is None else command.setpoint,
+            hot_water_believed=believed,
         )
         alarms = self._session.alarms
         raised = self._mixing.safety_alarms() if controlling else set()
@@ -4892,9 +4902,37 @@ class ControlUnit:
     def _hot_water_lately(self, now: float) -> bool:
         """W58: hot water made at this step — noted before the step decides — or within
         ``HOT_WATER_TAIL_S`` before: its heat still comes through the pipes. Unknown counts as
-        none. A small step back of the clock hides none; a larger one ends the tail."""
+        none. A small step back of the clock hides none; a larger one ends the tail
+        (``_note_draw``)."""
         seen = self._dhw_seen_at
-        return seen is not None and abs(now - seen) <= HOT_WATER_TAIL_S
+        if seen is None or self._dhw_run_since is None:
+            return False
+        return abs(now - seen) <= HOT_WATER_TAIL_S
+
+    def _note_draw(self, now: float, dhw: bool | None) -> None:
+        """Whether hot water runs at this step (``None``: unknown), noted. W58: a new run where
+        none ran lately — whatever told it, a gap of up to ``HOT_WATER_TAIL_S`` is no break, so a
+        signal that chatters is one run; a clock put further forward or back begins a new one. Set
+        back so far, the run is forgotten, else the clock would come upon it again later; that hot
+        water ran is kept as of now, for the quiet after it that the hand-back's checks need."""
+        seen = self._dhw_seen_at
+        if seen is not None and seen - now > HOT_WATER_TAIL_S:
+            self._dhw_seen_at, self._dhw_run_since = now, None
+        if dhw:
+            if not self._hot_water_lately(now):
+                self._dhw_run_since = now
+            self._dhw_seen_at = now
+
+    def _valves_draw(self, now: float) -> tuple[bool, bool]:
+        """W58: whether hot water takes the heat from the mixing valves, now or a moment ago —
+        for ``HOT_WATER_MOST_S`` of a run at most —, and whether it is still believed: for
+        ``HOT_WATER_BELIEVED_S`` and its tail."""
+        since = self._dhw_run_since
+        takes_heat = self._coordinator.config.panel.dhw_priority
+        if since is None or not takes_heat or not self._hot_water_lately(now):
+            return False, False
+        lasted = now - since
+        return lasted <= HOT_WATER_MOST_S, lasted <= HOT_WATER_BELIEVED_S + HOT_WATER_TAIL_S
 
     def _inputs(
         self,
@@ -5601,8 +5639,7 @@ class ControlUnit:
         """Hot water now as control judges a draw (``None``: unknown; I19.3), and when it last
         ran."""
         dhw = self._coordinator.draw_now(self._coordinator.transport.snapshot(now))
-        if dhw:
-            self._dhw_seen_at = now
+        self._note_draw(now, dhw)
         return dhw
 
     def _all_done(self) -> bool:
@@ -6116,10 +6153,15 @@ class ControlUnit:
             # Q3.7: a restart the device's entities may never show as unavailable.
             value, kind = restart_reading(new)
             if value is not None:
-                if restart_seen(self._restart_value, value, kind):
+                restarted = restart_seen(self._restart_value, value, kind)
+                if restarted:
                     self._restart_at = now
                     self._interface_restarted(now)  # I22.19
                 self._restart_value = value
+                if restarted:
+                    # W29: last, once the value is kept — an error in the count must never make a
+                    # later reading of the same value a restart again, a false trace.
+                    self._count_restarts(now, restarted=True)
 
     # --- I22.19: a restart of the boiler's interface ---------------------------------------
 
@@ -6152,6 +6194,42 @@ class ControlUnit:
     def _journal_restarts(self, done: Sequence[Restarted]) -> None:
         for restarted in done:
             self._coordinator.journal_interface_restart(restarted.at, restarted.duration)
+
+    # --- W29: how often the boiler's interface restarted ------------------------------------
+
+    @property
+    def restart_count_failing(self) -> bool:
+        """The restarts could not be counted the last time: the count is not known, until one is
+        counted again. Told to the user's view only; control reads neither."""
+        return self._restart_count_failing
+
+    def _count_restarts(self, now: float, *, restarted: bool = False) -> None:
+        """How often the interface restarted, for the user (``core.interface_restart``,
+        ``RestartCount``): at this unit's start, which indicator is followed from now — ``None``
+        for none —; then every change that shows a restart. Only the unit that runs control
+        counts. Control reads nothing of it, and an error here changes nothing else: it is
+        logged once per run of failures. The count, short of a restart, is then dropped: it
+        begins anew at the next good moment — the next restart shown, or the next start."""
+        if self._for_another or self.hand_back_only:
+            return
+        try:
+            if not restarted or self._restart_count_failing:
+                self._coordinator.follow_restart_count(self.options.restart_entity, now)
+            if restarted:
+                self._coordinator.count_interface_restart(now)
+        except Exception:  # the count never disturbs what it watches
+            with suppress(Exception):  # its error is told below
+                self._coordinator.drop_restart_count()
+            if not self._restart_count_failing:
+                self._restart_count_failing = True
+                _LOGGER.exception(
+                    "The restarts of the boiler's interface could not be counted; control goes on "
+                    "as before"
+                )
+            return
+        if self._restart_count_failing:
+            self._restart_count_failing = False
+            _LOGGER.info("The restarts of the boiler's interface are counted again")
 
     def _in_start_grace(self, now: float) -> bool:
         """Within a minute of this unit's start, while it still owes what the last run left: a

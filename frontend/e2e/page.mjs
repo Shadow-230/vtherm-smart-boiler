@@ -28,13 +28,28 @@ const TABS = {
   overview: "vtherm-smart-boiler-overview .hero",
   burner: "vtherm-smart-boiler-burner .tiles",
   use: "vtherm-smart-boiler-use .tiles",
-  analyses: "vtherm-smart-boiler-analyses .calendar",
+  analyses: "vtherm-smart-boiler-analyses .days-plot",
   journal: "vtherm-smart-boiler-journal .tracks",
   status: "vtherm-smart-boiler-status .verdict",
 };
 
+/** W63: the Analyses tab's other two sub-tabs — the button that shows each, and what shows its box
+ * has drawn. The Diagnostics box can be empty until the gateway card has something to say, so it
+ * is waited for as present, not as visible. */
+const ANALYSES = "vtherm-smart-boiler-analyses";
+const SECTIONS = {
+  energy: { button: `${ANALYSES} button.section[data-section="energy"]`, wait: `${ANALYSES} svg.signature`, state: "visible" },
+  diagnostics: {
+    button: `${ANALYSES} button.section[data-section="diagnostics"]`,
+    wait: `${ANALYSES} div.box[data-section="diagnostics"]:not([hidden])`,
+    state: "attached",
+  },
+};
+
 const VIEWS = [
   ...Object.keys(TABS).map((tab) => ({ name: tab, tab, query: "", circuits: 2 })),
+  { name: "analyses-energy", tab: "analyses", query: "", circuits: 2, section: "energy" },
+  { name: "analyses-diagnostics", tab: "analyses", query: "", circuits: 2, section: "diagnostics" },
   // The preview's ?one=1: one circuit; ?circuits=4: four.
   { name: "overview-one-circuit", tab: "overview", query: "&one=1", circuits: 1 },
   { name: "overview-four-circuits", tab: "overview", query: "&circuits=4", circuits: 4 },
@@ -62,6 +77,12 @@ export async function runPage(browser, origin) {
       try {
         await page.goto(`${origin}/index.html?${localeQuery({ lang, time })}${view.query}#${view.tab}`);
         await page.locator(TABS[view.tab]).waitFor({ timeout: 15000 });
+        if (view.section) {
+          // W63: a sub-tab of the Analyses tab: its button clicked, then its box shown.
+          const section = SECTIONS[view.section];
+          await page.locator(section.button).click();
+          await page.locator(section.wait).waitFor({ state: section.state, timeout: 15000 });
+        }
         await page.waitForTimeout(600);
         await fit(page, width);
         const overview = view.tab === "overview";

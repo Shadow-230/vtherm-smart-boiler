@@ -167,6 +167,7 @@ from .core.alarms import (
     follow_notice,
     frequent_starts,
     low_flow,
+    outdoor_silent,
     pressure_alarms,
     settle,
     starts_limit,
@@ -230,9 +231,17 @@ from .core.history_store import (
     recorder_covers,
     seeded_history,
 )
-from .core.installation import EmitterType, Installation, IssueCode, Severity
+from .core.installation import EmitterType, HeatSource, Installation, IssueCode, Severity
+from .core.interface_restart import (  # W29
+    RestartCount,
+    count_for,
+    count_from_stored,
+    count_restart,
+    count_to_stored,
+    moments_from_stored,  # I22.19
+    tidy_count,
+)
 from .core.interface_restart import kept as kept_restarts  # I22.19
-from .core.interface_restart import moments_from_stored  # I22.19
 from .core.long_run import (
     HOLDING_K,
     LongRun,
@@ -306,6 +315,7 @@ from .core.stops import StopsLook, keep_calling_why, look_at_stops, rest_period_
 from .core.stuck_draw import STUCK_DRAW_S, DrawHistory, DrawSeen, judge_draw, still_warned
 from .core.stuck_request import STUCK_REQUEST_S, request_stuck
 from .core.supply import circuit_return, circuit_supply
+from .core.vt_safety import OutdoorSilence
 from .core.water import direct_cap
 from .core.water_bands import WaterBands
 from .core.water_source import DEVICE_WATER, MAIN_GROUP, ONE_WATER, HouseWaters
@@ -368,6 +378,12 @@ NO_ZONE_KNOWN_ISSUE = "no_zone_known"
 # W32, Q1: rooms VT counts but gives nothing of for ten minutes while another room is known: one
 # warning naming them, for information only. I24.2, live state.
 ROOMS_SILENT_ISSUE = "rooms_silent"
+# W21: VT gets nothing new from the outdoor sensor — its alarm's repair issue, written while the
+# alarm is on (``core.vt_safety``): one for all outdoor sensors, a warning, not fixable, for
+# information only. I24.2, live state: it follows the alarm now and goes with the run.
+VT_OUTDOOR_SILENT_ISSUE = "vt_outdoor_silent"
+# What it says while nothing is known of what raised it (the alarm held through a failed look).
+_OUTDOOR_SILENT_DEFAULTS = {"entity": "–", "since": "–", "rooms": "–"}
 # X6: the wall thermostat on a gateway would keep the house cool after a hand-back (``_unknown``:
 # it reports no setpoint); the lowest water temperature's suggestion (``_boiler``: worded for the
 # device that sets the water). Warnings, not fixable. I24.2, live state: the wall thermostat's
@@ -564,6 +580,11 @@ def _bar(value: float | None) -> str:
     return "-" if value is None else f"{value:.2f}"
 
 
+def _local_minute(t: float) -> str:
+    """A moment as a notice shows it: Home Assistant's local time, to the minute."""
+    return dt_util.as_local(dt_util.utc_from_timestamp(t)).strftime("%Y-%m-%d %H:%M")
+
+
 def _degrees(value: float | None, system: str) -> str:
     """A temperature in °C as a message names it, in Home Assistant's unit (I14.13)."""
     return "-" if value is None else format_temperature(value, system, 0)
@@ -582,6 +603,10 @@ WEATHER_RHYTHM = "weather"
 MONITOR_REFRESH = "The monitor refresh"  # the quick path, as its failure and recovery are logged
 # I22.17: the check of the rooms that cannot call the boiler alone, as its failure is logged.
 CANNOT_CALL_JOB = "The check of the rooms that cannot start the boiler alone"
+# W21: the look at VT's outdoor clocks, and the notice that follows it, as their failures are
+# logged; either failing leaves every other alarm and control as they are.
+OUTDOOR_SILENT_JOB = "The look at the outdoor sensor's silence"
+OUTDOOR_SILENT_NOTICE_JOB = "The notice of the outdoor sensor's silence"
 
 
 @dataclass(frozen=True, slots=True)
@@ -718,6 +743,9 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
         self.parameters = config.parameters
         # Days summarised with other settings no longer count (A4): the key of the current ones.
         self.settings_key = settings_key(summary_settings(config, self._registry_source))
+        # W63: the key of the gas source in use, which the energy signature limits its days to
+        # and each day kept is stamped with (``""``: none in force).
+        self.gas_key = gas_key(config, self._registry_source)
         # Counts from the entry's creation (set when the store is read), so a lost store never
         # starts the monitoring period again.
         self.monitoring_since = dt_util.utcnow().timestamp()
@@ -819,6 +847,10 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
         # it — oldest first, kept like the downtimes (as long as the rolling history, bounded):
         # the breaks and the starts count the stop it made and the start after it as that.
         self.interface_restarts: list[float] = []
+        # W29: how often it restarted, for the user alone — the indicator counted, since when, its
+        # counted restarts; ``None`` where none is followed. Kept in the same two stores.
+        self.interface_watch: RestartCount | None = None
+        self._interface_watch_unsaved = False  # it could not be stored: logged once
         self._alive_store = alive_store(hass, entry.entry_id)
         # P-96: the plugin's own control-state sensor, as the registry names it; its recorded
         # states tell the days under control.
@@ -854,6 +886,10 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
         self._zone_watch = ZoneWatch()
         self._no_zone_issue: str | None = None
         self._silent_rooms_issue: tuple[str, ...] = ()  # the rooms the raised issue names
+        # W21: the last finding of the look at the outdoor sensor's silence — what the alarm's
+        # entity shows — and what its raised issue says (``None``: none raised).
+        self.outdoor_finding: OutdoorSilence | None = None
+        self._outdoor_silent_shown: dict[str, str] | None = None
         # X6: the suggestion the last analysis gave; the wall thermostat's warning since, and
         # the issues raised now (their translation key and placeholders).
         self.lowest_water: LowestWaterSuggestion | None = None
@@ -969,6 +1005,12 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
         # (I12, decision 8).
         self._unsubs.append(self.link.start(now))
         self._restore_notices()
+        # W21: its issue is live state, the run's own: one left from an earlier run goes, and the
+        # first refresh raises it again where the alarm holds (the watch outlives the reload).
+        ir.async_delete_issue(
+            self.hass, DOMAIN, f"{VT_OUTDOOR_SILENT_ISSUE}_{self.config_entry.entry_id}"
+        )
+        self._outdoor_silent_shown = None
         self.report_installation()
         await self._async_restore_rooms(now)
         # Current states seed the history too: without the recorder they are all there is, and
@@ -1060,10 +1102,12 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
             DHW_STUCK_ISSUE,
             HEATING_STUCK_ISSUE,
             REQUEST_STUCK_ISSUE,
+            VT_OUTDOOR_SILENT_ISSUE,
         ):
             ir.async_delete_issue(self.hass, DOMAIN, f"{key}_{self.config_entry.entry_id}")
         self._no_zone_issue = None
         self._silent_rooms_issue = ()
+        self._outdoor_silent_shown = None
         self._wall_issue = None
         await self.advice.async_stop()
         await self.async_shutdown()
@@ -1111,6 +1155,11 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
             _run_token(self.hass),
         )
         self.interface_restarts = _interface_restarts(record, read.main, now)  # I22.19
+        # W29: with no control in the options nobody follows the indicator — a count kept through
+        # that time would span restarts nobody saw.
+        self.interface_watch = (
+            _interface_watch(record, read.main, now) if self.config.control.configured else None
+        )
         self.stored_control = dict(read.state)
         handed = self.hass.data.get(WISH_HANDOVER_KEY, {}).pop(entry.entry_id, None)
         if handed is not None:
@@ -1140,6 +1189,7 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
                 dropped.append(f"{key} ({why})")
             elif day.start >= now - KEEP_DAYS * DAY:
                 self.daily[day.start] = day
+        stamped = self._stamp_gas_key()
         if dropped:
             _LOGGER.warning(
                 "Dropping %d stored day summaries that cannot be true, the others kept: %s",
@@ -1173,6 +1223,8 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
         self.long_run_totals = _totals(stored.get("long_runs"))
         self._reach = _reach(stored.get("reach"))
         self._loaded = True
+        if stamped:
+            self.schedule_save(SLOW_SAVE_DELAY_S)  # W63: the keys the days just took
         if read.rewrite:
             # Moved from a 0.2.1 store, or taken cautiously after a loss: written at once, so
             # the next start reads it from the control store.
@@ -1218,6 +1270,7 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
             "down": [[since, until] for since, until in self.down],
             # I22.19: a copy of the interface's restarts, the same way.
             "interface_restarts": list(self.interface_restarts),
+            "interface_watch": self._stored_interface_watch(),  # W29: likewise
             "measured": measured,
             "fit_since": {key.value: at for key, at in self.fit_since.items()},
             # W34: how each reset in force is undone. An earlier version ignores it and drops
@@ -1358,12 +1411,30 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
         if added:
             self.schedule_save(SLOW_SAVE_DELAY_S)
 
+    def _stamp_gas_key(self) -> bool:
+        """W63: every stored day without a gas key takes the key in force, where there is one —
+        whatever its ``settings``, which also cover entities that have nothing to do with the gas,
+        so days without control would be lost for good if they had to match. A source changed
+        while the days had no key stays unseen — before the first load with this field, while no
+        source was in force, or under an older version, which drops the field —; between keyed
+        days every change is told apart. With no key in force a day stays without. Whether any
+        day changed."""
+        if not self.gas_key:
+            return False
+        stamped = False
+        for start, day in self.daily.items():
+            if not day.gas_key:
+                self.daily[start] = replace(day, gas_key=self.gas_key)
+                stamped = True
+        return stamped
+
     def _keep_days(self, days: Sequence[DaySummary], now: float) -> None:
         """Keep newly summarised days, over one summarised with other settings (keeping the
         time under control that one found, P-96; its water bands are not kept: they were
-        counted under other settings, W53); drop those older than a year."""
+        counted under other settings, W53); drop those older than a year. W63: each day it adds
+        is stamped with the gas key in force."""
         added = [
-            keep_known_control(day, kept)
+            replace(keep_known_control(day, kept), gas_key=self.gas_key)
             for day in days
             if (kept := self.daily.get(day.start)) is None or kept.settings != day.settings
         ]
@@ -2108,6 +2179,46 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
         self.interface_restarts = kept_restarts(
             [*self.interface_restarts, at], at - HISTORY_DAYS * DAY, at
         )
+
+    # --- W29: how often it restarted, for the user alone ------------------------------------
+
+    def follow_restart_count(self, entity: str | None, now: float) -> None:
+        """The control unit follows this restart indicator from ``now`` on: its count goes on,
+        another's begins anew; ``None``: none is followed, and none is kept."""
+        self.interface_watch = count_for(self.interface_watch, entity, now)
+
+    def count_interface_restart(self, at: float) -> None:
+        """The followed indicator showed a restart at ``at``; written with the last-run record."""
+        if self.interface_watch is not None:
+            self.interface_watch = count_restart(self.interface_watch, at)
+
+    def drop_restart_count(self) -> None:
+        """A restart could not be counted: a count that lacks one is not kept, here or after a
+        reload — it begins anew when the indicator is followed again."""
+        self.interface_watch = None
+
+    def rename_interface_watch(self, old: str, new: str) -> None:
+        """The indicator has another entity ID: the same one, its count goes on."""
+        watch = self.interface_watch
+        if watch is not None and watch.entity == old:
+            self.interface_watch = replace(watch, entity=new)
+
+    def _stored_interface_watch(self) -> dict[str, Any] | None:
+        """The count for the stores, as it stands now. After an error — logged once per run of
+        failures — nothing is kept of it, and everything beside it is saved as ever."""
+        try:
+            watch = self.interface_watch
+            if watch is not None:
+                watch = tidy_count(watch, dt_util.utcnow().timestamp())
+            stored = count_to_stored(watch)
+        except Exception:  # the record and the store go on without it
+            if not self._interface_watch_unsaved:
+                self._interface_watch_unsaved = True
+                _LOGGER.exception("The count of the interface's restarts could not be stored")
+            return None
+        self.interface_watch = watch
+        self._interface_watch_unsaved = False
+        return stored
 
     @property
     def history_back(self) -> bool:
@@ -3281,7 +3392,103 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
                 self.config.installation.boiler.bypass,
                 has_dhw=options.has_dhw,
             )
+        alarms[AlarmKind.OUTDOOR_SILENT] = self._outdoor_silent(
+            now, previous.get(AlarmKind.OUTDOOR_SILENT)
+        )
         return alarms
+
+    # --- W21: VT gets nothing new from its outdoor sensor ------------------------------
+
+    def _outdoor_silent(self, now: float, previous: Alarm | None) -> Alarm:
+        """W21: the alarm — a warning while VT has cut, or is about to cut, the heat of a room for
+        the outdoor sensor's silence (``core.vt_safety``) — and its repair issue. Information only:
+        nothing here reaches control. A failure of the look is logged once per run of failures
+        and leaves the alarm unjudged (held an hour, then unknown, S-16); a failure of the notice
+        is logged likewise, and no other alarm, the snapshot or control feels either."""
+        silence: OutdoorSilence | None = None
+        try:
+            silence = self.link.outdoor_silence(now)
+            alarm = outdoor_silent(silence, now, previous)
+        except Exception:  # the monitor goes on without this one alarm
+            self._job_failed(OUTDOOR_SILENT_JOB)
+            silence = None
+            alarm = outdoor_silent(None, now, previous)
+        else:
+            self._job_works(OUTDOOR_SILENT_JOB)
+        if silence is not None and silence.judged:
+            self.outdoor_finding = silence
+        elif alarm.active is None:  # its hold is over: nothing of the last finding is shown
+            self.outdoor_finding = None
+        try:
+            self._show_outdoor_silent(alarm, silence)
+        except Exception:  # a notice that cannot be written never stops the monitor
+            self._job_failed(OUTDOOR_SILENT_NOTICE_JOB)
+        else:
+            self._job_works(OUTDOOR_SILENT_NOTICE_JOB)
+        return alarm
+
+    def _show_outdoor_silent(self, alarm: Alarm, silence: OutdoorSilence | None) -> None:
+        """W21: the alarm's repair issue — a warning, not fixable — while the alarm is on, written
+        anew when what it says changes (the sensors, since when, the rooms cut so far), deleted
+        the moment the alarm is off or unknown. Where the alarm is held through a look that could
+        not judge, what it said stays."""
+        issue_id = f"{VT_OUTDOOR_SILENT_ISSUE}_{self.config_entry.entry_id}"
+        shown = self._outdoor_silent_shown
+        if alarm.active is not True:
+            if shown is not None:
+                ir.async_delete_issue(self.hass, DOMAIN, issue_id)
+                self._outdoor_silent_shown = None
+            return
+        if silence is not None and silence.judged and silence.rooms:
+            placeholders = {
+                "entity": ", ".join(self._entity_name(s) for s in silence.sensors) or "–",
+                "since": "–" if silence.since is None else _local_minute(silence.since),
+                "rooms": ", ".join(self.link.zone_names(silence.held)) or "–",
+            }
+        elif shown is not None:
+            return
+        else:
+            placeholders = dict(_OUTDOOR_SILENT_DEFAULTS)
+        if placeholders == shown:
+            return
+        if shown is None:
+            _LOGGER.warning(
+                "Versatile Thermostat has had no new value from the outdoor sensor (%s): it cuts "
+                "the heating of rooms that want much heat after its safety delay",
+                placeholders["entity"],
+            )
+        ir.async_create_issue(
+            self.hass,
+            DOMAIN,
+            issue_id,
+            is_fixable=False,
+            is_persistent=False,
+            severity=ir.IssueSeverity.WARNING,
+            translation_key=VT_OUTDOOR_SILENT_ISSUE,
+            translation_placeholders=placeholders,
+        )
+        self._outdoor_silent_shown = placeholders
+
+    def outdoor_silent_attributes(self) -> dict[str, Any]:
+        """W21: what the alarm's entity shows beside its level: the sensors (entity IDs), since
+        when the oldest outdoor clock among the rooms that count has stood (ISO time, local), and
+        the rooms VT has cut so far, by name; empty while nothing counts or the alarm cannot be
+        judged."""
+        silence = self.outdoor_finding
+        if silence is None:
+            return {"sensors": [], "silent_since": None, "rooms_held": []}
+        since = (
+            None
+            if silence.since is None
+            else dt_util.as_local(dt_util.utc_from_timestamp(silence.since)).isoformat(
+                timespec="seconds"
+            )
+        )
+        return {
+            "sensors": list(silence.sensors),
+            "silent_since": since,
+            "rooms_held": self.link.zone_names(silence.held),
+        }
 
     # --- Y1: the boiler's own fault, and the notifications ------------------------------
 
@@ -3720,6 +3927,7 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
             "alive_at": now,
             "down": [[since, until] for since, until in self.down],
             "interface_restarts": list(self.interface_restarts),  # I22.19
+            "interface_watch": self._stored_interface_watch(),  # W29
             "run": _run_token(self.hass),
         }
         try:
@@ -4780,6 +4988,27 @@ def _interface_restarts(record: object, main: object, now: float) -> list[float]
     return []
 
 
+def _interface_watch(record: object, main: object, now: float) -> RestartCount | None:
+    """W29: the count of the interface's restarts as the last-run record keeps it; where that
+    cannot be read (missing, damaged, of another shape), the main store's copy; else none, and it
+    begins anew. A record that says ``null`` — no indicator was followed, or the count was dropped
+    — is an answer: the copy, older, never comes back over it. An error is logged and gives none:
+    the setup goes on."""
+    try:
+        for stored in (record, main):
+            if not isinstance(stored, dict) or "interface_watch" not in stored:
+                continue
+            raw = stored["interface_watch"]
+            if raw is None:
+                return None
+            found = count_from_stored(raw, now)
+            if found is not None:
+                return found
+    except Exception:  # the count never stops the setup
+        _LOGGER.exception("The count of the interface's restarts could not be read")
+    return None
+
+
 def _stated_unit(state: State | None) -> str | None:
     """The unit a state states, where it is a state with a value."""
     if state is None or state.state in UNAVAILABLE_STATES:
@@ -5031,6 +5260,58 @@ def summary_settings(
         },
         "weather": named(config.weather) if config.weather else config.weather,
     }
+
+
+def gas_source(config: EntryConfig) -> str:
+    """W63: where the days' gas comes from, in the words the page uses: ``meter`` where a gas
+    meter is mapped; else ``modulation`` where the modulation and both gas rates are (an
+    estimate); else ``not_offered`` for an oil boiler, whose settings have no gas fields; else
+    ``off`` where gas use is switched off, ``none`` where it is on and nothing feeds it."""
+    if Signal.GAS_METER in config.signals:
+        return "meter"
+    rated = all(
+        config.parameters.value(key) is not None
+        for key in (ParameterKey.GAS_AT_MIN_POWER, ParameterKey.GAS_AT_MAX_POWER)
+    )
+    if Signal.MODULATION in config.signals and rated:
+        return "modulation"
+    if config.panel.heat_source is HeatSource.OIL:
+        return "not_offered"
+    return "none" if config.gas_use else "off"
+
+
+def gas_key(config: EntryConfig, source: Callable[[str], str] | None = None) -> str:
+    """W63: a short key for the gas source a day's gas is measured with, so days of two sources
+    are never fitted in one line: for the meter, its registry source (``source``, as in
+    ``summary_settings``: a rename keeps it) and whether the boiler heats hot water; for the
+    modulation, both gas rates, its registry source, its scale and the hot water; ``""`` where
+    there is no source. ``summary_settings`` does not change for it: a new key there would set
+    every kept day aside."""
+    named = source if source is not None else str
+    kind = gas_source(config)
+    options = config.monitor.monitor
+    if kind == "meter":
+        return settings_key(
+            {
+                "source": kind,
+                "meter": named(config.signals[Signal.GAS_METER]),
+                "has_dhw": options.has_dhw,
+            }
+        )
+    if kind == "modulation":
+        return settings_key(
+            {
+                "source": kind,
+                "rates": [
+                    config.parameters.value(ParameterKey.GAS_AT_MIN_POWER),
+                    config.parameters.value(ParameterKey.GAS_AT_MAX_POWER),
+                ],
+                "modulation": named(config.signals[Signal.MODULATION]),
+                "modulation_scale": options.modulation_scale.value,
+                "has_dhw": options.has_dhw,
+            }
+        )
+    return ""
 
 
 def local_days(start: float, end: float) -> list[tuple[float, float]]:

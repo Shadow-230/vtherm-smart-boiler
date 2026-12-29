@@ -5,6 +5,7 @@
 // tabs, and never touching the address, which the dashboard owns.
 import { createFakeHost } from "@vtherm/dashboard-sdk/testing";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { sectionChoice } from "./analyses-sections";
 import { ANALYSES_TAG } from "./analyses-view";
 import { BURNER_TAG } from "./burner-view";
 import { DashboardPage, tabRange } from "./dashboard-views";
@@ -35,6 +36,8 @@ const VIEWS: [page: string, view: string][] = [
   ["burner", BURNER_TAG],
   ["use", USE_TAG],
   ["analyses", ANALYSES_TAG],
+  ["analyses_energy", ANALYSES_TAG],
+  ["analyses_diagnostics", ANALYSES_TAG],
   ["journal", JOURNAL_TAG],
   ["status", STATUS_TAG],
 ];
@@ -169,6 +172,29 @@ describe("the Boiler tab's pages", () => {
       expect(address.touched).toEqual([]);
     } finally {
       address.restore();
+    }
+  });
+
+  it.each([
+    ["analyses", "burner", true],
+    ["analyses_energy", "energy", true],
+    ["analyses_diagnostics", "diagnostics", false],
+  ])("%s: its one part of the analyses, no row of sub-tabs, the days read only where they are drawn", async (page, section, days) => {
+    // The sub-tab last picked on the plugin's own page changes nothing here.
+    sectionChoice.section = section === "energy" ? "diagnostics" : "energy";
+    try {
+      const { root, asked } = await shown(page);
+      const view = root.querySelector(ANALYSES_TAG) as View;
+      await view.updateComplete;
+      const inside = view.shadowRoot as ShadowRoot;
+      expect(inside.querySelector("nav, button.section")).toBeNull();
+      const boxes = [...inside.querySelectorAll<HTMLElement>("div.box")];
+      expect(boxes.map((box) => [box.dataset.section, box.hidden])).toEqual([[section, false]]);
+      expect(asked.includes("vtherm_smart_boiler/days")).toBe(days);
+      expect(inside.querySelector("vtherm-smart-boiler-gateway-health") !== null).toBe(section === "diagnostics");
+      expect(sectionChoice.section).not.toBe(section); // nor does the page here change that pick
+    } finally {
+      sectionChoice.section = "burner";
     }
   });
 

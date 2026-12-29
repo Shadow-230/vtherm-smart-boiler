@@ -399,6 +399,14 @@ by author and year.
   comparison is rarely right; where the scale is known, an absolute tolerance. *Read online
   (search extracts).* A trend's change is compared rounded to 6 decimals: a change of exactly its
   limit is never past it by a remainder (I31.10).
+- Home Assistant, *Zigbee Home Automation* integration
+  ([home-assistant.io/integrations/zha](https://www.home-assistant.io/integrations/zha/)): a
+  battery device is called unavailable after 6 hours by default; and Zigbee2MQTT, *Device
+  availability*
+  ([zigbee2mqtt.io](https://www.zigbee2mqtt.io/guide/configuration/device-availability.html)):
+  25 hours, and only where its availability check, off by default, is switched on. A flat battery
+  leaves the last value standing for hours, so the warning about VT's outdoor sensor cannot tell
+  it from a steady one before VT has cut the heat (W21).
 
 ## The boiler and the rooms' controllers
 
@@ -649,6 +657,63 @@ Read for step I28 ([plan](../development/plans/plan-i28-mixing-control.md)), the
   heat source can exceed 60 °C. The floor's water and its limiter.
 - EN 14597:2012, temperature control devices and limiters for heat generators: the classes TW,
   STW and STB. *Extract.*
+
+**The valve while hot water heats, and after it** (W58, [plan](../development/plans/plan-w58-calm-valve.md))
+
+Read in December 2026 for the rules of a valve the plugin runs. Pages are those of the PDF; a line
+marked *extract* rests on a search or page extract only. No maker found sets a valve by the
+boiler's measured water: that rule is the plugin's own.
+
+- Viessmann. *Serviceanleitung*, 5681856, pp. 35, 52: with a sliding priority the mixer is closed
+  only so far that the boiler's water reaches the tank's setpoint; while the tank is heated the
+  mixer is closed and the pump runs. The valve only closes (R1).
+- Sorel. *LHCC*, German manual, p. 40, "Brauchwasser Priorität": the setpoint goes to its minimum,
+  so that the mixer drives to "closed". R1.
+- TECH Sterowniki. *i-3 Plus OT*, pp. 22–23, and *ST-900*, p. 13 (Polish): in hot water the valves
+  close to 0 %; the return protection opens a valve "do 5%" while the tank is short of heat. R1,
+  and a valve that may open a little during priority (R4).
+- Buderus (2022). *Planungsunterlage Logamatic EMS plus*, 6 720 822 108, p. 165: the actuators of
+  regulated circuits are closed while hot water heats, set per circuit. R1, and the wording of the
+  setting: with a three-way valve "parallel heating is not possible".
+- GRDF Cegibat (2015). *Note 1A*, p. 3
+  ([media.xpair.com](https://media.xpair.com/emailing/grdf_cegibat_1015/Note%201A.pdf)): the
+  valve is there to avoid a plug of heat to the radiators when the boiler returns to heating; after
+  a draw the boiler's water is at 80 °C and the valve "se rouvre donc partiellement" to mix a
+  little of it with much return water. R2 in words.
+- Shinskey, F. G. (1967). *Process Control Systems*, McGraw-Hill, ch. 8, p. 235: with a three-way
+  valve the temperature is linear with the position, T = T1 + m (T2 − T1); the position for a new
+  water follows from the ratio. R2 and R5.
+- *SBZ Monteur* 06/2009, M. Streich, "Mischen gegen Hitzekoller", pp. 28–29: a pump or valve that
+  only cuts out "kann nicht als geeignete Regelung angesehen werden"; setting a mixer by the mixing
+  formula is "in der Praxis kaum einstellbar". Against R2 as a rule that sets the valve; here it
+  only limits it, and the loop regulates.
+- Honeywell. *SDC / DHC service handbook*, EN2H-0221GE51, pp. 189–190: priority with intermediate
+  heating after 20 minutes of hot water, then 10 minutes of heating, then hot water again; plain
+  priority with a limit of 4 hours gives only a message. R4.
+- Danfoss. *ECL Comfort 210/296/310, application C37/C67*, line 43 (*extract*, manualslib 757068,
+  p. 58): after 35 minutes of parallel operation, with the tank above its switch-on level, "the
+  controller changes into heating operation". R4.
+- Vaillant. *VRC 720/3*, above, p. 19: the heating is released after 60 minutes of tank heating
+  (90 for a heat pump), or never. R4. Burnham. *K2* (*extract*, manualslib 2695936, p. 103): 60
+  minutes by default, up to 120, then the boiler's whole output goes to heating. R4.
+- Caleffi. *idronics* 14, above, p. 44: priority "such as one hour", then the other zones come on
+  again, so that a priority zone that fails in the active mode cannot freeze the house. R4.
+- Danfoss. *ECL Comfort application A266*, AQ156586461753en-010501, p. 91, line 11043 "Parallel
+  operation", off by default: where hot water is too cool, the heating circuit's motor "will
+  gradually close"; pp. 95, 159–160: a close time of 2 s against an open time of 4 s. A gradual
+  correction first, and closing faster than opening (R5).
+- ESBE. *VRG130*, with Danfoss VDKIK222 (03/2016), p. 3: the three-way valve's chart reads 3 % at
+  10°, 15 % at 25°, 52 % at 45°, 80 % at 60° and 100 % at 90°, read off the chart. The power 0.6
+  of the limit is one maker's valve.
+- Siemens. *RVP201/211 Basic Documentation*, CE1P2464en (2017), pp. 26, 34: with underfloor or
+  ceiling heating, absolute priority is "mandatory". Against turning the option off for a floor
+  alone. Siemens. *RVS61 user manual*, CE1U2355en, p. 145: with a buffer tank the priority "should
+  be set to None", else the heating circuits are "unnecessarily restricted". The setting's text
+  names the plumbing, not the floor.
+- Buderus. *RC310 Installationsanleitung*, p. 17: "parallel only if hydraulically possible".
+  De Dietrich. *VM iSystem*, 300028025-001-01 (2012), p. 63: heating beside the tank "if the
+  hydraulic connection allows. Risk of overheating in the direct circuit". Viessmann. *Vitodens
+  200-W B2HE*, 6167813, p. 46: adjust only with a low-loss header.
 
 ## The outdoor cut-off
 

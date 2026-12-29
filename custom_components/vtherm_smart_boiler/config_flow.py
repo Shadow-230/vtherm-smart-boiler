@@ -233,6 +233,7 @@ from .core.device_template import (
     topic_fields,
 )
 from .core.guards import WriteType
+from .core.hand_back import RestartKind
 from .core.installation import (
     BoilerClass,
     BoilerTechnology,
@@ -258,6 +259,7 @@ from .transport.entities import (
     read_bounds,
     read_grid,
     relay_hvac_modes,
+    restart_reading,
     temperature_unit_of,
     through_cloud,
     unitless,
@@ -1286,6 +1288,36 @@ def interface_error(
     if thermostat and thermostat == setpoint_read_back(options):
         return {"thermostat_setpoint_entity": "thermostat_setpoint_same_as_read_back"}
     return {}
+
+
+def restart_indicator_error(
+    hass: HomeAssistant, user_input: Mapping[str, Any], stored: object
+) -> dict[str, str]:
+    """W29.3: a sensor picked as the restart indicator that cannot show a restart is refused —
+    control would take each change of a temperature for one (``restart_reading``). Judged only
+    where it is not the one ``stored``, and only where it has a value now: one missing from the
+    states, unavailable or unknown is taken. In this order: a time or a duration is taken; any
+    other device class and what is no number are refused; a number is taken in a unit of time the
+    plugin knows and refused in any other; without a unit it is a counter, unless its state class
+    says it is a measurement."""
+    entity = user_input.get("restart_entity")
+    if not isinstance(entity, str) or not entity or entity == stored:
+        return {}
+    state = hass.states.get(entity)
+    if state is None or state.state in (STATE_UNAVAILABLE, STATE_UNKNOWN):
+        return {}
+    refused = {"restart_entity": "restart_entity_no_restart"}
+    device_class = state.attributes.get("device_class")
+    if device_class in ("timestamp", "duration"):
+        return {}
+    if device_class not in (None, ""):
+        return refused
+    value, kind = restart_reading(state)
+    if value is None:
+        return refused
+    if state.attributes.get("unit_of_measurement") not in (None, ""):
+        return {} if kind is RestartKind.UPTIME else refused
+    return refused if state.attributes.get("state_class") == "measurement" else {}
 
 
 def apply_interface(
@@ -5809,6 +5841,9 @@ class _ControlSteps(_Steps):
                 or entity_errors(self.hass, user_input, INTERFACE_ENTITY_FIELDS)
                 or control_entity_hot_water_error(self.options, user_input, INTERFACE_ENTITY_FIELDS)
                 or read_back_used_error(self.options, user_input, INTERFACE_ENTITY_FIELDS)
+                or restart_indicator_error(
+                    self.hass, user_input, self._stored_control().get("restart_entity")
+                )
             )
             blocker = await self._async_hand_back_blocker()
             if not errors and blocker and self._changes_hand_back(user_input, shown, blocker):

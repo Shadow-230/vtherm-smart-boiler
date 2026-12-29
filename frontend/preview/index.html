@@ -41,6 +41,8 @@
   ?reason=below_threshold|activation_delay|boiler_fault|no_demand (the heat call off for that
   reason, VT's helper off; the flame as ?flame says, so with ?flame=0).
   The journal holds a long burn and "rooms keep calling" with their evidence (I16.2).
+  ?gas=off|none (W63: the Analyses tab's energy signature without gas figures — gas use estimates
+  switched off, or on without a meter or rates); with ?user=1 its days under control are too few.
   ?dashboard=1 (plan-u-dashboard-ui.md, U6): the same sample handed to the VTherm Dashboard's own
   frontend instead of the page — only where the browser tests' server serves it (frontend/e2e/).
 -->
@@ -603,52 +605,76 @@
   const sampleWeeks = (m = {}) => {
     const end = Date.now() / 1000;
     const values = [0.51, 0.49, 0.53, 0.47, null, 0.45, 0.49, 0.46, 0.44, 0.43, 0.46, 0.44];
-    // 40 sample days: starts by hour from day 31 back; before it, days kept without their hours.
+    // 40 sample days, arithmetic only: the outdoor temperature in a wave, the starts by hour with a
+    // morning and an evening peak, more of them in mild weather. W63: day 22 kept no summary, day 30
+    // is known in part, one hour of day 37 is not known; the first days are kept without their hours.
     const today = new Date(); today.setHours(0, 0, 0, 0);
+    const outdoors = (k) => Math.round((9 - 14 * Math.abs(Math.sin(k / 7)) + Math.cos(k) * 2) * 10) / 10;
     const days = Array.from({ length: 40 }, (_, k) => {
       const start = today.getTime() / 1000 - (40 - k) * 86400;
-      const hourly = Array.from({ length: 24 }, (_, h) =>
-        h < 5 ? 0 : h < 9 ? 2 + ((k + h) % 3) : h < 16 ? (k % 4 === 0 ? 3 : 1) : h < 22 ? 2 + ((k * h) % 2) : 0);
-      const kept = k >= 30;
+      const mild = 0.6 + Math.max(0, 8 + outdoors(k)) / 14;
+      const hourly = Array.from({ length: 24 }, (_, h) => {
+        const peak = 1.3 * Math.exp(-((h - 7) ** 2) / 6) + Math.exp(-((h - 19) ** 2) / 8);
+        return Math.max(0, Math.round((0.4 + peak) * mild + 0.6 * Math.sin(k * 1.7 + h * 2.9)));
+      });
+      const unseen = k === 30 ? [9, 10, 11, 12, 13, 14, 15, 16] : k === 37 ? [2] : [];
+      unseen.forEach((h) => (hourly[h] = 0));
       const starts = hourly.reduce((a, b) => a + b, 0);
       // I18.4: each day's short burns and burn time, for the Burner tab's days.
       return {
-        start, end: start + 86400, starts, hourly_starts: kept ? hourly : null,
+        start, end: start + 86400, starts, hourly_starts: k >= 6 ? hourly : null,
+        unseen_hours: k >= 6 ? unseen : null, observed_s: 86400 - unseen.length * 3600,
+        outdoor_mean: outdoors(k), gas_key: "sample",
         short_burns: Math.round(starts * (0.1 + 0.08 * (k % 3))), burn_s: starts * (13 + (k % 5) * 2) * 60,
       };
     });
-    // The signature: sample days around two lines, the last 12 under control — arithmetic only.
+    // The signature: sample days around two lines, the last 12 under control (?user=1: the last 3,
+    // too few for a line) — arithmetic only. ?gas=off|none (W63): no gas figure at all, gas use
+    // estimates switched off, or on without a source.
+    const few = query.get("user") === "1";
+    const noGas = query.get("gas");
     const wobble = (k) => Math.sin(k * 2.3) * 0.9;
-    const sigDays = Array.from({ length: 40 }, (_, k) => {
-      const outdoor = Math.round((9 - 14 * Math.abs(Math.sin(k / 7)) + Math.cos(k) * 2) * 10) / 10;
-      const controlled = k >= 28;
-      const base = controlled ? 10.6 - 0.66 * outdoor : 12 - 0.78 * outdoor;
+    const sigDays = noGas ? [] : Array.from({ length: 40 }, (_, k) => {
+      const outdoor = outdoors(k);
+      const controlled = k >= (few ? 37 : 28);
+      const base = controlled ? 9.2 - 0.6 * outdoor : 12 - 0.78 * outdoor;
       const gas = Math.max(0, Math.round((base + wobble(k)) * 100) / 100);
       return { start: days[k].start, outdoor, gas, controlled, fitted: outdoor < 15 && gas > 0 };
     });
-    const line = (pts) => {
-      const n = pts.length, mx = pts.reduce((a, d) => a + d.outdoor, 0) / n, my = pts.reduce((a, d) => a + d.gas, 0) / n;
-      const sxx = pts.reduce((a, d) => a + (d.outdoor - mx) ** 2, 0), sxy = pts.reduce((a, d) => a + (d.outdoor - mx) * (d.gas - my), 0);
-      const slope = sxy / sxx, intercept = my - slope * mx;
+    const fit = (controlled) => {
+      const pts = sigDays.filter((d) => d.fitted && d.controlled === controlled);
       const xs = pts.map((d) => d.outdoor);
-      return { slope, intercept, low: Math.min(...xs), high: Math.max(...xs), days: n, r_squared: 0.91, balance: -intercept / slope };
+      const spread = pts.length ? Math.max(...xs) - Math.min(...xs) : null;
+      if (pts.length < 7) return { line: null, reason: "too_few_days", days: pts.length, spread_k: spread };
+      const n = pts.length, mx = xs.reduce((a, x) => a + x, 0) / n, my = pts.reduce((a, d) => a + d.gas, 0) / n;
+      const sxx = xs.reduce((a, x) => a + (x - mx) ** 2, 0), sxy = pts.reduce((a, d) => a + (d.outdoor - mx) * (d.gas - my), 0);
+      const slope = sxy / sxx, intercept = my - slope * mx;
+      const line = { slope, intercept, low: Math.min(...xs), high: Math.max(...xs), days: n, r_squared: 0.91, balance: -intercept / slope };
+      return { line, reason: null, days: n, spread_k: spread };
     };
-    const watched = line(sigDays.filter((d) => d.fitted && !d.controlled));
-    const control = line(sigDays.filter((d) => d.fitted && d.controlled));
-    const at = (Math.max(watched.low, control.low) + Math.min(watched.high, control.high)) / 2;
-    const w = watched.intercept + watched.slope * at, c = control.intercept + control.slope * at;
+    const observing = fit(false), control = fit(true);
+    const compared = () => {
+      const [a, b] = [observing.line, control.line];
+      if (!a || !b) return null;
+      const at = (Math.max(a.low, b.low) + Math.min(a.high, b.high)) / 2;
+      const w = a.intercept + a.slope * at, c = b.intercept + b.slope * at;
+      const [wide, narrow] = [w * 0.04, c * 0.05]; // the sample's likely ranges
+      return {
+        outdoor: at, observing: w, control: c, change: c / w - 1,
+        observing_low: w - wide, observing_high: w + wide, control_low: c - narrow, control_high: c + narrow,
+        change_low: (c - narrow) / (w + wide) - 1, change_high: (c + narrow) / (w - wide) - 1, shown: true,
+      };
+    };
     const signature = {
-      days: sigDays,
-      observing: { line: watched, reason: null },
-      control: query.get("user") === "1" ? { line: null, reason: "too_few_days" } : { line: control, reason: null },
-      comparison: query.get("user") === "1" ? null : { outdoor: at, observing: w, control: c, change: c / w - 1 },
-      min_days: 7, min_spread_k: 8,
+      days: sigDays, observing, control, comparison: compared(),
+      min_days: 7, min_spread_k: 8, left_out: few ? 4 : 0,
     };
     return {
-      signature, gas_unit: "m³",
+      signature, gas_unit: noGas ? null : "m³",
+      gas_source: noGas || "meter", gas_rates_offered: true,
       // The Burner tab's days (asked `since`): one of them kept no summary — the plugin did not
       // run that day —, so its bars are missing.
-      days: m.since == null ? days : days.filter((day, k) => k !== 36 && day.start >= m.since),
+      days: m.since == null ? days.filter((day, k) => k !== 22) : days.filter((day, k) => k !== 36 && day.start >= m.since),
       weeks: values.map((v, i) => ({
         start: end - (12 - i) * 7 * 86400, end: end - (11 - i) * 7 * 86400, days: 7,
         gas: v == null ? null : v * 96, degree_days: 96, per_degree_day: v,
@@ -813,6 +839,21 @@
       start_difference: combi ? null : { kelvin: 5.4, charges: 9 },
     };
   };
+  // How often the gateway restarted (W29), as the plugin's command answers it — sample values:
+  // two in the last seven days, the last one 30 hours ago.
+  const sampleGateway = () => {
+    const now = Date.now() / 1000;
+    const facts = { restarts_24h: 0, restarts_7d: 2, more: false, last_restart: now - 30 * 3600, since: now - 20 * 86400 };
+    const reading = (signal, value) => ({ signal, state: "ok", value, unit: null, reported_at: now - 40, feeds: null });
+    const ignition = {
+      state: null,
+      readings: [reading("failed_ignitions", 12), reading("flame_losses", 0)],
+      facts: { failed_ignitions_24h: 1, failed_ignitions_7d: 3, flame_losses_24h: 0, flame_losses_7d: 0 },
+      lists: {},
+      notes: [{ code: "zero", signal: "flame_losses", values: {} }],
+    };
+    return { at: now, gateway: { state: "ok", readings: [], facts, lists: {}, notes: [] }, ignition };
+  };
   // "Heat hot water now" as a request (I22.3), as the plugin's command answers it — sample
   // values: asked 4 minutes ago, the charge it brought begun a minute later; a press turns one on.
   const sampleRequest = (phase = request) => {
@@ -847,6 +888,7 @@
       : m.type === "vtherm_smart_boiler/curve/save" ? ((window.lastSave = m), { saved: true, errors: {} })
       : m.type === "vtherm_smart_boiler/curve" ? sampleCurve(m)
       : m.type === "vtherm_smart_boiler/hot_water" ? sampleHotWater(m)
+      : m.type === "vtherm_smart_boiler/gateway" ? sampleGateway()
       : m.type === "vtherm_smart_boiler/hot_water_request" ? sampleRequest()
       : m.type === "vtherm_smart_boiler/hot_water_request/start"
         ? ((window.lastStart = m),

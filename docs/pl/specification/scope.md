@@ -602,15 +602,28 @@ To, co wtyczka może zrobić, zależy od tego, co integracja potrafi zapisać:
     kotła, nowej nastawy i wody obiegu, z powrotem przyjętym 5 K poniżej wody obiegu. Nigdy nie
     jest szersze niż dotychczasowe. Zawór stoi w nim przez 2 minuty polecenia grzania, potem pętla
     idzie dalej. Przez następne 10 minut otwiera szybciej, dopóki woda zmieszana jest o ponad 1 K
-    za chłodna, a woda kotła już przyszła. Tam, gdzie c.w.u. ma priorytet, przez 60 minut od
-    wzrostu zawór w czasie c.w.u. i przez 2 minuty po niej może się przymykać, ale nie otwierać. Mniejszy wzrost też
-    idzie od razu, a pętla pracuje jak zwykle.
+    za chłodna, a woda kotła już przyszła. Mniejszy wzrost też idzie od razu, a pętla pracuje jak
+    zwykle.
     Rampa zostaje, gdy choć jeden taki zawór w domu nie może nadążyć: napęd A; c.w.u. teraz albo w
     ostatnich 2 minutach; brak świeżego odczytu wody kotła; odczyt nie niżej niż 1 K pod nową
     nastawą albo o ponad 1 K chłodniejszy niż woda zmieszana; zawór niedostępny, z nieudanym
     ostatnim zapisem, zamknięty dla bezpieczeństwa albo jeszcze w swoich 2 minutach; zawór obiegu,
     który nie rości do wody, zamknięty krócej niż 240 s. Bezpieczeństwo niżej działa cały czas, a
     własny ogranicznik podłogi jest nadal potrzebny.
+  - **Jego zawór, gdy grzeje się c.w.u., i woda o wiele za ciepła** (W58, decyzja właściciela z
+    2026-12-29; tylko napęd B; reguły działają tylko tam, gdzie c.w.u. ma priorytet, oprócz
+    ostatniej). Gdy grzeje się c.w.u. albo grzała w ostatnich 2 minutach, zawór tylko się przymyka i
+    stoi nie szerzej niż położenie szeroko otwartego zaworu dla zmierzonej wody kotła (cel obiegu,
+    powrót przyjęty 5 K poniżej, potęga 0,6 dla krzywej zaworu). Ciepłej wodzie wierzy się przez 20
+    minut i 2 ogona; potem, dopóki sygnał trwa, zawór może się otworzyć do 1,5 raza tej granicy, a
+    po 2 godzinach jest wolny. Gdy może się już otwierać, czas całkowania pętli to 48 s, jak po
+    wzroście, od 22. minuty długiej c.w.u. i przez 10 minut po każdej c.w.u. Z c.w.u. lub bez niej
+    woda zmieszana o ponad 3 K powyżej celu (mniej, gdy najwyższa woda jest blisko celu) zamyka
+    zawór o część jego położenia, najwyżej o 10 % na krok. Bez odczytu wody kotła zawór się nie
+    rusza, chyba że zamyka go zabezpieczenie. `rule` w Stanie sterowania
+    mówi, która z sześciu reguł trzyma zawór. Wartości i to, które z nich opierają się tylko na
+    symulacji, są w tabeli własnych wartości wtyczki (niżej); **żaden producent nie ustawia zaworu
+    według wody kotła**, a żaden zmierzony dom nie potwierdza tych reguł.
   - **Jego wezwanie i roszczenie:** obieg wzywa, gdy wzywa któryś z jego pokoi (decyzja VT dla
     każdego pokoju). Rości do wody kotła, dopóki wzywa, i przez trzymanie wody wyżej (decyzja
     właściciela „woda się nie huśta”). Zawór obiegu i tak idzie za własną wodą obiegu. Gdy roszczą
@@ -808,7 +821,8 @@ oraz przyjmuje typy odbiorników ciepła swoich stref (S-33); palnik jest wspól
   podaje hak mocy VT, temperatury pokojowej względem celu i tego, czy urządzenie działa. Jeden
   wyjątek: zawory i przekaźniki pokoi to własne urządzenia użytkownika, które VT wskazuje
   w `entry_infos`; ich stan jest czytany z Home Assistanta, tylko dla ostrzeżenia o małym
-  przepływie, nigdy dla sterowania.
+  przepływie, nigdy dla sterowania. Czujnik zewnętrzny, który wskazuje VT, jest czytany tak samo,
+  tylko dla ostrzeżenia, że VT nic nowego z niego nie dostaje, nigdy dla sterowania.
 - Wtyczka nie czyta niczego ze SmartPI ani z Auto-TPI i nie wstrzymuje nauki żadnej strefy (I12.9,
   decyzja użytkownika z 2026-11-25: wstrzymywanie algorytmu strefy należy do użytkownika). Przy
   ustawionym sterowaniu jeden czujnik binarny, **Nie daje ciepła**, jest włączony, gdy jakiś
@@ -971,8 +985,10 @@ Co daje każdy etap:
 - **Strona „Smart Boiler”** (I10, `docs/en/development/plans/plan-i10-boiler-page.md`) pokazuje, co
   wtyczka wie i decyduje, na każdym etapie, i nic poza tym: przegląd (stan i to, czy sterowanie jest
   włączone, z drogą do ustawień, kafelki, schemat instalacji z obiegami biorącymi ciepło, krzywa z
-  „gdzie jesteśmy”, ostatnie 24 h do odtworzenia), Palnik, Zużycie, Analizy (sygnatura energetyczna,
-  starty według godzin), Dziennik (co wtyczka zdecydowała i dlaczego, 14 dni) oraz Stan i alarmy;
+  „gdzie jesteśmy”, ostatnie 24 h do odtworzenia), Palnik, Zużycie, Analizy (w trzech podzakładkach:
+  starty palnika dzień po dniu i godzina po godzinie, sygnatura energetyczna i restarty interfejsu z
+  nieudanymi zapłonami i zanikami płomienia kotła), Dziennik (co wtyczka zdecydowała i dlaczego, 14
+  dni) oraz Stan i alarmy;
   części przeglądu są też kartami. Każde prawo, które pokazuje, jest własnym prawem wtyczki,
   przysłanym do strony — strona nie trzyma jego kopii. Zmiany z niej (liczby, które stroją
   sterowanie — nachylenie i przesunięcie krzywej, a na poziomie zaawansowanym rampa i odstęp
@@ -989,9 +1005,9 @@ Co daje każdy etap:
   sterowanie ustawia wodę) oraz ostatnie 24 h na jego Overview, widoki
   strony i ustawienia we własnej zakładce oraz widżet na każdym termostacie VT. Widżety tylko
   pokazują; strony i ustawienia zapisują tak jak strona i okno ustawień, przez te same sprawdzenia.
-- **Asystenci AI (MCP)** (`docs/en/development/plans/plan-m-mcp.md`): osiem narzędzi w zestawie
-  **Assist** Home Assistanta — stan kotła, alarmy, dziennik, palnik i diagnoza, krzywa grzewcza,
-  pomieszczenia tak, jak widzi je kocioł, ciepła woda oraz obowiązujące ustawienia (I22.20; encja
+- **Asystenci AI (MCP)** (`docs/en/development/plans/plan-m-mcp.md`): dziewięć narzędzi w zestawie
+  **Assist** Home Assistanta — stan kotła, alarmy, dziennik, palnik i diagnoza, liczby z
+  zakładki Analizy, krzywa grzewcza, pomieszczenia tak, jak widzi je kocioł, ciepła woda oraz obowiązujące ustawienia (I22.20; encja
   nazwana tylko wtedy, gdy jest udostępniona, temat główny i węzeł MQTT nigdy wartością) — dla
   serwera MCP Home Assistanta albo
   agenta rozmowy z modelem językowym. Tylko czytają: żadne nie zmienia kotła, sterowania,
@@ -2059,12 +2075,16 @@ trzymanie roszczenia (wtedy 30 minut, od W32 15 minut albo jeden cykl), granice 
 | B, pętla: co 30 s; 2,5 % na K; czas całkowania 240 s; strefa nieczułości ±0,5 K | `core/mixing.py` (`VALVE_INTERVAL_S`, `VALVE_KP`, `VALVE_TI_S`, `VALVE_DEADBAND_K`) | Siemens RVL470 Xp 32 K (około 3 % na K) i Tn 120 s, Danfoss ECL Tn 50 s, zgrubna ocena SIMC 2,5–5 % na K (Skogestad 2003); 240 s, dwa razy tyle co u Siemensa, strona ostrożna — pętla mieszania jest szybka (rura i siłownik), powolność podłogi należy do jej krzywej; Wolf MM nie reaguje poniżej 1 K; tymczasowo |
 | B, kroki: otwieranie najwyżej o 5 %, zamykanie najwyżej o 20 %, ruch poniżej 1 % nie jest zapisywany; pętla przyrostowa w 0–100 %, nic nie jest całkowane przy ograniczeniu; krok liczy najwyżej minutę; każde nowe wezwanie od zamkniętego | `core/mixing.py` (`VALVE_OPEN_STEP_PCT`, `VALVE_CLOSE_STEP_PCT`, `VALVE_MIN_CHANGE_PCT`, `VALVE_MAX_DT_S`) | otwieranie to kierunek ryzykowny, więc zamykanie idzie szybciej, jak w domyślnych ustawieniach Kromschröder Lago; forma przyrostowa przeciw nasyceniu całki (Åström i Hägglund 2006; Caparroz i in. 2026); granice to własny wybór wtyczki, sprawdzany w symulatorze (I28.6); tymczasowo |
 | B, zamknięcie dla bezpieczeństwa: 0 % wysyłane, cokolwiek zapisano ostatnio, i ponawiane co 60 s, dopóki trwa; ostatnie podane położenie powyżej 5 % liczy się jako otwarte, a po 180 s przy utraconym czujniku trzyma wodę kotła na maksimum obiegu | `core/mixing.py` (`CLOSE_REPEAT_S`, `VALVE_OPEN_READ_PCT`, `STUCK_S`) | własny wybór wtyczki (W60, właściciel, 2026-12-26): zawór mógł zostać otwarty od ostatniego zapisu; wiele zaworów po zamknięciu podaje od jednego do trzech procent (założenie); tymczasowo |
-| B, gdy nastawa idzie od razu w górę: od wzrostu o 3 K położenie dla nowej wody, trzymane przez 120 s polecenia grzania; powrót 5 K poniżej wody obiegu, żadna woda nie liczona poniżej wody obiegu + 1 K, odczyt kotła liczony najwyżej 3 K powyżej starej nastawy; skok tylko z tym odczytem o ponad 1 K poniżej nowej nastawy i najwyżej 1 K poniżej wody zmieszanej; potem czas całkowania 48 s przez 10 min, dopóki wodzie zmieszanej brakuje ponad 1 K; w czasie c.w.u. z priorytetem i przez 120 s po niej zawór może się tylko przymykać, przez 60 min od wzrostu | `core/mixing.py` (`X_MIN_RISE_K`, `X_HOLD_S`, `X_RETURN_BELOW_K`, `X_WATER_ABOVE_K`, `X_FLOW_RISE_K`, `X_FLOW_MARGIN_K`, `REOPEN_S`, `REOPEN_TI_S`, `REOPEN_SHORT_K`, `HOT_WATER_AFTER_X_S`, `HOT_WATER_TAIL_S`, `IDLE_CLOSED_S`) | własny wybór wtyczki, z jej symulacji losowych domów (`plan-w55-water-rise.md`, W58), nie z domu z pomiarami; tymczasowo |
+| B, gdy nastawa idzie od razu w górę: od wzrostu o 3 K położenie dla nowej wody, trzymane przez 120 s polecenia grzania; powrót 5 K poniżej wody obiegu, żadna woda nie liczona poniżej wody obiegu + 1 K, odczyt kotła liczony najwyżej 3 K powyżej starej nastawy; skok tylko z tym odczytem o ponad 1 K poniżej nowej nastawy i najwyżej 1 K poniżej wody zmieszanej; potem czas całkowania 48 s przez 10 min, dopóki wodzie zmieszanej brakuje ponad 1 K | `core/mixing.py` (`X_MIN_RISE_K`, `X_HOLD_S`, `X_RETURN_BELOW_K`, `X_WATER_ABOVE_K`, `X_FLOW_RISE_K`, `X_FLOW_MARGIN_K`, `REOPEN_S`, `REOPEN_TI_S`, `REOPEN_SHORT_K`, `IDLE_CLOSED_S`) | własny wybór wtyczki, z jej symulacji losowych domów (`plan-w55-water-rise.md`, W58), nie z domu z pomiarami; tymczasowo |
+| B, zawór wstrzymany, gdy grzeje się c.w.u. (W58): tylko się przymyka, przez 20 min c.w.u. i 2 min ogona (`HOT_WATER_BELIEVED_S`, `HOT_WATER_TAIL_S`), i stoi nie szerzej niż `100 × (6 / (przepływ − cel + 5))^0,6` procent dla zmierzonej wody kotła (powrót 5 K poniżej celu, liczone 1 K powyżej niego, potęga 0,6: `WATER_SHARE_POWER`), gdy woda jest o ponad 5 K powyżej nastawy (`HOT_WATER_RISE_K`); potem, dopóki sygnał trwa, do 1,5 raza tej granicy (`HOT_WATER_WIDER`); wolny po 2 h c.w.u. bez przerwy dłuższej niż 2 min (`HOT_WATER_MOST_S`); szybsze otwieranie (48 s) od 22. minuty i przez 10 min po każdej c.w.u. | `core/mixing.py`, `control.py` (`_dhw_run_since`) | własny wybór wtyczki, **tylko z jej symulacji losowych domów, żadnego prawdziwego domu nie mierzono**: granica, **mnożnik 1,5** (sprawdzony tylko wobec 1, żadne źródło nie podaje mnożnika), **szybsze otwieranie od 22. minuty** (właściciel zdecydował o 10 minutach po c.w.u.; reszta opiera się na symulacji) i 5 K. W symulacji zabezpieczenie zamykało zawór po c.w.u. w 23–34 % domów; z regułami w większości przypadków w żadnym, a w najgorszym w 13,8 % (najwyższa woda równa celowi, zasobnik na 90 min). Z odczytów producentów: zawór w c.w.u. tylko się przymyka (Viessmann, Sorel, TECH, Buderus); prawo mieszania (Shinskey; GRDF Cegibat 2015 opisuje zawór, który przy c.w.u. otwiera się tylko częściowo); ciepłej wodzie wierzy się przez ograniczony czas (Honeywell 20 min, Danfoss 35, Siemens, Vaillant i Burnham 60) — ale przy ich limicie sam kocioł przechodzi na ogrzewanie, nasz nie, więc to granica sprawia, że 20 min jest bezpieczne; potęga 0,6 to zawór jednego producenta (ESBE VRG130, odczytana z wykresu). Żaden producent nie ustawia zaworu według zmierzonej wody kotła ([literatura](literature.md)); tymczasowo |
+| B, zamykanie współmiernie do nadmiaru (W58): od 3 K powyżej celu (`CLOSE_IN_PROPORTION_K`; mniej, gdy najwyższa woda jest blisko), zamknięcie o `położenie × (5 / (5 + nadmiar))^0,6`, najwyżej o 10 punktów na krok (`CLOSE_IN_PROPORTION_STEP_PCT`), z c.w.u. lub bez niej | `core/mixing.py` | własny wybór wtyczki, z jej symulacji: kocioł zapalony 15–60 min za późno zamykał dla bezpieczeństwa w 4,0 % domów zamiast 18,0; krok 10 %, nie 20 % (otwarty projekt Ctrl zamyka około 5 % na 30 s; literatura o regulacji ostrzega przed powtarzaniem całej korekty, zanim czujnik pokaże poprzednią); zamykanie szybsze niż otwieranie jest w sprzedaży (Kromschröder Lago, Danfoss); **krok rosnący z położeniem jest tylko nasz**, żadne źródło go nie podaje. Tymczasowo |
 | Podłoga za zaworem mieszającym prowadzonym przez wtyczkę: proponowane 45 °C jako jej najwyższa woda; pole podaje 55 °C dla jastrychów cementowych i anhydrytowych | `config_flow.py` (`MIXING_FLOOR_MAX_C`, `SCREED_MAX_C`) | DIN 18560-2 z EN 1264-4: strefa elementów grzejnych najwyżej 45 °C w asfalcie lanym, 55 °C w jastrychach cementowych i anhydrytowych (Baunetz Wissen, źródło wtórne); domyślne ustawienia producentów dla podłogi 45 °C (ESBE 90C), 48 °C (Buderus RC310), 50 °C (Wolf MM) |
 | Podłoga za zaworem mieszającym prowadzonym przez wtyczkę: sterowanie zablokowane, dopóki jej własny ogranicznik bezpieczeństwa nie zostanie potwierdzony | `control_config.py` (`mixing_floor_limiter_not_confirmed`) | EN 1264-4:2021 §4.2.2.5.1 (czytana w projekcie końcowym): urządzenie bezpieczeństwa niezależne od sterowania, działające bez prądu, odcina podłodze ciepło; Buderus MM100, Viessmann, Wolf MM i ESBE 90C go wymagają |
 | Woda obiegu mieszanego w dzienniku od pierwszej wartości, potem przy każdej zmianie o 1 K lub więcej | `core/journal.py` (`MIXING_STEP_K`) | jak wpisy nastawy wody (1 K); tymczasowo |
 | Restart interfejsu kotła: zmiany wskaźnika restartu w ciągu 10 min to jeden restart; płomień zgaszony od 5 min przed do 1 min po nim to ten restart; trzymanych 200 chwil | `core/interface_restart.py` | I22.19 (właściciel, 2026-12-08): wybór wtyczki, żeby licznik, który się cofa, albo czujnik, który ciągle się zmienia, był jednym restartem i żeby liczyło się zarówno własne zatrzymanie urządzenia, jak i spóźnione zgłoszenie kotła. Tymczasowe |
 | Kontrola ciepłej wody: 28 dni, rozrzut temperatury zewnętrznej 8 K, nachylenie o 3 poszerzone błędy standardowe i 3 % średniej na K | `core/dhw_check.py` | I13.5: ciepła woda mniej więcej stała przez rok (Phillips i Wilson 2024); zimniejsza woda z sieci tłumaczy 1–1,5 % na K, 3 % to dwa razy tyle. Tymczasowe |
+| Liczba restartów interfejsu kotła, dla użytkownika: zmiana wskaźnika liczy się raz, gdy od ostatniej policzonej minęło 10 min lub więcej; trzymane 8 dni i 200 chwil, pokazywane 24 h i 7 dni | `core/interface_restart.py` | W29: wybór wtyczki, obok 10 min dziennika, które przesuwają się z każdą zmianą, żeby bramka restartująca się co 6 minut nie była jednym restartem. Tylko informacja. Tymczasowe |
+| Ostrzeżenie o czujniku zewnętrznym VT: połowa opóźnienia bezpieczeństwa VT, gdy czujnika nie ma, a pokój prosi o co najmniej minimum bezpieczeństwa VT; po opóźnieniu, gdy VT ograniczył pokój (od razu, gdy czujnika nie ma od połowy opóźnienia); po 1,5 raza opóźnienia, gdy czujnik nadal się odczytuje | `core/vt_safety.py` | W21: żadna publikacja nie podaje udziału. Połowa domyślnych 60 min VT to 30 min, tyle, ile czeka ASHRAE Guideline 36 przed alarmem (§5.21.11); 1,5 raza uspokaja usługę pogody, która odświeża się co 55 do 64 minut. Tymczasowe |
 | Dryf histerezy w ciągu tygodni: mediany dzienne z ostatnich 7 dni wobec dni 21–42 wcześniej; 5 przerw na dzień, 4 i 10 dni; 3 K albo dwa razy odporny rozrzut bazy | `core/alarms.py` | I13.5: środki okien 28 dni od siebie, więc 1 K na tydzień daje 4 K; żadne źródło o kotłach domowych nie podaje granic (ogólna praktyka kart kontrolnych). Tymczasowe |
 | Trend ciśnienia: chwile ze stojącą pompą — według jej sygnału, a bez niego trybu c.o. kotła — przez 10 min wcześniej, tak jak płomień, porównywane osobno od chwil z pracującą pompą; najpierw te ze stojącą, z pracującą, gdy tamtych jest za mało (pompa chodząca cały sezon); okno ostatnie rośnie z 24 h do 48 h, potem 72 h, aż ma 15 próbek, nigdy nie wchodząc w okres bazowy, który ma ich 20 | `core/alarms.py` (`MIN_RECENT_PRESSURE`, `PRESSURE_RECENT_HOURS`) | I31.10 (historia prawdziwego kotła, 2026-12-13): tłoczenie pompy podnosiło odczyt o około 0,45 bar, a zmieszane ze spokojnymi chwilami dawało ujemne nachylenie; na 291 godzinach trend miał ocenę w 288 zamiast 158, bez ostrzeżenia; przy 10 próbkach fałszywie ostrzegał przez 45 godzin. Tymczasowe |
 | Dryf histerezy nie dotyczy, gdy palenia kończą się z wezwaniem: co najmniej 10 paleń zakończonych z nim, a palnik gaśnie sam w trakcie wezwania — wezwanie trwa jeszcze 60 s po zgaśnięciu płomienia — w nie więcej niż 20 % paleń, w których było wezwanie | `core/alarms.py` (`burns_follow_call`) | I31.10 (prawdziwy kocioł pod sterowaniem, 2026-12-13): 1 palenie na 20 kończyło się samo, nigdy 10 przerw na dobę — dryf zostałby nieznany na zawsze. Tymczasowe |
@@ -2495,4 +2515,4 @@ Wtyczka wymaga Home Assistanta 2026.11.0 lub nowszego (wymaga go najnowszy VT, 1
 a wtyczka jest na nim testowana), Versatile Thermostat 10.6.5 lub nowszego oraz
 `vtherm_api` 0.9.0 lub nowszego, instalowanego razem z VT i wtyczką. Licencja to
 AGPL-3.0-only.
-Domyślna lista Marketplace jest później.
+Wtyczka jest na domyślnej liście Marketplace od 2026-12-28.

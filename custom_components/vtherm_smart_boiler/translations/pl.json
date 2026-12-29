@@ -56,7 +56,7 @@
           "topology": "Jak bramka jest podłączona między termostatem a kotłem. Po oddaniu przejmuje termostat; bez niego grzanie staje. Wtedy obowiązuje maksimum kotła, nie wtyczki.",
           "thermostat_kind": "Co jest na zaciskach termostatu bramki. Przy styku wł./wył. albo „Nie wiem” sterowanie nie jest proponowane: po awarii „wyłącz grzanie” wtyczki mogłoby zablokować ten termostat.",
           "thermostat_setpoint_entity": "Temperatura wody, o którą prosi termostat OpenTherm (jego „Control setpoint 1”). Odróżnia termostat od innego sterownika; przez MQTT bez niej żadne oddanie nie jest potwierdzone.",
-          "restart_entity": "Czujnik pokazujący restarty urządzenia, np. licznik restartów firmware OTGW. Bez niego restart może wyglądać jak inny sterownik i sterowanie ustępuje."
+          "restart_entity": "Pokazuje restarty interfejsu. Firmware OTGW: licznik restartów; EMS-ESP: „Uptime (sec)”; ESPHome: czujnik uptime dodany w YAML; integracja OpenTherm Gateway: brak. Bez niego restart może wyglądać jak inny sterownik i sterowanie ustępuje."
         }
       },
       "heating": {
@@ -116,7 +116,7 @@
           "dhw_enabled": "Włączone, gdy termostat lub bramka pozwala kotłowi grzać ciepłą wodę. Strona Smart Boiler mówi wprost, gdy ciepła woda jest wyłączona.",
           "dhw_enable_control": "Twój własny przełącznik, który włącza lub wyłącza ciepłą wodę w kotle; administrator może go użyć na stronie Smart Boiler. Zostawiony wyłączony: nie ma ciepłej wody, aż ktoś to zauważy.",
           "dhw_hysteresis": "O ile poniżej zadanej kocioł zaczyna grzać ciepłą wodę: ustawienie kotła, którego OpenTherm nie przenosi. Pokazana na stronie Smart Boiler przy ciepłej wodzie; tylko czytana.",
-          "dhw_priority": "Włączone (domyślnie): gdy grzeje się ciepła woda, pokoje nie dostają ciepła — kocioł dwufunkcyjny albo zasobnik na zaworze trójdrogowym. Przez godzinę po szybkim wzroście temperatury wody grzewczej zawór mieszający sterowany położeniem może się w czasie grzania ciepłej wody przymykać, ale nie otwierać. Zła odpowiedź myli czujnik „nie daje ciepła”."
+          "dhw_priority": "Włączone (domyślnie): gdy grzeje się ciepła woda, pokoje nie dostają ciepła, a zawór mieszający sterowany położeniem jest wstrzymany. Wyłącz, jeśli i tak je dostają (zasobnik z własną pompą, bufor). Pomyłka: podłoga chłodna albo za gorąca."
         }
       },
       "faults": {
@@ -456,6 +456,7 @@
       "temperature_without_unit": "Home Assistant działa w °F, a ten czujnik nie podaje jednostki, więc jego wartość może być w °C albo °F. Nadaj encji jednostkę albo wybierz taką, która ją ma.",
       "max_flow_alarm_not_above_max": "Alarm za gorącej wody obiegu, w „Usterki i bezpieczeństwo”, musi być wyższy niż maksimum obiegu.",
       "entity_not_suitable": "Ta encja nie jest rodzaju, który przyjmuje to pole.",
+      "restart_entity_no_restart": "Ten czujnik nie może pokazać restartu. Wybierz czas pracy, licznik restartów albo czas ostatniego uruchomienia.",
       "entity_not_in_home_assistant": "Home Assistant nie ma encji o tym ID. Wybierz ją z listy.",
       "zone_not_room": "{zone}: to nie pokój. Pokoje to termostaty VT z zaznaczonym „Używane przez kocioł centralny”.",
       "entity_for_two_signals": "Ta encja zasila już „{other_signal}”: jedna encja może zasilać tylko jeden sygnał. Wybierz tu inną encję albo wyczyść „{other_signal}”.",
@@ -636,7 +637,7 @@
           "topology": "Jak bramka jest podłączona między termostatem a kotłem. Po oddaniu przejmuje termostat; bez niego grzanie staje. Wtedy obowiązuje maksimum kotła, nie wtyczki.",
           "thermostat_kind": "Co jest na zaciskach termostatu bramki. Przy styku wł./wył. albo „Nie wiem” sterowanie nie jest proponowane: po awarii „wyłącz grzanie” wtyczki mogłoby zablokować ten termostat.",
           "thermostat_setpoint_entity": "Temperatura wody, o którą prosi termostat OpenTherm (jego „Control setpoint 1”). Odróżnia termostat od innego sterownika; przez MQTT bez niej żadne oddanie nie jest potwierdzone.",
-          "restart_entity": "Czujnik pokazujący restarty urządzenia, np. licznik restartów firmware OTGW. Bez niego restart może wyglądać jak inny sterownik i sterowanie ustępuje."
+          "restart_entity": "Pokazuje restarty interfejsu. Firmware OTGW: licznik restartów; EMS-ESP: „Uptime (sec)”; ESPHome: czujnik uptime dodany w YAML; integracja OpenTherm Gateway: brak. Bez niego restart może wyglądać jak inny sterownik i sterowanie ustępuje."
         }
       },
       "heating": {
@@ -696,7 +697,7 @@
           "dhw_enabled": "Włączone, gdy termostat lub bramka pozwala kotłowi grzać ciepłą wodę. Strona Smart Boiler mówi wprost, gdy ciepła woda jest wyłączona.",
           "dhw_enable_control": "Twój własny przełącznik, który włącza lub wyłącza ciepłą wodę w kotle; administrator może go użyć na stronie Smart Boiler. Zostawiony wyłączony: nie ma ciepłej wody, aż ktoś to zauważy.",
           "dhw_hysteresis": "O ile poniżej zadanej kocioł zaczyna grzać ciepłą wodę: ustawienie kotła, którego OpenTherm nie przenosi. Pokazana na stronie Smart Boiler przy ciepłej wodzie; tylko czytana.",
-          "dhw_priority": "Włączone (domyślnie): gdy grzeje się ciepła woda, pokoje nie dostają ciepła — kocioł dwufunkcyjny albo zasobnik na zaworze trójdrogowym. Przez godzinę po szybkim wzroście temperatury wody grzewczej zawór mieszający sterowany położeniem może się w czasie grzania ciepłej wody przymykać, ale nie otwierać. Zła odpowiedź myli czujnik „nie daje ciepła”."
+          "dhw_priority": "Włączone (domyślnie): gdy grzeje się ciepła woda, pokoje nie dostają ciepła, a zawór mieszający sterowany położeniem jest wstrzymany. Wyłącz, jeśli i tak je dostają (zasobnik z własną pompą, bufor). Pomyłka: podłoga chłodna albo za gorąca."
         }
       },
       "faults": {
@@ -1051,6 +1052,7 @@
       "setpoint_step_too_coarse": "Ta encja przyjmuje wartości co ponad {step_limit}: zaokrąglona wartość wyglądałaby na zignorowaną. Wybierz encję o drobniejszym kroku.",
       "max_flow_alarm_not_above_max": "Alarm za gorącej wody obiegu, w „Usterki i bezpieczeństwo”, musi być wyższy niż maksimum obiegu.",
       "entity_not_suitable": "Ta encja nie jest rodzaju, który przyjmuje to pole.",
+      "restart_entity_no_restart": "Ten czujnik nie może pokazać restartu. Wybierz czas pracy, licznik restartów albo czas ostatniego uruchomienia.",
       "entity_not_in_home_assistant": "Home Assistant nie ma encji o tym ID. Wybierz ją z listy.",
       "zone_not_room": "{zone}: to nie pokój. Pokoje to termostaty VT z zaznaczonym „Używane przez kocioł centralny”.",
       "entity_for_two_signals": "Ta encja zasila już „{other_signal}”: jedna encja może zasilać tylko jeden sygnał. Wybierz tu inną encję albo wyczyść „{other_signal}”.",
@@ -3272,6 +3274,38 @@
           }
         }
       },
+      "alarm_outdoor_silent": {
+        "name": "VT nie dostaje nic nowego z czujnika zewnętrznego",
+        "state_attributes": {
+          "level": {
+            "name": "Poziom",
+            "state": {
+              "warning": "Ostrzeżenie",
+              "alarm": "Alarm"
+            }
+          },
+          "reason": {
+            "name": "Dlaczego nie oceniono",
+            "state": {
+              "held": "Stan zachowany: dane wejściowe chwilowo nieznane (do godziny)",
+              "unknown_input": "Nieznany: sprawdzenie zegarów zewnętrznych VT się nie udało",
+              "no_zone_data": "Nie można teraz odczytać zegara zewnętrznego żadnego pokoju: VT nie przekazał pokoi albo takiego zegara nie podaje"
+            }
+          },
+          "limit": {
+            "name": "Próg (ten alarm go nie ma)"
+          },
+          "sensors": {
+            "name": "Czujniki zewnętrzne, z których VT nic nowego nie dostaje"
+          },
+          "silent_since": {
+            "name": "Cisza od (najstarszy zegar zewnętrzny)"
+          },
+          "rooms_held": {
+            "name": "Pokoje ograniczone przez VT"
+          }
+        }
+      },
       "alarm_write_failed": {
         "name": "Sterowanie: zapis nieudany"
       },
@@ -4030,6 +4064,10 @@
       "title": "Versatile Thermostat nic nie podaje o niektórych pokojach",
       "description": "Od dziesięciu minut Versatile Thermostat nic nie podaje o: {rooms}. Dopóki milczą, wtyczka traktuje je jak pokoje, które nie proszą o ciepło, więc woda może być ustawiana tylko pod pozostałe pokoje; tam, gdzie grzeje samo podłogowe, może być chłodniejsza, niż potrzebują grzejniki. To powiadomienie niczego nie zmienia w kotle. Sprawdź, czy te termostaty są załadowane i włączone; gdy odpowiedzą, powiadomienie zniknie samo. Jeśli to celowe, odznacz „Używany przez kocioł centralny” przy tym termostacie w Versatile Thermostat, a potem oznacz go „Celowo poza kotłem” w jego obiegu (pole podaje tylko termostaty, których Versatile Thermostat nie liczy)."
     },
+    "vt_outdoor_silent": {
+      "title": "VT nie dostaje nic nowego z czujnika zewnętrznego: pokoje mogą wychłodnąć",
+      "description": "VT nie dostał nowej wartości z {entity} od {since}. Po swoim opóźnieniu bezpieczeństwa (domyślnie 60 minut) VT zmniejsza ogrzewanie pokoi, które potrzebują dużo ciepła, do niskiego, stałego udziału, domyślnie 10%. Pokoje ograniczone dotąd: {rooms}. Sprawdź czujnik: baterię i łączność. Jeśli działa, a tylko jego wartość stoi w miejscu, ustaw dłuższe opóźnienie bezpieczeństwa w ustawieniach zaawansowanych VT; czujnik, który naprawdę się zepsuł, zostanie wtedy zauważony później. To powiadomienie znika najpóźniej wraz z następną nową wartością czujnika. Powiadomienie „Brak temperatury zewnętrznej” obok dotyczy wody grzewczej."
+    },
     "thermostat_kind_missing": {
       "title": "Podaj, co jest podłączone do zacisków termostatu bramki",
       "description": "Sterowanie czeka na tę odpowiedź; bez termostatu na bramce kocioł w tym czasie nie grzeje. Odpowiedz w ustawieniach wtyczki, w „Interfejs kotła”."
@@ -4607,27 +4645,27 @@
     },
     "outdoor_lost_held": {
       "title": "Brak temperatury zewnętrznej: woda idzie za ostatnim odczytem do {until}",
-      "description": "Ani czujnik zewnętrzny, ani encja pogody nie podały temperatury od 15 minut, więc krzywa grzewcza trzyma ostatnią do {until}, a potem średnią z ostatniej doby. Sprawdź oba; to zgłoszenie zniknie, gdy odczyt wróci."
+      "description": "Ani czujnik zewnętrzny, ani encja pogody nie podały temperatury od 15 minut, więc krzywa grzewcza trzyma ostatnią do {until}, a potem średnią z ostatniej doby. Sprawdź oba; to zgłoszenie zniknie, gdy odczyt wróci. Powiadomienie „VT nie dostaje nic nowego z czujnika zewnętrznego” obok dotyczy pokoi, nie wody."
     },
     "outdoor_lost_average_24h": {
       "title": "Brak temperatury zewnętrznej: woda idzie za średnią z ostatniej doby",
-      "description": "Ani czujnik zewnętrzny, ani encja pogody nie podają temperatury, więc krzywa grzewcza używa średniej z ostatnich 24 godzin. Sprawdź oba; to zgłoszenie zniknie, gdy odczyt wróci."
+      "description": "Ani czujnik zewnętrzny, ani encja pogody nie podają temperatury, więc krzywa grzewcza używa średniej z ostatnich 24 godzin. Sprawdź oba; to zgłoszenie zniknie, gdy odczyt wróci. Powiadomienie „VT nie dostaje nic nowego z czujnika zewnętrznego” obok dotyczy pokoi, nie wody."
     },
     "outdoor_lost_cold_day": {
       "title": "Brak temperatury zewnętrznej: woda idzie za wartością na mroźny dzień",
-      "description": "Ani czujnik zewnętrzny, ani encja pogody nie podają temperatury, a zapisano za mało na średnią, więc woda idzie za krzywą przy {cold_day_outdoor} na zewnątrz; zawory w pokojach chronią je przed przegrzaniem. Sprawdź oba; to zgłoszenie zniknie, gdy odczyt wróci."
+      "description": "Ani czujnik zewnętrzny, ani encja pogody nie podają temperatury, a zapisano za mało na średnią, więc woda idzie za krzywą przy {cold_day_outdoor} na zewnątrz; zawory w pokojach chronią je przed przegrzaniem. Sprawdź oba; to zgłoszenie zniknie, gdy odczyt wróci. Powiadomienie „VT nie dostaje nic nowego z czujnika zewnętrznego” obok dotyczy pokoi, nie wody."
     },
     "outdoor_lost_held_left_out": {
       "title": "Brak pewnej temperatury zewnętrznej: woda idzie za ostatnią wartością do {until}",
-      "description": "Czujnik zewnętrzny jest pominięty: {reason}. Encja pogody nie podała temperatury od 15 minut, więc krzywa grzewcza trzyma ostatnią wartość do {until}, a potem średnią z encji pogody z ostatniej doby. Sprawdź oba; to zgłoszenie zniknie, gdy encja pogody znów poda temperaturę albo czujnikowi znów będzie można ufać."
+      "description": "Czujnik zewnętrzny jest pominięty: {reason}. Encja pogody nie podała temperatury od 15 minut, więc krzywa grzewcza trzyma ostatnią wartość do {until}, a potem średnią z encji pogody z ostatniej doby. Sprawdź oba; to zgłoszenie zniknie, gdy encja pogody znów poda temperaturę albo czujnikowi znów będzie można ufać. Powiadomienie „VT nie dostaje nic nowego z czujnika zewnętrznego” obok dotyczy pokoi, nie wody."
     },
     "outdoor_lost_average_24h_left_out": {
       "title": "Brak pewnej temperatury zewnętrznej: woda idzie za średnią pogody z ostatniej doby",
-      "description": "Czujnik zewnętrzny jest pominięty: {reason}. Encja pogody nie podaje temperatury, więc krzywa grzewcza używa średniej z encji pogody z ostatnich 24 godzin, bez odczytów czujnika. Sprawdź oba; to zgłoszenie zniknie, gdy encja pogody znów poda temperaturę albo czujnikowi znów będzie można ufać."
+      "description": "Czujnik zewnętrzny jest pominięty: {reason}. Encja pogody nie podaje temperatury, więc krzywa grzewcza używa średniej z encji pogody z ostatnich 24 godzin, bez odczytów czujnika. Sprawdź oba; to zgłoszenie zniknie, gdy encja pogody znów poda temperaturę albo czujnikowi znów będzie można ufać. Powiadomienie „VT nie dostaje nic nowego z czujnika zewnętrznego” obok dotyczy pokoi, nie wody."
     },
     "outdoor_lost_cold_day_left_out": {
       "title": "Brak pewnej temperatury zewnętrznej: woda idzie za wartością na mroźny dzień",
-      "description": "Czujnik zewnętrzny jest pominięty: {reason}. Encja pogody nie podaje temperatury, a jej odczytów zapisano za mało na średnią, więc woda idzie za krzywą przy {cold_day_outdoor} na zewnątrz; zawory w pokojach chronią je przed przegrzaniem. Sprawdź oba; to zgłoszenie zniknie, gdy encja pogody znów poda temperaturę albo czujnikowi znów będzie można ufać."
+      "description": "Czujnik zewnętrzny jest pominięty: {reason}. Encja pogody nie podaje temperatury, a jej odczytów zapisano za mało na średnią, więc woda idzie za krzywą przy {cold_day_outdoor} na zewnątrz; zawory w pokojach chronią je przed przegrzaniem. Sprawdź oba; to zgłoszenie zniknie, gdy encja pogody znów poda temperaturę albo czujnikowi znów będzie można ufać. Powiadomienie „VT nie dostaje nic nowego z czujnika zewnętrznego” obok dotyczy pokoi, nie wody."
     },
     "heat_now_return_owed": {
       "title": "Zadana ciepłej wody nie wróciła jeszcze do swojej wartości",

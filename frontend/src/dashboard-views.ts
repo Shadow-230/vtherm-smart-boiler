@@ -5,9 +5,12 @@
 // it must accept (T1, `dashboard/mount.test.ts`) —; a view reads the installation itself, as the cards do (`cards.ts`), and draws no card or border of its own — the dashboard
 // draws them. A later step adds its view here as a subclass of `DashboardView`.
 import { LitElement, css, html, nothing, type PropertyValues, type TemplateResult } from "lit";
+import type { Section } from "./analyses-sections";
 import "./analyses-view";
 import "./burner-view";
 import {
+  ANALYSES_DIAGNOSTICS_PAGE_TAG,
+  ANALYSES_ENERGY_PAGE_TAG,
   ANALYSES_PAGE_TAG,
   BURNER_PAGE_TAG,
   JOURNAL_PAGE_TAG,
@@ -309,13 +312,33 @@ export class DashboardUse extends DashboardPage {
   }
 }
 
-/** The Analyses tab. */
+/** A sub-tab of the Analyses tab, a page of its own: the dashboard's menu names each of the three
+ * under its subject, so the row of sub-tabs is not drawn here. This one is the burner's activity. */
 export class DashboardAnalyses extends DashboardPage {
+  protected get only(): Section {
+    return "burner";
+  }
+
   protected content(installation: Installation) {
     return html`<vtherm-smart-boiler-analyses
       .hass=${this.hass}
       .installation=${installation}
+      .only=${this.only}
     ></vtherm-smart-boiler-analyses>`;
+  }
+}
+
+/** The energy signature. */
+export class DashboardAnalysesEnergy extends DashboardAnalyses {
+  protected get only(): Section {
+    return "energy";
+  }
+}
+
+/** The boiler and its interface. */
+export class DashboardAnalysesDiagnostics extends DashboardAnalyses {
+  protected get only(): Section {
+    return "diagnostics";
   }
 }
 
@@ -373,6 +396,8 @@ for (const [tag, page] of [
   [BURNER_PAGE_TAG, DashboardBurner],
   [USE_PAGE_TAG, DashboardUse],
   [ANALYSES_PAGE_TAG, DashboardAnalyses],
+  [ANALYSES_ENERGY_PAGE_TAG, DashboardAnalysesEnergy],
+  [ANALYSES_DIAGNOSTICS_PAGE_TAG, DashboardAnalysesDiagnostics],
   [JOURNAL_PAGE_TAG, DashboardJournal],
   [STATUS_PAGE_TAG, DashboardStatus],
 ] as const) {

@@ -67,8 +67,9 @@ sterowania: [przewodnik, część 5][guide-connect].
 
 Zainstaluj najnowsze wydanie. W skrócie:
 
-1. Dodaj `Shadow-230/vtherm-smart-boiler` z linku: w Marketplace (Home Assistant 2026.11 i nowszy).
-   Ten przycisk otwiera je w Twoim Home Assistancie:
+1. W Marketplace (Home Assistant 2026.11 i nowszy) wyszukaj **Smart Boiler** i otwórz **Smart Boiler
+   for Versatile Thermostat** albo dodaj `Shadow-230/vtherm-smart-boiler` z linku. Ten przycisk
+   otwiera je w Twoim Home Assistancie:
 
    [![Otwórz to repozytorium w Marketplace Twojego Home Assistanta][marketplace-badge]][marketplace-link]
 2. Zainstaluj: Home Assistant proponuje najnowsze wydanie.
@@ -122,11 +123,11 @@ Krok po kroku, także ręcznie: [przewodnik, część 2][guide-install]. Potem
   Tam, gdzie jest zainstalowany własny panel VT, VTherm Dashboard, wtyczka pokazuje się też w nim
   — jej alarmy, kocioł teraz, zakładka Kocioł, widżet na każdym termostacie i jej ustawienia — i
   niczego nie trzeba ustawiać.
-- **Zapytaj asystenta AI o kocioł.** Osiem narzędzi tylko do odczytu w zestawie **Assist** Home
-  Assistanta — stan, alarmy, dziennik, palnik i diagnoza, krzywa, pomieszczenia, ciepła woda,
-  ustawienia —
-  dostępnych, gdy któraś encja wtyczki jest udostępniona asystentom głosowym. Żadne niczego nie
-  zmienia; to, co narzędzie odpowie, trafia do wybranego przez ciebie dostawcy AI.
+- **Zapytaj asystenta AI o kocioł.** Dziewięć narzędzi tylko do odczytu w zestawie **Assist** Home
+  Assistanta — stan, alarmy, dziennik, palnik i diagnoza, analizy, krzywa, pomieszczenia, ciepła
+  woda, ustawienia — dostępnych, gdy któraś encja wtyczki jest udostępniona asystentom głosowym.
+  Żadne niczego nie zmienia; to, co narzędzie odpowie, trafia do wybranego przez ciebie dostawcy
+  AI.
 - Każda opcja ma ostrożną wartość domyślną i opis, który mówi, co robi i czym ryzykuje.
 
 # Jak to wygląda
@@ -226,10 +227,11 @@ Z prawdziwym kotłem: instalacja autora od 2026-12-08, przez OTGW po MQTT; potem
 | 0.2.7 Wyłączenie przy cieple na zewnątrz (wydane) | centralne ogrzewanie wyłączone powyżej temperatury zewnętrznej, domyślnie włączone przy 20 °C; ciepła woda jak dotąd; Home Assistant instaluje zip każdego wydania |
 | 0.2.8 Poprawione usterki (wydane) | czujnik zewnętrzny uznany za zacięty albo za ciepły zostaje poza krzywą grzewczą, woda z kotła trzymana na maksimum obiegu z zaworem mieszającym, zgłoszenie, gdy zaworu nie udało się oddać, „Kocioł teraz”, gdy pokoje przestają wołać, modulacja palnika w VTherm Dashboard; testy na Versatile Thermostat 13 i SmartPI 1.2 |
 | 0.3.0 Woda dla obiegów, które wołają (wydane) | kocioł daje wodę tego wołającego obiegu, który potrzebuje najcieplejszej, a każdy obieg ma własną wodę; drugi obieg, który miesza kocioł; straty ciepła i próg grzania pokazywane wcześnie; krzywa grzewcza w VTherm Dashboard; zawór mieszający zawsze dostaje polecenie zamknięcia, gdy jego woda jest za gorąca |
+| 0.3.1 Ostrzeżenie o małym przepływie (wydane) | ostrzeżenie, że wszystkie zawory są zamknięte, a pompa pracuje, czyta własne otwarcie każdego zaworu i stan każdego przekaźnika i pojawia się po 5 minutach; tylko informuje |
 | 0.4 Dość przepływu wody, mniej startów | kocioł rusza tylko przy dość otwartych zaworach, zawór trzymany otwarty, aż pompa stanie, najkrótszy czas pracy i najkrótszy postój kotła; każde domyślnie wyłączone; wstrzymywanie kotła według otwarć wymaga Versatile Thermostat 13.1; nigdy zamiast bypassu, którego wymaga producent kotła |
 | 0.5 Własne dane kotła | każdy sygnał, który podaje kocioł, pokazany i oceniony; tylko odczyt i pokazywanie |
 | 0.6 Skąd biorą się starty | każdy start i minuta palnika w dobie z przyczyną oraz policzone, ile zaoszczędziłaby ochrona przed częstymi startami; tylko obserwuje |
-| Później, w kolejności ustalanej przy planowaniu | reszta układów obiegów (drugi obieg przez kocioł przy innych połączeniach, siłownik trójpunktowy mieszacza i pompa obiegu), temperatura wody, tryb jak termostat, lepsza znajomość kotła, podpowiedzi i uczenie po stronie wody, potem wyprzedzanie dla wolnych grzejników z zapisanych prognoz; domyślna lista Marketplace, więcej urządzeń |
+| Później, w kolejności ustalanej przy planowaniu | reszta układów obiegów (drugi obieg przez kocioł przy innych połączeniach, siłownik trójpunktowy mieszacza i pompa obiegu), temperatura wody, tryb jak termostat, lepsza znajomość kotła, podpowiedzi i uczenie po stronie wody, potem wyprzedzanie dla wolnych grzejników z zapisanych prognoz; więcej urządzeń |
 
 Cele są zamierzeniami, nie zobowiązaniami; każde wydanie zbiera dane dla następnego. Co jest
 zrobione, w toku i do zrobienia, pozycja po pozycji: [plan rozwoju][plan].
@@ -288,6 +290,6 @@ przez sieć, udostępnia swój kod na tej samej licencji.
 [release-shield]: https://img.shields.io/github/v/release/Shadow-230/vtherm-smart-boiler?style=for-the-badge
 [commits-shield]: https://img.shields.io/github/commit-activity/m/Shadow-230/vtherm-smart-boiler/qas.svg?style=for-the-badge
 [license-shield]: https://img.shields.io/badge/license-AGPL--3.0-blue.svg?style=for-the-badge
-[hacs-shield]: https://img.shields.io/badge/HACS-custom%20repository-orange.svg?style=for-the-badge
+[hacs-shield]: https://img.shields.io/badge/HACS-default-orange.svg?style=for-the-badge
 [marketplace-badge]: https://my.home-assistant.io/badges/marketplace_repository.svg
 [bmc-shield]: https://img.shields.io/badge/buy%20me%20a%20coffee-shadow23-ffdd00.svg?style=for-the-badge&logo=buymeacoffee&logoColor=black

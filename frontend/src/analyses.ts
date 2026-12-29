@@ -1,7 +1,11 @@
-// What the Analyses tab draws from the plugin's days (vtherm_smart_boiler/days): the energy
-// signature as the plugin fitted it, placed on the chart, and the heating starts of each day by
-// clock hour. The fits and the counts are the plugin's own; only their places are reckoned here.
+// What the Analyses tab draws from the plugin's days (vtherm_smart_boiler/days): the burner's
+// heating starts of the last four weeks, day by day and hour by hour, with their means
+// (docs/en/development/plans/plan-w63-analyses-tab.md, W63-D3, D4), and the energy signature as the
+// plugin fitted it, placed on the chart, with the sentence its result reads as (W63-D12). The fits
+// and the counts are the plugin's own; only means and places are reckoned here. Pure.
+import { pickableDays } from "./range";
 import { hourOf } from "./time";
+import type { Installation } from "./types";
 
 export interface SignatureDay {
   start: number;
@@ -24,6 +28,10 @@ export interface SignatureLine {
 export interface SignatureFit {
   line: SignatureLine | null;
   reason: string | null;
+  /** The group's heating days and the kelvins their outdoor temperatures spread over (`null`
+   * without a day); missing from an older plugin. */
+  days?: number;
+  spread_k?: number | null;
 }
 
 /** The two lines compared at one temperature: each with its likely (95 %) range, the change
@@ -51,6 +59,8 @@ export interface Signature {
   /** The fit's rules: the heating days and the spread of outdoor temperature a line needs. */
   min_days?: number;
   min_spread_k?: number;
+  /** The days left out for their gas source; missing from an older plugin. */
+  left_out?: number;
 }
 
 export interface StoredDay {
@@ -58,6 +68,12 @@ export interface StoredDay {
   end: number;
   starts: number;
   hourly_starts?: number[] | null;
+  /** How much of the day was seen, s. */
+  observed_s?: number | null;
+  /** The day's mean outdoor temperature, °C. */
+  outdoor_mean?: number | null;
+  /** The hours from the day's start not known whole; `null` for a day kept before they were. */
+  unseen_hours?: number[] | null;
   /** The day's heating burns cut short and their burn time (s): the Burner tab's days (I18.4). */
   short_burns?: number;
   burn_s?: number;
@@ -67,9 +83,36 @@ export interface DaysAnswer {
   days: StoredDay[];
   signature?: Signature;
   gas_unit?: string | null;
+  /** Where the gas comes from: "meter", "modulation", "none", "off", "not_offered"; missing from
+   * an older plugin. */
+  gas_source?: string | null;
+  /** Whether the settings offer the gas rates in place of a meter. */
+  gas_rates_offered?: boolean;
 }
 
-/** "Nice" ends and steps for an axis over [low, high]: the ends rounded out to the step. */
+function isMapping(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function finite(value: unknown): number | null {
+  return typeof value === "number" && Number.isFinite(value) ? value : null;
+}
+
+function isCount(value: unknown): value is number {
+  return typeof value === "number" && Number.isInteger(value) && value >= 0;
+}
+
+/** The furthest moment a `Date` can hold, ms. */
+const LAST_MOMENT = 8.64e15;
+
+/** A stored Unix time in ms; `null` for none the browser can show. */
+function momentOf(value: unknown): number | null {
+  const seconds = finite(value);
+  return seconds !== null && Math.abs(seconds * 1000) <= LAST_MOMENT ? seconds * 1000 : null;
+}
+
+// ------------------------------------------------------------------------------ the axes
+
 /** The change's likely range as two shares of the watched gas, smaller first, both on the
  * side of the change (less: both the shares less); `null` where there is none to show — the
  * ranges overlap, or the watched range reaches zero. */
@@ -79,6 +122,7 @@ export function changeRange(compared: Comparison): [number, number] | null {
   return compared.change <= 0 ? [Math.abs(high), Math.abs(low)] : [low, high];
 }
 
+/** "Nice" ends and steps for an axis over [low, high]: the ends rounded out to the step. */
 export function niceAxis(low: number, high: number, ticks = 5): { low: number; high: number; step: number } {
   if (!(high > low)) {
     high = low + 1;
@@ -113,42 +157,278 @@ export function axisTicks(low: number, high: number, count = 5): number[] {
   return out;
 }
 
-export interface HourRow {
-  start: number;
-  /** Starts by clock hour 0–23; `null` everywhere for a day kept before its hours were. */
-  hours: (number | null)[];
-  total: number;
+/** The decimals an axis's ticks need, by their step: 2.5 one, 0.25 two, 5 none. */
+export function tickDigits(step: number): number {
+  let digits = 0;
+  while (digits < 6 && Math.abs(step * 10 ** digits - Math.round(step * 10 ** digits)) > 1e-6) digits += 1;
+  return digits;
 }
 
-/** The last `count` days' heating starts by clock hour, newest first: each hour from the day's
- * start placed at its clock hour in the browser's time zone, so a day of 23 or 25 hours lands
- * right (a repeated hour adds up, a skipped one stays empty). */
-export function hourRows(days: StoredDay[], count: number, timeZone?: string): HourRow[] {
-  return [...days]
-    .sort((a, b) => b.start - a.start)
-    .slice(0, count)
-    .map((day) => {
-      const kept = day.hourly_starts;
-      if (!Array.isArray(kept)) return { start: day.start, hours: Array<number | null>(24).fill(null), total: day.starts };
-      const hours = Array<number | null>(24).fill(0);
-      kept.forEach((n, k) => {
-        const hour = hourOf((day.start + k * 3600) * 1000, timeZone);
-        hours[hour] = (hours[hour] ?? 0) + n;
-      });
-      return { start: day.start, hours, total: day.starts };
-    });
+const HALF_STEPS = [1, 1.2, 1.5, 2, 2.5, 3, 4, 5, 6, 8, 10];
+
+/** The ticks of a scale of counts from 0 that holds `most`: whole numbers, 0 and the top, with
+ * the one half way between where that is whole too. The last is the scale's top. */
+export function countTicks(most: number): number[] {
+  if (!(most > 1)) return [0, 1];
+  const power = 10 ** Math.floor(Math.log10(most / 2));
+  const steps = [power, power * 10].flatMap((p) => HALF_STEPS.map((m) => Math.round(m * p * 10) / 10));
+  const half = steps.find((step) => step >= 1 && Number.isInteger(step) && step * 2 >= most) ?? Math.ceil(most / 2);
+  return [0, half, half * 2];
 }
 
-/** The mean starts in each clock hour over the rows that kept their hours; `null` without any. */
-export function hourMeans(rows: HourRow[]): (number | null)[] {
-  const kept = rows.filter((r) => r.hours[0] != null);
-  return Array.from({ length: 24 }, (_, h) =>
-    kept.length ? kept.reduce((sum, r) => sum + (r.hours[h] ?? 0), 0) / kept.length : null,
+// ------------------------------------------------------------------------------ the days
+
+/** The days drawn, the days of a week, and the whole days a mean needs. */
+export const SLOTS = 28;
+export const WEEK_DAYS = 7;
+export const WHOLE_DAYS_NEEDED = 4;
+/** The share of a day that was seen for it to count as whole. */
+export const WHOLE_DAY = 0.9;
+
+export type DayState = "whole" | "part" | "none";
+
+/** One day of the chart, whether the plugin kept it or not. */
+export interface DaySlot {
+  /** "YYYY-MM-DD" in Home Assistant's zone. */
+  date: string;
+  start: number; // ms
+  state: DayState;
+  starts: number | null;
+  outdoor: number | null;
+  day: StoredDay | null;
+}
+
+function dayState(day: StoredDay): DayState {
+  const [observed, end] = [finite(day.observed_s), finite(day.end)];
+  if (observed === null || end === null || end <= day.start) return "part";
+  return observed >= WHOLE_DAY * (end - day.start) ? "whole" : "part";
+}
+
+/** The last `SLOTS` days, oldest first, without today: up to yesterday where its summary is kept,
+ * else to the day before, from the oldest kept among them. A day without a summary keeps its
+ * place, as `none`; so does one whose summary cannot be read. */
+export function daySlots(days: StoredDay[], now: number, zone?: string): DaySlot[] {
+  const past = pickableDays(now, zone, SLOTS + 2).slice(0, -1);
+  const kept = past.map((): StoredDay | null => null);
+  for (const day of days) {
+    if (!isMapping(day) || !isCount(day.starts)) continue;
+    const start = momentOf(day.start);
+    if (start === null) continue;
+    const at = past.findIndex((slot) => start >= slot.start && start < slot.end);
+    if (at < 0) continue;
+    const other = kept[at];
+    // Two summaries of one date: the one from the date's own start, else the later one.
+    const better = other === null || start === past[at].start || (other.start * 1000 !== past[at].start && day.start > other.start);
+    if (better) kept[at] = day;
+  }
+  const end = kept[past.length - 1] ? past.length : past.length - 1;
+  const first = kept.findIndex((day, k) => k >= end - SLOTS && k < end && day !== null);
+  if (first < 0) return [];
+  return past.slice(first, end).map((slot, k) => {
+    const day = kept[first + k];
+    return {
+      date: slot.date,
+      start: slot.start,
+      state: day ? dayState(day) : "none",
+      starts: day ? day.starts : null,
+      outdoor: day ? finite(day.outdoor_mean) : null,
+      day,
+    };
+  });
+}
+
+/** The means over the whole days of some slots; `null` over fewer than `WHOLE_DAYS_NEEDED`. */
+export interface Means {
+  whole: number;
+  starts: number | null;
+  outdoor: number | null;
+}
+
+function meanOf(values: number[]): number | null {
+  return values.length < WHOLE_DAYS_NEEDED ? null : values.reduce((sum, v) => sum + v, 0) / values.length;
+}
+
+export function meansOf(slots: DaySlot[]): Means {
+  const whole = slots.filter((slot) => slot.state === "whole");
+  const known = (values: (number | null)[]) => values.filter((v) => v !== null);
+  return {
+    whole: whole.length,
+    starts: meanOf(known(whole.map((slot) => slot.starts))),
+    outdoor: meanOf(known(whole.map((slot) => slot.outdoor))),
+  };
+}
+
+/** The last 7 days. */
+export function lastWeek(slots: DaySlot[]): DaySlot[] {
+  return slots.slice(-WEEK_DAYS);
+}
+
+/** The 7 days before them. */
+export function weekBefore(slots: DaySlot[]): DaySlot[] {
+  return slots.slice(-2 * WEEK_DAYS, -WEEK_DAYS);
+}
+
+/** The decimals a mean is written with: none from 9.95 up and for nothing at all, two below 0.05 —
+ * a bar that is drawn never reads as 0 —, else one. */
+export function meanDigits(mean: number): number {
+  if (mean >= 9.95 || mean === 0) return 0;
+  return mean < 0.05 ? 2 : 1;
+}
+
+// ------------------------------------------------------------------------------ the hours
+
+export type HourState = "known" | "part" | "none";
+
+/** A clock hour's starts, or their mean: `part`, where only some of the hour was seen, with the
+ * starts seen; `none`, where nothing is known, without a count. */
+export interface HourBar {
+  count: number | null;
+  state: HourState;
+}
+
+/** The most hours a day has. */
+const LONGEST_DAY = 26;
+const LAST_HOUR = 25;
+
+const noHours = (): HourBar[] => Array.from({ length: 24 }, () => ({ count: null, state: "none" }));
+
+/** The hours not known whole as the plugin stored them; `null` for none stored, or no such list. */
+function unseenHours(value: unknown): Set<number> | null {
+  if (!Array.isArray(value)) return null;
+  const hours = new Set<number>(value);
+  const right = hours.size === value.length && value.every((hour) => isCount(hour) && hour <= LAST_HOUR);
+  return right ? hours : null;
+}
+
+/** A day's starts by clock hour in `zone`: each hour from the day's start goes to its clock hour,
+ * so a day of 23 or 25 hours lands right — a repeated hour adds up, one the clocks skip is
+ * `none`. */
+export function dayHours(slot: DaySlot, zone?: string): HourBar[] {
+  const bars = noHours();
+  const counts: unknown = slot.day?.hourly_starts;
+  if (!slot.day || !Array.isArray(counts) || counts.length > LONGEST_DAY || !counts.every(isCount)) return bars;
+  const unseen = unseenHours(slot.day.unseen_hours);
+  const seen = (k: number) => (unseen ? !unseen.has(k) : slot.state === "whole");
+  const found = new Map<number, { count: number; whole: boolean }>();
+  for (const [k, count] of counts.entries()) {
+    const hour = hourOf((slot.day.start + k * 3600) * 1000, zone);
+    const before = found.get(hour);
+    found.set(hour, { count: (before?.count ?? 0) + count, whole: (before?.whole ?? true) && seen(k) });
+  }
+  for (const [hour, { count, whole }] of found) {
+    if (whole) bars[hour] = { count, state: "known" };
+    else if (count > 0) bars[hour] = { count, state: "part" };
+  }
+  return bars;
+}
+
+/** The mean starts of each clock hour over the whole days that know it, `WHOLE_DAYS_NEEDED` or
+ * more; `none` over fewer. */
+export function hourProfile(slots: DaySlot[], zone?: string): HourBar[] {
+  const days = slots.filter((slot) => slot.state === "whole").map((slot) => dayHours(slot, zone));
+  return noHours().map((none, hour) => {
+    const known = days.map((bars) => bars[hour]).filter((bar) => bar.state === "known");
+    const mean = meanOf(known.map((bar) => bar.count ?? 0));
+    return mean === null ? none : { count: mean, state: "known" };
+  });
+}
+
+// ------------------------------------------------------------------------------ the signature
+
+export type Group = "observing" | "control";
+export const GROUPS = ["observing", "control"] as const satisfies readonly Group[];
+
+/** What the signature's sentence says: `percent`, `from` and `to` as whole percents. */
+export type Verdict =
+  | { kind: "less" | "more"; percent: number; from: number; to: number }
+  | { kind: "none" | "no_overlap" | "unknown" }
+  | { kind: "too_few_days"; group: Group | "both"; observing: number; control: number }
+  | { kind: "too_little_spread"; group: Group; spread: number }
+  | { kind: "not_heating" | "too_scattered"; group: Group };
+
+/** A group's line; `null` where it has none, or a number of it that cannot be drawn. */
+function lineOf(fit: SignatureFit | null | undefined): SignatureLine | null {
+  const line = fit?.line;
+  if (!line) return null;
+  return [line.slope, line.intercept, line.low, line.high].every((v) => finite(v) !== null) ? line : null;
+}
+
+/** The signature as it can be drawn: the days with a time, an outdoor temperature and gas, the
+ * lines whole; `null` without a day. */
+export function drawnSignature(signature: Signature | null | undefined): Signature | null {
+  if (!isMapping(signature) || !Array.isArray(signature.days)) return null;
+  const days = signature.days.filter(
+    (day) => isMapping(day) && momentOf(day.start) !== null && finite(day.outdoor) !== null && finite(day.gas) !== null,
   );
+  if (!days.length) return null;
+  const fit = (group: Group): SignatureFit => ({ ...signature[group], reason: signature[group]?.reason ?? null, line: lineOf(signature[group]) });
+  return { ...signature, days, observing: fit("observing"), control: fit("control"), comparison: signature.comparison ?? null };
 }
 
-/** A count's step on a five-step scale up to `most`: 0 for none, 1–5 for some. */
-export function levelOf(count: number, most: number): number {
-  if (count <= 0 || most <= 0) return 0;
-  return Math.min(5, Math.max(1, Math.ceil((count / most) * 5)));
+/** The days left out for their gas source; 0 where the plugin does not say. */
+export function leftOut(signature: Signature | null | undefined): number {
+  const count: unknown = isMapping(signature) ? signature.left_out : null;
+  return isCount(count) ? count : 0;
+}
+
+/** The sentence the signature's result reads as: the comparison where there is one, else why
+ * there is none yet. */
+export function verdictOf(signature: Signature): Verdict {
+  const compared = signature.comparison;
+  if (compared) {
+    const range = changeRange(compared);
+    const percent = Math.round(Math.abs(compared.change) * 100);
+    if (!range || !(percent > 0) || !range.every((v) => finite(v) !== null)) return { kind: "none" };
+    const [from, to] = range.map((v) => Math.round(v * 100));
+    if (compared.change > 0) return { kind: "more", percent, from, to };
+    const whole = (v: number) => Math.min(100, v); // no less than all of it
+    return { kind: "less", percent: whole(percent), from: whole(from), to: whole(to) };
+  }
+  const lines = { observing: lineOf(signature.observing), control: lineOf(signature.control) };
+  if (lines.observing && lines.control) {
+    const shared = Math.max(lines.observing.low, lines.control.low) <= Math.min(lines.observing.high, lines.control.high);
+    return { kind: shared ? "unknown" : "no_overlap" };
+  }
+  return missingLine(signature, GROUPS.filter((group) => !lines[group]));
+}
+
+/** Why there is no comparison, from the groups without a line. */
+function missingLine(signature: Signature, without: Group[]): Verdict {
+  const because = (reason: string) => without.filter((group) => signature[group]?.reason === reason);
+  const few = because("too_few_days");
+  if (few.length) {
+    const [observing, control] = GROUPS.map((group) => finite(signature[group]?.days));
+    const group = few.length > 1 ? "both" : few[0];
+    const known = (group === "control" || observing !== null) && (group === "observing" || control !== null);
+    if (!known) return { kind: "unknown" };
+    return { kind: "too_few_days", group, observing: observing ?? 0, control: control ?? 0 };
+  }
+  const [alike] = because("too_little_spread");
+  if (alike) {
+    const spread = finite(signature[alike].spread_k);
+    return spread === null ? { kind: "unknown" } : { kind: "too_little_spread", group: alike, spread };
+  }
+  for (const kind of ["not_heating", "too_scattered"] as const) {
+    const [group] = because(kind);
+    if (group) return { kind, group };
+  }
+  return { kind: "unknown" };
+}
+
+/** What the signature's empty line says, as the keys of its texts in their order: what to pick
+ * in the settings, else that no day is there yet; last the days left out. */
+export function emptySignature(answer: DaysAnswer, installation: Installation): string[] {
+  if (!installation.signals?.flame) return ["empty_no_flame"];
+  const out: string[] = [];
+  const source = answer.gas_source;
+  if (source === "off" || source === "none") {
+    out.push(`empty_gas_${source}`);
+    if (answer.gas_rates_offered === true) out.push("empty_gas_rates");
+  } else if (source === "not_offered") {
+    out.push("empty_gas_not_offered");
+  }
+  if (!installation.signals.outdoor && !installation.weather) out.push("empty_no_outdoor");
+  if (!out.length) out.push("no_days");
+  if (leftOut(answer.signature) > 0) out.push("left_out");
+  return out;
 }

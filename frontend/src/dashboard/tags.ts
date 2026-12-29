@@ -21,7 +21,11 @@ export const DAY_WIDGET_TAG = "vtherm-smart-boiler-dashboard-day";
 /** The page's other views, each a page of the plugin's own tab (`dashboard-views.ts`, VD4). */
 export const BURNER_PAGE_TAG = "vtherm-smart-boiler-dashboard-burner";
 export const USE_PAGE_TAG = "vtherm-smart-boiler-dashboard-use";
+/** The Analyses tab's three sub-tabs, a page each (W63): the burner's activity, the energy, the
+ * diagnostics. */
 export const ANALYSES_PAGE_TAG = "vtherm-smart-boiler-dashboard-analyses";
+export const ANALYSES_ENERGY_PAGE_TAG = "vtherm-smart-boiler-dashboard-analyses-energy";
+export const ANALYSES_DIAGNOSTICS_PAGE_TAG = "vtherm-smart-boiler-dashboard-analyses-diagnostics";
 export const JOURNAL_PAGE_TAG = "vtherm-smart-boiler-dashboard-journal";
 export const STATUS_PAGE_TAG = "vtherm-smart-boiler-dashboard-status";
 /** The plugin's settings, as the Configuration menu's entry and the tab's last page

@@ -365,6 +365,11 @@ COUNT_CASES = [
     pytest.param([4, 3, 2, 1], [], id="only_falling"),
     pytest.param([0, 2, 3], [(1, 2), (2, 1)], id="from_0_whole_steps"),
     pytest.param([None, 3, 0, 1], [(3, 1)], id="the_first_known_value_starts_the_mark"),
+    pytest.param([500, 3, 0, 3], [], id="a_lower_count_then_a_gateway_0"),
+    pytest.param([500, 3, 0, 5], [(3, 2)], id="above_the_lower_count_after_a_gateway_0"),
+    pytest.param([500, 3, 0, 2], [(3, 2)], id="a_lower_count_started_again"),
+    pytest.param([500, 3, 4], [(2, 1)], id="a_rise_from_a_lower_count"),
+    pytest.param([12, 9000, 12, 0, 12], [(1, 8988)], id="a_false_high_reading_then_a_gateway_0"),
 ]
 
 
@@ -384,14 +389,75 @@ def test_a_count_that_starts_again_at_the_boiler_forgets_the_count_before(
 
 
 def test_the_count_before_the_window_does_not_count_in_it() -> None:
-    """W32: a window that begins after the old count starts its mark at the value then standing:
-    2, 3, 0, 2, 0, 2 over its whole is 3; from the 0 on, only the first 2 rises."""
+    """W32: 2, 3, 0, 2, 0, 2 over its whole is 3; from the 0 on, only the first 2 rises. The
+    count that stood before the window is known in it: a window that begins at a 0 does not take
+    the count read back for a rise."""
     series = hourly([2, 3, 0, 2, 0, 2], first=0.0)
     assert counter_rises(series, 0.0, DAY) == 3
     assert counter_rises(series, 2.5 * HOUR, DAY) == 2  # 0 standing, then 2, 0, 2
     assert counter_rises(series, 1.5 * HOUR, DAY) == 2  # 3 standing, 0, 2 started again, 0, 2
     assert counter_rises(series, 3.5 * HOUR, DAY) == 0  # 2 standing, then 0, 2: the mark again
-    assert counter_rises(series, 4.5 * HOUR, DAY) == 2  # 0 standing, then 2
+    assert counter_rises(series, 4.5 * HOUR, DAY) == 0  # 0 standing, then 2: the count read back
+
+
+def test_a_gateways_0_is_no_rise_a_day_after_it_either() -> None:
+    """A gateway restarted: the count of 12 reads 0 for a minute, then 12 again. A day later, as
+    the day's window begins within that minute, it is no rise and no alarm, as at any other
+    moment; a failed start after the count is back counts, there too."""
+    back = Series([(0.0, 12.0), (HOUR, 0.0), (HOUR + 60, 12.0)])
+    risen = Series([(0.0, 12.0), (HOUR, 0.0), (HOUR + 60, 12.0), (5 * HOUR, 15.0)])
+    for start in (HOUR - 1, HOUR, HOUR + 30, HOUR + 59, HOUR + 60, HOUR + 61):
+        now = start + DAY
+        assert counter_rises(back, start, now) == 0, start
+        assert unstable_ignition([], now, counters=[back]).active is False, start
+        assert counter_rises(risen, start, now) == 3, start
+        alarm = unstable_ignition([], now, counters=[risen])
+        assert (alarm.active, alarm.value, alarm.basis) == (True, 3.0, LAST_DAY), start
+    # A count that did start again at the boiler: what it counted since is a rise, as before.
+    again = Series([(0.0, 12.0), (HOUR, 0.0), (HOUR + 60, 3.0)])
+    assert counter_rises(again, HOUR + 30, HOUR + 30 + DAY) == 3
+
+
+def test_a_gateways_0_is_no_rise_a_week_after_it_either() -> None:
+    """The same over the 7 days of the page's count and of the warning, and once the history is
+    cut within that 0, as the monitor cuts it: nothing rose on any day."""
+    for start in (HOUR - 1, HOUR, HOUR + 30, HOUR + 59, HOUR + 60, HOUR + 61):
+        for cut in (None, 0.0, HOUR + 30):
+            back = Series([(0.0, 12.0), (HOUR, 0.0), (HOUR + 60, 12.0)])
+            if cut is not None:
+                back.drop_before(cut)
+            now = start + 7 * DAY
+            assert counter_rises(back, start, now) == 0, (start, cut)
+            assert days_with_rises([back], now) == 0, (start, cut)
+
+
+def test_the_first_count_after_an_opening_0_is_no_rise() -> None:
+    """A gateway just added shows 0 until the boiler first answers: the boiler's count of years
+    is then its first count, not 500 failed starts and an alarm. What it rises by after that
+    counts, and so does a rise from a 0 known for an hour: a boiler that never failed before."""
+    added = Series([(HOUR, 0.0), (HOUR + 60, 500.0)])
+    assert counter_rises(added, 0.0, DAY) == 0
+    assert days_with_rises([added], DAY) == 0
+    assert unstable_ignition([], DAY, counters=[added]).active is False
+    risen = Series([(HOUR, 0.0), (HOUR + 60, 500.0), (5 * HOUR, 503.0)])
+    assert counter_rises(risen, 0.0, DAY) == 3
+    # A 0 known for a minute, then not known for hours: still the gateway's.
+    lost = Series([(HOUR, 0.0), (HOUR + 60, None), (9 * HOUR, 500.0)])
+    assert counter_rises(lost, 0.0, DAY) == 0
+    for known_s, rose in ((HOUR - 1, 0), (HOUR, 3), (5 * HOUR, 3)):
+        never = Series([(HOUR, 0.0), (HOUR + known_s, 3.0)])
+        assert counter_rises(never, 0.0, DAY) == rose, known_s
+    # Only the 0 it opens with: a count seen before it is the one that stands.
+    assert counter_rises(Series([(0.0, 2.0), (HOUR, 0.0), (HOUR + 60, 5.0)]), 0.0, DAY) == 3
+
+
+def test_a_count_not_known_as_the_window_begins_starts_at_its_first_known_value() -> None:
+    """What the count did while it was not known, before the window's first known value, is no
+    rise of the window; from that value on every step is."""
+    gap = Series([(0.0, 3.0), (HOUR, None), (30 * HOUR, 5.0), (31 * HOUR, 6.0)])
+    assert counter_rises(gap, 10 * HOUR, 34 * HOUR) == 1
+    assert counter_rises(gap, HOUR / 2, 34 * HOUR) == 3  # known at its start: 3, then 5, then 6
+    assert counter_rises(gap, 10 * HOUR, 20 * HOUR) is None
 
 
 def test_a_count_with_nothing_known_between_its_readings_counts_none() -> None:

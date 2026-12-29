@@ -86,6 +86,32 @@ wygasa i sterowanie zostaje włączone.
   tej wartości w VT — więc 1,5 kW to 1500 W w VT 13 i 1000 W w VT 12, a 0,8 kW to 800 W i 0
   (wyłączone). Prośba do autora VT o oba w API została napisana i nigdy
   nie wysłana; jeśli API VT kiedyś je poda, wyjątek zniknie.
+- **Cisza czujnika zewnętrznego, tylko dla ostrzeżenia** (W21, `core/vt_safety.py`; nigdy
+  sterowanie). Wtyczka czyta, osobno od `ZoneState` pokoi i `RUNTIME_MEMBERS`, które nic z tego nie
+  zawierają: z `entry_infos` każdego termostatu czujnik zewnętrzny, który wskazuje VT
+  (`external_temperature_sensor_entity_id`), jego opóźnienie bezpieczeństwa (`safety_delay_min`,
+  bez wymyślonej wartości dla brakującego) i minimum bezpieczeństwa (`safety_min_on_percent`,
+  0,5 VT, gdy go brak); z termostatu, przez `runtime_readings`, zegar zewnętrzny VT
+  (`last_ext_temperature_measure`), jego tryb i działanie oraz powód wyłączenia
+  `hvac_off_safety_detection`; oraz stan czujnika z Home Assistanta (własne urządzenie
+  użytkownika). Reguła, czysta, ocenia tylko pokoje na przełącznikach lub zaworach (nigdy na
+  klimatach, także regulowanych zaworem): pokój się liczy, gdy VT go ograniczył — według
+  zdarzenia bezpieczeństwa VT `start` (`VThermLink._on_safety_start`, drugi nasłuch obok zaufania
+  do pokoi) albo według jego powodu wyłączenia — a zegar zewnętrzny jest starszy niż opóźnienie
+  (starszy niż 1,5 raza, gdy czujnik nadal się odczytuje; ograniczony pokój liczy się od razu,
+  bez względu na jego obecny cykl pracy, gdy czujnika nie ma od połowy opóźnienia, także zanim
+  jego zegar przekroczy opóźnienie); albo, gdy czujnika nie ma od połowy
+  opóźnienia, a pokój prosi o co najmniej minimum bezpieczeństwa, zanim VT go ograniczy. Ustalenie
+  (`OutdoorSilence`) jest śledzone przy każdym odświeżeniu w `try`, który zapisuje błąd raz na
+  serię awarii. Obserwacja, którą trzyma (ostatni `start` VT dla pokoju i od kiedy czujnika nie
+  ma), zostaje w `hass.data` przez przeładowania wtyczki. Czujnik, który trzyma ostatnią wartość,
+  jest zgłaszany dopiero po ograniczeniu przez VT; opóźnienie skrócone przez `set_safety` VT nie
+  jest widoczne.
+- **Czujnik wskaźnika restartu w formularzu** (W29.3, `config_flow.restart_indicator_error`).
+  Gdy użytkownik wybiera inny czujnik niż zapisany i ma on wartość, formularz go odrzuca
+  (`restart_entity_no_restart`), chyba że jego klasa urządzenia to czas albo czas trwania, albo
+  jest liczbą w jednostce czasu, albo liczbą bez jednostki i bez klasy stanu `measurement`.
+  Zapisanego nie ocenia.
 - **Droga dla wody, tylko dla ostrzeżenia o małym przepływie.** `ZoneState.water_path` (od 0 do 1,
   `None`, gdy nieznana) mówi, jak otwarta jest droga wody pokoju; `ZoneState.water_path_told` mówi,
   czy pokój w ogóle potrafi to powiedzieć — po typie termostatu i encjach, które wskazują jego
@@ -199,8 +225,9 @@ docs/                                     dokumentacja, osobny katalog na każdy
   tylko do oglądania, pokazana tylko tam, gdzie jest czujnik wody z krzywej),
   ostatnie 24 h z modulacją palnika na dole,
   gdy wybrano sygnał modulacji, każdy pokazany, gdy któraś z encji
-  wtyczki ma stan inny niż `unavailable`), zakładka „Smart Boiler” (`top_tab`) z sześcioma widokami
-  strony i ustawieniami jako jej stronami (`tab_page`), widżet na każdym termostacie VT
+  wtyczki ma stan inny niż `unavailable`), zakładka „Smart Boiler” (`top_tab`) z widokami
+  strony i ustawieniami jako jej stronami (`tab_page`; podzakładki Analiz są stronami pod
+  tematycznymi nagłówkami menu), widżet na każdym termostacie VT
   (`thermostat_widget`) i ustawienia jako jedna pozycja w Configuration panelu (`general_config`).
   Każdy element jest własnym elementem strony (`dashboard-views.ts`, `dashboard-widgets.ts`,
   `dashboard-room.ts`, `settings-view.ts`), bez własnej karty; ich nazwy pochodzą z sekcji
@@ -228,8 +255,8 @@ docs/                                     dokumentacja, osobny katalog na każdy
   odpowiada tylko dla zestawu Assist (`LLM_API_ASSIST`) i tylko wtedy, gdy jedna z jej własnych
   encji — włączona, z jej wpisu, znaleziona w rejestrze encji — jest udostępniona asystentowi
   wskazanemu w kontekście (`llm_context.assistant`), tak jak rozstrzyga to Home Assistant
-  (`exposed_entities.async_should_expose`). Zwraca `LLMTools`: osiem narzędzi (`Tool`) o nazwach
-  `vtherm_smart_boiler__…` (`boiler_status`, `alarms`, `journal`, `burner`, `heating_curve`,
+  (`exposed_entities.async_should_expose`). Zwraca `LLMTools`: dziewięć narzędzi (`Tool`) o nazwach
+  `vtherm_smart_boiler__…` (`boiler_status`, `alarms`, `journal`, `burner`, `analyses`, `heating_curve`,
   `rooms`, `hot_water`, `settings`), każde z ustawionym `integration` i oznaczone jako tylko do
   odczytu, idempotentne, nieniszczące i bez świata zewnętrznego, oraz krótki angielski tekst dla
   modelu: czym jest wtyczka i że jej narzędzia tylko czytają. Argumenty (`probatio`) przyjmuje
@@ -245,9 +272,14 @@ docs/                                     dokumentacja, osobny katalog na każdy
   `control.mixing_circuits` narzędzia stanu podaje każdy obieg za zaworem mieszającym
   prowadzonym przez wtyczkę tak, jak Stan sterowania (`circuit`, `drive`, `target`,
   `mixed_water`, `command` z `command_unit` — jednostką temperatury Home Assistanta dla napędu A,
-  `%` dla B —, `state`, `safety_closed`, `valve_not_closing`), a `mixing_circuits` narzędzia
+  `%` dla B —, `state`, `rule`, `safety_closed`, `valve_not_closing`), a `mixing_circuits` narzędzia
   krzywej — wodę każdego z nich (`follows`, `fixed_water`, `slope`, `shift`, `highest_water`,
-  `water_now`, `excess`). Oba nazywają encję
+  `water_now`, `excess`). Narzędzie analiz podaje liczby z zakładki Analizy: starty z ostatnich 28
+  dni, ich średnie i średnie każdej godziny według reguł strony (`core/day_starts.py`, tak jak
+  `frontend/src/analyses.ts`), i sygnaturę energetyczną z polecenia strony
+  (`websocket_api.signature_in_use`), każdą linię przez jej dwa końce. Pod ostrzeżeniem o czujniku
+  zewnętrznym VT narzędzie alarmów dodaje `outdoor`: `sensors`, `silent_since`, `rooms_cut` i, gdy
+  takie są, `rooms_not_exposed`, liczbę. Odpowiedzi o obiegach mieszanych nazywają encję
   tylko wtedy, gdy jest udostępniona pytającemu asystentowi, inaczej „wskazana, nieudostępniona”;
   temat główny i węzeł MQTT nigdy wartością — dziennik mówi `redacted`, ustawienia tylko, czy są
   ustawione. Każde
@@ -358,7 +390,13 @@ zachowuje czujnik werdyktu (klucz `verdict`, jego unikalny identyfikator i histo
 nic o sterowaniu i nie czyta jej żaden kod sterowania; obejmuje każdy dzień, ze sterowaniem i
 bez, i liczy dni pod sterowaniem (`days_under_control`); strona opisuje każdy powód słowami
 (`frontend/src/status.ts`, `reasonSentence`). `core/alarms.py` zawiera alarmy monitora,
-z histerezą, żeby nie migotały. `core/building.py` dopasowuje straty ciepła domu do
+z histerezą, żeby nie migotały. `core/vt_safety.py` (W21) to czysta reguła alarmu `outdoor_silent`,
+„VT nie dostaje nic nowego z czujnika zewnętrznego” (ostrzeżenie; atrybuty `sensors`,
+`silent_since`, `rooms_held`): dla każdego pokoju, według zegara zewnętrznego VT, pokój jest
+ograniczony albo zaraz będzie ograniczony z powodu ciszy czujnika zewnętrznego. Udziały są własne
+wtyczki: połowa opóźnienia bezpieczeństwa dla wczesnego przypadku, 1,5 raza, gdy czujnik nadal się
+odczytuje. Gdy zegara żadnego pokoju nie da się odczytać albo sprawdzenie się nie uda, alarm jest
+zachowany, potem nieznany, nigdy wyłączony. `core/building.py` dopasowuje straty ciepła domu do
 zapisanych dni: dniami grzania są dni poniżej punktu zmiany, który pokazują same dni, gdy po
 obu stronach progu w użyciu leży co najmniej tydzień dni, a inaczej dni poniżej tego progu;
 straty niosą swój zakres 95 % (`range_share`, zapisywany ze zmierzoną wartością w głównym
@@ -420,7 +458,24 @@ do chwili, gdy sterowanie znów wysłało polecenia, a płomień zgaszony od 5 m
 po nim to w przerwach przerwa tego restartu (`core/breaks.py`), a start po niej to w startach
 według wyzwalacza start po restarcie (`core/starts.py`), chyba że wezwanie VT przyszło po tej
 przerwie. Jego chwile są trzymane razem z przestojami wtyczki, najwyżej 200. Sterowanie nie
-wysyła z jego powodu niczego. `core/dhw_check.py`
+wysyła z jego powodu niczego. Własne liczenie, dla użytkownika, stoi obok dziennikowego (W29,
+`RestartCount` w tym samym module): każda zmiana, która pokazuje restart, jest brana pod uwagę, a
+liczy się raz, gdy od ostatniego policzonego minęło 10 minut lub więcej, podczas gdy cisza
+dziennika przesuwa się z każdą zmianą. Policzone chwile są trzymane 8 dni, najwyżej 200, razem z
+ostatnią zmianą i z tym, od kiedy wskaźnik jest śledzony; inny wskaźnik zaczyna liczenie od nowa,
+nowa nazwa tego samego je zachowuje. `gateway_health.py` składa grupę raz, w postaci własnych
+danych kotła (stan, odczyty, fakty, listy, uwagi), dla karty strony, polecenia
+`vtherm_smart_boiler/gateway`, narzędzia stanu dla asystentów i diagnostyki (klucz
+`gateway_health`). Błąd w liczeniu trafia raz do logu na serię i nie zmienia sterowania,
+dziennika ani przerw. Tylko informacja: bez alarmu i bez limitu. Obok stoi grupa własnych liczników
+zapłonu kotła (`ignition_view` w tym samym module, klucz `ignition_health`): stan i wartość każdego
+wskazanego licznika oraz jego wzrosty z 24 godzin i 7 dni, liczone tak, jak liczy je alarm
+„niestabilny zapłon” (`core/alarms.py`, `counter_rises`). Restart bramki nie jest tam wzrostem:
+wartość sprzed okna jest w nim znana, więc licznik, który wraca po chwili 0, dodaje tylko to, co leży
+powyżej niej. Nie jest nim też pierwsza wartość z dopiero dodanej bramki, gdy 0 przed nią to
+wszystko, co wiadomo, i trwało krócej niż godzinę (`OPENING_ZERO_S`). Jednego przypadku nie da się
+odróżnić: licznik wyzerowany w kotle, który potem jednym odczytem skacze do dawnej wartości, nic nie
+dodaje. Dopóki po starcie nie wczytano historii z rejestratora, wzrosty są `null`. `core/dhw_check.py`
 dopasowuje gaz ciepłej wody z zapisanych dni do ich średniej temperatury zewnętrznej i zgłasza
 informacyjne `dhw_split_suspect`, gdy nachylenie jest wyraźne (28 dni, rozrzut 8 K, co najmniej
 3 poszerzone błędy standardowe i 3 % średniej na K).
@@ -633,7 +688,7 @@ sterowania pozwala z samych opcji (`drive_services`). Zapis ma limit czasu zapis
 logowany, pokazywany (`drive_failed`) i ponawiany w następnym kroku i nigdy nie zatrzymuje
 sterowania kotłem. Jej stan (`MixingDrives.status`) daje atrybut `mixing_circuits` Stanu sterowania
 (niezapisywany w historii; nieobecny bez takiego obiegu: `circuit`, `drive`, `target`,
-`mixed_water`, `command`, `read_back`, `state`, `safety`, `valve_not_closing`, `drive_failed`), a od
+`mixed_water`, `command`, `read_back`, `state`, `rule` (W58: `ValveRule`; `None` dla napędu A), `safety`, `valve_not_closing`, `drive_failed`), a od
 I29.1 zapisywany w historii czujnik `mixing_setpoint_<obieg>` dla każdego takiego obiegu
 (`MixingSetpointSensor`: zadana w °C, nieznana, gdy jej nie ma; `drive_state` i `safety` jako
 atrybuty), którego historię, razem z historią czujnika wody zmieszanej, rysuje strona — instalacja,
@@ -677,14 +732,56 @@ mieszających jest dawany tylko wtedy, gdy każdy z nich może nadążyć w tym 
   30 s pętli, także gdy kocioł ma polecenie nie grzać. Nieudany zapis jest ponawiany w każdym
   kroku, dopóki X trwa (`unwritten_valve`), potem porzucany. Bezpieczeństwo, koniec roszczenia i
   oddanie kończą X od razu.
-- **Po X** pętlę zmieniają dwie reguły. Przez `REOPEN_S` (10 min) jej czas całkowania to
+- **Po X** pętla otwiera szybciej. Przez `REOPEN_S` (10 min) jej czas całkowania to
   `REOPEN_TI_S` (48 s zamiast 240 s), dopóki woda zmieszana jest o ponad `REOPEN_SHORT_K` (1 K)
   poniżej celu, a świeże zasilanie ma co najmniej nową nastawę − 1 K; nadal najwyżej 5 % na krok.
-  Przez `HOT_WATER_AFTER_X_S` (60 min, liczone od skoku) zawór nie otwiera się w czasie c.w.u. ani
-  przez `HOT_WATER_TAIL_S` po niej, a przymyka się tylko wtedy, gdy woda zmieszana jest powyżej
-  strefy nieczułości. Działa to tylko tam, gdzie c.w.u. ma priorytet (`dhw_priority`). Zamknięcie dla
-  bezpieczeństwa, koniec roszczenia, oddanie, restart i zegar cofnięty przed ich początek kończą
-  obie reguły; X, którego nigdy nie udało się zapisać, żadnej nie zaczyna.
+  Zamknięcie dla bezpieczeństwa, koniec roszczenia, oddanie, restart i zegar cofnięty przed jego
+  początek kończą je; X, którego nigdy nie udało się zapisać, go nie zaczyna. Ciepła woda ma własne
+  reguły, niżej.
+
+**Zawór, gdy grzeje się ciepła woda, i woda o wiele za ciepła (W58; tylko napęd B).** `drive_valve`
+dostaje `setpoint` (tę, którą wydaje ten krok) i `hot_water_believed`, a wywołanie bez nich
+znaczy to samo co dawniej. Dopóki trwa X, żadna z tych reguł nie rusza zaworu; zaczynają się od
+pierwszego kroku pętli po nim. W kroku pętli, przy poleceniu grzania, w tej kolejności: ruch pętli;
+R1; R5; granice (−20 do +5 %, 0 do 100 %); na końcu granica R2.
+
+- **Ciepła woda dla zaworów** (`Control._valves_draw`): „Ciepła woda ma priorytet”
+  (`dhw_priority`) i ciepła woda teraz albo w ciągu `HOT_WATER_TAIL_S` (`_hot_water_lately`),
+  najwyżej przez `HOT_WATER_MOST_S` (2 h) jednego ciągu. Początek ciągu to znacznik
+  `_dhw_run_since`, jeden na dom, ustawiany tam, gdzie `_dhw_seen_at` (`_note_draw`): przerwa do
+  120 s nie jest przerwaniem, cokolwiek podało ciepłą wodę. Wierzy się jej przez
+  `HOT_WATER_BELIEVED_S` (20 min) i ogon, i jest wtedy **podana**. `core/stuck_draw.py` nie umie
+  powiedzieć, jak długo ciepła woda trwa dla zaworu, więc nie jest używany. Restart albo
+  przeładowanie zaczyna ciąg od nowa; zegar cofnięty o ponad 120 s też.
+- **R1:** gdy podana, ruch to `min(0, ruch)`, jeśli woda zmieszana jest o ponad 0,5 K powyżej celu,
+  inaczej 0. To samo, gdy ciepła woda trwa, a woda kotła jest nieznana.
+- **R2, granica** (`wide_open`): `100 × (6 / (max(przepływ, T + 1) − T + 5)) ^ WATER_SHARE_POWER`
+  (0,6) procent, gdzie 6 to `X_RETURN_BELOW_K` + `X_WATER_ABOVE_K`, a 5 to `X_RETURN_BELOW_K`.
+  `położenie = min(położenie, granica)`, gdy podana, a przepływ jest o ponad `HOT_WATER_RISE_K`
+  (5 K) powyżej nastawy; `min(położenie, HOT_WATER_WIDER × granica)` (1,5), gdy ciepłej wodzie
+  już się nie wierzy. Zamyka od razu i w całości, także o ponad 20 %, i nigdy nie otwiera zaworu.
+  Niczego nie pamięta: liczy się od nowa w każdym kroku z celu i przepływu tego kroku, więc zmiana
+  celu, drugi pobór, restart czy nieudany zapis nie potrzebują własnej reguły.
+- **R3, szybsze otwieranie:** w każdym kroku z ciepłą wodą, przy poleceniu grzania, bez X i z
+  nastawą będącą liczbą skończoną, `x_over_at` dostaje „teraz”, więc 48 s otwierania działa od
+  22. minuty długiej ciepłej wody i przez `REOPEN_S` (10 min) po ostatnim kroku z ciepłą wodą. Gdy
+  podana, R1 niczego nie pozwala otworzyć.
+- **R5, zamykanie współmiernie do nadmiaru** (`_in_proportion`): gdy `over` (woda zmieszana − T)
+  jest większe niż `min(CLOSE_IN_PROPORTION_K (3), max(0, najwyższa − T) + VALVE_DEADBAND_K)`:
+  miejsce to `położenie × (5 / (5 + over)) ^ WATER_SHARE_POWER`, a ruch to `min(ruch, max(miejsce −
+  położenie, −CLOSE_IN_PROPORTION_STEP_PCT))` (10 punktów). Z ciepłą wodą lub bez niej nigdy nie
+  zamyka mniej niż pętla.
+- **`ValveRule`** (`StrEnum`) mówi, która reguła trzyma zawór; liczy się w każdym kroku, w którym
+  napęd jest rozstrzygany, pierwsza prawdziwa: `step` (trwa X), `hot_water_limit` (działa granica
+  R2, a położenie nie jest niższe niż ona − 1 %), `hot_water` (tylko zamykanie), `proportion`
+  (działa R5), `reopening` (czas całkowania to 48 s), `loop`. To `ValveDrive.rule`, które nie liczy
+  się przy porównaniu dwóch napędów, i jest `None`, gdy zawór jest zamknięty, wstrzymany, oddany
+  albo na temperaturze zadanej sterownika.
+- Bez zmierzonej wody kotła krok niczego nie poleca (`_boiler_link`): zawór stoi tam, gdzie jest
+  (rusza nim tylko zabezpieczenie), a po pięciu takich minutach w ciągu dziesięciu sterowanie jest
+  oddawane i zawór się zamyka. Przypadek nieznanej wody w R1 to zapora na wszelki wypadek.
+  Zamknięcie dla bezpieczeństwa, oddanie i wyłączony „Ciepła woda ma priorytet” (wtedy R1 do R4 nic
+  nie robią; R5 działa) zachowują swoje miejsce w kolejności pierwszeństwa.
 
 **Obieg mieszany przez kocioł (`core/second_circuit.py`, `second_drive.py`; W32).** Obieg
 rodzaju `through_boiler` (`CircuitControl.THROUGH_BOILER`, najwyżej jeden) ma własną wodę
@@ -779,7 +876,10 @@ Sterowanie czyta ciepłą wodę przez `draw_now`: jak `dhw_now` monitora —
 „c.w.u. aktywna”, a bez niej płomień przy wyłączonym „c.o. aktywne” —, ale ciąg odczytany jako
 włączony bez przerwy przez ponad 2 h (`STUCK_DRAW_S`; odcinek nieznany nie przerywa, odczyt
 „wyłączone” kończy), z początkiem z historii, nie jest poborem. Ostrzeżenie wskazuje sygnał
-(`hot_water_signal_stuck`, `heating_signal_stuck_off`), dopóki raz nie zrobi odwrotnie.
+(`hot_water_signal_stuck`, `heating_signal_stuck_off`), dopóki raz nie zrobi odwrotnie. Zawór
+mieszający prowadzony przez wtyczkę ocenia ciepłą wodę własnym znacznikiem (`_dhw_run_since`,
+20 minut wiary, najwyżej 2 godziny; zob. wyżej „Zawór, gdy grzeje się ciepła woda”),
+a nie tym modułem.
 
 **Przekaźnik (`core/relay.py`).** Kocioł wł./wył. przełączany przekaźnikiem: co jest do niego
 zapisywane, co znaczy zgłaszany przez niego stan i czy kocioł pokazuje, że grzeje.
@@ -932,7 +1032,7 @@ Node.js instaluje `scripts/bootstrap_node.sh` do `.tools/node/`.
 
 ### Strona: polecenia WebSocket
 
-`websocket_api.py` to to, co czytają strona, karty i VTherm Dashboard: dziewięć poleceń WebSocket
+`websocket_api.py` to to, co czytają strona, karty i VTherm Dashboard: dziesięć poleceń WebSocket
 tylko do odczytu, dla każdego zalogowanego użytkownika, każde odpowiada z działającego wpisu
 (inaczej błąd `not_running`):
 
@@ -962,7 +1062,21 @@ tylko do odczytu, dla każdego zalogowanego użytkownika, każde odpowiada z dzi
   licznika żadną: gaz jest wtedy szacowany w jednostce danych gazu kotła); każdy dzień zapisany od
   I10.7 trzyma swoje starty grzania godzina po godzinie od swojego początku (`hourly_starts`, 23
   albo 25 godzin przy zmianie czasu), które strona umieszcza na ich godzinach zegarowych; dni
-  zapisane wcześniej ich nie mają i nadal są czytane;
+  zapisane wcześniej ich nie mają i nadal są czytane.
+  Sygnatura jest dopasowana tylko na dniach źródła gazu w użyciu; pasmo tygodni trzyma każdy dzień,
+  jak zawsze, z własnej sygnatury. Odpowiedź ma też: `gas_source`, skąd jest gaz dni — `meter`
+  (licznik), `modulation` (szacunek z modulacji i obu stawek gazu), `none` (zużycie gazu włączone,
+  a nic go nie zasila), `off` (zużycie gazu wyłączone) albo `not_offered` (kocioł olejowy:
+  ustawienia nie mają pól gazu); tekst jednostki na stronie idzie za nim, więc licznik, którego
+  jednostki teraz nie znamy, nie jest nazywany szacunkiem; `gas_rates_offered`, czy ustawienia w
+  ogóle mogą zaproponować stawki gazu (nie dla kotła elektrycznego ani olejowego, ani dla
+  przekaźnika, który nic innego nie czyta; paliwo, którego nie podano, zostawia je); w `signature`
+  `left_out`, dni, które byłyby pokazane, gdyby nie ich źródło gazu, a dla każdej grupy
+  (`observing`, `control`) `days` i `spread_k`, jej dni grzania i o ile kelwinów różnią się ich
+  temperatury zewnętrzne (`null` bez żadnego dnia), z czego strona mówi, czemu grupa nie ma linii;
+  oraz dla każdego dnia `unseen_hours` (godziny dnia, w których płomień był znany krócej niż w
+  90 %, więc strona odróżnia godzinę bez startów od godziny bez danych; `null` w dniu zapisanym
+  wcześniej) i `gas_key`;
 - `vtherm_smart_boiler/burns` — palenia z ostatniej analizy monitora tak, jak je sklasyfikował
   (ogrzewanie, ciepła woda, nieznane), więc strona rysuje palenia samego monitora; ze `start` i
   `end` (I18.1) zamiast nich palenia z zakresu czasu strony, w obrębie 8 dni historii wtyczki i
@@ -1009,6 +1123,17 @@ tylko do odczytu, dla każdego zalogowanego użytkownika, każde odpowiada z dzi
   nie mówi), żadne z nich dla pokoju celowo zostawionego poza kotłem (W32,
   `websocket_api.room_water_view`); dla takiego, którego kocioł centralny VT nie liczy, czy
   użytkownik celowo zostawił go poza kotłem (I14.8); dla nadrzędnego — termostaty, którymi steruje;
+- `vtherm_smart_boiler/gateway` (W29) — jak często restartował się interfejs kotła: `at` i
+  `gateway`, grupa „Interfejs kotła” w postaci własnych danych kotła (`state`, `readings`,
+  `facts`, `lists`, `notes`; `gateway_health.py`), albo `null`, gdy jednostka prowadząca
+  sterowanie nie śledzi wskaźnika restartu. Fakty: `restarts_24h`, `restarts_7d` (`null`, gdy
+  wskaźnika nie da się odczytać), `more`, `last_restart` i `since`. Obok `ignition`, własne
+  liczniki kotła w tej samej postaci, albo `null`, gdy nie wskazano ani nieudanych startów palnika,
+  ani za słabego sygnału płomienia: odczyt każdego wskazanego licznika (`signal`, `state`, `value`,
+  `reported_at`), fakty `failed_ignitions_24h`, `failed_ignitions_7d`, `flame_losses_24h` i
+  `flame_losses_7d` (`null`, gdy nieznane, nigdy 0 w zamian) i uwagi `counted_since` oraz `zero`,
+  każda ze swoim `signal`. Karta „Kocioł i jego interfejs” w części „Diagnostyka” zakładki Analizy
+  pyta o to co 60 sekund, dopóki jest otwarta;
 
 oraz dwa zapisy, tylko dla administratora:
 
@@ -1331,6 +1456,23 @@ początkiem, nie trwa od 22 do 26 godzin, kończy się ponad dzień po teraz (do
 cofnięty zegar i taki dzień zostaje) albo ma ujemną lub nieskończoną liczbę, czas albo ilość.
 Jedno ostrzeżenie podaje odrzucone dni i powód; pozostałe zostają.
 
+**Dwa zapisane pola dnia (W63).** `unseen_hours` to lista różnych liczb całkowitych od 0 do 25,
+czytana tylko w tej postaci; wszystko inne czyta się jako brak i nigdy nie odrzuca dnia. Dzień
+zapisany wcześniej go nie ma i nie jest potem uzupełniany. `gas_key` to tekst, klucz źródła gazu,
+którym zmierzono dzień: dla licznika jego źródło w rejestrze i to, czy kocioł grzeje ciepłą wodę;
+dla modulacji obie stawki gazu, jej źródło w rejestrze i skala oraz ciepła woda. Zapisana wartość,
+która nie jest tekstem, czyta się jako pustą i nigdy nie odrzuca dnia. Każdy dzień, który wtyczka
+dodaje, dostaje klucz w użyciu. Przy wczytaniu każdy dzień bez klucza dostaje klucz w użyciu,
+jakiekolwiek ma ustawienia, jeśli jakiś jest, i planowany jest zapis. Z tego dwa ograniczenia:
+
+- Źródło gazu zmienione, gdy dni nie miały klucza, zostaje niewidoczne: przed tym pierwszym
+  wczytaniem, gdy żadne źródło nie było w użyciu, albo pod starszą wersją wtyczki, która gubi to
+  pole. Między dniami z kluczem każda zmiana jest rozróżniana.
+- Licznik, którego nie ma w rejestrze encji Home Assistanta, jest znany po identyfikatorze encji,
+  więc jego zmiana nazwy liczy się jako inny licznik, tak samo licznik, który dostaje wpis w rejestrze dopiero później.
+  Licznik, który zachowuje encję i zmienia
+  jednostkę, nie jest zauważany.
+
 **Dziennik** (`journal.py`, jego zasady w `core/journal.py`) też ma własny magazyn,
 `<domain>.<entry_id>.journal`, więc główny magazyn wpisu i jego wersja zostają bez zmian. Trzyma
 to, co wtyczka zdecydowała i dlaczego, dla strony „Smart Boiler”: starty i zatrzymania wtyczki,
@@ -1413,8 +1555,10 @@ wpis jest usuwany.
 
 **Zapis ostatniego uruchomienia** (magazyn `alive`, `<domain>.<entry_id>.alive`, wersja 1) trzyma,
 kiedy wtyczka ostatnio na pewno działała (`alive_at`), jej przestoje w obrębie kroczącej historii
-(`down`), restarty interfejsu kotła (`interface_restarts`) i znacznik uruchomienia Home Assistanta
-(`run`). Ma własny magazyn, żeby magazyn wpisu nie był zapisywany często. Zapisywany co 10 minut
+(`down`), restarty interfejsu kotła (`interface_restarts`), ich liczbę dla użytkownika
+(`interface_watch`: identyfikator encji wskaźnika, od kiedy jest śledzony, policzone chwile i
+ostatni restart; z kopią w magazynie wpisu, czytaną z drugiego miejsca, gdy brak jednego albo jest
+uszkodzony) i znacznik uruchomienia Home Assistanta (`run`). Ma własny magazyn, żeby magazyn wpisu nie był zapisywany często. Zapisywany co 10 minut
 (tymczasowo, K4) i przy czystym zatrzymaniu, nigdy przed odczytem magazynów; po awarii przestój
 zaczyna się od jego ostatniego zapisu. Nieudany zapis trafia do dziennika. Znika razem z innymi
 magazynami wpisu, gdy wpis jest usuwany.
@@ -1492,6 +1636,7 @@ termostat. **Stan bieżący** sterowania albo sygnału ma, jak dotąd, własną 
 | `circuit_water_needed` | trwałe, do naprawy | obiegi, które nie powiedziały, jaką wodę dostają (W32): dwa lub więcej zasilanych prosto z kotła albo jeden sterowany przez inną automatykę; znika, gdy każdy ma odpowiedź albo zostanie usunięty |
 | `floor_water_choice` | trwałe, do naprawy | podłogówka, która dzieli z grzejnikami obieg prosto z kotła, a jej wody nikt nie wybrał; oceniane przy każdym odświeżeniu, bez zmian, dopóki pokoje VT nie są znane, znika z każdą odpowiedzią |
 | `floor_limit_high` | trwałe, do naprawy | najwyższa woda podłogi powyżej 55 °C, której nikt nie potwierdził, gdy nie jest otwarte żadne z dwóch pytań wyżej, które też by o nią zapytały; oceniane i trzymane jak `floor_water_choice`, znika po potwierdzeniu albo obniżeniu |
+| `vt_outdoor_silent_<entry_id>` | stan bieżący | VT nie dostaje nic nowego z czujnika zewnętrznego albo zaraz z jego powodu ograniczy pokoje (W21): własne zgłoszenie alarmu, usuwane przy zatrzymaniu i gdy żaden pokój się nie liczy |
 | `rooms_silent` | stan bieżący | pokoje, o których VT nic nie podaje, gdy znany jest inny pokój, 10 minut (W32, Q1, `core/zone_watch.py`); informacyjnie |
 | `boiler_lowest_water`, `lowest_water_suggestion_main_curve` | stan bieżący; porada | własna najniższa woda kotła znaleziona próbą (W32, Q2); sugestia najniższej wody oceniona z godzin krzywej głównej |
 | `control_latched_probe` | stan bieżący | sterowanie zakończone, bo kocioł nie poszedł za próbą i trzyma własną krzywą przy „wyłącz” (W32) |

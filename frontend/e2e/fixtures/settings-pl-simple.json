@@ -303,7 +303,7 @@
                 "required": false,
                 "optional": true,
                 "label": "Wskaźnik restartu",
-                "helper": "Czujnik pokazujący restarty urządzenia, np. licznik restartów firmware OTGW. Bez niego restart może wyglądać jak inny sterownik i sterowanie ustępuje."
+                "helper": "Pokazuje restarty interfejsu. Firmware OTGW: licznik restartów; EMS-ESP: „Uptime (sec)”; ESPHome: czujnik uptime dodany w YAML; integracja OpenTherm Gateway: brak. Bez niego restart może wyglądać jak inny sterownik i sterowanie ustępuje."
               }
             ],
             "values": {
@@ -656,7 +656,7 @@
                 "required": true,
                 "default": true,
                 "label": "Ciepła woda ma priorytet",
-                "helper": "Włączone (domyślnie): gdy grzeje się ciepła woda, pokoje nie dostają ciepła — kocioł dwufunkcyjny albo zasobnik na zaworze trójdrogowym. Przez godzinę po szybkim wzroście temperatury wody grzewczej zawór mieszający sterowany położeniem może się w czasie grzania ciepłej wody przymykać, ale nie otwierać. Zła odpowiedź myli czujnik „nie daje ciepła”."
+                "helper": "Włączone (domyślnie): gdy grzeje się ciepła woda, pokoje nie dostają ciepła, a zawór mieszający sterowany położeniem jest wstrzymany. Wyłącz, jeśli i tak je dostają (zasobnik z własną pompą, bufor). Pomyłka: podłoga chłodna albo za gorąca."
               }
             ],
             "values": {

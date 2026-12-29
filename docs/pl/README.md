@@ -32,6 +32,7 @@ samym miejscu pod `docs/pl/`.
 | [Środowisko testowe](testing/test-environment.md) | aktualny | [tak](../en/testing/test-environment.md) |
 | [Raporty z testów: jak powstają](testing/reports/README.md) | aktualny | [tak](../en/testing/reports/README.md) |
 | [Raport z testów w trakcie](../en/testing/reports/unreleased.md) | aktualny | tylko po angielsku |
+| [Raport z testów 0.3.1](../en/testing/reports/0.3.1.md) | historia | tylko po angielsku |
 | [Raport z testów 0.3.0](../en/testing/reports/0.3.0.md) | historia | tylko po angielsku |
 | [Raport z testów 0.2.8](../en/testing/reports/0.2.8.md) | historia | tylko po angielsku |
 | [Raport z testów 0.2.7](testing/reports/0.2.7.md) | historia | [tak](../en/testing/reports/0.2.7.md) |

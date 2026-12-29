@@ -572,15 +572,28 @@ What the plugin can do depends on what the integration can write:
     measured water, the new setpoint and the circuit's target, with the return assumed 5 K below
     that target. It is never wider than the valve stands. The valve stays there for 2 minutes of
     the command to heat, then the loop goes on. For the next 10 minutes it opens faster while the
-    mixed water is more than 1 K too cool and the boiler's water has come. Where hot water has
-    priority, for 60 minutes from the rise the valve may close but not open during hot water and
-    for 2 minutes after it. A smaller rise goes at once too, and the loop runs as usual.
+    mixed water is more than 1 K too cool and the boiler's water has come. A smaller rise goes at
+    once too, and the loop runs as usual.
     The ramp stays where even one such valve in the house cannot follow: drive A; hot water now or
     in the last 2 minutes; no fresh reading of the boiler's water; a reading not lower than 1 K
     under the new setpoint, or more than 1 K cooler than the mixed water; a valve unavailable, its
     last write failed, closed for safety or still in its 2 minutes; a circuit that claims no water,
     its valve closed for less than 240 s. The safety below works all the time, and the floor's own
     limiter is still needed.
+  - **Its valve while hot water heats, and water far too warm** (W58, the owner's decision of
+    2026-12-29; drive B only; the rules are on only where hot water has priority, except the last).
+    While hot water heats, or did within the last 2 minutes, the valve only closes and stands no
+    wider than the position of a wide-open valve for the boiler's measured water (the circuit's
+    target, the return assumed 5 K below it, a power of 0.6 for the valve's curve). Hot water is
+    believed for 20 minutes and 2 of tail; then, while the signal lasts, the valve may open up to
+    1.5 times that limit, and after 2 hours it is free. Once it may open again, the loop's integral
+    time is 48 s, as after a rise, from the 22nd minute of a long hot water and for 10 minutes after
+    any hot water. With or without hot water, mixed water more than 3 K above its target (less where
+    the highest water is near the target) closes the valve by a share of its position, at most 10 %
+    a step. Without a reading of the boiler's water the valve does not move, the safety apart.
+    `rule` in Control state tells which of the six holds the valve. The values, and which of them
+    rest on the simulation alone, are in the table of the plugin's own values (below); **no maker
+    sets a valve by the boiler's water**, and no measured house backs the rules.
   - **Its call and its claim:** a circuit calls where one of its rooms calls (VT's decision per
     room). It claims the boiler's water while it calls and for the hold above (the owner's
     decision "no swinging water"). A circuit's own valve still follows its own target. With only
@@ -772,7 +785,8 @@ takes the emitter types of its zones (S-33); the burner is shared.
   power hook reports, the room temperature against its target, whether a device is on. One
   exception: the rooms' valves and relays are the user's own devices, which VT names in
   `entry_infos`; their state is read from Home Assistant, for the low-flow warning only, never
-  for control.
+  for control. The outdoor sensor VT names is read the same way, for the warning that VT gets
+  nothing new from it only, never for control.
 - Nothing of SmartPI or Auto-TPI is read, and the plugin pauses no zone's learning (I12.9, the
   user's decision of 2026-11-25: pausing a zone algorithm is the user's). With control set up, one
   binary sensor, **Gives no heat**, is on while a room calls and the boiler gives it no heat —
@@ -930,7 +944,8 @@ What each stage delivers:
   the plugin knows and decides, in every stage, and nothing it does not: the overview (status and
   the Control state with a way to the settings, tiles, the installation's schematic with the
   circuits taking heat, the curve with "where we are", the last 24 h replayable), Burner, Use,
-  Analyses (the energy signature, the starts by hour), Journal (what the plugin decided and why, 14
+  Analyses (in three sub-tabs: the burner's starts day by day and by hour, the energy signature, and
+  the interface's restarts with the boiler's failed ignitions and flame losses), Journal (what the plugin decided and why, 14
   days) and Status and alarms; the overview's parts are also cards. Every law it shows is the
   plugin's own, sent to it — the page keeps no copy. Changes from it (the numbers that tune control
   — the curve's slope and shift, and at the advanced level the ramp and the decision interval, which
@@ -946,10 +961,10 @@ What each stage delivers:
   beside the installation's drawing, the heating curve (only where control sets the water) and the
   last 24 h on its Overview, the page's views and the settings in a tab of its own, and a widget on
   each VT thermostat. The widgets only show; the pages and the settings save as the page and the settings window do, through the same checks.
-- **AI assistants (MCP)** (`docs/en/development/plans/plan-m-mcp.md`): eight tools in Home
+- **AI assistants (MCP)** (`docs/en/development/plans/plan-m-mcp.md`): nine tools in Home
   Assistant's **Assist** set — the boiler's status, the alarms, the journal, the burner and the
-  diagnosis, the heating curve, the rooms as the boiler sees them, hot water, and the settings in
-  force (I22.20; an entity named only where it is exposed, the MQTT top topic and node never by
+  diagnosis, the tab Analyses' figures, the heating curve, the rooms as the boiler sees them, hot
+  water, and the settings in force (I22.20; an entity named only where it is exposed, the MQTT top topic and node never by
   their values) — for Home
   Assistant's MCP server or a conversation agent with a language model. They only read: none
   changes the boiler, control, a setting or hot water. They are offered while one of the plugin's
@@ -1948,11 +1963,15 @@ own, not found in any publication: the claim's hold (30 minutes then, 15 minutes
 | B, the loop: every 30 s; 2.5 % per K; an integral time of 240 s; a neutral zone of ±0.5 K | `core/mixing.py` (`VALVE_INTERVAL_S`, `VALVE_KP`, `VALVE_TI_S`, `VALVE_DEADBAND_K`) | Siemens RVL470 Xp 32 K (about 3 % per K) and Tn 120 s, Danfoss ECL Tn 50 s, a rough SIMC estimate of 2.5–5 % per K (Skogestad 2003); 240 s, twice Siemens's, the cautious side — a mixing loop is quick (the pipe and the actuator), the floor's slowness belongs to its curve; Wolf MM acts on nothing under 1 K; provisional |
 | B, its steps: opening by 5 % at most, closing by 20 % at most, a move under 1 % not written; an incremental loop within 0–100 %, nothing integrated while clamped; a step counts a minute at most; each new call from closed | `core/mixing.py` (`VALVE_OPEN_STEP_PCT`, `VALVE_CLOSE_STEP_PCT`, `VALVE_MIN_CHANGE_PCT`, `VALVE_MAX_DT_S`) | opening is the risky way, so closing goes faster, as Kromschröder Lago's defaults; the incremental form against windup (Åström and Hägglund 2006; Caparroz et al. 2026); the bounds the plugin's own, checked in the simulator (I28.6); provisional |
 | B, a close for safety: 0 % sent whatever was written last, again every 60 s while it lasts; a last reported position above 5 % counts as open, and after 180 s with the sensor lost holds the boiler's water at the circuit's maximum | `core/mixing.py` (`CLOSE_REPEAT_S`, `VALVE_OPEN_READ_PCT`, `STUCK_S`) | the plugin's own (W60, the owner, 2026-12-26): the valve may have been opened since the last write; many valves report a percent or three when closed (assumed); provisional |
-| B, as the setpoint goes up at once: from a rise of 3 K a position for the new water, held for 120 s of the command to heat; the return 5 K below the target, no water counted under the target + 1 K, the boiler's reading counted 3 K above the old setpoint at most; the step only with that reading more than 1 K below the new setpoint and at most 1 K below the mixed water; then an integral time of 48 s for 10 min while the mixed water is over 1 K short; during hot water with priority, and for 120 s after it, the valve may only close, for 60 min from the rise | `core/mixing.py` (`X_MIN_RISE_K`, `X_HOLD_S`, `X_RETURN_BELOW_K`, `X_WATER_ABOVE_K`, `X_FLOW_RISE_K`, `X_FLOW_MARGIN_K`, `REOPEN_S`, `REOPEN_TI_S`, `REOPEN_SHORT_K`, `HOT_WATER_AFTER_X_S`, `HOT_WATER_TAIL_S`, `IDLE_CLOSED_S`) | the plugin's own, from its simulation of random houses (`plan-w55-water-rise.md`, W58), not from a measured house; provisional |
+| B, as the setpoint goes up at once: from a rise of 3 K a position for the new water, held for 120 s of the command to heat; the return 5 K below the target, no water counted under the target + 1 K, the boiler's reading counted 3 K above the old setpoint at most; the step only with that reading more than 1 K below the new setpoint and at most 1 K below the mixed water; then an integral time of 48 s for 10 min while the mixed water is over 1 K short | `core/mixing.py` (`X_MIN_RISE_K`, `X_HOLD_S`, `X_RETURN_BELOW_K`, `X_WATER_ABOVE_K`, `X_FLOW_RISE_K`, `X_FLOW_MARGIN_K`, `REOPEN_S`, `REOPEN_TI_S`, `REOPEN_SHORT_K`, `IDLE_CLOSED_S`) | the plugin's own, from its simulation of random houses (`plan-w55-water-rise.md`, W58), not from a measured house; provisional |
+| B, valve held back while hot water heats (W58): it only closes, for 20 min of hot water and 2 min of tail (`HOT_WATER_BELIEVED_S`, `HOT_WATER_TAIL_S`), and stands no wider than `100 × (6 / (flow − target + 5))^0.6` per cent for the boiler's measured water (the return 5 K below the target, 1 K above it counted, a power of 0.6: `WATER_SHARE_POWER`), where the water is over 5 K above the setpoint (`HOT_WATER_RISE_K`); then, while the signal lasts, up to 1.5 times that limit (`HOT_WATER_WIDER`); free after 2 h of hot water with no pause over 2 min (`HOT_WATER_MOST_S`); the quicker reopening (48 s) from the 22nd minute and for 10 min after any hot water | `core/mixing.py`, `control.py` (`_dhw_run_since`) | the plugin's own, **from its simulation of random houses alone, no real house measured**: the limit, **the factor 1.5** (tried against 1 only, no source names a factor), **the quicker reopening from the 22nd minute** (the owner decided the 10 minutes after hot water; the rest rests on the simulation) and the 5 K. In the simulation the safety closed the valve after hot water in 23 to 34 % of houses; with the rules, in none in most cases, and in 13.8 % at the worst (the highest water equal to the target, a tank for 90 min). Read from makers: the valve only closes in hot water (Viessmann, Sorel, TECH, Buderus); the mixing law (Shinskey; GRDF Cegibat 2015 describes a valve that opens only partly for hot water); hot water believed for a limited time (Honeywell 20 min, Danfoss 35, Siemens, Vaillant and Burnham 60) — but at their limit the boiler itself goes over to heating, ours does not, so the cap is what makes 20 min safe; the power 0.6 is one maker's valve (ESBE VRG130, read off its chart). No maker sets a valve by the boiler's measured water ([literature](literature.md)); provisional |
+| B, closing in proportion (W58): from 3 K above the target (`CLOSE_IN_PROPORTION_K`; less where the highest water is near it), a close of `position × (5 / (5 + over))^0.6`, at most 10 points a step (`CLOSE_IN_PROPORTION_STEP_PCT`), with or without hot water | `core/mixing.py` | the plugin's own, from its simulation: the boiler lit 15 to 60 min late closed for safety in 4.0 % of houses instead of 18.0; the step of 10 % rather than 20 % (the open project Ctrl closes about 5 % per 30 s; the whole correction repeated before the sensor shows the last is warned of by the regulation literature); closing faster than opening is sold (Kromschröder Lago, Danfoss); **a step that grows with the position is ours alone**, no source names it. Provisional |
 | A floor behind a mixing valve the plugin runs: 45 °C offered as its highest water; the field names 55 °C for cement and calcium-sulphate screeds | `config_flow.py` (`MIXING_FLOOR_MAX_C`, `SCREED_MAX_C`) | DIN 18560-2 with EN 1264-4: the heating elements' zone at most 45 °C in mastic asphalt, 55 °C in cement and calcium-sulphate screeds (Baunetz Wissen, a secondary source); the makers' floor defaults 45 °C (ESBE 90C), 48 °C (Buderus RC310), 50 °C (Wolf MM) |
 | A floor behind a mixing valve the plugin runs: control blocked until its own safety limiter is confirmed | `control_config.py` (`mixing_floor_limiter_not_confirmed`) | EN 1264-4:2021 §4.2.2.5.1 (read in its final draft): a safety device independent of the control, working without power, cuts the floor's heat; Buderus MM100, Viessmann, Wolf MM and ESBE 90C require one |
 | A mixed circuit's target journaled from its first value, then on each change of 1 K or more | `core/journal.py` (`MIXING_STEP_K`) | as the water setpoint's entries (1 K); provisional |
 | A restart of the boiler's interface: changes of the restart indicator within 10 min are one restart; a flame out from 5 min before to 1 min after it is the restart's; 200 moments kept | `core/interface_restart.py` | I22.19 (the owner, 2026-12-08): the plugin's choice, so a counter that goes back or a sensor that keeps changing is one restart, and the device's own stop and the boiler's late report both count. Provisional |
+| The count of the interface's restarts, for the user: a change of the indicator counts once 10 min or more after the last one counted; 8 days and 200 moments kept, 24 h and 7 days shown | `core/interface_restart.py` | W29: the plugin's choice, beside the journal's 10 min that slide with each change, so a gateway that restarts every 6 minutes is not one restart. Information only. Provisional |
+| The warning about VT's outdoor sensor: half VT's safety delay with the sensor gone, while a room asks for at least VT's safety minimum; past the delay after VT has cut a room (at once, with the sensor gone for half the delay), past 1.5 times it where the sensor still reads | `core/vt_safety.py` | W21: no publication gives a share. Half of VT's default 60 min is 30 min, as ASHRAE Guideline 36 waits before an alarm (§5.21.11); 1.5 times keeps a weather service that refreshes every 55 to 64 minutes quiet. Provisional |
 | The hysteresis drift over weeks: the last 7 days' daily medians against days 21–42 before; 5 pauses a day, 4 and 10 days; 3 K or twice the base's robust scatter | `core/alarms.py` | I13.5: the windows' middles 28 days apart, so 1 K a week shows as 4 K; no domestic-boiler source gives limits (general control-chart practice). Provisional |
 | The pressure trend: moments with the pump — its own signal, else the boiler's heating mode — still for the 10 min before, as the flame, compared apart from those with it running; the still ones first, the running ones where those are too few (a pump that runs all season); the recent window grows from 24 h to 48 h, then 72 h, until it has 15 samples, never into the baseline, which keeps 20 | `core/alarms.py` (`MIN_RECENT_PRESSURE`, `PRESSURE_RECENT_HOURS`) | I31.10 (a real boiler's history, 2026-12-13): the pump's push read some 0.45 bar higher, and mixed with still moments it made the slope negative; over 291 hours the trend was judged in 288 instead of 158, with no warning; with 10 samples it warned falsely for 45 hours. Provisional |
 | The hysteresis drift does not apply where the burns end with the call: at least 10 burns ended with it, and the burner stopping by itself while asked — the call still on 60 s after the flame went out — in no more than 20 % of the burns that had a call | `core/alarms.py` (`burns_follow_call`) | I31.10 (a real boiler under control, 2026-12-13): 1 burn in 20 stopped by itself, never 10 pauses a day — the drift would stay unknown for good. Provisional |
@@ -2361,4 +2380,4 @@ candidate is a pre-release. How a release is made: `CONTRIBUTING.md`.
 The plugin needs Home Assistant 2026.11.0 or later (the newest VT, 13.0.2, needs it, and
 the plugin is tested on it), Versatile Thermostat 10.6.5 or later, and `vtherm_api` 0.9.0
 or later, installed with VT and the plugin. The license is AGPL-3.0-only. The
-Marketplace's default list comes later.
+plugin has been in the Marketplace's default list since 2026-12-28.

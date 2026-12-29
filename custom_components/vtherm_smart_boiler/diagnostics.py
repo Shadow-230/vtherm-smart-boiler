@@ -31,6 +31,7 @@ from .core.parameters import ParameterKey, Source
 from .core.relay import REWRITE_WINDOW_S as RELAY_REWRITE_WINDOW_S
 from .core.starts import StartsLook, split_starts
 from .core.why import why_to_stored, without_names
+from .gateway_health import gateway_view, ignition_view
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -98,6 +99,20 @@ def _rewrites(stored: Mapping[str, Any], now: float) -> dict[str, Any]:
             "spent": now - used < window,
         }
     return found
+
+
+def _outdoor_silence(coordinator: SmartBoilerCoordinator) -> dict[str, Any]:
+    """W21: the last finding of the look at the outdoor sensor's silence (``None``: none judged
+    now) and the watch it follows. Read only."""
+    try:
+        finding = coordinator.outdoor_finding
+        return {
+            "finding": None if finding is None else asdict(finding),
+            "watch": asdict(coordinator.link.safety_watch()),
+        }
+    except Exception:  # the diagnostics still answer, with what could be read
+        _LOGGER.exception("Could not read the outdoor sensor's watch for the diagnostics")
+        return {"finding": None, "watch": None, "failed": True}
 
 
 def _control(coordinator: SmartBoilerCoordinator) -> dict[str, Any] | None:
@@ -385,9 +400,16 @@ async def async_get_config_entry_diagnostics(
     unit = coordinator.control or coordinator.hand_back_unit
     stored = unit.stored() if unit is not None else coordinator.stored_control
     saves = _settings_saves(coordinator)  # I22.19
+    # W21: the outdoor sensors and rooms the alarm's watch and finding name are hidden wherever
+    # they stand in the file, also one that is gone altogether — deleted, renamed, a template that
+    # no longer loads — which the registry and the states no longer know.
+    silence = _outdoor_silence(coordinator)
     redact = _Redactor(
         hass,
-        _named_entities(entry.options) | _named_entities(stored) | _changed_entities(saves),
+        _named_entities(entry.options)
+        | _named_entities(stored)
+        | _changed_entities(saves)
+        | _named_entities(silence),
     )
     analysis = data.analysis
     summary: dict[str, Any] | None = None
@@ -441,6 +463,10 @@ async def async_get_config_entry_diagnostics(
             "monitoring_since": data.monitoring_since,
             # P-95: when the plugin was not running, unknown in what is read back.
             "downtimes": [[since, until] for since, until in coordinator.down],
+            # W29: how often the boiler's interface restarted, as the page's card has it.
+            "gateway_health": gateway_view(hass, coordinator, dt_util.utcnow().timestamp()),
+            # W29.8: the boiler's own counts of failed ignitions and flame losses, likewise.
+            "ignition_health": ignition_view(hass, coordinator, dt_util.utcnow().timestamp()),
             "history_samples": {
                 signal.value: len(series) for signal, series in coordinator.history.signals.items()
             }
@@ -504,6 +530,10 @@ async def async_get_config_entry_diagnostics(
             "zones_call": _zones_call(coordinator, entry),
             "critical": {cid: asdict(c) for cid, c in data.critical.items()},
             "alarms": {kind.value: asdict(alarm) for kind, alarm in data.alarms.items()},
+            # W21: what the outdoor sensor's alarm judged by — the rooms that count, those VT has
+            # cut, their sensors — and the watch it follows: VT's last "start" for each room and
+            # since when each sensor has been gone.
+            "outdoor_silence": silence,
             "analysis": summary,
             "control": _control(coordinator),
             "forecasts": {

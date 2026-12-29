@@ -66,8 +66,9 @@ tested against a simulated boiler. What each connection writes and what it does 
 
 Install the newest release. In short:
 
-1. Add `Shadow-230/vtherm-smart-boiler` from its link: in the Marketplace (Home Assistant 2026.11
-   and later). This button opens it in your Home Assistant:
+1. In the Marketplace (Home Assistant 2026.11 and later), search for **Smart Boiler** and open
+   **Smart Boiler for Versatile Thermostat**, or add `Shadow-230/vtherm-smart-boiler` from its
+   link. This button opens it in your Home Assistant:
 
    [![Open this repository in your Home Assistant's Marketplace][marketplace-badge]][marketplace-link]
 2. Install it: Home Assistant offers the newest release.
@@ -119,10 +120,11 @@ Step by step, and by hand: [user guide, section 2][guide-install]. Then the
   administrator, and by automations. Where VT's own VTherm Dashboard is installed, the plugin
   shows there too — its alarms, the boiler now, a Boiler tab, a widget on each thermostat and its
   settings — with nothing to set up.
-- **Ask an AI assistant about the boiler.** Eight read-only tools in Home Assistant's **Assist**
-  set — the status, the alarms, the journal, the burner and the diagnosis, the curve, the rooms,
-  hot water, the settings — offered while one of the plugin's entities is exposed to voice assistants. None
-  changes anything; what a tool answers goes to the AI provider you chose.
+- **Ask an AI assistant about the boiler.** Nine read-only tools in Home Assistant's **Assist**
+  set — the status, the alarms, the journal, the burner and the diagnosis, the analyses, the
+  curve, the rooms, hot water, the settings — offered while one of the plugin's entities is
+  exposed to voice assistants. None changes anything; what a tool answers goes to the AI provider
+  you chose.
 - Every option has a cautious default and a text that says what it does and what it risks.
 
 # How it looks
@@ -223,10 +225,11 @@ testers' next.
 | 0.2.7 The outdoor cut-off (released) | central heating held off above an outdoor temperature, on by default at 20 °C; hot water as before; Home Assistant installs each release's zip |
 | 0.2.8 Faults put right (released) | an outdoor sensor found stuck or too warm stays out of the heating curve, the boiler's water held at a mixing circuit's maximum, a notice where a mixing valve could not be handed back, "Boiler now" once the rooms stop calling, the burner's modulation in the VTherm Dashboard; tested on Versatile Thermostat 13 and SmartPI 1.2 |
 | 0.3.0 Water for the circuits that call (released) | the boiler gives the water of the calling circuit that needs the warmest, each circuit with its own water; a second circuit the boiler mixes; the heat loss and the heating threshold shown early; the heating curve in the VTherm Dashboard; a mixing valve always told to close when its water is too hot |
+| 0.3.1 The low-flow warning (released) | the warning that every valve is closed while the pump runs reads each valve's own opening and each relay's state, and comes after 5 minutes; it only informs |
 | 0.4 Enough water flow, fewer starts | the boiler starts only with enough valves open, a valve held open until the pump stops, a least burn and a least pause of the boiler; each off by default; needs Versatile Thermostat 13.1 where the openings hold the boiler; never in place of a bypass the boiler's maker asks for |
 | 0.5 The boiler's own data | every signal the boiler gives shown and judged; reads and shows only |
 | 0.6 Where the starts come from | every start and burner minute of a day with its cause, and what anti-cycling would have saved, counted; observes only |
-| Later, in an order set when planned | the rest of the circuit layouts (a second circuit through the boiler on other connections, a three-point mixing actuator and the circuit's pump), the water temperature, the thermostat-like mode, the boiler known better, suggestions and learning on the water side, then anticipation for slow emitters from recorded forecasts; the Marketplace's default list, more devices |
+| Later, in an order set when planned | the rest of the circuit layouts (a second circuit through the boiler on other connections, a three-point mixing actuator and the circuit's pump), the water temperature, the thermostat-like mode, the boiler known better, suggestions and learning on the water side, then anticipation for slow emitters from recorded forecasts; more devices |
 
 Targets are aims, not commitments; each release collects data for the next. What is
 done, in work and to do, item by item: the [development plan][plan].
@@ -285,6 +288,6 @@ network shares their source under the same license.
 [release-shield]: https://img.shields.io/github/v/release/Shadow-230/vtherm-smart-boiler?style=for-the-badge
 [commits-shield]: https://img.shields.io/github/commit-activity/m/Shadow-230/vtherm-smart-boiler/qas.svg?style=for-the-badge
 [license-shield]: https://img.shields.io/badge/license-AGPL--3.0-blue.svg?style=for-the-badge
-[hacs-shield]: https://img.shields.io/badge/HACS-custom%20repository-orange.svg?style=for-the-badge
+[hacs-shield]: https://img.shields.io/badge/HACS-default-orange.svg?style=for-the-badge
 [marketplace-badge]: https://my.home-assistant.io/badges/marketplace_repository.svg
 [bmc-shield]: https://img.shields.io/badge/buy%20me%20a%20coffee-shadow23-ffdd00.svg?style=for-the-badge&logo=buymeacoffee&logoColor=black

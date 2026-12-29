@@ -207,6 +207,9 @@ function pluginCommands(harness) {
   };
   const later = (found) => Date.now() / 1000 - found.asked_at;
   return {
+    // W29.4: the "interface" card's command. The sample follows no restart indicator, so the
+    // group is `null` and the card draws nothing; the command is answered, not listed unknown.
+    [`${PLUGIN}/gateway`]: async () => ({ at: Date.now() / 1000, gateway: null, ignition: null }),
     [`${PLUGIN}/settings`]: async (message, lang) => {
       const language = String(message.language ?? lang);
       // Without a level, the stored one's answer — as the test checks the command answers.

@@ -19,7 +19,8 @@ W60: a position valve's safety close is always sent, and again while it lasts; o
 out once the valve is there again, its circuit calling for nothing by then too. The water is held
 so too where the valve's last known position is still open minutes after it, the sensor lost.
 W58: before the decision, ``MixingDrives.ready`` tells which valves can follow the boiler's setpoint
-going up at once; the step that does so hands it here, and drive B takes its valve to X.
+going up at once; the step that does so hands it here, and drive B takes its valve to X. While hot
+water takes the heat from the rooms, drive B holds its valve back (``core.mixing.drive_valve``).
 """
 
 from __future__ import annotations
@@ -237,12 +238,15 @@ def _drive_of(raw: object) -> MixingDrive | None:
 class _BoilerNow:
     """What the boiler does at this step, for the valves' loops: whether it is commanded to heat,
     its measured water, its setpoint going up at once, and hot water taking the heat (W58,
-    ``core.mixing.drive_valve``)."""
+    ``core.mixing.drive_valve``); the setpoint commanded, and whether hot water is still
+    believed."""
 
     heating: bool
     flow: float | None
     step: WaterStep | None
     hot_water: bool
+    setpoint: float | None
+    hot_water_believed: bool
 
 
 @dataclass
@@ -271,6 +275,14 @@ class _Circuit:
     def not_closing(self) -> bool:
         """The valve does not close, or cannot be told to: the boiler's water is held."""
         return self.safety.stuck or self.hold.held
+
+
+def _rule_shown(c: _Circuit) -> str | None:
+    """W58: which rule holds B's valve (``core.mixing.ValveRule``), only while its loop runs: a
+    drive kept through another state — not controlled now, the recognition period — still has the
+    rule of its last step."""
+    runs = c.state in (DriveState.REGULATING, DriveState.FULL_OPEN)
+    return c.valve.rule.value if runs and c.valve.rule is not None else None
 
 
 class MixingDrives:
@@ -393,6 +405,7 @@ class MixingDrives:
                 "safety": None if c.safety.cause is None else c.safety.cause.value,
                 "valve_not_closing": c.not_closing,
                 "drive_failed": c.failed,
+                "rule": _rule_shown(c),
             }
             for cid, c in self._circuits.items()
         )
@@ -419,14 +432,17 @@ class MixingDrives:
         flow: float | None = None,
         step: WaterStep | None = None,
         hot_water: bool = False,
+        setpoint: float | None = None,
+        hot_water_believed: bool = True,
     ) -> None:
         """One step. ``controlling``: control holds the boiler — else each drive hands back;
         ``deciding``: control gave a command this step (a stale step gives none: nothing new);
         ``recognition``: nothing new is written; ``heating``: the boiler is commanded on (B holds
         its valve otherwise). W58, for B: ``flow``, the boiler's measured water, fresh; ``step``,
         its setpoint going up at once at this step; ``hot_water``, taking the heat from the rooms
-        now or just before."""
-        boiler = _BoilerNow(heating, flow, step, hot_water)
+        now or just before; ``setpoint``, the one this step commands; ``hot_water_believed``, false
+        once hot water has lasted too long to be believed."""
+        boiler = _BoilerNow(heating, flow, step, hot_water, setpoint, hot_water_believed)
         by_id = {need.circuit_id: need for need in needs}
         self.took = False
         for cid, c in self._circuits.items():
@@ -521,6 +537,8 @@ class MixingDrives:
             flow=boiler.flow,
             hot_water=boiler.hot_water,
             owed=c.failed and not self._out_of_reach(entity),
+            setpoint=boiler.setpoint,
+            hot_water_believed=boiler.hot_water_believed,
         )
         c.state = valve.state
         took = not c.valve.holding and valve.holding

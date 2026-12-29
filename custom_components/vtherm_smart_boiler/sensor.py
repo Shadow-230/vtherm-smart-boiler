@@ -1181,8 +1181,9 @@ _MIXING_TARGET_UNITS = {**_MIXING_UNITS, "command": ("°C", 1), "read_back": ("�
 
 def _mixing(status: Any, system: str) -> dict[str, Any]:
     """I28.5: each circuit behind a mixing valve the plugin runs — its target, the mixed water,
-    the drive's command and what its entity shows, the drive's state, a safety close's cause and
-    whether its last write failed —, in Home Assistant's unit; nothing without one."""
+    the drive's command and what its entity shows, the drive's state, a safety close's cause,
+    whether its last write failed and which rule holds its valve (W58) —, in Home Assistant's
+    unit; nothing without one."""
     if not status.mixing:
         return {}
     return {

@@ -37,7 +37,8 @@ from .cycles import ClassifiedBurn
 from .installation import Circuit
 from .metrics import CH_KINDS
 from .readings import READING_TOLERANCE_K, ZONE_OPEN, ZoneState
-from .series import Series, duration_where
+from .series import Series, duration_where, known_duration
+from .vt_safety import OutdoorSilence
 
 MIN = 60.0
 HOUR = 3600.0
@@ -67,6 +68,7 @@ class AlarmKind(StrEnum):
     HYSTERESIS_DRIFT = "hysteresis_drift"
     LOW_FLOW = "low_flow"
     CIRCUIT_TOO_HOT = "circuit_too_hot"
+    OUTDOOR_SILENT = "outdoor_silent"  # W21: VT gets nothing new from its outdoor sensor
 
 
 class Level(StrEnum):
@@ -274,6 +276,10 @@ COUNTER_RISES_PER_DAY = 2
 IGNITION_TRIES_RANGE = (1, 10)  # the field's bounds: makers use 3 to 5
 COUNTER_RISE_DAYS = 2
 COUNTER_WEEK_DAYS = 7
+# A gateway shows 0 from its start until the boiler first answers. Where all that is known of a
+# count opens with a 0 shorter than this, the count it comes to is the first one, not a rise: a
+# gateway just added would else raise the alarm with the boiler's count of years (provisional).
+OPENING_ZERO_S = HOUR
 # What a count judged (``Alarm.basis``): the burns in one call, a day's rises, the week's days.
 CALL = "call"
 WEEK = "week"
@@ -478,21 +484,30 @@ def _rises(series: Series[float], start: float, end: float) -> list[tuple[float,
     whole. A step up from below the mark to the mark or above it is the count read back after a
     moment of 0: only what lies above the mark counts. A step up that stays below the mark means
     the boiler's count started again: it counts whole, and the count from before is forgotten.
-    ``None`` without any known value in the window."""
-    known = [
-        (segment.start, value)
-        for segment in series.segments(start, end)
-        if (value := segment.value) is not None
-    ]
-    if not known:
+
+    The last value above 0 stands beside the mark: after a fall to a lower count — a board
+    changed, a false high reading gone — a gateway's 0 comes back to that count, not to the mark.
+
+    The mark is followed from the series' first sample on, before ``start`` too: a window that
+    begins while a gateway still shows its 0 would else take the count read back for a rise, a day
+    after each of its resets. Only a step from a value known in the window counts in it. A series
+    that itself opens with such a 0, known for less than ``OPENING_ZERO_S``, begins with the count
+    it comes to. ``None`` without any known value in the window."""
+    first = next((s.start for s in series.segments(start, end) if s.value is not None), None)
+    if first is None:
         return None
+    known = [(s.t, s.value) for s in series if s.value is not None and s.t < end]
     rises: list[tuple[float, float]] = []
-    mark = known[0][1]
+    opened, mark = known[0]
+    stood = mark
     for (_before_at, before), (at, after) in pairwise(known):
+        if before > 0:
+            stood = before
         if after <= before:
             continue
-        rise = after - mark if before < mark <= after else after - before
-        if rise > 0:
+        opening = mark == 0 and known_duration(series, opened, at) < OPENING_ZERO_S
+        rise = after - max(count for count in (before, mark, stood) if count <= after)
+        if rise > 0 and at > first and not opening:
             rises.append((at, rise))
         mark = after
     return rises
@@ -1133,6 +1148,25 @@ def circuit_too_hot(
     active = now - since >= hold_s
     level = Level.WARNING if active else None
     return Alarm(kind, active, level, flow, alarm_at, since=since, known_at=now)
+
+
+# --- W21: VT gets nothing new from its outdoor sensor ------------------------------------------
+
+
+def outdoor_silent(silence: OutdoorSilence | None, now: float, previous: Alarm | None) -> Alarm:
+    """W21: a warning while at least one room counts — VT has cut its heat for the outdoor
+    sensor's silence, or is about to (``core.vt_safety``). Information only. Where no room's
+    outdoor clock can be read (``NO_ZONE_DATA``), or the look itself failed (``silence`` is
+    ``None``, ``UNKNOWN_INPUT``), it cannot be judged: held, then unknown (S-16), never "OK".
+    ``since`` is the oldest outdoor clock among the rooms that count."""
+    kind = AlarmKind.OUTDOOR_SILENT
+    if silence is None:
+        return settle(Alarm(kind, None, reason=UNKNOWN_INPUT), previous, now)
+    if not silence.judged:
+        return settle(Alarm(kind, None, reason=NO_ZONE_DATA), previous, now)
+    if not silence.rooms:
+        return Alarm(kind, False, known_at=now)
+    return Alarm(kind, True, Level.WARNING, since=silence.since, known_at=now)
 
 
 # --- notifications (Y1) ------------------------------------------------------------------------

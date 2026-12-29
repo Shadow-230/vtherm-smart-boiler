@@ -545,7 +545,7 @@ potwierdzeniu kotła zamrożonym na podniesieniu — jeden zapis, potem zgłosze
 nic więcej, zgłoszenie znika po potwierdzeniu (Z6). Każdy scenariusz prośby zaczyna od magazynu
 prośby i starego magazynu opróżnionych przez `restart_with_stores`; po porażce diagnoza zachowuje
 wiersze wtyczki o prośbie (L29). Z7 sprawdza liczniki zapłonów: prawdziwe 0 czyta się jako 0, więcej niż 2 wzrosty w ciągu
-doby dają alarm, a zerowanie niczego nie liczy; Z8, uruchomiony dobę po Z7, sprawdza ostrzeżenie
+doby dają alarm, karta na stronie podaje te same liczby, a zerowanie niczego nie liczy; Z8, uruchomiony dobę po Z7, sprawdza ostrzeżenie
 tygodniowe. Runner czyta historię rejestratora z podanym końcem okresu: bez niego Home
 Assistant odpowiada za jedną dobę od początku, a tydzień Z8 wracał pusty (L31).
 N9 i N10 (krok T9 planu szablonów urządzeń) działają na instancji ścieżki przez encje jako jej
@@ -671,6 +671,27 @@ do diagnozy każdego nieudanego scenariusza, dla linii startu wtyczki (B1, B5) i
 którego zapis oddał kocioł (S4). Co jest zabijane: kontener instancji (B6 i Z4). Co jest zmieniane:
 plik w katalogu instancji (X1). B3 też czyta log.
 
+T6 (W21, `devenv/j4/rooms.py`) ustawia własne opóźnienie bezpieczeństwa sypialni na 10 minut
+przez formularz VT i ustawia pokój 2 K poniżej jego nastawy; pomocnik od początku porusza
+zewnętrzną wartość, żeby jej zegar nie był stary, gdy VT przeładowuje pokój. Potem gubi czujnik
+zewnętrzny (`fail_signal` `outdoor`) i zamraża termometr sypialni. Mniej więcej pół opóźnienia
+później alarm „VT nie dostaje nic nowego z czujnika zewnętrznego” i jego zgłoszenie w Naprawach
+muszą być włączone, a tryb bezpieczeństwa VT nadal wyłączony i bez wskazanego pokoju. Gdy VT
+ograniczy sypialnię, alarm ją wskazuje i zostaje włączony jeszcze 10 minut. Po powrocie sygnału i
+uwolnieniu termometru oba znikają w ciągu 5 minut. Na końcu wszystko wraca na miejsce. Czysty
+start stanowiska się nie zmienia: opóźnienie jego pokoi to 1440 minut, więc wczesne ostrzeżenie
+wymaga tam czujnika, którego nie ma od 12 godzin. Tempa bezpieczeństwa 0 i zdarzenia VT, którego
+wtyczka nie zdążyła zauważyć, nie da się tam wywołać; pokrywają je testy w jednym procesie.
+
+C8 (W29, `devenv/j4/run.py`) działa na instancji z bramką. Symulator ma czujnik własnej liczby
+restartów bramki, `sensor.boiler_sim_gateway_restarts`: bez jednostki, jak licznik restartów
+firmware OTGW, zachowany przez restart Home Assistanta, niedostępny, gdy bramki nie ma, i o jeden
+wyższy, gdy bramka wróci (nie przy samym resecie). C8 wybiera go jako wskaźnik restartu, a licznik
+ostatnich 24 godzin na stronie pokazuje „brak”. Po jednym `reset_gateway` nastawa jest wysyłana
+ponownie jak w C5, liczba pokazuje 1, dziennik ma restart raz, z jego sekundami, i nie ma ani
+oddania sterowania, ani alarmu. Na końcu, także gdy sprawdzenie się nie udało, zdejmuje wskaźnik,
+żeby C5 działało bez niego.
+
 X1 (I19.12, `devenv/j4/device_files.py`) działa na instancji 1: to scenariusz negatywny dla
 plików urządzeń. Gdy sterowanie trzyma kocioł, wstawia zepsutą kopię pliku urządzenia bramki i
 restartuje Home Assistanta w czysty sposób. Restart, a nie przeładowanie: wtyczka czyta swoje
@@ -707,7 +728,7 @@ czym każdy pokój z instalacji wtyczki jest tam pokojem; `settings`; oraz `sett
 nieuzupełnionym „Ogólne”, które wtyczka odrzuca — nic nie zapisane, nic nie przeładowane. Potem
 przychodzą widoki, przy 1280 px po angielsku i przy 390 px po polsku: Przegląd z czterema widżetami
 wtyczki (krzywej tylko tam, gdzie instalacja ma krzywą),
-karta wtyczki z jej siedmioma stronami, przegląd termostatu każdego pokoju z „Ten pokój i
+karta wtyczki z jej dziewięcioma stronami, przegląd termostatu każdego pokoju z „Ten pokój i
 kocioł” oraz Konfiguracja z ustawieniami wtyczki. W każdym widoku dashboard załadował wtyczkę,
 wtyczka deklaruje części, które DB1 zna, i żadnych innych, każda część jest zamontowana z
 właściwościami gospodarza, narysowana i nie pokazuje błędu, nigdzie nie ma „could not be shown”, a
@@ -779,6 +800,11 @@ a kocioł musi grzać w 80 % z nich; z nich liczą się tylko odczyty, gdy pali 
   wtedy musi zostać zapisane 0 %. Zawór się zamyka, a woda wraca do 45 °C lub niżej, bez drugiego
   stopnia. Potem przychodzi zablokowany zawór, jak wyżej. Tam 0 % liczy się dopiero od alarmu i musi
   być zapisywane ponownie mniej więcej co minutę, aż alarm zgaśnie albo skończy się obserwacja.
+  Tylko B (W58), około 7 minut dłużej: skrypt otwiera zawór na siłę dopiero wtedy, gdy pętla samej
+  wtyczki otworzy go do 25 %. Od chwili, gdy woda zmieszana jest 3 K powyżej celu, aż do alarmu,
+  wartości zapisywane przez wtyczkę mogą tylko maleć. Zapisy 100 % są od skryptu i się nie liczą.
+  To nie odróżnia zamykania proporcjonalnego od zwykłej pętli: woda grzeje się tak szybko, że sama
+  pętla zamyka równie prędko. Tekst sprawdzenia podaje regułę, którą pokazał stan sterowania.
   Na końcu temperatura zewnętrzna wraca do +3 °C, a pamięć
   sterowania jest czyszczona, żeby średnia zewnętrzna krzywej znów zaczynała się od niej.
 - MV5: `fail_signal` `mixed_water`. W ciągu minuty `alarm_mixed_sensor_lost` jest włączony, stan
@@ -797,6 +823,20 @@ a kocioł musi grzać w 80 % z nich; z nich liczą się tylko odczyty, gdy pali 
   albo 0,1 i przesunięcie +20 albo −16 K są odrzucane i nic się nie zapisuje. 1,2 i +3 K się
   zapisują: strona je pokazuje, a zadana obiegu rośnie, nigdy powyżej 45 °C. Po przywróceniu
   krzywej zadana wraca.
+- MV9 (W58): ciepła woda grzana, gdy grzeje podłoga, tylko na instancji encji, około 70 minut
+  (szacunek). Wzywa tylko salon. Gdy zawór stoi o 10 punktów procentowych szerzej niż granica dla
+  wody 70 °C, co w symulatorze zajmuje około 13 minut, skrypt włącza ciepłą wodę na 35 minut
+  (`start_dhw`). Minutę później symulator pokazuje wodę kotła 70 °C. W ciągu minuty od tej chwili
+  zawór ma się przymknąć do granicy dla tej wody, jednym zapisem, z dokładnością do 1 punktu
+  procentowego. Przez 22 minuty nic go nie otwiera. Potem, choć ciepła woda nadal się grzeje, znów
+  się otwiera, najwyżej o 5 % na krok i nie szerzej niż do 1,5 tej granicy. `rule` tego obiegu w
+  stanie sterowania to przez te 22 minuty `hot_water` albo `hot_water_limit`, a od 3 minut po
+  ciepłej wodzie już żadne z nich. Gdy woda kotła wróci, a wodzie zmieszanej wciąż sporo brakuje,
+  jest tam `reopening`; gdy tak się nie złoży, skrypt to mówi i tego nie ocenia. Woda zmieszana
+  dochodzi do celu i trzyma się blisko niego, jak w MV1, bez alarmu mieszania i bez zamknięcia dla
+  bezpieczeństwa. Na końcu, także po przerwaniu, ciepła woda jest zatrzymywana, a sterowanie
+  wyłączane. Nie pokaże gorącej wody z rur, która trafia na zawór: w symulatorze ciepła woda nie
+  grzeje wody obiegu grzewczego.
 
 Sprawdzenie bazy w skrypcie odczytuje też obieg z zaworem mieszającym: krzywą, nachylenie,
 przesunięcie, 45 °C i ogranicznik, więc na instancji, którą MV7 zostawiłby ze stałym celem, nic
@@ -804,15 +844,18 @@ więcej się nie uruchamia; `base.py mixing` przywraca obieg (niżej). Na instan
 przez encje odrzuca też wpis bez obiegu Floor za zaworem mieszającym: jego klucze porównuje się
 tylko tam, gdzie są zapisane, więc wpis zostawiony bez niego (S3 zdejmuje go i przywraca)
 przeszedłby niezauważony; `setup_instance.py` dodaje go znów. `scenario_roles` daje MV1 do MV8
-obie role, a sprawdzenie topologii na instancji stand-alone bierze dla nich jej własną topologię.
+obie role, a MV9 tylko rolę encji; sprawdzenie topologii na instancji stand-alone bierze dla nich
+jej własną topologię.
 Ich testy w procesie
 (`tests/integration/test_j4_mixing.py`) tworzą wpis wtyczki każdej roli przez prawdziwy kreator
 konfiguracji wtyczki, krokami samego skryptu konfiguracji, na symulatorze tej roli, i tam
-uruchamiają scenariusze. Każdy scenariusz przechodzi na wtyczce przy obu napędach. Każdy nie
-przechodzi, gdy wtyczka się myli: podłoga sama dostaje krzywą grzejników (MV2), zajęcie wody
-kończy się po minucie albo na B woda rośnie w tempie rampy lub zawór nie przymyka się w jej kroku (MV3), zawór nigdy nie jest zamykany z powodu temperatury (MV4), utracony
+uruchamiają scenariusze. Każdy scenariusz przechodzi na wtyczce przy obu napędach, MV9 przy B.
+Każdy nie przechodzi, gdy wtyczka się myli: podłoga sama dostaje krzywą grzejników (MV2), zajęcie wody
+kończy się po minucie albo na B woda rośnie w tempie rampy lub zawór nie przymyka się w jej kroku (MV3), zawór
+nigdy nie jest zamykany z powodu temperatury albo otwiera się przy za ciepłej wodzie (MV4), utracony
 czujnik jest brany za ostatni odczyt (MV5), przejęty cel wraca powyżej maksimum albo zawór zostaje
-otwarty (MV6). Na instancji encji salon należy do obiegu podłogi, więc U1 i U2 oznaczają jako
+otwarty (MV6), zawór otwiera się podczas ciepłej wody albo nie zna wtedy granicy (MV9). Na
+instancji encji salon należy do obiegu podłogi, więc U1 i U2 oznaczają jako
 podłogówkę tylko pokoje, które zasila tam pierwszy obieg: sypialnię i łazienkę. Te same testy
 uruchamiają U1, U2, N1 i S1 na tych dwóch instancjach i sprawdzają, że przechodzą obok podłogi.
 

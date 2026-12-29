@@ -82,7 +82,7 @@ samego pliku z wynikami.
 - `rooms.py` — własne urządzenia pokoju: czujnik temperatury, który zawodzi, okno, które się
   otwiera.
 - `vt_boiler.py` — centralny kocioł VT decydujący, czy kocioł grzeje.
-- `mixing.py` — MV1 do MV8, obieg za zaworem mieszającym.
+- `mixing.py` — MV1 do MV9, obieg za zaworem mieszającym.
 - `tank.py` — prośba o ciepłą wodę i liczniki zapłonów kotła, na instancji samodzielnej.
 - `upgrade.py` — Y1 i Y2, aktualizacja z zapisanych danych dwóch wcześniejszych bet.
 - `upgrade_stores.py` — zapisane dane, od których zaczynają te scenariusze, i ich sprawdzenia.

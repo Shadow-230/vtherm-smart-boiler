@@ -18,7 +18,7 @@ Step by step:
    room of the plugin's installation a room there; ``settings``; and ``settings/save`` with
    "General" left unanswered — refused, asking for its fields, nothing saved, nothing reloaded.
 4. Mounting, at 1280 px in English and at 390 px in Polish: the dashboard's Overview with the
-   plugin's four widgets, the plugin's tab with its seven pages, each room's thermostat overview
+   plugin's four widgets, the plugin's tab with its nine pages, each room's thermostat overview
    with "This room and the boiler", Configuration with the plugin's settings. In each view: the
    dashboard loaded the plugin, which declares every contribution DB1 knows (``CONTRIBUTIONS``) and
    no other; each expected contribution mounted with the host's props, drawn, showing no error;
@@ -66,7 +66,17 @@ MODULE_PATH = f"/{PLUGIN}_frontend/vtherm-smart-boiler-dashboard.js"
 # pages in order, its four widgets on the Overview, the widget on each thermostat's overview and
 # the entry in Configuration. ``tests/test_j4_dashboard.py`` holds these against those sources.
 TAB = f"{PLUGIN}.tab"
-PAGES = ("overview", "burner", "use", "analyses", "journal", "status", "settings")
+PAGES = (
+    "overview",
+    "burner",
+    "analyses",
+    "use",
+    "analyses_energy",
+    "analyses_diagnostics",
+    "journal",
+    "status",
+    "settings",
+)
 WIDGETS = tuple(f"{PLUGIN}.widget.{name}" for name in ("alarms", "boiler_now", "curve", "last_24h"))
 CURVE_WIDGET = f"{PLUGIN}.widget.curve"  # only where control sets the water (``widgets.ts``)
 ROOM_WIDGET = f"{PLUGIN}.widget.room"

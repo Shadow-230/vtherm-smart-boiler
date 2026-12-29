@@ -85,6 +85,30 @@ where the setpoint lapses by itself and control stays on.
   before — so 1.5 kW is 1500 W on VT 13 and 1000 W on VT 12, and 0.8 kW is 800 W and 0 (off).
   A request to VT's author for both in the API was drafted and never sent; if VT's API ever
   carries them, the exception goes.
+- **The outdoor sensor's silence, for the warning only** (W21, `core/vt_safety.py`; never control).
+  The plugin reads, apart from the rooms' `ZoneState` and `RUNTIME_MEMBERS`, which hold none of it:
+  from each thermostat's `entry_infos`, the outdoor sensor VT names
+  (`external_temperature_sensor_entity_id`), its safety delay (`safety_delay_min`, with no default
+  made up for a missing one) and its safety minimum (`safety_min_on_percent`, VT's 0.5 where it is
+  missing); from the thermostat, through `runtime_readings`, VT's outdoor clock
+  (`last_ext_temperature_measure`), its mode and action, and its off reason
+  `hvac_off_safety_detection`; and the sensor's state, from Home Assistant (the user's own
+  device). The rule, pure, judges only rooms over switches or valves (never over climates, a
+  valve-regulated one included): a room counts once VT has cut it, by VT's safety event `start`
+  (`VThermLink._on_safety_start`, a second listener beside the rooms' trust) or by its off reason,
+  and its outdoor clock is past the delay (past 1.5 times it where the sensor still reads; a
+  cut room counts at once, whatever its duty now, once the sensor has been gone for half the
+  delay, also before its clock passes the delay); or,
+  with the sensor gone for half the delay, while it asks for at least the safety minimum, before VT
+  cuts it. The finding (`OutdoorSilence`) is followed at each refresh inside a `try` that logs
+  once per run of failures. The watch it keeps (VT's last `start` by room, since when each sensor
+  has been gone) stays in `hass.data` across the plugin's reloads. A sensor that keeps its last
+  value is told only after VT's cut; a delay shortened by VT's `set_safety` is not seen.
+- **The restart indicator's sensor, at the form** (W29.3, `config_flow.restart_indicator_error`).
+  Where the user picks another sensor than the stored one and it has a value, the form refuses
+  it (`restart_entity_no_restart`) unless its device class is a time or a duration, or it is a
+  number in a unit of time, or a number with no unit and no state class `measurement`. A stored one
+  is not judged.
 - **The way for the water, for the low-flow warning only.** `ZoneState.water_path` (0 to 1, `None`
   where not known) says how open a room's way for the water is; `ZoneState.water_path_told` says
   whether the room can tell at all, by its thermostat's type and the entities its settings name,
@@ -198,7 +222,8 @@ docs/                                     the documentation, one folder per lang
   water exists), the last
   24 h with the burner's modulation at its bottom where a modulation signal is picked, each shown
   while one of the plugin's entities has a state other than `unavailable`), the
-  tab "Smart Boiler" (`top_tab`) with the page's six views and the settings as its pages (`tab_page`), a
+  tab "Smart Boiler" (`top_tab`) with the page's views and the settings as its pages (`tab_page`;
+  the Analyses sub-tabs are pages under the menu's headings by subject), a
   widget on each VT thermostat (`thermostat_widget`) and the settings as one entry of the dashboard's
   Configuration (`general_config`). Each element is the page's own (`dashboard-views.ts`,
   `dashboard-widgets.ts`, `dashboard-room.ts`, `settings-view.ts`), with no card of its own; their
@@ -225,8 +250,8 @@ docs/                                     the documentation, one folder per lang
   only for the Assist set (`LLM_API_ASSIST`), and only while one of its own entities — enabled,
   of its entry, found in the entity registry — is exposed to the assistant the context names
   (`llm_context.assistant`), as Home Assistant decides it
-  (`exposed_entities.async_should_expose`). It returns `LLMTools`: eight `Tool`s named
-  `vtherm_smart_boiler__…` (`boiler_status`, `alarms`, `journal`, `burner`, `heating_curve`,
+  (`exposed_entities.async_should_expose`). It returns `LLMTools`: nine `Tool`s named
+  `vtherm_smart_boiler__…` (`boiler_status`, `alarms`, `journal`, `burner`, `analyses`, `heating_curve`,
   `rooms`, `hot_water`, `settings`), each with `integration` set and annotated read-only,
   idempotent, not destructive, not open-world, and a short English prompt saying what the plugin
   is and that its tools only read. The journal takes arguments (`probatio`): `hours`, 1 to 168,
@@ -241,11 +266,17 @@ docs/                                     the documentation, one folder per lang
   (I22.19). Since I28.5 the status tool's `control.mixing_circuits` tells each circuit behind a
   mixing valve the plugin runs as Control state does (`circuit`, `drive`, `target`,
   `mixed_water`, `command` with its `command_unit` — Home Assistant's temperature unit for drive
-  A, `%` for B —, `state`, `safety_closed`, `valve_not_closing`), and the curve tool's
+  A, `%` for B —, `state`, `rule`, `safety_closed`, `valve_not_closing`), and the curve tool's
   `mixing_circuits` each one's water (`follows`, `fixed_water`, `slope`, `shift`,
-  `highest_water`, `water_now`, `excess`). Both name an entity only where it is exposed to the assistant asking, else "set, not
-  exposed"; the MQTT top topic and node never by their values — the journal says `redacted`, the
-  settings only set or empty. A call finds the running entry each time; it answers
+  `highest_water`, `water_now`, `excess`). The analyses tool tells the tab Analyses' figures: the
+  starts of the last 28 days, their means and those of each clock hour by the page's own rules
+  (`core/day_starts.py`, as `frontend/src/analyses.ts` has them), and the energy signature of the
+  page's command (`websocket_api.signature_in_use`), each line told by its two ends. Under the
+  warning about VT's outdoor sensor the alarms tool adds `outdoor`: `sensors`, `silent_since`,
+  `rooms_cut` and, where there are any, `rooms_not_exposed`, a number. The mixing circuits' answers
+  name an entity only where it is exposed to the assistant asking, else "set, not exposed"; the
+  MQTT top topic and node never by their values — the journal says `redacted`, the settings only
+  set or empty. A call finds the running entry each time; it answers
   `ToolResult(data=…)` from the builders the page's commands use — `websocket_api.py`'s
   `alarms_view`, `journal_view`, `thermostat_view` and `hot_water_view`, `sensor.py`'s
   `burner_metrics`, `verdict_attributes`, `curve_water_attributes` and `curve_water_now`, the
@@ -350,7 +381,12 @@ the verdict's sensor (key `verdict`, its unique ID and history), says nothing on
 is read by no control code; it covers every day, with or without control, and counts the days
 under control (`days_under_control`); the page puts each reason into words
 (`frontend/src/status.ts`, `reasonSentence`). `core/alarms.py` holds the monitor's alarms, with
-hysteresis so they do not flap. `core/building.py` fits the house's heat loss to the kept days:
+hysteresis so they do not flap. `core/vt_safety.py` (W21) is the pure rule of the alarm
+`outdoor_silent`, "VT gets nothing new from the outdoor sensor" (a warning; attributes `sensors`,
+`silent_since`, `rooms_held`): per room, by VT's outdoor clock, the room is cut or about to be cut
+for the outdoor sensor's silence. Its shares are the plugin's own: half the safety delay for the
+early case, 1.5 times it where the sensor still reads. Where no room's clock can be read, or the
+look fails, the alarm is held, then unknown, never off. `core/building.py` fits the house's heat loss to the kept days:
 the heating days are those below the change point the days show once a week of them lies on
 each side of the threshold in use, else below that threshold; the loss carries its 95 % range
 (`range_share`, kept with the measured value in the main store), from the fit's slope error
@@ -409,7 +445,24 @@ restart); it is journaled with the seconds until control's commands went out aga
 that went out from 5 minutes before to 1 minute after it is the restart's in the breaks
 (`core/breaks.py`), the start after it the restart's in the starts by trigger (`core/starts.py`)
 unless VT's call came after the stop. Its moments are kept with the plugin's downtimes, 200 at
-most. Control sends nothing because of it.
+most. Control sends nothing because of it. A count of its own, for the user, sits beside the
+journal's (W29, `RestartCount` in the same module): every change that shows a restart is looked at,
+and one counts once 10 minutes or more have passed since the last one counted, where the journal's
+quiet slides with every change. The counted moments are kept 8 days, 200 at most, with the latest
+change and since when the indicator is followed; another indicator begins the count anew, a new
+name of the same keeps it. `gateway_health.py` puts the group together once, in the form of the
+boiler's own data (state, readings, facts, lists, notes), for the page's card, the command
+`vtherm_smart_boiler/gateway`, the assistants' status tool and the diagnostics (key
+`gateway_health`). An error in the count is logged once per run and leaves control, the journal
+and the breaks as they are. Information only: no alarm, no limit. Beside it stands the group of the
+boiler's own ignition counts (`ignition_view` in the same module, key `ignition_health`): each
+mapped count's state and value, and its rises over 24 hours and 7 days, counted as the alarm
+"unstable ignition" counts them (`core/alarms.py`, `counter_rises`). There a gateway's reset is no
+rise: the count that stood before the window is known in it, so one that comes back after a moment
+of 0 adds only what lies above it. Nor is the first count of a gateway just added, where the 0 before
+it is all that is known and shorter than an hour (`OPENING_ZERO_S`). One case cannot be told apart:
+a count cleared at the boiler that then jumps to its old value in one report adds nothing. Until the
+recorder's history is read after a start, the rises are `null`.
 `core/dhw_check.py` fits the kept days' hot-water gas against their mean outdoor temperature
 and raises the information issue `dhw_split_suspect` while the slope is clear (28 days, an 8 K
 spread, at least 3 widened standard errors and 3 % of the mean per K).
@@ -616,7 +669,7 @@ number) or `number.set_value` (%) for B — services the control unit allows fro
 (`drive_failed`) and tried again at the next step, and never stops the boiler's control. Its
 status (`MixingDrives.status`) gives Control state's `mixing_circuits` (not recorded; absent
 without such a circuit: `circuit`, `drive`, `target`, `mixed_water`, `command`, `read_back`,
-`state`, `safety`, `valve_not_closing`, `drive_failed`) and, since I29.1, the recorded sensor
+`state`, `rule` (W58: `ValveRule`; `None` for drive A), `safety`, `valve_not_closing`, `drive_failed`) and, since I29.1, the recorded sensor
 `mixing_setpoint_<circuit>` per such circuit (`MixingSetpointSensor`: the setpoint in °C, unknown
 without one; `drive_state` and `safety` as attributes), whose history and the mixed water's sensor's
 the page draws — the installation the page reads names both per circuit (`mixing_sensor`,
@@ -660,14 +713,54 @@ given beside mixing valves only where each can follow it in the same step.
   the loop's 30 s, also with the boiler commanded off. A failed write is tried again at each step
   while X stands (`unwritten_valve`), then dropped. The safety, the claim's end and a hand-back end
   X at once.
-- **After X** two rules change the loop. For `REOPEN_S` (10 min) its integral time is `REOPEN_TI_S`
-  (48 s, not 240 s) while the mixed water is more than `REOPEN_SHORT_K` (1 K) under its target and
-  the fresh flow is at least the new setpoint − 1 K; 5 % a step stays the most. For
-  `HOT_WATER_AFTER_X_S` (60 min, counted from the step) the valve does not open during hot water nor
-  for `HOT_WATER_TAIL_S` after it, and closes only where the mixed water is above the neutral zone.
-  This holds only where hot water has priority (`dhw_priority`). A safety close, the claim's end, a
-  hand-back, a restart and a clock set back to before their start end both rules; an X that never
-  went out starts neither.
+- **After X** the loop reopens more quickly. For `REOPEN_S` (10 min) its integral time is
+  `REOPEN_TI_S` (48 s, not 240 s) while the mixed water is more than `REOPEN_SHORT_K` (1 K) under
+  its target and the fresh flow is at least the new setpoint − 1 K; 5 % a step stays the most. A
+  safety close, the claim's end, a hand-back, a restart and a clock set back to before its start
+  end it; an X that never went out starts none. Hot water has rules of its own, below.
+
+**A valve while hot water heats, and water far too warm (W58; drive B only).** `drive_valve` takes
+`setpoint` (the one this step commands) and `hot_water_believed`, and keeps its meaning for a call
+without them. While X stands, none of these rules moves the valve; they begin with the first loop
+step after it. At a loop step, commanded to heat, in this order: the loop's move; R1; R5; the
+bounds (−20 to +5 %, 0 to 100 %); last, R2's limit.
+
+- **Hot water for the valves** (`Control._valves_draw`): "Hot water has priority" (`dhw_priority`)
+  and hot water now or within `HOT_WATER_TAIL_S` (`_hot_water_lately`), for `HOT_WATER_MOST_S`
+  (2 h) of one run at most. The run's start is the mark `_dhw_run_since`, one for the house, set
+  where `_dhw_seen_at` is set (`_note_draw`): a gap of up to 120 s is no break, whatever told the
+  hot water. It is **believed** for `HOT_WATER_BELIEVED_S` (20 min) and the tail, and is **told**
+  then. `core/stuck_draw.py` cannot say how long hot water has lasted for a valve, so it is not
+  used. A restart or a reload begins the run anew; a clock set back by more than 120 s does too.
+- **R1:** while told, the move is `min(0, move)` where the mixed water is more than 0.5 K over the
+  target, else 0. The same where hot water lasts and the boiler's water is unknown.
+- **R2, the limit** (`wide_open`): `100 × (6 / (max(flow, T + 1) − T + 5)) ^ WATER_SHARE_POWER`
+  (0.6) per cent, where 6 is `X_RETURN_BELOW_K` + `X_WATER_ABOVE_K` and 5 is `X_RETURN_BELOW_K`.
+  `position = min(position, limit)` while told and the flow is more than `HOT_WATER_RISE_K` (5 K)
+  above the setpoint; `min(position, HOT_WATER_WIDER × limit)` (1.5) once hot water is no longer
+  believed. It closes at once and whole, also by more than 20 %, and never opens the valve. It
+  remembers nothing: it is worked out anew at each step from that step's target and flow, so a
+  changed target, a second draw, a restart or a failed write need no rule of their own.
+- **R3, the quicker reopening:** at every step with hot water, commanded to heat, with X not
+  standing and the setpoint a finite number, `x_over_at` is set to now, so the 48 s of the
+  reopening hold from the 22nd minute of a long hot water and for `REOPEN_S` (10 min) after the
+  last step with hot water. While told, R1 lets nothing open.
+- **R5, closing in proportion** (`_in_proportion`): where `over` (the mixed water − T) is more than
+  `min(CLOSE_IN_PROPORTION_K (3), max(0, highest − T) + VALVE_DEADBAND_K)`: the place is
+  `position × (5 / (5 + over)) ^ WATER_SHARE_POWER`, and the move is `min(move, max(place −
+  position, −CLOSE_IN_PROPORTION_STEP_PCT))` (10 points). With or without hot water, never less
+  closing than the loop.
+- **`ValveRule`** (a `StrEnum`) tells which rule holds the valve, worked out at every step at which
+  the drive is decided, the first that is true: `step` (X stands), `hot_water_limit` (a limit of
+  R2 applies and the position is no lower than it − 1 %), `hot_water` (only closing), `proportion`
+  (R5 applies), `reopening` (the integral time is 48 s), `loop`. It is `ValveDrive.rule`, which
+  does not count where two drives are compared, and is `None` where the valve is closed, held,
+  handed back or on a controller's target.
+- Without the boiler's measured water a step commands nothing (`_boiler_link`): the valve stands
+  where it is, the safety apart, and after five such minutes within ten control hands back and the
+  valve closes. R1's case of an unknown water is a guard for it. A safety close, a hand-back and
+  "Hot water has priority" off (then R1 to R4 do nothing; R5 holds) keep their place in the order of
+  precedence.
 
 **The circuit the boiler mixes (`core/second_circuit.py`, `second_drive.py`; W32).** A circuit of
 the kind `through_boiler` (`CircuitControl.THROUGH_BOILER`, at most one) has its own water written
@@ -755,7 +848,9 @@ the hand-back's watch and "no sign the boiler heats" judge nothing. Control read
 active", else the flame on while "heating active" is off —, but a run read on for over 2 h without
 a break (`STUCK_DRAW_S`; an unknown stretch is no break, a reading off ends it), its start from the
 history, is no draw. A warning names the signal (`hot_water_signal_stuck`,
-`heating_signal_stuck_off`) until it does the other thing once.
+`heating_signal_stuck_off`) until it does the other thing once. A mixing valve the plugin runs
+judges hot water by a mark of its own (`_dhw_run_since`, 20 minutes believed, 2 hours at most; see
+"A valve while hot water heats" above), not by this module.
 
 **Relay (`core/relay.py`).** An on/off boiler switched by a relay: what is written to it, what
 its reported state means, and whether the boiler shows that it heats.
@@ -906,7 +1001,7 @@ Node.js comes from `scripts/bootstrap_node.sh` into `.tools/node/`.
 
 ### The page: WebSocket commands
 
-`websocket_api.py` holds what the page, the cards and the VTherm Dashboard read, nine read-only
+`websocket_api.py` holds what the page, the cards and the VTherm Dashboard read, ten read-only
 WebSocket commands for any signed-in user, each answering from the running entry (else the error
 `not_running`):
 
@@ -935,7 +1030,21 @@ WebSocket commands for any signed-in user, each answering from the running entry
   difference is shown) — and the gas meter's unit (none without a meter: the gas is then estimated
   in the unit of the boiler's gas figures); each day kept since I10.7 holds its heating starts hour
   by hour from its start (`hourly_starts`, 23 or 25 hours at a clock change), which the page places
-  at their clock hours; days kept before have none and still read;
+  at their clock hours; days kept before have none and still read.
+  The signature is fitted over the days of the gas source in use only; the weeks' band keeps every
+  day, as it always did, from a signature of its own. The answer also holds:
+  `gas_source`, where the days' gas comes from — `meter`, `modulation` (an estimate from the
+  modulation and both gas rates), `none` (gas use is on and nothing feeds it), `off` (gas use is
+  switched off) or `not_offered` (an oil boiler: the settings have no gas fields); the unit's text
+  of the page goes by it, so a meter whose unit is not known now is not called an estimate;
+  `gas_rates_offered`, whether the settings can offer the gas rates at all (not for an electric or
+  an oil boiler, nor for a relay that reads nothing else; a fuel that is not said keeps them
+  offered); in `signature`, `left_out`, the days that would be shown but for their gas source,
+  and, for each group (`observing`, `control`), `days` and `spread_k`, its heating days and the
+  kelvins their outdoor temperatures spread over (`null` without a day), which the page uses to
+  say why a group has no line; and, for each day, `unseen_hours` (the hours of the day in which
+  the flame was known for less than 90 %, so the page tells an hour with no starts from an hour
+  with no data; `null` on a day kept before) and `gas_key`;
 - `vtherm_smart_boiler/burns` — the burns of the monitor's last analysis as it classified them
   (heating, hot water, unknown), so the page draws the monitor's own; with `start` and `end`
   (I18.1), those of the page's time range instead, within the plugin's 8 days of history and never
@@ -981,6 +1090,17 @@ WebSocket commands for any signed-in user, each answering from the running entry
   `water_unknown_rooms`, `None` where control does not say), none of them for a room left outside
   on purpose (W32, `websocket_api.room_water_view`); for one VT's central boiler does not count,
   whether the user left it out on purpose (I14.8); for a parent, the thermostats it drives;
+- `vtherm_smart_boiler/gateway` (W29) — how often the boiler's interface restarted: `at` and
+  `gateway`, the group "The boiler's interface" in the form of the boiler's own data (`state`,
+  `readings`, `facts`, `lists`, `notes`; `gateway_health.py`), or `null` where the unit that runs
+  control follows no restart indicator. The facts: `restarts_24h`, `restarts_7d` (`null` while the
+  indicator cannot be read), `more`, `last_restart` and `since`. Beside it `ignition`, the boiler's
+  own counts in the same form, or `null` where neither unsuccessful burner starts nor a flame signal
+  too low is mapped: a reading for each mapped count (`signal`, `state`, `value`, `reported_at`), the
+  facts `failed_ignitions_24h`, `failed_ignitions_7d`, `flame_losses_24h` and `flame_losses_7d`
+  (`null` while not known, never 0 for it), and the notes `counted_since` and `zero`, each with its
+  `signal`. The card "The boiler and its interface" in the part "Diagnostics" of the tab Analyses
+  asks it every 60 seconds while it is open;
 
 and two writes, for an administrator only:
 
@@ -1283,6 +1403,21 @@ or end not a number, ending before it starts, not 22 to 26 hours long, ending mo
 after now (up to a day ahead is a clock set back, and kept), or holding a negative or endless
 count, time or amount. One warning names the days dropped and why; the others are kept.
 
+**Two stored fields of a day (W63).** `unseen_hours` is a list of different whole numbers from 0 to
+25, read back only so; anything else reads as none and never drops the day. A day kept before has
+none, and it is not filled in later. `gas_key` is a text, the key of the gas source the day was
+measured with: for the meter, its registry source and whether the boiler heats hot water; for the
+modulation, both gas rates, its registry source and scale and the hot water. A stored value that is
+no text reads as empty and never drops the day. Each day the plugin adds takes the key in force.
+At loading, every day without a key takes the key in force, whatever its settings, where there is
+one, and a save is scheduled. Two limits follow:
+
+- A gas source changed while the days had no key stays unseen: before that first load, while no
+  source was in force, or under an older plugin version, which drops the field. Between keyed
+  days every change is told apart.
+- A meter that is not in Home Assistant's entity registry is known by its entity ID, so renaming it
+  counts as another meter, as does a meter that gets a registry entry later. A meter that keeps its entity and changes its unit is not noticed.
+
 **The journal** (`journal.py`, its rules in `core/journal.py`) has a store of its own too,
 `<domain>.<entry_id>.journal`, so the entry's main store and its version stay as they are. It
 keeps what the plugin decided and why, for the Smart Boiler page: the plugin's starts and stops,
@@ -1359,8 +1494,10 @@ entry's other stores when the entry is removed.
 
 **The last-run record** (the `alive` store, `<domain>.<entry_id>.alive`, version 1) holds when the
 plugin was last known to run (`alive_at`), its downtimes within the rolling history (`down`), the
-restarts of the boiler's interface (`interface_restarts`) and a token of Home Assistant's run
-(`run`). It has a store of its own, so the entry's store is not written often. Written every 10
+restarts of the boiler's interface (`interface_restarts`), the count of those restarts for the
+user (`interface_watch`: the indicator's entity ID, since when it is followed, the counted moments
+and the last restart; with a copy in the entry's store, read from the other where one is missing
+or damaged) and a token of Home Assistant's run (`run`). It has a store of its own, so the entry's store is not written often. Written every 10
 minutes (provisional, K4) and at a clean stop, never before the stores were read; after a crash the
 downtime starts at its last write. A write that fails is logged. It goes with the entry's other
 stores when the entry is removed.
@@ -1436,6 +1573,7 @@ control or of a signal keeps its own rule, as before.
 | `circuit_water_needed` | persistent, fixable | circuits that have not said which water they get (W32): two or more fed straight from the boiler, or one run by other automation; gone once each is answered or removed |
 | `floor_water_choice` | persistent, fixable | a floor that shares a straight circuit with radiators and whose water was never chosen; judged at each refresh, kept as it is until VT's rooms are known, gone with any answer |
 | `floor_limit_high` | persistent, fixable | a floor's highest water above 55 °C never confirmed, where neither question above is open, which would ask it too; judged and kept as `floor_water_choice`, gone once it is confirmed or lowered |
+| `vt_outdoor_silent_<entry_id>` | live state | VT gets nothing new from its outdoor sensor, or is about to cut rooms for it (W21): the alarm's own issue, deleted at the stop and once no room counts |
 | `rooms_silent` | live state | rooms VT gives nothing of while another room is known, 10 minutes (W32, Q1, `core/zone_watch.py`); for information |
 | `boiler_lowest_water`, `lowest_water_suggestion_main_curve` | live state; advice | the boiler's own lowest water found by the probe (W32, Q2); the suggestion of a lowest water judged from the hours of the main curve |
 | `control_latched_probe` | live state | control ended because the boiler did not follow the probe and keeps its own curve while "off" (W32) |
