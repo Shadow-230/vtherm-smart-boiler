@@ -75,14 +75,14 @@ const MENU = {
     ["Burner", ["Burner", "Burner activity"]],
     ["Energy", ["Use", "Energy signature"]],
     ["Diagnostics", ["Diagnostics", "Journal", "Status and alarms"]],
-    ["", ["Settings"]],
+    ["Configuration", ["Settings"]],
   ],
   pl: [
     ["", ["Przegląd"]],
     ["Palnik", ["Palnik", "Praca palnika"]],
     ["Energia", ["Zużycie", "Sygnatura energetyczna"]],
     ["Diagnostyka", ["Diagnostyka", "Dziennik", "Stan i alarmy"]],
-    ["", ["Ustawienia"]],
+    ["Konfiguracja", ["Ustawienia"]],
   ],
 };
 /** The sample's circuits (frontend/preview/index.html): radiators and underfloor. */

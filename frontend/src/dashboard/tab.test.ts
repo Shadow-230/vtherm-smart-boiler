@@ -25,13 +25,13 @@ import {
 import { translations } from "./translations";
 
 const ORDER = ["overview", "burner", "analyses", "use", "analyses_energy", "analyses_diagnostics", "journal", "status"];
-/** The menu as the owner agreed it (2026-12-28): each heading's key with the pages under it. */
+/** The menu as the owner agreed it (2026-12-28 and 29): each heading's key with the pages under it. */
 const MENU: [group: string | undefined, pages: string[]][] = [
   [undefined, ["overview"]],
   ["tab_group.burner", ["burner", "analyses"]],
   ["tab_group.energy", ["use", "analyses_energy"]],
   ["tab_group.diagnostics", ["analyses_diagnostics", "journal", "status"]],
-  [undefined, ["settings"]],
+  ["tab_group.configuration", ["settings"]],
 ];
 
 /** The plugin registered after the dashboard's own plugins, as the dashboard loads them, so the
@@ -92,7 +92,7 @@ describe("the Boiler tab's pages", () => {
     expect(PAGES.map((page) => page.name)).toEqual(ORDER);
   });
 
-  it("has the headings by subject, each once over its own pages, the settings last without one", () => {
+  it("has the headings by subject, each once over its own pages, the settings last", () => {
     const { host } = registered();
     const runs: [string | undefined, string[]][] = [];
     for (const entry of host.menu(TAB_ID)) {
@@ -107,8 +107,8 @@ describe("the Boiler tab's pages", () => {
 
   it("gives each heading its text in English and in Polish", () => {
     const told = (language: string) => MENU.flatMap(([group]) => (group ? [translations.resolve(language, group)] : []));
-    expect(told("en")).toEqual(["Burner", "Energy", "Diagnostics"]);
-    expect(told("pl")).toEqual(["Palnik", "Energia", "Diagnostyka"]);
+    expect(told("en")).toEqual(["Burner", "Energy", "Diagnostics", "Configuration"]);
+    expect(told("pl")).toEqual(["Palnik", "Energia", "Diagnostyka", "Konfiguracja"]);
   });
 
   it("keeps the order wherever a later part puts its own page", () => {

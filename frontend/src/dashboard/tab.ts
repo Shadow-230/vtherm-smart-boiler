@@ -3,7 +3,7 @@
 // views, Status and alarms among them (all the plugin's views, the owner's decision 8), in the
 // page's order (`panel.ts`, `TABS`) — each page the very view the page shows under that tab, so the
 // two cannot drift apart. The menu has headings, as other plugins' entries have (the owner,
-// 2026-12-28): the burner, the energy and the diagnostics, by subject, so the page's tab Analyses is
+// 2026-12-28 and 29): the burner, the energy, the diagnostics and the settings, by subject, so the page's tab Analyses is
 // no entry of its own here — its three sub-tabs are a page each under the heading they belong to,
 // and no second row of tabs stands in a page. The tab stands right before the dashboard's "VT add-ons"
 // (plan-u-dashboard-ui.md, decision 3, U5).
@@ -29,11 +29,13 @@ export const TAB_ID = `${PLUGIN_ID}.tab`;
 export const ADD_ONS_TAB = "core_complements.top.complements";
 
 /** The menu's headings, each a key of the plugin's texts. The dashboard draws one above each run of
- * pages that name it, and folds none; the Overview and the settings have none. */
+ * pages that name it, and folds none; the Overview has none. The settings' page (`settings.ts`) has
+ * its own, as the dashboard leaves no space before a page without one. */
 export const MENU_GROUPS = {
   burner: "tab_group.burner",
   energy: "tab_group.energy",
   diagnostics: "tab_group.diagnostics",
+  configuration: "tab_group.configuration",
 } as const;
 
 /** The tab's pages in order: each one's name — its title's key under `tab.` and its id's end —,

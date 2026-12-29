@@ -21,7 +21,8 @@ function _() {
 var v = `${e}.tab`, y = "core_complements.top.complements", b = {
 	burner: "tab_group.burner",
 	energy: "tab_group.energy",
-	diagnostics: "tab_group.diagnostics"
+	diagnostics: "tab_group.diagnostics",
+	configuration: "tab_group.configuration"
 }, x = [
 	{
 		name: "overview",
@@ -101,6 +102,7 @@ var v = `${e}.tab`, y = "core_complements.top.complements", b = {
 		tab: v,
 		title: "tab.settings",
 		icon: "mdi:cog-outline",
+		group: b.configuration,
 		component: m,
 		placement: { last: !0 }
 	}]
@@ -450,7 +452,8 @@ var de = {
 	tab_group: {
 		burner: "Burner",
 		energy: "Energy",
-		diagnostics: "Diagnostics"
+		diagnostics: "Diagnostics",
+		configuration: "Configuration"
 	},
 	widget: {
 		room: {
@@ -557,7 +560,8 @@ var de = {
 	tab_group: {
 		burner: "Palnik",
 		energy: "Energia",
-		diagnostics: "Diagnostyka"
+		diagnostics: "Diagnostyka",
+		configuration: "Konfiguracja"
 	},
 	widget: {
 		room: {

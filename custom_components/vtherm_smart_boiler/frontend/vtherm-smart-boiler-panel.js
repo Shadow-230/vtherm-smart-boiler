@@ -1484,7 +1484,8 @@ var Pe = {
 			tab_group: {
 				burner: "Burner",
 				energy: "Energy",
-				diagnostics: "Diagnostics"
+				diagnostics: "Diagnostics",
+				configuration: "Configuration"
 			},
 			widget: {
 				room: {
@@ -2589,7 +2590,8 @@ var Pe = {
 			tab_group: {
 				burner: "Palnik",
 				energy: "Energia",
-				diagnostics: "Diagnostyka"
+				diagnostics: "Diagnostyka",
+				configuration: "Konfiguracja"
 			},
 			widget: {
 				room: {

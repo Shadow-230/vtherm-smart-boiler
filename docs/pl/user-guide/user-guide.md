@@ -2752,8 +2752,8 @@ nie zależą.
 **Zakładka Smart Boiler** na górnym pasku panelu ma jako swoje strony karty strony Smart Boiler.
 Stoją w menu po lewej, podzielonym nagłówkami według tematu: **Przegląd** z zakresem czasu, potem
 **Palnik** (**Palnik**, **Praca palnika**), **Energia** (**Zużycie**, **Sygnatura energetyczna**),
-**Diagnostyka** (**Diagnostyka**, **Dziennik**, **Stan i alarmy**) i na końcu **Ustawienia**.
-Przegląd i Ustawienia nie mają nagłówka. Nagłówki są zawsze rozwinięte. Na telefonie menu
+**Diagnostyka** (**Diagnostyka**, **Dziennik**, **Stan i alarmy**) i na końcu
+**Konfiguracja** (**Ustawienia**). Przegląd nie ma nagłówka. Nagłówki są zawsze rozwinięte. Na telefonie menu
 otwiera przycisk u góry. Zakładka strony **Analizy** nie jest tam osobną pozycją: jej trzy
 podzakładki są stronami pod swoimi tematami, a rząd przycisków nie jest rysowany. Na samej
 stronie Smart Boiler nic się nie zmienia.

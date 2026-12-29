@@ -1135,7 +1135,8 @@
     "tab_group": {
       "burner": "Palnik",
       "energy": "Energia",
-      "diagnostics": "Diagnostyka"
+      "diagnostics": "Diagnostyka",
+      "configuration": "Konfiguracja"
     },
     "widget": {
       "room": {

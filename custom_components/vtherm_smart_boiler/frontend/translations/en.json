@@ -1135,7 +1135,8 @@
     "tab_group": {
       "burner": "Burner",
       "energy": "Energy",
-      "diagnostics": "Diagnostics"
+      "diagnostics": "Diagnostics",
+      "configuration": "Configuration"
     },
     "widget": {
       "room": {

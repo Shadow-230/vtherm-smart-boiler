@@ -12,8 +12,8 @@ and in the VTherm Dashboard, light and dark, in English and in Polish.
 ## Sub-tabs
 
 The owner, 2026-12-28: in the VTherm Dashboard the three sub-tabs are pages of the menu, under
-headings by subject (Burner, Energy, Diagnostics); the row of buttons stays on the plugin's own
-page only.
+headings by subject (Burner, Energy, Diagnostics; and, on 2026-12-29, Configuration over the
+settings); the row of buttons stays on the plugin's own page only.
 
 **W63-D1 Three sub-tabs, always all three.** New file `frontend/src/analyses-sections.ts`:
 

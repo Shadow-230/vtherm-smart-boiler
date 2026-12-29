@@ -4,7 +4,7 @@
 // options flow —, so it draws its own save actions; the menu shows the state it last read.
 import type { Contributions } from "@vtherm/dashboard-sdk";
 import { settingsStatus } from "./settings-status";
-import { TAB_ID } from "./tab";
+import { MENU_GROUPS, TAB_ID } from "./tab";
 import { PLUGIN_ID, SETTINGS_TAG } from "./tags";
 
 /** The Configuration menu's entry. */
@@ -28,6 +28,7 @@ export const contributions = {
       tab: TAB_ID,
       title: "tab.settings",
       icon: "mdi:cog-outline",
+      group: MENU_GROUPS.configuration,
       component: SETTINGS_TAG,
       placement: { last: true },
     },

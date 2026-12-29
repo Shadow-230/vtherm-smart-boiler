@@ -2669,8 +2669,8 @@ do not depend on this.
 **The tab Smart Boiler** in the dashboard's top bar has the Smart Boiler page's tabs as its pages.
 They are in a menu on the left, divided by headings by subject: **Overview** with its time range, then
 **Burner** (**Burner**, **Burner activity**), **Energy** (**Use**, **Energy signature**),
-**Diagnostics** (**Diagnostics**, **Journal**, **Status and alarms**), and **Settings** last.
-Overview and Settings have no heading. The headings are always open. On a phone a button
+**Diagnostics** (**Diagnostics**, **Journal**, **Status and alarms**) and, last,
+**Configuration** (**Settings**). Overview has no heading. The headings are always open. On a phone a button
 at the top opens the menu. The page's tab **Analyses** is no entry of its own there: its three
 sub-tabs are pages under their subjects, and the row of buttons is not drawn. On the Smart Boiler
 page itself nothing changes.

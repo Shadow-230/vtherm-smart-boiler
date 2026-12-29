@@ -33,7 +33,8 @@ are GitHub pre-releases.
   and the energy signature gives its result first and says what is missing where it has none. Days
   measured with another gas source are left out of the signature. Before, the starts were a grid of hours and
   the signature showed figures such as R² and the balance temperature. In the VTherm Dashboard
-  the pages stand under the headings Burner, Energy and Diagnostics.
+  the pages stand under the headings Burner, Energy, Diagnostics and
+  Configuration.
 
 ### Fixed
 

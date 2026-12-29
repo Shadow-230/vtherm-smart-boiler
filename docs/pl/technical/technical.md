@@ -227,7 +227,7 @@ docs/                                     dokumentacja, osobny katalog na każdy
   gdy wybrano sygnał modulacji, każdy pokazany, gdy któraś z encji
   wtyczki ma stan inny niż `unavailable`), zakładka „Smart Boiler” (`top_tab`) z widokami
   strony i ustawieniami jako jej stronami (`tab_page`; podzakładki Analiz są stronami pod
-  nagłówkami menu Palnik, Energia i Diagnostyka), widżet na każdym termostacie VT
+  tematycznymi nagłówkami menu), widżet na każdym termostacie VT
   (`thermostat_widget`) i ustawienia jako jedna pozycja w Configuration panelu (`general_config`).
   Każdy element jest własnym elementem strony (`dashboard-views.ts`, `dashboard-widgets.ts`,
   `dashboard-room.ts`, `settings-view.ts`), bez własnej karty; ich nazwy pochodzą z sekcji
