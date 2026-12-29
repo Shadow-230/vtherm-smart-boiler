@@ -282,7 +282,7 @@ steps: every release collects data for the next one.
 | 0.3.0-rc.1 to rc.4 | 2026-12-26 and 27 | Pre-releases of 0.3.0, each with everything of the one before |
 | 0.3.0 | 2026-12-27 | The boiler's water follows the circuits that call, each circuit with water of its own; the heat loss and the heating threshold shown early; a mixing valve always told to close when its water is too hot; the heating curve in the VTherm Dashboard |
 | 0.3.1 | 2026-12-28 | The low-flow warning reads the valves and relays as they stand, and comes after 5 minutes instead of 15 |
-| 0.3.2 | aim: to be set | The rest of W58: a mixing valve beside hot water and beside a boiler still too cold; a warning about a silent outdoor sensor (W21), the gateway's restarts counted (W29), how to have the gateway ask for the failed ignitions |
+| 0.3.2 | aim: to be set | The rest of W58: a mixing valve beside hot water, and water too warm for its circuit; a warning about a silent outdoor sensor (W21), the gateway's restarts counted (W29), how to have the gateway ask for the failed ignitions |
 | 0.4 | aim: to be set; waits for VT 13.1.0's regular release | Enough water flow and fewer starts: a least sum of valve openings, a valve held until the pump stops, a least burn and a least pause; each off by default |
 | 0.5 | aim: to be set | The boiler's data, read and shown only |
 | 0.6 | aim: to be set | Where the starts come from, observed and counted only |

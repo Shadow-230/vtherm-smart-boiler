@@ -285,7 +285,7 @@ i małymi krokami: każde wydanie zbiera dane dla następnego.
 | 0.3.0-rc.1 do rc.4 | 2026-12-26 i 27 | Wydania wstępne 0.3.0, każde z całą zawartością poprzedniego |
 | 0.3.0 | 2026-12-27 | Woda z kotła dopasowana do obiegów, które wołają, każdy obieg z własną wodą; straty ciepła i próg grzania pokazywane wcześnie; zawór mieszający zawsze dostaje polecenie zamknięcia, gdy jego woda jest za gorąca; krzywa grzewcza w VTherm Dashboard |
 | 0.3.1 | 2026-12-28 | Ostrzeżenie o małym przepływie czyta zawory i przekaźniki takie, jakie są, i pojawia się po 5 minutach zamiast 15 |
-| 0.3.2 | cel: do ustalenia | Reszta W58: zawór mieszający przy robieniu ciepłej wody i przy wciąż za zimnym kotle; ostrzeżenie o milczącym czujniku zewnętrznym (W21), liczone restarty bramki (W29), opis, jak polecić bramce pytać o nieudane zapłony |
+| 0.3.2 | cel: do ustalenia | Reszta W58: zawór mieszający przy robieniu ciepłej wody i przy wodzie za ciepłej dla obiegu; ostrzeżenie o milczącym czujniku zewnętrznym (W21), liczone restarty bramki (W29), opis, jak polecić bramce pytać o nieudane zapłony |
 | 0.4 | cel: do ustalenia; czeka na zwykłe wydanie VT 13.1.0 | Dość przepływu wody i mniej startów: najmniejsza suma otwarć zaworów, zawór trzymany, aż pompa stanie, najkrótszy czas pracy i postój; każde domyślnie wyłączone |
 | 0.5 | cel: do ustalenia | Dane z kotła, tylko odczyt i pokazanie |
 | 0.6 | cel: do ustalenia | Skąd biorą się starty, tylko obserwacja i liczenie |
