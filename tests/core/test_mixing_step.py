@@ -10,6 +10,7 @@ the step goes from 35 to 48 °C with 35 °C measured: X = position x (35 - 25) /
 from __future__ import annotations
 
 import math
+import random
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 
@@ -31,6 +32,7 @@ from custom_components.vtherm_smart_boiler.core.mixing import (
     hand_back_valve,
     position_for,
     unwritten_valve,
+    wide_open,
 )
 
 TARGET = 30.0
@@ -858,3 +860,593 @@ def test_a_reading_stuck_a_little_under_the_new_setpoint_still_closes_the_valve(
 def test_a_highest_equal_to_the_target_keeps_the_mixed_water_too(position: float) -> None:
     found = leap(rise=16.0, drive_s=60.0, position=position, highest_above=0.0)
     assert not found.tripped, found
+
+
+# === W58: a calmer valve (plan-w58-calm-valve.md) ==================================================
+#
+# Written from the plan alone. The plan's core numbers: T = 30, highest 45, setpoint 35, position
+# 60 %, last error 0, mixed 30, a step every 30 s, unless a test says otherwise. "Told" is hot water
+# believed (``hot_water=True``, ``hot_water_believed=True``); "no longer told" is hot water
+# whose belief is over (``hot_water_believed=False``); "dry" is no hot water. Each test names what
+# is written to the valve (the entity's position after each step).
+
+HIGH = 45.0
+SET = 35.0
+FAR = 10.0  # mixed water so far below its target that the loop asks for more than 5 % a step
+
+
+def near(value: float) -> float:
+    """The plan names its positions to a tenth of a percent."""
+    return pytest.approx(value, abs=0.06)
+
+
+def calm(position: float = 60.0, at: float = 0.0, error: float = 0.0) -> Valve:
+    return Valve(regulating(position, at, error))
+
+
+def told(valve: Valve, now: float, mixed: float = TARGET, flow: float | None = 70.0, **kw):
+    """A step in hot water believed: the plan's T = 30, highest 45, setpoint 35."""
+    given = {"maximum": HIGH, "setpoint": SET, "hot_water": True, "hot_water_believed": True}
+    return valve.at(now, mixed, flow=flow, **(given | kw))
+
+
+def late(valve: Valve, now: float, mixed: float = TARGET, flow: float | None = 70.0, **kw):
+    """A step in hot water that is no longer told (R4's 22 minutes are over)."""
+    return told(valve, now, mixed, flow, hot_water_believed=False, **kw)
+
+
+def dry(valve: Valve, now: float, mixed: float = TARGET, flow: float | None = None, **kw):
+    """A step with no hot water."""
+    given = {"maximum": HIGH, "hot_water": False}
+    return valve.at(now, mixed, flow=flow, **(given | kw))
+
+
+def steps(first: float, count: int) -> list[float]:
+    return [first + VALVE_INTERVAL_S * k for k in range(count)]
+
+
+def band(target: float, mixed: float) -> float:
+    """The error the loop keeps: none within the neutral zone."""
+    raw = target - mixed
+    return 0.0 if abs(raw) <= 0.5 + 1e-9 else raw
+
+
+# --- R1: in hot water the valve only closes -------------------------------------------------------
+
+
+def test_w58_r1_told_with_no_step_before_nothing_opens_below_the_target() -> None:
+    valve = calm()
+    for now in steps(30.0, 12):
+        assert told(valve, now, 24.0, flow=36.0) is None
+    assert (valve.position, valve.drive.output) == (60.0, 60.0)
+
+
+def test_w58_r1_told_the_water_too_warm_closes_and_at_30_5_it_stands() -> None:
+    valve = calm()
+    assert told(valve, 30.0, 32.0, flow=36.0) == pytest.approx(60.0 - 5.625)  # 2.5 x 2 + the integral
+    stands = calm()
+    assert told(stands, 30.0, 30.5, flow=36.0) is None
+    assert stands.drive.output == 60.0
+
+
+def test_w58_r1_told_the_water_back_from_34_to_24_opens_nothing() -> None:
+    valve = calm()
+    assert told(valve, 30.0, 34.0, flow=36.0) is not None
+    closed_to = valve.position
+    assert closed_to < 60.0
+    for now in steps(60.0, 6):
+        assert told(valve, now, 24.0, flow=36.0) is None
+        assert valve.drive.output <= closed_to + 1e-9
+    assert valve.position == closed_to
+
+
+def test_w58_r1_a_circuit_that_starts_while_told_stays_at_0_percent() -> None:
+    valve = Valve(ValveDrive())
+    assert told(valve, 30.0, 20.0, flow=36.0) == 0.0  # the first write, closed
+    for now in steps(60.0, 30):
+        assert told(valve, now, 20.0, flow=36.0) is None
+    assert valve.position == 0.0
+    assert valve.drive.output == 0.0
+
+
+@pytest.mark.parametrize("flow", [None, math.nan, math.inf, -math.inf], ids=str)
+@pytest.mark.parametrize("believed", [True, False], ids=["told", "no_longer_told"])
+def test_w58_r1_hot_water_with_the_boiler_s_water_unknown_never_opens_blindly(
+    flow: float | None, believed: bool
+) -> None:
+    """After the 22 minutes while hot water lasts and the flow is unknown, the same holds."""
+    valve = calm()
+    for now in steps(30.0, 8):
+        assert told(valve, now, 24.0, flow=flow, hot_water_believed=believed) is None
+    assert valve.position == 60.0
+    assert told(valve, 270.0, 32.0, flow=flow, hot_water_believed=believed) is not None
+    assert valve.position < 60.0
+
+
+def test_w58_r1_the_last_error_and_the_time_are_kept_up_to_date_so_the_loop_resumes_calmly() -> None:
+    """Hot water told for minutes with the water 6 K short, then over: the first move is the
+    integral's of one step (2.5 / 240 x 6 x 30), not the error's leap of 5 %."""
+    valve = calm()
+    for now in steps(30.0, 10):
+        told(valve, now, 24.0, flow=36.0, setpoint=None)
+    assert valve.drive.output == 60.0
+    dry(valve, 330.0, 24.0, flow=36.0)
+    assert valve.drive.output == pytest.approx(60.0 + SLOW * 6.0)
+
+
+@pytest.mark.parametrize("believed", [True, False], ids=["told", "no_longer_told"])
+def test_w58_hot_water_off_is_no_rule_whatever_the_belief_says(believed: bool) -> None:
+    """R1 to R4 do nothing without hot water: the plain loop, whatever ``hot_water_believed``."""
+    plain, other = calm(), calm()
+    for now in steps(30.0, 6):
+        dry(plain, now, 26.0, flow=90.0)
+        other.at(now, 26.0, maximum=HIGH, flow=90.0, hot_water=False, hot_water_believed=believed)
+    assert plain.writes
+    assert other.writes == plain.writes
+
+
+def test_w58_calls_without_the_new_arguments_keep_their_meaning() -> None:
+    """``setpoint`` defaults to ``None`` and ``hot_water_believed`` to ``True``: hot water alone is
+    believed, as before the change."""
+    by_default, spelled = calm(), calm()
+    for now in steps(30.0, 6):
+        by_default.at(now, 26.0, maximum=HIGH, flow=70.0, hot_water=True)
+        spelled.at(
+            now, 26.0, maximum=HIGH, flow=70.0, hot_water=True, hot_water_believed=True, setpoint=None
+        )
+    assert by_default.writes == spelled.writes == []
+    assert by_default.position == 60.0
+
+
+# --- R2: the limit, told --------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("flow", "expected"),
+    [
+        (70.0, 29.9),
+        (75.0, 28.0),
+        (40.0, None),  # exactly the setpoint + 5 K: no limit
+        (40.1, 57.5),
+        (41.0, 55.5),
+        (46.1, 47.0),
+        (60.0, 34.7),  # at the first told step, whole, by 25 points in one step
+    ],
+)
+def test_w58_r2_told_the_valve_stands_no_wider_than_the_water_allows(
+    flow: float, expected: float | None
+) -> None:
+    valve = calm()
+    written = told(valve, 30.0, flow=flow)
+    if expected is None:
+        assert written is None
+        assert valve.position == 60.0
+        return
+    assert written == near(expected)  # at once and whole, also by over 20 %
+    for now in steps(60.0, 10):  # and it stands
+        assert told(valve, now, flow=flow) is None
+    assert valve.position == near(expected)
+
+
+def test_w58_r2_told_the_water_cool_at_first_then_hot_and_back() -> None:
+    valve = calm()
+    assert told(valve, 30.0, flow=36.0) is None
+    assert told(valve, 60.0, flow=70.0) == near(29.9)
+    for now, flow in zip(steps(90.0, 4), (50.0, 70.0, 50.0, 70.0), strict=True):
+        assert told(valve, now, flow=flow) is None  # nothing, the valve never opens
+    assert valve.position == near(29.9)
+
+
+def test_w58_r2_told_from_25_percent_with_flow_70_nothing_is_written() -> None:
+    valve = calm(25.0)
+    for now in steps(30.0, 6):
+        assert told(valve, now, flow=70.0) is None
+    assert valve.position == 25.0
+
+
+def test_w58_r2_the_limit_then_closing_in_proportion_from_there() -> None:
+    valve = calm()
+    assert told(valve, 30.0, 34.0, flow=70.0) == near(29.9)
+    assert told(valve, 60.0, 34.0, flow=70.0) == near(21.0)
+
+
+def test_w58_r2_the_target_changes_the_limit_at_the_step_it_changes() -> None:
+    higher = calm()
+    told(higher, 30.0, 30.0, flow=36.0)
+    assert told(higher, 60.0, 45.0, flow=70.0, target=45.0, maximum=50.0) == near(38.1)
+    lower = calm()
+    told(lower, 30.0, 30.0, flow=36.0)
+    assert told(lower, 60.0, 25.0, flow=70.0, target=25.0) == near(28.0)
+
+
+@pytest.mark.parametrize("flow", [40.0, 25.0, 0.0, -10.0])
+def test_w58_r2_the_water_at_or_below_the_target_minus_5_k_gives_no_limit_and_no_error(
+    flow: float,
+) -> None:
+    """``max(flow, T + 1)`` keeps the base of the power at 1 or above: nothing is written, nothing
+    raises."""
+    for believed in (True, False):
+        valve = calm()
+        assert told(valve, 30.0, 45.0, flow=flow, target=45.0, maximum=50.0, hot_water_believed=believed) is None
+        assert valve.position == 60.0
+
+
+@pytest.mark.parametrize("gap_s", [60.0, 180.0, 570.0, 600.0, 630.0])
+def test_w58_r2_the_valve_is_never_narrowed_twice_a_second_draw_goes_back_to_the_same_limit(
+    gap_s: float,
+) -> None:
+    """1, 3, 9.5, 10 and 10.5 minutes after the first draw: the limit is worked out anew for the
+    water of the step, so the second draw finds 29.9 % and stands there."""
+    valve = calm()
+    told(valve, 30.0, flow=70.0)
+    told(valve, 60.0, flow=70.0)
+    assert valve.position == near(29.9)
+    start = 60.0 + gap_s
+    for now in every(90.0, start - 30.0):
+        dry(valve, now, FAR, flow=36.0)
+    assert valve.drive.output > 29.9 + 3.0  # it had opened again in between
+    assert told(valve, start, flow=70.0) == near(29.9)
+    for now in steps(start + 30.0, 6):
+        assert told(valve, now, flow=70.0) is None
+    assert valve.position == near(29.9)
+
+
+def test_w58_r2_an_unclean_restart_at_25_8_percent_changes_nothing() -> None:
+    """The drive found at a restart holds where it was written: 25.8 % is under the limit."""
+    valve = Valve(ValveDrive(holding=True, output=25.8, position=25.8))
+    for now in steps(30.0, 6):
+        assert told(valve, now, flow=70.0) is None
+    assert valve.position == 25.8
+
+
+def test_w58_r2_a_minute_of_hot_water_every_5_minutes_narrows_to_the_same_29_9_each_time() -> None:
+    valve = calm()
+    for cycle in range(5):
+        base = 300.0 * cycle
+        told(valve, base + 30.0, 27.0, flow=70.0)
+        told(valve, base + 60.0, 27.0, flow=70.0)
+        assert valve.position == near(29.9), cycle
+        for now in steps(base + 90.0, 8):  # else flow 36, mixed 27
+            dry(valve, now, 27.0, flow=36.0)
+        assert valve.drive.output > 29.9, cycle
+
+
+def test_w58_r2_x_standing_is_not_moved_by_hot_water_and_the_limit_comes_after_it() -> None:
+    """A step of the setpoint, then hot water inside X's two minutes, flow 70: X stands to its end,
+    and at the first loop step after it the limit (X here is 46.2 %, wider than 29.9 %)."""
+    valve = calm()
+    x = 60.0 * 10 / 13  # position x (35 - 25) / (38 - 25): the water 35, the setpoint 35 -> 38
+    assert told(valve, 0.0, flow=35.0, step=WaterStep(35.0, 38.0)) == pytest.approx(x)
+    for now in (30.0, 60.0, 90.0):
+        assert told(valve, now, flow=70.0) is None
+        assert valve.drive.output == pytest.approx(x)
+    seen = {}
+    for now in (120.0, 150.0):
+        told(valve, now, flow=70.0)
+        seen[now] = valve.position
+    assert seen[120.0] == near(29.9) or seen[150.0] == near(29.9)
+    assert valve.position == near(29.9)
+
+
+# --- R2: the limit, no longer told ----------------------------------------------------------------
+
+
+def climb(valve: Valve, count: int, **kw) -> list[float]:
+    """The entity's position after each of ``count`` no-longer-told steps, the water far short."""
+    found = []
+    for now in steps(30.0, count):
+        late(valve, now, FAR, **kw)
+        found.append(valve.position)
+    return found
+
+
+def test_w58_r2_no_longer_told_flow_36_opens_5_percent_a_step_to_the_end() -> None:
+    found = climb(calm(60.0, error=20.0), 10, flow=36.0)
+    assert found == pytest.approx([65, 70, 75, 80, 85, 90, 95, 100, 100, 100])
+
+
+def test_w58_r2_no_longer_told_flow_40_opens_to_86_6_and_stands() -> None:
+    found = climb(calm(60.0, error=20.0), 10, flow=40.0)
+    assert found[:5] == pytest.approx([65, 70, 75, 80, 85])
+    assert found[5:] == [near(86.6)] * 5
+
+
+@pytest.mark.parametrize(
+    ("flow", "expected"), [(50.0, 63.7), (60.0, 52.1), (70.0, 44.8), (80.0, 39.7)]
+)
+def test_w58_r2_no_longer_told_hotter_water_gives_one_whole_step_to_its_limit(
+    flow: float, expected: float
+) -> None:
+    valve = calm(60.0, error=20.0)
+    assert late(valve, 30.0, FAR, flow=flow) == near(expected)
+    for now in steps(60.0, 6):
+        late(valve, now, FAR, flow=flow)
+    assert valve.position == near(expected)
+
+
+@pytest.mark.parametrize("start", [0.0, 5.0])
+def test_w58_r2_what_the_valve_stood_at_before_does_not_matter(start: float) -> None:
+    """From 0 % and from 5 %, flow 70: 5 % a step up to 44.8 %, the same end."""
+    found = climb(calm(start, error=20.0), 12, flow=70.0)
+    expected = [start + 5.0 * k for k in range(1, 9) if start + 5.0 * k < 44.8]
+    assert found[: len(expected)] == pytest.approx(expected)
+    assert found[len(expected) :] == [near(44.8)] * (12 - len(expected))
+
+
+def test_w58_r2_the_water_turning_hot_closes_the_valve_by_over_20_percent_in_one_step() -> None:
+    valve = calm(60.0, error=20.0)
+    for now in steps(30.0, 3):
+        late(valve, now, FAR, flow=36.0)
+    assert valve.position == 75.0
+    assert late(valve, 120.0, FAR, flow=70.0) == near(44.8)
+
+
+@pytest.mark.parametrize(
+    ("target", "maximum", "expected"), [(27.0, HIGH, 43.1), (45.0, 50.0, 57.1)]
+)
+def test_w58_r2_no_longer_told_another_target_another_limit(
+    target: float, maximum: float, expected: float
+) -> None:
+    valve = calm(60.0, error=20.0)
+    assert late(valve, 30.0, FAR, flow=70.0, target=target, maximum=maximum) == near(expected)
+
+
+@pytest.mark.parametrize("flow", [None, math.nan, math.inf], ids=str)
+def test_w58_r2_no_longer_told_the_flow_unknown_nothing_opens_and_too_warm_closes(
+    flow: float | None,
+) -> None:
+    valve = calm(60.0, error=20.0)
+    for now in steps(30.0, 6):
+        assert late(valve, now, FAR, flow=flow) is None
+    assert valve.position == 60.0
+    assert late(valve, 210.0, 32.0, flow=flow) is not None
+    assert valve.position < 60.0
+
+
+def test_w58_r2_the_setpoint_missing_gives_the_limit_as_with_it_when_no_longer_told() -> None:
+    with_it, without = calm(60.0, error=20.0), calm(60.0, error=20.0)
+    assert late(with_it, 30.0, FAR, flow=70.0) == near(44.8)
+    assert late(without, 30.0, FAR, flow=70.0, setpoint=None) == near(44.8)
+
+
+@pytest.mark.parametrize("setpoint", [None, math.nan, math.inf, -math.inf], ids=str)
+def test_w58_r2_told_with_no_usable_setpoint_there_is_no_limit_but_nothing_opens(
+    setpoint: float | None,
+) -> None:
+    """The setpoint is not a finite number: no limit while told. 60 % stands, 32 K closes."""
+    valve = calm()
+    for now in steps(30.0, 4):
+        assert told(valve, now, flow=70.0, setpoint=setpoint) is None
+    assert valve.position == 60.0
+    assert told(valve, 150.0, 32.0, flow=70.0, setpoint=setpoint) == pytest.approx(60.0 - 5.625)
+
+
+@pytest.mark.parametrize("setpoint", [math.nan, math.inf], ids=str)
+def test_w58_r2_no_longer_told_a_setpoint_that_is_no_number_changes_nothing_in_the_limit(
+    setpoint: float,
+) -> None:
+    valve = calm(60.0, error=20.0)
+    assert late(valve, 30.0, FAR, flow=70.0, setpoint=setpoint) == near(44.8)
+
+
+def random_drive(rng: random.Random, at: float) -> ValveDrive:
+    """A regulating valve at a random place, its last error random, its loop due."""
+    position = rng.uniform(0.0, 100.0)
+    error = rng.choice((0.0, rng.uniform(-8.0, 8.0)))
+    return ValveDrive(
+        True, position, error, at - 30.0, position, at - 30.0, DriveState.REGULATING
+    )
+
+
+def call(drive: ValveDrive, now: float, mixed: float, **kw) -> ValveDrive:
+    given = {"target": TARGET, "maximum": HIGH, "claims": True, "closed": False, "heating": True}
+    return drive_valve(drive, mixed=mixed, now=now, **(given | kw))[0]
+
+
+def test_w58_r2_property_never_wider_than_the_same_step_without_the_limit() -> None:
+    """One step each, random drives, setpoint missing so that no quicker reopening differs: no
+    longer told is never wider than the same step without hot water, and equal to it where that
+    ends under the limit."""
+    rng = random.Random(5801)
+    for _ in range(300):
+        now = 1000.0
+        drive = random_drive(rng, now)
+        mixed, flow = rng.uniform(5.0, 45.0), rng.uniform(20.0, 110.0)
+        target, maximum = rng.uniform(25.0, 45.0), rng.uniform(25.0, 50.0)
+        kw = {"target": target, "maximum": maximum, "flow": flow}
+        limited = call(drive, now, mixed, hot_water=True, hot_water_believed=False, **kw)
+        free = call(drive, now, mixed, hot_water=False, **kw)
+        limit = 1.5 * wide_open(min(target, maximum), flow)
+        assert limited.output <= free.output + 1e-9
+        if free.output <= limit - 1e-6:
+            assert limited.output == pytest.approx(free.output)
+        else:
+            assert limited.output == pytest.approx(min(free.output, limit))
+
+
+def test_w58_r1_property_told_never_opens_and_moves_only_where_the_water_is_too_warm() -> None:
+    rng = random.Random(5802)
+    for _ in range(300):
+        now = 1000.0
+        drive = random_drive(rng, now)
+        mixed, flow = rng.uniform(5.0, 45.0), rng.choice((None, rng.uniform(20.0, 110.0)))
+        target, maximum = rng.uniform(25.0, 45.0), rng.uniform(25.0, 50.0)
+        kw = {"flow": flow, "target": target, "maximum": maximum}
+        held = call(drive, now, mixed, hot_water=True, setpoint=SET, **kw)
+        assert held.output <= drive.output + 1e-9
+        assert 0.0 <= held.output <= 100.0
+        too_warm = mixed > min(target, maximum) + 0.5 + 1e-9
+        limited = flow is not None and flow > SET + 5.0
+        if not too_warm and not limited:
+            assert held.output == drive.output  # nothing moves it, up or down
+
+
+# --- R5: closing in proportion, with or without hot water -------------------------------------------
+
+
+def steady(position: float, mixed: float, target: float = TARGET, at: float = 0.0) -> Valve:
+    """A valve whose last error is the one the reading gives: the water steady."""
+    return Valve(regulating(position, at, band(min(target, HIGH), mixed)))
+
+
+def in_proportion(position: float, over: float) -> float:
+    """The plan's place: position x (5 / (5 + over)) ^ 0.6, the step at most 10 points."""
+    return max(position * (5.0 / (5.0 + over)) ** 0.6, position - 10.0)
+
+
+def r5_step(mode: str, valve: Valve, now: float, mixed: float, **kw):
+    """One step in ``mode``: dry, told or no longer told (the water 36: no limit of R2)."""
+    if mode == "dry":
+        return dry(valve, now, mixed, flow=36.0, **kw)
+    return (told if mode == "told" else late)(valve, now, mixed, flow=36.0, **kw)
+
+
+MODES = ["dry", "told", "no_longer_told"]
+
+
+@pytest.mark.parametrize("mode", MODES)
+def test_w58_r5_3_k_too_warm_is_today_s_move(mode: str) -> None:
+    valve = steady(60.0, 33.0)
+    r5_step(mode, valve, 30.0, 33.0)
+    assert valve.drive.output == pytest.approx(60.0 - SLOW * 3.0)
+
+
+@pytest.mark.parametrize("mode", MODES)
+def test_w58_r5_just_over_3_k_the_valve_closes_by_the_step_that_grows_with_its_position(
+    mode: str,
+) -> None:
+    valve = steady(60.0, 33.1)
+    found = []
+    for now in steps(30.0, 6):
+        r5_step(mode, valve, now, 33.1)
+        found.append(valve.position)
+    assert found == pytest.approx([50.0, 40.0, 30.0, 22.5, 16.8, 12.6], abs=0.06)
+
+
+@pytest.mark.parametrize(
+    ("maximum", "mixed", "applies"),
+    [
+        (31.0, 31.5, False),  # room 1 K + 0.5
+        (31.0, 31.6, True),
+        (32.4, 32.9, False),  # room 2.4 K + 0.5
+        (32.4, 33.0, True),
+        (45.0, 33.0, False),  # room beyond 3 K: 3
+        (45.0, 33.1, True),
+        (30.0, 30.5, False),  # highest equal to the target: from just over 0.5 K
+        (30.0, 30.6, True),
+        (28.0, 28.5, False),  # highest below the target: the target is the highest
+        (28.0, 28.6, True),
+        (20.0, 20.6, True),
+    ],
+)
+def test_w58_r5_it_begins_strictly_over_the_room_the_highest_leaves_plus_half_a_kelvin(
+    maximum: float, mixed: float, applies: bool
+) -> None:
+    target = min(TARGET, maximum)
+    valve = Valve(regulating(60.0, 0.0, band(target, mixed)))
+    dry(valve, 30.0, mixed, flow=36.0, maximum=maximum)
+    over = mixed - target
+    if applies:
+        assert valve.drive.output == pytest.approx(in_proportion(60.0, over))
+        assert valve.drive.output < 60.0 - SLOW * over - 1.0  # closes more than today's loop
+    else:
+        assert valve.drive.output == pytest.approx(60.0 + SLOW * band(target, mixed))
+
+
+@pytest.mark.parametrize("mode", MODES)
+def test_w58_r5_at_0_percent_nothing_is_written(mode: str) -> None:
+    valve = steady(0.0, 36.0)
+    for now in steps(30.0, 4):
+        assert r5_step(mode, valve, now, 36.0) is None
+    assert valve.drive.output == 0.0
+
+
+def test_w58_r5_not_with_the_boiler_off_the_valve_is_held() -> None:
+    valve = steady(60.0, 36.0)
+    for now in steps(30.0, 4):
+        assert dry(valve, now, 36.0, flow=36.0, heating=False) is None
+    assert valve.drive.output == 60.0
+    assert valve.drive.state is DriveState.HELD
+
+
+def test_w58_r5_not_while_x_stands() -> None:
+    valve = stepped()
+    for now in (30.0, 60.0, 90.0):
+        assert valve.at(now, 40.0, flow=35.0) is None  # 10 K too warm
+        assert valve.drive.output == pytest.approx(X)
+
+
+def test_w58_r5_the_target_falls_by_5_k_the_reading_unchanged() -> None:
+    valve = calm()  # at its target 35 until now: 60 %, last error 0
+    found = []
+    for now in steps(30.0, 4):
+        dry(valve, now, 35.0, flow=36.0)
+        found.append(valve.drive.output)
+    assert found == pytest.approx([45.9, 35.9, 25.9, 17.1], abs=0.06)
+    before = valve.drive.output
+    for now in steps(150.0, 4):  # the reading then below T
+        dry(valve, now, 28.0, flow=36.0)
+        assert valve.drive.output >= before - 1e-9  # nothing closes further
+        before = valve.drive.output
+
+
+def plain_loop(drive: ValveDrive, now: float, mixed: float, target: float, maximum: float) -> float:
+    """Today's loop, written out from the plan's numbers: 2.5 % per K, integral time 240 s, a
+    neutral zone of 0.5 K, +5 and -20 % a step, no marks."""
+    error = band(min(target, maximum), mixed)
+    dt = min(60.0, now - (drive.loop_at or 0.0))
+    move = 2.5 * (error - (drive.error or 0.0)) + 2.5 / 240.0 * error * dt
+    return max(0.0, min(100.0, drive.output + max(-20.0, min(5.0, move))))
+
+
+def test_w58_r5_property_never_closes_less_than_today_s_loop() -> None:
+    rng = random.Random(5803)
+    for _ in range(400):
+        now = 1000.0
+        drive = random_drive(rng, now)
+        mixed = rng.uniform(5.0, 50.0)
+        target, maximum = rng.uniform(20.0, 45.0), rng.uniform(20.0, 50.0)
+        today = plain_loop(drive, now, mixed, target, maximum)
+        found = call(drive, now, mixed, target=target, maximum=maximum, flow=36.0).output
+        assert found <= today + 1e-9
+        room = min(3.0, max(0.0, maximum - min(target, maximum)) + 0.5)
+        if mixed - min(target, maximum) <= room:
+            assert found == pytest.approx(today)
+
+
+def drift(valve_s: float, behind_s: float, leap_k: float) -> tuple[float, float, float]:
+    """The mixed water leaps by ``leap_k`` while the valve holds the position that kept the target:
+    a valve ``valve_s`` from closed to open, its sensor ``behind_s`` behind. The mixed water is the
+    return (25 °C) and the boiler's water mixed by the valve's real position. Returns the lowest
+    position the valve was written to, its position at the end and the mixed water at the end."""
+    held = 40.0  # the place that kept 30 °C before the leap: 25 + 5 x p / 40
+    gain = (TARGET - 25.0 + leap_k) / held  # K per % after the leap
+    valve = Valve(regulating(held))
+    actual, lowest, readings = held, held, []
+    mixed = 25.0 + gain * actual
+    for second in range(1, 1800 + 1):
+        mixed = 25.0 + gain * actual
+        readings.append(mixed)
+        if second % 30 == 0:
+            seen = readings[max(0, second - 1 - int(behind_s))]
+            dry(valve, float(second), seen, flow=36.0)
+            lowest = min(lowest, valve.position)
+        travel = 100.0 / valve_s
+        actual += max(-travel, min(travel, valve.position - actual))
+    return lowest, actual, mixed
+
+
+LOWEST_PCT = 10.0  # how low the slow valve below may go: the place that holds 30 °C is 18.2 %
+
+
+def test_w58_r5_a_slow_valve_a_reading_behind_and_a_leap_of_6_k_it_opens_again() -> None:
+    """A valve of 240 s, a reading 30 s behind, the mixed water leaping by 6 K: closing in
+    proportion goes on while the reading is behind and the valve overshoots; the loop then opens it
+    again and the water is back at its target. ``LOWEST_PCT`` names how low it may go (the
+    plan's own trials say 5 to 7 % less heat on a steep valve with a reading 1 to 2 minutes
+    behind)."""
+    lowest, final, mixed = drift(240.0, 30.0, 6.0)
+    assert lowest < 18.0  # it went below the place that holds 30 °C (18.2 %)
+    assert lowest > LOWEST_PCT  # and no lower than this
+    assert final > lowest + 1.0  # it opened again
+    assert mixed == pytest.approx(TARGET, abs=1.0)
