@@ -452,13 +452,11 @@ def test_a_second_group_joining_after_them_steps_and_takes_the_valve_to_a_new_x(
     assert both.position == pytest.approx(20.0 * 23 / 35)  # (48 - 25) / (60 - 25)
 
 
-def test_burns_told_as_hot_water_never_open_the_valve_and_each_new_step_starts_another_hour() -> (
-    None
-):
+def test_burns_told_as_hot_water_never_open_the_valve_while_told_and_no_hour_frees_it() -> None:
     """The signal "heating active" is stuck off: every burn reads as hot water, 4 minutes in 10, and
     2 minutes after each still count. The radiators call for 5 minutes at 10 minutes and at 1 hour.
-    While hot water is told the valve never opens, to an hour after the second step; then it does
-    again."""
+    W58: the hour after a step is gone. While hot water is told the valve never opens, whenever the
+    steps came; between the burns it does."""
     both = Together(HOUSE, open_valve(46.0))
     told, opened, opened_hot = [], False, []
     for now in range(0, 3 * 3600, 10):
@@ -482,6 +480,5 @@ def test_burns_told_as_hot_water_never_open_the_valve_and_each_new_step_starts_a
             if hot:
                 opened_hot.append(now)
     assert told == [600, 3600]
-    assert opened
-    assert opened_hot
-    assert min(opened_hot) >= 7200  # an hour after the second step, 6600 s after the first
+    assert opened  # between the burns it opens
+    assert opened_hot == []  # the hour that freed it after the second step is gone
