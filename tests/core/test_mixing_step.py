@@ -1839,9 +1839,10 @@ def test_w58_rule_none_for_a_drive_nothing_has_decided_and_after_the_hand_back()
 
 # --- R3: after hot water the valve opens more quickly ---------------------------------------------
 #
-# R3 is still being tried by the plan's author (2026-12-29): the 48 s may come to apply only at a
-# step without hot water, within 10 minutes of the last step with it. These tests hold the part both
-# readings share: what a step without hot water does after one with it.
+# The plan's R3: the 48 s hold at every step at which hot water lasts (also no longer told) and for
+# 10 minutes after the last step with it. The first block below is what a step without hot water
+# does after one with it; the block "R3's long form" after it is the part the owner may still turn
+# round (the 48 s only after hot water).
 
 QUICK_1_2 = QUICK * 1.2
 SLOW_1_2 = SLOW * 1.2
@@ -1944,3 +1945,94 @@ def test_w58_r3_a_clock_forward_by_an_hour_ends_the_run_too() -> None:
     valve = Valve(regulating(60.0, 9_970.0, 1.2))
     told(valve, 10_000.0, 28.8, flow=36.0)
     assert reopens(valve, 10_000.0 + 3_600.0) == pytest.approx(2.5 / 240.0 * 1.2 * 60.0)
+
+
+# --- R3's long form: the 48 s while hot water lasts and is no longer told ------------------------
+#
+# ONE BLOCK, so that it is easy to turn round: if the owner chooses that the 48 s hold only after
+# hot water, these tests change as a whole (the pace in the first four becomes the ordinary one, and
+# ``rule`` in the fifth is not ``reopening`` while hot water lasts).
+
+
+def paces(valve: Valve, count: int, **kw) -> list[float]:
+    """The loop's move at each of ``count`` steps of hot water no longer told, 30 s apart."""
+    found = []
+    for now in steps(30.0, count):
+        before = valve.drive.output
+        late(valve, now, **kw)
+        found.append(valve.drive.output - before)
+    return found
+
+
+def test_w58_r3_long_no_longer_told_flow_36_mixed_24_opens_at_the_48_s_pace_up_to_the_limit() -> (
+    None
+):
+    """The plan's own case: 6 K short, 5 % a step (2.5 / 48 s asks for more), up to the limit."""
+    valve = calm(20.0, error=6.0)
+    assert paces(valve, 3, mixed=24.0, flow=36.0) == pytest.approx([5.0] * 3)
+    ordinary = calm(20.0, error=6.0)  # the same without the marks: 2.5 / 240 x 6 x 30 = 1.9 %
+    for now in steps(30.0, 3):
+        dry(ordinary, now, 24.0, flow=36.0)
+    assert ordinary.drive.output == pytest.approx(20.0 + 3 * SLOW * 6.0)
+    limited = calm(60.0, error=6.0)
+    found = []
+    for now in steps(30.0, 8):
+        late(limited, now, 24.0, flow=40.0)  # the limit here is 86.6 %
+        found.append(limited.position)
+    assert found[:5] == pytest.approx([65, 70, 75, 80, 85])
+    assert found[5:] == [near(86.6)] * 3
+
+
+def test_w58_r3_long_the_48_s_pace_holds_past_10_minutes_for_as_long_as_hot_water_lasts() -> None:
+    valve = calm(20.0, error=1.2)
+    moves = paces(valve, 36, mixed=28.8, flow=36.0)  # 18 minutes of it
+    assert moves == pytest.approx([QUICK_1_2] * 36)
+
+
+@pytest.mark.parametrize("flow", [33.9, 20.0])
+def test_w58_r3_long_the_ordinary_pace_where_the_flow_is_under_the_setpoint_less_1_k(
+    flow: float,
+) -> None:
+    valve = calm(20.0, error=1.2)
+    assert paces(valve, 6, mixed=28.8, flow=flow) == pytest.approx([SLOW_1_2] * 6)
+
+
+@pytest.mark.parametrize("setpoint", [None, math.nan], ids=str)
+def test_w58_r3_long_the_ordinary_pace_where_the_setpoint_is_missing_from_the_start(
+    setpoint: float | None,
+) -> None:
+    valve = calm(20.0, error=1.2)
+    assert paces(valve, 36, mixed=28.8, flow=36.0, setpoint=setpoint) == pytest.approx(
+        [SLOW_1_2] * 36
+    )
+
+
+@pytest.mark.parametrize(
+    ("flow", "position", "expected"),
+    [
+        (36.0, 50.0, "reopening"),  # no limit at all
+        (40.0, 50.0, "reopening"),  # the limit is 86.6 %: well below it
+        (40.0, 85.7, "hot_water_limit"),  # 0.9 % below the limit: at it
+        (40.0, 85.5, "reopening"),  # 1.1 % below the limit: not at it
+    ],
+)
+def test_w58_r3_long_rule_reads_reopening_below_the_limit_less_1_percent(
+    flow: float, position: float, expected: str
+) -> None:
+    """A step between two loop steps (the position stays), hot water no longer told, the water
+    1.2 K short and the boiler's water warm enough for the 48 s."""
+    valve = Valve(regulating(position, 20.0, 1.2))
+    late(valve, 30.0, 28.8, flow=flow)
+    assert valve.drive.output == position
+    assert rule(valve) == expected
+
+
+@pytest.mark.parametrize("setpoint", [None, math.nan], ids=str)
+def test_w58_r3_long_told_mixed_31_5_flow_70_closes_from_60_to_55_8_with_the_setpoint_missing(
+    setpoint: float | None,
+) -> None:
+    """The plan's figure 55.8 % is the one for the water 1.5 K too warm (2.5 x 1.5 + 2.5 / 240 x
+    1.5 x 30); for 32 it is 54.4 % (``test_w58_r2_told_with_no_usable_setpoint…``)."""
+    valve = calm()
+    assert told(valve, 30.0, 31.5, flow=70.0, setpoint=setpoint) == pytest.approx(55.78, abs=0.06)
+    assert rule(valve) == "hot_water"
