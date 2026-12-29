@@ -612,18 +612,18 @@ To, co wtyczka może zrobić, zależy od tego, co integracja potrafi zapisać:
     własny ogranicznik podłogi jest nadal potrzebny.
   - **Jego zawór, gdy grzeje się c.w.u., i woda o wiele za ciepła** (W58, decyzja właściciela z
     2026-12-29; tylko napęd B; reguły działają tylko tam, gdzie c.w.u. ma priorytet, oprócz
-    ostatniej). Gdy grzeje się c.w.u. albo grzała w ostatnich 2 minutach, zawór tylko się
-    przymyka i stoi nie szerzej niż położenie szeroko otwartego zaworu dla zmierzonej wody kotła
-    (cel obiegu, powrót przyjęty 5 K poniżej, potęga 0,6 dla krzywej zaworu). Ciepłej wodzie wierzy
-    się przez 20 minut i 2 ogona; potem, dopóki sygnał trwa, zawór może się otworzyć do 1,5 raza tej
-    granicy, a po 2 godzinach jest wolny. Gdy może się już otwierać, czas całkowania pętli to 48 s,
-    jak po wzroście, od 22. minuty długiej c.w.u. i przez 10 minut po każdej c.w.u. Z c.w.u. lub
-    bez niej woda zmieszana o ponad 3 K powyżej celu (mniej, gdy najwyższa woda jest blisko celu)
-    zamyka zawór o część jego położenia, najwyżej o 10 % na krok. Bez odczytu wody kotła zawór w
-    c.w.u. tylko się przymyka. `rule` w Stanie sterowania mówi, która z sześciu reguł trzyma
-    zawór. Wartości i to, które z nich opierają się tylko na symulacji, są w tabeli własnych wartości
-    wtyczki (niżej); **żaden producent nie ustawia zaworu według wody kotła**, a żaden zmierzony
-    dom nie potwierdza tych reguł.
+    ostatniej). Gdy grzeje się c.w.u. albo grzała w ostatnich 2 minutach, zawór tylko się przymyka i
+    stoi nie szerzej niż położenie szeroko otwartego zaworu dla zmierzonej wody kotła (cel obiegu,
+    powrót przyjęty 5 K poniżej, potęga 0,6 dla krzywej zaworu). Ciepłej wodzie wierzy się przez 20
+    minut i 2 ogona; potem, dopóki sygnał trwa, zawór może się otworzyć do 1,5 raza tej granicy, a
+    po 2 godzinach jest wolny. Gdy może się już otwierać, czas całkowania pętli to 48 s, jak po
+    wzroście, od 22. minuty długiej c.w.u. i przez 10 minut po każdej c.w.u. Z c.w.u. lub bez niej
+    woda zmieszana o ponad 3 K powyżej celu (mniej, gdy najwyższa woda jest blisko celu) zamyka
+    zawór o część jego położenia, najwyżej o 10 % na krok. Bez odczytu wody kotła zawór się nie
+    rusza, chyba że zamyka go zabezpieczenie. `rule` w Stanie sterowania
+    mówi, która z sześciu reguł trzyma zawór. Wartości i to, które z nich opierają się tylko na
+    symulacji, są w tabeli własnych wartości wtyczki (niżej); **żaden producent nie ustawia zaworu
+    według wody kotła**, a żaden zmierzony dom nie potwierdza tych reguł.
   - **Jego wezwanie i roszczenie:** obieg wzywa, gdy wzywa któryś z jego pokoi (decyzja VT dla
     każdego pokoju). Rości do wody kotła, dopóki wzywa, i przez trzymanie wody wyżej (decyzja
     właściciela „woda się nie huśta”). Zawór obiegu i tak idzie za własną wodą obiegu. Gdy roszczą

@@ -756,9 +756,11 @@ bounds (−20 to +5 %, 0 to 100 %); last, R2's limit.
   (R5 applies), `reopening` (the integral time is 48 s), `loop`. It is `ValveDrive.rule`, which
   does not count where two drives are compared, and is `None` where the valve is closed, held,
   handed back or on a controller's target.
-- Without the boiler's measured water the loop does not run at all (`core/controller.py`); a safety
-  close, a hand-back and "Hot water has priority" off (then R1 to R4 do nothing; R5 holds) keep
-  their place in the order of precedence.
+- Without the boiler's measured water a step commands nothing (`_boiler_link`): the valve stands
+  where it is, the safety apart, and after five such minutes within ten control hands back and the
+  valve closes. R1's case of an unknown water is a guard for it. A safety close, a hand-back and
+  "Hot water has priority" off (then R1 to R4 do nothing; R5 holds) keep their place in the order of
+  precedence.
 
 **The circuit the boiler mixes (`core/second_circuit.py`, `second_drive.py`; W32).** A circuit of
 the kind `through_boiler` (`CircuitControl.THROUGH_BOILER`, at most one) has its own water written

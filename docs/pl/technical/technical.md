@@ -777,9 +777,11 @@ R1; R5; granice (−20 do +5 %, 0 do 100 %); na końcu granica R2.
   (działa R5), `reopening` (czas całkowania to 48 s), `loop`. To `ValveDrive.rule`, które nie liczy
   się przy porównaniu dwóch napędów, i jest `None`, gdy zawór jest zamknięty, wstrzymany, oddany
   albo na temperaturze zadanej sterownika.
-- Bez zmierzonej wody kotła pętla w ogóle nie pracuje (`core/controller.py`); zamknięcie dla
-  bezpieczeństwa, oddanie i wyłączony „Ciepła woda ma priorytet” (wtedy R1 do R4 nic nie robią;
-  R5 działa) zachowują swoje miejsce w kolejności pierwszeństwa.
+- Bez zmierzonej wody kotła krok niczego nie poleca (`_boiler_link`): zawór stoi tam, gdzie jest
+  (rusza nim tylko zabezpieczenie), a po pięciu takich minutach w ciągu dziesięciu sterowanie jest
+  oddawane i zawór się zamyka. Przypadek nieznanej wody w R1 to zapora na wszelki wypadek.
+  Zamknięcie dla bezpieczeństwa, oddanie i wyłączony „Ciepła woda ma priorytet” (wtedy R1 do R4 nic
+  nie robią; R5 działa) zachowują swoje miejsce w kolejności pierwszeństwa.
 
 **Obieg mieszany przez kocioł (`core/second_circuit.py`, `second_drive.py`; W32).** Obieg
 rodzaju `through_boiler` (`CircuitControl.THROUGH_BOILER`, najwyżej jeden) ma własną wodę

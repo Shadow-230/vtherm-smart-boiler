@@ -582,19 +582,18 @@ What the plugin can do depends on what the integration can write:
     limiter is still needed.
   - **Its valve while hot water heats, and water far too warm** (W58, the owner's decision of
     2026-12-29; drive B only; the rules are on only where hot water has priority, except the last).
-    While hot water heats, or did within the last 2 minutes, the valve only closes and
-    stands no wider than the position of a wide-open valve for the boiler's measured water (the
-    circuit's target, the return assumed 5 K below it, a power of 0.6 for the valve's curve). Hot
-    water is believed for 20 minutes and 2 of tail; then, while the signal lasts, the valve may
-    open up to 1.5 times that limit, and after 2 hours it is free. Once it may open again, the
-    loop's integral time is 48 s, as after a rise, from the 22nd minute of a long hot water and for
-    10 minutes after any hot water. With or without hot water, mixed water more than 3 K above its
-    target (less where the highest water is near the target) closes the valve by a share of its
-    position, at most 10 % a step. Without a reading of the boiler's water the valve only closes
-    in hot water. `rule` in Control state tells which of the six holds the valve. The values, and
-    which of them rest on the simulation alone, are in the table of the plugin's own values
-    (below); **no maker sets a valve by the boiler's water**, and no measured house backs the
-    rules.
+    While hot water heats, or did within the last 2 minutes, the valve only closes and stands no
+    wider than the position of a wide-open valve for the boiler's measured water (the circuit's
+    target, the return assumed 5 K below it, a power of 0.6 for the valve's curve). Hot water is
+    believed for 20 minutes and 2 of tail; then, while the signal lasts, the valve may open up to
+    1.5 times that limit, and after 2 hours it is free. Once it may open again, the loop's integral
+    time is 48 s, as after a rise, from the 22nd minute of a long hot water and for 10 minutes after
+    any hot water. With or without hot water, mixed water more than 3 K above its target (less where
+    the highest water is near the target) closes the valve by a share of its position, at most 10 %
+    a step. Without a reading of the boiler's water the valve does not move, the safety apart.
+    `rule` in Control state tells which of the six holds the valve. The values, and which of them
+    rest on the simulation alone, are in the table of the plugin's own values (below); **no maker
+    sets a valve by the boiler's water**, and no measured house backs the rules.
   - **Its call and its claim:** a circuit calls where one of its rooms calls (VT's decision per
     room). It claims the boiler's water while it calls and for the hold above (the owner's
     decision "no swinging water"). A circuit's own valve still follows its own target. With only

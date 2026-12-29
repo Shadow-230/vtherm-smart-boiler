@@ -925,9 +925,9 @@ każdym razem, gdy grzeje się ciepła woda, po wzroście lub bez niego. Ciepło
 pokoi, ale woda kotła jest gorąca i zostaje gorąca w rurach, gdy zasobnik jest już pełny.
 Szeroko otwarty zawór wpuściłby ją do podłogi.
 
-- **Pierwsze 22 minuty ciepłej wody:** zawór może się tylko przymykać. Stoi też nie szerzej niż
-  granica liczona od nowa w każdym kroku ze zmierzonej wody kotła: im gorętsza woda, tym węższa
-  granica. Gdy wtyczka nie ma odczytu wody kotła, zawór tylko się przymyka.
+- **Pierwsze 22 minuty ciepłej wody:** zawór może się tylko przymykać. Gdy woda kotła jest o ponad 5
+  °C powyżej swojej nastawy, zawór stoi też nie szerzej niż granica liczona od nowa w każdym kroku z
+  tej wody: im gorętsza woda, tym węższa granica.
 - **Od 22. minuty**, dopóki sygnał trwa, zawór może się znów otwierać, ale nie szerzej niż 1,5
   raza ta granica. Długie ładowanie dużego zasobnika zostawiłoby inaczej podłogę bez ciepła na
   długo.
@@ -943,16 +943,17 @@ Szeroko otwarty zawór wpuściłby ją do podłogi.
   woda, tym większy krok. Zawór nigdy nie zamyka się mniej, niż zamknęłaby go zwykła pętla.
 
 Podłoga może więc być przez jakiś czas trochę chłodniejsza: w czasie ciepłej wody i po niej, gdy
-zawór znów się otwiera. W symulacji domów, którą wtyczka
-sama przeprowadziła (żadnego prawdziwego domu nie mierzono), zabezpieczenie zamykało zawór po
-ciepłej wodzie mniej więcej w co czwartym domu; z tymi zasadami prawie nigdy. Granica, mnożnik 1,5
-i krok 10 % pochodzą tylko z tej symulacji: żaden producent nie ustawia zaworu w ten sposób.
+zawór znów się otwiera. W symulacji domów, którą wtyczka sama przeprowadziła (żadnego prawdziwego
+domu nie mierzono), zabezpieczenie zamykało zawór po ciepłej wodzie mniej więcej w co czwartym domu.
+Z tymi zasadami w większości przypadków nie zamknęło go w żadnym, a w najgorszym przypadku w około
+co siódmym. Granica, mnożnik 1,5 i krok 10 % pochodzą tylko z tej symulacji: żaden producent nie
+ustawia zaworu w ten sposób.
 
 **Ciepła woda ma priorytet** wyłącz tylko wtedy, gdy pokoje dalej dostają ciepło, gdy grzeje się
-ciepła woda: zasobnik z własną pompą obok ogrzewania, bufor, kocioł dwufunkcyjny, który dzieli
-się ciepłem. Wtedy żadna zasada ciepłej wody nie wstrzymuje zaworu; działa tylko zamykanie
-współmiernie do nadmiaru. Zostawione tam włączone, wstrzymuje podłogę bez powodu. Wyłączone tam,
-gdzie pokoje ciepła nie dostają, pozwala zaworowi szeroko się otworzyć, a podłoga może się
+ciepła woda: zasobnik z własną pompą obok ogrzewania, bufor, kocioł dwufunkcyjny, który dzieli się
+ciepłem. Wtedy żadna zasada ciepłej wody nie wstrzymuje zaworu; działa dalej zamykanie współmiernie
+do nadmiaru i zasady po wzroście. Zostawione tam włączone, wstrzymuje podłogę bez powodu. Wyłączone
+tam, gdzie pokoje ciepła nie dostają, pozwala zaworowi szeroko się otworzyć, a podłoga może się
 przegrzać.
 
 Gdy podłoga zostaje chłodna, sprawdź dwie rzeczy. Po pierwsze, czy sygnał ciepłej wody nie jest
@@ -1787,7 +1788,7 @@ najwyższa temperatura wody obiegu. Zawór prowadzony położeniem nie ma takiej
 - przyczynę zamknięcia dla bezpieczeństwa (`too_hot`, `sensor_lost`);
 - dla zaworu prowadzonego przez położenie `rule`: co teraz trzyma zawór, pierwsza reguła, która
   działa:
-  - `step`: wzrost wody kotła trzyma zawór w nowym miejscu przez 2 minuty;
+  - `step`: nastawa wody kotła poszła od razu w górę, a zawór stoi w nowym miejscu przez 2 minuty;
   - `hot_water_limit`: trzyma go granica liczona z wody kotła;
   - `hot_water`: grzeje się ciepła woda, a zawór tylko się przymyka;
   - `proportion`: woda zmieszana jest o wiele za ciepła, a zawór zamyka się o część swojego

@@ -882,9 +882,9 @@ mixed water is more than 1 °C too cool and the boiler's water has come.
 made, after a rise or not. No heat reaches the rooms then, but the boiler's water is hot, and it
 stays hot in the pipes after the tank is full. A wide-open valve would let it into the floor.
 
-- **The first 22 minutes of hot water:** the valve may only close. It also stands no wider than a
-  limit worked out anew at each step from the boiler's measured water: the hotter the water, the
-  narrower the limit. Where the plugin has no reading of the boiler's water, it only closes.
+- **The first 22 minutes of hot water:** the valve may only close. Where the boiler's water is more
+  than 5 °C above its setpoint, it also stands no wider than a limit worked out anew at each step
+  from that water: the hotter the water, the narrower the limit.
 - **From the 22nd minute**, while the signal lasts, the valve may open again, but no wider than
   1.5 times that limit. A long charge of a big tank would else leave the floor without heat for a
   long time.
@@ -900,16 +900,16 @@ stays hot in the pipes after the tank is full. A wide-open valve would let it in
   the water, the bigger the step. The valve never closes less than the ordinary loop would close it.
 
 So the floor may be a little cooler for a while: during hot water, and after it while the valve
-opens again. In the plugin's own simulation of houses (no real
-house was measured), the safety closed the valve after hot water in about one house in four;
-with these rules it hardly ever did. The limit, the factor 1.5 and the step of 10 % come from that
-simulation alone: no maker sets a valve this way.
+opens again. In the plugin's own simulation of houses (no real house was measured), the safety
+closed the valve after hot water in about one house in four. With these rules it did so in no house
+in most cases, and in about one in seven at the worst. The limit, the factor 1.5 and the step of 10
+% come from that simulation alone: no maker sets a valve this way.
 
-Turn **Hot water has priority** off only where the rooms still get heat while hot water is made:
-a tank with its own pump beside the heating, a buffer, a combi that shares its heat. Then no
-hot-water rule holds the valve; only the closing in proportion does. Left on there, it holds the
-floor back for no reason. Turned off where the rooms get no heat, the valve may open wide and the
-floor may get too hot.
+Turn **Hot water has priority** off only where the rooms still get heat while hot water is made: a
+tank with its own pump beside the heating, a buffer, a combi that shares its heat. Then no hot-water
+rule holds the valve; the closing in proportion and the rules after a rise still do. Left on there,
+it holds the floor back for no reason. Turned off where the rooms get no heat, the valve may open
+wide and the floor may get too hot.
 
 When a floor stays cool, look at two things. First, whether the hot-water signal is stuck on
 (the repair issue "Hot water active has been on for hours" names it, [7.2](#72-control)); after
@@ -1715,7 +1715,8 @@ circuit's highest water temperature. A position valve has no such temperature.
   `no_value` or `off`);
 - a safety close's cause (`too_hot`, `sensor_lost`);
 - for a valve run by position, `rule`: what holds the valve now, the first that applies:
-  - `step`: a rise of the boiler's water holds the valve at its new place for 2 minutes;
+  - `step`: the boiler's water setpoint went up at once, and the valve is held at its new place for
+    2 minutes;
   - `hot_water_limit`: the limit worked out from the boiler's water holds it;
   - `hot_water`: hot water heats, and the valve only closes;
   - `proportion`: the mixed water is far too warm, and the valve closes by a share of its position;
