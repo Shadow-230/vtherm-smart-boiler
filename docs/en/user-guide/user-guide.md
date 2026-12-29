@@ -2090,7 +2090,9 @@ above.
 
 The tab has three sub-tabs, picked in a row of buttons at its top: **Burner activity**,
 **Energy** and **Diagnostics**. The page remembers your pick while it stays open. A sub-tab that
-waits for data, or cannot read it, says so.
+waits for data, or cannot read it, says so. In the VTherm Dashboard the row of buttons is not
+drawn: the three sub-tabs are pages of the Smart Boiler tab's menu, each under its subject (see
+"The tab Smart Boiler" below).
 
 **Burner activity.** The burner's starts for heating, not for hot water. Today is not shown: a day
 appears once it is over and the plugin has kept its summary.
@@ -2664,9 +2666,16 @@ do not depend on this.
   where a modulation signal is picked in the plugin's settings (**Heating**, **Modulation**).
   Without that signal the widget shows the charts alone.
 
-**The tab Smart Boiler** in the dashboard's top bar has the Smart Boiler page's tabs as its pages:
-**Overview** with its time range, **Burner**, **Use**, **Analyses**, **Journal**, **Status and
-alarms**, and **Settings** last. They are the page's own views, without the page's header. The
+**The tab Smart Boiler** in the dashboard's top bar has the Smart Boiler page's tabs as its pages.
+They are in a menu on the left, divided by headings by subject: **Overview** with its time range, then
+**Burner** (**Burner**, **Burner activity**), **Energy** (**Use**, **Energy signature**),
+**Diagnostics** (**Diagnostics**, **Journal**, **Status and alarms**), and **Settings** last.
+Overview and Settings have no heading. The headings are always open. On a phone a button
+at the top opens the menu. The page's tab **Analyses** is no entry of its own there: its three
+sub-tabs are pages under their subjects, and the row of buttons is not drawn. On the Smart Boiler
+page itself nothing changes.
+
+The pages are the page's own views, without the page's header. The
 Overview and the Burner page share one time range, as on the page; the Journal has its own. The
 Journal has no **Show on the chart** there. The tab stands before the dashboard's **VT add-ons**. An administrator saves the heating curve and forgets a building value there
 as on the page, after confirming.

@@ -59,13 +59,31 @@ const BOILER_NOW = "vtherm-smart-boiler-dashboard-boiler-now";
 /** The room card's element (src/dashboard/tags.ts, `ROOM_WIDGET_TAG`). */
 const ROOM_WIDGET = "vtherm-smart-boiler-dashboard-room";
 const ADD_ONS = "core_complements.top.complements";
-const PAGES = ["overview", "burner", "use", "analyses", "journal", "status", "settings"];
-/** W63: the Analyses page's other two sub-tabs in the dashboard's tab — the button that shows each,
- * and what shows its box has drawn. */
+const PAGES = ["overview", "burner", "analyses", "use", "analyses_energy", "analyses_diagnostics", "journal", "status", "settings"];
+/** The pages of the menu that show one sub-tab of the page's tab Analyses each: what shows it has
+ * drawn. */
 const ANALYSES = "vtherm-smart-boiler-analyses";
 const SECTIONS = {
-  energy: `${ANALYSES} svg.signature`,
-  diagnostics: `${ANALYSES} div.box[data-section="diagnostics"]:not([hidden])`,
+  analyses: `${ANALYSES} div.box[data-section="burner"] .days-plot`,
+  analyses_energy: `${ANALYSES} div.box[data-section="energy"] svg.signature`,
+  analyses_diagnostics: `${ANALYSES} div.box[data-section="diagnostics"]`,
+};
+/** The menu's headings in order, each with the pages under it; "" for none (src/dashboard/tab.ts). */
+const MENU = {
+  en: [
+    ["", ["Overview"]],
+    ["Burner", ["Burner", "Burner activity"]],
+    ["Energy", ["Use", "Energy signature"]],
+    ["Diagnostics", ["Diagnostics", "Journal", "Status and alarms"]],
+    ["", ["Settings"]],
+  ],
+  pl: [
+    ["", ["Przegląd"]],
+    ["Palnik", ["Palnik", "Praca palnika"]],
+    ["Energia", ["Zużycie", "Sygnatura energetyczna"]],
+    ["Diagnostyka", ["Diagnostyka", "Dziennik", "Stan i alarmy"]],
+    ["", ["Ustawienia"]],
+  ],
 };
 /** The sample's circuits (frontend/preview/index.html): radiators and underfloor. */
 const CIRCUITS = 2;
@@ -86,13 +104,10 @@ const VIEWS = [
     openSettings: page === "settings",
     // W38: the tab's Overview keeps its order: the range picker, the modulation, the timeline.
     order: page === "overview",
-  })),
-  ...Object.keys(SECTIONS).map((section) => ({
-    name: `boiler-analyses-${section}`,
-    path: `/vtherm/${TAB}/${TAB}.analyses`,
-    schematicMax: 0,
-    drawingMax: 0,
-    section,
+    // W63: one part of the analyses alone, without the row of sub-tabs.
+    section: SECTIONS[page],
+    // The menu by its headings, once: it is the same on every page.
+    menu: page === "overview",
   })),
   { name: "thermostat-overview", path: "/vtherm/core.top.thermostats/vt_living_room/core.page.thermostat_overview" },
   { name: "configuration-settings", path: "/vtherm/core.top.configuration/vtherm_smart_boiler.settings", openSettings: true },
@@ -475,6 +490,23 @@ function topTabs() {
   return [...(bar?.shadowRoot?.querySelectorAll("nav a") ?? [])].map((link) => new URL(link.href).pathname.split("/")[2] ?? "");
 }
 
+/** In the page: the left menu's headings in order, each with the names of the pages under it. */
+function menuSections(nav) {
+  const found = [];
+  let heading = "";
+  for (const el of nav.children) {
+    if (el.localName === "h2") heading = el.textContent.trim();
+    else if (el.localName === "ul" || el.localName === "ha-list-base") {
+      // The name's own text: what the dashboard adds beside it for a screen reader is an element.
+      const own = (name) => [...name.childNodes].filter((node) => node.nodeType === Node.TEXT_NODE).map((node) => node.data).join("");
+      const names = [...el.querySelectorAll("a .title, [slot=headline]")].map((name) => own(name).trim());
+      found.push([heading, names]);
+      heading = "";
+    }
+  }
+  return found;
+}
+
 /** Runs T2; resolves to the number of views with problems. */
 export async function runDashboard(browser, origin) {
   const { id } = pluginDeclaration();
@@ -494,10 +526,9 @@ export async function runDashboard(browser, origin) {
           await page.waitForTimeout(300);
         }
         if (view.section) {
-          // W63: a sub-tab of the Analyses page: its button clicked, then its box shown.
-          await page.locator(`${ANALYSES} button.section[data-section="${view.section}"]`).click();
-          await page.locator(SECTIONS[view.section]).waitFor({ timeout: 15000 });
-          await page.waitForTimeout(300);
+          await page.locator(view.section).waitFor({ timeout: 15000 });
+          if (await page.locator(`${ANALYSES} nav.sections`).count()) problems.push("the row of sub-tabs is drawn, though the menu names them");
+          if ((await page.locator(`${ANALYSES} div.box`).count()) !== 1) problems.push("more than one part of the analyses in the page");
         }
         await fit(page, width);
         problems.push(...(await page.evaluate(dashboardProblems, id)));
@@ -514,6 +545,15 @@ export async function runDashboard(browser, origin) {
         // W38: the tab's Overview keeps its order: the range picker, the modulation, the timeline.
         if (view.order) problems.push(...(await page.evaluate(overviewOrderProblems)));
         const shot = await screenshot(page, "dashboard", `${view.name}-${width}${tag.replaceAll(" ", "-")}`);
+        if (view.menu) {
+          const menu = page.locator("vtherm-side-menu nav");
+          if (!(await menu.count())) await page.locator(".menu-button").first().click(); // a phone's drawer
+          await menu.waitFor({ timeout: 15000 });
+          const found = await menu.evaluate(menuSections);
+          const wanted = MENU[lang];
+          if (JSON.stringify(found) !== JSON.stringify(wanted)) problems.push(`the menu is ${JSON.stringify(found)}, not ${JSON.stringify(wanted)}`);
+          await screenshot(page, "dashboard", `boiler-menu-${width}${tag.replaceAll(" ", "-")}`);
+        }
         problems.push(...errors);
         report(label, problems, shot);
       } catch (error) {

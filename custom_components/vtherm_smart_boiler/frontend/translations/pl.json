@@ -1125,10 +1125,17 @@
       "overview": "Przegląd",
       "burner": "Palnik",
       "use": "Zużycie",
-      "analyses": "Analizy",
+      "analyses": "Praca palnika",
+      "analyses_energy": "Sygnatura energetyczna",
+      "analyses_diagnostics": "Diagnostyka",
       "journal": "Dziennik",
       "status": "Stan i alarmy",
       "settings": "Ustawienia"
+    },
+    "tab_group": {
+      "burner": "Palnik",
+      "energy": "Energia",
+      "diagnostics": "Diagnostyka"
     },
     "widget": {
       "room": {

@@ -728,7 +728,7 @@ czym każdy pokój z instalacji wtyczki jest tam pokojem; `settings`; oraz `sett
 nieuzupełnionym „Ogólne”, które wtyczka odrzuca — nic nie zapisane, nic nie przeładowane. Potem
 przychodzą widoki, przy 1280 px po angielsku i przy 390 px po polsku: Przegląd z czterema widżetami
 wtyczki (krzywej tylko tam, gdzie instalacja ma krzywą),
-karta wtyczki z jej siedmioma stronami, przegląd termostatu każdego pokoju z „Ten pokój i
+karta wtyczki z jej dziewięcioma stronami, przegląd termostatu każdego pokoju z „Ten pokój i
 kocioł” oraz Konfiguracja z ustawieniami wtyczki. W każdym widoku dashboard załadował wtyczkę,
 wtyczka deklaruje części, które DB1 zna, i żadnych innych, każda część jest zamontowana z
 właściwościami gospodarza, narysowana i nie pokazuje błędu, nigdzie nie ma „could not be shown”, a

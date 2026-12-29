@@ -6,6 +6,8 @@ import { createFakeHost } from "@vtherm/dashboard-sdk/testing";
 import { describe, expect, it, vi } from "vitest";
 import {
   DashboardAnalyses,
+  DashboardAnalysesDiagnostics,
+  DashboardAnalysesEnergy,
   DashboardBurner,
   DashboardJournal,
   DashboardOverview,
@@ -175,7 +177,16 @@ describe("the tab's pages' gutter", () => {
   // The dashboard gives a plugin's page the bare content area; its own pages pad themselves 16 px
   // from its menu and the screen's edges. happy-dom lays nothing out: the browser tests
   // (`npm run e2e`, checks.mjs) measure it.
-  const PAGES = { DashboardOverview, DashboardBurner, DashboardUse, DashboardAnalyses, DashboardJournal, DashboardStatus };
+  const PAGES = {
+    DashboardOverview,
+    DashboardBurner,
+    DashboardAnalyses,
+    DashboardUse,
+    DashboardAnalysesEnergy,
+    DashboardAnalysesDiagnostics,
+    DashboardJournal,
+    DashboardStatus,
+  };
 
   it("pads every page of the tab 16 px, as the settings, its last page", () => {
     expect(host(SmartBoilerSettings.styles)).toMatchObject({ padding: "16px", "box-sizing": "border-box" });

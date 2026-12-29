@@ -711,7 +711,7 @@ the dashboard lists them, each room of the plugin's installation a room there; `
 `settings/save` with "General" left unanswered, which the plugin refuses — nothing saved, nothing
 reloaded. Then come the views, at 1280 px in English and at 390 px in Polish: the Overview with the
 plugin's four widgets (the curve's only where the installation has a curve), the plugin's tab with
-its seven pages, each room's thermostat overview with
+its nine pages, each room's thermostat overview with
 "This room and the boiler", and Configuration with the plugin's settings. In each view the
 dashboard has loaded the plugin, the plugin declares the parts DB1 knows and no other, each part is
 mounted with the host's props, drawn and shows no error, nothing reads "could not be shown", and

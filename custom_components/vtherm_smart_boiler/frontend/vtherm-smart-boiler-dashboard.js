@@ -1,24 +1,28 @@
 // src/dashboard/tags.ts
-var e = "vtherm_smart_boiler", t = "vtherm-smart-boiler-dashboard-overview", n = "vtherm-smart-boiler-dashboard-room", r = "vtherm-smart-boiler-dashboard-alarms", i = "vtherm-smart-boiler-dashboard-boiler-now", a = "vtherm-smart-boiler-dashboard-curve", o = "vtherm-smart-boiler-dashboard-day", s = "vtherm-smart-boiler-dashboard-burner", c = "vtherm-smart-boiler-dashboard-use", l = "vtherm-smart-boiler-dashboard-analyses", u = "vtherm-smart-boiler-dashboard-journal", d = "vtherm-smart-boiler-dashboard-status", f = "vtherm-smart-boiler-dashboard-settings", p = `${e}.widget.room`;
-function m(e) {
+var e = "vtherm_smart_boiler", t = "vtherm-smart-boiler-dashboard-overview", n = "vtherm-smart-boiler-dashboard-room", r = "vtherm-smart-boiler-dashboard-alarms", i = "vtherm-smart-boiler-dashboard-boiler-now", a = "vtherm-smart-boiler-dashboard-curve", o = "vtherm-smart-boiler-dashboard-day", s = "vtherm-smart-boiler-dashboard-burner", c = "vtherm-smart-boiler-dashboard-use", l = "vtherm-smart-boiler-dashboard-analyses", u = "vtherm-smart-boiler-dashboard-analyses-energy", d = "vtherm-smart-boiler-dashboard-analyses-diagnostics", f = "vtherm-smart-boiler-dashboard-journal", p = "vtherm-smart-boiler-dashboard-status", m = "vtherm-smart-boiler-dashboard-settings", ee = `${e}.widget.room`;
+function h(e) {
 	if (typeof customElements > "u") return !1;
 	let t = customElements.get(n);
 	return typeof t?.shownFor == "function" && t.shownFor(e);
 }
-var h = { thermostat_widget: [{
-	id: p,
+var te = { thermostat_widget: [{
+	id: ee,
 	component: n,
 	size: {
 		columns: 1,
 		rows: 2
 	},
-	visible: ({ thermostatId: e }) => m(e)
+	visible: ({ thermostatId: e }) => h(e)
 }] }, g = Symbol.for("vtherm_smart_boiler.settings.status");
 function _() {
 	return globalThis[g];
 }
 // src/dashboard/tab.ts
-var v = `${e}.tab`, y = "core_complements.top.complements", b = [
+var v = `${e}.tab`, y = "core_complements.top.complements", b = {
+	burner: "tab_group.burner",
+	energy: "tab_group.energy",
+	diagnostics: "tab_group.diagnostics"
+}, x = [
 	{
 		name: "overview",
 		icon: "mdi:view-dashboard-outline",
@@ -27,50 +31,68 @@ var v = `${e}.tab`, y = "core_complements.top.complements", b = [
 	{
 		name: "burner",
 		icon: "mdi:fire",
+		group: b.burner,
 		component: s
-	},
-	{
-		name: "use",
-		icon: "mdi:chart-bar",
-		component: c
 	},
 	{
 		name: "analyses",
 		icon: "mdi:chart-box-outline",
+		group: b.burner,
 		component: l
+	},
+	{
+		name: "use",
+		icon: "mdi:chart-bar",
+		group: b.energy,
+		component: c
+	},
+	{
+		name: "analyses_energy",
+		icon: "mdi:chart-scatter-plot",
+		group: b.energy,
+		component: u
+	},
+	{
+		name: "analyses_diagnostics",
+		icon: "mdi:stethoscope",
+		group: b.diagnostics,
+		component: d
 	},
 	{
 		name: "journal",
 		icon: "mdi:notebook-outline",
-		component: u
+		group: b.diagnostics,
+		component: f
 	},
 	{
 		name: "status",
 		icon: "mdi:alert-circle-outline",
-		component: d
+		group: b.diagnostics,
+		component: p
 	}
-], x = (e) => `${v}.${e}`, S = b.map((e, t) => ({
-	id: x(e.name),
+], S = (e) => `${v}.${e}`, C = x.map((e, t) => ({
+	id: S(e.name),
 	tab: v,
 	title: `tab.${e.name}`,
 	icon: e.icon,
+	..."group" in e ? { group: e.group } : {},
 	component: e.component,
-	placement: t === 0 ? { first: !0 } : { after: x(b[t - 1].name) }
-})), C = {
+	placement: t === 0 ? { first: !0 } : { after: S(x[t - 1].name) }
+})), w = {
 	top_tab: [{
 		id: v,
 		title: "tab.title",
 		icon: "mdi:water-boiler",
 		placement: { before: y }
 	}],
-	tab_page: S
-}, w = {
+	tab_page: C
+}, T = {
 	general_config: [{
 		id: `${e}.settings`,
 		title: "config.title",
 		group: "config.group",
 		icon: "mdi:water-boiler",
-		component: f,
+		component: m,
 		save_actions: "component",
 		status: () => _()
 	}],
@@ -79,10 +101,10 @@ var v = `${e}.tab`, y = "core_complements.top.complements", b = [
 		tab: v,
 		title: "tab.settings",
 		icon: "mdi:cog-outline",
-		component: f,
+		component: m,
 		placement: { last: !0 }
 	}]
-}, T = [
+}, E = [
 	"top_tab",
 	"tab_page",
 	"global_page",
@@ -90,66 +112,66 @@ var v = `${e}.tab`, y = "core_complements.top.complements", b = [
 	"general_config",
 	"thermostat_config",
 	"thermostat_widget"
-], ee = [
+], ne = [
 	1,
 	2,
 	3,
 	"full"
-], te = [
+], re = [
 	1,
 	2,
 	3
-], ne = class extends Error {
+], ie = class extends Error {
 	issues;
 	constructor(e) {
 		super(`The plugin definition is not valid:\n${e.map((e) => `  ${e.path}: ${e.message}`).join("\n")}`), this.name = "UiPluginValidationError", this.issues = e;
 	}
-}, re = [
+}, ae = [
 	"top_tab",
 	"tab_page",
 	"global_page",
 	"general_config",
 	"thermostat_config"
-], ie = [
+], D = [
 	"tab_page",
 	"global_page",
 	"global_widget",
 	"general_config",
 	"thermostat_config",
 	"thermostat_widget"
-], E = [
+], O = [
 	"first",
 	"last",
 	"before",
 	"after",
 	"replace",
 	"remove"
-], D = [
+], k = [
 	"order",
 	"priority",
 	"position",
 	"weight"
 ];
-function O(e) {
+function A(e) {
 	return typeof e == "object" && !!e && !Array.isArray(e);
 }
-function k(e) {
+function j(e) {
 	return typeof e == "string" && e.trim() !== "";
 }
-function A(e) {
+function M(e) {
 	return typeof e == "string" ? JSON.stringify(e) : String(e);
 }
-function j(e, t, n) {
-	if (!O(e)) return n.push({
+function N(e, t, n) {
+	if (!A(e)) return n.push({
 		path: t,
 		message: "The placement must be an object with one form: first, last, before, after, replace or remove"
 	}), !1;
-	let r = Object.keys(e), i = r.filter((e) => !E.includes(e));
+	let r = Object.keys(e), i = r.filter((e) => !O.includes(e));
 	for (let e of i) n.push({
 		path: `${t}.${e}`,
-		message: `Unknown placement form '${e}', expected one of ${E.join(", ")}. A numeric order is not supported`
+		message: `Unknown placement form '${e}', expected one of ${O.join(", ")}. A numeric order is not supported`
 	});
-	let a = r.filter((e) => E.includes(e));
+	let a = r.filter((e) => O.includes(e));
 	if (a.length !== 1) return n.push({
 		path: t,
 		message: `A placement has exactly one form, found ${a.length === 0 ? "none" : a.join(" and ")}`
@@ -157,69 +179,69 @@ function j(e, t, n) {
 	let o = a[0], s = e[o];
 	return (o === "first" || o === "last") && s !== !0 ? (n.push({
 		path: `${t}.${o}`,
-		message: `The value of '${o}' must be true, got ${A(s)}`
-	}), !1) : o !== "first" && o !== "last" && !k(s) ? (n.push({
+		message: `The value of '${o}' must be true, got ${M(s)}`
+	}), !1) : o !== "first" && o !== "last" && !j(s) ? (n.push({
 		path: `${t}.${o}`,
-		message: `The value of '${o}' must be the identifier of a contribution, got ${A(s)}`
+		message: `The value of '${o}' must be the identifier of a contribution, got ${M(s)}`
 	}), !1) : i.length === 0;
 }
-function M(e, t, n, r) {
-	t in e && !k(e[t]) && r.push({
+function P(e, t, n, r) {
+	t in e && !j(e[t]) && r.push({
 		path: `${n}.${t}`,
-		message: `'${t}' must be a non-empty string, got ${A(e[t])}`
+		message: `'${t}' must be a non-empty string, got ${M(e[t])}`
 	});
 }
-function N(e, t, n, r, i) {
-	k(e[t]) || r.push({
+function F(e, t, n, r, i) {
+	j(e[t]) || r.push({
 		path: `${n}.${t}`,
 		message: `'${t}' is required: ${i}`
 	});
 }
-var P = ["general_config", "thermostat_config"];
-function F(e, t, n, r) {
-	P.includes(e) ? t !== "component" && t !== "dashboard" && r.push({
+var I = ["general_config", "thermostat_config"];
+function L(e, t, n, r) {
+	I.includes(e) ? t !== "component" && t !== "dashboard" && r.push({
 		path: n,
-		message: `'save_actions' must be "component" or "dashboard", got ${A(t)}`
+		message: `'save_actions' must be "component" or "dashboard", got ${M(t)}`
 	}) : r.push({
 		path: n,
-		message: `'save_actions' is only accepted by the contributions of ${P.join(" and ")}`
+		message: `'save_actions' is only accepted by the contributions of ${I.join(" and ")}`
 	});
 }
-function I(e, t, n, r, i) {
-	P.includes(e) ? i !== void 0 && r.push({
+function R(e, t, n, r, i) {
+	I.includes(e) ? i !== void 0 && r.push({
 		path: `${n}.${t}`,
 		message: i
 	}) : r.push({
 		path: `${n}.${t}`,
-		message: `'${t}' is only accepted by the contributions of ${P.join(" and ")}`
+		message: `'${t}' is only accepted by the contributions of ${I.join(" and ")}`
 	});
 }
-var L = ["global_widget", "thermostat_widget"], R = ["columns", "rows"];
-function z(e, t, n, r) {
-	if (!L.includes(e)) r.push({
+var z = ["global_widget", "thermostat_widget"], B = ["columns", "rows"];
+function V(e, t, n, r) {
+	if (!z.includes(e)) r.push({
 		path: n,
-		message: `'size' is only accepted by the contributions of ${L.join(" and ")}`
+		message: `'size' is only accepted by the contributions of ${z.join(" and ")}`
 	});
-	else if (!O(t)) r.push({
+	else if (!A(t)) r.push({
 		path: n,
-		message: `'size' must be an object with 'columns' and 'rows', got ${A(t)}`
+		message: `'size' must be an object with 'columns' and 'rows', got ${M(t)}`
 	});
 	else {
-		for (let e of Object.keys(t).filter((e) => !R.includes(e))) r.push({
+		for (let e of Object.keys(t).filter((e) => !B.includes(e))) r.push({
 			path: `${n}.${e}`,
-			message: `Unknown key '${e}' of 'size', expected ${R.join(" or ")}`
+			message: `Unknown key '${e}' of 'size', expected ${B.join(" or ")}`
 		});
-		"columns" in t && !ee.includes(t.columns) && r.push({
+		"columns" in t && !ne.includes(t.columns) && r.push({
 			path: `${n}.columns`,
-			message: `'columns' must be 1, 2, 3 or "full", got ${A(t.columns)}`
-		}), "rows" in t && !te.includes(t.rows) && r.push({
+			message: `'columns' must be 1, 2, 3 or "full", got ${M(t.columns)}`
+		}), "rows" in t && !re.includes(t.rows) && r.push({
 			path: `${n}.rows`,
-			message: `'rows' must be 1, 2 or 3, got ${A(t.rows)}`
+			message: `'rows' must be 1, 2 or 3, got ${M(t.rows)}`
 		});
 	}
 }
-function B(e, t, n, r, i) {
-	if (!O(n)) {
+function H(e, t, n, r, i) {
+	if (!A(n)) {
 		i.push({
 			path: r,
 			message: "A contribution must be an object"
@@ -227,55 +249,55 @@ function B(e, t, n, r, i) {
 		return;
 	}
 	let a = `${e}.`, o = n.id;
-	k(o) ? o.startsWith(a) && o.length !== a.length || i.push({
+	j(o) ? o.startsWith(a) && o.length !== a.length || i.push({
 		path: `${r}.id`,
-		message: `The identifier ${A(o)} must start with the identifier of the plugin and a dot, followed by a name (${a}<name>)`
+		message: `The identifier ${M(o)} must start with the identifier of the plugin and a dot, followed by a name (${a}<name>)`
 	}) : i.push({
 		path: `${r}.id`,
 		message: "'id' is required and must be a non-empty string"
 	});
-	for (let e of D) e in n && i.push({
+	for (let e of k) e in n && i.push({
 		path: `${r}.${e}`,
 		message: "A numeric order is not supported, declare the position with 'placement'"
 	});
 	let s = !1;
-	return "placement" in n && (j(n.placement, `${r}.placement`, i), s = O(n.placement) && "remove" in n.placement), "on_missing" in n && n.on_missing !== "last" && n.on_missing !== "skip" && i.push({
+	return "placement" in n && (N(n.placement, `${r}.placement`, i), s = A(n.placement) && "remove" in n.placement), "on_missing" in n && n.on_missing !== "last" && n.on_missing !== "skip" && i.push({
 		path: `${r}.on_missing`,
-		message: `'on_missing' must be "last" or "skip", got ${A(n.on_missing)}`
+		message: `'on_missing' must be "last" or "skip", got ${M(n.on_missing)}`
 	}), "visible" in n && typeof n.visible != "function" && i.push({
 		path: `${r}.visible`,
 		message: "'visible' must be a function"
-	}), s || (re.includes(t) && N(n, "title", r, i, "the key of the title in the translation catalog of the plugin"), ie.includes(t) && N(n, "component", r, i, "the tag name of the custom element"), t === "tab_page" && N(n, "tab", r, i, "the identifier of the top tab where the entry is shown"), t === "top_tab" && "zone" in n && n.zone !== "start" && n.zone !== "end" && i.push({
+	}), s || (ae.includes(t) && F(n, "title", r, i, "the key of the title in the translation catalog of the plugin"), D.includes(t) && F(n, "component", r, i, "the tag name of the custom element"), t === "tab_page" && F(n, "tab", r, i, "the identifier of the top tab where the entry is shown"), t === "top_tab" && "zone" in n && n.zone !== "start" && n.zone !== "end" && i.push({
 		path: `${r}.zone`,
-		message: `'zone' must be "start" or "end", got ${A(n.zone)}`
-	}), "save_actions" in n && F(t, n.save_actions, `${r}.save_actions`, i), "status" in n && I(t, "status", r, i, typeof n.status == "function" ? void 0 : "'status' must be a function"), "feature" in n && I(t, "feature", r, i, k(n.feature) ? void 0 : "'feature' must be a non-empty string: the key of the value that turns the feature on"), "size" in n && z(t, n.size, `${r}.size`, i), M(n, "icon", r, i), M(n, "group", r, i)), k(o) ? o : void 0;
+		message: `'zone' must be "start" or "end", got ${M(n.zone)}`
+	}), "save_actions" in n && L(t, n.save_actions, `${r}.save_actions`, i), "status" in n && R(t, "status", r, i, typeof n.status == "function" ? void 0 : "'status' must be a function"), "feature" in n && R(t, "feature", r, i, j(n.feature) ? void 0 : "'feature' must be a non-empty string: the key of the value that turns the feature on"), "size" in n && V(t, n.size, `${r}.size`, i), P(n, "icon", r, i), P(n, "group", r, i)), j(o) ? o : void 0;
 }
-function V(e) {
+function U(e) {
 	let t = [];
-	if (!O(e)) return [{
+	if (!A(e)) return [{
 		path: "definition",
 		message: "The definition must be an object with an 'id' and 'contributions'"
 	}];
 	let n = e.id;
-	k(n) || t.push({
+	j(n) || t.push({
 		path: "id",
 		message: "'id' is required and must be a non-empty string"
 	});
 	let r = e.translations;
-	O(r) && O(r.english) || t.push({
+	A(r) && A(r.english) || t.push({
 		path: "translations",
 		message: "'translations' is required and must be made with defineTranslations: a plugin needs at least an English catalog"
 	});
 	let i = e.contributions;
-	if (!O(i)) return t.push({
+	if (!A(i)) return t.push({
 		path: "contributions",
 		message: "'contributions' is required and must be an object with the contributions by hook"
 	}), t;
 	for (let [e, r] of Object.entries(i)) {
-		if (!T.includes(e)) {
+		if (!E.includes(e)) {
 			t.push({
 				path: `contributions.${e}`,
-				message: `Unknown hook '${e}', expected one of ${T.join(", ")}`
+				message: `Unknown hook '${e}', expected one of ${E.join(", ")}`
 			});
 			continue;
 		}
@@ -288,66 +310,66 @@ function V(e) {
 		}
 		let i = /* @__PURE__ */ new Map();
 		r.forEach((r, a) => {
-			let o = `contributions.${e}[${a}]`, s = B(k(n) ? n : "", e, r, o, t);
+			let o = `contributions.${e}[${a}]`, s = H(j(n) ? n : "", e, r, o, t);
 			if (s !== void 0) {
 				let n = i.get(s);
 				n === void 0 ? i.set(s, a) : t.push({
 					path: `${o}.id`,
-					message: `The identifier ${A(s)} is already used by contributions.${e}[${n}]`
+					message: `The identifier ${M(s)} is already used by contributions.${e}[${n}]`
 				});
 			}
 		});
 	}
 	return t;
 }
-function H(e) {
-	let t = V(e);
-	if (t.length > 0) throw new ne(t);
+function W(e) {
+	let t = U(e);
+	if (t.length > 0) throw new ie(t);
 }
 // node_modules/@vtherm/dashboard-sdk/dist/registry.js
-var U = class extends Error {
+var G = class extends Error {
 	constructor() {
 		super("The Versatile Thermostat dashboard was not found in this page: window.VThermUiPluginRegistry is missing. A plugin module must be loaded by the dashboard."), this.name = "DashboardNotFoundError";
 	}
-}, W = "VThermUiPluginRegistry";
-function G() {
-	let e = globalThis[W];
-	if (e === void 0) throw new U();
+}, oe = "VThermUiPluginRegistry";
+function K() {
+	let e = globalThis[oe];
+	if (e === void 0) throw new G();
 	return e;
 }
-function ae(e) {
-	H(e), G().register(e);
+function q(e) {
+	W(e), K().register(e);
 }
 // node_modules/@vtherm/dashboard-sdk/dist/translations.js
-function K(e) {
+function J(e) {
 	return e.trim().toLowerCase().replace(/_/g, "-");
 }
-function q(e) {
-	let t = K(e), n = t.split("-")[0] ?? t;
+function Y(e) {
+	let t = J(e), n = t.split("-")[0] ?? t;
 	return [...new Set([
 		t,
 		n,
 		"en"
 	].filter((e) => e !== ""))];
 }
-function J(e) {
+function se(e) {
 	return typeof e == "function";
 }
-function oe(e) {
+function ce(e) {
 	let t = Object.keys(e), n = e.default, r = Object.prototype.toString.call(e) === "[object Module]" && "default" in e, i = t.length === 1 && t[0] === "default" && typeof n == "object" && !!n && typeof n.other != "string";
 	return r || i ? n : e;
 }
-function se(e, t, n) {
+function le(e, t, n) {
 	return e[new Intl.PluralRules(t).select(n)] ?? e.other;
 }
-function ce(e, t = {}) {
+function ue(e, t = {}) {
 	let n = /* @__PURE__ */ new Map([["en", e]]), r = /* @__PURE__ */ new Map();
-	for (let [e, i] of Object.entries(t)) J(i) ? r.set(K(e), i) : n.set(K(e), i);
+	for (let [e, i] of Object.entries(t)) se(i) ? r.set(J(e), i) : n.set(J(e), i);
 	let i = [], a = /* @__PURE__ */ new Set(), o = "en", s = (e) => {
 		let t = `${e.code}|${e.language}|${e.key}|${e.detail ?? ""}`;
 		a.has(t) || (a.add(t), i.push(e));
 	}, c = (e, t, r = {}) => {
-		let i = q(e);
+		let i = Y(e);
 		for (let a of i) {
 			let o = n.get(a)?.[t];
 			if (o === void 0) continue;
@@ -365,7 +387,7 @@ function ce(e, t = {}) {
 					language: e,
 					key: t,
 					detail: "count"
-				}), c = se(o, a, typeof n == "number" ? n : NaN);
+				}), c = le(o, a, typeof n == "number" ? n : NaN);
 			}
 			return c.replace(/\{(\w+)\}/g, (n, i) => {
 				let a = r[i];
@@ -391,10 +413,10 @@ function ce(e, t = {}) {
 			return o;
 		},
 		async setLanguage(e) {
-			o = e, await Promise.all(q(e).filter((e) => r.has(e) && !n.has(e)).map(async (e) => {
+			o = e, await Promise.all(Y(e).filter((e) => r.has(e) && !n.has(e)).map(async (e) => {
 				try {
 					let t = await r.get(e)();
-					n.set(e, oe(t));
+					n.set(e, ce(t));
 				} catch (t) {
 					r.delete(e), s({
 						code: "load_failed",
@@ -412,16 +434,23 @@ function ce(e, t = {}) {
 	};
 }
 // ../custom_components/vtherm_smart_boiler/frontend/translations/en.json
-var le = {
+var de = {
 	tab: {
 		title: "Smart Boiler",
 		overview: "Overview",
 		burner: "Burner",
 		use: "Use",
-		analyses: "Analyses",
+		analyses: "Burner activity",
+		analyses_energy: "Energy signature",
+		analyses_diagnostics: "Diagnostics",
 		journal: "Journal",
 		status: "Status and alarms",
 		settings: "Settings"
+	},
+	tab_group: {
+		burner: "Burner",
+		energy: "Energy",
+		diagnostics: "Diagnostics"
 	},
 	widget: {
 		room: {
@@ -512,16 +541,23 @@ var le = {
 		title: "Smart Boiler",
 		group: "Plugins"
 	}
-}, ue = {
+}, fe = {
 	tab: {
 		title: "Smart Boiler",
 		overview: "Przegląd",
 		burner: "Palnik",
 		use: "Zużycie",
-		analyses: "Analizy",
+		analyses: "Praca palnika",
+		analyses_energy: "Sygnatura energetyczna",
+		analyses_diagnostics: "Diagnostyka",
 		journal: "Dziennik",
 		status: "Stan i alarmy",
 		settings: "Ustawienia"
+	},
+	tab_group: {
+		burner: "Palnik",
+		energy: "Energia",
+		diagnostics: "Diagnostyka"
 	},
 	widget: {
 		room: {
@@ -614,16 +650,16 @@ var le = {
 	}
 };
 // src/dashboard/translations.ts
-function Y(e, t = "") {
+function X(e, t = "") {
 	let n = {};
-	for (let [r, i] of Object.entries(e)) typeof i == "string" ? n[`${t}${r}`] = i : Object.assign(n, Y(i, `${t}${r}.`));
+	for (let [r, i] of Object.entries(e)) typeof i == "string" ? n[`${t}${r}`] = i : Object.assign(n, X(i, `${t}${r}.`));
 	return n;
 }
-var de = ce(Y(le), { pl: Y(ue) }), fe = "core_central_boiler.widget.boiler_power", X = `${e}.widget`;
-function Z(e) {
-	return Q(e);
+var pe = ue(X(de), { pl: X(fe) }), me = "core_central_boiler.widget.boiler_power", Z = `${e}.widget`;
+function Q(e) {
+	return $(e);
 }
-function Q(e, t) {
+function $(e, t) {
 	let { entities: n, states: r } = e.hass;
 	if (!n) return !1;
 	for (let e of Object.values(n)) {
@@ -633,64 +669,64 @@ function Q(e, t) {
 	}
 	return !1;
 }
-function pe(e) {
-	return Q(e, "curve_water_now");
+function he(e) {
+	return $(e, "curve_water_now");
 }
 // src/dashboard/definition.ts
-var me = [
-	C,
+var ge = [
+	w,
 	{ global_widget: [
 		{
-			id: `${X}.alarms`,
+			id: `${Z}.alarms`,
 			component: r,
 			size: { columns: "full" },
 			placement: { first: !0 },
-			visible: Z
+			visible: Q
 		},
 		{
-			id: `${X}.boiler_now`,
+			id: `${Z}.boiler_now`,
 			component: i,
 			size: { columns: "full" },
-			placement: { after: fe },
-			visible: Z
+			placement: { after: me },
+			visible: Q
 		},
 		{
-			id: `${X}.curve`,
+			id: `${Z}.curve`,
 			component: a,
 			size: { columns: "full" },
-			placement: { after: `${X}.boiler_now` },
-			visible: pe
+			placement: { after: `${Z}.boiler_now` },
+			visible: he
 		},
 		{
-			id: `${X}.last_24h`,
+			id: `${Z}.last_24h`,
 			component: o,
 			size: { columns: "full" },
-			placement: { after: `${X}.curve` },
-			visible: Z
+			placement: { after: `${Z}.curve` },
+			visible: Q
 		}
 	] },
-	h,
-	w
+	te,
+	T
 ];
-function he(e) {
+function _e(e) {
 	let t = {};
 	for (let n of e) for (let [e, r] of Object.entries(n)) t[e] = [...t[e] ?? [], ...r];
 	return t;
 }
-var ge = {
+var ve = {
 	id: e,
-	translations: de,
-	contributions: he(me)
-}, $ = "vtherm-smart-boiler-panel.js";
-function _e(e) {
-	let t = new URL($, e), n = new URL(e).searchParams.get("panel");
+	translations: pe,
+	contributions: _e(ge)
+}, ye = "vtherm-smart-boiler-panel.js";
+function be(e) {
+	let t = new URL(ye, e), n = new URL(e).searchParams.get("panel");
 	return n && t.searchParams.set("v", n), t.href;
 }
-async function ve(e, t, n) {
-	await n(_e(e)), ae(t);
+async function xe(e, t, n) {
+	await n(be(e)), q(t);
 }
 // src/dashboard.ts
-await ve(import.meta.url, ge, (e) => import(
+await xe(import.meta.url, ve, (e) => import(
 	/* @vite-ignore */
 	e
 ));

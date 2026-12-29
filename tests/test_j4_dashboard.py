@@ -725,19 +725,19 @@ def test_the_definition(j4: tuple[Any, Any]) -> None:
 
 
 def test_the_views_opened(j4: tuple[Any, Any]) -> None:
-    """At each window: the Overview, the tab's seven pages, each room's overview, Configuration."""
+    """At each window: the Overview, the tab's nine pages, each room's overview, Configuration."""
     _run, module = j4
     rooms = [{"id": "e1", "name": "Living room"}, {"id": "e2", "name": "Bedroom"}]
     views = module.views_plan(rooms)
-    assert len(views) == 2 * (1 + 7 + 2 + 1)
+    assert len(views) == 2 * (1 + 9 + 2 + 1)
     assert {(v["width"], v["lang"]) for v in views} == {(1280, "en"), (390, "pl")}
-    paths = [v["path"] for v in views[:11]]
+    paths = [v["path"] for v in views[:13]]
     assert paths[0] == "/vtherm"
     assert paths[1] == "/vtherm/vtherm_smart_boiler.tab/vtherm_smart_boiler.tab.overview"
-    assert paths[8] == "/vtherm/core.top.thermostats/e1/core.page.thermostat_overview"
-    assert paths[10] == "/vtherm/core.top.configuration/vtherm_smart_boiler.settings"
-    assert views[8]["name"] == "Living room's overview"
-    assert views[8]["expect"] == [module.ROOM_WIDGET]
+    assert paths[10] == "/vtherm/core.top.thermostats/e1/core.page.thermostat_overview"
+    assert paths[12] == "/vtherm/core.top.configuration/vtherm_smart_boiler.settings"
+    assert views[10]["name"] == "Living room's overview"
+    assert views[10]["expect"] == [module.ROOM_WIDGET]
     # The Overview expects the four widgets, in the page's order, the curve's between.
     assert [v["expect"] for v in views if v["name"] == "the Overview"] == [list(module.WIDGETS)] * 2
     assert [w.rsplit(".", 1)[1] for w in module.WIDGETS] == [

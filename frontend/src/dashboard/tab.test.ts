@@ -6,12 +6,14 @@ import { createFakeHass, createFakeHost } from "@vtherm/dashboard-sdk/testing";
 import { describe, expect, it } from "vitest";
 import built from "../../../custom_components/vtherm_smart_boiler/frontend/vtherm-smart-boiler-dashboard.js?raw";
 import page from "../../../custom_components/vtherm_smart_boiler/frontend/vtherm-smart-boiler-panel.js?raw";
-import { dashboard as enDashboard, tabs as enTabs } from "../../../custom_components/vtherm_smart_boiler/frontend/translations/en.json";
-import { dashboard as plDashboard, tabs as plTabs } from "../../../custom_components/vtherm_smart_boiler/frontend/translations/pl.json";
+import { analyses as enAnalyses, dashboard as enDashboard, tabs as enTabs } from "../../../custom_components/vtherm_smart_boiler/frontend/translations/en.json";
+import { analyses as plAnalyses, dashboard as plDashboard, tabs as plTabs } from "../../../custom_components/vtherm_smart_boiler/frontend/translations/pl.json";
 import { definition } from "./definition";
 import { CORE_TABS, NATIVE_IDS, NATIVE_PLUGINS } from "./fake-natives";
 import { ADD_ONS_TAB, PAGES, TAB_ID } from "./tab";
 import {
+  ANALYSES_DIAGNOSTICS_PAGE_TAG,
+  ANALYSES_ENERGY_PAGE_TAG,
   ANALYSES_PAGE_TAG,
   BURNER_PAGE_TAG,
   JOURNAL_PAGE_TAG,
@@ -22,7 +24,15 @@ import {
 } from "./tags";
 import { translations } from "./translations";
 
-const ORDER = ["overview", "burner", "use", "analyses", "journal", "status"];
+const ORDER = ["overview", "burner", "analyses", "use", "analyses_energy", "analyses_diagnostics", "journal", "status"];
+/** The menu as the owner agreed it (2026-12-28): each heading's key with the pages under it. */
+const MENU: [group: string | undefined, pages: string[]][] = [
+  [undefined, ["overview"]],
+  ["tab_group.burner", ["burner", "analyses"]],
+  ["tab_group.energy", ["use", "analyses_energy"]],
+  ["tab_group.diagnostics", ["analyses_diagnostics", "journal", "status"]],
+  [undefined, ["settings"]],
+];
 
 /** The plugin registered after the dashboard's own plugins, as the dashboard loads them, so the
  * Overview widgets' placements (VD3) find their targets. */
@@ -63,7 +73,7 @@ describe("the Boiler tab in the top bar", () => {
 });
 
 describe("the Boiler tab's pages", () => {
-  it("lists the page's views first, in the page's order, each placed without an issue", () => {
+  it("lists the page's views first, in the menu's order, each placed without an issue", () => {
     const { host, issues } = registered();
     expect(issues).toEqual([]);
     expect(host.issues()).toEqual([]);
@@ -72,16 +82,37 @@ describe("the Boiler tab's pages", () => {
     expect(menu.slice(0, ORDER.length).map((entry) => (entry.contribution as { component: string }).component)).toEqual([
       OVERVIEW_PAGE_TAG,
       BURNER_PAGE_TAG,
-      USE_PAGE_TAG,
       ANALYSES_PAGE_TAG,
+      USE_PAGE_TAG,
+      ANALYSES_ENERGY_PAGE_TAG,
+      ANALYSES_DIAGNOSTICS_PAGE_TAG,
       JOURNAL_PAGE_TAG,
       STATUS_PAGE_TAG,
     ]);
     expect(PAGES.map((page) => page.name)).toEqual(ORDER);
   });
 
+  it("has the headings by subject, each once over its own pages, the settings last without one", () => {
+    const { host } = registered();
+    const runs: [string | undefined, string[]][] = [];
+    for (const entry of host.menu(TAB_ID)) {
+      const group = (entry.contribution as TabPageContribution).group;
+      const name = entry.id.slice(TAB_ID.length + 1);
+      const last = runs.at(-1);
+      if (last && last[0] === group) last[1].push(name);
+      else runs.push([group, [name]]);
+    }
+    expect(runs).toEqual(MENU);
+  });
+
+  it("gives each heading its text in English and in Polish", () => {
+    const told = (language: string) => MENU.flatMap(([group]) => (group ? [translations.resolve(language, group)] : []));
+    expect(told("en")).toEqual(["Burner", "Energy", "Diagnostics"]);
+    expect(told("pl")).toEqual(["Palnik", "Energia", "Diagnostyka"]);
+  });
+
   it("keeps the order wherever a later part puts its own page", () => {
-    // A page of another part, contributed before the tab's and placed last: the six stay together, first.
+    // A page of another part, contributed before the tab's and placed last: the plugin's own stay together, first.
     const host = createFakeHost({ dashboardVersion: "0.3.0", knownPlugins: [...NATIVE_IDS, PLUGIN_ID] });
     for (const native of NATIVE_PLUGINS) host.registerPlugin(native);
     const later: TabPageContribution = {
@@ -105,12 +136,22 @@ describe("the Boiler tab's pages", () => {
   });
 
   it("names each page as the page names its tab, in English and in Polish", () => {
-    for (const name of ORDER) {
+    for (const name of ORDER.filter((page) => !page.startsWith("analyses"))) {
       const key = `tab.${name}`;
       expect((enDashboard.tab as Record<string, string>)[name]).toBe((enTabs as Record<string, string>)[name]);
       expect((plDashboard.tab as Record<string, string>)[name]).toBe((plTabs as Record<string, string>)[name]);
       expect(translations.resolve("en", key)).toBe((enTabs as Record<string, string>)[name]);
       expect(translations.resolve("pl-PL", key)).toBe((plTabs as Record<string, string>)[name]);
+    }
+    // The analyses' three under their sub-tabs' names; the energy signature under its card's, as its
+    // heading is "Energy" already.
+    for (const [language, tab, analyses] of [
+      ["en", enDashboard.tab, enAnalyses],
+      ["pl", plDashboard.tab, plAnalyses],
+    ] as const) {
+      expect(tab.analyses, language).toBe(analyses.sections.burner);
+      expect(tab.analyses_energy, language).toBe(analyses.signature);
+      expect(tab.analyses_diagnostics, language).toBe(analyses.sections.diagnostics);
     }
     expect(translations.resolve("en", "tab.burner")).toBe("Burner");
     expect(translations.resolve("pl", "tab.journal")).toBe("Dziennik");

@@ -2,10 +2,15 @@
 // plans/plan-vd-vtherm-dashboard.md, "Our own tab"): VD2 gave it its Overview, VD4 the page's other
 // views, Status and alarms among them (all the plugin's views, the owner's decision 8), in the
 // page's order (`panel.ts`, `TABS`) — each page the very view the page shows under that tab, so the
-// two cannot drift apart. The tab stands right before the dashboard's "VT add-ons"
+// two cannot drift apart. The menu has headings, as other plugins' entries have (the owner,
+// 2026-12-28): the burner, the energy and the diagnostics, by subject, so the page's tab Analyses is
+// no entry of its own here — its three sub-tabs are a page each under the heading they belong to,
+// and no second row of tabs stands in a page. The tab stands right before the dashboard's "VT add-ons"
 // (plan-u-dashboard-ui.md, decision 3, U5).
 import type { Contributions, TabPageContribution } from "@vtherm/dashboard-sdk";
 import {
+  ANALYSES_DIAGNOSTICS_PAGE_TAG,
+  ANALYSES_ENERGY_PAGE_TAG,
   ANALYSES_PAGE_TAG,
   BURNER_PAGE_TAG,
   JOURNAL_PAGE_TAG,
@@ -23,15 +28,26 @@ export const TAB_ID = `${PLUGIN_ID}.tab`;
  * start, as the dashboard places a missing target, and the dashboard notes that it is missing. */
 export const ADD_ONS_TAB = "core_complements.top.complements";
 
+/** The menu's headings, each a key of the plugin's texts. The dashboard draws one above each run of
+ * pages that name it, and folds none; the Overview and the settings have none. */
+export const MENU_GROUPS = {
+  burner: "tab_group.burner",
+  energy: "tab_group.energy",
+  diagnostics: "tab_group.diagnostics",
+} as const;
+
 /** The tab's pages in order: each one's name — its title's key under `tab.` and its id's end —,
- * icon and element. */
+ * icon, heading and element. `analyses`, the burner's activity, is the first of the page's tab
+ * Analyses: its address is the one that tab had here before. */
 export const PAGES = [
   { name: "overview", icon: "mdi:view-dashboard-outline", component: OVERVIEW_PAGE_TAG },
-  { name: "burner", icon: "mdi:fire", component: BURNER_PAGE_TAG },
-  { name: "use", icon: "mdi:chart-bar", component: USE_PAGE_TAG },
-  { name: "analyses", icon: "mdi:chart-box-outline", component: ANALYSES_PAGE_TAG },
-  { name: "journal", icon: "mdi:notebook-outline", component: JOURNAL_PAGE_TAG },
-  { name: "status", icon: "mdi:alert-circle-outline", component: STATUS_PAGE_TAG },
+  { name: "burner", icon: "mdi:fire", group: MENU_GROUPS.burner, component: BURNER_PAGE_TAG },
+  { name: "analyses", icon: "mdi:chart-box-outline", group: MENU_GROUPS.burner, component: ANALYSES_PAGE_TAG },
+  { name: "use", icon: "mdi:chart-bar", group: MENU_GROUPS.energy, component: USE_PAGE_TAG },
+  { name: "analyses_energy", icon: "mdi:chart-scatter-plot", group: MENU_GROUPS.energy, component: ANALYSES_ENERGY_PAGE_TAG },
+  { name: "analyses_diagnostics", icon: "mdi:stethoscope", group: MENU_GROUPS.diagnostics, component: ANALYSES_DIAGNOSTICS_PAGE_TAG },
+  { name: "journal", icon: "mdi:notebook-outline", group: MENU_GROUPS.diagnostics, component: JOURNAL_PAGE_TAG },
+  { name: "status", icon: "mdi:alert-circle-outline", group: MENU_GROUPS.diagnostics, component: STATUS_PAGE_TAG },
 ] as const;
 
 const pageId = (name: string): string => `${TAB_ID}.${name}`;
@@ -43,6 +59,7 @@ const tabPages: TabPageContribution[] = PAGES.map((page, at) => ({
   tab: TAB_ID,
   title: `tab.${page.name}`,
   icon: page.icon,
+  ...("group" in page ? { group: page.group } : {}),
   component: page.component,
   placement: at === 0 ? { first: true } : { after: pageId(PAGES[at - 1].name) },
 }));
