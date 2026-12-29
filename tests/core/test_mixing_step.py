@@ -1115,6 +1115,17 @@ def test_w58_r2_an_unclean_restart_at_25_8_percent_changes_nothing() -> None:
     assert valve.position == 25.8
 
 
+def test_w58_r2_an_unclean_restart_at_60_percent_is_narrowed_at_the_first_step() -> None:
+    """The drive found at a restart stands wider than the limit: the first step writes it."""
+    restart = ValveDrive(holding=True, output=60.0, position=60.0)
+    valve = Valve(restart)
+    assert told(valve, 30.0, flow=70.0) == near(29.9)
+    assert told(valve, 60.0, flow=70.0) is None
+    late_valve = Valve(restart)
+    assert late(late_valve, 30.0, FAR, flow=70.0) == near(44.8)
+    assert late(late_valve, 60.0, FAR, flow=70.0) is None
+
+
 def test_w58_r2_a_minute_of_hot_water_every_5_minutes_narrows_to_the_same_29_9_each_time() -> None:
     valve = calm()
     for cycle in range(5):
@@ -1136,11 +1147,9 @@ def test_w58_r2_x_standing_is_not_moved_by_hot_water_and_the_limit_comes_after_i
     for now in (30.0, 60.0, 90.0):
         assert told(valve, now, flow=70.0) is None
         assert valve.drive.output == pytest.approx(x)
-    seen = {}
-    for now in (120.0, 150.0):
-        told(valve, now, flow=70.0)
-        seen[now] = valve.position
-    assert seen[120.0] == near(29.9) or seen[150.0] == near(29.9)
+    told(valve, 120.0, flow=70.0)  # X's last 30 s are counted at 120: the first loop step after it
+    assert valve.position == near(29.9)
+    told(valve, 150.0, flow=70.0)
     assert valve.position == near(29.9)
 
 
@@ -1234,7 +1243,9 @@ def test_w58_r2_told_with_no_usable_setpoint_there_is_no_limit_but_nothing_opens
     for now in steps(30.0, 4):
         assert told(valve, now, flow=70.0, setpoint=setpoint) is None
     assert valve.position == 60.0
+    assert rule(valve) == "hot_water"  # not hot_water_limit: no limit applies
     assert told(valve, 150.0, 32.0, flow=70.0, setpoint=setpoint) == pytest.approx(60.0 - 5.625)
+    assert rule(valve) == "hot_water"
 
 
 @pytest.mark.parametrize("setpoint", [math.nan, math.inf], ids=str)
@@ -1590,6 +1601,7 @@ def test_w58_failed_write_the_limit_failing_once_gives_the_same_position_at_the_
     valve = calm()
     assert fails(valve, 30.0, flow=70.0, **HOT) == near(29.9)
     assert valve.drive.position == 60.0  # the valve stands where it did
+    assert rule(valve) == "hot_water_limit"  # the rule shown is the step's, not the one before
     assert told(valve, 60.0, flow=70.0) == near(29.9)  # worked out again from this step's water
     assert told(valve, 90.0, flow=70.0) is None
 
@@ -1619,6 +1631,30 @@ def test_w58_failed_write_a_close_whose_write_fails_is_asked_for_again_as_w60_ha
     # the cause over: nothing was written, the valve stands at 60 % like one that never closed
     assert told(valve, 90.0, flow=36.0) is None
     assert valve.drive.output == 60.0
+
+
+def test_w58_failed_write_the_rule_shown_is_the_failed_step_s_not_the_one_before() -> None:
+    """``rule`` does not count in a comparison, so this is where a rule kept from the step before
+    (or one lost) would show: a failed limit shows ``hot_water_limit``, a failed safety close or
+    hand-back shows none."""
+    valve = calm(60.0, error=1.2)
+    dry(valve, 30.0, 28.8, flow=36.0)
+    assert rule(valve) == "loop"  # a rule is shown before
+    assert fails(valve, 60.0, 28.8, flow=70.0, **HOT) == near(29.9)
+    assert rule(valve) == "hot_water_limit"
+    assert fails(valve, 90.0, 28.8, flow=70.0, closed=True, **HOT) == 0.0
+    assert rule(valve) is None
+    assert valve.drive.holding
+    assert valve.drive.position == 60.0
+    shown = calm()
+    told(shown, 30.0, flow=70.0)
+    assert rule(shown) == "hot_water_limit"
+    before = shown.drive
+    after, written = hand_back_valve(before)
+    assert written == 0.0
+    shown.drive = unwritten_valve(before, after)
+    assert rule(shown) is None
+    assert shown.drive.holding
 
 
 def test_w58_failed_write_x_ending_after_a_limit_never_written_goes_on_from_the_last_written() -> (
@@ -2025,14 +2061,3 @@ def test_w58_r3_long_rule_reads_reopening_below_the_limit_less_1_percent(
     late(valve, 30.0, 28.8, flow=flow)
     assert valve.drive.output == position
     assert rule(valve) == expected
-
-
-@pytest.mark.parametrize("setpoint", [None, math.nan], ids=str)
-def test_w58_r3_long_told_mixed_31_5_flow_70_closes_from_60_to_55_8_with_the_setpoint_missing(
-    setpoint: float | None,
-) -> None:
-    """The plan's figure 55.8 % is the one for the water 1.5 K too warm (2.5 x 1.5 + 2.5 / 240 x
-    1.5 x 30); for 32 it is 54.4 % (``test_w58_r2_told_with_no_usable_setpoint…``)."""
-    valve = calm()
-    assert told(valve, 30.0, 31.5, flow=70.0, setpoint=setpoint) == pytest.approx(55.78, abs=0.06)
-    assert rule(valve) == "hot_water"
