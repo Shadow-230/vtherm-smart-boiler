@@ -303,7 +303,12 @@ from .core.loop import (
     parse_last_command,
     remember_command,
 )
-from .core.mixing import HOT_WATER_TAIL_S, SafetyCause
+from .core.mixing import (
+    HOT_WATER_BELIEVED_S,
+    HOT_WATER_MOST_S,
+    HOT_WATER_TAIL_S,
+    SafetyCause,
+)
 from .core.off_hold import DAY, OffHold, due, evidence, follow
 from .core.outdoor_cutoff import CutoffState
 from .core.probe import day_of
@@ -1354,6 +1359,7 @@ class ControlUnit:
         self._missing_since: dict[str, float] = {}
         self._running_seen: float | None = None
         self._dhw_seen_at: float | None = None  # when hot water last ran
+        self._dhw_run_since: float | None = None  # W58: since when, short gaps bridged
         self._checks_unsub: CALLBACK_TYPE | None = None
         self._checks_seen: asyncio.Event | None = None  # a stop waits on it for a late report
         # The start grace: the debt the last run left, and when this unit was built.
@@ -3271,7 +3277,7 @@ class ControlUnit:
         # I19.3: hot water as control judges a draw — a run too long to be one is none.
         dhw = self._coordinator.draw_now(snapshot)
         if dhw:
-            self._dhw_seen_at = now  # a draw keeps a third value from being judged (W6)
+            self._note_draw(now)  # a draw keeps a third value from being judged (W6)
         self._watch_external(now)  # another controller switching it off steps aside at once
         self._follow_off_hold(now, blockers)  # I26.2: the hold of VT's "off" this step applies
         session = self._session
@@ -3380,11 +3386,11 @@ class ControlUnit:
         boiler, nothing new in the recognition period or a step without a command, handed back
         once control lets go; a drive taking its entity stores A's target found at once. W58:
         ``flow``, the boiler's measured water; hot water counts for the valves only where it takes
-        the heat from the rooms ("Hot water has priority")."""
+        the heat from the rooms ("Hot water has priority"), and not for ever (``_valves_draw``)."""
         if not self._mixing.configured:
             return
         decision = out.decision
-        takes_heat = self._coordinator.config.panel.dhw_priority
+        hot_water, believed = self._valves_draw(now)
         controlling = self._session.loop.control.controlling and not out.hand_back
         command = decision.command
         await self._mixing.async_step(
@@ -3396,7 +3402,9 @@ class ControlUnit:
             heating=command is not None and command.ch_enable,
             flow=flow,
             step=decision.step,
-            hot_water=takes_heat and self._hot_water_lately(now),
+            hot_water=hot_water,
+            setpoint=None if command is None else command.setpoint,
+            hot_water_believed=believed,
         )
         alarms = self._session.alarms
         raised = self._mixing.safety_alarms() if controlling else set()
@@ -4899,6 +4907,25 @@ class ControlUnit:
         seen = self._dhw_seen_at
         return seen is not None and abs(now - seen) <= HOT_WATER_TAIL_S
 
+    def _note_draw(self, now: float) -> None:
+        """Hot water runs now. W58: a new run where none ran lately — whatever told it, a gap of up
+        to ``HOT_WATER_TAIL_S`` is no break, so a signal that chatters is one run; a clock put
+        further forward or back begins a new one."""
+        if not self._hot_water_lately(now):
+            self._dhw_run_since = now
+        self._dhw_seen_at = now
+
+    def _valves_draw(self, now: float) -> tuple[bool, bool]:
+        """W58: whether hot water takes the heat from the mixing valves, now or a moment ago —
+        for ``HOT_WATER_MOST_S`` of a run at most —, and whether it is still believed: for
+        ``HOT_WATER_BELIEVED_S`` and its tail."""
+        since = self._dhw_run_since
+        takes_heat = self._coordinator.config.panel.dhw_priority
+        if since is None or not takes_heat or not self._hot_water_lately(now):
+            return False, False
+        lasted = now - since
+        return lasted <= HOT_WATER_MOST_S, lasted <= HOT_WATER_BELIEVED_S + HOT_WATER_TAIL_S
+
     def _inputs(
         self,
         now: float,
@@ -5605,7 +5632,7 @@ class ControlUnit:
         ran."""
         dhw = self._coordinator.draw_now(self._coordinator.transport.snapshot(now))
         if dhw:
-            self._dhw_seen_at = now
+            self._note_draw(now)
         return dhw
 
     def _all_done(self) -> bool:
