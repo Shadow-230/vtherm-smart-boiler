@@ -189,10 +189,10 @@ In hot water and without it. It never closes less than the loop. A function of i
 
 ## The texts
 
-The description of "Hot water has priority" stands twice in each file (`translations/en.json` and `pl.json`, l. 119 and 700). After 20 minutes the valve may open a little, so the text says "held back". English: 236 characters of 240.
+The description of "Hot water has priority" stands twice in each file (`translations/en.json` and `pl.json`, l. 119 and 700). After 20 minutes the valve may open a little, so the text says "held back". 239 characters of 240 in both.
 
-- EN: "On (default): while hot water heats, the rooms get none, and a mixing valve run by position is held back. Turn it off only where the tank has its own pump and the rooms get heat meanwhile. A wrong answer makes “gives no heat” wrong."
-- PL: "Włączone (domyślnie): gdy grzeje się ciepła woda, pokoje nie dostają ciepła, a wtyczka wstrzymuje otwieranie zaworu mieszającego sterowanego położeniem. Wyłącz tylko wtedy, gdy zasobnik ma własną pompę i pokoje dalej dostają ciepło. Zła odpowiedź myli czujnik „nie daje ciepła”."
+- EN: "On (default): while hot water heats, the rooms get none and a mixing valve run by position is held back. Turn it off if they still get heat (a tank with its own pump, a buffer). Wrongly on, a floor stays cool; wrongly off, it may overheat."
+- PL: "Włączone (domyślnie): gdy grzeje się ciepła woda, pokoje nie dostają ciepła, a zawór mieszający sterowany położeniem jest wstrzymany. Wyłącz, jeśli i tak je dostają (zasobnik z własną pompą, bufor). Pomyłka: podłoga chłodna albo za gorąca."
 
 **Diagnostics:** one new key `rule` in each circuit of Control state's `mixing_circuits` (`MixingDrives.status`; not recorded), and so in the diagnostics file. `ValveRule`, a `StrEnum`, worked out at **every step at which the drive is decided**, a loop step or not:
 which rule holds the valve there. The first that is true:

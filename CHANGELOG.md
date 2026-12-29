@@ -35,27 +35,16 @@ are GitHub pre-releases.
   the signature showed figures such as R² and the balance temperature. In the VTherm Dashboard
   the pages stand under the headings Burner, Energy, Diagnostics and
   Configuration.
-- **Mixing valve run by position, hot water**: while hot water heats, the valve only closes and
-  stands no wider than a limit worked out from the boiler's measured water. For the first 22
-  minutes it cannot open; from then, while the signal lasts, it may open up to 1.5 times that
-  limit, and after 2 hours it is free. Once it may open, it opens faster (48 s integral time, 5 %
-  a step at most), from the 22nd minute of a long hot water and for 10 minutes after any. Control
-  state's `mixing_circuits` and the Boiler status tool give `rule`: `step`, `hot_water_limit`,
-  `hot_water`, `proportion`, `reopening` or `loop`. Before, the valve could open step by step
-  while no heat came, and the hot water left in the boiler and its pipes met a wide-open valve: in
-  about every fourth simulated house the floor's water got too hot and the safety closed the valve.
-  The floor may now be a little cooler for a while, and the rule of an hour after a rise is gone.
-  What keeps its rules: the safety, the caps, the floor's own limiter, and a valve the plugin does
-  not run. After the update, check **Hot water has priority**: turn it off where the rooms still
-  get heat while hot water is made (a tank with its own pump beside the heating, a buffer, a combi
-  that shares its heat). The values come from the plugin's simulation of houses; no real house was
-  measured.
-- **Mixing valve run by position, water too warm**: with or without hot water, when the mixed water
-  is more than 3 K above its target (sooner where the circuit's highest water is near it), the
-  valve closes by a share of its position, at most 10 % a step: the wider it stands and the warmer
-  the water, the bigger the step. Before, only the ordinary loop (20 % a step at most) and the
-  safety close answered, and a boiler lit late made the safety close in 18 % of simulated houses
-  instead of 4 %. What keeps its rules: the loop's opening and closing limits, and the safety.
+- **Mixing valve run by position, hot water**: while hot water heats, the valve only closes, to a
+  limit that follows the boiler's measured water. After 22 minutes it may open a little again, and
+  after 2 hours it is free. Before, it could open while no heat came, and the hot water left in the
+  pipes then made it close for safety. The floor may be a little cooler for a while. Check **Hot
+  water has priority**: turn it off where the rooms still get heat while hot water is made.
+- **Mixing valve run by position, water too warm**: from 3 °C above its target, the valve closes
+  more the warmer the water and the wider it stands, by up to 10 % every 30 seconds. Before, it
+  closed too slowly and the safety had to step in more often.
+- **Control state**: each mixing valve run by position also shows `rule`, what holds it now. The
+  Boiler status tool of AI assistants tells it too.
 
 ### Fixed
 

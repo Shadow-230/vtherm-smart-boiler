@@ -940,10 +940,10 @@ Szeroko otwarty zawór wpuściłby ją do podłogi.
 - **Woda o wiele za ciepła, z ciepłą wodą lub bez niej:** gdy woda zmieszana jest o ponad 3 °C
   powyżej celu, zawór zamyka się o część swojego położenia, najwyżej o 10 % na krok. Gdy najwyższa
   woda obiegu jest blisko celu, zaczyna się to wcześniej. Im szerzej zawór stoi i im cieplejsza
-  woda, tym większy krok. Zwykła pętla nigdy nie zamyka mniej.
+  woda, tym większy krok. Zawór nigdy nie zamyka się mniej, niż zamknęłaby go zwykła pętla.
 
 Podłoga może więc być przez jakiś czas trochę chłodniejsza: w czasie ciepłej wody i po niej, gdy
-zawór znów się otwiera. Nigdy nie robi się przez to gorętsza. W symulacji domów, którą wtyczka
+zawór znów się otwiera. W symulacji domów, którą wtyczka
 sama przeprowadziła (żadnego prawdziwego domu nie mierzono), zabezpieczenie zamykało zawór po
 ciepłej wodzie mniej więcej w co czwartym domu; z tymi zasadami prawie nigdy. Granica, mnożnik 1,5
 i krok 10 % pochodzą tylko z tej symulacji: żaden producent nie ustawia zaworu w ten sposób.

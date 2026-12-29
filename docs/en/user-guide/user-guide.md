@@ -897,10 +897,10 @@ stays hot in the pipes after the tank is full. A wide-open valve would let it in
 - **Water far too warm, with or without hot water:** when the mixed water is more than 3 °C above
   its target, the valve closes by a share of its position, at most 10 % a step. Where the circuit's
   highest water is near its target, this starts sooner. The wider the valve stands and the warmer
-  the water, the bigger the step. The ordinary loop never closes less.
+  the water, the bigger the step. The valve never closes less than the ordinary loop would close it.
 
 So the floor may be a little cooler for a while: during hot water, and after it while the valve
-opens again. It is never made hotter by this. In the plugin's own simulation of houses (no real
+opens again. In the plugin's own simulation of houses (no real
 house was measured), the safety closed the valve after hot water in about one house in four;
 with these rules it hardly ever did. The limit, the factor 1.5 and the step of 10 % come from that
 simulation alone: no maker sets a valve this way.
