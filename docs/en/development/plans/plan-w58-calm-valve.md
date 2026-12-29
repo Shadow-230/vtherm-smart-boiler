@@ -24,7 +24,7 @@ the plugin does not run and a circuit the boiler mixes itself stay as they are.
 
 - **R1** While hot water heats, the valve only closes.
 - **R2** And it stands no wider than a limit worked out from the boiler's measured water.
-- **R3** After hot water it opens again more quickly for 10 minutes.
+- **R3** Once it may open again, it opens more quickly: from the 22nd minute of a long hot water, and for 10 minutes after any hot water.
 - **R4** Hot water is believed for 20 minutes. Then, while the signal lasts, the valve may open, up to 1.5 times that limit. After 2 hours it is free.
 - **R5** With or without hot water: from 3 K too warm, the wider the valve stands, the bigger the step it closes.
 
@@ -34,7 +34,7 @@ the plugin does not run and a circuit the boiler mixes itself stay as they are.
 |---|---|---|
 | **R1** | today 23 to 34 % of houses close for safety after 5 to 40 minutes of hot water, with the rules 0 | for: Viessmann (sliding priority narrows, never widens), Sorel, TECH, Buderus |
 | **R2** | the simplest of six forms, and as safe as the best ([below](#why-this-form-of-the-limit)) | the mixing law is textbook (Shinskey), and GRDF Cegibat 2015 describes a valve that opens only partly for hotter water. **No maker sets a valve by it**, and SBZ 2009 calls the formula hardly adjustable in practice; here it only limits, the loop regulates |
-| **R3** | 5 to 8 min less too cool in the hour after, a floor alone; nobody more closed for safety (run with the form before) | **silent**: no maker does it. The owner decided |
+| **R3** | 5 to 8 min less too cool in the hour after, a floor alone; nobody more closed for safety (run with the form before). Quicker only after hot water, not from its 22nd minute: 7 to 11 min more too cool under a signal that lies ([R3](#r3--after-hot-water-the-valve-opens-more-quickly)) | **silent**: no maker does it. The owner decided on "for 10 minutes after hot water"; the part from the 22nd minute goes beyond his words |
 | **R4** | belief for a plain hour: 14 to 16 % closed in a charge of 90 minutes; with the limit: 0 | **20 minutes alone would go against every source**: at Honeywell's 20 and Danfoss's 35 minutes, as at the 60 of Siemens, Vaillant and Burnham, the boiler itself goes over to heating and its water cools; ours stays hot. The limit is what makes 20 minutes safe. **Silent on 1.5** |
 | **R5** | the boiler lit 15 to 60 min late: 18.0 → 4.0 % closed; out for 20 to 60 min: 21.3 → 7.3; highest equal to the target: 68.3 → 22.3. The whole correction at 10 % a step, not a third of it: 18 against 36 % at highest equal to the target. The power 0.6 or the plain ratio: the same but there (22.3 against 18.7) | gradual first (Danfoss); closing faster than opening is sold. **Silent on a step that grows with the position**; repeating a correction before the sensor shows the last is warned of |
 | **The power 0.6** | the plain ratio cost 7 to 29 % more missing heat (K × min) than today in draws in a row, the power 0 to 4 % (tried in a form of R2 before this one) | one maker's valve, read off its chart (ESBE VRG130) |
@@ -97,6 +97,8 @@ The rules as below, 160 houses a case, seed 7171, not used to choose them. "Clos
 | The circuit starts inside a charge, alone / radiators | 21.2 / 18.8 → 0 / 0 | 14.4 / 38.2 → 12.2 / 33.4; 8.4 / 21.7 → 9.5 / 22.4 |
 | The same, steep valve, radiators | 26.2 → 0 | 10.3 / 22.3 → 9.7 / 22.6 |
 | Hot water beginning 0 to 2 min after the radiators' call (X) | 2.5 → 0 | 9.2 / 21.2 → 7.5 / 21.5 |
+| X, and 0 to 10 min later a tank for 60 to 90 min, the radiators going on / stopping meanwhile | 20.6 / 23.8 → 0 / 0 | 7.5 / 20.9 → 8.1 / 21.8; 15.0 / 37.5 → 12.2 / 33.2 |
+| The same, the highest 2.5 K above the target | 63.1 / 55.0 → 3.1 / 1.2 | 11.7 / 23.4 → 8.1 / 22.1; 20.8 / 39.8 → 12.2 / 33.5 |
 | Highest equal to the target, 15 min, alone / radiators | 84.4 / 98.1 → 5.6 / 9.4 | 25.7 / 49.0 → 15.2 / 39.1; 14.0 / 28.2 → 6.1 / 23.6 |
 | The same, a tank for 90 min, radiators | 92.5 → 13.8 | 15.2 / 32.1 → 9.2 / 24.4 |
 | A charge told by the flame alone, the burner out for 3 min every 22, radiators (seed 6161) | 23.1 → 1.2 | 5.7 / 15.8 → 7.6 / 11.1 |
@@ -146,6 +148,16 @@ with 6 = `X_RETURN_BELOW_K` + `X_WATER_ABOVE_K`, 5 = `X_RETURN_BELOW_K`: the pla
 At every step, a loop step or not, at which hot water lasts, commanded to heat, X not standing and the setpoint a finite number: `x_over_at` = now, `x_setpoint` = the setpoint. So the first part's quicker reopening
 (48 s where the mixed water is over 1 K short and the boiler's water at least the setpoint − 1 K; 5 % a step at most) holds after the 22 minutes, and for 10 minutes after the last step with hot water. While told R1 lets nothing open. The setpoint missing: the marks stay as they are.
 
+So in a long hot water the 48 s may hold for up to 108 minutes on end: from the 22nd minute to the second hour, and 10 minutes more. The limit of R2 bounds it. The other way — the ordinary 240 s until hot water is over, the 48 s only then — was tried and left out (seed 7171, too cool of 180 min, median / slowest tenth):
+
+| The signal lies for 2 h | Today | This plan | 48 s only after |
+|---|---|---|---|
+| The circuit starts 0 to 5 min before, alone / radiators | 34.2 / 108.1; 11.9 / 17.2 | 41.4 / 116.2; 24.7 / 29.4 | 52.3 / 119.8; 32.0 / 39.1 |
+| It starts 1 to 15 min into it, alone / radiators | 36.2 / 104.5; 14.1 / 18.1 | 33.9 / 112.6; 20.1 / 29.2 | 45.1 / 114.4; 28.1 / 36.6 |
+| It runs all along, alone | 12.3 / 102.8 | 16.8 / 106.9 | 18.6 / 106.0 |
+
+In real charges of 60 to 120 minutes the two are within 2 minutes, and the closings within one house of 160.
+
 ### R4 — How long hot water is believed
 
 One mark in `control.py`, `_dhw_run_since`, for the whole house. Where `_dhw_seen_at` is set (l. 3274 and 5608, one helper for both): hot water now, and `_hot_water_lately(now)` not true **before** it is set → `_dhw_run_since = now`.
@@ -188,8 +200,8 @@ which rule holds the valve there. The first that is true:
 | | |
 |---|---|
 | `step` | X stands |
-| `hot_water_limit` | a limit of R2 applies and the position is at it (within 0.01 %) |
-| `hot_water` | told: only closing |
+| `hot_water_limit` | a limit of R2 applies, worked out from this step's water, and the position is no lower than that limit − 1 % (`VALVE_MIN_CHANGE_PCT`): also where the valve stands wider than it between two loop steps |
+| `hot_water` | only closing: told, or hot water with the boiler's water unknown |
 | `proportion` | the mixed water is so far too warm that R5 applies |
 | `reopening` | the 48 s are in force (`_integral_s` gives them), so the water is over 1 K short |
 | `loop` | the ordinary loop |
@@ -250,7 +262,10 @@ valve; the integration ones also that the boiler's setpoint and heating switch a
 
 **A failed write**: the limit's failing once: the same position at the next step. Failing as told ends: the 48 s run all the same. A close: as W60. **X's end after a limit that never went out**: from the position last written.
 
-`rule`: each value, at a loop step and between two; which wins where two are true; two drives alike but for `rule` are equal.
+**The setpoint missing while told**, flow 70, once `None` and once NaN: 60 % stands; mixed 32 then closes, to 55.8 %. `rule`: `hot_water`.
+
+`rule`: each value, at a loop step and between two; which wins where two are true; two drives alike but for `rule` are equal. **It is steady**: the valve at the limit for 70 °C, the flow moving between 69.5 and 70.5 from step to step between two loop steps: `hot_water_limit` at every one, told and after.
+The position 1.1 % below the limit: not `hot_water_limit`.
 
 ### Existing tests
 
@@ -306,13 +321,14 @@ Read in `devenv/j4/mixing.py` and `sim/custom_components/boiler_sim/`. Only the 
 - **R2 as a limit**: no maker sets a valve by the formula. The simulation knows the usual houses, a steep valve, a cold return and a slab that holds its water.
 - **The factor 1.5**: tried against 1 only; no source names a factor.
 - **The power 0.6** is one maker's valve, read off a chart. It also won on other valves in the simulation.
-- **R3 after hot water**: no maker does it. The owner decided on the simulation.
+- **R3**: no maker does it. The owner decided on the simulation for the 10 minutes after hot water; the part from the 22nd minute rests on the simulation alone.
 - **R5's step that grows with the position**: ours alone. With a sensor 1 to 2 minutes behind, on a steep valve, the floor misses 5 to 7 % more heat than today.
 - **Two mixed circuits at once** were not simulated.
 
 **Where a house may be worse off than today, by the trials:**
 
 - **A signal that lies**: the floor cooler, never too hot. Most where radiators run too and the circuit has just started: 25 min too cool of 180 instead of 12; alone 41 instead of 34.
+- **The same with a valve that opens late**, radiators running: 1.5 times the limit may be too little for such a valve. In the worst corner (target 40 °C, return 13 to 15 K below it, exponent of the valve's curve 1.6 to 1.8, a weak suction) the floor's water stays 5 to 7 K short for the 98 minutes, today none; among random late valves (exponent 1.4 to 1.8, return 10 to 15 K below) about 2 of 100 are over 2 K short, as today, but the slowest tenth is too cool for 30 min of 180 instead of 5.
 - **A tank beside the heating with the option left on**, the circuit just started, radiators: 24 instead of 12. Only the text guards against it.
 - **Draws in a row** for an hour: 2 to 3 min more too cool of 125, in the slowest tenth 5 to 11.
 - **Less heat after hot water**: 1 to 7 points of the need over the run; part of it is today's overheating.
