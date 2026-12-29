@@ -3276,8 +3276,7 @@ class ControlUnit:
         snapshot = self._coordinator.transport.snapshot(now)
         # I19.3: hot water as control judges a draw — a run too long to be one is none.
         dhw = self._coordinator.draw_now(snapshot)
-        if dhw:
-            self._note_draw(now)  # a draw keeps a third value from being judged (W6)
+        self._note_draw(now, dhw)  # a draw keeps a third value from being judged (W6)
         self._watch_external(now)  # another controller switching it off steps aside at once
         self._follow_off_hold(now, blockers)  # I26.2: the hold of VT's "off" this step applies
         session = self._session
@@ -4903,17 +4902,26 @@ class ControlUnit:
     def _hot_water_lately(self, now: float) -> bool:
         """W58: hot water made at this step — noted before the step decides — or within
         ``HOT_WATER_TAIL_S`` before: its heat still comes through the pipes. Unknown counts as
-        none. A small step back of the clock hides none; a larger one ends the tail."""
+        none. A small step back of the clock hides none; a larger one ends the tail
+        (``_note_draw``)."""
         seen = self._dhw_seen_at
-        return seen is not None and abs(now - seen) <= HOT_WATER_TAIL_S
+        if seen is None or self._dhw_run_since is None:
+            return False
+        return abs(now - seen) <= HOT_WATER_TAIL_S
 
-    def _note_draw(self, now: float) -> None:
-        """Hot water runs now. W58: a new run where none ran lately — whatever told it, a gap of up
-        to ``HOT_WATER_TAIL_S`` is no break, so a signal that chatters is one run; a clock put
-        further forward or back begins a new one."""
-        if not self._hot_water_lately(now):
-            self._dhw_run_since = now
-        self._dhw_seen_at = now
+    def _note_draw(self, now: float, dhw: bool | None) -> None:
+        """Whether hot water runs at this step (``None``: unknown), noted. W58: a new run where
+        none ran lately — whatever told it, a gap of up to ``HOT_WATER_TAIL_S`` is no break, so a
+        signal that chatters is one run; a clock put further forward or back begins a new one. Set
+        back so far, the run is forgotten, else the clock would come upon it again later; that hot
+        water ran is kept as of now, for the quiet after it that the hand-back's checks need."""
+        seen = self._dhw_seen_at
+        if seen is not None and seen - now > HOT_WATER_TAIL_S:
+            self._dhw_seen_at, self._dhw_run_since = now, None
+        if dhw:
+            if not self._hot_water_lately(now):
+                self._dhw_run_since = now
+            self._dhw_seen_at = now
 
     def _valves_draw(self, now: float) -> tuple[bool, bool]:
         """W58: whether hot water takes the heat from the mixing valves, now or a moment ago —
@@ -5631,8 +5639,7 @@ class ControlUnit:
         """Hot water now as control judges a draw (``None``: unknown; I19.3), and when it last
         ran."""
         dhw = self._coordinator.draw_now(self._coordinator.transport.snapshot(now))
-        if dhw:
-            self._note_draw(now)
+        self._note_draw(now, dhw)
         return dhw
 
     def _all_done(self) -> bool:
