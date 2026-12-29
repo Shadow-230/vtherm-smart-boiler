@@ -1481,14 +1481,16 @@ async def test_a_signal_that_chatters_is_one_run_opening_at_22_minutes_and_free_
     run.boiler_as_before()
 
 
-async def pause(run: Run, seconds: int) -> None:
+async def pause(run: Run, seconds: int) -> int:
     """The hot water off for ``seconds`` between two steps that saw it, the next step seeing it
-    on again (the steps between see it off)."""
+    on again (the steps between see it off). Returns ``t`` just before that step."""
     run.on(False)
     last = (seconds - 10) // 10 * 10
     await run.go(last)
     run.on(True)
+    before = run.t
     await run.jump(seconds - last)
+    return before
 
 
 @pytest.mark.parametrize(
@@ -1501,11 +1503,10 @@ async def test_a_pause_of_up_to_120_seconds_is_no_break_121_begins_a_new_run(
     run = Run(house)
     await run.begin()
     await run.go(1250)  # the belief is nearly over
-    await pause(run, seconds)
-    back = run.t
+    back = await pause(run, seconds)  # ``back``: just before the step that sees it on again
     await run.go(30)  # the first loop step after the pause
     if new_run:
-        # told again: the limit at that very step, and nothing opens for 22 minutes
+        # told again: the limit at the first loop step, and nothing opens for 22 minutes
         assert run.writes(back)
         assert narrow(house.positions[-1:])
         assert narrow(run.writes(back))
@@ -1564,25 +1565,24 @@ async def test_the_signal_unavailable_for_a_minute_is_no_break_for_three_minutes
     house = await heats(rig)
     run = Run(house)
     await run.begin()
-    await run.go(1250)
+    await run.go(600)  # the last step that sees hot water, at 600 s
     run.on(None)  # unavailable
     await run.go(seconds)
-    gone = (1250, run.t)
     run.on(True)
     if not new_run:
-        assert run.writes(30, gone[1]) == []  # nothing changed while it was gone
-        await run.go(40)  # back at 1320: the same run, its 22 minutes end at that step
-        assert max(run.writes(gone[1], gone[1] + 40)) > LIMIT + 1.0  # and it opens at once
+        await run.go(660)  # back at 670: the same run, told to its 22 minutes
+        assert run.writes(30) == []
+        await run.go(30)  # and it opens at the first loop step after them
+        assert max(run.writes(BELIEVED_S, BELIEVED_S + 30)) > LIMIT + 1.0
         return
-    assert run.writes(1250, 1370) == []  # the signal's two minutes of tail: still held
-    assert max(run.writes(1370, 1400)) > LIMIT + 1.0  # then hot water is over: it opens at once
-    assert max(run.writes(*gone)) > LIMIT + 2.0
-    await run.go(30)  # back at 1440, a new run, told: the limit at the first loop step
+    assert run.writes(600, 720) == []  # the signal's two minutes of tail: told, held
+    assert max(run.writes(720, 750)) > LIMIT + 1.0  # then hot water is over: it opens at once
+    await run.go(30)  # back at 790, a new run, told: the limit at the first loop step
     assert house.positions[-1] <= LIMIT + 1.0
     await run.go(1000)
-    assert narrow(run.writes(gone[1] + 30))
-    await run.go(400)
-    assert max(run.writes(gone[1] + 30)) > LIMIT + 1.0
+    assert narrow(run.writes(810))
+    await run.go(400)  # its 22 minutes were up at 2110
+    assert max(run.writes(810)) > LIMIT + 1.0
 
 
 async def test_a_reload_in_hot_water_begins_the_run_anew_from_closed(rig: Rig) -> None:
@@ -1669,7 +1669,7 @@ async def test_the_clock_a_minute_back_tells_hot_water_that_much_longer(rig: Rig
     assert max(house.positions[count:]) > LIMIT + 1.0  # not a new run: it opened soon after
 
 
-# --- what is lost, what is off, what is not a valve of position -------------------------------------
+# --- what is lost, what is off, what is not a valve of position -------------------------
 
 
 async def test_the_boiler_s_water_lost_in_hot_water_writes_nothing_and_the_limit_comes_back(
@@ -1803,7 +1803,7 @@ async def test_the_pace_of_the_reopening_between_the_belief_and_the_end_of_hot_w
     assert all(b - a <= 2.5 for a, b in pairwise([OPEN, *slow.taken]))
 
 
-# --- the rule in Control state ----------------------------------------------------------------------
+# --- the rule in Control state ------------------------------------------------------------
 
 
 async def test_control_state_tells_the_rule_in_hot_water_and_after_it(rig: Rig) -> None:
@@ -1912,7 +1912,7 @@ async def test_the_clock_set_back_after_hot_water_ended_holds_nothing_as_it_pass
     assert house.positions[count:] == []  # nothing held back, no limit written
 
 
-# --- two valves, the belief by the clock -----------------------------------------------------------
+# --- two valves, the belief by the clock --------------------------------------------------
 
 HALL_VALVE = "valve.hall_mixer"
 HALL_MIXED = "sensor.hall_mixed"
@@ -1956,7 +1956,8 @@ async def test_two_valves_in_the_house_each_stand_at_their_own_limit_and_open_to
         return [value for entity, value in house.writes if entity == HALL_VALVE]
 
     assert hall()
-    assert hall()[-1] > HALL_LIMIT + 10.0 and house.positions[-1] > LIMIT + 10.0
+    assert hall()[-1] > HALL_LIMIT + 10.0
+    assert house.positions[-1] > LIMIT + 10.0
     before = len(hall())
     run = Run(house)
     await run.begin()
