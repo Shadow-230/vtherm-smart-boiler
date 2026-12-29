@@ -32,8 +32,15 @@ last known position is still open so long after it (W60); a repeat that fails st
 W58, where the boiler's setpoint goes up at once (``WaterStep``: a group joins the water): a valve
 B already regulates goes in that very step to X, a position narrower by as much as the water will
 be warmer (``position_for``), and stands there for ``X_HOLD_S`` of heating. For a while after it
-the loop reopens more quickly and, during hot water, only closes (``drive_valve``). Beside such a
-valve the setpoint goes up at once only where the valve can take X (``can_take``).
+the loop reopens more quickly. Beside such a valve the setpoint goes up at once only where the
+valve can take X (``can_take``).
+
+W58, while hot water takes the heat from the rooms: B's valve only closes, and stands no wider than
+the boiler's measured water allows (``wide_open``), so that the hot water left in the pipes meets no
+wide-open valve. Hot water that lasts longer is believed less: the valve may open then, up to
+``HOT_WATER_WIDER`` times that limit, and in the end is free. After it the loop reopens more
+quickly for a while. With or without hot water, mixed water far above its target closes the valve
+by a share of its position (``_in_proportion``). ``ValveRule`` tells which rule holds the valve.
 
 The hand-back: A puts back the target found before control, never above the circuit's maximum and
 inside the controller's range; B leaves the valve closed — the floor without heat rather than too
@@ -44,7 +51,7 @@ from __future__ import annotations
 
 import math
 from collections.abc import Mapping
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from enum import StrEnum
 from types import MappingProxyType
 
@@ -128,15 +135,36 @@ X_FLOW_RISE_K = 3.0
 # The boiler's reading must leave X something to do, more than this far below the new setpoint, and
 # be no more than this cooler than the mixed water: nothing cooler can feed that.
 X_FLOW_MARGIN_K = 1.0
-# After X the loop's integral time is this short for this long, while the mixed water is more than
-# this far below its target and the boiler's water has come: X often closes a little too far.
+# After X, and after hot water, the loop's integral time is this short for this long, while the
+# mixed water is more than this far below its target and the boiler's water has come: X often
+# closes a little too far, and hot water leaves the circuit cool. No maker reopens a valve more
+# quickly after hot water: the owner's decision of 2026-12-29, on the simulation.
 REOPEN_S = 600.0
 REOPEN_TI_S = 48.0
 REOPEN_SHORT_K = 1.0
-# For so long from X the valve does not open while hot water takes the heat, nor for the tail after
-# it: no heat comes then, and the hot water left in the pipes would meet a valve opened wide.
-HOT_WATER_AFTER_X_S = 3600.0
+# While hot water takes the heat, and for the tail after it, the valve does not open: no heat comes
+# then, and the hot water left in the pipes would meet a valve opened wide (Viessmann, Sorel, TECH
+# and Buderus let no mixer open for it).
 HOT_WATER_TAIL_S = 120.0
+# Nor does it stand wider than the boiler's water allows (``wide_open``) once that water is more
+# than this far above the setpoint. The mixing law is textbook; that it limits a valve is ours.
+HOT_WATER_RISE_K = 5.0
+# Hot water is believed for so long, and its tail: a signal may lie. Then the valve may open, up to
+# this many times the limit, at any water; after the most it is free. Makers believe it for 20 to
+# 60 minutes, but their boilers go over to heating then and cool: here the limit is what makes
+# 20 minutes safe. The factor is from the simulation alone (``plan-w58-calm-valve.md``).
+HOT_WATER_BELIEVED_S = 1200.0
+HOT_WATER_WIDER = 1.5
+HOT_WATER_MOST_S = 7200.0
+# A valve's position goes with the share of hot water it lets in to this power: one maker's valve,
+# read off its chart (ESBE VRG130). For the limit and the closing below, not for X.
+WATER_SHARE_POWER = 0.6
+# Mixed water more than this far above its target — or more than the neutral zone above the
+# circuit's maximum, where that is nearer — closes the valve by a share of its position, by this
+# many % a step at most. Makers sell closing faster than opening; that the step grows with the
+# position is ours, from the simulation.
+CLOSE_IN_PROPORTION_K = 3.0
+CLOSE_IN_PROPORTION_STEP_PCT = 10.0
 # A valve whose circuit claims nothing counts as closed once written closed for so long.
 IDLE_CLOSED_S = 240.0
 _EPSILON = 1e-9
@@ -156,6 +184,17 @@ class DriveState(StrEnum):
     HELD = "held"  # B: the boiler does not heat — the valve held where it is
     FULL_OPEN = "full_open"  # B: fully open and still short of the target
     NO_VALUE = "no_value"  # A: the entity takes no value at or below the maximum
+
+
+class ValveRule(StrEnum):
+    """B, W58: which rule holds the valve now, as Control state shows it: the first that is true."""
+
+    STEP = "step"  # X stands
+    HOT_WATER_LIMIT = "hot_water_limit"  # at the limit the boiler's water sets in hot water
+    HOT_WATER = "hot_water"  # hot water heats: the valve only closes
+    PROPORTION = "proportion"  # the mixed water far too warm: closed by a share of the position
+    REOPENING = "reopening"  # opening more quickly, after X or hot water
+    LOOP = "loop"  # the ordinary loop
 
 
 class SafetyCause(StrEnum):
@@ -561,9 +600,10 @@ class ValveDrive:
     closed, as this session knows it — from the last close sent.
 
     W58: ``output`` is X while ``x_left_s``, the heating time X still has to stand, is above 0;
-    ``x_seen_at``: the step that time is counted up to. X's marks, each ``None`` once over:
-    ``x_at``, when it was taken (for ``HOT_WATER_AFTER_X_S``), and ``x_over_at``, when its time
-    ended (for ``REOPEN_S``). ``x_setpoint``: the setpoint it was taken for."""
+    ``x_seen_at``: the step that time is counted up to. ``x_over_at``: when X's time ended, or the
+    last step with hot water (for ``REOPEN_S``; ``None`` once that is over). ``x_setpoint``: the
+    setpoint X was taken for, or that step's. ``rule``: which rule holds the valve, ``None`` where
+    closed, held or handed back; it is only shown, so two drives alike but for it are equal."""
 
     holding: bool = False
     output: float = VALVE_CLOSED
@@ -575,9 +615,9 @@ class ValveDrive:
     closed_since: float | None = None
     x_left_s: float = 0.0
     x_seen_at: float | None = None
-    x_at: float | None = None
     x_over_at: float | None = None
     x_setpoint: float | None = None
+    rule: ValveRule | None = field(default=None, compare=False)
 
     @property
     def at_x(self) -> bool:
@@ -677,19 +717,18 @@ def _without_x(drive: ValveDrive) -> ValveDrive:
 
 
 def _follow_x(drive: ValveDrive, now: float) -> ValveDrive:
-    """X's time and its marks at this step, before the loop's. The time counts from a step that
-    commanded heating, ``VALVE_MAX_DT_S`` a step at most; a clock set back ends it, and no mark
-    outlives that. An X that never went out leaves none either."""
-    x_at = _running(drive.x_at, now, HOT_WATER_AFTER_X_S)
+    """X's time and the mark after it at this step, before the loop's. The time counts from a step
+    that commanded heating, ``VALVE_MAX_DT_S`` a step at most; a clock set back ends it, and no
+    mark outlives that. An X that never went out leaves none either."""
     if not drive.at_x:
-        return replace(drive, x_at=x_at, x_over_at=_running(drive.x_over_at, now, REOPEN_S))
+        return replace(drive, x_over_at=_running(drive.x_over_at, now, REOPEN_S))
     passed = 0.0 if drive.x_seen_at is None else now - drive.x_seen_at
     heated = 0.0 if drive.state is DriveState.HELD else min(VALVE_MAX_DT_S, passed)
     left = drive.x_left_s - heated
     if passed >= 0 and left > _EPSILON:
         return replace(drive, x_left_s=left, x_seen_at=now)
     out = passed >= 0 and _x_went_out(drive)
-    return replace(_without_x(drive), x_at=x_at if out else None, x_over_at=now if out else None)
+    return replace(_without_x(drive), x_over_at=now if out else None)
 
 
 def _take_x(
@@ -708,34 +747,122 @@ def _take_x(
         output=position_for(stands, target=target, flow=flow, step=step),
         x_left_s=X_HOLD_S,
         x_seen_at=now,
-        x_at=now,
         x_over_at=None,
         x_setpoint=step.setpoint,
     )
 
 
-def _integral_s(drive: ValveDrive, short: float, flow: float | None) -> float:
-    """The loop's integral time: ``REOPEN_TI_S`` for ``REOPEN_S`` after X while the mixed water is
-    more than ``REOPEN_SHORT_K`` below its target (``short``) and the boiler's water is there."""
+def wide_open(target: float, flow: float) -> float:
+    """W58: the position, %, at which boiler water of ``flow`` gives what a wide-open valve gives
+    with water ``X_WATER_ABOVE_K`` above ``target``, the circuit's return assumed
+    ``X_RETURN_BELOW_K`` below it as for X. The hotter the water, the narrower; 100 % where it is
+    no hotter than that."""
+    least = X_RETURN_BELOW_K + X_WATER_ABOVE_K
+    above = max(flow, target + X_WATER_ABOVE_K) - target + X_RETURN_BELOW_K
+    return VALVE_OPEN * math.pow(least / above, WATER_SHARE_POWER)
+
+
+@dataclass(frozen=True, slots=True)
+class _HotWater:
+    """W58: what hot water asks of the valve at this step. ``only_closes``: it opens nothing.
+    ``limit``: the widest it may stand, %; ``None``: any. ``reopens``: the quicker reopening may
+    hold at this step."""
+
+    only_closes: bool
+    limit: float | None
+    reopens: bool
+
+
+def _hot_water(
+    target: float, flow: float | None, setpoint: float | None, *, lasts: bool, believed: bool
+) -> _HotWater:
+    """``lasts``: hot water takes the heat, or did a moment ago; ``believed``: it has not lasted
+    too long. Told — both —, the limit holds only where the boiler's water is well above the
+    setpoint; after that at any water, and wider. With the boiler's water unknown there is none,
+    and the valve only closes."""
+    told = lasts and believed
+    limit = None
+    if lasts and flow is not None:
+        well_above = setpoint is not None and flow > setpoint + HOT_WATER_RISE_K + _EPSILON
+        if not told:
+            limit = HOT_WATER_WIDER * wide_open(target, flow)
+        elif well_above:
+            limit = wide_open(target, flow)
+    return _HotWater(
+        only_closes=told or (lasts and flow is None),
+        limit=None if limit is None or limit > VALVE_OPEN else limit,
+        reopens=not told,  # the one condition of the quicker reopening while hot water lasts
+    )
+
+
+def _in_proportion(position: float, over: float, room: float) -> float | None:
+    """W58: the least the valve closes, as a move of 0 % or less, with the mixed water ``over`` K
+    above its target; ``None`` where that is not too far. ``room``: how far the circuit's maximum
+    is above the target. It aims at the place where this water would be the target again, the
+    circuit's return assumed ``X_RETURN_BELOW_K`` below it, ``CLOSE_IN_PROPORTION_STEP_PCT`` a step
+    at most."""
+    if over <= min(CLOSE_IN_PROPORTION_K, max(0.0, room) + VALVE_DEADBAND_K) + _EPSILON:
+        return None
+    place = position * math.pow(X_RETURN_BELOW_K / (X_RETURN_BELOW_K + over), WATER_SHARE_POWER)
+    return max(place - position, -CLOSE_IN_PROPORTION_STEP_PCT)
+
+
+def _integral_s(drive: ValveDrive, short: float, flow: float | None, hot_water: _HotWater) -> float:
+    """The loop's integral time: ``REOPEN_TI_S`` for ``REOPEN_S`` after X or hot water, while the
+    mixed water is more than ``REOPEN_SHORT_K`` below its target (``short``) and the boiler's water
+    is there."""
     if drive.x_over_at is None or drive.x_setpoint is None or flow is None:
         return VALVE_TI_S
     there = flow >= drive.x_setpoint - X_FLOW_MARGIN_K - _EPSILON
-    return REOPEN_TI_S if there and short > REOPEN_SHORT_K + _EPSILON else VALVE_TI_S
+    quick = hot_water.reopens and there and short > REOPEN_SHORT_K + _EPSILON
+    return REOPEN_TI_S if quick else VALVE_TI_S
 
 
-def _loop_move(
-    drive: ValveDrive, short: float, dt: float, flow: float | None, hot_water: bool
+def _loop_output(
+    drive: ValveDrive,
+    short: float,
+    room: float,
+    dt: float,
+    flow: float | None,
+    hot_water: _HotWater,
 ) -> float:
-    """The loop's move, %, at a step ``dt`` after the last; ``short``: how far the mixed water is
-    below its target, K. During hot water after X (``HOT_WATER_AFTER_X_S``) it only closes, and
-    only where the mixed water is above the neutral zone."""
+    """The loop's position, %, at a step ``dt`` after the last; ``short``: how far the mixed water
+    is below its target, K; ``room``: how far the circuit's maximum is above it. In this order: the
+    loop's move; in hot water only closing, and only where the mixed water is above the neutral
+    zone; the closing in proportion; the bounds of a step and of the valve; and last hot water's
+    limit, at once and whole, past a step's bound too."""
     error = _outside_band(short)
     last = 0.0 if drive.error is None else drive.error  # from closed: the first move is the error's
-    integral_s = _integral_s(drive, short, flow)
+    integral_s = _integral_s(drive, short, flow, hot_water)
     move = VALVE_KP * (error - last) + VALVE_KP / integral_s * error * dt
-    if hot_water and drive.x_at is not None:
+    if hot_water.only_closes:
         move = min(0.0, move) if error < 0 else 0.0
-    return max(-VALVE_CLOSE_STEP_PCT, min(VALVE_OPEN_STEP_PCT, move))
+    closing = _in_proportion(drive.output, -short, room)
+    if closing is not None:
+        move = min(move, closing)
+    move = max(-VALVE_CLOSE_STEP_PCT, min(VALVE_OPEN_STEP_PCT, move))
+    output = max(VALVE_CLOSED, min(VALVE_OPEN, drive.output + move))
+    return output if hot_water.limit is None else min(output, hot_water.limit)
+
+
+def _rule(
+    drive: ValveDrive, short: float, room: float, flow: float | None, hot_water: _HotWater
+) -> ValveRule:
+    """Which rule holds a valve that heats, at a loop step or between two, in ``ValveRule``'s
+    order; ``drive`` as this step leaves it. A position less than ``VALVE_MIN_CHANGE_PCT`` below
+    hot water's limit, or still wider than it, counts as held by it."""
+    limit = hot_water.limit
+    if drive.at_x:
+        return ValveRule.STEP
+    if limit is not None and drive.output >= limit - VALVE_MIN_CHANGE_PCT - _EPSILON:
+        return ValveRule.HOT_WATER_LIMIT
+    if hot_water.only_closes:
+        return ValveRule.HOT_WATER
+    if _in_proportion(drive.output, -short, room) is not None:
+        return ValveRule.PROPORTION
+    if _integral_s(drive, short, flow, hot_water) < VALVE_TI_S:
+        return ValveRule.REOPENING
+    return ValveRule.LOOP
 
 
 def drive_valve(
@@ -752,6 +879,8 @@ def drive_valve(
     flow: float | None = None,
     hot_water: bool = False,
     owed: bool = False,
+    setpoint: float | None = None,
+    hot_water_believed: bool = True,
 ) -> tuple[ValveDrive, float | None]:
     """What B writes now (a position, %), and its drive after. Closed — at once — while the
     safety holds (``closed``), its reading lost, or once the circuit no longer counts as heating
@@ -773,25 +902,34 @@ def drive_valve(
     W58: ``step``, the setpoint going up at once at this step, takes a valve that regulates to X
     (``position_for``), also while the boiler does not heat. While X stands the loop moves nothing,
     its error and its time kept up to date, and X is written at any step where the last write
-    differs from it. After it the loop reopens more quickly (``REOPEN_S``), and while hot water
-    takes the heat from the rooms, now or within ``HOT_WATER_TAIL_S`` before (``hot_water``), only
-    closes. ``flow``: the boiler's measured water, fresh."""
+    differs from it. After it the loop reopens more quickly (``REOPEN_S``). ``flow``: the boiler's
+    measured water, fresh; ``setpoint``: the one this step commands.
+
+    While hot water takes the heat from the rooms, now or within ``HOT_WATER_TAIL_S`` before
+    (``hot_water``; the caller ends it after ``HOT_WATER_MOST_S``), the valve only closes and stands
+    no wider than the boiler's water allows. Once hot water has lasted too long to be believed
+    (``hot_water_believed`` false) it opens again, up to ``HOT_WATER_WIDER`` times that; after hot
+    water the loop reopens more quickly, as after X. Mixed water far too warm closes the valve in
+    proportion, hot water or not. None of it while X stands or the boiler does not heat."""
     reading = usable(mixed)
     if closed or reading is None:
         return _closed(drive, now, DriveState.SAFETY)
     if not claims:
         return _closed(drive, now, DriveState.IDLE, owed)
-    supply = usable(flow)
-    drive = _take_x(_follow_x(drive, now), min(target, maximum), step, supply, now)
-    raw = min(target, maximum) - reading
+    supply, commanded = usable(flow), usable(setpoint)
+    aim = min(target, maximum)
+    drive = _take_x(_follow_x(drive, now), aim, step, supply, now)
+    if hot_water and heating and not drive.at_x and commanded is not None:
+        drive = replace(drive, x_over_at=now, x_setpoint=commanded)
+    draw = _hot_water(aim, supply, commanded, lasts=hot_water, believed=hot_water_believed)
+    raw, room = aim - reading, maximum - aim
     error = _outside_band(raw)
     output, last, loop_at = drive.output, drive.error, drive.loop_at
     due = loop_at is None or loop_at > now or now - loop_at >= VALVE_INTERVAL_S - _EPSILON
     if due:
         dt = 0.0 if loop_at is None else min(VALVE_MAX_DT_S, max(0.0, now - loop_at))
         if heating and not drive.at_x:
-            move = _loop_move(drive, raw, dt, supply, hot_water)
-            output = max(VALVE_CLOSED, min(VALVE_OPEN, output + move))
+            output = _loop_output(drive, raw, room, dt, supply, draw)
         last, loop_at = error, now
     if not heating:
         state = DriveState.HELD
@@ -816,21 +954,23 @@ def drive_valve(
         state=state,
         closed_since=None,
     )
-    return after, output if write else None
+    rule = _rule(after, raw, room, supply, draw) if heating else None
+    return replace(after, rule=rule), output if write else None
 
 
 def unwritten_valve(before: ValveDrive, after: ValveDrive) -> ValveDrive:
     """The drive to go on with where the position ``after`` gave did not go out: ``before``, whose
-    next step works its move out again. W58: X is kept, with its time and marks, and tried again
-    while it stands; and an X that ended at this step — by its time, a close or a hand-back — has
-    ended all the same."""
+    next step works its move, and hot water's limit, out again. W58: X is kept, with its time, and
+    tried again while it stands; and an X that ended at this step — by its time, a close or a
+    hand-back — has ended all the same. The marks of the quicker reopening, and the rule shown, are
+    ``after``'s."""
     if after.at_x:
         return replace(after, position=before.position, written_at=before.written_at)
     return replace(
         _without_x(before),
-        x_at=after.x_at,
         x_over_at=after.x_over_at,
         x_setpoint=after.x_setpoint,
+        rule=after.rule,
     )
 
 
