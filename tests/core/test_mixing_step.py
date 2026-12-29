@@ -1450,3 +1450,173 @@ def test_w58_r5_a_slow_valve_a_reading_behind_and_a_leap_of_6_k_it_opens_again()
     assert lowest > LOWEST_PCT  # and no lower than this
     assert final > lowest + 1.0  # it opened again
     assert mixed == pytest.approx(TARGET, abs=1.0)
+
+
+# --- wrong input: what is written to the valve ------------------------------------------------------
+
+DRY, TOLD, LATE = "dry", "told", "no_longer_told"
+
+
+def wrong(mode: str, valve: Valve, now: float, mixed: float, flow: float | None, **kw):
+    """One step with the readings ``mixed`` and ``flow`` as they came, in a mode of hot water."""
+    if mode == DRY:
+        return dry(valve, now, mixed, flow=flow, **kw)
+    return (told if mode == TOLD else late)(valve, now, mixed, flow=flow, **kw)
+
+
+@pytest.mark.parametrize("mode", [TOLD, LATE])
+def test_w58_wrong_the_flow_in_fahrenheit_only_narrows_the_valve(mode: str) -> None:
+    """70 °C read as 158 °F is far hotter water than there is: the limit is narrower, never wider
+    than the right one."""
+    right, fahrenheit = calm(60.0, error=20.0), calm(60.0, error=20.0)
+    wrong(mode, right, 30.0, FAR, 70.0)
+    wrong(mode, fahrenheit, 30.0, FAR, 158.0)
+    assert 0.0 <= fahrenheit.position <= right.position
+    assert fahrenheit.position == pytest.approx(
+        (1.0 if mode == TOLD else 1.5) * wide_open(TARGET, 158.0)
+    )
+
+
+@pytest.mark.parametrize("mode", [TOLD, LATE])
+def test_w58_wrong_the_flow_read_hotter_than_it_is_only_narrows_the_valve(mode: str) -> None:
+    """A reading swapped with a hotter one (80 for 50 °C): narrower, never wider."""
+    right, swapped = calm(60.0, error=20.0), calm(60.0, error=20.0)
+    wrong(mode, right, 30.0, FAR, 50.0)
+    wrong(mode, swapped, 30.0, FAR, 80.0)
+    assert swapped.position <= right.position
+
+
+def test_w58_wrong_the_flow_read_cooler_than_it_is_gives_no_limit_and_r1_holds() -> None:
+    """A reading swapped with a cooler one (30 for 70 °C): no limit while told, nothing opens, and
+    where the mixed water is too warm it closes."""
+    valve = calm()
+    for now in steps(30.0, 5):
+        assert told(valve, now, 24.0, flow=30.0) is None
+    assert valve.position == 60.0
+    assert told(calm(), 30.0, 32.0, flow=30.0) == pytest.approx(60.0 - 5.625)
+
+
+def test_w58_wrong_the_setpoint_in_fahrenheit_gives_no_limit_but_r1_holds() -> None:
+    """95 for 35 °C: the water (70) is then not over the setpoint + 5, so no limit while told."""
+    valve = calm()
+    for now in steps(30.0, 4):
+        assert told(valve, now, 24.0, flow=70.0, setpoint=95.0) is None
+    assert valve.position == 60.0
+
+
+@pytest.mark.parametrize("mode", [DRY, TOLD, LATE])
+@pytest.mark.parametrize("mixed", [86.0, 75.0], ids=["30_C_in_F", "24_C_in_F"])
+def test_w58_wrong_the_mixed_water_in_fahrenheit_never_opens_the_valve(
+    mode: str, mixed: float
+) -> None:
+    """Read as 40 or 50 K too warm: it closes by the bounds, never opens, never leaves 0 to 100."""
+    valve = calm(60.0, error=0.0)
+    for now in steps(30.0, 8):
+        wrong(mode, valve, now, mixed, 36.0)
+        assert 0.0 <= valve.drive.output <= 60.0
+    assert valve.position < 60.0
+
+
+@pytest.mark.parametrize("mode", [DRY, TOLD, LATE])
+def test_w58_wrong_the_mixed_water_swapped_with_a_hotter_flow_closes_and_never_opens(
+    mode: str,
+) -> None:
+    valve = calm()
+    wrong(mode, valve, 30.0, 70.0, 30.0)  # the two readings swapped
+    assert valve.position < 60.0
+    for now in steps(60.0, 5):
+        wrong(mode, valve, now, 70.0, 30.0)
+        assert valve.position <= 60.0
+
+
+@pytest.mark.parametrize("mode", [DRY, TOLD, LATE])
+@pytest.mark.parametrize("mixed", [None, math.nan, math.inf, -math.inf], ids=str)
+def test_w58_wrong_the_mixed_water_lost_writes_0_percent_in_hot_water_too(
+    mode: str, mixed: float | None
+) -> None:
+    valve = calm()
+    assert wrong(mode, valve, 30.0, mixed, 70.0) == 0.0  # type: ignore[arg-type]
+    assert valve.drive.state is DriveState.SAFETY
+    assert valve.drive.rule is None
+
+
+@pytest.mark.parametrize("believed", [True, False], ids=["told", "no_longer_told"])
+def test_w58_wrong_a_target_above_the_highest_counts_as_the_highest(believed: bool) -> None:
+    """The limit is worked out for T = 45, not for the 50 the target asked."""
+    above, equal = calm(60.0, error=35.0), calm(60.0, error=35.0)
+    for valve, target in ((above, 50.0), (equal, 45.0)):
+        told(valve, 30.0, FAR, flow=70.0, target=target, maximum=45.0, hot_water_believed=believed)
+    assert above.position == equal.position
+    assert above.position == near(38.1 if believed else 57.1)
+
+
+def test_w58_wrong_a_target_above_the_highest_counts_in_closing_in_proportion_too() -> None:
+    """T = 40 (highest 40, target 50): the room is 0.5 K, so 40.6 is already too warm for it."""
+    valve = Valve(regulating(60.0, 0.0, band(40.0, 40.6)))
+    dry(valve, 30.0, 40.6, flow=36.0, target=50.0, maximum=40.0)
+    assert valve.drive.output == pytest.approx(in_proportion(60.0, 0.6))
+
+
+# --- a failed write -------------------------------------------------------------------------------
+
+
+def fails(valve: Valve, now: float, mixed: float = TARGET, **kw) -> float | None:
+    """A step whose write does not go out: the drive before goes on (``unwritten_valve``)."""
+    given = {"target": TARGET, "maximum": HIGH, "claims": True, "closed": False, "heating": True}
+    before = valve.drive
+    after, written = drive_valve(before, mixed=mixed, now=now, **(given | kw))
+    valve.drive = unwritten_valve(before, after)
+    return written
+
+
+HOT = {"hot_water": True, "hot_water_believed": True, "setpoint": SET}
+
+
+def test_w58_failed_write_the_limit_failing_once_gives_the_same_position_at_the_next_step() -> None:
+    valve = calm()
+    assert fails(valve, 30.0, flow=70.0, **HOT) == near(29.9)
+    assert valve.drive.position == 60.0  # the valve stands where it did
+    assert told(valve, 60.0, flow=70.0) == near(29.9)  # worked out again from this step's water
+    assert told(valve, 90.0, flow=70.0) is None
+
+
+def test_w58_failed_write_the_limit_failing_twice_and_the_water_changing_meanwhile() -> None:
+    valve = calm()
+    assert fails(valve, 30.0, flow=70.0, **HOT) == near(29.9)
+    assert fails(valve, 60.0, flow=75.0, **HOT) == near(28.0)
+    assert told(valve, 90.0, flow=60.0) == near(34.7)  # the water of this step
+
+
+def test_w58_failed_write_failing_as_told_ends_the_quicker_reopening_runs_all_the_same() -> None:
+    """The last told step's limit never went out; hot water is over and the water 1.2 K short and
+    warm: the reopening is 2.5 / 48 x 1.2 x 60 s, not the slow loop's 2.5 / 240."""
+    valve = calm(60.0, error=1.2)
+    assert fails(valve, 30.0, 28.8, flow=70.0, **HOT) == near(29.9)
+    dry(valve, 60.0, 28.8, flow=48.0)
+    assert valve.drive.output == pytest.approx(60.0 + 2.5 / 48.0 * 1.2 * 60.0)
+
+
+def test_w58_failed_write_a_close_whose_write_fails_is_asked_for_again_as_w60_has_it() -> None:
+    valve = calm()
+    for now in (30.0, 40.0, 50.0):
+        assert fails(valve, now, flow=70.0, closed=True, **HOT) == 0.0
+        assert valve.drive.holding
+        assert valve.drive.position == 60.0
+    # the cause over: nothing was written, the valve stands at 60 % like one that never closed
+    assert told(valve, 90.0, flow=36.0) is None
+    assert valve.drive.output == 60.0
+
+
+def test_w58_failed_write_x_ending_after_a_limit_that_never_went_out_goes_on_from_the_last_written() -> None:
+    """The limit's write failed, then a step of the setpoint took X and its writes failed too: X's
+    time ends and the loop goes on from the position last written (60 %), not from X."""
+    valve = calm()
+    assert fails(valve, 30.0, flow=70.0, **HOT) == near(29.9)
+    x = 60.0 * 10 / 13
+    assert fails(valve, 60.0, flow=35.0, step=WaterStep(35.0, 38.0)) == pytest.approx(x)
+    for now in (90.0, 120.0, 150.0):
+        assert fails(valve, now, flow=35.0) == pytest.approx(x)  # X is tried again while it stands
+    assert valve.drive.position == 60.0
+    dry(valve, 180.0, flow=35.0)  # X's two minutes are over
+    assert valve.drive.output == 60.0
+    assert told(valve, 210.0, flow=70.0) == near(29.9)  # and the limit comes from there
