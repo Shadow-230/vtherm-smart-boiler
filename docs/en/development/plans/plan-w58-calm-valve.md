@@ -330,6 +330,7 @@ Read in `devenv/j4/mixing.py` and `sim/custom_components/boiler_sim/`. Only the 
 
 - **The factor 1.5** and the pair "20 minutes, then a limit": tried against 1 and 40 or 60 minutes only; no source names a factor.
 - **The power 0.6** is one maker's valve, read off a chart. It also won on other valves in the simulation.
+- **R5 with the power 0.6 away from hot water**: the late lighting and the outages were run with the plain ratio, which closes further. With the power only ordinary running, a falling target and the cases with hot water were run.
 - **R3 after hot water**: no maker does it. The owner decided on the simulation.
 - **R5's step that grows with the position**: ours alone. The literature warns of a correction repeated before the sensor shows the last one; 10 % a step is against that. With a sensor 1 to 2 minutes behind, on a steep valve, the floor misses 5 to 7 % more heat than today.
 - **Two mixed circuits at once** were not simulated.
