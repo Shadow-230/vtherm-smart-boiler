@@ -1778,3 +1778,112 @@ def test_w58_rule_none_for_a_drive_nothing_has_decided_and_after_the_hand_back()
     told(valve, 30.0, flow=70.0)
     assert rule(valve) == "hot_water_limit"
     assert hand_back_valve(valve.drive)[0].rule is None
+
+
+# --- R3: after hot water the valve opens more quickly -----------------------------------------------
+#
+# R3 is still being tried by the plan's author (2026-12-29): the 48 s may come to apply only at a
+# step without hot water, within 10 minutes of the last step with it. These tests hold the part both
+# readings share: what a step without hot water does after one with it.
+
+QUICK_1_2 = QUICK * 1.2
+SLOW_1_2 = SLOW * 1.2
+
+
+def reopens(valve: Valve, now: float, mixed: float = 28.8, flow: float | None = 48.0) -> float:
+    """What a step without hot water moves the loop's position by (the water 1.2 K short)."""
+    before = valve.drive.output
+    dry(valve, now, mixed, flow=flow)
+    return valve.drive.output - before
+
+
+def after_hot_water(mixed: float = 28.8, **told_kw) -> Valve:
+    """A valve at 60 % and its water steady, one step with hot water at 30 s (flow 36: no limit)."""
+    valve = Valve(regulating(60.0, 0.0, band(TARGET, mixed)))
+    told(valve, 30.0, mixed, flow=36.0, **told_kw)
+    return valve
+
+
+def test_w58_r3_after_hot_water_5_times_quicker_for_600_s_and_no_longer() -> None:
+    valve = after_hot_water()
+    moves = {now: reopens(valve, now) for now in steps(60.0, 20)}  # 60 s to 630 s
+    assert [now for now, move in moves.items() if move == pytest.approx(QUICK_1_2)] == steps(
+        60.0, 19
+    )
+    assert moves[630.0] == pytest.approx(SLOW_1_2)  # 600 s after the last step with hot water
+
+
+@pytest.mark.parametrize(("after_s", "quick"), [(599.0, True), (600.0, False)])
+def test_w58_r3_a_step_without_hot_water_at_599_s_is_quicker_at_600_s_is_not(
+    after_s: float, quick: bool
+) -> None:
+    valve = after_hot_water()
+    move = reopens(valve, 30.0 + after_s)  # the loop counts a minute at most
+    assert move == pytest.approx(2.5 / (48.0 if quick else 240.0) * 1.2 * 60.0)
+
+
+def test_w58_r3_a_step_with_hot_water_that_is_no_longer_told_counts_too() -> None:
+    valve = Valve(regulating(60.0, 0.0, 1.2))
+    late(valve, 30.0, 28.8, flow=36.0)
+    assert reopens(valve, 60.0) == pytest.approx(QUICK_1_2)
+
+
+@pytest.mark.parametrize(
+    ("flow", "quick"),
+    [(34.0, True), (33.9, False), (48.0, True), (None, False), (math.nan, False)],
+    ids=str,
+)
+def test_w58_r3_not_with_the_boiler_s_water_under_the_setpoint_less_1_k(
+    flow: float | None, quick: bool
+) -> None:
+    valve = after_hot_water()
+    assert reopens(valve, 60.0, flow=flow) == pytest.approx(QUICK_1_2 if quick else SLOW_1_2)
+
+
+@pytest.mark.parametrize(("mixed", "quick"), [(28.9, True), (29.0, False), (29.4, False)])
+def test_w58_r3_only_where_the_mixed_water_is_over_1_k_short(mixed: float, quick: bool) -> None:
+    valve = after_hot_water(mixed)
+    move = reopens(valve, 60.0, mixed)
+    if mixed >= 29.5:
+        assert move == pytest.approx(0.0)
+    else:
+        assert move == pytest.approx((QUICK if quick else SLOW) * (TARGET - mixed))
+
+
+@pytest.mark.parametrize("setpoint", [None, math.nan, math.inf], ids=str)
+def test_w58_r3_the_setpoint_missing_in_hot_water_no_quicker_reopening_begins(
+    setpoint: float | None,
+) -> None:
+    valve = after_hot_water(setpoint=setpoint)
+    for now in steps(60.0, 6):
+        assert reopens(valve, now) == pytest.approx(SLOW_1_2)
+
+
+def test_w58_r3_the_boiler_commanded_off_while_hot_water_lasts_sets_no_mark() -> None:
+    valve = Valve(regulating(60.0, 0.0, 1.2))
+    for now in steps(30.0, 4):
+        assert told(valve, now, 28.8, flow=36.0, heating=False) is None
+    assert valve.drive.output == 60.0
+    assert valve.drive.state is DriveState.HELD
+    assert reopens(valve, 150.0) == pytest.approx(SLOW_1_2)
+
+
+def test_w58_r3_on_time_a_step_after_hot_water_at_10_000_s_is_quick() -> None:
+    valve = Valve(regulating(60.0, 9_970.0, 1.2))
+    told(valve, 10_000.0, 28.8, flow=36.0)
+    assert reopens(valve, 10_030.0) == pytest.approx(QUICK_1_2)
+
+
+def test_w58_r3_a_clock_set_back_ends_the_run() -> None:
+    """The step with hot water lies ahead of the clock now: no run goes on from it."""
+    valve = Valve(regulating(60.0, 9_970.0, 1.2))
+    told(valve, 10_000.0, 28.8, flow=36.0)
+    reopens(valve, 9_000.0)  # the clock jumped back: the loop counts no time at this step
+    assert reopens(valve, 9_030.0) == pytest.approx(SLOW_1_2)
+    assert reopens(valve, 9_060.0) == pytest.approx(SLOW_1_2)
+
+
+def test_w58_r3_a_clock_forward_by_an_hour_ends_the_run_too() -> None:
+    valve = Valve(regulating(60.0, 9_970.0, 1.2))
+    told(valve, 10_000.0, 28.8, flow=36.0)
+    assert reopens(valve, 10_000.0 + 3_600.0) == pytest.approx(2.5 / 240.0 * 1.2 * 60.0)
