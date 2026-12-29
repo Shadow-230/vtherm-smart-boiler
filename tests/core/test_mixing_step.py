@@ -12,7 +12,7 @@ from __future__ import annotations
 import math
 import random
 from collections.abc import Callable, Iterable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 import pytest
 
@@ -25,6 +25,7 @@ from custom_components.vtherm_smart_boiler.core.mixing import (
     DriveState,
     Safety,
     ValveDrive,
+    ValveRule,
     WaterStep,
     can_take,
     drive_valve,
@@ -1620,3 +1621,160 @@ def test_w58_failed_write_x_ending_after_a_limit_that_never_went_out_goes_on_fro
     dry(valve, 180.0, flow=35.0)  # X's two minutes are over
     assert valve.drive.output == 60.0
     assert told(valve, 210.0, flow=70.0) == near(29.9)  # and the limit comes from there
+
+
+# --- ``ValveDrive.rule``: which rule holds the valve ----------------------------------------------
+
+
+def rule(valve: Valve) -> str | None:
+    found = valve.drive.rule
+    return None if found is None else str(found)
+
+
+def test_w58_rule_is_a_field_that_does_not_count_when_two_drives_are_compared() -> None:
+    plain = regulating(40.0)
+    assert plain.rule is None
+    for value in ("step", "hot_water_limit", "hot_water", "proportion", "reopening", "loop"):
+        assert replace(plain, rule=ValveRule(value)) == plain
+        assert hash(replace(plain, rule=ValveRule(value))) == hash(plain)
+    assert replace(plain, rule=ValveRule("loop"), output=41.0) != plain
+
+
+def test_w58_rule_step_while_x_stands_at_a_loop_step_and_between_two() -> None:
+    valve = stepped()
+    assert rule(valve) == "step"
+    for now in (10.0, 30.0, 45.0, 60.0, 90.0, 100.0, 115.0):
+        valve.at(now, 31.0, flow=35.0)
+        assert rule(valve) == "step", now
+    valve.at(150.0, TARGET, flow=35.0)
+    assert rule(valve) == "loop"
+
+
+def test_w58_rule_step_wins_over_the_hot_water_rules_and_proportion() -> None:
+    valve = stepped(hot_water=True, hot_water_believed=True, setpoint=SET, maximum=HIGH)
+    assert rule(valve) == "step"
+    valve.at(30.0, 40.0, flow=70.0, hot_water=True, hot_water_believed=True, setpoint=SET)
+    assert rule(valve) == "step"
+    assert valve.drive.output == pytest.approx(X)
+
+
+def test_w58_rule_hot_water_limit_where_the_position_is_at_the_limit_between_two_steps_too() -> None:
+    valve = calm()
+    told(valve, 30.0, flow=70.0)
+    assert rule(valve) == "hot_water_limit"
+    for now in (35.0, 50.0, 59.0):  # between two loop steps
+        told(valve, now, flow=70.0)
+        assert rule(valve) == "hot_water_limit", now
+
+
+def test_w58_rule_hot_water_limit_does_not_flicker_where_the_water_moves_half_a_kelvin() -> None:
+    valve = calm()
+    flows = (70.0, 70.5, 69.5, 70.4, 69.6, 70.0, 70.5, 69.5) * 3
+    for k, flow in enumerate(flows):
+        told(valve, 30.0 + 10.0 * k, flow=flow)  # loop steps and the steps between
+        assert rule(valve) == "hot_water_limit", (k, flow)
+
+
+def test_w58_rule_hot_water_limit_also_where_the_valve_stands_wider_than_a_new_limit() -> None:
+    valve = calm()
+    told(valve, 30.0, flow=70.0)
+    told(valve, 40.0, flow=80.0)  # the limit is 26.5 % now; the valve stands at 29.9 until the next step
+    assert valve.position == near(29.9)
+    assert rule(valve) == "hot_water_limit"
+    told(valve, 60.0, flow=80.0)
+    assert valve.position == near(26.5)
+    assert rule(valve) == "hot_water_limit"
+
+
+@pytest.mark.parametrize(("position", "expected"), [(29.0, "hot_water_limit"), (28.0, "hot_water")])
+def test_w58_rule_the_limit_holds_from_one_point_under_it_not_below(
+    position: float, expected: str
+) -> None:
+    """A limit of 29.85 %: at least that less 1 % (``VALVE_MIN_CHANGE_PCT``) is at it."""
+    valve = calm(position)
+    told(valve, 30.0, flow=70.0)
+    assert valve.drive.output == position
+    assert rule(valve) == expected
+
+
+@pytest.mark.parametrize("flow", [36.0, 40.0, None, math.nan], ids=str)
+def test_w58_rule_hot_water_where_told_with_no_limit_or_with_the_water_unknown(
+    flow: float | None,
+) -> None:
+    valve = calm()
+    for now in (30.0, 40.0, 60.0):
+        told(valve, now, flow=flow)
+        assert rule(valve) == "hot_water", now
+
+
+@pytest.mark.parametrize("flow", [None, math.nan], ids=str)
+def test_w58_rule_hot_water_also_no_longer_told_where_the_water_is_unknown(
+    flow: float | None,
+) -> None:
+    valve = calm()
+    late(valve, 30.0, 24.0, flow=flow)
+    assert rule(valve) == "hot_water"
+
+
+def test_w58_rule_no_longer_told_the_limit_holds_the_valve_at_it() -> None:
+    valve = calm(60.0, error=20.0)
+    late(valve, 30.0, FAR, flow=70.0)
+    assert valve.position == near(44.8)
+    assert rule(valve) == "hot_water_limit"
+
+
+def test_w58_rule_proportion_where_the_water_is_far_too_warm_and_hot_water_wins_over_it() -> None:
+    for mode, expected in ((DRY, "proportion"), (LATE, "proportion"), (TOLD, "hot_water")):
+        valve = steady(60.0, 36.0)
+        wrong(mode, valve, 30.0, 36.0, 36.0)
+        assert rule(valve) == expected, mode
+        wrong(mode, valve, 40.0, 36.0, 36.0)  # between two loop steps
+        assert rule(valve) == expected, mode
+
+
+def test_w58_rule_reopening_where_the_48_s_are_in_force_then_loop() -> None:
+    """After hot water the water 1.2 K short and the boiler's water at the setpoint - 1 K or more:
+    the quicker reopening for 10 minutes of the last step with hot water, then the ordinary loop."""
+    valve = calm(60.0, error=1.2)
+    told(valve, 30.0, 28.8, flow=48.0)
+    for now in (60.0, 65.0, 90.0, 300.0, 590.0):
+        dry(valve, now, 28.8, flow=48.0)
+        assert rule(valve) == "reopening", now
+    dry(valve, 700.0, 28.8, flow=48.0)
+    assert rule(valve) == "loop"
+
+
+def test_w58_rule_loop_for_the_ordinary_loop_at_a_loop_step_and_between_two() -> None:
+    valve = calm()
+    for now in (30.0, 40.0, 60.0, 61.0):
+        dry(valve, now, 28.9, flow=48.0)
+        assert rule(valve) == "loop", now
+
+
+@pytest.mark.parametrize(
+    "ending",
+    [
+        {"closed": True},
+        {"claims": False},
+        {"heating": False},
+        {"mixed": None},
+        {"mixed": math.nan},
+    ],
+    ids=["closed_for_safety", "no_claim", "held", "lost", "nan"],
+)
+def test_w58_rule_none_where_closed_or_held_not_the_one_of_the_step_before(ending: dict) -> None:
+    valve = calm()
+    dry(valve, 30.0, 33.5, flow=36.0)
+    assert rule(valve) == "proportion"
+    kw = {"flow": 36.0} | {k: v for k, v in ending.items() if k != "mixed"}
+    mixed = ending["mixed"] if "mixed" in ending else TARGET
+    valve.at(60.0, mixed, maximum=HIGH, hot_water=True, hot_water_believed=True, **kw)
+    assert rule(valve) is None
+
+
+def test_w58_rule_none_for_a_drive_nothing_has_decided_and_after_the_hand_back() -> None:
+    assert ValveDrive().rule is None
+    valve = calm()
+    told(valve, 30.0, flow=70.0)
+    assert rule(valve) == "hot_water_limit"
+    assert hand_back_valve(valve.drive)[0].rule is None
