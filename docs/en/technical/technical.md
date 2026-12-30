@@ -1650,22 +1650,22 @@ pick and how to check a module's coverage floor, and what to run for the page, a
 a workflow.
 
 In CI (`.github/workflows/tests.yml`) the tests run split into parts: for each Home Assistant
-version, the lint, types and core tests, and every other test dealt into equal parts side by
-side (each part takes every N-th test, `--part K/N`, `tests/parts.py`; six today). Each part
-records what it collected and kept, and the run passes only where the records add up to every
-test, once. Coverage counts branches, and every module keeps its own floor: 95 %, and 100 % for
-`config_flow.py` (`pyproject.toml` sets 95 % for the whole). The parts and the documents' tests run
-on GitHub's free ARM machines (`ubuntu-24.04-arm`): four tests run side by side there and two on
-x64, so the slowest part takes about half the time (measured over five runs). The page, the browser
-tests, the early warnings and the small jobs stay on x64 (`ubuntu-latest`), where ARM gains them
-nothing. The early warnings run the tests against the newest `vtherm_api`, the newest Versatile
-Thermostat and SmartPI, and the newest VTherm Dashboard SDK. Each runs where its release differs
-from the pin: on a pull request into `main`, on a run that found a marker (`scripts/ci_select.py`),
-by hand, and every week on a schedule GitHub runs from `main`. Because they stay on x64, every test
-also passes on x64 once a week, but only on the supported Home Assistant version; the oldest
-version is not run there. The two that run every test do so in the same parts. No job gathers their
-parts, so each part checks its own record right after its tests (`scripts/ci_select.py
-check-record`): that it is a part of the split and kept at least one test.
+version, the lint, types and core tests, and every other test dealt into equal parts side by side
+(each part takes every N-th test, `--part K/N`, `tests/parts.py`; six today). Each part records what
+it collected and kept, and the run passes only where the records add up to every test, once.
+Coverage counts branches, and every module keeps its own floor: 95 %, and 100 % for `config_flow.py`
+(`pyproject.toml` sets 95 % for the whole). The parts and the documents' tests run on GitHub's free
+ARM machines (`ubuntu-24.04-arm`): four tests run side by side there and two on x64, so the slowest
+part takes about half the time (measured over five runs). The page and the browser tests gain
+nothing on ARM and stay on x64 (`ubuntu-latest`), with the early warnings and the small jobs. The
+early warnings run the tests against the newest `vtherm_api`, the newest Versatile Thermostat and
+SmartPI, and the newest VTherm Dashboard SDK. Each runs where its release differs from the pin: on a
+pull request into `main`, on a run that found a marker (`scripts/ci_select.py`), by hand, and every
+week on a schedule GitHub runs from `main`. Because they stay on x64, every test also runs on x64
+once a week, but only on the supported Home Assistant version; the oldest version is not run there.
+The two that run every test do so in the same parts. No job gathers their parts, so each part checks
+its own record right after its tests (`scripts/ci_select.py check-record`): that it is a part of the
+split and kept at least one test.
 
 A pull request into `qas` that changes documents alone (Markdown under `docs/<language>/`, the
 READMEs, `CONTRIBUTING.md`, `CLAUDE.md`, `devenv/README.md`, `CHANGELOG.md`) does not run the full

@@ -149,7 +149,7 @@ Every pull request runs these checks on GitHub Actions:
   its own. No job gathers those parts, so each part checks its own record right after its tests:
   that it is a part of the split and kept at least one test.
 - The early warnings stay on the x64 machines, where the parts no longer run. So once a week every
-  test also passes on x64, but on the supported Home Assistant version only; the oldest version is
+  test also runs on x64, but on the supported Home Assistant version only; the oldest version is
   not run there. A red early warning may come from a newer release upstream or from the x64
   machine. Look at the versions its log prints. Where they are the pinned ones and the parts
   passed on ARM for the same commit, it is the machine or a test that fails now and then. Where

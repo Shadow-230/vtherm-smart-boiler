@@ -1715,25 +1715,23 @@ wybrać i jak sprawdzić próg pokrycia modułu oraz co uruchomić przy zmianie 
 albo workflow.
 
 W CI (`.github/workflows/tests.yml`) testy są dzielone na części: dla każdej wersji Home Assistanta
-lint, typy i testy rdzenia, a każdy inny test trafia do jednej z równych części
-działających równolegle (każda część bierze co N-ty test, `--part K/N`, `tests/parts.py`; dziś
-sześć). Każda część zapisuje, ile testów zebrała i ile zachowała, a przebieg przechodzi tylko
-wtedy, gdy zapisy dają razem każdy test, raz. Pokrycie liczy gałęzie, a każdy moduł ma
-własny próg: 95 %, a dla `config_flow.py` 100 % (`pyproject.toml` ustawia 95 % dla całości).
-Części i testy dokumentów idą na darmowych maszynach ARM GitHuba (`ubuntu-24.04-arm`): cztery
-testy równocześnie, a na x64 dwa, więc najwolniejsza część trwa około połowy czasu
-(zmierzone na pięciu przebiegach). Strona, testy w przeglądarce, wczesne ostrzeżenia i małe
-zadania zostają na x64 (`ubuntu-latest`), bo ARM niczego im nie daje. Wczesne ostrzeżenia
-uruchamiają
-testy z najnowszym `vtherm_api`, najnowszym Versatile Thermostat i SmartPI oraz najnowszym SDK
-VTherm Dashboard. Każde działa tam, gdzie jego wydanie różni się od przypiętego: przy pull
-requeście do `main`, w przebiegu, który znalazł znacznik (`scripts/ci_select.py`), ręcznie i co
-tydzień według harmonogramu, który GitHub uruchamia z `main`. Dzięki temu raz w tygodniu każdy
-test przechodzi też na x64, ale tylko na obsługiwanej wersji Home Assistanta; najstarsza wersja
-nie jest tam uruchamiana. Te dwa, które uruchamiają każdy test, robią to w tych samych
-częściach, a ponieważ żadne zadanie ich nie zbiera, każda część sprawdza własny zapis
-zaraz po swoich testach (`scripts/ci_select.py check-record`): że to część z podziału i że
-zachowała choć jeden test.
+lint, typy i testy rdzenia, a każdy inny test trafia do jednej z równych części działających
+równolegle (każda część bierze co N-ty test, `--part K/N`, `tests/parts.py`; dziś sześć). Każda
+część zapisuje, ile testów zebrała i ile zachowała, a przebieg przechodzi tylko wtedy, gdy zapisy
+dają razem każdy test, raz. Pokrycie liczy gałęzie, a każdy moduł ma własny próg: 95 %, a dla
+`config_flow.py` 100 % (`pyproject.toml` ustawia 95 % dla całości). Części i testy dokumentów idą na
+darmowych maszynach ARM GitHuba (`ubuntu-24.04-arm`): cztery testy równocześnie, a na x64 dwa, więc
+najwolniejsza część trwa około połowy czasu (zmierzone na pięciu przebiegach). Strona i testy w
+przeglądarce nic na ARM nie zyskują i zostają na x64 (`ubuntu-latest`), razem z wczesnymi
+ostrzeżeniami i małymi zadaniami. Wczesne ostrzeżenia uruchamiają testy z najnowszym `vtherm_api`,
+najnowszym Versatile Thermostat i SmartPI oraz najnowszym SDK VTherm Dashboard. Każde działa tam,
+gdzie jego wydanie różni się od przypiętego: przy pull requeście do `main`, w przebiegu, który
+znalazł znacznik (`scripts/ci_select.py`), ręcznie i co tydzień według harmonogramu, który GitHub
+uruchamia z `main`. Zostają na x64, więc raz w tygodniu każdy test idzie też na x64, ale tylko na
+obsługiwanej wersji Home Assistanta; najstarsza wersja nie jest tam uruchamiana. Te dwa, które
+uruchamiają każdy test, robią to w tych samych częściach, a ponieważ żadne zadanie ich nie zbiera,
+każda część sprawdza własny zapis zaraz po swoich testach (`scripts/ci_select.py check-record`): że
+to część z podziału i że zachowała choć jeden test.
 
 Pull request do `qas`, który zmienia same dokumenty (Markdown w `docs/<język>/`, pliki README,
 `CONTRIBUTING.md`, `CLAUDE.md`, `devenv/README.md`, `CHANGELOG.md`), nie uruchamia pełnego
