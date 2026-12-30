@@ -1584,11 +1584,16 @@ async def V13(r: Run):
     the threshold put back inside the boiler's restart wait: "Gives no heat" from
     ``vt_not_calling`` to ``boiler_pause`` with no "off" between; a hot-water draw: ``hot_water``,
     off while the pump runs on after it, ``boiler_pause`` again 60 s after it stops, off once the
-    burner lights; heating commanded all through. With the switch off: the same standing pump, off.
+    burner lights; heating commanded all through. With the switch off: the same burn, overrun and
+    standing pump with VT calling again, and the sensor off.
     Not run where the pump never stood. Put back: the switch, the boiler's lockout, control off,
     VT's threshold and the rooms as they were"""
     threshold = await vt_threshold(r)
-    before = (await r.ha.state(threshold) or {}).get("state")
+    shown = (await r.ha.state(threshold) or {}).get("state")
+    try:
+        before = float(shown)
+    except TypeError, ValueError:
+        raise NotRun(f"VT's threshold is not known, so it could not be put back: {shown}") from None
     entry_id = (await r.ha.entry("vtherm_smart_boiler"))["entry_id"]
     switched = (await options_shown(r.ha.rest, entry_id, "heating") or {}).get(COUNT_PAUSES)
     if not isinstance(switched, bool):
@@ -1602,6 +1607,18 @@ async def V13(r: Run):
         await r.ha.wait(30)
         r.ent.update(await r.ha.entities())
 
+    async def lockout(seconds: float, **pump: bool) -> None:
+        """The simulator's restart wait; a refusal told, as the next scenario would run on it."""
+        answer = await r.sim("set_lockout", seconds=seconds, **pump)
+        if isinstance(answer, dict) and "error" in answer:
+            raise RuntimeError(f"the simulator's lockout was not set to {seconds:g} s: {answer}")
+
+    async def count_needed(rooms_calling: float) -> None:
+        """VT's threshold set; a refusal told, as with the lockout."""
+        answer = await r.ha.call("number", "set_value", entity_id=threshold, value=rooms_calling)
+        if isinstance(answer, dict) and "error" in answer:
+            raise RuntimeError(f"VT's threshold was not set to {rooms_calling:g}: {answer}")
+
     async def pump_stands() -> list[PauseLook]:
         """The looks until the pump stands, the burner out."""
         looks, took = await pause_looks(
@@ -1613,6 +1630,21 @@ async def V13(r: Run):
                 f"flame {looks[-1].flame}"
             )
         return looks
+
+    async def stopped_by_vt() -> bool:
+        """VT's threshold above any count in a burn: the burner out, the pump seen running on — so
+        its signal may be believed —, then standing in the boiler's wait."""
+        await lockout(PAUSE_LOCKOUT_S, pump_stands=True)
+        hold = await r.vt_off_hold()
+        await count_needed(ABOVE_ANY_COUNT)
+        out = await r.ha.until(lambda: flame_is(r, "off"), hold + 60, LOOK_S)
+        if not r.check(out is not None, f"VT's 'off': the burner out ({await r.s(FLAME)})"):
+            return False
+        ran_on = await pause_look(r)
+        await pump_stands()
+        if ran_on.pump != "on":
+            raise NotRun("the pump was not seen running on after the burner went out")
+        return True
 
     try:
         await count(True)
@@ -1642,17 +1674,9 @@ async def V13(r: Run):
         )
 
         # The overrun after VT's stop: the pump's signal earns belief, then the pump stands.
-        await r.sim("set_lockout", seconds=PAUSE_LOCKOUT_S, pump_stands=True)
-        hold = await r.vt_off_hold()
-        await r.ha.call("number", "set_value", entity_id=threshold, value=ABOVE_ANY_COUNT)
-        out = await r.ha.until(lambda: flame_is(r, "off"), hold + 60, LOOK_S)
-        if not r.check(out is not None, f"VT's 'off': the burner out ({await r.s(FLAME)})"):
+        if not await stopped_by_vt():
             return
-        ran_on = await pause_look(r)
-        await pump_stands()
         seen = await pause_look(r)
-        if ran_on.pump != "on":
-            raise NotRun("the pump was not seen running on after the burner went out")
         r.check(
             seen.pauses == COUNTED,
             f"the pump seen running on after the burn: its signal believed ({seen.pauses})",
@@ -1664,7 +1688,7 @@ async def V13(r: Run):
 
         # One gap told as one: VT calls again inside the boiler's wait, the pump standing.
         called = time.time()
-        await r.ha.call("number", "set_value", entity_id=threshold, value=float(before or 1))
+        await count_needed(before)
         looks, took = await pause_looks(r, lambda seen: seen.reason == "boiler_pause", 90)
         more, _took = await pause_looks(r, lambda seen: seen.state != "on", 30)
         looks += more
@@ -1704,7 +1728,7 @@ async def V13(r: Run):
             f"({PAUSE_TOLD_S[0]:g} to {PAUSE_TOLD_S[1]:g} s): {told(looks)}",
         )
 
-        await r.sim("set_lockout", seconds=0)  # the burner free to light
+        await lockout(0)  # the burner free to light
         looks, took = await pause_looks(r, lambda seen: seen.pump == "on" or seen.flame == "on", 90)
         r.check(took is not None, "the wait over: the pump or the burner is back")
         looks, took = await pause_looks(r, lambda seen: seen.state == "off", PAUSE_SETTLE_S)
@@ -1718,19 +1742,18 @@ async def V13(r: Run):
         )
         r.check(bool(r.cmds(called, "setpoint")), "the setpoint repeated as before")
 
-        # The switch off: the same standing pump is not told.
+        # The switch off: the same burn, overrun and standing pump, and nothing told.
         await count(False)
         burns = await r.ha.until(lambda: heats_and_burns(r), BURN_S, LOOK_S)
         if not r.check(burns is not None, f"the burner burning again: {await r.s(FLAME)}"):
             return
-        await r.sim("set_lockout", seconds=PAUSE_LOCKOUT_S, pump_stands=True)
-        await r.sim("start_dhw", minutes=PAUSE_DRAW_MIN)
-        ran = await r.ha.until(lambda: dhw_is(r, "on"), 30, 1)
-        over = await r.ha.until(lambda: dhw_is(r, "off"), PAUSE_DRAW_MIN * 60 + 60, LOOK_S)
-        if not r.check(ran is not None and over is not None, "a draw begun and over"):
+        if not await stopped_by_vt():
+            return
+        await count_needed(before)
+        heats = await r.ha.until(lambda: heats_on_vts_call(r), 90, LOOK_S)
+        if not r.check(heats is not None, f"VT calls again: {await r.s('control_state')}"):
             return
         await r.ha.wait(PAUSE_SETTLE_S)
-        await pump_stands()
         looks, _took = await pause_looks(r, lambda _seen: False, PAUSE_TOLD_S[1] + 30)
         r.check(
             {(seen.state, seen.pauses, seen.pump) for seen in looks} == {("off", None, "off")},
@@ -1746,8 +1769,8 @@ async def V13(r: Run):
 
         # Each run whatever the one before it did: other scenarios rely on the switch being off.
         await put_back(
-            lambda: r.sim("set_lockout", seconds=PROFILE_LOCKOUT_S),
-            lambda: r.ha.call("number", "set_value", entity_id=threshold, value=float(before or 1)),
+            lambda: lockout(PROFILE_LOCKOUT_S),
+            lambda: count_needed(before),
             control_off,
             r.zones,
             lambda: count(switched),  # raises where it is not saved

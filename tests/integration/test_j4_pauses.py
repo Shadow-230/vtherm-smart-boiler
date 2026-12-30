@@ -446,10 +446,10 @@ class Bench:
 
     def _lost(self, service: str, data: dict[str, Any]) -> bool:
         """The put-back's own calls lost (``fails_put_back``): the lockout put back (180 s), the
-        third threshold write of a sound run (its last), the rooms' modes (only the put back sets
+        fifth threshold write of a sound run (its last), the rooms' modes (only the put back sets
         them)."""
         lockout = service == "set_lockout" and float(data["seconds"]) == PROFILE_LOCKOUT_S
-        threshold = service == "set_value" and self.set_values == 3
+        threshold = service == "set_value" and self.set_values == 5
         rooms = service == "set_hvac_mode"
         return (
             ("lockout" in self.fails_put_back and lockout)
@@ -695,8 +695,8 @@ async def test_v13_brings_about_each_step_of_the_pause(j4: Any) -> None:
     assert ("set_lockout", {"seconds": 0}) in sim
     assert sim[-1] == ("set_lockout", {"seconds": PROFILE_LOCKOUT_S})
     thresholds = [data["value"] for _t, _d, name, data in bench.calls if name == "set_value"]
-    assert thresholds[0] == 9  # raised above any count first
-    assert thresholds[1:] == [1.0, 1.0]  # then put back, and at the end
+    # Raised above any count, then back, with the switch on and with it off; and at the end.
+    assert thresholds == [9, 1.0, 9, 1.0, 1.0]
     notes = " ".join(r.notes)
     for said in (
         "the burner burning on VT's call",
@@ -1058,34 +1058,21 @@ async def test_v13_ends_with_control_off_and_the_rooms_set_as_the_base_has_them(
     assert not bench.control
 
 
-# --- faults found in V13 itself: each asserts what V13 should do, and is expected to fail
-# --- until it does (``xfail`` strict: a fixed V13 turns it red, to be taken out) --------------
+# --- faults these tests found in V13 itself, put right ----------------------------------------
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="V13 line 1721 on: the switch-off run has no burn and overrun before its pause, so no "
-    "pump signal is ever believed there: a plugin that ignores the switch passes",
-)
 async def test_v13_catches_a_plugin_that_ignores_the_switch_though_it_forgets_at_the_reload(
     j4: Any,
 ) -> None:
     """The plan wants "the same again with the switch off": the pump seen running on after a burn
-    for heating, then standing. With the switch off V13 only lights the burner and draws hot
-    water, so a plugin that ignores the switch but earns belief only from an overrun (as the plan's
-    R5 has it, and forgets it at the reload the switch's save makes) tells no pause there, and V13
-    passes it."""
+    for heating, then standing. A plugin that ignores the switch, but forgets what it believed at
+    the reload the switch's save makes, tells a pause only after an overrun of its own there."""
     bench = Bench(ignores_switch=True)
     r, err = await play(j4, bench)
     assert err is None, (err, r.notes)
     assert not r.ok, r.notes
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="V13 lines 1667 and 1750: float() of VT's threshold state 'unavailable' raises in the "
-    "run, and again in the put back, which then never writes: the threshold stays raised",
-)
 async def test_v13_with_an_unavailable_threshold_is_not_run_or_puts_it_back(j4: Any) -> None:
     bench = Bench(unavailable=frozenset({THRESHOLD}))
     r, err = await play(j4, bench)
@@ -1093,16 +1080,15 @@ async def test_v13_with_an_unavailable_threshold_is_not_run_or_puts_it_back(j4: 
     assert bench.threshold == 1.0
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="V13 line 1749: the put-back of the lockout is not read: an error answer passes, and "
-    "the simulator keeps the 30-minute wait with its standing pump for the next scenario",
-)
 async def test_v13_fails_where_the_simulator_refuses_the_lockout_put_back(j4: Any) -> None:
+    """An answered error, not a lost call: told as well, and the steps after it run."""
     bench = Bench(rejects_put_back=True)
     r, err = await play(j4, bench)
-    assert err is None, (err, r.notes)
-    assert not r.ok or bench.lockout_s == PROFILE_LOCKOUT_S, r.notes
+    assert isinstance(err, ExceptionGroup), (err, r.notes)
+    assert ["lockout was not set to 180 s" in str(e) for e in err.exceptions] == [True]
+    assert bench.threshold == 1.0
+    assert not bench.control
+    assert bench.count is False
 
 
 # --- the bench itself plays the plan ----------------------------------------------------------
