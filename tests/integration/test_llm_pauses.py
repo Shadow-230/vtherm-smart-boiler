@@ -58,6 +58,37 @@ async def test_unknown_while_control_is_off_tells_none_of_it(rig: Rig) -> None:
     assert control["boiler_pauses_text"] is None
 
 
+async def test_with_the_switch_on_and_control_off_the_pauses_are_none_as_no_heat_is(
+    rig: Rig,
+) -> None:
+    """The switch "Count the boiler's own pauses" on while control is off — also after control
+    has run and seen the pump: ``boiler_pauses`` and its text are ``None``, as ``no_heat`` is."""
+    session = Session(rig, True)
+    await session.start(switch=False)
+    await exposure(rig.hass)
+    expose(rig.hass, rig.entity("sensor", "control_state"))
+    try:
+        await rig.advance(30)
+        control = await control_of(rig)
+        assert control["state"] == "disabled"
+        assert control["no_heat"] is None
+        assert control["boiler_pauses"] is None
+        assert control["boiler_pauses_text"] is None
+        # Control runs and sees the pump's run-on, then is switched off again.
+        await rig.switch(True)
+        await session.go(SCRIPT[:2])
+        assert (await control_of(rig))["boiler_pauses"] == "counted"
+        await rig.switch(False)
+        await rig.advance(30)
+        control = await control_of(rig)
+        assert control["state"] == "disabled"
+        assert control["no_heat"] is None
+        assert control["boiler_pauses"] is None
+        assert control["boiler_pauses_text"] is None
+    finally:
+        await session.finish()
+
+
 async def test_off_while_the_boiler_heats_the_rooms(rig: Rig) -> None:
     """Off is ``False`` with no reason and no text; the switch off — the default — gives no
     ``boiler_pauses`` and no text."""

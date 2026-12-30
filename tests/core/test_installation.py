@@ -27,8 +27,8 @@ BOILER = Boiler(BoilerClass.READ_ONLY)
 def test_the_boiler_counts_no_pauses_unless_told_to() -> None:
     """W64.3: ``count_pauses`` is False where it is missing, and a plain yes or no where given."""
     assert Boiler(BoilerClass.READ_ONLY).count_pauses is False
-    assert Boiler(BoilerClass.READ_ONLY, count_pauses=True).count_pauses is True  # type: ignore[call-arg]
-    assert Boiler(BoilerClass.READ_ONLY, count_pauses=False).count_pauses is False  # type: ignore[call-arg]
+    assert Boiler(BoilerClass.READ_ONLY, count_pauses=True).count_pauses is True
+    assert Boiler(BoilerClass.READ_ONLY, count_pauses=False).count_pauses is False
 
 
 # A straight circuit that feeds no underfloor loops without a mixer (I14.1).

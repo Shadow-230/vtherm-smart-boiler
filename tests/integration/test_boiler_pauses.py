@@ -715,3 +715,146 @@ async def test_a_restart_in_a_pause_is_as_today_until_an_overrun_is_seen(rig: Ri
     assert session.run.told("over2")[-1][2] == "counted"
     assert set(session.run.states("pause2")[ON_FROM:]) == {PAUSE_ON}
     await session.finish()
+
+
+# --- a long pause, a draw, VT's stop and a hand-back: the same writes (R7) -----------------------
+
+LONG: Script = (
+    ("burn", 300, True, "on"),
+    ("overrun", 90, False, "on"),
+    ("pause", 1860, False, "off"),  # over 30 minutes: "no sign the boiler heats" rises
+    ("draw", 90, True, "on"),
+    ("after", 300, False, "off"),
+    ("vt_stop", 120, False, "off"),  # VT's central boiler stops calling
+    ("vt_back", 300, False, "off"),
+    ("burn2", 120, True, "on"),
+    ("over2", 60, False, "on"),
+    ("handed", 400, False, "off"),  # another controller takes the setpoint: handed back
+)
+NO_SIGN = "boiler_not_responding"  # the alarm "no sign the boiler heats"
+
+
+# The alarm of the starts in the last hour reads the flame's known seconds of the hour, which the
+# run before it in the same Home Assistant leaves behind: two runs with the switch off differ in
+# it, whichever comes second. It says nothing of the switch, so it is left out of a comparison
+# between runs — every other alarm, and the rest of control's status, is compared.
+RUN_HISTORY_ALARMS = frozenset({"frequent_starts"})
+
+
+def first_difference(a: Run, b: Run) -> tuple[int, str, dict[str, Any]] | None:
+    """The first step at which two runs' control differs, with what differs there."""
+    for index, (x, y) in enumerate(zip(a.control, b.control, strict=True)):
+        found = {key: (x[key], y[key]) for key in x if x[key] != y[key] and key != "alarms"}
+        found |= {
+            f"alarm {key}": (x["alarms"][key], y["alarms"].get(key))
+            for key in x["alarms"]
+            if x["alarms"][key] != y["alarms"].get(key) and key not in RUN_HISTORY_ALARMS
+        }
+        if found:
+            return index, a.phase[index], found
+    return None
+
+
+async def long_events(rig: Rig, name: str, index: int) -> None:
+    if name == "burn" and index == 0:
+        rig.flow = 30.0  # below the curve's setpoint: no sign of heat while the flame is out
+    rig.dhw = name == "draw"
+    if name == "vt_stop":
+        calling(rig, False)
+    if name == "vt_back" and index == 0:
+        calling(rig, True)
+    if name == "handed" and index == 3:
+        assert rig.gateway is not None
+        rig.gateway.forced = 60.0
+    if name == "handed" and index == 30:
+        assert rig.gateway is not None
+        rig.gateway.forced = None  # the other controller is gone: the stop's hand-back can finish
+
+
+async def test_the_long_run_is_repeatable_on_a_fresh_entry(rig: Rig) -> None:
+    """The comparison below rests on it: the long run twice with the switch off gives the same
+    calls at the same steps and the same status, alarms included."""
+    first = await play(rig, False, LONG, long_events)
+    second = await play(rig, False, LONG, long_events)
+    assert first.calls
+    assert first.calls == second.calls
+    assert first.timing == second.timing
+    assert first_difference(first, second) is None
+
+
+async def test_a_long_pause_a_draw_vts_stop_and_a_hand_back_write_the_same_with_the_switch_on(
+    rig: Rig,
+) -> None:
+    """R7, over the run's whole length: the pause held for over 30 minutes (the alarm "no sign the
+    boiler heats" up in both runs, alike), a hot-water draw, VT's stop and its call again, a
+    burn, and a hand-back: with the switch on the same service calls at the same steps, the same
+    mode, reasons, setpoint, heat call and alarms as with it off. Only the sensor differs."""
+    off = await play(rig, False, LONG, long_events)
+    on = await play(rig, True, LONG, long_events)
+    assert off.calls
+    assert on.calls == off.calls
+    assert on.timing == off.timing
+    assert first_difference(off, on) is None
+    for run in (off, on):
+        paused = [c for c, p in zip(run.control, run.phase, strict=True) if p == "pause"]
+        assert paused[-1]["alarms"][NO_SIGN] == "on"
+        assert paused[0]["alarms"][NO_SIGN] == "off"
+        assert [c["mode"] for c in run.control][-1] == "handed_back"
+    history = on.history()
+    assert PAUSE_ON in history
+    assert ("on", "hot_water") in history
+    assert ("on", "handed_back") in history
+    assert PAUSE_ON not in off.history()
+    assert {s[2] for s in on.told("pause")[ON_FROM:]} == {"counted"}
+
+
+async def test_a_pause_over_30_minutes_is_told_on_through_the_whole_time(rig: Rig) -> None:
+    """R3 with the alarm up: the sensor stays on, one gap, for the pause's whole 31 minutes."""
+    on = await play(rig, True, LONG[:3], long_events)
+    pause = on.states("pause")
+    assert set(pause[ON_FROM:]) == {PAUSE_ON}
+    assert on.control[-1]["alarms"][NO_SIGN] == "on"
+
+
+# --- a control step that fails (R5, R7) --------------------------------------------------------
+
+
+async def test_a_failed_control_step_forgets_what_was_believed(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """R5: a control step that fails hands control back and what the pump's signal showed is no
+    longer known: the sensor follows (``handed_back``) and ``boiler_pauses`` says
+    ``waiting_for_pump``. While control stays stopped nothing counts; switched off and on, the
+    next good overrun earns the belief again and the pause is told."""
+    session = Session(rig, True)
+    await session.start()
+    await session.go((*SCRIPT[:2], ("pause", 240, False, "off")))
+    assert session.run.told("pause")[-1][:2] == PAUSE_ON
+    assert rig.state("binary_sensor", "no_heat").attributes["boiler_pauses"] == "counted"
+    unit = rig.entry.runtime_data.control
+    original = type(unit)._async_step
+
+    async def broken(self: Any, now: float) -> None:
+        raise RuntimeError("a bug")
+
+    monkeypatch.setattr(type(unit), "_async_step", broken)
+    await rig.advance(20)
+    failed = rig.state("binary_sensor", "no_heat")
+    assert (failed.state, failed.attributes["reason"]) == ("on", "handed_back")
+    assert failed.attributes["boiler_pauses"] == "waiting_for_pump"
+    monkeypatch.setattr(type(unit), "_async_step", original)
+    # The step works again, control stays stopped: a burn and its run-on count for nothing.
+    await session.go((("burn2", 120, True, "on"), ("over2", 90, False, "on")))
+    still = rig.state("binary_sensor", "no_heat")
+    assert still.attributes["boiler_pauses"] == "waiting_for_pump"
+    assert still.state == "on"
+    await rig.switch(False)
+    await rig.advance(30)
+    await rig.switch(True)
+    await session.go(
+        (("burn3", 120, True, "on"), ("over3", 90, False, "on"), ("pause3", 240, False, "off"))
+    )
+    assert session.run.told("over3")[0][2] == "waiting_for_pump"
+    assert session.run.told("over3")[-1][2] == "counted"
+    assert set(session.run.states("pause3")[ON_FROM:]) == {PAUSE_ON}
+    await session.finish()
