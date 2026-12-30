@@ -57,7 +57,7 @@
                 "required": true,
                 "default": "simple",
                 "label": "Poziom szczegółowości",
-                "helper": "Prosty pokazuje najważniejsze ustawienia, zaawansowany wszystkie."
+                "helper": "Prosty pokazuje najważniejsze ustawienia, zaawansowany wszystkie, także „Dodaj obieg”."
               },
               {
                 "selector": {
@@ -970,7 +970,7 @@
                 "required": false,
                 "optional": true,
                 "label": "Najwyższa temperatura wody",
-                "helper": "Bez mieszacza ogranicza wodę z kotła dla całego domu; za niska: pokoje marzną. Podłoga: najwyżej 55 °C, w asfalcie lanym 45 °C; za wymiennikiem ciepła dodaj jego różnicę i załóż za nim ogranicznik. Po oddaniu obowiązuje tylko maksimum kotła."
+                "helper": "Zawór prowadzony przez wtyczkę jej wymaga. Bez mieszacza ogranicza wodę z kotła dla całego domu; za niska: pokoje marzną. Podłoga: najwyżej 55 °C, w asfalcie lanym 45 °C; za wymiennikiem ciepła dodaj jego różnicę i załóż za nim ogranicznik. Po oddaniu obowiązuje tylko maksimum kotła."
               },
               {
                 "selector": {
@@ -1077,7 +1077,7 @@
                 "required": false,
                 "optional": true,
                 "label": "Czujnik zasilania obiegu",
-                "helper": "Własne zasilanie obiegu: za jego zaworem albo za buforem lub sprzęgłem. Puste: obieg prosto z kotła używa zasilania kotła. Zawór mieszający wtyczki go wymaga: za gorąco przez minutę albo brak odczytu i zawór się zamyka."
+                "helper": "Zawór prowadzony przez wtyczkę go wymaga: woda za zaworem. Za gorąco przez minutę albo brak odczytu i zawór się zamyka. Poza tym nieobowiązkowy: zasilanie obiegu za buforem lub sprzęgłem; puste: obieg prosto z kotła używa zasilania kotła. Nigdy zasilanie samego kotła."
               },
               {
                 "selector": {
@@ -1127,7 +1127,7 @@
             },
             "errors": {},
             "error_texts": {},
-            "token": "e29c445fc5697dc6"
+            "token": "97845f3289205e69"
           }
         ]
       },
