@@ -32,6 +32,12 @@
 # GitHub runs from the default branch, main, and by hand with early_warnings set to always.
 # The tests run on every CPU (pytest-xdist). Actions are pinned to full commits (PB-86); the
 # comment names the version.
+# The Python tests run on GitHub's free ARM machines, ubuntu-24.04-arm (W65,
+# docs/en/development/plans/plan-w65-faster-tests.md): four tests run side by side there and two on
+# ubuntu-latest, and the slowest part takes about half the time. Every other job stays on
+# ubuntu-latest, x64: the page and the browser, which gain nothing on ARM, and the small jobs. So do
+# the early warnings, and by them every test still runs on x64 once a week, on the supported Home
+# Assistant version.
 # The tests are CPU-bound, so a run is split across jobs side by side (2026-11-18): for each
 # Home Assistant version, the lint, types and core tests, and every other test dealt into equal
 # parts — part K of N takes every N-th test (--part K/N, tests/parts.py), so every file, a heavy
@@ -190,12 +196,14 @@ jobs:
   # closed, as that plugin keeps them; every other test with it). W37: every part installs its
   # packages as always, then lists what it really installed; only where a marker was accepted
   # and that list is the one the marked run tested with does it skip its lint, types and tests,
-  # and hand on a "confirmed" file in the place of its coverage.
+  # and hand on a "confirmed" file in the place of its coverage. On ARM (W65), the core job with
+  # the rest: all jobs of a version must install the same packages for a marker, and two kinds of
+  # machine could install two sets.
   parts:
     name: ${{ matrix.label }} – ${{ matrix.part == 'core' && 'core' || format('part {0} of 6', matrix.part) }}
     needs: select
     if: needs.select.outputs.run == 'true'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04-arm
     timeout-minutes: 30
     strategy:
       fail-fast: false
@@ -408,12 +416,12 @@ jobs:
   # scripts/ci_select.py, which the script checks before a test starts: a list it cannot vouch
   # for fails the step, and so the required check. On the supported Home Assistant version only,
   # with no coverage, no file handed on and no marker: the full set runs on both versions
-  # before anything reaches main.
+  # before anything reaches main. On the same machine as the parts (W65).
   documents:
     name: "Documents' tests – not the full set"
     needs: select
     if: needs.select.outputs.documents == 'true'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04-arm
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -701,7 +709,8 @@ jobs:
 
   # P-109: the newest vtherm_api, beside the pinned one — a failure here is a finding: VT's API
   # changed under the plugin. W37: each early warning runs where the comparison above says its
-  # upstream differs from the pin, or where that comparison itself failed or was cut short.
+  # upstream differs from the pin, or where that comparison itself failed or was cut short. W65:
+  # the early warnings stay on ubuntu-latest, x64, where the parts no longer run.
   latest-vtherm-api:
     name: Early warning – newest vtherm_api – ${{ matrix.part == 'core' && 'core' || format('part {0} of 6', matrix.part) }}
     needs: upstream
@@ -786,7 +795,7 @@ jobs:
   # PB-85: the newest VT and SmartPI releases (and the newest vtherm_api VT runs with) — a
   # failure here is a finding: VT changed under the plugin, not a broken change of ours. SmartPI
   # is fetched only for the test bench's deploy test: the plugin reads nothing of it (I12.9).
-  # Each release tag is resolved to its commit and fetched by that commit.
+  # Each release tag is resolved to its commit and fetched by that commit. On x64, as above.
   latest-vt-smartpi:
     name: Early warning – newest Versatile Thermostat and SmartPI – ${{ matrix.part == 'core' && 'core' || format('part {0} of 6', matrix.part) }}
     needs: upstream
