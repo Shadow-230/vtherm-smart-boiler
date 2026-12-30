@@ -8,6 +8,12 @@ are GitHub pre-releases.
 
 ## [Unreleased]
 
+### New
+
+- **The boiler's own pauses**: with the advanced setting "Count the boiler's own pauses", **Gives no
+  heat** is also on while the boiler waits with its pump standing. Off by default. Set SmartPI 1.2.1
+  or later, hot-water heating and a water sensor in each room first: the user guide tells how.
+
 ### Changed
 
 - **SmartPI 1.2.1**: the plugin is tested on it. In rooms with SmartPI's hot-water heating, its

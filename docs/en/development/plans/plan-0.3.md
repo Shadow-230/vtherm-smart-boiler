@@ -432,6 +432,8 @@ Fine-Grained Demand on 2026-12-14 and are kept here as the record.
   The sensor does not show the ones the boiler makes by itself: VT calls, the burner is off and the
   pump stands. Whether a room then goes above its setpoint is SmartPI's to handle, not the plugin's
   (the owner, the same day). It uses the pump's signal the plugin has today and waits for nothing of W9.
+  It is built behind one switch for the whole boiler, off by default ("Count the boiler's own
+  pauses"), and the pump's signal counts only once it was seen running on after a burn.
   W61, W2 and W4 will hold the boiler off themselves: each gives the sensor a reason of its own, and
   each counts with SmartPI opening the valves further after short pauses.
 - **W10 The flow diagnostics** count the pump's overrun and its running on in frost; the boiler's

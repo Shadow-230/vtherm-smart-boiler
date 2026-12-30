@@ -1956,7 +1956,11 @@ calls, it is off: no room misses heat, and a zone algorithm can learn from the r
   warmer outdoors than the threshold ([The outdoor cut-off](#the-outdoor-cut-off));
 - **The plugin cannot vouch for heat** (`handed_back`) — it handed the boiler back (an alarm, a
   lost boiler link), control is blocked, another controller has the boiler, or VT's decision is
-  unknown.
+  unknown;
+- **The boiler pauses by itself, its pump stands** (`boiler_pause`) — only with the setting
+  **Count the boiler's own pauses** on: the boiler waits before it lights again and its pump is
+  off ([The boiler's own pauses](#the-boilers-own-pauses)). With the setting off, which is the
+  default, this reason never comes up.
 
 VT's activation delay does not turn it on: the delay is part of every start, like the time a
 valve head takes to open, which a zone algorithm learns with the rest. **Heat call** still
@@ -1989,9 +1993,11 @@ itself; use the sensor as follows.
   no calibration pulse at hours when it was missing on one of the two days before. From SmartPI
   1.2 only a long gap counts: more than 30 minutes in a row, or more than a quarter of those
   hours; short gaps, such as heating hot water, no longer hold a calibration back. SmartPI 1.2
-  asks for the sensor to be on only while no heat at all reaches the radiators: the plugin's
-  sensor stays off while the plugin has the boiler heating, also while the burner pauses on its
-  own between runs.
+  asks for the sensor to be on only while no heat at all reaches the radiators: with the setting
+  **Count the boiler's own pauses** off, the default, the plugin's sensor stays off while the
+  plugin has the boiler heating, also while the burner pauses on its own between runs. With it on,
+  the sensor is on in a pause where the pump stands too, and a boiler that pauses often may keep
+  calibrations waiting ([The boiler's own pauses](#the-boilers-own-pauses)).
 - **SmartPI 0.6.x** has no such setting. An automation can switch its learning off while the
   sensor is on, and back on otherwise, with SmartPI's own action
   `vtherm_smartpi.set_smartpi_learning` (field `learning_enabled`; checked in SmartPI 0.6.7). Put
@@ -2040,12 +2046,21 @@ entities in place of the three examples:
       and not vt.get('activation_scheduled', false))
      or is_state('binary_sensor.your_boiler_hot_water', 'on')
      or is_state('binary_sensor.your_boiler_fault', 'on')
+     or (is_state('binary_sensor.your_boiler_flame', 'off')
+         and is_state('binary_sensor.your_boiler_pump', 'off'))
    ) }}
 ```
 
 It is on while a device VT counts calls for heat and VT's central boiler does not call (its
 activation delay left out), the boiler heats hot water, or it reports a fault. Leave the
-hot-water line out if your boiler heats the rooms and hot water together. Pick it in SmartPI 1.0
+hot-water line out if your boiler heats the rooms and hot water together. The last two lines are
+optional: they add the boiler's own pause, the burner and the pump both off, as the setting
+**Count the boiler's own pauses** does with control. Use them only after reading
+[The boiler's own pauses](#the-boilers-own-pauses): the template has none of the plugin's checks,
+neither the wait of one minute nor the check that the pump's signal can be trusted. Where the
+pump's signal follows the flame, leave them out. In the helper's options, set **Delay on** to one
+minute so that a start, when both are off for a moment, does not show; it delays the other lines
+too. Pick it in SmartPI 1.0
 or later as above. The attribute `central_boiler_manager` is VT's (checked in VT 10.6.5, 12.0.0
 and 12.1.1); the plugin does not read it.
 
@@ -2101,6 +2116,118 @@ for longer than that warns too, once VT has cut a room. With a safety rate of 0 
 off while cut, and the alarm stays on. After a restart of VT or of Home Assistant, with the sensor
 still gone, the notice goes and comes back after half the delay. A delay shortened by VT's
 `set_safety` service is not seen: the warning waits for the delay in the settings.
+
+#### The boiler's own pauses
+
+After a burn many boilers wait before they light again: from 2 to 60 minutes, often about 20.
+VT still calls for heat meanwhile. On some boilers the pump stands for most of that wait, so no
+warm water reaches the radiators. Other boilers keep the pump running then. By default **Gives no
+heat** is off in such a pause, because the plugin has the boiler heating. The setting **Count the
+boiler's own pauses** (advanced level, **Heating**, off by default) turns it on there, with the
+reason `boiler_pause`. Only SmartPI 1.2.1 and later can make use of it.
+
+**Set SmartPI first, room by room.** Turn the setting on only after this is done, in the settings
+of each room's SmartPI:
+
+1. SmartPI 1.2.1 or later.
+2. **Hot-water heating** on.
+3. Its water temperature sensor picked: the circuit's flow, as in
+   [SmartPI 1.0 and the water temperature](#smartpi-10-and-the-water-temperature).
+4. **Gives no heat** picked as **Heating unavailable entity (optional)**.
+
+A room you want left out keeps SmartPI without this sensor. The plugin cannot see SmartPI's
+settings and shows no repair about them. With an older SmartPI, or with no water sensor, SmartPI
+holds its correction for as long as the sensor is on and a little after. Where the boiler pauses
+often, such a room can stay colder than today.
+
+**What it gives, and for whom.** SmartPI then knows of the pauses. It divides its command by the
+share of the time with heat, up to four times the command, so the rooms get the missing heat
+back. A room may go a little above its setpoint afterwards; that is SmartPI's doing. The setting
+is for a boiler that waits after a burn with its pump standing, and whose radiators hang straight
+on it. The size of the gain is small: in our own simulation the rooms gained very little (at most
+0.03 K less shortfall), and the boiler's starts a day changed by less than one. The benefit rests
+on SmartPI's author: his own simulation, and data from one house.
+
+**Leave it off:**
+
+- With a boiler whose pump never stops in the pause (a pump set to run all the time): there is
+  nothing to gain, and the sensor stays off.
+- With a buffer tank or a low-loss header: rooms can still get warm water while the boiler's own
+  pump stands, so the sensor would say something untrue. The plugin cannot tell how your house is
+  built; that is yours to judge.
+- For a floor with its own pump, beside radiators straight from the boiler: its water moves while
+  the boiler's pump stands. You may turn the setting on for the radiators, but leave the sensor out
+  of the floor thermostats' SmartPI.
+- If you use the automation for SmartPI 0.6.x above: it would stop learning at every pause. Remove
+  it on moving to SmartPI 1.0 or later, as said there.
+
+SmartPI's calibrations may wait: with many pauses SmartPI starts no calibration pulse at hours
+that held a long gap, over 30 minutes in a row or over a quarter of the time, on one of the two
+days before.
+
+**When the sensor turns on.** All of these must hold at once:
+
+- control heats (heating, or its fallback) and a room is known to call for heat;
+- the burner is known to be off and so is the pump, for one minute in a row. The minute covers a
+  start, when the burner and the pump are both off for a moment while the fan runs and the
+  burner lights;
+- hot water is known to be off: by its signal, or on a boiler that heats none;
+- the pump's signal has earned trust (below).
+
+A signal that is unavailable, stale or not picked counts as not known, never as off: the sensor
+then turns off, and the minute begins again. **Heating active** is never read in the pump's place.
+Where the sensor is already on for another reason (VT not calling, hot water, the outdoor cut-off,
+a hand-back, a fault) and the pause follows, it stays on with only its reason changed, so SmartPI
+does not see a gap. It turns off at the step that sees the burner or the pump on, or when no room
+calls. Nothing written to the boiler changes, nothing in control reads the sensor, and no alarm
+depends on it.
+
+**Whether it works: `boiler_pauses`.** With the setting on, the sensor has the attribute
+`boiler_pauses`. `waiting_for_pump` means: not yet, the pump was not seen running on after a burn;
+the sensor works as with the setting off. `counted` means the plugin trusts the pump's signal and
+tells the pauses. **Pump running** may be any binary sensor, so the plugin trusts it only after it
+has seen it on for 30 seconds in a row, with the burner known off, after a burn for heating with
+no hot water: the pump's run-on. It takes one such burn. A signal that follows the flame, or a
+plug's limit set between the pump alone and the burner, goes off with the flame and never earns
+trust, and neither does a signal stuck at off. The trust is lost when the signal reads off for a
+minute while the burner heats. After hot water, for two minutes and until the signal has been seen
+off once, nothing is judged, as a tank's pump may run on for minutes: so after hot water the
+pump's signal must be seen off once before it can earn trust again. The trust is kept in memory
+only. It starts anew after a restart of Home Assistant or a reload of the plugin, and until the
+first run-on is seen the sensor is as with the setting off. A boiler with no run-on never earns it.
+
+**Pump running must be the boiler's own pump,** never a circuit's pump or a tank's. A circuit's
+pump that also runs on after a burn would pass for the boiler's own.
+
+**The setting is shown** only where it can work: control set up, **Flame** and **Pump running**
+picked, and a hot-water signal picked, or a boiler type that heats no hot water. A setting stored
+as on stays shown, so that you can turn it off. "Restore advanced settings to their defaults" turns
+it off.
+
+**A boiler that reports no pump.** If the boiler's power can be measured, a metering plug on its
+mains gives a pump signal. In Home Assistant: Settings → Devices & services → Helpers → Create
+helper → Threshold. Pick the plug's power sensor as the entity and set only the **Upper limit**,
+with the hysteresis at 0, its default. Pick the helper as **Pump running**.
+
+To find the limit, look at the plug's power history in each state: everything standing still, the
+pump alone, and the burner burning. Put the limit between the standing power and the pump's power
+alone. This guide gives no value: it differs from boiler to boiler. The pitfalls:
+
+- **The fan or the electronics draw power with the pump off:** the helper then shows the pump on,
+  and the sensor comes late or never. That is the safe side.
+- **A limit set too high** misses a pump that runs slowly: the sensor comes on too early, or trust
+  is never earned. In doubt set it lower. Where the pump's least power is close to the standing
+  power, this way does not work.
+- **A plug that reports rarely** shows an old power. Use only one that reports each change of a
+  few watts, or every 10 seconds or so.
+- **Frost protection** and a pump exercised on a schedule run the pump with no call: no effect on
+  this sensor, but the low-flow warning may come if every valve is closed.
+- **Another device on the same plug,** a circuit's pump say, spoils the reading.
+- **Never switch the boiler off by the plug:** that would cut the pump's run-on and the frost
+  protection. Lock the plug's switch.
+- When the plug's power is unavailable or unknown, the helper is unknown and the pause ends.
+- Once picked, the same signal is also read by the low-flow warning, the drawing and the
+  pressure's trend. A wrong limit is wrong in all of them.
 
 ### 4.12 The Smart Boiler page and cards
 
@@ -4093,7 +4220,7 @@ disabled by default.
 | Curve water now | the water the plugin's curve gives now, at the outdoor temperature the curve uses, held between the lowest and the highest water — with control off too, so you can put it on one chart beside the water your boiler runs on today. Its attributes give the slope, the shift, the bend, the lowest and highest water (no lowest where none is entered), the outdoor temperature used and its source; the ramp and a circuit's need are not in the value. **Drives the boiler** is off while control is off: the value is then a preview only. Unlike **Control flow setpoint**, it is never what the boiler got; not with a relay |
 | Heat call | on while the plugin calls the boiler for heat, off with the reason while it does not; an event fires when it changes |
 | Outdoor cut-off | only with control and the option on: on while control holds central heating off because it is warmer outdoors than the threshold. Its attributes give the status, since when, the threshold, the band, the outdoor value read and its source ([The outdoor cut-off](#the-outdoor-cut-off)) |
-| Gives no heat | on while a room calls for heat and the boiler gives none, with the reason; unavailable while control is off — for zone algorithms ([Gives no heat](#gives-no-heat)) |
+| Gives no heat | on while a room calls for heat and the boiler gives none, with the reason, the boiler's own pauses included with the setting **Count the boiler's own pauses**; unavailable while control is off — for zone algorithms ([Gives no heat](#gives-no-heat)) |
 | Calling for heat | the rooms calling now, which they are, and the circuits they are on |
 | Control: … (binary sensors) | the control alarms: write failed or ignored, another controller, hand-back failed, boiler link lost, handed back while a room is near freezing and the others. Those of a mixing valve, and of a circuit the boiler mixes, show only where one is set |
 | Reset measured heat loss, Reset measured heating threshold | forget the measured building values; days from before no longer count. Administrators and automations only |
@@ -4152,7 +4279,7 @@ terminals hold nothing, the boiler's electric power only for a relay.
   what the plugin does; changing only the level reloads nothing at **Save and finish**. **Add
   circuit**, and the circuits after the first, are in the menu at the advanced level only.
 - **Restore advanced settings to their defaults** — offered when you switch to simple. It resets
-  the flue-gas limits, the "off" setpoint, the alarm reactions,
+  the flue-gas limits, the "off" setpoint, the alarm reactions, **Count the boiler's own pauses**,
   and the Smart Boiler page's ramp and decision interval, then reloads the integration at the save.
   What you said about the installation stays: the signals, the boiler, the circuits, the pressure
   limits. Unticked, the advanced values stay active, hidden; the menu then reads "General (some
@@ -4261,7 +4388,8 @@ terminals hold nothing, the boiler's electric power only for a relay.
   control ([7.2](#72-control)). Each read-back may still be the entity control writes to: the
   setpoint entity for the setpoint, the heating switch for heating on/off. It then shows the
   value as unverified.
-- **Pump running** — OpenTherm has no standard pump bit, so many boilers do not report it. Without it,
+- **Pump running** — the boiler's own heating pump, never a circuit's or a tank's. OpenTherm has no
+  standard pump bit, so many boilers do not report it. Without it,
   while the burner burns, the installation's drawing shows the water moving into the circuits where
   a room is open, or into the hot water. It does so only where it knows what the burner heats, the
   radiators or the hot water. A boiler with hot water and no hot-water
@@ -4275,6 +4403,12 @@ terminals hold nothing, the boiler's electric power only for a relay.
   a way the plugin does not see, such as a radiator outside VT: the warning counts the rooms'
   valves and relays only. Default: not ticked. A wrong tick gives false warnings or misses a
   real one.
+- **Count the boiler's own pauses** — at the advanced level, shown once control is set up, **Flame**
+  and **Pump running** are picked, and hot water is known off by its signal or the boiler heats
+  none. Turns **Gives no heat** on also while the boiler pauses by itself, its pump off. Default:
+  off. Set SmartPI first, and do not use it with a buffer or a low-loss header: the risks and the
+  way are in [The boiler's own pauses](#the-boilers-own-pauses). A wrong choice makes rooms
+  colder or tells something untrue.
 - **Outdoor temperature sensor** — a template that falls back to a forecast hides the sensor's
   failure, and the check then compares forecast with forecast. The forecast goes in the weather
   entity. The sensor is checked against the weather entity: one stuck, far off or showing the

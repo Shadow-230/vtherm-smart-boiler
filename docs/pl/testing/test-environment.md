@@ -1048,6 +1048,23 @@ czystej pamięci sterowania, tak samo R4.
 - V12 (bramka): przycisk odmawia, gdy polecenie „włącz” z VT wskazuje inną encję, i działa, gdy
   wróci na miejsce. Około 20 minut.
 
+Przerwa, którą kocioł robi sam (W64; `devenv/j4/vt_boiler.py`):
+
+- V13 (bramka): ustawienie **Licz przerwy, które kocioł robi sam** jest włączane przed spalaniem,
+  bo jego zmiana przeładowuje wtyczkę, która zapomina, co pokazywał sygnał pompy. Czekanie
+  symulatora przed ponownym startem jest ustawione na 30 minut ze stojącą w nim pompą
+  (`boiler_sim.set_lockout`, jego opcjonalne pole `pump_stands`; opcja profilu
+  `pump_stands_in_wait` jest domyślnie wyłączona i żaden profil jej nie włącza): po zatrzymaniu
+  palnika pompa pracuje jeszcze 5 minut, a potem stoi. Próg VT idzie powyżej każdej liczby:
+  palnik gaśnie, widać dobieg pompy, a `boiler_pauses` zmienia się na `counted`. Gdy pompa stoi,
+  próg wraca do wnętrza czekania: „Nie daje ciepła” przechodzi z `vt_not_calling` na
+  `boiler_pause` bez „wyłączony” pomiędzy. Krótki pobór ciepłej wody zaczyna czekanie od nowa:
+  `hot_water`, wyłączony, gdy pompa jeszcze chodzi, `boiler_pause` znowu około minuty po jej
+  zatrzymaniu, wyłączony, gdy palnik się zapali. Grzanie pozostaje zlecone przez cały czas, a
+  zapisy są te same. To samo jeszcze raz przy wyłączonym ustawieniu: nigdy `boiler_pause`. Nie jest
+  uruchamiany (to osobny wynik, nie zaliczenie), gdy pompa nigdy nie stanęła albo nie widziano
+  dobiegu. Na końcu wszystko wraca na miejsce.
+
 ### Kryterium startów na czterech instancjach
 
 Cztery przebiegi kryterium idą obok siebie na instancjach od 2 do 5, każda wdrożona poleceniem
