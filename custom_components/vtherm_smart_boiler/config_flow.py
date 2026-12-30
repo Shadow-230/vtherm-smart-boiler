@@ -2893,9 +2893,11 @@ def steep_floor_slope(
     else:
         key, own = WATER_SLOPE, water_choice(circuit) is WaterChoice.CURVE
     slope = _plain_number(circuit.get(key))
-    if not own or slope is None or slope <= FLOOR_SLOPE_USUAL_MAX or not water_asked(options):
+    if not own or slope is None or not water_asked(options):
         return None
-    return slope if own_slope_default(circuit, fed) == DEFAULT_SLOPE_UNDERFLOOR else None
+    steep = slope > FLOOR_SLOPE_USUAL_MAX  # never of a stored NaN, which no answer would settle
+    floor = own_slope_default(circuit, fed) == DEFAULT_SLOPE_UNDERFLOOR
+    return slope if steep and floor else None
 
 
 # What a circuit's form warns of, not refuses: the same answers given again are saved. The settings

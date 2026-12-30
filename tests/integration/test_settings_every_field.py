@@ -316,6 +316,43 @@ async def test_a_shared_floors_curve_and_70_degrees_are_saved_with_one_confirmat
     assert (stored["max_flow"], stored["floor_choice"]) == (70, "own_curve")
 
 
+async def test_a_floor_that_keeps_a_steep_slope_is_warned_of_on_the_page_and_then_saved(
+    hass: HomeAssistant, hass_ws_client: Any, entities: dict[str, str]
+) -> None:
+    """The page's save meets ``floor_slope_kept`` together with another warning: it stops once,
+    nothing saved, the one confirmation keeps both; the slope stays what it was."""
+    assert "floor_slope_kept" in WARNINGS
+    _devices(hass)
+    entry = controlled_entry(hass, entities)
+    valve = {"id": "main", "control": "mixing_valve", "max_flow": 40, "flow_entity": MIXED}
+    valve |= {"mixing_target_entity": TARGET, "mixing_slope": 1.2}
+    hass.config_entries.async_update_entry(
+        entry, options=dict(entry.options) | {"level": "advanced", "circuits": [valve]}
+    )
+    before = copy.deepcopy(dict(entry.options))
+    client = await settings_client(hass, hass_ws_client)
+    form = item_of(await read(client, language="en"), "circuit_1")["forms"][0]
+    names = [f["name"] for f in form["fields"]]
+    rooms = [entities["living"], entities["bedroom"]]
+    edit = answers(form, underfloor=rooms, floor_limiter=True, max_flow=60)
+    seen = {"circuit_1": {"circuit": [*names, "floor_limiter"]}}
+
+    async def ask(confirm: dict[str, Any]) -> dict[str, Any]:
+        sections = {"circuit_1": {"circuit": edit}}
+        return await save(client, language="en", sections=sections, seen=seen, confirm=confirm)
+
+    stop = (await ask({}))["stop"]
+    assert stop["kind"] == "warning"
+    both = {"underfloor": "floor_slope_kept", "max_flow": "max_flow_hot_floor"}
+    assert stop["form"]["errors"] == both
+    assert "1.2" in stop["form"]["error_texts"]["underfloor"]
+    assert dict(entry.options) == before
+    assert await ask({stop["form"]["token"]: {}}) == {"saved": True}
+    await hass.async_block_till_done()
+    stored = entry.options["circuits"][0]
+    assert (stored["mixing_slope"], stored["max_flow"], stored["underfloor"]) == (1.2, 60, rooms)
+
+
 async def test_the_warnings_of_two_circuits_are_kept_at_once(
     hass: HomeAssistant, hass_ws_client: Any, entities: dict[str, str]
 ) -> None:

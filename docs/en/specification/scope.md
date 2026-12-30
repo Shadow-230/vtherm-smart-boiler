@@ -554,8 +554,8 @@ What the plugin can do depends on what the integration can write:
     highest water temperature, and its target never passes it. Without an outdoor temperature its
     curve takes the design point, −15 °C, as the main curve does. The slope to start is stored once,
     at the save, and never follows the rooms: where a circuit with a curve of its own, of this type
-    or another, becomes a floor's with a slope above 0.6, its form warns once and changes nothing
-    (the owner, 2026-12-30).
+    or another, becomes underfloor heating alone with a slope above 0.6, its form warns once and
+    changes nothing (the owner, 2026-12-30).
   - **Its drive**, one of two (the owner's answer 1). **A — a controller that takes a target
     temperature** (a `number`, an `input_number` or a `climate`'s temperature): the plugin writes
     the circuit's target in the entity's own unit, within its limits and on its step, never above

@@ -1269,7 +1269,7 @@
                 "required": false,
                 "optional": true,
                 "label": "Najwyższa temperatura wody",
-                "helper": "Zawór prowadzony przez wtyczkę jej wymaga. Bez mieszacza ogranicza wodę z kotła dla całego domu; za niska: pokoje marzną. Podłoga: najwyżej 55 °C, w asfalcie lanym 45 °C; za wymiennikiem ciepła dodaj jego różnicę i załóż za nim ogranicznik. Po oddaniu obowiązuje tylko maksimum kotła."
+                "helper": "Bez mieszacza ogranicza wodę z kotła dla całego domu; za niska: pokoje marzną. Podłoga: najwyżej 55 °C, w asfalcie lanym 45 °C; za wymiennikiem ciepła dodaj jego różnicę i załóż za nim ogranicznik. Po oddaniu obowiązuje tylko maksimum kotła."
               },
               {
                 "selector": {
@@ -1376,7 +1376,7 @@
                 "required": false,
                 "optional": true,
                 "label": "Czujnik zasilania obiegu",
-                "helper": "Zawór prowadzony przez wtyczkę go wymaga: woda za zaworem. Za gorąco przez minutę albo brak odczytu i zawór się zamyka. Poza tym nieobowiązkowy: zasilanie obiegu za buforem lub sprzęgłem; puste: obieg prosto z kotła używa zasilania kotła. Nigdy zasilanie samego kotła."
+                "helper": "Zawór prowadzony przez wtyczkę go wymaga: za gorąco przez minutę albo brak odczytu i zawór się zamyka. Własne zasilanie obiegu: za jego zaworem albo za buforem lub sprzęgłem. Puste: obieg prosto z kotła używa zasilania kotła. Nigdy zasilanie samego kotła."
               },
               {
                 "selector": {
@@ -1524,7 +1524,7 @@
                 "required": false,
                 "optional": true,
                 "label": "Najwyższa temperatura wody",
-                "helper": "Zawór prowadzony przez wtyczkę jej wymaga. Bez mieszacza ogranicza wodę z kotła dla całego domu; za niska: pokoje marzną. Podłoga: najwyżej 55 °C, w asfalcie lanym 45 °C; za wymiennikiem ciepła dodaj jego różnicę i załóż za nim ogranicznik. Po oddaniu obowiązuje tylko maksimum kotła."
+                "helper": "Bez mieszacza ogranicza wodę z kotła dla całego domu; za niska: pokoje marzną. Podłoga: najwyżej 55 °C, w asfalcie lanym 45 °C; za wymiennikiem ciepła dodaj jego różnicę i załóż za nim ogranicznik. Po oddaniu obowiązuje tylko maksimum kotła."
               },
               {
                 "selector": {
@@ -1652,7 +1652,7 @@
                 "required": false,
                 "optional": true,
                 "label": "Czujnik zasilania obiegu",
-                "helper": "Zawór prowadzony przez wtyczkę go wymaga: woda za zaworem. Za gorąco przez minutę albo brak odczytu i zawór się zamyka. Poza tym nieobowiązkowy: zasilanie obiegu za buforem lub sprzęgłem; puste: obieg prosto z kotła używa zasilania kotła. Nigdy zasilanie samego kotła."
+                "helper": "Zawór prowadzony przez wtyczkę go wymaga: za gorąco przez minutę albo brak odczytu i zawór się zamyka. Własne zasilanie obiegu: za jego zaworem albo za buforem lub sprzęgłem. Puste: obieg prosto z kotła używa zasilania kotła. Nigdy zasilanie samego kotła."
               },
               {
                 "selector": {
@@ -1818,7 +1818,7 @@
                 "required": false,
                 "optional": true,
                 "label": "Najwyższa temperatura wody",
-                "helper": "Zawór prowadzony przez wtyczkę jej wymaga. Bez mieszacza ogranicza wodę z kotła dla całego domu; za niska: pokoje marzną. Podłoga: najwyżej 55 °C, w asfalcie lanym 45 °C; za wymiennikiem ciepła dodaj jego różnicę i załóż za nim ogranicznik. Po oddaniu obowiązuje tylko maksimum kotła."
+                "helper": "Bez mieszacza ogranicza wodę z kotła dla całego domu; za niska: pokoje marzną. Podłoga: najwyżej 55 °C, w asfalcie lanym 45 °C; za wymiennikiem ciepła dodaj jego różnicę i załóż za nim ogranicznik. Po oddaniu obowiązuje tylko maksimum kotła."
               },
               {
                 "selector": {
@@ -1889,7 +1889,7 @@
                 "required": false,
                 "optional": true,
                 "label": "Czujnik zasilania obiegu",
-                "helper": "Zawór prowadzony przez wtyczkę go wymaga: woda za zaworem. Za gorąco przez minutę albo brak odczytu i zawór się zamyka. Poza tym nieobowiązkowy: zasilanie obiegu za buforem lub sprzęgłem; puste: obieg prosto z kotła używa zasilania kotła. Nigdy zasilanie samego kotła."
+                "helper": "Zawór prowadzony przez wtyczkę go wymaga: za gorąco przez minutę albo brak odczytu i zawór się zamyka. Własne zasilanie obiegu: za jego zaworem albo za buforem lub sprzęgłem. Puste: obieg prosto z kotła używa zasilania kotła. Nigdy zasilanie samego kotła."
               },
               {
                 "selector": {

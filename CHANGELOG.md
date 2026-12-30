@@ -13,12 +13,12 @@ are GitHub pre-releases.
 - **SmartPI 1.2.1**: the plugin is tested on it. In rooms with SmartPI's hot-water heating, its
   water sensor and **Gives no heat** picked, SmartPI now makes up for pauses of the boiler under
   30 minutes, such as heating hot water. A room may then go a little above its setpoint.
-- **Underfloor heating added to a circuit later**: the form warns when the circuit's own heating
-  curve is too steep for a floor. Lower its slope on the Smart Boiler page: the plugin does not
-  change it, and the floor would get water at its highest temperature through much of the winter.
+- **A circuit that becomes underfloor heating alone**: its form warns when its own heating curve is
+  too steep for a floor. Lower the slope on the Smart Boiler page: the plugin does not change it.
 - **Clearer circuit settings**: the fixed mixing valve's field is now called "Valve setting"
   (before, "Fixed temperature"), and the form says at once what a valve run by the plugin requires.
-  The user guide tells how to add a circuit.
+  The user guide tells how to add a circuit; in Polish the valve's controller is "Regulator"
+  everywhere.
 
 ### Fixed
 

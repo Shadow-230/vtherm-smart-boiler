@@ -148,6 +148,7 @@ Only one entry of the integration can exist: it runs one boiler.
      none of these signals.
    - **Circuit: <name>** — one item per heating circuit (up to four at the advanced level): its
      type, its rooms, which of them are underfloor or convectors, its highest water temperature.
+     **Add circuit**, below them at the advanced level, adds another.
    - **Control items** — with full control or on/off: the control device, the control mode, the
      boiler water temperature, the link with VT, and what happens when the boiler does not
      listen ([4.2](#42-control-is-opt-in)). The heating curve
@@ -1548,8 +1549,10 @@ settings form the same answers submitted again. An answer kept is not warned of 
 the rooms it has then: 0.5 for underfloor heating alone, 1.2 otherwise. Marking rooms as underfloor
 later does not change it. With 1.2 the water is about 46 °C at 0 °C outside, where 0.5 gives 31 °C:
 a floor would get water at its highest temperature through much of the winter. So when a circuit
-becomes a floor's and its curve is steeper than 0.6, the form warns once and names the slope. Save,
-then lower the slope on the Smart Boiler page ([4.4](#44-the-water-temperature)).
+becomes underfloor heating alone and its curve is steeper than 0.6, the form warns once and names the
+slope. Save, then lower the slope on the Smart Boiler page ([4.4](#44-the-water-temperature)). A
+circuit where a floor shares its curve with radiators is not warned of: 1.2 is meant for the
+radiators, and only the circuit's highest water temperature holds the floor's water down.
 
 The rooms are VT's: the thermostats VT hands to the plugin and counts for its central boiler
 (**Used by central boiler** ticked in VT). The plugin keeps no list of rooms. With one circuit

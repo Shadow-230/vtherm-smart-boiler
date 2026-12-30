@@ -970,7 +970,7 @@
                 "required": false,
                 "optional": true,
                 "label": "Highest water temperature",
-                "helper": "A valve the plugin runs requires it. No mixer: it caps the house's water; too low: rooms stay cold. Floor: 55 °C, 45 °C in mastic asphalt, more past a heat exchanger, with a limiter. Handed back, only the boiler's own holds."
+                "helper": "With no mixer it caps the boiler's water for the whole house; too low: rooms stay cold. Floor: 55 °C, 45 °C in mastic asphalt, more past a heat exchanger, with a limiter. Handed back, the boiler's own maximum is the only one."
               },
               {
                 "selector": {
@@ -1077,7 +1077,7 @@
                 "required": false,
                 "optional": true,
                 "label": "Circuit flow sensor",
-                "helper": "A valve the plugin runs requires it: the water after the valve. Too hot a minute, or lost, and the valve closes. Else optional: the flow after a buffer or a separator; empty, a straight circuit's is the boiler's. Never the boiler's flow."
+                "helper": "A valve the plugin runs requires it: too hot a minute, or lost, and the valve closes. This circuit's own flow: after its valve, or after a buffer or a separator. Empty: a straight circuit's is the boiler's. Never the boiler's flow."
               },
               {
                 "selector": {

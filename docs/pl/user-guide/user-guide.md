@@ -159,7 +159,8 @@ Może istnieć tylko jeden wpis integracji: obsługuje jeden kocioł.
      przekaźnikiem nie potrzebuje żadnego z tych sygnałów.
    - **Obieg: <nazwa>** — jedna pozycja na obieg grzewczy (do czterech na poziomie
      zaawansowanym): jego typ, jego pokoje, które z nich mają podłogówkę albo konwektory, jego
-     najwyższa temperatura wody.
+     najwyższa temperatura wody. **Dodaj obieg**, pod nimi na poziomie zaawansowanym, dodaje
+     kolejny.
    - **Pozycje sterowania** — przy pełnym sterowaniu albo wł./wył.: urządzenie sterujące, tryb
      sterowania, temperatura wody z kotła, połączenie z VT
      oraz to, co się dzieje, gdy kocioł nie słucha ([4.2](#42-sterowanie-włączasz-sam)). Samą krzywą grzewczą ustawiasz na
@@ -1611,9 +1612,11 @@ ostrzega znowu, dopóki jej nie zmienisz.
 obiegu, według pokoi, które ma wtedy: 0,5 dla samej podłogówki, w przeciwnym razie 1,2. Późniejsze
 oznaczenie pokoi jako podłogówka go nie zmienia. Przy 1,2 woda ma około 46 °C przy 0 °C na zewnątrz,
 a przy 0,5 ma 31 °C: podłoga przez dużą część zimy dostawałaby wodę o swojej najwyższej
-temperaturze. Dlatego gdy obieg staje się podłogowy, a jego krzywa jest bardziej stroma niż 0,6,
-formularz raz ostrzega i podaje nachylenie. Zapisz, a potem zmniejsz nachylenie na stronie Smart
-Boiler ([4.4](#44-temperatura-wody)).
+temperaturze. Dlatego gdy obieg staje się samą podłogówką, a jego krzywa jest bardziej stroma niż
+0,6, formularz raz ostrzega i podaje nachylenie. Zapisz, a potem zmniejsz nachylenie na stronie
+Smart Boiler ([4.4](#44-temperatura-wody)). O obiegu, w którym podłoga dzieli krzywą z grzejnikami,
+formularz nie ostrzega: 1,2 jest tam dla grzejników, a wodę podłogi trzyma w ryzach tylko
+najwyższa temperatura wody obiegu.
 
 Pokoje są z VT: to termostaty, które VT przekazuje wtyczce i liczy dla kotła centralnego (w VT
 zaznaczone **Używane przez kocioł centralny**). Wtyczka nie prowadzi listy pokoi. Przy jednym

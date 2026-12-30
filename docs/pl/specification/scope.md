@@ -584,8 +584,8 @@ To, co wtyczka może zrobić, zależy od tego, co integracja potrafi zapisać:
     Potrzebuje swojej najwyższej temperatury wody i nigdy jej nie przekracza. Bez temperatury
     zewnętrznej jego krzywa bierze punkt obliczeniowy, −15 °C, jak krzywa główna. Nachylenie na
     start jest zapisywane raz, przy zapisie, i nigdy nie idzie za pokojami: gdy obieg z własną
-    krzywą, tego albo innego typu, staje się podłogowy, a jego nachylenie jest powyżej 0,6, jego
-    formularz raz ostrzega i niczego nie zmienia (właściciel, 2026-12-30).
+    krzywą, tego albo innego typu, staje się samą podłogówką, a jego nachylenie jest powyżej 0,6,
+    jego formularz raz ostrzega i niczego nie zmienia (właściciel, 2026-12-30).
   - **Jego napęd**, jeden z dwóch (odpowiedź właściciela 1). **A — regulator, który przyjmuje
     temperaturę zadaną** (`number`, `input_number` albo temperatura encji `climate`): wtyczka
     zapisuje wodę obiegu w jednostce encji, w jej granicach i z jej krokiem, nigdy powyżej
