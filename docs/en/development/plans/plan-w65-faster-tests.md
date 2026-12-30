@@ -136,8 +136,8 @@ those tests would run on one version only.
   jobs run on ARM, why the others stay), l.607. `pyproject.toml` l.39-40: the two workers.
 - **W65.2** ✅ (`sb-test-writer`, beside W65.1, from this plan) — three commits: A's tests, B's
   tests, C with its own.
-- **W65.3** ✅ (`sb-code-critic`), **W65.4** (`sb-docs-writer`, then `sb-docs-critic`).
-- **W65.5** (main session) — the local set once: the repository's guards, `ruff`, `mypy`, the core
+- **W65.3** ✅ (`sb-code-critic`), **W65.4** ✅ (`sb-docs-writer`, then `sb-docs-critic`).
+- **W65.5** ✅ (main session) — the local set once: the repository's guards, `ruff`, `mypy`, the core
   tests, `tests/test_release.py`, `tests/test_ci_select.py`, the documents' tests and, in
   `tests/integration/`, `test_loop_clock.py`, `test_control_clock.py`, `test_history_copy.py` and
   `test_setup.py` (C touches every integration test; these lean on timers). The owner grants the
