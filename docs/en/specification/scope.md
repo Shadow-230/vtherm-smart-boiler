@@ -553,7 +553,8 @@ What the plugin can do depends on what the integration can write:
     owner's decision of 2026-12-10), with the main curve's form and bend — on the house's one effective outdoor temperature (§7). It needs its
     highest water temperature, and its target never passes it. Without an outdoor temperature its
     curve takes the design point, −15 °C, as the main curve does. The slope to start is stored once,
-    at the save, and never follows the rooms. Where a circuit with a curve of its own, of this type
+    at the first save that knows the circuit's rooms, also the only circuit's, and never follows
+    the rooms after it. Where a circuit with a curve of its own, of this type
     or another, would start from the underfloor slope and holds one above 0.6, its form warns once
     for that slope and changes nothing (the owner, 2026-12-30).
   - **Its drive**, one of two (the owner's answer 1). **A — a controller that takes a target

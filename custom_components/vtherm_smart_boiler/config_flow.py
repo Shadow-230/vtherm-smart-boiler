@@ -2586,11 +2586,13 @@ def with_own_slopes(circuit: Mapping[str, Any], fed: Collection[str]) -> dict[st
     stored — once, so a later change of its rooms never moves its water —: its rooms'
     (``own_slope_default``), the floor rooms' underfloor heating's; behind a mixing valve the
     plugin runs its rooms' too (I28.1), ``fed`` naming them also for the only circuit, which lists
-    none (the owner, 2026-12-30). Where the circuit's kind asks no such water, nothing is added."""
+    none (the owner, 2026-12-30). While no room of that one is known — a first setup, before VT
+    hands its thermostats over — none is stored: control and the page take the radiators' until a
+    save that knows them. Where the circuit's kind asks no such water, nothing is added."""
     found = dict(circuit)
     kind = circuit_kind(circuit)
     if kind is CircuitControl.MIXING_VALVE:
-        if follows_mixing_curve(circuit) and found.get(MIXING_SLOPE) is None:
+        if fed and follows_mixing_curve(circuit) and found.get(MIXING_SLOPE) is None:
             found[MIXING_SLOPE] = own_slope_default(circuit, fed)
         return found
     if water_choice(circuit) is WaterChoice.CURVE and found.get(WATER_SLOPE) is None:
@@ -4013,8 +4015,11 @@ def page_schema(options: Mapping[str, Any]) -> vol.Schema:
 def apply_page(options: dict[str, Any], user_input: Mapping[str, Any]) -> None:
     """I14.12: the page's answers — each field its form showed, as answered: the curve's in its
     section, the ramp and the interval in the control section, where the settings kept them, and
-    a circuit's own curve's slope and shift in that circuit (I28.9, W32)."""
+    a circuit's own curve's slope and shift in that circuit (I28.9, W32) — a slope not stored yet
+    and left as shown stays so, to start from the circuit's rooms once they are known
+    (``with_own_slopes``)."""
     shown = {str(marker) for marker in page_schema(options).schema}
+    curves = page_circuit_curves(options)
     control = dict(_mapping(options.get(CONTROL)))
     if "slope" in shown:
         control["curve"] = {
@@ -4033,7 +4038,13 @@ def apply_page(options: dict[str, Any], user_input: Mapping[str, Any]) -> None:
             answered = {
                 key: user_input[field]
                 for key, field in fields.items()
-                if field in shown and user_input.get(field) not in (None, "")
+                if field in shown
+                and user_input.get(field) not in (None, "")
+                and not (
+                    field in curves
+                    and circuit.get(key) in (None, "")
+                    and user_input[field] == curves[field][0]
+                )
             }
             circuit = {**circuit, **answered} if answered else circuit
         stored.append(circuit)
@@ -4709,8 +4720,8 @@ def mixing_slope_default(circuit: Mapping[str, Any]) -> float:
     """I28.1 (the owner, 2026-12-10): the slope a mixing circuit's curve starts from where none is
     given — its rooms' (``core.curve.default_slope``, as the main curve's, I14.12): the underfloor
     one where every room it feeds is marked underfloor, else the radiators' — the warmer, where in
-    doubt or with no room yet. Stored once, at the save, so a later change of its rooms never moves
-    its water."""
+    doubt or with no room yet. Stored once, at the first save that knows its rooms
+    (``with_own_slopes``), so a later change of them never moves its water."""
     rooms = [str(z) for z in _listed(circuit.get(CIRCUIT_ZONES))]
     kinds = {key: {str(z) for z in _listed(circuit.get(key))} for key in EMITTER_LISTS}
     emitters = {
@@ -6896,6 +6907,14 @@ def _alarm_minutes_of(circuit: Mapping[str, Any]) -> Any:
     return None if _plain_number(circuit.get("max_flow")) is None else CIRCUIT_ALARM_MIN
 
 
+def _mixing_slope_default_of(circuit: Mapping[str, Any]) -> Any:
+    """The slope behind a mixing valve where none is stored: its rooms' (``mixing_slope_default``).
+    None to tell with a floor on a circuit whose rooms its options do not name all — the only
+    circuit, or one fed by single devices —: whether radiators share the curve is not known."""
+    listed = _listed(circuit.get(CIRCUIT_ZONES)) and not circuit.get(CIRCUIT_DEVICES)
+    return None if _has_floor(circuit) and not listed else mixing_slope_default(circuit)
+
+
 def _own_shift_default(key: str) -> Callable[[Mapping[str, Any]], Any]:
     """W32: the shift ``key`` of a circuit's own curve: 0 while it runs on one, else none."""
     return lambda circuit: 0.0 if any(key == own[1] for own in own_curve_keys(circuit)) else None
@@ -6987,7 +7006,9 @@ SETTINGS: tuple[Setting, ...] = (
     Setting(f"{CIRCUITS}.{MIXING_TARGET}", "circuit", "circuit", default=MixingTarget.CURVE.value),
     Setting(f"{CIRCUITS}.{MIXING_TEMPERATURE}", "circuit", "circuit", "°C"),
     # I28.9: its curve's slope and shift, set on the Boiler page as the main curve's.
-    Setting(f"{CIRCUITS}.{MIXING_SLOPE}", "circuit", PAGE_STEP, default_of=mixing_slope_default),
+    Setting(
+        f"{CIRCUITS}.{MIXING_SLOPE}", "circuit", PAGE_STEP, default_of=_mixing_slope_default_of
+    ),
     Setting(f"{CIRCUITS}.{MIXING_SHIFT}", "circuit", PAGE_STEP, "K", 0.0),
     Setting(f"{CIRCUITS}.{MIXING_DRIVE}", "circuit", "circuit", default=MixingDrive.TARGET.value),
     Setting(f"{CIRCUITS}.{MIXING_TARGET_ENTITY}", "circuit", "circuit", entity=True),

@@ -1609,18 +1609,22 @@ formularzu ustawień Home Assistanta te same odpowiedzi wysłane ponownie. Zatwi
 ostrzega znowu, dopóki jej nie zmienisz.
 
 **Własna krzywa obiegu zachowuje swoje nachylenie.** Wtyczka zapisuje je raz, gdy obieg po raz
-pierwszy jest zapisywany z własną krzywą. Późniejsze oznaczenie pokoi jako podłogówka go nie
+pierwszy jest zapisywany z własną krzywą. Przy pierwszej konfiguracji wtyczka nie zna jeszcze pokoi
+z VT: jedyny obieg, za zaworem prowadzonym przez wtyczkę, dostaje nachylenie przy następnym zapisie
+jego formularza, z oznaczonymi pokojami. Oznaczenie pokoi jako podłogówka po tym zapisie go nie
 zmienia. Przy nachyleniu 1,2, czyli startowym dla grzejników, woda ma około 46 °C przy 0 °C na
 zewnątrz, a przy 0,5 ma 31 °C: podłoga przez dużą część zimy dostawałaby wodę o swojej najwyższej
-temperaturze. Dlatego formularz ostrzega, gdy podłogówka jest na krzywej bardziej stromej niż 0,6, i
-podaje jej nachylenie. Zapisz, a potem zmniejsz nachylenie na stronie Smart Boiler
+temperaturze. Dlatego formularz przy zapisie ostrzega, gdy podłogówka jest na krzywej bardziej
+stromej niż 0,6, i podaje jej nachylenie. Zapisz, a potem zmniejsz nachylenie na stronie Smart Boiler
 ([4.4](#44-temperatura-wody)). O nachyleniu, które zostawisz, formularz nie ostrzega znowu, dopóki
 się nie zmieni.
 
-To ostrzeżenie pojawia się tam, gdzie obieg grzeje samą podłogówkę. Obieg sterowany przez inną
+To ostrzeżenie pojawia się tam, gdzie obieg grzeje samą podłogówkę, albo gdy podasz, że obieg bez
+zaworu zasila pętle podłogowe, i nie oznaczysz żadnego jego pokoju. Obieg sterowany przez inną
 automatykę albo mieszany przez kocioł dostaje je przy każdej podłodze. Gdy w innym obiegu grzejniki
-dzielą krzywą z podłogą, ostrzeżenia nie ma: nachylenie jest wtedy dla nich, a wodę podłogi ogranicza
-tylko najwyższa temperatura wody obiegu.
+dzielą krzywą z podłogą, ostrzeżenia nie ma: nachylenie musi pasować do nich, a wodę podłogi
+ogranicza tylko najwyższa temperatura wody obiegu. Nie ma go też, gdy do obiegu z krzywą od 0,5
+dojdzie pokój z grzejnikami: zwiększ wtedy nachylenie, bo inaczej ten pokój będzie niedogrzany.
 
 Pokoje są z VT: to termostaty, które VT przekazuje wtyczce i liczy dla kotła centralnego (w VT
 zaznaczone **Używane przez kocioł centralny**). Wtyczka nie prowadzi listy pokoi. Przy jednym

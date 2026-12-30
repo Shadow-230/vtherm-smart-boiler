@@ -37,6 +37,10 @@ PAGE_WAIT_S = 2.0
 CONFIRMATIONS = {
     "confirm_blocking": {"save_anyway": True},
 }
+# The warnings a form gives once and saves the same answers after, as a person confirms them: a
+# floor that keeps a steep curve, on the way back to the base (base.py) or in a scenario's own
+# restore. The form's other warnings and refusals still stop a save: they are a scenario's point.
+WARNINGS_CONFIRMED = frozenset({"floor_slope_kept"})
 # A form shown more often than this in one item is going round in circles.
 MAX_SHOWINGS = 4
 
@@ -115,8 +119,11 @@ async def save_options(
         showings: dict[str, int] = {}
         while d.get("type") == "form":
             step = str(d["step_id"])
-            if d.get("errors"):
-                return d
+            if errors := d.get("errors"):
+                if not set(errors.values()) <= WARNINGS_CONFIRMED:
+                    return d
+                if note is not None:
+                    note(f"options: warned and confirmed {errors}")
             if step == CONTROL_BLOCKED:
                 # I11.1: control not switched on — a blocker that needs the user; its text and
                 # count in the form's placeholders. A refusal: nothing is saved.

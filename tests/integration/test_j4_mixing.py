@@ -1313,6 +1313,39 @@ async def test_base_puts_the_floor_s_circuit_back(bench: Bench, runner: Any) -> 
     assert await base.mixing_base(bench.ha) == 0
 
 
+async def test_base_puts_the_floor_s_circuit_back_after_a_host_stopped_inside_mv8(
+    bench: Bench, runner: Any
+) -> None:
+    """A host stopped inside MV8 leaves the target on its curve, a slope of 1.2 stored on the page
+    — above 0.6 on a floor, so the form warns once, with no confirmation stored: ``base.py mixing``
+    submits the same answers again (the form's own warning) and the page puts the curve back."""
+    base = runner("base")
+    walk = sys.modules["walk"]
+    assert bench.rig.entry is not None
+    view = await walk.page_view(bench.ha.ws_cmd)
+    (floor,) = [c for c in view["circuits"] if c["control"] == "mixing_valve"]
+    await bench.ha.ws_cmd(
+        {
+            "type": f"{DOMAIN}/curve/save",
+            "circuits": {floor["id"]: {"mixing_slope": 1.2, "mixing_shift": 3.0}},
+        }
+    )
+    await bench.rig.advance(30)
+    run = bench.run
+    (bench.rig.entry,) = bench.rig.hass.config_entries.async_entries(DOMAIN)
+    flat = run.flat_options(dict(bench.rig.entry.options))
+    assert flat["mixing.mixing_slope"] == 1.2  # stored, and never confirmed
+    bench.rig.hass.states.async_set("input_text.j4_role", "gateway")
+    assert await base.mixing_base(bench.ha) == 1  # not an instance of this role
+    bench.rig.hass.states.async_set("input_text.j4_role", bench.role)
+    assert await base.mixing_base(bench.ha) == 0
+    await bench.rig.advance(30)
+    (bench.rig.entry,) = bench.rig.hass.config_entries.async_entries(DOMAIN)
+    flat = run.flat_options(dict(bench.rig.entry.options))
+    assert {k: flat[k] for k in run.MIXING_BASE} == run.MIXING_BASE
+    assert [d for d in run.base_drift(flat) if d.startswith("mixing.")] == []
+
+
 def test_base_splits_the_floor_s_base_between_its_form_and_the_page(runner: Any) -> None:
     run = runner("run")
     base = runner("base")

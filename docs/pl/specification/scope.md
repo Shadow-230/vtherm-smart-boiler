@@ -583,7 +583,8 @@ To, co wtyczka może zrobić, zależy od tego, co integracja potrafi zapisać:
     głównej — od jednej efektywnej temperatury zewnętrznej domu (§7).
     Potrzebuje swojej najwyższej temperatury wody i nigdy jej nie przekracza. Bez temperatury
     zewnętrznej jego krzywa bierze punkt obliczeniowy, −15 °C, jak krzywa główna. Nachylenie na
-    start jest zapisywane raz, przy zapisie, i nigdy nie idzie za pokojami. Gdy obieg z własną
+    start jest zapisywane raz, przy pierwszym zapisie, który zna pokoje obiegu, także jedynego, i
+    potem nigdy nie idzie za pokojami. Gdy obieg z własną
     krzywą, tego albo innego typu, zaczynałby od nachylenia podłogówki, a ma nachylenie powyżej
     0,6, jego formularz raz ostrzega o tym nachyleniu i niczego nie zmienia (właściciel,
     2026-12-30).
