@@ -108,7 +108,8 @@ def manifest_version(folder: Path, name: str) -> str | None:
 
 
 def fits(version: str | None, pin: Pin) -> bool:
-    """Whether a tree whose manifest says ``version`` may be the pinned release."""
+    """Whether a tree whose manifest says ``version`` may be the pinned release. An unnumbered
+    one says nothing of its release: only what is fetched is held against the pinned commit."""
     return version is not None and version in (pin.version, UNNUMBERED.get(pin.name))
 
 
@@ -134,7 +135,9 @@ def fetch(vendor: Path, pin: Pin, get: Callable[[str, str], bytes]) -> None:
         except (OSError, EOFError, zlib.error, tarfile.TarError) as error:
             raise Refused(f"{pin.folder} could not be fetched: {error}.") from error
         tops = list(work.iterdir())
-        if len(tops) != 1 or not fits(manifest_version(tops[0], pin.name), pin):
+        # GitHub names the folder in a commit's archive after the repository and the commit.
+        whole = len(tops) == 1 and tops[0].name.endswith(f"-{pin.commit}")
+        if not whole or not fits(manifest_version(tops[0], pin.name), pin):
             raise Refused(f"what GitHub gave for {pin.commit} is not {pin.folder}.")
         tops[0].rename(vendor / pin.folder)
     finally:

@@ -71,7 +71,7 @@ from .control_config import (
 from .coordinator import ZONE_MAX_AGE_S, gas_source
 from .core.alarms import AlarmKind
 from .core.building import MIN_FIT_DAYS, MIN_OUTDOOR_SPREAD_K
-from .core.controller import HA_STARTING, ControlMode, water_groups
+from .core.controller import HA_STARTING, KEPT_IN_RECOGNITION, ControlMode, water_groups
 from .core.curve import curve_of, default_slope, slope_of
 from .core.curve_view import curve_points
 from .core.cycles import ClassifiedBurn
@@ -1333,7 +1333,8 @@ def _checks(coordinator: SmartBoilerCoordinator, seen: Observed) -> list[dict[st
         checks.append(_check("pressure", state, raised, None if bar is None else round(bar, 2)))
     # Control's state: its mode, then what keeps it from controlling — the blockers while it is not
     # allowed, the alarms that handed the boiler back while it stays so. Never "OK" then: a
-    # problem, but for Home Assistant's own start, which passes by itself.
+    # problem, but for Home Assistant's own start, which passes by itself — VT's settings are not
+    # known during it either, as VT hands its thermostats over only at its end.
     control = coordinator.control
     if control is None:
         checks.append(_check("control", NOT_SET_UP))
@@ -1344,7 +1345,11 @@ def _checks(coordinator: SmartBoilerCoordinator, seen: Observed) -> list[dict[st
             ControlMode.NOT_ALLOWED: status.blockers,
             ControlMode.HANDED_BACK: status.latched_by,
         }
-        starting = mode is ControlMode.NOT_ALLOWED and set(status.blockers) == {HA_STARTING}
+        starting = (
+            mode is ControlMode.NOT_ALLOWED
+            and HA_STARTING in status.blockers
+            and set(status.blockers) <= KEPT_IN_RECOGNITION
+        )
         state = (
             PROBLEM
             if status.alarms or (mode in kept_by and not starting)

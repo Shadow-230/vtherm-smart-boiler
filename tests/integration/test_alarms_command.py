@@ -15,6 +15,7 @@ from dataclasses import replace
 from typing import Any
 
 import pytest
+from homeassistant.core import CoreState
 from homeassistant.helpers import entity_registry as er
 
 from custom_components.vtherm_smart_boiler.const import DOMAIN
@@ -44,10 +45,14 @@ from .test_control import (  # the rig fixture comes with them
     SIGNALS,
     Rig,
     add_entry,
+    not_started,
     options,
+    restorable,
     rig,  # noqa: F401
     set_up,
     start,
+    start_with_stored,
+    started,
 )
 from .test_websocket import connect
 
@@ -279,10 +284,41 @@ async def test_control_that_a_blocker_keeps_from_running_is_a_problem_never_ok(
     found = check(await alarms(rig, hass_ws_client), "control")
     assert (found["state"], found["codes"]) == ("unknown", ["not_allowed", "ha_starting"])
 
+    # VT may never hand its thermostats over: a problem once Home Assistant runs.
+    await _refuse(rig, monkeypatch, "vt_central_boiler_unknown")
+    found = check(await alarms(rig, hass_ws_client), "control")
+    assert found["state"] == "problem"
+    assert found["codes"] == ["not_allowed", "vt_central_boiler_unknown"]
+
     await _refuse(rig, monkeypatch)
     found = check(await alarms(rig, hass_ws_client), "control")
     assert found["state"] == "ok"
     assert len(found["codes"]) == 1
+
+
+async def test_control_at_home_assistants_own_start_is_not_known_never_a_problem(
+    rig: Rig, hass_ws_client: Any, hass_storage: dict[str, Any]
+) -> None:
+    """A real start with control on and no command to restore: Home Assistant starting, and VT's
+    settings not known, as VT hands its thermostats over only at its end. Both are named, neither
+    is a problem; once both are over, control's own state is told again."""
+    rig.hass.set_state(CoreState.starting)
+    rig.zones.withdraw()
+    not_started(rig)
+    stored = restorable(rig, controlling=False, last_command=None)
+    await start_with_stored(rig, hass_storage, stored, "0.2.2")
+    await rig.advance(10)
+    found = check(await alarms(rig, hass_ws_client), "control")
+    assert found["state"] == "unknown"
+    assert found["codes"][0] == "not_allowed"
+    assert set(found["codes"][1:]) == {"ha_starting", "vt_central_boiler_unknown"}
+
+    rig.hass.set_state(CoreState.running)
+    rig.zones.hand_over()
+    started(rig)
+    await rig.advance(60)
+    found = check(await alarms(rig, hass_ws_client), "control")
+    assert "not_allowed" not in found["codes"]
 
 
 async def test_a_blocker_while_control_is_off_leaves_the_check_point_off(

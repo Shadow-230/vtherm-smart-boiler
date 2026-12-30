@@ -782,6 +782,22 @@ def test_a_smartpi_folder_that_says_no_version_is_linked_as_it_is(
     assert vp.linked(sandbox.shared, sandbox.pin(SP))
 
 
+@pytest.mark.parametrize(
+    ("name", "repo", "commit", "says"),
+    [(SP, SP_REPO, SP_COMMIT, "0.0.0"), (VT, VT_REPO, VT_COMMIT, VT_VERSION)],
+)
+def test_the_tree_of_another_commit_leaves_nothing(
+    sandbox: Sandbox, vp: ModuleType, name: str, repo: str, commit: str, says: str
+) -> None:
+    """Its manifest may say what the pinned one does — SmartPI's always does —: GitHub names the
+    archive's folder after the commit, and that one is not the pinned."""
+    sandbox.remote[(repo, commit)] = release_archive(name, says, "0" * 40)
+    before = snapshot(sandbox.shared)
+    said = _refused(vp, lambda: vp.bring_vendor(sandbox.shared, sandbox.pin(name)))
+    assert f"not {sandbox.pin(name).folder}" in said
+    assert snapshot(sandbox.shared) == before
+
+
 @pytest.mark.parametrize("version", ["1.2.0", "0.0.1", "0.0", ""])
 def test_smartpis_tree_of_another_version_leaves_nothing(
     sandbox: Sandbox, vp: ModuleType, version: str
