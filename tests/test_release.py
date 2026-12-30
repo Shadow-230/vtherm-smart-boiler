@@ -603,7 +603,9 @@ def test_ci_runs_the_browser_tests_in_the_real_dashboard() -> None:
     then the browser of the Playwright it pins, the VTherm Dashboard's release through the script
     that checks its SHA-256, the page built, and the browser tests with every suite required, so
     a missing dashboard or browser fails the job instead of skipping; the screenshots are kept
-    even when a view fails. Skipped, as the page's job, for a documentation-only change."""
+    even when a view fails. Skipped, as the page's job, for a documentation-only change. Since
+    W65 the job is a matrix of the browser's suites, one leg each (the tie to ``SUITES`` is
+    ``test_the_browser_matrix_is_the_browsers_suites``)."""
     jobs = _workflow("tests.yml")["jobs"]
     ids = _ids()
     job = jobs[ids["browser"]]
@@ -619,7 +621,8 @@ def test_ci_runs_the_browser_tests_in_the_real_dashboard() -> None:
     assert "--only-shell chromium" in runs[at("playwright install")]
     assert at("scripts/bootstrap_dashboard.sh") < at("npm run e2e")
     assert at("npm run build") < at("npm run e2e")
-    assert runs[at("npm run e2e")] == "E2E_REQUIRED=1 npm run e2e"
+    # W65 B: the one suite of the leg, from the matrix through ``SUITE``, quoted.
+    assert runs[at("npm run e2e")] == 'E2E_REQUIRED=1 npm run e2e -- "$SUITE"'
     upload = next(s for s in job["steps"] if "upload-artifact" in s.get("uses", ""))
     # Kept even when a view failed (``always()``), but not where nothing was run: on an accepted
     # marker the job ran no browser.
@@ -2748,6 +2751,8 @@ def test_ci_builds_the_boiler_page_as_committed() -> None:
 
 DASH = "–"  # the en dash (U+2013) the rulesets' contexts carry
 FULL_SET = f"Tests {DASH} full set"
+# The browser's job name begins so; since W65 B it goes on with the leg's suite (an expression).
+BROWSER_JOB_NAME = "The Boiler page in a browser"
 # The two per-version jobs' names since W37.8: no ruleset requires them (``Tests – full set`` is
 # the one required check), so they can be renamed or reshaped without blocking a merge.
 VERSION_LABELS = (
@@ -2818,7 +2823,9 @@ def _ids() -> dict[str, str]:
             role = "full_set"
         elif "Full set passed" in names:
             role = "marker"
-        elif "The Boiler page in a browser" in names:
+        elif job.get("name", "").startswith(BROWSER_JOB_NAME):
+            # W65 B: the browser's name holds the leg's suite (an expression, so ``_job_names``
+            # does not list it): found by its start.
             role = "browser"
         elif "The Boiler page" in names:
             role = "page"
@@ -6298,3 +6305,456 @@ def test_the_floors_read_the_folder_the_parts_were_downloaded_into() -> None:
     floors = _step_running(job, "coverage combine")
     combined = re.findall(r"coverage combine(?:\s+(\S+))?", floors["run"])
     assert combined == [folder]
+
+
+# --- the machines the jobs run on (W65.2, plan-w65-faster-tests.md, change A) ---------------------
+#
+# Written from the plan's "The changes", A: the six parts and the documents' tests run on GitHub's
+# ARM machines (four tests side by side where the x64 ones run two); every other job of every
+# workflow stays on ``ubuntu-latest`` — the page, the browser, the small jobs and the early
+# warnings, which keep the tests on x64 (W65-Q1 (a)). There is no "latest" name for ARM.
+
+ARM_MACHINE = "ubuntu-24.04-arm"
+X64_MACHINE = "ubuntu-latest"
+
+
+def _all_workflows() -> dict[str, dict[Any, Any]]:
+    """Every workflow of the repository, by file name."""
+    folder = ROOT / ".github/workflows"
+    files = sorted([*folder.glob("*.yml"), *folder.glob("*.yaml")])
+    assert files, "no workflow found"
+    return {file.name: _workflow(file.name) for file in files}
+
+
+def _check_machines(workflows: Mapping[str, Mapping[Any, Any]]) -> None:
+    """``parts`` and ``documents`` say exactly the ARM machine, every other job exactly the x64
+    one, the early warnings among them; the machine is a plain string, so an expression, a list
+    or a missing key is no answer."""
+    assert "tests.yml" in workflows
+    tests = workflows["tests.yml"]["jobs"]
+    arm_jobs = {_ids()["parts"], DOCUMENTS_JOB}
+    assert arm_jobs <= set(tests), sorted(arm_jobs - set(tests))
+    seen = 0
+    for file, workflow in workflows.items():
+        assert workflow["jobs"], file
+        for job_id, job in workflow["jobs"].items():
+            assert "runs-on" in job, (file, job_id)
+            machine = job["runs-on"]
+            assert isinstance(machine, str), (file, job_id, machine)
+            wanted = ARM_MACHINE if file == "tests.yml" and job_id in arm_jobs else X64_MACHINE
+            assert machine == wanted, (file, job_id, machine)
+            seen += 1
+    assert seen > len(tests), seen  # the other workflows' jobs are looked at too
+    # The documents' tests run beside the parts, on the machine the parts have.
+    assert tests[DOCUMENTS_JOB]["runs-on"] == tests[_ids()["parts"]]["runs-on"]
+    for early in _early_ids().values():
+        assert tests[early]["runs-on"] == X64_MACHINE, early
+
+
+def test_the_parts_and_the_documents_run_on_arm_and_every_other_job_on_x64() -> None:
+    """W65 A: the two jobs that hold the tests are on ``ubuntu-24.04-arm``; the page, the browser,
+    the selection, the per-version jobs, the verdict, the marker, the comparison, the early
+    warnings and the other workflows' jobs are on ``ubuntu-latest``."""
+    workflows = _all_workflows()
+    _check_machines(workflows)
+    jobs = workflows["tests.yml"]["jobs"]
+    assert jobs[_ids()["parts"]]["runs-on"] == "ubuntu-24.04-arm"
+    assert jobs[DOCUMENTS_JOB]["runs-on"] == "ubuntu-24.04-arm"
+    for role in ("select", "page", "browser", "versions", "full_set", "marker", "upstream"):
+        assert jobs[_ids()[role]]["runs-on"] == "ubuntu-latest", role
+
+
+def test_every_workflow_is_looked_at_for_its_machines() -> None:
+    """The tie reads every file of the folder, so a workflow added later is held to it too."""
+    names = set(_all_workflows())
+    assert {"tests.yml", "validate.yml", "release.yml"} <= names
+
+
+def _set_machine(file: str, job: str, machine: Any) -> Any:
+    def change(workflows: dict[str, Any]) -> None:
+        if machine is None:
+            workflows[file]["jobs"][job].pop("runs-on")
+        else:
+            workflows[file]["jobs"][job]["runs-on"] = machine
+
+    return change
+
+
+def _add_job_on(machine: str) -> Any:
+    def change(workflows: dict[str, Any]) -> None:
+        workflows["tests.yml"]["jobs"]["a-new-job"] = {"runs-on": machine, "steps": []}
+
+    return change
+
+
+def _every_early_warning_on_arm(workflows: dict[str, Any]) -> None:
+    for job in _early_ids().values():
+        workflows["tests.yml"]["jobs"][job]["runs-on"] = ARM_MACHINE
+
+
+_VALIDATE_JOB = next(iter(_workflow("validate.yml")["jobs"]))
+_RELEASE_JOB = next(iter(_workflow("release.yml")["jobs"]))
+
+WRONG_MACHINES: dict[str, Any] = {
+    "the documents on another machine than the parts": _set_machine(
+        "tests.yml", DOCUMENTS_JOB, X64_MACHINE
+    ),
+    "the parts on the x64 machine they had": _set_machine("tests.yml", "parts", X64_MACHINE),
+    "the parts on the x64 machine by its number": _set_machine(
+        "tests.yml", "parts", "ubuntu-24.04"
+    ),
+    "the parts on an older ARM machine": _set_machine("tests.yml", "parts", "ubuntu-22.04-arm"),
+    "the parts on a name that is no machine": _set_machine("tests.yml", "parts", "ubuntu-arm"),
+    "the parts with a space after the name": _set_machine("tests.yml", "parts", ARM_MACHINE + " "),
+    "the parts on a list of machines": _set_machine("tests.yml", "parts", [ARM_MACHINE]),
+    "the parts on a machine from the matrix": _set_machine(
+        "tests.yml", "parts", "${{ matrix.machine }}"
+    ),
+    "the parts with no machine": _set_machine("tests.yml", "parts", None),
+    "the documents on a machine from a variable": _set_machine(
+        "tests.yml", DOCUMENTS_JOB, "${{ vars.RUNNER }}"
+    ),
+    "an early warning on ARM": _set_machine("tests.yml", "latest-vtherm-api", ARM_MACHINE),
+    "the other early warning on ARM": _set_machine("tests.yml", "latest-vt-smartpi", ARM_MACHINE),
+    "the dashboard's early warning on ARM": _set_machine(
+        "tests.yml", "latest-dashboard-sdk", ARM_MACHINE
+    ),
+    "every early warning on ARM": _every_early_warning_on_arm,
+    "the page on ARM": _set_machine("tests.yml", "page", ARM_MACHINE),
+    "the browser on ARM": _set_machine("tests.yml", "browser", ARM_MACHINE),
+    "the selection on ARM": _set_machine("tests.yml", "select", ARM_MACHINE),
+    "the per-version jobs on ARM": _set_machine("tests.yml", "tests", ARM_MACHINE),
+    "the verdict on ARM": _set_machine("tests.yml", "full-set", ARM_MACHINE),
+    "the marker on ARM": _set_machine("tests.yml", "marker", ARM_MACHINE),
+    "the comparison on ARM": _set_machine("tests.yml", "upstream", ARM_MACHINE),
+    "a job of validate.yml on ARM": _set_machine("validate.yml", _VALIDATE_JOB, ARM_MACHINE),
+    "a job of release.yml on ARM": _set_machine("release.yml", _RELEASE_JOB, ARM_MACHINE),
+    "a job of release.yml on a pinned x64 version": _set_machine(
+        "release.yml", _RELEASE_JOB, "ubuntu-24.04"
+    ),
+    "a job with no machine": _set_machine("tests.yml", "marker", None),
+    "a new job on ARM": _add_job_on(ARM_MACHINE),
+    "a new job on a larger machine": _add_job_on("ubuntu-latest-8-cores"),
+}
+
+
+@pytest.mark.parametrize("case", sorted(WRONG_MACHINES))
+def test_a_workflow_with_a_job_on_the_wrong_machine_fails_the_tie(case: str) -> None:
+    """Negative: the documents away from the parts, the parts or the documents on another name
+    (x64, an older ARM, an expression, a list, none), any other job — an early warning above all —
+    on ARM, a new job on ARM or on a larger machine → the check fails."""
+    import copy
+
+    workflows = copy.deepcopy(_all_workflows())
+    _check_machines(workflows)  # the real workflows pass it, so the change counts
+    WRONG_MACHINES[case](workflows)
+    with pytest.raises(AssertionError):
+        _check_machines(workflows)
+
+
+# --- the browser's job in one leg for each suite (W65.2, plan-w65-faster-tests.md, change B) -----
+#
+# Written from the plan's "The changes", B, whose forms are fixed: the job ``browser`` is a matrix
+# of one axis, ``suite``, with ``fail-fast`` off; its tests step takes the suite from ``SUITE``
+# (``E2E_REQUIRED=1 npm run e2e -- "$SUITE"``), its artifact is ``screenshots-${{ matrix.suite }}``.
+# The browser's runner takes one suite's name and none runs both (``frontend/e2e/run.mjs``), so a
+# suite added to its ``SUITES`` and not to the matrix would never run, with a green result.
+
+E2E_RUNNER = ROOT / "frontend/e2e/run.mjs"
+BROWSER_COMMAND = 'E2E_REQUIRED=1 npm run e2e -- "$SUITE"'
+SUITE_EXPRESSION = "${{ matrix.suite }}"
+SUITE_ENTRY = re.compile(r"^(?P<name>[A-Za-z_]\w*)\s*:\s*[A-Za-z_]\w*$")
+
+
+def _e2e_suites(source: str) -> list[str]:
+    """The names in the runner's one ``const SUITES = { name: function, … };``. A source that has
+    no such line, or two, or an entry that is not ``name: function``, or a name twice, is refused:
+    a line this cannot read must not pass as no suite at all."""
+    found = re.findall(r"^const SUITES = \{([^{}]*)\};?[ \t]*$", source, re.MULTILINE)
+    assert len(found) == 1, f"{len(found)} lines `const SUITES = {{ … }};` in the runner"
+    entries = [entry.strip() for entry in found[0].split(",") if entry.strip()]
+    assert entries, "the runner's SUITES holds no suite"
+    names = []
+    for entry in entries:
+        entry_match = SUITE_ENTRY.match(entry)
+        assert entry_match, f"cannot read the suite entry {entry!r}"
+        names.append(entry_match["name"])
+    assert len(names) == len(set(names)), f"a suite named twice in the runner: {names}"
+    return names
+
+
+def _check_browser_matrix(workflow: Mapping[Any, Any], suites: Sequence[str]) -> None:
+    """The browser's job against the runner's suites: one leg for each, no more, no fewer, none
+    twice; no ``include``, no ``exclude``, no other axis; ``fail-fast`` off, so one leg's failure
+    does not hide the other's; the command takes the suite from ``SUITE``, which is the matrix's;
+    each leg's artifact has a name of its own; the job's name tells the legs apart."""
+    assert suites, "no suite to tie the matrix to"
+    job = workflow["jobs"][_ids()["browser"]]
+    assert job["name"].startswith(BROWSER_JOB_NAME), job["name"]
+    assert SUITE_EXPRESSION in job["name"], job["name"]
+    assert "strategy" in job, "the browser's job is no matrix"
+    strategy = job["strategy"]
+    assert set(strategy) == {"fail-fast", "matrix"}, set(strategy)
+    assert strategy["fail-fast"] is False
+    matrix = strategy["matrix"]
+    assert isinstance(matrix, dict), matrix
+    assert set(matrix) == {"suite"}, set(matrix)  # no include, no exclude, no other axis
+    legs = matrix["suite"]
+    assert isinstance(legs, list), legs
+    assert all(isinstance(leg, str) for leg in legs), legs
+    assert len(legs) == len(set(legs)), f"a suite twice in the matrix: {legs}"
+    assert sorted(legs) == sorted(suites), (legs, list(suites))
+    step = _step_running(job, "npm run e2e")
+    assert step["run"].strip() == BROWSER_COMMAND, step["run"]
+    assert set(step.get("env", {})) == {"SUITE"}, step.get("env")
+    assert str(step["env"]["SUITE"]).strip() == SUITE_EXPRESSION
+    uploads = _steps_using(job, "actions/upload-artifact")
+    assert len(uploads) == 1, f"{len(uploads)} uploads in the browser's job"
+    assert str(uploads[0]["with"].get("name")).strip() == f"screenshots-{SUITE_EXPRESSION}"
+
+
+def test_the_browser_matrix_is_the_browsers_suites() -> None:
+    """W65 B: the matrix ``suite`` holds exactly the names in the runner's ``SUITES``, read from
+    ``run.mjs``; no ``include`` or ``exclude``; ``fail-fast`` off; the command and ``SUITE``; the
+    artifact's name holds the suite."""
+    suites = _e2e_suites(E2E_RUNNER.read_text(encoding="utf-8"))
+    _check_browser_matrix(_tests_yml(), suites)
+    job = _job("browser")
+    assert job["strategy"]["fail-fast"] is False
+    assert sorted(job["strategy"]["matrix"]["suite"]) == sorted(suites)
+    assert job["name"] == f"{BROWSER_JOB_NAME} {DASH} {SUITE_EXPRESSION}"
+
+
+def test_the_order_of_the_browsers_legs_is_not_part_of_the_tie() -> None:
+    """The legs are the runner's suites as a set: the matrix written in another order passes."""
+    import copy
+
+    workflow = copy.deepcopy(_tests_yml())
+    suites = _e2e_suites(E2E_RUNNER.read_text(encoding="utf-8"))
+    workflow["jobs"][_ids()["browser"]]["strategy"]["matrix"]["suite"].reverse()
+    _check_browser_matrix(workflow, suites)
+
+
+def test_the_browser_job_is_found_by_the_start_of_its_name() -> None:
+    """W65 B: the job's name holds an expression, so it is found by where it begins; the page's
+    job (its name the start of the browser's, up to the word "in") is not taken for it."""
+    ids = _ids()
+    assert ids["browser"] != ids["page"]
+    assert _tests_yml()["jobs"][ids["browser"]]["name"].startswith(BROWSER_JOB_NAME)
+    assert _tests_yml()["jobs"][ids["page"]]["name"] == "The Boiler page"
+    assert _job_names(_job("browser")) == []  # an expression: no name to list, the start is used
+
+
+def _browser(workflow: dict[str, Any]) -> dict[str, Any]:
+    job: dict[str, Any] = workflow["jobs"][_ids()["browser"]]
+    return job
+
+
+def _legs(*suites: str) -> Any:
+    def change(workflow: dict[str, Any]) -> None:
+        _browser(workflow)["strategy"]["matrix"]["suite"] = list(suites)
+
+    return change
+
+
+def _matrix_key(key: str, value: Any) -> Any:
+    def change(workflow: dict[str, Any]) -> None:
+        _browser(workflow)["strategy"]["matrix"][key] = value
+
+    return change
+
+
+def _strategy_key(key: str, value: Any) -> Any:
+    def change(workflow: dict[str, Any]) -> None:
+        strategy = _browser(workflow)["strategy"]
+        if value is None:
+            strategy.pop(key)
+        else:
+            strategy[key] = value
+
+    return change
+
+
+def _browser_run(new: str) -> Any:
+    def change(workflow: dict[str, Any]) -> None:
+        _step_running(_browser(workflow), "npm run e2e")["run"] = new
+
+    return change
+
+
+def _browser_env(**env: Any) -> Any:
+    def change(workflow: dict[str, Any]) -> None:
+        step = _step_running(_browser(workflow), "npm run e2e")
+        if env:
+            step["env"] = env
+        else:
+            step.pop("env")
+
+    return change
+
+
+def _browser_upload_name(name: Any) -> Any:
+    def change(workflow: dict[str, Any]) -> None:
+        (upload,) = _steps_using(_browser(workflow), "actions/upload-artifact")
+        upload["with"]["name"] = name
+
+    return change
+
+
+def _second_upload(workflow: dict[str, Any]) -> None:
+    job = _browser(workflow)
+    (upload,) = _steps_using(job, "actions/upload-artifact")
+    job["steps"].append(dict(upload))
+
+
+def _browser_name(name: str) -> Any:
+    def change(workflow: dict[str, Any]) -> None:
+        _browser(workflow)["name"] = name
+
+    return change
+
+
+def _no_strategy(workflow: dict[str, Any]) -> None:
+    _browser(workflow).pop("strategy")
+
+
+WRONG_BROWSER_MATRICES: dict[str, Any] = {
+    "a suite in the matrix only": _legs("dashboard", "page", "extra"),
+    "a suite missing from the matrix": _legs("dashboard"),
+    "the other suite missing from the matrix": _legs("page"),
+    "no suite in the matrix": _legs(),
+    "a suite named twice, the third leg": _legs("dashboard", "page", "page"),
+    "a suite named twice instead of the other": _legs("page", "page"),
+    "a suite named twice, the first": _legs("dashboard", "dashboard"),
+    "a suite in another case": _legs("Dashboard", "page"),
+    "a suite with a space": _legs("dashboard", "page "),
+    "a matrix that is an expression": _matrix_key(
+        "suite", "${{ fromJSON(needs.select.outputs.x) }}"
+    ),
+    "a matrix of numbers": _matrix_key("suite", [1, 2]),
+    "an include": _matrix_key("include", [{"suite": "page"}]),
+    "an exclude of one leg": _matrix_key("exclude", [{"suite": "page"}]),
+    "an exclude of the other leg": _matrix_key("exclude", [{"suite": "dashboard"}]),
+    "an axis of its own": _matrix_key("part", ["1", "2"]),
+    "fail-fast on": _strategy_key("fail-fast", True),
+    "fail-fast not said": _strategy_key("fail-fast", None),
+    "fail-fast as a word": _strategy_key("fail-fast", "false"),
+    "a limit to the legs at once": _strategy_key("max-parallel", 1),
+    "no strategy": _no_strategy,
+    "a command with no suite": _browser_run("E2E_REQUIRED=1 npm run e2e"),
+    "a command with the dashboard fixed": _browser_run("E2E_REQUIRED=1 npm run e2e -- dashboard"),
+    "a command with the page fixed": _browser_run("E2E_REQUIRED=1 npm run e2e -- page"),
+    "a command with the suite not quoted": _browser_run("E2E_REQUIRED=1 npm run e2e -- $SUITE"),
+    "a command with the suite from the matrix written in": _browser_run(
+        "E2E_REQUIRED=1 npm run e2e -- ${{ matrix.suite }}"
+    ),
+    "a command that names both suites": _browser_run(
+        'E2E_REQUIRED=1 npm run e2e -- "$SUITE" dashboard'
+    ),
+    "a command that does not require the suites": _browser_run('npm run e2e -- "$SUITE"'),
+    "a command with the separator missing": _browser_run('E2E_REQUIRED=1 npm run e2e "$SUITE"'),
+    "a command that asks for the other script": _browser_run(
+        'E2E_REQUIRED=1 npm run e2e:page -- "$SUITE"'
+    ),
+    "no SUITE in the environment": _browser_env(),
+    "SUITE fixed to the page": _browser_env(SUITE="page"),
+    "SUITE fixed to the dashboard": _browser_env(SUITE="dashboard"),
+    "SUITE from another axis": _browser_env(SUITE="${{ matrix.part }}"),
+    "SUITE empty": _browser_env(SUITE=""),
+    "SUITE and a second variable": _browser_env(SUITE=SUITE_EXPRESSION, OTHER="1"),
+    "a fixed artifact name": _browser_upload_name("screenshots"),
+    "an artifact named by another axis": _browser_upload_name("screenshots-${{ matrix.part }}"),
+    "an artifact with the suite before the word": _browser_upload_name(
+        "${{ matrix.suite }}-screenshots"
+    ),
+    "an artifact with no name": _browser_upload_name(None),
+    "a second upload": _second_upload,
+    "a job name with no suite": _browser_name(BROWSER_JOB_NAME),
+    "a job name that is the page's": _browser_name("The Boiler page"),
+    "a job name with the suite from another axis": _browser_name(
+        f"{BROWSER_JOB_NAME} {DASH} ${{{{ matrix.part }}}}"
+    ),
+}
+
+
+@pytest.mark.parametrize("case", sorted(WRONG_BROWSER_MATRICES))
+def test_a_browser_job_that_differs_from_the_runners_suites_fails_the_tie(case: str) -> None:
+    """Negative: a suite in the matrix only, missing or twice, an include, an exclude, another
+    axis, ``fail-fast`` on, a command with no suite, a fixed one or an unquoted one, ``SUITE``
+    missing or fixed, a fixed artifact name, a name with no suite → the check fails."""
+    import copy
+
+    suites = _e2e_suites(E2E_RUNNER.read_text(encoding="utf-8"))
+    workflow = copy.deepcopy(_tests_yml())
+    _check_browser_matrix(workflow, suites)  # the real workflow passes it, so the change counts
+    WRONG_BROWSER_MATRICES[case](workflow)
+    with pytest.raises(AssertionError):
+        _check_browser_matrix(workflow, suites)
+
+
+@pytest.mark.parametrize(
+    "suites",
+    [
+        ["dashboard", "page", "extra"],
+        ["dashboard"],
+        ["page"],
+        [],
+        ["dashboard", "page", "page"],
+        ["dashboard", "page", "dashboard"],
+        ["page", "page"],
+        ["Dashboard", "page"],
+    ],
+    ids=repr,
+)
+def test_a_runner_whose_suites_differ_from_the_matrix_fails_the_tie(suites: list[str]) -> None:
+    """Negative: a suite in the runner's ``SUITES`` only (a third one that would never run, with a
+    green result), one the matrix has and the runner lacks, none, or one named twice → fails."""
+    _check_browser_matrix(_tests_yml(), _e2e_suites(E2E_RUNNER.read_text(encoding="utf-8")))
+    with pytest.raises(AssertionError):
+        _check_browser_matrix(_tests_yml(), suites)
+
+
+def test_the_real_runner_is_read_as_its_suites() -> None:
+    names = _e2e_suites(E2E_RUNNER.read_text(encoding="utf-8"))
+    assert names
+    assert all(re.fullmatch(r"[a-z]+", name) for name in names), names
+    # The runner takes a suite's name as its argument, as the matrix's command gives it.
+    assert "process.argv.slice(2)" in E2E_RUNNER.read_text(encoding="utf-8")
+
+
+SUITES_LINE = "const SUITES = { dashboard: runDashboard, page: runPage };"
+
+
+@pytest.mark.parametrize(
+    "source",
+    [
+        "",
+        "const asked = process.argv.slice(2);\n",
+        "// const SUITES = { dashboard: runDashboard };\n",
+        "const SUITES = {};\n",
+        "const SUITES = { };\n",
+        "const SUITES = { dashboard, page };\n",
+        "const SUITES = { dashboard: runDashboard, page };\n",
+        "const SUITES = { dashboard: runDashboard, dashboard: runPage };\n",
+        "const SUITES = { ...others, page: runPage };\n",
+        "const SUITES = Object.fromEntries(list);\n",
+        "const SUITES = { dashboard: runDashboard, page: runPage }; const x = 1;\n",
+        f"{SUITES_LINE}\n{SUITES_LINE}\n",
+        "const SUITES = { dashboard: () => 1, page: runPage };\n",
+        "const SUITES = { 'dashboard': runDashboard };\n",
+    ],
+    ids=repr,
+)
+def test_a_suites_line_the_test_cannot_read_is_refused(source: str) -> None:
+    """Negative: no line, a commented one, an empty object, entries that are not ``name:
+    function``, a name twice, a spread, two lines → refused, never read as a list of no suite."""
+    assert _e2e_suites(SUITES_LINE) == ["dashboard", "page"]
+    with pytest.raises(AssertionError):
+        _e2e_suites(source)
+
+
+def test_a_suites_line_over_several_lines_is_read() -> None:
+    source = (
+        "const SUITES = {\n  dashboard: runDashboard,\n  page: runPage,\n  third: runThird,\n};\n"
+    )
+    assert _e2e_suites(source) == ["dashboard", "page", "third"]
