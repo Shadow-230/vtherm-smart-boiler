@@ -160,15 +160,19 @@ Verified on 2026-12-30: the plugin's code at `qas` d6202a47 (paths under
   the next step, it stays on and only its reason changes. Else SmartPI would take the minute between
   for heat (fact 17).
 - **R4. The end, and "not known".** The sensor turns off at the step that sees the flame or the pump on,
-  or does not know the flame, the pump, hot water or a room calling: not known is not "off". Then the
-  60 s begin anew. So a dropout in a pause cuts the gap in two for SmartPI: rare, and we do not guess.
+  or does not know the flame, the pump, hot water or a room calling: not known is not "off". Where the
+  flame, the pump or hot water came on or was not known, the 60 s begin anew; the boiler's pause itself
+  goes on while only the rooms are not known, and is told again as soon as one is known to call. So a
+  dropout in a pause cuts the gap in two for SmartPI: rare, and we do not guess.
   **Heating active** is never read in the pump's place.
 - **R5. The pump's signal must have earned belief: it was seen on after the burner went out.** Right
   after a burn for heating, the signal reads on for 30 s without a break with the flame known off: the
   pump's overrun. A burn for heating: control heats, and hot water is known off through the burn and
   since. VT's stop may have ended it. Belief is lost when the signal reads off for 60 s in a burn for
-  heating, until earned again. During hot water and for 120 s after it (`DRAW_QUIET_S`) nothing is
-  judged for belief, either way. It is kept in memory only, and cleared when control is switched off.
+  heating, until earned again. During hot water, for 120 s after it (`DRAW_QUIET_S`) **and until the
+  signal has once read off since,** nothing is judged for belief, either way: a tank's pump may run on
+  for minutes, through a whole short burn (the code critic, 2026-12-30: with 120 s alone it earned
+  belief). It is kept in memory only, and cleared when control is switched off.
   The 30 s is provisional, without a source.
   - It stops a signal that follows the flame (EMS-ESP's `heatingactive` picked as the pump), a plug's
     threshold set between "the pump alone" and "burning", a tank's pump, a signal stuck at "off". It
@@ -256,14 +260,15 @@ From the code and the sources; the owner may overrule each.
   thermostats in SmartPI; the guide says so.
 - **W64-D3 The names.** The reason `boiler_pause`; the setting `count_pauses`, a yes or no in the
   boiler's section; the attribute `boiler_pauses` (R8). The setting's text keeps to the 240 characters
-  of `tests/test_settings_texts.py`; the rest is in the guide. **Pump running**'s own text says from now on
+  of `tests/test_settings_texts.py`; the rest is in the guide, SmartPI's name and version too: the
+  plugin's texts name no other plugin (I14.9). **Pump running**'s own text says from now on
   that it is the boiler's own pump, not a circuit's.
 
   | | English | Polish |
   |---|---|---|
   | the reason | The boiler pauses by itself, its pump stands | Kocioł sam robi przerwę, jego pompa stoi |
   | the setting | Count the boiler's own pauses | Licz przerwy, które kocioł robi sam |
-  | its text | Turns “Gives no heat” on also while the boiler pauses with its pump off. First set hot-water heating, a water sensor and this sensor in SmartPI 1.2.1, or rooms may get colder. Calibrations may wait. Not with a buffer or low-loss header. | Włącza „Nie daje ciepła” też, gdy kocioł robi przerwę i stoi jego pompa. Najpierw ustaw w SmartPI 1.2.1 ogrzewanie wodne, czujnik wody i ten czujnik, inaczej pokoje mogą być chłodniejsze. Kalibracje mogą czekać. Nie przy buforze i sprzęgle. |
+  | its text | Turns “Gives no heat” on also while the boiler pauses, its pump off. First set hot-water heating, a water sensor and this sensor in the rooms' algorithm, or rooms may get colder. Calibrations may wait. Not with a buffer or low-loss header. | Włącza „Nie daje ciepła” też, gdy kocioł ma przerwę i stoi jego pompa. Najpierw ustaw w algorytmie pokoi ogrzewanie wodne, czujnik wody i ten czujnik, inaczej pokoje mogą być zimniejsze. Kalibracje mogą czekać. Nie przy buforze i sprzęgle. |
   | the attribute | The boiler's own pauses | Przerwy samego kotła |
   | `counted` | Counted | Liczone |
   | `waiting_for_pump` | Not yet: the pump was not seen running on after a burn | Jeszcze nie: nie widać było, by pompa pracowała po zgaśnięciu palnika |
@@ -328,7 +333,7 @@ One agent a step; core first. The names both the coder and the test writer work 
 | `core/boiler_pause.py` | `PAUSE_WAIT_S` = 60, `OVERRUN_PROOF_S` = 30, `BELIEF_LOST_S` = 60; `PauseSeen(heating, flame, pump, dhw)`; `PauseState`, with `believed`, `holds` (R1 but for the rooms) and `waited` (it held for 60 s); `follow_boiler_pause(state, seen, now)` |
 | `core/boiler_call.py` | `NoHeatReason.BOILER_PAUSE`; `no_heat(…, pause=False, pause_waited=False)` |
 | `core/installation.py` | `Boiler.count_pauses`, `False` where missing |
-| `ControlStatus`, the sensor's attribute | `boiler_pauses`: `None` with the switch off (no attribute then), else `waiting_for_pump` or `counted` |
+| `ControlStatus`, the sensor's attribute | `boiler_pauses`: `None` with the switch off or control off (no attribute then), else `waiting_for_pump` or `counted` |
 | `llm.py`, `_control` | `no_heat`, `no_heat_reason`, `no_heat_reason_text`, `boiler_pauses`, `boiler_pauses_text` |
 | `sim/`, `BoilerProfile`; the action `set_lockout` | `pump_stands_in_wait`, `False`; the optional field `pump_stands` |
 
@@ -352,7 +357,8 @@ One agent a step; core first. The names both the coder and the test writer work 
   sensor exists only then), the flame and **Pump running** picked, and the hot-water signal picked or a
   boiler type that heats no hot water (`heats_hot_water`). So the first set-up, which asks control
   later, does not show it; the settings afterwards do. A stored "on" stays shown so that it can be
-  turned off. No migration: missing means off.
+  turned off. No migration: missing means off. A signal stored empty counts as not picked. "Restore
+  advanced settings to their defaults" switches it off: it is a choice, not a fact of the boiler.
 - **W64.4 The assistants' tools** (coder). `llm.py`, `_control`: whether the sensor is on, its reason
   and `boiler_pauses`, each with its text.
 - **W64.5 The simulator and J4** (coder for `sim/`; main session for `devenv/j4/`). `BoilerProfile`
@@ -395,6 +401,10 @@ never "off" between; with VT's delay between: off, then the 60 s.
   and "burning"; a tank's pump, on in draws and 5 minutes after them; stuck "off": none earns it, and the
   sensor is as today for a day. On for 29 s after a burn, or 30 s with a gap: not believed. Off for 60 s
   in a burn for heating: lost; for 59 s, or in a draw or 120 s after it: kept. Stuck "on": never a pause.
+  A burn for heating that begins and ends while the tank's pump still runs on after a draw: no belief,
+  however long after the draw; earned at the first overrun after the signal was once off. A burn with
+  control not heating throughout, a pump that starts by itself minutes after a burn, and one on again
+  for a minute after a gap: none earns it.
 - **Hot water:** running (with priority `hot_water`; without it, off); not known at any moment of the
   burn or the overrun: no belief from it. **The signal lost in the middle of a pause:** off at that
   step, and the 60 s anew once it is back.
@@ -413,7 +423,9 @@ never "off" between; with VT's delay between: off, then the 60 s.
 its pump standing, and burns again, made with the switch off, with it on, and with it on and the pump's signal
 lost, stale or stuck. All give the **same list of service calls at the same times**, the same mode,
 reasons, setpoint, heat call and alarms. Only **Gives no heat** differs. On the gateway's path and on a
-relay's. Besides:
+relay's. One such run holds a pause over 30 minutes (the alarm "no sign the boiler heats" comes up as
+with the switch off), a hot-water draw, VT's stop and a hand-back. A control step that fails clears what
+was believed. Besides:
 
 - the sensor's state, `reason` and `boiler_pauses` through the run; unavailable while control is off; no
   `boiler_pauses` with the switch off;
@@ -429,7 +441,8 @@ relay's. Besides:
 - The form: shown and hidden as W64.3 says, each of the three signals missing in turn, without control,
   and with a boiler that heats no hot water; saved on and off; a stored value that is no yes or no is shown to be fixed,
   as `bypass`; options from before the update read as off; signals removed later leave a stored "on"
-  with no effect and `waiting_for_pump`. `config_flow.py` stays at 100 %.
+  with no effect and `waiting_for_pump`; restoring the defaults switches it off. `config_flow.py` stays
+  at 100 %.
 - `test_translations.py`, `test_settings_texts.py`, `test_e2e_fixtures.py` (the settings' answers).
 - `test_llm.py`: the sensor on with its reason and text, off, unknown; `boiler_pauses` in both values and
   with the switch off.
