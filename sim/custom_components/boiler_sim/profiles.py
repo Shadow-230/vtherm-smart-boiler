@@ -40,6 +40,16 @@ class BoilerProfile:
     empty: ``anti_cycle_s``. After hot water and after the heating demand ended the wait is at
     most ``anti_cycle_s``. Simplified: the wait is looked up when the burner would start, not
     when it stopped.
+
+    A third option, off by default and used by no profile (W64, test-only): ``pump_stands_in_wait``
+    — the boiler's own pause. While heating is asked for and the burner waits out its restart
+    wait after a stop, the pump runs its overrun (``pump_overrun_s``) counted from the burner's
+    stop and then stands until the wait is over; then pump and burner as before. Never in a
+    hot-water run, never while the burner burns; a stop by the heating demand ending keeps its
+    own overrun. While the pump stands no circuit circulates. Real boilers differ: a Vaillant
+    ecoTEC plus keeps its pump running through the wait in its factory setting d.18 "Comfort" and
+    runs it intermittently in "Eco", so only the second makes this pause. It is what the plugin's
+    "Gives no heat" in the boiler's own pause (W64) is tried against.
     """
 
     min_power_kw: float
@@ -59,6 +69,7 @@ class BoilerProfile:
     pump_flow_kw_per_k: float = 1.0  # water flow times heat capacity
     lowest_water: float | None = None
     lockout_table: tuple[tuple[float, float], ...] = ()
+    pump_stands_in_wait: bool = False
 
     def __post_init__(self) -> None:
         if self.lowest_water is not None and not math.isfinite(self.lowest_water):
