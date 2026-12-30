@@ -6,15 +6,15 @@ after a burn (R5).
 Written from the plan's table of names, not from the module: ``PauseSeen(heating, flame, pump,
 dhw)``, ``PauseState`` with ``believed``, ``holds`` (R1 but for the rooms) and ``waited`` (it held
 for 60 s), ``follow_boiler_pause(state, seen, now)``; ``no_heat(…, pause, pause_waited)``. The
-steps are 10 s, as the plugin's. Each test says which rule (R1 to R8) it holds.
-
-The module's names are imported at the top: until the code is merged the whole file fails to
-import, which is the expected state of a test written beside the code.
+steps are 10 s, as the plugin's. Each test says which rule (R1 to R8) it holds. The plan's numbers
+(30 s, 60 s, 120 s) are written out in the tests (``PROOF``, ``LOST``, ``QUIET``), so that a
+changed constant of the module is caught, not followed; only the constants' own test reads them.
 """
 
 from __future__ import annotations
 
 import random
+from itertools import pairwise
 from typing import Any
 
 import pytest
@@ -38,6 +38,11 @@ from custom_components.vtherm_smart_boiler.core.guards import DRAW_QUIET_S
 
 T0 = 100_000.0
 STEP = 10.0
+# The plan's numbers, written out here: a test that follows the module's own constants would
+# follow a changed one (the constants' own test is the only one that reads them).
+PROOF = 30  # R5: the pump's run-on that earns belief
+LOST = 60  # R5: the pump's "off" in a burn for heating that loses it
+QUIET = 120  # R5: after hot water
 GIVEN = NoHeat(False)
 PAUSE = NoHeat(True, NoHeatReason.BOILER_PAUSE)
 
@@ -82,9 +87,9 @@ def earned(scene: Scene, start: float = 0.0) -> float:
     scene.at(start, heating=True, dhw=False, flame=True, pump=True)
     scene.until(start + 60)
     scene.at(start + 70, flame=False, pump=True)
-    scene.until(start + 70 + OVERRUN_PROOF_S + 10)
+    scene.until(start + 70 + PROOF + 10)
     assert scene.state.believed
-    return start + 70 + OVERRUN_PROOF_S + 20
+    return start + 70 + PROOF + 20
 
 
 def waiting(scene: Scene, start: float = 0.0) -> float:
@@ -126,7 +131,7 @@ def test_the_pump_is_believed_after_30_s_of_overrun(heating_in_overrun: bool) ->
     scene.at(70, flame=False, pump=True, heating=heating_in_overrun)
     assert not scene.state.believed
     assert not scene.at(70 + 29).believed
-    assert scene.at(70 + OVERRUN_PROOF_S).believed
+    assert scene.at(70 + PROOF).believed
 
 
 def test_both_off_for_a_minute_is_a_pause_and_59_s_is_not() -> None:
@@ -368,7 +373,7 @@ def test_an_overrun_with_a_gap_is_not_belief() -> None:
     scene.at(70, flame=False, pump=True)
     scene.at(80)
     scene.at(90, pump=None)
-    assert not scene.at(70 + OVERRUN_PROOF_S, pump=True).believed
+    assert not scene.at(70 + PROOF, pump=True).believed
 
 
 def test_a_pump_off_for_a_step_in_the_overrun_is_not_belief() -> None:
@@ -412,7 +417,7 @@ def test_hot_water_not_known_in_the_burn_or_the_overrun_gives_no_belief(where: s
         scene.at(70, flame=False, pump=True)
         scene.at(80, dhw=None)
         scene.at(90, dhw=False)
-        scene.until(70 + OVERRUN_PROOF_S)
+        scene.until(70 + PROOF)
     assert not scene.state.believed
     scene.until(70 + 400, flame=False, pump=False)
     assert (scene.state.holds, scene.state.waited) == (False, False)
@@ -430,7 +435,7 @@ def test_belief_is_lost_when_the_pump_reads_off_for_60_s_in_a_burn_for_heating()
     scene.at(start, flame=True, pump=False)
     scene.until(start + 50)
     assert scene.at(start + 59).believed is True
-    assert scene.at(start + BELIEF_LOST_S).believed is False
+    assert scene.at(start + LOST).believed is False
     scene.at(start + 70, flame=False, pump=False)
     scene.until(start + 300)
     assert (scene.state.holds, scene.state.waited) == (False, False)
@@ -439,7 +444,7 @@ def test_belief_is_lost_when_the_pump_reads_off_for_60_s_in_a_burn_for_heating()
     scene.at(again, flame=True, pump=True)
     scene.until(again + 60)
     scene.at(again + 70, flame=False, pump=True)
-    scene.until(again + 70 + OVERRUN_PROOF_S)
+    scene.until(again + 70 + PROOF)
     assert scene.state.believed
     assert scene.at(again + 120, pump=False).holds is True
 
@@ -626,9 +631,12 @@ def a_boilers_run(rng: random.Random, steps: int) -> list[dict[str, Any]]:
 
 @pytest.mark.parametrize("seed", [11, 12, 13, 14])
 def test_the_pause_is_held_exactly_by_the_rule_whatever_the_order(seed: int) -> None:
-    """R1, R2, R4, R5, as a property: over random runs, ``holds`` means control heats, the flame
-    and the pump off, hot water off and the pump believed; ``waited`` means it held at every step
-    of the last 60 s — and held for 60 s means ``waited``."""
+    """R1, R2, R4, as a property: over random runs, ``holds`` implies control heats, the flame
+    and the pump off and hot water off at that step, and ``waited`` means it held at every step
+    of the last 60 s — and held for 60 s means ``waited``. This test does NOT prove that belief
+    is right: ``state.believed`` is read from the state itself, so a wrongly earned belief would
+    pass here. The belief is checked against an independent reading of the inputs in
+    ``test_belief_follows_an_independent_reading_of_the_inputs``."""
     rng = random.Random(seed)
     scene = Scene()
     held: list[bool] = []
@@ -644,10 +652,333 @@ def test_the_pause_is_held_exactly_by_the_rule_whatever_the_order(seed: int) -> 
         )
         if state.holds:
             assert rule, index
-            assert state.believed, index
         held.append(state.holds)
         assert state.waited is (len(held) >= 7 and all(held[-7:])), index
     assert any(held), "the run never held a pause: the property was not exercised"
+
+
+# --- belief after hot water (R5): 120 s, and until the pump was seen off ------------------------
+
+
+def a_draw(scene: Scene, start: float = 0.0, end: float = 300.0, **signals: Any) -> None:
+    """A hot-water draw with priority: the burner and the pump on, hot water on, from ``start``
+    to ``end``; hot water is off again, with the burner out, at ``end + 10`` (the tank's pump
+    stays as ``signals`` say)."""
+    scene.at(start, heating=True, flame=True, pump=True, dhw=True)
+    scene.until(end)
+    scene.at(end + 10, flame=False, dhw=False, **signals)
+
+
+def never_believed(scene: Scene, until: float, **change: Any) -> None:
+    """Steps of 10 s to ``until``, each of which must leave the pump unbelieved and no pause."""
+    assert scene.last is not None
+    first = True
+    while scene.last < until:
+        scene.at(scene.last + STEP, **(change if first else {}))
+        first = False
+        state = scene.state
+        assert (state.believed, state.holds, state.waited) == (False, False, False), scene.last
+
+
+def a_heating_burn(scene: Scene, start: float, burn: float, overrun: float) -> float:
+    """A burn for heating of ``burn`` s with the pump on, then ``overrun`` s of the pump on with
+    the burner out. Returns the offset of the last step."""
+    scene.at(start, heating=True, dhw=False, flame=True, pump=True)
+    scene.until(start + burn)
+    scene.at(start + burn + STEP, flame=False, pump=True)
+    scene.until(start + burn + overrun)
+    return start + burn + overrun
+
+
+def test_a_tank_pump_running_on_through_a_short_heating_burn_is_never_believed() -> None:
+    """R5: the draw ends at 600; a heating burn follows at 620 to 750 and the tank's pump runs on
+    to 900, long after 120 s: the pump has not been seen off since the draw, so nothing is
+    judged — never believed, no pause told."""
+    scene = Scene()
+    a_draw(scene, 0, 590, pump=True)  # the draw's last step is 590; the pump runs on
+    scene.at(620, flame=True)
+    never_believed(scene, 750)
+    scene.at(760, flame=False)
+    never_believed(scene, 900)
+    # The tank's pump stops at last: both off, but not believed: no pause.
+    never_believed(scene, 1200, pump=False)
+
+
+def test_a_heating_burn_within_120_s_of_a_draw_with_the_pump_on_gives_no_belief() -> None:
+    """R5: a heating burn that begins and ends within 120 s of the draw, the pump on throughout:
+    nothing is judged, no belief — nor later while the pump runs on."""
+    scene = Scene()
+    a_draw(scene, 0, 590, pump=True)
+    scene.at(610, flame=True)
+    never_believed(scene, 650)
+    scene.at(660, flame=False)
+    never_believed(scene, 900)
+    never_believed(scene, 1100, pump=False)
+
+
+def test_a_pump_off_for_60_s_in_a_burn_within_120_s_of_a_draw_keeps_the_belief() -> None:
+    """R5: during hot water and 120 s after it nothing is judged, either way: belief earned
+    before is kept through a pump that reads off for 70 s in a heating burn in that time."""
+    scene = Scene()
+    base = int(waiting(scene)) + 20
+    scene.at(base, flame=True, pump=True, dhw=True)
+    scene.until(base + 30)
+    scene.at(base + 40, flame=False, pump=True, dhw=False)  # the draw's last step is base + 30
+    scene.at(base + 50, flame=True)  # a heating burn
+    scene.at(base + 60, pump=False)  # off for 70 s: more than 60 s
+    for at in range(base + 70, base + 140, 10):
+        assert scene.at(at).believed, at
+    assert scene.at(base + 140).believed  # still within 120 s of the draw's last step (+ 30)
+
+
+def test_a_pump_off_for_60_s_in_a_burn_after_the_quiet_loses_the_belief() -> None:
+    """R5, the other side: once 120 s are over and the pump has been seen off since the draw, 60
+    s of off in a heating burn lose it."""
+    scene = Scene()
+    base = int(waiting(scene)) + 20
+    scene.at(base, flame=True, pump=True, dhw=True)
+    scene.until(base + 30)
+    scene.at(base + 40, flame=False, pump=False, dhw=False)
+    scene.until(base + 40 + 200)  # the quiet is over, the pump has read off
+    assert scene.state.believed
+    scene.at(base + 250, flame=True, pump=False)
+    scene.until(base + 250 + 50)
+    assert scene.state.believed
+    assert not scene.at(base + 250 + 60).believed
+
+
+def test_an_off_read_during_the_draw_and_not_known_do_not_end_the_quiet() -> None:
+    """R5: only a pump that reads off after the draw ends the quiet. Off during the draw, or not
+    known after it, do not: the tank's pump runs on, a heating burn and its overrun follow long
+    after 120 s — no belief."""
+    scene = Scene()
+    scene.at(0, heating=True, flame=True, pump=True, dhw=True)
+    scene.until(300)
+    scene.at(310, pump=False)  # off during the draw
+    scene.until(380)
+    scene.at(390, pump=None)  # not known during the draw
+    scene.until(400)
+    scene.at(410, flame=False, dhw=False)  # the draw is over; the pump is not known
+    scene.until(600)
+    scene.at(610, pump=True)  # the tank's pump runs on
+    scene.until(700)
+    scene.at(710, flame=True)  # a heating burn, long after 120 s
+    scene.until(770)
+    scene.at(780, flame=False)
+    never_believed(scene, 1000)
+    never_believed(scene, 1300, pump=None)
+
+
+def test_after_the_pump_has_been_seen_off_the_next_overrun_earns_the_belief() -> None:
+    """R5: where the pump was read off after the draw (and 120 s are over), the next heating
+    burn's overrun of 30 s earns the belief again."""
+    scene = Scene()
+    a_draw(scene, 0, 590, pump=True)
+    never_believed(scene, 750)
+    never_believed(scene, 900, pump=False)  # the pump read off at last: nothing believed yet
+    scene.at(1000, flame=True, pump=True)
+    scene.until(1060)
+    scene.at(1070, flame=False)
+    assert not scene.at(1070 + 20).believed
+    assert scene.at(1070 + PROOF).believed
+
+
+def test_belief_earned_before_the_draw_stays_through_it() -> None:
+    """R5: a draw, the tank's pump running on, then standing: the belief earned before is kept
+    all through, and the pause holds at once when both are off (hot water known off)."""
+    scene = Scene()
+    base = int(waiting(scene)) + 20
+    a_draw(scene, base, base + 100, pump=True)
+    for at in range(base + 120, base + 400, 10):
+        assert scene.at(at).believed, at
+    after = scene.at(base + 400, pump=False)
+    assert after.believed
+    assert after.holds is True
+    assert after.waited is False
+
+
+# --- belief: a burn control does not heat in, gaps in the overrun, a pump of its own (R5) ------
+
+
+@pytest.mark.parametrize(
+    "overrun_heating", [False, True], ids=["control_off", "vt_stop_only_after"]
+)
+def test_a_burn_control_does_not_heat_in_gives_no_belief_from_its_overrun(
+    overrun_heating: bool,
+) -> None:
+    """R5: a burn for heating is one control heated in. Control not heating throughout — or not
+    in the burn, only in the overrun — then a long overrun: no belief."""
+    scene = Scene()
+    scene.at(0, heating=False, flame=True, pump=True, dhw=False)
+    scene.until(60)
+    scene.at(70, flame=False, pump=True, heating=overrun_heating)
+    never_believed(scene, 70 + 200)
+    never_believed(scene, 70 + 700, pump=False)
+
+
+@pytest.mark.parametrize(
+    "gap",
+    [{"pump": False}, {"pump": None}, {"flame": None}],
+    ids=["pump_off", "pump_unknown", "flame_unknown"],
+)
+@pytest.mark.parametrize("before", [10, 20])
+def test_a_pump_on_again_for_a_minute_after_a_gap_in_the_overrun_is_no_belief(
+    gap: dict[str, Any], before: int
+) -> None:
+    """R5: the 30 s are without a break. A gap after ``before`` s of overrun, then the pump on
+    for 2 minutes and more: the count does not begin anew after a gap — no belief."""
+    scene = Scene()
+    scene.at(0, heating=True, flame=True, pump=True, dhw=False)
+    scene.until(60)
+    scene.at(70, flame=False, pump=True)
+    scene.until(70 + before)
+    scene.at(70 + before + 10, **gap)
+    back = dict.fromkeys(gap, "flame" not in gap)
+    scene.at(70 + before + 20, **back)
+    for at in range(70 + before + 30, 70 + before + 20 + 130, 10):
+        assert not scene.at(at).believed, at
+    never_believed(scene, 70 + before + 20 + 400, pump=False)
+
+
+def test_a_pump_that_starts_by_itself_minutes_after_a_burn_is_no_belief() -> None:
+    """R5: no overrun after the burn (the pump went off with the flame); minutes later the pump
+    reads on for 200 s with the flame off — a circuit's pump, a plug's noise: no belief."""
+    scene = Scene()
+    scene.at(0, heating=True, flame=True, pump=True, dhw=False)
+    scene.until(60)
+    scene.at(70, flame=False, pump=False)
+    scene.until(400)
+    never_believed(scene, 420, pump=True)
+    never_believed(scene, 700)
+    never_believed(scene, 900, pump=False)
+
+
+# --- belief against an independent reading of the inputs (R5) -----------------------------------
+
+
+def a_run_of_cycles(rng: random.Random, cycles: int) -> list[dict[str, Any]]:
+    """Cycles of a burn (for heating or for hot water), the pump's run-on, and a wait, of random
+    lengths — with no gaps in the readings. In a burn for heating the pump sometimes reads off
+    for 80 s. Each step is one of 10 s."""
+    run: list[dict[str, Any]] = []
+    for _ in range(cycles):
+        draw = rng.random() < 0.3
+        heating = draw or rng.random() < 0.85  # control heats in the burn (for heating or not)
+        burn = rng.choice([3, 6, 12, 30])
+        over = rng.choice([0, 2, 3, 4, 5, 12, 30])
+        wait = rng.choice([1, 2, 6, 9, 12, 60, 120])
+        if draw and rng.random() < 0.5:
+            wait = 0  # a tank's pump that runs on into the next burn: never seen off
+        off_in_burn = not draw and burn >= 12 and rng.random() < 0.4
+        run += [
+            {
+                "heating": heating,
+                "flame": True,
+                "pump": not (off_in_burn and 2 <= step < 10),
+                "dhw": draw,
+            }
+            for step in range(burn)
+        ]
+        heating_in_over = rng.random() < 0.7
+        run += [
+            {"heating": heating_in_over, "flame": False, "pump": True, "dhw": False}
+            for _ in range(over)
+        ]
+        heating_in_wait = rng.random() < 0.8
+        run += [
+            {"heating": heating_in_wait, "flame": False, "pump": False, "dhw": False}
+            for _ in range(wait)
+        ]
+    return run
+
+
+def belief_by_reading(
+    run: list[dict[str, Any]], *, inclusive: bool, off_since: bool = True
+) -> list[bool]:
+    """The pump's belief after each step, read from the inputs alone — by the plan's R5 in its
+    own words, with no state kept the way the module keeps it. ``inclusive``: whether a step at
+    exactly 120 s after the draw still counts as in its quiet. ``off_since``: whether the quiet
+    lasts until the pump has read off since the draw (False: the 120 s alone, as before)."""
+    believed = False
+    out: list[bool] = []
+    last_draw: float | None = None
+    seen_off_since = False
+    heated_this_burn = False
+    in_burn = False
+    overrun_from: float | None = None
+    overrun_alive = False
+    off_from: float | None = None
+    for index, step in enumerate(run):
+        now = index * STEP
+        if step["dhw"]:
+            last_draw, seen_off_since = now, False
+        elif not step["pump"] and last_draw is not None:
+            seen_off_since = True
+        quiet = last_draw is not None and (
+            (now - last_draw <= QUIET if inclusive else now - last_draw < QUIET)
+            or (off_since and not seen_off_since)
+        )
+        if step["flame"]:
+            if not in_burn:
+                heated_this_burn = step["heating"] and not step["dhw"]
+            else:
+                heated_this_burn = heated_this_burn and not step["dhw"]
+            in_burn = True
+            overrun_from, overrun_alive = None, heated_this_burn
+            if heated_this_burn and not step["pump"] and not quiet:
+                off_from = now if off_from is None else off_from
+                if now - off_from >= LOST:
+                    believed = False
+            else:
+                off_from = None
+        else:
+            in_burn = False
+            off_from = None
+            if overrun_alive and step["pump"] and not quiet:
+                overrun_from = now if overrun_from is None else overrun_from
+                if now - overrun_from >= PROOF:
+                    believed = True
+            else:
+                overrun_alive, overrun_from = False, None
+        out.append(believed)
+    return out
+
+
+@pytest.mark.parametrize("seed", [21, 22, 23, 24, 25, 26])
+def test_belief_follows_an_independent_reading_of_the_inputs(seed: int) -> None:
+    """R5, as a property with an oracle that does not look at the module's state: over random
+    runs of burns for heating and for hot water, run-ons and waits, the module's belief equals
+    what the plan's words give from the inputs alone — earned by 30 s of run-on after a burn for
+    heating, lost by 60 s of off in one, and during a draw, the 120 s after it and until the pump
+    was read off since, nothing judged. A step exactly 120 s after the draw may go either way
+    (the plan does not say whether 120 s itself counts); the others may not."""
+    rng = random.Random(seed)
+    run = a_run_of_cycles(rng, 60)
+    strict = belief_by_reading(run, inclusive=False)
+    inclusive = belief_by_reading(run, inclusive=True)
+    scene = Scene()
+    for index, step in enumerate(run):
+        scene.signals.update(step)
+        state = scene.at(index * STEP)
+        assert state.believed in {strict[index], inclusive[index]}, index
+        off = not step["flame"] and not step["pump"] and not step["dhw"]
+        assert state.holds is (state.believed and step["heating"] and off), index
+    assert any(strict), "the run never earned belief: the oracle was not exercised"
+    assert any(a and not b for a, b in pairwise(strict)), "belief was never lost"
+    assert not all(strict[len(strict) // 2 :]), "belief once earned never left"
+
+
+def test_the_random_runs_exercise_the_pump_seen_off_since_the_draw() -> None:
+    """The oracle's runs are no empty exercise: over the seeds, the rule "until the pump has
+    read off since the draw" changes the belief somewhere — a module with the 120 s alone would
+    differ from the oracle."""
+    differs = 0
+    for seed in (21, 22, 23, 24, 25, 26):
+        run = a_run_of_cycles(random.Random(seed), 60)
+        with_rule = belief_by_reading(run, inclusive=False)
+        without = belief_by_reading(run, inclusive=False, off_since=False)
+        differs += sum(a != b for a, b in zip(with_rule, without, strict=True))
+    assert differs > 0
 
 
 # --- the clock set back (R2, R5) --------------------------------------------------------------
@@ -684,7 +1015,7 @@ def test_the_clock_set_back_in_the_overrun_counts_the_overrun_from_that_step() -
     back = -3000.0
     assert scene.at(back).believed is False
     assert scene.at(back + 29).believed is False
-    assert scene.at(back + OVERRUN_PROOF_S).believed is True
+    assert scene.at(back + PROOF).believed is True
 
 
 def test_the_clock_set_back_after_a_draw_does_not_hold_the_draw_for_ever() -> None:
@@ -697,7 +1028,7 @@ def test_the_clock_set_back_after_a_draw_does_not_hold_the_draw_for_ever() -> No
     scene.at(1000 + 200, flame=True, pump=True)
     scene.until(1000 + 260)
     scene.at(1000 + 270, flame=False, pump=True)
-    scene.until(1000 + 270 + OVERRUN_PROOF_S)
+    scene.until(1000 + 270 + PROOF)
     assert scene.state.believed is True
 
 

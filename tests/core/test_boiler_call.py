@@ -469,10 +469,9 @@ def test_the_hold_reason_in_another_mode_never_makes_a_call(mode: ControlMode) -
 
 # --- W64: the boiler's own pauses (``plan-w64-boiler-pause.md``, R1, R3, R4, R6) -----------------
 # ``no_heat(…, pause, pause_waited)``: control's rule says R1 holds (``pause``) and has held for
-# 60 s (``pause_waited``). The reason is named by its text where a module-level value needs it,
-# so that a member not there yet fails the tests that look for it, not the whole file.
+# 60 s (``pause_waited``).
 
-PAUSE_ON = NoHeat(True, "boiler_pause")  # type: ignore[arg-type]
+PAUSE_ON = NoHeat(True, NoHeatReason.BOILER_PAUSE)
 HEATS = [
     (ControlMode.HEATING, (Reason.DEMAND,)),
     (ControlMode.FALLBACK, (Reason.OUTDOOR_UNKNOWN, Reason.DEMAND)),

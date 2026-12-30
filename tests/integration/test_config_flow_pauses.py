@@ -3,17 +3,31 @@ tools"): the switch "Count the boiler's own pauses" in the settings — shown wh
 saved on and off, a stored value that is no yes or no shown to be fixed (as the bypass), options
 from before the update read as off."""
 
+# The config-flow tests' ``entities`` fixture is imported by name: a test's parameter of that name
+# is the fixture pytest injects, not a redefinition.
+# ruff: noqa: F811
+
 from __future__ import annotations
 
 import copy
 from typing import Any
 
 import pytest
+from homeassistant.core import HomeAssistant
+from homeassistant.data_entry_flow import FlowResultType
 
 from custom_components.vtherm_smart_boiler import config_flow as flow
 from custom_components.vtherm_smart_boiler.config import EntryConfig
 
-from .test_config_flow import panel_set
+from .test_config_flow import (
+    _mocked_integrations_stop_unloaded,  # noqa: F401  (autouse: the flow tests' own teardown)
+    create_entry,
+    entities,  # noqa: F401
+    options_step,
+    panel_set,
+)
+
+pytestmark = pytest.mark.usefixtures("enable_custom_integrations")
 
 FIELD = "count_pauses"
 SIGNALS_NEEDED = {
@@ -196,3 +210,89 @@ def test_the_switch_is_a_setting_of_the_heating_panel_and_a_hidden_one_at_the_si
     off = {"level": "simple", "boiler": {FIELD: False}}
     assert flow.has_hidden_advanced(on)
     assert not flow.has_hidden_advanced(off)
+
+
+# --- "Restore advanced settings to their defaults" (W64.3) -------------------------------------
+
+
+def test_restoring_the_advanced_defaults_switches_the_counting_off_and_keeps_the_facts() -> None:
+    """W64.3: the switch is a choice, not a fact of the boiler: restore drops it, while the
+    bypass, the modulation's meaning and the rest of the boiler section stay."""
+    options: dict[str, Any] = {
+        "level": "simple",
+        "boiler": {
+            FIELD: True,
+            "bypass": True,
+            "modulation_scale": "capacity",
+            "type": "combi",
+            "condensing": False,
+            "anti_cycling_min": 7.0,
+        },
+    }
+    flow.restore_advanced_defaults(options)
+    assert options["boiler"].get(FIELD, False) is False
+    assert options["boiler"]["bypass"] is True
+    assert options["boiler"]["modulation_scale"] == "capacity"
+    assert options["boiler"]["type"] == "combi"
+    assert options["boiler"]["condensing"] is False
+    assert options["boiler"]["anti_cycling_min"] == 7.0
+    assert (
+        EntryConfig.from_options(
+            options | {"signals": SIGNALS_NEEDED}
+        ).installation.boiler.count_pauses
+        is False
+    )
+
+
+def test_restoring_the_defaults_where_the_switch_is_already_off_changes_nothing_of_it() -> None:
+    off = {"boiler": {FIELD: False, "bypass": True}}
+    gone = {"boiler": {"bypass": True}}
+    for options in (off, gone):
+        flow.restore_advanced_defaults(options)
+        assert options["boiler"].get(FIELD, False) is False
+        assert options["boiler"]["bypass"] is True
+
+
+def test_restoring_with_no_boiler_section_or_an_unreadable_one_does_not_fail() -> None:
+    """Missing and wrong input: no boiler section, ``None``, or text — no crash."""
+    for options in ({}, {"boiler": None}, {"boiler": "unreadable"}, {"boiler": []}):
+        flow.restore_advanced_defaults(options)
+
+
+async def test_going_to_the_simple_level_with_restore_drops_the_switch_and_without_keeps_it(
+    hass: HomeAssistant, entities: dict[str, str]
+) -> None:
+    """The settings' flow: "Restore advanced settings to their defaults" ticked, on going to the
+    simple level, drops the switch and keeps the bypass and the modulation scale; unticked, the
+    switch stays on."""
+    entry_id = await create_entry(hass, entities, "advanced")
+    entry = hass.config_entries.async_get_entry(entry_id)
+    assert entry is not None
+    hass.config_entries.async_update_entry(
+        entry,
+        options={
+            **entry.options,
+            "boiler": {**entry.options["boiler"], FIELD: True, "bypass": True},
+        },
+    )
+    await hass.async_block_till_done()
+
+    async def switch(restore: bool) -> None:
+        result = await hass.config_entries.options.async_init(entry_id)
+        next_step = "level_hidden" if "level_hidden" in result["menu_options"] else "level"
+        result = await hass.config_entries.options.async_configure(
+            result["flow_id"], {"next_step_id": next_step}
+        )
+        result = await options_step(hass, result, {"level": "simple", "restore_defaults": restore})
+        assert result["type"] is FlowResultType.CREATE_ENTRY
+        await hass.async_block_till_done()
+
+    await switch(restore=False)
+    stored = hass.config_entries.async_get_entry(entry_id).options
+    assert stored["level"] == "simple"
+    assert stored["boiler"][FIELD] is True  # unticked: it stays on
+    await switch(restore=True)
+    stored = hass.config_entries.async_get_entry(entry_id).options
+    assert stored["boiler"].get(FIELD, False) is False
+    assert stored["boiler"]["bypass"] is True
+    assert stored["boiler"]["modulation_scale"] == "capacity"
