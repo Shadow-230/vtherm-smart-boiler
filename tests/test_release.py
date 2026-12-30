@@ -6298,3 +6298,148 @@ def test_the_floors_read_the_folder_the_parts_were_downloaded_into() -> None:
     floors = _step_running(job, "coverage combine")
     combined = re.findall(r"coverage combine(?:\s+(\S+))?", floors["run"])
     assert combined == [folder]
+
+
+# --- the machines the jobs run on (W65.2, plan-w65-faster-tests.md, change A) ---------------------
+#
+# Written from the plan's "The changes", A: the six parts and the documents' tests run on GitHub's
+# ARM machines (four tests side by side where the x64 ones run two); every other job of every
+# workflow stays on ``ubuntu-latest`` — the page, the browser, the small jobs and the early
+# warnings, which keep the tests on x64 (W65-Q1 (a)). There is no "latest" name for ARM.
+
+ARM_MACHINE = "ubuntu-24.04-arm"
+X64_MACHINE = "ubuntu-latest"
+
+
+def _all_workflows() -> dict[str, dict[Any, Any]]:
+    """Every workflow of the repository, by file name."""
+    folder = ROOT / ".github/workflows"
+    files = sorted([*folder.glob("*.yml"), *folder.glob("*.yaml")])
+    assert files, "no workflow found"
+    return {file.name: _workflow(file.name) for file in files}
+
+
+def _check_machines(workflows: Mapping[str, Mapping[Any, Any]]) -> None:
+    """``parts`` and ``documents`` say exactly the ARM machine, every other job exactly the x64
+    one, the early warnings among them; the machine is a plain string, so an expression, a list
+    or a missing key is no answer."""
+    assert "tests.yml" in workflows
+    tests = workflows["tests.yml"]["jobs"]
+    arm_jobs = {_ids()["parts"], DOCUMENTS_JOB}
+    assert arm_jobs <= set(tests), sorted(arm_jobs - set(tests))
+    seen = 0
+    for file, workflow in workflows.items():
+        assert workflow["jobs"], file
+        for job_id, job in workflow["jobs"].items():
+            assert "runs-on" in job, (file, job_id)
+            machine = job["runs-on"]
+            assert isinstance(machine, str), (file, job_id, machine)
+            wanted = ARM_MACHINE if file == "tests.yml" and job_id in arm_jobs else X64_MACHINE
+            assert machine == wanted, (file, job_id, machine)
+            seen += 1
+    assert seen > len(tests), seen  # the other workflows' jobs are looked at too
+    # The documents' tests run beside the parts, on the machine the parts have.
+    assert tests[DOCUMENTS_JOB]["runs-on"] == tests[_ids()["parts"]]["runs-on"]
+    for early in _early_ids().values():
+        assert tests[early]["runs-on"] == X64_MACHINE, early
+
+
+def test_the_parts_and_the_documents_run_on_arm_and_every_other_job_on_x64() -> None:
+    """W65 A: the two jobs that hold the tests are on ``ubuntu-24.04-arm``; the page, the browser,
+    the selection, the per-version jobs, the verdict, the marker, the comparison, the early
+    warnings and the other workflows' jobs are on ``ubuntu-latest``."""
+    workflows = _all_workflows()
+    _check_machines(workflows)
+    jobs = workflows["tests.yml"]["jobs"]
+    assert jobs[_ids()["parts"]]["runs-on"] == "ubuntu-24.04-arm"
+    assert jobs[DOCUMENTS_JOB]["runs-on"] == "ubuntu-24.04-arm"
+    for role in ("select", "page", "browser", "versions", "full_set", "marker", "upstream"):
+        assert jobs[_ids()[role]]["runs-on"] == "ubuntu-latest", role
+
+
+def test_every_workflow_is_looked_at_for_its_machines() -> None:
+    """The tie reads every file of the folder, so a workflow added later is held to it too."""
+    names = set(_all_workflows())
+    assert {"tests.yml", "validate.yml", "release.yml"} <= names
+
+
+def _set_machine(file: str, job: str, machine: Any) -> Any:
+    def change(workflows: dict[str, Any]) -> None:
+        if machine is None:
+            workflows[file]["jobs"][job].pop("runs-on")
+        else:
+            workflows[file]["jobs"][job]["runs-on"] = machine
+
+    return change
+
+
+def _add_job_on(machine: str) -> Any:
+    def change(workflows: dict[str, Any]) -> None:
+        workflows["tests.yml"]["jobs"]["a-new-job"] = {"runs-on": machine, "steps": []}
+
+    return change
+
+
+def _every_early_warning_on_arm(workflows: dict[str, Any]) -> None:
+    for job in _early_ids().values():
+        workflows["tests.yml"]["jobs"][job]["runs-on"] = ARM_MACHINE
+
+
+_VALIDATE_JOB = next(iter(_workflow("validate.yml")["jobs"]))
+_RELEASE_JOB = next(iter(_workflow("release.yml")["jobs"]))
+
+WRONG_MACHINES: dict[str, Any] = {
+    "the documents on another machine than the parts": _set_machine(
+        "tests.yml", DOCUMENTS_JOB, X64_MACHINE
+    ),
+    "the parts on the x64 machine they had": _set_machine("tests.yml", "parts", X64_MACHINE),
+    "the parts on the x64 machine by its number": _set_machine(
+        "tests.yml", "parts", "ubuntu-24.04"
+    ),
+    "the parts on an older ARM machine": _set_machine("tests.yml", "parts", "ubuntu-22.04-arm"),
+    "the parts on a name that is no machine": _set_machine("tests.yml", "parts", "ubuntu-arm"),
+    "the parts with a space after the name": _set_machine("tests.yml", "parts", ARM_MACHINE + " "),
+    "the parts on a list of machines": _set_machine("tests.yml", "parts", [ARM_MACHINE]),
+    "the parts on a machine from the matrix": _set_machine(
+        "tests.yml", "parts", "${{ matrix.machine }}"
+    ),
+    "the parts with no machine": _set_machine("tests.yml", "parts", None),
+    "the documents on a machine from a variable": _set_machine(
+        "tests.yml", DOCUMENTS_JOB, "${{ vars.RUNNER }}"
+    ),
+    "an early warning on ARM": _set_machine("tests.yml", "latest-vtherm-api", ARM_MACHINE),
+    "the other early warning on ARM": _set_machine("tests.yml", "latest-vt-smartpi", ARM_MACHINE),
+    "the dashboard's early warning on ARM": _set_machine(
+        "tests.yml", "latest-dashboard-sdk", ARM_MACHINE
+    ),
+    "every early warning on ARM": _every_early_warning_on_arm,
+    "the page on ARM": _set_machine("tests.yml", "page", ARM_MACHINE),
+    "the browser on ARM": _set_machine("tests.yml", "browser", ARM_MACHINE),
+    "the selection on ARM": _set_machine("tests.yml", "select", ARM_MACHINE),
+    "the per-version jobs on ARM": _set_machine("tests.yml", "tests", ARM_MACHINE),
+    "the verdict on ARM": _set_machine("tests.yml", "full-set", ARM_MACHINE),
+    "the marker on ARM": _set_machine("tests.yml", "marker", ARM_MACHINE),
+    "the comparison on ARM": _set_machine("tests.yml", "upstream", ARM_MACHINE),
+    "a job of validate.yml on ARM": _set_machine("validate.yml", _VALIDATE_JOB, ARM_MACHINE),
+    "a job of release.yml on ARM": _set_machine("release.yml", _RELEASE_JOB, ARM_MACHINE),
+    "a job of release.yml on a pinned x64 version": _set_machine(
+        "release.yml", _RELEASE_JOB, "ubuntu-24.04"
+    ),
+    "a job with no machine": _set_machine("tests.yml", "marker", None),
+    "a new job on ARM": _add_job_on(ARM_MACHINE),
+    "a new job on a larger machine": _add_job_on("ubuntu-latest-8-cores"),
+}
+
+
+@pytest.mark.parametrize("case", sorted(WRONG_MACHINES))
+def test_a_workflow_with_a_job_on_the_wrong_machine_fails_the_tie(case: str) -> None:
+    """Negative: the documents away from the parts, the parts or the documents on another name
+    (x64, an older ARM, an expression, a list, none), any other job — an early warning above all —
+    on ARM, a new job on ARM or on a larger machine → the check fails."""
+    import copy
+
+    workflows = copy.deepcopy(_all_workflows())
+    _check_machines(workflows)  # the real workflows pass it, so the change counts
+    WRONG_MACHINES[case](workflows)
+    with pytest.raises(AssertionError):
+        _check_machines(workflows)
