@@ -23,6 +23,8 @@ is 0.3.1 and W58's rest 0.3.2 (the owner, the same day). 0.3.2 also takes three 
 boiler's data: W21's first part, W29, and the guide's recipe for IDs 113 and 114 (W21-Q1 (b), W29-Q1 (a)).
 Everything else is under "Later".
 
+**Added on 2026-12-30, by the owner:** W64, "Gives no heat" for the boiler's own pauses, into 0.3.3.
+
 ## Start here
 
 For a session that picks 0.3 up:
@@ -425,6 +427,13 @@ Fine-Grained Demand on 2026-12-14 and are kept here as the record.
       count, and from what opening.
   - Never offered as a replacement for a bypass the boiler's maker asks for: the sum of openings only
     stands in for the flow, which depends on the valves, the pipes and the pump.
+- **W64 "Gives no heat" also in the boiler's own pauses** (the owner, 2026-12-30), for 0.3.3, plan first:
+  [`plan-w64-boiler-pause.md`](plan-w64-boiler-pause.md). SmartPI 1.2.1 makes up for pauses of the boiler shorter than 30 minutes that this sensor shows.
+  The sensor does not show the ones the boiler makes by itself: VT calls, the burner is off and the
+  pump stands. Whether a room then goes above its setpoint is SmartPI's to handle, not the plugin's
+  (the owner, the same day). It uses the pump's signal the plugin has today and waits for nothing of W9.
+  W61, W2 and W4 will hold the boiler off themselves: each gives the sensor a reason of its own, and
+  each counts with SmartPI opening the valves further after short pauses.
 - **W10 The flow diagnostics** count the pump's overrun and its running on in frost; the boiler's
   power from a smart plug may be picked as the pump's signal (about 20 W for the pump there).
 - **W62 The low-flow warning reads the valves as they stand** (the owner's yes, 2026-12-28: a fix of its

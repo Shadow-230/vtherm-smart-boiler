@@ -17,10 +17,11 @@ Status: current.
 
 Grouped by the release each item is aimed at. 0.5 and 0.6 only read and count; nothing in them
 changes what is written to a boiler. 0.4 changes control, each part off by default. The order and the
-numbers are the owner's of 2026-12-28.
+numbers are the owner's of 2026-12-28; 0.3.3 was added by him on 2026-12-30.
 
 | Aimed at | Code | What | Plan |
 |---|---|---|---|
+| 0.3.3 | W64 | "Gives no heat" also while the boiler pauses by itself: Versatile Thermostat calls, the burner is off and the pump stands, so that SmartPI can make up for it; only where the boiler's pump has a signal; the owner approves the plan first (🔒) | [`plan-w64-boiler-pause.md`](plans/plan-w64-boiler-pause.md) |
 | 0.4 | 0.3 | The plan of 0.4 and after: enough water flow and fewer starts (0.4), the boiler's data (0.5), where the starts come from (0.6), and the releases after them; each item below gets a step plan first | [`plan-0.3.md`](plans/plan-0.3.md) |
 | 0.4 | W61 | The boiler starts only with enough valves open: a least sum of openings, with one limit to start and a lower one to stop, also through the pump's overrun; the plugin holds the boiler off by itself (the owner, 2026-12-28); off by default (proposed); from VT 13.1.0, a pre-release for now; needs a step plan | in `plan-0.3.md` |
 | 0.4 | W9 | The last open valve kept open until the boiler's pump stops; opt-in; with W61, which needs the same | in `plan-0.3.md` |
@@ -285,6 +286,7 @@ steps: every release collects data for the next one.
 | 0.3.1 | 2026-12-28 | The low-flow warning reads the valves and relays as they stand, and comes after 5 minutes instead of 15 |
 | 0.3.2-beta.1 | 2026-12-29 | The pre-release of 0.3.2, the very same code |
 | 0.3.2 | 2026-12-30 | A warning about a silent outdoor sensor, before VT cuts the rooms' heat; the restarts of the boiler's interface, the failed ignitions and the flame losses counted; Analyses in three sub-tabs; a calmer mixing valve, where the plugin runs it by its position |
+| 0.3.3 | aim: to be set | "Gives no heat" also in the pauses the boiler makes by itself (W64), once its plan is approved |
 | 0.4 | aim: to be set; waits for VT 13.1.0's regular release | Enough water flow and fewer starts: a least sum of valve openings, a valve held until the pump stops, a least burn and a least pause; each off by default |
 | 0.5 | aim: to be set | The boiler's data, read and shown only |
 | 0.6 | aim: to be set | Where the starts come from, observed and counted only |
