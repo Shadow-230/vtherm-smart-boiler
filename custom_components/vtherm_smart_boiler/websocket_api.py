@@ -71,7 +71,7 @@ from .control_config import (
 from .coordinator import ZONE_MAX_AGE_S, gas_source
 from .core.alarms import AlarmKind
 from .core.building import MIN_FIT_DAYS, MIN_OUTDOOR_SPREAD_K
-from .core.controller import ControlMode, water_groups
+from .core.controller import HA_STARTING, ControlMode, water_groups
 from .core.curve import curve_of, default_slope, slope_of
 from .core.curve_view import curve_points
 from .core.cycles import ClassifiedBurn
@@ -1331,15 +1331,30 @@ def _checks(coordinator: SmartBoilerCoordinator, seen: Observed) -> list[dict[st
         raised = [key for key in PRESSURE_ALARMS if seen.alarms.get(key)]
         state = PROBLEM if raised else UNKNOWN if bar is None else OK
         checks.append(_check("pressure", state, raised, None if bar is None else round(bar, 2)))
-    # Control's state: its mode; a problem while it raises an alarm of its own.
+    # Control's state: its mode, then what keeps it from controlling — the blockers while it is not
+    # allowed, the alarms that handed the boiler back while it stays so. Never "OK" then: a
+    # problem, but for Home Assistant's own start, which passes by itself.
     control = coordinator.control
     if control is None:
         checks.append(_check("control", NOT_SET_UP))
     else:
         status = control.status
         mode = status.mode
-        state = PROBLEM if status.alarms else OFF if mode is ControlMode.DISABLED else OK
-        checks.append(_check("control", state, [mode.value]))
+        kept_by = {
+            ControlMode.NOT_ALLOWED: status.blockers,
+            ControlMode.HANDED_BACK: status.latched_by,
+        }
+        starting = mode is ControlMode.NOT_ALLOWED and set(status.blockers) == {HA_STARTING}
+        state = (
+            PROBLEM
+            if status.alarms or (mode in kept_by and not starting)
+            else UNKNOWN
+            if starting
+            else OFF
+            if mode is ControlMode.DISABLED
+            else OK
+        )
+        checks.append(_check("control", state, [mode.value, *kept_by.get(mode, ())]))
     # The boiler diagnosis: fine, worth a look, or not enough data yet. Worth a look names, after
     # its verdict, the problems it found, so the Overview says where to look (the owner,
     # 2026-12-11, I31.2).

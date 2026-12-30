@@ -35,6 +35,7 @@ from custom_components.vtherm_smart_boiler import llm as plugin_llm
 from custom_components.vtherm_smart_boiler.config_flow import SETTING_GROUPS
 from custom_components.vtherm_smart_boiler.const import DOMAIN
 from custom_components.vtherm_smart_boiler.core.alarms import Alarm, AlarmKind, Level
+from custom_components.vtherm_smart_boiler.core.controller import ControlMode
 from custom_components.vtherm_smart_boiler.core.journal import Change, Entry, Kind
 from custom_components.vtherm_smart_boiler.core.why import Fact, Row, Unit, Why
 from custom_components.vtherm_smart_boiler.panel import page_texts
@@ -626,8 +627,93 @@ async def test_a_trend_short_of_samples_says_what_it_lacks(
     found = await answer(rig.hass, "alarms")
     falling, starts = found["cannot_be_judged"]
     assert (falling["key"], falling["short_of"]) == ("alarm_pressure_falling", short)
+    assert (falling["reason"], falling["reason_text"]) == (None, None)  # not mapped in the rig
     assert starts["key"] == "alarm_frequent_starts"
     assert "short_of" not in starts
+
+
+async def test_an_alarm_that_cannot_be_judged_says_why_where_its_entity_does(rig: Rig) -> None:
+    """The reason with its own alarm's words; an alarm that gives none, and one the monitor does
+    not judge (rooms keep calling), say none."""
+    await exposed_rig(rig)
+    assert rig.entry is not None
+    coordinator = rig.entry.runtime_data
+    silent, starts = AlarmKind.OUTDOOR_SILENT, AlarmKind.FREQUENT_STARTS
+    coordinator.data = replace(
+        coordinator.data,
+        alarms={
+            silent: Alarm(silent, None, reason="no_zone_data"),
+            starts: Alarm(starts, None),
+        },
+    )
+    found = {item["key"]: item for item in (await answer(rig.hass, "alarms"))["cannot_be_judged"]}
+    told = found["alarm_outdoor_silent"]
+    assert told["reason"] == "no_zone_data"
+    assert told["reason_text"].startswith("No room's outdoor clock can be read now")
+    for key in ("alarm_frequent_starts", "rooms_keep_calling"):
+        assert (found[key]["reason"], found[key]["reason_text"]) == (None, None), key
+
+    coordinator.data = None  # before the monitor's first look
+    assert (await answer(rig.hass, "alarms"))["cannot_be_judged"] == []
+
+
+async def test_what_keeps_control_from_running_is_named_by_both_tools(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A blocker, told with its words by the status — control off too — and by the alarms' check
+    point, a problem there; none while control runs."""
+    await exposed_rig(rig)
+    assert rig.entry is not None
+    unit = rig.entry.runtime_data.control
+
+    async def told() -> tuple[dict[str, Any], dict[str, Any]]:
+        control = (await answer(rig.hass, "boiler_status"))["control"]
+        checks = (await answer(rig.hass, "alarms"))["checks"]
+        return control, next(check for check in checks if check["key"] == "control")
+
+    await rig.switch(True)
+    await rig.advance(60)
+    control, point = await told()
+    assert (control["blockers"], control["blockers_text"]) == ([], [])
+    assert (control["latched_by"], control["latched_by_text"]) == ([], [])
+    assert point["state"] == "ok"
+
+    text = "VT's central boiler is not set up or lacks a command"
+    monkeypatch.setattr(unit, "_run_blockers", lambda _now: ["vt_central_boiler_not_set"])
+    await rig.advance(60)
+    control, point = await told()
+    assert control["state"] == "not_allowed"
+    assert control["blockers"] == ["vt_central_boiler_not_set"]
+    assert control["blockers_text"] == [text]
+    assert point["state"] == "problem"
+    assert point["codes_text"] == ["Not allowed", text]
+
+    await rig.switch(False)
+    await rig.advance(60)
+    control, point = await told()
+    assert (control["state"], control["blockers_text"]) == ("disabled", [text])
+    assert (point["state"], point["codes_text"]) == ("off", ["Off"])
+
+
+async def test_control_given_back_for_good_names_the_alarm_that_did_it(rig: Rig) -> None:
+    """Handed back until switched off and on: the status and the check point say after what; a
+    code without words of its own is told as it is."""
+    await exposed_rig(rig)
+    assert rig.entry is not None
+    unit = rig.entry.runtime_data.control
+    unit._status = replace(
+        unit.status,
+        enabled=True,
+        mode=ControlMode.HANDED_BACK,
+        latched_by=("outside_change", "some_new_code"),
+    )
+    control = (await answer(rig.hass, "boiler_status"))["control"]
+    texts = ["Another controller changed a value: the plugin stepped aside", "some_new_code"]
+    assert control["latched_by"] == ["outside_change", "some_new_code"]
+    assert control["latched_by_text"] == texts
+    checks = (await answer(rig.hass, "alarms"))["checks"]
+    point = next(check for check in checks if check["key"] == "control")
+    assert (point["state"], point["codes_text"]) == ("problem", ["Handed back", *texts])
 
 
 async def test_the_diagnosis_check_names_its_problems_in_words(rig: Rig) -> None:
