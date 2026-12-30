@@ -108,11 +108,11 @@ impossible.
 
 - (a) **By the early warnings only** (recommended; the owner's answer, 2026-12-30): every week on
   `main`, and on `qas` when Claude starts them at a session's start after 7 days. What this leaves
-  open: a release can reach users with no full Python run on x64 of its code, as `main`'s weekly
-  run tests code already released; and the oldest Home Assistant version is tested in full on ARM
-  alone. A red early warning can mean upstream or x64: where the versions its log prints are the pins and the same commit's ARM
-  run is green, it is x64 (or a flaky test); where they are newer, upstream is looked at first. No
-  extra wait.
+  open: a release can reach users with no full Python run on x64 of its code, as `main`'s weekly run
+  tests code already released; and the oldest Home Assistant version is tested in full on ARM alone.
+  A red early warning can mean upstream or x64: where the versions its log prints are the pins and
+  the same commit's ARM run is green, it is x64 (or a flaky test); where they are newer, upstream is
+  looked at first. No extra wait.
 - (b) As (a), and also by hand on `qas` before each pull request into `main`: every release's code
   has a full run on x64. A run by hand accepts no marker, so it repeats the full ARM set too: about
   32 jobs, 10 minutes in the background. `CLAUDE.md`'s rule against such a run then changes.
@@ -134,8 +134,8 @@ those tests would run on one version only.
 - **W65.1** ✅ (main session) — `tests.yml`: A and B, a commit each, with the comments that no longer
   hold: the header (l.24, l.32-53), those above `browser`, `documents` and the early warnings (which
   jobs run on ARM, why the others stay), l.607. `pyproject.toml` l.39-40: the two workers.
-- **W65.2** ✅ (`sb-test-writer`, beside W65.1, from this plan) — three commits: A's tests, B's tests,
-  C with its own.
+- **W65.2** ✅ (`sb-test-writer`, beside W65.1, from this plan) — three commits: A's tests, B's
+  tests, C with its own.
 - **W65.3** ✅ (`sb-code-critic`), **W65.4** (`sb-docs-writer`, then `sb-docs-critic`).
 - **W65.5** (main session) — the local set once: the repository's guards, `ruff`, `mypy`, the core
   tests, `tests/test_release.py`, `tests/test_ci_select.py`, the documents' tests and, in
@@ -180,10 +180,10 @@ others tested, the check is red and all are run again. Never is code let through
   right; a real fault of the plugin goes to the owner first.
 
 The measure: the first ten green, first-attempt full runs on pull requests into `qas` — the wait,
-the slowest part, both browser legs, each job's wait for its machine, the number of tests. **Success**
-is a median wait of 7 minutes or less and no failure on ARM alone. **Going back** is proposed to the
-owner where the median is over 8½ minutes because of the machines, or two runs were red because of
-ARM alone. The report says whether W52-Q3's limits (9 and 4 minutes) still fit.
+the slowest part, both browser legs, each job's wait for its machine, the number of tests.
+**Success** is a median wait of 7 minutes or less and no failure on ARM alone. **Going back** is
+proposed to the owner where the median is over 8½ minutes because of the machines, or two runs were
+red because of ARM alone. The report says whether W52-Q3's limits (9 and 4 minutes) still fit.
 
 ## Documents to change
 
@@ -191,8 +191,8 @@ English with its Polish twin; no changelog entry, as nothing a user installs cha
 
 - `docs/en/development/plan.md`: the row W65; W51's row by W65-Q2. `docs/en/technical/technical.md`:
   l.1632-1643 (the parts, the early warnings), l.1663-1674 (the browser tests).
-- `CONTRIBUTING.md`: l.70-78 (the parts' machine), l.94-96 ("only when both did"), l.128 ("The page's
-  two jobs"), l.148, the early warnings (x64, and why). `CLAUDE.md`: only by W65-Q1 (b).
+- `CONTRIBUTING.md`: l.70-78 (the parts' machine), l.94-96 ("only when both did"), l.128 ("The
+  page's two jobs"), l.148, the early warnings (x64, and why). `CLAUDE.md`: only by W65-Q1 (b).
 
 ## J4 impact and out of scope
 
