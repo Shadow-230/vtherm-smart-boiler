@@ -2223,10 +2223,10 @@ przerwy często, taki pokój może być zimniejszy niż dziś.
 **Co to daje i komu.** SmartPI wie wtedy o przerwach. Dzieli swoje polecenie przez udział czasu z
 ciepłem, najwyżej cztery razy tyle, więc pokoje dostają brakujące ciepło z powrotem. Pokój może
 potem trochę przekroczyć nastawę; to sprawka SmartPI. Ustawienie jest dla kotła, który po
-spalaniu czeka ze stojącą pompą i do którego grzejniki są podłączone wprost. Zysk jest mały: w
-naszej własnej symulacji pokoje zyskały bardzo mało (najwyżej 0,03 K mniejszy niedobór), a liczba
-startów kotła na dobę zmieniła się o mniej niż jeden. Korzyść opiera się na danych autora SmartPI:
-jego własnej symulacji i jednym domu.
+spalaniu czeka ze stojącą pompą i do którego grzejniki są podłączone wprost. W naszej własnej
+symulacji zysk był bardzo mały: średnia temperatura pokoi zmieniła się o kilka setnych stopnia, w
+górę albo w dół, a liczba startów kotła najwyżej o jeden na dobę. Korzyść opiera się na danych
+autora SmartPI: jego własnej symulacji i jednym domu.
 
 **Zostaw wyłączone:**
 

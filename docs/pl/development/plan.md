@@ -21,7 +21,6 @@ wyłączona. Kolejność i numery są decyzją właściciela z 2026-12-28; 0.3.3
 
 | Planowane na | Kod | Co | Plan |
 |---|---|---|---|
-| 0.3.3 | W64 | „Nie daje ciepła” także wtedy, gdy kocioł sam robi przerwę: Versatile Thermostat woła, palnik nie pali, a pompa stoi, żeby SmartPI mógł to nadrobić; tylko tam, gdzie pompa kotła ma sygnał; przełącznik, domyślnie wyłączony (właściciel, 2026-12-30) | [`plan-w64-boiler-pause.md`](../../en/development/plans/plan-w64-boiler-pause.md) |
 | 0.4 | 0.3 | Plan 0.4 i dalszych: dość przepływu wody i mniej startów (0.4), dane z kotła (0.5), skąd biorą się starty (0.6) i wydania po nich; każda rzecz niżej dostaje najpierw własny plan kroku | [`plan-0.3.md`](../../en/development/plans/plan-0.3.md) |
 | 0.4 | W61 | Kocioł rusza tylko przy dość otwartych zaworach: najmniejsza suma otwarć, z jednym progiem startu i niższym progiem stopu, także w czasie wybiegu pompy; wtyczka sama wstrzymuje kocioł (właściciel, 2026-12-28); domyślnie wyłączone (propozycja); od VT 13.1.0, na razie wersji wstępnej; potrzebny plan szczegółowy | w `plan-0.3.md` |
 | 0.4 | W9 | Ostatni otwarty zawór trzymany otwarty, aż pompa kotła stanie; z wyboru; razem z W61, które potrzebuje tego samego | w `plan-0.3.md` |
@@ -71,6 +70,7 @@ w wydanie wstępne, weszło też w każde wydanie po nim.
 
 | Wydanie | Kod | Co | Plan |
 |---|---|---|---|
+| Następne wydanie | W64 | „Nie daje ciepła” także wtedy, gdy kocioł sam robi przerwę: Versatile Thermostat woła, palnik nie pali, a pompa stoi, żeby SmartPI 1.2.1 mógł to nadrobić; jeden przełącznik dla całego kotła, domyślnie wyłączony, i tylko tam, gdzie pompa kotła ma sygnał | [`plan-w64-boiler-pause.md`](../../en/development/plans/plan-w64-boiler-pause.md) |
 | Następne wydanie | — | To, co nie pozwala sterowaniu działać, podawane asystentom AI razem z powodem, dla którego alarmu nie da się ocenić, i pokazywane jako problem w Przeglądzie VTherm Dashboard; testy na SmartPI 1.2.1 | brak planu |
 | 0.3.2 | W21 | Ostrzeżenie o milczącym czujniku zewnętrznym: alarm i zgłoszenie w Naprawach, gdy czujnika nie ma od połowy opóźnienia bezpieczeństwa VT, zanim VT ograniczy ogrzewanie pokoi, które potrzebują dużo ciepła, albo gdy VT już ograniczył pokój; strona i VTherm Dashboard podają czujnik i pokoje dotąd ograniczone; tylko informacja | [`plan-w21-vt-safety-warning.md`](../../en/development/plans/plan-w21-vt-safety-warning.md) |
 | 0.3.2 | W29 | Interfejs kotła: jedna karta w Analizach, w Diagnostyce, z jego restartami, nieudanymi zapłonami i zanikami płomienia z ostatnich 24 godzin i 7 dni; formularz odrzuca czujnik, który nie może pokazać restartu; bez fałszywego alarmu o niestabilnym zapłonie po restarcie bramki; w instrukcji opis, jak polecić bramce OpenTherm pytać o nieudane zapłony, zaniki płomienia, prąd płomienia i kod diagnostyczny (wtyczka nic nie wysyła) | [`plan-w29-gateway-health.md`](../../en/development/plans/plan-w29-gateway-health.md) |

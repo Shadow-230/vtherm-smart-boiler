@@ -21,7 +21,6 @@ numbers are the owner's of 2026-12-28; 0.3.3 was added by him on 2026-12-30.
 
 | Aimed at | Code | What | Plan |
 |---|---|---|---|
-| 0.3.3 | W64 | "Gives no heat" also while the boiler pauses by itself: Versatile Thermostat calls, the burner is off and the pump stands, so that SmartPI can make up for it; only where the boiler's pump has a signal; a switch, off by default (the owner, 2026-12-30) | [`plan-w64-boiler-pause.md`](plans/plan-w64-boiler-pause.md) |
 | 0.4 | 0.3 | The plan of 0.4 and after: enough water flow and fewer starts (0.4), the boiler's data (0.5), where the starts come from (0.6), and the releases after them; each item below gets a step plan first | [`plan-0.3.md`](plans/plan-0.3.md) |
 | 0.4 | W61 | The boiler starts only with enough valves open: a least sum of openings, with one limit to start and a lower one to stop, also through the pump's overrun; the plugin holds the boiler off by itself (the owner, 2026-12-28); off by default (proposed); from VT 13.1.0, a pre-release for now; needs a step plan | in `plan-0.3.md` |
 | 0.4 | W9 | The last open valve kept open until the boiler's pump stops; opt-in; with W61, which needs the same | in `plan-0.3.md` |
@@ -71,6 +70,7 @@ items went out again in each release after it.
 
 | Release | Code | What | Plan |
 |---|---|---|---|
+| Next release | W64 | "Gives no heat" also while the boiler pauses by itself: Versatile Thermostat calls, the burner is off and the pump stands, so that SmartPI 1.2.1 can make up for it; one switch for the whole boiler, off by default, and only where the boiler's pump has a signal | [`plan-w64-boiler-pause.md`](plans/plan-w64-boiler-pause.md) |
 | Next release | — | What keeps control from running named to the AI assistants, with the reason an alarm cannot be judged, and shown as a problem on the VTherm Dashboard's Overview; tested on SmartPI 1.2.1 | no plan of its own |
 | 0.3.2 | W21 | A warning about a silent outdoor sensor: an alarm and a repair issue once the sensor is gone for half of VT's safety delay, before VT cuts the heat of rooms that want much, or once VT has cut a room; the page and the VTherm Dashboard name the sensor and the rooms cut so far; information only | [`plan-w21-vt-safety-warning.md`](plans/plan-w21-vt-safety-warning.md) |
 | 0.3.2 | W29 | The boiler's interface: one card in Analyses, Diagnostics, with its restarts, the failed ignitions and the flame losses of the last 24 hours and 7 days; a sensor that cannot show a restart refused by the form; no false alarm of unstable ignition after a gateway's restart; in the guide, how to have an OpenTherm gateway ask for failed ignitions, flame losses, the flame's current and the diagnostic code (the plugin sends nothing) | [`plan-w29-gateway-health.md`](plans/plan-w29-gateway-health.md) |

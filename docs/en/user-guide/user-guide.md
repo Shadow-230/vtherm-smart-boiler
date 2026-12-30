@@ -2144,8 +2144,8 @@ often, such a room can stay colder than today.
 share of the time with heat, up to four times the command, so the rooms get the missing heat
 back. A room may go a little above its setpoint afterwards; that is SmartPI's doing. The setting
 is for a boiler that waits after a burn with its pump standing, and whose radiators hang straight
-on it. The size of the gain is small: in our own simulation the rooms gained very little (at most
-0.03 K less shortfall), and the boiler's starts a day changed by less than one. The benefit rests
+on it. In our own simulation the gain was very small: the rooms' mean temperature moved by a few
+hundredths of a degree, up or down, and the boiler's starts by at most one a day. The benefit rests
 on SmartPI's author: his own simulation, and data from one house.
 
 **Leave it off:**
