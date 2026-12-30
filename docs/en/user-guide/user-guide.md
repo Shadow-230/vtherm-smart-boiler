@@ -1993,10 +1993,10 @@ itself; use the sensor as follows.
   no calibration pulse at hours when it was missing on one of the two days before. From SmartPI
   1.2 only a long gap counts: more than 30 minutes in a row, or more than a quarter of those
   hours; short gaps, such as heating hot water, no longer hold a calibration back. SmartPI 1.2
-  asks for the sensor to be on only while no heat at all reaches the radiators: with the setting
+  asks for the sensor to be on only while no heat at all reaches the radiators. With the setting
   **Count the boiler's own pauses** off, the default, the plugin's sensor stays off while the
   plugin has the boiler heating, also while the burner pauses on its own between runs. With it on,
-  the sensor is on in a pause where the pump stands too, and a boiler that pauses often may keep
+  the sensor is on in a pause where the pump stands too. A boiler that pauses often may then keep
   calibrations waiting ([The boiler's own pauses](#the-boilers-own-pauses)).
 - **SmartPI 0.6.x** has no such setting. An automation can switch its learning off while the
   sensor is on, and back on otherwise, with SmartPI's own action
@@ -2053,16 +2053,19 @@ entities in place of the three examples:
 
 It is on while a device VT counts calls for heat and VT's central boiler does not call (its
 activation delay left out), the boiler heats hot water, or it reports a fault. Leave the
-hot-water line out if your boiler heats the rooms and hot water together. The last two lines are
-optional: they add the boiler's own pause, the burner and the pump both off, as the setting
-**Count the boiler's own pauses** does with control. Use them only after reading
-[The boiler's own pauses](#the-boilers-own-pauses): the template has none of the plugin's checks,
-neither the wait of one minute nor the check that the pump's signal can be trusted. Where the
-pump's signal follows the flame, leave them out. In the helper's options, set **Delay on** to one
-minute so that a start, when both are off for a moment, does not show; it delays the other lines
-too. Pick it in SmartPI 1.0
-or later as above. The attribute `central_boiler_manager` is VT's (checked in VT 10.6.5, 12.0.0
-and 12.1.1); the plugin does not read it.
+hot-water line out if your boiler heats the rooms and hot water together.
+
+Pick it in SmartPI 1.0 or later as above. The attribute `central_boiler_manager` is VT's (checked
+in VT 10.6.5, 12.0.0 and 12.1.1); the plugin does not read it.
+
+The last two lines of the template are optional. They add the boiler's own pause: the burner and
+the boiler's own pump both off, as the setting **Count the boiler's own pauses** does with
+control. Use them only after reading [The boiler's own pauses](#the-boilers-own-pauses). The
+template has none of the plugin's checks, neither the wait of one minute nor the check that the
+pump's signal can be trusted. Where the pump's signal follows the flame, leave them out. In the
+Template helper's additional options, set its **Delay on** to one minute, so that a start, when
+both are off for a moment, does not show. The helper's delay also delays the other lines, and is
+not VT's activation delay.
 
 **When a sensor goes quiet.** VT puts a zone into its safety mode when it gets no new value from
 the room or outdoor sensor for its safety delay, 60 minutes by default. This applies while the
@@ -2183,31 +2186,39 @@ calls. Nothing written to the boiler changes, nothing in control reads the senso
 depends on it.
 
 **Whether it works: `boiler_pauses`.** With the setting on, the sensor has the attribute
-`boiler_pauses`. `waiting_for_pump` means: not yet, the pump was not seen running on after a burn;
-the sensor works as with the setting off. `counted` means the plugin trusts the pump's signal and
-tells the pauses. **Pump running** may be any binary sensor, so the plugin trusts it only after it
-has seen it on for 30 seconds in a row, with the burner known off, after a burn for heating with
-no hot water: the pump's run-on. It takes one such burn. A signal that follows the flame, or a
-plug's limit set between the pump alone and the burner, goes off with the flame and never earns
-trust, and neither does a signal stuck at off. The trust is lost when the signal reads off for a
-minute while the burner heats. After hot water, for two minutes and until the signal has been seen
-off once, nothing is judged, as a tank's pump may run on for minutes: so after hot water the
-pump's signal must be seen off once before it can earn trust again. The trust is kept in memory
-only. It starts anew after a restart of Home Assistant or a reload of the plugin, and until the
-first run-on is seen the sensor is as with the setting off. A boiler with no run-on never earns it.
+`boiler_pauses`. `waiting_for_pump` means: not yet, the pump was not seen running on after a burn.
+The sensor then works as with the setting off. `counted` means the plugin trusts the pump's signal
+and tells the pauses.
+
+**Pump running** may be any binary sensor, so the plugin trusts it only after a test. After a burn
+for heating with no hot water, it must see the signal on for 30 seconds in a row, with the burner
+known off: the pump's run-on. It takes one such burn. A signal that follows the flame, or a plug's
+limit set between the pump alone and the burner, goes off with the flame and never earns trust.
+Neither does a signal stuck at off.
+
+The trust is lost when the signal reads off for a minute while the burner heats. After hot water,
+nothing is judged for two minutes and until the signal has been seen off once, as a tank's pump may
+run on for minutes. So after hot water the signal must be seen off once before it can earn trust
+again. The trust is kept in memory only. Saving the setting reloads the plugin, so it always
+begins at `waiting_for_pump`, and so does a restart of Home Assistant or a reload of the plugin.
+
+**Where it stays at `waiting_for_pump`.** After a few burns for heating with no hot water, check
+that **Pump running** is the boiler's own pump, and that it stays on at least 30 seconds after the
+flame goes out. A signal that follows the flame, or a boiler with no run-on, never earns trust.
+Then leave the setting off: it changes nothing.
 
 **Pump running must be the boiler's own pump,** never a circuit's pump or a tank's. A circuit's
 pump that also runs on after a burn would pass for the boiler's own.
 
-**The setting is shown** only where it can work: control set up, **Flame** and **Pump running**
-picked, and a hot-water signal picked, or a boiler type that heats no hot water. A setting stored
-as on stays shown, so that you can turn it off. "Restore advanced settings to their defaults" turns
-it off.
+**The setting is shown** at the advanced level, only where it can work: control set up, **Flame**
+and **Pump running** picked, and a hot-water signal picked, or a boiler type that heats no hot
+water. A setting stored as on stays shown, so that you can turn it off. "Restore advanced settings
+to their defaults" turns it off.
 
 **A boiler that reports no pump.** If the boiler's power can be measured, a metering plug on its
 mains gives a pump signal. In Home Assistant: Settings → Devices & services → Helpers → Create
-helper → Threshold. Pick the plug's power sensor as the entity and set only the **Upper limit**,
-with the hysteresis at 0, its default. Pick the helper as **Pump running**.
+helper → Threshold Sensor. Pick the plug's power sensor as the **Input sensor** and set only the
+**Upper limit**, with the **Hysteresis** at 0, its default. Pick the helper as **Pump running**.
 
 To find the limit, look at the plug's power history in each state: everything standing still, the
 pump alone, and the burner burning. Put the limit between the standing power and the pump's power

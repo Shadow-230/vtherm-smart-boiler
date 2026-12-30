@@ -2070,11 +2070,11 @@ wstrzymuje nauki żadnej strefy; użyj czujnika tak:
   startuje impulsu kalibracji o godzinach, o których brakowało go w jednym z dwóch poprzednich
   dni. Od SmartPI 1.2 liczy się tylko długa przerwa: ponad 30 minut naraz albo ponad ćwierć tych
   godzin; krótkie przerwy, takie jak grzanie ciepłej wody, już nie wstrzymują kalibracji. SmartPI
-  1.2 chce, by czujnik był włączony tylko wtedy, gdy do grzejników nie dochodzi żadne ciepło:
-  przy wyłączonym ustawieniu **Licz przerwy, które kocioł robi sam**, czyli domyślnie, czujnik
+  1.2 chce, by czujnik był włączony tylko wtedy, gdy do grzejników nie dochodzi żadne ciepło.
+  Przy wyłączonym ustawieniu **Licz przerwy, które kocioł robi sam**, czyli domyślnie, czujnik
   wtyczki jest wyłączony, gdy wtyczka trzyma kocioł w grzaniu, także gdy palnik sam gaśnie na
   chwilę między cyklami pracy. Przy włączonym czujnik jest włączony także w przerwie, w której
-  stoi pompa, a kocioł, który robi przerwy często, może wstrzymywać kalibracje
+  stoi pompa. Kocioł, który robi przerwy często, może wtedy wstrzymywać kalibracje
   ([Przerwy, które kocioł robi sam](#przerwy-które-kocioł-robi-sam)).
 - **SmartPI 0.6.x** nie ma takiego ustawienia. Automatyzacja może wyłączać jego naukę, gdy czujnik
   jest włączony, i włączać ją w pozostałych przypadkach, własną akcją SmartPI
@@ -2130,16 +2130,20 @@ binarnego, z takim stanem, z twoimi encjami w miejscu trzech przykładowych:
 
 Jest włączony, gdy urządzenie liczone przez VT woła o ciepło, a kocioł centralny VT nie wzywa (bez
 jego opóźnienia włączenia), kocioł grzeje ciepłą wodę albo zgłasza usterkę. Pomiń wiersz ciepłej
-wody, jeśli twój kocioł grzeje pomieszczenia i ciepłą wodę jednocześnie. Dwa ostatnie wiersze
-szablonu są opcjonalne: dodają przerwę, którą kocioł robi sam, gdy palnik i pompa są wyłączone,
-tak jak robi to ustawienie **Licz przerwy, które kocioł robi sam** przy sterowaniu. Użyj ich
-dopiero po przeczytaniu [Przerwy, które kocioł robi sam](#przerwy-które-kocioł-robi-sam):
-szablon nie ma żadnych sprawdzeń wtyczki, ani czekania przez minutę, ani sprawdzenia, czy sygnałowi
-pompy można ufać. Jeśli sygnał pompy idzie za płomieniem, pomiń je. W opcjach pomocnika ustaw
-**Opóźnienie włączenia** na jedną minutę, aby start, gdy oba są przez chwilę wyłączone, się nie
-pokazał; opóźnia to też pozostałe wiersze. Wybierz go w SmartPI 1.0
-lub nowszym jak wyżej. Atrybut `central_boiler_manager` należy do VT (sprawdzone w VT 10.6.5,
-12.0.0 i 12.1.1); wtyczka go nie czyta.
+wody, jeśli twój kocioł grzeje pomieszczenia i ciepłą wodę jednocześnie.
+
+Wybierz go w SmartPI 1.0 lub nowszym jak wyżej. Atrybut `central_boiler_manager` należy do VT
+(sprawdzone w VT 10.6.5, 12.0.0 i 12.1.1); wtyczka go nie czyta.
+
+Dwa ostatnie wiersze szablonu są opcjonalne. Dodają przerwę, którą kocioł robi sam: palnik i
+własna pompa kotła są wyłączone, tak jak robi to ustawienie **Licz przerwy, które kocioł robi
+sam** przy sterowaniu. Użyj ich dopiero po przeczytaniu
+[Przerwy, które kocioł robi sam](#przerwy-które-kocioł-robi-sam). Szablon nie ma żadnych
+sprawdzeń wtyczki, ani czekania przez minutę, ani sprawdzenia, czy sygnałowi pompy można ufać.
+Jeśli sygnał pompy idzie za płomieniem, pomiń je. W dodatkowych opcjach pomocnika Szablon ustaw
+jego **Opóźnienie włączenia** (Delay on) na jedną minutę, aby start, gdy oba są przez chwilę
+wyłączone, się nie pokazał. Opóźnienie pomocnika opóźnia też pozostałe wiersze i nie jest
+opóźnieniem włączenia VT.
 
 **Gdy czujnik milczy.** VT przełącza strefę w tryb bezpieczny, gdy przez czas opóźnienia
 bezpieczeństwa, domyślnie 60 minut, nie dostaje nowej wartości z czujnika pokojowego albo
@@ -2262,32 +2266,41 @@ pompę, albo gdy żaden pokój nie woła. To, co wtyczka zapisuje do kotła, si�
 sterowaniu nie czyta tego czujnika i żaden alarm od niego nie zależy.
 
 **Czy to działa: `boiler_pauses`.** Przy włączonym ustawieniu czujnik ma atrybut `boiler_pauses`.
-`waiting_for_pump` znaczy: jeszcze nie, nie widać było, by pompa pracowała po zgaśnięciu palnika;
-czujnik działa jak przy wyłączonym ustawieniu. `counted` znaczy, że wtyczka ufa sygnałowi pompy i
-liczy przerwy. **Pompa pracuje** może być dowolnym czujnikiem binarnym, więc wtyczka ufa mu dopiero,
-gdy zobaczy go włączonego przez 30 sekund bez przerwy, przy wiadomym wyłączonym palniku, po
-spalaniu na ogrzewanie bez ciepłej wody: to dobieg pompy. Wymaga to jednego takiego spalania.
-Sygnał, który idzie za płomieniem, albo próg wtyczki ustawiony między samą pompą a palnikiem, gaśnie
-razem z płomieniem i nigdy nie zyska zaufania; tak samo sygnał zawieszony na „wyłączony”. Zaufanie
-przepada, gdy sygnał pokazuje „wyłączony” przez minutę, gdy palnik grzeje. Po ciepłej wodzie, przez
-dwie minuty i dopóki sygnał nie był raz widziany jako wyłączony, nic nie jest oceniane, bo pompa
-zasobnika może pracować kilka minut po poborze: po ciepłej wodzie sygnał pompy musi więc raz być
-widziany jako wyłączony, zanim znów zyska zaufanie. Zaufanie jest tylko w pamięci. Po restarcie
-Home Assistanta albo przeładowaniu wtyczki zaczyna się od nowa, a do pierwszego widzianego dobiegu
-czujnik działa jak przy wyłączonym ustawieniu. Kocioł bez dobiegu nigdy go nie zyska.
+`waiting_for_pump` znaczy: jeszcze nie, nie widać było, by pompa pracowała po zgaśnięciu palnika.
+Czujnik działa wtedy jak przy wyłączonym ustawieniu. `counted` znaczy, że wtyczka ufa sygnałowi
+pompy i liczy przerwy.
+
+**Pompa pracuje** może być dowolnym czujnikiem binarnym, więc wtyczka ufa mu dopiero po próbie. Po
+spalaniu na ogrzewanie bez ciepłej wody musi zobaczyć sygnał włączony przez 30 sekund bez przerwy,
+przy wiadomym wyłączonym palniku: to dobieg pompy. Wymaga to jednego takiego spalania. Sygnał, który
+idzie za płomieniem, albo próg wtyczki ustawiony między samą pompą a palnikiem, gaśnie razem z
+płomieniem i nigdy nie zyska zaufania. Tak samo sygnał zawieszony na „wyłączony”.
+
+Zaufanie przepada, gdy sygnał pokazuje „wyłączony” przez minutę, gdy palnik grzeje. Po ciepłej
+wodzie przez dwie minuty i dopóki sygnał nie był raz widziany jako wyłączony, nic nie jest oceniane,
+bo pompa zasobnika może pracować kilka minut. Po ciepłej wodzie sygnał musi więc raz być widziany
+jako wyłączony, zanim znów zyska zaufanie. Zaufanie jest tylko w pamięci. Zapis ustawienia
+przeładowuje wtyczkę, więc zawsze zaczyna od `waiting_for_pump`; tak samo restart Home Assistanta
+albo przeładowanie wtyczki.
+
+**Gdy zostaje przy `waiting_for_pump`.** Po kilku spalaniach na ogrzewanie bez ciepłej wody
+sprawdź, czy **Pompa pracuje** to własna pompa kotła i czy zostaje włączona co najmniej 30 sekund po
+zgaśnięciu płomienia. Sygnał, który idzie za płomieniem, albo kocioł bez dobiegu nigdy nie zyska
+zaufania. Zostaw wtedy ustawienie wyłączone: nic nie zmienia.
 
 **Pompa pracuje musi być własną pompą kotła,** nigdy pompą obiegu ani zasobnika. Pompa obiegu, która
 też chodzi po spalaniu, uchodziłaby za pompę kotła.
 
-**Ustawienie jest pokazane** tylko tam, gdzie może działać: sterowanie ustawione, wskazane
-**Płomień** i **Pompa pracuje**, a także sygnał ciepłej wody albo typ kotła, który jej nie grzeje.
-Zapisane jako włączone zostaje pokazane, byś mógł je wyłączyć. „Przywróć domyślne ustawienia
-zaawansowane” je wyłącza.
+**Ustawienie jest pokazane** na poziomie zaawansowanym, tylko tam, gdzie może działać: sterowanie
+ustawione, wskazane **Płomień** i **Pompa pracuje**, a także sygnał ciepłej wody albo typ kotła,
+który jej nie grzeje. Zapisane jako włączone zostaje pokazane, byś mógł je wyłączyć. „Przywróć
+domyślne ustawienia zaawansowane” je wyłącza.
 
 **Kocioł, który nie podaje pompy.** Jeśli da się zmierzyć moc kotła, sygnał pompy może dać
 inteligentna wtyczka pomiarowa na jego zasilaniu. W Home Assistancie: Ustawienia → Urządzenia i
-usługi → Pomocnicy → Utwórz pomocnika → Próg (Threshold). Jako encję wskaż czujnik mocy wtyczki i
-ustaw tylko **Górny próg**, z histerezą 0, czyli domyślną. Wskaż pomocnika jako **Pompa pracuje**.
+usługi → Pomocnicy → Utwórz pomocnika → Sensor progowy. Jako **Sensor wejściowy** wskaż czujnik mocy
+wtyczki i ustaw tylko **Górny limit**, a pole **Opóźnienie** (to histereza, czyli zapas wokół
+limitu) zostaw na 0, czyli domyślnie. Wskaż pomocnika jako **Pompa pracuje**.
 
 Aby znaleźć próg, obejrzyj historię mocy wtyczki w każdym stanie: wszystko stoi, sama pompa i
 palnik pali. Ustaw próg między mocą postoju a mocą samej pompy. Przewodnik nie podaje wartości: różni

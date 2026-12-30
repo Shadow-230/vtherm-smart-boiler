@@ -427,7 +427,7 @@ Fine-Grained Demand on 2026-12-14 and are kept here as the record.
       count, and from what opening.
   - Never offered as a replacement for a bypass the boiler's maker asks for: the sum of openings only
     stands in for the flow, which depends on the valves, the pipes and the pump.
-- **W64 "Gives no heat" also in the boiler's own pauses** (the owner, 2026-12-30), for 0.3.3, plan first:
+- **W64 "Gives no heat" also in the boiler's own pauses** (the owner, 2026-12-30), built, for the next release:
   [`plan-w64-boiler-pause.md`](plan-w64-boiler-pause.md). SmartPI 1.2.1 makes up for pauses of the boiler shorter than 30 minutes that this sensor shows.
   The sensor does not show the ones the boiler makes by itself: VT calls, the burner is off and the
   pump stands. Whether a room then goes above its setpoint is SmartPI's to handle, not the plugin's

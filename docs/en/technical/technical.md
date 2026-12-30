@@ -264,10 +264,9 @@ docs/                                     the documentation, one folder per lang
   answer by its code. The status tool's `control` tells what keeps control from running, as Control
   state does (`blockers`, `latched_by`, each with its texts), and the alarms tool's
   `cannot_be_judged` each alarm's reason where its entity gives one (`reason`, `reason_text`). The
-status tool's `control` also tells whether "Gives no heat" is on (`no_heat`, `no_heat_reason` with
-`no_heat_reason_text`) and `boiler_pauses` with `boiler_pauses_text`, each empty while it cannot
-be told. The
-  settings tool (I22.20) tells the settings in force grouped as the
+  status tool's `control` also tells whether "Gives no heat" is on (`no_heat`, `no_heat_reason`
+  with `no_heat_reason_text`) and `boiler_pauses` with `boiler_pauses_text`, each empty while it
+  cannot be told. The settings tool (I22.20) tells the settings in force grouped as the
   settings' menu (`config_flow.SETTING_GROUPS`), each value with its unit, its default, whether it
   differs and its source (`yours`, `default`, or `measured` for the building's values), and under
   `worked_out` what the plugin reads or works out, with where from (VT's thresholds and activation
