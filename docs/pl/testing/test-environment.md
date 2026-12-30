@@ -467,8 +467,8 @@ widać też powrót z podłogi i położenie zaworu (`sensor.boiler_sim_mixing_r
 `sensor.boiler_sim_mixing_valve_position`). Obie role sterują zaworem na dwa sposoby, które daje
 wtyczka:
 
-- stand-alone: napęd A, sterownik, który przyjmuje temperaturę docelową,
-  `number.boiler_sim_mixing_target` (20–55 °C, na starcie 30 °C); zaworem rusza sam sterownik;
+- stand-alone: napęd A, regulator, który przyjmuje temperaturę docelową,
+  `number.boiler_sim_mixing_target` (20–55 °C, na starcie 30 °C); zaworem rusza sam regulator;
 - encja: napęd B, zawór, który przyjmuje położenie, `number.boiler_sim_mixing_valve` (0–100 %,
   na starcie zamknięty); zaworem rusza wtyczka własną pętlą.
 
@@ -478,7 +478,7 @@ oznaczony jako podłogówka; „zawór mieszający prowadzony przez wtyczkę”;
 czujnik wody zmieszanej podany wyżej; własna krzywa (nachylenie, które daje jej pokój z podłogówką, 0.5, zapisane przy zapisie; bez
 przesunięcia — to strony, I28.9); napęd i
 jego encja; potwierdzony własny ogranicznik bezpieczeństwa podłogi. Pierwszy obieg zachowuje
-sypialnię i łazienkę. Symulator pamięta polecenie zaworu i temperaturę docelową sterownika przez
+sypialnię i łazienkę. Symulator pamięta polecenie zaworu i temperaturę docelową regulatora przez
 restart. Instancję skonfigurowaną wcześniej trzeba wyczyścić, wdrożyć z tą konfiguracją i
 skonfigurować od nowa.
 
@@ -511,7 +511,7 @@ niezauważony), `relay_wifi_loss`, `relay_switch` (automatyka albo jego przycisk
 zapisach); przy obiegu z zaworem mieszającym `fail_signal` z `mixed_water` (czujnik wody
 zmieszanej niedostępny; także `mixing_return`, `mixing_valve`, `mixing_target` — sama encja),
 `stick_mixing_valve` (zawór zablokowany tam, gdzie stoi, choć polecenia nadal dochodzą) i
-`ignore_mixing_target` (sterownik trzyma własną temperaturę docelową, z `read_back` widoczną na
+`ignore_mixing_target` (regulator trzyma własną temperaturę docelową, z `read_back` widoczną na
 jego encji); a w każdej konfiguracji `ignition_faults` (nieudane starty i zaniki płomienia podnoszą
 liczniki) i `reset_ignition_counters` (oba liczniki z powrotem na 0, tak jak zeruje je serwisant)
 — oraz własnej usługi atrapy `opentherm_gw.reset_gateway` i opcji (przez nie przełącza się sterowanie: „Tryb sterowania”, „Sterowanie włączone”, I11), a także
@@ -766,7 +766,7 @@ a kocioł musi grzać w 80 % z nich; z nich liczą się tylko odczyty, gdy pali 
 - MV1: wzywają wszystkie pokoje. Woda z kotła to krzywa grzejników (cel w stanie sterowania,
   czujnik „Woda z krzywej teraz”), wyżej niż cel podłogi plus 5 K. Woda zmieszana dochodzi do celu
   podłogi z dokładnością 1.5 K i przez 5 minut nie odchodzi od niego dalej niż o 2 K. A: cel
-  sterownika to cel obiegu; B: zawór nie jest ani zamknięty, ani całkiem otwarty. Żadnego alarmu
+  regulatora to cel obiegu; B: zawór nie jest ani zamknięty, ani całkiem otwarty. Żadnego alarmu
   mieszania.
 - MV2: wzywa tylko salon. Woda z kotła to cel podłogi plus 5 K, z powodem `mixing_only`, niżej niż
   krzywa grzejników, i taka jest ostatnio zapisana nastawa. Woda zmieszana dochodzi do celu.
@@ -786,10 +786,10 @@ a kocioł musi grzać w 80 % z nich; z nich liczą się tylko odczyty, gdy pali 
   słusznie wybiera wtedy rampę. Na A zostaje rampa i nic z tego nie jest sprawdzane.
 - MV4: za gorąca woda zmieszana. Na zewnątrz −15 °C, wzywają wszystkie pokoje, woda z kotła ma
   około 55 °C. Czas do zamknięcia liczy się od początku ostatniego nieprzerwanego odcinka powyżej
-  45 + 2 °C przed alarmem, nie od pierwszego przekroczenia (L52). A: skrypt zapisuje najwyższy cel sterownika i każe mu pomijać każdy następny
+  45 + 2 °C przed alarmem, nie od pierwszego przekroczenia (L52). A: skrypt zapisuje najwyższy cel regulatora i każe mu pomijać każdy następny
   (`ignore_mixing_target`). B: skrypt przez 160 s zapisuje zawór całkiem otwarty, potem go blokuje
   (`stick_mixing_valve`). Około 60 s po tym, jak woda zmieszana przekroczy 45 + 2 °C, zawór jest
-  zamknięty: stan napędu `safety`, `too_hot`, zamknięcie zapisane (A: najniższy cel sterownika,
+  zamknięty: stan napędu `safety`, `too_hot`, zamknięcie zapisane (A: najniższy cel regulatora,
   20 °C; B: 0 %), `alarm_mixed_water_too_hot` włączony, w dzienniku `mixing_closed`. Około 180 s
   po tym zamknięciu, gdy woda nadal jest za gorąca: `alarm_mixing_valve_not_closing` włączony i
   woda z kotła ograniczona do 45 °C. Potem usterka się kończy; woda zmieszana musi wrócić do 45 °C
@@ -811,10 +811,10 @@ a kocioł musi grzać w 80 % z nich; z nich liczą się tylko odczyty, gdy pali 
   napędu `safety`, `sensor_lost`, jego polecenie zamyka zawór (B: zawór zamknięty), w dzienniku
   `mixing_closed`. Na obu napędach zamknięcie liczy się tylko wtedy, gdy zostało zapisane po utracie
   czujnika. Grzejniki nadal grzeją. Czujnik wraca: alarm gaśnie, a napęd znów reguluje.
-- MV6: oddanie sterowania. A: skrypt ustawia cel sterownika na 50 °C, sterowanie go przejmuje, a
+- MV6: oddanie sterowania. A: skrypt ustawia cel regulatora na 50 °C, sterowanie go przejmuje, a
   wyłączenie sterowania zapisuje z powrotem 45 °C, maksimum obiegu; potem to samo z własnymi
-  30 °C sterownika, które wracają jako 30 °C. B: sterowanie otwiera zawór, a wyłączenie
-  sterowania zapisuje 0 % i zawór się zamyka. Na końcu wraca początkowy cel sterownika.
+  30 °C regulatora, które wracają jako 30 °C. B: sterowanie otwiera zawór, a wyłączenie
+  sterowania zapisuje 0 % i zawór się zamyka. Na końcu wraca początkowy cel regulatora.
 - MV7: stały cel. Formularz obiegu dostaje stałe 35 °C. Cel obiegu to 35 °C, woda z kotła to
   wyższa z krzywej grzejników i 40 °C, a woda zmieszana dochodzi do 35 °C. Na końcu formularz
   wraca do krzywej (nachylenie 0.5, bez przesunięcia).

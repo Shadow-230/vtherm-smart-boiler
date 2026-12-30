@@ -376,7 +376,7 @@ describe("the installation's drawing (I28.5)", () => {
       expect(view.warnings[0].text).toBe("the controller takes no value up to the circuit's highest temperature");
       expect(view.warnings[0].text).not.toMatch(/closed/);
       const pl = schematicView(inputs([...heating, controlState([stuck])], [RADIATORS, floor], "pl"));
-      expect(pl.warnings[0].text).toBe("sterownik nie przyjmuje żadnej wartości do najwyższej temperatury obiegu");
+      expect(pl.warnings[0].text).toBe("regulator nie przyjmuje żadnej wartości do najwyższej temperatury obiegu");
       const now = circuitsNow(inputs([...heating, controlState([stuck])], [RADIATORS, floor]));
       expect(now.find((c) => c.id === "floor")?.warning).toBe(
         "the controller takes no value up to the circuit's highest temperature",

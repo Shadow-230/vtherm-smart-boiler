@@ -1510,6 +1510,49 @@ async def test_the_settings_tell_a_mixing_valve_s_fields_only_where_in_force(
     assert told["circuits.2.max_flow"]["value"] == 45.0
 
 
+@pytest.mark.parametrize(
+    ("floor", "default", "differs"),
+    [
+        # The only circuit (it lists no room) with a floor marked: whether radiators share the
+        # curve is not known, so no default and nothing to differ from.
+        ({"underfloor": ["climate.a"]}, None, None),
+        ({}, 1.2, False),  # the only circuit with no floor marked
+        (
+            {"zones": ["climate.a", "climate.b"], "underfloor": ["climate.a", "climate.b"]},
+            0.5,
+            True,
+        ),
+        ({"zones": ["climate.a", "climate.b"], "underfloor": ["climate.a"]}, 1.2, False),
+        (  # fed by single devices: its rooms are listed, so it has a default like any other
+            {
+                "zones": ["climate.a"],
+                "underfloor": ["climate.a"],
+                "devices": {"climate.a": ["switch.loop"]},
+            },
+            0.5,
+            True,
+        ),
+    ],
+    ids=["only_circuit_floor", "only_circuit", "all_floor", "floor_and_radiators", "devices"],
+)
+async def test_the_settings_tell_a_valve_slope_default_where_the_circuit_lists_its_rooms(
+    rig: Rig, floor: dict[str, Any], default: float | None, differs: bool | None
+) -> None:
+    """The slope told for a stored 1.2: a circuit that lists its rooms — one fed by single
+    devices too — gets its rooms' slope as the default; only the only circuit (no room listed)
+    with a floor marked has none, and ``differs`` is None."""
+    await exposed_rig(rig)
+    coordinator = rig.entry.runtime_data if rig.entry else None
+    assert coordinator is not None
+    ask = plugin_llm.Ask(rig.hass, coordinator, page_texts("en"), "°C", ASSISTANT)
+    circuit = {"id": "main", "control": "mixing_valve", "max_flow": 45.0, "mixing_slope": 1.2}
+    options = {**coordinator.config_entry.options, "circuits": [circuit | floor]}
+    told = settings_of({"groups": plugin_llm._setting_groups(ask, options)})
+    slope = told["circuits.1.mixing_slope"]
+    assert slope["value"] == 1.2
+    assert (slope["default"], slope["differs"]) == (default, differs)
+
+
 @pytest.mark.parametrize("stored", [4.0, "fast", 99.0])
 async def test_the_settings_tell_the_fall_rate_where_its_form_asks_it_and_not_where_hidden(
     rig: Rig, stored: object

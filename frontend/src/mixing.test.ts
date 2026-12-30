@@ -216,7 +216,7 @@ describe("a mixing valve in words", () => {
         "the controller takes no value up to the circuit's highest temperature",
       );
       expect(stateWords(now({ state: "no_value", safety }), pl)).toBe(
-        "sterownik nie przyjmuje żadnej wartości do najwyższej temperatury obiegu",
+        "regulator nie przyjmuje żadnej wartości do najwyższej temperatury obiegu",
       );
       for (const t of [en, pl]) expect(stateWords(now({ state: "no_value", safety }), t)).not.toMatch(/closed|zamknięty/);
     }
@@ -238,7 +238,7 @@ describe("a mixing valve in words", () => {
     expect(detail.parts).not.toContain(detail.warning);
     expect(detail.warning).not.toMatch(/closed/);
     const lost = mixingDetail(null, now({ state: "no_value", safety: "sensor_lost", mixed: null }), "pl", pl);
-    expect(lost.warning).toBe("sterownik nie przyjmuje żadnej wartości do najwyższej temperatury obiegu");
+    expect(lost.warning).toBe("regulator nie przyjmuje żadnej wartości do najwyższej temperatury obiegu");
   });
 
   it("says A's command as the setpoint sent and B's as the valve's position", () => {

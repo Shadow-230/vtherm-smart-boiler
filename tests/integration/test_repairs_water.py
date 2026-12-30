@@ -712,6 +712,25 @@ async def test_the_stored_mixer_and_water_without_the_floors_answer_are_asked_it
     assert circuit_blockers(EntryConfig.from_options(entry.options).installation) == {}
 
 
+async def test_a_steep_slope_stored_is_kept_and_never_told_of_when_the_repair_makes_it_a_floor(
+    hass: HomeAssistant, entities: dict[str, str]
+) -> None:
+    """The form's warning of a floor that keeps a steep curve is the options form's only: here the
+    answer "yes" asks the floor's own-water confirmation and no more, and the slope stays."""
+    steep = OTHER | NO_ANSWER_FLOOR | {"water_choice": "own_curve", "water_slope": 1.2}
+    entry = entry_of(hass, house(entities, STRAIGHT | {"water_choice": "main_curve"}, steep))
+    flow_, form = await opened(hass, entry)
+    assert form["step_id"] == "other"
+    answers = {"has_mixer": "no", "unmixed_underfloor": "yes", "water_choice": "own_curve"}
+    told = await ask(flow_, form, answers | {"max_flow": 45})
+    assert confirms(told, "confirm_floor")  # its own step, no unknown one
+    assert (await flow_.async_step_save())["type"] == "create_entry"
+    stored = circuit_of(entry, 2)
+    assert (stored["unmixed_underfloor"], stored["water_choice"]) == ("yes", "own_curve")
+    assert (stored["water_slope"], stored["max_flow"]) == (1.2, 45)  # the answer is not lost
+    assert report(hass, entry) is None
+
+
 async def test_the_floors_confirmation_names_the_water_it_gets_and_back_confirms_nothing(
     hass: HomeAssistant, entities: dict[str, str]
 ) -> None:
