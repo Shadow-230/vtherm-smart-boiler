@@ -661,7 +661,8 @@ def _control(ask: Ask) -> dict[str, Any] | None:
         ),
         "rooms_calling": status.demand_count,
         # I12.9: "Gives no heat" — ``None`` while it cannot be told, control off included — and its
-        # reason; W64: whether the boiler's own pauses count yet, ``None`` with the switch off.
+        # reason; W64: whether the boiler's own pauses count yet, ``None`` with the switch off and
+        # while control is off.
         "no_heat": no_heat.on,
         "no_heat_reason": no_heat_reason,
         "no_heat_reason_text": ask.text("binary_sensor", "no_heat", "reason", no_heat_reason),

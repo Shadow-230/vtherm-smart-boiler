@@ -14,10 +14,15 @@ burn for heating it reads on for ``OVERRUN_PROOF_S`` without a break with the fl
 pump's overrun. A signal that follows the flame, or a threshold between "the pump alone" and
 "burning", goes off with the flame and never earns it. A burn for heating is one control heated
 in — VT's stop may have ended it — with hot water known off through it and since. Belief is lost
-when the signal reads off for ``BELIEF_LOST_S`` in such a burn, until earned again. During a
-hot-water draw and ``DRAW_QUIET_S`` after it nothing is judged for belief, either way: a tank's own
-pump runs then. A boiler with no overrun never earns it, and a circuit's pump that runs on after
-a burn does: the texts say to pick the boiler's own.
+when the signal reads off for ``BELIEF_LOST_S`` in such a burn, until earned again. A boiler with
+no overrun never earns it, and a circuit's pump that runs on after a burn does: the texts say to
+pick the boiler's own.
+
+During a hot-water draw nothing is judged for belief, either way, nor after it until
+``DRAW_QUIET_S`` have passed and the signal has once read off, hot water known off: a tank's own
+pump may run on for minutes, through a whole short burn for heating, and would pass for the
+boiler's overrun. Not known is not "off" here either. Belief already earned stays. A burn that
+began in this quiet and goes on after it is judged from then on.
 
 The state is kept in memory only.
 """
@@ -73,6 +78,7 @@ class PauseState:
     overrun_since: float | None = None  # the pump on since the burn for heating went out
     pump_off_since: float | None = None  # the pump read off since, in a burn for heating
     draw_at: float | None = None  # hot water last seen
+    off_since_draw: bool = False  # the pump read off since then, hot water known off
 
 
 def _count_from(since: float | None, now: float) -> float:
@@ -101,7 +107,10 @@ def follow_boiler_pause(state: PauseState, seen: PauseSeen, now: float) -> Pause
     draw_at = state.draw_at
     if seen.dhw is True or (draw_at is not None and draw_at > now):
         draw_at = now  # a draw now; one later than now counts as now (C9)
-    quiet = draw_at is not None and now - draw_at <= DRAW_QUIET_S
+    off_since_draw = seen.dhw is not True and (
+        state.off_since_draw or (seen.dhw is False and seen.pump is False)
+    )
+    quiet = draw_at is not None and (now - draw_at <= DRAW_QUIET_S or not off_since_draw)
     burn = _follow_burn(state.burn, seen, quiet)
     believed = state.believed
     overrun_since: float | None = None
@@ -112,7 +121,7 @@ def follow_boiler_pause(state: PauseState, seen: PauseSeen, now: float) -> Pause
     elif burn is _Burn.HEATING and seen.pump is False and not quiet:
         pump_off_since = _count_from(state.pump_off_since, now)
         believed = believed and now - pump_off_since < BELIEF_LOST_S
-    # Hot water's quiet time judges the belief alone: the pause needs hot water off only now.
+    # The quiet after a draw is for the belief alone: the pause needs hot water off only now.
     off = seen.flame is False and seen.pump is False and seen.dhw is False
     holds = believed and seen.heating and off
     since = _count_from(state.since, now) if holds else None
@@ -125,6 +134,7 @@ def follow_boiler_pause(state: PauseState, seen: PauseSeen, now: float) -> Pause
         overrun_since=overrun_since,
         pump_off_since=pump_off_since,
         draw_at=draw_at,
+        off_since_draw=off_since_draw,
     )
 
 

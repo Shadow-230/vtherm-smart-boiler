@@ -1542,10 +1542,10 @@ def _mapped_now(
     options: Mapping[str, Any], key: str, panel: str, answers: Mapping[str, Any] | None
 ) -> bool:
     """Whether a signal is mapped as ``panel``'s form answers it so far — a field of its own,
-    left empty or not — else as stored."""
+    left empty or not — else as stored; one stored empty maps nothing, as the config reads it."""
     if answers is not None and key in PANEL_SIGNALS[panel]:
         return answers.get(key) not in (None, "")
-    return key in _stored_signals(options)
+    return bool(_stored_signals(options).get(key))
 
 
 def panel_signals(
@@ -1605,7 +1605,7 @@ def _count_pauses_shown(options: Mapping[str, Any], answers: Mapping[str, Any] |
         and has_control_section(options)
         and not control_mode_off(options)
         and all(_mapped_now(options, key, HEATING, answers) for key in ("flame", "pump_running"))
-        and (not heats_hot_water(options) or "dhw_active" in _stored_signals(options))
+        and (not heats_hot_water(options) or _mapped_now(options, "dhw_active", HOT_WATER, None))
     )
 
 
@@ -4835,7 +4835,8 @@ def restore_advanced_defaults(options: dict[str, Any]) -> None:
     """Drop every tuning value only the advanced level shows, so its default applies again.
     Facts about the installation — what is mapped, the boiler, circuits, zones, values the user
     entered — stay (``docs/en/specification/scope.md`` principle 10), and so do the monitor's
-    periods."""
+    periods. Of the boiler's section only "Count the boiler's own pauses" goes (W64): it is a
+    choice, where the bypass, the modulation's meaning and the rest are facts."""
     monitor = options.get(MONITOR, {})
     kept = {key: monitor[key] for key in MONITOR_KEPT if key in monitor}
     if kept:
@@ -4845,6 +4846,9 @@ def restore_advanced_defaults(options: dict[str, Any]) -> None:
     control = options.get(CONTROL, {})
     for key in CONTROL_ADVANCED_KEYS:
         control.pop(key, None)
+    boiler = options.get(BOILER)
+    if isinstance(boiler, dict):  # one of another shape stays, to be fixed (P-70)
+        boiler.pop(COUNT_PAUSES, None)
 
 
 ADVANCED_SIGNALS = tuple(key for key, (_f, simple) in SIGNAL_FIELDS.items() if not simple)

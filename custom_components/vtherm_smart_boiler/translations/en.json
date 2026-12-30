@@ -94,7 +94,7 @@
           "weather": "Its temperature stands in for a missing or suspect outdoor sensor; its forecasts are recorded for later. No data leaves Home Assistant.",
           "max_ch_setpoint": "The highest water temperature in heating; control never writes above it. Too low: heating counts as hot water, and rooms stay cold in hard frost.",
           "bypass": "Tick with an automatic bypass valve, a low-loss header or another way for the water the plugin does not see, such as a radiator outside VT: the low-flow warning is then off. A wrong tick gives false warnings or misses a real one.",
-          "count_pauses": "Turns “Gives no heat” on also while the boiler pauses with its pump off. First set hot-water heating, a water sensor and this sensor in SmartPI 1.2.1, or rooms may get colder. Calibrations may wait. Not with a buffer or low-loss header."
+          "count_pauses": "Turns “Gives no heat” on also while the boiler pauses, its pump off. First set hot-water heating, a water sensor and this sensor in the rooms' algorithm, or rooms may get colder. Calibrations may wait. Not with a buffer or low-loss header."
         }
       },
       "hot_water": {
@@ -678,7 +678,7 @@
           "weather": "Its temperature stands in for a missing or suspect outdoor sensor; its forecasts are recorded for later. No data leaves Home Assistant.",
           "max_ch_setpoint": "The highest water temperature in heating; control never writes above it. Too low: heating counts as hot water, and rooms stay cold in hard frost.",
           "bypass": "Tick with an automatic bypass valve, a low-loss header or another way for the water the plugin does not see, such as a radiator outside VT: the low-flow warning is then off. A wrong tick gives false warnings or misses a real one.",
-          "count_pauses": "Turns “Gives no heat” on also while the boiler pauses with its pump off. First set hot-water heating, a water sensor and this sensor in SmartPI 1.2.1, or rooms may get colder. Calibrations may wait. Not with a buffer or low-loss header."
+          "count_pauses": "Turns “Gives no heat” on also while the boiler pauses, its pump off. First set hot-water heating, a water sensor and this sensor in the rooms' algorithm, or rooms may get colder. Calibrations may wait. Not with a buffer or low-loss header."
         }
       },
       "hot_water": {

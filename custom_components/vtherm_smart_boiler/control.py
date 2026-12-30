@@ -1189,7 +1189,8 @@ class ControlStatus:
     # I12.9: whether the boiler gives the rooms no heat now, and why (``core.boiler_call``).
     no_heat: NoHeat = NO_HEAT_UNKNOWN
     # W64 (R8): whether the boiler's own pauses count in it yet (``core.boiler_pause``); ``None``
-    # while the user has not switched that on. Shown only: nothing in control reads it.
+    # while the user has not switched that on, and while control is off. Shown only: nothing in
+    # control reads it.
     boiler_pauses: str | None = None
     # I28.5: each circuit behind a mixing valve the plugin runs (``MixingDrives.status``).
     mixing: tuple[Mapping[str, Any], ...] = ()
@@ -4208,8 +4209,11 @@ class ControlUnit:
         self._boiler_pause = follow_boiler_pause(self._boiler_pause, seen, now)
 
     def _boiler_pauses_shown(self) -> str | None:
-        """W64 (R8): whether the boiler's own pauses count yet; ``None`` with the switch off."""
-        return pauses_shown(self._boiler_pause).value if self._counts_pauses() else None
+        """W64 (R8): whether the boiler's own pauses count yet; ``None`` with the switch off, and
+        while control is off: "Gives no heat" is unavailable then."""
+        if not (self.enabled and self._counts_pauses()):
+            return None
+        return pauses_shown(self._boiler_pause).value
 
     def _target_ready(self) -> bool:
         """The write target can take a command: on the entity path each entity written to is
