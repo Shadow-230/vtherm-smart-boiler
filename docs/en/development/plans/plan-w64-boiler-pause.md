@@ -361,7 +361,7 @@ One agent a step; core first. The names both the coder and the test writer work 
   advanced settings to their defaults" switches it off: it is a choice, not a fact of the boiler.
 - **W64.4 The assistants' tools** ✅ (coder). `llm.py`, `_control`: whether the sensor is on, its reason
   and `boiler_pauses`, each with its text.
-- **W64.5 The simulator and J4** (coder for `sim/`; main session for `devenv/j4/`). `BoilerProfile`
+- **W64.5 The simulator and J4** ✅ (coder for `sim/`; main session for `devenv/j4/`). `BoilerProfile`
   gets a test-only option, off by default: the pump stands in the restart wait once its overrun after
   the burner's stop is over. The simulator's action `set_lockout` gets an optional field for it. Then
   the J4 scenario below.
@@ -375,8 +375,8 @@ One agent a step; core first. The names both the coder and the test writer work 
   Done 2026-12-30, 99 cases: from 1 start a day fewer to 0.4 more; on for the pause with the pump running
   never longer than one step; the rooms' shortfall 0.03 K smaller to 0.04 K larger. No stop.
 - **W64.7 The tests** (test writer, beside W64.1 to W64.5), below.
-- **W64.8 The critique** (code critic), its fixes.
-- **W64.9 The documents** (docs writer, docs critic), below.
+- **W64.8 The critique** ✅ (code critic), its fixes.
+- **W64.9 The documents** ✅ (docs writer, docs critic), below.
 - **W64.10 The real house, then the pull request** (main session). First read what issue 51 says of the
   house of fact 19, expected from about 2027-01-03. If its rooms got no warmer, or worse, the owner is
   asked first; if nothing is there yet, he is told so. This holds up no earlier step. Then the small

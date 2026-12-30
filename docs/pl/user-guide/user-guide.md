@@ -2271,17 +2271,16 @@ Czujnik działa wtedy jak przy wyłączonym ustawieniu. `counted` znaczy, że wt
 pompy i liczy przerwy.
 
 **Pompa pracuje** może być dowolnym czujnikiem binarnym, więc wtyczka ufa mu dopiero po próbie. Po
-spalaniu na ogrzewanie bez ciepłej wody musi zobaczyć sygnał włączony przez 30 sekund bez przerwy,
-przy wiadomym wyłączonym palniku: to dobieg pompy. Wymaga to jednego takiego spalania. Sygnał, który
-idzie za płomieniem, albo próg wtyczki ustawiony między samą pompą a palnikiem, gaśnie razem z
-płomieniem i nigdy nie zyska zaufania. Tak samo sygnał zawieszony na „wyłączony”.
+spalaniu na ogrzewanie, bez ciepłej wody, musi zobaczyć ten sygnał włączony przez 30 sekund bez
+przerwy, gdy palnik już zgasł: to dobieg pompy. Wystarczy jedno takie spalanie. Sygnał, który idzie
+za płomieniem, gaśnie razem z nim i nigdy nie zyska zaufania. Tak samo gniazdko z progiem między mocą
+samej pompy a mocą palnika i sygnał zawieszony na „wyłączony”.
 
-Zaufanie przepada, gdy sygnał pokazuje „wyłączony” przez minutę, gdy palnik grzeje. Po ciepłej
-wodzie przez dwie minuty i dopóki sygnał nie był raz widziany jako wyłączony, nic nie jest oceniane,
-bo pompa zasobnika może pracować kilka minut. Po ciepłej wodzie sygnał musi więc raz być widziany
-jako wyłączony, zanim znów zyska zaufanie. Zaufanie jest tylko w pamięci. Zapis ustawienia
-przeładowuje wtyczkę, więc zawsze zaczyna od `waiting_for_pump`; tak samo restart Home Assistanta
-albo przeładowanie wtyczki.
+Zaufanie przepada, gdy sygnał pokazuje „wyłączony” przez minutę, choć palnik grzeje pokoje. Podczas
+grzania ciepłej wody nic nie jest oceniane. Tak samo przez dwie minuty po nim i dopóki sygnał choć
+raz nie zgaśnie, bo pompa zasobnika może pracować jeszcze kilka minut. Zaufanie zdobyte wcześniej
+wtedy zostaje. Zaufanie jest tylko w pamięci. Zapis ustawienia przeładowuje wtyczkę, więc zawsze
+zaczyna od `waiting_for_pump`; tak samo restart Home Assistanta albo przeładowanie wtyczki.
 
 **Gdy zostaje przy `waiting_for_pump`.** Po kilku spalaniach na ogrzewanie bez ciepłej wody
 sprawdź, czy **Pompa pracuje** to własna pompa kotła i czy zostaje włączona co najmniej 30 sekund po
@@ -2296,32 +2295,32 @@ ustawione, wskazane **Płomień** i **Pompa pracuje**, a także sygnał ciepłej
 który jej nie grzeje. Zapisane jako włączone zostaje pokazane, byś mógł je wyłączyć. „Przywróć
 domyślne ustawienia zaawansowane” je wyłącza.
 
-**Kocioł, który nie podaje pompy.** Jeśli da się zmierzyć moc kotła, sygnał pompy może dać
-inteligentna wtyczka pomiarowa na jego zasilaniu. W Home Assistancie: Ustawienia → Urządzenia i
-usługi → Pomocnicy → Utwórz pomocnika → Sensor progowy. Jako **Sensor wejściowy** wskaż czujnik mocy
-wtyczki i ustaw tylko **Górny limit**, a pole **Opóźnienie** (to histereza, czyli zapas wokół
-limitu) zostaw na 0, czyli domyślnie. Wskaż pomocnika jako **Pompa pracuje**.
+**Kocioł, który nie podaje pracy pompy.** Jeśli da się zmierzyć moc, którą kocioł bierze z sieci,
+sygnał pompy może dać gniazdko z pomiarem mocy na jego zasilaniu. W Home Assistancie: Ustawienia →
+Urządzenia i usługi → Pomocnicy → Utwórz pomocnika → Sensor progowy. Jako **Sensor wejściowy** wskaż
+czujnik mocy gniazdka i ustaw tylko **Górny limit**, a pole **Opóźnienie** (to histereza, czyli zapas
+wokół limitu) zostaw na 0, czyli domyślnie. Wskaż pomocnika jako **Pompa pracuje**.
 
-Aby znaleźć próg, obejrzyj historię mocy wtyczki w każdym stanie: wszystko stoi, sama pompa i
-palnik pali. Ustaw próg między mocą postoju a mocą samej pompy. Przewodnik nie podaje wartości: różni
-się w każdym kotle. Pułapki:
+Aby znaleźć limit, obejrzyj historię mocy gniazdka w każdym stanie: wszystko stoi, pracuje sama
+pompa, pali się palnik. Ustaw limit między mocą postoju a mocą samej pompy. Przewodnik nie podaje
+wartości, bo w każdym kotle jest inna. Pułapki:
 
 - **Wentylator albo elektronika biorą prąd przy wyłączonej pompie:** pomocnik pokaże wtedy pompę
-  włączoną, a czujnik przyjdzie późno albo wcale. To jest strona bezpieczna.
-- **Zbyt wysoki próg** nie zauważy wolno chodzącej pompy: czujnik włączy się za wcześnie albo
+  włączoną, a „Nie daje ciepła” włączy się późno albo wcale. To bezpieczna strona.
+- **Zbyt wysoki limit** nie zauważy wolno chodzącej pompy: czujnik włączy się za wcześnie albo
   zaufanie nigdy nie zostanie zyskane. W razie wątpliwości ustaw niżej. Gdy najmniejsza moc pompy
   jest bliska mocy postoju, ta droga nie działa.
-- **Wtyczka, która rzadko raportuje,** pokazuje starą moc. Użyj tylko takiej, która raportuje każdą
-  zmianę o kilka watów albo co 10 sekund mniej więcej.
+- **Gniazdko, które rzadko podaje pomiar,** pokazuje starą moc. Użyj tylko takiego, które podaje
+  każdą zmianę o kilka watów albo pomiar co około 10 sekund.
 - **Ochrona przed zamarzaniem** i pompa ćwiczona według harmonogramu uruchamiają pompę bez
   wezwania: to nie wpływa na ten czujnik, ale ostrzeżenie o małym przepływie może się pojawić, gdy
   wszystkie zawory są zamknięte.
-- **Inne urządzenie w tej samej wtyczce,** na przykład pompa obiegu, psuje odczyt.
-- **Nigdy nie wyłączaj kotła wtyczką:** odcięłoby to dobieg pompy i ochronę przed zamarzaniem.
-  Zablokuj przełącznik wtyczki.
-- Gdy moc wtyczki jest niedostępna albo nieznana, pomocnik jest nieznany i przerwa się kończy.
+- **Inne urządzenie w tym samym gniazdku,** na przykład pompa obiegu, psuje odczyt.
+- **Nigdy nie wyłączaj kotła tym gniazdkiem:** odcięłoby to dobieg pompy i ochronę przed
+  zamarzaniem. Zablokuj jego przełącznik.
+- Gdy moc z gniazdka jest niedostępna albo nieznana, pomocnik jest nieznany i przerwa się kończy.
 - Po wskazaniu ten sam sygnał czyta też ostrzeżenie o małym przepływie, rysunek i trend ciśnienia.
-  Zły próg jest zły we wszystkich.
+  Zły limit psuje je wszystkie.
 
 ### 4.12 Strona „Smart Boiler” i karty
 

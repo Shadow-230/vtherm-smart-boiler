@@ -2196,11 +2196,11 @@ known off: the pump's run-on. It takes one such burn. A signal that follows the 
 limit set between the pump alone and the burner, goes off with the flame and never earns trust.
 Neither does a signal stuck at off.
 
-The trust is lost when the signal reads off for a minute while the burner heats. After hot water,
-nothing is judged for two minutes and until the signal has been seen off once, as a tank's pump may
-run on for minutes. So after hot water the signal must be seen off once before it can earn trust
-again. The trust is kept in memory only. Saving the setting reloads the plugin, so it always
-begins at `waiting_for_pump`, and so does a restart of Home Assistant or a reload of the plugin.
+The trust is lost when the signal reads off for a minute while the burner heats the rooms. While hot
+water is heated nothing is judged, nor for two minutes after it and until the signal has once gone
+off, as a tank's pump may run on for minutes. Trust earned before stays then. The trust is kept in
+memory only. Saving the setting reloads the plugin, so it always begins at `waiting_for_pump`, and so
+does a restart of Home Assistant or a reload of the plugin.
 
 **Where it stays at `waiting_for_pump`.** After a few burns for heating with no hot water, check
 that **Pump running** is the boiler's own pump, and that it stays on at least 30 seconds after the
