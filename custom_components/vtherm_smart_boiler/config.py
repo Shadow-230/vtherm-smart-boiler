@@ -594,6 +594,7 @@ class EntryConfig:
             _enum(DhwType, boiler_data, "dhw", DhwType.NONE, "invalid_boiler"),
             _flag("invalid_boiler", boiler_data, "condensing", True),
             _flag("invalid_boiler", boiler_data, "bypass", False),
+            _flag("invalid_boiler", boiler_data, "count_pauses", False),
         )
         circuits, circuit_entities = _circuits(_section(options, CIRCUITS))
         installation = Installation(boiler, circuits, _zones(_section(options, CIRCUITS)))

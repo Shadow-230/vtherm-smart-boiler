@@ -427,7 +427,9 @@ class NoHeatSensor(ControlEntity, BinarySensorEntity):
     drives it — with its ``reason``. The user picks it in SmartPI 1.0's "heating unavailable"
     input, which counts only "on" (``learning_block.py``, ``dev-1.0``), or uses it in an
     automation. Unavailable while control is switched off, and while it cannot be told yet. No
-    device class: a signal for automations, not a problem."""
+    device class: a signal for automations, not a problem. W64: with "Count the boiler's own
+    pauses" on, ``boiler_pauses`` says whether the pump's signal is believed yet, so whether the
+    boiler's own pauses are told."""
 
     def __init__(self, coordinator: SmartBoilerCoordinator) -> None:
         super().__init__(coordinator, "no_heat")
@@ -442,8 +444,12 @@ class NoHeatSensor(ControlEntity, BinarySensorEntity):
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
-        reason = self.control.status.no_heat.reason
-        return {"reason": None if reason is None else reason.value}
+        status = self.control.status
+        reason = status.no_heat.reason
+        shown: dict[str, Any] = {"reason": None if reason is None else reason.value}
+        if status.boiler_pauses is not None:  # W64: only with the switch on
+            shown["boiler_pauses"] = status.boiler_pauses
+        return shown
 
 
 class OutdoorCutoffSensor(ControlEntity, BinarySensorEntity):
