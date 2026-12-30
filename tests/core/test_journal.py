@@ -603,6 +603,19 @@ def test_a_save_that_changes_nothing_lists_nothing() -> None:
     }
 
 
+def test_the_pause_switch_is_noted_when_it_is_turned_on_and_off() -> None:
+    """W64.3: the switch is an option like the bypass: its change is listed, and a save that
+    keeps it lists nothing."""
+    on = {"boiler": {"count_pauses": True}}
+    off = {"boiler": {"count_pauses": False}}
+    found = changes_of(off, on)
+    assert set(found) == {"boiler.count_pauses"}
+    assert found["boiler.count_pauses"].before is False
+    assert found["boiler.count_pauses"].after is True
+    assert set(changes_of(on, off)) == {"boiler.count_pauses"}
+    assert changes_of(on, dict(on)) == {}
+
+
 def test_the_mqtt_top_topic_and_node_say_only_that_they_changed() -> None:
     after = {**BEFORE, "boiler": {"connection": "otgw_mqtt", "mqtt_top": "GW", "mqtt_node": "n"}}
     found = changes_of(BEFORE, after)

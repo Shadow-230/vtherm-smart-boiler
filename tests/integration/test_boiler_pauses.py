@@ -208,10 +208,13 @@ class Session:
         swap: bool = False,
         heating_active: bool = False,
         priority: bool = True,
+        unmapped: tuple[Signal, ...] = (),
+        boiler: dict[str, Any] | None = None,
     ) -> None:
         self.rig, self.count, self.path = rig, count, path
         self.variant, self.via, self.pump_entity = variant, via, pump_entity
         self.swap, self.heating_active, self.priority = swap, heating_active, priority
+        self.unmapped, self.boiler = unmapped, boiler or {}
         self.run = Run()
         self.entry: MockConfigEntry | None = None
 
@@ -241,8 +244,11 @@ class Session:
             pump_entity=self.pump_entity,
             swap=self.swap,
             dhw_priority=self.priority,
+            **self.boiler,
         )
         assert made["signals"][Signal.FLAME.value] == flame_entity
+        for gone in self.unmapped:  # a signal taken out of the settings later
+            made["signals"].pop(gone.value, None)
         self.entry = add_entry(rig, made)
         if self.path == "gateway":
             await set_up(rig, self.entry)
@@ -528,6 +534,50 @@ async def test_the_flames_and_the_pumps_entities_swapped_tell_no_pause(rig: Rig)
     assert on.control == off.control
     assert {s[:2] for s in on.sensor} == {OFF}
     assert {s[2] for s in on.sensor[3:]} == {"waiting_for_pump"}
+
+
+# --- signals taken out of the settings after the switch was turned on --------------------------
+
+
+@pytest.mark.parametrize(
+    "gone",
+    [(Signal.PUMP_RUNNING,), (Signal.DHW_ACTIVE,), (Signal.PUMP_RUNNING, Signal.DHW_ACTIVE)],
+)
+async def test_a_signal_removed_later_leaves_the_stored_switch_with_no_effect(
+    rig: Rig, gone: tuple[Signal, ...]
+) -> None:
+    """The settings show the switch only while the signals are there; one removed later leaves
+    a stored "on" behind: it must tell no pause and write nothing more than with the switch
+    off."""
+    off = await play(rig, False, unmapped=gone)
+    on = await play(rig, True, unmapped=gone)
+    assert on.calls == off.calls
+    assert on.timing == off.timing
+    assert on.control == off.control
+    assert PAUSE_ON not in {s[:2] for s in on.sensor}
+    assert "boiler_pause" not in {s[1] for s in on.sensor}
+
+
+async def test_a_pump_signal_removed_later_says_it_waits_for_the_pump(rig: Rig) -> None:
+    """R8: without the pump's signal no overrun is ever seen: ``waiting_for_pump``."""
+    run = await play(rig, True, unmapped=(Signal.PUMP_RUNNING,))
+    assert {s[:2] for s in run.sensor} == {OFF}
+    assert {s[2] for s in run.sensor[3:]} == {"waiting_for_pump"}
+
+
+async def test_a_boiler_that_heats_no_hot_water_needs_no_hot_water_signal(rig: Rig) -> None:
+    """R1: hot water known off — a boiler that heats none (and so maps no hot-water signal) is
+    known off for good. The pause is told as with the signal on a combi."""
+    run = await play(rig, True, unmapped=(Signal.DHW_ACTIVE,), boiler={"type": "single"})
+    told_as_planned(run)
+
+
+async def test_a_combi_without_a_hot_water_signal_tells_no_pause(rig: Rig) -> None:
+    """R4: hot water is not known on a boiler that may heat it and has no signal for it: not
+    known is not off — no pause, and the sensor says it waits (``waiting_for_pump``)."""
+    run = await play(rig, True, unmapped=(Signal.DHW_ACTIVE,))
+    assert PAUSE_ON not in {s[:2] for s in run.sensor}
+    assert "boiler_pause" not in {s[1] for s in run.sensor}
 
 
 # --- a Threshold helper as the pump ------------------------------------------------------------
