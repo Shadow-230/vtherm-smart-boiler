@@ -4196,7 +4196,9 @@ async def test_a_step_waiting_behind_a_slow_one_does_not_run_before_the_stop(rig
     async_fire_time_changed(rig.hass)  # the keep-alive: its call hangs
     await settle(rounds=50)
     rig.zones.set("living", hvac_action="idle", valve_open_percent=0, on_percent=0.0)
-    rig.freezer.tick(10)
+    # Under the hung write's own limit (WRITE_TIMEOUT_S, 10 s): at it the write is given up, the
+    # step ends and the queued one runs.
+    rig.freezer.tick(5)
     # The next tick — heating off to write — waits behind it.
     queued = asyncio.ensure_future(control._async_timer(datetime.now(UTC)))
     await settle(rounds=20)

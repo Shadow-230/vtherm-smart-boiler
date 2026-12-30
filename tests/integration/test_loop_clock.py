@@ -15,10 +15,11 @@ from __future__ import annotations
 
 import asyncio
 import math
+from datetime import datetime
 from typing import Any
 
 import pytest
-from homeassistant.core import HomeAssistant
+from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.event import async_call_later
 
 from .conftest import LOOP_CLOCK_RESOLUTION_S
@@ -90,10 +91,16 @@ async def test_home_assistants_call_later_of_no_delay_runs_within_ten_turns(
     hass: HomeAssistant, freezer: Any
 ) -> None:
     """Home Assistant's own timer helper, which the plugin uses, with no delay: due exactly at the
-    frozen time."""
+    frozen time. Its action is a callback, run on the loop: a plain function would go to a worker
+    thread, whose end no number of turns waits for."""
     frozen_now(hass.loop)
     fired: list[str] = []
-    cancel = async_call_later(hass, 0, lambda _now: fired.append("ran"))
+
+    @callback
+    def ran(_now: datetime) -> None:
+        fired.append("ran")
+
+    cancel = async_call_later(hass, 0, ran)
     try:
         await turns(PROMPT_TURNS)
         assert fired == ["ran"]
