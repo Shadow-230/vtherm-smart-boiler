@@ -374,7 +374,7 @@ One agent a step; core first. The names both the coder and the test writer work 
   case with rooms within 1 °C of their setpoints, over 10 % **and** over 3 more starts a day.
   Done 2026-12-30, 99 cases: from 1 start a day fewer to 0.4 more; on for the pause with the pump running
   never longer than one step; the rooms' shortfall 0.03 K smaller to 0.04 K larger. No stop.
-- **W64.7 The tests** (test writer, beside W64.1 to W64.5), below.
+- **W64.7 The tests** ✅ (test writer, beside W64.1 to W64.5), below.
 - **W64.8 The critique** ✅ (code critic), its fixes.
 - **W64.9 The documents** ✅ (docs writer, docs critic), below.
 - **W64.10 The real house, then the pull request** (main session). First read what issue 51 says of the
