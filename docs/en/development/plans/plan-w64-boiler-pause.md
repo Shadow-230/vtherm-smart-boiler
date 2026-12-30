@@ -338,20 +338,20 @@ One agent a step; core first. The names both the coder and the test writer work 
 | `sim/`, `BoilerProfile`; the action `set_lockout` | `pump_stands_in_wait`, `False`; the optional field `pump_stands` |
 
 - **W64.0 🔒 The owner's answer to W64-Q1 and his yes to the plan.** ✅ 2026-12-30: (a).
-- **W64.1 The rule** (coder). A new pure module `core/boiler_pause.py`: the inputs of one step (control
+- **W64.1 The rule** ✅ (coder). A new pure module `core/boiler_pause.py`: the inputs of one step (control
   heats, flame, pump, hot water), a small state (since when both are off; the pump believed and what
   R5 counts; the last draw), and one function giving the new state, in the manner of `core/heat_sign.py`.
   It says two things: R1 holds now, and it has held for 60 s. A start later than now (the clock set
   back) counts from now. `NoHeatReason` gets `BOILER_PAUSE`; `no_heat` gets both, off by default, at
   R6's place: on with `rooms_calling is True` and R1 holding, once the 60 s are over **or** `previous`
   was on (R3).
-- **W64.2 The control unit** (coder). `control.py`: the state followed at every step, on a relay's path
+- **W64.2 The control unit** ✅ (coder). `control.py`: the state followed at every step, on a relay's path
   too. "Control heats" comes from the decision's mode, as R1 says, with writes not stopped; not from
   `_follow_heat_sign`, which does not run there (fact 2). Hot water as control judges a draw
   (`draw_now`), flame and pump by the coordinator's age limits. The result is handed to `no_heat` only
   with the switch on. Cleared when control is switched off or the unit stops; kept in memory only.
   `binary_sensor.py`: the attribute of R8, only with the switch on.
-- **W64.3 The switch** (coder). `Boiler.count_pauses` (`core/installation.py`), read as `bypass` is
+- **W64.3 The switch** ✅ (coder). `Boiler.count_pauses` (`core/installation.py`), read as `bypass` is
   (`config.py`), asked beside it (`config_flow.py`: `heating_fields`, the field, its default "off",
   the save, the settings' list). Shown at the advanced level **where it can work:** control set up (the
   sensor exists only then), the flame and **Pump running** picked, and the hot-water signal picked or a
@@ -359,19 +359,21 @@ One agent a step; core first. The names both the coder and the test writer work 
   later, does not show it; the settings afterwards do. A stored "on" stays shown so that it can be
   turned off. No migration: missing means off. A signal stored empty counts as not picked. "Restore
   advanced settings to their defaults" switches it off: it is a choice, not a fact of the boiler.
-- **W64.4 The assistants' tools** (coder). `llm.py`, `_control`: whether the sensor is on, its reason
+- **W64.4 The assistants' tools** ✅ (coder). `llm.py`, `_control`: whether the sensor is on, its reason
   and `boiler_pauses`, each with its text.
 - **W64.5 The simulator and J4** (coder for `sim/`; main session for `devenv/j4/`). `BoilerProfile`
   gets a test-only option, off by default: the pump stands in the restart wait once its overrun after
   the burner's stop is over. The simulator's action `set_lockout` gets an optional field for it. Then
   the J4 scenario below.
-- **W64.6 The number of starts, on the real rule** (coder or main session). **One run,** no permanent
+- **W64.6 The number of starts, on the real rule** ✅ (coder or main session). **One run,** no permanent
   tests: a script that takes the plugin's own control loop with `boiler_pause` and the simulator of
   W64.5 through the trial's set, the switch off and on, with a room controller that divides by the share.
   The script and its result stay in `research/`. **What stops the work,** and the owner is asked: the
   sensor on **with the reason `boiler_pause`** while the simulated pump runs, for more than one step at
   a pause's end (time on for other reasons does not count: VT's stop has an overrun too); or, in any
   case with rooms within 1 °C of their setpoints, over 10 % **and** over 3 more starts a day.
+  Done 2026-12-30, 99 cases: from 1 start a day fewer to 0.4 more; on for the pause with the pump running
+  never longer than one step; the rooms' shortfall 0.03 K smaller to 0.04 K larger. No stop.
 - **W64.7 The tests** (test writer, beside W64.1 to W64.5), below.
 - **W64.8 The critique** (code critic), its fixes.
 - **W64.9 The documents** (docs writer, docs critic), below.
