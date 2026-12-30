@@ -15,9 +15,11 @@ from dataclasses import replace
 from typing import Any
 
 import pytest
+from homeassistant.core import CoreState
 from homeassistant.helpers import entity_registry as er
 
 from custom_components.vtherm_smart_boiler.const import DOMAIN
+from custom_components.vtherm_smart_boiler.control import ControlAlarm
 from custom_components.vtherm_smart_boiler.core.alarms import (
     RECENT_WINDOW,
     Alarm,
@@ -25,6 +27,7 @@ from custom_components.vtherm_smart_boiler.core.alarms import (
     Level,
     Shortfall,
 )
+from custom_components.vtherm_smart_boiler.core.controller import ControlMode
 from custom_components.vtherm_smart_boiler.core.diagnosis import (
     Diagnosis,
     DiagnosisResult,
@@ -42,10 +45,14 @@ from .test_control import (  # the rig fixture comes with them
     SIGNALS,
     Rig,
     add_entry,
+    not_started,
     options,
+    restorable,
     rig,  # noqa: F401
     set_up,
     start,
+    start_with_stored,
+    started,
 )
 from .test_websocket import connect
 
@@ -195,8 +202,6 @@ async def test_an_alarm_above_a_warning(rig: Rig, hass_ws_client: Any) -> None:
     # A control alarm is an alarm, before the monitor's alarms by its key.
     assert coordinator.control is not None
     status = coordinator.control.status
-    from custom_components.vtherm_smart_boiler.control import ControlAlarm
-
     coordinator.control._status = replace(status, alarms=(ControlAlarm.COMMANDS_LOST,))
     result = await alarms(rig, hass_ws_client)
     assert [(a["key"], a["level"]) for a in result["alarms"]] == [
@@ -239,6 +244,112 @@ async def test_each_check_point(rig: Rig, hass_ws_client: Any) -> None:
     assert "flame" in check(result, "link")["codes"]
     assert check(result, "signals")["state"] == "problem"
     assert "flame" in check(result, "signals")["codes"]
+
+
+async def _refuse(rig: Rig, monkeypatch: pytest.MonkeyPatch, *blockers: str) -> None:
+    """Control's own look at what keeps it from running finds ``blockers`` too from now on."""
+    assert rig.entry is not None
+    unit = rig.entry.runtime_data.control
+    monkeypatch.setattr(unit, "_run_blockers", lambda _now: list(blockers))
+    await rig.advance(60)
+
+
+async def test_control_that_a_blocker_keeps_from_running_is_a_problem_never_ok(
+    rig: Rig, hass_ws_client: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Control switched on, with no alarm of its own: a blocker — or two — is a problem the check
+    point names after its mode; fine again once it is gone. Home Assistant starting alone passes
+    by itself: not known, and named."""
+    await start(rig)
+    await rig.switch(True)
+    await rig.advance(60)
+    assert check(await alarms(rig, hass_ws_client), "control")["state"] == "ok"
+
+    await _refuse(rig, monkeypatch, "vt_central_boiler_not_set")
+    result = await alarms(rig, hass_ws_client)
+    assert result["alarms"] == []
+    assert check(result, "control") == {
+        "key": "control",
+        "state": "problem",
+        "codes": ["not_allowed", "vt_central_boiler_not_set"],
+        "value": None,
+    }
+
+    await _refuse(rig, monkeypatch, "ha_starting", "monitor_failed")
+    found = check(await alarms(rig, hass_ws_client), "control")
+    assert found["state"] == "problem"
+    assert found["codes"] == ["not_allowed", "ha_starting", "monitor_failed"]
+
+    await _refuse(rig, monkeypatch, "ha_starting")
+    found = check(await alarms(rig, hass_ws_client), "control")
+    assert (found["state"], found["codes"]) == ("unknown", ["not_allowed", "ha_starting"])
+
+    # VT may never hand its thermostats over: a problem once Home Assistant runs.
+    await _refuse(rig, monkeypatch, "vt_central_boiler_unknown")
+    found = check(await alarms(rig, hass_ws_client), "control")
+    assert found["state"] == "problem"
+    assert found["codes"] == ["not_allowed", "vt_central_boiler_unknown"]
+
+    await _refuse(rig, monkeypatch)
+    found = check(await alarms(rig, hass_ws_client), "control")
+    assert found["state"] == "ok"
+    assert len(found["codes"]) == 1
+
+
+async def test_control_at_home_assistants_own_start_is_not_known_never_a_problem(
+    rig: Rig, hass_ws_client: Any, hass_storage: dict[str, Any]
+) -> None:
+    """A real start with control on and no command to restore: Home Assistant starting, and VT's
+    settings not known, as VT hands its thermostats over only at its end. Both are named, neither
+    is a problem; once both are over, control's own state is told again."""
+    rig.hass.set_state(CoreState.starting)
+    rig.zones.withdraw()
+    not_started(rig)
+    stored = restorable(rig, controlling=False, last_command=None)
+    await start_with_stored(rig, hass_storage, stored, "0.2.2")
+    await rig.advance(10)
+    found = check(await alarms(rig, hass_ws_client), "control")
+    assert found["state"] == "unknown"
+    assert found["codes"][0] == "not_allowed"
+    assert set(found["codes"][1:]) == {"ha_starting", "vt_central_boiler_unknown"}
+
+    rig.hass.set_state(CoreState.running)
+    rig.zones.hand_over()
+    started(rig)
+    await rig.advance(60)
+    found = check(await alarms(rig, hass_ws_client), "control")
+    assert "not_allowed" not in found["codes"]
+
+
+async def test_a_blocker_while_control_is_off_leaves_the_check_point_off(
+    rig: Rig, hass_ws_client: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The user's own "off" is no fault: the blocker is told once control is switched on."""
+    await start(rig)
+    await _refuse(rig, monkeypatch, "vt_central_boiler_not_set")
+    found = check(await alarms(rig, hass_ws_client), "control")
+    assert (found["state"], found["codes"]) == ("off", ["disabled"])
+
+
+async def test_control_handed_back_for_good_is_a_problem_also_once_its_alarm_is_gone(
+    rig: Rig, hass_ws_client: Any
+) -> None:
+    """The boiler given back until control is switched off and on: the check point names the alarm
+    that did it, whether or not that alarm is still on."""
+    await start(rig)
+    assert rig.entry is not None
+    unit = rig.entry.runtime_data.control
+    status = unit.status
+    for raised in (frozenset({ControlAlarm.OUTSIDE_CHANGE}), frozenset()):
+        unit._status = replace(
+            status,
+            enabled=True,
+            mode=ControlMode.HANDED_BACK,
+            latched_by=("outside_change",),
+            alarms=raised,
+        )
+        found = check(await alarms(rig, hass_ws_client), "control")
+        assert (found["state"], found["codes"]) == ("problem", ["handed_back", "outside_change"])
 
 
 async def test_unknown_data_is_unknown_never_ok(rig: Rig, hass_ws_client: Any) -> None:

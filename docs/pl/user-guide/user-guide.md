@@ -1957,7 +1957,7 @@ stref też liczą temperaturę zewnętrzną, więc pogoda działa wtedy dwa razy
   temperatura zewnętrzna) do czasu grzania każdej strefy. Z krzywą wtyczki chłodniejsza pogoda
   daje i cieplejszą wodę, i dłuższe grzanie. To ustawienie VT, osobne w każdej strefie; wtyczka go
   nie zmienia.
-- **SmartPI** (sprawdzone w 0.6.7, 1.0.2, 1.1.3 i 1.2.0) uczy się własnego członu zewnętrznego
+- **SmartPI** (sprawdzone w 0.6.7, 1.0.2, 1.1.3 i 1.2.1) uczy się własnego członu zewnętrznego
   (`u_ff1` w 0.6.x; od 1.0 wyuczona moc podtrzymania), przy wodzie, którą ustawia wtyczka. Od
   SmartPI 1.0 zmienia to opcja **Hot-water heating** (niżej).
 
@@ -1966,7 +1966,7 @@ doradza ustawień TPI.
 
 #### SmartPI 1.0 i temperatura wody
 
-SmartPI 1.0 i nowsze (sprawdzone w 1.0.2, 1.1.3 i 1.2.0) ma w każdym termostacie opcję
+SmartPI 1.0 i nowsze (sprawdzone w 1.0.2, 1.1.3 i 1.2.1) ma w każdym termostacie opcję
 **Hot-water heating** („ogrzewanie wodne”) dla grzejników albo podłogówki zasilanych gorącą wodą. Zalecamy ją, z czujnikiem wody, w
 każdym pomieszczeniu ze SmartPI, które zasila krzywa wtyczki i którego wodę pokazuje jakiś czujnik.
 W ustawieniach SmartPI dla termostatu zaznacz **Hot-water heating**; na jej drugim ekranie, **Boiler
@@ -2032,13 +2032,22 @@ wstrzymuje nauki żadnej strefy; użyj czujnika tak:
 
 - **SmartPI 1.0 i nowsze:** wybierz czujnik w ustawieniu SmartPI dla termostatu **Heating
   unavailable entity (optional)** („encja braku grzania”), w każdym termostacie ze SmartPI
-  (sprawdzone w SmartPI 1.0.2, 1.1.3 i 1.2.0). Gdy jest włączony, SmartPI trzyma człon
-  całkujący; po wyłączeniu trzyma go jeszcze chwilę, przez czas martwy grzejnika. SmartPI 1.1 i
-  nowsze uczą się w tym czasie dalej i liczą, że do pomieszczenia nie doszło ciepło; SmartPI 1.0
-  przestawał się uczyć i odkładał impulsy kalibracji, aż czujnik się wyłączy. Liczy się tylko
-  „włączony”, więc przy „niedostępny” uczy się jak zwykle. Po oddaniu kotła (`handed_back`) człon
+  (sprawdzone w SmartPI 1.0.2, 1.1.3 i 1.2.1). Gdy jest włączony, SmartPI trzyma człon
+  całkujący; po wyłączeniu trzyma go jeszcze chwilę, przez czas martwy grzejnika. Krótkie przerwy
+  SmartPI 1.2.1 traktuje inaczej (niżej). SmartPI 1.1 i nowsze uczą się w tym czasie dalej i liczą,
+  że do pomieszczenia nie doszło ciepło; SmartPI 1.0 przestawał się uczyć i odkładał impulsy
+  kalibracji, aż czujnik się wyłączy. Liczy się tylko „włączony”, więc przy „niedostępny” uczy się
+  jak zwykle. Po oddaniu kotła (`handed_back`) człon
   całkujący jest trzymany tak długo, jak trwa oddanie; pomieszczenie trzymają w tym czasie
   pozostałe człony SmartPI.
+- **Krótkie przerwy (SmartPI 1.2.1 i nowsze):** w pomieszczeniu z włączonym **Hot-water heating** i
+  z czujnikiem wody SmartPI nadrabia przerwy krótsze niż 30 minut, na przykład grzanie ciepłej
+  wody. Mierzy, przez jaką część czasu jest ciepło, i według tego prosi o więcej, najwyżej
+  cztery razy tyle, a członu całkującego nie trzyma. Pomieszczenie może więc potem trochę
+  przekroczyć nastawę. Gdy ciepło płynie dalej bez przerw, dodatek się kończy. Przerwę 30 minut
+  lub dłuższą traktuje jak dotąd, tak samo jak każdą przerwę w pomieszczeniu bez tej opcji albo
+  bez jej czujnika. Krótkie oddanie kotła też liczy się jako przerwa, także gdy kocioł w tym czasie
+  grzeje sam. SmartPI pokazuje tę miarę jako `water.heat_time_share` (1: nic nie dodaje).
 - **Kalibracje SmartPI (1.0 i nowsze):** SmartPI zapamiętuje, kiedy brakowało ciepła, i nie
   startuje impulsu kalibracji o godzinach, o których brakowało go w jednym z dwóch poprzednich
   dni. Od SmartPI 1.2 liczy się tylko długa przerwa: ponad 30 minut naraz albo ponad ćwierć tych
@@ -2765,8 +2774,10 @@ nie zależą.
     podaje, czy jego zawór lub przekaźnik jest otwarty.
   - Potem sześć punktów kontrolnych: **Łączność z kotłem**, **Sygnały**, **Usterka kotła**,
     **Ciśnienie wody**, **Sterowanie** i **Diagnoza kotła**. Gdy diagnoza mówi, że warto się
-    przyjrzeć kotłowi, wymienia znalezione problemy, np. częste starty. Punkt, którego wtyczka nie
-    umie ocenić, pokazuje **Nieznany**, nigdy „w porządku”.
+    przyjrzeć kotłowi, wymienia znalezione problemy, np. częste starty. **Sterowanie** wymaga uwagi,
+    gdy włączony jest jego własny alarm, gdy blokada nie pozwala mu działać albo gdy oddało kocioł,
+    ale nie wtedy, gdy sam je wyłączysz. Punkt, którego wtyczka nie umie ocenić, pokazuje
+    **Nieznany**, nigdy „w porządku”; tak samo **Sterowanie** podczas startu Home Assistanta.
 
   Widżet czyta własne alarmy wtyczki; nie dodaje żadnych.
 
@@ -2961,8 +2972,8 @@ Wtyczka nie ma własnego kodu MCP: jej narzędzia udostępnia Home Assistant.
 
 | Narzędzie | Odpowiada |
 |---|---|
-| Boiler status | czy palnik się pali i jego modulacja, woda na zasilaniu i powrocie, temperatura na zewnątrz, ciśnienie wody, ciepła woda, stan sterowania z powodami, restarty interfejsu kotła oraz nieudane zapłony i zaniki płomienia |
-| Boiler alarms | alarmy i ostrzeżenia włączone teraz, z powodami, od kiedy trwają i z dowodami, oraz sześć punktów kontroli. Ostrzeżenie o czujniku zewnętrznym nazywa ten czujnik i pokoje, które VT ograniczył |
+| Boiler status | czy palnik się pali i jego modulacja, woda na zasilaniu i powrocie, temperatura na zewnątrz, ciśnienie wody, ciepła woda, stan sterowania z powodami i z tym, co je blokuje, restarty interfejsu kotła oraz nieudane zapłony i zaniki płomienia |
+| Boiler alarms | alarmy i ostrzeżenia włączone teraz, z powodami, od kiedy trwają i z dowodami, alarmy, których nie da się teraz ocenić, z powodem, oraz sześć punktów kontrolnych. Ostrzeżenie o czujniku zewnętrznym nazywa ten czujnik i pokoje, które VT ograniczył |
 | Boiler journal | co wtyczka zapisała i dlaczego, od najnowszych — domyślnie ostatnie 24 godziny, najwyżej 7 dni |
 | Boiler burner | starty na godzinę, mediana spalania, krótkie spalania, godziny pracy palnika oraz diagnoza kotła z powodami, dniami, które obejmuje każda liczba, metodą i powodem, dla którego jest wstępna |
 | Boiler analyses | to, co pokazuje zakładka **Analizy**: starty palnika z ostatnich 28 dni, dzień po dniu i według godzin, oraz ten tydzień wobec poprzedniego. Także gaz wobec pogody ze wszystkich przechowywanych dni, najwyżej z roku, bez sterowania i pod sterowaniem |
@@ -2970,6 +2981,15 @@ Wtyczka nie ma własnego kodu MCP: jej narzędzia udostępnia Home Assistant.
 | Rooms and the boiler | każdy termostat VT tak, jak widzi go kocioł: czy grzeje teraz, jego obieg, czy najbardziej potrzebuje tam ciepła, ile brakuje mu do nastawy, jego okno |
 | Hot water | ciepła woda teraz, ostatnie ładowania i prośba **Grzej wodę teraz**: czy jest włączona, dlaczego naciśnięcie byłoby teraz odrzucone i jak skończyła się ostatnia |
 | Boiler settings | obowiązujące ustawienia, pogrupowane jak menu ustawień: każda wartość z jednostką, wartością domyślną i tym, czy się od niej różni. Może podać tylko jedną grupę |
+
+Zapytaj „Czemu sterowanie nie działa?”, a narzędzie Boiler status wymieni każdą blokadę, tak jak
+**Stan sterowania**, także gdy sterowanie jest wyłączone. Gdy sterowanie oddało kocioł na stałe, do
+czasu wyłączenia i włączenia go przez ciebie, narzędzie nazwie alarm, który to spowodował.
+
+W domu, w którym jakiś obieg ma własną wodę, narzędzie Boiler status podaje, czyją wodę kocioł daje
+teraz i dla których pokoi ([Temperatura wody](#44-temperatura-wody)). Przy obiegu mieszanym przez
+kocioł podaje też jego stan. Narzędzie Rooms and the boiler mówi wtedy, za czym idzie woda każdego
+pokoju: za krzywą główną, własną krzywą czy stałą temperaturą.
 
 Narzędzie Boiler status podaje też odcięcie zewnętrzne: czy teraz wstrzymuje, czy by wstrzymało, z
 progiem, pasmem, temperaturą zewnętrzną, jej źródłem i od kiedy ([Odcięcie zewnętrzne](#odcięcie-zewnętrzne)).
@@ -2984,12 +3004,15 @@ Assistanta.
 
 Dla każdego obiegu za zaworem mieszającym narzędzie Heating curve podaje, czy jego woda jest stała,
 czy według własnej krzywej, oraz stałą wodę albo nachylenie i przesunięcie. Dla każdego takiego
-obiegu podaje też jego najwyższą wodę, jego wodę teraz i 5 °C, które woda kotła trzyma ponad nią.
+obiegu podaje też jego najwyższą wodę, jego wodę teraz i nadwyżkę, czyli o ile cieplejsza od niej
+jest woda kotła (ustawiasz ją, od 0 do 20 K). Każdy inny obieg z własną wodą podaje tak samo, tylko
+bez jego wody teraz, a nadwyżkę tylko tam, gdzie obieg ma mieszacz.
 
-Narzędzie Boiler settings podaje też wartości, które wtyczka czyta albo wylicza, z tym, skąd
-pochodzą. Są to na przykład progi VT, stan odcięcia zewnętrznego teraz i temperatura zewnętrzna,
-którą czyta, przytrzymanie „wyłącz” z VT albo liczba godzin średniej zewnętrznej, odczytana z
-pokoi całego domu.
+Narzędzie Boiler settings podaje też wartości budynku, na przykład straty ciepła. Pierwszą,
+przybliżoną wartość oznacza jako wczesną i nieużywaną. Podaje też wartości, które wtyczka czyta albo
+wylicza, z tym, skąd pochodzą. Są to na przykład progi VT, stan odcięcia zewnętrznego teraz i
+temperatura zewnętrzna, którą czyta, przytrzymanie „wyłącz” z VT albo liczba godzin średniej
+zewnętrznej, odczytana z pokoi całego domu.
 
 Nazwy narzędzi są po angielsku w każdym języku. Odpowiedzi są w twoim języku i twojej jednostce (°C
 albo °F) tam, gdzie wtyczka ma słowa; każda wartość ma też swój kod.
