@@ -226,6 +226,7 @@ użytkownik ustawi w Home Assistancie, może czytać dane wtyczki przez jej narz
 | Ocena | diagnoza kotła: w porządku, warto się przyjrzeć albo za mało danych, każdy powód prostymi słowami (I15.3) | wszystkie metryki, na zakres temperatury zewnętrznej, surowe dane cykli |
 | Sterowanie | domyślnie wyłączone; po włączeniu sterowanie działa automatycznie w wybranym trybie; zmiany krzywej: podpowiedzi (domyślnie) albo automatycznie w ustawionym paśmie (Niskie / Średnie / Wysokie) | pasmo własne, nadpisania pojedynczych parametrów, ręczna edycja wyuczonych wartości, reset do profilu |
 | Alarmy | rozsądne reakcje domyślne | progi dla każdego alarmu; reakcja tylko tam, gdzie pozwala na nią decyzja 7 (§7) |
+| Przerwy, które kocioł robi sam | **Nie daje ciepła** jest w nich wyłączony, jak dotąd | przełącznik **Licz przerwy, które kocioł robi sam** (**Ogrzewanie**, domyślnie wyłączony), pokazany, gdy sterowanie jest ustawione, wskazane są płomień i **Pompa pracuje**, a ciepła woda jest wiadomo wyłączona; z nim powód `boiler_pause` i atrybut `boiler_pauses` |
 | Diagnostyka | ukryta | parametry modelu, pewność, powody odrzucenia próbek |
 | Strona „Smart Boiler” i karty | strona w menu bocznym (domyślnie włączona, ukrywa ją ustawienie) i pięć kart — stan, schemat, krzywa, ostatnie 24 h, modulacja palnika; widzi je każdy, zmienia coś tylko administrator, po potwierdzeniu, przez sprawdzenia samych ustawień (I10, decyzje użytkownika z 2026-11-18) | to samo; rampę i odstęp decyzji zmienia się ze strony tylko na poziomie zaawansowanym (I14.12) |
 | Nauka | sterowanie używa jednej wyuczonej wartości, przytrzymania „wyłącz” VT (zasada 13); późniejsza nauka włączana w bezpiecznych granicach | wstrzymanie i wznowienie, pasmo strojenia (zasada 13), okna nauki |
@@ -836,7 +837,17 @@ oraz przyjmuje typy odbiorników ciepła swoich stref (S-33); palnik jest wspól
   może ręczyć za ciepło (oddała kocioł, sterowanie zablokowane, inny sterownik, decyzja VT
   nieznana) — z powodem; jest wyłączony tylko wtedy, gdy wtyczka wie, że żaden pokój nie woła,
   cokolwiek robi kocioł, a niedostępny, gdy sterowanie jest wyłączone; gdy sterowanie czeka na
-  dane albo przy samych blokadach startu, zachowuje ostatnią wartość.
+  dane albo przy samych blokadach startu, zachowuje ostatnią wartość. Jeszcze jeden powód,
+  `boiler_pause` (W64, decyzje właściciela z 2026-12-30): sterowanie grzeje, pokój woła, a kocioł
+  sam robi przerwę w wezwaniu do grzania, ze stojącą pompą — palnik i pompa wiadomo wyłączone przez
+  minutę, ciepła woda wiadomo wyłączona, a sygnałowi pompy można wierzyć (widziany włączony po
+  spalaniu, czyli dobieg pompy). Jest za jednym przełącznikiem dla całego kotła, **Licz przerwy,
+  które kocioł robi sam**, domyślnie wyłączonym (zaawansowane, **Ogrzewanie**), bo w pokojach, w
+  których SmartPI jest starszy niż 1.2.1 albo nie ma czujnika wody, ten sam sygnał może zrobić
+  pokoje zimniejszymi, a przy buforze lub sprzęgle hydraulicznym czujnik mógłby mówić nieprawdę;
+  wtyczka nie czyta ustawień SmartPI i nie zgłasza naprawy w sprawie przełącznika. Po włączeniu
+  czujnik ma atrybut `boiler_pauses`, `waiting_for_pump` albo `counted`. Tylko informuje: nic nie
+  jest przez to zapisywane do kotła i nic w sterowaniu tego nie czyta.
   Opóźnienie włączenia VT nie jest takim czasem — czujnik jest wtedy wyłączony: jest częścią
   każdego startu, a SmartPI 1.0 nie
   startuje impulsu kalibracji o godzinach, w których dwa poprzednie dni miały przerwę (I21.3,
@@ -1922,6 +1933,7 @@ prawdziwych kotłów):
 | Ostrzeżenie / alarm wysokiego ciśnienia | brak — wpisywane poniżej wartości znamionowej zaworu bezpieczeństwa, odczytanej z zaworu | wartości się różnią (często 3 bar w Europie, około 2.1 bar w Ameryce Północnej): domyślne 2.8 bar nigdy nie zadziałałoby poniżej zaworu 2.1 bar (decyzja 13 z `docs/en/development/plans/plan-0.2.3.md`) |
 | Ostrzeżenie / alarm spalin | 90 / 100 °C przy kotle kondensacyjnym — dla ostrzeżenia lepiej temperatura spalin z danych technicznych kotła przy pełnej mocy i wodzie 80/60 °C + 5 K (mówi o tym opis pola); brak przy niekondensacyjnym | spaliny sprawnego kotła kondensacyjnego dochodzą do 77–86 °C przy pełnej mocy i wodzie 80/60 °C (dane techniczne Vaillant ecoTEC plus), więc dawne 85 °C ostrzegało przy sprawnym kotle; plastikowe przewody spalinowe mają klasę T120 (EN 14471), a ogranicznik spalin producenta zadziała przy 110 °C (Wolf): alarm przy 100 °C dalej ostrzega na czas; kocioł niekondensacyjny ma znacznie gorętsze spaliny (decyzja właściciela z 2026-11-30; 5 K to margines z przeglądu, badanie z 2026-11-30). Wpis sprzed zmiany: zapisane 85 °C, dawna wartość domyślna, przechodzi na 90 °C; wartość ustawiona przez użytkownika zostaje, a naprawialne zgłoszenie raz prosi o jej sprawdzenie (`changed_defaults.py`) |
 | Czas blokady taktowania kotła (zaawansowane, **Kocioł**) | brak — alarm startów powyżej 12 w godzinie | odczytany w menu instalatora kotła; z nim alarm idzie za kotłem, 60 ÷ (ten czas + 2 min) startów na godzinę, nigdy powyżej 12 — 3 min w większości kotłów daje 12, 7 min Wolfa 6,7, 20 min Vaillanta 2,7 (instrukcje producentów); czas dłuższy niż w kotle daje fałszywe alarmy (decyzja właściciela z 2026-11-30) |
+| Licz przerwy, które kocioł robi sam (zaawansowane, **Ogrzewanie**) | wyłączone | „Nie daje ciepła” włączony w przerwach kotła pomaga tylko SmartPI 1.2.1 lub nowszemu z ogrzewaniem wodnym i czujnikiem wody; gdzie indziej może zrobić pokoje zimniejszymi, a przy buforze lub sprzęgle hydraulicznym może mówić nieprawdę; wtyczka nie widzi algorytmu pokoi, więc decyduje ten, kto zna dom (właściciel, 2026-12-30) |
 | Próby zapłonu kotła przed blokadą (zaawansowane, **Kocioł**, z licznikiem zapłonów) | brak — alarm liczników przy wzroście o 3 w ciągu doby | odczytane w instrukcji: 5 w kotłach Ideal, Worcester, Baxi i Remeha, 3 według ANSI Z21.13; z nimi alarm pojawia się przy próbach jednej blokady; za duża liczba przepuszcza blokadę bez zgłoszenia (decyzja właściciela z 2026-11-30) |
 | Sygnały usterki kotła | brak | użytkownik mapuje własną usterkę kotła tam, gdzie pokazuje ją integracja |
 | Zaciski termostatu (bramka) | brak — wymagane; „nie wiem” blokuje sterowanie | styk włącz/wyłącz nie mógłby ogrzać domu po awarii, gdy jest w stanie „wyłączone” (decyzja 1) |

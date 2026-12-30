@@ -608,7 +608,16 @@ def _register_scenario_services(hass: HomeAssistant, hub: SimHub) -> None:
         hub.refresh()
 
     async def set_lockout(call: ServiceCall) -> None:
-        sim.plant.boiler = replace(sim.plant.boiler, anti_cycle_s=float(call.data["seconds"]))
+        """The boiler's restart wait, and, for W64 (the boiler's own pause), whether its pump
+        stands in that wait once its overrun is over (``BoilerProfile.pump_stands_in_wait``).
+        Real boilers differ: Vaillant's d.18 "Comfort" keeps the pump running, "Eco" does not.
+        Left out, the option is the profile's own (no profile turns it on), as ``set_boiler``
+        fits it."""
+        sim.plant.boiler = replace(
+            sim.plant.boiler,
+            anti_cycle_s=float(call.data["seconds"]),
+            pump_stands_in_wait=bool(call.data.get("pump_stands", False)),
+        )
         hub.refresh()
 
     async def set_wall_setpoint(call: ServiceCall) -> None:
@@ -802,7 +811,10 @@ def _register_scenario_services(hass: HomeAssistant, hub: SimHub) -> None:
         "set_boiler": (set_boiler, {vol.Required("profile"): vol.In(list(BOILERS))}),
         "set_lockout": (
             set_lockout,
-            {vol.Required("seconds"): vol.All(vol.Coerce(float), vol.Range(min=0, max=3600))},
+            {
+                vol.Required("seconds"): vol.All(vol.Coerce(float), vol.Range(min=0, max=3600)),
+                vol.Optional("pump_stands"): cv.boolean,
+            },
         ),
         "set_wall_setpoint": (
             set_wall_setpoint,

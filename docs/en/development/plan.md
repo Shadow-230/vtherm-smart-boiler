@@ -15,7 +15,7 @@ Nothing is in work at present.
 
 Grouped by the release each item is aimed at. 0.5 and 0.6 only read and count; nothing in them
 changes what is written to a boiler. 0.4 changes control, each part off by default. The order and the
-numbers are the owner's of 2026-12-28.
+numbers are the owner's of 2026-12-28; 0.3.3 was added by him on 2026-12-30.
 
 | Aimed at | Code | What | Plan |
 |---|---|---|---|
@@ -68,6 +68,7 @@ items went out again in each release after it.
 
 | Release | Code | What | Plan |
 |---|---|---|---|
+| Next release | W64 | "Gives no heat" also while the boiler pauses by itself: Versatile Thermostat calls, the burner is off and the pump stands, so that SmartPI 1.2.1 can make up for it; one switch for the whole boiler, off by default, and only where the boiler's pump has a signal | [`plan-w64-boiler-pause.md`](plans/plan-w64-boiler-pause.md) |
 | Next release | — | What keeps control from running named to the AI assistants, with the reason an alarm cannot be judged, and shown as a problem on the VTherm Dashboard's Overview; tested on SmartPI 1.2.1 | no plan of its own |
 | 0.3.2 | W21 | A warning about a silent outdoor sensor: an alarm and a repair issue once the sensor is gone for half of VT's safety delay, before VT cuts the heat of rooms that want much, or once VT has cut a room; the page and the VTherm Dashboard name the sensor and the rooms cut so far; information only | [`plan-w21-vt-safety-warning.md`](plans/plan-w21-vt-safety-warning.md) |
 | 0.3.2 | W29 | The boiler's interface: one card in Analyses, Diagnostics, with its restarts, the failed ignitions and the flame losses of the last 24 hours and 7 days; a sensor that cannot show a restart refused by the form; no false alarm of unstable ignition after a gateway's restart; in the guide, how to have an OpenTherm gateway ask for failed ignitions, flame losses, the flame's current and the diagnostic code (the plugin sends nothing) | [`plan-w29-gateway-health.md`](plans/plan-w29-gateway-health.md) |
@@ -285,6 +286,7 @@ steps: every release collects data for the next one.
 | 0.3.1 | 2026-12-28 | The low-flow warning reads the valves and relays as they stand, and comes after 5 minutes instead of 15 |
 | 0.3.2-beta.1 | 2026-12-29 | The pre-release of 0.3.2, the very same code |
 | 0.3.2 | 2026-12-30 | A warning about a silent outdoor sensor, before VT cuts the rooms' heat; the restarts of the boiler's interface, the failed ignitions and the flame losses counted; Analyses in three sub-tabs; a calmer mixing valve, where the plugin runs it by its position |
+| 0.3.3 | aim: to be set | "Gives no heat" also in the pauses the boiler makes by itself (W64), with a switch, off by default |
 | 0.4 | aim: to be set; waits for VT 13.1.0's regular release | Enough water flow and fewer starts: a least sum of valve openings, a valve held until the pump stops, a least burn and a least pause; each off by default |
 | 0.5 | aim: to be set | The boiler's data, read and shown only |
 | 0.6 | aim: to be set | Where the starts come from, observed and counted only |

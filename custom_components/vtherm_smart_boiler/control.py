@@ -207,6 +207,7 @@ from .control_config import (
 )
 from .core.alarms import UNKNOWN_HOLD_S, fault_stops, follow_fault
 from .core.boiler_call import NO_HEAT_UNKNOWN, CallReason, NoHeat, boiler_call, no_heat
+from .core.boiler_pause import PauseSeen, PauseState, follow_boiler_pause, pauses_shown
 from .core.controller import (
     CORRECTION_DAY_K,
     HA_STARTING,
@@ -748,6 +749,8 @@ def _rooms_calling(decision: ControlDecision) -> bool | None:
     return demand.zones_calling > 0
 
 
+# W64 (R1): the modes in which control heats, so the boiler's own pause may take the rooms' heat.
+_PAUSES_IN = frozenset({ControlMode.HEATING, ControlMode.FALLBACK})
 # W33: the modes of control's heating decision — where the outdoor cut-off acts (R3).
 _CUTOFF_ACTS_IN = frozenset({ControlMode.HEATING, ControlMode.IDLE, ControlMode.FALLBACK})
 # W33: what decides before the cut-off, or on top of it, in those modes: the recognition period,
@@ -1185,6 +1188,10 @@ class ControlStatus:
     calling_emitters: tuple[tuple[str, tuple[str, ...]], ...] = ()
     # I12.9: whether the boiler gives the rooms no heat now, and why (``core.boiler_call``).
     no_heat: NoHeat = NO_HEAT_UNKNOWN
+    # W64 (R8): whether the boiler's own pauses count in it yet (``core.boiler_pause``); ``None``
+    # while the user has not switched that on, and while control is off. Shown only: nothing in
+    # control reads it.
+    boiler_pauses: str | None = None
     # I28.5: each circuit behind a mixing valve the plugin runs (``MixingDrives.status``).
     mixing: tuple[Mapping[str, Any], ...] = ()
     # W32 (R6.3): the circuit the boiler mixes itself (``SecondDrive.status``); ``None`` without.
@@ -1483,6 +1490,7 @@ class ControlUnit:
         # and whether its repair issue is up.
         self._heat_sign = HeatSignState()
         self._heat_sign_issue = False
+        self._boiler_pause = PauseState()  # W64: the boiler's own pause, on every path
         self._relay_unreachable_issue: tuple[str, str] | None = None
         self._relay_ignored_issue: tuple[str, str] | None = None
         self._relay_not_taking_issue: tuple[str, str] | None = None
@@ -2289,6 +2297,7 @@ class ControlUnit:
         self._delete_not_shown_issue()  # the next run tells again, after its 5 minutes
         self._delete_lowest_water_issue()  # the next run probes the boiler again (W32)
         self._end_heat_sign()  # the next run counts afresh
+        self._boiler_pause = PauseState()  # W64: and believes the pump only once it is seen again
         self._show_mixing_margin(start=False)  # the next run checks the settings again
         self._show_mixing_range({})  # the next run tells again, after its minute (W41)
         self._show_second_lost(None)  # the next run tells again, with the settings unchanged (W32)
@@ -3112,6 +3121,7 @@ class ControlUnit:
         self._delete_ignored_issue()  # it goes with the session (Z4-11)
         self._delete_not_shown_issue()  # and so does this one (Z4R2-03)
         self._end_heat_sign()  # and "no sign the boiler heats" (decision 2 of 0.2.3)
+        self._boiler_pause = PauseState()  # and what the pump's signal showed (W64, R5)
 
     def _end_settled_session(self) -> None:
         """The session ends by the user's hand: the monitor's issue, or its note, goes with it
@@ -3229,6 +3239,8 @@ class ControlUnit:
             except Exception:
                 _LOGGER.debug("Could not raise the internal error's repair issue", exc_info=True)
             self._coordinator.schedule_control_save()
+            # W64: control stopped, and what a failed step saw is not known: nothing counts on.
+            self._boiler_pause = PauseState()
             self._status = replace(
                 self._status,
                 blockers=tuple(dict.fromkeys((*self._status.blockers, "control_error"))),
@@ -3237,6 +3249,7 @@ class ControlUnit:
                 hand_back_check=self._hand_back_check(),
                 frost_protection_by=self._frost_protection_shown(),
                 no_heat=no_heat(ControlMode.NOT_ALLOWED, (), self._status.no_heat),
+                boiler_pauses=self._boiler_pauses_shown(),
                 cutoff_holds=False,  # W33: handed back, control holds nothing off
                 second_circuit=self._second.status(),
                 water_source=None,  # W32: and gives no water
@@ -3308,6 +3321,7 @@ class ControlUnit:
         self._follow_outdoor_lost(now)
         self._follow_decision_alarms(now, out, monitor_failed)
         self._follow_heat_sign(now, snapshot, out, dhw)
+        self._follow_boiler_pause(now, snapshot, out, dhw)
         self._follow_link_issue()
         ignored = self._follow_target_alarms(out)
         self._follow_ignored_no_heat()
@@ -3371,7 +3385,10 @@ class ControlUnit:
                 writes_stopped=out.blocked,
                 starting=bool(blockers) and set(blockers) <= KEPT_IN_RECOGNITION,
                 rooms_calling=_rooms_calling(out.decision),
+                pause=self._boiler_pause.holds,
+                pause_waited=self._boiler_pause.waited,
             ),
+            boiler_pauses=self._boiler_pauses_shown(),
             mixing=self._mixing.status(),
             second_circuit=self._second.status(),
             water_source=None if out.blocked else out.decision.water_source,
@@ -4168,6 +4185,35 @@ class ControlUnit:
         if self._heat_sign_issue:
             self._heat_sign_issue = False
             ir.async_delete_issue(self._hass, DOMAIN, self._heat_sign_issue_id())
+
+    def _counts_pauses(self) -> bool:
+        """W64: "Count the boiler's own pauses" is on; a change of it starts a new run."""
+        return self._coordinator.config.installation.boiler.count_pauses
+
+    def _follow_boiler_pause(
+        self, now: float, snapshot: BoilerSnapshot, out: LoopOutput, dhw: bool | None
+    ) -> None:
+        """W64: the boiler's own pause, its pump standing (``core/boiler_pause.py``), on every
+        write path, only with the user's switch on and control on. For "Gives no heat" alone:
+        no decision, write, alarm or save reads it."""
+        if not (self.enabled and self._counts_pauses()):
+            self._boiler_pause = PauseState()
+            return
+        freshness = self._coordinator.freshness_limits()
+        seen = PauseSeen(
+            heating=out.decision.mode in _PAUSES_IN and not out.blocked,
+            flame=snapshot.flag(Signal.FLAME, freshness.get(Signal.FLAME)),
+            pump=snapshot.flag(Signal.PUMP_RUNNING, freshness.get(Signal.PUMP_RUNNING)),
+            dhw=dhw,
+        )
+        self._boiler_pause = follow_boiler_pause(self._boiler_pause, seen, now)
+
+    def _boiler_pauses_shown(self) -> str | None:
+        """W64 (R8): whether the boiler's own pauses count yet; ``None`` with the switch off, and
+        while control is off: "Gives no heat" is unavailable then."""
+        if not (self.enabled and self._counts_pauses()):
+            return None
+        return pauses_shown(self._boiler_pause).value
 
     def _target_ready(self) -> bool:
         """The write target can take a command: on the entity path each entity written to is

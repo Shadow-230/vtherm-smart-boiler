@@ -647,6 +647,7 @@ CONTROL_ON = "control_on"
 HEAT_SOURCE = "heat_source"
 BOILER_TYPE = "type"
 DHW_PRIORITY = "dhw_priority"
+COUNT_PAUSES = "count_pauses"  # W64: "Gives no heat" on in the boiler's own pauses too
 CONNECTION_STEP_KEYS = (CONNECTION, HEAT_SOURCE, BOILER_TYPE)
 # The boiler's keys the connection's form writes — I15.4: the technology beside the boiler type
 # (the owner's decision 2 of 2026-11-30): a stored value of them this version cannot read is fixed
@@ -1541,10 +1542,10 @@ def _mapped_now(
     options: Mapping[str, Any], key: str, panel: str, answers: Mapping[str, Any] | None
 ) -> bool:
     """Whether a signal is mapped as ``panel``'s form answers it so far — a field of its own,
-    left empty or not — else as stored."""
+    left empty or not — else as stored; one stored empty maps nothing, as the config reads it."""
     if answers is not None and key in PANEL_SIGNALS[panel]:
         return answers.get(key) not in (None, "")
-    return key in _stored_signals(options)
+    return bool(_stored_signals(options).get(key))
 
 
 def panel_signals(
@@ -1567,9 +1568,10 @@ def heating_fields(
     """Heating (decision 1): for a relay first whether the boiler is read through another
     integration too (I8, D4) — its answer decides every panel's signals —, the heating signals,
     the modulation's meaning with a modulation signal and the weather beside the outdoor sensor;
-    at the advanced level the boiler's highest heating setpoint but for a relay, and the bypass
-    with a pump or a heating-active signal (I8, E1). A stored value the options cannot read is
-    shown wherever it is, to be fixed. ``answers``: the form's so far, which may reveal fields."""
+    at the advanced level the boiler's highest heating setpoint but for a relay, the bypass
+    with a pump or a heating-active signal (I8, E1), and whether the boiler's own pauses count
+    (W64). A stored value the options cannot read is shown wherever it is, to be fixed.
+    ``answers``: the form's so far, which may reveal fields."""
     advanced = _advanced(options)
     fields = [RELAY_READS] if stored_connection(options) == Connection.RELAY else []
     for key in panel_signals(options, HEATING, answers):
@@ -1585,7 +1587,26 @@ def heating_fields(
         _mapped_now(options, key, HEATING, answers) for key in ("pump_running", "ch_active")
     ):
         fields.append("bypass")
+    if _count_pauses_shown(options, answers):
+        fields.append(COUNT_PAUSES)
     return fields
+
+
+def _count_pauses_shown(options: Mapping[str, Any], answers: Mapping[str, Any] | None) -> bool:
+    """W64: "Count the boiler's own pauses" at the advanced level, where it can work: control set
+    up — "Gives no heat" exists only then —, the flame and "Pump running" picked, and hot water
+    known to be off: by its signal, or on a boiler that heats none. One switched on stays shown
+    wherever it is, so that it can be switched off; one that is no yes or no, to be fixed."""
+    stored = _stored_boiler(options).get(COUNT_PAUSES)
+    if stored is True or not isinstance(stored, bool | None):
+        return True
+    return (
+        _advanced(options)
+        and has_control_section(options)
+        and not control_mode_off(options)
+        and all(_mapped_now(options, key, HEATING, answers) for key in ("flame", "pump_running"))
+        and (not heats_hot_water(options) or _mapped_now(options, "dhw_active", HOT_WATER, None))
+    )
 
 
 def hot_water_fields(
@@ -1771,6 +1792,8 @@ def panel_schema(
             )
         elif key == "bypass":
             fields[vol.Required(key, default=boiler.get(key, False))] = selector.BooleanSelector()
+        elif key == COUNT_PAUSES:  # one that is no yes or no is offered as "off", never as "on"
+            fields[vol.Required(key, default=boiler.get(key) is True)] = selector.BooleanSelector()
         elif key == DHW_PRIORITY:
             stored = boiler.get(key)
             default = stored if isinstance(stored, bool) else True  # as the plugin took it before
@@ -1902,9 +1925,8 @@ def apply_panel(options: dict[str, Any], panel: str, user_input: Mapping[str, An
         options[WEATHER] = user_input.get(WEATHER) or None
     if relay and RELAY_READS in shown:
         boiler[RELAY_READS] = reads
-    boiler.update(
-        {k: user_input[k] for k in ("modulation_scale", "bypass") if k in shown and k in user_input}
-    )
+    as_given = ("modulation_scale", "bypass", COUNT_PAUSES)
+    boiler.update({k: user_input[k] for k in as_given if k in shown and k in user_input})
     if DHW_PRIORITY in shown:
         boiler[DHW_PRIORITY] = user_input.get(DHW_PRIORITY) is not False
     _set_or_drop(boiler, dict(user_input), tuple(k for k in BOILER_FACT_KEYS if k in shown))
@@ -4813,7 +4835,8 @@ def restore_advanced_defaults(options: dict[str, Any]) -> None:
     """Drop every tuning value only the advanced level shows, so its default applies again.
     Facts about the installation — what is mapped, the boiler, circuits, zones, values the user
     entered — stay (``docs/en/specification/scope.md`` principle 10), and so do the monitor's
-    periods."""
+    periods. Of the boiler's section only "Count the boiler's own pauses" goes (W64): it is a
+    choice, where the bypass, the modulation's meaning and the rest are facts."""
     monitor = options.get(MONITOR, {})
     kept = {key: monitor[key] for key in MONITOR_KEPT if key in monitor}
     if kept:
@@ -4823,6 +4846,9 @@ def restore_advanced_defaults(options: dict[str, Any]) -> None:
     control = options.get(CONTROL, {})
     for key in CONTROL_ADVANCED_KEYS:
         control.pop(key, None)
+    boiler = options.get(BOILER)
+    if isinstance(boiler, dict):  # one of another shape stays, to be fixed (P-70)
+        boiler.pop(COUNT_PAUSES, None)
 
 
 ADVANCED_SIGNALS = tuple(key for key, (_f, simple) in SIGNAL_FIELDS.items() if not simple)
@@ -4842,9 +4868,14 @@ def _differ(values: dict[str, Any], defaults: dict[str, Any], keys: Any) -> bool
     return any(key in values and values[key] != defaults.get(key, _MISSING) for key in keys)
 
 
-# The advanced fields' defaults in the boiler section: the modulation's meaning and the bypass
-# (Heating). The flue-gas limits stored count as set, whatever their value (I8, E4).
-_BOILER_DEFAULTS = {"modulation_scale": ModulationScale.RANGE.value, "bypass": False}
+# The advanced fields' defaults in the boiler section: the modulation's meaning, the bypass and
+# whether the boiler's own pauses count (Heating). The flue-gas limits stored count as set,
+# whatever their value (I8, E4).
+_BOILER_DEFAULTS = {
+    "modulation_scale": ModulationScale.RANGE.value,
+    "bypass": False,
+    COUNT_PAUSES: False,
+}
 
 
 def has_hidden_advanced(options: dict[str, Any]) -> bool:
@@ -4936,6 +4967,7 @@ _PROBLEM_STEPS = {
 _BOILER_KEY_STEPS = {
     "modulation_scale": HEATING,
     "bypass": HEATING,
+    COUNT_PAUSES: HEATING,
     RELAY_READS: HEATING,
     DHW_PRIORITY: HOT_WATER,
     ANTI_CYCLING: FAULTS,
@@ -6962,6 +6994,7 @@ SETTINGS: tuple[Setting, ...] = (
     Setting(f"{BOILER}.modulation_scale", HEATING, HEATING, default=ModulationScale.RANGE.value),
     Setting(f"{PARAMETERS}.max_ch_setpoint", HEATING, HEATING, unit="°C"),
     Setting(f"{BOILER}.bypass", HEATING, HEATING, default=False),
+    Setting(f"{BOILER}.{COUNT_PAUSES}", HEATING, HEATING, default=False),
     *(s for s in _SIGNAL_SETTINGS if s.group == HOT_WATER),
     Setting(f"{BOILER}.{DHW_PRIORITY}", HOT_WATER, HOT_WATER, default=True),
     *(s for s in _SIGNAL_SETTINGS if s.group == FAULTS),

@@ -148,7 +148,12 @@ wygasa i sterowanie zostaje włączone.
   kroku; niedostępny, gdy sterowanie jest wyłączone; trzyma ostatnią wartość, dopóki stoją tylko
   blokady startu, cokolwiek zdecyduje sterowanie, poza oddaniem kotła i usterką kotła (I12.16,
   F30). Użytkownik wybiera go w ustawieniu „heating unavailable” w SmartPI 1.0 albo używa w
-  automatyzacji: wtyczka sama nie wstrzymuje nauki żadnej strefy (I12.9).
+  automatyzacji: wtyczka sama nie wstrzymuje nauki żadnej strefy (I12.9). Przy włączonym
+  ustawieniu kotła `count_pauses` (W64; `Boiler.count_pauses`, wyłączone, gdy go brak) jest
+  włączony z powodem `boiler_pause`, gdy kocioł sam robi przerwę, a jego pompa stoi
+  (`core/boiler_pause.py`, niżej), w miejscu w `no_heat` po usterce kotła i ciepłej wodzie, a przed
+  „wyłączony”; luka zostaje jedna: gdzie czujnik był włączony, zostaje włączony i zmienia się tylko
+  powód. Nic w sterowaniu tego nie czyta i nic nie jest przez to zapisywane.
 
 Szczegóły: [`docs/pl/specification/scope.md`, §2](../specification/scope.md#2-dlaczego-wtyczka) i
 [§5](../specification/scope.md#5-sprzęt-obiegi-i-algorytmy-stref).
@@ -264,7 +269,9 @@ docs/                                     dokumentacja, osobny katalog na każdy
   przyjmują `group`, jedną grupę odpowiedzi według jej kodu. `control` narzędzia stanu podaje, co
   wstrzymuje sterowanie, jak Stan sterowania (`blockers`, `latched_by`, każde z tekstami), a
   `cannot_be_judged` narzędzia alarmów — powód każdego alarmu, gdy jego encja go podaje (`reason`,
-  `reason_text`). Narzędzie ustawień (I22.20) podaje
+  `reason_text`). `control` narzędzia stanu podaje też, czy „Nie daje ciepła” jest włączony
+  (`no_heat`, `no_heat_reason` z `no_heat_reason_text`) oraz `boiler_pauses` z
+  `boiler_pauses_text`, każde puste, gdy nie da się tego ustalić. Narzędzie ustawień (I22.20) podaje
   obowiązujące ustawienia pogrupowane jak menu ustawień (`config_flow.SETTING_GROUPS`), każdą
   wartość z jednostką, wartością domyślną, tym, czy się od niej różni, i źródłem (`yours`,
   `default` albo `measured` dla wartości budynku), a w `worked_out` to, co wtyczka czyta albo
@@ -533,6 +540,16 @@ Także w monitorze:
 - `core/heat_sign.py` — alarm informacyjny „brak oznak, że kocioł grzeje”: grzanie jest zlecone,
   gdy strefa woła, a płomień jest znany jako wyłączony (albo przepływ nie rośnie) przez ustalony
   czas; nigdy oddanie sterowania.
+- `core/boiler_pause.py` — przerwa, którą kocioł robi sam (W64), czysta logika: krok bierze, czy
+  sterowanie grzeje, płomień, pompę i ciepłą wodę (każde znane albo nie) i daje nowy stan — czy
+  przerwa trwa, czy trwa już przez `PAUSE_WAIT_S` (60 s) i czy sygnałowi pompy się wierzy.
+  Wiarę zyskuje pompa widziana włączona przez `OVERRUN_PROOF_S` (30 s) przy płomieniu znanym jako
+  wyłączony po spalaniu na ogrzewanie; traci ją, gdy w takim spalaniu pokazuje „wyłączona” przez
+  `BELIEF_LOST_S` (60 s); nie jest oceniana w czasie ciepłej wody, przez `DRAW_QUIET_S` po niej i
+  dopóki sygnał nie był raz widziany jako wyłączony. Zegar cofnięty liczy od nowa. Tylko w pamięci.
+  `boiler_call.no_heat` bierze wynik (`pause`, `pause_waited`); `ControlStatus.boiler_pauses`
+  (`waiting_for_pump`, `counted`, `None` przy wyłączonym ustawieniu albo sterowaniu) jest atrybutem
+  czujnika. Nic w sterowaniu tego nie czyta.
 
 **Jednostka sterowania (`control.py`, `ControlUnit`).** Strona HA sterowania: krok sterowania co
 kilka sekund, jego zapisy przez moduł zapisu, oddanie kotła przy każdym wyjściu (poza zapisem

@@ -172,7 +172,14 @@ Read for the owner's decision of 2026-11-30, "we update according to the publica
   setpoint rises (§10.1, p. 29); flue gas of 77–86 °C at full power with 80/60 °C water, and flue
   gas minus return of 2–7 K at the lowest power against 13–30 K at the highest, with 50/30 °C water
   (technical data): the anti-cycling time, the flue-gas warning at 90 °C, and the fouling warning
-  judged within one modulation band.
+  judged within one modulation band. The same manual, d.18 (p. 40): the pump's mode, 1 "Comfort"
+  (the factory value) a pump that runs on without a break, 3 "Eco" an intermittent one; a start
+  goes fan, pump, ignition (S.01 to S.03, p. 42). Weil-McLain (2023). *NURO boiler controller,
+  advanced manual*, SVF-725-3000: after a stop by temperature the pump runs its post time (0–300 s),
+  then the boiler stands by until its anti-cycle timer ends. Bosch ZBR 16-3 (manualslib.com,
+  page 67): pump modes, one of them continuous. *Read online.* Whether the pump stands in a
+  boiler's wait differs by maker and by setting, so only the pump's own signal can tell: the
+  boiler's own pauses, with the pump's signal believed only once seen running on after a burn.
 - GASTEC at CRE, AECOM, EA Technology for the Energy Saving Trust (2010). *In-situ monitoring of
   efficiencies of condensing boilers – TPI control project extension*, GaC3700. The hour in 3 or 6
   TPI periods (p. 6): the starts warning's 6 an hour; a room thermostat's dead band of 0.5–1 °C
@@ -417,6 +424,13 @@ by author and year.
   "Gives no heat" signal; the user picks it in SmartPI as "heating unavailable". What SmartPI
   does with it is SmartPI's: 1.0 held its learning; from 1.1 it counts no heat delivered for
   that time.
+- KipK/vtherm_smartpi, issue 51 (its author, 2026-12-19 to 2026-12-29). For a boiler that waits
+  after every burn: "A better signal is the pump stopping" — the entity should be on while the
+  pump is stopped, and off while it still pushes warm water; with pauses about 59 % of the time the
+  integral "almost never gets to work", which "probably explains part of why" two rooms stay about
+  0.6 °C below their target at night; calibration does not start with so many pauses. *Read
+  online.* The boiler's own pauses ("Gives no heat" on while the pump stands) and the honest word
+  that the gain rests on this author's data.
 - Veronesi, M., Visioli, A. (2008). A technique for abrupt load disturbance detection in process
   control systems. 17th IFAC World Congress.
 - Ramadane, M., Bohnet, M. (2026). Preventing parasitic learning in online identification of
