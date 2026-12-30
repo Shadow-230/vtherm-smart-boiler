@@ -11,11 +11,12 @@ import pytest
 
 VENDOR_COMPONENTS = Path(__file__).resolve().parents[2] / "vendor" / "custom_components"
 
-# The smallest step of the event loop's clock under a frozen time (W65 C). asyncio runs a timer due
-# before ``time() + _clock_resolution``; the frozen clock is the date in seconds, so large that
-# adding the usual 1e-9 s changes nothing, and a timer due exactly now never runs while the loop
-# polls with no wait (470 684 empty turns in one worker, all for Home Assistant's delayed writes).
-# 1e-5 s is about 40 times that clock's smallest step and far under any delay the plugin sets.
+# How far ahead of its clock the tests' event loop looks for due timers (W65 C). asyncio runs a
+# timer due before ``time() + _clock_resolution``; the frozen clock is the date in seconds, so
+# large that adding the usual 1e-9 s changes nothing, and a timer due exactly now never runs while
+# the loop polls with no wait (470 684 empty turns in one worker, all for Home Assistant's delayed
+# writes). 1e-5 s is about 40 times that clock's smallest step and far under any delay the plugin
+# sets.
 LOOP_CLOCK_RESOLUTION_S = 1e-5
 
 requires_vendor = pytest.mark.skipif(

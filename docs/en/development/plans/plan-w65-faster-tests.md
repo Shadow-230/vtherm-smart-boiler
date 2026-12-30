@@ -106,11 +106,11 @@ and the touched files' tests. The plugin is pure Python (its one requirement is 
 five ARM runs of every test found no difference: a fault on x64 alone is very unlikely, not
 impossible.
 
-- (a) **By the early warnings only** (recommended; the owner's answer, 2026-12-30): every week on `main`, and on `qas` when Claude
-  starts them at a session's start after 7 days. What this leaves open: a release can reach users
-  with no full Python run on x64 of its code, as `main`'s weekly run tests code already released;
-  and the oldest Home Assistant version is tested in full on ARM alone. A red early warning can
-  mean upstream or x64: where the versions its log prints are the pins and the same commit's ARM
+- (a) **By the early warnings only** (recommended; the owner's answer, 2026-12-30): every week on
+  `main`, and on `qas` when Claude starts them at a session's start after 7 days. What this leaves
+  open: a release can reach users with no full Python run on x64 of its code, as `main`'s weekly
+  run tests code already released; and the oldest Home Assistant version is tested in full on ARM
+  alone. A red early warning can mean upstream or x64: where the versions its log prints are the pins and the same commit's ARM
   run is green, it is x64 (or a flaky test); where they are newer, upstream is looked at first. No
   extra wait.
 - (b) As (a), and also by hand on `qas` before each pull request into `main`: every release's code
@@ -124,18 +124,19 @@ W51 is held until W52's measured runs. On x64 its gain was about 0.7 minute; on 
 to 25 seconds (an estimate), and the browser is close behind the parts. It moves 14 files, and
 those tests would run on one version only.
 
-- (a) **Close it unbuilt** (recommended; the owner's answer, 2026-12-30). Its plan stays as history; the board says why.
+- (a) **Close it unbuilt** (recommended; the owner's answer, 2026-12-30). Its plan stays as
+  history; the board says why.
 - (b) Keep it held, and decide after W65's measure.
 - (c) Build it after W65.
 
 ## Steps
 
-- **W65.1** (main session) — `tests.yml`: A and B, a commit each, with the comments that no longer
+- **W65.1** ✅ (main session) — `tests.yml`: A and B, a commit each, with the comments that no longer
   hold: the header (l.24, l.32-53), those above `browser`, `documents` and the early warnings (which
   jobs run on ARM, why the others stay), l.607. `pyproject.toml` l.39-40: the two workers.
-- **W65.2** (`sb-test-writer`, beside W65.1, from this plan) — three commits: A's tests, B's tests,
+- **W65.2** ✅ (`sb-test-writer`, beside W65.1, from this plan) — three commits: A's tests, B's tests,
   C with its own.
-- **W65.3** (`sb-code-critic`), **W65.4** (`sb-docs-writer`, then `sb-docs-critic`).
+- **W65.3** ✅ (`sb-code-critic`), **W65.4** (`sb-docs-writer`, then `sb-docs-critic`).
 - **W65.5** (main session) — the local set once: the repository's guards, `ruff`, `mypy`, the core
   tests, `tests/test_release.py`, `tests/test_ci_select.py`, the documents' tests and, in
   `tests/integration/`, `test_loop_clock.py`, `test_control_clock.py`, `test_history_copy.py` and

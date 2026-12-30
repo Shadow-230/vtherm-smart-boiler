@@ -89,8 +89,8 @@ async def test_a_timer_due_at_the_frozen_time_runs_within_ten_turns(
 async def test_home_assistants_call_later_of_no_delay_runs_within_ten_turns(
     hass: HomeAssistant, freezer: Any
 ) -> None:
-    """The very call Home Assistant's delayed writes make (``Store`` goes through it): no delay,
-    due exactly at the frozen time."""
+    """Home Assistant's own timer helper, which the plugin uses, with no delay: due exactly at the
+    frozen time."""
     frozen_now(hass.loop)
     fired: list[str] = []
     cancel = async_call_later(hass, 0, lambda _now: fired.append("ran"))

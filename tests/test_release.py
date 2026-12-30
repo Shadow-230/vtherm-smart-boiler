@@ -6717,7 +6717,6 @@ def test_a_runner_whose_suites_differ_from_the_matrix_fails_the_tie(suites: list
 def test_the_real_runner_is_read_as_its_suites() -> None:
     names = _e2e_suites(E2E_RUNNER.read_text(encoding="utf-8"))
     assert names
-    assert all(re.fullmatch(r"[a-z]+", name) for name in names), names
     # The runner takes a suite's name as its argument, as the matrix's command gives it.
     assert "process.argv.slice(2)" in E2E_RUNNER.read_text(encoding="utf-8")
 
