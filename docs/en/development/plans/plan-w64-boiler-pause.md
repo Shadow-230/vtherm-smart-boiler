@@ -377,10 +377,12 @@ One agent a step; core first. The names both the coder and the test writer work 
 - **W64.7 The tests** ✅ (test writer, beside W64.1 to W64.5), below.
 - **W64.8 The critique** ✅ (code critic), its fixes.
 - **W64.9 The documents** ✅ (docs writer, docs critic), below.
-- **W64.10 The real house, then the pull request** (main session). First read what issue 51 says of the
-  house of fact 19, expected from about 2027-01-03. If its rooms got no warmer, or worse, the owner is
-  asked first; if nothing is there yet, he is told so. This holds up no earlier step. Then the small
-  local tests once and one pull request into `qas`; its title and text name no release.
+- **W64.10 The pull request, then the real house** (main session). The owner, 2026-12-30: one pull
+  request into `qas` now, its title and text naming no release, and the data read before the release this
+  goes out in, not before the pull request. So before that release: read what issue 51 says of the house of
+  fact 19, expected from about 2027-01-03. If its rooms got no warmer, or worse, the owner is asked first;
+  if nothing is there yet, he is told so. Known on 2026-12-30: with the valve open that house's radiator
+  cools by only 1 to 2 °C in a pause (SmartPI's author), so the gain may be small.
 
 ## Tests
 
