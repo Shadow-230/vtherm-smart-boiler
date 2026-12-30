@@ -1867,7 +1867,7 @@ algorithms count the outdoor temperature as well, so the weather then acts twice
 - **TPI** (VT's time-proportional algorithm) adds `tpi_coef_ext` × (target − outdoor) to each
   zone's heating time. With the plugin's curve, colder weather brings both warmer water and longer
   heating times. The term is VT's setting, per zone; the plugin does not change it.
-- **SmartPI** (checked in 0.6.7, 1.0.2, 1.1.3 and 1.2.0) learns an outdoor term of its own
+- **SmartPI** (checked in 0.6.7, 1.0.2, 1.1.3 and 1.2.1) learns an outdoor term of its own
   (`u_ff1` in 0.6.x; from 1.0 the holding power it learns), with the water the plugin sends. From
   SmartPI 1.0 the option **Hot-water heating** changes this (below).
 
@@ -1876,7 +1876,7 @@ gives no advice on TPI's settings.
 
 #### SmartPI 1.0 and the water temperature
 
-SmartPI 1.0 and later (checked in 1.0.2, 1.1.3 and 1.2.0) has a per-thermostat option,
+SmartPI 1.0 and later (checked in 1.0.2, 1.1.3 and 1.2.1) has a per-thermostat option,
 **Hot-water heating**, for radiators or a heated floor fed with hot water. We recommend it, with a water
 sensor, for every SmartPI room the plugin's curve feeds and whose water a sensor shows. In SmartPI's settings of the thermostat, tick
 **Hot-water heating**; on its second screen, **Boiler / supply water**, tick **Use a
@@ -1942,12 +1942,21 @@ itself; use the sensor as follows.
 
 - **SmartPI 1.0 and later:** pick the sensor in SmartPI's per-thermostat setting **Heating
   unavailable entity (optional)**, for each SmartPI thermostat (checked in SmartPI 1.0.2, 1.1.3
-  and 1.2.0). While it is on, SmartPI holds its integral; once it is off, the integral stays held
-  a little longer, for the radiator's dead time. SmartPI 1.1 and later go on learning meanwhile
-  and count that no heat reached the room; SmartPI 1.0 stopped learning, and put a calibration's
-  pulses off until the sensor was off. Only "on" counts, so "unavailable" lets it learn as usual.
+  and 1.2.1). While it is on, SmartPI holds its integral; once it is off, the integral stays held
+  a little longer, for the radiator's dead time. SmartPI 1.2.1 treats short pauses in another way
+  (below). SmartPI 1.1 and later go on learning meanwhile and count that no heat reached the room;
+  SmartPI 1.0 stopped learning, and put a calibration's pulses off until the sensor was off. Only
+  "on" counts, so "unavailable" lets it learn as usual.
   After a hand-back (`handed_back`) the integral stays held for as long as the hand-back lasts;
   SmartPI's other terms keep the room meanwhile.
+- **Short pauses (SmartPI 1.2.1 and later):** in a room with **Hot-water heating** and its water
+  sensor, SmartPI makes up for pauses shorter than 30 minutes, such as heating hot water. It
+  measures for what part of the time there is heat, asks for more by that measure, up to four times
+  as much, and does not hold its integral. A room may so go a little above its setpoint afterwards.
+  Once the heat goes on without a pause, the extra ends. A pause of 30 minutes or more is treated as
+  before, and so is every pause in a room without that option or its sensor. A short hand-back
+  counts as a pause too, also where the boiler heats by itself meanwhile. SmartPI shows the measure
+  as `water.heat_time_share` (1: nothing is added).
 - **SmartPI's calibrations (1.0 and later):** SmartPI remembers when heat was missing, and starts
   no calibration pulse at hours when it was missing on one of the two days before. From SmartPI
   1.2 only a long gap counts: more than 30 minutes in a row, or more than a quarter of those

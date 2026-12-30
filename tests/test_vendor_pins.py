@@ -40,7 +40,7 @@ SP_REPO = "KipK/vtherm_smartpi"
 VT_COMMIT = "1" * 40
 SP_COMMIT = "2" * 40
 VT_VERSION = "13.0.2"
-SP_VERSION = "1.2.0"
+SP_VERSION = "1.2.1"
 API_VERSION = "0.15.0"
 ACTION_PATH = ".github/actions/test-env/action.yml"
 
@@ -762,6 +762,37 @@ def test_smartpi_is_fetched_from_its_own_repository(sandbox: Sandbox, vp: Module
     assert sandbox.target(SP) == sandbox.pin(SP).link
 
 
+def test_smartpis_tree_says_no_version_and_is_taken_by_its_commit(
+    sandbox: Sandbox, vp: ModuleType
+) -> None:
+    """SmartPI's repository says 0.0.0 at every release: only its zip carries the version."""
+    sandbox.remote[(SP_REPO, SP_COMMIT)] = release_archive(SP, "0.0.0", SP_COMMIT)
+    vp.bring_vendor(sandbox.shared, sandbox.pin(SP))
+    assert sandbox.downloads == [(SP_REPO, SP_COMMIT)]
+    assert vp.linked(sandbox.shared, sandbox.pin(SP))
+    assert sandbox.leftovers() == []
+
+
+def test_a_smartpi_folder_that_says_no_version_is_linked_as_it_is(
+    sandbox: Sandbox, vp: ModuleType
+) -> None:
+    sandbox.release(SP, SP_VERSION, manifest=b'{"version": "0.0.0"}')
+    vp.bring_vendor(sandbox.shared, sandbox.pin(SP))
+    assert sandbox.downloads == []
+    assert vp.linked(sandbox.shared, sandbox.pin(SP))
+
+
+@pytest.mark.parametrize("version", ["1.2.0", "0.0.1", "0.0", ""])
+def test_smartpis_tree_of_another_version_leaves_nothing(
+    sandbox: Sandbox, vp: ModuleType, version: str
+) -> None:
+    sandbox.remote[(SP_REPO, SP_COMMIT)] = release_archive(SP, version, SP_COMMIT)
+    before = snapshot(sandbox.shared)
+    said = _refused(vp, lambda: vp.bring_vendor(sandbox.shared, sandbox.pin(SP)))
+    assert f"not {SP}-{SP_VERSION}" in said
+    assert snapshot(sandbox.shared) == before
+
+
 def _top(archive: tarfile.TarFile, top: str, name: str = "files.txt") -> None:
     add(archive, f"{top}/{name}", b"x")
 
@@ -908,7 +939,7 @@ def test_a_loose_file_beside_the_top_folder_leaves_nothing(
     _fails_clean(sandbox, vp, said=f"not {VT}-{VT_VERSION}")
 
 
-@pytest.mark.parametrize("version", ["13.0.1", "14.0.0", "13.0.2-beta.1", "", "0"])
+@pytest.mark.parametrize("version", ["13.0.1", "14.0.0", "13.0.2-beta.1", "", "0", "0.0.0"])
 def test_a_manifest_with_another_version_leaves_nothing(
     sandbox: Sandbox, vp: ModuleType, version: str
 ) -> None:

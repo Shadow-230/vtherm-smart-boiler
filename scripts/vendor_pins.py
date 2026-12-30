@@ -7,9 +7,10 @@
 The pins are read from ``qas`` as GitHub holds it, never from the folder's own files: a branch that
 moves a pin has no owner's word yet. VT and SmartPI: the ``fetch`` lines of the CI's action, by the
 full release commit; ``vtherm_api``: ``pyproject.toml``. A release's folder already in ``vendor/``
-is used as it is once its manifest says the pinned version; a missing one is fetched by its
-commit. Each link is replaced in one move. While tests run in the project nothing is changed: they
-read the same ``vendor/`` and ``.venv/``, which every worktree shares.
+is used as it is once its manifest says the pinned version (SmartPI's repository always says 0.0.0);
+a missing one is fetched by its commit. Each link is replaced in one move. While tests run in the
+project nothing is changed: they read the same ``vendor/`` and ``.venv/``, which every worktree
+shares.
 
 Exit code: 0 in line (or brought in line), 1 something differs, 2 refused (said why).
 """
@@ -40,6 +41,9 @@ COMPONENTS = {
     "versatile_thermostat": "jmcollin78/versatile_thermostat",
     "vtherm_smartpi": "KipK/vtherm_smartpi",
 }
+# The version a repository's own manifest says at every release: SmartPI's release workflow writes
+# the real one into its zip only, so its tree is known by the pinned commit alone.
+UNNUMBERED = {"vtherm_smartpi": "0.0.0"}
 FETCH = re.compile(
     r"^\s*fetch\s+(?P<repo>[\w.-]+/[\w.-]+)\s+(?P<commit>[0-9a-f]{40})\s+"
     r"(?P<name>[a-z_]+)-(?P<version>\d+\.\d+\.\d+)\s*$",
@@ -103,6 +107,11 @@ def manifest_version(folder: Path, name: str) -> str | None:
     return version.removeprefix("v") if isinstance(version, str) else None
 
 
+def fits(version: str | None, pin: Pin) -> bool:
+    """Whether a tree whose manifest says ``version`` may be the pinned release."""
+    return version is not None and version in (pin.version, UNNUMBERED.get(pin.name))
+
+
 def linked(vendor: Path, pin: Pin) -> bool:
     link = vendor / "custom_components" / pin.name
     return link.is_symlink() and str(link.readlink()) == pin.link and link.is_dir()
@@ -125,7 +134,7 @@ def fetch(vendor: Path, pin: Pin, get: Callable[[str, str], bytes]) -> None:
         except (OSError, EOFError, zlib.error, tarfile.TarError) as error:
             raise Refused(f"{pin.folder} could not be fetched: {error}.") from error
         tops = list(work.iterdir())
-        if len(tops) != 1 or manifest_version(tops[0], pin.name) != pin.version:
+        if len(tops) != 1 or not fits(manifest_version(tops[0], pin.name), pin):
             raise Refused(f"what GitHub gave for {pin.commit} is not {pin.folder}.")
         tops[0].rename(vendor / pin.folder)
     finally:
@@ -147,7 +156,7 @@ def bring_vendor(vendor: Path, pin: Pin, get: Callable[[str, str], bytes] = down
     folder = vendor / pin.folder
     if not folder.exists():
         fetch(vendor, pin, get)
-    elif (version := manifest_version(folder, pin.name)) != pin.version:
+    elif not fits(version := manifest_version(folder, pin.name), pin):
         raise Refused(f"vendor/{pin.folder} says it is {version}: it is left alone.")
     relink(vendor, pin)
 

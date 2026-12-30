@@ -1942,7 +1942,7 @@ stref też liczą temperaturę zewnętrzną, więc pogoda działa wtedy dwa razy
   temperatura zewnętrzna) do czasu grzania każdej strefy. Z krzywą wtyczki chłodniejsza pogoda
   daje i cieplejszą wodę, i dłuższe grzanie. To ustawienie VT, osobne w każdej strefie; wtyczka go
   nie zmienia.
-- **SmartPI** (sprawdzone w 0.6.7, 1.0.2, 1.1.3 i 1.2.0) uczy się własnego członu zewnętrznego
+- **SmartPI** (sprawdzone w 0.6.7, 1.0.2, 1.1.3 i 1.2.1) uczy się własnego członu zewnętrznego
   (`u_ff1` w 0.6.x; od 1.0 wyuczona moc podtrzymania), przy wodzie, którą ustawia wtyczka. Od
   SmartPI 1.0 zmienia to opcja **Hot-water heating** (niżej).
 
@@ -1951,7 +1951,7 @@ doradza ustawień TPI.
 
 #### SmartPI 1.0 i temperatura wody
 
-SmartPI 1.0 i nowsze (sprawdzone w 1.0.2, 1.1.3 i 1.2.0) ma w każdym termostacie opcję
+SmartPI 1.0 i nowsze (sprawdzone w 1.0.2, 1.1.3 i 1.2.1) ma w każdym termostacie opcję
 **Hot-water heating** („ogrzewanie wodne”) dla grzejników albo podłogówki zasilanych gorącą wodą. Zalecamy ją, z czujnikiem wody, w
 każdym pomieszczeniu ze SmartPI, które zasila krzywa wtyczki i którego wodę pokazuje jakiś czujnik.
 W ustawieniach SmartPI dla termostatu zaznacz **Hot-water heating**; na jej drugim ekranie, **Boiler
@@ -2017,13 +2017,22 @@ wstrzymuje nauki żadnej strefy; użyj czujnika tak:
 
 - **SmartPI 1.0 i nowsze:** wybierz czujnik w ustawieniu SmartPI dla termostatu **Heating
   unavailable entity (optional)** („encja braku grzania”), w każdym termostacie ze SmartPI
-  (sprawdzone w SmartPI 1.0.2, 1.1.3 i 1.2.0). Gdy jest włączony, SmartPI trzyma człon
-  całkujący; po wyłączeniu trzyma go jeszcze chwilę, przez czas martwy grzejnika. SmartPI 1.1 i
-  nowsze uczą się w tym czasie dalej i liczą, że do pomieszczenia nie doszło ciepło; SmartPI 1.0
-  przestawał się uczyć i odkładał impulsy kalibracji, aż czujnik się wyłączy. Liczy się tylko
-  „włączony”, więc przy „niedostępny” uczy się jak zwykle. Po oddaniu kotła (`handed_back`) człon
+  (sprawdzone w SmartPI 1.0.2, 1.1.3 i 1.2.1). Gdy jest włączony, SmartPI trzyma człon
+  całkujący; po wyłączeniu trzyma go jeszcze chwilę, przez czas martwy grzejnika. Krótkie przerwy
+  SmartPI 1.2.1 traktuje inaczej (niżej). SmartPI 1.1 i nowsze uczą się w tym czasie dalej i liczą,
+  że do pomieszczenia nie doszło ciepło; SmartPI 1.0 przestawał się uczyć i odkładał impulsy
+  kalibracji, aż czujnik się wyłączy. Liczy się tylko „włączony”, więc przy „niedostępny” uczy się
+  jak zwykle. Po oddaniu kotła (`handed_back`) człon
   całkujący jest trzymany tak długo, jak trwa oddanie; pomieszczenie trzymają w tym czasie
   pozostałe człony SmartPI.
+- **Krótkie przerwy (SmartPI 1.2.1 i nowsze):** w pomieszczeniu z włączonym **Hot-water heating** i
+  z czujnikiem wody SmartPI nadrabia przerwy krótsze niż 30 minut, na przykład grzanie ciepłej
+  wody. Mierzy, przez jaką część czasu jest ciepło, i według tego prosi o więcej, najwyżej
+  cztery razy tyle, a członu całkującego nie trzyma. Pomieszczenie może więc potem trochę
+  przekroczyć nastawę. Gdy ciepło płynie dalej bez przerw, dodatek się kończy. Przerwę 30 minut
+  lub dłuższą traktuje jak dotąd, tak samo jak każdą przerwę w pomieszczeniu bez tej opcji albo
+  bez jej czujnika. Krótkie oddanie kotła też liczy się jako przerwa, także gdy kocioł w tym czasie
+  grzeje sam. SmartPI pokazuje tę miarę jako `water.heat_time_share` (1: nic nie dodaje).
 - **Kalibracje SmartPI (1.0 i nowsze):** SmartPI zapamiętuje, kiedy brakowało ciepła, i nie
   startuje impulsu kalibracji o godzinach, o których brakowało go w jednym z dwóch poprzednich
   dni. Od SmartPI 1.2 liczy się tylko długa przerwa: ponad 30 minut naraz albo ponad ćwierć tych
