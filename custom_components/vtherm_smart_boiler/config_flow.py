@@ -2872,9 +2872,35 @@ def hot_floor_to_confirm(circuit: Mapping[str, Any]) -> bool:
     )
 
 
+# A circuit's curve keeps its slope once stored, whatever its rooms become (``with_own_slopes``,
+# ``mixing_slope_default``): underfloor heating usually needs about 0.3 to 0.6 (the user guide,
+# §4.4), and a floor on a steeper one is told of (the owner, 2026-12-30). The slope stays the
+# user's: nothing changes it here.
+FLOOR_SLOPE_USUAL_MAX = 0.6
+FLOOR_SLOPE_KEPT = "floor_slope_kept"
+
+
+def steep_floor_slope(
+    options: Mapping[str, Any], circuit: Mapping[str, Any], fed: Collection[str]
+) -> float | None:
+    """The slope of ``circuit``'s curve of its own — behind a mixing valve the plugin runs, or its
+    own water (W32) — where it is steeper than underfloor heating usually needs and the rooms it
+    feeds (``fed``) would start it from underfloor heating's (``own_slope_default``); ``None``
+    elsewhere, and where the Boiler page sets no curve (``water_asked``)."""
+    if circuit_kind(circuit) is CircuitControl.MIXING_VALVE:
+        target = _known(MixingTarget, circuit.get(MIXING_TARGET)) or MixingTarget.CURVE
+        key, own = MIXING_SLOPE, target is MixingTarget.CURVE
+    else:
+        key, own = WATER_SLOPE, water_choice(circuit) is WaterChoice.CURVE
+    slope = _plain_number(circuit.get(key))
+    if not own or slope is None or slope <= FLOOR_SLOPE_USUAL_MAX or not water_asked(options):
+        return None
+    return slope if own_slope_default(circuit, fed) == DEFAULT_SLOPE_UNDERFLOOR else None
+
+
 # What a circuit's form warns of, not refuses: the same answers given again are saved. The settings
 # page offers to keep them (``settings_ws.WARNINGS``).
-CIRCUIT_WARNINGS = (NEED_ON_UNDERFLOOR, FLOOR_OWN_WATER, HOT_FLOOR)
+CIRCUIT_WARNINGS = (NEED_ON_UNDERFLOOR, FLOOR_OWN_WATER, HOT_FLOOR, FLOOR_SLOPE_KEPT)
 
 
 def circuit_warnings(
@@ -2882,12 +2908,15 @@ def circuit_warnings(
     circuit: Mapping[str, Any],
     stored: Mapping[str, Any],
     shown: Collection[str],
+    kept_slope: float | None = None,
 ) -> tuple[dict[str, str], dict[str, Any]]:
     """Every warning ``circuit`` calls for, all at once, so that one confirmation keeps the
     answers (the owner, 2026-12-26): each by the field it is about — the form's top where
     ``shown`` has not got it —, and what each was given for, warned of again only once that
     changes: a need on a floor (only where ``shown`` has the need) for that need, a floor's own
-    water (W32, R4.3) for that water, a hot floor (I22.18) for its highest water."""
+    water (W32, R4.3) for that water, a hot floor (I22.18) for its highest water, a slope too steep
+    for the floor the circuit now is (``kept_slope``: ``steep_floor_slope``, asked of only by the
+    form that asks the rooms) for that slope."""
     errors = circuit_need_warning(circuit)
     if not errors.keys() <= set(shown) or _need_on_floor(circuit) == _need_on_floor(stored):
         errors = {}  # no question of this form, or kept before and nothing of it changed
@@ -2896,10 +2925,13 @@ def circuit_warnings(
         errors[str(water[0])] = FLOOR_OWN_WATER
     if hot_floor_to_confirm(circuit):
         errors["max_flow"] = HOT_FLOOR
+    if kept_slope is not None:
+        errors[EMITTER_LISTS[0] if _has_floor(circuit) else UNMIXED_UNDERFLOOR] = FLOOR_SLOPE_KEPT
     given = {
         NEED_ON_UNDERFLOOR: _need_on_floor(circuit),
         FLOOR_OWN_WATER: floor_water(circuit),
         HOT_FLOOR: circuit.get("max_flow"),
+        FLOOR_SLOPE_KEPT: kept_slope,
     }
     about = {code: given[code] for code in errors.values()}
     return {key if key in shown else "base": code for key, code in errors.items()}, about
@@ -5529,7 +5561,8 @@ class _Steps:
         highest water above 55 °C is asked to be confirmed, naming the risk — the same answer
         submitted again confirms it, and it is kept with the value confirmed. W32: the circuit's
         own water, never stored in part (``circuit_water_error``); a floor given water of its own
-        is told once what must protect it."""
+        is told once what must protect it. A circuit that has become a floor's is told once that
+        its curve keeps its slope (``steep_floor_slope``)."""
         user_input = self._own_units(user_input)  # I14.13
         errors: dict[str, str] = {}
         circuits = _circuit_list(self.options)
@@ -5545,6 +5578,7 @@ class _Steps:
             "zone": "-",
             **hot_floor_placeholders(self._system_unit()),
             "lowest_water": lowest_water_text(self.options, self._system_unit()),
+            "kept_slope": "-",
         }
         hass: HomeAssistant = self.hass  # type: ignore[attr-defined]
         found_rooms = rooms(hass)
@@ -5684,7 +5718,15 @@ class _Steps:
             elif alarm_error := circuit_alarm_error(circuit):
                 errors = alarm_error
             else:
-                warnings, about = circuit_warnings(self.options, circuit, current, shown)
+                before = circuit_rooms(current, current, {}, found_rooms, every_room=every_room)
+                kept_slope = steep_floor_slope(self.options, circuit, fed)
+                if kept_slope is not None:
+                    placeholders["kept_slope"] = number_text(kept_slope, 2)
+                    if kept_slope == steep_floor_slope(self.options, current, before):
+                        kept_slope = None  # as it stood before this form
+                warnings, about = circuit_warnings(
+                    self.options, circuit, current, shown, kept_slope
+                )
                 if warnings_new(about, self._circuit_told):
                     # Warnings, not refusals: the same answers submitted again are saved.
                     self._circuit_told = {**self._circuit_told, **about}

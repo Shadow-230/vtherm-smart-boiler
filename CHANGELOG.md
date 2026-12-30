@@ -45,6 +45,13 @@ are GitHub pre-releases.
   closed too slowly and the safety had to step in more often.
 - **Control state**: each mixing valve run by position also shows `rule`, what holds it now. The
   Boiler status tool of AI assistants tells it too.
+- **Circuit settings**: the form warns when a circuit gets underfloor heating but its own heating
+  curve keeps a slope too steep for a floor. Lower it on the Smart Boiler page: the plugin never
+  changes it by itself. Before, nothing told you, and the floor could get water at its highest
+  temperature through much of the winter.
+- **Clearer texts about circuits**: the fixed mixing valve's field is now "Valve setting" (before,
+  "Fixed temperature"), the form says at once what a valve run by the plugin requires, and the user
+  guide tells how to add a circuit.
 
 ### Fixed
 
