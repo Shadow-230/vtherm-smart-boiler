@@ -174,7 +174,16 @@ Przeczytane do decyzji właściciela z 2026-11-30: „aktualizujemy według publ
   nastawa zasilania (§10.1, s. 29); spaliny 77–86 °C przy pełnej mocy i wodzie 80/60 °C oraz
   różnica spaliny minus powrót 2–7 K przy najmniejszej mocy wobec 13–30 K przy największej, przy
   wodzie 50/30 °C (dane techniczne): czas blokady taktowania, ostrzeżenie spalin przy 90 °C i
-  ostrzeżenie o zabrudzeniu oceniane w jednym paśmie modulacji.
+  ostrzeżenie o zabrudzeniu oceniane w jednym paśmie modulacji. Ta sama instrukcja, d.18 (s. 40):
+  tryb pompy, 1 „Comfort” (wartość fabryczna) to pompa pracująca bez przerwy, 3 „Eco” to pompa
+  pracująca z przerwami; start idzie tak: wentylator, pompa, zapłon (S.01 do S.03, s. 42).
+  Weil-McLain (2023). *NURO boiler controller, advanced manual*, SVF-725-3000: po zatrzymaniu
+  przez temperaturę pompa pracuje swój czas po (0–300 s), potem kocioł czeka w stanie gotowości,
+  aż skończy się jego czasomierz blokady taktowania. Bosch ZBR 16-3 (manualslib.com, strona 67):
+  tryby pompy, jeden z nich ciągły. *Czytane online.* To, czy pompa stoi w oczekiwaniu kotła,
+  zależy od producenta i ustawienia, więc rozstrzygnąć może tylko sygnał samej pompy: przerwy,
+  które kocioł robi sam, i sygnał pompy, któremu wierzy się dopiero po tym, jak widziano ją
+  pracującą po spalaniu.
 - GASTEC at CRE, AECOM, EA Technology dla Energy Saving Trust (2010). *In-situ monitoring of
   efficiencies of condensing boilers – TPI control project extension*, GaC3700. Godzina dzielona
   na 3 albo 6 okresów TPI (s. 6): 6 na godzinę w ostrzeżeniu o startach; strefa nieczułości
@@ -433,6 +442,13 @@ i rokiem.
   sygnał „Nie daje ciepła”; użytkownik wybiera go w SmartPI jako „heating
   unavailable”. Co SmartPI z nim robi, to sprawa SmartPI: wersja 1.0 wstrzymywała naukę; od 1.1
   liczy, że przez ten czas nie dostarczono ciepła.
+- KipK/vtherm_smartpi, zgłoszenie 51 (jego autor, od 2026-12-19 do 2026-12-29). Dla kotła, który
+  czeka po każdym spalaniu: „A better signal is the pump stopping” — encja ma być włączona, gdy
+  pompa stoi, a wyłączona, gdy jeszcze tłoczy ciepłą wodę; przy przerwach przez około 59 % czasu
+  człon całkujący „almost never gets to work”, co „probably explains part of why” dwa pokoje
+  zostają w nocy około 0,6 °C poniżej celu; kalibracja nie startuje przy tylu przerwach. *Czytane
+  online.* Przerwy, które kocioł robi sam („Nie daje ciepła” włączony, gdy pompa stoi), i uczciwe
+  zastrzeżenie, że zysk opiera się na danych tego autora.
 - Veronesi, M., Visioli, A. (2008). A technique for abrupt load disturbance detection in process
   control systems. 17th IFAC World Congress.
 - Ramadane, M., Bohnet, M. (2026). Preventing parasitic learning in online identification of

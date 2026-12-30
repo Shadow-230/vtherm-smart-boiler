@@ -145,6 +145,11 @@ where the setpoint lapses by itself and control stays on.
   value kept while a start's blockers alone stand, whatever control decides, but for a hand-back
   or the boiler's fault (I12.16, F30). The user picks it in SmartPI 1.0's "heating unavailable"
   setting, or uses it in an automation: the plugin pauses no zone's learning itself (I12.9).
+  With the boiler's setting `count_pauses` on (W64; `Boiler.count_pauses`, off where missing) it
+  is on with the reason `boiler_pause` while the boiler pauses by itself and its pump stands
+  (`core/boiler_pause.py`, below), at the place in `no_heat` after the boiler's fault and hot
+  water, before "off"; a gap stays one: where the sensor was on, it stays on and only the reason
+  changes. Nothing in control reads it, and nothing is written because of it.
 
 Details: [`docs/en/specification/scope.md`, §2](../specification/scope.md#2-why-a-plugin) and
 [§5](../specification/scope.md#5-hardware-circuits-and-zone-algorithms).
@@ -259,6 +264,9 @@ docs/                                     the documentation, one folder per lang
   answer by its code. The status tool's `control` tells what keeps control from running, as Control
   state does (`blockers`, `latched_by`, each with its texts), and the alarms tool's
   `cannot_be_judged` each alarm's reason where its entity gives one (`reason`, `reason_text`). The
+status tool's `control` also tells whether "Gives no heat" is on (`no_heat`, `no_heat_reason` with
+`no_heat_reason_text`) and `boiler_pauses` with `boiler_pauses_text`, each empty while it cannot
+be told. The
   settings tool (I22.20) tells the settings in force grouped as the
   settings' menu (`config_flow.SETTING_GROUPS`), each value with its unit, its default, whether it
   differs and its source (`yours`, `default`, or `measured` for the building's values), and under
@@ -520,6 +528,15 @@ Also in the monitor:
 - `core/heat_sign.py` — the information alarm "no sign the boiler heats": heating is commanded
   while a zone calls, yet the flame is known to be off (or the flow does not rise) for a set time;
   never a hand-back.
+- `core/boiler_pause.py` — the boiler's own pause (W64), pure: one step takes whether control
+  heats, the flame, the pump and hot water (each known or not) and gives the new state — whether
+  the pause holds, whether it has held for `PAUSE_WAIT_S` (60 s), and whether the pump's signal is
+  believed. The belief is earned by the pump seen on for `OVERRUN_PROOF_S` (30 s) with the flame
+  known off after a burn for heating, lost when it reads off for `BELIEF_LOST_S` (60 s) in such a
+  burn, and not judged during hot water, for `DRAW_QUIET_S` after it and until the signal was once
+  seen off. A clock set back counts anew. In memory only. `boiler_call.no_heat` takes the result
+  (`pause`, `pause_waited`); `ControlStatus.boiler_pauses` (`waiting_for_pump`, `counted`, `None`
+  with the switch off or control off) is the sensor's attribute. Nothing in control reads it.
 
 **Control unit (`control.py`, `ControlUnit`).** The HA side of control: a control step every
 few seconds, its writes through the writer, the hand-back on every exit (except a carried

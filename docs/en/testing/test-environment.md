@@ -1017,6 +1017,22 @@ memory, and so does R4.
 - V12 (gateway): the button refused while VT's "on" command is on another entity, and taken once
   it is put back. About 20 minutes.
 
+The boiler's own pause (W64; `devenv/j4/vt_boiler.py`):
+
+- V13 (gateway): the setting **Count the boiler's own pauses** is turned on before the burn, as
+  changing it reloads the plugin, which forgets what the pump's signal showed. The simulator's
+  restart wait is set to 30 minutes with the pump standing in it (`boiler_sim.set_lockout`, its
+  optional field `pump_stands`; the profile's option `pump_stands_in_wait` is off by default and no
+  profile turns it on): after the burner's stop the pump runs on for 5 minutes and then stands. VT's
+  threshold goes above any count: the burner goes out, the pump is seen running on, and
+  `boiler_pauses` turns `counted`. Once the pump stands, the threshold goes back inside the wait:
+  "Gives no heat" goes from `vt_not_calling` to `boiler_pause` with no "off" between. A short
+  hot-water draw starts the wait anew: `hot_water`, off while the pump runs on, `boiler_pause` again
+  about a minute after it stops, off once the burner lights. Heating stays commanded throughout,
+  and the writes are the same. The same again with the setting off: never `boiler_pause`. It
+  is not run (a result of its own, not a pass) where the pump never stood or no run-on was seen.
+  Everything is put back at the end.
+
 ### The starts criterion on four instances
 
 The criterion's four runs go side by side on instances 2 to 5, each deployed with
