@@ -145,6 +145,8 @@ class Boiler:
     dhw: DhwType = DhwType.NONE
     condensing: bool = True
     bypass: bool = False  # the heating water always has a path: a bypass valve or low-loss header
+    # W64: "Gives no heat" tells the boiler's own pauses too, its pump standing: the user's choice.
+    count_pauses: bool = False
 
 
 @dataclass(frozen=True, slots=True)

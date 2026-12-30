@@ -76,7 +76,8 @@
           "outdoor": "Outdoor temperature sensor",
           "weather": "Weather entity",
           "max_ch_setpoint": "Maximum heating setpoint",
-          "bypass": "Bypass or low-loss header"
+          "bypass": "Bypass or low-loss header",
+          "count_pauses": "Count the boiler's own pauses"
         },
         "data_description": {
           "relay_reads_boiler": "No (default): only what a relay setup reads is asked, and other signals are removed at the save. Yes: every boiler signal, shown once you submit.",
@@ -88,11 +89,12 @@
           "ch_setpoint": "The setpoint the boiler received, e.g. the gateway's “Control setpoint 1” on its boiler device. Water-temperature control checks each write against it; the entity control writes to proves nothing.",
           "ch_enabled": "Whether the boiler received heating on, e.g. the gateway's “Central heating 1” (On/Off, not Running). Pick one that reports a change within about a minute: one slower than 5 min can make the plugin wrongly step aside.",
           "ch_active": "On while the boiler heats the rooms. It helps tell hot water from heating where there is no hot-water signal.",
-          "pump_running": "On while the heating pump runs, where the boiler reports it (many do not). Turns on the low-flow warning. Without it, water is drawn only while the burner burns, to circuits with a room open or to hot water; with it, after a burn too.",
+          "pump_running": "On while the boiler's own heating pump, not a circuit's, runs (many do not report it). Turns on the low-flow warning. Without it, water is drawn only in a burn, to circuits with a room open or to hot water; with it, after a burn too.",
           "outdoor": "A real outdoor sensor, raw — not a template that falls back to a forecast, which hides a failed sensor. For the curve and degree-days; a stuck or far-off reading is left out.",
           "weather": "Its temperature stands in for a missing or suspect outdoor sensor; its forecasts are recorded for later. No data leaves Home Assistant.",
           "max_ch_setpoint": "The highest water temperature in heating; control never writes above it. Too low: heating counts as hot water, and rooms stay cold in hard frost.",
-          "bypass": "Tick with an automatic bypass valve, a low-loss header or another way for the water the plugin does not see, such as a radiator outside VT: the low-flow warning is then off. A wrong tick gives false warnings or misses a real one."
+          "bypass": "Tick with an automatic bypass valve, a low-loss header or another way for the water the plugin does not see, such as a radiator outside VT: the low-flow warning is then off. A wrong tick gives false warnings or misses a real one.",
+          "count_pauses": "Turns “Gives no heat” on also while the boiler pauses with its pump off. First set hot-water heating, a water sensor and this sensor in SmartPI 1.2.1, or rooms may get colder. Calibrations may wait. Not with a buffer or low-loss header."
         }
       },
       "hot_water": {
@@ -657,7 +659,8 @@
           "outdoor": "Outdoor temperature sensor",
           "weather": "Weather entity",
           "max_ch_setpoint": "Maximum heating setpoint",
-          "bypass": "Bypass or low-loss header"
+          "bypass": "Bypass or low-loss header",
+          "count_pauses": "Count the boiler's own pauses"
         },
         "data_description": {
           "relay_reads_boiler": "No (default): only what a relay setup reads is asked, and other signals are removed at the save. Yes: every boiler signal, shown once you submit.",
@@ -669,11 +672,12 @@
           "ch_setpoint": "The setpoint the boiler received, e.g. the gateway's “Control setpoint 1” on its boiler device. Water-temperature control checks each write against it; the entity control writes to proves nothing.",
           "ch_enabled": "Whether the boiler received heating on, e.g. the gateway's “Central heating 1” (On/Off, not Running). Pick one that reports a change within about a minute: one slower than 5 min can make the plugin wrongly step aside.",
           "ch_active": "On while the boiler heats the rooms. It helps tell hot water from heating where there is no hot-water signal.",
-          "pump_running": "On while the heating pump runs, where the boiler reports it (many do not). Turns on the low-flow warning. Without it, water is drawn only while the burner burns, to circuits with a room open or to hot water; with it, after a burn too.",
+          "pump_running": "On while the boiler's own heating pump, not a circuit's, runs (many do not report it). Turns on the low-flow warning. Without it, water is drawn only in a burn, to circuits with a room open or to hot water; with it, after a burn too.",
           "outdoor": "A real outdoor sensor, raw — not a template that falls back to a forecast, which hides a failed sensor. For the curve and degree-days; a stuck or far-off reading is left out.",
           "weather": "Its temperature stands in for a missing or suspect outdoor sensor; its forecasts are recorded for later. No data leaves Home Assistant.",
           "max_ch_setpoint": "The highest water temperature in heating; control never writes above it. Too low: heating counts as hot water, and rooms stay cold in hard frost.",
-          "bypass": "Tick with an automatic bypass valve, a low-loss header or another way for the water the plugin does not see, such as a radiator outside VT: the low-flow warning is then off. A wrong tick gives false warnings or misses a real one."
+          "bypass": "Tick with an automatic bypass valve, a low-loss header or another way for the water the plugin does not see, such as a radiator outside VT: the low-flow warning is then off. A wrong tick gives false warnings or misses a real one.",
+          "count_pauses": "Turns “Gives no heat” on also while the boiler pauses with its pump off. First set hot-water heating, a water sensor and this sensor in SmartPI 1.2.1, or rooms may get colder. Calibrations may wait. Not with a buffer or low-loss header."
         }
       },
       "hot_water": {
@@ -2909,7 +2913,15 @@
               "hot_water": "The boiler heats hot water",
               "boiler_fault": "The boiler reports a fault",
               "handed_back": "The plugin cannot vouch for heat now (handed back or blocked)",
-              "outdoor_cutoff": "The outdoor cut-off holds central heating off"
+              "outdoor_cutoff": "The outdoor cut-off holds central heating off",
+              "boiler_pause": "The boiler pauses by itself, its pump stands"
+            }
+          },
+          "boiler_pauses": {
+            "name": "The boiler's own pauses",
+            "state": {
+              "counted": "Counted",
+              "waiting_for_pump": "Not yet: the pump was not seen running on after a burn"
             }
           }
         }

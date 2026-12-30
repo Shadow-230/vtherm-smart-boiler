@@ -90,6 +90,9 @@ class NoHeatReason(StrEnum):
     # (SmartPI's "heating unavailable") counts no power delivered.
     OUTDOOR_CUTOFF = "outdoor_cutoff"
     HANDED_BACK = "handed_back"  # the plugin cannot vouch for heat: handed back, blocked, unsure
+    # W64: control heats and the boiler waits by itself, its pump standing (``core.boiler_pause``)
+    # — only where the user switched it on.
+    BOILER_PAUSE = "boiler_pause"
 
 
 @dataclass(frozen=True, slots=True)
@@ -120,6 +123,8 @@ def no_heat(
     writes_stopped: bool = False,
     starting: bool = False,
     rooms_calling: bool | None = None,
+    pause: bool = False,
+    pause_waited: bool = False,
 ) -> NoHeat:
     """The signal from the control step: its ``mode`` and ``reasons``, the last value
     (``previous``), hot water taking the rooms' heat now (``hot_water``, only ``True`` counts),
@@ -141,11 +146,17 @@ def no_heat(
     until VT sets it again — that moment is no "VT not calling". Handed back, blocked, writes
     stopped, or
     VT's decision unknown: on, ``handed_back``. Then the boiler's fault; heating wanted (the
-    recognition period's kept "on" included): off, or on for hot water; VT's activation delay:
+    recognition period's kept "on" included): on for hot water, or for the boiler's own pause,
+    else off; VT's activation delay:
     off — part of every start, as a valve head's own opening time, not a cut (I21.3: SmartPI 1.0
     starts no calibration pulse in hours that held a cut on the two days before); the outdoor
     cut-off holding heating off while VT calls (W33): on, ``outdoor_cutoff``; heating not wanted:
-    on, VT not calling."""
+    on, VT not calling.
+
+    The boiler's own pause (W64, ``core.boiler_pause``): ``pause`` — it holds now —, and
+    ``pause_waited`` — it has held for its wait. On, ``boiler_pause``, while a room is known to
+    call and it has waited, or at once where the signal was already on, for whatever reason: one
+    gap is told as one, as SmartPI 1.2.1 would take the wait between two for a time of heat."""
     if mode is ControlMode.DISABLED:
         return NO_HEAT_UNKNOWN
     if mode is ControlMode.WAITING_DATA or (starting and mode not in _ITS_OWN_AT_A_START):
@@ -157,7 +168,11 @@ def no_heat(
     if mode is ControlMode.BOILER_FAULT:
         return NoHeat(True, NoHeatReason.BOILER_FAULT)
     if mode in _HEAT_GIVEN:
-        return NoHeat(True, NoHeatReason.HOT_WATER) if hot_water is True else NoHeat(False)
+        if hot_water is True:
+            return NoHeat(True, NoHeatReason.HOT_WATER)
+        if pause and rooms_calling is True and (pause_waited or previous.on is True):
+            return NoHeat(True, NoHeatReason.BOILER_PAUSE)
+        return NoHeat(False)
     if Reason.ACTIVATION_DELAY in reasons:
         return NoHeat(False)
     if Reason.OUTDOOR_CUTOFF in reasons:
