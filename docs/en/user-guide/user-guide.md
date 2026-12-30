@@ -148,6 +148,7 @@ Only one entry of the integration can exist: it runs one boiler.
      none of these signals.
    - **Circuit: <name>** — one item per heating circuit (up to four at the advanced level): its
      type, its rooms, which of them are underfloor or convectors, its highest water temperature.
+     **Add circuit**, below them at the advanced level, adds another.
    - **Control items** — with full control or on/off: the control device, the control mode, the
      boiler water temperature, the link with VT, and what happens when the boiler does not
      listen ([4.2](#42-control-is-opt-in)). The heating curve
@@ -1416,6 +1417,11 @@ automatic window detection** for it. The plugin never turns anything on in VT.
 
 ### 4.10 Circuits and zones
 
+Each circuit has an item of its own in the settings' menu, **Circuit: <name>**. To add another, set
+**Level of detail** in **General** to advanced, then choose **Add circuit**; there may be four in all.
+At the simple level the menu has neither **Add circuit** nor any circuit after the first; those you
+added go on working.
+
 A circuit is the part of the heating fed one way, picked as its **Circuit type**:
 
 - **Straight from the boiler** — a circuit that gets the boiler's water as it is, with no mixer.
@@ -1470,8 +1476,8 @@ A circuit is the part of the heating fed one way, picked as its **Circuit type**
     plugin holds the boiler's own water, not the separator's.
   - Behind a **diverting valve** that feeds one circuit at a time the plugin does not see the
     valve; the floor is safe because its highest water caps the water.
-- **Thermostatic mixing valve (fixed)** — its setting is asked: it tells the zones what water
-  they get. With no water of its own, the boiler follows its curve and the valve stands open
+- **Thermostatic mixing valve (fixed)** — its setting is asked (**Valve setting**): it tells the
+  zones what water they get. With no water of its own, the boiler follows its curve and the valve stands open
   while the water is at or below its setting. With **A curve of its own** or **A fixed
   temperature** the rooms behind it set the water of the valve's circuit plus its excess (first
   value 10 K), up to the valve's setting plus the excess ([4.4](#44-the-water-temperature)).
@@ -1539,6 +1545,26 @@ its water does not swing.
 keeps them: on the settings page the button **Keep my answer and save**, in Home Assistant's own
 settings form the same answers submitted again. An answer kept is not warned of again until you change it.
 
+**A circuit's own curve keeps its slope.** The plugin stores the slope once, when the circuit is first
+saved with a curve of its own. Marking rooms as underfloor later does not change it. With a slope of
+1.2, the start for radiators, the water is about 46 °C at 0 °C outside, where 0.5 gives 31 °C: a floor
+would get water at its highest temperature through much of the winter. So the form warns, when you
+save it, where a floor is on a curve steeper than 0.6, and names the slope. Save, then lower the
+slope on the Smart Boiler page ([4.4](#44-the-water-temperature)). A slope you keep is not warned of
+again until it changes.
+
+In its first setup the plugin does not know VT's rooms yet. The house's only circuit, where the
+plugin runs its valve, then works with the slope 1.2, too warm for a floor. Once the setup is done,
+open this form again, mark the rooms with underfloor heating and save: the plugin stores the slope
+that suits them, 0.5 where all of them have it.
+
+This warning comes where underfloor heating is all the circuit heats, or where you say a circuit
+without a valve feeds underfloor loops and mark none of its rooms. A circuit run by other
+automation, or mixed by the boiler, gets it with any floor on it. Where radiators share the curve
+of another circuit with a floor, no warning comes: the slope has to suit them, and only the circuit's
+highest water temperature holds the floor's water down. Nor does one come when a room with radiators
+joins a circuit whose curve started at 0.5: raise the slope yourself then, or the room stays cold.
+
 The rooms are VT's: the thermostats VT hands to the plugin and counts for its central boiler
 (**Used by central boiler** ticked in VT). The plugin keeps no list of rooms. With one circuit
 every room is on it, and its form only asks which rooms have underfloor heating or convectors;
@@ -1579,7 +1605,8 @@ feeds the circuit — most often underfloor heating beside radiators fed straigh
 The plugin then works out the circuit's own water, drives the valve, and asks the boiler for
 water warm enough for the valve to mix ([4.4](#44-the-water-temperature)). The circuit's pump
 stays your installation's: the plugin does not switch it. One installation may have several such
-circuits, up to four circuits in all. On a relay (an on/off boiler) the plugin sets no water
+circuits, up to four circuits in all; **Add circuit** is in the menu at the advanced level
+([above](#410-circuits-and-zones)). On a relay (an on/off boiler) the plugin sets no water
 temperature, so it cannot run a mixing valve: control stays off with that reason.
 
 The form asks, besides the rooms and which of them have underfloor heating:
@@ -1594,7 +1621,8 @@ The form asks, besides the rooms and which of them have underfloor heating:
     warm and, on a floor, a hot screed; too low: rooms cold.
   - **A curve of its own**: its slope (0.2–4.0) and shift (−15 to +15 °C) are set on the Smart
     Boiler page, as the main curve's — this form does not ask them. It starts from its rooms: a
-    slope of 0.5 where all are underfloor, 1.2 otherwise, and no shift. They work as the main
+    slope of 0.5 where all are underfloor, 1.2 otherwise, and no shift. It keeps that slope when
+    you mark rooms as underfloor later ([above](#410-circuits-and-zones)). They work as the main
     curve's ([4.4](#44-the-water-temperature)), on the same outdoor temperature. Raise the slope
     slowly if the rooms stay cold in frost, the shift if they are cold in mild weather too. With
     0.5 and no shift the water is about 31 °C at 0 °C outside and 37.5 °C at −15 °C.
@@ -4121,7 +4149,8 @@ terminals hold nothing, the boiler's electric power only for a relay.
 ### 12.1 General
 
 - **Level of detail** — simple (default) or advanced. It changes only which fields you see, never
-  what the plugin does; changing only the level reloads nothing at **Save and finish**.
+  what the plugin does; changing only the level reloads nothing at **Save and finish**. **Add
+  circuit**, and the circuits after the first, are in the menu at the advanced level only.
 - **Restore advanced settings to their defaults** — offered when you switch to simple. It resets
   the flue-gas limits, the "off" setpoint, the alarm reactions,
   and the Smart Boiler page's ramp and decision interval, then reloads the integration at the save.
@@ -4344,9 +4373,16 @@ for a house with underfloor rooms in [4.4](#44-the-water-temperature); a circuit
 valve the plugin runs — its water, its curve, its sensor, its drive and the floor's safety
 limiter, with what each risks — in [4.10](#a-circuit-behind-a-mixing-valve). Besides:
 
+- **Add circuit** — in the settings' menu, at the advanced level, until there are four circuits
+  ([4.10](#410-circuits-and-zones)).
 - **Add an area's rooms** — a shortcut: the area's rooms are added to the circuit's list at the
   save ([4.10](#410-circuits-and-zones)).
-- **Of them, underfloor** — with one circuit, of every room; their curve exponent applies.
+- **Of them, underfloor** — with one circuit, of every room; their curve exponent applies. Marked
+  later, they do not change the slope of the circuit's own curve; where it is too steep for a floor,
+  the form warns once ([4.10](#410-circuits-and-zones)).
+- **Valve setting** — the temperature set on a thermostatic mixing valve (fixed); required for that
+  type. It tells the rooms what water they get, so enter the valve's real setting
+  ([4.10](#410-circuits-and-zones)).
 - **Highest water temperature** — 70 °C where empty; the boiler may overshoot it by its own
   hysteresis. For underfloor loops without their own mixer its text asks for the floor's limit
   from its installer or manual; above 55 °C it asks once to confirm, naming the risk

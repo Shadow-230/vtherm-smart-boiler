@@ -700,7 +700,7 @@ bezpieczeństwo — alarmy `mixed_water_too_hot`, `mixed_sensor_lost` i `mixing_
 które istnieją tylko wtedy, gdy opcje mają taki obieg (`control_alarms_for`), i włączają się tylko
 wtedy, gdy sterowanie trzyma kocioł; jej obiegi zamknięte i ograniczone idą do sterownika
 (`ControlInputs.mixing_closed`, `mixing_capped`; ograniczone idą za `Safety.stuck` albo trzymaniem).
-`MixingDrives.cannot_close` daje obiegi, których sterownik nie może zamknąć, z jego najniższą
+`MixingDrives.cannot_close` daje obiegi, których regulator nie może zamknąć, z jego najniższą
 wartością, dla zgłoszenia `mixing_controller_range_<wpis>_<obieg>` (ostrzeżenie, bez naprawy,
 pojawia się, gdy zakres jest błędny od `MIXING_RANGE_S`, 60 s, przy włączonym sterowaniu; znika
 razem z błędem albo przy wyłączeniu sterowania). `core/supply.py` czyta wodę obiegu mieszanego tylko
@@ -779,7 +779,7 @@ R1; R5; granice (−20 do +5 %, 0 do 100 %); na końcu granica R2.
   R2, a położenie nie jest niższe niż ona − 1 %), `hot_water` (tylko zamykanie), `proportion`
   (działa R5), `reopening` (czas całkowania to 48 s), `loop`. To `ValveDrive.rule`, które nie liczy
   się przy porównaniu dwóch napędów, i jest `None`, gdy zawór jest zamknięty, wstrzymany, oddany
-  albo na temperaturze zadanej sterownika.
+  albo na temperaturze zadanej regulatora.
 - Bez zmierzonej wody kotła krok niczego nie poleca (`_boiler_link`): zawór stoi tam, gdzie jest
   (rusza nim tylko zabezpieczenie), a po pięciu takich minutach w ciągu dziesięciu sterowanie jest
   oddawane i zawór się zamyka. Przypadek nieznanej wody w R1 to zapora na wszelki wypadek.
@@ -1436,7 +1436,7 @@ wpisu, który trzyma drobne dane monitora i podsumowania dni.
   które Home Assistant ponawia sam), gdy zawór jest trzymany (`_tell_held_valves`; zgłoszenie
   przeżywa wpis, zapis zostaje, a późniejsze uruchomienie go przejmuje i zgłoszenie znika). Encja o zmienionej
   nazwie jest śledzona (`MixingDrives.rename_entity`), więc jej oddanie idzie pod nową nazwę;
-  encja sterownika albo zaworu obiegu jest śledzona także w ustawieniach, jak każda inna, którą
+  encja regulatora albo zaworu obiegu jest śledzona także w ustawieniach, jak każda inna, którą
   one wskazują (`_circuit_entities` w `config.py`). Zgłoszenie wskazuje encję usuniętą z Home
   Assistanta tak samo jak pozostałe. Zapis bez nazwy encji jest porzucany z wpisem w dzienniku.
 - **Dane W32.** `second_circuit` — tylko gdy trzymany jest obieg mieszany przez kocioł: jego

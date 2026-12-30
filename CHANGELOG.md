@@ -13,12 +13,23 @@ are GitHub pre-releases.
 - **SmartPI 1.2.1**: the plugin is tested on it. In rooms with SmartPI's hot-water heating, its
   water sensor and **Gives no heat** picked, SmartPI now makes up for pauses of the boiler under
   30 minutes, such as heating hot water. A room may then go a little above its setpoint.
+- **Underfloor heating on a steep curve**: the circuit's form warns when the circuit's own heating
+  curve is too steep for a floor. Lower its slope on the Smart Boiler page: marking rooms as
+  underfloor does not change it.
+- **Clearer circuit settings**: the fixed mixing valve's field is now called "Valve setting"
+  (before, "Fixed temperature"), and the form says at once what a valve run by the plugin requires.
+  The user guide tells how to add a circuit; in Polish the valve's controller is "Regulator"
+  everywhere.
 
 ### Fixed
 
 - **Blocked control**: AI assistants name what keeps control from running, and why an alarm cannot
   be judged. On the VTherm Dashboard's Overview, Control needs a look then, and when it gave the
   boiler back. Before, it was shown as fine.
+- **New circuit behind a mixing valve**: its heating curve starts with the slope for floors, 0.5,
+  wherever all its rooms have underfloor heating. Before, the house's only circuit and one fed by
+  single devices started with 1.2, so a floor could get water hotter than it needs. A slope already
+  stored stays: check it on the Smart Boiler page.
 
 ## [0.3.2] — 2026-12-30
 

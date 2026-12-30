@@ -946,6 +946,216 @@ async def test_the_floor_rooms_curve_starts_from_the_plugins_usual_slope_for_flo
     assert "water_slope" not in stored  # the circuit itself keeps the main curve
 
 
+# --- a floor on a curve of its own that keeps a steep slope is told of once -------------------
+
+STEEP = "floor_slope_kept"
+OWN = {"water_choice": "own_curve"}
+YES_FLOOR = STRAIGHT | FLOOR_ON_IT | OWN | {"max_flow": 45}  # the circuit's answers, a floor now
+
+
+async def _steep_second(
+    hass: HomeAssistant, entities: dict[str, str], stored: dict[str, Any], **kwargs: Any
+) -> tuple[str, dict[str, Any]]:
+    entry_id = await entry_with(hass, house(entities, STRAIGHT, stored, **kwargs))
+    return entry_id, await open_circuit(hass, entry_id, 2)
+
+
+@pytest.mark.parametrize(
+    ("slope", "told"), [(1.2, "1.2"), (0.65, "0.65"), (0.6, None), (0.5, None)]
+)
+async def test_a_straight_circuit_that_became_a_floor_keeps_its_slope_and_is_told_above_0_6(
+    hass: HomeAssistant, entities: dict[str, str], slope: float, told: str | None
+) -> None:
+    """On "underfloor loops: yes" where no room is marked; beside the floor's own-water warning,
+    and one confirmation keeps both. The slope is never changed; 0.6 is not told, 0.65 is."""
+    stored = STRAIGHT | OWN | {"water_slope": slope}
+    entry_id, result = await _steep_second(hass, entities, stored)
+    result = await walk(hass, result, YES_FLOOR)
+    expected = {"water_choice": "floor_own_water"} | ({"unmixed_underfloor": STEEP} if told else {})
+    assert result["errors"] == expected
+    assert result["description_placeholders"]["kept_slope"] == (told or "-")
+    assert circuit_of(hass, entry_id, 2) == house(entities, STRAIGHT, stored)["circuits"][1]
+    await saved(hass, await answer(hass, result, YES_FLOOR))
+    assert circuit_of(hass, entry_id, 2)["water_slope"] == slope
+
+
+async def test_a_hot_floor_a_floors_own_water_and_a_steep_slope_are_told_at_once(
+    hass: HomeAssistant, entities: dict[str, str]
+) -> None:
+    stored = STRAIGHT | OWN | {"water_slope": 1.2}
+    entry_id, result = await _steep_second(hass, entities, stored)
+    hot = YES_FLOOR | {"max_flow": 60}
+    result = await walk(hass, result, hot)
+    assert result["errors"] == {
+        "water_choice": "floor_own_water",
+        "max_flow": "max_flow_hot_floor",
+        "unmixed_underfloor": STEEP,
+    }
+    await saved(hass, await answer(hass, result, hot))
+    assert circuit_of(hass, entry_id, 2)["water_slope"] == 1.2
+
+
+@pytest.mark.parametrize(
+    ("kwargs", "answers", "errors"),
+    [
+        ({}, YES_FLOOR | {"water_choice": "fixed", "water_temperature": 35}, {"water_choice"}),
+        ({}, YES_FLOOR | {"water_choice": "main_curve"}, set()),  # saved as before
+        ({"mode": "monitor"}, YES_FLOOR, set()),  # monitoring only: no water is asked
+        ({"path": "relay"}, YES_FLOOR, set()),  # the relay: no water temperature exists
+    ],
+    ids=["fixed water", "main curve", "monitoring only", "relay"],
+)
+async def test_no_slope_is_told_of_where_the_curve_is_not_the_circuits_own(
+    hass: HomeAssistant,
+    entities: dict[str, str],
+    kwargs: dict[str, Any],
+    answers: dict[str, Any],
+    errors: set[str],
+) -> None:
+    stored = STRAIGHT | OWN | {"water_slope": 1.2}
+    entry_id, result = await _steep_second(hass, entities, stored, **kwargs)
+    result = await walk(hass, result, answers)
+    assert STEEP not in (result.get("errors") or {}).values()
+    assert set(result.get("errors") or {}) == errors
+    assert circuit_of(hass, entry_id, 2).get("water_slope") == 1.2  # nothing changed it
+
+
+_ABSENT = object()
+
+
+@pytest.mark.parametrize(
+    "confirmed",
+    [_ABSENT, 1.2, 0.9, "1.2", float("nan"), None, [1.2]],
+    ids=["no key", "this slope", "another slope", "text", "nan", "none", "list"],
+)
+async def test_a_floor_that_was_one_before_is_told_once_unless_it_was_confirmed(
+    hass: HomeAssistant, entities: dict[str, str], confirmed: Any
+) -> None:
+    """A steep floor stored without its confirmation is told once at its next save and stored with
+    it; the save after that, with an unrelated change, says nothing. A confirmation of another
+    slope, or of a wrong type, counts as none: told once, no crash, the right number stored."""
+    stored = YES_FLOOR | {"water_slope": 1.2}
+    if confirmed is not _ABSENT:
+        stored |= {"floor_slope_confirmed": confirmed}
+    entry_id, result = await _steep_second(hass, entities, stored)
+    if confirmed != 1.2:
+        result = await walk(hass, result, YES_FLOOR | {"max_flow": 50})
+        assert result["errors"] == {"unmixed_underfloor": STEEP}
+        assert result["description_placeholders"]["kept_slope"] == "1.2"
+        await saved(hass, await answer(hass, result, YES_FLOOR | {"max_flow": 50}))
+        result = await open_circuit(hass, entry_id, 2)
+    await saved(hass, await walk(hass, result, YES_FLOOR | {"max_flow": 51}))
+    stored = circuit_of(hass, entry_id, 2)
+    assert (stored["max_flow"], stored["water_slope"]) == (51, 1.2)
+    assert stored["floor_slope_confirmed"] == 1.2
+
+
+async def test_a_floor_slope_changed_on_the_page_is_told_again_with_the_new_slope(
+    hass: HomeAssistant, entities: dict[str, str]
+) -> None:
+    stored = YES_FLOOR | {"water_slope": 0.9, "floor_slope_confirmed": 1.2}
+    entry_id, result = await _steep_second(hass, entities, stored)
+    result = await walk(hass, result, YES_FLOOR)
+    assert result["errors"] == {"unmixed_underfloor": STEEP}
+    assert result["description_placeholders"]["kept_slope"] == "0.9"
+    await saved(hass, await answer(hass, result, YES_FLOOR))
+    saved_circuit = circuit_of(hass, entry_id, 2)
+    assert (saved_circuit["water_slope"], saved_circuit["floor_slope_confirmed"]) == (0.9, 0.9)
+
+
+@pytest.mark.parametrize(
+    ("slope", "floor"), [(0.6, True), (0.5, True), (1.2, False)], ids=["0.6", "0.5", "no floor"]
+)
+async def test_no_confirmation_is_left_where_there_is_no_steep_floor(
+    hass: HomeAssistant, entities: dict[str, str], slope: float, floor: bool
+) -> None:
+    """A slope of 0.6 or below, or a circuit that is no floor's any more: the save leaves no
+    ``floor_slope_confirmed`` behind, the slope as it was."""
+    stored = YES_FLOOR | {"water_slope": slope, "floor_slope_confirmed": 1.2}
+    entry_id, result = await _steep_second(hass, entities, stored)
+    answers = YES_FLOOR if floor else STRAIGHT | OWN | {"max_flow": 45}
+    result = await walk(hass, result, answers)
+    if result["type"] is FlowResultType.FORM:  # a floor's own water is asked, as the form does
+        result = await answer(hass, result, answers)
+    await saved(hass, result)
+    saved_circuit = circuit_of(hass, entry_id, 2)
+    assert "floor_slope_confirmed" not in saved_circuit
+    assert saved_circuit["water_slope"] == slope
+
+
+@pytest.mark.parametrize(
+    ("slope", "refused"),
+    [(None, False), ("1.2", False), (float("nan"), True), (True, True), ([1.2], True)],
+    ids=["missing", "text", "nan", "bool", "list"],
+)
+async def test_a_water_slope_missing_or_no_number_is_never_told_of_and_nothing_crashes(
+    hass: HomeAssistant, entities: dict[str, str], slope: Any, refused: bool
+) -> None:
+    """Missing: filled at the save, 0.5 for a floor. No number: no word of the slope, and the
+    save goes or the check of the stored circuit refuses it by name, nothing written."""
+    stored = STRAIGHT | OWN | ({} if slope is None else {"water_slope": slope})
+    entry_id, result = await _steep_second(hass, entities, stored)
+    before = options_of(hass, entry_id)
+    result = await walk(hass, result, YES_FLOOR)
+    assert result["errors"] == {"water_choice": "floor_own_water"}
+    result = await answer(hass, result, YES_FLOOR)
+    if refused:
+        assert result["type"] is FlowResultType.FORM
+        assert result["errors"] == {"base": "invalid_circuit"}
+        assert options_of(hass, entry_id) == before
+        return
+    await saved(hass, result)
+    assert "floor_slope_confirmed" not in circuit_of(hass, entry_id, 2)
+    if slope is None:
+        assert circuit_of(hass, entry_id, 2)["water_slope"] == DEFAULT_SLOPE_UNDERFLOOR
+
+
+async def test_a_floor_saved_while_the_plugin_only_monitors_is_told_once_control_is_allowed(
+    hass: HomeAssistant, entities: dict[str, str]
+) -> None:
+    """Monitoring only asks no water: the circuit made a floor then gets no word and keeps no
+    confirmation; once control is allowed the next save of its form tells the steep curve."""
+    stored = STRAIGHT | OWN | {"water_slope": 1.2}
+    entry_id, result = await _steep_second(hass, entities, stored, mode="monitor")
+    await saved(hass, await walk(hass, result, YES_FLOOR))
+    assert "floor_slope_confirmed" not in circuit_of(hass, entry_id, 2)
+    entry = hass.config_entries.async_get_entry(entry_id)
+    assert entry is not None
+    boiler = {k: v for k, v in entry.options["boiler"].items() if k != "control_mode"}
+    hass.config_entries.async_update_entry(entry, options={**entry.options, "boiler": boiler})
+    result = await walk(hass, await open_circuit(hass, entry_id, 2), YES_FLOOR)
+    assert result["errors"]["unmixed_underfloor"] == STEEP
+    await saved(hass, await answer(hass, result, YES_FLOOR))
+    assert circuit_of(hass, entry_id, 2)["floor_slope_confirmed"] == 1.2
+
+
+@pytest.mark.parametrize("mixer", ["no", "yes"])
+async def test_other_automation_with_a_floor_is_told_of_its_steep_slope(
+    hass: HomeAssistant, entities: dict[str, str], mixer: str
+) -> None:
+    """Run by other automation: no mixer and underfloor loops said, or a mixer and a room marked
+    underfloor — the warning stands on the field the answer is."""
+    zone = entities["bedroom"]
+    stored = OTHER | OWN | {"has_mixer": mixer, "water_slope": 1.2, "unmixed_underfloor": "no"}
+    answers = OTHER | OWN | {"has_mixer": mixer, "max_flow": 45}
+    if mixer == "no":
+        answers |= FLOOR_ON_IT
+        field = "unmixed_underfloor"
+    else:
+        answers |= {"underfloor": [zone]}
+        field = "underfloor"
+    entry_id, result = await _steep_second(hass, entities, stored)
+    result = await walk(hass, result, answers)
+    assert result["errors"].get(field) == STEEP, result["errors"]
+    assert result["description_placeholders"]["kept_slope"] == "1.2"
+    for _ in range(3):  # whichever warnings stand beside it, one confirmation keeps them all
+        if result["type"] is FlowResultType.CREATE_ENTRY:
+            break
+        result = await answer(hass, result, answers)
+    await saved(hass, result)
+    assert circuit_of(hass, entry_id, 2)["water_slope"] == 1.2
+
+
 # --- other automation without a mixer: does it feed underfloor loops? -----------------------
 
 

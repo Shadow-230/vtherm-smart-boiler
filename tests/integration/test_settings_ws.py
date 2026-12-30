@@ -116,7 +116,9 @@ async def test_each_field_has_the_options_flows_own_texts(
     assert form["title"] == "General"
     level = next(field for field in form["fields"] if field["name"] == "level")
     assert level["label"] == "Level of detail"
-    assert level["helper"] == "Simple shows the main settings, advanced all of them."
+    assert level["helper"] == (
+        "Simple shows the main settings, advanced all of them, “Add circuit” too."
+    )
     assert level["selector"]["select"]["translation_key"] == "level"
     assert form["values"]["level"] == "simple"
     view = await read(client, language="en")

@@ -57,7 +57,7 @@
                 "required": true,
                 "default": "simple",
                 "label": "Poziom szczegółowości",
-                "helper": "Prosty pokazuje najważniejsze ustawienia, zaawansowany wszystkie."
+                "helper": "Prosty pokazuje najważniejsze ustawienia, zaawansowany wszystkie, także „Dodaj obieg”."
               },
               {
                 "selector": {
@@ -1077,7 +1077,7 @@
                 "required": false,
                 "optional": true,
                 "label": "Czujnik zasilania obiegu",
-                "helper": "Własne zasilanie obiegu: za jego zaworem albo za buforem lub sprzęgłem. Puste: obieg prosto z kotła używa zasilania kotła. Zawór mieszający wtyczki go wymaga: za gorąco przez minutę albo brak odczytu i zawór się zamyka."
+                "helper": "Zawór prowadzony przez wtyczkę go wymaga: za gorąco przez minutę albo brak odczytu i zawór się zamyka. Własne zasilanie obiegu: za jego zaworem albo za buforem lub sprzęgłem. Puste: obieg prosto z kotła używa zasilania kotła. Nigdy zasilanie samego kotła."
               },
               {
                 "selector": {
@@ -1127,7 +1127,7 @@
             },
             "errors": {},
             "error_texts": {},
-            "token": "e29c445fc5697dc6"
+            "token": "97845f3289205e69"
           }
         ]
       },

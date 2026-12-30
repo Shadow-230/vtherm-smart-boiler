@@ -113,7 +113,7 @@ znaczą więcej niż jedno”.
 | `W39-O1` | prośba właściciela, na którą odpowiada plan W39 | plan-w39-deploy-from-github.md |
 | `W40`, `W40.n` | odrzucony czujnik zewnętrzny nie może wracać do krzywej grzewczej; `W40.n` to jeden krok | [plan-w40-outdoor-day-mean.md](../../en/development/plans/plan-w40-outdoor-day-mean.md) |
 | `W40-D1` do `W40-D4` | decyzja w planie W40, rozstrzygnięta na podstawie literatury | plan-w40-outdoor-day-mean.md |
-| `W41`, `W41.n` | zawór mieszający, któremu nie da się kazać zamknąć: najniższa wartość jego sterownika leży powyżej maksimum obiegu; `W41.n` to jeden krok | [plan-w41-mixing-range.md](../../en/development/plans/plan-w41-mixing-range.md) |
+| `W41`, `W41.n` | zawór mieszający, któremu nie da się kazać zamknąć: najniższa wartość jego regulatora leży powyżej maksimum obiegu; `W41.n` to jeden krok | [plan-w41-mixing-range.md](../../en/development/plans/plan-w41-mixing-range.md) |
 | `W41-D1`, `W41-D2` | decyzja w planie W41, rozstrzygnięta na podstawie literatury | plan-w41-mixing-range.md |
 | `W42`, `W42.n` | zawór mieszający zostawiony tak, jak ustawiła go wtyczka, po nieudanym oddaniu albo zmianie nazwy encji; `W42.n` to jeden krok | [plan-w42-mixing-hand-back.md](../../en/development/plans/plan-w42-mixing-hand-back.md) |
 | `W42-D1` | decyzja właściciela w planie W42 | plan-w42-mixing-hand-back.md |

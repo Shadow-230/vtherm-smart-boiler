@@ -61,7 +61,15 @@ async def mixing_base(ha: HA) -> int:
     form, page = mixing_changes(MIXING_BASE)
     entry = await ha.entry("vtherm_smart_boiler")
     result = await save_options(
-        ha.rest, entry["entry_id"], form, (MIXING_ITEM,), required=list(form), note=print
+        ha.rest,
+        entry["entry_id"],
+        form,
+        (MIXING_ITEM,),
+        required=list(form),
+        note=print,
+        # A scenario stopped half-way may have left the floor's curve steep: put back below, on
+        # the page, which offers it only once the circuit follows its curve again.
+        confirm=("floor_slope_kept",),
     )
     print(f"mixing, its form: {result.get('type')} {result.get('errors') or ''}".rstrip())
     if result.get("errors"):
