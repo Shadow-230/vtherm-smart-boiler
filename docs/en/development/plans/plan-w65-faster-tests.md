@@ -8,8 +8,8 @@ side where today's run two. The browser test, which would then be the slowest jo
 two. And a fault in how the tests freeze the clock, which burns processor time for nothing, is put
 right. No test disappears, the number of parts stays six, and nothing a user installs changes.
 
-**Start here:** W65-Q1 and W65-Q2 wait for the owner (🔒), with the plan itself. Then the steps in
-order, on one branch and with one pull request into `qas`.
+**Start here:** the owner approved the plan on 2026-12-30 and answered W65-Q1 (a) and W65-Q2 (a)
+(✅, below). The steps go in order, on one branch and with one pull request into `qas`.
 
 ## Where this comes from, and why
 
@@ -98,7 +98,7 @@ loads that file. Three files in `tests/sim` also use `hass` (`test_layouts.py`,
 
 ## For the owner
 
-### 🔒 W65-Q1 How often the tests still run on x64
+### ✅ W65-Q1 How often the tests still run on x64
 
 After W65 a pull request runs no Python test on x64 at GitHub; only the page and the browser stay
 there. What remains on x64 at every change is the local set before the pull request: the core tests
@@ -106,7 +106,7 @@ and the touched files' tests. The plugin is pure Python (its one requirement is 
 five ARM runs of every test found no difference: a fault on x64 alone is very unlikely, not
 impossible.
 
-- (a) **By the early warnings only** (recommended): every week on `main`, and on `qas` when Claude
+- (a) **By the early warnings only** (recommended; the owner's answer, 2026-12-30): every week on `main`, and on `qas` when Claude
   starts them at a session's start after 7 days. What this leaves open: a release can reach users
   with no full Python run on x64 of its code, as `main`'s weekly run tests code already released;
   and the oldest Home Assistant version is tested in full on ARM alone. A red early warning can
@@ -118,13 +118,13 @@ impossible.
   32 jobs, 10 minutes in the background. `CLAUDE.md`'s rule against such a run then changes.
 - (c) At every pull request, one version on x64: the wait stays about 10 minutes.
 
-### 🔒 W65-Q2 What becomes of W51 (the tests without Home Assistant run once, not twice)
+### ✅ W65-Q2 What becomes of W51 (the tests without Home Assistant run once, not twice)
 
 W51 is held until W52's measured runs. On x64 its gain was about 0.7 minute; on ARM it is about 20
 to 25 seconds (an estimate), and the browser is close behind the parts. It moves 14 files, and
 those tests would run on one version only.
 
-- (a) **Close it unbuilt** (recommended). Its plan stays as history; the board says why.
+- (a) **Close it unbuilt** (recommended; the owner's answer, 2026-12-30). Its plan stays as history; the board says why.
 - (b) Keep it held, and decide after W65's measure.
 - (c) Build it after W65.
 
