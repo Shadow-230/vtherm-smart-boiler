@@ -1603,7 +1603,11 @@ Three layers ([`docs/en/development/plan.md`, "Test environment"](../development
    2026.10.4). HA runs inside the test process; no instance, no network. Continuous integration
    (CI) also fetches the newest VT, 13.0.2, by its release commit, so the tests with a real VT run
    on every change. It fetches the newest SmartPI, 1.2.1, too, only for the test HA's deploy: the
-   plugin reads nothing of SmartPI.
+   plugin reads nothing of SmartPI. The tests' clock is frozen, and at such a large number a
+   timer due exactly at the frozen time would never run. So the tests' event loop looks 0.00001 s
+   ahead (`tests/integration/conftest.py`, `LOOP_CLOCK_RESOLUTION_S`, an automatic fixture): a
+   test author need not do anything, but should know that a timer due exactly now runs on the
+   next turn of the loop.
 3. **Test HA** — a dedicated container (`devenv/`) running the plugin, VT, SmartPI and the
    simulator, where the acceptance scenarios run before anything reaches a real boiler.
 
@@ -1634,11 +1638,16 @@ version, the lint, types and core tests, and every other test dealt into equal p
 side (each part takes every N-th test, `--part K/N`, `tests/parts.py`; six today). Each part
 records what it collected and kept, and the run passes only where the records add up to every
 test, once. Coverage counts branches, and every module keeps its own
-floor: 95 %, and 100 % for `config_flow.py` (`pyproject.toml` sets 95 % for the whole). The early
+floor: 95 %, and 100 % for `config_flow.py` (`pyproject.toml` sets 95 % for the whole). The parts
+run on GitHub's free ARM machines (`ubuntu-24.04-arm`): four tests run side by side there and two
+on x64, so the slowest part takes about half the time. The page, the browser tests and the small
+jobs stay on x64, where ARM gains them nothing. The early
 warnings run the tests against the newest `vtherm_api`, the newest Versatile Thermostat and SmartPI,
 and the newest VTherm Dashboard SDK. Each runs where its release differs from the pin: on a pull
 request into `main`, on a run that found a marker (`scripts/ci_select.py`), by hand, and every week
-on a schedule GitHub runs from `main`. The two that run every test do so in the same parts. No job
+on a schedule GitHub runs from `main`. They stay on x64, so every test still runs on x64 once a
+week. That check is of the supported Home Assistant version only: the oldest one is not run on x64.
+The two that run every test do so in the same parts. No job
 gathers their parts, so each part checks its own record right after its tests
 (`scripts/ci_select.py check-record`): that it is a part of the split and kept at least one test.
 
@@ -1667,7 +1676,8 @@ e2e:dashboard` (T2) runs them in the real VTherm Dashboard: its released fronten
 same sample, with a stand-in for Home Assistant (`frontend/e2e/harness/`); it also fails on a part
 the dashboard could not show and on any error in the page. `scripts/env.sh
 scripts/bootstrap_dashboard.sh` puts that release into `.tools/vtherm_dashboard/0.5.2/`, checked
-against its published SHA-256. `npm run e2e` runs both. Screenshots go to `.tmp/screenshots/page/`
+against its published SHA-256. `npm run e2e` runs both, and `npm run e2e -- <suite>` (`dashboard` or `page`) runs one: CI runs the
+two suites in two jobs side by side, each `npm run e2e -- <suite>`. Screenshots go to `.tmp/screenshots/page/`
 and `.tmp/screenshots/dashboard/`. Without Chromium or the dashboard a test says so and is skipped;
 with `E2E_REQUIRED=1`, as in CI, it fails instead. The stand-in cannot draw Home Assistant's own
 elements (`ha-card`, `ha-selector`): there the dashboard and the plugin show their simpler look,

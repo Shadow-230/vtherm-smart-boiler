@@ -76,6 +76,11 @@ Every pull request runs these checks on GitHub Actions:
   when all the parts did. Then it checks the coverage floor over all the parts: every module at
   least 95 % with branches, the config and options flows 100 %. The Home Assistant version tested
   is in each part's summary, its slowest tests in its log.
+- The parts run on GitHub's free ARM machines (`ubuntu-24.04-arm`): four tests run side by side
+  there and two on the x64 machines, so the slowest part takes about half the time. The page and
+  the browser jobs and the small jobs stay on x64 (`ubuntu-latest`); the page and the browser
+  gain nothing on ARM. A test that passes on one machine and fails on the other points to the
+  machine, not to a change upstream.
 - Each part hands on what it collected and what it kept. The run passes only where those records
   are of the right number of parts and add up to every test, once. So a slip in the number cannot
   leave tests unrun behind a green result.
@@ -86,14 +91,15 @@ Every pull request runs these checks on GitHub Actions:
   decision is kept in
   [`plan-w52-six-parts.md`](docs/en/development/plans/plan-w52-six-parts.md).
 - "Tests – full set" reports the whole: both Home Assistant versions with their floors, the page
-  and the page in a browser. It is the one check the rulesets of `qas` and `main` require. It
+  and the page in a browser (two jobs). It is the one check the rulesets of `qas` and `main` require. It
   needs the two checks above, which still run and report. For a change to documents alone it
   passes where "Documents' tests – not the full set" passed, and its summary says the full set
   did not run.
 - The Boiler page has its own job, "The Boiler page": its tests, its types, and its built files
-  checked against its source. "The Boiler page in a browser" is a job of its own too: the page's
-  views and the plugin in the VTherm Dashboard, in a headless browser. The test checks pass only
-  when both did.
+  checked against its source. "The Boiler page in a browser" is two jobs side by side, one for
+  each suite (`npm run e2e -- dashboard` and `npm run e2e -- page`): the plugin in the VTherm
+  Dashboard, and the page's views, in a headless browser. The test checks pass only when the page's
+  job and both browser jobs did.
 - A run does not always test. There are three cases:
   1. A pull request into `qas` that changes documents alone, and the push to `qas` after its
      merge, run little or nothing. This holds for a pull request into `qas` and for the push to
@@ -125,8 +131,8 @@ Every pull request runs these checks on GitHub Actions:
      the very same code — the push after a merge, or the pull request that takes the same code one
      branch further — starts every job. Each job that tests Python installs its packages as
      always, and skips its lint, types and tests only where it installed exactly the packages the
-     earlier run tested with; if any package differs, that job tests again. The page's two jobs
-     skip their steps on the marker. The run's summary names the run that tested. Any doubt runs
+     earlier run tested with; if any package differs, that job tests again. The page's job
+     and the two browser jobs skip their steps on the marker. The run's summary names the run that tested. Any doubt runs
      the tests.
   3. Everything else runs the full set.
 - A pull request into `main` must come from `qas`. From any other branch the test checks fail
@@ -141,11 +147,15 @@ Every pull request runs these checks on GitHub Actions:
   weekly schedule, and when started by hand with the input `early_warnings` set to `always`. Where
   the comparison itself fails or is cut short, every early warning runs. The two that run every
   test run them in the same parts as the two "Parts and floors" checks, each part a check of
-  its own. No job gathers those parts, so each part checks its own record right after its tests:
+  its own. The early warnings stay on the x64 machines, where the parts no longer run, so once a
+  week every test still runs on x64, on the supported Home Assistant version only: the oldest
+  version is not run on x64. A weekly failure that the parts on ARM did not show, with nothing
+  new upstream, points to the machine; one that comes with a newer release upstream points to the
+  change there. No job gathers those parts, so each part checks its own record right after its tests:
   that it is a part of the split and kept at least one test.
 - Besides the two "Parts and floors" checks and "Tests – full set", a pull request shows each part
   as a check of its own (for example "Supported Home Assistant – part 2 of 6", "Oldest supported
-  Home Assistant – core"), "The Boiler page" and "The Boiler page in a browser", and three small
+  Home Assistant – core"), "The Boiler page" and "The Boiler page in a browser – dashboard" and "– page", and three small
   ones: "What to run" (decides which of the three cases applies), "Full set passed" (leaves the
   marker) and, where it applies, "Newer releases upstream?". Only
   "Tests – full set" must be green to merge.

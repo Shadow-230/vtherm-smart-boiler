@@ -9,9 +9,7 @@ Status: current.
 
 ## In work
 
-| Code | What | State | Waits for | Plan |
-|---|---|---|---|---|
-| W51 | The tests that use neither Home Assistant nor the plugin run once in the full set, not once on each Home Assistant version | Planned and approved, then held (the owner, 2026-12-22): after W52 its gain is about half a minute to a minute, so it is decided again on W52's measured runs | W52's measure after ten green runs, then the owner's word | [`plan-w51-tests-without-home-assistant.md`](plans/plan-w51-tests-without-home-assistant.md) |
+Nothing is in work at present.
 
 ## To do
 
@@ -96,6 +94,7 @@ items went out again in each release after it.
 | 0.2.8 | W40 | An outdoor sensor found stuck, or reading too warm, stays out of the heating curve until there is evidence that it is good again, also after the weather entity is lost and across a restart; the last day's average that stands in is then the weather entity's alone | [`plan-w40-outdoor-day-mean.md`](plans/plan-w40-outdoor-day-mean.md) |
 | — | W47 | J4's V6 and R19 await VT's fresh activation delays (L69), up to 12 minutes; the user guide says how the hold through VT's delay counts. The plugin does not change. Both scenarios passed on the test Home Assistant with VT 13.0.0 on 2026-12-22 | [`plan-w47-delay-hold-call-end.md`](plans/plan-w47-delay-hold-call-end.md) |
 | — | W39 | The test Home Assistant is deployed, and J4 is run, from the code on GitHub, never from a local copy: the deploy takes `qas` from GitHub and checks VT and SmartPI first, and J4's runner checks the deployed commit. All eight test instances were deployed so on 2026-12-22. Nothing a user installs changes | [`plan-w39-deploy-from-github.md`](plans/plan-w39-deploy-from-github.md) |
+| — | W65 | The full set of tests on GitHub waits about six minutes in place of ten and a half (an estimate, to be measured over the next ten runs): the Python tests run on GitHub's free ARM machines, four at once in place of two; the browser tests run in two jobs side by side; the integration tests' clock is put right, so a timer due exactly at the frozen time runs. The early warnings keep running every test on x64 once a week. Nothing a user installs changes | [`plan-w65-faster-tests.md`](plans/plan-w65-faster-tests.md) |
 | — | W49 | A pull request into `qas` that changes documents alone (Markdown under `docs/<language>/`, the READMEs, `CONTRIBUTING.md`, `CLAUDE.md`, `devenv/README.md` and `CHANGELOG.md`) runs the documents' tests only, in about two minutes, in place of the full set, and so does the push after its merge; it leaves no marker, so the pull request from `qas` into `main` right after such a merge runs the full set itself. Any other file in the change, another base branch, or a deleted or renamed document runs the full set. Nothing a user installs changes | [`plan-w49-documents-lane.md`](plans/plan-w49-documents-lane.md) |
 | — | W52 | The full set's tests are dealt into six equal parts in place of four, for a wait of about eight minutes in place of ten; each part records what it collected and kept, and a run passes only where the records add up to every test, once; the early warnings run on the same parts; at each regular release's bookkeeping the number of parts is looked at again. Nothing a user installs changes | [`plan-w52-six-parts.md`](plans/plan-w52-six-parts.md) |
 | — | W48 | The tests that guard the whole repository (every module, every document, the translations) run in every local set before a pull request, so what they catch shows before the full run on GitHub, not in it; the list is named in `CLAUDE.md` and `CONTRIBUTING.md`. Nothing on GitHub and nothing a user installs changes | [`plan-w48-local-guards.md`](plans/plan-w48-local-guards.md) |
@@ -162,6 +161,7 @@ items went out again in each release after it.
 | Not released | T | Device templates, the first plan; replaced by the plan of T2–T11 | [`plan-t-device-templates.md`](plans/plan-t-device-templates.md) |
 | Not released | W1, W3 | The heat call and its hysteresis; moved to a separate plugin, VTherm Fine-Grained Demand | in `plan-0.3.md` |
 | Not released | W6 | "Gives no heat" held a few minutes after heat comes; SmartPI 1.1 does it itself; dropped | in `plan-0.3.md` |
+| Not released | W51 | The tests that use neither Home Assistant nor the plugin run once in the full set, not once on each Home Assistant version; planned and not built (the owner, 2026-12-30): on the faster machines of W65 it would save about 20 to 25 seconds (an estimate), it moves 14 test files, and those tests would then run on one Home Assistant version only | [`plan-w51-tests-without-home-assistant.md`](plans/plan-w51-tests-without-home-assistant.md) |
 | Not released | W50 | An early warning that passed not run again at every merge while the same releases are out; analysed and not built (the owner, 2026-12-22): it would save only GitHub's machine time, which nobody waits for; it comes back if a pull request's job waits over 60 s for a machine | [`plan-w50-early-warning-once.md`](plans/plan-w50-early-warning-once.md) |
 
 Scope: `docs/en/specification/scope.md`. The author's own assessment of their installation:

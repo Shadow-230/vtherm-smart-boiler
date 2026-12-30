@@ -1666,7 +1666,11 @@ Trzy warstwy ([`docs/pl/development/plan.md`, „Test environment”](../develop
    2026.10.4). HA działa wewnątrz procesu testów; bez instancji, bez sieci. Ciągła integracja (CI)
    pobiera też najnowsze VT, 13.0.2, po commicie jego wydania, więc testy z prawdziwym VT działają
    przy każdej zmianie. Pobiera też najnowsze SmartPI, 1.2.1, tylko do wdrożenia na testowy HA:
-   wtyczka nie czyta niczego ze SmartPI.
+   wtyczka nie czyta niczego ze SmartPI. Zegar testów jest zatrzymany i przy tak dużej liczbie
+   timer przypadający dokładnie na zatrzymany czas nigdy by się nie uruchomił. Dlatego pętla
+   zdarzeń testów patrzy 0,00001 s do przodu (`tests/integration/conftest.py`,
+   `LOOP_CLOCK_RESOLUTION_S`, automatyczny fixture): autor testu nie musi nic robić, ale powinien
+   wiedzieć, że timer przypadający dokładnie teraz uruchomi się w następnym obrocie pętli.
 3. **Testowy HA** — osobny kontener (`devenv/`) z wtyczką, VT, SmartPI i symulatorem, w którym
    scenariusze odbiorcze są uruchamiane, zanim cokolwiek trafi do prawdziwego kotła.
 
@@ -1697,11 +1701,16 @@ lint, typy i testy rdzenia, a każdy inny test trafia do jednej z równych czę�
 działających równolegle (każda część bierze co N-ty test, `--part K/N`, `tests/parts.py`; dziś
 sześć). Każda część zapisuje, ile testów zebrała i ile zachowała, a przebieg przechodzi tylko
 wtedy, gdy zapisy dają razem każdy test, raz. Pokrycie liczy gałęzie, a każdy moduł ma
-własny próg: 95 %, a dla `config_flow.py` 100 % (`pyproject.toml` ustawia 95 % dla całości).
+własny próg: 95 %, a dla `config_flow.py` 100 % (`pyproject.toml` ustawia 95 % dla całości). Części idą na darmowych maszynach ARM GitHuba
+(`ubuntu-24.04-arm`): cztery testy równocześnie, a na x64 dwa, więc najwolniejsza część trwa
+około połowy czasu. Strona, testy w przeglądarce i małe zadania zostają na x64, bo ARM niczego
+im nie daje.
 Wczesne ostrzeżenia uruchamiają testy z najnowszym `vtherm_api`, najnowszym Versatile Thermostat
 i SmartPI oraz najnowszym SDK VTherm Dashboard. Każde działa tam, gdzie jego wydanie różni się od
 przypiętego: przy pull requeście do `main`, w przebiegu, który znalazł znacznik
-(`scripts/ci_select.py`), ręcznie i co tydzień według harmonogramu, który GitHub uruchamia z `main`.
+(`scripts/ci_select.py`), ręcznie i co tydzień według harmonogramu, który GitHub uruchamia z `main`. Zostają na x64, więc raz w tygodniu każdy test nadal idzie
+na x64. To sprawdzenie dotyczy tylko obsługiwanej wersji Home Assistanta: najstarsza wersja
+nie jest uruchamiana na x64.
 Te dwa, które uruchamiają każdy test, robią to w tych samych częściach, a ponieważ żadne zadanie
 ich nie zbiera, każda część sprawdza własny zapis zaraz po swoich testach
 (`scripts/ci_select.py check-record`): że to część z podziału i że zachowała choć jeden test.
@@ -1733,7 +1742,8 @@ przykładowych danych. `../scripts/env.sh npm run e2e:dashboard` (T2) uruchamia 
 VTherm Dashboard: jego wydany frontend (0.5.2) na tych samych danych, z zastępstwem Home Assistant
 (`frontend/e2e/harness/`); zgłasza też błąd, gdy panel nie mógł pokazać jakiejś części, i przy
 każdym błędzie na stronie. `scripts/env.sh scripts/bootstrap_dashboard.sh` umieszcza to wydanie
-w `.tools/vtherm_dashboard/0.5.2/`, sprawdzone z opublikowanym SHA-256. `npm run e2e` uruchamia oba.
+w `.tools/vtherm_dashboard/0.5.2/`, sprawdzone z opublikowanym SHA-256. `npm run e2e` uruchamia oba, a `npm run e2e -- <zestaw>` (`dashboard` albo `page`) jeden z nich: CI
+uruchamia te dwa zestawy w dwóch zadaniach obok siebie, każde jako `npm run e2e -- <zestaw>`.
 Zrzuty ekranu trafiają do `.tmp/screenshots/page/` i `.tmp/screenshots/dashboard/`. Bez Chromium
 albo bez panelu test mówi o tym i jest pomijany; z `E2E_REQUIRED=1`, jak w CI, kończy się błędem.
 Zastępstwo nie umie narysować własnych elementów Home Assistant (`ha-card`, `ha-selector`): tam
