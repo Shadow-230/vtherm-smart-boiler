@@ -4015,9 +4015,10 @@ def page_schema(options: Mapping[str, Any]) -> vol.Schema:
 def apply_page(options: dict[str, Any], user_input: Mapping[str, Any]) -> None:
     """I14.12: the page's answers — each field its form showed, as answered: the curve's in its
     section, the ramp and the interval in the control section, where the settings kept them, and
-    a circuit's own curve's slope and shift in that circuit (I28.9, W32) — a slope not stored yet
-    and left as shown stays so, to start from the circuit's rooms once they are known
-    (``with_own_slopes``)."""
+    a circuit's own curve's slope and shift in that circuit (I28.9, W32). A slope behind a mixing
+    valve not stored yet stays so while its curve is left as shown, to start from the circuit's
+    rooms once they are known (``with_own_slopes``); a changed shift was set to go with the slope
+    shown, so both are stored then."""
     shown = {str(marker) for marker in page_schema(options).schema}
     curves = page_circuit_curves(options)
     control = dict(_mapping(options.get(CONTROL)))
@@ -4038,14 +4039,13 @@ def apply_page(options: dict[str, Any], user_input: Mapping[str, Any]) -> None:
             answered = {
                 key: user_input[field]
                 for key, field in fields.items()
-                if field in shown
-                and user_input.get(field) not in (None, "")
-                and not (
-                    field in curves
-                    and circuit.get(key) in (None, "")
-                    and user_input[field] == curves[field][0]
-                )
+                if field in shown and user_input.get(field) not in (None, "")
             }
+            if circuit.get(MIXING_SLOPE) in (None, "") and MIXING_SLOPE in answered:
+                slope, shift = curves[fields[MIXING_SLOPE]]
+                as_shown = (slope, 0.0 if shift in (None, "") else shift)
+                if (answered[MIXING_SLOPE], answered.get(MIXING_SHIFT)) == as_shown:
+                    del answered[MIXING_SLOPE]
             circuit = {**circuit, **answered} if answered else circuit
         stored.append(circuit)
     options[CIRCUITS] = stored
@@ -6909,10 +6909,11 @@ def _alarm_minutes_of(circuit: Mapping[str, Any]) -> Any:
 
 def _mixing_slope_default_of(circuit: Mapping[str, Any]) -> Any:
     """The slope behind a mixing valve where none is stored: its rooms' (``mixing_slope_default``).
-    None to tell with a floor on a circuit whose rooms its options do not name all — the only
-    circuit, or one fed by single devices —: whether radiators share the curve is not known."""
-    listed = _listed(circuit.get(CIRCUIT_ZONES)) and not circuit.get(CIRCUIT_DEVICES)
-    return None if _has_floor(circuit) and not listed else mixing_slope_default(circuit)
+    None to tell with a floor on the only circuit, which lists no rooms (I12.11): whether
+    radiators share its curve is not known here."""
+    if _has_floor(circuit) and not _listed(circuit.get(CIRCUIT_ZONES)):
+        return None
+    return mixing_slope_default(circuit)
 
 
 def _own_shift_default(key: str) -> Callable[[Mapping[str, Any]], Any]:

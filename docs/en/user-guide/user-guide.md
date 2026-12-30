@@ -1546,14 +1546,17 @@ keeps them: on the settings page the button **Keep my answer and save**, in Home
 settings form the same answers submitted again. An answer kept is not warned of again until you change it.
 
 **A circuit's own curve keeps its slope.** The plugin stores the slope once, when the circuit is first
-saved with a curve of its own. In the plugin's first setup it does not know VT's rooms yet: the only
-circuit, behind a valve the plugin runs, gets its slope when you next save its form, with the rooms
-marked. Marking rooms as underfloor after that does not change it. With a slope of
+saved with a curve of its own. Marking rooms as underfloor later does not change it. With a slope of
 1.2, the start for radiators, the water is about 46 °C at 0 °C outside, where 0.5 gives 31 °C: a floor
 would get water at its highest temperature through much of the winter. So the form warns, when you
 save it, where a floor is on a curve steeper than 0.6, and names the slope. Save, then lower the
 slope on the Smart Boiler page ([4.4](#44-the-water-temperature)). A slope you keep is not warned of
 again until it changes.
+
+In its first setup the plugin does not know VT's rooms yet. The house's only circuit, where the
+plugin runs its valve, then works with the slope 1.2, too warm for a floor. Once the setup is done,
+open this form again, mark the rooms with underfloor heating and save: the plugin stores the slope
+that suits them, 0.5 where all of them have it.
 
 This warning comes where underfloor heating is all the circuit heats, or where you say a circuit
 without a valve feeds underfloor loops and mark none of its rooms. A circuit run by other

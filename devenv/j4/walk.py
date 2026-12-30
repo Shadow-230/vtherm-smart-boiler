@@ -18,7 +18,7 @@ the forms'.
 from __future__ import annotations
 
 import asyncio
-from collections.abc import Awaitable, Callable, Iterable, Mapping
+from collections.abc import Awaitable, Callable, Collection, Iterable, Mapping
 from typing import Any
 
 Rest = Callable[[str, str, dict[str, Any] | None], Awaitable[tuple[int, dict[str, Any]]]]
@@ -37,10 +37,6 @@ PAGE_WAIT_S = 2.0
 CONFIRMATIONS = {
     "confirm_blocking": {"save_anyway": True},
 }
-# The warnings a form gives once and saves the same answers after, as a person confirms them: a
-# floor that keeps a steep curve, on the way back to the base (base.py) or in a scenario's own
-# restore. The form's other warnings and refusals still stop a save: they are a scenario's point.
-WARNINGS_CONFIRMED = frozenset({"floor_slope_kept"})
 # A form shown more often than this in one item is going round in circles.
 MAX_SHOWINGS = 4
 
@@ -82,6 +78,7 @@ async def save_options(
     strict: bool = True,
     note: Callable[[str], None] | None = None,
     page: WsCmd | None = None,
+    confirm: Collection[str] = (),
 ) -> dict[str, Any]:
     """Open the options, answer ``items`` in order — an item not on the menu is passed by —
     with ``changes``, and save. Every key of ``required`` must be asked by a form on the way,
@@ -91,6 +88,10 @@ async def save_options(
     ``page`` (I14.12): the changes the Boiler page saves (``PAGE_KEYS``) go there first
     (``save_page``) — a required one the page does not offer saves nothing; without ``page``
     no form asks them.
+
+    ``confirm``: the warnings, by their translation keys, the caller confirms as a person does — a
+    form whose every error is one of them is answered the same again. Any other error, and each
+    one without ``confirm``, is a refusal.
 
     ``strict``: a refusal raises ``OptionsNotSaved``; otherwise the refusing answer is returned
     — its ``errors`` — for a scenario whose point is the refusal. Either way the flow is closed
@@ -120,7 +121,7 @@ async def save_options(
         while d.get("type") == "form":
             step = str(d["step_id"])
             if errors := d.get("errors"):
-                if not set(errors.values()) <= WARNINGS_CONFIRMED:
+                if not set(errors.values()) <= set(confirm):
                     return d
                 if note is not None:
                     note(f"options: warned and confirmed {errors}")

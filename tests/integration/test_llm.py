@@ -1523,14 +1523,24 @@ async def test_the_settings_tell_a_mixing_valve_s_fields_only_where_in_force(
             True,
         ),
         ({"zones": ["climate.a", "climate.b"], "underfloor": ["climate.a"]}, 1.2, False),
+        (  # fed by single devices: its rooms are listed, so it has a default like any other
+            {
+                "zones": ["climate.a"],
+                "underfloor": ["climate.a"],
+                "devices": {"climate.a": ["switch.loop"]},
+            },
+            0.5,
+            True,
+        ),
     ],
-    ids=["only_circuit_floor", "only_circuit", "all_floor", "floor_and_radiators"],
+    ids=["only_circuit_floor", "only_circuit", "all_floor", "floor_and_radiators", "devices"],
 )
-async def test_the_settings_tell_a_valve_slope_default_only_where_the_rooms_are_named(
+async def test_the_settings_tell_a_valve_slope_default_where_the_circuit_lists_its_rooms(
     rig: Rig, floor: dict[str, Any], default: float | None, differs: bool | None
 ) -> None:
-    """The slope told for a stored 1.2: with a floor marked on a circuit whose options name not
-    all its rooms, no default and ``differs`` None; else the rooms' slope."""
+    """The slope told for a stored 1.2: a circuit that lists its rooms — one fed by single
+    devices too — gets its rooms' slope as the default; only the only circuit (no room listed)
+    with a floor marked has none, and ``differs`` is None."""
     await exposed_rig(rig)
     coordinator = rig.entry.runtime_data if rig.entry else None
     assert coordinator is not None

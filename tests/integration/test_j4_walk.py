@@ -595,7 +595,13 @@ async def test_a_form_that_only_warns_of_a_steep_slope_is_answered_again_and_sav
     )
     notes: list[str] = []
     result = await walk.save_options(
-        rest, "entry", {"max_flow": 40.0}, ("circuit_2",), required=["max_flow"], note=notes.append
+        rest,
+        "entry",
+        {"max_flow": 40.0},
+        ("circuit_2",),
+        required=["max_flow"],
+        note=notes.append,
+        confirm=("floor_slope_kept",),
     )
     assert result["type"] == "create_entry"
     body = {"max_flow": 40.0}
@@ -617,22 +623,66 @@ async def test_any_other_error_even_beside_the_slope_warning_still_refuses_and_s
 ) -> None:
     rest = _Scripted(_circuit_form(errors))
     result = await walk.save_options(
-        rest, "entry", {"max_flow": 40.0}, ("circuit_2",), required=["max_flow"], strict=False
+        rest,
+        "entry",
+        {"max_flow": 40.0},
+        ("circuit_2",),
+        required=["max_flow"],
+        strict=False,
+        confirm=("floor_slope_kept",),
     )
     assert result["errors"] == errors
     assert [c for c in rest.calls if c[0] == "DELETE"]  # the flow closed
     assert {"next_step_id": "save"} not in rest.posted()
     with pytest.raises(walk.OptionsNotSaved):
         await walk.save_options(
-            _Scripted(_circuit_form(errors)), "entry", {"max_flow": 40.0}, ("circuit_2",)
+            _Scripted(_circuit_form(errors)),
+            "entry",
+            {"max_flow": 40.0},
+            ("circuit_2",),
+            confirm=("floor_slope_kept",),
         )
+
+
+async def test_the_slope_warning_is_a_refusal_unless_the_caller_names_it() -> None:
+    """Without ``confirm`` the warning is an error like every other: nothing is saved; naming
+    another warning does not confirm it either."""
+    errors = {"underfloor": "floor_slope_kept"}
+    for confirm in ((), ("max_flow_hot_floor",)):
+        rest = _Scripted(_circuit_form(errors))
+        result = await walk.save_options(
+            rest,
+            "entry",
+            {"max_flow": 40.0},
+            ("circuit_2",),
+            required=["max_flow"],
+            strict=False,
+            confirm=confirm,
+        )
+        assert result["errors"] == errors
+        assert [c for c in rest.calls if c[0] == "DELETE"]
+        assert {"next_step_id": "save"} not in rest.posted()
+        with pytest.raises(walk.OptionsNotSaved):
+            await walk.save_options(
+                _Scripted(_circuit_form(errors)),
+                "entry",
+                {"max_flow": 40.0},
+                ("circuit_2",),
+                confirm=confirm,
+            )
 
 
 async def test_a_slope_warning_that_never_goes_is_not_answered_endlessly() -> None:
     warned = _circuit_form({"underfloor": "floor_slope_kept"})
     rest = _Scripted(*[warned] * 50)
     result = await walk.save_options(
-        rest, "entry", {"max_flow": 40.0}, ("circuit_2",), required=["max_flow"], strict=False
+        rest,
+        "entry",
+        {"max_flow": 40.0},
+        ("circuit_2",),
+        required=["max_flow"],
+        strict=False,
+        confirm=("floor_slope_kept",),
     )
     assert "again and again" in result["errors"]["base"]
     assert len(rest.posted()) <= walk.MAX_SHOWINGS + 2

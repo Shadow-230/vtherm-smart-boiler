@@ -1072,21 +1072,34 @@ async def test_the_only_circuit_that_started_at_0_5_keeps_it_when_a_radiator_roo
 @pytest.mark.parametrize(
     ("circuit", "default"),
     [
-        ({"underfloor": ["a"]}, None),  # the only circuit: its rooms are not all named
-        ({"underfloor": ["a"], "devices": {"a": ["switch.x"]}, "zones": ["a"]}, None),  # devices
+        ({"underfloor": ["a"]}, None),  # the only circuit: its rooms are not named
+        ({"underfloor": ["a"], "devices": {"a": ["switch.x"]}, "zones": ["a"]}, 0.5),  # devices
+        (
+            {"underfloor": ["a"], "devices": {"a": ["switch.x"]}, "zones": ["a", "b"]},
+            1.2,  # single devices of a floor room, and a radiator room
+        ),
         ({}, 1.2),  # the only circuit, no floor marked
         ({"zones": ["a", "b"], "underfloor": ["a", "b"]}, 0.5),  # lists its rooms, all floor
         ({"zones": ["a", "b"], "underfloor": ["a"]}, 1.2),  # floor and radiators
         ({"zones": ["a"], "convectors": ["a"]}, 1.2),
     ],
-    ids=["only circuit, floor", "single devices", "only circuit", "all floor", "mix", "convectors"],
+    ids=[
+        "only circuit, floor",
+        "single devices, floor",
+        "single devices, mix",
+        "only circuit",
+        "all floor",
+        "mix",
+        "convectors",
+    ],
 )
-def test_the_slope_told_as_the_default_is_the_rooms_where_the_options_name_them_all(
+def test_the_slope_told_as_the_default_is_the_rooms_where_the_circuit_lists_them(
     circuit: dict[str, Any], default: float | None
 ) -> None:
-    """For the assistants' settings tool: no default (and so no "differs") where a floor is marked
-    on a circuit whose options do not name all its rooms — whether radiators share the curve is
-    not known —; else the rooms' slope."""
+    """For the assistants' settings tool: a circuit that lists its rooms — one fed by single
+    devices lists theirs too — gets its rooms' slope; only the only circuit (no rooms listed)
+    with a floor marked has none, and so no "differs": whether radiators share the curve is not
+    known."""
     setting = next(s for s in flow.SETTINGS if s.field == "circuits.mixing_slope")
     assert setting.default_for({"id": "c", "control": "mixing_valve"} | circuit) == default
     assert setting.default_for("not a circuit") is None  # options of another shape: no crash

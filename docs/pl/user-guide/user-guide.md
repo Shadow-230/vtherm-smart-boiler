@@ -1609,15 +1609,18 @@ formularzu ustawień Home Assistanta te same odpowiedzi wysłane ponownie. Zatwi
 ostrzega znowu, dopóki jej nie zmienisz.
 
 **Własna krzywa obiegu zachowuje swoje nachylenie.** Wtyczka zapisuje je raz, gdy obieg po raz
-pierwszy jest zapisywany z własną krzywą. Przy pierwszej konfiguracji wtyczka nie zna jeszcze pokoi
-z VT: jedyny obieg, za zaworem prowadzonym przez wtyczkę, dostaje nachylenie przy następnym zapisie
-jego formularza, z oznaczonymi pokojami. Oznaczenie pokoi jako podłogówka po tym zapisie go nie
+pierwszy jest zapisywany z własną krzywą. Późniejsze oznaczenie pokoi jako podłogówka go nie
 zmienia. Przy nachyleniu 1,2, czyli startowym dla grzejników, woda ma około 46 °C przy 0 °C na
 zewnątrz, a przy 0,5 ma 31 °C: podłoga przez dużą część zimy dostawałaby wodę o swojej najwyższej
 temperaturze. Dlatego formularz przy zapisie ostrzega, gdy podłogówka jest na krzywej bardziej
 stromej niż 0,6, i podaje jej nachylenie. Zapisz, a potem zmniejsz nachylenie na stronie Smart Boiler
 ([4.4](#44-temperatura-wody)). O nachyleniu, które zostawisz, formularz nie ostrzega znowu, dopóki
 się nie zmieni.
+
+Przy pierwszej konfiguracji wtyczka nie zna jeszcze pokoi z VT. Jedyny obieg w domu, gdy jego zawór
+prowadzi wtyczka, działa wtedy z nachyleniem 1,2, za ciepłym dla podłogi. Po konfiguracji otwórz ten
+formularz ponownie, oznacz pokoje z podłogówką i zapisz: wtyczka zapisze pasujące nachylenie, 0,5,
+gdy podłogówka jest we wszystkich.
 
 To ostrzeżenie pojawia się tam, gdzie obieg grzeje samą podłogówkę, albo gdy podasz, że obieg bez
 zaworu zasila pętle podłogowe, i nie oznaczysz żadnego jego pokoju. Obieg sterowany przez inną

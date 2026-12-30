@@ -222,6 +222,27 @@ def test_a_page_save_of_something_else_does_not_store_the_slope_shown_for_a_circ
     assert flow.with_own_slopes(marked, ["climate.a"])["mixing_slope"] == 0.5
 
 
+def test_a_changed_shift_stores_the_slope_shown_with_it_and_only_for_its_circuit() -> None:
+    """The shift was set to go with the slope shown: both are stored then, so rooms marked
+    underfloor later keep 1.2 (and are warned of). A change of the main curve alone, or of
+    another circuit, stores no slope here."""
+    one = {"id": "circuit_2", "control": "mixing_valve", "max_flow": 40, "zones": ["climate.a"]}
+    two = {"id": "circuit_3", "control": "mixing_valve", "max_flow": 40, "zones": ["climate.b"]}
+    options = _PAGE_BASE | {"circuits": [one, two]}
+    shown = {str(marker): flow.marker_value(marker) for marker in flow.page_schema(options).schema}
+    assert shown["mixing_slope.circuit_2"] == shown["mixing_slope.circuit_3"] == 1.2
+    sent = {"slope": 1.0, "shift": 0.0} | {k: v for k, v in shown.items() if "mixing" in k}
+    flow.apply_page(options, sent | {"mixing_shift.circuit_2": -10.0})
+    first, second = options["circuits"]
+    assert (first["mixing_slope"], first["mixing_shift"]) == (1.2, -10.0)
+    assert "mixing_slope" not in second  # the other circuit, left as shown
+    marked = first | {"underfloor": ["climate.a"]}
+    assert flow.with_own_slopes(marked, ["climate.a"])["mixing_slope"] == 1.2  # kept
+    again = _PAGE_BASE | {"circuits": [one, two]}
+    flow.apply_page(again, sent | {"shift": 3.0})  # the main curve alone
+    assert not any("mixing_slope" in c for c in again["circuits"])
+
+
 def test_a_slope_the_user_changes_on_the_page_is_stored_and_marking_changes_nothing() -> None:
     valve = {"id": "circuit_2", "control": "mixing_valve", "max_flow": 40, "zones": ["climate.a"]}
     options = _PAGE_BASE | {"circuits": [valve]}
