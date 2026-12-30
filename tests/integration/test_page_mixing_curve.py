@@ -200,6 +200,69 @@ def test_the_page_stores_only_what_it_was_given_in_its_circuit() -> None:
     assert options["circuits"][2] == "not a circuit"
 
 
+_PAGE_BASE = {
+    "boiler": {"connection": "opentherm_gw", "control_mode": "full"},
+    "control": {"write_path": "opentherm_gw"},
+}
+
+
+def test_a_page_save_of_something_else_does_not_store_the_slope_shown_for_a_circuit() -> None:
+    """A circuit with no slope stored is shown 1.2 on the page; a save that changes the main
+    curve's shift sends that 1.2 back — and it is not stored, so rooms marked underfloor later
+    still start the curve at 0.5."""
+    valve = {"id": "circuit_2", "control": "mixing_valve", "max_flow": 40, "zones": ["climate.a"]}
+    options = _PAGE_BASE | {"circuits": [valve]}
+    shown = {str(marker): flow.marker_value(marker) for marker in flow.page_schema(options).schema}
+    assert shown["mixing_slope.circuit_2"] == 1.2
+    sent = {"slope": 1.0, "shift": 2.5} | {k: v for k, v in shown.items() if "mixing" in k}
+    flow.apply_page(options, sent)
+    assert options["control"]["curve"]["shift"] == 2.5  # the change itself is saved
+    assert "mixing_slope" not in options["circuits"][0]
+    marked = options["circuits"][0] | {"underfloor": ["climate.a"]}
+    assert flow.with_own_slopes(marked, ["climate.a"])["mixing_slope"] == 0.5
+
+
+def test_a_changed_shift_stores_the_slope_shown_with_it_and_only_for_its_circuit() -> None:
+    """The shift was set to go with the slope shown: both are stored then, so rooms marked
+    underfloor later keep 1.2 (and are warned of). A change of the main curve alone, or of
+    another circuit, stores no slope here."""
+    one = {"id": "circuit_2", "control": "mixing_valve", "max_flow": 40, "zones": ["climate.a"]}
+    two = {"id": "circuit_3", "control": "mixing_valve", "max_flow": 40, "zones": ["climate.b"]}
+    options = _PAGE_BASE | {"circuits": [one, two]}
+    shown = {str(marker): flow.marker_value(marker) for marker in flow.page_schema(options).schema}
+    assert shown["mixing_slope.circuit_2"] == shown["mixing_slope.circuit_3"] == 1.2
+    sent = {"slope": 1.0, "shift": 0.0} | {k: v for k, v in shown.items() if "mixing" in k}
+    flow.apply_page(options, sent | {"mixing_shift.circuit_2": -10.0})
+    first, second = options["circuits"]
+    assert (first["mixing_slope"], first["mixing_shift"]) == (1.2, -10.0)
+    assert "mixing_slope" not in second  # the other circuit, left as shown
+    marked = first | {"underfloor": ["climate.a"]}
+    assert flow.with_own_slopes(marked, ["climate.a"])["mixing_slope"] == 1.2  # kept
+    again = _PAGE_BASE | {"circuits": [one, two]}
+    flow.apply_page(again, sent | {"shift": 3.0})  # the main curve alone
+    assert not any("mixing_slope" in c for c in again["circuits"])
+
+
+def test_a_slope_the_user_changes_on_the_page_is_stored_and_marking_changes_nothing() -> None:
+    valve = {"id": "circuit_2", "control": "mixing_valve", "max_flow": 40, "zones": ["climate.a"]}
+    options = _PAGE_BASE | {"circuits": [valve]}
+    flow.apply_page(options, {"slope": 1.0, "shift": 0.0, "mixing_slope.circuit_2": 0.8})
+    assert options["circuits"][0]["mixing_slope"] == 0.8
+    marked = options["circuits"][0] | {"underfloor": ["climate.a"]}
+    assert flow.with_own_slopes(marked, ["climate.a"])["mixing_slope"] == 0.8
+
+
+@pytest.mark.parametrize("stored", [1.2, 0.5])
+def test_a_slope_stored_stays_stored_through_any_page_save(stored: float) -> None:
+    """Also 1.2 itself: once stored it is the user's, sent back as shown or not."""
+    valve = {"id": "circuit_2", "control": "mixing_valve", "mixing_slope": stored, "zones": ["a"]}
+    options = _PAGE_BASE | {"circuits": [valve]}
+    flow.apply_page(options, {"slope": 1.0, "shift": 1.0, "mixing_slope.circuit_2": stored})
+    assert options["circuits"][0]["mixing_slope"] == stored
+    flow.apply_page(options, {"slope": 1.0, "shift": 1.5})
+    assert options["circuits"][0]["mixing_slope"] == stored
+
+
 def test_an_edit_of_the_circuit_in_the_settings_keeps_its_curve() -> None:
     """The form no longer asks the slope and shift: an edit of its rooms or its name keeps what
     the page saved; a curve chosen anew where none is stored starts from its rooms."""
@@ -211,10 +274,13 @@ def test_an_edit_of_the_circuit_in_the_settings_keeps_its_curve() -> None:
     shown = flow.circuit_fields({}, current | answer) | {"name"}  # the name: always asked
     assert not {"mixing_slope", "mixing_shift"} & shown
     edited = flow.circuit_from_input(answer, "circuit_2", current, shown)
+    edited = flow.with_own_slopes(edited, ["climate.a"])  # the slope stored is never changed
     assert (edited["mixing_slope"], edited["mixing_shift"], edited["name"]) == (0.6, -1.5, "Floor")
     fresh = flow.circuit_from_input(
         answer | {"underfloor": ["climate.a"]}, "circuit_2", {}, shown | {"underfloor"}
     )
+    assert "mixing_slope" not in fresh  # not stored by this function any more
+    fresh = flow.with_own_slopes(fresh | {"underfloor": ["climate.a"]}, ["climate.a"])
     assert fresh["mixing_slope"] == 0.5
     assert "mixing_shift" not in fresh
 

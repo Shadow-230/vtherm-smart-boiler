@@ -218,6 +218,7 @@ stages"), and sends what it reads to the AI provider the user chose.
 | Control | off by default; once enabled, control runs automatically in the chosen mode; curve changes: suggestions (default) or automatic within a preset band (Low / Medium / High) | Custom band, per-parameter overrides, manual edits of learned values, reset to profile |
 | Alarms | sensible default reactions | thresholds per alarm; a reaction only where decision 7 allows one (§7) |
 | Diagnostics | hidden | model parameters, confidence, sample rejection reasons |
+| The boiler's own pauses | **Gives no heat** is off in them, as before | the switch **Count the boiler's own pauses** (**Heating**, off by default), shown where control is set up, the flame and **Pump running** are picked and hot water is known off; with it, the reason `boiler_pause` and the attribute `boiler_pauses` |
 | The Smart Boiler page and cards | the page in the sidebar (on by default, a setting hides it) and five cards — status, schematic, curve, the last 24 h, the burner's modulation; everyone sees them, only an administrator changes anything there, after confirming, through the settings' own checks (I10, the user's decisions of 2026-11-18) | the same; the ramp and the decision interval are changed from the page at the advanced level only (I14.12) |
 | Learning | control uses one learned value, the hold of VT's "off" (principle 13); later learning on within safe bounds | pause and resume, the tuning band (principle 13), learning windows |
 
@@ -552,7 +553,11 @@ What the plugin can do depends on what the integration can write:
     to +15 K, 0 to start), both set on the Smart Boiler page as the main curve's (I14.12; the
     owner's decision of 2026-12-10), with the main curve's form and bend — on the house's one effective outdoor temperature (§7). It needs its
     highest water temperature, and its target never passes it. Without an outdoor temperature its
-    curve takes the design point, −15 °C, as the main curve does.
+    curve takes the design point, −15 °C, as the main curve does. The slope to start is stored once,
+    at the first save that knows the circuit's rooms, also the only circuit's, and never follows
+    the rooms after it. Where a circuit with a curve of its own, of this type
+    or another, would start from the underfloor slope and holds one above 0.6, its form warns once
+    for that slope and changes nothing (the owner, 2026-12-30).
   - **Its drive**, one of two (the owner's answer 1). **A — a controller that takes a target
     temperature** (a `number`, an `input_number` or a `climate`'s temperature): the plugin writes
     the circuit's target in the entity's own unit, within its limits and on its step, never above
@@ -794,7 +799,17 @@ takes the emitter types of its zones (S-33); the burner is shared.
   holding while VT calls, or the plugin unable to vouch for heat (handed back, blocked, another
   controller, VT's decision unknown) — with its reason; it is off only while the plugin knows
   that no room calls, whatever the boiler does, and unavailable while control is off; while
-  control waits for data, or at a start's blockers alone, it keeps its last value. VT's
+  control waits for data, or at a start's blockers alone, it keeps its last value. One more
+  reason, `boiler_pause` (W64, the owner's decisions of 2026-12-30): control heats, a room calls,
+  and the boiler pauses by itself in a heating call with its pump standing — the burner and the
+  pump both known off for a minute, hot water known off, and the pump's signal believed (seen on
+  after a burn, the pump's run-on). It is behind one switch for the whole boiler, **Count the
+  boiler's own pauses**, off by default (advanced, **Heating**), since in rooms whose SmartPI is
+  older than 1.2.1 or has no water sensor the same signal can make rooms colder, and with a buffer
+  or a low-loss header the sensor could say something untrue; the plugin does not read SmartPI's
+  settings, and no repair is raised for the switch. With it on the sensor has the attribute
+  `boiler_pauses`, `waiting_for_pump` or `counted`. Told only: nothing is written to the boiler
+  because of it, and nothing in control reads it. VT's
   activation delay is no such time — the sensor is off during it: it is part of every start, and
   SmartPI 1.0 starts no calibration pulse at hours that held a cut on the two days
   before (I21.3, the owner's decision of 2026-12-08). The user picks it in SmartPI 1.0's "heating
@@ -1807,6 +1822,7 @@ Defaults of the safety options and why (each is checked again on real boilers' d
 | High-pressure warning / alarm | none — entered below the safety valve's rating, read on the valve | ratings differ (often 3 bar in Europe, about 2.1 bar in North America): a default of 2.8 bar would never fire below a 2.1-bar valve (decision 13 of `docs/en/development/plans/plan-0.2.3.md`) |
 | Flue gas warning / alarm | 90 / 100 °C on a condensing boiler — for the warning, better the boiler's datasheet flue-gas temperature at full power with 80/60 °C water + 5 K (its text says so); none on a non-condensing one | a healthy condensing boiler's flue gas reaches 77–86 °C at full power with 80/60 °C water (Vaillant ecoTEC plus technical data), so the former 85 °C warned on a sound boiler; plastic flues are class T120 (EN 14471) and a maker's flue limiter trips at 110 °C (Wolf): the alarm at 100 °C still warns in time; a non-condensing boiler runs far hotter (the owner's decision of 2026-11-30; the 5 K is the review's margin, research of 2026-11-30). An entry from before: a stored 85 °C, the old default, moves to 90 °C; a value the user set stays and a fixable repair issue asks for its review, once (`changed_defaults.py`) |
 | The boiler's anti-cycling time (advanced, **Boiler**) | none — the starts alarm above 12 in an hour | read in the boiler's installer menu; with it the alarm follows the boiler, 60 ÷ (the time + 2 min) starts an hour, never above 12 — 3 min on most boilers gives 12, Wolf's 7 min 6.7, Vaillant's 20 min 2.7 (makers' manuals); a time longer than the boiler's own gives false alarms (the owner's decision of 2026-11-30) |
+| Count the boiler's own pauses (advanced, **Heating**) | off | "Gives no heat" on in the boiler's own pauses helps only SmartPI 1.2.1 or later with hot-water heating and a water sensor; elsewhere it can make rooms colder, and with a buffer or a low-loss header it may tell what is untrue; the plugin cannot see the rooms' algorithm, so the one who knows the house decides (the owner, 2026-12-30) |
 | The boiler's ignition tries before a lockout (advanced, **Boiler**, with an ignition counter) | none — the counters' alarm at a rise of 3 in a day | read in the manual: 5 on Ideal, Worcester, Baxi and Remeha boilers, 3 under ANSI Z21.13; with it the alarm comes at one lockout's tries; too many lets a lockout pass unreported (the owner's decision of 2026-11-30) |
 | Boiler-fault signals | none | the user maps the boiler's own fault where the integration shows it |
 | Thermostat terminals (gateway) | none — required; "I don't know" blocks control | an on/off contact could not heat the house after a crash while "off" (decision 1) |
@@ -2302,8 +2318,8 @@ Starts per hour count the hours with heating.
   12. A deviating outdoor sensor: the colder of the sensor and the weather entity.
   13. Class 3 comes into 0.2.2 without minimum times or a switching cap; anti-cycling, later, is to
       be decided against principle 12.
-  14. CI fetches the newest VT and SmartPI, 13.0.2 and 1.2.0 (the owner's rule of 2026-12-07:
-      always the newest; VT 13.0.1 until 2026-12-25, 13.0.0 until 2026-12-24, VT 12.1.1 and SmartPI 1.1.3 until 2026-12-22, VT 12.0.0 and SmartPI 1.0.2 until 2026-12-15, VT 10.6.5 until 2026-12-07,
+  14. CI fetches the newest VT and SmartPI, 13.0.2 and 1.2.1 (the owner's rule of 2026-12-07:
+      always the newest; SmartPI 1.2.0 until 2026-12-30, VT 13.0.1 until 2026-12-25, 13.0.0 until 2026-12-24, VT 12.1.1 and SmartPI 1.1.3 until 2026-12-22, VT 12.0.0 and SmartPI 1.0.2 until 2026-12-15, VT 10.6.5 until 2026-12-07,
       10.5.1 until 2026-11-25, 10.4.0 until 2026-10-13; SmartPI 0.4.0 until 2026-12-07), by their
       release commits on GitHub's servers.
   15. J4 provokes an unclean restart and a lost link in the test container only.

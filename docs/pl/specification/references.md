@@ -113,7 +113,7 @@ znaczą więcej niż jedno”.
 | `W39-O1` | prośba właściciela, na którą odpowiada plan W39 | plan-w39-deploy-from-github.md |
 | `W40`, `W40.n` | odrzucony czujnik zewnętrzny nie może wracać do krzywej grzewczej; `W40.n` to jeden krok | [plan-w40-outdoor-day-mean.md](../../en/development/plans/plan-w40-outdoor-day-mean.md) |
 | `W40-D1` do `W40-D4` | decyzja w planie W40, rozstrzygnięta na podstawie literatury | plan-w40-outdoor-day-mean.md |
-| `W41`, `W41.n` | zawór mieszający, któremu nie da się kazać zamknąć: najniższa wartość jego sterownika leży powyżej maksimum obiegu; `W41.n` to jeden krok | [plan-w41-mixing-range.md](../../en/development/plans/plan-w41-mixing-range.md) |
+| `W41`, `W41.n` | zawór mieszający, któremu nie da się kazać zamknąć: najniższa wartość jego regulatora leży powyżej maksimum obiegu; `W41.n` to jeden krok | [plan-w41-mixing-range.md](../../en/development/plans/plan-w41-mixing-range.md) |
 | `W41-D1`, `W41-D2` | decyzja w planie W41, rozstrzygnięta na podstawie literatury | plan-w41-mixing-range.md |
 | `W42`, `W42.n` | zawór mieszający zostawiony tak, jak ustawiła go wtyczka, po nieudanym oddaniu albo zmianie nazwy encji; `W42.n` to jeden krok | [plan-w42-mixing-hand-back.md](../../en/development/plans/plan-w42-mixing-hand-back.md) |
 | `W42-D1` | decyzja właściciela w planie W42 | plan-w42-mixing-hand-back.md |
@@ -168,7 +168,7 @@ odwołania nadal da się odnaleźć; tego, co opisują, nie ma już we wtyczce.
 
 | Kod | Przykład | Co to jest | Gdzie jest wyjaśniony |
 |---|---|---|---|
-| scenariusz | `C5`, `N2`, `L1` | jeden test, który odgrywa program J4: litera i liczba | program `devenv/j4/run.py` i skrypty obok; wyniki w [raporcie z testów 0.2.3](../../en/testing/reports/0.2.3.md), §4, potem w raportach [0.2.5](../../en/testing/reports/0.2.5.md), [0.2.7](../../en/testing/reports/0.2.7.md), [0.2.8](../../en/testing/reports/0.2.8.md) i [0.3.0](../../en/testing/reports/0.3.0.md), §4, oraz [0.3.1](../../en/testing/reports/0.3.1.md) |
+| scenariusz | `C5`, `N2`, `L1` | jeden test, który odgrywa program J4: litera i liczba | program `devenv/j4/run.py` i skrypty obok; wyniki w [raporcie z testów 0.2.3](../../en/testing/reports/0.2.3.md), §4, potem w raportach [0.2.5](../../en/testing/reports/0.2.5.md), [0.2.7](../../en/testing/reports/0.2.7.md), [0.2.8](../../en/testing/reports/0.2.8.md) i [0.3.0](../../en/testing/reports/0.3.0.md), §4, oraz [0.3.1](../../en/testing/reports/0.3.1.md) i [0.3.2](../../en/testing/reports/0.3.2.md) |
 | `MV1` do `MV8` | `MV3` | scenariusze obiegu za zaworem mieszającym | [plan-i28-mixing-control.md](../../en/development/plans/plan-i28-mixing-control.md), [plan-i29-mixing-views.md](../../en/development/plans/plan-i29-mixing-views.md); `devenv/j4/mixing.py` |
 | `OC1` do `OC6` | `OC2` | scenariusze centralnego ogrzewania wyłączanego powyżej temperatury zewnętrznej; `OC6`, czujnika zewnętrznego pominiętego także po restarcie | [plan-w33-outdoor-cutoff.md](../../en/development/plans/plan-w33-outdoor-cutoff.md); `devenv/j4/cutoff.py` |
 | `DB1` | `DB1` | scenariusz, który montuje wtyczkę w prawdziwym VTherm Dashboard i sprawdza, że się rysuje | [plan-i25-hot-water-setpoint.md](../../en/development/plans/plan-i25-hot-water-setpoint.md), I25.5; `devenv/j4/vt_dashboard.py` |

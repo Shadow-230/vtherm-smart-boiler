@@ -57,7 +57,7 @@
                 "required": true,
                 "default": "advanced",
                 "label": "Poziom szczegółowości",
-                "helper": "Prosty pokazuje najważniejsze ustawienia, zaawansowany wszystkie."
+                "helper": "Prosty pokazuje najważniejsze ustawienia, zaawansowany wszystkie, także „Dodaj obieg”."
               },
               {
                 "selector": {
@@ -504,7 +504,7 @@
                 "required": false,
                 "optional": true,
                 "label": "Pompa pracuje",
-                "helper": "Włączone, gdy pracuje pompa c.o. (wiele kotłów tego nie podaje). Włącza ostrzeżenie o małym przepływie. Bez sygnału woda jest rysowana tylko, gdy palnik pali: do obiegów z otwartym pokojem lub na c.w.u.; z sygnałem także po paleniu."
+                "helper": "Włączone, gdy pracuje własna pompa c.o. kotła, nie obiegu (wiele kotłów jej nie podaje). Włącza ostrzeżenie o małym przepływie. Bez sygnału woda jest rysowana tylko podczas palenia: do obiegów z otwartym pokojem lub c.w.u.; z nim też potem."
               },
               {
                 "selector": {
@@ -1376,7 +1376,7 @@
                 "required": false,
                 "optional": true,
                 "label": "Czujnik zasilania obiegu",
-                "helper": "Własne zasilanie obiegu: za jego zaworem albo za buforem lub sprzęgłem. Puste: obieg prosto z kotła używa zasilania kotła. Zawór mieszający wtyczki go wymaga: za gorąco przez minutę albo brak odczytu i zawór się zamyka."
+                "helper": "Zawór prowadzony przez wtyczkę go wymaga: za gorąco przez minutę albo brak odczytu i zawór się zamyka. Własne zasilanie obiegu: za jego zaworem albo za buforem lub sprzęgłem. Puste: obieg prosto z kotła używa zasilania kotła. Nigdy zasilanie samego kotła."
               },
               {
                 "selector": {
@@ -1426,7 +1426,7 @@
             },
             "errors": {},
             "error_texts": {},
-            "token": "e29c445fc5697dc6"
+            "token": "97845f3289205e69"
           }
         ]
       },
@@ -1628,8 +1628,8 @@
                 },
                 "required": false,
                 "optional": true,
-                "label": "Temperatura stała",
-                "helper": "Nastawa termostatycznego zaworu mieszającego; wymagana dla tego typu. Mówi pokojom, jaką wodę dostają: niższą z wody kotła i tej nastawy."
+                "label": "Nastawa zaworu",
+                "helper": "Temperatura ustawiona na termostatycznym zaworze mieszającym; wymagana dla tego typu. Mówi pokojom, jaką wodę dostają: niższą z wody kotła i tej nastawy."
               },
               {
                 "selector": {
@@ -1652,7 +1652,7 @@
                 "required": false,
                 "optional": true,
                 "label": "Czujnik zasilania obiegu",
-                "helper": "Własne zasilanie obiegu: za jego zaworem albo za buforem lub sprzęgłem. Puste: obieg prosto z kotła używa zasilania kotła. Zawór mieszający wtyczki go wymaga: za gorąco przez minutę albo brak odczytu i zawór się zamyka."
+                "helper": "Zawór prowadzony przez wtyczkę go wymaga: za gorąco przez minutę albo brak odczytu i zawór się zamyka. Własne zasilanie obiegu: za jego zaworem albo za buforem lub sprzęgłem. Puste: obieg prosto z kotła używa zasilania kotła. Nigdy zasilanie samego kotła."
               },
               {
                 "selector": {
@@ -1705,7 +1705,7 @@
             },
             "errors": {},
             "error_texts": {},
-            "token": "76aee0b76aa5a643"
+            "token": "42936bdc27ca36ed"
           }
         ]
       },
@@ -1889,7 +1889,7 @@
                 "required": false,
                 "optional": true,
                 "label": "Czujnik zasilania obiegu",
-                "helper": "Własne zasilanie obiegu: za jego zaworem albo za buforem lub sprzęgłem. Puste: obieg prosto z kotła używa zasilania kotła. Zawór mieszający wtyczki go wymaga: za gorąco przez minutę albo brak odczytu i zawór się zamyka."
+                "helper": "Zawór prowadzony przez wtyczkę go wymaga: za gorąco przez minutę albo brak odczytu i zawór się zamyka. Własne zasilanie obiegu: za jego zaworem albo za buforem lub sprzęgłem. Puste: obieg prosto z kotła używa zasilania kotła. Nigdy zasilanie samego kotła."
               },
               {
                 "selector": {
@@ -1922,7 +1922,7 @@
             },
             "errors": {},
             "error_texts": {},
-            "token": "fa7b618a4f5d1655"
+            "token": "6c44e4d60a922f0f"
           }
         ]
       },

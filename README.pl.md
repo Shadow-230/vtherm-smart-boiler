@@ -53,7 +53,7 @@ o tym sygnał pompy.
 | Home Assistant | 2026.11.0 lub nowszy — wymaga go najnowszy VT (13.0.2) |
 | Versatile Thermostat | 10.6.5 lub nowszy (w Home Assistancie przedstawia się jako 10.6.4); ze starszym VT wtyczka nie steruje kotłem. Wtyczka jest testowana na najnowszym VT, teraz 13.0.2, który wymaga Home Assistanta 2026.11.0 i `vtherm_api` 0.14.1 |
 | `vtherm_api` | 0.9.0 lub nowsza, instalowana z VT i wtyczką |
-| SmartPI, Auto-TPI | opcjonalne; działa każdy algorytm stref VT; testy działają na SmartPI 1.2.0 |
+| SmartPI, Auto-TPI | opcjonalne; działa każdy algorytm stref VT; testy działają na SmartPI 1.2.1 |
 | VTherm Dashboard | opcjonalny; 0.3.0 lub nowszy, przed 1.0 (testy automatyczne uruchamiają wtyczkę w 0.5.2); panel 0.5 jest dla VT 13, więc z VT 12 lub starszym zostań przy panelu 0.4 |
 
 Monitorować można każdy kocioł, którego sygnały Home Assistant pokazuje jako encje. Do
@@ -228,6 +228,7 @@ Z prawdziwym kotłem: instalacja autora od 2026-12-08, przez OTGW po MQTT; potem
 | 0.2.8 Poprawione usterki (wydane) | czujnik zewnętrzny uznany za zacięty albo za ciepły zostaje poza krzywą grzewczą, woda z kotła trzymana na maksimum obiegu z zaworem mieszającym, zgłoszenie, gdy zaworu nie udało się oddać, „Kocioł teraz”, gdy pokoje przestają wołać, modulacja palnika w VTherm Dashboard; testy na Versatile Thermostat 13 i SmartPI 1.2 |
 | 0.3.0 Woda dla obiegów, które wołają (wydane) | kocioł daje wodę tego wołającego obiegu, który potrzebuje najcieplejszej, a każdy obieg ma własną wodę; drugi obieg, który miesza kocioł; straty ciepła i próg grzania pokazywane wcześnie; krzywa grzewcza w VTherm Dashboard; zawór mieszający zawsze dostaje polecenie zamknięcia, gdy jego woda jest za gorąca |
 | 0.3.1 Ostrzeżenie o małym przepływie (wydane) | ostrzeżenie, że wszystkie zawory są zamknięte, a pompa pracuje, czyta własne otwarcie każdego zaworu i stan każdego przekaźnika i pojawia się po 5 minutach; tylko informuje |
+| 0.3.2 Diagnostyka kotła (wydane) | ostrzeżenie o milczącym czujniku zewnętrznym, zanim Versatile Thermostat ograniczy ogrzewanie pokoi; policzone restarty interfejsu kotła, nieudane zapłony i zaniki płomienia; Analizy w trzech podzakładkach; spokojniejszy zawór mieszający podczas grzania ciepłej wody użytkowej, tam gdzie wtyczka ustawia jego pozycję |
 | 0.4 Dość przepływu wody, mniej startów | kocioł rusza tylko przy dość otwartych zaworach, zawór trzymany otwarty, aż pompa stanie, najkrótszy czas pracy i najkrótszy postój kotła; każde domyślnie wyłączone; wstrzymywanie kotła według otwarć wymaga Versatile Thermostat 13.1; nigdy zamiast bypassu, którego wymaga producent kotła |
 | 0.5 Własne dane kotła | każdy sygnał, który podaje kocioł, pokazany i oceniony; tylko odczyt i pokazywanie |
 | 0.6 Skąd biorą się starty | każdy start i minuta palnika w dobie z przyczyną oraz policzone, ile zaoszczędziłaby ochrona przed częstymi startami; tylko obserwuje |

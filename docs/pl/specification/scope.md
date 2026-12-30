@@ -226,6 +226,7 @@ użytkownik ustawi w Home Assistancie, może czytać dane wtyczki przez jej narz
 | Ocena | diagnoza kotła: w porządku, warto się przyjrzeć albo za mało danych, każdy powód prostymi słowami (I15.3) | wszystkie metryki, na zakres temperatury zewnętrznej, surowe dane cykli |
 | Sterowanie | domyślnie wyłączone; po włączeniu sterowanie działa automatycznie w wybranym trybie; zmiany krzywej: podpowiedzi (domyślnie) albo automatycznie w ustawionym paśmie (Niskie / Średnie / Wysokie) | pasmo własne, nadpisania pojedynczych parametrów, ręczna edycja wyuczonych wartości, reset do profilu |
 | Alarmy | rozsądne reakcje domyślne | progi dla każdego alarmu; reakcja tylko tam, gdzie pozwala na nią decyzja 7 (§7) |
+| Przerwy, które kocioł robi sam | **Nie daje ciepła** jest w nich wyłączony, jak dotąd | przełącznik **Licz przerwy, które kocioł robi sam** (**Ogrzewanie**, domyślnie wyłączony), pokazany, gdy sterowanie jest ustawione, wskazane są płomień i **Pompa pracuje**, a ciepła woda jest wiadomo wyłączona; z nim powód `boiler_pause` i atrybut `boiler_pauses` |
 | Diagnostyka | ukryta | parametry modelu, pewność, powody odrzucenia próbek |
 | Strona „Smart Boiler” i karty | strona w menu bocznym (domyślnie włączona, ukrywa ją ustawienie) i pięć kart — stan, schemat, krzywa, ostatnie 24 h, modulacja palnika; widzi je każdy, zmienia coś tylko administrator, po potwierdzeniu, przez sprawdzenia samych ustawień (I10, decyzje użytkownika z 2026-11-18) | to samo; rampę i odstęp decyzji zmienia się ze strony tylko na poziomie zaawansowanym (I14.12) |
 | Nauka | sterowanie używa jednej wyuczonej wartości, przytrzymania „wyłącz” VT (zasada 13); późniejsza nauka włączana w bezpiecznych granicach | wstrzymanie i wznowienie, pasmo strojenia (zasada 13), okna nauki |
@@ -582,13 +583,18 @@ To, co wtyczka może zrobić, zależy od tego, co integracja potrafi zapisać:
     krzywej głównej (I14.12; decyzja właściciela z 2026-12-10), w kształcie i z wygięciem krzywej
     głównej — od jednej efektywnej temperatury zewnętrznej domu (§7).
     Potrzebuje swojej najwyższej temperatury wody i nigdy jej nie przekracza. Bez temperatury
-    zewnętrznej jego krzywa bierze punkt obliczeniowy, −15 °C, jak krzywa główna.
-  - **Jego napęd**, jeden z dwóch (odpowiedź właściciela 1). **A — sterownik, który przyjmuje
+    zewnętrznej jego krzywa bierze punkt obliczeniowy, −15 °C, jak krzywa główna. Nachylenie na
+    start jest zapisywane raz, przy pierwszym zapisie, który zna pokoje obiegu, także jedynego, i
+    potem nigdy nie idzie za pokojami. Gdy obieg z własną
+    krzywą, tego albo innego typu, zaczynałby od nachylenia podłogówki, a ma nachylenie powyżej
+    0,6, jego formularz raz ostrzega o tym nachyleniu i niczego nie zmienia (właściciel,
+    2026-12-30).
+  - **Jego napęd**, jeden z dwóch (odpowiedź właściciela 1). **A — regulator, który przyjmuje
     temperaturę zadaną** (`number`, `input_number` albo temperatura encji `climate`): wtyczka
     zapisuje wodę obiegu w jednostce encji, w jej granicach i z jej krokiem, nigdy powyżej
     maksimum obiegu. Zapisuje zmianę co najmniej 0,5 K (albo kroku encji, gdy jest większy),
     zwykłe zapisy najwyżej raz na minutę, utrzymywaną wartość ponownie co 5 minut, a zapis
-    bezpieczeństwa od razu. Zaworem kieruje sterownik. **B — zawór, który przyjmuje położenie**,
+    bezpieczeństwa od razu. Zaworem kieruje regulator. **B — zawór, który przyjmuje położenie**,
     0–100 % (`number` w % albo `valve` z położeniem): pętlę zaworu według wody zmieszanej prowadzi
     wtyczka — przyrostowa pętla proporcjonalno-całkująca co 30 s, 2,5 % na K, czas całkowania
     240 s, strefa nieczułości ±0,5 K; na krok otwiera najwyżej o 5 %, zamyka najwyżej o 20 % i nie
@@ -648,16 +654,16 @@ To, co wtyczka może zrobić, zależy od tego, co integracja potrafi zapisać:
     dla bezpieczeństwa o nic nie rości. Alarmy informują i włączają się tylko wtedy, gdy
     sterowanie trzyma kocioł; sterowanie kotłem trwa dalej.
     Napęd, który nie może zamknąć zaworu, trzyma wodę kotła na maksimum obiegu tak samo, bez
-    czekania 180 s. A: najniższa temperatura sterownika jest powyżej maksimum obiegu, więc nie da
+    czekania 180 s. A: najniższa temperatura regulatora jest powyżej maksimum obiegu, więc nie da
     się tam ustawić temperatury równej maksimum ani niższej. Woda jest trzymana od razu, gdy woda
-    zmieszana jest za gorąca. Jest trzymana też, gdy zniknie jej czujnik, a sterownik pokazuje
-    cel powyżej maksimum albo nigdy żadnego nie pokazał. Najniższa wartość sterownika jest nadal
+    zmieszana jest za gorąca. Jest trzymana też, gdy zniknie jej czujnik, a regulator pokazuje
+    cel powyżej maksimum albo nigdy żadnego nie pokazał. Najniższa wartość regulatora jest nadal
     zapisywana, gdy pokazuje wyższy cel, nigdy gdy pokazuje niższy: zamknięcie nigdy nie
-    otwiera zaworu. Zgłoszenie naprawy wskazuje sterownik, gdy zakres jest błędny od minuty, a
+    otwiera zaworu. Zgłoszenie naprawy wskazuje regulator, gdy zakres jest błędny od minuty, a
     sterowanie jest włączone. Po za gorącej wodzie trzymanie kończy się, gdy woda jest na
-    maksimum lub niżej, a sterownik pokazuje cel na maksimum lub niżej; utracony czujnik go nie
-    kończy, cokolwiek pokazuje sterownik (woda była za gorąca przy tym celu). Po utraconym czujniku
-    kończy się, gdy sterownik pokaże taki cel albo gdy czujnik wróci, a woda jest na maksimum
+    maksimum lub niżej, a regulator pokazuje cel na maksimum lub niżej; utracony czujnik go nie
+    kończy, cokolwiek pokazuje regulator (woda była za gorąca przy tym celu). Po utraconym czujniku
+    kończy się, gdy regulator pokaże taki cel albo gdy czujnik wróci, a woda jest na maksimum
     lub niżej. B (W60): zamknięcie dla bezpieczeństwa wysyła 0 %,
     cokolwiek zapisano ostatnio, i ponawia je co 60 s, dopóki trwa; nieudane idzie, gdy zawór
     wróci, także wtedy, gdy jego obieg niczego już nie rości. Przy utraconym czujniku woda jest
@@ -687,11 +693,11 @@ To, co wtyczka może zrobić, zależy od tego, co integracja potrafi zapisać:
     nigdy nie zatrzymuje sterowania kotłem.
   - **Oddanie**, przy każdym wyjściu, a przy zatrzymaniu Home Assistanta przed oddaniem kotła:
     A przywraca temperaturę zadaną zastaną przed sterowaniem, nigdy powyżej maksimum obiegu
-    i w zakresie sterownika (sterownik, którego najniższa wartość jest powyżej maksimum, dostaje
+    i w zakresie regulatora (regulator, którego najniższa wartość jest powyżej maksimum, dostaje
     swoją najniższą, gdy pokazuje wyższy cel, a inaczej nic); B zostawia zawór zamknięty —
     podłoga bez ciepła zamiast za gorącej. Napęd, który trzyma swoją encję, jest zapisywany ze
     stanem sterowania, więc po restarcie oddawane jest to, co wziął poprzedni przebieg;
-    zastany cel jest zapisywany z limitem do maksimum obiegu. Encja sterownika albo zaworu o
+    zastany cel jest zapisywany z limitem do maksimum obiegu. Encja regulatora albo zaworu o
     zmienionej nazwie jest śledzona, także w ustawieniach.
     Nieudane oddanie jest ponawiane, jak w kotle. Jedyny wyjątek: wtyczka już nie steruje
     zaworem — odeszły z ustawień jego obieg, jego encja albo sterowanie, wtyczkę usunięto lub
@@ -700,7 +706,7 @@ To, co wtyczka może zrobić, zależy od tego, co integracja potrafi zapisać:
     włączonym sterowaniu. Z dwóch pól napędu obiegu liczy się tylko to, którego używa jego napęd.
     Nie jest wtedy ponawiane:
     zgłoszenie naprawy dla encji, trwałe i z możliwością potwierdzenia, mówi, co ustawić ręcznie —
-    temperaturę sterownika sprzed sterowania, gdy jest znana, albo „zamknij zawór” —, a wtyczka
+    temperaturę regulatora sprzed sterowania, gdy jest znana, albo „zamknij zawór” —, a wtyczka
     nic już tam nie zapisuje. Podana temperatura nigdy nie jest wyższa niż maksimum obiegu
     zapisane razem z zapisem; gdy go albo temperatury nie da się odczytać, jak w zapisie
     wcześniejszej wersji, zgłoszenie mówi, że nie jest znana. Zapis zostaje, dopóki jest
@@ -746,7 +752,7 @@ się wiarygodnie odczytać przez Home Assistant (tryb jest odczytywany tylko wte
   (Uponor), i doradzają osobny ogranicznik temperatury na zasilaniu podłogi, jak wymagają
   producenci (decyzja właściciela z 2026-11-30; same teksty, [literatura](literature.md)).
   Podłoga za zaworem mieszającym prowadzonym przez wtyczkę opiera się wtedy na tym, co zostawiło
-  oddanie — na własnej temperaturze zadanej i granicach sterownika (A) albo na zamkniętym zaworze
+  oddanie — na własnej temperaturze zadanej i granicach regulatora (A) albo na zamkniętym zaworze
   (B) — oraz na własnym ograniczniku bezpieczeństwa, którego wymaga sterowanie (I28).
 - Obie topologie bramki — z termostatem i samodzielna — pytają, co jest podłączone do zacisków
   termostatu bramki: termostat OpenTherm, styk włącz/wyłącz, nic albo „nie wiem” (decyzja 1).
@@ -831,7 +837,17 @@ oraz przyjmuje typy odbiorników ciepła swoich stref (S-33); palnik jest wspól
   może ręczyć za ciepło (oddała kocioł, sterowanie zablokowane, inny sterownik, decyzja VT
   nieznana) — z powodem; jest wyłączony tylko wtedy, gdy wtyczka wie, że żaden pokój nie woła,
   cokolwiek robi kocioł, a niedostępny, gdy sterowanie jest wyłączone; gdy sterowanie czeka na
-  dane albo przy samych blokadach startu, zachowuje ostatnią wartość.
+  dane albo przy samych blokadach startu, zachowuje ostatnią wartość. Jeszcze jeden powód,
+  `boiler_pause` (W64, decyzje właściciela z 2026-12-30): sterowanie grzeje, pokój woła, a kocioł
+  sam robi przerwę w wezwaniu do grzania, ze stojącą pompą — palnik i pompa wiadomo wyłączone przez
+  minutę, ciepła woda wiadomo wyłączona, a sygnałowi pompy można wierzyć (widziany włączony po
+  spalaniu, czyli dobieg pompy). Jest za jednym przełącznikiem dla całego kotła, **Licz przerwy,
+  które kocioł robi sam**, domyślnie wyłączonym (zaawansowane, **Ogrzewanie**), bo w pokojach, w
+  których SmartPI jest starszy niż 1.2.1 albo nie ma czujnika wody, ten sam sygnał może zrobić
+  pokoje zimniejszymi, a przy buforze lub sprzęgle hydraulicznym czujnik mógłby mówić nieprawdę;
+  wtyczka nie czyta ustawień SmartPI i nie zgłasza naprawy w sprawie przełącznika. Po włączeniu
+  czujnik ma atrybut `boiler_pauses`, `waiting_for_pump` albo `counted`. Tylko informuje: nic nie
+  jest przez to zapisywane do kotła i nic w sterowaniu tego nie czyta.
   Opóźnienie włączenia VT nie jest takim czasem — czujnik jest wtedy wyłączony: jest częścią
   każdego startu, a SmartPI 1.0 nie
   startuje impulsu kalibracji o godzinach, w których dwa poprzednie dni miały przerwę (I21.3,
@@ -1917,6 +1933,7 @@ prawdziwych kotłów):
 | Ostrzeżenie / alarm wysokiego ciśnienia | brak — wpisywane poniżej wartości znamionowej zaworu bezpieczeństwa, odczytanej z zaworu | wartości się różnią (często 3 bar w Europie, około 2.1 bar w Ameryce Północnej): domyślne 2.8 bar nigdy nie zadziałałoby poniżej zaworu 2.1 bar (decyzja 13 z `docs/en/development/plans/plan-0.2.3.md`) |
 | Ostrzeżenie / alarm spalin | 90 / 100 °C przy kotle kondensacyjnym — dla ostrzeżenia lepiej temperatura spalin z danych technicznych kotła przy pełnej mocy i wodzie 80/60 °C + 5 K (mówi o tym opis pola); brak przy niekondensacyjnym | spaliny sprawnego kotła kondensacyjnego dochodzą do 77–86 °C przy pełnej mocy i wodzie 80/60 °C (dane techniczne Vaillant ecoTEC plus), więc dawne 85 °C ostrzegało przy sprawnym kotle; plastikowe przewody spalinowe mają klasę T120 (EN 14471), a ogranicznik spalin producenta zadziała przy 110 °C (Wolf): alarm przy 100 °C dalej ostrzega na czas; kocioł niekondensacyjny ma znacznie gorętsze spaliny (decyzja właściciela z 2026-11-30; 5 K to margines z przeglądu, badanie z 2026-11-30). Wpis sprzed zmiany: zapisane 85 °C, dawna wartość domyślna, przechodzi na 90 °C; wartość ustawiona przez użytkownika zostaje, a naprawialne zgłoszenie raz prosi o jej sprawdzenie (`changed_defaults.py`) |
 | Czas blokady taktowania kotła (zaawansowane, **Kocioł**) | brak — alarm startów powyżej 12 w godzinie | odczytany w menu instalatora kotła; z nim alarm idzie za kotłem, 60 ÷ (ten czas + 2 min) startów na godzinę, nigdy powyżej 12 — 3 min w większości kotłów daje 12, 7 min Wolfa 6,7, 20 min Vaillanta 2,7 (instrukcje producentów); czas dłuższy niż w kotle daje fałszywe alarmy (decyzja właściciela z 2026-11-30) |
+| Licz przerwy, które kocioł robi sam (zaawansowane, **Ogrzewanie**) | wyłączone | „Nie daje ciepła” włączony w przerwach kotła pomaga tylko SmartPI 1.2.1 lub nowszemu z ogrzewaniem wodnym i czujnikiem wody; gdzie indziej może zrobić pokoje zimniejszymi, a przy buforze lub sprzęgle hydraulicznym może mówić nieprawdę; wtyczka nie widzi algorytmu pokoi, więc decyduje ten, kto zna dom (właściciel, 2026-12-30) |
 | Próby zapłonu kotła przed blokadą (zaawansowane, **Kocioł**, z licznikiem zapłonów) | brak — alarm liczników przy wzroście o 3 w ciągu doby | odczytane w instrukcji: 5 w kotłach Ideal, Worcester, Baxi i Remeha, 3 według ANSI Z21.13; z nimi alarm pojawia się przy próbach jednej blokady; za duża liczba przepuszcza blokadę bez zgłoszenia (decyzja właściciela z 2026-11-30) |
 | Sygnały usterki kotła | brak | użytkownik mapuje własną usterkę kotła tam, gdzie pokazuje ją integracja |
 | Zaciski termostatu (bramka) | brak — wymagane; „nie wiem” blokuje sterowanie | styk włącz/wyłącz nie mógłby ogrzać domu po awarii, gdy jest w stanie „wyłączone” (decyzja 1) |
@@ -2429,8 +2446,8 @@ było ogrzewanie.
       encji pogody.
   13. Klasa 3 wchodzi do 0.2.2 bez minimalnych czasów i bez limitu przełączeń; przeciwdziałanie
       cyklowaniu, później, do rozstrzygnięcia wobec zasady 12.
-  14. CI pobiera najnowsze VT i SmartPI, 13.0.2 i 1.2.0 (reguła właściciela z 2026-12-07: zawsze
-      najnowsze; VT 13.0.1 do 2026-12-25, 13.0.0 do 2026-12-24, VT 12.1.1 i SmartPI 1.1.3 do 2026-12-22, VT 12.0.0 i SmartPI 1.0.2 do 2026-12-15, VT 10.6.5 do 2026-12-07, 10.5.1 do
+  14. CI pobiera najnowsze VT i SmartPI, 13.0.2 i 1.2.1 (reguła właściciela z 2026-12-07: zawsze
+      najnowsze; SmartPI 1.2.0 do 2026-12-30, VT 13.0.1 do 2026-12-25, 13.0.0 do 2026-12-24, VT 12.1.1 i SmartPI 1.1.3 do 2026-12-22, VT 12.0.0 i SmartPI 1.0.2 do 2026-12-15, VT 10.6.5 do 2026-12-07, 10.5.1 do
       2026-11-25, 10.4.0 do 2026-10-13; SmartPI 0.4.0 do 2026-12-07), po commitach ich wydań na
       serwerach GitHuba.
   15. J4 wywołuje nagły restart i utratę łączności tylko w kontenerze testowym.

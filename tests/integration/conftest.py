@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
@@ -9,6 +10,14 @@ from typing import Any
 import pytest
 
 VENDOR_COMPONENTS = Path(__file__).resolve().parents[2] / "vendor" / "custom_components"
+
+# How far ahead of its clock the tests' event loop looks for due timers (W65 C). asyncio runs a
+# timer due before ``time() + _clock_resolution``; the frozen clock is the date in seconds, so
+# large that adding the usual 1e-9 s changes nothing, and a timer due exactly now never runs while
+# the loop polls with no wait (470 684 empty turns in one worker, all for Home Assistant's delayed
+# writes). 1e-5 s is about 40 times that clock's smallest step and far under any delay the plugin
+# sets.
+LOOP_CLOCK_RESOLUTION_S = 1e-5
 
 requires_vendor = pytest.mark.skipif(
     not (VENDOR_COMPONENTS / "versatile_thermostat").is_dir(),
@@ -34,6 +43,14 @@ def pytest_runtest_teardown(item: pytest.Item, nextitem: pytest.Item | None) -> 
     finally:
         if control.STOP_REPORT_WAIT_S == 0.0:
             control.STOP_REPORT_WAIT_S = left
+
+
+@pytest.fixture(autouse=True)
+async def _loop_clock_resolution() -> None:
+    """The running loop's clock resolution, ``LOOP_CLOCK_RESOLUTION_S`` (see its comment): a
+    timer due exactly at the frozen time runs on the next turn of the loop. An async fixture, so
+    it acts on the loop the test runs on, sync tests too, and after the loop was made."""
+    asyncio.get_running_loop()._clock_resolution = LOOP_CLOCK_RESOLUTION_S
 
 
 @pytest.fixture(autouse=True)

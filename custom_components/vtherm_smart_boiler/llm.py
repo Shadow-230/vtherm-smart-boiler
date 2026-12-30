@@ -98,7 +98,7 @@ from .control_config import (
 from .coordinator import gas_source
 from .core.alarms import AlarmKind
 from .core.building import MIN_FIT_DAYS, MIN_KNOWN_DAYS, MIN_OUTDOOR_SPREAD_K
-from .core.controller import circuit_group, fallback_setpoint
+from .core.controller import ControlMode, circuit_group, fallback_setpoint
 from .core.curve import CURVE_BEND, slope_of
 from .core.day_starts import StartsMean, recent_starts
 from .core.installation import CircuitControl, DhwType, MixingDrive, MixingTarget
@@ -538,7 +538,9 @@ class BoilerStatusTool(ReadTool):
         "The home boiler now, as Smart Boiler for Versatile Thermostat reads it: whether the "
         "burner is on and its modulation, flow and return water, the boiler's own water "
         "setpoint, outdoor temperature, water pressure in bar, hot water, and the plugin's "
-        "control — its state with the reasons, whether it calls the boiler for heat and why "
+        "control — its state with the reasons, blockers (what keeps it from running, told while it "
+        "is off too), latched_by (the alarms after which it gave the boiler back until it is "
+        "switched off and on), whether it calls the boiler for heat and why "
         "not, the outdoor cut-off (central heating held off above an outdoor temperature: its "
         "status, the threshold, the outdoor value read), the water it asks and the boiler "
         "confirmed, the water the heating curve gives now, "
@@ -563,7 +565,8 @@ class BoilerStatusTool(ReadTool):
         "boiler's count as it stands (value) and how much it rose in the last 24 hours and 7 "
         "days, null where not known; the note zero: a 0 may also mean that the boiler does not "
         "count it. "
-        "Use it for 'is the boiler heating?', 'how hot is the water?', 'what is the pressure?'. "
+        "Use it for 'is the boiler heating?', 'why does control not run?', 'how hot is the "
+        "water?', 'what is the pressure?'. "
         "null means not known now (not linked, or not reported lately); control null: the "
         "plugin only watches the boiler. Temperatures in temperature_unit."
     )
@@ -632,6 +635,8 @@ def _control(ask: Ask) -> dict[str, Any] | None:
         return None
     status = control.status
     mode = status.mode.value
+    no_heat = status.no_heat
+    no_heat_reason = None if no_heat.reason is None else no_heat.reason.value
     return {
         "on": status.enabled,
         "state": mode,
@@ -640,12 +645,31 @@ def _control(ask: Ask) -> dict[str, Any] | None:
         "reasons_text": [
             ask.text("sensor", "control_state", "reasons", code) for code in status.reasons
         ],
+        # The reason "a blocker keeps control from running" says nothing without them.
+        "blockers": list(status.blockers),
+        "blockers_text": [
+            ask.text("sensor", "control_state", "blockers", code) for code in status.blockers
+        ],
+        "latched_by": list(status.latched_by),
+        "latched_by_text": [
+            ask.text("sensor", "control_state", "latched_by", code) for code in status.latched_by
+        ],
         "heat_call": status.boiler_called,
         "heat_call_reason": status.call_reason,
         "heat_call_reason_text": ask.text(
             "binary_sensor", "boiler_called", "call_reason", status.call_reason
         ),
         "rooms_calling": status.demand_count,
+        # I12.9: "Gives no heat" — ``None`` while it cannot be told, control off included — and its
+        # reason; W64: whether the boiler's own pauses count yet, ``None`` with the switch off and
+        # while control is off.
+        "no_heat": no_heat.on,
+        "no_heat_reason": no_heat_reason,
+        "no_heat_reason_text": ask.text("binary_sensor", "no_heat", "reason", no_heat_reason),
+        "boiler_pauses": status.boiler_pauses,
+        "boiler_pauses_text": ask.text(
+            "binary_sensor", "no_heat", "boiler_pauses", status.boiler_pauses
+        ),
         # W33: the outdoor cut-off, control on or off ("holding" while control does not control
         # reads "would hold").
         "outdoor_cutoff": _cutoff_now(ask, control),
@@ -811,8 +835,9 @@ class AlarmsTool(ReadTool):
         "The boiler's alarms and warnings on now, as Smart Boiler for Versatile Thermostat "
         "judges them — each with its name, level, what it means, why it is held or what it "
         "found, its limit, since when, and its evidence where kept —, the alarms that cannot be "
-        "judged now, and the check points (boiler link, signals, boiler fault, water pressure, "
-        "control, boiler diagnosis), each fine, a problem, not known, off or not set up; outdoor, "
+        "judged now, each with the reason where known, and the check points (boiler link, signals, "
+        "boiler fault, water pressure, control with what blocks it, boiler diagnosis), each fine, "
+        "a problem, not known, off or not set up; outdoor, "
         "only under the warning that Versatile Thermostat gets nothing new from its outdoor "
         "sensor: the silent sensors, since when, and the rooms whose heat it has cut so far. Use "
         "it for 'is anything wrong with the boiler?'. The monitor's alarms only inform."
@@ -821,6 +846,8 @@ class AlarmsTool(ReadTool):
     def answer(self, ask: Ask, args: dict[str, Any]) -> dict[str, Any]:
         view = alarms_view(ask.hass, ask.coordinator)
         units = {f"alarm_{kind.value}": unit for kind, (unit, _d) in ALARM_LIMIT_UNITS.items()}
+        judged = {} if ask.data is None else ask.data.alarms
+        reasons = {f"alarm_{kind.value}": alarm.reason for kind, alarm in judged.items()}
         alarms = []
         for alarm in view["alarms"]:
             key = alarm["key"]
@@ -852,9 +879,15 @@ class AlarmsTool(ReadTool):
         return {
             "temperature_unit": ask.system,
             "alarms": alarms,
-            # I31.10: a trend short of samples says which window lacks how many.
+            # Why, as its entity says it — none for one that gives no reason. I31.10: a trend
+            # short of samples says which window lacks how many.
             "cannot_be_judged": [
-                {"key": key, "name": ask.name("binary_sensor", key)}
+                {
+                    "key": key,
+                    "name": ask.name("binary_sensor", key),
+                    "reason": reasons.get(key),
+                    "reason_text": ask.text("binary_sensor", key, "reason", reasons.get(key)),
+                }
                 | ({"short_of": short} if (short := view["shortfalls"].get(key)) else {})
                 for key in view["unknown"]
             ],
@@ -887,8 +920,11 @@ def _check(ask: Ask, check: dict[str, Any]) -> dict[str, Any]:
         texts = [ask.text("binary_sensor", "connection", "problems", code) for code in codes]
     elif key == "pressure":
         texts = [ask.name("binary_sensor", code) for code in codes]
-    elif key == "control":
-        texts = [ask.state_text("sensor", "control_state", code) for code in codes]
+    elif key == "control":  # its mode, then what keeps it from controlling
+        kept_by = "latched_by" if codes[:1] == [ControlMode.HANDED_BACK.value] else "blockers"
+        texts = [ask.state_text("sensor", "control_state", code) for code in codes[:1]] + [
+            ask.text("sensor", "control_state", kept_by, code) for code in codes[1:]
+        ]
     else:  # the verdict, then the problems it found by their reason's words (I31.2)
         texts = [ask.state_text("sensor", "verdict", code) for code in codes[:1]] + [
             ask.text("sensor", "verdict", "reasons", code) for code in codes[1:]

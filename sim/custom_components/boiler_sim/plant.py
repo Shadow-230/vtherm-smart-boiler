@@ -460,6 +460,15 @@ class Plant:
         wait = boiler.restart_wait_s(setpoint)
         return min(boiler.anti_cycle_s, wait) if self.stop_capped else wait
 
+    def _pump_stands(self, t: float, dhw: bool, setpoint: float) -> bool:
+        """W64 (``BoilerProfile.pump_stands_in_wait``): heating is asked for, the burner is off
+        and waits out its restart wait, and the pump's overrun after the burner's stop is over.
+        Never in a hot-water run, never while the burner burns."""
+        if not self.boiler.pump_stands_in_wait or dhw or self.burner:
+            return False
+        since_stop = t - self.last_stop
+        return self.boiler.pump_overrun_s <= since_stop < self._restart_wait(setpoint)
+
     def _power_for(self, load: float, setpoint: float) -> float:
         """The power that brings the flow to the setpoint: the flow is ``T_w + P / (2k)``, and
         the regulation adds ``g`` kW per kelvin the flow lacks, so
@@ -499,6 +508,8 @@ class Plant:
         self.had_demand = heats
         overrun = self.demand_end is not None and t - self.demand_end < boiler.pump_overrun_s
         pump = heats or overrun
+        if pump and heats and self._pump_stands(t, dhw, setpoint):
+            pump = False  # W64: the boiler's own pause, the pump standing in the restart wait
         first = self.fed_first  # the water reaches the first circuit's side, not only the second
 
         for circuit in self._all:

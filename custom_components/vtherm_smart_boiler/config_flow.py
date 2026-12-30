@@ -647,6 +647,7 @@ CONTROL_ON = "control_on"
 HEAT_SOURCE = "heat_source"
 BOILER_TYPE = "type"
 DHW_PRIORITY = "dhw_priority"
+COUNT_PAUSES = "count_pauses"  # W64: "Gives no heat" on in the boiler's own pauses too
 CONNECTION_STEP_KEYS = (CONNECTION, HEAT_SOURCE, BOILER_TYPE)
 # The boiler's keys the connection's form writes — I15.4: the technology beside the boiler type
 # (the owner's decision 2 of 2026-11-30): a stored value of them this version cannot read is fixed
@@ -1541,10 +1542,10 @@ def _mapped_now(
     options: Mapping[str, Any], key: str, panel: str, answers: Mapping[str, Any] | None
 ) -> bool:
     """Whether a signal is mapped as ``panel``'s form answers it so far — a field of its own,
-    left empty or not — else as stored."""
+    left empty or not — else as stored; one stored empty maps nothing, as the config reads it."""
     if answers is not None and key in PANEL_SIGNALS[panel]:
         return answers.get(key) not in (None, "")
-    return key in _stored_signals(options)
+    return bool(_stored_signals(options).get(key))
 
 
 def panel_signals(
@@ -1567,9 +1568,10 @@ def heating_fields(
     """Heating (decision 1): for a relay first whether the boiler is read through another
     integration too (I8, D4) — its answer decides every panel's signals —, the heating signals,
     the modulation's meaning with a modulation signal and the weather beside the outdoor sensor;
-    at the advanced level the boiler's highest heating setpoint but for a relay, and the bypass
-    with a pump or a heating-active signal (I8, E1). A stored value the options cannot read is
-    shown wherever it is, to be fixed. ``answers``: the form's so far, which may reveal fields."""
+    at the advanced level the boiler's highest heating setpoint but for a relay, the bypass
+    with a pump or a heating-active signal (I8, E1), and whether the boiler's own pauses count
+    (W64). A stored value the options cannot read is shown wherever it is, to be fixed.
+    ``answers``: the form's so far, which may reveal fields."""
     advanced = _advanced(options)
     fields = [RELAY_READS] if stored_connection(options) == Connection.RELAY else []
     for key in panel_signals(options, HEATING, answers):
@@ -1585,7 +1587,26 @@ def heating_fields(
         _mapped_now(options, key, HEATING, answers) for key in ("pump_running", "ch_active")
     ):
         fields.append("bypass")
+    if _count_pauses_shown(options, answers):
+        fields.append(COUNT_PAUSES)
     return fields
+
+
+def _count_pauses_shown(options: Mapping[str, Any], answers: Mapping[str, Any] | None) -> bool:
+    """W64: "Count the boiler's own pauses" at the advanced level, where it can work: control set
+    up — "Gives no heat" exists only then —, the flame and "Pump running" picked, and hot water
+    known to be off: by its signal, or on a boiler that heats none. One switched on stays shown
+    wherever it is, so that it can be switched off; one that is no yes or no, to be fixed."""
+    stored = _stored_boiler(options).get(COUNT_PAUSES)
+    if stored is True or not isinstance(stored, bool | None):
+        return True
+    return (
+        _advanced(options)
+        and has_control_section(options)
+        and not control_mode_off(options)
+        and all(_mapped_now(options, key, HEATING, answers) for key in ("flame", "pump_running"))
+        and (not heats_hot_water(options) or _mapped_now(options, "dhw_active", HOT_WATER, None))
+    )
 
 
 def hot_water_fields(
@@ -1771,6 +1792,8 @@ def panel_schema(
             )
         elif key == "bypass":
             fields[vol.Required(key, default=boiler.get(key, False))] = selector.BooleanSelector()
+        elif key == COUNT_PAUSES:  # one that is no yes or no is offered as "off", never as "on"
+            fields[vol.Required(key, default=boiler.get(key) is True)] = selector.BooleanSelector()
         elif key == DHW_PRIORITY:
             stored = boiler.get(key)
             default = stored if isinstance(stored, bool) else True  # as the plugin took it before
@@ -1902,9 +1925,8 @@ def apply_panel(options: dict[str, Any], panel: str, user_input: Mapping[str, An
         options[WEATHER] = user_input.get(WEATHER) or None
     if relay and RELAY_READS in shown:
         boiler[RELAY_READS] = reads
-    boiler.update(
-        {k: user_input[k] for k in ("modulation_scale", "bypass") if k in shown and k in user_input}
-    )
+    as_given = ("modulation_scale", "bypass", COUNT_PAUSES)
+    boiler.update({k: user_input[k] for k in as_given if k in shown and k in user_input})
     if DHW_PRIORITY in shown:
         boiler[DHW_PRIORITY] = user_input.get(DHW_PRIORITY) is not False
     _set_or_drop(boiler, dict(user_input), tuple(k for k in BOILER_FACT_KEYS if k in shown))
@@ -2575,14 +2597,25 @@ def own_slope_default(circuit: Mapping[str, Any], fed: Collection[str]) -> float
     return mixing_slope_default({**circuit, CIRCUIT_ZONES: list(fed)})
 
 
+def follows_mixing_curve(circuit: Mapping[str, Any]) -> bool:
+    """I28.1: whether a circuit's mixed water follows a curve of its own, as where not said."""
+    target = _known(MixingTarget, circuit.get(MIXING_TARGET)) or MixingTarget.CURVE
+    return target is MixingTarget.CURVE
+
+
 def with_own_slopes(circuit: Mapping[str, Any], fed: Collection[str]) -> dict[str, Any]:
     """W32: ``circuit`` as saved, a curve of its own with the slope it starts from where none is
     stored — once, so a later change of its rooms never moves its water —: its rooms'
-    (``own_slope_default``), the floor rooms' underfloor heating's. Where the circuit's kind asks
-    no such water, nothing is added."""
+    (``own_slope_default``), the floor rooms' underfloor heating's; behind a mixing valve the
+    plugin runs its rooms' too (I28.1), ``fed`` naming them also for the only circuit, which lists
+    none (the owner, 2026-12-30). While no room of that one is known — a first setup, before VT
+    hands its thermostats over — none is stored: control and the page take the radiators' until a
+    save that knows them. Where the circuit's kind asks no such water, nothing is added."""
     found = dict(circuit)
     kind = circuit_kind(circuit)
     if kind is CircuitControl.MIXING_VALVE:
+        if fed and follows_mixing_curve(circuit) and found.get(MIXING_SLOPE) is None:
+            found[MIXING_SLOPE] = own_slope_default(circuit, fed)
         return found
     if water_choice(circuit) is WaterChoice.CURVE and found.get(WATER_SLOPE) is None:
         found[WATER_SLOPE] = own_slope_default(circuit, fed)
@@ -2872,9 +2905,38 @@ def hot_floor_to_confirm(circuit: Mapping[str, Any]) -> bool:
     )
 
 
+# A circuit's curve keeps its slope once stored, whatever its rooms become (``with_own_slopes``,
+# ``mixing_slope_default``): underfloor heating usually needs about 0.3 to 0.6 (the user guide,
+# §4.4), and a floor on a steeper one is told of (the owner, 2026-12-30). The slope stays the
+# user's: nothing changes it here. The slope kept is stored with the circuit, as the hot floor's
+# highest water is, so a later save asks again only of another one.
+FLOOR_SLOPE_USUAL_MAX = 0.6
+FLOOR_SLOPE_KEPT = "floor_slope_kept"
+FLOOR_SLOPE_CONFIRMED = "floor_slope_confirmed"
+
+
+def steep_floor_slope(
+    options: Mapping[str, Any], circuit: Mapping[str, Any], fed: Collection[str]
+) -> float | None:
+    """The slope of ``circuit``'s curve of its own — behind a mixing valve the plugin runs, or its
+    own water (W32) — where it is steeper than underfloor heating usually needs and the rooms it
+    feeds (``fed``) would start it from underfloor heating's (``own_slope_default``); ``None``
+    elsewhere, and where the Boiler page sets no curve (``water_asked``)."""
+    if circuit_kind(circuit) is CircuitControl.MIXING_VALVE:
+        key, own = MIXING_SLOPE, follows_mixing_curve(circuit)
+    else:
+        key, own = WATER_SLOPE, water_choice(circuit) is WaterChoice.CURVE
+    slope = _plain_number(circuit.get(key))
+    if not own or slope is None or not water_asked(options):
+        return None
+    steep = slope > FLOOR_SLOPE_USUAL_MAX  # never of a stored NaN, which no answer would settle
+    floor = own_slope_default(circuit, fed) == DEFAULT_SLOPE_UNDERFLOOR
+    return slope if steep and floor else None
+
+
 # What a circuit's form warns of, not refuses: the same answers given again are saved. The settings
 # page offers to keep them (``settings_ws.WARNINGS``).
-CIRCUIT_WARNINGS = (NEED_ON_UNDERFLOOR, FLOOR_OWN_WATER, HOT_FLOOR)
+CIRCUIT_WARNINGS = (NEED_ON_UNDERFLOOR, FLOOR_OWN_WATER, HOT_FLOOR, FLOOR_SLOPE_KEPT)
 
 
 def circuit_warnings(
@@ -2882,12 +2944,15 @@ def circuit_warnings(
     circuit: Mapping[str, Any],
     stored: Mapping[str, Any],
     shown: Collection[str],
+    steep_slope: float | None = None,
 ) -> tuple[dict[str, str], dict[str, Any]]:
     """Every warning ``circuit`` calls for, all at once, so that one confirmation keeps the
     answers (the owner, 2026-12-26): each by the field it is about — the form's top where
     ``shown`` has not got it —, and what each was given for, warned of again only once that
     changes: a need on a floor (only where ``shown`` has the need) for that need, a floor's own
-    water (W32, R4.3) for that water, a hot floor (I22.18) for its highest water."""
+    water (W32, R4.3) for that water, a hot floor (I22.18) for its highest water, a floor's
+    slope too steep (``steep_slope``: ``steep_floor_slope``, given only by the form that asks the
+    rooms) for that slope, unless ``stored`` holds it confirmed."""
     errors = circuit_need_warning(circuit)
     if not errors.keys() <= set(shown) or _need_on_floor(circuit) == _need_on_floor(stored):
         errors = {}  # no question of this form, or kept before and nothing of it changed
@@ -2896,10 +2961,13 @@ def circuit_warnings(
         errors[str(water[0])] = FLOOR_OWN_WATER
     if hot_floor_to_confirm(circuit):
         errors["max_flow"] = HOT_FLOOR
+    if steep_slope is not None and steep_slope != stored.get(FLOOR_SLOPE_CONFIRMED):
+        errors[EMITTER_LISTS[0] if _has_floor(circuit) else UNMIXED_UNDERFLOOR] = FLOOR_SLOPE_KEPT
     given = {
         NEED_ON_UNDERFLOOR: _need_on_floor(circuit),
         FLOOR_OWN_WATER: floor_water(circuit),
         HOT_FLOOR: circuit.get("max_flow"),
+        FLOOR_SLOPE_KEPT: steep_slope,
     }
     about = {code: given[code] for code in errors.values()}
     return {key if key in shown else "base": code for key, code in errors.items()}, about
@@ -3969,8 +4037,12 @@ def page_schema(options: Mapping[str, Any]) -> vol.Schema:
 def apply_page(options: dict[str, Any], user_input: Mapping[str, Any]) -> None:
     """I14.12: the page's answers — each field its form showed, as answered: the curve's in its
     section, the ramp and the interval in the control section, where the settings kept them, and
-    a circuit's own curve's slope and shift in that circuit (I28.9, W32)."""
+    a circuit's own curve's slope and shift in that circuit (I28.9, W32). A slope behind a mixing
+    valve not stored yet stays so while its curve is left as shown, to start from the circuit's
+    rooms once they are known (``with_own_slopes``); a changed shift was set to go with the slope
+    shown, so both are stored then."""
     shown = {str(marker) for marker in page_schema(options).schema}
+    curves = page_circuit_curves(options)
     control = dict(_mapping(options.get(CONTROL)))
     if "slope" in shown:
         control["curve"] = {
@@ -3991,6 +4063,11 @@ def apply_page(options: dict[str, Any], user_input: Mapping[str, Any]) -> None:
                 for key, field in fields.items()
                 if field in shown and user_input.get(field) not in (None, "")
             }
+            if circuit.get(MIXING_SLOPE) in (None, "") and MIXING_SLOPE in answered:
+                slope, shift = curves[fields[MIXING_SLOPE]]
+                as_shown = (slope, 0.0 if shift in (None, "") else shift)
+                if (answered[MIXING_SLOPE], answered.get(MIXING_SHIFT)) == as_shown:
+                    del answered[MIXING_SLOPE]
             circuit = {**circuit, **answered} if answered else circuit
         stored.append(circuit)
     options[CIRCUITS] = stored
@@ -4665,8 +4742,8 @@ def mixing_slope_default(circuit: Mapping[str, Any]) -> float:
     """I28.1 (the owner, 2026-12-10): the slope a mixing circuit's curve starts from where none is
     given — its rooms' (``core.curve.default_slope``, as the main curve's, I14.12): the underfloor
     one where every room it feeds is marked underfloor, else the radiators' — the warmer, where in
-    doubt or with no room yet. Stored once, at the save, so a later change of its rooms never moves
-    its water."""
+    doubt or with no room yet. Stored once, at the first save that knows its rooms
+    (``with_own_slopes``), so a later change of them never moves its water."""
     rooms = [str(z) for z in _listed(circuit.get(CIRCUIT_ZONES))]
     kinds = {key: {str(z) for z in _listed(circuit.get(key))} for key in EMITTER_LISTS}
     emitters = {
@@ -4704,12 +4781,6 @@ def circuit_from_input(
         given = user_input if shown is None or key in shown else current
         if given.get(key) not in (None, "", []):  # I14.8: none outside, none stored
             circuit[key] = given[key]
-    if (
-        circuit.get("control") == CircuitControl.MIXING_VALVE
-        and circuit.get(MIXING_TARGET, MixingTarget.CURVE.value) == MixingTarget.CURVE
-        and MIXING_SLOPE not in circuit
-    ):
-        circuit[MIXING_SLOPE] = mixing_slope_default({**current, **user_input})
     maximum = circuit.get("max_flow")
     if maximum is None:
         return circuit
@@ -4764,7 +4835,8 @@ def restore_advanced_defaults(options: dict[str, Any]) -> None:
     """Drop every tuning value only the advanced level shows, so its default applies again.
     Facts about the installation — what is mapped, the boiler, circuits, zones, values the user
     entered — stay (``docs/en/specification/scope.md`` principle 10), and so do the monitor's
-    periods."""
+    periods. Of the boiler's section only "Count the boiler's own pauses" goes (W64): it is a
+    choice, where the bypass, the modulation's meaning and the rest are facts."""
     monitor = options.get(MONITOR, {})
     kept = {key: monitor[key] for key in MONITOR_KEPT if key in monitor}
     if kept:
@@ -4774,6 +4846,9 @@ def restore_advanced_defaults(options: dict[str, Any]) -> None:
     control = options.get(CONTROL, {})
     for key in CONTROL_ADVANCED_KEYS:
         control.pop(key, None)
+    boiler = options.get(BOILER)
+    if isinstance(boiler, dict):  # one of another shape stays, to be fixed (P-70)
+        boiler.pop(COUNT_PAUSES, None)
 
 
 ADVANCED_SIGNALS = tuple(key for key, (_f, simple) in SIGNAL_FIELDS.items() if not simple)
@@ -4793,9 +4868,14 @@ def _differ(values: dict[str, Any], defaults: dict[str, Any], keys: Any) -> bool
     return any(key in values and values[key] != defaults.get(key, _MISSING) for key in keys)
 
 
-# The advanced fields' defaults in the boiler section: the modulation's meaning and the bypass
-# (Heating). The flue-gas limits stored count as set, whatever their value (I8, E4).
-_BOILER_DEFAULTS = {"modulation_scale": ModulationScale.RANGE.value, "bypass": False}
+# The advanced fields' defaults in the boiler section: the modulation's meaning, the bypass and
+# whether the boiler's own pauses count (Heating). The flue-gas limits stored count as set,
+# whatever their value (I8, E4).
+_BOILER_DEFAULTS = {
+    "modulation_scale": ModulationScale.RANGE.value,
+    "bypass": False,
+    COUNT_PAUSES: False,
+}
 
 
 def has_hidden_advanced(options: dict[str, Any]) -> bool:
@@ -4887,6 +4967,7 @@ _PROBLEM_STEPS = {
 _BOILER_KEY_STEPS = {
     "modulation_scale": HEATING,
     "bypass": HEATING,
+    COUNT_PAUSES: HEATING,
     RELAY_READS: HEATING,
     DHW_PRIORITY: HOT_WATER,
     ANTI_CYCLING: FAULTS,
@@ -5529,7 +5610,8 @@ class _Steps:
         highest water above 55 °C is asked to be confirmed, naming the risk — the same answer
         submitted again confirms it, and it is kept with the value confirmed. W32: the circuit's
         own water, never stored in part (``circuit_water_error``); a floor given water of its own
-        is told once what must protect it."""
+        is told once what must protect it. A floor on a curve too steep for one is told once,
+        and the slope kept (``steep_floor_slope``)."""
         user_input = self._own_units(user_input)  # I14.13
         errors: dict[str, str] = {}
         circuits = _circuit_list(self.options)
@@ -5545,6 +5627,7 @@ class _Steps:
             "zone": "-",
             **hot_floor_placeholders(self._system_unit()),
             "lowest_water": lowest_water_text(self.options, self._system_unit()),
+            "kept_slope": "-",
         }
         hass: HomeAssistant = self.hass  # type: ignore[attr-defined]
         found_rooms = rooms(hass)
@@ -5646,7 +5729,7 @@ class _Steps:
             circuit |= zones
             fed = circuit_rooms(circuit, circuit, {}, found_rooms, every_room=every_room)
             circuit = without_stale_floor(circuit, fed, every_room=every_room)  # W32
-            if water_asked(self.options):
+            if water_asked(self.options) or circuit_kind(circuit) is CircuitControl.MIXING_VALVE:
                 circuit = with_own_slopes(circuit, fed)
             circuit = with_hot_floor_confirmed(circuit, current)  # I22.18
             if flow:
@@ -5684,7 +5767,13 @@ class _Steps:
             elif alarm_error := circuit_alarm_error(circuit):
                 errors = alarm_error
             else:
-                warnings, about = circuit_warnings(self.options, circuit, current, shown)
+                steep_slope = steep_floor_slope(self.options, circuit, fed)
+                if steep_slope is not None:  # stored where this save goes in: kept, or before
+                    placeholders["kept_slope"] = number_text(steep_slope, 2)
+                    circuit[FLOOR_SLOPE_CONFIRMED] = steep_slope
+                warnings, about = circuit_warnings(
+                    self.options, circuit, current, shown, steep_slope
+                )
                 if warnings_new(about, self._circuit_told):
                     # Warnings, not refusals: the same answers submitted again are saved.
                     self._circuit_told = {**self._circuit_told, **about}
@@ -6850,6 +6939,15 @@ def _alarm_minutes_of(circuit: Mapping[str, Any]) -> Any:
     return None if _plain_number(circuit.get("max_flow")) is None else CIRCUIT_ALARM_MIN
 
 
+def _mixing_slope_default_of(circuit: Mapping[str, Any]) -> Any:
+    """The slope behind a mixing valve where none is stored: its rooms' (``mixing_slope_default``).
+    None to tell with a floor on the only circuit, which lists no rooms (I12.11): whether
+    radiators share its curve is not known here."""
+    if _has_floor(circuit) and not _listed(circuit.get(CIRCUIT_ZONES)):
+        return None
+    return mixing_slope_default(circuit)
+
+
 def _own_shift_default(key: str) -> Callable[[Mapping[str, Any]], Any]:
     """W32: the shift ``key`` of a circuit's own curve: 0 while it runs on one, else none."""
     return lambda circuit: 0.0 if any(key == own[1] for own in own_curve_keys(circuit)) else None
@@ -6896,6 +6994,7 @@ SETTINGS: tuple[Setting, ...] = (
     Setting(f"{BOILER}.modulation_scale", HEATING, HEATING, default=ModulationScale.RANGE.value),
     Setting(f"{PARAMETERS}.max_ch_setpoint", HEATING, HEATING, unit="°C"),
     Setting(f"{BOILER}.bypass", HEATING, HEATING, default=False),
+    Setting(f"{BOILER}.{COUNT_PAUSES}", HEATING, HEATING, default=False),
     *(s for s in _SIGNAL_SETTINGS if s.group == HOT_WATER),
     Setting(f"{BOILER}.{DHW_PRIORITY}", HOT_WATER, HOT_WATER, default=True),
     *(s for s in _SIGNAL_SETTINGS if s.group == FAULTS),
@@ -6936,11 +7035,14 @@ SETTINGS: tuple[Setting, ...] = (
     Setting(f"{CIRCUITS}.flow_entity", "circuit", "circuit", entity=True),
     Setting(f"{CIRCUITS}.{RETURN_ENTITY}", "circuit", "circuit", entity=True),  # I30
     Setting(f"{CIRCUITS}.{MAX_FLOW_CONFIRMED}", "circuit", "circuit", "°C"),
+    Setting(f"{CIRCUITS}.{FLOOR_SLOPE_CONFIRMED}", "circuit", "circuit"),
     # I28.1: a mixing valve the plugin runs.
     Setting(f"{CIRCUITS}.{MIXING_TARGET}", "circuit", "circuit", default=MixingTarget.CURVE.value),
     Setting(f"{CIRCUITS}.{MIXING_TEMPERATURE}", "circuit", "circuit", "°C"),
     # I28.9: its curve's slope and shift, set on the Boiler page as the main curve's.
-    Setting(f"{CIRCUITS}.{MIXING_SLOPE}", "circuit", PAGE_STEP, default_of=mixing_slope_default),
+    Setting(
+        f"{CIRCUITS}.{MIXING_SLOPE}", "circuit", PAGE_STEP, default_of=_mixing_slope_default_of
+    ),
     Setting(f"{CIRCUITS}.{MIXING_SHIFT}", "circuit", PAGE_STEP, "K", 0.0),
     Setting(f"{CIRCUITS}.{MIXING_DRIVE}", "circuit", "circuit", default=MixingDrive.TARGET.value),
     Setting(f"{CIRCUITS}.{MIXING_TARGET_ENTITY}", "circuit", "circuit", entity=True),

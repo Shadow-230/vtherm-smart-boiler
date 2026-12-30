@@ -148,6 +148,7 @@ Only one entry of the integration can exist: it runs one boiler.
      none of these signals.
    - **Circuit: <name>** — one item per heating circuit (up to four at the advanced level): its
      type, its rooms, which of them are underfloor or convectors, its highest water temperature.
+     **Add circuit**, below them at the advanced level, adds another.
    - **Control items** — with full control or on/off: the control device, the control mode, the
      boiler water temperature, the link with VT, and what happens when the boiler does not
      listen ([4.2](#42-control-is-opt-in)). The heating curve
@@ -1416,6 +1417,11 @@ automatic window detection** for it. The plugin never turns anything on in VT.
 
 ### 4.10 Circuits and zones
 
+Each circuit has an item of its own in the settings' menu, **Circuit: <name>**. To add another, set
+**Level of detail** in **General** to advanced, then choose **Add circuit**; there may be four in all.
+At the simple level the menu has neither **Add circuit** nor any circuit after the first; those you
+added go on working.
+
 A circuit is the part of the heating fed one way, picked as its **Circuit type**:
 
 - **Straight from the boiler** — a circuit that gets the boiler's water as it is, with no mixer.
@@ -1470,8 +1476,8 @@ A circuit is the part of the heating fed one way, picked as its **Circuit type**
     plugin holds the boiler's own water, not the separator's.
   - Behind a **diverting valve** that feeds one circuit at a time the plugin does not see the
     valve; the floor is safe because its highest water caps the water.
-- **Thermostatic mixing valve (fixed)** — its setting is asked: it tells the zones what water
-  they get. With no water of its own, the boiler follows its curve and the valve stands open
+- **Thermostatic mixing valve (fixed)** — its setting is asked (**Valve setting**): it tells the
+  zones what water they get. With no water of its own, the boiler follows its curve and the valve stands open
   while the water is at or below its setting. With **A curve of its own** or **A fixed
   temperature** the rooms behind it set the water of the valve's circuit plus its excess (first
   value 10 K), up to the valve's setting plus the excess ([4.4](#44-the-water-temperature)).
@@ -1539,6 +1545,26 @@ its water does not swing.
 keeps them: on the settings page the button **Keep my answer and save**, in Home Assistant's own
 settings form the same answers submitted again. An answer kept is not warned of again until you change it.
 
+**A circuit's own curve keeps its slope.** The plugin stores the slope once, when the circuit is first
+saved with a curve of its own. Marking rooms as underfloor later does not change it. With a slope of
+1.2, the start for radiators, the water is about 46 °C at 0 °C outside, where 0.5 gives 31 °C: a floor
+would get water at its highest temperature through much of the winter. So the form warns, when you
+save it, where a floor is on a curve steeper than 0.6, and names the slope. Save, then lower the
+slope on the Smart Boiler page ([4.4](#44-the-water-temperature)). A slope you keep is not warned of
+again until it changes.
+
+In its first setup the plugin does not know VT's rooms yet. The house's only circuit, where the
+plugin runs its valve, then works with the slope 1.2, too warm for a floor. Once the setup is done,
+open this form again, mark the rooms with underfloor heating and save: the plugin stores the slope
+that suits them, 0.5 where all of them have it.
+
+This warning comes where underfloor heating is all the circuit heats, or where you say a circuit
+without a valve feeds underfloor loops and mark none of its rooms. A circuit run by other
+automation, or mixed by the boiler, gets it with any floor on it. Where radiators share the curve
+of another circuit with a floor, no warning comes: the slope has to suit them, and only the circuit's
+highest water temperature holds the floor's water down. Nor does one come when a room with radiators
+joins a circuit whose curve started at 0.5: raise the slope yourself then, or the room stays cold.
+
 The rooms are VT's: the thermostats VT hands to the plugin and counts for its central boiler
 (**Used by central boiler** ticked in VT). The plugin keeps no list of rooms. With one circuit
 every room is on it, and its form only asks which rooms have underfloor heating or convectors;
@@ -1579,7 +1605,8 @@ feeds the circuit — most often underfloor heating beside radiators fed straigh
 The plugin then works out the circuit's own water, drives the valve, and asks the boiler for
 water warm enough for the valve to mix ([4.4](#44-the-water-temperature)). The circuit's pump
 stays your installation's: the plugin does not switch it. One installation may have several such
-circuits, up to four circuits in all. On a relay (an on/off boiler) the plugin sets no water
+circuits, up to four circuits in all; **Add circuit** is in the menu at the advanced level
+([above](#410-circuits-and-zones)). On a relay (an on/off boiler) the plugin sets no water
 temperature, so it cannot run a mixing valve: control stays off with that reason.
 
 The form asks, besides the rooms and which of them have underfloor heating:
@@ -1594,7 +1621,8 @@ The form asks, besides the rooms and which of them have underfloor heating:
     warm and, on a floor, a hot screed; too low: rooms cold.
   - **A curve of its own**: its slope (0.2–4.0) and shift (−15 to +15 °C) are set on the Smart
     Boiler page, as the main curve's — this form does not ask them. It starts from its rooms: a
-    slope of 0.5 where all are underfloor, 1.2 otherwise, and no shift. They work as the main
+    slope of 0.5 where all are underfloor, 1.2 otherwise, and no shift. It keeps that slope when
+    you mark rooms as underfloor later ([above](#410-circuits-and-zones)). They work as the main
     curve's ([4.4](#44-the-water-temperature)), on the same outdoor temperature. Raise the slope
     slowly if the rooms stay cold in frost, the shift if they are cold in mild weather too. With
     0.5 and no shift the water is about 31 °C at 0 °C outside and 37.5 °C at −15 °C.
@@ -1867,7 +1895,7 @@ algorithms count the outdoor temperature as well, so the weather then acts twice
 - **TPI** (VT's time-proportional algorithm) adds `tpi_coef_ext` × (target − outdoor) to each
   zone's heating time. With the plugin's curve, colder weather brings both warmer water and longer
   heating times. The term is VT's setting, per zone; the plugin does not change it.
-- **SmartPI** (checked in 0.6.7, 1.0.2, 1.1.3 and 1.2.0) learns an outdoor term of its own
+- **SmartPI** (checked in 0.6.7, 1.0.2, 1.1.3 and 1.2.1) learns an outdoor term of its own
   (`u_ff1` in 0.6.x; from 1.0 the holding power it learns), with the water the plugin sends. From
   SmartPI 1.0 the option **Hot-water heating** changes this (below).
 
@@ -1876,7 +1904,7 @@ gives no advice on TPI's settings.
 
 #### SmartPI 1.0 and the water temperature
 
-SmartPI 1.0 and later (checked in 1.0.2, 1.1.3 and 1.2.0) has a per-thermostat option,
+SmartPI 1.0 and later (checked in 1.0.2, 1.1.3 and 1.2.1) has a per-thermostat option,
 **Hot-water heating**, for radiators or a heated floor fed with hot water. We recommend it, with a water
 sensor, for every SmartPI room the plugin's curve feeds and whose water a sensor shows. In SmartPI's settings of the thermostat, tick
 **Hot-water heating**; on its second screen, **Boiler / supply water**, tick **Use a
@@ -1928,7 +1956,11 @@ calls, it is off: no room misses heat, and a zone algorithm can learn from the r
   warmer outdoors than the threshold ([The outdoor cut-off](#the-outdoor-cut-off));
 - **The plugin cannot vouch for heat** (`handed_back`) — it handed the boiler back (an alarm, a
   lost boiler link), control is blocked, another controller has the boiler, or VT's decision is
-  unknown.
+  unknown;
+- **The boiler pauses by itself, its pump stands** (`boiler_pause`) — only with the setting
+  **Count the boiler's own pauses** on: the boiler waits before it lights again and its pump is
+  off ([The boiler's own pauses](#the-boilers-own-pauses)). With the setting off, which is the
+  default, this reason never comes up.
 
 VT's activation delay does not turn it on: the delay is part of every start, like the time a
 valve head takes to open, which a zone algorithm learns with the rest. **Heat call** still
@@ -1942,19 +1974,30 @@ itself; use the sensor as follows.
 
 - **SmartPI 1.0 and later:** pick the sensor in SmartPI's per-thermostat setting **Heating
   unavailable entity (optional)**, for each SmartPI thermostat (checked in SmartPI 1.0.2, 1.1.3
-  and 1.2.0). While it is on, SmartPI holds its integral; once it is off, the integral stays held
-  a little longer, for the radiator's dead time. SmartPI 1.1 and later go on learning meanwhile
-  and count that no heat reached the room; SmartPI 1.0 stopped learning, and put a calibration's
-  pulses off until the sensor was off. Only "on" counts, so "unavailable" lets it learn as usual.
+  and 1.2.1). While it is on, SmartPI holds its integral; once it is off, the integral stays held
+  a little longer, for the radiator's dead time. SmartPI 1.2.1 treats short pauses in another way
+  (below). SmartPI 1.1 and later go on learning meanwhile and count that no heat reached the room;
+  SmartPI 1.0 stopped learning, and put a calibration's pulses off until the sensor was off. Only
+  "on" counts, so "unavailable" lets it learn as usual.
   After a hand-back (`handed_back`) the integral stays held for as long as the hand-back lasts;
   SmartPI's other terms keep the room meanwhile.
+- **Short pauses (SmartPI 1.2.1 and later):** in a room with **Hot-water heating** and its water
+  sensor, SmartPI makes up for pauses shorter than 30 minutes, such as heating hot water. It
+  measures for what part of the time there is heat, asks for more by that measure, up to four times
+  as much, and does not hold its integral. A room may so go a little above its setpoint afterwards.
+  Once the heat goes on without a pause, the extra ends. A pause of 30 minutes or more is treated as
+  before, and so is every pause in a room without that option or its sensor. A short hand-back
+  counts as a pause too, also where the boiler heats by itself meanwhile. SmartPI shows the measure
+  as `water.heat_time_share` (1: nothing is added).
 - **SmartPI's calibrations (1.0 and later):** SmartPI remembers when heat was missing, and starts
   no calibration pulse at hours when it was missing on one of the two days before. From SmartPI
   1.2 only a long gap counts: more than 30 minutes in a row, or more than a quarter of those
   hours; short gaps, such as heating hot water, no longer hold a calibration back. SmartPI 1.2
-  asks for the sensor to be on only while no heat at all reaches the radiators: the plugin's
-  sensor stays off while the plugin has the boiler heating, also while the burner pauses on its
-  own between runs.
+  asks for the sensor to be on only while no heat at all reaches the radiators. With the setting
+  **Count the boiler's own pauses** off, the default, the plugin's sensor stays off while the
+  plugin has the boiler heating, also while the burner pauses on its own between runs. With it on,
+  the sensor is on in a pause where the pump stands too. A boiler that pauses often may then keep
+  calibrations waiting ([The boiler's own pauses](#the-boilers-own-pauses)).
 - **SmartPI 0.6.x** has no such setting. An automation can switch its learning off while the
   sensor is on, and back on otherwise, with SmartPI's own action
   `vtherm_smartpi.set_smartpi_learning` (field `learning_enabled`; checked in SmartPI 0.6.7). Put
@@ -2003,14 +2046,26 @@ entities in place of the three examples:
       and not vt.get('activation_scheduled', false))
      or is_state('binary_sensor.your_boiler_hot_water', 'on')
      or is_state('binary_sensor.your_boiler_fault', 'on')
+     or (is_state('binary_sensor.your_boiler_flame', 'off')
+         and is_state('binary_sensor.your_boiler_pump', 'off'))
    ) }}
 ```
 
 It is on while a device VT counts calls for heat and VT's central boiler does not call (its
 activation delay left out), the boiler heats hot water, or it reports a fault. Leave the
-hot-water line out if your boiler heats the rooms and hot water together. Pick it in SmartPI 1.0
-or later as above. The attribute `central_boiler_manager` is VT's (checked in VT 10.6.5, 12.0.0
-and 12.1.1); the plugin does not read it.
+hot-water line out if your boiler heats the rooms and hot water together.
+
+Pick it in SmartPI 1.0 or later as above. The attribute `central_boiler_manager` is VT's (checked
+in VT 10.6.5, 12.0.0 and 12.1.1); the plugin does not read it.
+
+The last two lines of the template are optional. They add the boiler's own pause: the burner and
+the boiler's own pump both off, as the setting **Count the boiler's own pauses** does with
+control. Use them only after reading [The boiler's own pauses](#the-boilers-own-pauses). The
+template has none of the plugin's checks, neither the wait of one minute nor the check that the
+pump's signal can be trusted. Where the pump's signal follows the flame, leave them out. In the
+Template helper's additional options, set its **Delay on** to one minute, so that a start, when
+both are off for a moment, does not show. The helper's delay also delays the other lines, and is
+not VT's activation delay.
 
 **When a sensor goes quiet.** VT puts a zone into its safety mode when it gets no new value from
 the room or outdoor sensor for its safety delay, 60 minutes by default. This applies while the
@@ -2064,6 +2119,126 @@ for longer than that warns too, once VT has cut a room. With a safety rate of 0 
 off while cut, and the alarm stays on. After a restart of VT or of Home Assistant, with the sensor
 still gone, the notice goes and comes back after half the delay. A delay shortened by VT's
 `set_safety` service is not seen: the warning waits for the delay in the settings.
+
+#### The boiler's own pauses
+
+After a burn many boilers wait before they light again: from 2 to 60 minutes, often about 20.
+VT still calls for heat meanwhile. On some boilers the pump stands for most of that wait, so no
+warm water reaches the radiators. Other boilers keep the pump running then. By default **Gives no
+heat** is off in such a pause, because the plugin has the boiler heating. The setting **Count the
+boiler's own pauses** (advanced level, **Heating**, off by default) turns it on there, with the
+reason `boiler_pause`. Only SmartPI 1.2.1 and later can make use of it.
+
+**Set SmartPI first, room by room.** Turn the setting on only after this is done, in the settings
+of each room's SmartPI:
+
+1. SmartPI 1.2.1 or later.
+2. **Hot-water heating** on.
+3. Its water temperature sensor picked: the circuit's flow, as in
+   [SmartPI 1.0 and the water temperature](#smartpi-10-and-the-water-temperature).
+4. **Gives no heat** picked as **Heating unavailable entity (optional)**.
+
+A room you want left out keeps SmartPI without this sensor. The plugin cannot see SmartPI's
+settings and shows no repair about them. With an older SmartPI, or with no water sensor, SmartPI
+holds its correction for as long as the sensor is on and a little after. Where the boiler pauses
+often, such a room can stay colder than today.
+
+**What it gives, and for whom.** SmartPI then knows of the pauses. It divides its command by the
+share of the time with heat, up to four times the command, so the rooms get the missing heat
+back. A room may go a little above its setpoint afterwards; that is SmartPI's doing. The setting
+is for a boiler that waits after a burn with its pump standing, and whose radiators hang straight
+on it. In our own simulation the gain was very small: the rooms' mean temperature moved by a few
+hundredths of a degree, up or down, and the boiler's starts by at most one a day. The benefit rests
+on SmartPI's author: his own simulation, and data from one house.
+
+**Leave it off:**
+
+- With a boiler whose pump never stops in the pause (a pump set to run all the time): there is
+  nothing to gain, and the sensor stays off.
+- With a buffer tank or a low-loss header: rooms can still get warm water while the boiler's own
+  pump stands, so the sensor would say something untrue. The plugin cannot tell how your house is
+  built; that is yours to judge.
+- For a floor with its own pump, beside radiators straight from the boiler: its water moves while
+  the boiler's pump stands. You may turn the setting on for the radiators, but leave the sensor out
+  of the floor thermostats' SmartPI.
+- If you use the automation for SmartPI 0.6.x above: it would stop learning at every pause. Remove
+  it on moving to SmartPI 1.0 or later, as said there.
+
+SmartPI's calibrations may wait: with many pauses SmartPI starts no calibration pulse at hours
+that held a long gap, over 30 minutes in a row or over a quarter of the time, on one of the two
+days before.
+
+**When the sensor turns on.** All of these must hold at once:
+
+- control heats (heating, or its fallback) and a room is known to call for heat;
+- the burner is known to be off and so is the pump, for one minute in a row. The minute covers a
+  start, when the burner and the pump are both off for a moment while the fan runs and the
+  burner lights;
+- hot water is known to be off: by its signal, or on a boiler that heats none;
+- the pump's signal has earned trust (below).
+
+A signal that is unavailable, stale or not picked counts as not known, never as off: the sensor
+then turns off, and the minute begins again. **Heating active** is never read in the pump's place.
+Where the sensor is already on for another reason (VT not calling, hot water, the outdoor cut-off,
+a hand-back, a fault) and the pause follows, it stays on with only its reason changed, so SmartPI
+does not see a gap. It turns off at the step that sees the burner or the pump on, or when no room
+calls. Nothing written to the boiler changes, nothing in control reads the sensor, and no alarm
+depends on it.
+
+**Whether it works: `boiler_pauses`.** With the setting on, the sensor has the attribute
+`boiler_pauses`. `waiting_for_pump` means: not yet, the pump was not seen running on after a burn.
+The sensor then works as with the setting off. `counted` means the plugin trusts the pump's signal
+and tells the pauses.
+
+**Pump running** may be any binary sensor, so the plugin trusts it only after a test. After a burn
+for heating with no hot water, it must see the signal on for 30 seconds in a row, with the burner
+known off: the pump's run-on. It takes one such burn. A signal that follows the flame, or a plug's
+limit set between the pump alone and the burner, goes off with the flame and never earns trust.
+Neither does a signal stuck at off.
+
+The trust is lost when the signal reads off for a minute while the burner heats the rooms. While hot
+water is heated nothing is judged, nor for two minutes after it and until the signal has once gone
+off, as a tank's pump may run on for minutes. Trust earned before stays then. The trust is kept in
+memory only. Saving the setting reloads the plugin, so it always begins at `waiting_for_pump`, and so
+does a restart of Home Assistant or a reload of the plugin.
+
+**Where it stays at `waiting_for_pump`.** After a few burns for heating with no hot water, check
+that **Pump running** is the boiler's own pump, and that it stays on at least 30 seconds after the
+flame goes out. A signal that follows the flame, or a boiler with no run-on, never earns trust.
+Then leave the setting off: it changes nothing.
+
+**Pump running must be the boiler's own pump,** never a circuit's pump or a tank's. A circuit's
+pump that also runs on after a burn would pass for the boiler's own.
+
+**The setting is shown** at the advanced level, only where it can work: control set up, **Flame**
+and **Pump running** picked, and a hot-water signal picked, or a boiler type that heats no hot
+water. A setting stored as on stays shown, so that you can turn it off. "Restore advanced settings
+to their defaults" turns it off.
+
+**A boiler that reports no pump.** If the boiler's power can be measured, a metering plug on its
+mains gives a pump signal. In Home Assistant: Settings → Devices & services → Helpers → Create
+helper → Threshold Sensor. Pick the plug's power sensor as the **Input sensor** and set only the
+**Upper limit**, with the **Hysteresis** at 0, its default. Pick the helper as **Pump running**.
+
+To find the limit, look at the plug's power history in each state: everything standing still, the
+pump alone, and the burner burning. Put the limit between the standing power and the pump's power
+alone. This guide gives no value: it differs from boiler to boiler. The pitfalls:
+
+- **The fan or the electronics draw power with the pump off:** the helper then shows the pump on,
+  and the sensor comes late or never. That is the safe side.
+- **A limit set too high** misses a pump that runs slowly: the sensor comes on too early, or trust
+  is never earned. In doubt set it lower. Where the pump's least power is close to the standing
+  power, this way does not work.
+- **A plug that reports rarely** shows an old power. Use only one that reports each change of a
+  few watts, or every 10 seconds or so.
+- **Frost protection** and a pump exercised on a schedule run the pump with no call: no effect on
+  this sensor, but the low-flow warning may come if every valve is closed.
+- **Another device on the same plug,** a circuit's pump say, spoils the reading.
+- **Never switch the boiler off by the plug:** that would cut the pump's run-on and the frost
+  protection. Lock the plug's switch.
+- When the plug's power is unavailable or unknown, the helper is unknown and the pause ends.
+- Once picked, the same signal is also read by the low-flow warning, the drawing and the
+  pressure's trend. A wrong limit is wrong in all of them.
 
 ### 4.12 The Smart Boiler page and cards
 
@@ -2660,8 +2835,10 @@ do not depend on this.
     for example because no room tells whether its valve or relay is open — is not.
   - Then six check points: **Boiler link**, **Signals**, **Boiler fault**, **Water pressure**,
     **Control** and **Boiler diagnosis**. When the diagnosis says the boiler is worth a look, it
-    names the problems it found, such as frequent starts. A check point the plugin cannot judge
-    shows **Not known**, never "fine".
+    names the problems it found, such as frequent starts. **Control** needs a look when an alarm of
+    its own is on, when a blocker keeps it from running, or when it has given the boiler back, not
+    when you switched it off. A check point the plugin cannot judge shows **Not known**, never
+    "fine", and so does **Control** while Home Assistant starts.
 
   The widget reads the plugin's own alarms; it adds none.
 
@@ -2857,8 +3034,8 @@ The plugin has no MCP code of its own: Home Assistant serves its tools.
 
 | Tool | Answers |
 |---|---|
-| Boiler status | whether the burner is on and its modulation, flow and return water, the outdoor temperature, the water pressure, hot water, the state of control with its reasons. Also the restarts of the boiler's interface, and the boiler's failed ignitions and flame losses |
-| Boiler alarms | the alarms and warnings on now, with their reasons, since when and their evidence, and the six check points. The warning about the outdoor sensor names that sensor and the rooms VT has cut |
+| Boiler status | whether the burner is on and its modulation, flow and return water, the outdoor temperature, the water pressure, hot water, the state of control with its reasons and what blocks it. Also the restarts of the boiler's interface, and the boiler's failed ignitions and flame losses |
+| Boiler alarms | the alarms and warnings on now, with their reasons, since when and their evidence, the alarms that cannot be judged now and why, and the six check points. The warning about the outdoor sensor names that sensor and the rooms VT has cut |
 | Boiler journal | what the plugin noted and why, newest first — the last 24 hours by default, at most 7 days |
 | Boiler burner | starts per hour, the median burn, short burns, burner hours, and the boiler diagnosis with its reasons, the days each figure covers, its method and why it is provisional |
 | Boiler analyses | what the tab **Analyses** shows: the burner's starts of the last 28 days, by day and by hour, and this week against the week before. Also the gas against the weather over all days kept, up to a year, watched and under control |
@@ -2866,6 +3043,16 @@ The plugin has no MCP code of its own: Home Assistant serves its tools.
 | Rooms and the boiler | each VT thermostat as the boiler sees it: calling now, its circuit, whether it needs heat most there, how far it is below its setpoint, its window |
 | Hot water | hot water now, the last charges, and the **Heat hot water now** request: whether one is on, why a press would be refused now, and how the last one ended |
 | Boiler settings | the settings in force, grouped as the settings' menu: each value with its unit, its default and whether it differs. It can tell one group only |
+
+Ask "Why does control not run?" and the Boiler status tool names each blocker, as **Control state**
+does, also while control is off. Where control gave the boiler back and stays so until you switch
+it off and on, the tool names the alarm that did it.
+
+In a house where a circuit has water of its own, the Boiler status tool tells whose water the
+boiler gives now, and for which rooms ([The water temperature](#44-the-water-temperature)). With a
+circuit the boiler mixes itself, it tells that circuit's state too. The Rooms and the boiler tool
+then tells what each room's water follows: the main curve, a curve of its own or a fixed
+temperature.
 
 The Boiler status tool also tells the outdoor cut-off: whether it holds now or would hold, with its
 threshold, band, outdoor value, its source and since when ([The outdoor cut-off](#the-outdoor-cut-off)).
@@ -2879,12 +3066,15 @@ with each field it changed, before and after, a temperature in Home Assistant's 
 
 For each circuit behind a mixing valve, the Heating curve tool tells whether its water is fixed or
 on its own curve, and the fixed water or the slope and shift. For each such circuit it also tells its
-highest water, its water now and the 5 °C the boiler's water keeps above it.
+highest water, its water now and its excess: how much warmer the boiler's water is than the
+circuit's (you set it, 0 to 20 K). Each other circuit with water of its own is told the same way,
+without its water now, and with an excess only where it has a mixer.
 
-The Boiler settings tool also tells the values the plugin reads or works out, with where they come
-from. Examples are VT's thresholds, the outdoor cut-off's status now and the outdoor value it
-reads, and the hold of VT's "off" or the outdoor mean's hours, read from the rooms of the whole
-house.
+The Boiler settings tool also tells the building's values, such as the heat loss. A first, rough
+value is marked as early and not used. The tool also tells the values the plugin reads or works out,
+with where they come from. Examples are VT's thresholds, the outdoor cut-off's status now and the
+outdoor value it reads, and the hold of VT's "off" or the outdoor mean's hours, read from the rooms
+of the whole house.
 
 The tools' names are in English in every language. The answers use your language and your unit (°C
 or °F) where the plugin has the words; each value comes with its code too.
@@ -4041,7 +4231,7 @@ disabled by default.
 | Curve water now | the water the plugin's curve gives now, at the outdoor temperature the curve uses, held between the lowest and the highest water — with control off too, so you can put it on one chart beside the water your boiler runs on today. Its attributes give the slope, the shift, the bend, the lowest and highest water (no lowest where none is entered), the outdoor temperature used and its source; the ramp and a circuit's need are not in the value. **Drives the boiler** is off while control is off: the value is then a preview only. Unlike **Control flow setpoint**, it is never what the boiler got; not with a relay |
 | Heat call | on while the plugin calls the boiler for heat, off with the reason while it does not; an event fires when it changes |
 | Outdoor cut-off | only with control and the option on: on while control holds central heating off because it is warmer outdoors than the threshold. Its attributes give the status, since when, the threshold, the band, the outdoor value read and its source ([The outdoor cut-off](#the-outdoor-cut-off)) |
-| Gives no heat | on while a room calls for heat and the boiler gives none, with the reason; unavailable while control is off — for zone algorithms ([Gives no heat](#gives-no-heat)) |
+| Gives no heat | on while a room calls for heat and the boiler gives none, with the reason, the boiler's own pauses included with the setting **Count the boiler's own pauses**; unavailable while control is off — for zone algorithms ([Gives no heat](#gives-no-heat)) |
 | Calling for heat | the rooms calling now, which they are, and the circuits they are on |
 | Control: … (binary sensors) | the control alarms: write failed or ignored, another controller, hand-back failed, boiler link lost, handed back while a room is near freezing and the others. Those of a mixing valve, and of a circuit the boiler mixes, show only where one is set |
 | Reset measured heat loss, Reset measured heating threshold | forget the measured building values; days from before no longer count. Administrators and automations only |
@@ -4097,9 +4287,10 @@ terminals hold nothing, the boiler's electric power only for a relay.
 ### 12.1 General
 
 - **Level of detail** — simple (default) or advanced. It changes only which fields you see, never
-  what the plugin does; changing only the level reloads nothing at **Save and finish**.
+  what the plugin does; changing only the level reloads nothing at **Save and finish**. **Add
+  circuit**, and the circuits after the first, are in the menu at the advanced level only.
 - **Restore advanced settings to their defaults** — offered when you switch to simple. It resets
-  the flue-gas limits, the "off" setpoint, the alarm reactions,
+  the flue-gas limits, the "off" setpoint, the alarm reactions, **Count the boiler's own pauses**,
   and the Smart Boiler page's ramp and decision interval, then reloads the integration at the save.
   What you said about the installation stays: the signals, the boiler, the circuits, the pressure
   limits. Unticked, the advanced values stay active, hidden; the menu then reads "General (some
@@ -4208,7 +4399,8 @@ terminals hold nothing, the boiler's electric power only for a relay.
   control ([7.2](#72-control)). Each read-back may still be the entity control writes to: the
   setpoint entity for the setpoint, the heating switch for heating on/off. It then shows the
   value as unverified.
-- **Pump running** — OpenTherm has no standard pump bit, so many boilers do not report it. Without it,
+- **Pump running** — the boiler's own heating pump, never a circuit's or a tank's. OpenTherm has no
+  standard pump bit, so many boilers do not report it. Without it,
   while the burner burns, the installation's drawing shows the water moving into the circuits where
   a room is open, or into the hot water. It does so only where it knows what the burner heats, the
   radiators or the hot water. A boiler with hot water and no hot-water
@@ -4222,6 +4414,12 @@ terminals hold nothing, the boiler's electric power only for a relay.
   a way the plugin does not see, such as a radiator outside VT: the warning counts the rooms'
   valves and relays only. Default: not ticked. A wrong tick gives false warnings or misses a
   real one.
+- **Count the boiler's own pauses** — at the advanced level, shown once control is set up, **Flame**
+  and **Pump running** are picked, and hot water is known off by its signal or the boiler heats
+  none. Turns **Gives no heat** on also while the boiler pauses by itself, its pump off. Default:
+  off. Set SmartPI first, and do not use it with a buffer or a low-loss header: the risks and the
+  way are in [The boiler's own pauses](#the-boilers-own-pauses). A wrong choice makes rooms
+  colder or tells something untrue.
 - **Outdoor temperature sensor** — a template that falls back to a forecast hides the sensor's
   failure, and the check then compares forecast with forecast. The forecast goes in the weather
   entity. The sensor is checked against the weather entity: one stuck, far off or showing the
@@ -4320,9 +4518,16 @@ for a house with underfloor rooms in [4.4](#44-the-water-temperature); a circuit
 valve the plugin runs — its water, its curve, its sensor, its drive and the floor's safety
 limiter, with what each risks — in [4.10](#a-circuit-behind-a-mixing-valve). Besides:
 
+- **Add circuit** — in the settings' menu, at the advanced level, until there are four circuits
+  ([4.10](#410-circuits-and-zones)).
 - **Add an area's rooms** — a shortcut: the area's rooms are added to the circuit's list at the
   save ([4.10](#410-circuits-and-zones)).
-- **Of them, underfloor** — with one circuit, of every room; their curve exponent applies.
+- **Of them, underfloor** — with one circuit, of every room; their curve exponent applies. Marked
+  later, they do not change the slope of the circuit's own curve; where it is too steep for a floor,
+  the form warns once ([4.10](#410-circuits-and-zones)).
+- **Valve setting** — the temperature set on a thermostatic mixing valve (fixed); required for that
+  type. It tells the rooms what water they get, so enter the valve's real setting
+  ([4.10](#410-circuits-and-zones)).
 - **Highest water temperature** — 70 °C where empty; the boiler may overshoot it by its own
   hysteresis. For underfloor loops without their own mixer its text asks for the floor's limit
   from its installer or manual; above 55 °C it asks once to confirm, naming the risk

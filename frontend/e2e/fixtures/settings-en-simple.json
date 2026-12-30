@@ -57,7 +57,7 @@
                 "required": true,
                 "default": "simple",
                 "label": "Level of detail",
-                "helper": "Simple shows the main settings, advanced all of them."
+                "helper": "Simple shows the main settings, advanced all of them, “Add circuit” too."
               },
               {
                 "selector": {
@@ -1077,7 +1077,7 @@
                 "required": false,
                 "optional": true,
                 "label": "Circuit flow sensor",
-                "helper": "This circuit's own flow: after its valve, or after a buffer or a separator. Empty: a straight circuit's is the boiler's. A mixing valve the plugin runs needs it: too hot a minute, or lost, and the valve closes. Never the boiler's flow."
+                "helper": "A valve the plugin runs requires it: too hot a minute, or lost, and the valve closes. This circuit's own flow: after its valve, or after a buffer or a separator. Empty: a straight circuit's is the boiler's. Never the boiler's flow."
               },
               {
                 "selector": {
@@ -1127,7 +1127,7 @@
             },
             "errors": {},
             "error_texts": {},
-            "token": "e29c445fc5697dc6"
+            "token": "97845f3289205e69"
           }
         ]
       },

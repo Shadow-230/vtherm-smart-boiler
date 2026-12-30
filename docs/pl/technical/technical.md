@@ -148,7 +148,12 @@ wygasa i sterowanie zostaje włączone.
   kroku; niedostępny, gdy sterowanie jest wyłączone; trzyma ostatnią wartość, dopóki stoją tylko
   blokady startu, cokolwiek zdecyduje sterowanie, poza oddaniem kotła i usterką kotła (I12.16,
   F30). Użytkownik wybiera go w ustawieniu „heating unavailable” w SmartPI 1.0 albo używa w
-  automatyzacji: wtyczka sama nie wstrzymuje nauki żadnej strefy (I12.9).
+  automatyzacji: wtyczka sama nie wstrzymuje nauki żadnej strefy (I12.9). Przy włączonym
+  ustawieniu kotła `count_pauses` (W64; `Boiler.count_pauses`, wyłączone, gdy go brak) jest
+  włączony z powodem `boiler_pause`, gdy kocioł sam robi przerwę, a jego pompa stoi
+  (`core/boiler_pause.py`, niżej), w miejscu w `no_heat` po usterce kotła i ciepłej wodzie, a przed
+  „wyłączony”; luka zostaje jedna: gdzie czujnik był włączony, zostaje włączony i zmienia się tylko
+  powód. Nic w sterowaniu tego nie czyta i nic nie jest przez to zapisywane.
 
 Szczegóły: [`docs/pl/specification/scope.md`, §2](../specification/scope.md#2-dlaczego-wtyczka) i
 [§5](../specification/scope.md#5-sprzęt-obiegi-i-algorytmy-stref).
@@ -261,7 +266,12 @@ docs/                                     dokumentacja, osobny katalog na każdy
   odczytu, idempotentne, nieniszczące i bez świata zewnętrznego, oraz krótki angielski tekst dla
   modelu: czym jest wtyczka i że jej narzędzia tylko czytają. Argumenty (`probatio`) przyjmuje
   dziennik: `hours`, od 1 do 168, domyślnie 24, i `limit`, od 1 do 200, domyślnie 50; ustawienia
-  przyjmują `group`, jedną grupę odpowiedzi według jej kodu. Narzędzie ustawień (I22.20) podaje
+  przyjmują `group`, jedną grupę odpowiedzi według jej kodu. `control` narzędzia stanu podaje, co
+  wstrzymuje sterowanie, jak Stan sterowania (`blockers`, `latched_by`, każde z tekstami), a
+  `cannot_be_judged` narzędzia alarmów — powód każdego alarmu, gdy jego encja go podaje (`reason`,
+  `reason_text`). `control` narzędzia stanu podaje też, czy „Nie daje ciepła” jest włączony
+  (`no_heat`, `no_heat_reason` z `no_heat_reason_text`) oraz `boiler_pauses` z
+  `boiler_pauses_text`, każde puste, gdy nie da się tego ustalić. Narzędzie ustawień (I22.20) podaje
   obowiązujące ustawienia pogrupowane jak menu ustawień (`config_flow.SETTING_GROUPS`), każdą
   wartość z jednostką, wartością domyślną, tym, czy się od niej różni, i źródłem (`yours`,
   `default` albo `measured` dla wartości budynku), a w `worked_out` to, co wtyczka czyta albo
@@ -530,6 +540,16 @@ Także w monitorze:
 - `core/heat_sign.py` — alarm informacyjny „brak oznak, że kocioł grzeje”: grzanie jest zlecone,
   gdy strefa woła, a płomień jest znany jako wyłączony (albo przepływ nie rośnie) przez ustalony
   czas; nigdy oddanie sterowania.
+- `core/boiler_pause.py` — przerwa, którą kocioł robi sam (W64), czysta logika: krok bierze, czy
+  sterowanie grzeje, płomień, pompę i ciepłą wodę (każde znane albo nie) i daje nowy stan — czy
+  przerwa trwa, czy trwa już przez `PAUSE_WAIT_S` (60 s) i czy sygnałowi pompy się wierzy.
+  Wiarę zyskuje pompa widziana włączona przez `OVERRUN_PROOF_S` (30 s) przy płomieniu znanym jako
+  wyłączony po spalaniu na ogrzewanie; traci ją, gdy w takim spalaniu pokazuje „wyłączona” przez
+  `BELIEF_LOST_S` (60 s); nie jest oceniana w czasie ciepłej wody, przez `DRAW_QUIET_S` po niej i
+  dopóki sygnał nie był raz widziany jako wyłączony. Zegar cofnięty liczy od nowa. Tylko w pamięci.
+  `boiler_call.no_heat` bierze wynik (`pause`, `pause_waited`); `ControlStatus.boiler_pauses`
+  (`waiting_for_pump`, `counted`, `None` przy wyłączonym ustawieniu albo sterowaniu) jest atrybutem
+  czujnika. Nic w sterowaniu tego nie czyta.
 
 **Jednostka sterowania (`control.py`, `ControlUnit`).** Strona HA sterowania: krok sterowania co
 kilka sekund, jego zapisy przez moduł zapisu, oddanie kotła przy każdym wyjściu (poza zapisem
@@ -697,7 +717,7 @@ bezpieczeństwo — alarmy `mixed_water_too_hot`, `mixed_sensor_lost` i `mixing_
 które istnieją tylko wtedy, gdy opcje mają taki obieg (`control_alarms_for`), i włączają się tylko
 wtedy, gdy sterowanie trzyma kocioł; jej obiegi zamknięte i ograniczone idą do sterownika
 (`ControlInputs.mixing_closed`, `mixing_capped`; ograniczone idą za `Safety.stuck` albo trzymaniem).
-`MixingDrives.cannot_close` daje obiegi, których sterownik nie może zamknąć, z jego najniższą
+`MixingDrives.cannot_close` daje obiegi, których regulator nie może zamknąć, z jego najniższą
 wartością, dla zgłoszenia `mixing_controller_range_<wpis>_<obieg>` (ostrzeżenie, bez naprawy,
 pojawia się, gdy zakres jest błędny od `MIXING_RANGE_S`, 60 s, przy włączonym sterowaniu; znika
 razem z błędem albo przy wyłączeniu sterowania). `core/supply.py` czyta wodę obiegu mieszanego tylko
@@ -776,7 +796,7 @@ R1; R5; granice (−20 do +5 %, 0 do 100 %); na końcu granica R2.
   R2, a położenie nie jest niższe niż ona − 1 %), `hot_water` (tylko zamykanie), `proportion`
   (działa R5), `reopening` (czas całkowania to 48 s), `loop`. To `ValveDrive.rule`, które nie liczy
   się przy porównaniu dwóch napędów, i jest `None`, gdy zawór jest zamknięty, wstrzymany, oddany
-  albo na temperaturze zadanej sterownika.
+  albo na temperaturze zadanej regulatora.
 - Bez zmierzonej wody kotła krok niczego nie poleca (`_boiler_link`): zawór stoi tam, gdzie jest
   (rusza nim tylko zabezpieczenie), a po pięciu takich minutach w ciągu dziesięciu sterowanie jest
   oddawane i zawór się zamyka. Przypadek nieznanej wody w R1 to zapora na wszelki wypadek.
@@ -1109,8 +1129,11 @@ tylko do odczytu, dla każdego zalogowanego użytkownika, każde odpowiada z dzi
   `samples_hours`); oraz sześć punktów kontrolnych — łączność z kotłem, sygnały, własna usterka
   kotła, ciśnienie wody, stan sterowania, diagnoza kotła —, każdy `ok`, `problem`, `off`,
   `not_set_up` albo `unknown`, nigdy `ok`, gdy jakieś wejście jest nieznane; kody diagnozy to jej
-  werdykt, a przy „warto się przyjrzeć” po nim kody znalezionych problemów (I31.2): nic nie jest tam
-  oceniane, czego wtyczka już nie ocenia;
+  werdykt, a przy „warto się przyjrzeć” po nim kody znalezionych problemów (I31.2); kody
+  sterowania to jego tryb, a po nim blokady, gdy jest `not_allowed`, albo alarmy, które je
+  zatrzasnęły, gdy jest `handed_back` — jedno i drugie to `problem`, tak jak każdy własny alarm
+  sterowania, poza samym startem Home Assistanta, który jest `unknown`; `off`, gdy jest wyłączone i
+  nie ma własnego alarmu: nic nie jest tam oceniane, czego wtyczka już nie ocenia;
 - `vtherm_smart_boiler/zone` (widżet termostatu w panelu) — jeden z termostatów VT według jego wpisu
   konfiguracji (`vt_entry_id`, `thermostatId` podawany przez panel), jego encja klimatu znaleziona w
   rejestrze encji Home Assistanta (`vtherm_link.thermostat_of_entry`): jego rola dla wtyczki
@@ -1430,7 +1453,7 @@ wpisu, który trzyma drobne dane monitora i podsumowania dni.
   które Home Assistant ponawia sam), gdy zawór jest trzymany (`_tell_held_valves`; zgłoszenie
   przeżywa wpis, zapis zostaje, a późniejsze uruchomienie go przejmuje i zgłoszenie znika). Encja o zmienionej
   nazwie jest śledzona (`MixingDrives.rename_entity`), więc jej oddanie idzie pod nową nazwę;
-  encja sterownika albo zaworu obiegu jest śledzona także w ustawieniach, jak każda inna, którą
+  encja regulatora albo zaworu obiegu jest śledzona także w ustawieniach, jak każda inna, którą
   one wskazują (`_circuit_entities` w `config.py`). Zgłoszenie wskazuje encję usuniętą z Home
   Assistanta tak samo jak pozostałe. Zapis bez nazwy encji jest porzucany z wpisem w dzienniku.
 - **Dane W32.** `second_circuit` — tylko gdy trzymany jest obieg mieszany przez kocioł: jego
@@ -1659,8 +1682,13 @@ Trzy warstwy ([`docs/pl/development/plan.md`, „Test environment”](../develop
    2026-12-15 jego poprzednik `pytest-homeassistant-custom-component` 0.13.375, Home Assistant
    2026.10.4). HA działa wewnątrz procesu testów; bez instancji, bez sieci. Ciągła integracja (CI)
    pobiera też najnowsze VT, 13.0.2, po commicie jego wydania, więc testy z prawdziwym VT działają
-   przy każdej zmianie. Pobiera też najnowsze SmartPI, 1.2.0, tylko do wdrożenia na testowy HA:
-   wtyczka nie czyta niczego ze SmartPI.
+   przy każdej zmianie. Pobiera też najnowsze SmartPI, 1.2.1, tylko do wdrożenia na testowy HA:
+   wtyczka nie czyta niczego ze SmartPI. Zegar testów jest zatrzymany i przy tak dużej liczbie
+   timer przypadający dokładnie na zatrzymany czas nigdy by się nie uruchomił. Dlatego pętla
+   zdarzeń testów integracyjnych patrzy 0,00001 s do przodu (`tests/integration/conftest.py`,
+   `LOOP_CLOCK_RESOLUTION_S`, automatyczny fixture). Autor testu integracyjnego nie musi nic
+   robić, ale powinien wiedzieć, że timer przypadający dokładnie na zatrzymany czas uruchomi
+   się od razu, bez przesuwania zegara.
 3. **Testowy HA** — osobny kontener (`devenv/`) z wtyczką, VT, SmartPI i symulatorem, w którym
    scenariusze odbiorcze są uruchamiane, zanim cokolwiek trafi do prawdziwego kotła.
 
@@ -1687,28 +1715,33 @@ wybrać i jak sprawdzić próg pokrycia modułu oraz co uruchomić przy zmianie 
 albo workflow.
 
 W CI (`.github/workflows/tests.yml`) testy są dzielone na części: dla każdej wersji Home Assistanta
-lint, typy i testy rdzenia, a każdy inny test trafia do jednej z równych części
-działających równolegle (każda część bierze co N-ty test, `--part K/N`, `tests/parts.py`; dziś
-sześć). Każda część zapisuje, ile testów zebrała i ile zachowała, a przebieg przechodzi tylko
-wtedy, gdy zapisy dają razem każdy test, raz. Pokrycie liczy gałęzie, a każdy moduł ma
-własny próg: 95 %, a dla `config_flow.py` 100 % (`pyproject.toml` ustawia 95 % dla całości).
-Wczesne ostrzeżenia uruchamiają testy z najnowszym `vtherm_api`, najnowszym Versatile Thermostat
-i SmartPI oraz najnowszym SDK VTherm Dashboard. Każde działa tam, gdzie jego wydanie różni się od
-przypiętego: przy pull requeście do `main`, w przebiegu, który znalazł znacznik
-(`scripts/ci_select.py`), ręcznie i co tydzień według harmonogramu, który GitHub uruchamia z `main`.
-Te dwa, które uruchamiają każdy test, robią to w tych samych częściach, a ponieważ żadne zadanie
-ich nie zbiera, każda część sprawdza własny zapis zaraz po swoich testach
-(`scripts/ci_select.py check-record`): że to część z podziału i że zachowała choć jeden test.
+lint, typy i testy rdzenia, a każdy inny test trafia do jednej z równych części działających
+równolegle (każda część bierze co N-ty test, `--part K/N`, `tests/parts.py`; dziś sześć). Każda
+część zapisuje, ile testów zebrała i ile zachowała, a przebieg przechodzi tylko wtedy, gdy zapisy
+dają razem każdy test, raz. Pokrycie liczy gałęzie, a każdy moduł ma własny próg: 95 %, a dla
+`config_flow.py` 100 % (`pyproject.toml` ustawia 95 % dla całości). Części i testy dokumentów idą na
+darmowych maszynach ARM GitHuba (`ubuntu-24.04-arm`): cztery testy równocześnie, a na x64 dwa, więc
+najwolniejsza część trwa około połowy czasu (zmierzone na pięciu przebiegach). Strona i testy w
+przeglądarce nic na ARM nie zyskują i zostają na x64 (`ubuntu-latest`), razem z wczesnymi
+ostrzeżeniami i małymi zadaniami. Wczesne ostrzeżenia uruchamiają testy z najnowszym `vtherm_api`,
+najnowszym Versatile Thermostat i SmartPI oraz najnowszym SDK VTherm Dashboard. Każde działa tam,
+gdzie jego wydanie różni się od przypiętego: przy pull requeście do `main`, w przebiegu, który
+znalazł znacznik (`scripts/ci_select.py`), ręcznie i co tydzień według harmonogramu, który GitHub
+uruchamia z `main`. Zostają na x64, więc raz w tygodniu każdy test idzie też na x64, ale tylko na
+obsługiwanej wersji Home Assistanta; najstarsza wersja nie jest tam uruchamiana. Te dwa, które
+uruchamiają każdy test, robią to w tych samych częściach, a ponieważ żadne zadanie ich nie zbiera,
+każda część sprawdza własny zapis zaraz po swoich testach (`scripts/ci_select.py check-record`): że
+to część z podziału i że zachowała choć jeden test.
 
 Pull request do `qas`, który zmienia same dokumenty (Markdown w `docs/<język>/`, pliki README,
 `CONTRIBUTING.md`, `CLAUDE.md`, `devenv/README.md`, `CHANGELOG.md`), nie uruchamia pełnego
 zestawu. Zadanie „Documents' tests – not the full set” uruchamia tylko testy, które czytają
 dokumenty (`DOCUMENT_TESTS` w `scripts/ci_select.py`; lista, którą drukuje
-`python scripts/ci_select.py document-tests`), na jednej wersji Home Assistanta, w około dwie
-minuty. To samo dotyczy pusha po scaleniu. Przebieg nie zostawia znacznika i nie uruchamia
-wczesnych ostrzeżeń, więc pull request z `qas` do `main` zaraz po takim scaleniu uruchamia pełny
-zestaw sam. Każdy inny plik w zmianie, inna gałąź docelowa albo usunięty, przemianowany lub
-zamieniony w dowiązanie dokument uruchamia pełny zestaw.
+`python scripts/ci_select.py document-tests`), na jednej wersji Home Assistanta i na maszynie
+ARM, w około dwie minuty. To samo dotyczy pusha po scaleniu. Przebieg nie zostawia znacznika i nie
+uruchamia wczesnych ostrzeżeń, więc pull request z `qas` do `main` zaraz po takim scaleniu
+uruchamia pełny zestaw sam. Każdy inny plik w zmianie, inna gałąź docelowa albo usunięty,
+przemianowany lub zamieniony w dowiązanie dokument uruchamia pełny zestaw.
 
 Strona „Smart Boiler”, w `frontend/`: `../scripts/env.sh npm test` i `../scripts/env.sh npm run build`
 (najpierw sprawdzenie typów); zbudowane pliki trafiają do repozytorium.
@@ -1727,7 +1760,9 @@ przykładowych danych. `../scripts/env.sh npm run e2e:dashboard` (T2) uruchamia 
 VTherm Dashboard: jego wydany frontend (0.5.2) na tych samych danych, z zastępstwem Home Assistant
 (`frontend/e2e/harness/`); zgłasza też błąd, gdy panel nie mógł pokazać jakiejś części, i przy
 każdym błędzie na stronie. `scripts/env.sh scripts/bootstrap_dashboard.sh` umieszcza to wydanie
-w `.tools/vtherm_dashboard/0.5.2/`, sprawdzone z opublikowanym SHA-256. `npm run e2e` uruchamia oba.
+w `.tools/vtherm_dashboard/0.5.2/`, sprawdzone z opublikowanym SHA-256. `npm run e2e` uruchamia oba,
+a `npm run e2e -- <zestaw>` (`dashboard` albo `page`) jeden z nich: CI uruchamia te dwa zestawy w
+dwóch zadaniach obok siebie, każde jako `npm run e2e -- <zestaw>`.
 Zrzuty ekranu trafiają do `.tmp/screenshots/page/` i `.tmp/screenshots/dashboard/`. Bez Chromium
 albo bez panelu test mówi o tym i jest pomijany; z `E2E_REQUIRED=1`, jak w CI, kończy się błędem.
 Zastępstwo nie umie narysować własnych elementów Home Assistant (`ha-card`, `ha-selector`): tam

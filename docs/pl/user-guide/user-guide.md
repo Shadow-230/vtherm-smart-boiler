@@ -159,7 +159,8 @@ Może istnieć tylko jeden wpis integracji: obsługuje jeden kocioł.
      przekaźnikiem nie potrzebuje żadnego z tych sygnałów.
    - **Obieg: <nazwa>** — jedna pozycja na obieg grzewczy (do czterech na poziomie
      zaawansowanym): jego typ, jego pokoje, które z nich mają podłogówkę albo konwektory, jego
-     najwyższa temperatura wody.
+     najwyższa temperatura wody. **Dodaj obieg**, pod nimi na poziomie zaawansowanym, dodaje
+     kolejny.
    - **Pozycje sterowania** — przy pełnym sterowaniu albo wł./wył.: urządzenie sterujące, tryb
      sterowania, temperatura wody z kotła, połączenie z VT
      oraz to, co się dzieje, gdy kocioł nie słucha ([4.2](#42-sterowanie-włączasz-sam)). Samą krzywą grzewczą ustawiasz na
@@ -899,7 +900,7 @@ powyżej najwyższej wody obiegu, a zawór zamknąłby się dla bezpieczeństwa.
   wymaga takiego ruchu. Zawór stoi tak około dwóch minut, liczonych wtedy, gdy kocioł ma polecenie
   grzać. Potem wtyczka znów prowadzi go według wody zmieszanej. W symulacji, nie w domu z
   pomiarami, grzejniki miały swoją wodę po 2–3 minutach zamiast po około 13.
-- **Zaworu prowadzonego przez temperaturę zadaną sterownika** nie da się tak przymknąć, więc woda
+- **Zaworu prowadzonego przez temperaturę zadaną regulatora** nie da się tak przymknąć, więc woda
   nadal rośnie w tempie rampy.
 
 Obok zaworu, który przyjmuje położenie, woda też rośnie w tempie rampy, gdy:
@@ -965,7 +966,7 @@ podłogi ([4.10](#obieg-za-zaworem-mieszającym)).
 
 Krótkie wezwanie daje podłodze więcej ciepła niż dawniej, ale cel jej wody nigdy nie jest
 powyżej jej najwyższej. Tam, gdzie woda rośnie teraz od razu, **Rampę nastawy** podniesioną z powodu
-wolnego wzrostu możesz cofnąć; obok zaworu prowadzonego przez temperaturę zadaną sterownika o
+wolnego wzrostu możesz cofnąć; obok zaworu prowadzonego przez temperaturę zadaną regulatora o
 wzroście nadal decyduje rampa. Jeśli obniżyłeś ją, by uciszyć rury, nie spowalnia już grupy, której
 woda rośnie od razu; pomaga woda dla dwóch
 obiegów leżąca bliżej siebie.
@@ -1478,6 +1479,11 @@ okno wygląda jak pokój, który się nie nagrzewa. Gdy taki pokój ma okno, kt�
 
 ### 4.10 Obiegi i strefy
 
+Każdy obieg ma w menu ustawień własną pozycję, **Obieg: <nazwa>**. Aby dodać kolejny, w **Ogólne**
+przełącz **Poziom szczegółowości** na zaawansowany, a potem wybierz **Dodaj obieg**; w sumie mogą
+być cztery. Na poziomie prostym menu nie ma ani **Dodaj obieg**, ani obiegów poza pierwszym; te,
+które dodałeś, działają dalej.
+
 Obieg to część instalacji zasilana w jeden sposób, wybrany jako jego **Typ obiegu**:
 
 - **Prosto z kotła** — obieg, który dostaje wodę kotła taką, jaka jest, bez mieszacza. Może ich
@@ -1533,8 +1539,8 @@ Obieg to część instalacji zasilana w jeden sposób, wybrany jako jego **Typ o
     trzyma własną wodę kotła, a nie wodę przy sprzęgle.
   - Za **zaworem przełączającym**, który zasila jeden obieg naraz, wtyczka nie widzi zaworu;
     podłoga jest bezpieczna, bo jej najwyższa woda ogranicza wodę.
-- **Termostatyczny zawór mieszający (stały)** — pytamy o jego nastawę: mówi strefom, jaką wodę
-  dostają. Bez własnej wody kocioł idzie po krzywej, a zawór stoi otwarty, gdy woda jest na
+- **Termostatyczny zawór mieszający (stały)** — formularz pyta o jego nastawę (**Nastawa
+  zaworu**): mówi strefom, jaką wodę dostają. Bez własnej wody kocioł idzie po krzywej, a zawór stoi otwarty, gdy woda jest na
   poziomie nastawy lub niżej. Z **własną krzywą** albo **stałą temperaturą** pokoje za nim
   ustalają wodę obiegu zaworu plus jego zapas (na początku 10 K), do nastawy zaworu plus zapas
   ([4.4](#44-temperatura-wody)).
@@ -1602,6 +1608,27 @@ jedno potwierdzenie: na stronie ustawień przycisk **Zostaw moją odpowiedź i z
 formularzu ustawień Home Assistanta te same odpowiedzi wysłane ponownie. Zatwierdzona odpowiedź nie
 ostrzega znowu, dopóki jej nie zmienisz.
 
+**Własna krzywa obiegu zachowuje swoje nachylenie.** Wtyczka zapisuje je raz, gdy obieg po raz
+pierwszy jest zapisywany z własną krzywą. Późniejsze oznaczenie pokoi jako podłogówka go nie
+zmienia. Przy nachyleniu 1,2, czyli startowym dla grzejników, woda ma około 46 °C przy 0 °C na
+zewnątrz, a przy 0,5 ma 31 °C: podłoga przez dużą część zimy dostawałaby wodę o swojej najwyższej
+temperaturze. Dlatego formularz przy zapisie ostrzega, gdy podłogówka jest na krzywej bardziej
+stromej niż 0,6, i podaje jej nachylenie. Zapisz, a potem zmniejsz nachylenie na stronie Smart Boiler
+([4.4](#44-temperatura-wody)). O nachyleniu, które zostawisz, formularz nie ostrzega znowu, dopóki
+się nie zmieni.
+
+Przy pierwszej konfiguracji wtyczka nie zna jeszcze pokoi z VT. Jedyny obieg w domu, gdy jego zawór
+prowadzi wtyczka, działa wtedy z nachyleniem 1,2, za ciepłym dla podłogi. Po konfiguracji otwórz ten
+formularz ponownie, oznacz pokoje z podłogówką i zapisz: wtyczka zapisze pasujące nachylenie, 0,5,
+gdy podłogówka jest we wszystkich.
+
+To ostrzeżenie pojawia się tam, gdzie obieg grzeje samą podłogówkę, albo gdy podasz, że obieg bez
+zaworu zasila pętle podłogowe, i nie oznaczysz żadnego jego pokoju. Obieg sterowany przez inną
+automatykę albo mieszany przez kocioł dostaje je przy każdej podłodze. Gdy w innym obiegu grzejniki
+dzielą krzywą z podłogą, ostrzeżenia nie ma: nachylenie musi pasować do nich, a wodę podłogi
+ogranicza tylko najwyższa temperatura wody obiegu. Nie ma go też, gdy do obiegu z krzywą od 0,5
+dojdzie pokój z grzejnikami: zwiększ wtedy nachylenie, bo inaczej ten pokój będzie niedogrzany.
+
 Pokoje są z VT: to termostaty, które VT przekazuje wtyczce i liczy dla kotła centralnego (w VT
 zaznaczone **Używane przez kocioł centralny**). Wtyczka nie prowadzi listy pokoi. Przy jednym
 obiegu wszystkie pokoje są w nim, a jego formularz pyta tylko, które pokoje mają podłogówkę albo
@@ -1644,7 +1671,8 @@ mieszający z siłownikiem — najczęściej podłogówka obok grzejników zasil
 Wtyczka wylicza wtedy własną wodę obiegu, prowadzi zawór i prosi kocioł o wodę na tyle ciepłą,
 by zawór miał z czego mieszać ([4.4](#44-temperatura-wody)). Pompa obiegu zostaje po stronie
 twojej instalacji: wtyczka jej nie przełącza. Jedna instalacja może mieć kilka takich obiegów, w
-sumie do czterech obiegów. Na przekaźniku (kocioł włącz/wyłącz) wtyczka nie ustala temperatury
+sumie do czterech obiegów; **Dodaj obieg** jest w menu na poziomie zaawansowanym
+([wyżej](#410-obiegi-i-strefy)). Na przekaźniku (kocioł włącz/wyłącz) wtyczka nie ustala temperatury
 wody, więc nie może prowadzić zaworu mieszającego: sterowanie zostaje wyłączone z tym powodem.
 
 Formularz pyta, oprócz pokoi i tego, które z nich mają podłogówkę:
@@ -1661,7 +1689,8 @@ Formularz pyta, oprócz pokoi i tego, które z nich mają podłogówkę:
   - **Własna krzywa**: jej nachylenie (0,2–4,0) i przesunięcie (od −15 do +15 °C) ustawia się na
     stronie Smart Boiler, jak krzywej głównej — ten formularz o nie nie pyta. Startuje od jego
     pokoi: nachylenie 0,5, gdy wszystkie mają podłogówkę, w przeciwnym razie 1,2, i bez
-    przesunięcia. Działają jak w krzywej głównej ([4.4](#44-temperatura-wody)), przy tej samej
+    przesunięcia. Zachowuje to nachylenie także wtedy, gdy później oznaczysz pokoje jako
+    podłogówkę ([wyżej](#410-obiegi-i-strefy)). Działają jak w krzywej głównej ([4.4](#44-temperatura-wody)), przy tej samej
     temperaturze zewnętrznej. Podnoś powoli nachylenie, gdy pokoje marzną w mrozy, a
     przesunięcie, gdy marzną także w łagodną pogodę. Przy 0,5 i bez przesunięcia woda ma około
     31 °C przy 0 °C na zewnątrz i 37,5 °C przy −15 °C.
@@ -1674,11 +1703,11 @@ Formularz pyta, oprócz pokoi i tego, które z nich mają podłogówkę:
 - **Czujnik powrotu obiegu** — nieobowiązkowy: powrót podłogi, pokazywany obok wody zmieszanej
   (niżej); sterowanie go nie używa.
 - **Jak sterowany jest zawór** — jeden z dwóch sposobów:
-  - **Sterownik, który przyjmuje temperaturę zadaną** (domyślnie): moduł albo sterownik
+  - **Regulator, który przyjmuje temperaturę zadaną** (domyślnie): moduł albo regulator
     mieszacza z własną pętlą, widoczny w Home Assistancie jako encja `number`, `input_number` albo
     `climate`. Wybierz go w **Temperatura zadana regulatora**. Wtyczka zapisuje tam wodę obiegu, w
     jednostce encji, w jej granicach i z jej krokiem. Zapisuje zmianę o 0,5 °C lub więcej,
-    najwyżej raz na minutę, a tę samą wartość ponownie co 5 minut. Zaworem kieruje sterownik i
+    najwyżej raz na minutę, a tę samą wartość ponownie co 5 minut. Zaworem kieruje regulator i
     pilnuje własnego bezpieczeństwa. Encja musi przyjmować wartości do najwyższej temperatury wody
     obiegu.
   - **Zawór, który przyjmuje położenie** (0–100 %): encja `valve` z położeniem albo `number` w %.
@@ -1701,7 +1730,7 @@ Formularz pyta, oprócz pokoi i tego, które z nich mają podłogówkę:
 **Bezpieczeństwo zaworu.** Dla obu rodzajów napędu:
 
 - Woda zmieszana o 2 °C powyżej najwyższej temperatury wody obiegu przez minutę: wtyczka zamyka
-  zawór — położenie 0 % albo najniższa temperatura zadana sterownika (10 °C, gdy encja jej nie
+  zawór — położenie 0 % albo najniższa temperatura zadana regulatora (10 °C, gdy encja jej nie
   podaje) — i włącza się alarm **Sterowanie: woda zmieszana za gorąca**. Zawór otwiera się
   znowu, gdy woda wróci do najwyższej temperatury wody lub niżej.
 - Wciąż tak gorąca 3 minuty po zamknięciu: zawór się nie zamyka. Wtyczka ogranicza wodę kotła
@@ -1713,21 +1742,21 @@ Formularz pyta, oprócz pokoi i tego, które z nich mają podłogówkę:
   alarm **Sterowanie: utracony czujnik wody zmieszanej**.
 - Obieg zamknięty dla bezpieczeństwa o nic kotła nie prosi. Sterowanie kotłem dla innych obiegów
   trwa dalej.
-- Sterownik, którego **najniższa temperatura jest powyżej najwyższej temperatury wody obiegu**,
+- Regulator, którego **najniższa temperatura jest powyżej najwyższej temperatury wody obiegu**,
   nie może dostać polecenia zamknięcia: nie przyjmuje wartości równej tej najwyższej ani niższej.
   Wtyczka trzyma wtedy wodę kotła na tej najwyższej wartości od razu, bez czekania 3 minut. Robi
   to, gdy woda zmieszana jest za gorąca. Robi to też, gdy zniknie czujnik wody zmieszanej, a
-  sterownik pokazuje cel powyżej tej wartości albo nigdy żadnego nie pokazał. Włącza się alarm
+  regulator pokazuje cel powyżej tej wartości albo nigdy żadnego nie pokazał. Włącza się alarm
   **Sterowanie: zawór mieszający się nie zamyka, woda kotła ograniczona**.
   - Po za gorącej wodzie trzymanie kończy się, gdy woda jest na tej najwyższej wartości lub
-    niżej, a sterownik pokazuje cel na niej lub niżej. Utracony czujnik go nie kończy, cokolwiek
-    pokazuje sterownik.
-  - Po utraconym czujniku kończy się, gdy sterownik pokaże cel na tej wartości lub niżej albo gdy
+    niżej, a regulator pokazuje cel na niej lub niżej. Utracony czujnik go nie kończy, cokolwiek
+    pokazuje regulator.
+  - Po utraconym czujniku kończy się, gdy regulator pokaże cel na tej wartości lub niżej albo gdy
     czujnik wróci, a woda jest na niej lub niżej.
-  - Wtyczka nadal zapisuje najniższą wartość sterownika, gdy ten pokazuje wyższy cel, nigdy gdy
+  - Wtyczka nadal zapisuje najniższą wartość regulatora, gdy ten pokazuje wyższy cel, nigdy gdy
     pokazuje niższy. Zamknięcie nigdy więc nie otwiera zaworu.
   - Po minucie błędnego zakresu, przy włączonym sterowaniu, zgłoszenie w Naprawach wskazuje
-    sterownik. Popraw jego zakres, by przyjmował wartości poniżej najwyższej temperatury wody.
+    regulator. Popraw jego zakres, by przyjmował wartości poniżej najwyższej temperatury wody.
 - **Zawór, który przyjmuje położenie**, dostaje 0 % przy każdym zamknięciu dla bezpieczeństwa,
   niezależnie od tego, co wtyczka zapisała ostatnio: ktoś mógł go od tamtej pory otworzyć. Wtyczka
   wysyła 0 % ponownie co minutę, dopóki zamknięcie trwa. Zawór na baterie dostaje w czasie takiej
@@ -1743,9 +1772,9 @@ Formularz pyta, oprócz pokoi i tego, które z nich mają podłogówkę:
     nie będzie za gorąca albo nie zniknie jej czujnik.
 
 **Gdy sterowanie oddaje** — wyłączone, oddanie z dowolnego powodu albo zatrzymanie Home
-Assistanta: sterownik dostaje z powrotem temperaturę zadaną, którą miał, zanim przejęło go
-sterowanie, ale nigdy powyżej najwyższej temperatury wody obiegu i w zakresie sterownika.
-Sterownik, którego najniższa temperatura jest powyżej tej najwyższej wartości, dostaje swoją
+Assistanta: regulator dostaje z powrotem temperaturę zadaną, którą miał, zanim przejęło go
+sterowanie, ale nigdy powyżej najwyższej temperatury wody obiegu i w zakresie regulatora.
+Regulator, którego najniższa temperatura jest powyżej tej najwyższej wartości, dostaje swoją
 najniższą, gdy pokazuje wyższy cel, a inaczej nic. Zawór prowadzony położeniem zostaje
 zamknięty — podłoga bez ciepła zamiast za gorącej. Włącz wtedy grzanie podłogi sam albo włącz
 sterowanie z powrotem. Po restarcie wtyczka wie, co wzięła, i to oddaje. W pierwszych minutach
@@ -1753,7 +1782,7 @@ po starcie (okres rozpoznania) nic nowego nie jest zapisywane. Nieudany zapis je
 następnym kroku i pokazywany w **Stanie sterowania** (`drive_failed`); nigdy nie zatrzymuje
 sterowania kotłem.
 
-Encja sterownika albo zaworu, której nazwę zmieniono w Home Assistancie, jest śledzona także w
+Encja regulatora albo zaworu, której nazwę zmieniono w Home Assistancie, jest śledzona także w
 ustawieniach, jak każda inna encja, którą wskazują ustawienia.
 
 Jeden przypadek nie jest ponawiany: zawór, którym wtyczka już nie steruje, a jego oddanie się
@@ -1764,7 +1793,7 @@ nie ma już do niego dostępu, więc mówi o tym jednym zgłoszeniem w Naprawach
 wtyczka zgłasza je ponownie tylko tam, gdzie je utracono, na przykład przez zanik prądu, zanim
 Home Assistant je zapisał.
 
-Sterownik zostaje wtedy na
+Regulator zostaje wtedy na
 ostatniej temperaturze, jaką mu dała wtyczka, a zawór prowadzony położeniem może zostać
 częściowo otwarty, bez niczego, co go reguluje. Ustaw go ręcznie, jak mówi zgłoszenie.
 Zgłoszenie znika, gdy je potwierdzisz albo gdy późniejsze uruchomienie przejmie zawór z
@@ -1772,8 +1801,8 @@ powrotem. Nie ma go, gdy tę encję
 steruje teraz inny obieg przy włączonym sterowaniu. Z dwóch encji napędu obiegu liczy się tylko ta,
 której używa jego napęd.
 
-Potwierdź zgłoszenie, gdy już ustawisz zawór. Przy zaworze z własnym sterownikiem do tego czasu
-wtyczka pamięta temperaturę, jaką sterownik miał przed sterowaniem. Jeśli obieg później
+Potwierdź zgłoszenie, gdy już ustawisz zawór. Przy zaworze z własnym regulatorem do tego czasu
+wtyczka pamięta temperaturę, jaką regulator miał przed sterowaniem. Jeśli obieg później
 przejmie ten zawór, tę temperaturę odda, gdy sterowanie się skończy, nigdy wyższą niż
 najwyższa temperatura wody obiegu. Zawór prowadzony położeniem nie ma takiej temperatury.
 
@@ -1781,7 +1810,7 @@ najwyższa temperatura wody obiegu. Zawór prowadzony położeniem nie ma takiej
 
 - jego wodę teraz;
 - wodę zmieszaną;
-- co wtyczka ostatnio zapisała (°C dla sterownika, % dla zaworu);
+- co wtyczka ostatnio zapisała (°C dla regulatora, % dla zaworu);
 - co pokazuje encja;
 - stan napędu (`regulating`, `idle`, `held`, `full_open`, `safety`, `recognition`, `no_value`
   albo `off`);
@@ -1942,7 +1971,7 @@ stref też liczą temperaturę zewnętrzną, więc pogoda działa wtedy dwa razy
   temperatura zewnętrzna) do czasu grzania każdej strefy. Z krzywą wtyczki chłodniejsza pogoda
   daje i cieplejszą wodę, i dłuższe grzanie. To ustawienie VT, osobne w każdej strefie; wtyczka go
   nie zmienia.
-- **SmartPI** (sprawdzone w 0.6.7, 1.0.2, 1.1.3 i 1.2.0) uczy się własnego członu zewnętrznego
+- **SmartPI** (sprawdzone w 0.6.7, 1.0.2, 1.1.3 i 1.2.1) uczy się własnego członu zewnętrznego
   (`u_ff1` w 0.6.x; od 1.0 wyuczona moc podtrzymania), przy wodzie, którą ustawia wtyczka. Od
   SmartPI 1.0 zmienia to opcja **Hot-water heating** (niżej).
 
@@ -1951,7 +1980,7 @@ doradza ustawień TPI.
 
 #### SmartPI 1.0 i temperatura wody
 
-SmartPI 1.0 i nowsze (sprawdzone w 1.0.2, 1.1.3 i 1.2.0) ma w każdym termostacie opcję
+SmartPI 1.0 i nowsze (sprawdzone w 1.0.2, 1.1.3 i 1.2.1) ma w każdym termostacie opcję
 **Hot-water heating** („ogrzewanie wodne”) dla grzejników albo podłogówki zasilanych gorącą wodą. Zalecamy ją, z czujnikiem wody, w
 każdym pomieszczeniu ze SmartPI, które zasila krzywa wtyczki i którego wodę pokazuje jakiś czujnik.
 W ustawieniach SmartPI dla termostatu zaznacz **Hot-water heating**; na jej drugim ekranie, **Boiler
@@ -2003,7 +2032,11 @@ się z postoju. Jego atrybut `reason` mówi, dlaczego jest włączony:
   zewnątrz jest cieplej niż próg ([Odcięcie zewnętrzne](#odcięcie-zewnętrzne));
 - **Wtyczka nie może ręczyć za ciepło** (`handed_back`) — oddała kocioł (alarm, utracone
   połączenie z kotłem), sterowanie jest zablokowane, kocioł ma inny sterownik albo decyzja VT nie
-  jest znana.
+  jest znana;
+- **Kocioł sam robi przerwę, jego pompa stoi** (`boiler_pause`) — tylko z włączonym ustawieniem
+  **Licz przerwy, które kocioł robi sam**: kocioł czeka przed ponownym zapłonem, a jego pompa jest
+  wyłączona ([Przerwy, które kocioł robi sam](#przerwy-które-kocioł-robi-sam)). Przy wyłączonym
+  ustawieniu, czyli domyślnie, ten powód nigdy się nie pojawia.
 
 Opóźnienie włączenia VT go nie włącza: opóźnienie jest częścią każdego startu, jak czas, w którym
 otwiera się głowica zaworu, a algorytm strefy uczy się go razem z resztą. **Wezwanie do grzania** nadal je
@@ -2017,20 +2050,32 @@ wstrzymuje nauki żadnej strefy; użyj czujnika tak:
 
 - **SmartPI 1.0 i nowsze:** wybierz czujnik w ustawieniu SmartPI dla termostatu **Heating
   unavailable entity (optional)** („encja braku grzania”), w każdym termostacie ze SmartPI
-  (sprawdzone w SmartPI 1.0.2, 1.1.3 i 1.2.0). Gdy jest włączony, SmartPI trzyma człon
-  całkujący; po wyłączeniu trzyma go jeszcze chwilę, przez czas martwy grzejnika. SmartPI 1.1 i
-  nowsze uczą się w tym czasie dalej i liczą, że do pomieszczenia nie doszło ciepło; SmartPI 1.0
-  przestawał się uczyć i odkładał impulsy kalibracji, aż czujnik się wyłączy. Liczy się tylko
-  „włączony”, więc przy „niedostępny” uczy się jak zwykle. Po oddaniu kotła (`handed_back`) człon
+  (sprawdzone w SmartPI 1.0.2, 1.1.3 i 1.2.1). Gdy jest włączony, SmartPI trzyma człon
+  całkujący; po wyłączeniu trzyma go jeszcze chwilę, przez czas martwy grzejnika. Krótkie przerwy
+  SmartPI 1.2.1 traktuje inaczej (niżej). SmartPI 1.1 i nowsze uczą się w tym czasie dalej i liczą,
+  że do pomieszczenia nie doszło ciepło; SmartPI 1.0 przestawał się uczyć i odkładał impulsy
+  kalibracji, aż czujnik się wyłączy. Liczy się tylko „włączony”, więc przy „niedostępny” uczy się
+  jak zwykle. Po oddaniu kotła (`handed_back`) człon
   całkujący jest trzymany tak długo, jak trwa oddanie; pomieszczenie trzymają w tym czasie
   pozostałe człony SmartPI.
+- **Krótkie przerwy (SmartPI 1.2.1 i nowsze):** w pomieszczeniu z włączonym **Hot-water heating** i
+  z czujnikiem wody SmartPI nadrabia przerwy krótsze niż 30 minut, na przykład grzanie ciepłej
+  wody. Mierzy, przez jaką część czasu jest ciepło, i według tego prosi o więcej, najwyżej
+  cztery razy tyle, a członu całkującego nie trzyma. Pomieszczenie może więc potem trochę
+  przekroczyć nastawę. Gdy ciepło płynie dalej bez przerw, dodatek się kończy. Przerwę 30 minut
+  lub dłuższą traktuje jak dotąd, tak samo jak każdą przerwę w pomieszczeniu bez tej opcji albo
+  bez jej czujnika. Krótkie oddanie kotła też liczy się jako przerwa, także gdy kocioł w tym czasie
+  grzeje sam. SmartPI pokazuje tę miarę jako `water.heat_time_share` (1: nic nie dodaje).
 - **Kalibracje SmartPI (1.0 i nowsze):** SmartPI zapamiętuje, kiedy brakowało ciepła, i nie
   startuje impulsu kalibracji o godzinach, o których brakowało go w jednym z dwóch poprzednich
   dni. Od SmartPI 1.2 liczy się tylko długa przerwa: ponad 30 minut naraz albo ponad ćwierć tych
   godzin; krótkie przerwy, takie jak grzanie ciepłej wody, już nie wstrzymują kalibracji. SmartPI
-  1.2 chce, by czujnik był włączony tylko wtedy, gdy do grzejników nie dochodzi żadne ciepło:
-  czujnik wtyczki jest wyłączony, gdy wtyczka trzyma kocioł w grzaniu, także gdy palnik sam gaśnie
-  na chwilę między cyklami pracy.
+  1.2 chce, by czujnik był włączony tylko wtedy, gdy do grzejników nie dochodzi żadne ciepło.
+  Przy wyłączonym ustawieniu **Licz przerwy, które kocioł robi sam**, czyli domyślnie, czujnik
+  wtyczki jest wyłączony, gdy wtyczka trzyma kocioł w grzaniu, także gdy palnik sam gaśnie na
+  chwilę między cyklami pracy. Przy włączonym czujnik jest włączony także w przerwie, w której
+  stoi pompa. Kocioł, który robi przerwy często, może wtedy wstrzymywać kalibracje
+  ([Przerwy, które kocioł robi sam](#przerwy-które-kocioł-robi-sam)).
 - **SmartPI 0.6.x** nie ma takiego ustawienia. Automatyzacja może wyłączać jego naukę, gdy czujnik
   jest włączony, i włączać ją w pozostałych przypadkach, własną akcją SmartPI
   `vtherm_smartpi.set_smartpi_learning` (pole `learning_enabled`; sprawdzone w SmartPI 0.6.7).
@@ -2078,14 +2123,27 @@ binarnego, z takim stanem, z twoimi encjami w miejscu trzech przykładowych:
       and not vt.get('activation_scheduled', false))
      or is_state('binary_sensor.your_boiler_hot_water', 'on')
      or is_state('binary_sensor.your_boiler_fault', 'on')
+     or (is_state('binary_sensor.your_boiler_flame', 'off')
+         and is_state('binary_sensor.your_boiler_pump', 'off'))
    ) }}
 ```
 
 Jest włączony, gdy urządzenie liczone przez VT woła o ciepło, a kocioł centralny VT nie wzywa (bez
 jego opóźnienia włączenia), kocioł grzeje ciepłą wodę albo zgłasza usterkę. Pomiń wiersz ciepłej
-wody, jeśli twój kocioł grzeje pomieszczenia i ciepłą wodę jednocześnie. Wybierz go w SmartPI 1.0
-lub nowszym jak wyżej. Atrybut `central_boiler_manager` należy do VT (sprawdzone w VT 10.6.5,
-12.0.0 i 12.1.1); wtyczka go nie czyta.
+wody, jeśli twój kocioł grzeje pomieszczenia i ciepłą wodę jednocześnie.
+
+Wybierz go w SmartPI 1.0 lub nowszym jak wyżej. Atrybut `central_boiler_manager` należy do VT
+(sprawdzone w VT 10.6.5, 12.0.0 i 12.1.1); wtyczka go nie czyta.
+
+Dwa ostatnie wiersze szablonu są opcjonalne. Dodają przerwę, którą kocioł robi sam: palnik i
+własna pompa kotła są wyłączone, tak jak robi to ustawienie **Licz przerwy, które kocioł robi
+sam** przy sterowaniu. Użyj ich dopiero po przeczytaniu
+[Przerwy, które kocioł robi sam](#przerwy-które-kocioł-robi-sam). Szablon nie ma żadnych
+sprawdzeń wtyczki, ani czekania przez minutę, ani sprawdzenia, czy sygnałowi pompy można ufać.
+Jeśli sygnał pompy idzie za płomieniem, pomiń je. W dodatkowych opcjach pomocnika Szablon ustaw
+jego **Opóźnienie włączenia** (Delay on) na jedną minutę, aby start, gdy oba są przez chwilę
+wyłączone, się nie pokazał. Opóźnienie pomocnika opóźnia też pozostałe wiersze i nie jest
+opóźnieniem włączenia VT.
 
 **Gdy czujnik milczy.** VT przełącza strefę w tryb bezpieczny, gdy przez czas opóźnienia
 bezpieczeństwa, domyślnie 60 minut, nie dostaje nowej wartości z czujnika pokojowego albo
@@ -2142,6 +2200,127 @@ bezpieczeństwa 0 w VT pokój jest wyłączony, gdy jest ograniczony, a alarm zo
 restarcie VT albo Home Assistant, gdy czujnika nadal nie ma, zgłoszenie znika i wraca po połowie
 opóźnienia. Opóźnienie skrócone usługą VT `set_safety` nie jest widoczne: ostrzeżenie czeka na
 opóźnienie z ustawień.
+
+#### Przerwy, które kocioł robi sam
+
+Po spalaniu wiele kotłów czeka przed ponownym zapłonem: od 2 do 60 minut, często około 20. VT w tym
+czasie nadal woła o ciepło. W niektórych kotłach pompa stoi przez większość tego czekania, więc do
+grzejników nie dochodzi ciepła woda. Inne kotły trzymają wtedy pompę włączoną. Domyślnie **Nie daje
+ciepła** jest w takiej przerwie wyłączony, bo wtyczka trzyma kocioł w grzaniu. Ustawienie **Licz
+przerwy, które kocioł robi sam** (poziom zaawansowany, **Ogrzewanie**, domyślnie wyłączone) włącza go
+wtedy, z powodem `boiler_pause`. Skorzystać z niego może tylko SmartPI 1.2.1 i nowszy.
+
+**Najpierw ustaw SmartPI, pokój po pokoju.** Włącz to ustawienie dopiero po tym, w ustawieniach
+SmartPI każdego pokoju:
+
+1. SmartPI 1.2.1 lub nowszy.
+2. **Hot-water heating** włączone.
+3. Wybrany jego czujnik temperatury wody: zasilanie obiegu, jak w
+   [SmartPI 1.0 i temperatura wody](#smartpi-10-i-temperatura-wody).
+4. **Nie daje ciepła** wybrany jako **Heating unavailable entity (optional)**.
+
+Pokój, który chcesz pominąć, zostawia SmartPI bez tego czujnika. Wtyczka nie widzi ustawień SmartPI
+i nie pokazuje o nich żadnej naprawy. Przy starszym SmartPI albo bez czujnika wody SmartPI trzyma
+swoją korektę tak długo, jak czujnik jest włączony, i jeszcze chwilę potem. Tam, gdzie kocioł robi
+przerwy często, taki pokój może być zimniejszy niż dziś.
+
+**Co to daje i komu.** SmartPI wie wtedy o przerwach. Dzieli swoje polecenie przez udział czasu z
+ciepłem, najwyżej cztery razy tyle, więc pokoje dostają brakujące ciepło z powrotem. Pokój może
+potem trochę przekroczyć nastawę; to sprawka SmartPI. Ustawienie jest dla kotła, który po
+spalaniu czeka ze stojącą pompą i do którego grzejniki są podłączone wprost. W naszej własnej
+symulacji zysk był bardzo mały: średnia temperatura pokoi zmieniła się o kilka setnych stopnia, w
+górę albo w dół, a liczba startów kotła najwyżej o jeden na dobę. Korzyść opiera się na danych
+autora SmartPI: jego własnej symulacji i jednym domu.
+
+**Zostaw wyłączone:**
+
+- Przy kotle, którego pompa nigdy nie staje w przerwie (pompa ustawiona na ciągłą pracę): nic nie
+  da, a czujnik zostaje wyłączony.
+- Przy buforze albo sprzęgle hydraulicznym: pokoje mogą nadal dostawać ciepłą wodę, gdy własna
+  pompa kotła stoi, więc czujnik powiedziałby nieprawdę. Wtyczka nie wie, jak jest zbudowany twój
+  dom; to ty to oceniasz.
+- Przy podłogówce z własną pompą obok grzejników zasilanych wprost z kotła: jej woda płynie, gdy
+  pompa kotła stoi. Możesz włączyć ustawienie dla grzejników, ale w SmartPI termostatów podłogówki
+  nie wybieraj tego czujnika.
+- Gdy używasz automatyzacji dla SmartPI 0.6.x z góry: wstrzymywałaby naukę przy każdej przerwie.
+  Usuń ją przy przejściu na SmartPI 1.0 lub nowszy, jak tam napisano.
+
+Kalibracje SmartPI mogą czekać: przy wielu przerwach SmartPI nie startuje impulsu kalibracji o
+godzinach, w których w jednym z dwóch poprzednich dni była długa przerwa, ponad 30 minut naraz albo
+ponad ćwierć czasu.
+
+**Kiedy czujnik się włącza.** Wszystko poniższe musi zachodzić naraz:
+
+- sterowanie grzeje (grzanie albo jego awaryjny tryb) i wiadomo, że pokój woła o ciepło;
+- wiadomo, że palnik jest wyłączony i pompa też, przez minutę bez przerwy. Ta minuta obejmuje start,
+  gdy palnik i pompa są przez chwilę wyłączone, a pracuje wentylator i palnik się zapala;
+- wiadomo, że ciepła woda jest wyłączona: z jej sygnału albo w kotle, który jej nie grzeje;
+- sygnałowi pompy można już ufać (niżej).
+
+Sygnał niedostępny, nieświeży albo niewskazany liczy się jako nieznany, nigdy jako wyłączony:
+czujnik wtedy się wyłącza, a minuta liczy się od nowa. **C.o. aktywne** nigdy nie jest czytane w
+miejsce pompy. Gdy czujnik jest już włączony z innego powodu (VT nie wzywa, ciepła woda, odcięcie
+zewnętrzne, oddanie kotła, usterka), a po nim następuje przerwa, zostaje włączony i zmienia się
+tylko powód, więc SmartPI nie widzi luki. Wyłącza się w kroku, który widzi włączony palnik albo
+pompę, albo gdy żaden pokój nie woła. To, co wtyczka zapisuje do kotła, się nie zmienia; nic w
+sterowaniu nie czyta tego czujnika i żaden alarm od niego nie zależy.
+
+**Czy to działa: `boiler_pauses`.** Przy włączonym ustawieniu czujnik ma atrybut `boiler_pauses`.
+`waiting_for_pump` znaczy: jeszcze nie, nie widać było, by pompa pracowała po zgaśnięciu palnika.
+Czujnik działa wtedy jak przy wyłączonym ustawieniu. `counted` znaczy, że wtyczka ufa sygnałowi
+pompy i liczy przerwy.
+
+**Pompa pracuje** może być dowolnym czujnikiem binarnym, więc wtyczka ufa mu dopiero po próbie. Po
+spalaniu na ogrzewanie, bez ciepłej wody, musi zobaczyć ten sygnał włączony przez 30 sekund bez
+przerwy, gdy palnik już zgasł: to dobieg pompy. Wystarczy jedno takie spalanie. Sygnał, który idzie
+za płomieniem, gaśnie razem z nim i nigdy nie zyska zaufania. Tak samo gniazdko z progiem między mocą
+samej pompy a mocą palnika i sygnał zawieszony na „wyłączony”.
+
+Zaufanie przepada, gdy sygnał pokazuje „wyłączony” przez minutę, choć palnik grzeje pokoje. Podczas
+grzania ciepłej wody nic nie jest oceniane. Tak samo przez dwie minuty po nim i dopóki sygnał choć
+raz nie zgaśnie, bo pompa zasobnika może pracować jeszcze kilka minut. Zaufanie zdobyte wcześniej
+wtedy zostaje. Zaufanie jest tylko w pamięci. Zapis ustawienia przeładowuje wtyczkę, więc zawsze
+zaczyna od `waiting_for_pump`; tak samo restart Home Assistanta albo przeładowanie wtyczki.
+
+**Gdy zostaje przy `waiting_for_pump`.** Po kilku spalaniach na ogrzewanie bez ciepłej wody
+sprawdź, czy **Pompa pracuje** to własna pompa kotła i czy zostaje włączona co najmniej 30 sekund po
+zgaśnięciu płomienia. Sygnał, który idzie za płomieniem, albo kocioł bez dobiegu nigdy nie zyska
+zaufania. Zostaw wtedy ustawienie wyłączone: nic nie zmienia.
+
+**Pompa pracuje musi być własną pompą kotła,** nigdy pompą obiegu ani zasobnika. Pompa obiegu, która
+też chodzi po spalaniu, uchodziłaby za pompę kotła.
+
+**Ustawienie jest pokazane** na poziomie zaawansowanym, tylko tam, gdzie może działać: sterowanie
+ustawione, wskazane **Płomień** i **Pompa pracuje**, a także sygnał ciepłej wody albo typ kotła,
+który jej nie grzeje. Zapisane jako włączone zostaje pokazane, byś mógł je wyłączyć. „Przywróć
+domyślne ustawienia zaawansowane” je wyłącza.
+
+**Kocioł, który nie podaje pracy pompy.** Jeśli da się zmierzyć moc, którą kocioł bierze z sieci,
+sygnał pompy może dać gniazdko z pomiarem mocy na jego zasilaniu. W Home Assistancie: Ustawienia →
+Urządzenia i usługi → Pomocnicy → Utwórz pomocnika → Sensor progowy. Jako **Sensor wejściowy** wskaż
+czujnik mocy gniazdka i ustaw tylko **Górny limit**, a pole **Opóźnienie** (to histereza, czyli zapas
+wokół limitu) zostaw na 0, czyli domyślnie. Wskaż pomocnika jako **Pompa pracuje**.
+
+Aby znaleźć limit, obejrzyj historię mocy gniazdka w każdym stanie: wszystko stoi, pracuje sama
+pompa, pali się palnik. Ustaw limit między mocą postoju a mocą samej pompy. Przewodnik nie podaje
+wartości, bo w każdym kotle jest inna. Pułapki:
+
+- **Wentylator albo elektronika biorą prąd przy wyłączonej pompie:** pomocnik pokaże wtedy pompę
+  włączoną, a „Nie daje ciepła” włączy się późno albo wcale. To bezpieczna strona.
+- **Zbyt wysoki limit** nie zauważy wolno chodzącej pompy: czujnik włączy się za wcześnie albo
+  zaufanie nigdy nie zostanie zyskane. W razie wątpliwości ustaw niżej. Gdy najmniejsza moc pompy
+  jest bliska mocy postoju, ta droga nie działa.
+- **Gniazdko, które rzadko podaje pomiar,** pokazuje starą moc. Użyj tylko takiego, które podaje
+  każdą zmianę o kilka watów albo pomiar co około 10 sekund.
+- **Ochrona przed zamarzaniem** i pompa ćwiczona według harmonogramu uruchamiają pompę bez
+  wezwania: to nie wpływa na ten czujnik, ale ostrzeżenie o małym przepływie może się pojawić, gdy
+  wszystkie zawory są zamknięte.
+- **Inne urządzenie w tym samym gniazdku,** na przykład pompa obiegu, psuje odczyt.
+- **Nigdy nie wyłączaj kotła tym gniazdkiem:** odcięłoby to dobieg pompy i ochronę przed
+  zamarzaniem. Zablokuj jego przełącznik.
+- Gdy moc z gniazdka jest niedostępna albo nieznana, pomocnik jest nieznany i przerwa się kończy.
+- Po wskazaniu ten sam sygnał czyta też ostrzeżenie o małym przepływie, rysunek i trend ciśnienia.
+  Zły limit psuje je wszystkie.
 
 ### 4.12 Strona „Smart Boiler” i karty
 
@@ -2750,8 +2929,10 @@ nie zależą.
     podaje, czy jego zawór lub przekaźnik jest otwarty.
   - Potem sześć punktów kontrolnych: **Łączność z kotłem**, **Sygnały**, **Usterka kotła**,
     **Ciśnienie wody**, **Sterowanie** i **Diagnoza kotła**. Gdy diagnoza mówi, że warto się
-    przyjrzeć kotłowi, wymienia znalezione problemy, np. częste starty. Punkt, którego wtyczka nie
-    umie ocenić, pokazuje **Nieznany**, nigdy „w porządku”.
+    przyjrzeć kotłowi, wymienia znalezione problemy, np. częste starty. **Sterowanie** wymaga uwagi,
+    gdy włączony jest jego własny alarm, gdy blokada nie pozwala mu działać albo gdy oddało kocioł,
+    ale nie wtedy, gdy sam je wyłączysz. Punkt, którego wtyczka nie umie ocenić, pokazuje
+    **Nieznany**, nigdy „w porządku”; tak samo **Sterowanie** podczas startu Home Assistanta.
 
   Widżet czyta własne alarmy wtyczki; nie dodaje żadnych.
 
@@ -2946,8 +3127,8 @@ Wtyczka nie ma własnego kodu MCP: jej narzędzia udostępnia Home Assistant.
 
 | Narzędzie | Odpowiada |
 |---|---|
-| Boiler status | czy palnik się pali i jego modulacja, woda na zasilaniu i powrocie, temperatura na zewnątrz, ciśnienie wody, ciepła woda, stan sterowania z powodami, restarty interfejsu kotła oraz nieudane zapłony i zaniki płomienia |
-| Boiler alarms | alarmy i ostrzeżenia włączone teraz, z powodami, od kiedy trwają i z dowodami, oraz sześć punktów kontroli. Ostrzeżenie o czujniku zewnętrznym nazywa ten czujnik i pokoje, które VT ograniczył |
+| Boiler status | czy palnik się pali i jego modulacja, woda na zasilaniu i powrocie, temperatura na zewnątrz, ciśnienie wody, ciepła woda, stan sterowania z powodami i z tym, co je blokuje, restarty interfejsu kotła oraz nieudane zapłony i zaniki płomienia |
+| Boiler alarms | alarmy i ostrzeżenia włączone teraz, z powodami, od kiedy trwają i z dowodami, alarmy, których nie da się teraz ocenić, z powodem, oraz sześć punktów kontrolnych. Ostrzeżenie o czujniku zewnętrznym nazywa ten czujnik i pokoje, które VT ograniczył |
 | Boiler journal | co wtyczka zapisała i dlaczego, od najnowszych — domyślnie ostatnie 24 godziny, najwyżej 7 dni |
 | Boiler burner | starty na godzinę, mediana spalania, krótkie spalania, godziny pracy palnika oraz diagnoza kotła z powodami, dniami, które obejmuje każda liczba, metodą i powodem, dla którego jest wstępna |
 | Boiler analyses | to, co pokazuje zakładka **Analizy**: starty palnika z ostatnich 28 dni, dzień po dniu i według godzin, oraz ten tydzień wobec poprzedniego. Także gaz wobec pogody ze wszystkich przechowywanych dni, najwyżej z roku, bez sterowania i pod sterowaniem |
@@ -2955,6 +3136,15 @@ Wtyczka nie ma własnego kodu MCP: jej narzędzia udostępnia Home Assistant.
 | Rooms and the boiler | każdy termostat VT tak, jak widzi go kocioł: czy grzeje teraz, jego obieg, czy najbardziej potrzebuje tam ciepła, ile brakuje mu do nastawy, jego okno |
 | Hot water | ciepła woda teraz, ostatnie ładowania i prośba **Grzej wodę teraz**: czy jest włączona, dlaczego naciśnięcie byłoby teraz odrzucone i jak skończyła się ostatnia |
 | Boiler settings | obowiązujące ustawienia, pogrupowane jak menu ustawień: każda wartość z jednostką, wartością domyślną i tym, czy się od niej różni. Może podać tylko jedną grupę |
+
+Zapytaj „Czemu sterowanie nie działa?”, a narzędzie Boiler status wymieni każdą blokadę, tak jak
+**Stan sterowania**, także gdy sterowanie jest wyłączone. Gdy sterowanie oddało kocioł na stałe, do
+czasu wyłączenia i włączenia go przez ciebie, narzędzie nazwie alarm, który to spowodował.
+
+W domu, w którym jakiś obieg ma własną wodę, narzędzie Boiler status podaje, czyją wodę kocioł daje
+teraz i dla których pokoi ([Temperatura wody](#44-temperatura-wody)). Przy obiegu mieszanym przez
+kocioł podaje też jego stan. Narzędzie Rooms and the boiler mówi wtedy, za czym idzie woda każdego
+pokoju: za krzywą główną, własną krzywą czy stałą temperaturą.
 
 Narzędzie Boiler status podaje też odcięcie zewnętrzne: czy teraz wstrzymuje, czy by wstrzymało, z
 progiem, pasmem, temperaturą zewnętrzną, jej źródłem i od kiedy ([Odcięcie zewnętrzne](#odcięcie-zewnętrzne)).
@@ -2969,12 +3159,15 @@ Assistanta.
 
 Dla każdego obiegu za zaworem mieszającym narzędzie Heating curve podaje, czy jego woda jest stała,
 czy według własnej krzywej, oraz stałą wodę albo nachylenie i przesunięcie. Dla każdego takiego
-obiegu podaje też jego najwyższą wodę, jego wodę teraz i 5 °C, które woda kotła trzyma ponad nią.
+obiegu podaje też jego najwyższą wodę, jego wodę teraz i nadwyżkę, czyli o ile cieplejsza od niej
+jest woda kotła (ustawiasz ją, od 0 do 20 K). Każdy inny obieg z własną wodą podaje tak samo, tylko
+bez jego wody teraz, a nadwyżkę tylko tam, gdzie obieg ma mieszacz.
 
-Narzędzie Boiler settings podaje też wartości, które wtyczka czyta albo wylicza, z tym, skąd
-pochodzą. Są to na przykład progi VT, stan odcięcia zewnętrznego teraz i temperatura zewnętrzna,
-którą czyta, przytrzymanie „wyłącz” z VT albo liczba godzin średniej zewnętrznej, odczytana z
-pokoi całego domu.
+Narzędzie Boiler settings podaje też wartości budynku, na przykład straty ciepła. Pierwszą,
+przybliżoną wartość oznacza jako wczesną i nieużywaną. Podaje też wartości, które wtyczka czyta albo
+wylicza, z tym, skąd pochodzą. Są to na przykład progi VT, stan odcięcia zewnętrznego teraz i
+temperatura zewnętrzna, którą czyta, przytrzymanie „wyłącz” z VT albo liczba godzin średniej
+zewnętrznej, odczytana z pokoi całego domu.
 
 Nazwy narzędzi są po angielsku w każdym języku. Odpowiedzi są w twoim języku i twojej jednostce (°C
 albo °F) tam, gdzie wtyczka ma słowa; każda wartość ma też swój kod.
@@ -3443,7 +3636,7 @@ niezależnie od pozostałych:
 Przekaźnik zamiast tego przechodzi w swój stan „Przekaźnik po oddaniu sterowania”.
 
 Obieg za zaworem mieszającym prowadzonym przez wtyczkę też jest oddawany, przy zatrzymaniu Home
-Assistanta jako pierwszy: sterownik dostaje z powrotem temperaturę zadaną, którą miał, zanim
+Assistanta jako pierwszy: regulator dostaje z powrotem temperaturę zadaną, którą miał, zanim
 przejęło go sterowanie, nigdy powyżej najwyższej temperatury wody obiegu; zawór prowadzony
 położeniem zostaje zamknięty — podłoga bez ciepła zamiast za gorącej
 ([4.10](#obieg-za-zaworem-mieszającym)). Nieudany zapis jest tam ponawiany w następnym kroku —
@@ -3853,7 +4046,7 @@ Alarmy sterowania mają nazwy „Sterowanie: …”.
 | Sterowanie: woda zmieszana za gorąca | obieg za zaworem mieszającym prowadzonym przez wtyczkę: jego woda zmieszana przez minutę o 2 °C powyżej najwyższej temperatury wody obiegu. Sterowanie zamyka zawór, na ile może, aż woda wróci do niej lub niżej ([4.10](#obieg-za-zaworem-mieszającym)) |
 | Sterowanie: utracony czujnik wody zmieszanej | wody zmieszanej tego obiegu nie da się odczytać: niedostępna, nieznana albo zbyt długo bez odczytu. Sterowanie zamyka zawór, na ile może, aż odczyt wróci; sprawdź czujnik |
 | Sterowanie: oddany obieg mieszany przez kocioł | wtyczka nie ustawia już wody obiegu mieszanego przez kocioł i mówi dlaczego. Urządzenie nie odesłało wody ustawionej przez wtyczkę. Inny sterownik zmienia jego wodę albo przełącznik. Przełącznik nie przyjął polecenia. Został włączony, a kocioł go nie prowadzi. Kocioł zgłasza, że nie ma drugiego obiegu. Encja nie przyjmuje wody do najwyższej temperatury obiegu. Jego encje są niedostępne albo kocioł nie potwierdził, że ma ten obieg (`out_of_reach`). Albo jest błąd we wtyczce. Pozostałe obiegi działają dalej. Zgłoszenie w Naprawach wymienia obieg ([4.10](#obieg-mieszany-przez-kocioł)) |
-| Sterowanie: zawór mieszający się nie zamyka, woda kotła ograniczona | woda zmieszana wciąż za gorąca 3 minuty po zamknięciu albo zawór nie może dostać polecenia zamknięcia: sterownik, którego najniższa temperatura jest powyżej najwyższej obiegu. Przy zaworze prowadzonym położeniem i utraconym czujniku także zamknięcie, którego nie udało się wysłać przez 3 minuty, gdy ostatnie polecenie zostawiło zawór otwarty, albo ostatnie podane położenie wciąż powyżej 5 % po 3 minutach. Woda kotła jest ograniczona do najwyższej temperatury wody tego obiegu, aż to minie; sprawdź zawór i jego siłownik, zakres sterownika oraz to, czy działa ogranicznik bezpieczeństwa podłogi |
+| Sterowanie: zawór mieszający się nie zamyka, woda kotła ograniczona | woda zmieszana wciąż za gorąca 3 minuty po zamknięciu albo zawór nie może dostać polecenia zamknięcia: regulator, którego najniższa temperatura jest powyżej najwyższej obiegu. Przy zaworze prowadzonym położeniem i utraconym czujniku także zamknięcie, którego nie udało się wysłać przez 3 minuty, gdy ostatnie polecenie zostawiło zawór otwarty, albo ostatnie podane położenie wciąż powyżej 5 % po 3 minutach. Woda kotła jest ograniczona do najwyższej temperatury wody tego obiegu, aż to minie; sprawdź zawór i jego siłownik, zakres regulatora oraz to, czy działa ogranicznik bezpieczeństwa podłogi |
 
 Zgłoszenia w Naprawach dotyczące sterowania:
 
@@ -3885,9 +4078,9 @@ Zgłoszenia w Naprawach dotyczące sterowania:
 | Sterowanie czeka: czy kocioł jest niskotemperaturowy, czy standardowy? | ustawienia mówią, że kocioł nie kondensuje, ale nie, jakiego jest rodzaju. Odpowiedz w formularzu zgłoszenia, z najniższą temperaturą wody z instrukcji kotła ([4.4](#44-temperatura-wody)); wcześniej zapisana wartość działa dopiero po jej potwierdzeniu. Monitorowanie trwa dalej |
 | Część reakcji na alarmy nie jest już dostępna | te alarmy teraz tylko informują; wtyczka wyłącza grzanie tylko wtedy, gdy sam kocioł zgłasza usterkę, która go zatrzymuje |
 | Woda kotła za niska dla zaworu mieszającego | ostrzeżenie, osobne dla każdego obiegu za zaworem mieszającym prowadzonym przez wtyczkę: jego najwyższa temperatura wody plus jego zapas (na początku 5 °C) jest wyższa niż najwyższa temperatura wody kotła albo obiegu prosto z kotła. W najzimniejsze dni temu obiegowi może zabraknąć. Podnieś to maksimum, jeśli instalacja na to pozwala, albo obniż maksimum obiegu mieszanego. Jest sprawdzane przy każdym starcie wtyczki, także po zapisie ustawień, i znika przy jej zatrzymaniu |
-| Sterownik zaworu mieszającego nie zejdzie dość nisko | ostrzeżenie, osobne dla każdego obiegu za zaworem mieszającym prowadzonym przez wtyczkę, którego sterownik ma najniższą temperaturę powyżej najwyższej temperatury wody obiegu. Pojawia się po minucie przy włączonym sterowaniu. Wtyczka nie może więc ustawić tam temperatury obiegu ani zamknąć przez niego zaworu; najwyżej prosi o najniższą wartość sterownika. Gdy woda zmieszana zrobi się za gorąca albo zniknie jej czujnik, a sterownik chce więcej niż ta najwyższa wartość, woda kotła jest zamiast tego trzymana na tej najwyższej wartości, więc grzejniki na tym samym kotle też dostają chłodniejszą wodę. Popraw zakres sterownika, by przyjmował wartości poniżej najwyższej temperatury wody, i sprawdź, na jaką temperaturę jest ustawiony. Znika samo |
-| Ustaw sterownik zaworu mieszającego ręcznie | sterownik zaworu mieszającego, który wtyczka trzymała, a jego oddanie się nie udało albo nie zostało zrobione, i wtyczka już nim nie steruje. Wtyczka nic tam teraz nie zapisuje. Ustaw sterownik na temperaturę ze zgłoszenia albo na inną, odpowiednią dla jego obiegu. Podana temperatura to ta sprzed sterowania, nigdy wyższa niż najwyższa temperatura wody obiegu. Gdy nie jest znana, na przykład dla zaworu trzymanego przez wcześniejszą wersję, zgłoszenie prosi o temperaturę odpowiednią dla obiegu, nigdy wyższą niż najwyższa, jaką mogą dostać podłoga albo grzejniki. Jest jedno zgłoszenie na zawór i zostaje, aż je potwierdzisz. Po restarcie wraca tylko wtedy, gdy je utracono, na przykład przez zanik prądu, zanim Home Assistant je zapisał. Znika też samo, gdy obieg przejmie zawór z powrotem |
-| Zamknij zawór mieszający ręcznie | to samo dla zaworu prowadzonego położeniem: może zostać częściowo otwarty, bez niczego, co go reguluje, a obieg za nim, na przykład podłoga, może dostać za gorącą wodę; chroni go tylko jego własny ogranicznik temperatury. Zamknij go ręcznie albo oddaj pod własny sterownik, potem potwierdź w zgłoszeniu. Jest jedno zgłoszenie na zawór i zostaje, aż je potwierdzisz. Po restarcie wraca tylko wtedy, gdy je utracono, na przykład przez zanik prądu, zanim Home Assistant je zapisał |
+| Regulator zaworu mieszającego nie zejdzie dość nisko | ostrzeżenie, osobne dla każdego obiegu za zaworem mieszającym prowadzonym przez wtyczkę, którego regulator ma najniższą temperaturę powyżej najwyższej temperatury wody obiegu. Pojawia się po minucie przy włączonym sterowaniu. Wtyczka nie może więc ustawić tam temperatury obiegu ani zamknąć przez niego zaworu; najwyżej prosi o najniższą wartość regulatora. Gdy woda zmieszana zrobi się za gorąca albo zniknie jej czujnik, a regulator chce więcej niż ta najwyższa wartość, woda kotła jest zamiast tego trzymana na tej najwyższej wartości, więc grzejniki na tym samym kotle też dostają chłodniejszą wodę. Popraw zakres regulatora, by przyjmował wartości poniżej najwyższej temperatury wody, i sprawdź, na jaką temperaturę jest ustawiony. Znika samo |
+| Ustaw regulator zaworu mieszającego ręcznie | regulator zaworu mieszającego, który wtyczka trzymała, a jego oddanie się nie udało albo nie zostało zrobione, i wtyczka już nim nie steruje. Wtyczka nic tam teraz nie zapisuje. Ustaw regulator na temperaturę ze zgłoszenia albo na inną, odpowiednią dla jego obiegu. Podana temperatura to ta sprzed sterowania, nigdy wyższa niż najwyższa temperatura wody obiegu. Gdy nie jest znana, na przykład dla zaworu trzymanego przez wcześniejszą wersję, zgłoszenie prosi o temperaturę odpowiednią dla obiegu, nigdy wyższą niż najwyższa, jaką mogą dostać podłoga albo grzejniki. Jest jedno zgłoszenie na zawór i zostaje, aż je potwierdzisz. Po restarcie wraca tylko wtedy, gdy je utracono, na przykład przez zanik prądu, zanim Home Assistant je zapisał. Znika też samo, gdy obieg przejmie zawór z powrotem |
+| Zamknij zawór mieszający ręcznie | to samo dla zaworu prowadzonego położeniem: może zostać częściowo otwarty, bez niczego, co go reguluje, a obieg za nim, na przykład podłoga, może dostać za gorącą wodę; chroni go tylko jego własny ogranicznik temperatury. Zamknij go ręcznie albo oddaj pod własny regulator, potem potwierdź w zgłoszeniu. Jest jedno zgłoszenie na zawór i zostaje, aż je potwierdzisz. Po restarcie wraca tylko wtedy, gdy je utracono, na przykład przez zanik prądu, zanim Home Assistant je zapisał |
 
 **Nie udało się jeszcze oddać kotła**, w całości:
 
@@ -4174,7 +4367,7 @@ domyślnie wyłączone.
 | Woda z krzywej teraz | woda, jaką daje teraz krzywa wtyczki, przy temperaturze zewnętrznej, której używa krzywa, trzymana między najniższą a najwyższą wodą — także przy wyłączonym sterowaniu, więc możesz ją pokazać na jednym wykresie obok wody, na której kocioł pracuje dziś. Jej atrybuty podają nachylenie, przesunięcie, wygięcie, najniższą i najwyższą wodę (bez najniższej, gdy jej nie wpisano), użytą temperaturę zewnętrzną i jej źródło; rampy ani potrzeby obiegu nie ma w wartości. **Steruje kotłem** jest wyłączone, gdy sterowanie jest wyłączone: wartość jest wtedy tylko podglądem. W odróżnieniu od **Nastawy zasilania ze sterowania** nigdy nie jest tym, co dostał kocioł; nie przy przekaźniku |
 | Wezwanie do grzania | włączone, gdy wtyczka wzywa kocioł do grzania, wyłączone z powodem, gdy nie; przy zmianie wysyłane jest zdarzenie |
 | Odcięcie zewnętrzne | tylko przy włączonym sterowaniu i opcji: włączony, gdy sterowanie wstrzymuje centralne ogrzewanie, bo na zewnątrz jest cieplej niż próg. Atrybuty podają status, od kiedy, próg, pasmo, odczytaną temperaturę zewnętrzną i jej źródło ([Odcięcie zewnętrzne](#odcięcie-zewnętrzne)) |
-| Nie daje ciepła | włączone, gdy pokój woła o ciepło, a kocioł go nie daje, z powodem; niedostępne, gdy sterowanie jest wyłączone — dla algorytmów stref ([Nie daje ciepła](#nie-daje-ciepła)) |
+| Nie daje ciepła | włączone, gdy pokój woła o ciepło, a kocioł go nie daje, z powodem, także w przerwach, które kocioł robi sam, przy ustawieniu **Licz przerwy, które kocioł robi sam**; niedostępne, gdy sterowanie jest wyłączone — dla algorytmów stref ([Nie daje ciepła](#nie-daje-ciepła)) |
 | Wołające o ciepło | pokoje wołające teraz, które to są i na jakich obiegach |
 | Sterowanie: … (czujniki binarne) | alarmy sterowania: zapis nieudany lub zignorowany, inny sterownik, oddanie nieudane, utrata łączności z kotłem, oddane, a w pomieszczeniu grozi mróz, i pozostałe. Alarmy zaworu mieszającego i obiegu mieszanego przez kocioł są tylko wtedy, gdy taki obieg jest ustawiony |
 | Wyzeruj zmierzone straty ciepła, Wyzeruj zmierzony próg grzania | zapominają zmierzone wartości budynku; dni sprzed nie liczą się już. Tylko administratorzy i automatyzacje |
@@ -4232,9 +4425,9 @@ bramki nic nie ma, a moc elektryczna kotła tylko przy przekaźniku.
 
 - **Poziom szczegółowości** — prosty (domyślnie) albo zaawansowany. Zmienia tylko to, które pola
   widzisz, nigdy działanie wtyczki; sama zmiana poziomu niczego nie przeładowuje przy **Zapisz i
-  zakończ**.
+  zakończ**. **Dodaj obieg** i obiegi poza pierwszym są w menu tylko na poziomie zaawansowanym.
 - **Przywróć domyślne ustawienia zaawansowane** — pokazane przy przejściu na prosty. Przywraca
-  progi spalin, nastawę „wyłączone”, reakcje na alarmy
+  progi spalin, nastawę „wyłączone”, reakcje na alarmy, **Licz przerwy, które kocioł robi sam**
   oraz rampę i odstęp decyzji ze strony Smart Boiler, a przy zapisie przeładowuje
   integrację. To, co powiedziałeś o instalacji, zostaje: sygnały, kocioł, obiegi, progi
   ciśnienia. Bez zaznaczenia ustawienia zaawansowane działają dalej, ukryte; menu pokazuje wtedy
@@ -4345,7 +4538,8 @@ bramki nic nie ma, a moc elektryczna kotła tylko przy przekaźniku.
   ręcznie albo zapisane przed tym sprawdzeniem — blokują sterowanie ([7.2](#72-sterowanie)).
   Odczyt zwrotny może nadal być encją, do której pisze sterowanie: encją nastawy dla nastawy,
   przełącznikiem grzania dla włączenia grzania. Pokazuje wtedy wartość jako niepotwierdzoną.
-- **Pompa pracuje** — OpenTherm nie ma standardowego bitu pompy, więc wiele kotłów go nie podaje.
+- **Pompa pracuje** — własna pompa grzewcza kotła, nigdy pompa obiegu ani zasobnika. OpenTherm nie
+  ma standardowego bitu pompy, więc wiele kotłów go nie podaje.
   Bez sygnału, gdy palnik pali, rysunek instalacji pokazuje wodę w ruchu w obiegach, w których
   pokój jest otwarty, albo na ciepłą wodę, ale tylko tam, gdzie wie, co palnik grzeje: grzejniki
   czy ciepłą wodę. Kocioł z ciepłą wodą bez sygnału ciepłej wody albo
@@ -4359,6 +4553,13 @@ bramki nic nie ma, a moc elektryczna kotła tylko przy przekaźniku.
   przepływie jest wyłączone. Zaznacz też tam, gdzie woda ma drogę, której wtyczka nie widzi, na
   przykład grzejnik poza VT: ostrzeżenie liczy tylko zawory i przekaźniki pokoi. Domyślnie
   niezaznaczone. Zły wybór daje fałszywe ostrzeżenia albo przemilcza prawdziwe.
+- **Licz przerwy, które kocioł robi sam** — tylko na poziomie zaawansowanym, pokazane, gdy
+  sterowanie jest ustawione, wskazane są **Płomień** i **Pompa pracuje**, a wyłączenie ciepłej
+  wody wynika z jej sygnału albo kocioł jej nie grzeje. Włącza **Nie daje ciepła** także
+  wtedy, gdy kocioł sam robi przerwę, a jego pompa stoi. Domyślnie wyłączone. Najpierw ustaw
+  SmartPI i nie używaj tego przy buforze ani sprzęgle hydraulicznym: ryzyko i sposób opisuje
+  [Przerwy, które kocioł robi sam](#przerwy-które-kocioł-robi-sam). Zły wybór robi pokoje
+  zimniejsze albo mówi nieprawdę.
 - **Czujnik temperatury zewnętrznej** — szablon przechodzący na prognozę ukrywa awarię czujnika,
   a sprawdzenie porównuje wtedy prognozę z prognozą. Prognozę wskaż w encji pogody. Czujnik jest
   sprawdzany z encją pogody: zawieszony, odbiegający albo pokazujący samą prognozę jest wskazywany.
@@ -4460,10 +4661,16 @@ temperatury zewnętrznej dla domu z pokojami z podłogówką w [4.4](#44-tempera
 zaworem mieszającym prowadzonym przez wtyczkę — jego woda, krzywa, czujnik, napęd i ogranicznik
 bezpieczeństwa podłogi, z ryzykiem każdego — w [4.10](#obieg-za-zaworem-mieszającym). Poza tym:
 
+- **Dodaj obieg** — w menu ustawień, na poziomie zaawansowanym, dopóki nie ma czterech obiegów
+  ([4.10](#410-obiegi-i-strefy)).
 - **Dodaj pokoje z obszaru** — skrót: pokoje z obszaru zostają dodane do listy obiegu przy
   zapisie ([4.10](#410-obiegi-i-strefy)).
 - **Z nich: podłogówka** — przy jednym obiegu: spośród wszystkich pokoi; obowiązuje ich
-  wykładnik krzywej.
+  wykładnik krzywej. Oznaczone później nie zmieniają nachylenia własnej krzywej obiegu; gdy jest
+  za strome dla podłogi, formularz raz o tym ostrzega ([4.10](#410-obiegi-i-strefy)).
+- **Nastawa zaworu** — temperatura ustawiona na termostatycznym zaworze mieszającym (stałym);
+  wymagana dla tego typu. Mówi pokojom, jaką wodę dostają, więc wpisz prawdziwą nastawę zaworu
+  ([4.10](#410-obiegi-i-strefy)).
 - **Najwyższa temperatura wody** — 70 °C, gdy puste; kocioł może ją przekroczyć o własną
   histerezę. Przy pętlach podłogowych bez własnego mieszacza jej opis prosi o granicę podłogi od
   instalatora albo z instrukcji; powyżej 55 °C raz prosi o potwierdzenie, nazywając ryzyko

@@ -57,7 +57,7 @@
                 "required": true,
                 "default": "advanced",
                 "label": "Level of detail",
-                "helper": "Simple shows the main settings, advanced all of them."
+                "helper": "Simple shows the main settings, advanced all of them, “Add circuit” too."
               },
               {
                 "selector": {
@@ -504,7 +504,7 @@
                 "required": false,
                 "optional": true,
                 "label": "Pump running",
-                "helper": "On while the heating pump runs, where the boiler reports it (many do not). Turns on the low-flow warning. Without it, water is drawn only while the burner burns, to circuits with a room open or to hot water; with it, after a burn too."
+                "helper": "On while the boiler's own heating pump, not a circuit's, runs (many do not report it). Turns on the low-flow warning. Without it, water is drawn only in a burn, to circuits with a room open or to hot water; with it, after a burn too."
               },
               {
                 "selector": {
@@ -1376,7 +1376,7 @@
                 "required": false,
                 "optional": true,
                 "label": "Circuit flow sensor",
-                "helper": "This circuit's own flow: after its valve, or after a buffer or a separator. Empty: a straight circuit's is the boiler's. A mixing valve the plugin runs needs it: too hot a minute, or lost, and the valve closes. Never the boiler's flow."
+                "helper": "A valve the plugin runs requires it: too hot a minute, or lost, and the valve closes. This circuit's own flow: after its valve, or after a buffer or a separator. Empty: a straight circuit's is the boiler's. Never the boiler's flow."
               },
               {
                 "selector": {
@@ -1426,7 +1426,7 @@
             },
             "errors": {},
             "error_texts": {},
-            "token": "e29c445fc5697dc6"
+            "token": "97845f3289205e69"
           }
         ]
       },
@@ -1628,8 +1628,8 @@
                 },
                 "required": false,
                 "optional": true,
-                "label": "Fixed temperature",
-                "helper": "The thermostatic mixing valve's setting; required for this type. It tells the rooms what water they get: the lower of the boiler's and this."
+                "label": "Valve setting",
+                "helper": "The temperature set on the thermostatic mixing valve; required for this type. It tells the rooms what water they get: the lower of the boiler's and this."
               },
               {
                 "selector": {
@@ -1652,7 +1652,7 @@
                 "required": false,
                 "optional": true,
                 "label": "Circuit flow sensor",
-                "helper": "This circuit's own flow: after its valve, or after a buffer or a separator. Empty: a straight circuit's is the boiler's. A mixing valve the plugin runs needs it: too hot a minute, or lost, and the valve closes. Never the boiler's flow."
+                "helper": "A valve the plugin runs requires it: too hot a minute, or lost, and the valve closes. This circuit's own flow: after its valve, or after a buffer or a separator. Empty: a straight circuit's is the boiler's. Never the boiler's flow."
               },
               {
                 "selector": {
@@ -1705,7 +1705,7 @@
             },
             "errors": {},
             "error_texts": {},
-            "token": "76aee0b76aa5a643"
+            "token": "42936bdc27ca36ed"
           }
         ]
       },
@@ -1889,7 +1889,7 @@
                 "required": false,
                 "optional": true,
                 "label": "Circuit flow sensor",
-                "helper": "This circuit's own flow: after its valve, or after a buffer or a separator. Empty: a straight circuit's is the boiler's. A mixing valve the plugin runs needs it: too hot a minute, or lost, and the valve closes. Never the boiler's flow."
+                "helper": "A valve the plugin runs requires it: too hot a minute, or lost, and the valve closes. This circuit's own flow: after its valve, or after a buffer or a separator. Empty: a straight circuit's is the boiler's. Never the boiler's flow."
               },
               {
                 "selector": {
@@ -1922,7 +1922,7 @@
             },
             "errors": {},
             "error_texts": {},
-            "token": "fa7b618a4f5d1655"
+            "token": "6c44e4d60a922f0f"
           }
         ]
       },

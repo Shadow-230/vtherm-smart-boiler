@@ -194,7 +194,7 @@
     "state_regulating": "reguluje",
     "state_held": "wstrzymany: kocioł teraz nie grzeje",
     "state_full_open": "otwarty w pełni, wciąż poniżej zadanej",
-    "state_no_value": "sterownik nie przyjmuje żadnej wartości do najwyższej temperatury obiegu",
+    "state_no_value": "regulator nie przyjmuje żadnej wartości do najwyższej temperatury obiegu",
     "safety_too_hot": "zawór zamknięty dla bezpieczeństwa: woda zmieszana za gorąca",
     "safety_sensor_lost": "zawór zamknięty dla bezpieczeństwa: utracony czujnik wody zmieszanej",
     "not_closing": "zawór się nie zamyka: woda kotła ograniczona do najwyższej temperatury tego obiegu",

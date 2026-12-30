@@ -2008,3 +2008,81 @@ def test_the_english_latch_texts_end_by_pointing_to_the_button() -> None:
     for key in ("control_latched", "control_latched_switch", "control_latched_probe"):
         body = issues[key]["fix_flow"]["step"]["confirm"]["description"].lower()
         assert "steps aside again" in body, key
+
+
+def _both_flows(language: str, tail: str) -> dict[str, str]:
+    """The texts of the config flow and the options flow whose key ends with ``tail``."""
+    found = {k: v for k, v in flatten(_texts(language)).items() if k.endswith(tail)}
+    assert {key.split(".")[0] for key in found} == {"config", "options"}, (language, tail)
+    return found
+
+
+@pytest.mark.parametrize("language", ALL_LANGUAGES)
+def test_the_steep_floor_slope_warning_is_told_in_both_flows(language: str) -> None:
+    """The circuit's form warns once of a floor that keeps a steep curve: its text names the slope
+    and, being a warning, in English says the answers can be submitted again."""
+    texts = _both_flows(language, ".error.floor_slope_kept")
+    assert set(texts) == {"config.error.floor_slope_kept", "options.error.floor_slope_kept"}
+    for key, text in texts.items():
+        assert "{kept_slope}" in text, key
+        assert set(PLACEHOLDER.findall(text)) == {"kept_slope"}, key
+        if language == "en.json":
+            assert "Submit again" in text, key
+
+
+@pytest.mark.parametrize("language", ALL_LANGUAGES)
+def test_the_circuit_form_texts_name_the_valve_setting_and_what_a_valve_requires(
+    language: str,
+) -> None:
+    english = language == "en.json"
+    label = "Valve setting" if english else "Nastawa zaworu"
+    for key, text in _both_flows(language, ".circuit.data.fixed_temperature").items():
+        assert text == label, key
+    # The highest water's text is not asserted: it keeps its settled safety wording.
+    for key, text in _both_flows(language, ".circuit.data_description.flow_entity").items():
+        assert text.strip(), key
+        assert ("requires it" if english else "wymaga") in text, key
+    for key, text in _both_flows(language, ".circuit.data_description.mixing_target").items():
+        assert text.strip(), key
+        assert ("requires" if english else "wymaga") in text, key
+    add = "Add circuit" if english else "Dodaj obieg"
+    for key, text in _both_flows(language, ".data_description.level").items():
+        assert add in text, key
+
+
+def test_the_polish_mixing_valve_texts_say_regulator_never_sterownik() -> None:
+    """The mixing valve's controller is a "regulator" in Polish — "sterownik" is the word for the
+    other automation that runs a circuit or the boiler."""
+    pl = _texts("pl.json")
+    issues = pl["issues"]
+    drive = {
+        key: text for key, text in flatten(pl).items() if key.endswith("drive_state.state.no_value")
+    }
+    assert drive
+    shown = json.loads((FRONTEND_TRANSLATIONS / "pl.json").read_text(encoding="utf-8"))
+    [page_key] = [k for k in flatten(shown) if k.endswith("state_no_value")]
+    page = {"state_no_value": flatten(shown)[page_key]}
+    mixing = {
+        key: flatten(issues[key])
+        for key in (
+            "mixing_controller_range",
+            "mixing_left_target",
+            "mixing_left_target_unknown",
+            "mixing_left_valve",
+        )
+    }
+    texts = {
+        **{
+            f"issues.{key}.{sub}": text
+            for key, found in mixing.items()
+            for sub, text in found.items()
+        },
+        **drive,
+        "page.state_no_value": page["state_no_value"],
+    }
+    for key, text in texts.items():
+        assert "sterownik" not in text.lower(), (key, text)
+    for key in ("mixing_controller_range", "mixing_left_target", "mixing_left_target_unknown"):
+        assert any("regulator" in text.lower() for text in mixing[key].values()), key
+    assert "regulator" in page["state_no_value"].lower()
+    assert all("regulator" in text.lower() for text in drive.values())
