@@ -1,7 +1,7 @@
 """W64.5 (``docs/en/development/plans/plan-w64-boiler-pause.md``): the simulator's action
 ``set_lockout`` takes an optional field ``pump_stands`` — whether the boiler's pump stands in the
 restart wait (``BoilerProfile.pump_stands_in_wait``, test-only, off by default). Left out, the
-action changes only the lockout, as before; wrong values are refused and change nothing."""
+pump runs in the wait, as on every profile; wrong values are refused and change nothing."""
 
 from __future__ import annotations
 
@@ -41,16 +41,16 @@ async def test_the_field_sets_and_clears_the_option_and_the_lockout_goes_with_it
     assert boiler(hass).pump_stands_in_wait is False
 
 
-async def test_a_lockout_set_without_the_field_keeps_what_was_set(
+async def test_a_lockout_set_without_the_field_puts_the_profiles_own_pump_back(
     hass: HomeAssistant, freezer
 ) -> None:
-    """J4 puts a boiler's own lockout back with only ``seconds``: the option a scenario set stays
-    as it is, neither cleared nor set by that."""
+    """J4 puts a boiler's own lockout back with only ``seconds``: the pump goes back with it, so
+    that no later scenario runs on a pump that stands."""
     await setup_sim(hass, freezer, gateway=False)
     await scenario(hass, "set_lockout", seconds=1200, pump_stands=True)
     await scenario(hass, "set_lockout", seconds=180)
     assert boiler(hass).anti_cycle_s == 180.0
-    assert boiler(hass).pump_stands_in_wait is True
+    assert boiler(hass).pump_stands_in_wait is False
 
 
 @pytest.mark.parametrize("wrong", ["banana", [True], {"on": True}, None, "maybe"])
