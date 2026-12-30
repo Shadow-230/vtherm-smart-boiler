@@ -21,9 +21,9 @@
 # full-set-<tree>, kept 7 days), and a later run on the same tree — the push after a merge, the
 # pull request from qas into main — confirms: each Python job installs its packages as always
 # and skips its lint, types and tests only where it installed the very packages the marked run
-# tested with; the page's two jobs skip theirs on the marker. Any doubt runs the tests. The
-# owner's repository variable CI_FULL_SET_EVERYWHERE, set to true, runs the full set
-# everywhere, with no marker.
+# tested with; the page's jobs, the browser's two among them, skip theirs on the marker. Any
+# doubt runs the tests. The owner's repository variable CI_FULL_SET_EVERYWHERE, set to true, runs
+# the full set everywhere, with no marker.
 #
 # The early warnings (newest vtherm_api; newest VT and SmartPI releases; newest VTherm Dashboard
 # SDK, VD7) tell of a change upstream, not of ours (PB-85): a small job compares the newest
@@ -32,6 +32,12 @@
 # GitHub runs from the default branch, main, and by hand with early_warnings set to always.
 # The tests run on every CPU (pytest-xdist). Actions are pinned to full commits (PB-86); the
 # comment names the version.
+# The Python tests run on GitHub's free ARM machines, ubuntu-24.04-arm (W65,
+# docs/en/development/plans/plan-w65-faster-tests.md): four tests run side by side there and two on
+# ubuntu-latest, and the slowest part takes about half the time. Every other job stays on
+# ubuntu-latest, x64: the page and the browser, which gain nothing on ARM, and the small jobs. So do
+# the early warnings, and by them every test still runs on x64 once a week, on the supported Home
+# Assistant version.
 # The tests are CPU-bound, so a run is split across jobs side by side (2026-11-18): for each
 # Home Assistant version, the lint, types and core tests, and every other test dealt into equal
 # parts — part K of N takes every N-th test (--part K/N, tests/parts.py), so every file, a heavy
@@ -49,7 +55,7 @@
 # required job waits for; and so has the page in a browser (plan-dashboard-ui.md, U7): the Boiler
 # page's views (T3) and the plugin in the real VTherm Dashboard (T2) — the release
 # scripts/bootstrap_dashboard.sh names, fetched on GitHub's servers by its SHA-256 —, in headless
-# Chromium, the screenshots kept with the run.
+# Chromium, each suite in a job of its own side by side (W65), the screenshots kept with the run.
 name: Tests
 
 on:
@@ -190,12 +196,14 @@ jobs:
   # closed, as that plugin keeps them; every other test with it). W37: every part installs its
   # packages as always, then lists what it really installed; only where a marker was accepted
   # and that list is the one the marked run tested with does it skip its lint, types and tests,
-  # and hand on a "confirmed" file in the place of its coverage.
+  # and hand on a "confirmed" file in the place of its coverage. On ARM (W65), the core job with
+  # the rest: all jobs of a version must install the same packages for a marker, and two kinds of
+  # machine could install two sets.
   parts:
     name: ${{ matrix.label }} – ${{ matrix.part == 'core' && 'core' || format('part {0} of 6', matrix.part) }}
     needs: select
     if: needs.select.outputs.run == 'true'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04-arm
     timeout-minutes: 30
     strategy:
       fail-fast: false
@@ -349,13 +357,20 @@ jobs:
   # T2 and T3 (docs/en/development/plans/plan-dashboard-ui.md): the browser of the Playwright the
   # lock file pins, the VTherm Dashboard's release checked against its SHA-256 (the owner's
   # consent of 2026-12-07, decision 4); a suite that cannot run fails here (E2E_REQUIRED). W37:
-  # on an accepted marker every step but the first is skipped, as in the page's job.
+  # on an accepted marker every step but the first is skipped, as in the page's job. W65: one job
+  # per suite, "dashboard" (T2) and "page" (T3), each with the checks' own tests first; the matrix
+  # names every suite of frontend/e2e/run.mjs (a test holds the two together), and the job's result
+  # is a success only where both passed.
   browser:
-    name: The Boiler page in a browser
+    name: The Boiler page in a browser – ${{ matrix.suite }}
     needs: select
     if: needs.select.outputs.run == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [dashboard, page]
     defaults:
       run:
         working-directory: frontend
@@ -392,12 +407,14 @@ jobs:
         run: npm run build
       - name: The page and the dashboard in the browser
         if: needs.select.outputs.marker_ok != 'true'
-        run: E2E_REQUIRED=1 npm run e2e
+        env:
+          SUITE: ${{ matrix.suite }}
+        run: E2E_REQUIRED=1 npm run e2e -- "$SUITE"
       - name: Screenshots
         if: always() && needs.select.outputs.marker_ok != 'true'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: screenshots
+          name: screenshots-${{ matrix.suite }}
           path: .tmp/screenshots/
           include-hidden-files: true
           if-no-files-found: ignore
@@ -408,12 +425,12 @@ jobs:
   # scripts/ci_select.py, which the script checks before a test starts: a list it cannot vouch
   # for fails the step, and so the required check. On the supported Home Assistant version only,
   # with no coverage, no file handed on and no marker: the full set runs on both versions
-  # before anything reaches main.
+  # before anything reaches main. On the same machine as the parts (W65).
   documents:
     name: "Documents' tests – not the full set"
     needs: select
     if: needs.select.outputs.documents == 'true'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04-arm
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -604,7 +621,7 @@ jobs:
           merge-multiple: true
           # A folder used for nothing else: no other file can be taken for a part's.
           path: .tmp/full-set
-      # MARKER_OK is the very output the page's two jobs skip on.
+      # MARKER_OK is the very output the page's and the browser's jobs skip on.
       - name: The marker, where every job tested and passed
         id: marker
         env:
@@ -701,7 +718,8 @@ jobs:
 
   # P-109: the newest vtherm_api, beside the pinned one — a failure here is a finding: VT's API
   # changed under the plugin. W37: each early warning runs where the comparison above says its
-  # upstream differs from the pin, or where that comparison itself failed or was cut short.
+  # upstream differs from the pin, or where that comparison itself failed or was cut short. W65:
+  # the early warnings stay on ubuntu-latest, x64, where the parts no longer run.
   latest-vtherm-api:
     name: Early warning – newest vtherm_api – ${{ matrix.part == 'core' && 'core' || format('part {0} of 6', matrix.part) }}
     needs: upstream
@@ -786,7 +804,7 @@ jobs:
   # PB-85: the newest VT and SmartPI releases (and the newest vtherm_api VT runs with) — a
   # failure here is a finding: VT changed under the plugin, not a broken change of ours. SmartPI
   # is fetched only for the test bench's deploy test: the plugin reads nothing of it (I12.9).
-  # Each release tag is resolved to its commit and fetched by that commit.
+  # Each release tag is resolved to its commit and fetched by that commit. On x64, as above.
   latest-vt-smartpi:
     name: Early warning – newest Versatile Thermostat and SmartPI – ${{ matrix.part == 'core' && 'core' || format('part {0} of 6', matrix.part) }}
     needs: upstream
