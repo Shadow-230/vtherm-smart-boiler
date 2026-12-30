@@ -261,7 +261,10 @@ docs/                                     dokumentacja, osobny katalog na każdy
   odczytu, idempotentne, nieniszczące i bez świata zewnętrznego, oraz krótki angielski tekst dla
   modelu: czym jest wtyczka i że jej narzędzia tylko czytają. Argumenty (`probatio`) przyjmuje
   dziennik: `hours`, od 1 do 168, domyślnie 24, i `limit`, od 1 do 200, domyślnie 50; ustawienia
-  przyjmują `group`, jedną grupę odpowiedzi według jej kodu. Narzędzie ustawień (I22.20) podaje
+  przyjmują `group`, jedną grupę odpowiedzi według jej kodu. `control` narzędzia stanu podaje, co
+  wstrzymuje sterowanie, jak Stan sterowania (`blockers`, `latched_by`, każde z tekstami), a
+  `cannot_be_judged` narzędzia alarmów — powód każdego alarmu, gdy jego encja go podaje (`reason`,
+  `reason_text`). Narzędzie ustawień (I22.20) podaje
   obowiązujące ustawienia pogrupowane jak menu ustawień (`config_flow.SETTING_GROUPS`), każdą
   wartość z jednostką, wartością domyślną, tym, czy się od niej różni, i źródłem (`yours`,
   `default` albo `measured` dla wartości budynku), a w `worked_out` to, co wtyczka czyta albo
@@ -1109,8 +1112,11 @@ tylko do odczytu, dla każdego zalogowanego użytkownika, każde odpowiada z dzi
   `samples_hours`); oraz sześć punktów kontrolnych — łączność z kotłem, sygnały, własna usterka
   kotła, ciśnienie wody, stan sterowania, diagnoza kotła —, każdy `ok`, `problem`, `off`,
   `not_set_up` albo `unknown`, nigdy `ok`, gdy jakieś wejście jest nieznane; kody diagnozy to jej
-  werdykt, a przy „warto się przyjrzeć” po nim kody znalezionych problemów (I31.2): nic nie jest tam
-  oceniane, czego wtyczka już nie ocenia;
+  werdykt, a przy „warto się przyjrzeć” po nim kody znalezionych problemów (I31.2); kody
+  sterowania to jego tryb, a po nim blokady, gdy jest `not_allowed`, albo alarmy, które je
+  zatrzasnęły, gdy jest `handed_back` — jedno i drugie to `problem`, tak jak każdy własny alarm
+  sterowania, poza samym startem Home Assistanta, który jest `unknown`; `off`, gdy jest wyłączone i
+  nie ma własnego alarmu: nic nie jest tam oceniane, czego wtyczka już nie ocenia;
 - `vtherm_smart_boiler/zone` (widżet termostatu w panelu) — jeden z termostatów VT według jego wpisu
   konfiguracji (`vt_entry_id`, `thermostatId` podawany przez panel), jego encja klimatu znaleziona w
   rejestrze encji Home Assistanta (`vtherm_link.thermostat_of_entry`): jego rola dla wtyczki

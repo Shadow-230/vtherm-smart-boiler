@@ -8,6 +8,18 @@ are GitHub pre-releases.
 
 ## [Unreleased]
 
+### Changed
+
+- **SmartPI 1.2.1**: the plugin is tested on it. In rooms with SmartPI's hot-water heating, its
+  water sensor and **Gives no heat** picked, SmartPI now makes up for pauses of the boiler under
+  30 minutes, such as heating hot water. A room may then go a little above its setpoint.
+
+### Fixed
+
+- **Blocked control**: AI assistants name what keeps control from running, and why an alarm cannot
+  be judged. On the VTherm Dashboard's Overview, Control needs a look then, and when it gave the
+  boiler back. Before, it was shown as fine.
+
 ## [0.3.2] — 2026-12-30
 
 ### Before you update

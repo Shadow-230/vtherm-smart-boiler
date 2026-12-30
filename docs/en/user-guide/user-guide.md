@@ -2669,8 +2669,10 @@ do not depend on this.
     for example because no room tells whether its valve or relay is open — is not.
   - Then six check points: **Boiler link**, **Signals**, **Boiler fault**, **Water pressure**,
     **Control** and **Boiler diagnosis**. When the diagnosis says the boiler is worth a look, it
-    names the problems it found, such as frequent starts. A check point the plugin cannot judge
-    shows **Not known**, never "fine".
+    names the problems it found, such as frequent starts. **Control** needs a look when an alarm of
+    its own is on, when a blocker keeps it from running, or when it has given the boiler back, not
+    when you switched it off. A check point the plugin cannot judge shows **Not known**, never
+    "fine", and so does **Control** while Home Assistant starts.
 
   The widget reads the plugin's own alarms; it adds none.
 
@@ -2866,8 +2868,8 @@ The plugin has no MCP code of its own: Home Assistant serves its tools.
 
 | Tool | Answers |
 |---|---|
-| Boiler status | whether the burner is on and its modulation, flow and return water, the outdoor temperature, the water pressure, hot water, the state of control with its reasons. Also the restarts of the boiler's interface, and the boiler's failed ignitions and flame losses |
-| Boiler alarms | the alarms and warnings on now, with their reasons, since when and their evidence, and the six check points. The warning about the outdoor sensor names that sensor and the rooms VT has cut |
+| Boiler status | whether the burner is on and its modulation, flow and return water, the outdoor temperature, the water pressure, hot water, the state of control with its reasons and what blocks it. Also the restarts of the boiler's interface, and the boiler's failed ignitions and flame losses |
+| Boiler alarms | the alarms and warnings on now, with their reasons, since when and their evidence, the alarms that cannot be judged now and why, and the six check points. The warning about the outdoor sensor names that sensor and the rooms VT has cut |
 | Boiler journal | what the plugin noted and why, newest first — the last 24 hours by default, at most 7 days |
 | Boiler burner | starts per hour, the median burn, short burns, burner hours, and the boiler diagnosis with its reasons, the days each figure covers, its method and why it is provisional |
 | Boiler analyses | what the tab **Analyses** shows: the burner's starts of the last 28 days, by day and by hour, and this week against the week before. Also the gas against the weather over all days kept, up to a year, watched and under control |
@@ -2875,6 +2877,16 @@ The plugin has no MCP code of its own: Home Assistant serves its tools.
 | Rooms and the boiler | each VT thermostat as the boiler sees it: calling now, its circuit, whether it needs heat most there, how far it is below its setpoint, its window |
 | Hot water | hot water now, the last charges, and the **Heat hot water now** request: whether one is on, why a press would be refused now, and how the last one ended |
 | Boiler settings | the settings in force, grouped as the settings' menu: each value with its unit, its default and whether it differs. It can tell one group only |
+
+Ask "Why does control not run?" and the Boiler status tool names each blocker, as **Control state**
+does, also while control is off. Where control gave the boiler back and stays so until you switch
+it off and on, the tool names the alarm that did it.
+
+In a house where a circuit has water of its own, the Boiler status tool tells whose water the
+boiler gives now, and for which rooms ([The water temperature](#44-the-water-temperature)). With a
+circuit the boiler mixes itself, it tells that circuit's state too. The Rooms and the boiler tool
+then tells what each room's water follows: the main curve, a curve of its own or a fixed
+temperature.
 
 The Boiler status tool also tells the outdoor cut-off: whether it holds now or would hold, with its
 threshold, band, outdoor value, its source and since when ([The outdoor cut-off](#the-outdoor-cut-off)).
@@ -2888,12 +2900,15 @@ with each field it changed, before and after, a temperature in Home Assistant's 
 
 For each circuit behind a mixing valve, the Heating curve tool tells whether its water is fixed or
 on its own curve, and the fixed water or the slope and shift. For each such circuit it also tells its
-highest water, its water now and the 5 °C the boiler's water keeps above it.
+highest water, its water now and its excess: how much warmer the boiler's water is than the
+circuit's (you set it, 0 to 20 K). Each other circuit with water of its own is told the same way,
+without its water now, and with an excess only where it has a mixer.
 
-The Boiler settings tool also tells the values the plugin reads or works out, with where they come
-from. Examples are VT's thresholds, the outdoor cut-off's status now and the outdoor value it
-reads, and the hold of VT's "off" or the outdoor mean's hours, read from the rooms of the whole
-house.
+The Boiler settings tool also tells the building's values, such as the heat loss. A first, rough
+value is marked as early and not used. The tool also tells the values the plugin reads or works out,
+with where they come from. Examples are VT's thresholds, the outdoor cut-off's status now and the
+outdoor value it reads, and the hold of VT's "off" or the outdoor mean's hours, read from the rooms
+of the whole house.
 
 The tools' names are in English in every language. The answers use your language and your unit (°C
 or °F) where the plugin has the words; each value comes with its code too.
