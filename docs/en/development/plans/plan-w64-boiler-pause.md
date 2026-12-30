@@ -22,8 +22,7 @@ Status: where this item stands is on [the board](../plan.md).
 
 ## Start here
 
-Nothing is built. The first step is the owner's answer to W64-Q1 and his yes to the plan (🔒). Then
-W64.1 and on, in order. No other item has to come first ("Beside the other items", below).
+The owner chose (a) and gave his yes to the code on 2026-12-30. Work goes on at the first step without ✅. No other item has to come first ("Beside the other items", below).
 
 ## Where this comes from
 
@@ -41,6 +40,11 @@ W64.1 and on, in order. No other item has to come first ("Beside the other items
 - "Gives no heat" also reports the short pauses the boiler makes by itself; first a plan he approves.
 - It goes into 0.3.3.
 - Whether the house overheats is SmartPI's worry, not ours.
+- **W64-Q1: (a),** the switch, off by default, one for the whole boiler; a room is left out by not picking
+  the sensor in its SmartPI. The code starts.
+- **No notice in Home Assistant's repairs** that the switch could be turned on: nothing is broken, and the
+  plugin does not read SmartPI's settings. The switch's own text and the guide say what it gives and what
+  to set in SmartPI first.
 
 Our reading, not his words: no safeguard here against rooms above their setpoint, only that the sensor
 tells the truth and the boiler does not start much more often; and W9 stays in 0.4.
@@ -252,13 +256,14 @@ From the code and the sources; the owner may overrule each.
   thermostats in SmartPI; the guide says so.
 - **W64-D3 The names.** The reason `boiler_pause`; the setting `count_pauses`, a yes or no in the
   boiler's section; the attribute `boiler_pauses` (R8). The setting's text keeps to the 240 characters
-  of `tests/test_settings_texts.py`; the rest is in the guide.
+  of `tests/test_settings_texts.py`; the rest is in the guide. **Pump running**'s own text says from now on
+  that it is the boiler's own pump, not a circuit's.
 
   | | English | Polish |
   |---|---|---|
   | the reason | The boiler pauses by itself, its pump stands | Kocioł sam robi przerwę, jego pompa stoi |
   | the setting | Count the boiler's own pauses | Licz przerwy, które kocioł robi sam |
-  | its text | “Gives no heat” also turns on while the boiler pauses and its own pump, not a circuit's, stands. For SmartPI 1.2.1 with a water sensor: without one rooms may get colder. Calibrations may wait. Leave off with a buffer or low-loss header. | „Nie daje ciepła” włącza się też, gdy kocioł robi przerwę i stoi jego własna pompa, nie pompa obiegu. Dla SmartPI 1.2.1 z czujnikiem wody: bez niego w pokojach może być chłodniej. Kalibracje mogą czekać. Nie włączaj przy buforze ani sprzęgle. |
+  | its text | Turns “Gives no heat” on also while the boiler pauses with its pump off. First set hot-water heating, a water sensor and this sensor in SmartPI 1.2.1, or rooms may get colder. Calibrations may wait. Not with a buffer or low-loss header. | Włącza „Nie daje ciepła” też, gdy kocioł robi przerwę i stoi jego pompa. Najpierw ustaw w SmartPI 1.2.1 ogrzewanie wodne, czujnik wody i ten czujnik, inaczej pokoje mogą być chłodniejsze. Kalibracje mogą czekać. Nie przy buforze i sprzęgle. |
   | the attribute | The boiler's own pauses | Przerwy samego kotła |
   | `counted` | Counted | Liczone |
   | `waiting_for_pump` | Not yet: the pump was not seen running on after a burn | Jeszcze nie: nie widać było, by pompa pracowała po zgaśnięciu palnika |
@@ -316,9 +321,18 @@ must keep the sensor true:
 
 ## Steps
 
-One agent a step; core first.
+One agent a step; core first. The names both the coder and the test writer work to:
 
-- **W64.0 🔒 The owner's answer to W64-Q1 and his yes to the plan.**
+| Where | Name |
+|---|---|
+| `core/boiler_pause.py` | `PAUSE_WAIT_S` = 60, `OVERRUN_PROOF_S` = 30, `BELIEF_LOST_S` = 60; `PauseSeen(heating, flame, pump, dhw)`; `PauseState`, with `believed`, `holds` (R1 but for the rooms) and `waited` (it held for 60 s); `follow_boiler_pause(state, seen, now)` |
+| `core/boiler_call.py` | `NoHeatReason.BOILER_PAUSE`; `no_heat(…, pause=False, pause_waited=False)` |
+| `core/installation.py` | `Boiler.count_pauses`, `False` where missing |
+| `ControlStatus`, the sensor's attribute | `boiler_pauses`: `None` with the switch off (no attribute then), else `waiting_for_pump` or `counted` |
+| `llm.py`, `_control` | `no_heat`, `no_heat_reason`, `no_heat_reason_text`, `boiler_pauses`, `boiler_pauses_text` |
+| `sim/`, `BoilerProfile`; the action `set_lockout` | `pump_stands_in_wait`, `False`; the optional field `pump_stands` |
+
+- **W64.0 🔒 The owner's answer to W64-Q1 and his yes to the plan.** ✅ 2026-12-30: (a).
 - **W64.1 The rule** (coder). A new pure module `core/boiler_pause.py`: the inputs of one step (control
   heats, flame, pump, hot water), a small state (since when both are off; the pump believed and what
   R5 counts; the last draw), and one function giving the new state, in the manner of `core/heat_sign.py`.
@@ -334,11 +348,11 @@ One agent a step; core first.
   `binary_sensor.py`: the attribute of R8, only with the switch on.
 - **W64.3 The switch** (coder). `Boiler.count_pauses` (`core/installation.py`), read as `bypass` is
   (`config.py`), asked beside it (`config_flow.py`: `heating_fields`, the field, its default "off",
-  the save, the settings' list). Shown at the advanced level **where it can work:** the flame and **Pump
-  running** picked, and the hot-water signal picked or a boiler type that heats no hot water
-  (`heats_hot_water`). At the first set-up the hot-water form comes after this one, so with hot water the
-  switch shows in the settings afterwards. A stored "on" stays shown so that it can be turned off. No
-  migration: missing means off.
+  the save, the settings' list). Shown at the advanced level **where it can work:** control set up (the
+  sensor exists only then), the flame and **Pump running** picked, and the hot-water signal picked or a
+  boiler type that heats no hot water (`heats_hot_water`). So the first set-up, which asks control
+  later, does not show it; the settings afterwards do. A stored "on" stays shown so that it can be
+  turned off. No migration: missing means off.
 - **W64.4 The assistants' tools** (coder). `llm.py`, `_control`: whether the sensor is on, its reason
   and `boiler_pauses`, each with its text.
 - **W64.5 The simulator and J4** (coder for `sim/`; main session for `devenv/j4/`). `BoilerProfile`
@@ -412,8 +426,8 @@ relay's. Besides:
 
 ### The switch, the texts, the tools
 
-- The form: shown and hidden as W64.3 says, each of the three signals missing in turn, and with a boiler
-  that heats no hot water; saved on and off; a stored value that is no yes or no is shown to be fixed,
+- The form: shown and hidden as W64.3 says, each of the three signals missing in turn, without control,
+  and with a boiler that heats no hot water; saved on and off; a stored value that is no yes or no is shown to be fixed,
   as `bypass`; options from before the update read as off; signals removed later leave a stored "on"
   with no effect and `waiting_for_pump`. `config_flow.py` stays at 100 %.
 - `test_translations.py`, `test_settings_texts.py`, `test_e2e_fixtures.py` (the settings' answers).
@@ -449,6 +463,8 @@ relay's. Besides:
   automation for SmartPI 0.6. The sentence that the sensor "stays off … while the burner pauses on its
   own" is put right. **Pump running** (never a circuit's pump) and the new setting; the recipe for a
   boiler that reports no pump, with its pitfalls; the monitoring-only template's optional line.
+  **What to set in SmartPI first** comes before all of it: version 1.2.1 or later, hot-water heating with a water
+  sensor, "Gives no heat" as the heating unavailable entity, room by room.
 - **`scope.md`** (§3's list of the sensor's reasons, the boiler settings), **`technical.md`** ("Gives no
   heat", the new module), the assistants' tools where they are described.
 - **`literature.md`:** the pump modes beside Vaillant's d.02; SmartPI's issue 51. Both sources are
