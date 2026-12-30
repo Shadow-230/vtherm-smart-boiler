@@ -435,7 +435,8 @@ set_boiler:
   name: Fit another boiler
   description: >-
     Another boiler profile in place of the configured one, the house and the zones as they are
-    (a restart lockout set by "Set the boiler's restart lockout" is replaced by the profile's).
+    (a restart lockout and a pump that stands in it, set by "Set the boiler's restart lockout", are
+    replaced by the profile's).
   fields:
     profile:
       name: Boiler
@@ -451,7 +452,9 @@ set_boiler:
             - short_cycling
 set_lockout:
   name: Set the boiler's restart lockout
-  description: The shortest time between the burner's stop and its next start.
+  description: >-
+    The shortest time between the burner's stop and its next start, and whether the boiler's pump
+    stands in that wait (the boiler's own pause, W64).
   fields:
     seconds:
       name: Seconds
@@ -462,6 +465,17 @@ set_lockout:
         number:
           min: 0
           max: 3600
+    pump_stands:
+      name: Pump stands in the wait
+      description: >-
+        While heating is asked for and the burner waits out its restart lockout, the pump runs its
+        overrun after the burner's stop and then stands until the wait is over; real boilers
+        differ (Vaillant's d.18 "Comfort" keeps it running, "Eco" does not). Left out: the
+        profile's own, which no profile turns on (off).
+      required: false
+      default: false
+      selector:
+        boolean:
 set_wall_setpoint:
   name: Set the wall thermostat by hand
   description: >-

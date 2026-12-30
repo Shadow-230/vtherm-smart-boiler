@@ -465,3 +465,261 @@ def test_the_hold_reason_in_another_mode_never_makes_a_call(mode: ControlMode) -
     """Mixed-up input: ``vt_off_held`` beside a mode that does not heat — the mode decides; the
     reason alone calls nothing."""
     assert boiler_call(mode, (_held(),), 0).called is not True
+
+
+# --- W64: the boiler's own pauses (``plan-w64-boiler-pause.md``, R1, R3, R4, R6) -----------------
+# ``no_heat(…, pause, pause_waited)``: control's rule says R1 holds (``pause``) and has held for
+# 60 s (``pause_waited``).
+
+PAUSE_ON = NoHeat(True, NoHeatReason.BOILER_PAUSE)
+HEATS = [
+    (ControlMode.HEATING, (Reason.DEMAND,)),
+    (ControlMode.FALLBACK, (Reason.OUTDOOR_UNKNOWN, Reason.DEMAND)),
+]
+HEATS_IDS = ["heating", "fallback"]
+
+
+def test_the_pause_has_its_reason() -> None:
+    """The new reason is ``boiler_pause``."""
+    assert NoHeatReason("boiler_pause") is NoHeatReason.BOILER_PAUSE
+
+
+@pytest.mark.parametrize(("mode", "reasons"), HEATS, ids=HEATS_IDS)
+@pytest.mark.parametrize("previous", [GIVEN, NO_HEAT_UNKNOWN], ids=["off_before", "unknown"])
+def test_a_pause_that_waited_is_on_with_its_reason(
+    mode: ControlMode, reasons: tuple[Reason, ...], previous: NoHeat
+) -> None:
+    """R1, R6: control heats, a room is known to call, the pause held and waited 60 s: on."""
+    result = no_heat(
+        mode, reasons, previous, rooms_calling=True, hot_water=False, pause=True, pause_waited=True
+    )
+    assert result == PAUSE_ON
+
+
+@pytest.mark.parametrize(("mode", "reasons"), HEATS, ids=HEATS_IDS)
+@pytest.mark.parametrize("previous", [GIVEN, NO_HEAT_UNKNOWN], ids=["off_before", "unknown"])
+@pytest.mark.parametrize("hot_water", [None, False])
+def test_a_pause_that_has_not_waited_is_off_where_the_sensor_was_off(
+    mode: ControlMode, reasons: tuple[Reason, ...], previous: NoHeat, hot_water: bool | None
+) -> None:
+    """R2: the first 60 s of the pause are "off" where the sensor was off before."""
+    result = no_heat(
+        mode,
+        reasons,
+        previous,
+        rooms_calling=True,
+        hot_water=hot_water,
+        pause=True,
+        pause_waited=False,
+    )
+    assert result == GIVEN
+
+
+@pytest.mark.parametrize(("mode", "reasons"), HEATS, ids=HEATS_IDS)
+@pytest.mark.parametrize("before", list(NoHeatReason))
+@pytest.mark.parametrize("waited", [True, False])
+def test_a_gap_is_told_as_one_the_pause_keeps_the_sensor_on_whatever_it_said(
+    mode: ControlMode, reasons: tuple[Reason, ...], before: NoHeatReason, waited: bool
+) -> None:
+    """R3: where the sensor is already on, for whatever reason, and the pause holds, it stays on
+    and only its reason changes — waited 60 s or not."""
+    result = no_heat(
+        mode,
+        reasons,
+        NoHeat(True, before),
+        rooms_calling=True,
+        pause=True,
+        pause_waited=waited,
+    )
+    assert result == PAUSE_ON
+
+
+@pytest.mark.parametrize(("mode", "reasons"), HEATS, ids=HEATS_IDS)
+@pytest.mark.parametrize("before", [None, *NoHeatReason])
+@pytest.mark.parametrize("waited", [True, False])
+def test_no_pause_ends_it_whatever_the_sensor_said(
+    mode: ControlMode, reasons: tuple[Reason, ...], before: NoHeatReason | None, waited: bool
+) -> None:
+    """R4, R5: the pause does not hold (the flame or the pump on or not known, the pump not
+    believed): off — also where the sensor was on, the pause itself included. ``pause_waited``
+    alone changes nothing."""
+    previous = NO_HEAT_UNKNOWN if before is None else NoHeat(True, before)
+    result = no_heat(mode, reasons, previous, rooms_calling=True, pause=False, pause_waited=waited)
+    assert result == GIVEN
+
+
+@pytest.mark.parametrize(("mode", "reasons"), HEATS, ids=HEATS_IDS)
+@pytest.mark.parametrize("rooms_calling", [False, None])
+@pytest.mark.parametrize("previous", [GIVEN, PAUSE_ON, on(NoHeatReason.VT_NOT_CALLING)])
+def test_a_pause_with_no_room_known_to_call_is_off(
+    mode: ControlMode,
+    reasons: tuple[Reason, ...],
+    rooms_calling: bool | None,
+    previous: NoHeat,
+) -> None:
+    """R1, R4, I13.1: no room calling is off whatever the boiler does; a room not known is not
+    "calling" — off, not a pause."""
+    result = no_heat(
+        mode, reasons, previous, rooms_calling=rooms_calling, pause=True, pause_waited=True
+    )
+    assert result == GIVEN
+
+
+@pytest.mark.parametrize(("mode", "reasons"), HEATS, ids=HEATS_IDS)
+@pytest.mark.parametrize("waited", [True, False])
+def test_hot_water_with_priority_comes_before_the_pause(
+    mode: ControlMode, reasons: tuple[Reason, ...], waited: bool
+) -> None:
+    """R6: hot water takes the rooms' heat: ``hot_water``, not the pause."""
+    result = no_heat(
+        mode,
+        reasons,
+        PAUSE_ON,
+        hot_water=True,
+        rooms_calling=True,
+        pause=True,
+        pause_waited=waited,
+    )
+    assert result == on(NoHeatReason.HOT_WATER)
+
+
+@pytest.mark.parametrize("previous", [GIVEN, PAUSE_ON, on(NoHeatReason.HOT_WATER)])
+@pytest.mark.parametrize("waited", [True, False])
+def test_the_pause_never_hides_what_stands_above_it(previous: NoHeat, waited: bool) -> None:
+    """R6: the order — control off, waiting for data, no room calling, handed back, the boiler's
+    fault, hot water; then the pause. Each of those wins over it, with the pause flags set."""
+    flags = {"pause": True, "pause_waited": waited}
+    assert no_heat(ControlMode.DISABLED, (), previous, rooms_calling=True, **flags) == (
+        NO_HEAT_UNKNOWN
+    )
+    assert (
+        no_heat(ControlMode.WAITING_DATA, (Reason.BOILER_LINK_STALE,), previous, **flags)
+        == previous
+    )
+    assert no_heat(ControlMode.HANDED_BACK, (), previous, rooms_calling=True, **flags) == on(
+        NoHeatReason.HANDED_BACK
+    )
+    assert no_heat(
+        ControlMode.NOT_ALLOWED, (Reason.PRECONDITION,), previous, rooms_calling=True, **flags
+    ) == on(NoHeatReason.HANDED_BACK)
+    assert no_heat(ControlMode.BOILER_FAULT, (), previous, rooms_calling=True, **flags) == on(
+        NoHeatReason.BOILER_FAULT
+    )
+    assert no_heat(
+        ControlMode.HEATING,
+        (Reason.DEMAND,),
+        previous,
+        rooms_calling=True,
+        writes_stopped=True,
+        **flags,
+    ) == on(NoHeatReason.HANDED_BACK)
+    for reason in (Reason.ZONES_UNKNOWN, Reason.VT_DECISION_UNKNOWN):
+        assert no_heat(ControlMode.HEATING, (reason,), previous, rooms_calling=True, **flags) == on(
+            NoHeatReason.HANDED_BACK
+        )
+    assert no_heat(ControlMode.HEATING, (), previous, rooms_calling=False, **flags) == GIVEN
+
+
+@pytest.mark.parametrize("previous", [GIVEN, PAUSE_ON, NO_HEAT_UNKNOWN])
+def test_a_start_keeps_the_last_value_a_pause_included(previous: NoHeat) -> None:
+    """R6, I12.16: while the only blockers are a start's, the last value stands, whatever the
+    pause flags say."""
+    for mode, reasons in HEATS:
+        result = no_heat(
+            mode,
+            reasons,
+            previous,
+            starting=True,
+            rooms_calling=True,
+            pause=True,
+            pause_waited=True,
+        )
+        assert result == previous
+
+
+@pytest.mark.parametrize("waited", [True, False])
+def test_the_pause_never_hides_vt_not_calling_the_cutoff_or_the_delay(waited: bool) -> None:
+    """R6: the controller does not heat then (VT's call, the cut-off, its delay): whatever the
+    pause flags say — a stale one, a bug — the sensor says its own reason, as before."""
+    flags = {"pause": True, "pause_waited": waited, "rooms_calling": True}
+    assert no_heat(ControlMode.IDLE, (Reason.NO_DEMAND,), PAUSE_ON, **flags) == on(
+        NoHeatReason.VT_NOT_CALLING
+    )
+    assert no_heat(ControlMode.IDLE, (Reason.OUTDOOR_CUTOFF,), PAUSE_ON, **flags) == on(
+        NoHeatReason.OUTDOOR_CUTOFF
+    )
+    delay = (Reason.NO_DEMAND, Reason.ACTIVATION_DELAY)
+    assert no_heat(ControlMode.IDLE, delay, PAUSE_ON, **flags) == GIVEN
+
+
+def test_every_mode_and_reason_gives_the_pause_only_where_control_heats() -> None:
+    """R6, as a sweep: over every mode, a few reasons, hot water in its three states and the last
+    values, the pause flags change the answer only where control heats, no hot water takes the
+    rooms' heat, a room is known to call — and then it is the pause or "off", nothing else."""
+    previous_values = [NO_HEAT_UNKNOWN, GIVEN, PAUSE_ON, *(on(r) for r in NoHeatReason)]
+    reason_sets: list[tuple[Reason, ...]] = [
+        (),
+        (Reason.DEMAND,),
+        (Reason.NO_DEMAND,),
+        (Reason.OUTDOOR_CUTOFF,),
+        (Reason.NO_DEMAND, Reason.ACTIVATION_DELAY),
+        (Reason.ZONES_UNKNOWN,),
+        (Reason.ZONES_RECOGNITION,),
+        (Reason.BOILER_LINK_STALE,),
+    ]
+    for mode in ControlMode:
+        for reasons in reason_sets:
+            for previous in previous_values:
+                for hot_water in (None, False, True):
+                    for rooms in (None, False, True):
+                        for starting in (False, True):
+                            base = no_heat(
+                                mode,
+                                reasons,
+                                previous,
+                                hot_water=hot_water,
+                                rooms_calling=rooms,
+                                starting=starting,
+                            )
+                            for waited in (False, True):
+                                found = no_heat(
+                                    mode,
+                                    reasons,
+                                    previous,
+                                    hot_water=hot_water,
+                                    rooms_calling=rooms,
+                                    starting=starting,
+                                    pause=True,
+                                    pause_waited=waited,
+                                )
+                                key = (mode, reasons, previous, hot_water, rooms, starting, waited)
+                                if found != base:
+                                    assert mode in (ControlMode.HEATING, ControlMode.FALLBACK), key
+                                    assert rooms is True, key
+                                    assert hot_water is not True, key
+                                    assert not starting, key
+                                    assert found == PAUSE_ON, key
+                                    assert base == GIVEN, key
+                                if found.reason == "boiler_pause" and previous != PAUSE_ON:
+                                    assert found != base, key
+
+
+def test_the_pause_flags_off_change_nothing() -> None:
+    """The defaults: with no pause given, ``no_heat`` is what it was — the switch off hands it
+    nothing."""
+    for mode in ControlMode:
+        for previous in (NO_HEAT_UNKNOWN, GIVEN, PAUSE_ON):
+            plain = no_heat(mode, (Reason.DEMAND,), previous, rooms_calling=True)
+            off = no_heat(
+                mode,
+                (Reason.DEMAND,),
+                previous,
+                rooms_calling=True,
+                pause=False,
+                pause_waited=False,
+            )
+            assert plain == off
+            waited_alone = no_heat(
+                mode, (Reason.DEMAND,), previous, rooms_calling=True, pause_waited=True
+            )
+            assert waited_alone == plain

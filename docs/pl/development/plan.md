@@ -17,7 +17,7 @@ Status: aktualny.
 
 Pogrupowane według wydania, do którego dana rzecz jest przeznaczona. 0.5 i 0.6 tylko odczytują i
 liczą; nic w nich nie zmienia tego, co trafia do kotła. 0.4 zmienia sterowanie, każda część domyślnie
-wyłączona. Kolejność i numery są decyzją właściciela z 2026-12-28.
+wyłączona. Kolejność i numery są decyzją właściciela z 2026-12-28; 0.3.3 dodał 2026-12-30.
 
 | Planowane na | Kod | Co | Plan |
 |---|---|---|---|
@@ -70,6 +70,7 @@ w wydanie wstępne, weszło też w każde wydanie po nim.
 
 | Wydanie | Kod | Co | Plan |
 |---|---|---|---|
+| Następne wydanie | W64 | „Nie daje ciepła” także wtedy, gdy kocioł sam robi przerwę: Versatile Thermostat woła, palnik nie pali, a pompa stoi, żeby SmartPI 1.2.1 mógł to nadrobić; jeden przełącznik dla całego kotła, domyślnie wyłączony, i tylko tam, gdzie pompa kotła ma sygnał | [`plan-w64-boiler-pause.md`](../../en/development/plans/plan-w64-boiler-pause.md) |
 | Następne wydanie | — | To, co nie pozwala sterowaniu działać, podawane asystentom AI razem z powodem, dla którego alarmu nie da się ocenić, i pokazywane jako problem w Przeglądzie VTherm Dashboard; testy na SmartPI 1.2.1 | brak planu |
 | 0.3.2 | W21 | Ostrzeżenie o milczącym czujniku zewnętrznym: alarm i zgłoszenie w Naprawach, gdy czujnika nie ma od połowy opóźnienia bezpieczeństwa VT, zanim VT ograniczy ogrzewanie pokoi, które potrzebują dużo ciepła, albo gdy VT już ograniczył pokój; strona i VTherm Dashboard podają czujnik i pokoje dotąd ograniczone; tylko informacja | [`plan-w21-vt-safety-warning.md`](../../en/development/plans/plan-w21-vt-safety-warning.md) |
 | 0.3.2 | W29 | Interfejs kotła: jedna karta w Analizach, w Diagnostyce, z jego restartami, nieudanymi zapłonami i zanikami płomienia z ostatnich 24 godzin i 7 dni; formularz odrzuca czujnik, który nie może pokazać restartu; bez fałszywego alarmu o niestabilnym zapłonie po restarcie bramki; w instrukcji opis, jak polecić bramce OpenTherm pytać o nieudane zapłony, zaniki płomienia, prąd płomienia i kod diagnostyczny (wtyczka nic nie wysyła) | [`plan-w29-gateway-health.md`](../../en/development/plans/plan-w29-gateway-health.md) |
@@ -288,6 +289,7 @@ i małymi krokami: każde wydanie zbiera dane dla następnego.
 | 0.3.1 | 2026-12-28 | Ostrzeżenie o małym przepływie czyta zawory i przekaźniki takie, jakie są, i pojawia się po 5 minutach zamiast 15 |
 | 0.3.2-beta.1 | 2026-12-29 | Wydanie wstępne 0.3.2, dokładnie ten sam kod |
 | 0.3.2 | 2026-12-30 | Ostrzeżenie o milczącym czujniku zewnętrznym, zanim VT ograniczy ogrzewanie pokoi; policzone restarty interfejsu kotła, nieudane zapłony i zaniki płomienia; Analizy w trzech podzakładkach; spokojniejszy zawór mieszający tam, gdzie wtyczka ustawia jego pozycję |
+| 0.3.3 | cel: do ustalenia | „Nie daje ciepła” także w przerwach, które kocioł robi sam (W64), z przełącznikiem, domyślnie wyłączonym |
 | 0.4 | cel: do ustalenia; czeka na zwykłe wydanie VT 13.1.0 | Dość przepływu wody i mniej startów: najmniejsza suma otwarć zaworów, zawór trzymany, aż pompa stanie, najkrótszy czas pracy i postój; każde domyślnie wyłączone |
 | 0.5 | cel: do ustalenia | Dane z kotła, tylko odczyt i pokazanie |
 | 0.6 | cel: do ustalenia | Skąd biorą się starty, tylko obserwacja i liczenie |

@@ -1537,3 +1537,38 @@ def test_stored_options_with_a_read_back_named_elsewhere_block_control(
     assert READ_BACK_CLASH not in (options_blockers(own) or [])
     clash = BESIDE | {"control": control | {read_back: entity}}
     assert READ_BACK_CLASH in (options_blockers(clash) or [])
+
+
+# --- W64: the switch "Count the boiler's own pauses" ------------------------------------------
+
+
+def test_the_pause_switch_is_off_where_missing_and_read_as_stored() -> None:
+    """W64.3: no migration — an entry from before the update, or one with no boiler section, reads
+    off; a stored yes or no is read as it is."""
+    assert EntryConfig.from_options(MINIMAL).installation.boiler.count_pauses is False
+    assert (
+        EntryConfig.from_options(MINIMAL | {"boiler": {}}).installation.boiler.count_pauses is False
+    )
+    for stored in (True, False):
+        options = MINIMAL | {"boiler": {"count_pauses": stored}}
+        assert EntryConfig.from_options(options).installation.boiler.count_pauses is stored
+
+
+@pytest.mark.parametrize("stored", [1, 0, "yes", "on", "true", "false", [True], 2.5])
+def test_a_pause_switch_that_is_no_yes_or_no_is_refused(stored: Any) -> None:
+    """W64.3, wrong input as for the bypass: a stored value that is no yes or no — a hand edit,
+    an import — is refused naming its section and key, never read as true or false."""
+    with pytest.raises(ConfigError) as err:
+        EntryConfig.from_options(MINIMAL | {"boiler": {"count_pauses": stored}})
+    assert (err.value.code, err.value.subject) == ("invalid_boiler", "count_pauses")
+
+
+def test_the_pause_switch_does_not_disturb_the_other_boiler_facts() -> None:
+    """The switch beside the bypass and the type: each read as stored, one wrong refused
+    for its own name."""
+    boiler = {"bypass": True, "type": "combi", "count_pauses": True}
+    read = EntryConfig.from_options(MINIMAL | {"boiler": boiler}).installation.boiler
+    assert (read.bypass, read.count_pauses) == (True, True)
+    with pytest.raises(ConfigError) as err:
+        EntryConfig.from_options(MINIMAL | {"boiler": boiler | {"bypass": 1}})
+    assert (err.value.code, err.value.subject) == ("invalid_boiler", "bypass")

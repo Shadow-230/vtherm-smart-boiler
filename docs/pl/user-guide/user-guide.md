@@ -2032,7 +2032,11 @@ się z postoju. Jego atrybut `reason` mówi, dlaczego jest włączony:
   zewnątrz jest cieplej niż próg ([Odcięcie zewnętrzne](#odcięcie-zewnętrzne));
 - **Wtyczka nie może ręczyć za ciepło** (`handed_back`) — oddała kocioł (alarm, utracone
   połączenie z kotłem), sterowanie jest zablokowane, kocioł ma inny sterownik albo decyzja VT nie
-  jest znana.
+  jest znana;
+- **Kocioł sam robi przerwę, jego pompa stoi** (`boiler_pause`) — tylko z włączonym ustawieniem
+  **Licz przerwy, które kocioł robi sam**: kocioł czeka przed ponownym zapłonem, a jego pompa jest
+  wyłączona ([Przerwy, które kocioł robi sam](#przerwy-które-kocioł-robi-sam)). Przy wyłączonym
+  ustawieniu, czyli domyślnie, ten powód nigdy się nie pojawia.
 
 Opóźnienie włączenia VT go nie włącza: opóźnienie jest częścią każdego startu, jak czas, w którym
 otwiera się głowica zaworu, a algorytm strefy uczy się go razem z resztą. **Wezwanie do grzania** nadal je
@@ -2066,9 +2070,12 @@ wstrzymuje nauki żadnej strefy; użyj czujnika tak:
   startuje impulsu kalibracji o godzinach, o których brakowało go w jednym z dwóch poprzednich
   dni. Od SmartPI 1.2 liczy się tylko długa przerwa: ponad 30 minut naraz albo ponad ćwierć tych
   godzin; krótkie przerwy, takie jak grzanie ciepłej wody, już nie wstrzymują kalibracji. SmartPI
-  1.2 chce, by czujnik był włączony tylko wtedy, gdy do grzejników nie dochodzi żadne ciepło:
-  czujnik wtyczki jest wyłączony, gdy wtyczka trzyma kocioł w grzaniu, także gdy palnik sam gaśnie
-  na chwilę między cyklami pracy.
+  1.2 chce, by czujnik był włączony tylko wtedy, gdy do grzejników nie dochodzi żadne ciepło.
+  Przy wyłączonym ustawieniu **Licz przerwy, które kocioł robi sam**, czyli domyślnie, czujnik
+  wtyczki jest wyłączony, gdy wtyczka trzyma kocioł w grzaniu, także gdy palnik sam gaśnie na
+  chwilę między cyklami pracy. Przy włączonym czujnik jest włączony także w przerwie, w której
+  stoi pompa. Kocioł, który robi przerwy często, może wtedy wstrzymywać kalibracje
+  ([Przerwy, które kocioł robi sam](#przerwy-które-kocioł-robi-sam)).
 - **SmartPI 0.6.x** nie ma takiego ustawienia. Automatyzacja może wyłączać jego naukę, gdy czujnik
   jest włączony, i włączać ją w pozostałych przypadkach, własną akcją SmartPI
   `vtherm_smartpi.set_smartpi_learning` (pole `learning_enabled`; sprawdzone w SmartPI 0.6.7).
@@ -2116,14 +2123,27 @@ binarnego, z takim stanem, z twoimi encjami w miejscu trzech przykładowych:
       and not vt.get('activation_scheduled', false))
      or is_state('binary_sensor.your_boiler_hot_water', 'on')
      or is_state('binary_sensor.your_boiler_fault', 'on')
+     or (is_state('binary_sensor.your_boiler_flame', 'off')
+         and is_state('binary_sensor.your_boiler_pump', 'off'))
    ) }}
 ```
 
 Jest włączony, gdy urządzenie liczone przez VT woła o ciepło, a kocioł centralny VT nie wzywa (bez
 jego opóźnienia włączenia), kocioł grzeje ciepłą wodę albo zgłasza usterkę. Pomiń wiersz ciepłej
-wody, jeśli twój kocioł grzeje pomieszczenia i ciepłą wodę jednocześnie. Wybierz go w SmartPI 1.0
-lub nowszym jak wyżej. Atrybut `central_boiler_manager` należy do VT (sprawdzone w VT 10.6.5,
-12.0.0 i 12.1.1); wtyczka go nie czyta.
+wody, jeśli twój kocioł grzeje pomieszczenia i ciepłą wodę jednocześnie.
+
+Wybierz go w SmartPI 1.0 lub nowszym jak wyżej. Atrybut `central_boiler_manager` należy do VT
+(sprawdzone w VT 10.6.5, 12.0.0 i 12.1.1); wtyczka go nie czyta.
+
+Dwa ostatnie wiersze szablonu są opcjonalne. Dodają przerwę, którą kocioł robi sam: palnik i
+własna pompa kotła są wyłączone, tak jak robi to ustawienie **Licz przerwy, które kocioł robi
+sam** przy sterowaniu. Użyj ich dopiero po przeczytaniu
+[Przerwy, które kocioł robi sam](#przerwy-które-kocioł-robi-sam). Szablon nie ma żadnych
+sprawdzeń wtyczki, ani czekania przez minutę, ani sprawdzenia, czy sygnałowi pompy można ufać.
+Jeśli sygnał pompy idzie za płomieniem, pomiń je. W dodatkowych opcjach pomocnika Szablon ustaw
+jego **Opóźnienie włączenia** (Delay on) na jedną minutę, aby start, gdy oba są przez chwilę
+wyłączone, się nie pokazał. Opóźnienie pomocnika opóźnia też pozostałe wiersze i nie jest
+opóźnieniem włączenia VT.
 
 **Gdy czujnik milczy.** VT przełącza strefę w tryb bezpieczny, gdy przez czas opóźnienia
 bezpieczeństwa, domyślnie 60 minut, nie dostaje nowej wartości z czujnika pokojowego albo
@@ -2180,6 +2200,127 @@ bezpieczeństwa 0 w VT pokój jest wyłączony, gdy jest ograniczony, a alarm zo
 restarcie VT albo Home Assistant, gdy czujnika nadal nie ma, zgłoszenie znika i wraca po połowie
 opóźnienia. Opóźnienie skrócone usługą VT `set_safety` nie jest widoczne: ostrzeżenie czeka na
 opóźnienie z ustawień.
+
+#### Przerwy, które kocioł robi sam
+
+Po spalaniu wiele kotłów czeka przed ponownym zapłonem: od 2 do 60 minut, często około 20. VT w tym
+czasie nadal woła o ciepło. W niektórych kotłach pompa stoi przez większość tego czekania, więc do
+grzejników nie dochodzi ciepła woda. Inne kotły trzymają wtedy pompę włączoną. Domyślnie **Nie daje
+ciepła** jest w takiej przerwie wyłączony, bo wtyczka trzyma kocioł w grzaniu. Ustawienie **Licz
+przerwy, które kocioł robi sam** (poziom zaawansowany, **Ogrzewanie**, domyślnie wyłączone) włącza go
+wtedy, z powodem `boiler_pause`. Skorzystać z niego może tylko SmartPI 1.2.1 i nowszy.
+
+**Najpierw ustaw SmartPI, pokój po pokoju.** Włącz to ustawienie dopiero po tym, w ustawieniach
+SmartPI każdego pokoju:
+
+1. SmartPI 1.2.1 lub nowszy.
+2. **Hot-water heating** włączone.
+3. Wybrany jego czujnik temperatury wody: zasilanie obiegu, jak w
+   [SmartPI 1.0 i temperatura wody](#smartpi-10-i-temperatura-wody).
+4. **Nie daje ciepła** wybrany jako **Heating unavailable entity (optional)**.
+
+Pokój, który chcesz pominąć, zostawia SmartPI bez tego czujnika. Wtyczka nie widzi ustawień SmartPI
+i nie pokazuje o nich żadnej naprawy. Przy starszym SmartPI albo bez czujnika wody SmartPI trzyma
+swoją korektę tak długo, jak czujnik jest włączony, i jeszcze chwilę potem. Tam, gdzie kocioł robi
+przerwy często, taki pokój może być zimniejszy niż dziś.
+
+**Co to daje i komu.** SmartPI wie wtedy o przerwach. Dzieli swoje polecenie przez udział czasu z
+ciepłem, najwyżej cztery razy tyle, więc pokoje dostają brakujące ciepło z powrotem. Pokój może
+potem trochę przekroczyć nastawę; to sprawka SmartPI. Ustawienie jest dla kotła, który po
+spalaniu czeka ze stojącą pompą i do którego grzejniki są podłączone wprost. W naszej własnej
+symulacji zysk był bardzo mały: średnia temperatura pokoi zmieniła się o kilka setnych stopnia, w
+górę albo w dół, a liczba startów kotła najwyżej o jeden na dobę. Korzyść opiera się na danych
+autora SmartPI: jego własnej symulacji i jednym domu.
+
+**Zostaw wyłączone:**
+
+- Przy kotle, którego pompa nigdy nie staje w przerwie (pompa ustawiona na ciągłą pracę): nic nie
+  da, a czujnik zostaje wyłączony.
+- Przy buforze albo sprzęgle hydraulicznym: pokoje mogą nadal dostawać ciepłą wodę, gdy własna
+  pompa kotła stoi, więc czujnik powiedziałby nieprawdę. Wtyczka nie wie, jak jest zbudowany twój
+  dom; to ty to oceniasz.
+- Przy podłogówce z własną pompą obok grzejników zasilanych wprost z kotła: jej woda płynie, gdy
+  pompa kotła stoi. Możesz włączyć ustawienie dla grzejników, ale w SmartPI termostatów podłogówki
+  nie wybieraj tego czujnika.
+- Gdy używasz automatyzacji dla SmartPI 0.6.x z góry: wstrzymywałaby naukę przy każdej przerwie.
+  Usuń ją przy przejściu na SmartPI 1.0 lub nowszy, jak tam napisano.
+
+Kalibracje SmartPI mogą czekać: przy wielu przerwach SmartPI nie startuje impulsu kalibracji o
+godzinach, w których w jednym z dwóch poprzednich dni była długa przerwa, ponad 30 minut naraz albo
+ponad ćwierć czasu.
+
+**Kiedy czujnik się włącza.** Wszystko poniższe musi zachodzić naraz:
+
+- sterowanie grzeje (grzanie albo jego awaryjny tryb) i wiadomo, że pokój woła o ciepło;
+- wiadomo, że palnik jest wyłączony i pompa też, przez minutę bez przerwy. Ta minuta obejmuje start,
+  gdy palnik i pompa są przez chwilę wyłączone, a pracuje wentylator i palnik się zapala;
+- wiadomo, że ciepła woda jest wyłączona: z jej sygnału albo w kotle, który jej nie grzeje;
+- sygnałowi pompy można już ufać (niżej).
+
+Sygnał niedostępny, nieświeży albo niewskazany liczy się jako nieznany, nigdy jako wyłączony:
+czujnik wtedy się wyłącza, a minuta liczy się od nowa. **C.o. aktywne** nigdy nie jest czytane w
+miejsce pompy. Gdy czujnik jest już włączony z innego powodu (VT nie wzywa, ciepła woda, odcięcie
+zewnętrzne, oddanie kotła, usterka), a po nim następuje przerwa, zostaje włączony i zmienia się
+tylko powód, więc SmartPI nie widzi luki. Wyłącza się w kroku, który widzi włączony palnik albo
+pompę, albo gdy żaden pokój nie woła. To, co wtyczka zapisuje do kotła, się nie zmienia; nic w
+sterowaniu nie czyta tego czujnika i żaden alarm od niego nie zależy.
+
+**Czy to działa: `boiler_pauses`.** Przy włączonym ustawieniu czujnik ma atrybut `boiler_pauses`.
+`waiting_for_pump` znaczy: jeszcze nie, nie widać było, by pompa pracowała po zgaśnięciu palnika.
+Czujnik działa wtedy jak przy wyłączonym ustawieniu. `counted` znaczy, że wtyczka ufa sygnałowi
+pompy i liczy przerwy.
+
+**Pompa pracuje** może być dowolnym czujnikiem binarnym, więc wtyczka ufa mu dopiero po próbie. Po
+spalaniu na ogrzewanie, bez ciepłej wody, musi zobaczyć ten sygnał włączony przez 30 sekund bez
+przerwy, gdy palnik już zgasł: to dobieg pompy. Wystarczy jedno takie spalanie. Sygnał, który idzie
+za płomieniem, gaśnie razem z nim i nigdy nie zyska zaufania. Tak samo gniazdko z progiem między mocą
+samej pompy a mocą palnika i sygnał zawieszony na „wyłączony”.
+
+Zaufanie przepada, gdy sygnał pokazuje „wyłączony” przez minutę, choć palnik grzeje pokoje. Podczas
+grzania ciepłej wody nic nie jest oceniane. Tak samo przez dwie minuty po nim i dopóki sygnał choć
+raz nie zgaśnie, bo pompa zasobnika może pracować jeszcze kilka minut. Zaufanie zdobyte wcześniej
+wtedy zostaje. Zaufanie jest tylko w pamięci. Zapis ustawienia przeładowuje wtyczkę, więc zawsze
+zaczyna od `waiting_for_pump`; tak samo restart Home Assistanta albo przeładowanie wtyczki.
+
+**Gdy zostaje przy `waiting_for_pump`.** Po kilku spalaniach na ogrzewanie bez ciepłej wody
+sprawdź, czy **Pompa pracuje** to własna pompa kotła i czy zostaje włączona co najmniej 30 sekund po
+zgaśnięciu płomienia. Sygnał, który idzie za płomieniem, albo kocioł bez dobiegu nigdy nie zyska
+zaufania. Zostaw wtedy ustawienie wyłączone: nic nie zmienia.
+
+**Pompa pracuje musi być własną pompą kotła,** nigdy pompą obiegu ani zasobnika. Pompa obiegu, która
+też chodzi po spalaniu, uchodziłaby za pompę kotła.
+
+**Ustawienie jest pokazane** na poziomie zaawansowanym, tylko tam, gdzie może działać: sterowanie
+ustawione, wskazane **Płomień** i **Pompa pracuje**, a także sygnał ciepłej wody albo typ kotła,
+który jej nie grzeje. Zapisane jako włączone zostaje pokazane, byś mógł je wyłączyć. „Przywróć
+domyślne ustawienia zaawansowane” je wyłącza.
+
+**Kocioł, który nie podaje pracy pompy.** Jeśli da się zmierzyć moc, którą kocioł bierze z sieci,
+sygnał pompy może dać gniazdko z pomiarem mocy na jego zasilaniu. W Home Assistancie: Ustawienia →
+Urządzenia i usługi → Pomocnicy → Utwórz pomocnika → Sensor progowy. Jako **Sensor wejściowy** wskaż
+czujnik mocy gniazdka i ustaw tylko **Górny limit**, a pole **Opóźnienie** (to histereza, czyli zapas
+wokół limitu) zostaw na 0, czyli domyślnie. Wskaż pomocnika jako **Pompa pracuje**.
+
+Aby znaleźć limit, obejrzyj historię mocy gniazdka w każdym stanie: wszystko stoi, pracuje sama
+pompa, pali się palnik. Ustaw limit między mocą postoju a mocą samej pompy. Przewodnik nie podaje
+wartości, bo w każdym kotle jest inna. Pułapki:
+
+- **Wentylator albo elektronika biorą prąd przy wyłączonej pompie:** pomocnik pokaże wtedy pompę
+  włączoną, a „Nie daje ciepła” włączy się późno albo wcale. To bezpieczna strona.
+- **Zbyt wysoki limit** nie zauważy wolno chodzącej pompy: czujnik włączy się za wcześnie albo
+  zaufanie nigdy nie zostanie zyskane. W razie wątpliwości ustaw niżej. Gdy najmniejsza moc pompy
+  jest bliska mocy postoju, ta droga nie działa.
+- **Gniazdko, które rzadko podaje pomiar,** pokazuje starą moc. Użyj tylko takiego, które podaje
+  każdą zmianę o kilka watów albo pomiar co około 10 sekund.
+- **Ochrona przed zamarzaniem** i pompa ćwiczona według harmonogramu uruchamiają pompę bez
+  wezwania: to nie wpływa na ten czujnik, ale ostrzeżenie o małym przepływie może się pojawić, gdy
+  wszystkie zawory są zamknięte.
+- **Inne urządzenie w tym samym gniazdku,** na przykład pompa obiegu, psuje odczyt.
+- **Nigdy nie wyłączaj kotła tym gniazdkiem:** odcięłoby to dobieg pompy i ochronę przed
+  zamarzaniem. Zablokuj jego przełącznik.
+- Gdy moc z gniazdka jest niedostępna albo nieznana, pomocnik jest nieznany i przerwa się kończy.
+- Po wskazaniu ten sam sygnał czyta też ostrzeżenie o małym przepływie, rysunek i trend ciśnienia.
+  Zły limit psuje je wszystkie.
 
 ### 4.12 Strona „Smart Boiler” i karty
 
@@ -4226,7 +4367,7 @@ domyślnie wyłączone.
 | Woda z krzywej teraz | woda, jaką daje teraz krzywa wtyczki, przy temperaturze zewnętrznej, której używa krzywa, trzymana między najniższą a najwyższą wodą — także przy wyłączonym sterowaniu, więc możesz ją pokazać na jednym wykresie obok wody, na której kocioł pracuje dziś. Jej atrybuty podają nachylenie, przesunięcie, wygięcie, najniższą i najwyższą wodę (bez najniższej, gdy jej nie wpisano), użytą temperaturę zewnętrzną i jej źródło; rampy ani potrzeby obiegu nie ma w wartości. **Steruje kotłem** jest wyłączone, gdy sterowanie jest wyłączone: wartość jest wtedy tylko podglądem. W odróżnieniu od **Nastawy zasilania ze sterowania** nigdy nie jest tym, co dostał kocioł; nie przy przekaźniku |
 | Wezwanie do grzania | włączone, gdy wtyczka wzywa kocioł do grzania, wyłączone z powodem, gdy nie; przy zmianie wysyłane jest zdarzenie |
 | Odcięcie zewnętrzne | tylko przy włączonym sterowaniu i opcji: włączony, gdy sterowanie wstrzymuje centralne ogrzewanie, bo na zewnątrz jest cieplej niż próg. Atrybuty podają status, od kiedy, próg, pasmo, odczytaną temperaturę zewnętrzną i jej źródło ([Odcięcie zewnętrzne](#odcięcie-zewnętrzne)) |
-| Nie daje ciepła | włączone, gdy pokój woła o ciepło, a kocioł go nie daje, z powodem; niedostępne, gdy sterowanie jest wyłączone — dla algorytmów stref ([Nie daje ciepła](#nie-daje-ciepła)) |
+| Nie daje ciepła | włączone, gdy pokój woła o ciepło, a kocioł go nie daje, z powodem, także w przerwach, które kocioł robi sam, przy ustawieniu **Licz przerwy, które kocioł robi sam**; niedostępne, gdy sterowanie jest wyłączone — dla algorytmów stref ([Nie daje ciepła](#nie-daje-ciepła)) |
 | Wołające o ciepło | pokoje wołające teraz, które to są i na jakich obiegach |
 | Sterowanie: … (czujniki binarne) | alarmy sterowania: zapis nieudany lub zignorowany, inny sterownik, oddanie nieudane, utrata łączności z kotłem, oddane, a w pomieszczeniu grozi mróz, i pozostałe. Alarmy zaworu mieszającego i obiegu mieszanego przez kocioł są tylko wtedy, gdy taki obieg jest ustawiony |
 | Wyzeruj zmierzone straty ciepła, Wyzeruj zmierzony próg grzania | zapominają zmierzone wartości budynku; dni sprzed nie liczą się już. Tylko administratorzy i automatyzacje |
@@ -4286,7 +4427,7 @@ bramki nic nie ma, a moc elektryczna kotła tylko przy przekaźniku.
   widzisz, nigdy działanie wtyczki; sama zmiana poziomu niczego nie przeładowuje przy **Zapisz i
   zakończ**. **Dodaj obieg** i obiegi poza pierwszym są w menu tylko na poziomie zaawansowanym.
 - **Przywróć domyślne ustawienia zaawansowane** — pokazane przy przejściu na prosty. Przywraca
-  progi spalin, nastawę „wyłączone”, reakcje na alarmy
+  progi spalin, nastawę „wyłączone”, reakcje na alarmy, **Licz przerwy, które kocioł robi sam**
   oraz rampę i odstęp decyzji ze strony Smart Boiler, a przy zapisie przeładowuje
   integrację. To, co powiedziałeś o instalacji, zostaje: sygnały, kocioł, obiegi, progi
   ciśnienia. Bez zaznaczenia ustawienia zaawansowane działają dalej, ukryte; menu pokazuje wtedy
@@ -4397,7 +4538,8 @@ bramki nic nie ma, a moc elektryczna kotła tylko przy przekaźniku.
   ręcznie albo zapisane przed tym sprawdzeniem — blokują sterowanie ([7.2](#72-sterowanie)).
   Odczyt zwrotny może nadal być encją, do której pisze sterowanie: encją nastawy dla nastawy,
   przełącznikiem grzania dla włączenia grzania. Pokazuje wtedy wartość jako niepotwierdzoną.
-- **Pompa pracuje** — OpenTherm nie ma standardowego bitu pompy, więc wiele kotłów go nie podaje.
+- **Pompa pracuje** — własna pompa grzewcza kotła, nigdy pompa obiegu ani zasobnika. OpenTherm nie
+  ma standardowego bitu pompy, więc wiele kotłów go nie podaje.
   Bez sygnału, gdy palnik pali, rysunek instalacji pokazuje wodę w ruchu w obiegach, w których
   pokój jest otwarty, albo na ciepłą wodę, ale tylko tam, gdzie wie, co palnik grzeje: grzejniki
   czy ciepłą wodę. Kocioł z ciepłą wodą bez sygnału ciepłej wody albo
@@ -4411,6 +4553,13 @@ bramki nic nie ma, a moc elektryczna kotła tylko przy przekaźniku.
   przepływie jest wyłączone. Zaznacz też tam, gdzie woda ma drogę, której wtyczka nie widzi, na
   przykład grzejnik poza VT: ostrzeżenie liczy tylko zawory i przekaźniki pokoi. Domyślnie
   niezaznaczone. Zły wybór daje fałszywe ostrzeżenia albo przemilcza prawdziwe.
+- **Licz przerwy, które kocioł robi sam** — tylko na poziomie zaawansowanym, pokazane, gdy
+  sterowanie jest ustawione, wskazane są **Płomień** i **Pompa pracuje**, a wyłączenie ciepłej
+  wody wynika z jej sygnału albo kocioł jej nie grzeje. Włącza **Nie daje ciepła** także
+  wtedy, gdy kocioł sam robi przerwę, a jego pompa stoi. Domyślnie wyłączone. Najpierw ustaw
+  SmartPI i nie używaj tego przy buforze ani sprzęgle hydraulicznym: ryzyko i sposób opisuje
+  [Przerwy, które kocioł robi sam](#przerwy-które-kocioł-robi-sam). Zły wybór robi pokoje
+  zimniejsze albo mówi nieprawdę.
 - **Czujnik temperatury zewnętrznej** — szablon przechodzący na prognozę ukrywa awarię czujnika,
   a sprawdzenie porównuje wtedy prognozę z prognozą. Prognozę wskaż w encji pogody. Czujnik jest
   sprawdzany z encją pogody: zawieszony, odbiegający albo pokazujący samą prognozę jest wskazywany.

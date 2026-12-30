@@ -76,7 +76,8 @@
           "outdoor": "Czujnik temperatury zewnętrznej",
           "weather": "Encja pogody",
           "max_ch_setpoint": "Maksymalna nastawa c.o.",
-          "bypass": "Bypass lub sprzęgło hydrauliczne"
+          "bypass": "Bypass lub sprzęgło hydrauliczne",
+          "count_pauses": "Licz przerwy, które kocioł robi sam"
         },
         "data_description": {
           "relay_reads_boiler": "Nie (domyślnie): pytamy tylko o to, co czyta układ z przekaźnikiem, a inne sygnały znikają przy zapisie. Tak: każdy sygnał kotła, pokazany po wysłaniu.",
@@ -88,11 +89,12 @@
           "ch_setpoint": "Nastawa odebrana przez kocioł, np. „Control setpoint 1” bramki na urządzeniu kotła. Sterowanie temperaturą wody sprawdza z nią każdy zapis; encja, do której pisze sterowanie, niczego nie dowodzi.",
           "ch_enabled": "Czy kocioł odebrał włączone grzanie, np. „Central heating 1” bramki (Wł./Wył., nie „Pracuje”). Wybierz taką, która zgłasza zmianę w ciągu około minuty: wolniejsza niż 5 min może sprawić, że wtyczka niesłusznie ustąpi.",
           "ch_active": "Włączone, gdy kocioł grzeje pokoje. Pomaga odróżnić ciepłą wodę od ogrzewania, gdy nie ma sygnału ciepłej wody.",
-          "pump_running": "Włączone, gdy pracuje pompa c.o. (wiele kotłów tego nie podaje). Włącza ostrzeżenie o małym przepływie. Bez sygnału woda jest rysowana tylko, gdy palnik pali: do obiegów z otwartym pokojem lub na c.w.u.; z sygnałem także po paleniu.",
+          "pump_running": "Włączone, gdy pracuje własna pompa c.o. kotła, nie obiegu (wiele kotłów jej nie podaje). Włącza ostrzeżenie o małym przepływie. Bez sygnału woda jest rysowana tylko podczas palenia: do obiegów z otwartym pokojem lub c.w.u.; z nim też potem.",
           "outdoor": "Prawdziwy czujnik zewnętrzny, surowy — nie szablon, który przechodzi na prognozę, bo to ukrywa awarię czujnika. Do krzywej i stopniodni; zawieszony albo odbiegający odczyt jest pomijany.",
           "weather": "Jej temperatura zastępuje brakujący albo podejrzany czujnik zewnętrzny; jej prognozy są zapisywane na później. Żadne dane nie opuszczają Home Assistant.",
           "max_ch_setpoint": "Najwyższa temperatura wody przy ogrzewaniu; sterowanie nigdy nie zapisuje więcej. Za niska: ogrzewanie liczy się jako ciepła woda, a pokoje marzną w mrozie.",
-          "bypass": "Zaznacz przy automatycznym bypassie, sprzęgle hydraulicznym albo innej drodze wody, np. grzejniku poza VT: ostrzeżenie o małym przepływie jest wtedy wyłączone. Zły wybór daje fałszywe ostrzeżenia albo przemilcza prawdziwe."
+          "bypass": "Zaznacz przy automatycznym bypassie, sprzęgle hydraulicznym albo innej drodze wody, np. grzejniku poza VT: ostrzeżenie o małym przepływie jest wtedy wyłączone. Zły wybór daje fałszywe ostrzeżenia albo przemilcza prawdziwe.",
+          "count_pauses": "Włącza „Nie daje ciepła” też, gdy kocioł ma przerwę i stoi jego pompa. Najpierw ustaw w algorytmie pokoi ogrzewanie wodne, czujnik wody i ten czujnik, inaczej pokoje mogą być zimniejsze. Kalibracje mogą czekać. Nie przy buforze i sprzęgle."
         }
       },
       "hot_water": {
@@ -658,7 +660,8 @@
           "outdoor": "Czujnik temperatury zewnętrznej",
           "weather": "Encja pogody",
           "max_ch_setpoint": "Maksymalna nastawa c.o.",
-          "bypass": "Bypass lub sprzęgło hydrauliczne"
+          "bypass": "Bypass lub sprzęgło hydrauliczne",
+          "count_pauses": "Licz przerwy, które kocioł robi sam"
         },
         "data_description": {
           "relay_reads_boiler": "Nie (domyślnie): pytamy tylko o to, co czyta układ z przekaźnikiem, a inne sygnały znikają przy zapisie. Tak: każdy sygnał kotła, pokazany po wysłaniu.",
@@ -670,11 +673,12 @@
           "ch_setpoint": "Nastawa odebrana przez kocioł, np. „Control setpoint 1” bramki na urządzeniu kotła. Sterowanie temperaturą wody sprawdza z nią każdy zapis; encja, do której pisze sterowanie, niczego nie dowodzi.",
           "ch_enabled": "Czy kocioł odebrał włączone grzanie, np. „Central heating 1” bramki (Wł./Wył., nie „Pracuje”). Wybierz taką, która zgłasza zmianę w ciągu około minuty: wolniejsza niż 5 min może sprawić, że wtyczka niesłusznie ustąpi.",
           "ch_active": "Włączone, gdy kocioł grzeje pokoje. Pomaga odróżnić ciepłą wodę od ogrzewania, gdy nie ma sygnału ciepłej wody.",
-          "pump_running": "Włączone, gdy pracuje pompa c.o. (wiele kotłów tego nie podaje). Włącza ostrzeżenie o małym przepływie. Bez sygnału woda jest rysowana tylko, gdy palnik pali: do obiegów z otwartym pokojem lub na c.w.u.; z sygnałem także po paleniu.",
+          "pump_running": "Włączone, gdy pracuje własna pompa c.o. kotła, nie obiegu (wiele kotłów jej nie podaje). Włącza ostrzeżenie o małym przepływie. Bez sygnału woda jest rysowana tylko podczas palenia: do obiegów z otwartym pokojem lub c.w.u.; z nim też potem.",
           "outdoor": "Prawdziwy czujnik zewnętrzny, surowy — nie szablon, który przechodzi na prognozę, bo to ukrywa awarię czujnika. Do krzywej i stopniodni; zawieszony albo odbiegający odczyt jest pomijany.",
           "weather": "Jej temperatura zastępuje brakujący albo podejrzany czujnik zewnętrzny; jej prognozy są zapisywane na później. Żadne dane nie opuszczają Home Assistant.",
           "max_ch_setpoint": "Najwyższa temperatura wody przy ogrzewaniu; sterowanie nigdy nie zapisuje więcej. Za niska: ogrzewanie liczy się jako ciepła woda, a pokoje marzną w mrozie.",
-          "bypass": "Zaznacz przy automatycznym bypassie, sprzęgle hydraulicznym albo innej drodze wody, np. grzejniku poza VT: ostrzeżenie o małym przepływie jest wtedy wyłączone. Zły wybór daje fałszywe ostrzeżenia albo przemilcza prawdziwe."
+          "bypass": "Zaznacz przy automatycznym bypassie, sprzęgle hydraulicznym albo innej drodze wody, np. grzejniku poza VT: ostrzeżenie o małym przepływie jest wtedy wyłączone. Zły wybór daje fałszywe ostrzeżenia albo przemilcza prawdziwe.",
+          "count_pauses": "Włącza „Nie daje ciepła” też, gdy kocioł ma przerwę i stoi jego pompa. Najpierw ustaw w algorytmie pokoi ogrzewanie wodne, czujnik wody i ten czujnik, inaczej pokoje mogą być zimniejsze. Kalibracje mogą czekać. Nie przy buforze i sprzęgle."
         }
       },
       "hot_water": {
@@ -2911,7 +2915,15 @@
               "hot_water": "Kocioł grzeje ciepłą wodę",
               "boiler_fault": "Kocioł zgłasza usterkę",
               "handed_back": "Wtyczka nie może teraz ręczyć za ciepło (kocioł oddany albo zablokowany)",
-              "outdoor_cutoff": "Odcięcie zewnętrzne wstrzymuje centralne ogrzewanie"
+              "outdoor_cutoff": "Odcięcie zewnętrzne wstrzymuje centralne ogrzewanie",
+              "boiler_pause": "Kocioł sam robi przerwę, jego pompa stoi"
+            }
+          },
+          "boiler_pauses": {
+            "name": "Przerwy samego kotła",
+            "state": {
+              "counted": "Liczone",
+              "waiting_for_pump": "Jeszcze nie: nie widać było, by pompa pracowała po zgaśnięciu palnika"
             }
           }
         }

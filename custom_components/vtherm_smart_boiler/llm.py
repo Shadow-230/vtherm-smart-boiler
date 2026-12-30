@@ -635,6 +635,8 @@ def _control(ask: Ask) -> dict[str, Any] | None:
         return None
     status = control.status
     mode = status.mode.value
+    no_heat = status.no_heat
+    no_heat_reason = None if no_heat.reason is None else no_heat.reason.value
     return {
         "on": status.enabled,
         "state": mode,
@@ -658,6 +660,16 @@ def _control(ask: Ask) -> dict[str, Any] | None:
             "binary_sensor", "boiler_called", "call_reason", status.call_reason
         ),
         "rooms_calling": status.demand_count,
+        # I12.9: "Gives no heat" — ``None`` while it cannot be told, control off included — and its
+        # reason; W64: whether the boiler's own pauses count yet, ``None`` with the switch off and
+        # while control is off.
+        "no_heat": no_heat.on,
+        "no_heat_reason": no_heat_reason,
+        "no_heat_reason_text": ask.text("binary_sensor", "no_heat", "reason", no_heat_reason),
+        "boiler_pauses": status.boiler_pauses,
+        "boiler_pauses_text": ask.text(
+            "binary_sensor", "no_heat", "boiler_pauses", status.boiler_pauses
+        ),
         # W33: the outdoor cut-off, control on or off ("holding" while control does not control
         # reads "would hold").
         "outdoor_cutoff": _cutoff_now(ask, control),
