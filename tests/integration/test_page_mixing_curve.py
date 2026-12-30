@@ -211,10 +211,13 @@ def test_an_edit_of_the_circuit_in_the_settings_keeps_its_curve() -> None:
     shown = flow.circuit_fields({}, current | answer) | {"name"}  # the name: always asked
     assert not {"mixing_slope", "mixing_shift"} & shown
     edited = flow.circuit_from_input(answer, "circuit_2", current, shown)
+    edited = flow.with_own_slopes(edited, ["climate.a"])  # the slope stored is never changed
     assert (edited["mixing_slope"], edited["mixing_shift"], edited["name"]) == (0.6, -1.5, "Floor")
     fresh = flow.circuit_from_input(
         answer | {"underfloor": ["climate.a"]}, "circuit_2", {}, shown | {"underfloor"}
     )
+    assert "mixing_slope" not in fresh  # not stored by this function any more
+    fresh = flow.with_own_slopes(fresh | {"underfloor": ["climate.a"]}, ["climate.a"])
     assert fresh["mixing_slope"] == 0.5
     assert "mixing_shift" not in fresh
 

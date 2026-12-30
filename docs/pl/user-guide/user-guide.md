@@ -1608,15 +1608,19 @@ jedno potwierdzenie: na stronie ustawień przycisk **Zostaw moją odpowiedź i z
 formularzu ustawień Home Assistanta te same odpowiedzi wysłane ponownie. Zatwierdzona odpowiedź nie
 ostrzega znowu, dopóki jej nie zmienisz.
 
-**Własna krzywa obiegu zachowuje swoje nachylenie.** Wtyczka zapisuje je przy pierwszym zapisie
-obiegu, według pokoi, które ma wtedy: 0,5 dla samej podłogówki, w przeciwnym razie 1,2. Późniejsze
-oznaczenie pokoi jako podłogówka go nie zmienia. Przy 1,2 woda ma około 46 °C przy 0 °C na zewnątrz,
-a przy 0,5 ma 31 °C: podłoga przez dużą część zimy dostawałaby wodę o swojej najwyższej
-temperaturze. Dlatego gdy obieg staje się samą podłogówką, a jego krzywa jest bardziej stroma niż
-0,6, formularz raz ostrzega i podaje nachylenie. Zapisz, a potem zmniejsz nachylenie na stronie
-Smart Boiler ([4.4](#44-temperatura-wody)). O obiegu, w którym podłoga dzieli krzywą z grzejnikami,
-formularz nie ostrzega: 1,2 jest tam dla grzejników, a wodę podłogi trzyma w ryzach tylko
-najwyższa temperatura wody obiegu.
+**Własna krzywa obiegu zachowuje swoje nachylenie.** Wtyczka zapisuje je raz, gdy obieg po raz
+pierwszy jest zapisywany z własną krzywą. Późniejsze oznaczenie pokoi jako podłogówka go nie
+zmienia. Przy nachyleniu 1,2, czyli startowym dla grzejników, woda ma około 46 °C przy 0 °C na
+zewnątrz, a przy 0,5 ma 31 °C: podłoga przez dużą część zimy dostawałaby wodę o swojej najwyższej
+temperaturze. Dlatego formularz ostrzega, gdy podłogówka jest na krzywej bardziej stromej niż 0,6, i
+podaje jej nachylenie. Zapisz, a potem zmniejsz nachylenie na stronie Smart Boiler
+([4.4](#44-temperatura-wody)). O nachyleniu, które zostawisz, formularz nie ostrzega znowu, dopóki
+się nie zmieni.
+
+To ostrzeżenie pojawia się tam, gdzie obieg grzeje samą podłogówkę. Obieg sterowany przez inną
+automatykę albo mieszany przez kocioł dostaje je przy każdej podłodze. Gdy w innym obiegu grzejniki
+dzielą krzywą z podłogą, ostrzeżenia nie ma: nachylenie jest wtedy dla nich, a wodę podłogi ogranicza
+tylko najwyższa temperatura wody obiegu.
 
 Pokoje są z VT: to termostaty, które VT przekazuje wtyczce i liczy dla kotła centralnego (w VT
 zaznaczone **Używane przez kocioł centralny**). Wtyczka nie prowadzi listy pokoi. Przy jednym

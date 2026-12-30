@@ -1545,14 +1545,17 @@ its water does not swing.
 keeps them: on the settings page the button **Keep my answer and save**, in Home Assistant's own
 settings form the same answers submitted again. An answer kept is not warned of again until you change it.
 
-**A circuit's own curve keeps its slope.** The plugin stores the slope at the circuit's first save, by
-the rooms it has then: 0.5 for underfloor heating alone, 1.2 otherwise. Marking rooms as underfloor
-later does not change it. With 1.2 the water is about 46 °C at 0 °C outside, where 0.5 gives 31 °C:
-a floor would get water at its highest temperature through much of the winter. So when a circuit
-becomes underfloor heating alone and its curve is steeper than 0.6, the form warns once and names the
-slope. Save, then lower the slope on the Smart Boiler page ([4.4](#44-the-water-temperature)). A
-circuit where a floor shares its curve with radiators is not warned of: 1.2 is meant for the
-radiators, and only the circuit's highest water temperature holds the floor's water down.
+**A circuit's own curve keeps its slope.** The plugin stores the slope once, when the circuit is first
+saved with a curve of its own. Marking rooms as underfloor later does not change it. With a slope of
+1.2, the start for radiators, the water is about 46 °C at 0 °C outside, where 0.5 gives 31 °C: a floor
+would get water at its highest temperature through much of the winter. So the form warns where a floor
+is on a curve steeper than 0.6, and names the slope. Save, then lower the slope on the Smart Boiler
+page ([4.4](#44-the-water-temperature)). A slope you keep is not warned of again until it changes.
+
+This warning comes where underfloor heating is all the circuit heats. A circuit run by other
+automation, or mixed by the boiler, gets it with any floor on it. Where radiators share the curve
+of another circuit with a floor, no warning comes: its slope is theirs, and only the circuit's highest
+water temperature holds the floor's water down.
 
 The rooms are VT's: the thermostats VT hands to the plugin and counts for its central boiler
 (**Used by central boiler** ticked in VT). The plugin keeps no list of rooms. With one circuit

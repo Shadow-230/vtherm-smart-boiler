@@ -2041,10 +2041,10 @@ def test_the_circuit_form_texts_name_the_valve_setting_and_what_a_valve_requires
     # The highest water's text is not asserted: it keeps its settled safety wording.
     for key, text in _both_flows(language, ".circuit.data_description.flow_entity").items():
         assert text.strip(), key
-        assert not english or "requires it" in text, key
+        assert ("requires it" if english else "wymaga") in text, key
     for key, text in _both_flows(language, ".circuit.data_description.mixing_target").items():
         assert text.strip(), key
-        assert not english or "requires" in text, key
+        assert ("requires" if english else "wymaga") in text, key
     add = "Add circuit" if english else "Dodaj obieg"
     for key, text in _both_flows(language, ".data_description.level").items():
         assert add in text, key

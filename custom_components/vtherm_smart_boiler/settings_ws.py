@@ -67,9 +67,9 @@ CONFIRMATIONS = ("confirm_blocking",)
 REFUSALS = {"control_blocked": "mode"}
 # Answers a form refuses once, as a warning: the same answer given again is saved — a circuit's
 # need on underfloor zones (the user's decision of 2026-10-14), a floor given water of its own
-# (W32), a floor's highest water above 55 °C (I22.18) and a slope too steep for the floor its
-# circuit has become (the owner, 2026-12-30) —, the separate contact of a new relay (PB-45). One
-# left out here could never be saved from the page.
+# (W32), a floor's highest water above 55 °C (I22.18) and a slope too steep for a floor (the
+# owner, 2026-12-30) —, the separate contact of a new relay (PB-45). One left out here could never
+# be saved from the page.
 RELAY_CONTACT = "relay_contact_confirm_again"
 WARNINGS = (*CIRCUIT_WARNINGS, RELAY_CONTACT)
 # How often one form may be answered within one item: a form shows itself again only with the

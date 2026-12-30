@@ -20,11 +20,13 @@ from custom_components.vtherm_smart_boiler.core.installation import CircuitContr
 
 from . import test_config_flow_water as water
 from .test_config_flow import (  # the entities fixture comes with them
+    built_on,
     circuits_of,
     create_entry,
     entities,  # noqa: F401
     open_circuit,
     options_step,
+    start_setup,
 )
 from .test_settings_ws import answers, item_of, read, save, settings_client
 
@@ -332,24 +334,21 @@ def test_a_mixing_circuits_slope_left_empty_comes_from_its_rooms() -> None:
     assert flow.mixing_slope_default(convectors) == 1.2
     assert flow.mixing_slope_default({}) == 1.2
     assert flow.mixing_slope_default({"zones": "climate.a", "underfloor": "climate.a"}) == 0.5
-    stored = flow.circuit_from_input(
-        {"control": "mixing_valve", "max_flow": 40, "mixing_target": "curve"} | floor, "floor"
-    )
+    answer = {"control": "mixing_valve", "max_flow": 40}
+    # The slope is stored by ``with_own_slopes``, over the rooms the circuit feeds.
+    assert "mixing_slope" not in flow.circuit_from_input(answer | floor, "floor")
+    stored = flow.with_own_slopes(flow.circuit_from_input(answer, "floor") | floor, floor["zones"])
     assert stored["mixing_slope"] == 0.5
-    given = flow.circuit_from_input(
-        {"control": "mixing_valve", "max_flow": 40, "mixing_slope": 0.8} | floor, "floor"
+    mixed_in = flow.with_own_slopes(
+        flow.circuit_from_input(answer, "floor") | mixed, mixed["zones"]
     )
-    assert given["mixing_slope"] == 0.8
+    assert mixed_in["mixing_slope"] == 1.2
+    given = flow.circuit_from_input(answer | {"mixing_slope": 0.8}, "floor") | floor
+    assert flow.with_own_slopes(given, floor["zones"])["mixing_slope"] == 0.8  # stays
     fixed = flow.circuit_from_input(
-        {
-            "control": "mixing_valve",
-            "max_flow": 40,
-            "mixing_target": "fixed",
-            "mixing_temperature": 30,
-        },
-        "floor",
+        answer | {"mixing_target": "fixed", "mixing_temperature": 30}, "floor"
     )
-    assert "mixing_slope" not in fixed
+    assert "mixing_slope" not in flow.with_own_slopes(fixed | floor, floor["zones"])
 
 
 # --- I30: every circuit has a supply and a return (the owner, 2026-12-11) ---------------------
@@ -719,7 +718,10 @@ async def test_a_circuit_that_became_a_floor_keeps_its_slope_and_is_told_above_0
         assert water.options_of(hass, entry_id) == before  # nothing is saved by the warning
         result = await water.answer(hass, result, answers)
     await water.saved(hass, result)
-    assert water.circuit_of(hass, entry_id, 2)["mixing_slope"] == slope
+    saved = water.circuit_of(hass, entry_id, 2)
+    assert saved["mixing_slope"] == slope
+    # Kept with the slope it was told for; no steep floor, nothing to keep.
+    assert saved.get("floor_slope_confirmed") == (slope if told else None)
 
 
 async def test_a_fixed_water_changed_back_to_the_curve_on_a_floor_is_told_of_its_slope(
@@ -739,17 +741,67 @@ async def test_a_fixed_water_changed_back_to_the_curve_on_a_floor_is_told_of_its
     assert water.circuit_of(hass, entry_id, 2)["mixing_slope"] == 1.2
 
 
-async def test_a_floor_that_was_one_before_with_this_slope_is_saved_without_a_word(
+_ABSENT = object()
+
+
+@pytest.mark.parametrize(
+    "confirmed",
+    [_ABSENT, 1.2, 0.9, "1.2", float("nan"), None, [1.2]],
+    ids=["no key", "this slope", "another slope", "text", "nan", "none", "list"],
+)
+async def test_a_floor_that_was_one_before_is_told_once_unless_it_was_confirmed(
+    hass: HomeAssistant, entities: dict[str, str], confirmed: Any
+) -> None:
+    """A steep floor stored without its confirmation is told once at its next save and stored with
+    it; the save after that, with an unrelated change, says nothing. A confirmation of another
+    slope, or of a wrong type, counts as none: told once, no crash, the right number stored."""
+    stored = _floor_circuit(entities) | {"mixing_slope": 1.2}
+    if confirmed is not _ABSENT:
+        stored |= {"floor_slope_confirmed": confirmed}
+    entry_id, result = await _open_second(hass, entities, stored)
+    if confirmed != 1.2:
+        result = await water.walk(hass, result, _floor_circuit(entities, max_flow=42))
+        assert result["errors"] == {"underfloor": STEEP}
+        assert result["description_placeholders"]["kept_slope"] == "1.2"
+        result = await water.answer(hass, result, _floor_circuit(entities, max_flow=42))
+        await water.saved(hass, result)
+        result = await water.open_circuit(hass, entry_id, 2)
+    await water.saved(hass, await water.walk(hass, result, _floor_circuit(entities, max_flow=43)))
+    saved = water.circuit_of(hass, entry_id, 2)
+    assert (saved["max_flow"], saved["mixing_slope"]) == (43, 1.2)
+    assert saved["floor_slope_confirmed"] == 1.2  # a number, whatever stood before
+
+
+async def test_a_floor_slope_changed_on_the_page_is_told_again_with_the_new_slope(
     hass: HomeAssistant, entities: dict[str, str]
 ) -> None:
-    """An unrelated change (the highest water) on a floor whose steep slope was set on purpose
-    is not told of again."""
-    stored = _floor_circuit(entities) | {"mixing_slope": 1.2}
+    stored = _floor_circuit(entities) | {"mixing_slope": 0.9, "floor_slope_confirmed": 1.2}
     entry_id, result = await _open_second(hass, entities, stored)
-    result = await water.walk(hass, result, _floor_circuit(entities, max_flow=42))
-    await water.saved(hass, result)
-    assert water.circuit_of(hass, entry_id, 2)["max_flow"] == 42
-    assert water.circuit_of(hass, entry_id, 2)["mixing_slope"] == 1.2
+    result = await water.walk(hass, result, _floor_circuit(entities))
+    assert result["errors"] == {"underfloor": STEEP}
+    assert result["description_placeholders"]["kept_slope"] == "0.9"
+    await water.saved(hass, await water.answer(hass, result, _floor_circuit(entities)))
+    saved = water.circuit_of(hass, entry_id, 2)
+    assert (saved["mixing_slope"], saved["floor_slope_confirmed"]) == (0.9, 0.9)
+
+
+@pytest.mark.parametrize(
+    ("slope", "floor"), [(0.6, True), (0.5, True), (1.2, False)], ids=["0.6", "0.5", "radiators"]
+)
+async def test_no_confirmation_is_left_where_there_is_no_steep_floor(
+    hass: HomeAssistant, entities: dict[str, str], slope: float, floor: bool
+) -> None:
+    """A slope of 0.6 or below, or a circuit that is no floor's any more: the save leaves no
+    ``floor_slope_confirmed`` behind, the slope as it was."""
+    stored = _floor_circuit(entities) | {"mixing_slope": slope, "floor_slope_confirmed": 1.2}
+    entry_id, result = await _open_second(hass, entities, stored)
+    answers = _floor_circuit(entities)
+    if not floor:
+        answers |= {"underfloor": []}  # the mark taken away
+    await water.saved(hass, await water.walk(hass, result, answers))
+    saved = water.circuit_of(hass, entry_id, 2)
+    assert "floor_slope_confirmed" not in saved
+    assert saved["mixing_slope"] == slope
 
 
 async def test_a_circuit_with_only_some_rooms_underfloor_is_not_told_of_the_slope(
@@ -765,39 +817,208 @@ async def test_a_circuit_with_only_some_rooms_underfloor_is_not_told_of_the_slop
     assert water.circuit_of(hass, entry_id)["mixing_slope"] == 1.2
 
 
-@pytest.mark.parametrize("slope", [None, "1.2", float("nan"), True, [1.2], {"k": 1.2}])
+@pytest.mark.parametrize(
+    ("slope", "refused"),
+    [
+        (None, False),  # missing: filled at the save, 0.5 for a floor that lists its rooms
+        ("1.2", False),  # text: no number, so no word of it; the save goes
+        (float("nan"), True),
+        (True, True),
+        ([1.2], True),
+        ({"k": 1.2}, True),
+    ],
+    ids=["missing", "text", "nan", "bool", "list", "dict"],
+)
 async def test_a_slope_that_is_missing_or_no_number_is_never_told_of_and_nothing_crashes(
-    hass: HomeAssistant, entities: dict[str, str], slope: Any
+    hass: HomeAssistant, entities: dict[str, str], slope: Any, refused: bool
 ) -> None:
-    """Missing: filled at the save from the rooms, 0.5 for a floor that lists its rooms. Stored
-    as no number: no word of it, and the save either goes or the check of the stored circuit
-    refuses it by name (``invalid_circuit``), nothing written."""
+    """No number, never the warning: the save goes, or the check of the stored circuit refuses it
+    by name (``invalid_circuit``), nothing written. No confirmation is left behind."""
     stored = _radiator_circuit(entities, slope)
     entry_id, result = await _open_second(hass, entities, stored)
     before = water.options_of(hass, entry_id)
     result = await water.walk(hass, result, _floor_circuit(entities))
-    if result["type"] is FlowResultType.FORM:
+    if refused:
+        assert result["type"] is FlowResultType.FORM
         assert result["errors"] == {"base": "invalid_circuit"}  # not the warning, not a crash
-        assert slope is not None
         assert water.options_of(hass, entry_id) == before
         return
     await water.saved(hass, result)
+    saved = water.circuit_of(hass, entry_id, 2)
+    assert "floor_slope_confirmed" not in saved
     if slope is None:
-        assert water.circuit_of(hass, entry_id, 2)["mixing_slope"] == 0.5
+        assert saved["mixing_slope"] == 0.5
 
 
-async def test_the_only_circuit_of_a_house_with_every_room_underfloor_is_told_of_its_slope(
-    hass: HomeAssistant, entities: dict[str, str]
+@pytest.mark.parametrize(("marked", "slope"), [(2, 0.5), (1, 1.2)], ids=["every room", "one"])
+async def test_the_only_circuit_starts_its_curve_from_every_room_of_the_house(
+    hass: HomeAssistant, entities: dict[str, str], marked: int, slope: float
 ) -> None:
-    """It lists no rooms, every room is on it: all marked underfloor at its first save, the slope
-    stored is 1.2 today — the warning tells it. (Whether 1.2 is right is not asserted here.)"""
+    """It lists no rooms, every room is on it: its curve starts from underfloor heating's 0.5
+    where every room is marked underfloor — no warning then, the slope is the floor's — else 1.2."""
     _devices(hass)
     entry_id = await water.entry_with(hass, water.house(entities, {"control": "unmixed_shared"}))
     result = await water.open_circuit(hass, entry_id)
-    rooms = [entities["living"], entities["bedroom"]]
+    rooms = [entities["living"], entities["bedroom"]][:marked]
     answers = _floor_circuit(entities) | {"underfloor": rooms}
+    await water.saved(hass, await water.walk(hass, result, answers))
+    saved = water.circuit_of(hass, entry_id)
+    assert saved["mixing_slope"] == slope
+    assert "floor_slope_confirmed" not in saved
+
+
+async def test_the_only_circuit_that_stored_1_2_on_radiators_is_told_when_every_room_is_a_floor(
+    hass: HomeAssistant, entities: dict[str, str]
+) -> None:
+    """A slope already stored is never changed: the rooms marked underfloor afterwards are told
+    of the steep curve, once; the slope stays and is kept confirmed."""
+    _devices(hass)
+    stored = _radiator_circuit(entities) | {"zones": []}
+    entry_id = await water.entry_with(hass, water.house(entities, stored))
+    result = await water.open_circuit(hass, entry_id)
+    answers = _floor_circuit(entities) | {"underfloor": [entities["living"], entities["bedroom"]]}
     result = await water.walk(hass, result, answers)
     assert result["errors"] == {"underfloor": STEEP}
     assert result["description_placeholders"]["kept_slope"] == "1.2"
     await water.saved(hass, await water.answer(hass, result, answers))
-    assert water.circuit_of(hass, entry_id)["mixing_slope"] == 1.2
+    saved = water.circuit_of(hass, entry_id)
+    assert (saved["mixing_slope"], saved["floor_slope_confirmed"]) == (1.2, 1.2)
+
+
+async def test_the_first_circuit_left_with_the_floor_room_alone_is_told_of_its_slope(
+    hass: HomeAssistant, entities: dict[str, str]
+) -> None:
+    """The only circuit, one room on radiators and one underfloor, slope 1.2: no word. A second
+    circuit that takes the radiator room leaves the first the floor room alone — its next save
+    tells the steep curve."""
+    _devices(hass)
+    living, bedroom = entities["living"], entities["bedroom"]
+    stored = _radiator_circuit(entities) | {"zones": []}
+    entry_id = await water.entry_with(hass, water.house(entities, stored))
+    result = await water.open_circuit(hass, entry_id)
+    mixed = _floor_circuit(entities) | {"underfloor": [living]}  # the bedroom on radiators
+    await water.saved(hass, await water.walk(hass, result, mixed))
+    assert "floor_slope_confirmed" not in water.circuit_of(hass, entry_id)
+    menu = await hass.config_entries.options.async_init(entry_id)
+    result = await options_step(hass, menu, {"next_step_id": "add_circuit"})
+    added = water.STRAIGHT | {"zones": [bedroom], "water_choice": "main_curve"}
+    await water.saved(hass, await water.walk(hass, result, added))
+    first = water.circuit_of(hass, entry_id)
+    assert (first["zones"], first["mixing_slope"]) == ([living], 1.2)
+    result = await water.open_circuit(hass, entry_id)
+    answers = _floor_circuit(entities, zones=[living], underfloor=[living])
+    result = await water.walk(hass, result, answers)
+    assert result["errors"] == {"underfloor": STEEP}
+    await water.saved(hass, await water.answer(hass, result, answers))
+    assert water.circuit_of(hass, entry_id)["floor_slope_confirmed"] == 1.2
+
+
+@pytest.mark.parametrize(
+    ("by_devices", "whole", "slope"),
+    [
+        (["switch.living_loop"], [], 0.5),  # a device of a floor room alone
+        (["switch.living_loop"], ["bedroom"], 0.5),  # beside a floor room picked whole
+        (["switch.living_radiator"], ["bedroom"], 1.2),  # a device of a radiator room beside it
+    ],
+    ids=["device of a floor", "devices and a whole floor", "a radiator's device beside a floor"],
+)
+async def test_a_circuit_fed_by_single_devices_starts_its_curve_from_those_rooms(
+    hass: HomeAssistant, entities: dict[str, str], by_devices: list, whole: list, slope: float
+) -> None:
+    """Single devices of a room: the room counts as fed, marked underfloor or not as the lists
+    say; the slope is 0.5 only where every room fed is a floor, else 1.2."""
+    _devices(hass)
+    living = entities["living"]
+    built_on(hass, living, "switch.living_radiator", "switch.living_loop")
+    marked = [entities[name] for name in whole]
+    if "switch.living_loop" in by_devices:
+        marked.append(living)  # the room is marked by name: a floor loop
+    stored = BASE | {"flow_entity": MIXED, "mixing_target_entity": TARGET, "zones": []}
+    options = water.house(entities, water.STRAIGHT | {"zones": []}, stored)
+    entry_id = await water.entry_with(hass, options)
+    result = await water.open_circuit(hass, entry_id, 2)
+    answers = BASE | {"flow_entity": MIXED, "mixing_target_entity": TARGET, "floor_limiter": True}
+    answers |= {"zones": [entities[name] for name in whole], "devices": by_devices}
+    answers |= {"underfloor": marked}
+    await water.saved(hass, await water.walk(hass, result, answers))  # no warning: it starts so
+    assert water.circuit_of(hass, entry_id, 2)["mixing_slope"] == slope
+
+
+@pytest.mark.parametrize("kind", ["other automation", "straight", "valve"])
+async def test_a_mix_of_floor_and_radiators_on_a_curve_of_1_2_is_told_to_other_automation_only(
+    hass: HomeAssistant, entities: dict[str, str], kind: str
+) -> None:
+    """Run by other automation, the curve starts from the underfloor slope with any floor on the
+    circuit: a floor and radiators together on 1.2 are told. A straight circuit or a valve takes
+    its rooms' mix, so 1.2 is its own there: no word."""
+    _devices(hass)
+    both = [entities["living"], entities["bedroom"]]
+    rooms = {"zones": both, "underfloor": both[:1]}
+    if kind == "other automation":
+        answers = water.OTHER | water.OWN | {"has_mixer": "yes", "max_flow": 45} | rooms
+    elif kind == "straight":
+        answers = water.STRAIGHT | water.OWN | {"floor_choice": "main_curve"} | rooms
+    else:
+        answers = _floor_circuit(entities) | rooms
+    steep = {"mixing_slope": 1.2} if kind == "valve" else {"water_slope": 1.2}
+    first = water.STRAIGHT | {"zones": []}
+    options = water.house(
+        entities, first, {k: v for k, v in answers.items() if k != "underfloor"} | steep
+    )
+    entry_id = await water.entry_with(hass, options)
+    result = await water.walk(hass, await water.open_circuit(hass, entry_id, 2), answers)
+    errors = result.get("errors") or {}
+    if kind == "other automation":
+        assert errors.get("underfloor") == STEEP, errors
+        assert result["description_placeholders"]["kept_slope"] == "1.2"
+    else:
+        assert STEEP not in errors.values(), errors
+
+
+async def test_an_underfloor_mark_taken_away_in_the_save_that_makes_the_valve_counts_no_more(
+    hass: HomeAssistant, entities: dict[str, str]
+) -> None:
+    """From a straight circuit with a floor to a valve with the mark taken away: radiators, 1.2."""
+    _devices(hass)
+    room = entities["bedroom"]
+    floor = water.STRAIGHT | {"zones": [room], "underfloor": [room], "max_flow": 45}
+    entry_id = await water.entry_with(hass, water.house(entities, water.STRAIGHT, floor))
+    result = await water.open_circuit(hass, entry_id, 2)
+    answers = _floor_circuit(entities) | {"underfloor": []}
+    await water.saved(hass, await water.walk(hass, result, answers))
+    saved = water.circuit_of(hass, entry_id, 2)
+    assert (saved["control"], saved["mixing_slope"]) == ("mixing_valve", 1.2)
+    assert not saved.get("underfloor")
+
+
+async def test_the_setup_wizard_starts_the_only_circuits_curve_from_the_floor(
+    hass: HomeAssistant, entities: dict[str, str]
+) -> None:
+    """Through the setup of a house that controls: the only circuit behind a valve, every room
+    underfloor, is saved with the floor's slope and no word of a steep one."""
+    _devices(hass)
+    configure = hass.config_entries.flow.async_configure
+    result = await start_setup(hass, "other_entity", "full")
+    result = await configure(result["flow_id"], {"name": "Boiler", "level": "advanced"})
+    for item, answer in (
+        ("interface", {"topology": "virtual"}),
+        ("heating", {"flame": entities["flame"], "flow": entities["flow"]}),
+    ):
+        result = await configure(result["flow_id"], {"next_step_id": item})
+        result = await configure(result["flow_id"], answer)
+        assert not result.get("errors"), result
+    result = await configure(result["flow_id"], {"next_step_id": "circuit_1"})
+    assert result["step_id"] == "circuit"
+    rooms = [entities["living"], entities["bedroom"]]
+    answers = _floor_circuit(entities) | {"underfloor": rooms}
+    result = await configure(result["flow_id"], {"control": "mixing_valve"})
+    for _ in range(3):
+        fields = shown(result)
+        given = {k: v for k, v in answers.items() if k in fields}
+        result = await configure(result["flow_id"], given)
+        if result.get("errors") or result["type"] is not FlowResultType.FORM:
+            break
+    # Its curve starts from every room, all underfloor: 0.5, so nothing steep to tell; back at the
+    # menu. (The setup's later sections are not answered here, so the entry is not made.)
+    assert not result.get("errors"), result
+    assert result["type"] is FlowResultType.MENU, result
