@@ -55,7 +55,7 @@ import datetime as dt
 import math
 import sys
 import time
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Awaitable, Callable, Mapping, Sequence
 from itertools import groupby, pairwise
 from typing import Any, NamedTuple
 
@@ -1564,6 +1564,19 @@ def told(looks: Sequence[PauseLook]) -> str:
     return counted([f"{seen.state} {seen.reason}" for seen in looks])
 
 
+async def put_back(*steps: Callable[[], Awaitable[object]]) -> None:
+    """Every step run, also after one that failed; then the failures raised together, so that a
+    scenario leaves behind as little as it can, and says what."""
+    failed: list[Exception] = []
+    for step in steps:
+        try:
+            await step()
+        except Exception as err:
+            failed.append(err)
+    if failed:
+        raise ExceptionGroup("not everything was put back", failed)
+
+
 async def V13(r: Run):
     """W64: the boiler's own pause, its pump standing. With "Count the boiler's own pauses" on: the
     burner burning on VT's call; VT's threshold raised above any count — the burner out, the pump
@@ -1605,6 +1618,13 @@ async def V13(r: Run):
         await count(True)
         await rooms(r, calling=True)
         await r.switch(True)
+        # Before any burn has ended: belief takes one and the pump's 30 s after it.
+        looks, _took = await pause_looks(r, lambda seen: seen.pauses is not None, 60)
+        r.check(
+            looks[-1].pauses == WAITING,
+            f"after the reload the pump's signal is not believed yet: boiler_pauses "
+            f"{looks[-1].pauses}",
+        )
         heats = await r.ha.until(lambda: heats_on_vts_call(r), 600, 10)
         if not r.check(heats is not None, f"heating on VT's call: {await r.s('control_state')}"):
             return
@@ -1689,9 +1709,11 @@ async def V13(r: Run):
         r.check(took is not None, "the wait over: the pump or the burner is back")
         looks, took = await pause_looks(r, lambda seen: seen.state == "off", PAUSE_SETTLE_S)
         r.check(took is not None, f"then gives no heat off: {told(looks)}")
+        # From VT's call on: until its helper is on the "off" before it may be repeated once more.
         sent = r.cmds(called, "ch")
+        sent = sent[sent.index(("ch", True)) :] if ("ch", True) in sent else []
         r.check(
-            ("ch", False) not in sent,
+            bool(sent) and ("ch", False) not in sent,
             f"heating commanded all through the pauses, no 'off' sent: {counted(sent)}",
         )
         r.check(bool(r.cmds(called, "setpoint")), "the setpoint repeated as before")
@@ -1716,14 +1738,20 @@ async def V13(r: Run):
             f"{told(looks)}, boiler_pauses {counted([seen.pauses for seen in looks])}",
         )
     finally:
-        await r.sim("set_lockout", seconds=PROFILE_LOCKOUT_S)
-        with contextlib.suppress(Exception):
-            await r.ha.call("number", "set_value", entity_id=threshold, value=float(before or 1))
-        if await r.s("control") == "on":
-            await r.switch(False)
-            await r.ha.wait(10)
-        await r.zones()
-        await count(switched)  # raises where it is not saved
+
+        async def control_off() -> None:
+            if await r.s("control") == "on":
+                await r.switch(False)
+                await r.ha.wait(10)
+
+        # Each run whatever the one before it did: other scenarios rely on the switch being off.
+        await put_back(
+            lambda: r.sim("set_lockout", seconds=PROFILE_LOCKOUT_S),
+            lambda: r.ha.call("number", "set_value", entity_id=threshold, value=float(before or 1)),
+            control_off,
+            r.zones,
+            lambda: count(switched),  # raises where it is not saved
+        )
 
 
 SCENARIOS.update({f.__name__: f for f in (V2, V3, V4, V5, V6, V7, V8, V9, V10, V11, V12, V13)})
