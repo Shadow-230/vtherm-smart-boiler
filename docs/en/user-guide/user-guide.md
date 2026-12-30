@@ -1867,7 +1867,7 @@ algorithms count the outdoor temperature as well, so the weather then acts twice
 - **TPI** (VT's time-proportional algorithm) adds `tpi_coef_ext` × (target − outdoor) to each
   zone's heating time. With the plugin's curve, colder weather brings both warmer water and longer
   heating times. The term is VT's setting, per zone; the plugin does not change it.
-- **SmartPI** (checked in 0.6.7, 1.0.2, 1.1.3 and 1.2.0) learns an outdoor term of its own
+- **SmartPI** (checked in 0.6.7, 1.0.2, 1.1.3 and 1.2.1) learns an outdoor term of its own
   (`u_ff1` in 0.6.x; from 1.0 the holding power it learns), with the water the plugin sends. From
   SmartPI 1.0 the option **Hot-water heating** changes this (below).
 
@@ -1876,7 +1876,7 @@ gives no advice on TPI's settings.
 
 #### SmartPI 1.0 and the water temperature
 
-SmartPI 1.0 and later (checked in 1.0.2, 1.1.3 and 1.2.0) has a per-thermostat option,
+SmartPI 1.0 and later (checked in 1.0.2, 1.1.3 and 1.2.1) has a per-thermostat option,
 **Hot-water heating**, for radiators or a heated floor fed with hot water. We recommend it, with a water
 sensor, for every SmartPI room the plugin's curve feeds and whose water a sensor shows. In SmartPI's settings of the thermostat, tick
 **Hot-water heating**; on its second screen, **Boiler / supply water**, tick **Use a
@@ -1942,12 +1942,21 @@ itself; use the sensor as follows.
 
 - **SmartPI 1.0 and later:** pick the sensor in SmartPI's per-thermostat setting **Heating
   unavailable entity (optional)**, for each SmartPI thermostat (checked in SmartPI 1.0.2, 1.1.3
-  and 1.2.0). While it is on, SmartPI holds its integral; once it is off, the integral stays held
-  a little longer, for the radiator's dead time. SmartPI 1.1 and later go on learning meanwhile
-  and count that no heat reached the room; SmartPI 1.0 stopped learning, and put a calibration's
-  pulses off until the sensor was off. Only "on" counts, so "unavailable" lets it learn as usual.
+  and 1.2.1). While it is on, SmartPI holds its integral; once it is off, the integral stays held
+  a little longer, for the radiator's dead time. SmartPI 1.2.1 treats short pauses in another way
+  (below). SmartPI 1.1 and later go on learning meanwhile and count that no heat reached the room;
+  SmartPI 1.0 stopped learning, and put a calibration's pulses off until the sensor was off. Only
+  "on" counts, so "unavailable" lets it learn as usual.
   After a hand-back (`handed_back`) the integral stays held for as long as the hand-back lasts;
   SmartPI's other terms keep the room meanwhile.
+- **Short pauses (SmartPI 1.2.1 and later):** in a room with **Hot-water heating** and its water
+  sensor, SmartPI makes up for pauses shorter than 30 minutes, such as heating hot water. It
+  measures for what part of the time there is heat, asks for more by that measure, up to four times
+  as much, and does not hold its integral. A room may so go a little above its setpoint afterwards.
+  Once the heat goes on without a pause, the extra ends. A pause of 30 minutes or more is treated as
+  before, and so is every pause in a room without that option or its sensor. A short hand-back
+  counts as a pause too, also where the boiler heats by itself meanwhile. SmartPI shows the measure
+  as `water.heat_time_share` (1: nothing is added).
 - **SmartPI's calibrations (1.0 and later):** SmartPI remembers when heat was missing, and starts
   no calibration pulse at hours when it was missing on one of the two days before. From SmartPI
   1.2 only a long gap counts: more than 30 minutes in a row, or more than a quarter of those
@@ -2660,8 +2669,10 @@ do not depend on this.
     for example because no room tells whether its valve or relay is open — is not.
   - Then six check points: **Boiler link**, **Signals**, **Boiler fault**, **Water pressure**,
     **Control** and **Boiler diagnosis**. When the diagnosis says the boiler is worth a look, it
-    names the problems it found, such as frequent starts. A check point the plugin cannot judge
-    shows **Not known**, never "fine".
+    names the problems it found, such as frequent starts. **Control** needs a look when an alarm of
+    its own is on, when a blocker keeps it from running, or when it has given the boiler back, not
+    when you switched it off. A check point the plugin cannot judge shows **Not known**, never
+    "fine", and so does **Control** while Home Assistant starts.
 
   The widget reads the plugin's own alarms; it adds none.
 
@@ -2857,8 +2868,8 @@ The plugin has no MCP code of its own: Home Assistant serves its tools.
 
 | Tool | Answers |
 |---|---|
-| Boiler status | whether the burner is on and its modulation, flow and return water, the outdoor temperature, the water pressure, hot water, the state of control with its reasons. Also the restarts of the boiler's interface, and the boiler's failed ignitions and flame losses |
-| Boiler alarms | the alarms and warnings on now, with their reasons, since when and their evidence, and the six check points. The warning about the outdoor sensor names that sensor and the rooms VT has cut |
+| Boiler status | whether the burner is on and its modulation, flow and return water, the outdoor temperature, the water pressure, hot water, the state of control with its reasons and what blocks it. Also the restarts of the boiler's interface, and the boiler's failed ignitions and flame losses |
+| Boiler alarms | the alarms and warnings on now, with their reasons, since when and their evidence, the alarms that cannot be judged now and why, and the six check points. The warning about the outdoor sensor names that sensor and the rooms VT has cut |
 | Boiler journal | what the plugin noted and why, newest first — the last 24 hours by default, at most 7 days |
 | Boiler burner | starts per hour, the median burn, short burns, burner hours, and the boiler diagnosis with its reasons, the days each figure covers, its method and why it is provisional |
 | Boiler analyses | what the tab **Analyses** shows: the burner's starts of the last 28 days, by day and by hour, and this week against the week before. Also the gas against the weather over all days kept, up to a year, watched and under control |
@@ -2866,6 +2877,16 @@ The plugin has no MCP code of its own: Home Assistant serves its tools.
 | Rooms and the boiler | each VT thermostat as the boiler sees it: calling now, its circuit, whether it needs heat most there, how far it is below its setpoint, its window |
 | Hot water | hot water now, the last charges, and the **Heat hot water now** request: whether one is on, why a press would be refused now, and how the last one ended |
 | Boiler settings | the settings in force, grouped as the settings' menu: each value with its unit, its default and whether it differs. It can tell one group only |
+
+Ask "Why does control not run?" and the Boiler status tool names each blocker, as **Control state**
+does, also while control is off. Where control gave the boiler back and stays so until you switch
+it off and on, the tool names the alarm that did it.
+
+In a house where a circuit has water of its own, the Boiler status tool tells whose water the
+boiler gives now, and for which rooms ([The water temperature](#44-the-water-temperature)). With a
+circuit the boiler mixes itself, it tells that circuit's state too. The Rooms and the boiler tool
+then tells what each room's water follows: the main curve, a curve of its own or a fixed
+temperature.
 
 The Boiler status tool also tells the outdoor cut-off: whether it holds now or would hold, with its
 threshold, band, outdoor value, its source and since when ([The outdoor cut-off](#the-outdoor-cut-off)).
@@ -2879,12 +2900,15 @@ with each field it changed, before and after, a temperature in Home Assistant's 
 
 For each circuit behind a mixing valve, the Heating curve tool tells whether its water is fixed or
 on its own curve, and the fixed water or the slope and shift. For each such circuit it also tells its
-highest water, its water now and the 5 °C the boiler's water keeps above it.
+highest water, its water now and its excess: how much warmer the boiler's water is than the
+circuit's (you set it, 0 to 20 K). Each other circuit with water of its own is told the same way,
+without its water now, and with an excess only where it has a mixer.
 
-The Boiler settings tool also tells the values the plugin reads or works out, with where they come
-from. Examples are VT's thresholds, the outdoor cut-off's status now and the outdoor value it
-reads, and the hold of VT's "off" or the outdoor mean's hours, read from the rooms of the whole
-house.
+The Boiler settings tool also tells the building's values, such as the heat loss. A first, rough
+value is marked as early and not used. The tool also tells the values the plugin reads or works out,
+with where they come from. Examples are VT's thresholds, the outdoor cut-off's status now and the
+outdoor value it reads, and the hold of VT's "off" or the outdoor mean's hours, read from the rooms
+of the whole house.
 
 The tools' names are in English in every language. The answers use your language and your unit (°C
 or °F) where the plugin has the words; each value comes with its code too.

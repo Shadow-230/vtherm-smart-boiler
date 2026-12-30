@@ -256,7 +256,10 @@ docs/                                     the documentation, one folder per lang
   idempotent, not destructive, not open-world, and a short English prompt saying what the plugin
   is and that its tools only read. The journal takes arguments (`probatio`): `hours`, 1 to 168,
   default 24, and `limit`, 1 to 200, default 50; the settings take `group`, one group of the
-  answer by its code. The settings tool (I22.20) tells the settings in force grouped as the
+  answer by its code. The status tool's `control` tells what keeps control from running, as Control
+  state does (`blockers`, `latched_by`, each with its texts), and the alarms tool's
+  `cannot_be_judged` each alarm's reason where its entity gives one (`reason`, `reason_text`). The
+  settings tool (I22.20) tells the settings in force grouped as the
   settings' menu (`config_flow.SETTING_GROUPS`), each value with its unit, its default, whether it
   differs and its source (`yours`, `default`, or `measured` for the building's values), and under
   `worked_out` what the plugin reads or works out, with where from (VT's thresholds and activation
@@ -1076,7 +1079,10 @@ WebSocket commands for any signed-in user, each answering from the running entry
   `samples_window` and `samples_hours`); and six check points — the boiler link, the signals, the
   boiler's own fault, the water pressure, control's state, the boiler diagnosis —, each `ok`,
   `problem`, `off`, `not_set_up` or `unknown`, never `ok` where an input is not known; the
-  diagnosis's codes are its verdict, then, worth a look, the codes of the problems it found (I31.2):
+  diagnosis's codes are its verdict, then, worth a look, the codes of the problems it found (I31.2);
+  control's are its mode, then its blockers while it is `not_allowed`, or the alarms that latched it
+  while it is `handed_back` — both a `problem`, as is any alarm of control's own, but for Home
+  Assistant's own start alone, `unknown`; `off` while it is switched off with no alarm of its own:
   nothing is judged there that the plugin does not judge already;
 - `vtherm_smart_boiler/zone` (the dashboard's thermostat widget) — one of VT's thermostats by its
   config entry (`vt_entry_id`, the `thermostatId` the dashboard gives), its climate entity found in
@@ -1596,7 +1602,7 @@ Three layers ([`docs/en/development/plan.md`, "Test environment"](../development
    2026-12-15 its predecessor `pytest-homeassistant-custom-component` 0.13.375, Home Assistant
    2026.10.4). HA runs inside the test process; no instance, no network. Continuous integration
    (CI) also fetches the newest VT, 13.0.2, by its release commit, so the tests with a real VT run
-   on every change. It fetches the newest SmartPI, 1.2.0, too, only for the test HA's deploy: the
+   on every change. It fetches the newest SmartPI, 1.2.1, too, only for the test HA's deploy: the
    plugin reads nothing of SmartPI.
 3. **Test HA** — a dedicated container (`devenv/`) running the plugin, VT, SmartPI and the
    simulator, where the acceptance scenarios run before anything reaches a real boiler.

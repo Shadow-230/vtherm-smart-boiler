@@ -77,7 +77,7 @@ Each topic lives only in its file; do not copy it here.
   2026-12-07 with the rule "always the newest", below; VT 12.1.1 and SmartPI 1.1.3 likewise, the
   owner's word of 2026-12-15; VT 13.0.0 and SmartPI 1.2.0 likewise, the owner's word of
   2026-12-22; VT 13.0.1 likewise, the owner's word of 2026-12-24; VT 13.0.2 likewise, the owner's
-  word of 2026-12-25).
+  word of 2026-12-25; SmartPI 1.2.1 likewise, the owner's word of 2026-12-30).
   Consented 2026-11-18 for the Boiler page (`plan-i10-boiler-page.md`): Node.js (LTS) from
   nodejs.org into `.tools/node/`, checked against its published SHA-256, and the npm packages
   `lit`, `typescript`, `vite`, `vitest` with what they depend on into `frontend/node_modules/`;
@@ -106,7 +106,7 @@ Each topic lives only in its file; do not copy it here.
   for interface facts only (the user's decision, 2026-09-24). The official license text only
   with the user's consent at that step (`docs/en/development/plans/plan-0.2.md` K1). CI on GitHub's servers fetches VT
   13.0.2 (13.0.1 until 2026-12-25, 13.0.0 until 2026-12-24, 12.1.1 until 2026-12-22, 12.0.0 until 2026-12-15, 10.6.5 until 2026-12-07, 10.5.1 until 2026-11-25, 10.4.0 until
-  2026-10-13) for the real-VT tests and SmartPI 1.2.0 (1.1.3 until 2026-12-22, 1.0.2 until
+  2026-10-13) for the real-VT tests and SmartPI 1.2.1 (1.2.0 until 2026-12-30, 1.1.3 until 2026-12-22, 1.0.2 until
   2026-12-15, 0.4.0 until 2026-12-07) only for the test bench's deploy, both by their release commits (`docs/en/development/plans/plan-0.2.2.md`, decision 14; `plan-i12-vtherm-api.md`
   I12.6, I12.9).
 - **Always the newest** (the owner's rule, 2026-12-07): the tests, CI and the test Home Assistant
@@ -668,7 +668,13 @@ Each topic lives only in its file; do not copy it here.
   recurring cuts no longer hold it back; its documentation asks the entity to be on only while no
   heat at all reaches the emitter (a burner lockout with the pump still running is not
   unavailable); a new option, fine valve modulation, is off by default
-  (`research/2026-12-22-smartpi-1.2.0-impact.md`). The plugin no longer pauses
+  (`research/2026-12-22-smartpi-1.2.0-impact.md`). SmartPI 1.2.1 (released 2026-12-30, the same
+  requirements): with hot-water heating, its water sensor and the "heating unavailable" entity, it
+  divides the command by the share of the time with heat over the pauses under 30 minutes (floor
+  0.25, so at most four times the command) and no longer holds the integral in the first 30
+  minutes of a pause nor after a shorter one; a longer pause is a cut, as before; its author wants
+  the entity on while the boiler's pump stands, off while it still pushes warm water; tested by its
+  author in simulation only (`research/2026-12-30-smartpi-1.2.1-impact.md`). The plugin no longer pauses
   SmartPI nor reads it (I12); the user guide recommends hot-water heating with the circuit's flow
   (I21).
 - **HA forecasts**: only through `weather.get_forecasts`, not in entity state — the recorder

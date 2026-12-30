@@ -52,7 +52,7 @@ signal says so.
 | Home Assistant | 2026.11.0 or later — the newest VT (13.0.2) needs it |
 | Versatile Thermostat | 10.6.5 or later (it shows itself as 10.6.4 in Home Assistant); with an older VT the plugin does not control the boiler. The plugin is tested on the newest VT, now 13.0.2, which needs Home Assistant 2026.11.0 and `vtherm_api` 0.14.1 |
 | `vtherm_api` | 0.9.0 or later, installed with VT and the plugin |
-| SmartPI, Auto-TPI | optional; any VT zone algorithm works; the tests run on SmartPI 1.2.0 |
+| SmartPI, Auto-TPI | optional; any VT zone algorithm works; the tests run on SmartPI 1.2.1 |
 | VTherm Dashboard | optional; 0.3.0 or later, before 1.0 (the automated tests run the plugin in 0.5.2); the dashboard 0.5 is for VT 13, so keep the dashboard 0.4 with VT 12 or older |
 
 Any boiler whose signals Home Assistant shows as entities can be monitored. To control it, the
@@ -226,6 +226,7 @@ testers' next.
 | 0.2.8 Faults put right (released) | an outdoor sensor found stuck or too warm stays out of the heating curve, the boiler's water held at a mixing circuit's maximum, a notice where a mixing valve could not be handed back, "Boiler now" once the rooms stop calling, the burner's modulation in the VTherm Dashboard; tested on Versatile Thermostat 13 and SmartPI 1.2 |
 | 0.3.0 Water for the circuits that call (released) | the boiler gives the water of the calling circuit that needs the warmest, each circuit with its own water; a second circuit the boiler mixes; the heat loss and the heating threshold shown early; the heating curve in the VTherm Dashboard; a mixing valve always told to close when its water is too hot |
 | 0.3.1 The low-flow warning (released) | the warning that every valve is closed while the pump runs reads each valve's own opening and each relay's state, and comes after 5 minutes; it only informs |
+| 0.3.2 The boiler's diagnostics (released) | a warning about a silent outdoor sensor, before Versatile Thermostat cuts the rooms' heat; the restarts of the boiler's interface, the failed ignitions and the flame losses counted; Analyses in three sub-tabs; a calmer mixing valve while hot water heats, where the plugin runs it by its position |
 | 0.4 Enough water flow, fewer starts | the boiler starts only with enough valves open, a valve held open until the pump stops, a least burn and a least pause of the boiler; each off by default; needs Versatile Thermostat 13.1 where the openings hold the boiler; never in place of a bypass the boiler's maker asks for |
 | 0.5 The boiler's own data | every signal the boiler gives shown and judged; reads and shows only |
 | 0.6 Where the starts come from | every start and burner minute of a day with its cause, and what anti-cycling would have saved, counted; observes only |

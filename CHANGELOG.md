@@ -8,48 +8,55 @@ are GitHub pre-releases.
 
 ## [Unreleased]
 
-### New
-
-- **Warning about the outdoor sensor**: an alarm and a repair issue come once VT gets nothing new
-  from its outdoor sensor for half of its safety delay, before VT cuts the heat of rooms that want
-  much. The page and the VTherm Dashboard name the sensor and the rooms cut so far. A sensor that
-  keeps its last value, such as one with a flat battery, is told only after VT has cut the heat.
-- **Restarts of the boiler's interface**: a card in Analyses, Diagnostics, counts the restarts of
-  the last 24 hours and 7 days. It needs a restart indicator.
-- **Failed ignitions and flame losses**: the same card shows how many the boiler counted in the last
-  24 hours and 7 days, and its own count. It needs the boiler's counts picked in Faults and safety.
-- **AI assistants (MCP)**: a ninth tool, Boiler analyses, tells the last four weeks' burner starts
-  and the gas against the weather over all days kept. The alarms' tool names the silent outdoor
-  sensor and the rooms cut, the status tool the restarts, failed ignitions and flame losses.
-- **Boiler data the gateway does not ask for**: the user guide tells how to make the gateway ask
-  for failed ignitions, flame losses, the flame's current and the diagnostic code.
-
 ### Changed
 
-- **Restart indicator**: the form refuses a sensor that cannot show a restart, such as a
-  temperature. If you stored such a sensor earlier, change it: it shows a restart again and again.
-- **Analyses tab**: three sub-tabs (burner activity, energy, diagnostics). The burner's starts show
-  as bars for each day of the last 4 weeks and for each hour, with the days that lack data marked,
-  and the energy signature gives its result first and says what is missing where it has none. Days
-  measured with another gas source are left out of the signature. Before, the starts were a grid of hours and
-  the signature showed figures such as R² and the balance temperature. In the VTherm Dashboard
-  the pages stand under the headings Burner, Energy, Diagnostics and
-  Configuration.
-- **Mixing valve run by position, hot water**: while hot water heats, the valve only closes, to a
-  limit that follows the boiler's measured water. After 22 minutes it may open a little again, and
-  after 2 hours it is free. Before, it could open while no heat came, and the hot water left in the
-  pipes then made it close for safety. The floor may be a little cooler for a while. Check **Hot
-  water has priority**: turn it off where the rooms still get heat while hot water is made.
-- **Mixing valve run by position, water too warm**: from 3 °C above its target, the valve closes
-  more the warmer the water and the wider it stands, by up to 10 % every 30 seconds. Before, it
-  closed too slowly and the safety had to step in more often.
-- **Control state**: each mixing valve run by position also shows `rule`, what holds it now. The
-  Boiler status tool of AI assistants tells it too.
+- **SmartPI 1.2.1**: the plugin is tested on it. In rooms with SmartPI's hot-water heating, its
+  water sensor and **Gives no heat** picked, SmartPI now makes up for pauses of the boiler under
+  30 minutes, such as heating hot water. A room may then go a little above its setpoint.
 
 ### Fixed
 
-- **Unstable ignition**: no false alarm after the gateway restarts or a new one is added. Before, the
-  gateway's 0 at its start made the boiler's old count look like new failed ignitions.
+- **Blocked control**: AI assistants name what keeps control from running, and why an alarm cannot
+  be judged. On the VTherm Dashboard's Overview, Control needs a look then, and when it gave the
+  boiler back. Before, it was shown as fine.
+
+## [0.3.2] — 2026-12-30
+
+### Before you update
+
+- **Hot water has priority**: check this setting if the plugin runs a mixing valve by its position.
+  Turn it off only where the rooms still get heat while hot water is made.
+- **Restart indicator**: change it if you picked a sensor that cannot show a restart, such as a
+  temperature. It would show a restart again and again.
+
+### New
+
+- **Silent outdoor sensor**: an alarm and a repair issue come before VT cuts the heat of rooms that
+  want much. A sensor that keeps its last value, as with a flat battery, is told only after the
+  cut.
+- **Restarts of the boiler's interface**: a card in Analyses, Diagnostics counts them over 24 hours
+  and 7 days. It needs a restart indicator.
+- **Failed ignitions and flame losses**: the same card counts them too, once the boiler's counts
+  are picked in Faults and safety. The user guide tells how to make the gateway ask for them.
+- **AI assistants (MCP)**: a new tool, Boiler analyses, tells the burner's starts and the gas
+  against the weather. The other tools tell the silent sensor, the restarts and the failed
+  ignitions.
+
+### Changed
+
+- **Mixing valve run by position, hot water**: while hot water heats, the valve only closes, and
+  may open a little after 22 minutes. Before, it could open while no heat came, and hot water left
+  in the pipes made it close for safety. The floor may be a little cooler for a while.
+- **Mixing valve run by position, water too warm**: from 3 °C above its target, the valve closes
+  faster, so the safety has to step in less often.
+- **Analyses tab**: three sub-tabs for burner activity, energy and diagnostics. The burner's starts
+  show as bars by day and by hour, and the energy signature gives its result first.
+- **VTherm Dashboard**: the plugin's pages stand under the headings Burner, Energy, Diagnostics and
+  Configuration.
+
+### Fixed
+
+- **Unstable ignition**: no false alarm after the gateway restarts or a new one is added.
 
 ## [0.3.1] — 2026-12-28
 
