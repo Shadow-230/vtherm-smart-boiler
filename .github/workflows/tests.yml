@@ -21,9 +21,9 @@
 # full-set-<tree>, kept 7 days), and a later run on the same tree — the push after a merge, the
 # pull request from qas into main — confirms: each Python job installs its packages as always
 # and skips its lint, types and tests only where it installed the very packages the marked run
-# tested with; the page's two jobs skip theirs on the marker. Any doubt runs the tests. The
-# owner's repository variable CI_FULL_SET_EVERYWHERE, set to true, runs the full set
-# everywhere, with no marker.
+# tested with; the page's jobs, the browser's two among them, skip theirs on the marker. Any
+# doubt runs the tests. The owner's repository variable CI_FULL_SET_EVERYWHERE, set to true, runs
+# the full set everywhere, with no marker.
 #
 # The early warnings (newest vtherm_api; newest VT and SmartPI releases; newest VTherm Dashboard
 # SDK, VD7) tell of a change upstream, not of ours (PB-85): a small job compares the newest
@@ -55,7 +55,7 @@
 # required job waits for; and so has the page in a browser (plan-dashboard-ui.md, U7): the Boiler
 # page's views (T3) and the plugin in the real VTherm Dashboard (T2) — the release
 # scripts/bootstrap_dashboard.sh names, fetched on GitHub's servers by its SHA-256 —, in headless
-# Chromium, the screenshots kept with the run.
+# Chromium, each suite in a job of its own side by side (W65), the screenshots kept with the run.
 name: Tests
 
 on:
@@ -357,13 +357,20 @@ jobs:
   # T2 and T3 (docs/en/development/plans/plan-dashboard-ui.md): the browser of the Playwright the
   # lock file pins, the VTherm Dashboard's release checked against its SHA-256 (the owner's
   # consent of 2026-12-07, decision 4); a suite that cannot run fails here (E2E_REQUIRED). W37:
-  # on an accepted marker every step but the first is skipped, as in the page's job.
+  # on an accepted marker every step but the first is skipped, as in the page's job. W65: one job
+  # per suite, "dashboard" (T2) and "page" (T3), each with the checks' own tests first; the matrix
+  # names every suite of frontend/e2e/run.mjs (a test holds the two together), and the job's result
+  # is a success only where both passed.
   browser:
-    name: The Boiler page in a browser
+    name: The Boiler page in a browser – ${{ matrix.suite }}
     needs: select
     if: needs.select.outputs.run == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [dashboard, page]
     defaults:
       run:
         working-directory: frontend
@@ -400,12 +407,14 @@ jobs:
         run: npm run build
       - name: The page and the dashboard in the browser
         if: needs.select.outputs.marker_ok != 'true'
-        run: E2E_REQUIRED=1 npm run e2e
+        env:
+          SUITE: ${{ matrix.suite }}
+        run: E2E_REQUIRED=1 npm run e2e -- "$SUITE"
       - name: Screenshots
         if: always() && needs.select.outputs.marker_ok != 'true'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: screenshots
+          name: screenshots-${{ matrix.suite }}
           path: .tmp/screenshots/
           include-hidden-files: true
           if-no-files-found: ignore
@@ -612,7 +621,7 @@ jobs:
           merge-multiple: true
           # A folder used for nothing else: no other file can be taken for a part's.
           path: .tmp/full-set
-      # MARKER_OK is the very output the page's two jobs skip on.
+      # MARKER_OK is the very output the page's and the browser's jobs skip on.
       - name: The marker, where every job tested and passed
         id: marker
         env:
