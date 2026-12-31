@@ -54,7 +54,7 @@ signal says so.
 - **Heat when the rooms call:** VT's central boiler decides, and a short gap in the call need not
   stop the burner. Frost protection stays with VT.
 - **Outdoor cut-off** (on by default once control is on): above 20 °C outdoors central heating stays
-  off; hot water still heats.
+  off, whatever VT calls; hot water still heats. Without an outdoor reading it never holds.
 - **"Gives no heat" sensor:** tells the rooms' algorithms, such as SmartPI, that the boiler gives no
   heat. Counting the boiler's own pauses too is off by default.
 
@@ -97,8 +97,8 @@ signal says so.
 **Screens and assistant**
 
 - **The Smart Boiler page:** the installation drawn from your settings, the heating curve, charts
-  of the last 8 days and a journal of what the plugin decided and why. Five cards for a dashboard
-  of your own come with it.
+  from the last 24 hours to several weeks back, and a journal of what the plugin decided and why.
+  Five cards for a dashboard of your own come with it.
 - **VTherm Dashboard:** where you have it, the plugin shows there by itself.
 - **AI assistant (MCP):** nine read-only tools, offered while one of the plugin's entities is exposed
   to voice assistants. What they answer goes to the AI provider you chose.

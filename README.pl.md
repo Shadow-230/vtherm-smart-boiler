@@ -54,7 +54,8 @@ o tym sygnał pompy.
 - **Grzanie, gdy wołają pokoje:** decyduje kocioł centralny VT, a krótka przerwa w wołaniu nie musi
   gasić palnika. Ochrona przed mrozem zostaje przy VT.
 - **Odcięcie zewnętrzne** (domyślnie włączone, gdy włączysz sterowanie): powyżej 20 °C na zewnątrz
-  centralne ogrzewanie stoi, a ciepła woda grzeje się dalej.
+  centralne ogrzewanie stoi, cokolwiek woła VT, a ciepła woda grzeje się dalej. Bez odczytu
+  temperatury zewnętrznej nigdy nie wstrzymuje.
 - **Czujnik „Nie daje ciepła”:** mówi algorytmom pokoi, na przykład SmartPI, że kocioł nie daje
   ciepła. Liczenie także własnych postojów kotła jest domyślnie wyłączone.
 
@@ -95,9 +96,9 @@ o tym sygnał pompy.
 
 **Ekrany i asystent**
 
-- **Strona Smart Boiler:** instalacja narysowana z twoich ustawień, krzywa grzewcza, wykresy z
-  ostatnich 8 dni i dziennik tego, co wtyczka zdecydowała i dlaczego. Do tego pięć kart na własny
-  panel.
+- **Strona Smart Boiler:** instalacja narysowana z twoich ustawień, krzywa grzewcza, wykresy od
+  ostatniej doby do kilku tygodni wstecz i dziennik tego, co wtyczka zdecydowała i dlaczego. Do tego
+  pięć kart na własny panel.
 - **VTherm Dashboard:** jeśli go masz, wtyczka pokazuje się w nim sama.
 - **Asystent AI (MCP):** dziewięć narzędzi tylko do odczytu, dostępnych, gdy któraś encja wtyczki
   jest udostępniona asystentom głosowym. To, co odpowiedzą, trafia do wybranego przez ciebie
