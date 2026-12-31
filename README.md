@@ -45,6 +45,70 @@ signal says so.
 
 ![The Smart Boiler page: the status, the tiles and the installation drawn from the settings](docs/images/overview-en.png)
 
+# Features
+
+**Boiler control** (off by default)
+
+- **Water by the weather:** the water temperature follows a heating curve, within the limits you
+  set.
+- **Heat when the rooms call:** VT's central boiler decides, and a short gap in the call need not
+  stop the burner. Frost protection stays with VT.
+- **Outdoor cut-off** (on by default once control is on): above 20 °C outdoors central heating stays
+  off, whatever VT calls; hot water still heats. Without an outdoor reading it never holds.
+- **"Gives no heat" sensor:** tells the rooms' algorithms, such as SmartPI, that the boiler gives no
+  heat. Counting the boiler's own pauses too is off by default.
+
+**Circuits, up to four**
+
+- **Radiators and underfloor heating together:** each circuit may have water of its own, and the
+  boiler's water follows the calling circuit that needs the warmest.
+- **Mixing valve:** the plugin runs it, and closes it when the water behind it is too hot or its
+  sensor is lost. A floor still needs its own safety limiter.
+- **A second circuit the boiler mixes itself:** over ESPHome or EMS-ESP (over EMS-ESP not yet
+  confirmed on a real module).
+
+**Safety**
+
+- **Safe hand-back:** whenever control ends, after an error or a lost boiler link too, the plugin
+  gives the boiler back and retries until it is confirmed. What the boiler does then depends on
+  [its connection][guide-connect].
+- **Commands checked:** the plugin compares them with what the boiler or its gateway shows.
+- **No fight over the boiler:** where something else controls it, the plugin steps aside and tells
+  you.
+- **The boiler's memory is spared:** nothing is written that the boiler would store in it for good.
+- **Outdoor sensor lost:** the boiler heats on by a stand-in value, and you get a warning.
+
+**Monitoring and diagnosis** (works without control)
+
+- **Boiler diagnosis:** after a week of data and 20 complete heating burns it says whether the
+  boiler is worth a look, and why.
+- **Burner:** its starts and what caused them, how long it burns, condensing.
+- **Alarms that say what to do:** water pressure, flue gas, ignition, frequent starts, low flow, as
+  far as your boiler gives the signals.
+- **Your house:** its heat loss and heating threshold, measured after 3 weeks of heating at the
+  earliest.
+- **Gas use** (off by default): against the weather, with control and without.
+
+**Hot water**
+
+- **At a glance:** the temperature, the setpoint and the last charges.
+- **Heat hot water now:** a button makes the request, and your own automation carries it out.
+
+**Screens and assistant**
+
+- **The Smart Boiler page:** the installation drawn from your settings, the heating curve, charts
+  from the last 24 hours to several weeks back, and a journal of what the plugin decided and why.
+  Five cards for a dashboard of your own come with it.
+- **VTherm Dashboard:** where you have it, the plugin shows there by itself.
+- **AI assistant (MCP):** nine read-only tools, offered while one of the plugin's entities is exposed
+  to voice assistants. What they answer goes to the AI provider you chose.
+
+**Connections:** the OpenTherm Gateway, ESPHome OpenTherm, EMS-ESP, a relay (on and off only) or
+another writable entity.
+
+Every option has a cautious default and a text that says what it does and what it risks. Each
+feature in full: the [user guide][guide].
+
 # Requirements
 
 | Requirement | Version |
@@ -76,56 +140,6 @@ Install the newest release. In short:
 
 Step by step, and by hand: [user guide, section 2][guide-install]. Then the
 [quick start][guide-start] takes you through the setup.
-
-# What it does
-
-- **Monitor, and control when you choose.** It watches the boiler — burns and their length,
-  condensing, hot-water draws, gas per degree-day, signal problems — and, with about a week of data
-  and 20 complete heating burns, diagnoses it: fine, or worth a look and why. It tells why the
-  burner stopped and why a burn ran long, names a sensor that cannot be what it was picked for (a
-  return above the flow, an outdoor sensor indoors), and suggests the lowest flow temperature for
-  mild weather. Until you switch control on, the boiler runs as before; you may switch it on from
-  the first day.
-- **Weather-compensated water temperature** on a curve you enter, bounded by the lowest and
-  highest water temperature and each circuit's maximum.
-- **Every circuit as you have it:** straight from the boiler, behind a buffer or a low-loss header
-  with its own flow and return, behind the boiler's own mixer, separate, behind a fixed valve — or
-  **behind a mixing valve the plugin runs**, such as underfloor heating beside radiators: its own
-  water, fixed or on a curve of its own; the plugin drives the valve — through a controller that
-  takes a target, or by the valve's position — closes it when the mixed water is too hot or its
-  sensor is lost, and gives the boiler's water the warmest calling circuit needs.
-- **Hot water:** a combi boiler or a tank, its temperature and setpoint where the boiler gives
-  them, and "Heat hot water now" as a request your own automation answers.
-- **Heating on and off as VT decides:** VT's central boiler, with its own thresholds and
-  activation delay, switches an on/off helper, and the plugin follows it. The rooms are VT's
-  thermostats marked "Used by central boiler"; frost protection is VT's too.
-- **Outdoor cut-off:** above an outdoor temperature (20 °C by default, with a band of 1 K) the
-  plugin holds central heating off whatever VT calls, to save fuel on mild days. Hot water still
-  heats. It is on by default; you set or switch it off in **Control mode**. Without a live
-  outdoor reading it never holds.
-- **Writes through what you have:** the OpenTherm Gateway (Home Assistant's `opentherm_gw` or its
-  firmware over MQTT), ESPHome OpenTherm, EMS-ESP, a relay for an on/off boiler, or another
-  writable entity you pick — each connection described by its own device file.
-- **Safety first:** protection against short cycling, read-back of every write, never fighting
-  another controller, nothing written to the boiler's permanent memory, and a safe hand-back to
-  the boiler's own control on every exit — retried until confirmed; only a settings save, where the
-  setpoint lapses by itself and control stays on, hands nothing back. An entity picked for two
-  roles, or one Home Assistant does not have, blocks control with its reason; a hot-water signal
-  stuck on is named.
-- **A Smart Boiler page in the sidebar, and cards.** The boiler at a glance — its status, the
-  installation drawn from your settings with the circuits taking water, the heating curve with
-  where it is now, the last 24 h to replay — plus the burner, gas use, analyses, a journal of what
-  the plugin decided and why, and the alarms. Nothing else to install; an administrator can change the
-  curve there, after confirming. Control is switched in the plugin's settings, by an
-  administrator, and by automations. Where VT's own VTherm Dashboard is installed, the plugin
-  shows there too — its alarms, the boiler now, a Boiler tab, a widget on each thermostat and its
-  settings — with nothing to set up.
-- **Ask an AI assistant about the boiler.** Nine read-only tools in Home Assistant's **Assist**
-  set — the status, the alarms, the journal, the burner and the diagnosis, the analyses, the
-  curve, the rooms, hot water, the settings — offered while one of the plugin's entities is
-  exposed to voice assistants. None changes anything; what a tool answers goes to the AI provider
-  you chose.
-- Every option has a cautious default and a text that says what it does and what it risks.
 
 # How it looks
 
@@ -203,30 +217,20 @@ on the [`qas`][qas] branch.
 
 # Status
 
-| Stage | State |
+| Part | State |
 |---|---|
-| 0.1 Monitor (read-only) | built, published together with 0.2 |
-| 0.2 Control base | built; corrected after three full reviews (0.2.1, 0.2.2, 0.2.3) |
-| Tests on a test Home Assistant | done for the release; nothing open in the plugin |
+| Monitor (read-only) | released |
+| Control of the boiler | released; off until you switch it on |
+| Tests | every change of the code runs the automatic tests against a simulated boiler; the releases are tried on test Home Assistant instances too |
+| On a real boiler | the author's installation since 2026-12-08, through an OTGW over MQTT |
 
 Every release, with what it changes: the [releases page][releases] and
 [CHANGELOG.md](CHANGELOG.md).
-
-On a real boiler: the author's installation since 2026-12-08, through an OTGW over MQTT; the
-testers' next.
 
 # Roadmap
 
 | Release | Content |
 |---|---|
-| 0.2 Control base | the monitor plus control of the water temperature, heating on and off as VT's central boiler decides, the safe hand-back, a circuit behind a mixing valve, the Smart Boiler page and its place in VT's dashboard |
-| 0.2.5 The fixes (released) | the documents brought in line, the "Boiler now" drawing and the heating curve's axes corrected, "experimental" removed, a settings save without a hand-back where the write lapses by itself, example automations for "heat hot water now" per boiler interface |
-| 0.2.6 The drawing (released) | "Boiler now" draws the water moving while the burner burns where no pump signal is picked |
-| 0.2.7 The outdoor cut-off (released) | central heating held off above an outdoor temperature, on by default at 20 °C; hot water as before; Home Assistant installs each release's zip |
-| 0.2.8 Faults put right (released) | an outdoor sensor found stuck or too warm stays out of the heating curve, the boiler's water held at a mixing circuit's maximum, a notice where a mixing valve could not be handed back, "Boiler now" once the rooms stop calling, the burner's modulation in the VTherm Dashboard; tested on Versatile Thermostat 13 and SmartPI 1.2 |
-| 0.3.0 Water for the circuits that call (released) | the boiler gives the water of the calling circuit that needs the warmest, each circuit with its own water; a second circuit the boiler mixes; the heat loss and the heating threshold shown early; the heating curve in the VTherm Dashboard; a mixing valve always told to close when its water is too hot |
-| 0.3.1 The low-flow warning (released) | the warning that every valve is closed while the pump runs reads each valve's own opening and each relay's state, and comes after 5 minutes; it only informs |
-| 0.3.2 The boiler's diagnostics (released) | a warning about a silent outdoor sensor, before Versatile Thermostat cuts the rooms' heat; the restarts of the boiler's interface, the failed ignitions and the flame losses counted; Analyses in three sub-tabs; a calmer mixing valve while hot water heats, where the plugin runs it by its position |
 | 0.4 Enough water flow, fewer starts | the boiler starts only with enough valves open, a valve held open until the pump stops, a least burn and a least pause of the boiler; each off by default; needs Versatile Thermostat 13.1 where the openings hold the boiler; never in place of a bypass the boiler's maker asks for |
 | 0.5 The boiler's own data | every signal the boiler gives shown and judged; reads and shows only |
 | 0.6 Where the starts come from | every start and burner minute of a day with its cause, and what anti-cycling would have saved, counted; observes only |
