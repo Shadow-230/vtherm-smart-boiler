@@ -47,11 +47,11 @@ rules, by ``docs/en/development/plans/plan-w61-enough-flow.md`` (the owner's yes
     openings at most as much as those of the unmarked rooms, and the sum is 0 while one of theirs
     is open and none of the others (``_capped``; S1). So heating does not start for them alone, and
     a burn goes on for the wait, then stops. The rest stands as without a mark: an open marked
-    valve is a way for the water (rule 6b), and for W9 (``open_sum``). Short of X where the sum
-    without the marks, with every relay that is on in full, would reach it, the hold is theirs
-    alone (``small_rooms``; S2): judged after rule 7 and before rule 8. For that question only, a
-    relay of a marked room that asks is taken in full whether it is on or off (``_as_called``): VT
-    may call on through its off part, and without the mark the burn would go on through it.
+    valve is a way for the water (rule 6b), and for W9 (``open_sum``). The hold is the marks' alone
+    (``small_rooms``; S2) where the sum without them would reach X and the sum with them would not:
+    judged after rule 7 and before rule 8. For that question only, every relay that is on counts in
+    full, and a relay of a marked room that asks whether it is on or off (``_as_called``): VT may
+    call on through its off part, and without the mark the burn would go on through it.
 
 Pure: no Home Assistant import.
 """
@@ -208,6 +208,15 @@ class GuardState:
     shut_since: float | None = None
     small_rooms: tuple[str, ...] = ()
     all_pct: float | None = None
+
+    @property
+    def told_pct(self) -> float | None:
+        """The sum a user is shown; control acts on ``sum_pct``. Where the valves are too closed
+        with the marks or without (W66), the sum with no mark: else an open valve of a marked room
+        would stand beside "0 %"."""
+        if self.status is GuardStatus.HELD and self.all_pct is not None:
+            return self.all_pct
+        return self.sum_pct
 
     @property
     def holding(self) -> bool:
@@ -417,8 +426,7 @@ def _as_called(rooms: Sequence[GuardRoom], devices: _Devices) -> _Devices:
     """Rule 12, whether heating could start without the marks: the devices, each relay of a marked
     room that asks as if it were on, but for one an unmarked room names too: no mark caps that.
     One that cannot be read, or that the water does not reach, still counts 0."""
-    asking = [room for room in rooms if room.small and not room.outside and room.asks]
-    called = _named_by(asking) - _unmarked(rooms)
+    called = _named_by(room for room in rooms if room.small and room.asks) - _unmarked(rooms)
     return {
         key: [
             (replace(o, on=True) if key in called and o.relay and _readable(o) else o, passes)
@@ -446,7 +454,7 @@ def _capped(
         return _total(taken, on_since, now, opening_time)
 
     unmarked = _unmarked(rooms)
-    marked = _named_by(room for room in rooms if room.small and not room.outside) - unmarked
+    marked = _named_by(room for room in rooms if room.small) - unmarked
     if part(marked, None) <= 0.0:
         return _total(devices, relays, now, opening_time)  # nothing to cap
     others = part(unmarked, relays)
@@ -527,11 +535,14 @@ def follow_guard(
     # Each sum as the openings count now, and with every relay that is on counted in full.
     counted = with_no_mark = _total(devices, relays, now, opening_time)
     in_full = _total(devices, None, now, opening_time)
-    small_rooms = tuple(sorted({room.room_id for room in rooms if room.small and not room.outside}))
+    small_rooms = tuple(sorted({room.room_id for room in rooms if room.small}))
     by_marks_alone = False
     if small_rooms:
-        could_start = _total(_as_called(rooms, devices), None, now, opening_time)
-        by_marks_alone = could_start >= start - _EPSILON
+        called = _as_called(rooms, devices)
+        by_marks_alone = (
+            _total(called, None, now, opening_time) >= start - _EPSILON
+            and _capped(rooms, called, None, now, opening_time) < start - _EPSILON
+        )
         counted = _capped(rooms, devices, relays, now, opening_time)
         in_full = _capped(rooms, devices, None, now, opening_time)
     started_at = _kept(previous.started_at, now)

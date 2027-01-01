@@ -93,14 +93,12 @@ def _no_mark_counts(
     unread_ways: Sequence[str],
     all_read: bool,
 ) -> bool:
-    """S3: no unmarked room is left to wait for — none names a device and tells its opening, nor,
-    until the guard has read every device once, may turn out to once VT has started it —, or the
-    lock's own cause stands in the rest of the house. By the user's list: a marked room near
-    freezing is no other room to wait for."""
+    """S3: no unmarked room is left to wait for — none that VT has started names a device and tells
+    its opening (one disabled in VT never asks again), nor, until the guard has read every device
+    once, is there one VT may start yet —, or the lock's own cause stands in the rest of the house.
+    By the user's list: a marked room near freezing is no other room to wait for."""
     others = [room for room in rooms if not room.outside and room.room_id not in marked]
-    if not any(
-        (room.tells and room.openings) or (not all_read and not room.started) for room in others
-    ):
+    if not any((room.tells and room.openings) if room.started else not all_read for room in others):
         return True
     lost = unread_devices(rooms)
     return bool(unread_ways) or any(locks_heating(room, lost) for room in others)
