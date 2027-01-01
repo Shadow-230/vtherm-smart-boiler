@@ -170,7 +170,30 @@ describe("the Boiler now widget and a valve held open for the pump (R41)", () =>
     const shown = await show(after(["Room A"], { [DEMAND]: "unavailable" }));
     expect(shown.circuits.map((c) => [c.on, c.calls])).toEqual([[false, 0], [false, 0]]);
     expect(shown.circuits.map((c) => c.state)).not.toContain("held open for the pump");
+    expect(shown.circuits.flatMap((c) => c.rooms)).toEqual(["Room A", "Room B", "Room C"]); // no room marked
     expect(shown.whole).not.toMatch(NEVER);
+  });
+
+  it("marks only the thermostat of the held valve where two on two circuits share a name", async () => {
+    const twins = {
+      ...INSTALLATION,
+      circuits: [{ ...INSTALLATION.circuits[0], zones: [zone("climate.a1")] }, { ...INSTALLATION.circuits[1], zones: [zone("climate.a2", "underfloor")] }],
+    } as unknown as Installation;
+    const shown = await show(after([], { [VALVE]: ["on", { rooms: ["Room A"], zones: ["climate.a2"] }] }), "en", twins);
+    expect(shown.circuits.map((c) => c.rooms)).toEqual([["Room A"], ["Room A · held open for the pump"]]);
+    expect(shown.circuits.map((c) => c.state)).toEqual([localize("en", "schematic.circulates_no_room"), "held open for the pump"]);
+  });
+
+  it("marks a room on two circuits under neither", async () => {
+    const split = {
+      ...INSTALLATION,
+      circuits: [{ ...INSTALLATION.circuits[0], zones: [zone("climate.b", "radiator", true)] }, { ...INSTALLATION.circuits[1], zones: [zone("climate.b", "underfloor", true)] }],
+    } as unknown as Installation;
+    for (const attributes of [{ rooms: ["Room B"], zones: ["climate.b"] }, { rooms: ["Room B"] }, {}] as Record<string, unknown>[]) {
+      const shown = await show(after([], { [VALVE]: ["on", attributes] }), "en", split);
+      expect(shown.circuits.map((c) => c.rooms), JSON.stringify(attributes)).toEqual([["Room B"], ["Room B"]]);
+      expect(shown.whole, JSON.stringify(attributes)).not.toMatch(/held open/);
+    }
   });
 
   it("tells no held room of a past moment", () => {

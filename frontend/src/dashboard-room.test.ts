@@ -150,6 +150,16 @@ describe("the thermostat widget", () => {
     expect(text(root)).not.toMatch(/held open/i);
   });
 
+  it("says only that the valve is held open where the call is not known, never 'No' (W9)", async () => {
+    for (const calling of [null, undefined]) {
+      const answer = { ...ROOM, calling, held_open: true };
+      const { root } = await shown(() => answer);
+      expect(lines(root)["Calls for heat now"], String(calling)).toBe("held open for the pump");
+      const polish = await shown(() => answer, { language: "pl" });
+      expect(lines(polish.root)["Woła o ciepło teraz"], String(calling)).toBe("zawór otwarty dla pompy");
+    }
+  });
+
   it("says nothing of a held valve where the answer does not say so plainly (W9): false, missing, no yes or no", async () => {
     for (const value of [false, undefined, null, "true", "on", 1, [], {}, ["climate.living"]]) {
       const quiet = await shown(() => ({ ...ROOM, calling: false, held_open: value }));

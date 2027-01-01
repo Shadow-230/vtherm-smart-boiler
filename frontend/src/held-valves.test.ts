@@ -231,6 +231,77 @@ describe("which rooms have a valve held open: the sensor 'Valve held open' says 
   });
 });
 
+describe("which rooms have a valve held open: by their thermostats, the sensor's 'zones'", () => {
+  /** The sensor on, with its thermostats beside its rooms. */
+  const by = (zones: unknown, rooms: unknown = ["Room A"], world: World = AFTER): World => ({ ...world, valve: ["on", { rooms, zones }] });
+  /** Two thermostats of one name on two circuits: a parent's radiator and its floor. */
+  const TWINS: Installation = { ...BASE, room_names: { ...NAMES, "climate.c": "Room A" } };
+
+  it("tells two thermostats of one name apart: only the circuit of the held valve is drawn so", () => {
+    const states = (world: World) => now(world, TWINS).circuits.map((c) => [c.id, c.state, c.moving]);
+    expect(heldIn(by(["climate.a"]), TWINS)).toEqual(["climate.a"]);
+    expect(states(by(["climate.a"]))).toEqual([["A", "held_open", true], ["B", "bypass", false]]);
+    expect(states(by(["climate.c"]))).toEqual([["A", "bypass", false], ["B", "held_open", true]]);
+    const view = drawn(by(["climate.a"]), TWINS);
+    expect([labelOf(view, "A")?.heldOpen, labelOf(view, "B")?.heldOpen]).toEqual(["held open for the pump", undefined]);
+    expect(heldIn(by(["climate.a", "climate.c"]), TWINS)).toEqual(["climate.a", "climate.c"]);
+  });
+
+  it("goes before the names and the installation's older answer, also where they disagree or it is empty", () => {
+    const older = answered(BASE, "climate.b", true);
+    expect(heldIn(by(["climate.c"], ["Room A"]), older)).toEqual(["climate.c"]);
+    expect(heldIn(by(["climate.c"], undefined), older)).toEqual(["climate.c"]);
+    expect(heldIn(by([], ["Room A"]), older)).toEqual([]);
+  });
+
+  it("goes by the names where 'zones' is missing or of a wrong type", () => {
+    expect(heldIn(holding(["Room A"]), TWINS)).toEqual(["climate.a", "climate.c"]); // a name may be two's
+    for (const zones of [undefined, null, "climate.b", 7, true, { 0: "climate.b" }]) {
+      expect(heldIn(by(zones)), JSON.stringify(zones)).toEqual(["climate.a"]);
+      // Without a list of names too: the installation's answer.
+      expect(heldIn(by(zones, 7), answered(BASE, "climate.b", true)), JSON.stringify(zones)).toEqual(["climate.b"]);
+    }
+  });
+
+  it("leaves out what is no thermostat of the page's, and a name in place of one", () => {
+    expect(heldIn(by([7, null, {}, "", ["climate.b"], "Room B", "climate.zz", "climate.a", "climate.a"]))).toEqual(["climate.a"]);
+  });
+
+  it("takes none while the sensor is not on, nor a thermostat that calls", () => {
+    for (const state of ["off", "unavailable", "unknown"]) {
+      expect(heldIn({ ...AFTER, valve: [state, { rooms: ["Room A"], zones: ["climate.a"] }] }), state).toEqual([]);
+    }
+    const world = by(["climate.a", "climate.b"], ["Room A", "Room B"], { ...AFTER, calling: calling(["climate.a"], ["A"]) });
+    expect(heldIn(world)).toEqual(["climate.b"]);
+  });
+
+  it("takes none while 'Calling for heat' has no number, by any of the three ways", () => {
+    const older = answered(BASE, "climate.a", true);
+    for (const called of [null, ...["unavailable", "unknown", "", " ", "x", "NaN", "Infinity"].map((state) => ({ state, zones: [], circuits: [] }))]) {
+      const world: World = { ...AFTER, calling: called };
+      for (const one of [by(["climate.a"], ["Room A"], world), holding(["Room A"], world), { ...world, valve: null }]) {
+        expect(heldIn(one, older), JSON.stringify(called)).toEqual([]);
+      }
+    }
+    expect(heldIn(by(["climate.a"]), without(BASE, "demand_count"))).toEqual([]);
+    expect(heldIn(by(["climate.a"]))).toEqual(["climate.a"]); // with a number, 0 too
+  });
+
+  it("takes no room on two circuits, in the drawing and the lists alike", () => {
+    const split: Installation = {
+      ...BASE,
+      circuits: [
+        circuit("A", "unmixed_shared", [["climate.a", "radiator", true], ["climate.b", "radiator", true]]),
+        circuit("B", "unmixed_shared", [["climate.a", "underfloor", true]]),
+      ],
+    };
+    for (const world of [by(["climate.a", "climate.b"]), holding(["Room A", "Room B"]), { ...AFTER, valve: null } as World]) {
+      expect(heldIn(world, split)).toEqual(["climate.b"]);
+      expect(now(world, split).circuits.map((c) => c.state)).toEqual(["held_open", "bypass"]);
+    }
+  });
+});
+
 // ------------------------------------------------------------------- a circuit's state, and its water
 
 describe("a circuit with only a held valve: open to the water, never heated", () => {

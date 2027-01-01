@@ -13,11 +13,15 @@ and ends has tests of its own. Asking writes nothing, to the boiler or to a valv
 
 from __future__ import annotations
 
+import json
 import logging
+from pathlib import Path
 from typing import Any, Literal
 
 import pytest
 
+import custom_components.vtherm_smart_boiler as plugin
+from custom_components.vtherm_smart_boiler.binary_sensor import HeldValveSensor
 from custom_components.vtherm_smart_boiler.control import ControlUnit
 from custom_components.vtherm_smart_boiler.core.valve_hold import Cause
 from custom_components.vtherm_smart_boiler.valve_writer import HeldShown, HeldValve, ValveWriter
@@ -283,3 +287,64 @@ async def test_the_sensors_rooms_are_named_as_the_page_names_them(
     sensor = rig.hass.states.get(view["entities"]["valve_held"])
     assert sensor is not None
     assert (sensor.state, sensor.attributes["rooms"]) == ("off", [])
+
+
+async def test_the_sensor_names_the_held_rooms_thermostats(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """``zones``: the thermostats of the held valves, each once, in the order the writer shows
+    them; two under one parent are one name in ``rooms`` and two here. Not one left by an earlier
+    run; an empty list while nothing is held."""
+    living = rig.zones.entities["living"]
+    bedroom = rig.zones.add("bedroom", hvac_action="idle", valve_open_percent=0, on_percent=0.0)
+    hall = rig.zones.add("hall", hvac_action="idle", valve_open_percent=0, on_percent=0.0)
+    rig.zones.add("kitchen")
+    rig.zones.configure(
+        "kitchen",
+        used_by_controls_central_boiler=False,
+        thermostat_type="thermostat_over_climate",
+        underlying_entity_ids=[living, bedroom],
+    )
+    monkeypatch.setattr(ControlUnit, "holds_valves", property(lambda _self: True))
+    show(monkeypatch)
+    await running(rig)
+
+    def told() -> tuple[str, list[str], list[str]]:
+        sensor = rig.state("binary_sensor", "valve_held")
+        return sensor.state, sensor.attributes["zones"], sensor.attributes["rooms"]
+
+    assert told() == ("off", [], [])
+    show(
+        monkeypatch,
+        held(living, valve="number.valve_b"),
+        held(bedroom, "closing", valve="number.valve_a"),
+        held(living, valve="number.valve_c"),
+        held(hall, "left", valve="number.valve_d"),
+    )
+    await rig.advance(60)
+    assert told() == ("on", [living, bedroom], ["fake kitchen"])
+    show(monkeypatch, held(hall, "left", valve="number.valve_d"))
+    await rig.advance(60)
+    assert told() == ("off", [], [])
+
+
+def test_the_held_thermostats_are_kept_out_of_the_recorder() -> None:
+    """Only the list for the page; the rooms, the valves and since when are kept."""
+    assert HeldValveSensor._unrecorded_attributes == {"zones"}
+
+
+@pytest.mark.parametrize("language", ["en", "pl"])
+async def test_every_attribute_of_the_sensor_has_its_name(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch, language: str
+) -> None:
+    """In both languages, and no name for an attribute the sensor does not have."""
+    monkeypatch.setattr(ControlUnit, "holds_valves", property(lambda _self: True))
+    await running(rig)
+    assert rig.entry is not None
+    sensor = HeldValveSensor(rig.entry.runtime_data)
+    path = Path(plugin.__file__).parent / "translations" / f"{language}.json"
+    entity = json.loads(path.read_text("utf-8"))["entity"]["binary_sensor"]["valve_held"]
+    names = {key: texts["name"].strip() for key, texts in entity["state_attributes"].items()}
+    assert set(names) == set(sensor.extra_state_attributes)
+    assert all(names.values())
+    assert len(set(names.values())) == len(names)
