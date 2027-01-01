@@ -52,6 +52,7 @@ from .valve_guard_support import (
     MIN,
     PLAIN_TANK,
     TANK,
+    TANK_WAY,
     guard_room,
     heats,
     off,
@@ -446,8 +447,18 @@ UPPER = [
     ),
     (
         "the lock",
-        [alone(0.0, flame=False, openings=(guard_room("b", valve("b-v", None)),))],
-        {"valve_guard": GUARD},
+        # A tank asks and whether its way is open cannot be read: a room that does not ask locks
+        # nothing (R5).
+        [
+            alone(
+                0.0,
+                flame=False,
+                openings=(guard_room("z", valve("z-v", 60.0, held=True)),),
+                circuit_requests=TANK_ASKS,
+                circuit_ways={"tank": None},
+            )
+        ],
+        {"valve_guard": GUARD, "other_automation": (TANK_WAY,)},
         False,
         ControlMode.IDLE,
         "valves_not_known",

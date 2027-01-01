@@ -12,7 +12,7 @@ import importlib
 import pkgutil
 import sys
 from collections.abc import Callable
-from typing import Any, Literal
+from typing import Any, ClassVar, Literal
 
 import pytest
 from homeassistant.core import HomeAssistant
@@ -39,6 +39,8 @@ REGULATED = "over_climate_valve"  # a head whose valve VT regulates in percent
 class StandInWriter:
     """In the writer's place: it holds what the test says and answers VT nothing."""
 
+    earlier: ClassVar[tuple[HeldValve, ...]] = ()  # the notes an earlier run left in the store
+
     def __init__(
         self,
         hass: HomeAssistant,
@@ -51,9 +53,12 @@ class StandInWriter:
         self.seen: list[HouseSeen | None] = []
         self.valves: dict[str, HeldValve] = {}
         self.shut_by_us: tuple[tuple[str, str], ...] = ()
+        self.taking: set[str] = set()  # rooms with another valve open: none of ``held_rooms``
+        self.broken = False  # a test of a writer that fails
         self.stopped = False
 
-    async def async_load(self) -> None: ...
+    async def async_load(self) -> None:
+        self.valves = {valve.valve: valve for valve in self.earlier}
 
     def start(self) -> None: ...
 
@@ -62,6 +67,8 @@ class StandInWriter:
 
     def follow(self, seen: HouseSeen | None, now: float | None = None) -> None:
         self.seen.append(seen)
+        if self.broken:
+            raise RuntimeError("the writer is broken")
 
     async def async_before_valve_write(self, thermostat: Any, request: Any) -> None:
         return None
@@ -72,7 +79,8 @@ class StandInWriter:
 
     @property
     def held_rooms(self) -> frozenset[str]:
-        return frozenset(v.room_id for v in self.valves.values() if v.state != "left")
+        held = {v.room_id for v in self.valves.values() if v.state != "left"}
+        return frozenset(held - self.taking)
 
     @property
     def held_valves(self) -> frozenset[str]:

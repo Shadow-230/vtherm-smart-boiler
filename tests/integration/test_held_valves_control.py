@@ -59,6 +59,16 @@ from .test_control import (  # the fixtures come with them
     rig,  # noqa: F401
 )
 from .test_control_mixing import devices, mixing_options
+from .test_history_copy import Recorder
+from .test_valve_guard_history import history
+from .test_valve_guard_history_copy import (
+    HOUR,
+    again,
+    plain,
+    recorded,  # noqa: F401
+    registered,
+    row,
+)
 from .valve_guard_house import (
     MINUTE,
     PATHS,
@@ -341,6 +351,92 @@ async def test_the_history_keeps_a_hold_of_valves_as_one_nobody_waits_for(
 
 
 @both_paths
+@pytest.mark.parametrize(
+    ("option", "new_enough"), [(False, True), (True, False)], ids=["off", "vt_13"]
+)
+async def test_a_valve_of_an_earlier_run_being_closed_calls_for_nothing_with_the_option_off(
+    rig: Rig,
+    relay: FakeRelay,
+    monkeypatch: pytest.MonkeyPatch,
+    path: str,
+    option: bool,
+    new_enough: bool,
+) -> None:
+    """The option was switched off, or VT went back to 13, and a valve held before the restart is
+    still being closed: the boiler does not burn for it until its note is gone; from then on the
+    same small share of VT's calls as in any house."""
+    vt_holds(monkeypatch, new_enough)
+    house = await burning(rig, path, relay, hold_last_valves=option)
+    hold(rig, state="closing")
+    assert await house.off_within(OFF_HOLD_S + 2 * STEP) is not None
+    sent = house.mark()
+    rig.flame = False
+    steps = await house.run(10 * MINUTE)
+    assert not house.lit(sent)
+    assert all(ONLY in step.reasons for step in steps)
+    assert writer(rig).last.house.on is False
+    writer(rig).let_go()
+    assert await house.heats_within(MINUTE) is not None
+    assert ONLY not in house.reasons()
+
+
+@both_paths
+async def test_a_room_with_another_valve_open_keeps_its_heat(
+    rig: Rig, relay: FakeRelay, vt14: None, path: str
+) -> None:
+    """A room has two radiators: one valve is held, the other VT has open. The writer does not name
+    that room among the held ones, so it calls as ever and the boiler goes on heating."""
+    house = await burning(rig, path, relay)
+    writer(rig).taking = {rig.zones.entities["living"]}
+    hold(rig)
+    steps = await house.run(10 * MINUTE)
+    assert all(step.heats for step in steps)
+    assert not any(ONLY in step.reasons for step in steps)
+    assert {step.held for step in steps} == {"off"}
+    writer(rig).taking = set()  # the other one closes too
+    assert await house.off_within(OFF_HOLD_S + 2 * STEP) is not None
+
+
+# --- the recorded past ---------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "settings",
+    [{"hold_last_valves": True}, {"hold_last_valves": True, "least_pause": True}],
+    ids=["alone", "with_the_least_pause"],
+)
+async def test_a_hold_read_back_from_the_recorder_is_one_nobody_waited_for(
+    rig: Rig, recorded: Recorder, vt14: None, settings: dict[str, Any]
+) -> None:
+    """After a reinstall the past is read from what "Heating held" showed: an hour "on" for held
+    valves alone was no heat kept from anyone, also with VT's helper on all that time, and is never
+    taken for the limit's hold or the least pause."""
+    entity = await registered(rig, guard=False, **settings)
+    t0 = rig.freezer.time_to_freeze.timestamp()
+    row(recorded, rig.zones.helper, t0 - 5 * HOUR, "on")
+    row(recorded, entity, t0 - 4 * HOUR, "on", {"reason": ONLY})
+    row(recorded, entity, t0 - 3 * HOUR, "off")
+    await again(rig, copy=False)
+    found = [(t, kind) for t, kind in plain(rig) if t < t0 - MINUTE]
+    assert [kind for _t, kind in found] == ["idle", "none"]
+    past = history(rig)
+    assert past.hold_at(t0 - 3.5 * HOUR) is HoldKind.IDLE
+    assert past.held_wanted_s(t0 - 5 * HOUR, t0 - 2 * HOUR) == 0.0
+
+
+@pytest.mark.parametrize("option", [True, False])
+async def test_the_history_keeps_what_was_held_where_only_this_option_is_on(
+    rig: Rig, vt14: None, option: bool
+) -> None:
+    """With the limit, the cut-off and the least pause off: with this option on the record of holds
+    is kept, its "nothing held" too; with it off there is none, as before."""
+    await burning(rig, hold_last_valves=option)
+    kept = plain(rig)
+    assert bool(kept) is option
+    assert {kind for _t, kind in kept} <= {"none", None}
+
+
+@both_paths
 async def test_hours_of_rooms_and_holds_with_a_vt_that_obeys(
     rig: Rig, relay: FakeRelay, vt14: None, path: str
 ) -> None:
@@ -506,6 +602,54 @@ async def test_a_failed_step_is_told_as_nothing_known(
     house.allow_error = False
     await house.run(3 * STEP)
     assert writer(rig).last.house.controls is True
+
+
+async def test_a_step_that_decides_nothing_is_told_as_nothing_known(
+    rig: Rig, vt14: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Control is not ready to decide, as while it settles what the last run left: nothing of the
+    house is told, so no valve is held on by what was known before."""
+    house = await burning(rig)
+
+    async def not_ready(*_args: Any) -> bool:
+        return False
+
+    with monkeypatch.context() as patch:
+        patch.setattr(control_module.ControlUnit, "_async_ready_to_decide", not_ready)
+        await house.run(2 * STEP)
+        assert writer(rig).seen[-1] is None
+    await house.run(STEP)
+    assert writer(rig).last.house.controls is True
+
+
+@both_paths
+async def test_a_writer_that_fails_changes_nothing_in_control(
+    rig: Rig, relay: FakeRelay, vt14: None, path: str, caplog: pytest.LogCaptureFixture
+) -> None:
+    """An error of the part that writes the valves, at every step for ten minutes: heating goes on,
+    a room that stops still ends the burn, and the log has the error once, not at every step; once
+    more where it comes back after it had worked again."""
+    house = await burning(rig, path, relay)
+
+    def logged() -> int:
+        return sum("the writer is broken" in (record.exc_text or "") for record in caplog.records)
+
+    writer(rig).broken = True
+    told = len(writer(rig).seen)
+    steps = await house.run(10 * MINUTE)
+    assert all(step.heats for step in steps)
+    assert len(writer(rig).seen) >= told + len(steps)  # still told, at every step
+    assert logged() == 1
+    assert house.control_state().attributes["blockers"] == []
+    quiet(rig, "living")
+    rig.zones.set_helper("off")
+    assert await house.off_within(OFF_HOLD_S + 2 * STEP) is not None
+    assert logged() == 1
+    writer(rig).broken = False
+    await house.run(2 * STEP)
+    writer(rig).broken = True
+    await house.run(2 * STEP)
+    assert logged() == 2
 
 
 async def test_the_boilers_own_fault_is_told(rig: Rig, vt14: None) -> None:

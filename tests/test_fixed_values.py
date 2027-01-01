@@ -17,6 +17,7 @@ from custom_components.vtherm_smart_boiler import (
     control,
     control_config,
     feature_manager,
+    valve_writer,
     vtherm_link,
 )
 from custom_components.vtherm_smart_boiler import forecasts as forecasts_module
@@ -342,6 +343,11 @@ ROWS: list[tuple[str, Any, Any]] = [
     ("held valves: closed again", valve_hold.CLOSE_AGAIN_S, (60.0, 120.0, 300.0, 600.0)),
     ("held valves: then every 30 min", valve_hold.CLOSE_EVERY_S, 1800.0),
     ("held valves: the alarm after 10 min", valve_hold.STUCK_S, 600.0),
+    ("held valves: the note stored within 2 s", valve_writer.STORE_S, 2.0),
+    ("held valves: the closing at a stop within 5 s", valve_writer.STOP_S, 5.0),
+    ("held valves: one writing at most 8 s", valve_writer.WRITE_S, 8.0),
+    ("held valves: control silent for 60 s knows nothing", valve_writer.SILENT_S, 60.0),
+    ("held valves: a valve without a state for 10 min is gone", valve_writer.GONE_S, 600.0),
     # 2027-01-01 (rule 6b): with every device read and shut it holds at 3 minutes, not at W.
     ("valve guard: all shut holds after 3 min", valve_guard.SHUT_HOLD_S, 180.0),
 ]

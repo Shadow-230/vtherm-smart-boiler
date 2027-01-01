@@ -21,10 +21,12 @@ from typing import Any
 
 import pytest
 from homeassistant.helpers import issue_registry as ir
+from pytest_homeassistant.common import MockConfigEntry
 
 from custom_components.vtherm_smart_boiler import coordinator as coordinator_module
+from custom_components.vtherm_smart_boiler.const import DOMAIN
 from custom_components.vtherm_smart_boiler.core.valve_hold import Cause
-from custom_components.vtherm_smart_boiler.valve_writer import HoldEvent
+from custom_components.vtherm_smart_boiler.valve_writer import HeldValve, HoldEvent
 from custom_components.vtherm_smart_boiler.websocket_api import journal_view
 
 from .harness import restart_entry
@@ -42,7 +44,20 @@ from .held_valves_support import (
     vt_holds,
     writer,
 )
-from .test_control import FakeRelay, Rig, relay, rig  # noqa: F401
+from .test_control import (  # the fixtures come with them
+    FakeNumber,
+    FakeRelay,
+    Rig,
+    held_entity,
+    low_setpoint_off,  # noqa: F401
+    options,
+    relay,  # noqa: F401
+    rig,  # noqa: F401
+    seed_stores,
+    set_up,
+    taken_with,
+    without_control,
+)
 from .valve_guard_house import MINUTE, PATHS, House, asking
 
 pytestmark = pytest.mark.usefixtures("enable_custom_integrations", "stand_in")
@@ -89,6 +104,14 @@ def sensor(rig: Rig) -> Any:
 
 def alarm(rig: Rig) -> Any:
     return rig.state("binary_sensor", VALVE_ALARM)
+
+
+def called(rig: Rig, valve: str) -> str:
+    """A valve's name as Home Assistant shows it: what the owner reads, as in the lock's alarm."""
+    state = rig.hass.states.get(valve)
+    assert state is not None
+    assert state.name != valve
+    return state.name
 
 
 def placeholders(issue: ir.IssueEntry | None) -> dict[str, str]:
@@ -139,7 +162,7 @@ async def test_the_sensor_names_the_held_valve_its_room_and_since_when(
     state = sensor(rig)
     assert state.state == "on"
     assert state.attributes["rooms"] == ["fake living"]
-    assert state.attributes["valves"] == [valve]
+    assert state.attributes["valves"] == [called(rig, valve)]
     since = state.attributes["since"]
     told = datetime.fromisoformat(since) if isinstance(since, str) else since
     assert told.timestamp() == pytest.approx(began, abs=1.0)
@@ -171,7 +194,7 @@ async def test_two_held_valves_are_both_named(rig: Rig, vt14: None) -> None:
     await house.run(STEP)
     state = sensor(rig)
     assert set(state.attributes["rooms"]) == {"fake living", "fake bath"}
-    assert set(state.attributes["valves"]) == {living, bath}
+    assert set(state.attributes["valves"]) == {called(rig, living), called(rig, bath)}
     since = state.attributes["since"]
     told = datetime.fromisoformat(since) if isinstance(since, str) else since
     assert told.timestamp() == pytest.approx(began, abs=1.0)
@@ -225,7 +248,7 @@ async def test_a_valve_that_does_not_close_is_told_and_touches_nothing(
     assert alarm(rig).state == "on"
     shown = placeholders(house.issue(NOT_CLOSED_ISSUE))
     assert "fake bath" in shown["rooms"]
-    assert valve in shown["valves"]
+    assert shown["valves"] == called(rig, valve)
     assert house.issue(SHUT_LATE_ISSUE) is None
     assert all(step.heats for step in steps)
     assert {step.mode for step in steps} == {"heating"}
@@ -258,7 +281,7 @@ async def test_a_valve_shut_late_has_a_repair_of_its_own(rig: Rig, vt14: None) -
     assert alarm(rig).state == "on"
     shown = placeholders(house.issue(SHUT_LATE_ISSUE))
     assert "fake bath" in shown["rooms"]
-    assert valve in shown["valves"]
+    assert shown["valves"] == called(rig, valve)
     assert house.issue(NOT_CLOSED_ISSUE) is None
     writer(rig).shut_by_us = ()
     await house.run(STEP)
@@ -276,10 +299,8 @@ async def test_both_troubles_at_once_have_both_repairs_and_end_apart(rig: Rig, v
     await house.run(STEP)
     not_closed = placeholders(house.issue(NOT_CLOSED_ISSUE))
     shut_late = placeholders(house.issue(SHUT_LATE_ISSUE))
-    assert living in not_closed["valves"]
-    assert bath not in not_closed["valves"]
-    assert bath in shut_late["valves"]
-    assert living not in shut_late["valves"]
+    assert not_closed["valves"] == called(rig, living)
+    assert shut_late["valves"] == called(rig, bath)
     release(rig, "living")
     await house.run(STEP)
     assert house.issue(NOT_CLOSED_ISSUE) is None
@@ -301,12 +322,11 @@ async def test_two_valves_that_do_not_close_are_named_in_one_repair(rig: Rig, vt
     for name in ("fake living", "fake bath"):
         assert name in shown["rooms"]
     for valve in (living, bath):
-        assert valve in shown["valves"]
+        assert called(rig, valve) in shown["valves"]
     release(rig, "living")
     await house.run(STEP)
     shown = placeholders(house.issue(NOT_CLOSED_ISSUE))
-    assert living not in shown["valves"]
-    assert bath in shown["valves"]
+    assert shown["valves"] == called(rig, bath)
     assert "fake living" not in shown["rooms"]
 
 
@@ -348,17 +368,80 @@ async def test_the_alarm_lets_control_be_switched_on(rig: Rig, vt14: None) -> No
 async def test_a_valve_an_earlier_run_left_open_is_told_with_the_option_off(
     rig: Rig, monkeypatch: pytest.MonkeyPatch, option: bool, new_enough: bool
 ) -> None:
-    """The option was switched off, or VT went back to 13, while a valve was held, and now it does
-    not close: the one thing that is told though the option is off."""
+    """The option was switched off, or VT went back to 13, while a valve was held, and after the
+    start it does not close: the alarm's entity is made for that note alone, without the sensor of
+    valves held; it goes on and off as ever, with its repair."""
     vt_holds(monkeypatch, new_enough)
-    house = await open_rooms(rig, hold_last_valves=option)
-    valve = hold(rig, "bath", state="closing", stuck=True)
+    head_room(rig, "living")
+    valve = head_room(rig, "bath", 30, asks=False)
+    left = HeldValve(rig.zones.entities["bath"], valve, "left", now(rig) - 3600, None, False)
+    monkeypatch.setattr(StandInWriter, "earlier", (left,))
+    rig.zones.set_helper("on")
+    house = await holding_house(rig, hold_last_valves=option)
+    await house.run(3 * STEP)
+    assert house.has(VALVE_ALARM)
+    assert not house.has(SENSOR)
+    assert not house.has("heating_held")
+    assert alarm(rig).state == "off"
+    hold(rig, "bath", state="closing", stuck=True)
     await house.run(2 * STEP)
-    shown = placeholders(house.issue(NOT_CLOSED_ISSUE))
-    assert valve in shown["valves"]
+    assert alarm(rig).state == "on"
+    assert placeholders(house.issue(NOT_CLOSED_ISSUE))["valves"] == called(rig, valve)
     release(rig, "bath")
     await house.run(2 * STEP)
+    assert alarm(rig).state == "off"
     assert house.issue(NOT_CLOSED_ISSUE) is None
+
+
+async def test_with_a_bypass_ticked_the_entities_are_there_and_off(rig: Rig, vt14: None) -> None:
+    """The option is on and the house has a bypass: nothing is held, and the sensors say so rather
+    than come and go with that tick."""
+
+    def bypass(entry_options: dict[str, Any]) -> None:
+        entry_options["boiler"]["bypass"] = True
+
+    house = await open_rooms(rig, change=bypass)
+    await house.run(MINUTE)
+    assert sensor(rig).state == "off"
+    assert alarm(rig).state == "off"
+    assert house.has("heating_held")
+
+
+@pytest.mark.usefixtures("low_setpoint_off")
+async def test_an_entry_that_only_hands_back_tells_nothing_of_valves(
+    rig: Rig, hass_storage: dict[str, Any], vt14: None
+) -> None:
+    """Control was removed from the settings with a hand-back still owed: the part that makes it
+    tells the writer nothing, has no sensors of valves and raises no repair of them."""
+    number = FakeNumber(rig.hass, value=45.0)
+    number.register()
+    number.set_available(False)  # the hand-back cannot be made yet
+    valve = head_room(rig, "living")
+    left = HeldValve(rig.zones.entities["living"], valve, "closing", now(rig), None, True)
+    StandInWriter.earlier = (left,)
+    try:
+        state = {
+            "controlling": True,
+            "hand_back_pending": True,
+            "taken_with": taken_with(rig, **held_entity(number)),
+        }
+        entry = MockConfigEntry(
+            domain=DOMAIN, title="Boiler", data={}, options=without_control(options(rig.zones))
+        )
+        entry.add_to_hass(rig.hass)
+        seed_stores(hass_storage, entry, state, "0.2.2")
+        await set_up(rig, entry)
+        await rig.advance(MINUTE)
+    finally:
+        StandInWriter.earlier = ()
+    assert entry.runtime_data.hand_back_unit is not None
+    assert entry.runtime_data.control is None
+    assert writer(rig).seen == []
+    house = House(rig, "water")
+    assert not house.has(SENSOR)
+    assert not house.has(VALVE_ALARM)
+    assert house.issue(NOT_CLOSED_ISSUE) is None
+    assert number.writes == []
 
 
 async def test_the_repairs_go_with_the_entry(rig: Rig, vt14: None) -> None:
@@ -417,7 +500,7 @@ async def test_a_holds_start_and_end_are_two_entries_that_name_the_room(
     rig: Rig, vt14: None
 ) -> None:
     """The journal says when a valve began to be held, and when and why that ended; each entry names
-    the room or its valve, and bears the moment it happened."""
+    the room, not the valve, and bears the moment it happened."""
     house = await open_rooms(rig)
     start = note(rig, True, None)
     assert start["at"] == pytest.approx(now(rig), abs=1.0)
@@ -427,8 +510,11 @@ async def test_a_holds_start_and_end_are_two_entries_that_name_the_room(
     assert start["kind"] != end["kind"]
     assert "cause" not in start
     assert end["cause"] == Cause.PUMP_STOPPED.value
+    valve = rig.zones.thermostats["living"].settings["opening_degree_entity_ids"][0]
     for entry in (start, end):
-        assert "living" in json.dumps(entry)
+        assert rig.zones.entities["living"] in json.dumps(entry) or "fake living" in entry.values()
+        assert valve not in json.dumps(entry)
+        assert called(rig, valve) not in json.dumps(entry)
 
 
 @pytest.mark.parametrize("cause", ENDS, ids=[str(cause) for cause in ENDS])
