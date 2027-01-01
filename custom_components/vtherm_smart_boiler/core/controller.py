@@ -228,6 +228,7 @@ from .circuit_requests import (
     CircuitsPassing,
     OtherAutomation,
     circuits_asking,
+    circuits_awaited,
     circuits_passing,
 )
 from .comfort_rules import (
@@ -759,6 +760,9 @@ class ControlState:
     guard: GuardState = field(default_factory=GuardState)
     heats_rooms: bool = False
     asked: Mapping[str, tuple[float, bool]] = field(default_factory=dict)
+    # W61 (R8): the "heat" the recognition period keeps was, before the restart, for a circuit that
+    # passes the guard alone, and none has been read to pass since.
+    kept_for_circuit: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -1061,7 +1065,10 @@ def decide(
     guard, asked = _follow_guard(state, inputs, config, ways.unread, heating=heated)
     if guard.status in _GUARD_OFF:
         ways = CircuitsPassing()  # no guard at work: no circuit is told apart
-    state = replace(state, guard=guard, asked=asked)
+    recognition = in_recognition(watch)
+    kept = recognition and not ways.passing and _kept_for_circuit(state, inputs)
+    state = replace(state, guard=guard, asked=asked, kept_for_circuit=kept)
+    awaited = kept and _circuit_awaited(guard, inputs, config)
     every_circuit = config
     if guard.holding:
         # R7, R8: only the circuits that pass are there to ask, for heat, for water and by name.
@@ -1070,9 +1077,8 @@ def decide(
     stopped = stopped_by_central_mode(inputs.zones) or cutoff.holding or guard.status in GUARD_STOPS
     # Beside a circuit that passes, a relay still opening ends the rooms' claims too: its heat would
     # else open the mixing valves the plugin runs, which open for any heat of the boiler's.
-    beside = guard.holding and bool(ways.passing) and not state.heats_rooms
+    beside = guard.holding and (bool(ways.passing) or awaited) and not state.heats_rooms
     state = _follow_water(state, inputs, config, stopped=stopped or beside)
-    recognition = in_recognition(watch)
     # I23: the "heat" the start's recognition period kept counts, as it ends, as VT's "on"
     # applied: VT's "off" then is held from now.
     vt_from = replace(state, vt_heat_applied=True, vt_off_since=None) if kept_heat_ends else state
@@ -1096,7 +1102,7 @@ def decide(
     if not recognition:
         watch = replace(watch, unjudged_since=unjudged_since(watch.unjudged_since, unjudged, now))
         state = replace(state, zones=watch)
-    calls = _calls(state, inputs, every_circuit, demand, ways.passing)
+    calls = replace(_calls(state, inputs, every_circuit, demand, ways.passing), awaited=awaited)
     state, decision = _decide(state, inputs, config, calls)
     ended = heated and not state.heats_rooms and decision.mode not in _NOT_SETTING
     if ended and guard.status is GuardStatus.FREE:
@@ -1135,15 +1141,17 @@ class _Calls:
     ``demand``: VT's decision as applied, and the rooms; ``vt_would_call`` (R18): whether VT would
     call were the plugin not holding heat back; ``delay_held``, ``off_held``: VT's "on" is the hold
     through its delay (I23), or that of its "off" (I26); ``passing``: a circuit of other automation
-    asks by its entity and passes the guard (R8); ``circuits``: one asks that does not, or through
-    its rooms; ``unknown``: the entity of one cannot be read; ``guard``, ``cutoff``: the plugin's
-    own holds."""
+    asks by its entity and passes the guard (R8); ``awaited``: none does yet, and the "heat" kept
+    for one since a restart may go on, but nothing starts (``_circuit_awaited``); ``circuits``: one
+    asks that does not pass, or through its rooms; ``unknown``: the entity of one cannot be read;
+    ``guard``, ``cutoff``: the plugin's own holds."""
 
     demand: Demand
     vt_would_call: bool = False
     delay_held: bool = False
     off_held: bool = False
     passing: bool = False
+    awaited: bool = False
     circuits: bool = False
     unknown: bool = False
     guard: GuardStatus = GuardStatus.OFF
@@ -1194,6 +1202,24 @@ def _passing_now(inputs: ControlInputs, config: ControlConfig) -> CircuitsPassin
     if config.valve_guard is None:
         return CircuitsPassing()
     return circuits_passing(config.other_automation, inputs.circuit_requests, inputs.circuit_ways)
+
+
+def _kept_for_circuit(state: ControlState, inputs: ControlInputs) -> bool:
+    """R8: whether the "heat" kept since a restart was for a circuit that passes the guard alone:
+    the store says the rooms were not heated. Once turned off it is never kept again."""
+    if state.controlling:
+        command = state.command
+        return state.kept_for_circuit and command is not None and command.ch_enable
+    restored = inputs.restored_command
+    return restored is not None and restored.ch_enable and inputs.restored_rooms is False
+
+
+def _circuit_awaited(guard: GuardState, inputs: ControlInputs, config: ControlConfig) -> bool:
+    """R8: whether such a "heat" goes on with no circuit read to pass yet: for ``READ_ALL_S`` from
+    the guard's first step at most, while one may still turn out to (``circuits_awaited``)."""
+    if guard.started_at is None or inputs.now - guard.started_at >= READ_ALL_S - _EPSILON:
+        return False
+    return circuits_awaited(config.other_automation, inputs.circuit_requests, inputs.circuit_ways)
 
 
 def _heated_rooms(state: ControlState, inputs: ControlInputs) -> bool:
@@ -1452,16 +1478,19 @@ def _keep_under_guard(
 ) -> tuple[ControlState, ControlDecision]:
     """The recognition period with the guard of open valves (W61): a "heat" kept goes on until the
     valves are too closed or locked — one that was for a circuit that passes alone, until the guard
-    holds at all —, and beyond only for a circuit that passes, while it asks. Then it is "off", as
-    for a fault, and stays off to the period's end. The guard is named where it turned a "heat"
-    off, and else as in the heating decision (``_heat_wanted``). ``heated``: what is kept heated
-    the rooms (``_heated_rooms``)."""
+    holds at all —, and beyond only for a circuit that passes, while it asks, or after a restart
+    until that can be read (``_circuit_awaited``). Then it is "off", as for a fault, and stays off
+    to the period's end. The guard is named where it turned a "heat" off, and else as in the heating
+    decision (``_heat_wanted``). ``heated``: what is kept heated the rooms (``_heated_rooms``)."""
     passing_only = held is not None and held.ch_enable and not heated
     stops = calls.guard in GUARD_STOPS or (passing_only and calls.guard is GuardStatus.OPENING)
     if held is None or not stops:
         return _keep(state, now, held, heated=heated)
     if held.ch_enable and calls.passing:
         return _keep(state, now, held, because=Reason.CIRCUIT_ASKS)
+    if held.ch_enable and calls.awaited:
+        unread = Reason.CIRCUIT_REQUEST_UNKNOWN if calls.unknown else Reason.CIRCUIT_ASKS
+        return _keep(state, now, held, because=unread)
     because = _GUARD_REASON[calls.guard]
     turned_off = (
         held.ch_enable
