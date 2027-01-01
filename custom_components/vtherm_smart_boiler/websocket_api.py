@@ -369,7 +369,7 @@ def installation_view(hass: HomeAssistant, coordinator: SmartBoilerCoordinator) 
                 **mixing_entities(circuit, mixed_sensors, entities),
                 # I30: every circuit's supply and return — a straight one's the boiler's.
                 **circuit_water_entities(circuit, config),
-                # W9: ``held_open`` as at this answer; the page follows "Valve held open" from there.
+                # W9: ``held_open`` as at this answer; the page then follows "Valve held open".
                 "zones": [
                     {
                         "entity_id": zone.zone_id,
