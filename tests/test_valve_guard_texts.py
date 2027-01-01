@@ -60,7 +60,7 @@ PLAN: dict[tuple[str, str], tuple[str, str, str, str]] = {
         " minutes. Thermal actuators: 3 to 5 minutes.",
         "Czas otwierania siłownika przekaźnika",
         "Przekaźnik to otwarty zawór dopiero po takim czasie od włączenia. Używany tylko, gdy"
-        " opóźnienie załączenia kotła w Versatile Thermostat to 0; inaczej liczy się tamto, do 5"
+        " opóźnienie włączenia kotła w Versatile Thermostat to 0; inaczej liczy się tamto, do 5"
         " minut. Siłowniki termiczne: 3 do 5 minut.",
     ),
     ("mode", "valve_guard_wait_min"): (
