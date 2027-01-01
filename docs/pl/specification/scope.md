@@ -82,9 +82,12 @@ użytkownik ustawi w Home Assistancie, może czytać dane wtyczki przez jej narz
     sposób oddania sterowania, tryb sterowania (nastawa zasilania, włącz/wyłącz, a później tryb podobny do termostatu),
     limity, krzywa, granice spalin; kiedy grzać, decyduje VT
     (zasada 12), z wyjątkiem temperatury na zewnątrz: odcięcie zewnętrzne (W33) też jest wyborem
-    użytkownika, **domyślnie włączonym** przy 20 °C z pasmem 1 K — to jedyna opcja, która jest
+    użytkownika, **domyślnie włączonym** przy 20 °C z pasmem 1 K — opcja, która jest
     włączona od początku, z jednorazowym powiadomieniem po aktualizacji, bo wyłączenie przy
-    ciepłej pogodzie to to, co sterowniki producentów robią fabrycznie. Limit otwartych zaworów
+    ciepłej pogodzie to to, co sterowniki producentów robią fabrycznie. Drugą jest przełącznik
+    „Nie respektuj limitów poniżej 7 °C” każdego pokoju (W67), **na początku włączony dla każdego
+    pokoju**: działa tylko tam, gdzie wybrany jest limit otwartych zaworów, i tylko przepuszcza
+    wezwanie, które VT albo Zone Boiler Demand już wysyła. Limit otwartych zaworów
     (W61), najkrótsza przerwa po grzaniu (W4) i ostatnie zawory trzymane otwarte dla pompy (W9) też
     są wyborem użytkownika, **domyślnie wyłączonym** (zasada 12, wyjątki od 8 do 10).
     Każdy wybór ma ostrożną wartość domyślną i opis tego, co robi i czym grozi — w config flow
@@ -182,19 +185,19 @@ użytkownik ustawi w Home Assistancie, może czytać dane wtyczki przez jej narz
        osiągnie jedną liczbę (domyślnie 50 %), a staje, gdy przez ustawiony czas czekania jest
        poniżej drugiej, niższej (domyślnie 25 %), albo przez 3 minuty, gdy każdy zawór jest odczytany
        i zamknięty. Gdy limit wstrzymuje, wezwanie VT, także
-       przeciwmrozowe, nie daje ciepła i nie dostaje go żaden inny obieg. Dalej działają tylko ciepła
+       przeciwmrozowe, poza pokojem blisko zamarzania, który zdejmuje limit (niżej), nie daje ciepła i nie dostaje go żaden inny obieg. Dalej działają tylko ciepła
        woda i obieg z własną drogą dla wody (wyjątek 7). Powód: kocioł, który pali na prawie zamknięte
        zawory, dostaje za mało wody, przegrzewa się, staje i startuje wciąż od nowa. Limit nie
        zastępuje obejścia i nie obiecuje najmniejszego przepływu, którego wymaga producent kotła.
-       Cena: pokój, który woła sam, a otwiera się za mało, nie dostaje ciepła, także w mróz. Limit
+       Cena: pokój, który woła sam, a otwiera się za mało, nie dostaje ciepła, poza zamarzaniem (niżej). Limit
        puszcza sam, gdy zawory są dość otwarte. Mówi o nim czujnik binarny „Grzanie wstrzymane”,
        z powodem; po godzinie, gdy pokojowi brakuje 1 K lub więcej, także zgłoszenie.
 
        **Zablokowanie grzania** to jego najostrzejsza część. Zawór, którego nie da się odczytać, od
        razu liczy się jako zamknięty: może być zamknięty, a wtyczka nie zgaduje. Gdy pokój prosi
        o ciepło, jego zaworu nie da się odczytać albo nigdy nie mówi on o swoim otwarciu, a inne
-       zawory nie są dość otwarte, grzanie jest zablokowane **bez limitu czasu, także w mróz**. Dom
-       może się wtedy wychłodzić, a rury zamarznąć. Tak zdecydował właściciel: kto chce, by kocioł
+       zawory nie są dość otwarte, grzanie jest zablokowane **bez limitu czasu**, poza pokojem blisko zamarzania, który zdejmuje limit
+       (niżej). Dom może się wtedy wychłodzić, a rury zamarznąć. Tak zdecydował właściciel: kto chce, by kocioł
        nigdy nie pracował na zamknięte zawory, włącza limit, a wszyscy inni zostawiają go
        wyłączonego. Po 2 minutach mówi o tym alarm „Grzanie zablokowane: nie da się odczytać zaworu”,
        ze zgłoszeniem naprawy na poziomie błędu, które wymienia pokoje i zawory, a gdy któryś pokój
@@ -210,9 +213,17 @@ użytkownik ustawi w Home Assistancie, może czytać dane wtyczki przez jej narz
        nie jest oznaczony. Dla limitu oznaczony pokój liczy się tylko razem z innymi, więc kocioł nie
        grzeje dla niego samego. Powód: włączony przekaźnik liczy się jako 100, więc bez oznaczenia jedna
        łazienka na przekaźniku sama uruchamia kocioł. Cena: taki pokój czeka, w łagodne dni godzinami,
-       a gdy inne pokoje są wyłączone, nie dostaje ciepła. Blisko zamarzania oznaczenie jest ignorowane,
-       od chwili, gdy pokój spadnie poniżej 7 °C, aż wróci do 9 °C, chyba że użytkownik to wyłączy. Przepuszcza to tylko wezwanie, które VT albo Zone Boiler Demand już
-       wysyła. Wtyczka nie chroni przed zamarznięciem: to zostaje przy VT.
+       a gdy inne pokoje są wyłączone, nie dostaje ciepła. Obie listy są w zakładce „Pokoje i limity” (niżej).
+
+       **Blisko zamarzania** (W67), **wybór użytkownika dla każdego pokoju, na początku włączony dla
+       każdego**: pokój, który jest poniżej 7 °C, aż wróci do 9 °C, prosi o ciepło i ma swój zawór nie na
+       pewno zamknięty, zdejmuje limity: żadne oznaczenie się nie liczy, a ani wstrzymanie przez limit,
+       ani blokada nie wstrzymują grzania. VT albo Zone Boiler Demand nadal muszą wołać: wtyczka nie chroni
+       przed zamarznięciem. Powód: oznaczenie i limit chronią kocioł, a zimny pokój nie jest ich sprawą;
+       właściciel, 2027-01-01. Cena: kocioł może się przegrzewać i często startować przy zaworze otwartym
+       tylko na kilka procent, a alarm braku przepływu przychodzi tylko, gdy każdy zawór jest na 5 % lub
+       mniej, więc między tym a około 22 % nic nie ostrzega. Pokoje stale zimne albo na ochronie przed
+       mrozem zdejmowałyby limity przez całą zimę: użytkownik je odznacza.
     9. Najkrótsza przerwa po grzaniu (W4), **wybór użytkownika, domyślnie wyłączona**: „Najkrótsza
        przerwa po grzaniu”, 3 do 10 minut, 5 po włączeniu. Liczy się od kroku, w którym wtyczka
        wyłącza grzanie, z jakiegokolwiek powodu — „wyłącz” VT, limit, odcięcie zewnętrzne,
@@ -1438,11 +1449,33 @@ Jak sterowanie podejmuje decyzje (zasada 12):
       obecny tylko przez 10 minut po starcie wtyczki); i gdy przyczyna zablokowania jest w reszcie domu: nieoznaczony pokój prosi, a jego
       otwarcia nie da się odczytać albo nigdy go nie podaje, albo nie da się odczytać drogi obiegu.
       Włączony przekaźnik oznaczonego pokoju nadal pozwala wtedy domowi grzać.
-    - *Blisko zamarzania.* Przy „Ignoruj oznaczenie blisko zamarzania”, na początku włączonym, oznaczenie
-      nie liczy się od chwili, gdy pokój spadnie poniżej 7 °C, aż wróci do 9 °C; ani po godzinie bez
-      odczytu, któremu można ufać. Przepuszcza to tylko wezwanie i nigdy nie uruchamia grzania. Ochrona
-      przed mrozem zostaje przy VT. 7 °C to domyślny preset mrozu w VT: niższa granica wstrzymywałaby
-      jego wezwanie. Przy innym presecie opcja nadal działa przy 7 i 9 °C. Reszta limitu obowiązuje taki pokój jak każdy inny.
+    - *Blisko zamarzania* (W67; `core/near_freezing.py`). Zakładka „Pokoje i limity”, zaraz po „Trybie
+      sterowania”, w obu przepływach, pokazywana tam, gdzie sterowanie jest dostępne, a blokada zapisana,
+      ma dwie listy pól wyboru, po jednym przy każdym pokoju, według jego nazwy: pokoje za małe na
+      samodzielne grzanie (na początku żaden) i „Nie respektuj limitów poniżej 7 °C”, **na początku
+      wszystkie pokoje**; zapisywane są pokoje niezaznaczone (`valve_guard_frost_kept`), więc pokój,
+      który VT przekaże później, zdejmuje limity. Pokój jest blisko zamarzania od odczytu poniżej 7 °C, aż
+      do odczytu 9 °C lub więcej, równo znaczy równo. Każde z tych dwóch mówi tylko prawdziwy odczyt:
+      świeży, od −30 do 45 °C i zaufany, albo zmierzony przez VT mniej niż godzinę temu. Bez niego to, co
+      było znane, zostaje na godzinę, potem pokój nie jest blisko zamarzania: termometr, którego nie ma,
+      nigdy nie zdejmuje limitów na długo. Taki, który się zawiesił ze starą wartością, jest brany za
+      dobry, dopóki VT go za taki uważa.
+      Pokój zdejmuje limity, gdy jest blisko zamarzania, prosi o ciepło, nie jest celowo poza kotłem,
+      nie ma go na liście tych, które limity zachowują, a jego własna droga nie jest na pewno zamknięta:
+      woda przez nią przechodzi (zawór mieszający zamknięty dla bezpieczeństwa jej nie daje), a któryś jego
+      zawór jest otwarty ponad 5 %, albo nie da się go odczytać, albo jego przekaźnik jest włączony i jeszcze
+      się otwiera. Wystarczy jeden pokój. Gdy zdejmuje, żadne oznaczenie się nie liczy, nic się nie
+      blokuje, palenie trwa bez obu czasów oczekiwania, a przed startem stan to `free` albo `opening`.
+      Kończy się od razu, gdy ostatni pokój przestanie: palenie nie jest wtedy ucinane, trzyma je suma
+      poniżej sumy stopu po czasie oczekiwania. Alarm blokady kończy się z blokadą, także gdy VT nie woła.
+      To tylko przepuszcza wezwanie i nigdy nie uruchamia grzania: wezwanie VT albo Zone Boiler Demand
+      jest nadal potrzebne, a wtyczka nie chroni przed zamarznięciem. Zostają: najkrótsza przerwa, odcięcie
+      zewnętrzne, tryb VT „Zatrzymany”, usterka kotła, zawór mieszający zamknięty dla bezpieczeństwa,
+      alarm braku przepływu i zgłoszenia o zaworze, którego nie da się odczytać. Gdy każdy zawór jest na
+      pewno zamknięty, kocioł nie rusza. 7 °C to domyślny preset mrozu w VT; pokój na nim nigdy nie dojdzie
+      do 9 °C i zdejmowałby limity przy każdym wezwaniu, więc należy go odznaczyć. Nic z tego nie jest
+      zapisywane: obserwacja żyje tylko w pamięci. Mówią o tym karta „Otwarte zawory” na stronie, atrybut
+      `limits_lifted_by` czujnika „Grzanie wstrzymane”, diagnostyka i narzędzia asystentów.
     - *Co się nie zmienia.* Alarm braku przepływu, zawory trzymane otwarte dla pompy (W9) i to, co jest
       zapisywane do kotła.
     - *Zapisane wartości.* Lista, której nie da się użyć, nic nie oznacza, wpis, który nie jest
@@ -1457,7 +1490,7 @@ Jak sterowanie podejmuje decyzje (zasada 12):
     „Grzanie wstrzymane” (niżej); alarm „Grzanie zablokowane: nie da się odczytać zaworu” ze
     zgłoszeniem naprawy i zdarzeniem `vtherm_smart_boiler_valve_lock` na początku i na końcu (`type`
     `start` albo `end`, pokoje, zawory i obiegi, suma i limit); ostrzeżenie o zaworze lub przekaźniku,
-    którego nie da się odczytać od 10 minut, i drugie o pokojach, które czekają od godziny, bez oznaczonych, chyba że ich oznaczenie jest ignorowane blisko zamarzania; karta
+    którego nie da się odczytać od 10 minut, i drugie o pokojach, które czekają od godziny, nigdy o oznaczonym; karta
     „Otwarte zawory” na stronie, dziennik (początek wstrzymania, zmiana jego przyczyny, koniec)
     i narzędzia asystentów AI. Suma jest pokazywana zaokrąglona w dół, więc nigdy nie wygląda na
     wystarczającą, gdy grzanie czeka. Gdy oznaczone pokoje czekają na inne, strona i dziennik nie podają
@@ -1485,7 +1518,8 @@ Jak sterowanie podejmuje decyzje (zasada 12):
   (wołają już tylko trzymane pokoje); `may_start` mówi, czy wezwanie VT dałoby teraz ciepło; przy
   włączonym limicie jego liczby podają `start_above`, `stop_below`, `openings_sum` (oznaczone pokoje
   z ich ograniczeniem, a przy `valves_too_closed` i `valves_not_known` w pełni) i `openings_not_known` (ilu zaworów nie
-  da się odczytać). Jest wyłączony, gdy nic nie jest wstrzymane, także przy wyłączonym albo oddanym sterowaniu; a niedostępny, nigdy wyłączony, gdy wtyczka nie wie:
+  da się odczytać); `limits_lifted_by` wymienia encje klimatu pokoi blisko zamarzania, które zdejmują
+  limity (pusta, gdy żaden, brak, gdy nie wiadomo). Jest wyłączony, gdy nic nie jest wstrzymane, także przy wyłączonym albo oddanym sterowaniu; a niedostępny, nigdy wyłączony, gdy wtyczka nie wie:
   przed pierwszym krokiem sterowania, po kroku, który się nie udał, i gdy sterowanie czeka na dane.
 - **VT dowiaduje się, gdy wtyczka wstrzymuje grzanie** (W61). Od wersji 14 VT pyta jedną wtyczkę, czy
   jego kocioł centralny może grzać. Wtyczka zajmuje to miejsce, gdy sterowanie jest ustawione, limit
@@ -1622,8 +1656,9 @@ Jak sterowanie podejmuje decyzje (zasada 12):
   sterowanie nie trzyma kotła i nic innego nie grzeje, alarm „oddane przy mrozie” nadal mówi
   o pokoju poniżej 5 °C (S-57). Powyżej progu odcięcia zewnętrznego wezwania przeciwmrozowe VT
   są wstrzymane jak każde inne. Tak samo, gdy wstrzymuje limit otwartych zaworów, a przy
-  zablokowaniu bez limitu czasu (zasada 12, wyjątek 8); gdy pokój jest wtedy bliski zamarznięcia,
-  poniżej 5 °C i aż do 7 °C, mówi o tym zgłoszenie naprawy.
+  zablokowaniu bez limitu czasu (zasada 12, wyjątek 8), poza pokojem blisko zamarzania, który zdejmuje
+  limity; gdy pokój jest wtedy bliski zamarznięcia i ich nie zdejmuje, poniżej 5 °C i aż do 7 °C, mówi
+  o tym zgłoszenie naprawy.
 - **Opóźnienie włączenia VT należy do VT** (I12.8): kocioł centralny VT odczekuje je, zanim włączy
   pomocnika; wtyczka nie odmierza go, ale tam, gdzie grzała, podtrzymuje grzanie przez to
   czekanie, najwyżej przez opóźnienie VT i 30 s (wyżej). Gdy VT czeka — jego zdarzenie tak
@@ -2280,8 +2315,8 @@ jak zapisane; pokazywane w jednostce Home Assistanta, I14.13):
   albo „Tak, blokada i alarm”, z sumą
   potrzebną do startu, sumą, poniżej której grzanie staje, czasem otwierania siłownika przekaźnika
   (pytanie tylko tam, gdzie pokój ma przekaźnik; opóźnienie włączenia w VT, najwyżej 5 minut
-  z niego, gdy jest dłuższe) i czekaniem przed zatrzymaniem; z pokojami za małymi na samodzielne
-  grzanie (na początku żaden) i opcją „Ignoruj oznaczenie blisko zamarzania” (na początku włączona);
+  z niego, gdy jest dłuższe) i czekaniem przed zatrzymaniem; z zakładką „Pokoje i limity” z pokojami za małymi na samodzielne
+  grzanie (na początku żaden) i opcją „Nie respektuj limitów poniżej 7 °C” (na początku włączona dla każdego pokoju);
   oraz, przy obiegu prowadzonym przez inną
   automatykę, który prosi przez encję, „Ma własną drogę dla wody” i „Jego droga jest otwarta”
   (ryzyko: wyżej oraz zasada 12, wyjątek 8).
@@ -2315,12 +2350,12 @@ prawdziwych kotłów):
 | Nastawa awaryjna | bez żadnego odczytu ostatnia efektywna temperatura zewnętrzna przez 1 h, potem średnia z zapisanych odczytów ostatniej doby (przy pominiętym czujniku — tylko encji pogody), trzymana; przy mniej niż 6 h zapisu woda z krzywej przy −15 °C (decyzja właściciela z 2026-11-30, I14.11; bez pola) | nigdy zero ciepła; zawory chronią pokoje przed przegrzaniem. Godzina: żaden producent nie trzyma odczytu przez godziny — uszkodzenie przewodowe przełącza od razu (Viessmann, Danfoss ECL, tekmar, Siemens RVL470), wartość z magistrali jest tracona po 5–60 min (Theben EU 1 KNX); średnia z doby: Stiebel Eltron EAC 5; −15 °C: punkt projektowy, jak przyjmują go Buderus Logamatic 4321 i Remeha Tzerra, gdy większość producentów przyjmuje 0 °C ([literatura](literature.md)) |
 | Pomocnik VT | żaden — użytkownik wybiera pomocnika przełączanego przez kocioł centralny VT; sterowanie na niego czeka | wtyczka idzie za decyzją VT i nigdy jej nie zgaduje (I12.8) |
 | Trzymaj ostatnie zawory otwarte do zatrzymania pompy | wyłączone | wtyczka sama zamyka wtedy zawór pokoju, a awaria w trakcie trzymania może zostawić go otwartym (§9); dom z obejściem albo sprzęgłem hydraulicznym tego nie potrzebuje |
-| Start dopiero przy otwartych zaworach | Nie, tylko alarm | zablokowanie grzania może zostawić dom zimny, także w mróz, więc blokadę wybiera tylko użytkownik, który o tym wie (zasada 12, wyjątek 8); dom z obejściem albo sprzęgłem hydraulicznym go nie potrzebuje, i formularz to mówi |
+| Start dopiero przy otwartych zaworach | Nie, tylko alarm | zablokowanie grzania może zostawić dom zimny, także w mróz tam, gdzie pokój nie zdejmuje limitów (W67), więc blokadę wybiera tylko użytkownik, który o tym wie (zasada 12, wyjątek 8); dom z obejściem albo sprzęgłem hydraulicznym go nie potrzebuje, i formularz to mówi |
 | Start od sumy / Stop poniżej sumy | 50 % (20–100 %) / 25 % (od 5 % do liczby startu minus 10); krok 5 | w symulatorze ta para zakończyła prawie całe palenie na prawie zamknięte zawory; żaden producent ani publikacja nie podaje takiej liczby, bo żadne źródło nie przelicza procentów na litry; powyżej 100 % pokój wołający sam nigdy nie uruchomiłby kotła. Za wysoko: pokój wołający sam czeka długo albo bez końca; za nisko: mała ochrona. Tymczasowe |
 | Czas otwierania siłownika przekaźnika | 3 min (0–10 min) | siłowniki termiczne otwierają się w 3–4 minuty, a sterowniki podłogówki czekają zwykle 3 (Danfoss TWA-A, Salus PL07, Rehau). Za krótko: kocioł startuje na zawory jeszcze zamknięte; za długo: krótkie wezwania nigdy się nie liczą. Tymczasowe |
 | Czekanie przed zatrzymaniem | 10 min, gdy w chwili włączania limitu jakiś pokój ma przekaźnik, w innym razie 2 min (1–15 min); najwyżej 3 min, gdy każdy zawór jest odczytany i zamknięty | przy przekaźnikach krótsze czekanie dawało w symulatorze znacznie więcej startów; długie pozwala kotłowi grzać jeszcze tyle czasu po zamknięciu ostatniego zaworu. Tymczasowe |
 | Pokoje za małe na samodzielne grzanie | żaden | oznaczony pokój czeka na inne, w łagodne dni godzinami, a gdy są wyłączone, nie dostaje ciepła; tylko użytkownik wie, który pokój rzadko woła sam |
-| Ignoruj oznaczenie blisko zamarzania | włączone | tylko przepuszcza wezwanie, które VT albo Zone Boiler Demand już wysyła, od spadku poniżej 7 °C aż do 9 °C; przy wyłączonym to wezwanie czeka na inne pokoje. Ochrona przed mrozem w obu przypadkach zostaje przy VT |
+| Nie respektuj limitów poniżej 7 °C (przełącznik dla każdego pokoju) | włączone dla każdego pokoju, druga opcja włączona od początku, obok odcięcia zewnętrznego (zasada 11) | tylko przepuszcza wezwanie, które VT albo Zone Boiler Demand już wysyła, od spadku poniżej 7 °C aż do 9 °C, gdy pokój prosi o ciepło, a jego własny zawór nie jest na pewno zamknięty; kocioł może wtedy pracować gorąco i często startować, a między około 5 a 22 % nie przychodzi żaden alarm. Ochrona przed mrozem zostaje przy VT. Pokoje stale zimne albo na ochronie przed mrozem należy odznaczyć |
 | Ma własną drogę dla wody | niezaznaczone | wtyczka nie widzi zaworu takiego obiegu; błędne zaznaczenie grzeje na zamknięty zawór |
 | Korekta komfortu — niedostępna (nieaktywna) | wyłączona, cokolwiek zapisano, bez pola; domyślny limit 3 K (0,5–10 K), zachowany tak, jak zapisany | niedostępna (decyzja właściciela z 2026-12-08, §7) |
 | Reakcja alarmu | informacja; oddania sterowania z decyzji 7 zawsze | inny sterownik zapisuje wartości — nigdy z nim nie walczymy; wtyczka zatrzymuje grzanie tylko tam, gdzie sam kocioł się zatrzymuje |
@@ -2433,7 +2468,8 @@ trzymanie roszczenia (wtedy 30 minut, od W32 15 minut albo jeden cykl), granice 
 | Najkrótsza przerwa po grzaniu: 3 do 10 minut, 5 po włączeniu; domyślnie wyłączona | `core/least_times.py` | wybór wtyczki, tymczasowy: własne czekanie większości producentów po paleniu to fabrycznie 2,5 do 5 minut ([literatura](literature.md)); góra pozwala klimakonwektorom, które stygną w parę minut, pozostać znośnymi; żadna liczba zaoszczędzonych startów nie jest obiecywana |
 | Limit otwartych zaworów: zawór otwarty na 5 % lub mniej liczy się jako zamknięty; z opóźnienia włączenia w VT jako czas otwierania siłownika liczy się najwyżej 5 min; formularz doradza przy przekaźnikach czekanie co najmniej tego czasu + 7 min, od 10 do 15 min; po starcie czekanie przed zatrzymaniem zaczyna się, gdy odczytano każde urządzenie, najpóźniej po 10 min; gdy każde urządzenie jest odczytane i zamknięte bez przerwy, wstrzymuje po 3 min, jeśli ustawiony czas czekania jest dłuższy (`SHUT_HOLD_S`) | `core/valve_guard.py` | W61, własne wtyczki, tymczasowe: 3 min jak w alarmie braku przepływu, żeby blokada nigdy nie przychodziła później niż ono; 5 % to granica ostrzeżenia o małym przepływie — żadne źródło jej nie podaje, a użytkownicy widzieli zawory, które nie przepuszczają wody aż do 11–22 %; 5 min to mniej więcej najdłuższy znaleziony czas otwierania; 7 min to tyle, ile zostawiają między nimi wartości początkowe (10 i 3); 10 min jak w okresie rozpoznania |
 | Alarm o zablokowaniu po 2 min zablokowania, nie wcześniej niż 10 min po starcie; kasowany po 2 min, w których da się odczytać wszystko, co wymienia, albo po 10 min bez zablokowania; ostrzeżenie o utraconym odczycie otwarcia po 10 min; to o wstrzymanych pokojach po 1 h bez ciepła, gdy brakuje 1 K lub więcej albo temperatura jest niewiarygodna | `core/valve_watch.py` | W61, własne wtyczki, tymczasowe: głowica lub przekaźnik, które znikają i wracają w każdym cyklu, dają jeden alarm, a nie jeden na cykl |
-| Pokoje za małe na samodzielne grzanie: oznaczenie jest ignorowane od chwili, gdy pokój spadnie poniżej 7 °C (`SMALL_FROST_BELOW`), aż wróci do 9 °C (`SMALL_FROST_RELEASE`), i po 1 h bez odczytu, któremu można ufać (`UNKNOWN_HOLD_S`); dziennik mówi o ich wstrzymaniu po 30 min (`SMALL_ROOMS_TOLD_S`) | `core/small_rooms.py`, `core/alarms.py`, `core/journal.py` | W66, wszystkie tymczasowe: 7 °C to wybór właściciela (2027-01-01), bo tyle ma domyślnie preset mrozu w VT; 9 °C, samo ograniczenie i 30 min są własne wtyczki: oznaczony przekaźnik woła i przestaje w każdym cyklu VT i zapełniłby dziennik |
+| Blisko zamarzania: pokój zdejmuje limity od odczytu poniżej 7 °C (`FROST_BELOW`) do odczytu 9 °C lub więcej (`FROST_RELEASE`); bez prawdziwego odczytu to, co było znane, zostaje na 1 h (`UNKNOWN_HOLD_S`), potem pokój nie jest blisko zamarzania; zawór na 5 % lub mniej liczy się jako zamknięty (`SHUT_PCT`) | `core/near_freezing.py`, `core/alarms.py`, `core/valve_guard.py` | W67, wszystkie tymczasowe: 7 °C to wybór właściciela (2027-01-01), bo tyle ma domyślnie preset mrozu w VT; 9 °C sprawia, że limity nie włączają się i nie wyłączają z ostatnią cyfrą termometru; godzina jest własna wtyczki, jak gdzie indziej przy utraconym odczycie |
+| Pokoje za małe na samodzielne grzanie: samo ograniczenie, a dziennik mówi o ich wstrzymaniu po 30 min (`SMALL_ROOMS_TOLD_S`) | `core/small_rooms.py`, `core/journal.py` | W66, tymczasowe, własne wtyczki: oznaczony przekaźnik woła i przestaje w każdym cyklu VT i zapełniłby dziennik |
 | Opóźnienie włączenia VT należy do tej samej przerwy w cieple, gdy zaczyna się do 60 s po końcu wstrzymania | `control.py` (`HOLD_BRIDGE_S`) | W61, własne wtyczki, tymczasowe |
 | Wstrzymanie w analizach: dzień, w którym chciane ciepło było wstrzymane łącznie ponad 6 h, nie wchodzi do dopasowania strat ciepła; palenie liczy się jako zakończone przez wstrzymanie, które zaczęło się w jego trakcie najwyżej 2 min przed zgaśnięciem płomienia albo do 10 s po nim; start należy do wstrzymania trwającego 2 min lub dłużej; dziennik podaje wstrzymanie po 2 min, najwyżej 24 na dobę | `core/building.py`, `core/history.py`, `core/starts.py`, `core/journal.py` | W61, własne wtyczki, tymczasowe: pominięcie każdego dnia z krótkim wstrzymaniem nie zostawiłoby żadnego dopasowania |
 | Zawór trzymany otwarty dla pompy (W9), koniec: pompa odczytana jako wyłączona przez 60 s (`PUMP_OFF_S`); bez wiarygodnego sygnału pompy 5 min (`OVERRUN_UNKNOWN_S`) od późniejszego z dwóch: zatrzymania przez wtyczkę i zgaśnięcia płomienia; najpóźniej 20 min po końcu grzania (`AFTER_HEATING_S`); pokój cieplejszy o ponad 1 K (`WARM_K`) od swojej najwyższej nastawy z ostatnich 30 min (`SETPOINT_KEPT_S`); sterowanie milczące przez 60 s (`SILENT_S`) | `core/valve_hold.py`, `valve_writer.py` | własne wtyczki, tymczasowe (K4): 5 min to najczęstszy wybieg pompy u producentów; 20 min to więcej niż najdłuższy znaleziony wybieg, około 15 min (ATAG, relacja użytkownika; [literatura](literature.md)) |

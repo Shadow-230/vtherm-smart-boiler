@@ -60,7 +60,8 @@ o tym sygnał pompy.
 - **Start dopiero przy otwartych zaworach** (wymaga Versatile Thermostat 14): do wyboru sam alarm
   (domyślnie) albo także blokada, przy której kocioł rusza dopiero, gdy zawory pokoi są razem dość
   otwarte; zawór, którego nie da się odczytać, liczy się wtedy jako zamknięty. Małe pokoje możesz
-  oznaczyć, żeby kocioł nie grzał dla nich samych.
+  oznaczyć, żeby kocioł nie grzał dla nich samych. Pokój blisko zamarzania może zdjąć te limity;
+  wybierasz, które pokoje.
 - **Najkrótsza przerwa po grzaniu** (domyślnie wyłączona, wymaga Versatile Thermostat 14): po
   zatrzymaniu grzania nic nie rusza przez ustawiony czas.
 - **Trzymaj ostatnie zawory otwarte do zatrzymania pompy** (domyślnie wyłączone, wymaga Versatile

@@ -951,11 +951,8 @@ mówi, jak to jest zbudowane.
   `GuardRoom.small`. Nie liczy się żadne, gdy żaden nieoznaczony pokój nie wskazuje urządzenia i nie
   podaje otwarcia (pokój, którego VT nie wystartował, także wyłączony w VT jako encja, liczy się jako
   obecny tylko przez `READ_ALL_S`, 10 minut, od pierwszego kroku limitu) albo gdy przyczyna blokady jest w reszcie domu: nieoznaczony pokój, który blokuje
-  (`locks_heating`), albo droga obiegu, której nie da się odczytać. Przy `small_frost_alone` `FrostWatch`
-  pokoju śledzi, czy jest on blisko zamarzania: od chwili, gdy spadnie poniżej `SMALL_FROST_BELOW`
-  (7 °C), aż wróci do `SMALL_FROST_RELEASE` (9 °C), i po `UNKNOWN_HOLD_S` (godzinie) bez odczytu, który coś mówi; że nie jest,
-  mówi tylko termometr, któremu można ufać. Oznaczenie pokoju blisko zamarzania się nie liczy. Te zapisy są w
-  `ControlState.small_frost`, tylko w pamięci, a nowa sesja je zachowuje. `_judge_marks` w
+  (`locks_heating`), albo droga obiegu, której nie da się odczytać. Blisko zamarzania niczego nie
+  ocenia: gdy pokój zdejmuje limity (niżej), limit nie liczy żadnego oznaczenia. `_judge_marks` w
   `core/controller.py` woła to po każdym odczycie pokoi, przed limitem. `follow_guard` ogranicza potem
   sumę (`_capped`): do sumy urządzeń nieoznaczonych dodaje mniejszą z dwóch, ich sumę albo sumę
   oznaczonych; 0, gdy otwarte jest urządzenie oznaczone, a żadne nieoznaczone; urządzenie wskazane przez
@@ -967,6 +964,27 @@ mówi, jak to jest zbudowane.
   nie liczy), a `small_rooms` wymienia pokoje, których oznaczenie się liczy. Sterowanie działa według
   `sum_pct`; użytkownik widzi `told_pct`: `all_pct` przy statusie `held` albo `locked`, inaczej `sum_pct`. 3 minuty `shut_since`, czasy
   przekaźników i `open_sum` z W9 nie znają oznaczeń.
+- **Blisko zamarzania** (W67; `core/near_freezing.py`, czysty). `follow_near_freezing` prowadzi
+  `FrostWatch` (`near`, `read_at`) dla każdego pokoju, także tych, które zachowują limity, z kroku
+  poprzedniego i pokoi tak, jak się teraz odczytują. Pokój jest blisko od odczytu poniżej `FROST_BELOW`
+  (7 °C) do odczytu `FROST_RELEASE` (9 °C) lub więcej; równo znaczy równo. Każde z tych dwóch mówi tylko
+  prawdziwy odczyt: świeży, od −30 do 45 °C i zaufany, albo zmierzony przez VT mniej niż godzinę temu
+  (`ZoneState.temperature_at`). Bez niego to, co było znane, zostaje na `UNKNOWN_HOLD_S` (godzinę) od
+  ostatniego; potem pokój nie jest blisko. Termometr zawieszony na starej wartości jest brany za dobry,
+  dopóki VT go za taki uważa. Pomiar, który VT datuje później niż teraz (zegar cofnięty), nic nie mówi,
+  a narzędzia podają „nie wiadomo” (`None`), gdy żaden prawdziwy odczyt nie ma mniej niż godziny. Zapisy są w `ControlState.near_freezing`, tylko w pamięci, a nowa sesja je
+  zachowuje (`core/loop.py`). `lifting_rooms` wymienia pokoje blisko zamarzania, które proszą, nie są
+  celowo poza kotłem i nie są w `GuardConfig.frost_kept`; `follow_guard(..., may_lift=…)` ustawia potem
+  `GuardState.lifted_by` na te, których własna droga nie jest na pewno zamknięta (reguła 13: woda
+  przechodzi, a otwarcie liczy się ponad `SHUT_PCT`, albo nie da się go odczytać, albo przekaźnik jest
+  włączony i się otwiera). Gdy nie jest puste, żadne oznaczenie się nie liczy (`small_rooms` puste,
+  `all_pct` `None`), nic się nie blokuje, a w paleniu droga kończy oba czasy oczekiwania; droga, która dopiero się otwiera,
+  nie kończy, więc przekaźnik włączony przy każdym cyklu krócej niż czas otwierania nie utrzyma
+  palenia w nieskończoność. Przed startem stan
+  to `free` (pokój z drogą albo suma na poziomie startu) albo `opening`. Krok prowadzi kolejno zawory
+  pokoi, obserwacje, oznaczenia i limit. `ControlUnit.limits_lifted_by` i `near_freezing` oddają je
+  czujnikowi, stronie, diagnostyce i narzędziom; wiersz na poziomie debug mówi, kiedy limity są zdjęte,
+  a kiedy liczą się znowu.
 - **Gdzie stoi w kroku.** `ControlUnit._inputs` czyta otwarcia tylko przy włączonym limicie albo
   opcji, która trzyma zawory otwarte (W9) (inaczej nie czyta się nic więcej niż bez niego) oraz, dla każdego obiegu prowadzonego przez inną
   automatykę, który ma własną drogę dla wody, encję mówiącą, czy ta droga jest otwarta
@@ -1000,7 +1018,8 @@ mówi, jak to jest zbudowane.
   (fałsz przed pierwszym krokiem i po nieudanym) i `lock`. Czujnik binarny `heating_held`
   („Grzanie wstrzymane”; `binary_sensor.py`) jest włączony, gdy `held` jest ustawione, wyłączony, gdy
   nic nie jest wstrzymane, i niedostępny, gdy `held_known` jest fałszem; obok zapisywany jest tylko
-  `reason`, atrybuty `may_start`, `start_above`, `stop_below`, `openings_sum` i `openings_not_known`
+  `reason`, atrybuty `may_start`, `start_above`, `stop_below`, `openings_sum`, `openings_not_known` i
+  `limits_lifted_by` (W67: termostaty, które zdejmują limity, lista, `None`, gdy limit nie jest znany)
   nie są zapisywane. Istnieje wszędzie tam, gdzie sterowanie jest ustawione, a wyłączony jest, gdy żadne
   wstrzymanie nie jest włączone. Kody `HeldReason`, `CallReason` i `NoHeatReason` oraz unikalne
   identyfikatory `<entry>_heating_held`, `<entry>_boiler_called` i `<entry>_no_heat` to interfejs, który
@@ -1010,10 +1029,10 @@ mówi, jak to jest zbudowane.
   naprawy, `valves_not_known_<entry>` (do naprawienia: jego przycisk zapisuje `valve_guard: False`,
   „Nie, tylko alarm”, w opcjach, co przeładowuje wpis), którego tekst jest jednym z czterech: `valves_not_known`,
   `valves_never_told` (wymienione są tylko pokoje, które nigdy nie podają otwarcia), każdy też z
-  `_frost`, gdy pokój jest blisko zamarznięcia; oraz zdarzenie `vtherm_smart_boiler_valve_lock`.
+  `_frost`, gdy pokój jest blisko zamarznięcia i nie zdejmuje limitów; blokada i jej alarm kończą się,
+  gdy pokój je zdejmuje; oraz zdarzenie `vtherm_smart_boiler_valve_lock`.
   Ostrzeżenia `valve_opening_lost` i `rooms_held_long` to zgłoszenia, których nie da się naprawić;
-  drugie nie wymienia pokoju oznaczonego jako za mały na samodzielne grzanie, chyba że jego oznaczenie jest
-  ignorowane blisko zamarzania.
+  drugie nigdy nie wymienia pokoju oznaczonego jako za mały na samodzielne grzanie.
   Powody wezwania ciepła i stanu sterowania dostają `valves_too_closed`, `small_rooms_wait`, `valves_not_known` i
   `valves_opening`. Ostrzeżenie o małym przepływie (`core/alarms.low_flow`) ma własne
   zegary, osobne od zegarów limitu: 3 minuty palenia bez przerwy (`LOW_FLOW_BURNING_S`), 5 od
@@ -1071,11 +1090,12 @@ mówi, jak to jest zbudowane.
   „Otwarte zawory” do kontroli, alarm do alarmów, dwa rodzaje wpisów dziennika i `hold` w podziale
   startów. Narzędzie stanu asystentów podaje `control.valve_guard` (`on`, `held`, `heat_wanted`,
   `reason`, `may_start`, `openings_sum`, `start_above`, `stop_below`, `not_known`, `locked_rooms`,
-  `locked_circuits`, `small_rooms` i `small_rooms_count`, oba `null`, gdy limit jest wyłączony); przy
+  `locked_circuits`, `small_rooms` i `small_rooms_count`, oba `null`, gdy limit jest wyłączony,
+  `status`, `problem`, `limits_lifted_by` i `limits_lifted_by_count`, `alarm_cannot_come_because`); przy
   `small_rooms_wait` strona i dziennik nie podają liczb; płaskie odczyty i rodzaje dziennika mają nowe
   nazwy. Diagnostyka ma sekcję `valve_guard`, a w niej `sum` (`sum_pct`), `all_pct`, `small_rooms` (pokoje, których
-  oznaczenie się liczy) i `small_near_freezing` (oznaczone pokoje, których oznaczenie jest ignorowane
-  blisko zamarzania).
+  oznaczenie się liczy), `limits_lifted_by` (pokoje, które teraz zdejmują limity) i `near_freezing`
+  (wszystkie pokoje blisko zamarzania, niezależnie od tego, czy mogą zdejmować limity).
 
 **Najkrótsza przerwa po grzaniu (W4; `core/least_times.py`).** Gdy wtyczka wyłączyła grzanie,
 nic nie rusza, zanim przerwa minie; domyślnie wyłączona. Reguły i to, co widzi użytkownik, są w
@@ -1331,14 +1351,23 @@ Także w konfiguracji:
   (`advised_wait_min`: ten czas i 7 minut, od 10 do 15). Mówi też, gdzie alarm o małym przepływie nie
   może przyjść: brak sygnału pompy albo aktywnego grzania, pokoje, które nigdy nie podają otwarcia,
   ciepła woda bez sygnału; oraz gdzie nie potrzeba żadnego z nich: obejście.
-- Pokoje za małe na samodzielne grzanie (W66): `valve_guard_small_rooms`, lista encji klimatu, i
-  `valve_guard_small_frost`, włączone, gdy nic nie zapisano, w sekcji sterowania.
-  Nigdy nie czynią limitu nieważnym: wpis, którego Home Assistant nie przyjąłby jako identyfikatora encji, jest pomijany i tylko trafia do logu
-  (`unusable_small_rooms`), a opcję wyłącza tylko zapisane `false`. Pokazane tylko przy wybranej
-  blokadzie, opcja dopiero, gdy jakiś pokój jest oznaczony; ukryte zostają zapisane. Formularz odrzuca
-  listę, która nie zostawia innego pokoju kotła, który podaje otwarcie (`valve_guard_small_rooms_never`),
-  chyba że nic nie zmieniono. Przy włączonej blokadzie oznaczony pokój jest śledzony przy zmianie nazwy i
-  wymieniany przy usunięciu. Bez migracji.
+- Pokoje za małe na samodzielne grzanie (W66): `valve_guard_small_rooms`, lista encji klimatu, oraz
+  pokoje, które zachowują limity blisko zamarzania (W67): `valve_guard_frost_kept`, też lista, na
+  początku pusta, w sekcji sterowania. Nigdy nie czynią limitu nieważnym: wpis, którego Home Assistant
+  nie przyjąłby jako identyfikatora encji, jest pomijany i tylko trafia do logu (`unusable_small_rooms`,
+  dla obu list). Ustawia się je w pozycji menu `room_limits` („Pokoje i limity”), zaraz po „Trybie
+  sterowania”, w obu przepływach, pokazanej tylko tam, gdzie sterowanie jest dostępne, a blokada
+  zapisana (`control_item_shown`); ukryte zostają zapisane. Jej dwa pola to listy pól wyboru
+  (`SelectSelector`, `multiple`, tryb listy, posortowane według nazw pokoi): `valve_guard_small_rooms`
+  oraz `valve_guard_frost_rooms`, w której zaznaczone są wszystkie pokoje, które formularz
+  zaproponował, oprócz zapisanych wyjątków; zapisywane jest przeciwieństwo drugiej listy, więc pokój,
+  który VT przekaże później, zdejmuje limity. Przepływ pamięta, co zaproponował: pokój, który VT
+  przekaże między formularzem a odpowiedzią, nigdy nie staje się wyjątkiem, a zapisany wyjątek, którego
+  nie zaproponowano, zostaje. Zapis ze strony wysyła wybory, które pokazała (`offered`). Formularz
+  odrzuca listę małych pokoi, która nie zostawia innego pokoju kotła, który podaje otwarcie
+  (`valve_guard_small_rooms_never`), chyba że nic nie zmieniono. Gdy nie ma pokoi do zaproponowania,
+  formularz mówi to i niczego nie zmienia. Przy włączonej blokadzie pokój z listy jest śledzony przy
+  zmianie nazwy; usunięty jest wymieniany w zgłoszeniu tylko dla listy małych pokoi. Bez migracji.
 
 **Korekta komfortu jest niedostępna** (decyzja właściciela z 2026-12-08): ograniczona nauka ponad
 krzywą z zasady 13, z obniżeniem pod krzywą. Jej kod jest nieaktywny za przełącznikiem
@@ -2072,7 +2101,7 @@ termostat. **Stan bieżący** sterowania albo sygnału ma, jak dotąd, własną 
 | `valve_not_closed_<entry>` | stan bieżący | zawór trzymany otwarty dla pompy (W9) nie czyta się jako zamknięty 10 minut po pierwszym zapisie zamknięcia; ostrzeżenie, nie do naprawienia; znika, gdy zawór się zamknie albo VT go ruszy |
 | `valve_shut_late_<entry>` | stan bieżący | spóźniony zapis wtyczki mógł zamknąć zawór, który VT już otworzył (W9); ostrzeżenie, nie do naprawienia; znika, gdy zawór się ruszy |
 | `held_valve_left_<valve>` | trwałe | wtyczka trzymała ten zawór otwarty i nie ma już jak go dopilnować, a zawór nie czytał się jako zamknięty (W9): wpis wyłączono, usunięto albo nie dał się uruchomić na dobre; zaworu od 10 minut nie ma w Home Assistancie; VT już go nie reguluje; albo sterowanie milczy, więc nie ma kto podnieść alarmu. Po jednym na zawór, ostrzeżenie; do naprawienia, ale potwierdzenie tylko je zamyka (`ConfirmRepairFlow`). Przetrwa wpis; znika, gdy 2 minuty później zawór czyta się jako zamknięty albo gdy znika jego notatka |
-| `valve_opening_lost`, `rooms_held_long` | stan bieżący | zawór lub przekaźnik nieodczytywalny przez 10 minut; pokoje wstrzymane przez godzinę przez limit, a pokój za mały na samodzielne grzanie tylko blisko zamarzania, gdy prosiły o ciepło i były o 1 K lub więcej poniżej nastawy; nie do naprawienia, znikają, gdy minie przyczyna, i przy wyładowaniu |
+| `valve_opening_lost`, `rooms_held_long` | stan bieżący | zawór lub przekaźnik nieodczytywalny przez 10 minut; pokoje wstrzymane przez godzinę przez limit, nigdy pokój za mały na samodzielne grzanie, gdy prosiły o ciepło i były o 1 K lub więcej poniżej nastawy; nie do naprawienia, znikają, gdy minie przyczyna, i przy wyładowaniu |
 | `reactions_removed`, `vt_settings_moved`, `frost_moved_to_vt` | informacja o aktualizacji | mówiona raz przy aktualizacji, już trwała, zostaje do usunięcia wpisu; żadna z reguł jej nie zmienia |
 
 ## 7. Testowanie
