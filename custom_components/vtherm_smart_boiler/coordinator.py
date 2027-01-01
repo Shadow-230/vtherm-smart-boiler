@@ -175,6 +175,7 @@ from .core.alarms import (
 )
 from .core.analysis import Analysis, analyse
 from .core.building import EarlyValue, heating_days, trusted, trusted_load_model
+from .core.circuit_requests import OtherAutomation, circuits_passing
 from .core.comfort_rules import heating_starts
 from .core.controller import (
     ControlMode,
@@ -238,7 +239,14 @@ from .core.history_store import (
     recorder_covers,
     seeded_history,
 )
-from .core.installation import EmitterType, HeatSource, Installation, IssueCode, Severity
+from .core.installation import (
+    CircuitControl,
+    EmitterType,
+    HeatSource,
+    Installation,
+    IssueCode,
+    Severity,
+)
 from .core.interface_restart import (  # W29
     RestartCount,
     count_for,
@@ -345,6 +353,7 @@ from .transport.entities import (
     gateway_signals,
     read_on_off,
     read_temperature,
+    read_way_open,
     read_weather_temperature,
     reading_from_state,
     unitless,
@@ -3515,11 +3524,36 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
                 has_dhw=options.has_dhw,
                 # W61 (R14): a pump that only runs on after the burner gets longer.
                 flame=snapshot.flag(Signal.FLAME, self._max_age(Signal.FLAME)),
+                circuit_way=self._circuit_takes_water(),
             )
         alarms[AlarmKind.OUTDOOR_SILENT] = self._outdoor_silent(
             now, previous.get(AlarmKind.OUTDOOR_SILENT)
         )
         return alarms
+
+    def _circuit_takes_water(self) -> bool:
+        """Whether a circuit run by other automation takes the boiler's water its own way now, for
+        the low-flow warning: ticked so, asking by its entity, and its way not read shut — by the
+        rule the guard of open valves lets it pass with (``circuits_passing``), control off too. A
+        request or a way that cannot be read is none."""
+        config = self.config
+        requests, ways = config.circuit_request_entities, config.circuit_way_entities
+        circuits = [
+            OtherAutomation(
+                c.circuit_id,
+                requests=c.circuit_id in requests,
+                own_way=c.own_way,
+                way_told=c.circuit_id in ways,
+            )
+            for c in config.installation.circuits
+            if c.control is CircuitControl.SEPARATE
+        ]
+        found = circuits_passing(
+            circuits,
+            {circuit: read_on_off(self.hass, entity) for circuit, entity in requests.items()},
+            {circuit: read_way_open(self.hass, entity) for circuit, entity in ways.items()},
+        )
+        return bool(found.passing)
 
     # --- W21: VT gets nothing new from its outdoor sensor ------------------------------
 

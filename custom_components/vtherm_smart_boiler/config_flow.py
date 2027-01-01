@@ -255,6 +255,7 @@ from .core.installation import (
     BoilerTechnology,
     BoilerType,
     CircuitControl,
+    DhwType,
     EmitterType,
     HeatSource,
     Installation,
@@ -1280,33 +1281,40 @@ def guard_notes(
 ) -> list[tuple[str, dict[str, str]]]:
     """W61: what the guard's form names without refusing — each a ``mode_note`` text's key with the
     words put in it — only what applies now, and nothing with the guard hidden. With either choice:
-    neither signal of a running pump mapped, so the low-flow alarm cannot come (not said with a
-    bypass or a low-loss header, which needs no alarm). With heating held: a house with a bypass
-    or a low-loss header; circuits that ask by an entity and are not ticked; rooms that never tell
-    their opening, and rooms whose valves together cannot reach the start sum (or whose largest
-    opening could not be read) — only rooms that can call, not those outside the boiler on
-    purpose —; with a relay, which opening time counts now and the rooms whose VT cycle is not
-    longer than it, and a wait under 10 minutes."""
+    a bypass or a low-loss header, which needs neither the limit nor the low-flow alarm; without
+    one, what keeps that alarm from coming (as ``core.alarms.low_flow`` judges): neither signal of a
+    running pump mapped, rooms that never tell their opening — those outside the boiler on purpose
+    too —, and a boiler with hot water but no signal of it. With heating held: circuits that ask by
+    an entity and are not ticked; rooms that never tell their opening, and rooms whose valves
+    together cannot reach the start sum (or whose largest opening could not be read) — only rooms
+    that can call, not those outside the boiler on purpose —; with a relay, which opening time
+    counts now and the rooms whose VT cycle is not longer than it, and a wait under 10 minutes."""
     given = answers or {}
     if not guard_shown(options, given, view):
         return []
     notes: list[tuple[str, dict[str, str]]] = []
-    bypass = _stored_boiler(options).get("bypass") is True
-    signals = _stored_signals(options)
-    if not bypass and not any(signals.get(s) for s in (Signal.PUMP_RUNNING, Signal.CH_ACTIVE)):
-        notes.append(("guard_note_no_alarm", {}))
+
+    def named(rooms_: list[RoomOpenings]) -> str:
+        return ", ".join(view.names.get(room.room_id, room.room_id) for room in rooms_)
+
+    boiler, signals = _stored_boiler(options), _stored_signals(options)
+    if boiler.get("bypass") is True:
+        notes.append(("guard_note_bypass", {}))
+    else:
+        if not any(signals.get(s) for s in (Signal.PUMP_RUNNING, Signal.CH_ACTIVE)):
+            notes.append(("guard_note_no_alarm", {}))
+        silent = [room for room in view.rooms if not room.tells]
+        if silent:
+            notes.append(("guard_note_alarm_rooms", {"rooms": named(silent)}))
+        # Hot water as the monitor takes it: a boiler not declared without it has it.
+        if boiler.get("dhw") != DhwType.NONE and not signals.get(Signal.DHW_ACTIVE):
+            notes.append(("guard_note_alarm_hot_water", {}))
     if not _guard_on(options, given):
         return notes
     start = _guard_value(options, given, VALVE_GUARD_START, view)
     wait = _guard_value(options, given, VALVE_GUARD_WAIT_MIN, view)
     own = _guard_value(options, given, VALVE_GUARD_OPENING_MIN, view)
-
-    def named(rooms_: list[RoomOpenings]) -> str:
-        return ", ".join(view.names.get(room.room_id, room.room_id) for room in rooms_)
-
     callers = [room for room in view.rooms if room.room_id not in view.outside]
-    if bypass:
-        notes.append(("guard_note_bypass", {}))
     labels = [
         circuit_label(item, index)
         for index, item in enumerate(_circuit_list(options))

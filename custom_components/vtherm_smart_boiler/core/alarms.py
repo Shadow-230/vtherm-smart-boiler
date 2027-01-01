@@ -54,6 +54,7 @@ HELD = "held"
 UNKNOWN_INPUT = "unknown_input"
 HOT_WATER_UNKNOWN = "hot_water_unknown"
 HOT_WATER = "hot_water"  # hot water runs now: an alarm its run would mislead is not judged
+CIRCUIT_OWN_WAY = "circuit_own_way"  # a circuit of other automation takes the water its own way
 NO_ZONE_DATA = "no_zone_data"
 
 
@@ -1055,6 +1056,7 @@ def low_flow(
     bypass: bool = False,
     has_dhw: bool = True,
     flame: bool | None = None,
+    circuit_way: bool = False,
 ) -> Alarm:
     """Warning while the pump runs and every zone's way for the water has been closed for a
     while: no path for the water.
@@ -1075,9 +1077,12 @@ def low_flow(
     CH-active signal, each by its own age limit. Not judged during hot water (the pump may serve
     it), nor on a boiler with hot water (``has_dhw``) whose hot water is unknown (P-27: storage
     charging with the valves closed); off with a bypass or a low-loss header (the water always
-    has a path). ``reason`` says why it cannot be judged or does not apply; what cannot be
-    judged is held, then unknown (``settle``), and the wait starts again after it; an active
-    warning is held with its first ``since``, so it stays on once judged again (PB-64).
+    has a path). Nor is it judged, with the pump running and no room's way open, while a circuit run
+    by other automation asks for heat and has its own way for the water, not read shut
+    (``circuit_way``, from ``core.circuit_requests.circuits_passing``). ``reason`` says why it
+    cannot be judged or does not apply; what cannot be judged is held, then unknown (``settle``),
+    and the wait starts again after it; an active warning is held with its first ``since``, so it
+    stays on once judged again (PB-64).
     """
     kind = AlarmKind.LOW_FLOW
     if bypass:
@@ -1096,14 +1101,12 @@ def low_flow(
     widest = max(known, default=None)
     # W62: a way known to be open, or a pump known to stand still, settles it as not low flow,
     # whatever cannot be read; only a running pump with no open way and a zone not known leaves
-    # it not judged.
-    if (
-        reason is None
-        and pump_running
-        and len(known) < len(fresh)
-        and not (widest is not None and widest > ZONE_OPEN)
-    ):
-        reason = "zone_without_valve"
+    # it not judged — and a circuit that takes the water its own way, whatever the rooms read.
+    if reason is None and pump_running and not (widest is not None and widest > ZONE_OPEN):
+        if circuit_way:
+            reason = CIRCUIT_OWN_WAY
+        elif len(known) < len(fresh):
+            reason = "zone_without_valve"
     if reason is not None:
         held = settle(Alarm(kind, None, reason=reason), previous, now)
         if held.reason == HELD and held.active is True and previous is not None:
