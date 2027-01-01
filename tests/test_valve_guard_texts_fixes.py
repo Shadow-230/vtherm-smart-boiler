@@ -113,12 +113,13 @@ def test_the_note_on_the_field_says_it_counts_where_vts_delay_is_not_longer() ->
     notes = texts("en")["selector"]["mode_note"]["options"]["guard_note_time_own"]
     assert notes == (
         "A relay counts as open once on for {minutes} min, as set here: VT's activation delay for"
-        " the boiler is not longer, or not known."
+        " the boiler, of which at most 5 min count, is not longer or not known."
     )
     polish = texts("pl")["selector"]["mode_note"]["options"]["guard_note_time_own"]
     assert polish == (
         "Przekaźnik liczy się jako otwarty, gdy jest włączony przez {minutes} min, jak ustawiono"
-        " tutaj: opóźnienie włączenia kotła w VT nie jest dłuższe albo nie jest znane."
+        " tutaj: opóźnienie włączenia kotła w VT, z którego liczy się najwyżej 5 min, nie jest"
+        " dłuższe albo nie jest znane."
     )
 
 

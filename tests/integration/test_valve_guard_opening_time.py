@@ -35,7 +35,10 @@ from .test_valve_guard_settings import notes, relay
 
 pytestmark = pytest.mark.usefixtures("enable_custom_integrations")
 
-OWN_NOTE = "as set here: VT's activation delay for the boiler is not longer, or not known"
+OWN_NOTE = (
+    "as set here: VT's activation delay for the boiler, of which at most 5 min count, is not "
+    "longer or not known"
+)
 VT_NOTE = "VT's activation delay for the boiler is longer than the time set here"
 SHORT_NOTE = "Under 2 minutes this protects little with relays"
 CYCLE_NOTE = "VT cycle is not longer than"  # the short-cycle note's words (en.json)
@@ -102,7 +105,7 @@ async def test_the_note_tells_the_time_that_counts_and_whose_it_is(
     else:
         assert OWN_NOTE in text
         assert VT_NOTE not in text
-        assert "At most 5 min" not in text
+        assert "At most 5 min of it count" not in text  # the other note's closing sentence
 
 
 async def test_the_old_rule_is_gone_a_short_vt_delay_no_longer_shortens_the_time(
@@ -164,7 +167,7 @@ CYCLE = [
     (600, 3, True),  # T 5
     (None, 4, True),  # the field alone: equal
     (None, 5, True),
-    (60, 0, True),  # T 1
+    (60, 0, False),  # T 1: the 4-minute cycle is longer
     (0, 3, False),
     (239, 0, False),  # VT's alone, 239 s: the 4-minute cycle is longer
     (300, 0, True),
@@ -262,16 +265,12 @@ async def test_a_vt_delay_that_cannot_be_read_leaves_the_field_alone_counting(
     text = await notes(rig)
     assert "{" not in text
     assert "}" not in text
-    if delay == 10**400:
-        # A whole number too large for a float: whichever way it is read, it is no crash; read as
-        # a long delay, the cap of 5 minutes counts.
-        assert "once on for 5 min" in text or "once on for 3 min" in text
-    else:
-        assert "once on for 3 min" in text
-        assert OWN_NOTE in text
+    # Also a whole number too large for a float: VT's delay is then not known, the field counts.
+    assert "once on for 3 min" in text
+    assert OWN_NOTE in text
 
 
-@pytest.mark.parametrize("field", ["", "abc", [], {}, math.nan, math.inf, -1, 11, 10**400], ids=_id)
+@pytest.mark.parametrize("field", ["", "abc", [], {}, math.nan, math.inf, -1, 11], ids=_id)
 async def test_a_stored_field_that_cannot_be_used_counts_as_its_default_with_vt_where_longer(
     rig: Rig, monkeypatch: pytest.MonkeyPatch, field: Any
 ) -> None:

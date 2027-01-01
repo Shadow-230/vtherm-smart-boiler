@@ -27,18 +27,20 @@ PLACEHOLDER = re.compile(r"\{(\w+)\}")
 NOTES = {
     "en": {
         "guard_note_time_vt": "A relay counts as open once on for {minutes} min: VT's activation delay for the boiler is longer than the time set here. At most 5 min of it count.",
-        "guard_note_time_own": "A relay counts as open once on for {minutes} min, as set here: VT's activation delay for the boiler is not longer, or not known.",
+        "guard_note_time_own": "A relay counts as open once on for {minutes} min, as set here: VT's activation delay for the boiler, of which at most 5 min count, is not longer or not known.",
         "guard_note_time_short": "Under 2 minutes this protects little with relays: thermal actuators need 3 to 5.",
+        "guard_note_wait_short": "With relays and this opening time a wait under {minutes} minutes brings many more starts.",
     },
     "pl": {
         "guard_note_time_vt": "Przekaźnik liczy się jako otwarty, gdy jest włączony przez {minutes} min: opóźnienie włączenia kotła w VT jest dłuższe niż czas ustawiony tutaj. Liczy się go najwyżej 5 min.",
-        "guard_note_time_own": "Przekaźnik liczy się jako otwarty, gdy jest włączony przez {minutes} min, jak ustawiono tutaj: opóźnienie włączenia kotła w VT nie jest dłuższe albo nie jest znane.",
+        "guard_note_time_own": "Przekaźnik liczy się jako otwarty, gdy jest włączony przez {minutes} min, jak ustawiono tutaj: opóźnienie włączenia kotła w VT, z którego liczy się najwyżej 5 min, nie jest dłuższe albo nie jest znane.",
         "guard_note_time_short": "Poniżej 2 minut to mało chroni przy przekaźnikach: siłowniki termiczne potrzebują 3 do 5.",
+        "guard_note_wait_short": "Przy przekaźnikach i tym czasie otwierania czekanie krótsze niż {minutes} minut daje dużo więcej startów.",
     },
 }
 HELP = {
-    "en": "A relay counts as an open valve only once on this long. Where Versatile Thermostat's activation delay for the boiler is longer, that delay counts, up to 5 minutes of it. Thermal actuators: 3 to 5 minutes.",
-    "pl": "Przekaźnik to otwarty zawór dopiero po takim czasie od włączenia. Gdy opóźnienie włączenia kotła w Versatile Thermostat jest dłuższe, liczy się ono, najwyżej 5 minut. Siłowniki termiczne: 3 do 5 minut.",
+    "en": "A relay counts as an open valve only once on this long, or for Versatile Thermostat's activation delay for the boiler where that, at most 5 minutes of it, is longer. Thermal actuators: 3 to 5 minutes.",
+    "pl": "Przekaźnik to otwarty zawór dopiero po takim czasie od włączenia albo po opóźnieniu włączenia kotła w Versatile Thermostat (najwyżej 5 minut z niego), gdy jest dłuższe. Siłowniki termiczne: 3 do 5 minut.",
 }
 RENAMED_AWAY = "guard_note_time_vt_short"
 
@@ -74,13 +76,24 @@ def test_the_two_time_notes_fill_one_placeholder_and_the_short_one_none(language
     assert PLACEHOLDER.findall(found["guard_note_time_vt"]) == ["minutes"]
     assert PLACEHOLDER.findall(found["guard_note_time_own"]) == ["minutes"]
     assert PLACEHOLDER.findall(found["guard_note_time_short"]) == []
+    assert PLACEHOLDER.findall(found["guard_note_wait_short"]) == ["minutes"]
 
 
 @pytest.mark.parametrize("language", LANGUAGES)
-def test_the_vt_note_names_the_five_minute_cap_and_the_own_note_does_not(language: str) -> None:
+def test_both_time_notes_name_the_five_minute_cap_of_vts_delay(language: str) -> None:
+    """The "own" note is true also where VT's delay is longer but capped at 5 minutes: it says
+    the cap too, so no one reads "VT's is not longer" against a 10-minute delay."""
     found = options_of(language)
     assert "5 min" in found["guard_note_time_vt"]
-    assert "5 min" not in found["guard_note_time_own"]
+    assert "5 min" in found["guard_note_time_own"]
+
+
+@pytest.mark.parametrize("language", LANGUAGES)
+def test_the_wait_note_says_the_wait_depends_on_the_opening_time(language: str) -> None:
+    text = options_of(language)["guard_note_wait_short"]
+    words = ("opening time", "czasie otwierania")[language == "pl"]
+    assert words in text
+    assert "{minutes}" in text
 
 
 @pytest.mark.parametrize("language", LANGUAGES)

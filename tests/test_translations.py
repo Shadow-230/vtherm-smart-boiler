@@ -118,7 +118,7 @@ CONSTANT_COUNTS = {
     "issues.outdoor_sensor_indoor.description",
     "issues.outdoor_sensor_indoor_weather.description",
     "issues.zone_cycle_short.description",
-    "selector.mode_note.options.guard_note_wait_short",  # W61: 10, the wait advised with relays
+    "selector.mode_note.options.guard_note_wait_short",  # W61: 10 to 15, advised wait
 }
 
 

@@ -864,14 +864,17 @@ async def test_a_wait_shorter_than_the_opening_time_is_noted(
 ) -> None:
     asks_decider(monkeypatch, True)
     relay(rig, cycle_min=15)
-    entry = await running(rig, **{SWITCH: True, OPENING: 10, WAIT: 10})
-    equal = await notes(rig)  # 10 = 10: not shorter
-    for wait in (9, 5):
+    # The wait the form advises is the opening time plus 7 minutes, at most 15: with an opening
+    # time of 10 minutes 15 is clean and anything under it is named (the table is
+    # ``test_valve_guard_advised_wait.py``'s).
+    entry = await running(rig, **{SWITCH: True, OPENING: 10, WAIT: 15})
+    clean = await notes(rig)  # 15 = the advised wait: not shorter
+    for wait in (14, 10, 9, 5):
         rig.hass.config_entries.async_update_entry(
             entry, options=with_guard(dict(entry.options), **{OPENING: 10, WAIT: wait})
         )
         await rig.hass.async_block_till_done(wait_background_tasks=True)
-        assert await notes(rig) != equal, wait  # shorter than T, and under 10 with a relay
+        assert await notes(rig) != clean, wait  # shorter than T plus 7 minutes
 
 
 async def test_a_short_wait_with_valves_alone_is_no_note(
