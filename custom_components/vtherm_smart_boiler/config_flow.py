@@ -1494,17 +1494,12 @@ def _rooms_to_hold(options: Mapping[str, Any], view: GuardView) -> frozenset[str
     return rooms_to_hold(installation, view.rooms) - view.outside
 
 
-def _rooms_known(view: GuardView) -> bool:
-    """Whether VT has told its rooms' valves, now or earlier in this Home Assistant run."""
-    return view.handed_over or any(room.tells for room in view.rooms)
-
-
 def hold_shown(
     options: Mapping[str, Any], answers: Mapping[str, Any] | None, view: GuardView
 ) -> bool:
     """W9 (R32): the tick in "Control mode" only where it can act: the running VT lets a valve be
     held, the heating water has no way of its own (a bypass or a low-loss header), and a room has
-    a valve that may be held — or VT has told no room yet. At the advanced level; one switched on
+    a valve that may be held — or VT holds no room now. At the advanced level; one switched on
     earlier is shown at either, to be switched off. Hidden, what is stored stays and does
     nothing."""
     if not cutoff_shown(options, answers) or not view.holds_valves:
@@ -1513,7 +1508,7 @@ def hold_shown(
         return False
     if _stored_boiler(options).get("bypass") is True:
         return False
-    return not _rooms_known(view) or bool(_rooms_to_hold(options, view))
+    return not view.handed_over or bool(_rooms_to_hold(options, view))
 
 
 def hold_errors(
@@ -1523,7 +1518,7 @@ def hold_errors(
     refused, as the guard's hold is, for nobody can tell yet whether any valve may be held."""
     if answers.get(HOLD_LAST_VALVES) is not True or _stored_hold_on(options):
         return {}
-    if not hold_shown(options, answers, view) or _rooms_known(view):
+    if not hold_shown(options, answers, view) or view.handed_over:
         return {}
     return {HOLD_LAST_VALVES: HOLD_ERROR}
 

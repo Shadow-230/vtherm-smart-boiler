@@ -321,7 +321,7 @@ def test_the_english_text_for_no_rooms_yet_says_to_finish_the_setup_with_alarm_o
     errors = json.loads((TEXTS / "en.json").read_text(encoding="utf-8"))[flow_name]["error"]
     text = errors[NO_ROOMS_YET]
     assert "has not handed its rooms over yet" in text
-    assert "“No, alarm only”" in text
+    assert "Save with “No, alarm only” now" in text  # the choice that holds nothing
     assert "Control mode" in text
 
 
