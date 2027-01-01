@@ -11,7 +11,7 @@ Status: current.
 
 | Code | What | State | Waits for | Plan |
 |---|---|---|---|---|
-| W61 | Part one: the boiler starts only with enough valves open — a least sum of openings, one limit to start and a lower one to stop; a lock where a valve cannot be read, with its alarm and its way out; the sensor "Heating held"; Smart Boiler as Versatile Thermostat's decider; a room calls by VT 14's rule (W59 for the rooms whose valves VT regulates); a circuit's own way for the water; the low-flow warning after 10 minutes once the flame is known out; shown on the page, in the journal, in the assistants' tools and in the diagnostics; off by default | built and tested on a branch, not in `qas` | the owner's word to put it into `qas`; with VT 13 the limit itself is refused, so it works only with VT 14, which is not out as a regular release | [`plan-w61-enough-flow.md`](plans/plan-w61-enough-flow.md) |
+| W61 | Part one: the boiler starts only with enough valves open — a least sum of openings, one limit to start and a lower one to stop; a lock where a valve cannot be read, with its alarm and its way out; the sensor "Heating held"; Smart Boiler as Versatile Thermostat's decider; a room calls by VT 14's rule (W59 for the rooms whose valves VT regulates); a circuit's own way for the water; the low-flow warning after 10 minutes once the flame is known out; shown on the page, in the journal, in the assistants' tools and in the diagnostics; off by default | built and tested on a branch, not in `qas` | the owner's word to put it into `qas`; with VT 13 the limit is not offered, so it works only with VT 14, which is not out as a regular release | [`plan-w61-enough-flow.md`](plans/plan-w61-enough-flow.md) |
 
 ## To do
 

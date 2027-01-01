@@ -91,7 +91,7 @@ Kroki od I6 do I12 i G11 są w tabeli wyżej.
 | I23 | opóźnienie włączenia VT, gdy wtyczka grzeje; `I23.5` ma [własny plan](../../en/development/plans/plan-i23-5-settings-save.md) | [plan-i23-activation-delay.md](../../en/development/plans/plan-i23-activation-delay.md) |
 | I24 | zgłoszenia napraw, które trwają, i „Ignoruj”, które działa | [plan-i24-repair-issues.md](../../en/development/plans/plan-i24-repair-issues.md) |
 | I25 | przywrócona nastawa ciepłej wody, która nie może się przesuwać; E5 w J4 | [plan-i25-hot-water-setpoint.md](../../en/development/plans/plan-i25-hot-water-setpoint.md) |
-| I26 | wstrzymanie po „wyłączeniu” VT: nigdy start, jego długość z danych instalacji | [plan-i26-off-hold.md](../../en/development/plans/plan-i26-off-hold.md) |
+| I26 | przytrzymanie po „wyłączeniu” VT: nigdy start, jego długość z danych instalacji | [plan-i26-off-hold.md](../../en/development/plans/plan-i26-off-hold.md) |
 | I27 | wykres w Przeglądzie, czytelny na telefonie | [plan-i27-overview-chart.md](../../en/development/plans/plan-i27-overview-chart.md) |
 | I28 | obieg za zaworem mieszającym, sterowany przez wtyczkę | [plan-i28-mixing-control.md](../../en/development/plans/plan-i28-mixing-control.md) |
 | I29 | obieg mieszający pokazany na każdym widoku | [plan-i29-mixing-views.md](../../en/development/plans/plan-i29-mixing-views.md) |
@@ -144,7 +144,7 @@ gdzie stoi, jaka jest data i jaki plan albo raport jest podany obok.
 | `T1` do `T12` | (1) krok szablonów urządzeń; (2) test wyglądu wtyczki w VTherm Dashboard (`T1` do `T4`); (3) scenariusz J4 (`T1` do `T5`) | (1) [plan-t-device-templates-2.md](../../en/development/plans/plan-t-device-templates-2.md); (2) [plan-u-dashboard-ui.md](../../en/development/plans/plan-u-dashboard-ui.md); (3) `devenv/j4/` i raporty z testów. Tylko (1) sięga wyżej niż `T5` |
 | `U1` i podobne | (1) krok fazy integracji z Home Assistantem w planie 0.2.1; (2) krok wyglądu w panelu; (3) scenariusz J4 | plan podany obok kodu; scenariusze J4 są w raportach z testów |
 | `B1` do `B7` | (1) scenariusz J4; (2) krok planu stanowiska | (2) [plan-b0-bench.md](../../en/development/plans/plan-b0-bench.md); (1) raporty z testów |
-| `R1` do `R41` | (1) reguła planu W61 (limit otwartych zaworów i to, co z nim idzie); (2) scenariusz J4 (`R1`, `R4`, `R14`, `R18`, `R19`, `R20` i inne) | (1) [plan-w61-enough-flow.md](../../en/development/plans/plan-w61-enough-flow.md), „The rules”, w komentarzach kodu jako `R8` i tym podobne; (2) raporty z testów i `devenv/j4/` |
+| `R1` do `R41` | (1) reguła planu W61 (limit otwartych zaworów i to, co z nim idzie); (2) scenariusz J4 (`R1`, `R4`, `R14`, `R18`, `R19`, `R20` i inne); (3) reguła planu W32 (`R1`, pisana „W32, R1”) | (1) [plan-w61-enough-flow.md](../../en/development/plans/plan-w61-enough-flow.md), „The rules”, w komentarzach kodu jako `R8` i tym podobne; (2) raporty z testów i `devenv/j4/`; (3) [plan-w32-water-by-callers.md](../../en/development/plans/plan-w32-water-by-callers.md) |
 
 ## Kody, których przedmiot zniknął
 

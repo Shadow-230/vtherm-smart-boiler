@@ -142,8 +142,9 @@ cykli, które nie mogą grzać (część 3, „Limit otwartych zaworów”).
   reguluje zawory. Urządzenia, które pokój ostatnio podał, zostają w `hass.data`, gdy VT nie ma
   dla niego termostatu, i są dalej czytane z własnego stanu; znikają, gdy pokój przestaje być
   pokojem wtyczki. Rodzic nad innymi termostatami jest pomijany, tak jak robi to `zone_loads`, więc
-  żadne urządzenie nie liczy się dwa razy. `vt_activation_delay` zachowuje też ostatnie opóźnienie
-  podane przez VT, gdy VT nie ma termostatu: korzysta z niego tylko czas otwierania limitu. Encje
+  żadne urządzenie nie liczy się dwa razy. `vt_delay_last_told` zachowuje ostatnie opóźnienie
+  podane przez VT, gdy VT nie ma termostatu (`vt_activation_delay` nie podaje wtedy żadnego):
+  korzysta z niego tylko czas otwierania limitu. Encje
   są własnymi urządzeniami użytkownika, czytanymi z Home Assistanta jak czujnik okna;
   `tests/test_vt_boundary.py` wymienia każdy odczyt.
 - **Moduł funkcji (feature manager) zarejestrowany w VT** (`feature_manager.py`, przez
@@ -341,7 +342,8 @@ importowany tylko wewnątrz funkcji.
 Także w konfiguracji wpisu:
 
 - `const.py` — stałe wspólne dla wszystkich modułów: domena, zdarzenia, które wtyczka wysyła
-  (wezwanie kotła, koniec prośby o ciepłą wodę) i klucze jej magazynów.
+  (wezwanie kotła, koniec prośby o ciepłą wodę, blokada limitu otwartych zaworów,
+  `vtherm_smart_boiler_valve_lock`) i klucze jej magazynów.
 - `units.py` — zamienia odczyty na jednostki, których używa rdzeń (°C, bar, kW; W dla mocy
   elektrycznej kotła) i z powrotem na jednostkę temperatury Home Assistanta dla tego, co użytkownik
   widzi i wpisuje. Nie importuje niczego z Home Assistanta.
@@ -588,7 +590,8 @@ Przekaźnik ma własny krok (`core/relay.py`).
 **Sterownik (`core/controller.py`, `decide`).** Maszyna stanów, która zamienia to, co wtyczka
 wie, na polecenie dla kotła, w stałej kolejności pierwszeństwa: sterowanie wyłączone; zatrzask
 albo alarm ustawiony na oddanie kotła; brakujący warunek wstępny (blokada); utracona albo
-nieświeża łączność z kotłem; usterka samego kotła; odcięcie zewnętrzne (niżej); w pozostałych
+nieświeża łączność z kotłem; usterka samego kotła; obieg prowadzony przez inną automatykę, który przechodzi przez limit otwartych
+zaworów; limit otwartych zaworów (niżej); odcięcie zewnętrzne (niżej); w pozostałych
 przypadkach włączenie lub wyłączenie grzania z decyzji VT (pomocnik), a temperatura wody z krzywej
 (`core/curve.py`), limitów i rampy. „Wyłącz” VT jest wykonywane, gdy trwa przez czas
 przytrzymania, a grzanie trwa przez odliczanie opóźnienia włączenia VT (I23); oba przytrzymania
@@ -604,7 +607,7 @@ Stan sterowania ją pokazuje (`vt_off_hold_s`, `vt_off_hold_source`), diagnostyk
 powroty i ich udział. Każde przytrzymanie daje grzaniu własny powód (`_want_heat`):
 `activation_delay_held` przez opóźnienie włączenia VT, `vt_off_held`, gdy „wyłącz” VT jest
 przytrzymywane; `demand` to zwykłe wezwanie VT — pomocnik VT włączony i żaden powód przed nim w
-kolejności (usterka kotła, odcięcie zewnętrzne i inne idą pierwsze). Oba przytrzymania nigdy nie
+kolejności (usterka kotła, limit otwartych zaworów, odcięcie zewnętrzne i inne idą pierwsze). Oba przytrzymania nigdy nie
 występują razem. Powód nazywa przytrzymanie; nie decyduje o poleceniu (grzanie włączone lub
 wyłączone, wartość zadana), które jest takie samo, jaki by powód nie stał.
 **Czyją wodę daje kocioł (`core/water.py`, W32).** W domu, w którym ktoś ma wodę inną niż
@@ -654,7 +657,8 @@ Potem `_heating_decision` w `core/controller.py` ustala nastawę, w tej kolejno�
   na początku przerwy, przy limicie działającym od razu, przy usterce, oddaniu albo nowej sesji.
   Każdy inny spadek idzie w tempie rampy, tak jak ostatnie 2 K wzrostu.
 
-„Zatrzymane”, usterka kotła, odcięcie zewnętrzne, wyłączone sterowanie i oddanie wstawiają nowe
+„Zatrzymane”, usterka kotła, odcięcie zewnętrzne, limit otwartych zaworów, gdy trzyma pokoje
+za bardzo zamknięte albo zablokowane, wyłączone sterowanie i oddanie wstawiają nowe
 `WaterState()`: każde trzymanie się kończy. Decyzja niesie każdy obieg mieszany
 (`ControlDecision.mixing`) do napędów. `core/water_source.py` mówi użytkownikowi, czyją wodę daje
 kocioł (`WaterBasis`, `MAIN_GROUP`, `DEVICE_WATER`, `HouseWaters` dla historii); niczego nie
@@ -881,8 +885,9 @@ wartość krzywej przez jej godzinę (`DEFAULT_HOLD_S`), potem decyduje encja po
 (od razu, gdy sprawdzenie monitora odrzuciło czujnik); żywe źródło, które nie raportowało przez
 `FROZEN_S` (6 h), jest puszczane; brak bieżącego odczytu to brak wstrzymania, a średnia dobowa
 nigdy nie jest porównywana. Nic nie jest zapisywane: po restarcie odcięcie zaczyna jako
-„nie wstrzymuje”. W sterowniku (`_want_heat`) stoi po usterce kotła i przed wezwaniem VT: gdy
-wstrzymuje, a pomocnik VT jest włączony, grzanie jest wyłączone z powodem `outdoor_cutoff`, tak
+„nie wstrzymuje”. W sterowniku (`_want_heat`) stoi po usterce kotła i po limicie otwartych
+zaworów, który wygrywa z nim, a przed wezwaniem VT: gdy wstrzymuje, grzanie jest wyłączone, a powód
+`outdoor_cutoff` pokazuje się tam, gdzie VT by wezwał (inaczej własny powód VT „nikt nie woła”), tak
 jak przy „wyłącz” VT (CH wyłączone w OpenTherm, `selflowtemp` 0 w EMS-ESP, wyłączony przełącznik
 grzania albo przekaźnik); ciepła woda nie jest zapisywana, a obieg prowadzony przez inną
 automatykę, który prosi, nadal grzeje. Przytrzymania VT kończą się od razu, zapotrzebowania
@@ -929,23 +934,26 @@ mówi, jak to jest zbudowane.
   sterowaniu włączonym i wyłączonym, po odcięciu zewnętrznym i przed `stopped`. „Grzanie” dla niego
   to `ControlState.heats_rooms` — ciepło zlecone z jakiejkolwiek przyczyny poza obiegiem, który
   przechodzi przez limit — dopóki wtyczka steruje, inaczej zachowane „grzej” przywrócone po
-  restarcie. Wstrzymanie (`held`, `locked`, `opening`) kończy wstrzymania przez opóźnienie VT (I23) i
-  przez „wyłączone” VT (I26) oraz żądania pokoi do wody, tak jak odcięcie zewnętrzne; otwieranie
-  przekaźnika (`opening`) nie, bo to zwykły start.
+  restarcie. Każde z trzech wstrzymań (`held`, `locked`, `opening`) kończy przytrzymania przez
+  opóźnienie VT (I23) i przez „wyłączone” VT (I26). `held` i `locked` kończą też żądania pokoi do
+  wody, tak jak odcięcie zewnętrzne; `opening`, zwykły start, kończy je tylko obok obiegu, który
+  przechodzi przez limit.
 - **Kto wygrywa** (`_want_heat`, jedna funkcja dla obu dróg). Rozstrzyga pierwszy pasujący wiersz:
   sterowanie wyłączone, oddane, zatrzaśnięte albo zablokowane (nic nie jest zapisywane); utracone
   połączenie z kotłem; własna usterka kotła (wyłączone); obieg prowadzony przez inną automatykę,
   który prosi przez swoją encję i przechodzi przez limit (włączone); limit wstrzymuje (wyłączone,
   każdy obieg, także drugi obieg mieszany przez kocioł, także w okresie rozpoznania); odcięcie
   zewnętrzne (wyłączone; obieg, który prosi, nadal grzeje); wezwanie VT, w jego opóźnieniu albo w
-  wstrzymaniu jego „wyłączone” (włączone); obieg, który prosi przez swoje pokoje (włączone); inaczej
+  przytrzymaniu jego „wyłączone” (włączone); obieg, który prosi przez swoje pokoje (włączone); inaczej
   wyłączone. Gdy limit wstrzymuje, proszą tylko obiegi, które przez niego przechodzą: o ciepło, o
   wodę i po nazwie. Ciepła woda zostaje własną sprawą kotła: limit wyłącza grzanie i jej nie
   rusza. Powód pokazany przy wstrzymaniu jest powodem limitu tylko wtedy, gdy VT by wezwał albo
-  obieg prosi; inaczej jest to powód VT („nikt nie woła”). To, czy VT by wezwał, bierze się z
-  ostatniego pytania decydenta, gdy jest, inaczej z pomocnika VT, albo z pokoi, gdy VT pyta
-  decydenta i jeszcze nic nie powiedział (`ControlInputs.rooms_decide`).
-- **Co wydaje.** `ControlDecision.held` (`HeldReason`: `valves_too_closed`, `valves_not_known`,
+  obieg prosi, a blokada jest nazwana zawsze; inaczej jest to powód VT („nikt nie woła”). To, czy VT
+  by wezwał, bierze się z ostatniego pytania decydenta, gdy jest, inaczej z pomocnika VT; pokoje
+  zastępują wezwanie VT tam, gdzie VT pyta decydenta, a wtyczka nie zna jego odpowiedzi: jeszcze
+  jej nie pytano albo miejsce zajmuje Zone Boiler Demand lub inna wtyczka, także na stałe
+  (`ControlInputs.rooms_decide`).
+- **Co pokazuje na zewnątrz.** `ControlDecision.held` (`HeldReason`: `valves_too_closed`, `valves_not_known`,
   `outdoor_cutoff`), `may_start` i `heat_wanted`; w `ControlStatus` także `guard`, `held_known`
   (fałsz przed pierwszym krokiem i po nieudanym) i `lock`. Czujnik binarny `heating_held`
   („Grzanie wstrzymane”; `binary_sensor.py`) jest włączony, gdy `held` jest ustawione, wyłączony, gdy
@@ -953,10 +961,11 @@ mówi, jak to jest zbudowane.
   `reason`, atrybuty `may_start`, `start_above`, `stop_below`, `openings_sum` i `openings_not_known`
   nie są zapisywane. Istnieje tam, gdzie sterowanie jest ustawione, a limit lub odcięcie włączone.
   Alarm sterowania `VALVES_NOT_KNOWN` (`alarm_valves_not_known`, atrybuty `rooms`, `valves`,
-  `circuits`; bez reakcji, bez zatrzasku) to alarm blokady; idzie z nim zgłoszenie do naprawy
-  `valves_not_known` (do naprawienia: jego przycisk zapisuje `valve_guard: False` w opcjach, co
-  przeładowuje wpis), własny tekst, gdy pokój jest blisko zamarznięcia (`valves_not_known_frost`) i
-  gdy wymienione są tylko zwykłe głowice, oraz zdarzenie `vtherm_smart_boiler_valve_lock`.
+  `circuits`; bez reakcji, bez zatrzasku) to alarm blokady; idzie z nim jedno zgłoszenie do
+  naprawy, `valves_not_known_<entry>` (do naprawienia: jego przycisk zapisuje `valve_guard: False` w
+  opcjach, co przeładowuje wpis), którego tekst jest jednym z czterech: `valves_not_known`,
+  `valves_never_told` (wymienione są tylko pokoje, które nigdy nie podają otwarcia), każdy też z
+  `_frost`, gdy pokój jest blisko zamarznięcia; oraz zdarzenie `vtherm_smart_boiler_valve_lock`.
   Ostrzeżenia `valve_opening_lost` i `rooms_held_long` to zgłoszenia, których nie da się naprawić.
   Powody wezwania ciepła i stanu sterowania dostają `valves_too_closed`, `valves_not_known` i
   `valves_opening`. Ostrzeżenie o małym przepływie (`core/alarms.low_flow`) czyta płomień: gdy
@@ -970,14 +979,15 @@ mówi, jak to jest zbudowane.
   zablokowanym lub oddanym i przy nieudanym kroku. Zachowuje `threshold_decision` każdego pytania,
   czyli to, co mówią progi VT, na potrzeby „czy VT by wezwał”. Rejestruje się na końcu
   konfiguracji, po wszystkim, co może się nie udać, gdy sterowanie jest ustawione, a limit lub
-  odcięcie włączone, i odchodzi wraz z wyładowaniem wpisu. Prosi VT o ponowną decyzję
-  (`request_central_boiler_decision`) po rejestracji i za każdym razem, gdy zmieni się jego
-  odpowiedź, nigdy wewnątrz odpowiedzi; „not configured” i „not supported” są łapane. Gdy Zone Boiler
+  odcięcie włączone, i odchodzi wraz z wyładowaniem wpisu. Przy rejestracji VT sam decyduje od
+  nowa; potem wtyczka prosi go (`request_central_boiler_decision`) za każdym razem, gdy zmieni się
+  jej odpowiedź, nigdy wewnątrz odpowiedzi; „not configured” i „not supported” są łapane. Gdy Zone Boiler
   Demand jest ustawiony, nigdy się nie rejestruje: tamta wtyczka czyta czujnik i mówi VT. Oddaje
   miejsce na ogłoszenie Home Assistanta o dodaniu lub włączeniu wpisu Zone Boiler Demand, przed
   konfiguracją tamtej wtyczki, a rejestruje się przy jego usunięciu; przy jego wyłączeniu albo gdy
   miejsce zajmuje inna wtyczka, próbuje w każdym kroku, aż miejsce będzie wolne. Po przeładowaniu VT
-  rejestruje się znowu w nowym obiekcie API. VT, który nie pyta decydenta (przed VT 14), zostawia go
+  w każdym kroku sprawdza, czy nadal jest zarejestrowana, i rejestruje się znowu tylko tam, gdzie VT
+  zrobił nowy obiekt API. VT, który nie pyta decydenta (przed VT 14), zostawia go
   w `not_supported`, a wtyczka i tak trzyma kocioł: nic, co chroni kocioł, nie opiera się na tej
   odpowiedzi. Diagnostyka pokazuje jego stan.
 - **Trzy magazyny, do których dopisuje.** Ostatnie polecenie w magazynie sterowania zachowuje
@@ -997,7 +1007,8 @@ mówi, jak to jest zbudowane.
   `core/water_bands.py` i `core/alarms.py` (spalanie, które przerwało wstrzymanie, nie jest próbką
   i nie liczy się do niestabilnego zapłonu), `core/zone_call.py`, `core/off_hold.py` (bez próbki
   do długości I26), `core/long_run.py` i `core/building.py` (doba wstrzymana ponad 6 godzin jest
-  pomijana). Przy wyłączonym limicie seria jest pusta i każdy wynik jest taki jak bez niego.
+  pomijana). Gdy limit i odcięcie są wyłączone i nie zostało żadne wstrzymanie z dawnych czasów,
+  seria jest pusta i każdy wynik jest taki jak bez niego.
 - **Strona i narzędzia.** Strona czyta atrybuty czujnika i powody wezwania ciepła
   (`frontend/src/valves.ts`); dla chwili z przeszłości mówi słowami zapisany powód i nie podaje
   żadnej liczby (czujnika nie ma na osi czasu, więc dzisiejsze liczby byłyby fałszywe). Dodaje kartę
@@ -1398,9 +1409,9 @@ flowchart TD
   obiegów zasilanych prosto z kotła i bez mieszacza, kotła oraz obiegu mieszanego, którego zawór
   się nie zamyka; potem rampa, którą nowy start po przerwie pomija dla własnej wody wzywającej
   grupy. Krzywa główna czyta pokoje spoza obiegów z własną wodą.
-- **Limit otwartych zaworów** (W61) stoi wewnątrz decyzji, po odcięciu zewnętrznym i przed
-  wstrzymaniami VT: śledzi otwarcia w każdym kroku, a gdy wstrzymuje, grzanie jest wyłączone
-  bez względu na to, co mówi VT, wstrzymanie wtyczki czy pokój, poza obiegiem, który przez niego
+- **Limit otwartych zaworów** (W61) jest śledzony zaraz po odcięciu zewnętrznym i wygrywa z nim
+  oraz z przytrzymaniami VT: śledzi otwarcia w każdym kroku, a gdy wstrzymuje, grzanie jest wyłączone
+  bez względu na to, co mówi VT, przytrzymanie wtyczki czy pokój, poza obiegiem, który przez niego
   przechodzi. Kolejność i powody są w części 3, „Limit otwartych zaworów”. Po kroku jednostka
   mówi decydentowi, czy grzanie jest wstrzymane (`decider.follow`), a krok, który się nie udał,
   mówi mu „nie wiadomo”.
@@ -1655,7 +1666,10 @@ to, co wtyczka zdecydowała i dlaczego, dla strony „Smart Boiler”: starty i 
 przejęcie kotła przez sterowanie i jego oddanie (albo, przy zapisie ustawień, trzymanie go:
 `kept_at_save`), włączenie i wyłączenie wezwania ciepła, zapisaną nastawę wody — jej pierwszą wartość, potem każdą zmianę o co najmniej 1 K od wartości
 ostatnio zapisanej w dzienniku — potrzebę obiegu, która trzyma wodę, przytrzymanie „wyłącz” VT,
-gdy zmienia się jego długość (`vt_off_hold`, I26.2), obieg za zaworem mieszającym prowadzonym
+gdy zmienia się jego długość (`vt_off_hold`, I26.2), limit otwartych zaworów trzymający z dala
+wzywane ciepło (`valves_held`, z przyczyną, sumą i sumą potrzebną, zapisywane, gdy wstrzymanie
+trwa 2 minuty; zmiana przyczyny to jeszcze jedno `valves_held`; `valves_held_end`, raz, z czasem
+trwania), obieg za zaworem mieszającym prowadzonym
 przez wtyczkę (I28.5: `mixing_target`, jego woda, dopóki prowadzi go sterowanie — obieg jako
 `subject`, `value` i `previous` w °C — od pierwszej wartości, potem przy każdej zmianie o co
 najmniej 1 K, `MIXING_STEP_K`; `mixing_closed`, zażądano zamknięcia jego zaworu dla bezpieczeństwa,
@@ -1712,8 +1726,9 @@ zapisywane, zanim go odczytano. Znika razem z innymi magazynami wpisu, gdy wpis 
 
 **Kopia historii** (`history_store` w `coordinator.py`, jej format i sprawdzenia w
 `core/history_store.py`) to pamięć podręczna tego, co trzyma rejestrator: zapisane serie historii
-kroczącej — sygnały, pogoda, pomocnik VT, żądania obiegów, odczyt zwrotny nastawy i stan
-sterowania — tak, jak trzymała je wtyczka, w `<domain>.<entry_id>.history` (wersja 1, format 2).
+kroczącej — sygnały, pogoda, pomocnik VT, żądania obiegów, odczyt zwrotny nastawy, stan
+sterowania i, nazwane tylko tam, gdzie któreś jest trzymane, wstrzymanie odcięcia zewnętrznego i
+wstrzymanie limitu (`held`) — tak, jak trzymała je wtyczka, w `<domain>.<entry_id>.history` (wersja 1, format 2).
 Każda seria to jeden wiersz tekstu: chwile w pełnych milisekundach, liczby dokładnie tak, jak
 zapisane, tekst przez swój kod. Chwila jest obcinana do milisekundy, nigdy zaokrąglana w górę,
 więc spalanie trwające ułamek sekundy zostaje, a żadna próbka nie sięga cięcia kopii (odczyt
@@ -1824,7 +1839,7 @@ termostat. **Stan bieżący** sterowania albo sygnału ma, jak dotąd, własną 
 | `outdoor_cutoff_on` | informacja o aktualizacji | mówiona raz przy aktualizacji tam, gdzie sterowanie było ustawione (wersja podrzędna 35); naprawialna (przepływ potwierdzenia Home Assistanta); znika po potwierdzeniu, gdy zapisane odcięcie różni się od domyślnych albo gdy wpis tylko monitoruje |
 | `outdoor_cutoff_invalid` | stan bieżący | zapisanego odcięcia przy temperaturze zewnętrznej nie da się użyć, więc jest wyłączone, a sterowanie działa; zgłaszane lub usuwane przy każdej konfiguracji z zapisanej wartości |
 | `valve_guard_invalid` | stan bieżący | zapisanego limitu otwartych zaworów nie da się użyć, więc nic nie wstrzymuje, a sterowanie działa; zgłaszane lub usuwane przy każdej konfiguracji z zapisanych wartości |
-| `valves_not_known_<entry>`, `valves_not_known_frost_<entry>` | stan bieżący | grzanie zablokowane, bo nie da się odczytać otwarcia (W61), z własnym tekstem blisko zamarznięcia; do naprawienia: jego przycisk wyłącza limit; znika wraz z alarmem blokady |
+| `valves_not_known_<entry>` | stan bieżący | blokada grzania, bo nie da się odczytać otwarcia (W61); jedno zgłoszenie, jego tekst jeden z czterech (`valves_not_known`, `valves_never_told`, każdy też `_frost` blisko zamarznięcia); do naprawienia: jego przycisk wyłącza limit; znika wraz z alarmem blokady |
 | `valve_opening_lost`, `rooms_held_long` | stan bieżący | zawór lub przekaźnik nieodczytywalny przez 10 minut; pokoje wstrzymane przez godzinę przez limit, gdy prosiły o ciepło i były o 1 K lub więcej poniżej nastawy; nie do naprawienia, znikają, gdy minie przyczyna, i przy wyładowaniu |
 | `reactions_removed`, `vt_settings_moved`, `frost_moved_to_vt` | informacja o aktualizacji | mówiona raz przy aktualizacji, już trwała, zostaje do usunięcia wpisu; żadna z reguł jej nie zmienia |
 
