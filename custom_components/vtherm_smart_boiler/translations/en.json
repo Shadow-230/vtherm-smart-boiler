@@ -1586,7 +1586,8 @@
               "hot_water": "mostly right after hot water",
               "unknown": "cause not told",
               "mixed": "no one cause",
-              "interface_restarts": "mostly right after the boiler interface's restarts"
+              "interface_restarts": "mostly right after the boiler interface's restarts",
+              "holds": "mostly right after the limit of open valves let go"
             }
           },
           "starts_method": {
@@ -3095,7 +3096,8 @@
               "hot_water": "Hot water: the starts come right after a tank charge or a draw. Nothing to change for heating",
               "unknown": "Not told: VT's call or hot water was not seen around most starts",
               "mixed": "No one cause: VT's calls, the boiler's own restarts and hot water share the starts",
-              "interface_restarts": "The boiler's interface restarts: the starts come right after it restarted (its restart indicator). Nothing to change in VT or the boiler; look at the interface's power supply and connection"
+              "interface_restarts": "The boiler's interface restarts: the starts come right after it restarted (its restart indicator). Nothing to change in VT or the boiler; look at the interface's power supply and connection",
+              "holds": "The limit of open valves stops heating and lets go again, and the boiler starts right after. Lengthen “Wait before the stop”, or lower “Start from a sum of”, in Control mode; with relays wait one cycle or more"
             }
           }
         }
