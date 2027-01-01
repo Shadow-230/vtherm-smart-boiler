@@ -564,8 +564,19 @@ VT_COMMAND_ISSUE = "vt_command_not_helper"
 # announced anew, once it is back —, so the wait shown ends at the latest this long after its end.
 VT_DELAY_SLACK_S = 60.0
 # W61 (R11): between a hold of the guard of open valves and VT's activation delay after it a few
-# steps may say "VT does not call"; a room's hour held goes on over that much (provisional, K4).
+# steps may say "VT does not call"; a room's hour held, and one gap of "Gives no heat" (R20), go on
+# over that much (provisional, K4).
 HOLD_BRIDGE_S = 60.0
+# R20: what goes on with such a gap by itself: a hold, a relay still opening, VT's delay.
+_GAP_GOES_ON = frozenset(
+    {
+        Reason.VALVES_TOO_CLOSED,
+        Reason.VALVES_NOT_KNOWN,
+        Reason.VALVES_OPENING,
+        Reason.OUTDOOR_CUTOFF,
+        Reason.ACTIVATION_DELAY,
+    }
+)
 # Control switched on but waiting this long for the gateway's setpoint read-back to hold a value
 # — it does not take the boiler until then (P-21) — raises a repair issue saying so and what to
 # check: an error where a hand-back stops heating, as nothing heats meanwhile (Z4-10;
@@ -1542,6 +1553,7 @@ class ControlUnit:
         # was taken with, as the last run stored them; and whether the boiler link has reported
         # since the start (a restore waits for it without declaring a loss, X2).
         self._restore_command: BoilerCommand | None = None
+        self._restore_rooms: bool | None = None  # W61: whether it heated the rooms
         self._restore_pending = False
         self._taken_with: object = None
         self._link_seen = False
@@ -1671,6 +1683,8 @@ class ControlUnit:
         self._openings_lost: dict[str, float] = {}
         self._long_hold = LongHold()
         self._hold_seen_at: float | None = None
+        # R20: when the gap of "Gives no heat" last went on by itself (``_follow_gap``).
+        self._gap_seen_at: float | None = None
         self._guard_issues: dict[str, tuple[str, dict[str, str]]] = {}
         # The rooms' valves and relays, and whether VT would call (R18), as the last step read them.
         self._openings: tuple[GuardRoom, ...] = ()
@@ -2194,6 +2208,7 @@ class ControlUnit:
                 self._stopped_by_blocker = True  # the session carried over, ended by a blocker
             return
         self._restore_command = BoilerCommand(command.heating, self._within_limits(command))
+        self._restore_rooms = command.rooms
         self._restore_pending = True
         if carry is not None and carried:
             self._restore_carry = (carry.t0, carry.window_s)
@@ -3497,7 +3512,9 @@ class ControlUnit:
             rooms_calling=_rooms_calling(out.decision, session.loop.control),
             pause=self._boiler_pause.holds,
             pause_waited=self._boiler_pause.waited,
+            gap_over=self._gap_over(now),
         )
+        self._follow_gap(now, out.decision, gives_no_heat)
         self._follow_valve_guard(now, zones, out, gives_no_heat)
         self._status = ControlStatus(
             configured=True,
@@ -4623,6 +4640,21 @@ class ControlUnit:
         )
         self._show_held_long(long_held(self._long_hold, now), guard)
 
+    def _gap_over(self, now: float) -> bool:
+        """R20: "VT does not call" has lasted over ``HOLD_BRIDGE_S`` since the gap's hold, or VT's
+        delay in it, ended: what comes next is no part of it."""
+        return self._gap_seen_at is not None and now - self._gap_seen_at > HOLD_BRIDGE_S
+
+    def _follow_gap(self, now: float, decision: ControlDecision, gives_no_heat: NoHeat) -> None:
+        """When the gap of "Gives no heat" last went on by itself, after this step; a moment later
+        than now — the clock set back — counts from now."""
+        if not gives_no_heat.gap:
+            self._gap_seen_at = None
+        elif self._gap_seen_at is None or not _GAP_GOES_ON.isdisjoint(decision.reasons):
+            self._gap_seen_at = now
+        else:
+            self._gap_seen_at = min(self._gap_seen_at, now)
+
     def _guard_gap(self, now: float, decision: ControlDecision, gives_no_heat: NoHeat) -> bool:
         """R11: the guard holds, or VT waits its activation delay after such a hold in the same
         gap of heat (``NoHeat.gap``); the few steps between the two, ``HOLD_BRIDGE_S`` at most,
@@ -5480,6 +5512,7 @@ class ControlUnit:
             # not reported since the start: no loss is declared meanwhile (X2).
             link_unreported=restoring and not self._link_seen,
             restored_command=self._restore_command if restoring else None,
+            restored_rooms=self._restore_rooms if restoring else None,
             target_ready=self._target_ready(),
             read_back_known=self._read_back_known(),
             flame=snapshot.flag(Signal.FLAME, coordinator.max_age(Signal.FLAME)),
@@ -5498,6 +5531,7 @@ class ControlUnit:
             vt_delay=wait_since is not None,
             vt_delay_at=wait_since,
             vt_delay_s=coordinator.link.activation_delay(),
+            vt_delay_told_s=coordinator.link.delay_last_told() if self._guard_on else None,  # W61
             # I26.2: the hold of VT's "off" in force, from the installation's data.
             vt_off_hold_s=self._off_hold.hold_s,
             boiler_fault=self._boiler_fault(now, snapshot),
@@ -5741,10 +5775,18 @@ class ControlUnit:
         """The last command after a write went through: heating on/off as commanded and the
         setpoint as written. What did not get through keeps its earlier value; a heating state
         never known is not stored. A probe's value is no command (W32): the request stands, as the
-        guard keeps it. Stored at once when it matters (``remember_command``)."""
-        if not (setpoint_ok or heating_ok):
-            return
+        guard keeps it. Stored at once when it matters (``remember_command``), and with no write
+        where the rooms alone began or ceased to be heated (W61)."""
         previous = self._last_command
+        if not (setpoint_ok or heating_ok):
+            if previous is None:
+                return
+            rooms = self._rooms_heated(out, previous.heating)
+            if not out.blocked and rooms != previous.rooms:
+                self._last_command = replace(previous, rooms=rooms)
+                self._command_stored = self._last_command
+                await self._coordinator.async_save_control_now()
+            return
         if setpoint_ok and out.setpoint is not None:
             probing = out.setpoint.kind is WriteKind.PROBE
             setpoint: float | None = (
@@ -5760,11 +5802,22 @@ class ControlUnit:
             heating = None if previous is None else previous.heating  # its write failed
         if heating is None:
             return
-        command, save_now = remember_command(self._command_stored, heating, setpoint, now)
+        command, save_now = remember_command(
+            self._command_stored, heating, setpoint, now, self._rooms_heated(out, heating)
+        )
         self._last_command = command
         if save_now:
             self._command_stored = command
             await self._coordinator.async_save_control_now()
+
+    def _rooms_heated(self, out: LoopOutput, heating: bool) -> bool | None:
+        """W61 (R6): whether the rooms are heated by the command the boiler has (``heating``), as
+        this step decided it; as last remembered where the step gave none, or one that did not get
+        through."""
+        command = out.decision.command
+        if command is not None and command.ch_enable == heating:
+            return self._session.loop.control.heats_rooms
+        return None if self._last_command is None else self._last_command.rooms
 
     async def _async_write(
         self, kind: str, write: Callable[[], Awaitable[None]], now: float, action: WriteAction
@@ -6963,7 +7016,9 @@ class ControlUnit:
             save = True
         last = self._last_command
         if last is None or last.heating != written:
-            command, save_now = remember_command(self._command_stored, written, None, now)
+            command, save_now = remember_command(
+                self._command_stored, written, None, now, self._rooms_heated(out, written)
+            )
             self._last_command = command
             if save_now:
                 self._command_stored = command

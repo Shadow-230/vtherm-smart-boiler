@@ -119,7 +119,7 @@ HANDED_OVER_KEY = f"{DOMAIN}_vt_handed_over"
 # VT's central boiler settings as a thermostat last handed them over in this Home Assistant run
 # (I12): while VT reloads its thermostats none is held, and the last ones stand.
 VT_SETTINGS_KEY = f"{DOMAIN}_vt_central_boiler"
-# Likewise (W61) VT's activation delay as last told (``vt_activation_delay``), and by thermostat
+# Likewise (W61) VT's activation delay as last told (``vt_delay_last_told``), and by thermostat
 # the valves and relays it last named (``_NamedDevices``): both stand while VT reloads.
 VT_DELAY_KEY = f"{DOMAIN}_vt_activation_delay"
 NAMED_DEVICES_KEY = f"{DOMAIN}_vt_named_devices"
@@ -892,19 +892,24 @@ def _seconds(raw: object) -> float | None:
 def vt_activation_delay(hass: HomeAssistant) -> float | None:
     """I16.4: VT's central boiler activation delay in seconds, from the ``entry_infos`` of the
     newest thermostat VT handed over that gives it — VT's central entry's, merged into each;
-    ``None`` where those it holds give none. While VT holds no thermostat at all — it reloads
-    them —, the delay last told in this Home Assistant run stands (W61, R2), if any was."""
-    handed = _handed_over(hass)
-    if not handed:
-        last = hass.data.get(VT_DELAY_KEY)
-        return last if isinstance(last, float) else None
-    for kept in reversed(handed):
+    ``None`` while none does."""
+    for kept in reversed(_handed_over(hass)):
         delay = _seconds(_entry_infos(kept.thermostat).get(ACTIVATION_DELAY))
         if delay is not None:
-            hass.data[VT_DELAY_KEY] = delay
             return delay
-    hass.data.pop(VT_DELAY_KEY, None)  # VT tells none now: no earlier one stands for it
     return None
+
+
+def vt_delay_last_told(hass: HomeAssistant) -> float | None:
+    """W61 (R2): VT's activation delay for the guard's opening time alone: ``vt_activation_delay``,
+    and while VT holds no thermostat at all — it reloads them — the one this function last read in
+    this Home Assistant run, if any."""
+    if not _handed_over(hass):
+        last = hass.data.get(VT_DELAY_KEY)
+        return last if isinstance(last, float) else None
+    delay = vt_activation_delay(hass)
+    hass.data[VT_DELAY_KEY] = delay  # ``None`` too: VT tells none now, no earlier one stands for it
+    return delay
 
 
 @dataclass(frozen=True, slots=True)
@@ -1590,9 +1595,12 @@ class VThermLink:
         )
 
     def activation_delay(self) -> float | None:
-        """I16.4: VT's central boiler activation delay in seconds, as last told while VT reloads
-        (``vt_activation_delay``)."""
+        """I16.4: VT's central boiler activation delay in seconds (``vt_activation_delay``)."""
         return vt_activation_delay(self._hass)
+
+    def delay_last_told(self) -> float | None:
+        """W61 (R2): that delay, as last told while VT reloads (``vt_delay_last_told``)."""
+        return vt_delay_last_told(self._hass)
 
     def zone_loads(self) -> list[ZoneLoad]:
         """I16.3: each room's ``zone_load``, a parent over other VT thermostats left out
