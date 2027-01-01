@@ -130,7 +130,7 @@ Assistant's `config_entries.py`. VT's code was read, not run.
     (`feature_power_manager.py:389-403`). An unread regulated valve adds none (`sensor.py:1088-1116`).
 18. The largest opening the user set for each valve, `max_opening_degrees`, is a text like "80,100" in the thermostat's own settings, which `entry_infos` hands over (`config_schema.py:91-92`,
     `base_thermostat.py:361-369`). So is `max_closing_degree`, one whole number, 0 to 100, normally 100 (`config_schema.py:93-95`, `:118-120`): VT writes a "closed" valve to 100 minus it, and
-    calls it open only above that. Both for a valve-regulated `over_climate` only; for `over_valve` the entity's `max` counts.
+    calls it open only above that. Both for a valve-regulated `over_climate` and for `over_valve` (`thermostat_valve.py:193-205`, seen while building W61.2); a reading counts over the entity's own `max`.
 
 ### VT's valve hook, for W9
 
