@@ -824,7 +824,7 @@ until it has cooled enough to ask for more. In a 5-minute cycle it needs 60 %.
    least start sum, give the room a larger opening in VT, or leave the option off.
 4. Pick the **stop sum** at about half of the start sum, rounded to 5 and at least 10 below it.
 5. Pick the **wait**: 2 minutes with valves in percent, 10 minutes with relays. Where a relay's
-   opening time is longer than 3 minutes, add as much to the wait: a relay switched on again counts
+   opening time is longer than 3 minutes, add as much to the wait. A relay switched on again counts
    as shut for that time, and a wait too short for it stops the boiler while rooms still call.
 6. With relays only, the start sum makes no difference: one open relay is 100, so any start sum
    from 20 to 100 % is met by one relay. What matters is the time. Set the **opening time** to

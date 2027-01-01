@@ -869,7 +869,7 @@ potrzebuje 60 %.
 4. **Sumę stopu** ustaw na mniej więcej połowę sumy startu, zaokrągloną do 5 i co najmniej 10
    poniżej niej.
 5. Wybierz **czekanie**: 2 minuty przy zaworach w procentach, 10 minut przy przekaźnikach. Gdy czas
-   otwierania przekaźnika jest dłuższy niż 3 minuty, dodaj tyle samo do czekania: przekaźnik włączony
+   otwierania przekaźnika jest dłuższy niż 3 minuty, dodaj tyle samo do czekania. Przekaźnik włączony
    ponownie liczy się przez ten czas jako zamknięty, a za krótkie czekanie zatrzymuje kocioł, choć
    pokoje jeszcze wołają.
 6. Przy samych przekaźnikach suma startu nie ma znaczenia: jeden otwarty przekaźnik to 100, więc
