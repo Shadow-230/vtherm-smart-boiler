@@ -292,6 +292,19 @@ TABLE = [
         ("loo",),
     ),
     Row(
+        "a marked valve at 40, a second marked room asks, its valve not read: the lock",
+        (
+            small("bath", valve("b", 40)),
+            small("loo", valve("l", None)),
+            room("hall", valve("h", 0)),
+        ),
+        0,
+        40,
+        LOCKED,
+        LOCKED,
+        ("loo",),
+    ),
+    Row(
         "one relay both rooms name",
         (small("bath", SHARED), room("hall", SHARED)),
         100,
@@ -392,7 +405,8 @@ def test_a_start_with_marked_rooms(row: Row) -> None:
     assert state.all_pct == pytest.approx(row.plain)
     assert state.small_rooms == tuple(sorted(r.room_id for r in row.rooms if r.small))
     assert state.lock_rooms == row.lock
-    assert state.told_pct == pytest.approx(row.plain if row.status is HELD else row.total)
+    told = row.plain if row.status in (HELD, LOCKED) else row.total
+    assert state.told_pct == pytest.approx(told)
     plain = judged(unmarked(row.rooms))
     assert plain.told_pct == plain.sum_pct
     assert plain.status is row.unmarked
@@ -401,14 +415,16 @@ def test_a_start_with_marked_rooms(row: Row) -> None:
 
 
 def test_the_sum_a_user_is_shown() -> None:
-    """ "Too closed" is told with the real openings, never as 0 % beside a marked valve at 49; every
-    other state, and one with no mark, with the sum acted on."""
+    """Too closed and the lock are told with the real openings, never as 0 % beside a marked valve
+    at 49; every other state, and one with no mark, with the sum acted on."""
     rooms = (small("bath", valve("b", 49)), room("hall", valve("h", 0)))
     state = judged(rooms)
     assert (state.status, state.sum_pct, state.told_pct) == (HELD, 0.0, 49.0)
     for status in GuardStatus:
         one = GuardState(status=status, sum_pct=10.0, all_pct=49.0)
-        assert one.told_pct == (49.0 if status is HELD else 10.0), status
+        assert one.told_pct == (49.0 if status in (HELD, LOCKED) else 10.0), status
+        shut = GuardState(status=status, sum_pct=10.0, all_pct=0.0)  # 0 is a sum, not "not known"
+        assert shut.told_pct == (0.0 if status in (HELD, LOCKED) else 10.0), status
         assert GuardState(status=status, sum_pct=10.0).told_pct == 10.0
         assert GuardState(status=status).told_pct is None
 

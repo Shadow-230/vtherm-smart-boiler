@@ -328,6 +328,35 @@ def test_an_unmarked_relay_not_read_while_its_room_asks_lets_the_marked_one_heat
     assert GuardStatus.LOCKED not in {d.guard.status for d in found.values()}
 
 
+@PATHS
+def test_the_sum_shown_in_the_lock_changes_nothing_control_answers(config) -> None:
+    """A marked valve open at 40, a second marked room that asks and cannot be read, the hall shut:
+    the lock, the sum acted on 0 and the one shown 40; what is written, the reason and VT's answer
+    are those of the same house with no mark, which acts on 40."""
+
+    def blind(t: float) -> ControlInputs:
+        rooms = (("bath", 40.0), ("loo", None), ("hall", 0.0))
+        openings = tuple(guard_room(name, valve(f"{name}-v", percent)) for name, percent in rooms)
+        zones = tuple(zone(t, name != "hall", name) for name, _ in rooms)
+        return house(t, zones=zones, openings=openings, vt_heat=True)
+
+    steps = seq(0.0, 900.0, blind)
+    _state, with_marks = run(steps, marked(config, "bath", "loo"))
+    _state, without = run(steps, plain(config))
+    for ours, theirs in zip(with_marks, without, strict=True):
+        assert off(ours)
+        assert Reason.VALVES_NOT_KNOWN in ours.reasons
+        assert (ours.held, ours.may_start) == (HeldReason.VALVES_NOT_KNOWN, False)
+        assert (ours.command, ours.reasons, ours.held) == (
+            theirs.command,
+            theirs.reasons,
+            theirs.held,
+        )
+        assert (ours.guard.status, theirs.guard.status) == (GuardStatus.LOCKED,) * 2
+        assert (ours.guard.sum_pct, ours.guard.told_pct) == (0.0, 40.0)
+        assert (theirs.guard.sum_pct, theirs.guard.told_pct) == (40.0, 40.0)
+
+
 # --- S4: near freezing ---------------------------------------------------------------------------
 
 

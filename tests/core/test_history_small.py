@@ -196,6 +196,77 @@ def test_a_hold_with_a_part_of_the_limits_is_the_holds(first: str, second: str) 
     assert last_start(history, burns, delay_s=120.0).trigger is Trigger.HOLD
 
 
+LIMIT_PARTS = {
+    "before": lambda h: [(0.0, "held"), (h, "small"), (1800.0, "none")],
+    "between": lambda h: [(0.0, "small"), (600.0, "held"), (600.0 + h, "small"), (1800.0, "none")],
+    "after": lambda h: [(0.0, "small"), (1800.0 - h, "held"), (1800.0, "none")],
+    "in two parts": lambda h: [
+        (0.0, "small"),
+        (300.0, "held"),
+        (350.0, "small"),
+        (900.0, "held"),
+        (900.0 + h - 50.0, "small"),
+        (1800.0, "none"),
+    ],
+}
+
+
+@pytest.mark.parametrize("place", LIMIT_PARTS)
+@pytest.mark.parametrize(
+    ("limit_s", "trigger"), [(119.0, "call"), (120.0, "hold"), (121.0, "hold")]
+)
+def test_beside_a_small_rooms_wait_the_limits_own_parts_must_last_two_minutes(
+    place: str, limit_s: float, trigger: str
+) -> None:
+    """Half an hour in all: the small room's time never counts for the limit's two minutes."""
+    found, _plain = after_a_pause(*LIMIT_PARTS[place](limit_s))
+    assert found.trigger is Trigger(trigger)
+
+
+def test_hours_of_a_small_rooms_wait_and_one_step_of_the_limit_is_the_other_rooms_call() -> None:
+    """The hall's valve opens and passes "too closed" for one step on its way: its call, as where
+    that step is not there. Three hours of the limit's own are the limit's."""
+    hours = 3 * HOUR
+    for step_s in (0.0, 10.0, 60.0):
+        samples = [(0.0, "small"), (hours, "held"), (hours + step_s, "none")]
+        found, _plain = after_a_pause(*(samples if step_s else [samples[0], (hours, "none")]))
+        assert found.trigger is Trigger.CALL, step_s
+    found, _plain = after_a_pause((0.0, "held"), (hours, "none"))
+    assert found.trigger is Trigger.HOLD
+
+
+@pytest.mark.parametrize(
+    ("limit_s", "pause_s", "trigger"),
+    [
+        (119.0, 300.0, "pause"),
+        (120.0, 300.0, "hold"),
+        (121.0, 10.0, "hold"),
+        (119.0, 120.0, "pause"),
+        (119.0, 119.0, "call"),  # neither lasts two minutes by itself
+        (60.0, 100.0, "call"),
+    ],
+)
+def test_a_small_rooms_wait_the_limit_and_a_pause_at_the_end(limit_s, pause_s, trigger) -> None:
+    """The limit's where its own parts last two minutes; else the pause's, by its own time."""
+    found, _plain = after_a_pause(
+        (0.0, "small"),
+        (600.0, "held"),
+        (600.0 + limit_s, "pause"),
+        (600.0 + limit_s + pause_s, "none"),
+    )
+    assert found.trigger is Trigger(trigger)
+
+
+def test_without_a_small_rooms_wait_the_two_minutes_are_counted_as_today() -> None:
+    """A minute of the limit and a pause after it make two minutes together, the limit's; under two
+    minutes of the limit alone tell nothing."""
+    found, _plain = after_a_pause((0.0, "held"), (60.0, "pause"), (160.0, "none"))
+    assert found.trigger is Trigger.HOLD
+    for limit_s, trigger in ((119.0, Trigger.CALL), (120.0, Trigger.HOLD)):
+        found, _plain = after_a_pause((0.0, "held"), (limit_s, "none"))
+        assert found.trigger is trigger, limit_s
+
+
 def test_a_pause_and_then_a_small_rooms_wait_is_neithers_start() -> None:
     """The pause of five minutes ended, and the small room waited on for ten: what began the burn is
     the other room's call."""
