@@ -4907,11 +4907,18 @@
     },
     "valve_shut_late": {
       "title": "Spóźnione polecenie mogło zamknąć zawór",
-      "description": "{rooms}: spóźnione polecenie Smart Boilera mogło zamknąć {valves} już po tym, jak otworzył go Versatile Thermostat. Pokój może pozostać zimny, dopóki Versatile Thermostat znów nie ruszy zaworu. Zmień temperaturę tego pokoju o stopień i z powrotem, a ruszy. To powiadomienie zniknie, gdy zawór się ruszy."
+      "description": "{rooms}: spóźnione polecenie Smart Boilera mogło zamknąć {valves} już po tym, jak otworzył go Versatile Thermostat. Pokój może pozostać zimny, dopóki Versatile Thermostat znów nie ruszy zaworu. Podnieś temperaturę zadaną w tym pokoju, aż zawór się otworzy, a potem ustaw ją z powrotem. To powiadomienie zniknie, gdy zawór się ruszy."
     },
     "held_valve_left": {
       "title": "Zawór mógł pozostać otwarty",
-      "description": "{room}: Smart Boiler został wyłączony albo usunięty, gdy trzymał dla pompy kotła otwarty {valve} na {opening} %, i nie było widać, by zawór się zamknął. Grzejnik może być ciepły. Zamknij zawór ręcznie albo zmień temperaturę tego pokoju o stopień i z powrotem, żeby Versatile Thermostat go ruszył."
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Zawór mógł pozostać otwarty",
+            "description": "{room}: Smart Boiler trzymał dla pompy kotła otwarty zawór {valve}, a potem nie było widać, by ten zawór się zamknął (ostatnio widać było {opening} %). Smart Boiler nie ma jak dopilnować, żeby się zamknął, więc grzejnik może być ciepły.\n\nZamknij zawór ręcznie. Jeśli nadal reguluje go Versatile Thermostat, możesz też podnieść temperaturę zadaną w tym pokoju, aż zawór się ruszy, a potem ustawić ją z powrotem: Versatile Thermostat wtedy go zamknie. Potem zatwierdź, żeby zamknąć to zgłoszenie."
+          }
+        }
+      }
     },
     "frost_moved_to_vt": {
       "title": "Ochrona przed mrozem należy teraz tylko do Versatile Thermostat",

@@ -31,7 +31,8 @@ store and the writings are the caller's. The rules, by
    every ``CLOSE_EVERY_S`` (``write_due``), until the valve reads closed a minute after a writing
    or reads wider than it stood (``judge``). Not closed for ``STUCK_S``: the alarm (R39).
 8. After a crash (``wanted_shut``) the share VT tells says whether it still wants the valve shut.
-9. The boiler does not burn for held valves alone (``only_held``; R40).
+9. The boiler does not burn for held valves alone (``only_held``; R40). That ends with rule 7's
+   alarm: a valve that did not close in time counts as held no longer, though it is written on.
 
 The valve is never opened, nor written wider: nothing here gives a number to write but the noted
 closing (R35). VT opening the valve ends the hold and the closing alike: the caller drops both.

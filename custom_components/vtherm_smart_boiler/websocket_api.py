@@ -313,11 +313,11 @@ def _water_settings(
 
 def rooms_held_open(coordinator: SmartBoilerCoordinator) -> frozenset[str]:
     """W9: the rooms with a valve the plugin holds open for the boiler's pump, or is closing
-    itself, as the writer shows them; not one an earlier run left that is not judged yet. Empty
-    where the writer cannot say. Never raises: the rest of the answer does not hang on it."""
+    itself, as the writer shows them; not one an earlier run left that is not judged yet, nor one
+    that did not close in time, which the alarm tells. Empty where the writer cannot say. Never
+    raises: the rest of the answer does not hang on it."""
     try:
-        shown = coordinator.valve_writer.shown.valves
-        return frozenset(held.room_id for held in shown if held.state != "left")
+        return frozenset(held.room_id for held in coordinator.valve_writer.shown.for_pump)
     except Exception:
         _LOGGER.exception("Could not read which valves are held open")
         return frozenset()

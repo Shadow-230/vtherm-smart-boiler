@@ -66,10 +66,10 @@ and the cycle. What cannot be read is not known, never guessed. While VT reloads
 devices it named last go on being read by their own states.
 
 The valves held open (W9, ``valve_writer``): what a hold judges of a room whose valve VT regulates
-(``VThermLink.hold_room``), how a valve's entity reads (``valve_entity``), and what VT last asked to
-write to each valve, kept with the thermostat across the plugin's reloads (``thermostat_valve``).
-Which rooms and valves the plugin holds that module tells (``VThermLink.held``); nothing is written
-here.
+(``VThermLink.hold_room``), whether VT still regulates a noted valve (``regulates_valve``), how a
+valve's entity reads (``valve_entity``), and what VT last asked to write to each valve, kept with
+the thermostat across the plugin's reloads (``thermostat_valve``). Which rooms and valves
+the plugin holds that module tells (``VThermLink.held``); nothing is written here.
 """
 
 from __future__ import annotations
@@ -383,13 +383,15 @@ class HoldTold:
 @dataclass(frozen=True, slots=True)
 class ValveEntity:
     """W9: a valve's opening or closing entity as it reads now, in its own units; ``None``: not
-    told, or no number. ``known``: Home Assistant has a state or a registry entry of it."""
+    told, or no number. ``known``: Home Assistant has a state or a registry entry of it. ``name``:
+    as the user sees it, while it has a state."""
 
     position: float | None = None
     least: float | None = None
     greatest: float | None = None
     step: float | None = None
     known: bool = False
+    name: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -733,7 +735,24 @@ def valve_entity(hass: HomeAssistant, entity_id: str) -> ValveEntity:
         greatest=parse_number(state.attributes.get("max")),
         step=parse_number(state.attributes.get("step")),
         known=True,
+        name=state.name,
     )
+
+
+def regulates_valve(hass: HomeAssistant, room_id: str, valve: str) -> bool | None:
+    """W9: whether VT regulates this valve through this room's thermostat now. ``False`` only where
+    the thermostat is there, started and read: of another kind, or with other valves. ``None``, not
+    known: VT holds no such thermostat (it reloads it, or it is gone), has not started it, or its
+    settings cannot be read."""
+    kept = _kept(hass, room_id)
+    infos = {} if kept is None or not kept.started else _entry_infos(kept.thermostat)
+    kind = infos.get(THERMOSTAT_TYPE)
+    if not isinstance(kind, str):
+        return None
+    if kind != OVER_CLIMATE or infos.get(AUTO_REGULATION_MODE) != AUTO_REGULATION_VALVE:
+        return False
+    devices = _path_devices(infos)
+    return None if devices is None else valve in devices[1]
 
 
 def thermostats_naming(hass: HomeAssistant, device_id: str) -> set[str]:
@@ -1284,8 +1303,9 @@ class VThermLink:
         # a new one handed over — VT reloaded it — is not taken for the old one.
         self._safety: dict[str, Any] = {}
         self._window_auto: dict[str, Any] = {}
-        # W9: the rooms with a valve the plugin holds open or is closing, and every valve it has a
-        # note of; the coordinator puts its valve writer's here.
+        # W9: the rooms with a valve the plugin holds open or is closing (not one that did not
+        # close in time), and every valve it has a note of; the coordinator puts its valve
+        # writer's here.
         self.held: Callable[[], tuple[frozenset[str], frozenset[str]]] = lambda: (
             frozenset(),
             frozenset(),

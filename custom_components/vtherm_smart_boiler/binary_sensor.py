@@ -564,11 +564,11 @@ class HeatingHeldSensor(ControlEntity, BinarySensorEntity):
 
 class HeldValveSensor(ControlEntity, BinarySensorEntity):
     """W9 (R41): "Valve held open" — on while the plugin holds a room's valve open for the boiler's
-    pump, or is still closing it; with the rooms, the valves and since when the first of them is
-    held, and the rooms' thermostats, each once (``zones``): the page tells two of one name apart by
-    them. For a zone algorithm that should not learn meanwhile (SmartPI's "disturbance"). No device
-    class: a signal, not a problem. It exists only where a valve may be held
-    (``ControlUnit.holds_valves``)."""
+    pump, or is still closing it and in time (one that did not close is the alarm's); with the
+    rooms, the valves and since when the first of them is held, and the rooms' thermostats, each
+    once (``zones``): the page tells two of one name apart by them. For a zone algorithm that should
+    not learn meanwhile (SmartPI's "disturbance"). No device class: a signal, not a problem. It
+    exists only where a valve may be held (``ControlUnit.holds_valves``)."""
 
     # For the page now; the recorder keeps the rooms' names.
     _unrecorded_attributes = frozenset({"zones"})
@@ -576,9 +576,8 @@ class HeldValveSensor(ControlEntity, BinarySensorEntity):
     def __init__(self, coordinator: SmartBoilerCoordinator) -> None:
         super().__init__(coordinator, "valve_held")
 
-    def _held(self) -> list[HeldValve]:
-        # Not a note an earlier run left and nobody has judged yet.
-        return [held for held in self.control.status.held_valves.valves if held.state != "left"]
+    def _held(self) -> tuple[HeldValve, ...]:
+        return self.control.status.held_valves.for_pump
 
     @property
     def is_on(self) -> bool:
