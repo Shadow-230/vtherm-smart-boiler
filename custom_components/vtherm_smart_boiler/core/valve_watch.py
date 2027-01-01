@@ -364,7 +364,7 @@ def follow_long_hold(
 
 def long_held(state: LongHold, now: float, small_rooms: Collection[str] = ()) -> tuple[str, ...]:
     """The rooms whose hour has run for ``LONG_HOLD_S`` or longer; those too small to heat alone
-    (``small_rooms``, the rooms whose mark counts now; W66) for ``LONG_HOLD_SMALL_S``."""
+    (``small_rooms``, W66) for ``LONG_HOLD_SMALL_S``."""
     if _finite(now) is None:
         return ()
     return tuple(
