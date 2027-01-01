@@ -2154,7 +2154,8 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
     def _append_hold(self, history: History, t: float, kind: HoldKind | None) -> None:
         """W61: a sample of what the plugin held back — kept where the limit of open valves, the
         outdoor cut-off, the least pause after heating (W4) or the last valves held open for the
-        pump (W9) are on, or the history holds some already: elsewhere the series stays empty and every analysis reads as without it."""
+        pump (W9) are on, or the history holds some already: elsewhere the series stays empty and
+        every analysis reads as without it."""
         if self.control is None:
             return
         control = self.control.options.loop.control
