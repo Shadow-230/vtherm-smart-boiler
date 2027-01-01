@@ -20,9 +20,9 @@ numbers are the owner's of 2026-12-28; 0.3.3 was added by him on 2026-12-30.
 | Aimed at | Code | What | Plan |
 |---|---|---|---|
 | 0.4 | 0.3 | The plan of 0.4 and after: enough water flow and fewer starts (0.4), the boiler's data (0.5), where the starts come from (0.6), and the releases after them; each item below gets a step plan first | [`plan-0.3.md`](plans/plan-0.3.md) |
-| 0.4 | W61 | The boiler starts only with enough valves open: a least sum of openings, with one limit to start and a lower one to stop, also through the pump's overrun; the plugin holds the boiler off by itself (the owner, 2026-12-28); off by default (proposed); from VT 13.1.0, a pre-release for now | [`plan-w61-enough-flow.md`](plans/plan-w61-enough-flow.md), waiting for the owner's approval |
+| 0.4 | W61 | The boiler starts only with enough valves open: a least sum of openings, with one limit to start and a lower one to stop, also through the pump's overrun; the plugin holds the boiler off by itself (the owner, 2026-12-28); off by default; waits for VT 14's regular release | [`plan-w61-enough-flow.md`](plans/plan-w61-enough-flow.md), approved 2027-01-01, being built |
 | 0.4 | W9 | The last open valve kept open until the boiler's pump stops; opt-in; with W61, which needs the same | in W61's plan |
-| 0.4 | W2, W4 | A least burn and a least pause of the boiler, each a fixed number the user sets, both off by default (the owner, 2026-12-28); the safeguards go first | in W61's plan |
+| 0.4 | W4 | A least pause of the boiler after heating, a fixed number the user sets, off by default (the owner, 2026-12-28); the least burn (W2) was dropped (the owner, 2027-01-01) | in W61's plan |
 | 0.5 | W24 | The boiler's electricity: the power now, the last 24 hours, and what it draws with the burner on and off, from a smart plug; the current is an open question (🔒) | [`plan-w24-boiler-electricity.md`](plans/plan-w24-boiler-electricity.md) |
 | 0.5 | W25 | The flame's ionisation current (OpenTherm ID 36), where an entity has it | in W28's plan |
 | 0.5 | W26 | The boiler's own counters of starts and hours, to check the plugin's own count; first of 0.5, with the settings panel and the card the other readings use | [`plan-w26-boiler-counters.md`](plans/plan-w26-boiler-counters.md) |
@@ -287,7 +287,7 @@ steps: every release collects data for the next one.
 | 0.3.2-beta.1 | 2026-12-29 | The pre-release of 0.3.2, the very same code |
 | 0.3.2 | 2026-12-30 | A warning about a silent outdoor sensor, before VT cuts the rooms' heat; the restarts of the boiler's interface, the failed ignitions and the flame losses counted; Analyses in three sub-tabs; a calmer mixing valve, where the plugin runs it by its position |
 | 0.3.3 | aim: to be set | "Gives no heat" also in the pauses the boiler makes by itself (W64), with a switch, off by default |
-| 0.4 | aim: to be set; waits for VT 13.1.0's regular release | Enough water flow and fewer starts: a least sum of valve openings, a valve held until the pump stops, a least burn and a least pause; each off by default |
+| 0.4 | aim: to be set; waits for VT 14's regular release | Enough water flow and fewer starts: a least sum of valve openings, a valve held until the pump stops, and a least pause; each off by default |
 | 0.5 | aim: to be set | The boiler's data, read and shown only |
 | 0.6 | aim: to be set | Where the starts come from, observed and counted only |
 | Later | aim: 2027 | The order set when planned: more circuits, the water temperature, the thermostat-like mode, the boiler known better, the advisor, water-side learning, fewer starts once the owner decides |

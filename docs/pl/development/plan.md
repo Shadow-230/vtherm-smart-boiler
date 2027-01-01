@@ -20,9 +20,9 @@ wyłączona. Kolejność i numery są decyzją właściciela z 2026-12-28; 0.3.3
 | Planowane na | Kod | Co | Plan |
 |---|---|---|---|
 | 0.4 | 0.3 | Plan 0.4 i dalszych: dość przepływu wody i mniej startów (0.4), dane z kotła (0.5), skąd biorą się starty (0.6) i wydania po nich; każda rzecz niżej dostaje najpierw własny plan kroku | [`plan-0.3.md`](../../en/development/plans/plan-0.3.md) |
-| 0.4 | W61 | Kocioł rusza tylko przy dość otwartych zaworach: najmniejsza suma otwarć, z jednym progiem startu i niższym progiem stopu, także w czasie wybiegu pompy; wtyczka sama wstrzymuje kocioł (właściciel, 2026-12-28); domyślnie wyłączone (propozycja); od VT 13.1.0, na razie wersji wstępnej | [`plan-w61-enough-flow.md`](../../en/development/plans/plan-w61-enough-flow.md), czeka na zgodę właściciela |
+| 0.4 | W61 | Kocioł rusza tylko przy dość otwartych zaworach: najmniejsza suma otwarć, z jednym progiem startu i niższym progiem stopu, także w czasie wybiegu pompy; wtyczka sama wstrzymuje kocioł (właściciel, 2026-12-28); domyślnie wyłączone; czeka na zwykłe wydanie VT 14 | [`plan-w61-enough-flow.md`](../../en/development/plans/plan-w61-enough-flow.md), zatwierdzony 2027-01-01, w budowie |
 | 0.4 | W9 | Ostatni otwarty zawór trzymany otwarty, aż pompa kotła stanie; z wyboru; razem z W61, które potrzebuje tego samego | w planie W61 |
-| 0.4 | W2, W4 | Najkrótszy czas pracy i najkrótszy postój kotła, każdy jako stała liczba ustawiana przez użytkownika, oba domyślnie wyłączone (właściciel, 2026-12-28); zabezpieczenia mają pierwszeństwo | w planie W61 |
+| 0.4 | W4 | Najkrótszy postój kotła po grzaniu, stała liczba ustawiana przez użytkownika, domyślnie wyłączony (właściciel, 2026-12-28); najkrótszy czas pracy (W2) odpadł (właściciel, 2027-01-01) | w planie W61 |
 | 0.5 | W24 | Prąd zużywany przez kocioł: moc teraz, ostatnie 24 godziny oraz pobór przy włączonym i wyłączonym palniku, z gniazdka z pomiarem; natężenie prądu to otwarte pytanie (🔒) | [`plan-w24-boiler-electricity.md`](../../en/development/plans/plan-w24-boiler-electricity.md) |
 | 0.5 | W25 | Prąd jonizacji płomienia (OpenTherm ID 36), tam gdzie ma go jakaś encja | w planie W28 |
 | 0.5 | W26 | Własne liczniki kotła: starty i godziny, do sprawdzenia liczby startów wtyczki; pierwsze w 0.5, razem z panelem ustawień i kartą, z których korzystają pozostałe odczyty | [`plan-w26-boiler-counters.md`](../../en/development/plans/plan-w26-boiler-counters.md) |
@@ -290,7 +290,7 @@ i małymi krokami: każde wydanie zbiera dane dla następnego.
 | 0.3.2-beta.1 | 2026-12-29 | Wydanie wstępne 0.3.2, dokładnie ten sam kod |
 | 0.3.2 | 2026-12-30 | Ostrzeżenie o milczącym czujniku zewnętrznym, zanim VT ograniczy ogrzewanie pokoi; policzone restarty interfejsu kotła, nieudane zapłony i zaniki płomienia; Analizy w trzech podzakładkach; spokojniejszy zawór mieszający tam, gdzie wtyczka ustawia jego pozycję |
 | 0.3.3 | cel: do ustalenia | „Nie daje ciepła” także w przerwach, które kocioł robi sam (W64), z przełącznikiem, domyślnie wyłączonym |
-| 0.4 | cel: do ustalenia; czeka na zwykłe wydanie VT 13.1.0 | Dość przepływu wody i mniej startów: najmniejsza suma otwarć zaworów, zawór trzymany, aż pompa stanie, najkrótszy czas pracy i postój; każde domyślnie wyłączone |
+| 0.4 | cel: do ustalenia; czeka na zwykłe wydanie VT 14 | Dość przepływu wody i mniej startów: najmniejsza suma otwarć zaworów, zawór trzymany, aż pompa stanie, i najkrótszy postój; każde domyślnie wyłączone |
 | 0.5 | cel: do ustalenia | Dane z kotła, tylko odczyt i pokazanie |
 | 0.6 | cel: do ustalenia | Skąd biorą się starty, tylko obserwacja i liczenie |
 | Później | cel: 2027 | Kolejność ustalana przy planowaniu: więcej obiegów, temperatura wody, tryb podobny do termostatu, lepsza znajomość kotła, doradca, nauka po stronie wody, mniej startów, gdy właściciel zdecyduje |

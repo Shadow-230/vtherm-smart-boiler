@@ -289,6 +289,8 @@ Fine-Grained Demand on 2026-12-14 and are kept here as the record.
     valves may already be closing, and a least pause keeps a cold room waiting: scope §3, principle 12,
     rules out both today and changes with the code. How Versatile Thermostat is told of the pause, so that
     Auto-TPI does not learn from it, as in W61.
+  - **Dropped by the owner on 2027-01-01** (`plan-w61-enough-flow.md`): a sure least burn would need the heating, the call and the
+    valves forced, and the boiler's own thermostat still ends most short burns. W4, the least pause, stays.
 - **W3 → VTherm Fine-Grained Demand (2026-12-14). Hysteresis on the heat call** (K4, 2026-11-17;
   ASHRAE Guideline 36): part of W1.
 - **W4 Back with W2 (the owner, 2026-12-28), dropped on 2026-12-15. The restart pause** of 3–5 min after a heating stop (K4,
