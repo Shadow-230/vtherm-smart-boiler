@@ -74,12 +74,14 @@ export interface ReasonInfo {
 /** The starts of a window by trigger (`core/starts.py`'s `StartSplit`): VT's call, the burner's
  * own restart, right after hot water, right after a restart of the boiler's interface (I22.19;
  * 0 where an older plugin does not count it), not told; and the short calls from one or two
- * rooms. */
+ * rooms. W61: right after the plugin's own limit of open valves let go of wanted heat (`hold`; 0
+ * where an older plugin does not count it). */
 export interface StartSplit {
   call: number;
   restart: number;
   hot_water: number;
   interface_restart: number;
+  hold: number;
   unknown: number;
   short_calls: number;
 }
@@ -93,7 +95,11 @@ function startSplit(raw: unknown): StartSplit | null {
   const keys = ["call", "restart", "hot_water", "unknown", "short_calls"] as const;
   if (!keys.every((key) => isCount(r[key]))) return null;
   const split = Object.fromEntries(keys.map((key) => [key, r[key]])) as unknown as StartSplit;
-  return { ...split, interface_restart: isCount(r.interface_restart) ? r.interface_restart : 0 };
+  return {
+    ...split,
+    interface_restart: isCount(r.interface_restart) ? r.interface_restart : 0,
+    hold: isCount(r.hold) ? r.hold : 0,
+  };
 }
 
 const KIND_ORDER: ReasonKind[] = ["problem", "info", "missing", "data", "fine"];
@@ -366,16 +372,21 @@ export function reasonFigures(reason: ReasonInfo, f: ReasonFormat, context: Reas
     figures.push(over == null ? f.t("checks.mean_return", { value }) : f.t("checks.mean_return_days", { value, days: over }));
   }
   const split = reason.triggers;
-  if (split && split.call + split.restart + split.hot_water + split.interface_restart + split.unknown > 0) {
+  // A split put together by hand, or by a page before W61, may lack `hold`: none counted.
+  const hold = split && isCount(split.hold) ? split.hold : 0;
+  if (split && split.call + split.restart + split.hot_water + split.interface_restart + hold + split.unknown > 0) {
     const count = (v: number) => f.number(v, 0);
     const values = {
       call: count(split.call),
       restart: count(split.restart),
       hot_water: count(split.hot_water),
       interface: count(split.interface_restart),
+      hold: count(hold),
       unknown: count(split.unknown),
     };
-    const text = f.t(split.interface_restart > 0 ? "checks.by_trigger_interface" : "checks.by_trigger", values);
+    // W61: each of the two later triggers is named only where one was counted.
+    const key = `checks.by_trigger${split.interface_restart > 0 ? "_interface" : ""}${hold > 0 ? "_hold" : ""}`;
+    const text = f.t(key, values);
     const over = days(reason.triggers_days);
     figures.push(over == null ? text : f.t("checks.by_trigger_days", { days: over, split: text }));
   }

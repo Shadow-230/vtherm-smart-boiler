@@ -1586,7 +1586,8 @@
               "hot_water": "głównie zaraz po ciepłej wodzie",
               "unknown": "przyczyna nieznana",
               "mixed": "brak jednej przyczyny",
-              "interface_restarts": "głównie zaraz po restartach interfejsu kotła"
+              "interface_restarts": "głównie zaraz po restartach interfejsu kotła",
+              "holds": "głównie zaraz po zwolnieniu przez limit otwartych zaworów"
             }
           },
           "starts_method": {
@@ -3095,7 +3096,8 @@
               "hot_water": "Ciepła woda: starty przychodzą zaraz po ładowaniu zasobnika albo poborze wody. Dla ogrzewania nie ma czego zmieniać",
               "unknown": "Nie wiadomo: przy większości startów nie było widać wezwania VT ani ciepłej wody",
               "mixed": "Brak jednej przyczyny: starty dzielą się między wezwania VT, samodzielne starty kotła i ciepłą wodę",
-              "interface_restarts": "Interfejs kotła się restartuje: starty przychodzą zaraz po jego restarcie (wskaźnik restartu). W VT ani w kotle nie ma czego zmieniać; sprawdź zasilanie i połączenie interfejsu"
+              "interface_restarts": "Interfejs kotła się restartuje: starty przychodzą zaraz po jego restarcie (wskaźnik restartu). W VT ani w kotle nie ma czego zmieniać; sprawdź zasilanie i połączenie interfejsu",
+              "holds": "Limit otwartych zaworów wstrzymuje grzanie i znów je zwalnia, a kocioł startuje zaraz potem. Wydłuż „Czekanie przed zatrzymaniem” albo obniż „Start od sumy” w Trybie sterowania; przy przekaźnikach czekaj co najmniej jeden cykl"
             }
           }
         }
