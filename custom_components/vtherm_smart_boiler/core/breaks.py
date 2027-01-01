@@ -47,7 +47,10 @@ a gap in the call. A break the plugin's other holds (W61) began, ending the burn
 out whole, with no cause and no count: it is neither the boiler's nor the rooms'. One of the
 boiler's or of VT's own in which a hold kept wanted heat back later is a rest where its time outside
 the holds already makes it one — the rooms warm again in the morning, the hold at its end —, and
-left out otherwise. An idle hold, nobody wanting heat, changes nothing.
+left out otherwise. An idle hold, nobody wanting heat, changes nothing. So while the limit holds
+wanted heat back and the boiler heats for a circuit with a way of its own for the water, that
+circuit's breaks are left out too, its starts counted all the same: the history does not tell whose
+burn a break ended, and judged by the rooms held back it would read as water too cold.
 
 Each break is counted in the outdoor band (``core.season.band_of``, the bands the diagnosis
 already weighs by) of the outdoor reading as the flame went out; no reading, not a number or
