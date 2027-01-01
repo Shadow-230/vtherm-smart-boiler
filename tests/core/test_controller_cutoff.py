@@ -247,10 +247,30 @@ def test_a_room_that_calls_stands_for_vts_call_only_where_the_rooms_decide() -> 
 
 
 def test_the_helper_on_is_a_call_whether_or_not_the_rooms_decide() -> None:
-    for decide in (True, False):
-        _state, [decision] = run([inputs(0.0, vt_heat=True, rooms_decide=decide)])
+    for asked in (True, False):
+        _state, [decision] = run([inputs(0.0, vt_heat=True, rooms_decide=asked)])
         assert off(decision)
         assert Reason.OUTDOOR_CUTOFF in decision.reasons
+
+
+@pytest.mark.parametrize(
+    ("helper", "decide", "wanted"),
+    [
+        (True, False, True),
+        (True, True, True),
+        (False, True, True),  # VT asks a decider: its helper is off for the hold alone
+        (False, False, False),  # VT asks none: the helper off is VT's own "off", nobody called
+    ],
+)
+def test_heat_wanted_under_the_cutoff_alone_follows_who_decides(
+    helper: bool, decide: bool, wanted: bool
+) -> None:
+    """W61.13, finding 5 (a): what the history takes for a hold of wanted heat (``heat_wanted``,
+    so a day's mark ``cutoff_held`` and ``held_long``) is given for a house with the cut-off
+    alone as it was before W61 where VT asks no decider: only VT's helper on is a call."""
+    _state, [decision] = run([inputs(0.0, vt_heat=helper, rooms_decide=decide)])
+    assert off(decision)
+    assert decision.heat_wanted is wanted
 
 
 def test_no_room_calling_is_no_call_even_where_the_rooms_decide() -> None:
