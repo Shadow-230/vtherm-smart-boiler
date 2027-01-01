@@ -405,8 +405,8 @@ What each check and the building values mean (the sources are here; the screen s
     value, with its source `early`. It gives how far off the value may be (for example ±60 %), its
     likely range and how many of the 21 days it has. With 1 or 2 days it stays `unknown`. It
     stays `unknown` too where the days say too little, a range of ±100 % or wider, as in a mild
-    or very even week. It says what it waits for: more days, colder or milder days, or days that
-    scatter less.
+    or very even week. It says what it waits for: more days, colder or milder days, or a
+    more certain measurement, which more days bring, colder and milder ones.
   - **It is shown only.** The early value decides nothing: the diagnosis, the degree-days, the
     estimate from the boiler's power and the outdoor cut-off's hint wait for a value that counts.
     Control never reads it. Early on, the value rests partly on what is usual for houses and the
@@ -424,8 +424,12 @@ What each check and the building values mean (the sources are here; the screen s
     attribute `source`: `early` means a first, rough value, not a measurement that counts. An
     example is in [13](#automation-examples).
 
-  Nothing about the building is entered: the heat loss and the heating threshold are measured,
-  and until they count the diagnosis says the mild days could not be checked yet.
+  Nothing about the building is entered: the heat loss and the heating threshold are measured. The
+  check of the mild days needs both. Until they count, the diagnosis says what is missing and how
+  far the measuring has got, for example "13 of 21 heating days". After a reset it also says from
+  which day on the days count. Where something else is missing first, it names that instead: the
+  boiler's lowest output, a day of outdoor temperatures in heating weather, or what the measuring
+  itself needs, the burner's modulation and the boiler's highest output.
 - **Resetting a building value, and undoing it.** The reset buttons forget the measured heat loss
   or the heating threshold. Days from before no longer count. A first value comes back after 3
   heating days, and one that counts after 3 weeks of heating at the earliest, often later. Until
@@ -612,7 +616,8 @@ boiler stays with its own control or its thermostat.
     as VT calls for it).
     - Off while it controls the boiler and does not call it, with the reason:
       - nothing calls;
-      - rooms call but VT's central boiler does not;
+      - rooms call but VT's central boiler does not (where Zone Boiler Demand decides and
+        asks for no heat, the page says "Rooms call, Zone Boiler Demand does not ask for heat yet");
       - VT's central boiler waits its activation delay;
       - the boiler reports a fault;
       - VT calls but the outdoor cut-off holds heating off
@@ -679,7 +684,22 @@ morning.
 **With Zone Boiler Demand.** Where the plugin Zone Boiler Demand for Versatile Thermostat is
 installed and enabled, it decides which room calls the boiler, not VT's thresholds. Smart Boiler
 then checks none of this: no list and no repair issue, and those there were go within 5 minutes.
-It also does not advise raising VT's thresholds when starts are frequent.
+When starts are frequent, its advice names Zone Boiler Demand's settings too.
+
+While Zone Boiler Demand decides, the **VT thresholds** tile becomes **Zone Boiler Demand**:
+
+- its answer (**Heat** or **No heat**) and why, in its own words;
+- the power the zones that call by power ask for together, against the power from which they start
+  the boiler (or below which their call ends);
+- the zones that count now;
+- VT's power threshold, with its field for an administrator, because it still starts those zones;
+- VT's device threshold in one line: a reserve, for when Zone Boiler Demand gives no answer.
+
+While it does not decide, or its answer cannot be read, the tile shows VT's two thresholds as
+before, with a note. It does not decide while it waits for VT, VT cannot ask it, another plugin
+decides in VT, or it has no answer. A past moment picked on the chart shows no answer of it.
+The tile only shows: the plugin never controls by it, and
+writes nothing to Zone Boiler Demand.
 
 #### Frequent starts, and what started them
 
@@ -707,13 +727,13 @@ A trigger with more than half of the starts names the likely cause, with what to
 | Cause | What to look at |
 |---|---|
 | VT's set-up: short calls from one or two rooms (a call under 10 minutes) | raise VT's device or power threshold, set its activation delay, or lengthen the rooms' cycle; see the **VT thresholds** tile |
-| VT's frequent calls (more rooms, or longer; with Zone Boiler Demand, any) | VT's activation delay and the rooms' cycle |
+| VT's frequent calls (more rooms, or longer; with Zone Boiler Demand, any) | VT's activation delay and the rooms' cycle; with Zone Boiler Demand also a higher power threshold in VT or a larger hysteresis in its settings |
 | The boiler's smallest flame is above the house's need | nothing to change in VT: the boiler can only switch on and off in this weather |
 | The water warmer than the rooms take | the heating curve may be set too high |
 | The boiler's own restarts, the load not known | either of the two above; the house's heat loss, once known, tells which |
 | Right after hot water | nothing to change for heating |
 | The limit of open valves stops heating and lets go again | lengthen **Wait before the stop**, or lower **Start from a sum of**, in **Control mode**; with relays wait one cycle or more |
-| The boiler starts again as soon as the least pause is over | VT calls almost without a break: lengthen **How long the pause lasts**, and look at the thresholds and activation delay of VT's central boiler |
+| The boiler starts again as soon as the least pause is over | VT calls almost without a break: lengthen **How long the pause lasts**, and look at the thresholds and activation delay of VT's central boiler, or at Zone Boiler Demand's settings if you use it |
 | The boiler's interface restarts | nothing to change in VT or the boiler: look at the interface's power supply and connection |
 
 The journal's entry for the warning or the alarm shows it under **Why** ([4.12](#412-the-smart-boiler-page-and-cards)),
@@ -2810,10 +2830,10 @@ evidence is kept at the event only, on the newest 100 entries, and is in the dia
   hysteresis drift where the burns end with VT's call, or a circuit's water too hot where no
   circuit's own flow is measured — is folded apart as **not applicable**, with why.
 - The signals' health.
-- The building values with where they come from: a value you entered always wins, a measured one is
-  fitted from the monitored days. While a value does not count yet, the page shows how far the
-  measuring has got: the heating days against the 21 a value that counts needs, and the outdoor
-  spread of those days against 8 K.
+- The building values with where they come from: the plugin measures them itself from the
+  monitored days, and there is nothing to enter. While a value does not count yet, the page shows
+  how far the measuring has got: the heating days against the 21 a value that counts needs, and
+  the outdoor spread of those days against 8 K.
   - The heat loss, from 3 heating days, shows an early value with the chip "Early", its likely
     range and accuracy, and says that nothing uses it yet. Before that it shows "—" and
     "1 of 3 heating days for a first value; the plugin uses it from 21 days". Where the week was too mild or
@@ -2878,7 +2898,8 @@ evidence is kept at the event only, on the newest 100 entries, and is in the dia
   **on**, **off: no heat for this circuit now**, **its device is out of reach**, **being given
   back** or **given back**.
 - **Whose water the boiler gives**, in a house where any circuit has water of its own:
-  - **Boiler water set by: …** with the circuits or **main curve** and the rooms calling now.
+  - **Boiler water set by: …** with the circuits or **main curve** and the rooms calling now on
+    that water.
   - **the water is held after the last call from: …** while no room calls but the hold runs.
   - **No call sets the boiler's water now; it waits** where nobody calls.
   - **The boiler heats only the circuit it mixes itself: …** with its setpoint, where only the rooms
@@ -3028,6 +3049,9 @@ evidence is kept at the event only, on the newest 100 entries, and is in the dia
   `number.set_value`. Under them the tile lists the rooms that cannot start the boiler alone and
   waited for it, the others folded under **Show all**
   ([4.3](#43-when-heating-goes-on-and-off)). A threshold of 0 shows as off.
+- Where Zone Boiler Demand decides, the tile is **Zone Boiler Demand** instead: its answer, why,
+  the power its zones ask for against the power that starts the boiler, and VT's power
+  threshold; VT's device threshold only as a reserve ([4.3](#43-when-heating-goes-on-and-off)).
 - With a device threshold of 1, a single valve held slightly open at its setpoint keeps the boiler
   running.
 
@@ -3136,7 +3160,7 @@ last 24 h** and **Boiler: burner modulation** always show the last 24 h.
   would; the plugin writes nothing there;
 - forgets a measured building value with the plugin's own reset buttons, and undoes that
   ([4.1](#41-monitoring-and-the-boiler-diagnosis)): it is fitted again from the days that start
-  after that, while a value you entered stays and wins. Only an administrator may do either;
+  after that. Only an administrator may do either;
   the page asks first, and says what it costs;
 - uses your own hot-water entities on the **Hot water** tile — the setpoint and the on/off —
   through Home Assistant's own actions, and makes a **Heat hot water now** request, which writes
@@ -3403,7 +3427,7 @@ The plugin has no MCP code of its own: Home Assistant serves its tools.
 | Boiler status | whether the burner is on and its modulation, flow and return water, the outdoor temperature, the water pressure, hot water, the state of control with its reasons and what blocks it. Also the restarts of the boiler's interface, and the boiler's failed ignitions and flame losses |
 | Boiler alarms | the alarms and warnings on now, with their reasons, since when and their evidence, the alarms that cannot be judged now and why, and the six check points. The warning about the outdoor sensor names that sensor and the rooms VT has cut |
 | Boiler journal | what the plugin noted and why, newest first — the last 24 hours by default, at most 7 days |
-| Boiler burner | starts per hour, the median burn, short burns, burner hours, and the boiler diagnosis with its reasons, the days each figure covers, its method and why it is provisional |
+| Boiler burner | starts per hour, the median burn, short burns, burner hours, and the boiler diagnosis with its reasons, the days each figure covers, its method and why it is provisional. Where the mild days are not checked yet, what is missing and how far the measuring has got |
 | Boiler analyses | what the tab **Analyses** shows: the burner's starts of the last 28 days, by day and by hour, and this week against the week before. Also the gas against the weather over all days kept, up to a year, watched and under control |
 | Heating curve | the curve's slope and shift, the water it gives now, the lowest and highest water, and the suggested minimum flow temperature for mild weather |
 | Rooms and the boiler | each VT thermostat as the boiler sees it: calling now, its circuit, whether it needs heat most there, how far it is below its setpoint, its window |
@@ -3426,6 +3450,11 @@ For each circuit behind a mixing valve, it tells its water now, the mixed water,
 was last told (°C or %) and the drive's state. It also tells which of the six rules holds a valve
 run by position (`rule`, as in Control state), and whether the valve is closed for safety or does
 not close.
+
+Where Zone Boiler Demand is set up, the Boiler status tool also tells what it says
+(`zone_boiler_demand`): whether it decides, its answer and reason, and how many zones count. It
+also tells the power its zones that call by power ask for, the power from which they start the
+boiler and the power below which their call ends. It names no zone.
 
 The Boiler settings tool tells the least pause (`least_pause`): whether it is on, whether the value
 can be used, the minutes, whether it holds heat back now and when it ends.

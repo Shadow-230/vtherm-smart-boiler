@@ -82,8 +82,6 @@ CHECKS_NEEDED_NON_CONDENSING = 2  # of 3: condensing is no check
 # government's blind trial of heat-loss meters the 7-day method scattered ±33 % (CVRMSE 24 %),
 # the 21-day ones 15–28 % (TEST, 2022, p. 92); IEA EBC Annex 71 asks about 3 weeks.
 FIRM_HEATING_DAYS = 21
-# S-17: the load was not judged because the building model is only an estimate.
-ESTIMATE_ONLY = "estimate_only"
 # "Good condensing" by fuel: the share of heating burn time below the fuel's condensing line,
 # about 6 points under what outdoor-reset control reached in Butcher's study (BNL 2004: 96 % of
 # the season's load condensing on gas, 90 % on propane, 80 % on oil; SWA 2012: over 96 % when
@@ -155,6 +153,19 @@ class ProvisionalCause(StrEnum):
     SEASON_NOT_SEEN = "season_not_seen"  # less than ``FIRM_SEASON_SEEN`` of the season seen
 
 
+class LoadMissing(StrEnum):
+    """Why the load was not judged against the boiler's lowest output: the one input to see to
+    first — what the user can set before what the plugin measures itself over the heating days
+    (``LoadBasis.missing``). Nothing of the house is entered (I14.11)."""
+
+    MIN_POWER = "min_power_missing"  # the boiler's lowest output, a setting
+    OUTDOOR = "outdoor_missing"  # under a day of outdoor temperature in heating weather
+    HEAT = "heat_not_known"  # no modulation or highest output: the house cannot be measured
+    HOUSE = "house_not_measured"  # the heat loss and the heating threshold
+    HEAT_LOSS = "heat_loss_not_measured"
+    HEATING_THRESHOLD = "heating_threshold_not_measured"
+
+
 class ReasonKind(StrEnum):
     PROBLEM = "problem"  # a problem found: the boiler is worth a look
     INFO = "info"  # a finding to know, not a problem
@@ -172,8 +183,8 @@ class Reason:
     limit: float | None = None
     # For a value between two limits, the upper one.
     upper: float | None = None
-    # Where a code says more: why a check was not made (``ESTIMATE_ONLY``).
-    detail: str | None = None
+    # Where a code says more: what the load check lacks.
+    detail: LoadMissing | None = None
     # I13.5: beside the start loss, the share of burns under 3 minutes, where known.
     very_short_share: float | None = None
     # Beside the start loss, the share of burns under the short burn (10 minutes).
@@ -344,15 +355,17 @@ def load_below_min_share(
 class LoadBasis:
     """What the load check rests on (S-17): the building model when it is trusted — both
     values entered, or measured or learned with confidence — and the boiler's minimum power.
-    ``estimate_only``: with a minimum power, a model exists but only from rule-of-thumb
-    defaults or uncertain values; it decides nothing, and the diagnosis says so.
-    ``min_to_design``: the boiler's lowest output against the house's design load, where both
-    are known."""
+    ``loss_known`` and ``threshold_known``: which of the model's two values is trusted;
+    ``heat_known``: whether the boiler's heat can be told from its modulation and outputs, as
+    measuring the house needs. ``min_to_design``: the boiler's lowest output against the house's
+    design load, where both are known."""
 
     model: LoadModel | None = None
     min_power_kw: float | None = None
-    estimate_only: bool = False
     min_to_design: float | None = None
+    loss_known: bool = False
+    threshold_known: bool = False
+    heat_known: bool = True
 
     @property
     def crossover(self) -> float | None:
@@ -362,17 +375,35 @@ class LoadBasis:
             return None
         return self.model.outdoor_at_load(self.min_power_kw)
 
+    def missing(self, outdoor_known: bool) -> LoadMissing | None:
+        """What the load check lacks, ``outdoor_known``: whether any outdoor temperature is;
+        ``None`` where it lacks nothing of these."""
+        if self.min_power_kw is None:
+            return LoadMissing.MIN_POWER
+        if not outdoor_known:
+            return LoadMissing.OUTDOOR
+        if self.model is not None:
+            return None
+        if not self.heat_known:
+            return LoadMissing.HEAT
+        if self.loss_known:
+            return LoadMissing.HEATING_THRESHOLD
+        return LoadMissing.HEAT_LOSS if self.threshold_known else LoadMissing.HOUSE
+
     @classmethod
-    def from_parameters(cls, parameters: ParameterSet) -> LoadBasis:
-        model = trusted_load_model(parameters)
-        min_power = parameters.value(ParameterKey.BOILER_MIN_POWER)
-        estimate = (
-            model is None
-            and min_power is not None
-            and LoadModel.from_parameters(parameters) is not None
-        )
+    def from_parameters(cls, parameters: ParameterSet, *, modulation: bool = True) -> LoadBasis:
+        """``modulation``: whether the burner's modulation is mapped."""
         sizing = Sizing.from_parameters(parameters)
-        return cls(model, min_power, estimate, None if sizing is None else sizing.min_to_design)
+        min_power = parameters.value(ParameterKey.BOILER_MIN_POWER)
+        max_power = parameters.value(ParameterKey.BOILER_MAX_POWER)
+        return cls(
+            trusted_load_model(parameters),
+            min_power,
+            None if sizing is None else sizing.min_to_design,
+            trusted(parameters.get(ParameterKey.LOSS_COEFFICIENT).effective()),
+            trusted(parameters.get(ParameterKey.HEATING_THRESHOLD).effective()),
+            modulation and min_power is not None and max_power is not None,
+        )
 
 
 def assess(
@@ -382,7 +413,7 @@ def assess(
     load_below_min: Share | None,
     options: DiagnosisOptions | None = None,
     *,
-    load_estimate_only: bool = False,
+    load_missing: LoadMissing | None = None,
     burner_signal: bool = True,
     mean_return: float | None = None,
     min_to_design: float | None = None,
@@ -404,7 +435,7 @@ def assess(
     the return is not mapped, ``mean_return`` the return's mean over the same burn time, and
     ``condensing_return`` the return below which the boiler condenses; ``load_below_min`` is
     ``None`` without a trusted load model, a minimum power or outdoor data —
-    ``load_estimate_only`` when only the model's trust was lacking (S-17) — ``min_to_design``
+    ``load_missing`` which of them is to be seen to first (S-17) — ``min_to_design``
     the boiler's lowest output against the design load, ``crossover`` the outdoor temperature
     above which the house needs less than that output and ``min_power_kw`` the output, where
     known. ``burner_signal``: whether a flame signal is mapped at all (S-43). ``heating_days``:
@@ -484,7 +515,7 @@ def assess(
     )
     for counted, found in (
         _condensing_check(condensing, opts, mean_return, condensing_return, mean_return_days),
-        _load_check(load_below_min, opts, load_estimate_only, beside_load, fast, breaks),
+        _load_check(load_below_min, opts, load_missing, beside_load, fast, breaks),
     ):
         made += counted
         reasons += found
@@ -664,13 +695,14 @@ class _LoadFigures:
 def _load_check(
     load_below_min: Share | None,
     opts: DiagnosisOptions,
-    estimate_only: bool,
+    missing: LoadMissing | None,
     figures: _LoadFigures,
     fast_cycles: bool = False,
     breaks: BreakBands | None = None,
 ) -> tuple[int, list[Reason]]:
     """The share of heating time with the load below the boiler's minimum power: unknown is
-    named (a rule-of-thumb model saying so, S-17); often below is information — the boiler must
+    named with what it lacks (S-17) — nothing of the house or the boiler: too little outdoor
+    temperature known; often below is information — the boiler must
     then switch on and off — and a problem where the boiler's minimum is ``large_min_power`` of
     the design load or more, or the boiler cycles fast; rarely is fine, in between information
     with both limits. The figures beside each. I20.2: often below, with ``breaks`` looked at,
@@ -678,12 +710,8 @@ def _load_check(
     leading is information; the water warmer than the rooms need, or too cold, as fast cycles;
     none leading, information."""
     if load_below_min is None or load_below_min.value is None:
-        missing = Reason(
-            ReasonCode.LOAD_UNKNOWN,
-            ReasonKind.MISSING,
-            detail=ESTIMATE_ONLY if estimate_only else None,
-        )
-        return 0, [missing]
+        lacks = missing or LoadMissing.OUTDOOR
+        return 0, [Reason(ReasonCode.LOAD_UNKNOWN, ReasonKind.MISSING, detail=lacks)]
     value = load_below_min.value
     upper: float | None = None
     limit = opts.below_min_power_share

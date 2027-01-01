@@ -104,6 +104,7 @@ from .core.vt_safety import (
     follow,
 )
 from .core.water_path import relay_path, valve_reading, widest_valve
+from .core.zone_boiler_demand import DemandNow, demand_now
 from .core.zone_call import VtThresholds, ZoneLoad
 from .core.zones import room_trusted
 from .vtherm_attributes import RUNTIME_MEMBERS, live_zone
@@ -498,6 +499,38 @@ def zone_boiler_demand_set_up(hass: HomeAssistant) -> bool:
         hass.config_entries.async_entries(domain, include_ignore=False, include_disabled=False)
         for domain in ZONE_BOILER_DEMAND_DOMAINS
     )
+
+
+def zone_boiler_demand_heat_call(hass: HomeAssistant) -> tuple[str, str | None] | None:
+    """Where Zone Boiler Demand is set up: its domain, with its heat call — the binary sensor that
+    shows its answer to VT — found in Home Assistant's entity registry by its unique ID, never by
+    name; ``None`` in its place where there is none or it is disabled. ``None`` where the plugin is
+    not set up. Shown only (the owner, 2027-01-01): never for control."""
+    registry = er.async_get(hass)
+    found: tuple[str, str | None] | None = None
+    for domain in ZONE_BOILER_DEMAND_DOMAINS:
+        for entry in hass.config_entries.async_entries(
+            domain, include_ignore=False, include_disabled=False
+        ):
+            entity_id = registry.async_get_entity_id(
+                "binary_sensor", domain, f"{entry.entry_id}_heat_call"
+            )
+            entity = registry.async_get(entity_id) if entity_id else None
+            if entity is not None and entity.disabled_by is None:
+                return domain, entity.entity_id
+            found = found or (domain, None)
+    return found
+
+
+def read_zone_boiler_demand(hass: HomeAssistant) -> DemandNow | None:
+    """What Zone Boiler Demand says of the boiler now (``core.zone_boiler_demand``), for the AI
+    assistants and the diagnostics — the page reads the same state in the browser; ``None`` where
+    it is not set up. Never for control."""
+    set_up = zone_boiler_demand_heat_call(hass)
+    if set_up is None:
+        return None
+    state = hass.states.get(set_up[1]) if set_up[1] else None
+    return DemandNow() if state is None else demand_now(state.state, state.attributes)
 
 
 def vt_climates_registered(hass: HomeAssistant) -> bool:

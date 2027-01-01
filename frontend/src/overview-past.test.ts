@@ -151,6 +151,15 @@ describe("the Overview at a picked moment of the last 24 h", () => {
     expect(shown.legend.join(" | ")).not.toContain("not known now");
   });
 
+  it("tells the tile of VT's thresholds, where Zone Boiler Demand answers only for now", async () => {
+    for (const [options, past] of [[{}, false], [{ history: RECORDED, at }, true]] as const) {
+      const shown = await mount(today({}), options);
+      const tile = shown.root.querySelector("vtherm-smart-boiler-vt-thresholds") as HTMLElement & { past: boolean };
+      expect(tile.past).toBe(past);
+      shown.element.remove();
+    }
+  });
+
   it("is the same with Signal problems of today absent, not a map, or empty", async () => {
     for (const problems of [undefined, null, "stale", ["flame"], {}]) {
       const shown = await mount(today(problems), { history: RECORDED, at });

@@ -34,6 +34,9 @@ are GitHub pre-releases.
   the boiler through a circuit run by other automation and turn **Gives no heat** on.
 - **Low-flow warning**: once the flame is known to be out, it waits 10 minutes, not 5, so that the
   pump's ordinary run-on after a stop does not warn. While the burner burns it keeps 5.
+- **Zone Boiler Demand on the Overview**: where that plugin decides, its answer, why, and what its
+  zones ask for take the place of the **VT thresholds** tile, and the line at the top names it while
+  it asks for no heat though rooms call. Shown only: control never reads it.
 
 ### Fixed
 
@@ -41,6 +44,11 @@ are GitHub pre-releases.
   hold of the plugin's own (the outdoor cut-off, the limit of open valves) as the reason while VT
   would call, or a held circuit asks; a lock is always named. Before, the cut-off was named where
   VT's own thresholds would not have called either.
+- **Whose water the boiler gives**: the line "Calling now" says it means the rooms on that water.
+  Before, it could read as every room that calls.
+- **Mild days not checked**: the boiler diagnosis now says what is missing and, while the house is
+  measured, how far that has got, such as "13 of 21 heating days". Before, it always named the same
+  three inputs, and some texts told you to enter the heat loss, which the plugin only measures.
 
 ## [0.3.3] — 2027-01-01
 

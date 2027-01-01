@@ -96,11 +96,10 @@ class ResetCorrectionButton(ControlEntity, ButtonEntity):
 
 class ResetMeasuredButton(SmartBoilerEntity, ButtonEntity):
     """Forgets one measured building value — the heat loss or the heating threshold — which is
-    then fitted again from the days that start after the press only (P-90). An entered value
-    stays, and wins as before; no option changes, so nothing is reloaded or handed back. W34-D2:
-    an administrator's press, or an automation's — one press costs weeks of days, so any other
-    person is refused; it can be undone (``RestoreMeasuredButton``) and goes into the journal
-    with who pressed."""
+    then fitted again from the days that start after the press only (P-90). No option
+    changes, so nothing is reloaded or handed back. W34-D2: an administrator's press, or an
+    automation's — one press costs weeks of days, so any other person is refused; it can be undone
+    (``RestoreMeasuredButton``) and goes into the journal with who pressed."""
 
     _attr_entity_category = EntityCategory.CONFIG
 
