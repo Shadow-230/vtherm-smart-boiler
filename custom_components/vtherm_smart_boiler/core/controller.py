@@ -584,6 +584,9 @@ class ControlConfig:
     outdoor_cutoff: CutoffConfig | None = None
     # W61: the guard of open valves — ``None``: off, as in the settings at first.
     valve_guard: GuardConfig | None = None
+    # A bypass or a low-loss header: the water always has a way, so shut valves end no burn before
+    # the guard's own wait (``core.valve_guard``, rule 6b).
+    bypass: bool = False
     # W4: the least pause after heating — ``None``: off, as in the settings at first.
     least_pause: PauseConfig | None = None
     # W9: the last valves held open until the boiler's pump stops. Here it only has the rooms'
@@ -1440,6 +1443,7 @@ def _follow_guard(
         heating=heating,
         opening_s=opening_time_s(vt_delay_s, option.opening_min),
         unread_ways=unread_ways,
+        bypass=config.bypass,
     )
 
 

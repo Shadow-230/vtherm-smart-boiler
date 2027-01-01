@@ -2946,6 +2946,7 @@ def parse_control(
         outside_zones=installation.outside_zones,
         outdoor_cutoff=cutoff,
         valve_guard=valve_guard,
+        bypass=installation.boiler.bypass,
         least_pause=least_pause,
         hold_last_valves=data.get(HOLD_LAST_VALVES) is True,  # W9
     )

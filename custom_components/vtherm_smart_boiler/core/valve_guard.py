@@ -25,7 +25,8 @@ rules, by ``docs/en/development/plans/plan-w61-enough-flow.md`` (the owner's yes
    hold never comes later than the low-flow warning of a burning boiler (``core.alarms``). Every
    device must be read and shut without a break: a relay that is on, or a valve the plugin holds
    open, is a way for the water; a device its water does not reach (rule 10) is none. A device that
-   cannot be read, or a room that names none, may be a way: rule 6 alone then counts.
+   cannot be read, or a room that names none, may be a way, and a bypass or a low-loss header is
+   one (no such warning comes there): rule 6 alone then counts.
 7. Short of X, but reached with every relay that is on counted in full: a relay is still opening,
    an ordinary start (``opening``; R5, R12).
 8. Else the hold is a lock (``locked``) where a room that asks has an opening that cannot be read,
@@ -72,8 +73,9 @@ OPENING_MIN_MIN, OPENING_MAX_MIN, OPENING_DEFAULT_MIN = 0, 10, 3
 # relay — in the trials a shorter wait added starts there, up to 93 a day (fact 36). The bounds
 # are the plugin's own, provisional (K4).
 WAIT_MIN_MIN, WAIT_MAX_MIN, WAIT_DEFAULT_MIN, WAIT_DEFAULT_RELAY_MIN = 1, 15, 2, 10
-# Rule 6b: the longest burn against valves that are all shut, the low-flow warning's wait while the
-# burner burns (``core.alarms.LOW_FLOW_BURNING_S``). The owner's, 2027-01-01.
+# Rule 6b: the longest burn with every device read and shut, the low-flow warning's wait while the
+# burner burns (``core.alarms.LOW_FLOW_BURNING_S``). A device not read, or a room that names none,
+# leaves the wait W alone to count. The owner's, 2027-01-01.
 SHUT_HOLD_S = 180.0
 # At most this much of VT's activation delay counts as the opening time, where it is longer than
 # the plugin's own field (R2). The plugin's own, provisional (K4): about the longest opening time
@@ -394,12 +396,14 @@ def follow_guard(
     heating: bool,
     opening_s: float,
     unread_ways: Sequence[str] = (),
+    bypass: bool = False,
 ) -> GuardState:
     """The guard after this step (the module's rules): from the ``previous`` state, the option
     (``config``; ``None``: off), the ``rooms`` as they read now, whether the plugin heated for the
     rooms at the last step (``heating``: not only for a circuit that passes the guard), the
-    actuators' opening time (``opening_s``, from ``opening_time_s``), and the circuits whose "its
-    way is open" cannot be read (``unread_ways``). Never raises."""
+    actuators' opening time (``opening_s``, from ``opening_time_s``), the circuits whose "its way
+    is open" cannot be read (``unread_ways``), and whether the house has a bypass or a low-loss
+    header (``bypass``: rule 6b is left out). Never raises."""
 
     def since(status: GuardStatus) -> float:
         return _kept(previous.since if status is previous.status else None, now)
@@ -430,7 +434,7 @@ def follow_guard(
     if heating:
         if counted < stop - _EPSILON and all_read:
             below_since = _kept(previous.below_since, now)
-        if all_read and _all_shut(rooms, devices):
+        if all_read and not bypass and _all_shut(rooms, devices):
             shut_since = _kept(previous.shut_since, now)
         # Both kept through the step that ends the burn: a caller that heats on stays held.
         free = (below_since is None or now - below_since < wait_min * MINUTE - _EPSILON) and (
