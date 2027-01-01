@@ -19,20 +19,30 @@
       },
       "mode": {
         "title": "Tryb sterowania",
-        "description": "Co wtyczka robi z kotłem: pełne sterowanie, wł./wył. albo samo monitorowanie. Sterowanie jest wyłączone, dopóki nie włączysz go w opcjach integracji.{cutoff_hint}",
+        "description": "Co wtyczka robi z kotłem: pełne sterowanie, wł./wył. albo samo monitorowanie. Sterowanie jest wyłączone, dopóki nie włączysz go w opcjach integracji.{cutoff_hint}{guard_notes}",
         "data": {
           "control_mode": "Tryb sterowania",
           "off_setpoint": "Nastawa „wyłączone”",
           "outdoor_cutoff": "Odcięcie zewnętrzne",
           "outdoor_cutoff_temperature": "Próg odcięcia",
-          "outdoor_cutoff_band": "Pasmo odcięcia"
+          "outdoor_cutoff_band": "Pasmo odcięcia",
+          "valve_guard": "Start dopiero przy otwartych zaworach",
+          "valve_guard_start": "Start od sumy",
+          "valve_guard_stop": "Stop poniżej sumy",
+          "valve_guard_opening_min": "Czas otwierania siłownika przekaźnika",
+          "valve_guard_wait_min": "Czekanie przed zatrzymaniem"
         },
         "data_description": {
           "control_mode": "Bez wartości domyślnej: wybierasz świadomie. Pokazane są tylko tryby, które umie Twoje połączenie.",
           "off_setpoint": "Nastawa, która ma wyłączać grzanie, gdy nie ma przełącznika grzania; domyślnie {off_setpoint_default}. Niska nastawa może nie zatrzymać pompy. Jeszcze nie zapisywana: ta wersja wymaga przełącznika grzania.",
           "outdoor_cutoff": "Domyślnie włączone: powyżej progu centralne ogrzewanie zostaje wyłączone, nawet gdy VT woła, także przeciw mrozowi. Ciepła woda grzeje dalej, obieg sterowany inną automatyką też. Potrzebny czujnik zewnętrzny lub encja pogody w „Ogrzewaniu”.",
           "outdoor_cutoff_temperature": "Domyślnie {cutoff_default}. Czujnik w słońcu lub w ciepłym miejscu zawyża odczyt i trzyma grzanie wyłączone: zamontuj go w cieniu. Po utracie czujnika odcięcie trzyma jeszcze godzinę, potem puszcza albo decyduje encja pogody. Źródło, które milczy 6 godzin, też puszcza.",
-          "outdoor_cutoff_band": "Grzanie wraca, gdy na zewnątrz jest o tyle chłodniej niż próg; domyślnie {cutoff_band_default}. Gdy odcięcie wstrzymuje grzanie, samouczenie VT może uczyć się z cykli bez ciepła: w ciepłe dni lepiej wyłącz to uczenie."
+          "outdoor_cutoff_band": "Grzanie wraca, gdy na zewnątrz jest o tyle chłodniej niż próg; domyślnie {cutoff_band_default}. Gdy odcięcie wstrzymuje grzanie, samouczenie VT może uczyć się z cykli bez ciepła: w ciepłe dni lepiej wyłącz to uczenie.",
+          "valve_guard": "Kocioł rusza dopiero, gdy zawory pokoi są razem dość otwarte. Nie zastępuje obejścia. Pokój, który woła sam, a otwiera się za mało albo jego zaworu nie da się odczytać, nie dostanie ciepła, także w mróz.",
+          "valve_guard_start": "Otwarcia wszystkich zaworów razem, w procentach. Otwarty przekaźnik to 100. Wybierz nie więcej, niż może się otworzyć pokój, który ma móc wołać sam.",
+          "valve_guard_stop": "Poniżej tej sumy grzanie staje, gdy minie ustawiony tu czas czekania. Co najmniej 10 mniej niż pierwsza liczba; na początek mniej więcej połowa.",
+          "valve_guard_opening_min": "Przekaźnik to otwarty zawór dopiero po takim czasie od włączenia. Używany tylko, gdy opóźnienie załączenia kotła w Versatile Thermostat to 0; inaczej liczy się tamto, do 5 minut. Siłowniki termiczne: 3 do 5 minut.",
+          "valve_guard_wait_min": "Jak długo suma może być poniżej drugiej liczby, zanim grzanie stanie. Przy przekaźnikach 10 minut: krócej to dużo więcej startów. Przy zaworach w procentach wystarczą 2 minuty."
         }
       },
       "interface": {
@@ -269,6 +279,8 @@
           "max_flow": "Najwyższa temperatura wody",
           "fixed_temperature": "Nastawa zaworu",
           "request_entity": "Obieg prosi o ciepło",
+          "own_way": "Ma własną drogę dla wody",
+          "own_way_entity": "Jego droga jest otwarta",
           "needed_temperature": "Potrzebna temperatura wody",
           "needed_entity": "Potrzebna temperatura wody (encja)",
           "flow_entity": "Czujnik zasilania obiegu",
@@ -307,6 +319,8 @@
           "max_flow": "Bez mieszacza ogranicza wodę z kotła dla całego domu; za niska: pokoje marzną. Podłoga: najwyżej {screed_max}, w asfalcie lanym {asphalt_max}; za wymiennikiem ciepła dodaj jego różnicę i załóż za nim ogranicznik. Po oddaniu obowiązuje tylko maksimum kotła.",
           "fixed_temperature": "Temperatura ustawiona na termostatycznym zaworze mieszającym; wymagana dla tego typu. Mówi pokojom, jaką wodę dostają: niższą z wody kotła i tej nastawy.",
           "request_entity": "Encja włączona, gdy własny sterownik obiegu chce ciepła; kocioł grzeje wtedy dla niego jak dla pokoju. Gdy nie da się jej odczytać, nie prosi o nic.",
+          "own_way": "Żądanie tego obiegu omija limit otwartych zaworów. Zaznacz tylko, gdy jego zawór na pewno jest wtedy otwarty, np. przy zasobniku. Bez tego zasobnik zostaje zimny, gdy zawory pokoi są zamknięte.",
+          "own_way_entity": "Opcjonalnie: czujnik, przełącznik, pomocnik lub zawór, który jest włączony albo otwarty, gdy woda może tam płynąć. Tylko wtedy żądanie przechodzi. Gdy nie da się go odczytać, żądanie czeka, a alarm to powie.",
           "needed_temperature": "Tylko dla obiegu, który zawsze potrzebuje wody cieplejszej niż z krzywej, np. nagrzewnica albo zasobnik: gdy prosi, woda ma co najmniej tyle. Przy podłodze zostaw puste i podaj wyżej, czy obieg ma mieszacz.",
           "needed_entity": "Encja podająca wodę, której obieg potrzebuje teraz, bez dodatku. Gdy wybierzesz wodę tego obiegu, liczy się wyższa z tych dwóch. Gdy nie da się jej odczytać, zastępuje ją inna woda tego obiegu.",
           "flow_entity": "Zawór prowadzony przez wtyczkę go wymaga: za gorąco przez minutę albo brak odczytu i zawór się zamyka. Własne zasilanie obiegu: za jego zaworem albo za buforem lub sprzęgłem. Puste: obieg prosto z kotła używa zasilania kotła. Nigdy zasilanie samego kotła.",
@@ -496,6 +510,11 @@
       "outdoor_cutoff_temperature_out_of_range": "Wybierz próg odcięcia od {cutoff_min} do {cutoff_max}.",
       "outdoor_cutoff_band_out_of_range": "Wybierz pasmo odcięcia od {cutoff_band_min} do {cutoff_band_max}.",
       "outdoor_cutoff_below_floor": "Grzanie wróciłoby dopiero poniżej {cutoff_floor}: podnieś próg albo zmniejsz pasmo.",
+      "valve_guard_no_opening": "Żaden pokój nie mówi, jak bardzo otwarte są jego zawory, więc limit nigdy nie zostałby spełniony i grzanie by nie ruszyło. Włącz go tylko tam, gdzie VT steruje zaworami w procentach lub przekaźnikami.",
+      "valve_guard_start_out_of_range": "Wybierz sumę startu od {guard_start_min} do {guard_start_max}.",
+      "valve_guard_stop_out_of_range": "Wybierz sumę stopu od {guard_stop_min} do {guard_stop_max}: co najmniej 10 mniej niż suma startu.",
+      "valve_guard_opening_out_of_range": "Wybierz czas otwierania od {guard_opening_min} do {guard_opening_max}.",
+      "valve_guard_wait_out_of_range": "Wybierz czekanie od {guard_wait_min} do {guard_wait_max}.",
       "thermostat_setpoint_same_as_read_back": "Nastawa termostatu i nastawa odebrana przez kocioł to jedna encja: wybierz nastawę termostatu w Interfejsie kotła albo nastawę kotła w sekcji Ogrzewanie.",
       "read_back_in_another_role": "Jedna encja nie może być jednocześnie odczytem zwrotnym — nastawą albo włączeniem grzania odebranym przez kocioł, w sekcji Ogrzewanie — i inną encją ustawień: encją obiegu, pogody, pomocnikiem albo progiem VT, albo encją, którą sterowanie zapisuje. Sterowanie oceniałoby swoje zapisy po złej wartości. Wybierz osobną encję dla każdej roli.",
       "setpoint_step_too_coarse": "Ta encja przyjmuje wartości co ponad {step_limit}: zaokrąglona wartość wyglądałaby na zignorowaną. Wybierz encję o drobniejszym kroku.",
@@ -601,14 +620,19 @@
       },
       "mode": {
         "title": "Tryb sterowania",
-        "description": "{now}Co wtyczka robi z kotłem: pełne sterowanie, wł./wył. albo samo monitorowanie. Wybór trybu niczego nie włącza: robi to pole „Sterowanie włączone”, widoczne tu, gdy sterowanie jest ustawione.{waits}{cutoff_hint}",
+        "description": "{now}Co wtyczka robi z kotłem: pełne sterowanie, wł./wył. albo samo monitorowanie. Wybór trybu niczego nie włącza: robi to pole „Sterowanie włączone”, widoczne tu, gdy sterowanie jest ustawione.{waits}{cutoff_hint}{guard_notes}",
         "data": {
           "control_on": "Sterowanie włączone",
           "control_mode": "Tryb sterowania",
           "off_setpoint": "Nastawa „wyłączone”",
           "outdoor_cutoff": "Odcięcie zewnętrzne",
           "outdoor_cutoff_temperature": "Próg odcięcia",
-          "outdoor_cutoff_band": "Pasmo odcięcia"
+          "outdoor_cutoff_band": "Pasmo odcięcia",
+          "valve_guard": "Start dopiero przy otwartych zaworach",
+          "valve_guard_start": "Start od sumy",
+          "valve_guard_stop": "Stop poniżej sumy",
+          "valve_guard_opening_min": "Czas otwierania siłownika przekaźnika",
+          "valve_guard_wait_min": "Czekanie przed zatrzymaniem"
         },
         "data_description": {
           "control_on": "Włączone: wtyczka steruje kotłem; wyłączone: od razu oddaje kocioł. Działa po „Zapisz i zakończ”; gdy coś blokuje sterowanie, stan sterowania mówi dlaczego.",
@@ -616,7 +640,12 @@
           "off_setpoint": "Nastawa, która ma wyłączać grzanie, gdy nie ma przełącznika grzania; domyślnie {off_setpoint_default}. Niska nastawa może nie zatrzymać pompy. Jeszcze nie zapisywana: ta wersja wymaga przełącznika grzania.",
           "outdoor_cutoff": "Domyślnie włączone: powyżej progu centralne ogrzewanie zostaje wyłączone, nawet gdy VT woła, także przeciw mrozowi. Ciepła woda grzeje dalej, obieg sterowany inną automatyką też. Potrzebny czujnik zewnętrzny lub encja pogody w „Ogrzewaniu”.",
           "outdoor_cutoff_temperature": "Domyślnie {cutoff_default}. Czujnik w słońcu lub w ciepłym miejscu zawyża odczyt i trzyma grzanie wyłączone: zamontuj go w cieniu. Po utracie czujnika odcięcie trzyma jeszcze godzinę, potem puszcza albo decyduje encja pogody. Źródło, które milczy 6 godzin, też puszcza.",
-          "outdoor_cutoff_band": "Grzanie wraca, gdy na zewnątrz jest o tyle chłodniej niż próg; domyślnie {cutoff_band_default}. Gdy odcięcie wstrzymuje grzanie, samouczenie VT może uczyć się z cykli bez ciepła: w ciepłe dni lepiej wyłącz to uczenie."
+          "outdoor_cutoff_band": "Grzanie wraca, gdy na zewnątrz jest o tyle chłodniej niż próg; domyślnie {cutoff_band_default}. Gdy odcięcie wstrzymuje grzanie, samouczenie VT może uczyć się z cykli bez ciepła: w ciepłe dni lepiej wyłącz to uczenie.",
+          "valve_guard": "Kocioł rusza dopiero, gdy zawory pokoi są razem dość otwarte. Nie zastępuje obejścia. Pokój, który woła sam, a otwiera się za mało albo jego zaworu nie da się odczytać, nie dostanie ciepła, także w mróz.",
+          "valve_guard_start": "Otwarcia wszystkich zaworów razem, w procentach. Otwarty przekaźnik to 100. Wybierz nie więcej, niż może się otworzyć pokój, który ma móc wołać sam.",
+          "valve_guard_stop": "Poniżej tej sumy grzanie staje, gdy minie ustawiony tu czas czekania. Co najmniej 10 mniej niż pierwsza liczba; na początek mniej więcej połowa.",
+          "valve_guard_opening_min": "Przekaźnik to otwarty zawór dopiero po takim czasie od włączenia. Używany tylko, gdy opóźnienie załączenia kotła w Versatile Thermostat to 0; inaczej liczy się tamto, do 5 minut. Siłowniki termiczne: 3 do 5 minut.",
+          "valve_guard_wait_min": "Jak długo suma może być poniżej drugiej liczby, zanim grzanie stanie. Przy przekaźnikach 10 minut: krócej to dużo więcej startów. Przy zaworach w procentach wystarczą 2 minuty."
         }
       },
       "interface": {
@@ -826,6 +855,8 @@
           "max_flow": "Najwyższa temperatura wody",
           "fixed_temperature": "Nastawa zaworu",
           "request_entity": "Obieg prosi o ciepło",
+          "own_way": "Ma własną drogę dla wody",
+          "own_way_entity": "Jego droga jest otwarta",
           "needed_temperature": "Potrzebna temperatura wody",
           "needed_entity": "Potrzebna temperatura wody (encja)",
           "flow_entity": "Czujnik zasilania obiegu",
@@ -864,6 +895,8 @@
           "max_flow": "Bez mieszacza ogranicza wodę z kotła dla całego domu; za niska: pokoje marzną. Podłoga: najwyżej {screed_max}, w asfalcie lanym {asphalt_max}; za wymiennikiem ciepła dodaj jego różnicę i załóż za nim ogranicznik. Po oddaniu obowiązuje tylko maksimum kotła.",
           "fixed_temperature": "Temperatura ustawiona na termostatycznym zaworze mieszającym; wymagana dla tego typu. Mówi pokojom, jaką wodę dostają: niższą z wody kotła i tej nastawy.",
           "request_entity": "Encja włączona, gdy własny sterownik obiegu chce ciepła; kocioł grzeje wtedy dla niego jak dla pokoju. Gdy nie da się jej odczytać, nie prosi o nic.",
+          "own_way": "Żądanie tego obiegu omija limit otwartych zaworów. Zaznacz tylko, gdy jego zawór na pewno jest wtedy otwarty, np. przy zasobniku. Bez tego zasobnik zostaje zimny, gdy zawory pokoi są zamknięte.",
+          "own_way_entity": "Opcjonalnie: czujnik, przełącznik, pomocnik lub zawór, który jest włączony albo otwarty, gdy woda może tam płynąć. Tylko wtedy żądanie przechodzi. Gdy nie da się go odczytać, żądanie czeka, a alarm to powie.",
           "needed_temperature": "Tylko dla obiegu, który zawsze potrzebuje wody cieplejszej niż z krzywej, np. nagrzewnica albo zasobnik: gdy prosi, woda ma co najmniej tyle. Przy podłodze zostaw puste i podaj wyżej, czy obieg ma mieszacz.",
           "needed_entity": "Encja podająca wodę, której obieg potrzebuje teraz, bez dodatku. Gdy wybierzesz wodę tego obiegu, liczy się wyższa z tych dwóch. Gdy nie da się jej odczytać, zastępuje ją inna woda tego obiegu.",
           "flow_entity": "Zawór prowadzony przez wtyczkę go wymaga: za gorąco przez minutę albo brak odczytu i zawór się zamyka. Własne zasilanie obiegu: za jego zaworem albo za buforem lub sprzęgłem. Puste: obieg prosto z kotła używa zasilania kotła. Nigdy zasilanie samego kotła.",
@@ -1053,6 +1086,11 @@
       "outdoor_cutoff_temperature_out_of_range": "Wybierz próg odcięcia od {cutoff_min} do {cutoff_max}.",
       "outdoor_cutoff_band_out_of_range": "Wybierz pasmo odcięcia od {cutoff_band_min} do {cutoff_band_max}.",
       "outdoor_cutoff_below_floor": "Grzanie wróciłoby dopiero poniżej {cutoff_floor}: podnieś próg albo zmniejsz pasmo.",
+      "valve_guard_no_opening": "Żaden pokój nie mówi, jak bardzo otwarte są jego zawory, więc limit nigdy nie zostałby spełniony i grzanie by nie ruszyło. Włącz go tylko tam, gdzie VT steruje zaworami w procentach lub przekaźnikami.",
+      "valve_guard_start_out_of_range": "Wybierz sumę startu od {guard_start_min} do {guard_start_max}.",
+      "valve_guard_stop_out_of_range": "Wybierz sumę stopu od {guard_stop_min} do {guard_stop_max}: co najmniej 10 mniej niż suma startu.",
+      "valve_guard_opening_out_of_range": "Wybierz czas otwierania od {guard_opening_min} do {guard_opening_max}.",
+      "valve_guard_wait_out_of_range": "Wybierz czekanie od {guard_wait_min} do {guard_wait_max}.",
       "thermostat_setpoint_same_as_read_back": "Nastawa termostatu i nastawa odebrana przez kocioł to jedna encja: wybierz nastawę termostatu w Interfejsie kotła albo nastawę kotła w sekcji Ogrzewanie.",
       "read_back_in_another_role": "Jedna encja nie może być jednocześnie odczytem zwrotnym — nastawą albo włączeniem grzania odebranym przez kocioł, w sekcji Ogrzewanie — i inną encją ustawień: encją obiegu, pogody, pomocnikiem albo progiem VT, albo encją, którą sterowanie zapisuje. Sterowanie oceniałoby swoje zapisy po złej wartości. Wybierz osobną encję dla każdej roli.",
       "setpoint_step_too_coarse": "Ta encja przyjmuje wartości co ponad {step_limit}: zaokrąglona wartość wyglądałaby na zignorowaną. Wybierz encję o drobniejszym kroku.",
@@ -1343,7 +1381,17 @@
     "mode_note": {
       "options": {
         "waits_for_device_file": "Sterowanie czeka na plik urządzenia: żaden sprawdzony plik urządzenia wtyczki nie opisuje Twojego połączenia, więc sterowanie nie działa. Twój tryb zostaje zapisany: gdy aktualizacja wtyczki naprawi plik, sterowanie wróci tak, jak je zostawiono.",
-        "outdoor_cutoff_hint": "Podpowiedź: monitor zmierzył, z dość wielu dni grzania, by wtyczka mogła z tego korzystać, że dom potrzebuje grzania poniżej około {measured}. Próg odcięcia bliżej tej wartości wyłącza grzanie w większej liczbie łagodnych dni; próg poniżej niej może zostawić chłodne dni bez grzania. Wtyczka nigdy nie ustawia go za Ciebie."
+        "outdoor_cutoff_hint": "Podpowiedź: monitor zmierzył, z dość wielu dni grzania, by wtyczka mogła z tego korzystać, że dom potrzebuje grzania poniżej około {measured}. Próg odcięcia bliżej tej wartości wyłącza grzanie w większej liczbie łagodnych dni; próg poniżej niej może zostawić chłodne dni bez grzania. Wtyczka nigdy nie ustawia go za Ciebie.",
+        "guard_note_bypass": "W „Ogrzewaniu” zaznaczono obejście lub separator hydrauliczny: taki dom nie potrzebuje tego limitu.",
+        "guard_note_circuits": "Obiegi, które proszą przez encję i nie mają zaznaczonego „Ma własną drogę dla wody”, też czekają na otwarte zawory: {circuits}.",
+        "guard_note_never_tells": "Pokoje, które nigdy nie mówią, jak bardzo są otwarte ich zawory; wołając same, nie dostaną ciepła: {rooms}.",
+        "guard_note_reach": "Pokoje, których zawory razem nie osiągną {start}, więc wołając same, nie dostaną ciepła: {rooms}.",
+        "guard_note_reach_unread": "Pokoje, których największego otwarcia zaworu nie udało się odczytać, liczone jako w pełni otwarte: {rooms}.",
+        "guard_note_time_vt": "Przekaźnik liczy się jako otwarty, gdy jest włączony tak długo, jak opóźnienie załączenia kotła w VT: {minutes} min, liczone najwyżej 5.",
+        "guard_note_time_vt_short": "Poniżej 2 minut to opóźnienie mało chroni przy przekaźnikach: siłowniki termiczne potrzebują 3 do 5.",
+        "guard_note_time_own": "Opóźnienie załączenia kotła w VT to 0, więc przekaźnik liczy się jako otwarty po {minutes} min od włączenia, jak ustawiono tutaj.",
+        "guard_note_short_cycle": "Pokoje, których cykl VT nie jest dłuższy niż czas otwierania ({minutes} min): ich przekaźnik liczy się tylko, gdy jest włączony przez cały cykl: {rooms}.",
+        "guard_note_wait_short": "Przy przekaźnikach czekanie krótsze niż {minutes} minut daje dużo więcej startów."
       }
     },
     "menu_state": {
@@ -1919,7 +1967,10 @@
               "circuit_request_unknown": "Prośby obiegu nie da się odczytać: nie prosi",
               "limit_circuit_need": "Podniesiona dla potrzeby obiegu: innej automatyki albo własnej wody obiegu (z zapasem przy mieszaniu)",
               "mixing_only": "Wodę z kotła ustalają tylko obiegi z własną wodą: ich woda (z zapasem przy mieszaniu)",
-              "outdoor_cutoff": "Ogrzewanie wstrzymane przez odcięcie zewnętrzne: VT woła i na zewnątrz jest cieplej niż próg odcięcia"
+              "outdoor_cutoff": "Ogrzewanie wstrzymane przez odcięcie zewnętrzne: VT woła i na zewnątrz jest cieplej niż próg odcięcia",
+              "valves_too_closed": "Za mało otwartych zaworów",
+              "valves_not_known": "Nie da się odczytać zaworu: grzanie zablokowane",
+              "valves_opening": "Zawór jeszcze się otwiera"
             }
           },
           "reasons_text": {
@@ -4640,6 +4691,10 @@
     "outdoor_cutoff_invalid": {
       "title": "Ustawień odcięcia zewnętrznego nie da się użyć",
       "description": "Dlatego odcięcie jest nieaktywne: nigdy nie wstrzymuje grzania, a sterowanie działa jak dotąd. Zapisane: przełącznik {switch}, próg {threshold}, pasmo {band}. Otwórz ustawienia wtyczki, „Tryb sterowania”, i ustaw je ponownie; zapis usunie to powiadomienie."
+    },
+    "valve_guard_invalid": {
+      "title": "Limitu otwartych zaworów nie da się użyć",
+      "description": "Dlatego limit jest nieaktywny: niczego nie wstrzymuje, a sterowanie działa jak dotąd. Zapisane: przełącznik {switch}, start {start}, stop {stop}, czas otwierania {opening}, czekanie {wait}. Otwórz ustawienia wtyczki, „Tryb sterowania”, i ustaw limit ponownie; zapis usunie to powiadomienie."
     },
     "frost_moved_to_vt": {
       "title": "Ochrona przed mrozem należy teraz tylko do Versatile Thermostat",

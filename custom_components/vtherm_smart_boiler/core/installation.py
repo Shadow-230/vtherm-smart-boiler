@@ -221,6 +221,9 @@ class Circuit:
     # EMS-ESP: whether the module's pump command carries the water it reported last (an MM10, or
     # one not known): its pump is then never switched on before it reports the plugin's water.
     second_pump_with_setpoint: bool = True
+    # W61 (R8): a circuit run by other automation that asks by its entity has its own way for the
+    # water: its request passes the guard of open valves. Off unless the user ticks it.
+    own_way: bool = False
 
     @property
     def unmixed(self) -> bool:

@@ -478,6 +478,9 @@ class EntryConfig:
     gas_use: bool = True
     # I8 (decision F3): circuits run by other automation's request and need entities.
     circuit_request_entities: dict[str, str] = field(default_factory=dict)
+    # W61 (R8): the entity that says whether a ticked circuit's own way is open, by circuit — only
+    # for a circuit that asks by its entity, has its own way and names one.
+    circuit_way_entities: dict[str, str] = field(default_factory=dict)
     # Each circuit as the user knows it — its name, else its number (I8, decision F2) — by ID.
     circuit_names: dict[str, str] = field(default_factory=dict)
     circuit_need_entities: dict[str, str] = field(default_factory=dict)
@@ -539,6 +542,7 @@ class EntryConfig:
             *self.signals.values(),
             *self.circuit_flow_entities.values(),
             *self.circuit_request_entities.values(),
+            *self.circuit_way_entities.values(),
             *self.circuit_need_entities.values(),
         ]
         if self.weather:
@@ -557,6 +561,7 @@ class EntryConfig:
         entities = [
             *self.circuit_flow_entities.values(),
             *self.circuit_request_entities.values(),
+            *self.circuit_way_entities.values(),
             *self.circuit_need_entities.values(),
             *self.mixing_drive_entities.values(),  # I28.1
         ]
@@ -633,6 +638,7 @@ class EntryConfig:
             parameters=parameters,
             circuit_flow_entities=circuit_entities.flow,
             circuit_request_entities=circuit_entities.requests,
+            circuit_way_entities=circuit_entities.ways,
             circuit_names=circuit_names(options),
             circuit_need_entities=circuit_entities.needs,
             mixing_drive_entities=circuit_entities.drives,
@@ -722,7 +728,7 @@ def _circuit_entities(visit: EntityVisit, item: Any) -> Any:
     driven = () if drive is None else (MIXING_DRIVE_ENTITIES[drive],)
     # W32: the entities of a circuit the boiler mixes, while it is one; kept hidden otherwise.
     second = SECOND_ENTITIES if item.get("control") == CircuitControl.THROUGH_BOILER else ()
-    for key in (REQUEST_ENTITY, NEEDED_ENTITY, *driven, *second):
+    for key in (REQUEST_ENTITY, OWN_WAY_ENTITY, NEEDED_ENTITY, *driven, *second):
         result = _visit_item(visit, result, key, f"{prefix}.{key}")
     for key in (CIRCUIT_ZONES, *CIRCUIT_EMITTERS):
         listed = item.get(key)
@@ -906,6 +912,10 @@ def stored_excess(circuit: Mapping[str, Any]) -> float | None:
 # What a circuit run by other automation reads (I8, decision F3): whether it asks for heat,
 # and the water it needs.
 REQUEST_ENTITY = "request_entity"
+# W61 (R8): such a circuit may have its own way for the water — its request then passes the guard
+# of open valves — and an entity that says whether that way is open (``on`` or ``open``).
+OWN_WAY = "own_way"
+OWN_WAY_ENTITY = "own_way_entity"
 NEEDED_ENTITY = "needed_entity"
 NEEDED_TEMPERATURE = "needed_temperature"
 # I14.1: whether a circuit fed straight from the boiler feeds underfloor loops without their own
@@ -964,6 +974,7 @@ class CircuitEntities:
 
     flow: dict[str, str] = field(default_factory=dict)
     requests: dict[str, str] = field(default_factory=dict)
+    ways: dict[str, str] = field(default_factory=dict)  # W61: a circuit's "its way is open"
     needs: dict[str, str] = field(default_factory=dict)
     drives: dict[str, str] = field(default_factory=dict)  # I28.1: a mixing valve's drive entity
     returns: dict[str, str] = field(default_factory=dict)  # I30: a circuit's own return sensor
@@ -990,6 +1001,7 @@ def _circuits(data: Any) -> tuple[tuple[Circuit, ...], CircuitEntities]:
             CircuitControl, item, "control", CircuitControl.UNMIXED_SHARED, "invalid_circuit"
         )
         other = control is CircuitControl.SEPARATE  # its request and need, kept otherwise
+        own_way = other and _own_way(item)  # W61: its own way for the water, kept otherwise
         # I14.1: an answer this version does not know, or one edited by hand, is no answer.
         answer = item.get(UNMIXED_UNDERFLOOR)
         underfloor = UNMIXED_UNDERFLOOR_ANSWERS.get(answer) if isinstance(answer, str) else None
@@ -1065,6 +1077,7 @@ def _circuits(data: Any) -> tuple[tuple[Circuit, ...], CircuitEntities]:
                 second_pump_with_setpoint=(
                     not through or _yes_no(item, SECOND_PUMP_WITH_SETPOINT) is not False
                 ),
+                own_way=own_way,
             )
         )
         if drive is not None and item.get(MIXING_DRIVE_ENTITIES[drive]):
@@ -1076,7 +1089,21 @@ def _circuits(data: Any) -> tuple[tuple[Circuit, ...], CircuitEntities]:
         for key, found in ((REQUEST_ENTITY, entities.requests), (NEEDED_ENTITY, entities.needs)):
             if other and item.get(key):
                 found[circuit_id] = str(item[key])
+        # W61 (R8): the entity of its way counts only with the tick, and only where the circuit
+        # asks by an entity; unticked, it stays stored and unused.
+        if own_way and circuit_id in entities.requests and item.get(OWN_WAY_ENTITY):
+            entities.ways[circuit_id] = str(item[OWN_WAY_ENTITY])
     return tuple(circuits), entities
+
+
+def _own_way(item: Mapping[str, Any]) -> bool:
+    """W61 (R8): whether a circuit is ticked "has its own way for the water"; a stored value that
+    is no yes or no counts as not ticked, with a log line."""
+    raw = item.get(OWN_WAY)
+    if raw is None or isinstance(raw, bool):
+        return raw is True
+    _LOGGER.warning("Ignoring a circuit's stored %s: %r is no yes or no", OWN_WAY, raw)
+    return False
 
 
 def _yes_no(item: Mapping[str, Any], key: str) -> bool | None:
@@ -1491,6 +1518,7 @@ def _control(
             connection=panel.connection,
             control_mode=panel.control_mode,
             requests=requests,
+            ways=frozenset() if circuit_entities is None else frozenset(circuit_entities.ways),
             lowest_water=lowest_water,
             mixing_sensors={} if circuit_entities is None else circuit_entities.flow,
             mixing_drives={} if circuit_entities is None else circuit_entities.drives,

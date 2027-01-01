@@ -75,6 +75,9 @@ CUTOFF_ON_ISSUE = "outdoor_cutoff_on"
 # W33-D13: the stored outdoor cut-off cannot be used, so it is off and control runs. Live state,
 # as ``control_options_invalid``: raised or deleted at each setup from the stored value.
 CUTOFF_INVALID_ISSUE = "outdoor_cutoff_invalid"
+# W61 (R9): the stored guard of open valves cannot be used, so it holds nothing and control runs.
+# Live state as above: raised or deleted at each setup from the stored value.
+VALVE_GUARD_INVALID_ISSUE = "valve_guard_invalid"
 # The issues a control unit raises for a hand-back without a latch (decision 7, Y1).
 HAND_BACK_ISSUES = ("hand_back_boiler_link_lost", "hand_back_control_error")
 # I22.2: "heat hot water now" as a request, for automations and administrators.
@@ -217,6 +220,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: SmartBoilerConfigEntry) 
             await _async_save_told_valves(coordinator)
         _report_control_problem(hass, entry, config)
         _report_outdoor_cutoff(hass, entry, config)
+        _report_valve_guard(hass, entry, config)
         _report_thermostat_kind(hass, entry, config)
         _report_technology(hass, entry, config)
         _report_circuit_water(hass, entry, config)
@@ -1566,6 +1570,7 @@ async def async_remove_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
         FROST_ISSUE,
         CUTOFF_ON_ISSUE,  # W33: the outdoor cut-off on by default after the upgrade
         CUTOFF_INVALID_ISSUE,  # W33: the stored outdoor cut-off cannot be used
+        VALVE_GUARD_INVALID_ISSUE,  # W61: the stored guard of open valves cannot be used
         CAP_NOT_RELEASED_ISSUE,  # a modulation cap an earlier version may have left (W18)
         # P-94: the installation's warnings (Y3), and the setup left unfinished (I14.4).
         *(f"{INSTALLATION_ISSUE}_{code.value}" for code in INSTALLATION_WARNINGS),
@@ -1672,6 +1677,48 @@ def _report_outdoor_cutoff(hass: HomeAssistant, entry: ConfigEntry, config: Entr
         severity=ir.IssueSeverity.WARNING,
         translation_key=CUTOFF_INVALID_ISSUE,
         translation_placeholders={"switch": switch, "threshold": threshold, "band": band},
+    )
+
+
+def _report_valve_guard(hass: HomeAssistant, entry: ConfigEntry, config: EntryConfig) -> None:
+    """W61 (R9), at each setup: the stored guard of open valves that cannot be used — its issue
+    raised while it cannot, where control is set up and not monitoring only; the guard holds
+    nothing meanwhile and control runs —, else deleted, so a value fixed and saved clears it at
+    the save's reload. Nothing is raised for a guard that is off: its numbers are not judged."""
+    from homeassistant.helpers import issue_registry as ir
+
+    from .control_config import GUARD_KEYS, cutoff_controlled
+
+    issue_id = f"{VALVE_GUARD_INVALID_ISSUE}_{entry.entry_id}"
+    problem = config.control.valve_guard_problem
+    if not cutoff_controlled(entry.options) or not config.control.configured or problem is None:
+        ir.async_delete_issue(hass, DOMAIN, issue_id)
+        return
+    # The raw reason goes to the log, not into a translated text (U9); the issue names the values
+    # as stored.
+    logging.getLogger(__name__).warning(
+        "The stored guard of open valves cannot be used (%s), so it holds nothing; control runs",
+        problem,
+    )
+    section = entry.options.get(CONTROL)
+    stored = section if isinstance(section, Mapping) else {}
+    switch, start, stop, opening, wait = (
+        "-" if stored.get(key) is None else str(stored.get(key)) for key in GUARD_KEYS
+    )
+    ir.async_create_issue(
+        hass,
+        DOMAIN,
+        issue_id,
+        is_fixable=False,
+        severity=ir.IssueSeverity.WARNING,
+        translation_key=VALVE_GUARD_INVALID_ISSUE,
+        translation_placeholders={
+            "switch": switch,
+            "start": start,
+            "stop": stop,
+            "opening": opening,
+            "wait": wait,
+        },
     )
 
 

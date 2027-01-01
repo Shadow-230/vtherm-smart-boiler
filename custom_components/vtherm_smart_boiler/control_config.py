@@ -134,6 +134,22 @@ from .core.relay import (
 )
 from .core.reload_carry import CARRY_LAPSE_MAX_S
 from .core.signals import Signal
+from .core.valve_guard import (
+    GAP_PCT,
+    OPENING_DEFAULT_MIN,
+    OPENING_MAX_MIN,
+    OPENING_MIN_MIN,
+    START_DEFAULT_PCT,
+    START_MAX_PCT,
+    START_MIN_PCT,
+    STOP_DEFAULT_PCT,
+    STOP_MIN_PCT,
+    WAIT_DEFAULT_MIN,
+    WAIT_MAX_MIN,
+    WAIT_MIN_MIN,
+    guard_problem,
+)
+from .core.valve_guard import GuardConfig as ValveGuardConfig
 from .core.water import EXCESS_DEFAULT_K, Mixer, WaterChoice, WaterGroup
 
 _LOGGER = logging.getLogger(__name__)
@@ -245,6 +261,48 @@ CUTOFF_BOUNDS: Mapping[str, tuple[float, float]] = MappingProxyType(
 # Why a stored cut-off cannot be used, beside ``CutoffProblem``'s threshold, band and floor: a
 # switch that is no yes or no.
 CUTOFF_SWITCH_PROBLEM = "switch"
+# W61 (the owner's yes of 2027-01-01, R3, R9): the guard of open valves — heating starts only
+# once the rooms' valves are open enough together — in the control section: its switch, the sum a
+# start needs (X, %), the sum heating stops below (Y, %), the opening time of a relay's actuator
+# (T, min) and the wait before the stop (W, min). Off by default, so no migration and no notice.
+# The numbers' defaults and bounds are ``core.valve_guard``'s; W's start value is 10 minutes where
+# a room has a relay and is set by the form when the guard is first switched on. A stored value
+# that cannot be used never leaves control out: the guard is off, control runs, and a repair issue
+# names it (``parse_valve_guard``).
+VALVE_GUARD = "valve_guard"
+VALVE_GUARD_START = "valve_guard_start"
+VALVE_GUARD_STOP = "valve_guard_stop"
+VALVE_GUARD_OPENING_MIN = "valve_guard_opening_min"
+VALVE_GUARD_WAIT_MIN = "valve_guard_wait_min"
+GUARD_KEYS = (
+    VALVE_GUARD,
+    VALVE_GUARD_START,
+    VALVE_GUARD_STOP,
+    VALVE_GUARD_OPENING_MIN,
+    VALVE_GUARD_WAIT_MIN,
+)
+GUARD_DEFAULTS: Mapping[str, Any] = MappingProxyType(
+    {
+        VALVE_GUARD: False,
+        VALVE_GUARD_START: START_DEFAULT_PCT,
+        VALVE_GUARD_STOP: STOP_DEFAULT_PCT,
+        VALVE_GUARD_OPENING_MIN: OPENING_DEFAULT_MIN,
+        VALVE_GUARD_WAIT_MIN: WAIT_DEFAULT_MIN,
+    }
+)
+# The form's bounds; Y's top is X's top less the gap, and the gap to the X chosen is
+# ``guard_problem``'s, shared by the form and the parser.
+GUARD_BOUNDS: Mapping[str, tuple[float, float]] = MappingProxyType(
+    {
+        VALVE_GUARD_START: (START_MIN_PCT, START_MAX_PCT),
+        VALVE_GUARD_STOP: (STOP_MIN_PCT, START_MAX_PCT - GAP_PCT),
+        VALVE_GUARD_OPENING_MIN: (float(OPENING_MIN_MIN), float(OPENING_MAX_MIN)),
+        VALVE_GUARD_WAIT_MIN: (float(WAIT_MIN_MIN), float(WAIT_MAX_MIN)),
+    }
+)
+# Why a stored guard cannot be used, beside ``GuardProblem``'s numbers: a switch that is no yes or
+# no.
+GUARD_SWITCH_PROBLEM = "switch"
 # The design outdoor temperature's bounds an earlier version's entry migration read (minor
 # version 6); nothing asks it since I14.11.
 DESIGN_OUTDOOR_BOUNDS = (-45.0, 10.0)
@@ -1619,6 +1677,11 @@ class ControlOptions:
     # cut-off is off meanwhile (``ControlConfig.outdoor_cutoff`` keeps the bad value) and control
     # runs.
     outdoor_cutoff_problem: str | None = None
+    # W61 (R9): why the stored guard of open valves cannot be used (``GuardProblem``'s value, or
+    # ``GUARD_SWITCH_PROBLEM``); ``None`` where it can, or is off. Its repair issue names it; the
+    # guard holds nothing meanwhile (``ControlConfig.valve_guard`` keeps the bad value) and
+    # control runs.
+    valve_guard_problem: str | None = None
 
     @property
     def configured(self) -> bool:
@@ -1753,6 +1816,41 @@ def parse_outdoor_cutoff(data: Mapping[str, Any]) -> tuple[CutoffConfig, str | N
     problem = cutoff_problem(threshold, band)
     config = CutoffConfig(on=True, threshold=_kept_number(threshold), band=_kept_number(band))
     return config, None if problem is None else problem.value
+
+
+def parse_valve_guard(data: Mapping[str, Any]) -> tuple[ValveGuardConfig | None, str | None]:
+    """W61 (R9): the stored guard of open valves as control reads it, and why it cannot be used
+    (``None`` where it can, or is off). Never raises, so it never leaves control out:
+    - the switch missing, ``None`` or off: ``(None, None)``; the numbers, kept hidden, are neither
+      read nor judged;
+    - a number missing or ``None``: its default;
+    - a switch that is no yes or no, or numbers ``guard_problem`` finds unusable — the wrong type,
+      NaN, out of range, a stop closer than the gap to the start (a value off the form's step
+      counts as usable): a configuration ``follow_guard`` reports ``invalid`` (holds nothing),
+      with the problem for its repair issue."""
+
+    def stored(key: str) -> Any:
+        raw = data.get(key)
+        return GUARD_DEFAULTS[key] if raw is None else raw
+
+    on = stored(VALVE_GUARD)
+    if not isinstance(on, bool):
+        # No number: unusable whatever else is stored, so it holds nothing (``invalid``).
+        unusable = ValveGuardConfig(on=True, start=None, stop=None, opening_min=None, wait_min=None)
+        return unusable, GUARD_SWITCH_PROBLEM
+    if not on:
+        return None, None
+    start, stop = stored(VALVE_GUARD_START), stored(VALVE_GUARD_STOP)
+    opening, wait = stored(VALVE_GUARD_OPENING_MIN), stored(VALVE_GUARD_WAIT_MIN)
+    found = guard_problem(start, stop, opening, wait)
+    config = ValveGuardConfig(
+        on=True,
+        start=_kept_number(start),
+        stop=_kept_number(stop),
+        opening_min=_kept_number(opening),
+        wait_min=_kept_number(wait),
+    )
+    return config, None if found is None else found.value
 
 
 def cutoff_controlled(options: Mapping[str, Any]) -> bool:
@@ -2624,6 +2722,7 @@ def parse_control(
     connection: str | None = None,
     control_mode: ControlMode | None = None,
     requests: Collection[str] = (),
+    ways: Collection[str] = (),
     lowest_water: LowestWaterRule | None = None,
     mixing_sensors: Mapping[str, str] | None = None,
     mixing_drives: Mapping[str, str] | None = None,
@@ -2715,6 +2814,9 @@ def parse_control(
             None if circuit_group(c.circuit_id) in grouped else c.needed,
             every_room=installation.every_room,
             grouped=circuit_group(c.circuit_id) in grouped,
+            # W61 (R8): its own way for the water, and whether an entity says it is open.
+            own_way=c.own_way,
+            way_told=c.circuit_id in ways,
         )
         for c in installation.circuits
         if c.control is CircuitControl.SEPARATE
@@ -2748,6 +2850,8 @@ def parse_control(
     )
     # W33: the outdoor cut-off, on by default here; never a reason to leave control out.
     cutoff, cutoff_problem_found = parse_outdoor_cutoff(data)
+    # W61: the guard of open valves, off by default; never a reason to leave control out either.
+    valve_guard, guard_problem_found = parse_valve_guard(data)
     control = ControlConfig(
         curve=curve,
         limits=FlowLimits(
@@ -2782,6 +2886,7 @@ def parse_control(
         elsewhere_zones=_main_curve_rooms(installation, groups),
         outside_zones=installation.outside_zones,
         outdoor_cutoff=cutoff,
+        valve_guard=valve_guard,
     )
     loop = LoopConfig(
         control=control,
@@ -2875,6 +2980,7 @@ def parse_control(
         mixing=mixing_options,
         second=second_options(installation, connection, path),
         outdoor_cutoff_problem=cutoff_problem_found,
+        valve_guard_problem=guard_problem_found,
     )
     working = replace(loop.control, working_thermostat=working_thermostat(options))
     return replace(options, loop=replace(loop, control=working))
