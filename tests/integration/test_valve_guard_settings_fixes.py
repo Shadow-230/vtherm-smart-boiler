@@ -27,6 +27,7 @@ from .guard_support import (
     SWITCH,
     WAIT,
     asks_decider,
+    choice,
     fields_of,
     issue,
     running,
@@ -178,7 +179,7 @@ async def _at_setup_with_the_switch(
     result = await flow_manager.async_configure(result["flow_id"], {"control_mode": "full"})
     values = control_chain.form_values(result)
     result = await flow_manager.async_configure(
-        result["flow_id"], values | {"control_mode": "full", SWITCH: answer}
+        result["flow_id"], values | {"control_mode": "full", SWITCH: choice(answer)}
     )
     if result["step_id"] != "mode":  # the switch stayed off: nothing more is asked here
         return flow_manager, result
@@ -315,7 +316,7 @@ def test_the_english_text_for_no_rooms_yet_says_to_finish_the_setup_without_the_
     errors = json.loads((TEXTS / "en.json").read_text(encoding="utf-8"))["config"]["error"]
     text = errors[NO_ROOMS_YET]
     assert "has not handed its rooms over yet" in text
-    assert "without this option" in text
+    assert "Save with “No, alarm only” now" in text  # the choice that holds nothing
     assert "Control mode" in text
 
 

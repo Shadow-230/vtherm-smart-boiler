@@ -47,6 +47,7 @@ STATE_KEYS = {
     "start_above",
     "stop_below",
     "below_since",
+    "shut_since",
     "started_at",
     "all_read",
     "not_known",

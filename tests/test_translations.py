@@ -975,12 +975,15 @@ def _flow_fields() -> tuple[dict[str, set[str]], dict[str, set[str]]]:
         "control": {"write_path": "opentherm_gw", "topology": "gateway_standalone"},
     }
     relay_room = RoomOpenings("climate.a", True, (Opening("switch.x", relay=True, on=True),), 100.0)
-    # W4: and, at the advanced level, the least pause after heating switched on (its length).
+    # W4: and, at the advanced level, the least pause after heating switched on (its length). W9:
+    # and the last valves held open, with a VT that lets them be held and a room whose valve it
+    # regulates.
+    regulated_room = RoomOpenings("climate.b", True, regulated=True)
     guarded = flow.mode_schema(
         {**full, "level": "advanced"},
         None,
         {"valve_guard": True, "least_pause": True},
-        flow.GuardView(offered=True, rooms=(relay_room,)),
+        flow.GuardView(offered=True, holds_valves=True, rooms=(relay_room, regulated_room)),
     )
     fields["mode"] |= {str(m) for m in guarded.schema}
     # W9: the guard's field is a choice of two words, its own selector.
@@ -1125,7 +1128,7 @@ def _flow_fields() -> tuple[dict[str, set[str]], dict[str, set[str]]]:
 
 def _guard_notes(flow: Any) -> set[str]:
     """W61: what the guard's form can name: a house where all of it applies, with VT's activation
-    delay short, and with none."""
+    delay short, and with none; and W9's tick, in a house where its three notes apply."""
     from custom_components.vtherm_smart_boiler.core.valve_guard import Opening
     from custom_components.vtherm_smart_boiler.vtherm_link import RoomOpenings
 
@@ -1157,6 +1160,14 @@ def _guard_notes(flow: Any) -> set[str]:
     }
     view = flow.GuardView(offered=True, rooms=rooms, vt_delay_s=None)
     found |= {key for key, _w in flow.guard_notes(bare, {"valve_guard": False}, view)}
+    # W9: no flame signal, the limit at "alarm only", and rooms whose valves are never held beside
+    # one that may be.
+    fitting = RoomOpenings("climate.fitting", True, regulated=True)
+    view = flow.GuardView(offered=True, holds_valves=True, rooms=(*rooms, fitting))
+    straight = {"id": "main", "control": "unmixed_shared", "unmixed_underfloor": "no"}
+    house = bare | {"level": "advanced", "circuits": [straight]}
+    answers = {"valve_guard": False, "hold_last_valves": True}
+    found |= {key for key, _w in flow.hold_notes(house, answers, view)}
     return found
 
 
