@@ -21,9 +21,9 @@ How long it lasts is worked out here (I26.2), each value provisional (K4):
   and no wanted heat kept back for ``core.history.QUIET_LEAST_S`` —: a hold that begins as the
   burn ends, after this very hold of VT's "off" say, goes on with a call that never ended, and is
   no return. In the least pause after heating (W4) no such quiet is asked for after a step of it
-  with nobody wanting heat, which proves that the call had ended. A hold of nothing wanted is no
-  return either. Where control's state is not known the helper alone
-  tells.
+  with nobody wanting heat, which proves that the call had ended; but a circuit run by other
+  automation asking there alone is no return, as it is no call of VT's. A hold of nothing wanted is
+  no return either. Where control's state is not known the helper alone tells.
 - **The length** (``target``): ``DEFAULT_HOLD_S`` with fewer than ``MIN_SAMPLES`` samples, and
   wherever VT's delay is not known (the returns cannot then be told from VT's own wait);
   returns in at least ``RETURNS_SHARE`` of the samples (1 in 3): the ``PERCENTILE`` of the
