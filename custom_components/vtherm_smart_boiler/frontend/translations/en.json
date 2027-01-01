@@ -654,6 +654,7 @@
     "cutoff_hint": "While VT calls and it is warmer outdoors than the threshold, control holds central heating off. It lets go once it is cooler by more than the band. Set in the settings, Control mode.",
     "valves_title": "Open valves",
     "valves_holding": "Heating waits: too few valves are open.",
+    "valves_held": "Too few valves are open: heating would wait if it were called now.",
     "valves_locked": "Heating is locked: a valve cannot be read, and it counts as shut.",
     "valves_cutoff": "Heating is held off by the outdoor cut-off now, not by the valves.",
     "valves_open": "Not holding heating back now.",

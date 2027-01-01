@@ -52,7 +52,7 @@ import { profileZone, userLocale } from "./time";
 import type { HassEntity, HomeAssistant, Installation } from "./types";
 import { attributeCelsius, differenceFromShown, entityCelsius, temperatureUnit } from "./units";
 import { secondAlone, secondAloneText } from "./second-circuit";
-import { LOCK_ALARM, valveGuard, valveLockLines } from "./valves";
+import { heatCallReason, LOCK_ALARM, valveGuard, valveLockLines, valveReason } from "./valves";
 import { waterSource, waterSourceNames, waterSourceText } from "./water-source";
 import { momentLabel } from "./why";
 
@@ -538,13 +538,18 @@ export class SmartBoilerStatus extends LitElement {
   private valvesCard(): TemplateResult | typeof nothing {
     const guard = valveGuard(this.entity("heating_held"));
     if (!guard) return nothing;
+    // "Heating held" is on whenever the openings are below the start sum, whoever calls: the card
+    // says "waits" only while the Heat call's own reason is one of the limit's.
+    const asked = valveReason(heatCallReason(this.entity("boiler_called"), this.entity("control_state"))) != null;
     const word =
       guard.held === false
         ? "open"
         : guard.held !== true
           ? "unknown"
           : guard.reason === "valves_too_closed"
-            ? "holding"
+            ? asked
+              ? "holding"
+              : "held"
             : guard.reason === "valves_not_known"
               ? "locked"
               : guard.reason === "outdoor_cutoff"

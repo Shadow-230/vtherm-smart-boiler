@@ -19,7 +19,7 @@ import type { HeatState, LiveInputs } from "./live";
 import { isMixing, mixingFor, mixingNow } from "./mixing";
 import { outdoorCutoff } from "./status";
 import type { CircuitInfo, HassEntity } from "./types";
-import { valvesHeld, type ValvesHeld } from "./valves";
+import { heatCallReason, valvesHeld, type ValvesHeld } from "./valves";
 
 /** R1: on, off, not known, not picked. */
 export type Reading = "on" | "off" | "unknown" | "none";
@@ -240,8 +240,7 @@ function readValves(inputs: LiveInputs, call: Reading, live: boolean): ValvesHel
 function callReason(inputs: LiveInputs): unknown {
   const called = entityOf(inputs, idOf(inputs.installation.entities, "boiler_called"));
   const control = entityOf(inputs, idOf(inputs.installation.entities, "control_state"));
-  const fromHeatCall = called?.state === "on" || called?.state === "off";
-  return (fromHeatCall ? called : control)?.attributes?.call_reason;
+  return heatCallReason(called, control);
 }
 
 const STANDS: readonly string[] = ["below_threshold", "activation_delay", "boiler_fault"];

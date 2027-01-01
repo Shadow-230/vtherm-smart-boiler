@@ -18,6 +18,13 @@ export function valveReason(value: unknown): ValveReason | null {
     : null;
 }
 
+/** The Heat call's `call_reason` as the call is read: from the Heat call where it reads on or
+ * off, else from Control state. Whatever the entity holds — the caller tests it. */
+export function heatCallReason(called: HassEntity | undefined, control: HassEntity | undefined): unknown {
+  const fromHeatCall = called?.state === "on" || called?.state === "off";
+  return (fromHeatCall ? called : control)?.attributes?.call_reason;
+}
+
 /** A sum of openings, percent points: a finite number, 0 or more; else `null`. */
 function sumOf(value: unknown): number | null {
   return typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : null;

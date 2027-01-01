@@ -654,6 +654,7 @@
     "cutoff_hint": "Gdy VT woła, a na zewnątrz jest cieplej niż próg, sterowanie wstrzymuje centralne ogrzewanie. Puszcza, gdy zrobi się chłodniej o więcej niż pasmo. Ustawia się je w ustawieniach, w „Trybie sterowania”.",
     "valves_title": "Otwarte zawory",
     "valves_holding": "Grzanie czeka: za mało otwartych zaworów.",
+    "valves_held": "Za mało otwartych zaworów: gdyby teraz zawołano o ciepło, grzanie by czekało.",
     "valves_locked": "Grzanie zablokowane: nie da się odczytać zaworu, więc liczy się jako zamknięty.",
     "valves_cutoff": "Ogrzewanie wstrzymuje teraz odcięcie zewnętrzne, nie zawory.",
     "valves_open": "Teraz nie wstrzymuje grzania.",
