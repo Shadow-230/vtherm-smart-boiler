@@ -81,11 +81,25 @@ interface Options {
   /** Leave the entity's state out of Home Assistant's. */
   missing?: boolean;
   control?: Record<string, unknown>;
+  /** The Heat call's `call_reason`: a value, `NO_REASON` to leave the attribute out. Default: the
+   * limit's own reason where "Heating held" names one (a room asks), else "no_demand". */
+  asked?: unknown;
+  /** The Heat call's state; `null` leaves the entity out, so Control state's reason counts. */
+  call?: string | null;
 }
+
+/** The Heat call's reason left out. */
+const NO_REASON = Symbol("no reason");
+const CALL = "binary_sensor.heat_call";
 
 /** The Status tab with "Heating held" in `state` and `attributes`; the valves' card as drawn. */
 async function card(attributes: unknown, options: Options = {}): Promise<Shown> {
-  const { state = "on", language = "en", more = [], unpicked = false, missing = false, control = {} } = options;
+  const { state = "on", language = "en", more = [], unpicked = false, missing = false, call = "off" } = options;
+  const wanted = (attributes as { reason?: unknown } | null)?.reason;
+  const asked =
+    "asked" in options ? options.asked : typeof wanted === "string" && wanted.startsWith("valves_") ? wanted : "no_demand";
+  const reasonAttribute = asked === NO_REASON ? {} : { call_reason: asked };
+  const control = { ...reasonAttribute, ...(options.control ?? {}) };
   await import("./status-view");
   const element = document.createElement("vtherm-smart-boiler-status") as HTMLElement & {
     hass: unknown;
@@ -95,6 +109,7 @@ async function card(attributes: unknown, options: Options = {}): Promise<Shown> 
   };
   const states: Record<string, HassEntity> = { [CONTROL]: entity(CONTROL, "idle", control) };
   if (!missing) states[HELD] = entity(HELD, state, attributes);
+  if (call !== null) states[CALL] = entity(CALL, call, reasonAttribute);
   for (const extra of more) states[extra.entity_id] = extra;
   element.hass = {
     language,
@@ -107,7 +122,7 @@ async function card(attributes: unknown, options: Options = {}): Promise<Shown> 
     entry_id: "e", title: "Boiler",
     boiler: { type: "single_tank", dhw: "storage", condensing: true },
     circuits: [], signals: {}, weather: null, curve: null, short_burn_min: 10,
-    entities: { control_state: CONTROL, ...(unpicked ? {} : { heating_held: HELD }) },
+    entities: { control_state: CONTROL, boiler_called: CALL, ...(unpicked ? {} : { heating_held: HELD }) },
   } as unknown as Installation;
   element.texts = TEXTS[language as "en" | "pl"];
   document.body.append(element);
@@ -137,10 +152,12 @@ describe("the Status tab's card 'Open valves' tells whether heating is held", ()
   it("tells each state in words of its own: holding, locked, held by the cut-off, not held, not known", async () => {
     const told = {
       holding: await card({ ...CLOSED }),
-      locked: await card({ ...CLOSED, reason: "valves_not_known" }),
+      locked: await card({ ...CLOSED, reason: "valves_not_known", openings_not_known: 2 }),
       cutoff: await card({ ...CLOSED, reason: "outdoor_cutoff" }),
       open: await card({ ...CLOSED, reason: null }, { state: "off" }),
       unknown: await card({ start_above: 50 }, { state: "unavailable" }),
+      // Held, but nobody asks for heat: the warm house's usual state.
+      held: await card({ ...CLOSED }, { asked: "no_demand" }),
     };
     for (const [name, shown] of Object.entries(told)) {
       expect(shown.present, name).toBe(true);
@@ -151,11 +168,12 @@ describe("the Status tab's card 'Open valves' tells whether heating is held", ()
     expect(told.locked.sentence).toBe(words("valves_locked"));
     expect(told.open.sentence).toBe(words("valves_open"));
     expect(told.unknown.sentence).toBe(words("valves_unknown"));
-    expect(new Set(Object.values(told).map((shown) => shown.sentence)).size).toBe(5);
+    expect(told.held.sentence).toBe(words("valves_held"));
+    expect(new Set(Object.values(told).map((shown) => shown.sentence)).size).toBe(6);
   });
 
   it("says in plain words that a valve that cannot be read counts as shut", async () => {
-    const shown = await card({ ...CLOSED, reason: "valves_not_known" });
+    const shown = await card({ ...CLOSED, reason: "valves_not_known", openings_not_known: 2 });
     expect(shown.sentence).toMatch(/cannot be read/i);
     expect(shown.sentence).toMatch(/shut|closed/i);
   });
@@ -385,13 +403,13 @@ describe("the lock's alarm in the Status tab's list", () => {
 
   it("names the rooms without heat, the valves and the circuits, once each, in English and in Polish", async () => {
     const text = await page("on", LOCK_ATTRIBUTES);
-    expect(text).toContain("Rooms without heat: Room A, Room B");
+    expect(text).toContain("Rooms it is about: Room A, Room B");
     expect(text).toContain("Valves that cannot be read: Valve A");
     expect(text).toContain("Circuits whose way cannot be read: Circuit 1");
     expect(count(text, "Circuit 1")).toBe(1);
     expect(text).not.toMatch(BAD);
     const polish = await page("on", LOCK_ATTRIBUTES, "pl");
-    expect(polish).toContain("Pokoje bez ciepła: Room A, Room B");
+    expect(polish).toContain("Pokoje, których to dotyczy: Room A, Room B");
     expect(polish).toContain("Zawory, których nie da się odczytać: Valve A");
     expect(polish).toContain("Obiegi, których drogi nie da się odczytać: Circuit 1");
     expect(count(polish, "Circuit 1")).toBe(1);
@@ -406,11 +424,11 @@ describe("the lock's alarm in the Status tab's list", () => {
   it("names only what it has: a part that is missing, empty or of the wrong type is left out", async () => {
     const onlyValves = await page("on", { valves: ["Valve A"] });
     expect(onlyValves).toContain("Valves that cannot be read: Valve A");
-    expect(onlyValves).not.toContain("Rooms without heat");
+    expect(onlyValves).not.toContain("Rooms it is about");
     expect(onlyValves).not.toContain("Circuits whose way cannot be read");
     for (const wrong of [[], null, "Room A", 7, true, { 0: "Room A" }, [1, null, "", "  "]]) {
       const text = await page("on", { rooms: wrong, valves: wrong, circuits: wrong });
-      expect(text, JSON.stringify(wrong)).not.toContain("Rooms without heat");
+      expect(text, JSON.stringify(wrong)).not.toContain("Rooms it is about");
       expect(text, JSON.stringify(wrong)).not.toContain("Valves that cannot be read:");
       expect(text, JSON.stringify(wrong)).not.toContain("Circuits whose way cannot be read");
       expect(text, JSON.stringify(wrong)).not.toMatch(BAD);
@@ -419,14 +437,14 @@ describe("the lock's alarm in the Status tab's list", () => {
 
   it("keeps the names among a list that holds a number or a blank", async () => {
     const text = await page("on", { rooms: [7, "Room A", null, "", "Room B"], valves: [], circuits: [] });
-    expect(text).toContain("Rooms without heat: Room A, Room B");
+    expect(text).toContain("Rooms it is about: Room A, Room B");
     expect(text).not.toMatch(BAD);
   });
 
   it("names nothing once the alarm is off, unavailable or unknown, though its entity still holds names", async () => {
     for (const state of ["off", "unavailable", "unknown", ""]) {
       const text = await page(state, LOCK_ATTRIBUTES);
-      expect(text, state).not.toContain("Rooms without heat: Room A");
+      expect(text, state).not.toContain("Rooms it is about: Room A");
       expect(text, state).not.toContain("Valves that cannot be read: Valve A");
       expect(text, state).not.toContain("Circuit 1");
     }
@@ -434,7 +452,7 @@ describe("the lock's alarm in the Status tab's list", () => {
 
   it("says nothing of it where the plugin has no such alarm, and the page stands", async () => {
     const text = await page("on", LOCK_ATTRIBUTES, "en", false);
-    expect(text).not.toContain("Rooms without heat");
+    expect(text).not.toContain("Rooms it is about");
     expect(text).not.toContain("Valve A");
     expect(text).not.toMatch(BAD);
   });
@@ -445,7 +463,7 @@ describe("the lock's alarm in the Status tab's list", () => {
     for (const attributes of ["x", 3, [], true]) {
       const text = await page("on", attributes);
       expect(text, JSON.stringify(attributes)).not.toMatch(BAD);
-      expect(text, JSON.stringify(attributes)).not.toContain("Rooms without heat");
+      expect(text, JSON.stringify(attributes)).not.toContain("Rooms it is about");
     }
   });
 });

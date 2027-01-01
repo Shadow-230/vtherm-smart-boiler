@@ -18,9 +18,11 @@ import { boilerNow, heatStateOf } from "./boiler-now";
 import { liveView, type LiveInputs } from "./live";
 import { localize } from "./localize";
 import { schematicView } from "./schematic";
+import { statesAt, type History } from "./timeline";
 import type { HassEntity, Installation } from "./types";
 import {
   LOCK_ALARM,
+  heatCallReason,
   NAMES_SHOWN,
   VALVE_REASONS,
   namesOf,
@@ -113,7 +115,7 @@ function heldFor(
 }
 
 const CLOSED = heldFor("valves_too_closed");
-const LOCKED = heldFor("valves_not_known", ["on", { ...GUARD, reason: "valves_not_known" }], ["on", { valves: ["Valve A", "Valve B"], rooms: ["Room A"], circuits: ["A"] }]);
+const LOCKED = heldFor("valves_not_known", ["on", { ...GUARD, reason: "valves_not_known", openings_not_known: 2 }], ["on", { valves: ["Valve A", "Valve B"], rooms: ["Room A"], circuits: ["A"] }]);
 const OPENING = heldFor("valves_opening", ["off", { ...GUARD, reason: null, may_start: false, openings_sum: 60 }]);
 
 function statesOf(world: World): HassEntity[] {
@@ -745,7 +747,7 @@ describe("valves.ts: what the page reads of the plugin's words", () => {
     const states = { "binary_sensor.l": entity("binary_sensor.l", "on", { rooms: ["R1", "R2"], valves: ["V1"], circuits: ["C1", "C2", "C3", "C4"] }) };
     const lines = valveLockLines(t, states, LOCK_ALARM, "binary_sensor.l");
     expect(lines).toEqual([
-      "Rooms without heat: R1, R2",
+      "Rooms it is about: R1, R2",
       "Valves that cannot be read: V1",
       "Circuits whose way cannot be read: C1, C2, C3, C4",
     ]);
@@ -760,5 +762,171 @@ describe("valves.ts: what the page reads of the plugin's words", () => {
     expect(valveLockLines(t, partial, LOCK_ALARM, "binary_sensor.l")).toEqual(["Valves that cannot be read: V1"]);
     const bare = { "binary_sensor.l": entity("binary_sensor.l", "on", {}) };
     expect(valveLockLines(t, bare, LOCK_ALARM, "binary_sensor.l")).toEqual([]);
+  });
+});
+
+// ------------------------------------------------- a past moment, through `statesAt` itself
+
+// "Heating held" and the lock's alarm are not in the timeline: a past moment, read through
+// `statesAt`, would show their present state. The sentence of the hold is told from the recorded
+// reason alone then: no sum, no start sum, no valve names of today.
+describe("a past moment through statesAt: none of today's figures and names", () => {
+  const RECORDED_ONLY = [ENTITIES.heating_held, ENTITIES.alarm_valves_not_known];
+
+  /** The states at a past moment: what the recorder kept of `then`, everything else as `today` has it. */
+  function pastInputs(then: World, today: World, language = "en"): LiveInputs {
+    const history: History = {};
+    for (const s of statesOf(then)) {
+      if (RECORDED_ONLY.includes(s.entity_id)) continue; // the recorder keeps neither
+      history[s.entity_id] = [{ t: 1000, state: s.state, attributes: s.attributes }];
+    }
+    const now = Object.fromEntries(statesOf(today).map((s) => [s.entity_id, s]));
+    return { ...inputsOf(then, language, true), states: statesAt(history, 2000, now) };
+  }
+
+  /** Today: the limit holds with figures and names of its own, the call on. */
+  const TODAY_CLOSED: World = {
+    ...CLOSED, call: "on", control: "heating", attributes: { call_reason: "heating" },
+    held: ["on", { ...GUARD, openings_sum: 12, start_above: 77, stop_below: 66 }],
+  };
+  const TODAY_LOCKED: World = {
+    ...LOCKED,
+    held: ["on", { ...GUARD, reason: "valves_not_known", openings_not_known: 0, start_above: 77 }],
+    lock: ["on", { valves: ["Today valve"], rooms: ["Today room"], circuits: ["Today circuit"] }],
+  };
+  const THEN_CLOSED: World = { ...CLOSED, held: null, lock: null };
+  const THEN_LOCKED: World = { ...LOCKED, held: null, lock: null };
+  const THEN_OPENING: World = { ...OPENING, held: null, lock: null };
+
+  const told = (inputs: LiveInputs) => {
+    const { status } = liveView(inputs);
+    const view = schematicView(inputs);
+    return { held: status.held, detail: status.detail, drawing: view.labels.map((l) => l.text).join(" | "), now: boilerNow(inputs, false) };
+  };
+
+  it("tells the plain sentence of too few valves, with none of today's sums", () => {
+    const shown = told(pastInputs(THEN_CLOSED, TODAY_CLOSED));
+    expect(shown.held).toBe("Heating waits: too few valves are open");
+    expect(`${shown.held} ${shown.detail} ${shown.drawing}`).not.toMatch(/\b(12|77|66)\b/);
+    expect(shown.now.valves).toEqual({ reason: "valves_too_closed", sum: null, start: null, valves: [] });
+  });
+
+  it("tells the plain sentence of a lock, with none of today's valve names and not 'cannot tell'", () => {
+    const shown = told(pastInputs(THEN_LOCKED, TODAY_LOCKED));
+    expect(shown.held).toBe("Heating is locked: a valve cannot be read");
+    expect(`${shown.held} ${shown.detail} ${shown.drawing}`).not.toMatch(/Today/);
+    expect(shown.now.valves?.valves).toEqual([]);
+    expect(shown.now.valves?.notKnown).toBeUndefined();
+  });
+
+  it("tells the valve still opening as it was recorded", () => {
+    const shown = told(pastInputs(THEN_OPENING, { ...TODAY_CLOSED, held: ["on", { ...GUARD, openings_sum: 12 }] }));
+    expect(shown.held).toBe("Heating starts once the valve is open");
+  });
+
+  it("tells the same in Polish", () => {
+    const closed = told(pastInputs(THEN_CLOSED, TODAY_CLOSED, "pl"));
+    expect(closed.held).toBe(heldLine({ ...THEN_CLOSED }, "pl", true));
+    expect(`${closed.held} ${closed.drawing}`).not.toMatch(/\b(12|77)\b/);
+    const locked = told(pastInputs(THEN_LOCKED, TODAY_LOCKED, "pl"));
+    expect(locked.held).not.toMatch(/Today/);
+    expect(locked.held).toBe(heldLine({ ...THEN_LOCKED }, "pl", true));
+  });
+
+  it("says nothing of a hold that today has but the recorder's reason of then does not", () => {
+    const quiet: World = { ...CLOSED, call: "off", attributes: { call_reason: "no_demand" }, held: null, lock: null };
+    const shown = told(pastInputs(quiet, TODAY_CLOSED));
+    expect(shown.held).toBeUndefined();
+    expect(shown.now.valves).toBeNull();
+  });
+
+  it("says the figures of today when the page shows the present, with the same states", () => {
+    const today: World = { ...TODAY_CLOSED, call: "off", control: "idle", attributes: { call_reason: "valves_too_closed" } };
+    expect(liveView(inputsOf(today)).status.held).toBe("Heating waits: openings together 12 %, 77 % needed to start");
+  });
+});
+
+// ------------------------------------------- a lock with no valve that cannot be read (count 0)
+
+describe("a lock with a count of valves not read of 0: the plugin cannot tell whether a valve is open", () => {
+  const UNREAD_EN = "Heating is locked: the plugin cannot tell whether a valve is open";
+  const lockWith = (count: unknown, lock: World["lock"] = null): World => {
+    const attributes: Record<string, unknown> = { ...GUARD, reason: "valves_not_known" };
+    if (count === undefined) delete attributes.openings_not_known;
+    else attributes.openings_not_known = count;
+    return { ...LOCKED, held: ["on", attributes], lock };
+  };
+
+  it("is said by a plain head that never tells its opening, and by a circuit whose way cannot be read", () => {
+    // The lock's alarm names no valve: a head and a circuit's way are not "a valve that cannot be read".
+    for (const lock of [null, ["on", { valves: [], rooms: ["Room A"], circuits: [] }], ["on", { valves: [], rooms: [], circuits: ["A"] }]] as World["lock"][]) {
+      expect(heldLine(lockWith(0, lock)), JSON.stringify(lock)).toBe(UNREAD_EN);
+    }
+  });
+
+  it("is said in Polish, apart from the other sentence", () => {
+    const pl = heldLine(lockWith(0), "pl");
+    expect(pl).toBe(localize("pl", "status.valves_locked_unread"));
+    expect(pl).not.toBe(heldLine(lockWith(2), "pl"));
+    expect(pl).not.toMatch(NEVER);
+  });
+
+  it("keeps 'a valve cannot be read' for one valve and for many, and where the count is not told", () => {
+    for (const count of [1, 2, 9]) {
+      expect(heldLine(lockWith(count)), String(count)).toBe("Heating is locked: a valve cannot be read");
+    }
+    for (const count of [undefined, null, "0", "abc", "", Number.NaN, Number.POSITIVE_INFINITY, -1, 0.5, true, false, [0], { n: 0 }]) {
+      expect(heldLine(lockWith(count)), JSON.stringify(count)).toBe("Heating is locked: a valve cannot be read");
+    }
+  });
+
+  it("names the valves where the alarm names them, whatever the count", () => {
+    const named = heldLine(lockWith(0, ["on", { valves: ["Valve A"] }]));
+    expect(named).toContain("Valve A");
+    expect(named).not.toMatch(NEVER);
+  });
+
+  it("leaves the count out where 'Heating held' is not on with the lock's own reason", () => {
+    for (const held of [["off", { ...GUARD, reason: "valves_not_known", openings_not_known: 0 }], ["on", { ...GUARD, reason: "valves_too_closed", openings_not_known: 0 }], ["unavailable", {}]] as World["held"][]) {
+      expect(heldLine({ ...LOCKED, held, lock: null }), JSON.stringify(held)).toBe("Heating is locked: a valve cannot be read");
+    }
+    expect(heldLine({ ...LOCKED, held: null, lock: null })).toBe("Heating is locked: a valve cannot be read");
+  });
+
+  it("keeps the drawing's short words", () => {
+    expect(drawn(lockWith(0)).words).toBe(drawn(lockWith(2)).words);
+    expect(drawn(lockWith(0)).words).toMatch(/locked/i);
+  });
+
+  it("tells the count in valvesHeld only for the lock, only from an 'on' sensor of that reason, whole and not below 0", () => {
+    const held = (state: string, attributes: Record<string, unknown>) => entity("binary_sensor.h", state, attributes);
+    const lock = { ...GUARD, reason: "valves_not_known" };
+    expect(valvesHeld("valves_not_known", held("on", { ...lock, openings_not_known: 0 }), undefined)?.notKnown).toBe(0);
+    expect(valvesHeld("valves_not_known", held("on", { ...lock, openings_not_known: 3 }), undefined)?.notKnown).toBe(3);
+    for (const wrong of [undefined, null, "1", -1, 1.5, Number.NaN, true]) {
+      expect(valvesHeld("valves_not_known", held("on", { ...lock, openings_not_known: wrong }), undefined)?.notKnown, String(wrong)).toBeUndefined();
+    }
+    expect(valvesHeld("valves_not_known", held("off", { ...lock, openings_not_known: 0 }), undefined)?.notKnown).toBeUndefined();
+    expect(valvesHeld("valves_too_closed", held("on", GUARD), undefined)?.notKnown).toBeUndefined();
+    expect(valvesHeld("valves_opening", held("on", GUARD), undefined)?.notKnown).toBeUndefined();
+  });
+});
+
+describe("the Heat call's reason as the call is read (heatCallReason)", () => {
+  const call = (state: string, call_reason: unknown) => entity("binary_sensor.c", state, { call_reason });
+  const control = (call_reason: unknown) => entity("sensor.s", "idle", { call_reason });
+
+  it("takes the Heat call's where it reads on or off, else Control state's", () => {
+    expect(heatCallReason(call("off", "a"), control("b"))).toBe("a");
+    expect(heatCallReason(call("on", "a"), control("b"))).toBe("a");
+    for (const state of ["unavailable", "unknown", "", "gremlins"]) expect(heatCallReason(call(state, "a"), control("b")), state).toBe("b");
+    expect(heatCallReason(undefined, control("b"))).toBe("b");
+    expect(heatCallReason(call("off", "a"), undefined)).toBe("a");
+  });
+
+  it("gives none where neither entity is there or holds no attributes", () => {
+    expect(heatCallReason(undefined, undefined)).toBeUndefined();
+    expect(heatCallReason(entity("b", "off", {}), undefined)).toBeUndefined();
+    expect(heatCallReason({ ...call("off", "a"), attributes: null } as unknown as HassEntity, undefined)).toBeUndefined();
   });
 });
