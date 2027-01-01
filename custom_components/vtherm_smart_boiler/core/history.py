@@ -49,6 +49,12 @@ HOLD_STOP_AFTER_S = 10.0
 # W61: a hold beside the outdoor cut-off's shorter than this is none: read from the recorder, the
 # edges of "Heating held" and of "Outdoor cut-off" lie a fraction of a second apart, in any order.
 OWN_HOLD_LEAST_S = 1.0
+# W61: neither heating nor keeping wanted heat back this long, and a hold after it is a new call:
+# three of control's steps (10 s), as a hold that follows a burn's end comes within one or two.
+QUIET_LEAST_S = 30.0
+# Control's state with the boiler told not to heat: ``core.controller.ControlMode.IDLE``, which
+# cannot be imported here (the controller reads ``core.off_hold``, and that this module).
+CONTROL_IDLE = "idle"
 
 
 class HoldKind(StrEnum):
@@ -366,27 +372,32 @@ class History:
         kept = duration_where(self.holds(start, end), start, end, _keeps_back)
         return kept > 0.0 or duration_where(self.outdoor_cutoff, start, end, _is_true) > 0.0
 
-    def wanted_held_from(self, start: float, end: float) -> float | None:
-        """The first moment of ``[start, end)`` at which wanted heat was kept back — by a hold, a
-        relay's opening or the cut-off —; ``None`` where there was none or no hold is told."""
+    def wanted_held_again(self, start: float, end: float) -> float | None:
+        """The first moment of ``[start, end)`` at which the plugin began to keep wanted heat back
+        — by a hold, a relay's opening or the cut-off — after a quiet of ``QUIET_LEAST_S`` or more
+        within it: control did not heat (``control_state``) and kept no wanted heat back. ``None``
+        where there was none — a hold as the burn ends only goes on with a call that never
+        ended —, no hold is told, or control's state is not known."""
         if not self.holds_told:
             return None
 
-        def in_cutoff(values: Sequence[Any]) -> str | None:
-            kind, cutoff = values
-            return kind if cutoff is True else None
+        def kept(values: Sequence[Any]) -> bool | None:
+            """Whether wanted heat was kept back; ``False`` in a quiet, ``None`` in neither."""
+            own, every, cutoff, control = values
+            kind = _kind(every if cutoff is True else own)
+            if kind in KEPT_BACK:
+                return True
+            quiet = kind in (HoldKind.NONE, HoldKind.IDLE) and control == CONTROL_IDLE
+            return False if quiet else None
 
-        own = self.own_holds(start, end)
-        cutoffs = combine([self.holds(start, end), self.outdoor_cutoff], start, end, in_cutoff)
-        return min(
-            (
-                part.start
-                for series in (own, cutoffs)
-                for part in series.segments(start, end)
-                if _keeps_back(part.value)
-            ),
-            default=None,
-        )
+        inputs: list[Series[Any]] = [self.own_holds(start, end), self.holds(start, end)]
+        inputs += [self.outdoor_cutoff, self.control_state]
+        quiet_s = 0.0
+        for part in combine(inputs, start, end, kept).segments(start, end):
+            if part.value is True and quiet_s >= QUIET_LEAST_S:
+                return part.start
+            quiet_s = part.duration if part.value is False else 0.0
+        return None
 
     def ended_by_hold(self, start: float, end: float) -> bool:
         """Whether the plugin's own hold ended the burn ``[start, end)``: one of wanted heat began

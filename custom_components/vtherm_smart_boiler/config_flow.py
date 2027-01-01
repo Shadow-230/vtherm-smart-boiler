@@ -303,6 +303,7 @@ from .vtherm_link import (
     RoomOpenings,
     VThermLink,
     any_handed_over,
+    holds_thermostats,
     not_counted,
     relay_of_boiler_interface,
     relay_used_by_zone,
@@ -1034,8 +1035,9 @@ class GuardView:
     """What the guard's form reads of VT: whether the running VT asks a decider (the guard is
     offered only there), each room's valves and relays as VT names them — the plugin's rooms and
     those outside the boiler on purpose (``outside``) —, the rooms' names, VT's activation delay
-    for the boiler, seconds, and whether VT has handed any thermostat over in this Home Assistant
-    run: it does so only once the plugin's entry is set up, so a first setup knows no room."""
+    for the boiler, seconds, and whether VT has handed its thermostats over and holds them now: it
+    does so only once the plugin's entry is set up, so a first setup knows no room, and holds none
+    while it reloads."""
 
     offered: bool = False
     handed_over: bool = True
@@ -1143,10 +1145,10 @@ def guard_errors(
     """W61 (R9): the guard's answers refused, each on its own field by ``guard_problem`` alone —
     the start or the stop outside its range or the stop too close to the start, the opening time,
     the wait — and the switch itself, newly switched on where no room can tell its opening: none
-    does, or VT has not handed any room over yet, as in a first setup, which is told apart. Only
-    where the numbers are asked: the guard shown and switched on; hidden, the stored ones are kept
-    and never refused. The opening time is asked only where a room has a relay: without one it is
-    taken as its default."""
+    does, or VT holds no room handed over, as in a first setup or while it reloads, which is told
+    apart. Only where the numbers are asked: the guard shown and switched on; hidden, the stored
+    ones are kept and never refused. The opening time is asked only where a room has a relay:
+    without one it is taken as its default."""
     if not guard_shown(options, answers, view) or answers.get(VALVE_GUARD) is not True:
         return {}
     if not _stored_guard_on(options) and not any(room.tells for room in view.rooms):
@@ -5660,7 +5662,7 @@ class _Steps:
         found = link.openings([*link.rooms(), *outside])
         return GuardView(
             offered=vt_asks_decider(hass),
-            handed_over=any_handed_over(hass),
+            handed_over=any_handed_over(hass) and holds_thermostats(hass),
             rooms=found,
             outside=frozenset(outside),
             names={room.room_id: room_name(hass, room.room_id) for room in found},
