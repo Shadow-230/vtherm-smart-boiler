@@ -543,18 +543,9 @@ class BoilerStatusTool(ReadTool):
         "is off too), latched_by (the alarms after which it gave the boiler back until it is "
         "switched off and on), whether it calls the boiler for heat and why "
         "not, the outdoor cut-off (central heating held off above an outdoor temperature: its "
-        "status, the threshold, the outdoor value read), valve_guard, the limit of open valves "
-        "(heating starts only once the open valves together reach a sum, in percent, and stops "
-        "below a lower one): whether the plugin itself holds heating back now (held: true, "
-        "false, or null, not known — never read null as false), why (reason: too few valves "
-        "open, a valve that cannot be read, or the outdoor cut-off), whether heating would "
-        "start if VT called (may_start), the sum now (openings_sum), the sum a start needs "
-        "(start_above) and the one it stops below (stop_below), the valves that cannot be read "
-        "(not_known, named only where exposed; not_known_count) and the rooms that cannot be "
-        "served for it (locked_rooms, named only where their thermostat is exposed; "
-        "locked_rooms_count). While held is true, the boiler stays off whether or not "
-        "VT calls: that is the plugin's own limit, never 'VT does not call'. The water it asks "
-        "and the boiler confirmed, the water the heating curve gives now, "
+        "status, the threshold, the outdoor value read), valve_guard (the limit of open "
+        "valves, explained below), the water it asks and the boiler confirmed, the water the "
+        "heating curve gives now, "
         "and each circuit behind a mixing valve it runs (its target, the mixed water, what the "
         "valve was told, whether the valve is closed for safety, and rule: what holds a valve run "
         "by its position now. step: narrowed as the boiler's water setpoint goes up at once; "
@@ -576,6 +567,23 @@ class BoilerStatusTool(ReadTool):
         "boiler's count as it stands (value) and how much it rose in the last 24 hours and 7 "
         "days, null where not known; the note zero: a 0 may also mean that the boiler does not "
         "count it. "
+        "valve_guard, in control, is the limit of open valves (heating starts only once the open "
+        "valves together reach a sum, in percent, and stops below a lower one): held, whether "
+        "the plugin itself keeps the rooms' heat back now (true, false, or null, not known — "
+        "never read null as false); reason (too few valves open, a valve that cannot be read, "
+        "or the outdoor cut-off); heat_wanted, whether anyone asks for the heat the hold keeps "
+        "back (true, false, or null, not known); may_start, whether heating would start if VT "
+        "called; the sum now (openings_sum), the sum a start needs (start_above) and the one it "
+        "stops below (stop_below); the valves that cannot be read (not_known, named only where "
+        "exposed; not_known_count); the rooms that cannot be served (locked_rooms, named only "
+        "where their thermostat is exposed; locked_rooms_count); and the circuits whose way "
+        "cannot be read (locked_circuits, by name, while the lock's alarm is on). While held "
+        "and heat_wanted are both true the rooms get no heat by the plugin's own limit, never "
+        "'VT does not call'; while heat_wanted is false nobody asks, and the reason is the heat "
+        "call's own. The boiler may still heat for a circuit with a way of its own: heat_call "
+        "is then true. A lock with not_known_count 0 means a room whose valve never tells its "
+        "opening, or a circuit whose way cannot be read: the plugin cannot tell whether a "
+        "valve is open. "
         "Use it for 'is the boiler heating?', 'why does control not run?', 'how hot is the "
         "water?', 'what is the pressure?'. "
         "null means not known now (not linked, or not reported lately); control null: the "
@@ -812,7 +820,9 @@ def _valve_guard_now(ask: Ask, control: Any) -> dict[str, Any]:
     or not known. ``not_known``: the valves that cannot be read, counted as closed — each named
     where its entity is exposed to the assistant, else only counted in ``not_known_count`` —, and
     ``locked_rooms``: the rooms that cannot be served for it, named likewise where their thermostat
-    is exposed, all counted in ``locked_rooms_count``. Nothing here says VT does not call:
+    is exposed, all counted in ``locked_rooms_count``; ``locked_circuits``: the circuits whose way
+    cannot be read, by name, while the lock's alarm is on. ``heat_wanted``: whether anyone asks
+    for the heat the hold keeps back (``None``: not known). Nothing here says VT does not call:
     a hold of the plugin's is its own."""
     status = control.status
     option = control.options.loop.control.valve_guard
@@ -822,12 +832,16 @@ def _valve_guard_now(ask: Ask, control: Any) -> dict[str, Any]:
     reason = status.held.value if known and status.held is not None else None
     total = guard.sum_pct if guard is not None and followed else None
     unread = guard.not_known if guard is not None and followed else None
+    # The circuits whose way cannot be read are the lock alarm's (``status.lock``), told while on.
+    circuits = () if status.lock is None else status.lock.circuits
+    names = ask.coordinator.config.circuit_names
     return {
         "on": option is not None and option.on,
         "problem": control.options.valve_guard_problem,
         "held": None if not known else status.held is not None,
         "reason": reason,
         "reason_text": ask.text("binary_sensor", "heating_held", "reason", reason),
+        "heat_wanted": status.heat_wanted if known else None,
         "may_start": status.may_start if known else None,
         "openings_sum": shown_sum(total),
         "start_above": _percent(guard.start) if guard is not None and followed else None,
@@ -846,6 +860,9 @@ def _valve_guard_now(ask: Ask, control: Any) -> dict[str, Any]:
         else ask.coordinator.link.zone_names(
             [room for room in guard.lock_rooms if _exposed(ask.hass, ask.assistant, room)]
         ),
+        "locked_circuits": None
+        if guard is None or not followed
+        else [names.get(circuit, circuit) for circuit in circuits],
     }
 
 
