@@ -317,6 +317,63 @@ describe("the card's figures", () => {
   });
 });
 
+// ------------------------------------------------------- a room too small to heat alone (W66)
+
+describe("the card while a room too small to heat alone waits for others", () => {
+  const SMALL = { ...CLOSED, reason: "small_rooms_wait", openings_sum: 0 };
+  const CALLED = { en: "Heating waits: a room too small to heat alone waits for other rooms.", pl: "Grzanie czeka: pokój za mały na samodzielne grzanie czeka na inne." };
+  const NOBODY = {
+    en: "Too little is open beside rooms too small to heat alone: heating would wait if it were called now.",
+    pl: "Poza pokojami za małymi na samodzielne grzanie otwarte jest za mało: gdyby teraz zawołano o ciepło, grzanie by czekało.",
+  };
+
+  it("says it in words of its own, called and not called, in both languages", async () => {
+    for (const language of ["en", "pl"] as const) {
+      const called = await card(SMALL, { asked: "small_rooms_wait", language });
+      expect(called.sentence, language).toBe(CALLED[language]);
+      expect(called.sentence, language).toBe(words("valves_small", language));
+      const nobody = await card(SMALL, { asked: "no_demand", language });
+      expect(nobody.sentence, language).toBe(NOBODY[language]);
+      expect(nobody.sentence, language).toBe(words("valves_small_held", language));
+      for (const shown of [called, nobody]) {
+        expect(shown.present, language).toBe(true);
+        expect(shown.text, language).not.toMatch(NEVER);
+        expect(shown.text, language).not.toMatch(/small_rooms/);
+      }
+    }
+  });
+
+  it("gives neither the sum nor the start nor the stop: 0 % beside an open relay would puzzle", async () => {
+    for (const asked of ["small_rooms_wait", "no_demand"]) {
+      for (const openings_sum of [0, 24, 48, Number.NaN, null]) {
+        const shown = await card({ ...SMALL, openings_sum }, { asked });
+        expect(shown.text, `${asked} ${openings_sum}`).not.toMatch(/%/);
+        expect(shown.facts, `${asked} ${openings_sum}`).not.toMatch(/openings together|stops below/);
+      }
+    }
+  });
+
+  it("keeps today's figures once the hold is the valves' own again", async () => {
+    const shown = await card({ ...CLOSED });
+    expect(shown.sentence).toBe(words("valves_holding"));
+    expect(shown.facts).toContain(words("valves_sum", "en", { value: "30" }));
+  });
+
+  it("says 'not known' for an unavailable sensor, whatever the call's reason says", async () => {
+    const shown = await card({ start_above: 50 }, { state: "unavailable", asked: "small_rooms_wait" });
+    expect(shown.sentence).toBe(words("valves_unknown"));
+  });
+
+  it("does not take a code nearly the same for it, and shows none raw", async () => {
+    for (const reason of ["small_rooms", "small_rooms_waits", "SMALL_ROOMS_WAIT"]) {
+      const shown = await card({ ...SMALL, reason }, { asked: "no_demand" });
+      expect(shown.sentence, reason).not.toBe(words("valves_small_held"));
+      expect(shown.text, reason).not.toContain(reason);
+      expect(shown.text, reason).not.toMatch(NEVER);
+    }
+  });
+});
+
 // ------------------------------------------------------------------ while nobody asks for heat
 
 // "Heating held" is on whenever the openings are below the sum to start from, whoever calls: in a

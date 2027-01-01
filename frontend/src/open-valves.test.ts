@@ -200,7 +200,7 @@ const withoutAttribute = (name: string, base: World = CLOSED): World => {
 
 /** What no text may carry: a figure that is none, a raw key or a code. */
 const NEVER =
-  /NaN|undefined|null|\[object|Infinity|\b(status|journal|schematic|checks)\.[a-z_]+|\bvalves_(too_closed|not_known|opening)\b|\(\)/;
+  /NaN|undefined|null|\[object|Infinity|\b(status|journal|schematic|checks)\.[a-z_]+|\bvalves_(too_closed|not_known|opening)\b|\bsmall_rooms(_wait)?\b|\(\)/;
 /** What must never stand beside a hold: VT does not call, nothing calls. */
 const NO_CALL = /VT does not call|no demand|Nothing calls|no room calls|VT's central boiler does not/i;
 
@@ -660,14 +660,107 @@ describe("a past moment", () => {
   });
 });
 
+// ------------------------------------------------------- a room too small to heat alone (W66)
+
+// docs/en/development/plans/plan-w66-small-rooms.md, "Page": the reason `small_rooms_wait` in each
+// place of the limit's others, and never a figure with it: "together 0 %" beside an open relay
+// would puzzle.
+describe("a room too small to heat alone waits for others", () => {
+  const SMALL = heldFor("small_rooms_wait", ["on", { ...GUARD, reason: "small_rooms_wait", openings_sum: 0 }]);
+  const LINE = {
+    en: "Heating waits: a room too small to heat alone waits for other rooms",
+    pl: "Grzanie czeka: pokój za mały na samodzielne grzanie czeka na inne",
+  };
+  const BOILER = {
+    en: "heating waits · a small room waits for others",
+    pl: "grzanie czeka · mały pokój czeka na inne",
+  };
+
+  it("is told in the status line and the drawing in the plan's words, with no figure", () => {
+    for (const language of ["en", "pl"] as const) {
+      expect(heldLine(SMALL, language)).toBe(LINE[language]);
+      expect(drawn(SMALL, language).words).toBe(BOILER[language]);
+      expect(said(SMALL, language)).not.toMatch(NEVER);
+      expect(said(SMALL, language)).not.toMatch(NO_CALL);
+      expect(said(SMALL, language)).not.toMatch(/%/);
+    }
+  });
+
+  it("gives no figure whatever 'Heating held' holds: another sum, wrong ones, none, no sensor", () => {
+    const sensors: World["held"][] = [
+      ["on", { ...GUARD, reason: "small_rooms_wait", openings_sum: 48 }],
+      ["on", { ...GUARD, reason: "small_rooms_wait", openings_sum: Number.NaN, start_above: "abc", stop_below: null }],
+      ["on", { ...GUARD }], // the sensor already says too few open
+      ["on", {}], ["off", GUARD], ["unavailable", {}], ["unknown", {}], null,
+    ];
+    for (const held of sensors) {
+      expect(heldLine({ ...SMALL, held }), JSON.stringify(held)).toBe(LINE.en);
+      expect(said({ ...SMALL, held }), JSON.stringify(held)).not.toMatch(NEVER);
+    }
+  });
+
+  it("is a hold: no flame, no circuit that takes heat, not 'the burner is not lit' nor 'nothing calls'", () => {
+    for (const calling of [0, 1, null]) {
+      const inputs = inputsOf({ ...SMALL, calling });
+      const now = boilerNow(inputs, true);
+      expect(now.noRoomCalls, String(calling)).toBe(false);
+      expect(now.stands, String(calling)).toBeNull();
+      expect(now.burner, String(calling)).not.toBe("waiting");
+      expect(now.heatingHeated, String(calling)).toBe(false);
+      for (const circuit of now.circuits) expect(circuit.state, circuit.id).not.toBe("heat");
+      expect(said({ ...SMALL, calling }), String(calling)).not.toMatch(NO_CALL);
+    }
+    expect(drawn(SMALL).flame).toBe(false);
+    expect(drawn(SMALL).all).not.toMatch(/takes heat/);
+  });
+
+  it("is told once: control's own reason is not put beside it, another one is", () => {
+    const { status } = liveView(inputsOf({ ...SMALL, attributes: { call_reason: "small_rooms_wait", reasons: ["small_rooms_wait", "demand"] } }));
+    expect(status.held).toBe(LINE.en);
+    expect(status.detail).not.toContain("A room too small to heat alone waits for other rooms");
+    expect(status.detail).toContain(reasonsOf("demand"));
+    expect(status.detail.split(LINE.en).length - 1).toBe(1);
+  });
+
+  it("is told by Control state alone too, and in a past moment", () => {
+    expect(heldLine({ ...SMALL, call: null })).toBe(LINE.en);
+    expect(heldLine({ ...SMALL, held: null }, "en", true)).toBe(LINE.en);
+    expect(heldLine({ ...SMALL, held: null }, "pl", true)).toBe(LINE.pl);
+  });
+
+  it("is not told where the call reads on, or while the flame burns for hot water", () => {
+    expect(heldLine({ ...SMALL, call: "on", control: "heating" })).toBeUndefined();
+    expect(liveView(inputsOf({ ...SMALL, flame: "on", dhw: "on" })).status.held).toBeUndefined();
+  });
+
+  it("is no other word: a code nearly the same tells no hold", () => {
+    for (const reason of ["small_rooms", "Small_Rooms_Wait", "small_rooms_wait ", ["small_rooms_wait"], {}]) {
+      const world: World = { ...SMALL, attributes: { call_reason: reason }, callAttributes: { call_reason: reason } };
+      expect(heldLine(world), JSON.stringify(reason)).toBeUndefined();
+      expect(said(world), JSON.stringify(reason)).not.toMatch(/too small/);
+    }
+  });
+
+  it("gives the helpers the reason and no figures", () => {
+    const sensor = entity("binary_sensor.h", "on", { ...GUARD, reason: "small_rooms_wait", openings_sum: 20 });
+    expect(valvesHeld("small_rooms_wait", sensor, undefined)).toMatchObject({ reason: "small_rooms_wait", sum: null, start: null, valves: [] });
+    expect(valvesHeld("small_rooms_wait", undefined, undefined)).toMatchObject({ reason: "small_rooms_wait", sum: null, start: null });
+    expect(valveGuard(sensor)?.reason).toBe("small_rooms_wait");
+    expect(valveGuard(sensor)?.held).toBe(true);
+    // Too few open by themselves, while the sensor already names the small room: no figures of its.
+    expect(valvesHeld("valves_too_closed", sensor, undefined)).toMatchObject({ sum: null, start: null });
+  });
+});
+
 // --------------------------------------------------------------------------- the plain helpers
 
 describe("valves.ts: what the page reads of the plugin's words", () => {
   it("knows the reasons of the plugin's holds and no other word", () => {
     // W4: the least pause after heating is the plugin's other hold, told in the same places.
     // W9: so is that only valves held open for the boiler's pump would call.
+    // W66: and a room too small to heat alone that waits for others.
     expect([...VALVE_REASONS].sort()).toEqual([
-      "least_pause", "only_held_valves", "valves_not_known", "valves_opening", "valves_too_closed",
+      "least_pause", "only_held_valves", "small_rooms_wait", "valves_not_known", "valves_opening", "valves_too_closed",
     ]);
     for (const code of VALVE_REASONS) expect(valveReason(code)).toBe(code);
     for (const wrong of ["outdoor_cutoff", "no_demand", "", "Valves_Too_Closed", null, undefined, 7, true, ["valves_opening"], {}]) {
@@ -826,6 +919,13 @@ describe("a past moment through statesAt: none of today's figures and names", ()
   it("tells the valve still opening as it was recorded", () => {
     const shown = told(pastInputs(THEN_OPENING, { ...TODAY_CLOSED, held: ["on", { ...GUARD, openings_sum: 12 }] }));
     expect(shown.held).toBe("Heating starts once the valve is open");
+  });
+
+  it("tells a small room's wait of then, with none of today's sums (W66)", () => {
+    const then: World = { ...heldFor("small_rooms_wait"), held: null, lock: null };
+    const shown = told(pastInputs(then, TODAY_CLOSED));
+    expect(shown.held).toBe("Heating waits: a room too small to heat alone waits for other rooms");
+    expect(`${shown.held} ${shown.detail} ${shown.drawing}`).not.toMatch(/\b(12|77|66)\b/);
   });
 
   it("tells the same in Polish", () => {

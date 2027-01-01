@@ -57,7 +57,7 @@ const said = (entry: JournalEntry, language = "en"): string => {
 
 /** A figure that is not one, a raw key or a code the page has no words for. */
 const NEVER =
-  /NaN|undefined|null|\[object|Infinity|\bjournal\.[a-z_]+|\bvalves_held(_end)?\b|\b(too_closed|not_known)\b|\bgremlins\b|\{\w+\}/;
+  /NaN|undefined|null|\[object|Infinity|\bjournal\.[a-z_]+|\bvalves_held(_end)?\b|\b(too_closed|not_known|small_rooms)\b|\bgremlins\b|\{\w+\}/;
 
 describe("the limit of open valves begins to hold heating back (W61.11)", () => {
   it("is filed with the calls, as the outdoor cut-off's entries are, without a crash", () => {
@@ -146,6 +146,46 @@ describe("the limit of open valves lets go (W61.11)", () => {
     expect(text).toContain(localize("en", "journal.valves_held_not_known"));
     expect(text).not.toMatch(/openings together/);
     expect(text).toMatch(/30 min/);
+  });
+});
+
+// W66: a room too small to heat alone waited for others. The entry holds no figures, and none is
+// shown where one holds them all the same: "together 0 %" beside an open relay would puzzle.
+describe("a room too small to heat alone waited for other rooms (W66)", () => {
+  const bare = { cause: "small_rooms", value: undefined, threshold: undefined };
+  const CAUSE = {
+    en: "A room too small to heat alone waited for other rooms.",
+    pl: "Pokój za mały na samodzielne grzanie czekał na inne.",
+  };
+
+  it("tells the start and the end with the cause in the plan's words, in both languages", () => {
+    for (const language of ["en", "pl"] as const) {
+      const began = tab(language).entryText(start(bare));
+      expect(began.title).toBe(localize(language, "journal.valves_held"));
+      expect(began.detail).toBe(CAUSE[language]);
+      expect(localize(language, "journal.valves_held_small_rooms")).toBe(CAUSE[language]);
+      const over = tab(language).entryText(end(bare));
+      expect(over.title).toBe(localize(language, "journal.valves_held_end"));
+      expect(over.detail).toContain(CAUSE[language]);
+      expect(over.detail).toContain(localize(language, "journal.valves_held_for", { duration: "30 min" }));
+      for (const text of [began, over]) expect(`${text.title} ${text.detail}`).not.toMatch(NEVER);
+    }
+    expect(groupOf(start(bare))).toBe("call");
+  });
+
+  it("shows no figures even where the entry holds them, right or wrong", () => {
+    for (const figures of [{ value: 0, threshold: 50 }, { value: "x", threshold: Number.NaN }, { value: null, threshold: null }]) {
+      for (const entry of [start({ cause: "small_rooms", ...figures }), end({ cause: "small_rooms", ...figures })]) {
+        expect(said(entry), JSON.stringify(figures)).not.toMatch(/%/);
+        expect(said(entry), JSON.stringify(figures)).not.toMatch(NEVER);
+      }
+    }
+  });
+
+  it("takes no cause nearly the same for it", () => {
+    for (const cause of ["small_rooms_wait", "Small_Rooms", "gremlins", null, 7, ["small_rooms"]]) {
+      expect(said(start({ cause })), JSON.stringify(cause)).not.toContain(CAUSE.en);
+    }
   });
 });
 
