@@ -23,8 +23,8 @@ rules, by ``docs/en/development/plans/plan-w61-enough-flow.md`` (the owner's yes
 7. Short of X, but reached with every relay that is on counted in full: a relay is still opening,
    an ordinary start (``opening``; R5, R12).
 8. Else the hold is a lock (``locked``) where a room that asks has an opening that cannot be read,
-   or can never tell one, or where a circuit's "its way is open" cannot be read (R5, R8); it has
-   no time limit, in frost too. Else the valves are too closed (``held``).
+   can never tell one or names no device at all, or where a circuit's "its way is open" cannot be
+   read (R5, R8); it has no time limit, in frost too. Else the valves are too closed (``held``).
 9. After a start (R6) the wait of rule 6 begins once every device was read at one step, at the
    latest ``READ_ALL_S`` after the first step: a kept "heat" goes on until then. Rule 5 does not
    wait: what is not read yet is 0. With no device named at all, or a room VT has not started that
@@ -385,7 +385,11 @@ def follow_guard(
                     room.room_id
                     for room in rooms
                     if room.asks
-                    and (not room.tells or any(o.device_id in lost for o in room.openings))
+                    and (
+                        not room.tells
+                        or not room.openings
+                        or any(o.device_id in lost for o in room.openings)
+                    )
                 }
             )
         )
