@@ -5547,6 +5547,7 @@ class ControlUnit:
             # I23: since its announcement, and that delay as VT's settings give it now.
             vt_heat=vt_heat,
             vt_would_call=would_call,
+            rooms_decide=decider is not None and decider.rooms_decide,
             vt_delay=wait_since is not None,
             vt_delay_at=wait_since,
             vt_delay_s=coordinator.link.activation_delay(),

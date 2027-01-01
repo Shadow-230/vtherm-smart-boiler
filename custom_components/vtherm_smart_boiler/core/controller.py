@@ -83,13 +83,12 @@ Order of precedence, checked on every tick:
 
 Points 7 and 8 are the plugin's own holds (W61, "Who wins"; ``_want_heat`` is the one place of that
 order, for both paths). Of two that hold, the upper one's reason is shown, and only where VT would
-call (R18: ``ControlInputs.vt_would_call``, else VT's helper on or a room that calls) or, at the
-guard, a circuit it holds asks; else VT's own reason, as without them, ``activation_delay``
-included. The guard's lock is always named. Beside that each decision says what holds the rooms'
-heat back, whoever calls (``ControlDecision.held``), whether VT's call would heat now
-(``may_start``) and whether anyone wants heat such a hold would keep back (``heat_wanted``). Where
-a burn for the rooms ends at the step, the guard goes out as judged without it, as a new one takes
-the higher sum: the command and its reasons are those decided before.
+call (R18: ``_calls``) or, at the guard, a circuit it holds asks; else VT's own reason, as without
+them, ``activation_delay`` included. The guard's lock is always named. Beside that each decision
+says what holds the rooms' heat back, whoever calls (``ControlDecision.held``), whether VT's call
+would heat now (``may_start``) and whether anyone wants heat such a hold would keep back
+(``heat_wanted``). Where a burn for the rooms ends at the step, the guard goes out as judged without
+it, as a new one takes the higher sum: the command and its reasons are those decided before.
 
 VT's activation delay is VT's own (I12): while VT's central boiler waits it out — its event said
 so and the helper is still off (``ControlInputs.vt_delay``) — "off" carries the reason
@@ -653,8 +652,11 @@ class ControlInputs:
     openings: tuple[GuardRoom, ...] = ()
     circuit_ways: Mapping[str, bool | None] = field(default_factory=dict)
     # R18: whether VT would call were the plugin not holding heat back: what its own thresholds
-    # say. ``None``: not known — VT's helper on, or a room that calls, stands for it.
+    # say. ``None``: not known — VT's helper on stands for it; with ``rooms_decide`` a room that
+    # calls does too: VT asks a decider, so its helper may be off for the hold alone, and the
+    # plugin does not know its answer. Without, VT asks nobody: its helper tells by itself.
     vt_would_call: bool | None = None
+    rooms_decide: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -1159,9 +1161,9 @@ def _calls(
     ``config``: with every circuit, those the guard holds included. A circuit that passes and whose
     rooms want heat as well asks through them too, as any other.
 
-    R18: VT would call as its own thresholds say, where that is known; else with its helper on or a
-    room that calls. Not where its decision is not known, or no zone is: decision 3 keeps heating
-    off there by itself."""
+    R18: VT would call as its own thresholds say, where that is known; else with its helper on, or,
+    where the rooms decide (``ControlInputs.rooms_decide``), with a room that calls. Not where its
+    decision is not known, or no zone is: decision 3 keeps heating off there by itself."""
     quiet = dict.fromkeys(passing, False)
     others = circuits_asking(
         config.other_automation,
@@ -1173,7 +1175,7 @@ def _calls(
     if demand.wanted is None:
         would_call = False
     elif would_call is None:
-        would_call = demand.wanted or demand.zones_calling > 0
+        would_call = demand.wanted or (inputs.rooms_decide and demand.zones_calling > 0)
     return _Calls(
         demand,
         vt_would_call=would_call,
