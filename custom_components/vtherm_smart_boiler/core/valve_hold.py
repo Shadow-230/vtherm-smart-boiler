@@ -158,7 +158,7 @@ class WaterRun:
     """The run after a step (rules 1 and 2). ``known``: any of flame, pump and relay known;
     ``burned``: a burn for the rooms was seen and its water still moves; ``stopped_at``: since when
     the plugin no longer heats for the rooms, ``None`` while it does or if it never did;
-    ``out_at``: since when the burner is out, ``None`` while it burns or nothing tells;
+    ``out_at``: since when the burner is out, kept while nothing tells, ``None`` once it reads on;
     ``pump_off_since``: since when the pump reads off. ``burner_on_at`` and ``pump_on_at``: when
     the burner (the flame, else the relay) and the pump last read on; ``None`` once that is longer
     ago than ``PUMP_OFF_S``."""
@@ -194,12 +194,15 @@ def follow_run(previous: WaterRun, seen: RunSeen, now: float) -> WaterRun:
             stopped_at = _kept(previous.stopped_at, now)
     burning = burner is True or (burner is None and pump is True)
     burned = not seen.hot_water and (previous.burned or (seen.heating and burning))
+    out_at: float | None = None
+    if burner is False or (burner is None and previous.out_at is not None):
+        out_at = _kept(previous.out_at, now)
     run = WaterRun(
         known=burner is not None or pump is not None,
         heating=seen.heating,
         burned=burned,
         stopped_at=stopped_at,
-        out_at=_kept(previous.out_at, now) if burner is False else None,
+        out_at=out_at,
         pump_off_since=_kept(previous.pump_off_since, now) if pump is False else None,
         burner_on_at=_last_on(previous.burner_on_at, burner, now),
         pump_on_at=_last_on(previous.pump_on_at, pump, now),
