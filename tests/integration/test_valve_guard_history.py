@@ -1,14 +1,14 @@
-"""W61.9 (``docs/en/development/plans/plan-w61-enough-flow.md``, "What tells something wrong today,
-and its cure"; the contract ``research/2026-12-31-plan-w61/contract-wave4.md``, sections 0, 2, 8, 10):
-what the plugin holds back gets into the history live, and out of it into the analyses and the
-alarms.
+"""W61.9 (``docs/en/development/plans/plan-w61-enough-flow.md``, "What tells something wrong
+today, and its cure"; the contract ``research/2026-12-31-plan-w61/contract-wave4.md``, sections 0,
+2, 8, 10): what the plugin holds back gets into the history live, and out of it into the analyses
+and the alarms.
 
-Live, the control unit records one value of ``History.held`` at each step: ``held`` where wanted heat
-was kept back (valves too closed, a valve not read, the outdoor cut-off), ``opening`` while only a
-relay's opening is waited for, ``idle`` where a hold kept back heat nobody wanted, ``none`` where
-nothing is held — and unknown (``None``) where control does not know. With the limit of open valves
-and the cut-off both off no series is kept at all. The stored copy and the rebuild from the recorder
-are in ``test_valve_guard_history_copy.py``.
+Live, the control unit records one value of ``History.held`` at each step: ``held`` where wanted
+heat was kept back (valves too closed, a valve not read, the outdoor cut-off), ``opening`` while
+only a relay's opening is waited for, ``idle`` where a hold kept back heat nobody wanted, ``none``
+where nothing is held — and unknown (``None``) where control does not know. With the limit of open
+valves and the cut-off both off no series is kept at all. The stored copy and the rebuild from the
+recorder are in ``test_valve_guard_history_copy.py``.
 
 Written from the plan and the contract, not from the code. The rig is the control tests'.
 """
@@ -141,7 +141,9 @@ async def test_the_cutoff_holds_wanted_heat_in_the_same_series(rig: Rig) -> None
     await begin(rig, guard=False, cutoff=True)
     await rig.advance(120)
     assert kinds(rig)[-1] is HoldKind.HELD
-    assert history(rig).outdoor_cutoff.last is not None and history(rig).outdoor_cutoff.last.value
+    last_cutoff = history(rig).outdoor_cutoff.last
+    assert last_cutoff is not None
+    assert last_cutoff.value is True
     assert heating_held(rig).state == "on"
     assert heating_held(rig).attributes["reason"] == "outdoor_cutoff"
     assert history(rig).held_back(now())
