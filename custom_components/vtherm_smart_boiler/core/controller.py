@@ -86,7 +86,9 @@ call (R18: ``ControlInputs.vt_would_call``, else VT's helper on or a room that c
 guard, a circuit it holds asks; else VT's own reason, as without them, ``activation_delay``
 included. The guard's lock is always named. Beside that each decision says what holds the rooms'
 heat back, whoever calls (``ControlDecision.held``), whether VT's call would heat now
-(``may_start``) and whether anyone wants heat such a hold would keep back (``heat_wanted``).
+(``may_start``) and whether anyone wants heat such a hold would keep back (``heat_wanted``). Where
+a burn for the rooms ends at the step, the guard goes out as judged without it, as a new one takes
+the higher sum: the command and its reasons are those decided before.
 
 VT's activation delay is VT's own (I12): while VT's central boiler waits it out — its event said
 so and the helper is still off (``ControlInputs.vt_delay``) — "off" carries the reason
@@ -1047,7 +1049,8 @@ def decide(
         rooms=rooms,
     )
     ways = _passing_now(inputs, config)
-    guard, asked = _follow_guard(state, inputs, config, ways.unread)
+    guard_before, heated = state.guard, _heated_rooms(state, inputs)
+    guard, asked = _follow_guard(state, inputs, config, ways.unread, heating=heated)
     if guard.status in _GUARD_OFF:
         ways = CircuitsPassing()  # no guard at work: no circuit is told apart
     state = replace(state, guard=guard, asked=asked)
@@ -1087,6 +1090,14 @@ def decide(
         state = replace(state, zones=watch)
     calls = _calls(state, inputs, every_circuit, demand, ways.passing)
     state, decision = _decide(state, inputs, config, calls)
+    ended = heated and not state.heats_rooms and decision.mode not in _NOT_SETTING
+    if ended and guard.status is GuardStatus.FREE:
+        # The burn ended at this step, and a new one takes X: the guard is told so at once, not a
+        # step late. Judged anew from the guard before the step, so no time counts twice; what the
+        # step decided stands. A guard that held already stays: it is what ended the burn.
+        before = replace(state, guard=guard_before)
+        guard, _asked = _follow_guard(before, inputs, config, ways.unread, heating=False)
+        state, calls = replace(state, guard=guard), replace(calls, guard=guard.status)
     held, may_start = _told_of_holds(state, decision, calls, recognition)
     return state, replace(
         decision,
@@ -1177,15 +1188,25 @@ def _passing_now(inputs: ControlInputs, config: ControlConfig) -> CircuitsPassin
     return circuits_passing(config.other_automation, inputs.circuit_requests, inputs.circuit_ways)
 
 
+def _heated_rooms(state: ControlState, inputs: ControlInputs) -> bool:
+    """Whether a burn for the rooms runs as the step begins: the last step heated them, or a restart
+    gives its "heat" again, so that one goes on between the two sums (R6)."""
+    if state.controlling:
+        return state.heats_rooms
+    restored = inputs.restored_command
+    return restored is not None and restored.ch_enable
+
+
 def _follow_guard(
     state: ControlState,
     inputs: ControlInputs,
     config: ControlConfig,
     unread_ways: Sequence[str],
+    *,
+    heating: bool,
 ) -> tuple[GuardState, dict[str, tuple[float, bool]]]:
     """The guard after this step (``core.valve_guard.follow_guard``), and when each room was last
-    told to ask or not. It follows the burn of the last step: for the rooms, or the "heat" a
-    restart gives again, so that one goes on between the two sums (R6)."""
+    told to ask or not. ``heating``: a burn for the rooms runs (``_heated_rooms``)."""
     option, now = config.valve_guard, inputs.now
     if option is None or not option.on:
         return follow_guard(state.guard, option, (), now, heating=False, opening_s=0.0), {}
@@ -1213,10 +1234,6 @@ def _follow_guard(
             else:
                 asks, started = room_asks(zone, settled=settled), False
         rooms.append(replace(room, asks=asks, way=way, started=started))
-    restored = inputs.restored_command
-    heating = (
-        state.heats_rooms if state.controlling else restored is not None and restored.ch_enable
-    )
     guard = follow_guard(
         state.guard,
         option,
