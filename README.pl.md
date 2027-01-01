@@ -56,6 +56,9 @@ o tym sygnał pompy.
 - **Odcięcie zewnętrzne** (domyślnie włączone, gdy włączysz sterowanie): powyżej 20 °C na zewnątrz
   centralne ogrzewanie stoi, cokolwiek woła VT, a ciepła woda grzeje się dalej. Bez odczytu
   temperatury zewnętrznej nigdy nie wstrzymuje.
+- **Start dopiero przy otwartych zaworach** (domyślnie wyłączony, wymaga Versatile Thermostat 14):
+  kocioł rusza dopiero, gdy zawory pokoi są razem dość otwarte; zawór, którego nie da się
+  odczytać, liczy się jako zamknięty.
 - **Czujnik „Nie daje ciepła”:** mówi algorytmom pokoi, na przykład SmartPI, że kocioł nie daje
   ciepła. Liczenie także własnych postojów kotła jest domyślnie wyłączone.
 
@@ -232,7 +235,7 @@ Każde wydanie, z tym, co zmienia: [strona wydań][releases] i
 
 | Wydanie | Zawartość |
 |---|---|
-| 0.4 Dość przepływu wody, mniej startów | kocioł rusza tylko przy dość otwartych zaworach, zawór trzymany otwarty, aż pompa stanie, najkrótszy postój kotła po grzaniu; każde domyślnie wyłączone; wymaga Versatile Thermostat 14; nigdy zamiast bypassu, którego wymaga producent kotła |
+| 0.4 Dość przepływu wody, mniej startów | zawór trzymany otwarty, aż pompa stanie, najkrótszy postój kotła po grzaniu; każde domyślnie wyłączone; wymaga Versatile Thermostat 14; nigdy zamiast bypassu, którego wymaga producent kotła |
 | 0.5 Własne dane kotła | każdy sygnał, który podaje kocioł, pokazany i oceniony; tylko odczyt i pokazywanie |
 | 0.6 Skąd biorą się starty | każdy start i minuta palnika w dobie z przyczyną oraz policzone, ile zaoszczędziłaby ochrona przed częstymi startami; tylko obserwuje |
 | Później, w kolejności ustalanej przy planowaniu | reszta układów obiegów (drugi obieg przez kocioł przy innych połączeniach, siłownik trójpunktowy mieszacza i pompa obiegu), temperatura wody, tryb jak termostat, lepsza znajomość kotła, podpowiedzi i uczenie po stronie wody, potem wyprzedzanie dla wolnych grzejników z zapisanych prognoz; więcej urządzeń |
