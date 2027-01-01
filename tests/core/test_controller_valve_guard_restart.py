@@ -277,7 +277,7 @@ def test_a_kept_heat_of_the_rooms_goes_on_at_30_when_a_tank_stops(config, kept, 
         (True, True, True),
         (True, False, False),
         (True, None, True),
-        (False, True, True),
+        (False, True, False),
         (False, False, False),
         (False, None, False),
     ],
@@ -285,8 +285,9 @@ def test_a_kept_heat_of_the_rooms_goes_on_at_30_when_a_tank_stops(config, kept, 
 def test_the_recognition_periods_own_flag_follows_what_the_last_burn_was_for(
     kept_heat, rooms, expected
 ) -> None:
-    """``ControlState.heats_rooms`` after the first step of a start is the stored flag; where it is
-    not known, circuit 1's kept command decides (a tank with its own way asks, rooms at 30)."""
+    """``ControlState.heats_rooms`` after the first step of a start is the stored flag where heat
+    was kept (not known: the rooms'), and false where the kept command is "off": no burn, no rooms
+    in it (a tank with its own way asks, rooms at 30)."""
     cfg = replace(WATER, other_automation=(TANK,))
     kept = BoilerCommand(kept_heat, 45.0 if kept_heat else 30.0)
     state, _ = run([tank_start(0.0, 30.0, kept, rooms)], cfg)

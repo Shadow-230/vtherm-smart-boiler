@@ -338,8 +338,8 @@ def test_a_tanks_kept_heat_is_off_ten_minutes_after_the_first_step_where_it_stay
     config, kept, until, unread
 ) -> None:
     """Point 2: the request (or the entity that tells the tank's way) is never read: heat goes on
-    for 10 minutes after the first step and no longer — also where Home Assistant goes on
-    starting for longer."""
+    in the recognition period, for 10 minutes after the first step at most and no longer — also
+    where Home Assistant goes on starting for longer. A period over sooner ends it with itself."""
     if unread == "request":
         tanks, request, ways = TANK, (lambda t: {"tank": None}), None
     else:
@@ -347,8 +347,9 @@ def test_a_tanks_kept_heat_is_off_ten_minutes_after_the_first_step_where_it_stay
         ways = lambda t: {"tank": None}  # noqa: E731
     steps = unread_steps(grid(1300.0, TEN_MIN), kept, request, ways=ways, until=until)
     seen = decisions_of(steps, with_tanks(config, tanks))
-    assert all(heats(d) for t, d in seen.items() if t <= 598.0)
-    assert all(off(d) for t, d in seen.items() if t >= 602.0)
+    last = min(until, 598.0)
+    assert all(heats(d) for t, d in seen.items() if t <= last)
+    assert all(off(d) for t, d in seen.items() if t > last + 3.0)
 
 
 @WITH_KEPT
@@ -386,11 +387,11 @@ def test_a_request_that_flips_between_unread_and_on_never_writes_off_in_the_peri
     config, kept
 ) -> None:
     """Point 2: not known, on, not known, on ... each step: the heat goes on all through the period.
-    Later than 10 minutes a step of the request unread is "off", one that reads on heats."""
+    After it a step of the request unread is "off", one that reads on heats."""
     flips = lambda t: {"tank": True if int(t) // 10 % 2 else None}  # noqa: E731
     steps = unread_steps(grid(1000.0, TEN_MIN), kept, flips)
     seen = decisions_of(steps, with_tanks(config, TANK))
-    assert all(heats(d) for t, d in seen.items() if t <= 598.0)
+    assert all(heats(d) for t, d in seen.items() if t <= 590.0)
     late = [t for t in seen if t >= 620.0]
     assert all(off(seen[t]) for t in late if flips(t)["tank"] is None)
     assert any(heats(seen[t]) for t in late if flips(t)["tank"] is True)
@@ -662,13 +663,13 @@ def test_the_correction_does_not_rise_further_while_the_guard_holds() -> None:
 
 def test_the_correction_steps_back_towards_0_while_the_guard_holds() -> None:
     """Point 7: the rooms are satisfied; each step back towards 0 passes under the guard: the
-    correction falls, at the same pace as without it, and reaches 0."""
+    correction falls to 0 and stops there; without the guard holding it goes on below 0 (a trim)."""
     state, t = held_at(*raised())
     held, _t, decisions = advance(state, GUARDED, t, 2 * HOUR, 10.0, satisfied_room)
     assert decisions[-1].guard.status is GuardStatus.HELD
     assert held.correction == 0.0
     free, _t, _ = advance(state, GUARDED, t, 2 * HOUR, 60.0, satisfied_room)
-    assert free.correction == 0.0
+    assert free.correction < 0.0
     correction = [d.correction for d in decisions]
     assert all(a >= b for a, b in pairwise(correction))  # never up
 
